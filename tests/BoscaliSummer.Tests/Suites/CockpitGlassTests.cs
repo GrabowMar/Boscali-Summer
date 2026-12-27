@@ -39,7 +39,7 @@ internal static class CockpitGlassTests
                     if (screen.Tactical) tactical++;
                     foreach (string code in screen.Pages) { TestRunner.Assert(codes.Contains(code), s.Designation + " " + screen.Node + ": no page " + code); shown.Add(code); }
                 }
-                TestRunner.Assert(tactical >= 1, s.Designation + " keeps the game's map on a screen");
+                TestRunner.Assert(tactical >= 1 || s.Screens.Length == 1, s.Designation + " keeps the game's map on a screen, unless it has only one");
                 foreach (GlassPage p in pages)
                     if (Array.IndexOf(new[] { "FLT", "ENG", "STO", "SYS" }, p.Code) < 0) TestRunner.Assert(shown.Contains(p.Code), s.Designation + ": special page " + p.Code + " is on no screen");
             }
@@ -47,9 +47,8 @@ internal static class CockpitGlassTests
 
         TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
         {
-            // The glider has no cockpit of screens.
             foreach (string key in HangarRoles.Keys)
-                if (key.StartsWith("BS_", StringComparison.Ordinal) && key != "BS_Palaglider")
+                if (key.StartsWith("BS_", StringComparison.Ordinal) && Array.IndexOf(CockpitGlassCatalog.NoCockpit, key) < 0)
                     TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
         });
 
@@ -85,7 +84,7 @@ internal static class CockpitGlassTests
             var live = new GlassPainter(GlassRules.MaxLiveQuads, 8) { Audit = new List<string>() };
             float per = GlassRules.UnitsPerMetre(0.85f) / 100f;
             foreach (CockpitGlassSpec s in new[] { Kr37Glass.Spec, Cb43Glass.Spec })
-                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
+                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (84f, 101f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (138f, 107f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
                     foreach (string code in new[] { "FLT", "ENG", "STO", "SYS" })
                     {
                         if (code == "STO" && w < 75f) continue; // a store's name needs that much, DISPLAYS.md says so
@@ -94,6 +93,7 @@ internal static class CockpitGlassTests
                         {
                             GlassData d = CockpitGlassSample.Make(s, state);
                             Page(g, live, d, screen, code);
+                            if (code == "FLT" && w >= 138f) TestRunner.Assert(live.Quads.Count > 20, $"{w}x{h}: a flight page this wide has its horizon");
                             g.Check();
                             live.Check();
                             Collect(faults, g.Audit, $"{s.Designation} {w}x{h} {code} state {state}");
@@ -125,7 +125,33 @@ internal static class CockpitGlassTests
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");
             TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.End) > 0.999f, "pages are in when the boot ends");
+            TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.FlightInAir(1.5f)) > 0.999f, "in the air the flight display is readable after 1.5 s");
+            TestRunner.Assert(GlassBoot.InAirSeconds <= 4f, "in the air the boot takes four seconds at most");
+            float last = -1f;
+            for (float t = 0f; t < 2f; t += 0.01f) { float at = GlassBoot.FlightInAir(t); TestRunner.Assert(at >= last, "the boot never runs backwards"); last = at; }
             TestRunner.Assert(Math.Abs(GlassBoot.End - BootProfile.Standard.TotalBootDuration) < 0.001f, "the boot and its clock end together");
+        });
+
+        TestRunner.Run("The mark of PALA is the game's: a large triangle that points down, with six white ones that point up", () =>
+        {
+            var g = new GlassPainter();
+            g.Begin(100f, 100f);
+            GlassMark.Draw(g, 1, 50f, 50f, 40f, 1f, 1f);
+            AvQuadBuffer b = g.Quads; // y upwards
+            float largest = 0f, tip = 0f, foot = 0f;
+            int up = 0;
+            for (int i = 0; i < b.Count * 4; i += 4)
+            {
+                float area = Math.Abs((b.X[i + 1] - b.X[i]) * (b.Y[i + 2] - b.Y[i]) - (b.Y[i + 1] - b.Y[i]) * (b.X[i + 2] - b.X[i]));
+                float low = Math.Min(b.Y[i], Math.Min(b.Y[i + 1], b.Y[i + 2])), high = Math.Max(b.Y[i], Math.Max(b.Y[i + 1], b.Y[i + 2]));
+                float mean = (b.Y[i] + b.Y[i + 1] + b.Y[i + 2]) / 3f;
+                Rgba c = b.C[i];
+                if (c.R > 2f * c.G && area > largest) { largest = area; tip = mean - low; foot = high - mean; }
+                // Inside the ring, light in colour, its middle nearer to the foot: it points up.
+                if (c.G > 0.7f && Math.Abs(mean - 50f) < 20f && Math.Abs(b.X[i] - 50f) < 20f && mean - low < high - mean) up++;
+            }
+            TestRunner.Assert(tip > foot * 1.5f, "the large triangle points down");
+            TestRunner.AssertEqual(6, up, "white triangles that point up");
         });
 
         TestRunner.Run("A page that is drawn again allocates nothing", () =>

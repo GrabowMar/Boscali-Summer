@@ -9,24 +9,25 @@ internal static class MegaplaneGlass
         "BS_Megaplane", "KY-44", "GROZA", 0x6FD3C4, Outline(),
         new[]
         {
-            "REACTOR|CORE, SHIELD, RELIEF VENT",
+            "REACTOR|CORE, SHIELD, VENT",
             "COOLING|LOOPS LEFT AND RIGHT",
             "PODS|EIGHT ON THE WING",
             "LIFT BANKS|DOORS AND VANES",
             "GEAR|LEGS AND DOORS",
-            "FIGHTER BAY|TRAPEZES AND STERN DECK",
+            "FIGHTER BAY|TRAPEZES, STERN DECK",
             "DEFENCE|TURRETS AND RADAR",
             "RAMP|HINGE AND LOCKS",
         },
         new[]
         {
-            new CockpitGlassScreen("TacticalScreen", 37.2f, 36f, 97f),
-            new CockpitGlassScreen("FlightDeck_Glass_PilotFlight", 33.8f, 33.8f, 92f, "FLT", "CLB"),
-            new CockpitGlassScreen("SystemsScreen", 63f, 21.5f, 122f, "PLT"),
-            new CockpitGlassScreen("FlightDeck_Glass_Centre", 33.8f, 33.8f, 117f, "NAV", "DEF"),
-            new CockpitGlassScreen("FlightDeck_Glass_PilotInner", 33.8f, 33.8f, 104f, "PLT", "ENG"),
-            new CockpitGlassScreen("FlightDeck_Glass_PilotOuter", 33.8f, 33.8f, 127f, "LFT", "SYS"),
-            new CockpitGlassScreen("FlightDeck_Glass_PilotDesk", 26.8f, 26f, 95f, "BAY", "STO"),
+            // Distances from the eye as MegaplaneTemplate sets it: seats, crew and eye 10 cm up and 18 cm aft of the model's.
+            new CockpitGlassScreen("TacticalScreen", 37.2f, 36f, 117f),
+            new CockpitGlassScreen("FlightDeck_Glass_PilotFlight", 33.8f, 33.8f, 113f, "FLT", "CLB"),
+            new CockpitGlassScreen("SystemsScreen", 63f, 21.5f, 141f, "PLT"),
+            new CockpitGlassScreen("FlightDeck_Glass_Centre", 33.8f, 33.8f, 135f, "NAV", "DEF"),
+            new CockpitGlassScreen("FlightDeck_Glass_PilotInner", 33.8f, 33.8f, 121f, "PLT", "ENG"),
+            new CockpitGlassScreen("FlightDeck_Glass_PilotOuter", 33.8f, 33.8f, 139f, "LFT", "SYS"),
+            new CockpitGlassScreen("FlightDeck_Glass_PilotDesk", 26.8f, 26f, 111f, "BAY", "STO"),
             // The second pilot's half is laid out for the chair in front of it, but a little larger, so that the first can read it too.
             new CockpitGlassScreen("FlightDeck_Glass_CopilotFlight", 33.8f, 33.8f, 125f, "FLT", "NAV") { Chair = true },
             new CockpitGlassScreen("FlightDeck_Glass_CopilotInner", 33.8f, 33.8f, 140f, "CLB", "PLT") { Chair = true },
@@ -42,7 +43,7 @@ internal static class MegaplaneGlass
         () => new GlassPage[]
         {
             new GrozaPlantPage(), new GrozaLiftPage(), new GrozaNavigationPage(), new GrozaClimbPage(), new GrozaControlsPage(), new GrozaBayPage(), new GrozaDefencePage(),
-        });
+        }) { BootInAir = true };
 
     // Traced from the model by nomodkit-modelling's tools/outline.py: run it again when the shape changes.
     private static CockpitOutline Outline() => new CockpitOutline(
@@ -517,10 +518,12 @@ internal sealed class GrozaDefencePage : GlassPage
             {
                 GlassThreat t = d.Threats[0];
                 bool known = !float.IsNaN(t.Seconds);
-                g.Text(first.X + GlassRules.Pad, first.Y + 5.5f, known ? "IMPACT IN" : "INBOUND", GlassRules.Small, on);
-                g.Number(first.X + GlassRules.Pad, first.Y + 11f + (first.H - 14f) * 0.5f, known ? t.Seconds : d.RangeShown(t.Range), known && t.Seconds >= 10f ? 0 : 1, System.Math.Min(GlassRules.Huge, first.H - 14f), on, GlassAlign.Left, false, 0, known ? " S" : null, first.W * 0.55f);
+                g.Text(first.X + GlassRules.Pad, first.Y + 5.5f, known ? first.W < 70f ? "IMPACT" : "IMPACT IN" : "INBOUND", GlassRules.Small, on);
+                // The seconds own the middle, range and bearing the corners.
+                float from = first.Y + 9f, to = first.Bottom - 9f;
+                g.Number(first.X + GlassRules.Pad, (from + to) * 0.5f, known ? t.Seconds : d.RangeShown(t.Range), known && t.Seconds >= 10f ? 0 : 1, System.Math.Min(GlassRules.Huge, to - from - 2f), on, GlassAlign.Left, false, 0, known ? " S" : null, first.W - 2f * GlassRules.Pad);
                 if (known) g.Number(first.Right - GlassRules.Pad, first.Y + 5.5f, d.RangeShown(t.Range), 1, GlassRules.Text, on, GlassAlign.Right, false, 0, d.Imperial ? " NM" : " KM");
-                g.Number(first.Right - GlassRules.Pad, first.Bottom - 6.5f, System.Math.Abs(t.Bearing), 0, GlassRules.Value, on, GlassAlign.Right, false, 0, t.Bearing < 0f ? "\u00B0 L" : "\u00B0 R");
+                g.Number(first.Right - GlassRules.Pad, first.Bottom - 5f, System.Math.Abs(t.Bearing), 0, GlassRules.Text, on, GlassAlign.Right, false, 0, t.Bearing < 0f ? "\u00B0 L" : "\u00B0 R");
             }
             n = 3;
         }

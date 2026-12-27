@@ -20,12 +20,13 @@ internal static class Hx42Glass
         },
         new[]
         {
-            new CockpitGlassScreen("Tacscreen", 15f, 10.3f, 86f),
-            new CockpitGlassScreen("CenterSysDisplay", 40f, 17.1f, 61f, "SIT", "FLT") { Clear = 0.22f },
-            new CockpitGlassScreen("LeftSysDisplay", 15f, 13.4f, 64f, "ENG", "SYS") { Clear = 0.25f },
-            new CockpitGlassScreen("RightSysDisplay", 15f, 13.4f, 64f, "STO", "SYS") { Clear = 0.25f },
+            // The capsule of 25 December 2026: small screens, so each is one drawn instrument.
+            new CockpitGlassScreen("Tacscreen", 11.8f, 8.1f, 77f),
+            new CockpitGlassScreen("CenterSysDisplay", 30f, 12.8f, 61f, "SIT", "FLT") { Clear = 0.22f },
+            new CockpitGlassScreen("LeftSysDisplay", 11.2f, 10f, 64f, "PWR", "SYS", "ENG") { Clear = 0.2f },
+            new CockpitGlassScreen("RightSysDisplay", 11.2f, 10f, 64f, "ARM", "SYS") { Clear = 0.2f },
         },
-        () => new GlassPage[] { new Hx42SituationPage() });
+        () => new GlassPage[] { new Hx42SituationPage(), new Hx42PowerPage(), new Hx42ArmsPage() });
 
     // Traced from the model by nomodkit-modelling's tools/outline.py: run it again when the shape changes.
     private static CockpitOutline Outline() => new CockpitOutline(
@@ -46,12 +47,13 @@ internal sealed class Hx42SituationPage : GlassPage
     public float Figure = float.NaN, Shield = 1f;
     public int Decimals, Flares;
     public GlassLevel Level = GlassLevel.Normal;
-    public bool ShieldFiring;
+    public bool ShieldFiring, BaysOpen, Reheat, DeadLeft, DeadRight;
+    public int MostFlares = 1;
 
     public override void Sample(int state)
     {
         Shield = state == 1 ? 0.2f : 0.72f;
-        Flares = state == 1 ? 6 : 48;
+        Flares = state == 1 ? 6 : 48; MostFlares = 64; Reheat = BaysOpen = state == 1; DeadRight = state == 2;
         Engine = state == 1 ? "AFTERBURNER" : "SUPERCRUISE";
         if (state == 0) return;
         Level = state == 1 ? GlassLevel.Warning : GlassLevel.Caution;
@@ -65,31 +67,227 @@ internal sealed class Hx42SituationPage : GlassPage
 
     public override void Draw(GlassPainter g, GlassData d, GlassRect a)
     {
-        float left = System.Math.Min(a.H * 1.25f, a.W * 0.34f);
-        GlassRect ring = a.Left(left), rest = a.AfterLeft(left);
-        g.Fill(ring, GlassInk.Card);
-        float r = System.Math.Min(ring.W, ring.H) * 0.5f - 4f;
-        // The shield is a ring round the aircraft, as long as its charge.
-        g.Ring(ring.MidX, ring.MidY, r, GlassInk.Line, 2f);
-        g.Arc(ring.MidX, ring.MidY, r, 0f, 360f * GlassParts.Clamp01(Shield), ShieldFiring ? GlassInk.Caution : GlassInk.Info, 2f);
-        CockpitOutline.Draw(g, d.Spec.Outline.Top, ring.MidX, ring.MidY, r * 0.66f, GlassInk.Accent, GlassRules.Thin);
-        GlassParts.Threats(g, d, ring.MidX, ring.MidY, r - 2f);
+        float r = System.Math.Min(a.H * 0.5f, a.W * 0.17f), cx = a.MidX, cy = a.MidY, wing = (a.W - 2f * r) * 0.5f - 5f;
+        Plate(g, new GlassRect(a.X, a.Y, wing, a.H));
+        Scope(g, d, cx, cy, r);
+        var right = new GlassRect(a.Right - wing, a.Y, wing, a.H);
+        Rail(g, right.Row(0, 3), "FLARES", Flares, null, Flares / (float)System.Math.Max(1, MostFlares), Flares == 0 ? GlassInk.Warning : Flares < 16 ? GlassInk.Caution : GlassInk.Accent);
+        Rail(g, right.Row(1, 3), ShieldFiring ? "SHIELD FIRING" : "SHIELD", Shield * 100f, "%", Shield, ShieldFiring || Shield < 0.3f ? GlassInk.Caution : GlassInk.Info);
+        GlassRect last = right.Row(2, 3);
+        g.Text(last.X, last.Y + 5f, "STEALTH", GlassRules.Small, GlassInk.Label);
+        g.Text(last.Right, last.MidY + 1f, Stealth, Fit(g, Stealth, GlassRules.Large, last.W - 30f), Stealth == "HIDDEN" ? GlassInk.Normal : GlassInk.Caution, GlassAlign.Right);
+    }
 
-        GlassRect plate = rest.Top(rest.H * 0.52f), row = rest.AfterTop(rest.H * 0.52f);
+    private static float Fit(GlassPainter g, string text, float cap, float room) =>
+        System.Math.Max(GlassRules.MinCap, System.Math.Min(cap, cap * room / System.Math.Max(1f, g.Measure(text, cap))));
+
+    /// <summary>The state in a word on a leaning plate: full when it is a matter of life, an edge of light when all is well.</summary>
+    private void Plate(GlassPainter g, GlassRect r)
+    {
         GlassInk ink = GlassRules.Ink(Level);
         bool full = Level == GlassLevel.Warning;
-        g.Fill(plate, full ? ink : GlassInk.Card);
-        if (!full) g.Box(plate.X, plate.Y, plate.W, plate.H, Level == GlassLevel.Caution ? ink : GlassInk.Line, GlassRules.Line);
-        GlassInk on = full ? GlassInk.Dark : ink;
-        float cap = System.Math.Min(GlassRules.Huge, plate.H * 0.42f), figure = float.IsNaN(Figure) ? 0f : plate.W * 0.42f;
-        g.Text(plate.X + 5f, plate.MidY, Word, cap, on, GlassAlign.Left, plate.W - figure - 10f);
-        if (figure > 0f) g.Number(plate.Right - 5f, plate.Y + plate.H * 0.36f, Figure, Decimals, cap, full ? GlassInk.Dark : GlassInk.Data, GlassAlign.Right, false, 0, Unit, figure);
-        if (Note != null) g.Text(plate.Right - 5f, figure > 0f ? plate.Bottom - 6.5f : plate.MidY, Note, GlassRules.Text, full ? GlassInk.Dark : GlassInk.Label, GlassAlign.Right, plate.W * 0.45f);
+        float lean = r.H * 0.16f;
+        g.Quad(r.X, r.Y, r.Right, r.Y, r.Right - lean, r.Bottom, r.X, r.Bottom, ink, full ? 1f : 0.10f);
+        g.Fill(r.X, r.Y, 1.8f, r.H, full ? GlassInk.Data : ink);
+        g.Line(r.Right + 1.8f, r.Y, r.Right - lean + 1.8f, r.Bottom, ink, GlassRules.Bold, 0.8f);
+        GlassInk on = full ? GlassInk.Dark : Level == GlassLevel.Normal ? GlassInk.Data : ink;
+        bool figure = !float.IsNaN(Figure);
+        float room = r.W - 10f - lean, x = r.X + 5f;
+        g.Text(x, r.Y + r.H * (figure ? 0.19f : 0.36f), Word, Fit(g, Word, GlassRules.Huge, room), on);
+        if (figure) g.Number(x, r.Y + r.H * 0.52f, Figure, Decimals, System.Math.Min(GlassRules.Huge, r.H * 0.25f), on, GlassAlign.Left, false, 0, Unit, room);
+        if (Note != null) g.Text(x, r.Y + r.H * (figure ? 0.83f : 0.68f), Note, Fit(g, Note, GlassRules.Value, room), full ? GlassInk.Dark : GlassInk.Label);
+    }
 
-        GlassParts.State(g, row.Column(0, 4), "ENGINES", Engine, GlassInk.Data);
-        GlassParts.Value(g, row.Column(1, 4), "FLARES", Flares, 0, null, Flares == 0 ? GlassInk.Warning : Flares < 16 ? GlassInk.Caution : GlassInk.Data);
-        if (ShieldFiring) GlassParts.State(g, row.Column(2, 4), "SHIELD", "FIRING", GlassInk.Caution);
-        else GlassParts.Value(g, row.Column(2, 4), "SHIELD", Shield * 100f, 0, "%", Shield < 0.3f ? GlassInk.Off : GlassInk.Info);
-        GlassParts.State(g, row.Column(3, 4), "STEALTH", Stealth, Stealth == "HIDDEN" ? GlassInk.Normal : GlassInk.Caution);
+    /// <summary>A name, a number, and under them sixteen leaning cells.</summary>
+    private static void Rail(GlassPainter g, GlassRect r, string name, float value, string unit, float share, GlassInk ink)
+    {
+        g.Text(r.X, r.Y + 5f, name, GlassRules.Small, GlassInk.Label);
+        g.Number(r.Right, r.Y + 5.4f, value, 0, GlassRules.Large, ink == GlassInk.Accent || ink == GlassInk.Info ? GlassInk.Data : ink, GlassAlign.Right, false, 0, unit, r.W - g.Measure(name, GlassRules.Small) - 3f);
+        const int cells = 16;
+        float pitch = r.W / cells, h = System.Math.Min(4f, r.H - 13f), y = r.Bottom - h - 1f;
+        for (int i = 0; i < cells && h > 1f; i++)
+        {
+            float x = r.X + i * pitch, on = GlassParts.Clamp01(share * cells - i);
+            g.Quad(x + 1.4f, y, x + pitch, y, x + pitch - 1.4f, y + h, x, y + h, GlassInk.Line, 0.7f);
+            if (on > 0f) g.Quad(x + 1.4f, y, x + pitch, y, x + pitch - 1.4f, y + h, x, y + h, ink, on);
+        }
+    }
+
+    // The aircraft in metres, x to starboard, y aft of its middle; the port half is the same mirrored. Convex pieces, drawn as fans.
+    private static readonly float[][] Skin =
+    {
+        new[] { 1.3f, 6.2f, 4.42f, 7.98f, 4.42f, 8.58f, 1.3f, 8.72f }, new[] { .40f, 6f, 1.34f, 6f, 1.30f, 9f, .46f, 9f },
+        new[] { .74f, -5f, 3.16f, 1.25f, 3.16f, 2.5f, .70f, 2.5f }, new[] { .70f, .02f, 3.2f, 2.44f, 3.2f, 5.56f, .70f, 4.15f },
+        new[] { 3.16f, 5.6f, 3.16f, 2.46f, 7.56f, -.72f, 7.9f, -.25f, 7.9f, .45f, 7.56f, .7f }, new[] { 0f, -10.2f, .32f, -8.32f, .68f, -5.9f, .80f, -3.35f, 0f, -3.35f },
+        new[] { 0f, -3.5f, .80f, -3.5f, .88f, 3.6f, 1.35f, 6.3f, 0f, 6.3f }, new[] { 0f, 6.2f, .72f, 6.2f, .55f, 8.4f, .28f, 9.45f, 0f, 10.2f },
+    };
+    private static readonly float[] Bay = { .10f, -2f, .60f, -2f, .60f, 3.2f, .10f, 3.2f }, Nozzle = Skin[1];
+
+    private static void Fan(GlassPainter g, float[] p, float cx, float cy, float sx, float sy, Rgba colour)
+    {
+        for (int i = 2; i + 3 < p.Length; i += 2)
+            g.Quad(cx + p[0] * sx, cy + p[1] * sy, cx + p[i] * sx, cy + p[i + 1] * sy, cx + p[i + 2] * sx, cy + p[i + 3] * sy, cx + p[i + 2] * sx, cy + p[i + 3] * sy, colour);
+    }
+
+    private void Scope(GlassPainter g, GlassData d, float cx, float cy, float r)
+    {
+        GlassInk skin = Level == GlassLevel.Warning ? GlassInk.Warning : Stealth == "EXPOSED" ? GlassInk.Caution : GlassInk.Accent;
+        for (int i = 4; i > 0; i--) g.Dot(cx, cy, r * 0.88f * i / 4f, skin, 0.035f);
+        // The shield fills from under the tail up both sides and closes over the nose at full charge.
+        float ring = r - 1.6f, reach = 180f * GlassParts.Clamp01(Shield);
+        g.Ring(cx, cy, ring, GlassInk.Line, 2.2f);
+        GlassInk guard = ShieldFiring || Shield < 0.3f ? GlassInk.Caution : GlassInk.Info;
+        g.Arc(cx, cy, ring, 180f - reach, 180f + reach, guard, 2.2f);
+        for (int i = 0; i < 36; i++)
+        {
+            double t = i * System.Math.PI / 18.0;
+            float x = (float)System.Math.Sin(t), y = -(float)System.Math.Cos(t), len = i % 9 == 0 ? 4.4f : i % 3 == 0 ? 2.8f : 1.4f, from = r - 4.4f;
+            g.Line(cx + x * from, cy + y * from, cx + x * (from - len), cy + y * (from - len), i % 9 == 0 ? GlassInk.Data : GlassInk.Label, i % 9 == 0 ? GlassRules.Line : GlassRules.Hair, i % 3 == 0 ? 1f : 0.6f);
+        }
+
+        float k = r * 0.60f / 10.2f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            if (side < 0 ? DeadLeft : DeadRight) continue;
+            float x = cx + side * 0.88f * k, y = cy + 8.9f * k, len = d.Throttle * r * (Reheat ? 0.30f : 0.16f), half = 0.62f * k;
+            for (int i = 3; i > 0; i--) g.Triangle(x - half, y, x + half, y, x, y + len * i / 3f, Reheat ? GlassInk.Caution : GlassInk.Info, 0.35f);
+        }
+        Rgba line = g.Colour(skin), ground = g.Colour(GlassInk.Ground);
+        var deep = new Rgba(ground.R + (line.R - ground.R) * 0.34f, ground.G + (line.G - ground.G) * 0.34f, ground.B + (line.B - ground.B) * 0.34f, line.A);
+        // Edges first and the skin over them: what is left is the outline of the whole aircraft.
+        for (int pass = 0; pass < 2; pass++)
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i < Skin.Length; i++)
+                {
+                    float[] p = Skin[i];
+                    if (pass == 1) { Fan(g, p, cx, cy, side * k, k, deep); continue; }
+                    for (int j = 0; j < p.Length; j += 2)
+                    {
+                        int n = (j + 2) % p.Length;
+                        g.Line(cx + p[j] * side * k, cy + p[j + 1] * k, cx + p[n] * side * k, cy + p[n + 1] * k, skin, 1.1f);
+                    }
+                }
+        if (DeadLeft) Fan(g, Nozzle, cx, cy, -k, k, g.Colour(GlassInk.Warning));
+        if (DeadRight) Fan(g, Nozzle, cx, cy, k, k, g.Colour(GlassInk.Warning));
+        if (BaysOpen) { Fan(g, Bay, cx, cy, -k, k, g.Colour(GlassInk.Caution)); Fan(g, Bay, cx, cy, k, k, g.Colour(GlassInk.Caution)); }
+        g.Dot(cx, cy - 5.6f * k, 1.1f, GlassInk.Data);
+
+        for (int i = d.ThreatCount - 1; i >= 0; i--)
+        {
+            // An arrowhead on its bearing, nearer to the aircraft the nearer it is.
+            double t = d.Threats[i].Bearing * System.Math.PI / 180.0;
+            float near = 1f - (float)System.Math.Sqrt(GlassParts.Clamp01(d.Threats[i].Range / 12000f)), at = r * (0.82f - 0.34f * near);
+            float x = (float)System.Math.Sin(t), y = -(float)System.Math.Cos(t), s = i == 0 ? 5f : 3.4f, half = i == 0 ? 15f : 6f;
+            g.Arc(cx, cy, ring, d.Threats[i].Bearing - half, d.Threats[i].Bearing + half, GlassInk.Warning, 3.2f);
+            float mx = cx + x * at, my = cy + y * at;
+            g.Quad(mx - x * s, my - y * s, mx + x * s * 0.55f - y * s * 0.72f, my + y * s * 0.55f + x * s * 0.72f, mx + x * s * 0.16f, my + y * s * 0.16f,
+                mx + x * s * 0.55f + y * s * 0.72f, my + y * s * 0.55f - x * s * 0.72f, GlassInk.Warning);
+        }
+    }
+}
+
+/// <summary>The left glass: an arc for each engine round the throttle, the fuel as a tube, the engines' mode in a word.</summary>
+internal sealed class Hx42PowerPage : GlassPage
+{
+    public override string Code => "PWR";
+    public override string Title => "POWER";
+
+    public string Mode = "CRUISE";
+    public bool Reheat;
+
+    public override void Sample(int state) { Reheat = state == 1; Mode = state == 1 ? "AFTERBURNER" : "SUPERCRUISE"; }
+
+    public override void Draw(GlassPainter g, GlassData d, GlassRect a)
+    {
+        const float foot = 9f;
+        float r = System.Math.Min((a.H - foot) * 0.5f, a.W * 0.28f) - 1f, cx = a.X + r + 2f, cy = a.Y + (a.H - foot) * 0.5f;
+        bool failed = false;
+        for (int side = 0; side < 2; side++)
+        {
+            // Both climb from the bottom to the top.
+            bool there = side < d.EngineCount;
+            float thrust = there ? GlassParts.Clamp01(d.Engines[side].Thrust) : 0f, s = side == 0 ? 1f : -1f;
+            bool dead = there && d.Engines[side].Failed;
+            failed |= dead;
+            float from = 180f + s * 12f, to = 180f + s * 168f, now = from + (to - from) * thrust;
+            g.Arc(cx, cy, r - 1.4f, System.Math.Min(from, to), System.Math.Max(from, to), dead ? GlassInk.Warning : GlassInk.Line, 2.8f, dead ? 0.5f : 0.8f);
+            if (!dead) g.Arc(cx, cy, r - 1.4f, System.Math.Min(from, now), System.Math.Max(from, now), Reheat ? GlassInk.Caution : GlassInk.Accent, 2.8f);
+        }
+        g.Number(cx, cy - 1f, d.Throttle * 100f, 0, System.Math.Min(GlassRules.Large, r * 0.55f), GlassInk.Data, GlassAlign.Centre);
+        if (r > 15f) g.Text(cx, cy + r * 0.5f, "THR", GlassRules.Small, GlassInk.Label, GlassAlign.Centre);
+
+        // Fuel: a tube of cells with its figure
+        GlassInk fuel = GlassParts.FuelInk(d.Fuel);
+        var tube = new GlassRect(a.Right - 7f, a.Y + 1f, 6f, a.H - foot - 2f);
+        const int cells = 10;
+        for (int i = 0; i < cells; i++)
+        {
+            float h = tube.H / cells, y = tube.Bottom - (i + 1) * h;
+            g.Fill(tube.X, y + 0.5f, tube.W, h - 1f, GlassInk.Line, 0.6f);
+            float on = GlassParts.Clamp01(d.Fuel * cells - i);
+            if (on > 0f) g.Fill(tube.X, y + 0.5f, tube.W, h - 1f, fuel == GlassInk.Data ? GlassInk.Info : fuel, on);
+        }
+        float right = tube.X - 2.5f, room = right - cx - r - 2f;
+        g.Text(right, a.Y + 5f, "FUEL", GlassRules.Small, GlassInk.Label, GlassAlign.Right);
+        g.Number(right, a.Y + 14f, d.Fuel * 100f, 0, GlassRules.Large, fuel, GlassAlign.Right, false, 0, null, room);
+        g.Clock(right, tube.Bottom - 3.4f, d.Endurance, GlassRules.Small, GlassInk.Label, GlassAlign.Right, false);
+
+        g.Text(a.MidX, a.Bottom - 3.6f, failed ? "ENGINE OUT" : Mode, GlassRules.Value, failed ? GlassInk.Warning : Reheat ? GlassInk.Caution : GlassInk.Data, GlassAlign.Centre, a.W - 4f);
+    }
+}
+
+/// <summary>The right glass: the weapon in hand large with its rounds drawn, the others under it.</summary>
+internal sealed class Hx42ArmsPage : GlassPage
+{
+    public override string Code => "ARM";
+    public override string Title => "ARMS";
+
+    public override void Draw(GlassPainter g, GlassData d, GlassRect a)
+    {
+        int chosen = -1;
+        for (int i = 0; i < d.StoreCount; i++) if (d.Stores[i].Selected) chosen = i;
+        GlassRect hero = a.Top(a.H * 0.56f);
+        g.Fill(hero, GlassInk.Info, chosen >= 0 ? 0.13f : 0.04f);
+        g.Fill(hero.X, hero.Y, 1.6f, hero.H, chosen >= 0 ? GlassInk.Info : GlassInk.Off);
+        if (chosen < 0) g.Text(hero.MidX, hero.MidY, "SAFE", GlassRules.Large, GlassInk.Normal, GlassAlign.Centre);
+        else
+        {
+            GlassStore s = d.Stores[chosen];
+            GlassInk ink = s.Count <= 0 ? GlassInk.Warning : GlassInk.Data;
+            float number = g.Measure(s.Count > 99 ? "000" : "00", GlassRules.Large, GlassFace.Number);
+            g.Number(hero.Right - 2f, hero.Y + hero.H * 0.32f, s.Count, 0, GlassRules.Large, ink, GlassAlign.Right, false, 0, null, number);
+            g.Text(hero.X + 4f, hero.Y + hero.H * 0.32f, s.Name, GlassRules.Value, GlassInk.Info, GlassAlign.Left, hero.W - number - 10f);
+            float y = hero.Bottom - hero.H * 0.24f, w = hero.W - 8f;
+            if (s.Full > 12 || s.Full <= 0) GlassParts.Bar(g, new GlassRect(hero.X + 4f, y - 1.4f, w, 2.8f), s.Full > 0 ? s.Count / (float)s.Full : 0f, GlassInk.Info);
+            else
+                for (int i = 0; i < s.Full; i++)
+                {
+                    float len = System.Math.Min(13f, w / s.Full - 2f), x = hero.X + 4f + i * (len + 2f);
+                    Missile(g, x, y, len, i < s.Count ? GlassInk.Data : GlassInk.Off);
+                }
+        }
+        GlassRect rest = a.AfterTop(a.H * 0.56f, 1.6f);
+        int rows = System.Math.Max(1, (int)(rest.H / 7f)), at = 0;
+        for (int i = 0; i < d.StoreCount && at < rows; i++)
+        {
+            if (i == chosen) continue;
+            GlassStore s = d.Stores[i];
+            GlassRect r = rest.Row(at++, rows, 0f);
+            GlassInk ink = s.Count <= 0 && s.Full > 0 ? GlassInk.Off : GlassInk.Data;
+            float number = g.Measure("000", GlassRules.Text, GlassFace.Number);
+            g.Text(r.X + 4f, r.MidY, s.Name, GlassRules.Small, ink == GlassInk.Data ? GlassInk.Label : ink, GlassAlign.Left, r.W - number - 8f);
+            g.Number(r.Right - 2f, r.MidY, s.Count, 0, GlassRules.Text, ink);
+        }
+    }
+
+    private static void Missile(GlassPainter g, float x, float y, float len, GlassInk ink)
+    {
+        float h = System.Math.Max(0.7f, len * 0.09f);
+        g.Fill(x, y - h, len * 0.86f, 2f * h, ink);
+        g.Triangle(x + len * 0.86f, y - h, x + len, y, x + len * 0.86f, y + h, ink);
+        g.Triangle(x, y - h * 3f, x + len * 0.2f, y - h, x, y - h, ink);
+        g.Triangle(x, y + h * 3f, x + len * 0.2f, y + h, x, y + h, ink);
+        g.Triangle(x + len * 0.45f, y - h * 2.4f, x + len * 0.62f, y - h, x + len * 0.45f, y - h, ink);
+        g.Triangle(x + len * 0.45f, y + h * 2.4f, x + len * 0.62f, y + h, x + len * 0.45f, y + h, ink);
     }
 }
