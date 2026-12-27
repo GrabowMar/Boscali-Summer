@@ -85,7 +85,7 @@ internal static class CockpitGlassTests
             var live = new GlassPainter(GlassRules.MaxLiveQuads, 8) { Audit = new List<string>() };
             float per = GlassRules.UnitsPerMetre(0.85f) / 100f;
             foreach (CockpitGlassSpec s in new[] { Kr37Glass.Spec, Cb43Glass.Spec })
-                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
+                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (138f, 107f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
                     foreach (string code in new[] { "FLT", "ENG", "STO", "SYS" })
                     {
                         if (code == "STO" && w < 75f) continue; // a store's name needs that much, DISPLAYS.md says so
@@ -94,6 +94,7 @@ internal static class CockpitGlassTests
                         {
                             GlassData d = CockpitGlassSample.Make(s, state);
                             Page(g, live, d, screen, code);
+                            if (code == "FLT" && w >= 138f) TestRunner.Assert(live.Quads.Count > 20, $"{w}x{h}: a flight page this wide has its horizon");
                             g.Check();
                             live.Check();
                             Collect(faults, g.Audit, $"{s.Designation} {w}x{h} {code} state {state}");

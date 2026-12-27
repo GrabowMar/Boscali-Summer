@@ -26,7 +26,7 @@ internal sealed class GlassFlightPage : GlassPage
     }
 
     /// <summary>A screen of a hand's width: the horizon above, the figures under it.</summary>
-    private static bool Tiny(GlassRect a) => a.W < 137f;
+    private static bool Tiny(GlassRect a) => a.W < 125f;
 
     private static GlassRect TinyHorizon(GlassRect a) => a.Top(a.H - 3f * 12f - 2f * 1.6f - GlassRules.Gap);
 
