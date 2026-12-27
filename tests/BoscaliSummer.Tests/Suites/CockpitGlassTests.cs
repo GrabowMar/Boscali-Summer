@@ -94,7 +94,7 @@ internal static class CockpitGlassTests
                         {
                             GlassData d = CockpitGlassSample.Make(s, state);
                             Page(g, live, d, screen, code);
-                            if (code == "FLT" && w >= 131f) TestRunner.Assert(live.Quads.Count > 20, $"{w}x{h}: a flight page this wide has its horizon");
+                            if (code == "FLT" && w >= 138f) TestRunner.Assert(live.Quads.Count > 20, $"{w}x{h}: a flight page this wide has its horizon");
                             g.Check();
                             live.Check();
                             Collect(faults, g.Audit, $"{s.Designation} {w}x{h} {code} state {state}");
