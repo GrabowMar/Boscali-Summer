@@ -16,7 +16,7 @@ internal static class PilotAssets
     private const string Resource = "BoscaliSummer.Immersion.pilot.bundle";
     private const string ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
     private const string Folder = "assets/pilotshader/";
-    private const int ModelsLimit = 40 * 1024 * 1024;
+    private const int ModelsLimit = 56 * 1024 * 1024;
     private static readonly Suit[] outside = new Suit[2];
     private static readonly Suit[] onFoot = new Suit[2];
     private static Suit cockpit;
