@@ -159,7 +159,7 @@ internal static class Tr59Visuals
     internal static Texture2D SheetAt(int index) =>
         paintSheets != null && index >= 0 && index < paintSheets.Length ? paintSheets[index] : null;
 
-    /// <summary>Map icon, stores profile and the drawing on the status display. A missing picture leaves the donor's.</summary>
+    /// <summary>Map icon and the drawing on the status display. A missing picture leaves the donor's.</summary>
     internal static void Pictures(Aircraft aircraft, AircraftParameters parameters)
     {
         Sprite icon = Picture(Tr59Domain.MapIconAsset), drawing = Picture(Tr59Domain.AirframeDiagramAsset);

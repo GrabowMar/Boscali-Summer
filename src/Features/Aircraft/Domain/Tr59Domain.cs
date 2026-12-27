@@ -33,7 +33,6 @@ internal static class Tr59Domain
     public const string BundleName = "BoscaliSummer.TR59Thunderhead.tr59.bundle";
     public const string InternalsBundleName = "BoscaliSummer.TR59Thunderhead.internals.bundle";
     public const string MapIconAsset = "BoscaliSummer.TR59Thunderhead.MapIcon";
-    public const string StoresProfileAsset = "BoscaliSummer.TR59Thunderhead.StoresProfile";
     public const string AirframeDiagramAsset = "BoscaliSummer.TR59Thunderhead.AirframeDiagram";
     public const string AirframePrefabName = "BS_TR59Thunderhead";
 
