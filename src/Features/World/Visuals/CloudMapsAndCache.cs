@@ -16,6 +16,10 @@ internal sealed class CloudMaps
     internal const float BaseRange = 4096f;
     // How far the lumps and billows stand over the height a cloud is given.
     internal const float BillowRise = 900f;
+    // The tallest heap over its field's depth: about one in seven shoots up (CLOUD_SHOOT in FlightCloud.shader).
+    internal const float Shoot = 1.75f;
+    // The least cover written where cumuli can form: small ones stray over the gaps between the groups there and nowhere else.
+    private const float StrayCover = 0.018f;
 
     internal readonly byte[] Near = new byte[NearSize * NearSize * 4];
     internal readonly byte[] NearProfiles = new byte[NearSize * NearSize * 4];
@@ -37,14 +41,14 @@ internal sealed class CloudMaps
         var result = new CloudMaps();
         Fill(snapshot, nearHalf, NearSize, result.Near, result.NearProfiles, result);
         Fill(snapshot, farHalf, FarSize, result.Far, result.FarProfiles, result, areaMean: true);
-        BuildEnvelope(result.Near, result.NearProfiles, result.Envelope);
+        BuildEnvelope(result.Near, result.NearProfiles, result.Envelope, CloudHeights.Tropopause(key.Climate));
         return result;
     }
 
     private static void Fill(WeatherField snapshot, float half, int size, byte[] pixels, byte[] profiles,
         CloudMaps result, bool areaMean = false)
     {
-        float third = 2f * half / size / 3f;
+        float third = 2f * half / size / 3f, anvilTop = CloudHeights.Tropopause(snapshot.Key.Climate);
         for (int z = 0; z < size; z++)
         for (int x = 0; x < size; x++)
         {
@@ -54,11 +58,18 @@ internal sealed class CloudMaps
             if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p);
 
             float visualTop = Math.Max(Math.Max(p.LowTop, p.DeckTop), p.StormField > 0f ? p.StormTop : 0f);
-            if (p.StormField > 0f || p.BackgroundCover > 0f || p.CellShape > 0f) result.Top = Math.Max(result.Top, visualTop + BillowRise);
+            float background = Math.Max(p.BackgroundCover, StrayCover * Math.Min(1f, snapshot.RowAt(worldX, worldZ).CumulusLevel));
+            if (p.StormField > 0f || background > 0f || p.CellShape > 0f)
+            {
+                float heap = Shoot * Math.Min(visualTop - p.CloudBase, 1.15f * (p.DeckTop - p.CloudBase));
+                result.Top = Math.Max(result.Top, Math.Max(visualTop, p.CloudBase + heap) + BillowRise);
+            }
+            if (p.AnvilField > 0f) result.Top = Math.Max(result.Top, anvilTop + BillowRise);
             int i = (z * size + x) * 4;
 
-            Word(visualTop / VolumeTop, out pixels[i + 3], out pixels[i + 1]);
-            pixels[i] = Byte(p.BackgroundCover);
+            pixels[i + 1] = Byte(p.AnvilField);
+            pixels[i + 3] = Byte(visualTop / VolumeTop);
+            pixels[i] = Byte(background);
             pixels[i + 2] = Byte(p.CellShape);
             profiles[i] = Byte(p.StormField);
             Word(p.CloudBase / BaseRange, out profiles[i + 2], out profiles[i + 1]);
@@ -70,12 +81,12 @@ internal sealed class CloudMaps
     private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre)
     {
         WeatherPoint mean = centre;
-        float background = centre.BackgroundCover, shape = centre.CellShape, storm = centre.StormField;
+        float background = centre.BackgroundCover, shape = centre.CellShape, storm = centre.StormField, anvil = centre.AnvilField;
         for (int k = 0; k < 9; k++)
         {
             if (k == 4) continue;
             WeatherPoint s = snapshot.Sample(x + (k % 3 - 1) * third, z + (k / 3 - 1) * third);
-            background += s.BackgroundCover; shape += s.CellShape; storm += s.StormField;
+            background += s.BackgroundCover; shape += s.CellShape; storm += s.StormField; anvil += s.AnvilField;
             if (s.StormField > 0f) mean.StormTop = Math.Max(mean.StormTop, s.StormTop);
             mean.LowTop = Math.Max(mean.LowTop, s.LowTop);
             mean.DeckTop = Math.Max(mean.DeckTop, s.DeckTop);
@@ -85,14 +96,15 @@ internal sealed class CloudMaps
         mean.BackgroundCover = background / 9f;
         mean.CellShape = shape / 9f;
         mean.StormField = storm / 9f;
+        mean.AnvilField = anvil / 9f;
         return mean;
     }
 
-    private static void BuildEnvelope(byte[] near, byte[] profiles, byte[] envelope)
+    private static void BuildEnvelope(byte[] near, byte[] profiles, byte[] envelope, float anvilTop)
     {
         // A heap or a tower stands on the texel of its own middle, up to a body's width from where it is drawn.
         const int reach = 6;
-        int scale = NearSize / EnvelopeSize;
+        int scale = NearSize / EnvelopeSize, anvilCrown = (int)(anvilTop / VolumeTop * 255f) + 12;
         for (int z = 0; z < EnvelopeSize; z++)
         for (int x = 0; x < EnvelopeSize; x++)
         {
@@ -103,12 +115,15 @@ internal sealed class CloudMaps
             for (int xx = x0; xx <= x1; xx++)
             {
                 int i = (zz * NearSize + xx) * 4;
-                byte c = Math.Max(Math.Max(near[i], near[i + 2]), profiles[i]);
+                byte c = Math.Max(Math.Max(near[i], near[i + 2]), Math.Max(profiles[i], near[i + 1]));
                 if (c > cover) cover = c;
 
-                int crown = near[i + 3] + 6;
+                // The shader allows another 800 m. A storm's height is already the storm's own; a heap's may be shot past.
+                int crown = near[i + 3] + 6, foot = BaseToMapUnits(profiles[i + 2]);
+                if (profiles[i] == 0) crown += (int)((Shoot - 1f) * Math.Max(0, near[i + 3] - foot));
+                if (near[i + 1] > 0) crown = Math.Max(crown, anvilCrown);
                 top = (byte)Math.Max(top, Math.Min(255, crown));
-                bottom = Math.Min(bottom, BaseToMapUnits(profiles[i + 2]));
+                bottom = (byte)Math.Min(bottom, foot);
             }
             int o = (z * EnvelopeSize + x) * 4;
             envelope[o] = cover;

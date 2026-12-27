@@ -319,6 +319,7 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/MetOfficeDomain.cs" Link="Features/World/Domain/MetOfficeDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherKey.cs" Link="Features/World/Domain/WeatherKey.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherLattices.cs" Link="Features/World/Domain/WeatherLattices.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/HeapMath.cs" Link="Features/World/Domain/HeapMath.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherTape.cs" Link="Features/World/Domain/WeatherTape.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherVisualMath.cs" Link="Features/World/Domain/WeatherVisualMath.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/OceanSeaLayer.cs" Link="Features/World/Domain/OceanSeaLayer.cs" />

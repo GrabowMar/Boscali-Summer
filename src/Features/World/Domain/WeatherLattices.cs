@@ -432,7 +432,9 @@ internal struct StormCell
     public float LightningPeak;
     public bool Severe, Hail;
 
-    public float Reach => LightningSupport * Radius;
+    private const float AnvilLong = 5.2f, AnvilWide = 3.0f, AnvilOff = 0.44f;
+
+    public float Reach => Math.Max(LightningSupport, Anvil > 0f ? AnvilLong * (1f + AnvilOff) : 0f) * Radius;
     public float Top => Base + Depth * WeatherMath.Smoothstep(0.1f, 0.6f, Strength);
     public float LightningRate => LightningPeak * WeatherMath.Smoothstep(0.55f, 0.85f, Strength);
     public float UpdraftLevel => WeatherMath.Smoothstep(0.05f, 0.3f, Strength) * (1f - WeatherMath.Smoothstep(0.5f, 0.9f, Strength));
@@ -469,13 +471,16 @@ internal struct StormCell
     // Only a storm that reaches the tropopause spreads an anvil.
     public float Anvil => WeatherMath.Smoothstep(0.75f, 0.92f, Top / Tropopause);
 
-    // The anvil's own field, drawn out downwind: 0 at its rim.
+    // The anvil's own field: 1 over the tower, falling to 0 at the rim of an ellipse that is drawn out downwind (AnvilProfile in FlightCloud.shader).
     public float AnvilAt(float dx, float dz, float downwindX, float downwindZ)
     {
         float spread = Anvil;
         if (spread <= 0f) return 0f;
-        float r = Girth, along = (dx * downwindX + dz * downwindZ - 1.15f * r) / (2.7f * r), across = (dz * downwindX - dx * downwindZ) / (1.75f * r);
-        return spread * Math.Max(0f, 1f - (float)Math.Sqrt(along * along + across * across));
+        float r = Girth, along = (dx * downwindX + dz * downwindZ) / (AnvilLong * r), across = (dz * downwindX - dx * downwindZ) / (AnvilWide * r);
+        float far = (float)Math.Sqrt(along * along + across * across);
+        if (far < 1e-4f) return spread;
+        float c = along / far * AnvilOff, rim = c + (float)Math.Sqrt(c * c + 1f - AnvilOff * AnvilOff);
+        return spread * Math.Max(0f, 1f - far / rim);
     }
 
     public float CoreAtDistance(float d) =>
@@ -523,7 +528,10 @@ internal static class StormLattice
     public const int Half = 2;
     public const int MaxCandidates = 3;
     // A tower's radius grows with its height, so a towering cumulus is stout and a cumulonimbus massive (StormRadius in FlightCloud.shader).
-    public const float RadiusMin = 1500f, RadiusMax = 4600f, RadiusPerDepth = 0.42f;
+    public const float RadiusMin = 1300f, RadiusMax = 3600f, RadiusPerDepth = 0.30f;
+
+    /// <summary>The usual radius of a storm that deep.</summary>
+    public static float RadiusOf(float depth) => Scalar.Clamp(RadiusPerDepth * depth, RadiusMin, RadiusMax);
     // The shallowest cell: a cumulus congestus.
     public const float DepthMin = 2600f;
     public const float ActiveStrength = 0.5f;
@@ -568,7 +576,7 @@ internal static class StormLattice
         // Two families: towering cumulus, or storms that reach the tropopause and carry an anvil. One that stops between has neither a dome nor an anvil.
         cell.Depth = Scalar.Lerp(Scalar.Lerp(DepthMin, Math.Min(6300f, 0.62f * room), Scalar.Clamp01(grown / 0.55f)), room, WeatherMath.Smoothstep(0.55f, 0.75f, grown));
         cell.Tropopause = src.Tropopause;
-        cell.Radius = Scalar.Clamp(RadiusPerDepth * cell.Depth, RadiusMin, RadiusMax) * LatticeHash.RangeIn(prefix, k, SlotRadius, 0.8f, 1.2f);
+        cell.Radius = RadiusOf(cell.Depth) * LatticeHash.RangeIn(prefix, k, SlotRadius, 0.8f, 1.2f);
         cell.PeakRain = 30f + 90f * severity;
         cell.Severe = severeBlend > 0.5f;
         cell.Hail = cell.Severe && cell.PeakRain >= 75f && LatticeHash.UnitIn(prefix, k, SlotHail) < 0.6f;

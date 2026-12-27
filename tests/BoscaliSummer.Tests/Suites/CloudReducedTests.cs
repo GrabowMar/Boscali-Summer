@@ -277,53 +277,6 @@ internal static class CloudReducedTests
             }
         });
 
-        TestRunner.Run("CloudShadowCadence debounces blast cookies only inside the light-space footprint", () =>
-        {
-            // Cookie centred at (1000, -2000), half span 48 km, sun overhead (right = +X, up = +Z). A sphere within the
-            // square + radius in world XZ touches; far outside it does not.
-            bool Hit(float x, float z, float r) =>
-                CloudShadowCadence.TouchesCookie(x, 2000f, z, r, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f);
-            TestRunner.Assert(Hit(0f, 0f, 300f), "centre sphere touches");
-            TestRunner.Assert(Hit(49000f, 0f, 300f), "sphere just past the edge overlaps by its radius");
-            TestRunner.Assert(Hit(1000f, 46000f, 300f), "sphere on the other in-plane axis touches");
-            TestRunner.Assert(Hit(0f, 0f, 300f) && CloudShadowCadence.TouchesCookie(0f, 200000f, 0f, 300f, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "sphere along the light column still projects into the cookie");
-            TestRunner.Assert(!Hit(60000f, 0f, 300f), "far sphere outside the cookie does not touch");
-            TestRunner.Assert(!Hit(0f, 60000f, 300f), "far sphere on the other axis does not touch");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, 1000.0, -2000.0, -1f, 1f, 0f, 0f, 0f, 0f, 1f), "negative half span never touches");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(float.NaN, 0f, 0f, 300f, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "NaN sphere x is rejected");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, float.PositiveInfinity, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "infinite radius is rejected");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, double.NaN, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "NaN cookie centre is rejected");
-            TestRunner.Assert(CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, 1000.0, -2000.0, 48000f, 0f, 0f, 0f, 0f, 0f, 1f), "degenerate light basis falls back to touching");
-            // Rotated cookie basis: right is diagonal on the ground, so an axis-aligned square test would wrongly reject a
-            // sphere at dx = 50 km, dz = 0 (outside the axis-aligned half-span of 48 km but only 35.4 km along the cookie axis).
-            float inv = 0.70710678f;
-            TestRunner.Assert(CloudShadowCadence.TouchesCookie(1000f + 50000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
-                inv, 0f, inv, 0f, 1f, 0f), "rotated cookie axis accepts a sphere outside the axis-aligned square");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(1000f + 36770f, 0f, -2000f + 36770f, 300f, 1000.0, -2000.0, 48000f,
-                inv, 0f, inv, 0f, 1f, 0f), "rotated cookie axis rejects past its rotated half-span");
-            // Scaled light basis widens the cookie half-extent accordingly.
-            TestRunner.Assert(CloudShadowCadence.TouchesCookie(1000f + 90000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
-                2f, 0f, 0f, 0f, 1f, 0f), "scaled basis doubles the reach");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(1000f + 100000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
-                2f, 0f, 0f, 0f, 1f, 0f), "scaled basis still rejects far outside");
-            var live = new[]
-            {
-                new BoscaliSummer.Core.Math.CloudClearanceSphere(1000f, 2000f, -2000f, 500f, 1f, 100f),
-            };
-            var far = new[]
-            {
-                new BoscaliSummer.Core.Math.CloudClearanceSphere(200000f, 2000f, 0f, 500f, 1f, 100f),
-            };
-            var inert = new[]
-            {
-                new BoscaliSummer.Core.Math.CloudClearanceSphere(1000f, 2000f, -2000f, 0f, 1f, 100f),
-            };
-            TestRunner.Assert(CloudShadowCadence.AnyTouchesCookie(live, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "live blast in footprint triggers");
-            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(far, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "distant blast does not trigger");
-            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(inert, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "zero-radius blast does not trigger");
-            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(null, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "null sphere list does not trigger");
-        });
-
         TestRunner.Run("CloudCacheAltitude adaptive ceilings give finer low/mid slices and exact sqrt inverse", () =>
         {
             const int depth = 64;
@@ -785,6 +738,28 @@ internal static class CloudReducedTests
                 if (cells[i].Anvil > 0.5f) tall++;
             }
             TestRunner.Assert(line >= 15 && tall >= 4 && tall <= line - 3, $"{tall} of {line} towers are tall");
+        });
+
+        TestRunner.Run("Heaps stand on their base, keep clear of an empty sky and only a few outgrow their field", () =>
+        {
+            var row = new SkyParams { LobeRung = 4f, PuffDepth = 2800f };
+            var frame = new TapeFrame(40f, 0f);
+            float depth = HeapMath.Depth(row);
+            int Inside(float cover, float up)
+            {
+                int hits = 0;
+                WeatherPoint At(float x, float z) => new WeatherPoint { BackgroundCover = cover, CloudBase = 1000f, LowTop = 1000f + depth };
+                for (int z = 0; z < 100; z++)
+                for (int x = 0; x < 100; x++)
+                    if (HeapMath.Heaps(At, row, frame, 1f, 0f, x * 600f, z * 600f, up, 0f) > 0f) hits++;
+                return hits;
+            }
+            int low = Inside(0.5f, 200f), field = Inside(0.5f, 0.9f * depth), shoots = Inside(0.5f, 1.2f * depth);
+            TestRunner.Assert(low > 2500 && low < 7500, $"half a sky of heaps covers about half the ground: {low / 100f} %");
+            TestRunner.Assert(shoots > 0 && field < low / 2 && shoots < field, $"most stay low and a few shoot up: {field / 100f} % and {shoots / 100f} %");
+            TestRunner.AssertEqual(0, Inside(0f, 200f), "no heap without cover");
+            TestRunner.AssertEqual(0, Inside(0.5f, 2.2f * depth), "nothing stands above the height the maps allow for");
+            TestRunner.Assert(HeapMath.StormTower(1f, 6000f, 10000f, 1f) > 1000f && HeapMath.StormTower(0f, 6000f, 10000f, 1f) < 0f, "a tower stands on its axis, not at its rim");
         });
 
         TestRunner.Run("Local storms put a few cells on an ordinary map and none without their switch", () =>

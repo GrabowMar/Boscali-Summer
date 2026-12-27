@@ -135,10 +135,10 @@ internal sealed partial class WeatherManager
         bool isCockpit = cameras.currentState == cameras.cockpitState;
         GlobalPosition cloudPosition = currentCam.transform.GlobalPosition();
         viewDensity = flightClouds != null && flightClouds.Active
-            ? flightClouds.DensityAt(cloudPosition.x, cloudPosition.y, cloudPosition.z)
+            ? flightClouds.ViewDensity
             : clouds.InCloud(LevelInfo.i) ? 0.5f : 0f;
         viewTransmission = flightClouds != null && flightClouds.Active
-            ? flightClouds.TransmissionAt(cloudPosition.x, cloudPosition.y, cloudPosition.z)
+            ? flightClouds.ViewSunlight
             : Mathf.Clamp01(1f - LevelInfo.i.GetCloudOcclusion(currentCam.transform.position));
         WeatherPoint airPoint = localWeather;
         if (Field == null)

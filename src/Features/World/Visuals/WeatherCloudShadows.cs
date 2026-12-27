@@ -1,321 +1,204 @@
 using System;
-using System.Threading;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+// The clouds' shadows: a light cookie the GPU marches through the cloud cache toward the sun, so they lie under the clouds on the screen. The same pass
+// tells how deep in cloud the camera is and how much sun reaches it, two or three frames late.
 internal sealed class WeatherCloudShadows
 {
-    private const int Size = 256;
-    private const float Span = 96000f;
-    private const float RecentreDistance = 18000f;
-    private const float BlendSeconds = 4f;
-    private const float UploadSeconds = 0.25f;
-    private readonly Color32[] blended = new Color32[Size * Size];
-    private readonly byte[] previous = new byte[Size * Size];
-    private byte[] target;
-    private Texture2D texture;
-    private LevelInfo owner;
-    private LightState sun, moon;
-    private WeatherKey key;
-    private float builtOffset;
-    private Vector3 projectedDirection;
-    private Quaternion lastBasis = Quaternion.identity;
-    private double centreX, centreZ;
-    private float nextBuild, nextUpload, blendStart;
-    private int revision, generating, clearanceRevision;
-    private ShadowResult ready;
-    private bool attached, clearanceDirty, clearanceTouched;
-    private float nextClearanceBuild;
-    private float uploadedStrength = -1f, uploadedBlend = -1f;
+    private const int Size = 1024, Strips = 4;
+    private const float Span = 96000f, RecentreDistance = 4000f, TurnDegrees = 0.25f, CutDistance = 1200f;
+    // How long after a cut or a change of the weather the cache may still be filling up.
+    private const float SettleSeconds = 2.5f;
 
-    internal void Update(LevelInfo level, WeatherField field, Camera camera)
+    private static readonly int CentreId = Shader.PropertyToID("_ShadeCentre"), RightId = Shader.PropertyToID("_ShadeRight");
+    private static readonly int UpId = Shader.PropertyToID("_ShadeUp"), LightId = Shader.PropertyToID("_ShadeLight");
+
+    private readonly Action<AsyncGPUReadbackRequest> onRead;
+    private RenderTexture shown, drawing, probe;
+    private CommandBuffer cmd;
+    private Material owner;
+    private int pass = -1, strip = -1, stamp, generation, asked;
+    private LevelInfo level;
+    private LightState sun, moon;
+    private Vector3 centre, nextCentre, lastEye;
+    private Quaternion basis = Quaternion.identity, nextBasis;
+    private float settledAt;
+    private bool ready, reading;
+
+    internal WeatherCloudShadows() => onRead = OnRead;
+
+    // How deep in cloud the camera is: 0 in clear air, 1 well inside.
+    internal float Density { get; private set; }
+    // The share of the sunlight that reaches the camera.
+    internal float Sunlight { get; private set; } = 1f;
+
+    /// <param name="content">Changes with everything the clouds are made of but the place they are seen from.</param>
+    internal void Update(LevelInfo current, Material march, Vector3 eye, int content)
     {
-        if (Application.isBatchMode || level == null || field == null || !field.IsBuilt || camera == null ||
-            level.sun == null || level.moon == null || level.SunURPLightData == null ||
-            level.MoonURPLightData == null)
+        if (Application.isBatchMode || current == null || march == null || current.sun == null || current.moon == null ||
+            current.SunURPLightData == null || current.MoonURPLightData == null)
         {
             Hide();
             return;
         }
-        if (owner != level)
+        if (level != current)
         {
             Hide();
-            owner = level;
-            sun = new LightState(level.sun, level.SunURPLightData);
-            moon = new LightState(level.moon, level.MoonURPLightData);
-            ResetPixels();
+            level = current;
+            sun = new LightState(current.sun, current.SunURPLightData);
+            moon = new LightState(current.moon, current.MoonURPLightData);
         }
-        Light light = WeatherLighting.Source(level);
-        if (light == null) return;
+        if (!ReferenceEquals(owner, march)) { owner = march; pass = march.FindPass("CloudShade"); }
+        Light light = WeatherLighting.Source(current);
+        if (light == null || pass < 0 || !Ensure()) return;
 
-        float now = Time.unscaledTime;
-        if (clearanceRevision != CloudClearance.Revision)
+        if (content != stamp || (eye - lastEye).sqrMagnitude > CutDistance * CutDistance) settledAt = Time.unscaledTime + SettleSeconds;
+        stamp = content;
+        lastEye = eye;
+        Quaternion turn = light == current.sun ? Upright(light.transform.forward) : light.transform.rotation;
+        Vector3 toLight = -light.transform.forward, scale = light.transform.lossyScale * Span;
+        float dx = eye.x - centre.x, dz = eye.z - centre.z;
+        if (strip < 0 && (!ready || Time.unscaledTime < settledAt || Quaternion.Angle(turn, basis) > TurnDegrees ||
+            dx * dx + dz * dz > RecentreDistance * RecentreDistance))
         {
-            clearanceRevision = CloudClearance.Revision;
-            // Blast holes outside the cookie's projected footprint must not queue a bake; inside it, wait out the debounce so
-            // a barrage shares one rebuild. Check both the new and the previous snapshot so a removed or expired blast still
-            // clears its stale hole from the cookie.
-            Vector3 right = CookieRight(light, out Vector3 up);
-            bool nowTouches = CloudShadowCadence.AnyTouchesCookie(CloudClearance.Current, centreX, centreZ,
-                Span * 0.5f, right.x, right.y, right.z, up.x, up.y, up.z);
-            if (nowTouches || clearanceTouched) clearanceDirty = true;
-            clearanceTouched = nowTouches;
-        }
-        if (clearanceDirty && now >= nextClearanceBuild)
-        {
-            clearanceDirty = false;
-            nextClearanceBuild = now + CloudShadowCadence.ClearanceRebuildSeconds;
-            nextBuild = 0f;
-        }
-        GlobalPosition eye = camera.transform.GlobalPosition();
-
-        bool keyChanged = key == null || !field.Key.SameTape(key) || Math.Abs(field.Frame.Offset - builtOffset) > CloudMaps.DriftRebuild;
-        Quaternion basisNow = light == owner.sun ? Upright(light.transform.forward) : light.transform.rotation;
-        bool turned = Vector3.Dot(projectedDirection, light.transform.forward) < 0.9986f ||
-            Quaternion.Angle(basisNow, lastBasis) > 0.5f;
-        if (keyChanged || turned)
-        {
-            Interlocked.Increment(ref revision);
-            Interlocked.Exchange(ref ready, null);
-            key = field.Key;
-            builtOffset = field.Frame.Offset;
-            projectedDirection = light.transform.forward;
-            lastBasis = basisNow;
-            nextBuild = 0f;
-            clearanceDirty = false;
+            strip = 0;
+            nextCentre = new Vector3(eye.x, 0f, eye.z);
+            nextBasis = turn;
         }
 
-        double dx = eye.x - centreX, dz = eye.z - centreZ;
-        if (target == null || dx * dx + dz * dz > RecentreDistance * RecentreDistance)
+        cmd.Clear();
+        bool done = false;
+        if (strip >= 0)
         {
-            nextBuild = 0f;
-            clearanceDirty = false;
+            // A strip a frame, but the first cookie whole: there is no older one to show meanwhile.
+            int rows = ready ? Size / Strips : Size;
+            Aim(nextCentre, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.06f, 0.20f, toLight.y)),
+                nextBasis * Vector3.right * scale.x, nextBasis * Vector3.up * scale.y, toLight);
+            Draw(drawing, new Rect(0f, strip * rows, Size, rows));
+            done = ++strip * rows >= Size;
+        }
+        bool read = !reading && SystemInfo.supportsAsyncGPUReadback;
+        if (read)
+        {
+            Aim(eye, -1f, Vector3.zero, Vector3.zero, toLight);
+            Draw(probe, new Rect(0f, 0f, 2f, 1f));
+        }
+        Graphics.ExecuteCommandBuffer(cmd);
+        if (done)
+        {
+            (shown, drawing) = (drawing, shown);
+            centre = nextCentre;
+            basis = nextBasis;
+            strip = -1;
+            ready = true;
+        }
+        if (read)
+        {
+            reading = true;
+            asked = generation;
+            AsyncGPUReadback.Request(probe, 0, TextureFormat.RGBA32, onRead);
         }
 
-        ShadowResult result = Interlocked.Exchange(ref ready, null);
-        if (result != null && result.Revision == Volatile.Read(ref revision))
-        {
-            bool moved = result.CentreX != centreX || result.CentreZ != centreZ || target == null;
-            float oldBlend = moved ? 1f : Mathf.Clamp01((now - blendStart) / BlendSeconds);
-            for (int i = 0; i < previous.Length; i++)
-                previous[i] = moved ? result.Pixels[i] : LerpByte(previous[i], target[i], oldBlend);
-            target = result.Pixels;
-            centreX = result.CentreX;
-            centreZ = result.CentreZ;
-            // Remember whether live blasts touch this cookie, and only schedule a debounced rebake for an
-            // in-flight revision change when a blast inside the cookie footprint was added, moved or removed.
-            Vector3 right = CookieRight(light, out Vector3 up);
-            bool nowTouches = CloudShadowCadence.AnyTouchesCookie(CloudClearance.Current, centreX, centreZ,
-                Span * 0.5f, right.x, right.y, right.z, up.x, up.y, up.z);
-            if (CloudClearance.Revision != result.ClearanceRevision && (nowTouches || clearanceTouched))
-                clearanceDirty = true;
-            clearanceTouched = nowTouches;
-            blendStart = now;
-            nextUpload = 0f;
-        }
-
-        float elevation = -light.transform.forward.y;
-        if (now >= nextBuild && elevation > 0.06f && Volatile.Read(ref generating) == 0)
-        {
-            if (Queue(field, light, eye.x, eye.z)) nextBuild = float.PositiveInfinity;
-        }
-
-        if (texture == null)
-        {
-            texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false, true)
-            {
-                name = "Boscali Cloud Sun Transmission", filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave
-            };
-            nextUpload = 0f;
-            uploadedStrength = uploadedBlend = -1f;
-        }
-        if (now >= nextUpload)
-        {
-            nextUpload = now + UploadSeconds;
-            float strength = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.06f, 0.20f, elevation));
-            float blend = Mathf.Clamp01((now - blendStart) / BlendSeconds);
-            bool changed = blend != uploadedBlend || Mathf.Abs(strength - uploadedStrength) > 0.02f ||
-                (strength != uploadedStrength && (strength <= 0f || strength >= 1f));
-            uploadedBlend = blend;
-            if (changed) uploadedStrength = strength;
-            if (changed)
-            {
-                int b = Mathf.RoundToInt(blend * 256f), s = Mathf.RoundToInt(strength * 256f);
-                byte[] to = target;
-                for (int i = 0; i < blended.Length; i++)
-                {
-                    int value = to == null ? 255 : previous[i] + ((to[i] - previous[i]) * b >> 8);
-                    byte transmit = (byte)(255 + ((value - 255) * s >> 8));
-                    blended[i] = new Color32(transmit, transmit, transmit, 255);
-                }
-                texture.SetPixels32(blended);
-                texture.Apply(false, false);
-            }
-        }
-
+        if (!ready) return;
         sun.BeforeWrite(true);
         moon.BeforeWrite(false);
-        Transform sunTransform = level.sun.transform;
-        Quaternion upright = Upright(sunTransform.forward);
-        if (Quaternion.Angle(sunTransform.rotation, upright) > 0.001f) sunTransform.rotation = upright;
-        Vector3 centreLocal = new GlobalPosition((float)centreX, 0f, (float)centreZ).ToLocalPosition();
-        Vector3 anchor = light.transform.InverseTransformPoint(centreLocal);
-        // Vanilla drifts lightCookieOffset every frame while native clouds are off, so the cookie must be re-asserted
-        // each frame (and this also re-imposes it after sun/moon source switches).
-        level.SetCookie(texture, Span, anchor);
+        Quaternion upright = Upright(current.sun.transform.forward);
+        if (Quaternion.Angle(current.sun.transform.rotation, upright) > 0.001f) current.sun.transform.rotation = upright;
+        // Every frame, as LevelInfo.SetCookie does (that takes a Texture2D only): the game drifts the offset while its own clouds are off, and changes over
+        // between the sun and the moon.
+        Vector2 anchor = light.transform.InverseTransformPoint(new GlobalPosition(centre.x, 0f, centre.z).ToLocalPosition());
+        Put(current.sun, current.SunURPLightData, light == current.sun, anchor);
+        Put(current.moon, current.MoonURPLightData, light == current.moon, anchor);
         sun.Wrote(true);
         moon.Wrote(false);
-        attached = true;
     }
 
     internal void Hide()
     {
-        if (owner == null && !attached && key == null) return;
-        Interlocked.Increment(ref revision);
-        Interlocked.Exchange(ref ready, null);
+        if (level == null && !ready) return;
         sun.Restore();
         moon.Restore();
-        sun = default;
-        moon = default;
-        owner = null;
-        key = null;
-        attached = false;
-        target = null;
-        clearanceDirty = false;
-        clearanceTouched = false;
-        nextClearanceBuild = 0f;
-        nextBuild = 0f;
+        sun = moon = default;
+        level = null;
+        ready = false;
+        strip = -1;
+        generation++;
+        Density = 0f;
+        Sunlight = 1f;
     }
 
     internal void Restore()
     {
         Hide();
-        if (texture != null) UnityEngine.Object.Destroy(texture);
-        texture = null;
+        Free(ref shown);
+        Free(ref drawing);
+        Free(ref probe);
+        cmd?.Release();
+        cmd = null;
     }
 
     // LookRotation degenerates when forward is parallel to the reference up; use a valid reference for a vertical light.
     internal static Quaternion Upright(Vector3 forward) =>
         Quaternion.LookRotation(forward, Mathf.Abs(Vector3.Dot(forward, Vector3.up)) > 0.999f ? Vector3.forward : Vector3.up);
 
-    private Vector3 CookieRight(Light light, out Vector3 up)
+    private void OnRead(AsyncGPUReadbackRequest request)
     {
-        Quaternion rotation = light == owner.sun ? Upright(light.transform.forward) : light.transform.rotation;
-        Vector3 scale = light.transform.lossyScale;
-        up = rotation * Vector3.up * scale.y;
-        return rotation * Vector3.right * scale.x;
+        reading = false;
+        if (request.hasError || asked != generation) return;
+        Unity.Collections.NativeArray<Color32> pixels = request.GetData<Color32>();
+        Density = pixels[0].r / 255f;
+        Sunlight = pixels[1].r / 255f;
     }
 
-    private void ResetPixels()
+    private void Aim(Vector3 from, float strength, Vector3 right, Vector3 up, Vector3 toLight)
     {
-        target = null;
-        for (int i = 0; i < previous.Length; i++) previous[i] = 255;
-        nextUpload = 0f;
+        cmd.SetGlobalVector(CentreId, new Vector4(from.x, from.y, from.z, strength));
+        cmd.SetGlobalVector(RightId, new Vector4(right.x, right.y, right.z, 1f / Size));
+        cmd.SetGlobalVector(UpId, up);
+        cmd.SetGlobalVector(LightId, toLight);
     }
 
-    private bool Queue(WeatherField field, Light light, double centreGlobalX, double centreGlobalZ)
+    private void Draw(RenderTexture target, Rect part)
     {
-        byte[] noise = WeatherVolumeDressing.NoiseData;
-        if (noise == null || noise.Length != WeatherVolumeDressing.NoiseTexels * 4) return false;
-        if (Interlocked.CompareExchange(ref generating, 1, 0) != 0) return false;
-        int requestRevision = Volatile.Read(ref revision);
-        int clearanceRevision = CloudClearance.Revision;
-        WeatherKey requestKey = field.Key;
-        float time = field.Time, halfX = field.HalfX, halfZ = field.HalfZ;
-        float hour = field.HourOfDay, haze = field.HazeScale;
-
-        Vector3 right = CookieRight(light, out Vector3 up);
-        Vector3 direction = light.transform.forward;
-        float cx = (float)centreGlobalX, cz = (float)centreGlobalZ;
-        try
-        {
-            bool queued = ThreadPool.QueueUserWorkItem(_ =>
-            {
-                try
-                {
-                    var snapshot = new WeatherField();
-                    snapshot.Build(requestKey, time, halfX, halfZ, hour, haze, requestKey.Dynamic);
-                    var body = new CloudBodies(noise, WeatherVolumeDressing.NoiseSize, snapshot.Tape, snapshot.Frame, snapshot.PrevailingHeading, 0f, snapshot);
-                    var pixels = new byte[Size * Size];
-                    const int samples = 14;
-                    float baseY = snapshot.RowAt(0f, 0f).CloudBase;
-                    float lower = Math.Max(0f, baseY - 800f), upper = 12000f;
-                    float dy = (upper - lower) / samples;
-                    float rayStep = dy / Math.Max(0.06f, -direction.y);
-                    for (int y = 0; y < Size; y++)
-                    {
-                        if (requestRevision != Volatile.Read(ref revision)) return;
-                        for (int x = 0; x < Size; x++)
-                        {
-                            float u = ((x + 0.5f) / Size - 0.5f) * Span, v = ((y + 0.5f) / Size - 0.5f) * Span;
-                            float px = cx + right.x * u + up.x * v, py = right.y * u + up.y * v;
-                            float pz = cz + right.z * u + up.z * v;
-
-                            float deckT = (baseY + 700f - py) / direction.y;
-                            WeatherPoint p = snapshot.Sample(px + direction.x * deckT, pz + direction.z * deckT);
-                            float depth = 0f;
-                            for (int s = 0; s < samples && depth < 4f; s++)
-                            {
-                                float altitude = lower + (s + 0.5f) * dy;
-                                float t = (altitude - py) / direction.y;
-                                float wx = px + direction.x * t, wz = pz + direction.z * t;
-                                depth += body.Density(p, wx, altitude, wz) * rayStep * 0.0085f;
-                            }
-
-                            float edge = Math.Min(Math.Min(x, Size - 1 - x), Math.Min(y, Size - 1 - y)) / 24f;
-                            float shade = 0.85f * (1f - (float)Math.Exp(-depth)) * Scalar.Clamp01(edge);
-                            pixels[y * Size + x] = (byte)Math.Round((1f - shade) * 255f);
-                        }
-                    }
-                    SmoothSeparable(pixels, Size);
-                    if (requestRevision == Volatile.Read(ref revision))
-                        Interlocked.Exchange(ref ready, new ShadowResult(requestRevision, clearanceRevision, cx, cz, pixels));
-                }
-                catch (Exception ex) { ModLog.WarnOnce("WeatherCloudShadows.Queue", ex); }
-                finally { Interlocked.Exchange(ref generating, 0); }
-            });
-            if (queued) return true;
-            Interlocked.Exchange(ref generating, 0);
-            ModLog.WarnOnce("WeatherCloudShadows.Queue", new InvalidOperationException("Thread pool rejected cloud shadow bake."));
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Interlocked.Exchange(ref generating, 0);
-            ModLog.WarnOnce("WeatherCloudShadows.Queue", ex);
-            return false;
-        }
+        cmd.SetRenderTarget(target);
+        cmd.SetViewport(part);
+        cmd.DrawProcedural(Matrix4x4.identity, owner, pass, MeshTopology.Triangles, 3);
     }
 
-    private static void SmoothSeparable(byte[] pixels, int size)
+    private void Put(Light light, UniversalAdditionalLightData data, bool lit, Vector2 anchor)
     {
-        var temp = new byte[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            int row = y * size;
-            temp[row] = pixels[row];
-            temp[row + size - 1] = pixels[row + size - 1];
-            for (int x = 1; x < size - 1; x++)
-                temp[row + x] = (byte)((pixels[row + x - 1] + (pixels[row + x] << 1) + pixels[row + x + 1] + 2) >> 2);
-        }
-        for (int x = 0; x < size; x++)
-        {
-            pixels[x] = temp[x];
-            pixels[(size - 1) * size + x] = temp[(size - 1) * size + x];
-            for (int y = 1; y < size - 1; y++)
-            {
-                int idx = y * size + x;
-                pixels[idx] = (byte)((temp[idx - size] + (temp[idx] << 1) + temp[idx + size] + 2) >> 2);
-            }
-        }
+        light.cookie = lit ? shown : null;
+        data.lightCookieOffset = anchor;
+        data.lightCookieSize = new Vector2(Span, Span);
     }
 
-    private static byte LerpByte(byte a, byte b, float t) => (byte)Mathf.RoundToInt(Mathf.Lerp(a, b, t));
+    private bool Ensure()
+    {
+        cmd ??= new CommandBuffer { name = "Boscali Cloud Shadows" };
+        return Ensure(ref shown, Size, Size, GraphicsFormat.R8_UNorm) && Ensure(ref drawing, Size, Size, GraphicsFormat.R8_UNorm) &&
+            Ensure(ref probe, 2, 1, GraphicsFormat.R8G8B8A8_UNorm);
+    }
+
+    private static bool Ensure(ref RenderTexture texture, int width, int height, GraphicsFormat format)
+    {
+        if (texture == null)
+            texture = new RenderTexture(width, height, 0, format)
+            { name = "Boscali Cloud Shadow", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+        return texture.IsCreated() || texture.Create();
+    }
+
+    private static void Free(ref RenderTexture texture)
+    {
+        if (texture == null) return;
+        texture.Release();
+        UnityEngine.Object.Destroy(texture);
+        texture = null;
+    }
 
     private struct LightState
     {
@@ -358,14 +241,5 @@ internal sealed class WeatherCloudShadows
                 light.transform.rotation = rotation;
             written = wroteRotation = false;
         }
-    }
-
-    private sealed class ShadowResult
-    {
-        internal readonly int Revision, ClearanceRevision;
-        internal readonly double CentreX, CentreZ;
-        internal readonly byte[] Pixels;
-        internal ShadowResult(int revision, int clearanceRevision, double centreX, double centreZ, byte[] pixels)
-        { Revision = revision; ClearanceRevision = clearanceRevision; CentreX = centreX; CentreZ = centreZ; Pixels = pixels; }
     }
 }

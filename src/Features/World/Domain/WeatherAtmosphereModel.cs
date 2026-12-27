@@ -277,7 +277,7 @@ internal static class Superstructures
         {
             count = Raise(s, layout, index, 0, s.X, s.Z, top, 1.25f, 120f, 8f, cloudBase, tropopause, frame, into, count);
             // The flanking line steps down into the inflow, upwind and to the right.
-            float r = Scalar.Clamp(StormLattice.RadiusPerDepth * top, StormLattice.RadiusMin, StormLattice.RadiusMax);
+            float r = StormLattice.RadiusOf(top);
             for (int f = 0; f < FlankingTowers; f++)
             {
                 float back = (1.45f + 0.55f * f) * r, side = (0.55f + 0.42f * f + 0.10f * f * f) * r;
@@ -312,7 +312,7 @@ internal static class Superstructures
             Gx = int.MaxValue, Gz = index, K = slot,
             Seed = LatticeHash.Hash(layout, index, slot, s.Set, 0x5D),
             X = qx, Z = qz,
-            Radius = Scalar.Clamp(StormLattice.RadiusPerDepth * top, StormLattice.RadiusMin, StormLattice.RadiusMax) * wide,
+            Radius = StormLattice.RadiusOf(top) * wide,
             Level = s.Strength, Strength = s.Strength,
             Base = cloudBase, Depth = Math.Max(StormLattice.DepthMin, top - cloudBase), Tropopause = tropopause,
             PeakRain = rain, LightningPeak = lightning, Severe = lightning > 2f, Hail = lightning > 2f,
@@ -397,39 +397,6 @@ internal static class CloudShape
         return new CloudGenus(scale, depth, sharp, wobble, dome, billow, sky.Anvil,
             WeatherMath.Smoothstep(0.45f, 0.85f, smooth));
     }
-
-    public static float LocalAnvil(float depth, float anvil) => Scalar.Clamp01(anvil) * WeatherMath.Smoothstep(2400f, 6500f, depth);
-    public static float LocalDome(float dome, float anvil) => Scalar.Lerp(Math.Min(1f, dome), dome, WeatherMath.Smoothstep(0.18f, 0.60f, anvil));
-    public static float LightingHeight(float y, float bottom, float top) => top > bottom ? Scalar.Clamp01((y - bottom) / (top - bottom)) : 0f;
-
-    public static float Profile(float h, float dome, float anvil)
-    {
-        if (h <= 0f || h >= 1f) return 0f;
-        float anvilW = WeatherMath.Smoothstep(0.15f, 0.55f, anvil);
-        float rise = WeatherMath.Smoothstep(0f, 0.16f, h);
-        float round = WeatherMath.Smoothstep(0.20f, 1f, h);
-        float domeCurve = (float)Math.Pow(Math.Max(0f, 1f - round), Scalar.Lerp(1.10f, 1.65f, Scalar.Clamp01(dome - 0.35f)));
-        float body = Scalar.Lerp(1f - round * Scalar.Clamp01(dome), domeCurve, WeatherMath.Smoothstep(0.35f, 0.75f, dome) * (1f - anvilW * 0.65f));
-        float pinch = Math.Max(0f, dome - 1f) * WeatherMath.Smoothstep(0.18f, 0.58f, h) * (1f - WeatherMath.Smoothstep(0.72f, 0.92f, h) * anvilW);
-        float cap = WeatherMath.Smoothstep(0.62f, 0.82f, h) * (1f - WeatherMath.Smoothstep(0.88f, 1f, h));
-        float topFade = Scalar.Lerp(1f - WeatherMath.Smoothstep(0.78f, 1f, h), 1f - WeatherMath.Smoothstep(0.90f, 1f, h),
-            Math.Max(anvilW, 1f - WeatherMath.Smoothstep(0.35f, 0.75f, dome)));
-        return Scalar.Clamp01((body - pinch) * Scalar.Lerp(0.85f, 1f, rise) + anvil * cap) * topFade;
-    }
-
-    public static float Mass(float mask, float profile) =>
-        Scalar.Clamp01((mask - (1f - profile) * 0.8f) * 2.8f) * WeatherMath.Smoothstep(0f, 0.18f, profile);
-
-    public static float Footprint(float h, float anvil) => 1f + anvil * WeatherMath.Smoothstep(0.58f, 0.86f, Scalar.Clamp01(h)) * 1.7f;
-
-    public static float BaseGate(float y, float baseY, float sharp)
-    {
-        float s = Math.Max(20f, sharp);
-        return WeatherMath.Smoothstep(baseY - s * 0.2f, baseY + s, y);
-    }
-
-    public static float TowerCap(float baseY, CloudGenus genus, float layerDepth) =>
-        baseY + Math.Max(280f, Math.Max(genus.PuffDepth, layerDepth)) * 1.15f;
 }
 
 internal static class WeatherMath
@@ -542,7 +509,6 @@ internal static class Ladder
         return mean + (mixed - mean) / (float)Math.Sqrt((1f - t) * (1f - t) + t * t);
     }
 
-    public static float EdgeScale(float lobeMetres) => Scalar.Clamp(0.9f * lobeMetres, 600f, 2500f) / 1250f;
 }
 
 internal static class SlabMath
@@ -558,11 +524,6 @@ internal static class SlabMath
     public const float MeanderTile = 3f, Meander = 0.9f, MeanderAlong = 0.15f;
     public const float CurlGain = 0.8f;
     public const float RowBend1 = 4f, RowBend2 = 3.6f;
-    public const float LobeWarp = 0.5f, LobeWarpMax = 660f, LobeSmall = 0.6f;
-    // Lobes stand taller than they are wide (FlightCloud BodiesLadder squeezes the noise's height by this).
-    public const float LobeStand = 0.4f;
-    public const float LobeWarpCell = 3500f, LobeWarpCell2 = 1500f, LobeWarp2 = 0.3f;
-    public const float LobeKeepLo = 0.38f, LobeKeepHi = 0.56f, LobeKeepFloor = 0.40f, LobeAmpLo = 0.5f, LobeAmpHi = 1.4f, LobeKeepNorm = 1.475f;
     public const float CellFine = 0.14f, CellMid = 2.3f, CellCoarse = 5.1f, CellSizeTile = 12f, CellWarpMid = 0.8f, CellWarpFine = 1.2f, CellSd = 0.226f;
     public const float Cos19 = 0.9455186f, Sin19 = 0.3255682f, Cos37 = 0.7986355f, Sin37 = 0.6018150f, Cos71 = 0.3255682f, Sin71 = 0.9455186f;
     public const float StreakAcrossA = 0.12f, StreakAlongA = 1.4f, StreakAcrossB = 0.28f, StreakAlongB = 0.8f, StreakWidthAlong = 2.5f, StreakWidthAcross = 3f,
@@ -603,10 +564,6 @@ internal static class SlabMath
         float f = 0.25f + 1.25f * WeatherMath.Smoothstep(0.25f, 0.75f, m);
         return 0.52f + StreakK * v * f;
     }
-
-    public static float LobeKeep(float lobe, float erosion) =>
-        Scalar.Lerp(LobeKeepFloor, 1f, WeatherMath.Smoothstep(LobeKeepLo, LobeKeepHi, lobe)) *
-        Scalar.Lerp(LobeAmpLo, LobeAmpHi, WeatherMath.Smoothstep(0.3f, 0.7f, erosion)) * LobeKeepNorm;
 
     public static float Trim(float cover, float streaks, float veil) =>
         Scalar.Lerp(CoverTrim + (StreakTrim * streaks + CellTrim * (1f - streaks - veil)) * (1f - WeatherMath.Smoothstep(0.02f, 0.3f, cover)), 1f, veil);
@@ -650,20 +607,8 @@ internal static class SlabMath
 
 internal static class StreetMath
 {
-    public const float Stretch = 3f;
-    public const float RowAmplitude = 0.45f;
-
-    public static float Compress(float streets)
-    {
-        float k = Stretch * Scalar.Clamp01(streets);
-        return k / (1f + k);
-    }
-
     public static float Rows(float across, float spacing, float phase, float wobble) =>
         0.5f + 0.5f * (float)Math.Sin(2.0 * Math.PI * across / spacing + phase + wobble);
-
-    public static float Body(float body, float streets, float rows) =>
-        Scalar.Clamp01(body + Scalar.Clamp01(streets) * RowAmplitude * (rows - 0.5f));
 }
 
 internal static class RampWidth
