@@ -31,7 +31,7 @@ internal struct Sv78State
 
 internal static class Sv78Net
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 2; // 2: two skins, BDF 0 and PALA 1
     internal const byte ModeAction = 0;
     internal const byte DoorsAction = 1;
     internal const byte HoistAction = 2;
@@ -142,7 +142,7 @@ internal static class Sv78Net
             (action == EmconAction && value <= (byte)Sv78EmconMode.DrfmGhost) ||
             (action == QuietRotorAction && value <= 1) ||
             (action == TfrNoeAction && value <= 1) ||
-            (action == LiveryAction && value <= (byte)Sv78LiveryKind.Halyard);
+            (action == LiveryAction && value <= (byte)Sv78LiveryKind.Pala);
         return valid ? IntentInterval : -1f;
     }
 
@@ -174,7 +174,7 @@ internal static class Sv78Net
             stQ.SetQuietRotor(value == 1);
         else if (action == TfrNoeAction && value <= 1 && aircraft.TryGetComponent(out Sv78StealthSystems stT))
             stT.SetTfrNoe(value == 1);
-        else if (action == LiveryAction && value <= (byte)Sv78LiveryKind.Halyard && aircraft.TryGetComponent(out Sv78LiverySwapper liv))
+        else if (action == LiveryAction && value <= (byte)Sv78LiveryKind.Pala && aircraft.TryGetComponent(out Sv78LiverySwapper liv))
             liv.Apply((Sv78LiveryKind)value);
         else if (action == BrakeTiltAction && value >= 90 && value <= 98 && aircraft.TryGetComponent(out Sv78Propulsion propT))
             propT.SetRemoteSwivelLimit(value);
@@ -205,7 +205,7 @@ internal static class Sv78Net
             HoistOpen = (byte)(ops != null && ops.HoistRequested ? 1 : 0),
             EmconMode = (byte)(stealth != null ? stealth.RequestedEmcon : Sv78EmconMode.DrfmCancel),
             QuietAndTfrFlags = flags,
-            Livery = (byte)(liv != null ? liv.Current : Sv78LiveryKind.Columbian),
+            Livery = (byte)(liv != null ? liv.Current : Sv78LiveryKind.Bdf),
             BrakeTilt = (byte)Mathf.Clamp(Mathf.RoundToInt(prop.MirroredSwivelLimit), 90, 98),
         };
         return true;
@@ -227,7 +227,7 @@ internal static class Sv78Net
             stealth.SetQuietRotor((message.QuietAndTfrFlags & 1) != 0);
             stealth.SetTfrNoe((message.QuietAndTfrFlags & 2) != 0);
         }
-        if (message.Livery <= (byte)Sv78LiveryKind.Halyard && aircraft.TryGetComponent(out Sv78LiverySwapper liv))
+        if (message.Livery <= (byte)Sv78LiveryKind.Pala && aircraft.TryGetComponent(out Sv78LiverySwapper liv))
             liv.Apply((Sv78LiveryKind)message.Livery);
         if (!GameManager.IsLocalAircraft(aircraft) && message.BrakeTilt >= 90 && message.BrakeTilt <= 98 &&
             aircraft.TryGetComponent(out Sv78Propulsion propT))
