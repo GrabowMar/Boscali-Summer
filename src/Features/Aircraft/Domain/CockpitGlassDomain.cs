@@ -82,6 +82,9 @@ internal sealed class CockpitGlassScreen
     /// <summary>Size and distance from the eye in the model, for the pictures and the tests. In the game both are measured.</summary>
     public readonly float WidthCm, HeightCm, DistanceCm;
 
+    /// <summary>Share of the glass that stays dark at the top, where the game's own captions lie over it.</summary>
+    public float Clear;
+
     public bool Tactical => Pages.Length == 0;
 
     public CockpitGlassScreen(string node, float widthCm, float heightCm, float distanceCm, params string[] pages)
@@ -152,12 +155,15 @@ internal struct GlassRow
     public GlassLevel Level;
 }
 
+/// <summary>A missile on its way here: degrees to the right of the nose, metres.</summary>
+internal struct GlassThreat { public float Bearing, Range; }
+
 internal struct GlassAlert { public string Text; public GlassLevel Level; }
 
 /// <summary>What a cockpit knows about its aircraft. The kit fills the common part, the aircraft its own rows, alerts and pages.</summary>
 internal sealed class GlassData
 {
-    public const int MaxEngines = 8, MaxStores = 14, MaxParts = 48, MaxRows = 9, MaxAlerts = 8;
+    public const int MaxEngines = 8, MaxStores = 14, MaxParts = 48, MaxRows = 9, MaxAlerts = 8, MaxThreats = 4;
 
     public CockpitGlassSpec Spec;
     public GlassPage[] Pages;
@@ -184,6 +190,9 @@ internal sealed class GlassData
     public int RowCount;
     public readonly GlassAlert[] Alerts = new GlassAlert[MaxAlerts];
     public int AlertCount;
+    /// <summary>The nearest first.</summary>
+    public readonly GlassThreat[] Threats = new GlassThreat[MaxThreats];
+    public int ThreatCount;
 
     public float SpeedShown => Imperial ? Speed * 1.94384f : Speed * 3.6f;
     public float AltitudeShown => Imperial ? Altitude * 3.28084f : Altitude;
@@ -192,6 +201,9 @@ internal sealed class GlassData
     public string SpeedUnit => Imperial ? "KT" : "KM/H";
     public string LengthUnit => Imperial ? "FT" : "M";
     public string ClimbUnit => Imperial ? "FPM" : "M/S";
+
+    public float RangeShown(float metres) => Imperial ? metres / 1852f : metres / 1000f;
+    public string RangeUnit => Imperial ? "NM" : "KM";
 
     public T Page<T>() where T : GlassPage
     {
@@ -205,7 +217,15 @@ internal sealed class GlassData
         return null;
     }
 
-    public void BeginSample() => RowCount = AlertCount = 0;
+    public void BeginSample() => RowCount = AlertCount = ThreatCount = 0;
+
+    public void Threat(float bearing, float range)
+    {
+        int at = ThreatCount < MaxThreats ? ThreatCount++ : MaxThreats - 1;
+        if (at == MaxThreats - 1 && ThreatCount == MaxThreats && Threats[at].Range > 0f && Threats[at].Range < range) return;
+        while (at > 0 && Threats[at - 1].Range > range) { Threats[at] = Threats[at - 1]; at--; }
+        Threats[at] = new GlassThreat { Bearing = bearing, Range = range };
+    }
 
     /// <summary>A system and its state in a word: "WING", "FOLDED".</summary>
     public void Row(string label, string text, GlassLevel level = GlassLevel.None)
@@ -246,6 +266,9 @@ internal abstract class GlassPage
 
     /// <summary>Values for the pictures and the tests.</summary>
     public virtual void Sample() { }
+
+    /// <summary>As CockpitGlassSample: 0 calm, 1 in trouble, 2 the longest values.</summary>
+    public virtual void Sample(int state) => Sample();
 }
 
 /// <summary>What an aircraft's own script does to feed its displays. It sits on the aircraft itself; the kit finds and calls it.</summary>
@@ -258,8 +281,16 @@ internal interface ICockpitGlassFeed
 /// <summary>The frame round every page: header, alert line, tabs.</summary>
 internal static class GlassFrame
 {
+    /// <summary>A low, wide strip has no height to give away: alerts and tabs move into the header.</summary>
+    public static bool Strip(float w, float h) => h < 90f && w > 2.4f * h;
+
     public static GlassRect Area(float w, float h, int pages)
     {
+        if (Strip(w, h))
+        {
+            const float head = GlassRules.Margin + GlassRules.Header + GlassRules.Gap;
+            return new GlassRect(GlassRules.Margin, head, w - 2f * GlassRules.Margin, h - head - GlassRules.Margin);
+        }
         float top = GlassRules.Margin + GlassRules.Header + GlassRules.Gap + GlassRules.Alert + GlassRules.Gap;
         float bottom = GlassRules.Margin + (pages > 1 ? GlassRules.Tabs + GlassRules.Gap : 0f);
         return new GlassRect(GlassRules.Margin, top, w - 2f * GlassRules.Margin, h - top - bottom);
@@ -278,6 +309,7 @@ internal static class GlassFrame
         g.Fill(m, m, w, GlassRules.Header, GlassInk.Card);
         g.Fill(m, m, 2.2f, GlassRules.Header, GlassInk.Accent);
         g.Line(m, m + GlassRules.Header, m + w, m + GlassRules.Header, GlassInk.Accent, GlassRules.Thin, 0.7f);
+        if (Strip(g.W, g.H)) { StripHeader(g, d, page, codes, new GlassRect(m, m, w, GlassRules.Header)); return; }
         float time = g.Measure("00:00:00", GlassRules.Text, GlassFace.Number);
         float name = g.Measure(d.Spec.Designation, GlassRules.Text);
         float title = g.Measure(page.Title, GlassRules.Value);
@@ -290,6 +322,22 @@ internal static class GlassFrame
 
         Alerts(g, d, new GlassRect(m, m + GlassRules.Header + GlassRules.Gap, w, GlassRules.Alert));
         if (codes != null && codes.Length > 1) Tabs(g, page.Code, codes, new GlassRect(m, g.H - m - GlassRules.Tabs, w, GlassRules.Tabs));
+    }
+
+    private static void StripHeader(GlassPainter g, GlassData d, GlassPage page, string[] codes, GlassRect r)
+    {
+        float left = r.X + 5.5f, right = r.Right - 2.5f;
+        g.Text(left, r.MidY, page.Title, GlassRules.Value, GlassInk.Data);
+        left += g.Measure(page.Title, GlassRules.Value) + 6f;
+        g.Clock(right, r.MidY, d.MissionTime, GlassRules.Text, GlassInk.Label);
+        right -= g.Measure("00:00:00", GlassRules.Text, GlassFace.Number) + 5f;
+        if (codes != null && codes.Length > 1)
+        {
+            float w = codes.Length * 19f;
+            Tabs(g, page.Code, codes, new GlassRect(right - w, r.Y + 1.4f, w, r.H - 2.8f));
+            right -= w + 5f;
+        }
+        Alerts(g, d, new GlassRect(left, r.Y + 1.4f, right - left, r.H - 2.8f));
     }
 
     private static void Alerts(GlassPainter g, GlassData d, GlassRect r)
@@ -309,7 +357,9 @@ internal static class GlassFrame
             GlassAlert alert = d.Alerts[i];
             float w = g.Measure(alert.Text, GlassRules.Text) + 7f;
             int rest = d.AlertCount - i;
-            float room = r.Right - x - (rest > 1 ? 12f : 0f);
+            bool small = r.W < 100f; // no room to count the others
+            float room = r.Right - x - (rest > 1 && !small ? 12f : 0f);
+            if (small && i > 0) return;
             if (w > room && i > 0) { g.Number(r.Right - 1.5f, r.MidY, rest, 0, GlassRules.Text, GlassInk.Label, GlassAlign.Right, true); return; }
             w = Math.Min(w, room);
             GlassInk ink = GlassRules.Ink(alert.Level);
@@ -407,10 +457,39 @@ internal static class GlassParts
         g.Number(cx, cy, shown, decimals, Math.Min(GlassRules.Huge, Math.Max(GlassRules.Value, radius * 0.42f)), ink == GlassInk.Accent ? GlassInk.Data : ink, GlassAlign.Centre, false, 0, null, radius * 1.45f);
     }
 
+    /// <summary>Inbound missiles as wedges round the aircraft, on the bearing they come from; the nearest full, the others outlined.</summary>
+    public static void Threats(GlassPainter g, GlassData d, float cx, float cy, float r)
+    {
+        for (int i = d.ThreatCount - 1; i >= 0; i--)
+        {
+            double a = d.Threats[i].Bearing * Math.PI / 180.0;
+            float x = (float)Math.Sin(a), y = -(float)Math.Cos(a), len = Math.Max(5f, r * 0.2f), half = len * 0.45f;
+            float tx = cx + x * (r - len), ty = cy + y * (r - len), bx = cx + x * r, by = cy + y * r;
+            if (i == 0) g.Triangle(tx, ty, bx - y * half, by + x * half, bx + y * half, by - x * half, GlassInk.Warning);
+            else
+            {
+                g.Line(tx, ty, bx - y * half, by + x * half, GlassInk.Warning, GlassRules.Line);
+                g.Line(tx, ty, bx + y * half, by - x * half, GlassInk.Warning, GlassRules.Line);
+                g.Line(bx - y * half, by + x * half, bx + y * half, by - x * half, GlassInk.Warning, GlassRules.Line);
+            }
+        }
+    }
+
     /// <summary>Rows of a list with a thin line between them.</summary>
     public static void Row(GlassPainter g, GlassRect r, in GlassRow row)
     {
         GlassInk ink = GlassRules.Ink(row.Level);
+        float needs = g.Measure(row.Label, GlassRules.Small) + 4f + (row.Text != null ? g.Measure(row.Text, GlassRules.Small)
+            : g.Measure("00000", GlassRules.Small, GlassFace.Number) + (row.Unit == null ? 0f : g.Measure(row.Unit, GlassRules.Small)));
+        if (needs > r.W && r.H >= 12f)
+        {
+            // Name over value where a line is too short for both.
+            g.Text(r.X, r.Y + 3.4f, row.Label, GlassRules.Small, GlassInk.Label, GlassAlign.Left, r.W);
+            if (row.Text != null) g.Text(r.Right, r.Y + 9f, row.Text, GlassRules.Text, ink, GlassAlign.Right, r.W);
+            else g.Number(r.Right, r.Y + 9f, row.Value, row.Decimals, GlassRules.Text, ink, GlassAlign.Right, false, 0, row.Unit == null ? null : row.Unit == "%" ? "%" : null, r.W);
+            g.Line(r.X, r.Bottom - 0.4f, r.Right, r.Bottom - 0.4f, GlassInk.Line, GlassRules.Hair);
+            return;
+        }
         bool bar = row.Bar >= 0f && r.H >= 9.4f;
         float y = bar ? r.Y + (r.H - 3f) * 0.5f : r.MidY;
         float labelW = g.Measure(row.Label, GlassRules.Small) + 3f;
@@ -423,7 +502,7 @@ internal static class GlassParts
             g.Number(r.Right - unitW, y, row.Value, row.Decimals, GlassRules.Text, ink, GlassAlign.Right, false, 0, null, r.W - labelW - unitW);
         }
         if (bar) Bar(g, new GlassRect(r.X, r.Bottom - 2.6f, r.W, 1.6f), row.Bar, row.Level == GlassLevel.None ? GlassInk.Data : ink);
-        else g.Line(r.X, r.Bottom, r.Right, r.Bottom, GlassInk.Line, GlassRules.Hair);
+        else if (r.H >= 8.5f) g.Line(r.X, r.Bottom, r.Right, r.Bottom, GlassInk.Line, GlassRules.Hair);
     }
 
     public static float Clamp01(float v) => !(v > 0f) ? 0f : v < 1f ? v : 1f;

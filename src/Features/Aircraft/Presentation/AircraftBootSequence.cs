@@ -359,10 +359,10 @@ internal sealed class AircraftBootSequence : MonoBehaviour
     private void BuildOverlayTree()
     {
         RefreshMetrics();
-        // The standard counts in millimetres on the glass; this canvas may count in anything.
+        // The standard counts in its own units on the glass; this canvas may count in anything.
         float metres = viewW * Mathf.Abs(rootRect.lossyScale.x);
         if (!(metres > 0.03f && metres < 3f)) metres = 0.25f;
-        float unitsW = metres * 1000f, unitsH = unitsW * viewH / viewW;
+        float unitsW = metres * GlassRules.UnitsPerMetre(GlassRules.ReferenceDistance), unitsH = unitsW * viewH / viewW;
         var go = new GameObject("BootGlass", typeof(RectTransform)) { layer = rootRect.gameObject.layer };
         beamRect = (RectTransform)go.transform;
         beamRect.SetParent(rootRect, false);

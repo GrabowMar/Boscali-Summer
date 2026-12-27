@@ -9,7 +9,7 @@ internal static class CockpitGlassSample
     public static GlassData Make(CockpitGlassSpec spec, int state, byte faction = 0)
     {
         var d = new GlassData { Spec = spec, Pages = spec.MakePages(), Faction = faction };
-        foreach (GlassPage p in d.Pages) p.Sample();
+        foreach (GlassPage p in d.Pages) p.Sample(state);
         d.BeginSample();
         d.Pitch = state == 1 ? -14f : 6.5f; d.Roll = state == 1 ? 48f : -11f; d.Heading = state == 2 ? 359.7f : 72f;
         d.PathValid = true; d.PathUp = -3f; d.PathRight = 2f;
@@ -37,9 +37,11 @@ internal static class CockpitGlassSample
         d.Row("BUS", state == 1 ? "STANDBY" : "MAIN", state == 1 ? GlassLevel.Caution : GlassLevel.Normal);
         d.Row("RADAR SIZE", 0.012f, "M2", 3);
         d.Row("COOLING", 64f, "%", 0, GlassLevel.None, 0.64f);
-        if (state == 2) for (int i = 0; i < 6; i++) d.Row("CROSS SHAFT", "DECOUPLED", GlassLevel.Warning);
+        if (state == 2) for (int i = 0; i < 4; i++) d.Row("CROSS SHAFT", "RELEASED", GlassLevel.Warning);
         if (state == 1)
         {
+            d.Threat(-118f, 6200f);
+            d.Threat(-131f, 2400f);
             d.Alert(GlassLevel.Caution, "FUEL LOW");
             d.Alert(GlassLevel.Warning, "MISSILE");
             d.Alert(GlassLevel.Caution, "TAIL R LOST");

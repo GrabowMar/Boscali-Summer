@@ -82,7 +82,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         spec = CockpitGlassCatalog.Find(key);
         if (spec == null || panes == null) { enabled = false; return; }
         clock = new BootTimeline(BootProfile.Standard);
-        feeds = aircraft.GetComponents<ICockpitGlassFeed>();
+        feeds = aircraft.GetComponentsInChildren<ICockpitGlassFeed>(true);
         data = new GlassData { Spec = spec, Pages = spec.MakePages() };
         dark = new MaterialPropertyBlock();
         // Whoever appears in the air flies at once.
@@ -100,7 +100,10 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (listening && cockpitPart != null) cockpitPart.onApplyDamage -= OnHit;
     }
 
-    private void OnHit(UnitPart.OnApplyDamage hit) => flickerUntil = Time.unscaledTime + 0.4f;
+    private void OnHit(UnitPart.OnApplyDamage hit) => Disturb(0.4f);
+
+    /// <summary>Makes the pictures blink: a hit, or a jammer that reaches the displays.</summary>
+    internal void Disturb(float seconds) => flickerUntil = Mathf.Max(flickerUntil, Time.unscaledTime + seconds);
 
     private void LateUpdate()
     {
@@ -270,6 +273,11 @@ internal sealed class CockpitGlass : MonoBehaviour
             Measure(pane, filter.sharedMesh, eye, ref centre, ref away, ref up, ref size);
         else if (Vector3.Dot(away, eye - centre) > 0f) away = -away;
 
+        if (wanted.Clear > 0f)
+        {
+            centre -= up * (size.y * wanted.Clear * 0.5f);
+            size.y *= 1f - wanted.Clear;
+        }
         float per = GlassRules.UnitsPerMetre(Vector3.Distance(eye, centre));
         var units = new Vector2(size.x * per, size.y * per);
         var go = new GameObject("Glass_" + wanted.Node, typeof(RectTransform), typeof(Canvas)) { layer = pane.gameObject.layer };
@@ -367,7 +375,15 @@ internal sealed class CockpitGlass : MonoBehaviour
         Parts(d);
 
         MissileWarning warning = aircraft.GetMissileWarningSystem();
-        if (warning != null && warning.knownMissiles != null && warning.knownMissiles.Count > 0) d.Alert(GlassLevel.Warning, "MISSILE");
+        List<Missile> known = warning != null ? warning.knownMissiles : null;
+        for (int i = 0; known != null && i < known.Count; i++)
+        {
+            Missile m = known[i];
+            if (m == null || m.disabled) continue;
+            Vector3 at = aircraft.transform.InverseTransformPoint(m.transform.position);
+            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude);
+        }
+        if (d.ThreatCount > 0) d.Alert(GlassLevel.Warning, "MISSILE");
         if (d.Fuel < 0.07f) d.Alert(GlassLevel.Warning, "FUEL");
         else if (d.Fuel < 0.15f) d.Alert(GlassLevel.Caution, "FUEL LOW");
         if (d.Load > d.LoadLimit) d.Alert(GlassLevel.Warning, "OVER G");

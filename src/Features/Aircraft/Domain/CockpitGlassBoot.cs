@@ -154,7 +154,7 @@ internal static class GlassBoot
             {
                 float y = cy * 0.84f + big + 11f;
                 g.Text(cx, y, spec.Designation, Math.Min(GlassRules.Huge, h * 0.085f), GlassInk.Data, GlassAlign.Centre, w - 10f, GlassFace.Label, a);
-                g.Text(cx, y + Math.Min(GlassRules.Huge, h * 0.085f) * 0.5f + 7f, spec.Name, GlassRules.Text, GlassInk.Accent, GlassAlign.Centre, w - 10f, GlassFace.Label, a);
+                if (h > 95f) g.Text(cx, y + Math.Min(GlassRules.Huge, h * 0.085f) * 0.5f + 7f, spec.Name, GlassRules.Text, GlassInk.Accent, GlassAlign.Centre, w - 10f, GlassFace.Label, a);
             }
         }
 
@@ -164,7 +164,8 @@ internal static class GlassBoot
         {
             float cap = Math.Min(GlassRules.Large, small * 1.15f);
             g.Text(headX, headY, spec.Designation, Math.Max(GlassRules.Value, cap), GlassInk.Data, GlassAlign.Left, w * 0.45f, GlassFace.Label, name);
-            g.Text(w - 7f, headY, page, GlassRules.Text, GlassInk.Accent, GlassAlign.Right, w * 0.3f, GlassFace.Label, name);
+            if (headX + g.Measure(spec.Designation, Math.Max(GlassRules.Value, cap)) + g.Measure(page, GlassRules.Text) + 14f < w)
+                g.Text(w - 7f, headY, page, GlassRules.Text, GlassInk.Accent, GlassAlign.Right, 0f, GlassFace.Label, name);
             g.Line(6f, headY + small + 3f, 6f + (w - 12f) * name, headY + small + 3f, GlassInk.Line, GlassRules.Line);
         }
 
@@ -214,12 +215,13 @@ internal static class GlassBoot
                 bool done = u > each * 1.5f, bad = done && (failed & (1 << i)) != 0;
                 GlassInk ink = !done ? GlassInk.Info : bad ? GlassInk.Warning : GlassInk.Normal;
                 g.Fill(list.X, y - rowH * 0.5f + 1f, 1.4f, rowH - 2f, ink, a);
-                float state = 17f;
+                bool slim = list.W < 48f;
+                float state = slim ? 8f : 17f;
                 bool two = detail && list.W < 128f;
                 g.Text(list.X + 4f, two ? y - 3.6f : y, Part(lines[i], bar, true), GlassRules.Text, GlassInk.Data, GlassAlign.Left, detail && !two ? list.W * 0.36f : list.W - state - 6f, GlassFace.Label, a);
                 if (detail) g.Text(two ? list.X + 4f : list.X + 6f + list.W * 0.36f, two ? y + 3.6f : y, Part(lines[i], bar, false), GlassRules.Small, GlassInk.Label, GlassAlign.Left,
                     two ? list.W - 6f : list.W * 0.64f - state - 8f, GlassFace.Label, a);
-                g.Text(list.Right, two ? y - 3.6f : y, !done ? "TEST" : bad ? "FAIL" : "OK", GlassRules.Text, ink, GlassAlign.Right, state, GlassFace.Label, a);
+                g.Text(list.Right, two ? y - 3.6f : y, !done ? slim ? "-" : "TEST" : bad ? "FAIL" : "OK", GlassRules.Text, ink, GlassAlign.Right, state, GlassFace.Label, a);
             }
         }
 
