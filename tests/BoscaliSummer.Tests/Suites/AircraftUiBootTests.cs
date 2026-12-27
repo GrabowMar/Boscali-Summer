@@ -178,6 +178,8 @@ internal static class AircraftUiBootTests
         });
 
         TestRunner.EndSuite();
+
+        CockpitGlassTests.Run();
     }
 
     private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
