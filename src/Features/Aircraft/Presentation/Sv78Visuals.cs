@@ -246,7 +246,7 @@ internal static class Sv78Materials
         if (nodes == null) return;
         Shader lit = Shader.Find("Universal Render Pipeline/Lit");
 
-        // 1) OPAQUE Exterior FSS-RAM Stealth Canopy & Sensor Strip Armor (ZERO windows/screens visible from outside!)
+        // 1) OPAQUE Exterior FSS-RAM Stealth Canopy & Sensor Strip Armor (the cockpit panes are opaque mirror armor, no screen shows outside!)
         if (fssArmorMaterial == null && lit != null)
         {
             var mat = new Material(lit) { name = "SV78_FSS_Armor", hideFlags = HideFlags.DontUnloadUnusedAsset };
