@@ -400,7 +400,9 @@ internal sealed class CockpitGlass : MonoBehaviour
             Missile m = known[i];
             if (m == null || m.disabled) continue;
             Vector3 at = aircraft.transform.InverseTransformPoint(m.transform.position);
-            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude);
+            Vector3 way = m.transform.position - aircraft.transform.position;
+            float closing = m.rb != null && aircraft.rb != null ? Vector3.Dot(aircraft.rb.linearVelocity - m.rb.linearVelocity, way.normalized) : 0f;
+            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude, closing > 30f ? at.magnitude / closing : float.NaN);
         }
         if (d.ThreatCount > 0) d.Alert(GlassLevel.Warning, "MISSILE");
         if (d.Fuel < 0.07f) d.Alert(GlassLevel.Warning, "FUEL");
@@ -465,7 +467,8 @@ internal sealed class CockpitGlass : MonoBehaviour
 
     private void Stores(GlassData d)
     {
-        d.StoreCount = 0;
+        d.StoreCount = d.MarkCount = 0;
+        float half = Mathf.Max(1f, spec.Outline.HalfSize);
         List<WeaponStation> stations = aircraft.weaponStations;
         WeaponStation current = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation : null;
         for (int i = 0; stations != null && i < stations.Count && d.StoreCount < GlassData.MaxStores; i++)
@@ -473,6 +476,13 @@ internal sealed class CockpitGlass : MonoBehaviour
             WeaponStation station = stations[i];
             if (station == null || station.WeaponInfo == null) continue;
             CargoStationRead.ReadAmmo(station, out int count, out int full);
+            for (int k = 0; station.Weapons != null && k < station.Weapons.Count && d.MarkCount < GlassData.MaxMarks; k++)
+            {
+                Weapon weapon = station.Weapons[k];
+                if (weapon == null) continue;
+                Vector3 at = aircraft.transform.InverseTransformPoint(weapon.transform.position);
+                d.Marks[d.MarkCount++] = new GlassStorePlace { X = Mathf.Clamp(at.x / half, -1f, 1f), Y = Mathf.Clamp(at.z / half, -1f, 1f), Store = d.StoreCount };
+            }
             d.Stores[d.StoreCount++] = new GlassStore { Name = GlassNames.Kept(station.WeaponInfo.shortName), Count = count, Full = full, Selected = station == current };
         }
         Countermeasure active = AircraftReadout.ActiveCountermeasure(aircraft);
