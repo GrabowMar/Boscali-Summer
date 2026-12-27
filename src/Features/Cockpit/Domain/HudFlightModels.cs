@@ -226,7 +226,7 @@ internal static class HudDamage
         if (engineOut && n < MaxLamps)
             lamps[n++] = new Lamp
             {
-                Legend = s.Engines > 1 && s.EnginesOut < s.Engines ? "ENG " + s.EnginesOut + " OUT" : "ENG OUT",
+                Legend = s.Engines > 1 && s.EnginesOut < s.Engines ? s.EnginesOut + (s.EnginesOut == 1 ? " ENGINE OUT" : " ENGINES OUT") : "ENGINE OUT",
                 Present = true, State = LampState.Warning,
             };
         if ((s.Flags & DamageFlags.FuelLeak) != 0 && n < MaxLamps) lamps[n++] = new Lamp { Legend = "FUEL LEAK", Present = true, State = LampState.Caution };
@@ -235,12 +235,12 @@ internal static class HudDamage
             int left = (int)Math.Round((1f - Math.Min(1f, s.DetachedRatio)) * 100f, MidpointRounding.AwayFromZero);
             lamps[n++] = new Lamp
             {
-                Legend = "STR " + left + "%", Present = true,
+                Legend = "HULL " + left + "%", Present = true,
                 State = s.DetachedRatio >= StructureWarning ? LampState.Warning : LampState.Caution,
             };
         }
         if ((s.Flags & DamageFlags.EngineDamaged) != 0 && !engineOut && n < MaxLamps)
-            lamps[n++] = new Lamp { Legend = "ENG DMG", Present = true, State = LampState.Caution };
+            lamps[n++] = new Lamp { Legend = "ENGINE HIT", Present = true, State = LampState.Caution };
         for (int i = n; i < lamps.Length; i++) lamps[i] = default;
         return n;
     }

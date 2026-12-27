@@ -676,9 +676,6 @@ internal static partial class GameRefs
         Check(UiRefs.CombatHudCountermeasureNameRef, "CombatHUD.countermeasureName(ref)", missing);
         CheckFieldType(UiRefs.CombatHudCountermeasureAmmo, typeof(TextMeshProUGUI), "CombatHUD.countermeasureAmmo", missing);
         Check(UiRefs.CombatHudCountermeasureAmmoRef, "CombatHUD.countermeasureAmmo(ref)", missing);
-        Check(UiRefs.CombatHudTargetSelect, "CombatHUD.TargetSelect", missing);
-        CheckFieldType(UiRefs.CombatHudDrawUnitMarkers, typeof(bool), "CombatHUD._drawUnitMarkers", missing);
-        Check(UiRefs.CombatHudDrawUnitMarkersRef, "CombatHUD._drawUnitMarkers(ref)", missing);
         Check(UiRefs.StatusDisplayInitialize, "StatusDisplay.Initialize", missing);
         Check(UiRefs.StatusDisplayOnReportDamage, "StatusDisplay.StatusDisplay_OnReportDamage", missing);
         Check(UiRefs.MapIconUpdateColor, "MapIcon.UpdateColor", missing);

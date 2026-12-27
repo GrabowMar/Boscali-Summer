@@ -1,6 +1,7 @@
 using System;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
@@ -164,6 +165,19 @@ internal static class DockMath
     public static float TtcS(float rangeM, float closureMps) => closureMps > 0.8f && rangeM > 0f ? rangeM / closureMps : 0f;
 
     public static bool TooFast(float closureMps, float maxClosingMps, float rangeM) => maxClosingMps > 0f && closureMps >= FastShare * maxClosingMps && rangeM > 0f;
+
+    public static bool TooFast(in DockScope d) => d.Phase < DockPhase.Transfer && d.RangeM <= RibbonM && TooFast(d.ClosureMps, d.MaxClosingMps, d.RangeM);
+
+    public static float ConeM(in DockScope d) => d.ServiceZone ? d.CaptureM : ConeM(d.RangeM);
+
+    public static bool NearEdge(in DockScope d) => d.RangeM <= RibbonM && NearEdge(ErrM(d.RelX, d.RelY), ConeM(d), d.RangeM);
+
+    public static bool OffCentre(in DockScope d) =>
+        d.RangeM <= RibbonM && (d.ServiceZone ? !d.ZoneReady : d.RangeM > 0f && !Inside(ErrM(d.RelX, d.RelY), ConeM(d)));
+
+    public static int Closure(float mps, AvUnits units) => (int)Math.Round(units == AvUnits.Imperial ? mps * 1.94384f : mps);
+
+    public static string ClosureUnit(AvUnits units) => units == AvUnits.Imperial ? MfdStrings.Scope.Kt : MfdStrings.Scope.MS;
 
     public static float ClosureFill(float closureMps, float maxClosingMps) => maxClosingMps > 0f ? Scalar.Clamp(closureMps / (BarShare * maxClosingMps), 0f, 1f) : 0f;
 

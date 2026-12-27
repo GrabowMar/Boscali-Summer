@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NuclearOption.PhysicalHUD;
 using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine;
@@ -46,14 +47,14 @@ internal static class VanillaHudStyle
         return font != null;
     }
 
-    internal static bool TryNativeAdditiveFont(out TMP_FontAsset font, out Material nativeMaterial)
+    /// <summary>The font and material of the game's 3D HUD, for words on the glass: they glow, and dimmed words stay readable.</summary>
+    internal static bool TryGlassFont(out TMP_FontAsset font, out Material material)
     {
-        CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        WeaponStatus status = hud != null ? hud.weaponStatus : null;
-        TextMeshProUGUI label = status != null ? status.nameText : null;
+        PhysicalHMDCenter helmet = SceneSingleton<PhysicalHMDCenter>.i;
+        TextMeshPro label = helmet != null ? helmet.bearingReadout : null;
         font = label != null ? label.font : null;
-        nativeMaterial = label != null ? label.fontSharedMaterial : null;
-        return font != null && nativeMaterial != null;
+        material = Edged(label != null ? label.fontSharedMaterial : null);
+        return font != null && material != null;
     }
 
     private static readonly Dictionary<Material, Material> glows = new Dictionary<Material, Material>();
@@ -84,6 +85,17 @@ internal static class VanillaHudStyle
         m.SetFloat(ShaderUtilities.ID_OutlineWidth, on ? Edge : 0f);
         m.SetFloat(ShaderUtilities.ID_FaceDilate, FaceDilate + (on ? Edge * EdgeFaceBack : 0f));
         ShaderUtilities.UpdateShaderRatios(m);
+    }
+
+    // The glass keeps the game's own shader, so its words glow like the game's; only the dark edge is the mod's.
+    private static Material Edged(Material native)
+    {
+        if (native == null || styled.Contains(native)) return native;
+        if (glows.TryGetValue(native, out Material m) && m != null) return m;
+        m = new Material(native) { name = native.name + " (Boscali edge)", hideFlags = HideFlags.HideAndDontSave };
+        ApplyEdge(m);
+        styled.Add(m);
+        return glows[native] = m;
     }
 
     // The face colour comes from vertex tint. One neutral keyline per source material keeps

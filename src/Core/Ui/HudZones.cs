@@ -1,10 +1,6 @@
-using TMPro;
-using UnityEngine;
-using BoscaliSummer.Core.Ui.Pure;
-
 namespace BoscaliSummer.Core.Ui;
 
-internal enum HudZone { Log, Comms, Cue, Notice, Route, TargetCam, Map, Lane, Callout, BoardTop, BoardSpine, Feeds, Centre, Keys }
+internal enum HudZone { Log, Comms, Info, Shots, News, Task, Actions, Threat, Steer, Lane, Callout, Notice, Chips, Gauges, Keys, Wing, CardA, CardB }
 
 internal readonly struct ZoneRect
 {
@@ -12,181 +8,72 @@ internal readonly struct ZoneRect
     public ZoneRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; }
     public float Right => X + W;
     public float Bottom => Y + H;
+    public float MidX => X + W * 0.5f;
+    public float MidY => Y + H * 0.5f;
     public bool Overlaps(in ZoneRect o) => X < o.Right && o.X < Right && Y < o.Bottom && o.Y < Bottom;
 }
 
+/// <summary>
+/// Where every block of the visor stands, in pixels at 1080p from the middle of the view, x right and y down. The two sides mirror each other:
+/// left is what reaches you (events, comms, threats), right is what you do (sky, shots, steering). Top centre is the job in hand, under the
+/// nose is the state of the aircraft. The middle and the space around it belong to the game's own symbology.
+/// </summary>
 internal static class HudZones
 {
-    public const float Margin = 12f, Gutter = 16f, RefHeight = 1080f, FullWidth = 1920f;
-    private const float NarrowMin = 281f;
+    public const float Margin = 12f, RefHeight = 1080f, Edge = 24f;
+    public const float DialR = 84f, Row = 26f, KeyRow = 24f, CardW = 264f, CardH = 167f;
+    public const int LogRows = 4, ShotRows = 5, KeyRows = 8, ActionRows = 2;
+    /// <summary>Lower edge of the game's flat weapon panel and capacitor strip, for as long as the pilot keeps those instead of the mod's.</summary>
+    public const float FlatPanelBottom = -390f;
 
-    public const float WideLog = 562f, CommsHeight = 154f;
-    public const float StackW = 381f, StackTopH = 172f, StackSpineTop = 197f, SpineBottom = 666f;
-    private const float CentreW = 740f;
+    private const float Top = -516f, DialTop = -496f, DialSide = 282f, DialW = 224f;
 
-    private enum Side { Left, Centre, Right }
+    /// <summary>Lower edge of the game's flat message box while it is up, in the same coordinates; comms keep below it.</summary>
+    public static float FeedBottom = float.NegativeInfinity;
+    /// <summary>True while the game's flat weapon panel stands top right; the right column starts below it.</summary>
+    public static bool FlatPanel;
 
-    private static void Base(HudZone z, out Side side, out float x, out float y, out float w, out float h)
+    /// <summary>Width is the view at 1080p, inset moves the side columns in on wide screens, k is the size of the words.</summary>
+    public static ZoneRect Of(HudZone zone, float width, float inset = 0f, float k = 1f)
     {
-        switch (z)
-        {
-            case HudZone.Log: side = Side.Left; x = 12; y = 12; w = 562; h = 101; break;
-            case HudZone.Comms: side = Side.Left; x = 12; y = 129; w = 562; h = CommsHeight; break;
-            case HudZone.Cue: side = Side.Left; x = 12; y = 299; w = 281; h = 96; break;
-            case HudZone.Notice: side = Side.Left; x = 12; y = 411; w = 562; h = 16; break;
-            case HudZone.Route: side = Side.Left; x = 12; y = 443; w = 281; h = 133; break;
-            case HudZone.Keys: side = Side.Left; x = 12; y = 588; w = 281; h = 216; break;
-            case HudZone.TargetCam: side = Side.Right; x = 1370; y = 889; w = 264; h = 167; break;
-            case HudZone.Map: side = Side.Left; x = 12; y = 808; w = 281; h = 260; break;
-            case HudZone.Lane: side = Side.Centre; x = 960f - TopCentre.Width * 0.5f; y = TopCentre.LineTop; w = TopCentre.Width; h = TopCentre.CardHeight; break;
-            case HudZone.Callout: side = Side.Centre; x = 890; y = 641; w = 140; h = 38; break;
-            // The wide visor bar across the top right with the threat column under it.
-            case HudZone.BoardTop:
-                side = Side.Right;
-                x = 1105; y = 12; w = 803; h = 82;
-                break;
-            case HudZone.BoardSpine: side = Side.Right; x = 1534; y = 107; w = 374; h = SpineBottom - y; break;
-            case HudZone.Feeds: side = Side.Right; x = 1644; y = 714; w = 264; h = 342; break;
-            default: side = Side.Centre; x = 960f - CentreW * 0.5f; y = 324; w = CentreW; h = 432; break;
-        }
-    }
-
-    public static ZoneRect Ref(HudZone zone, float refW)
-    {
-        Base(zone, out Side side, out float x, out float y, out float w, out float h);
-        if (side == Side.Right) x = refW - (FullWidth - x);
-        else if (side == Side.Centre) x = refW * 0.5f + (x - 960f);
-        if (zone == HudZone.Log || zone == HudZone.Comms || zone == HudZone.Notice)
-        {
-            float laneLeft = refW * 0.5f - TopCentre.Width * 0.5f;
-            w = System.Math.Max(NarrowMin, System.Math.Min(WideLog, laneLeft - Gutter - Margin));
-        }
-        if (!Narrow(refW)) return new ZoneRect(x, y, w, h);
-
-        float centreW = System.Math.Max(0f, System.Math.Min(CentreW, refW - 2f * (Margin + StackW + Gutter))), centreLeft = refW * 0.5f - centreW * 0.5f;
+        float half = width * 0.5f, left = -half + inset + Edge, right = -left;
+        // Both columns end before the dials beside the compass.
+        float column = System.Math.Clamp(-514f - left, 180f, 520f), second = LogRows * Row * k + 16f;
+        float rightTop = FlatPanel ? FlatPanelBottom : Top;
         switch (zone)
         {
-            case HudZone.BoardTop: return new ZoneRect(refW - Margin - StackW, Margin, StackW, StackTopH);
-            case HudZone.BoardSpine: return new ZoneRect(refW - Margin - StackW, StackSpineTop, StackW, SpineBottom - StackSpineTop);
-            case HudZone.Centre: return new ZoneRect(centreLeft, y, centreW, h);
-            case HudZone.Notice: return new ZoneRect(x, y, System.Math.Min(w, centreLeft - Gutter - Margin), h);
+            case HudZone.Log: return new ZoneRect(left, Top, column, LogRows * Row * k);
+            // Ends above the countermeasure labels, as the shots end above the weapon.
+            case HudZone.Comms: return new ZoneRect(left, Top + second, column, System.Math.Min(154f * k, -176f - Top - second));
+            case HudZone.Info: return new ZoneRect(right - column, rightTop, column, 3f * Row * k);
+            case HudZone.Shots: return new ZoneRect(right - column, rightTop + second, column, System.Math.Min((1 + ShotRows) * Row * k, -176f - rightTop - second));
+            case HudZone.News: return new ZoneRect(-500f, -528f, 1000f, 20f * k);
+            case HudZone.Task: return new ZoneRect(-280f, -528f + 23f * k, 560f, 34f * k);
+            case HudZone.Actions: return new ZoneRect(-270f, -528f + 58f * k, 540f, ActionRows * Row * k);
+            case HudZone.Threat: return new ZoneRect(-DialSide - DialW, DialTop, DialW, 2f * DialR + 6f + 2f * KeyRow * k);
+            case HudZone.Steer: return new ZoneRect(DialSide, DialTop, DialW, 2f * DialR + 6f + 2f * KeyRow * k);
+            case HudZone.Lane: return new ZoneRect(-400f, -222f, 800f, 56f * k);
+            case HudZone.Callout: return new ZoneRect(-140f, 118f - 17f * k, 280f, 34f * k);
+            case HudZone.Chips: return new ZoneRect(-330f, 124f + 17f * k, 660f, 28f * k);
+            // Two rows; it comes and goes, so it stands below what stays.
+            case HudZone.Notice: return new ZoneRect(-330f, 130f + 45f * k, 660f, 54f * k);
+            case HudZone.Gauges: return new ZoneRect(512f, 118f * System.Math.Max(1f, k), System.Math.Max(0f, right - 512f), 66f * k);
+            // Grows upwards: the game's map stands right below, the countermeasure labels to the right.
+            case HudZone.Keys: return new ZoneRect(left, 212f - KeyRows * KeyRow * k, System.Math.Max(0f, System.Math.Min(290f, -526f - 120f * k - left)), KeyRows * KeyRow * k);
+            // Between the game's map and the camera cards.
+            case HudZone.Wing: return new ZoneRect(-half + 374f, 516f - 176f * k, System.Math.Min(560f, width - 692f - 2f * CardW), 176f * k);
+            // Beside the game's damage schematic, which hugs the screen edge whatever the inset.
+            case HudZone.CardA: return new ZoneRect(half - 286f - CardW, 349f, CardW, CardH);
+            default: return new ZoneRect(half - 302f - 2f * CardW, 349f, CardW, CardH);
         }
-        return new ZoneRect(x, y, w, h);
-    }
-
-    public static ZoneRect Of(HudZone zone, float canvasW, float canvasH)
-    {
-        if (canvasH <= 0f) return default;
-        float k = canvasH / RefHeight;
-        ZoneRect r = Ref(zone, canvasW / k);
-        return new ZoneRect(r.X * k, r.Y * k, r.W * k, r.H * k);
-    }
-
-    public static float ColumnWidth(float refW) => Ref(HudZone.Comms, refW).W;
-    public static bool Narrow(float refW) => refW < FullWidth - 0.5f;
-    public static float CommsTop(float logBottom) => System.Math.Max(129f, logBottom + Gutter);
-    public static float CueTop(float commsBottom) => System.Math.Max(299f, commsBottom + Gutter);
-    public static float NoticeTop(float cueBottom) => System.Math.Max(411f, cueBottom + Gutter);
-
-    public static bool NoticeFits(float noticeTop, bool routeShown)
-    {
-        Base(HudZone.Notice, out _, out _, out _, out _, out float h);
-        Base(HudZone.Route, out _, out _, out float routeTop, out _, out _);
-        return !routeShown || noticeTop + h + Gutter <= routeTop;
     }
 }
 
-internal static class HudText
-{
-    public static TextMeshProUGUI Make(Transform parent, string name, TMP_FontAsset font, Material material,
-        TextAlignmentOptions alignment, float fontSize = 0f, TextOverflowModes overflow = TextOverflowModes.Overflow)
-    {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        TextMeshProUGUI text = go.AddComponent<TextMeshProUGUI>();
-        text.font = font;
-        text.fontSharedMaterial = material;
-        if (fontSize > 0f) text.fontSize = fontSize;
-        text.alignment = alignment;
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        if (overflow != TextOverflowModes.Overflow) text.overflowMode = overflow;
-        text.raycastTarget = false;
-        return text;
-    }
-}
-
-internal static class FeedCorner
-{
-    public const float  Header = 18f, Strip = 16f;
-    public const float ShelfText = 0f, StateInset = 0f;
-    public const string CellHead = "<alpha=#CC>", CellTail = "<alpha=#FF> ";
-
-    public static float PictureBottom(float bottom) => bottom + Strip;
-
-    public static void Frame(AvQuadBuffer b, float left, float bottom, float right, float top, Rgba ink)
-    {
-        float picTop = top - Header;
-        AvStrokes.Line(b, left, picTop, right, picTop, HudStroke.Hairline, ink.WithAlpha(HudInk.LineMid));
-    }
-
-    public static float StripPt(float width) => NativeType.Label;
-}
-
-internal static class LeftHudStack
-{
-    public const float Left = HudZones.Margin,  Inset = 12f, HeaderSize = NativeType.Label, BodySize = NativeType.Body;
-    public static float LogBottom, CommsBottom;
-    public static float NativeFeedBottomPx;
-    public static float BootAlpha = 1f;
-    public static float ShiftX, ShiftY;
-    public static bool TearLeft;
-    public static TMP_FontAsset Font;
-    public static Material FontMaterial;
-
-    public static float CommsTop => HudZones.CommsTop(LogBottom);
-    public static float CueTop => HudZones.CueTop(Mathf.Max(LogBottom, CommsBottom));
-}
-
+/// <summary>The one lane under the compass: an alert takes it, the ace card waits for it, comms queue while a warning holds it.</summary>
 internal static class TopCentre
 {
-    public const float Width = 312f, MaxWidth = 480f, Gap = 12f;
-    public const float LineHeight = 52f, CardHeight = 66f, ChipHeight = 28f;
-    // Between the top bar (ends y 94) and the heading tape, whose numbers start at y 197 since game 0.35: the 66 px ace card must fit too.
-    public static float LineTop => 126f;
-    public const float Pad = 14f, RowTop = 8f, RowHeight = 28f, WordGap = 12f, CallGap = 16f;
-    public static float ExternalLift => 82f;
-    public static float Lift;
     public static bool CardUp;
     public static bool LineUp;
-    /// <summary>A warning (not a caution) holds the banner: comms dim and queue under it.</summary>
+    /// <summary>A warning (not a caution) holds the lane: comms dim and queue.</summary>
     public static bool WarningUp;
-
-    public const float Stroke = HudStroke.Standard;
-    public const float NamePt = NativeType.Emphasis, DetailPt = NativeType.Body, LabelPt = NativeType.Label, ValuePt = NativeType.Value, WarnPt = NativeType.Warning;
-    public const float EnterS = 0.18f, ExitS = 0.12f, TypeS = 0.03f, OnsetS = 1f,  UrgentHz = 3f;
-
-    public static bool Lit(float t, float hz) => t < 0f || t * hz % 1f < 0.62f;
-    public static float BoxWidth(float contentW) => System.Math.Min(MaxWidth, contentW + Pad * 2f);
-    public static float MiddleRoom(float boxW, float kindW, float callW) =>
-        boxW - Pad * 2f - kindW - WordGap - (callW > 0f ? CallGap + callW : 0f);
-
-    public static float LaneShift(float screenW, float screenH, float width, float top, float height, float boardLeft, float boardTop, float boardRight, float boardBottom)
-    {
-        if (!(screenH > 0f)) return 0f;
-        float k = 1080f / screenH;
-        return Shift(screenW * k, width, top, height, boardLeft * k, boardTop * k, boardRight * k, boardBottom * k);
-    }
-
-    public static float Shift(float screenW, float width, float top, float height, float boardLeft, float boardTop, float boardRight, float boardBottom)
-    {
-        float left = (screenW - width) * 0.5f, right = left + width;
-        if (!(boardRight > boardLeft && boardBottom > boardTop)) return 0f;
-        if (right <= boardLeft - Gap || left >= boardRight + Gap || top + height <= boardTop - Gap || top >= boardBottom + Gap) return 0f;
-        float toLeft = boardLeft - Gap - right, toRight = boardRight + Gap - left;
-        bool leftFits = left + toLeft >= 0f, rightFits = right + toRight <= screenW;
-        if (leftFits && rightFits) return -toLeft < toRight ? toLeft : toRight;
-        if (leftFits) return toLeft;
-        if (rightFits) return toRight;
-        return System.Math.Max(toLeft, -left);
-    }
 }

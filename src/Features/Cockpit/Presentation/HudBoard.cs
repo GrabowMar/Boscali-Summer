@@ -53,6 +53,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private Aircraft bootAircraft;
     private readonly HudBoot boot = new HudBoot();
     private StatusPanel panel;
+    private readonly NoseStores stores = new NoseStores();
     private ThirdPersonHudCluster cluster;
 
     private CombatAlerts alerts;
@@ -65,8 +66,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private float arcsAt = float.NegativeInfinity;
     private bool arcsExternal;
 
-    private AoaHud aoa;
-    private Aircraft aoaAircraft;
+    private readonly AoaGauge aoa = new AoaGauge();
 
     private float nextRead;
     private int threatsSeen;
@@ -98,7 +98,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         ScopeBus.Register(strikeProvider ??= strikeFeed.Read);
         missileTracker.Launched += OnOwnLaunch;
 
-        ThirdPersonHudCenter.Install(RepairAircraft, () => OwnExternalView(out _));
         HudLayer.Paint += OnLayerPaint;
     }
 
@@ -123,8 +122,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         catch (Exception e) { alerts?.Hide(); PatchGuard.Report("Hud.Alerts.Ring", e); }
         try { ar?.Frame(missileTracker, threats, now, view); }
         catch (Exception e) { ar?.Hide(); PatchGuard.Report("Hud.Ar.Frame", e); }
-        try { aoa?.PaintTether(aoaAircraft, now, view); }
-        catch (Exception e) { aoa?.HideTether(); PatchGuard.Report("Hud.Aoa.Tether", e); }
     }
 
     private static bool LateView(out HudView view)
@@ -133,7 +130,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         CameraStateManager state = SceneSingleton<CameraStateManager>.i;
         Camera cam = state != null ? state.mainCamera : null;
         if (cam == null || !HudLayer.Ensure()) return false;
-        view = new HudView(cam, ((RectTransform)HudLayer.HudCanvas.transform).rect.size, HudLayer.HudCanvas.scaleFactor);
+        view = HudLayer.View;
         return view.Valid;
     }
 
@@ -155,7 +152,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     public void Notice(string channel, HudTone tone, string text, string detail = null)
     {
         // The short cue strip cannot page long messages or show their second line.
-        if (!options.ShowTicker || (string.IsNullOrEmpty(detail) && (text?.Length ?? 0) <= CueFit.SmallChars))
+        if (!options.ShowTicker || (string.IsNullOrEmpty(detail) && (text?.Length ?? 0) <= CueFit.MaxChars))
         {
             if (channel == "sys" && CueFeed.TakeNotice(text, tone)) return;
             if (channel == "task" && CueFeed.TakeTask(text)) return;
@@ -227,14 +224,8 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         try { arcs?.Frame(ArcsWanted(out Aircraft arcsAircraft), arcsAircraft); }
         catch (Exception e) { arcs?.Fail(); PatchGuard.Report("Hud.Arcs.Frame", e); }
 
-        bool aoaWant = AoaWanted(out Aircraft aoaTarget);
-        aoaAircraft = aoaWant ? aoaTarget : null;
-        try
-        {
-            if (aoaWant) aoa ??= new AoaHud();
-            aoa?.Frame(aoaWant, aoaTarget, options.Declutter, Time.unscaledTime);
-        }
-        catch (Exception e) { aoa?.Fail(); PatchGuard.Report("Hud.Aoa.Frame", e); }
+        try { aoa.Frame(AoaWanted(out _), options.Declutter, Time.unscaledTime); }
+        catch (Exception e) { PatchGuard.Report("Hud.Aoa.Frame", e); }
 
         panel?.TickNatives();
         PhysicalHudEdges.Tick(options.Enabled && options.Corners, options.ArBeacons, options.ArMissiles, booting: !boot.SymbologyUp);
@@ -249,8 +240,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             panel.ApplySway(HudLooks.Default ? swayX : 0f, HudLooks.Default ? swayY : 0f);
             panel.ApplyLook(boot.Look());
         }
-
-        aoa?.ApplyFx(1f, swayX, swayY);
 
         LeftHudStack.ShiftX = HudLooks.Default ? swayX : 0f;
         LeftHudStack.ShiftY = HudLooks.Default ? swayY : 0f;
@@ -318,7 +307,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         externalHud.Tick(!inMissilePov && (viewingOwnExternally || viewingMissile));
 
         bool canShow = !inMissilePov && ExternalHudEnabler.CanShowExternalHud(viewingOwnExternally || viewingMissile);
-        if (!canShow) ThirdPersonHudCenter.RestoreExternalLegacy();
         bool thirdPerson = canShow && viewingOwnExternally;
         bool missileCam = canShow && viewingMissile;
         bool external = viewingOwnExternally || viewingMissile || inMissilePov;
@@ -328,8 +316,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             if (external)
             {
                 arcs?.Down();
-                aoa?.Down();
-                aoaAircraft = null;
             }
             arcsExternal = external;
             nextRead = 0f;
@@ -457,6 +443,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             catch (Exception e) { PatchGuard.Report(ReadSites[step], e); }
         }
 
+        stores.Frame(boardOn && options.ShowStores, 0, now);
         panel.FeedTop = cluster.FeedTop;
         try
         {
@@ -668,15 +655,11 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         tape = null;
         arcs?.Destroy();
         arcs = null;
-        aoa?.Destroy();
-        aoa = null;
-        aoaAircraft = null;
         TopCentre.Lift = 0f;
         nextRead = 0;
         targetReadout.Release();
         bootAircraft = null;
         boot.Reset();
-        MarkerInk.Watch(null);
         threats.Release();
         countermeasures.Release();
         fuelWatch.Release();
@@ -688,7 +671,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         storesFeed.Clear();
         cargoFeed.Clear();
         externalHud.Release();
-        ThirdPersonHudCenter.RestoreExternalLegacy();
         wingview.Reset();
         flightNumberHider.Dispose();
         nativeLabels.Release();
@@ -716,12 +698,8 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         tape?.ApplyFx(1f);
         arcs?.ApplyFx(1f, 0f, 0f);
         arcs?.Down();
-        aoa?.ApplyFx(1f, 0f, 0f);
-        aoa?.Down();
-        aoaAircraft = null;
         TopCentre.Lift = 0f;
         externalHud.Release();
-        ThirdPersonHudCenter.RestoreExternalLegacy();
         flightNumberHider.Tick(false, null);
         LeftHudStack.ShiftX = LeftHudStack.ShiftY = 0f;
         LeftHudStack.TearLeft = false;
@@ -749,9 +727,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         cameraViews.Reset();
         StandDownHud();
         wingview.Reset();
-        ThirdPersonHudCenter.Uninstall();
         HudLayer.Paint -= OnLayerPaint;
-        MarkerInk.Watch(null);
         threats.Release();
         countermeasures.Release();
         fuelWatch.Release();
@@ -761,7 +737,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     {
         PhysicalHudEdges.Restore();
         ResetForScene();
-        ThirdPersonHudCenter.Uninstall();
         HudLayer.Paint -= OnLayerPaint;
         settings = null;
     }

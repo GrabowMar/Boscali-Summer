@@ -19,14 +19,11 @@ internal sealed class Cue
 
     public string Text;
 
-    public float Size;
     public float Arrival, Life;
 
     public float Start;
 
     public int Serial;
-
-    public int Seed;
 
     public float Age(float now) => now - Start;
     public bool Alive(float now) => now - Start < Life;
@@ -59,8 +56,8 @@ internal sealed class CueLog
         string plain = CueText.Plain(rich);
         if (plain.Length == 0) return null;
         CueClass cls = forced ?? CueText.Classify(plain, source, ref severity);
-        // Classify on capitals; show the words as the game wrote them (Default keeps its all-caps rows).
-        string text = CueFit.Fit(HudLooks.Default ? plain : TextClean.Plain(rich), out float size);
+        // Classify on capitals; show the words as the game wrote them.
+        string text = CueFit.Fit(TextClean.Plain(rich));
         if (count == Capacity)
         {
             Array.Copy(ring, 1, ring, 0, Capacity - 1);
@@ -69,9 +66,8 @@ internal sealed class CueLog
         float start = count > 0 ? CueTimeline.StartOf(arrival, ring[count - 1].Arrival, ring[count - 1].Start) : arrival;
         var cue = new Cue
         {
-            Source = source, Class = cls, Severity = severity, Text = text, Size = size,
-            Arrival = arrival, Start = start, Life = CueTimeline.LifeOf(seconds, text.Length), Serial = ++serial,
-            Seed = unchecked((int)Deterministic.HashString(text))
+            Source = source, Class = cls, Severity = severity, Text = text,
+            Arrival = arrival, Start = start, Life = CueTimeline.LifeOf(seconds, text.Length), Serial = ++serial
         };
         ring[count++] = cue;
         return cue;
@@ -100,21 +96,6 @@ internal sealed class CueLog
             if (c.Alive(now) && (chargeMask >> (int)c.Source & 1) != 0 && Shows(level, c)) into[n++] = c;
         }
         return n;
-    }
-
-    public static int Signature(float now, BoardDeclutter level, int chargeMask, Cue[] shown, int count)
-    {
-        unchecked
-        {
-            int h = 17 + (int)level * 7 + chargeMask * 131;
-            for (int i = 0; i < count; i++)
-            {
-                h = h * 31 + shown[i].Serial;
-                h = h * 31 + CueTimeline.Stage(now - shown[i].Start, shown[i].Life);
-                h = h * 31 + CueTimeline.SlideStage(now - shown[i].Arrival);
-            }
-            return h;
-        }
     }
 
     public bool Healthy(CueSource source, float now, bool nativeShowing)
@@ -198,18 +179,15 @@ internal static class CueText
 
 internal static class CueFit
 {
-    public const float MaxWidth = CueLayout.Width - CueLayout.TextInset - 2f * CueLayout.HugGap, BigSize = 16f, SmallSize = 14f, Advance = 0.65f;
-    public static readonly int BigChars = (int)(MaxWidth / (Advance * BigSize)), SmallChars = (int)(MaxWidth / (Advance * SmallSize));
+    /// <summary>Characters one row holds; the painter sets it from the size of the words.</summary>
+    public static int MaxChars = 50;
 
-    public static string Fit(string plain, out float size)
+    public static string Fit(string plain)
     {
-        if (plain.Length <= BigChars) { size = BigSize; return plain; }
-        size = SmallSize;
-        if (plain.Length <= SmallChars) return plain;
-        int cut = SmallChars;
+        if (plain.Length <= MaxChars) return plain;
+        int cut = MaxChars;
         while (cut > 0 && plain[cut] != ' ') cut--;
-        if (cut == 0) return plain.Substring(0, SmallChars);
-        return plain.Substring(0, cut).TrimEnd(' ', '-', ',', ':', ';', '(', '/');
+        return cut == 0 ? plain.Substring(0, MaxChars) : plain.Substring(0, cut).TrimEnd(' ', '-', ',', ':', ';', '(', '/');
     }
 }
 
@@ -255,18 +233,4 @@ internal static class CueTimeline
     }
 
     public static int SlideStage(float sinceArrival) => sinceArrival >= 0f && sinceArrival < SlideSeconds + 0.017f ? 1 + (int)(sinceArrival * 60f) : 0;
-}
-
-internal static class CueLayout
-{
-    public const float Left = 12f, Width = 281f, Pitch = 26f;
-
-    public const float TextInset = 12f, HugGap = 8f;
-
-    public static float Offset(Cue[] shown, int place, float now)
-    {
-        float y = 0f;
-        for (int k = 0; k < place; k++) y += Pitch * CueTimeline.Slide(now - shown[k].Arrival);
-        return y;
-    }
 }

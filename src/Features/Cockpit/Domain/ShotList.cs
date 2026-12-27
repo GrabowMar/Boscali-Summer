@@ -3,11 +3,9 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
-// Keep the polled rows and the height used to lay out their neighbours in sync.
 internal sealed class ShotList
 {
-    public const float Header = 40f, Pitch = HudType.BodyRow;
-    public const int Limit = (int)((ScopeLayout.ShotH - Header) / Pitch);
+    public const int Limit = HudZones.ShotRows;
 
     internal readonly struct Row
     {
@@ -57,7 +55,6 @@ internal sealed class ShotList
     public int Active { get; private set; }
     public int Count { get; private set; }
     public int Hidden { get; private set; }
-    public float Height => Count == 0 ? 0f : Header + Pitch * Count;
 
     public void Read(in ShotScope data)
     {

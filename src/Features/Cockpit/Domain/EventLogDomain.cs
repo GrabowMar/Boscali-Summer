@@ -202,7 +202,7 @@ internal static class EventParser
         {
             EventSpan s = spans[i];
             var sb = new StringBuilder(s.Text.Length);
-            foreach (char c in s.Text.ToUpperInvariant())
+            foreach (char c in s.Text)
             {
                 bool white = char.IsWhiteSpace(c);
                 if (white && space) continue;
@@ -269,8 +269,9 @@ internal static class EventParser
         return Verb((letters ? plain : all).ToString());
     }
 
-    private static EventClass Verb(string upper)
+    private static EventClass Verb(string text)
     {
+        string upper = text.ToUpperInvariant();
         int i = 0, n = upper.Length;
         while (i < n)
         {

@@ -6,11 +6,11 @@ internal static partial class MfdStrings
     internal static class Hud
     {
         public const string AoaBleed = "BLEED";
-        public const string AoaRecov = "RECOV";
+        public const string AoaRecov = "RECOVERING";
         public const string AoaBuffet = "BUFFET";
-        public const string AoaEnergy = "ENERGY";
-        public const string AoaOverride = "AOA OVRD";
-        public const string AoaLimit = "AOA LIM";
+        public const string AoaOverride = "OVERRIDE ";
+        public const string AoaLimit = "LIMIT ";
+        public const string AoaStall = "STALL";
 
         public const string Fuel = "FUEL";
         public const string LowFuel = "LOW FUEL";
@@ -72,5 +72,91 @@ internal static partial class MfdStrings
         public static string PhaseDone(string title) => title + " DONE";
         public static string ConfirmLabel(string label) => "CONFIRM " + label;
         public static string BackTo(string category) => "TO " + category;
+    }
+
+    // Words on the 3D HUD glass.
+    internal static class Glass
+    {
+        public const string Reload = "RELOAD";
+        public const string Empty = "EMPTY";
+        public const string Safe = "SAFE";
+        public const string InRange = "IN RANGE";
+        public const string NoTarget = "NO TARGET";
+        public const string OneTarget = "1 TARGET";
+        public const string Targets = " TARGETS";
+        public const string TurretAuto = "TURRET AUTO";
+        public const string GunsLinked = "GUNS LINKED";
+        public const string Flares = "FLARES";
+        public const string Chaff = "CHAFF";
+        public const string Jammer = "JAMMER";
+        public const string Aegis = "AEGIS";
+        public const string Veil = "VEIL";
+        public const string On = "ON";
+
+        public const string Lock = "LOCK";
+        public const string SamRange = "IN SAM RANGE";
+        public const string SamsInRange = "SAMS IN RANGE ";
+
+        public const string Shots = "SHOTS";
+        public const string Strikes = "STRIKES";
+        public const string More = " more";
+        public const string Hit = "HIT";
+        public const string Miss = "MISS";
+        public const string Defeated = "DEFEATED";
+        public const string Lost = "NO LINK";
+
+        public const string In = " IN ";
+        public const string Seconds = " s";
+        public const string DangerClose = ", DANGER CLOSE";
+        public const string SatellitePass = "SATELLITE PASS ";
+        public const string CyberAttack = "CYBER ATTACK";
+
+        public const string GearUp = "GEAR NOT DOWN";
+        public const string ComeLeft = "COME LEFT";
+        public const string ComeRight = "COME RIGHT";
+        public const string TooHigh = "TOO HIGH";
+        public const string TooLow = "TOO LOW";
+        public const string Auto = "AUTO";
+        public const string RunwayLeft = " left";
+        public const string Sink = "SINK";
+        public const string Speed = "SPEED";
+        public const string Crosswind = "CROSSWIND";
+
+        public const string CloseIn = "CLOSE IN";
+        public const string LineUp = "LINE UP";
+        public const string HoldSteady = "HOLD STEADY";
+        public const string HoldBrake = "HOLD BRAKE";
+        public const string Closing = "CLOSING";
+        public const string InArea = "in the area";
+        public const string Off = "OFF";
+
+        public const string LaserOn = "LASER ON";
+        public const string LaserOff = "LASER OFF";
+        public const string RadarOn = "RADAR ON";
+        public const string RadarOff = "RADAR OFF";
+        public const string HoverOn = "HOVER ON";
+        public const string HoverOff = "HOVER OFF";
+        public const string AssistOn = "ASSIST ON";
+        public const string AssistOff = "ASSIST OFF";
+        public const string NvgOff = "NVG OFF";
+        public const string Damage = "DAMAGE";
+        public const string AceHunt = "ACE HUNT";
+        public const string HighG = "HIGH G";
+        public const string LowAltitude = "LOW ALTITUDE";
+        public const string Locked = "LOCKED";
+        public const string RadarSpike = "RADAR SPIKE";
+        public const string Missile = "MISSILE";
+        public const string Missiles = "MISSILES";
+        public const string WingmanDefending = "WINGMAN DEFENDING";
+        public const string WingmenDefending = "WINGMEN DEFENDING";
+        public const string Load = "LOAD";
+        public const string GunRange = "IN GUN RANGE";
+
+        public const string Rough = "ROUGH AIR";
+        public const string Rain = "RAIN";
+        public const string HeavyRain = "HEAVY RAIN";
+        public const string InCloud = "IN CLOUD";
+        public const string ClearSky = "CLEAR SKY";
+        public const string CloudsAt = "CLOUDS ";
     }
 }

@@ -38,6 +38,7 @@ public sealed class AvHudHost
         var root = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
         var rt = (RectTransform)root.transform;
         rt.SetParent(parent, worldPositionStays: false);
+        root.layer = parent.gameObject.layer;
         Stretch(rt);
         var canvas = root.GetComponent<Canvas>();
         canvas.overrideSorting = false;
@@ -73,6 +74,7 @@ public sealed class AvHudHost
         var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
         var rt = (RectTransform)go.transform;
         rt.SetParent(parent, worldPositionStays: false);
+        go.layer = parent.gameObject.layer;
         Stretch(rt);
 
         var canvas = go.GetComponent<Canvas>();
