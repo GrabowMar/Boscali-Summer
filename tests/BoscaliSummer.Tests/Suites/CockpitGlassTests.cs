@@ -39,7 +39,7 @@ internal static class CockpitGlassTests
                     if (screen.Tactical) tactical++;
                     foreach (string code in screen.Pages) { TestRunner.Assert(codes.Contains(code), s.Designation + " " + screen.Node + ": no page " + code); shown.Add(code); }
                 }
-                TestRunner.Assert(tactical >= 1, s.Designation + " keeps the game's map on a screen");
+                TestRunner.Assert(tactical >= 1 || s.Screens.Length == 1, s.Designation + " keeps the game's map on a screen, unless it has only one");
                 foreach (GlassPage p in pages)
                     if (Array.IndexOf(new[] { "FLT", "ENG", "STO", "SYS" }, p.Code) < 0) TestRunner.Assert(shown.Contains(p.Code), s.Designation + ": special page " + p.Code + " is on no screen");
             }
@@ -47,7 +47,7 @@ internal static class CockpitGlassTests
 
         TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
         {
-            // The glider has no cockpit of screens.
+            // The glider has no cockpit; it may have a single instrument of the kit.
             foreach (string key in HangarRoles.Keys)
                 if (key.StartsWith("BS_", StringComparison.Ordinal) && key != "BS_Palaglider")
                     TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
@@ -85,7 +85,7 @@ internal static class CockpitGlassTests
             var live = new GlassPainter(GlassRules.MaxLiveQuads, 8) { Audit = new List<string>() };
             float per = GlassRules.UnitsPerMetre(0.85f) / 100f;
             foreach (CockpitGlassSpec s in new[] { Kr37Glass.Spec, Cb43Glass.Spec })
-                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (138f, 107f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
+                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (84f, 101f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (138f, 107f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
                     foreach (string code in new[] { "FLT", "ENG", "STO", "SYS" })
                     {
                         if (code == "STO" && w < 75f) continue; // a store's name needs that much, DISPLAYS.md says so

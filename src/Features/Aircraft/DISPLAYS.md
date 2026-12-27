@@ -34,7 +34,7 @@ Speed, height and climb follow the player's units.
 
 | Code | Page | |
 |---|---|---|
-| - | the game's own map and target page | on `Tacscreen` or its like; the kit covers it during the boot and then leaves it alone |
+| - | the game's own map and target page | on `Tacscreen` or its like, in every aircraft with more than one screen; the kit covers it during the boot and then leaves it alone |
 | `FLT` | flight: horizon, path, speed, height, heading, load | every aircraft |
 | `ENG` | engines and fuel, left to right, how long it lasts | every aircraft |
 | `STO` | stores by station, countermeasures | every aircraft |
