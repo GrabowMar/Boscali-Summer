@@ -325,9 +325,14 @@ internal sealed class FiresRodDescentFx : MonoBehaviour
 
     private void UpdateAudio()
     {
-        Camera cam = WorldEffectCamera.Main; var mixer = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
-        if (audioSource == null || whine == null || mixer == null || cam == null || (cam.transform.position - transform.position).sqrMagnitude > audioSource.maxDistance * audioSource.maxDistance) { StopAudio(); return; }
-        if (audioSource.outputAudioMixerGroup != mixer) audioSource.outputAudioMixerGroup = mixer;
+        Camera cam = WorldEffectCamera.Main;
+        if (audioSource == null || whine == null || cam == null ||
+            (cam.transform.position - transform.position).sqrMagnitude > audioSource.maxDistance * audioSource.maxDistance ||
+            !AudioKit.Route(audioSource, AudioMixerKind.Effects))
+        {
+            StopAudio();
+            return;
+        }
         if (!audioSource.isPlaying && FxVoiceBus.TryStartLoop(voiceId)) { loopActive = true; audioSource.Play(); }
     }
 
@@ -472,8 +477,7 @@ internal sealed class FiresCockpitEmpFx : MonoBehaviour
         if (staticSource == null && staticClip != null) { staticSource = gameObject.AddComponent<AudioSource>(); staticSource.clip = staticClip; staticSource.spatialBlend = 0f; staticSource.playOnAwake = false; }
         if (staticSource != null && staticClip != null && !staticSource.isPlaying)
         {
-            var mixer = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
-            if (mixer != null) staticSource.outputAudioMixerGroup = mixer;
+            AudioKit.Route(staticSource, AudioMixerKind.Effects);
             if (FxVoiceBus.TryOneShot(Mathf.Min(staticClip.length, dur))) { staticSource.volume = 0.65f * severity; staticSource.Play(); }
         }
     }

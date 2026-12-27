@@ -91,7 +91,7 @@ internal static class RadioBroadcastSegments
             unpacked[file] = cached;
             return cached;
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
+        catch (IOException ex) { ModLog.WarnOnce("RadioBroadcastSegments.Unpack", ex); return null; }
+        catch (UnauthorizedAccessException ex) { ModLog.WarnOnce("RadioBroadcastSegments.Unpack", ex); return null; }
     }
 }

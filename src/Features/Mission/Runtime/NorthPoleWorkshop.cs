@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
@@ -22,7 +23,7 @@ internal static partial class NorthPoleWorkshop
     private const float Ridge = 7f, Slice = 24f, BeltX = 5f, BeltStart = -94f, BeltEnd = -14f, BeltTop = 1.1f, BeltSpeed = 1.3f;
     private const float PressUp = 4.2f, PressDown = 2.05f, PressCycle = 2.8f, ShutterSeconds = 4.5f, StareReach = 11f;
     private const string CueHum = "xmas-workshop-hum", CuePress = "xmas-press", CueMusicBox = "xmas-musicbox", CueShutter = "xmas-shutter";
-    private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
+    private static readonly int CutoffId = Shader.PropertyToID("_Cutoff");
 
     private sealed class Press
     {
@@ -50,6 +51,7 @@ internal static partial class NorthPoleWorkshop
 
     private static Transform root, shutter;
     private static Material belt, warnOn, warnOff;
+    private static bool beltHasBaseMap;
     private static TextMeshPro quota, neon;
     private static AudioSource shutterVoice;
     private static Light beacon;
@@ -154,6 +156,7 @@ internal static partial class NorthPoleWorkshop
         ClearYard();
         root = shutter = null;
         belt = warnOn = warnOff = null;
+        beltHasBaseMap = false;
         healthPickup = ammoPickup = null; // children of the pocket, gone with it
         quota = neon = null;
         shutterVoice = null;
@@ -355,13 +358,13 @@ internal static partial class NorthPoleWorkshop
         var m = Own(new Material(lit != null ? lit : Shader.Find("Sprites/Default")) { name = "Christmas portrait" });
         Texture2D face = ChristmasArt.SantaFace();
         m.mainTexture = face;
-        if (m.HasProperty(BaseMap)) m.SetTexture(BaseMap, face);
-        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
-        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", .08f);
-        if (m.HasProperty("_AlphaClip"))
+        if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, face);
+        if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, Color.white);
+        if (m.HasProperty(ShaderIds.Smoothness)) m.SetFloat(ShaderIds.Smoothness, .08f);
+        if (m.HasProperty(ShaderIds.AlphaClip))
         {
-            m.SetFloat("_AlphaClip", 1f);
-            m.SetFloat("_Cutoff", .45f);
+            m.SetFloat(ShaderIds.AlphaClip, 1f);
+            m.SetFloat(CutoffId, .45f);
             m.EnableKeyword("_ALPHATEST_ON");
             m.renderQueue = (int)RenderQueue.AlphaTest;
         }
@@ -428,6 +431,7 @@ internal static partial class NorthPoleWorkshop
         float mid = (BeltStart + BeltEnd) * .5f, length = BeltEnd - BeltStart;
         var rng = new System.Random(77);
         belt = Mats.Belt;
+        beltHasBaseMap = belt != null && belt.HasProperty(ShaderIds.BaseMap);
         Mesh strip = Own(Strip(1.4f, length));
         for (int s = -1; s <= 1; s += 2)
         {
@@ -746,8 +750,9 @@ internal static partial class NorthPoleWorkshop
         beltOffset = Mathf.Repeat(beltOffset - BeltSpeed * dt * .5f, 1f);
         if (belt != null)
         {
-            belt.mainTextureOffset = new Vector2(0f, beltOffset);
-            if (belt.HasProperty(BaseMap)) belt.SetTextureOffset(BaseMap, new Vector2(0f, beltOffset));
+            Vector2 offset = new Vector2(0f, beltOffset);
+            belt.mainTextureOffset = offset;
+            if (beltHasBaseMap) belt.SetTextureOffset(ShaderIds.BaseMap, offset);
         }
         float loop = BeltEnd - BeltStart + 1.6f;
         foreach (Transform p in parcels)
@@ -914,7 +919,7 @@ internal static partial class NorthPoleWorkshop
         source.minDistance = near;
         source.maxDistance = far;
         source.dopplerLevel = 0f;
-        if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(source, AudioMixerKind.Effects);
         if (loop)
         {
             source.time = Random.value * clip.length * .8f;
@@ -956,7 +961,7 @@ internal static partial class NorthPoleWorkshop
             Belt = Textured("belt", new Color(.5f, .5f, .5f), .25f, rubber);
             Shutter = Textured("metal-shutter", new Color(.5f, .52f, .55f), .4f, slats, .5f);
             Shutter.mainTextureScale = new Vector2(1f, 6f);
-            if (Shutter.HasProperty(BaseMap)) Shutter.SetTextureScale(BaseMap, new Vector2(1f, 6f));
+            if (Shutter.HasProperty(ShaderIds.BaseMap)) Shutter.SetTextureScale(ShaderIds.BaseMap, new Vector2(1f, 6f));
             Roof = ChristmasArt.Plain("roof", new Color(.3f, .05f, .06f), .2f);
             Trim = ChristmasArt.Plain("trim", new Color(.93f, .94f, .96f), .3f);
             Snow = ChristmasArt.Plain("snow", new Color(.86f, .9f, .96f), .35f);
@@ -999,8 +1004,8 @@ internal static partial class NorthPoleWorkshop
         {
             Material m = ChristmasArt.Plain(name, color, smoothness);
             m.mainTexture = texture;
-            if (m.HasProperty(BaseMap)) m.SetTexture(BaseMap, texture);
-            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, texture);
+            if (m.HasProperty(ShaderIds.Metallic)) m.SetFloat(ShaderIds.Metallic, metallic);
             return m;
         }
 

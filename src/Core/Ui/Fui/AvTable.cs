@@ -52,7 +52,7 @@ public sealed class AvTable<TRow> : AvPart
     private readonly AvNote emptyNote;
 
     private int selectedIndex = -1;
-    private string emptyText = MfdStrings.Console.None;
+    private string emptyText = AvStyleHost.ConsoleText.None;
 
     public AvTable(
         RectTransform parent,

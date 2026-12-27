@@ -66,10 +66,15 @@ internal sealed class GroundVehicleDriver
 
     public bool TryGetSession(uint unitId, out Session session) => sessions.TryGetValue(unitId, out session);
 
+    private static readonly object PausedArtilleryState =
+        GameRefs.UnitControlRefs.MobileArtilleryAiStateType != null
+            ? Enum.ToObject(GameRefs.UnitControlRefs.MobileArtilleryAiStateType, 99)
+            : null;
+
     public static bool IsStaticTrailerOrEmplacement(GroundVehicle vehicle)
     {
         if (vehicle == null) return true;
-        return !ReadBoolField(GameRefs.GroundRefs.VehicleMobile, vehicle, true);
+        return GameRefs.GroundRefs.VehicleMobileRef != null && !GameRefs.GroundRefs.VehicleMobileRef(vehicle);
     }
 
     public bool Begin(GroundVehicle vehicle)
@@ -83,28 +88,34 @@ internal sealed class GroundVehicleDriver
         if (sessions.ContainsKey(unitId))
             return true;
 
-        bool origMobile = ReadBoolField(GameRefs.GroundRefs.VehicleMobile, vehicle, true);
+        bool origMobile = GameRefs.GroundRefs.VehicleMobileRef == null || GameRefs.GroundRefs.VehicleMobileRef(vehicle);
         bool origHold = vehicle.NetworkholdPosition;
         bool origHoldByPlayer = vehicle.GetHoldOrderedByPlayer();
-        bool origAnchored = ReadBoolField(GameRefs.UnitControlRefs.GroundVehicleAnchored, vehicle, false);
-        bool origCommanded = ReadBoolField(GameRefs.UnitControlRefs.GroundVehicleCommandedDestination, vehicle, false);
-        bool origNavObj = ReadBoolField(GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectives, vehicle, true);
+        bool origAnchored = GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null &&
+            GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(vehicle);
+        bool origCommanded = GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef != null &&
+            GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef(vehicle);
+        bool origNavObj = GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectivesRef == null ||
+            GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectivesRef(vehicle);
 
-        float onRoadKmh = ReadFloatField(GameRefs.GroundRefs.VehicleTopSpeedOnroad, vehicle, 65f);
-        float offRoadKmh = ReadFloatField(GameRefs.GroundRefs.VehicleTopSpeedOffroad, vehicle, 42f);
-        bool isTracked = GameRefs.GroundRefs.VehicleTracks != null &&
-            GameRefs.GroundRefs.VehicleTracks.GetValue(vehicle) is Renderer trackRenderer &&
-            trackRenderer != null;
-        GameObject[] wheels = GameRefs.GroundRefs.VehicleWheels != null
-            ? GameRefs.GroundRefs.VehicleWheels.GetValue(vehicle) as GameObject[]
+        float onRoadKmh = GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOnroadRef != null
+            ? GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOnroadRef(vehicle)
+            : 65f;
+        float offRoadKmh = GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOffroadRef != null
+            ? GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOffroadRef(vehicle)
+            : 42f;
+        bool isTracked = GameRefs.GroundPathingRefs.GroundVehicleTracksRef != null &&
+            GameRefs.GroundPathingRefs.GroundVehicleTracksRef(vehicle) != null;
+        GameObject[] wheels = GameRefs.GroundPathingRefs.GroundVehicleWheelsRef != null
+            ? GameRefs.GroundPathingRefs.GroundVehicleWheelsRef(vehicle)
             : null;
         bool isWalker = vehicle.definition != null &&
             (string.Equals(vehicle.definition.jsonKey, "BS_MW9Zubr", StringComparison.Ordinal) ||
              string.Equals(vehicle.definition.jsonKey, "BS_QP4Karakurt", StringComparison.Ordinal));
         bool pivotCapable = isTracked || isWalker || wheels == null || wheels.Length == 0;
 
-        Array deployables = GameRefs.GroundRefs.VehicleDeployableParts != null
-            ? GameRefs.GroundRefs.VehicleDeployableParts.GetValue(vehicle) as Array
+        Array deployables = GameRefs.GroundRefs.VehicleDeployablePartsGetter != null
+            ? GameRefs.GroundRefs.VehicleDeployablePartsGetter(vehicle)
             : null;
         bool hasFunctionalDeployables = HasFunctionalDeployable(deployables) ||
             vehicle.GetComponentInChildren<FireControl>(true) != null;
@@ -132,13 +143,11 @@ internal sealed class GroundVehicleDriver
         {
             session.ArtilleryAi = artyAi;
             session.ArtilleryPausedAt = Time.unscaledTime;
-            if (GameRefs.UnitControlRefs.MobileArtilleryCurrentState != null &&
-                GameRefs.UnitControlRefs.MobileArtilleryAiStateType != null)
+            if (GameRefs.UnitControlRefs.MobileArtilleryCurrentState != null && PausedArtilleryState != null)
             {
                 try
                 {
-                    object pausedSentinel = Enum.ToObject(GameRefs.UnitControlRefs.MobileArtilleryAiStateType, 99);
-                    GameRefs.UnitControlRefs.MobileArtilleryCurrentState.SetValue(artyAi, pausedSentinel);
+                    GameRefs.UnitControlRefs.MobileArtilleryCurrentState.SetValue(artyAi, PausedArtilleryState);
                 }
                 catch (Exception ex)
                 {
@@ -248,26 +257,29 @@ internal sealed class GroundVehicleDriver
                     pendingMobileRestores[unitId] = s.OrigMobile;
                 }
 
-                WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleAnchored, v, !s.OrigMobile || s.DeployedByPlayer);
-                WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleCommandedDestination, v, false);
-                WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectives, v, s.OrigNavigateToObjectives);
+                if (GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null)
+                    GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(v) = !s.OrigMobile || s.DeployedByPlayer;
+                if (GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef != null)
+                    GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef(v) = false;
+                if (GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectivesRef != null)
+                    GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectivesRef(v) = s.OrigNavigateToObjectives;
 
-                if (GameRefs.NativeCore.GroundVehiclePathfinder != null)
+                if (GameRefs.GroundPathingRefs.GroundVehiclePathfinderRef != null)
                 {
-                    if (GameRefs.NativeCore.GroundVehiclePathfinder.GetValue(v) is PathfindingAgent pf)
-                        pf.ClearDestination();
+                    PathfindingAgent pf = GameRefs.GroundPathingRefs.GroundVehiclePathfinderRef(v);
+                    if (pf != null) pf.ClearDestination();
                 }
 
                 // A vehicle that was told to stay, stays where the player leaves it.
                 if (s.OrigHoldPosition) v.SetHoldPosition(true, s.OrigHoldByPlayer);
 
                 // Restart MobileArtilleryAI only after its max 10s wait expires so we never duplicate running UniTasks
-                if (s.ArtilleryAi != null && GameRefs.UnitControlRefs.MobileArtilleryTargetSearch != null)
+                if (s.ArtilleryAi != null && GameRefs.UnitControlRefs.MobileArtilleryTargetSearchFn != null)
                 {
                     float restartAt = s.ArtilleryPausedAt + 10.5f;
                     if (Time.unscaledTime >= restartAt)
                     {
-                        GameRefs.UnitControlRefs.MobileArtilleryTargetSearch.Invoke(s.ArtilleryAi, null);
+                        _ = GameRefs.UnitControlRefs.MobileArtilleryTargetSearchFn(s.ArtilleryAi);
                     }
                     else
                     {
@@ -420,7 +432,7 @@ internal sealed class GroundVehicleDriver
                 End(scratchDead[i]);
         }
 
-        if (pendingArtilleryRestarts.Count > 0 && GameRefs.UnitControlRefs.MobileArtilleryTargetSearch != null)
+        if (pendingArtilleryRestarts.Count > 0 && GameRefs.UnitControlRefs.MobileArtilleryTargetSearchFn != null)
         {
             float now = Time.unscaledTime;
             for (int i = pendingArtilleryRestarts.Count - 1; i >= 0; i--)
@@ -439,7 +451,7 @@ internal sealed class GroundVehicleDriver
                 if (now >= item.RestartAt)
                 {
                     pendingArtilleryRestarts.RemoveAt(i);
-                    try { GameRefs.UnitControlRefs.MobileArtilleryTargetSearch.Invoke(item.Ai, null); }
+                    try { _ = GameRefs.UnitControlRefs.MobileArtilleryTargetSearchFn(item.Ai); }
                     catch (Exception ex) { ModLog.WarnOnce("UnitControl.RestartMobileArtilleryAi", ex); }
                 }
             }
@@ -487,9 +499,12 @@ internal sealed class GroundVehicleDriver
 
     private void PrepareForDriving(GroundVehicle vehicle)
     {
-        WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleAnchored, vehicle, false);
-        WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleResetStationary, vehicle, true);
-        WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleCommandedDestination, vehicle, false);
+        if (GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null)
+            GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(vehicle) = false;
+        if (GameRefs.UnitControlRefs.GroundVehicleResetStationaryRef != null)
+            GameRefs.UnitControlRefs.GroundVehicleResetStationaryRef(vehicle) = true;
+        if (GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef != null)
+            GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef(vehicle) = false;
 
         if (vehicle.NetworkholdPosition)
             vehicle.SetHoldPosition(false);
@@ -503,8 +518,10 @@ internal sealed class GroundVehicleDriver
 
     private void ApplyDeployStateServer(GroundVehicle vehicle, bool deploy)
     {
-        WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleAnchored, vehicle, deploy);
-        WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleResetStationary, vehicle, !deploy);
+        if (GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null)
+            GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(vehicle) = deploy;
+        if (GameRefs.UnitControlRefs.GroundVehicleResetStationaryRef != null)
+            GameRefs.UnitControlRefs.GroundVehicleResetStationaryRef(vehicle) = !deploy;
 
         if (deploy)
         {
@@ -528,9 +545,9 @@ internal sealed class GroundVehicleDriver
         }
 
         // Changing NetworknetworkStationary already invokes OnStationaryChanged -> DeployParts; only invoke directly if unchanged.
-        if (!stationaryChanged && GameRefs.UnitControlRefs.GroundVehicleDeployParts != null)
+        if (!stationaryChanged && GameRefs.UnitControlRefs.GroundVehicleDeployPartsFn != null)
         {
-            try { GameRefs.UnitControlRefs.GroundVehicleDeployParts.Invoke(vehicle, new object[] { deploy }); }
+            try { _ = GameRefs.UnitControlRefs.GroundVehicleDeployPartsFn(vehicle, deploy); }
             catch (Exception ex) { ModLog.WarnOnce("UnitControl.DeployParts", ex); }
         }
 
@@ -553,26 +570,5 @@ internal sealed class GroundVehicleDriver
                 return true;
         }
         return false;
-    }
-
-    private static bool ReadBoolField(System.Reflection.FieldInfo fi, object instance, bool fallback)
-    {
-        if (fi == null || instance == null) return fallback;
-        try { return fi.GetValue(instance) is bool b ? b : fallback; }
-        catch (Exception ex) { ModLog.WarnOnce("UnitControl.ReadBool." + fi.Name, ex); return fallback; }
-    }
-
-    private static float ReadFloatField(System.Reflection.FieldInfo fi, object instance, float fallback)
-    {
-        if (fi == null || instance == null) return fallback;
-        try { return fi.GetValue(instance) is float f ? f : fallback; }
-        catch (Exception ex) { ModLog.WarnOnce("UnitControl.ReadFloat." + fi.Name, ex); return fallback; }
-    }
-
-    private static void WriteBoolField(System.Reflection.FieldInfo fi, object instance, bool value)
-    {
-        if (fi == null || instance == null) return;
-        try { fi.SetValue(instance, value); }
-        catch (Exception ex) { ModLog.WarnOnce("UnitControl.WriteBool." + fi.Name, ex); }
     }
 }

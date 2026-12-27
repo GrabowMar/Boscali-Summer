@@ -85,7 +85,7 @@ internal static class Fs76Visuals
     internal static void Paint(Aircraft aircraft, AircraftDefinition donor, AircraftParameters parameters,
         Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
     {
-        Material stock = Cb43Visuals.FindDonorAircraftSkin(aircraft);
+        Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("FS-76 found no aircraft skin on the donor.");
         Material wreck = materials[SkinName + "Dmg"];
         paints = Array.ConvertAll(Liveries, livery =>
@@ -93,15 +93,15 @@ internal static class Fs76Visuals
             Material art = materials[livery.material];
             var paint = new Material(stock) { name = livery.material, hideFlags = HideFlags.DontUnloadUnusedAsset };
             made.Add(paint);
-            Cb43Visuals.ResetSkinScalars(paint);
+            AirframeInternals.ResetSkinScalars(paint);
             Texture colour = art.GetTexture(ShaderIds.BaseMap);
-            paint.SetTexture("_Basecolor", colour);
+            paint.SetTexture(ShaderIds.Basecolor, colour);
             paint.SetTexture(ShaderIds.Livery, colour);
-            paint.SetTexture("_Normal", art.GetTexture(ShaderIds.BumpMap));
-            paint.SetTexture("_Metallic", art.GetTexture("_MetallicGlossMap"));
-            paint.SetTexture("_AO", art.GetTexture("_OcclusionMap"));
-            paint.SetTexture("_BasecolorDmg", wreck.GetTexture(ShaderIds.BaseMap));
-            paint.SetTexture("_NormalDmg", wreck.GetTexture(ShaderIds.BumpMap));
+            paint.SetTexture(ShaderIds.Normal, art.GetTexture(ShaderIds.BumpMap));
+            paint.SetTexture(ShaderIds.Metallic, art.GetTexture(ShaderIds.MetallicGlossMap));
+            paint.SetTexture(ShaderIds.AO, art.GetTexture(ShaderIds.OcclusionMap));
+            paint.SetTexture(ShaderIds.BasecolorDmg, wreck.GetTexture(ShaderIds.BaseMap));
+            paint.SetTexture(ShaderIds.NormalDmg, wreck.GetTexture(ShaderIds.BumpMap));
             return paint;
         });
 
@@ -134,7 +134,7 @@ internal static class Fs76Visuals
     {
         var clear = new Material(materials["FS76_Glass"]) { name = "FS76_GlassInside", hideFlags = HideFlags.DontUnloadUnusedAsset };
         clear.SetColor(ShaderIds.BaseColor, new Color(.30f, .22f, .10f, .10f));
-        clear.SetFloat("_Metallic", 0f);
+        clear.SetFloat(ShaderIds.Metallic, 0f);
         made.Add(clear);
         return clear;
     }

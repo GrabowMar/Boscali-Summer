@@ -4,6 +4,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using Mirage;
 using Mirage.Serialization;
+using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
@@ -14,14 +15,8 @@ internal sealed class ModuleContext
 {
     private readonly GameObject runtimeRoot;
     private readonly SceneLifecycle sceneLifecycle;
-    private readonly List<Component> installedComponents = new List<Component>();
-    private readonly List<Type> registeredServices = new List<Type>();
-    private readonly List<HostSettingsTable> registeredHostTables = new List<HostSettingsTable>();
-    private readonly List<ClientSetting> registeredClientSettings = new List<ClientSetting>();
-    private readonly List<ClientKeySetting> registeredClientKeys = new List<ClientKeySetting>();
-    private readonly List<ConfigEntryBase> registeredHostEntries = new List<ConfigEntryBase>();
-    private readonly List<ConfigEntryBase> registeredSwitchEntries = new List<ConfigEntryBase>();
-    private readonly List<IClientEffect> registeredEffects = new List<IClientEffect>();
+    private readonly CoreLoop coreLoop;
+    private readonly List<MonoBehaviour> components = new List<MonoBehaviour>();
     private readonly List<Action> teardown = new List<Action>();
 
     public string ModuleId { get; }
@@ -31,6 +26,8 @@ internal sealed class ModuleContext
     public HostSettingsBoard HostSettings { get; }
     public ClientSettingsBoard ClientSettings { get; }
     public NetHub Net { get; }
+    public CoreLoop Loop => coreLoop;
+    public GameObject RuntimeRoot => runtimeRoot;
 
     internal ModuleContext(
         string moduleId,
@@ -41,11 +38,13 @@ internal sealed class ModuleContext
         ServiceRegistry services,
         HostSettingsBoard hostSettings,
         ClientSettingsBoard clientSettings,
-        NetHub net)
+        NetHub net,
+        CoreLoop coreLoop = null)
     {
         ModuleId = moduleId;
         this.runtimeRoot = runtimeRoot;
         this.sceneLifecycle = sceneLifecycle;
+        this.coreLoop = coreLoop;
         Logger = logger;
         Registry = registry;
         Services = services;
@@ -58,16 +57,41 @@ internal sealed class ModuleContext
         new SettingsSection(
             Registry,
             section ?? ModuleId,
-            TrackClient,
-            TrackKey,
-            TrackHostTable,
-            TrackHostEntry,
-            TrackSwitchEntry);
+            row =>
+            {
+                if (row == null) return;
+                ClientSetting added = ClientSettings.Add(row);
+                OnTeardown(() => ClientSettings.Remove(added));
+            },
+            key =>
+            {
+                if (key == null) return;
+                ClientKeySetting added = ClientSettings.AddKey(key.Label, key.Help, key.Entry, key.OnPrompt);
+                OnTeardown(() => ClientSettings.Remove(added));
+            },
+            table =>
+            {
+                if (table == null) return;
+                HostSettings.Add(table);
+                OnTeardown(() => HostSettings.Remove(table));
+            },
+            entry =>
+            {
+                if (entry == null) return;
+                Registry.RegisterHostEntry(entry);
+                OnTeardown(() => Registry.UnregisterHostEntry(entry));
+            },
+            entry =>
+            {
+                if (entry == null) return;
+                Registry.RegisterSwitchEntry(entry);
+                OnTeardown(() => Registry.UnregisterSwitchEntry(entry));
+            });
 
     public T AddComponent<T>() where T : MonoBehaviour
     {
         T component = runtimeRoot.AddComponent<T>();
-        installedComponents.Add(component);
+        components.Add(component);
         return component;
     }
 
@@ -78,19 +102,103 @@ internal sealed class ModuleContext
         return component;
     }
 
+    public T AddRunner<T>(
+        T runner,
+        TickMask ticks = TickMask.Frame,
+        NetRole role = NetRole.Any,
+        string subsystem = null,
+        int resetOrder = 50) where T : class
+    {
+        if (runner == null) throw new ArgumentNullException(nameof(runner));
+        if (runner is ISceneService sceneService && sceneLifecycle != null)
+            sceneLifecycle.Register(ModuleId, sceneService, resetOrder);
+        if (coreLoop != null && ticks != TickMask.None)
+            OnTeardown(coreLoop.RegisterRunner(ModuleId, runner, ticks, role, subsystem));
+        return runner;
+    }
+
+    public void EveryFrame(
+        Action tick,
+        TickPhase phase = TickPhase.Update,
+        NetRole role = NetRole.Any,
+        string subsystem = null,
+        string label = null)
+    {
+        if (tick == null || coreLoop == null) return;
+        OnTeardown(coreLoop.RegisterEveryFrame(ModuleId, tick, phase, role, subsystem, label));
+    }
+
+    public void EveryFrame(
+        Action<float> tick,
+        TickPhase phase = TickPhase.Update,
+        NetRole role = NetRole.Any,
+        string subsystem = null,
+        string label = null)
+    {
+        if (tick == null || coreLoop == null) return;
+        OnTeardown(coreLoop.RegisterEveryFrame(ModuleId, tick, phase, role, subsystem, label));
+    }
+
+    public void Every(
+        float intervalS,
+        Action tick,
+        NetRole role = NetRole.Any,
+        string subsystem = null,
+        bool unscaled = true,
+        string label = null)
+    {
+        if (tick == null || coreLoop == null) return;
+        OnTeardown(coreLoop.RegisterEvery(ModuleId, intervalS, tick, role, subsystem, unscaled, label));
+    }
+
+    public void BindState(Action bind, Action unbind)
+    {
+        bind?.Invoke();
+        OnTeardown(unbind);
+    }
+
+    public void BindState(Action unbind) => OnTeardown(unbind);
+
+    public void BindPeerAuth(Action<INetworkPlayer> handler, bool waitForSceneReady = true)
+    {
+        if (handler == null || Net == null) return;
+        if (waitForSceneReady)
+        {
+            Net.ClientAuthenticated += handler;
+            OnTeardown(() => Net.ClientAuthenticated -= handler);
+        }
+        else
+        {
+            Net.PeerAuthenticated += handler;
+            OnTeardown(() => Net.PeerAuthenticated -= handler);
+        }
+    }
+
+    public void BindPeerDisconnect(Action<INetworkPlayer> handler)
+    {
+        if (handler == null || Net == null) return;
+        Net.PeerDisconnected += handler;
+        OnTeardown(() => Net.PeerDisconnected -= handler);
+    }
+
     public T AddMfdPage<T>(T page) where T : MfdPage
     {
         if (page == null) throw new ArgumentNullException(nameof(page));
         if (page.Log == null) page.Log = Logger;
         MfdPages.Add(page);
-        OnTeardown(() => { MfdPages.Remove(page); page.Reset(); });
+        OnTeardown(() =>
+        {
+            MfdPages.Remove(page);
+            page.Reset();
+        });
         return page;
     }
 
     public void AddService<T>(T service) where T : class
     {
         Services.Add(service);
-        registeredServices.Add(typeof(T));
+        Type serviceType = typeof(T);
+        OnTeardown(() => Services.Remove(serviceType));
     }
 
     public void AddMiscTab(IMiscTab tab)
@@ -119,13 +227,18 @@ internal sealed class ModuleContext
         if (!FxBus.Register(effect))
             throw new InvalidOperationException("Client effect registration refused: " +
                 (effect?.EffectId ?? "<null>"));
-        registeredEffects.Add(effect);
+        OnTeardown(() =>
+        {
+            FxBus.Unregister(effect);
+            effect.ReleaseFx();
+        });
     }
 
     public void AddKey(string label, string help, ConfigEntry<KeyCode> entry, bool onPrompt = true)
     {
         if (entry == null) return;
-        registeredClientKeys.Add(ClientSettings.AddKey(label, help, entry, onPrompt));
+        ClientKeySetting added = ClientSettings.AddKey(label, help, entry, onPrompt);
+        OnTeardown(() => ClientSettings.Remove(added));
     }
 
     public void AddNetMessage<T>(
@@ -138,116 +251,115 @@ internal sealed class ModuleContext
         OnTeardown(Net.RegisterMessage(write, read, onServer, onClient));
     }
 
+    public void AddHostCommand<TMsg>(
+        float minIntervalS,
+        Action<NetworkWriter, TMsg> write,
+        Func<NetworkReader, TMsg> read,
+        Action<Player, TMsg> onHost,
+        string subsystem = null,
+        Func<Player, TMsg, ulong> throttleKey = null,
+        int throttleCapacity = 64)
+    {
+        if (Net == null || onHost == null) return;
+        OnTeardown(NetChannels.RegisterHostCommand(
+            Net,
+            ModuleId + "." + typeof(TMsg).Name,
+            minIntervalS,
+            write,
+            read,
+            onHost,
+            subsystem,
+            throttleKey,
+            throttleCapacity));
+    }
+
+    public void AddHostCommand<TMsg>(
+        float minIntervalS,
+        Action<NetworkWriter, TMsg> write,
+        Func<NetworkReader, TMsg> read,
+        Action<INetworkPlayer, Player, TMsg> onHost,
+        string subsystem = null,
+        Func<Player, TMsg, ulong> throttleKey = null,
+        int throttleCapacity = 64)
+    {
+        if (Net == null || onHost == null) return;
+        OnTeardown(NetChannels.RegisterHostCommand(
+            Net,
+            ModuleId + "." + typeof(TMsg).Name,
+            minIntervalS,
+            write,
+            read,
+            onHost,
+            subsystem,
+            throttleKey,
+            throttleCapacity));
+    }
+
+    public void AddServerBroadcast<TMsg>(
+        Action<NetworkWriter, TMsg> write,
+        Func<NetworkReader, TMsg> read,
+        Action<TMsg> onClient,
+        string subsystem = null)
+    {
+        if (Net == null || onClient == null) return;
+        OnTeardown(NetChannels.RegisterServerBroadcast(
+            Net,
+            ModuleId + "." + typeof(TMsg).Name,
+            write,
+            read,
+            onClient,
+            subsystem));
+    }
+
     public void OnTeardown(Action action)
     {
         if (action != null) teardown.Add(action);
     }
 
-    private void TrackClient(ClientSetting row)
-    {
-        if (row != null) registeredClientSettings.Add(ClientSettings.Add(row));
-    }
-
-    private void TrackKey(ClientKeySetting key)
-    {
-        if (key != null) registeredClientKeys.Add(ClientSettings.AddKey(key.Label, key.Help, key.Entry, key.OnPrompt));
-    }
-
-    private void TrackHostTable(HostSettingsTable table)
-    {
-        if (table == null) return;
-        HostSettings.Add(table);
-        registeredHostTables.Add(table);
-    }
-
-    private void TrackHostEntry(ConfigEntryBase entry)
-    {
-        if (entry == null) return;
-        Registry.RegisterHostEntry(entry);
-        registeredHostEntries.Add(entry);
-    }
-
-    private void TrackSwitchEntry(ConfigEntryBase entry)
-    {
-        if (entry == null) return;
-        Registry.RegisterSwitchEntry(entry);
-        registeredSwitchEntries.Add(entry);
-    }
-
     internal void Rollback()
     {
-        sceneLifecycle.Unregister(ModuleId);
-        for (int i = teardown.Count - 1; i >= 0; i--)
+        if (sceneLifecycle != null) sceneLifecycle.Unregister(ModuleId);
+        if (coreLoop != null) coreLoop.UnregisterModule(ModuleId);
+
+        for (int i = components.Count - 1; i >= 0; i--)
         {
-            try { teardown[i](); }
-            catch (Exception error) { Logger.LogWarning("Module subscription teardown failed: " + error); }
-        }
-        teardown.Clear();
-
-        for (int i = registeredEffects.Count - 1; i >= 0; i--)
-        {
-            IClientEffect effect = registeredEffects[i];
-            FxBus.Unregister(effect);
-            try { effect.ReleaseFx(); }
-            catch (Exception error) { Logger.LogWarning("Client effect teardown failed: " + error); }
-        }
-        registeredEffects.Clear();
-
-        for (int i = registeredHostTables.Count - 1; i >= 0; i--)
-            HostSettings.Remove(registeredHostTables[i]);
-        registeredHostTables.Clear();
-
-        for (int i = registeredHostEntries.Count - 1; i >= 0; i--)
-            Registry.UnregisterHostEntry(registeredHostEntries[i]);
-        registeredHostEntries.Clear();
-
-        for (int i = registeredSwitchEntries.Count - 1; i >= 0; i--)
-            Registry.UnregisterSwitchEntry(registeredSwitchEntries[i]);
-        registeredSwitchEntries.Clear();
-
-        for (int i = registeredClientSettings.Count - 1; i >= 0; i--)
-            ClientSettings.Remove(registeredClientSettings[i]);
-        registeredClientSettings.Clear();
-
-        for (int i = registeredClientKeys.Count - 1; i >= 0; i--)
-            ClientSettings.Remove(registeredClientKeys[i]);
-        registeredClientKeys.Clear();
-
-        for (int i = registeredServices.Count - 1; i >= 0; i--)
-            Services.Remove(registeredServices[i]);
-        registeredServices.Clear();
-
-        for (int i = installedComponents.Count - 1; i >= 0; i--)
-        {
-            Component component = installedComponents[i];
-            if (component != null && component is MonoBehaviour behaviour)
+            MonoBehaviour behaviour = components[i];
+            if (behaviour == null) continue;
+            try
             {
-                try
-                {
-                    behaviour.enabled = false;
-                    if (behaviour != null) behaviour.StopAllCoroutines();
-                }
-                catch (Exception error) { Logger.LogWarning("Module component disable failed: " + error); }
+                behaviour.enabled = false;
+                if (behaviour != null) behaviour.StopAllCoroutines();
+            }
+            catch (Exception error)
+            {
+                Logger.LogWarning("Module component disable failed: " + error);
             }
         }
 
-        for (int i = installedComponents.Count - 1; i >= 0; i--)
+        for (int i = teardown.Count - 1; i >= 0; i--)
         {
-            Component component = installedComponents[i];
-            if (component != null && component is ISceneService sceneService)
+            try { teardown[i](); }
+            catch (Exception error) { Logger.LogWarning("Module teardown failed: " + error); }
+        }
+        teardown.Clear();
+
+        for (int i = components.Count - 1; i >= 0; i--)
+        {
+            MonoBehaviour behaviour = components[i];
+            if (behaviour != null && behaviour is ISceneService sceneService)
             {
                 try { sceneService.ResetForScene(); }
                 catch (Exception error) { Logger.LogWarning("Module teardown reset failed: " + error); }
             }
         }
 
-        for (int i = installedComponents.Count - 1; i >= 0; i--)
+        for (int i = components.Count - 1; i >= 0; i--)
         {
-            Component component = installedComponents[i];
-            if (component == null) continue;
-            try { UnityEngine.Object.DestroyImmediate(component); }
+            MonoBehaviour behaviour = components[i];
+            if (behaviour == null) continue;
+            try { UnityEngine.Object.DestroyImmediate(behaviour); }
             catch (Exception error) { Logger.LogWarning("Module component destruction failed: " + error); }
         }
-        installedComponents.Clear();
+        components.Clear();
     }
 }

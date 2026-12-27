@@ -357,6 +357,8 @@ internal sealed partial class OpsSitesPanel
         private Vector2 fallbackOrigin;
         private float fallbackMpp = 100f;
         private bool using3d;
+        private GameObject cachedMapImageObj;
+        private Image cachedMapChart;
 
         internal int ContactCount => visibleContactCount;
         internal bool IsSlewedOrLocked => lockedContact != null || (hasLook && DistSq(targetLookX, targetLookZ, lastSatX, lastSatZ) > 90000f);
@@ -529,6 +531,8 @@ internal sealed partial class OpsSitesPanel
             visibleContactCount = 0;
             lockedContact = null;
             hasLook = false;
+            cachedMapImageObj = null;
+            cachedMapChart = null;
             alertBanner.enabled = false;
             for (int i = 0; i < MaxTags; i++) contactTags[i].enabled = false;
             ink.Buffer.Clear();
@@ -796,11 +800,23 @@ internal sealed partial class OpsSitesPanel
             Vector4 uv = new Vector4(0f, 0f, 1f, 1f);
             if (texture == null)
             {
-                Image chart = map != null && map.mapImage != null ? map.mapImage.GetComponent<Image>() : null;
-                if (chart != null && chart.sprite != null)
+                if (map != null && map.mapImage != null)
                 {
-                    texture = chart.sprite.texture;
-                    uv = DataUtility.GetOuterUV(chart.sprite);
+                    if (!ReferenceEquals(cachedMapImageObj, map.mapImage))
+                    {
+                        cachedMapImageObj = map.mapImage;
+                        cachedMapChart = map.mapImage.GetComponent<Image>();
+                    }
+                }
+                else
+                {
+                    cachedMapImageObj = null;
+                    cachedMapChart = null;
+                }
+                if (cachedMapChart != null && cachedMapChart.sprite != null)
+                {
+                    texture = cachedMapChart.sprite.texture;
+                    uv = DataUtility.GetOuterUV(cachedMapChart.sprite);
                 }
             }
             terrain.enabled = texture != null;

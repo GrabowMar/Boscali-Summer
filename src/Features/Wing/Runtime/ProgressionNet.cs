@@ -66,8 +66,6 @@ internal sealed class ProgressionNet : MonoBehaviour
     private const int MaximumSenders = 64, MaximumGreeted = 64;
 
     private ProgressionManager manager;
-    private NetHub hub;
-    private NetworkServer hookedServer;
     private float nextCrestPublish;
     private uint scene, token;
     private ulong requestedPlayer;
@@ -113,13 +111,13 @@ internal sealed class ProgressionNet : MonoBehaviour
     public void Configure(ProgressionManager progression, ModuleContext ctx)
     {
         manager = progression;
-        if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
-        hub = ctx.Net;
-        if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
+        ctx.BindPeerAuth(OnClientAuthenticated);
+        ctx.BindPeerDisconnect(OnPeerDisconnected);
         NetHub.ServerStateChanged -= OnServerState;
         NetHub.ServerStateChanged += OnServerState;
         NetHub.ClientStateChanged -= OnClientState;
         NetHub.ClientStateChanged += OnClientState;
+        ctx.OnTeardown(Teardown);
         NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
         if (nm != null && nm.Server != null && nm.Server.Active) OnServerState(true);
         ctx.AddNetMessage<ProgressionSubmit>(WriteSubmit, ReadSubmit, onServer: ReceiveSubmit);
@@ -130,39 +128,21 @@ internal sealed class ProgressionNet : MonoBehaviour
         ctx.AddNetMessage<CrestState>(WriteCrestState, ReadCrestState, onClient: ReceiveCrestState);
     }
 
-    private void OnDestroy()
+    internal void Teardown()
     {
-        if (hub != null) { hub.ClientAuthenticated -= OnClientAuthenticated; hub = null; }
         NetHub.ServerStateChanged -= OnServerState;
         NetHub.ClientStateChanged -= OnClientState;
-        UnhookServer();
         ResetScene();
-    }
-
-    private void UnhookServer()
-    {
-        if (hookedServer == null) return;
-        try { hookedServer.Disconnected?.RemoveListener(Forget); }
-        catch (Exception e) { ModLog.WarnOnce("ProgressionNet.DisconnectUnhook", e); }
-        hookedServer = null;
     }
 
     private void OnServerState(bool active)
     {
         greeted.Clear();
-        UnhookServer();
         if (!active)
         {
             nextCrest.Clear();
             Crests.Clear();
             crestPublished = false;
-            return;
-        }
-        NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
-        if (nm != null && nm.Server != null)
-        {
-            hookedServer = nm.Server;
-            hookedServer.Disconnected.AddListener(Forget);
         }
     }
 
@@ -174,9 +154,25 @@ internal sealed class ProgressionNet : MonoBehaviour
         crestPublished = false;
     }
 
-    private void Forget(INetworkPlayer player)
+    private void OnPeerDisconnected(INetworkPlayer player)
     {
+        if (player == null) return;
         greeted.Remove(player);
+        ulong peerKey = NetChannels.PeerKey(player);
+        nextQuery.Remove(peerKey);
+        nextIntent.Remove(peerKey);
+        nextCrest.Remove(peerKey);
+        if (player.TryGetPlayer<Player>(out Player p) && p != null)
+        {
+            ulong id = PlayerIdentity.Of(p);
+            if (id != PlayerIdentity.None)
+            {
+                nextQuery.Remove(id);
+                nextIntent.Remove(id);
+                nextCrest.Remove(id);
+                lastTuneChange.Remove(id);
+            }
+        }
         var hub = NetHub.Live;
         while (Crests.RemovePublisher(player, out ulong owner))
             if (hub != null) hub.Broadcast(CrestStateOf(owner, EmblemDesign.Default, EmblemPaint.Off), excludeLocalPlayer: true);

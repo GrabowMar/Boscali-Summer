@@ -223,15 +223,15 @@ internal sealed class BlackoutVisuals : MonoBehaviour
             };
             Color baseCol = new Color(0.17f, 0.19f, 0.24f, 0.96f);
             filamentMaterial.color = baseCol;
-            if (filamentMaterial.HasProperty("_BaseColor")) filamentMaterial.SetColor("_BaseColor", baseCol);
-            if (filamentMaterial.HasProperty("_Metallic")) filamentMaterial.SetFloat("_Metallic", 0.68f);
-            if (filamentMaterial.HasProperty("_Smoothness")) filamentMaterial.SetFloat("_Smoothness", 0.62f);
-            if (filamentMaterial.HasProperty("_Surface")) filamentMaterial.SetFloat("_Surface", 1f);
-            if (filamentMaterial.HasProperty("_Blend")) filamentMaterial.SetFloat("_Blend", 0f);
-            if (filamentMaterial.HasProperty("_SrcBlend")) filamentMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            if (filamentMaterial.HasProperty("_DstBlend")) filamentMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            if (filamentMaterial.HasProperty("_ZWrite")) filamentMaterial.SetFloat("_ZWrite", 0f);
-            if (filamentMaterial.HasProperty("_Cull")) filamentMaterial.SetFloat("_Cull", (float)CullMode.Off);
+            if (filamentMaterial.HasProperty(ShaderIds.BaseColor)) filamentMaterial.SetColor(ShaderIds.BaseColor, baseCol);
+            if (filamentMaterial.HasProperty(ShaderIds.Metallic)) filamentMaterial.SetFloat(ShaderIds.Metallic, 0.68f);
+            if (filamentMaterial.HasProperty(ShaderIds.Smoothness)) filamentMaterial.SetFloat(ShaderIds.Smoothness, 0.62f);
+            if (filamentMaterial.HasProperty(ShaderIds.Surface)) filamentMaterial.SetFloat(ShaderIds.Surface, 1f);
+            if (filamentMaterial.HasProperty(ShaderIds.Blend)) filamentMaterial.SetFloat(ShaderIds.Blend, 0f);
+            if (filamentMaterial.HasProperty(ShaderIds.SrcBlend)) filamentMaterial.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+            if (filamentMaterial.HasProperty(ShaderIds.DstBlend)) filamentMaterial.SetFloat(ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
+            if (filamentMaterial.HasProperty(ShaderIds.ZWrite)) filamentMaterial.SetFloat(ShaderIds.ZWrite, 0f);
+            if (filamentMaterial.HasProperty(ShaderIds.Cull)) filamentMaterial.SetFloat(ShaderIds.Cull, (float)CullMode.Off);
             filamentMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             filamentMaterial.SetOverrideTag("RenderType", "Transparent");
         }

@@ -58,7 +58,7 @@ internal sealed class PalagliderAudio : MonoBehaviour
         cloth.clip = SfxClips.Get("palaglider-cloth");
         vario.clip = SfxClips.Get("palaglider-vario");
         foreach (AudioSource source in new[] { idle, power, once, wind, lines, cloth, wheels, vario })
-            source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+            AudioKit.Route(source, AudioMixerKind.Effects);
         wind.spatialBlend = lines.spatialBlend = vario.spatialBlend = 0f;
     }
 

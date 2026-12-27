@@ -54,7 +54,6 @@ internal sealed class WarGeneralTransitService
     private readonly Dictionary<int, GeneralUnitRecord> records = new Dictionary<int, GeneralUnitRecord>(16);
     private readonly Dictionary<PersistentID, int> pidToGeneralId = new Dictionary<PersistentID, int>(16);
     private readonly Dictionary<int, int> instanceToGeneralId = new Dictionary<int, int>(16);
-    private readonly List<GeneralUnitRecord> transitScratch = new List<GeneralUnitRecord>(8);
     private Encyclopedia cachedEncyclopedia;
     private AircraftDefinition cachedHeloDef;
     private BuildingDefinition cachedFallbackBuildingDef;
@@ -72,7 +71,6 @@ internal sealed class WarGeneralTransitService
         records.Clear();
         pidToGeneralId.Clear();
         instanceToGeneralId.Clear();
-        transitScratch.Clear();
         cachedEncyclopedia = null;
         cachedHeloDef = null;
         cachedFallbackBuildingDef = null;
@@ -82,10 +80,6 @@ internal sealed class WarGeneralTransitService
         unit != null &&
         ((unit.persistentID.IsValid && pidToGeneralId.ContainsKey(unit.persistentID)) ||
          instanceToGeneralId.ContainsKey(unit.GetInstanceID()));
-
-    internal bool IsGeneralInstanceId(int instanceId) => instanceToGeneralId.ContainsKey(instanceId);
-
-    internal bool IsGeneralPersistentId(PersistentID pid) => pid.IsValid && pidToGeneralId.ContainsKey(pid);
 
     internal Unit TryGetPhysicalUnit(int generalId) =>
         records.TryGetValue(generalId, out GeneralUnitRecord rec) && rec.PhysicalUnit != null && !rec.PhysicalUnit.disabled
@@ -102,32 +96,6 @@ internal sealed class WarGeneralTransitService
                 return TryGetPhysicalUnit(g.Id);
         }
         return null;
-    }
-
-    /// <summary>
-    /// Returns live coordinates of an in-transit road Command Truck for ConvoyEscort brigades.
-    /// </summary>
-    internal bool TryGetTransitGeneralPosition(byte side, int slotHint, out float x, out float z)
-    {
-        x = z = 0f;
-        if (side == 0 || records.Count == 0) return false;
-
-        transitScratch.Clear();
-        foreach (GeneralUnitRecord rec in records.Values)
-        {
-            if (rec.Side != side || rec.IsHelo || rec.IsBuildingFallback) continue;
-            if (rec.PhysicalUnit == null || rec.PhysicalUnit.disabled) continue;
-            if (rec.PhysicalUnit is GroundVehicle gv && !gv.GetHoldPosition())
-                transitScratch.Add(rec);
-        }
-        if (transitScratch.Count == 0) return false;
-
-        int idx = Math.Abs(slotHint) % transitScratch.Count;
-        GlobalPosition pos = transitScratch[idx].PhysicalUnit.GlobalPosition();
-        if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) return false;
-        x = pos.x;
-        z = pos.z;
-        return true;
     }
 
     /// <summary>

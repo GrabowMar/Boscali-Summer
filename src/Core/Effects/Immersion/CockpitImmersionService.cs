@@ -7,8 +7,7 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects;
 
-[DefaultExecutionOrder(20)]
-internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, ISceneService, IClientEffect, IDisposable
 {
     public static CockpitImmersionService Live { get; private set; }
     public static bool IsCockpitActive { get; private set; }
@@ -73,17 +72,20 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         if (CockpitPilot.Live != null) CockpitPilot.Live.MarkKneeboardDirty();
     }
 
-    private void Awake()
+    public CockpitImmersionService(GameObject hostObject)
     {
         Live = this;
-        airframeAudio.Initialize(gameObject);
-        windAudio.Initialize(gameObject);
-        breathingAudio.Initialize(gameObject);
-        warnings.Initialize(gameObject);
-        foley.Initialize(gameObject);
+        if (hostObject != null)
+        {
+            airframeAudio.Initialize(hostObject);
+            windAudio.Initialize(hostObject);
+            breathingAudio.Initialize(hostObject);
+            warnings.Initialize(hostObject);
+            foley.Initialize(hostObject);
+        }
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
         CockpitState.Kneeboard.Unbind();
@@ -94,7 +96,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         breathingAudio.Release();
         warnings.Release();
         foley.Release();
-        if (Live == this) Live = null;
+        if (ReferenceEquals(Live, this)) Live = null;
     }
 
     public void ResetForScene() => ReleaseFx();
@@ -185,14 +187,14 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         cameraOffset.Remove();
     }
 
-    private void FixedUpdate()
+    public void FixedTick(float fixedDt)
     {
         if (GameManager.IsHeadless || settings == null || !enabledCached) return;
         if (IsCockpitActive && FollowingUnit is Aircraft aircraft)
-            headMotion.Measure(aircraft, Time.fixedDeltaTime);
+            headMotion.Measure(aircraft, fixedDt);
     }
 
-    private void Update()
+    public void Tick(float dtFrame)
     {
         if (GameManager.IsHeadless) return;
         if (settings == null || !enabledCached)

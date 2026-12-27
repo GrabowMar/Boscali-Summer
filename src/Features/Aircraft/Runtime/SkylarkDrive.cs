@@ -879,35 +879,43 @@ internal struct SkylarkState
     public byte SwivelLimit;
 }
 
-internal sealed class SkylarkNet : MonoBehaviour, ISceneService
+internal static class SkylarkNet
 {
     internal const byte ProtocolVersion = 3, DriveAction = 0, MastAction = 1, SwivelAction = 2;
     private const float IntentInterval = .4f, SwivelInterval = .08f, ResendInterval = 5f;
 
-    private static readonly SenderThrottle Throttle = new SenderThrottle();
-    private static SkylarkNet instance;
-    private float nextResend;
+    private static readonly AircraftSystemNet<SkylarkDrive, SkylarkIntent, SkylarkState> Channel =
+        new AircraftSystemNet<SkylarkDrive, SkylarkIntent, SkylarkState>(
+            "skylark",
+            ProtocolVersion,
+            SkylarkDrive.All,
+            drive => drive.Owner,
+            ac => ac != null && ac.definition != null && ac.definition.jsonKey == SkylarkTemplate.Key,
+            ActionInterval,
+            (protocol, action, value) => new SkylarkIntent { Protocol = protocol, Action = action, Value = value },
+            UnpackIntent,
+            BuildState,
+            UnpackStateHeader,
+            Apply,
+            ApplyClientState,
+            ResendInterval);
 
-    private void Awake() => instance = this;
-    private void OnDestroy()
+    internal static void Register(ModuleContext ctx, int resetOrder = 81)
     {
-        ResetForScene();
-        if (instance == this) instance = null;
+        ctx.AddNetMessage<SkylarkIntent>(WriteIntent, ReadIntent, onServer: ReceiveIntent);
+        ctx.AddNetMessage<SkylarkState>(WriteState, ReadState, onClient: ReceiveState);
+        Channel.BindLifecycle(ctx, resetOrder);
     }
 
-    internal static void WriteIntent(NetworkWriter w, SkylarkIntent v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WriteByte(v.Action);
-        w.WriteByte(v.Value);
-    }
+    internal static void WriteIntent(NetworkWriter w, SkylarkIntent v) =>
+        AircraftSystemNet.WriteByteIntent(w, v.Protocol, v.Action, v.Value);
 
-    internal static SkylarkIntent ReadIntent(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        return protocol != ProtocolVersion ? new SkylarkIntent { Protocol = protocol }
-            : new SkylarkIntent { Protocol = protocol, Action = r.ReadByte(), Value = r.ReadByte() };
-    }
+    internal static SkylarkIntent ReadIntent(NetworkReader r) =>
+        AircraftSystemNet.ReadByteIntent(
+            r,
+            ProtocolVersion,
+            p => new SkylarkIntent { Protocol = p },
+            (p, a, v) => new SkylarkIntent { Protocol = p, Action = a, Value = v });
 
     internal static void WriteState(NetworkWriter w, SkylarkState v)
     {
@@ -926,16 +934,41 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
             : new SkylarkState { Protocol = protocol, Aircraft = r.ReadPackedUInt32(), Drive = r.ReadByte(), Mast = r.ReadByte(), Charge = r.ReadByte(), SwivelLimit = r.ReadByte() };
     }
 
-    public void ResetForScene()
-    {
-        Throttle.Clear();
-        nextResend = 0f;
-    }
-
     internal static void Request(Aircraft aircraft, byte action, byte value)
     {
         if (GameAccess.IsServer()) Apply(aircraft, action, value);
         else if (NetHub.Live != null) NetHub.Live.SendToServer(new SkylarkIntent { Protocol = ProtocolVersion, Action = action, Value = value });
+    }
+
+    internal static void Broadcast(Aircraft aircraft) => Channel.Broadcast(aircraft);
+
+    internal static void OnClientAuthenticated(INetworkPlayer player) => Channel.OnClientAuthenticated(player);
+
+    internal static void ReceiveIntent(INetworkPlayer sender, SkylarkIntent message) => Channel.ReceiveIntent(sender, message);
+
+    internal static void ReceiveState(INetworkPlayer sender, SkylarkState message) => Channel.ReceiveState(sender, message);
+
+    private static float ActionInterval(byte action, byte value)
+    {
+        if (action == SwivelAction && value >= (byte)SkylarkFlightMode.CruiseSwivelLimit &&
+            value <= (byte)SkylarkFlightMode.BrakeSwivelLimit)
+            return SwivelInterval;
+        return (action == DriveAction && value <= (byte)DriveMode.Hybrid) || (action == MastAction && value <= 1)
+            ? IntentInterval
+            : -1f;
+    }
+
+    private static void UnpackIntent(SkylarkIntent msg, out byte protocol, out byte action, out byte value)
+    {
+        protocol = msg.Protocol;
+        action = msg.Action;
+        value = msg.Value;
+    }
+
+    private static void UnpackStateHeader(SkylarkState msg, out byte protocol, out uint aircraftId)
+    {
+        protocol = msg.Protocol;
+        aircraftId = msg.Aircraft;
     }
 
     private static void Apply(Aircraft aircraft, byte action, byte value)
@@ -970,65 +1003,8 @@ internal sealed class SkylarkNet : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal static void Broadcast(Aircraft aircraft)
+    private static void ApplyClientState(Aircraft aircraft, SkylarkState message)
     {
-        if (NetHub.Live != null && BuildState(aircraft, out SkylarkState state))
-            NetHub.Live.Broadcast(state, excludeLocalPlayer: true);
-    }
-
-    internal static void OnClientAuthenticated(INetworkPlayer player)
-    {
-        if (!MissionProfile.AllowsModule("skylark") || NetHub.Live == null) return;
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = manager != null ? manager.Server : null;
-        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
-            !player.IsAuthenticated || !player.IsConnected) return;
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
-        for (int i = SkylarkDrive.All.Count - 1; i >= 0; i--)
-        {
-            SkylarkDrive drive = SkylarkDrive.All[i];
-            if (drive == null) { SkylarkDrive.All.RemoveAt(i); continue; }
-            if (BuildState(drive.Owner, out SkylarkState state)) NetHub.Live.SendTo(player, state);
-        }
-    }
-
-    private void Update()
-    {
-        if (!MissionProfile.AllowsModule("skylark") || GameAccess.NetworkManagerOrNull == null) return;
-        Throttle.Prune(Time.unscaledTime);
-        if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
-        nextResend = Time.unscaledTime + ResendInterval;
-        for (int i = SkylarkDrive.All.Count - 1; i >= 0; i--)
-        {
-            SkylarkDrive drive = SkylarkDrive.All[i];
-            if (drive == null) { SkylarkDrive.All.RemoveAt(i); continue; }
-            Aircraft owner = drive.Owner;
-            if (owner != null) Broadcast(owner);
-        }
-    }
-
-    internal static void ReceiveIntent(INetworkPlayer sender, SkylarkIntent message)
-    {
-        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("skylark") || message.Protocol != ProtocolVersion ||
-            sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-        bool valid = (message.Action == DriveAction && message.Value <= (byte)DriveMode.Hybrid) ||
-            (message.Action == MastAction && message.Value <= 1) ||
-            (message.Action == SwivelAction && message.Value >= (byte)SkylarkFlightMode.CruiseSwivelLimit &&
-                message.Value <= (byte)SkylarkFlightMode.BrakeSwivelLimit);
-        if (!valid) return;
-        Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
-            player.HQ != aircraft.NetworkHQ || aircraft.definition == null || aircraft.definition.jsonKey != SkylarkTemplate.Key) return;
-        float interval = message.Action == SwivelAction ? SwivelInterval : IntentInterval;
-        if (!Throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime, interval)) return;
-        Apply(aircraft, message.Action, message.Value);
-    }
-
-    internal static void ReceiveState(INetworkPlayer sender, SkylarkState message)
-    {
-        if (!MissionProfile.AllowsModule("skylark") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Aircraft }, out Unit unit) || !(unit is Aircraft aircraft)) return;
         if (aircraft.TryGetComponent(out SkylarkDrive drive))
         {
             drive.SyncCharge(message.Charge / 255f);

@@ -347,21 +347,20 @@ internal sealed class Cb43Systems : MonoBehaviour
         {
             if (IrThreats.IsIrSeeker(threat, out IRSeeker ir) && ir != null)
             {
-                if (simulatesMissile && GameRefs.NativeCore.IrSeekerDazzleAmount != null)
+                if (simulatesMissile && GameRefs.NativeCore.IrSeekerDazzleAmountRef != null)
                 {
-                    float cur = (float)GameRefs.NativeCore.IrSeekerDazzleAmount.GetValue(ir);
                     float added = Mathf.Lerp(115f, 32f, Mathf.InverseLerp(300f, Cb43Domain.DircmRangeM, dist)) * dt;
-                    GameRefs.NativeCore.IrSeekerDazzleAmount.SetValue(ir, cur + added);
+                    GameRefs.NativeCore.IrSeekerDazzleAmountRef(ir) += added;
                 }
 
                 if (elapsed >= Cb43Domain.DircmLaseBreakSeconds)
                 {
                     if (simulatesMissile)
                     {
-                        if (GameRefs.NativeCore.IrSeekerIRTarget != null)
-                            GameRefs.NativeCore.IrSeekerIRTarget.SetValue(ir, null);
-                        if (GameRefs.NativeCore.IrSeekerLoseLock != null)
-                            GameRefs.NativeCore.IrSeekerLoseLock.Invoke(ir, null);
+                        if (GameRefs.NativeCore.IrSeekerIRTargetRef != null)
+                            GameRefs.NativeCore.IrSeekerIRTargetRef(ir) = null;
+                        if (GameRefs.NativeCore.IrSeekerLoseLockFn != null)
+                            GameRefs.NativeCore.IrSeekerLoseLockFn(ir);
                         else
                             threat.SetTarget(null);
                     }
@@ -425,9 +424,10 @@ internal sealed class Cb43Systems : MonoBehaviour
         {
             Turbofan fan = engines[i];
             if (fan == null) continue;
-            baseFuelMin[i] = GameRefs.AircraftRefs.TurbofanFuelMin?.GetValue(fan) is float fMin ? fMin : 0.35f;
-            baseFuelMax[i] = GameRefs.AircraftRefs.TurbofanFuelMax?.GetValue(fan) is float fMax ? fMax : 2.85f;
-            if (GameRefs.AircraftRefs.TurbofanNozzles?.GetValue(fan) is JetNozzle[] arr)
+            baseFuelMin[i] = GameRefs.AircraftRefs.TurbofanFuelMinRef != null ? GameRefs.AircraftRefs.TurbofanFuelMinRef(fan) : 0.35f;
+            baseFuelMax[i] = GameRefs.AircraftRefs.TurbofanFuelMaxRef != null ? GameRefs.AircraftRefs.TurbofanFuelMaxRef(fan) : 2.85f;
+            JetNozzle[] arr = GameRefs.AircraftRefs.TurbofanNozzlesRef != null ? GameRefs.AircraftRefs.TurbofanNozzlesRef(fan) : null;
+            if (arr != null)
             {
                 for (int n = 0; n < arr.Length; n++)
                     if (arr[n] != null && !nozList.Contains(arr[n])) nozList.Add(arr[n]);

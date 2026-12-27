@@ -23,23 +23,9 @@ internal static class VapourMath
     internal const float Reach = 4500f;
     internal const float SheetLifetime = 0.55f;
 
-    internal static float Clamp01(float value)
-    {
-        if (!(value > 0f)) return 0f;
-        return value > 1f ? 1f : value;
-    }
-
-    internal static float Clamp(float value, float min, float max)
-    {
-        if (!(value > min)) return min;
-        return value > max ? max : value;
-    }
-
-    internal static float Smooth01(float value)
-    {
-        float t = Clamp01(value);
-        return t * t * (3f - 2f * t);
-    }
+    internal static float Clamp01(float value) => BoscaliSummer.Core.Math.Scalar.Clamp01(value);
+    internal static float Clamp(float value, float min, float max) => BoscaliSummer.Core.Math.Scalar.Clamp(value, min, max);
+    internal static float Smooth01(float value) => BoscaliSummer.Core.Math.Scalar.Smooth01(value);
 
     // Shared humidity gate: moist air plus thicker low-altitude air condenses more readily.
     internal static float CondensationGate(float humidity01, float altitude)

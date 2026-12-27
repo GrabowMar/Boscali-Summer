@@ -505,8 +505,8 @@ internal static class MegaplaneTemplate
                 fireTolerance = spec.FireTolerance,
                 overpressureLimit = spec.OverpressureLimit,
             };
-            if (GameRefs.NativeCore.UnitPartArmorProperties != null)
-                GameRefs.NativeCore.UnitPartArmorProperties.SetValue(part, armor);
+            if (GameRefs.NativeCore.UnitPartArmorPropertiesRef != null)
+                GameRefs.NativeCore.UnitPartArmorPropertiesRef(part) = armor;
         }
 
         // Donor Darkreach tanks ignite at 2..10 pierce/blast; use Mercator thresholds so grazes do not flash-ignite.

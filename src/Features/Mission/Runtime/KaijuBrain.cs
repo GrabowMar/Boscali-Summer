@@ -103,12 +103,12 @@ internal sealed class KaijuBrain
         {
             if (throatSeen && !d.Throat)
             {
-                Announce("KAIJU THROAT DESTROYED (" + Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + "). THE BEAM IS DOWN.");
+                Announce("KAIJU THROAT DESTROYED (" + System.Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + "). THE BEAM IS DOWN.");
                 RadioCall("throat");
             }
             else if (!d.HeartExposed)
             {
-                Announce("KAIJU WEAKSPOT DESTROYED (" + Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + ").");
+                Announce("KAIJU WEAKSPOT DESTROYED (" + System.Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + ").");
             }
             if (Body.Action == KaijuAction.Walk || Body.Action == KaijuAction.Idle) Start(KaijuAction.Flinch, now, d);
         }

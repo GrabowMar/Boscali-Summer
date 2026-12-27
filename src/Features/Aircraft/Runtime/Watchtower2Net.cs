@@ -77,6 +77,15 @@ internal static class WatchtowerNet
 
     internal static void Reset() => Throttle.Clear();
 
+    internal static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer != null && peer.TryGetPlayer(out Player player) && player != null)
+        {
+            ulong playerId = DroneRoster.PlayerId(player);
+            if (playerId != 0ul) Throttle.Remove(playerId);
+        }
+    }
+
     internal static void WriteIntent(NetworkWriter w, WatchtowerFacIntent v)
     {
         w.WriteByte(v.Protocol);

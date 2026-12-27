@@ -1457,8 +1457,8 @@ internal sealed class SkywebStrobeFx : MonoBehaviour
         if (shader == null) shader = VfxBuild.FindUnlitShader();
         if (shader == null) return null;
         canopyMat = new Material(shader) { name = "SkywebCanopyMat", color = new Color(0.25f, 0.29f, 0.21f, 1f) };
-        if (canopyMat.HasProperty("_BaseColor")) canopyMat.SetColor("_BaseColor", new Color(0.25f, 0.29f, 0.21f, 1f));
-        if (canopyMat.HasProperty("_Smoothness")) canopyMat.SetFloat("_Smoothness", 0.12f);
+        if (canopyMat.HasProperty(ShaderIds.BaseColor)) canopyMat.SetColor(ShaderIds.BaseColor, new Color(0.25f, 0.29f, 0.21f, 1f));
+        if (canopyMat.HasProperty(ShaderIds.Smoothness)) canopyMat.SetFloat(ShaderIds.Smoothness, 0.12f);
         return canopyMat;
     }
 
@@ -1469,8 +1469,8 @@ internal sealed class SkywebStrobeFx : MonoBehaviour
         if (shader == null) shader = VfxBuild.FindUnlitShader();
         if (shader == null) return null;
         riserMat = new Material(shader) { name = "SkywebRiserMat", color = new Color(0.16f, 0.17f, 0.18f, 1f) };
-        if (riserMat.HasProperty("_BaseColor")) riserMat.SetColor("_BaseColor", new Color(0.16f, 0.17f, 0.18f, 1f));
-        if (riserMat.HasProperty("_Smoothness")) riserMat.SetFloat("_Smoothness", 0.15f);
+        if (riserMat.HasProperty(ShaderIds.BaseColor)) riserMat.SetColor(ShaderIds.BaseColor, new Color(0.16f, 0.17f, 0.18f, 1f));
+        if (riserMat.HasProperty(ShaderIds.Smoothness)) riserMat.SetFloat(ShaderIds.Smoothness, 0.15f);
         return riserMat;
     }
 }

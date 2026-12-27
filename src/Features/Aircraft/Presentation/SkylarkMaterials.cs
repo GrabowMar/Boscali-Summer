@@ -51,10 +51,10 @@ internal static class SkylarkMaterials
                 if (paint == null || mask == null) { Debug.LogWarning("[Skylark] The cockpit paint is missing from the bundle."); return; }
                 cockpit = new Material(r.sharedMaterial) { name = "BS_Skylark_CockpitPaint", hideFlags = HideFlags.DontUnloadUnusedAsset };
                 cockpit.SetTexture(ShaderIds.BaseMap, paint);
-                cockpit.SetTexture("_MetallicGlossMap", mask);      // r metal, a smoothness
-                cockpit.SetTexture("_OcclusionMap", mask);          // g
-                cockpit.SetTexture("_BumpMap", null);
-                cockpit.SetTexture("_EmissionMap", null);
+                cockpit.SetTexture(ShaderIds.MetallicGlossMap, mask);      // r metal, a smoothness
+                cockpit.SetTexture(ShaderIds.OcclusionMap, mask);          // g
+                cockpit.SetTexture(ShaderIds.BumpMap, null);
+                cockpit.SetTexture(ShaderIds.EmissionMap, null);
                 cockpit.SetColor(ShaderIds.EmissionColor, Color.black);
                 cockpit.DisableKeyword("_NORMALMAP");
                 cockpit.DisableKeyword("_EMISSION");
@@ -76,18 +76,18 @@ internal static class SkylarkMaterials
         if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
         var native = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
         // The prefab's own sheets stand in where the bundle is missing.
-        void Set(string slot, string map, string stand)
+        void Set(int slotId, string map, int standId)
         {
             Texture texture = AirframeInternals.Map(InternalsBundle, map);
-            native.SetTexture(slot, texture != null ? texture : own.GetTexture(stand));
+            native.SetTexture(slotId, texture != null ? texture : own.GetTexture(standId));
         }
-        Set("_Basecolor", "Livery", "_BaseMap");
-        Set("_Livery", "Livery", "_BaseMap");
-        Set("_Normal", "Normal", "_BumpMap");
-        Set("_NormalDmg", "NormalDmg", "_BumpMap");
-        Set("_Metallic", "Metallic", "_MetallicGlossMap");
-        Set("_AO", "AO", "_OcclusionMap");
-        Set("_BasecolorDmg", "Damage", "_BaseMap");
+        Set(ShaderIds.Basecolor, "Livery", ShaderIds.BaseMap);
+        Set(ShaderIds.Livery, "Livery", ShaderIds.BaseMap);
+        Set(ShaderIds.Normal, "Normal", ShaderIds.BumpMap);
+        Set(ShaderIds.NormalDmg, "NormalDmg", ShaderIds.BumpMap);
+        Set(ShaderIds.Metallic, "Metallic", ShaderIds.MetallicGlossMap);
+        Set(ShaderIds.AO, "AO", ShaderIds.OcclusionMap);
+        Set(ShaderIds.BasecolorDmg, "Damage", ShaderIds.BaseMap);
         native.SetFloat(ShaderIds.HitPoints, 100f);
         return native;
     }
@@ -100,7 +100,7 @@ internal static class SkylarkMeshKit
     private static readonly int EmissionColorId = ShaderIds.EmissionColor;
     private static readonly int MetallicId = ShaderIds.Metallic;
     private static readonly int SmoothnessId = ShaderIds.Smoothness;
-    private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
+    private static readonly int GlossinessId = ShaderIds.Glossiness;
     private static readonly int BaseMapId = ShaderIds.BaseMap;
 
     private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
@@ -257,19 +257,19 @@ internal static class SkylarkMeshKit
         if (material.HasProperty(MetallicId)) material.SetFloat(MetallicId, metallic);
         if (material.HasProperty(SmoothnessId)) material.SetFloat(SmoothnessId, smoothness);
         else if (material.HasProperty(GlossinessId)) material.SetFloat(GlossinessId, smoothness);
-        SetFloatIfPresent(material, "_Surface", 0f);
-        SetFloatIfPresent(material, "_Blend", 0f);
-        SetFloatIfPresent(material, "_AlphaClip", 0f);
-        SetFloatIfPresent(material, "_SrcBlend", (float)BlendMode.One);
-        SetFloatIfPresent(material, "_DstBlend", (float)BlendMode.Zero);
-        SetFloatIfPresent(material, "_ZWrite", 1f);
-        SetFloatIfPresent(material, "_Cull", (float)CullMode.Back);
-        SetFloatIfPresent(material, "_SmoothnessTextureChannel", 0f);
-        SetFloatIfPresent(material, "_GlossMapScale", 1f);
-        SetFloatIfPresent(material, "_OcclusionStrength", 1f);
-        SetFloatIfPresent(material, "_BumpScale", 1f);
-        SetFloatIfPresent(material, "_SpecularHighlights", 1f);
-        SetFloatIfPresent(material, "_EnvironmentReflections", 0f);
+        SetFloatIfPresent(material, ShaderIds.Surface, 0f);
+        SetFloatIfPresent(material, ShaderIds.Blend, 0f);
+        SetFloatIfPresent(material, ShaderIds.AlphaClip, 0f);
+        SetFloatIfPresent(material, ShaderIds.SrcBlend, (float)BlendMode.One);
+        SetFloatIfPresent(material, ShaderIds.DstBlend, (float)BlendMode.Zero);
+        SetFloatIfPresent(material, ShaderIds.ZWrite, 1f);
+        SetFloatIfPresent(material, ShaderIds.Cull, (float)CullMode.Back);
+        SetFloatIfPresent(material, ShaderIds.SmoothnessTextureChannel, 0f);
+        SetFloatIfPresent(material, ShaderIds.GlossMapScale, 1f);
+        SetFloatIfPresent(material, ShaderIds.OcclusionStrength, 1f);
+        SetFloatIfPresent(material, ShaderIds.BumpScale, 1f);
+        SetFloatIfPresent(material, ShaderIds.SpecularHighlights, 1f);
+        SetFloatIfPresent(material, ShaderIds.EnvironmentReflections, 0f);
         material.DisableKeyword("_EMISSION");
         material.DisableKeyword("_NORMALMAP");
         material.DisableKeyword("_METALLICSPECGLOSSMAP");
@@ -284,9 +284,9 @@ internal static class SkylarkMeshKit
         return material;
     }
 
-    private static void SetFloatIfPresent(Material material, string property, float value)
+    private static void SetFloatIfPresent(Material material, int propertyId, float value)
     {
-        if (material.HasProperty(property)) material.SetFloat(property, value);
+        if (material.HasProperty(propertyId)) material.SetFloat(propertyId, value);
     }
 
     internal static Transform Part(string name, Transform parent, Material material, int layer, Action<Builder> build, bool castShadows = true)
@@ -767,7 +767,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
             fadingBlades.SetTexture(ShaderIds.BaseMap, Texture2D.whiteTexture);
             fadingBlades.SetFloat(ShaderIds.Metallic, blades.GetFloat(ShaderIds.Metallic));
             fadingBlades.SetFloat(ShaderIds.Smoothness, blades.GetFloat(ShaderIds.Smoothness));
-            fadingBlades.SetFloat("_Cull", (float)CullMode.Back);
+            fadingBlades.SetFloat(ShaderIds.Cull, (float)CullMode.Back);
             fadingBlades.SetShaderPassEnabled("ShadowCaster", false);
         }
         Transform FindOpt(string k) => nodes.TryGetValue(k, out Transform t) ? t : null;

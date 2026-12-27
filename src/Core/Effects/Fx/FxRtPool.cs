@@ -18,14 +18,13 @@ internal static class FxRtPool
     private static readonly HashSet<RenderTexture> sky = new HashSet<RenderTexture>();
     private static long usedBytes, skyBytes;
 
-    public static long UsedBytes => usedBytes;
     public static long SkyBytes => skyBytes;
 
     public static bool Own(RenderTexture target, bool skyTarget = false)
     {
         if (target == null) return false;
         long bytes = FxBudget.RtBytes(target.width, target.height,
-            FxBudget.ColourBits(target.format.ToString()), target.depth);
+            FxBudget.ColourBits(target.format), target.depth);
         if (owned.ContainsKey(target)) return true;
         if (owned.Count >= MaxEntries) return false;
         if (skyTarget)

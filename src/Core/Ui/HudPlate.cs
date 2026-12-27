@@ -9,14 +9,10 @@ internal enum PlateCut : byte { None, BottomLeft, BottomRight }
 /// text edge carries it over cloud. Never tied to Shade.</summary>
 internal static class HudPlate
 {
-    private static readonly Rgba NavySolid = new Rgba(0.020f, 0.051f, 0.031f, 0.92f), NavyWarnSolid = new Rgba(0.012f, 0.031f, 0.019f, 0.95f);
-
-    public static Rgba Navy => HudLooks.Default ? default : NavySolid;
-    public static Rgba NavyWarn => HudLooks.Default ? default : NavyWarnSolid;
+    public static Rgba Navy => default;
+    public static Rgba NavyWarn => default;
     public static readonly Rgba Key = new Rgba(0f, 0.035f, 0f, 0.85f);
-    public static Color NavyColor => C(Navy);
-
-    private static Color C(Rgba c) => new Color(c.R, c.G, c.B, c.A);
+    public static Color NavyColor => default;
 
     public const float Chamfer = 8f,  KeyExtra = 2f;
 

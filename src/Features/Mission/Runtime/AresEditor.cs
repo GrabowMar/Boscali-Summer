@@ -17,8 +17,7 @@ internal enum AresDrag { None, Place, Box, Move, Turn, Lift }
 
 // The live editor: the host flies a free camera through the running battle and works on the units in it with mouse and keyboard.
 // AresScreen draws it. Runs after the camera, so the marks match the picture.
-[DefaultExecutionOrder(50)]
-internal sealed class AresEditor : MonoBehaviour, ISceneService
+internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, IDisposable
 {
     private const string Owner = "boscali.ares.editor";
     private const float IconReach = 20f, BuildingRange = 7000f, UnitRange = 60000f, Reach = 60000f, LookDegrees = 2.4f, DoubleClick = 0.35f;
@@ -83,22 +82,26 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
     internal float PlaceHeading => Dragging == AresDrag.Place && moved && HasCursor
         ? AresMath.HeadingFromDrag(Cursor.x - dragFrom.x, Cursor.z - dragFrom.z, host.Heading) : host.Heading;
 
-    internal void Configure(AresHost service, AresTabs provider, ConfigEntry<KeyboardShortcut> key)
+    private Transform hostParent;
+
+    public AresEditor() => Active = this;
+
+    internal void Configure(AresHost service, AresTabs provider, ConfigEntry<KeyboardShortcut> key, Transform parent = null)
     {
+        Active = this;
         host = service;
         tabs = provider;
         toggleKey = key;
+        hostParent = parent;
     }
 
-    private void OnEnable() => Active = this;
-
-    private void OnDisable()
+    public void Dispose()
     {
         ResetForScene();
         input.Force();
         if (ownsKeyboard) AvInput.KeyboardGuard.Release();
         ownsKeyboard = false;
-        if (Active == this) Active = null;
+        if (ReferenceEquals(Active, this)) Active = null;
     }
 
     public void ResetForScene()
@@ -120,7 +123,7 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
         if (NuclearOption.UI.LeaderboardMenu.IsOpen() || cam.currentState == cam.selectionState) return host.Say("Close the menu first.");
         if (!UnitControlState.Available && AresHost.LocalAircraft(out Aircraft flown) && !flown.disabled && !flown.IsLanded())
             return host.Say("Land first: unit control is off, so nothing would fly your aircraft.");
-        screen ??= new AresScreen(this, host, tabs, transform);
+        screen ??= new AresScreen(this, host, tabs, hostParent);
         if (host.Armed) host.CancelPick();
         if (MiscWindow.Active != null) MiscWindow.Active.Close();
         if (DynamicMap.mapMaximized) SceneSingleton<DynamicMap>.i.Minimize();
@@ -171,7 +174,7 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
         if (map != null && !DynamicMap.mapMaximized) map.Maximize();
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         input.Tick();
         if (!Open)
@@ -593,7 +596,7 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
         }
     }
 
-    private void LateUpdate()
+    public void LateTick(float dt)
     {
         Marks.Clear();
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;

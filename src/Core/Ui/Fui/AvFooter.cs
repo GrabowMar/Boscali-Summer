@@ -15,7 +15,7 @@ public static class AvAmbient
     {
         if (Status == null) return "";
         try { return Status(index) ?? ""; }
-        catch (Exception ex) { ModLog.WarnOnce("AvAmbient.Line", ex); Status = null; return ""; }
+        catch (Exception ex) { AvStyleHost.WarnOnce("AvAmbient.Line", ex); Status = null; return ""; }
     }
 }
 

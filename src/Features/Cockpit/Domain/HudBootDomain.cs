@@ -1,3 +1,5 @@
+using BoscaliSummer.Core.Math;
+
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
 /// <summary>Mod HUD blocks that take part in the start-up, in the order the game's unfold reaches them (clockwise from nine o'clock).</summary>
@@ -19,11 +21,7 @@ internal static class HudBootRules
     public const float GameLimitS = 30f;
 
     /// <summary>The game's unfold curve, 1 - (1 - p)^3.</summary>
-    public static float Ease(float p)
-    {
-        float q = 1f - Clamp01(p);
-        return 1f - q * q * q;
-    }
+    public static float Ease(float p) => float.IsFinite(p) ? AvEase.EaseOutCubic(p) : (float.IsPositiveInfinity(p) ? 1f : 0f);
 
     /// <summary>Alpha after a block lands: two dips to a quarter, the way the game switches its cockpit screens on.</summary>
     public static float Pulse(float since)
@@ -38,9 +36,8 @@ internal static class HudBootRules
     public static float SweepReveal(int slot, float age) => Ease((age - SweepLeadS - slot * SweepStaggerS) / UnfoldS);
 
     /// <summary>How far an app has grown from the game's start scale to its rest scale of one.</summary>
-    public static float RevealOfScale(float scale) => Clamp01((scale - StartScale) / (1f - StartScale));
-
-    private static float Clamp01(float v) => v > 0f ? (v < 1f ? v : 1f) : 0f;
+    public static float RevealOfScale(float scale) =>
+        float.IsFinite(scale) ? AvEase.InverseLerp(StartScale, 1f, scale) : (float.IsPositiveInfinity(scale) ? 1f : 0f);
 }
 
 /// <summary>

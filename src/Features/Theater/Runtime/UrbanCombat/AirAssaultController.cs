@@ -194,13 +194,6 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         return queued;
     }
 
-    /// <summary>
-    /// Server-side War Spine air assault: launches a cohesive multi-ship transport + gunship escort wave
-    /// instead of a lone unescorted helicopter.
-    /// </summary>
-    internal bool TryLaunchWarAirAssault(FactionHQ hq, Vector3 launchPos, Vector3 lzPos, int targetZoneId) =>
-        TryLaunchEscortedWarAirAssault(hq, launchPos, lzPos, targetZoneId, 2, 2, null, null);
-
     internal bool TryLaunchEscortedWarAirAssault(
         FactionHQ hq,
         Vector3 launchPos,
@@ -1411,25 +1404,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         outcome();
     }
 
-    private static void ConsumeTroops(Aircraft aircraft, MountedTroops troops, WeaponStation station, int count)
-    {
-        troops.ammo = Mathf.Max(0, troops.ammo - count);
-        float removedMass = count * (troops.info != null ? troops.info.massPerRound : 0f);
-        troops.mass -= removedMass;
-        Hardpoint hardpoint = troops.hardpoint;
-        if (hardpoint != null) hardpoint.ModifyMass(-removedMass);
-        if (GameAccess.IsServer())
-        {
-            troops.captureStrength = troops.ammo;
-            if (troops.captureActive) aircraft.ModifyCaptureStrength(-count);
-        }
-
-        // forceRenderingOff, not enabled: the SV-78 and CH-56 mounts keep their donor soldiers disabled, and a refill must not show them.
-        if (troops.ammo == 0)
-            foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
-                renderer.forceRenderingOff = true;
-        station?.AccountAmmo();
-    }
+    private static void ConsumeTroops(Aircraft aircraft, MountedTroops troops, WeaponStation station, int count) =>
+        ModifyTroopAmmo(aircraft, troops, station, -count);
 
     /// <summary>Client: the host has the squad back aboard; put it on this machine's copy too.</summary>
     internal void RefillFromHost(Aircraft aircraft, int count)
@@ -1440,21 +1416,32 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (add > 0) RefillTroops(aircraft, bench, add);
     }
 
-    private static void RefillTroops(Aircraft aircraft, MountedTroops troops, int count)
+    private static void RefillTroops(Aircraft aircraft, MountedTroops troops, int count) =>
+        ModifyTroopAmmo(aircraft, troops, troops.weaponStation, count);
+
+    private static void ModifyTroopAmmo(Aircraft aircraft, MountedTroops troops, WeaponStation station, int signedDelta)
     {
-        troops.ammo += count;
-        float addedMass = count * (troops.info != null ? troops.info.massPerRound : 0f);
-        troops.mass += addedMass;
+        int prevAmmo = troops.ammo;
+        troops.ammo = Mathf.Max(0, prevAmmo + signedDelta);
+        int applied = troops.ammo - prevAmmo;
+        float massDelta = applied * (troops.info != null ? troops.info.massPerRound : 0f);
+        troops.mass += massDelta;
         Hardpoint hardpoint = troops.hardpoint;
-        if (hardpoint != null) hardpoint.ModifyMass(addedMass);
+        if (hardpoint != null) hardpoint.ModifyMass(massDelta);
         if (GameAccess.IsServer())
         {
             troops.captureStrength = troops.ammo;
-            if (troops.captureActive) aircraft.ModifyCaptureStrength(count);
+            if (troops.captureActive && applied != 0) aircraft.ModifyCaptureStrength(applied);
         }
-        foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
-            renderer.forceRenderingOff = false;
-        troops.weaponStation?.AccountAmmo();
+
+        // forceRenderingOff, not enabled: the SV-78 and CH-56 mounts keep their donor soldiers disabled, and a refill must not show them.
+        if (troops.ammo == 0 || applied > 0)
+        {
+            bool hide = troops.ammo == 0;
+            foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
+                renderer.forceRenderingOff = hide;
+        }
+        if (station != null) station.AccountAmmo();
     }
 
     // MountedTroops has no Rearm of its own, so a rearm on the ground puts the squad back here.

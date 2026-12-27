@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -46,16 +45,17 @@ internal static class RenderCacheMaintenance
         int cleared = 0;
         try
         {
-            FieldInfo cachedStacks = GameRefs.UrpRefs.CameraDataCachedVolumeStacks;
-            FieldInfo defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStack;
-            if (cachedStacks == null || defaultStack == null)
+            Func<List<VolumeStack>> readCache = GameRefs.UrpRefs.ReadCachedVolumeStacks;
+            var defaultStackRef = GameRefs.UrpRefs.VolumeManagerDefaultStackRef;
+            if (readCache == null || defaultStackRef == null)
             {
                 error = "Unused render cache is unavailable in this renderer version.";
                 return 0;
             }
-            if (cachedStacks.GetValue(null) is not List<VolumeStack> cache || cache.Count == 0) return 0;
+            List<VolumeStack> cache = readCache();
+            if (cache == null || cache.Count == 0) return 0;
             VolumeManager manager = VolumeManager.instance;
-            var protectedStacks = new HashSet<VolumeStack> { (VolumeStack)defaultStack.GetValue(manager) };
+            var protectedStacks = new HashSet<VolumeStack> { manager != null ? defaultStackRef(manager) : null };
             foreach (Camera cam in Camera.allCameras)
                 ProtectCamera(cam);
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;

@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -12,44 +14,60 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
 [DefaultExecutionOrder(101)]
-internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
+internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
 {
     private const int MaxTags = 48;
     private const float TagRefreshSeconds = 0.25f;
+    private const float PulseSeconds = 8f;
+    private const float PulsePeriod = 1.4f;
+    private const float FadeSeconds = 5f;
 
     private CommsSettings settings;
     private CommsService manager;
     private ManualLogSource logger;
 
-    private DynamicMap map;
-    private GameObject root;
     private Canvas parentCanvas;
-    private MapOverlayHost pulseHost;
     private CommsInkGraphic ink;
-    private CommsPulseGraphic pulse;
     private readonly List<CommsMapTag> tags = new List<CommsMapTag>(MaxTags);
     private readonly List<Rect> glyphBounds = new List<Rect>(CommsBoard.MaxPerAudience);
     private readonly Rect[] captionBounds = new Rect[MaxTags];
     private int usedTags;
 
-    private const float PulseRefreshSeconds = 1f / 15f;
-
-    private int lastRevision = -1;
-    private int lastBoardRevision = -1;
-    private float lastZoom = -1f;
     private float nextTags;
-    private float nextPulse;
-    private bool lastProjectionActive;
-    private int lastProjectionRevision;
-    private bool lastZoned;
-    private float lastZoneX, lastZoneZ;
     private bool lastHasMeasure;
     private float lastMeasureAX, lastMeasureAZ, lastMeasureBX, lastMeasureBZ;
     private bool lastPreviewActive;
+    private CommsTool lastPreviewTool;
+    private float lastPreviewAX, lastPreviewAZ, lastPreviewBX, lastPreviewBZ;
+    private int lastPreviewPenCount, lastPenInk, lastPenWidth;
     private Vector2 lastPan;
     private Vector2 lastViewportSize;
+    private TacticalMapViewport lastViewport;
+    private float lastInversePx = 1f;
     private bool tagsDirty = true;
-    private bool wasOpen;
+    private bool loggedInit;
+
+    protected override string LayerObjectName => "BoscaliComms.MapLayer";
+    protected override int VectorCapacity => 4096;
+    protected override int MaxCallouts => 0;
+    protected override bool AllowInReliefProjection => true;
+    protected override float AnimatedRedrawIntervalSeconds => 1f / 15f;
+
+    protected override int DataRevision
+    {
+        get
+        {
+            if (manager == null) return 0;
+            CommsClientState state = manager.State;
+            int rev = unchecked((state.Revision * 397) ^ state.Board.Revision);
+            if (TryLandingZone(out float zx, out float zz))
+            {
+                rev = unchecked((rev * 397) ^ BitConverter.SingleToInt32Bits(zx));
+                rev = unchecked((rev * 397) ^ BitConverter.SingleToInt32Bits(zz));
+            }
+            return rev;
+        }
+    }
 
     public void Configure(CommsSettings config, CommsService owner, ManualLogSource log)
     {
@@ -58,96 +76,17 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
         logger = log;
     }
 
-    public void ResetForScene()
+    protected override bool ShouldDisplay(in TacticalMapViewport viewport) =>
+        base.ShouldDisplay(in viewport) &&
+        settings != null &&
+        manager != null &&
+        settings.Enabled.Value &&
+        settings.ShowOnMap.Value &&
+        MissionProfile.AllowsModule("comms");
+
+    protected override bool HasImmediateDirtyState(in TacticalMapViewport viewport)
     {
-        pulseHost?.Destroy();
-        pulseHost = null;
-        if (root != null) Destroy(root);
-        root = null;
-        parentCanvas = null;
-        ink = null;
-        pulse = null;
-        map = null;
-        tags.Clear();
-        glyphBounds.Clear();
-        usedTags = 0;
-        lastRevision = lastBoardRevision = -1;
-        lastZoom = -1f;
-        nextTags = 0f;
-        nextPulse = 0f;
-        lastProjectionActive = false;
-        lastProjectionRevision = 0;
-        lastZoned = false;
-        lastHasMeasure = false;
-        lastMeasureAX = lastMeasureAZ = lastMeasureBX = lastMeasureBZ = 0f;
-        lastPreviewActive = false;
-        lastPan = Vector2.zero;
-        lastViewportSize = Vector2.zero;
-        tagsDirty = true;
-        wasOpen = false;
-    }
-
-    private void OnDestroy() => ResetForScene();
-
-    internal static bool TryLandingZone(out float x, out float z)
-    {
-        x = z = 0f;
-        if (!LandingZoneState.TryGetLocal(out GlobalPosition at)) return false;
-        x = at.x;
-        z = at.z;
-        return true;
-    }
-
-    private void LateUpdate()
-    {
-        if (settings == null || manager == null) return;
-        bool wanted = settings.Enabled.Value && settings.ShowOnMap.Value &&
-            MissionProfile.AllowsModule("comms") && !Application.isBatchMode;
-        if (!wanted)
-        {
-            if (root != null && root.activeSelf) root.SetActive(false);
-            return;
-        }
-
-        if (root == null && !TryBuild()) return;
-        bool open = DynamicMap.mapMaximized && map != null && map.mapImage != null;
-        if (root.activeSelf != open) root.SetActive(open);
-        if (!open)
-        {
-            wasOpen = false;
-            return;
-        }
-        bool opened = !wasOpen;
-        wasOpen = true;
-
-        var mapRt = (RectTransform)map.mapImage.transform;
-        float zoom = Mathf.Abs(mapRt.localScale.x);
-        float factor = map.mapDisplayFactor;
-        if (!(zoom > 1e-4f) || !(factor > 1e-6f)) return;
-        bool zoomed = Mathf.Abs(zoom - lastZoom) > Mathf.Max(0.0005f, lastZoom * 0.01f);
-
-        Vector2 pan = mapRt.anchoredPosition;
-        RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : mapRt.parent as RectTransform;
-        Vector2 viewSize = viewport != null ? viewport.rect.size : Vector2.zero;
-        bool panned = (pan - lastPan).sqrMagnitude > 0.25f || (viewSize - lastViewportSize).sqrMagnitude > 0.25f;
-
-        bool projected = CommandOverlayState.MapProjection.IsActive;
-        int projectionRevision = projected ? CommandOverlayState.MapProjection.Revision : 0;
-        if (projected != lastProjectionActive || projectionRevision != lastProjectionRevision)
-        {
-            lastProjectionActive = projected;
-            lastProjectionRevision = projectionRevision;
-            zoomed = true;
-        }
-
-        bool zoned = TryLandingZone(out float zoneX, out float zoneZ);
-        if (zoned != lastZoned || zoneX != lastZoneX || zoneZ != lastZoneZ)
-        {
-            lastZoned = zoned;
-            lastZoneX = zoneX;
-            lastZoneZ = zoneZ;
-            zoomed = true;
-        }
+        if (manager == null) return false;
 
         bool hasMeasure = manager.HasMeasure;
         bool measureChanged = hasMeasure != lastHasMeasure ||
@@ -162,42 +101,237 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
             lastMeasureBZ = manager.MeasureBZ;
         }
 
-        bool previewChanged = manager.PreviewActive != lastPreviewActive;
-        lastPreviewActive = manager.PreviewActive;
+        bool previewActive = manager.PreviewActive;
+        int penCount = previewActive && manager.PreviewPen != null ? manager.PreviewPen.Count : 0;
+        bool previewChanged = previewActive != lastPreviewActive ||
+            (previewActive && (manager.PreviewTool != lastPreviewTool ||
+                               manager.PreviewAX != lastPreviewAX || manager.PreviewAZ != lastPreviewAZ ||
+                               manager.PreviewBX != lastPreviewBX || manager.PreviewBZ != lastPreviewBZ ||
+                               penCount != lastPreviewPenCount ||
+                               manager.PenInk != lastPenInk || manager.PenWidth != lastPenWidth));
+        if (previewChanged)
+        {
+            lastPreviewActive = previewActive;
+            lastPreviewTool = manager.PreviewTool;
+            lastPreviewAX = manager.PreviewAX;
+            lastPreviewAZ = manager.PreviewAZ;
+            lastPreviewBX = manager.PreviewBX;
+            lastPreviewBZ = manager.PreviewBZ;
+            lastPreviewPenCount = penCount;
+            lastPenInk = manager.PenInk;
+            lastPenWidth = manager.PenWidth;
+        }
 
-        CommsClientState state = manager.State;
+        return measureChanged || previewChanged;
+    }
+
+    protected override void OnLayerHidden()
+    {
+        for (int i = 0; i < tags.Count; i++) tags[i].SetVisible(false);
+        usedTags = 0;
+        tagsDirty = true;
+    }
+
+    public override void ResetForScene()
+    {
+        base.ResetForScene();
+        parentCanvas = null;
+        ink = null;
+        tags.Clear();
+        glyphBounds.Clear();
+        usedTags = 0;
+        nextTags = 0f;
+        lastHasMeasure = false;
+        lastMeasureAX = lastMeasureAZ = lastMeasureBX = lastMeasureBZ = 0f;
+        lastPreviewActive = false;
+        lastPreviewPenCount = 0;
+        lastPan = Vector2.zero;
+        lastViewportSize = Vector2.zero;
+        lastViewport = default;
+        lastInversePx = 1f;
+        tagsDirty = true;
+        loggedInit = false;
+    }
+
+    internal static bool TryLandingZone(out float x, out float z)
+    {
+        x = z = 0f;
+        if (!LandingZoneState.TryGetLocal(out GlobalPosition at)) return false;
+        x = at.x;
+        z = at.z;
+        return true;
+    }
+
+    protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer buffer, float inverseScalePx)
+    {
+        if (manager == null || MapRoot == null) return;
+
+        EnsureInkGraphic();
+        if (ink != null)
+            ink.Sync(manager, in viewport, inverseScalePx, DataRevision);
+
         float now = Time.unscaledTime;
-        bool boardDirty = zoomed || state.Revision != lastRevision || state.Board.Revision != lastBoardRevision;
-        if (boardDirty)
+        CommsClientState state = manager.State;
+        IReadOnlyList<CommsItem> items = state.Board.Items;
+        bool anyAnimating = manager.PreviewActive;
+
+        for (int i = items.Count - 1; i >= 0 && !buffer.Overflowed; i--)
         {
-            lastRevision = state.Revision;
-            lastBoardRevision = state.Board.Revision;
-            lastZoom = zoom;
-            ink.SetVerticesDirty();
-        }
-        if (boardDirty || measureChanged || previewChanged)
-        {
-            pulse.SetVerticesDirty();
-            pulse.Animating(now);
-            nextPulse = now + PulseRefreshSeconds;
-        }
-        else if (now >= nextPulse && pulse.Animating(now))
-        {
-            nextPulse = now + PulseRefreshSeconds;
-            pulse.SetVerticesDirty();
+            CommsItem item = items[i];
+            if (item.Kind != CommsItemKind.Ping || !CommsCatalog.ValidPing(item.Style) || state.IsMuted(item.Author))
+                continue;
+            if (!Project(in viewport, item.X, item.Z, out Vector2 at))
+                continue;
+
+            PingKind kind = CommsCatalog.Pings[item.Style];
+            float remaining = item.Expires - now;
+            float fade = Mathf.Clamp01(remaining / FadeSeconds);
+            if (remaining > 0f && (item.IsCall || now - item.Created < PulseSeconds || remaining < FadeSeconds))
+                anyAnimating = true;
+
+            CommsTone inkTone = item.Faction != manager.LocalFaction ? CommsTone.Caution : kind.Tone;
+            Color32 tone = CommsMesh.Fade(CommsMesh.Tone(inkTone), fade);
+            float age = now - item.Created;
+            if (age < PulseSeconds)
+            {
+                float phase = (age % PulsePeriod) / PulsePeriod;
+                AvStrokes.Ring(buffer, at.x, at.y, Mathf.Lerp(10f, 38f, phase) * inverseScalePx,
+                    28, 2.4f * inverseScalePx, ToRgba(CommsMesh.Fade(tone, (1f - phase) * 0.9f)));
+            }
+            if (kind.Ring)
+            {
+                AvStrokes.Ring(buffer, at.x, at.y, 22f * inverseScalePx,
+                    28, 1.8f * inverseScalePx, ToRgba(CommsMesh.Fade(tone, 0.55f)));
+            }
+            CommsMesh.Glyph(buffer, kind.Glyph, at, 11f * inverseScalePx, 2.7f * inverseScalePx, ToRgba(tone), under: true);
         }
 
-        if (opened || boardDirty || panned || measureChanged)
+        if (manager.PreviewActive)
+            DrawPreview(buffer, in viewport, inverseScalePx);
+
+        if (manager.HasMeasure &&
+            Project(in viewport, manager.MeasureAX, manager.MeasureAZ, out Vector2 ma) &&
+            Project(in viewport, manager.MeasureBX, manager.MeasureBZ, out Vector2 mb))
+        {
+            Rgba caution = ToRgba(CommsMesh.Tone(CommsTone.Caution));
+            AvStrokes.Line(buffer, ma.x, ma.y, mb.x, mb.y, 4.4f * inverseScalePx, ToRgba(CommsMesh.Under));
+            AvStrokes.DashedLine(buffer, ma.x, ma.y, mb.x, mb.y, 8f * inverseScalePx, 4f * inverseScalePx, 2.2f * inverseScalePx, caution);
+            DrawDisc(buffer, ma, 3f * inverseScalePx, caution);
+            DrawDisc(buffer, mb, 3f * inverseScalePx, caution);
+        }
+
+        if (manager.HighlightUntil > now)
+        {
+            anyAnimating = true;
+            if (Project(in viewport, manager.HighlightX, manager.HighlightZ, out Vector2 hat))
+            {
+                float left = manager.HighlightUntil - now;
+                float phase = (left % 0.9f) / 0.9f;
+                AvStrokes.Ring(buffer, hat.x, hat.y, Mathf.Lerp(46f, 12f, phase) * inverseScalePx,
+                    32, 3.2f * inverseScalePx, ToRgba(CommsMesh.Tone(CommsTone.Caution, (byte)(255 * phase))));
+            }
+        }
+
+        HasAnimatedContent = anyAnimating;
+        lastViewport = viewport;
+        lastInversePx = inverseScalePx;
+        tagsDirty = true;
+    }
+
+    protected override void LateUpdate()
+    {
+        base.LateUpdate();
+        if (MapRoot == null || !MapRoot.gameObject.activeSelf || manager == null || lastViewport.MapImage == null)
+            return;
+
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        RectTransform mapRt = lastViewport.MapImage;
+        Vector2 pan = mapRt.anchoredPosition;
+        RectTransform viewRt = map != null && map.mapBackground != null
+            ? map.mapBackground.rectTransform
+            : mapRt.parent as RectTransform;
+        Vector2 viewSize = viewRt != null ? viewRt.rect.size : Vector2.zero;
+        if ((pan - lastPan).sqrMagnitude > 0.25f || (viewSize - lastViewportSize).sqrMagnitude > 0.25f)
         {
             lastPan = pan;
             lastViewportSize = viewSize;
             tagsDirty = true;
         }
+
+        float now = Time.unscaledTime;
+        CommsClientState state = manager.State;
         if (tagsDirty || (now >= nextTags && TagsAnimating(state, now)))
         {
             tagsDirty = false;
             nextTags = now + TagRefreshSeconds;
-            LayoutTags(state, factor, zoom);
+            LayoutTags(state, in lastViewport, lastInversePx, viewRt);
+        }
+    }
+
+    private void EnsureInkGraphic()
+    {
+        if (ink != null) return;
+        var go = new GameObject("Ink", typeof(RectTransform), typeof(CanvasRenderer), typeof(CommsInkGraphic));
+        var rect = (RectTransform)go.transform;
+        rect.SetParent(MapRoot, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.SetAsFirstSibling();
+        ink = go.GetComponent<CommsInkGraphic>();
+        ink.raycastTarget = false;
+        parentCanvas = MapRoot.GetComponentInParent<Canvas>();
+        if (!loggedInit)
+        {
+            loggedInit = true;
+            logger?.LogInfo("[COMMS] Tactical map layer initialized.");
+        }
+    }
+
+    private void DrawPreview(AvQuadBuffer buf, in TacticalMapViewport vp, float px)
+    {
+        Rgba pen = ToRgba(CommsMesh.Ink(manager.PenInk, 210));
+        float width = CommsCatalog.PenWidths[Mathf.Clamp(manager.PenWidth, 0, CommsCatalog.PenWidths.Length - 1)] * 2f * px;
+        switch (manager.PreviewTool)
+        {
+            case CommsTool.Pen:
+            {
+                IReadOnlyList<float> pts = manager.PreviewPen;
+                for (int i = 2; i + 1 < pts.Count; i += 2)
+                {
+                    if (Project(in vp, pts[i - 2], pts[i - 1], out Vector2 pa) &&
+                        Project(in vp, pts[i], pts[i + 1], out Vector2 pb))
+                        AvStrokes.Line(buf, pa.x, pa.y, pb.x, pb.y, width, pen);
+                }
+                break;
+            }
+            case CommsTool.Measure:
+                if (Project(in vp, manager.PreviewAX, manager.PreviewAZ, out Vector2 ma) &&
+                    Project(in vp, manager.PreviewBX, manager.PreviewBZ, out Vector2 mb))
+                    AvStrokes.DashedLine(buf, ma.x, ma.y, mb.x, mb.y, 8f * px, 4f * px, 2.2f * px, ToRgba(CommsMesh.Tone(CommsTone.Caution)));
+                break;
+            default:
+            {
+                CommsShape shape = manager.PreviewTool == CommsTool.Arrow ? CommsShape.Arrow
+                    : manager.PreviewTool == CommsTool.Circle ? CommsShape.Circle
+                    : manager.PreviewTool == CommsTool.Box ? CommsShape.Box
+                    : CommsShape.Line;
+                float[][] strokes = CommsShapes.Build(shape, manager.PreviewAX, manager.PreviewAZ,
+                    manager.PreviewBX, manager.PreviewBZ);
+                for (int s = 0; s < strokes.Length; s++)
+                {
+                    float[] p = strokes[s];
+                    for (int i = 2; i + 1 < p.Length; i += 2)
+                    {
+                        if (Project(in vp, p[i - 2], p[i - 1], out Vector2 sa) &&
+                            Project(in vp, p[i], p[i + 1], out Vector2 sb))
+                            AvStrokes.Line(buf, sa.x, sa.y, sb.x, sb.y, width, pen);
+                    }
+                }
+                break;
+            }
         }
     }
 
@@ -213,67 +347,22 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
         return false;
     }
 
-    private bool TryBuild()
-    {
-        map = SceneSingleton<DynamicMap>.i;
-        if (map == null || map.mapImage == null) return false;
-
-        root = new GameObject("BoscaliComms.MapLayer", typeof(RectTransform));
-        var rect = (RectTransform)root.transform;
-        rect.SetParent(map.mapImage.transform, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.localScale = Vector3.one;
-
-        ink = Layer<CommsInkGraphic>(rect, "Ink");
-        ink.Bind(manager, map);
-        pulseHost = MapOverlayHost.Create(rect, "PulseHost", interactive: false);
-        pulse = Layer<CommsPulseGraphic>(pulseHost.Root, "Pulse");
-        pulse.Bind(manager, map);
-        parentCanvas = root.GetComponentInParent<Canvas>();
-
-        root.transform.SetAsLastSibling();
-        root.SetActive(DynamicMap.mapMaximized);
-        logger?.LogInfo("[COMMS] Tactical map layer initialized.");
-        return true;
-    }
-
-    private static T Layer<T>(RectTransform parent, string name) where T : MaskableGraphic
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(T));
-        var rect = (RectTransform)go.transform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        T graphic = go.GetComponent<T>();
-        graphic.raycastTarget = false;
-        return graphic;
-    }
-
-    private void LayoutTags(CommsClientState state, float factor, float zoom)
+    private void LayoutTags(CommsClientState state, in TacticalMapViewport vp, float inverse, RectTransform viewRt)
     {
         usedTags = 0;
-        float inverse = 1f / zoom;
         float now = Time.unscaledTime;
         ulong self = manager.LocalId;
         int side = manager.LocalFaction;
 
-        if (TryLandingZone(out float zoneX, out float zoneZ))
-            Tag(CommsProjection.At(zoneX, zoneZ, factor), inverse, "LANDING ZONE", CommsMesh.Tone(CommsTone.Friendly),
+        if (TryLandingZone(out float zoneX, out float zoneZ) && Project(in vp, zoneX, zoneZ, out Vector2 lzAt))
+            Tag(lzAt, inverse, "LANDING ZONE", CommsMesh.Tone(CommsTone.Friendly),
                 new Vector2(0f, -22f), 11f, bold: true);
 
         IReadOnlyList<CommsItem> items = state.Board.Items;
         for (int i = items.Count - 1; i >= 0 && usedTags < MaxTags; i--)
         {
             CommsItem item = items[i];
-            if (state.IsMuted(item.Author)) continue;
-            Vector2 at = CommsProjection.At(item.X, item.Z, factor);
+            if (state.IsMuted(item.Author) || !Project(in vp, item.X, item.Z, out Vector2 at)) continue;
             bool enemy = item.Faction != side;
             if (item.Kind == CommsItemKind.Label)
             {
@@ -290,35 +379,37 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
             }
         }
 
-        if (manager.HasMeasure && usedTags < MaxTags)
+        if (manager.HasMeasure && usedTags < MaxTags &&
+            Project(in vp, (manager.MeasureAX + manager.MeasureBX) * 0.5f, (manager.MeasureAZ + manager.MeasureBZ) * 0.5f, out Vector2 mid))
         {
             float metres = Scalar.Distance2D(manager.MeasureBX, manager.MeasureBZ, manager.MeasureAX, manager.MeasureAZ);
             int bearing = CommsText.Bearing(manager.MeasureAX, manager.MeasureAZ, manager.MeasureBX, manager.MeasureBZ);
-            Vector2 mid = CommsProjection.At((manager.MeasureAX + manager.MeasureBX) * 0.5f,
-                (manager.MeasureAZ + manager.MeasureBZ) * 0.5f, factor);
             Tag(mid, inverse, CommsText.Distance(metres, VanillaHudStyle.Metric) + " · " + AvNum.Fixed(bearing, 0).PadLeft(3, '0') + "°",
                 CommsMesh.Tone(CommsTone.Caution), new Vector2(0f, 14f), 13f, bold: true);
         }
 
-        PlaceTags(state, factor);
+        PlaceTags(state, in vp, viewRt);
         for (int i = usedTags; i < tags.Count; i++) tags[i].SetVisible(false);
     }
 
-    private void PlaceTags(CommsClientState state, float factor)
+    private void PlaceTags(CommsClientState state, in TacticalMapViewport vp, RectTransform viewport)
     {
-        if (parentCanvas == null) parentCanvas = root.GetComponentInParent<Canvas>();
+        if (viewport == null || MapRoot == null) return;
+        if (parentCanvas == null) parentCanvas = MapRoot.GetComponentInParent<Canvas>();
         Canvas canvas = parentCanvas;
         Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-        RectTransform viewport = map.mapBackground != null ? map.mapBackground.rectTransform : map.mapImage.transform.parent as RectTransform;
-        if (viewport == null) return;
+
         Rect screen = CommsMapTag.ScreenRect(viewport, camera);
         screen.xMin += 6f; screen.xMax -= 6f; screen.yMin += 6f; screen.yMax -= 6f;
         glyphBounds.Clear();
-        foreach (CommsItem item in state.Board.Items)
+
+        IReadOnlyList<CommsItem> items = state.Board.Items;
+        for (int i = 0; i < items.Count; i++)
         {
+            CommsItem item = items[i];
             if (item.Kind == CommsItemKind.Stroke || state.IsMuted(item.Author)) continue;
-            Vector2 at = RectTransformUtility.WorldToScreenPoint(camera,
-                root.transform.TransformPoint(CommsProjection.At(item.X, item.Z, factor)));
+            if (!Project(in vp, item.X, item.Z, out Vector2 local)) continue;
+            Vector2 at = RectTransformUtility.WorldToScreenPoint(camera, MapRoot.TransformPoint(local));
             if (screen.Contains(at)) glyphBounds.Add(new Rect(at.x - 14f, at.y - 14f, 28f, 28f));
         }
         for (int i = 0; i < usedTags; i++)
@@ -326,14 +417,16 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
             Vector2 at = tags[i].AnchorScreen(camera);
             if (screen.Contains(at)) glyphBounds.Add(new Rect(at.x - 14f, at.y - 14f, 28f, 28f));
         }
+
         int placed = 0;
         for (int i = 0; i < usedTags; i++)
         {
             CommsMapTag tag = tags[i];
             Rect initial = tag.ScreenBounds(camera);
-            Vector2 half = initial.size * .5f;
+            Vector2 half = initial.size * 0.5f;
             bool found = false;
             if (screen.Contains(tag.AnchorScreen(camera)) && initial.width <= screen.width && initial.height <= screen.height)
+            {
                 for (int step = 0; step < MaxTags * 3; step++)
                 {
                     int row = step / 3;
@@ -353,17 +446,35 @@ internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
                     found = true;
                     break;
                 }
+            }
             tag.SetVisible(found);
         }
     }
 
     private void Tag(Vector2 at, float inverse, string text, Color colour, Vector2 offset, float size, bool bold)
     {
-        if (string.IsNullOrEmpty(text) || root == null) return;
-        if (usedTags >= tags.Count) tags.Add(new CommsMapTag((RectTransform)root.transform));
+        if (string.IsNullOrEmpty(text) || MapRoot == null) return;
+        if (usedTags >= tags.Count) tags.Add(new CommsMapTag(MapRoot));
         CommsMapTag tag = tags[usedTags++];
         tag.Show(at, inverse, text, colour, offset, size, bold);
     }
+
+    internal static bool Project(in TacticalMapViewport vp, float worldX, float worldZ, out Vector2 local)
+    {
+        if (vp.TryProject(worldX, worldZ, out float x, out float y))
+        {
+            local = new Vector2(x, y);
+            return true;
+        }
+        local = default;
+        return false;
+    }
+
+    private static Rgba ToRgba(Color32 c) =>
+        new Rgba(c.r * (1f / 255f), c.g * (1f / 255f), c.b * (1f / 255f), c.a * (1f / 255f));
+
+    private static void DrawDisc(AvQuadBuffer buf, Vector2 c, float radius, Rgba col) =>
+        AvStrokes.Ring(buf, c.x, c.y, radius * 0.5f, 12, radius, col);
 }
 
 internal sealed class CommsMapTag
@@ -390,7 +501,7 @@ internal sealed class CommsMapTag
 
         leader = AvLay.Solid(parent, "Caption leader", Color.clear);
         leader.raycastTarget = false;
-        leader.rectTransform.anchorMin = leader.rectTransform.anchorMax = leader.rectTransform.pivot = new Vector2(.5f, .5f);
+        leader.rectTransform.anchorMin = leader.rectTransform.anchorMax = leader.rectTransform.pivot = new Vector2(0.5f, 0.5f);
         leader.rectTransform.SetAsFirstSibling();
         leader.enabled = false;
 
@@ -398,7 +509,6 @@ internal sealed class CommsMapTag
         plate.Stroke = 1f;
         plate.Bracket = 4f;
         plate.raycastTarget = false;
-
         plate.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.7f), AvTheme.Hairline.WithAlpha(0.45f));
         plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
         plate.rectTransform.pivot = new Vector2(0.5f, 0.5f);
@@ -420,7 +530,7 @@ internal sealed class CommsMapTag
         AvBind.Active(root, true);
         anchor = at;
         leader.enabled = false;
-        Vector3 scale = new Vector3(inverse, inverse, 1f);
+        var scale = new Vector3(inverse, inverse, 1f);
         if (root.localScale != scale) root.localScale = scale;
         Vector2 pos = at + offset * inverse;
         if (root.anchoredPosition != pos) root.anchoredPosition = pos;
@@ -473,10 +583,10 @@ internal sealed class CommsMapTag
     {
         if (!RectTransformUtility.ScreenPointToWorldPointInRectangle(root, center, camera, out Vector3 at)) return;
         root.position = at;
-        RectTransform parent = (RectTransform)root.parent;
+        var parent = (RectTransform)root.parent;
         Rect box = ScreenBounds(camera);
         Vector2 start = AnchorScreen(camera);
-        Vector2 end = new Vector2(Mathf.Clamp(start.x, box.xMin, box.xMax), Mathf.Clamp(start.y, box.yMin, box.yMax));
+        var end = new Vector2(Mathf.Clamp(start.x, box.xMin, box.xMax), Mathf.Clamp(start.y, box.yMin, box.yMax));
         Vector2 line = end - start;
         leader.enabled = line.sqrMagnitude > 400f;
         if (!leader.enabled) return;
@@ -486,10 +596,10 @@ internal sealed class CommsMapTag
         Vector2 localLine = localEnd - localStart;
         Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(Vector2.zero));
         float pixelScale = Vector2.Distance(origin, RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(Vector2.up)));
-        leader.rectTransform.anchoredPosition = (localStart + localEnd) * .5f;
-        leader.rectTransform.sizeDelta = new Vector2(localLine.magnitude, 1f / Mathf.Max(.0001f, pixelScale));
+        leader.rectTransform.anchoredPosition = (localStart + localEnd) * 0.5f;
+        leader.rectTransform.sizeDelta = new Vector2(localLine.magnitude, 1f / Mathf.Max(0.0001f, pixelScale));
         leader.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(localLine.y, localLine.x) * Mathf.Rad2Deg);
-        Color ink = label.color; ink.a *= .6f; leader.color = ink;
+        Color ink = label.color; ink.a *= 0.6f; leader.color = ink;
     }
 }
 
@@ -499,30 +609,47 @@ internal sealed class CommsInkGraphic : MaskableGraphic
     private const float UnderExtra = 1.1f;
 
     private CommsService manager;
-    private DynamicMap map;
+    private TacticalMapViewport viewport;
+    private float px = 1f;
+    private int lastDataRev = int.MinValue;
+    private int lastProjRev = -1;
+    private int lastHostsRev = -1;
+    private bool lastProjActive;
+    private float lastPx = -1f;
 
-    public void Bind(CommsService owner, DynamicMap dynamicMap)
+    public void Sync(CommsService owner, in TacticalMapViewport vp, float inverseScalePx, int dataRev)
     {
         manager = owner;
-        map = dynamicMap;
+        viewport = vp;
+        px = inverseScalePx;
+        int projRev = vp.ProjectionActive ? vp.ProjectionRevision : 0;
+        bool scaleChanged = lastPx < 0f || Mathf.Abs(inverseScalePx - lastPx) > lastPx * 0.01f;
+        if (dataRev == lastDataRev &&
+            vp.ProjectionActive == lastProjActive &&
+            projRev == lastProjRev &&
+            vp.HostsRevision == lastHostsRev &&
+            !scaleChanged)
+            return;
+
+        lastDataRev = dataRev;
+        lastProjActive = vp.ProjectionActive;
+        lastProjRev = projRev;
+        lastHostsRev = vp.HostsRevision;
+        lastPx = inverseScalePx;
         SetVerticesDirty();
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
-        if (manager == null || map == null || map.mapImage == null) return;
-        float factor = map.mapDisplayFactor;
-        float zoom = Mathf.Abs(map.mapImage.transform.localScale.x);
-        if (!(factor > 1e-6f) || !(zoom > 1e-4f)) return;
-        float px = 1f / zoom;
+        if (manager == null || viewport.MapImage == null || !(px > 1e-6f)) return;
 
         CommsClientState state = manager.State;
         IReadOnlyList<CommsItem> items = state.Board.Items;
 
-        if (CommsMapLayer.TryLandingZone(out float zoneX, out float zoneZ))
+        if (CommsMapLayer.TryLandingZone(out float zoneX, out float zoneZ) &&
+            CommsMapLayer.Project(in viewport, zoneX, zoneZ, out Vector2 zone))
         {
-            Vector2 zone = CommsProjection.At(zoneX, zoneZ, factor);
             Color32 friendly = CommsMesh.Tone(CommsTone.Friendly);
             AvMesh.Ring(vh, zone, 16f * px, 0.9f * px, CommsMesh.Fade(friendly, 0.55f), 28);
             CommsMesh.Glyph(vh, "lz", zone, 11f * px, 1.35f * px, friendly, under: true);
@@ -531,13 +658,10 @@ internal sealed class CommsInkGraphic : MaskableGraphic
         for (int i = items.Count - 1; i >= 0 && vh.currentVertCount < MaxVertices; i--)
         {
             CommsItem item = items[i];
-            if (state.IsMuted(item.Author)) continue;
-            Vector2 at = CommsProjection.At(item.X, item.Z, factor);
-            if (item.Kind == CommsItemKind.Label)
-            {
-                AvMesh.Disc(vh, at, 3.2f * px, CommsMesh.Under);
-                AvMesh.Disc(vh, at, 2.1f * px, CommsMesh.Tone(CommsTone.Info));
-            }
+            if (item.Kind != CommsItemKind.Label || state.IsMuted(item.Author)) continue;
+            if (!CommsMapLayer.Project(in viewport, item.X, item.Z, out Vector2 at)) continue;
+            AvMesh.Disc(vh, at, 3.2f * px, CommsMesh.Under);
+            AvMesh.Disc(vh, at, 2.1f * px, CommsMesh.Tone(CommsTone.Info));
         }
 
         for (int i = items.Count - 1; i >= 0 && vh.currentVertCount < MaxVertices; i--)
@@ -545,169 +669,21 @@ internal sealed class CommsInkGraphic : MaskableGraphic
             CommsItem item = items[i];
             if (item.Kind != CommsItemKind.Stroke || state.IsMuted(item.Author)) continue;
             float half = CommsCatalog.PenWidths[item.Size < CommsCatalog.PenWidths.Length ? item.Size : 0] * px;
-            Stroke(vh, item.Points, factor, half + UnderExtra * px, CommsMesh.Under);
-            Stroke(vh, item.Points, factor, half, CommsMesh.Ink(item.Style, 235));
+            Stroke(vh, item.Points, half + UnderExtra * px, CommsMesh.Under);
+            Stroke(vh, item.Points, half, CommsMesh.Ink(item.Style, 235));
         }
     }
 
-    private static void Stroke(VertexHelper vh, int[] points, float factor, float halfWidth, Color32 ink)
+    private void Stroke(VertexHelper vh, int[] points, float halfWidth, Color32 ink)
     {
         if (points == null || points.Length < 4) return;
-        Vector2 previous = Local(points, 0, factor);
+        bool havePrev = CommsMapLayer.Project(in viewport, StrokeCodec.Restore(points[0]), StrokeCodec.Restore(points[1]), out Vector2 previous);
         for (int i = 2; i + 1 < points.Length; i += 2)
         {
-            Vector2 next = Local(points, i, factor);
-            AvMesh.Segment(vh, previous, next, halfWidth, ink);
+            bool ok = CommsMapLayer.Project(in viewport, StrokeCodec.Restore(points[i]), StrokeCodec.Restore(points[i + 1]), out Vector2 next);
+            if (havePrev && ok) AvMesh.Segment(vh, previous, next, halfWidth, ink);
+            havePrev = ok;
             previous = next;
         }
-    }
-
-    private static Vector2 Local(int[] points, int index, float factor) =>
-        CommsProjection.At(StrokeCodec.Restore(points[index]),
-            StrokeCodec.Restore(points[index + 1]), factor);
-}
-
-internal sealed class CommsPulseGraphic : MaskableGraphic
-{
-    private const int MaxVertices = 60000;
-    private const float PulseSeconds = 8f;
-    private const float PulsePeriod = 1.4f;
-    private const float FadeSeconds = 5f;
-
-    private CommsService manager;
-    private DynamicMap map;
-    private bool drewLastFrame;
-
-    public void Bind(CommsService owner, DynamicMap dynamicMap)
-    {
-        manager = owner;
-        map = dynamicMap;
-        SetVerticesDirty();
-    }
-
-    public bool Animating(float now)
-    {
-        if (manager == null) return false;
-        bool active = manager.PreviewActive || manager.HighlightUntil > now || AnimatingPing(now);
-        bool rebuild = active || drewLastFrame;
-        drewLastFrame = active;
-        return rebuild;
-    }
-
-    private bool AnimatingPing(float now)
-    {
-        IReadOnlyList<CommsItem> items = manager.State.Board.Items;
-        for (int i = 0; i < items.Count; i++)
-        {
-            CommsItem item = items[i];
-            if (item.Kind != CommsItemKind.Ping || item.Expires <= now || manager.State.IsMuted(item.Author)) continue;
-            if (item.IsCall || now - item.Created < PulseSeconds || item.Expires - now < FadeSeconds) return true;
-        }
-        return false;
-    }
-
-    protected override void OnPopulateMesh(VertexHelper vh)
-    {
-        vh.Clear();
-        if (manager == null || map == null || map.mapImage == null) return;
-        float factor = map.mapDisplayFactor;
-        float zoom = Mathf.Abs(map.mapImage.transform.localScale.x);
-        if (!(factor > 1e-6f) || !(zoom > 1e-4f)) return;
-        float px = 1f / zoom;
-        float now = Time.unscaledTime;
-        CommsClientState state = manager.State;
-
-        IReadOnlyList<CommsItem> items = state.Board.Items;
-        for (int i = items.Count - 1; i >= 0 && vh.currentVertCount < MaxVertices; i--)
-        {
-            CommsItem item = items[i];
-            if (item.Kind != CommsItemKind.Ping || !CommsCatalog.ValidPing(item.Style) || state.IsMuted(item.Author)) continue;
-            PingKind kind = CommsCatalog.Pings[item.Style];
-            Vector2 at = CommsProjection.At(item.X, item.Z, factor);
-            float fade = Mathf.Clamp01((item.Expires - now) / FadeSeconds);
-
-            CommsTone ink = item.Faction != manager.LocalFaction ? CommsTone.Caution : kind.Tone;
-            Color32 tone = CommsMesh.Fade(CommsMesh.Tone(ink), fade);
-            float age = now - item.Created;
-            if (age < PulseSeconds)
-            {
-                float phase = (age % PulsePeriod) / PulsePeriod;
-                AvMesh.Ring(vh, at, Mathf.Lerp(10f, 38f, phase) * px, 1.2f * px,
-                    CommsMesh.Fade(tone, (1f - phase) * 0.9f), 28);
-            }
-            if (kind.Ring) AvMesh.Ring(vh, at, 22f * px, 0.9f * px, CommsMesh.Fade(tone, 0.55f), 28);
-            CommsMesh.Glyph(vh, kind.Glyph, at, 11f * px, 1.35f * px, tone, under: true);
-        }
-
-        if (manager.PreviewActive) Preview(vh, factor, px);
-
-        if (manager.HasMeasure)
-        {
-            Vector2 a = CommsProjection.At(manager.MeasureAX, manager.MeasureAZ, factor);
-            Vector2 b = CommsProjection.At(manager.MeasureBX, manager.MeasureBZ, factor);
-            Color32 caution = CommsMesh.Tone(CommsTone.Caution);
-            AvMesh.Segment(vh, a, b, 2.2f * px, CommsMesh.Under);
-            AvMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, caution);
-            AvMesh.Disc(vh, a, 3f * px, caution);
-            AvMesh.Disc(vh, b, 3f * px, caution);
-        }
-
-        if (manager.HighlightUntil > now)
-        {
-            float left = manager.HighlightUntil - now;
-            float phase = (left % 0.9f) / 0.9f;
-            Vector2 at = CommsProjection.At(manager.HighlightX, manager.HighlightZ, factor);
-            AvMesh.Ring(vh, at, Mathf.Lerp(46f, 12f, phase) * px, 1.6f * px,
-                CommsMesh.Tone(CommsTone.Caution, (byte)(255 * phase)), 32);
-        }
-    }
-
-    private void Preview(VertexHelper vh, float factor, float px)
-    {
-        Color32 ink = CommsMesh.Ink(manager.PenInk, 210);
-        float half = CommsCatalog.PenWidths[Mathf.Clamp(manager.PenWidth, 0, CommsCatalog.PenWidths.Length - 1)] * px;
-        Vector2 a = CommsProjection.At(manager.PreviewAX, manager.PreviewAZ, factor);
-        Vector2 b = CommsProjection.At(manager.PreviewBX, manager.PreviewBZ, factor);
-        switch (manager.PreviewTool)
-        {
-            case CommsTool.Pen:
-            {
-                IReadOnlyList<float> pen = manager.PreviewPen;
-                for (int i = 2; i + 1 < pen.Count; i += 2)
-                    AvMesh.Segment(vh, CommsProjection.At(pen[i - 2], pen[i - 1], factor),
-                        CommsProjection.At(pen[i], pen[i + 1], factor), half, ink);
-                break;
-            }
-            case CommsTool.Measure:
-                AvMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, CommsMesh.Tone(CommsTone.Caution));
-                break;
-            default:
-            {
-                CommsShape shape = manager.PreviewTool == CommsTool.Arrow ? CommsShape.Arrow
-                    : manager.PreviewTool == CommsTool.Circle ? CommsShape.Circle
-                    : manager.PreviewTool == CommsTool.Box ? CommsShape.Box
-                    : CommsShape.Line;
-                float[][] strokes = CommsShapes.Build(shape, manager.PreviewAX, manager.PreviewAZ,
-                    manager.PreviewBX, manager.PreviewBZ);
-                for (int s = 0; s < strokes.Length; s++)
-                {
-                    float[] p = strokes[s];
-                    for (int i = 2; i + 1 < p.Length; i += 2)
-                        AvMesh.Segment(vh, CommsProjection.At(p[i - 2], p[i - 1], factor),
-                            CommsProjection.At(p[i], p[i + 1], factor), half, ink);
-                }
-                break;
-            }
-        }
-    }
-}
-
-internal static class CommsProjection
-{
-    internal static Vector2 At(float worldX, float worldZ, float mapFactor)
-    {
-        if (CommandOverlayState.MapProjection.TryProject(worldX, worldZ, out float x, out float y))
-            return new Vector2(x, y);
-        return new Vector2(worldX * mapFactor, worldZ * mapFactor);
     }
 }

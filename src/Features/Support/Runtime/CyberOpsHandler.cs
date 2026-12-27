@@ -151,12 +151,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         return IsUnitInActiveOp(activeBlackouts, victimSide, pos.x, pos.z, WarState.GameTime);
     }
 
-    internal static bool IsPointUnderHostileCyberOp(byte victimSide, float x, float z, float extraMarginM, float gameTime)
-    {
-        float until = GetHostileCyberOpUntil(victimSide, x, z, extraMarginM, gameTime);
-        return until > 0f && until > gameTime;
-    }
-
     internal static float GetHostileCyberOpUntil(byte victimSide, float x, float z, float extraMarginM, float gameTime)
     {
         if (victimSide == 0) return 0f;

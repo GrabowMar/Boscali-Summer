@@ -19,13 +19,12 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Visuals;
 
-internal sealed class TailPaint : MonoBehaviour, ISceneService
+internal sealed class TailPaint : ISceneService
 {
-    private const float PollSeconds = 1f;
     private const int MaximumCoats = 8, MaximumWorn = 16, MaximumArt = 8, MaximumWaits = 30, ArtIdlePolls = 30;
     private const float Opacity = 0.94f, HalfDepth = 0.6f, Margin = 0.9f;
 
-    private static readonly int LiveryId = Shader.PropertyToID("_Livery");
+    private static readonly int LiveryId = ShaderIds.Livery;
     private static readonly int RightId = Shader.PropertyToID("_EmblemRight");
     private static readonly int UpId = Shader.PropertyToID("_EmblemUp");
     private static readonly int NormalId = Shader.PropertyToID("_EmblemNormal");
@@ -123,8 +122,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
     private string gatherText, ownText;
     private EmblemDesign gatherDesign = EmblemDesign.Default, ownDesign = EmblemDesign.Default;
     private Material bake;
-    private bool bakeTried, finsShared;
-    private float nextPoll;
+    private bool bakeTried, finsShared, disposed;
 
     private readonly List<Coat> coats = new List<Coat>(MaximumCoats);
     private readonly List<Worn> worn = new List<Worn>(MaximumWorn);
@@ -146,26 +144,22 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
     {
         StripAll();
         unfit.Clear(); waits.Clear();
-        nextPoll = 0f; Status = string.Empty;
+        Status = string.Empty;
     }
 
-    private void OnDestroy()
+    internal void Teardown()
     {
+        disposed = true;
         StripAll();
-        for (int i = 0; i < arts.Count; i++) if (arts[i].Texture != null) Destroy(arts[i].Texture);
+        for (int i = 0; i < arts.Count; i++) if (arts[i].Texture != null) UnityEngine.Object.Destroy(arts[i].Texture);
         arts.Clear();
-        if (bake != null) Destroy(bake);
+        if (bake != null) UnityEngine.Object.Destroy(bake);
+        bake = null;
     }
 
-    private void Update()
+    internal void Poll()
     {
-        if (settings == null || Time.unscaledTime < nextPoll) return;
-        nextPoll = Time.unscaledTime + PollSeconds;
-        Poll();
-    }
-
-    private void Poll()
-    {
+        if (settings == null || disposed) return;
         bool crestAllowed = MissionProfile.AllowsModule("squad") ||
             (MissionProfile.AllowsModule("progression") && settings.ProgressionEnabled.Value);
         if (!crestAllowed)
@@ -215,7 +209,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
         for (int i = arts.Count - 1; i >= 0; i--)
         {
             if (++arts[i].Idle <= ArtIdlePolls) continue;
-            if (arts[i].Texture != null) Destroy(arts[i].Texture);
+            if (arts[i].Texture != null) UnityEngine.Object.Destroy(arts[i].Texture);
             arts.RemoveAt(i);
         }
 
@@ -452,7 +446,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
         catch (Exception error)
         {
             log?.LogWarning("[TailPaint] bake failed for " + source.name + ": " + error.Message);
-            if (painted != null) { painted.Release(); Destroy(painted); }
+            if (painted != null) { painted.Release(); UnityEngine.Object.Destroy(painted); }
             return null;
         }
         finally { RenderTexture.active = previous; if (work != null) RenderTexture.ReleaseTemporary(work); }
@@ -486,7 +480,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
     private void OnRead(Coat coat, AsyncGPUReadbackRequest request)
     {
         coat.Reading = false;
-        if (this == null || request.hasError || coat.Painted == null || !coats.Contains(coat)) return;
+        if (disposed || request.hasError || coat.Painted == null || !coats.Contains(coat)) return;
         byte[] pixels = request.GetData<byte>().ToArray();
         int width = coat.Painted.width, height = coat.Painted.height;
         bool alpha = coat.Alpha;
@@ -515,7 +509,7 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
                 for (int k = 0; k < worn.Count; k++)
                     if (worn[k].Coat == coat && worn[k].Aircraft != null) Repaint(worn[k].Aircraft, working, packed);
                 coat.Packed = packed; coat.Painted = null;
-                working.Release(); Destroy(working);
+                working.Release(); UnityEngine.Object.Destroy(working);
             }
             catch (Exception error) { log?.LogWarning("[TailPaint] packing failed; keeping the unpacked copy: " + error.Message); }
         }
@@ -532,8 +526,8 @@ internal sealed class TailPaint : MonoBehaviour, ISceneService
 
     private static void Release(Coat coat)
     {
-        if (coat.Painted != null) { coat.Painted.Release(); Destroy(coat.Painted); coat.Painted = null; }
-        if (coat.Packed != null) { Destroy(coat.Packed); coat.Packed = null; }
+        if (coat.Painted != null) { coat.Painted.Release(); UnityEngine.Object.Destroy(coat.Painted); coat.Painted = null; }
+        if (coat.Packed != null) { UnityEngine.Object.Destroy(coat.Packed); coat.Packed = null; }
         coat.Packing = null;
     }
 }

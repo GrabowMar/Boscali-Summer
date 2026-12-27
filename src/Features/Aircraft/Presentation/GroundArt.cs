@@ -22,9 +22,10 @@ internal static class GroundArt
     private const string LitShader = "Universal Render Pipeline/Lit";
     private const int MaxModelBytes = 32 * 1024 * 1024;
     private const int MaxTextureBytes = 32 * 1024 * 1024;
-    private const int ReadyMagic = 0x33435342; // "BSC3"
-    private const int ReadyHeader = 16;
     private const float CharredShade = 0.22f; // wreck paint and gloss, as a share of the live vehicle's
+
+    private static readonly int MetallicGlossMapId = ShaderIds.MetallicGlossMap;
+    private static readonly int OcclusionMapId = ShaderIds.OcclusionMap;
 
     private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
@@ -139,7 +140,7 @@ internal static class GroundArt
         if (name == "emit")
         {
             material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor", linear.gamma * 2f);
+            material.SetColor(ShaderIds.EmissionColor, linear.gamma * 2f);
         }
         owned.Add(material);
         materials[key] = material;
@@ -155,18 +156,18 @@ internal static class GroundArt
         Texture2D baseMap = Texture(key + "_b", false);
         Texture2D normalMap = Texture(key + "_n", true);
         Texture2D maskMap = Texture(key + "_m", true);
-        m.SetTexture("_BaseMap", baseMap != null ? baseMap : Texture2D.whiteTexture);
-        m.SetColor("_BaseColor", baseMap != null ? Color.white : linear.gamma);
-        m.SetTexture("_BumpMap", normalMap != null ? normalMap : Texture2D.normalTexture);
-        m.SetFloat("_BumpScale", 1f);
+        m.SetTexture(ShaderIds.BaseMap, baseMap != null ? baseMap : Texture2D.whiteTexture);
+        m.SetColor(ShaderIds.BaseColor, baseMap != null ? Color.white : linear.gamma);
+        m.SetTexture(ShaderIds.BumpMap, normalMap != null ? normalMap : Texture2D.normalTexture);
+        m.SetFloat(ShaderIds.BumpScale, 1f);
         m.EnableKeyword("_NORMALMAP");
-        m.SetTexture("_MetallicGlossMap", maskMap != null ? maskMap : Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness)));
-        m.SetFloat("_Smoothness", 1f);
-        m.SetFloat("_SmoothnessTextureChannel", 0f);
+        m.SetTexture(MetallicGlossMapId, maskMap != null ? maskMap : Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness)));
+        m.SetFloat(ShaderIds.Smoothness, 1f);
+        m.SetFloat(ShaderIds.SmoothnessTextureChannel, 0f);
         m.EnableKeyword("_METALLICSPECGLOSSMAP");
-        m.SetTexture("_OcclusionMap", Texture2D.whiteTexture); // AO is baked into _b
-        m.SetTexture("_EmissionMap", null);
-        m.SetColor("_EmissionColor", Color.black);
+        m.SetTexture(OcclusionMapId, Texture2D.whiteTexture); // AO is baked into _b
+        m.SetTexture(ShaderIds.EmissionMap, null);
+        m.SetColor(ShaderIds.EmissionColor, Color.black);
         return m;
     }
 
@@ -177,11 +178,11 @@ internal static class GroundArt
         string key = source.name + ".charred";
         if (materials.TryGetValue(key, out Material cached) && cached != null) return cached;
         var m = new Material(source) { name = key };
-        Color tint = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
-        m.SetColor("_BaseColor", new Color(tint.r * CharredShade, tint.g * CharredShade, tint.b * CharredShade, tint.a));
-        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", m.GetFloat("_Smoothness") * CharredShade);
+        Color tint = m.HasProperty(ShaderIds.BaseColor) ? m.GetColor(ShaderIds.BaseColor) : Color.white;
+        m.SetColor(ShaderIds.BaseColor, new Color(tint.r * CharredShade, tint.g * CharredShade, tint.b * CharredShade, tint.a));
+        if (m.HasProperty(ShaderIds.Smoothness)) m.SetFloat(ShaderIds.Smoothness, m.GetFloat(ShaderIds.Smoothness) * CharredShade);
         m.DisableKeyword("_EMISSION");
-        m.SetColor("_EmissionColor", Color.black);
+        m.SetColor(ShaderIds.EmissionColor, Color.black);
         owned.Add(m);
         materials[key] = m;
         return m;
@@ -190,9 +191,9 @@ internal static class GroundArt
     private static Material Plain(string key, Color linear, float metallic, float smoothness, Material skin)
     {
         var m = new Material(skin != null ? skin.shader : Shader.Find(LitShader)) { name = key };
-        m.SetColor("_BaseColor", linear.gamma);
-        m.SetFloat("_Metallic", metallic);
-        m.SetFloat("_Smoothness", smoothness);
+        m.SetColor(ShaderIds.BaseColor, linear.gamma);
+        m.SetFloat(ShaderIds.Metallic, metallic);
+        m.SetFloat(ShaderIds.Smoothness, smoothness);
         return m;
     }
 
@@ -214,7 +215,8 @@ internal static class GroundArt
 
     private static Material DonorTrack(GroundVehicle vehicle)
     {
-        var tracks = GameRefs.GroundRefs.VehicleTracks?.GetValue(vehicle) as Renderer;
+        if (vehicle == null || GameRefs.GroundPathingRefs.GroundVehicleTracksRef == null) return null;
+        Renderer tracks = GameRefs.GroundPathingRefs.GroundVehicleTracksRef(vehicle);
         return tracks != null ? tracks.sharedMaterial : null;
     }
 
@@ -225,7 +227,11 @@ internal static class GroundArt
         if (textures.TryGetValue(logicalName, out Texture2D cached)) return cached;
         Texture2D texture = null;
         byte[] png = AssetStore.Bytes(logicalName, MaxTextureBytes);
-        if (png != null && png.Length > ReadyHeader && BitConverter.ToInt32(png, 0) == ReadyMagic) texture = Ready(logicalName, png, linear);
+        if (png != null && AssetStore.TryLoadBsc3(png, logicalName, linear, out Texture2D bsc3, TextureWrapMode.Repeat, FilterMode.Trilinear, 4))
+        {
+            texture = bsc3;
+            owned.Add(texture);
+        }
         else if (png != null)
         {
             texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear)
@@ -250,28 +256,6 @@ internal static class GroundArt
             }
         }
         textures[logicalName] = texture;
-        return texture;
-    }
-
-    // The pack step's finished DXT5 mip chain (nomodkit bsa "bc3"): copied as it is. Decoding and compressing the seven
-    // vehicles' PNGs took 2.4 s of every start.
-    private static Texture2D Ready(string logicalName, byte[] data, bool linear)
-    {
-        int width = BitConverter.ToInt32(data, 4), height = BitConverter.ToInt32(data, 8), mips = BitConverter.ToInt32(data, 12);
-        var texture = new Texture2D(width, height, TextureFormat.DXT5, mips, linear)
-        {
-            name = logicalName,
-            wrapMode = TextureWrapMode.Repeat,
-            filterMode = FilterMode.Trilinear,
-            anisoLevel = 4,
-        };
-        owned.Add(texture);
-        for (int mip = 0, at = ReadyHeader; mip < mips; mip++)
-        {
-            texture.SetPixelData(data, mip, at);
-            at += Math.Max(1, (width >> mip) / 4) * Math.Max(1, (height >> mip) / 4) * 16;
-        }
-        texture.Apply(false, true);
         return texture;
     }
 

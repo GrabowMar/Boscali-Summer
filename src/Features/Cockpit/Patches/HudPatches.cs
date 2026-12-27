@@ -241,13 +241,10 @@ internal static class MarkerJammingPatch
 [HarmonyPatch]
 internal static class TargetSelectExternalMarkersPatch
 {
-    private static readonly object BoxedTrue = true;
-    private static readonly object BoxedFalse = false;
-
     private static MethodBase TargetMethod() => GameRefs.UiRefs.CombatHudTargetSelect;
 
     [HarmonyPrepare]
-    private static bool Prepare() => TargetMethod() != null && GameRefs.UiRefs.CombatHudDrawUnitMarkers?.FieldType == typeof(bool);
+    private static bool Prepare() => TargetMethod() != null && GameRefs.UiRefs.CombatHudDrawUnitMarkersRef != null;
 
     [HarmonyPrefix]
     private static void Prefix(CombatHUD __instance, out bool __state)
@@ -256,7 +253,7 @@ internal static class TargetSelectExternalMarkersPatch
         try
         {
             if (!ThirdPersonHudCenter.ShouldBridgeTargetSelect(__instance)) return;
-            GameRefs.UiRefs.CombatHudDrawUnitMarkers.SetValue(__instance, BoxedTrue);
+            GameRefs.UiRefs.CombatHudDrawUnitMarkersRef(__instance) = true;
             __state = true;
         }
         catch (Exception e)
@@ -271,7 +268,7 @@ internal static class TargetSelectExternalMarkersPatch
         if (!__state || __instance == null) return;
         try
         {
-            GameRefs.UiRefs.CombatHudDrawUnitMarkers.SetValue(__instance, BoxedFalse);
+            GameRefs.UiRefs.CombatHudDrawUnitMarkersRef(__instance) = false;
         }
         catch (Exception e)
         {

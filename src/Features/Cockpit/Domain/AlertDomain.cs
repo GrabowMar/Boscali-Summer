@@ -298,12 +298,7 @@ internal static class ArRules
 
     public static float SpinRadius(float close, float boxHalf) => SpinStartPx + (boxHalf + SpinGapPx - SpinStartPx) * close;
 
-    public static float BackOut(float t)
-    {
-        const float c1 = 1f, c3 = c1 + 1f;
-        float u = t - 1f;
-        return 1f + c3 * u * u * u + c1 * u * u;
-    }
+    public static float BackOut(float t) => Core.Math.AvEase.EaseOutBack(t, 1f);
 }
 
 internal struct HudMessage

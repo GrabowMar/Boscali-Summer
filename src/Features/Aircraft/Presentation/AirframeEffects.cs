@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Effects.Fx;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -57,7 +58,7 @@ internal static class AirframeEffects
         if (part == null || clip == null || part.parentUnit == null || part.parentUnit.displayDetail < 1f || SoundManager.i == null) return;
         // Same source settings as AeroPart.Part_OnTensorBreak.
         AudioSource source = part.gameObject.AddComponent<AudioSource>();
-        source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(source, AudioMixerKind.Effects);
         source.bypassListenerEffects = true;
         source.clip = clip;
         source.pitch = Random.Range(0.7f, 1.5f);

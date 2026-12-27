@@ -8,16 +8,14 @@ using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 
-internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrbanSiegeHandler, ISceneService
+internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler, ISceneService
 {
     internal static BaseDefenseAlarmService Active { get; private set; }
 
-    private const float PollInterval = 2.0f;
+    internal const float PollInterval = 2.0f;
     private const float AlertRadiusSq = 7500f * 7500f;
     private const float GroundAlertRadiusSq = 2500f * 2500f;
     private const float StrongpointRadiusSq = 7000f * 7000f;
-
-    private float nextPoll;
 
     private static readonly List<Unit> scratchUnits = new List<Unit>(64);
 
@@ -29,22 +27,25 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
     public bool IsBaseUnderAttack { get; private set; }
     public event Action<UrbanSiegeEventKind, string, int, FactionHQ> OnSiegeEvent;
 
-    private void Awake() => Active = this;
-    private void OnDestroy()
+    internal void Bind()
     {
+        Active = this;
+        ZoneGarrisonManager.SiegeEvent += HandleSiegeEvent;
+    }
+
+    internal void Unbind()
+    {
+        ZoneGarrisonManager.SiegeEvent -= HandleSiegeEvent;
         ResetForScene();
         OnSiegeEvent = null;
         if (ReferenceEquals(Active, this)) Active = null;
     }
 
-    private void OnEnable() => ZoneGarrisonManager.SiegeEvent += HandleSiegeEvent;
-    private void OnDisable() => ZoneGarrisonManager.SiegeEvent -= HandleSiegeEvent;
-
     private void HandleSiegeEvent(UrbanSiegeEventKind kind, string zoneName, int intact, FactionHQ defender)
     {
         OnSiegeEvent?.Invoke(kind, zoneName, intact, defender);
         // shortcut: two sides fight, so strongpoints that are not ours are the enemy's; a third faction needs the attacker too.
-        if (Application.isBatchMode || !HudBus.Bound || !GameManager.GetLocalHQ(out FactionHQ local) || local == null) return;
+        if (Application.isBatchMode || !HudBus.Bound || !GameAccess.TryGetLocalFaction(out FactionHQ local)) return;
         bool ours = defender == local;
         string zone = MapName(zoneName);
         string left = ours
@@ -75,7 +76,6 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
 
     public void ResetForScene()
     {
-        nextPoll = 0f;
         scratchUnits.Clear();
         ActiveAlertTicker = string.Empty;
         IsBaseUnderAttack = false;
@@ -144,23 +144,19 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
     private static string MapName(string key) => key != null && FactionRegistry.airbaseLookup.TryGetValue(key, out Airbase field)
         ? MapName(field) : MfdAirbaseFormatter.FormatRaw(key).ToUpperInvariant();
 
-    private void Update()
+    internal void Poll()
     {
         if (!MissionProfile.AllowsModule("urban-combat"))
         {
             if (IsBaseUnderAttack || hasApproachSummary || ActiveAlertTicker.Length > 0) ResetForScene();
             return;
         }
-        float now = Time.timeSinceLevelLoad;
-        if (now < nextPoll) return;
-        nextPoll = now + PollInterval;
-
         EvaluateThreats();
     }
 
     private void EvaluateThreats()
     {
-        if (!GameManager.GetLocalAircraft(out Aircraft local) || local == null || local.NetworkHQ == null)
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft local, allowEjected: true) || local.NetworkHQ == null)
         {
             ActiveAlertTicker = string.Empty;
             IsBaseUnderAttack = false;

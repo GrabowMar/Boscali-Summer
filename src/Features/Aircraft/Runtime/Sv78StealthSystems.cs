@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
@@ -233,19 +233,18 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         {
             if (IrThreats.IsIrSeeker(threat, out IRSeeker ir) && ir != null)
             {
-                if (GameRefs.NativeCore.IrSeekerDazzleAmount != null)
+                if (GameRefs.NativeCore.IrSeekerDazzleAmountRef != null)
                 {
-                    float curDazzle = (float)GameRefs.NativeCore.IrSeekerDazzleAmount.GetValue(ir);
                     float added = Mathf.Lerp(120f, 35f, Mathf.InverseLerp(300f, Sv78StealthSuiteState.DaircmRangeM, dist)) * dt;
-                    GameRefs.NativeCore.IrSeekerDazzleAmount.SetValue(ir, curDazzle + added);
+                    GameRefs.NativeCore.IrSeekerDazzleAmountRef(ir) += added;
                 }
 
                 if (elapsed >= Sv78StealthSuiteState.DaircmLaseBreakSeconds)
                 {
-                    if (GameRefs.NativeCore.IrSeekerIRTarget != null)
-                        GameRefs.NativeCore.IrSeekerIRTarget.SetValue(ir, null);
-                    if (GameRefs.NativeCore.IrSeekerLoseLock != null)
-                        GameRefs.NativeCore.IrSeekerLoseLock.Invoke(ir, null);
+                    if (GameRefs.NativeCore.IrSeekerIRTargetRef != null)
+                        GameRefs.NativeCore.IrSeekerIRTargetRef(ir) = null;
+                    if (GameRefs.NativeCore.IrSeekerLoseLockFn != null)
+                        GameRefs.NativeCore.IrSeekerLoseLockFn(ir);
                     else
                         threat.SetTarget(null);
 

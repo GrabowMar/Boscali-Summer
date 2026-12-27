@@ -1,90 +1,50 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Airframes;
 
 /// <summary>
-/// Standardized easing curves for cockpit UI motion. Pure C#, zero allocations.
+/// Standardized easing curves for cockpit UI motion. Delegates to <see cref="AvEase"/> and <see cref="Scalar"/>.
 /// </summary>
 public static class AircraftUiEase
 {
-    public const float TwoPi = 6.28318530717958647692f;
+    public const float TwoPi = AvEase.TwoPi;
     public const float Pi = 3.14159265358979323846f;
-    public const float DegToRad = Pi / 180f;
-    public const float RadToDeg = 180f / Pi;
+    public const float DegToRad = Scalar.Deg2Rad;
+    public const float RadToDeg = Scalar.Rad2Deg;
 
-    public static float Clamp01(float v) => v <= 0f ? 0f : (v >= 1f ? 1f : v);
+    public static float Clamp01(float v) => Scalar.Clamp01(v);
 
-    public static float Clamp(float v, float min, float max) => v <= min ? min : (v >= max ? max : v);
+    public static float Clamp(float v, float min, float max) => Scalar.Clamp(v, min, max);
 
-    public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+    public static float Lerp(float a, float b, float t) => Scalar.Lerp(a, b, Scalar.Clamp01(t));
 
-    public static float InverseLerp(float a, float b, float v)
-    {
-        float span = b - a;
-        if (MathF.Abs(span) < 1e-6f) return 0f;
-        return Clamp01((v - a) / span);
-    }
+    public static float InverseLerp(float a, float b, float v) => AvEase.InverseLerp(a, b, v);
 
-    public static float Wrap01(float v)
-    {
-        float r = v - MathF.Floor(v);
-        return r < 0f ? r + 1f : r;
-    }
+    public static float Wrap01(float v) => AvEase.Wrap01(v);
 
-    public static float NormalizeAngleDeg(float deg)
-    {
-        float r = deg % 360f;
-        if (r < 0f) r += 360f;
-        return r;
-    }
+    public static float NormalizeAngleDeg(float deg) => Scalar.Wrap360(deg);
 
-    public static float EaseOutExpo(float t)
-    {
-        t = Clamp01(t);
-        if (t >= 1f) return 1f;
-        return 1f - MathF.Pow(2f, -10f * t);
-    }
+    public static float EaseOutExpo(float t) => AvEase.EaseOutExpo(t);
 
-    public static float EaseInExpo(float t)
-    {
-        t = Clamp01(t);
-        if (t <= 0f) return 0f;
-        return MathF.Pow(2f, 10f * t - 10f);
-    }
+    public static float EaseInExpo(float t) => AvEase.EaseInExpo(t);
 
-    public static float EaseOutCubic(float t)
-    {
-        t = Clamp01(t);
-        float u = 1f - t;
-        return 1f - u * u * u;
-    }
+    public static float EaseOutCubic(float t) => AvEase.EaseOutCubic(t);
 
-    public static float EaseInOutCubic(float t)
-    {
-        t = Clamp01(t);
-        if (t < 0.5f) return 4f * t * t * t;
-        float u = -2f * t + 2f;
-        return 1f - (u * u * u) * 0.5f;
-    }
+    public static float EaseInOutCubic(float t) => AvEase.EaseInOutCubic(t);
 
-    public static float EaseOutBack(float t, float overshoot = 1.70158f)
-    {
-        t = Clamp01(t);
-        float c3 = overshoot + 1f;
-        float u = t - 1f;
-        return 1f + c3 * u * u * u + overshoot * u * u;
-    }
+    public static float EaseOutBack(float t, float overshoot = 1.70158f) => AvEase.EaseOutBack(t, overshoot);
 
     public static float SmoothStep(float t)
     {
-        t = Clamp01(t);
+        t = Scalar.Clamp01(t);
         return t * t * (3f - 2f * t);
     }
 }
 
 /// <summary>
 /// Zero-allocation 2nd-order spring-damper for needles, bars, thrust ribbons,
-/// tilt-duct indicators, and smooth cockpit slides.
+/// tilt-duct indicators, and smooth cockpit slides. Delegates to <see cref="Core.Math.SpringDamper"/>.
 /// </summary>
 public struct SpringDamper
 {
@@ -105,42 +65,18 @@ public struct SpringDamper
 
     public float Step(float target, float dt, float omega = 14f, float zeta = 0.85f)
     {
-        if (dt <= 0f || float.IsNaN(dt) || float.IsInfinity(dt))
-            return Value;
-
-        if (float.IsNaN(target) || float.IsInfinity(target))
-            return Value;
-
-        omega = MathF.Max(0.1f, omega);
-        zeta = MathF.Max(0.05f, zeta);
-
-        // Sub-step large dt values so underdamped springs stay rock solid on hitch frames.
-        const float maxSubDt = 1f / 120f;
-        float remaining = MathF.Min(dt, 0.25f);
-        float omegaSq = omega * omega;
-        float twoZetaOmega = 2f * zeta * omega;
-
-        while (remaining > 0f)
-        {
-            float h = remaining > maxSubDt ? maxSubDt : remaining;
-            float disp = Value - target;
-            float accel = -omegaSq * disp - twoZetaOmega * Velocity;
-            Velocity += accel * h;
-            Value += Velocity * h;
-            remaining -= h;
-        }
-
-        if (IsSettled(target, 0.0005f))
-        {
-            Value = target;
-            Velocity = 0f;
-        }
-
-        return Value;
+        var core = new Core.Math.SpringDamper { Value = Value, Velocity = Velocity };
+        float next = core.Step(target, dt, omega, zeta);
+        Value = core.Value;
+        Velocity = core.Velocity;
+        return next;
     }
 
-    public bool IsSettled(float target, float epsilon = 0.001f) =>
-        MathF.Abs(Value - target) <= epsilon && MathF.Abs(Velocity) <= epsilon * 4f;
+    public bool IsSettled(float target, float epsilon = 0.001f)
+    {
+        var core = new Core.Math.SpringDamper { Value = Value, Velocity = Velocity };
+        return core.IsSettled(target, epsilon);
+    }
 }
 
 /// <summary>

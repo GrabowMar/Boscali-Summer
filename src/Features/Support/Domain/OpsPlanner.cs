@@ -67,14 +67,6 @@ internal static class OpsPlanner
         }
     }
 
-    public static string FormatPreview(
-        in OpsActionDef def,
-        string targetName,
-        bool available,
-        string unavailableReason = null,
-        float costFactor = 1f) =>
-        FormatPreviewWithCost(in def, OpsDefinitions.EffectiveCost(def.Cost, costFactor), targetName, available, unavailableReason);
-
     /// <summary>The zone nearest the spot belongs to another side. A neutral or contested zone does not count.</summary>
     public static bool EnemyHeld(IReadOnlyList<WarZoneView> zones, byte side, float x, float z)
     {

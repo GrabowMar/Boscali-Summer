@@ -19,10 +19,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public static readonly string[] Rh68EmconModes = { "PASSIVE LO", "ACTIVE AESA", "EMCON SILENT" };
         public static readonly string[] Cb43EngineModes = { "AUTO", "ECO CRZ", "DASH" };
 
-        public static int ScopeIndex(BoardScopeMode mode) => mode == BoardScopeMode.Off ? 1 : 0;
-
-        public static BoardScopeMode ScopeAt(int index) => index == 1 ? BoardScopeMode.Off : BoardScopeMode.Auto;
-
         public static int Nearest(float[] steps, float value)
         {
             int best = 0;

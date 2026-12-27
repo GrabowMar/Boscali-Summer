@@ -214,3 +214,15 @@ internal static class SecondaryObjectivesState
 
     public static void ClearBindings() => Unbind();
 }
+
+internal readonly struct FrontlineTracePoint
+{
+    public readonly float X, Z;
+    public FrontlineTracePoint(float x, float z) { X = x; Z = z; }
+}
+
+internal static class FrontlineTraceLimits
+{
+    public const int MaximumTraces = 64;
+    public const int MaximumPoints = 4096 + MaximumTraces;
+}

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Core.Ui;
 
@@ -23,6 +22,9 @@ public static class AvBundle
     private static readonly Dictionary<string, Texture2D> ConsoleArtCache = new Dictionary<string, Texture2D>(16);
     private static Texture2D noise;
 
+    public static Func<string, int, AssetBundle> BundleProvider { get; set; }
+    public static Func<string, int, byte[]> BytesProvider { get; set; }
+
     public static bool Available { get; private set; }
     public static Texture2D Noise => noise;
     public static Texture2D Illustration(string name) => bundle != null ? bundle.LoadAsset<Texture2D>(name) : null;
@@ -37,36 +39,13 @@ public static class AvBundle
         Texture2D t = null;
         try
         {
-            byte[] png = AssetStore.Bytes("NOAvionics.art." + id.ToLowerInvariant() + ".png", 2 << 20);
-            if (png != null)
-            {
-                t = new Texture2D(2, 2, TextureFormat.RGBA32, false)
-                {
-                    name = "NOA art " + id,
-                    wrapMode = TextureWrapMode.Clamp,
-                    hideFlags = HideFlags.HideAndDontSave
-                };
-                if (ImageConversion.LoadImage(t, png, false))
-                {
-                    bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-                    var lut = new byte[256];
-                    for (int i = 0; i < 256; i++) lut[i] = linear ? (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f) : (byte)i;
-                    Color32[] px = t.GetPixels32();
-                    for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, lut[px[i].r]);
-                    t.SetPixels32(px);
-                    if ((t.width & 3) == 0 && (t.height & 3) == 0) t.Compress(false);
-                    t.Apply(false, true);
-                }
-                else
-                {
-                    UnityEngine.Object.Destroy(t);
-                    t = null;
-                }
-            }
+            Func<string, int, byte[]> read = BytesProvider ?? AvTextures.BytesProvider;
+            byte[] png = read != null ? read("NOAvionics.art." + id.ToLowerInvariant() + ".png", 2 << 20) : null;
+            t = AvTextures.DecodeAlphaMask(png, "NOA art " + id, TextureWrapMode.Clamp);
         }
         catch (Exception ex)
         {
-            ModLog.WarnOnce("AvBundle.ConsoleArt:" + id, ex);
+            AvStyleHost.WarnOnce("AvBundle.ConsoleArt:" + id, ex);
             t = null;
         }
         ConsoleArtCache[id] = t;
@@ -79,9 +58,7 @@ public static class AvBundle
         attempted = true;
         try
         {
-            foreach (AssetBundle loaded in AssetBundle.GetAllLoadedAssetBundles())
-                if (loaded != null && loaded.name == "boscali-mfd-ui.bundle") { bundle = loaded; break; }
-            if (bundle == null) bundle = AssetStore.Bundle(ResourceName, MaxBytes);
+            if (bundle == null && BundleProvider != null) bundle = BundleProvider(ResourceName, MaxBytes);
             if (bundle == null)
             {
                 log?.Invoke("avionics-ui.bundle not available; using vanilla fonts, no UI effects");
@@ -102,7 +79,7 @@ public static class AvBundle
         if (fxBundle != null) return;
         try
         {
-            fxBundle = AssetStore.Bundle(FxResourceName, 1024 * 1024);
+            fxBundle = BundleProvider != null ? BundleProvider(FxResourceName, 1024 * 1024) : null;
             RegisterFxBundle(fxBundle, log);
         }
         catch (Exception e)
@@ -116,7 +93,7 @@ public static class AvBundle
         if (iconBundle != null) return;
         try
         {
-            iconBundle = AssetStore.Bundle(IconResourceName, MaxBytes);
+            iconBundle = BundleProvider != null ? BundleProvider(IconResourceName, MaxBytes) : null;
             RegisterIconBundle(iconBundle, log);
         }
         catch (Exception e)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using Newtonsoft.Json.Linq;
@@ -14,7 +13,7 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission;
 
-internal sealed class MissionModule : FeatureModule
+internal sealed class MissionModule : BoscaliExtension
 {
     public override string Id => "mission";
     public override string DisplayName => "Mission";
@@ -24,38 +23,31 @@ internal sealed class MissionModule : FeatureModule
     private bool SpooktoberEnabled => spooktoberEnabledEntry == null || spooktoberEnabledEntry.Value;
     private bool AresEnabled => aresEnabledEntry == null || aresEnabledEntry.Value;
 
-    private void EnsureToggles(SettingsRegistry settings)
+    protected override void ConfigureSettings(SettingsRegistry settings)
     {
-        if (settings == null) return;
         // A switch: it decides at launch what is installed, so a host and a joiner that differ get the mismatch warning.
-        spooktoberEnabledEntry ??= settings.Section("Spooktober").Switch("Enabled", true,
+        spooktoberEnabledEntry = settings.Section("Spooktober").Switch("Enabled", true,
             "Seasonal easter egg. Adds a SPOOKTOBER boss menu to the MISC screen with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
         // Host-owned: a joiner follows the host's value, so a pilot who turned it off still sees the host's kaiju.
-        kaijuEnabledEntry ??= settings.Section("Kaiju").HostOnly("Enabled", true,
+        kaijuEnabledEntry = settings.Section("Kaiju").HostOnly("Enabled", true,
             "Let the host summon a mountain-sized kaiju that every aircraft has to fight.");
-        aresEnabledEntry ??= settings.Section("Ares").Toggle("Enabled", true,
+        aresEnabledEntry = settings.Section("Ares").Toggle("Enabled", true,
             "ARES game-master console on the MISC screen: spawn and manage units, god powers and cheats. " +
             "Host only. Applies at the next launch.");
-    }
-
-    public override bool IsAvailable(SettingsRegistry settings)
-    {
-        EnsureToggles(settings);
-        return true;
     }
 
     public override ModuleMetadata[] SubSystems
     {
         get
         {
-            var list = new List<ModuleMetadata>
+            var list = new List<ModuleMetadata>(5)
             {
-                new ModuleMetadata("scenario", "Scenario"),
-                new ModuleMetadata("gamemodes", "Gamemodes"),
-                new ModuleMetadata("pmc", "PMC"),
+                Subsystem("scenario", "Scenario"),
+                Subsystem("gamemodes", "Gamemodes"),
+                Subsystem("pmc", "PMC"),
             };
-            if (SpooktoberEnabled) list.Add(new ModuleMetadata("spooktober", "Spooktober"));
-            if (AresEnabled) list.Add(new ModuleMetadata("ares", "ARES"));
+            if (SpooktoberEnabled) list.Add(Subsystem("spooktober", "Spooktober"));
+            if (AresEnabled) list.Add(Subsystem("ares", "ARES"));
             return list.ToArray();
         }
     }
@@ -64,48 +56,51 @@ internal sealed class MissionModule : FeatureModule
     {
         get
         {
-            IEnumerable<Type> types = new[]
-                {
-                    typeof(MissionLaunchPatch),
-                    typeof(MissionPartDamagePatch),
-                    typeof(StopObjectivePatch),
-                    typeof(MissileLuckPatch),
-                }
-                .Concat(GamemodePatches.Types)
-                .Concat(PmcPatches.All);
-            if (SpooktoberEnabled) types = types.Concat(SpooktoberPatches.All);
-            if (AresEnabled) types = types.Concat(AresPatches.All);
+            var types = new List<Type>(32)
+            {
+                typeof(MissionLaunchPatch),
+                typeof(MissionPartDamagePatch),
+                typeof(StopObjectivePatch),
+                typeof(MissileLuckPatch),
+            };
+            types.AddRange(GamemodePatches.Types);
+            types.AddRange(PmcPatches.All);
+            if (SpooktoberEnabled) types.AddRange(SpooktoberPatches.All);
+            if (AresEnabled) types.AddRange(AresPatches.All);
             return types.ToArray();
         }
     }
 
     public override void Install(ModuleContext ctx)
     {
-        EnsureToggles(ctx.Registry);
+        EnsureSettings(ctx.Registry);
         InstallScenario(ctx);
         InstallGamemodes(ctx);
         InstallPmc(ctx);
-        InstallSpooktober(ctx);
+        RadGhostWatcher ghostWatcher = InstallSpooktober(ctx);
         InstallAres(ctx);
 
-        void OnProfileChanged()
-        {
-            if (AresHost.Active != null) AresHost.Active.RefreshAccess();
-            if (GameAccess.IsServer())
-            {
-                if (!MissionProfile.AllowsModule("spooktober") &&
-                    (FallenAce.Alive || FallenAce.HasWreck || HellGate.Alive || GigaflyBoss.Alive ||
-                     GigaflyBoss.HasWreck || ChristmasBoss.Alive || ChristmasBoss.HasWreck || SpookBosses.KaijuBodyOut))
-                    SpookBosses.Shutdown();
-                else if (!MissionProfile.AllowsModule("kaiju") &&
-                    KaijuDirector.Instance != null && KaijuDirector.Instance.Body != null)
-                    KaijuDirector.Instance.Dismiss();
-                if (!MissionProfile.AllowsModule("gigafly") && (GigaflyBoss.Alive || GigaflyBoss.HasWreck))
-                    GigaflyBoss.Dismiss();
-            }
-        }
-        MissionProfile.Changed += OnProfileChanged;
-        ctx.OnTeardown(() => MissionProfile.Changed -= OnProfileChanged);
+        void HandleProfileChanged() => OnProfileChanged(ghostWatcher);
+        ctx.BindState(
+            () => MissionProfile.Changed += HandleProfileChanged,
+            () => MissionProfile.Changed -= HandleProfileChanged);
+    }
+
+    private static void OnProfileChanged(RadGhostWatcher ghostWatcher)
+    {
+        if (AresHost.Active != null) AresHost.Active.RefreshAccess();
+        if (!MissionProfile.AllowsModule("spooktober") && ghostWatcher != null)
+            ghostWatcher.ClearWorn();
+        if (!GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("spooktober") &&
+            (FallenAce.Alive || FallenAce.HasWreck || HellGate.Alive || GigaflyBoss.Alive ||
+             GigaflyBoss.HasWreck || ChristmasBoss.Alive || ChristmasBoss.HasWreck || SpookBosses.KaijuBodyOut))
+            SpookBosses.Shutdown();
+        else if (!MissionProfile.AllowsModule("kaiju") &&
+            KaijuDirector.Instance != null && KaijuDirector.Instance.Body != null)
+            KaijuDirector.Instance.Dismiss();
+        if (!MissionProfile.AllowsModule("gigafly") && (GigaflyBoss.Alive || GigaflyBoss.HasWreck))
+            GigaflyBoss.Dismiss();
     }
 
     private static void InstallScenario(ModuleContext ctx)
@@ -117,26 +112,39 @@ internal sealed class MissionModule : FeatureModule
 
         var library = new ScenarioLibrary(Path.Combine(Paths.ConfigPath, "BoscaliSummer", "scenarios"), ctx.Logger);
         var missions = new ScenarioMissions(library, ctx.Logger);
-        BoscaliMission.ExtraGroups += missions.Groups;
-        BoscaliMission.ScriptedModulesOff = mission => missions.ScriptOf(mission)?.Without.ToArray();
-        BoscaliMission.ScriptedPeace = mission => PeaceOf(missions.ScriptOf(mission));
-        MissionLaunchPatch.ScenarioResolve = missions.Launch;
-        ctx.OnTeardown(() =>
-        {
-            BoscaliMission.ExtraGroups -= missions.Groups;
-            BoscaliMission.ScriptedModulesOff = null;
-            BoscaliMission.ScriptedPeace = null;
-            MissionLaunchPatch.ScenarioResolve = null;
-        });
+        ctx.BindState(
+            () =>
+            {
+                BoscaliMission.ExtraGroups += missions.Groups;
+                BoscaliMission.ScriptedModulesOff = mission => CopyWithout(missions.ScriptOf(mission));
+                BoscaliMission.ScriptedPeace = mission => PeaceOf(missions.ScriptOf(mission));
+                MissionLaunchPatch.ScenarioResolve = missions.Launch;
+            },
+            () =>
+            {
+                BoscaliMission.ExtraGroups -= missions.Groups;
+                BoscaliMission.ScriptedModulesOff = null;
+                BoscaliMission.ScriptedPeace = null;
+                MissionLaunchPatch.ScenarioResolve = null;
+            });
 
         if (Application.isBatchMode) return;
         ScenarioHost host = ctx.AddSceneService<ScenarioHost>(95);
         host.Configure(library, missions.ScriptOf, textSpeed, ctx.Logger);
-        ctx.OnTeardown(BattleSaves.Register("scenario",
+        ctx.BindState(BattleSaves.Register("scenario",
             () => host.SaveScript() is ScenarioRunner.Saved saved ? JObject.FromObject(saved) : null,
             saved => host.LoadScript(saved.ToObject<ScenarioRunner.Saved>())));
-        MissileLuckPatch.Spare = host.Spare;
-        ctx.OnTeardown(() => MissileLuckPatch.Spare = null);
+        ctx.BindState(
+            () => MissileLuckPatch.Spare = host.Spare,
+            () => MissileLuckPatch.Spare = null);
+    }
+
+    private static string[] CopyWithout(ScenarioDef def)
+    {
+        if (def == null || def.Without == null) return null;
+        var arr = new string[def.Without.Count];
+        for (int i = 0; i < arr.Length; i++) arr[i] = def.Without[i];
+        return arr;
     }
 
     private static IEnumerable<KeyValuePair<string, string>> PeaceOf(ScenarioDef def)
@@ -149,38 +157,47 @@ internal sealed class MissionModule : FeatureModule
     private static void InstallGamemodes(ModuleContext ctx)
     {
         var missions = new GamemodeMissions(ctx.Logger);
-        MapLoadPatch.BeforeLoad += FuzzballFlight.BeforeMapLoad;
-        ctx.OnTeardown(() => MapLoadPatch.BeforeLoad -= FuzzballFlight.BeforeMapLoad);
-        BoscaliMission.ExtraGroups += missions.Groups;
-        BoscaliMission.Labels += missions.Label;
-        BoscaliMission.PresetModulesOff = GamemodePreset;
-        MissionLaunchPatch.GamemodeResolve = missions.Launch;
+        ctx.BindState(
+            () =>
+            {
+                MapLoadPatch.BeforeLoad += FuzzballFlight.BeforeMapLoad;
+                BoscaliMission.ExtraGroups += missions.Groups;
+                BoscaliMission.Labels += missions.Label;
+                BoscaliMission.PresetModulesOff = GamemodePreset;
+                MissionLaunchPatch.GamemodeResolve = missions.Launch;
+            },
+            () =>
+            {
+                MapLoadPatch.BeforeLoad -= FuzzballFlight.BeforeMapLoad;
+                BoscaliMission.ExtraGroups -= missions.Groups;
+                BoscaliMission.Labels -= missions.Label;
+                BoscaliMission.PresetModulesOff = null;
+                MissionLaunchPatch.GamemodeResolve = null;
+                MissionProfile.SetRequiredDisabled(null);
+            });
 
-        GamemodeRuntime runtime = ctx.AddSceneService<GamemodeRuntime>(94);
+        var runtime = new GamemodeRuntime();
         var network = new GamemodeNet(runtime);
         runtime.Configure(network);
-        if (!Application.isBatchMode) ctx.AddSceneService<FuzzballHud>(96).Configure(runtime);
+        ctx.AddRunner(runtime, TickMask.Frame, resetOrder: 94);
+        ctx.OnTeardown(runtime.Dispose);
+        if (!Application.isBatchMode)
+        {
+            var fuzzballHud = new FuzzballHud();
+            fuzzballHud.Configure(runtime, ctx.RuntimeRoot != null ? ctx.RuntimeRoot.transform : null);
+            ctx.AddRunner(fuzzballHud, TickMask.Frame, resetOrder: 96);
+            ctx.OnTeardown(fuzzballHud.Dispose);
+        }
         ctx.AddNetMessage<GamemodeQuery>(GamemodeNet.WriteQuery, GamemodeNet.ReadQuery, onServer: network.ReceiveQuery);
         ctx.AddNetMessage<GamemodeReply>(GamemodeNet.WriteReply, GamemodeNet.ReadReply, onClient: network.ReceiveReply);
-        if (ctx.Net != null)
-        {
-            ctx.Net.ClientAuthenticated += network.OnPeerAuthenticated;
-            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= network.OnPeerAuthenticated);
-        }
-        ctx.OnTeardown(BattleSaves.Register("gamemode",
+        ctx.BindPeerAuth(network.OnPeerAuthenticated);
+        ctx.BindPeerDisconnect(network.OnPeerDisconnected);
+        ctx.BindState(BattleSaves.Register("gamemode",
             () => runtime.SaveMatch() is double[] saved ? new JArray(saved) : null,
             saved => runtime.LoadMatch(saved.ToObject<double[]>())));
-        MissionState.BindDashboard(runtime.TryRead);
-        ctx.OnTeardown(MissionState.UnbindDashboard);
-
-        ctx.OnTeardown(() =>
-        {
-            BoscaliMission.ExtraGroups -= missions.Groups;
-            BoscaliMission.Labels -= missions.Label;
-            BoscaliMission.PresetModulesOff = null;
-            MissionLaunchPatch.GamemodeResolve = null;
-            MissionProfile.SetRequiredDisabled(null);
-        });
+        ctx.BindState(
+            () => MissionState.BindDashboard(runtime.TryRead),
+            MissionState.UnbindDashboard);
     }
 
     private static string[] GamemodePreset(NuclearOption.SavedMission.Mission mission)
@@ -189,9 +206,12 @@ internal sealed class MissionModule : FeatureModule
         if (kind == GameModeKind.None) return null;
 
         if (kind == GameModeKind.WarBox) return ["combat"];
-        var off = new List<string>(MissionProfile.BattlefieldModules)
-            { "wing", "skylark" };
-        return off.ToArray();
+        string[] baseOff = MissionProfile.BattlefieldModules;
+        var off = new string[baseOff.Length + 2];
+        Array.Copy(baseOff, off, baseOff.Length);
+        off[baseOff.Length] = "wing";
+        off[baseOff.Length + 1] = "skylark";
+        return off;
     }
 
     private static void InstallPmc(ModuleContext ctx)
@@ -204,13 +224,13 @@ internal sealed class MissionModule : FeatureModule
         ConfigEntry<string> color = sec.Entry("Color", "0.2, 0.8, 0.2, 1",
             "Icon and UI colour for PMC, as four RGBA numbers from 0 to 1. Applies on restart.");
 
-        ExtraSides.Install(tag, displayName, color, ctx.Logger);
-        ctx.OnTeardown(ExtraSides.Uninstall);
+        ctx.BindState(
+            () => ExtraSides.Install(tag, displayName, color, ctx.Logger),
+            ExtraSides.Uninstall);
     }
 
-    private void InstallSpooktober(ModuleContext ctx)
+    private RadGhostWatcher InstallSpooktober(ModuleContext ctx)
     {
-        EnsureToggles(ctx.Registry);
         SettingsSection sec = ctx.Settings("Spooktober");
 
         var cfg = new SpookConfig
@@ -266,59 +286,88 @@ internal sealed class MissionModule : FeatureModule
             "Summon the kaiju in front of you, or send it away. Host only.", null,
             new ConfigurationManagerAttributes { CustomDrawer = kaijuCfg.Draw, HideDefaultButton = true }));
 
-        if (!SpooktoberEnabled) return;
+        if (!SpooktoberEnabled) return null;
 
         // Always registered with Spooktober: a client must take the host's kaiju whatever its own Kaiju setting says.
         ctx.AddNetMessage<KaijuState>(KaijuNet.WriteState, KaijuNet.ReadState, onClient: KaijuNet.OnState);
         ctx.AddNetMessage<KaijuSpikes>(KaijuNet.WriteSpikes, KaijuNet.ReadSpikes, onClient: KaijuNet.OnSpikes);
-        KaijuDirector director = ctx.AddSceneService<KaijuDirector>(71);
+        var director = new KaijuDirector();
         director.Configure(kaijuCfg);
-        if (ctx.Net != null)
-        {
-            ctx.Net.ClientAuthenticated += director.OnPeerAuthenticated;
-            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= director.OnPeerAuthenticated);
-        }
-        ctx.OnTeardown(KaijuAssets.Release);
+        ctx.AddRunner(director, TickMask.Frame, resetOrder: 71);
+        ctx.OnTeardown(director.Dispose);
+        ctx.BindPeerAuth(director.OnPeerAuthenticated);
+        ctx.BindState(KaijuAssets.Release);
         ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
 
-        SpookStore.Init(cfg);
-        ctx.OnTeardown(SpookStore.Reset);
-        ctx.OnTeardown(SpookAssets.Release);
-        ctx.AddSceneService<SpookBosses>(73).Configure(cfg, ctx.Logger);
-        ctx.AddSceneService<RadGhostWatcher>(74);
-        ctx.AddSceneService<FallenAceDirector>(75);
-        ctx.AddSceneService<GigaflyDirector>(76);
-        ctx.AddSceneService<HellPortalMapLayer>(77);
-        ctx.AddSceneService<HellGateDirector>(78);
-        ctx.AddSceneService<ChristmasDirector>(78);
-        ctx.OnTeardown(ChristmasArt.Release);
+        ctx.BindState(() => SpookStore.Init(cfg), SpookStore.Reset);
+        ctx.BindState(SpookAssets.Release);
+        var spookBosses = new SpookBosses();
+        spookBosses.Configure(cfg, ctx.Logger);
+        ctx.AddRunner(spookBosses, TickMask.Frame, resetOrder: 73);
+        ctx.OnTeardown(spookBosses.Dispose);
 
-        WeatherState.AddCameraExclusion(HellDimension.ContainsCamera);
-        ctx.OnTeardown(() => WeatherState.RemoveCameraExclusion(HellDimension.ContainsCamera));
-        WeatherState.AddCameraExclusion(NorthPole.ContainsCamera);
-        ctx.OnTeardown(() => WeatherState.RemoveCameraExclusion(NorthPole.ContainsCamera));
+        var ghostWatcher = new RadGhostWatcher();
+        ctx.AddRunner(ghostWatcher, TickMask.None, resetOrder: 74);
+        ctx.Every(0.25f, ghostWatcher.Poll, subsystem: "spooktober", unscaled: true, label: "RadGhostWatcher");
+        ctx.BindState(ghostWatcher.Dispose);
+
+        ctx.AddSceneService<FallenAceDirector>(75);
+
+        ctx.AddRunner(new GigaflyDirector(), TickMask.Frame, NetRole.Server, subsystem: "spooktober", resetOrder: 76);
+        ctx.BindState(GigaflyDirector.Dispose);
+
+        ctx.AddSceneService<HellPortalMapLayer>(77);
+
+        ctx.AddRunner(new HellGateDirector(), TickMask.Frame, NetRole.Server, subsystem: "spooktober", resetOrder: 78);
+        ctx.BindState(HellGateDirector.Dispose);
+
+        ctx.AddRunner(new ChristmasDirector(), TickMask.Frame | TickMask.Physics, NetRole.Server, subsystem: "spooktober", resetOrder: 78);
+        ctx.BindState(ChristmasDirector.Dispose);
+        ctx.BindState(ChristmasArt.Release);
+
+        ctx.BindState(
+            () =>
+            {
+                WeatherState.AddCameraExclusion(HellDimension.ContainsCamera);
+                WeatherState.AddCameraExclusion(NorthPole.ContainsCamera);
+            },
+            () =>
+            {
+                WeatherState.RemoveCameraExclusion(NorthPole.ContainsCamera);
+                WeatherState.RemoveCameraExclusion(HellDimension.ContainsCamera);
+            });
+
         if (!Application.isBatchMode)
-        {
             ctx.AddMiscTab(new SpookMiscTab(() => KaijuDirector.Instance != null && KaijuDirector.Instance.IsActive, GigaflyBoss.Registered));
-        }
+
         ctx.Logger.LogInfo("[Spooktober] Ready.");
+        return ghostWatcher;
     }
 
     private void InstallAres(ModuleContext ctx)
     {
-        EnsureToggles(ctx.Registry);
         if (!AresEnabled) return;
 
         AresHost host = ctx.AddSceneService<AresHost>(79);
-        FieldRepair.SystemsRepair = AresHost.RepairAircraftSystems;
+        ctx.BindState(
+            () => FieldRepair.SystemsRepair = AresHost.RepairAircraftSystems,
+            () =>
+            {
+                if (FieldRepair.SystemsRepair == AresHost.RepairAircraftSystems)
+                    FieldRepair.SystemsRepair = null;
+            });
         AresTabs tabs = Application.isBatchMode ? null : new AresTabs(host, ctx.Registry);
         host.Configure(ctx.Logger, tabs);
-        ctx.OnTeardown(() => { if (host != null) host.enabled = false; });
         if (tabs == null) return;
 
-        AresEditor editor = ctx.AddSceneService<AresEditor>(79);
-        editor.Configure(host, tabs, ctx.Settings("Ares").Shortcut("LiveEditorKey", new KeyboardShortcut(KeyCode.Y, KeyCode.LeftControl),
-            "Opens and closes the ARES live editor (host only)."));
-        ctx.OnTeardown(() => { if (editor != null) editor.enabled = false; });
+        var editor = new AresEditor();
+        editor.Configure(
+            host,
+            tabs,
+            ctx.Settings("Ares").Shortcut("LiveEditorKey", new KeyboardShortcut(KeyCode.Y, KeyCode.LeftControl),
+                "Opens and closes the ARES live editor (host only)."),
+            ctx.RuntimeRoot != null ? ctx.RuntimeRoot.transform : null);
+        ctx.AddRunner(editor, TickMask.Frame | TickMask.Late, resetOrder: 79);
+        ctx.OnTeardown(editor.Dispose);
     }
 }

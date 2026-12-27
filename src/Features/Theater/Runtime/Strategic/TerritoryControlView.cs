@@ -10,7 +10,7 @@ using BoscaliSummer.Features.Theater.Domain.War;
 
 namespace BoscaliSummer.Features.Theater.Runtime.Strategic;
 
-internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, TheaterState.ITerritoryHandler
+internal sealed class TerritoryControlView : ISceneService, TheaterState.ITerritoryHandler
 {
     internal static TerritoryControlView Active { get; private set; }
 
@@ -74,7 +74,13 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         }
     }
 
-    private void Awake() => Active = this;
+    internal void Bind() => Active = this;
+
+    internal void Unbind()
+    {
+        ResetForScene();
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
 
     internal void Configure(float cellSizeMetres, ManualLogSource log) { cellSize = cellSizeMetres; logger = log; }
 
@@ -201,12 +207,9 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
     internal static byte ResolveSide(FactionHQ hq)
     {
         if (hq == null) return 0;
-        int pf = PortraitFactions.Of(hq);
-        if (pf == 0) return 1;
-        if (pf == 1) return 2;
-        if (GameAccess.TryGetLocalFaction(out FactionHQ localHq) && hq == localHq)
-            return WarState.LocalSide;
-        return 0;
+        byte side = FactionSideMap.SideOf(hq);
+        if (side != 0) return side;
+        return GameAccess.TryGetLocalFaction(out FactionHQ localHq) && hq == localHq ? WarState.LocalSide : (byte)0;
     }
 
     private static bool TryGetGroundObservation(Unit unit, out Vector3 position, out float weight, out FactionHQ owner)
@@ -243,16 +246,10 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
     public bool TryNearestEdge(int factionId, float playerX, float playerZ, out float x, out float z)
     {
         x = z = 0;
-        int checkedHqs = 0;
-        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-        {
-            if (++checkedHqs > 8) break;
-            if (hq == null || hq.GetInstanceID() != factionId) continue;
-            TacticalSectorGrid grid = Read(hq);
-            return grid != null && grid.TryNearestControlledEdge(playerX, playerZ, out x, out z);
-        }
-        return false;
+        TacticalSectorGrid grid = ReadFaction(factionId);
+        return grid != null && grid.TryNearestControlledEdge(playerX, playerZ, out x, out z);
     }
+
     private TacticalSectorGrid ReadFaction(int factionId)
     {
         int count = 0;
@@ -293,10 +290,5 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         sharedScanCount = 0;
         sharedScanStamp = -1f;
         TheaterFrame.Invalidate();
-    }
-    private void OnDestroy()
-    {
-        ResetForScene();
-        if (ReferenceEquals(Active, this)) Active = null;
     }
 }

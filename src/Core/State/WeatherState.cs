@@ -297,6 +297,7 @@ internal static class WeatherState
     {
         NuclearAftermath.Reset();
         CloudClearance.ClearAll();
+        NativeCloudsHeld = false;
         StormFlash = Vector4.zero;
         nuclearFlashGlobal = Vector3.zero;
         nuclearFlashYield = 0f;
@@ -307,18 +308,13 @@ internal static class WeatherState
 
     public static void ClearBindings()
     {
+        ResetForScene();
         environmentReader = null;
         sampleReader = null;
         canopyResolver = null;
         cameraExclusions.Clear();
         NativeOverride = null;
         ReducedFlashes = null;
-        StormFlash = Vector4.zero;
-        nuclearFlashGlobal = Vector3.zero;
-        nuclearFlashYield = 0f;
-        nuclearFlashAt = -100f;
-        Array.Clear(blastFlashes, 0, blastFlashes.Length);
-        blastWriteIndex = 0;
         MapClimate.Current = () => null;
         CloudVolume.Unbind();
     }

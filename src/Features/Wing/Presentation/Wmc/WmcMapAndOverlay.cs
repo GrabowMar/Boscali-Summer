@@ -45,7 +45,7 @@ internal static class WmcMap
             {
                 if (follow)
                 {
-                    if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null)
+                    if (BoscaliSummer.Core.Game.GameAccess.TryGetLiveLocalAircraft(out Aircraft ac, allowEjected: true))
                     {
                         GlobalPosition gp = ac.GlobalPosition();
                         CommandOverlayState.MapProjection.Focus(gp.x, gp.z);
@@ -75,17 +75,25 @@ internal static class WmcMap
 
 internal static class WmcMapProjection
 {
-    public static bool Relief => CommandOverlayState.MapProjection.IsActive;
-    public static int Revision => CommandOverlayState.MapProjection.IsActive ? CommandOverlayState.MapProjection.Revision : 0;
+    public static bool Relief => TacticalMapHost.TryRead(out TacticalMapViewport vp)
+        ? vp.ProjectionActive
+        : CommandOverlayState.MapProjection.IsActive;
+
+    public static int Revision => TacticalMapHost.TryRead(out TacticalMapViewport vp)
+        ? (vp.ProjectionActive ? vp.ProjectionRevision : 0)
+        : (CommandOverlayState.MapProjection.IsActive ? CommandOverlayState.MapProjection.Revision : 0);
 
     public static Vector3 At(DynamicMap map, Transform layer, float x, float z)
     {
+        if (TacticalMapHost.TryRead(out TacticalMapViewport vp) && vp.MapImage != null)
+        {
+            if (!vp.ProjectionActive || !vp.TryProject(x, z, out float px, out float py))
+                return new Vector3(x * vp.DisplayFactor, z * vp.DisplayFactor, 0f);
+            Vector3 local = layer.InverseTransformPoint(vp.MapImage.TransformPoint(new Vector3(px, py, 0f)));
+            return new Vector3(local.x, local.y, 0f);
+        }
         float f = map.mapDisplayFactor;
-        if (map.mapImage == null || !CommandOverlayState.MapProjection.IsActive || !CommandOverlayState.MapProjection.TryProject(x, z, out float px, out float py))
-            return new Vector3(x * f, z * f, 0f);
-        var image = (RectTransform)map.mapImage.transform;
-        Vector3 local = layer.InverseTransformPoint(image.TransformPoint(new Vector3(px, py, 0f)));
-        return new Vector3(local.x, local.y, 0f);
+        return new Vector3(x * f, z * f, 0f);
     }
 }
 
@@ -534,20 +542,18 @@ internal sealed class WmcMapOverlay
             node++;
         }
 
+        TacticalMapViewport ringVp = default;
+        bool haveRingVp = relief && TacticalMapHost.TryRead(out TacticalMapViewport rawVp) && rawVp.MapImage != null;
+        if (haveRingVp)
+            ringVp = rawVp.WithSurfaceMatrix(true, host.Vector.rectTransform.worldToLocalMatrix * rawVp.MapImage.localToWorldMatrix);
+
         for (int i = 0; i < rings.Count; i++)
         {
             Color color = ringColors[i]; color.a *= 0.8f; RouteRing g = rings[i];
             Rgba rgba = color.ToRgba();
-            if (relief)
+            if (haveRingVp)
             {
-                Vector3 prev = At(map, g.X + g.Radius, g.Z);
-                for (int k = 1; k <= RingSegments; k++)
-                {
-                    float a = k * 2f * Mathf.PI / RingSegments;
-                    Vector3 next = At(map, g.X + Mathf.Cos(a) * g.Radius, g.Z + Mathf.Sin(a) * g.Radius);
-                    AvStrokes.Line(b, prev.x, prev.y, next.x, next.y, LineWidth * inverse, rgba);
-                    prev = next;
-                }
+                ringVp.DrawWorldRing(b, g.X, g.Z, g.Radius, LineWidth * inverse, rgba, RingSegments);
                 continue;
             }
             Vector3 center = At(map, g.X, g.Z);

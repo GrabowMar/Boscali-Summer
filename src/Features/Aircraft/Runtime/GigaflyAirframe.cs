@@ -60,8 +60,7 @@ internal static class GigaflyTemplate
     private static void Build(AircraftDefinition donor)
     {
         holder = new GameObject("GigaflyTemplates");
-        holder.SetActive(false);
-        Object.DontDestroyOnLoad(holder);
+        holder.transform.SetParent(AirframePrefabBank.Root, false);
         GameObject prefab = Object.Instantiate(donor.unitPrefab, holder.transform);
         // Unit copies this name to the spawned root. The donor's engine display finds its IEngine by that name.
         prefab.name = donor.unitPrefab.name;
@@ -100,7 +99,7 @@ internal static class GigaflyTemplate
             {
                 if (Encyclopedia.Lookup != null && Encyclopedia.Lookup.TryGetValue(Key, out UnitDefinition unit) && unit == Definition)
                     Encyclopedia.Lookup.Remove(Key);
-                GigaflyArsenal.DropIndex(catalogue, Definition);
+                AirframePrefabBank.DropNetworkIndex(catalogue, (INetworkDefinition)Definition);
             }
             if (registeredManager != null && Definition.unitPrefab != null)
                 registeredManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());

@@ -15,6 +15,9 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 internal sealed class CameraViews : CameraBaseState
 {
     private const float LostHold = 2f, SpentHold = 2.5f, NextShotAfter = 1.5f, SeaClearance = 0.5f;
+    private static readonly RaycastHit[] NoseHits = new RaycastHit[32];
+    private static readonly List<Renderer> ScratchGlass = new List<Renderer>(8);
+    private static readonly List<Renderer> ScratchCanopyRenderers = new List<Renderer>(4);
 
     private CameraViewKind kind;
     private bool running;
@@ -92,7 +95,7 @@ internal sealed class CameraViews : CameraBaseState
         back = null;
         // The cockpit reads its pilot from the followed aircraft, so it is only given back to that one.
         if (cam.followingUnit != aircraft || !Flying(aircraft)) state = cam.followingUnit != null ? cam.orbitState : cam.freeState;
-        cam.SwitchState(state ?? cam.cockpitState);
+        cam.SwitchState(state != null ? state : cam.cockpitState);
     }
 
     public void Reset()
@@ -162,7 +165,7 @@ internal sealed class CameraViews : CameraBaseState
     public override void ChangeState(CameraStateManager cam) => Exit();
 
     private static bool Flying(Aircraft a) =>
-        a != null && !a.disabled && !a.HasEjected() && a.cockpit != null && !a.cockpit.IsDetached() &&
+        GameAccess.IsLive(a) && a.cockpit != null && !a.cockpit.IsDetached() &&
         (a.pilots.Length == 0 || a.pilots[0] == null || !a.pilots[0].dead);
 
     private static Unit FirstTarget(Aircraft own)
@@ -172,7 +175,7 @@ internal sealed class CameraViews : CameraBaseState
         return first != null && !first.disabled ? first : null;
     }
 
-    private static bool Seen(Unit unit) => !GameManager.GetLocalHQ(out FactionHQ hq) || hq.IsTargetPositionAccurate(unit, 100f);
+    private static bool Seen(Unit unit) => !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq.IsTargetPositionAccurate(unit, 100f);
 
     private void Unhook()
     {
@@ -228,20 +231,39 @@ internal sealed class CameraViews : CameraBaseState
         const float Probe = 14f;
         // Where there is a canopy its drawn glass decides: most have no collider (the camera sat behind the helicopter's), and the
         // gunship's hull colliders put it past the flight deck, in the dark inside the nose.
-        var glass = new List<Renderer>();
+        ScratchGlass.Clear();
         foreach (Canopy canopy in AircraftParts.Find<Canopy>(aircraft))
-            if (canopy.ejectionTransform != null) glass.AddRange(canopy.ejectionTransform.GetComponentsInChildren<Renderer>());
+        {
+            if (canopy == null || canopy.ejectionTransform == null) continue;
+            ScratchCanopyRenderers.Clear();
+            canopy.ejectionTransform.GetComponentsInChildren(false, ScratchCanopyRenderers);
+            for (int i = 0; i < ScratchCanopyRenderers.Count; i++)
+            {
+                Renderer cr = ScratchCanopyRenderers[i];
+                if (cr != null) ScratchGlass.Add(cr);
+            }
+            ScratchCanopyRenderers.Clear();
+        }
         Quaternion rot = anchor.rotation * frameFix;
         for (int step = 0; step < CameraViewMath.PilotSteps; step++)
         {
             pilotDirection = CameraViewMath.PilotDirection(step, box.Eye.X).ToUnity();
             Vector3 along = rot * pilotDirection, far = eye + along * Probe;
             pilotHull = 0f;
-            if (glass.Count == 0)
-                foreach (RaycastHit hit in Physics.RaycastAll(far, -along, Probe, ~0, QueryTriggerInteraction.Ignore))
-                    if (AircraftParts.OwnerOf(hit.collider) == aircraft) pilotHull = Mathf.Max(pilotHull, Probe - hit.distance);
-            foreach (Renderer r in glass)
+            if (ScratchGlass.Count == 0)
             {
+                int hitCount = Physics.RaycastNonAlloc(far, -along, NoseHits, Probe, ~0, QueryTriggerInteraction.Ignore);
+                for (int h = 0; h < hitCount; h++)
+                {
+                    RaycastHit hit = NoseHits[h];
+                    if (AircraftParts.OwnerOf(hit.collider) == aircraft)
+                        pilotHull = Mathf.Max(pilotHull, Probe - hit.distance);
+                }
+                System.Array.Clear(NoseHits, 0, hitCount);
+            }
+            for (int i = 0; i < ScratchGlass.Count; i++)
+            {
+                Renderer r = ScratchGlass[i];
                 if (!(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
                 Transform t = r is SkinnedMeshRenderer skin && skin.rootBone != null ? skin.rootBone : r.transform;
                 // Cast back at the eye from far out: where the ray meets the box is where the glass ends.
@@ -249,8 +271,13 @@ internal sealed class CameraViews : CameraBaseState
                 if (r.localBounds.IntersectRay(ray, out float d))
                     pilotHull = Mathf.Max(pilotHull, Vector3.Dot(t.TransformPoint(ray.GetPoint(d)) - eye, along));
             }
-            if (pilotHull + 0.4f <= CameraViewMath.PilotFarthest) return;
+            if (pilotHull + 0.4f <= CameraViewMath.PilotFarthest)
+            {
+                ScratchGlass.Clear();
+                return;
+            }
         }
+        ScratchGlass.Clear();
     }
 
     private void Pose(CameraStateManager cam, float dt)
@@ -294,7 +321,7 @@ internal sealed class CameraViews : CameraBaseState
         }
         Vector3 from = spot.ToLocalPosition();
         float wanted = CameraViewMath.LensFov(box.Size, Vector3.Distance(from, aim));
-        lensFov = lensFov <= 0f ? wanted : Mathf.Lerp(lensFov, wanted, 1f - Mathf.Exp(-4f * dt));
+        lensFov = lensFov <= 0f ? wanted : Mathf.Lerp(lensFov, wanted, AvEase.DampFactor(4f, dt));
         Place(cam, from, Quaternion.LookRotation(aim - from, Vector3.up), lensFov, Vector3.zero);
     }
 
@@ -359,7 +386,7 @@ internal sealed class CameraViews : CameraBaseState
             fov = CameraViewMath.HoldBoth(at.ToVec3(), ownAt, theirsAt, fov);
         }
         // Eased as an offset from the target, so the camera never lags behind a fast one.
-        targetOffset = hasOffset ? Vector3.Lerp(targetOffset, at - theirs, 1f - Mathf.Exp(-5f * dt)) : at - theirs;
+        targetOffset = hasOffset ? Vector3.Lerp(targetOffset, at - theirs, AvEase.DampFactor(5f, dt)) : at - theirs;
         hasOffset = true;
         at = theirs + targetOffset;
         Vector3 look = CameraViewMath.Between(at.ToVec3(), ownAt, theirsAt, fov).ToUnity();
@@ -382,7 +409,7 @@ internal sealed class CameraViews : CameraBaseState
         Vector3 heading = velocity.sqrMagnitude > 25f ? velocity : weapon.transform.forward;
         ViewPose pose = CameraViewMath.Chase(position.ToVec3(), heading.ToVec3(), weapon.maxRadius, out Vec3 up);
         Vector3 offset = pose.Position.ToUnity() - position;
-        targetOffset = hasOffset ? Vector3.Lerp(targetOffset, offset, 1f - Mathf.Exp(-6f * dt)) : offset;
+        targetOffset = hasOffset ? Vector3.Lerp(targetOffset, offset, AvEase.DampFactor(6f, dt)) : offset;
         hasOffset = true;
         Vector3 at = position + targetOffset;
 

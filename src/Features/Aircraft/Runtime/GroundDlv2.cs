@@ -241,7 +241,7 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
         var at = new GameObject("RailVoice");
         at.transform.SetParent(parent, false);
         AudioSource source = at.AddComponent<AudioSource>();
-        source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(source, AudioMixerKind.Effects);
         source.spatialBlend = 1f;
         source.dopplerLevel = 0f;
         source.minDistance = near;

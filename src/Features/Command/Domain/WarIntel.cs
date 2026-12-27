@@ -76,8 +76,6 @@ internal readonly struct WarOffensiveRow
 // Callers in UI/map should pass WarState.ViewerSnapshot so FOW is enforced on host and clients alike.
 internal static class WarIntel
 {
-    public static WarSnapshotView ReadViewerSnapshot() => WarState.ViewerSnapshot;
-
     // The opposing side is whoever holds the most zones that are not ours.
     public static byte EnemyOf(in WarSnapshotView snap, byte side)
     {

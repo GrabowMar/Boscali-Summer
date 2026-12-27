@@ -92,7 +92,21 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     /// that reaches a client that is still loading and is lost with the loading scene.
     /// </summary>
     public event Action<INetworkPlayer> ClientAuthenticated;
+
+    /// <summary>A previously authenticated remote player disconnected from the server.</summary>
+    public event Action<INetworkPlayer> PeerDisconnected;
+
+    private struct ScheduledReplay
+    {
+        public INetworkPlayer Peer;
+        public Action<INetworkPlayer> Send;
+        public float DueAt;
+    }
+
     private readonly List<INetworkPlayer> joining = new List<INetworkPlayer>();
+    private readonly HashSet<INetworkPlayer> connectedPeers = new HashSet<INetworkPlayer>();
+    private readonly List<INetworkPlayer> droppedPeers = new List<INetworkPlayer>();
+    private readonly List<ScheduledReplay> scheduledReplays = new List<ScheduledReplay>(8);
 
     /// <summary>Joined players whose Boscali Summer said hello: mod messages may be sent to them unprompted.</summary>
     public readonly HashSet<INetworkPlayer> Modded = new HashSet<INetworkPlayer>();
@@ -100,7 +114,11 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
 
     internal void MarkModded(INetworkPlayer peer)
     {
-        if (peer != null && Modded.Add(peer)) Notify(ModdedPeerHello, peer, "hello");
+        if (peer != null && peer.IsConnected && Modded.Add(peer))
+        {
+            connectedPeers.Add(peer);
+            Notify(ModdedPeerHello, peer, "hello");
+        }
     }
     public static event Action<bool> ServerStateChanged;
     public static event Action<bool> ClientStateChanged;
@@ -118,9 +136,13 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         bindings.Clear();
         ClientAuthenticated = null;
         PeerAuthenticated = null;
+        PeerDisconnected = null;
         ModdedPeerHello = null;
         Modded.Clear();
         joining.Clear();
+        connectedPeers.Clear();
+        droppedPeers.Clear();
+        scheduledReplays.Clear();
         nextPoll = 0f;
         if (Live == this || Live == null)
         {
@@ -136,6 +158,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         // A map load keeps the connection. Listeners hear false/true only for a side whose handler changed or
         // stopped: raising it on every load wiped per-connection state the host sends once, at authentication
         // (the Wing hello, OPS and landing-zone join snapshots).
+        scheduledReplays.Clear();
         rebindServer = currentServerHandler;
         rebindClient = currentClientHandler;
         DetachAll(notify: false);
@@ -155,10 +178,15 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     private void Update()
     {
         if (destroyed) return;
-        if (Time.unscaledTime < nextPoll && !HasReadyJoiner()) return;
-        nextPoll = Time.unscaledTime + 0.5f;
-        Poll();
-        if (joining.Count > 0) RaiseLoadedJoiners();
+        float now = Time.unscaledTime;
+        bool duePoll = now >= nextPoll || HasReadyJoiner();
+        if (duePoll)
+        {
+            nextPoll = now + 0.5f;
+            Poll();
+            if (joining.Count > 0) RaiseLoadedJoiners();
+        }
+        if (scheduledReplays.Count > 0) DrainScheduledReplays(now);
     }
 
     // Both targeted join replies and routine scene broadcasts need the same gate.
@@ -247,6 +275,74 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         if (CanSendToServer(client)) client.Player.Send(message);
     }
 
+    public void ScheduleJoinReplay(
+        INetworkPlayer peer,
+        Action<INetworkPlayer> send,
+        float firstDelayS = 3f,
+        float secondDelayS = 9f)
+    {
+        if (destroyed || peer == null || send == null || !GameAccess.IsServer()) return;
+        if (!peer.IsConnected || !peer.IsAuthenticated) return;
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        if (client != null && ReferenceEquals(peer, client.Player)) return;
+
+        float now = Time.unscaledTime;
+        if (firstDelayS > 0f)
+            scheduledReplays.Add(new ScheduledReplay { Peer = peer, Send = send, DueAt = now + firstDelayS });
+        if (secondDelayS > 0f)
+            scheduledReplays.Add(new ScheduledReplay { Peer = peer, Send = send, DueAt = now + secondDelayS });
+    }
+
+    public void ScheduleJoinReplay(
+        INetworkPlayer peer,
+        Action<INetworkPlayer> send,
+        ReadOnlySpan<float> delaysFromNowS)
+    {
+        if (destroyed || peer == null || send == null || delaysFromNowS.Length == 0 || !GameAccess.IsServer()) return;
+        if (!peer.IsConnected || !peer.IsAuthenticated) return;
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = network != null ? network.Client : null;
+        if (client != null && ReferenceEquals(peer, client.Player)) return;
+
+        float now = Time.unscaledTime;
+        for (int i = 0; i < delaysFromNowS.Length; i++)
+        {
+            float delay = delaysFromNowS[i];
+            if (delay > 0f)
+                scheduledReplays.Add(new ScheduledReplay { Peer = peer, Send = send, DueAt = now + delay });
+        }
+    }
+
+    private void CancelScheduledReplays(INetworkPlayer peer)
+    {
+        for (int i = scheduledReplays.Count - 1; i >= 0; i--)
+            if (ReferenceEquals(scheduledReplays[i].Peer, peer))
+                scheduledReplays.RemoveAt(i);
+    }
+
+    private void DrainScheduledReplays(float now)
+    {
+        if (!GameAccess.IsServer())
+        {
+            scheduledReplays.Clear();
+            return;
+        }
+        for (int i = scheduledReplays.Count - 1; i >= 0 && !destroyed; i--)
+        {
+            ScheduledReplay item = scheduledReplays[i];
+            if (item.Peer == null || !item.Peer.IsConnected || !item.Peer.IsAuthenticated)
+            {
+                scheduledReplays.RemoveAt(i);
+                continue;
+            }
+            if (now < item.DueAt) continue;
+            scheduledReplays.RemoveAt(i);
+            try { item.Send(item.Peer); }
+            catch (Exception ex) { PatchGuard.Report("NetHub.JoinReplay", ex); }
+        }
+    }
+
     internal void Poll()
     {
         if (destroyed) return;
@@ -296,6 +392,9 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
                 {
                     joining.Clear();
                     Modded.Clear();
+                    connectedPeers.Clear();
+                    droppedPeers.Clear();
+                    scheduledReplays.Clear();
                 }
                 if (hadServer && nextServer != null)
                 {
@@ -314,6 +413,9 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             }
             if (destroyed) return;
         }
+
+        if (serverActive && (connectedPeers.Count > 0 || Modded.Count > 0))
+            PruneDisconnectedPeers();
 
         MessageHandler nextClient = client != null ? client.MessageHandler : null;
         if (!ReferenceEquals(nextClient, currentClientHandler))
@@ -347,6 +449,28 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         }
     }
 
+    private void PruneDisconnectedPeers()
+    {
+        droppedPeers.Clear();
+        foreach (INetworkPlayer peer in connectedPeers)
+            if (peer == null || !peer.IsConnected || !peer.IsAuthenticated) droppedPeers.Add(peer);
+        foreach (INetworkPlayer peer in Modded)
+            if ((peer == null || !peer.IsConnected || !peer.IsAuthenticated) && !droppedPeers.Contains(peer))
+                droppedPeers.Add(peer);
+        if (droppedPeers.Count == 0) return;
+
+        for (int i = 0; i < droppedPeers.Count && !destroyed; i++)
+        {
+            INetworkPlayer peer = droppedPeers[i];
+            connectedPeers.Remove(peer);
+            Modded.Remove(peer);
+            joining.Remove(peer);
+            CancelScheduledReplays(peer);
+            if (peer != null) Notify(PeerDisconnected, peer, "disconnect");
+        }
+        droppedPeers.Clear();
+    }
+
     // Runs inside Mirage's Connect(): a throw here would abort the join.
     private void OnClientStarted()
     {
@@ -358,6 +482,7 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     {
         if (player == null || player.IsHost || !player.IsConnected || !player.IsAuthenticated ||
             joining.Contains(player)) return;
+        connectedPeers.Add(player);
         joining.Add(player);
         Notify(PeerAuthenticated, player, "authentication");
     }
@@ -371,7 +496,12 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             bool connected = player != null && player.IsConnected && player.IsAuthenticated;
             if (connected && !SceneReady(player)) continue;
             joining.RemoveAt(i);
-            if (!connected) continue;
+            if (!connected)
+            {
+                if (player != null && (connectedPeers.Remove(player) | Modded.Remove(player)))
+                    Notify(PeerDisconnected, player, "disconnect");
+                continue;
+            }
             Notify(ClientAuthenticated, player, "join");
             if (destroyed || joining.Count < i) return;
         }

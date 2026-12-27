@@ -206,7 +206,7 @@ internal struct OpsBaseOrderMessage
     public float Z;
 }
 
-internal sealed class OpsNet : MonoBehaviour, ISceneService
+internal sealed class OpsNet : ISceneService
 {
     public const byte ProtocolVersion = 13;
     private const int MaxLaunches = 16;
@@ -230,11 +230,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
-        StopAllCoroutines();
         callThrottle.Clear();
     }
-
-    private void OnDestroy() => ResetForScene();
 
     internal void OnClientState(bool active)
     {
@@ -242,19 +239,27 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             owner.ClearRemoteState();
     }
 
+    internal void OnServerState(bool active)
+    {
+        if (!active) callThrottle.Clear();
+    }
+
+    internal void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        callThrottle.Remove(NetChannels.PeerKey(peer));
+        if (peer.TryGetPlayer<Player>(out Player p) && p != null)
+        {
+            ulong id = PlayerIdentity.Of(p);
+            if (id != PlayerIdentity.None) callThrottle.Remove(id);
+        }
+    }
+
     internal void OnServerAuthenticated(INetworkPlayer player)
     {
         if (!GameAccess.IsServer() || player == null || player.IsHost || owner == null) return;
         SendSnapshotTo(player);
-        StartCoroutine(SendLateJoinSnapshot(player));
-    }
-
-    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
-    {
-        yield return new WaitForSecondsRealtime(2.0f);
-        SendSnapshotTo(player);
-        yield return new WaitForSecondsRealtime(6.0f);
-        SendSnapshotTo(player);
+        NetHub.Live?.ScheduleJoinReplay(player, SendSnapshotTo, 2.0f, 8.0f);
     }
 
     internal void SendSnapshotTo(INetworkPlayer player)
@@ -364,12 +369,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (msg.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return;
-        if (!sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+        if (msg.Protocol != ProtocolVersion || !NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
 
         float now = Time.unscaledTime;
         callThrottle.Prune(now);
-        if (!callThrottle.Allow(PlayerIdentity.Of(player), now, CallIntervalSeconds))
+        if (!callThrottle.Allow(NetChannels.SenderKey(sender, player), now, CallIntervalSeconds))
         {
             SendReply(sender, false, "OPS rate-limited. Wait a moment");
             return;
@@ -410,7 +414,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         for (int i = 0; i < players.Count; i++)
         {
             if (!TryGetPeerSide(players[i], out byte side) || side == 0 || !to(side)) continue;
-            if (told != PlayerIdentity.None && players[i].TryGetPlayer<Player>(out Player p) && PlayerIdentity.Of(p) == told) continue;
+            if (told != PlayerIdentity.None && players[i].TryGetPlayer<Player>(out Player p) && p != null && PlayerIdentity.Of(p) == told) continue;
             SendReply(players[i], chime, msg, tone);
         }
     }
@@ -418,13 +422,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     internal void ReceiveBaseOrder(INetworkPlayer sender, OpsBaseOrderMessage msg)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
-        if (msg.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return;
-        if (!sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+        if (msg.Protocol != ProtocolVersion || !NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
 
         float now = Time.unscaledTime;
         callThrottle.Prune(now);
-        ulong id = PlayerIdentity.Of(player);
-        if (!callThrottle.Allow(id, now, CallIntervalSeconds))
+        if (!callThrottle.Allow(NetChannels.SenderKey(sender, player), now, CallIntervalSeconds))
         {
             SendReply(sender, false, "OPS rate-limited. Wait a moment");
             return;
@@ -442,7 +444,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             return;
         }
 
-        bool accepted = owner.BaseOrderServer(playerSide, id, player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard),
+        ulong id = PlayerIdentity.Of(player);
+        string displayName = NetText.Clip(player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard), MaxNameLength);
+        bool accepted = owner.BaseOrderServer(playerSide, id, displayName,
             msg.Order, msg.Module, msg.X, msg.Z, out string sentence);
         SendReply(sender, accepted, sentence);
     }
@@ -688,8 +692,6 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
 
     private static byte Level(byte v) => Math.Min(v, OpsDoctrine.MaxLevel);
 
-    private static float Finite(float v) => float.IsFinite(v) ? v : 0f;
-
     internal static OpsSnapshotMessage ReadSnapshot(NetworkReader r)
     {
         byte protocol = r.ReadByte();
@@ -726,9 +728,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             float phaseUntil = r.ReadSingle();
             WarOpsActionId action = (WarOpsActionId)r.ReadByte();
             byte mode = r.ReadByte();
-            float activeFrom = Finite(r.ReadSingle());
-            float targetRadius = Finite(r.ReadSingle());
-            float effectAt = Finite(r.ReadSingle());
+            float activeFrom = FiniteOrZero(r.ReadSingle());
+            float targetRadius = FiniteOrZero(r.ReadSingle());
+            float effectAt = FiniteOrZero(r.ReadSingle());
             uint targetUnit = r.ReadPackedUInt32();
             sites[i] = new WarOpsSiteView(
                 id,
@@ -736,21 +738,21 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 kind <= (byte)WarOpsSiteKind.SofCamp ? (WarOpsSiteKind)kind : WarOpsSiteKind.EwTruck,
                 fam <= (byte)WarOpsFamily.Sof ? (WarOpsFamily)fam : WarOpsFamily.Cyber,
                 zoneId,
-                float.IsFinite(x) ? x : 0f,
-                float.IsFinite(z) ? z : 0f,
+                FiniteOrZero(x),
+                FiniteOrZero(z),
                 float.IsFinite(hp) ? Math.Clamp(hp, 0f, 1f) : 0f,
                 alive,
                 label,
-                float.IsFinite(activeUntil) ? activeUntil : 0f,
-                float.IsFinite(cooldownUntil) ? cooldownUntil : 0f,
-                float.IsFinite(rebuildAt) ? rebuildAt : 0f,
+                FiniteOrZero(activeUntil),
+                FiniteOrZero(cooldownUntil),
+                FiniteOrZero(rebuildAt),
                 rebuildPriority,
-                float.IsFinite(tx) ? tx : 0f,
-                float.IsFinite(tz) ? tz : 0f,
+                FiniteOrZero(tx),
+                FiniteOrZero(tz),
                 stage <= 3 ? stage : (byte)0,
                 Math.Min(tier, (byte)3),
                 phase <= WarOpsSiteView.PhaseMoving ? phase : WarOpsSiteView.PhaseReady,
-                Finite(phaseUntil), action, OpsOrders.Valid(action, mode) ? mode : (byte)0, activeFrom,
+                FiniteOrZero(phaseUntil), action, OpsOrders.Valid(action, mode) ? mode : (byte)0, activeFrom,
                 targetRadius, effectAt, targetUnit);
         }
 
@@ -769,10 +771,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             {
                 JammerSide = side,
                 ZoneId = zoneId,
-                X = float.IsFinite(x) ? x : 0f,
-                Z = float.IsFinite(z) ? z : 0f,
+                X = FiniteOrZero(x),
+                Z = FiniteOrZero(z),
                 RadiusM = float.IsFinite(rad) ? Math.Max(0f, rad) : 5000f,
-                UntilGameTime = float.IsFinite(until) ? until : 0f,
+                UntilGameTime = FiniteOrZero(until),
             };
         }
 
@@ -788,8 +790,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         for (int i = 0; i < lc; i++)
             launches[i] = new OpsLaunchWire
             {
-                Side = r.ReadByte(), X = Finite(r.ReadSingle()), Z = Finite(r.ReadSingle()),
-                Start = Finite(r.ReadSingle()), End = Finite(r.ReadSingle()),
+                Side = r.ReadByte(), X = FiniteOrZero(r.ReadSingle()), Z = FiniteOrZero(r.ReadSingle()),
+                Start = FiniteOrZero(r.ReadSingle()), End = FiniteOrZero(r.ReadSingle()),
             };
 
         int satC = r.ReadByte();
@@ -800,14 +802,14 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             {
                 Side = r.ReadByte(),
                 Tier = Math.Min(r.ReadByte(), OpsDoctrine.MaxLevel),
-                StationX = Finite(r.ReadSingle()),
-                StationZ = Finite(r.ReadSingle()),
-                BurnFromX = Finite(r.ReadSingle()),
-                BurnFromZ = Finite(r.ReadSingle()),
-                BurnStart = Finite(r.ReadSingle()),
-                BurnEnd = Finite(r.ReadSingle()),
-                BurnCooldownUntil = Finite(r.ReadSingle()),
-                DazzledUntil = Finite(r.ReadSingle()),
+                StationX = FiniteOrZero(r.ReadSingle()),
+                StationZ = FiniteOrZero(r.ReadSingle()),
+                BurnFromX = FiniteOrZero(r.ReadSingle()),
+                BurnFromZ = FiniteOrZero(r.ReadSingle()),
+                BurnStart = FiniteOrZero(r.ReadSingle()),
+                BurnEnd = FiniteOrZero(r.ReadSingle()),
+                BurnCooldownUntil = FiniteOrZero(r.ReadSingle()),
+                DazzledUntil = FiniteOrZero(r.ReadSingle()),
             };
 
         int ledC = r.ReadByte();
@@ -816,10 +818,10 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         for (int i = 0; i < ledC; i++)
         {
             ulong owner = r.ReadUInt64();
-            float balance = MathF.Max(0f, Finite(r.ReadSingle()));
-            float cap = MathF.Max(0f, Finite(r.ReadSingle()));
-            float rankPerMin = MathF.Max(0f, Finite(r.ReadSingle()));
-            float fobPerMin = MathF.Max(0f, Finite(r.ReadSingle()));
+            float balance = MathF.Max(0f, FiniteOrZero(r.ReadSingle()));
+            float cap = MathF.Max(0f, FiniteOrZero(r.ReadSingle()));
+            float rankPerMin = MathF.Max(0f, FiniteOrZero(r.ReadSingle()));
+            float fobPerMin = MathF.Max(0f, FiniteOrZero(r.ReadSingle()));
             byte rank = Math.Min(r.ReadByte(), (byte)OpsEconomy.MaxRank);
             ledgers[i] = new OpsLedgerWire(owner, balance, cap, rankPerMin, fobPerMin, rank);
         }

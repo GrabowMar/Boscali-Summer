@@ -1,28 +1,29 @@
 using System;
 using System.Collections.Generic;
+using CoreRoadGraphCsr = BoscaliSummer.Core.Ai.Flight.Ground.RoadGraphCsr;
+using CoreRoadGraphPathfinder = BoscaliSummer.Core.Ai.Flight.Ground.RoadGraphPathfinder;
 
 namespace BoscaliSummer.Features.Theater.Domain.TheaterOps;
 
 /// <summary>
-/// Immutable flat Compressed Sparse Row (CSR) road graph snapshot built once per RoadNetwork.
-/// Pure C# (no Unity/Mirage types) so offline unit tests execute directly against shipping logic.
+/// Thin Theater domain adapter over <see cref="BoscaliSummer.Core.Ai.Flight.Ground.RoadGraphCsr"/>
+/// preserving offline test compatibility while eliminating duplicated CSR/island graph machinery.
 /// </summary>
 internal sealed class RoadGraphCsr
 {
-    public readonly int NodeCount;
-    public readonly int EdgeCount;
-    public readonly float[] X;
-    public readonly float[] Y;
-    public readonly float[] Z;
-    public readonly int[] EdgeOffset;
-    public readonly int[] EdgeTo;
-    public readonly float[] EdgeLength;
-    public readonly bool AdmissibleHeuristic;
-    /// <summary>Which island of joined roads each node is on; null when some road does not also lead back, so that being on
-    /// the same island would not mean there is a route.</summary>
-    public readonly int[] Island;
-    /// <summary>Each island's nodes, in index order.</summary>
-    public readonly int[][] IslandNodes;
+    internal readonly CoreRoadGraphCsr Core;
+
+    public int NodeCount => Core.NodeCount;
+    public int EdgeCount => Core.EdgeCount;
+    public float[] X => Core.X;
+    public float[] Y => Core.Y;
+    public float[] Z => Core.Z;
+    public int[] EdgeOffset => Core.EdgeOffset;
+    public int[] EdgeTo => Core.EdgeTo;
+    public float[] EdgeLength => Core.EdgeLength;
+    public bool AdmissibleHeuristic => Core.AdmissibleHeuristic;
+    public int[] Island => Core.Island;
+    public int[][] IslandNodes => Core.IslandNodes;
 
     public RoadGraphCsr(
         int nodeCount,
@@ -34,66 +35,7 @@ internal sealed class RoadGraphCsr
         float[] edgeLength,
         bool admissibleHeuristic)
     {
-        NodeCount = Math.Max(0, nodeCount);
-        X = x ?? Array.Empty<float>();
-        Y = y ?? Array.Empty<float>();
-        Z = z ?? Array.Empty<float>();
-        EdgeOffset = edgeOffset ?? Array.Empty<int>();
-        EdgeTo = edgeTo ?? Array.Empty<int>();
-        EdgeLength = edgeLength ?? Array.Empty<float>();
-        EdgeCount = EdgeTo.Length;
-        AdmissibleHeuristic = admissibleHeuristic;
-        Island = FindIslands(out IslandNodes);
-    }
-
-    // The same edges FindPath follows.
-    private bool Usable(int edge) =>
-        (uint)EdgeTo[edge] < (uint)NodeCount && EdgeLength[edge] >= 0f && float.IsFinite(EdgeLength[edge]);
-
-    private bool Leads(int from, int to)
-    {
-        for (int e = EdgeOffset[from]; e < EdgeOffset[from + 1]; e++)
-            if (EdgeTo[e] == to && Usable(e)) return true;
-        return false;
-    }
-
-    private int[] FindIslands(out int[][] nodes)
-    {
-        nodes = null;
-        if (EdgeOffset.Length <= NodeCount) return null;
-        for (int u = 0; u < NodeCount; u++)
-            for (int e = EdgeOffset[u]; e < EdgeOffset[u + 1]; e++)
-                if (Usable(e) && !Leads(EdgeTo[e], u)) return null;
-
-        var island = new int[NodeCount];
-        for (int i = 0; i < NodeCount; i++) island[i] = -1;
-        var open = new Stack<int>();
-        var sizes = new List<int>();
-        for (int first = 0; first < NodeCount; first++)
-        {
-            if (island[first] >= 0) continue;
-            int size = 0;
-            island[first] = sizes.Count;
-            open.Push(first);
-            while (open.Count > 0)
-            {
-                int u = open.Pop();
-                size++;
-                for (int e = EdgeOffset[u]; e < EdgeOffset[u + 1]; e++)
-                {
-                    if (!Usable(e) || island[EdgeTo[e]] >= 0) continue;
-                    island[EdgeTo[e]] = sizes.Count;
-                    open.Push(EdgeTo[e]);
-                }
-            }
-            sizes.Add(size);
-        }
-
-        nodes = new int[sizes.Count][];
-        for (int i = 0; i < nodes.Length; i++) nodes[i] = new int[sizes[i]];
-        var filled = new int[sizes.Count];
-        for (int u = 0; u < NodeCount; u++) nodes[island[u]][filled[island[u]]++] = u;
-        return island;
+        Core = new CoreRoadGraphCsr(nodeCount, x, y, z, edgeOffset, edgeTo, edgeLength, admissibleHeuristic);
     }
 
     public static bool ComputeAdmissible(
@@ -103,309 +45,32 @@ internal sealed class RoadGraphCsr
         float[] z,
         int[] edgeOffset,
         int[] edgeTo,
-        float[] edgeLength)
-    {
-        if (nodeCount <= 0 || edgeOffset == null || edgeOffset.Length < nodeCount + 1)
-            return false;
-
-        for (int u = 0; u < nodeCount; u++)
-        {
-            int start = edgeOffset[u];
-            int end = edgeOffset[u + 1];
-            float ux = x[u];
-            float uy = y[u];
-            float uz = z[u];
-            for (int e = start; e < end; e++)
-            {
-                int v = edgeTo[e];
-                if (v < 0 || v >= nodeCount) continue;
-                float len = edgeLength[e];
-                if (!float.IsFinite(len) || len < 0f) return false;
-                float dx = x[v] - ux;
-                float dy = y[v] - uy;
-                float dz = z[v] - uz;
-                float straightSq = dx * dx + dy * dy + dz * dz;
-                // Allow tiny floating-point tolerance (0.5%) so valid straight roads use A*
-                if (len * len * 1.01f + 0.01f < straightSq)
-                    return false;
-            }
-        }
-        return true;
-    }
+        float[] edgeLength) =>
+        CoreRoadGraphCsr.ComputeAdmissible(nodeCount, x, y, z, edgeOffset, edgeTo, edgeLength);
 }
 
 /// <summary>
-/// Zero-allocation indexed binary-heap A* solver with generation-stamped scratch arrays.
-/// Replaces vanilla RoadPathfinder.TryPathfind's O(V^2 log V) sort-inside-while Dijkstra loop.
-/// Falls back seamlessly to exact binary-heap Dijkstra when a graph has non-Euclidean shortcut edges.
+/// Thin Theater domain adapter over <see cref="BoscaliSummer.Core.Ai.Flight.Ground.RoadGraphPathfinder"/>.
 /// </summary>
 internal sealed class RoadPathfinderAStar
 {
-    private int capacity;
-    private int generation;
-    private int[] seenGen = Array.Empty<int>();
-    private int[] closedGen = Array.Empty<int>();
-    private float[] gScore = Array.Empty<float>();
-    private int[] parent = Array.Empty<int>();
-    private int[] heapPos = Array.Empty<int>();
-    private int[] heapNode = Array.Empty<int>();
-    private float[] heapF = Array.Empty<float>();
-    private int heapCount;
+    private readonly CoreRoadGraphPathfinder inner = new CoreRoadGraphPathfinder();
 
-    public int Capacity => capacity;
-    public int Generation => generation;
+    public int Capacity => inner.Capacity;
+    public int Generation => inner.Generation;
 
-    public void EnsureCapacity(int nodeCount)
-    {
-        if (nodeCount <= capacity) return;
-        int next = capacity > 0 ? capacity : 64;
-        while (next < nodeCount) next *= 2;
-        capacity = next;
-        seenGen = new int[capacity];
-        closedGen = new int[capacity];
-        gScore = new float[capacity];
-        parent = new int[capacity];
-        heapPos = new int[capacity];
-        heapNode = new int[capacity];
-        heapF = new float[capacity];
-        generation = 0;
-    }
+    public void EnsureCapacity(int nodeCount) => inner.EnsureCapacity(nodeCount);
 
-    /// <summary>
-    /// For testing generation rollover without running 2 billion queries.
-    /// </summary>
-    internal void SetGenerationForTest(int value) => generation = value;
+    internal void SetGenerationForTest(int value) => inner.SetGenerationForTest(value);
 
-    public bool FindPath(RoadGraphCsr graph, int startIdx, int goalIdx, List<int> pathIndices)
-    {
-        if (pathIndices == null) return false;
-        pathIndices.Clear();
-        if (graph == null || graph.NodeCount <= 0) return false;
-        if ((uint)startIdx >= (uint)graph.NodeCount || (uint)goalIdx >= (uint)graph.NodeCount)
-            return false;
+    public bool FindPath(RoadGraphCsr graph, int startIdx, int goalIdx, List<int> pathIndices) =>
+        inner.FindPath(graph != null ? graph.Core : null, startIdx, goalIdx, pathIndices);
 
-        if (startIdx == goalIdx)
-        {
-            pathIndices.Add(startIdx);
-            return true;
-        }
+    public int NearestReached(RoadGraphCsr graph, int toIdx) =>
+        inner.NearestReached(graph.Core, toIdx);
 
-        EnsureCapacity(graph.NodeCount);
-        if (generation == int.MaxValue)
-        {
-            Array.Clear(seenGen, 0, capacity);
-            Array.Clear(closedGen, 0, capacity);
-            generation = 0;
-        }
-        int gen = ++generation;
-        heapCount = 0;
-
-        float[] gx = graph.X;
-        float[] gy = graph.Y;
-        float[] gz = graph.Z;
-        int[] offsets = graph.EdgeOffset;
-        int[] edgesTo = graph.EdgeTo;
-        float[] edgeLens = graph.EdgeLength;
-        bool useHeuristic = graph.AdmissibleHeuristic;
-        float goalX = gx[goalIdx];
-        float goalY = gy[goalIdx];
-        float goalZ = gz[goalIdx];
-
-        seenGen[startIdx] = gen;
-        gScore[startIdx] = 0f;
-        parent[startIdx] = -1;
-        heapPos[startIdx] = -1;
-        float startH = useHeuristic ? Heuristic(gx[startIdx], gy[startIdx], gz[startIdx], goalX, goalY, goalZ) : 0f;
-        HeapPush(startIdx, startH);
-
-        bool found = false;
-        while (heapCount > 0)
-        {
-            int current = HeapPopMin();
-            if (current == goalIdx)
-            {
-                found = true;
-                break;
-            }
-
-            closedGen[current] = gen;
-            float currentG = gScore[current];
-            int eStart = offsets[current];
-            int eEnd = offsets[current + 1];
-
-            for (int e = eStart; e < eEnd; e++)
-            {
-                int neighbor = edgesTo[e];
-                if ((uint)neighbor >= (uint)graph.NodeCount) continue;
-                if (closedGen[neighbor] == gen) continue;
-
-                float edgeLen = edgeLens[e];
-                if (edgeLen < 0f || !float.IsFinite(edgeLen)) continue;
-                float tentativeG = currentG + edgeLen;
-
-                if (seenGen[neighbor] != gen)
-                {
-                    seenGen[neighbor] = gen;
-                    gScore[neighbor] = tentativeG;
-                    parent[neighbor] = current;
-                    heapPos[neighbor] = -1;
-                    float h = useHeuristic
-                        ? Heuristic(gx[neighbor], gy[neighbor], gz[neighbor], goalX, goalY, goalZ)
-                        : 0f;
-                    HeapPush(neighbor, tentativeG + h);
-                }
-                else if (tentativeG < gScore[neighbor])
-                {
-                    gScore[neighbor] = tentativeG;
-                    parent[neighbor] = current;
-                    float h = useHeuristic
-                        ? Heuristic(gx[neighbor], gy[neighbor], gz[neighbor], goalX, goalY, goalZ)
-                        : 0f;
-                    int pos = heapPos[neighbor];
-                    if (pos >= 0)
-                        HeapDecreaseKey(pos, tentativeG + h);
-                    else
-                        HeapPush(neighbor, tentativeG + h);
-                }
-            }
-        }
-
-        if (!found) return false;
-
-        int walk = goalIdx;
-        int guard = graph.NodeCount + 1;
-        while (walk >= 0 && guard-- > 0)
-        {
-            pathIndices.Add(walk);
-            walk = parent[walk];
-        }
-        if (walk >= 0)
-        {
-            pathIndices.Clear();
-            return false;
-        }
-        pathIndices.Reverse();
-        return true;
-    }
-
-    /// <summary>After a search that found no way: the node nearest to this one among all that can be reached from its start.</summary>
-    public int NearestReached(RoadGraphCsr graph, int toIdx)
-    {
-        int nearest = -1;
-        float best = float.MaxValue;
-        for (int i = 0; i < graph.NodeCount; i++)
-        {
-            if (closedGen[i] != generation) continue;
-            float d = Heuristic(graph.X[i], graph.Y[i], graph.Z[i], graph.X[toIdx], graph.Y[toIdx], graph.Z[toIdx]);
-            if (d >= best) continue;
-            best = d;
-            nearest = i;
-        }
-        return nearest;
-    }
-
-    /// <summary>The node of an island nearest to this one: what <see cref="NearestReached"/> says after a search from that
-    /// island has found no way, without running the search.</summary>
-    public static int Nearest(RoadGraphCsr graph, int[] nodes, int toIdx)
-    {
-        int nearest = -1;
-        float best = float.MaxValue;
-        foreach (int i in nodes)
-        {
-            float d = Heuristic(graph.X[i], graph.Y[i], graph.Z[i], graph.X[toIdx], graph.Y[toIdx], graph.Z[toIdx]);
-            if (d >= best) continue;
-            best = d;
-            nearest = i;
-        }
-        return nearest;
-    }
-
-    private static float Heuristic(float x, float y, float z, float gx, float gy, float gz)
-    {
-        float dx = gx - x;
-        float dy = gy - y;
-        float dz = gz - z;
-        return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-    }
-
-    private void HeapPush(int node, float f)
-    {
-        int i = heapCount++;
-        heapNode[i] = node;
-        heapF[i] = f;
-        heapPos[node] = i;
-        SiftUp(i);
-    }
-
-    private void HeapDecreaseKey(int index, float newF)
-    {
-        heapF[index] = newF;
-        SiftUp(index);
-    }
-
-    private int HeapPopMin()
-    {
-        int topNode = heapNode[0];
-        heapPos[topNode] = -1;
-        heapCount--;
-        if (heapCount > 0)
-        {
-            int lastNode = heapNode[heapCount];
-            float lastF = heapF[heapCount];
-            heapNode[0] = lastNode;
-            heapF[0] = lastF;
-            heapPos[lastNode] = 0;
-            SiftDown(0);
-        }
-        return topNode;
-    }
-
-    private void SiftUp(int i)
-    {
-        int node = heapNode[i];
-        float f = heapF[i];
-        while (i > 0)
-        {
-            int p = (i - 1) >> 1;
-            if (heapF[p] <= f) break;
-            int pNode = heapNode[p];
-            heapNode[i] = pNode;
-            heapF[i] = heapF[p];
-            heapPos[pNode] = i;
-            i = p;
-        }
-        heapNode[i] = node;
-        heapF[i] = f;
-        heapPos[node] = i;
-    }
-
-    private void SiftDown(int i)
-    {
-        int node = heapNode[i];
-        float f = heapF[i];
-        int half = heapCount >> 1;
-        while (i < half)
-        {
-            int left = (i << 1) + 1;
-            int right = left + 1;
-            int smallest = left;
-            float smallestF = heapF[left];
-            if (right < heapCount && heapF[right] < smallestF)
-            {
-                smallest = right;
-                smallestF = heapF[right];
-            }
-            if (f <= smallestF) break;
-            int sNode = heapNode[smallest];
-            heapNode[i] = sNode;
-            heapF[i] = smallestF;
-            heapPos[sNode] = i;
-            i = smallest;
-        }
-        heapNode[i] = node;
-        heapF[i] = f;
-        heapPos[node] = i;
-    }
+    public static int Nearest(RoadGraphCsr graph, int[] nodes, int toIdx) =>
+        CoreRoadGraphPathfinder.Nearest(graph.Core, nodes, toIdx);
 }
 
 /// <summary>

@@ -11,7 +11,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 internal static class MapUiAccess
 {
-    public static bool MfdAvailable => GameAccess.MfdAvailable;
     public static List<Button> GetLeftButtons(VirtualMFD mfd) => GameAccess.GetLeftMfdButtons(mfd);
     public static List<Button> GetRightButtons(VirtualMFD mfd) => GameAccess.GetRightMfdButtons(mfd);
     public static List<MFDScreen> GetLeftScreens(VirtualMFD mfd) => GameAccess.GetLeftMfdScreens(mfd);
@@ -28,15 +27,6 @@ internal static class MapUiAccess
         GlobalPosition? at = hq == null || (owner != null ? owner : unit.NetworkHQ) == hq ? unit.GlobalPosition() : hq.GetKnownPosition(unit);
         position = at.HasValue ? at.Value.AsVector3() : default;
         return at.HasValue && float.IsFinite(position.x) && float.IsFinite(position.z);
-    }
-
-    public static void AttachInk(RectTransform rect, DynamicMap map, Transform host)
-    {
-        Transform image = map.mapImage.transform;
-        rect.SetParent(host, false);
-        AvLay.Fill(rect);
-        rect.localPosition = Vector3.zero;
-        if (host == image) rect.SetSiblingIndex(image.childCount > 1 ? 1 : 0); // under the unit symbols; on the chart, over the fronts
     }
 
     public static GameObject GetSelectAirbasePanel(GameplayUI ui) => ui == null ? null : ui.selectAirbasePanel;
@@ -154,7 +144,11 @@ internal static class MapUiPointer
 
     internal static void Unregister(RectTransform rect) => MapControlRects.Unregister(rect);
 
-    internal static void ResetFloating() => MapControlRects.Reset();
+    internal static void ResetFloating()
+    {
+        MapControlRects.Reset();
+        canvasCache.Clear();
+    }
 
     internal static bool WindowHoldsMouse()
     {
@@ -212,24 +206,6 @@ internal static class MapFocus
         return MfdTerrainRelief.IsDrawing
             ? ReliefNavigator.FocusAirTrack(point, zoomIn)
             : To(point.x, point.z, zoomIn);
-    }
-
-    internal static float CentreOffset(float worldX, float worldZ)
-    {
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (map == null || map.mapImage == null || map.mapBackground == null || !float.IsFinite(worldX) || !float.IsFinite(worldZ)) return -1f;
-        Vector2 local;
-        if (MfdTerrainRelief.IsDrawing)
-        {
-            RectTransform image = MfdTerrainRelief.MapImageRect(map.mapImage);
-            if (image == null || !MfdTerrainRelief.TryProject(worldX, worldZ, image.rect, out local)) return -1f;
-        }
-        else local = new Vector2(worldX, worldZ) * map.mapDisplayFactor;
-        RectTransform viewport = map.mapBackground.rectTransform;
-        Rect bounds = viewport.rect;
-        if (!(bounds.height > 0f)) return -1f;
-        Vector3 at = viewport.InverseTransformPoint(map.mapImage.transform.TransformPoint(local));
-        return Vector2.Distance(at, bounds.center) / bounds.height;
     }
 
     private static bool Flat(DynamicMap map, float worldX, float worldZ, bool zoomIn)

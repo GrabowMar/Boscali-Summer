@@ -147,16 +147,23 @@ internal static class ContentPack
         Plugin.Logger?.LogError(Tag + EntryName + " could not be opened. Skylark, Vanguard weapons and the container ship are unavailable.");
     }
 
+    private static Dictionary<(string Path, Type Type), Object> prepareAssets;
+    private static Dictionary<string, List<ContentManifest.Segment>> preparePaths;
+
     private static Object Load(string path, Type type)
     {
         AssetBundle pack = Bundle;
         if (pack == null || string.IsNullOrEmpty(path) || type == null) return null;
+        if (prepareAssets != null && prepareAssets.TryGetValue((path, type), out Object cached))
+            return cached;
         Object asset = pack.LoadAsset(path, type);
         if (asset != null && normalized.Add(asset))
         {
             if (asset is GameObject root) AssetStore.UseGameShaders(root);
             else if (asset is Material material) AssetStore.UseGameShader(material);
         }
+        if (prepareAssets != null)
+            prepareAssets[(path, type)] = asset;
         return asset;
     }
 
@@ -172,22 +179,35 @@ internal static class ContentPack
         }
         foreach (string op in manifest.UnknownOps) ModLog.WarnOnce("ContentPack.Op." + op, "unsupported manifest op, ignored");
 
-        int applied = ApplyFixups(out int total);
-
-        foreach (ContentManifest.AssetRef entry in manifest.Entries)
+        prepareAssets = new Dictionary<(string Path, Type Type), Object>(64);
+        preparePaths = new Dictionary<string, List<ContentManifest.Segment>>(64, StringComparer.Ordinal);
+        int applied;
+        int total;
+        try
         {
-            Object asset = Load(entry.Locator, TypeOf(entry.Type));
-            if ((asset is MissileDefinition || asset is ShipDefinition || asset is WeaponMount) && !string.IsNullOrWhiteSpace(Key(asset)))
+            applied = ApplyFixups(out total);
+
+            foreach (ContentManifest.AssetRef entry in manifest.Entries)
             {
-                entries.Add((INetworkDefinition)asset);
-                if (asset is UnitDefinition unit && unit.unitPrefab != null && normalized.Add(unit.unitPrefab))
-                    AssetStore.UseGameShaders(unit.unitPrefab);
-                else if (asset is WeaponMount mount && mount.prefab != null && normalized.Add(mount.prefab))
-                    AssetStore.UseGameShaders(mount.prefab);
+                Object asset = Load(entry.Locator, TypeOf(entry.Type));
+                if ((asset is MissileDefinition || asset is ShipDefinition || asset is WeaponMount) && !string.IsNullOrWhiteSpace(Key(asset)))
+                {
+                    entries.Add((INetworkDefinition)asset);
+                    if (asset is UnitDefinition unit && unit.unitPrefab != null && normalized.Add(unit.unitPrefab))
+                        AssetStore.UseGameShaders(unit.unitPrefab);
+                    else if (asset is WeaponMount mount && mount.prefab != null && normalized.Add(mount.prefab))
+                        AssetStore.UseGameShaders(mount.prefab);
+                }
+                else
+                    ModLog.WarnOnce("ContentPack.Entry." + entry.Name, "not a usable missile, ship or weapon mount definition");
             }
-            else
-                ModLog.WarnOnce("ContentPack.Entry." + entry.Name, "not a usable missile, ship or weapon mount definition");
         }
+        finally
+        {
+            prepareAssets = null;
+            preparePaths = null;
+        }
+
         Plugin.Logger?.LogInfo(Tag + "Loaded " + entries.Count + " of " + manifest.Entries.Count +
             " manifest entries before adaptation.");
         // Adapt bundled templates before initialization, sorting or assigning shared network indexes.
@@ -264,16 +284,35 @@ internal static class ContentPack
     private static int ApplyFixups(out int total)
     {
         total = 0;
+        int fixupCount = manifest.Fixups.Count;
+        if (fixupCount == 0) return 0;
+
         // Find every game asset before any pack asset loads, so a pack asset can never stand in for a game one of the same name.
-        var game = new Dictionary<Type, Dictionary<string, Object>>();
-        var sources = new Object[manifest.Fixups.Count];
-        for (int i = 0; i < sources.Length; i++)
+        var game = new Dictionary<Type, Dictionary<string, Object>>(16);
+        var neededTypes = new List<Type>(16);
+        var fixupTypes = new Type[fixupCount];
+        for (int i = 0; i < fixupCount; i++)
         {
             ContentManifest.Fixup fixup = manifest.Fixups[i];
             total += fixup.Targets.Count;
             Type type = TypeOf(fixup.Game.Type);
+            fixupTypes[i] = type;
+            if (type != null && !game.ContainsKey(type))
+            {
+                game[type] = new Dictionary<string, Object>(StringComparer.OrdinalIgnoreCase);
+                neededTypes.Add(type);
+            }
+        }
+
+        ScanAll(neededTypes, game);
+
+        var sources = new Object[fixupCount];
+        for (int i = 0; i < fixupCount; i++)
+        {
+            Type type = fixupTypes[i];
             if (type == null) continue;
-            if (!game.TryGetValue(type, out Dictionary<string, Object> byName)) game[type] = byName = Scan(type);
+            ContentManifest.Fixup fixup = manifest.Fixups[i];
+            Dictionary<string, Object> byName = game[type];
             string name = fixup.Game.Name.Length > 0 ? fixup.Game.Name : fixup.Game.Locator;
             if (!byName.TryGetValue(name, out sources[i]) &&
                 !(Renamed035.TryGetValue(name, out string renamed) && byName.TryGetValue(renamed, out sources[i])))
@@ -290,17 +329,57 @@ internal static class ContentPack
         return applied;
     }
 
-    // Case-insensitive name, root objects only, first match wins.
-    private static Dictionary<string, Object> Scan(Type type)
+    // Single native-heap pass across all needed game asset types; case-insensitive name, root objects only, first match wins.
+    private static void ScanAll(List<Type> neededTypes, Dictionary<Type, Dictionary<string, Object>> game)
     {
-        var byName = new Dictionary<string, Object>(StringComparer.OrdinalIgnoreCase);
-        foreach (Object candidate in Resources.FindObjectsOfTypeAll(type))
+        if (neededTypes.Count == 0) return;
+        if (neededTypes.Count == 1)
+        {
+            Type single = neededTypes[0];
+            Dictionary<string, Object> byName = game[single];
+            foreach (Object candidate in Resources.FindObjectsOfTypeAll(single))
+            {
+                if (candidate == null || (candidate is GameObject node && node.transform.parent != null)) continue;
+                string name = candidate.name;
+                if (!byName.ContainsKey(name)) byName.Add(name, candidate);
+            }
+            return;
+        }
+
+        var bucketsByRuntimeType = new Dictionary<Type, Dictionary<string, Object>[]>(64);
+        foreach (Object candidate in Resources.FindObjectsOfTypeAll(typeof(Object)))
         {
             if (candidate == null || (candidate is GameObject node && node.transform.parent != null)) continue;
+            Type runtimeType = candidate.GetType();
+            if (!bucketsByRuntimeType.TryGetValue(runtimeType, out Dictionary<string, Object>[] buckets))
+            {
+                buckets = ResolveBuckets(runtimeType, neededTypes, game);
+                bucketsByRuntimeType[runtimeType] = buckets;
+            }
+            if (buckets.Length == 0) continue;
             string name = candidate.name;
-            if (!byName.ContainsKey(name)) byName.Add(name, candidate);
+            for (int b = 0; b < buckets.Length; b++)
+            {
+                Dictionary<string, Object> byName = buckets[b];
+                if (!byName.ContainsKey(name)) byName.Add(name, candidate);
+            }
         }
-        return byName;
+    }
+
+    private static Dictionary<string, Object>[] ResolveBuckets(
+        Type runtimeType,
+        List<Type> neededTypes,
+        Dictionary<Type, Dictionary<string, Object>> game)
+    {
+        List<Dictionary<string, Object>> matched = null;
+        for (int i = 0; i < neededTypes.Count; i++)
+        {
+            Type needed = neededTypes[i];
+            if (!needed.IsAssignableFrom(runtimeType)) continue;
+            matched ??= new List<Dictionary<string, Object>>(2);
+            matched.Add(game[needed]);
+        }
+        return matched != null ? matched.ToArray() : Array.Empty<Dictionary<string, Object>>();
     }
 
     private static Type TypeOf(string name)
@@ -361,6 +440,17 @@ internal static class ContentPack
         return target.ComponentIndex >= 0 && target.ComponentIndex < found.Length ? found[target.ComponentIndex] : null;
     }
 
+    private static bool TryGetParsedPath(string path, out List<ContentManifest.Segment> segments)
+    {
+        if (preparePaths != null && preparePaths.TryGetValue(path, out segments))
+            return segments != null;
+        bool ok = ContentManifest.TryParsePath(path, out segments);
+        if (!ok) segments = null;
+        if (preparePaths != null)
+            preparePaths[path] = segments;
+        return ok;
+    }
+
     private static bool Set(Object site, string path, Object source)
     {
         const string Texture = "materialTexture::", Mixer = "outputAudioMixerGroup::";
@@ -375,7 +465,7 @@ internal static class ContentPack
             value = groups[0];
             path = "outputAudioMixerGroup";
         }
-        if (!ContentManifest.TryParsePath(path, out List<ContentManifest.Segment> segments)) return false;
+        if (!TryGetParsedPath(path, out List<ContentManifest.Segment> segments)) return false;
         ContentManifest.Segment last = segments[segments.Count - 1];
 
         // A renderer hands out a copy of its material array, so the whole array is written back. On a prefab

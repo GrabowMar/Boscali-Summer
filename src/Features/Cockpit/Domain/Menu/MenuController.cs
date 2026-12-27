@@ -167,12 +167,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (DockFocus && Focus >= 0) EnsureVisible(); else RefreshDock();
         }
 
-        public void SetToastText(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-            Toast.Text = text;
-        }
-
         private void ReconcileSubStack()
         {
             if (subStack.Count == 0 || Category == null) return;

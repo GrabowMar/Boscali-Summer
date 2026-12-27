@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
-internal sealed class RuinLedger : MonoBehaviour, ISceneService
+internal sealed class RuinLedger : ISceneService, System.IDisposable
 {
     private struct Ruin
     {
@@ -20,11 +20,12 @@ internal sealed class RuinLedger : MonoBehaviour, ISceneService
 
     private readonly List<Ruin> ruins = new List<Ruin>(128);
 
-    private void Awake() => Active = this;
+    public RuinLedger() => Active = this;
 
-    private void OnDestroy()
+    public void Dispose()
     {
-        if (Active == this) Active = null;
+        ruins.Clear();
+        if (ReferenceEquals(Active, this)) Active = null;
     }
 
     public void ResetForScene() => ruins.Clear();

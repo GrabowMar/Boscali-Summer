@@ -69,7 +69,7 @@ internal static class MapMinis
                 { mainTexture = Texture2D.whiteTexture, hideFlags = HideFlags.HideAndDontSave };
             if (opaque)
             {
-                material.SetFloat("_Cull", 0f);
+                material.SetFloat(Core.Effects.ShaderIds.Cull, 0f);
                 material.renderQueue = 2001;
             }
         }
@@ -137,22 +137,6 @@ internal static class MapMinis
         layout = (layout ^ key) * 16777619u;
         tints = (tints ^ (uint)(tint.r | tint.g << 8 | tint.b << 16)) * 16777619u;
         return true;
-    }
-
-    // Every vertex is its mini's anchor plus an offset proportional to the mini's length, so a zoom only rescales
-    // the minis written so far (about 0.05 ms) where rebuilding them took 0.75 ms a frame.
-    internal static void Rescale(float ratio)
-    {
-        for (int m = 0; m < written; m++)
-        {
-            Vector3 at = anchors[m];
-            int end = m + 1 < written ? starts[m + 1] : count;
-            for (int i = starts[m]; i < end; i++)
-            {
-                Vector3 p = points[i];
-                points[i] = new Vector3(at.x + (p.x - at.x) * ratio, at.y + (p.y - at.y) * ratio, at.z + (p.z - at.z) * ratio);
-            }
-        }
     }
 
     internal static void End()

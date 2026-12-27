@@ -835,7 +835,7 @@ internal sealed partial class VanguardFlight
     private Unit BaitLure()
     {
         Unit lure = DroneOrders.StrikeTarget(launcher);
-        if (lure == null && launcher is Aircraft ai && ai.Player == null && GameAccess.AiPilotCombatAvailable &&
+        if (lure == null && launcher is Aircraft ai && ai.Player == null &&
             ai.pilots != null && ai.pilots.Length > 0 && ai.pilots[0] != null &&
             ai.pilots[0].currentState is AIPilotCombatModes combat)
             lure = GameAccess.GetAiCurrentTarget(combat);
@@ -1127,8 +1127,8 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         if (threat.TryGetComponent(out SARHSeeker seeker))
         {
-            if (GameRefs.AircraftRefs.SarhSeekerTargetTransform?.FieldType != typeof(Transform)) return false;
-            GameRefs.AircraftRefs.SarhSeekerTargetTransform.SetValue(seeker, decoy.transform);
+            if (GameRefs.AircraftRefs.SarhSeekerTargetTransformRef == null) return false;
+            GameRefs.AircraftRefs.SarhSeekerTargetTransformRef(seeker) = decoy.transform;
         }
         SeekerCapture.Retarget(threat, decoy);
         return true;

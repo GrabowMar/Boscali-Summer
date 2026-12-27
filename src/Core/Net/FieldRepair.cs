@@ -58,15 +58,24 @@ internal static class FieldRepair
 
     private static void Receive(INetworkPlayer player, FieldRepairMessage message)
     {
-        if (GameAccess.IsServer() || message.Protocol != FieldRepairMessage.ProtocolVersion ||
-            !UnitRegistry.TryGetUnit(new PersistentID { Id = message.Unit }, out Unit unit) || unit == null) return;
-        for (int i = 0; i < message.HitPoints.Length && i < unit.damageables.Count; i++)
+        if (GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(player) ||
+            message.Protocol != FieldRepairMessage.ProtocolVersion || message.HitPoints == null)
+            return;
+        try
         {
-            float hitPoints = message.HitPoints[i];
-            if (float.IsFinite(hitPoints) && hitPoints <= 100f && TryPart(unit, i, out UnitPart part) && part.hitPoints != hitPoints)
-                Set(part, hitPoints);
+            if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Unit }, out Unit unit) || unit == null) return;
+            for (int i = 0; i < message.HitPoints.Length && i < unit.damageables.Count; i++)
+            {
+                float hitPoints = message.HitPoints[i];
+                if (float.IsFinite(hitPoints) && hitPoints <= 100f && TryPart(unit, i, out UnitPart part) && part.hitPoints != hitPoints)
+                    Set(part, hitPoints);
+            }
+            if (message.Systems && unit is Aircraft aircraft && GameManager.IsLocalAircraft(aircraft)) SystemsRepair?.Invoke(aircraft);
         }
-        if (message.Systems && unit is Aircraft aircraft && GameManager.IsLocalAircraft(aircraft)) SystemsRepair?.Invoke(aircraft);
+        catch (System.Exception ex)
+        {
+            PatchGuard.Report("FieldRepair.Receive", ex);
+        }
     }
 
     private static bool TryPart(Unit unit, int index, out UnitPart part)

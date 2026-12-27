@@ -1095,7 +1095,8 @@ internal static class MfdMapInteractions
             return;
         }
         Vector3 point = ground.ToLocalPosition();
-        if (Physics.Raycast(new Vector3(point.x, 12000f, point.z), Vector3.down, out RaycastHit hit, 24000f))
+        if (Physics.Raycast(new Vector3(point.x, 12000f, point.z), Vector3.down, out RaycastHit hit, 24000f,
+                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
             point.y = hit.point.y;
 
         Quaternion look = Quaternion.Euler(30f, cameras.transform.eulerAngles.y, 0f);
@@ -1106,7 +1107,7 @@ internal static class MfdMapInteractions
     private static void SelectTrack(DynamicMap map, Unit unit, bool add)
     {
         if (map == null || unit == null || unit.disabled || Excluded(unit)) return;
-        if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && unit == localAircraft) return;
+        if (GameAccess.TryGetLiveLocalAircraft(out Aircraft localAircraft, allowEjected: true) && unit == localAircraft) return;
         if (add && IsSelected(map, unit)) Deselect(map, unit);
         else
         {

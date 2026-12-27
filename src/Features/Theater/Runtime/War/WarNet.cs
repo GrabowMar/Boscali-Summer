@@ -136,7 +136,7 @@ internal struct WarOrderReplyMessage
     public string CausalSentence;
 }
 
-internal sealed class WarNet : MonoBehaviour, ISceneService
+internal sealed class WarNet : ISceneService
 {
     // v10 splits static WarGraphMessage (sent once per GraphId w/ 2m delta-coded road paths),
     // replaces Regiments/Brigades with BattleGroups + WarAirPackages + WarAirDoctrines,
@@ -182,13 +182,11 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     private int nextRequestId = 1;
     private float lastResyncRequestAt = -10f;
     private byte lastObservedClientSide;
-    private float nextClientSideCheckAt;
 
     internal void Configure(WarSpineService spine) => owner = spine;
 
     public void ResetForScene()
     {
-        StopAllCoroutines();
         orderThrottle.Clear();
         resyncThrottle.Clear();
         lastSentSideByPeer.Clear();
@@ -196,16 +194,11 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         nextRequestId = 1;
         lastResyncRequestAt = -10f;
         lastObservedClientSide = 0;
-        nextClientSideCheckAt = 0f;
     }
 
-    private void Update()
+    internal void PollClientSide()
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null || !owner.HasGraph) return;
-        float now = Time.unscaledTime;
-        if (now < nextClientSideCheckAt) return;
-        nextClientSideCheckAt = now + 1.0f;
-
         byte localSide = owner.LocalSide;
         if (localSide != 0 && localSide != lastObservedClientSide)
         {
@@ -214,25 +207,39 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         }
     }
 
-    private void OnDestroy() => ResetForScene();
-
     internal void OnClientState(bool active)
     {
         if (!active && !GameAccess.IsServer() && owner != null)
             owner.ClearRemoteView();
     }
 
+    internal void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        lastSentSideByPeer.Remove(peer);
+        ulong peerKey = NetChannels.PeerKey(peer);
+        orderThrottle.Remove(peerKey);
+        resyncThrottle.Remove(peerKey);
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None)
+            {
+                orderThrottle.Remove(id);
+                resyncThrottle.Remove(id);
+            }
+        }
+    }
+
     internal void OnServerAuthenticated(INetworkPlayer player)
     {
         if (!GameAccess.IsServer() || player == null || player.IsHost || owner == null) return;
-        SendGraph(player);
-        SendSnapshot(player);
-        StartCoroutine(SendLateJoinSnapshot(player));
+        SendFullJoinSnapshot(player);
+        NetHub.Live?.ScheduleJoinReplay(player, SendFullJoinSnapshot, 2.5f, 0f);
     }
 
-    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+    private void SendFullJoinSnapshot(INetworkPlayer player)
     {
-        yield return new WaitForSecondsRealtime(2.5f);
         SendGraph(player);
         SendSnapshot(player);
     }
@@ -500,18 +507,18 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         {
             resyncThrottle.Prune(now);
             ulong resyncKey = sender.TryGetPlayer<Player>(out Player rp) && rp != null
-                ? PlayerIdentity.Of(rp)
-                : (ulong)(uint)sender.GetHashCode();
+                ? NetChannels.SenderKey(sender, rp)
+                : NetChannels.PeerKey(sender);
             if (!resyncThrottle.Allow(resyncKey, now, ResyncCooldownSeconds)) return;
             SendGraph(sender);
             SendSnapshot(sender);
             return;
         }
 
-        if (!sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+        if (!NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
 
         orderThrottle.Prune(now);
-        ulong senderId = PlayerIdentity.Of(player);
+        ulong senderId = NetChannels.SenderKey(sender, player);
         if (!orderThrottle.Allow(senderId, now, OrderIntervalSeconds))
         {
             SendReply(sender, msg.RequestId, false, "Order rate-limited. Wait a moment");
@@ -821,12 +828,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         for (int i = 0; i < zCount; i++)
         {
             WarZoneDelta zd = d.ZoneDeltas[i];
-            w.WritePackedInt32(zd.ZoneId);
-            w.WriteByte(zd.Owner);
-            w.WriteByte(Quantize01(zd.Strength));
-            w.WriteByte(Quantize01(zd.Supply));
-            w.WriteSingle(FiniteOrZero(zd.CaptureHoldSeconds));
-            w.WriteByte(zd.CandidateOwner);
+            WriteZoneWire(w, zd.ZoneId, zd.Owner, zd.Strength, zd.Supply, zd.CaptureHoldSeconds, zd.CandidateOwner);
         }
 
         int lCount = d.LinkDeltas != null ? Math.Min(d.LinkDeltas.Length, MaxLinks) : 0;
@@ -834,10 +836,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         for (int i = 0; i < lCount; i++)
         {
             WarLinkDelta ld = d.LinkDeltas[i];
-            w.WritePackedInt32(ld.LinkId);
-            w.WriteByte(Quantize01(ld.SupplyFlow));
-            w.WriteByte(Quantize01(ld.EntrenchProgress));
-            w.WriteByte(Quantize01(ld.FrontRatio));
+            WriteLinkWire(w, ld.LinkId, ld.SupplyFlow, ld.EntrenchProgress, ld.FrontRatio);
         }
 
         WritePools(w, d.Pools);
@@ -924,11 +923,8 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         var zoneDeltas = zCount > 0 ? new WarZoneDelta[zCount] : Array.Empty<WarZoneDelta>();
         for (int i = 0; i < zCount; i++)
         {
-            int id = r.ReadPackedInt32(); byte owner = r.ReadByte();
-            float strength = Dequantize01(r.ReadByte());
-            float supply = Dequantize01(r.ReadByte());
-            float hold = r.ReadSingle(); byte candidate = r.ReadByte();
-            if (!float.IsFinite(hold)) return drop;
+            if (!TryReadZoneWire(r, out int id, out byte owner, out float strength, out float supply, out float hold, out byte candidate))
+                return drop;
             zoneDeltas[i] = new WarZoneDelta { ZoneId = id, Owner = owner, Strength = strength, Supply = supply, CaptureHoldSeconds = hold, CandidateOwner = candidate };
         }
 
@@ -937,12 +933,10 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         var linkDeltas = lCount > 0 ? new WarLinkDelta[lCount] : Array.Empty<WarLinkDelta>();
         for (int i = 0; i < lCount; i++)
         {
-            int id = r.ReadPackedInt32();
-            float flow = Dequantize01(r.ReadByte());
-            float entrench = Dequantize01(r.ReadByte());
+            ReadLinkWire(r, out int id, out float flow, out float entrench, out float frontRatio);
             linkDeltas[i] = new WarLinkDelta
             {
-                LinkId = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = Dequantize01(r.ReadByte()),
+                LinkId = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = frontRatio,
             };
         }
 
@@ -1302,6 +1296,45 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         return pts;
     }
 
+    private static void WriteZoneWire(
+        NetworkWriter w, int id, byte owner, float strength, float supply, float holdSeconds, byte candidate)
+    {
+        w.WritePackedInt32(id);
+        w.WriteByte(owner);
+        w.WriteByte(Quantize01(strength));
+        w.WriteByte(Quantize01(supply));
+        w.WriteSingle(FiniteOrZero(holdSeconds));
+        w.WriteByte(candidate);
+    }
+
+    private static bool TryReadZoneWire(
+        NetworkReader r, out int id, out byte owner, out float strength, out float supply, out float hold, out byte candidate)
+    {
+        id = r.ReadPackedInt32();
+        owner = r.ReadByte();
+        strength = Dequantize01(r.ReadByte());
+        supply = Dequantize01(r.ReadByte());
+        hold = r.ReadSingle();
+        candidate = r.ReadByte();
+        return float.IsFinite(hold);
+    }
+
+    private static void WriteLinkWire(NetworkWriter w, int id, float flow, float entrench, float frontRatio)
+    {
+        w.WritePackedInt32(id);
+        w.WriteByte(Quantize01(flow));
+        w.WriteByte(Quantize01(entrench));
+        w.WriteByte(Quantize01(frontRatio));
+    }
+
+    private static void ReadLinkWire(NetworkReader r, out int id, out float flow, out float entrench, out float frontRatio)
+    {
+        id = r.ReadPackedInt32();
+        flow = Dequantize01(r.ReadByte());
+        entrench = Dequantize01(r.ReadByte());
+        frontRatio = Dequantize01(r.ReadByte());
+    }
+
     private static void WriteDynamicZones(NetworkWriter w, WarZoneSnapshot[] zones)
     {
         int count = zones != null ? Math.Min(zones.Length, MaxZones) : 0;
@@ -1309,12 +1342,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         for (int i = 0; i < count; i++)
         {
             WarZoneSnapshot z = zones[i];
-            w.WritePackedInt32(z.Id);
-            w.WriteByte(z.Owner);
-            w.WriteByte(Quantize01(z.Strength));
-            w.WriteByte(Quantize01(z.Supply));
-            w.WriteSingle(FiniteOrZero(z.CaptureHoldSeconds));
-            w.WriteByte(z.CandidateOwner);
+            WriteZoneWire(w, z.Id, z.Owner, z.Strength, z.Supply, z.CaptureHoldSeconds, z.CandidateOwner);
         }
     }
 
@@ -1325,13 +1353,8 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         var list = count > 0 ? new WarZoneSnapshot[count] : Array.Empty<WarZoneSnapshot>();
         for (int i = 0; i < count; i++)
         {
-            int id = r.ReadPackedInt32();
-            byte owner = r.ReadByte();
-            float strength = Dequantize01(r.ReadByte());
-            float supply = Dequantize01(r.ReadByte());
-            float hold = r.ReadSingle();
-            byte candidate = r.ReadByte();
-            if (!float.IsFinite(hold)) return null;
+            if (!TryReadZoneWire(r, out int id, out byte owner, out float strength, out float supply, out float hold, out byte candidate))
+                return null;
             list[i] = new WarZoneSnapshot
             {
                 Id = id, Owner = owner, Strength = strength, Supply = supply,
@@ -1349,10 +1372,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         for (int i = 0; i < count; i++)
         {
             WarLinkSnapshot l = links[i];
-            w.WritePackedInt32(l.Id);
-            w.WriteByte(Quantize01(l.SupplyFlow));
-            w.WriteByte(Quantize01(l.EntrenchProgress));
-            w.WriteByte(Quantize01(l.FrontRatio));
+            WriteLinkWire(w, l.Id, l.SupplyFlow, l.EntrenchProgress, l.FrontRatio);
         }
     }
 
@@ -1363,12 +1383,10 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         var list = count > 0 ? new WarLinkSnapshot[count] : Array.Empty<WarLinkSnapshot>();
         for (int i = 0; i < count; i++)
         {
-            int id = r.ReadPackedInt32();
-            float flow = Dequantize01(r.ReadByte());
-            float entrench = Dequantize01(r.ReadByte());
+            ReadLinkWire(r, out int id, out float flow, out float entrench, out float frontRatio);
             list[i] = new WarLinkSnapshot
             {
-                Id = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = Dequantize01(r.ReadByte()),
+                Id = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = frontRatio,
                 RoadPath = Array.Empty<WarPoint>(),
             };
         }

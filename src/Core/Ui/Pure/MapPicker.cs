@@ -10,14 +10,24 @@ public static class MapPicker
     public const string WingPoint = "wingcommand.point";
     public const string Support = "boscali.support";
 
-    private const string DataKey = "NO.Picker.v1";
-    private const string LockKey = "NO.Picker.v1";
+    private static readonly object Sync = new();
+    private static string currentOwner;
+    private static int currentGesture;
+    private static string currentPrompt;
 
     public static bool IsBusy
     {
         get
         {
-            lock (LockKey) return Owner() != null;
+            lock (Sync) return currentOwner != null;
+        }
+    }
+
+    public static int Gesture
+    {
+        get
+        {
+            lock (Sync) return currentOwner == null ? -1 : currentGesture;
         }
     }
 
@@ -25,18 +35,14 @@ public static class MapPicker
     {
         get
         {
-            lock (LockKey)
-            {
-                object[] row = Row();
-                return row == null ? null : row[2] as string;
-            }
+            lock (Sync) return currentOwner == null ? null : currentPrompt;
         }
     }
 
     public static bool IsOwner(string owner)
     {
         if (string.IsNullOrEmpty(owner)) return false;
-        lock (LockKey) return string.Equals(Owner(), owner, StringComparison.Ordinal);
+        lock (Sync) return string.Equals(currentOwner, owner, StringComparison.Ordinal);
     }
 
     public static bool TryArm(string owner, int gesture, string prompt)
@@ -45,13 +51,14 @@ public static class MapPicker
         if (gesture != GestureLeft && gesture != GestureRight) return false;
         if (string.IsNullOrEmpty(prompt)) prompt = "ARMED · CLICK MAP";
 
-        lock (LockKey)
+        lock (Sync)
         {
-            string current = Owner();
-            if (current != null && !string.Equals(current, owner, StringComparison.Ordinal))
+            if (currentOwner != null && !string.Equals(currentOwner, owner, StringComparison.Ordinal))
                 return false;
 
-            AppDomain.CurrentDomain.SetData(DataKey, new object[] { owner, gesture, prompt });
+            currentOwner = owner;
+            currentGesture = gesture;
+            currentPrompt = prompt;
             return true;
         }
     }
@@ -59,19 +66,12 @@ public static class MapPicker
     public static void Disarm(string owner)
     {
         if (string.IsNullOrEmpty(owner)) return;
-        lock (LockKey)
+        lock (Sync)
         {
-            if (!string.Equals(Owner(), owner, StringComparison.Ordinal)) return;
-            AppDomain.CurrentDomain.SetData(DataKey, null);
+            if (!string.Equals(currentOwner, owner, StringComparison.Ordinal)) return;
+            currentOwner = null;
+            currentGesture = 0;
+            currentPrompt = null;
         }
     }
-
-    private static string Owner()
-    {
-        object[] row = Row();
-        return row == null ? null : row[0] as string;
-    }
-
-    private static object[] Row() =>
-        AppDomain.CurrentDomain.GetData(DataKey) as object[];
 }

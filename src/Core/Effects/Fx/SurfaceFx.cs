@@ -101,17 +101,27 @@ internal static class SmokeFx
         }
     }
 
+    private static Material nativeSmokeMidground;
+
     private static void TakeGameLook(Material smoke)
     {
         nextLookAt = Time.unscaledTime + 10f;
-        foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+        if (nativeSmokeMidground == null || !MaterialPool.IsUsable(nativeSmokeMidground.shader))
         {
-            if (material.name != GameSmoke || !MaterialPool.IsUsable(material.shader)) continue;
-            smoke.shader = material.shader;
-            smoke.CopyPropertiesFromMaterial(material);
-            gameLook = true;
-            return;
+            nativeSmokeMidground = null;
+            foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (material != null && material.name == GameSmoke && MaterialPool.IsUsable(material.shader))
+                {
+                    nativeSmokeMidground = material;
+                    break;
+                }
+            }
         }
+        if (nativeSmokeMidground == null) return;
+        smoke.shader = nativeSmokeMidground.shader;
+        smoke.CopyPropertiesFromMaterial(nativeSmokeMidground);
+        gameLook = true;
     }
 
     // Gives the renderer its material, and Puff the vertex streams the smoke shader lights by.

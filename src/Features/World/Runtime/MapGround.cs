@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using NuclearOption.Effects;
 using UnityEngine;
@@ -13,31 +12,96 @@ internal static class MapGround
 {
     /// <summary>The game's ground tiles, the same set on every shipped map: our shader's name, the game's property without its _b (colour,
     /// cover in alpha) and _n (normal), and the map skin that stands in when the game lacks one.</summary>
-    private static readonly (string name, string property, string skin)[] Tiles =
+    private static readonly (string name, string property, int albedoId, int normalId, string skin)[] Tiles =
     {
-        ("Dunes", "_layer0_macro", "dunes"), ("Sand", "_layer0_micro", "sand"), ("Grass", "_grass_macro", "grass"),
-        ("GrassDetail", "_grass_micro", "grassDetail"), ("Lush", "_layer1_macro", "lush"), ("LushDetail", "_layer1_micro", "lush"),
-        ("Rock", "_rocky_macro", "rock"), ("RockDetail", "_rocky_micro", "rock"), ("Cliff", "_cliff_macro", "rock"),
+        ("Dunes", "_layer0_macro", Shader.PropertyToID("_layer0_macro_b"), Shader.PropertyToID("_layer0_macro_n"), "dunes"),
+        ("Sand", "_layer0_micro", Shader.PropertyToID("_layer0_micro_b"), Shader.PropertyToID("_layer0_micro_n"), "sand"),
+        ("Grass", "_grass_macro", Shader.PropertyToID("_grass_macro_b"), Shader.PropertyToID("_grass_macro_n"), "grass"),
+        ("GrassDetail", "_grass_micro", Shader.PropertyToID("_grass_micro_b"), Shader.PropertyToID("_grass_micro_n"), "grassDetail"),
+        ("Lush", "_layer1_macro", Shader.PropertyToID("_layer1_macro_b"), Shader.PropertyToID("_layer1_macro_n"), "lush"),
+        ("LushDetail", "_layer1_micro", Shader.PropertyToID("_layer1_micro_b"), Shader.PropertyToID("_layer1_micro_n"), "lush"),
+        ("Rock", "_rocky_macro", Shader.PropertyToID("_rocky_macro_b"), Shader.PropertyToID("_rocky_macro_n"), "rock"),
+        ("RockDetail", "_rocky_micro", Shader.PropertyToID("_rocky_micro_b"), Shader.PropertyToID("_rocky_micro_n"), "rock"),
+        ("Cliff", "_cliff_macro", Shader.PropertyToID("_cliff_macro_b"), Shader.PropertyToID("_cliff_macro_n"), "rock"),
     };
     private const string EdgeNoise = "_SampleTexture2D_3bd9a1d970ff4fbc9888fa54a498dd5f_Texture_1_Texture2D",
         SnowTile = "_SampleTexture2D_2078a60cd77b4fe5ac255f456ca2afc8_Texture_1_Texture2D";
+    private static readonly int EdgeNoiseId = Shader.PropertyToID(EdgeNoise);
+    private static readonly int SnowTileId = Shader.PropertyToID(SnowTile);
+    private static readonly int TileBasecolorId = Shader.PropertyToID("_tile_basecolor");
 
     /// <summary>The textures of the game's farmland material, which it drapes over its terrain as separate meshes.</summary>
     private const string FarmMaterial = "fields1";
-    private static readonly (string name, string property)[] Farm =
+    private const string WaterLakeMaterial = "Water_lake";
+    private static readonly (string name, int propertyId)[] Farm =
     {
-        ("Parcels", "_Macro_basecolor"), ("ParcelsN", "_Macro_normal"), ("Crops", "_Crops_basecolor"), ("CropsN", "_Crops_normal"),
-        ("CropRows", "_Crops_mask"), ("Dirt", "_Dirt_basecolor"), ("DirtN", "_Dirt_normal"),
+        ("Parcels", Shader.PropertyToID("_Macro_basecolor")),
+        ("ParcelsN", Shader.PropertyToID("_Macro_normal")),
+        ("Crops", Shader.PropertyToID("_Crops_basecolor")),
+        ("CropsN", Shader.PropertyToID("_Crops_normal")),
+        ("CropRows", Shader.PropertyToID("_Crops_mask")),
+        ("Dirt", Shader.PropertyToID("_Dirt_basecolor")),
+        ("DirtN", Shader.PropertyToID("_Dirt_normal")),
     };
 
-    // The map's own layers: the bundle's texture, our shader's name, the game's property (the fallback ground mesh wears it).
-    private static readonly (string texture, string name, string property)[] Layers =
+    // The map's own layers: the bundle's texture, our shader's name, the game's property ID (the fallback ground mesh wears it).
+    private static readonly (string texture, string name, int propertyId, bool hasProperty)[] Layers =
     {
-        ("macro_normal", "MacroNormal", "_tile_normal"), ("macro_ao", "MacroAO", "_tile_ao"), ("splat_grass", "SplatGrass", "_grass_splat"),
-        ("splat_rock", "SplatRock", "_rocky_splat"), ("splat_lush", "SplatLush", "_layer1_splat"), ("splat_extra", "SplatFields", null),
+        ("macro_normal", "MacroNormal", Shader.PropertyToID("_tile_normal"), true),
+        ("macro_ao", "MacroAO", Shader.PropertyToID("_tile_ao"), true),
+        ("splat_grass", "SplatGrass", Shader.PropertyToID("_grass_splat"), true),
+        ("splat_rock", "SplatRock", Shader.PropertyToID("_rocky_splat"), true),
+        ("splat_lush", "SplatLush", Shader.PropertyToID("_layer1_splat"), true),
+        ("splat_extra", "SplatFields", 0, false),
     };
 
+    private static readonly int VegColorId = Shader.PropertyToID("_veg_color");
+    private static readonly int SnowMaskId = Shader.PropertyToID("_snowmask");
+    private static readonly int ScaleMinMaxId = Shader.PropertyToID("_ScaleMinMax");
+    private static readonly int ValueVariationId = Shader.PropertyToID("_ValueVariation");
+    private static readonly int ColorLushId = Shader.PropertyToID("_ColorLush");
+    private static readonly int ColorAltitudeId = Shader.PropertyToID("_ColorAltitude");
+    private static Material cachedWaterLake;
     private static bool listed;
+
+    internal static void ClearCachedStockMaterials() => cachedWaterLake = null;
+
+    internal static Material ConsumeWaterLakeMaterial()
+    {
+        Material found = cachedWaterLake;
+        cachedWaterLake = null;
+        if (found != null) return found;
+        foreach (Material m in Resources.FindObjectsOfTypeAll<Material>())
+            if (m != null && m.name == WaterLakeMaterial) return m;
+        return null;
+    }
+
+    private static void FindStockMaterials(out Material farm, out Material waterLake)
+    {
+        farm = null;
+        waterLake = null;
+        foreach (Material m in Resources.FindObjectsOfTypeAll<Material>())
+        {
+            if (m == null) continue;
+            if (waterLake == null && m.name == WaterLakeMaterial)
+            {
+                waterLake = m;
+                if (farm != null) break;
+            }
+            else if (farm == null && m.name == FarmMaterial && HasAllFarmTiles(m))
+            {
+                farm = m;
+                if (waterLake != null) break;
+            }
+        }
+    }
+
+    private static bool HasAllFarmTiles(Material m)
+    {
+        for (int i = 0; i < Farm.Length; i++)
+            if (Tile(m, Farm[i].propertyId) == null) return false;
+        return true;
+    }
 
     public static bool Dress(Transform terrain, MapEntry entry, MapSettings[] vanilla)
     {
@@ -65,27 +129,26 @@ internal static class MapGround
             Plugin.Logger?.LogInfo("[Maps] Ground uses the game's " + donor.shader.name + ": textures " + string.Join(", ", donor.GetTexturePropertyNames()) + ".");
         }
 
-        void Put(string name, string property, Texture texture)
+        void Put(string name, int propertyId, bool hasProp, Texture texture)
         {
             entry.GroundTextures["_BS_" + name] = texture;
-            if (property != null && material.HasProperty(property)) material.SetTexture(property, texture);
+            if (hasProp && material.HasProperty(propertyId)) material.SetTexture(propertyId, texture);
         }
-        Put("Macro", "_tile_basecolor", colour);
-        if (material.HasProperty("_veg_color")) material.SetTexture("_veg_color", colour);
-        if (material.HasProperty("_snowmask")) material.SetTexture("_snowmask", Texture2D.blackTexture);
-        foreach ((string texture, string name, string property) in Layers)
+        Put("Macro", TileBasecolorId, true, colour);
+        if (material.HasProperty(VegColorId)) material.SetTexture(VegColorId, colour);
+        if (material.HasProperty(SnowMaskId)) material.SetTexture(SnowMaskId, Texture2D.blackTexture);
+        foreach ((string texture, string name, int propertyId, bool hasProperty) in Layers)
         {
             var layer = entry.Bundle.LoadAsset<Texture2D>(texture);
-            Put(name, property, layer != null ? layer : name == "MacroNormal" ? Texture2D.normalTexture : name == "MacroAO" ? Texture2D.whiteTexture : Texture2D.blackTexture);
+            Put(name, propertyId, hasProperty, layer != null ? layer : name == "MacroNormal" ? Texture2D.normalTexture : name == "MacroAO" ? Texture2D.whiteTexture : Texture2D.blackTexture);
         }
 
         // All of the game's tiles or none: their alpha weighs the covers, which a map skin's does not.
-        string missing = Tiles.SelectMany(t => new[] { t.property + "_b", t.property + "_n" }).Concat(new[] { EdgeNoise, SnowTile })
-            .FirstOrDefault(p => Tile(donor, p) == null);
+        string missing = FindMissingDonorTile(donor);
         entry.GroundNative = missing == null;
-        foreach ((string name, string property, string skin) in Tiles)
+        foreach ((string name, _, int albedoId, int normalId, string skin) in Tiles)
         {
-            Texture albedo = Tile(donor, property + "_b"), normal = Tile(donor, property + "_n");
+            Texture albedo = Tile(donor, albedoId), normal = Tile(donor, normalId);
             if (missing != null)
             {
                 string worn = manifest.skins != null && manifest.skins.TryGetValue(skin, out string own) ? own : skin.ToLowerInvariant();
@@ -93,18 +156,22 @@ internal static class MapGround
                 albedo = skinAlbedo;
                 normal = skinNormal;
             }
-            Put(name, property + "_b", albedo != null ? albedo : Texture2D.grayTexture);
-            Put(name + "N", property + "_n", normal != null ? normal : Texture2D.normalTexture);
+            Put(name, albedoId, true, albedo != null ? albedo : Texture2D.grayTexture);
+            Put(name + "N", normalId, true, normal != null ? normal : Texture2D.normalTexture);
         }
-        Put("Noise", null, missing == null ? Tile(donor, EdgeNoise) : Texture2D.blackTexture);
-        Put("Snow", null, missing == null ? Tile(donor, SnowTile) : Texture2D.whiteTexture);
+        Put("Noise", 0, false, missing == null ? Tile(donor, EdgeNoiseId) : Texture2D.blackTexture);
+        Put("Snow", 0, false, missing == null ? Tile(donor, SnowTileId) : Texture2D.whiteTexture);
         if (missing != null) Plugin.Logger?.LogWarning("[Maps] The game's terrain has no " + missing + "; " + manifest.displayName + " wears its own ground skins.");
 
-        Material farm = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == FarmMaterial && Farm.All(f => Tile(m, f.property) != null));
-        if (farm != null) foreach ((string name, string property) in Farm) Put(name, null, farm.GetTexture(property));
+        FindStockMaterials(out Material farm, out cachedWaterLake);
+        if (farm != null)
+        {
+            for (int i = 0; i < Farm.Length; i++)
+                Put(Farm[i].name, 0, false, farm.GetTexture(Farm[i].propertyId));
+        }
         else
         {
-            Put("SplatFields", null, Texture2D.blackTexture);
+            Put("SplatFields", 0, false, Texture2D.blackTexture);
             Plugin.Logger?.LogWarning("[Maps] The game's " + FarmMaterial + " farmland was not found; " + manifest.displayName + " only paints its fields.");
         }
         Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " wears " + (missing == null ? "the game's ground tiles" : "its own ground skins") +
@@ -119,8 +186,20 @@ internal static class MapGround
         return true;
     }
 
-    private static Texture Tile(Material material, string property) =>
-        material != null && material.HasProperty(property) && material.GetTexture(property) is Texture2D tile && tile.width > 4 ? tile : null;
+    private static string FindMissingDonorTile(Material donor)
+    {
+        for (int i = 0; i < Tiles.Length; i++)
+        {
+            if (Tile(donor, Tiles[i].albedoId) == null) return Tiles[i].property + "_b";
+            if (Tile(donor, Tiles[i].normalId) == null) return Tiles[i].property + "_n";
+        }
+        if (Tile(donor, EdgeNoiseId) == null) return EdgeNoise;
+        if (Tile(donor, SnowTileId) == null) return SnowTile;
+        return null;
+    }
+
+    private static Texture Tile(Material material, int propertyId) =>
+        material != null && material.HasProperty(propertyId) && material.GetTexture(propertyId) is Texture2D tile && tile.width > 4 ? tile : null;
 
     /// <summary>A generated ground skin: the map's own, else the shared one of that name.</summary>
     internal static bool Skin(MapEntry entry, string name, out Texture2D albedo, out Texture2D normal)
@@ -150,11 +229,18 @@ internal static class MapGround
         return null;
     }
 
-    internal static bool IsOurs(MapSettings map) => MapCatalog.All.Any(e => e.Template == map || e.Live == map);
+    internal static bool IsOurs(MapSettings map)
+    {
+        var all = MapCatalog.All;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].Template == map || all[i].Live == map) return true;
+        return false;
+    }
 
     // Game 0.35 keeps no map prefabs: this finds only a vanilla map loaded right now. Our maps carry their systems from the
     // build's donor (CarrySystems), so Attach needs it only for a map built without them.
-    internal static MapSettings[] VanillaMaps() => Resources.FindObjectsOfTypeAll<MapSettings>().Where(m => !IsOurs(m)).ToArray();
+    internal static MapSettings[] VanillaMaps() =>
+        Array.FindAll(Resources.FindObjectsOfTypeAll<MapSettings>(), m => m != null && !IsOurs(m));
 
     internal const string SystemsName = "BoscaliMapSystems";
 
@@ -162,18 +248,23 @@ internal static class MapGround
     /// wires the live map's copy.</summary>
     internal static void CarrySystems(Transform root, MapSettings[] vanilla)
     {
-        MapSettings donor = vanilla.FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
+        MapSettings donor = vanilla != null ? Array.Find(vanilla, p => p != null && p.GetComponentInChildren<DetailRenderer>(true) != null) : null;
         if (donor != null) Carry(root, donor);
     }
 
     private static GameObject Carry(Transform root, MapSettings donor)
     {
         var hosts = new List<GameObject>();
-        foreach (Component part in donor.GetComponentsInChildren<TerrainHeightMap>(true).Cast<Component>()
-            .Concat(donor.GetComponentsInChildren<DetailRenderer>(true)).Concat(donor.GetComponentsInChildren<BlastManager>(true))
-            .Concat(donor.GetComponentsInChildren<ShaderGlobalManager>(true)))
-            if (!hosts.Contains(part.gameObject)) hosts.Add(part.gameObject);
-        hosts.RemoveAll(h => hosts.Any(other => other != h && h.transform.IsChildOf(other.transform)));
+        void AddHosts<T>(T[] parts) where T : Component
+        {
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i] != null && !hosts.Contains(parts[i].gameObject)) hosts.Add(parts[i].gameObject);
+        }
+        AddHosts(donor.GetComponentsInChildren<TerrainHeightMap>(true));
+        AddHosts(donor.GetComponentsInChildren<DetailRenderer>(true));
+        AddHosts(donor.GetComponentsInChildren<BlastManager>(true));
+        AddHosts(donor.GetComponentsInChildren<ShaderGlobalManager>(true));
+        hosts.RemoveAll(h => hosts.Exists(other => other != h && h.transform.IsChildOf(other.transform)));
         if (hosts.Remove(donor.gameObject))
             Plugin.Logger?.LogWarning("[Maps] " + donor.name + " keeps a grass or tree system on its root; that one is not copied.");
 
@@ -187,13 +278,12 @@ internal static class MapGround
     public static void Attach(MapSettings instance)
     {
         if (instance == null) return;
-        MapEntry entry = MapCatalog.All.FirstOrDefault(e => instance.name == e.Manifest.prefabName ||
-            instance.name.StartsWith(e.Manifest.prefabName + "(", StringComparison.Ordinal));
-        if (entry == null)
-        {
-            MapCatalog.CloseOthers(null);
-            return;
-        }
+        MapEntry entry = null;
+        var all = MapCatalog.All;
+        for (int i = 0; i < all.Count; i++)
+            if (instance.name == all[i].Manifest.prefabName || instance.name.StartsWith(all[i].Manifest.prefabName + "(", StringComparison.Ordinal))
+            { entry = all[i]; break; }
+        if (entry == null) { MapCatalog.CloseOthers(null); return; }
         entry.Live = instance;
         MapCatalog.CloseOthers(entry);
         MapScenery.AttachInstances(entry, instance.transform);
@@ -205,7 +295,7 @@ internal static class MapGround
         if (carried != null) holder = carried.gameObject;
         else
         {
-            MapSettings donor = VanillaMaps().FirstOrDefault(p => p.GetComponentInChildren<DetailRenderer>(true) != null);
+            MapSettings donor = Array.Find(VanillaMaps(), p => p.GetComponentInChildren<DetailRenderer>(true) != null);
             if (donor == null)
             {
                 Plugin.Logger?.LogWarning("[Maps] No shipped map to copy grass and trees from; " + manifest.displayName + " stays bare.");
@@ -213,7 +303,8 @@ internal static class MapGround
             }
             holder = Carry(instance.transform, donor);
         }
-        List<GameObject> copies = holder.transform.Cast<Transform>().Select(t => t.gameObject).ToList();
+        var copies = new List<GameObject>(holder.transform.childCount);
+        foreach (Transform child in holder.transform) copies.Add(child.gameObject);
 
         var heights = holder.GetComponentInChildren<TerrainHeightMap>(true);
         var detail = holder.GetComponentInChildren<DetailRenderer>(true);
@@ -245,7 +336,12 @@ internal static class MapGround
             grass.detailRenderer = detail;
             grass.terrainHeightMap = heights;
             if (density <= 0f) grass.EnabledSetting = DetailEnabled.Disable;   // a city: the game looks for blades to draw even where none can grow
-            if (mask != null && grass.lushMaps != null) grass.lushMaps = grass.lushMaps.Select(_ => mask).ToArray();
+            if (mask != null && grass.lushMaps != null)
+            {
+                var lush = new Texture2D[grass.lushMaps.Length];
+                for (int i = 0; i < lush.Length; i++) lush[i] = mask;
+                grass.lushMaps = lush;
+            }
             GrassRenderer.GrassConfig[] blades = grass.config ?? Array.Empty<GrassRenderer.GrassConfig>();
             for (int i = 0; i < blades.Length; i++)
             {
@@ -269,12 +365,16 @@ internal static class MapGround
     private static int Forests(MapEntry entry, DetailRenderer detail, out int batches, out int visibleSlots, out int allSlots)
     {
         TreeRenderer[] donors = detail.treeRenderers ?? Array.Empty<TreeRenderer>();
-        TreeRenderer first = donors.FirstOrDefault(t => t != null && t.mesh != null && t.material != null);
+        TreeRenderer first = null;
+        for (int i = 0; i < donors.Length; i++)
+            if (donors[i] != null && donors[i].mesh != null && donors[i].material != null) { first = donors[i]; break; }
         var kept = new List<TreeRenderer>();
         int planted = 0, visible = 0, source = 0;
         // What each loaded renderer draws now, taken before the first one is re-dressed below.
         var looks = new List<(Mesh mesh, Material material)>();
-        foreach (TreeRenderer t in donors.Concat(Resources.FindObjectsOfTypeAll<TreeRenderer>()))
+        for (int i = 0; i < donors.Length; i++)
+            if (donors[i] != null && donors[i].mesh != null && donors[i].material != null) looks.Add((donors[i].mesh, donors[i].material));
+        foreach (TreeRenderer t in Resources.FindObjectsOfTypeAll<TreeRenderer>())
             if (t != null && t.mesh != null && t.material != null) looks.Add((t.mesh, t.material));
         Mesh baseMesh = first != null ? first.mesh : null;
         Material baseMaterial = first != null ? first.material : null;
@@ -382,18 +482,18 @@ internal static class MapGround
         // The native renderer draws a whole clump per position. Its shader varies the canopy
         // within these ranges, leaving the game's culling, tree range and shadow passes intact.
         Material source = tree.material;
-        if (!source.HasProperty("_ScaleMinMax") || !source.HasProperty("_ValueVariation") ||
-            !source.HasProperty("_ColorLush") || !source.HasProperty("_ColorAltitude")) return;
+        if (!source.HasProperty(ScaleMinMaxId) || !source.HasProperty(ValueVariationId) ||
+            !source.HasProperty(ColorLushId) || !source.HasProperty(ColorAltitudeId)) return;
         bool tropical = entry.Manifest.biome == "tropical";
         if (!tropical && entry.Manifest.biome != "desert") return;
         var canopy = new Material(source) { name = "BoscaliMapCanopy", hideFlags = HideFlags.DontUnloadUnusedAsset };
         entry.Owned.Add(canopy);
-        canopy.SetVector("_ScaleMinMax", new Vector4(.80f, tropical ? 1.36f : 1.30f, 0f, 0f));
-        canopy.SetVector("_ValueVariation", new Vector4(.54f, 1.09f, 0f, 0f));
+        canopy.SetVector(ScaleMinMaxId, new Vector4(.80f, tropical ? 1.36f : 1.30f, 0f, 0f));
+        canopy.SetVector(ValueVariationId, new Vector4(.54f, 1.09f, 0f, 0f));
         // The native lush mask also drives the ground. Keep grove interiors cool on the
         // islands and let the dry foothills shade from olive in the valleys to dusty sage.
-        canopy.SetColor("_ColorLush", tropical ? new Color(.21f, .68f, .37f) : new Color(.46f, .61f, .27f));
-        canopy.SetColor("_ColorAltitude", tropical ? new Color(.30f, .51f, .36f) : new Color(.50f, .53f, .35f));
+        canopy.SetColor(ColorLushId, tropical ? new Color(.21f, .68f, .37f) : new Color(.46f, .61f, .27f));
+        canopy.SetColor(ColorAltitudeId, tropical ? new Color(.30f, .51f, .36f) : new Color(.50f, .53f, .35f));
         tree.material = canopy;
     }
 

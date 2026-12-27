@@ -28,6 +28,7 @@ internal sealed class BoscaliMod : IDisposable
     private readonly Func<SettingsRegistry, FeatureModule[]> compose;
     private readonly GameObject runtimeRoot;
     private readonly SceneLifecycle sceneLifecycle;
+    private readonly CoreLoop coreLoop;
     private readonly NetHub netHub;
     private readonly MfdPageHost mfdPageHost;
     private readonly ServiceRegistry services = new ServiceRegistry();
@@ -35,10 +36,13 @@ internal sealed class BoscaliMod : IDisposable
     private readonly ClientSettingsBoard clientSettings = new ClientSettingsBoard();
     private readonly List<LoadedModule> loadedModules = new List<LoadedModule>();
     private FeatureModule[] composedModules;
+    private ThreatPictureService threatPicture;
     private UiSettingsBridge uiBridge;
     private SettingsMfdPanel settingsPanel;
     private MiscMfdPanel miscPanel;
     private bool disposed;
+
+    internal CoreLoop Loop => coreLoop;
 
     private BoscaliMod(ManualLogSource logger, SettingsRegistry settings, Func<SettingsRegistry, FeatureModule[]> compose)
     {
@@ -53,16 +57,21 @@ internal sealed class BoscaliMod : IDisposable
 
         sceneLifecycle = runtimeRoot.AddComponent<SceneLifecycle>();
         sceneLifecycle.AfterResetAll += FxVoiceBus.Clear;
+        coreLoop = runtimeRoot.AddComponent<CoreLoop>();
+        sceneLifecycle.Register("core", coreLoop, 4);
         netHub = runtimeRoot.AddComponent<NetHub>();
         sceneLifecycle.Register("core", netHub, 5);
-        mfdPageHost = runtimeRoot.AddComponent<MfdPageHost>();
+        mfdPageHost = new MfdPageHost();
         sceneLifecycle.Register("core", mfdPageHost, 58);
+        coreLoop.RegisterRunner("core", mfdPageHost, TickMask.Frame);
 
         if (settings.Intel.Enabled.Value)
         {
-            ThreatPictureService picture = runtimeRoot.AddComponent<ThreatPictureService>();
+            var picture = new ThreatPictureService();
+            threatPicture = picture;
             picture.Configure(settings.Intel);
             sceneLifecycle.Register("core", picture, 49);
+            coreLoop.RegisterRunner("core", picture, TickMask.Frame);
             services.Add(picture);
             logger.LogInfo("Intel: threat picture installed (PreWarIntel=" + settings.Intel.PreWarIntel.Value + ").");
         }
@@ -92,7 +101,7 @@ internal sealed class BoscaliMod : IDisposable
             mod.Load(mod.ModulesForProfile());
             if (!Application.isBatchMode)
             {
-                UiSettingsBridge uiBridge = mod.runtimeRoot.AddComponent<UiSettingsBridge>();
+                var uiBridge = new UiSettingsBridge();
                 mod.uiBridge = uiBridge;
                 uiBridge.Configure(settings.Ui);
                 mod.sceneLifecycle.Register("core", uiBridge, 48);
@@ -109,7 +118,9 @@ internal sealed class BoscaliMod : IDisposable
                 miscWindow.Configure(settings.Core.MiscMenuKey);
                 mod.sceneLifecycle.Register("core", miscWindow, 59);
                 // Battle saves are single player, so never on a dedicated server.
-                mod.runtimeRoot.AddComponent<BattleAutosave>().Configure(settings.Core.AutosaveMinutes);
+                var autosave = new BattleAutosave();
+                autosave.Configure(settings.Core.AutosaveMinutes);
+                mod.coreLoop.RegisterRunner("core", autosave, TickMask.Frame);
 
                 var offered = new List<ModuleMetadata>();
                 var seenIds = new HashSet<string>(StringComparer.Ordinal);
@@ -164,7 +175,13 @@ internal sealed class BoscaliMod : IDisposable
         for (int i = modules.Count - 1; i >= 0; i--)
         {
             FeatureModule module = modules[i];
-            if (module == null || (module.ClientOnly && batch) || !module.IsAvailable(settings))
+            if (module == null || (module.ClientOnly && batch))
+            {
+                modules.RemoveAt(i);
+                continue;
+            }
+            if (module is BoscaliExtension extension) extension.EnsureSettings(settings);
+            if (!module.IsAvailable(settings))
                 modules.RemoveAt(i);
         }
         return composedModules = modules.ToArray();
@@ -314,7 +331,7 @@ internal sealed class BoscaliMod : IDisposable
             {
                 context = new ModuleContext(
                     moduleMetadata.Id, runtimeRoot, sceneLifecycle, ModLog.For(root, moduleMetadata.Id),
-                    settings, services, hostSettings, clientSettings, netHub);
+                    settings, services, hostSettings, clientSettings, netHub, coreLoop);
                 clock.Restart();
                 module.Install(context);
                 bootMs[moduleMetadata.Id] = clock.ElapsedMilliseconds;
@@ -514,9 +531,23 @@ internal sealed class BoscaliMod : IDisposable
         Cleanup("assets", () => AssetStore.ReleaseAll());
         loadedModules.Clear();
 
+        if (coreLoop != null)
+        {
+            coreLoop.enabled = false;
+            coreLoop.ClearAll();
+        }
         if (sceneLifecycle != null) sceneLifecycle.enabled = false;
-        if (mfdPageHost != null) Cleanup("MFD host", mfdPageHost.ResetForScene);
-        if (uiBridge != null) Cleanup("UI bridge", uiBridge.ResetForScene);
+        if (mfdPageHost != null) Cleanup("MFD host", mfdPageHost.Dispose);
+        if (uiBridge != null)
+        {
+            Cleanup("UI bridge", uiBridge.Dispose);
+            uiBridge = null;
+        }
+        if (threatPicture != null)
+        {
+            Cleanup("threat picture", threatPicture.Dispose);
+            threatPicture = null;
+        }
         Cleanup("state bindings", CoreStateRegistry.ClearAllBindings);
         MiscTabRegistry.Clear();
         RadialPageRegistry.Clear();

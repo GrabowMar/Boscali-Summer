@@ -134,24 +134,21 @@ internal static class LandingEnergy
         float throttle = Scalar.Clamp(0.5f - err * 0.1f, 0f, cruise);
         if (flare) throttle = System.Math.Min(throttle, carrier ? 0.28f : 0.4f);
         float brake = err > 8f ? Scalar.Clamp((err - 8f) * 0.04f, 0f, 0.6f) : 0f;
-        float damage = Clamp01(severity);
+        float damage = Scalar.Clamp01(severity);
         if (damage > 0f) throttle *= 1f - 0.25f * damage;
         return new Result(throttle, brake);
     }
 
-    public static float SpeedScale(float severity) => 1f - 0.15f * Clamp01(severity);
+    public static float SpeedScale(float severity) => 1f - 0.15f * Scalar.Clamp01(severity);
 
     public static float BankLimit(float baseBank, float severity) =>
-        baseBank * (1f - 0.4f * Clamp01(severity));
+        baseBank * (1f - 0.4f * Scalar.Clamp01(severity));
 
     public static float StallMul(bool carrier, bool flare, float radarAlt)
     {
         if (carrier) return flare || radarAlt < 55f ? 0.82f : 0.95f;
         return flare || radarAlt < 120f ? 0.9f : 1.05f;
     }
-
-    private static float Clamp01(float value) =>
-        float.IsNaN(value) ? 0f : value < 0f ? 0f : value > 1f ? 1f : value;
 }
 
 internal static class AirframeSeverity

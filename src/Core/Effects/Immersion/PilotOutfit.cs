@@ -11,6 +11,7 @@ internal static class PilotOutfit
 {
     private static readonly Material[] materials = new Material[4];    // seated BDF and PALA, then on foot
     private static readonly List<SkinnedMeshRenderer> bodies = new List<SkinnedMeshRenderer>(4);
+    private static readonly List<SkinnedMeshRenderer> dressed = new List<SkinnedMeshRenderer>(16);
     private static Mesh nativeMesh;
     private static Material nativeMaterial;
 
@@ -20,6 +21,7 @@ internal static class PilotOutfit
     {
         if (pilot == null) return;
         bool pala = IsPala(hq);
+        bodies.Clear();
         pilot.GetComponentsInChildren(true, bodies);
         foreach (SkinnedMeshRenderer body in bodies)
         {
@@ -31,9 +33,20 @@ internal static class PilotOutfit
             nativeMaterial = body.sharedMaterial;
             body.sharedMesh = suit.Mesh;
             body.sharedMaterial = Dyed(pala ? 1 : 0, suit);
+            TrackDressed(body);
             if (pilot is PilotDismounted dismounted) dismounted.gameObject.AddComponent<PilotOnFoot>().Init(dismounted, body, pala);
         }
         bodies.Clear();
+    }
+
+    private static void TrackDressed(SkinnedMeshRenderer body)
+    {
+        for (int i = dressed.Count - 1; i >= 0; i--)
+        {
+            if (dressed[i] == null) dressed.RemoveAt(i);
+            else if (ReferenceEquals(dressed[i], body)) return;
+        }
+        dressed.Add(body);
     }
 
     // False when the body no longer wears ours (the art was released) or the standing suit is missing.
@@ -44,6 +57,7 @@ internal static class PilotOutfit
         if (suit == null) return false;
         body.sharedMesh = suit.Mesh;
         body.sharedMaterial = Dyed(pala ? 3 : 2, suit);
+        TrackDressed(body);
         return true;
     }
 
@@ -54,8 +68,8 @@ internal static class PilotOutfit
         made.SetTexture(ShaderIds.BaseMap, suit.Albedo);
         made.SetTexture(ShaderIds.BumpMap, suit.Normal);
         // One map: metal in red, occlusion in green, smoothness in alpha.
-        made.SetTexture("_MetallicGlossMap", suit.Mask);
-        made.SetTexture("_OcclusionMap", suit.Mask);
+        made.SetTexture(ShaderIds.MetallicGlossMap, suit.Mask);
+        made.SetTexture(ShaderIds.OcclusionMap, suit.Mask);
         made.SetColor(ShaderIds.BaseColor, Color.white);
         made.SetFloat(ShaderIds.BumpScale, 1f);
         made.SetFloat(ShaderIds.Smoothness, 1f);
@@ -67,12 +81,16 @@ internal static class PilotOutfit
     internal static void Release()
     {
         if (nativeMesh != null)
-            foreach (SkinnedMeshRenderer body in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            for (int i = 0; i < dressed.Count; i++)
             {
-                if (body.sharedMaterial == null || Array.IndexOf(materials, body.sharedMaterial) < 0) continue;
+                SkinnedMeshRenderer body = dressed[i];
+                if (body == null || body.sharedMaterial == null || Array.IndexOf(materials, body.sharedMaterial) < 0) continue;
                 body.sharedMesh = nativeMesh;
                 body.sharedMaterial = nativeMaterial;
             }
+        }
+        dressed.Clear();
         for (int i = 0; i < materials.Length; i++)
         {
             if (materials[i] != null) UnityEngine.Object.Destroy(materials[i]);

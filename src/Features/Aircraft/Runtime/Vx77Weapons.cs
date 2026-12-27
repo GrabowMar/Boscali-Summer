@@ -47,11 +47,13 @@ internal static class Vx77Weapons
             if (encyclopedia != null)
             {
                 encyclopedia.weaponMounts.Remove(mount);
-                Cb43Template.DropIndex(encyclopedia, mount);
+                AirframePrefabBank.DropNetworkIndex(encyclopedia, mount);
             }
             Encyclopedia.WeaponLookup.Remove(mount.jsonKey);
             if (mount.info != null) Object.Destroy(mount.info);
-            Object.Destroy(mount); // the prefab hangs under the template's holder
+            if (mount.prefab != null && mount.prefab.transform.parent == AirframePrefabBank.Root)
+                Object.Destroy(mount.prefab);
+            Object.Destroy(mount);
         }
         chin = rail = null;
     }

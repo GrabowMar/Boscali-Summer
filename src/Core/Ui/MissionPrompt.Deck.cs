@@ -191,10 +191,10 @@ namespace BoscaliSummer.Core.Ui
             {
                 var mission = MissionManager.CurrentMission;
                 if (mission == null) return "";
-                foreach (MapLoader loader in Resources.FindObjectsOfTypeAll<MapLoader>())
-                    if (loader != null && loader.TryResolveKey(mission.MapKey, out MapDetails details) && details != null &&
-                        !string.IsNullOrEmpty(details.MapName))
-                        return details.MapName.ToUpperInvariant();
+                MapLoader loader = MapLoader.i;
+                if (loader != null && loader.TryResolveKey(mission.MapKey, out MapDetails details) && details != null &&
+                    !string.IsNullOrEmpty(details.MapName))
+                    return details.MapName.ToUpperInvariant();
                 return (mission.MapKey.Path ?? "").ToUpperInvariant();
             }
 

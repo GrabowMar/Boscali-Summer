@@ -249,10 +249,10 @@ internal sealed class RadioMfdPanel : MfdPage
             }
         }
         int listedCount = broadcastIndices.Count;
-        int pages = Math.Max(1, (listedCount + presetShown - 1) / presetShown);
+        int pages = System.Math.Max(1, (listedCount + presetShown - 1) / presetShown);
         stationPage = Mathf.Clamp(stationPage, 0, pages - 1);
         presetHeader.SetCaption(listedCount == 0 ? MfdStrings.Radio.NoStations
-            : pages > 1 ? MfdStrings.Radio.Of(AvNum.Fixed(stationPage * presetShown + 1, 0), AvNum.Fixed(Math.Min(listedCount, (stationPage + 1) * presetShown), 0), AvNum.Fixed(listedCount, 0))
+            : pages > 1 ? MfdStrings.Radio.Of(AvNum.Fixed(stationPage * presetShown + 1, 0), AvNum.Fixed(System.Math.Min(listedCount, (stationPage + 1) * presetShown), 0), AvNum.Fixed(listedCount, 0))
             : string.Empty);
         presetHeader[0].Interactable = stationPage > 0;
         presetHeader[1].Interactable = stationPage + 1 < pages;

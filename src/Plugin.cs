@@ -1,6 +1,5 @@
 using BepInEx;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Ui;
 
 // nomodkit's dev-only sim hooks assembly; it is deployed to sandboxes only, never shipped.
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("BoscaliSummer.SimHooks")]
@@ -83,8 +82,7 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (BoscaliSummer.Core.Effects.AssetStore.Mount() == 0)
             Logger.LogError("no mod assets found in BoscaliSummer.dll or adjacent assets/ folder - re-download BoscaliSummer.dll");
-        AvStyleHost.Configure(Paths.ConfigPath, Logger.LogInfo, Logger.LogWarning);
-        AvBundle.Load(Logger.LogInfo);
+        BoscaliSummer.Core.Avionics.AvionicsBootstrap.Configure(Paths.ConfigPath, Logger.LogInfo, Logger.LogWarning);
 
         // BepInEx rewrites the whole settings file for every setting a module registers, some 400 times: save once, after them.
         bool saveOnSet = Config.SaveOnConfigSet;

@@ -16,6 +16,8 @@ internal static class MapScenery
     private const int SolidMinimumInstanceBatch = 16;
     private const int SolidThreeLodMinimumBatch = 48;
     private const float SolidNearBand = 450f, SolidMidBand = 1300f, HorizonBand = 4000f;
+    private static readonly int SceneryIceId = Shader.PropertyToID("_SceneryIce");
+    private static readonly int SwayId = Shader.PropertyToID("_Sway");
 
     private sealed class Part { public Mesh Mesh; public int SubMesh; public Matrix4x4 Pose; public Material Material; }
     private sealed class Shape
@@ -212,7 +214,7 @@ internal static class MapScenery
                 material = new Material(shader) { name = primary.Material.name + " Instanced", enableInstancing = true };
                 material.CopyPropertiesFromMaterial(primary.Material);
                 material.enableInstancing = true;
-                material.SetFloat("_SceneryIce", primary.Material.shader.name == "Boscali/MapKitIce" ? 1f : 0f);
+                material.SetFloat(SceneryIceId, primary.Material.shader.name == "Boscali/MapKitIce" ? 1f : 0f);
                 instanceMaterials.Add(primary.Material, material);
                 entry.Owned.Add(material);
             }
@@ -288,7 +290,7 @@ internal static class MapScenery
             maxScale = Mathf.Max(maxScale, scale);
             bounds.Encapsulate(position);
         }
-        float sway = material.HasProperty("_Sway") ? material.GetFloat("_Sway") : 0f;
+        float sway = material.HasProperty(SwayId) ? material.GetFloat(SwayId) : 0f;
         float radius = (mesh.bounds.center.magnitude + mesh.bounds.extents.magnitude) * maxScale + 1.42f * Mathf.Abs(sway);
         bounds.Expand(2f * radius);
         char draw = Range(shape.Kind);

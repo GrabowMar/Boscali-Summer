@@ -77,8 +77,6 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
     private readonly int[,] earthCounts = new int[TrenchCurveSegmenter.KindCount, BucketCount];
     private readonly Plane[] frustumPlanes = new Plane[6];
 
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
     public int DrawCallCount { get; private set; }
     public int VisibleSegmentCount { get; private set; }
 
@@ -153,8 +151,8 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 
         visual.Line = line;
         visual.EarthTint = earthTint;
-        visual.EarthBlock.SetColor(BaseColorId, earthTint);
-        visual.EarthBlock.SetColor(ColorId, earthTint);
+        visual.EarthBlock.SetColor(Core.Effects.ShaderIds.BaseColor, earthTint);
+        visual.EarthBlock.SetColor(Core.Effects.ShaderIds.Color, earthTint);
         visual.BoundsCenterGlobal = line.Center;
         visual.BoundsRadius = Mathf.Max(40f, line.Radius + 60f);
 

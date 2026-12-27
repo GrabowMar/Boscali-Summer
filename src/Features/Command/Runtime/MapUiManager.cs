@@ -116,7 +116,7 @@ internal static class MfdPresentation
 
     private static readonly Dictionary<MFDScreen, SurfaceState> surfaces = new Dictionary<MFDScreen, SurfaceState>();
 
-    public static bool Expanded => MapUiAccess.MfdAvailable && CommandSettings.Current != null &&
+    public static bool Expanded => CommandSettings.Current != null &&
         CommandSettings.Current.Enabled.Value && MissionProfile.AllowsModule("command");
 
     public static void Capture(VirtualMFD mfd)

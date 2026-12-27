@@ -48,7 +48,7 @@ internal sealed class HomeAircraftHoldController
         get
         {
             if (!active) return HomeAircraftStatus.None;
-            if (homeAircraft == null || homeAircraft.disabled || homeAircraft.HasEjected())
+            if (!BoscaliSummer.Core.Game.GameAccess.IsLive(homeAircraft))
                 return HomeAircraftStatus.Destroyed;
             return isRotary ? HomeAircraftStatus.Hovering : HomeAircraftStatus.Orbiting;
         }
@@ -60,7 +60,7 @@ internal sealed class HomeAircraftHoldController
         lostNotified = false;
         suppressAutoMapUntil = 0f;
 
-        if (aircraft == null || aircraft.disabled || aircraft.HasEjected())
+        if (!BoscaliSummer.Core.Game.GameAccess.IsLive(aircraft))
         {
             homeAircraft = null;
             active = false;
@@ -140,7 +140,7 @@ internal sealed class HomeAircraftHoldController
             return;
         }
 
-        bool alive = homeAircraft != null && !homeAircraft.disabled && !homeAircraft.HasEjected();
+        bool alive = BoscaliSummer.Core.Game.GameAccess.IsLive(homeAircraft);
         if (!alive && !lostNotified)
         {
             lostNotified = true;

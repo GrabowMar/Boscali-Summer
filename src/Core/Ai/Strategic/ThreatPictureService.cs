@@ -498,7 +498,7 @@ internal sealed class FactionPicture
     }
 }
 
-internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
+internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDisposable
 {
     private const int MaximumFactions = 8;
     private const float AuthorityInterval = 1f;
@@ -532,10 +532,11 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
     private float missionStart = float.NaN;
     private float lastDemand = float.NegativeInfinity;
 
-    private void Awake() => Active = this;
+    public ThreatPictureService() => Active = this;
 
     public void Configure(IntelSettings config)
     {
+        Active = this;
         settings = config;
         for (int i = 0; i < pictures.Length; i++) pictures[i] = new FactionPicture(profiles);
     }
@@ -553,13 +554,13 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
         lastDemand = float.NegativeInfinity;
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ResetForScene();
         if (ReferenceEquals(Active, this)) Active = null;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (settings == null || failed || !MissionManager.IsRunning) return;
         float now = Time.unscaledTime;

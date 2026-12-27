@@ -10,7 +10,7 @@ using BoscaliSummer.Features.Theater.Domain.TheaterOps;
 
 namespace BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 
-internal sealed class NavalFrontService : MonoBehaviour, ISceneService
+internal sealed class NavalFrontService : ISceneService
 {
     internal static NavalFrontService Active { get; private set; }
 
@@ -34,9 +34,9 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
 
     internal void Configure(TheaterOpsSettings config) => settings = config;
 
-    private void Awake() => Active = this;
+    internal void Bind() => Active = this;
 
-    private void OnDestroy()
+    internal void Unbind()
     {
         if (ReferenceEquals(Active, this)) Active = null;
         ResetForScene();

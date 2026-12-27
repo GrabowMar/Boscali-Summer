@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Theater.Patches.UrbanCombat;
 internal static class ShellDamagePatch
 {
     private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingTakeDamage;
-    private static bool Prepare() => TargetMethod() != null && GameAccess.MapBuildingHitPointsAvailable;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(MapBuilding __instance)
     {
@@ -82,8 +82,7 @@ internal static class DestroyCommandGuardPatch
 {
     private static MethodBase TargetMethod() =>
         GameRefs.NativeCore.MapBuildingSetCmdDestroyBuilding;
-    private static bool Prepare() =>
-        TargetMethod() != null && GameAccess.MapBuildingSetBuildingsAvailable;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(MapBuildingSet __instance, int index)
     {

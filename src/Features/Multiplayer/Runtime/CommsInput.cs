@@ -55,6 +55,18 @@ internal static class CommsInput
     private static readonly List<RaycastResult> hits = new List<RaycastResult>(16);
     private static PointerEventData pointer;
     private static EventSystem pointerSystem;
+    private static GameObject cachedSelected;
+    private static bool cachedSelectedIsInput;
+
+    public static void Reset()
+    {
+        GestureActive = false;
+        cachedSelected = null;
+        cachedSelectedIsInput = false;
+        pointer = null;
+        pointerSystem = null;
+        hits.Clear();
+    }
 
     public static bool HoldMapPan()
     {
@@ -69,7 +81,12 @@ internal static class CommsInput
     {
         EventSystem events = EventSystem.current;
         GameObject selected = events != null ? events.currentSelectedGameObject : null;
-        if (selected != null && selected.GetComponent<TMP_InputField>() != null) return true;
+        if (selected != cachedSelected)
+        {
+            cachedSelected = selected;
+            cachedSelectedIsInput = selected != null && selected.TryGetComponent<TMP_InputField>(out _);
+        }
+        if (cachedSelectedIsInput && selected != null) return true;
         return ChatOpen();
     }
 

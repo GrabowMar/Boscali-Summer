@@ -11,7 +11,7 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
-internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
+internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
 {
     private const int MaxMarkers = 6;
     private const float EdgeMarginX = 150f;
@@ -46,9 +46,13 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
         nextContent = 0f;
     }
 
-    private void OnDestroy() => ResetForScene();
-    private void OnEnable() => HudLayer.Paint += OnPaint;
-    private void OnDisable() => HudLayer.Paint -= OnPaint;
+    public void Enable() => HudLayer.Paint += OnPaint;
+
+    public void Disable()
+    {
+        HudLayer.Paint -= OnPaint;
+        ResetForScene();
+    }
 
     private static bool InCockpitView()
     {
@@ -56,12 +60,12 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
         return camState != null && camState.currentState == camState.cockpitState;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (settings == null || manager == null || !settings.Enabled.Value ||
             !settings.CockpitPingMarkers.Value || !MissionProfile.AllowsModule("comms") ||
             !InCockpitView() || !CockpitOverlayGate.Open() ||
-            !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled)
+            !GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true))
         {
             Hide();
             return;
@@ -78,9 +82,8 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
             return;
         }
 
-        Camera camera = SceneSingleton<CameraStateManager>.i != null
-            ? SceneSingleton<CameraStateManager>.i.mainCamera
-            : Camera.main;
+        CameraStateManager camState = SceneSingleton<CameraStateManager>.i;
+        Camera camera = camState != null ? camState.mainCamera : Camera.main;
         if (camera == null)
         {
             Hide();
@@ -299,7 +302,7 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
 
     private void Build(bool layer)
     {
-        canvas.Create("Boscali Comms Markers", transform, layer);
+        canvas.Create("Boscali Comms Markers", null, layer);
         bool nativeStyle = VanillaHudStyle.TryCockpit(out VanillaHudStyle.CockpitStyle style);
         TMP_FontAsset font = nativeStyle ? style.Font : AvType.VanillaFallback;
         markers = new Marker[MaxMarkers];
@@ -330,7 +333,7 @@ internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
             return nm < 100f ? 3000000L + Step(nm * 10f) : 4000000L + Step(nm);
         }
 
-        private static long Step(float v) => (long)Math.Round(v, MidpointRounding.AwayFromZero);
+        private static long Step(float v) => (long)System.Math.Round(v, MidpointRounding.AwayFromZero);
 
         public Marker(RectTransform parent, TMP_FontAsset font, Material fontMaterial)
         {

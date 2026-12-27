@@ -46,24 +46,25 @@ internal static class WatchtowerTargetCamZoomPatch
     }
 
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TargetCamAimCamera;
-    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.TargetCamTargetFov != null;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.TargetCamTargetFovRef != null;
 
     private static void Prefix(TargetCam __instance)
     {
         try
         {
             if (__instance == null || !MissionProfile.AllowsModule("vanguard")) return;
-            if (!GameManager.GetLocalAircraft(out Aircraft me) || !Watchtower2Service.HasPod(me))
+            if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft me, allowEjected: true) || !Watchtower2Service.HasPod(me))
             {
                 if (__instance == lastCam) Reset();
                 return;
             }
-            object raw = GameRefs.AircraftRefs.TargetCamTargetFov.GetValue(__instance);
-            if (!(raw is float currentFov) || !float.IsFinite(currentFov)) return;
+            ref float fov = ref GameRefs.AircraftRefs.TargetCamTargetFovRef(__instance);
+            float currentFov = fov;
+            if (!float.IsFinite(currentFov)) return;
             if (__instance == lastCam && Mathf.Approximately(currentFov, lastWrittenFov)) return;
 
             float zoomed = WatchtowerDomain.ZoomedTargetCamFov(currentFov, fitted: true);
-            GameRefs.AircraftRefs.TargetCamTargetFov.SetValue(__instance, zoomed);
+            fov = zoomed;
             lastCam = __instance;
             lastWrittenFov = zoomed;
         }
@@ -232,7 +233,7 @@ internal static class VeilOpticalCheckPatch
 internal static class VeilIrLockCheckPatch
 {
     private static MethodBase TargetMethod() => GameRefs.NativeCore.IrSeekerIRLockCheck;
-    private static bool Prepare() => TargetMethod() != null && GameRefs.NativeCore.IrSeekerIRTarget != null;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.NativeCore.IrSeekerIRTargetRef != null;
 
     private static bool Prefix(IRSeeker __instance, ref bool __result)
     {
@@ -240,12 +241,13 @@ internal static class VeilIrLockCheckPatch
         try
         {
             if (__instance == null) return true;
-            object rawTarget = GameRefs.NativeCore.IrSeekerIRTarget.GetValue(__instance);
-            if (!(rawTarget is IRSource irSource) || irSource == null || irSource.transform == null || irSource.flare) return true;
+            IRSource irSource = GameRefs.NativeCore.IrSeekerIRTargetRef(__instance);
+            if (irSource == null || irSource.transform == null || irSource.flare) return true;
             if (VeilCloudRegistry.IsObscured(__instance.transform.position, irSource.transform.position))
             {
-                GameRefs.NativeCore.IrSeekerLoseLock?.Invoke(__instance, null);
-                GameRefs.NativeCore.IrSeekerIRTarget.SetValue(__instance, null);
+                if (GameRefs.NativeCore.IrSeekerLoseLockFn != null)
+                    GameRefs.NativeCore.IrSeekerLoseLockFn(__instance);
+                GameRefs.NativeCore.IrSeekerIRTargetRef(__instance) = null;
                 __result = false;
                 return false;
             }

@@ -245,13 +245,6 @@ internal static partial class MfdTerrainRelief
         Halo(field);
     }
 
-    internal static void FollowIcon(TargetMarker marker)
-    {
-        if (!IsDrawing || marker == null || marker.Icon == null || marker.Icon.iconImage == null) return;
-        Transform target = marker.Icon.iconImage.transform;
-        if (marker.transform.position != target.position) marker.transform.position = target.position;
-    }
-
     private static bool TryCursor(DynamicMap map, out GlobalPosition position) =>
         TryMapCursor(map, Input.mousePosition, out position);
 

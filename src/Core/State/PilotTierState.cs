@@ -74,8 +74,12 @@ internal static class PilotTierState
     public static void ResetForScene()
     {
         pilots.Clear();
+        gone.Clear();
         nextCheck = 0f;
+        everyone = false;
     }
+
+    public static void ClearBindings() => ResetForScene();
 
     private static TierPilot Entry(PersistentID id)
     {

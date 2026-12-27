@@ -217,12 +217,18 @@ internal static class MapAirfields
         }
     }
 
+    private static readonly int AirstripId = Shader.PropertyToID("_Airstrip");
+    private static readonly int DetailTexId = Shader.PropertyToID("_DetailTex");
+    private static readonly int DetailNormalId = Shader.PropertyToID("_DetailNormal");
+    private static readonly int StripGroundId = Shader.PropertyToID("_StripGround");
+    private static readonly int StripTintId = Shader.PropertyToID("_StripTint");
+
     private static Material CompactedSurface(Transform pad, MapEntry entry, MapManifest.Strip strip)
     {
         Transform part = pad.Find("runway");
         if (entry == null || entry.GroundMaterial == null || part == null || !part.TryGetComponent(out MeshRenderer renderer)) return null;
         Material src = renderer.sharedMaterial;
-        if (src == null || !src.HasProperty("_Airstrip")) return null;
+        if (src == null || !src.HasProperty(AirstripId)) return null;
 
         // The strip's Overlay is balanced for the map's own mid-grey sand skin; the game's sand tile is far darker.
         if (!MapGround.Skin(entry, "sand", out Texture2D detail, out Texture2D normal) || normal == null ||
@@ -231,12 +237,12 @@ internal static class MapAirfields
         bool ice = strip.surface == "ice";
         var surface = new Material(src) { name = ice ? "MapIceStrip" : "MapGravelStrip", hideFlags = HideFlags.DontUnloadUnusedAsset };
         entry.Owned.Add(surface);
-        surface.SetTexture("_DetailTex", detail);
-        surface.SetTexture("_DetailNormal", normal);
-        surface.SetTexture("_StripGround", macro);
-        surface.SetVector("_Airstrip", new Vector4(strip.width * .5f, strip.length * .5f, ice ? 1f : 0f, 0f));
+        surface.SetTexture(DetailTexId, detail);
+        surface.SetTexture(DetailNormalId, normal);
+        surface.SetTexture(StripGroundId, macro);
+        surface.SetVector(AirstripId, new Vector4(strip.width * .5f, strip.length * .5f, ice ? 1f : 0f, 0f));
         // What TerrainLook makes of the map's colour, tiles included, at the lip.
-        surface.SetVector("_StripTint", entry.Manifest.biome switch
+        surface.SetVector(StripTintId, entry.Manifest.biome switch
         {
             "desert" => new Vector4(.655f, .71f, .955f, 0f),
             "tropical" => new Vector4(.775f, .65f, 1.07f, 0f),

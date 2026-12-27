@@ -43,8 +43,7 @@ internal static class GroundTemplates
         if (holder == null)
         {
             holder = new GameObject("GroundVehiclePrefabHolder");
-            holder.SetActive(false);
-            Object.DontDestroyOnLoad(holder);
+            holder.transform.SetParent(AirframePrefabBank.Root, false);
         }
         listedIn = encyclopedia;
         foreach (GroundTemplate template in All)
@@ -142,6 +141,7 @@ internal abstract class GroundTemplate
                 NetworkIdentity identity = Definition.unitPrefab.GetComponent<NetworkIdentity>();
                 if (identity != null) registeredManager.ClientObjectManager.UnregisterPrefab(identity);
             }
+            if (Definition.unitPrefab != null) Object.Destroy(Definition.unitPrefab);
             Object.Destroy(Definition);
             Definition = null;
         }

@@ -1,9 +1,5 @@
-using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -13,12 +9,11 @@ using BoscaliSummer.Features.Airframes.Runtime;
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
 [DefaultExecutionOrder(103)]
-internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
+internal sealed class Sa74MapLayer : TacticalMapLayerBase, ISceneService
 {
     private const int RingSegments = 48;
     private const int ArcSamples = 24;
     private const int PlumeSegments = 28;
-    private const float RedrawInterval = 0.08f;
 
     private static readonly Rgba ShockColor = new Rgba(1.00f, 0.92f, 0.56f, 0.94f);
     private static readonly Rgba Severe20Color = new Rgba(1.00f, 0.24f, 0.14f, 0.92f);
@@ -48,214 +43,27 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
     private static readonly float[] PolyBx = new float[12];
     private static readonly float[] PolyBy = new float[12];
 
-    private RectTransform rootRect;
-    private RectTransform centerOrigin;
-    private AvVector vector;
-    private readonly List<TMP_Text> siteLabels = new List<TMP_Text>();
-    private readonly List<TMP_Text> plumeLabels = new List<TMP_Text>();
-    private readonly List<TMP_Text> flightLabels = new List<TMP_Text>();
-    private float nextDraw;
-    private float lastFactor = -1f, lastScreenScale = -1f;
-    private Rect lastClipRect;
-    private int lastProjRev = -1;
-    private bool wasVisible, lastProjected;
+    protected override string LayerObjectName => "Boscali SA-74N Map Layer";
+    protected override int VectorCapacity => 6144;
+    protected override bool LastSibling => true;
+    protected override bool AllowInReliefProjection => true;
+    protected override float AnimatedRedrawIntervalSeconds => 0.08f;
+    protected override int MaxCallouts => Sa74Fallout.MaxSites * 2 + 4;
 
-    public void ResetForScene()
+    protected override int DataRevision =>
+        (Sa74IcbmService.ActiveFlights.Count * 397) ^ Sa74Fallout.Sites.Count;
+
+    protected override bool ShouldDisplay(in TacticalMapViewport viewport) =>
+        Sa74IcbmService.ActiveFlights.Count > 0 || Sa74Fallout.Sites.Count > 0;
+
+    protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer b, float invScale)
     {
-        if (rootRect != null) Destroy(rootRect.gameObject);
-        rootRect = null;
-        centerOrigin = null;
-        vector = null;
-        siteLabels.Clear();
-        plumeLabels.Clear();
-        flightLabels.Clear();
-        nextDraw = 0f;
-        lastFactor = lastScreenScale = -1f;
-        lastClipRect = default;
-        lastProjRev = -1;
-        wasVisible = lastProjected = false;
-    }
-
-    private void OnDestroy() => ResetForScene();
-
-    private void LateUpdate()
-    {
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        int flightCount = Sa74IcbmService.ActiveFlights.Count;
-        int siteCount = Sa74Fallout.Sites.Count;
-        if ((flightCount == 0 && siteCount == 0) || map == null || map.mapImage == null || !DynamicMap.mapMaximized)
-        {
-            HideLayer();
-            return;
-        }
-        if (rootRect == null) Build(map.mapImage.transform);
-        AvBind.Active(rootRect, true);
-        if (rootRect.parent != map.mapImage.transform)
-        {
-            rootRect.SetParent(map.mapImage.transform, false);
-            Stretch(rootRect);
-        }
-        if (rootRect.GetSiblingIndex() != map.mapImage.transform.childCount - 1)
-            AvBind.SiblingLast(rootRect);
-
-        float factor = map.mapDisplayFactor;
-        float screenScale = Mathf.Abs(centerOrigin.lossyScale.x);
-        if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(screenScale) || screenScale < .001f)
-        {
-            HideLayer();
-            return;
-        }
-
-        float invScale = 1f / screenScale;
-        bool projected = CommandOverlayState.MapProjection.IsActive;
-        int projRev = projected ? CommandOverlayState.MapProjection.Revision : 0;
-        Rect clipRect = ComputeVisibleClipRect(map, factor, invScale, projected);
-
-        float now = Time.unscaledTime;
-        bool clipChanged = !wasVisible
-            || Mathf.Abs(clipRect.xMin - lastClipRect.xMin) > 1f * invScale
-            || Mathf.Abs(clipRect.xMax - lastClipRect.xMax) > 1f * invScale
-            || Mathf.Abs(clipRect.yMin - lastClipRect.yMin) > 1f * invScale
-            || Mathf.Abs(clipRect.yMax - lastClipRect.yMax) > 1f * invScale;
-        bool zoomChanged = clipChanged
-            || projected != lastProjected
-            || projRev != lastProjRev
-            || Mathf.Abs(screenScale - lastScreenScale) > Mathf.Max(0.001f, lastScreenScale * 0.02f)
-            || Mathf.Abs(factor - lastFactor) > Mathf.Max(1e-5f, lastFactor * 0.02f);
-
-        if (!zoomChanged && now < nextDraw) return;
-        nextDraw = now + (flightCount > 0 ? RedrawInterval : 0.25f);
-        wasVisible = true;
-        lastProjected = projected;
-        lastProjRev = projRev;
-        lastFactor = factor;
-        lastScreenScale = screenScale;
-        lastClipRect = clipRect;
-
-        Redraw(factor, invScale, projected, clipRect);
-    }
-
-    private Rect ComputeVisibleClipRect(DynamicMap map, float factor, float invScale, bool projected)
-    {
-        Rect rect = rootRect.rect;
-        if (!projected && rect.width > rect.height * 1.02f)
-        {
-            float halfSide = rect.height * 0.5f;
-            Vector2 c = rect.center;
-            rect = new Rect(c.x - halfSide, c.y - halfSide, rect.height, rect.height);
-        }
-        RectTransform parentViewport = map.mapImage != null ? map.mapImage.transform.parent as RectTransform : null;
-        rect = IntersectViewport(rect, parentViewport, squareToMinSide: !projected);
-        RectTransform bgViewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
-        if (bgViewport != null && bgViewport != parentViewport)
-            rect = IntersectViewport(rect, bgViewport, squareToMinSide: !projected);
-
-        float pad = 3f * invScale;
-        float topClear = 28f * invScale;
-        if (rect.width > pad * 2f && rect.height > pad + topClear)
-            rect = Rect.MinMaxRect(rect.xMin + pad, rect.yMin + pad, rect.xMax - pad, rect.yMax - topClear);
-
-        if (!projected)
-        {
-            Vector2 span = TheaterFrame.Resolve();
-            float halfW = span.x * 0.5f * factor - pad;
-            float halfH = span.y * 0.5f * factor - pad;
-            if (halfW > 0f && halfH > 0f)
-            {
-                float minX = Mathf.Max(rect.xMin, -halfW);
-                float maxX = Mathf.Min(rect.xMax, halfW);
-                float minY = Mathf.Max(rect.yMin, -halfH);
-                float maxY = Mathf.Min(rect.yMax, halfH);
-                rect = Rect.MinMaxRect(minX, minY, Mathf.Max(minX, maxX), Mathf.Max(minY, maxY));
-            }
-        }
-        return rect;
-    }
-
-    private Rect IntersectViewport(Rect current, RectTransform viewport, bool squareToMinSide)
-    {
-        if (viewport == null || centerOrigin == null) return current;
-        Rect vr = viewport.rect;
-        if (squareToMinSide && vr.width > vr.height * 1.02f)
-        {
-            float halfSide = vr.height * 0.5f;
-            Vector2 c = vr.center;
-            vr = new Rect(c.x - halfSide, c.y - halfSide, vr.height, vr.height);
-        }
-        Vector3 worldMin = viewport.TransformPoint(new Vector3(vr.xMin, vr.yMin, 0f));
-        Vector3 worldMax = viewport.TransformPoint(new Vector3(vr.xMax, vr.yMax, 0f));
-        Vector3 localMin = centerOrigin.InverseTransformPoint(worldMin);
-        Vector3 localMax = centerOrigin.InverseTransformPoint(worldMax);
-        float minX = Mathf.Max(current.xMin, Mathf.Min(localMin.x, localMax.x));
-        float maxX = Mathf.Min(current.xMax, Mathf.Max(localMin.x, localMax.x));
-        float minY = Mathf.Max(current.yMin, Mathf.Min(localMin.y, localMax.y));
-        float maxY = Mathf.Min(current.yMax, Mathf.Max(localMin.y, localMax.y));
-        return Rect.MinMaxRect(minX, minY, Mathf.Max(minX, maxX), Mathf.Max(minY, maxY));
-    }
-
-    private void HideLayer()
-    {
-        wasVisible = false;
-        AvBind.Active(rootRect, false);
-    }
-
-    private void Build(Transform mapImageTransform)
-    {
-        var root = new GameObject("Boscali SA-74N Map Layer", typeof(RectTransform), typeof(RectMask2D));
-        rootRect = (RectTransform)root.transform;
-        rootRect.SetParent(mapImageTransform, false);
-        Stretch(rootRect);
-        AvLay.Nest(rootRect, false);
-        CanvasGroup group = root.AddComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
-        group.interactable = false;
-
-        centerOrigin = AvLay.Child(rootRect, "SA74Origin");
-        centerOrigin.anchorMin = centerOrigin.anchorMax = centerOrigin.pivot = new Vector2(.5f, .5f);
-        centerOrigin.sizeDelta = Vector2.zero;
-        centerOrigin.anchoredPosition = Vector2.zero;
-
-        vector = AvVector.Create(centerOrigin, "SA74Vectors", 6144);
-        for (int i = 0; i < Sa74Fallout.MaxSites; i++)
-        {
-            siteLabels.Add(CreateLabel("SiteLabel_" + i, new Color(1f, 0.84f, 0.30f, 0.98f)));
-            plumeLabels.Add(CreateLabel("PlumeLabel_" + i, new Color(1f, 0.72f, 0.26f, 0.92f)));
-        }
-        for (int i = 0; i < 4; i++)
-            flightLabels.Add(CreateLabel("FlightLabel_" + i, new Color(1f, 0.36f, 0.26f, 0.98f)));
-    }
-
-    private static void Stretch(RectTransform rt)
-    {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.pivot = new Vector2(.5f, .5f);
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
-    }
-
-    private TMP_Text CreateLabel(string name, Color color)
-    {
-        TMP_Text label = AvText.Make(centerOrigin, name, AvTextRole.DataSmall, "", TextAlignmentOptions.Top);
-        label.rectTransform.anchorMin = label.rectTransform.anchorMax = label.rectTransform.pivot = new Vector2(.5f, .5f);
-        label.rectTransform.sizeDelta = new Vector2(190f, 24f);
-        label.fontSize = 11f;
-        label.fontStyle = FontStyles.Bold;
-        label.color = color;
-        label.raycastTarget = false;
-        label.gameObject.SetActive(false);
-        return label;
-    }
-
-    private void Redraw(float factor, float invScale, bool projected, Rect clipRect)
-    {
-        AvQuadBuffer b = vector.Buffer;
-        b.Clear();
+        HasAnimatedContent = true;
+        Rect clipRect = ComputeVisibleClipRect(in viewport, invScale);
         float shockLimit = Sa74Fallout.ShockRadius;
 
         int shownSites = 0;
-        int shownPlumes = 0;
-        for (int i = 0; i < Sa74Fallout.Sites.Count && shownSites < siteLabels.Count; i++)
+        for (int i = 0; i < Sa74Fallout.Sites.Count && shownSites < Sa74Fallout.MaxSites; i++)
         {
             Sa74Fallout.Site site = Sa74Fallout.Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
@@ -269,49 +77,104 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
 
             Sa74BlastZones zones = Sa74BlastShape.ZoneRadii(yieldKt, burstH);
 
-            DrawFalloutPlume(b, site.Position, windX, windZ, yieldKt, age, factor, projected, invScale, clipRect,
-                shownPlumes < plumeLabels.Count ? plumeLabels[shownPlumes] : null, out bool plumeLabeled);
-            if (plumeLabeled) shownPlumes++;
-
-            DrawRing(b, site.Position, zones.Light1Psi, factor, projected, Light1Color, 1.15f * invScale, dashed: true, clipRect);
-            DrawRing(b, site.Position, zones.Thermal3rdDeg, factor, projected, ThermalColor, 1.4f * invScale, dashed: true, clipRect);
-            DrawRing(b, site.Position, zones.Moderate5Psi, factor, projected, Moderate5Color, 1.7f * invScale, dashed: false, clipRect);
-            DrawRing(b, site.Position, zones.Severe20Psi, factor, projected, Severe20Color, 2.2f * invScale, dashed: false, clipRect);
+            DrawFalloutPlume(in viewport, b, site.Position, windX, windZ, yieldKt, age, invScale, clipRect);
+            DrawRing(in viewport, b, site.Position, zones.Light1Psi, Light1Color, 1.15f * invScale, dashed: true, clipRect);
+            DrawRing(in viewport, b, site.Position, zones.Thermal3rdDeg, ThermalColor, 1.4f * invScale, dashed: true, clipRect);
+            DrawRing(in viewport, b, site.Position, zones.Moderate5Psi, Moderate5Color, 1.7f * invScale, dashed: false, clipRect);
+            DrawRing(in viewport, b, site.Position, zones.Severe20Psi, Severe20Color, 2.2f * invScale, dashed: false, clipRect);
 
             float frontR = Sa74BlastShape.FrontRadius(age, yieldKt, shockLimit);
             if (frontR < shockLimit * 0.995f)
-                DrawRing(b, site.Position, frontR, factor, projected, ShockColor, 2.8f * invScale, dashed: false, clipRect);
+                DrawRing(in viewport, b, site.Position, frontR, ShockColor, 2.8f * invScale, dashed: false, clipRect);
 
-            if (Project(site.Position.x, site.Position.z, factor, projected, out float gx, out float gy) &&
+            if (viewport.TryProject(site.Position.x, site.Position.z, out float gx, out float gy) &&
                 clipRect.Contains(new Vector2(gx, gy)))
             {
                 DrawNuclearSymbol(b, gx, gy, 13.5f * invScale, invScale);
-                TMP_Text lbl = siteLabels[shownSites];
-                AvBind.Active(lbl, true);
-                AvBind.Text(lbl, "SA-74N · " + Mathf.RoundToInt(yieldKt / 1000f) + " MT");
-                lbl.rectTransform.anchoredPosition = ClampLabelPos(gx, gy - 20f * invScale, invScale, clipRect);
-                lbl.rectTransform.localScale = Vector3.one * invScale;
+                Vector2 pos = ClampLabelPos(gx + 14f * invScale, gy - 20f * invScale, invScale, clipRect);
+                AddCallout(pos.x, pos.y, invScale, "SA-74N · " + Mathf.RoundToInt(yieldKt / 1000f) + " MT", TrefoilColor);
                 shownSites++;
             }
         }
-        for (int i = shownSites; i < siteLabels.Count; i++) AvBind.Active(siteLabels[i], false);
-        for (int i = shownPlumes; i < plumeLabels.Count; i++) AvBind.Active(plumeLabels[i], false);
 
-        int shownFlights = 0;
         IReadOnlyList<Sa74IcbmFlight> flights = Sa74IcbmService.ActiveFlights;
-        for (int i = 0; i < flights.Count && shownFlights < flightLabels.Count; i++)
-        {
-            Sa74IcbmFlight flight = flights[i];
-            DrawFlight(b, flight, factor, projected, invScale, clipRect, flightLabels[shownFlights]);
-            shownFlights++;
-        }
-        for (int i = shownFlights; i < flightLabels.Count; i++) AvBind.Active(flightLabels[i], false);
-
-        vector.Commit();
+        for (int i = 0; i < flights.Count && i < 4; i++)
+            DrawFlight(in viewport, b, flights[i], invScale, clipRect);
     }
 
-    private static void DrawFlight(AvQuadBuffer b, Sa74IcbmFlight flight, float factor, bool projected, float invScale,
-        Rect clipRect, TMP_Text label)
+    private Rect ComputeVisibleClipRect(in TacticalMapViewport viewport, float invScale)
+    {
+        bool projected = viewport.ProjectionActive;
+        RectTransform surface = viewport.UseSurfaceMatrix && MapRoot != null ? MapRoot : viewport.MapImage;
+        Rect rect = TransformRectToRoot(surface, squareToMinSide: !projected);
+
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null)
+        {
+            RectTransform parentViewport = map.mapImage != null ? map.mapImage.transform.parent as RectTransform : null;
+            if (parentViewport != null)
+                rect = IntersectViewport(rect, parentViewport, squareToMinSide: !projected);
+            RectTransform bgViewport = map.mapBackground != null ? map.mapBackground.rectTransform : null;
+            if (bgViewport != null && bgViewport != parentViewport)
+                rect = IntersectViewport(rect, bgViewport, squareToMinSide: !projected);
+        }
+
+        float pad = 3f * invScale;
+        float topClear = 28f * invScale;
+        if (rect.width > pad * 2f && rect.height > pad + topClear)
+            rect = Rect.MinMaxRect(rect.xMin + pad, rect.yMin + pad, rect.xMax - pad, rect.yMax - topClear);
+
+        if (!projected)
+        {
+            Vector2 span = TheaterFrame.Resolve();
+            float halfW = span.x * 0.5f * viewport.DisplayFactor - pad;
+            float halfH = span.y * 0.5f * viewport.DisplayFactor - pad;
+            if (halfW > 0f && halfH > 0f)
+            {
+                float minX = Mathf.Max(rect.xMin, -halfW);
+                float maxX = Mathf.Min(rect.xMax, halfW);
+                float minY = Mathf.Max(rect.yMin, -halfH);
+                float maxY = Mathf.Min(rect.yMax, halfH);
+                rect = Rect.MinMaxRect(minX, minY, Mathf.Max(minX, maxX), Mathf.Max(minY, maxY));
+            }
+        }
+        return rect;
+    }
+
+    private Rect TransformRectToRoot(RectTransform source, bool squareToMinSide)
+    {
+        if (source == null || MapRoot == null) return default;
+        Rect vr = source.rect;
+        if (squareToMinSide && vr.width > vr.height * 1.02f)
+        {
+            float halfSide = vr.height * 0.5f;
+            Vector2 c = vr.center;
+            vr = new Rect(c.x - halfSide, c.y - halfSide, vr.height, vr.height);
+        }
+        if (source == MapRoot) return vr;
+        Vector3 worldMin = source.TransformPoint(new Vector3(vr.xMin, vr.yMin, 0f));
+        Vector3 worldMax = source.TransformPoint(new Vector3(vr.xMax, vr.yMax, 0f));
+        Vector3 localMin = MapRoot.InverseTransformPoint(worldMin);
+        Vector3 localMax = MapRoot.InverseTransformPoint(worldMax);
+        return Rect.MinMaxRect(
+            Mathf.Min(localMin.x, localMax.x),
+            Mathf.Min(localMin.y, localMax.y),
+            Mathf.Max(localMin.x, localMax.x),
+            Mathf.Max(localMin.y, localMax.y));
+    }
+
+    private Rect IntersectViewport(Rect current, RectTransform targetViewport, bool squareToMinSide)
+    {
+        if (targetViewport == null || MapRoot == null) return current;
+        Rect local = TransformRectToRoot(targetViewport, squareToMinSide);
+        float minX = Mathf.Max(current.xMin, local.xMin);
+        float maxX = Mathf.Min(current.xMax, local.xMax);
+        float minY = Mathf.Max(current.yMin, local.yMin);
+        float maxY = Mathf.Min(current.yMax, local.yMax);
+        return Rect.MinMaxRect(minX, minY, Mathf.Max(minX, maxX), Mathf.Max(minY, maxY));
+    }
+
+    private void DrawFlight(in TacticalMapViewport viewport, AvQuadBuffer b, Sa74IcbmFlight flight, float invScale, Rect clipRect)
     {
         var spec = new Sa74TrajectorySpec(
             new Vec3(flight.LaunchPos.x, flight.LaunchPos.y, flight.LaunchPos.z),
@@ -326,7 +189,7 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
         {
             float t = total * s / ArcSamples;
             Sa74TrajectorySample pt = Sa74Trajectory.Evaluate(spec, t);
-            if (!Project(pt.Pos.X, pt.Pos.Z, factor, projected, out float px, out float py))
+            if (!viewport.TryProject(pt.Pos.X, pt.Pos.Z, out float px, out float py))
             {
                 hasPrev = false;
                 continue;
@@ -345,12 +208,12 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
             hasPrev = true;
         }
 
-        if (Project(flight.LaunchPos.x, flight.LaunchPos.z, factor, projected, out float lx, out float ly) &&
+        if (viewport.TryProject(flight.LaunchPos.x, flight.LaunchPos.z, out float lx, out float ly) &&
             clipRect.Contains(new Vector2(lx, ly)))
             AvStrokes.Diamond(b, lx, ly, 7f * invScale, 1.6f * invScale, ArcPast);
 
         GlobalPosition cur = flight.CurrentGlobalPos;
-        if (Project(cur.x, cur.z, factor, projected, out float cx, out float cy) &&
+        if (viewport.TryProject(cur.x, cur.z, out float cx, out float cy) &&
             clipRect.Contains(new Vector2(cx, cy)))
         {
             Vec3 vel = flight.Sample.Vel;
@@ -359,10 +222,10 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
         }
 
         Sa74BlastZones previewZones = Sa74BlastShape.ZoneRadii(flight.YieldKt, flight.BurstHeightM);
-        DrawRing(b, flight.TargetPos, previewZones.Moderate5Psi, factor, projected, PreviewZoneColor, 1.2f * invScale, dashed: true, clipRect);
-        DrawRing(b, flight.TargetPos, previewZones.Severe20Psi, factor, projected, PreviewZoneColor.WithAlpha(0.65f), 1.4f * invScale, dashed: true, clipRect);
+        DrawRing(in viewport, b, flight.TargetPos, previewZones.Moderate5Psi, PreviewZoneColor, 1.2f * invScale, dashed: true, clipRect);
+        DrawRing(in viewport, b, flight.TargetPos, previewZones.Severe20Psi, PreviewZoneColor.WithAlpha(0.65f), 1.4f * invScale, dashed: true, clipRect);
 
-        if (Project(flight.TargetPos.x, flight.TargetPos.z, factor, projected, out float tx, out float ty) &&
+        if (viewport.TryProject(flight.TargetPos.x, flight.TargetPos.z, out float tx, out float ty) &&
             clipRect.Contains(new Vector2(tx, ty)))
         {
             float pulse = 1f + 0.14f * Mathf.Sin(Time.unscaledTime * 6f);
@@ -370,52 +233,38 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
             AvStrokes.Diamond(b, tx, ty, r, 1.8f * invScale, ReticleColor);
             AvStrokes.Cross(b, tx, ty, r * 0.65f, 1.6f * invScale, ReticleColor);
 
-            AvBind.Active(label, true);
-            AvBind.Text(label, "SA-74N · TTI " + Mathf.CeilToInt(flight.Sample.TimeToImpactS) + "S");
-            label.rectTransform.anchoredPosition = ClampLabelPos(tx, ty - 22f * invScale, invScale, clipRect);
-            label.rectTransform.localScale = Vector3.one * invScale;
-        }
-        else
-        {
-            AvBind.Active(label, false);
+            Vector2 pos = ClampLabelPos(tx + 14f * invScale, ty - 22f * invScale, invScale, clipRect);
+            AddCallout(pos.x, pos.y, invScale, "SA-74N · TTI " + Mathf.CeilToInt(flight.Sample.TimeToImpactS) + "S", ReticleColor);
         }
     }
 
-    private static void DrawFalloutPlume(AvQuadBuffer b, GlobalPosition center, float windX, float windZ,
-        float yieldKt, float age, float factor, bool projected, float invScale, Rect clipRect,
-        TMP_Text label, out bool labeled)
+    private void DrawFalloutPlume(in TacticalMapViewport viewport, AvQuadBuffer b, GlobalPosition center, float windX, float windZ,
+        float yieldKt, float age, float invScale, Rect clipRect)
     {
-        labeled = false;
         if (age < 15f) return;
         float s = Sa74BlastShape.YieldScale(yieldKt);
         float gzRadius = 6000f * s;
         float reach = gzRadius + 55000f * s * Scalar.SmoothStep(15f, 450f, age);
-        if (!Project(center.x, center.z, factor, projected, out float cx, out float cy)) return;
+        if (!viewport.TryProject(center.x, center.z, out float cx, out float cy)) return;
 
-        DrawPlumeLobe(b, center, cx, cy, windX, windZ, gzRadius, reach, 1f, 1f, factor, projected, invScale,
+        DrawPlumeLobe(in viewport, b, center, cx, cy, windX, windZ, gzRadius, reach, 1f, 1f, invScale,
             PlumeFill, PlumeEdge, dashed: true, clipRect);
-        DrawPlumeLobe(b, center, cx, cy, windX, windZ, gzRadius * 0.7f, reach * 0.56f, 0.52f, 0.55f, factor, projected, invScale,
+        DrawPlumeLobe(in viewport, b, center, cx, cy, windX, windZ, gzRadius * 0.7f, reach * 0.56f, 0.52f, 0.55f, invScale,
             PlumeCoreFill, PlumeCoreEdge, dashed: false, clipRect);
 
-        if (label != null)
+        float lxWorld = center.x + windX * (reach * 0.52f);
+        float lzWorld = center.z + windZ * (reach * 0.52f);
+        if (viewport.TryProject(lxWorld, lzWorld, out float lx, out float ly) &&
+            clipRect.Contains(new Vector2(lx, ly)))
         {
-            float lxWorld = center.x + windX * (reach * 0.52f);
-            float lzWorld = center.z + windZ * (reach * 0.52f);
-            if (Project(lxWorld, lzWorld, factor, projected, out float lx, out float ly) &&
-                clipRect.Contains(new Vector2(lx, ly)))
-            {
-                AvBind.Active(label, true);
-                AvBind.Text(label, "FALLOUT");
-                label.rectTransform.anchoredPosition = ClampLabelPos(lx, ly, invScale, clipRect);
-                label.rectTransform.localScale = Vector3.one * invScale;
-                labeled = true;
-            }
+            Vector2 pos = ClampLabelPos(lx, ly, invScale, clipRect);
+            AddCallout(pos.x, pos.y, invScale, "FALLOUT", PlumeEdge);
         }
     }
 
-    private static void DrawPlumeLobe(AvQuadBuffer b, GlobalPosition center, float cx, float cy,
+    private static void DrawPlumeLobe(in TacticalMapViewport viewport, AvQuadBuffer b, GlobalPosition center, float cx, float cy,
         float windX, float windZ, float gzRadius, float reach, float widthScale, float lengthScale,
-        float factor, bool projected, float invScale, Rgba fill, Rgba edge, bool dashed, Rect clipRect)
+        float invScale, Rgba fill, Rgba edge, bool dashed, Rect clipRect)
     {
         float perpX = -windZ;
         float perpZ = windX;
@@ -432,7 +281,7 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
             float cross = sin * belly;
             float wx = center.x + windX * along + perpX * cross;
             float wz = center.z + windZ * along + perpZ * cross;
-            PlumeOk[i] = Project(wx, wz, factor, projected, out PlumeXs[i], out PlumeYs[i]);
+            PlumeOk[i] = viewport.TryProject(wx, wz, out PlumeXs[i], out PlumeYs[i]);
         }
 
         for (int i = 0; i < PlumeSegments; i++)
@@ -506,15 +355,15 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
         return outCount;
     }
 
-    private static void DrawRing(AvQuadBuffer b, GlobalPosition center, float radiusM, float factor, bool projected,
+    private static void DrawRing(in TacticalMapViewport viewport, AvQuadBuffer b, GlobalPosition center, float radiusM,
         Rgba color, float strokeWidth, bool dashed, Rect clipRect)
     {
         if (radiusM <= 1f) return;
         for (int i = 0; i < RingSegments; i++)
         {
             float a = i * (Mathf.PI * 2f / RingSegments);
-            RingOk[i] = Project(center.x + Mathf.Cos(a) * radiusM, center.z + Mathf.Sin(a) * radiusM,
-                factor, projected, out RingXs[i], out RingYs[i]);
+            RingOk[i] = viewport.TryProject(center.x + Mathf.Cos(a) * radiusM, center.z + Mathf.Sin(a) * radiusM,
+                out RingXs[i], out RingYs[i]);
         }
         for (int i = 0; i < RingSegments; i++)
         {
@@ -612,19 +461,12 @@ internal sealed class Sa74MapLayer : MonoBehaviour, ISceneService
 
     private static Vector2 ClampLabelPos(float x, float y, float invScale, Rect mapRect)
     {
-        float padX = 72f * invScale;
-        float minY = mapRect.yMin + 34f * invScale;
+        float minX = mapRect.xMin + 8f * invScale;
+        float maxX = mapRect.xMax - 140f * invScale;
+        float minY = mapRect.yMin + 14f * invScale;
         float maxY = mapRect.yMax - 14f * invScale;
-        float cx = mapRect.width > padX * 2f ? Mathf.Clamp(x, mapRect.xMin + padX, mapRect.xMax - padX) : x;
+        float cx = maxX > minX ? Mathf.Clamp(x, minX, maxX) : x;
         float cy = maxY > minY ? Mathf.Clamp(y, minY, maxY) : y;
         return new Vector2(cx, cy);
-    }
-
-    private static bool Project(float x, float z, float factor, bool projected, out float mapX, out float mapY)
-    {
-        if (projected) return CommandOverlayState.MapProjection.TryProject(x, z, out mapX, out mapY);
-        mapX = x * factor;
-        mapY = z * factor;
-        return float.IsFinite(mapX) && float.IsFinite(mapY);
     }
 }

@@ -63,7 +63,7 @@ internal static class KaijuNet
     internal static void WriteSpikes(NetworkWriter w, KaijuSpikes v)
     {
         w.WriteByte(v.Protocol);
-        int count = v.Ids != null ? Math.Min(v.Ids.Length, 64) : 0;
+        int count = v.Ids != null ? System.Math.Min(v.Ids.Length, 64) : 0;
         w.WriteByte((byte)count);
         for (int i = 0; i < count; i++) w.WritePackedUInt32(v.Ids[i]);
     }

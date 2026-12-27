@@ -9,7 +9,7 @@ using BoscaliSummer.Features.Theater.Domain.CombatAdjust;
 
 namespace BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
 
-internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
+internal sealed class CombatAdjustService : ITickRunner, ISceneService
 {
     private const int MaxFogCacheEntries = 512;
 
@@ -58,9 +58,9 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         wasEnabled = cachedEnabled;
     }
 
-    private void Awake() => Active = this;
+    internal void Bind() => Active = this;
 
-    private void OnDestroy()
+    internal void Unbind()
     {
         ResetForScene();
         if (Active == this) Active = null;
@@ -105,7 +105,7 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         cachedLinkChance = Settings.LinkChance.Value;
     }
 
-    private void Update()
+    public void Tick(float deltaTime)
     {
         if (Settings == null) return;
         float now = Time.timeSinceLevelLoad;

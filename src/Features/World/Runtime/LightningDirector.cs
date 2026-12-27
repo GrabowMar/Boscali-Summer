@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
@@ -122,6 +123,8 @@ internal sealed class LightningDirector : IClientEffect
             if (bolts[index * Lines + k] != null) bolts[index * Lines + k].enabled = false;
     }
 
+    private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+
     internal void DrawBolt(int index, LightningEvent strike, float gain, float metresPerPixel)
     {
         if (root == null)
@@ -133,9 +136,9 @@ internal sealed class LightningDirector : IClientEffect
 
             boltMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave, renderQueue = 2998 };
             boltTexture = ChannelTexture();
-            boltMaterial.SetTexture("_MainTex", boltTexture);
-            if (boltMaterial.HasProperty("_Intensity")) boltMaterial.SetFloat("_Intensity", 4f);
-            if (boltMaterial.HasProperty("_Color")) boltMaterial.SetColor("_Color", new Color(4f, 4f, 4f, 1f));
+            boltMaterial.SetTexture(ShaderIds.MainTex, boltTexture);
+            if (boltMaterial.HasProperty(IntensityId)) boltMaterial.SetFloat(IntensityId, 4f);
+            if (boltMaterial.HasProperty(ShaderIds.Color)) boltMaterial.SetColor(ShaderIds.Color, new Color(4f, 4f, 4f, 1f));
             for (int i = 0; i < bolts.Length; i++)
             {
                 var obj = new GameObject("StormBolt" + i); obj.transform.SetParent(root.transform, false);

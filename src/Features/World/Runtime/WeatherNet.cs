@@ -84,7 +84,7 @@ internal static class WeatherSyncKey
     }
 }
 
-internal sealed class WeatherNet : MonoBehaviour
+internal sealed class WeatherNet : ITickRunner
 {
     public const byte ProtocolVersion = 9;
 
@@ -95,21 +95,12 @@ internal sealed class WeatherNet : MonoBehaviour
     private float resyncAt;
     private int resyncsLeft;
 
+    internal void BindHub(NetHub netHub) => hub = netHub;
+
     public void Configure(WeatherManager owner, NetHub netHub = null)
     {
         manager = owner;
-        if (netHub != null && !ReferenceEquals(hub, netHub))
-        {
-            if (hub != null) hub.ClientAuthenticated -= OnPeerAuthenticated;
-            hub = netHub;
-            hub.ClientAuthenticated += OnPeerAuthenticated;
-        }
-    }
-
-    private void OnDestroy()
-    {
-        if (hub != null) hub.ClientAuthenticated -= OnPeerAuthenticated;
-        hub = null;
+        if (netHub != null) hub = netHub;
     }
 
     public void ArmResends()
@@ -126,14 +117,14 @@ internal sealed class WeatherNet : MonoBehaviour
     }
 
     // NetHub waits for the map and character. A late join must not restart the lobby's heartbeat.
-    private void OnPeerAuthenticated(INetworkPlayer peer)
+    internal void OnPeerAuthenticated(INetworkPlayer peer)
     {
         if (hub == null || manager == null || peer == null || peer.IsHost ||
             !peer.IsConnected || !peer.IsAuthenticated || !peer.SceneIsReady || !peer.HasCharacter) return;
         if (manager.TryGetSnapshot(out WeatherSyncMessage message)) hub.SendTo(peer, message);
     }
 
-    private void Update()
+    void ITickRunner.Tick(float dt)
     {
         // Only a standalone manager lacks the loaded-peer callback.
         if (hub == null && Time.unscaledTime >= nextPeerCheck)
@@ -141,7 +132,8 @@ internal sealed class WeatherNet : MonoBehaviour
             nextPeerCheck = Time.unscaledTime + 1.0f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
             NetworkServer server = network != null ? network.Server : null;
-            int peers = server != null && server.Active ? server.AuthenticatedPlayers?.Count ?? 0 : 0;
+            int peers = server != null && server.Active && server.AuthenticatedPlayers != null
+                ? server.AuthenticatedPlayers.Count : 0;
             if (peers > knownPeers) ArmResends();
             knownPeers = peers;
         }

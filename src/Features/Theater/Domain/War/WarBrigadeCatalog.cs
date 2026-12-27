@@ -898,14 +898,6 @@ internal static class WarBrigadeCatalog
                jsonKey.IndexOf("Repair", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    public static bool IsCombatLeadKey(string jsonKey)
-    {
-        if (string.IsNullOrEmpty(jsonKey)) return false;
-        return jsonKey.IndexOf("MBT", StringComparison.OrdinalIgnoreCase) >= 0 ||
-               jsonKey.IndexOf("IFV", StringComparison.OrdinalIgnoreCase) >= 0 ||
-               jsonKey.IndexOf("APC", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
     public static WarGroupTemplate MapLegacyTemplate(WarBrigadeTemplate legacy) => legacy switch
     {
         WarBrigadeTemplate.Armored => WarGroupTemplate.Armor,

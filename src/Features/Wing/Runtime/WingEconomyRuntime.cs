@@ -179,7 +179,7 @@ internal static class WingLoadoutCatalog
     private static readonly Loadout scratchLoadout = new Loadout(new List<Loadout.Mount>());
     private static readonly bool StationIsComponent = typeof(Component).IsAssignableFrom(typeof(WeaponStation));
     private static readonly List<WeaponStation> stationScratch = new List<WeaponStation>();
-    private static readonly Dictionary<Type, MemberInfo[]> memberCache = new Dictionary<Type, MemberInfo[]>();
+    private static readonly Dictionary<Type, Func<object, object>[]> memberCache = new Dictionary<Type, Func<object, object>[]>();
     private static bool roleDataSeen, blindProfilesLogged, probeFailed;
     private const string AssetNameKeyPrefix = "@asset:";
 
@@ -551,27 +551,54 @@ internal static class WingLoadoutCatalog
     {
         if (mount == null) return;
         Type type = mount.GetType();
-        if (!memberCache.TryGetValue(type, out MemberInfo[] members))
+        if (!memberCache.TryGetValue(type, out Func<object, object>[] getters))
         {
-            var found = new List<MemberInfo>();
+            var found = new List<Func<object, object>>();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            foreach (FieldInfo field in type.GetFields(flags)) if (Interesting(field.FieldType)) found.Add(field);
+            foreach (FieldInfo field in type.GetFields(flags))
+            {
+                if (!Interesting(field.FieldType)) continue;
+                Func<object, object> getter = CompileGetter(type, field);
+                if (getter != null) found.Add(getter);
+            }
             foreach (PropertyInfo prop in type.GetProperties(flags))
-                if (prop.GetIndexParameters().Length == 0 && prop.CanRead && Interesting(prop.PropertyType)) found.Add(prop);
-            members = found.ToArray();
-            memberCache[type] = members;
+            {
+                if (prop.GetIndexParameters().Length != 0 || !prop.CanRead || !Interesting(prop.PropertyType)) continue;
+                Func<object, object> getter = CompileGetter(type, prop);
+                if (getter != null) found.Add(getter);
+            }
+            getters = found.ToArray();
+            memberCache[type] = getters;
         }
-        for (int i = 0; i < members.Length; i++)
+        for (int i = 0; i < getters.Length; i++)
         {
             object value = null;
-            try
-            {
-                value = members[i] is FieldInfo field ? field.GetValue(mount) : ((PropertyInfo)members[i]).GetValue(mount, null);
-            }
+            try { value = getters[i](mount); }
             catch (Exception e) { ModLog.WarnOnce("WingLoadoutCatalog.ReflectStation", e); }
             if (value is WeaponStation station) into.Add(station);
             else if (value is IEnumerable<WeaponStation> many)
                 foreach (WeaponStation each in many) if (each != null) into.Add(each);
+        }
+    }
+
+    private static Func<object, object> CompileGetter(Type ownerType, MemberInfo member)
+    {
+        try
+        {
+            var param = System.Linq.Expressions.Expression.Parameter(typeof(object), "m");
+            System.Linq.Expressions.Expression typed = ownerType.IsValueType
+                ? System.Linq.Expressions.Expression.Unbox(param, ownerType)
+                : System.Linq.Expressions.Expression.Convert(param, ownerType);
+            System.Linq.Expressions.Expression access = member is FieldInfo f
+                ? System.Linq.Expressions.Expression.Field(typed, f)
+                : System.Linq.Expressions.Expression.Property(typed, (PropertyInfo)member);
+            return System.Linq.Expressions.Expression.Lambda<Func<object, object>>(
+                System.Linq.Expressions.Expression.Convert(access, typeof(object)), param).Compile();
+        }
+        catch (Exception e)
+        {
+            ModLog.WarnOnce("WingLoadoutCatalog.CompileGetter:" + ownerType.Name + "." + member.Name, e);
+            return null;
         }
     }
 

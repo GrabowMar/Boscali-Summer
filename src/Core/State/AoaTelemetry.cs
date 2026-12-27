@@ -22,4 +22,7 @@ internal struct AoaTelemetry
     public float SpeedMps;
     public float DynamicPressurePa;
     public float Recovery01;
+
+    public static AoaTelemetry Empty => default;
+    public void Reset() => this = default;
 }

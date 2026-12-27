@@ -1,6 +1,5 @@
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.World.Domain;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -8,8 +7,6 @@ namespace BoscaliSummer.Features.World.Runtime;
 /// <summary>A map's own air (map.json <c>mission.haze</c> and <c>mission.air</c>): how thick the game's haze lies over it and how its colour leans. The game's own values come back when the map goes.</summary>
 internal sealed class MapAir : MonoBehaviour
 {
-    private static readonly AccessTools.FieldRef<object, LevelInfo.SkyAnimData> Sky = Reflect.FieldRef<LevelInfo.SkyAnimData>(typeof(LevelInfo), "skyAnimData");
-
     public float haze = 1f;             // public: the map stands as a template first, and only these are copied with it
     public Color tint = Color.white;
 
@@ -28,7 +25,8 @@ internal sealed class MapAir : MonoBehaviour
     private void Start()
     {
         LevelInfo level = LevelInfo.i;
-        sky = level != null && Sky != null ? Sky(level) : null;
+        var skyRef = GameRefs.NativeCore.LevelInfoSkyAnimDataRef;
+        sky = level != null && skyRef != null ? skyRef(level) : null;
         if (sky == null) return;
         had = sky.hazeAmount; ground = sky.fogColorGround; altitude = sky.fogColorAltitude;
         sky.hazeAmount = had * haze;

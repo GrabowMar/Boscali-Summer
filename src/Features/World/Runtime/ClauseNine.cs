@@ -388,9 +388,10 @@ internal sealed class ClauseNineRig : MonoBehaviour
         if (moored || garage.DoorsNotClosed()) enabled = true;
     }
 
+    private readonly float[] below = new float[ClauseNineLayout.RampReach.Length];
+
     private float Dip()
     {
-        var below = new float[ClauseNineLayout.RampReach.Length];
         for (int i = 0; i < below.Length; i++)
         {
             Vector3 from = transform.TransformPoint(ramp.localPosition + new Vector3(RampMiddle, LookFrom, -ClauseNineLayout.RampReach[i]));
@@ -408,7 +409,11 @@ internal sealed class ClauseNineRig : MonoBehaviour
     private void LateUpdate()
     {
         bool shut = !moored && !garage.DoorsNotClosed();
-        if (wires == null) wires = WireTop.Select(_ => Wire()).ToArray();
+        if (wires == null)
+        {
+            wires = new LineRenderer[WireTop.Length];
+            for (int i = 0; i < wires.Length; i++) wires[i] = Wire();
+        }
         wiresAtRest.SetActive(shut);
         for (int i = 0; i < wires.Length; i++)
         {

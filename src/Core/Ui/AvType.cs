@@ -11,13 +11,14 @@ public static class AvType
     private static TMP_FontAsset vanilla;
     private static bool fallbacksLinked;
 
+    public static System.Func<TMP_FontAsset> FallbackFontProvider { get; set; }
+
     public static TMP_FontAsset VanillaFallback
     {
         get
         {
             if (vanilla != null) return vanilla;
-            MFDScreen screen = Object.FindFirstObjectByType<MFDScreen>();
-            if (screen != null && screen.label != null) vanilla = screen.label.font;
+            if (FallbackFontProvider != null) vanilla = FallbackFontProvider();
             if (vanilla == null) vanilla = TMP_Settings.defaultFontAsset;
             return vanilla;
         }
@@ -86,7 +87,7 @@ public static class AvType
                 return;
             }
         }
-        catch (System.Exception ex) { ModLog.WarnOnce("Ui.EllipsisFont", ex); }
+        catch (System.Exception ex) { AvStyleHost.WarnOnce("Ui.EllipsisFont", ex); }
     }
 }
 

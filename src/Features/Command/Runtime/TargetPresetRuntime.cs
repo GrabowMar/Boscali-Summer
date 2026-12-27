@@ -322,13 +322,13 @@ internal static class TargetPresetRuntime
     }
 }
 
-internal sealed class TargetPresetHotkeys : MonoBehaviour, ISceneService
+internal sealed class TargetPresetHotkeys : ITickRunner
 {
-    private CommandSettings settings;
+    private readonly CommandSettings settings;
 
-    public void Configure(CommandSettings config) => settings = config;
+    public TargetPresetHotkeys(CommandSettings config) => settings = config;
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (settings == null || SceneSingleton<RadialMenuMain>.i == null ||
             SceneSingleton<TargetListSelector>.i == null ||
@@ -348,8 +348,6 @@ internal sealed class TargetPresetHotkeys : MonoBehaviour, ISceneService
         if (name.Length == 0) return;
         TargetPresetRuntime.TryApplyByName(SceneSingleton<TargetListSelector>.i, name);
     }
-
-    public void ResetForScene() { }
 }
 
 internal sealed class TargetPresetRadialPage : IRadialMenuPage

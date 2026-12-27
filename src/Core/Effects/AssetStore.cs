@@ -9,6 +9,7 @@ namespace BoscaliSummer.Core.Effects;
 
 internal static class AssetStore
 {
+    private const int Bsc3HeaderBytes = 16;
     private const int MaxImageDimension = 8192;
     private static readonly byte[] PngSignature = { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a };
 
@@ -19,43 +20,46 @@ internal static class AssetStore
     private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
 
     // Empty until Mount: every read then answers "not there", exactly like a missing entry.
+    // Field name `index` is reflected on directly by nomodkit's PatchProbe.
     private static BsaIndex index = new BsaIndex();
+
+    // Swaps the active BsaIndex without calling Unity APIs (headless/CoreCLR safe).
+    internal static int MountIndex(BsaIndex mounted)
+    {
+        BsaIndex next = mounted ?? new BsaIndex();
+        BsaIndex previous = index;
+        index = next;
+        if (!ReferenceEquals(previous, next)) previous?.Dispose();
+        return next.Containers;
+    }
+
+    // Headless-safe directory mount without persistent file locks (safe for temporary test folders).
+    internal static int MountDirectory(string directory, Action<string> warning = null)
+    {
+        var mounted = new BsaIndex(keepStreamsOpen: false);
+        mounted.Mount(directory, warning);
+        return MountIndex(mounted);
+    }
 
     // Mounts the PE-overlaid asset container inside the mod DLL when present, otherwise loose .bsa containers beside it.
     // Out-of-game checks pass their own folder.
     internal static int Mount(string directory = null)
     {
-        var mounted = new BsaIndex();
         Action<string> log = message => Debug.LogWarning("[AssetStore] " + message);
-        if (directory == null)
-        {
-            string assemblyPath = typeof(AssetStore).Assembly.Location;
-            if (!mounted.MountOverlay(assemblyPath, log))
-                mounted.Mount(Path.GetDirectoryName(assemblyPath), log);
+        if (directory != null) return MountDirectory(directory, log);
 
-            // Releases before the .bsa containers extracted bundles and maps here; nothing reads them now.
-            DropLegacyCache(Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer", "Bundles"));
-            DropLegacyCache(Path.Combine(Application.temporaryCachePath, "BoscaliSummer", "Maps"));
-        }
-        else
-        {
-            mounted.Mount(directory, log);
-        }
-        index = mounted;
-        return mounted.Containers;
+        var mounted = new BsaIndex(keepStreamsOpen: true);
+        string assemblyPath = typeof(AssetStore).Assembly.Location;
+        if (!mounted.MountOverlay(assemblyPath, log))
+            mounted.Mount(Path.GetDirectoryName(assemblyPath), log);
+        return MountIndex(mounted);
     }
 
-    private static void DropLegacyCache(string folder)
-    {
-        try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-        {
-            Debug.LogWarning("[AssetStore] Old cache " + folder + " could not be removed: " + e.Message);
-        }
-    }
-
-    // Every logical name in the mounted containers, for prefix and suffix scans.
+    // Every logical name in the mounted containers, in ordinal order.
     internal static IEnumerable<string> Names => index.Names;
+
+    // Zero-allocation ordinal binary-search slice of mounted logical names starting with prefix.
+    internal static ArraySegment<string> WithPrefix(string prefix) => index.WithPrefix(prefix);
 
     // Changes whenever the shipped containers do; keys caches extracted from them.
     internal static string Stamp => index.Stamp;
@@ -158,6 +162,7 @@ internal static class AssetStore
     }
 
     // compress: block-compress on the CPU after decoding (DXT1/DXT5, a quarter of RGBA32), for big pictures kept for a session.
+    // Assets packed with nomodkit `optimize = "bc3"` ("BSC3" header + DXT5 mip chain) upload directly without PNG decode or CPU compression.
     public static Texture2D Texture(string logicalName, bool mipChain = false, bool linear = false, int maxBytes = 8 * 1024 * 1024, bool compress = false)
     {
         if (string.IsNullOrEmpty(logicalName) || maxBytes <= 0) return null;
@@ -167,7 +172,11 @@ internal static class AssetStore
 
         Texture2D texture = null;
         byte[] data = Bytes(logicalName, maxBytes);
-        if (data != null && TryReadImageDimensions(data, MaxImageDimension, out int width, out int height))
+        if (data != null && TryLoadBsc3(data, logicalName, linear, out Texture2D bsc3))
+        {
+            texture = bsc3;
+        }
+        else if (data != null && TryReadImageDimensions(data, MaxImageDimension, out int width, out int height))
         {
             var decoded = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain, linear)
             {
@@ -190,6 +199,91 @@ internal static class AssetStore
         }
         textures[key] = texture;
         return texture;
+    }
+
+    // Uploads a nomodkit `optimize = "bc3"` pre-baked DXT5 mip chain ("BSC3", int32 width, height, mips, bottom-row-first blocks).
+    public static bool TryLoadBsc3(
+        byte[] raw,
+        string name,
+        bool linear,
+        out Texture2D tex,
+        TextureWrapMode wrapMode = TextureWrapMode.Clamp,
+        FilterMode filterMode = FilterMode.Trilinear,
+        int anisoLevel = 1)
+    {
+        tex = null;
+        if (!TryReadBsc3Header(raw, MaxImageDimension, out int width, out int height, out int mips))
+            return false;
+        if (!SystemInfo.SupportsTextureFormat(TextureFormat.DXT5))
+            return false;
+
+        Texture2D created = null;
+        try
+        {
+#if !NET8_0_OR_GREATER
+            created = new Texture2D(width, height, TextureFormat.DXT5, mips, linear)
+            {
+                name = name ?? string.Empty,
+                wrapMode = wrapMode,
+                filterMode = mips > 1 ? filterMode : FilterMode.Bilinear,
+                anisoLevel = anisoLevel,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            for (int mip = 0, at = Bsc3HeaderBytes; mip < mips; mip++)
+            {
+                created.SetPixelData(raw, mip, at);
+                at += System.Math.Max(1, (width >> mip) / 4) * System.Math.Max(1, (height >> mip) / 4) * 16;
+            }
+#else
+            _ = anisoLevel;
+            created = new Texture2D(width, height, TextureFormat.DXT5, mips > 1, linear)
+            {
+                name = name ?? string.Empty,
+                wrapMode = wrapMode,
+                filterMode = mips > 1 ? filterMode : FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+#endif
+            created.Apply(false, true);
+            tex = created;
+            return true;
+        }
+        catch (Exception error)
+        {
+            if (created != null) UnityEngine.Object.Destroy(created);
+            Debug.LogWarning("[AssetStore] BSC3 " + name + ": " + error.Message);
+            return false;
+        }
+    }
+
+    internal static bool TryReadBsc3Header(byte[] raw, int maxDimension, out int width, out int height, out int mips)
+    {
+        width = 0;
+        height = 0;
+        mips = 0;
+        if (raw == null || raw.Length <= Bsc3HeaderBytes || maxDimension <= 0) return false;
+        if (raw[0] != (byte)'B' || raw[1] != (byte)'S' || raw[2] != (byte)'C' || raw[3] != (byte)'3') return false;
+
+        int w = BitConverter.ToInt32(raw, 4);
+        int h = BitConverter.ToInt32(raw, 8);
+        int m = BitConverter.ToInt32(raw, 12);
+        if (w < 4 || h < 4 || w > maxDimension || h > maxDimension) return false;
+        if ((w & (w - 1)) != 0 || (h & (h - 1)) != 0 || m < 1 || m > 16) return false;
+
+        long expected = Bsc3HeaderBytes;
+        for (int level = 0; level < m; level++)
+        {
+            int bw = System.Math.Max(1, (w >> level) / 4);
+            int bh = System.Math.Max(1, (h >> level) / 4);
+            expected += (long)bw * bh * 16L;
+            if (expected > raw.Length) return false;
+        }
+        if (expected != raw.Length) return false;
+
+        width = w;
+        height = h;
+        mips = m;
+        return true;
     }
 
     public static Sprite Sprite(string logicalName, float pixelsPerUnit = 100f, int maxBytes = 4 * 1024 * 1024)
@@ -270,7 +364,8 @@ internal static class AssetStore
     {
         if (root == null) return;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
-            foreach (Material m in r.sharedMaterials) UseGameShader(m);
+            if (r != null)
+                foreach (Material m in r.sharedMaterials) UseGameShader(m);
     }
 
     // Swaps a bundle's own shader copy for the game's instance of the same name; the material keeps its own state.
@@ -311,6 +406,8 @@ internal static class AssetStore
         foreach (AssetBundle bundle in bundles.Values)
             if (bundle != null) bundle.Unload(true);
         bundles.Clear();
+
+        index?.Dispose();
     }
 
     internal static bool TryDecodePcm16(byte[] wav, out float[] samples, out int sampleRate, out int channels)

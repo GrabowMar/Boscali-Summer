@@ -137,10 +137,9 @@ internal static class ChatterAudio
             if (chime == null)
             {
                 chime = Root().gameObject.AddComponent<AudioSource>();
-                chime.spatialBlend = 0f;
-                chime.playOnAwake = false;
-                chime.outputAudioMixerGroup = SoundManager.i.InterfaceMixer;
+                BoscaliSummer.Core.Ui.AvAudioSynth.Configure2D(chime, loop: false, priority: 128);
             }
+            AudioKit.Route(chime, AudioMixerKind.Interface);
             chime.PlayOneShot(clip, master * 0.35f);
         }
         catch (Exception ex)
@@ -191,8 +190,7 @@ internal sealed class ChatterAudioBus
         var fx = new GameObject("Fx " + channel) { hideFlags = HideFlags.HideAndDontSave };
         fx.transform.SetParent(root, false);
         key = Source(fx, mixer, 32);
-        bed = Source(fx, mixer, 64);
-        bed.loop = true;
+        bed = Source(fx, mixer, 64, loop: true);
         keys = Family(profile.KeyId, OldKeys);
         tails = Family(profile.TailId, OldTails);
         if (!string.IsNullOrEmpty(profile.BedId)) loop = SfxClips.Get(profile.BedId);
@@ -200,12 +198,10 @@ internal sealed class ChatterAudioBus
         if (loop != null) bed.clip = loop;
     }
 
-    private static AudioSource Source(GameObject go, AudioMixerGroup mixer, int priority)
+    private static AudioSource Source(GameObject go, AudioMixerGroup mixer, int priority, bool loop = false)
     {
         var source = go.AddComponent<AudioSource>();
-        source.spatialBlend = 0f;
-        source.playOnAwake = false;
-        source.priority = priority;
+        BoscaliSummer.Core.Ui.AvAudioSynth.Configure2D(source, loop: loop, priority: priority);
         source.outputAudioMixerGroup = mixer;
         return source;
     }

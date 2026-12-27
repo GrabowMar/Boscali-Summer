@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
@@ -310,7 +311,7 @@ internal static class NorthPole
         owned.Add(texture);
         Material material = ChristmasArt.Plain("snowfield", Color.white, .3f);
         material.mainTexture = texture;
-        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+        if (material.HasProperty(ShaderIds.BaseMap)) material.SetTexture(ShaderIds.BaseMap, texture);
         return material;
     }
 

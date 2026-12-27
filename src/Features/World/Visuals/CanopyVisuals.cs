@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
@@ -82,7 +83,7 @@ internal static class CanopyGlassResolver
                             if (mat == null || mat.shader == null) continue;
                             bool transparent = mat.renderQueue >= 2501 ||
                                 mat.GetTag("RenderType", false) == "Transparent" ||
-                                (mat.HasProperty("_Surface") && mat.GetFloat("_Surface") > 0.5f);
+                                (mat.HasProperty(ShaderIds.Surface) && mat.GetFloat(ShaderIds.Surface) > 0.5f);
                             int score = CanopyScoring.ScoreSurface(node.name, mat.name, mat.shader.name,
                                 transparent, distance, bounds.size.magnitude);
                             if (score <= 0) continue;
@@ -266,7 +267,6 @@ internal sealed class CanopyDropletSim
     private const int MaxSubsteps = 3;
     private const int MaxBlitsPerStep = 12;
 
-    private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
     private static readonly int FlowTilesId = Shader.PropertyToID("_FlowTiles");
     private static readonly int RainId = Shader.PropertyToID("_Rain");
     private static readonly int SpeedId = Shader.PropertyToID("_SpeedN");
@@ -352,7 +352,7 @@ internal sealed class CanopyDropletSim
                 pane.Disabled = true;
                 continue;
             }
-            updateMaterial.SetTexture(MainTexId, pane.Read);
+            updateMaterial.SetTexture(ShaderIds.MainTex, pane.Read);
             updateMaterial.SetVector(FlowTilesId, new Vector4(flowsTiles[i].x, flowsTiles[i].y, 0f, 0f));
             updateMaterial.SetFloat(RainId, Mathf.Clamp01(rain));
             updateMaterial.SetFloat(SpeedId, Mathf.Clamp01(speedNorm));
@@ -521,9 +521,7 @@ internal sealed class CanopyShaderDressing : IClientEffect
     private static readonly int DropTexId = Shader.PropertyToID("_DropTex");
     private static readonly int SaltId = Shader.PropertyToID("_Salt");
     private static readonly int MapAxisId = Shader.PropertyToID("_MapAxis");
-    private static readonly int LightId = Shader.PropertyToID("_LightLevel");
     private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
-    private static readonly int SunColorId = Shader.PropertyToID("_SunColor");
     private static readonly int FogColorId = Shader.PropertyToID("_FogColor");
     private static readonly int RefractId = Shader.PropertyToID("_Refract");
     private static readonly int FrostId = Shader.PropertyToID("_Frost");
@@ -625,9 +623,9 @@ internal sealed class CanopyShaderDressing : IClientEffect
             material = new Material(shader) { name = "BoscaliCanopyRain", hideFlags = HideFlags.HideAndDontSave };
         }
         properties.SetFloat(IntensityId, wetness);
-        properties.SetFloat(LightId, Mathf.Clamp(lightLevel, 0.04f, 1f));
+        properties.SetFloat(ShaderIds.LightLevel, Mathf.Clamp(lightLevel, 0.04f, 1f));
         properties.SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
-        properties.SetColor(SunColorId, sunColor);
+        properties.SetColor(ShaderIds.SunColor, sunColor);
         properties.SetColor(FogColorId, fogColor);
         bool refracting = refract && scene != null;
         properties.SetFloat(RefractId, refracting ? 1f : 0f);

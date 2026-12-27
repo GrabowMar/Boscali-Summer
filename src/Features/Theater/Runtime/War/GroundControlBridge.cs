@@ -509,9 +509,6 @@ internal static class GroundControlBridge
         else managedSupport.Remove(id);
     }
 
-    private static readonly AccessTools.FieldRef<object, bool> TargetDetectorActivatedRef =
-        Reflect.FieldRef<bool>(typeof(TargetDetector), "activated");
-
     internal static bool TryWakeUnit(PersistentID id, bool clearHoldPosition = false)
     {
         if (!id.IsValid) return false;
@@ -549,8 +546,8 @@ internal static class GroundControlBridge
             {
                 WeighAnchor(gv);
                 TargetDetector detector = gv.GetComponent<TargetDetector>();
-                if (detector != null && TargetDetectorActivatedRef != null)
-                    TargetDetectorActivatedRef(detector) = true;
+                if (detector != null && GameRefs.LobotomyRefs.TargetDetectorActivatedRef != null)
+                    GameRefs.LobotomyRefs.TargetDetectorActivatedRef(detector) = true;
             }
         }
 

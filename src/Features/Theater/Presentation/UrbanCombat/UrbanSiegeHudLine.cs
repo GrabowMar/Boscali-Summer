@@ -44,11 +44,10 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
     private bool TryRopeCue()
     {
         AirAssaultController assault = AirAssaultController.Instance;
-        Aircraft ac = null;
-        if (assault == null || !GameManager.GetLocalAircraft(out ac) || ac == null || ac.disabled ||
+        if (assault == null || !GameAccess.TryGetLiveLocalAircraft(out Aircraft ac, allowEjected: true) ||
             !AirAssaultController.IsIbisAircraft(ac))
         {
-            if (ac == null) { cachedAircraft = null; cachedBench = null; }
+            if (!GameAccess.TryGetLiveLocalAircraft(out _, allowEjected: true)) { cachedAircraft = null; cachedBench = null; }
             return false;
         }
 

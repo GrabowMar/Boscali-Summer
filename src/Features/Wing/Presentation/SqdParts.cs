@@ -29,17 +29,6 @@ internal static class SqdTone
         return AvStyleHost.FuiInk(state == AvState.Inert ? "row-value" : "row-value " + AvStates.Class(state), AvTheme.TextPrimary);
     }
 
-    public static AvGaugeGraphic MakeBar(RectTransform parent, string name)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(parent, false);
-        var g = go.AddComponent<AvGaugeGraphic>();
-        g.Shape = AvGaugeShape.Bar;
-        g.Track = AvTheme.Hairline;
-        g.raycastTarget = false;
-        return g;
-    }
-
     public static AvGaugeGraphic MakeSegments(RectTransform parent, string name, int segments = 10, float gap = 1.5f)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));

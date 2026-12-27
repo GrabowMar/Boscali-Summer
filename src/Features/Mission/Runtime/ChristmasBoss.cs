@@ -57,7 +57,7 @@ internal static class ChristmasBoss
         if (!GameAccess.IsServer()) return "HOST ONLY";
         if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
         if (HellDimension.Inside) return HellGate.SealedMessage;
-        if (!GameManager.GetLocalAircraft(out Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) return Name + ": GET AIRBORNE FIRST";
         return Donor() == null ? Name + ": NO SLEIGH AIRFRAME" : null;
     }
 
@@ -225,7 +225,7 @@ internal static class ChristmasBoss
 
     private static void ChaseFrame(float now, float dt)
     {
-        if (!GameManager.GetLocalAircraft(out Aircraft host) || host == null || host.disabled)
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true))
         {
             if (lostSince < 0f) lostSince = now;
             if (now - lostSince > LostSeconds) EndRun(returnPilot: false, "HE LOST YOU");
@@ -252,7 +252,7 @@ internal static class ChristmasBoss
     private static void CaughtFrame(float now, float dt)
     {
         float t = now - stageAt;
-        bool flying = GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled;
+        bool flying = GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true);
         if (flying) Approach(now, dt, host);
         if (!darkening && t >= ChristmasRules.TakenSeconds - ChristmasRules.BlackoutSeconds)
         {
@@ -464,7 +464,7 @@ internal static class ChristmasBoss
     }
 
     private static string Range(Vector3 at) =>
-        GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled
+        GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)
             ? " · " + (Vector3.Distance(host.transform.position, at) / 1000f).ToString("0.0") + " KM"
             : "";
 
@@ -570,7 +570,7 @@ internal static class ChristmasBoss
     }
 }
 
-internal sealed class ChristmasDirector : MonoBehaviour, ISceneService
+internal sealed class ChristmasDirector : ITickRunner, IFixedTickRunner, ISceneService
 {
     private const int MaxConsecutiveErrors = 3;
 
@@ -592,9 +592,9 @@ internal sealed class ChristmasDirector : MonoBehaviour, ISceneService
         taunts = errorCount = 0;
     }
 
-    private void OnDestroy() => ChristmasBoss.ForgetAll();
+    internal static void Dispose() => ChristmasBoss.ForgetAll();
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (!GameAccess.IsServer()) return;
         ChristmasBoss.ReleaseWhenIdle(Time.time);
@@ -608,12 +608,13 @@ internal sealed class ChristmasDirector : MonoBehaviour, ISceneService
         try
         {
             float now = Time.time;
-            ChristmasBoss.Frame(now, Time.deltaTime);
-            NorthPole.Frame(now, Time.deltaTime);
+            float frameDt = Time.deltaTime;
+            ChristmasBoss.Frame(now, frameDt);
+            NorthPole.Frame(now, frameDt);
             if (ChristmasBoss.Stage == ChristmasStage.Sleigh && now >= nextSecond)
             {
                 nextSecond = now + 1f;
-                Tick(now);
+                StepSecond(now);
             }
             errorCount = 0;
         }
@@ -628,19 +629,19 @@ internal sealed class ChristmasDirector : MonoBehaviour, ISceneService
         }
     }
 
-    private void FixedUpdate()
+    public void FixedTick(float fixedDt)
     {
         if (!GameAccess.IsServer()) return;
-        try { ChristmasBoss.FlySleigh(Time.fixedDeltaTime); }
+        try { ChristmasBoss.FlySleigh(fixedDt); }
         catch (Exception e) { Plugin.Logger.LogWarning("[Christmas] sleigh flight: " + e.Message); }
     }
 
-    private void Tick(float now)
+    private void StepSecond(float now)
     {
         Aircraft sleigh = ChristmasBoss.Sleigh;
         if (sleigh == null || sleigh.disabled) return;
         FactionHQ own = sleigh.NetworkHQ;
-        if (GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled) MissionUnitOps.FeedTracking(own, host);
+        if (GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) MissionUnitOps.FeedTracking(own, host);
         foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
             if (hq != null && hq != own) MissionUnitOps.FeedTracking(hq, sleigh);
         if (nextTaunt == 0f) nextTaunt = now + 20f;

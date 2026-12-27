@@ -291,11 +291,11 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         dialFaces[index] = texture;
         ownsDialFaces[index] = owned;
         var mat = dialFinishes[index] = new Material(lit) { name = "Nightjar printed " + art, mainTexture = texture };
-        mat.SetColor("_BaseColor", new Color(.86f,.86f,.82f));
-        mat.SetFloat("_Metallic", 0f);
-        mat.SetFloat("_Smoothness", .14f);
-        mat.SetTexture("_EmissionMap", texture);
-        mat.SetColor("_EmissionColor", new Color(.22f,.22f,.16f));
+        mat.SetColor(ShaderIds.BaseColor, new Color(.86f, .86f, .82f));
+        mat.SetFloat(ShaderIds.Metallic, 0f);
+        mat.SetFloat(ShaderIds.Smoothness, .14f);
+        mat.SetTexture(ShaderIds.EmissionMap, texture);
+        mat.SetColor(ShaderIds.EmissionColor, new Color(.22f, .22f, .16f));
         mat.EnableKeyword("_EMISSION");
         renderer.sharedMaterial = mat;
     }
@@ -390,12 +390,12 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             filterMode = FilterMode.Trilinear, anisoLevel = 4, mipMapBias = -.35f,
         };
         glass = new Material(shader) { name = title + " instrument glass" };
-        glass.SetColor("_BaseColor", new Color(.015f, .022f, .025f));
-        glass.SetFloat("_Smoothness", .14f);
-        glass.SetFloat("_SpecularHighlights", 0f);
+        glass.SetColor(ShaderIds.BaseColor, new Color(.015f, .022f, .025f));
+        glass.SetFloat(ShaderIds.Smoothness, .14f);
+        glass.SetFloat(ShaderIds.SpecularHighlights, 0f);
         glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-        glass.SetTexture("_EmissionMap", texture);
-        glass.SetColor("_EmissionColor", Color.white);
+        glass.SetTexture(ShaderIds.EmissionMap, texture);
+        glass.SetColor(ShaderIds.EmissionColor, Color.white);
         glass.EnableKeyword("_EMISSION");
         face.sharedMaterial = glass;
         face.shadowCastingMode = ShadowCastingMode.Off;

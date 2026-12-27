@@ -1,11 +1,7 @@
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
-using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -26,61 +22,61 @@ internal struct Hx42State
     public byte Livery;
 }
 
-internal sealed class Hx42Net : MonoBehaviour, ISceneService
+internal static class Hx42Net
 {
     internal const byte ProtocolVersion = 1;
     internal const byte HerbstAction = 0;
     internal const byte LiveryAction = 1;
 
     private const float IntentInterval = 0.15f;
-    private const float ResendInterval = 4f;
 
-    private static readonly SenderThrottle Throttle = new SenderThrottle();
-    private static NetHub netHub;
-    private static Hx42Net instance;
-    private float nextResend;
+    private sealed class CoilgunSceneCleaner : ISceneService
+    {
+        public void ResetForScene() => Hx42CoilgunGuidance.ClearTrackedBullets();
+    }
 
-    internal static void Configure(NetHub hub) => netHub = hub;
+    private static readonly AircraftSystemNet<Hx42Propulsion, Hx42Intent, Hx42State> Channel =
+        new AircraftSystemNet<Hx42Propulsion, Hx42Intent, Hx42State>(
+            Hx42Template.Subsystem,
+            ProtocolVersion,
+            Hx42Propulsion.Active,
+            prop => prop.Owner,
+            Hx42Template.Is,
+            ActionInterval,
+            (protocol, action, value) => new Hx42Intent { Protocol = protocol, Action = action, Value = value },
+            UnpackIntent,
+            BuildState,
+            UnpackStateHeader,
+            ApplyServerIntent,
+            ApplyClientState);
+
+    internal static void Register(ModuleContext ctx, int resetOrder = 84)
+    {
+        ctx.AddNetMessage<Hx42Intent>(WriteIntent, ReadIntent, onServer: ReceiveIntent);
+        ctx.AddNetMessage<Hx42State>(WriteState, ReadState, onClient: ReceiveState);
+        Channel.BindLifecycle(ctx, resetOrder);
+        ctx.AddRunner(new CoilgunSceneCleaner(), TickMask.None, NetRole.Any, Hx42Template.Subsystem, resetOrder);
+        ctx.OnTeardown(ResetStatic);
+    }
 
     internal static bool ValidLivery(byte value) => value <= (byte)Hx42LiveryKind.HalyardPrimer;
 
-    private void Awake() => instance = this;
-
-    private void OnDestroy()
-    {
-        ResetForScene();
-        if (instance == this) instance = null;
-    }
-
-    public void ResetForScene()
-    {
-        Throttle.Clear();
-        Hx42CoilgunGuidance.ClearTrackedBullets();
-        nextResend = 0f;
-    }
-
     internal static void ResetStatic()
     {
-        Hx42Propulsion.Active.Clear();
+        Channel.ResetStatic();
         Hx42Propulsion.Jets.Clear();
-        Throttle.Clear();
-        netHub = null;
+        Hx42CoilgunGuidance.ClearTrackedBullets();
     }
 
-    internal static void WriteIntent(NetworkWriter w, Hx42Intent v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WriteByte(v.Action);
-        w.WriteByte(v.Value);
-    }
+    internal static void WriteIntent(NetworkWriter w, Hx42Intent v) =>
+        AircraftSystemNet.WriteByteIntent(w, v.Protocol, v.Action, v.Value);
 
-    internal static Hx42Intent ReadIntent(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        return protocol != ProtocolVersion
-            ? new Hx42Intent { Protocol = protocol }
-            : new Hx42Intent { Protocol = protocol, Action = r.ReadByte(), Value = r.ReadByte() };
-    }
+    internal static Hx42Intent ReadIntent(NetworkReader r) =>
+        AircraftSystemNet.ReadByteIntent(
+            r,
+            ProtocolVersion,
+            p => new Hx42Intent { Protocol = p },
+            (p, a, v) => new Hx42Intent { Protocol = p, Action = a, Value = v });
 
     internal static void WriteState(NetworkWriter w, Hx42State v)
     {
@@ -103,23 +99,37 @@ internal sealed class Hx42Net : MonoBehaviour, ISceneService
         };
     }
 
-    internal static void SendIntent(Aircraft aircraft, byte action, byte value)
+    internal static void SendIntent(Aircraft aircraft, byte action, byte value) =>
+        Channel.SendIntent(aircraft, action, value);
+
+    internal static void Broadcast(Aircraft aircraft) =>
+        Channel.Broadcast(aircraft);
+
+    internal static void OnClientAuthenticated(INetworkPlayer player) =>
+        Channel.OnClientAuthenticated(player);
+
+    internal static void ReceiveIntent(INetworkPlayer sender, Hx42Intent message) =>
+        Channel.ReceiveIntent(sender, message);
+
+    internal static void ReceiveState(INetworkPlayer sender, Hx42State message) =>
+        Channel.ReceiveState(sender, message);
+
+    private static float ActionInterval(byte action, byte value) =>
+        action == HerbstAction && value <= 1 ? 0.05f :
+        action == LiveryAction && ValidLivery(value) ? IntentInterval :
+        -1f;
+
+    private static void UnpackIntent(Hx42Intent msg, out byte protocol, out byte action, out byte value)
     {
-        if (aircraft == null || !MissionProfile.AllowsModule(Hx42Template.Subsystem)) return;
-        if (GameAccess.IsServer())
-        {
-            ApplyServerIntent(aircraft, action, value);
-            return;
-        }
-        if (netHub != null && GameManager.IsLocalAircraft(aircraft))
-        {
-            netHub.SendToServer(new Hx42Intent
-            {
-                Protocol = ProtocolVersion,
-                Action = action,
-                Value = value,
-            });
-        }
+        protocol = msg.Protocol;
+        action = msg.Action;
+        value = msg.Value;
+    }
+
+    private static void UnpackStateHeader(Hx42State msg, out byte protocol, out uint aircraftId)
+    {
+        protocol = msg.Protocol;
+        aircraftId = msg.Aircraft;
     }
 
     private static void ApplyServerIntent(Aircraft aircraft, byte action, byte value)
@@ -159,71 +169,8 @@ internal sealed class Hx42Net : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal static void Broadcast(Aircraft aircraft)
+    private static void ApplyClientState(Aircraft aircraft, Hx42State message)
     {
-        if (netHub != null && BuildState(aircraft, out Hx42State state))
-            netHub.Broadcast(state, excludeLocalPlayer: true);
-    }
-
-    internal static void OnClientAuthenticated(INetworkPlayer player)
-    {
-        if (!MissionProfile.AllowsModule(Hx42Template.Subsystem) || netHub == null) return;
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = manager != null ? manager.Server : null;
-        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
-            !player.IsAuthenticated || !player.IsConnected) return;
-
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
-        for (int i = Hx42Propulsion.Active.Count - 1; i >= 0; i--)
-        {
-            Hx42Propulsion prop = Hx42Propulsion.Active[i];
-            if (prop == null) { Hx42Propulsion.Active.RemoveAt(i); continue; }
-            if (BuildState(prop.Owner, out Hx42State state)) netHub.SendTo(player, state);
-        }
-    }
-
-    private void Update()
-    {
-        if (!MissionProfile.AllowsModule(Hx42Template.Subsystem) || GameAccess.NetworkManagerOrNull == null) return;
-        Throttle.Prune(Time.unscaledTime);
-        if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
-        nextResend = Time.unscaledTime + ResendInterval;
-        for (int i = Hx42Propulsion.Active.Count - 1; i >= 0; i--)
-        {
-            Hx42Propulsion prop = Hx42Propulsion.Active[i];
-            if (prop == null) { Hx42Propulsion.Active.RemoveAt(i); continue; }
-            if (prop.Owner != null) Broadcast(prop.Owner);
-        }
-    }
-
-    internal static void ReceiveIntent(INetworkPlayer sender, Hx42Intent message)
-    {
-        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule(Hx42Template.Subsystem) ||
-            message.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-
-        bool valid =
-            (message.Action == HerbstAction && message.Value <= 1) ||
-            (message.Action == LiveryAction && ValidLivery(message.Value));
-        if (!valid) return;
-
-        Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
-            player.HQ != aircraft.NetworkHQ || !Hx42Template.Is(aircraft)) return;
-
-        ulong throttleKey = ((ulong)aircraft.persistentID.Id << 9) | ((ulong)message.Action << 1) |
-            (message.Action == HerbstAction ? (ulong)message.Value : 0UL);
-        if (!Throttle.Allow(throttleKey, Time.unscaledTime, IntentInterval)) return;
-        ApplyServerIntent(aircraft, message.Action, message.Value);
-    }
-
-    internal static void ReceiveState(INetworkPlayer sender, Hx42State message)
-    {
-        if (!MissionProfile.AllowsModule(Hx42Template.Subsystem) || message.Protocol != ProtocolVersion || GameAccess.IsServer())
-            return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Aircraft }, out Unit unit) || !(unit is Aircraft aircraft))
-            return;
-
         if (message.HerbstOverride <= 1 && !GameManager.IsLocalAircraft(aircraft) &&
             aircraft.TryGetComponent(out Hx42Propulsion prop) && prop != null)
             prop.ApplyRemoteHerbst(message.HerbstOverride == 1);

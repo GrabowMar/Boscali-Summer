@@ -26,7 +26,7 @@ internal struct DroneLauncherSync
 }
 
 // Orders to the DLV-2 trucks and what every peer must know of them. Also the binding the unit radial talks to.
-internal sealed class DroneRailNet : MonoBehaviour, ISceneService, DroneRailState.IHandler
+internal sealed class DroneRailNet : ITickRunner, ISceneService, DroneRailState.IHandler
 {
     private const byte ProtocolVersion = 1, LaunchAction = 0, LoadAction = 1;
     private const ushort NoLaunch = ushort.MaxValue;
@@ -34,14 +34,28 @@ internal sealed class DroneRailNet : MonoBehaviour, ISceneService, DroneRailStat
     private static readonly SenderThrottle Throttle = new SenderThrottle();
     private float nextResend;
 
-    private void Awake() => DroneRailState.Bind(this);
-
-    private void OnDestroy() => DroneRailState.Unbind();
+    internal static void Register(ModuleContext ctx, int resetOrder = 87)
+    {
+        var runner = new DroneRailNet();
+        ctx.BindState(() => DroneRailState.Bind(runner), DroneRailState.Unbind);
+        ctx.AddNetMessage<DroneRailOrder>(WriteOrder, ReadOrder, onServer: ReceiveOrder);
+        ctx.AddNetMessage<DroneLauncherSync>(WriteState, ReadState, onClient: ReceiveState);
+        ctx.BindPeerAuth(OnClientAuthenticated, waitForSceneReady: true);
+        ctx.BindPeerDisconnect(OnPeerDisconnected);
+        ctx.OnTeardown(Throttle.Clear);
+        ctx.AddRunner(runner, TickMask.Frame, NetRole.Server, GroundSpecs.Subsystem, resetOrder);
+    }
 
     public void ResetForScene()
     {
         Throttle.Clear();
         nextResend = 0f;
+    }
+
+    private static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer != null && peer.TryGetPlayer<Player>(out Player player) && player != null && player.Identity != null)
+            Throttle.RemovePrefix(player.Identity.NetId, 8);
     }
 
     internal static void WriteOrder(NetworkWriter w, DroneRailOrder v)
@@ -135,18 +149,22 @@ internal sealed class DroneRailNet : MonoBehaviour, ISceneService, DroneRailStat
     internal static void ReceiveOrder(INetworkPlayer sender, DroneRailOrder message)
     {
         if (!GameAccess.IsServer() || !MissionProfile.AllowsModule(GroundSpecs.Subsystem) || message.Protocol != ProtocolVersion ||
-            message.Action > LoadAction || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null || player.Identity == null) return;
-        if (!Throttle.Allow(((ulong)player.Identity.NetId << 8) | message.Action, Time.unscaledTime, OrderInterval)) return;
+            message.Action > LoadAction || !NetChannels.TryResolveSender(sender, out Player player) || player.Identity == null)
+            return;
+        float now = Time.unscaledTime;
+        Throttle.Prune(now);
+        if (!Throttle.Allow(((ulong)player.Identity.NetId << 8) | message.Action, now, OrderInterval)) return;
         if (UnitRegistry.TryGetUnit(new PersistentID { Id = message.Truck }, out Unit unit) && GroundDlv2Launcher.Of(unit) is GroundDlv2Launcher truck)
             Obey(truck, player, message.Action);
     }
 
     internal static void ReceiveState(INetworkPlayer sender, DroneLauncherSync message)
     {
-        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion || message.Load >= DroneRail.LoadCount || message.Launched >= DroneRail.LoadCount ||
+        if (GameAccess.IsServer() || (sender != null && !NetHub.IsCurrentServerPeer(sender)) ||
+            message.Protocol != ProtocolVersion || message.Load >= DroneRail.LoadCount || message.Launched >= DroneRail.LoadCount ||
             message.Slot >= DroneRail.Rounds((RailLoad)message.Launched) || message.Left > DroneRail.Rounds((RailLoad)message.Load) ||
-            !UnitRegistry.TryGetUnit(new PersistentID { Id = message.Truck }, out Unit unit)) return;
+            !UnitRegistry.TryGetUnit(new PersistentID { Id = message.Truck }, out Unit unit))
+            return;
         GroundDlv2Launcher truck = GroundDlv2Launcher.Of(unit);
         if (truck == null) return;
         truck.Mirror((RailLoad)message.Load, message.Left, message.Reload, (RailLoad)message.Launched, message.Slot,
@@ -181,10 +199,10 @@ internal sealed class DroneRailNet : MonoBehaviour, ISceneService, DroneRailStat
         foreach (GroundDlv2Launcher truck in GroundDlv2Launcher.All) NetHub.Live.SendTo(player, StateOf(truck));
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         Throttle.Prune(Time.unscaledTime);
-        if (GroundDlv2Launcher.All.Count == 0 || Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
+        if (GroundDlv2Launcher.All.Count == 0 || Time.unscaledTime < nextResend) return;
         nextResend = Time.unscaledTime + ResendInterval;
         foreach (GroundDlv2Launcher truck in GroundDlv2Launcher.All) Broadcast(truck);
     }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
@@ -40,7 +41,6 @@ internal sealed class TerrainRainDressing : IClientEffect
     private static readonly int WetnessId = Shader.PropertyToID("_Wetness");
     private static readonly int RainId = Shader.PropertyToID("_Rain");
     private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
-    private static readonly int SunColorId = Shader.PropertyToID("_SunColor");
     private static readonly int SkyColorId = Shader.PropertyToID("_SkyColor");
     private static readonly int FogDensityId = Shader.PropertyToID("_FogDensity");
     private static readonly int RippleTimeId = Shader.PropertyToID("_RippleTime");
@@ -121,7 +121,7 @@ internal sealed class TerrainRainDressing : IClientEffect
         }
         if (nearest[0] < 0) return;
         properties.SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
-        properties.SetColor(SunColorId, sunColor);
+        properties.SetColor(ShaderIds.SunColor, sunColor);
         properties.SetColor(SkyColorId, skyColor);
         properties.SetFloat(FogDensityId, fogDensity);
         properties.SetFloat(RippleTimeId, rippleTime);
@@ -256,15 +256,22 @@ internal sealed class TerrainSnow
 {
     private sealed class Ground
     {
-        internal Material Material; internal string Property; internal Texture Original; internal Texture Rock;
+        internal Material Material; internal int PropertyId; internal Texture Original; internal Texture Rock;
         internal RenderTexture Baked; internal bool Cover;
     }
 
     // The mod's own maps bake snow into these whole-map textures. Game 0.35's TerrainShader2 has none of them; it snows from
     // its own _snowmask, so Tick drives that shader's _snow_level instead.
-    private static readonly string[] Maps = { "_macro_basecolor", "_splat_grass", "_splat_fields", "_splat_lush" };
+    private static readonly int MacroBaseColorId = Shader.PropertyToID("_macro_basecolor");
+    private static readonly int[] MapIds =
+    {
+        MacroBaseColorId,
+        Shader.PropertyToID("_splat_grass"),
+        Shader.PropertyToID("_splat_fields"),
+        Shader.PropertyToID("_splat_lush"),
+    };
+    private static readonly int SplatRockId = Shader.PropertyToID("_splat_rock");
     private const int Grid = 256, RaysPerFrame = 512;
-    private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
     private static readonly int HeightId = Shader.PropertyToID("_SnowHeight");
     private static readonly int RockId = Shader.PropertyToID("_SnowRock");
     private static readonly int RockMaskId = Shader.PropertyToID("_SnowRockMask");
@@ -316,11 +323,11 @@ internal sealed class TerrainSnow
         for (int i = grounds.Count - 1; i >= 0; i--)
         {
             Ground ground = grounds[i];
-            Texture current = ground.Material != null ? ground.Material.GetTexture(ground.Property) : null;
+            Texture current = ground.Material != null ? ground.Material.GetTexture(ground.PropertyId) : null;
             if (current != ground.Original && (current != ground.Baked || ground.Baked == null)) { Drop(i); continue; }
             if (ground.Baked == null && !Allocate(ground)) { Drop(i); continue; }
             properties.Clear();
-            properties.SetTexture(MainTexId, ground.Original);
+            properties.SetTexture(ShaderIds.MainTex, ground.Original);
             properties.SetTexture(RockId, ground.Rock != null ? ground.Rock : Texture2D.blackTexture);
             properties.SetVector(RockMaskId, RockMask(ground.Rock));
             properties.SetVector(SizeId, new Vector4(1f / ground.Baked.width, 1f / ground.Baked.height, span.x, span.y));
@@ -328,7 +335,7 @@ internal sealed class TerrainSnow
             commands.SetRenderTarget(ground.Baked);
             commands.SetViewport(new Rect(0f, 0f, ground.Baked.width, ground.Baked.height));
             commands.DrawProcedural(Matrix4x4.identity, bake, 0, MeshTopology.Triangles, 3, 1, properties);
-            ground.Material.SetTexture(ground.Property, ground.Baked);
+            ground.Material.SetTexture(ground.PropertyId, ground.Baked);
             drew = true;
         }
         if (drew) Graphics.ExecuteCommandBuffer(commands);
@@ -338,13 +345,14 @@ internal sealed class TerrainSnow
     private void Adopt(Material material)
     {
         if (material == null || !seen.Add(material)) return;
-        Texture rock = material.HasProperty("_splat_rock") ? material.GetTexture("_splat_rock") : null;
-        foreach (string property in Maps)
+        Texture rock = material.HasProperty(SplatRockId) ? material.GetTexture(SplatRockId) : null;
+        for (int i = 0; i < MapIds.Length; i++)
         {
-            Texture original = material.HasProperty(property) ? material.GetTexture(property) : null;
+            int propId = MapIds[i];
+            Texture original = material.HasProperty(propId) ? material.GetTexture(propId) : null;
             if (original == null || original is RenderTexture || original.width < 16) continue;
-            grounds.Add(new Ground { Material = material, Property = property, Original = original, Rock = rock,
-                Cover = property != "_macro_basecolor" });
+            grounds.Add(new Ground { Material = material, PropertyId = propId, Original = original, Rock = rock,
+                Cover = propId != MacroBaseColorId });
         }
     }
 
@@ -404,8 +412,8 @@ internal sealed class TerrainSnow
     private void Drop(int index)
     {
         Ground ground = grounds[index];
-        if (ground.Material != null && ground.Baked != null && ground.Material.GetTexture(ground.Property) == ground.Baked)
-            ground.Material.SetTexture(ground.Property, ground.Original);
+        if (ground.Material != null && ground.Baked != null && ground.Material.GetTexture(ground.PropertyId) == ground.Baked)
+            ground.Material.SetTexture(ground.PropertyId, ground.Original);
         if (ground.Baked != null)
         {
             FxRtPool.Disown(ground.Baked);
@@ -419,8 +427,8 @@ internal sealed class TerrainSnow
     {
         foreach (Ground ground in grounds)
         {
-            if (ground.Material != null && ground.Baked != null && ground.Material.GetTexture(ground.Property) == ground.Baked)
-                ground.Material.SetTexture(ground.Property, ground.Original);
+            if (ground.Material != null && ground.Baked != null && ground.Material.GetTexture(ground.PropertyId) == ground.Baked)
+                ground.Material.SetTexture(ground.PropertyId, ground.Original);
             if (ground.Baked != null)
             {
                 FxRtPool.Disown(ground.Baked);

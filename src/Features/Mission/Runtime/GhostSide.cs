@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Mirage;
 using NuclearOption.SavedMission;
 using UnityEngine;
@@ -83,7 +82,7 @@ internal sealed class SpookSide
         if (som == null) return null;
         if (GhostSide.RemoteClients())
         {
-            if (!refusedLogged) Plugin.Logger.LogWarning("[Spooktober] " + Key + " refused: remote clients are connected (single player only for now).");
+            if (!refusedLogged) Plugin.Logger?.LogWarning("[Spooktober] " + Key + " refused: remote clients are connected (single player only for now).");
             refusedLogged = true;
             return null;
         }
@@ -94,35 +93,23 @@ internal sealed class SpookSide
             SceneManager.sceneLoaded += OnSceneLoaded;
             hooked = true;
         }
-        GameObject go = null;
+        FactionHQ made = null;
         try
         {
-            if (faction == null) faction = Build();
-            go = new GameObject("FactionHQ_" + Key);
-            GameObject parent = null;
-            foreach (FactionHQ existing in FactionRegistry.GetAllHQs())
-                if (existing != null && existing.transform.parent != null) { parent = existing.transform.parent.gameObject; break; }
-            if (parent == null) parent = GameObject.Find("SceneEssentials/FactionHQ");
-            if (parent != null) go.transform.SetParent(parent.transform);
-            NetworkIdentity identity = go.AddComponent<NetworkIdentity>();
-            MissionUnitOps.AssignSceneId(identity);
-            FactionHQ made;
-            try { made = go.AddComponent<FactionHQ>(); }
-            catch (Exception e)
+            if (faction == null)
             {
-                Plugin.Logger.LogWarning("[Spooktober] FactionHQ complained while being added (expected): " + e.Message);
-                made = go.GetComponent<FactionHQ>();
+                Sprite logo = CustomFactionKit.SolidLogo(colour);
+                faction = CustomFactionKit.BuildAsset(Key, Key, Key, colour, logo, logo);
             }
+            made = CustomFactionKit.CreateHqObject(
+                Key,
+                faction,
+                assignSceneId: true,
+                addRearmController: true,
+                "[Spooktober]",
+                Plugin.Logger,
+                out NetworkIdentity identity);
             if (made == null) throw new InvalidOperationException("no FactionHQ could be added");
-            MissionStatsTracker stats = go.AddComponent<MissionStatsTracker>();
-            made.faction = faction;
-            made.missionStatsTracker = stats;
-            stats.hq = made;
-
-            made.RearmMissionController = go.AddComponent<RearmMissionController>();
-
-            if (!FactionRegistry.factions.Contains(faction)) FactionRegistry.factions.Add(faction);
-            FactionRegistry.factionLookup[Key] = faction;
 
             NuclearOption.SavedMission.Mission mission = MissionManager.CurrentMission;
             if (mission != null)
@@ -136,16 +123,16 @@ internal sealed class SpookSide
 
             FactionRegistry.HQLookup.Remove(faction);
             hq = made;
-            Plugin.Logger.LogInfo("[Spooktober] " + Key + " HQ made and spawned, net id " + identity.NetId + "; factions " +
-                                  FactionRegistry.factions.Count + ", listed HQs " + FactionRegistry.HQLookup.Count + ".");
+            Plugin.Logger?.LogInfo("[Spooktober] " + Key + " HQ made and spawned, net id " + identity.NetId + "; factions " +
+                                   FactionRegistry.factions.Count + ", listed HQs " + FactionRegistry.HQLookup.Count + ".");
             return hq;
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError("[Spooktober] " + Key + " HQ could not be made: " + e);
-            if (go != null) UnityEngine.Object.Destroy(go);
+            Plugin.Logger?.LogError("[Spooktober] " + Key + " HQ could not be made: " + e);
+            if (made != null) UnityEngine.Object.Destroy(made.gameObject);
             try { Forget(); }
-            catch (Exception again) { Plugin.Logger.LogWarning("[Spooktober] " + Key + " forget after a failed make: " + again.Message); }
+            catch (Exception again) { Plugin.Logger?.LogWarning("[Spooktober] " + Key + " forget after a failed make: " + again.Message); }
             return null;
         }
     }
@@ -162,39 +149,13 @@ internal sealed class SpookSide
         if (owner != null && ownedEntry != null) owner.factions.Remove(ownedEntry);
         owner = null;
         ownedEntry = null;
-        if (faction == null) return;
-        FactionRegistry.factions.Remove(faction);
-        if (FactionRegistry.factionLookup.TryGetValue(Key, out Faction listed) && listed == faction) FactionRegistry.factionLookup.Remove(Key);
-        FactionRegistry.HQLookup.Remove(faction);
+        CustomFactionKit.UnregisterFaction(Key, faction);
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (mode != LoadSceneMode.Single) return;
         try { Forget(); }
-        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] " + Key + " forget failed: " + e.Message); }
-    }
-
-    private Faction Build()
-    {
-        Faction made = ScriptableObject.CreateInstance<Faction>();
-
-        made.hideFlags = HideFlags.DontUnloadUnusedAsset;
-        made.name = Key;
-        made.factionName = Key;
-        made.factionTag = Key;
-        made.factionExtendedName = Key;
-        made.color = colour;
-        made.selectedColor = Color.Lerp(made.color, Color.white, 0.3f);
-        var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontUnloadUnusedAsset };
-        var pixels = new Color[16];
-        for (int i = 0; i < pixels.Length; i++) pixels[i] = made.color;
-        texture.SetPixels(pixels);
-        texture.Apply();
-        made.factionColorLogo = Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
-        made.factionHeaderSprite = made.factionColorLogo;
-        made.factionGrayscaleLogo = made.factionColorLogo;
-        made.convoyGroups = new List<Faction.ConvoyGroup>();
-        return made;
+        catch (Exception e) { Plugin.Logger?.LogWarning("[Spooktober] " + Key + " forget failed: " + e.Message); }
     }
 }

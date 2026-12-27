@@ -27,7 +27,7 @@ internal static class Kr37Cockpit
     {
         if (aircraft == null) return;
         Cockpit cockpit = aircraft.GetComponentInChildren<Cockpit>(true);
-        UnitPart cockpitPart = ResolvePart(nodes, "BS_KR37_Fuselage_Cockpit", "BS_KR37_Fuselage_Center");
+        UnitPart cockpitPart = AircraftCockpitUiKit.ResolvePart(nodes, "BS_KR37_Fuselage_Cockpit", "BS_KR37_Fuselage_Center");
         if (cockpit == null || cockpitPart == null || aircraft.pilots == null || aircraft.pilots.Length == 0)
             throw new InvalidOperationException("KR-37 Rosomakha requires the native cockpit, cockpit part, and pilot.");
 
@@ -60,7 +60,7 @@ internal static class Kr37Cockpit
         BindControls(aircraft, cockpit, nodes);
 
         if (nodes.TryGetValue("MissileWarning_Lamp", out Transform warnTf) && warnTf != null)
-            BindWarning(aircraft, warnTf.GetComponent<Renderer>(), cockpitLayer);
+            AircraftCockpitUiKit.BindWarning(aircraft, warnTf.GetComponent<Renderer>(), cockpitLayer);
 
         BindCanopy(aircraft, cockpitPart, nodes);
         TintHudCombinerGlass(nodes);
@@ -151,19 +151,19 @@ internal static class Kr37Cockpit
         var sticks = new List<Cockpit.Joystick>(2);
         if (nodes.TryGetValue("Stick", out Transform leftStick) && leftStick != null)
         {
-            Transform motion = MotionPivot(leftStick, aircraft, "KR37StickMotion_L", -aircraft.transform.up * StickPivotDrop);
+            Transform motion = AircraftCockpitUiKit.MotionPivot(leftStick, aircraft, "KR37StickMotion_L", -aircraft.transform.up * StickPivotDrop);
             sticks.Add(new Cockpit.Joystick { transform = motion, range = 12f });
         }
         if (nodes.TryGetValue("Stick_WSO", out Transform rightStick) && rightStick != null)
         {
-            Transform motion = MotionPivot(rightStick, aircraft, "KR37StickMotion_R", -aircraft.transform.up * StickPivotDrop);
+            Transform motion = AircraftCockpitUiKit.MotionPivot(rightStick, aircraft, "KR37StickMotion_R", -aircraft.transform.up * StickPivotDrop);
             sticks.Add(new Cockpit.Joystick { transform = motion, range = 12f });
         }
         if (sticks.Count > 0) cockpit.joysticks = sticks.ToArray();
 
         if (nodes.TryGetValue("Throttle", out Transform throttleNode) && throttleNode != null)
         {
-            Transform throttle = MotionPivot(throttleNode, aircraft, "KR37ThrottleMotion", Vector3.zero);
+            Transform throttle = AircraftCockpitUiKit.MotionPivot(throttleNode, aircraft, "KR37ThrottleMotion", Vector3.zero);
             if (throttle.parent != null)
                 throttle.parent.position -= aircraft.transform.forward * (ThrottleTravel * 0.5f);
             cockpit.throttles = new[]
@@ -171,8 +171,6 @@ internal static class Kr37Cockpit
                 new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = ThrottleTravel }
             };
 
-            // These are grip centres in the authored moving meshes. The two
-            // palms belong on opposite handles of the shared throttle.
             void BindSeat(string view, int index, Transform stick)
             {
                 if (stick == null || index >= aircraft.pilots.Length ||
@@ -185,29 +183,12 @@ internal static class Kr37Cockpit
                 seat.stickPalm = new Vector3(0f, .344f, -.026f);
                 seat.throttlePalm = new Vector3(index == 0 ? -.048f : .022f, .155f, .034f);
                 seat.stickElbow = new Vector3(index == 0 ? -.64f : .64f, -.72f, -.25f);
-                // Clear the central stick at full roll, then turn the boots
-                // back toward the two pedal lanes, 216 mm apart after scaling.
                 seat.kneeRest = new Vector3(.214f, -1.072f, .465f);
                 seat.ankleRest = new Vector3(.108f, -1.486f, .60f);
             }
             BindSeat("CamPoint", 0, leftStick);
             BindSeat("WsoCamPoint", 1, rightStick);
         }
-    }
-
-    private static void BindWarning(Aircraft aircraft, Renderer lamp, int cockpitLayer)
-    {
-        if (lamp == null) return;
-        CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
-        CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
-        for (int i = 1; i < warnings.Length; i++)
-        {
-            if (warnings[i] != null) Object.DestroyImmediate(warnings[i]);
-        }
-        warning.aircraft = aircraft;
-        warning.lightRenderers = new[] { lamp };
-        lamp.gameObject.layer = cockpitLayer;
-        lamp.enabled = false;
     }
 
     private static void BindCanopy(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
@@ -243,7 +224,7 @@ internal static class Kr37Cockpit
         }
 
         glass.gameObject.layer = canopy.gameObject.layer;
-        Transform hinge = MotionPivot(mount, aircraft, "KR37CanopyHinge", Vector3.zero);
+        Transform hinge = AircraftCockpitUiKit.MotionPivot(mount, aircraft, "KR37CanopyHinge", Vector3.zero);
         if (nodes.TryGetValue("Canopy_InternalView", out Transform ivNode) && ivNode != null)
             ivNode.SetParent(glass, true);
 
@@ -261,11 +242,11 @@ internal static class Kr37Cockpit
         canopy.attachedPart = aeroPart;
 
         var shellList = new List<Renderer>(6);
-        AddRenderer(nodes, "Canopy", shellList);
-        AddRenderer(nodes, "Canopy_Frame", shellList);
-        AddRenderer(nodes, "Canopy_Int", shellList);
-        AddRenderer(nodes, "Canopy_InternalView", shellList);
-        AddRenderer(nodes, "Canopy_Frame_Int", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_Frame", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_Int", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_InternalView", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_Frame_Int", shellList);
         Renderer[] shell = shellList.ToArray();
 
         Bounds bounds = Kr37AirframeMath.ComputeLocalBounds(glass, shell);
@@ -281,13 +262,14 @@ internal static class Kr37Cockpit
         for (int i = 0; i < shell.Length; i++)
         {
             Material mat = shell[i].sharedMaterial;
-            if (mat != null && (mat.HasProperty("_Cracked_Amount") || shell[i].name == "Canopy" || shell[i].name == "Canopy_Int" || shell[i].name == "Canopy_InternalView"))
+            if (mat != null && (mat.HasProperty(CrackedAmountId) || shell[i].name == "Canopy" || shell[i].name == "Canopy_Int" || shell[i].name == "Canopy_InternalView"))
                 glassRenderers.Add(shell[i]);
         }
         canopy.glassRenderers = glassRenderers.ToArray();
         aircraft.canopies = new[] { canopy };
     }
 
+    private static readonly int CrackedAmountId = Shader.PropertyToID("_Cracked_Amount");
     private static Material hudCombinerMaterial;
 
     private static void TintHudCombinerGlass(Dictionary<string, Transform> nodes)
@@ -434,10 +416,10 @@ internal static class Kr37Cockpit
         }
 
         var exteriorList = new List<Renderer>(5);
-        AddRenderer(nodes, "Canopy", exteriorList);
-        AddRenderer(nodes, "Canopy_Frame", exteriorList);
-        AddRenderer(nodes, "Cockpit_Ext", exteriorList);
-        AddRenderer(nodes, "Int_RadarDish", exteriorList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy", exteriorList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_Frame", exteriorList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Cockpit_Ext", exteriorList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Int_RadarDish", exteriorList);
 
         int extLayer = cockpitPart.gameObject.layer;
         if (nodes.TryGetValue("Int_RadarDish", out Transform radarDish) && radarDish != null)
@@ -461,36 +443,6 @@ internal static class Kr37Cockpit
         aircraft.cockpitRenderers = insideList.ToArray();
         aircraft.exteriorRenderers = exteriorList.ToArray();
         aircraft.groundEquipment = Array.Empty<GameObject>();
-    }
-
-    internal static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)
-    {
-        Transform offset = new GameObject(name + "_Offset").transform;
-        offset.SetParent(visual.parent, false);
-        offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
-        Transform motion = new GameObject(name).transform;
-        motion.SetParent(offset, false);
-        visual.SetParent(motion, true);
-        return motion;
-    }
-
-    private static void AddRenderer(Dictionary<string, Transform> nodes, string key, List<Renderer> dest)
-    {
-        if (!nodes.TryGetValue(key, out Transform tf) || tf == null) return;
-        Renderer r = tf.GetComponent<Renderer>();
-        if (r != null) dest.Add(r);
-    }
-
-    private static UnitPart ResolvePart(Dictionary<string, Transform> nodes, string primary, string fallback)
-    {
-        if (nodes.TryGetValue(primary, out Transform p) && p != null)
-        {
-            UnitPart part = p.GetComponentInParent<UnitPart>(true);
-            if (part != null) return part;
-        }
-        if (nodes.TryGetValue(fallback, out Transform f) && f != null)
-            return f.GetComponentInParent<UnitPart>(true);
-        return null;
     }
 }
 
@@ -519,22 +471,9 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         aircraft = ac;
         cockpitPart = part;
         lights = floodLights;
-        legs = new LandingGear[3];
-        gearLamps = new Renderer[3];
-        BindLamp(0, "LG_Front_Mount", "Cockpit_GearLock_F");
-        BindLamp(1, "LG_Main_Mount_L", "Cockpit_GearLock_L");
-        BindLamp(2, "LG_Main_Mount_R", "Cockpit_GearLock_R");
-        if (nodes.TryGetValue("Cockpit_Legends", out Transform print) && print != null) legends = print.GetComponent<Renderer>();
+        AircraftCockpitUiKit.BindGearLampsFromMounts(nodes, out legs, out gearLamps);
+        legends = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Legends");
         Apply(false);
-
-        void BindLamp(int index, string mountKey, string lampKey)
-        {
-            if (nodes.TryGetValue(mountKey, out Transform mount) && mount != null)
-                legs[index] = mount.GetComponentInChildren<LandingGear>(true);
-            if (!nodes.TryGetValue(lampKey, out Transform lamp) || lamp == null) return;
-            gearLamps[index] = lamp.GetComponent<Renderer>();
-            if (gearLamps[index] != null) gearLamps[index].forceRenderingOff = true;
-        }
     }
 
     private void LateUpdate()
@@ -549,34 +488,8 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         if (wantOn != currentOn || (wantOn && night != nightMode)) Apply(wantOn, night);
         if (!insideVisible) return;
 
-        // The print of the switch panels lights up at night.
         if (legends != null) legends.forceRenderingOff = !(powered && night);
-
-        if (bootLedOverride)
-        {
-            // During power-on POST, cascade the 3 green gear-lock LEDs before handing back to real lock state.
-            int activeWave = Mathf.FloorToInt(Mathf.Repeat(bootLedWave, 1f) * 3f);
-            for (int i = 0; i < gearLamps.Length; i++)
-            {
-                Renderer lamp = gearLamps[i];
-                if (lamp == null) continue;
-                bool lit = powered && (i < bootLedLit || i == activeWave);
-                if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
-            }
-            return;
-        }
-
-        // The native camera owns Renderer.enabled. A green lock needs both the
-        // aircraft's lock indication and an intact, physically extended leg.
-        bool down = powered && aircraft.gearState == LandingGear.GearState.LockedExtended;
-        for (int i = 0; i < gearLamps.Length; i++)
-        {
-            Renderer lamp = gearLamps[i];
-            if (lamp == null) continue;
-            LandingGear leg = legs[i];
-            bool lit = down && leg != null && leg.isActiveAndEnabled && leg.foldAmount <= 0.01f;
-            if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
-        }
+        AircraftCockpitUiKit.UpdateGearLockLamps(aircraft, powered, legs, gearLamps, bootLedOverride, bootLedLit, bootLedWave);
     }
 
     private void Apply(bool on, bool night = false)
@@ -750,39 +663,19 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             ctrl.standby = gauges.GetComponent<Renderer>();
 
         if (centerPanel != null)
-            ctrl.centerHost = CreatePanelHost("KR37CenterSyn", centerPanel, aircraft.transform, layer, 0.0018f);
+            ctrl.centerHost = AircraftCockpitUiKit.CreatePanelHost("KR37CenterSyn", centerPanel, aircraft.transform, layer, 0.0018f);
         if (wsoPanel != null)
         {
-            ctrl.wsoHost = CreatePanelHost("KR37WsoSyn", wsoPanel, aircraft.transform, layer, 0.0018f);
+            ctrl.wsoHost = AircraftCockpitUiKit.CreatePanelHost("KR37WsoSyn", wsoPanel, aircraft.transform, layer, 0.0018f);
             ctrl.rightPanel = wsoPanel.GetComponent<Renderer>();
         }
         if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null)
         {
-            // The authored quad positions the digits over the recessed clock window.
-            // The clock mesh is GPU-only. Its face shares the centre display's
-            // rake, baked into the FBX vertices rather than the transform.
             Transform parallel = ctrl.centerHost != null ? ctrl.centerHost : null;
-            Transform host = CreatePanelHost("KR37Clock", clock, aircraft.transform, layer, 0.0025f, parallel);
+            Transform host = AircraftCockpitUiKit.CreatePanelHost("KR37Clock", clock, aircraft.transform, layer, 0.0025f, parallel);
             ctrl.clockReadout = CreateClockText("KR37ClockText", host, 0.001f, layer);
-            // Drop only the preview face on this prefab. Unity resets forceRenderingOff
-            // when it clones an aircraft, which would layer the sample digits over the time.
             clock.GetComponent<MeshFilter>().sharedMesh = null;
         }
-    }
-
-    private static Transform CreatePanelHost(string name, Transform panel, Transform aircraftRoot, int layer,
-        float normalOffset, Transform parallel = null)
-    {
-        var host = new GameObject(name) { layer = layer };
-        host.transform.SetParent(panel, false);
-        Mesh mesh = panel.GetComponent<MeshFilter>().sharedMesh;
-        Vector3[] normals = mesh.isReadable ? mesh.normals : null;
-        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) :
-            parallel != null ? -parallel.forward : -panel.forward;
-        if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
-        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, aircraftRoot.up);
-        host.transform.position = panel.TransformPoint(mesh.bounds.center) + dirToPilot * normalOffset;
-        return host.transform;
     }
 
     private void Start()
@@ -863,33 +756,9 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         if (wsoHost != null) BuildWsoDisplay(in spec);
     }
 
-    private Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, out RectTransform rt)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
-        go.layer = cockpitLayer;
-        rt = (RectTransform)go.transform;
-        rt.SetParent(host, false);
-        rt.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        rt.sizeDelta = new Vector2(widthPx, heightPx);
-        rt.localScale = Vector3.one * (worldWidthM / widthPx);
-        Canvas canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.pixelPerfect = false;
-        canvas.enabled = false;
-        return canvas;
-    }
-
-    private void ApplyLayerRecursive(Transform root)
-    {
-        if (root == null) return;
-        root.gameObject.layer = cockpitLayer;
-        for (int i = 0; i < root.childCount; i++)
-            ApplyLayerRecursive(root.GetChild(i));
-    }
-
     private void BuildCenterDisplay(in CockpitThemeSpec spec)
     {
-        centerCanvas = CreateWorldCanvas("KR37CenterCanvas", centerHost, CenterCanvasW, CenterCanvasH, CenterPanelWorldW, out RectTransform rootRt);
+        centerCanvas = AircraftCockpitUiKit.CreateWorldCanvas("KR37CenterCanvas", centerHost, CenterCanvasW, CenterCanvasH, CenterPanelWorldW, cockpitLayer, out RectTransform rootRt);
         centerShell = AircraftCockpitUiKit.BuildScreenShell(
             rootRt, "KR37CenterShell", CenterCanvasW, CenterCanvasH, in spec,
             pageTitle: "STOVL / PROP", callsign: "KR-37", softkeys: CenterSoftkeys, railFraction: 0f);
@@ -903,7 +772,6 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         float cw = centerShell.Layout.Content.W;
         float ch = centerShell.Layout.Content.H;
 
-        // Left zone: 3BSM vectoring arc dial + AB LOCK / AB READY pill.
         float leftW = 204f;
         AvFrame arcCard = AvFrame.Add(content, "ArcCard", default);
         arcCard.TacticalCut = 6f;
@@ -930,9 +798,8 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         TextMeshProUGUI ninetyMark = AircraftCockpitUiKit.MakeLabel(arcCard.rectTransform, "NinetyMark", AvTextRole.Micro, "90", palette.Dim, TextAlignmentOptions.Center);
         AvLay.Place(ninetyMark.rectTransform, 88f, 192f, 28f, 16f);
 
-        abPillBg = MakePill(arcCard.rectTransform, "AbPill", 10f, ch - 42f, leftW - 20f, 30f, palette.Ready, out abPillText, "AB READY", palette.Ground);
+        abPillBg = AircraftCockpitUiKit.MakePill(arcCard.rectTransform, "AbPill", 10f, ch - 42f, leftW - 20f, 30f, palette.Ready, out abPillText, "AB READY", palette.Ground);
 
-        // Right zone: twin thrust ribbons + lift/wing travel bars + 2x2 live data grid.
         float rx = leftW + 10f;
         float rw = cw - rx;
 
@@ -985,7 +852,6 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         wingFoldBar.DangerStart01 = 1.01f;
         AvLay.Place(wingFoldBar.rectTransform, wfX, 114f, halfW, 14f);
 
-        // 2x2 live telemetry grid (AGL, GEAR, V/S, FUEL)
         float cellH = Mathf.Max(42f, (ch - 144f - 8f) * 0.5f);
         aglVal = MakeStatCell(engCard.rectTransform, "AglCell", pad, 138f, halfW, cellH, "AGL M", "0");
         gearVal = MakeStatCell(engCard.rectTransform, "GearCell", wfX, 138f, halfW, cellH, "GEAR", "DOWN");
@@ -1004,12 +870,12 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             centerBoot.BindEmissiveRenderers(displays, null, null);
         }
 
-        ApplyLayerRecursive(centerCanvas.transform);
+        AircraftCockpitUiKit.SetLayerRecursive(centerCanvas.transform, cockpitLayer);
     }
 
     private void BuildWsoDisplay(in CockpitThemeSpec spec)
     {
-        wsoCanvas = CreateWorldCanvas("KR37WsoCanvas", wsoHost, WsoCanvasW, WsoCanvasH, WsoPanelWorldW, out RectTransform rootRt);
+        wsoCanvas = AircraftCockpitUiKit.CreateWorldCanvas("KR37WsoCanvas", wsoHost, WsoCanvasW, WsoCanvasH, WsoPanelWorldW, cockpitLayer, out RectTransform rootRt);
         wsoShell = AircraftCockpitUiKit.BuildScreenShell(
             rootRt, "KR37WsoShell", WsoCanvasW, WsoCanvasH, in spec,
             pageTitle: "ARMAMENT / WSO", callsign: "KR-37", softkeys: WsoSoftkeys, railFraction: 0f);
@@ -1023,7 +889,6 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         float cw = wsoShell.Layout.Content.W;
         float ch = wsoShell.Layout.Content.H;
 
-        // Left zone: 12-cell KRD-9 dorsal bay matrix + 30mm cannon ammo bar.
         float leftW = 278f;
         AvFrame bayCard = AvFrame.Add(content, "BayCard", default);
         bayCard.TacticalCut = 6f;
@@ -1057,11 +922,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             cell.Paint(palette.Ground, palette.Hairline);
             AvLay.Place(cell.rectTransform, x, y, cellW, cellH);
 
-            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            fillGo.transform.SetParent(cell.rectTransform, false);
-            Image fill = fillGo.GetComponent<Image>();
-            fill.color = palette.Ready;
-            fill.raycastTarget = false;
+            Image fill = AvLay.Solid(cell.rectTransform, "Fill", palette.Ready);
             AvLay.Place(fill.rectTransform, 4f, cellH - 12f, cellW - 8f, 8f);
             dorsalCellFills[i] = fill;
 
@@ -1082,7 +943,6 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         cannonBar.FillColor = palette.Primary;
         AvLay.Place(cannonBar.rectTransform, 10f, gunY + 20f, leftW - 20f, 20f);
 
-        // Right zone: animated radar/threat sweep ring + reactive SYSTEM READY / block alert pill.
         float rx = leftW + 10f;
         float rw = cw - rx;
 
@@ -1099,7 +959,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         radarSweep = AnimatedRadarSweep.Create(rdrCard.rectTransform, "RadarSweep", in palette, 0.55f);
         AvLay.Place(radarSweep.rectTransform, (rw - sz) * 0.5f, 26f, sz, sz);
 
-        wsoStatusPillBg = MakePill(rdrCard.rectTransform, "WsoStatusPill", 10f, ch - 42f, rw - 20f, 30f, palette.Ready, out wsoStatusPillText, "SYSTEM READY", palette.Ground);
+        wsoStatusPillBg = AircraftCockpitUiKit.MakePill(rdrCard.rectTransform, "WsoStatusPill", 10f, ch - 42f, rw - 20f, 30f, palette.Ready, out wsoStatusPillText, "SYSTEM READY", palette.Ground);
 
         wsoAlert = new AlertPulseDriver(wsoShell.Ground, null, in palette);
         wsoGlitch = EmiGlitchOverlay.Create(rootRt, "WsoGlitch", in palette);
@@ -1112,38 +972,11 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             wsoBoot.BindVeil(null, wsoLiveGroup);
         }
 
-        ApplyLayerRecursive(wsoCanvas.transform);
+        AircraftCockpitUiKit.SetLayerRecursive(wsoCanvas.transform, cockpitLayer);
     }
 
-    private Image MakePill(RectTransform parent, string name, float x, float y, float w, float h, Color bg, out TextMeshProUGUI label, string text, Color textColor)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        go.transform.SetParent(parent, false);
-        Image img = go.GetComponent<Image>();
-        img.color = bg;
-        img.raycastTarget = false;
-        AvLay.Place(img.rectTransform, x, y, w, h);
-
-        label = AircraftCockpitUiKit.MakeLabel(img.rectTransform, "Text", AvTextRole.DataStrong, text, textColor, TextAlignmentOptions.Center);
-        AvLay.Fill(label.rectTransform);
-        return img;
-    }
-
-    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial)
-    {
-        AvFrame cell = AvFrame.Add(parent, name, default);
-        cell.TacticalCut = 4f;
-        cell.Stroke = 1f;
-        cell.Paint(palette.Ground, palette.Hairline);
-        AvLay.Place(cell.rectTransform, x, y, w, h);
-
-        TextMeshProUGUI hdr = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Hdr", AvTextRole.Micro, title, palette.Dim);
-        AvLay.Place(hdr.rectTransform, 8f, 4f, w - 16f, 15f);
-
-        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Val", AvTextRole.DataStrong, initial, palette.Ink);
-        AvLay.Place(val.rectTransform, 8f, h - 22f, w - 16f, 18f);
-        return val;
-    }
+    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial) =>
+        AircraftCockpitUiKit.MakeStatCell(parent, name, x, y, w, h, title, initial, palette.Ground, palette.Hairline, palette.Dim, palette.Ink);
 
     private void SetBacklight(Renderer face, float gain)
     {
@@ -1255,9 +1088,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         }
 
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        float day = level != null && level.sun != null
-            ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.06f, .22f, -level.sun.transform.forward.y)) : 1f;
-        float gain = Mathf.Lerp(.85f, 1.8f, day) * bootGain;
+        float gain = Mathf.Lerp(.85f, 1.8f, AircraftCockpitUiKit.Daylight()) * bootGain;
         if (dark || Mathf.Abs(backlight - gain) > .008f)
         {
             backlight = gain;
@@ -1597,47 +1428,7 @@ internal static class Kr37StatusDisplay
         cockpit.tacScreenUIPrefab = display;
     }
 
-    internal static void RefitMapAndStatus(Aircraft aircraft, AircraftParameters parameters)
-    {
-        if (aircraft == null) return;
-        Sprite mapIcon = Kr37Visuals.LoadMapIcon();
-        if (mapIcon != null && ((Unit)aircraft).definition != null)
-        {
-            ((Unit)aircraft).definition.mapIcon = mapIcon;
-            ((Unit)aircraft).definition.mapOrient = true;
-        }
-        if (parameters != null && parameters.StatusDisplay != null && parameters.StatusDisplay.name != "BS_KR37_StatusDisplay")
-        {
-            GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
-            prefab.name = "BS_KR37_StatusDisplay";
-            StatusDisplay status = prefab.GetComponent<StatusDisplay>();
-            if (status != null)
-            {
-                Sprite diagram = Kr37Visuals.LoadAirframeDiagram();
-                Image background = status.aircraftBackground;
-                if (background != null && diagram != null)
-                {
-                    background.sprite = diagram;
-                    background.type = Image.Type.Simple;
-                    background.preserveAspect = true;
-                    background.raycastTarget = false;
-                    background.color = Color.white;
-                }
-
-                List<PartStatusDisplay> oldParts = status.statusDisplays;
-                if (oldParts != null)
-                {
-                    var seenImages = new HashSet<Image>();
-                    for (int i = 0; i < oldParts.Count; i++)
-                    {
-                        Image image = oldParts[i] != null ? oldParts[i].partImage : null;
-                        if (image == null || image == background || !seenImages.Add(image)) continue;
-                        Object.DestroyImmediate(image.gameObject);
-                    }
-                    status.statusDisplays = new List<PartStatusDisplay>();
-                }
-            }
-            parameters.StatusDisplay = prefab;
-        }
-    }
+    internal static void RefitMapAndStatus(Aircraft aircraft, AircraftParameters parameters) =>
+        AircraftCockpitUiKit.RefitMapAndStatusDisplay(
+            aircraft, parameters, Kr37Visuals.LoadMapIcon(), Kr37Visuals.LoadAirframeDiagram(), "BS_KR37_StatusDisplay");
 }

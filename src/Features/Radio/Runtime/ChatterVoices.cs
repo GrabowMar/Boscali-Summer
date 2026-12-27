@@ -113,9 +113,10 @@ internal sealed class ChatterVoices
     private static Dictionary<string, string> SnapshotBuiltInManifests()
     {
         var manifests = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in AssetStore.Names)
+        ArraySegment<string> names = AssetStore.WithPrefix(BuiltInPrefix);
+        for (int i = 0; i < names.Count; i++)
         {
-            if (!name.StartsWith(BuiltInPrefix, StringComparison.Ordinal)) continue;
+            string name = names.Array[names.Offset + i];
             string[] parts = name.Substring(BuiltInPrefix.Length).Split('\\', '/');
             if (parts.Length != 2 || !string.Equals(parts[1], "pack.txt", StringComparison.OrdinalIgnoreCase)) continue;
             string text = AssetStore.Text(name, 4096);
@@ -187,10 +188,10 @@ internal sealed class ChatterVoices
             var written = new List<string>();
             var folders = new SortedSet<string>(StringComparer.Ordinal);
             var shipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { stamp, indexFile };
-            foreach (string name in AssetStore.Names)
+            ArraySegment<string> names = AssetStore.WithPrefix(BuiltInPrefix);
+            for (int i = 0; i < names.Count; i++)
             {
-                if (!name.StartsWith(BuiltInPrefix, StringComparison.Ordinal)) continue;
-
+                string name = names.Array[names.Offset + i];
                 string[] parts = name.Substring(BuiltInPrefix.Length).Split('\\', '/');
                 if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0) continue;
                 string folder = Path.Combine(root, parts[0]), file = Path.Combine(folder, parts[1]), key = parts[0] + "/" + parts[1];
@@ -353,7 +354,7 @@ internal sealed class ChatterVoices
         {
             if (++inspected > 4096 || pack.Files.Count >= cap) break;
             var info = new FileInfo(file);
-            if (TypeOf(file) == AudioType.UNKNOWN || (info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length <= 0 || info.Length > MaxFileBytes) continue;
+            if (!IsSupportedAudioFile(file) || (info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length <= 0 || info.Length > MaxFileBytes) continue;
             exact.Clear();
             fallback.Clear();
             ChatterVoiceKeys.Of(Path.GetFileNameWithoutExtension(file), pack.Net, known, exact, fallback);
@@ -374,16 +375,10 @@ internal sealed class ChatterVoices
         list.Add(file);
     }
 
-    private static AudioType TypeOf(string file)
-    {
-        switch (Path.GetExtension(file).ToLowerInvariant())
-        {
-            case ".wav": return AudioType.WAV;
-            case ".ogg": return AudioType.OGGVORBIS;
-            case ".mp3": return AudioType.MPEG;
-            default: return AudioType.UNKNOWN;
-        }
-    }
+    private static bool IsSupportedAudioFile(string file) =>
+        file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase);
 
     public void Tick()
     {
@@ -477,7 +472,7 @@ internal sealed class ChatterVoices
         try
         {
             AudioClip clip = voicesBundle != null ? voicesBundle.LoadAsset<AudioClip>(next.Pack.Files[next.File]) : null;
-            long bytes = clip == null ? 0 : Math.Max(1024L, (long)(clip.length * 4096f));
+            long bytes = clip == null ? 0 : System.Math.Max(1024L, (long)(clip.length * 4096f));
             if (clip != null && clip.loadState == AudioDataLoadState.Loaded && clip.length > 0f && clip.length <= MaxClipSeconds &&
                 decodedBytes + bytes <= MaxDecodedBytes)
             {
@@ -498,7 +493,7 @@ internal sealed class ChatterVoices
         try
         {
             string file = next.Pack.Files[next.File];
-            request = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, TypeOf(file));
+            request = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, BoscaliSummer.Core.Effects.Fx.AudioKit.InferAudioType(file));
             if (next.Pack.BuiltIn && request.downloadHandler is DownloadHandlerAudioClip handler) handler.compressed = true;
             request.timeout = 10;
             request.SendWebRequest();

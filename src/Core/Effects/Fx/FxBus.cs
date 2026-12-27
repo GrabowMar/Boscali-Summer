@@ -71,7 +71,7 @@ internal sealed class FxRegistry
 
     internal bool TryRegister(IClientEffect effect)
     {
-        if (effect == null || !ValidId(effect.EffectId)) return false;
+        if (effect == null || !ModuleId.IsValid(effect.EffectId)) return false;
         if (byId.TryGetValue(effect.EffectId, out IClientEffect owner))
             return ReferenceEquals(owner, effect);
         if (order.Count >= capacity) return false;
@@ -112,20 +112,6 @@ internal sealed class FxRegistry
             catch (Exception) { failures++; }
         }
         return failures;
-    }
-
-    private static bool ValidId(string id)
-    {
-        if (string.IsNullOrEmpty(id) || id.Length > 48 || id[0] == '-' || id[id.Length - 1] == '-')
-            return false;
-        for (int i = 0; i < id.Length; i++)
-        {
-            char c = id[i];
-            if (c == '-' && i > 0 && id[i - 1] != '-') continue;
-            if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') continue;
-            return false;
-        }
-        return true;
     }
 }
 
@@ -237,7 +223,9 @@ internal static class FxBus
         FxVoiceBus.Clear();
         VisorSound.Shutdown();
         AvUiSound.Reset();
+        PosterSound.ReleaseClips();
         SfxClips.Clear();
+        ParticleFx.Release();
         GlowFx.Release();
         SmokeFx.Release();
         MaterialPool.ReleaseAll();

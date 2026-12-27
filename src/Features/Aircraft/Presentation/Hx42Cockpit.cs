@@ -35,7 +35,7 @@ internal static class Hx42Cockpit
     {
         if (aircraft == null) return;
         Cockpit cockpit = aircraft.GetComponentInChildren<Cockpit>(true);
-        UnitPart cockpitPart = ResolvePart(nodes, "BS_HX42_Fuselage_Cockpit", aircraft);
+        UnitPart cockpitPart = AircraftCockpitUiKit.ResolvePart(nodes, "BS_HX42_Fuselage_Cockpit", fallbackAircraft: aircraft);
         if (cockpit == null || cockpitPart == null || aircraft.pilots == null || aircraft.pilots.Length == 0)
             throw new InvalidOperationException("HX-42 Lingfeng requires native cockpit, damage part, and pilot.");
 
@@ -65,7 +65,7 @@ internal static class Hx42Cockpit
 
         BindControls(aircraft, cockpit, nodes);
         if (nodes.TryGetValue("MissileWarning_Lamp", out Transform warnTf) && warnTf != null)
-            BindWarning(aircraft, warnTf.GetComponent<Renderer>(), cockpitLayer);
+            AircraftCockpitUiKit.BindWarning(aircraft, warnTf.GetComponent<Renderer>(), cockpitLayer, "HX42_TerrainWarnSink");
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer, out Hx42CockpitNightLights nightCtrl);
@@ -74,7 +74,6 @@ internal static class Hx42Cockpit
         GameObject openCanopyProxyRoot = BuildOpenCanopyExteriorProxy(cockpitPart, nodes, extLayer);
         Hx42CoffinController coffinCtrl = Hx42CoffinController.Install(aircraft, cockpitPart, nodes, cockpitLayer, openCanopyProxyRoot);
         Hx42AvionicsDisplay.Install(aircraft, cockpitPart, nodes, screen, nightCtrl, coffinCtrl, cockpitLayer);
-        // before the visibility pass: it hides the link's hairlines and cuff templates, which the pass then leaves alone
         Hx42NeuralLink.Install(aircraft, cockpitPart, nodes, coffinCtrl, cockpitLayer);
 
         ConfigureWindowlessCoffinVisibility(aircraft, cockpitPart, nodes, cockpitLayer, openCanopyProxyRoot, coffinCtrl);
@@ -102,7 +101,6 @@ internal static class Hx42Cockpit
             if (lead.pilotCollider != null) lead.pilotCollider.enabled = true;
             Hx42Couch.Install(lead, nodes.TryGetValue("CamPoint", out Transform eye) ? eye : null,
                 nodes.TryGetValue("Stick", out Transform stick) ? stick : null, nodes.TryGetValue("Throttle", out Transform throttle) ? throttle : null);
-            // Hidden under the shut hatch; Hx42CoffinController shows the body lying in its couch while the hatch stands open.
             foreach (Renderer r in lead.GetComponentsInChildren<Renderer>(true))
             {
                 if (r != null)
@@ -119,14 +117,14 @@ internal static class Hx42Cockpit
         Transform stickNode = nodes.TryGetValue("Stick", out Transform st) ? st : null, stickMotion = null;
         if (stickNode != null)
         {
-            stickMotion = MotionPivot(stickNode, aircraft, "Hx42StickMotion", -aircraft.transform.up * StickPivotDrop);
+            stickMotion = AircraftCockpitUiKit.MotionPivot(stickNode, aircraft, "Hx42StickMotion", -aircraft.transform.up * StickPivotDrop);
             cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stickMotion, range = 11f } };
         }
 
         Transform throttleNode = nodes.TryGetValue("Throttle", out Transform th) ? th : null, throttleMotion = null;
         if (throttleNode != null)
         {
-            throttleMotion = MotionPivot(throttleNode, aircraft, "Hx42ThrottleMotion", Vector3.zero);
+            throttleMotion = AircraftCockpitUiKit.MotionPivot(throttleNode, aircraft, "Hx42ThrottleMotion", Vector3.zero);
             if (throttleMotion.parent != null)
                 throttleMotion.parent.position -= aircraft.transform.forward * (ThrottleTravel * 0.5f);
             cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttleMotion, rotation = false, motion = true, range = ThrottleTravel } };
@@ -136,13 +134,10 @@ internal static class Hx42Cockpit
         {
             if (!eye.TryGetComponent(out CockpitSeatControls seat) || seat == null)
                 seat = eye.gameObject.AddComponent<CockpitSeatControls>();
-            // The grips' own nodes keep the FBX's axis turn, so the hands bind to the aircraft-square motion pivots: palm targets
-            // in the aircraft's axes from each handle's origin (tools/coffin_cockpit.py), the stick's pivot sitting StickPivotDrop under it.
             seat.occupant = aircraft.pilots[0];
             seat.stick = stickMotion;
             seat.throttle = throttleMotion;
             seat.stickOnRight = true;
-            // the marks Hx42Couch poses the stock body to: the close-up body must hold the same pose
             seat.stickPalm = Hx42Couch.StickPalm + Vector3.up * StickPivotDrop;
             seat.throttlePalm = Hx42Couch.ThrottlePalm;
             seat.stickElbow = Hx42Couch.Elbow;
@@ -151,26 +146,6 @@ internal static class Hx42Cockpit
             seat.bodySetback = 0f;
             seat.shadedSuit = true;
         }
-    }
-
-    private static void BindWarning(Aircraft aircraft, Renderer lamp, int cockpitLayer)
-    {
-        if (lamp == null) return;
-        CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
-        CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
-        for (int i = 1; i < warnings.Length; i++)
-            if (warnings[i] != null) Object.DestroyImmediate(warnings[i]);
-        warning.aircraft = aircraft;
-        warning.lightRenderers = new[] { lamp };
-        var terrainSink = new GameObject("HX42_TerrainWarnSink") { layer = cockpitLayer };
-        terrainSink.transform.SetParent(lamp.transform, false);
-        MeshRenderer sinkRen = terrainSink.AddComponent<MeshRenderer>();
-        sinkRen.shadowCastingMode = ShadowCastingMode.Off;
-        sinkRen.receiveShadows = false;
-        sinkRen.enabled = false;
-        warning.terrainWarningRenderer = sinkRen;
-        lamp.gameObject.layer = cockpitLayer;
-        lamp.enabled = false;
     }
 
     private static void BindCanopy(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
@@ -207,10 +182,10 @@ internal static class Hx42Cockpit
         canopy.attachedPart = aeroPart;
 
         var shellList = new List<Renderer>(5);
-        AddRenderer(nodes, "Canopy", shellList);
-        AddRenderer(nodes, "Canopy_L", shellList);
-        AddRenderer(nodes, "Canopy_R", shellList);
-        AddRenderer(nodes, "Canopy_Brow", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_L", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_R", shellList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_Brow", shellList);
         Bounds bounds = Hx42AirframeMath.ComputeLocalBounds(hatchShell, shellList.ToArray());
         BoxCollider box = hatchShell.GetComponent<BoxCollider>();
         if (box == null) box = hatchShell.gameObject.AddComponent<BoxCollider>();
@@ -568,34 +543,6 @@ internal static class Hx42Cockpit
                !breakName.StartsWith("Break_Rudder_", StringComparison.Ordinal) &&
                !breakName.StartsWith("Break_Taileron_", StringComparison.Ordinal);
     }
-
-    private static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)
-    {
-        Transform offset = new GameObject(name + "_Offset").transform;
-        offset.SetParent(visual.parent, false);
-        offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
-        Transform motion = new GameObject(name).transform;
-        motion.SetParent(offset, false);
-        visual.SetParent(motion, true);
-        return motion;
-    }
-
-    private static void AddRenderer(Dictionary<string, Transform> nodes, string key, List<Renderer> dest)
-    {
-        if (!nodes.TryGetValue(key, out Transform tf) || tf == null) return;
-        Renderer r = tf.GetComponent<Renderer>();
-        if (r != null) dest.Add(r);
-    }
-
-    private static UnitPart ResolvePart(Dictionary<string, Transform> nodes, string primary, Aircraft aircraft)
-    {
-        if (nodes.TryGetValue(primary, out Transform p) && p != null)
-        {
-            UnitPart part = p.GetComponentInParent<UnitPart>(true);
-            if (part != null) return part;
-        }
-        return aircraft.GetComponent<UnitPart>();
-    }
 }
 
 /// <summary>
@@ -665,9 +612,7 @@ internal sealed class Hx42Couch : MonoBehaviour
     private void LateUpdate()
     {
         if (model == null || eye == null) return;
-        // an animated model is laid again each frame; a still one stays where it was put
         bool reset = !laid || model.localPosition != laidPosition || model.localRotation != laidRotation;
-        // the stock body is only seen through the open hatch, or copied into the pilot's own close-up body
         if (!reset && (body == null || !body.enabled) && !(GameManager.GetLocalAircraft(out Aircraft local) && local == aircraft)) return;
         if (reset) model.rotation = Quaternion.AngleAxis(-ReclineDegrees, eye.right) * model.rotation;
         Pose();
@@ -678,7 +623,6 @@ internal sealed class Hx42Couch : MonoBehaviour
         laid = true;
     }
 
-    // every target is absolute, so posing a pose the animator left alone changes nothing
     private void Pose()
     {
         Quaternion e = eye.rotation;
@@ -691,20 +635,18 @@ internal sealed class Hx42Couch : MonoBehaviour
             knee.x *= side; ankle.x *= side; elbow.x *= side;
             Aim(bone[4 + 3 * s], bone[5 + 3 * s], eye.position + e * knee - bone[4 + 3 * s].position);
             Aim(bone[5 + 3 * s], bone[6 + 3 * s], eye.position + e * ankle - bone[5 + 3 * s].position);
-            Transform foot = bone[6 + 3 * s];   // the stock foot's +y runs to the toes
+            Transform foot = bone[6 + 3 * s];
             if (foot != null) foot.rotation = Quaternion.FromToRotation(foot.up, e * ToeAxis) * foot.rotation;
-            Transform grip = s == 0 ? throttle : stick;   // stick in the right hand
+            Transform grip = s == 0 ? throttle : stick;
             if (grip != null) Reach(bone[10 + 3 * s], bone[11 + 3 * s], bone[12 + 3 * s], grip.position + e * ((s == 0 ? ThrottlePalm : StickPalm) + WristFromPalm), e * elbow);
         }
     }
 
-    // turns `a` so that its child `b` lies along `dir`
     private static void Aim(Transform a, Transform b, Vector3 dir)
     {
         if (a != null && b != null) a.rotation = Quaternion.FromToRotation(b.position - a.position, dir) * a.rotation;
     }
 
-    // two-bone reach: the hand onto the target, the elbow bent toward the pole
     private static void Reach(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 pole)
     {
         if (upper == null || lower == null || hand == null) return;
@@ -715,10 +657,6 @@ internal sealed class Hx42Couch : MonoBehaviour
     }
 }
 
-/// <summary>
-/// Cockpit-layer dual flood lights (neutral aerospace day / crisp cyan-teal night) plus 3 live green
-/// `Cockpit_GearLock_F/L/R` LEDs with power-on boot cascade override.
-/// </summary>
 internal sealed class Hx42CockpitNightLights : MonoBehaviour
 {
     [SerializeField] private Aircraft aircraft;
@@ -735,12 +673,7 @@ internal sealed class Hx42CockpitNightLights : MonoBehaviour
     private int bootLedLit;
     private float bootLedWave;
 
-    internal static float Daylight()
-    {
-        LevelInfo level = LevelInfo.i;
-        if (level == null || level.sun == null) return 1f;
-        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.06f, 0.22f, -level.sun.transform.forward.y));
-    }
+    internal static float Daylight() => AircraftCockpitUiKit.Daylight();
 
     internal void SetBootLedOverride(bool active, int litCount, float wavePhase)
     {
@@ -768,17 +701,13 @@ internal sealed class Hx42CockpitNightLights : MonoBehaviour
             else if (lg.name.IndexOf("_R", StringComparison.OrdinalIgnoreCase) >= 0) legs[2] = lg;
         }
 
-        BindLamp(0, "Cockpit_GearLock_F");
-        BindLamp(1, "Cockpit_GearLock_L");
-        BindLamp(2, "Cockpit_GearLock_R");
-        Apply(false);
-
-        void BindLamp(int index, string lampKey)
+        string[] keys = { "Cockpit_GearLock_F", "Cockpit_GearLock_L", "Cockpit_GearLock_R" };
+        for (int i = 0; i < 3; i++)
         {
-            if (nodes == null || !nodes.TryGetValue(lampKey, out Transform lamp) || lamp == null) return;
-            gearLamps[index] = lamp.GetComponent<Renderer>();
-            if (gearLamps[index] != null) gearLamps[index].forceRenderingOff = true;
+            gearLamps[i] = AircraftCockpitUiKit.FindRenderer(nodes, keys[i]);
+            if (gearLamps[i] != null) gearLamps[i].forceRenderingOff = true;
         }
+        Apply(false);
     }
 
     private void LateUpdate()
@@ -796,29 +725,7 @@ internal sealed class Hx42CockpitNightLights : MonoBehaviour
             Apply(wantOn, night, standby);
 
         if (!insideVisible || gearLamps == null) return;
-
-        if (bootLedOverride)
-        {
-            int activeWave = Mathf.FloorToInt(Mathf.Repeat(bootLedWave, 1f) * 3f);
-            for (int i = 0; i < gearLamps.Length; i++)
-            {
-                Renderer lamp = gearLamps[i];
-                if (lamp == null) continue;
-                bool lit = powered && (i < bootLedLit || i == activeWave);
-                if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
-            }
-            return;
-        }
-
-        bool down = powered && aircraft.gearState == LandingGear.GearState.LockedExtended;
-        for (int i = 0; i < gearLamps.Length; i++)
-        {
-            Renderer lamp = gearLamps[i];
-            if (lamp == null) continue;
-            LandingGear leg = legs != null && i < legs.Length ? legs[i] : null;
-            bool lit = down && leg != null && leg.isActiveAndEnabled && leg.foldAmount <= 0.01f;
-            if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
-        }
+        AircraftCockpitUiKit.UpdateGearLockLamps(aircraft, powered, legs, gearLamps, bootLedOverride, bootLedLit, bootLedWave);
     }
 
     private void Apply(bool on, bool night = false, bool standby = false)
@@ -985,9 +892,11 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         ApplyDisplayFade(bootProgress);
     }
 
+    private bool runtimeComponentsProbed;
+
     private void Start()
     {
-        systems = GetComponent<Hx42Systems>();
+        EnsureRuntimeComponents();
         CachePilotRenderers();
         SyncPilotBodyConcealment(refreshCache: false);
         bool powered = aircraft != null && aircraft.Ignition && !aircraft.disabled && (cockpitPart == null || !cockpitPart.IsDetached());
@@ -1002,6 +911,14 @@ internal sealed class Hx42CoffinController : MonoBehaviour
             if (panelBackplates[i] != null) panelBackplates[i].SetPropertyBlock(dark);
     }
 
+    private void EnsureRuntimeComponents()
+    {
+        if (runtimeComponentsProbed) return;
+        runtimeComponentsProbed = true;
+        if (systems == null) systems = GetComponent<Hx42Systems>();
+        if (propulsion == null) propulsion = GetComponent<Hx42Propulsion>();
+    }
+
     private void OnDestroy()
     {
         if (ownedDomeMaterial != null)
@@ -1014,8 +931,7 @@ internal sealed class Hx42CoffinController : MonoBehaviour
     private void LateUpdate()
     {
         if (aircraft == null) return;
-        if (systems == null) systems = GetComponent<Hx42Systems>();
-        if (propulsion == null) propulsion = GetComponent<Hx42Propulsion>();
+        if (!runtimeComponentsProbed) EnsureRuntimeComponents();
 
         bool inside = IsInsideView;
         bool viewSwitched = inside != wasInside;
@@ -1343,53 +1259,15 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         ctrl.cockpitLayer = layer;
 
         if (centerPanel != null)
-            ctrl.centerHost = CreatePanelHost("HX42CenterSyn", centerPanel, aircraft.transform, layer, 0.0022f);
+            ctrl.centerHost = AircraftCockpitUiKit.CreatePanelHost("HX42CenterSyn", centerPanel, aircraft.transform, layer, 0.0022f, useUvUp: true);
         if (leftPanel != null)
-            ctrl.leftHost = CreatePanelHost("HX42LeftSyn", leftPanel, aircraft.transform, layer, 0.0022f);
+            ctrl.leftHost = AircraftCockpitUiKit.CreatePanelHost("HX42LeftSyn", leftPanel, aircraft.transform, layer, 0.0022f, useUvUp: true);
         if (rightPanel != null)
-            ctrl.rightHost = CreatePanelHost("HX42RightSyn", rightPanel, aircraft.transform, layer, 0.0022f);
+            ctrl.rightHost = AircraftCockpitUiKit.CreatePanelHost("HX42RightSyn", rightPanel, aircraft.transform, layer, 0.0022f, useUvUp: true);
 
-        // The model's baked clock face goes: the time is on the centre screen.
         if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null
             && clock.TryGetComponent(out MeshFilter cmf) && cmf != null)
             cmf.sharedMesh = null;
-    }
-
-    private static Transform CreatePanelHost(string name, Transform panel, Transform aircraftRoot, int layer,
-        float normalOffset)
-    {
-        var host = new GameObject(name) { layer = layer };
-        host.transform.SetParent(panel, false);
-        MeshFilter mf = panel.GetComponent<MeshFilter>();
-        Mesh mesh = mf != null ? mf.sharedMesh : null;
-        Vector3[] normals = mesh != null && mesh.isReadable ? mesh.normals : null;
-        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) : -panel.forward;
-        if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
-        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, GlassUp(panel, mesh, aircraftRoot.up));
-        Vector3 center = mesh != null ? panel.TransformPoint(mesh.bounds.center) : panel.position;
-        host.transform.position = center + dirToPilot.normalized * normalOffset;
-        return host.transform;
-    }
-
-    // The glass's own up, bottom edge (uv.y 0) to top (uv.y 1): a folded wing screen is not square to the aircraft's up.
-    private static Vector3 GlassUp(Transform panel, Mesh mesh, Vector3 fallback)
-    {
-        if (mesh == null || !mesh.isReadable) return fallback;
-        Vector3[] v = mesh.vertices;
-        Vector2[] uv = mesh.uv;
-        if (v.Length == 0 || uv.Length != v.Length) return fallback;
-        Vector3 top = Vector3.zero, bottom = Vector3.zero;
-        float wt = 0f, wb = 0f;
-        for (int i = 0; i < v.Length; i++)
-        {
-            top += v[i] * uv[i].y;
-            bottom += v[i] * (1f - uv[i].y);
-            wt += uv[i].y;
-            wb += 1f - uv[i].y;
-        }
-        if (wt < 1e-4f || wb < 1e-4f) return fallback;
-        Vector3 up = panel.TransformDirection(top / wt - bottom / wb);
-        return up.sqrMagnitude > 1e-10f ? up : fallback;
     }
 
     private void Start()
@@ -1456,14 +1334,11 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (centerGlitch != null) centerGlitch.TriggerGlitch(severity, faultClearTimer, seed);
         if (leftGlitch != null) leftGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x55AA3311u);
         if (rightGlitch != null) rightGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x99CC7733u);
-        // the fault page covers the screens: only a part torn off or a gutted cockpit earns it, any hit tears the picture
         if (!lastPowered || severity < 0.9f) return;
         if (centerBoot != null) centerBoot.TriggerFault(severity);
         if (leftBoot != null) leftBoot.TriggerFault(severity);
         if (rightBoot != null) rightBoot.TriggerFault(severity);
     }
-
-    // ------------------------------------------------------------------ building
 
     private void BuildLiveUi()
     {
@@ -1472,29 +1347,11 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (rightHost != null) BuildRightDisplay();
     }
 
-    private Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, out RectTransform rt)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
-        go.layer = cockpitLayer;
-        rt = (RectTransform)go.transform;
-        rt.SetParent(host, false);
-        rt.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        rt.sizeDelta = new Vector2(widthPx, heightPx);
-        rt.localScale = Vector3.one * (worldWidthM / widthPx);
-        Canvas canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.pixelPerfect = false;
-        canvas.enabled = false;
-        return canvas;
-    }
+    private Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, out RectTransform rt) =>
+        AircraftCockpitUiKit.CreateWorldCanvas(name, host, widthPx, heightPx, worldWidthM, cockpitLayer, out rt);
 
-    private void ApplyLayerRecursive(Transform root)
-    {
-        if (root == null) return;
-        root.gameObject.layer = cockpitLayer;
-        for (int i = 0; i < root.childCount; i++)
-            ApplyLayerRecursive(root.GetChild(i));
-    }
+    private void ApplyLayerRecursive(Transform root) =>
+        AircraftCockpitUiKit.SetLayerRecursive(root, cockpitLayer);
 
     /// <summary>Dark glass with a frame; what is on it lives under its own group, which the boot veil fades in.</summary>
     private RectTransform BuildGlass(RectTransform root, float w, float h, out AvFrame ground, out CanvasGroup group)
@@ -2114,6 +1971,20 @@ internal static class Hx42StatusDisplay
         }
     }
 
+    private static readonly Vector2[] PylonPositions =
+    {
+        new Vector2(0f, 44f),    // 0: Twin EM-42 35mm Guided Coilguns
+        new Vector2(0f, 12f),    // 1: Main Bay Inner
+        new Vector2(0f, -2f),    // 2: Main Bay Mid
+        new Vector2(0f, -16f),   // 3: Main Bay Center
+        new Vector2(-22f, 4f),   // 4: Port Lateral IR Bay
+        new Vector2(22f, 4f),    // 5: Stbd Lateral IR Bay
+        new Vector2(-42f, -6f),  // 6: Port Inner Wing Pylon
+        new Vector2(42f, -6f),   // 7: Stbd Inner Wing Pylon
+        new Vector2(-60f, 8f),   // 8: Port Outer Wing Pylon (FSW swept forward)
+        new Vector2(60f, 8f),    // 9: Stbd Outer Wing Pylon (FSW swept forward)
+    };
+
     internal static void RefitStores(Aircraft aircraft, Cockpit cockpit)
     {
         if (GameManager.IsHeadless || aircraft == null || cockpit == null) return;
@@ -2136,177 +2007,51 @@ internal static class Hx42StatusDisplay
             int count = aircraft.weaponManager != null && aircraft.weaponManager.hardpointSets != null
                 ? aircraft.weaponManager.hardpointSets.Length
                 : 0;
-            Vector2[] positions =
-            {
-                new Vector2(0f, 44f),    // 0: Twin EM-42 35mm Guided Coilguns
-                new Vector2(0f, 12f),    // 1: Main Bay Inner
-                new Vector2(0f, -2f),    // 2: Main Bay Mid
-                new Vector2(0f, -16f),   // 3: Main Bay Center
-                new Vector2(-22f, 4f),   // 4: Port Lateral IR Bay
-                new Vector2(22f, 4f),    // 5: Stbd Lateral IR Bay
-                new Vector2(-42f, -6f),  // 6: Port Inner Wing Pylon
-                new Vector2(42f, -6f),   // 7: Stbd Inner Wing Pylon
-                new Vector2(-60f, 8f),   // 8: Port Outer Wing Pylon (FSW swept forward)
-                new Vector2(60f, 8f),    // 9: Stbd Outer Wing Pylon (FSW swept forward)
-            };
-
-            PylonIndicator.PylonElementSet[] oldSets = indicator.pylonElementSets;
-            Image style = null;
-            for (int i = 0; i < oldSets.Length && style == null; i++)
-            {
-                Image[] imgs = oldSets[i] != null ? oldSets[i].pylonImages : null;
-                if (imgs == null) continue;
-                for (int m = 0; m < imgs.Length; m++)
-                    if (imgs[m] != null) { style = imgs[m]; break; }
-            }
-
-            var kept = new PylonIndicator.PylonElementSet[count];
-            for (int i = 0; i < oldSets.Length; i++)
-            {
-                PylonIndicator.PylonElementSet existing = oldSets[i];
-                Image[] imgs = existing != null ? existing.pylonImages : null;
-                TextMeshProUGUI[] txts = existing != null ? existing.pylonTexts : null;
-                if (i >= count)
-                {
-                    if (imgs != null)
-                    {
-                        for (int m = 0; m < imgs.Length; m++)
-                            if (imgs[m] != null) imgs[m].gameObject.SetActive(false);
-                    }
-                    if (txts != null)
-                    {
-                        for (int m = 0; m < txts.Length; m++)
-                            if (txts[m] != null) txts[m].gameObject.SetActive(false);
-                    }
-                }
-                else
-                {
-                    Vector2 pos = i < positions.Length ? positions[i] : new Vector2(0f, -28f);
-                    if (existing == null || imgs == null || imgs.Length == 0)
-                    {
-                        kept[i] = NewStationMarker(profile, style, i, pos);
-                    }
-                    else
-                    {
-                        if (existing.pylonTexts == null) existing.pylonTexts = Array.Empty<TextMeshProUGUI>();
-                        kept[i] = existing;
-                        for (int m = 0; m < imgs.Length; m++)
-                        {
-                            if (imgs[m] == null) continue;
-                            imgs[m].rectTransform.anchoredPosition = pos;
-                            imgs[m].rectTransform.sizeDelta = new Vector2(9f, 8f);
-                        }
-                        for (int m = 0; m < existing.pylonTexts.Length; m++)
-                            if (existing.pylonTexts[m] != null) existing.pylonTexts[m].rectTransform.anchoredPosition = pos;
-                    }
-                }
-            }
-            for (int i = oldSets.Length; i < count; i++)
-            {
-                Vector2 pos = i < positions.Length ? positions[i] : new Vector2(0f, -28f);
-                kept[i] = NewStationMarker(profile, style, i, pos);
-            }
-            indicator.pylonElementSets = kept;
+            AircraftCockpitUiKit.RefitPylonPositions(
+                indicator, profile, count, PylonPositions,
+                new Vector2(9f, 8f), new Vector2(0f, -28f), "Hx42Station", moveTexts: true);
         }
         cockpit.tacScreenUIPrefab = display;
-    }
-
-    private static PylonIndicator.PylonElementSet NewStationMarker(Image profile, Image style, int index, Vector2 pos)
-    {
-        var go = new GameObject("Hx42Station" + (index + 1), typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        Image marker = go.GetComponent<Image>();
-        Transform parent = style != null ? style.transform.parent : (profile != null ? profile.rectTransform : null);
-        if (style != null) go.layer = style.gameObject.layer;
-        else if (profile != null) go.layer = profile.gameObject.layer;
-        if (parent != null) marker.rectTransform.SetParent(parent, false);
-        if (style != null)
-        {
-            marker.rectTransform.anchorMin = style.rectTransform.anchorMin;
-            marker.rectTransform.anchorMax = style.rectTransform.anchorMax;
-            marker.rectTransform.pivot = style.rectTransform.pivot;
-            marker.sprite = style.sprite;
-            marker.type = style.type;
-            marker.color = style.color;
-            marker.material = style.material;
-        }
-        marker.rectTransform.anchoredPosition = pos;
-        marker.rectTransform.sizeDelta = new Vector2(9f, 8f);
-        marker.raycastTarget = false;
-        return new PylonIndicator.PylonElementSet { pylonImages = new[] { marker }, pylonTexts = Array.Empty<TextMeshProUGUI>() };
     }
 
     internal static void RefitMapAndStatus(Aircraft aircraft, AircraftParameters parameters)
     {
         if (aircraft == null) return;
-        Sprite mapIcon = LoadMapIcon();
-        if (mapIcon != null && ((Unit)aircraft).definition != null)
-        {
-            ((Unit)aircraft).definition.mapIcon = mapIcon;
-            ((Unit)aircraft).definition.mapOrient = true;
-        }
-        if (parameters != null && parameters.StatusDisplay != null && parameters.StatusDisplay.name != "BS_HX42_StatusDisplay")
-        {
-            GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
-            prefab.name = "BS_HX42_StatusDisplay";
-            StatusDisplay status = prefab.GetComponent<StatusDisplay>();
-            if (status != null)
-            {
-                Sprite diagram = LoadAirframeDiagram();
-                if (diagram == null) diagram = LoadStoresProfile();
-                Image background = status.aircraftBackground;
-                if (background != null && diagram != null)
-                {
-                    background.sprite = diagram;
-                    background.type = Image.Type.Simple;
-                    background.preserveAspect = true;
-                    background.raycastTarget = false;
-                    background.color = Color.white;
-                }
-                List<PartStatusDisplay> oldParts = status.statusDisplays;
-                if (oldParts != null)
-                {
-                    var seen = new HashSet<Image>();
-                    for (int i = 0; i < oldParts.Count; i++)
-                    {
-                        Image img = oldParts[i] != null ? oldParts[i].partImage : null;
-                        if (img == null || img == background || !seen.Add(img)) continue;
-                        Object.DestroyImmediate(img.gameObject);
-                    }
-                }
+        Sprite diagram = LoadAirframeDiagram();
+        if (diagram == null) diagram = LoadStoresProfile();
+        StatusDisplay status = AircraftCockpitUiKit.RefitMapAndStatusDisplay(
+            aircraft, parameters, LoadMapIcon(), diagram, "BS_HX42_StatusDisplay");
+        if (status == null) return;
 
-                // Wire all 16 per-part damage overlay sprites from `HX42_StatusMask` so native `StatusDisplay`
-                // illuminates damaged parts yellow->red and detached parts crimson identically to basegame jets!
-                var newDisplays = new List<PartStatusDisplay>(StatusPartNames.Length);
-                Sprite[] masks = LoadPartMaskSprites();
-                AeroPart rootPart = aircraft.GetComponent<AeroPart>();
-                string rootPartName = rootPart != null ? rootPart.gameObject.name : Hx42Domain.JsonKey;
-                if (background != null && masks != null)
-                {
-                    for (int i = 0; i < StatusPartNames.Length && i < masks.Length; i++)
-                    {
-                        Sprite maskSprite = masks[i];
-                        if (maskSprite == null) continue;
-                        string partName = StatusPartNames[i] ?? rootPartName;
-                        var partGo = new GameObject(partName, typeof(RectTransform), typeof(Image));
-                        RectTransform rt = partGo.GetComponent<RectTransform>();
-                        rt.SetParent(background.rectTransform, false);
-                        rt.anchorMin = Vector2.zero;
-                        rt.anchorMax = Vector2.one;
-                        rt.offsetMin = Vector2.zero;
-                        rt.offsetMax = Vector2.zero;
-                        Image img = partGo.GetComponent<Image>();
-                        img.sprite = maskSprite;
-                        img.type = Image.Type.Simple;
-                        img.preserveAspect = true;
-                        img.raycastTarget = false;
-                        img.color = new Color(1f, 1f, 0f, 0f);
-                        newDisplays.Add(new PartStatusDisplay { partImage = img });
-                    }
-                }
-                status.statusDisplays = newDisplays;
+        Image background = status.aircraftBackground;
+        var newDisplays = new List<PartStatusDisplay>(StatusPartNames.Length);
+        Sprite[] masks = LoadPartMaskSprites();
+        AeroPart rootPart = aircraft.GetComponent<AeroPart>();
+        string rootPartName = rootPart != null ? rootPart.gameObject.name : Hx42Domain.JsonKey;
+        if (background != null && masks != null)
+        {
+            for (int i = 0; i < StatusPartNames.Length && i < masks.Length; i++)
+            {
+                Sprite maskSprite = masks[i];
+                if (maskSprite == null) continue;
+                string partName = StatusPartNames[i] ?? rootPartName;
+                var partGo = new GameObject(partName, typeof(RectTransform), typeof(Image));
+                RectTransform rt = partGo.GetComponent<RectTransform>();
+                rt.SetParent(background.rectTransform, false);
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                Image img = partGo.GetComponent<Image>();
+                img.sprite = maskSprite;
+                img.type = Image.Type.Simple;
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+                img.color = new Color(1f, 1f, 0f, 0f);
+                newDisplays.Add(new PartStatusDisplay { partImage = img });
             }
-            parameters.StatusDisplay = prefab;
         }
+        status.statusDisplays = newDisplays;
     }
 
     private static Sprite[] LoadPartMaskSprites()
@@ -2473,6 +2218,36 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
         built = false;
     }
 
+    private float nextCoilgunProbeAt;
+
+    private void BindAircraft(Aircraft local, float now)
+    {
+        if (boundAircraft != local)
+        {
+            boundAircraft = local;
+            boundProp = local.GetComponent<Hx42Propulsion>();
+            boundSystems = local.GetComponent<Hx42Systems>();
+            boundCoffin = local.GetComponent<Hx42CoffinController>();
+            boundWeapons = local.GetComponent<Hx42WeaponState>();
+            boundCoilgun = local.GetComponent<Hx42CoilgunController>();
+            nextCoilgunProbeAt = now + 0.50f;
+            lastTelemetryText = null;
+            lastJamText = null;
+            lastGazeEl = int.MinValue;
+            trackedCount = 0;
+            for (int i = 0; i < ThreatPoolSize; i++)
+            {
+                trackedUnits[i] = null;
+                lastThreatKm[i] = -1;
+            }
+        }
+        else if (boundCoilgun == null && now >= nextCoilgunProbeAt)
+        {
+            nextCoilgunProbeAt = now + 0.50f;
+            boundCoilgun = local.GetComponent<Hx42CoilgunController>();
+        }
+    }
+
     private void LateUpdate()
     {
         if (Application.isBatchMode || !MissionProfile.AllowsModule(Hx42Template.Subsystem))
@@ -2502,34 +2277,14 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
             return;
         }
 
-        if (boundAircraft != local)
-        {
-            boundAircraft = local;
-            boundProp = local.GetComponent<Hx42Propulsion>();
-            boundSystems = local.GetComponent<Hx42Systems>();
-            boundCoffin = local.GetComponent<Hx42CoffinController>();
-            boundWeapons = local.GetComponent<Hx42WeaponState>();
-            boundCoilgun = local.GetComponent<Hx42CoilgunController>();
-            lastTelemetryText = null;
-            lastJamText = null;
-            lastGazeEl = int.MinValue;
-            trackedCount = 0;
-            for (int i = 0; i < ThreatPoolSize; i++)
-            {
-                trackedUnits[i] = null;
-                lastThreatKm[i] = -1;
-            }
-        }
-        else if (boundCoilgun == null)
-        {
-            boundCoilgun = local.GetComponent<Hx42CoilgunController>();
-        }
+        float now = Time.unscaledTime;
+        if (boundAircraft != local || (boundCoilgun == null && now >= nextCoilgunProbeAt))
+            BindAircraft(local, now);
 
         if (!built) BuildUi();
         if (!built) return;
         SetVisible(true);
 
-        float now = Time.unscaledTime;
         float jam = boundCoffin != null ? boundCoffin.JammingIntensity : (boundSystems != null ? boundSystems.Jam01 : 0f);
         Camera renderCam = camMgr.mainCamera != null ? camMgr.mainCamera : Camera.main;
         Transform camTf = renderCam != null ? renderCam.transform : camMgr.transform;

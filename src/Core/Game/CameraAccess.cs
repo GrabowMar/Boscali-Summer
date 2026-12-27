@@ -4,9 +4,8 @@ namespace BoscaliSummer.Core.Game;
 
 internal static class NativeCamera
 {
-    public static bool Available => true;
     public static Camera ReadCamera(TargetCam source) => source != null ? source.cam : null;
-    public static TargetCam.CamMode ReadMode(TargetCam source) => source.currentMode;
+    public static TargetCam.CamMode ReadMode(TargetCam source) => source != null ? source.currentMode : default;
 
     public static bool TryGet(Aircraft aircraft, out Camera camera, out string mode)
     {

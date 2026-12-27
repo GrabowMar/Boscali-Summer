@@ -61,11 +61,14 @@ internal static class SfxClips
                 }
             }
 
-            foreach (string resource in AssetStore.Names)
+            ArraySegment<string> slice = AssetStore.WithPrefix(Prefix);
+            for (int i = 0; i < slice.Count; i++)
             {
-                if (!resource.StartsWith(Prefix, StringComparison.Ordinal) || !resource.EndsWith(".wav", StringComparison.Ordinal)) continue;
+                string resource = slice.Array[slice.Offset + i];
+                if (!resource.EndsWith(".wav", StringComparison.Ordinal)) continue;
                 string id = resource.Substring(Prefix.Length, resource.Length - Prefix.Length - 4);
-                if (ValidId(id) && !resources.ContainsKey(id)) resources[id] = resource;
+                if (ValidId(id) && !resources.ContainsKey(id))
+                    resources[id] = resource;
             }
             return resources;
         }
@@ -195,8 +198,11 @@ internal static class SfxClips
     private static bool ValidId(string id)
     {
         if (string.IsNullOrEmpty(id) || id.Length > 80) return false;
-        foreach (char c in id)
+        for (int i = 0; i < id.Length; i++)
+        {
+            char c = id[i];
             if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-' && c != '_') return false;
+        }
         return true;
     }
 

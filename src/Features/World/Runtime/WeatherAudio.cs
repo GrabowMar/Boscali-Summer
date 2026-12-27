@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.Audio;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -91,16 +92,14 @@ internal sealed class RainSoundscape : MonoBehaviour
         if (rush == null || patter == null || wind == null || ocean == null) return;
         if (!ClipsReady && !LoadClips()) return;
 
-        SoundManager sound = SoundManager.i;
-        AudioMixerGroup mixer = sound != null ? sound.EffectsMixer : null;
-        if (mixer != null && rush.outputAudioMixerGroup != mixer)
+        bool routed = AudioKit.Route(rush, AudioMixerKind.Effects);
+        if (routed)
         {
-            rush.outputAudioMixerGroup = mixer;
-            patter.outputAudioMixerGroup = mixer;
-            wind.outputAudioMixerGroup = mixer;
-            ocean.outputAudioMixerGroup = mixer;
+            AudioKit.Route(patter, AudioMixerKind.Effects);
+            AudioKit.Route(wind, AudioMixerKind.Effects);
+            AudioKit.Route(ocean, AudioMixerKind.Effects);
         }
-        if (!enabled || mixer == null)
+        if (!enabled || !routed)
         {
             Stop();
             return;
@@ -188,14 +187,12 @@ internal sealed class RainSoundscape : MonoBehaviour
         if (sharedWindClip == null)
         {
             float[] windData = WeatherAmbienceSynth.GenerateWindLoop(SynthSampleRate, 8.0f, 0xA11CE55u);
-            sharedWindClip = AudioClip.Create("BoscaliWeather.WindLoop", windData.Length, 1, SynthSampleRate, false);
-            sharedWindClip.SetData(windData, 0);
+            sharedWindClip = AvAudioSynth.CreateMono("BoscaliWeather.WindLoop", SynthSampleRate, windData, hideAndDontSave: false);
         }
         if (sharedOceanClip == null)
         {
             float[] oceanData = WeatherAmbienceSynth.GenerateOceanLoop(SynthSampleRate, 9.0f, 0x5EA0CEAu);
-            sharedOceanClip = AudioClip.Create("BoscaliWeather.OceanLoop", oceanData.Length, 1, SynthSampleRate, false);
-            sharedOceanClip.SetData(oceanData, 0);
+            sharedOceanClip = AvAudioSynth.CreateMono("BoscaliWeather.OceanLoop", SynthSampleRate, oceanData, hideAndDontSave: false);
         }
 
         if (rush != null && rush.clip == null) rush.clip = rushClip;
@@ -207,12 +204,7 @@ internal sealed class RainSoundscape : MonoBehaviour
 
     private static void Configure(AudioSource source)
     {
-        source.playOnAwake = false;
-        source.loop = true;
-        source.spatialBlend = 0f;
-        source.dopplerLevel = 0f;
-        source.reverbZoneMix = 0f;
-        source.priority = 80;
+        AvAudioSynth.Configure2D(source, loop: true, priority: 80);
         source.volume = 0f;
     }
 
@@ -300,9 +292,7 @@ internal sealed class ThunderSoundscape
             queue[i] = queue[--count];
             if (missionTime - arrival.Due > 1f) continue;
 
-            SoundManager sound = SoundManager.i;
-            AudioMixerGroup mixer = sound != null ? sound.EffectsMixer : null;
-            if (mixer == null) continue;
+            if (SoundManager.i == null || SoundManager.i.EffectsMixer == null) continue;
 
             EnsureSources();
             int free = -1;
@@ -316,7 +306,7 @@ internal sealed class ThunderSoundscape
             source.clip = clips[(int)(arrival.Seed & 1)];
             if (source.clip == null || !FxVoiceBus.TryOneShot(source.clip.length / source.pitch)) continue;
 
-            source.outputAudioMixerGroup = mixer;
+            AudioKit.Route(source, AudioMixerKind.Effects);
             distances[free] = arrival.Distance;
             seeds[free] = arrival.Seed;
             filters[free].cutoffFrequency = stage.BodyCutoffHz;
@@ -332,7 +322,7 @@ internal sealed class ThunderSoundscape
                 if (freeCrack >= 0 && FxVoiceBus.TryOneShot(sharedCrackClip.length / stage.CrackPitch))
                 {
                     AudioSource crack = crackSources[freeCrack];
-                    crack.outputAudioMixerGroup = mixer;
+                    AudioKit.Route(crack, AudioMixerKind.Effects);
                     crack.clip = sharedCrackClip;
                     crack.pitch = stage.CrackPitch;
                     crack.volume = stage.CrackGain;
@@ -360,8 +350,7 @@ internal sealed class ThunderSoundscape
         if (sharedCrackClip == null)
         {
             float[] crackData = WeatherAmbienceSynth.GenerateThunderCrack(CrackSampleRate, 0.72f, 0xB017C2ACu);
-            sharedCrackClip = AudioClip.Create("BoscaliWeather.ThunderCrack", crackData.Length, 1, CrackSampleRate, false);
-            sharedCrackClip.SetData(crackData, 0);
+            sharedCrackClip = AvAudioSynth.CreateMono("BoscaliWeather.ThunderCrack", CrackSampleRate, crackData, hideAndDontSave: false);
         }
 
         for (int i = 0; i < Voices; i++)
@@ -369,10 +358,7 @@ internal sealed class ThunderSoundscape
             var voiceRoot = new GameObject("ThunderVoice" + i);
             voiceRoot.transform.SetParent(root.transform, false);
             sources[i] = voiceRoot.AddComponent<AudioSource>();
-            sources[i].playOnAwake = false;
-            sources[i].spatialBlend = 0f;
-            sources[i].dopplerLevel = 0f;
-            sources[i].reverbZoneMix = 0f;
+            AvAudioSynth.Configure2D(sources[i], loop: false, priority: 128);
             filters[i] = voiceRoot.AddComponent<AudioLowPassFilter>();
         }
 
@@ -381,10 +367,7 @@ internal sealed class ThunderSoundscape
             var crackRoot = new GameObject("ThunderCrackVoice" + i);
             crackRoot.transform.SetParent(root.transform, false);
             crackSources[i] = crackRoot.AddComponent<AudioSource>();
-            crackSources[i].playOnAwake = false;
-            crackSources[i].spatialBlend = 0f;
-            crackSources[i].dopplerLevel = 0f;
-            crackSources[i].reverbZoneMix = 0f;
+            AvAudioSynth.Configure2D(crackSources[i], loop: false, priority: 128);
             crackFilters[i] = crackRoot.AddComponent<AudioLowPassFilter>();
         }
     }

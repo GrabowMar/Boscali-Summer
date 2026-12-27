@@ -13,7 +13,7 @@ internal sealed class ClauseNineLight : MonoBehaviour
     private const float LiftWay = 8.9f, RampTurn = 93f;
     // The camera's exposure follows the sky, so lamps of a fixed strength would vanish by day.
     private const float ByDay = 1.6f, ByNight = .3f, Glare = 2.6f;
-    private static readonly int Tiles = Shader.PropertyToID("_CN9_Tiles"), ToShip = Shader.PropertyToID("_CN9_ToShip"), Lamps = Shader.PropertyToID("_CN9_Lamps"), Open = Shader.PropertyToID("_CN9_Open");
+    private static readonly int Surfaces = Shader.PropertyToID("_Surfaces"), Tiles = Shader.PropertyToID("_CN9_Tiles"), ToShip = Shader.PropertyToID("_CN9_ToShip"), Lamps = Shader.PropertyToID("_CN9_Lamps"), Open = Shader.PropertyToID("_CN9_Open");
     // From the frame of the rooms to the one she is drawn in: x aft from the stem, y to starboard, z up from the keel.
     private static readonly Matrix4x4 Frame = new Matrix4x4(new Vector4(0f, 1f, 0f, 0f), new Vector4(0f, 0f, 1f, 0f), new Vector4(-1f, 0f, 0f, 0f), new Vector4(103f, 0f, 13.166f, 1f));
     private static readonly Vector3[] Up = { Vector3.up };
@@ -31,7 +31,7 @@ internal sealed class ClauseNineLight : MonoBehaviour
         rampShut = ramp.localRotation;
         foreach (Renderer look in rooms.GetComponentsInChildren<Renderer>())
             foreach (Material paint in look.sharedMaterials)
-                if (tiles == null && paint.HasProperty("_Surfaces") && paint.GetTexture("_Surfaces") is Texture2D sheet) tiles = Cut(sheet);
+                if (tiles == null && paint.HasProperty(Surfaces) && paint.GetTexture(Surfaces) is Texture2D sheet) tiles = Cut(sheet);
         if (tiles == null) ModLog.WarnOnce("ClauseNineLight", "the map's bundle has no sheet of surfaces");
         else Shader.SetGlobalTexture(Tiles, tiles);
     }

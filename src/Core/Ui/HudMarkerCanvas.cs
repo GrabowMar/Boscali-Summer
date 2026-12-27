@@ -19,7 +19,7 @@ internal sealed class HudMarkerCanvas
         if (inLayer)
         {
             Root = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
-            Root.SetParent(HudLayer.Motion, false);
+            Root.SetParent(HudView.LayerMotionParent, false);
             Root.anchorMin = Root.anchorMax = Root.pivot = new Vector2(0.5f, 0.5f);
             Root.anchoredPosition = Vector2.zero;
             return;

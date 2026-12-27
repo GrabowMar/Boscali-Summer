@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain.Menu;
 
@@ -71,8 +72,8 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.HubR + 10f * l.Rho, 64, 1f, P.Hair.WithAlpha(0.40f));
             for (int i = 0; i < l.Count; i++)
             {
-                double th = (c.Model.Categories[i].Angle - l.SectorDeg) * Math.PI / 180.0;
-                float sn = (float)Math.Sin(th), cs = (float)Math.Cos(th);
+                double th = (c.Model.Categories[i].Angle - l.SectorDeg) * System.Math.PI / 180.0;
+                float sn = (float)System.Math.Sin(th), cs = (float)System.Math.Cos(th);
                 float r0 = l.R - 6f * l.Rho, r1 = l.R + 6f * l.Rho;
                 AvStrokes.Line(qStatic, l.Cx + r0 * sn, H - (l.Cy - r0 * cs), l.Cx + r1 * sn, H - (l.Cy - r1 * cs), 1f, P.Hair);
             }
@@ -80,7 +81,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
         public static float OpenProgress(float openedAt, float now) => Ease(Mathf.Clamp01((now - openedAt) / OpenSec));
 
-        private static float Ease(float t) => 1f - (1f - t) * (1f - t) * (1f - t);
+        private static float Ease(float t) => AvEase.EaseOutCubic(t);
 
         public void Paint(MenuController controller, MenuLayout layout, float now)
         {

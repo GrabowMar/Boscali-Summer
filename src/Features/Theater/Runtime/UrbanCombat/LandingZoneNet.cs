@@ -109,7 +109,6 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
-        StopAllCoroutines();
         local = null;
         localFrom = null;
         localBound = false;
@@ -117,17 +116,24 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         LandingZones.Clear();
     }
 
+    internal void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        throttle.Remove(NetChannels.PeerKey(peer));
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None) throttle.Remove(id);
+            Aircraft ac = player.Aircraft;
+            if (ac != null) throttle.Remove((ulong)ac.persistentID.Id);
+        }
+    }
+
     internal void OnServerAuthenticated(INetworkPlayer player)
     {
         if (!GameAccess.IsServer() || player == null) return;
         SendSnapshot(player);
-        StartCoroutine(SendLateJoinSnapshot(player));
-    }
-
-    private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
-    {
-        yield return new WaitForSecondsRealtime(3f);
-        SendSnapshot(player);
+        NetHub.Live?.ScheduleJoinReplay(player, SendSnapshot, 3f, 0f);
     }
 
     private static void SendSnapshot(INetworkPlayer connection)
@@ -161,7 +167,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
         if (!GameAccess.IsServer() && !NetHub.CanSendToServer(client)) return;
-        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled)
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true))
         {
             float y = AirAssaultController.HaloGroundAt(new Vector3(point.x, 0f, point.z));
             local = new GlobalPosition(point.x, y, point.z);
@@ -180,11 +186,11 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
     {
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
+        if (!GameAccess.IsServer() && !NetHub.CanSendToServer(client)) return;
         local = null;
         localFrom = null;
         localBound = false;
-        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true)) return;
         LandingZones.Order(aircraft, null);
         Send(aircraft, false, 0f, 0f);
     }
@@ -199,10 +205,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
             Apply(aircraft, hasZone, x, z);
             return;
         }
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (!NetHub.CanSendToServer(client)) return;
-        client.Send(new LandingZoneOrder
+        NetHub.Live?.SendToServer(new LandingZoneOrder
         {
             Protocol = ProtocolVersion,
             HasZone = hasZone,
@@ -220,10 +223,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         Plugin.Logger.LogInfo(hasZone
             ? $"[Landing Zone] {aircraft.name} aims at ({x:0}, {z:0})."
             : $"[Landing Zone] {aircraft.name} cleared.");
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = networkManager != null ? networkManager.Server : null;
-        if (server == null || !server.Active) return;
-        server.SendToAll(new LandingZoneEvent
+        NetHub.Live?.Broadcast(new LandingZoneEvent
         {
             Protocol = ProtocolVersion,
             AircraftId = aircraft.persistentID.Id,
@@ -231,10 +231,10 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
             X = x,
             Y = y,
             Z = z,
-        }, authenticatedOnly: true, excludeLocalPlayer: true);
+        });
     }
 
-    private void Update()
+    internal void Tick()
     {
         if (!MissionProfile.AllowsModule("urban-combat"))
         {
@@ -242,7 +242,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
             return;
         }
         if (local.HasValue && !localBound &&
-            GameManager.GetLocalAircraft(out Aircraft spawned) && spawned != null && !spawned.disabled)
+            GameAccess.TryGetLiveLocalAircraft(out Aircraft spawned, allowEjected: true))
         {
             NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
             NetworkClient client = net != null ? net.Client : null;
@@ -254,32 +254,26 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
                 Send(spawned, true, local.Value.x, local.Value.z);
             }
         }
-        if (Time.unscaledTime < nextPrune) return;
-        nextPrune = Time.unscaledTime + 0.5f;
-        throttle.Prune(Time.unscaledTime);
     }
 
     internal void ReceiveOrder(INetworkPlayer sender, LandingZoneOrder message)
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat") || sender == null || !sender.IsAuthenticated ||
-            !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+            !MissionProfile.AllowsModule("urban-combat") ||
+            !NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
         Aircraft aircraft = player.Aircraft;
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != player.HQ) return;
         if (message.HasZone && (!float.IsFinite(message.X) || !float.IsFinite(message.Z))) return;
-        ulong actorId = PlayerIdentity.Of(player);
-        if (actorId == PlayerIdentity.None) actorId = (ulong)aircraft.persistentID.Id;
-        if (!throttle.Allow(actorId, Time.unscaledTime, OrderInterval)) return;
+        float now = Time.unscaledTime;
+        throttle.Prune(now);
+        if (!throttle.Allow(NetChannels.SenderKey(sender, player), now, OrderInterval)) return;
         Apply(aircraft, message.HasZone, message.X, message.Z);
     }
 
     internal void ReceiveEvent(INetworkPlayer sender, LandingZoneEvent message)
     {
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = networkManager != null ? networkManager.Client : null;
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat") || client == null || !client.Active || !client.IsConnected ||
-            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player)) return;
+            !MissionProfile.AllowsModule("urban-combat") || !NetHub.IsCurrentServerPeer(sender)) return;
         if (message.HasZone && (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z))) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) ||
             !(unit is Aircraft ac) || ac.disabled) return;

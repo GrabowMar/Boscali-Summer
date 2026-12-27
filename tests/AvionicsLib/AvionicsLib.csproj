@@ -1,0 +1,104 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>false</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+
+    <GameDir Condition="'$(GameDir)' == '' and Exists('$(MSBuildThisFileDirectory)../../../../../NuclearOption')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../../../NuclearOption'))</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' and '$(HOME)' != '' and Exists('$(HOME)/NuclearOption')">$(HOME)/NuclearOption</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' and Exists('/home/antigravity/NuclearOption')">/home/antigravity/NuclearOption</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
+    <ManagedDir>$(GameDir)/NuclearOption_Data/Managed</ManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.28.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(ManagedDir)/Newtonsoft.Json.dll')">
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(ManagedDir)/Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Minimal Unity uGUI / TextMeshPro / Collections compile surface (zero NuclearOption/Mirage/BepInEx/Harmony) -->
+    <Compile Include="AvionicsUnityStubs.cs" />
+
+    <!-- Tier 1A: Pure Math, Easing, SpringDamper & BallisticComputer -->
+    <Compile Include="../../src/Core/Math/*.cs" LinkBase="Math" />
+    <Compile Include="../../src/Core/Util/Bytes.cs" Link="Util/Bytes.cs" />
+    <Compile Include="../../src/Core/Util/TextClean.cs" Link="Util/TextClean.cs" />
+    <Compile Include="../../src/Core/Util/JsonHelp.cs" Link="Util/JsonHelp.cs" />
+
+    <!-- Tier 1B: Pure UI Stylesheet, Palette, Vector Strokes, Layout Math, Formatting & Picking -->
+    <Compile Include="../../src/Core/Ui/Pure/*.cs" LinkBase="Ui/Pure" />
+    <Compile Include="../../src/Core/State/SecondaryObjectivesState.cs" Link="State/SecondaryObjectivesState.cs" />
+    <Compile Include="../../src/Core/Ui/HudLook.cs" Link="Ui/HudLook.cs" />
+    <Compile Include="../../src/Core/Ui/HudStandard.cs" Link="Ui/HudStandard.cs" />
+    <Compile Include="../../src/Core/Ui/LogLine.cs" Link="Ui/LogLine.cs" />
+    <Compile Include="../../src/Core/Ui/ScopeBus.cs" Link="Ui/ScopeBus.cs" />
+
+    <!-- Tier 1C: Pure Flight Control, Autopilot Guidance, Envelope Limits, Ground/Road, Strategic & Chatter Solvers -->
+    <Compile Include="../../src/Core/Ai/Flight/Control/*.cs" LinkBase="Ai/Flight/Control" />
+    <Compile Include="../../src/Core/Ai/Flight/Guidance/*.cs" LinkBase="Ai/Flight/Guidance" />
+    <Compile Include="../../src/Core/Ai/Flight/Limits/*.cs" LinkBase="Ai/Flight/Limits" />
+    <Compile Include="../../src/Core/Ai/Flight/Ground/GroundOpsMath.cs" Link="Ai/Flight/Ground/GroundOpsMath.cs" />
+    <Compile Include="../../src/Core/Ai/Flight/Ground/GroundTraffic.cs" Link="Ai/Flight/Ground/GroundTraffic.cs" />
+    <Compile Include="../../src/Core/Ai/Flight/Ground/RoadGraphPathfinder.cs" Link="Ai/Flight/Ground/RoadGraphPathfinder.cs" />
+    <Compile Include="../../src/Core/Ai/Flight/Ground/TaxiNetwork.cs" Link="Ai/Flight/Ground/TaxiNetwork.cs" />
+    <Compile Include="../../src/Core/Ai/Tactical/*.cs" LinkBase="Ai/Tactical" />
+    <Compile Include="../../src/Core/Ai/Strategic/AirDefenceRings.cs" Link="Ai/Strategic/AirDefenceRings.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/ControlFieldCore.cs" Link="Ai/Strategic/ControlFieldCore.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/SectorGeometry.cs" Link="Ai/Strategic/SectorGeometry.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/TacticalSectorGrid.cs" Link="Ai/Strategic/TacticalSectorGrid.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/ThreatPictureModels.cs" Link="Ai/Strategic/ThreatPictureModels.cs" />
+    <Compile Include="../../src/Core/Ai/Chatter/ChatterBusProfile.cs" Link="Ai/Chatter/ChatterBusProfile.cs" />
+    <Compile Include="../../src/Core/Ai/Chatter/ChatterDirector.cs" Link="Ai/Chatter/ChatterDirector.cs" />
+    <Compile Include="../../src/Core/Ai/Chatter/ChatterScript.cs" Link="Ai/Chatter/ChatterScript.cs" />
+    <Compile Include="../../src/Core/Ai/Chatter/ChatterSpeech.cs" Link="Ai/Chatter/ChatterSpeech.cs" />
+    <Compile Include="../../src/Core/Ai/Chatter/ChatterTypes.cs" Link="Ai/Chatter/ChatterTypes.cs" />
+
+    <!-- Tier 2A: FUI Widget Toolkit -->
+    <Compile Include="../../src/Core/Ui/Fui/*.cs" LinkBase="Ui/Fui" />
+
+    <!-- Tier 2B: Reusable Canvas, Vector, Theme, Typography, Audio Synth, HUD & Tactical Map Layer Primitives -->
+    <Compile Include="../../src/Core/Ui/AirfieldMarks.cs" Link="Ui/AirfieldMarks.cs" />
+    <Compile Include="../../src/Core/Ui/AvAudioSynth.cs" Link="Ui/AvAudioSynth.cs" />
+    <Compile Include="../../src/Core/Ui/AvBind.cs" Link="Ui/AvBind.cs" />
+    <Compile Include="../../src/Core/Ui/AvBundle.cs" Link="Ui/AvBundle.cs" />
+    <Compile Include="../../src/Core/Ui/AvGraphics.cs" Link="Ui/AvGraphics.cs" />
+    <Compile Include="../../src/Core/Ui/AvHudHost.cs" Link="Ui/AvHudHost.cs" />
+    <Compile Include="../../src/Core/Ui/AvInput.cs" Link="Ui/AvInput.cs" />
+    <Compile Include="../../src/Core/Ui/AvMotion.cs" Link="Ui/AvMotion.cs" />
+    <Compile Include="../../src/Core/Ui/AvPool.cs" Link="Ui/AvPool.cs" />
+    <Compile Include="../../src/Core/Ui/AvPortalGraphics.cs" Link="Ui/AvPortalGraphics.cs" />
+    <Compile Include="../../src/Core/Ui/AvSprites.cs" Link="Ui/AvSprites.cs" />
+    <Compile Include="../../src/Core/Ui/AvStyleHost.cs" Link="Ui/AvStyleHost.cs" />
+    <Compile Include="../../src/Core/Ui/AvTextures.cs" Link="Ui/AvTextures.cs" />
+    <Compile Include="../../src/Core/Ui/AvTheme.cs" Link="Ui/AvTheme.cs" />
+    <Compile Include="../../src/Core/Ui/AvType.cs" Link="Ui/AvType.cs" />
+    <Compile Include="../../src/Core/Ui/AvUiSound.cs" Link="Ui/AvUiSound.cs" />
+    <Compile Include="../../src/Core/Ui/AvVector.cs" Link="Ui/AvVector.cs" />
+    <Compile Include="../../src/Core/Ui/HudMarkerCanvas.cs" Link="Ui/HudMarkerCanvas.cs" />
+    <Compile Include="../../src/Core/Ui/HudPlate.cs" Link="Ui/HudPlate.cs" />
+    <Compile Include="../../src/Core/Ui/HudSprites.cs" Link="Ui/HudSprites.cs" />
+    <Compile Include="../../src/Core/Ui/HudView.cs" Link="Ui/HudView.cs" />
+    <Compile Include="../../src/Core/Ui/HudZones.cs" Link="Ui/HudZones.cs" />
+    <Compile Include="../../src/Core/Ui/MapControlRects.cs" Link="Ui/MapControlRects.cs" />
+    <Compile Include="../../src/Core/Ui/MapOverlayHost.cs" Link="Ui/MapOverlayHost.cs" />
+    <Compile Include="../../src/Core/Ui/SettingsParts.cs" Link="Ui/SettingsParts.cs" />
+    <Compile Include="../../src/Core/Ui/TacticalMapLayerBase.cs" Link="Ui/TacticalMapLayerBase.cs" />
+  </ItemGroup>
+
+</Project>

@@ -59,7 +59,7 @@ internal static class Rh68Cockpit
     {
         if (aircraft == null) return;
         Cockpit cockpit = aircraft.GetComponentInChildren<Cockpit>(true);
-        UnitPart cockpitPart = ResolvePart(nodes, "BS_RH68_Fuselage_Cockpit", "BS_RH68_Fuselage_Center");
+        UnitPart cockpitPart = AircraftCockpitUiKit.ResolvePart(nodes, "BS_RH68_Fuselage_Cockpit", "BS_RH68_Fuselage_Center");
         if (cockpit == null || cockpitPart == null || aircraft.pilots == null || aircraft.pilots.Length == 0)
             throw new InvalidOperationException("RH-68 Sparrowhawk requires native cockpit, damage part, and pilot.");
 
@@ -91,7 +91,7 @@ internal static class Rh68Cockpit
 
         BindControls(aircraft, cockpit, nodes);
         if (nodes.TryGetValue("MissileWarning_Lamp", out Transform warnTf) && warnTf != null)
-            BindWarning(aircraft, warnTf.GetComponent<Renderer>(), cockpitLayer);
+            AircraftCockpitUiKit.BindWarning(aircraft, warnTf.GetComponent<Renderer>(), cockpitLayer);
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
@@ -182,12 +182,12 @@ internal static class Rh68Cockpit
 
         if (stickNode != null)
         {
-            Transform stickMotion = MotionPivot(stickNode, aircraft, "Rh68StickMotion", -aircraft.transform.up * StickPivotDrop);
+            Transform stickMotion = AircraftCockpitUiKit.MotionPivot(stickNode, aircraft, "Rh68StickMotion", -aircraft.transform.up * StickPivotDrop);
             cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stickMotion, range = 10f } };
         }
         if (throttleNode != null)
         {
-            Transform throttleMotion = MotionPivot(throttleNode, aircraft, "Rh68ThrottleMotion", Vector3.zero);
+            Transform throttleMotion = AircraftCockpitUiKit.MotionPivot(throttleNode, aircraft, "Rh68ThrottleMotion", Vector3.zero);
             if (throttleMotion.parent != null)
                 throttleMotion.parent.position -= aircraft.transform.forward * (ThrottleTravel * 0.5f);
             cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttleMotion, rotation = false, motion = true, range = ThrottleTravel } };
@@ -204,19 +204,6 @@ internal static class Rh68Cockpit
             controls.stickOnRight = true;
             controls.shadedSuit = true;
         }
-    }
-
-    private static void BindWarning(Aircraft aircraft, Renderer lamp, int cockpitLayer)
-    {
-        if (lamp == null) return;
-        CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
-        CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
-        for (int i = 1; i < warnings.Length; i++)
-            if (warnings[i] != null) Object.DestroyImmediate(warnings[i]);
-        warning.aircraft = aircraft;
-        warning.lightRenderers = new[] { lamp };
-        lamp.gameObject.layer = cockpitLayer;
-        lamp.enabled = false;
     }
 
     private static void BindCanopy(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
@@ -309,7 +296,7 @@ internal static class Rh68Cockpit
             consoleLight = light;
         }
 
-        var controller = cockpit.gameObject.AddComponent<Rh68CockpitNightLights>();
+        var controller = cockpit.gameObject.AddComponent<WindowlessCockpitNightLights>();
         controller.Bind(aircraft, cockpitPart, cockpit.tacScreenRender, consoleLight != null ? new[] { consoleLight } : Array.Empty<Light>());
     }
 
@@ -353,7 +340,6 @@ internal static class Rh68Cockpit
             if (!nodes.TryGetValue(nodeKey, out Transform tf) || tf == null) continue;
             if (nodeKey == "Canopy" || nodeKey == "Canopy_Frame")
             {
-                // Include all 6 interlocking CanopyPlate_* children + Canopy_LockStrip while keeping disabled _LOD / donor meshes untouched.
                 foreach (Renderer r in tf.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null || !r.enabled || insideSet.Contains(r)) continue;
@@ -387,38 +373,11 @@ internal static class Rh68Cockpit
         aircraft.exteriorRenderers = exteriorList.ToArray();
         aircraft.groundEquipment = Array.Empty<GameObject>();
     }
-
-    internal static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)
-    {
-        Transform offset = new GameObject(name + "_Offset").transform;
-        offset.SetParent(visual.parent, false);
-        offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
-        Transform motion = new GameObject(name).transform;
-        motion.SetParent(offset, false);
-        visual.SetParent(motion, true);
-        return motion;
-    }
-
-    private static UnitPart ResolvePart(Dictionary<string, Transform> nodes, string primary, string fallback)
-    {
-        if (nodes.TryGetValue(primary, out Transform p) && p != null)
-        {
-            UnitPart part = p.GetComponentInParent<UnitPart>(true);
-            if (part != null) return part;
-        }
-        if (nodes.TryGetValue(fallback, out Transform f) && f != null)
-            return f.GetComponentInParent<UnitPart>(true);
-        return null;
-    }
 }
 
 /// <summary>
 /// Runtime live `TacScreen` binder attached on `Cockpit` (runs synchronously right after `Cockpit_OnAircraftInitialize`,
-/// BEFORE `BootHandler.Start()` and `PylonIndicator.Start()`):
-///  - Preserves donor `tacScreenUIPrefab` pristine (no pre-clone Canvas collapse under inactive `prefabHolder`)
-///  - Suppresses vanilla `BootHandler` `"WAITING FOR THROTTLE INPUT"` blackout so live radar/gauges/stores stay active
-///  - Refits `PylonIndicator` silhouette & up to 12 station markers (Chin + 4 Flank + 2 Belly + VLS + 4 Shuriken Stubs)
-///  - Attaches `Rh68TacticalVector` onto `NozzleGauge` for live tilt/EV vector captioning
+/// BEFORE `BootHandler.Start()` and `PylonIndicator.Start()`).
 /// </summary>
 internal sealed class Rh68LiveTacScreenBinder : MonoBehaviour
 {
@@ -434,8 +393,6 @@ internal sealed class Rh68LiveTacScreenBinder : MonoBehaviour
         binder.aircraft = aircraft;
         binder.cockpit = cockpit;
 
-        // The live refit draws a mark for every station, so all of them can be numbered. It has to happen here, on the
-        // template: weapons register their station number as they spawn.
         GameObject page = cockpit.tacScreenUIPrefab;
         PylonIndicator donor = page != null ? page.GetComponentInChildren<PylonIndicator>(true) : null;
         HardpointSet[] stations = aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null;
@@ -470,27 +427,13 @@ internal sealed class Rh68LiveTacScreenBinder : MonoBehaviour
         if (live == null || live == boundScreen) return;
         boundScreen = live;
 
-        // Disable vanilla BootHandler synchronously BEFORE its Start() can zero out CanvasGroups on TacScreen.
         foreach (BootHandler bh in live.GetComponentsInChildren<BootHandler>(true))
-        {
             if (bh != null) bh.enabled = false;
-        }
         foreach (CanvasGroup cg in live.GetComponentsInChildren<CanvasGroup>(true))
-        {
             if (cg != null && cg.alpha < 0.99f) cg.alpha = 1f;
-        }
 
-        // Because RH-68 disables vanilla BootHandler in favor of Rh68XvsBootSequence, dismiss the orphaned
-        // 3D PhysicalLoadingScreen so its prefab placeholder ("[VeryLongAndVeryCoolAppName]") never sticks on the HUD.
-        PhysicalHUDRoot physRoot = SceneSingleton<PhysicalHUDRoot>.i;
-        if (physRoot != null && physRoot.LoadingScreen != null)
-        {
-            PhysicalLoadingScreen loading = physRoot.LoadingScreen;
-            if (!loading.IsPlaying && loading.gameObject.activeSelf)
-                loading.gameObject.SetActive(false);
-        }
+        XvsDomeBootDriver.CloseHudLoadingPanel();
 
-        // Refit live PylonIndicator BEFORE PylonIndicator.Start() computes saturation ratios & station indices.
         PylonIndicator indicator = live.GetComponentInChildren<PylonIndicator>(true);
         if (indicator != null)
         {
@@ -506,7 +449,6 @@ internal sealed class Rh68LiveTacScreenBinder : MonoBehaviour
                 Rh68StatusDisplay.RefitPylonSets(aircraft, indicator, profile);
         }
 
-        // Bind live NozzleGauge vector label (`EV 90°` / `AUTO 0°`) and ensure live Rh68Propulsion INozzleGauge link.
         NozzleGauge gauge = live.GetComponentInChildren<NozzleGauge>(true);
         if (gauge != null && gauge.label != null)
         {
@@ -523,131 +465,37 @@ internal sealed class Rh68LiveTacScreenBinder : MonoBehaviour
     }
 }
 
-internal sealed class Rh68CockpitNightLights : MonoBehaviour
+internal sealed class Rh68XvsBootSequence : XvsDomeBootDriver
 {
-    internal static float Daylight()
-    {
-        var level = LevelInfo.i;
-        if (level == null || level.sun == null) return 1f;
-        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.06f, 0.22f, -level.sun.transform.forward.y));
-    }
-
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private UnitPart cockpitPart;
-    [SerializeField] private Light[] lights;
-    [SerializeField] private Renderer visiblePanel;
-
-    internal void Bind(Aircraft ac, UnitPart part, Renderer panel, Light[] floodLights)
-    {
-        aircraft = ac;
-        cockpitPart = part;
-        visiblePanel = panel;
-        lights = floodLights;
-        Apply(false);
-    }
-
-    private void LateUpdate()
-    {
-        if (aircraft == null || lights == null || lights.Length == 0) return;
-        bool insideVisible = visiblePanel != null && visiblePanel.enabled && visiblePanel.gameObject.activeInHierarchy;
-        bool powered = !aircraft.disabled && aircraft.Ignition && cockpitPart != null && !cockpitPart.IsDetached();
-        Apply(insideVisible && powered);
-    }
-
-    private void Apply(bool on)
-    {
-        float target = on ? Mathf.Lerp(0.20f, 0.62f, Daylight()) : 0f;
-        for (int i = 0; i < lights.Length; i++)
-        {
-            Light light = lights[i];
-            if (light == null) continue;
-            if (on && Mathf.Abs(light.intensity - target) > 0.002f) light.intensity = target;
-            if (light.enabled != on) light.enabled = on;
-        }
-    }
-}
-
-internal sealed class Rh68XvsBootSequence : MonoBehaviour
-{
-    private const float IrisMidAlpha = 0.42f;
-    private const float ClearOutsideAlpha = 0.06f;
-    private const float DisplayNominalEmission = 1.20f;
     private const float LampsNominalEmission = 1.35f;
 
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private UnitPart cockpitPart;
-    [SerializeField] private Renderer canopyIntRenderer;
     [SerializeField] private Renderer glowRimRenderer;
-    [SerializeField] private Renderer tacscreenRenderer;
-    [SerializeField] private Renderer centerDisplayRenderer;
     [SerializeField] private Renderer sidePanelL;
     [SerializeField] private Renderer sidePanelR;
-    [SerializeField] private Renderer gaugesRenderer;
     [SerializeField] private Renderer lampsRenderer;
-    [SerializeField] private Transform gearLever;
     [SerializeField] private Transform evSwitch;
-    [SerializeField] private int cockpitLayer;
     [SerializeField] private Renderer[] pilotRenderers;
 
-    private Quaternion gearRest;
     private Quaternion evRest;
-    private float gearTravel;
     private float evDetent;
-
-    private BootVisualPalette palette;
-    private CockpitThemePalette uiPalette;
-    private AircraftBootSequence bootEngine;
-    private Canvas bootCanvas;
-    private EmiGlitchOverlay ladGlitch;
-    private CornerBracketsGraphic ladBrackets;
-    private AlertPulseDriver ladAlert;
-    private AvFrame ladAlertFrame;
-
-    private MaterialPropertyBlock domeBlock;
     private MaterialPropertyBlock rimBlock;
-    private MaterialPropertyBlock dispBlock;
-    private MaterialPropertyBlock lampBlock;
+    private Color rimGlowColor;
 
     private Rh68Propulsion drive;
     private Rh68Damage damage;
     private Rh68StealthSystems stealth;
     private Rh68WeaponBays bays;
     private bool pilotShown;
-    private BootTimeline fallbackTimeline;
-
-    private Color obsidianDarkTint;
-    private Color busWakeTint;
-    private Color opticalIrisTint;
-    private Color clearPassThroughTint;
-    private Color rimGlowColor;
-
-    private float bootProgress;
-    private float panelGain = 1f;
-    private float faultClearTimer;
     private float lastHealthSum = -1f;
     private bool lastLasing;
-    private bool lastPowered;
-    private bool settled;
-    private bool wasInside;
-    private bool paletteReady;
 
-    internal bool IsBooting => lastPowered && bootProgress < 0.999f;
-    internal float BootProgress => bootProgress;
-    internal float LabelGain => Mathf.Sqrt(panelGain) * Mathf.InverseLerp(0.36f, 0.70f, bootProgress);
-    internal bool Powered => lastPowered;
-    internal CockpitThemePalette UiPalette { get { EnsurePalette(); return uiPalette; } }
-
-    internal string BootStageText
-    {
-        get
-        {
-            if (!lastPowered) return string.Empty;
-            if (bootProgress < 0.28f) return "XVS-4K BUS INIT...\nHYBRID-EV BUS ONLINE";
-            if (bootProgress < 0.72f) return "6x DAS OPTICS SYNC\nOSTR / SHURIKEN BIT OK";
-            if (bootProgress < 0.99f) return "OPTICAL PASS-THROUGH\nCCA MESH READY";
-            return string.Empty;
-        }
-    }
+    protected override AircraftId BootAircraftId => AircraftId.Rh68;
+    protected override string BootObjectPrefix => "Rh68";
+    protected override Transform BootCanvasAnchor => centerDisplayRenderer != null ? centerDisplayRenderer.transform : null;
+    protected override bool ReleaseTacscreenBlockManually => true;
+    protected override string Stage1Text => "XVS-4K BUS INIT...\nHYBRID-EV BUS ONLINE";
+    protected override string Stage2Text => "6x DAS OPTICS SYNC\nOSTR / SHURIKEN BIT OK";
+    protected override string Stage3Text => "OPTICAL PASS-THROUGH\nCCA MESH READY";
 
     internal static Rh68XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Renderer[] pilotRenderers)
     {
@@ -655,15 +503,14 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
         Rh68XvsBootSequence seq = aircraft.gameObject.AddComponent<Rh68XvsBootSequence>();
         seq.aircraft = aircraft;
         seq.cockpitPart = cockpitPart;
-        Renderer GetR(string key) => nodes.TryGetValue(key, out Transform t) && t != null ? t.GetComponent<Renderer>() : null;
-        seq.canopyIntRenderer = GetR("Canopy_Int");
-        seq.glowRimRenderer = GetR("XVS_GlowRim");
-        seq.tacscreenRenderer = GetR("Tacscreen");
-        seq.centerDisplayRenderer = GetR("CenterSysDisplay");
-        seq.sidePanelL = GetR("XVS_SidePanel_L");
-        seq.sidePanelR = GetR("XVS_SidePanel_R");
-        seq.gaugesRenderer = GetR("Cockpit_Emit_Gauges");
-        seq.lampsRenderer = GetR("Cockpit_Emit_Lamps");
+        seq.canopyIntRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Canopy_Int");
+        seq.glowRimRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "XVS_GlowRim");
+        seq.tacscreenRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Tacscreen");
+        seq.centerDisplayRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "CenterSysDisplay");
+        seq.sidePanelL = AircraftCockpitUiKit.FindRenderer(nodes, "XVS_SidePanel_L");
+        seq.sidePanelR = AircraftCockpitUiKit.FindRenderer(nodes, "XVS_SidePanel_R");
+        seq.gaugesRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Emit_Gauges");
+        seq.lampsRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Emit_Lamps");
         nodes.TryGetValue("Cockpit_GearLever", out seq.gearLever);
         nodes.TryGetValue("Cockpit_EvSwitch", out seq.evSwitch);
         seq.cockpitLayer = cockpitLayer;
@@ -671,141 +518,41 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
         return seq;
     }
 
-    private void EnsurePalette()
-    {
-        if (paletteReady) return;
-        paletteReady = true;
-        uiPalette = CockpitThemePalette.Resolve(CockpitThemePreset.Rh68Sparrowhawk);
-        palette = BootVisualPalette.For(AircraftId.Rh68);
+    protected override CockpitThemePalette ResolveUiPalette() =>
+        CockpitThemePalette.Resolve(CockpitThemePreset.Rh68Sparrowhawk);
 
-        obsidianDarkTint = ScaleRgb(palette.Backdrop, 0.35f, 1.0f);
-        busWakeTint = Color.Lerp(palette.Backdrop, palette.Primary, 0.24f);
-        busWakeTint.a = 1.0f;
-        opticalIrisTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.42f);
-        opticalIrisTint.a = IrisMidAlpha;
-        clearPassThroughTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.16f);
-        clearPassThroughTint.a = ClearOutsideAlpha;
+    protected override void OnPaletteReady()
+    {
         rimGlowColor = Color.Lerp(palette.Primary, palette.Ink, 0.50f);
         rimGlowColor.a = 1.0f;
     }
 
-    private void MountBootCanvas()
+    protected override void OnEnsureCustomBlocks()
     {
-        Transform hostTf = centerDisplayRenderer != null ? centerDisplayRenderer.transform : null;
-        if (hostTf == null) return;
-        Canvas canvas = Rh68PanelCanvas.Create(hostTf, "Rh68BootCanvas", 640f, 384f, 0.0055f, cockpitLayer, sortingOrder: 2);
-        if (canvas == null) return;
-        bootCanvas = canvas;
-        var rootRt = (RectTransform)canvas.transform;
-
-        bootEngine = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Rh68, palette, soundCallback: null);
-        if (bootEngine != null)
-        {
-            bootEngine.BindEmissiveRenderers(
-                displays: tacscreenRenderer != null ? new[] { tacscreenRenderer } : null,
-                lamps: null,
-                domeVeil: null);
-            bootEngine.ReleaseDisplayBlocksOnOperational = true;
-            if (aircraft != null && aircraft.speed > 20f && aircraft.Ignition)
-            {
-                bootEngine.SkipToOperational();
-                lastPowered = true;
-                bootProgress = 1f;
-                settled = false;
-            }
-        }
-
-        ladAlertFrame = AvFrame.Add(rootRt, "Rh68AlertFrame", default);
-        ladAlertFrame.Stroke = 1.8f;
-        ladAlertFrame.TacticalCut = 6f;
-        ladAlertFrame.Paint(Color.clear, uiPalette.Hairline.WithAlpha(0.24f));
-        AvLay.Fill(ladAlertFrame.rectTransform, 2f);
-        ladAlert = new AlertPulseDriver(ladAlertFrame, null, in uiPalette);
-
-        ladBrackets = CornerBracketsGraphic.Create(rootRt, "Rh68Brackets", 14f, 1.8f, uiPalette.Accent.WithAlpha(0.55f));
-        AvLay.Fill(ladBrackets.rectTransform, 4f);
-
-        ladGlitch = EmiGlitchOverlay.Create(rootRt, "Rh68BootGlitch", in uiPalette);
-        Rh68PanelCanvas.SetLayerRecursive(canvas.gameObject, cockpitLayer);
-        canvas.enabled = false;
+        if (rimBlock == null) rimBlock = new MaterialPropertyBlock();
     }
 
-    internal void TriggerHitGlitch(float intensity = 0.72f, float duration = 0.36f)
+    protected override void OnStartCustom()
     {
-        if (aircraft == null || !GameManager.IsLocalAircraft(aircraft)) return;
-        if (lastPowered && bootEngine != null)
-        {
-            bootEngine.TriggerFault(Mathf.Clamp01(intensity));
-            faultClearTimer = Mathf.Max(faultClearTimer, Mathf.Max(0.05f, duration));
-            settled = false;
-        }
-        if (ladGlitch != null) ladGlitch.TriggerGlitch(intensity, duration, (uint)(Time.frameCount * 2654435761u));
-    }
-
-    private void Awake()
-    {
-        EnsurePalette();
-        EnsureBlocks();
-        fallbackTimeline = new BootTimeline(AircraftId.Rh68);
-    }
-
-    private void Start()
-    {
-        if (aircraft == null) return;
         drive = aircraft.GetComponent<Rh68Propulsion>();
         damage = aircraft.GetComponent<Rh68Damage>();
         stealth = aircraft.GetComponent<Rh68StealthSystems>();
         bays = aircraft.GetComponent<Rh68WeaponBays>();
-        if (gearLever != null) gearRest = gearLever.localRotation;
         if (evSwitch != null) evRest = evSwitch.localRotation;
         if (cockpitPart != null)
             lastHealthSum = cockpitPart.hitPoints + (damage != null ? damage.NacelleHealth(0) + damage.NacelleHealth(1) : 2f);
-        if (!Application.isBatchMode && !GameManager.IsHeadless && GameManager.IsLocalAircraft(aircraft))
-            MountBootCanvas();
     }
 
-    private void EnsureBlocks()
+    protected override void OnInsideControls(float dt, bool wasInside)
     {
-        if (domeBlock == null) domeBlock = new MaterialPropertyBlock();
-        if (rimBlock == null) rimBlock = new MaterialPropertyBlock();
-        if (dispBlock == null) dispBlock = new MaterialPropertyBlock();
-        if (lampBlock == null) lampBlock = new MaterialPropertyBlock();
+        if (evSwitch == null || drive == null) return;
+        float targetEv = drive.BoostActive ? 1f : (drive.EvActive ? -1f : 0f);
+        evDetent = wasInside ? Mathf.MoveTowards(evDetent, targetEv, dt * 8f) : targetEv;
+        evSwitch.localRotation = evRest * Quaternion.AngleAxis(18f * evDetent, Vector3.right);
     }
 
-    private void LateUpdate()
+    protected override void OnPostVisibility(bool inside)
     {
-        if (aircraft == null) return;
-        float dt = Time.deltaTime;
-        bool inside = canopyIntRenderer != null && canopyIntRenderer.enabled;
-        if (inside)
-        {
-            float reqGear = aircraft.gearState == LandingGear.GearState.LockedRetracted ||
-                            aircraft.gearState == LandingGear.GearState.Retracting ? 1f : 0f;
-            gearTravel = wasInside ? Mathf.MoveTowards(gearTravel, reqGear, dt * 6f) : reqGear;
-            if (gearLever != null)
-                gearLever.localRotation = gearRest * Quaternion.AngleAxis(12f * gearTravel, Vector3.right);
-
-            if (evSwitch != null && drive != null)
-            {
-                float targetEv = drive.BoostActive ? 1f : (drive.EvActive ? -1f : 0f);
-                evDetent = wasInside ? Mathf.MoveTowards(evDetent, targetEv, dt * 8f) : targetEv;
-                evSwitch.localRotation = evRest * Quaternion.AngleAxis(18f * evDetent, Vector3.right);
-            }
-        }
-        if (wasInside && !inside && aircraft.pilots != null)
-        {
-            for (int i = 0; i < aircraft.pilots.Length; i++)
-            {
-                Pilot member = aircraft.pilots[i];
-                if (member != null && !member.ejected &&
-                    (member.transform.IsChildOf(aircraft.transform) ||
-                     (cockpitPart != null && member.transform.IsChildOf(cockpitPart.transform))))
-                    member.TogglePilotVisibility(false);
-            }
-        }
-        wasInside = inside;
-
-        // An open hatch shows the seat from outside, so the pilot must be in it.
         bool showPilot = !inside && bays != null && bays.CockpitHatch01 > 0.05f;
         Pilot seated = aircraft.pilots != null && aircraft.pilots.Length > 0 ? aircraft.pilots[0] : null;
         if (showPilot != pilotShown && pilotRenderers != null && seated != null && !seated.ejected)
@@ -814,45 +561,10 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
             foreach (Renderer r in pilotRenderers)
                 if (r != null) r.enabled = showPilot;
         }
+    }
 
-        if (!GameManager.IsLocalAircraft(aircraft))
-        {
-            if (bootCanvas != null && bootCanvas.enabled) bootCanvas.enabled = false;
-            return;
-        }
-        if (bootCanvas == null && !Application.isBatchMode && !GameManager.IsHeadless)
-            MountBootCanvas();
-
-        bool detached = cockpitPart != null && cockpitPart.IsDetached();
-        bool powered = !aircraft.disabled && aircraft.Ignition && !detached;
-        if (powered != lastPowered)
-        {
-            lastPowered = powered;
-            settled = false;
-            if (!powered) faultClearTimer = 0f;
-            if (bootEngine != null)
-            {
-                if (powered) bootEngine.TriggerBoot(fromCurrentProgress: true);
-                else bootEngine.TriggerShutdown();
-            }
-            else if (fallbackTimeline != null)
-            {
-                if (powered) fallbackTimeline.TriggerBoot(fromCurrentProgress: true);
-                else fallbackTimeline.TriggerShutdown();
-            }
-        }
-
-        if (faultClearTimer > 0f)
-        {
-            faultClearTimer -= dt;
-            if (faultClearTimer <= 0f)
-            {
-                faultClearTimer = 0f;
-                if (bootEngine != null) bootEngine.ClearFault();
-                settled = false;
-            }
-        }
-
+    protected override void PollFaultsAndLasing(bool inside, bool powered)
+    {
         float healthNow = (cockpitPart != null ? cockpitPart.hitPoints : 100f) +
                           (damage != null ? damage.NacelleHealth(0) + damage.NacelleHealth(1) : 2f);
         if (lastHealthSum >= 0f && healthNow < lastHealthSum - 0.01f)
@@ -863,194 +575,36 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
         if (lasing && !lastLasing)
             TriggerHitGlitch(0.30f, 0.20f);
         lastLasing = lasing;
-
-        if (bootCanvas != null)
-        {
-            bool showBootCanvas = inside && (powered || bootProgress > 0.002f);
-            if (bootCanvas.enabled != showBootCanvas) bootCanvas.enabled = showBootCanvas;
-        }
-
-        if (inside && powered)
-        {
-            if (ladAlert != null)
-            {
-                AlertSeverity sev = lasing || (stealth != null && stealth.DircmOverheated) || (drive != null && drive.LimpHomeActive)
-                    ? AlertSeverity.Danger
-                    : ((drive != null && (drive.Phase == Rh68TiltPhase.TiltTransition || drive.BoostActive)) ||
-                       (aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting)
-                       ? AlertSeverity.Caution : AlertSeverity.Nominal);
-                ladAlert.SetSeverity(sev);
-                ladAlert.Step(dt);
-            }
-            if (ladGlitch != null) ladGlitch.Step(dt);
-        }
-
-        float health01 = cockpitPart != null ? Mathf.Clamp01(cockpitPart.hitPoints / 100f) : 1f;
-        var telemetry = new BootTelemetry(powered: powered, damaged: detached, health01: health01, reducedMotion: AvMotion.ReducedMotion);
-        BootFrameState frame;
-        if (bootEngine != null)
-        {
-            bootEngine.Tick(dt, in telemetry);
-            frame = bootEngine.CurrentState;
-        }
-        else
-        {
-            fallbackTimeline.Step(dt, telemetry);
-            frame = fallbackTimeline.Current;
-        }
-
-        float prevProgress = bootProgress;
-        bootProgress = frame.IsDark ? 0f : (frame.IsOperational ? 1f : frame.NormalizedProgress);
-        bool progressMoved = Mathf.Abs(bootProgress - prevProgress) > 0.0005f;
-
-        if (settled && !progressMoved && (!powered || !inside)) return;
-        float gain = Mathf.Lerp(0.44f, 1f, Rh68CockpitNightLights.Daylight());
-        if (settled && !progressMoved && Mathf.Abs(gain - panelGain) < 0.005f) return;
-        panelGain = gain;
-        settled = (powered && frame.IsOperational) || (!powered && frame.IsDark);
-
-        ApplyBootState(bootProgress, in frame);
     }
 
-    private void ApplyBootState(float t, in BootFrameState frame)
+    protected override AlertSeverity EvaluateAlertSeverity()
     {
-        EnsureBlocks();
+        bool lasing = stealth != null && stealth.DircmLasing;
+        if (lasing || (stealth != null && stealth.DircmOverheated) || (drive != null && drive.LimpHomeActive))
+            return AlertSeverity.Danger;
+        if ((drive != null && (drive.Phase == Rh68TiltPhase.TiltTransition || drive.BoostActive)) ||
+            aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting)
+            return AlertSeverity.Caution;
+        return AlertSeverity.Nominal;
+    }
 
-        if (canopyIntRenderer != null)
-        {
-            Color tint;
-            if (t <= 0.28f)
-            {
-                float wake = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.04f, 0.28f, t));
-                tint = Color.Lerp(obsidianDarkTint, busWakeTint, wake);
-                tint.a = 1.0f;
-            }
-            else if (t <= 0.72f)
-            {
-                float iris = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.72f, t));
-                tint = Color.Lerp(busWakeTint, opticalIrisTint, iris);
-                tint.a = Mathf.Lerp(1.0f, IrisMidAlpha, iris);
-            }
-            else
-            {
-                float clear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 1.00f, t));
-                tint = Color.Lerp(opticalIrisTint, clearPassThroughTint, clear);
-                tint.a = Mathf.Lerp(IrisMidAlpha, ClearOutsideAlpha, clear);
-            }
-            float flick = frame.Phase == BootPhase.Faulted ? frame.ScreenFlicker : 1f;
-            domeBlock.SetColor(ShaderIds.BaseColor, ScaleRgb(tint, flick, tint.a));
-            canopyIntRenderer.SetPropertyBlock(domeBlock);
-        }
-
+    protected override void ApplyCustomBootEmissives(float t, in BootFrameState frame)
+    {
         if (glowRimRenderer != null)
         {
-            float pulse;
-            if (t < 0.04f) pulse = 0f;
-            else if (t < 0.24f) pulse = Mathf.SmoothStep(0f, 2.4f, Mathf.InverseLerp(0.04f, 0.24f, t));
-            else if (t < 0.78f) pulse = Mathf.Lerp(2.4f, 1.15f, Mathf.InverseLerp(0.24f, 0.78f, t));
-            else pulse = Mathf.Lerp(1.15f, 0.90f, Mathf.InverseLerp(0.78f, 1.00f, t));
-
-            rimBlock.SetColor(ShaderIds.EmissionColor, ScaleRgb(rimGlowColor, pulse * panelGain, 1f));
+            float pulse = t < 0.04f ? 0f
+                : t < 0.24f ? Mathf.SmoothStep(0f, 2.4f, Mathf.InverseLerp(0.04f, 0.24f, t))
+                : t < 0.78f ? Mathf.Lerp(2.4f, 1.15f, Mathf.InverseLerp(0.24f, 0.78f, t))
+                : Mathf.Lerp(1.15f, 0.90f, Mathf.InverseLerp(0.78f, 1.00f, t));
+            rimBlock.SetColor(ShaderIds.EmissionColor, ScaleRgb(rimGlowColor, pulse * PanelGain, 1f));
             glowRimRenderer.SetPropertyBlock(rimBlock);
         }
-
-        // Release Tacscreen PropertyBlock explicitly when operational so native TacScreen.Update drives full brightness.
-        if (tacscreenRenderer != null && frame.IsOperational)
-            tacscreenRenderer.SetPropertyBlock(null);
 
         SetEmissiveBrightness(centerDisplayRenderer, dispBlock, Mathf.InverseLerp(0.22f, 0.56f, t), DisplayNominalEmission);
         SetEmissiveBrightness(sidePanelL, dispBlock, Mathf.InverseLerp(0.30f, 0.64f, t), DisplayNominalEmission);
         SetEmissiveBrightness(sidePanelR, dispBlock, Mathf.InverseLerp(0.38f, 0.72f, t), DisplayNominalEmission);
         SetEmissiveBrightness(gaugesRenderer, dispBlock, Mathf.InverseLerp(0.28f, 0.70f, t), DisplayNominalEmission);
         SetEmissiveBrightness(lampsRenderer, lampBlock, Mathf.InverseLerp(0.10f, 0.52f, t), LampsNominalEmission);
-    }
-
-    private void SetEmissiveBrightness(Renderer r, MaterialPropertyBlock block, float level, float nominalIntensity)
-    {
-        if (r == null || block == null) return;
-        float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(level)) * nominalIntensity * panelGain;
-        block.SetColor(ShaderIds.EmissionColor, ScaleRgb(Color.white, e, 1f));
-        r.SetPropertyBlock(block);
-    }
-
-    private static Color ScaleRgb(Color c, float mul, float alpha)
-    {
-        c.r *= mul;
-        c.g *= mul;
-        c.b *= mul;
-        c.a = Mathf.Clamp01(alpha);
-        return c;
-    }
-}
-
-internal static class Rh68PanelCanvas
-{
-    internal static Canvas Create(Transform anchor, string name, float canvasW, float canvasH, float standOffM, int layer, int sortingOrder)
-    {
-        if (anchor == null) return null;
-        Quaternion orientation = Quaternion.identity;
-        Vector3 localCenter = Vector3.zero;
-        float panelW = 0.28f;
-        float panelH = 0.18f;
-
-        if (anchor.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
-        {
-            Vector3[] normals = filter.sharedMesh.normals;
-            Vector3[] verts = filter.sharedMesh.vertices;
-            if (normals != null && normals.Length > 0 && verts != null && verts.Length > 0)
-            {
-                Vector3 faceNormal = Vector3.zero;
-                for (int i = 0; i < normals.Length; i++)
-                {
-                    if (normals[i].z < -0.15f) faceNormal += normals[i];
-                }
-                if (faceNormal.sqrMagnitude < 1e-4f) faceNormal = normals[0];
-                if (faceNormal.sqrMagnitude < 1e-4f) faceNormal = Vector3.back;
-                orientation = Quaternion.LookRotation(-faceNormal.normalized, Vector3.up);
-                Quaternion inv = Quaternion.Inverse(orientation);
-                Vector3 first = inv * verts[0];
-                float minX = first.x, maxX = first.x, minY = first.y, maxY = first.y, minZ = first.z;
-                for (int i = 0; i < verts.Length; i++)
-                {
-                    Vector3 p = inv * verts[i];
-                    if (p.x < minX) minX = p.x;
-                    if (p.x > maxX) maxX = p.x;
-                    if (p.y < minY) minY = p.y;
-                    if (p.y > maxY) maxY = p.y;
-                    if (p.z < minZ) minZ = p.z;
-                }
-                localCenter = orientation * new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, minZ - standOffM);
-                panelW = Mathf.Max(0.06f, maxX - minX);
-                panelH = Mathf.Max(0.06f, maxY - minY);
-            }
-        }
-        else
-        {
-            localCenter = orientation * (Vector3.back * standOffM);
-        }
-
-        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
-        go.layer = layer;
-        var rt = (RectTransform)go.transform;
-        rt.SetParent(anchor, false);
-        rt.SetLocalPositionAndRotation(localCenter, orientation);
-        rt.sizeDelta = new Vector2(canvasW, canvasH);
-        rt.localScale = new Vector3(panelW / canvasW, panelH / canvasH, 1f);
-
-        Canvas canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.pixelPerfect = false;
-        canvas.sortingOrder = sortingOrder;
-        return canvas;
-    }
-
-    internal static void SetLayerRecursive(GameObject root, int layer)
-    {
-        if (root == null) return;
-        root.layer = layer;
-        Transform t = root.transform;
-        for (int i = 0; i < t.childCount; i++)
-            SetLayerRecursive(t.GetChild(i).gameObject, layer);
     }
 }
 
@@ -1205,7 +759,7 @@ internal sealed class Rh68Synoptics : MonoBehaviour
 
     private void BuildCenterDisplay(in CockpitThemeSpec spec)
     {
-        centerCanvas = Rh68PanelCanvas.Create(centerAnchor, "Rh68CenterSynCanvas", CenterW, CenterH, 0.0040f, cockpitLayer, sortingOrder: 0);
+        centerCanvas = AircraftCockpitUiKit.CreatePanelCanvas(centerAnchor, "Rh68CenterSynCanvas", CenterW, CenterH, 0.0040f, cockpitLayer, sortingOrder: 0);
         if (centerCanvas == null) return;
         var rootRt = (RectTransform)centerCanvas.transform;
 
@@ -1225,7 +779,7 @@ internal sealed class Rh68Synoptics : MonoBehaviour
 
         // Left Card: Mode Pill + AnimatedArcGauge Tilt Dial + OSTR RPM Ribbon
         AvFrame leftCard = MakeCard(content, "OstrCard", 0f, 0f, leftW, ch);
-        modePillBg = MakePill(leftCard.rectTransform, "ModePill", 10f, 8f, leftW - 20f, 32f, palette.Primary, out modePillText, "AUTO · HOVER", OledGlass);
+        modePillBg = AircraftCockpitUiKit.MakePill(leftCard.rectTransform, "ModePill", 10f, 8f, leftW - 20f, 32f, palette.Primary, out modePillText, "AUTO · HOVER", OledGlass, textPad: 4f);
 
         float arcSize = Mathf.Min(leftW - 36f, ch - 118f);
         float arcX = (leftW - arcSize) * 0.5f;
@@ -1288,13 +842,13 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         noeStatusText = MakeStatusChip(rightCard.rectTransform, "NoeChip", pad + chipW + chipGap, chipY, chipW, chipH, "NOE OFF", palette.Dim);
         canopyStatusText = MakeStatusChip(rightCard.rectTransform, "CanopyChip", pad + (chipW + chipGap) * 2f, chipY, chipW, chipH, "CANOPY SEAL", palette.Ready);
 
-        Rh68PanelCanvas.SetLayerRecursive(centerCanvas.gameObject, cockpitLayer);
+        AircraftCockpitUiKit.SetLayerRecursive(centerCanvas.gameObject, cockpitLayer);
         centerCanvas.enabled = false;
     }
 
     private void BuildPortEvDisplay(in CockpitThemeSpec spec)
     {
-        portCanvas = Rh68PanelCanvas.Create(portAnchor, "Rh68PortEvCanvas", SideW, SideH, 0.0042f, cockpitLayer, sortingOrder: 0);
+        portCanvas = AircraftCockpitUiKit.CreatePanelCanvas(portAnchor, "Rh68PortEvCanvas", SideW, SideH, 0.0042f, cockpitLayer, sortingOrder: 0);
         if (portCanvas == null) return;
         var rootRt = (RectTransform)portCanvas.transform;
 
@@ -1313,7 +867,7 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         AvFrame mainCard = MakeCard(content, "EvMainCard", 0f, 0f, cw, ch - 78f);
         float innerW = cw - pad * 2f;
 
-        drivePillBg = MakePill(mainCard.rectTransform, "DrivePill", pad, 8f, innerW, 30f, palette.Ready, out drivePillText, "HYBRID GEN", OledGlass);
+        drivePillBg = AircraftCockpitUiKit.MakePill(mainCard.rectTransform, "DrivePill", pad, 8f, innerW, 30f, palette.Ready, out drivePillText, "HYBRID GEN", OledGlass, textPad: 4f);
 
         TextMeshProUGUI socLbl = AircraftCockpitUiKit.MakeLabel(mainCard.rectTransform, "SocLbl", AvTextRole.Micro, "HV BATTERY SOC / EV ENDURANCE", palette.Dim);
         AvLay.Place(socLbl.rectTransform, pad, 44f, innerW * 0.62f, 16f);
@@ -1349,13 +903,13 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         audValText = MakeStatCell(content, "AudCell", (qW + gap) * 2f, botY, qW, 70f, "ACOUSTIC", "38%");
         batFlowValText = MakeStatCell(content, "FlowCell", (qW + gap) * 3f, botY, qW, 70f, "BAT BUS", "0 KW");
 
-        Rh68PanelCanvas.SetLayerRecursive(portCanvas.gameObject, cockpitLayer);
+        AircraftCockpitUiKit.SetLayerRecursive(portCanvas.gameObject, cockpitLayer);
         portCanvas.enabled = false;
     }
 
     private void BuildStbdArsenalDisplay(in CockpitThemeSpec spec)
     {
-        stbdCanvas = Rh68PanelCanvas.Create(stbdAnchor, "Rh68StbdArsenalCanvas", SideW, SideH, 0.0042f, cockpitLayer, sortingOrder: 0);
+        stbdCanvas = AircraftCockpitUiKit.CreatePanelCanvas(stbdAnchor, "Rh68StbdArsenalCanvas", SideW, SideH, 0.0042f, cockpitLayer, sortingOrder: 0);
         if (stbdCanvas == null) return;
         var rootRt = (RectTransform)stbdCanvas.transform;
 
@@ -1369,8 +923,6 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         RectTransform content = stbdShell.Content;
         float cw = stbdShell.Layout.Content.W;
         float ch = stbdShell.Layout.Content.H;
-        // Shift inner columns leftward and slightly upward so RCS, DIRCM, all 5 zone bay indicators,
-        // and ordnance counters stay completely clear of the native white aircraft damage silhouette at bottom-right.
         float safeW = Mathf.Floor(cw * 0.675f);
         RectTransform hdr = stbdShell.Header;
         if (hdr != null)
@@ -1390,7 +942,6 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         float rcsW = Mathf.Floor(safeW * 0.51f);
         float ewW = safeW - rcsW - gap;
 
-        // Top Row: Live RCS Card (left) + DIRCM & CCA Card (right), tucked cleanly inside safeW
         float topH = 72f;
         AvFrame rcsCard = MakeCard(content, "RcsCard", 0f, 0f, rcsW, topH);
         TextMeshProUGUI rcsLbl = AircraftCockpitUiKit.MakeLabel(rcsCard.rectTransform, "RcsLbl", AvTextRole.Micro, "LIVE RCS (M²)", palette.Primary);
@@ -1423,7 +974,6 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         AvText.Fit(ccaValText, false);
         AvLay.Place(ccaValText.rectTransform, 7f, 46f, ewW - 14f, 20f);
 
-        // Middle Card: 5-Zone Shuriken Arsenal Matrix (4 Internal Concealed Bays + External Stub Wings)
         float midY = topH + gap;
         float midH = 72f;
         AvFrame bayCard = MakeCard(content, "ZoneCard", 0f, midY, safeW, midH);
@@ -1458,7 +1008,6 @@ internal sealed class Rh68Synoptics : MonoBehaviour
             zoneBars[i] = bar;
         }
 
-        // Bottom Row: Chin Cannon + Total Ordnance Strip, raised cleanly above the lower-right silhouette zone
         float botY = midY + midH + gap;
         float botH = Mathf.Min(56f, Mathf.Max(42f, ch - botY - 18f));
         float gunW = Mathf.Floor(safeW * 0.56f);
@@ -1470,7 +1019,7 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         AvText.Size(totalOrdText, 16f);
         AvText.Fit(totalOrdText, false);
 
-        Rh68PanelCanvas.SetLayerRecursive(stbdCanvas.gameObject, cockpitLayer);
+        AircraftCockpitUiKit.SetLayerRecursive(stbdCanvas.gameObject, cockpitLayer);
         stbdCanvas.enabled = false;
     }
 
@@ -1482,16 +1031,6 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         card.Paint(palette.Surface, palette.Hairline.WithAlpha(0.75f));
         AvLay.Place(card.rectTransform, x, y, w, h);
         return card;
-    }
-
-    private static Image MakePill(RectTransform parent, string name, float x, float y, float w, float h, Color fill, out TextMeshProUGUI label, string text, Color textColor)
-    {
-        Image bg = AvLay.Solid(parent, name, fill);
-        AvLay.Place(bg.rectTransform, x, y, w, h);
-        label = AircraftCockpitUiKit.MakeLabel(bg.rectTransform, "Text", AvTextRole.DataStrong, text, textColor, TextAlignmentOptions.Center);
-        AvText.Fit(label, false);
-        AvLay.Fill(label.rectTransform, 4f);
-        return bg;
     }
 
     private TextMeshProUGUI MakeHeroTelemetryTile(
@@ -1533,23 +1072,11 @@ internal sealed class Rh68Synoptics : MonoBehaviour
         return val;
     }
 
-    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial)
-    {
-        AvFrame cell = AvFrame.Add(parent, name, default);
-        cell.TacticalCut = 4f;
-        cell.Stroke = 1f;
-        cell.Paint(OledGlass, palette.Hairline.WithAlpha(0.65f));
-        AvLay.Place(cell.rectTransform, x, y, w, h);
-
-        TextMeshProUGUI lbl = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Lbl", AvTextRole.Micro, title, palette.Dim);
-        AvText.Fit(lbl, false);
-        AvLay.Place(lbl.rectTransform, 6f, 4f, w - 12f, 15f);
-
-        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Val", AvTextRole.DataStrong, initial, palette.Ink);
-        AvText.Fit(val, false);
-        AvLay.Place(val.rectTransform, 6f, 20f, w - 12f, Mathf.Max(18f, h - 24f));
-        return val;
-    }
+    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial) =>
+        AircraftCockpitUiKit.MakeStatCell(
+            parent, name, x, y, w, h, title, initial,
+            OledGlass, palette.Hairline.WithAlpha(0.65f), palette.Dim, palette.Ink,
+            padX: 6f, stretchValue: true);
 
     private void SetCanvasesVisible(bool showCenter, bool showSides)
     {
@@ -1841,7 +1368,6 @@ internal static class Rh68StatusDisplay
             ? aircraft.weaponManager.hardpointSets.Length : 0;
         if (count <= 0) return;
 
-        // Clean tactical layout for up to 12 stations (0 Chin, 1-4 Flank Bays, 5-6 Belly Trapeze, 7 Nose VLS, 8-11 Shuriken Stubs)
         Vector2[] positions = count >= 8
             ? new[]
             {
@@ -1868,93 +1394,14 @@ internal static class Rh68StatusDisplay
                 new Vector2(0f, 30f),
             };
 
-        PylonIndicator.PylonElementSet[] oldSets = indicator.pylonElementSets;
-        Image markerStyle = null;
-        for (int i = oldSets.Length - 1; i >= 0; i--)
-        {
-            if (oldSets[i] != null && oldSets[i].pylonImages != null && oldSets[i].pylonImages.Length > 0 && oldSets[i].pylonImages[0] != null)
-            {
-                markerStyle = oldSets[i].pylonImages[0];
-                break;
-            }
-        }
-
-        var kept = new PylonIndicator.PylonElementSet[count];
-        for (int i = 0; i < count; i++)
-        {
-            PylonIndicator.PylonElementSet set = i < oldSets.Length
-                ? oldSets[i]
-                : AircraftCockpitUiKit.NewStationMarker(profile, markerStyle, "Rh68Station" + (i + 1));
-            kept[i] = set;
-            Vector2 pos = i < positions.Length ? positions[i] : new Vector2(0f, -26f);
-            Image[] imgs = set.pylonImages;
-            if (imgs != null)
-            {
-                for (int m = 0; m < imgs.Length; m++)
-                {
-                    if (imgs[m] == null) continue;
-                    imgs[m].rectTransform.anchoredPosition = pos;
-                    imgs[m].rectTransform.sizeDelta = new Vector2(8.5f, 7.5f);
-                }
-            }
-        }
-        for (int i = count; i < oldSets.Length; i++)
-        {
-            if (oldSets[i] == null) continue;
-            Image[] imgs = oldSets[i].pylonImages;
-            if (imgs != null)
-                for (int m = 0; m < imgs.Length; m++)
-                    if (imgs[m] != null) imgs[m].gameObject.SetActive(false);
-            TextMeshProUGUI[] txts = oldSets[i].pylonTexts;
-            if (txts != null)
-                for (int m = 0; m < txts.Length; m++)
-                    if (txts[m] != null) txts[m].gameObject.SetActive(false);
-        }
-        indicator.pylonElementSets = kept;
+        AircraftCockpitUiKit.RefitPylonPositions(
+            indicator, profile, count, positions,
+            new Vector2(8.5f, 7.5f), new Vector2(0f, -26f), "Rh68Station");
     }
 
-    internal static void RefitMapAndStatus(Aircraft aircraft, AircraftParameters parameters)
-    {
-        if (aircraft == null) return;
-        Sprite mapIcon = LoadMapIcon();
-        if (mapIcon != null && ((Unit)aircraft).definition != null)
-        {
-            ((Unit)aircraft).definition.mapIcon = mapIcon;
-            ((Unit)aircraft).definition.mapOrient = true;
-        }
-        if (parameters != null && parameters.StatusDisplay != null && parameters.StatusDisplay.name != "BS_RH68_StatusDisplay")
-        {
-            GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
-            prefab.name = "BS_RH68_StatusDisplay";
-            StatusDisplay status = prefab.GetComponent<StatusDisplay>();
-            if (status != null)
-            {
-                Sprite diagram = LoadStoresProfile();
-                Image background = status.aircraftBackground;
-                if (background != null && diagram != null)
-                {
-                    background.sprite = diagram;
-                    background.type = Image.Type.Simple;
-                    background.preserveAspect = true;
-                    background.raycastTarget = false;
-                    background.color = Color.white;
-                }
-                List<PartStatusDisplay> oldParts = status.statusDisplays;
-                if (oldParts != null)
-                {
-                    var seen = new HashSet<Image>();
-                    for (int i = 0; i < oldParts.Count; i++)
-                    {
-                        Image img = oldParts[i] != null ? oldParts[i].partImage : null;
-                        if (img == null || img == background || !seen.Add(img)) continue;
-                        Object.DestroyImmediate(img.gameObject);
-                    }
-                    status.statusDisplays = new List<PartStatusDisplay>();
-                }
-            }
-            parameters.StatusDisplay = prefab;
-        }
-    }
+    internal static void RefitMapAndStatus(Aircraft aircraft, AircraftParameters parameters) =>
+        AircraftCockpitUiKit.RefitMapAndStatusDisplay(
+            aircraft, parameters, LoadMapIcon(), LoadStoresProfile(), "BS_RH68_StatusDisplay");
 
     internal static Sprite LoadMapIcon()
     {
@@ -1973,14 +1420,12 @@ internal static class Rh68StatusDisplay
     }
 }
 
-internal sealed class Rh68TacticalVector : MonoBehaviour
+internal sealed class Rh68TacticalVector : AirframeTacticalVectorBase
 {
-    [SerializeField] private TextMeshProUGUI label;
     private Rh68Propulsion propulsion;
     private Rh68FlightRequestMode shownMode = (Rh68FlightRequestMode)255;
     private int shownTilt = -1;
     private bool shownEv;
-    private string caption;
 
     internal static Rh68TacticalVector Attach(NozzleGauge gauge)
     {
@@ -1990,12 +1435,12 @@ internal sealed class Rh68TacticalVector : MonoBehaviour
         return tv;
     }
 
-    internal void Bind(Aircraft aircraft) =>
+    internal override void Bind(Aircraft aircraft) =>
         propulsion = aircraft != null ? aircraft.GetComponent<Rh68Propulsion>() : null;
 
-    internal void RefreshCaption()
+    protected override bool TryBuildCaption(ref string cachedCaption)
     {
-        if (propulsion == null || label == null || !label.isActiveAndEnabled) return;
+        if (propulsion == null) return false;
         Rh68FlightRequestMode mode = propulsion.RequestMode;
         int tilt = Mathf.RoundToInt(propulsion.TiltDeg);
         bool ev = propulsion.EvActive;
@@ -2004,8 +1449,8 @@ internal sealed class Rh68TacticalVector : MonoBehaviour
             shownMode = mode;
             shownTilt = tilt;
             shownEv = ev;
-            caption = (ev ? "EV " : Rh68Propulsion.FlightModeLabel(mode) + " ") + tilt + "°";
+            cachedCaption = (ev ? "EV " : Rh68Propulsion.FlightModeLabel(mode) + " ") + tilt + "°";
         }
-        if (label.text != caption) label.text = caption;
+        return true;
     }
 }

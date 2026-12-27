@@ -254,6 +254,24 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         DroneRoster.Clear();
     }
 
+    internal static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null || !peer.TryGetPlayer(out Player player) || player == null) return;
+        ulong playerId = DroneRoster.PlayerId(player);
+        if (instance != null && playerId != 0ul)
+        {
+            instance.throttle.Remove(playerId);
+            instance.inputThrottle.Remove(playerId);
+        }
+        Aircraft ac = player.Aircraft;
+        if (ac != null)
+        {
+            uint acId = ac.persistentID.Id;
+            SkywellNet.EvictAircraft(acId);
+            LanceNet.EvictAircraft(acId);
+        }
+    }
+
     public void Strike()
     {
         if (!LocalTarget(out Aircraft aircraft, out Unit target) || !SendOrder(aircraft, DroneAction.Strike, target)) return;
@@ -663,6 +681,12 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         SkywellFuel.ResetForScene();
     }
 
+    internal static void EvictAircraft(uint aircraftId)
+    {
+        if (instance != null && aircraftId != 0u)
+            instance.throttle.RemovePrefix(aircraftId, 8);
+    }
+
     public static void RequestToggle(Aircraft tanker)
     {
         if (GameAccess.IsServer()) SkywellService.Toggle(tanker);
@@ -880,6 +904,12 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
     {
         throttle.Clear();
         nextCue = 0f;
+    }
+
+    internal static void EvictAircraft(uint aircraftId)
+    {
+        if (instance != null && aircraftId != 0u)
+            instance.throttle.RemovePrefix(aircraftId, 10);
     }
 
     private void Update()

@@ -1,7 +1,6 @@
-using System.Collections;
+using System;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fire;
@@ -35,14 +34,10 @@ internal static class FireNet
     internal static void Register(ModuleContext ctx, FireAndDestructionSettings settings)
     {
         fire = settings;
+        ctx.OnTeardown(() => fire = null);
         ctx.AddNetMessage<FireIgnitedMessage>(WriteFire, ReadFire, onClient: ReceiveFire);
         ctx.AddNetMessage<RuinCreatedMessage>(WriteRuin, ReadRuin, onClient: ReceiveRuin);
-        NetHub hub = ctx.Net;
-        if (hub != null)
-        {
-            hub.ClientAuthenticated += OnServerAuthenticated;
-            ctx.OnTeardown(() => { hub.ClientAuthenticated -= OnServerAuthenticated; fire = null; });
-        }
+        ctx.BindPeerAuth(OnServerAuthenticated);
     }
 
     public static void BroadcastFire(
@@ -74,19 +69,8 @@ internal static class FireNet
 
     private static void OnServerAuthenticated(INetworkPlayer player)
     {
-        if (!GameAccess.IsServer() || player == null || WorldFireService.Active == null) return;
-        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = network != null ? network.Client : null;
-        if (client != null && ReferenceEquals(player, client.Player)) return;
-        WorldFireService.Active.StartCoroutine(SendLateJoinSnapshot(player));
-    }
-
-    private static IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
-    {
-        yield return new WaitForSecondsRealtime(3f);
-        SendSnapshot(player);
-        yield return new WaitForSecondsRealtime(6f);
-        SendSnapshot(player);
+        if (!GameAccess.IsServer() || player == null || NetHub.Live == null) return;
+        NetHub.Live.ScheduleJoinReplay(player, SendSnapshot, 3f, 9f);
     }
 
     private static void SendSnapshot(INetworkPlayer player)
@@ -98,36 +82,52 @@ internal static class FireNet
 
     private static void ReceiveFire(INetworkPlayer player, FireIgnitedMessage message)
     {
-        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("fire-and-destruction")) return;
+        if (GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(player) ||
+            !MissionProfile.AllowsModule("fire-and-destruction")) return;
         if (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
             !float.IsFinite(message.RemainingLifetime) || message.RemainingLifetime <= 0f ||
             !float.IsFinite(message.ClusterScale) || message.ClusterScale <= 0f)
             return;
-        if (fire != null && FireVisualsManager.Active != null)
+        try
         {
-            float maxLife = Mathf.Max(1f, fire.FireLifetime * 2f);
-            float lifetime = Mathf.Min(message.RemainingLifetime, maxLife);
-            float scale = Mathf.Clamp(message.ClusterScale, 0.25f, 10f);
-            FireVisualsManager.Active.ShowFire(new GlobalPosition(message.X, message.Y, message.Z),
-                lifetime, fire.FireLifetime, message.Forest, scale);
+            if (fire != null && FireVisualsManager.Active != null)
+            {
+                float maxLife = Mathf.Max(1f, fire.FireLifetime * 2f);
+                float lifetime = Mathf.Min(message.RemainingLifetime, maxLife);
+                float scale = Mathf.Clamp(message.ClusterScale, 0.25f, 10f);
+                FireVisualsManager.Active.ShowFire(new GlobalPosition(message.X, message.Y, message.Z),
+                    lifetime, fire.FireLifetime, message.Forest, scale);
+            }
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report("FireNet.ReceiveFire", ex);
         }
     }
 
     private static void ReceiveRuin(INetworkPlayer player, RuinCreatedMessage message)
     {
-        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("fire-and-destruction")) return;
+        if (GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(player) ||
+            !MissionProfile.AllowsModule("fire-and-destruction")) return;
         if (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
             !float.IsFinite(message.HalfX) || !float.IsFinite(message.HalfZ) ||
             message.HalfX <= 0f || message.HalfZ <= 0f ||
             !float.IsFinite(message.AgeSeconds) || message.AgeSeconds < 0f)
             return;
-        if (FireVisualsManager.Active != null)
+        try
         {
-            float halfX = Mathf.Clamp(message.HalfX, 1f, 64f);
-            float halfZ = Mathf.Clamp(message.HalfZ, 1f, 64f);
-            float age = Mathf.Clamp(message.AgeSeconds, 0f, 7200f);
-            FireVisualsManager.Active.ShowRuin(new GlobalPosition(message.X, message.Y, message.Z),
-                new Vector2(halfX, halfZ), age);
+            if (FireVisualsManager.Active != null)
+            {
+                float halfX = Mathf.Clamp(message.HalfX, 1f, 64f);
+                float halfZ = Mathf.Clamp(message.HalfZ, 1f, 64f);
+                float age = Mathf.Clamp(message.AgeSeconds, 0f, 7200f);
+                FireVisualsManager.Active.ShowRuin(new GlobalPosition(message.X, message.Y, message.Z),
+                    new Vector2(halfX, halfZ), age);
+            }
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report("FireNet.ReceiveRuin", ex);
         }
     }
 

@@ -37,7 +37,7 @@ internal static class MfdBezel
         screens = null;
         slot = -1;
         left = preferLeft;
-        if (mfd == null || !GameAccess.MfdAvailable) return false;
+        if (mfd == null) return false;
 
         List<Button> leftButtons = GameAccess.GetLeftMfdButtons(mfd);
         List<Button> rightButtons = GameAccess.GetRightMfdButtons(mfd);
@@ -194,7 +194,7 @@ internal static class MfdScreenHost
         screens = null;
         slot = -1;
         left = preferLeft;
-        if (string.IsNullOrEmpty(id) || mfd == null || !GameAccess.MfdAvailable) return false;
+        if (string.IsNullOrEmpty(id) || mfd == null) return false;
         if (hosted.ContainsKey(id)) return false;
 
         List<Button> column = preferLeft
@@ -332,7 +332,7 @@ internal sealed class MfdPanelInstaller
     public bool Tick()
     {
         if (Failed) return false;
-        if (Application.isBatchMode || !GameAccess.MfdAvailable) { Failed = true; return false; }
+        if (Application.isBatchMode) { Failed = true; return false; }
         if (Screen != null) return true;
         if (Time.unscaledTime < nextAttempt) return false;
         nextAttempt = Time.unscaledTime + 1f;

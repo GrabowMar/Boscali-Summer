@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -45,7 +44,19 @@ internal static class GigaflyArsenal
 
         WeaponManager manager = aircraft.weaponManager;
         Transform root = aircraft.transform;
-        Hardpoint first = manager.hardpointSets.SelectMany(s => s.hardpoints).FirstOrDefault();
+        Hardpoint first = null;
+        if (manager.hardpointSets != null)
+        {
+            for (int i = 0; i < manager.hardpointSets.Length && first == null; i++)
+            {
+                HardpointSet set = manager.hardpointSets[i];
+                if (set == null || set.hardpoints == null) continue;
+                for (int j = 0; j < set.hardpoints.Count; j++)
+                {
+                    if (set.hardpoints[j] != null) { first = set.hardpoints[j]; break; }
+                }
+            }
+        }
         UnitPart body = first != null && first.part != null ? first.part : aircraft.GetComponentInChildren<UnitPart>(true);
         Vector3 fallback = first != null ? first.transform.position : root.position;
         Vector3 At(string node) => art.TryGetValue(node, out Transform t) ? t.position : fallback;
@@ -378,10 +389,10 @@ internal static class GigaflyArsenal
     // At z = +1.02 each 1.40 m SoyBottle sits cleanly inside its 0.18 m bore with its cap peeking 12 cm proud and rail-launches forward.
     private static void AlignCanisterTubes(Transform mountRoot, MountedMissile[] cells)
     {
-        var railDirField = GameRefs.AircraftRefs.MountedMissileRailDirection;
-        var railLenField = GameRefs.AircraftRefs.MountedMissileRailLength;
-        var railSpdField = GameRefs.AircraftRefs.MountedMissileRailSpeed;
-        var railDlyField = GameRefs.AircraftRefs.MountedMissileRailDelay;
+        var railDirRef = GameRefs.AircraftRefs.MountedMissileRailDirectionRef;
+        var railLenRef = GameRefs.AircraftRefs.MountedMissileRailLengthRef;
+        var railSpdRef = GameRefs.AircraftRefs.MountedMissileRailSpeedRef;
+        var railDlyRef = GameRefs.AircraftRefs.MountedMissileRailDelayRef;
         for (int i = 0; i < cells.Length; i++)
         {
             MountedMissile cell = cells[i];
@@ -389,10 +400,10 @@ internal static class GigaflyArsenal
             Vector3 slot = CanisterTubeSlots[i % CanisterTubeSlots.Length];
             t.position = mountRoot.TransformPoint(slot);
             t.rotation = mountRoot.rotation;
-            railDirField?.SetValue(cell, MountedMissile.RailDirection.Forward);
-            railLenField?.SetValue(cell, 1.25f);
-            railSpdField?.SetValue(cell, 32f);
-            railDlyField?.SetValue(cell, 0f);
+            if (railDirRef != null) railDirRef(cell) = MountedMissile.RailDirection.Forward;
+            if (railLenRef != null) railLenRef(cell) = 1.25f;
+            if (railSpdRef != null) railSpdRef(cell) = 32f;
+            if (railDlyRef != null) railDlyRef(cell) = 0f;
         }
     }
 
@@ -455,17 +466,6 @@ internal static class GigaflyArsenal
         definition.LookupIndex = index;
     }
 
-    internal static void DropIndex(Encyclopedia encyclopedia, INetworkDefinition definition)
-    {
-        int index = encyclopedia.IndexLookup.IndexOf(definition);
-        if (index >= 0)
-        {
-            if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-            else encyclopedia.IndexLookup[index] = null;
-        }
-        definition.LookupIndex = null;
-    }
-
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (ak != null) encyclopedia.weaponMounts.Remove(ak);
@@ -484,14 +484,14 @@ internal static class GigaflyArsenal
                 catalog.weaponMounts.Remove(mount);
                 if (Encyclopedia.WeaponLookup != null && Encyclopedia.WeaponLookup.TryGetValue(mount.jsonKey, out WeaponMount current) && current == mount)
                     Encyclopedia.WeaponLookup.Remove(mount.jsonKey);
-                DropIndex(catalog, mount);
+                AirframePrefabBank.DropNetworkIndex(catalog, (INetworkDefinition)mount);
             }
             if (round != null)
             {
                 catalog.missiles.Remove(round);
                 if (Encyclopedia.Lookup != null && Encyclopedia.Lookup.TryGetValue(RoundKey, out UnitDefinition unit) && unit == round)
                     Encyclopedia.Lookup.Remove(RoundKey);
-                DropIndex(catalog, round);
+                AirframePrefabBank.DropNetworkIndex(catalog, (INetworkDefinition)round);
             }
         }
         if (registeredWith != null && round != null && round.unitPrefab != null)
@@ -712,7 +712,7 @@ internal sealed class GigaflyRack : MonoBehaviour
         AudioClip clip = SfxClips.Get("gigafly-drop");
         if (clip == null || SoundManager.i == null || GameManager.IsHeadless) return;
         AudioSource audio = gameObject.AddComponent<AudioSource>();
-        audio.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(audio, AudioMixerKind.Effects);
         audio.clip = clip;
         audio.spatialBlend = 1f;
         audio.dopplerLevel = 0f;

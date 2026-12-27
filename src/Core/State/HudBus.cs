@@ -140,4 +140,10 @@ internal static class HudBus
     {
         pending.Clear();
     }
+
+    public static void ClearBindings()
+    {
+        Unbind();
+        pending.Clear();
+    }
 }

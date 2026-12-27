@@ -15,19 +15,12 @@ internal static class Rh68Visuals
     internal const string BundleResource = "BoscaliSummer.RH68Sparrowhawk.rh68.bundle";
     internal const string InternalsBundle = "BoscaliSummer.RH68Sparrowhawk.internals.bundle";
     private const string PrefabAsset = "BS_RH68Sparrowhawk";
-    private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
 
     private static GameObject bodyPrefab;
     private static bool loaded;
     private static readonly Dictionary<string, Texture2D> bundleTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Material> bundleMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly string[] BundleTextureProperties =
-    {
-        "_BaseMap", "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap",
-        "_Basecolor", "_Normal", "_Metallic", "_AO", "_BasecolorDmg", "_NormalDmg", "_Livery"
-    };
 
     internal static bool HasBundlePrefab
     {
@@ -53,10 +46,7 @@ internal static class Rh68Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        if (string.IsNullOrEmpty(name)) return null;
-        if (bundleTextures.TryGetValue(name, out Texture2D tex) && tex != null) return tex;
-        string stem = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
-        return bundleTextures.TryGetValue(stem, out tex) && tex != null ? tex : null;
+        return AirframeInternals.FindBundleTexture(bundleTextures, name);
     }
 
     internal static Material FindBundleMaterial(string name)
@@ -64,18 +54,6 @@ internal static class Rh68Visuals
         EnsureLoaded();
         if (string.IsNullOrEmpty(name)) return null;
         return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
-    }
-
-    private static void IndexMaterialTextures(Material mat)
-    {
-        if (mat == null) return;
-        for (int i = 0; i < BundleTextureProperties.Length; i++)
-        {
-            string prop = BundleTextureProperties[i];
-            if (!mat.HasTexture(prop)) continue;
-            if (mat.GetTexture(prop) is Texture2D tex && !bundleTextures.ContainsKey(tex.name))
-                bundleTextures[tex.name] = tex;
-        }
     }
 
     private static void EnsureLoaded()
@@ -96,7 +74,7 @@ internal static class Rh68Visuals
             {
                 if (r == null || r.sharedMaterials == null) continue;
                 for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    IndexMaterialTextures(r.sharedMaterials[i]);
+                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
             }
             if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal)) bodyPrefab = go;
         }
@@ -106,7 +84,7 @@ internal static class Rh68Visuals
         {
             if (mat == null) continue;
             AssetStore.UseGameShader(mat);
-            IndexMaterialTextures(mat);
+            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
             if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
         }
 
@@ -164,35 +142,20 @@ internal static class Rh68Visuals
         }
         return nodes;
     }
-
-    internal static Material FindDonorAircraftSkin(Aircraft aircraft)
-    {
-        if (aircraft == null) return null;
-        foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
-        {
-            if (r == null) continue;
-            Material[] mats = r.sharedMaterials;
-            if (mats == null) continue;
-            for (int i = 0; i < mats.Length; i++)
-            {
-                Material m = mats[i];
-                if (m != null && m.shader != null && string.Equals(m.shader.name, NativeSkinShader, StringComparison.Ordinal))
-                    return m;
-            }
-        }
-        return null;
-    }
 }
 
 internal static class Rh68Materials
 {
     private const string SkinMatPrefix = "RH68_Skin";
 
-    private static readonly int BaseColorId = ShaderIds.BaseColor;
-    private static readonly int EmissionColorId = ShaderIds.EmissionColor;
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
-    internal static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
+    private static readonly (string matName, string texName, string outMatName)[] LiveryVariants =
+    {
+        (null, null, "RH68_Skin_Columbian"),
+        ("RH68_Skin_BDF", "RH68_Skin_BDF_Basecolor", "RH68_Skin_BDF"),
+        ("RH68_Skin_PALA", "RH68_Skin_PALA_Basecolor", "RH68_Skin_PALA"),
+        ("RH68_Skin_PALASere", "RH68_Skin_PALASere_Basecolor", "RH68_Skin_PALASere"),
+        ("RH68_Skin_Halyard", "RH68_Skin_Halyard_Basecolor", "RH68_Skin_Halyard"),
+    };
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
@@ -201,12 +164,7 @@ internal static class Rh68Materials
 
     internal static void Release()
     {
-        if (liveryMaterials != null)
-        {
-            for (int i = 0; i < liveryMaterials.Length; i++)
-                if (liveryMaterials[i] != null) Object.Destroy(liveryMaterials[i]);
-            liveryMaterials = null;
-        }
+        AirframeInternals.DestroyMaterials(ref liveryMaterials);
         liveryTextures = null;
         if (fssOpticsMaterial != null) { Object.Destroy(fssOpticsMaterial); fssOpticsMaterial = null; }
         if (chineLedMaterial != null) { Object.Destroy(chineLedMaterial); chineLedMaterial = null; }
@@ -226,34 +184,6 @@ internal static class Rh68Materials
         return liveryTextures != null && idx >= 0 && idx < liveryTextures.Length ? liveryTextures[idx] : null;
     }
 
-    private static int FindSkinSlot(Renderer r)
-    {
-        if (r == null) return -1;
-        Material[] mats = r.sharedMaterials;
-        if (mats == null) return -1;
-        for (int i = 0; i < mats.Length; i++)
-        {
-            if (mats[i] != null && mats[i].name.StartsWith(SkinMatPrefix, StringComparison.Ordinal))
-                return i;
-        }
-        return -1;
-    }
-
-    internal static void ReplaceSlot(Renderer r, int slot, Material mat)
-    {
-        if (r == null || mat == null) return;
-        Material[] mats = r.sharedMaterials;
-        if (mats == null || mats.Length == 0) return;
-        if (mats.Length == 1 && slot == 0)
-        {
-            r.sharedMaterial = mat;
-            return;
-        }
-        if (slot < 0 || slot >= mats.Length) return;
-        mats[slot] = mat;
-        r.sharedMaterials = mats;
-    }
-
     internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var skinList = new List<Renderer>();
@@ -261,27 +191,36 @@ internal static class Rh68Materials
         var skinSet = new HashSet<Renderer>();
         foreach (Transform t in nodes.Values)
         {
-            if (t == null) continue;
-            if (!t.TryGetComponent(out Renderer r) || r == null) continue;
-            int slot = FindSkinSlot(r);
-            if (slot < 0 || slot > byte.MaxValue) continue;
-            if (skinSet.Add(r))
-            {
-                skinList.Add(r);
-                skinSlots.Add((byte)slot);
-            }
+            if (t == null || !t.TryGetComponent(out Renderer r) || r == null) continue;
+            int slot = Array.FindIndex(r.sharedMaterials, m => m != null && m.name.StartsWith(SkinMatPrefix, StringComparison.Ordinal));
+            if (slot < 0 || slot > byte.MaxValue || !skinSet.Add(r)) continue;
+            skinList.Add(r);
+            skinSlots.Add((byte)slot);
         }
 
         if (skinList.Count > 0)
         {
-            Material[] firstMats = skinList[0].sharedMaterials;
-            Material seedSkin = firstMats != null && skinSlots[0] < firstMats.Length ? firstMats[skinSlots[0]] : skinList[0].sharedMaterial;
-            EnsureLiveryMaterials(aircraft, seedSkin);
+            if (liveryMaterials == null || liveryMaterials[0] == null)
+            {
+                Material[] firstMats = skinList[0].sharedMaterials;
+                Material seedSkin = firstMats != null && skinSlots[0] < firstMats.Length ? firstMats[skinSlots[0]] : skinList[0].sharedMaterial;
+                AirframeInternals.BuildLiveryMaterials(
+                    aircraft,
+                    seedSkin,
+                    SkinMatPrefix,
+                    Rh68Visuals.InternalsBundle,
+                    Rh68Visuals.FindBundleTexture,
+                    Rh68Visuals.FindBundleMaterial,
+                    LiveryVariants,
+                    out liveryMaterials,
+                    out liveryTextures,
+                    logTag: "RH68");
+            }
             Material defaultSkin = GetLiveryMaterial(Rh68LiveryKind.ColumbianNightSlate);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
-                    ReplaceSlot(skinList[i], skinSlots[i], defaultSkin);
+                    AirframeInternals.ReplaceMaterialSlot(skinList[i], SkinMatPrefix, defaultSkin);
             }
         }
 
@@ -289,110 +228,6 @@ internal static class Rh68Materials
 
         AirframeSkin.Wire(aircraft, skinList, skinSlots);
         aircraft.gameObject.AddComponent<Rh68LiverySwapper>();
-    }
-
-    private static Texture ResolveAuthoredTexture(string texName, Material fallbackMat, string fallbackProp)
-    {
-        Texture2D found = Rh68Visuals.FindBundleTexture(texName);
-        if (found != null) return found;
-        if (fallbackMat != null && fallbackMat.HasProperty(fallbackProp))
-            return fallbackMat.GetTexture(fallbackProp);
-        return null;
-    }
-
-    internal static void ResetSkinScalars(Material mat)
-    {
-        if (mat == null) return;
-        if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-        if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
-        if (mat.HasProperty(EmissionColorId)) mat.SetColor(EmissionColorId, Color.black);
-        if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
-        if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
-        if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
-        if (!mat.HasTexture("_MetallicGlossMap") && mat.HasFloat(ShaderIds.Metallic))
-        {
-            mat.SetFloat(ShaderIds.Metallic, 0f);
-            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.5f);
-        }
-        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
-        if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1f);
-        if (mat.HasProperty("_HitPoints")) mat.SetFloat("_HitPoints", 100f);
-    }
-
-    private static void EnsureLiveryMaterials(Aircraft aircraft, Material bundleSkin)
-    {
-        if (liveryMaterials != null && liveryMaterials[0] != null) return;
-
-        Material donor = Rh68Visuals.FindDonorAircraftSkin(aircraft);
-        Material authoredSkin = Rh68Visuals.FindBundleMaterial("RH68_Skin");
-        if (authoredSkin == null && bundleSkin != null && bundleSkin != donor) authoredSkin = bundleSkin;
-        Material bdfMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_BDF");
-        Material palaMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_PALA");
-        Material sereMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_PALASere");
-        Material halMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_Halyard");
-
-        Texture baseTex = ResolveAuthoredTexture("RH68_Skin_Basecolor", authoredSkin, "_BaseMap");
-        if (baseTex == null) baseTex = ResolveAuthoredTexture("RH68_Skin_Basecolor", authoredSkin, "_Basecolor");
-        Texture normalTex = ResolveAuthoredTexture("RH68_Skin_Normal", authoredSkin, "_BumpMap");
-        Texture metalTex = ResolveAuthoredTexture("RH68_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
-        Texture aoTex = ResolveAuthoredTexture("RH68_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture scars = AirframeInternals.Map(Rh68Visuals.InternalsBundle, "Damage");
-        Texture dmgNorm = AirframeInternals.Map(Rh68Visuals.InternalsBundle, "NormalDmg");
-
-        if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
-        {
-            Debug.LogWarning("[RH68] Authored skin texture(s) missing: base=" + (baseTex != null) +
-                             ", normal=" + (normalTex != null) +
-                             ", metal=" + (metalTex != null) +
-                             ", ao=" + (aoTex != null));
-        }
-
-        liveryTextures = new Texture2D[5];
-        liveryTextures[(int)Rh68LiveryKind.ColumbianNightSlate] = baseTex as Texture2D;
-        Texture2D bdfTex = ResolveAuthoredTexture("RH68_Skin_BDF_Basecolor", bdfMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Rh68LiveryKind.BdfMaritimeGhostHex] = bdfTex != null ? bdfTex : baseTex as Texture2D;
-        Texture2D palaTex = ResolveAuthoredTexture("RH68_Skin_PALA_Basecolor", palaMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Rh68LiveryKind.PalaMatteObsidian] = palaTex != null ? palaTex : baseTex as Texture2D;
-        Texture2D sereTex = ResolveAuthoredTexture("RH68_Skin_PALASere_Basecolor", sereMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Rh68LiveryKind.PalaSereDesertSplinter] = sereTex != null ? sereTex : baseTex as Texture2D;
-        Texture2D halTex = ResolveAuthoredTexture("RH68_Skin_Halyard_Basecolor", halMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Rh68LiveryKind.HalyardOchreCharcoal] = halTex != null ? halTex : baseTex as Texture2D;
-
-        liveryMaterials = new Material[5];
-        string[] names =
-        {
-            "RH68_Skin_Columbian",
-            "RH68_Skin_BDF",
-            "RH68_Skin_PALA",
-            "RH68_Skin_PALASere",
-            "RH68_Skin_Halyard"
-        };
-        for (int i = 0; i < 5; i++)
-        {
-            Material template = donor != null ? donor : (authoredSkin != null ? authoredSkin : bundleSkin);
-            Material mat = template != null
-                ? new Material(template) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset }
-                : new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset };
-
-            Texture tex = liveryTextures[i] != null ? liveryTextures[i] : baseTex;
-            if (donor != null)
-            {
-                if (tex != null) { mat.SetTexture("_Basecolor", tex); mat.SetTexture("_Livery", tex); }
-                if (normalTex != null) mat.SetTexture("_Normal", normalTex);
-                if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
-                if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
-                if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
-                ResetSkinScalars(mat);
-            }
-            else if (tex != null && mat.HasProperty("_BaseMap"))
-            {
-                mat.SetTexture("_BaseMap", tex);
-                if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-                if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
-            }
-            liveryMaterials[i] = mat;
-        }
     }
 
     private static void RefitSecondaryMaterials(Dictionary<string, Transform> nodes)
@@ -403,10 +238,10 @@ internal static class Rh68Materials
         {
             var mat = new Material(lit) { name = "RH68_FssOptics_Runtime", hideFlags = HideFlags.DontUnloadUnusedAsset };
             var col = new Color(0.045f, 0.058f, 0.078f, 1f);
-            mat.SetColor(BaseColorId, col);
-            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, col);
-            mat.SetFloat("_Metallic", 0.78f);
-            mat.SetFloat(SmoothnessId, 0.86f);
+            mat.SetColor(ShaderIds.BaseColor, col);
+            if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
+            mat.SetFloat(ShaderIds.Metallic, 0.78f);
+            mat.SetFloat(ShaderIds.Smoothness, 0.86f);
             fssOpticsMaterial = mat;
         }
         if (fssOpticsMaterial != null)
@@ -420,12 +255,12 @@ internal static class Rh68Materials
         {
             var mat = new Material(lit) { name = "RH68_ChineLEDs_Runtime", hideFlags = HideFlags.DontUnloadUnusedAsset };
             var iceCyan = new Color(0.847f, 0.957f, 1.0f, 1f);
-            mat.SetColor(BaseColorId, iceCyan);
-            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, iceCyan);
-            mat.SetColor(EmissionColorId, iceCyan * 1.85f);
+            mat.SetColor(ShaderIds.BaseColor, iceCyan);
+            if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, iceCyan);
+            mat.SetColor(ShaderIds.EmissionColor, iceCyan * 1.85f);
             mat.EnableKeyword("_EMISSION");
-            mat.SetFloat("_Metallic", 0.10f);
-            mat.SetFloat(SmoothnessId, 0.85f);
+            mat.SetFloat(ShaderIds.Metallic, 0.10f);
+            mat.SetFloat(ShaderIds.Smoothness, 0.85f);
             chineLedMaterial = mat;
         }
         if (chineLedMaterial != null)
@@ -439,57 +274,11 @@ internal static class Rh68Materials
     }
 }
 
-internal sealed class Rh68LiverySwapper : MonoBehaviour
+internal sealed class Rh68LiverySwapper : AirframeLiverySwapper<Rh68LiveryKind>
 {
-    private Aircraft aircraft;
-    private AirframeSkin[] parts;
-    private bool resolved;
-    private LiveryKey lastAppliedKey;
-
-    internal Rh68LiveryKind Current { get; private set; } = Rh68LiveryKind.ColumbianNightSlate;
-
-    private void Awake()
-    {
-        aircraft = GetComponent<Aircraft>();
-        parts = GetComponentsInChildren<AirframeSkin>(true);
-    }
-
-    private void Start() => SyncFromNetworkKey();
-    private void Update() => SyncFromNetworkKey();
-
-    internal void SyncFromNetworkKey()
-    {
-        if (aircraft == null) return;
-        LiveryKey key = aircraft.NetworkLiveryKey;
-        if (resolved && key.Equals(lastAppliedKey)) return;
-        string factionName = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null ? aircraft.NetworkHQ.faction.factionName : null;
-        string liveryName = ResolveSelectedLiveryName(key);
-        if (string.IsNullOrEmpty(factionName) && string.IsNullOrEmpty(liveryName)) return;
-        Apply(Rh68LinkageMath.ResolveLivery(factionName, liveryName));
-    }
-
-    private string ResolveSelectedLiveryName(LiveryKey key)
-    {
-        if (key.Type == LiveryKey.KeyType.AppData) return key.AppDataName;
-        if (key.Type != LiveryKey.KeyType.Builtin || aircraft.definition == null || aircraft.definition.aircraftParameters == null) return null;
-        var list = aircraft.definition.aircraftParameters.liveries;
-        return list != null && key.Index >= 0 && key.Index < list.Count ? list[key.Index].name : null;
-    }
-
-    internal void Apply(Rh68LiveryKind kind)
-    {
-        if (aircraft != null)
-        {
-            lastAppliedKey = aircraft.NetworkLiveryKey;
-            if (resolved && Current == kind) return;
-            resolved = true;
-        }
-        Current = kind;
-        Texture2D tex = Rh68Materials.GetLiveryTexture(kind);
-        if (tex == null) return;
-        foreach (AirframeSkin part in parts)
-            if (part != null) part.Paint(tex);
-    }
+    protected override Rh68LiveryKind InitialKind => Rh68LiveryKind.ColumbianNightSlate;
+    protected override Rh68LiveryKind ResolveKind(string factionName, string liveryName) => Rh68LinkageMath.ResolveLivery(factionName, liveryName);
+    protected override Texture2D ResolveTexture(Rh68LiveryKind kind) => Rh68Materials.GetLiveryTexture(kind);
 }
 
 [DefaultExecutionOrder(-50)]

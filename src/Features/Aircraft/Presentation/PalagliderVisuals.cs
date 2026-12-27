@@ -115,16 +115,22 @@ internal static class PalagliderVisuals
         return model;
     }
 
+    private static readonly int PanelsId = Shader.PropertyToID("_Panels");
+    private static readonly int BaseId = Shader.PropertyToID("_Base");
+    private static readonly int BlueId = Shader.PropertyToID("_Blue");
+    private static readonly int InkId = Shader.PropertyToID("_Ink");
+    private static readonly int ThroughId = Shader.PropertyToID("_Through");
+
     // The wing's cloth with other panels (tools/jumpart.py). through: how much light two skins of it let pass.
     private static Material Dyed(Material cloth, string name, Color ground, Color blue, float through)
     {
         var dyed = new Material(cloth) { name = "Palaglider_jump_" + name };
         owned.Add(dyed);
-        dyed.SetTexture("_Panels", AssetStore.Texture("BoscaliSummer.Palaglider.palaglider-jump-" + name + ".png", true, true));
-        dyed.SetColor("_Base", ground);
-        dyed.SetColor("_Blue", blue);
-        dyed.SetColor("_Ink", new Color(.80f, .78f, .71f));
-        dyed.SetFloat("_Through", through);
+        dyed.SetTexture(PanelsId, AssetStore.Texture("BoscaliSummer.Palaglider.palaglider-jump-" + name + ".png", true, true));
+        dyed.SetColor(BaseId, ground);
+        dyed.SetColor(BlueId, blue);
+        dyed.SetColor(InkId, new Color(.80f, .78f, .71f));
+        dyed.SetFloat(ThroughId, through);
         return dyed;
     }
 

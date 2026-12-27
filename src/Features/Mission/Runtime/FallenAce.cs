@@ -87,7 +87,7 @@ internal static class FallenAce
             _ => "HUNT",
         };
         Aircraft ace = Current;
-        if (ace != null && !ace.disabled && GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled)
+        if (ace != null && !ace.disabled && GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true))
         {
             float km = Vector3.Distance(ace.transform.position, host.transform.position) / 1000f;
             detail = PhaseName(phase) + " \u00b7 " + moodTag + " \u00b7 " + km.ToString("0.0", CultureInfo.InvariantCulture) + " KM";
@@ -121,7 +121,7 @@ internal static class FallenAce
     {
         if (!GameAccess.IsServer()) return "HOST ONLY";
         if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
-        if (!GameManager.GetLocalAircraft(out Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) return Name + ": GET AIRBORNE FIRST";
         return Airframe() == null ? Name + ": NO AIRFRAME" : null;
     }
 
@@ -618,7 +618,7 @@ internal static class FallenAce
     internal static Unit Anchor()
     {
         if (Target != null && !Target.disabled) return Target;
-        return GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled ? host : null;
+        return GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true) ? host : null;
     }
 
     private static void Scale(ArmorProperties armor, float k, ref float pierce, ref float blast, ref float fire, ref float impact)

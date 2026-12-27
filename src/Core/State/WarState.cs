@@ -1868,14 +1868,6 @@ internal struct WarFactoryView
     public bool Aircraft;
 }
 
-internal struct WarProductView
-{
-    public string Key, Label;
-    public bool Aircraft;
-    public float MinInterval;
-    public int Stock;
-}
-
 internal enum WarProductionCategory : byte
 {
     Economy = 0,
@@ -2117,7 +2109,6 @@ internal static class WarState
     public static WarOrderPreview ActivePreview => activePreview;
     public static int PreviewRevision => previewRevision;
     public static string LastCausalSentence => lastCausalSentence;
-    public static float LastCausalTime => lastCausalTime;
     public static IReadOnlyList<WarOpsSiteView> OpsSites => getOpsSites != null ? getOpsSites() : Array.Empty<WarOpsSiteView>();
 
     /// <summary>The FOBs a map should draw: the local player's own, the side's others, and the enemy's once found.</summary>
@@ -2266,20 +2257,10 @@ internal static class WarState
             ? (readStockpile(side) ?? Array.Empty<WarStockpileUnitView>())
             : Array.Empty<WarStockpileUnitView>();
 
-    public static WarBrigadeTemplateStatusView[] ReadBrigadeTemplates(byte side) =>
-        Available && side != 0 && readBrigadeTemplates != null
-            ? (readBrigadeTemplates(side) ?? Array.Empty<WarBrigadeTemplateStatusView>())
-            : Array.Empty<WarBrigadeTemplateStatusView>();
-
     public static WarGeneralView[] ReadGenerals(byte side) =>
         Available && side != 0 && readGenerals != null
             ? (readGenerals(side) ?? Array.Empty<WarGeneralView>())
             : Array.Empty<WarGeneralView>();
-
-    public static WarIntelFowView ReadIntelFow(byte side) =>
-        Available && side != 0 && readIntelFow != null
-            ? readIntelFow(side)
-            : WarIntelFowView.Empty;
 
     public static WarOrderResult DeployBrigade(
         WarBrigadeTemplate template, int spawnZoneId, int assignFrontId = 0, bool allowEmergencyBuy = false)

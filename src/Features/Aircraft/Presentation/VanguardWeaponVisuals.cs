@@ -315,8 +315,8 @@ internal sealed class AegisDoors : MonoBehaviour
     private static readonly Color Standby = new Color(0.39f, 0.66f, 0.52f);
     private static readonly Color Empty = new Color(0.38f, 0.15f, 0.10f);
     private static readonly Color Cycling = new Color(0.95f, 0.60f, 0.18f);
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly int Smoothness = Shader.PropertyToID("_Smoothness");
+    private static readonly int BaseColor = ShaderIds.BaseColor;
+    private static readonly int Smoothness = ShaderIds.Smoothness;
 
     private MountedMissile[] cells;
     private AegisHinge[] doors;
@@ -974,7 +974,7 @@ internal sealed class HawcxVisuals : MonoBehaviour
     private const float InternalPairHalfSpacing = 0.475f;
     private const float BoosterLife = 20f;
     private const float FlapSlewDegPerSec = 25f;
-    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    private static readonly int EmissionColor = ShaderIds.EmissionColor;
     private static readonly Color Hot = new Color(1f, 0.42f, 0.12f) * 6f;
     private static readonly string[] SkipText = { "PLASMA", "SKIP 1", "SKIP 2", "SKIP 3" };
     private static readonly string RetaskReach = "WITHIN " + (GlideProfile.NudgeReach / 1000f).ToString("0") + " km";
@@ -1814,8 +1814,8 @@ internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService
 {
     private const float Seconds = 0.45f;
     private const int Pool = 4;
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly int Color0 = Shader.PropertyToID("_Color");
+    private static readonly int BaseColor = ShaderIds.BaseColor;
+    private static readonly int Color0 = ShaderIds.Color;
     private static LanceFxPlayer instance;
 
     private sealed class BeamLine
@@ -1873,11 +1873,11 @@ internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService
     internal static void MakeAdditive(Material m)
     {
         if (!m.shader.name.StartsWith("Universal Render Pipeline", System.StringComparison.Ordinal)) return;
-        m.SetFloat("_Surface", 1f);
-        m.SetFloat("_Blend", 2f);
-        m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
-        m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
-        m.SetFloat("_ZWrite", 0f);
+        m.SetFloat(ShaderIds.Surface, 1f);
+        m.SetFloat(ShaderIds.Blend, 2f);
+        m.SetFloat(ShaderIds.SrcBlend, (float)UnityEngine.Rendering.BlendMode.One);
+        m.SetFloat(ShaderIds.DstBlend, (float)UnityEngine.Rendering.BlendMode.One);
+        m.SetFloat(ShaderIds.ZWrite, 0f);
         m.SetOverrideTag("RenderType", "Transparent");
         m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
@@ -1914,7 +1914,7 @@ internal sealed class LancePodView : MonoBehaviour
     private const float ViewRange = 1500f;
     private const float WhineRange = 800f;
     private const float FlashSeconds = 0.08f;
-    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    private static readonly int EmissionColor = ShaderIds.EmissionColor;
     private static readonly Color Cyan = new Color(0.25f, 0.85f, 1f);
     private static readonly Color Orange = new Color(1f, 0.45f, 0.1f);
     private static readonly Color FaultColor = new Color(0.95f, 0.16f, 0.08f);

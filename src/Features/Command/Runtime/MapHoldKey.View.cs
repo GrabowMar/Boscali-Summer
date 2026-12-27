@@ -17,6 +17,7 @@ internal sealed partial class MapHoldKey
         public bool Taken, Active, Stale, BackOn;
         public CameraBaseState View;
         public Transform Parent;
+        public Image PictureImage;
         public int Sibling;
         public Vector2 AnchorMin, AnchorMax, Pivot, Size, BackSize;
         public Vector3 Position, Scale, PictureScale, PicturePosition;
@@ -37,6 +38,7 @@ internal sealed partial class MapHoldKey
             Active = map.gameObject.activeSelf,
             View = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.currentState : null,
             Parent = frame.parent,
+            PictureImage = image,
             Sibling = frame.GetSiblingIndex(),
             AnchorMin = frame.anchorMin,
             AnchorMax = frame.anchorMax,
@@ -66,11 +68,14 @@ internal sealed partial class MapHoldKey
     {
         if (!held.Taken) return;
         held.Taken = false;
+        Image pictureImage = held.PictureImage;
+        held.PictureImage = null;
         if (map == null || map.mapImage == null || map.mapBackground == null) return;
         bool ours = map.transform.parent == screen.MapHost;
         Transform picture = map.mapImage.transform;
         picture.localScale = held.PictureScale; // the big map keeps its own zoom here
-        if (map.mapImage.TryGetComponent(out Image image)) image.color = held.PictureColor;
+        if (pictureImage != null) pictureImage.color = held.PictureColor;
+        else if (map.mapImage.TryGetComponent(out Image fallbackImage)) fallbackImage.color = held.PictureColor;
         map.mapBackground.color = held.BackColor;
 
         // The game never sets anchors or pivot, so those are ours to undo even when it has moved the map itself.
@@ -156,7 +161,8 @@ internal sealed partial class MapHoldKey
         Color back = map.backgroundMaximized;
         back.a = Mathf.Lerp(.3f, .8f, solid);
         if (map.mapBackground.color != back) map.mapBackground.color = back;
-        if (map.mapImage.TryGetComponent(out Image image))
+        Image image = held.PictureImage;
+        if (image != null)
         {
             Color picture = held.PictureColor;
             picture.a = terrain;

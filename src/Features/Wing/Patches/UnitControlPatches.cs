@@ -128,8 +128,8 @@ internal static class UnitControlUnitCommandDestinationPatch
         if (svc == null) return true;
         try
         {
-            object rawTarget = GameRefs.UnitControlRefs.UnitCommandTarget != null
-                ? GameRefs.UnitControlRefs.UnitCommandTarget.GetValue(__instance)
+            ICommandable rawTarget = GameRefs.UnitControlRefs.UnitCommandTargetRef != null
+                ? GameRefs.UnitControlRefs.UnitCommandTargetRef(__instance)
                 : null;
             if (rawTarget is Unit u && u != null && u.persistentID.IsValid && svc.IsUnitPossessed(u.persistentID))
                 return false;
@@ -162,8 +162,9 @@ internal static class UnitControlShipAiSteerPatch
 
     internal static bool IsPossessedShipAi(UnitControlService svc, ShipAI ai)
     {
-        if (ai == null || GameRefs.UnitControlRefs.ShipAiShip == null) return false;
-        return GameRefs.UnitControlRefs.ShipAiShip.GetValue(ai) is Ship ship && ship != null && svc.Ships.IsControlled(ship);
+        if (ai == null || GameRefs.UnitControlRefs.ShipAiShipRef == null) return false;
+        Ship ship = GameRefs.UnitControlRefs.ShipAiShipRef(ai);
+        return ship != null && svc.Ships.IsControlled(ship);
     }
 }
 
@@ -685,15 +686,16 @@ internal static class UnitControlUnitDebugHelper
     internal static void SuppressPanels(UnitDebug debug)
     {
         if (debug == null) return;
-        SetInactive(GameRefs.UnitControlRefs.UnitDebugMainPanel, debug);
-        SetInactive(GameRefs.UnitControlRefs.UnitDebugWeaponStationsPanel, debug);
-        SetInactive(GameRefs.UnitControlRefs.UnitDebugLookAtPanel, debug);
+        SetInactive(GameRefs.UnitControlRefs.UnitDebugMainPanelRef, debug);
+        SetInactive(GameRefs.UnitControlRefs.UnitDebugWeaponStationsPanelRef, debug);
+        SetInactive(GameRefs.UnitControlRefs.UnitDebugLookAtPanelRef, debug);
     }
 
-    private static void SetInactive(FieldInfo field, UnitDebug debug)
+    private static void SetInactive(AccessTools.FieldRef<UnitDebug, GameObject> fieldRef, UnitDebug debug)
     {
-        if (field != null && field.GetValue(debug) is GameObject go && go != null && go.activeSelf)
-            go.SetActive(false);
+        if (fieldRef == null) return;
+        GameObject go = fieldRef(debug);
+        if (go != null && go.activeSelf) go.SetActive(false);
     }
 }
 

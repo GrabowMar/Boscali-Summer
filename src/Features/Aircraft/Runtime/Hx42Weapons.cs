@@ -80,8 +80,7 @@ internal static class Hx42GunStore
         if (gunPrefabHolder == null)
         {
             gunPrefabHolder = new GameObject("Hx42GunPrefabHolder");
-            gunPrefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(gunPrefabHolder);
+            gunPrefabHolder.transform.SetParent(AirframePrefabBank.Root, false);
         }
 
         WeaponMount ref30 = FindMount(mounts, "gun_30mm_rotary_pod");
@@ -155,12 +154,12 @@ internal static class Hx42GunStore
 
     internal static void Reset(Encyclopedia encyclopedia)
     {
-        Hx42Template.DropIndex(encyclopedia, gunMount);
+        AirframePrefabBank.DropNetworkIndex(encyclopedia, gunMount);
         if (gunMount != null) Encyclopedia.WeaponLookup.Remove(Hx42Domain.GunMountJsonKey);
         foreach (WeaponMount m in internalMounts.Values)
         {
             if (m == null) continue;
-            Hx42Template.DropIndex(encyclopedia, m);
+            AirframePrefabBank.DropNetworkIndex(encyclopedia, m);
             if (!string.IsNullOrEmpty(m.jsonKey)) Encyclopedia.WeaponLookup.Remove(m.jsonKey);
             Object.Destroy(m);
         }

@@ -165,10 +165,10 @@ internal static class HudGlow
 {
     public const float TextDilate = 0.12f, TextSoftness = 0.08f;
 
-    /// <summary>The stroke halo: none on Vanilla+ (flat like the game), the soft visor halo on Default.</summary>
-    public static float Alpha => HudLooks.Default ? 0.10f : 0f;
+    /// <summary>The visor stroke halo.</summary>
+    public static float Alpha => 0.10f;
 
-    public static float Stroke => HudLooks.Default ? 0.70f : 0f;
+    public static float Stroke => 0.70f;
 }
 
 internal static class HudStroke

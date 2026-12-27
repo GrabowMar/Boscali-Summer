@@ -136,7 +136,7 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
         Application.isFocused && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized &&
         !UnitControlState.ShouldSuppressWingviewAndRadial && LiveAircraft();
 
-    private static bool LiveAircraft() => GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected();
+    private static bool LiveAircraft() => GameAccess.TryGetLiveLocalAircraft(out _);
 
     private static bool NativeWheelOpen()
     {
@@ -144,10 +144,24 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
         catch (Exception ex) { ModLog.WarnOnce("Cockpit.AceRadialMenuUi.NativeWheelOpen", ex); return false; }
     }
 
+    private static GameObject cachedSelected;
+    private static bool cachedSelectedTyping;
+
     private static bool Typing()
     {
         GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
-        return selected != null && selected.GetComponent<TMP_InputField>() != null;
+        if (selected == null)
+        {
+            cachedSelected = null;
+            cachedSelectedTyping = false;
+            return false;
+        }
+        if (selected != cachedSelected)
+        {
+            cachedSelected = selected;
+            cachedSelectedTyping = selected.GetComponent<TMP_InputField>() != null;
+        }
+        return cachedSelectedTyping;
     }
 
     private bool TryOpen(KeyCode key, bool radial, float now)

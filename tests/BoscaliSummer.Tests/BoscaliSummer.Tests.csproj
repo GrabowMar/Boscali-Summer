@@ -31,13 +31,19 @@
     <Compile Include="$(RepoSrc)/Core/BoscaliMod.cs" Link="Core/BoscaliMod.cs" />
     <Compile Include="$(RepoSrc)/Core/Game/MissionProfile.cs" Link="Core/Game/MissionProfile.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/FeatureModule.cs" Link="Core/Modules/FeatureModule.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/BoscaliExtension.cs" Link="Core/Modules/BoscaliExtension.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleGraph.cs" Link="Core/Modules/ModuleGraph.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleMetadata.cs" Link="Core/Modules/ModuleMetadata.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleContext.cs" Link="Core/Modules/ModuleContext.cs" />
+    <Compile Include="$(RepoSrc)/Core/Contracts/ExtensionRegistry.cs" Link="Core/Contracts/ExtensionRegistry.cs" />
     <Compile Include="$(RepoSrc)/Core/Services/ServiceRegistry.cs" Link="Core/Services/ServiceRegistry.cs" />
     <Compile Include="$(RepoSrc)/Core/Lifecycle/SceneLifecycle.cs" Link="Core/Lifecycle/SceneLifecycle.cs" />
+    <Compile Include="$(RepoSrc)/Core/Lifecycle/ITickRunner.cs" Link="Core/Lifecycle/ITickRunner.cs" />
+    <Compile Include="$(RepoSrc)/Core/Lifecycle/CoreLoop.cs" Link="Core/Lifecycle/CoreLoop.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/StateHub.cs" Link="Core/State/StateHub.cs" />
     <Compile Include="$(RepoSrc)/Core/Net/FieldRepairMessage.cs" Link="Core/Net/FieldRepairMessage.cs" />
     <Compile Include="$(RepoSrc)/Core/Net/NetHub.cs" Link="Core/Net/NetHub.cs" />
+    <Compile Include="$(RepoSrc)/Core/Net/NetChannels.cs" Link="Core/Net/NetChannels.cs" />
     <Compile Include="$(RepoSrc)/Core/Net/SenderThrottle.cs" Link="Core/Net/SenderThrottle.cs" />
     <Compile Include="$(RepoSrc)/Core/Util/JsonHelp.cs" Link="Core/Util/JsonHelp.cs" />
     <Compile Include="$(RepoSrc)/Core/Game/ContentManifest.cs" Link="Core/Game/ContentManifest.cs" />
@@ -82,6 +88,8 @@
     <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/SunDiscMath.cs" Link="Core/Math/SunDiscMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/SpringDamper.cs" Link="Core/Math/SpringDamper.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/BallisticComputer.cs" Link="Core/Math/BallisticComputer.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/ContrailMath.cs" Link="Core/Effects/Immersion/ContrailMath.cs" />
@@ -111,6 +119,7 @@
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/GroundOpsMath.cs" Link="Core/Ai/Flight/Ground/GroundOpsMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/GroundOpsController.cs" Link="Core/Ai/Flight/Ground/GroundOpsController.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/ApproachLanding.cs" Link="Core/Ai/Flight/Ground/ApproachLanding.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Ground/RoadGraphPathfinder.cs" Link="Core/Ai/Flight/Ground/RoadGraphPathfinder.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/TargetAllocator.cs" Link="Core/Ai/Tactical/TargetAllocator.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/EngagementDoctrine.cs" Link="Core/Ai/Tactical/EngagementDoctrine.cs" />
@@ -178,6 +187,7 @@
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MapMath.cs" Link="Features/Command/Domain/MapMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MfdNewsFeed.cs" Link="Features/Command/Domain/MfdNewsFeed.cs" />
     <Compile Include="$(RepoSrc)/Core/Util/TextClean.cs" Link="Core/Util/TextClean.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/AvAudioSynth.cs" Link="Core/Ui/AvAudioSynth.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapMath.cs" Link="Features/Command/Domain/QuickMapMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapView.cs" Link="Features/Command/Domain/QuickMapView.cs" />
 

@@ -17,8 +17,6 @@ internal static class OpsTruckDrivePatch
 {
     private static readonly HashSet<int> DirectUnits = new HashSet<int>();
 
-    internal static bool ActiveFor(GroundVehicle unit) => unit != null && DirectUnits.Contains(unit.GetInstanceID());
-
     internal static void Register(GroundVehicle unit)
     {
         if (unit != null) DirectUnits.Add(unit.GetInstanceID());
@@ -33,14 +31,15 @@ internal static class OpsTruckDrivePatch
 
     private static MethodBase TargetMethod() => GameRefs.NativeCore.PathfindingAgentPathfind;
 
-    private static bool Prepare() => TargetMethod() != null && GameRefs.NativeCore.PathfindingAgentUnit != null;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(PathfindingAgent __instance, GlobalPosition targetPos)
     {
-        if (DirectUnits.Count == 0 || __instance == null || GameRefs.NativeCore.PathfindingAgentUnit == null) return true;
+        if (DirectUnits.Count == 0 || __instance == null) return true;
         try
         {
-            if (GameRefs.NativeCore.PathfindingAgentUnit.GetValue(__instance) is not GroundVehicle gv || gv == null) return true;
+            Unit unit = __instance.unit;
+            if (unit == null || !(unit is GroundVehicle gv)) return true;
             if (!DirectUnits.Contains(gv.GetInstanceID())) return true;
             __instance.Shortcut(targetPos);
             return false;

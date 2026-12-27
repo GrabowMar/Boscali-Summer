@@ -255,18 +255,22 @@ internal static class SafeRelocate
 
     private static readonly List<Rigidbody> bodies = new List<Rigidbody>();
     private static readonly List<GameObject> objects = new List<GameObject>();
+    private static readonly RaycastHit[] surfaceHits = new RaycastHit[32];
+    private static readonly float[] surfaceYs = new float[32];
 
     public static void Move(Aircraft a, WingPose to)
     {
         Transform root = a.transform;
         Vector3 target = to.Pos.ToLocal();
-        RaycastHit[] hits = Physics.RaycastAll(target + Vector3.up * SurfaceProbeHeight, Vector3.down, 2f * SurfaceProbeHeight);
+        int hitCount = Physics.RaycastNonAlloc(target + Vector3.up * SurfaceProbeHeight, Vector3.down, surfaceHits, 2f * SurfaceProbeHeight);
         int n = 0;
-        float[] ys = new float[hits.Length];
-        foreach (RaycastHit hit in hits)
-            if (hit.collider != null && AircraftParts.OwnerOf(hit.collider) != a) ys[n++] = hit.point.y;
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider col = surfaceHits[i].collider;
+            if (col != null && AircraftParts.OwnerOf(col) != a) surfaceYs[n++] = surfaceHits[i].point.y;
+        }
         float graphY = target.y;
-        target.y = SurfacePick.Closest(target.y, ys, n, SurfaceProbeHeight);
+        target.y = SurfacePick.Closest(target.y, surfaceYs, n, SurfaceProbeHeight);
         float surfaceY = target.y;
         target += Vector3.up * (a.definition != null ? a.definition.spawnOffset.y : 0f);
         Vector3 fwd = to.Fwd.Horizontal.SqrLength > 1e-4f ? to.Fwd.Horizontal.Normalized.ToUnity() : root.forward;

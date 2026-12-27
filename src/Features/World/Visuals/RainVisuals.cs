@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using BoscaliSummer.Core.Effects.Fx;
@@ -394,8 +395,8 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         flakes = on;
         if (on && flakeTexture == null) flakeTexture = RainStreakMaterial.CreateFlakeTexture();
         Texture2D tex = on ? flakeTexture : streakTexture;
-        if (rainMaterial.HasProperty("_BaseMap")) rainMaterial.SetTexture("_BaseMap", tex);
-        if (rainMaterial.HasProperty("_MainTex")) rainMaterial.SetTexture("_MainTex", tex);
+        if (rainMaterial.HasProperty(ShaderIds.BaseMap)) rainMaterial.SetTexture(ShaderIds.BaseMap, tex);
+        if (rainMaterial.HasProperty(ShaderIds.MainTex)) rainMaterial.SetTexture(ShaderIds.MainTex, tex);
         psRenderer.renderMode = on ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch;
         psRenderer.maxParticleSize = on ? 0.04f : 0.025f;
 
@@ -423,6 +424,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
 internal static class RainStreakMaterial
 {
+
     internal static Texture2D CreateTexture()
     {
         const int width = 8, height = 32;
@@ -491,23 +493,23 @@ internal static class RainStreakMaterial
         var mat = new Material(shader) { name = "ProceduralRainStreakMat" };
         mat.SetOverrideTag("RenderType", "Transparent");
         mat.renderQueue = (int)RenderQueue.Transparent;
-        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1);
-        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0);
-        if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
-        if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
-        if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
+        if (mat.HasProperty(ShaderIds.Surface)) mat.SetFloat(ShaderIds.Surface, 1f);
+        if (mat.HasProperty(ShaderIds.Blend)) mat.SetFloat(ShaderIds.Blend, 0f);
+        if (mat.HasProperty(ShaderIds.SrcBlend)) mat.SetInt(ShaderIds.SrcBlend, (int)BlendMode.SrcAlpha);
+        if (mat.HasProperty(ShaderIds.DstBlend)) mat.SetInt(ShaderIds.DstBlend, (int)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+        if (mat.HasProperty(ShaderIds.ZWrite)) mat.SetInt(ShaderIds.ZWrite, 0);
+        if (mat.HasProperty(ShaderIds.Cull)) mat.SetInt(ShaderIds.Cull, (int)CullMode.Off);
         mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         if (shader.name == "Particles/Standard Unlit") mat.EnableKeyword("_ALPHABLEND_ON");
-        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-        if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-        if (mat.HasProperty("_CameraFadingEnabled")) mat.SetFloat("_CameraFadingEnabled", cameraFade ? 1f : 0f);
-        if (mat.HasProperty("_CameraNearFadeDistance")) mat.SetFloat("_CameraNearFadeDistance", 0.7f);
-        if (mat.HasProperty("_CameraFarFadeDistance")) mat.SetFloat("_CameraFarFadeDistance", 2.5f);
-        if (mat.HasProperty("_CameraFadeParams")) mat.SetVector("_CameraFadeParams", new Vector4(0.7f, 1f / 1.8f, 0f, 0f));
+        if (mat.HasProperty(ShaderIds.BaseColor)) mat.SetColor(ShaderIds.BaseColor, Color.white);
+        if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, Color.white);
+        if (mat.HasProperty(ShaderIds.CameraFadingEnabled)) mat.SetFloat(ShaderIds.CameraFadingEnabled, cameraFade ? 1f : 0f);
+        if (mat.HasProperty(ShaderIds.CameraNearFadeDistance)) mat.SetFloat(ShaderIds.CameraNearFadeDistance, 0.7f);
+        if (mat.HasProperty(ShaderIds.CameraFarFadeDistance)) mat.SetFloat(ShaderIds.CameraFarFadeDistance, 2.5f);
+        if (mat.HasProperty(ShaderIds.CameraFadeParams)) mat.SetVector(ShaderIds.CameraFadeParams, new Vector4(0.7f, 1f / 1.8f, 0f, 0f));
         if (cameraFade) mat.EnableKeyword("_FADING_ON");
-        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+        if (mat.HasProperty(ShaderIds.BaseMap)) mat.SetTexture(ShaderIds.BaseMap, tex);
+        if (mat.HasProperty(ShaderIds.MainTex)) mat.SetTexture(ShaderIds.MainTex, tex);
         return mat;
     }
 }
