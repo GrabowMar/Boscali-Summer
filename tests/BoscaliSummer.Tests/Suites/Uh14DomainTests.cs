@@ -79,7 +79,7 @@ internal static class Uh14DomainTests
         {
             TestRunner.Assert(Math.Abs(Uh14Domain.Angle(DialKind.Speed, 0f) + 135f) < .01f && Math.Abs(Uh14Domain.Angle(DialKind.Speed, 140f) - 135f) < .01f, "speed");
             TestRunner.Assert(Math.Abs(Uh14Domain.Angle(DialKind.Height, 1250f) - 90f) < .01f, "one turn is a thousand feet");
-            TestRunner.Assert(Uh14Domain.Angle(DialKind.Rotor, 500f) < 142f && Uh14Domain.Angle(DialKind.Rotor, 100f) > Uh14Domain.Angle(DialKind.Rotor, 80f), "rotor stays on its face");
+            TestRunner.Assert(Uh14Domain.Angle(DialKind.Speed, 500f) < 146f, "speed stays on its face");
         });
     }
 }

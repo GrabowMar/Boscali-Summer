@@ -13,7 +13,7 @@ internal static class Uh14Visuals
 {
     private const string SkinName = "UH14_Skin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
-    private static readonly string[] LiveryNames = { "Auxiliary Olive", "Hill Desert", "Coastal Grey" }; // in the order of the paint sheets below
+    private static readonly string[] LiveryNames = { "BDF", "PALA" }; // in the order of the paint sheets below
 
     private static bool loaded;
     private static GameObject model;
@@ -107,13 +107,12 @@ internal static class Uh14Visuals
             }
         }
 
-        // The bundle lists its materials, not their textures: the paint comes off the three skins the author tool made.
-        Material art = materials[SkinName], desert = materials[SkinName + "_DESERT"], coast = materials[SkinName + "_COAST"];
+        // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
+        Material art = materials[SkinName], pala = materials[SkinName + "_PALA"];
         Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
         Texture2D scars = AirframeInternals.Map(Uh14Domain.InternalsBundleName, "Damage");
         Texture2D dents = AirframeInternals.Map(Uh14Domain.InternalsBundleName, "NormalDmg");
-        paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)desert.GetTexture(ShaderIds.BaseMap),
-            (Texture2D)coast.GetTexture(ShaderIds.BaseMap) };
+        paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)pala.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
         AirframeInternals.ResetSkinScalars(paint);
@@ -137,8 +136,7 @@ internal static class Uh14Visuals
         parameters.liveries = FactionCatalog.BuildLiveries(
             parameters,
             (LiveryNames[0], FactionCatalog.Bdf),
-            (LiveryNames[1], FactionCatalog.Pala),
-            (LiveryNames[2], null));
+            (LiveryNames[1], FactionCatalog.Pala));
     }
 
     internal static int ResolveLiveryIndex(string faction, string liveryName)
@@ -154,18 +152,6 @@ internal static class Uh14Visuals
 
     internal static Texture2D SheetAt(int index) =>
         paintSheets != null && index >= 0 && index < paintSheets.Length ? paintSheets[index] : null;
-
-    /// <summary>The display glass with nothing on it.</summary>
-    internal static Material DarkGlass(Material displays)
-    {
-        var glass = new Material(displays) { name = "UH14_DarkGlass", hideFlags = HideFlags.DontUnloadUnusedAsset };
-        made.Add(glass);
-        glass.SetTexture(ShaderIds.BaseMap, null);
-        glass.SetTexture(ShaderIds.EmissionMap, null);
-        glass.SetColor(ShaderIds.BaseColor, new Color(.012f, .020f, .016f));
-        glass.SetColor(ShaderIds.EmissionColor, Color.black);
-        return glass;
-    }
 
     internal static Sprite Picture(string asset)
     {

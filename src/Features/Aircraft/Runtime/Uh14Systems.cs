@@ -1,12 +1,14 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>What steers and moves on the UH-14 beyond the game's own parts: the push of the tail rotor, the rotor head with its jacks and
 /// links, the skids on their dampers, doors, guns that fold away, the turret under the chin and the needles on the dash.</summary>
-internal sealed class Uh14Systems : MonoBehaviour
+internal sealed class Uh14Systems : MonoBehaviour, ICockpitGlassFeed
 {
     private const float BuiltPitchDeg = 8f; // the blades are modelled at this pitch
     private const float DashTiltDeg = 12f;
@@ -114,12 +116,29 @@ internal sealed class Uh14Systems : MonoBehaviour
         {
             ("Needle_Speed", DialKind.Speed, -120f), ("Needle_Speed_2", DialKind.Speed, -120f),
             ("Needle_Height", DialKind.Height, 0f), ("Needle_Height_2", DialKind.Height, 0f),
-            ("Needle_Rotor", DialKind.Rotor, -130f), ("Needle_Torque", DialKind.Torque, -130f),
-            ("Needle_Fuel", DialKind.Fuel, 100f), ("Needle_Temp", DialKind.Temp, -130f),
         };
         needles = System.Array.ConvertAll(dials, d => nodes[d.node]);
         needleKind = System.Array.ConvertAll(dials, d => d.kind);
         needleRest = System.Array.ConvertAll(dials, d => d.rest);
+    }
+
+    /// <summary>What only the Heron has, for the shared displays.</summary>
+    public void Feed(GlassData d)
+    {
+        float rotor = RotorRatio, torque = Torque;
+        bool turning = aircraft.Ignition && !mast.IsDetached();
+        GlassLevel slow = turning && aircraft.radarAlt > 2f && rotor < .88f ? GlassLevel.Warning : GlassLevel.None;
+        d.Row("ROTOR", rotor * 100f, "%", 0, slow, Mathf.Clamp01(rotor / 1.1f));
+        d.Row("TORQUE", torque * 100f, "%", 0, torque > .95f ? GlassLevel.Caution : GlassLevel.None, torque);
+        d.Row("TURBINE", temp, "°C", 0, temp > 830f ? GlassLevel.Caution : GlassLevel.None, Mathf.Clamp01(temp / 900f));
+        bool tail = !boom.IsDetached() && !fin.IsDetached() && !tailHub.IsDetached();
+        d.Row("TAIL ROTOR", tail ? "READY" : "LOST", tail ? GlassLevel.Normal : GlassLevel.Warning);
+        d.Row("DOORS", open > .98f ? "OPEN" : open < .02f ? "SHUT" : "MOVING", open > .02f && open < .98f ? GlassLevel.Caution : GlassLevel.None);
+        if (gunsFitted) d.Row("DOOR GUNS", gunOut > .98f ? "READY" : gunOut < .02f ? "STOWED" : "MOVING",
+            gunOut > .98f ? GlassLevel.Normal : gunOut < .02f ? GlassLevel.None : GlassLevel.Caution);
+        d.Row("HOVER HOLD", aircraft.IsAutoHoverEnabled() ? "ON" : "OFF", aircraft.IsAutoHoverEnabled() ? GlassLevel.Normal : GlassLevel.None);
+        if (slow != GlassLevel.None) d.Alert(GlassLevel.Warning, "ROTOR SLOW");
+        if (!tail) d.Alert(GlassLevel.Warning, "TAIL ROTOR LOST");
     }
 
     internal void BindGuns(Transform left, Transform right) => gunMounts = new[] { left, right };
@@ -257,15 +276,7 @@ internal sealed class Uh14Systems : MonoBehaviour
         Vector3 face = Quaternion.Euler(DashTiltDeg, 0f, 0f) * Vector3.back; // out of the dash, towards the pilots
         for (int i = 0; i < needles.Length; i++)
         {
-            float value = needleKind[i] switch
-            {
-                DialKind.Speed => aircraft.speed * 1.9438f,
-                DialKind.Height => Mathf.Max(0f, aircraft.GlobalPosition().y) * 3.2808f,
-                DialKind.Rotor => RotorRatio * 100f,
-                DialKind.Torque => Torque * 100f,
-                DialKind.Fuel => aircraft.GetFuelLevel() * Uh14Domain.FuelInternalKg,
-                _ => temp,
-            };
+            float value = needleKind[i] == DialKind.Speed ? aircraft.speed * 1.9438f : Mathf.Max(0f, aircraft.GlobalPosition().y) * 3.2808f;
             Quaternion want = Quaternion.AngleAxis(Uh14Domain.Angle(needleKind[i], value) - needleRest[i], face);
             needles[i].localRotation = Quaternion.Slerp(needles[i].localRotation, want, 1f - Mathf.Exp(-6f * dt));
         }

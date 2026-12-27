@@ -1,12 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Immersion;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
-using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -14,12 +10,12 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-/// <summary>Cockpit of the UH-14: the game's two pilots and its tactical page in the model's own cabin, figures on the two outer screens,
-/// and the aircraft's pictures. The round dials belong to <see cref="Uh14Systems"/>.</summary>
+/// <summary>Cockpit of the UH-14: the game's two pilots and its tactical page in the model's own cabin, the shared displays beside it,
+/// and the aircraft's pictures. The standby dials belong to <see cref="Uh14Systems"/>.</summary>
 internal static class Uh14Cockpit
 {
     // Faces of the screens: width and height in metres, and how far the dash leans back.
-    private static readonly Vector2 Screen = new Vector2(.262f, .190f);
+    private static readonly Vector2 Screen = new Vector2(.300f, .210f);
     private const float DashTiltDeg = 12f;
 
     internal static void Fit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts,
@@ -55,11 +51,14 @@ internal static class Uh14Cockpit
         TargetCam camera = aircraft.GetComponentInChildren<TargetCam>(true);
         if (camera != null) camera.targetScreenRenderer = middle;
 
-        // The painted pages are for pictures of the aircraft: in the game the glass is dark until something writes on it.
-        Material dark = Uh14Visuals.DarkGlass(nodes["Screen_Pilot"].GetComponent<Renderer>().sharedMaterial);
-        foreach (string name in new[] { "Screen_Pilot", "Screen_Center", "Screen_Copilot" }) nodes[name].GetComponent<Renderer>().sharedMaterial = dark;
-        cockpit.gameObject.AddComponent<Uh14Readouts>().Bind(aircraft, aircraft.GetComponent<Uh14Systems>(),
-            Text(Glass("Screen_Pilot")), Text(Glass("Screen_Copilot")));
+        // The shared displays: boot and pages on the outer screens; on the middle one they cover the game's page while it boots.
+        // The model's own panes carry a painted page for pictures only: without them the dark glass of the bezel shows.
+        var panes = new Dictionary<string, Transform>(StringComparer.Ordinal)
+        {
+            ["Screen_Center"] = middle.transform, ["Screen_Pilot"] = Glass("Screen_Pilot"), ["Screen_Copilot"] = Glass("Screen_Copilot"),
+        };
+        foreach (string name in panes.Keys) nodes[name].GetComponent<Renderer>().enabled = false;
+        CockpitGlass.Install(aircraft, tub, panes, Uh14Domain.JsonKey);
 
         // The donor's warning lamps are meshes of its own cockpit: the warnings stay, on the red lamp in front of each pilot.
         MeshRenderer sink = new GameObject("TerrainWarnSink") { layer = inside }.AddComponent<MeshRenderer>();
@@ -131,27 +130,6 @@ internal static class Uh14Cockpit
         return pane;
     }
 
-    private static TextMeshPro Text(Transform at)
-    {
-        var go = new GameObject(at.name + "_Text", typeof(RectTransform), typeof(TextMeshPro)) { layer = at.gameObject.layer };
-        TextMeshPro text = go.GetComponent<TextMeshPro>();
-        text.rectTransform.SetParent(at, false);
-        text.rectTransform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        text.rectTransform.localScale = Vector3.one * .001f; // millimetres
-        text.rectTransform.sizeDelta = new Vector2(Screen.x * 1000f - 18f, Screen.y * 1000f - 14f);
-        TMP_FontAsset face = AvType.Face(AvFace.MonoStrong);
-        if (face != null) text.font = face;
-        text.fontSize = 17f;
-        text.enableAutoSizing = false;
-        text.color = new Color(.82f, .92f, .80f, 1f);
-        text.isOrthographic = true;
-        text.alignment = TextAlignmentOptions.TopLeft;
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        text.text = string.Empty;
-        text.renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return text;
-    }
-
     // No ejection seats and no canopy to blow: each pilot's door is what the game throws off when they leave.
     private static void FitDoors(Aircraft aircraft, AeroPart tub, Dictionary<string, Transform> nodes)
     {
@@ -206,55 +184,4 @@ internal static class Uh14Cockpit
         status.statusDisplays = new List<PartStatusDisplay>();
         parameters.StatusDisplay = display;
     }
-}
-
-/// <summary>Figures on the UH-14's outer screens: how it flies in front of the pilot, how the machine is in front of the copilot.</summary>
-internal sealed class Uh14Readouts : MonoBehaviour
-{
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Uh14Systems systems;
-    [SerializeField] private TextMeshPro flight, machine;
-    private float nextAt;
-
-    internal void Bind(Aircraft owner, Uh14Systems owned, TextMeshPro left, TextMeshPro right)
-    {
-        aircraft = owner;
-        systems = owned;
-        flight = left;
-        machine = right;
-    }
-
-    private void Update()
-    {
-        if (flight == null || Time.time < nextAt) return;
-        nextAt = Time.time + .1f;
-        if (aircraft == null || !aircraft.Ignition)
-        {
-            flight.text = machine.text = string.Empty;
-            return;
-        }
-        Vector3 v = aircraft.CockpitRB().linearVelocity;
-        Vector3 local = aircraft.transform.InverseTransformDirection(v);
-        flight.text = "<color=#74D880>FLIGHT</color>\n" +
-            Row("SPEED", UnitConverter.SpeedReading(aircraft.speed)) +
-            Row("HEIGHT", UnitConverter.AltitudeReading(aircraft.GlobalPosition().y)) +
-            Row("GROUND", UnitConverter.AltitudeReading(Mathf.Max(0f, aircraft.radarAlt))) +
-            Row("HEADING", aircraft.transform.eulerAngles.y.ToString("000") + "°") +
-            Row("CLIMB", v.y.ToString("+0.0;-0.0;0.0") + " M/S") +
-            Row("DRIFT", local.x.ToString("0.0 'R';0.0 'L';0.0") + "  " + local.z.ToString("0 'F';0 'B';0")) +
-            Row("HOLD", aircraft.IsAutoHoverEnabled() ? "ON" : "OFF");
-        float fuel = aircraft.GetFuelLevel() * Uh14Domain.FuelInternalKg, torque = systems.Torque;
-        float burn = Mathf.Max(.02f, Uh14Domain.FuelMaxKgS * Mathf.Max(.15f, torque));
-        int minutes = Mathf.RoundToInt(fuel / burn / 60f);
-        machine.text = "<color=#74D880>MACHINE</color>\n" +
-            Row("TORQUE", (torque * 100f).ToString("0") + "%") +
-            Row("ROTOR", (systems.RotorRatio * 100f).ToString("0") + "%") +
-            Row("TURBINE", systems.Temp.ToString("0") + " C") +
-            Row("FUEL", fuel.ToString("0") + " KG") +
-            Row("LEFT", (minutes / 60) + " H " + (minutes % 60).ToString("00")) +
-            Row("DOORS", systems.Doors > .98f ? "OPEN" : systems.Doors < .02f ? "SHUT" : "MOVING") +
-            Row("GUNS", systems.GunsOut ? "OUT" : "STOWED");
-    }
-
-    private static string Row(string label, string value) => "<color=#8FA892>" + label.PadRight(9) + "</color>" + value + "\n";
 }

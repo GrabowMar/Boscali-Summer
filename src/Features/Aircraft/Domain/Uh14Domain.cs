@@ -186,10 +186,7 @@ internal static class Uh14Domain
     public static float Angle(DialKind dial, float value) => dial switch
     {
         DialKind.Speed => Sweep(value, 0f, 140f, -135f, 135f),
-        DialKind.Height => value / 1000f * 360f % 360f,
-        DialKind.Fuel => Sweep(value, 0f, 600f, -110f, 110f),
-        DialKind.Temp => Sweep(value, 0f, 1000f, -130f, 130f),
-        _ => Sweep(value, 0f, 120f, -130f, 130f),
+        _ => value / 1000f * 360f % 360f,
     };
 
     private static float Sweep(float value, float low, float high, float from, float to) =>
@@ -198,5 +195,5 @@ internal static class Uh14Domain
     private static float Clamp(float value, float min, float max) => value < min ? min : value > max ? max : value;
 }
 
-/// <summary>The round instruments on the UH-14's dash. Their faces are painted, their needles turn.</summary>
-internal enum DialKind : byte { Speed, Height, Rotor, Torque, Fuel, Temp }
+/// <summary>The standby instruments on the UH-14's dash. Their faces are painted, their needles turn.</summary>
+internal enum DialKind : byte { Speed, Height }
