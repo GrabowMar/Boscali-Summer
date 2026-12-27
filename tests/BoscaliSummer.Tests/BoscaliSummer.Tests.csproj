@@ -158,6 +158,8 @@
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlPorts.cs" Link="Core/State/Sa74ControlPorts.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/ModularBasePorts.cs" Link="Core/State/ModularBasePorts.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/ModularBaseState.cs" Link="Core/State/ModularBaseState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/AoaTelemetry.cs" Link="Core/State/AoaTelemetry.cs" />
   </ItemGroup>
 
@@ -321,6 +323,14 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/CaveVisibilityFilter.cs" Link="Features/World/Domain/CaveVisibilityFilter.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/UndergroundCapture.cs" Link="Features/World/Domain/UndergroundCapture.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SeaStructureLayout.cs" Link="Features/World/Domain/SeaStructureLayout.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SeaStructureGeometry.cs" Link="Features/World/Domain/SeaStructureGeometry.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseTypes.cs" Link="Features/World/Domain/ModularBaseTypes.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseCatalogDomain.cs" Link="Features/World/Domain/ModularBaseCatalogDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseGridCatalog.cs" Link="Features/World/Domain/ModularBaseGridCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseRepairModel.cs" Link="Features/World/Domain/ModularBaseRepairModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseGeoRules.cs" Link="Features/World/Domain/ModularBaseGeoRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Runtime/ModularBaseScriptableObjects.cs" Link="Features/World/Runtime/ModularBaseScriptableObjects.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/TreeLodDomain.cs" Link="Features/World/Domain/TreeLodDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapMotion.cs" Link="Features/World/Domain/MapMotion.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />

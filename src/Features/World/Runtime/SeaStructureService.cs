@@ -80,8 +80,12 @@ internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneSe
         if (bases.Count == 0) yield break;
         bases.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
         var taken = new List<Vector3>();
-        yield return StartCoroutine(Build(SeaKind.SeaFort, settings.SeaForts.Value, 3500f, 9000f, bases, taken, 0));
-        int forts = taken.Count;
+        int forts = 0;
+        if (!ModularBaseService.ShouldRetireLegacySeaFortSpawns)
+        {
+            yield return StartCoroutine(Build(SeaKind.SeaFort, settings.SeaForts.Value, 3500f, 9000f, bases, taken, 0));
+            forts = taken.Count;
+        }
         yield return StartCoroutine(Build(SeaKind.OilRig, settings.OilRigs.Value, 8000f, 16000f, bases, taken, bases.Count / 2));
         Debug.Log("[SeaStructures] built " + forts + " sea forts and " + (taken.Count - forts) + " oil platforms");
     }
