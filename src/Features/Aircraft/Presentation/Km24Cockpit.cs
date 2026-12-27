@@ -1,24 +1,21 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects.Immersion;
-using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-/// <summary>Cockpits of the KM-24: the game's two crew in the model's own seats, its tactical page on the pilot's board, a live machine page,
+/// <summary>Cockpits of the KM-24: the game's two crew in the model's own seats, its tactical page on the pilot's board, the mod's displays,
 /// the missile lamp and the two hatches.</summary>
 internal static class Km24Cockpit
 {
-    // The Chicane's tactical page: windows of its picture that hold one panel each.
-    private static readonly Rect MainPage = new Rect(0f, .252f, .75f, .748f), LeftPage = new Rect(.766f, .436f, .215f, .559f), RightPage = new Rect(.802f, .009f, .143f, .425f);
+    // The part of the Chicane's tactical page that holds the map and the target.
+    private static readonly Rect MainPage = new Rect(0f, .252f, .75f, .748f);
     private const float BoardLeanDeg = 12.4f; // the pilot's board leans back
 
     internal static void Fit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts,
@@ -40,12 +37,12 @@ internal static class Km24Cockpit
         int inside = cockpit.tacScreenRender.gameObject.layer;
         Material page = cockpit.tacScreenRender.sharedMaterial;
         MeshRenderer map = LivePane(nodes["Tacscreen"], Vector2.zero, new Vector2(.330f, .160f), MainPage, page, inside, root, tub);
-        LivePane(nodes["SysDisplay_Flight"], new Vector2(-.05f, 0f), new Vector2(.100f, .155f), LeftPage, page, inside, root, tub);
-        LivePane(nodes["SysDisplay_Flight"], new Vector2(.05f, 0f), new Vector2(.100f, .155f), RightPage, page, inside, root, tub);
         cockpit.tacScreenRender = map;
         aircraft.GetComponentInChildren<TargetCam>(true).targetScreenRenderer = map;
-        nodes["SysDisplay_Systems"].gameObject.AddComponent<Km24MachinePage>().Bind(aircraft, systems,
-            Glass("MachinePage", nodes["SysDisplay_Systems"], Vector2.zero, root, tub));
+        // Every other screen belongs to the mod's display kit; on this one it only covers the game's page during the boot.
+        var screens = new Dictionary<string, Transform>(nodes) { ["Tacscreen"] = map.transform };
+        CockpitGlass.Install(aircraft, tub, screens, Km24Domain.JsonKey);
+        aircraft.gameObject.AddComponent<Km24GlassFeed>().Bind(aircraft, systems);
 
         AircraftCockpitUiKit.BindWarning(aircraft, nodes["MissileWarning_Lamp"].GetComponent<Renderer>(), -1, "TerrainWarnSink");
         aircraft.cockpitRenderers = Array.Empty<Renderer>();
@@ -171,95 +168,37 @@ internal static class Km24Cockpit
     }
 }
 
-/// <summary>The pilot's machine page on the right display, written four times a second.</summary>
-// shortcut: plain text; replace it with the shared display kit of all cockpits once that exists (screen list: PARTS.md of the design).
-internal sealed class Km24MachinePage : MonoBehaviour
+/// <summary>What only the KM-24 can tell its displays: rotor, torque, troop bay and gun.</summary>
+internal sealed class Km24GlassFeed : MonoBehaviour, ICockpitGlassFeed
 {
-    private static readonly Color Ink = new Color(.78f, .90f, .84f), Good = new Color(.36f, .85f, .50f), Look = new Color(.96f, .68f, .22f);
-
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Km24Systems systems;
-    [SerializeField] private TextMeshPro[] rows, boxes;
-    private readonly int[] shown = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    private float next;
 
-    internal void Bind(Aircraft owner, Km24Systems source, Transform glass)
+    internal void Bind(Aircraft owner, Km24Systems source)
     {
         aircraft = owner;
         systems = source;
-        // Millimetres on a page of 200 by 155, from its middle.
-        string[] names = { "ROTOR %", "TORQUE %", "ENGINE 1 %", "ENGINE 2 %", "FUEL KG" };
-        rows = new TextMeshPro[names.Length];
-        for (int i = 0; i < rows.Length; i++)
-        {
-            float y = 60f - i * 19f;
-            Text(glass, "Name" + i, -36f, y, 116f, 14f, TextAlignmentOptions.Left).text = names[i];
-            rows[i] = Text(glass, "Row" + i, 58f, y, 66f, 14f, TextAlignmentOptions.Right);
-        }
-        string[] below = { "DOORS", "GEAR", "SQUAD" };
-        boxes = new TextMeshPro[below.Length];
-        for (int i = 0; i < boxes.Length; i++)
-        {
-            float x = (i - 1) * 64f;
-            Text(glass, "Head" + i, x, -42f, 60f, 12f, TextAlignmentOptions.Center).text = below[i];
-            boxes[i] = Text(glass, "Box" + i, x, -58f, 60f, 14f, TextAlignmentOptions.Center);
-        }
     }
 
-    private static TextMeshPro Text(Transform glass, string name, float x, float y, float width, float height, TextAlignmentOptions align)
+    public void Feed(GlassData d)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshPro)) { layer = glass.gameObject.layer };
-        TextMeshPro text = go.GetComponent<TextMeshPro>();
-        text.rectTransform.SetParent(glass, false);
-        text.rectTransform.SetLocalPositionAndRotation(new Vector3(x, y, 0f) * .001f, Quaternion.identity);
-        text.rectTransform.localScale = Vector3.one * .001f; // millimetres
-        text.rectTransform.sizeDelta = new Vector2(width, height);
-        TMP_FontAsset face = AvType.Face(AvFace.MonoStrong);
-        if (face != null) text.font = face;
-        text.fontSize = 12f;
-        text.enableAutoSizing = false;
-        text.color = Ink;
-        text.isOrthographic = true;
-        text.alignment = align;
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        text.text = string.Empty;
-        text.renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return text;
-    }
+        if (aircraft == null || systems == null) return;
+        Km24BayPage bay = d.Page<Km24BayPage>();
+        bay.Left = systems.DoorOpen(0);
+        bay.Right = systems.DoorOpen(1);
+        bay.Squad = systems.Squad;
 
-    private void Update()
-    {
-        if (Time.time < next || aircraft == null || systems == null) return;
-        next = Time.time + .25f;
-        bool on = aircraft.Ignition;
-        Row(0, on ? Mathf.RoundToInt(systems.RotorRatio * 100f) : 0, 0);
-        Row(1, Mathf.RoundToInt(systems.TorqueRatio * 100f), 0);
-        Row(2, Mathf.RoundToInt(systems.EngineRatio(0) * 100f), on ? 40 : 0);
-        Row(3, Mathf.RoundToInt(systems.EngineRatio(1) * 100f), on ? 40 : 0);
-        Row(4, Mathf.RoundToInt(aircraft.GetFuelLevel() * Km24Domain.FuelInternalKg / 5f) * 5, 220);
-        bool shut = systems.DoorsShut;
-        Box(0, shut ? 0 : 1, shut ? "SHUT" : "OPEN", shut ? Good : Look);
-        LandingGear.GearState gear = aircraft.gearState;
-        bool down = gear == LandingGear.GearState.LockedExtended, up = gear == LandingGear.GearState.LockedRetracted;
-        Box(1, down ? 0 : up ? 1 : 2, down ? "DOWN" : up ? "UP" : "MOVES", down || up ? Good : Look);
-        int squad = systems.Squad;
-        if (shown[7] != squad) Box(2, squad, squad > 0 ? squad.ToString() : "OUT", squad > 0 ? Good : Ink);
-    }
+        float rotor = systems.RotorRatio, torque = systems.TorqueRatio;
+        bool flying = d.Height > 3f, slow = rotor < Km24Domain.RotorLowRatio;
+        d.Row("ROTOR", rotor * 100f, "%", 0, slow && flying ? GlassLevel.Warning : GlassLevel.None, rotor);
+        d.Row("TORQUE", torque * 100f, "%", 0, torque > 1f ? GlassLevel.Caution : GlassLevel.None, torque);
+        bool shut = bay.Left <= .02f && bay.Right <= .02f;
+        d.Row("DOORS", shut ? "SHUT" : "OPEN", shut ? GlassLevel.Normal : GlassLevel.Caution);
+        d.Row("SQUAD", bay.Squad, null);
+        if (systems.GunRounds >= 0) d.Row("GUN", systems.GunRounds, null, 0, systems.GunRounds == 0 ? GlassLevel.Caution : GlassLevel.None);
 
-    // `low`: from here down the figure turns amber.
-    private void Row(int index, int value, int low)
-    {
-        if (shown[index] == value) return;
-        shown[index] = value;
-        rows[index].text = value.ToString();
-        rows[index].color = value <= low && low > 0 ? Look : Ink;
-    }
-
-    private void Box(int index, int state, string word, Color colour)
-    {
-        if (shown[5 + index] == state) return;
-        shown[5 + index] = state;
-        boxes[index].text = word;
-        boxes[index].color = colour;
+        if (slow && flying) d.Alert(GlassLevel.Warning, "ROTOR LOW");
+        if (torque > 1f) d.Alert(GlassLevel.Caution, "TORQUE");
+        if (!shut) d.Alert(GlassLevel.Caution, "DOORS OPEN");
     }
 }

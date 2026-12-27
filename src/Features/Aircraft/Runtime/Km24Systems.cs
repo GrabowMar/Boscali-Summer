@@ -13,7 +13,6 @@ internal sealed class Km24Systems : MonoBehaviour
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private RotorShaft shaft;
-    [SerializeField] private TurbineEngine[] engines; // left, right
     [SerializeField] private AeroPart tail;
     [SerializeField] private Transform tailRotor, tailHub;
     [SerializeField] private Transform[] cuffs, tailBlades;
@@ -26,7 +25,7 @@ internal sealed class Km24Systems : MonoBehaviour
     [SerializeField] private Vector3[] braceSide; // the knee bends across this axis, in the upper link's parent's space
     [SerializeField] private float[] braceUpperLength, braceLowerLength;
     [SerializeField] private Transform[] engineDoors; // left, right
-    [SerializeField] private BayDoor[] troopDoors;
+    [SerializeField] private BayDoor[] troopDoors; // left: upper, lower; right: upper, lower
     [SerializeField] private Transform stick, gunnerStick, collective, sightGrips, fan;
     [SerializeField] private Transform[] needles;
     [SerializeField] private Quaternion[] needleRest;
@@ -43,29 +42,23 @@ internal sealed class Km24Systems : MonoBehaviour
         shaft == null || shaft.detached ? 0f : Mathf.Abs(shaft.GetTorque()) * Km24Domain.RotorRpm * Mathf.PI / 30f / Km24Domain.MainRotorMaxWatts;
     internal int Squad => troopStation != null ? troopStation.Ammo : 0;
 
-    internal bool DoorsShut
-    {
-        get
-        {
-            foreach (BayDoor door in troopDoors)
-                if (door != null && door.openAmount > .02f) return false;
-            return true;
-        }
-    }
+    internal int GunRounds => gunStation != null ? gunStation.Ammo : -1;
 
-    internal float EngineRatio(int index)
+    /// <summary>How far the doors of one side stand open, 0 left, 1 right: the wider of its two halves.</summary>
+    internal float DoorOpen(int side)
     {
-        TurbineEngine engine = engines[index];
-        return engine != null && engine.operable && engine is IEngine source ? source.GetRPMRatio() : 0f;
+        float open = 0f;
+        for (int i = side * 2; troopDoors != null && i < side * 2 + 2 && i < troopDoors.Length; i++)
+            if (troopDoors[i] != null) open = Mathf.Max(open, troopDoors[i].openAmount);
+        return open;
     }
 
     // ---- template time ----
 
-    internal void Bind(Aircraft owner, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes, RotorShaft rotor, TurbineEngine[] turbines)
+    internal void Bind(Aircraft owner, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes, RotorShaft rotor)
     {
         aircraft = owner;
         shaft = rotor;
-        engines = turbines;
         tail = parts["TailFin"];
         tailRotor = nodes["Rotor_Tail"];
         tailHub = nodes["Rotor_Tail_Thrust"];

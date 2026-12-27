@@ -71,7 +71,7 @@ internal static class Km24Template
         FitControls(aircraft, shaft);
         LandingGear nose = FitGear(aircraft, parts, nodes);
         FitSensors(encyclopedia, aircraft, parts, nodes);
-        systems.Bind(aircraft, parts, nodes, shaft, engines);
+        systems.Bind(aircraft, parts, nodes, shaft);
         Km24Weapons.Fit(encyclopedia, aircraft, parameters, nodes, systems);
         Km24Cockpit.Fit(aircraft, parameters, parts, nodes, engines, systems);
         Km24Visuals.Paint(aircraft, parameters, nodes);

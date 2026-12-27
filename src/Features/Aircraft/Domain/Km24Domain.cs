@@ -26,6 +26,7 @@ internal static class Km24Domain
     public const string ChinDonorMountKey = "turret_30mm_chaingun";
     public const string ChinDonorFallbackKey = "turret_20mm_rotary";
     public const string TroopMountKey = "AB_Paratroopers_x8";
+    public const int SquadSize = 8;
 
     public const float LengthM = 18.35f; // with the probe, without the rotors
     public const float SpanM = 7.02f;
@@ -54,6 +55,7 @@ internal static class Km24Domain
     public const float RotorTipSpeedMs = RotorRpm * (float)Math.PI / 30f * RotorRadiusM;
     public const float MastLeanDeg = 2.5f; // ahead and to starboard, against the push of the tail rotor
     public const int RotorBlades = 5;
+    public const float RotorLowRatio = .88f; // the displays warn below this
 
     public const float TailRotorRpm = 1273f;
     public const float TailRotorArmM = 11.225f;
