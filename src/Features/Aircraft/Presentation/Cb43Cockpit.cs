@@ -459,11 +459,13 @@ internal sealed class Cb43CockpitController : MonoBehaviour
             }
         }
 
-        // 3. Standby instruments: speed, height, fuel, attitude.
+        // 3. Standby instruments, drawn by CB43Instruments.shader: attitude, speed, height, compass, clock.
         if (displays == null || displays.Length == 0) return;
         Vector3 localUp = aircraft.transform.InverseTransformDirection(Vector3.up);
-        mpb.SetVector(FlightId, new Vector4(aircraft.speed * 3.6f, Mathf.Max(0f, aircraft.radarAlt), Mathf.Clamp01(aircraft.GetFuelLevel()) * 100f, powered ? 1f : 0f));
-        mpb.SetVector(AttitudeId, new Vector4(localUp.x, localUp.y, localUp.z, 0f));
+        float height = Datum.origin != null ? aircraft.transform.position.y - Datum.origin.position.y : aircraft.GlobalPosition().y;
+        float hours = level != null ? Mathf.Repeat(level.NetworktimeOfDay, 24f) : 0f;
+        mpb.SetVector(FlightId, new Vector4(aircraft.speed * 3.6f, Mathf.Max(0f, height), aircraft.transform.eulerAngles.y, powered ? 1f : 0f));
+        mpb.SetVector(AttitudeId, new Vector4(localUp.x, localUp.y, localUp.z, hours));
         for (int i = 0; i < displays.Length; i++)
             if (displays[i] != null) displays[i].SetPropertyBlock(mpb);
     }
