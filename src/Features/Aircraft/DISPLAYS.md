@@ -64,6 +64,9 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
    `d.Row("COOLING", 64f, "%", bar: .64f)`, `d.Alert(GlassLevel.Warning, "WINGS FOLDED")`, `d.Page<MyPage>().Value = ...`. Constant strings only.
    A page that needs trouble and long values for its test overrides `Sample(int state)`. `CockpitGlass.Cut` is for displays that lose their current while the
    ignition is on.
+   Pages show for the player who flies the aircraft and looks out of its cockpit view. Somebody who walks through it sees dark glass until the aircraft sets
+   `CockpitGlass.Watched`; screens are laid out for the pilot's eye or, with `Chair`, for their own distance, and only those behind the viewer stop drawing.
+   `Battery = true` on the spec is for a single instrument with a battery of its own (Palaglider): it ignores the ignition and gives no engine or gear alerts.
    In the spec `"A|B"` takes the mesh B where the model has no A; `Chair = true` lays a screen out for a chair of its own at the given distance (second pilot,
    crew with their back to the pilot); `Clear = 0.2f` leaves the upper fifth dark under captions of the game.
    `CockpitGlass.Show(node, code)` puts a page in front of the pilot when something begins there (a deck in use) and returns the one it replaced.

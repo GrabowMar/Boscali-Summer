@@ -113,6 +113,12 @@ internal sealed class CockpitGlassSpec
     /// <summary>Makes this aircraft's special pages. A new set for each cockpit, since a page carries its live values.</summary>
     public readonly Func<GlassPage[]> Special;
 
+    /// <summary>
+    /// An instrument with a battery of its own instead of the aircraft's displays: it runs whatever the ignition says, and knows no engines and no gear,
+    /// so it gives no alert about them.
+    /// </summary>
+    public bool Battery;
+
     public CockpitGlassSpec(string key, string designation, string name, int accent, CockpitOutline outline, string[] selfTest,
         CockpitGlassScreen[] screens, Func<GlassPage[]> special = null)
     {

@@ -43,6 +43,8 @@ internal sealed class CockpitGlass : MonoBehaviour
     private readonly List<string> partNames = new List<string>(GlassData.MaxParts);
     private readonly List<Vector2> partPlaces = new List<Vector2>(GlassData.MaxParts);
     private MaterialPropertyBlock dark;
+    private int enginesSeen = -1;
+    private Transform pilotEye;
     private float nextSlow, flickerUntil, fuelAt, fuelTime, burn, poweredFor;
     private bool seen, mounted, listening;
 
@@ -56,6 +58,12 @@ internal sealed class CockpitGlass : MonoBehaviour
 
     /// <summary>Set by an aircraft whose displays have lost their current while the ignition is still on.</summary>
     internal bool Cut;
+
+    /// <summary>
+    /// Set by an aircraft while somebody on foot can see its displays, without a pilot's view of the cockpit. In an aircraft that somebody else flies
+    /// they show their pages at once, without a boot.
+    /// </summary>
+    internal bool Watched;
 
     /// <summary>
     /// Call once while the aircraft's prefab is built, after its screens have their place. nodes finds each screen of the spec by its name;
@@ -86,11 +94,12 @@ internal sealed class CockpitGlass : MonoBehaviour
         spec = CockpitGlassCatalog.Find(key);
         if (spec == null || panes == null) { enabled = false; return; }
         clock = new BootTimeline(BootProfile.Standard);
+        pilotEye = aircraft.cockpitViewPoint; // an aircraft may move the view to other places later
         feeds = aircraft.GetComponentsInChildren<ICockpitGlassFeed>(true);
         data = new GlassData { Spec = spec, Pages = spec.MakePages() };
         dark = new MaterialPropertyBlock();
         // Whoever appears in the air flies at once.
-        if (aircraft.Ignition && aircraft.speed > 20f) { clock.SkipToOperational(); seen = true; }
+        if ((spec.Battery || aircraft.Ignition) && aircraft.speed > 20f) { clock.SkipToOperational(); seen = true; }
         // The painted preview on the model's screens never shows in the game.
         dark.SetColor(ShaderIds.BaseColor, new Color(0.012f, 0.016f, 0.018f));
         dark.SetColor(ShaderIds.EmissionColor, Color.black);
@@ -112,10 +121,12 @@ internal sealed class CockpitGlass : MonoBehaviour
     private void LateUpdate()
     {
         if (aircraft == null || clock == null) return;
-        if (!GameManager.IsLocalAircraft(aircraft)) { Show(false); return; }
+        bool own = GameManager.IsLocalAircraft(aircraft);
+        if (!own && !Watched) { Show(false); return; }
+        if (!own && !seen) clock.SkipToOperational();
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        bool inside = cam != null && CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft;
-        bool powered = !Cut && !aircraft.disabled && aircraft.Ignition && (cockpitPart == null || !cockpitPart.IsDetached());
+        bool inside = cam != null && (Watched || (CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft));
+        bool powered = !Cut && !aircraft.disabled && (spec.Battery || aircraft.Ignition) && (cockpitPart == null || !cockpitPart.IsDetached());
 
         // On the ground the boot waits for the pilot, so that it is there to be seen.
         if (inside) seen = true;
@@ -295,7 +306,7 @@ internal sealed class CockpitGlass : MonoBehaviour
     {
         mounted = true;
         screens = new Screen[spec.Screens.Length];
-        Transform eye = aircraft.cockpitViewPoint;
+        Transform eye = pilotEye;
         for (int i = 0; i < screens.Length; i++)
         {
             if (i >= panes.Length || panes[i] == null) continue;
@@ -428,7 +439,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (d.Fuel < 0.07f) d.Alert(GlassLevel.Warning, "FUEL");
         else if (d.Fuel < 0.15f) d.Alert(GlassLevel.Caution, "FUEL LOW");
         if (d.Load > d.LoadLimit) d.Alert(GlassLevel.Warning, "OVER G");
-        if (d.Gear == GlassGear.Up && d.Height < 60f && d.Climb < -1.5f && d.Speed < 90f && d.Speed > 5f) d.Alert(GlassLevel.Caution, "GEAR UP");
+        if (!spec.Battery && d.Gear == GlassGear.Up && d.Height < 60f && d.Climb < -1.5f && d.Speed < 90f && d.Speed > 5f) d.Alert(GlassLevel.Caution, "GEAR UP");
         for (int i = 0; i < feeds.Length; i++) feeds[i].Feed(d);
     }
 
@@ -452,13 +463,18 @@ internal sealed class CockpitGlass : MonoBehaviour
     private void Engines(GlassData d)
     {
         List<IEngine> all = aircraft.engineStates;
-        if (all == null) { d.EngineCount = 0; return; }
-        if (engines.Count != Mathf.Min(all.Count, GlassData.MaxEngines))
+        if (all == null || spec.Battery) { d.EngineCount = 0; return; }
+        if (all.Count != enginesSeen)
         {
-            // Numbered from left to right, the front one first.
+            enginesSeen = all.Count;
             engines.Clear();
+            // A rotor shaft counts as an engine in the game; beside the turbines that drive it, it is none.
+            bool driven = false;
+            for (int i = 0; i < all.Count; i++) driven |= Alive(all[i]) && !(all[i] is RotorShaft);
+            // Numbered from left to right, the front one first.
             for (int i = 0; i < all.Count && engines.Count < GlassData.MaxEngines; i++)
             {
+                if (driven && all[i] is RotorShaft) continue;
                 int at = engines.Count;
                 while (at > 0 && Before(all[i], engines[at - 1])) at--;
                 engines.Insert(at, all[i]);
@@ -468,19 +484,30 @@ internal sealed class CockpitGlass : MonoBehaviour
         for (int i = 0; i < engines.Count; i++)
         {
             IEngine e = engines[i];
-            bool there = e != null && e.transform != null;
+            bool there = Alive(e);
             float rpm = there ? Mathf.Clamp01(e.GetRPMRatio()) : 0f;
             bool failed = !there || (rpm < 0.08f && poweredFor > 25f);
-            d.Engines[i] = new GlassEngine { Rpm = rpm, Thrust = there ? Mathf.Clamp01(e.GetThrustRatio()) : 0f, Failed = failed };
+            d.Engines[i] = new GlassEngine { Rpm = rpm, Thrust = there ? Output(e) : 0f, Failed = failed };
             if (failed) d.Alert(GlassLevel.Warning, EngineOut[i]);
         }
+    }
+
+    /// <summary>An engine that was shot off is destroyed, which an interface does not show by itself.</summary>
+    private static bool Alive(IEngine e) => e is UnityEngine.Object part && part != null;
+
+    /// <summary>What an engine gives of what it can: power for one that drives a shaft, thrust for the others.</summary>
+    private static float Output(IEngine e)
+    {
+        if (e is IPowerSource shaft && shaft.GetMaxPower() > 0f) return Mathf.Clamp01(shaft.GetPower() / shaft.GetMaxPower());
+        float most = e.GetMaxThrust();
+        return most > 0f ? Mathf.Clamp01(e.GetThrust() / most) : 0f;
     }
 
     private static readonly string[] EngineOut = { "ENG 1 OUT", "ENG 2 OUT", "ENG 3 OUT", "ENG 4 OUT", "ENG 5 OUT", "ENG 6 OUT", "ENG 7 OUT", "ENG 8 OUT" };
 
     private bool Before(IEngine a, IEngine b)
     {
-        if (a == null || a.transform == null || b == null || b.transform == null) return false;
+        if (!Alive(a) || !Alive(b)) return false;
         Vector3 p = aircraft.transform.InverseTransformPoint(a.transform.position), q = aircraft.transform.InverseTransformPoint(b.transform.position);
         return Mathf.Abs(p.x - q.x) > 0.3f ? p.x < q.x : p.z > q.z + 0.1f;
     }
