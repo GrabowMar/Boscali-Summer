@@ -50,10 +50,13 @@ internal sealed class PalagliderVarioPage : GlassPage
     {
         bool sinking = d.Climb < -3f && d.Height < Low;
         GlassInk climb = sinking ? GlassInk.Caution : d.Climb > .2f ? GlassInk.Normal : GlassInk.Data;
-        GlassParts.Value(g, a.Row(0, 4), "HEIGHT", d.HeightShown, 0, d.LengthUnit, GlassInk.Data, GlassRules.Large);
+        // The last row is high enough for a name over its value, so both keep their units.
+        const float last = 20f;
+        GlassRect upper = new GlassRect(a.X, a.Y, a.W, a.H - last - GlassRules.Gap);
+        GlassParts.Value(g, upper.Row(0, 3), "HEIGHT", d.HeightShown, 0, d.LengthUnit, GlassInk.Data, GlassRules.Large);
 
         // The bar runs out from its middle: right is up.
-        GlassRect vario = a.Row(1, 4);
+        GlassRect vario = upper.Row(1, 3);
         GlassParts.Value(g, vario, "CLIMB", d.ClimbShown, d.Imperial ? 0 : 1, d.ClimbUnit, climb, GlassRules.Large, true);
         float x0 = vario.X + GlassRules.Pad, wide = vario.W - 2f * GlassRules.Pad, middle = x0 + wide * .5f, y = vario.Bottom - 2.6f;
         float reach = System.Math.Max(-1f, System.Math.Min(1f, d.Climb / FullClimb)) * wide * .5f;
@@ -61,13 +64,13 @@ internal sealed class PalagliderVarioPage : GlassPage
         g.Fill(System.Math.Min(middle, middle + reach), y, System.Math.Abs(reach), 1.6f, climb);
         g.Fill(middle - .4f, y - .8f, .8f, 3.2f, GlassInk.Data);
 
-        GlassRect low = a.Row(2, 4);
+        GlassRect low = upper.Row(2, 3);
         GlassParts.Value(g, low, "AIR SPEED", d.SpeedShown, 0, d.SpeedUnit, GlassInk.Data, GlassRules.Large);
 
-        GlassRect fuel = a.Row(3, 4);
+        GlassRect fuel = new GlassRect(a.X, a.Bottom - last, a.W, last), tank = fuel.Column(0, 2), time = fuel.Column(1, 2);
         bool timed = Running && !float.IsNaN(d.Endurance);
-        GlassParts.Value(g, fuel.Column(0, 2), "FUEL %", d.Fuel * 100f, 0, null, GlassParts.FuelInk(d.Fuel));
-        if (timed) GlassParts.Value(g, fuel.Column(1, 2), "MIN LEFT", System.Math.Min(d.Endurance / 60f, 999f), 0, null, GlassParts.FuelInk(d.Fuel));
-        else GlassParts.State(g, fuel.Column(1, 2), "ENGINE", Running ? "ON" : "OFF", Running ? GlassInk.Normal : GlassInk.Label);
+        GlassParts.Value(g, tank, "FUEL", d.Fuel * 100f, 0, "%", GlassParts.FuelInk(d.Fuel));
+        if (timed) GlassParts.Value(g, time, "LASTS", System.Math.Min(d.Endurance / 60f, 999f), 0, "MIN", GlassParts.FuelInk(d.Fuel));
+        else GlassParts.State(g, time, "ENGINE", Running ? "ON" : "OFF", Running ? GlassInk.Normal : GlassInk.Label);
     }
 }
