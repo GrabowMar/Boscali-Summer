@@ -57,19 +57,19 @@ internal static class GroundDomainTests
             TestRunner.AssertNear(46f, GroundSpecs.Mw9.OffroadKph, 1e-3f, "MW-9 offroad speed");
             TestRunner.AssertEqual(GroundSpecs.Mw9.JsonKey, ChristmasRules.MechKey, "North Pole workshop spawns MW-9 Zubr");
 
-            // QP-4 Karakurt contract checks
+            // QP-4 Karakurt v3 agile spider robot contract checks
             TestRunner.AssertEqual("qp4", GroundSpecs.Qp4.Id, "QP-4 Id");
             TestRunner.AssertEqual("QP-4 Karakurt", GroundSpecs.Qp4.UnitName, "QP-4 UnitName");
             TestRunner.AssertEqual("QP-4", GroundSpecs.Qp4.Code, "QP-4 Code");
             TestRunner.AssertEqual(0x42534739, GroundSpecs.Qp4.PrefabHash, "QP-4 PrefabHash 'BSG9'");
-            TestRunner.AssertNear(1.45f, GroundSpecs.Qp4.RideHeightM, 1e-4f, "QP-4 pelvis ride height");
-            TestRunner.AssertNear(3.05f, GroundSpecs.Qp4.HeightM, 1e-4f, "QP-4 CITV crown height");
+            TestRunner.AssertNear(1.40f, GroundSpecs.Qp4.RideHeightM, 1e-4f, "QP-4 pelvis ride height");
+            TestRunner.AssertNear(2.62f, GroundSpecs.Qp4.HeightM, 1e-4f, "QP-4 mast EO/IR crown height");
             TestRunner.AssertNear(GroundSpecs.Qp4.RideHeightM, Qp4Rig.BodyHeight, 1e-4f, "QP-4 gait body height == ride height");
-            TestRunner.AssertNear(28000f, GroundSpecs.Qp4.MassKg, 1f, "QP-4 mass");
-            TestRunner.AssertNear(68f, GroundSpecs.Qp4.RoadKph, 1e-3f, "QP-4 road speed");
-            TestRunner.AssertNear(58f, GroundSpecs.Qp4.OffroadKph, 1e-3f, "QP-4 offroad speed");
+            TestRunner.AssertNear(12000f, GroundSpecs.Qp4.MassKg, 1f, "QP-4 mass");
+            TestRunner.AssertNear(76f, GroundSpecs.Qp4.RoadKph, 1e-3f, "QP-4 road speed");
+            TestRunner.AssertNear(68f, GroundSpecs.Qp4.OffroadKph, 1e-3f, "QP-4 offroad speed");
 
-            // ComputeMaxRadius scales properly across IFV, biped walker, wide spider quadropod, drone carrier, and land cruiser
+            // ComputeMaxRadius scales properly across IFV, biped walker, agile spider robot, drone carrier, and land cruiser
             TestRunner.AssertNear(0f, GroundSpecs.HltCommandPost.ComputeMaxRadius(), 1e-5f, "CP keeps donor radius");
             float rk6R = GroundSpecs.Rk6.ComputeMaxRadius();
             float mw9R = GroundSpecs.Mw9.ComputeMaxRadius();
@@ -78,7 +78,7 @@ internal static class GroundDomainTests
             float kolosR = GroundSpecs.Kolos.ComputeMaxRadius();
             TestRunner.Assert(rk6R >= 3.5f && rk6R <= 4.5f, $"RK-6 radius {rk6R:0.##}m");
             TestRunner.Assert(mw9R >= 4.2f && mw9R <= 4.6f, $"MW-9 tall walker radius {mw9R:0.##}m");
-            TestRunner.Assert(qp4R >= 4.1f && qp4R <= 4.5f, $"QP-4 wide spider radius {qp4R:0.##}m");
+            TestRunner.Assert(qp4R >= 3.5f && qp4R <= 3.8f, $"QP-4 agile spider radius {qp4R:0.##}m");
             TestRunner.Assert(ldc8R >= 8.0f && ldc8R <= 9.0f, $"LDC-8 radius {ldc8R:0.##}m");
             TestRunner.Assert(kolosR >= 22.0f && kolosR <= 24.5f, $"Kolos cruiser radius {kolosR:0.##}m");
         });
@@ -214,7 +214,7 @@ internal static class GroundDomainTests
             }
         });
 
-        TestRunner.Run("QP-4 Karakurt gait: idle 3-axis breathing, zero slip (< 5 mm) and joint limits across walk, 68 kph sprint, turn, reverse, strafe & curve", () =>
+        TestRunner.Run("QP-4 Karakurt gait: idle 3-axis breathing, zero slip (< 5 mm) and joint limits across walk, 76 kph sprint, turn, reverse, strafe & curve", () =>
         {
             // Verify stationary idle 3-axis breathing/crouch sway keeps all 4 feet planted without slipping
             var idleSpider = new Qp4Spider();
@@ -233,19 +233,19 @@ internal static class GroundDomainTests
             TestRunner.Assert(maxX - minX > 0.005f && maxY - minY > 0.005f && maxZ - minZ > 0.005f,
                 "stationary spider exhibits 3-axis breathing/crouch sway");
 
-            // Full driving manoeuvre matrix including 68 km/h (18.89 m/s) sprint, spot turns, reverse, strafe, and fast curves
+            // Full driving manoeuvre matrix including 76 km/h (21.11 m/s) sprint, spot turns, reverse, strafe, and fast curves
             (float Speed, float Strafe, float Yaw, float Seconds)[] drive =
             {
                 (0f, 0f, 0f, 1.5f),
                 (1.6f, 0f, 0f, 3.5f),       // slow creep (duty ~0.70)
                 (6.8f, 0f, 0f, 4.0f),       // medium walk/trot (duty ~0.56)
-                (18.89f, 0f, 0f, 5.5f),     // 68 km/h fast spider sprint (duty ~0.44)
+                (21.11f, 0f, 0f, 5.5f),     // 76 km/h agile spider sprint (duty ~0.39)
                 (0f, 0f, 0f, 3.5f),         // brake to stop
                 (0f, 0f, 50f, 4.0f),        // fast spot turn right
                 (0f, 0f, -50f, 3.5f),       // fast spot turn left
                 (-5.5f, 0f, 0f, 4.0f),      // reverse
                 (0f, 4.2f, 0f, 3.5f),       // pure lateral spider strafe
-                (16.0f, 0f, 28f, 4.5f),     // high-speed curved sprint right
+                (18.0f, 0f, 28f, 4.5f),     // high-speed curved sprint right
                 (8.5f, -1.5f, -34f, 4.0f),  // oblique turn left
                 (0f, 0f, 0f, 3.5f),         // final stop & settle
             };
@@ -260,7 +260,7 @@ internal static class GroundDomainTests
 
         TestRunner.Run("QP-4 Karakurt gait: diagonal tetrapod duty transitions, hull jump recovery, and settle to home", () =>
         {
-            // Creep/walk keeps >= 2 feet planted every frame; 68 km/h sprint enters dynamic trot suspension phase (< 2 planted)
+            // Creep/walk keeps >= 2 feet planted every frame; 76 km/h sprint enters dynamic trot suspension phase (< 2 planted)
             var creepHull = new Qp4Hull();
             creepHull.Drive(3f, 1f / 60f, 2.0f, 0f, 0f);
             creepHull.SuspensionFrames = 0;
@@ -268,20 +268,20 @@ internal static class GroundDomainTests
             TestRunner.AssertEqual(0, creepHull.SuspensionFrames, "slow creep always keeps >= 2 feet planted (duty ~0.70)");
 
             var sprintHull = new Qp4Hull();
-            sprintHull.Drive(4f, 1f / 60f, 18.89f, 0f, 0f);
+            sprintHull.Drive(4f, 1f / 60f, 21.11f, 0f, 0f);
             sprintHull.SuspensionFrames = 0;
-            sprintHull.Drive(4f, 1f / 60f, 18.89f, 0f, 0f);
-            TestRunner.Assert(sprintHull.SuspensionFrames > 0, "68 km/h sprint reaches dynamic trot suspension phase (duty 0.44)");
+            sprintHull.Drive(4f, 1f / 60f, 21.11f, 0f, 0f);
+            TestRunner.Assert(sprintHull.SuspensionFrames > 0, "76 km/h sprint reaches dynamic trot suspension phase (duty 0.39)");
 
-            // Hull jump recovery during 68 km/h sprint
+            // Hull jump recovery during 76 km/h sprint
             var spider = new Qp4Spider();
-            for (int i = 0; i < 180; i++) spider.Step(1f / 60f, 18.89f, 0f, 0f, 18.89f / 60f, 0f);
-            Qp4Pose jumped = spider.Step(1f / 60f, 18.89f, 0f, 0f, 40f, 0f);
-            TestRunner.Assert(spider.Stepping && spider.Pace > 17f, $"QP-4 keeps sprinting across hull jump, pace {spider.Pace:0.0}");
+            for (int i = 0; i < 180; i++) spider.Step(1f / 60f, 21.11f, 0f, 0f, 21.11f / 60f, 0f);
+            Qp4Pose jumped = spider.Step(1f / 60f, 21.11f, 0f, 0f, 40f, 0f);
+            TestRunner.Assert(spider.Stepping && spider.Pace > 19f, $"QP-4 keeps sprinting across hull jump, pace {spider.Pace:0.0}");
             TestRunner.Assert(jumped.FL.Within && jumped.FR.Within && jumped.RL.Within && jumped.RR.Within,
                 "all 4 legs within limits right after hull jump");
 
-            // Settle to home after 68 km/h sprint
+            // Settle to home after 76 km/h sprint
             sprintHull.Drive(4.2f + 2.5f, 1f / 60f, 0f, 0f, 0f);
             TestRunner.Assert(!sprintHull.Stepping, "QP-4 settles cleanly to stationary stand");
             foreach (Qp4LegId id in new[] { Qp4LegId.FL, Qp4LegId.FR, Qp4LegId.RL, Qp4LegId.RR })
@@ -359,7 +359,7 @@ internal static class GroundDomainTests
             TestRunner.AssertNear(Qp4Rig.HipX, qp4Nodes["coxa_FR"].X, 1e-3f, "QP-4 coxa_FR local X == HipX");
             TestRunner.AssertNear(Qp4Rig.HipY, qp4Nodes["coxa_FR"].Y, 1e-3f, "QP-4 coxa_FR local Y == HipY");
             TestRunner.AssertNear(Qp4Rig.HipZ, qp4Nodes["coxa_FR"].Z, 1e-3f, "QP-4 coxa_FR local Z == HipZ");
-            TestRunner.Assert(qp4Nodes["piston_tibia_FR_rod"].Y > 0.35f, "QP-4 dorsal stick-ram rod pins into upper knee bellcrank horn (>0.35 m lever arm)");
+            TestRunner.Assert(qp4Nodes["piston_tibia_FR_rod"].Y > 0.28f, "QP-4 dorsal stick-ram rod pins into upper knee bellcrank horn (>0.28 m local Y)");
         });
 
         TestRunner.EndSuite();

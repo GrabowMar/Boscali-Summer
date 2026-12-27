@@ -86,10 +86,10 @@ internal static class GroundSpecs
     public static readonly GroundSpec Qp4 = new GroundSpec
     {
         Id = "qp4", JsonKey = "BS_QP4Karakurt", DonorKey = "AFV8_IFV", UnitName = "QP-4 Karakurt", Code = "QP-4",
-        Description = "Four-legged all-terrain spider tank destroyer. Low-slung chined hull on excavator-boom hydraulic " +
-            "legs with an unmanned wedge turret, twin 40 mm autocannons, six guided missiles and hunter-killer optics.",
-        LengthM = 5.8f, WidthM = 6.2f, HeightM = 3.05f, MassKg = 28000f, Value = 6.8f, ArmorTier = 4f,
-        RoadKph = 68f, OffroadKph = 58f, Acceleration = 1.25f, RideHeightM = 1.45f,
+        Description = "Agile 12 t unmanned mountain and ruins spider combat robot. Narrow wasp-waisted core on an exposed " +
+            "X-truss spine with slender crampon-claw legs, skeletal RWS, twin autocannons, six ATGMs and mast EO/IR.",
+        LengthM = 5.0f, WidthM = 5.2f, HeightM = 2.62f, MassKg = 12000f, Value = 5.8f, ArmorTier = 3f,
+        RoadKph = 76f, OffroadKph = 68f, Acceleration = 1.45f, RideHeightM = 1.40f,
         ArtPrefix = "BoscaliSummer.Ground.Qp4", Model = "BoscaliSummer.Ground.Qp4.model", PrefabHash = 0x42534739, // 'BSG9'
     };
 

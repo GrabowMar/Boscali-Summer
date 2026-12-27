@@ -5,9 +5,9 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-// QP-4 Karakurt four-legged all-terrain spider tank destroyer on the AFV8_IFV: armoured carapace + under-chassis spine =
-// pelvis, low-profile unmanned dorsal weapon sled = donor turret on a level waist, twin heavy autocannons = donor gun
-// (muzzle_0/1 alternating at 600 rpm), six-cell dorsal ATGM pod = donor missileLauncher, hunter-killer EO/IR = sensor.
+// QP-4 Karakurt agile 12 t mountain/ruins spider combat robot on the AFV8_IFV: wasp-waisted core + exposed X-truss =
+// pelvis, open-yoke skeletal RWS = donor turret on a level waist, twin autocannons = donor gun (muzzle_0/1 alternating
+// at 600 rpm), cantilevered 6-cell ATGM pack = donor missileLauncher, mast panoramic EO/IR = sensor.
 internal sealed class GroundQp4 : GroundTemplate
 {
     private const string TurretPath = "turret";

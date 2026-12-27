@@ -2,8 +2,8 @@ using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
-// QP-4 Karakurt 4-leg spider tank destroyer procedural IK and diagonal tetrapod/trot gait.
-// Frame: Unity vehicle frame (+X right, +Y up, +Z forward, origin at the pelvis rest centre (0, 1.45, 0) above ground).
+// QP-4 Karakurt agile 4-leg mountain/ruins spider combat robot procedural IK and diagonal tetrapod/trot gait.
+// Frame: Unity vehicle frame (+X right, +Y up, +Z forward, origin at the pelvis rest centre (0, 1.40, 0) above ground).
 // BSMP v2 bakes the rest pose into mesh vertices so coxa, femur, tibia and foot all sit at Quaternion.identity at rest:
 //   - coxa_<L> rotates around Vector3.up by +Yaw (left-handed: +Yaw turns u0 toward w0 = (+u0.z, 0, -u0.x));
 //   - femur_<L> rotates around pitchAxis = Cross(u0, up) = (-u0.z, 0, u0.x) by +Femur (+deg raises knee toward +Y);
@@ -21,28 +21,28 @@ internal static class Qp4Rig
 {
     public const int LegCount = 4;
 
-    public const float BodyHeight = 1.45f;    // pelvis rest height above ground (= RideHeightM)
-    public const float WaistUp = 0.75f;       // pelvis (1.45) to unmanned wedge turret slew ring (2.20)
-    public const float HipX = 1.000f;         // coxa planetary slewing axis lateral offset |x|
-    public const float HipZ = 1.060f;         // coxa planetary slewing axis fore/aft offset |z| (Unity +Z = Blender +Y)
-    public const float HipY = -0.170f;        // coxa slewing axis relative to pelvis (1.28 - 1.45)
-    public const float PivotHeight = 0.340f;  // foot ankle pivot height above ground at rest
-    public const float AnkleY = -1.110f;      // foot ankle pivot relative to pelvis (0.340 - 1.450)
+    public const float BodyHeight = 1.40f;    // pelvis rest height above ground (= RideHeightM)
+    public const float WaistUp = 0.40f;       // pelvis (1.40) to skeletal RWS slew ring (1.80)
+    public const float HipX = 0.640f;         // coxa harmonic yaw axis lateral offset |x|
+    public const float HipZ = 0.680f;         // coxa harmonic yaw axis fore/aft offset |z| (Unity +Z = Blender +Y)
+    public const float HipY = -0.140f;        // coxa yaw axis relative to pelvis (1.26 - 1.40)
+    public const float PivotHeight = 0.240f;  // foot ankle pivot height above ground at rest
+    public const float AnkleY = -1.160f;      // foot ankle pivot relative to pelvis (0.240 - 1.400)
 
-    public const float Coxa = 0.520f;         // coxa yaw axis -> femur pitch axis
-    public const float Femur = 1.440f;        // femur pitch axis -> knee pitch axis
-    public const float Tibia = 1.940f;        // knee pitch axis -> foot ankle pivot
+    public const float Coxa = 0.380f;         // coxa yaw axis -> femur pitch axis
+    public const float Femur = 1.320f;        // femur pitch axis -> knee pitch axis
+    public const float Tibia = 1.980f;        // knee pitch axis -> foot ankle pivot
 
-    public const float RestReach = 2.270f;    // horizontal radial distance from coxa yaw axis to foot ankle at rest
-    public const float RestAzDeg = 40.0f;     // rest leg azimuth forward/aft of +-X (degrees)
-    public const float FemurRestElev = 38.5325f;
-    public const float KneeRestRel = -109.7802f;
+    public const float RestReach = 2.320f;    // horizontal radial distance from coxa yaw axis to foot ankle at rest
+    public const float RestAzDeg = 42.5f;     // rest leg azimuth forward/aft of +-X (degrees)
+    public const float FemurRestElev = 35.2764f;
+    public const float KneeRestRel = -99.4563f;
 
     // Local delta joint limits from the BSMP rest pose (degrees):
-    // Femur abs [-10, +66] -> [-48.5325, +27.4675]; Knee rel [-142, -55] -> [-32.2198, +54.7802].
+    // Femur abs [-14, +66] -> [-49.2764, +30.7236]; Knee rel [-142, -50] -> [-42.5437, +49.4563].
     public const float YawMin = -24f, YawMax = 24f;
-    public const float FemurMin = -48.5325f, FemurMax = 27.4675f;
-    public const float KneeMin = -32.2198f, KneeMax = 54.7802f;
+    public const float FemurMin = -49.2764f, FemurMax = 30.7236f;
+    public const float KneeMin = -42.5437f, KneeMax = 49.4563f;
 
     public static readonly float CosAz = (float)Math.Cos(RestAzDeg * (Math.PI / 180.0));
     public static readonly float SinAz = (float)Math.Sin(RestAzDeg * (Math.PI / 180.0));
@@ -177,7 +177,7 @@ internal sealed class Qp4Spider
     private const float PaceLag = 0.10f, AccelLag = 0.18f, TiltLag = 0.20f;
     private const float StartPace = 0.12f, RestPace = 0.045f, StillPace = 2.0f;
     private const float SettleRate = 1.15f, MaxRate = 8.5f;
-    private const float MaxStanceTravel = 1.32f; // m per stance window so 68 km/h sprint cadence (~5.6 Hz) resolves dynamic trot suspension
+    private const float MaxStanceTravel = 1.42f; // m per stance window so 76 km/h sprint cadence resolves dynamic trot suspension
     private const float StanceTurn = 34f;        // deg hull yaw per stance window during spot turns
     private const float HomeSlack = 0.10f, HomeTurnSlack = 5f;
 
@@ -192,30 +192,30 @@ internal sealed class Qp4Spider
     private const float MaxFootTurn = 32f;
     private const float WaistBobMax = 0.032f;
 
-    // Speed-dependent duty factor: 0.72 slow creep -> 0.56 walk/trot -> 0.39 fast 68 km/h (18.89 m/s) sprint.
+    // Speed-dependent duty factor: 0.72 slow creep -> 0.56 walk/trot -> 0.39 fast 76 km/h (21.11 m/s) sprint.
     private static readonly float[] Duty =
     {
-        0f, 0.72f, 1.5f, 0.70f, 4f, 0.63f, 7f, 0.56f, 11f, 0.49f, 15f, 0.43f, 18.9f, 0.39f
+        0f, 0.72f, 1.5f, 0.70f, 4f, 0.63f, 7f, 0.56f, 11f, 0.49f, 16f, 0.43f, 21.2f, 0.39f
     };
 
     private static readonly float[] StepHeight =
     {
-        0f, 0.11f, 2f, 0.16f, 5f, 0.23f, 10f, 0.30f, 15f, 0.35f, 18.9f, 0.38f
+        0f, 0.11f, 2f, 0.17f, 5f, 0.24f, 10f, 0.32f, 16f, 0.38f, 21.2f, 0.42f
     };
 
     private static readonly float[] Bob =
     {
-        0f, 0f, 1.5f, 0.016f, 5f, 0.028f, 10f, 0.034f, 18.9f, 0.040f
+        0f, 0f, 1.5f, 0.016f, 5f, 0.028f, 10f, 0.036f, 21.2f, 0.042f
     };
 
     private static readonly float[] PairRoll =
     {
-        0f, 0f, 2f, 0.9f, 7f, 1.1f, 18.9f, 0.8f
+        0f, 0f, 2f, 0.9f, 7f, 1.1f, 21.2f, 0.8f
     };
 
     private static readonly float[] RunPitch =
     {
-        0f, 0f, 4f, 0.4f, 10f, 1.2f, 18.9f, 2.0f
+        0f, 0f, 4f, 0.4f, 10f, 1.2f, 21.2f, 2.0f
     };
 
     private Foot fl, fr, rl, rr;
@@ -290,7 +290,7 @@ internal sealed class Qp4Spider
             : (!jumped && dt > 1e-4f ? Clamp(movedX / dt, -15f, 15f) : lastStrafe);
         lastStrafe += (lateral - lastStrafe) * Math.Min(dt / PaceLag, 1f);
 
-        const float cornerRadius = 3.72f; // sqrt(2.739^2 + 2.519^2), ankle distance from vehicle root
+        const float cornerRadius = 3.252f; // sqrt(2.3505^2 + 2.2474^2), ankle distance from vehicle root
         float linearSpeed = (float)Math.Sqrt(speed * speed + lastStrafe * lastStrafe);
         float footSpeed = linearSpeed + Math.Abs(yawRate) * Rad * cornerRadius;
 
