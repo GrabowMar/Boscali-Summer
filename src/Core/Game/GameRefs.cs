@@ -481,6 +481,10 @@ internal static partial class GameRefs
         Check(AircraftRefs.RpmGaugeInitialize, "RPMGauge.Initialize", missing);
         Check(AircraftRefs.EngineTelemetryStart, "EngineTelemetry.Start", missing);
         Check(AircraftRefs.SwashRotorCheckCollisions, "SwashRotor.CheckCollisions", missing);
+        CheckFieldType(AircraftRefs.ColorableMountColorableRenderers, typeof(Renderer[]), "ColorableMount.colorableRenderers", missing);
+        Check(AircraftRefs.ColorableMountColorableRenderersRef, "ColorableMount.colorableRenderers(ref)", missing);
+        CheckFieldType(AircraftRefs.ColorableMountSkinnableRenderers, typeof(Renderer[]), "ColorableMount.skinnableRenderers", missing);
+        Check(AircraftRefs.ColorableMountSkinnableRenderersRef, "ColorableMount.skinnableRenderers(ref)", missing);
 
         try
         {

@@ -4,8 +4,19 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using HarmonyLib;
+using UnityEngine;
 
 namespace BoscaliSummer.Core.Modules;
+
+/// <summary>
+/// Marks a Harmony patch class as dedicated-server-only (<see cref="Application.isBatchMode"/>).
+/// <see cref="ModulePatcher"/> skips it on desktop clients without reporting it as an idle/missing patch,
+/// while keeping its <c>Prepare()</c> free of Unity icalls so offline patch probes can verify its target.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+internal sealed class DedicatedServerOnlyPatchAttribute : Attribute
+{
+}
 
 internal readonly struct ModulePatchEntry
 {
@@ -46,13 +57,21 @@ internal static class ModulePatcher
         }
     }
 
+    internal static bool IsBatchModeOnly(Type patchType) =>
+        patchType != null && Attribute.IsDefined(patchType, typeof(DedicatedServerOnlyPatchAttribute), inherit: false);
+
+    internal static bool ShouldApply(Type patchType, bool isBatchMode) =>
+        patchType != null && (isBatchMode || !IsBatchModeOnly(patchType));
+
     public static int Apply(FeatureModule module, Harmony harmony, ManualLogSource logger)
     {
         Type[] patchTypes = module.PatchTypes ?? Array.Empty<Type>();
+        bool isBatchMode = Application.isBatchMode;
         int failed = 0;
         for (int i = 0; i < patchTypes.Length; i++)
         {
             Type patchType = patchTypes[i];
+            if (!ShouldApply(patchType, isBatchMode)) continue;
             try
             {
                 RuntimeHelpers.RunClassConstructor(patchType.TypeHandle);
@@ -100,6 +119,7 @@ internal static class ModulePatcher
         logger.LogInfo("Harmony patched " + names.Count + " method(s): " +
             string.Join(", ", names.ToArray()));
 
+        bool isBatchMode = Application.isBatchMode;
         var idle = new List<string>();
         for (int i = 0; i < loaded.Count; i++)
         {
@@ -107,7 +127,8 @@ internal static class ModulePatcher
             HashSet<Type> types = landed[entry.Harmony.Id];
             Type[] patchTypes = entry.Module.PatchTypes ?? Array.Empty<Type>();
             for (int p = 0; p < patchTypes.Length; p++)
-                if (!types.Contains(patchTypes[p])) idle.Add(entry.Metadata.Id + ":" + patchTypes[p].Name);
+                if (ShouldApply(patchTypes[p], isBatchMode) && !types.Contains(patchTypes[p]))
+                    idle.Add(entry.Metadata.Id + ":" + patchTypes[p].Name);
         }
         if (idle.Count > 0)
             logger.LogInfo(idle.Count + " patch class(es) applied nothing (setting off, or the game no longer has the target): " +

@@ -193,7 +193,7 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
         Vector3 anchor = anchors[Mathf.Clamp(Mathf.RoundToInt(fraction * (anchors.Length - 1)), 0, anchors.Length - 1)];
         if (!vp.TryProject(anchor.x, anchor.z, out float cx, out float cy)) return;
         float half = MarkHalfSizePixels * pixel;
-        AvStrokes.Fill(buf, new Rect(cx - half, cy - half, half * 2f, half * 2f), ink);
+        AvStrokes.Fill(buf, cx - half, cy - half, half * 2f, half * 2f, ink);
     }
 
     private static void States(AvQuadBuffer buf, in TacticalMapViewport vp, TrenchLine line, float pixel, Rgba ink)

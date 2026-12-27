@@ -46,7 +46,7 @@ internal sealed class UrbanCombatUnit : ExtensionUnit
         ctx.Every(0.25f, lzNet.Tick, NetRole.Any, "urban-combat", label: "LandingZoneNet");
         if (!Application.isBatchMode)
         {
-            ctx.EveryFrame(OccupiedBuildingMarking.TickAll, NetRole.Any, "urban-combat", label: "OccupiedBuildingMarking");
+            ctx.EveryFrame(OccupiedBuildingMarking.TickAll, TickPhase.Update, NetRole.Any, "urban-combat", label: "OccupiedBuildingMarking");
             ctx.BindState(null, OccupiedBuildingMarking.Teardown);
             ctx.AddSceneService<LandingZoneCue>(67);
             ctx.AddSceneService<UrbanSiegeHudLine>(67);

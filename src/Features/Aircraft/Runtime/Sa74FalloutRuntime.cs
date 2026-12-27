@@ -1039,43 +1039,50 @@ internal sealed class Sa74FalloutTerrain
                 Physics.AllLayers, QueryTriggerInteraction.Ignore);
         }
         var renderers = new HashSet<MeshRenderer>();
-        for (int i = 0; i < nearbyCount; i++)
+        try
         {
-            Collider found = terrainOverlapScratch[i];
-            terrainOverlapScratch[i] = null;
-            if (found is MeshCollider && found.TryGetComponent(out MeshRenderer attached)) renderers.Add(attached);
+            for (int i = 0; i < nearbyCount; i++)
+            {
+                Collider found = terrainOverlapScratch[i];
+                if (found != null && found is MeshCollider && found.TryGetComponent(out MeshRenderer attached)) renderers.Add(attached);
+            }
+            // shortcut: collider-less visual terrain is found via TerrainHeightMap only (unregistered meshes are missed), scan scene terrain roots if a map ships unregistered visual terrain.
+            if (heightMap != null)
+                foreach (TerrainHeightMap.Entry entry in heightMap.allEntries)
+                    if (entry.type == TerrainHeightMap.EntryType.HeightProvider && entry.renderer is MeshRenderer registered && registered != null)
+                        renderers.Add(registered);
+            foreach (MeshRenderer renderer in renderers)
+            {
+                if (renderer == null || renderer.bounds.SqrDistance(center) > radius * radius) continue;
+                MeshCollider collider = renderer.GetComponent<MeshCollider>();
+                bool ground = collider != null && physicMaterials.Contains(collider.sharedMaterial);
+                if (!ground && heightMap != null) ground = heightMap.IsTerrain(renderer);
+                if (!ground) continue;
+                terrainObjects.Add(renderer.gameObject);
+                MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null) continue;
+                Mesh before = filter.sharedMesh;
+                Mesh written = Deform(before, renderer.transform);
+                if (written == null) continue;
+                filter.sharedMesh = written;
+                RefreshHeightMap(renderer);
+                meshPatches.Add(new MeshPatch { Filter = filter, Before = before, Written = written });
+            }
+            for (int i = 0; i < nearbyCount; i++)
+            {
+                Collider found = terrainOverlapScratch[i];
+                if (!(found is MeshCollider collider) || collider == null || collider.sharedMesh == null || collider.bounds.SqrDistance(center) > radius * radius ||
+                    (!physicMaterials.Contains(collider.sharedMaterial) && !terrainObjects.Contains(collider.gameObject))) continue;
+                Mesh before = collider.sharedMesh;
+                Mesh written = Deform(before, collider.transform);
+                if (written == null) continue;
+                collider.sharedMesh = written;
+                meshPatches.Add(new MeshPatch { Collider = collider, Before = before, Written = written });
+            }
         }
-        // shortcut: collider-less visual terrain is found via TerrainHeightMap only (unregistered meshes are missed), scan scene terrain roots if a map ships unregistered visual terrain.
-        if (heightMap != null)
-            foreach (TerrainHeightMap.Entry entry in heightMap.allEntries)
-                if (entry.type == TerrainHeightMap.EntryType.HeightProvider && entry.renderer is MeshRenderer registered && registered != null)
-                    renderers.Add(registered);
-        foreach (MeshRenderer renderer in renderers)
+        finally
         {
-            if (renderer == null || renderer.bounds.SqrDistance(center) > radius * radius) continue;
-            MeshCollider collider = renderer.GetComponent<MeshCollider>();
-            bool ground = collider != null && physicMaterials.Contains(collider.sharedMaterial);
-            if (!ground && heightMap != null) ground = heightMap.IsTerrain(renderer);
-            if (!ground) continue;
-            terrainObjects.Add(renderer.gameObject);
-            MeshFilter filter = renderer.GetComponent<MeshFilter>();
-            if (filter == null || filter.sharedMesh == null) continue;
-            Mesh before = filter.sharedMesh;
-            Mesh written = Deform(before, renderer.transform);
-            if (written == null) continue;
-            filter.sharedMesh = written;
-            RefreshHeightMap(renderer);
-            meshPatches.Add(new MeshPatch { Filter = filter, Before = before, Written = written });
-        }
-        foreach (Collider found in nearby)
-        {
-            if (!(found is MeshCollider collider) || collider == null || collider.sharedMesh == null || collider.bounds.SqrDistance(center) > radius * radius ||
-                (!physicMaterials.Contains(collider.sharedMaterial) && !terrainObjects.Contains(collider.gameObject))) continue;
-            Mesh before = collider.sharedMesh;
-            Mesh written = Deform(before, collider.transform);
-            if (written == null) continue;
-            collider.sharedMesh = written;
-            meshPatches.Add(new MeshPatch { Collider = collider, Before = before, Written = written });
+            Array.Clear(terrainOverlapScratch, 0, nearbyCount);
         }
         if (heightMap != null && originals.Count != 0) heightMap.SetDirty();
 

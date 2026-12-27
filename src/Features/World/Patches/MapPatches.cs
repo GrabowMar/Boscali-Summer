@@ -524,6 +524,7 @@ internal static class CaveBoresightPatch
     {
         try
         {
+            if (__instance == null || __instance.aircraft == null) return;
             CaveRoutes caves = CaveFlight.Routes();
             if (caves == null) return;
             Vec3 at = __instance.aircraft.GlobalPosition().ToVec3();
@@ -541,6 +542,7 @@ internal static class CaveWindowPatch
     {
         try
         {
+            if (__instance == null || __instance.aircraft == null) return;
             CaveRoutes caves = CaveFlight.Routes();
             if (caves == null || !caves.Lid(__result.x, __result.z, 0f, out float rim) || __result.y >= rim + altitudeTarget) return;
             __result.y = rim + altitudeTarget;

@@ -1895,6 +1895,19 @@ internal static class WarSpineTests
             }
         });
 
+        TestRunner.Run("WarModel.TryParseOpsSourceSide parses canonical OPS source tags and rejects neutral or malformed ids", () =>
+        {
+            TestRunner.Assert(WarModel.TryParseOpsSourceSide("ops:1:sof:3", out byte s1) && s1 == 1, "parses side 1 sof source");
+            TestRunner.Assert(WarModel.TryParseOpsSourceSide("ops:2:asat", out byte s2) && s2 == 2, "parses side 2 asat source");
+            TestRunner.Assert(WarModel.TryParseOpsSourceSide("ops:12:fires:99", out byte s12) && s12 == 12, "parses multi-digit side");
+
+            foreach (string bad in new[] { null, "", "ops:", "ops:0:site:5", "ops:1", "ops::sof", "ops:-1:sof", "ops:+1:sof", "ops: 1:sof", "ops:256:sof", "ops:abc:sof", "war:1:sof" })
+            {
+                TestRunner.Assert(!WarModel.TryParseOpsSourceSide(bad, out byte parsed) && parsed == 0,
+                    "rejects invalid or neutral sourceId: " + (bad ?? "<null>"));
+            }
+        });
+
         TestRunner.EndSuite();
     }
 }

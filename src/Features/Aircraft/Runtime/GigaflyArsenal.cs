@@ -347,6 +347,7 @@ internal static class GigaflyArsenal
         foreach (MountedMissile cell in cells) cell.info = info;
         AlignCanisterTubes(mount.prefab.transform, cells);
         if (art != null) Reskin(mount.prefab, cells, art);
+        AirframePrefabBank.SanitizeColorableMounts(mount.prefab);
         mount.emptyDrag = 0f;
         mount.Initialize();
         mount.mountName = "JSID-500 Sloplent Canister";

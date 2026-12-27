@@ -235,7 +235,7 @@ internal sealed class WarNet : ISceneService
     {
         if (!GameAccess.IsServer() || player == null || player.IsHost || owner == null) return;
         SendFullJoinSnapshot(player);
-        NetHub.Live?.ScheduleJoinReplay(player, SendFullJoinSnapshot, 2.5f, 0f);
+        if (NetHub.Live != null) NetHub.Live.ScheduleJoinReplay(player, SendFullJoinSnapshot, 2.5f, 0f);
     }
 
     private void SendFullJoinSnapshot(INetworkPlayer player)

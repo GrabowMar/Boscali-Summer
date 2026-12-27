@@ -259,7 +259,7 @@ internal sealed class OpsNet : ISceneService
     {
         if (!GameAccess.IsServer() || player == null || player.IsHost || owner == null) return;
         SendSnapshotTo(player);
-        NetHub.Live?.ScheduleJoinReplay(player, SendSnapshotTo, 2.0f, 8.0f);
+        if (NetHub.Live != null) NetHub.Live.ScheduleJoinReplay(player, SendSnapshotTo, 2.0f, 8.0f);
     }
 
     internal void SendSnapshotTo(INetworkPlayer player)
@@ -536,10 +536,10 @@ internal sealed class OpsNet : ISceneService
         {
             OpsLaunchWire a = msg.Launches[i];
             w.WriteByte(a.Side);
-            w.WriteSingle(Finite(a.X));
-            w.WriteSingle(Finite(a.Z));
-            w.WriteSingle(Finite(a.Start));
-            w.WriteSingle(Finite(a.End));
+            w.WriteSingle(FiniteOrZero(a.X));
+            w.WriteSingle(FiniteOrZero(a.Z));
+            w.WriteSingle(FiniteOrZero(a.Start));
+            w.WriteSingle(FiniteOrZero(a.End));
         }
 
         int satC = Math.Min(msg.Satellites?.Length ?? 0, MaxSatellites);
@@ -549,14 +549,14 @@ internal sealed class OpsNet : ISceneService
             OpsSatelliteWire sat = msg.Satellites[i];
             w.WriteByte(sat.Side);
             w.WriteByte(sat.Tier);
-            w.WriteSingle(Finite(sat.StationX));
-            w.WriteSingle(Finite(sat.StationZ));
-            w.WriteSingle(Finite(sat.BurnFromX));
-            w.WriteSingle(Finite(sat.BurnFromZ));
-            w.WriteSingle(Finite(sat.BurnStart));
-            w.WriteSingle(Finite(sat.BurnEnd));
-            w.WriteSingle(Finite(sat.BurnCooldownUntil));
-            w.WriteSingle(Finite(sat.DazzledUntil));
+            w.WriteSingle(FiniteOrZero(sat.StationX));
+            w.WriteSingle(FiniteOrZero(sat.StationZ));
+            w.WriteSingle(FiniteOrZero(sat.BurnFromX));
+            w.WriteSingle(FiniteOrZero(sat.BurnFromZ));
+            w.WriteSingle(FiniteOrZero(sat.BurnStart));
+            w.WriteSingle(FiniteOrZero(sat.BurnEnd));
+            w.WriteSingle(FiniteOrZero(sat.BurnCooldownUntil));
+            w.WriteSingle(FiniteOrZero(sat.DazzledUntil));
         }
 
         OpsLedgerWire[] ledgers = msg.Ledgers ?? Array.Empty<OpsLedgerWire>();
@@ -566,10 +566,10 @@ internal sealed class OpsNet : ISceneService
         {
             OpsLedgerWire l = ledgers[i];
             w.WriteUInt64(l.Owner);
-            w.WriteSingle(Finite(l.Balance));
-            w.WriteSingle(Finite(l.Cap));
-            w.WriteSingle(Finite(l.RankPerMin));
-            w.WriteSingle(Finite(l.FobPerMin));
+            w.WriteSingle(FiniteOrZero(l.Balance));
+            w.WriteSingle(FiniteOrZero(l.Cap));
+            w.WriteSingle(FiniteOrZero(l.RankPerMin));
+            w.WriteSingle(FiniteOrZero(l.FobPerMin));
             w.WriteByte(l.Rank);
         }
     }
@@ -636,14 +636,14 @@ internal sealed class OpsNet : ISceneService
             Owner = r.ReadUInt64(),
             OwnerName = NetText.Clip(r.ReadString(), MaxNameLength) ?? string.Empty,
             Side = r.ReadByte(),
-            X = Finite(r.ReadSingle()),
-            Z = Finite(r.ReadSingle()),
-            Heading = Finite(r.ReadSingle()),
+            X = FiniteOrZero(r.ReadSingle()),
+            Z = FiniteOrZero(r.ReadSingle()),
+            Heading = FiniteOrZero(r.ReadSingle()),
             Seed = r.ReadInt32(),
             ZoneId = r.ReadPackedInt32(),
             Moving = r.ReadBoolean(),
             Tracked = r.ReadBoolean(),
-            Until = Finite(r.ReadSingle()),
+            Until = FiniteOrZero(r.ReadSingle()),
         };
         byte core = Level(r.ReadByte()), fires = Level(r.ReadByte()), space = Level(r.ReadByte());
         byte cyber = Level(r.ReadByte()), sof = Level(r.ReadByte()), built = Math.Min(r.ReadByte(), (byte)OpsDoctrine.ModuleCount);
@@ -668,11 +668,11 @@ internal sealed class OpsNet : ISceneService
                 State = r.ReadByte(),
                 PlotRing = r.ReadSByte(),
                 PlotSide = r.ReadSByte(),
-                PlotX = Finite(r.ReadSingle()),
-                PlotZ = Finite(r.ReadSingle()),
-                PlotYaw = Finite(r.ReadSingle()),
+                PlotX = FiniteOrZero(r.ReadSingle()),
+                PlotZ = FiniteOrZero(r.ReadSingle()),
+                PlotYaw = FiniteOrZero(r.ReadSingle()),
                 TruckId = r.ReadUInt32(),
-                Eta = Finite(r.ReadSingle()),
+                Eta = FiniteOrZero(r.ReadSingle()),
             };
             if (OpsDoctrine.IsValid(m.Module) && m.State <= OpsService.ModuleOut && (seenModMask & (1u << m.Module)) == 0u)
             {

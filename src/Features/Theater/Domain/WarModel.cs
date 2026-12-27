@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
@@ -1008,6 +1009,20 @@ internal sealed class WarModel
             if (string.Equals(effects[i].SourceId, sourceId, StringComparison.Ordinal)) { effects.RemoveAt(i); removed++; }
         if (removed > 0) BumpRevision();
         return removed;
+    }
+
+    internal static bool TryParseOpsSourceSide(string sourceId, out byte side)
+    {
+        side = 0;
+        if (string.IsNullOrEmpty(sourceId) || !sourceId.StartsWith("ops:", StringComparison.Ordinal)) return false;
+        int end = sourceId.IndexOf(':', 4);
+        if (end <= 4) return false;
+        if (byte.TryParse(sourceId.Substring(4, end - 4), NumberStyles.None, CultureInfo.InvariantCulture, out byte parsed) && parsed != 0)
+        {
+            side = parsed;
+            return true;
+        }
+        return false;
     }
 
     public int TickEffects(float gameTime)

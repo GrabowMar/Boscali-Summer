@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
+using NuclearOption.Effects;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Game;

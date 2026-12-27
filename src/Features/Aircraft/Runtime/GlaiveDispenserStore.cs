@@ -75,6 +75,7 @@ internal static class GlaiveDispenserStore
             visual.localPosition = old.localPosition;
             Object.DestroyImmediate(old.gameObject);
         }
+        AirframePrefabBank.SanitizeColorableMounts(mount.prefab);
         return mount;
     }
 

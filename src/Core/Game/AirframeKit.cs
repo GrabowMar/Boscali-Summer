@@ -235,7 +235,7 @@ internal static class AirframePrefabBank
             encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == jsonKey);
     }
 
-    public static void DropNetworkIndex(Encyclopedia encyclopedia, Object definition)
+    public static void DropNetworkIndex(Encyclopedia encyclopedia, object definition)
     {
         if (definition is INetworkDefinition net)
             DropNetworkIndex(encyclopedia, net);
@@ -286,6 +286,60 @@ internal static class AirframePrefabBank
     {
         if (manager != null && manager.ClientObjectManager != null)
             UnregisterPrefab(manager.ClientObjectManager, prefab);
+    }
+
+    /// <summary>
+    /// Prunes destroyed or material-less renderer references from <see cref="ColorableMount"/> components on cloned
+    /// weapon-mount prefabs after donor meshes are stripped or replaced, removing empty components cleanly.
+    /// </summary>
+    public static void SanitizeColorableMounts(GameObject root)
+    {
+        if (root == null) return;
+        ColorableMount[] mounts = root.GetComponentsInChildren<ColorableMount>(true);
+        if (mounts == null || mounts.Length == 0) return;
+        for (int i = 0; i < mounts.Length; i++)
+        {
+            ColorableMount mount = mounts[i];
+            if (mount == null) continue;
+            bool hasColors = CompactMountRenderers(mount, GameRefs.AircraftRefs.ColorableMountColorableRenderersRef);
+            bool hasSkins = CompactMountRenderers(mount, GameRefs.AircraftRefs.ColorableMountSkinnableRenderersRef);
+            if (!hasColors && !hasSkins)
+                Object.DestroyImmediate(mount);
+        }
+    }
+
+    private static bool CompactMountRenderers(
+        ColorableMount mount,
+        HarmonyLib.AccessTools.FieldRef<ColorableMount, Renderer[]> fieldRef)
+    {
+        if (fieldRef == null) return true;
+        Renderer[] source = fieldRef(mount);
+        if (source == null || source.Length == 0)
+        {
+            if (source == null) fieldRef(mount) = Array.Empty<Renderer>();
+            return false;
+        }
+        int live = 0;
+        for (int i = 0; i < source.Length; i++)
+        {
+            Renderer r = source[i];
+            if (r != null && r.sharedMaterial != null) live++;
+        }
+        if (live == source.Length) return true;
+        if (live == 0)
+        {
+            fieldRef(mount) = Array.Empty<Renderer>();
+            return false;
+        }
+        var kept = new Renderer[live];
+        int dst = 0;
+        for (int i = 0; i < source.Length; i++)
+        {
+            Renderer r = source[i];
+            if (r != null && r.sharedMaterial != null) kept[dst++] = r;
+        }
+        fieldRef(mount) = kept;
+        return true;
     }
 
     public static void Teardown(

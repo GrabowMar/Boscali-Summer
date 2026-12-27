@@ -65,6 +65,6 @@ internal sealed class GamemodesUnit : ExtensionUnit
         if (kind == GameModeKind.None) return null;
 
         if (kind == GameModeKind.WarBox) return ["combat"];
-        return MissionProfile.BattlefieldModules;
+        return MissionProfile.GetArcadePresetDisabled();
     }
 }

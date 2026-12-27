@@ -378,9 +378,10 @@ namespace HarmonyLib
     public sealed class Harmony
     {
         public string Id { get; }
+        internal List<Type> PatchedTypes { get; } = new List<Type>();
         public Harmony(string id) => Id = id;
-        public void PatchAll(Type type) { }
-        public void UnpatchSelf() { }
+        public void PatchAll(Type type) => PatchedTypes.Add(type);
+        public void UnpatchSelf() => PatchedTypes.Clear();
         public static IEnumerable<MethodBase> GetAllPatchedMethods() => Array.Empty<MethodBase>();
         public static Patches GetPatchInfo(MethodBase method) => null;
     }
