@@ -57,7 +57,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
             if (!Local(out Aircraft a)) return "";
             return SkywellBoard.Views.TryGetValue(a.persistentID.Id, out SkywellView v)
                 ? $"FUEL {v.FuelKg / 1000f:0.0}T  {PitCopy.Rounds(v.Rounds)}"
-                : $"FUEL {SkywellService.FuelStockKg / 1000f:0.0}T  {PitCopy.Rounds(SkywellMagazine.Rounds)}";
+                : $"FUEL {SkywellService.StockKg(a) / 1000f:0.0}T  {PitCopy.Rounds(SkywellMagazine.Rounds)}";
         }
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         if (known) Edges(v, true, me);
         WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
         if (!v.Active && (selected == null || selected != SkywellBoard.KitStation(me))) return false;
-        float fuel = known ? v.FuelKg : SkywellService.FuelStockKg;
+        float fuel = known ? v.FuelKg : SkywellService.StockKg(me);
         int rounds = known ? v.Rounds : SkywellMagazine.Rounds;
         string stock = fuel > 0f || rounds > 0 ? $"FUEL {fuel / 1000f:0.0} t  ·  {PitCopy.Rounds(rounds)}" : "STOCK DEPLETED";
         float speed = SkywellBoard.TankerVelocity(me).magnitude;
@@ -652,7 +652,7 @@ internal sealed class SkywellScopeFeed : MonoBehaviour, ISceneService
         }
         d.HasStock = true;
         d.StockFuelKg = view.FuelKg;
-        d.StockFuelMaxKg = SkywellService.FuelStockKg;
+        d.StockFuelMaxKg = SkywellService.StockKg(tanker);
         d.StockRounds = view.Rounds;
         return true;
     }
@@ -680,7 +680,7 @@ internal sealed class SkywellScopeFeed : MonoBehaviour, ISceneService
             gaugeText = Mass(v.FuelKg, imperial);
             gaugeSub = PitCopy.Rounds(v.Rounds);
         }
-        spec = new GaugeSpec { Id = "sky", Label = "SKYWELL", Kind = GaugeKind.Bar, Value = Mathf.Clamp01(v.FuelKg / SkywellService.FuelStockKg), Text = gaugeText, Sub = gaugeSub, Tone = ScopeTone.Ink, Rank = 5 };
+        spec = new GaugeSpec { Id = "sky", Label = "SKYWELL", Kind = GaugeKind.Bar, Value = Mathf.Clamp01(v.FuelKg / SkywellService.StockKg(me)), Text = gaugeText, Sub = gaugeSub, Tone = ScopeTone.Ink, Rank = 5 };
         return true;
     }
 

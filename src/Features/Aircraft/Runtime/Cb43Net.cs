@@ -60,7 +60,7 @@ internal static class Cb43Net
         Channel.BindLifecycle(ctx, resetOrder);
     }
 
-    internal static bool ValidEngineMode(byte value) => value <= (byte)Cb43EngineMode.SupersonicDash;
+    internal static bool ValidEngineMode(byte value) => value <= (byte)Cb43EngineMode.MaxDry;
 
     internal static void ResetStatic() => Channel.ResetStatic();
 

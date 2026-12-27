@@ -7,32 +7,47 @@ internal static class Cb43DomainTests
 {
     public static void Run()
     {
-        TestRunner.BeginSuite("CB-43 Petrel (Concept E3 v2) Domain Math & Mutual Exclusion");
+        TestRunner.BeginSuite("CB-43 Petrel: numbers, bays, roles and systems");
 
-        TestRunner.Run("38 AeroParts sum cleanly to 100,000 kg empty mass and strictly between Darkreach & Mercator", () =>
+        TestRunner.Run("Parts sum to the 148,000 kg of the empty aircraft and it fits only hangar_large1", () =>
         {
-            TestRunner.AssertEqual(38, Cb43Domain.ExteriorParts.Length, "38 Concept E3 v2 AeroParts");
+            TestRunner.AssertEqual(45, Cb43Domain.ExteriorParts.Length, "45 parts");
             float sum = 0f;
             for (int i = 0; i < Cb43Domain.ExteriorParts.Length; i++)
-                sum += Cb43Domain.ExteriorParts[i].MassKg;
-            TestRunner.Assert(Math.Abs(sum - Cb43Domain.EmptyMassKg) < 0.01f, $"Empty mass sum {sum} == 100000");
+            {
+                Cb43Domain.PartSpec part = Cb43Domain.ExteriorParts[i];
+                sum += part.MassKg;
+                TestRunner.Assert(part.ParentName == null || Array.FindIndex(Cb43Domain.ExteriorParts, p => p.Name == part.ParentName) is int at && at >= 0 && at < i,
+                    part.Name + " comes after its parent");
+            }
+            TestRunner.Assert(Math.Abs(sum - Cb43Domain.EmptyMassKg) < 0.01f, $"Empty mass sum {sum}");
 
-            // Strictly between SFB-81 Darkreach (27.4x36.5x6.04) and C-75 Mercator (51.3x75.0x13.8)
-            TestRunner.Assert(Cb43Domain.LengthM > 27.4f && Cb43Domain.LengthM < 51.3f, "Length between Darkreach and Mercator");
-            TestRunner.Assert(Cb43Domain.SpanUnsweptM > 36.5f && Cb43Domain.SpanUnsweptM < 75.0f, "Span between Darkreach and Mercator");
-            TestRunner.Assert(Cb43Domain.HeightM > 6.04f && Cb43Domain.HeightM < 13.8f, "Height between Darkreach and Mercator");
-            TestRunner.Assert(Cb43Domain.HeightM > 8.0f && Cb43Domain.HeightM < 20.0f, "Height exceeds hangar_med 8m and fits hangar_large1 20m");
+            // hangar_large1: 80 m wide, 20 m high, 79.5 m long; hangar_med is 8 m high.
+            TestRunner.Assert(Cb43Domain.SpanM < 78f && Cb43Domain.LengthM < 77f && Cb43Domain.HeightM < 18.5f, "Fits hangar_large1");
+            TestRunner.Assert(Cb43Domain.HeightM > 8f, "Too tall for hangar_med");
         });
 
-        TestRunner.Run("7 fuel tank groups sum cleanly to 86,000 kg and 4 engines reach 1,008 kN AB", () =>
+        TestRunner.Run("Tanks sum to 150,000 kg, full tanks leave room for a load, and the thrust lifts it", () =>
         {
-            TestRunner.AssertEqual(7, Cb43Domain.FuelTanks.Length, "7 integral fuel tank groups");
             float fuel = 0f;
             for (int i = 0; i < Cb43Domain.FuelTanks.Length; i++)
                 fuel += Cb43Domain.FuelTanks[i].CapacityKg;
-            TestRunner.Assert(Math.Abs(fuel - Cb43Domain.FuelInternalKg) < 0.01f, $"Fuel sum {fuel} == 86000");
-            TestRunner.AssertEqual(4, Cb43Domain.EngineCount, "4 adaptive-cycle engines");
-            TestRunner.Assert(Math.Abs(Cb43Domain.EngineCount * Cb43Domain.EngineTotalAbThrustN - 1008000f) < 1f, "1,008 kN total AB");
+            TestRunner.Assert(Math.Abs(fuel - Cb43Domain.FuelInternalKg) < 0.01f, $"Fuel sum {fuel}");
+            TestRunner.AssertEqual(4, Cb43Domain.EngineCount, "4 engines");
+            float spare = Cb43Domain.MtowKg - Cb43Domain.EmptyMassKg - Cb43Domain.FuelInternalKg;
+            TestRunner.Assert(spare >= 40000f, $"{spare} kg of load with full tanks");
+            TestRunner.Assert(Cb43Domain.MaxPayloadKg > 62000f && Cb43Domain.CargoHoldMassLimitKg <= Cb43Domain.MaxPayloadKg, "The hold takes no more than the aircraft");
+            TestRunner.Assert(Cb43Domain.EngineCount * Cb43Domain.EngineTotalWetThrustN > 0.30f * Cb43Domain.MtowKg * 9.81f, "Thrust to weight above 0.30 with water");
+        });
+
+        TestRunner.Run("One aircraft, three roles: the hold decides, the bomb bays stay armed", () =>
+        {
+            TestRunner.AssertEqual("BOMBER", Cb43Domain.RoleLabel(Cb43Domain.RoleOf(false, false)), "Empty hold or bombs");
+            TestRunner.AssertEqual("AIRLIFT", Cb43Domain.RoleLabel(Cb43Domain.RoleOf(false, true)), "Cargo");
+            TestRunner.AssertEqual("TANKER", Cb43Domain.RoleLabel(Cb43Domain.RoleOf(true, false)), "Skywell kit");
+            TestRunner.Assert(Cb43Domain.TankerStockKg <= ushort.MaxValue, "The stock goes over the wire as an ushort");
+            foreach (Cb43Domain.HardpointSetSpec set in Cb43Domain.HardpointSets)
+                TestRunner.AssertEqual(set.Index != Cb43Domain.Bay3SkywellSlot && set.Index != Cb43Domain.Bay3CargoSlot, set.Twin, set.Name + " racks");
         });
 
         TestRunner.Run("HardpointSet mutual exclusion enforces Bay 3 Skywell vs Weapons vs Cargo and Combined 1+2", () =>
@@ -68,15 +83,11 @@ internal static class Cb43DomainTests
                 "Combined 1+2 + Bay 3 Cargo is valid");
         });
 
-        TestRunner.Run("Swing-wing auto-schedule (M 0.55->0.90, 15->67.5 deg) and high-lift lockout", () =>
+        TestRunner.Run("Slats and flaps come out slow or with the gear", () =>
         {
-            TestRunner.Assert(Math.Abs(Cb43Domain.ComputeAutoSweepFraction(0.40f)) < 1e-4f, "Unswept below M 0.55");
-            TestRunner.Assert(Math.Abs(Cb43Domain.ComputeAutoSweepFraction(0.725f) - 0.5f) < 1e-3f, "Half-swept at M 0.725");
-            TestRunner.Assert(Math.Abs(Cb43Domain.ComputeAutoSweepFraction(1.20f) - 1.0f) < 1e-4f, "Fully swept above M 0.90");
-            TestRunner.Assert(Math.Abs(Cb43Domain.ComputeSweepAngleDeg(0f) - 15.0f) < 1e-3f, "15 deg min sweep");
-            TestRunner.Assert(Math.Abs(Cb43Domain.ComputeSweepAngleDeg(1f) - 67.5f) < 1e-3f, "67.5 deg max sweep");
-            TestRunner.Assert(!Cb43Domain.AreHighLiftSurfacesLocked(0.10f), "Flaps/slats unlocked below 0.20");
-            TestRunner.Assert(Cb43Domain.AreHighLiftSurfacesLocked(0.25f), "Flaps/slats locked above 0.20");
+            TestRunner.Assert(Cb43Domain.HighLiftOut(Cb43Domain.ApproachSpeedMs, false), "Out on approach");
+            TestRunner.Assert(Cb43Domain.HighLiftOut(200f, true), "Out with the gear");
+            TestRunner.Assert(!Cb43Domain.HighLiftOut(200f, false), "In at cruise");
         });
 
         TestRunner.Run("CB-43 registers exclusively in hangar_large1 (CargoJet1 host), never medium/small hangars", () =>
@@ -102,38 +113,31 @@ internal static class Cb43DomainTests
             TestRunner.Assert(Cb43Domain.NoseSteerLockDeg(60f) < 18f, "Narrow steer at high taxi speed");
         });
 
-        TestRunner.Run("Dynamic low-observable RCS modulates with wing sweep, open weapon bays, ramp, and gear", () =>
+        TestRunner.Run("Radar echo grows with open bays, ramp, gear and hose pods", () =>
         {
-            float sweptLo = Cb43Domain.ComputeLiveRcs(1f, false, false, false);
-            float unswept = Cb43Domain.ComputeLiveRcs(0f, false, false, false);
-            float bayBloom = Cb43Domain.ComputeLiveRcs(1f, true, false, false);
-            float rampBloom = Cb43Domain.ComputeLiveRcs(0f, false, true, false);
-            float gearDown = Cb43Domain.ComputeLiveRcs(0f, false, false, true);
-
-            TestRunner.Assert(Math.Abs(sweptLo - 0.22f) < 1e-3f, $"Swept LO RCS {sweptLo:F2} == 0.22");
-            TestRunner.Assert(Math.Abs(unswept - 0.42f) < 1e-3f, $"Unswept RCS {unswept:F2} == 0.42");
-            TestRunner.Assert(bayBloom > 1.10f && bayBloom > sweptLo + 0.8f, $"Bay open RCS bloom {bayBloom:F2}");
-            TestRunner.Assert(Math.Abs(rampBloom - 1.35f) < 1e-3f, $"Ramp open RCS bloom {rampBloom:F2} == 1.35");
-            TestRunner.Assert(gearDown > unswept + 0.40f, $"Gear down RCS {gearDown:F2}");
+            float clean = Cb43Domain.ComputeLiveRcs(false, false, false, false);
+            TestRunner.Assert(Math.Abs(clean - Cb43Domain.RadarSize) < 1e-3f, "Clean echo is the one in the catalogue");
+            TestRunner.Assert(Cb43Domain.ComputeLiveRcs(true, false, false, false) > clean + 2f, "Bays bloom");
+            TestRunner.Assert(Cb43Domain.ComputeLiveRcs(false, true, false, false) > clean + 2f, "Ramp blooms");
+            TestRunner.Assert(Cb43Domain.ComputeLiveRcs(false, false, true, false) > clean + 0.5f, "Gear shows");
+            TestRunner.Assert(Cb43Domain.ComputeLiveRcs(false, false, false, true) > clean + 0.5f, "Hose pods show");
         });
 
-        TestRunner.Run("Adaptive 3-stream propulsion scales fuel burn & dorsal-trough IR across ECO, DRY DASH, and REHEAT AB", () =>
+        TestRunner.Run("Engine regimes scale fuel and heat: ECO, MAX DRY, WATER INJ", () =>
         {
-            Cb43PropulsionState eco = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.Auto, 0.65f, 0.68f, 0.25f);
-            TestRunner.AssertEqual("3-STRM ECO", eco.RegimeLabel, "Auto cruise engages 3-stream eco");
-            TestRunner.Assert(eco.FuelBurnScale < 0.75f, "Eco cuts fuel burn");
-            TestRunner.Assert(eco.IrScale < 0.70f, "Eco film-cools dorsal trough IR");
+            Cb43PropulsionState eco = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.Auto, 0.65f, 0.68f);
+            TestRunner.AssertEqual("3-STRM ECO", eco.RegimeLabel, "Auto cruise is economical");
+            TestRunner.Assert(eco.FuelBurnScale < 0.75f && eco.IrScale < 0.70f, "Eco cuts fuel and heat");
 
-            Cb43PropulsionState forcedEco = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.EcoCruise, 0.85f, 0.92f, 1.0f);
-            TestRunner.AssertEqual("3-STRM ECO", forcedEco.RegimeLabel, "Explicit ECO mode holds 3-stream below AB");
+            TestRunner.AssertEqual("3-STRM ECO", Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.EcoCruise, 0.85f, 0.90f).RegimeLabel, "ECO holds below water injection");
 
-            Cb43PropulsionState dryDash = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.SupersonicDash, 0.85f, 0.95f, 1.0f);
-            TestRunner.AssertEqual("DRY DASH", dryDash.RegimeLabel, "High dry throttle engages DRY DASH");
-            TestRunner.Assert(dryDash.FuelBurnScale > eco.FuelBurnScale && dryDash.IrScale > eco.IrScale, "Dry dash burns hotter than eco");
+            Cb43PropulsionState dry = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.MaxDry, 0.85f, 0.90f);
+            TestRunner.AssertEqual("MAX DRY", dry.RegimeLabel, "MAX DRY");
+            TestRunner.Assert(dry.FuelBurnScale > eco.FuelBurnScale && dry.IrScale > eco.IrScale, "Dry burns hotter than eco");
 
-            Cb43PropulsionState reheat = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.Auto, 0.98f, 1.25f, 1.0f);
-            TestRunner.AssertEqual("REHEAT AB", reheat.RegimeLabel, "Full throttle engages REHEAT AB");
-            TestRunner.Assert(reheat.InAfterburner && reheat.IrScale > 1.0f, "Reheat AB spikes IR");
+            Cb43PropulsionState wet = Cb43Domain.ComputeAdaptivePropulsion(Cb43EngineMode.Auto, 0.98f, 0.2f);
+            TestRunner.AssertEqual("WATER INJ", wet.RegimeLabel, "Full throttle injects water");
+            TestRunner.Assert(wet.WaterInjection && !dry.WaterInjection, "Only there");
         });
 
         TestRunner.Run("Strategic AN/AAQ-45 DIRCM drains on IR threats, overheats at floor, and recovers above threshold", () =>

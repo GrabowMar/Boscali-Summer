@@ -10,19 +10,20 @@ using UnityEngine.Rendering;
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
-/// Strategic standoff bomber tactical systems suite for CB-43 «Petrel»:
-///  1. Dynamic Low-Observable RCS modulation via Unit.ModifyRCS (0.22 m^2 swept LO -> 0.42 m^2 unswept -> 1.35 m^2 bay/ramp bloom -> +0.45 m^2 gear).
-///  2. Adaptive 3-Stream propulsion fuel-burn & dorsal Inconel trough film-cooled IR thermal scaling (AUTO / ECO CRZ / DASH).
-///  3. Strategic AN/AAQ-45 DIRCM (IR-seeker missiles only within 1,600 m; capacitor-limited QCL beam; ARH/SARH threats require ECM & sweep tactics).
-///  4. Dynamic warm-white bay interior floodlights (auto-illuminate Bays 1, 2 & 3 when doors or Bay 3 ramp open; zero GPU cost when shut).
-///  5. Tactical pre-open weapon bays & manual Bay 3 ramp hold toggles wired into the C flight menu and live cockpit MFDs.
+/// Systems of the CB-43 «Petrel»:
+///  1. Radar echo by what is open or hung out: bays, ramp, hose pods, gear.
+///  2. Engine regimes (AUTO / ECO CRZ / MAX DRY, water injection above 92 % throttle) that scale fuel flow and heat.
+///  3. AN/AAQ-45 DIRCM against infrared missiles within 1,600 m, limited by its capacitor.
+///  4. Floodlights in the bays and the hold while they are open.
+///  5. Doors held open and the ramp held down, from the C flight menu.
+///  6. The role the hold is fitted for (bomber, airlifter, tanker), for the cockpit.
 /// </summary>
 internal sealed class Cb43Systems : MonoBehaviour
 {
     private const float BayHoldRefreshSeconds = 0.75f;
     private const float BayHoldPulseDuration = 2.4f;
 
-    private static readonly string[] EngineModeLabels = { "AUTO", "ECO CRZ", "DASH" };
+    private static readonly string[] EngineModeLabels = { "AUTO", "ECO CRZ", "MAX DRY" };
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Transform dircmDorsal;
@@ -34,7 +35,6 @@ internal sealed class Cb43Systems : MonoBehaviour
     private readonly HashSet<int> blinded = new HashSet<int>();
     private readonly Dictionary<int, float> laseTimers = new Dictionary<int, float>(8);
 
-    private SwingWingController swingController;
     private Cb43SkywellBay skywellBay;
     private Turbofan[] engines = Array.Empty<Turbofan>();
     private float[] baseFuelMin = Array.Empty<float>();
@@ -55,10 +55,7 @@ internal sealed class Cb43Systems : MonoBehaviour
     private bool rampHeld;
     private float nextBayHoldPulse;
     private float appliedRcsDelta;
-    private float liveRcs = Cb43Domain.RcsUnsweptClean;
-    private float sweepAngleDeg = Cb43Domain.WingSweepMinDeg;
-    private float sweepFraction;
-    private float balancedSweepDeg = Cb43Domain.WingSweepMinDeg;
+    private float liveRcs = Cb43Domain.RcsClean;
     private bool bay1Open;
     private bool bay2Open;
     private bool bay3Open;
@@ -76,8 +73,7 @@ internal sealed class Cb43Systems : MonoBehaviour
     internal float FuelBurnScale => propState.FuelBurnScale;
     internal float IrScale => propState.IrScale;
     internal float LiveRcs => liveRcs;
-    internal float SweepAngleDeg => sweepAngleDeg;
-    internal float SweepFraction => sweepFraction;
+    internal Cb43Role Role => Cb43Domain.RoleOf(skywellBay != null && skywellBay.KitAboard, Loaded(Cb43Domain.Bay3CargoSlot));
     internal bool Bay1Open => bay1Open;
     internal bool Bay2Open => bay2Open;
     internal bool Bay3Open => bay3Open;
@@ -102,9 +98,9 @@ internal sealed class Cb43Systems : MonoBehaviour
         nodes.TryGetValue("Scanner", out dircmDorsal);
         nodes.TryGetValue("EOTS_Sensor", out dircmVentral);
 
-        bay1Light = CreateBayFloodLight("CB43_Bay1_Flood", nodes, "Hardpoint_Bay1", new Vector3(0f, -0.75f, 0f), owner);
-        bay2Light = CreateBayFloodLight("CB43_Bay2_Flood", nodes, "Hardpoint_Bay2", new Vector3(0f, -0.75f, 0f), owner);
-        bay3Light = CreateBayFloodLight("CB43_Bay3_Flood", nodes, "Hardpoint_Bay3", new Vector3(0f, -0.95f, 0f), owner);
+        bay1Light = CreateBayFloodLight("CB43_Bay1_Flood", nodes, "Hardpoint_Bay1", new Vector3(0f, 0.55f, 0f), owner);
+        bay2Light = CreateBayFloodLight("CB43_Bay2_Flood", nodes, "Hardpoint_Bay2", new Vector3(0f, 0.55f, 0f), owner);
+        bay3Light = CreateBayFloodLight("CB43_Bay3_Flood", nodes, "Hardpoint_Bay3", new Vector3(0f, -0.35f, 3.4f), owner);
     }
 
     internal void SetEngineMode(Cb43EngineMode mode, bool announce = true)
@@ -112,7 +108,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         if (engineMode == mode) return;
         engineMode = mode;
         if (announce && GameManager.IsLocalAircraft(aircraft))
-            Say("CB-43 3-STREAM ENGINE: " + EngineModeLabels[(int)mode]);
+            Say("CB-43 ENGINES: " + EngineModeLabels[(int)mode]);
         Cb43Net.SendIntent(aircraft, Cb43Net.EngineModeAction, (byte)mode);
     }
 
@@ -124,7 +120,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         nextBayHoldPulse = 0f;
         if (preOpenBays) PulseAllBayDoors();
         if (announce && GameManager.IsLocalAircraft(aircraft))
-            Say(preOpenBays ? "CB-43 WEAPON BAYS: PRE-OPENED (RCS BLOOM)" : "CB-43 WEAPON BAYS: AUTO-SEAL LO");
+            Say(preOpenBays ? "CB-43 WEAPON BAYS: PRE-OPENED (RCS BLOOM)" : "CB-43 WEAPON BAYS: AUTO");
         Cb43Net.SendIntent(aircraft, Cb43Net.PreOpenBaysAction, (byte)(preOpenBays ? 1 : 0));
     }
 
@@ -132,7 +128,7 @@ internal sealed class Cb43Systems : MonoBehaviour
     {
         rampHeld = !rampHeld;
         if (announce && GameManager.IsLocalAircraft(aircraft))
-            Say(rampHeld ? "CB-43 BAY 3 RAMP: LOWERED" : "CB-43 BAY 3 RAMP: AUTO");
+            Say(rampHeld ? "CB-43 HOLD RAMP: LOWERED" : "CB-43 HOLD RAMP: AUTO");
         Cb43Net.SendIntent(aircraft, Cb43Net.RampHeldAction, (byte)(rampHeld ? 1 : 0));
     }
 
@@ -178,7 +174,6 @@ internal sealed class Cb43Systems : MonoBehaviour
     private void Awake()
     {
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        swingController = GetComponentInChildren<SwingWingController>(true);
         skywellBay = GetComponent<Cb43SkywellBay>();
         CacheEnginesAndNozzles();
         CacheBayDoors();
@@ -231,7 +226,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         }
 
         UpdateBayStatesAndLights(powered);
-        UpdateSweepAndDynamicRcs();
+        UpdateRcs();
         UpdateAdaptivePropulsion(powered);
 
         float threatDist = Cb43Domain.DircmRangeM;
@@ -253,19 +248,15 @@ internal sealed class Cb43Systems : MonoBehaviour
         SetLightEnabled(bay3Light, canLight && (bay3Open || rampOpen));
     }
 
-    private void UpdateSweepAndDynamicRcs()
-    {
-        sweepAngleDeg = swingController != null ? swingController.GetWingAngle() : Cb43Domain.WingSweepMinDeg;
-        sweepFraction = Mathf.Clamp01((sweepAngleDeg - Cb43Domain.WingSweepMinDeg) / Cb43Domain.WingSweepDeltaDeg);
-        if (aircraft.simplePhysics && Mathf.Abs(sweepAngleDeg - balancedSweepDeg) > 4f)
-        {
-            balancedSweepDeg = sweepAngleDeg;
-            aircraft.RecalcInertiaTensor();           // the wings are 15 % of the mass, and a merged body keeps the centre it was given
-        }
+    private bool Loaded(int slot) =>
+        aircraft != null && aircraft.loadout != null && aircraft.loadout.mounts != null && slot < aircraft.loadout.mounts.Count &&
+        aircraft.loadout.mounts[slot].WeaponMount != null;
 
+    private void UpdateRcs()
+    {
         bool gearDown = aircraft.gearDeployed || aircraft.gearState == LandingGear.GearState.LockedExtended;
-        float targetRcs = Cb43Domain.ComputeLiveRcs(sweepFraction, AnyBayOpen, rampOpen, gearDown);
-        float baseRcs = aircraft.definition != null ? aircraft.definition.radarSize : Cb43Domain.RcsUnsweptClean;
+        float targetRcs = Cb43Domain.ComputeLiveRcs(AnyBayOpen, rampOpen, gearDown, skywellBay != null && skywellBay.KitAboard);
+        float baseRcs = aircraft.definition != null ? aircraft.definition.radarSize : Cb43Domain.RcsClean;
         float wantedDelta = targetRcs - baseRcs;
         float diff = wantedDelta - appliedRcsDelta;
         if (Mathf.Abs(diff) > 0.0005f)
@@ -281,7 +272,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         ControlInputs inp = aircraft.GetInputs();
         float throttle = inp != null ? Mathf.Clamp01(inp.throttle) : 0f;
         float mach = aircraft.speed / LevelInfo.GetSpeedOfSound(aircraft.GlobalPosition().y);
-        propState = Cb43Domain.ComputeAdaptivePropulsion(engineMode, throttle, mach, sweepFraction);
+        propState = Cb43Domain.ComputeAdaptivePropulsion(engineMode, throttle, mach);
 
         bool fuelScaleChanged = Mathf.Abs(propState.FuelBurnScale - lastAppliedFuelScale) > 0.0005f;
         if (fuelScaleChanged) lastAppliedFuelScale = propState.FuelBurnScale;
@@ -424,8 +415,8 @@ internal sealed class Cb43Systems : MonoBehaviour
         {
             Turbofan fan = engines[i];
             if (fan == null) continue;
-            baseFuelMin[i] = GameRefs.AircraftRefs.TurbofanFuelMinRef != null ? GameRefs.AircraftRefs.TurbofanFuelMinRef(fan) : 0.35f;
-            baseFuelMax[i] = GameRefs.AircraftRefs.TurbofanFuelMaxRef != null ? GameRefs.AircraftRefs.TurbofanFuelMaxRef(fan) : 2.85f;
+            baseFuelMin[i] = GameRefs.AircraftRefs.TurbofanFuelMinRef != null ? GameRefs.AircraftRefs.TurbofanFuelMinRef(fan) : 0.18f;
+            baseFuelMax[i] = GameRefs.AircraftRefs.TurbofanFuelMaxRef != null ? GameRefs.AircraftRefs.TurbofanFuelMaxRef(fan) : 2.30f;
             JetNozzle[] arr = GameRefs.AircraftRefs.TurbofanNozzlesRef != null ? GameRefs.AircraftRefs.TurbofanNozzlesRef(fan) : null;
             if (arr != null)
             {
@@ -502,8 +493,8 @@ internal sealed class Cb43Systems : MonoBehaviour
         Light light = go.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = new Color(1.00f, 0.96f, 0.88f, 1f);
-        light.intensity = 3.2f;
-        light.range = 6.2f;
+        light.intensity = 6.5f;
+        light.range = 11f;
         light.shadows = LightShadows.None;
         light.enabled = false;
         return light;
