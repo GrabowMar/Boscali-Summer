@@ -47,9 +47,8 @@ internal static class CockpitGlassTests
 
         TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
         {
-            // The glider has no cockpit; it may have a single instrument of the kit.
             foreach (string key in HangarRoles.Keys)
-                if (key.StartsWith("BS_", StringComparison.Ordinal) && key != "BS_Palaglider")
+                if (key.StartsWith("BS_", StringComparison.Ordinal) && Array.IndexOf(CockpitGlassCatalog.NoCockpit, key) < 0)
                     TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
         });
 
@@ -126,6 +125,10 @@ internal static class CockpitGlassTests
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");
             TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.End) > 0.999f, "pages are in when the boot ends");
+            TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.FlightInAir(1.5f)) > 0.999f, "in the air the flight display is readable after 1.5 s");
+            TestRunner.Assert(GlassBoot.InAirSeconds <= 4f, "in the air the boot takes four seconds at most");
+            float last = -1f;
+            for (float t = 0f; t < 2f; t += 0.01f) { float at = GlassBoot.FlightInAir(t); TestRunner.Assert(at >= last, "the boot never runs backwards"); last = at; }
             TestRunner.Assert(Math.Abs(GlassBoot.End - BootProfile.Standard.TotalBootDuration) < 0.001f, "the boot and its clock end together");
         });
 

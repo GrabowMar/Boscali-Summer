@@ -40,8 +40,8 @@ internal sealed class MegaplaneGlassFeed : MonoBehaviour, ICockpitGlassFeed
 
     /// <summary>Counts the hits on the bridge and the pods.</summary>
     internal int Hits { get; private set; }
-    /// <summary>The boot of the player's own displays; a ship somebody else flies has long been awake.</summary>
-    internal bool Booting => glass != null && !glass.Operational && GameManager.IsLocalAircraft(aircraft);
+    /// <summary>The boot of the player's own displays; a ship somebody else flies has long been awake, and so has this one until its pilot sits down.</summary>
+    internal bool Booting => glass != null && !glass.Waiting && !glass.Operational && GameManager.IsLocalAircraft(aircraft);
     internal BootFrameState Boot => glass != null ? glass.Boot : default;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes, Renderer tactical)

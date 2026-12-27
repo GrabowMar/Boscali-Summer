@@ -13,7 +13,8 @@ every page of every aircraft against them, and `tools/pages.py` in nomodkit-mode
 - **Lines**: scale 0.35, normal 0.55, frame and horizon 0.9, pointer 1.5.
 - **Frame** (`GlassFrame`), the same on every page: margin 3; header 10.5 with page name, aircraft, mission time; alert line 8; the page; tabs 9 if the
   screen has more than one page. Fields are 2.4 apart with 3 of padding. Below 205 x 140 units (29 x 20 cm at 0.85 m) a page shows its compact layout,
-  below 105 wide figures only. The least is 60 x 60 units (8.5 cm), and 75 wide for `STO`.
+  below 105 wide figures only. Sizes in centimetres hold for 0.85 m.
+  Distance counts from the eye **in the game**, after the code has moved seat, eye or screen, not from the model's `CamPoint`. The least is 60 x 60 units (8.5 cm), and 75 wide for `STO`.
 
 ## Colours: one meaning each (`GlassInk`)
 
@@ -49,6 +50,7 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
   screen, side on the second, front on the third (1.1), the self-test with the aircraft's real systems (1.55), then the pages (0.45). One clock per cockpit,
   each screen 0.09 s after the one before, the last no later than half a second. It plays on a cold start, waits for the pilot to look, and plays when power comes back. It covers screens only,
   never the controls or the HUD. An aircraft that appears in the air has its pages at once, and so has a player with reduced motion.
+  One that always appears in the air sets `BootInAir` on its spec: the boot plays once when the player takes the seat, 4 s, the first screen with `FLT` readable after 1.5 s.
 - **Power loss**: the picture falls into a line and a point in 0.45 s; then dark glass. **A hit on the cockpit**: the picture blinks for 0.4 s. **Cockpit below
   35 %**: the last of three or more screens is lost. A lost part is an alert and a cross on `SYS`.
 - **Day and night**: brightness 100 % to 50 % with the sun.

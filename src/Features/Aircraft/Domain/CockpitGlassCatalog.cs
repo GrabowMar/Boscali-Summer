@@ -23,6 +23,9 @@ internal static class CockpitGlassCatalog
         Vx77Glass.Spec,
     };
 
+    /// <summary>Aircraft without a cockpit: the glider's pilot has at most a single instrument, the drones have nobody aboard.</summary>
+    public static readonly string[] NoCockpit = { "BS_Palaglider", "BS_TR59Thunderhead", "BS_QV7Lancehead" };
+
     public static CockpitGlassSpec Find(string key)
     {
         for (int i = 0; i < All.Length; i++) if (All[i].Key == key) return All[i];
