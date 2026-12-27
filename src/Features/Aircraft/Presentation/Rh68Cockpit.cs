@@ -221,8 +221,8 @@ internal sealed class Rh68TacScreen : MonoBehaviour
     // On the drawing of the aircraft from above, by station: gun, cells, four tubes, two pylons
     private static readonly Vector2[] Places =
     {
-        new Vector2(0f, 50f), new Vector2(0f, 38f), new Vector2(-31f, 4f), new Vector2(31f, 4f),
-        new Vector2(-31f, -6f), new Vector2(31f, -6f), new Vector2(-18f, -10f), new Vector2(18f, -10f),
+        new Vector2(0f, 50f), new Vector2(0f, 38f), new Vector2(-25.5f, 5f), new Vector2(25.5f, 5f),
+        new Vector2(-25.5f, -5f), new Vector2(25.5f, -5f), new Vector2(-15f, -6f), new Vector2(15f, -6f),
     };
 
     [SerializeField] private Aircraft aircraft;
