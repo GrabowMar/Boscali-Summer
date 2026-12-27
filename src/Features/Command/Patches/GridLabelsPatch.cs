@@ -6,7 +6,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Patches;
 

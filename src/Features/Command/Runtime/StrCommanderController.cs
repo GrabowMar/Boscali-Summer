@@ -7,7 +7,7 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 

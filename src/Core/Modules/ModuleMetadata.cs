@@ -6,9 +6,21 @@ internal sealed class ModuleMetadata
 {
     public string Id { get; }
     public string DisplayName { get; }
+    public string Summary { get; }
+    public string Description { get; }
+    public bool AffectsBattlefield { get; }
     public string[] Dependencies { get; }
 
     public ModuleMetadata(string id, string displayName, params string[] dependencies)
+        : this(id, displayName, displayName, displayName, false, dependencies) { }
+
+    public ModuleMetadata(
+        string id,
+        string displayName,
+        string summary,
+        string description,
+        bool affectsBattlefield,
+        params string[] dependencies)
     {
         if (!ModuleId.IsValid(id))
             throw new ArgumentException("Module IDs must use lowercase letters, digits, and single hyphens.", nameof(id));
@@ -17,6 +29,9 @@ internal sealed class ModuleMetadata
 
         Id = id;
         DisplayName = displayName;
+        Summary = string.IsNullOrWhiteSpace(summary) ? displayName : summary;
+        Description = string.IsNullOrWhiteSpace(description) ? displayName : description;
+        AffectsBattlefield = affectsBattlefield;
         Dependencies = dependencies == null
             ? Array.Empty<string>()
             : (string[])dependencies.Clone();

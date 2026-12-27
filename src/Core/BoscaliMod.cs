@@ -126,20 +126,8 @@ internal sealed class BoscaliMod : IDisposable
                 var seenIds = new HashSet<string>(StringComparer.Ordinal);
                 foreach (FeatureModule module in mod.ComposeAll())
                 {
-                    ModuleMetadata[] subs = module.SubSystems;
-                    if (subs != null && subs.Length > 0)
-                    {
-                        for (int i = 0; i < subs.Length; i++)
-                        {
-                            ModuleMetadata sub = subs[i];
-                            if (sub != null && !MissionProfile.IsCore(sub.Id) && seenIds.Add(sub.Id))
-                                offered.Add(sub);
-                        }
-                    }
-                    else if (!MissionProfile.IsCore(module.Id) && seenIds.Add(module.Id))
-                    {
+                    if (!MissionProfile.IsCore(module.Id) && seenIds.Add(module.Id))
                         offered.Add(module.Metadata);
-                    }
                 }
                 MissionPrompt prompt = mod.runtimeRoot.AddComponent<MissionPrompt>();
                 prompt.Offered = offered.ToArray();
@@ -187,19 +175,8 @@ internal sealed class BoscaliMod : IDisposable
         return composedModules = modules.ToArray();
     }
 
-    private static bool AllowsModule(FeatureModule module)
-    {
-        if (module == null) return false;
-        ModuleMetadata[] subs = module.SubSystems;
-        if (subs != null && subs.Length > 0)
-        {
-            for (int i = 0; i < subs.Length; i++)
-                if (subs[i] != null && MissionProfile.AllowsModule(subs[i].Id))
-                    return true;
-            return false;
-        }
-        return MissionProfile.AllowsModule(module.Id);
-    }
+    private static bool AllowsModule(FeatureModule module) =>
+        module != null && MissionProfile.AllowsModule(module.Id);
 
     private FeatureModule[] ModulesForProfile()
     {

@@ -1,0 +1,407 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Wing.Domain;
+using BoscaliSummer.Features.Wing.Runtime;
+
+using BoscaliSummer.Core.Ai.Tactical;
+
+namespace BoscaliSummer.Features.Wing.Presentation;
+
+internal sealed class WmcPanel : MfdPage, IWingService
+{
+    public static WmcPanel Instance { get; private set; }
+    public string Name => "WMC";
+
+    private readonly WmcContext context = new WmcContext();
+    private readonly WmcMapOverlay overlay = new WmcMapOverlay();
+    private readonly int[] headerKeys = { -1, -1, -1, -1 };
+    private IWmcPage[] pages;
+    private WmcTactical tactical;
+    private WmcForm form;
+    private WmcRoute route;
+    private WmcWingTable band;
+    private float bandHeight = -1f, fitAt;
+    private WmcBehaviour behaviour;
+    private WmcSupply supply;
+    private int shownPage = -1, fitStep = 2;
+    private readonly HashSet<int> pageFaults = new HashSet<int>();
+    private bool wasVisible, warned, headerStale;
+    private WmcCameraBar fitBar;
+    private TMP_Text headerTelemetry;
+    private string statusAlert, statusPrompt, statusAmbient;
+
+    public WmcPanel()
+        : base(MfdSlots.Wmc, MfdStrings.Wing.Title, "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
+    {
+        Rail = new MfdRailInfo(MfdStrings.Wing.TitleUpper, AvIcon.Formation, MfdRailGroup.Sortie, 0);
+        Instance = this;
+        context.Map.Placed += overlay.Ping;
+    }
+
+    internal void ReleaseInstance()
+    {
+        Clear();
+        context.Map.ReleaseActive();
+        if (ReferenceEquals(Instance, this)) Instance = null;
+    }
+
+    public override bool Visible => base.Visible && DynamicMap.mapMaximized;
+    public override bool Enabled => MissionProfile.AllowsModule("wing") && WingManager.InPlayableState && WingSettings.Instance.ShowWmc.Value;
+    protected override float RefreshInterval => 0.2f;
+    public bool CommandShowing => Visible && Console != null && pages != null && Console.CurrentPage != WmcTabs.Route && Console.CurrentPage != WmcTabs.Supply;
+    public bool OrdersShowing => Visible && Console != null && pages != null && Console.CurrentPage == WmcTabs.Orders;
+    public WmcContext Context => context;
+    public WmcMapOverlay Overlay => overlay;
+
+    public void Activate()
+    {
+        Reset();
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null) { map.onMapChanged -= overlay.Dirty; map.onMapChanged += overlay.Dirty; }
+    }
+
+    public void Deactivate()
+    {
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null) map.onMapChanged -= overlay.Dirty;
+        Reset();
+    }
+
+    public void FixedTick(float dt) { }
+
+    public void Tick(float dt)
+    {
+        WingMarkers.Tick(WingService.Instance);
+        WingMarkerBadge.Tick();
+        WmcNameField.TickAll();
+        bool visible = Visible;
+        if (wasVisible && !visible) { WmcNameField.BlurAny(); form?.CloseShapes(); shownPage = -1; }
+        wasVisible = visible;
+        if (Failed && !warned)
+        { warned = true; WingLog.Logger?.LogWarning("[WMC] could not install the panel. The radial menu still gives the orders; the WMC hotkey says why it cannot open."); }
+        if (Failed || !Enabled) { context.Map.Update(context, false); overlay.Hide(); return; }
+        if (Screen == null) return;
+        context.Map.Update(context, visible);
+        overlay.Tick(context, visible);
+    }
+
+    public override bool Open()
+    {
+        if (!Failed) return base.Open();
+        WingToast.Show(MfdStrings.Wing.TheWmcCouldNotInstallOnThe);
+        return false;
+    }
+
+    public void Show(int tab)
+    {
+        if (Console == null || tab < 0 || tab >= WmcTabs.Labels.Length || pages[tab] == null) return;
+        Console.SetPage(tab);
+        RefreshSoon();
+    }
+
+    protected override void Clear()
+    {
+        WmcNameField.BlurAny();
+        form?.CloseShapes(true);
+        pages = null; tactical = null; form = null; route = null; band = null; bandHeight = -1f;
+        behaviour = null; supply = null; shownPage = -1;
+        pageFaults.Clear(); wasVisible = false; statusAlert = statusPrompt = statusAmbient = null;
+        fitBar = null; headerTelemetry = null; headerStale = false; fitStep = 2;
+        for (int i = 0; i < headerKeys.Length; i++) headerKeys[i] = -1;
+        context.Selection.Clear(); context.Map.Disarm(); PauseKeyHold.ReleaseAll(); context.Draft.Clear();
+        overlay.Destroy(); WingMarkers.Reset(); warned = false;
+    }
+
+    private static readonly AvIcon[] TabIcons = { AvIcon.Flag, AvIcon.LayersSubtract, AvIcon.MapPin, AvIcon.AdjustmentsHorizontal, AvIcon.Coins };
+
+    private static (AvIcon icon, string label)[] TabItems()
+    {
+        var items = new (AvIcon icon, string label)[WmcTabs.Labels.Length];
+        for (int i = 0; i < items.Length; i++) items[i] = (TabIcons[i], WmcTabs.Labels[i]);
+        return items;
+    }
+
+    protected override void Compose(AvConsole console)
+    {
+        console.SetEyebrow(MfdStrings.Wing.Sortie);
+        console.SetTitle(MfdStrings.Wing.Title);
+        console.SetTabTip(WmcTabs.Orders, "View your wing and choose orders for the selection.");
+        console.SetTabTip(WmcTabs.Formation, "Preview formations and adjust spacing.");
+        console.SetTabTip(WmcTabs.Route, "Plan waypoints and review the flight path.");
+        console.SetTabTip(WmcTabs.Behaviour, "Adjust wing behavior or load a saved profile.");
+        console.SetTabTip(WmcTabs.Supply, "Browse aircraft, crew and equipment.");
+        BuildHeaderControls(console);
+        tactical = new WmcTactical(); form = new WmcForm(); route = new WmcRoute(); behaviour = new WmcBehaviour(); supply = new WmcSupply();
+        band = tactical.BuildBand(console.Root);
+        console.HeaderBand(band);
+        band.Resized = SeatBand;
+        pages = new IWmcPage[] { tactical, form, route, behaviour, supply };
+        for (int i = 0; i < pages.Length; i++) pages[i].Build(console.Page(i), console.Ticker, i);
+        console.PageChanged += OnPage;
+    }
+
+    private void SeatBand()
+    {
+        if (Console == null || band == null) return;
+        float h = band.Measure(AvTokens.PanelWidth - 2f * AvGridTokens.Pad);
+        if (Mathf.Abs(h - bandHeight) < 0.5f) return;
+        bandHeight = h; Console.Relayout();
+    }
+
+    private void BuildHeaderControls(AvConsole console)
+    {
+        headerTelemetry = AvText.Make(console.Root, "Telemetry", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(headerTelemetry, false);
+        headerTelemetry.overflowMode = TextOverflowModes.Ellipsis;
+        const float telemetryX = 124f, telemetryH = 20f, cameraW = 102f;
+        AvLay.Place(headerTelemetry.rectTransform, telemetryX, (AvConsole.HeaderH - telemetryH) * .5f,
+            AvTokens.PanelWidth - telemetryX - cameraW - 20f, telemetryH);
+        headerTelemetry.color = AvInk.Dim;
+        console.Ticker.Register(new AvRestyleHook(() =>
+        {
+            if (headerTelemetry != null) headerTelemetry.color = headerStale ? AvInk.State(AvState.Danger) : AvInk.Dim;
+        }));
+        fitBar = new WmcCameraBar(console.Root, () => fitStep, PressCamera);
+        console.HeaderRight(fitBar, cameraW);
+        SetFit(WmcMap.Following ? 2 : 0);
+    }
+
+    private void PressCamera(int step)
+    {
+        fitAt = Time.unscaledTime;
+        switch (step)
+        {
+            case 0:
+                var box = new MapBox();
+                Aircraft player = context.Wing != null ? context.Wing.Player : null;
+                if (player != null) box.Add(player.GlobalPosition().x, player.GlobalPosition().z);
+                for (int i = 0; i < context.Count; i++)
+                {
+                    Unit u = WmcContext.UnitOf(context.Rows[i].Id);
+                    if (u == null) continue;
+                    GlobalPosition g = u.GlobalPosition(); box.Add(g.x, g.z);
+                }
+                WmcMap.Fit(box); SetFit(0);
+                break;
+            case 1: WmcMap.All(); SetFit(1); break;
+            default: WmcMap.Follow(); SetFit(2); break;
+        }
+    }
+
+    private void SetFit(int step)
+    {
+        fitStep = step;
+        if (fitBar != null) fitBar.Refresh();
+    }
+
+    private void OnPage(int tab) { WmcNameField.BlurAny(); AvPopup.CloseAny(); form?.CloseShapes(); RefreshSoon(); }
+    public void FillContext() => Fill();
+
+    private void Fill()
+    {
+        WingService wing = WingService.Instance;
+        context.Wing = wing; context.Client = WingNet.ClientOnly; context.MissionTime = wing != null ? wing.MissionTime : 0f;
+        if (!context.Client) { context.Count = wing != null ? wing.FillSnapshot(context.Rows) : 0; context.Stale = false; }
+        else
+        {
+            WingMirror mirror = WingNet.Mirror;
+            context.Stale = mirror == null || mirror.Stale(Time.unscaledTime);
+            context.Count = 0;
+            if (mirror != null) for (int i = 0; i < mirror.Count && i < context.Rows.Length; i++) context.Rows[context.Count++] = mirror[i];
+        }
+        context.Selection.Prune(context.Rows, context.Count);
+        context.Rescope();
+    }
+
+    public override void Refresh()
+    {
+        if (Console == null || pages == null) return;
+        Fill();
+        int page = Console.CurrentPage;
+        RefreshHeader();
+        try { tactical.RefreshBand(context, page); }
+        catch (Exception e) { if (pageFaults.Add(-1)) WingLog.Logger?.LogError("[WMC] the flight strip failed to refresh: " + e); }
+        SeatBand();
+        IWmcPage p = page >= 0 && page < pages.Length ? pages[page] : null;
+        if (p != null)
+        {
+            try { if (page != shownPage) p.Shown(context); p.Refresh(context); }
+            catch (Exception e) { if (pageFaults.Add(page)) WingLog.Logger?.LogError("[WMC] the " + WmcTabs.Labels[page] + " page failed to refresh: " + e); }
+        }
+        shownPage = page;
+        bool fresh = WingToast.Last != null && Time.unscaledTime - WingToast.LastAt < 6f;
+        WriteStatus(tactical.Alert, context.Map.Prompt(context.ScopeLabel), fresh ? WingToast.Last : p?.Hint ?? "");
+    }
+
+    private void RefreshHeader()
+    {
+        if (fitStep != 2 && Time.unscaledTime - fitAt > 1f && WmcMap.Following) SetFit(2);
+        int airborne = 0;
+        for (int i = 0; i < context.Count; i++)
+        {
+            var duty = (MemberDuty)context.Rows[i].Duty;
+            if (duty != MemberDuty.Grounded && duty != MemberDuty.Settled) airborne++;
+        }
+        int max = WingService.MaxMembers, pending = !context.Client && SpawnService.Instance != null ? SpawnService.Instance.PendingTotal : 0;
+        if (Changed(0, context.Count * 100000 + max * 1000 + airborne * 100 + pending * 4 + (context.Client ? 2 : 0) + (context.Stale ? 1 : 0)))
+        {
+            headerStale = context.Client && context.Stale;
+            string telemetry = context.Client
+                ? MfdStrings.Wing.WingLink(context.Stale, WmcText.N(context.Count))
+                : context.Count <= 0 && pending <= 0 ? MfdStrings.Wing.NoWing
+                : MfdStrings.Wing.WingReadiness(WmcText.N(context.Count), WmcText.N(max), WmcText.N(airborne),
+                    pending > 0 ? WmcText.N(pending) : null);
+            if (headerTelemetry != null)
+            {
+                AvText.Set(headerTelemetry, telemetry);
+                headerTelemetry.color = headerStale ? AvInk.State(AvState.Danger) : AvInk.Dim;
+            }
+        }
+        int hostiles = context.Wing != null && !context.Client ? context.Wing.HostilesNear() : -1;
+        band.SetVitals(WingVitals.Of(context.Rows, context.Count), hostiles);
+    }
+
+    private bool Changed(int slot, int key) { if (headerKeys[slot] == key) return false; headerKeys[slot] = key; return true; }
+
+    private void WriteStatus(string alert, string prompt, string ambient)
+    {
+        if (alert == statusAlert && prompt == statusPrompt && ambient == statusAmbient) return;
+        statusAlert = alert; statusPrompt = prompt; statusAmbient = ambient;
+        if (!string.IsNullOrEmpty(prompt)) Console.Footer.Set(prompt, AvState.Caution);
+        else if (!string.IsNullOrEmpty(alert)) Console.Footer.Set(alert, AvState.Danger);
+        else Console.Footer.Set(ambient, AvState.Inert);
+    }
+}
+
+internal sealed class WmcContext
+{
+    public WingService Wing;
+    public readonly SnapshotMember[] Rows = new SnapshotMember[WcSnapshot.MaxMembers];
+    public int Count, ScopeElement;
+    public bool Client, Stale;
+    public float MissionTime;
+    public readonly WmcSelection Selection = new WmcSelection();
+    public WingScope Scope;
+    public string ScopeLabel = MfdStrings.Wing.TitleUpper;
+    public readonly RouteDraft Draft = new RouteDraft();
+    public readonly WmcMapInput Map = new WmcMapInput();
+
+    public void Rescope()
+    {
+        Scope = Selection.Scope(Count);
+        ScopeLabel = Selection.Label(Rows, Count);
+        ScopeElement = 0;
+        if (Scope.Kind == ScopeKind.Element) ScopeElement = Scope.Element;
+        else if (Scope.Kind == ScopeKind.Members)
+        {
+            int i = WingRows.IndexOf(Rows, Count, Scope.Members[0]);
+            if (i >= 0) ScopeElement = Rows[i].Element;
+        }
+    }
+
+    public bool HasElement(int e) { for (int i = 0; i < Count; i++) if (Rows[i].Element == e) return true; return false; }
+
+    public bool InScope(in SnapshotMember m)
+    {
+        switch (Scope.Kind)
+        {
+            case ScopeKind.Element: return m.Element == Scope.Element;
+            case ScopeKind.Members:
+                if (Scope.Members == null) return false;
+                foreach (uint id in Scope.Members) if (id == m.Id) return true;
+                return false;
+            default: return true;
+        }
+    }
+
+    public int ScopeValue(DoctrineAxis axis)
+    {
+        if (Wing == null || Client) return -1;
+        int v = -2;
+        for (int i = 0; i < Count; i++)
+        {
+            if (!InScope(Rows[i])) continue;
+            WingMember m = MemberOf(Rows[i].Id);
+            if (m == null) continue;
+            int x = Wing.DoctrineFor(m).Get(axis);
+            if (v == -2) v = x; else if (v != x) return -1;
+        }
+        return v == -2 ? Wing.DoctrineOf(ScopeElement).Get(axis) : v;
+    }
+
+    public bool ScopeDoctrine(out WingDoctrine d)
+    {
+        d = Wing != null && !Client ? Wing.DoctrineOf(ScopeElement) : WingDoctrine.Reserve;
+        if (Wing == null || Client) return true;
+        bool first = true;
+        for (int i = 0; i < Count; i++)
+        {
+            if (!InScope(Rows[i])) continue;
+            WingMember m = MemberOf(Rows[i].Id);
+            if (m == null) continue;
+            WingDoctrine x = Wing.DoctrineFor(m);
+            if (first) { d = x; first = false; } else if (x != d) return false;
+        }
+        return true;
+    }
+
+    public bool CanOrder => !Client && Wing != null && Wing.Selection != null;
+
+    public WingMember MemberOf(uint id)
+    {
+        if (Wing == null || id == 0u) return null;
+        foreach (WingMember m in Wing.Members) if (!m.Released && m.Aircraft != null && m.Aircraft.persistentID.Id == id) return m;
+        return null;
+    }
+
+    public static Unit UnitOf(uint id) => id != 0u && new PersistentID { Id = id }.TryGetUnit(out Unit u) ? u : null;
+}
+
+internal static class WmcUi
+{
+    public static Color LevelColor(string level) =>
+        level == "bad" ? AvTheme.RailDanger : level == "warn" ? AvTheme.RailCaution : level == "ok" ? AvTheme.RailReady : AvTheme.TextPrimary;
+
+    public static void Order(WmcContext c, Action act)
+    {
+        if (c == null || !c.CanOrder)
+        { WingToast.Show(c != null && c.Client ? MfdStrings.Wing.WmcOrdersAreHostOnlyForNow : MfdStrings.Wing.WingCommandIsNotReady); return; }
+        act();
+    }
+}
+
+internal static class PauseKeyHold
+{
+    private const string Owner = "wing.wmc";
+    private static readonly KeyHold hold = new KeyHold();
+
+    public static void Set(int owner, bool on, bool now = false) { hold.Set(owner, on, Time.frameCount, now); Apply(); }
+    public static void ReleaseAll() { hold.Clear(); Apply(); }
+    public static void Tick() => Apply();
+    private static void Apply() => PauseKey.Hold(Owner, hold.Held(Time.frameCount));
+}
+
+internal sealed class WmcCameraBar : AvPart
+{
+    private readonly AvSegmented seg;
+
+    public WmcCameraBar(RectTransform parent, Func<int> getter, Action<int> set)
+    {
+        Rect = AvLay.Child(parent, "CameraBar");
+        seg = AvSegmented.IconStrip(Rect, new[] { AvIcon.Maximize, AvIcon.World, AvIcon.CurrentLocation }, getter, set, 14.5f);
+        string[] tips = { "Frame your aircraft and wing on the map.", "Show the whole map.", "Follow your aircraft on the map." };
+        for (int i = 0; i < tips.Length; i++) AvTip.Set(seg.Options[i].Rect, tips[i]);
+    }
+
+    public void Refresh() => seg.Refresh();
+    public override float Measure(float width) => 32f;
+    public override void Place(AvSlot s) { base.Place(s); seg.Place(new AvSlot(0f, 0f, s.W, s.H)); }
+    public override void Restyle() => seg.Restyle();
+}

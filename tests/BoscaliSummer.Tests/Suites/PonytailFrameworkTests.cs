@@ -30,11 +30,9 @@ internal static class PonytailFrameworkTests
 
         public override string Id => "sample-ext";
         public override string DisplayName => "Sample Extension";
-        public override ModuleMetadata[] SubSystems => new[]
-        {
-            Subsystem("sample-ext", "Sample Main"),
-            Subsystem("sample-sub", "Sample Sub", "sample-ext"),
-        };
+        public override string Summary => "Sample summary";
+        public override string Description => "Sample description";
+        public override bool AffectsBattlefield => true;
 
         protected override void ConfigureSettings(SettingsRegistry settings)
         {
@@ -144,7 +142,7 @@ internal static class PonytailFrameworkTests
     {
         TestRunner.BeginSuite("86. Ponytail Core Framework (BoscaliExtension, ModuleContext, CoreLoop, Registries, StateHub, NetChannels)");
 
-        TestRunner.Run("BoscaliExtension configures settings idempotently before IsEnabled and exposes Subsystem metadata", () =>
+        TestRunner.Run("BoscaliExtension configures settings idempotently before IsEnabled and exposes module metadata", () =>
         {
             string cfgPath = Path.Combine(Path.GetTempPath(), "boscali_ext_" + Guid.NewGuid().ToString("N") + ".cfg");
             BoscaliMod mod = null;
@@ -166,15 +164,16 @@ internal static class PonytailFrameworkTests
                 TestRunner.AssertEqual(1, enabledExt.InstallCalls, "enabled BoscaliExtension installs");
                 TestRunner.AssertEqual(1, enabledExt.ConfigureCalls, "BoscaliMod.ComposeAll preserves idempotence");
 
-                bool hasMain = false;
-                bool hasSub = false;
+                ModuleMetadata offered = null;
                 foreach (ModuleMetadata item in MissionPrompt.LastCreated.Offered)
                 {
-                    if (item.Id == "sample-ext") hasMain = true;
-                    if (item.Id == "sample-sub" && item.Dependencies.Length == 1 && item.Dependencies[0] == "sample-ext")
-                        hasSub = true;
+                    if (item.Id == "sample-ext") offered = item;
                 }
-                TestRunner.Assert(hasMain && hasSub, "Subsystem helper metadata offered to MissionPrompt");
+                TestRunner.Assert(offered != null, "top-level FeatureModule.Metadata offered to MissionPrompt");
+                TestRunner.AssertEqual("Sample summary", offered.Summary, "Summary forwarded to MissionPrompt");
+                TestRunner.AssertEqual("Sample description", offered.Description, "Description forwarded to MissionPrompt");
+                TestRunner.Assert(offered.AffectsBattlefield, "AffectsBattlefield forwarded to MissionPrompt");
+                TestRunner.AssertEqual(1, MissionPrompt.LastCreated.Offered.Length, "no SubSystems expansion in MissionPrompt.Offered");
                 mod.Dispose();
                 mod = null;
 

@@ -8,9 +8,8 @@ using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Runtime;
 
-namespace BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Runtime;
 
 /// <summary>Client to host. <c>HasPilot</c> carries the saved pilot the player picked, with the first queries of a war only.</summary>
 [NetworkMessage]

@@ -10,12 +10,6 @@ namespace BoscaliSummer.Features.Radio;
 
 internal sealed class RadioModule : BoscaliExtension
 {
-    private static readonly ModuleMetadata[] Subs =
-    {
-        Subsystem("radio", "Radio"),
-        Subsystem("chatter", "Chatter"),
-    };
-
     private static readonly Type[] Patches =
     {
         typeof(VanillaPlayMusicPatch),
@@ -29,9 +23,11 @@ internal sealed class RadioModule : BoscaliExtension
     };
 
     public override string Id => "radio";
-    public override string DisplayName => "Radio & Combat Chatter";
+    public override string DisplayName => "Radio";
+    public override string Summary => "Cockpit radio stations & combat chatter";
+    public override string Description => "In-cockpit music/talk radio stations and dynamic radio net combat chatter. Local client experience.";
     public override bool ClientOnly => true;
-    public override ModuleMetadata[] SubSystems => Subs;
+    public override bool AffectsBattlefield => false;
     public override Type[] PatchTypes => Patches;
 
     public override void Install(ModuleContext ctx)

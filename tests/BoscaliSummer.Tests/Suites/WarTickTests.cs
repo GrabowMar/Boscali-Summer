@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Features.Theater.Domain.War;
+using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 

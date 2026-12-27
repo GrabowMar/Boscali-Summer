@@ -2,6 +2,7 @@ using System;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using TMPro;
 using UnityEngine;

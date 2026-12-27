@@ -18,34 +18,10 @@ internal sealed class AircraftModule : BoscaliExtension
     private static bool HasVanguard => ContentPack.Present;
 
     public override string Id => "aircraft";
-    public override string DisplayName => "Aircraft & Vanguard";
-
-    public override ModuleMetadata[] SubSystems
-    {
-        get
-        {
-            var list = new List<ModuleMetadata>(16)
-            {
-                Subsystem("megaplane", "KY-44 Groza"),
-                Subsystem("nightjar", "XF-72 Nightjar"),
-                Subsystem("gigafly", "GIGAFLY"),
-                Subsystem("skylark", "VS-4 Skylark"),
-                Subsystem("sv78", "SV-78 Shearwater"),
-                Subsystem("rh68", "RH-68 Sparrowhawk"),
-                Subsystem("kr37", "KR-37 Rosomakha"),
-                Subsystem("hx42", "HX-42 Lingfeng"),
-                Subsystem("cb43", "CB-43 Petrel"),
-                Subsystem(Vx77Domain.Subsystem, "VX-77 Stargazer"),
-                Subsystem(Ch56Domain.Subsystem, "CH-56 Condor"),
-                Subsystem(Fs76Domain.Subsystem, "FS-76 Black Kite"),
-                Subsystem(PalagliderDomain.Subsystem, "Palaglider"),
-                Subsystem(GroundSpecs.Subsystem, "Ground vehicles"),
-            };
-            if (HasVanguard) list.Add(Subsystem("vanguard", "Vanguard weapons"));
-            list.Add(Subsystem(AircraftTuning.ModuleId, "Aircraft tuning parts"));
-            return list.ToArray();
-        }
-    }
+    public override string DisplayName => "Aircraft";
+    public override string Summary => "Custom airframes, vehicles & Vanguard kit";
+    public override string Description => "Additional aircraft, drones, ground vehicles, Vanguard weapons, custom hangar, liveries, and aircraft tuning parts. Optional synergy with Support orbital payloads.";
+    public override bool AffectsBattlefield => true;
 
     public override Type[] PatchTypes
     {

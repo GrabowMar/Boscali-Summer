@@ -19,7 +19,7 @@ Check available files and host seams first with `python3 .agents/skills/boscali-
 - **Zero layout groups**: never use `HorizontalLayoutGroup`, `VerticalLayoutGroup`, `GridLayoutGroup`, or `ContentSizeFitter` (Invariant 9). Use `AvFlow`, `AvCard`, `AvRow`, `AvTable`, `AvTabBar`, `AvControl`, `AvPagedStack`, `AvFooter`.
 - **Zero hot-loop rebuilds or LINQ**: never call `Canvas.ForceUpdateCanvases` or `LayoutRebuilder.ForceRebuildLayoutImmediate` in `Update`/`LateUpdate`/`FixedUpdate`/`OnLate`/`OnBeginCamera` (Invariants 7 & 8).
 - **No raw literals in migrated consoles**: `Command`, `Support`, `Multiplayer`, `Theater`, `World`, `Radio`, and `Wing` `Presentation/` folders avoid `new Color(`, `fontSize =`, and legacy v1 APIs (`AvKit`/`AvButton`). Use `AvInk`, `.avss` tokens (`NOAvionics.avionics.<theme>.avss` in `core-ui.bsa`), and `AvText.Make(..., AvTextRole.*)`.
-- **`StrMfdPanel` map-free boundary**: `src/Features/Command/Presentation/Str/**` and `StrMfdPanel*.cs` must never name map types (`DynamicMap`, `MfdTerrainRelief`, `ReliefNavigator`, `MapUiPointer`, `MapFocus`).
+- **`StrMfdPanel` map-free boundary**: `src/Features/Command/Presentation/Str*.cs` (excluding `StrMap*.cs`) must never name map types (`DynamicMap`, `MfdTerrainRelief`, `ReliefNavigator`, `MapUiPointer`, `MapFocus`).
 - **Input & arbitration**:
   - `AvInput.StripNavigation` (`Navigation.Mode.None`) on every `Selectable`; `AvInput.Deselect(gameObject)` after clicks.
   - `AvInput.KeyboardGuard.Acquire()` / `Release()` while typing in fields so cockpit keys don't fire weapons.
@@ -29,7 +29,7 @@ Check available files and host seams first with `python3 .agents/skills/boscali-
 
 ## 3. `TacticalMapLayerBase` v2 Recipe (8 Layers Migrated)
 
-Scaffold via `bs.py scaffold map-layer MyMapLayer --feature <Feature>`. Reference implementations: [OpsMapLayer.cs](../../../src/Features/Support/Presentation/OpsMapLayer.cs), [UrbanSiegeMapLayer.cs](../../../src/Features/Theater/Presentation/UrbanCombat/UrbanSiegeMapLayer.cs), [Sa74MapLayer.cs](../../../src/Features/Aircraft/Presentation/Sa74MapLayer.cs).
+Scaffold via `bs.py scaffold map-layer MyMapLayer --feature <Feature>`. Reference implementations: [OpsMapLayer.cs](../../../src/Features/Support/Presentation/OpsMapLayer.cs), [UrbanSiegeMapLayer.cs](../../../src/Features/Theater/Presentation/UrbanSiegeMapLayer.cs), [Sa74MapLayer.cs](../../../src/Features/Aircraft/Presentation/Sa74MapLayer.cs).
 
 ```csharp
 internal sealed class MyMapLayer : TacticalMapLayerBase, ISceneService // MUST list ISceneService if registered via ctx.AddSceneService<T>

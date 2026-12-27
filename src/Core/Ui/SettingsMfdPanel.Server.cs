@@ -103,7 +103,7 @@ internal sealed partial class SettingsMfdPanel
         return names.Count == 0 ? "" : "Off: " + string.Join(", ", names) + ".";
     }
 
-    /// <summary>The host-owned systems (the battlefield mask every client follows), staged and applied in one go.</summary>
+    /// <summary>The host-owned battlefield modules (the mask every client follows), staged and applied in one go.</summary>
     private void BuildSystemsPage(AvFlow flow, int page)
     {
         var shown = new List<ModuleMetadata>();
@@ -112,14 +112,14 @@ internal sealed partial class SettingsMfdPanel
             for (int i = 0; i < systems.Length; i++)
                 if (systems[i] != null && MissionProfile.IsBattlefield(systems[i].Id)) shown.Add(systems[i]);
 
-        flow.Section(AvIcon.AdjustmentsHorizontal, "Systems", "every player");
+        flow.Section(AvIcon.AdjustmentsHorizontal, "Modules", "every player");
         if (shown.Count == 0)
         {
             flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set(MfdStrings.Settings.NoSettingsArePublishedHereTheFeatures);
             return;
         }
 
-        // Staged until APPLY: applying reloads the systems, which closes and rebuilds this panel.
+        // Staged until APPLY: applying reloads the modules, which closes and rebuilds this panel.
         var stagedOff = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < shown.Count; i++)
             if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
@@ -158,8 +158,8 @@ internal sealed partial class SettingsMfdPanel
                 stagedVersion++;
             }, AvButtonStyle.Quiet, AvIcon.X));
         AvTip.Set(row.Controls[0].Rect, BoscaliMission.OwnRules
-            ? "Switch the systems now for every player. This mission has its own rules, so your default for other missions stays. The panel reloads."
-            : "Switch the systems now for every player and keep this as the default for the next missions. The panel reloads.");
+            ? "Switch the modules now for every player. This mission has its own rules, so your default for other missions stays. The panel reloads."
+            : "Switch the modules now for every player and keep this as the default for the next missions. The panel reloads.");
 
         bool sysInit = false, lastHost = false;
         string lastDisabledList = null;
@@ -215,19 +215,9 @@ internal sealed partial class SettingsMfdPanel
     private static string SystemLabel(ModuleMetadata system)
     {
         if (system == null) return "";
-        switch (system.Id)
-        {
-            case "living-war": return "Living war";
-            case "events": return "World events";
-            case "trenches": return "Trench networks";
-            case "air-survival": return "AI air survival";
-            case "combat": return "Combat & EMCON";
-            case "urban-combat": return "Urban combat";
-            default:
-                string name = system.DisplayName ?? system.Id ?? "";
-                int colon = name.IndexOf(':');
-                return colon > 0 ? name.Substring(0, colon) : name;
-        }
+        string name = system.DisplayName ?? system.Id ?? "";
+        int colon = name.IndexOf(':');
+        return colon > 0 ? name.Substring(0, colon) : name;
     }
 
     private void ApplySystems(List<ModuleMetadata> shown, HashSet<string> stagedOff)

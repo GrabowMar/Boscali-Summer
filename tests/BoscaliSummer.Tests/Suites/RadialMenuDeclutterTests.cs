@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Features.Cockpit.Domain;
-using BoscaliSummer.Features.Cockpit.Domain.Menu;
 
 namespace BoscaliSummer.Tests.Suites;
 

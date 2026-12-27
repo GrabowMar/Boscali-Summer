@@ -15,6 +15,8 @@ Run from the repo root via `python3 .agents/skills/boscali-summer/scripts/bs.py`
 |---|---|
 | What exists in Core or an extension? | `bs.py map [all\|core\|avionics\|<feature>] [--budget N]` |
 | Where is a type, method, `GameRefs`, or `ShaderIds` symbol? | `bs.py find <query> [--in area] [--limit N]` |
+| Where is a symbol referenced across `src/`, `tests/`, and `nomodkit`? | `bs.py refs <symbol> [--in area] [--no-nomodkit] [--limit N]` |
+| Extension metadata, flat layers, patch/net/UI counts, and `Core/State` synergies? | `bs.py modules [module]` |
 | Who owns this symbol/file, is it tested, is it `SimHooks`-locked? | `bs.py owner <symbol-or-path>` |
 | Which Harmony patches hit a target or module? | `bs.py patches [feature\|TargetType]` |
 | Which net messages exist, what are their Mirage IDs, do they evict disconnects? | `bs.py net [feature\|MsgName]` |
@@ -27,12 +29,13 @@ Run from the repo root via `python3 .agents/skills/boscali-summer/scripts/bs.py`
 | What are the section/type/method line spans of a large `.cs` file? | `bs.py outline <file\|symbol> [--no-methods]` |
 | Which `.cfg` keys (`[Section] Key`) exist & are snapshot-locked? | `bs.py config [query]` |
 | What modules, compile tiers, suites, & `SimHooks` do my edits touch? | `bs.py impact [paths...] [--staged]` |
-| Emit a clean Ponytail C# template | `bs.py scaffold <patch\|runner\|net-msg\|aircraft-net\|map-layer\|mfd-page\|state-hub\|domain-test> <Name> [--feature F]` |
-| Pre-flight guards / filtered tests / full offline gate / doc self-test | `bs.py check --fast` · `--filter <Suite> --quiet` · `--full` · `--self-test` |
+| Emit a clean Ponytail C# template | `bs.py scaffold <extension\|patch\|runner\|net-msg\|aircraft-net\|map-layer\|mfd-page\|state-hub\|domain-test> <Name> [--feature F]` |
+| Pre-flight guards / filtered tests / full offline gate / cross-repo self-test | `bs.py check --fast` · `--filter <Suite> --quiet` · `--full` · `--self-test` |
 
 ## Companion Skills & Hierarchical Guides
 
 - Entrypoint & full index: [llms.txt](../../../llms.txt) · [AGENTS.md](../../../AGENTS.md)
+- Extensions, flat layers, zero-dependency synergies, splitting & `nomodkit` sync: [boscali-extensions-and-synergies](../boscali-extensions-and-synergies/SKILL.md)
 - AvionicsLib, Kit v2 FUI, `TacticalMapLayerBase`, `AvAudioSynth`/`AudioKit`: [avionics-ui](../avionics-ui/SKILL.md)
 - Aircraft, vehicles, `AirframeKit` v2, `AircraftSystemNet`, cockpit kits: [boscali-airframes](../boscali-airframes/SKILL.md)
 - Multiplayer authority, `NetChannels`, `ScheduleJoinReplay`, `nomodkit` tripwires: [boscali-multiplayer-and-simhooks](../boscali-multiplayer-and-simhooks/SKILL.md)
@@ -55,14 +58,16 @@ src/Core/               Framework kernel + cross-extension contracts + shared fa
   Assets/ & Effects/    BsaIndex (pooled streams + WithPrefix), AssetStore (BSC3), AudioKit, MaterialPool, ShaderIds (82), FxBus
   Avionics/             AvionicsBootstrap (binds host delegates into AvionicsLib once at startup)
   Math/, Ui/, Ai/, Util/ 131 zero-game-dep AvionicsLib files (verified by tests/AvionicsLib/AvionicsLib.csproj)
-src/Features/<Name>/    Exactly 10 flat dirs: Aircraft (ns Airframes), Cockpit, Command, Mission, Multiplayer, Radio, Support, Theater, Wing, World
+src/Features/<Name>/    Exactly 10 flat dirs: Aircraft (ns Airframes), Cockpit, Command, Mission, Multiplayer, Radio, Support, Theater, Wing, World; canonical ns BoscaliSummer.Features.<Seg>[.<Layer>]
 ```
 
 ## Stale-Name Translation (Do Not Reintroduce)
 
 | Old / Legacy Name | Current Canonical Equivalent |
 |---|---|
-| `FeatureModule` (for new/edited modules) | `BoscaliExtension` (`ConfigureSettings`, `IsEnabled`, `Subsystem(...)`) |
+| `FeatureModule` (for new/edited modules) | `BoscaliExtension` (`ConfigureSettings`, `IsEnabled`, module-level `Summary`/`Description`/`AffectsBattlefield`) |
+| `FeatureModule.SubSystems` / `LegacySubsystems` | Deleted (standalone modules; `MissionProfile.LegacyParentById` handles saved sub-IDs) |
+| Legacy nested feature sub-namespaces (38 removed) | Canonical `BoscaliSummer.Features.<Seg>[.<Layer>]` (`Aircraft` -> `Airframes`); sync hooks/tests via `nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py` |
 | `UiScheduler` / per-service `MonoBehaviour.Update` | `CoreLoop` (`ctx.AddRunner`, `ctx.EveryFrame`, `ctx.Every`) |
 | 9 rollback lists / ad-hoc `ctx.OnTeardown` | Paired `ctx.BindState(bind, unbind)`, `ctx.BindPeerAuth`, `ctx.BindPeerDisconnect` |
 | `MiscTab`/`RadialPage`/`HangarPage` hand-rolled lists | `ExtensionRegistry<T>` |
@@ -109,7 +114,7 @@ src/Features/<Name>/    Exactly 10 flat dirs: Aircraft (ns Airframes), Cockpit, 
 8. UI Perf B: zero `Find*` or `System.Linq` allocs in UI `Update`/`LateUpdate`/`FixedUpdate`.
 9. UI Perf C: zero `Horizontal/Vertical/GridLayoutGroup` or `ContentSizeFitter` in UI.
 10. `AvionicsLib`: `>= 125` (currently 131) real `src/` files with zero `Features`/`NuclearOption`/`Mirage`/`BepInEx`/`HarmonyLib` refs.
-11. All 10 feature `*Module.cs` + Core modules inherit `BoscaliExtension`; all 26 `Core/State/*.cs` lifecycle hubs register in `CoreStateRegistry.cs`.
+11. All 10 feature `*Module.cs` + Core modules inherit `BoscaliExtension`; flat 5-folder layout (`Domain`, `Runtime`, `Presentation`, `Patches`, `Visuals`) with zero nested subdirectories; canonical `BoscaliSummer.Features.<Seg>[.<Layer>]` namespaces (`Aircraft` -> `Airframes`) with zero duplicate/self plain `using`s; zero `override string[] Dependencies` and zero `SubSystems`/`LegacySubsystems` in feature modules; all 26 `Core/State/*.cs` lifecycle hubs register in `CoreStateRegistry.cs`.
 12. Full Roslyn C# 12 AST parse + balanced delimiters + `netstandard2.1` API compatibility across all `src/**/*.cs`.
 13. Zero string-literal shader property calls (`"_..."`) anywhere in `src/**/*.cs`.
 14. Zero allocating multi-hit `Physics.*` calls (`RaycastAll`/`OverlapSphere`/`OverlapBox`/`SphereCastAll`) and zero external `AssetStore.Names` scans.

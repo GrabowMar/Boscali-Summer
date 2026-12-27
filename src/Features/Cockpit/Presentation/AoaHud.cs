@@ -4,7 +4,6 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
-using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using BoscaliSummer.Features.Cockpit.Runtime;
 using TMPro;
 using UnityEngine;

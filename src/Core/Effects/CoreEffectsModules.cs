@@ -22,7 +22,10 @@ internal static class CoreEffectsModules
     private sealed class FireDestructionCoreModule : BoscaliExtension
     {
         public override string Id => "fire-and-destruction";
-        public override string DisplayName => "Fire and destruction";
+        public override string DisplayName => "Fire & Destruction";
+        public override string Summary => "Fire spread & lasting wrecks";
+        public override string Description => "Persistent fires spread across forests and towns, wrecks linger, and buildings collapse.";
+        public override bool AffectsBattlefield => true;
         public override Type[] PatchTypes => new[]
         {
             typeof(BulletImpactPatch),
@@ -96,7 +99,10 @@ internal static class CoreEffectsModules
     {
         public override string Id => "immersion";
         public override string DisplayName => "Immersion";
+        public override string Summary => "G-cues, visor & pilot body";
+        public override string Description => "Cockpit audio cues, G-forces, pilot body, visor, and on-foot atmosphere. Local only.";
         public override bool ClientOnly => true;
+        public override bool AffectsBattlefield => false;
         public override Type[] PatchTypes => new[]
         {
             typeof(CockpitHeadRotationPatch),

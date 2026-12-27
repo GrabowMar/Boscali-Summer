@@ -17,6 +17,9 @@ internal sealed class MissionModule : BoscaliExtension
 {
     public override string Id => "mission";
     public override string DisplayName => "Mission";
+    public override string Summary => "Scenarios, gamemodes, PMC & ARES";
+    public override string Description => "Custom scripted scenarios, WarBox/Fuzzball gamemodes, PMC faction, seasonal bosses, and host ARES game-master console.";
+    public override bool AffectsBattlefield => true;
 
     private ConfigEntry<bool> spooktoberEnabledEntry, kaijuEnabledEntry, aresEnabledEntry;
 
@@ -34,22 +37,6 @@ internal sealed class MissionModule : BoscaliExtension
         aresEnabledEntry = settings.Section("Ares").Toggle("Enabled", true,
             "ARES game-master console on the MISC screen: spawn and manage units, god powers and cheats. " +
             "Host only. Applies at the next launch.");
-    }
-
-    public override ModuleMetadata[] SubSystems
-    {
-        get
-        {
-            var list = new List<ModuleMetadata>(5)
-            {
-                Subsystem("scenario", "Scenario"),
-                Subsystem("gamemodes", "Gamemodes"),
-                Subsystem("pmc", "PMC"),
-            };
-            if (SpooktoberEnabled) list.Add(Subsystem("spooktober", "Spooktober"));
-            if (AresEnabled) list.Add(Subsystem("ares", "ARES"));
-            return list.ToArray();
-        }
     }
 
     public override Type[] PatchTypes
@@ -206,12 +193,7 @@ internal sealed class MissionModule : BoscaliExtension
         if (kind == GameModeKind.None) return null;
 
         if (kind == GameModeKind.WarBox) return ["combat"];
-        string[] baseOff = MissionProfile.BattlefieldModules;
-        var off = new string[baseOff.Length + 2];
-        Array.Copy(baseOff, off, baseOff.Length);
-        off[baseOff.Length] = "wing";
-        off[baseOff.Length + 1] = "skylark";
-        return off;
+        return MissionProfile.BattlefieldModules;
     }
 
     private static void InstallPmc(ModuleContext ctx)

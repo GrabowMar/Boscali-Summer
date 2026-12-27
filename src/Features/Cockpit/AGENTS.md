@@ -1,20 +1,31 @@
 # `src/Features/Cockpit/` — Autopilot, HUD, Scopes, Radial Menu & Cameras
 
-- **Module**: [CockpitModule.cs](CockpitModule.cs) (`namespace BoscaliSummer.Features.Cockpit`, `id = "cockpit"`, 97 files)
-- **Subsystems**: `autopilot`, `hud`, `performance`, `qol`
-- **Key files**: [AceRadialMenuUi.cs](Presentation/AceRadialMenuUi.cs), [ShotPage.cs](Presentation/Scope/Pages/ShotPage.cs), [ScopeBoardDomain.cs](Domain/Scope/ScopeBoardDomain.cs), [LaserSwitchNet.cs](Runtime/LaserSwitchNet.cs), [CameraViews.cs](Runtime/CameraViews.cs).
+- **Module**: [CockpitModule.cs](CockpitModule.cs) (`namespace BoscaliSummer.Features.Cockpit`, `id = "cockpit"`, `AffectsBattlefield = false`, 97 files)
+- **Role**: Autopilot holds and autoland, tactical HUD board, cockpit scopes, radial action wheel, camera views, and cockpit QoL. Not `ClientOnly` because a dedicated server runs the host half of joined pilots' chaff and laser switch (`ChaffDispenser`, `LaserSwitchNet`); all patches and UI are skipped in batch mode.
 
-## Architecture & Conventions
+## Independence & Synergies
+
+- Depends only on Core (zero sibling feature namespace imports; no `Dependencies` override).
+- Optional Core/State integrations: publishes `CockpitState.Autopilot`, `TacBoardState`, and `HudBus`; reads `ScopeBus`, `TheaterState`, `WingRosterState`, `AircraftCapabilityState`, and `UnitControlState` when those modules are active.
+
+## Structure
+
+Flat 4-folder layout (canonical `BoscaliSummer.Features.Cockpit[.<Layer>]` namespaces):
+
+- `Domain/` (31 files): pure flight/HUD/scope/radial-menu math and models — e.g. [ScopeBoardDomain.cs](Domain/ScopeBoardDomain.cs), [ApproachAndRouteDomain.cs](Domain/ApproachAndRouteDomain.cs), [MenuModel.cs](Domain/MenuModel.cs), [MenuController.cs](Domain/MenuController.cs).
+- `Runtime/` (23 files): `CoreLoop` runners, autopilot/landing, camera views, chaff & laser net sync — e.g. [PlayerAutopilot.cs](Runtime/PlayerAutopilot.cs), [AutopilotLandController.cs](Runtime/AutopilotLandController.cs), [LaserSwitchNet.cs](Runtime/LaserSwitchNet.cs), [ChaffDispenser.cs](Runtime/ChaffDispenser.cs), [CameraViews.cs](Runtime/CameraViews.cs), [HudScopeFeeds.cs](Runtime/HudScopeFeeds.cs).
+- `Presentation/` (35 files): HUD board, scopes, scope pages, and radial menu UI — e.g. [AceRadialMenuUi.cs](Presentation/AceRadialMenuUi.cs), [HudBoard.cs](Presentation/HudBoard.cs), [ShotPage.cs](Presentation/ShotPage.cs), [ScopeCanvas.cs](Presentation/ScopeCanvas.cs), [StatusPanel.cs](Presentation/StatusPanel.cs).
+- `Patches/` (6 files): autopilot, cockpit controls, gun aim assist, HUD, performance, and speedbrake Harmony patches — e.g. [AutopilotPatches.cs](Patches/AutopilotPatches.cs), [CockpitControlsPatches.cs](Patches/CockpitControlsPatches.cs), [HudPatches.cs](Patches/HudPatches.cs).
+
+## Key Invariants & Notes
 
 - `CoreLoop` drives `PerformanceMonitor`, `ArMarkpointTracker`, `LandingLight`, `ApproachScopeFeed`, and `ChaffDispenser` housekeeping.
 - Reuse `AvionicsLib` `AvEase` / `SpringDamper` / `BallisticComputer`, `GameAccess.TryGetLiveLocalAircraft` / `TryGetLocalFaction`, `GameRefs.UiRefs.CombatHudDrawUnitMarkersRef`, `GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef`, and `Physics.RaycastNonAlloc` (`CameraViews`).
 - Net messages: `LaserSwitchMessage` and `ChaffFireMessage` (keep literal `ctx.AddNetMessage<T>` + `LaserSwitchNet` scene-reset service and `ctx.BindPeerDisconnect`).
 - No `System.Linq` or string shader calls; explicit `== null`/`!= null` on `UnityEngine.Object`.
-
-## Frozen `SimHooks` / `nomodkit` Contracts
-
-- Keep `AceRadialMenuUi` as a `: MonoBehaviour` (`FindObjectsOfTypeAll` + Harmony patches on `OnApplicationFocus`, `StillValid`, plus private state fields).
-- Keep `AceRadialInputSource.Sample`, `ShotPage.Edges`, `ShotScopeFeed.Read` (inside `Runtime/HudScopeFeeds.cs`), and `ScopeBoardDomain.ShadeField` (reflected by `HudLogUnityCheck.Scope.Frame.cs`).
+- **Frozen `SimHooks` / `nomodkit` contracts**:
+  - Keep `AceRadialMenuUi` as a `: MonoBehaviour` (`FindObjectsOfTypeAll` + Harmony patches on `OnApplicationFocus`, `StillValid`, plus private state fields).
+  - Keep `AceRadialInputSource.Sample`, `ShotPage.Edges`, `ShotScopeFeed.Read` (inside [HudScopeFeeds.cs](Runtime/HudScopeFeeds.cs)), and `ScopeBoardDomain.ShadeField` (reflected by `HudLogUnityCheck.Scope.Frame.cs`).
 
 ## Shortcuts
 

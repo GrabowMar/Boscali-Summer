@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Domain.UnitControl;
+using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 

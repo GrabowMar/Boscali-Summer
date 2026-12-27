@@ -16,8 +16,10 @@ Subcommands:
   outline <target> [--no-methods]        Struct/class/method spans (L<start>-L<end>) for large C# files
   config [query] [--json]                .cfg keys (Section/Key) cross-checked with nomodkit snapshot
   impact [paths...] [--staged]           Changed-file module, compile tier, suites, and SimHooks impact
+  refs <symbol> [--in area] [--no-nomodkit] [--limit N]  Exact word-bounded refs across src, tests, and nomodkit
+  modules [module] [--json]              Extension dashboard (metadata, flat layers, patches, net, synergies)
   scaffold <kind> <Name> [--feature F]   Clean Ponytail C# 12/netstandard2.1 templates to stdout
-  check [--fast | --full | --self-test] [--filter F] [--quiet]  Cleanliness, guards, docs, builds/tests
+  check [--fast | --full | --self-test] [--filter F] [--quiet]  Cleanliness, guards, docs, cross-repo sync, builds/tests
 """
 
 from __future__ import annotations
@@ -95,6 +97,22 @@ NET_BCAST_RE = re.compile(r"\bAddServerBroadcast\s*<\s*(\w+)\s*>")
 NET_MSG_ATTR_RE = re.compile(r"\[NetworkMessage\]\s*(?:\[[^\]]+\]\s*)*(?:public|internal|private)?\s*(?:readonly\s+)?struct\s+(\w+)")
 PROTO_VER_RE = re.compile(r"\bProtocolVersion\s*=\s*(\d+)")
 AVIONICS_FORBIDDEN_RE = re.compile(r"\b(?:BoscaliSummer\.Features|NuclearOption|Mirage|BepInEx|HarmonyLib)\b")
+CORE_FEATURE_REF_RE = re.compile(r"\bBoscaliSummer\.Features\b|(?<![A-Za-z0-9_.])Features\.[A-Za-z0-9_]+")
+CROSS_FEATURE_QUAL_RE = re.compile(r"\bBoscaliSummer\.Features\.([A-Za-z0-9_]+)\b")
+CROSS_FEATURE_REL_RE = re.compile(r"(?<![A-Za-z0-9_.])Features\.([A-Za-z0-9_]+)\b")
+PLAIN_USING_RE = re.compile(r"^[ \t]*using[ \t]+([A-Za-z_][A-Za-z0-9_.]*)[ \t]*;[ \t]*$", re.MULTILINE)
+NET8_ONLY_RE = re.compile(
+    r"\b(?:CollectionsMarshal|FrozenDictionary|FrozenSet|SearchValues|TimeProvider)\b"
+    r"|\b(?:ArgumentNullException|ObjectDisposedException|ArgumentOutOfRangeException)\.ThrowIf[A-Za-z]*\s*\("
+    r"|\bRandom\.Shared\b|\binit\s*;"
+)
+MATH_ALIAS_RE = re.compile(r"\busing\s+Math\s*=\s*System\.Math\s*;")
+UNQUAL_MATH_RE = re.compile(
+    r"(?<![.\w])Math\.(?:Abs|Min|Max|Clamp|Round|Floor|Ceiling|Sqrt|Sin|Cos|Atan2|Pow|Log|Exp|Sign|PI|Tau)\b"
+)
+UNITY_NULL_COND_RE = re.compile(
+    r"(?:\bGetComponent(?:InChildren|InParent)?\s*<[^>]+>\s*\([^)]*\)\s*\?\.|\.(?:gameObject|transform|rectTransform)\s*\?\.)"
+)
 
 _COMMENTS_STRINGS_RE = re.compile(
     r"//[^\n]*|/\*[\s\S]*?\*/|@\"(?:\"\"|[^\"])*\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"
@@ -1295,6 +1313,275 @@ def cmd_impact(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _refs_bucket(rel: str) -> str:
+    if rel.startswith("src/Core/"):
+        return "src/Core"
+    if rel.startswith("src/Features/"):
+        parts = rel.split("/")
+        return f"src/Features/{parts[2]}" if len(parts) >= 3 else "src/Features"
+    if rel.startswith("src/"):
+        return "src"
+    if rel.startswith("tests/"):
+        return "tests"
+    if rel.startswith("nomodkit/SimHooks"):
+        return "nomodkit/SimHooks"
+    return "nomodkit/tests"
+
+
+def cmd_refs(args: argparse.Namespace, root: Path) -> int:
+    sym = args.symbol
+    sym_re = re.compile(r"\b" + re.escape(sym) + r"\b")
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    def scan_file(path: Path, display_rel: str, is_cs: bool = True) -> None:
+        raw = path.read_text("utf-8", errors="ignore")
+        if sym not in raw:
+            return
+        scanned = strip_comments(raw) if is_cs else raw
+        raw_lines = raw.splitlines()
+        for idx, line in enumerate(scanned.splitlines(), 1):
+            if sym_re.search(line):
+                snippet = (raw_lines[idx - 1] if idx - 1 < len(raw_lines) else line).strip()[:120]
+                grouped[_refs_bucket(display_rel)].append({"path": display_rel, "line": idx, "text": snippet})
+
+    for f in iter_src_files(root, args.area):
+        scan_file(f, relpath(root, f), is_cs=True)
+
+    tests_dir = root / "tests" / "BoscaliSummer.Tests"
+    if tests_dir.is_dir():
+        for f in sorted(tests_dir.rglob("*.cs")):
+            fp = f.as_posix()
+            if "/obj/" in fp or "/bin/" in fp:
+                continue
+            scan_file(f, relpath(root, f), is_cs=True)
+
+    nomodkit = None if args.no_nomodkit else find_nomodkit(root)
+    if nomodkit:
+        kit_mod = nomodkit / "mods" / "boscalisummer"
+        hook_roots = [
+            (kit_mod / "BoscaliSummer.SimHooks", "nomodkit/SimHooks", (".cs",)),
+            *[(p, f"nomodkit/SimHooks/{p.parent.name}", (".cs",)) for p in sorted(kit_mod.glob("aircraft/*/hooks"))],
+            *[(p, f"nomodkit/SimHooks/{p.parent.name}", (".cs",)) for p in sorted(kit_mod.glob("vehicles/*/hooks"))],
+            (kit_mod / "tests", "nomodkit/tests", (".cs", ".json", ".csproj")),
+        ]
+        for hroot, prefix, exts in hook_roots:
+            if not hroot.exists():
+                continue
+            for f in sorted(hroot.rglob("*")):
+                if not f.is_file() or f.suffix.lower() not in exts:
+                    continue
+                fp = f.as_posix()
+                if "/obj/" in fp or "/bin/" in fp:
+                    continue
+                rel = f"{prefix}/{f.relative_to(hroot).as_posix()}"
+                scan_file(f, rel, is_cs=(f.suffix.lower() == ".cs"))
+
+    total = sum(len(v) for v in grouped.values())
+    bucket_order = sorted(grouped.keys())
+    shown = 0
+    lines = [
+        f"refs '{sym}' [area={args.area}, nomodkit={'off' if args.no_nomodkit else ('on' if nomodkit else 'missing')}]: "
+        f"{total} match(es) across {len(bucket_order)} bucket(s)"
+    ]
+    out_buckets: dict[str, list[dict[str, Any]]] = {}
+    for bucket in bucket_order:
+        items = grouped[bucket]
+        out_buckets[bucket] = items
+        if shown >= args.limit:
+            lines.append(f"  [{bucket}] ({len(items)} matches omitted by --limit)")
+            continue
+        lines.append(f"  [{bucket}] ({len(items)})")
+        bucket_shown = 0
+        for it in items:
+            if shown >= args.limit:
+                lines.append(f"    ... ({len(items) - bucket_shown} more)")
+                break
+            lines.append(f"    {it['path']}:{it['line']}  {it['text']}")
+            shown += 1
+            bucket_shown += 1
+
+    emit({"symbol": sym, "total": total, "buckets": out_buckets}, "\n".join(lines), args.json)
+    return 0
+
+
+def _extract_module_prop(text: str, prop: str) -> str:
+    m = re.search(rf'\bpublic\s+override\s+string\s+{prop}\s*=>\s*"([^"]*)"', text)
+    return m.group(1) if m else ""
+
+
+def _extract_module_bool(text: str, prop: str) -> bool:
+    return bool(re.search(rf"\bpublic\s+override\s+bool\s+{prop}\s*=>\s*true\b", text))
+
+
+def _extract_patch_count(text: str) -> int:
+    m = re.search(
+        r"\bPatchTypes\s*=>\s*(?:\[([^\]]*)\]|new\s*\[\s*\]\s*\{([^}]*)\}|new\s+Type\s*\[\s*\]\s*\{([^}]*)\}|(\w+))",
+        text,
+        re.DOTALL,
+    )
+    if not m:
+        return 0
+    body = next((g for g in m.groups()[:3] if g is not None), None)
+    if body is not None:
+        return len(re.findall(r"\btypeof\s*\(", body))
+    arr_name = m.group(4)
+    if arr_name:
+        am = re.search(rf"\b{re.escape(arr_name)}\s*=\s*(?:\[([^\]]*)\]|{{([^}}]*)}})", text, re.DOTALL)
+        if am:
+            return len(re.findall(r"\btypeof\s*\(", am.group(1) or am.group(2) or ""))
+    return 0
+
+
+def cmd_modules(args: argparse.Namespace, root: Path) -> int:
+    src = root / "src"
+    state_dir = src / "Core" / "State"
+    hub_names = (
+        sorted(
+            f.stem
+            for f in state_dir.glob("*.cs")
+            if f.stem not in ("CoreStateRegistry", "StateHub") and f.stem.endswith("State")
+        )
+        if state_dir.is_dir()
+        else []
+    )
+    hub_re = re.compile(r"\b(" + "|".join(re.escape(h) for h in hub_names) + r")\b") if hub_names else None
+
+    features_root = src / "Features"
+    feat_hubs: dict[str, set[str]] = defaultdict(set)
+    feat_net: dict[str, int] = defaultdict(int)
+    feat_ui: dict[str, list[str]] = defaultdict(list)
+    layers = ("Domain", "Runtime", "Presentation", "Patches", "Visuals")
+    ui_re = re.compile(r"\bAdd(MfdPage|MiscTab|RadialPage|HangarPage)\s*\(")
+
+    patch_class_re = re.compile(r"\[HarmonyPatch\b[^\n]*\](?:\s*\[[^\]]*\])*\s*(?:public|internal|private|protected)?\s*(?:static|sealed)?\s*class\s+\w+")
+    rows: list[dict[str, Any]] = []
+    for feat_dir in sorted(d for d in features_root.iterdir() if d.is_dir()):
+        name = feat_dir.name
+        mod_file = feat_dir / f"{name}Module.cs"
+        mod_raw = mod_file.read_text("utf-8", errors="ignore") if mod_file.is_file() else ""
+        mod_clean = strip_comments(mod_raw)
+        layer_counts = {ly: len(list((feat_dir / ly).glob("*.cs"))) if (feat_dir / ly).is_dir() else 0 for ly in layers}
+        total_files = len(list(feat_dir.rglob("*.cs")))
+        patch_count = 0
+        for cf in feat_dir.rglob("*.cs"):
+            txt = strip_comments_and_strings(cf.read_text("utf-8", errors="ignore"))
+            if hub_re:
+                for hm in hub_re.findall(txt):
+                    feat_hubs[name].add(hm)
+            feat_net[name] += len(NET_ADD_RE.findall(txt)) + len(NET_HOST_RE.findall(txt)) + len(NET_BCAST_RE.findall(txt))
+            for um in ui_re.findall(txt):
+                feat_ui[name].append(um)
+            patch_count += len(patch_class_re.findall(txt))
+
+        mod_id = _extract_module_prop(mod_clean, "Id") or name.lower()
+        battlefield = _extract_module_bool(mod_clean, "AffectsBattlefield")
+        client_only = _extract_module_bool(mod_clean, "ClientOnly")
+        scope = "Battlefield" if battlefield else ("ClientOnly" if client_only else "Client")
+        rows.append({
+            "name": name,
+            "id": mod_id,
+            "display_name": _extract_module_prop(mod_clean, "DisplayName") or name,
+            "summary": _extract_module_prop(mod_clean, "Summary"),
+            "description": _extract_module_prop(mod_clean, "Description"),
+            "namespace": _ns_for_feature(name),
+            "scope": scope,
+            "affects_battlefield": battlefield,
+            "client_only": client_only,
+            "files": total_files,
+            "layers": layer_counts,
+            "patches": patch_count or _extract_patch_count(mod_clean),
+            "net_regs": feat_net[name],
+            "ui_regs": len(feat_ui[name]),
+            "ui_kinds": sorted(set(feat_ui[name])),
+            "hubs": sorted(feat_hubs[name]),
+        })
+
+    hub_to_feats: dict[str, list[str]] = defaultdict(list)
+    for r in rows:
+        for h in r["hubs"]:
+            hub_to_feats[h].append(r["name"])
+    for r in rows:
+        peers: set[str] = set()
+        shared: dict[str, list[str]] = {}
+        for h in r["hubs"]:
+            others = [p for p in hub_to_feats[h] if p != r["name"]]
+            if others:
+                peers.update(others)
+                shared[h] = others
+        r["synergy_peers"] = sorted(peers)
+        r["shared_hubs"] = shared
+
+    core_fx_file = src / "Core" / "Effects" / "CoreEffectsModules.cs"
+    core_rows: list[dict[str, Any]] = []
+    if core_fx_file.is_file():
+        cfx_txt = strip_comments(core_fx_file.read_text("utf-8", errors="ignore"))
+        for m in re.finditer(
+            r"class\s+(\w+CoreModule)\s*:\s*BoscaliExtension\s*\{([\s\S]*?)(?=\n    private sealed class |\Z)",
+            cfx_txt,
+        ):
+            cname, body = m.group(1), m.group(2)
+            cid = _extract_module_prop(body, "Id") or cname
+            bf = _extract_module_bool(body, "AffectsBattlefield")
+            co = _extract_module_bool(body, "ClientOnly")
+            core_rows.append({
+                "name": cname,
+                "id": cid,
+                "display_name": _extract_module_prop(body, "DisplayName") or cname,
+                "summary": _extract_module_prop(body, "Summary"),
+                "scope": "Core/Battlefield" if bf else ("Core/ClientOnly" if co else "Core"),
+                "patches": _extract_patch_count(body),
+            })
+
+    filt = (args.module or "").strip().lower()
+    if filt:
+        match = next((r for r in rows if r["name"].lower() == filt or r["id"].lower() == filt), None)
+        if not match:
+            cmatch = next((r for r in core_rows if r["name"].lower() == filt or r["id"].lower() == filt), None)
+            if cmatch:
+                text = (
+                    f"{cmatch['name']} (id={cmatch['id']}, scope={cmatch['scope']}, patches={cmatch['patches']})\n"
+                    f"  summary: {cmatch['summary']}"
+                )
+                emit(cmatch, text, args.json)
+                return 0
+            raise SystemExit(f"error: unknown module '{args.module}' (try: {', '.join(r['name'] for r in rows)})")
+        lc = match["layers"]
+        lines = [
+            f"{match['name']}  (id={match['id']}, ns={match['namespace']}, scope={match['scope']})",
+            f"  summary:     {match['summary']}",
+            f"  description: {match['description']}",
+            f"  files:       {match['files']}  (Domain={lc['Domain']}, Runtime={lc['Runtime']}, Presentation={lc['Presentation']}, Patches={lc['Patches']}, Visuals={lc['Visuals']})",
+            f"  surfaces:    patches={match['patches']}, net_regs={match['net_regs']}, ui_regs={match['ui_regs']} ({', '.join(match['ui_kinds']) or 'none'})",
+            f"  synergies:   {', '.join(match['synergy_peers']) or 'none'} (via Core/State hubs)",
+        ]
+        if match["shared_hubs"]:
+            lines.append("  shared hubs:")
+            for h, peers in sorted(match["shared_hubs"].items()):
+                lines.append(f"    {h}: {', '.join(peers)}")
+        emit(match, "\n".join(lines), args.json)
+        return 0
+
+    lines = [
+        f"Boscali Summer extensions ({len(rows)} feature modules + {len(core_rows)} CoreEffectsModules, 0 inter-extension dependencies)"
+    ]
+    lines.append(
+        f"  {'Module':<12} {'Id':<12} {'Scope':<12} {'Files':>5}  {'D/R/P/Pa/V':<17} {'Ptch':>4} {'Net':>3} {'UI':>2}  Synergy Hubs"
+    )
+    for r in rows:
+        lc = r["layers"]
+        lstr = f"{lc['Domain']}/{lc['Runtime']}/{lc['Presentation']}/{lc['Patches']}/{lc['Visuals']}"
+        lines.append(
+            f"  {r['name']:<12} {r['id']:<12} {r['scope']:<12} {r['files']:>5}  {lstr:<17} "
+            f"{r['patches']:>4} {r['net_regs']:>3} {r['ui_regs']:>2}  {len(r['shared_hubs'])} shared ({len(r['synergy_peers'])} peers)"
+        )
+    if core_rows:
+        lines.append("  CoreEffectsModules:")
+        for cr in core_rows:
+            lines.append(f"    {cr['name']:<26} id={cr['id']:<22} {cr['scope']:<16} patches={cr['patches']}")
+    emit({"features": rows, "core_effects": core_rows}, "\n".join(lines), args.json)
+    return 0
+
+
 def cmd_scaffold(args: argparse.Namespace, root: Path) -> int:
     kind = args.kind.lower()
     name = args.name
@@ -1302,6 +1589,42 @@ def cmd_scaffold(args: argparse.Namespace, root: Path) -> int:
     ns = _ns_for_feature(feat)
     sub = feat.lower()
     templates = {
+        "extension": f"""using System;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Settings;
+
+namespace BoscaliSummer.Features.{name};
+
+// Flat canonical layout:
+//   src/Features/{name}/{{AGENTS.md,{name}Module.cs,Domain/,Runtime/,Presentation/,Patches/,Visuals/}}
+// Register in src/FeatureRegistry.cs; zero Dependencies overrides; share synergies via Core/State/*.
+internal sealed class {name}Module : BoscaliExtension
+{{
+    private static readonly Type[] Patches =
+    {{
+        // typeof(MyPatch),
+    }};
+
+    public override string Id => "{name.lower()}";
+    public override string DisplayName => "{name}";
+    public override string Summary => "Short 4-6 word summary";
+    public override string Description => "One-sentence description shown in MissionPrompt.";
+    public override bool AffectsBattlefield => false;
+    public override Type[] PatchTypes => Patches;
+
+    protected override void ConfigureSettings(SettingsRegistry settings)
+    {{
+        // Use literal settings.Section("...").Entry("...", ...) for ConfigKeyTripwireTests.
+    }}
+
+    public override void Install(ModuleContext ctx)
+    {{
+        if (ctx == null) throw new ArgumentNullException(nameof(ctx));
+        EnsureSettings(ctx.Registry);
+        // Bind state, runners, net messages, and UI via ctx.* so Rollback() cleans up automatically.
+    }}
+}}
+""",
         "patch": f"""using System;
 using System.Reflection;
 using HarmonyLib;
@@ -1579,6 +1902,72 @@ def _run_fast_checks(root: Path) -> list[str]:
             issues.append(f"external AssetStore.Names scan: {rel}")
         if EMPTY_CATCH_RE.search(clean):
             issues.append(f"empty catch block: {rel}")
+        if NET8_ONLY_RE.search(clean):
+            m = NET8_ONLY_RE.search(clean)
+            issues.append(f"netstandard2.1-incompatible token '{m.group(0)}': {rel}")
+        if UNITY_NULL_COND_RE.search(clean):
+            m = UNITY_NULL_COND_RE.search(clean)
+            issues.append(f"Unity Object null-conditional (?.) call '{m.group(0)}': {rel}")
+        if rel.startswith("src/Core/") and not rel.startswith("src/Core/Math/"):
+            if CORE_FEATURE_REF_RE.search(clean):
+                issues.append(f"Core -> Features reference: {rel}")
+            if not MATH_ALIAS_RE.search(clean) and UNQUAL_MATH_RE.search(clean):
+                m = UNQUAL_MATH_RE.search(clean)
+                issues.append(f"unqualified Math.* in Core/ (use System.Math.*): {rel} ({m.group(0)})")
+
+    features_root = src / "Features"
+    allowed_layers = {"Domain", "Runtime", "Presentation", "Patches", "Visuals"}
+    ns_decl_re = re.compile(r"^\s*namespace\s+([A-Za-z0-9_.]+)\s*[;{]", re.MULTILINE)
+    if features_root.is_dir():
+        for feat_dir in sorted(d for d in features_root.iterdir() if d.is_dir()):
+            feat_name = feat_dir.name
+            own_seg = "Airframes" if feat_name == "Aircraft" else feat_name
+            for layer_dir in sorted(d for d in feat_dir.iterdir() if d.is_dir()):
+                if layer_dir.name not in allowed_layers:
+                    issues.append(f"unexpected feature folder (allowed: {','.join(sorted(allowed_layers))}): {relpath(root, layer_dir)}")
+                for nested in sorted(d for d in layer_dir.rglob("*") if d.is_dir()):
+                    issues.append(f"nested subdirectory inside feature layer folder: {relpath(root, nested)}")
+
+            mod_file = feat_dir / f"{feat_name}Module.cs"
+            if mod_file.is_file():
+                mod_clean = strip_comments_and_strings(mod_file.read_text("utf-8", errors="ignore"))
+                if re.search(r"\boverride\s+string\s*\[\s*\]\s+Dependencies\b", mod_clean):
+                    issues.append(f"feature module must not override Dependencies: {relpath(root, mod_file)}")
+                if re.search(r"\b(?:SubSystems|LegacySubsystems)\b", mod_clean):
+                    issues.append(f"feature module must not define/reference SubSystems or LegacySubsystems: {relpath(root, mod_file)}")
+
+            for cs_file in sorted(feat_dir.rglob("*.cs")):
+                rel_parts = cs_file.relative_to(feat_dir).parts
+                if len(rel_parts) == 1:
+                    expected_ns = f"BoscaliSummer.Features.{own_seg}"
+                elif len(rel_parts) == 2 and rel_parts[0] in allowed_layers:
+                    expected_ns = f"BoscaliSummer.Features.{own_seg}.{rel_parts[0]}"
+                else:
+                    continue
+                cs_clean = strip_comments_and_strings(cs_file.read_text("utf-8", errors="ignore"))
+                cs_rel = relpath(root, cs_file)
+                decls = ns_decl_re.findall(cs_clean)
+                if not decls:
+                    issues.append(f"missing namespace declaration (expected '{expected_ns}'): {cs_rel}")
+                else:
+                    for declared in decls:
+                        if declared != expected_ns:
+                            issues.append(f"non-canonical namespace '{declared}' (expected '{expected_ns}'): {cs_rel}")
+                for qm in CROSS_FEATURE_QUAL_RE.finditer(cs_clean):
+                    if qm.group(1) != own_seg:
+                        issues.append(f"cross-feature reference '{qm.group(0)}': {cs_rel}")
+                for rm in CROSS_FEATURE_REL_RE.finditer(cs_clean):
+                    if rm.group(1) != own_seg:
+                        issues.append(f"cross-feature relative reference '{rm.group(0)}': {cs_rel}")
+                seen_usings: set[str] = set()
+                for um in PLAIN_USING_RE.finditer(cs_clean):
+                    u = um.group(1)
+                    if u == expected_ns:
+                        issues.append(f"self-referencing using '{u}': {cs_rel}")
+                    elif u in seen_usings:
+                        issues.append(f"duplicate using '{u}': {cs_rel}")
+                    else:
+                        seen_usings.add(u)
 
     for av in parse_avionics_files(root):
         if not av.is_file():
@@ -1648,6 +2037,12 @@ def _run_self_tests(root: Path) -> list[str]:
         ["outline", "WarSpineService"],
         ["config", "Terrain"],
         ["impact", "src/Features/World/WorldModule.cs"],
+        ["modules"],
+        ["modules", "support"],
+        ["modules", "--json"],
+        ["refs", "ProgressionState", "--limit", "5"],
+        ["refs", "ProgressionState", "--json"],
+        ["scaffold", "extension", "DemoExt"],
         ["scaffold", "map-layer", "DemoMapLayer", "--feature", "Support"],
     ]
     for sc in smoke_cmds:
@@ -1660,6 +2055,20 @@ def _run_self_tests(root: Path) -> list[str]:
                 json.loads(proc.stdout)
             except json.JSONDecodeError as ex:
                 issues.append(f"invalid JSON output for {sc}: {ex}")
+
+    # 4. Cross-repo nomodkit canonical namespace & wire snapshot check (when sibling nomodkit is present)
+    nomodkit = find_nomodkit(root)
+    if nomodkit:
+        sync_script = nomodkit / "mods" / "boscalisummer" / "tools" / "Sync-CanonicalNamespaces.py"
+        if sync_script.is_file():
+            proc = subprocess.run(
+                [sys.executable, "-B", str(sync_script), "--check", "--mod-root", str(root)],
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode != 0:
+                detail = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
+                issues.append(f"nomodkit Sync-CanonicalNamespaces.py --check failed: {detail[0] if detail else proc.returncode}")
     return issues
 
 
@@ -1778,7 +2187,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--staged", action="store_true", help="Inspect git staged paths instead of working tree status")
     sp.set_defaults(fn=cmd_impact)
 
-    sp = sub.add_parser("scaffold", parents=[sub_common], help="Print Ponytail-compliant C# template to stdout")
+    sp = sub.add_parser("refs", parents=[sub_common], help="Word-bounded symbol refs across src, tests, and nomodkit")
+    sp.add_argument("symbol")
+    sp.add_argument("--in", dest="area", default="all")
+    sp.add_argument("--no-nomodkit", action="store_true", help="Skip sibling nomodkit hooks/tests scan")
+    sp.add_argument("--limit", type=int, default=40)
+    sp.set_defaults(fn=cmd_refs)
+
+    sp = sub.add_parser("modules", parents=[sub_common], help="Extension dashboard (metadata, layers, patches, net, synergies)")
+    sp.add_argument("module", nargs="?", default=None)
+    sp.set_defaults(fn=cmd_modules)
+
+    sp = sub.add_parser(
+        "scaffold",
+        parents=[sub_common],
+        help="Print Ponytail template (extension, patch, runner, net-msg, aircraft-net, map-layer, mfd-page, state-hub, domain-test)",
+    )
     sp.add_argument("kind")
     sp.add_argument("name")
     sp.add_argument("--feature", default="Wing")

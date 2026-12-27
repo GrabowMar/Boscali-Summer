@@ -2,8 +2,6 @@ using System;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Features.Wing.Configuration;
-using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Patches;
 
 namespace BoscaliSummer.Features.Wing.Runtime;

@@ -10,9 +10,7 @@ using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Networking;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 

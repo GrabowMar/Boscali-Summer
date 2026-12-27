@@ -5,13 +5,13 @@ description: Use when adding, modifying, debugging, or auditing aircraft, drones
 
 # Boscali Summer — Airframes, Vehicles & Cockpit Kits
 
-`src/Features/Aircraft/` (`namespace BoscaliSummer.Features.Airframes`, 280 files / ~147k LOC) registers all custom aircraft, drones, ground vehicles, and strategic weapons via [AircraftModule.cs](../../../src/Features/Aircraft/AircraftModule.cs). Area summary: [src/Features/Aircraft/AGENTS.md](../../../src/Features/Aircraft/AGENTS.md).
+`src/Features/Aircraft/` (`namespace BoscaliSummer.Features.Airframes`, 280 files / ~147k LOC) is a single standalone `BoscaliExtension` (`id = "aircraft"`) registering all custom aircraft, drones, ground vehicles, and strategic weapons via [AircraftModule.cs](../../../src/Features/Aircraft/AircraftModule.cs). Layer files use canonical `Airframes.{Domain,Runtime,Presentation,Patches}` namespaces (including `AircraftBootDomain`/`AircraftUiAnimDomain` in `Domain/` and `AircraftCockpitUiKit` in `Presentation/`). Area summary: [src/Features/Aircraft/AGENTS.md](../../../src/Features/Aircraft/AGENTS.md).
 
-Use `bs.py` first: `bs.py map aircraft`, `bs.py find <prefix> --in aircraft`, `bs.py patches aircraft`, `bs.py net aircraft`, `bs.py shaders <prop>`, `bs.py gamerefs <type>`.
+Use `bs.py` first: `bs.py modules aircraft`, `bs.py map aircraft`, `bs.py find <prefix> --in aircraft`, `bs.py refs <sym> --in aircraft`, `bs.py patches aircraft`, `bs.py net aircraft`, `bs.py shaders <prop>`, `bs.py gamerefs <type>`.
 
-## 1. Subsystems & Prefix Map
+## 1. Legacy Sub-IDs & Prefix Map (`MissionProfile.LegacyParentById` → `"aircraft"`)
 
-| Prefix | Platform / Role | Subsystem ID |
+| Prefix | Platform / Role | Legacy Sub-ID |
 |---|---|---|
 | `Megaplane*` | KY-44 Groza heavy carrier aircraft (bridge, stern air deck, AWACS) | `megaplane` |
 | `Nightjar*` | Stealth reconnaissance / strike aircraft | `nightjar` |

@@ -5,7 +5,6 @@ using UnityEngine.UI;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Features.Command.Patches;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;

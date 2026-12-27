@@ -5,7 +5,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Features.Support.Presentation.Visuals;
+using BoscaliSummer.Features.Support.Visuals;
 using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Patches;

@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Ai.Flight.Limits;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
 

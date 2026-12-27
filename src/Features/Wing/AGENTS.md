@@ -1,13 +1,15 @@
-# `src/Features/Wing/` — Wing Command, Squad Hunts, Progression & Unit Control
+# `src/Features/Wing/` — Wing (AI Wingmen, Squad Hunts, Progression & Unit Control)
 
-- **Module**: [WingModule.cs](WingModule.cs) (`namespace BoscaliSummer.Features.Wing`, `id = "wing"`, 87 files)
-- **Subsystems**: `wing`, `squad`, `progression`, `unit-control`
-- **Key files**: [WingManager.cs](Runtime/WingManager.cs), [SqdMfdPanel.cs](Presentation/SqdMfdPanel.cs) (`.StudioAndSkills.cs`), [WmcPanel.cs](Presentation/Wmc/WmcPanel.cs), [UnitControlService.cs](Runtime/UnitControl/UnitControlService.cs), [UnitControlMapOverlay.cs](Presentation/UnitControl/UnitControlMapOverlay.cs), [BallisticSolver.cs](Domain/UnitControl/BallisticSolver.cs), [SquadNet.cs](Runtime/SquadNet.cs), [ProgressionNet.cs](Runtime/ProgressionNet.cs).
+- **Module**: [WingModule.cs](WingModule.cs) (`namespace BoscaliSummer.Features.Wing`, `id = "wing"`, `AffectsBattlefield = true`, 87 files)
+- **Dependencies**: Core only (zero sibling dependencies; legacy sub-IDs `squad`, `progression`, `unit-control` remain gated via `MissionProfile.AllowsModule(...)`)
+- **Optional synergies**: `Support` base perks ([BaseBenefitState.cs](../../Core/State/BaseBenefitState.cs)) and OPS authorizations ([Authorizations.cs](../../Core/State/Authorizations.cs), [ProgressionState.cs](../../Core/State/ProgressionState.cs))
+- **Layout**: flat layer folders — `Domain/`, `Runtime/`, `Presentation/`, `Patches/`, `Visuals/` (canonical `BoscaliSummer.Features.Wing[.<Layer>]` namespaces; sync hooks/wire snapshot via `nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py`)
+- **Key files**: [WingManager.cs](Runtime/WingManager.cs), [SqdMfdPanel.cs](Presentation/SqdMfdPanel.cs) (`.StudioAndSkills.cs`), [WmcPanel.cs](Presentation/WmcPanel.cs), [UnitControlService.cs](Runtime/UnitControlService.cs), [UnitControlMapOverlay.cs](Presentation/UnitControlMapOverlay.cs), [BallisticSolver.cs](Domain/BallisticSolver.cs), [SquadNet.cs](Runtime/SquadNet.cs), [ProgressionNet.cs](Runtime/ProgressionNet.cs), [UnitControlNet.cs](Runtime/UnitControlNet.cs).
 
 ## Architecture & Guardrails
 
 - **Authorizations contract**: [Authorizations.cs](../../Core/State/Authorizations.cs) defines the 18 saved OPS pick bits earned in `Wing` and honoured in `Support` — **never renumber** existing bits.
-- **Shared Core math**: [BallisticSolver.cs](Domain/UnitControl/BallisticSolver.cs) delegates to `Core/Math/BallisticComputer.TrySolveStaticPoint`; extend Core math rather than duplicating ballistic solvers.
+- **Shared Core math**: [BallisticSolver.cs](Domain/BallisticSolver.cs) delegates to `Core/Math/BallisticComputer.TrySolveStaticPoint`; extend Core math rather than duplicating ballistic solvers.
 - **Keep `MonoBehaviour` for `SimHooks`**: [SquadNet.cs](Runtime/SquadNet.cs) and [ProgressionNet.cs](Runtime/ProgressionNet.cs) must remain `: MonoBehaviour` (`RuntimeComponent<T>()`).
 - **Merged Harmony patches**: `SquadPilotDeathPatch` owns the merged `Pilot.ApplyDamage` hook — do not add duplicate patches targeting it.
 - **Networking**: 14 net messages across Wing, Squad, Progression, and Unit Control; keep literal `ctx.AddNetMessage<T>` registrations and run `bs.py net wing` before changing wire layouts.

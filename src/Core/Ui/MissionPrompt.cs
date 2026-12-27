@@ -12,57 +12,12 @@ namespace BoscaliSummer.Core.Ui
     internal sealed partial class MissionPrompt : MonoBehaviour
     {
         private const float Width = 1240f, Height = 760f, SideWidth = 360f;
-        private const int Columns = 4;
-
-        private static readonly (string id, string title, string sub, string info, AvIcon icon)[] Labels =
-        {
-            ("command", MfdStrings.Mission.Avionics, MfdStrings.Mission.MfdPanelsAndTacticalMap, MfdStrings.Mission.TheMfdPagesAndTheTacticalMap, AvIcon.Map2),
-            ("autopilot", MfdStrings.Mission.Autopilot, MfdStrings.Mission.AutopilotHoldsAutoland, MfdStrings.Mission.HoldAutopilotLvlHdgAltVsSpd, AvIcon.FlightPath),
-            ("immersion", MfdStrings.Mission.Immersion, MfdStrings.Mission.GCuesVisorPilotBody, MfdStrings.Mission.ThePilotSBodyAndSensesG, AvIcon.Pilot),
-            ("qol", MfdStrings.Mission.QualityOfLife, MfdStrings.Mission.SmallCockpitConveniences, MfdStrings.Mission.SmallCockpitConveniencesThatSaveAFew, AvIcon.Coffee),
-            ("radio", MfdStrings.Mission.Radio, MfdStrings.Mission.CockpitRadioStations, MfdStrings.Mission.MusicAndTalkStationsYouTuneFrom, AvIcon.Radio),
-            ("chatter", MfdStrings.Mission.Chatter, MfdStrings.Mission.VoicesOnTheRadioNets, MfdStrings.Mission.VoicePacksOnTheRadioNetsTower, AvIcon.Headset),
-            ("comms", MfdStrings.Mission.Comms, MfdStrings.Mission.MapPingsPollsTeamComms, MfdStrings.Mission.MapPingsPollsAndQuickTeamMessages, AvIcon.Message2),
-            ("wing", MfdStrings.Mission.Wing, MfdStrings.Mission.WingmenOnYourOrders, MfdStrings.Mission.YourOwnAiWingmenTheyTaxiTake, AvIcon.Formation),
-            ("strategic-command", MfdStrings.Mission.Str, MfdStrings.Mission.TheaterCommandWarMap, MfdStrings.Mission.TheaterCommandAStrategicMapWithStriped, AvIcon.Territory),
-            ("living-war", MfdStrings.Mission.LivingWar, MfdStrings.Mission.AiGeneralsRunTheWar, MfdStrings.Mission.AiGeneralsPlanAndSteerTheGroundWar, AvIcon.Swords),
-            ("support", MfdStrings.Mission.Ops, MfdStrings.Mission.CyberFiresSofSpace, MfdStrings.Mission.OpsLaunchedFromSitesYourSideHolds, AvIcon.CallDown),
-            ("theater-ops", MfdStrings.Mission.NavalFront, MfdStrings.Mission.FleetsWorkTheSeaLanes, MfdStrings.Mission.AiFleetsTakeNavalTasks, AvIcon.Ship),
-            ("progression", MfdStrings.Mission.Progression, MfdStrings.Mission.OpsAuthorizations, MfdStrings.Mission.OpsAuthorizationsYouEarnByFlyingAndWinning, AvIcon.ChartLine),
-            ("squad", MfdStrings.Mission.Squad, MfdStrings.Mission.SquadronAndAceHunts, MfdStrings.Mission.YourSquadronRosterAndHuntsForNamed, AvIcon.UsersGroup),
-            ("skylark", MfdStrings.Mission.Skylark, MfdStrings.Mission.QuadFanVtolScout, MfdStrings.Mission.TheVs4SkylarkStealthyQuadFan, AvIcon.Plane),
-            ("tuning", MfdStrings.Mission.Tuning, MfdStrings.Mission.HangarAircraftParts, MfdStrings.Mission.HangarPartsTradeFuelForThrust, AvIcon.Gauge),
-            ("gigafly", MfdStrings.Mission.Gigafly, MfdStrings.Mission.JokeAirframeAndAnomaly, MfdStrings.Mission.TheGigaflyJokeAirframe, AvIcon.Burst),
-            ("urban-combat", MfdStrings.Mission.UrbanCombat, MfdStrings.Mission.GarrisonsAirborneTroops, MfdStrings.Mission.GarrisonsHoldTownsAsStrongpointsAirborneTroops, AvIcon.Building),
-            ("trenches", MfdStrings.Mission.Trenches, MfdStrings.Mission.FrontLineTrenchLines, MfdStrings.Mission.TrenchLinesDugAlongTheFrontFor, AvIcon.Shield),
-            ("fire-and-destruction", MfdStrings.Mission.FireDestruction, MfdStrings.Mission.FireSpreadLastingWrecks, MfdStrings.Mission.FiresSpreadThroughForestsAndTownsAnd, AvIcon.Flame),
-            ("combat", MfdStrings.Mission.Combat, MfdStrings.Mission.FogMissileFailuresSmoke, MfdStrings.Mission.LessArcadeSameRulesForBothSides, AvIcon.Crosshair),
-            ("sea", MfdStrings.Mission.SeaStructures, MfdStrings.Mission.OilPlatformsSeaForts, MfdStrings.Mission.ArmedOilPlatformsAndSeaFortressesStand, AvIcon.Anchor),
-            ("air-survival", MfdStrings.Mission.AirStations, MfdStrings.Mission.AiAirSurvivalStations, MfdStrings.Mission.AiAircraftSurviveSmarterAndHoldCombat, AvIcon.Runway),
-            ("player-spawn-priority", MfdStrings.Mission.SpawnPriority, MfdStrings.Mission.PlayersGetHangarsFirst, MfdStrings.Mission.HumanPlayersGetHangarSlotsAheadOf, AvIcon.Plane),
-            ("vanguard", MfdStrings.Mission.Vanguard, MfdStrings.Mission.ExtraWeaponsAndGliders, MfdStrings.Mission.ExtraWeaponsDronesAndGlidersDecoysLasers, AvIcon.Rocket),
-            ("weather", MfdStrings.Mission.Weather, MfdStrings.Mission.WeatherAndClouds, MfdStrings.Mission.StaticWeatherRainStormsCloudLayers, AvIcon.CloudRain),
-            ("events", MfdStrings.Mission.Events, MfdStrings.Mission.WorldEventsModifiers, MfdStrings.Mission.WorldEventsThatShakeUpTheMission, AvIcon.Bolt),
-            ("spooktober", MfdStrings.Mission.Spooktober, MfdStrings.Mission.SeasonalHauntings, MfdStrings.Mission.TheSeasonalEventAMenuOfHaunted, AvIcon.Skull),
-            ("ares", MfdStrings.Mission.Ares, MfdStrings.Mission.GameMasterTools, MfdStrings.Mission.HostOnlyCheatsOnMiscSpawnUnits, AvIcon.Crown)
-        };
-
-        private static readonly (string title, AvIcon icon, string[] ids)[] Categories =
-        {
-            (MfdStrings.Mission.FlightDeck, AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "qol" }),
-            (MfdStrings.Mission.RadioAndWing, AvIcon.Broadcast, new[] { "radio", "chatter", "comms", "wing" }),
-            (MfdStrings.Mission.WarRoom, AvIcon.Radar2, new[] { "strategic-command", "living-war", "support", "theater-ops", "events" }),
-            (MfdStrings.Mission.PilotCareer, AvIcon.Star, new[] { "progression", "squad", "player-spawn-priority" }),
-            (MfdStrings.Mission.Aircraft, AvIcon.Plane, new[] { "skylark", "vanguard", "tuning" }),
-            (MfdStrings.Mission.Battlespace, AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "air-survival" }),
-            (MfdStrings.Mission.SkyAndWorld, AvIcon.Cloud, new[] { "weather", "sea" }),
-            (MfdStrings.Mission.Specials, AvIcon.Burst, new[] { "spooktober", "gigafly", "ares" })
-        };
+        private const int Columns = 3;
 
         private readonly HashSet<string> off = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> initialOff = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<AvCell> cells = new List<AvCell>();
-        private readonly AvSection[] sections = new AvSection[Categories.Length];
+        private readonly AvSection[] sections = new AvSection[2];
         private AvWindow window, parkedWindow;
         private string mission, parkedMission;
         private AvChip modeChip;
@@ -72,19 +27,31 @@ namespace BoscaliSummer.Core.Ui
         private bool applyingProfile, pendingRebuild, profileDirty;
 
         private ModuleMetadata[] installed = Array.Empty<ModuleMetadata>();
-        private ModuleMetadata[] clientSystems = Array.Empty<ModuleMetadata>();
         private bool showingHostSystems;
         internal ModuleMetadata[] Offered
         {
-            get => showingHostSystems ? installed : clientSystems;
-            set
-            {
-                installed = value;
-                clientSystems = Array.FindAll(value, module => module.Id != "ares");
-            }
+            get => installed;
+            set => installed = value ?? Array.Empty<ModuleMetadata>();
         }
 
         internal ClientSettingsBoard Board;
+
+        private static AvIcon ModuleIcon(string id) => id switch
+        {
+            "aircraft" => AvIcon.Plane,
+            "cockpit" => AvIcon.Gauge,
+            "command" => AvIcon.Map2,
+            "mission" => AvIcon.Flag,
+            "multiplayer" => AvIcon.UsersGroup,
+            "radio" => AvIcon.Radio,
+            "support" => AvIcon.CallDown,
+            "theater" => AvIcon.Swords,
+            "wing" => AvIcon.Formation,
+            "world" => AvIcon.CloudRain,
+            "fire-and-destruction" => AvIcon.Flame,
+            "immersion" => AvIcon.Pilot,
+            _ => AvIcon.Stack2
+        };
 
         private void Update()
         {
@@ -124,7 +91,7 @@ namespace BoscaliSummer.Core.Ui
                 pendingRebuild = false;
                 off.Clear();
                 foreach (ModuleMetadata module in Offered)
-                    if (!MissionProfile.AllowsModule(module.Id)) off.Add(module.Id);
+                    if (module != null && !MissionProfile.AllowsModule(module.Id)) off.Add(module.Id);
                 initialOff.Clear();
                 initialOff.UnionWith(off);
                 deck = parkedDeck;
@@ -154,7 +121,7 @@ namespace BoscaliSummer.Core.Ui
             off.Clear();
             cells.Clear();
             foreach (ModuleMetadata module in Offered)
-                if (!MissionProfile.AllowsModule(module.Id)) off.Add(module.Id);
+                if (module != null && !MissionProfile.AllowsModule(module.Id)) off.Add(module.Id);
             initialOff.Clear();
             initialOff.UnionWith(off);
 
@@ -179,28 +146,31 @@ namespace BoscaliSummer.Core.Ui
         private void BuildSystems(AvFlow body)
         {
             body.Buttons(
-                new AvControl.Spec(MfdStrings.Mission.ApplySystems, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Mission.ApplyModules, () => Done(false, false), AvButtonStyle.Primary, AvIcon.CircleCheck),
                 new AvControl.Spec(MfdStrings.Mission.ApplyRememberMission, () => Done(true, false), icon: AvIcon.Bookmark),
                 new AvControl.Spec(MfdStrings.Mission.ApplyUseAsDefault, () => Done(false, true), icon: AvIcon.Lock)).MinHeight = 40;
             body.Buttons(
-                new AvControl.Spec(MfdStrings.Mission.EnableAvailableSystems, () => Preset(null), icon: AvIcon.CircleCheck),
-                new AvControl.Spec(MfdStrings.Mission.VanillaPlusStrAndOpsOnly, () => Preset(MissionProfile.VanillaPlus), icon: AvIcon.Pilot));
-            for (int c = 0; c < Categories.Length; c++)
-            {
-                sections[c] = body.Section(Categories[c].icon, Categories[c].title);
-                AvCellGrid grid = body.Grid(Columns);
-                foreach (string id in Categories[c].ids)
-                {
-                    if (id == "ares" && !showingHostSystems) continue;
-                    int l = Array.FindIndex(Labels, label => label.id == id);
-                    AddCell(grid, id, Labels[l].title, Labels[l].sub, Labels[l].info, Labels[l].icon);
-                }
+                new AvControl.Spec(MfdStrings.Mission.EnableAllModules, () => Preset(null), icon: AvIcon.CircleCheck),
+                new AvControl.Spec(MfdStrings.Mission.VanillaPlusModules, () => Preset(MissionProfile.VanillaPlus), icon: AvIcon.Pilot),
+                new AvControl.Spec(MfdStrings.Mission.ClientOnly, () => Preset(Array.Empty<string>()), icon: AvIcon.Gauge));
 
-                if (Categories[c].title == "SPECIALS")
-                    foreach (ModuleMetadata module in Offered)
-                        if (Array.FindIndex(Labels, label => label.id == module.Id) < 0)
-                            AddCell(grid, module.Id, module.Id.Replace('-', ' ').ToUpperInvariant(), module.DisplayName, module.DisplayName, AvIcon.Stack2);
+            var battlefield = new List<ModuleMetadata>();
+            var client = new List<ModuleMetadata>();
+            foreach (ModuleMetadata module in Offered)
+            {
+                if (module == null) continue;
+                if (module.AffectsBattlefield) battlefield.Add(module);
+                else client.Add(module);
             }
+            BuildSection(body, 0, AvIcon.Swords, MfdStrings.Mission.BattlefieldModules, battlefield);
+            BuildSection(body, 1, AvIcon.Gauge, MfdStrings.Mission.CockpitClientModules, client);
+        }
+
+        private void BuildSection(AvFlow body, int index, AvIcon icon, string title, List<ModuleMetadata> modules)
+        {
+            sections[index] = body.Section(icon, title);
+            AvCellGrid grid = body.Grid(Columns);
+            for (int i = 0; i < modules.Count; i++) AddCell(grid, modules[i]);
         }
 
         private void BuildSide(AvFlow side, string title)
@@ -212,7 +182,7 @@ namespace BoscaliSummer.Core.Ui
             cockpitLoad = side.Add(new AvHazardBar(side.Content, MfdStrings.Mission.CockpitSide));
             battlefieldLoad = side.Add(new AvHazardBar(side.Content, MfdStrings.Mission.BattlefieldSide));
 
-            var info = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.SystemCard));
+            var info = side.Add(new AvCard(side.Content, side.Ticker, side.Inner, MfdStrings.Mission.ModuleCard));
             infoHead = info.Flow.Add(new InfoHead(info.Flow.Content));
             infoBody = info.Flow.Add(new AvNote(info.Flow.Content));
             infoEffect = info.Flow.Add(new AvNote(info.Flow.Content, AvTextRole.DataSmall));
@@ -229,82 +199,65 @@ namespace BoscaliSummer.Core.Ui
             }
         }
 
-        private void AddCell(AvCellGrid grid, string id, string title, string sub, string info, AvIcon icon)
+        private void AddCell(AvCellGrid grid, ModuleMetadata module)
         {
+            string id = module.Id;
+            string title = (module.DisplayName ?? id ?? "").ToUpperInvariant();
+            string sub = module.Summary ?? module.DisplayName ?? "";
+            string info = module.Description ?? module.DisplayName ?? "";
+            AvIcon icon = ModuleIcon(id);
+            bool battlefield = module.AffectsBattlefield;
+
             AvCell cell;
             if (MissionProfile.RequiredOff(id))
             {
                 cell = grid.Toggle(title, "Disabled by mission rules", () => false, null, icon, offWord: MfdStrings.Mission.Lock);
                 cell.Interactable = false;
-                return;
-            }
-            else if (Array.FindIndex(Offered, module => module.Id == id) < 0)
-            {
-                cell = grid.Toggle(title, sub, () => false, null, icon, offWord: MfdStrings.Mission.F1Off);
-                cell.Interactable = false;
-                return;
             }
             else if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(id))
             {
                 cell = grid.Toggle(title, "Controlled by host", () => !off.Contains(id), null, icon, offWord: MfdStrings.Mission.HostOff);
                 cell.Interactable = false;
             }
-            else cells.Add(cell = grid.Toggle(title, sub, () => !off.Contains(id), on => { Set(id, on); RefreshCells(); ShowInfo(id, title, info, icon); }, icon));
-            cell.Hovered = h => { if (h) ShowInfo(id, title, info, icon); };
+            else
+            {
+                cells.Add(cell = grid.Toggle(title, sub, () => !off.Contains(id), on =>
+                {
+                    Set(id, on);
+                    RefreshCells();
+                    ShowInfo(id, title, info, icon, battlefield);
+                }, icon));
+            }
+            cell.Hovered = h => { if (h) ShowInfo(id, title, info, icon, battlefield); };
         }
 
-        private void ShowInfo(string id, string title, string info, AvIcon icon)
+        private void ShowInfo(string id, string title, string info, AvIcon icon, bool battlefield)
         {
             bool on = !off.Contains(id);
             infoHead.Set(icon, title, on ? MfdStrings.Mission.OnInThisMission : MfdStrings.Mission.OffInThisMission, on);
-            bool battlefield = MissionProfile.IsBattlefield(id);
-            infoBody.Set(info + Links(id));
+            infoBody.Set(info);
             infoEffect.Set(battlefield ? MfdStrings.Mission.ChangesTheMission : MfdStrings.Mission.LeavesTheMissionAlone,
                 battlefield ? AvState.Caution : AvState.Ready);
-        }
-
-        private string Links(string id)
-        {
-            ModuleMetadata self = Array.Find(Offered, module => module.Id == id);
-            var needs = new List<string>();
-            if (self != null)
-                foreach (string dependency in self.Dependencies)
-                    if (!MissionProfile.IsCore(dependency)) needs.Add(NameOf(dependency));
-            var neededBy = new List<string>();
-            foreach (ModuleMetadata module in Offered)
-                if (Array.IndexOf(module.Dependencies, id) >= 0) neededBy.Add(module.DisplayName);
-            return (needs.Count > 0 ? " Needs " + string.Join(", ", needs) + "." : "") +
-                (neededBy.Count > 0 ? " Switching it off also turns off " + string.Join(", ", neededBy) + "." : "");
-        }
-
-        private string NameOf(string id)
-        {
-            ModuleMetadata module = Array.Find(Offered, m => m.Id == id);
-            return module != null ? module.DisplayName : id;
         }
 
         private void Set(string id, bool on)
         {
             if (on && MissionProfile.RequiredOff(id)) return;
             if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(id)) return;
-            if (on ? !off.Remove(id) : !off.Add(id)) return;
-            foreach (ModuleMetadata module in Offered)
-            {
-                if (on && module.Id == id)
-                    foreach (string dependency in module.Dependencies) Set(dependency, true);
-                if (!on && Array.IndexOf(module.Dependencies, id) >= 0) Set(module.Id, false);
-            }
+            if (on) off.Remove(id);
+            else off.Add(id);
         }
 
-        // keep: the battlefield systems that stay on; null = all of them.
+        // keep: the battlefield modules that stay on; null = all of them.
         private void Preset(string[] keep)
         {
             off.Clear();
             if (keep != null)
                 foreach (ModuleMetadata module in Offered)
-                    if (MissionProfile.IsBattlefield(module.Id) && Array.IndexOf(keep, module.Id) < 0) off.Add(module.Id);
+                    if (module != null && module.AffectsBattlefield && Array.IndexOf(keep, module.Id) < 0) off.Add(module.Id);
             foreach (ModuleMetadata module in Offered)
             {
+                if (module == null) continue;
                 if (MissionProfile.RequiredOff(module.Id)) off.Add(module.Id);
                 if (MissionProfile.HasRemoteBattlefieldOverrides && MissionProfile.IsBattlefield(module.Id))
                 {
@@ -315,42 +268,34 @@ namespace BoscaliSummer.Core.Ui
             RefreshCells();
         }
 
-        private bool Offers(string id) => Array.FindIndex(Offered, module => module.Id == id) >= 0;
-
         private void RefreshCells()
         {
             foreach (AvCell cell in cells) cell.Refresh();
             int allOn = 0, allTotal = 0, battlefieldOff = 0, battlefieldTotal = 0, vanillaMisses = 0;
-            for (int c = 0; c < Categories.Length; c++)
-            {
-                string[] ids = Categories[c].ids;
-                int total = 0, running = 0;
-                foreach (string id in ids)
-                {
-                    if (!Offers(id)) continue;
-                    total++;
-                    if (!off.Contains(id)) running++;
-                }
-                sections[c]?.SetCaption(running + " OF " + total + " ON / " +
-                    (Array.Exists(ids, MissionProfile.IsBattlefield) ? "CHANGES THE MISSION" : "LEAVES THE MISSION ALONE"));
-            }
             foreach (ModuleMetadata module in Offered)
             {
+                if (module == null) continue;
                 allTotal++;
                 if (!off.Contains(module.Id)) allOn++;
-                if (!MissionProfile.IsBattlefield(module.Id)) continue;
+                if (!module.AffectsBattlefield) continue;
                 battlefieldTotal++;
                 if (off.Contains(module.Id)) battlefieldOff++;
                 if (off.Contains(module.Id) == (Array.IndexOf(MissionProfile.VanillaPlus, module.Id) >= 0)) vanillaMisses++;
             }
-            bool full = off.Count == 0, vanilla = !full && vanillaMisses == 0 && off.Count == battlefieldOff;
-            modeChip?.Set(full ? MfdStrings.Mission.FullExperience : vanilla ? MfdStrings.Mission.VanillaPlus : MfdStrings.Mission.CustomMix,
-                full ? AvState.Ready : vanilla ? AvState.Info : AvState.Caution);
+            int battlefieldOn = battlefieldTotal - battlefieldOff;
+            int cockpitTotal = allTotal - battlefieldTotal;
+            int cockpitOn = allOn - battlefieldOn;
+            sections[0]?.SetCaption(battlefieldOn + " OF " + battlefieldTotal + " ON / " + MfdStrings.Mission.ChangesTheMission);
+            sections[1]?.SetCaption(cockpitOn + " OF " + cockpitTotal + " ON / " + MfdStrings.Mission.LeavesTheMissionAlone);
+
+            bool full = off.Count == 0;
+            bool vanilla = !full && vanillaMisses == 0 && off.Count == battlefieldOff;
+            bool clientOnly = !full && !vanilla && battlefieldTotal > 0 && battlefieldOff == battlefieldTotal && off.Count == battlefieldOff;
+            modeChip?.Set(full ? MfdStrings.Mission.AllModules : vanilla ? MfdStrings.Mission.VanillaPlus : clientOnly ? MfdStrings.Mission.ClientOnly : MfdStrings.Mission.CustomMix,
+                full ? AvState.Ready : (vanilla || clientOnly) ? AvState.Info : AvState.Caution);
             if (systemsTab != null) systemsTab.Label = MfdStrings.Mission.SystemsTab(allOn, allTotal);
-            int cockpitOn = allOn - (battlefieldTotal - battlefieldOff), cockpitTotal = allTotal - battlefieldTotal;
             cockpitLoad?.Set(cockpitOn / (float)Mathf.Max(1, cockpitTotal), cockpitOn + " / " + cockpitTotal,
                 cockpitOn == cockpitTotal ? AvState.Ready : AvState.Caution);
-            int battlefieldOn = battlefieldTotal - battlefieldOff;
             battlefieldLoad?.Set(battlefieldOn / (float)Mathf.Max(1, battlefieldTotal), battlefieldOn + " / " + battlefieldTotal,
                 battlefieldOn == battlefieldTotal ? AvState.Ready : battlefieldOn == 0 ? AvState.Info : AvState.Caution);
         }

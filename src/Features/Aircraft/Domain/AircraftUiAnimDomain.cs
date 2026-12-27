@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Features.Airframes;
+namespace BoscaliSummer.Features.Airframes.Domain;
 
 /// <summary>
 /// Standardized easing curves for cockpit UI motion. Delegates to <see cref="AvEase"/> and <see cref="Scalar"/>.

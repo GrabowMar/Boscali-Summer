@@ -1,7 +1,6 @@
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
-using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using BoscaliSummer.Features.Cockpit.Runtime;
 using UnityEngine;
 

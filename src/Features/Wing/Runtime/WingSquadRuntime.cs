@@ -10,7 +10,6 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Features.Cockpit.Domain.Menu;
+using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
     internal static class ExternalRadialBridge

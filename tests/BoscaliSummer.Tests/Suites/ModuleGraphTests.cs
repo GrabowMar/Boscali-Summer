@@ -18,22 +18,19 @@ internal static class ModuleGraphTests
         private readonly string id;
         private readonly string displayName;
         private readonly string[] dependencies;
-        private readonly ModuleMetadata[] subSystems;
         public int InstallCount { get; private set; }
         public int RollbackCount { get; private set; }
 
-        public MockFeatureModule(string id, string displayName, string[] dependencies = null, ModuleMetadata[] subSystems = null)
+        public MockFeatureModule(string id, string displayName, string[] dependencies = null)
         {
             this.id = id;
             this.displayName = displayName;
             this.dependencies = dependencies ?? Array.Empty<string>();
-            this.subSystems = subSystems ?? Array.Empty<ModuleMetadata>();
         }
 
         public override string Id => id;
         public override string DisplayName => displayName;
         public override string[] Dependencies => dependencies;
-        public override ModuleMetadata[] SubSystems => subSystems;
 
         public override void Install(ModuleContext ctx)
         {
@@ -159,29 +156,50 @@ internal static class ModuleGraphTests
             TestRunner.AssertThrows<ArgumentException>(() => new ModuleMetadata("good-id", "Good", "Bad_Dep"), "invalid dep ctor");
         });
 
-        TestRunner.Run("MissionProfile vanilla+ default keeps its battlefield set, not the living war; gamemodes keep their own", () =>
+        TestRunner.Run("MissionProfile vanilla+ default keeps its module set, not theater or fire-and-destruction; gamemodes keep their own", () =>
         {
             string[] off = MissionProfile.Parse(MissionProfile.VanillaPlusOff);
-            TestRunner.AssertEqual(MissionProfile.BattlefieldModules.Length - MissionProfile.VanillaPlus.Length, off.Length, "every other battlefield system is off");
-            foreach (string id in new[] { "strategic-command", "support", "weather", "sea", "player-spawn-priority", "squad", "vanguard", "skylark" })
+            TestRunner.AssertEqual(MissionProfile.BattlefieldModules.Length - MissionProfile.VanillaPlus.Length, off.Length, "every other battlefield module is off");
+            TestRunner.AssertEqual("fire-and-destruction,theater", MissionProfile.VanillaPlusOff, "exact vanilla+ off list");
+            foreach (string id in new[] { "command", "support", "world", "multiplayer", "wing", "aircraft", "mission" })
                 TestRunner.Assert(!off.Contains(id), id + " stays on");
-            TestRunner.Assert(off.Contains("living-war") && off.Contains("trenches") && off.Contains("combat"), "the living war and the rest are off");
+            TestRunner.Assert(off.Contains("theater") && off.Contains("fire-and-destruction"), "theater and fire-and-destruction are off");
 
-            var merged = MissionProfile.WithBattlefieldOf(new[] { "radio", "trenches" }, new[] { "weather", "autopilot" });
-            TestRunner.AssertEqual("radio,weather", MissionProfile.Format(merged), "battlefield ids from the second list, the rest from the first");
-            TestRunner.AssertEqual("radio", MissionProfile.Format(MissionProfile.WithBattlefieldOf(new[] { "radio", "trenches" }, null)),
+            var merged = MissionProfile.WithBattlefieldOf(new[] { "radio", "theater" }, new[] { "world", "cockpit" });
+            TestRunner.AssertEqual("radio,world", MissionProfile.Format(merged), "battlefield ids from the second list, the rest from the first");
+            TestRunner.AssertEqual("radio", MissionProfile.Format(MissionProfile.WithBattlefieldOf(new[] { "radio", "theater" }, null)),
                 "a gamemode takes only the cockpit side of the default");
         });
 
-        TestRunner.Run("MissionProfile.IsCore(\"maps\") & BoscaliMod multi-subsystem SubSystems lifecycle", () =>
+        TestRunner.Run("MissionProfile.IsCore scope, LegacyParentById cascade & BoscaliMod module-level lifecycle", () =>
         {
-            TestRunner.Assert(MissionProfile.IsCore("maps"), "maps is Core in MissionProfile");
-            TestRunner.Assert(!MissionProfile.IsCore("nation"), "nation is not Core (honors .scenario)");
-            MissionProfile.SetDisabled(new[] { "maps", "nation" });
-            TestRunner.Assert(MissionProfile.AllowsModule("maps"), "maps stays allowed even if passed to SetDisabled");
-            TestRunner.Assert(!MissionProfile.AllowsModule("nation"), "nation can still be disabled by SetDisabled");
-            TestRunner.AssertEqual("nation", MissionProfile.DisabledList, "DisabledList strips Core id maps");
+            TestRunner.Assert(MissionProfile.IsCore("mission-profile"), "mission-profile is Core");
+            TestRunner.Assert(MissionProfile.IsCore("effects"), "effects is Core");
+            foreach (string nonCore in new[]
+            {
+                "aircraft", "cockpit", "command", "mission", "multiplayer", "radio",
+                "support", "theater", "wing", "world", "fire-and-destruction", "immersion"
+            })
+                TestRunner.Assert(!MissionProfile.IsCore(nonCore), nonCore + " is not Core");
+
+            MissionProfile.SetDisabled(new[] { "effects", "theater" });
+            TestRunner.Assert(MissionProfile.AllowsModule("effects"), "effects stays allowed even if passed to SetDisabled");
+            TestRunner.Assert(!MissionProfile.AllowsModule("theater"), "theater disabled");
+            TestRunner.Assert(!MissionProfile.AllowsModule("living-war") && !MissionProfile.AllowsModule("urban-combat") && !MissionProfile.AllowsModule("trenches"),
+                "disabling theater cascades to legacy theater sub-ids");
+            TestRunner.Assert(MissionProfile.BlocksContent("AB_Paratroopers_x16"), "theater cascade blocks AB_Paratroopers_x16");
+            TestRunner.AssertEqual("theater", MissionProfile.DisabledList, "DisabledList strips Core id effects");
+
+            MissionProfile.SetDisabled(new[] { "aircraft" });
+            TestRunner.Assert(!MissionProfile.AllowsModule("aircraft") && !MissionProfile.AllowsModule("vanguard") && !MissionProfile.AllowsModule("skylark"),
+                "disabling aircraft cascades to legacy aircraft sub-ids");
+            TestRunner.Assert(MissionProfile.BlocksContent("VG_Pod"), "aircraft cascade blocks VG_Pod");
+
             MissionProfile.SetDisabled(null);
+            MissionProfile.SetRequiredDisabled(new[] { "combat" });
+            TestRunner.Assert(!MissionProfile.AllowsModule("combat"), "RequiredDisabled disables combat");
+            TestRunner.Assert(MissionProfile.AllowsModule("theater"), "RequiredDisabled=['combat'] keeps theater enabled");
+            MissionProfile.SetRequiredDisabled(null);
 
             string cfgPath = Path.Combine(Path.GetTempPath(), "boscali_mod_" + Guid.NewGuid().ToString("N") + ".cfg");
             BoscaliMod mod = null;
@@ -191,37 +209,23 @@ internal static class ModuleGraphTests
                 var settings = new SettingsRegistry(config);
                 var log = new ManualLogSource("ModTest");
 
-                var wingSub = new ModuleMetadata("wing", "Wing Command");
-                var squadSub = new ModuleMetadata("squad", "Squadron");
-                var progSub = new ModuleMetadata("progression", "Progression", "squad");
-                var wingMod = new MockFeatureModule("wing", "Wing", subSystems: new[] { wingSub, squadSub, progSub });
-
-                var supportMod = new MockFeatureModule("support", "Support", dependencies: new[] { "wing" });
-                var radioMod = new MockFeatureModule("radio", "Radio", subSystems: new[]
-                {
-                    new ModuleMetadata("radio", "Radio"),
-                    new ModuleMetadata("chatter", "Chatter")
-                });
-                var worldMod = new MockFeatureModule("world", "World", subSystems: new[]
-                {
-                    new ModuleMetadata("maps", "Maps"),
-                    new ModuleMetadata("weather", "Weather")
-                });
+                var wingMod = new MockFeatureModule("wing", "Wing");
+                var supportMod = new MockFeatureModule("support", "Support");
+                var radioMod = new MockFeatureModule("radio", "Radio");
+                var effectsMod = new MockFeatureModule("effects", "Effects");
 
                 UnityEngine.Application.isBatchMode = false;
-                mod = BoscaliMod.Start(log, settings, _ => new FeatureModule[] { wingMod, supportMod, radioMod, worldMod });
+                mod = BoscaliMod.Start(log, settings, _ => new FeatureModule[] { wingMod, supportMod, radioMod, effectsMod });
 
                 string[] offeredIds = MissionPrompt.LastCreated.Offered.Select(m => m.Id).ToArray();
-                TestRunner.Assert(!offeredIds.Contains("maps"), "IsCore('maps') excluded from MissionPrompt.Offered");
-                TestRunner.Assert(offeredIds.Contains("wing") && offeredIds.Contains("squad") && offeredIds.Contains("progression"),
-                    "all Wing subsystems offered");
-                TestRunner.Assert(offeredIds.Contains("radio") && offeredIds.Contains("chatter") && offeredIds.Contains("weather") && offeredIds.Contains("support"),
-                    "non-core subsystems and modules offered");
+                TestRunner.Assert(!offeredIds.Contains("effects"), "IsCore('effects') excluded from MissionPrompt.Offered");
+                TestRunner.Assert(offeredIds.Contains("wing") && offeredIds.Contains("support") && offeredIds.Contains("radio"),
+                    "top-level non-core modules offered");
 
                 TestRunner.AssertEqual(1, wingMod.InstallCount, "wing initially installed");
                 TestRunner.AssertEqual(1, supportMod.InstallCount, "support initially installed");
                 TestRunner.AssertEqual(1, radioMod.InstallCount, "radio initially installed");
-                TestRunner.AssertEqual(1, worldMod.InstallCount, "world initially installed");
+                TestRunner.AssertEqual(1, effectsMod.InstallCount, "effects initially installed");
 
                 SettingsMfdPanel settingsPanel = SettingsMfdPanel.LastCreated;
                 MiscMfdPanel miscPanel = MiscMfdPanel.LastCreated;
@@ -230,29 +234,24 @@ internal static class ModuleGraphTests
                 int baseMiscReset = miscPanel.ResetCount;
 
                 MissionProfile.SetDisabled(new[] { "wing" });
-                TestRunner.AssertEqual(0, wingMod.RollbackCount, "disabling 'wing' alone must NOT rollback multi-subsystem WingModule");
-                TestRunner.AssertEqual(0, supportMod.RollbackCount, "disabling 'wing' alone must NOT rollback dependent SupportModule");
-                TestRunner.Assert(!MissionProfile.AllowsModule("wing") && MissionProfile.AllowsModule("squad") && MissionProfile.AllowsModule("progression"),
-                    "MissionProfile reflects fine-grained subsystem flags");
-                TestRunner.AssertEqual(baseSettingsReset + 1, settingsPanel.ResetCount, "SettingsMfdPanel resets on profile change even with 0 additions");
+                TestRunner.AssertEqual(1, wingMod.RollbackCount, "disabling 'wing' rolls back WingModule");
+                TestRunner.AssertEqual(0, supportMod.RollbackCount, "independent SupportModule stays loaded when wing is off");
+                TestRunner.AssertEqual(0, radioMod.RollbackCount, "unrelated RadioModule stays loaded");
+                TestRunner.AssertEqual(baseSettingsReset + 1, settingsPanel.ResetCount, "SettingsMfdPanel resets on profile change");
                 TestRunner.AssertEqual(baseMiscReset + 1, miscPanel.ResetCount, "MiscMfdPanel resets on profile change");
                 TestRunner.Assert(!settingsPanel.Screen.isActive, "active MfdScreen closed on panel reset");
 
-                MissionProfile.SetDisabled(new[] { "wing", "squad", "progression" });
-                TestRunner.AssertEqual(1, wingMod.RollbackCount, "disabling all Wing subsystems rolls back WingModule");
-                TestRunner.AssertEqual(1, supportMod.RollbackCount, "dependent SupportModule cascades rollback");
-                TestRunner.AssertEqual(0, radioMod.RollbackCount, "unrelated RadioModule stays loaded");
+                MissionProfile.SetDisabled(new[] { "wing", "effects" });
+                TestRunner.AssertEqual(0, effectsMod.RollbackCount, "IsCore('effects') never rolls back");
 
-                MissionProfile.SetDisabled(new[] { "wing", "squad", "progression", "weather" });
-                TestRunner.AssertEqual(0, worldMod.RollbackCount, "WorldModule stays loaded via IsCore('maps') subsystem");
-
-                MissionProfile.SetDisabled(new[] { "wing", "progression" });
-                TestRunner.AssertEqual(2, wingMod.InstallCount, "WingModule reloads when 'squad' re-enabled");
-                TestRunner.AssertEqual(2, supportMod.InstallCount, "SupportModule reloads when WingModule returns");
+                MissionProfile.SetDisabled(null);
+                TestRunner.AssertEqual(2, wingMod.InstallCount, "WingModule reloads when re-enabled");
+                TestRunner.AssertEqual(1, supportMod.InstallCount, "SupportModule never needed reload");
             }
             finally
             {
                 mod?.Dispose();
+                MissionProfile.SetRequiredDisabled(null);
                 MissionProfile.SetDisabled(null);
                 if (File.Exists(cfgPath)) File.Delete(cfgPath);
             }
@@ -270,61 +269,61 @@ internal static class ModuleGraphTests
             try
             {
                 TestRunner.Assert(!MissionProfile.HasRemoteBattlefieldOverrides, "starts without remote overrides");
-                TestRunner.Assert(MissionProfile.IsBattlefield("weather"), "weather is a battlefield module");
-                TestRunner.Assert(MissionProfile.IsBattlefield("squad"), "squad is a battlefield module");
-                TestRunner.Assert(MissionProfile.IsBattlefield("kaiju") && MissionProfile.IsBattlefield("skylark"),
-                    "kaiju and skylark follow the host's mask: clients must see the host's bosses and aircraft");
-                TestRunner.Assert(!MissionProfile.IsBattlefield("maps"), "Core maps is not a battlefield module");
-                TestRunner.Assert(!MissionProfile.IsBattlefield("nation"), "nation is not a battlefield module");
+                foreach (string bf in new[] { "world", "theater", "wing", "support", "aircraft", "mission", "fire-and-destruction" })
+                    TestRunner.Assert(MissionProfile.IsBattlefield(bf), bf + " is a battlefield module");
+                foreach (string local in new[] { "radio", "cockpit", "command", "multiplayer", "immersion", "effects" })
+                    TestRunner.Assert(!MissionProfile.IsBattlefield(local), local + " is not a battlefield module");
 
-                MissionProfile.SetDisabled(new[] { "weather", "nation" });
+                MissionProfile.SetDisabled(new[] { "world", "radio" });
                 TestRunner.AssertEqual(1, changedEvents, "SetDisabled fires Changed once");
-                TestRunner.Assert(!MissionProfile.AllowsModule("weather"), "local weather disabled");
-                TestRunner.Assert(!MissionProfile.AllowsModule("nation"), "local nation disabled");
-                TestRunner.Assert(MissionProfile.AllowsModule("squad"), "local squad enabled");
+                TestRunner.Assert(!MissionProfile.AllowsModule("world"), "local world disabled");
+                TestRunner.Assert(!MissionProfile.AllowsModule("radio"), "local radio disabled");
                 TestRunner.Assert(MissionProfile.AllowsModule("wing"), "local wing enabled");
-                TestRunner.AssertEqual("weather", MissionProfile.DisabledBattlefieldList, "local DisabledBattlefieldList");
+                TestRunner.Assert(MissionProfile.AllowsModule("command"), "local command enabled");
+                TestRunner.AssertEqual("world", MissionProfile.DisabledBattlefieldList, "local DisabledBattlefieldList");
 
-                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "squad", "vanguard", "maps", "wing", "unknown-mod" });
+                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "wing", "aircraft", "effects", "cockpit", "unknown-mod" });
                 TestRunner.Assert(MissionProfile.HasRemoteBattlefieldOverrides, "remote overrides active");
                 TestRunner.AssertEqual(2, changedEvents, "ApplyRemoteBattlefieldOverrides fires Changed");
 
-                TestRunner.Assert(!MissionProfile.AllowsModule("squad"), "host disabled squad restricts client");
-                TestRunner.Assert(!MissionProfile.AllowsModule("vanguard"), "host disabled vanguard restricts client");
-                TestRunner.Assert(MissionProfile.AllowsModule("weather"), "host enabled weather overrides local disable while remote active");
+                TestRunner.Assert(!MissionProfile.AllowsModule("wing"), "host disabled wing restricts client");
+                TestRunner.Assert(!MissionProfile.AllowsModule("aircraft"), "host disabled aircraft restricts client");
+                TestRunner.Assert(MissionProfile.AllowsModule("world"), "host enabled world overrides local disable while remote active");
 
-                TestRunner.Assert(MissionProfile.AllowsModule("maps"), "IsCore maps stays enabled even if included in host list");
-                TestRunner.Assert(MissionProfile.AllowsModule("wing"), "non-battlefield wing ignores host battlefield list");
-                TestRunner.Assert(!MissionProfile.AllowsModule("nation"), "locally disabled non-battlefield nation stays disabled");
+                TestRunner.Assert(MissionProfile.AllowsModule("effects"), "IsCore effects stays enabled even if included in host list");
+                TestRunner.Assert(MissionProfile.AllowsModule("cockpit"), "non-battlefield cockpit ignores host battlefield list");
+                TestRunner.Assert(MissionProfile.AllowsModule("command") && MissionProfile.AllowsModule("multiplayer") && MissionProfile.AllowsModule("immersion"),
+                    "other non-battlefield modules unaffected by host mask");
+                TestRunner.Assert(!MissionProfile.AllowsModule("radio"), "locally disabled non-battlefield radio stays disabled");
 
-                TestRunner.Assert(MissionProfile.IsLocallyDisabled("weather"), "local weather preference preserved");
-                TestRunner.Assert(MissionProfile.IsLocallyDisabled("nation"), "local nation preference preserved");
-                TestRunner.Assert(!MissionProfile.IsLocallyDisabled("squad"), "local squad remains locally enabled");
-                TestRunner.AssertEqual("nation,weather", MissionProfile.DisabledList, "DisabledList still reflects local prefs");
+                TestRunner.Assert(MissionProfile.IsLocallyDisabled("world"), "local world preference preserved");
+                TestRunner.Assert(MissionProfile.IsLocallyDisabled("radio"), "local radio preference preserved");
+                TestRunner.Assert(!MissionProfile.IsLocallyDisabled("wing"), "local wing remains locally enabled");
+                TestRunner.AssertEqual("radio,world", MissionProfile.DisabledList, "DisabledList still reflects local prefs");
 
                 string[] remoteDisabledBf = MissionProfile.GetDisabledBattlefieldModules();
                 TestRunner.AssertEqual(2, remoteDisabledBf.Length, "2 disabled battlefield modules under override");
-                TestRunner.AssertEqual("squad,vanguard", MissionProfile.DisabledBattlefieldList, "DisabledBattlefieldList reflects host mask");
+                TestRunner.AssertEqual("aircraft,wing", MissionProfile.DisabledBattlefieldList, "DisabledBattlefieldList reflects host mask");
 
-                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "vanguard", "squad", "squad", "maps" });
+                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "aircraft", "wing", "wing", "effects" });
                 TestRunner.AssertEqual(2, changedEvents, "idempotent ApplyRemoteBattlefieldOverrides does not fire Changed");
 
-                MissionProfile.SetRequiredDisabled(new[] { "trenches", "maps" });
-                TestRunner.Assert(!MissionProfile.AllowsModule("trenches"), "RequiredDisabled disables trenches under remote override");
-                TestRunner.Assert(MissionProfile.AllowsModule("maps"), "IsCore maps immune to RequiredDisabled");
-                TestRunner.AssertEqual("squad,trenches,vanguard", MissionProfile.DisabledBattlefieldList, "DisabledBattlefieldList includes required off");
+                MissionProfile.SetRequiredDisabled(new[] { "theater", "effects" });
+                TestRunner.Assert(!MissionProfile.AllowsModule("theater"), "RequiredDisabled disables theater under remote override");
+                TestRunner.Assert(MissionProfile.AllowsModule("effects"), "IsCore effects immune to RequiredDisabled");
+                TestRunner.AssertEqual("aircraft,theater,wing", MissionProfile.DisabledBattlefieldList, "DisabledBattlefieldList includes required off");
                 MissionProfile.SetRequiredDisabled(null);
 
                 int beforeClear = changedEvents;
                 MissionProfile.ClearRemoteBattlefieldOverrides();
                 TestRunner.Assert(!MissionProfile.HasRemoteBattlefieldOverrides, "remote overrides cleared");
                 TestRunner.AssertEqual(beforeClear + 1, changedEvents, "ClearRemoteBattlefieldOverrides fires Changed");
-                TestRunner.Assert(MissionProfile.AllowsModule("squad"), "local squad restored after clear");
-                TestRunner.Assert(MissionProfile.AllowsModule("vanguard"), "local vanguard restored after clear");
-                TestRunner.Assert(!MissionProfile.AllowsModule("weather"), "local weather disable restored after clear");
-                TestRunner.Assert(!MissionProfile.AllowsModule("nation"), "local nation disable still intact after clear");
-                TestRunner.Assert(MissionProfile.AllowsModule("maps"), "IsCore maps stays enabled after clear");
-                TestRunner.AssertEqual("weather", MissionProfile.DisabledBattlefieldList, "DisabledBattlefieldList restored to local");
+                TestRunner.Assert(MissionProfile.AllowsModule("wing"), "local wing restored after clear");
+                TestRunner.Assert(MissionProfile.AllowsModule("aircraft"), "local aircraft restored after clear");
+                TestRunner.Assert(!MissionProfile.AllowsModule("world"), "local world disable restored after clear");
+                TestRunner.Assert(!MissionProfile.AllowsModule("radio"), "local radio disable still intact after clear");
+                TestRunner.Assert(MissionProfile.AllowsModule("effects"), "IsCore effects stays enabled after clear");
+                TestRunner.AssertEqual("world", MissionProfile.DisabledBattlefieldList, "DisabledBattlefieldList restored to local");
 
                 MissionProfile.ClearRemoteBattlefieldOverrides();
                 TestRunner.AssertEqual(beforeClear + 1, changedEvents, "redundant ClearRemoteBattlefieldOverrides does not fire Changed");
@@ -355,35 +354,35 @@ internal static class ModuleGraphTests
             {
                 var config = new ConfigFile(cfgPath, true);
                 var settings = new SettingsRegistry(config);
-                settings.Core.MissionDisabledModules.Value = "weather";
+                settings.Core.MissionDisabledModules.Value = "world";
                 var log = new ManualLogSource("RemoteBfTest");
 
-                var squadMod = new MockFeatureModule("squad", "Squadron");
-                var supportMod = new MockFeatureModule("support", "Support", dependencies: new[] { "squad" });
-                var weatherMod = new MockFeatureModule("weather", "Weather");
+                var wingMod = new MockFeatureModule("wing", "Wing");
+                var supportMod = new MockFeatureModule("support", "Support");
+                var worldMod = new MockFeatureModule("world", "World");
                 var effectsCoreMod = new MockFeatureModule("effects", "Effects");
 
                 UnityEngine.Application.isBatchMode = false;
-                mod = BoscaliMod.Start(log, settings, _ => new FeatureModule[] { squadMod, supportMod, weatherMod, effectsCoreMod });
+                mod = BoscaliMod.Start(log, settings, _ => new FeatureModule[] { wingMod, supportMod, worldMod, effectsCoreMod });
 
-                TestRunner.AssertEqual(1, squadMod.InstallCount, "squad initially installed");
+                TestRunner.AssertEqual(1, wingMod.InstallCount, "wing initially installed");
                 TestRunner.AssertEqual(1, supportMod.InstallCount, "support initially installed");
                 TestRunner.AssertEqual(1, effectsCoreMod.InstallCount, "IsCore effects initially installed");
-                TestRunner.AssertEqual(0, weatherMod.InstallCount, "locally disabled weather not installed");
+                TestRunner.AssertEqual(0, worldMod.InstallCount, "locally disabled world not installed");
 
-                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "squad", "effects" });
-                TestRunner.AssertEqual(1, squadMod.RollbackCount, "remote override rolls back squad");
-                TestRunner.AssertEqual(1, supportMod.RollbackCount, "dependent support cascades rollback");
+                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "wing", "effects" });
+                TestRunner.AssertEqual(1, wingMod.RollbackCount, "remote override rolls back wing");
+                TestRunner.AssertEqual(0, supportMod.RollbackCount, "independent support stays loaded when wing is off");
                 TestRunner.AssertEqual(0, effectsCoreMod.RollbackCount, "IsCore effects never rolled back");
-                TestRunner.AssertEqual(1, weatherMod.InstallCount, "host-enabled weather installs during remote session");
-                TestRunner.AssertEqual("weather", MissionProfile.DisabledList, "local DisabledList unchanged by remote session");
+                TestRunner.AssertEqual(1, worldMod.InstallCount, "host-enabled world installs during remote session");
+                TestRunner.AssertEqual("world", MissionProfile.DisabledList, "local DisabledList unchanged by remote session");
 
                 MissionProfile.ClearRemoteBattlefieldOverrides();
-                TestRunner.AssertEqual(1, weatherMod.RollbackCount, "weather rolls back to local disabled on clear");
-                TestRunner.AssertEqual(2, squadMod.InstallCount, "squad reloads on clear");
-                TestRunner.AssertEqual(2, supportMod.InstallCount, "support reloads on clear");
+                TestRunner.AssertEqual(1, worldMod.RollbackCount, "world rolls back to local disabled on clear");
+                TestRunner.AssertEqual(2, wingMod.InstallCount, "wing reloads on clear");
+                TestRunner.AssertEqual(1, supportMod.InstallCount, "support stayed loaded across override");
 
-                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "squad" });
+                MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "wing" });
                 TestRunner.Assert(MissionProfile.HasRemoteBattlefieldOverrides, "override active prior to Dispose");
                 mod.Dispose();
                 mod = null;

@@ -635,9 +635,10 @@ internal static class MfdStrings
         public const string AiAirSurvivalStations = "AI air survival, stations";
         public const string AiAircraftSurviveSmarterAndHoldCombat = "AI aircraft fire flares at incoming missiles and hold combat air stations over the front.";
         public const string AirStations = "AIR STATIONS";
-        public const string ApplyRememberMission = "APPLY / REMEMBER MISSION";
+        public const string ApplyModules = "APPLY MODULES";
+        public const string ApplyRememberMission = "APPLY & REMEMBER MISSION";
         public const string ApplySystems = "APPLY SYSTEMS";
-        public const string ApplyUseAsDefault = "APPLY / USE AS DEFAULT";
+        public const string ApplyUseAsDefault = "APPLY & USE AS DEFAULT";
         public const string Ares = "ARES";
         public const string ArmedOilPlatformsAndSeaFortressesStand = "Armed oil platforms and sea fortresses stand off the coast; their decks, guns and legs tear apart point by point under fire and leave burning wrecks.";
         public const string Autopilot = "AUTOPILOT";
@@ -646,6 +647,9 @@ internal static class MfdStrings
         public const string AvailableJobs = "Available jobs";
         public const string Avionics = "AVIONICS";
         public const string AwaitingFaction = "AWAITING FACTION";
+        public const string AllModules = "ALL MODULES";
+        public const string AllModulesOn = "ALL MODULES ON";
+        public const string BattlefieldModules = "BATTLEFIELD MODULES";
         public const string BattlefieldSide = "BATTLEFIELD SIDE";
         public const string Battlespace = "BATTLESPACE";
         public const string BdfPala = "BDF / PALA";
@@ -656,6 +660,9 @@ internal static class MfdStrings
         public const string ChangesTheMission = "CHANGES THE MISSION";
         public const string ChartFrameUnavailable = "CHART FRAME UNAVAILABLE";
         public const string Chatter = "CHATTER";
+        public const string ChooseModules = "CHOOSE MODULES";
+        public const string ClientOnly = "CLIENT ONLY";
+        public const string CockpitClientModules = "COCKPIT & CLIENT MODULES";
         public const string CockpitRadioStations = "Cockpit radio stations";
         public const string CockpitSide = "COCKPIT SIDE";
         public const string Combat = "COMBAT";
@@ -666,6 +673,7 @@ internal static class MfdStrings
         public const string Controls = "CONTROLS";
         public const string CustomMix = "CUSTOM MIX";
         public const string Deploy = "DEPLOY";
+        public const string EnableAllModules = "ENABLE ALL MODULES";
         public const string EnableAvailableSystems = "ENABLE AVAILABLE SYSTEMS";
         public const string EnlistmentClosed = "ENLISTMENT CLOSED";
         public const string Escalation = "Escalation";
@@ -756,6 +764,7 @@ internal static class MfdStrings
         public const string SquadronAndAceHunts = "Squadron and ace hunts";
         public const string StaticWeatherRainStormsCloudLayers = "Static weather: rain, storms, cloud layers and fog stay in place over the map.";
         public const string Str = "STR";
+        public const string ModuleCard = "MODULE CARD";
         public const string SystemCard = "SYSTEM CARD";
         public const string TacticalPlot = "TACTICAL PLOT";
         public const string Task = "TASK";
@@ -780,6 +789,7 @@ internal static class MfdStrings
         public const string Value0Open = "0 open";
         public const string Vanguard = "VANGUARD";
         public const string VanillaPlus = "VANILLA+";
+        public const string VanillaPlusModules = "VANILLA+ MODULES";
         public const string VanillaPlusStrAndOpsOnly = "VANILLA+ / NO LIVING WAR";
         public const string LivingWar = "LIVING WAR";
         public const string AiGeneralsRunTheWar = "AI generals run the war";
@@ -841,7 +851,7 @@ internal static class MfdStrings
         public const string TheGigaflyJokeAirframe = "The Gigafly is a joke airframe with an eye laser and a JSID-500 Sloplent missile canister, and a Spooktober anomaly.";
         public const string TheVs4SkylarkStealthyQuadFan = "The VS-4 Skylark is a stealthy quad-fan VTOL scout that runs silent on battery and commands drones.";
         public const string Tuning = "TUNING";
-        public static string SystemsTab(int on, int total) => "SYSTEMS  " + on + " / " + total;
+        public static string SystemsTab(int on, int total) => "MODULES  " + on + " / " + total;
         public static string AbortThisFactionSAcceptedJob(string value) => "Abort this faction's accepted job? " + value;
         public static string Active(int hudShown) => hudShown + " active";
         public static string BoscaliSummer(string pluginVersion) => "BOSCALI SUMMER " + pluginVersion;

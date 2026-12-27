@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Features.Theater.Domain.TheaterOps;
+using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 

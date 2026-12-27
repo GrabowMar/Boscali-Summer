@@ -1,10 +1,7 @@
 using System;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using BoscaliSummer.Features.Cockpit.Domain;
-using BoscaliSummer.Features.Cockpit.Presentation.Scope.Pages;
-using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using UnityEngine.UI;
 using UnityEngine;
 

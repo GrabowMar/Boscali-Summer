@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 

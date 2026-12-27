@@ -16,7 +16,6 @@ namespace BoscaliSummer.Features.Support;
 
 internal sealed class SupportModule : BoscaliExtension
 {
-    private static readonly string[] Deps = { "wing" };
     private static readonly Type[] Patches =
     {
         typeof(CyberDetectScopePatch),
@@ -44,8 +43,10 @@ internal sealed class SupportModule : BoscaliExtension
     private ConfigEntry<bool> enabledEntry;
 
     public override string Id => "support";
-    public override string DisplayName => "Support operations";
-    public override string[] Dependencies => Deps;
+    public override string DisplayName => "Support";
+    public override string Summary => "OPS board: Fires, Space, Cyber & SOF";
+    public override string Description => "Build forward bases and call in artillery, orbital strikes, cyber warfare, and special forces. Optional synergies with Wing authorizations and Theater.";
+    public override bool AffectsBattlefield => true;
     public override Type[] PatchTypes => Patches;
 
     protected override void ConfigureSettings(SettingsRegistry settings)

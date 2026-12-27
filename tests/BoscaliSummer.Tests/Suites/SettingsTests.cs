@@ -213,8 +213,8 @@ internal static class SettingsTests
                 string expected = MissionProfile.Format(
                     MissionProfile.Parse("radio," + MissionProfile.VanillaPlusOff));
                 TestRunner.AssertEqual(expected, registry.Core.MissionDisabledModules.Value, "old file gains the vanilla+ list, keeps radio off");
-                TestRunner.AssertEqual("{\"Escalation\":\"living-war,weather\",\"Free Flight\":\"living-war\"}",
-                    registry.Core.MissionRemembered.Value, "remembered missions take the read-only war, keep their own choices");
+                TestRunner.AssertEqual("{\"Escalation\":\"theater,weather\",\"Free Flight\":\"theater\"}",
+                    registry.Core.MissionRemembered.Value, "remembered missions take theater off, keep their own choices");
 
                 registry.Core.MissionDisabledModules.Value = "";
                 registry.File.Save();

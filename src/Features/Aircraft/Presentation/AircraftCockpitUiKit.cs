@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Airframes.Domain;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-namespace BoscaliSummer.Features.Airframes;
+namespace BoscaliSummer.Features.Airframes.Presentation;
 
 /// <summary>
 /// Resolved palette for a cockpit theme preset, backed by shipped .avss stylesheets via AvStyleHost.

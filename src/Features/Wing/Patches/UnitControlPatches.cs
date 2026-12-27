@@ -4,8 +4,8 @@ using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.UI;
 using UnityEngine;
-using BoscaliSummer.Features.Wing.Presentation.UnitControl;
-using BoscaliSummer.Features.Wing.Runtime.UnitControl;
+using BoscaliSummer.Features.Wing.Presentation;
+using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Patches;
 

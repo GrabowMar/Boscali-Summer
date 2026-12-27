@@ -1,12 +1,12 @@
 # `src/Features/` — Rules for All 10 Extensions
 
-All 10 directories under `src/Features/` are declarative extensions inheriting `BoscaliExtension`. Keep every extension self-contained, lean, and strictly compliant with `ArchitectureGuardTests` (15 invariants) and `nomodkit` tripwires.
+All 10 directories under `src/Features/` are declarative extensions inheriting `BoscaliExtension`. Keep every extension self-contained, lean, and strictly compliant with `ArchitectureGuardTests` (16 invariants / 17 suite checks) and `nomodkit` tripwires.
 
 ## Universal Conventions
 
-- **No sibling-feature imports** (Invariant 2): share cross-feature data through `src/Core/State/` hubs, `src/Core/Contracts/`, or `ModuleServices.TryGet<T>`.
-- **Folder layout**: `<Feature>Module.cs : BoscaliExtension`, `Domain/` (pure C# when testable — no `NuclearOption`/`Mirage`), `Runtime/`, `Presentation/`, `Patches/`, optional `Visuals/`.
-- **Lifecycle**: configure settings idempotently in `ConfigureSettings(SettingsRegistry)`, gate via `IsEnabled(SettingsRegistry)`, and pair registrations in `Install(ModuleContext ctx)` using `ctx.BindState`, `ctx.BindPeerAuth`, `ctx.BindPeerDisconnect`, `ctx.AddRunner`, `ctx.EveryFrame`, `ctx.Every`.
+- **No sibling-feature imports or dependencies** (Invariants 2 & 11): all 10 extensions depend only on Core (zero `override string[] Dependencies`) and are standalone toggleable units (`FeatureModule.SubSystems` and `LegacySubsystems` are deleted). Share optional cross-feature synergies through `src/Core/State/` hubs, `src/Core/Contracts/`, or `ModuleServices.TryGet<T>`.
+- **Flat folder layout & canonical namespaces** (Invariant 11): `<Feature>Module.cs : BoscaliExtension`, plus flat `Domain/` (pure C# when testable — no `NuclearOption`/`Mirage`), `Runtime/`, `Presentation/`, `Patches/`, and optional `Visuals/`. Zero nested subdirectories inside any layer folder. Every file declares `BoscaliSummer.Features.<Seg>` at root or `BoscaliSummer.Features.<Seg>.<Layer>` inside a layer folder (`Aircraft` -> `Airframes`, all others `<Feature>`) with zero duplicate or self-referencing plain `using` directives; sync external hooks/tests/wire snapshot via `nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py`.
+- **Lifecycle**: set declarative `Id`, `DisplayName`, `Summary`, `Description`, `AffectsBattlefield` metadata on the module class (consumed directly by `MissionPrompt` / `MissionProfile`, with `LegacyParentById` compatibility for old sub-IDs). Configure settings idempotently in `ConfigureSettings(SettingsRegistry)`, gate via `IsEnabled(SettingsRegistry)`, and pair registrations in `Install(ModuleContext ctx)` using `ctx.BindState`, `ctx.BindPeerAuth`, `ctx.BindPeerDisconnect`, `ctx.AddRunner`, `ctx.EveryFrame`, `ctx.Every`.
 - **`CoreLoop` vs `MonoBehaviour`**: run plain C# `ITickRunner` (`void Tick(float dt)`), `ILateTickRunner`, and `IFixedTickRunner` on `CoreLoop`. Before dropping `: MonoBehaviour`, run `bs.py owner <Type>` to check for `SimHooks` `RuntimeComponent<T>()` / `FindObjectsOfTypeAll<T>()` locks.
 - **Harmony patches**: list every non-abstract `[HarmonyPatch]` class 1-to-1 in `<Feature>Module.PatchTypes`. Wrap bodies in `try/catch` with `PatchGuard.Report`.
 - **Network & config tripwires**: keep literal `ctx.AddNetMessage<ConcreteMsg>(...)` (with `NetChannels.HostCommandHandler` / `ServerBroadcastHandler` or `AircraftSystemNet`) and literal `settings.Section("...").Entry(...)`.
@@ -14,6 +14,6 @@ All 10 directories under `src/Features/` are declarative extensions inheriting `
 
 ## Shortcuts
 
-- `python3 .agents/skills/boscali-summer/scripts/bs.py map <feature>` · `bs.py owner <sym>` · `bs.py patches <feature>` · `bs.py net <feature>`
-- `python3 .agents/skills/boscali-summer/scripts/bs.py scaffold <patch|runner|net-msg|map-layer|mfd-page|domain-test> <Name> --feature <Feature>`
-- `python3 .agents/skills/boscali-summer/scripts/bs.py check --fast`
+- `python3 .agents/skills/boscali-summer/scripts/bs.py modules [feature]` · `bs.py map <feature>` · `bs.py refs <sym>` · `bs.py owner <sym>` · `bs.py patches <feature>` · `bs.py net <feature>`
+- `python3 .agents/skills/boscali-summer/scripts/bs.py scaffold <extension|patch|runner|net-msg|map-layer|mfd-page|domain-test> <Name> --feature <Feature>`
+- `python3 .agents/skills/boscali-summer/scripts/bs.py check --fast` · `bs.py check --self-test`

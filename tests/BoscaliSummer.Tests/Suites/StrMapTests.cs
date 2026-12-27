@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Theater.Domain.War;
+using BoscaliSummer.Features.Theater.Domain;
 using static BoscaliSummer.Tests.TestRunner;
 
 namespace BoscaliSummer.Tests.Suites;

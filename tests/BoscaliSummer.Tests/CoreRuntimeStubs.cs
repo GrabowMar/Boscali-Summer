@@ -95,7 +95,6 @@ namespace BoscaliSummer.Core.Effects.Fx
 namespace BoscaliSummer.Core.Ai.Strategic
 {
     using BoscaliSummer.Core.Lifecycle;
-    using UnityEngine;
 
     internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDisposable
     {
@@ -203,7 +202,7 @@ namespace BoscaliSummer.Core.State
     }
 }
 
-namespace BoscaliSummer.Features.Wing.Networking
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal enum MemberDuty : byte { Formation, Engaged, Recovering, Defending, Grounded, Settled }
 
@@ -221,9 +220,6 @@ namespace BoscaliSummer.Features.Wing.Networking
 namespace BoscaliSummer.Core.Ui
 {
     using BoscaliSummer.Core.Contracts;
-    using BoscaliSummer.Core.Lifecycle;
-    using BoscaliSummer.Core.Modules;
-    using BoscaliSummer.Core.Settings;
 
     internal sealed class MfdScreenStub
     {
@@ -341,7 +337,6 @@ namespace BoscaliSummer.Core.Ai.Flight.Game
 
 namespace HarmonyLib
 {
-    using System.Reflection;
     using System.Reflection.Emit;
 
     public static class AccessTools
