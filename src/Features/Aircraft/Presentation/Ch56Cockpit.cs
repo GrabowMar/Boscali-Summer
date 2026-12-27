@@ -8,8 +8,8 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
 /// <summary>
-/// Feeds the displays of the CH-56 and drives what is not a display: the attitude ball, the needles of nine dials, the caution lamps, and the glow
-/// of all of them, which goes with the power and dims at night.
+/// Feeds the displays of the CH-56 and drives what is not a display: the attitude ball, the compass, the needles of nine dials, the caution lamps,
+/// and the glow of all of them, which goes with the power and dims at night.
 /// </summary>
 internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
 {
@@ -39,6 +39,7 @@ internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
     [SerializeField] private MeshFilter lamps;
     [SerializeField] private Transform[] needles;
     [SerializeField] private Transform ball;
+    [SerializeField] private Transform compass;
 
     private TandemRotorMixer mixer;
     private Ch56PodController pods;
@@ -46,7 +47,7 @@ internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
     private Color[] glow;
     private float shown = -1f;
     private Quaternion[] needleRest;
-    private Quaternion ballRest;
+    private Quaternion ballRest, compassRest;
     private readonly float[] aim = new float[Dials.Length], at = new float[Dials.Length];
     private Mesh lampFaces;
     private Vector2[] lampUv;
@@ -61,7 +62,7 @@ internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
         Ch56AvionicsDisplay feed = aircraft.gameObject.AddComponent<Ch56AvionicsDisplay>();
         feed.aircraft = aircraft;
         feed.cockpitPart = cockpitPart;
-        var faces = new List<Renderer>(Dials.Length + 3);
+        var faces = new List<Renderer>(Dials.Length + 4);
         AircraftCockpitUiKit.AddRenderer(nodes, "Cockpit_Emit_Gauges", faces);
         AircraftCockpitUiKit.AddRenderer(nodes, "Cockpit_Emit_Lamps", faces);
         if (nodes.TryGetValue("Cockpit_Emit_Lamps", out Transform panel) && panel != null) feed.lamps = panel.GetComponent<MeshFilter>();
@@ -76,6 +77,11 @@ internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
         {
             feed.ball = sphere;
             AircraftCockpitUiKit.AddRenderer(nodes, "Horizon_Ball", faces);
+        }
+        if (nodes.TryGetValue("Compass_Card", out Transform card) && card != null)
+        {
+            feed.compass = card;
+            AircraftCockpitUiKit.AddRenderer(nodes, "Compass_Card", faces);
         }
         feed.lit = faces.ToArray();
     }
@@ -94,6 +100,7 @@ internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
         for (int i = 0; i < Dials.Length; i++)
             needleRest[i] = needles != null && i < needles.Length && needles[i] != null ? needles[i].localRotation : Quaternion.identity;
         if (ball != null) ballRest = ball.localRotation;
+        if (compass != null) compassRest = compass.localRotation;
     }
 
     public void Feed(GlassData data)
@@ -267,6 +274,8 @@ internal sealed class Ch56AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
             // In the frame of a dial y looks at the eye, and turning about it goes round like a clock.
             needles[i].localRotation = needleRest[i] * Quaternion.AngleAxis(DialSweepDeg * at[i] / Dials[i].Full, Vector3.up);
         }
+        // The card stands still while the aircraft turns round it: north faces the eye when she flies north.
+        if (compass != null) compass.localRotation = compassRest * Quaternion.AngleAxis(-aircraft.transform.eulerAngles.y, Vector3.forward);
         if (ball == null) return;
         Vector3 sky = aircraft.transform.InverseTransformDirection(Vector3.up);
         float pitch = Mathf.Asin(Mathf.Clamp(sky.z, -1f, 1f)) * Mathf.Rad2Deg, roll = Mathf.Atan2(-sky.x, sky.y) * Mathf.Rad2Deg;
