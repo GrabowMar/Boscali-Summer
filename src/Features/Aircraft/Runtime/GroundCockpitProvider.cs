@@ -105,7 +105,8 @@ internal sealed class GroundCockpitProvider : IUnitCockpitPort
         if (seat.Kind == GroundSeatKind.Node) return FindNode(vehicle.transform, seat.Node);
         Transform root = vehicle.transform, on = root;
         Vector3 at;
-        if (seat.Kind == GroundSeatKind.Turret && TryTurret(vehicle, out Transform turret, out Bounds body))
+        if (seat.Kind == GroundSeatKind.Cab) at = new Vector3(seat.X, seat.Y, seat.Z);
+        else if (seat.Kind == GroundSeatKind.Turret && TryTurret(vehicle, out Transform turret, out Bounds body))
         {
             on = turret;
             at = new Vector3(body.center.x + seat.X * body.extents.x, body.min.y + seat.Y * body.size.y, body.center.z + seat.Z);
@@ -113,12 +114,9 @@ internal sealed class GroundCockpitProvider : IUnitCockpitPort
         else
         {
             Bounds hull = Hull(vehicle);
-            at = seat.Kind switch
-            {
-                GroundSeatKind.Cab => new Vector3(seat.X, seat.Y - vehicle.definition.spawnOffset.y, hull.max.z - seat.Z),
-                GroundSeatKind.Hull => new Vector3(hull.center.x + seat.X * hull.extents.x, hull.max.y + seat.Y, hull.max.z - seat.Z * hull.size.z),
-                _ => new Vector3(hull.center.x, hull.max.y + 0.4f, hull.center.z), // a turret of unknown shape: a head out of the hatch
-            };
+            at = seat.Kind == GroundSeatKind.Hull
+                ? new Vector3(hull.center.x + seat.X * hull.extents.x, hull.max.y + seat.Y, hull.max.z - seat.Z * hull.size.z)
+                : new Vector3(hull.center.x, hull.max.y + 0.4f, hull.center.z); // a turret of unknown shape: a head out of the hatch
         }
         own = new GameObject("BoscaliSeat");
         own.transform.SetParent(on, false);

@@ -32,12 +32,12 @@ internal enum GroundSeatKind : byte
     Node = 0,   // an empty node of our own art marks the eyes
     Turret = 1, // the game's vehicles have no such node, so theirs are measured: inside the main turret, turning with it
     Hull = 2,   // behind the nose, under the hull's roof
-    Cab = 3,    // the driver of the two truck families, from the bumper and the ground
+    Cab = 3,    // the driver of the two truck families: every body is built on the same chassis, so one place fits all
 }
 
 // X, Y and Z by kind. Node: unused. Turret: X in half widths to the right, Y in heights above its foot, Z ahead of its
 // middle in metres. Hull: X in half widths, Y above the roof in metres, Z behind the nose in vehicle lengths.
-// Cab: X in metres, Y above the ground, Z behind the bumper.
+// Cab: metres in the truck's own frame.
 internal readonly struct GroundSeat
 {
     public readonly GroundSeatKind Kind;
@@ -80,8 +80,8 @@ internal static class GroundCockpits
     public static readonly GroundCockpit Ldc8Cab = Cab("Ldc8Cab");
     public static readonly GroundCockpit Dlv2Cab = Cab("Dlv2Cab");
 
-    public static readonly GroundSeat HltSeat = GroundSeat.InCab(-0.65f, 2.27f, 1.10f);
-    public static readonly GroundSeat MsvSeat = GroundSeat.InCab(-0.62f, 2.34f, 1.70f);
+    public static readonly GroundSeat HltSeat = GroundSeat.InCab(-0.60f, 1.245f, 3.70f);
+    public static readonly GroundSeat MsvSeat = GroundSeat.InCab(-0.58f, 1.107f, 2.76f);
 
     private static readonly Dictionary<string, KeyValuePair<GroundCockpit, GroundSeat>> Stock = BuildStock();
 
