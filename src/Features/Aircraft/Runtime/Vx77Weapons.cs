@@ -20,6 +20,7 @@ internal static class Vx77Weapons
 
     internal static WeaponInfo ChinInfo => chin != null ? chin.info : null;
     internal static WeaponInfo RailInfo => rail != null ? rail.info : null;
+    internal static WeaponInfo NoseInfo => nose != null ? nose.info : null;
     internal static WeaponInfo TailInfo => tail != null ? tail.info : null;
 
     internal static bool IsSpecialMount(WeaponMount mount) =>
