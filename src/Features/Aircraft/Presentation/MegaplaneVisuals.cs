@@ -565,7 +565,7 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
     private MegaplaneRamp ramp;
     private MegaplaneReactor plant;
     private MegaplaneBellyGun gun;
-    private MegaplaneBootHost host;
+    private MegaplaneGlassFeed glass;
     private float power = 1f, white = .95f, red, amber = .3f, nextLook, battleUntil;
     private int faults;
 
@@ -653,19 +653,19 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
     // Cold: only the amber strips. Start-up: the lamps come on in four banks, then the screens. Battle stations: white out, red on.
     private void LightBridge(bool powered, float day)
     {
-        if (host == null) host = GetComponent<MegaplaneBootHost>();
+        if (glass == null) glass = GetComponent<MegaplaneGlassFeed>();
         if (Time.time >= nextLook)
         {
             nextLook = Time.time + .5f;
             ThreatScan.Inbound(carrier, inbound);
-            bool hurt = host != null && host.FaultVersion != faults;
-            if (hurt) faults = host.FaultVersion;
+            bool hurt = glass != null && glass.Hits != faults;
+            if (hurt) faults = glass.Hits;
             if (powered && (inbound.Count > 0 || hurt)) battleUntil = Time.time + BattleHold;
         }
         float lamps = 1f, screens = 1f;
-        if (host != null && host.HasSequence && host.State.Phase != BootPhase.Operational && host.State.Phase != BootPhase.Faulted)
+        if (glass != null && glass.Booting)
         {
-            BootFrameState start = host.State;
+            BootFrameState start = glass.Boot;
             lamps = start.IsDark ? 0f : Mathf.Ceil(Mathf.Clamp01(start.NormalizedProgress * 2f) * 4f) / 4f;
             screens = start.IsDark ? 0f : start.IrisReveal01;
         }

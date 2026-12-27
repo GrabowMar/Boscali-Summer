@@ -25,7 +25,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         public Vector2 Size; // in units
         public string[] Codes;
         public int Page;
-        public bool Blank;
+        public bool Blank, Due = true;
     }
 
     [SerializeField] private Aircraft aircraft;
@@ -54,6 +54,9 @@ internal sealed class CockpitGlass : MonoBehaviour
     internal float Seconds => clock != null ? clock.Seconds : 0f;
     internal GlassData Data => data;
 
+    /// <summary>Set by an aircraft whose displays have lost their current while the ignition is still on.</summary>
+    internal bool Cut;
+
     /// <summary>
     /// Call once while the aircraft's prefab is built, after its screens have their place. nodes finds each screen of the spec by its name;
     /// a screen that is missing stays dark and is named in the log. A node without a mesh becomes a screen of the size the spec gives.
@@ -70,8 +73,9 @@ internal sealed class CockpitGlass : MonoBehaviour
         glass.panes = new Transform[found.Screens.Length];
         for (int i = 0; i < found.Screens.Length; i++)
         {
-            if (nodes.TryGetValue(found.Screens[i].Node, out Transform pane) && pane != null) glass.panes[i] = pane;
-            else Plugin.Logger?.LogWarning("[Displays] " + found.Designation + " has no screen " + found.Screens[i].Node);
+            foreach (string name in found.Screens[i].Node.Split('|'))
+                if (glass.panes[i] == null && nodes.TryGetValue(name, out Transform pane) && pane != null) glass.panes[i] = pane;
+            if (glass.panes[i] == null) Plugin.Logger?.LogWarning("[Displays] " + found.Designation + " has no screen " + found.Screens[i].Node);
         }
         return glass;
     }
@@ -111,7 +115,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (!GameManager.IsLocalAircraft(aircraft)) { Show(false); return; }
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         bool inside = cam != null && CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft;
-        bool powered = !aircraft.disabled && aircraft.Ignition && (cockpitPart == null || !cockpitPart.IsDetached());
+        bool powered = !Cut && !aircraft.disabled && aircraft.Ignition && (cockpitPart == null || !cockpitPart.IsDetached());
 
         // On the ground the boot waits for the pilot, so that it is there to be seen.
         if (inside) seen = true;
@@ -135,7 +139,7 @@ internal sealed class CockpitGlass : MonoBehaviour
             Sample();
         }
         if (clock.IsOperational) TurnPage(cam);
-        Draw(slow);
+        Draw(slow, cam.mainCamera);
     }
 
     private void Show(bool on)
@@ -151,19 +155,30 @@ internal sealed class CockpitGlass : MonoBehaviour
 
     // ---- drawing ----
 
-    private void Draw(bool slow)
+    private int nextScreen;
+    private const int PerFrame = 3; // pages with new values in one frame: a cockpit of many screens spreads its work
+
+    private void Draw(bool slow, Camera view)
     {
+        Transform look = view != null ? view.transform : null;
+        int drawn = 0;
         float gain = Mathf.Lerp(0.5f, 1f, AircraftCockpitUiKit.Daylight());
         bool flicker = Time.unscaledTime < flickerUntil && !AvMotion.ReducedMotion;
         if (flicker) gain *= 0.35f + 0.65f * BootMath.Hash01((uint)(Time.unscaledTime * 30f) * 2654435761u);
         bool hurt = cockpitPart != null && cockpitPart.hitPoints < 35f;
         bool moving = !clock.IsOperational;
 
-        for (int i = 0; i < screens.Length; i++)
+        int start = nextScreen;
+        for (int k = 0; k < screens.Length; k++)
         {
+            int i = (start + k) % screens.Length;
             Screen s = screens[i];
             if (s == null) continue;
             GlassPainter g = s.Surface.Page, live = s.Surface.Live;
+            s.Due |= slow || moving || flicker;
+            // What lies behind the viewer keeps its last picture.
+            if (look != null && clock.Phase != BootPhase.Shutdown && s.Canvas.enabled &&
+                Vector3.Dot(look.forward, (s.Canvas.transform.position - look.position).normalized) < -0.1f) continue;
             if (clock.Phase == BootPhase.Shutdown)
             {
                 Enable(s, true);
@@ -176,7 +191,7 @@ internal sealed class CockpitGlass : MonoBehaviour
                 continue;
             }
 
-            float t = clock.IsOperational ? GlassBoot.End : clock.Seconds - i * BootProfile.StaggerSeconds;
+            float t = clock.IsOperational ? GlassBoot.End : clock.Seconds - GlassBoot.Delay(i, screens.Length);
             // The last one starts later but all end together.
             if (moving) t = Mathf.Lerp(t, clock.Seconds, Mathf.InverseLerp(GlassBoot.End - 1f, GlassBoot.End, clock.Seconds));
             float page = GlassBoot.PageAlpha(t);
@@ -208,8 +223,10 @@ internal sealed class CockpitGlass : MonoBehaviour
 
             GlassPage show = data.Find(s.Codes[s.Page]);
             GlassRect area = GlassFrame.Area(s.Size.x, s.Size.y, s.Codes.Length);
-            if (slow || moving || flicker)
+            if (s.Due && (moving || flicker || drawn < PerFrame))
             {
+                if (++drawn == PerFrame) nextScreen = (i + 1) % screens.Length; // the next frame goes on from here
+                s.Due = false;
                 g.Begin(s.Size.x, s.Size.y);
                 g.Gain = gain;
                 g.Alpha = page;
@@ -247,6 +264,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         }
         if (best == null) return;
         best.Page = (best.Page + 1) % best.Codes.Length;
+        best.Due = true;
         nextSlow = 0f;
         AvUiSound.Play(AvUiCue.Press);
     }
@@ -270,15 +288,15 @@ internal sealed class CockpitGlass : MonoBehaviour
         Vector3 centre = pane.position, away = pane.forward, up = pane.up;
         Vector2 size = new Vector2(wanted.WidthCm, wanted.HeightCm) * 0.01f;
         if (pane.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
-            Measure(pane, filter.sharedMesh, eye, ref centre, ref away, ref up, ref size);
-        else if (Vector3.Dot(away, eye - centre) > 0f) away = -away;
+            Measure(pane, filter.sharedMesh, wanted.Chair, eye, ref centre, ref away, ref up, ref size);
+        else if (!wanted.Chair && Vector3.Dot(away, eye - centre) > 0f) away = -away;
 
         if (wanted.Clear > 0f)
         {
             centre -= up * (size.y * wanted.Clear * 0.5f);
             size.y *= 1f - wanted.Clear;
         }
-        float per = GlassRules.UnitsPerMetre(Vector3.Distance(eye, centre));
+        float per = GlassRules.UnitsPerMetre(wanted.Chair ? wanted.DistanceCm * 0.01f : Vector3.Distance(eye, centre));
         var units = new Vector2(size.x * per, size.y * per);
         var go = new GameObject("Glass_" + wanted.Node, typeof(RectTransform), typeof(Canvas)) { layer = pane.gameObject.layer };
         var rt = (RectTransform)go.transform;
@@ -301,7 +319,7 @@ internal sealed class CockpitGlass : MonoBehaviour
     }
 
     /// <summary>The flat rectangle of a screen's mesh: its middle, the way the pilot looks at it, which way is up, its size in metres.</summary>
-    private void Measure(Transform pane, Mesh mesh, Vector3 eye, ref Vector3 centre, ref Vector3 away, ref Vector3 up, ref Vector2 size)
+    private void Measure(Transform pane, Mesh mesh, bool chair, Vector3 eye, ref Vector3 centre, ref Vector3 away, ref Vector3 up, ref Vector2 size)
     {
         Vector3[] points = mesh.vertices;
         int[] faces = mesh.triangles;
@@ -310,7 +328,8 @@ internal sealed class CockpitGlass : MonoBehaviour
         {
             Vector3 a = pane.TransformPoint(points[faces[i]]), b = pane.TransformPoint(points[faces[i + 1]]), c = pane.TransformPoint(points[faces[i + 2]]);
             Vector3 n = Vector3.Cross(b - a, c - a);
-            normal += Vector3.Dot(n, eye - a) < 0f ? -n : n;
+            // Its front is where the pilot is, or, away from the pilot, where the model says.
+            normal += !chair && Vector3.Dot(n, eye - a) < 0f ? -n : n;
         }
         if (normal.sqrMagnitude < 1e-12f) return;
         away = -normal.normalized;
@@ -381,7 +400,9 @@ internal sealed class CockpitGlass : MonoBehaviour
             Missile m = known[i];
             if (m == null || m.disabled) continue;
             Vector3 at = aircraft.transform.InverseTransformPoint(m.transform.position);
-            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude);
+            Vector3 way = m.transform.position - aircraft.transform.position;
+            float closing = m.rb != null && aircraft.rb != null ? Vector3.Dot(aircraft.rb.linearVelocity - m.rb.linearVelocity, way.normalized) : 0f;
+            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude, closing > 30f ? at.magnitude / closing : float.NaN);
         }
         if (d.ThreatCount > 0) d.Alert(GlassLevel.Warning, "MISSILE");
         if (d.Fuel < 0.07f) d.Alert(GlassLevel.Warning, "FUEL");
@@ -446,7 +467,8 @@ internal sealed class CockpitGlass : MonoBehaviour
 
     private void Stores(GlassData d)
     {
-        d.StoreCount = 0;
+        d.StoreCount = d.MarkCount = 0;
+        float half = Mathf.Max(1f, spec.Outline.HalfSize);
         List<WeaponStation> stations = aircraft.weaponStations;
         WeaponStation current = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation : null;
         for (int i = 0; stations != null && i < stations.Count && d.StoreCount < GlassData.MaxStores; i++)
@@ -454,7 +476,14 @@ internal sealed class CockpitGlass : MonoBehaviour
             WeaponStation station = stations[i];
             if (station == null || station.WeaponInfo == null) continue;
             CargoStationRead.ReadAmmo(station, out int count, out int full);
-            d.Stores[d.StoreCount++] = new GlassStore { Name = Capitals(station.WeaponInfo.shortName), Count = count, Full = full, Selected = station == current };
+            for (int k = 0; station.Weapons != null && k < station.Weapons.Count && d.MarkCount < GlassData.MaxMarks; k++)
+            {
+                Weapon weapon = station.Weapons[k];
+                if (weapon == null) continue;
+                Vector3 at = aircraft.transform.InverseTransformPoint(weapon.transform.position);
+                d.Marks[d.MarkCount++] = new GlassStorePlace { X = Mathf.Clamp(at.x / half, -1f, 1f), Y = Mathf.Clamp(at.z / half, -1f, 1f), Store = d.StoreCount };
+            }
+            d.Stores[d.StoreCount++] = new GlassStore { Name = GlassNames.Kept(station.WeaponInfo.shortName), Count = count, Full = full, Selected = station == current };
         }
         Countermeasure active = AircraftReadout.ActiveCountermeasure(aircraft);
         d.Countermeasure = null;
@@ -463,7 +492,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (active == null || manager == null) return;
         d.CountermeasureCount = active.ammo;
         if (manager.countermeasureStations != null && manager.activeIndex < manager.countermeasureStations.Count)
-            d.Countermeasure = Capitals(manager.countermeasureStations[manager.activeIndex].displayName);
+            d.Countermeasure = GlassNames.Kept(manager.countermeasureStations[manager.activeIndex].displayName);
     }
 
     private void Parts(GlassData d)
@@ -498,20 +527,11 @@ internal sealed class CockpitGlass : MonoBehaviour
     }
 
     private static readonly Dictionary<string, string> LostTexts = new Dictionary<string, string>(StringComparer.Ordinal);
-    private static readonly Dictionary<string, string> CapitalTexts = new Dictionary<string, string>(StringComparer.Ordinal);
 
     private static string LostText(string part)
     {
         if (!LostTexts.TryGetValue(part, out string text)) LostTexts[part] = text = part + " LOST";
         return text;
-    }
-
-    /// <summary>Capitals of the display font only; kept, because names come back twelve times a second.</summary>
-    private static string Capitals(string text)
-    {
-        if (string.IsNullOrEmpty(text)) return "STORE";
-        if (!CapitalTexts.TryGetValue(text, out string result)) CapitalTexts[text] = result = GlassNames.Clean(text);
-        return result;
     }
 
     private static string PartName(string node) => GlassNames.Part(node);
