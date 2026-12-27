@@ -14,7 +14,7 @@ internal enum PickupKind : byte { Health, Ammo }
 internal static class ChristmasRules
 {
     public const string Title = "SANTA";
-    public const string MechKey = "BS_TW7Volot";
+    public const string MechKey = "BS_MW9Zubr";
 
     // The North Pole pocket uses the Hell warp's far corner at this radius.
     public const float PocketRadius = 1500f;

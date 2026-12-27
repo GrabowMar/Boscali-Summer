@@ -271,7 +271,7 @@ internal static class GroundBinding
 
     // Barrels that fire in turn instead of together (call after TakeGun/SetMuzzles): the Gun keeps one muzzle and its
     // effects, and GroundGunAlternator swaps in the next barrel after every round and turns it onto the aim line at the
-    // turret's target range, so barrels far off the elevation axis (the TW-7's arms) still hit what the turret aims at.
+    // turret's target range, so barrels far off the elevation axis (the MW-9's shoulder pods) still hit what the turret aims at.
     internal static void AlternateMuzzles(Gun gun, Turret turret)
     {
         var muzzleRef = GameRefs.GroundRefs.GunMuzzlesRef;
@@ -340,7 +340,7 @@ internal static class GroundBinding
             GameRefs.GroundRefs.VehicleWheelRadiusRef(vehicle) = filter.sharedMesh.bounds.extents.y;
     }
 
-    // Clears the donor's hidden wheels (e.g. TW-7 walker) so AnimateWheels stops spinning unused transforms.
+    // Clears the donor's hidden wheels (e.g. MW-9 walker, QP-4 spider) so AnimateWheels stops spinning unused transforms.
     internal static void ClearWheels(GroundVehicle vehicle)
     {
         if (vehicle == null || GameRefs.GroundRefs.VehicleWheelsRef == null) return;

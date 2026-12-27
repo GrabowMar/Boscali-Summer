@@ -393,7 +393,7 @@ internal sealed class UnitHudSnapshot
 
 /// <summary>
 /// Pure-domain camera dimension, orbit distance, pivot height, and optic culling formulas shared by
-/// <c>UnitControlCameraState</c> and offline tests across small IFVs, 7 m walkers (TW-7), 16.5 m carriers (LDC-8),
+/// <c>UnitControlCameraState</c> and offline tests across small IFVs, mechs (MW-9, QP-4), 16.5 m carriers (LDC-8),
 /// 42 m land cruisers (Kolos), and naval warships.
 /// </summary>
 internal static class UnitCameraFraming
@@ -431,7 +431,7 @@ internal static class UnitCameraFraming
         float groundGeomR = (defLength > 2f || defWidth > 2f)
             ? 0.5f * MathF.Sqrt(defLength * defLength + defWidth * defWidth)
             : 0f;
-        // Tall vertical profiles (e.g. 7 m TW-7 walker) need vertical clearance factored into framing radius.
+        // Tall vertical profiles (e.g. 6.6 m MW-9 walker) need vertical clearance factored into framing radius.
         float tallR = defHeight > 4f ? defHeight * 0.78f : 0f;
         float rawR = MathF.Max(unitMaxRadius > 1f ? unitMaxRadius : 5f, MathF.Max(groundGeomR, tallR));
         radius = Scalar.Clamp(rawR, 3.5f, 36f);
