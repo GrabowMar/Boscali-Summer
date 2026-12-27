@@ -12,10 +12,10 @@ internal static class Fs76Glass
             "BUS|MAIN AND STANDBY",
             "FINS|TWO, FOLDING FLAT",
             "ENGINES|TWO, TEN VANES EACH",
-            "REFLECTORS|TWO, WITH THE GEAR",
-            "INFRARED|WINDOW UNDER THE NOSE",
+            "MIRRORS|REFLECTORS, WITH THE GEAR",
+            "IR EYE|WINDOW UNDER THE NOSE",
             "BAY|DOOR THAT TURNS OVER",
-            "AIRFRAME|STRAIN GAUGES",
+            "HULL|STRAIN GAUGES",
         },
         new[]
         {
@@ -41,7 +41,7 @@ internal sealed class Fs76ShapePage : GlassPage
     public override string Title => "SHAPE";
 
     public float Fins, Door, RadarSize, LoadLimit;
-    public bool Manual, Reflectors;
+    public bool Manual;
 
     // Metres in the view from behind: half span, the fins' hinge and length, half the bay door.
     private const float HalfSpan = 5.89f, Hinge = 1.90f, FinLength = 2.45f, HalfDoor = 0.95f;
@@ -60,47 +60,31 @@ internal sealed class Fs76ShapePage : GlassPage
 
     public override void Draw(GlassPainter g, GlassData d, GlassRect a)
     {
-        GlassRect view = a.Left(a.W * 0.46f), side = a.AfterLeft(a.W * 0.46f);
+        // Left the aircraft from behind. On so small a glass the picture tells what the door does; its state in words is on SYS.
+        GlassRect view = a.Left(a.W * 0.43f), side = a.AfterLeft(a.W * 0.43f);
         g.Fill(view, GlassInk.Card);
-        float scale = (view.W - 7f) * 0.5f / HalfSpan, cx = view.MidX, cy = view.Y + view.H * 0.56f;
-
-        // From behind: ridge, wings, belly
+        float scale = (view.W - 4f) * 0.5f / HalfSpan, cx = view.MidX, cy = view.Y + view.H * 0.60f;
         GlassInk moving = Between(Fins) ? GlassInk.Caution : GlassInk.Data;
-        float turn = Fins * Fs76Domain.FinTravel * (float)System.Math.PI / 180f, drop = Fs76Domain.FinAnhedral * (float)System.Math.PI / 180f;
+        float up = (Fins * Fs76Domain.FinTravel - Fs76Domain.FinAnhedral) * (float)System.Math.PI / 180f, hy = cy - 0.12f * scale;
         for (int s = -1; s <= 1; s += 2)
         {
-            g.Line(cx, cy - 1.15f * scale, cx + s * Hinge * scale, cy - 0.12f * scale, GlassInk.Accent, GlassRules.Line);
-            g.Line(cx + s * Hinge * scale, cy - 0.12f * scale, cx + s * HalfSpan * scale, cy + 0.22f * scale, GlassInk.Accent, GlassRules.Line);
-            g.Line(cx + s * HalfSpan * scale, cy + 0.22f * scale, cx + s * 1.45f * scale, cy + 0.70f * scale, GlassInk.Accent, GlassRules.Line);
-            float hx = cx + s * Hinge * scale, hy = cy - 0.12f * scale;
-            float up = turn - drop, x = hx + s * (float)System.Math.Cos(up) * FinLength * scale, y = hy - 1.2f - (float)System.Math.Sin(up) * FinLength * scale;
-            g.Line(hx, hy - 1.2f, x, y, moving, GlassRules.Bold);
-            g.Dot(hx, hy - 1.2f, 1.3f, moving);
+            float hx = cx + s * Hinge * scale, tx = cx + s * HalfSpan * scale, ty = cy + 0.22f * scale;
+            g.Line(cx, cy - 1.15f * scale, hx, hy, GlassInk.Accent, GlassRules.Line);
+            g.Line(hx, hy, tx, ty, GlassInk.Accent, GlassRules.Line);
+            g.Line(tx, ty, cx + s * 1.45f * scale, cy + 0.70f * scale, GlassInk.Accent, GlassRules.Line);
+            g.Line(hx, hy - 1.2f, hx + s * (float)System.Math.Cos(up) * FinLength * scale, hy - 1.2f - (float)System.Math.Sin(up) * FinLength * scale, moving, GlassRules.Bold);
         }
 
         // The door turns about its middle and carries the weapons on its back
-        float half = Door * (float)System.Math.PI, c = (float)System.Math.Cos(half), n = (float)System.Math.Sin(half), dy = cy + 0.74f * scale + 1f;
-        GlassInk ink = Between(Door) ? GlassInk.Caution : GlassInk.Data;
-        g.Line(cx - c * HalfDoor * scale, dy - n * HalfDoor * scale, cx + c * HalfDoor * scale, dy + n * HalfDoor * scale, ink, GlassRules.Bold);
-        for (int k = -1; k <= 1; k++) g.Dot(cx + k * c * 0.6f * scale + n * 2.4f, dy + k * n * 0.6f * scale - c * 2.4f, 1.2f, GlassInk.Info);
-        g.Text(view.X + GlassRules.Pad, view.Y + 5f, "FROM BEHIND", GlassRules.Small, GlassInk.Label);
-        g.Text(view.X + GlassRules.Pad, view.Bottom - 5f, Manual ? "FINS BY HAND" : "FINS AUTO", GlassRules.Small, Manual ? GlassInk.Info : GlassInk.Label);
+        float turn = Door * (float)System.Math.PI, c = (float)System.Math.Cos(turn), n = (float)System.Math.Sin(turn), dy = cy + 0.74f * scale + 1f;
+        g.Line(cx - c * HalfDoor * scale, dy - n * HalfDoor * scale, cx + c * HalfDoor * scale, dy + n * HalfDoor * scale, Between(Door) ? GlassInk.Caution : GlassInk.Data, GlassRules.Bold);
+        for (int k = -1; k <= 1; k++) g.Dot(cx + k * c * 0.6f * scale + n * 2.2f, dy + k * n * 0.6f * scale - c * 2.2f, 1f, GlassInk.Info);
+        g.Text(view.MidX, view.Y + 4.5f, Manual ? "BY HAND" : "AUTO", GlassRules.Small, Manual ? GlassInk.Info : GlassInk.Label, GlassAlign.Centre);
 
-        // How large the aircraft is on a radar; one step to the right is ten times as much
-        float top = side.H * 0.40f;
-        GlassRect radar = side.Top(top), cells = side.AfterTop(top);
-        GlassInk seen = Reflectors ? GlassInk.Caution : RadarSize > Fs76Domain.RadarRaised * 1.5f ? GlassInk.Caution : GlassInk.Normal;
-        g.Fill(radar, GlassInk.Card);
-        g.Text(radar.X + GlassRules.Pad, radar.Y + 5f, "RADAR SIZE", GlassRules.Small, GlassInk.Label);
-        g.Text(radar.Right - GlassRules.Pad, radar.Y + 5f, "M2", GlassRules.Small, GlassInk.Label, GlassAlign.Right);
-        g.Number(radar.Right - GlassRules.Pad, radar.Y + radar.H * 0.56f, RadarSize, 4, GlassRules.Large, seen);
-        float share = ((float)System.Math.Log10(System.Math.Max(RadarSize, 1e-4f)) + 4f) / 3f; // 0.0001 to 0.1
-        GlassParts.Bar(g, new GlassRect(radar.X + GlassRules.Pad, radar.Bottom - 4.2f, radar.W - 2f * GlassRules.Pad, 2.4f), share, seen);
-
-        const float gap = 1.2f;
-        GlassParts.State(g, cells.Row(0, 4, gap), "FINS", FinWord(Fins), Between(Fins) ? GlassInk.Caution : GlassInk.Data);
-        GlassParts.Value(g, cells.Row(1, 4, gap), "LOAD LIMIT", LoadLimit, 1, "G", LoadLimit < Fs76Domain.FightG - 0.1f ? GlassInk.Caution : GlassInk.Data, GlassRules.Text);
-        GlassParts.State(g, cells.Row(2, 4, gap), "BAY DOOR", DoorWord(Door), ink);
-        GlassParts.State(g, cells.Row(3, 4, gap), "REFLECTORS", Reflectors ? "OUT" : "IN", Reflectors ? GlassInk.Caution : GlassInk.Data);
+        const float gap = 1.4f;
+        GlassInk seen = RadarSize > Fs76Domain.RadarRaised * 1.5f ? GlassInk.Caution : GlassInk.Normal; // reflectors out or the door turning
+        GlassParts.Value(g, side.Row(0, 3, gap), "RCS", RadarSize, 4, null, seen);
+        GlassParts.State(g, side.Row(1, 3, gap), "FINS", FinWord(Fins), moving);
+        GlassParts.Value(g, side.Row(2, 3, gap), "LIMIT", LoadLimit, 1, "G", LoadLimit < Fs76Domain.FightG - 0.1f ? GlassInk.Caution : GlassInk.Data);
     }
 }

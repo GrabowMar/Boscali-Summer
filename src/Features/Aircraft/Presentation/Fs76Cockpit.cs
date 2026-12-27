@@ -310,12 +310,9 @@ internal sealed class Fs76Readouts : MonoBehaviour, ICockpitGlassFeed
         shape.RadarSize = flight.RadarSize;
         shape.LoadLimit = Fs76Domain.LoadLimit(fins);
         shape.Manual = flight.Manual;
-        shape.Reflectors = flight.Reflectors;
 
-        data.Row("FINS", Fs76ShapePage.FinWord(fins), Fs76ShapePage.Between(fins) ? GlassLevel.Caution : GlassLevel.None);
-        data.Row("FIN CONTROL", flight.Manual ? "BY HAND" : "AUTO");
-        data.Row("LOAD LIMIT", shape.LoadLimit, "G", 1);
-        data.Row("RADAR SIZE", flight.RadarSize, "M2", 4, flight.Reflectors ? GlassLevel.Caution : GlassLevel.None);
+        // Fins, load limit and radar size stand on the page of their own. What comes first here leaves room for gear and fuel.
         data.Row("BAY DOOR", Fs76ShapePage.DoorWord(door), Fs76ShapePage.Between(door) ? GlassLevel.Caution : GlassLevel.None);
+        data.Row("REFLECTORS", flight.Reflectors ? "OUT" : "IN", flight.Reflectors ? GlassLevel.Caution : GlassLevel.None);
     }
 }
