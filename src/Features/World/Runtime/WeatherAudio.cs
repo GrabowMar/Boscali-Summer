@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Audio;
 using BoscaliSummer.Core.Effects.Fx;
@@ -35,7 +36,10 @@ internal sealed class RainSoundscape : MonoBehaviour
     private const string WindVoiceId = "weather-wind";
     private const string OceanVoiceId = "weather-ocean";
     private const int SynthSampleRate = 22050;
+    // Long enough that the ear does not pick out the repeat; made off the main thread.
+    private const float WindLoopSeconds = 37f, OceanLoopSeconds = 41f;
 
+    private static Task<float[]> windSynth, oceanSynth;
     private static AudioClip sharedWindClip;
     private static AudioClip sharedOceanClip;
 
@@ -186,13 +190,13 @@ internal sealed class RainSoundscape : MonoBehaviour
         }
         if (sharedWindClip == null)
         {
-            float[] windData = WeatherAmbienceSynth.GenerateWindLoop(SynthSampleRate, 8.0f, 0xA11CE55u);
-            sharedWindClip = AvAudioSynth.CreateMono("BoscaliWeather.WindLoop", SynthSampleRate, windData, hideAndDontSave: false);
+            windSynth ??= Task.Run(() => WeatherAmbienceSynth.GenerateWindLoop(SynthSampleRate, WindLoopSeconds, 0xA11CE55u));
+            if (windSynth.IsCompletedSuccessfully) sharedWindClip = AvAudioSynth.CreateMono("BoscaliWeather.WindLoop", SynthSampleRate, windSynth.Result, hideAndDontSave: false);
         }
         if (sharedOceanClip == null)
         {
-            float[] oceanData = WeatherAmbienceSynth.GenerateOceanLoop(SynthSampleRate, 9.0f, 0x5EA0CEAu);
-            sharedOceanClip = AvAudioSynth.CreateMono("BoscaliWeather.OceanLoop", SynthSampleRate, oceanData, hideAndDontSave: false);
+            oceanSynth ??= Task.Run(() => WeatherAmbienceSynth.GenerateOceanLoop(SynthSampleRate, OceanLoopSeconds, 0x5EA0CEAu));
+            if (oceanSynth.IsCompletedSuccessfully) sharedOceanClip = AvAudioSynth.CreateMono("BoscaliWeather.OceanLoop", SynthSampleRate, oceanSynth.Result, hideAndDontSave: false);
         }
 
         if (rush != null && rush.clip == null) rush.clip = rushClip;

@@ -763,6 +763,22 @@ internal static class CloudReducedTests
             TestRunner.Assert(HeapMath.StormTower(1f, 6000f, 10000f, 1f) > 1000f && HeapMath.StormTower(0f, 6000f, 10000f, 1f) < 0f, "a tower stands on its axis, not at its rim");
         });
 
+        TestRunner.Run("The rain pictures tile and hold what the shader reads", () =>
+        {
+            const int n = RainTextures.Size;
+            byte[] ground = RainTextures.Ground(7), streaks = RainTextures.Streaks(3);
+            int step = 0, seam = 0, lit = 0;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 1; x < n; x++) step = Math.Max(step, Math.Abs(ground[4 * (y * n + x)] - ground[4 * (y * n + x - 1)]));
+                seam = Math.Max(seam, Math.Abs(ground[4 * (y * n)] - ground[4 * (y * n + n - 1)]));
+            }
+            TestRunner.Assert(seam <= step, $"no seam where the ground tile repeats: {seam} against {step}");
+            for (int i = 0; i < streaks.Length; i += 2) if (streaks[i] > 60) { lit++; TestRunner.Assert(streaks[i + 1] < 255, "a streak has a rank"); }
+            TestRunner.Assert(lit > n * n / 50 && lit < n * n / 4, $"streaks with air between them: {lit}");
+            TestRunner.Assert(RainVisualMath.StreakLength(9f) >= 0.3f && RainVisualMath.StreakLength(250f) <= 2.5f, "streaks one can see, at a hover and at speed");
+        });
+
         TestRunner.Run("The weather console lists storms nearest first and its sky pictures fit their buffers", () =>
         {
             var field = new WeatherField();

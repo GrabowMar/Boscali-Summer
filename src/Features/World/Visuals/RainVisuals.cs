@@ -238,6 +238,8 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
     internal bool Playing => ps != null && ps.isPlaying;
     internal float ApparentSpeedNow { get; private set; }
+    // How the drops move as seen from the camera, metres a second.
+    internal Vector3 Apparent { get; private set; }
 
     public void Initialize(Camera cam)
     {
@@ -333,6 +335,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         Vector3 apparentVelocity = rainWorldVelocity - aircraftVelocity;
         float apparentSpeed = apparentVelocity.magnitude;
         ApparentSpeedNow = apparentSpeed;
+        Apparent = apparentVelocity;
         var velocity = ps.velocityOverLifetime;
         velocity.x = apparentVelocity.x;
         velocity.y = apparentVelocity.y;
@@ -364,8 +367,8 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         RainVisualMath.ViewCoverage(targetCamera.fieldOfView, targetCamera.aspect, out float width, out float height);
         var shape = ps.shape;
         shape.scale = new Vector3(width, height, 0.2f);
-        psRenderer.velocityScale = Mathf.Min(1f / 120f, 0.85f / Mathf.Max(1f, apparentSpeed + 1.2f)) * Mathf.Lerp(1f, SnowLength, snow);
-        psRenderer.lengthScale = Mathf.Lerp(2f, 1f, snow);
+        psRenderer.velocityScale = RainVisualMath.StreakLength(apparentSpeed) / Mathf.Max(1f, apparentSpeed + 1.2f) * Mathf.Lerp(1f, SnowLength, snow);
+        psRenderer.lengthScale = 1f;
 
         var main = ps.main;
         main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 1.2f);

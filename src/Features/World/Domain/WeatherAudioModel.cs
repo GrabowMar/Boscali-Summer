@@ -271,6 +271,7 @@ internal static class WeatherAmbienceSynth
         float midLpA = 0f, midLpB = 0f;
         float airLp = 0f;
 
+        int gusts = Math.Max(1, (int)Math.Round(seconds / 8f));
         float alphaSub = OnePoleAlpha(rate, 185f);
         float alphaAir = OnePoleAlpha(rate, 1650f);
 
@@ -279,15 +280,15 @@ internal static class WeatherAmbienceSynth
             float white = NextSigned(ref rng);
             double phase = (double)(s >= 0 ? s : s + count) / count;
 
-            // Periodic integer-harmonic gust breathing across the loop period.
+            // Gusts: whole numbers of breaths to a loop, so it closes, and no common beat between them in a long one.
             float swell = 0.74f
-                + 0.16f * (float)Math.Sin(Tau * 1.0 * phase + 0.4)
-                + 0.08f * (float)Math.Sin(Tau * 2.0 * phase + 1.9)
-                + 0.05f * (float)Math.Sin(Tau * 3.0 * phase + 3.1);
+                + 0.16f * (float)Math.Sin(Tau * gusts * phase + 0.4)
+                + 0.08f * (float)Math.Sin(Tau * (2 * gusts + (gusts > 1 ? 1 : 0)) * phase + 1.9)
+                + 0.05f * (float)Math.Sin(Tau * (3 * gusts + (gusts > 1 ? 2 : 0)) * phase + 3.1);
 
             float midHz = 360f
-                + 140f * (float)Math.Sin(Tau * 1.0 * phase + 0.9)
-                + 70f * (float)Math.Sin(Tau * 3.0 * phase + 2.2);
+                + 140f * (float)Math.Sin(Tau * gusts * phase + 0.9)
+                + 70f * (float)Math.Sin(Tau * (3 * gusts + (gusts > 1 ? 2 : 0)) * phase + 2.2);
             float alphaMid = OnePoleAlpha(rate, midHz);
 
             subLp += alphaSub * (white - subLp);
@@ -317,6 +318,15 @@ internal static class WeatherAmbienceSynth
 
         float deepLp1 = 0f, deepLp2 = 0f;
         float washLp = 0f, foamLp = 0f;
+        // A wave about every four and a half seconds; the first two stand where the short loop had them.
+        int waves = Math.Max(2, (int)Math.Round(seconds / 4.5f));
+        var centres = new float[waves];
+        var heights = new float[waves];
+        for (int w = 0; w < waves; w++)
+        {
+            centres[w] = (w + 0.36f + (w % 2 == 0 ? 0f : -0.04f) + (w < 2 ? 0f : 0.3f * (WeatherMath.Hash01(seed, w, 1) - 0.5f))) / waves;
+            heights[w] = w == 0 ? 1f : w == 1 ? 0.82f : 0.55f + 0.5f * WeatherMath.Hash01(seed, w, 2);
+        }
         float alphaDeep = OnePoleAlpha(rate, 130f);
         float alphaFoam = OnePoleAlpha(rate, 2400f);
 
@@ -326,10 +336,10 @@ internal static class WeatherAmbienceSynth
             double u = (double)(s >= 0 ? s : s + count) / count;
             u -= Math.Floor(u);
 
-            // Two staggered asymmetric rolling wave crests per loop period (swell in -> whitecap crest -> receding wash).
-            float waveA = WaveEnvelope((float)u, 0.18f);
-            float waveB = WaveEnvelope((float)u, 0.66f) * 0.82f;
-            float crest = Math.Min(1.25f, waveA + waveB);
+            // Rolling wave crests, no two alike (swell in -> whitecap crest -> receding wash).
+            float crest = 0f;
+            for (int w = 0; w < waves; w++) crest += WaveEnvelope((float)u, centres[w], 2f / waves) * heights[w];
+            crest = Math.Min(1.25f, crest);
 
             float washHz = 340f + crest * 1250f;
             float alphaWash = OnePoleAlpha(rate, washHz);
@@ -410,13 +420,13 @@ internal static class WeatherAmbienceSynth
         }
     }
 
-    private static float WaveEnvelope(float u, float center)
+    private static float WaveEnvelope(float u, float center, float scale)
     {
         float d = u - center;
         if (d > 0.5f) d -= 1f;
         if (d < -0.5f) d += 1f;
         // Fast swelling approach (d < 0, width 0.13) -> long foaming receding wash (d >= 0, width 0.27).
-        float width = d < 0f ? 0.13f : 0.27f;
+        float width = (d < 0f ? 0.13f : 0.27f) * scale;
         float x = d / width;
         return (float)Math.Exp(-x * x * 2.2f);
     }

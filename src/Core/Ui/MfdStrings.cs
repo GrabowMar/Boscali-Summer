@@ -377,7 +377,7 @@ internal static partial class MfdStrings
         public const string TerrainGhost = "TERRAIN GHOST";
         public const string TerrainImage = "TERRAIN IMAGE";
         public const string TerrainSnow = "TERRAIN SNOW";
-        public const string TerrainWetPass = "TERRAIN WET PASS";
+        public const string TerrainWetPass = "WET GROUND";
         public const string TextEdge = "Text edge";
         public const string TgtPreset1 = "TGT PRESET 1";
         public const string TgtPreset2 = "TGT PRESET 2";

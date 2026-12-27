@@ -129,16 +129,16 @@ internal sealed class WeatherSettings
             "preserving original glass materials. Requires CanopyRainEnabled. Residual drops dry with airspeed. " +
             "Fallback particles require readable glass geometry; otherwise canopy effects stay off.");
 
-        TerrainRainEnabled = weather.ClientToggle("TerrainRainEnabled", false,
-            "Wet darkening, puddles and sun glints on nearby native terrain, with gradual drying. " +
-            "At most eight visible terrain submeshes receive an extra texture-free pass.",
+        TerrainRainEnabled = weather.ClientToggle("WetGroundEnabled", true,
+            "Rain soaks the ground where it falls: dark soil, puddles that reflect the sky, splashes near the camera, drying in about three minutes. " +
+            "Also gives dry ground a fine relief. One pass over the screen, at the same cost on every map. Client-local; applies now.",
             MfdStrings.Settings.TerrainWetPass,
-            "Wet, darker ground near you in rain, on the game's own maps. Adds draw passes on nearby terrain. Applies now.",
-            SettingsTab.Visuals, "RAIN", ClientPreset.Heavy);
+            "Dark wet ground, puddles and splashes where it rains, and a finer relief on dry ground. Applies now.",
+            SettingsTab.Visuals, "RAIN", ClientPreset.Light);
 
         TerrainSnowEnabled = weather.ClientToggle("TerrainSnowEnabled", true,
             "On the game's own maps, moves their built-in snow with the weather: it builds up in snowfall and melts above freezing. " +
-            "The mod's maps keep their painted ice. Independent of TerrainRainEnabled; adds no draw passes. Client-local; applies now.",
+            "The mod's maps keep their painted ice. Independent of WetGroundEnabled; adds no draw passes. Client-local; applies now.",
             MfdStrings.Settings.TerrainSnow,
             "On the game's own maps, snow settles on cold ground and melts above freezing. Applies now.",
             SettingsTab.Visuals, "RAIN");

@@ -82,6 +82,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private float cloudShade;
     private int canopyAircraftId;
     private readonly TerrainRainDressing terrainRain = new TerrainRainDressing();
+    private readonly RainScreen rainScreen = new RainScreen();
     private readonly RainAtmosphere atmosphere = new RainAtmosphere();
     private readonly AtmosphereSky skyAtmosphere = new AtmosphereSky();
     private readonly SunDisc sunDisc = new SunDisc();
@@ -209,6 +210,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         flightClouds = new WeatherVolumeDressing(logger);
         context.AddClientEffect(flightClouds);
         context.AddClientEffect(terrainRain);
+        context.AddClientEffect(rainScreen);
         context.AddClientEffect(atmosphere);
         context.AddClientEffect(skyAtmosphere);
         context.AddClientEffect(lightning);
@@ -229,6 +231,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         RestoreNativeWeather();
         TeardownRainSystems();
         terrainRain.Reset();
+        rainScreen.Release();
         atmosphere.Restore();
         skyAtmosphere.Restore();
         clouds.Restore();
@@ -302,6 +305,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         RestoreNativeWeather();
         TeardownRainSystems();
         terrainRain.Reset();
+        rainScreen.Release();
         atmosphere.Restore();
         skyAtmosphere.Restore();
         clouds.Restore();
@@ -349,6 +353,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private void TeardownRainSystems()
     {
+        rainScreen.StopVeil();
         canopyShader.Detach();
         canopyScene.Dispose();
         canopyWetness = canopyDryTime = 0f;
