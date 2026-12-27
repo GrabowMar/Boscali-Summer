@@ -260,8 +260,6 @@ internal static class MegaplaneTemplate
         var displays = new List<Renderer>(15);
         var equipment = aircraft.GetComponentInChildren<global::Cockpit>(true);
         Renderer donor = equipment != null ? equipment.tacScreenRender : null;
-        if (nodes.TryGetValue("SystemsScreen", out Transform systems))
-            displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
         if (donor != null && donor.sharedMaterial != null)
         {
             // The game assigns a per-aircraft render texture to this renderer on
@@ -274,7 +272,7 @@ internal static class MegaplaneTemplate
         MegaplanePilotReadouts.Install(aircraft, nodes, displays, panelLayer);
         MegaplanePrimaryFlightDisplay.Install(aircraft, nodes, displays, panelLayer);
         aircraft.cockpitRenderers = displays.ToArray();
-        MegaplaneCrewDisplays.Install(aircraft, nodes);
+        MegaplaneGlassFeed.Install(aircraft, nodes, equipment != null ? equipment.tacScreenRender : null);
         MegaplanePilotControls.Install(aircraft, nodes);
     }
 
