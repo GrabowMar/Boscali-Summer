@@ -84,6 +84,7 @@ internal sealed class RainScreen : IClientEffect
     }
 
     internal bool GroundOn => ground.On;
+    internal bool VeilOn => veil.On;
 
     // What the ground pass needs to know about the air and the light, gathered by the weather manager.
     internal struct GroundInput

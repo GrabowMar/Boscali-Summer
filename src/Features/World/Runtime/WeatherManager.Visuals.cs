@@ -336,7 +336,7 @@ internal sealed partial class WeatherManager
         {
             rainEmitter.SetTint(RenderSettings.fogColor);
             rainEmitter.UpdateRain(isCockpit ? airVel : Vector3.zero, currentWind, visualIntensity, currentCam,
-                settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow);
+                settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow, rainScreen.VeilOn);
             Color fog = RenderSettings.fogColor;
             RainSkyMath.StreakColor(fog.r, fog.g, fog.b, lightLevel, out float r, out float g, out float b);
             rainScreen.TickVeil(WorldEffectCamera.Main, Mathf.Clamp01(visualIntensity * (1f - snow) * settings.RainDensity.Value), rainEmitter.Apparent, new Color(r, g, b));

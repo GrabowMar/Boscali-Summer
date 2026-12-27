@@ -6,6 +6,8 @@ namespace BoscaliSummer.Features.World.Domain;
 internal static class RainVisualMath
 {
     public const int MaxParticles = 2500;
+    // With RainScreen's streaks filling the air, the drops only have to give depth close by.
+    public const float VeiledShare = 0.4f;
     public const float BaseEmissionSlow = 800f;
     public const float BaseEmissionFast = 12000f;
     public const float ReferenceSpeed = 250f;

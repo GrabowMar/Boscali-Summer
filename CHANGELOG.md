@@ -12,7 +12,8 @@
 - **Local storms:** single storms and showers now build up under otherwise fair skies, with their own rain, wind and lightning. A switch in the weather window turns them off.
 - **Weather window (<kbd>Ctrl+O</kbd>):** every sky card shows a picture of its sky. New are the profile along the wind, a wind rose and a list of the nearest storms.
 - **Rain and wet ground:** rain falls in visible streaks around the aircraft, the ground darkens as it soaks, puddles form on level ground, and drops splash near the camera. **WET GROUND** is on by default and replaces the old terrain rain option.
-- **Sound:** the wind and sea loops are longer and less regular.
+- **Sound:** new recordings of rain, rain on the canopy, wind and open sea, each a half-minute loop.
+- **Performance:** fewer rain particles where the new streaks fill the air, fewer cloud lighting samples, and no ground work on dry terrain far below.
 
 ### Core framework & extension lifecycle
 

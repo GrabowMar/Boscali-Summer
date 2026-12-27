@@ -192,19 +192,14 @@ internal static class AudioSystemTests
             TestRunner.Assert(farExt.BodyCutoffHz < 1200f && closeExt.BodyCutoffHz > 4500f, "atmospheric absorption low-passes distant thunder");
         });
 
-        TestRunner.Run("WeatherAmbienceSynth generates finite, normalized, seamless procedural wind, ocean, and thunder-crack clips", () =>
+        TestRunner.Run("WeatherAmbienceSynth generates a finite, normalized thunder-crack clip", () =>
         {
-            float[] wind = WeatherAmbienceSynth.GenerateWindLoop(22050, 4f, 0xA11CEu);
-            float[] ocean = WeatherAmbienceSynth.GenerateOceanLoop(22050, 6f, 0x5EA01u);
             float[] crack = WeatherAmbienceSynth.GenerateThunderCrack(22050, 0.7f, 0xB017u);
-
-            VerifyBuffer(wind, 22050 * 4, seamlessLoop: true, "wind");
-            VerifyBuffer(ocean, 22050 * 6, seamlessLoop: true, "ocean");
-            VerifyBuffer(crack, (int)Math.Round(22050 * 0.7f), seamlessLoop: false, "thunder-crack");
+            VerifyBuffer(crack, (int)Math.Round(22050 * 0.7f), "thunder-crack");
         });
     }
 
-    private static void VerifyBuffer(float[] buf, int expectedLen, bool seamlessLoop, string label)
+    private static void VerifyBuffer(float[] buf, int expectedLen, string label)
     {
         TestRunner.Assert(buf != null && buf.Length == expectedLen, $"{label} buffer length matches expected {expectedLen}");
         float peak = 0f;
@@ -219,10 +214,5 @@ internal static class AudioSystemTests
         double rms = Math.Sqrt(energy / buf.Length);
         TestRunner.Assert(peak >= 0.75f && peak <= 0.96f, $"{label} peak normalized ({peak:F3})");
         TestRunner.Assert(rms >= 0.04, $"{label} has non-trivial acoustic energy (rms={rms:F3})");
-        if (seamlessLoop)
-        {
-            float boundaryJump = Math.Abs(buf[0] - buf[buf.Length - 1]);
-            TestRunner.Assert(boundaryJump < 0.08f, $"{label} loop boundary is click-free (jump={boundaryJump:F4})");
-        }
     }
 }

@@ -307,7 +307,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
     public void UpdateRain(
         Vector3 aircraftVelocity, Vector3 worldWind, float rainIntensity, Camera currentCam,
-        float density = 1f, float gust = 1f, float lightLevel = 1f, float cloudMist = 0f, float snow = 0f)
+        float density = 1f, float gust = 1f, float lightLevel = 1f, float cloudMist = 0f, float snow = 0f, bool veiled = false)
     {
         snow = Mathf.Clamp01(snow);
 
@@ -389,7 +389,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         var emission = ps.emission;
         float rate = RainVisualMath.EmissionRate(apparentSpeed, rainIntensity, density * Mathf.Lerp(1f, SnowDensity, snow), gust);
         int budget = Mathf.Max(64, Mathf.RoundToInt(
-            RainVisualMath.MaxParticles * FxBus.Scales.Particles));
+            RainVisualMath.MaxParticles * FxBus.Scales.Particles * (veiled && !flakes ? RainVisualMath.VeiledShare : 1f)));
         emission.rateOverTime = RainVisualMath.ClampRateToBudget(rate, lifetime, budget);
     }
 

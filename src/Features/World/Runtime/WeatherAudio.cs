@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Audio;
 using BoscaliSummer.Core.Effects.Fx;
@@ -35,13 +34,8 @@ internal sealed class RainSoundscape : MonoBehaviour
     private const string RainVoiceId = "weather-rain";
     private const string WindVoiceId = "weather-wind";
     private const string OceanVoiceId = "weather-ocean";
-    private const int SynthSampleRate = 22050;
-    // Long enough that the ear does not pick out the repeat; made off the main thread.
-    private const float WindLoopSeconds = 37f, OceanLoopSeconds = 41f;
-
-    private static Task<float[]> windSynth, oceanSynth;
-    private static AudioClip sharedWindClip;
-    private static AudioClip sharedOceanClip;
+    // The recordings' peaks leave them quieter than the levels in WeatherAudioModel are set for.
+    private const float WindLevel = 1.35f, OceanLevel = 1.2f, RushLevel = 1.2f;
 
     private AudioSource rush;
     private AudioSource patter;
@@ -55,12 +49,14 @@ internal sealed class RainSoundscape : MonoBehaviour
 
     private AudioClip rushClip;
     private AudioClip patterClip;
+    private AudioClip windClip;
+    private AudioClip oceanClip;
     private bool clipsLoaded;
     private bool rainSlotHeld;
     private bool windSlotHeld;
     private bool oceanSlotHeld;
 
-    internal bool ClipsReady => rushClip != null && patterClip != null && sharedWindClip != null && sharedOceanClip != null;
+    internal bool ClipsReady => rushClip != null && patterClip != null;
     internal bool IsPlaying =>
         (rush != null && rush.isPlaying) ||
         (patter != null && patter.isPlaying) ||
@@ -118,7 +114,7 @@ internal sealed class RainSoundscape : MonoBehaviour
 
         if (rainSlotHeld)
         {
-            StepVoice(rush, rushFilter, mix.RushGain, mix.RushCutoffHz, mix.RushPitch, 0f, dt, 0.55f);
+            StepVoice(rush, rushFilter, mix.RushGain * RushLevel, mix.RushCutoffHz, mix.RushPitch, 0f, dt, 0.55f);
             StepVoice(patter, patterFilter, mix.PatterGain, mix.PatterCutoffHz, mix.PatterPitch, 0f, dt, 0.65f);
             if (!wantRainSlot && !rush.isPlaying && !patter.isPlaying)
             {
@@ -128,9 +124,9 @@ internal sealed class RainSoundscape : MonoBehaviour
         }
 
         DriveBedVoice(wind, windFilter, ref windSlotHeld, WindVoiceId,
-            mix.WindGain, mix.WindCutoffHz, mix.WindPitch, mix.WindPan, dt, 0.45f);
+            mix.WindGain * WindLevel, mix.WindCutoffHz, mix.WindPitch, mix.WindPan, dt, 0.45f);
         DriveBedVoice(ocean, oceanFilter, ref oceanSlotHeld, OceanVoiceId,
-            mix.OceanGain, mix.OceanCutoffHz, mix.OceanPitch, 0f, dt, 0.35f);
+            mix.OceanGain * OceanLevel, mix.OceanCutoffHz, mix.OceanPitch, 0f, dt, 0.35f);
     }
 
     private AudioSource CreateChildVoice(string childName, float initialCutoffHz, out AudioLowPassFilter filter)
@@ -147,7 +143,7 @@ internal sealed class RainSoundscape : MonoBehaviour
     private static void DriveBedVoice(AudioSource src, AudioLowPassFilter filter, ref bool slotHeld, string voiceId,
         float targetGain, float targetCutoff, float targetPitch, float targetPan, float dt, float slewPerSec)
     {
-        bool want = targetGain > 0.004f;
+        bool want = src.clip != null && targetGain > 0.004f;
         if (!slotHeld && want && FxVoiceBus.TryStartLoop(voiceId))
             slotHeld = true;
         if (!slotHeld) return;
@@ -187,22 +183,13 @@ internal sealed class RainSoundscape : MonoBehaviour
             clipsLoaded = true;
             rushClip = SfxClips.Get("weather-rain-exterior");
             patterClip = SfxClips.Get("weather-rain-canopy");
+            windClip = SfxClips.Get("weather-wind");
+            oceanClip = SfxClips.Get("weather-ocean");
         }
-        if (sharedWindClip == null)
-        {
-            windSynth ??= Task.Run(() => WeatherAmbienceSynth.GenerateWindLoop(SynthSampleRate, WindLoopSeconds, 0xA11CE55u));
-            if (windSynth.IsCompletedSuccessfully) sharedWindClip = AvAudioSynth.CreateMono("BoscaliWeather.WindLoop", SynthSampleRate, windSynth.Result, hideAndDontSave: false);
-        }
-        if (sharedOceanClip == null)
-        {
-            oceanSynth ??= Task.Run(() => WeatherAmbienceSynth.GenerateOceanLoop(SynthSampleRate, OceanLoopSeconds, 0x5EA0CEAu));
-            if (oceanSynth.IsCompletedSuccessfully) sharedOceanClip = AvAudioSynth.CreateMono("BoscaliWeather.OceanLoop", SynthSampleRate, oceanSynth.Result, hideAndDontSave: false);
-        }
-
         if (rush != null && rush.clip == null) rush.clip = rushClip;
         if (patter != null && patter.clip == null) patter.clip = patterClip;
-        if (wind != null && wind.clip == null) wind.clip = sharedWindClip;
-        if (ocean != null && ocean.clip == null) ocean.clip = sharedOceanClip;
+        if (wind != null && wind.clip == null) wind.clip = windClip;
+        if (ocean != null && ocean.clip == null) ocean.clip = oceanClip;
         return ClipsReady;
     }
 
