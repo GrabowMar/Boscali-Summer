@@ -68,6 +68,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Flight.cs" Link="Core/Ui/MfdStrings.Flight.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Chrome.cs" Link="Core/Ui/MfdStrings.Chrome.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Settings.cs" Link="Core/Ui/MfdStrings.Settings.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Credits.cs" Link="Core/Ui/MfdStrings.Credits.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Hangar.cs" Link="Core/Ui/MfdStrings.Hangar.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Panels.cs" Link="Core/Ui/MfdStrings.Panels.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Mod.cs" Link="Core/Ui/MfdStrings.Mod.cs" />
@@ -78,6 +79,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvIconTable.cs" Link="Core/Ui/Pure/AvIconTable.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/KeyHintRules.cs" Link="Core/Ui/Pure/KeyHintRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvLayoutMath.cs" Link="Core/Ui/Pure/AvLayoutMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvNavMath.cs" Link="Core/Ui/Pure/AvNavMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvNum.cs" Link="Core/Ui/Pure/AvNum.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvPalette.cs" Link="Core/Ui/Pure/AvPalette.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvStrokes.cs" Link="Core/Ui/Pure/AvStrokes.cs" />
@@ -105,6 +107,7 @@
     <Compile Include="$(RepoSrc)/Core/Math/SpringDamper.cs" Link="Core/Math/SpringDamper.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/BallisticComputer.cs" Link="Core/Math/BallisticComputer.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Dlss/DlssDomain.cs" Link="Core/Effects/Dlss/DlssDomain.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/ContrailMath.cs" Link="Core/Effects/Immersion/ContrailMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/VapourMath.cs" Link="Core/Effects/Immersion/VapourMath.cs" />
@@ -164,6 +167,8 @@
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlPorts.cs" Link="Core/State/Sa74ControlPorts.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/ModularBasePorts.cs" Link="Core/State/ModularBasePorts.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/ModularBaseState.cs" Link="Core/State/ModularBaseState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/AoaTelemetry.cs" Link="Core/State/AoaTelemetry.cs" />
   </ItemGroup>
 
@@ -222,7 +227,6 @@
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresMath.cs" Link="Features/Mission/Domain/AresMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresRoute.cs" Link="Features/Mission/Domain/AresRoute.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/SpookModels.cs" Link="Features/Mission/Domain/SpookModels.cs" />
-    <Compile Include="$(RepoSrc)/Features/Mission/Domain/ChristmasRules.cs" Link="Features/Mission/Domain/ChristmasRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/FuzzballRules.cs" Link="Features/Mission/Domain/FuzzballRules.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsCatalog.cs" Link="Features/Multiplayer/Domain/CommsCatalog.cs" />
@@ -327,6 +331,14 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/CaveVisibilityFilter.cs" Link="Features/World/Domain/CaveVisibilityFilter.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/UndergroundCapture.cs" Link="Features/World/Domain/UndergroundCapture.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SeaStructureLayout.cs" Link="Features/World/Domain/SeaStructureLayout.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SeaStructureGeometry.cs" Link="Features/World/Domain/SeaStructureGeometry.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseTypes.cs" Link="Features/World/Domain/ModularBaseTypes.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseCatalogDomain.cs" Link="Features/World/Domain/ModularBaseCatalogDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseGridCatalog.cs" Link="Features/World/Domain/ModularBaseGridCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseRepairModel.cs" Link="Features/World/Domain/ModularBaseRepairModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ModularBaseGeoRules.cs" Link="Features/World/Domain/ModularBaseGeoRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Runtime/ModularBaseScriptableObjects.cs" Link="Features/World/Runtime/ModularBaseScriptableObjects.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/TreeLodDomain.cs" Link="Features/World/Domain/TreeLodDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapMotion.cs" Link="Features/World/Domain/MapMotion.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />

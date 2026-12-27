@@ -1677,6 +1677,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private sealed class OpsKpiDeck : AvPart
     {
+        private readonly AvFrame frame;
         private readonly RectTransform[] cells = new RectTransform[4];
         private readonly TMP_Text[] headings = new TMP_Text[4], values = new TMP_Text[4], units = new TMP_Text[4];
         private readonly UnityEngine.UI.Image[] dividers = new UnityEngine.UI.Image[3];
@@ -1686,6 +1687,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
         public OpsKpiDeck(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Operations ledger");
+            frame = AvFrame.Add(Rect, "Frame", default);
+            frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f;
+            frame.raycastTarget = false;
+            AvLay.Fill(frame.rectTransform);
             string[] labels = { MfdStrings.Operations.Funds, MfdStrings.Operations.OpsPoints,
                 MfdStrings.Operations.OpIncome, MfdStrings.OpsPanel.BaseSlots };
             for (int i = 0; i < labels.Length; i++)
@@ -1694,7 +1699,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 if (i > 0) dividers[i - 1] = AvLay.Solid(Rect, "Ledger divider", Color.clear);
                 headings[i] = AvText.Make(Rect, "Key" + i, AvTextRole.Label, labels[i]);
                 values[i] = AvText.Make(Rect, "Value" + i, AvTextRole.Display, "--");
-                units[i] = AvText.Make(Rect, "Unit" + i, AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+                units[i] = AvText.Make(Rect, "Unit" + i, AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
                 headings[i].raycastTarget = false;
                 values[i].raycastTarget = false;
                 units[i].raycastTarget = false;
@@ -1709,8 +1714,9 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
         public void Set(int index, string value, string unit, AvState state, string tip = null)
         {
-            AvText.Set(values[index], value);
-            if (AvText.Set(units[index], unit) && column > 0f) PlaceCell(index);
+            bool changed = AvText.Set(values[index], value);
+            changed |= AvText.Set(units[index], unit);
+            if (changed && column > 0f) PlaceCell(index);
             AvTip.Set(cells[index], tip);
             if (state == states[index]) return;
             states[index] = state;
@@ -1724,7 +1730,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             _ => AvInk.Ink,
         };
 
-        public override float Measure(float width) => 44f;
+        public override float Measure(float width) => 46f;
 
         public override void Place(AvSlot s)
         {
@@ -1733,23 +1739,26 @@ internal sealed partial class OpsSitesPanel : MfdPage
             for (int i = 0; i < Count; i++)
             {
                 AvLay.Place(cells[i], i * column, 0f, column, s.H);
-                if (i > 0) AvLay.Place(dividers[i - 1].rectTransform, i * column, 5f, 1f, s.H - 10f);
+                if (i > 0) AvLay.Place(dividers[i - 1].rectTransform, i * column, 6f, 1f, s.H - 12f);
                 PlaceCell(i);
             }
         }
 
         private void PlaceCell(int i)
         {
-            float left = i * column + 7f, width = Mathf.Max(1f, column - 14f);
-            float unitW = units[i].text.Length == 0 ? 0f : Mathf.Min(0.42f * width, AvText.Width(units[i]) + 2f);
-            AvLay.Place(headings[i], left, 1f, width, 16f);
-            AvLay.Place(values[i], left, 16f, Mathf.Max(1f, width - unitW - (unitW > 0f ? 8f : 0f)), 25f);
-            AvLay.Place(units[i], left + width - unitW, 20f, unitW, 18f);
+            float left = i * column + 8f, width = Mathf.Max(1f, column - 16f);
+            float unitW = units[i].text.Length == 0 ? 0f : Mathf.Min(0.48f * width, AvText.Width(units[i]) + 2f);
+            float valW = Mathf.Min(Mathf.Max(12f, AvText.Width(values[i]) + 2f), Mathf.Max(1f, width - unitW - (unitW > 0f ? 3f : 0f)));
+            AvLay.Place(headings[i], left, 2f, width, 16f);
+            AvLay.Place(values[i], left, 17f, unitW > 0f ? valW : width, 25f);
+            if (unitW > 0f) AvLay.Place(units[i], left + valW + 3f, 21f, unitW, 18f);
         }
 
         public override void Restyle()
         {
-            foreach (var divider in dividers) divider.color = AvInk.Hairline;
+            frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.45f));
+            frame.SetLeftBar(2f, AvInk.Select);
+            foreach (var divider in dividers) divider.color = AvInk.Hairline.WithAlpha(0.60f);
             for (int i = 0; i < Count; i++)
             {
                 AvBind.Color(headings[i], AvInk.Dim);

@@ -135,7 +135,18 @@ internal sealed class WmcTactical : IWmcPage
         armedAlert.Rect.gameObject.SetActive(false);
         skywell = f.Buttons(new AvControl.Spec(MfdStrings.Overlays.WingSkywellResupply, PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
         skywell.SetShown(false);
-        noWingCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, brackets: false));
+        noWingCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, brackets: true));
+        noWingCard.SetHighlight(AvInk.Hairline.WithAlpha(0.65f), AvInk.Select.WithAlpha(0.85f));
+        MfdPlateArt wingArt = AvLay.Child(noWingCard.Rect, "WingPlate").gameObject.AddComponent<MfdPlateArt>();
+        if (MfdPlates.Apply(wingArt, MfdPlate.Flight))
+        {
+            wingArt.color = MfdPlates.Tint(background: true).WithAlpha(0.35f);
+            wingArt.rectTransform.anchorMin = new Vector2(1f, 0f);
+            wingArt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            wingArt.rectTransform.pivot = new Vector2(1f, 0.5f);
+            wingArt.rectTransform.sizeDelta = new Vector2(96f, -4f);
+            wingArt.rectTransform.anchoredPosition = new Vector2(-2f, 0f);
+        }
         AvNote emptyNote = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.Head));
         emptyNote.Set(MfdStrings.Wing.WmcNoWingTitle);
         AvNote emptyHint = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.ProseSmall));

@@ -4,6 +4,7 @@ using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Ground;
+using BoscaliSummer.Core.Effects.Dlss;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Runtime;
@@ -401,6 +402,7 @@ internal sealed class PerformanceSettings
     {
         SettingsSection perf = ctx.Settings("Performance");
         Func<string> foreignSavings = () => ClientSavings.IsForeignOwned ? "Managed by NO_Optimisation (installed)." : null;
+        Func<string> dlssManaged = () => DlssService.IsSrActive ? MfdStrings.SettingsUi.ManagedByDlss : null;
 
         Enabled = perf.ClientToggle("Enabled", true,
             "Adapt only Boscali-owned cosmetic effects after sustained slow flight frames. " +
@@ -449,7 +451,8 @@ internal sealed class PerformanceSettings
             new[] { MfdStrings.Settings.Game, MfdStrings.Settings.Value4x, MfdStrings.Settings.Value2x, MfdStrings.Settings.Off },
             SettingsTab.Performance, "BASE GAME",
             presets: new MsaaCap?[] { MsaaCap.Game, MsaaCap.Game, MsaaCap.Off },
-            values: new[] { MsaaCap.Game, MsaaCap.X4, MsaaCap.X2, MsaaCap.Off });
+            values: new[] { MsaaCap.Game, MsaaCap.X4, MsaaCap.X2, MsaaCap.Off },
+            gate: dlssManaged);
 
         RenderScaleCap = perf.ClientToggle("RenderScaleCap", false,
             "Client-local Unity tuning that renders the 3D scene at most at RenderScale resolution and upscales it. " +
@@ -458,7 +461,7 @@ internal sealed class PerformanceSettings
             MfdStrings.Settings.RenderScale,
             "Render the 3D world at the RESOLUTION below and upscale it. Helps a GPU-limited machine only.",
             out ClientSettingToggle scaleToggle,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced);
+            SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced, gate: dlssManaged);
 
         RenderScale = perf.ClientLevel("RenderScale", 0.8f,
             "Share of the screen resolution the 3D scene renders at while RenderScaleCap " +
@@ -466,7 +469,7 @@ internal sealed class PerformanceSettings
             0.5f, 1f, 0.05f,
             MfdStrings.Settings.Resolution,
             "3D render scale cap while RENDER SCALE is on (HUD stays full resolution).",
-            SettingsTab.Performance, "BASE GAME", requires: scaleToggle);
+            SettingsTab.Performance, "BASE GAME", requires: scaleToggle, gate: dlssManaged);
 
         QuietUnityLogs = perf.ClientToggle("QuietUnityLogs", false,
             "Skip stack trace generation for ordinary Unity logs and warnings. Messages still appear; " +

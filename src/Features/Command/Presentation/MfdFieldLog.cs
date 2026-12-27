@@ -115,6 +115,7 @@ internal static class MfdFieldLog
 
     private static RectTransform root, headerRoot, collapsedRoot, scrollHost;
     private static AvFrame back, headerBand, badgePill, segWell, collapsedHitFrame, collapsedBadge;
+    private static AvEdgeFade bottomFade;
     private static AvScrollView scrollView;
     private static TMP_Text titleIcon, titleLabel, badgeText;
     private static TMP_Text collapsedIcon, collapsedStamp, collapsedMessage, collapsedBadgeText;
@@ -122,7 +123,7 @@ internal static class MfdFieldLog
     private static readonly SegButton[] filterButtons = new SegButton[3];
     private static readonly List<RowSlot> rows = new List<RowSlot>(MaxRows);
 
-    private static bool folded;
+    private static bool folded = true;
     private static bool collapsedHover;
     private static int filter;
     private static int revision = int.MinValue;
@@ -349,6 +350,11 @@ internal static class MfdFieldLog
         if (Mathf.Abs(content.anchoredPosition.x) > 0.01f || Mathf.Abs(content.anchoredPosition.y - offset) > 0.01f)
             content.anchoredPosition = new Vector2(0f, offset);
         scrollView.Scroll.vertical = contentH > listHeight + 0.5f;
+        if (bottomFade != null)
+        {
+            AvBind.Active(bottomFade, scrollView.Scroll.vertical);
+            bottomFade.transform.SetAsLastSibling();
+        }
 
         bool showOpenBadge = matched > 0;
         AvBind.Active(badgePill, showOpenBadge);
@@ -604,6 +610,8 @@ internal static class MfdFieldLog
     {
         scrollHost = AvLay.Child(root, "ScrollHost");
         scrollView = new AvScrollView(scrollHost, withContent: true);
+        bottomFade = AvEdgeFade.Add(scrollHost, "BottomFade", AvFadeEdge.Bottom);
+        bottomFade.gameObject.SetActive(false);
     }
 
     private static void Apply()
@@ -636,7 +644,7 @@ internal static class MfdFieldLog
         {
             MfdChromeLay.Place(headerRoot, new Rect(0f, 0f, w, HeadH));
             MfdChromeLay.Place(titleIcon.rectTransform, new Rect(PadX, -(HeadH - 16f) * 0.5f, 16f, 16f));
-            float foldX = w - 32f;
+            float foldX = w - 34f;
             MfdChromeLay.Place(foldBtn.Rect, new Rect(foldX, -(HeadH - 24f) * 0.5f, 24f, 24f));
             float segW = Mathf.Min(SegWidth, Mathf.Max(120f, w * .46f));
             float segX = foldX - 6f - segW;
@@ -652,9 +660,11 @@ internal static class MfdFieldLog
                 MfdChromeLay.Place(filterButtons[i].Rect, new Rect(2f + i * (segItemW + 2f), -2f, segItemW, SegHeight - 4f));
 
             float listY = HeadH + 2f;
-            listHeight = Mathf.Max(1f, h - listY - 4f);
+            listHeight = Mathf.Max(1f, h - listY - 6f);
             MfdChromeLay.Place(scrollHost, new Rect(0f, -listY, w, listHeight));
             scrollView.Place(w, listHeight);
+            if (bottomFade != null)
+                MfdChromeLay.Place(bottomFade.rectTransform, new Rect(0f, -(listHeight - 14f), Mathf.Max(1f, w - ScrollbarReserve), 14f));
         }
     }
 
@@ -669,6 +679,8 @@ internal static class MfdFieldLog
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(1f);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        back.SetBracket(6f, select.WithAlpha(0.42f));
+        back.SetTopSpecular(ink.WithAlpha(0.07f));
         Color neutralBadge = select.WithAlpha(.12f);
         headerBand.Paint(AvInk.Surface, Color.clear);
 
@@ -676,7 +688,9 @@ internal static class MfdFieldLog
         titleLabel.color = ink;
         badgePill.Paint(neutralBadge, Color.clear);
         badgeText.color = select;
-        segWell.Paint(sunken, Color.clear);
+        segWell.Stroke = 1f;
+        segWell.Paint(sunken, AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.55f));
+        if (bottomFade != null) bottomFade.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert));
         if (scrollView != null) scrollView.Restyle();
 
         for (int i = 0; i < filterButtons.Length; i++) PaintSeg(filterButtons[i]);
@@ -788,13 +802,14 @@ internal static class MfdFieldLog
         }
         root = headerRoot = collapsedRoot = scrollHost = null;
         back = headerBand = badgePill = segWell = collapsedHitFrame = collapsedBadge = null;
+        bottomFade = null;
         scrollView = null;
         titleIcon = titleLabel = badgeText = null;
         collapsedIcon = collapsedStamp = collapsedMessage = collapsedBadgeText = null;
         foldBtn = collapsedFoldBtn = null;
         for (int i = 0; i < filterButtons.Length; i++) filterButtons[i] = null;
         rows.Clear();
-        folded = false;
+        folded = true;
         collapsedHover = false;
         filter = 0;
         Hidden = false;

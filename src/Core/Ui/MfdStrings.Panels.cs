@@ -58,6 +58,7 @@ internal static partial class MfdStrings
         public const string DeleteDrawnLineTip = "Remove the selected player-drawn fallback line.";
         public const string BattleGroups = "BATTLE GROUPS";
         public const string NoBattleGroupsFielded = "No Battle Groups fielded.";
+        public const string NoBattleGroupsHint = "Assign fronts or spawn ground assets as the war develops.";
         public const string NoBattleGroupsMission = "No Battle Groups in this mission.";
         public const string GroupSingular = "group";
         public const string GroupPlural = "groups";
@@ -545,5 +546,36 @@ internal static partial class MfdStrings
         public const string EffectSmokeDense = "2.5 km AoE · same screen, holds longer (50s)";
         public const string EffectPrecisionAuto = "5 km AoE · guided round on the top SAM or radar";
         public const string EffectPrecisionPin = "Exact aimpoint · guided round on the marker";
+    }
+
+    internal static class UnitRadial
+    {
+        public const string View = "VIEW";
+        public const string Binoculars = "BINOCULARS";
+        public const string NightVision = "NIGHT VISION";
+        public const string Turrets = "TURRETS";
+        public const string NextUnit = "NEXT UNIT";
+        public const string PackUp = "PACK UP";
+        public const string Deploy = "DEPLOY";
+        public const string Unload = "UNLOAD";
+        public const string Radar = "RADAR";
+        public const string FireMap = "FIRE MAP";
+        public const string Launch = "LAUNCH";
+        public const string Load = "LOAD";
+        public const string Leave = "LEAVE";
+
+        public const string On = "ON";
+        public const string Off = "OFF";
+        public const string Engage = "ENGAGE";
+        public const string HoldFire = "HOLD FIRE";
+        public const string Defend = "DEFEND";
+        public const string Deployed = "DEPLOYED";
+        public const string Packed = "PACKED";
+        public const string Unloading = "UNLOADING";
+        public const string Ready = "READY";
+        public const string Silent = "SILENT";
+        public const string PickOnMap = "PICK ON MAP";
+        public const string ToAircraft = "TO AIRCRAFT";
+        public const string ToMap = "TO MAP";
     }
 }

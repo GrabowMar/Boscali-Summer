@@ -42,6 +42,10 @@ internal static partial class MfdStrings
         public const string DonateTip = "Give funds, aircraft or vehicles to your faction";
         public const string Classic = "Classic";
         public const string ClassicTip = "Show the game's own menu this time";
+        public const string ThemeActiveTag = "ACTIVE";
+
+        public static string ThemeTip(string themeName) =>
+            "MFD theme: " + themeName + " (click to switch)";
 
         public static string WarheadsTip(int here, int stockpile) =>
             "Warheads: " + here.ToString(Invariant) + " here, " + stockpile.ToString(Invariant) + " in the faction's stockpile";
@@ -118,9 +122,26 @@ internal static partial class MfdStrings
         public const string UndoTip = "Undo the last change";
         public const string RedoTip = "Do it again";
         public const string EmptyAllTip = "Take every store off";
+        public const string HardpointsCollapseTip = "Hide hardpoint tiles";
+        public const string HardpointsExpandTip = "Show hardpoint tiles";
+        public static string HardpointsArmed(int armed, int total) =>
+            "HARDPOINTS  ·  " + armed.ToString(Invariant) + " / " + total.ToString(Invariant) + " ARMED";
+        public static string HardpointsCollapsed(int armed, int total) =>
+            "HARDPOINTS  ·  " + armed.ToString(Invariant) + " / " + total.ToString(Invariant) + " ARMED  ·  HIDDEN";
+        public static string HardpointsScrollable(int armed, int total) =>
+            "HARDPOINTS  ·  " + armed.ToString(Invariant) + " / " + total.ToString(Invariant) + " ARMED  ·  SCROLL";
 
         public static string StationFilledTip(string name, string countOrLoad) =>
-            string.IsNullOrEmpty(countOrLoad) ? name : name + " (" + countOrLoad + ")";
+            string.IsNullOrEmpty(countOrLoad)
+                ? name + " (right-click to empty)"
+                : name + " (" + countOrLoad + ", right-click to empty)";
+
+        // ---- Integrated comms/killfeed pill ----
+
+        public const string FeedTitle = "Feed";
+        public const string FeedQuiet = "Feed · Quiet";
+        public const string FeedExpandTip = "Show recent messages and killfeed";
+        public const string FeedCollapseTip = "Hide feed";
 
         // ---- Sortie card ----
 
@@ -155,14 +176,15 @@ internal static partial class MfdStrings
         // ---- Aircraft page ----
 
         public static readonly string[] RoleFilterLabels =
-            { "All", "Fighter", "Attack", "Bomber", "Rotor", "Support", "Starred" };
+            { "All", "Fighter", "Attack", "Bomber", "Rotor", "Support", "Owned", "Starred" };
 
         public static readonly string[] StatNames =
             { "Top speed", "Agility", "Payload", "Stealth" };
 
         public const string StarTip = "Star this aircraft. A right click on its card does the same.";
         public const string Go = "Go";
-        public const string SearchPlaceholder = "Search by name or number";
+        public const string SearchPlaceholder = "Search aircraft...";
+        public const string AircraftCardTip = "Click to select. Double-click an available aircraft to open Weapons. Right-click to star.";
         public const string AtThisAirfield = "At this airfield";
         public const string NotAtThisAirfield = "Not at this airfield";
         public const string NoAircraftMatch = "No aircraft matches the search and the role.";
@@ -226,6 +248,20 @@ internal static partial class MfdStrings
 
         public const string EmptyStation = "Empty station";
         public const string NothingOnStation = "Nothing on this station";
+        public const string SearchStoresPlaceholder = "Search stores...";
+        public const string StoreFilterAll = "All";
+        public static readonly string[] StoreFilterShortLabels =
+            { "A2A", "A2G", "Bomb", "Nuke", "Gun", "Pod", "Cargo" };
+        public const string PrevStationTip = "Previous station";
+        public const string NextStationTip = "Next station";
+        public const string StationPagerTip = "Switch weapon station";
+        public const string FitMatchingStations = "Fit matching";
+        public const string FitMatchingTip = "Fit this store on all other compatible stations";
+        public static string FittedAcrossStations(string storeName, int count) =>
+            "Fitted " + (string.IsNullOrEmpty(storeName) ? "store" : storeName) + " on " +
+            count.ToString(Invariant) + (count == 1 ? " station" : " stations");
+        public static string StationPagerText(int index, int total) =>
+            index.ToString("00", Invariant) + "/" + total.ToString("00", Invariant);
         public const string Configuration = "Configuration";
         public const string GrozaKitTip = "Weapons of the fighters it carries";
         public const string Sides = "Sides";

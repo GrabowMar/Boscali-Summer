@@ -116,7 +116,7 @@ internal static class OnFootMotion
         if (Has(materialName, "wood") || Has(materialName, "plank") || Has(materialName, "timber")) return OnFootSurface.Wood;
         if (Has(materialName, "metal") || Has(materialName, "steel") || Has(materialName, "iron") || Has(materialName, "grat"))
             return OnFootSurface.Metal;
-        if (Has(materialName, "snow") || Has(materialName, "christmas")) return OnFootSurface.Snow;
+        if (Has(materialName, "snow")) return OnFootSurface.Snow;
         return openGround ? OnFootSurface.Dirt : OnFootSurface.Concrete;
     }
 

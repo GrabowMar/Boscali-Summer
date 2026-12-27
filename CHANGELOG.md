@@ -2,6 +2,20 @@
 
 ## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
 
+### New map: Kairun Sound
+
+- **Kairun Sound** — 102 km of open ocean on the day the monsoon turns. A squall line stands across the middle: broken cloud and huge seas west of it, cloudburst and lightning east of it. A weather station with a 1,200 m strip, two lighthouses, rows of sea stacks and a drowned crater where the sea breaks white. **Free Flight** only for now.
+
+### Weather and sea
+
+- **Maps bring their own weather:** a map can name a weather story and a seed, so its storm stands in the same place every time you load it. If you fixed the weather seed in the settings, yours still wins. **AUTO** on the weather page returns to the map's own story.
+- **Storm seas:** in a gale the waves are longer and steeper, crests break and leave trails of foam, spray streams off them down the wind, and big seas turn to surf where the water gets shallow. The waves now run 4 km out instead of 1 km, and a near crest hides what lies behind it. Calm seas look as before.
+- **Rain over the sea:** heavy rain no longer lays a flat grey sheet over the water with a dark circle around you. Mist on hills stays as it was.
+
+### Removed
+
+- **Santa anomaly:** the sleigh chase and the North Pole battle are gone from the <kbd>F7</kbd> page. The other four anomalies are unchanged.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

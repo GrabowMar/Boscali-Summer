@@ -63,6 +63,14 @@ internal sealed class HitPointModel
         return true;
     }
 
+    public void Restore(int index, float health)
+    {
+        if (index < 0 || index >= points.Count) return;
+        HitPoint point = points[index];
+        point.Health = Math.Clamp(health, 0f, point.Capacity);
+        point.Broken = point.Health <= 0f;
+    }
+
     public int BrokenCount
     {
         get

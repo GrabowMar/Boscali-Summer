@@ -127,6 +127,56 @@ internal static class HangarRosterTests
             TestRunner.AssertEqual(1, new HangarTiles(6, 984f).Rows, "six stations are one row");
         });
 
+        TestRunner.Run("Adaptive hardpoint dock scales cleanly from 0 to 24+ stations without exceeding two visible rows", () =>
+        {
+            var zero = new HangarDockLayout(0, 1296f);
+            TestRunner.AssertEqual(0, zero.TotalRows, "zero stations need zero rows");
+            TestRunner.AssertEqual(0, zero.VisibleRows, "zero stations show zero rows");
+            TestRunner.Assert(!zero.Scrollable, "zero stations are not scrollable");
+
+            foreach (int count in new[] { 1, 4, 6, 8 })
+            {
+                var oneRow = new HangarDockLayout(count, 1296f);
+                TestRunner.AssertEqual(1, oneRow.TotalRows, count + " on 1296f fits in 1 row");
+                TestRunner.AssertEqual(1, oneRow.VisibleRows, count + " visible rows");
+                TestRunner.Assert(!oneRow.Scrollable, count + " not scrollable");
+                TestRunner.AssertEqual(HangarDockLayout.SingleRowTileHeight, oneRow.TileHeight, count + " single-row height");
+                TestRunner.Assert(oneRow.BarWidth <= 1296.01f, count + " bar fits");
+            }
+
+            var elevenWide = new HangarDockLayout(11, 1296f);
+            TestRunner.AssertEqual(2, elevenWide.TotalRows, "11 on 1296f uses 2 rows");
+            TestRunner.AssertEqual(2, elevenWide.VisibleRows, "11 on 1296f visible rows");
+            TestRunner.AssertEqual(6, elevenWide.Columns, "11 on 1296f balances as 6 + 5");
+            TestRunner.Assert(!elevenWide.Scrollable, "11 on 1296f fits without scroll");
+            TestRunner.AssertEqual(HangarDockLayout.MultiRowTileHeight, elevenWide.TileHeight, "11 on 1296f compact height");
+
+            var elevenNarrow = new HangarDockLayout(11, 726f);
+            TestRunner.AssertEqual(2, elevenNarrow.VisibleRows, "11 on 726f caps visible rows at 2");
+            TestRunner.Assert(elevenNarrow.Scrollable, "11 on 726f scrolls");
+            TestRunner.Assert(elevenNarrow.Columns * elevenNarrow.TotalRows >= 11, "11 on 726f covers all stations");
+            TestRunner.Assert(elevenNarrow.BarWidth <= 726.01f, "11 on 726f bar fits");
+
+            foreach (int count in new[] { 16, 24 })
+            {
+                foreach (float span in new[] { 726f, 1104f, 1296f, 1440f })
+                {
+                    var d = new HangarDockLayout(count, span);
+                    string label = count + " in " + span;
+                    TestRunner.Assert(d.Columns * d.TotalRows >= count, label + " covers all stations");
+                    TestRunner.Assert(d.VisibleRows <= HangarDockLayout.MaxVisibleRows, label + " caps visible rows");
+                    TestRunner.Assert(d.BarWidth <= span + 0.01f, label + " bar fits");
+                    if (d.Scrollable)
+                        TestRunner.Assert(d.ContentWidth + HangarDockLayout.ScrollbarGutter <= span + 0.01f, label + " scroll gutter fits");
+                }
+            }
+            var sixteenWide = new HangarDockLayout(16, 1296f);
+            TestRunner.AssertEqual(2, sixteenWide.TotalRows, "16 on 1296f fits in 2 rows of 8");
+            var twentyFourWide = new HangarDockLayout(24, 1296f);
+            TestRunner.Assert(twentyFourWide.Scrollable, "24 on 1296f scrolls");
+            TestRunner.AssertEqual(2, twentyFourWide.VisibleRows, "24 on 1296f shows 2 rows");
+        });
+
         TestRunner.Run("Every store has one group in the weapon list", () =>
         {
             TestRunner.AssertEqual(HangarStore.Cargo, HangarStoreRules.Of(true, true, true, true, true, true, 1f, 0f), "cargo first");
@@ -148,6 +198,22 @@ internal static class HangarRosterTests
             TestRunner.AssertEqual("Owned x3", HangarAccessRules.Text(HangarAccess.Owned, 3, "$60m", 5), "count");
             TestRunner.AssertEqual("$60m", HangarAccessRules.Text(HangarAccess.Buy, 0, "$60m", 5), "price");
             TestRunner.AssertEqual("Rank 5", HangarAccessRules.Text(HangarAccess.Rank, 0, "$60m", 5), "rank needed");
+        });
+
+        TestRunner.Run("HangarCardFormat trims aircraft subtitles and maps concise seeker badges", () =>
+        {
+            TestRunner.AssertEqual("Revoker", HangarCardFormat.AircraftSubtitle("FS-12 Revoker", "FS-12"), "strip matching code prefix");
+            TestRunner.AssertEqual("", HangarCardFormat.AircraftSubtitle("Palaglider", "Palaglider"), "identical name gives empty subtitle");
+            TestRunner.AssertEqual("Darkreach", HangarCardFormat.AircraftSubtitle("SFB-81  Darkreach", "SFB-81"), "trims extra whitespace");
+            TestRunner.AssertEqual("", HangarCardFormat.AircraftSubtitle("", "FS-12"), "empty name");
+            TestRunner.AssertEqual("NUKE", HangarCardFormat.SeekerBadge("GPS", true, false, false, true, false), "nuclear takes priority");
+            TestRunner.AssertEqual("CGO", HangarCardFormat.SeekerBadge("", false, false, false, false, true), "cargo badge");
+            TestRunner.AssertEqual("ARH", HangarCardFormat.SeekerBadge("Active Radar", false, false, false, false, false), "ARH");
+            TestRunner.AssertEqual("IR", HangarCardFormat.SeekerBadge("Heat / IR", false, false, false, false, false), "IR");
+            TestRunner.AssertEqual("ECM", HangarCardFormat.SeekerBadge("", false, true, false, false, false), "ECM pod");
+            TestRunner.AssertEqual("GUN", HangarCardFormat.SeekerBadge("", false, false, true, false, false), "gun");
+            TestRunner.AssertEqual("BMB", HangarCardFormat.SeekerBadge("", false, false, false, true, false), "bomb");
+            TestRunner.AssertEqual("", HangarCardFormat.SeekerBadge("", false, false, false, false, false), "none");
         });
     }
 }

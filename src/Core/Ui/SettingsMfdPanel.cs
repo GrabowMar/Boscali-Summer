@@ -10,7 +10,7 @@ namespace BoscaliSummer.Core.Ui;
 
 internal sealed partial class SettingsMfdPanel : MfdPage
 {
-    private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CSaves = 5;
+    private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CSaves = 5, CCredits = 6;
     private const int SSession = 0, SSystems = 1, SRules = 2;
 
     private static bool lastServerMode;
@@ -42,7 +42,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         this.hostBoard = hostBoard;
         this.clientBoard = clientBoard;
         ShortName = "SET";
-        Rail = new MfdRailInfo(MfdStrings.Settings.Title, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+        Rail = new MfdRailInfo(MfdStrings.Settings.Title, AvIcon.Settings, MfdRailGroup.System, 0);
         configFile = settings?.File;
         if (configFile != null) configFile.SettingChanged += OnSettingChanged;
     }
@@ -114,7 +114,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private AvConsole BuildConsole(RectTransform body, float height, bool server)
     {
-        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 3 : 6, AvTokens.PanelWidth, height);
+        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 3 : 7, AvTokens.PanelWidth, height);
         c.SetTitle(MfdStrings.Settings.Title);
         c.SetEyebrow(MfdStrings.Settings.System);
 
@@ -142,19 +142,22 @@ internal sealed partial class SettingsMfdPanel : MfdPage
                 (AvIcon.Target, MfdStrings.SettingsUi.TabHud),
                 (AvIcon.Eye, MfdStrings.SettingsUi.TabVisuals),
                 (AvIcon.Gauge, MfdStrings.SettingsUi.TabPerf),
-                (AvIcon.DeviceFloppy, MfdStrings.SettingsUi.TabSaves));
+                (AvIcon.DeviceFloppy, MfdStrings.SettingsUi.TabSaves),
+                (AvIcon.Heart, MfdStrings.SettingsUi.TabCredits));
             tabs.SetTip(CPanels, MfdStrings.SettingsUi.TipTabPanels);
             tabs.SetTip(CMap, MfdStrings.SettingsUi.TipTabMap);
             tabs.SetTip(CHud, MfdStrings.SettingsUi.TipTabHud);
             tabs.SetTip(CVisuals, MfdStrings.SettingsUi.TipTabVisuals);
             tabs.SetTip(CPerf, MfdStrings.SettingsUi.TipTabPerf);
             tabs.SetTip(CSaves, MfdStrings.SettingsUi.TipTabSaves);
+            tabs.SetTip(CCredits, MfdStrings.SettingsUi.TipTabCredits);
             BuildPanelsPage(c.Page(CPanels), CPanels);
             BuildMapPage(c.Page(CMap), CMap);
             BuildHudPage(c.Page(CHud), CHud);
             BuildVisualsPage(c.Page(CVisuals), CVisuals);
             BuildPerformancePage(c.Page(CPerf), CPerf);
             BuildSavesPage(c.Page(CSaves), CSaves);
+            BuildCreditsPage(c.Page(CCredits), CCredits);
         }
 
         c.Ticker.Add(-1, AvTickRate.Slow, () => RefreshChrome(c, mode, server));

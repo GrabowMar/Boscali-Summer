@@ -29,8 +29,9 @@ internal sealed class MetOfficeAdapter
         m.Cover = p.SkyCover;
         m.PinnedSky = key.SkyPin < SkyLibrary.Count ? key.SkyPin : -1;
 
-        // The climate's own sets (an alpine map's wave clouds) are mission weather, not something the host forced.
-        m.Forced = (key.Sets & ~WeatherClimate.Sets(key.Climate, key.Seed)) != 0 || key.Story < WeatherStories.Count || key.HasAnchor ||
+        // The climate's own sets (an alpine map's wave clouds) and the map's own story are mission weather, not something the host forced.
+        m.Forced = (key.Sets & ~WeatherClimate.Sets(key.Climate, key.Seed)) != 0 ||
+            key.Story < WeatherStories.Count && key.Story != WeatherClimate.Story(WeatherClimate.Local) || key.HasAnchor ||
             w.ForcedRainIntensity.HasValue;
         m.SkyNumber = skyHere + 1;
         m.SkyName = skyHere >= 0 ? SkyLibrary.Get(skyHere).Name : RegimeSnapshot.FromType(m.Class).Name;

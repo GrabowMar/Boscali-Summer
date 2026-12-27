@@ -48,9 +48,9 @@ internal sealed class HangarAndTuningUnit : ExtensionUnit
             "Aircraft marked with a star in the hangar.");
 
         ctx.AddHangarPage(new HangarPageEntry("aircraft", 10, AvIcon.Plane, MfdStrings.Hangar.PageAircraft, MfdStrings.Hangar.PageAircraftHelp, () => new HangarAircraftPage()));
-        ctx.AddHangarPage(new HangarPageEntry("weapons", 20, AvIcon.Rocket, MfdStrings.Hangar.PageWeapons, MfdStrings.Hangar.PageWeaponsHelp, () => new HangarWeaponsPage()));
-        ctx.AddHangarPage(new HangarPageEntry("livery", 30, AvIcon.Sticker, MfdStrings.Hangar.PageLivery, MfdStrings.Hangar.PageLiveryHelp, () => new HangarLiveryPage()));
-        ctx.AddHangarPage(new HangarPageEntry("tuning", 40, AvIcon.AdjustmentsHorizontal, MfdStrings.Hangar.PageTuning, MfdStrings.Hangar.PageTuningHelp, () => new HangarTuningPage()));
+        ctx.AddHangarPage(new HangarPageEntry("weapons", 20, AvIcon.Missile, MfdStrings.Hangar.PageWeapons, MfdStrings.Hangar.PageWeaponsHelp, () => new HangarWeaponsPage()));
+        ctx.AddHangarPage(new HangarPageEntry("livery", 30, AvIcon.Livery, MfdStrings.Hangar.PageLivery, MfdStrings.Hangar.PageLiveryHelp, () => new HangarLiveryPage()));
+        ctx.AddHangarPage(new HangarPageEntry("tuning", 40, AvIcon.Wrench, MfdStrings.Hangar.PageTuning, MfdStrings.Hangar.PageTuningHelp, () => new HangarTuningPage()));
         ctx.AddHangarPage(new HangarPageEntry("setups", 50, AvIcon.Bookmark, MfdStrings.Hangar.PageSetups, MfdStrings.Hangar.PageSetupsHelp, () => new HangarSetupsPage()));
         ctx.AddHangarPage(new HangarPageEntry("airfield", 60, AvIcon.Runway, MfdStrings.Hangar.PageAirfield, MfdStrings.Hangar.PageAirfieldHelp, () => new HangarAirfieldPage()));
 

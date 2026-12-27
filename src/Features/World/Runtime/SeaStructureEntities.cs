@@ -317,6 +317,13 @@ internal sealed class MultiHitPoint : MonoBehaviour
         return point != null ? point.Fraction : 0f;
     }
 
+    public void Restore(int index, float health)
+    {
+        model.Restore(index, health);
+        if (index >= 0 && index < parts.Count && parts[index] != null)
+            parts[index].hitPoints = health;
+    }
+
     private void Update()
     {
         if (model.Count == 0 || Time.time < next) return;

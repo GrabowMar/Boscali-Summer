@@ -16,8 +16,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 {
     private WeatherSettings settings;
-    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value && !ForeignMods.RainYielded;
-    private static bool SkyYielded => ForeignMods.SkyYielded;
+    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value;
     private float nextLocalSample;
     private bool DarkNightsEnabled => settings == null || settings.DarkNightsEnabled.Value;
     private WeatherNet network;
@@ -428,6 +427,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             WeatherKey fresh = NewFieldKey(missionTime,
                 WeatherClimate.RemapClass(climate, (byte)StateTable.FromConditions(baselineConditions), seed), seed, climate);
             if (climate != WeatherClimate.None) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed)));
+            if (!isManualOverride) fresh = fresh.WithStory(WeatherClimate.Story(WeatherClimate.Local));
             fieldKey = PlaceOpening(fresh);
             fieldReady = true;
             lastBroadcastTime = -999f;
@@ -441,7 +441,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
                 " m, T1 n/a, Tm n/a (slice 5), dynamic " + fieldKey.Dynamic + ", speed " +
                 fieldKey.SystemSpeed.ToString("0.0") + " m/s, map " + map +
                 (climate != WeatherClimate.None ? ", climate " + climate + " (" + WeatherClimate.Local.profile + "), sea level " +
-                    WeatherClimate.Local.seaLevelTempC.ToString("0") + " C, sets " + fieldKey.Sets : ""));
+                    WeatherClimate.Local.seaLevelTempC.ToString("0") + " C, sets " + fieldKey.Sets : "") +
+                (fieldKey.Story < WeatherStories.Count ? ", story " + WeatherStories.Name(fieldKey.Story) : ""));
         }
         else if (!server && pendingSync.TryTake(out WeatherSyncMessage held))
         {
@@ -466,6 +467,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
                 e != null ? e.timeOfDay : 0f, e != null ? e.weatherIntensity : 0f,
                 e != null ? e.cloudAltitude : 0f, e != null ? e.windSpeed : 0f, e != null ? e.windHeading : 0f);
         }
+        int own = WeatherClimate.Local?.seed ?? 0;
+        if (own > 0 && settings.SeedMode.Value != WeatherSeedMode.Fixed) return WeatherSeed.Resolve(WeatherSeedMode.Fixed, own, RollEntropy(), inputs);
         return WeatherSeed.Resolve(settings.SeedMode.Value, settings.FixedSeed.Value, RollEntropy(), inputs);
     }
 

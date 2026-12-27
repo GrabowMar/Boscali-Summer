@@ -39,15 +39,15 @@ namespace BoscaliSummer.Core.Ui
         private static AvIcon ModuleIcon(string id) => id switch
         {
             "aircraft" => AvIcon.Plane,
-            "cockpit" => AvIcon.Gauge,
+            "cockpit" => AvIcon.Joystick,
             "command" => AvIcon.Map2,
-            "mission" => AvIcon.Flag,
+            "mission" => AvIcon.Clipboard,
             "multiplayer" => AvIcon.UsersGroup,
-            "radio" => AvIcon.Radio,
+            "radio" => AvIcon.Headset,
             "support" => AvIcon.CallDown,
-            "theater" => AvIcon.Swords,
+            "theater" => AvIcon.Territory,
             "wing" => AvIcon.Formation,
-            "world" => AvIcon.CloudRain,
+            "world" => AvIcon.World,
             "fire-and-destruction" => AvIcon.Flame,
             "immersion" => AvIcon.Pilot,
             _ => AvIcon.Stack2

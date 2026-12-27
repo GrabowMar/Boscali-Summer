@@ -35,6 +35,7 @@ internal static class WeatherClimate
 
     public static byte Clean(byte id) => id < Count ? id : None;
     public static byte Id(ClimateProfile profile) => profile != null ? Clean(profile.id) : None;
+    public static byte Story(ClimateProfile profile) => WeatherStories.Find(profile?.story);
     public static bool Storms(byte id) => StormRows[Clean(id)];
 
     public static float StoryBias(byte id, int story)

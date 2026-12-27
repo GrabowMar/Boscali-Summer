@@ -345,7 +345,8 @@ internal static class MapGround
             GrassRenderer.GrassConfig[] blades = grass.config ?? Array.Empty<GrassRenderer.GrassConfig>();
             for (int i = 0; i < blades.Length; i++)
             {
-                blades[i].LushMultiplier *= density;
+                // Every shipped map draws its bushes from the second picture.
+                blades[i].LushMultiplier *= blades[i].MainTextureIndex > 0 ? density * Mathf.Max(0f, cover.bushes) : density;
                 if (cover.tints != null && i < cover.tints.Length) blades[i].BaseColor = MapCatalog.Rgb(cover.tints[i], blades[i].BaseColor);
                 if (tropical)
                 {

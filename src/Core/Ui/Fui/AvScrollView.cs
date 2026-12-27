@@ -42,8 +42,8 @@ public sealed class AvScrollView
 
     public void Restyle()
     {
-        track.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.32f);
-        thumb.color = AvStyleHost.FuiFill("scrollbar-thumb", AvTheme.Frame);
+        track.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.24f);
+        thumb.color = AvStyleHost.FuiFill("scrollbar-thumb", AvTheme.Frame).WithAlpha(0.72f);
     }
 
     private Scrollbar MakeScrollbar(RectTransform parent)
@@ -52,10 +52,10 @@ public sealed class AvScrollView
         var hit = bar.gameObject.AddComponent<Image>();
         hit.color = Color.clear;
         hit.raycastTarget = true;
-        track = Rail(bar, "Track", 2f, 7f);
+        track = Rail(bar, "Track", 1f, 8f);
         RectTransform area = AvLay.Child(bar, "Area"); AvLay.Fill(area);
         RectTransform handle = AvLay.Child(area, "Handle"); AvLay.Fill(handle);
-        thumb = Rail(handle, "Thumb", 4f, 6f);
+        thumb = Rail(handle, "Thumb", 3f, 7f);
         var sb = bar.gameObject.AddComponent<Scrollbar>();
         sb.direction = Scrollbar.Direction.BottomToTop;
         sb.handleRect = handle;
@@ -76,12 +76,64 @@ public sealed class AvScrollView
 
 public sealed class AvSmoothScroll : ScrollRect
 {
-    public const float Step = 56f;
+    public const float Step = 84f;
     private const float Sharpness = AvMotion.ScrollSharpness;
 
     private Vector2 target, written;
     private RectTransform glideContent;
     private bool gliding;
+    private static readonly Vector3[] scrollCorners = new Vector3[4];
+
+    public void ScrollToRect(RectTransform item, float padding = 16f)
+    {
+        if (!IsActive() || content == null || viewport == null || item == null) return;
+        item.GetWorldCorners(scrollCorners);
+        float topY = float.NegativeInfinity, botY = float.PositiveInfinity;
+        for (int i = 0; i < 4; i++)
+        {
+            float ly = viewport.InverseTransformPoint(scrollCorners[i]).y;
+            if (ly > topY) topY = ly;
+            if (ly < botY) botY = ly;
+        }
+        Rect vp = viewport.rect;
+        float delta = 0f;
+        if (topY > vp.yMax - padding) delta = -(topY - (vp.yMax - padding));
+        else if (botY < vp.yMin + padding) delta = (vp.yMin + padding) - botY;
+        if (Mathf.Abs(delta) < 0.5f) return;
+
+        float maxScroll = Mathf.Max(0f, content.rect.height - vp.height);
+        Vector2 cur = content.anchoredPosition;
+        Vector2 next = new Vector2(cur.x, Mathf.Clamp(cur.y + delta, 0f, maxScroll));
+        if (AvMotion.ReducedMotion)
+        {
+            StopMovement();
+            SetContentAnchoredPosition(next);
+            return;
+        }
+        target = next;
+        written = cur;
+        glideContent = content;
+        gliding = (target - cur).sqrMagnitude > 0.25f;
+    }
+
+    public void Nudge(float deltaPixels)
+    {
+        if (!IsActive() || content == null || viewport == null || Mathf.Abs(deltaPixels) < 0.1f) return;
+        float maxScroll = Mathf.Max(0f, content.rect.height - viewport.rect.height);
+        if (maxScroll <= 0.5f) return;
+        Vector2 cur = gliding && content == glideContent ? target : content.anchoredPosition;
+        Vector2 next = new Vector2(cur.x, Mathf.Clamp(cur.y + deltaPixels, 0f, maxScroll));
+        if (AvMotion.ReducedMotion)
+        {
+            StopMovement();
+            SetContentAnchoredPosition(next);
+            return;
+        }
+        target = next;
+        written = content.anchoredPosition;
+        glideContent = content;
+        gliding = (target - written).sqrMagnitude > 0.25f;
+    }
 
     public override void OnScroll(PointerEventData data)
     {

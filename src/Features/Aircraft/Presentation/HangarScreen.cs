@@ -34,8 +34,10 @@ internal sealed class HangarScreen
 
         public RailKey(RectTransform parent, HangarPageEntry entry) : base(parent, entry.Label)
         {
-            icon = AvIcons.Make(Rect, entry.Icon, 22f, Color.white);
+            icon = AvIcons.Make(Rect, entry.Icon, 21f, Color.white);
+            icon.raycastTarget = false;
             label = AvText.Make(Rect, "Label", AvTextRole.Label, entry.Label, TextAlignmentOptions.Center);
+            label.raycastTarget = false;
             AvText.Fit(label, false);
             AvTip.Set(Rect, entry.Help);
             Restyle();
@@ -46,8 +48,8 @@ internal sealed class HangarScreen
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            AvLay.Place(icon, 0f, 8f, slot.W, 26f);
-            AvLay.Place(label, 4f, 36f, slot.W - 8f, 18f);
+            AvLay.Place(icon, 0f, 10f, slot.W, 24f);
+            AvLay.Place(label, 4f, 38f, slot.W - 8f, 18f);
         }
 
         protected override void Ink(Color ink, Color dim)
@@ -69,18 +71,21 @@ internal sealed class HangarScreen
     private readonly HangarHeader header;
     private readonly HangarStations stations;
     private readonly HangarSortie sortie;
+    private readonly HangarFeed feed;
     private readonly RectTransform rail, panel;
-    private readonly Image railPlate, railDivider;
+    private readonly AvFrame railPlate;
+    private readonly Image railDivider, railEdge;
     private readonly AvControl back;
     private readonly AvTicker ticker;
     private readonly List<Page> pages = new();
     private readonly List<AvControl> controls = new();
     private readonly List<(CanvasGroup Group, Vector2 Home)> lifted = new();
+    private readonly AvFocusScope focusScope;
     private float effectivePanelWidth = PanelWidth;
     private Page open;
-    private CanvasGroup veil;
+    private CanvasGroup veil, panelFade;
     private bool veiled, veilBlocked;
-    private float veilAlpha;
+    private float veilAlpha, unfoldAlpha = 1f;
     private Vector2 area, corner;
 
     internal RectTransform Root => root;
@@ -89,9 +94,9 @@ internal sealed class HangarScreen
     internal float ActivePanelWidth => effectivePanelWidth;
     internal HangarStations Stations => stations;
 
-    // The free part of the screen, between the page and the sortie card.
+    // The free part of the screen, between the page and the right reserve (keeps framing identical across deck layouts).
     internal float FreeLeft => open != null ? PanelLeft + effectivePanelWidth : Edge + RailWidth;
-    internal float FreeRight => Width - Edge - HangarSortie.Width;
+    internal float FreeRight => Width - Edge - HangarSortie.RightReserve;
     // The aircraft stands higher than the card, so on a narrow screen it has the space above the card as well.
     internal float StageRight => Mathf.Max(FreeRight, Mathf.Min(Width, FreeLeft + 1000f));
 
@@ -114,11 +119,18 @@ internal sealed class HangarScreen
             header = new HangarHeader(this, model, menu, ticker);
             stations = new HangarStations(this, model, ticker);
             sortie = new HangarSortie(this, model, menu, ticker);
+            feed = new HangarFeed(this, ticker);
 
             rail = AvLay.Child(root, "Rail");
-            railPlate = AvLay.Solid(rail, "Plate", Color.clear);
+            railPlate = AvFrame.Add(rail, "Plate", default);
+            railPlate.Radius = 0f;
+            railPlate.Stroke = 1f;
+            railPlate.Shade = 0.045f;
+            railPlate.Bracket = 0f;
             AvLay.Fill(railPlate.rectTransform);
             railPlate.raycastTarget = true;
+            railEdge = AvLay.Solid(rail, "Edge", Color.clear);
+            railEdge.raycastTarget = false;
             foreach (HangarPageEntry entry in HangarPageRegistry.Pages)
             {
                 var page = new Page { Entry = entry, Key = new RailKey(rail, entry) };
@@ -131,6 +143,19 @@ internal sealed class HangarScreen
             back = Control(rail, new AvControl.Spec(MfdStrings.Hangar.Back, menu.ReturnToMap, AvButtonStyle.Danger));
             AvTip.Set(back.Rect, MfdStrings.Hangar.BackTip);
             panel = AvLay.Child(root, "Panel");
+            panelFade = panel.gameObject.AddComponent<CanvasGroup>();
+            focusScope = new AvFocusScope
+            {
+                Root = root,
+                Context = "hangar",
+                OnPrevPage = () => StepPage(-1),
+                OnNextPage = () => StepPage(1),
+                OnPrevSubTab = () => stations.StepStation(-1),
+                OnNextSubTab = () => stations.StepStation(1),
+                OnPrimaryAction = () => sortie.PressFly(),
+                OnCancel = HandleCancel,
+                OnOrbit = (dx, dy, dt) => stage.OrbitByStick(dx, dy, dt),
+            };
             Restyle();
             root.gameObject.SetActive(false);
         }
@@ -144,7 +169,13 @@ internal sealed class HangarScreen
 
     private void Restyle()
     {
-        railPlate.color = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert).WithAlpha(.96f);
+        float a = Mathf.Clamp(AvConsoleLook.Opacity, 0.35f, 0.98f);
+        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceSunken);
+        Color inert = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+        Color frame = AvStyleHost.FuiColor("frame", AvTheme.Frame);
+        railPlate.Paint(Color.Lerp(sunken, inert, 0.50f).WithAlpha(a), frame.WithAlpha(0.55f));
+        railPlate.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
+        railEdge.color = AvInk.Hairline.WithAlpha(.72f);
         railDivider.color = AvInk.Hairline.WithAlpha(.75f);
         foreach (AvControl control in controls) control.Restyle();
     }
@@ -165,7 +196,12 @@ internal sealed class HangarScreen
         AvLay.Fill(ground.rectTransform);
         ground.transform.SetAsFirstSibling();
         ground.raycastTarget = true;
-        void Paint() => ground.color = AvInk.Ground.WithAlpha(.8f);
+        void Paint()
+        {
+            float a = Mathf.Clamp(AvConsoleLook.Opacity * 0.94f, 0.35f, 0.97f);
+            Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceSunken);
+            ground.color = Color.Lerp(sunken, AvInk.Ground, 0.30f).WithAlpha(a);
+        }
         console.Ticker.Register(new AvRestyleHook(Paint));
         Paint();
     }
@@ -180,11 +216,13 @@ internal sealed class HangarScreen
             Fit();
             Veil(true);
             root.gameObject.SetActive(true);
+            AvFocusNav.PushScope(focusScope);
             if (open == null && lastPage != null) Open(lastPage);
             Refresh();
         }
         else
         {
+            AvFocusNav.PopScope(focusScope);
             CloseOpenPage();
             AvTip.Dismiss();
             AvInput.ReleaseKeyboardGuard();
@@ -251,6 +289,7 @@ internal sealed class HangarScreen
 
     internal void Dispose()
     {
+        AvFocusNav.PopScope(focusScope);
         CloseOpenPage();
         AvTip.Dismiss();
         AvInput.ReleaseKeyboardGuard();
@@ -275,20 +314,24 @@ internal sealed class HangarScreen
         corner = from;
         float scale = size.y / Height;
         Width = size.x / scale;
-        effectivePanelWidth = Mathf.Clamp(Width - PanelLeft - HangarSortie.Width - Edge * 3f, MinPanelWidth, PanelWidth);
+        effectivePanelWidth = Mathf.Clamp(Width - PanelLeft - HangarSortie.RightReserve - Edge * 3f, MinPanelWidth, PanelWidth);
         AvLay.Place(root, from.x, from.y, Width, Height);
         root.localScale = new Vector3(scale, scale, 1f);
 
         stage.Place(Width, Height);
         header.Place(Width);
         AvLay.Place(rail, Edge, Top, RailWidth, Bottom - Top);
+        AvLay.Place(railEdge.rectTransform, RailWidth - 1f, 0f, 1f, Bottom - Top);
         for (int i = 0; i < pages.Count; i++)
             pages[i].Key.Place(new AvSlot(4f, 4f + i * KeyPitch, RailWidth - 8f, KeyPitch - 4f));
         AvLay.Place(railDivider.rectTransform, 10f, Bottom - Top - 63f, RailWidth - 20f, 1f);
         AvLay.Place(back.Rect, 4f, Bottom - Top - 52f, RailWidth - 8f, 48f);
         AvLay.Place(panel, PanelLeft, Top, effectivePanelWidth, Bottom - Top);
-        sortie.Place();
-        stations.Place(PanelLeft + effectivePanelWidth + Edge, FreeRight - Edge);
+        float deckLeft = PanelLeft + effectivePanelWidth + Edge;
+        float deckRight = Width - Edge;
+        sortie.Place(deckLeft, deckRight);
+        stations.Place(deckLeft, deckRight, sortie.TopEdge - Edge);
+        feed.Place(FreeRight, Top, HangarSortie.RightReserve);
         if (open != null && Mathf.Abs(open.BuiltWidth - effectivePanelWidth) > 1f)
         {
             Page active = open;
@@ -302,13 +345,49 @@ internal sealed class HangarScreen
     internal void Tick()
     {
         if (Fit()) stage.StepBack(true);
+        if (panelFade != null && unfoldAlpha < 1f)
+        {
+            unfoldAlpha = AvMotion.ReducedMotion ? 1f : Mathf.MoveTowards(unfoldAlpha, 1f, Time.unscaledDeltaTime / 0.045f);
+            panelFade.alpha = unfoldAlpha;
+        }
         if (Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
+        else if (!IsTextInputFocused() && !IsNativeDialogOpen())
+        {
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            if (ctrl && Input.GetKeyDown(KeyCode.Z)) model.Act(model.Undo);
+            else if (ctrl && Input.GetKeyDown(KeyCode.Y)) model.Act(model.Redo);
+            else if (Input.GetKeyDown(KeyCode.LeftBracket)) stations.StepStation(-1);
+            else if (Input.GetKeyDown(KeyCode.RightBracket)) stations.StepStation(1);
+            AvFocusNav.Tick(focusScope);
+        }
+    }
+
+    private void StepPage(int delta)
+    {
+        if (pages.Count == 0) return;
+        int cur = open != null ? pages.IndexOf(open) : 0;
+        if (cur < 0) cur = 0;
+        int next = (cur + delta + pages.Count * 4) % pages.Count;
+        if (pages[next] != open) Toggle(pages[next]);
+    }
+
+    private void HandleCancel()
+    {
+        if (IsTextInputFocused() || IsNativeDialogOpen()) return;
+        AvTip.Dismiss();
+        if (header != null && header.ClosePopups()) return;
+        if (feed != null && feed.Expanded) { feed.Collapse(); return; }
+        if (open != null && open.View is HangarPage page && page.HandleEscape()) return;
+        if (open != null) { Toggle(open); return; }
+        menu.ReturnToMap();
     }
 
     private void HandleEscape()
     {
         if (MapTool.TypingUntilFrame >= Time.frameCount || IsTextInputFocused() || IsNativeDialogOpen()) return;
         AvTip.Dismiss();
+        if (header != null && header.ClosePopups()) return;
+        if (feed != null && feed.Expanded) { feed.Collapse(); return; }
         if (open != null && open.View is HangarPage page && page.HandleEscape()) return;
         if (open != null) Toggle(open);
     }
@@ -376,6 +455,11 @@ internal sealed class HangarScreen
             page.Console.Root.gameObject.SetActive(true);
             page.Key.Selected = true;
             open = page;
+            if (panelFade != null)
+            {
+                unfoldAlpha = AvMotion.ReducedMotion ? 1f : 0.65f;
+                panelFade.alpha = unfoldAlpha;
+            }
             page.View.Refresh();
         });
 
@@ -426,5 +510,5 @@ internal sealed class HangarScreen
     }
 
     // Where the game's message log goes: above the stations, beside the panel.
-    internal Vector3 LogCorner => root.TransformPoint(new Vector3(PanelLeft + effectivePanelWidth + Edge, -(stations.TopEdge - 10f)));
+    internal Vector3 LogCorner => root.TransformPoint(new Vector3(PanelLeft + effectivePanelWidth + Edge, -(stations.TopEdge - 16f)));
 }

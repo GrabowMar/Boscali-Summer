@@ -99,6 +99,10 @@ internal sealed class ClimateProfile
     public string profile = "";
     public byte id = 0;
     public float seaLevelTempC = 21f, diurnalC = 5f, hazeScale = 1f;
+    // A map's own weather: the story every mission on it opens in and AUTO returns to (empty: the seed picks one), and the seed
+    // that lays its bands out the same way at every launch (0: the player's SeedMode decides).
+    public string story = "";
+    public int seed = 0;
 }
 
 internal static class MapClimate

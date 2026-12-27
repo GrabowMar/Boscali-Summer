@@ -682,7 +682,7 @@ internal sealed class DroneMfdPanel : MfdPage
             radioArt = AvLay.Child(Rect, "Relay").gameObject.AddComponent<MfdPlateArt>();
             MfdPlates.Apply(radioArt, MfdPlate.Signals);
 
-            icon = AvIcons.Make(Rect, AvIcon.Plane, IconSize, Color.white);
+            icon = AvIcons.Make(Rect, AvIcon.Drone, IconSize, Color.white);
             headline = AvText.Make(Rect, "Headline", AvTextRole.Head, MfdStrings.Drones.NoDroneBays, TextAlignmentOptions.TopLeft, wrap: true);
             headline.raycastTarget = false;
             subline = AvText.Make(Rect, "Subline", AvTextRole.ProseSmall, MfdStrings.Drones.NoDroneBaysHint, TextAlignmentOptions.TopLeft, wrap: true);
@@ -705,7 +705,7 @@ internal sealed class DroneMfdPanel : MfdPage
             }
             else
             {
-                AvIcons.Set(icon, AvIcon.Plane, IconSize);
+                AvIcons.Set(icon, AvIcon.Drone, IconSize);
                 AvText.Set(headline, MfdStrings.Drones.NoDroneBays);
                 AvText.Set(subline, MfdStrings.Drones.NoDroneBaysHint);
             }

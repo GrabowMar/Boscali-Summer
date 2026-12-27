@@ -91,6 +91,68 @@ internal sealed partial class HangarConsole
         }
     }
 
+    internal void StepStation(int delta) => screen?.Stations.StepStation(delta);
+
+    internal bool TryGetStationPosition(WeaponSelector target, out int index, out int total)
+    {
+        index = 0;
+        total = 0;
+        if (target == null) return false;
+        foreach (WeaponSelector station in Stations())
+        {
+            total++;
+            if (station == target) index = total;
+        }
+        return index > 0 && total > 0;
+    }
+
+    internal int CountMatchingStations(WeaponSelector source, WeaponMount mount)
+    {
+        if (source == null || mount == null) return 0;
+        string key = StoreKey(mount);
+        int count = 0;
+        foreach (WeaponSelector other in Stations())
+        {
+            if (other == source || !other.dropdown.interactable || other.GetValue() == mount) continue;
+            if (FindStore(other, key) >= 0) count++;
+        }
+        return count;
+    }
+
+    internal void FitMatching(WeaponSelector source)
+    {
+        if (source == null) return;
+        WeaponMount mount = source.GetValue();
+        if (mount == null) return;
+        string key = StoreKey(mount);
+        HangarPreset next = Capture();
+        int changed = 0;
+        for (int i = 0; i < selector.weaponSelectors.Count && i < next.Stations.Length; i++)
+        {
+            WeaponSelector other = selector.weaponSelectors[i];
+            if (other == source || !Usable(other) || !other.dropdown.interactable || other.GetValue() == mount) continue;
+            if (FindStore(other, key) < 0) continue;
+            next.Stations[i] = key;
+            changed++;
+        }
+        if (changed == 0) return;
+        HangarPreset before = current;
+        if (!Apply(next)) return;
+        if (!current.Matches(before))
+        {
+            Push(undo, before);
+            redo.Clear();
+        }
+        Message(MfdStrings.Hangar.FittedAcrossStations(ShortName(mount), changed));
+    }
+
+    internal void ClearStation(WeaponSelector station)
+    {
+        if (station == null || !station.dropdown.interactable || station.GetValue() == null) return;
+        int empty = FindStore(station, "");
+        if (empty >= 0) Fit(station, empty);
+    }
+
     internal void StripAll()
     {
         HangarPreset bare = Capture();
@@ -130,7 +192,7 @@ internal sealed partial class HangarConsole
             info.bomb || info.glideBomb, rated.antiAir, rated.antiSurface);
     }
 
-    private static bool IsDecoy(WeaponInfo info) => info.weaponPrefab != null && info.weaponPrefab.TryGetComponent(out Missile missile) &&
+    internal static bool IsDecoy(WeaponInfo info) => info.weaponPrefab != null && info.weaponPrefab.TryGetComponent(out Missile missile) &&
         missile.definition != null && VanguardKeys.RoleOf(missile.definition.jsonKey) is VanguardRole.Decoy or VanguardRole.Screen;
 
     internal HangarStores StoresOf(HangarPreset setup)
@@ -329,7 +391,8 @@ internal sealed partial class HangarConsole
     internal void DragFuel(float level01)
     {
         Slider level = menu.fuelLevel;
-        float next = Mathf.Clamp(Mathf.Round(Mathf.Lerp(level.minValue, level.maxValue, level01) * 20f) / 20f, level.minValue, level.maxValue);
+        float t = Mathf.Round(Mathf.Clamp01(level01) * 1000f) / 1000f;
+        float next = Mathf.Clamp(Mathf.Round(Mathf.Lerp(level.minValue, level.maxValue, t) * 20f) / 20f, level.minValue, level.maxValue);
         if (Mathf.Approximately(next, level.value)) return;
         Fuel(next);
         selector.SaveDefaults();

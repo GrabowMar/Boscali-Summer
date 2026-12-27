@@ -42,6 +42,7 @@ internal sealed class HangarAirfieldPage : HangarPage
         private const float MapHeight = 340f, Hit = AirfieldLook.Reach * 2f;
         private readonly HangarAirfieldPage page;
         private readonly RectTransform frame;
+        private readonly AvFrame bezel;
         private readonly RawImage picture;
         private readonly AvVector ink;
         private readonly AirfieldMarks marks;
@@ -58,6 +59,12 @@ internal sealed class HangarAirfieldPage : HangarPage
             picture = MapPicture(frame, true);
             ink = AvVector.Create(frame, "Airfields", AirfieldMarks.Room);
             marks = new AirfieldMarks(ink.rectTransform);
+            bezel = AvFrame.Add(frame, "Bezel", default);
+            bezel.Fill = false;
+            bezel.Radius = 0f;
+            bezel.Stroke = 1f;
+            bezel.raycastTarget = false;
+            AvLay.Fill(bezel.rectTransform);
             name = AvText.Make(Rect, "Name", AvTextRole.Title);
             AvText.Fit(name, false);
             facts = AvText.Make(Rect, "Facts", AvTextRole.Prose);
@@ -133,7 +140,7 @@ internal sealed class HangarAirfieldPage : HangarPage
                 marks.Add(OnFrame(field.At), field.Name, field.Use, Side(field), pointed, field.Here, field.Own);
                 if (pointed || page.pointed == null && field.Here) named = i;
             }
-            marks.Layout(new Rect(0f, 0f, width, MapHeight), 1f);
+            marks.Layout(new Rect(8f, 8f, width - 16f, MapHeight - 16f), 1f);
             for (int i = 0; i < marks.Count && i < areas.Count; i++) PlaceArea(areas[i].rectTransform, marks.At(i), marks.NameBox(i));
             ink.Buffer.Clear();
             marks.Paint(ink.Buffer);
@@ -158,6 +165,8 @@ internal sealed class HangarAirfieldPage : HangarPage
 
         public override void Restyle()
         {
+            bezel.Paint(Color.clear, AvInk.Hairline.WithAlpha(.75f));
+            bezel.SetBracket(10f, AvInk.Select.WithAlpha(.70f));
             if (page.airfields.Count > 0) Lay();
         }
     }
@@ -247,8 +256,8 @@ internal sealed class HangarAirfieldPage : HangarPage
             base.Place(slot);
             float x = Frame + 22f, width = slot.W - x - 10f;
             float badgeW = Mathf.Clamp(AvText.Width(hereText) + 12f, 48f, 68f);
-            AvLay.Place(name, x, 6f, here ? Mathf.Max(40f, width - badgeW - 8f) : width, 22f);
-            AvLay.Place(hereBadge.rectTransform, slot.W - 10f - badgeW, 8f, badgeW, 18f);
+            AvLay.Place(name, x, 6f, here ? Mathf.Max(40f, width - badgeW - 10f) : width, 22f);
+            AvLay.Place(hereBadge.rectTransform, slot.W - 12f - badgeW, 6f, badgeW, 18f);
             AvLay.Place(status, x, 29f, width, 18f);
             AvLay.Place(facts, x, 48f, width, 18f);
         }

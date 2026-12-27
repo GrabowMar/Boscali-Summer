@@ -144,6 +144,89 @@ internal static class LocalizationStringsTests
                 $"Found {hits.Count} hardcoded user-facing UI literal(s) bypassing MfdStrings:\n  - " +
                 string.Join("\n  - ", hits.Take(50)));
         });
+
+        TestRunner.Run("Settings credits catalog entries are complete, non-empty, and TMP-glyph-safe", () =>
+        {
+            (string Group, MfdStrings.Credits.CreditEntry[] Entries)[] groups =
+            {
+                ("TeamAndThanks", MfdStrings.Credits.TeamAndThanks),
+                ("ContributedCode", MfdStrings.Credits.ContributedCode),
+                ("Inspirations", MfdStrings.Credits.Inspirations),
+                ("AssetsAndAudio", MfdStrings.Credits.AssetsAndAudio),
+            };
+
+            var issues = new List<string>();
+            var combined = new StringBuilder();
+
+            void CheckGlyphs(string label, string text)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    issues.Add($"{label} is null or whitespace");
+                    return;
+                }
+                foreach (char c in text)
+                {
+                    bool safe = (c >= 0x20 && c <= 0x7E) || c == '\n' || c == '\u00b7' || c == '\u2014' || c == '\u2026';
+                    if (!safe)
+                        issues.Add($"{label} contains unsupported TMP glyph U+{(int)c:X4} ('{c}')");
+                }
+                combined.AppendLine(text);
+            }
+
+            CheckGlyphs("BannerTitle", MfdStrings.Credits.BannerTitle);
+            CheckGlyphs("Intro", MfdStrings.Credits.Intro);
+            CheckGlyphs("SectionTeam", MfdStrings.Credits.SectionTeam);
+            CheckGlyphs("SectionCode", MfdStrings.Credits.SectionCode);
+            CheckGlyphs("SectionInspirations", MfdStrings.Credits.SectionInspirations);
+            CheckGlyphs("SectionAssets", MfdStrings.Credits.SectionAssets);
+            CheckGlyphs("SectionLicence", MfdStrings.Credits.SectionLicence);
+            CheckGlyphs("LicenceBody", MfdStrings.Credits.LicenceBody);
+            CheckGlyphs("DisclaimerBody", MfdStrings.Credits.DisclaimerBody);
+
+            foreach (var (group, entries) in groups)
+            {
+                if (entries == null || entries.Length == 0)
+                {
+                    issues.Add($"{group} is empty");
+                    continue;
+                }
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    MfdStrings.Credits.CreditEntry entry = entries[i];
+                    CheckGlyphs($"{group}[{i}].Name", entry.Name);
+                    CheckGlyphs($"{group}[{i}].Detail", entry.Detail);
+                    CheckGlyphs($"{group}[{i}].Tag", entry.Tag);
+                }
+            }
+
+            string allText = combined.ToString();
+            string[] requiredTokens =
+            {
+                "GrabowMar", "Gryphus", "Boscali Summer Discord", "qweaeqew", "nikkorap",
+                "KuanMi", "Hollow-TerrainSystem", "toadstorm", "VolumetricCloudsCS1", "brogli",
+                "mob-sakai", "SimonDarksideJ", "Shockfront", "BepInEx", "Crest", "Copernicus", "Poly Haven", "UIPlus",
+            };
+            foreach (string token in requiredTokens)
+            {
+                if (allText.IndexOf(token, StringComparison.Ordinal) < 0)
+                    issues.Add($"missing required credit token '{token}'");
+            }
+
+            string[] forbiddenTokens =
+            {
+                "Marcin Grabowski", "GTA VI", "KAR-inspired", "Courier-inspired",
+                "NoAtmoFX", "Kelly's Client Effects", "ShaderNightVision", "Expansion 2082",
+            };
+            foreach (string token in forbiddenTokens)
+            {
+                if (allText.IndexOf(token, StringComparison.Ordinal) >= 0)
+                    issues.Add($"forbidden credit token '{token}' still present");
+            }
+
+            TestRunner.Assert(issues.Count == 0,
+                "Credits catalog issues:\n  - " + string.Join("\n  - ", issues));
+        });
     }
 
     private static IEnumerable<Type> EnumerateTypes(Type root)

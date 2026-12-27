@@ -55,7 +55,6 @@ internal static class GroundDomainTests
             TestRunner.AssertNear(29000f, GroundSpecs.Mw9.MassKg, 1f, "MW-9 mass");
             TestRunner.AssertNear(52f, GroundSpecs.Mw9.RoadKph, 1e-3f, "MW-9 road speed");
             TestRunner.AssertNear(46f, GroundSpecs.Mw9.OffroadKph, 1e-3f, "MW-9 offroad speed");
-            TestRunner.AssertEqual(GroundSpecs.Mw9.JsonKey, ChristmasRules.MechKey, "North Pole workshop spawns MW-9 Zubr");
 
             // QP-4 Karakurt v3 agile spider robot contract checks
             TestRunner.AssertEqual("qp4", GroundSpecs.Qp4.Id, "QP-4 Id");

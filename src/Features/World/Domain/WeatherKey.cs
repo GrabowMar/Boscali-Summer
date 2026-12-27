@@ -71,7 +71,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
 {
     public const byte None = 255;
     public const float DefaultSystemSpeed = 27f;
-    public const int ClassCount = 7, StoryCount = WeatherStories.Count, SkyCount = 47;
+    public const int ClassCount = 7, StoryCount = WeatherStories.Count, SkyCount = SkyLibrary.Count;
     public const float EditorCloudAltitude = 1800f, OpeningBaseStep = 10f;
 
     private readonly uint tapeId;
@@ -129,6 +129,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
 
     public uint TapeId => tapeId;
     public uint LayoutSeed => Deterministic.Hash((int)Seed, LayoutSalt, 0x4C41, 0x5EED);
+    public float StorySeaWind => SkyPin < SkyCount || Story >= StoryCount ? 0f : WeatherStories.SeaWind(Story);
     public float DownwindHeading => Wrap(HeadingDeg + 180f);
 
     public double OffsetAt(double t) => Dynamic ? Offset + (double)SystemSpeed * (t - Epoch) : Offset;

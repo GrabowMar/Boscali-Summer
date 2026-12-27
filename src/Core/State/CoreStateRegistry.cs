@@ -34,6 +34,7 @@ internal static class CoreStateRegistry
         StateHub.Register(nameof(UnitControlState), UnitControlState.ResetForScene, UnitControlState.ClearBindings);
         StateHub.Register(nameof(OnFootState), OnFootState.ResetForScene, OnFootState.ClearBindings);
         StateHub.Register(nameof(DroneRailState), DroneRailState.ResetForScene, DroneRailState.ClearBindings);
+        StateHub.Register(nameof(ModularBaseState), ModularBaseState.ResetForScene, ModularBaseState.ClearBindings);
         StateHub.Register(nameof(NuclearCloudPlumes), NuclearCloudPlumes.Clear, NuclearCloudPlumes.Clear);
     }
 

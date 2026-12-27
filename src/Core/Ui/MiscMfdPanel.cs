@@ -14,7 +14,7 @@ internal sealed class MiscMfdPanel : MfdPage
         : base(MfdSlots.Misc, MfdStrings.Extras.Title, "BoscaliMisc.Screen", false, MfdMount.Host | MfdMount.Wrap | MfdMount.Plate)
     {
         ShortName = "MISC";
-        Rail = new MfdRailInfo(MfdStrings.Extras.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
+        Rail = new MfdRailInfo(MfdStrings.Extras.Misc, AvIcon.Modules, MfdRailGroup.Aux, 1);
     }
 
     public override bool Enabled => MiscTabRegistry.Tabs.Count > 0;

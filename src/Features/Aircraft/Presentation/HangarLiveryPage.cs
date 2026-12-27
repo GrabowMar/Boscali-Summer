@@ -45,19 +45,29 @@ internal sealed class HangarLiveryPage : HangarPage
     private sealed class Card : HangarCard
     {
         public readonly RawImage Picture;
-        private readonly Image plate;
-        private readonly AvFrame activeBadge;
-        private readonly TMP_Text name, note, tick, activeText;
+        private readonly AvFrame plate, footerBar, activeBadge;
+        private readonly TMP_Text name, note, activeText;
 
         public Card(RectTransform parent) : base(parent, "Livery")
         {
-            plate = AvLay.Solid(Rect, "Plate", Color.clear);
+            plate = AvFrame.Add(Rect, "Plate", default);
+            plate.Radius = 0f;
+            plate.Stroke = 1f;
+            plate.Shade = 0.04f;
+            plate.raycastTarget = false;
             var picture = new GameObject("Picture", typeof(RectTransform), typeof(CanvasRenderer));
             picture.transform.SetParent(Rect, false);
             Picture = picture.AddComponent<RawImage>();
             Picture.raycastTarget = false;
+            footerBar = AvFrame.Add(Rect, "FooterBar", default);
+            footerBar.Radius = 0f;
+            footerBar.Stroke = 0f;
+            footerBar.Bracket = 0f;
+            footerBar.raycastTarget = false;
             note = AvText.Make(Rect, "Note", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center);
+            note.raycastTarget = false;
             name = AvText.Make(Rect, "Name", AvTextRole.Label);
+            name.raycastTarget = false;
             name.richText = false;
             AvText.Fit(name, false);
             name.overflowMode = TextOverflowModes.Ellipsis;
@@ -68,7 +78,6 @@ internal sealed class HangarLiveryPage : HangarPage
             activeText = AvText.Make(activeBadge.rectTransform, "Label", AvTextRole.Micro, MfdStrings.Hangar.LiveryActiveBadge, TextAlignmentOptions.Center);
             AvText.Fit(activeText, false);
             AvLay.Fill(activeText.rectTransform);
-            tick = AvIcons.Make(Rect, AvIcon.Check, 16f, Color.white);
             Restyle();
         }
 
@@ -79,7 +88,6 @@ internal sealed class HangarLiveryPage : HangarPage
             AvTip.Set(Rect, livery);
             AvLay.Show(Picture, text == null);
             AvLay.Show(activeBadge.rectTransform, worn);
-            AvLay.Show(tick, worn);
             Selected = worn;
             Available = usable;
         }
@@ -89,22 +97,23 @@ internal sealed class HangarLiveryPage : HangarPage
             base.Place(slot);
             float height = slot.H - Caption - 6f, width = Mathf.Min(slot.W - 8f, height * PictureWidth / PictureHeight);
             AvLay.Place(plate.rectTransform, 4f, 4f, slot.W - 8f, height);
+            AvLay.Place(footerBar.rectTransform, 4f, slot.H - Caption - 2f, slot.W - 8f, Caption - 2f);
             AvLay.Place(Picture.rectTransform, (slot.W - width) * .5f, 4f, width, height);
             AvLay.Place(note, 4f, 4f, slot.W - 8f, height);
             float badgeW = Mathf.Clamp(AvText.Width(activeText) + 12f, 52f, 76f);
-            AvLay.Place(name, 12f, slot.H - Caption - 1f, Mathf.Max(40f, slot.W - 44f - badgeW), Caption);
-            AvLay.Place(activeBadge.rectTransform, slot.W - 28f - badgeW, slot.H - Caption + 4f, badgeW, 18f);
-            AvLay.Place(tick, slot.W - 24f, slot.H - Caption - 1f, 16f, Caption);
+            AvLay.Place(name, 12f, slot.H - Caption - 1f, Mathf.Max(40f, slot.W - 28f - badgeW), Caption);
+            AvLay.Place(activeBadge.rectTransform, slot.W - 12f - badgeW, slot.H - Caption + 4f, badgeW, 18f);
         }
 
         protected override void Ink(Color ink, Color dim)
         {
-            plate.color = AvInk.Inert;
+            plate.Paint(AvInk.Inert, Selected ? AvInk.Select.WithAlpha(.45f) : AvInk.Hairline.WithAlpha(.55f));
+            plate.SetBracket(8f, Selected ? AvInk.Select.WithAlpha(.75f) : AvInk.Frame.WithAlpha(.45f));
+            footerBar.Paint(Selected ? AvInk.Raised.WithAlpha(.82f) : AvInk.Ground.WithAlpha(.55f), Color.clear);
             name.color = ink;
             note.color = AvInk.Muted;
             activeBadge.Paint(AvInk.Select.WithAlpha(.16f), AvInk.Select.WithAlpha(.72f));
             activeText.color = AvInk.Select;
-            tick.color = AvInk.Select;
         }
     }
 
@@ -117,7 +126,7 @@ internal sealed class HangarLiveryPage : HangarPage
             pictured = null;
             Refresh();
         }));
-        title = Flow.Section(AvIcon.Sticker, MfdStrings.Hangar.Liveries);
+        title = Flow.Section(AvIcon.Livery, MfdStrings.Hangar.Liveries);
         empty = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
         empty.Set(MfdStrings.Hangar.LiveryEmpty);
         grid = Flow.Add(new HangarCards(Flow.Content, 2, CardHeight));

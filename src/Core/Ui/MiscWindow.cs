@@ -103,6 +103,8 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
         if (window != null) return;
         window = AvWindow.Build(transform, "misc-extras", MfdStrings.Extras.MiscExtras, WindowWidth, WindowHeight, SortingOrder);
         window.Closed += OnWindowClosed;
+        window.FocusScope.OnPrevPage = () => console?.StepPage(-1);
+        window.FocusScope.OnNextPage = () => console?.StepPage(1);
         // The embedded console already provides a live footer for the selected page.
         window.Footer.SetShown(false);
         consoleHost = AvLay.Child(window.Root, "MiscConsoleHost");

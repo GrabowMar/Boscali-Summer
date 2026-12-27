@@ -95,4 +95,39 @@ internal static class ShaderIds
     public static readonly int BoscaliBlurHalf = Shader.PropertyToID("_BoscaliBlurHalf");
     public static readonly int BoscaliBlurQuarter = Shader.PropertyToID("_BoscaliBlurQuarter");
     public static readonly int BoscaliBlurEighth = Shader.PropertyToID("_BoscaliBlurEighth");
+
+    // DLSS SR / NR / FG (KuanMi/UnityDLSSNR)
+    public static readonly int DlssInputColor = Shader.PropertyToID("_DlssInputColor");
+    public static readonly int DlssInputDepth = Shader.PropertyToID("_DlssInputDepth");
+    public static readonly int DlssInputMotion = Shader.PropertyToID("_DlssInputMotion");
+    public static readonly int DlssColorScaleBias = Shader.PropertyToID("_DlssColorScaleBias");
+    public static readonly int DlssDepthScaleBias = Shader.PropertyToID("_DlssDepthScaleBias");
+    public static readonly int DlssMotionScaleBias = Shader.PropertyToID("_DlssMotionScaleBias");
+    public static readonly int DlssCopySource = Shader.PropertyToID("_DlssCopySource");
+    public static readonly int DlssCopyScaleBias = Shader.PropertyToID("_DlssCopyScaleBias");
+    public static readonly int DlssSharpness = Shader.PropertyToID("_DlssSharpness");
+    public static readonly int DlssDebugMode = Shader.PropertyToID("_DlssDebugMode");
+    public static readonly int DlssDebugMotionScaleX = Shader.PropertyToID("_DlssDebugMotionScaleX");
+    public static readonly int DlssDebugMotionScaleY = Shader.PropertyToID("_DlssDebugMotionScaleY");
+    public static readonly int DlssDebugMotionRange = Shader.PropertyToID("_DlssDebugMotionRange");
+    public static readonly int DlssDebugDepthRange = Shader.PropertyToID("_DlssDebugDepthRange");
+
+    public static readonly int DlssNrInputColor = Shader.PropertyToID("_DlssNrInputColor");
+    public static readonly int DlssNrInputDepth = Shader.PropertyToID("_DlssNrInputDepth");
+    public static readonly int DlssNrInputMotion = Shader.PropertyToID("_DlssNrInputMotion");
+    public static readonly int DlssNrColorScaleBias = Shader.PropertyToID("_DlssNrColorScaleBias");
+    public static readonly int DlssNrDepthScaleBias = Shader.PropertyToID("_DlssNrDepthScaleBias");
+    public static readonly int DlssNrMotionScaleBias = Shader.PropertyToID("_DlssNrMotionScaleBias");
+
+    public static readonly int DlssFgInputDepth = Shader.PropertyToID("_DlssFgInputDepth");
+    public static readonly int DlssFgInputMotion = Shader.PropertyToID("_DlssFgInputMotion");
+    public static readonly int DlssFgDepthScaleBias = Shader.PropertyToID("_DlssFgDepthScaleBias");
+    public static readonly int DlssFgMotionScaleBias = Shader.PropertyToID("_DlssFgMotionScaleBias");
+    public static readonly int DlssFgDebugDepth = Shader.PropertyToID("_DlssFgDebugDepth");
+    public static readonly int DlssFgDebugMotion = Shader.PropertyToID("_DlssFgDebugMotion");
+    public static readonly int DlssFgDebugClipToPrevClip = Shader.PropertyToID("_DlssFgDebugClipToPrevClip");
+    public static readonly int DlssFgDebugSize = Shader.PropertyToID("_DlssFgDebugSize");
+    public static readonly int DlssFgDebugParams = Shader.PropertyToID("_DlssFgDebugParams");
+    public static readonly int DlssFgDebugMotionScale = Shader.PropertyToID("_DlssFgDebugMotionScale");
+    public static readonly int UrpScreenSize = Shader.PropertyToID("_ScreenSize");
 }

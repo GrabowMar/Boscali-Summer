@@ -18,22 +18,169 @@ internal sealed class HangarWeaponsPage : HangarPage
 {
     // In the order of HangarStore. They also stand in for a store without a picture.
     internal static readonly AvIcon[] KindIcons =
-        { AvIcon.Rocket, AvIcon.Target, AvIcon.Bomb, AvIcon.Burst, AvIcon.Crosshair, AvIcon.Antenna, AvIcon.Truck };
+        { AvIcon.Missile, AvIcon.Target, AvIcon.Bomb, AvIcon.Burst, AvIcon.Crosshair, AvIcon.Antenna, AvIcon.Truck };
 
     private readonly List<Row> rows = new();
     private readonly List<HangarCard>[] groups = new List<HangarCard>[HangarStoreRules.Labels.Length];
     private readonly HangarCards[] grids = new HangarCards[HangarStoreRules.Labels.Length];
     private readonly AvSection[] titles = new AvSection[HangarStoreRules.Labels.Length];
     private readonly List<HangarCard> bare = new(), missing = new();
+    private readonly HangarSearch storeSearch = new();
+    private readonly List<int> activeCategories = new(HangarStoreRules.Labels.Length + 1);
     private HangarCards bareGrid, missingGrid;
     private AvSection configuration, missingTitle;
     private AvSegmented rolesStrip, kitsStrip, podsStrip;
-    private AvButtons sides, cargo;
+    private AvField storeQuery;
+    private CategoryStrip categoryStrip;
+    private StationPager stationPager;
+    private AvButtons sides, cargo, fitAll;
     private readonly Vector3[] corners = new Vector3[4];
     private Inspector inspector;
-    private WeaponSelector station, sized;
+    private WeaponSelector station, sized, lastFilteredStation;
     private Row pointed;
-    private int used;
+    private int used, categoryFilter = -1;
+
+    private sealed class StationPager : AvPart
+    {
+        private readonly AvControl prev, next;
+        private readonly TMP_Text label;
+
+        public StationPager(RectTransform parent, Action<int> step)
+        {
+            Rect = AvLay.Child(parent, "StationPager");
+            prev = AvControl.Make(Rect, new AvControl.Spec("", () => step(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+            prev.SetGlyphSize(13f);
+            prev.Bracket = 0f;
+            AvTip.Set(prev.Rect, MfdStrings.Hangar.PrevStationTip);
+            label = AvText.Make(Rect, "PagerText", AvTextRole.DataStrong, "01/01", TextAlignmentOptions.Center);
+            label.raycastTarget = false;
+            AvText.Fit(label, false);
+            AvTip.Set(Rect, MfdStrings.Hangar.StationPagerTip);
+            next = AvControl.Make(Rect, new AvControl.Spec("", () => step(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
+            next.SetGlyphSize(13f);
+            next.Bracket = 0f;
+            AvTip.Set(next.Rect, MfdStrings.Hangar.NextStationTip);
+            Restyle();
+        }
+
+        public void Bind(int index, int total)
+        {
+            AvText.Set(label, MfdStrings.Hangar.StationPagerText(index, total));
+            SetShown(total > 1);
+        }
+
+        public override float Measure(float width) => 28f;
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            float btnW = 24f;
+            float btnH = Mathf.Min(26f, slot.H);
+            float btnY = (slot.H - btnH) * 0.5f;
+            AvLay.Place(prev.Rect, 0f, btnY, btnW, btnH);
+            AvLay.Place(label, btnW + 2f, 0f, Mathf.Max(20f, slot.W - btnW * 2f - 4f), slot.H);
+            AvLay.Place(next.Rect, slot.W - btnW, btnY, btnW, btnH);
+        }
+
+        public override void Restyle()
+        {
+            prev.Restyle();
+            next.Restyle();
+            label.color = AvInk.Dim;
+        }
+    }
+
+    private sealed class CategoryStrip : AvPart
+    {
+        private const float Gap = 4f, RowH = 24f;
+        private readonly AvControl[] buttons;
+        private readonly int[] codes;
+        private readonly Action<int> onPick;
+        private int count, selected = -1;
+        private float width;
+
+        public CategoryStrip(RectTransform parent, Action<int> onPick)
+        {
+            this.onPick = onPick;
+            Rect = AvLay.Child(parent, "CategoryFilter");
+            int max = HangarStoreRules.Labels.Length + 1;
+            buttons = new AvControl[max];
+            codes = new int[max];
+            for (int i = 0; i < max; i++)
+            {
+                int slot = i;
+                var btn = AvControl.Make(Rect, new AvControl.Spec("", () => this.onPick(codes[slot]), AvButtonStyle.Default), "seg-option");
+                btn.SingleLine();
+                btn.SetLabelRole(AvTextRole.Micro);
+                btn.SetLabelInsets(6f, 0f, 6f, 0f);
+                AvLay.Show(btn.Rect, false);
+                buttons[i] = btn;
+            }
+        }
+
+        public void SetCategories(List<int> cats, int current)
+        {
+            selected = current;
+            count = Mathf.Min(buttons.Length, cats.Count);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                bool on = i < count;
+                AvLay.Show(buttons[i].Rect, on);
+                if (!on) continue;
+                codes[i] = cats[i];
+                string text = cats[i] < 0 ? MfdStrings.Hangar.StoreFilterAll
+                    : cats[i] < MfdStrings.Hangar.StoreFilterShortLabels.Length ? MfdStrings.Hangar.StoreFilterShortLabels[cats[i]] : "";
+                buttons[i].Label = text;
+                buttons[i].Latched = cats[i] == selected;
+            }
+            if (width > 0f) LayoutRows(width);
+            Changed();
+        }
+
+        public override float Measure(float w)
+        {
+            if (count <= 1) return 0f;
+            int rows = ComputeRows(w);
+            return rows * RowH + (rows - 1) * Gap;
+        }
+
+        private int ComputeRows(float w)
+        {
+            float x = 0f;
+            int rows = 1;
+            for (int i = 0; i < count; i++)
+            {
+                float bw = Mathf.Clamp(buttons[i].PreferredWidth + 10f, 42f, Mathf.Max(42f, w));
+                if (x > 0f && x + bw > w + 0.1f) { rows++; x = 0f; }
+                x += bw + Gap;
+            }
+            return rows;
+        }
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            width = slot.W;
+            LayoutRows(width);
+        }
+
+        private void LayoutRows(float w)
+        {
+            float x = 0f, y = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float bw = Mathf.Clamp(buttons[i].PreferredWidth + 10f, 42f, Mathf.Max(42f, w));
+                if (x > 0f && x + bw > w + 0.1f) { x = 0f; y += RowH + Gap; }
+                AvLay.Place(buttons[i].Rect, x, y, bw, RowH);
+                x += bw + Gap;
+            }
+        }
+
+        public override void Restyle()
+        {
+            for (int i = 0; i < count; i++) buttons[i].Restyle();
+        }
+    }
 
     // ---- one store ----
 
@@ -43,7 +190,15 @@ internal sealed class HangarWeaponsPage : HangarPage
         public int Option;
         public string Problem;
         private readonly Image picture;
-        private readonly TMP_Text glyph, name, detail, price, tick;
+        private readonly AvFrame countBadge, tagBadge;
+        private readonly TMP_Text glyph, name, detail, countText, tagText, price, tick;
+        private string rawName = "", rawDetail = "", badgeTag = "", countStr = "";
+        private float width, lastLayoutWidth = -1f;
+        private WeaponMount lastMount;
+        private WeaponSelector lastStation;
+        private int lastOption = int.MinValue;
+        private bool lastFitted, hasBound;
+        private string lastProblem;
 
         public Row(RectTransform parent) : base(parent, "Store")
         {
@@ -52,10 +207,26 @@ internal sealed class HangarWeaponsPage : HangarPage
             glyph = AvIcons.Make(Rect, AvIcon.Eraser, 18f, Color.white);
             name = AvText.Make(Rect, "Name", AvTextRole.Head);
             AvText.Fit(name, false);
-            name.overflowMode = TextOverflowModes.Ellipsis;
             detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall);
             AvText.Fit(detail, false);
-            detail.overflowMode = TextOverflowModes.Ellipsis;
+            tagBadge = AvFrame.Add(Rect, "SeekerBadge", default);
+            tagBadge.Radius = 2f;
+            tagBadge.Stroke = 1f;
+            tagBadge.Bracket = 0f;
+            tagBadge.raycastTarget = false;
+            tagText = AvText.Make(tagBadge.rectTransform, "SeekerTag", AvTextRole.Micro, "", TextAlignmentOptions.Center);
+            tagText.raycastTarget = false;
+            AvText.Fit(tagText, false);
+            AvLay.Fill(tagText.rectTransform);
+            countBadge = AvFrame.Add(Rect, "CountBadge", default);
+            countBadge.Radius = 2f;
+            countBadge.Stroke = 1f;
+            countBadge.Bracket = 0f;
+            countBadge.raycastTarget = false;
+            countText = AvText.Make(countBadge.rectTransform, "CountTag", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+            countText.raycastTarget = false;
+            AvText.Fit(countText, false);
+            AvLay.Fill(countText.rectTransform);
             price = AvText.Make(Rect, "Price", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
             AvText.Fit(price, false);
             tick = AvIcons.Make(Rect, AvIcon.Check, 16f, Color.white);
@@ -64,39 +235,143 @@ internal sealed class HangarWeaponsPage : HangarPage
 
         public void Bind(WeaponMount mount, int option, WeaponSelector station, bool fitted, string problem)
         {
+            if (hasBound && mount == lastMount && option == lastOption && station == lastStation &&
+                fitted == lastFitted && problem == lastProblem && Mathf.Abs(width - lastLayoutWidth) <= 0.5f)
+                return;
+            hasBound = true;
+            lastMount = mount;
+            lastOption = option;
+            lastStation = station;
+            lastFitted = fitted;
+            lastProblem = problem;
             Mount = mount;
             Option = option;
             Problem = problem;
             HangarIcons.Show(picture, mount != null && mount.info != null ? mount.info.weaponIcon : null);
             AvIcons.Set(glyph, mount == null ? AvIcon.Eraser : KindIcons[(int)HangarConsole.KindOf(mount)], 18f);
             AvLay.Show(glyph, !picture.enabled);
-            string displayName = mount == null ? MfdStrings.Hangar.StationEmpty : HangarConsole.LongName(mount);
-            AvText.Set(name, displayName);
-            string count = HangarConsole.CountText(mount, station);
-            if (count.Length > 0 && mount.info.gun) count = MfdStrings.Hangar.RoundsCount(count);
-            string detailText = problem ?? (mount == null ? MfdStrings.Hangar.NothingOnStation :
+            rawName = mount == null ? MfdStrings.Hangar.StationEmpty : HangarConsole.LongName(mount);
+            countStr = mount == null ? "" : HangarConsole.CountText(mount, station);
+            badgeTag = mount == null ? "" : BadgeOf(mount);
+            string wt = mount == null ? "" : UnitConverter.WeightReading(mount.mass * station.hardpointSet.hardpoints.Count);
+            rawDetail = problem ?? (mount == null ? MfdStrings.Hangar.NothingOnStation :
                 HangarConsole.IsHold(mount) ? MfdStrings.Hangar.CargoRoomShort(UnitConverter.WeightReading(station.hardpointSet.massLimit)) :
-                count.Length > 0 ? MfdStrings.Hangar.CountAndWeight(count, UnitConverter.WeightReading(mount.mass * station.hardpointSet.hardpoints.Count))
-                    : UnitConverter.WeightReading(mount.mass * station.hardpointSet.hardpoints.Count));
-            AvText.Set(detail, detailText);
+                wt);
+            AvText.Set(name, rawName);
+            AvText.Set(detail, rawDetail);
+            AvText.Set(countText, countStr);
+            AvText.Set(tagText, badgeTag);
             float cost = mount == null || problem != null ? 0f : WeaponChecker.GetMountCost(mount, station.hardpointSet);
             AvText.Set(price, cost > 0f ? UnitConverter.ValueReading(cost) : "");
-            AvTip.Set(Rect, problem != null ? problem : displayName);
+            AvTip.Set(Rect, problem != null ? problem : rawName);
             AvLay.Show(tick, fitted);
             Available = problem == null && station.dropdown.interactable;
             Selected = fitted;
+            if (width > 0f) LayoutRow();
+            Restyle();
+        }
+
+        private static string BadgeOf(WeaponMount mount)
+        {
+            WeaponInfo info = mount.info;
+            HangarStore kind = HangarConsole.KindOf(mount);
+            string seeker = "";
+            if (info != null && info.weaponPrefab != null && info.weaponPrefab.TryGetComponent(out Missile missile))
+            {
+                MissileSeeker head = missile.GetComponent<MissileSeeker>();
+                if (head != null) seeker = head.GetSeekerType();
+            }
+            switch (kind)
+            {
+                case HangarStore.Nuclear: return "NUKE";
+                case HangarStore.Cargo: return "CGO";
+                case HangarStore.Gun: return "GUN";
+                case HangarStore.Pod:
+                    if (info != null && info.jammer) return "ECM";
+                    if (info != null && HangarConsole.IsDecoy(info)) return "DEC";
+                    return "POD";
+                case HangarStore.Bomb:
+                    string bTag = HangarCardFormat.SeekerBadge(seeker, false, false, false, false, false);
+                    return bTag is "LAS" or "GPS" or "SARH" or "ARH" or "IR" or "ARM" ? bTag : "BMB";
+                default:
+                    return HangarCardFormat.SeekerBadge(seeker, false, false, false, false, false);
+            }
         }
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float textW = Mathf.Max(40f, slot.W - 206f);
-            AvLay.Place(picture.rectTransform, 10f, 5f, 68f, slot.H - 10f);
-            AvLay.Place(glyph, 10f, 5f, 68f, slot.H - 10f);
-            AvLay.Place(name, 86f, 3f, textW, 22f);
-            AvLay.Place(detail, 86f, 23f, textW, 18f);
-            AvLay.Place(price, slot.W - 118f, 0f, 84f, slot.H);
-            AvLay.Place(tick, slot.W - 28f, 0f, 18f, slot.H);
+            width = slot.W;
+            LayoutRow();
+        }
+
+        private void LayoutRow()
+        {
+            lastLayoutWidth = width;
+            float h = Rect.rect.height > 0f ? Rect.rect.height : 46f;
+            if (width >= 320f)
+            {
+                AvLay.Place(picture.rectTransform, 10f, 5f, 68f, h - 10f);
+                AvLay.Place(glyph, 10f, 5f, 68f, h - 10f);
+                AvLay.Place(tick, width - 26f, 0f, 18f, h);
+                float priceW = price.text.Length > 0 ? Mathf.Clamp(AvText.Width(price) + 6f, 48f, 82f) : 0f;
+                float rightX = width - 30f - (priceW > 0f ? priceW + 6f : 0f);
+                if (priceW > 0f) AvLay.Place(price, width - 30f - priceW, 0f, priceW, h);
+                bool showCount = countStr.Length > 0;
+                float countW = showCount ? Mathf.Clamp(AvText.Width(countText) + 10f, 30f, 48f) : 0f;
+                AvLay.Show(countBadge.rectTransform, showCount);
+                if (showCount)
+                {
+                    rightX -= countW + 4f;
+                    AvLay.Place(countBadge.rectTransform, rightX + 4f, (h - 20f) * 0.5f, countW, 20f);
+                }
+                bool showTag = width >= 360f && badgeTag.Length > 0;
+                float tagW = showTag ? Mathf.Clamp(AvText.Width(tagText) + 10f, 34f, 48f) : 0f;
+                AvLay.Show(tagBadge.rectTransform, showTag);
+                if (showTag)
+                {
+                    rightX -= tagW + 4f;
+                    AvLay.Place(tagBadge.rectTransform, rightX + 4f, (h - 20f) * 0.5f, tagW, 20f);
+                }
+                float textW = Mathf.Max(40f, rightX - 88f);
+                AvLay.Place(name, 86f, 4f, textW, 22f);
+                AvLay.Place(detail, 86f, 24f, textW, 18f);
+                FitClip(name, rawName, textW);
+                FitClip(detail, rawDetail, textW);
+            }
+            else
+            {
+                // 2-column tactical weapon card (80px tall).
+                float nameW = Mathf.Max(40f, width - 32f);
+                AvLay.Place(name, 10f, 6f, nameW, 20f);
+                FitClip(name, rawName, nameW);
+                AvLay.Place(tick, width - 24f, 7f, 16f, 16f);
+
+                AvLay.Place(picture.rectTransform, 10f, 29f, 58f, 24f);
+                AvLay.Place(glyph, 10f, 29f, 24f, 24f);
+                float bx = 74f;
+                bool showTag = badgeTag.Length > 0;
+                AvLay.Show(tagBadge.rectTransform, showTag);
+                if (showTag)
+                {
+                    float tagW = Mathf.Clamp(AvText.Width(tagText) + 10f, 34f, 48f);
+                    AvLay.Place(tagBadge.rectTransform, bx, 32f, tagW, 18f);
+                    bx += tagW + 5f;
+                }
+                bool showCount = countStr.Length > 0;
+                AvLay.Show(countBadge.rectTransform, showCount);
+                if (showCount)
+                {
+                    float countW = Mathf.Clamp(AvText.Width(countText) + 10f, 30f, 48f);
+                    AvLay.Place(countBadge.rectTransform, bx, 32f, countW, 18f);
+                }
+
+                float priceW = price.text.Length > 0 ? Mathf.Clamp(AvText.Width(price) + 4f, 40f, 76f) : 0f;
+                if (priceW > 0f) AvLay.Place(price, width - 10f - priceW, 57f, priceW, 18f);
+                float detW = Mathf.Max(30f, width - 20f - (priceW > 0f ? priceW + 6f : 0f));
+                AvLay.Place(detail, 10f, 57f, detW, 18f);
+                FitClip(detail, rawDetail, detW);
+            }
         }
 
         protected override void Ink(Color ink, Color dim)
@@ -107,6 +382,13 @@ internal sealed class HangarWeaponsPage : HangarPage
             picture.color = Selected ? AvInk.Select : ink;
             glyph.color = Selected ? AvInk.Select : dim;
             tick.color = AvInk.Select;
+            bool nuclear = badgeTag == "NUKE";
+            Color tagInk = nuclear ? AvInk.State(AvState.Danger) : Selected ? AvInk.Select : AvInk.Dim;
+            tagBadge.Paint(tagInk.WithAlpha(0.12f), tagInk.WithAlpha(0.45f));
+            tagText.color = tagInk;
+            countBadge.Paint(Selected ? AvInk.Select.WithAlpha(0.18f) : AvInk.Raised.WithAlpha(0.55f),
+                Selected ? AvInk.Select.WithAlpha(0.65f) : AvInk.Hairline.WithAlpha(0.65f));
+            countText.color = Selected ? AvInk.Select : AvInk.Ink;
         }
     }
 
@@ -114,13 +396,15 @@ internal sealed class HangarWeaponsPage : HangarPage
 
     private sealed class Inspector : AvPart
     {
-        private const int Facts = 8, Columns = 3;
-        private const float FactsTop = 62f, FactPitch = 48f, Lowest = 158f, Tallest = 286f;
+        private const int Facts = 8;
+        private const float Pad = 8f, CellGap = 5f, FactsTop = 68f, FactPitch = 48f, Lowest = 164f, Tallest = 248f;
         private static readonly string[] Keys = MfdStrings.Hangar.StoreFactLabels;
         // The radar return, the weight, the price and the drag are better when smaller.
         private static readonly bool[] Smaller = { false, false, false, false, true, true, true, true };
+        private readonly AvFrame backdrop;
         private readonly Image picture, descRule;
         private readonly TMP_Text glyph, name, kind, text;
+        private readonly AvFrame[] cells = new AvFrame[Facts];
         private readonly TMP_Text[] keys = new TMP_Text[Facts], values = new TMP_Text[Facts], deltas = new TMP_Text[Facts];
         private readonly int[] better = new int[Facts];
         private readonly float[] mine = new float[Facts], theirs = new float[Facts];
@@ -129,6 +413,12 @@ internal sealed class HangarWeaponsPage : HangarPage
         public Inspector(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Inspector");
+            backdrop = AvFrame.Add(Rect, "Backdrop", default);
+            backdrop.Radius = 0f;
+            backdrop.Stroke = 1f;
+            backdrop.Shade = 0.05f;
+            backdrop.raycastTarget = false;
+            AvLay.Fill(backdrop.rectTransform);
             picture = AvLay.Solid(Rect, "Picture", Color.white);
             picture.preserveAspect = true;
             glyph = AvIcons.Make(Rect, AvIcon.Eraser, 30f, Color.white);
@@ -144,10 +434,18 @@ internal sealed class HangarWeaponsPage : HangarPage
             descRule.raycastTarget = false;
             for (int i = 0; i < Facts; i++)
             {
+                cells[i] = AvFrame.Add(Rect, "FactCell" + i, default);
+                cells[i].Radius = 0f;
+                cells[i].Stroke = 1f;
+                cells[i].Recessed = true;
+                cells[i].raycastTarget = false;
                 keys[i] = AvText.Make(Rect, Keys[i], AvTextRole.ProseSmall, Keys[i]);
+                keys[i].raycastTarget = false;
                 values[i] = AvText.Make(Rect, "Value", AvTextRole.DataStrong);
+                values[i].raycastTarget = false;
                 AvText.Fit(values[i], false);
                 deltas[i] = AvText.Make(Rect, "Delta", AvTextRole.DataSmall);
+                deltas[i].raycastTarget = false;
             }
             Restyle();
         }
@@ -158,18 +456,24 @@ internal sealed class HangarWeaponsPage : HangarPage
         public void Fit(List<Row> rows, int used, WeaponSelector station)
         {
             height = Lowest;
+            float inner = Mathf.Max(40f, width > 0f ? width - 2f * Pad : 468f);
             for (int i = 0; i < used; i++)
             {
                 if (rows[i].Mount == null) continue;
                 Read(rows[i].Mount, station, mine, out string seeker);
                 int facts = seeker.Length > 0 ? 1 : 0;
                 foreach (float value in mine) if (value > 0f) facts++;
-                height = Mathf.Max(height, TextTop(facts) + text.GetPreferredValues(Describe(rows[i].Mount, station), width, 0f).y + 4f);
+                height = Mathf.Max(height, TextTop(facts) + text.GetPreferredValues(Describe(rows[i].Mount, station), inner, 0f).y + Pad + 4f);
             }
             height = Mathf.Min(height, Tallest);
         }
 
-        private static float TextTop(int facts) => FactsTop + (facts + Columns - 1) / Columns * FactPitch + 10f;
+        private static int ColumnsFor(int facts) => facts >= 7 ? 4 : 3;
+        private static float TextTop(int facts)
+        {
+            int cols = ColumnsFor(facts);
+            return FactsTop + (facts + cols - 1) / cols * FactPitch + 12f;
+        }
 
         // Some cargo only repeats its name.
         private static string Describe(WeaponMount mount, WeaponSelector station)
@@ -183,10 +487,11 @@ internal sealed class HangarWeaponsPage : HangarPage
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            AvLay.Place(picture.rectTransform, 0f, 4f, 96f, 48f);
-            AvLay.Place(glyph, 0f, 4f, 96f, 48f);
-            AvLay.Place(name, 110f, 2f, slot.W - 110f, 28f);
-            AvLay.Place(kind, 110f, 30f, slot.W - 110f, 20f);
+            float inner = Mathf.Max(40f, slot.W - 2f * Pad);
+            AvLay.Place(picture.rectTransform, Pad, Pad + 4f, 96f, 48f);
+            AvLay.Place(glyph, Pad, Pad + 4f, 96f, 48f);
+            AvLay.Place(name, Pad + 106f, Pad + 2f, Mathf.Max(40f, inner - 106f), 28f);
+            AvLay.Place(kind, Pad + 106f, Pad + 30f, Mathf.Max(40f, inner - 106f), 20f);
             width = slot.W;
             PlaceFacts();
         }
@@ -194,21 +499,27 @@ internal sealed class HangarWeaponsPage : HangarPage
         // Facts that do not apply to a store leave no hole behind. The description gets the rest.
         private void PlaceFacts()
         {
-            float column = width / Columns;
+            float inner = Mathf.Max(40f, width - 2f * Pad);
+            int visibleFacts = 0;
+            for (int i = 0; i < Facts; i++) if (keys[i].gameObject.activeSelf) visibleFacts++;
+            int cols = ColumnsFor(visibleFacts);
+            float colW = AvFlowMath.ColumnWidth(inner, cols, CellGap);
             int cell = 0;
             for (int i = 0; i < Facts; i++)
             {
-                if (!keys[i].gameObject.activeSelf) continue;
-                float x = cell % Columns * column, y = FactsTop + cell++ / Columns * FactPitch;
-                AvLay.Place(keys[i], x, y, column - 6f, 16f);
-                AvLay.Place(values[i], x, y + 15f, column - 6f, 18f);
-                AvLay.Place(deltas[i], x, y + 32f, column - 6f, 15f);
+                if (!keys[i].gameObject.activeSelf) { AvLay.Show(cells[i].rectTransform, false); continue; }
+                AvLay.Show(cells[i].rectTransform, true);
+                float x = Pad + cell % cols * (colW + CellGap), y = FactsTop + cell++ / cols * FactPitch;
+                AvLay.Place(cells[i].rectTransform, x, y, colW, FactPitch - 4f);
+                AvLay.Place(keys[i], x + 7f, y + 2f, Mathf.Max(20f, colW - 14f), 15f);
+                AvLay.Place(values[i], x + 7f, y + 16f, Mathf.Max(20f, colW - 14f), 18f);
+                AvLay.Place(deltas[i], x + 7f, y + 31f, Mathf.Max(20f, colW - 14f), 13f);
             }
             float descY = TextTop(cell);
             bool hasDesc = !string.IsNullOrEmpty(text.text);
             AvLay.Show(descRule, hasDesc);
-            if (hasDesc) AvLay.Place(descRule.rectTransform, 0f, descY - 6f, width, 1f);
-            AvLay.Place(text, 0f, descY, width, height - descY);
+            if (hasDesc) AvLay.Place(descRule.rectTransform, Pad, descY - 6f, inner, 1f);
+            AvLay.Place(text, Pad, descY, inner, Mathf.Max(0f, height - descY - Pad));
         }
 
         public void Bind(WeaponMount mount, WeaponMount fitted, WeaponSelector station, string problem)
@@ -269,6 +580,9 @@ internal sealed class HangarWeaponsPage : HangarPage
 
         public override void Restyle()
         {
+            backdrop.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface).WithAlpha(Mathf.Clamp(AvConsoleLook.Opacity * 0.85f, 0.45f, 0.94f)), AvInk.Hairline.WithAlpha(0.65f));
+            backdrop.SetBracket(6f, AvInk.Select.WithAlpha(0.50f));
+            backdrop.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
             picture.color = name.color = AvInk.Ink;
             glyph.color = AvInk.Dim;
             kind.color = AvInk.Select;
@@ -276,6 +590,7 @@ internal sealed class HangarWeaponsPage : HangarPage
             descRule.color = AvInk.Hairline.WithAlpha(0.55f);
             for (int i = 0; i < Facts; i++)
             {
+                cells[i].Paint(AvInk.Ground.WithAlpha(0.42f), AvInk.Hairline.WithAlpha(0.50f));
                 keys[i].color = AvInk.Muted;
                 values[i].color = AvInk.Ink;
                 deltas[i].color = better[i] > 0 ? AvInk.State(AvState.Ready) : better[i] < 0 ? AvInk.State(AvState.Danger) : AvInk.Muted;
@@ -289,6 +604,8 @@ internal sealed class HangarWeaponsPage : HangarPage
     {
         inspector = new Inspector(Console.Root);
         Console.HeaderBand(inspector);
+        stationPager = new StationPager(Console.Root, delta => Model.StepStation(delta));
+        Console.HeaderRight(stationPager, 102f);
 
         // The aircraft that are more than a set of pylons. Their own pickers do the work.
         configuration = Flow.Section(AvIcon.Settings, MfdStrings.Hangar.Configuration);
@@ -307,18 +624,37 @@ internal sealed class HangarWeaponsPage : HangarPage
         foreach (AvSegmented strip in new[] { rolesStrip, kitsStrip, podsStrip })
             foreach (AvControl option in strip.Options) option.SetLabelInsets(4f, 0f, 4f, 0f);
 
+        storeQuery = Flow.Add(new AvField(Flow.Content, MfdStrings.Hangar.SearchStoresPlaceholder, 24, _ => { }, text => { storeSearch.Set(text); Refresh(); }, AvIcon.Search, true));
+        HangarAircraftPage.SetupTextField(storeQuery);
+        categoryStrip = Flow.Add(new CategoryStrip(Flow.Content, cat => { categoryFilter = cat; Refresh(); }));
+
         sides = Flow.Buttons(new AvControl.Spec(MfdStrings.Hangar.Sides, SwitchSides, AvButtonStyle.Default, AvIcon.Link));
+        fitAll = Flow.Buttons(new AvControl.Spec(MfdStrings.Hangar.FitMatchingStations, () => Model.Act(() => Model.FitMatching(station)), AvButtonStyle.Default, AvIcon.Copy));
+        AvTip.Set(fitAll.Controls[0].Rect, MfdStrings.Hangar.FitMatchingTip);
         cargo = Flow.Buttons(new AvControl.Spec(MfdStrings.Hangar.LoadCargo, LoadCargo, AvButtonStyle.Primary, AvIcon.Truck));
+        bool twoCol = Flow.Inner >= 400f;
+        int storeCols = twoCol ? 2 : 1;
+        float storeCardH = twoCol ? 80f : 46f;
         bareGrid = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
         for (int i = 0; i < grids.Length; i++)
         {
             groups[i] = new List<HangarCard>();
             titles[i] = Flow.Section(KindIcons[i], MfdStrings.Hangar.StoreCategoryLabel(i));
-            grids[i] = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
+            grids[i] = Flow.Add(new HangarCards(Flow.Content, storeCols, storeCardH));
         }
         missingTitle = Flow.Section(AvIcon.Lock, MfdStrings.Hangar.NotAvailableHere);
-        missingGrid = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
+        missingGrid = Flow.Add(new HangarCards(Flow.Content, storeCols, storeCardH));
         missingTitle.SetCollapsible(true, _ => missingGrid.SetShown(missing.Count > 0 && !missingTitle.Collapsed));
+    }
+
+    public override bool HandleEscape()
+    {
+        if (string.IsNullOrEmpty(storeQuery.Text) && categoryFilter < 0) return false;
+        storeQuery.Text = "";
+        storeSearch.Set("");
+        categoryFilter = -1;
+        Refresh();
+        return true;
     }
 
     private static string PodName(Ch56PodSpec pod)
@@ -335,7 +671,16 @@ internal sealed class HangarWeaponsPage : HangarPage
     public override void Refresh()
     {
         station = Model.Station;
+        if (station != lastFilteredStation)
+        {
+            lastFilteredStation = station;
+            storeQuery.Text = "";
+            storeSearch.Set("");
+            categoryFilter = -1;
+        }
         pointed = null;
+        if (Model.TryGetStationPosition(station, out int stIdx, out int stTotal)) stationPager.Bind(stIdx, stTotal);
+        else stationPager.SetShown(false);
         bool groza = Model.Groza != null, condor = Pods != null;
         configuration.SetShown(groza || condor);
         rolesStrip.SetShown(groza);
@@ -380,19 +725,47 @@ internal sealed class HangarWeaponsPage : HangarPage
         sides.SetShown(paired);
         // Only while it shows: a hidden button does not move its icon beside a new word.
         if (paired) sides.Controls[0].Label = station.forceSymmetry ? MfdStrings.Hangar.ArmSidesSeparately : MfdStrings.Hangar.SameOnBothSides;
+        bool canFitAll = fitted != null && Model.CountMatchingStations(station, fitted) > 0;
+        fitAll.SetShown(canFitAll);
         cargo.SetShown(station.cargoButton != null && station.cargoButton.gameObject.activeSelf);
+
+        bool showFilters = station.dropdownOptions.Count >= 6;
+        storeQuery.SetShown(showFilters);
+        activeCategories.Clear();
+        activeCategories.Add(-1);
+        int presentMask = 0;
+        for (int i = 0; i < station.dropdownOptions.Count; i++)
+        {
+            WeaponMount optMount = station.dropdownOptions[i].Item2;
+            if (optMount != null) presentMask |= 1 << (int)HangarConsole.KindOf(optMount);
+        }
+        for (int c = 0; c < HangarStoreRules.Labels.Length; c++)
+            if ((presentMask & (1 << c)) != 0) activeCategories.Add(c);
+        bool showCats = showFilters && activeCategories.Count > 2;
+        categoryStrip.SetShown(showCats);
+        if (showCats) categoryStrip.SetCategories(activeCategories, categoryFilter);
 
         for (int i = 0; i < station.dropdownOptions.Count; i++)
         {
             WeaponMount mount = station.dropdownOptions[i].Item2;
-            Row row = Take(mount, i, mount == fitted, null);
-            if (mount == null) bare.Add(row);
-            else groups[(int)HangarConsole.KindOf(mount)].Add(row);
+            if (mount != null)
+            {
+                int kind = (int)HangarConsole.KindOf(mount);
+                if (categoryFilter >= 0 && kind != categoryFilter) continue;
+                if (!storeSearch.Matches(HangarConsole.ShortName(mount), HangarConsole.LongName(mount))) continue;
+                groups[kind].Add(Take(mount, i, mount == fitted, null));
+            }
+            else if (categoryFilter < 0 && string.IsNullOrWhiteSpace(storeQuery.Text))
+            {
+                bare.Add(Take(null, i, fitted == null, null));
+            }
         }
         Player player = Menu.localPlayer;
         foreach (WeaponMount mount in station.hardpointSet.weaponOptions)
         {
             if (mount == null || station.dropdownOptions.Exists(option => option.Item2 == mount)) continue;
+            if (categoryFilter >= 0 && (int)HangarConsole.KindOf(mount) != categoryFilter) continue;
+            if (!storeSearch.Matches(HangarConsole.ShortName(mount), HangarConsole.LongName(mount))) continue;
             string why = WhyNot(mount, player);
             if (why != null) missing.Add(Take(mount, -1, false, why));
         }

@@ -138,12 +138,6 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
 
     public void Tick(float dt)
     {
-        if (ForeignMods.NvgYielded)
-        {
-            overlay.Release();
-            Release();
-            return;
-        }
         NvgLook look = settings != null ? settings.NightVisionLook.Value : NvgLook.Vanilla;
         bool goggles = GameAccess.TryGetNightVisionState(out _, out bool on) && on;
 

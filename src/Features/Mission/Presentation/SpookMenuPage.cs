@@ -42,11 +42,6 @@ internal static class SpookMenuPage
         {
             Boss = SpookBoss.Gigafly, FileLabel = MfdStrings.Extras.GigaflyFile, Name = "GIGAFLY", Icon = AvIcon.Plane, Out = "BUZZING", Idle = "GROUNDED",
             AccentState = AvState.Ready, MultiplayerOk = false
-        },
-        new Theme
-        {
-            Boss = SpookBoss.Christmas, FileLabel = MfdStrings.Extras.SantaFile, Name = ChristmasRules.Title, Icon = AvIcon.Star, Out = "ON THE LOOSE", Idle = "ASLEEP",
-            AccentState = AvState.Danger, MultiplayerOk = false
         }
     };
 
@@ -190,7 +185,6 @@ internal static class SpookMenuPage
         bool ok = boss == SpookBoss.Kaiju ? KaijuDirector.TryReadHud(out string title, out string detail, out _, out _)
             : boss == SpookBoss.HellsArmy ? HellGate.TryReadHud(out title, out detail, out _, out _)
             : boss == SpookBoss.FallenAce ? FallenAce.TryReadHud(out title, out detail, out _, out _)
-            : boss == SpookBoss.Christmas ? ChristmasBoss.TryReadHud(out title, out detail, out _, out _)
             : GigaflyBoss.TryReadHud(out title, out detail, out _, out _);
         if (!ok) return null;
         return !string.IsNullOrEmpty(detail) ? detail : title;
@@ -198,8 +192,7 @@ internal static class SpookMenuPage
 
     private static Texture2D Dossier(SpookBoss boss)
     {
-        string file = boss == SpookBoss.Kaiju ? "kaiju" : boss == SpookBoss.FallenAce ? "ace" : boss == SpookBoss.Gigafly ? "gigafly"
-            : boss == SpookBoss.Christmas ? "santa" : "hell";
+        string file = boss == SpookBoss.Kaiju ? "kaiju" : boss == SpookBoss.FallenAce ? "ace" : boss == SpookBoss.Gigafly ? "gigafly" : "hell";
         Texture2D texture = AssetStore.Texture("BoscaliSummer.Spooktober.Dossiers." + file + ".png",
             mipChain: true, linear: false, maxBytes: 16 << 20);
         if (texture != null) texture.filterMode = FilterMode.Trilinear;

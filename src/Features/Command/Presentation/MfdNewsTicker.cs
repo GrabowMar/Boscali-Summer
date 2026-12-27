@@ -27,6 +27,7 @@ internal static class MfdNewsTicker
     private static AvFrame backing;
     private static Image badgeDivider;
     private static RectTransform viewport;
+    private static AvEdgeFade leftFade, rightFade;
     private static RectTransform contentA;
     private static RectTransform contentB;
     private static TMP_Text labelA;
@@ -203,6 +204,7 @@ internal static class MfdNewsTicker
         backing = null;
         badgeDivider = null;
         viewport = null;
+        leftFade = rightFade = null;
         contentA = null;
         contentB = null;
         labelA = null;
@@ -285,8 +287,9 @@ internal static class MfdNewsTicker
 
         backing = AvFrame.Add(chrome, "Backing", default);
         backing.Radius = 0f;
-        backing.Stroke = 0f;
-        backing.Bracket = 0f;
+        backing.Stroke = 1f;
+        backing.Bracket = 6f;
+        backing.Shade = 0.04f;
         backing.Shadow = 0f;
         backing.raycastTarget = true;
         AvLay.Fill(backing.rectTransform);
@@ -325,12 +328,14 @@ internal static class MfdNewsTicker
         MfdChromeLay.Place(alertRail.rectTransform, new Rect(badgeWidth + 8f, -(size.y - 2f), Mathf.Max(0f, size.x - badgeWidth - 12f), 2f));
 
         float viewportX = badgeWidth + 10f;
-        float viewportWidth = Mathf.Max(0f, size.x - viewportX - 12f);
+        float viewportWidth = Mathf.Max(0f, size.x - viewportX - 14f);
 
         var viewportGo = new GameObject(ViewportName, typeof(RectTransform), typeof(Image), typeof(RectMask2D));
         viewport = viewportGo.GetComponent<RectTransform>();
         viewport.SetParent(root, worldPositionStays: false);
         MfdChromeLay.Place(viewport, new Rect(viewportX, 0f, viewportWidth, size.y));
+        // Isolate 60-144 Hz scrolling text onto its own sub-canvas so marquee motion never dirties static MFD siblings.
+        AvLay.Nest(viewport, false);
 
         Image viewImg = viewportGo.GetComponent<Image>();
         viewImg.color = Color.clear;
@@ -366,6 +371,11 @@ internal static class MfdNewsTicker
         labelB.overflowMode = TextOverflowModes.Overflow;
         FadeAtClip(labelB);
 
+        leftFade = AvEdgeFade.Add(viewport, "FadeLeft", AvFadeEdge.Left);
+        MfdChromeLay.Place(leftFade.rectTransform, new Rect(0f, 0f, 26f, size.y));
+        rightFade = AvEdgeFade.Add(viewport, "FadeRight", AvFadeEdge.Right);
+        MfdChromeLay.Place(rightFade.rectTransform, new Rect(Mathf.Max(0f, viewportWidth - 26f), 0f, 26f, size.y));
+
         Restyle();
         xOffset = 0f;
         lastWrittenX = float.NaN;
@@ -376,7 +386,15 @@ internal static class MfdNewsTicker
     private static void Restyle()
     {
         lastStyleGen = AvStyleHost.FuiGeneration;
-        if (backing != null) MfdChromeLay.PaintSurface(backing);
+        if (backing != null)
+        {
+            MfdChromeLay.PaintSurface(backing);
+            backing.SetBracket(6f, AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.42f));
+            backing.SetTopSpecular(AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(0.07f));
+        }
+        Color fadeBg = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+        if (leftFade != null) leftFade.Paint(fadeBg);
+        if (rightFade != null) rightFade.Paint(fadeBg);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);

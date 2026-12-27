@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Effects.Dlss;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -35,8 +36,8 @@ internal sealed partial class SettingsMfdPanel
         ("TERRAIN", AvIcon.Eye),
         ("FLIGHT AIDS", AvIcon.FlightPath),
         ("COMMS", AvIcon.Message2),
-        ("CONTROLLER", AvIcon.AdjustmentsHorizontal),
-        ("COCKPIT MENU", AvIcon.Target),
+        ("CONTROLLER", AvIcon.Gamepad),
+        ("COCKPIT MENU", AvIcon.Dpad),
         ("COLOUR GRADE", AvIcon.AdjustmentsHorizontal),
         ("IMMERSION", AvIcon.Pilot),
         ("COCKPIT MOTION", AvIcon.Activity),
@@ -59,6 +60,7 @@ internal sealed partial class SettingsMfdPanel
         ("OTHER MODS", AvIcon.Link),
         ("MAP GRID", AvIcon.Map2),
         ("RENDERING", AvIcon.Activity),
+        ("DLSS & UPSCALING", AvIcon.Bolt),
         ("WORLD", AvIcon.World),
     };
 
@@ -669,10 +671,83 @@ internal sealed partial class SettingsMfdPanel
             List<AvPart> sectionParts = collapsible ? new List<AvPart>(4) : null;
             int itemCount = 0;
 
+            if (string.Equals(section, "DLSS & UPSCALING", StringComparison.OrdinalIgnoreCase))
+            {
+                var dlssNote = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall));
+                sectionParts?.Add(dlssNote);
+                string lastDlssText = null;
+                int lastDlssCode = -1;
+                void RefreshDlssNote()
+                {
+                    string txt = DlssService.BuildStatusSummary(out int code);
+                    if (txt == lastDlssText && code == lastDlssCode) return;
+                    lastDlssText = txt;
+                    lastDlssCode = code;
+                    AvState st = code == 1 ? AvState.Ready : code == 2 ? AvState.Caution : AvState.Info;
+                    dlssNote.Set(txt, st);
+                }
+                RefreshDlssNote();
+                flow.Ticker.Add(page, AvTickRate.Slow, RefreshDlssNote);
+            }
+
             SetToggleGrid toggles = null;
+            List<(ClientSetting Row, AvPart Part)> toggleItems = null;
             SetRingRow dials = null;
+            List<(ClientSetting Row, AvPart Part)> dialItems = null;
             string activeRingGroup = null;
             bool inDials = false;
+
+            void RegisterContainerVisibility(AvPart container, List<(ClientSetting Row, AvPart Part)> items)
+            {
+                if (container == null || items == null) return;
+                bool hasDynamic = false;
+                for (int i = 0; i < items.Count; i++)
+                    if (items[i].Row.Visible != null) { hasDynamic = true; break; }
+                if (!hasDynamic) return;
+
+                bool init = false;
+                bool lastAny = true;
+                bool[] lastItemShown = new bool[items.Count];
+                void SyncVisibility()
+                {
+                    bool any = false;
+                    bool changed = false;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        Func<bool> pred = items[i].Row.Visible;
+                        bool shown = pred == null || pred();
+                        if (shown) any = true;
+                        if (!init || shown != lastItemShown[i])
+                        {
+                            lastItemShown[i] = shown;
+                            items[i].Part.SetShown(shown);
+                            changed = true;
+                        }
+                    }
+                    if (!init || any != lastAny)
+                    {
+                        lastAny = any;
+                        container.SetShown(any);
+                        changed = true;
+                    }
+                    if (changed && init)
+                        flow.RequestRelayout();
+                    init = true;
+                }
+                SyncVisibility();
+                flow.Ticker.Add(page, AvTickRate.Slow, SyncVisibility);
+            }
+
+            void FlushOpenContainers()
+            {
+                RegisterContainerVisibility(toggles, toggleItems);
+                toggles = null;
+                toggleItems = null;
+                RegisterContainerVisibility(dials, dialItems);
+                dials = null;
+                dialItems = null;
+                inDials = false;
+            }
 
             for (int rIdx = 0; rIdx < rows.Count; rIdx++)
             {
@@ -683,34 +758,52 @@ internal sealed partial class SettingsMfdPanel
 
                 if (row is ClientSettingToggle t)
                 {
-                    inDials = false;
-                    dials = null;
+                    if (inDials)
+                    {
+                        RegisterContainerVisibility(dials, dialItems);
+                        dials = null;
+                        dialItems = null;
+                        inDials = false;
+                    }
                     if (toggles == null)
                     {
                         toggles = flow.Add(new SetToggleGrid(flow.Content));
+                        toggleItems = new List<(ClientSetting, AvPart)>(4);
                         sectionParts?.Add(toggles);
                     }
-                    ToggleCell(flow, page, t.Label, t.Help, () => t.Value, v => { t.Set(v); }, () => t.Available, () => t.Reason, toggles);
+                    SetToggleBar bar = ToggleCell(flow, page, t.Label, t.Help, () => t.Value, v => { t.Set(v); }, () => t.Available, () => t.Reason, toggles);
+                    toggleItems.Add((t, bar));
                 }
                 else if (row is ClientSettingLevel l)
                 {
-                    toggles = null;
+                    if (toggles != null)
+                    {
+                        RegisterContainerVisibility(toggles, toggleItems);
+                        toggles = null;
+                        toggleItems = null;
+                    }
                     if (!inDials || (l.RingGroup != null && l.RingGroup != activeRingGroup))
                     {
+                        if (dials != null)
+                        {
+                            RegisterContainerVisibility(dials, dialItems);
+                            dials = null;
+                            dialItems = null;
+                        }
                         dials = flow.Add(new SetRingRow(flow.Content));
+                        dialItems = new List<(ClientSetting, AvPart)>(4);
                         sectionParts?.Add(dials);
                         inDials = true;
                         activeRingGroup = l.RingGroup;
                     }
-                    Ring(flow, dials, page, l.Label, () => l.Text, () => l.Level01,
+                    SetSliderRow slider = Ring(flow, dials, page, l.Label, () => l.Text, () => l.Level01,
                         norm => l.SetNormalized(norm), d => l.Nudge(d),
                         l.Help, () => l.Available, () => l.Reason);
+                    dialItems.Add((l, slider));
                 }
                 else if (row is ClientSettingChoice ch)
                 {
-                    toggles = null;
-                    inDials = false;
-                    dials = null;
+                    FlushOpenContainers();
                     AvSegmented seg = flow.Add(new AvSegmented(flow.Content, ch.Label, ch.Names,
                         () => Mathf.Clamp(ch.Index, 0, ch.Names.Length - 1), i =>
                         {
@@ -720,10 +813,25 @@ internal sealed partial class SettingsMfdPanel
                             Changed();
                         }));
                     sectionParts?.Add(seg);
-                    bool choiceInit = false, lastChoiceAvail = false;
+                    bool choiceInit = false, lastChoiceAvail = false, lastChoiceShown = true;
                     string lastChoiceTip = null;
                     void RefreshChoice()
                     {
+                        bool shown = ch.Visible == null || ch.Visible();
+                        bool visChanged = choiceInit && shown != lastChoiceShown;
+                        if (!choiceInit || shown != lastChoiceShown)
+                        {
+                            lastChoiceShown = shown;
+                            seg.SetShown(shown);
+                        }
+                        if (visChanged) flow.RequestRelayout();
+
+                        if (!shown)
+                        {
+                            choiceInit = true;
+                            return;
+                        }
+
                         seg.Refresh();
                         bool avail = ch.Available;
                         if (!choiceInit || avail != lastChoiceAvail || !avail)
@@ -744,6 +852,8 @@ internal sealed partial class SettingsMfdPanel
                     flow.Ticker.Add(page, AvTickRate.Slow, RefreshChoice);
                 }
             }
+
+            FlushOpenContainers();
 
             if (collapsible && sectionParts != null && sectionParts.Count > 0)
             {

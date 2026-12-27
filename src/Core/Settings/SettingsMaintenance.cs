@@ -37,7 +37,6 @@ internal static class SettingsMaintenance
     {
         new ConfigDefinition("Spooktober", "Progress"),
         new ConfigDefinition("Spooktober", "GigaflyBeaten"),
-        new ConfigDefinition("Spooktober", "ChristmasWon"),
         new ConfigDefinition("Command", "TargetPresets"),
         new ConfigDefinition("Command", "TargetPresetSlots"),
         new ConfigDefinition("Loadout", "SavedTemplates"),

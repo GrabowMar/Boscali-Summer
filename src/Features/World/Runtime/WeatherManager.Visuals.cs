@@ -36,15 +36,15 @@ internal sealed partial class WeatherManager
                 localRainIntensity = Mathf.Clamp01(localWeather.RainRate / 20f);
             }
         }
-        float atmosHaze = liveWeather && !SkyYielded ? settings.AtmosphericHaze.Value : 0f;
+        float atmosHaze = liveWeather ? settings.AtmosphericHaze.Value : 0f;
         Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
 
         if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }
         else { environmentSnapshot = default; WeatherState.StormFlash = Vector4.zero; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }
         if (!Application.isBatchMode && IsEnabled) heatHaze.Update(Time.unscaledTime);
         else heatHaze.Restore();
-        sunShafts.Tick(LevelInfo.i, renderView, liveWeather && settings.SunShaftsEnabled.Value && !SkyYielded, viewTransmission, atmosHaze);
-        bool wantClouds = liveWeather && !SkyYielded;
+        sunShafts.Tick(LevelInfo.i, renderView, liveWeather && settings.SunShaftsEnabled.Value, viewTransmission, atmosHaze);
+        bool wantClouds = liveWeather;
 #if !PUBLIC_RELEASE
         wantClouds &= !SuppressCloudsForProbe;
 #endif
@@ -240,7 +240,7 @@ internal sealed partial class WeatherManager
         float glassMoisture = Mathf.Max(liquidRain, viewCondensation);
 
         float viewHeight = currentCam.transform.position.GlobalY();
-        float atmosHaze = !SkyYielded && settings != null ? settings.AtmosphericHaze.Value : 0f;
+        float atmosHaze = settings != null ? settings.AtmosphericHaze.Value : 0f;
         if (hazeEnabled)
             atmosphere.Apply(RainVisualsEnabled
                 ? rainIntensity : 0f, underwaterView, cloudShade, LevelInfo.i != null ? LevelInfo.i.sun : null,
@@ -265,8 +265,8 @@ internal sealed partial class WeatherManager
         }
         else phenomena.Reset();
 
-        bool bolts = settings.LightningEnabled.Value && !SkyYielded && !nuclear;
-        bool thunder = settings.RainAudioEnabled.Value && !SkyYielded && !nuclear;
+        bool bolts = settings.LightningEnabled.Value && !nuclear;
+        bool thunder = settings.RainAudioEnabled.Value && !nuclear;
 
         if (nuclear)
         {

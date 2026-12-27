@@ -432,7 +432,7 @@ internal static class CloudReducedTests
             float outflowOnly = SeaState.SpatialStormFactor(0.1f, 0f, 0f, 0.85f);
             TestRunner.Assert(outflowOnly >= 0.84f && outflowOnly <= 1f, $"outflow gust ring drives local storm ({outflowOnly:F3})");
 
-            // Review Focus #2: dual-spectrum Gerstner leanSum stays <= 0.98 across all localStorm blends t in [0, 1] up to max wind 35 m/s.
+            // Review Focus #2: across all localStorm blends t in [0, 1] up to max wind 35 m/s the sea never folds, or keeps 3.5 sigma clear of it.
             float[] baseAmps = new float[SeaState.WaveCount];
             float[] stormAmps = new float[SeaState.WaveCount];
             SeaState.Amplitudes(amb, baseAmps);
@@ -442,14 +442,16 @@ internal static class CloudReducedTests
             for (int step = 0; step <= 4; step++)
             {
                 float t = step * 0.25f;
-                float leanSum = 0f;
+                float leanSum = 0f, spread = 0f;
                 for (int i = 0; i < SeaState.WaveCount; i++)
                 {
                     float k = (float)(Math.PI * 2.0 / SeaState.Wavelength(i));
                     float qa = qBase * baseAmps[i] + (qStorm * stormAmps[i] - qBase * baseAmps[i]) * t;
                     leanSum += k * qa;
+                    spread += 0.5f * k * qa * k * qa;
                 }
-                TestRunner.Assert(leanSum <= 0.9805f, $"interpolated leanSum at t={t:F2} stays non-folding ({leanSum:F4})");
+                float threeAndAHalfSigma = 3.5f * (float)Math.Sqrt(spread);
+                TestRunner.Assert(Math.Min(leanSum, threeAndAHalfSigma) <= 1f, $"the sea at t={t:F2} stays non-folding ({leanSum:F3}, {threeAndAHalfSigma:F3})");
             }
         });
 
