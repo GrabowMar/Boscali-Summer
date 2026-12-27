@@ -38,6 +38,11 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
 
     public string EffectId => "immersion";
 
+    private static readonly IKneeboardPort KneeboardPort = new KneeboardPortAdapter();
+
+    internal static IKneeboardPort CreateKneeboardPort() => KneeboardPort;
+    internal ILightingPort CreateLightingPort() => lights.CreatePort();
+
     public void Configure(ImmersionSettings value)
     {
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
@@ -54,7 +59,6 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         if (settings != null && KneeboardGallery == null)
         {
             KneeboardGallery = new KneeboardGallery(settings, OnKneeboardChanged);
-            CockpitState.Kneeboard.Bind(new KneeboardPortAdapter());
         }
         if (CockpitPilot.Live != null) CockpitPilot.Live.Configure(settings, KneeboardGallery);
     }
@@ -97,7 +101,6 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
     public void Dispose()
     {
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
-        CockpitState.Kneeboard.Unbind();
         if (KneeboardGallery != null) { KneeboardGallery.Release(); KneeboardGallery = null; }
         ReleaseFx();
         airframeAudio.Release();

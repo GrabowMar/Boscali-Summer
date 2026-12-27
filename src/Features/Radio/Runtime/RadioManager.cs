@@ -39,6 +39,10 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private RadioSettings settings;
     private ManualLogSource log;
+    private PortLease<IRadioRemotePort> remoteLease;
+    private PortLease<IRadioExtendedPort> extendedLease;
+    private IRadioRemotePort remotePort;
+    private IRadioExtendedPort extendedPort;
     private RadioLibrary localLibrary;
     private RadioStation[] stations = Array.Empty<RadioStation>();
     private string libraryPath;
@@ -172,10 +176,18 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         return track == null ? string.Empty : track.Title;
     }
 
-    internal void Configure(RadioSettings radioSettings, ManualLogSource logger)
+    internal void Configure(
+        RadioSettings radioSettings,
+        ManualLogSource logger,
+        PortLease<IRadioRemotePort> remote = null,
+        PortLease<IRadioExtendedPort> extended = null)
     {
         settings = radioSettings ?? throw new ArgumentNullException(nameof(radioSettings));
         log = logger;
+        remoteLease = remote;
+        extendedLease = extended;
+        remotePort = new RadioRemotePortAdapter(this);
+        extendedPort = new RadioExtendedPortAdapter(this);
         libraryPath = ModFolders.UserContent("Music", log);
         receiver = new RadioProgram(this, gameObject, "BoscaliRadio", log);
         deck = new RadioProgram(this, gameObject, "BoscaliDeck", log);
@@ -198,7 +210,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             StopAll();
             if (aftermathStatic != null) { aftermathStatic.Stop(); aftermathStatic.volume = 0f; }
             EndVanillaHold();
-            RadioState.UnbindRemote();
+            UnbindRemote();
             enabled = false;
             return;
         }
@@ -211,8 +223,14 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private void BindRemote()
     {
-        RadioState.BindRemote(new RadioRemotePortAdapter(this));
-        RadioState.BindExtended(new RadioExtendedPortAdapter(this));
+        remoteLease?.Set(remotePort);
+        extendedLease?.Set(extendedPort);
+    }
+
+    private void UnbindRemote()
+    {
+        remoteLease?.Clear();
+        extendedLease?.Clear();
     }
 
     private sealed class RadioRemotePortAdapter : IRadioRemotePort
@@ -318,7 +336,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         nextVanillaSweep = 0f;
         if (!configured || GameManager.IsHeadless || !MissionProfile.AllowsModule("radio"))
         {
-            RadioState.UnbindRemote();
+            UnbindRemote();
             enabled = false;
             return;
         }
@@ -377,9 +395,13 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         log = null;
         if (ReferenceEquals(Active, this))
         {
-            RadioState.UnbindRemote();
+            UnbindRemote();
             Active = null;
         }
+        remoteLease = null;
+        extendedLease = null;
+        remotePort = null;
+        extendedPort = null;
     }
 
     private void OnDisable() { if (aftermathStatic != null) aftermathStatic.Stop(); }

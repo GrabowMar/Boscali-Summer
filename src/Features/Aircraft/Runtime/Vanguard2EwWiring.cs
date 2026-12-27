@@ -34,9 +34,8 @@ internal static class Vanguard2EwWiring
         ctx.BindPeerAuth(BlackoutNet.OnClientAuthenticated);
     }
 
-    internal static void OnTeardown(ModuleContext ctx)
+    internal static void OnTeardown()
     {
-        _ = ctx;
         BaitChuteRegistry.Clear();
         BaitChuteStore.Reset();
         BlackoutStore.Reset();

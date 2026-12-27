@@ -32,11 +32,7 @@ internal static class RadioState
 
     public static void BindRemote(IRadioRemotePort port) => RemoteSlot.Bind(port);
 
-    public static void UnbindRemote()
-    {
-        RemoteSlot.Unbind();
-        UnbindExtended();
-    }
+    public static void UnbindRemote() => RemoteSlot.Unbind();
 
     public static void BindExtended(IRadioExtendedPort port) => ExtendedSlot.Bind(port);
 
@@ -49,6 +45,7 @@ internal static class RadioState
     public static void ClearBindings()
     {
         UnbindRemote();
+        UnbindExtended();
         ChatterBus.Unbind();
     }
 }

@@ -5,7 +5,7 @@
 ## Independence & Synergies
 
 - Depends ONLY on Core (`BoscaliExtension`, no `Dependencies` override).
-- Optional Core/State synergies: `BoscaliMission`, `MissionProfile`, `WeatherState` (`EnvironmentSlot`, `SamplerSlot`, `CanopyGlassSlot` bound via `ctx.BindPort`), `HudBus`, and `RadioState`.
+- Optional Core/State synergies: `BoscaliMission`, `MissionProfile`, `WeatherState` (`EnvironmentSlot`, `SamplerSlot`, `CanopyGlassSlot`, `ActiveSlot` bound once via `ctx.BindPort` — zero per-frame allocs in `WeatherVolumeDressing`), `HudBus`, and `RadioState`.
 
 ## Structure
 

@@ -52,18 +52,18 @@ src/Plugin.cs           Awake: EngineHeapFix/EngineJobFix -> AssetStore.Mount ->
 src/FeatureRegistry.cs  Composes the 10 BoscaliExtension modules (0 closures)
 src/GlobalUsings.cs     Global usings for Core.{Contracts,Diagnostics,Game,Lifecycle,Modules,Net,Services,Settings,State}
 src/Core/               Framework kernel + cross-extension contracts + shared fast paths (NEVER imports Features.*)
-  BoscaliMod.cs         370 LOC orchestrator; delegates Harmony patch lifecycle to Modules/ModulePatcher.cs (123 LOC)
-  Modules/              BoscaliExtension, ExtensionUnit, FeatureModule, ModulePatcher, CoreShellHost, ModuleContext (LIFO + BindPort<TPort>), ModuleGraph
+  BoscaliMod.cs         377 LOC orchestrator (BoscaliMod.Live removed, Dispose calls RecordDisabled); ModulePatcher.cs (123 LOC)
+  Modules/              BoscaliExtension (validates DependsOnUnits), ExtensionUnit, FeatureModule, ModulePatcher, CoreShellHost (CoreShellConfig), ModuleContext (LIFO + BindPort/BindPortLease), ModuleGraph
   Lifecycle/            CoreLoop (ProfileTicks, SnapshotJobs, JobFault on first fault), ITickRunner, SceneLifecycle
-  Diagnostics/          Diagnostics.cs (standalone, IssueCounts.Snapshot), DiagnosticTimeline.cs (128-entry ring buffer), ExtensionDiagnostics.cs
+  Diagnostics/          Diagnostics.cs (standalone, IssueCounts.Snapshot), DiagnosticTimeline.cs (128-entry ring buffer), ExtensionDiagnostics.cs (MarkExtensionUnits preserves Disabled)
   Contracts/            ExtensionRegistry<T> backing MiscTabRegistry, RadialPageRegistry, HangarPageRegistry
-  State/                StateHub (SnapshotChannels/SnapshotPorts), StateSlot<T> (47), CoreStateRegistry (26), 9 *Ports.cs, WarState*.cs (4 partials), HudBus
+  State/                StateHub (SnapshotChannels/SnapshotPorts), StateSlot<T> (47/47 bound, onBound), CoreStateRegistry (26), 12 1:1 *Ports.cs, WarState*.cs (4 partials), HudBus
   Net/                  NetHub (+ ScheduleJoinReplay, PeerDisconnected), NetChannels, AircraftSystemNet, SenderThrottle
   Game/                 GameRefs*.cs (6 partials, ValidateStartup locked in GameRefs.cs, GroundPathingRefs isolated), AirframeKit, ContentPack, RoadPathfinderPatch
   Assets/ & Effects/    BsaIndex, AssetStore (BSC3), AudioKit, MaterialPool, ShaderIds (82), FxBus, CoreEffectsModules (+ ImmersionCoreModule)
   Avionics/             AvionicsBootstrap (binds host delegates into AvionicsLib once at startup)
   Math/, Ui/, Ai/, Util/ 131 zero-game-dep AvionicsLib files; MfdStrings*.cs (4 partials <= 604/900 LOC)
-src/Features/<Name>/    10 flat dirs (all *Module.cs <= 117 LOC; 36 ExtensionUnits across 8 + Radio 57L + Support 117L; 0 Domain->Higher leaks)
+src/Features/<Name>/    10 flat dirs (all *Module.cs <= 119 LOC; 36 ExtensionUnits across 8 + Radio 59L + Support 119L; 0 Domain->Higher leaks)
 ```
 
 ## Stale-Name Translation (Do Not Reintroduce)
@@ -72,11 +72,11 @@ src/Features/<Name>/    10 flat dirs (all *Module.cs <= 117 LOC; 36 ExtensionUni
 |---|---|
 | `FeatureModule` (for new/edited modules) | `BoscaliExtension` (plus `ExtensionUnit` vertical slices for large extensions) |
 | `FeatureModule.SubSystems` / `LegacySubsystems` | Deleted (standalone modules; `MissionProfile.LegacyParentById` handles saved sub-IDs) |
-| Wide positional `Bind*` delegate bags (`> 4` delegate params) | Typed port interfaces (`*Ports.cs`) + `StateSlot<TPort>` + `ctx.BindPort(...)` (exceptions: `WarState*` legacy shims, `HudBus`) |
+| Wide positional `Bind*` delegate bags (`> 4` delegate params) | Typed port interfaces (`*Ports.cs`) + `StateSlot<TPort>` + `ctx.BindPort`/`ctx.BindPortLease` (exceptions: `WarState*` legacy shims, `HudBus`) |
 | `World/Domain/MinHeap.cs` | Deleted shallow wrapper — use `BoscaliSummer.Core.Ai.Flight.Ground.MinHeap<T>` |
 | Legacy nested feature sub-namespaces (38 removed) | Canonical `BoscaliSummer.Features.<Seg>[.<Layer>]` (`Aircraft` -> `Airframes`); sync via `Sync-CanonicalNamespaces.py` |
 | `UiScheduler` / per-service `MonoBehaviour.Update` | `CoreLoop` (`ctx.AddRunner`, `ctx.EveryFrame`, `ctx.Every`) |
-| 9 rollback lists / ad-hoc `ctx.OnTeardown` | Paired `ctx.BindPort`, `ctx.BindState(bind, unbind)`, `ctx.BindPeerAuth`, `ctx.BindPeerDisconnect` |
+| 9 rollback lists / ad-hoc `ctx.OnTeardown` | Paired `ctx.BindPort`, `ctx.BindPortLease`, `ctx.BindState(bind, unbind)`, `ctx.BindPeerAuth`, `ctx.BindPeerDisconnect` |
 | `MiscTab`/`RadialPage`/`HangarPage` hand-rolled lists | `ExtensionRegistry<T>` |
 | `AvTheme.Truncate` | `TextClean.Clip` (`NetText.Clip` forwards to it) |
 | `GameAccess.MfdAvailable` / `MapBuilding*Available` / `AiPilotCombatAvailable` / `NativeCamera.Available` | Removed (always true on 0.35) |
@@ -93,6 +93,7 @@ src/Features/<Name>/    10 flat dirs (all *Module.cs <= 117 LOC; 36 ExtensionUni
 |---|---|
 | `Settings(section?)` | Bind config entries (undo auto-registered for client/host/switch tables) |
 | `BindPort<TPort>(slot, provider)` | Bind typed `StateSlot<TPort>` with `ModuleId` provenance, collision warning, timeline event, and reference-checked LIFO unbind |
+| `BindPortLease<TPort>(slot, initial?)` | Allocate a `PortLease<TPort>` for toggleable/rebound typed slots (idempotent `Set`, `Clear`, auto-clears on rollback) |
 | `BindState(bind, unbind)` / `BindState(unbind)` | Pair static/event/bus binding with rollback cleanup |
 | `BindPeerAuth(handler, waitForSceneReady = true)` | Subscribe `Net.ClientAuthenticated` (or `PeerAuthenticated`) with auto-unhook |
 | `BindPeerDisconnect(handler)` | Subscribe `Net.PeerDisconnected` with auto-unhook (use to evict `SenderThrottle`) |

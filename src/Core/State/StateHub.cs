@@ -218,13 +218,15 @@ internal static class StateHub
 /// </summary>
 internal sealed class StateSlot<T> where T : class
 {
+    private readonly Action<T> onBound;
     private T bound;
     private string providerName = string.Empty;
     private long bindGeneration;
 
-    public StateSlot(string name, Action onResetScene = null)
+    public StateSlot(string name, Action onResetScene = null, Action<T> onBound = null)
     {
         Name = name ?? throw new ArgumentNullException(nameof(name));
+        this.onBound = onBound;
         StateHub.Register(Name, onResetScene, Unbind);
         StateHub.RegisterPort(Name, typeof(T), () => bound != null, () => providerName);
     }
@@ -241,6 +243,7 @@ internal sealed class StateSlot<T> where T : class
         this.providerName = value == null
             ? string.Empty
             : (string.IsNullOrEmpty(providerName) ? value.GetType().Name : providerName);
+        onBound?.Invoke(value);
         return () =>
         {
             if (bindGeneration == token && ReferenceEquals(bound, value))

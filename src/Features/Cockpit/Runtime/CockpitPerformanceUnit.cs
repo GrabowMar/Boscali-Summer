@@ -7,6 +7,7 @@ internal sealed class CockpitPerformanceUnit : ExtensionUnit
 {
     public override string UnitId => "performance";
     public override bool ClientOnly => true;
+    public override string[] DependsOnUnits => new[] { "autopilot" };
 
     public override Type[] PatchTypes => new[]
     {

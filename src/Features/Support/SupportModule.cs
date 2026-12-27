@@ -74,12 +74,13 @@ internal sealed class SupportModule : BoscaliExtension
         opsService.RegisterHandler(new SpaceOpsHandler());
 
         ctx.BindState(
-            () => { UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled; Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload); },
+            () => UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled,
             () =>
             {
-                UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled; Sa74ControlState.BindOrbitalPayload(null);
+                UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled;
                 OpsTruckDrivePatch.Clear(); OpsPlacement.ResetFallbackCounter(); SpaceBundleCache.ResetCache(); opsService.TeardownReset();
             });
+        ctx.BindPort<Sa74ControlState.OrbitalPayloadBuilder>(Sa74ControlState.OrbitalPayloadSlot, SpaceBundleCache.BuildPayload);
         ctx.BindState(BattleSaves.Register("ops", opsService.CaptureSave, opsService.RestoreSave));
         ctx.BindPort(WarState.OpsSlot, opsService);
 
@@ -97,7 +98,7 @@ internal sealed class SupportModule : BoscaliExtension
         if (Application.isBatchMode) return;
         ctx.BindState(
             () => { SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite; SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot; },
-            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; SupportFrontState.Perks.Unbind(); });
+            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; });
 
         ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
             "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
@@ -112,6 +113,7 @@ internal sealed class SupportModule : BoscaliExtension
 
         OpsCallKey callKeyDriver = ctx.AddSceneService<OpsCallKey>(61);
         callKeyDriver.Configure(callKey);
+        ctx.BindPort(SupportFrontState.SupportFrontSlot, callKeyDriver.CreatePort());
         ctx.EveryFrame(callKeyDriver.TickInput, subsystem: Id, label: nameof(OpsCallKey));
     }
 }

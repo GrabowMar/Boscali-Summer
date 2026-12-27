@@ -37,6 +37,7 @@ internal static class ExtensionArchitectureTests
         private readonly StateSlot<IFakePort> bindSlot;
         private readonly IFakePort bindProvider;
         private readonly bool enabledDefault;
+        private readonly string[] dependsOnUnits;
         private ConfigEntry<bool> gate;
 
         public int ConfigureCalls;
@@ -50,7 +51,8 @@ internal static class ExtensionArchitectureTests
             bool clientOnly = false,
             bool throwOnInstall = false,
             StateSlot<IFakePort> bindSlot = null,
-            IFakePort bindProvider = null)
+            IFakePort bindProvider = null,
+            string[] dependsOnUnits = null)
         {
             this.unitId = unitId;
             this.events = events;
@@ -60,11 +62,13 @@ internal static class ExtensionArchitectureTests
             this.throwOnInstall = throwOnInstall;
             this.bindSlot = bindSlot;
             this.bindProvider = bindProvider;
+            this.dependsOnUnits = dependsOnUnits ?? Array.Empty<string>();
         }
 
         public override string UnitId => unitId;
         public override bool ClientOnly => clientOnly;
         public override Type[] PatchTypes => patchTypes;
+        public override string[] DependsOnUnits => dependsOnUnits;
         public ConfigEntry<bool> Gate => gate;
 
         protected override void ConfigureSettings(SettingsRegistry settings)
@@ -679,7 +683,7 @@ internal static class ExtensionArchitectureTests
                 h.Settings.Intel.Enabled.Value = true;
                 var log = new ManualLogSource("CoreShellTest");
 
-                shell = new CoreShellHost(h.Root, h.Lifecycle, h.Loop, h.Settings, h.Services, h.HostBoard, h.ClientBoard, log, log);
+                shell = new CoreShellHost(new CoreShellConfig(h.Root, h.Lifecycle, h.Loop, h.Settings, h.Services, h.HostBoard, h.ClientBoard, log, log));
                 TestRunner.Assert(h.Services.TryGet(out ThreatPictureService _), "ThreatPictureService registered when Intel enabled");
                 TestRunner.AssertEqual(1, MiscTabRegistry.Items.Count, "HelpMiscTab registered at tab 0");
                 TestRunner.Assert(MiscTabRegistry.Items[0] is HelpMiscTab, "tab 0 is HelpMiscTab");
@@ -711,7 +715,7 @@ internal static class ExtensionArchitectureTests
 
                 // Batch mode skips UI panels and help tab safely.
                 Application.isBatchMode = true;
-                shell = new CoreShellHost(h.Root, h.Lifecycle, h.Loop, h.Settings, new ServiceRegistry(), h.HostBoard, h.ClientBoard, log, log);
+                shell = new CoreShellHost(new CoreShellConfig(h.Root, h.Lifecycle, h.Loop, h.Settings, new ServiceRegistry(), h.HostBoard, h.ClientBoard, log, log));
                 TestRunner.AssertEqual(0, MiscTabRegistry.Items.Count, "batch mode omits HelpMiscTab");
                 Action batchRelease = shell.Attach(offered);
                 TestRunner.AssertEqual(0, MfdPages.Items.Count, "batch mode omits MFD panels");
@@ -1190,11 +1194,11 @@ internal static class ExtensionArchitectureTests
                 WeatherState.CanopyGlassSlot.Available && WeatherState.ActiveSlot.Available,
                 "WeatherState.ResetForScene preserves all 4 typed slots");
 
-            WeatherState.CloudVolume.UnbindActive();
+            WeatherState.CloudVolume.Unbind();
             TestRunner.Assert(!WeatherState.ActiveSlot.Available && !WeatherState.CloudVolume.IsActive,
-                "UnbindActive clears ActiveSlot");
+                "Unbind clears ActiveSlot");
             TestRunner.Assert(WeatherState.EnvironmentSlot.Available && WeatherState.SamplerSlot.Available && WeatherState.CanopyGlassSlot.Available,
-                "UnbindActive preserves remaining 3 WeatherState slots");
+                "Unbind preserves remaining 3 WeatherState slots");
 
             WeatherState.ClearBindings();
             TestRunner.Assert(
@@ -1318,6 +1322,340 @@ internal static class ExtensionArchitectureTests
             {
                 customSlot.Unregister();
                 if (loop != null) loop.ClearAll();
+            }
+        });
+
+        TestRunner.Run("PortLease deduplicates repeat Set, emits PortUnbound/PortOverwritten, preserves ownership, and auto-clears on Rollback", () =>
+        {
+            using var harness = new CoreTestHarness();
+            const string slotName = "Test.ExtArch.PortLeaseSlot";
+            var slot = new StateSlot<IFakePort>(slotName);
+            var hA = NewContext("lease-a");
+            var hB = NewContext("lease-b");
+            try
+            {
+                bool threwNullSlot = false;
+                try { hA.Ctx.BindPortLease<IFakePort>(null); }
+                catch (ArgumentNullException) { threwNullSlot = true; }
+                TestRunner.Assert(threwNullSlot, "BindPortLease rejects null slot");
+
+                var shared = new FakePortA();
+                var replacement = new FakePortB();
+
+                PortLease<IFakePort> leaseA = hA.Ctx.BindPortLease(slot);
+                TestRunner.Assert(!slot.Available && hA.Ctx.BoundPorts == 0 && DiagnosticTimeline.Count == 0,
+                    "empty BindPortLease leaves slot unbound and emits no timeline event");
+
+                leaseA.Set(shared);
+                TestRunner.Assert(slot.Available && ReferenceEquals(shared, slot.Current), "leaseA.Set binds provider");
+                TestRunner.AssertEqual("lease-a", slot.ProviderName, "leaseA provider name set");
+                TestRunner.AssertEqual(1, hA.Ctx.BoundPorts, "leaseA first Set increments BoundPorts");
+                DiagnosticEvent[] ev1 = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                TestRunner.AssertEqual(1, ev1.Length, "first Set emits 1 timeline event");
+                TestRunner.AssertEqual(DiagnosticEventKind.PortBound, ev1[0].Kind, "first Set emits PortBound");
+                TestRunner.AssertEqual(slotName, ev1[0].Subject, "PortBound subject is slot name");
+                TestRunner.AssertEqual("lease-a", ev1[0].Detail, "PortBound detail is moduleId");
+
+                // Idempotent repeat Set emits no duplicate timeline event.
+                leaseA.Set(shared);
+                TestRunner.AssertEqual(1, DiagnosticTimeline.Count, "repeat Set with same instance/module emits no duplicate event");
+                TestRunner.AssertEqual(1, hA.Ctx.BoundPorts, "repeat Set does not double-count BoundPorts");
+
+                // Replacing provider on same lease emits PortOverwritten without double-counting BoundPorts.
+                leaseA.Set(replacement);
+                TestRunner.Assert(ReferenceEquals(replacement, slot.Current), "leaseA.Set replaces bound provider");
+                TestRunner.AssertEqual(1, hA.Ctx.BoundPorts, "replacing provider keeps BoundPorts == 1");
+                DiagnosticEvent[] evReplace = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                TestRunner.AssertEqual(2, evReplace.Length, "replace emits second event");
+                TestRunner.AssertEqual(DiagnosticEventKind.PortOverwritten, evReplace[1].Kind, "replace emits PortOverwritten");
+                TestRunner.AssertEqual("lease-a -> lease-a", evReplace[1].Detail, "replace detail records transition");
+
+                // Clear emits PortUnbound and repeats are no-ops.
+                leaseA.Clear();
+                leaseA.Clear();
+                TestRunner.Assert(!slot.Available && slot.Current == null, "leaseA.Clear unbinds slot");
+                DiagnosticEvent[] evClear = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                TestRunner.AssertEqual(3, evClear.Length, "double Clear emits only 1 PortUnbound event");
+                TestRunner.AssertEqual(DiagnosticEventKind.PortUnbound, evClear[2].Kind, "Clear emits PortUnbound");
+                TestRunner.AssertEqual("lease-a", evClear[2].Detail, "PortUnbound detail is lease-a");
+
+                // Set(null) delegates to Clear() and emits PortUnbound.
+                leaseA.Set(shared);
+                TestRunner.AssertEqual(4, DiagnosticTimeline.Count, "re-Set after Clear emits PortBound");
+                leaseA.Set(null);
+                TestRunner.Assert(!slot.Available, "Set(null) clears slot");
+                DiagnosticEvent[] evNull = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                TestRunner.AssertEqual(5, evNull.Length, "Set(null) emits PortUnbound");
+                TestRunner.AssertEqual(DiagnosticEventKind.PortUnbound, evNull[4].Kind, "Set(null) event is PortUnbound");
+
+                // Cross-module same-singleton rebind emits PortOverwritten; stale Clear leaves new owner intact.
+                leaseA.Set(shared);
+                PortLease<IFakePort> leaseB = hB.Ctx.BindPortLease(slot);
+                leaseB.Set(shared);
+                DiagnosticEvent[] evCross = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                TestRunner.AssertEqual(7, evCross.Length, "cross-module same-singleton rebind emits event");
+                TestRunner.AssertEqual(DiagnosticEventKind.PortOverwritten, evCross[6].Kind, "cross-module same-singleton rebind emits PortOverwritten");
+                TestRunner.AssertEqual("lease-a -> lease-b", evCross[6].Detail, "cross-module detail records lease-a -> lease-b");
+                TestRunner.AssertEqual("lease-b", slot.ProviderName, "ProviderName updated to lease-b");
+
+                leaseA.Clear();
+                TestRunner.Assert(slot.Available && ReferenceEquals(shared, slot.Current), "stale leaseA.Clear preserves leaseB binding");
+                TestRunner.AssertEqual("lease-b", slot.ProviderName, "leaseB ProviderName preserved");
+                TestRunner.AssertEqual(7, DiagnosticTimeline.Count, "stale leaseA.Clear emits no PortUnbound");
+
+                // ModuleContext.Rollback() auto-clears leaseB and emits PortUnbound.
+                hB.Ctx.Rollback();
+                TestRunner.Assert(!slot.Available && slot.Current == null, "Rollback auto-clears leaseB");
+                TestRunner.AssertEqual(0, hB.Ctx.BoundPorts, "Rollback resets ctxB BoundPorts");
+                DiagnosticEvent[] evRollback = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                TestRunner.AssertEqual(8, evRollback.Length, "Rollback emits PortUnbound");
+                TestRunner.AssertEqual(DiagnosticEventKind.PortUnbound, evRollback[7].Kind, "Rollback event is PortUnbound");
+                TestRunner.AssertEqual("lease-b", evRollback[7].Detail, "Rollback PortUnbound detail is lease-b");
+
+                // initialProvider binds immediately and auto-clears on Rollback.
+                var initial = new FakePortA();
+                hA.Ctx.Rollback();
+                hA.Ctx.BindPortLease(slot, initial);
+                TestRunner.Assert(slot.Available && ReferenceEquals(initial, slot.Current), "initialProvider bound immediately");
+                TestRunner.AssertEqual(1, hA.Ctx.BoundPorts, "initialProvider increments BoundPorts");
+                hA.Ctx.Rollback();
+                TestRunner.Assert(!slot.Available && hA.Ctx.BoundPorts == 0, "Rollback auto-clears initialProvider lease");
+            }
+            finally
+            {
+                hA.Ctx.Rollback();
+                hB.Ctx.Rollback();
+                slot.Unregister();
+                hA.Loop.ClearAll();
+                hB.Loop.ClearAll();
+                if (File.Exists(hA.CfgPath)) File.Delete(hA.CfgPath);
+                if (File.Exists(hB.CfgPath)) File.Delete(hB.CfgPath);
+            }
+        });
+
+        TestRunner.Run("WarState StateSlot.onBound clears legacy overlays so partial legacy calls never resurrect old delegates", () =>
+        {
+            using var harness = new CoreTestHarness();
+            var h = NewContext("warstate-onbound");
+            try
+            {
+                // CommandSlot: legacy Bind -> ctx.BindPort -> BindRevisions creates a fresh empty overlay.
+                WarState.Bind(
+                    onAvailable: () => true,
+                    onRevision: () => 42,
+                    onGameTime: () => 99f,
+                    onSnapshot: () => WarSnapshotView.Empty,
+                    onTryGetZone: (int _, out WarZoneView z) => { z = default; return false; },
+                    onTryGetPool: (byte _, out WarPoolView p) => { p = default; return false; });
+                TestRunner.Assert(WarState.Available && WarState.Revision == 42, "legacy WarState.Bind active");
+
+                h.Ctx.BindPort<IWarCommandPort>(WarState.CommandSlot, new FakeWarCommandPort());
+                TestRunner.AssertEqual(11, WarState.Revision, "ctx.BindPort replaces legacy command overlay");
+
+                WarState.BindRevisions(() => 101, () => 202);
+                TestRunner.AssertEqual(101, WarState.TopologyRevision, "BindRevisions binds fresh overlay topology revision");
+                TestRunner.AssertEqual(202, WarState.CountersRevision, "BindRevisions binds fresh overlay counters revision");
+                TestRunner.Assert(!WarState.Available && WarState.Revision == 0 && WarState.GameTime == 0f,
+                    "BindRevisions after ctx.BindPort does not resurrect cleared legacyCommand delegates");
+
+                // OpsSlot: legacy BindOps -> ctx.BindPort -> BindOpsBases creates a fresh empty overlay.
+                var site = new WarOpsSiteView(1, 1, default, default, 2, 0f, 0f, 1f, true, "SiteA");
+                WarState.BindOps(
+                    onOpsSites: () => new[] { site },
+                    onOpsRevision: () => 77,
+                    onGetActionsAt: (_, __, ___, ____, _____, ______) => Array.Empty<WarOpsActionChoice>(),
+                    onCallAction: (_, __, ___, ____, _____, ______, _______) => new WarOpsResult(true, "legacy"));
+                TestRunner.Assert(WarState.OpsRevision == 77 && WarState.OpsSites.Count == 1, "legacy WarState.BindOps active");
+
+                h.Ctx.BindPort<IWarOpsPort>(WarState.OpsSlot, new FakeWarOpsPort());
+                TestRunner.Assert(WarState.OpsRevision == 17 && WarState.OpsSites.Count == 0, "ctx.BindPort replaces legacy ops overlay");
+
+                WarState.RegisterAiOpsPlanner(null);
+                TestRunner.AssertEqual(17, WarState.OpsRevision, "RegisterAiOpsPlanner(null) is a safe no-op after ctx.BindPort");
+
+                var fob = new WarOpsBaseView(5, 1, true, true, 2, 0f, 0f, 0f, WarOpsBasePhase.Online, 1, 0, 0f, 0f);
+                WarState.BindOpsBases(() => new[] { fob });
+                TestRunner.AssertEqual(1, WarState.OpsBases.Count, "BindOpsBases binds fresh overlay base list");
+                TestRunner.Assert(WarState.OpsRevision == 0 && WarState.OpsSites.Count == 0,
+                    "BindOpsBases after ctx.BindPort does not resurrect cleared legacyOps delegates");
+
+                // OpsHostSlot: legacy BindWarOpsHost -> ctx.BindPort -> Rollback leaves cleared overlay gone.
+                WarState.BindWarOpsHost(
+                    onTrySpendPool: (_, __) => true,
+                    onAddOrUpdateEffect: _ => { },
+                    onRemoveEffectsBySource: _ => 99,
+                    onEmitOpsContract: (_, __, ___, ____, _____) => { });
+                TestRunner.Assert(WarState.TrySpendPool(2, 999f) && WarState.RemoveEffectsBySource("any") == 99,
+                    "legacy WarState.BindWarOpsHost active");
+
+                h.Ctx.BindPort<IWarOpsHostPort>(WarState.OpsHostSlot, new FakeWarOpsHostPort());
+                TestRunner.Assert(!WarState.TrySpendPool(2, 999f) && WarState.RemoveEffectsBySource("ops") == 3,
+                    "ctx.BindPort replaces legacy ops-host overlay");
+
+                h.Ctx.Rollback();
+                TestRunner.Assert(!WarState.OpsHostSlot.Available && !WarState.TrySpendPool(1, 1f) && WarState.RemoveEffectsBySource("ops") == 0,
+                    "Rollback after ctx.BindPort does not revert to legacyOpsHost");
+            }
+            finally
+            {
+                h.Ctx.Rollback();
+                WarState.ClearBindings();
+                h.Loop.ClearAll();
+                if (File.Exists(h.CfgPath)) File.Delete(h.CfgPath);
+            }
+        });
+
+        TestRunner.Run("ExtensionUnit.DependsOnUnits enforces declaration order, rejects unknown/disabled/empty deps, and allows disabled dependents", () =>
+        {
+            using var harness = new CoreTestHarness();
+            var h = NewContext("ext-arch-deps");
+            try
+            {
+                var events = new List<string>();
+
+                // Valid order succeeds.
+                var validExt = new ComposedExtension("deps-valid", new ExtensionUnit[]
+                {
+                    new RecordingUnit("a", events),
+                    new RecordingUnit("b", events, dependsOnUnits: new[] { "a" }),
+                    new RecordingUnit("c", events, dependsOnUnits: new[] { "a", "b" }),
+                });
+                validExt.EnsureSettings(h.Settings);
+                validExt.Install(h.Ctx);
+                TestRunner.AssertEqual("install:a -> install:b -> install:c", string.Join(" -> ", events),
+                    "valid DependsOnUnits order installs cleanly");
+                h.Ctx.Rollback();
+
+                // Disabled dependent with disabled dependency is allowed.
+                events.Clear();
+                var disabledPairExt = new ComposedExtension("deps-disabled-pair", new ExtensionUnit[]
+                {
+                    new RecordingUnit("da", events, enabledDefault: false),
+                    new RecordingUnit("db", events, enabledDefault: false, dependsOnUnits: new[] { "da" }),
+                });
+                disabledPairExt.EnsureSettings(h.Settings);
+                disabledPairExt.Install(h.Ctx);
+                TestRunner.AssertEqual(0, events.Count, "disabled dependent with disabled dep succeeds without installing");
+                h.Ctx.Rollback();
+
+                // Inverted order throws InvalidOperationException.
+                string invertedMsg = null;
+                try
+                {
+                    var invertedExt = new ComposedExtension("deps-inverted", new ExtensionUnit[]
+                    {
+                        new RecordingUnit("ib", null, dependsOnUnits: new[] { "ia" }),
+                        new RecordingUnit("ia", null),
+                    });
+                    invertedExt.EnsureSettings(h.Settings);
+                    invertedExt.Install(h.Ctx);
+                }
+                catch (InvalidOperationException ex) { invertedMsg = ex.Message; }
+                TestRunner.Assert(invertedMsg != null && invertedMsg.Contains("must appear earlier", StringComparison.Ordinal),
+                    "inverted DependsOnUnits throws InvalidOperationException");
+
+                // Unknown dependency throws InvalidOperationException.
+                string unknownMsg = null;
+                try
+                {
+                    var unknownExt = new ComposedExtension("deps-unknown", new ExtensionUnit[]
+                    {
+                        new RecordingUnit("ua", null, dependsOnUnits: new[] { "missing-unit" }),
+                    });
+                    unknownExt.EnsureSettings(h.Settings);
+                    unknownExt.Install(h.Ctx);
+                }
+                catch (InvalidOperationException ex) { unknownMsg = ex.Message; }
+                TestRunner.Assert(unknownMsg != null && unknownMsg.Contains("unknown unit", StringComparison.Ordinal),
+                    "unknown DependsOnUnits throws InvalidOperationException");
+
+                // Disabled dependency of active unit throws InvalidOperationException.
+                string disabledMsg = null;
+                try
+                {
+                    var disabledDepExt = new ComposedExtension("deps-disabled", new ExtensionUnit[]
+                    {
+                        new RecordingUnit("off", null, enabledDefault: false),
+                        new RecordingUnit("on", null, enabledDefault: true, dependsOnUnits: new[] { "off" }),
+                    });
+                    disabledDepExt.EnsureSettings(h.Settings);
+                    disabledDepExt.Install(h.Ctx);
+                }
+                catch (InvalidOperationException ex) { disabledMsg = ex.Message; }
+                TestRunner.Assert(disabledMsg != null && disabledMsg.Contains("disabled", StringComparison.Ordinal),
+                    "disabled DependsOnUnits target throws InvalidOperationException");
+
+                // Empty dependency entry throws InvalidOperationException.
+                string emptyMsg = null;
+                try
+                {
+                    var emptyDepExt = new ComposedExtension("deps-empty", new ExtensionUnit[]
+                    {
+                        new RecordingUnit("ea", null, dependsOnUnits: new[] { string.Empty }),
+                    });
+                    emptyDepExt.EnsureSettings(h.Settings);
+                    emptyDepExt.Install(h.Ctx);
+                }
+                catch (InvalidOperationException ex) { emptyMsg = ex.Message; }
+                TestRunner.Assert(emptyMsg != null && emptyMsg.Contains("null or empty", StringComparison.Ordinal),
+                    "empty DependsOnUnits entry throws InvalidOperationException");
+            }
+            finally
+            {
+                h.Ctx.Rollback();
+                h.Loop.ClearAll();
+                if (File.Exists(h.CfgPath)) File.Delete(h.CfgPath);
+            }
+        });
+
+        TestRunner.Run("ExtensionDiagnostics.MarkExtensionUnits preserves Disabled status when a sibling throws while marking Loaded siblings Failed", () =>
+        {
+            using var harness = new CoreTestHarness();
+            var h = NewContext("ext-arch-mark-disabled");
+            try
+            {
+                var uDisabled = new RecordingUnit("uDisabled", null, enabledDefault: false);
+                var uLoaded = new RecordingUnit("uLoaded", null, enabledDefault: true);
+                var uThrow = new RecordingUnit("uThrow", null, enabledDefault: true, throwOnInstall: true);
+                var ext = new ComposedExtension("ext-mark", new ExtensionUnit[] { uDisabled, uLoaded, uThrow });
+
+                ext.EnsureSettings(h.Settings);
+                bool threw = false;
+                try { ext.Install(h.Ctx); }
+                catch (InvalidOperationException) { threw = true; }
+                TestRunner.Assert(threw, "throwing sibling propagates exception");
+
+                ExtensionReport diag = ExtensionDiagnostics.Capture(h.Loop);
+                TestRunner.AssertEqual(UnitHealthStatus.Disabled, FindUnit(diag.Units, "ext-mark", "uDisabled").Value.Status,
+                    "already-Disabled unit stays Disabled when sibling throws");
+                TestRunner.AssertEqual(UnitHealthStatus.Failed, FindUnit(diag.Units, "ext-mark", "uLoaded").Value.Status,
+                    "previously-Loaded sibling transitions to Failed when sibling throws");
+                TestRunner.AssertEqual(UnitHealthStatus.Failed, FindUnit(diag.Units, "ext-mark", "uThrow").Value.Status,
+                    "throwing unit is recorded Failed");
+
+                // Direct MarkExtensionUnits(..., Failed) keeps Disabled unchanged while failing Loaded.
+                ExtensionDiagnostics.RecordUnit("ext-direct", "d-off", UnitHealthStatus.Disabled, 0L, 0);
+                ExtensionDiagnostics.RecordUnit("ext-direct", "d-on", UnitHealthStatus.Loaded, 5L, 2);
+                ExtensionDiagnostics.MarkExtensionUnits("ext-direct", UnitHealthStatus.Failed);
+                ExtensionReport directFail = ExtensionDiagnostics.Capture(h.Loop);
+                TestRunner.AssertEqual(UnitHealthStatus.Disabled, FindUnit(directFail.Units, "ext-direct", "d-off").Value.Status,
+                    "direct MarkExtensionUnits(Failed) preserves Disabled");
+                TestRunner.AssertEqual(UnitHealthStatus.Failed, FindUnit(directFail.Units, "ext-direct", "d-on").Value.Status,
+                    "direct MarkExtensionUnits(Failed) marks Loaded as Failed");
+
+                // Marking Disabled overrides both Loaded and Failed.
+                ExtensionDiagnostics.MarkExtensionUnits("ext-mark", UnitHealthStatus.Disabled);
+                ExtensionReport afterDisable = ExtensionDiagnostics.Capture(h.Loop);
+                TestRunner.AssertEqual(UnitHealthStatus.Disabled, FindUnit(afterDisable.Units, "ext-mark", "uLoaded").Value.Status,
+                    "MarkExtensionUnits(Disabled) transitions Failed unit to Disabled");
+                TestRunner.AssertEqual(UnitHealthStatus.Disabled, FindUnit(afterDisable.Units, "ext-mark", "uThrow").Value.Status,
+                    "MarkExtensionUnits(Disabled) transitions throwing unit to Disabled");
+            }
+            finally
+            {
+                h.Ctx.Rollback();
+                h.Loop.ClearAll();
+                if (File.Exists(h.CfgPath)) File.Delete(h.CfgPath);
             }
         });
 

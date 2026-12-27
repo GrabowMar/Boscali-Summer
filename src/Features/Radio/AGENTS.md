@@ -1,11 +1,11 @@
 # `src/Features/Radio/` — Cockpit Radio Stations & Combat Chatter
 
-- **Module**: [RadioModule.cs](RadioModule.cs) (`id = "radio"`, `namespace BoscaliSummer.Features.Radio`, `AffectsBattlefield = false`, `ClientOnly = true`, 57 LOC, 18 files)
+- **Module**: [RadioModule.cs](RadioModule.cs) (`id = "radio"`, `namespace BoscaliSummer.Features.Radio`, `AffectsBattlefield = false`, `ClientOnly = true`, 59 LOC, 18 files)
 
 ## Independence & Synergies
 
 - Depends ONLY on Core (`BoscaliExtension`, no `Dependencies` override).
-- Optional Core/State synergies: binds `RadioState` (`RemoteSlot` via `IRadioRemotePort` and `ExtendedSlot` via `IRadioExtendedPort` adapters in [RadioManager.cs](Runtime/RadioManager.cs)), `ChatterBus`, `ScopeBus`, `MissionProfile`, `HudBus`, `WeatherState`, `TheaterState`, `CommandOverlayState`, `SupportFrontState`, `WingRosterState`, and `AircraftCapabilityState`.
+- Optional Core/State synergies: binds `RadioState` (`RemoteSlot` via `IRadioRemotePort`, `ExtendedSlot` via `IRadioExtendedPort`, and `RadioSlot` via `ChatterBus.IHost` using `ctx.BindPortLease`), `ScopeBus`, `MissionProfile`, `HudBus`, `WeatherState`, `TheaterState`, `CommandOverlayState`, `SupportFrontState`, `WingRosterState`, and `AircraftCapabilityState`.
 
 ## Structure
 
@@ -19,6 +19,6 @@ Flat layer layout (no nested subfolders, 0 `Domain -> Higher` leaks):
 ## Key Invariants & Notes
 
 - **Client-only**: `ClientOnly = true` causes `BoscaliMod` to drop the entire module in batch mode; do not add server-authoritative gameplay state here.
-- **Canonical minimal module**: `RadioModule.cs` (57 LOC, no `ExtensionUnit` split needed) demonstrates declarative `BoscaliExtension` metadata plus paired `ctx.AddSceneService<T>(priority)`, `ctx.BindState(...)`, `ctx.AddMfdPage(...)`, and `ScopeBus.RegisterGauge(...)` teardown.
+- **Canonical minimal module**: `RadioModule.cs` (59 LOC, no `ExtensionUnit` split needed) demonstrates declarative `BoscaliExtension` metadata plus paired `ctx.AddSceneService<T>(priority)`, `ctx.BindPortLease(...)` (`PortLease<T>`), `ctx.AddMfdPage(...)`, and `ScopeBus.RegisterGauge(...)` teardown.
 - **Audio & `nomodkit` contracts**: keep [RadioLibrary.cs](Runtime/RadioLibrary.cs) at its exact path (`ModuleBoundaryTests` checks `Radio/Runtime/RadioLibrary.cs`), and reuse Core `AudioKit` helpers (`Route`, `UnpackCachedAsset`, `LoadClipFromFileAsync`).
 - **Harmony patches**: all 8 patch classes in `RadioPatches.cs` must stay listed 1-to-1 in `RadioModule.PatchTypes`.

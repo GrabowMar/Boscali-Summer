@@ -38,7 +38,6 @@ internal sealed class BoscaliMod : IDisposable
     private Action releasePanels;
     private bool disposed;
 
-    internal static BoscaliMod Live { get; private set; }
     internal CoreLoop Loop => coreLoop;
 
     private BoscaliMod(ManualLogSource logger, SettingsRegistry settings, Func<SettingsRegistry, FeatureModule[]> compose)
@@ -60,7 +59,6 @@ internal sealed class BoscaliMod : IDisposable
         ModuleServices.Active = services;
         MissionProfile.Changed += OnMissionProfileChanged;
         MissionProfile.Preparing += ResetForMission;
-        Live = this;
     }
 
     public static BoscaliMod Start(
@@ -72,8 +70,9 @@ internal sealed class BoscaliMod : IDisposable
         var mod = new BoscaliMod(logger, settings, compose);
         try
         {
-            mod.shell = new CoreShellHost(mod.runtimeRoot, mod.sceneLifecycle, mod.coreLoop, settings,
-                mod.services, mod.hostSettings, mod.clientSettings, mod.root, mod.logger);
+            mod.shell = new CoreShellHost(new CoreShellConfig(
+                mod.runtimeRoot, mod.sceneLifecycle, mod.coreLoop, settings,
+                mod.services, mod.hostSettings, mod.clientSettings, mod.root, mod.logger));
             mod.Load(mod.ModulesForProfile());
             mod.releasePanels = mod.shell.Attach(mod.OfferedModules());
             mod.logger.LogInfo("Environment: Nuclear Option " + Application.version + ", Unity " + Application.unityVersion +
@@ -353,7 +352,7 @@ internal sealed class BoscaliMod : IDisposable
         {
             ModuleMetadata meta = loadedModules[i].Entry.Metadata;
             Rollback(loadedModules[i].Context, meta);
-            ExtensionDiagnostics.MarkExtensionUnits(meta.Id, UnitHealthStatus.Disabled);
+            RecordDisabled(meta.Id, meta.DisplayName);
             DiagnosticTimeline.Record(DiagnosticEventKind.ModuleUnloaded, meta.Id, "dispose");
         }
         Cleanup("effects", () => { int fxFailures = FxBus.Shutdown(); if (fxFailures > 0) logger.LogWarning("Client FX teardown failures: " + fxFailures); });
@@ -374,6 +373,5 @@ internal sealed class BoscaliMod : IDisposable
         Cleanup("required modules", () => MissionProfile.SetRequiredDisabled(null));
         Cleanup("mission modules", () => MissionProfile.SetDisabled(null));
         ModLog.EndMission();
-        if (ReferenceEquals(Live, this)) Live = null;
     }
 }

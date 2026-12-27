@@ -55,5 +55,6 @@ internal sealed class WeatherUnit : ExtensionUnit
         ctx.BindPort<WeatherState.EnvironmentReader>(WeatherState.EnvironmentSlot, weather.TryGet);
         ctx.BindPort<WeatherState.SampleReader>(WeatherState.SamplerSlot, weather.TrySampleView);
         ctx.BindPort<WeatherState.CanopyGlassResolver>(WeatherState.CanopyGlassSlot, CanopyGlassView.Resolve);
+        ctx.BindPort<Func<bool>>(WeatherState.ActiveSlot, CloudVolumeView.ActiveDelegate);
     }
 }

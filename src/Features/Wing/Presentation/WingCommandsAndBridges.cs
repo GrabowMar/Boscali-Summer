@@ -321,8 +321,8 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
         if (index >= 0 && index < Shapes().Count) WingOrders.Run(new WingOrder { Kind = OrderKind.SetShape, Text = shapes[index].Id });
     }
 
-    public void BindExtended() =>
-        WingRosterState.ExtendedOrders.Bind(new WingExtendedOrdersAdapter(this));
+    internal IWingExtendedOrdersPort CreateExtendedPort() =>
+        new WingExtendedOrdersAdapter(this);
 
     private sealed class WingExtendedOrdersAdapter : IWingExtendedOrdersPort
     {

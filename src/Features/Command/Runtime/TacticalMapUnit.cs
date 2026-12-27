@@ -7,8 +7,11 @@ namespace BoscaliSummer.Features.Command.Runtime;
 
 internal sealed class TacticalMapUnit : ExtensionUnit
 {
+    private static readonly IMapProjectionPort MapProjectionPort = new MapProjectionPortAdapter();
+
     public override string UnitId => "tactical-map";
     public override bool ClientOnly => true;
+    public override string[] DependsOnUnits => new[] { "target-presets" };
 
     public override Type[] PatchTypes => new[]
     {
@@ -58,7 +61,7 @@ internal sealed class TacticalMapUnit : ExtensionUnit
             () => MapTool.ReadsQuickMapKeys = null);
 
         ctx.BindState(null, CommandOverlayState.MapProjection.ClearHosts);
-        ctx.BindPort<IMapProjectionPort>(CommandOverlayState.MapProjectionSlot, new MapProjectionPortAdapter());
+        ctx.BindPort(CommandOverlayState.MapProjectionSlot, MapProjectionPort);
         ctx.BindState(
             () =>
             {

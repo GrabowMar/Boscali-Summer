@@ -33,6 +33,7 @@ internal sealed class WingCommandUnit : ExtensionUnit
     };
 
     public override string UnitId => "wing-command";
+    public override string[] DependsOnUnits => new[] { "wing-squad-progression" };
     public override Type[] PatchTypes => Patches;
 
     public override void Install(ModuleContext ctx)
@@ -70,6 +71,7 @@ internal sealed class WingCommandUnit : ExtensionUnit
         var squadService = new WingSquadService();
         var radialOrders = new WingRadialOrders(wing);
         var mapMenu = new WingMapMenu(wing);
+        IWingExtendedOrdersPort extendedOrders = radialOrders.CreateExtendedPort();
         SqdMfdPanel sqdPanel = null;
 
         if (!Application.isBatchMode)
@@ -87,23 +89,27 @@ internal sealed class WingCommandUnit : ExtensionUnit
             ctx.OnTeardown(tailPaint.Teardown);
         }
 
+        ctx.BindPort<WingRosterState.ISquadHandler>(WingRosterState.SquadSlot, squadService);
+        PortLease<WingRosterState.ISquadRosterView> rosterViewLease = ctx.BindPortLease(WingRosterState.RosterViewSlot);
+        PortLease<WingRosterState.IOrdersHandler> ordersLease = ctx.BindPortLease(WingRosterState.OrdersSlot);
+        PortLease<WingRosterState.IMapMenuHandler> mapMenuLease = ctx.BindPortLease(WingRosterState.MapMenuSlot);
+        PortLease<IWingExtendedOrdersPort> extendedOrdersLease = ctx.BindPortLease(WingRosterState.ExtendedOrdersSlot);
+
         void SyncProfileBindings()
         {
             bool wingOn = MissionProfile.AllowsModule("wing");
             bool squadOn = MissionProfile.AllowsModule("squad");
             bool progOn = progression.IsActive;
 
-            WingRosterState.BindSquad(squadService);
-            WingRosterState.BindRosterView(squadOn ? squad : null);
+            rosterViewLease.Set(squadOn ? squad : null);
             WingRosterState.TaskExclusionPredicate = squadOn ? squad.IsExcluded : null;
             WingRosterState.SpawnDebugWing = squadOn ? squad.DebugSpawnWing : null;
             WingRosterState.ClearDebugWings = squadOn ? squad.DebugClearWings : null;
 
-            WingRosterState.BindOrders(wingOn ? radialOrders : null);
+            ordersLease.Set(wingOn ? radialOrders : null);
             WingRosterState.AutoAdoptFighter = wingOn ? wing.AdoptBayFighter : null;
-            if (wingOn) radialOrders.BindExtended();
-            else WingRosterState.ExtendedOrders.Unbind();
-            WingRosterState.BindMapMenu(wingOn ? mapMenu : null);
+            extendedOrdersLease.Set(wingOn ? extendedOrders : null);
+            mapMenuLease.Set(wingOn ? mapMenu : null);
             if (!wingOn) WingRosterState.ResetForScene();
 
             ProgressionState.AuthorizationGradeProvider = progOn ? progression.Grade : null;
@@ -136,7 +142,6 @@ internal sealed class WingCommandUnit : ExtensionUnit
                 wing.RosterChanged -= PublishRoster;
                 WingTargetPatch.Reset();
                 ProgressionState.ClearBindings();
-                WingRosterState.ExtendedOrders.Unbind();
                 WingRosterState.ClearBindings();
             });
 

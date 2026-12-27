@@ -8,6 +8,7 @@ internal sealed class CockpitControlsUnit : ExtensionUnit
 {
     public override string UnitId => "controls";
     public override bool ClientOnly => true;
+    public override string[] DependsOnUnits => new[] { "chaff-and-laser-net", "autopilot" };
 
     public override Type[] PatchTypes => new[]
     {

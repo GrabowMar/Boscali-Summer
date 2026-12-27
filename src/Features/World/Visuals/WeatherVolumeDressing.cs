@@ -376,7 +376,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         if (renderer.enabled)
         {
             AnyActiveFrame = Time.frameCount;
-            WeatherState.CloudVolume.BindActive(CloudVolumeView.ActiveDelegate);
             HideReason = null;
             ReplaceSkyClouds(level);
             shadows.Update(level, field, camera);
@@ -384,7 +383,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         else if (!excluded)
         {
             AnyActiveFrame = -1;
-            WeatherState.CloudVolume.UnbindActive();
             HideReason = pass.Failed ? "reduced cloud pass unavailable" : "clouds off for this path";
             shadows.Restore();
             RestoreSkyClouds();
@@ -523,7 +521,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         RainCurtainsEnabled = false;
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
         AnyActiveFrame = -1;
-        WeatherState.CloudVolume.UnbindActive();
         uploadedBlastRevision = int.MinValue;
         uploadedNukeVersion = int.MinValue;
         Shader.SetGlobalFloat(BlastCountId, 0f);
@@ -565,7 +562,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
         HideReason = reason;
         AnyActiveFrame = -1;
-        WeatherState.CloudVolume.UnbindActive();
         uploadedNukeVersion = int.MinValue;
         Shader.SetGlobalFloat(NukePlumeCountId, 0f);
         if (renderer != null) renderer.enabled = false;

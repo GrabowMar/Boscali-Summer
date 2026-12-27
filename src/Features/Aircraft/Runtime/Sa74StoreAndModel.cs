@@ -34,13 +34,14 @@ internal static class Sa74Store
         // Build VG_Sa74N inside the deterministic RuntimeStores queue so IndexLookup order matches on every peer.
         RuntimeStores.AddStep(Key, BuildMissile);
         context.AddSceneService<Sa74CargoService>(61);
-        context.AddSceneService<Sa74IcbmService>(61);
+        Sa74IcbmService icbm = context.AddSceneService<Sa74IcbmService>(61);
+        context.BindPort(Sa74ControlState.Sa74Slot, icbm.CreateControlPort());
+        context.BindPort<Sa74ControlState.OrbitalLaunchHandler>(Sa74ControlState.OrbitalLaunchSlot, Sa74IcbmService.LaunchOrbital);
         context.AddSceneService<Sa74Fallout>(62);
         WeatherState.NativeOverride = Sa74Fallout.Winter;
         context.OnTeardown(() =>
         {
             if (WeatherState.NativeOverride == Sa74Fallout.Winter) WeatherState.NativeOverride = null;
-            Sa74ControlState.Unbind();
         });
         context.AddSceneService<Sa74CloudClearance>(63);
         context.AddSceneService<Sa74AftermathFx>(63);
@@ -461,20 +462,14 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
     private void Awake()
     {
         Instance = this;
-        BindState();
     }
 
     private void OnEnable()
     {
         Instance = this;
-        BindState();
     }
 
-    private void BindState()
-    {
-        Sa74ControlState.Bind(new Sa74ControlPortAdapter(this));
-        Sa74ControlState.BindOrbitalLaunch(LaunchOrbital);
-    }
+    internal ISa74ControlPort CreateControlPort() => new Sa74ControlPortAdapter(this);
 
     private sealed class Sa74ControlPortAdapter : ISa74ControlPort
     {
@@ -485,14 +480,14 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
         public string LaunchAt(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide) =>
             owner != null ? owner.LaunchAt(target, mode, burst, yieldKt, factionSide) : "SA-74N ICBM service is offline.";
 
-        public int ActiveLaunchCount => flights.Count;
-        public int SiteCount => Sa74Fallout.Sites.Count;
-        public string StatusSummary => BuildStatusSummary();
+        public int ActiveLaunchCount => owner != null ? flights.Count : 0;
+        public int SiteCount => owner != null ? Sa74Fallout.Sites.Count : 0;
+        public string StatusSummary => owner != null ? BuildStatusSummary() : string.Empty;
         public int AbortActive() => owner != null ? owner.AbortAllServer() : 0;
         public void ClearAftermath() { if (owner != null) owner.ClearAllServer(); }
     }
 
-    private static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide)
+    internal static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide)
     {
         if (!GameAccess.IsServer() || Datum.origin == null || !MissionProfile.AllowsModule("vanguard") ||
             orbitalFlights.Count >= MaxActiveLaunches) return 0f;
@@ -735,11 +730,7 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
     {
         ClearFlights();
         ClearOrbital();
-        if (Instance == this)
-        {
-            Instance = null;
-            Sa74ControlState.Unbind();
-        }
+        if (Instance == this) Instance = null;
     }
 }
 

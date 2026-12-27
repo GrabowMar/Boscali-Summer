@@ -153,7 +153,9 @@
     <Compile Include="$(RepoSrc)/Core/State/WarResources.cs" Link="Core/State/WarResources.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Authorizations.cs" Link="Core/State/Authorizations.cs" />
     <Compile Include="$(RepoSrc)/Core/State/BaseBenefitState.cs" Link="Core/State/BaseBenefitState.cs" />
-    <Compile Include="$(RepoSrc)/Core/State/BattlefieldStatePorts.cs" Link="Core/State/BattlefieldStatePorts.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/SupportFrontPorts.cs" Link="Core/State/SupportFrontPorts.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/LandingZonePorts.cs" Link="Core/State/LandingZonePorts.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/Sa74ControlPorts.cs" Link="Core/State/Sa74ControlPorts.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/AoaTelemetry.cs" Link="Core/State/AoaTelemetry.cs" />

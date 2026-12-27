@@ -13,6 +13,7 @@ internal abstract class ExtensionUnit
 
     public abstract string UnitId { get; }
     public virtual bool ClientOnly => false;
+    public virtual string[] DependsOnUnits => Array.Empty<string>();
     public virtual Type[] PatchTypes => Array.Empty<Type>();
 
     protected virtual void ConfigureSettings(SettingsRegistry settings) { }

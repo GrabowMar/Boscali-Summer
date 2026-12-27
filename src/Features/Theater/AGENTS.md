@@ -6,7 +6,7 @@
 
 - Depends only on `Core` (`Dependencies` not overridden); zero references to sibling feature namespaces.
 - **Outbound `Core/State` typed port bindings** (via `ctx.BindPort(...)`):
-  - `WarSpineService` implements `IWarCommandPort` (48 members) & `IWarOpsHostPort` (4 members) on `WarState.CommandSlot` / `WarState.OpsHostSlot` (`WarSpineUnit` also binds `TheaterState.WarSlot` via `TheaterWarPortAdapter`). `WarState.Unbind()` preserves `Support`'s `OpsSlot`.
+  - `WarSpineService` implements `IWarCommandPort` (48 members) & `IWarOpsHostPort` (4 members) on `WarState.CommandSlot` / `WarState.OpsHostSlot` (`WarSpineUnit` declares `DependsOnUnits => ["territory-and-naval"]` and also binds `TheaterState.WarSlot` via `TheaterWarPortAdapter`). `WarState.Unbind()` preserves `Support`'s `OpsSlot`, and `StateSlot<T>.onBound` clears stale `legacy*` overlays whenever typed ports are bound.
   - `TerritoryControlView` binds `TheaterState.TerritorySlot`.
   - `UrbanCombatUnit` binds `TheaterState.UrbanSlot` (`TheaterUrbanPortAdapter`), `TheaterState.ZoneUrbanSlot` (`TheaterZoneUrbanPortAdapter` — independent so `ZoneGarrisonManager` calls `TheaterState.UnbindZoneUrban()` without clearing `BaseDefenseAlarmService`), and `TheaterState.AirAssaultSlot` (`AirAssaultHandler`).
   - Also binds `WarResources`, `SecondaryObjectivesState`, `JobBoardState`, `LandingZoneState`, and `WorldFireService.IsBuildingOccupied`.

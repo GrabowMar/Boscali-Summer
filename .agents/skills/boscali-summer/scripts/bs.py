@@ -94,7 +94,9 @@ METHOD_RE = re.compile(
     r"(?:[\w<>\[\].,\s\?]+?)\s+([A-Za-z_]\w*)\s*\(([^;\n]*)\)",
     re.MULTILINE,
 )
-PATCH_ATTR_RE = re.compile(r"\[HarmonyPatch\s*\(([^]]*)\)\]")
+PATCH_ATTR_RE = re.compile(
+    r"\[HarmonyPatch\s*\(((?:[^\[\]()\"']|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|\[[^\]]*\]|\([^)]*\))*)\)\]"
+)
 NET_ADD_RE = re.compile(r"\b(?:AddNetMessage|RegisterMessage)\s*<\s*(\w+)\s*>")
 NET_HOST_RE = re.compile(r"\bAddHostCommand\s*<\s*(\w+)\s*>")
 NET_BCAST_RE = re.compile(r"\bAddServerBroadcast\s*<\s*(\w+)\s*>")
@@ -125,8 +127,10 @@ DEBUG_TAG_RE = re.compile(r"\[DEBUG-")
 STATE_SLOT_RE = re.compile(r"\bStateSlot<\s*([^;\n]+?)\s*>\s+(\w+)\s*(?:=|;)")
 WIDE_BIND_RE = re.compile(r"\b(?:public|internal)\s+static\s+void\s+(Bind\w*)\s*\(([^)]*)\)", re.DOTALL)
 DELEGATE_PARAM_RE = re.compile(r"\b(?:Func|Action|Predicate)\b")
-SETTINGS_SEC_PARAM2_RE = re.compile(r"\b\w*Settings\s*\([^)]*,[^)]*\bSettingsSection\b")
-BIND_PORT_CALL_RE = re.compile(r"\bBindPort\s*(?:<[^>]+>)?\s*\(\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*,")
+SETTINGS_SEC_PARAM2_RE = re.compile(r"\b(?:public|internal|private|protected)\s+\w*Settings\s*\([^)]*,[^)]*\bSettingsSection\b")
+BIND_PORT_CALL_RE = re.compile(
+    r"\b(BindPort(?:Lease)?)\s*(?:<(?:[^<>]|<[^<>]*>)+>)?\s*\(\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*[,)]"
+)
 UNIT_CLASS_RE = re.compile(r"\bclass\s+(\w+)\s*:\s*ExtensionUnit\b")
 HIGHER_LAYERS = ("Runtime", "Presentation", "Patches", "Visuals")
 FEATURE_LAYERS = ("Domain", "Runtime", "Presentation", "Patches", "Visuals")
@@ -513,6 +517,78 @@ def _discover_unit_files(root: Path) -> list[Path]:
     return found
 
 
+_PATCH_CLASS_HDR_RE = re.compile(
+    r"\s*(?:public|internal|private|protected|static|sealed|abstract|partial|\s)+class\s+(\w+)"
+)
+
+
+def _match_attr_block(text: str, start: int) -> int | None:
+    if start >= len(text) or text[start] != "[":
+        return None
+    depth = 0
+    i = start
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        elif ch in ('"', "'"):
+            quote = ch
+            i += 1
+            while i < n and text[i] != quote:
+                if text[i] == "\\":
+                    i += 1
+                i += 1
+        i += 1
+    return None
+
+
+def _extract_patch_classes(clean: str) -> list[tuple[int, str, str]]:
+    out: list[tuple[int, str, str]] = []
+    pos = 0
+    n = len(clean)
+    while True:
+        idx = clean.find("[HarmonyPatch", pos)
+        if idx == -1:
+            break
+        nxt = idx + len("[HarmonyPatch")
+        if nxt < n and clean[nxt] not in " \t\r\n(]":
+            pos = nxt
+            continue
+        cur = idx
+        attr_blocks: list[str] = []
+        ok = True
+        while True:
+            end = _match_attr_block(clean, cur)
+            if end is None:
+                ok = False
+                break
+            attr_blocks.append(clean[cur:end])
+            j = end
+            while j < n and clean[j] in " \t\r\n":
+                j += 1
+            if j < n and clean[j] == "[":
+                cur = j
+            else:
+                cm = _PATCH_CLASS_HDR_RE.match(clean, j)
+                if cm:
+                    hdr = clean[j : cm.end()]
+                    if "abstract " not in hdr:
+                        line = clean.count("\n", 0, idx) + 1
+                        out.append((line, cm.group(1), "\n".join(attr_blocks)))
+                    pos = cm.end()
+                else:
+                    pos = j
+                break
+        if not ok:
+            pos = nxt
+    return out
+
+
 def cmd_patches(args: argparse.Namespace, root: Path) -> int:
     flt = (args.filter or "").lower()
     # Collect registered typeof() tokens across modules, ExtensionUnits & known Core/helper patch lists
@@ -552,15 +628,7 @@ def cmd_patches(args: argparse.Namespace, root: Path) -> int:
         rel = relpath(root, f)
         owner = _owner_for_path(rel)
         clean = strip_comments(raw)
-        for m in re.finditer(
-            r"((?:\[HarmonyPatch[^\]]*\]\s*)+)(?:\[[^\]]+\]\s*)*"
-            r"(?:public|internal|private|protected|static|sealed|abstract|partial|\s)+class\s+(\w+)",
-            clean,
-        ):
-            attrs, cls = m.group(1), m.group(2)
-            if "abstract " in m.group(0):
-                continue
-            line = clean.count("\n", 0, m.start()) + 1
+        for line, cls, attrs in _extract_patch_classes(clean):
             t_parts = [_parse_patch_target(pm.group(1)) for pm in PATCH_ATTR_RE.finditer(attrs)]
             target_str = " + ".join(t_parts) if t_parts else "(TargetMethod)"
             reg_list = registered_by.get(cls, [])
@@ -720,29 +788,32 @@ def cmd_state(args: argparse.Namespace, root: Path) -> int:
         base_hub = f.stem.split(".", 1)[0]
         hub_groups[base_hub].append(f)
 
-    # Collect ctx.BindPort(...) call sites across src/
+    # Collect ctx.BindPort/BindPortLease(...) call sites across src/
     hub_bind_sites: dict[str, list[dict[str, Any]]] = defaultdict(list)
     feat_txt: dict[str, str] = {}
+    for cf in iter_src_files(root, "all"):
+        raw_cf = cf.read_text("utf-8", errors="ignore")
+        if "BindPort" not in raw_cf:
+            continue
+        rel_cf = relpath(root, cf)
+        owner_cf = _owner_for_path(rel_cf)
+        clean_cf = strip_comments(raw_cf)
+        for bm in BIND_PORT_CALL_RE.finditer(clean_cf):
+            ln = clean_cf.count("\n", 0, bm.start()) + 1
+            hub_bind_sites[bm.group(2)].append({
+                "feature": owner_cf,
+                "kind": bm.group(1),
+                "slot": bm.group(3),
+                "file": cf.name,
+                "path": rel_cf,
+                "line": ln,
+            })
     for feat_dir in sorted((root / "src" / "Features").iterdir()):
         if not feat_dir.is_dir():
             continue
-        parts: list[str] = []
-        for cf in sorted(feat_dir.rglob("*.cs")):
-            raw_cf = cf.read_text("utf-8", errors="ignore")
-            parts.append(raw_cf)
-            if "BindPort" not in raw_cf:
-                continue
-            clean_cf = strip_comments(raw_cf)
-            for bm in BIND_PORT_CALL_RE.finditer(clean_cf):
-                ln = clean_cf.count("\n", 0, bm.start()) + 1
-                hub_bind_sites[bm.group(1)].append({
-                    "feature": feat_dir.name,
-                    "slot": bm.group(2),
-                    "file": cf.name,
-                    "path": relpath(root, cf),
-                    "line": ln,
-                })
-        feat_txt[feat_dir.name] = "\n".join(parts)
+        feat_txt[feat_dir.name] = "\n".join(
+            cf.read_text("utf-8", errors="ignore") for cf in sorted(feat_dir.rglob("*.cs"))
+        )
 
     rows: list[dict[str, Any]] = []
     for hub in sorted(hub_groups):
@@ -795,7 +866,7 @@ def cmd_state(args: argparse.Namespace, root: Path) -> int:
     total_slots = sum(len(r["slots"]) for r in rows)
     total_binds = sum(len(r["bind_ports"]) for r in rows)
     lines = [
-        f"state [filter='{flt or '*'}']: {len(rows)} hubs, {len(port_rows)} port files, {total_slots} StateSlots, {total_binds} BindPort sites"
+        f"state [filter='{flt or '*'}']: {len(rows)} hubs, {len(port_rows)} port files, {total_slots} StateSlots, {total_binds} BindPort/BindPortLease sites"
     ]
     for r in rows:
         status = "REG" if r["in_registry"] else ("no-lifecycle" if not (r["reset_for_scene"] or r["clear_bindings"]) else "MISSING-REG!")
@@ -1568,7 +1639,6 @@ def cmd_modules(args: argparse.Namespace, root: Path) -> int:
     feat_ui: dict[str, list[str]] = defaultdict(list)
     layers = ("Domain", "Runtime", "Presentation", "Patches", "Visuals")
     ui_re = re.compile(r"\bAdd(MfdPage|MiscTab|RadialPage|HangarPage)\s*\(")
-    patch_class_re = re.compile(r"\[HarmonyPatch\b[^\n]*\](?:\s*\[[^\]]*\])*\s*(?:public|internal|private|protected)?\s*(?:static|sealed)?\s*class\s+\w+")
 
     rows: list[dict[str, Any]] = []
     for feat_dir in sorted(d for d in features_root.iterdir() if d.is_dir()):
@@ -1590,9 +1660,10 @@ def cmd_modules(args: argparse.Namespace, root: Path) -> int:
             feat_net[name] += len(NET_ADD_RE.findall(txt)) + len(NET_HOST_RE.findall(txt)) + len(NET_BCAST_RE.findall(txt))
             for um in ui_re.findall(txt):
                 feat_ui[name].append(um)
-            patch_count += len(patch_class_re.findall(txt))
+            if "[HarmonyPatch" in raw_cf:
+                patch_count += len(_extract_patch_classes(strip_comments(raw_cf)))
             if "BindPort" in raw_cf:
-                for bhub, bslot in BIND_PORT_CALL_RE.findall(strip_comments(raw_cf)):
+                for _, bhub, bslot in BIND_PORT_CALL_RE.findall(strip_comments(raw_cf)):
                     bound_ports.append(f"{bhub}.{bslot}")
             if "ExtensionUnit" in raw_cf:
                 cf_clean = strip_comments(raw_cf)
@@ -2159,6 +2230,28 @@ def _collect_units_and_orphans(root: Path) -> tuple[dict[str, list[str]], list[s
     return dict(sorted(by_feat.items())), orphans
 
 
+def _compute_slot_coverage(
+    state_texts: dict[str, str], src_texts: dict[str, str]
+) -> tuple[list[tuple[str, str]], int, list[str]]:
+    declared: list[tuple[str, str]] = []
+    for fname, raw in sorted(state_texts.items()):
+        hub = Path(fname).stem.split(".", 1)[0]
+        clean = strip_comments(raw)
+        for sm in STATE_SLOT_RE.finditer(clean):
+            declared.append((hub, sm.group(2)))
+    bound_pairs: set[tuple[str, str]] = set()
+    call_sites = 0
+    for raw in src_texts.values():
+        if "BindPort" not in raw:
+            continue
+        clean = strip_comments(raw)
+        for bm in BIND_PORT_CALL_RE.finditer(clean):
+            call_sites += 1
+            bound_pairs.add((bm.group(2), bm.group(3)))
+    bypassed = sorted(f"{hub}.{slot}" for hub, slot in declared if (hub, slot) not in bound_pairs)
+    return declared, call_sites, bypassed
+
+
 def cmd_health(args: argparse.Namespace, root: Path) -> int:
     breaches: list[str] = []
     mod_rows: list[dict[str, Any]] = []
@@ -2195,25 +2288,32 @@ def cmd_health(args: argparse.Namespace, root: Path) -> int:
     if orphan_units:
         breaches.append(f"uninstantiated ExtensionUnit(s): {', '.join(orphan_units)}")
 
-    state_slots = 0
+    state_texts: dict[str, str] = {}
     for sf in sorted((root / "src/Core/State").glob("*.cs")):
         if sf.name in ("CoreStateRegistry.cs", "StateHub.cs"):
             continue
-        state_slots += len(STATE_SLOT_RE.findall(strip_comments(sf.read_text("utf-8", errors="ignore"))))
+        state_texts[sf.name] = sf.read_text("utf-8", errors="ignore")
 
-    bind_port_calls = 0
+    src_texts: dict[str, str] = {}
     debug_tags: list[str] = []
     for cf in sorted((root / "src").rglob("*.cs")):
         raw = cf.read_text("utf-8", errors="ignore")
         rel = relpath(root, cf)
+        src_texts[rel] = raw
         if "[DEBUG-" in raw:
             for ln_no, ln in enumerate(raw.splitlines(), 1):
                 if DEBUG_TAG_RE.search(ln):
                     debug_tags.append(f"{rel}:{ln_no}")
-        if "BindPort" in raw:
-            bind_port_calls += len(BIND_PORT_CALL_RE.findall(strip_comments(raw)))
     if debug_tags:
         breaches.append(f"[DEBUG- tag(s): {', '.join(debug_tags[:5])}")
+
+    declared_slots, bind_port_calls, bypassed_slots = _compute_slot_coverage(state_texts, src_texts)
+    state_slots = len(declared_slots)
+    bound_state_slots = state_slots - len(bypassed_slots)
+    if bypassed_slots:
+        breaches.append(
+            f"bypassed StateSlot(s) without BindPort/BindPortLease ({len(bypassed_slots)}): {', '.join(bypassed_slots[:10])}"
+        )
 
     leaks = _find_domain_higher_leaks(root)
     if leaks:
@@ -2232,6 +2332,8 @@ def cmd_health(args: argparse.Namespace, root: Path) -> int:
         "units_by_feature": {k: len(v) for k, v in units_by_feat.items()},
         "orphan_units": orphan_units,
         "state_slots": state_slots,
+        "bound_state_slots": bound_state_slots,
+        "bypassed_state_slots": bypassed_slots,
         "bind_port_calls": bind_port_calls,
         "domain_higher_leaks": leaks,
         "debug_tags": debug_tags,
@@ -2246,7 +2348,7 @@ def cmd_health(args: argparse.Namespace, root: Path) -> int:
         "  Core budgets:        "
         + "  ".join(f"{Path(c['path']).name}:{c['loc']}/{c['budget']}{'!' if not c['ok'] else ''}" for c in core_budgets),
         f"  ExtensionUnits:      {total_units} ({', '.join(f'{k}={len(v)}' for k, v in units_by_feat.items())}, orphans={len(orphan_units)})",
-        f"  Typed seams:         {state_slots} StateSlots, {bind_port_calls} BindPort call sites",
+        f"  Typed seams:         {bound_state_slots}/{state_slots} StateSlots ({len(bypassed_slots)} bypassed), {bind_port_calls} BindPort/BindPortLease call sites",
         f"  Domain->Higher:      {len(leaks)} leak(s)",
         f"  [DEBUG- tags:        {len(debug_tags)} hit(s)",
         f"  Wide Bind* (>4 del): {len(wide_binds)} (excl. WarState*, HudBus)",
@@ -2449,7 +2551,7 @@ def cmd_trace(args: argparse.Namespace, root: Path) -> int:
         raw_lines = raw.splitlines()
         if "BindPort" in clean:
             for bm in BIND_PORT_CALL_RE.finditer(clean):
-                bhub, bslot = bm.group(1), bm.group(2)
+                bkind, bhub, bslot = bm.group(1), bm.group(2), bm.group(3)
                 slot_hit = (
                     (bhub in hub_names_for_bind and bslot in slot_names_for_bind)
                     if qualified_slots
@@ -2459,7 +2561,7 @@ def cmd_trace(args: argparse.Namespace, root: Path) -> int:
                 if slot_hit:
                     ln = clean.count("\n", 0, bm.start()) + 1
                     providers.append({
-                        "kind": "BindPort",
+                        "kind": bkind,
                         "owner": _owner_for_path(rel),
                         "path": rel,
                         "line": ln,
@@ -2468,7 +2570,7 @@ def cmd_trace(args: argparse.Namespace, root: Path) -> int:
                     })
         if bind_method_re and rel not in decl_set:
             for mm in bind_method_re.finditer(clean):
-                if mm.group(2) == "BindPort":
+                if mm.group(2) in ("BindPort", "BindPortLease"):
                     continue
                 ln = clean.count("\n", 0, mm.start()) + 1
                 providers.append({
@@ -2839,6 +2941,8 @@ def _run_self_tests(root: Path) -> list[str]:
         ["deps", "core"],
         ["deps", "wing"],
         ["trace", "WarState"],
+        ["trace", "WarState.OpsSlot"],
+        ["trace", "RadioState.RemoteSlot"],
         ["trace", "IWarOpsPort", "--json"],
         ["review", "--base", "main"],
     ]
@@ -2852,6 +2956,55 @@ def _run_self_tests(root: Path) -> list[str]:
                 json.loads(proc.stdout)
             except json.JSONDecodeError as ex:
                 issues.append(f"invalid JSON output for {sc}: {ex}")
+
+    # 3b. Synthetic unit self-tests for scanner regexes & StateSlot coverage gate
+    lease_sample = (
+        "PortLease<IRadioRemotePort> r = ctx.BindPortLease(RadioState.RemoteSlot);\n"
+        "ctx.BindPort<Func<bool>>(WeatherState.ActiveSlot, CloudVolumeView.ActiveDelegate);"
+    )
+    lease_hits = BIND_PORT_CALL_RE.findall(lease_sample)
+    if lease_hits != [
+        ("BindPortLease", "RadioState", "RemoteSlot"),
+        ("BindPort", "WeatherState", "ActiveSlot"),
+    ]:
+        issues.append(f"self-test failed: BIND_PORT_CALL_RE unexpected hits {lease_hits}")
+
+    bracket_patch_sample = (
+        '[HarmonyPatch(typeof(ServerObjectManager), "SpawnSceneObjects", new Type[0])]\n'
+        "internal static class SpawnSceneObjectsPatch { }\n"
+        "[HarmonyPatch(typeof(Spawner), nameof(Spawner.SpawnUnit), new[] { typeof(UnitDefinition),\n"
+        "    typeof(Vector3) })]\n"
+        "internal static class MultiLinePatch { }\n"
+    )
+    bp_classes = [cls for _, cls, _ in _extract_patch_classes(bracket_patch_sample)]
+    bp_attrs = [m.group(1) for m in PATCH_ATTR_RE.finditer(bracket_patch_sample)]
+    if bp_classes != ["SpawnSceneObjectsPatch", "MultiLinePatch"] or len(bp_attrs) != 2:
+        issues.append(f"self-test failed: bracketed HarmonyPatch classes={bp_classes} attrs={len(bp_attrs)}")
+
+    if not SETTINGS_SEC_PARAM2_RE.search("public FooSettings(string id, SettingsSection sec)"):
+        issues.append("self-test failed: SETTINGS_SEC_PARAM2_RE missed non-compliant ctor")
+    for ok_helper in (
+        "internal static void BindSettings(string id, SettingsSection sec)",
+        "private void ApplySettings(int mode, SettingsSection sec)",
+    ):
+        if SETTINGS_SEC_PARAM2_RE.search(ok_helper):
+            issues.append(f"self-test failed: SETTINGS_SEC_PARAM2_RE false-positived on '{ok_helper}'")
+
+    fake_state = {
+        "DemoState.cs": (
+            "internal static readonly StateSlot<IDemoPort> BoundSlot = new StateSlot<IDemoPort>(\"Demo.Bound\");\n"
+            "internal static readonly StateSlot<IDemoPort> UnboundSlot = new StateSlot<IDemoPort>(\"Demo.Unbound\");\n"
+        )
+    }
+    _, _, fake_bypassed = _compute_slot_coverage(fake_state, {"Demo.cs": "ctx.BindPortLease(DemoState.BoundSlot);"})
+    if fake_bypassed != ["DemoState.UnboundSlot"]:
+        issues.append(f"self-test failed: negative slot coverage expected ['DemoState.UnboundSlot'], got {fake_bypassed}")
+    _, _, live_bypassed = _compute_slot_coverage(
+        {p.name: p.read_text("utf-8", errors="ignore") for p in sorted((root / "src/Core/State").glob("*.cs")) if p.name not in ("CoreStateRegistry.cs", "StateHub.cs")},
+        {relpath(root, p): p.read_text("utf-8", errors="ignore") for p in sorted((root / "src").rglob("*.cs"))},
+    )
+    if live_bypassed:
+        issues.append(f"self-test failed: live repo has bypassed StateSlot(s): {live_bypassed}")
 
     # 4. Cross-repo nomodkit canonical namespace & wire snapshot check (when sibling nomodkit is present)
     nomodkit = find_nomodkit(root)

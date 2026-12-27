@@ -8,8 +8,11 @@ namespace BoscaliSummer.Features.Command.Runtime;
 
 internal sealed class StrategicCommandUnit : ExtensionUnit
 {
+    private static readonly ITacticalLogPort TacticalLogPort = new TacticalLogPortAdapter();
+
     public override string UnitId => "strategic-command";
     public override bool ClientOnly => true;
+    public override string[] DependsOnUnits => new[] { "target-presets", "tactical-map" };
 
     public override Type[] PatchTypes => new[]
     {
@@ -30,7 +33,7 @@ internal sealed class StrategicCommandUnit : ExtensionUnit
         ctx.AddMfdPage(new DroneMfdPanel());
         ctx.AddMfdPage(new StrMfdPanel(settings));
 
-        ctx.BindPort<ITacticalLogPort>(CommandOverlayState.TacticalLogSlot, new TacticalLogPortAdapter());
+        ctx.BindPort(CommandOverlayState.TacticalLogSlot, TacticalLogPort);
 
         Action onAppearance = () => MfdMapDeck.ApplyAppearance(settings);
         Action onLayout = MfdRailPatch.Reconcile;

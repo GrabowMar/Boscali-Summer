@@ -6,7 +6,7 @@
 ## Independence & Synergies
 
 - Depends only on Core (`Dependencies` is not overridden); zero references to sibling feature namespaces.
-- Optional synergies via `Core/State/*`: binds all 12 `AircraftCapabilityState` `StateSlot<T>` ports via `ctx.BindPort(...)` (defined in `AircraftCapabilityPorts.cs`: `Aoa`, `CarrierBay`, `Groza`, `TargetCycle`, `Skylark`, `Sv78`, `Rh68`, `Kr37`, `Cb43`, `SkywellHud`, `SkywellWing`, `Drones`), `CommandPlatform.Provider`, and listens to `UnitControlState.LocalPossessionEntered` to release drone piloting cleanly.
+- Optional synergies via `Core/State/*`: binds all 12 `AircraftCapabilityState` `StateSlot<T>` ports via `ctx.BindPort(...)` (defined in `AircraftCapabilityPorts.cs`: `Aoa`, `CarrierBay`, `Groza`, `TargetCycle`, `Skylark`, `Sv78`, `Rh68`, `Kr37`, `Cb43`, `SkywellHud`, `SkywellWing`, `Drones`), `Sa74ControlState.{Sa74Slot,OrbitalLaunchSlot}` (defined in `Sa74ControlPorts.cs`, bound in [Sa74StoreAndModel.cs](Runtime/Sa74StoreAndModel.cs)), `CommandPlatform.Provider`, and listens to `UnitControlState.LocalPossessionEntered` to release drone piloting cleanly.
 - Vanguard weapons, drones, pods, and SA-74N are runtime-gated behind `HasVanguard => ContentPack.Present`.
 
 ## Structure

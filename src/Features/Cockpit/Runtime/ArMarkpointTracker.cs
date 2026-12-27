@@ -22,14 +22,12 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
         settings = qol;
         hasOverrideKey = false;
         overrideKey = KeyCode.None;
-        BindMarkpoint();
     }
 
     public void Configure(KeyCode key)
     {
         overrideKey = key;
         hasOverrideKey = true;
-        BindMarkpoint();
     }
 
     public void Tick(float dt)
@@ -64,14 +62,10 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
     internal void Teardown()
     {
         Clear();
-        CockpitState.Markpoint.Unbind();
         settings = null;
     }
 
-    internal void BindMarkpoint()
-    {
-        CockpitState.Markpoint.Bind(new MarkpointPortAdapter(this));
-    }
+    internal IMarkpointPort CreatePort() => new MarkpointPortAdapter(this);
 
     private sealed class MarkpointPortAdapter : IMarkpointPort
     {

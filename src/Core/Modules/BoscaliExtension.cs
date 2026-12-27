@@ -84,7 +84,7 @@ internal abstract class BoscaliExtension : FeatureModule
         {
             ExtensionUnit unit = units[i];
             if (unit == null) continue;
-            string unitId = string.IsNullOrEmpty(unit.UnitId) ? unit.GetType().Name : unit.UnitId;
+            string unitId = ResolveUnitId(unit);
             bool isActive = activeCursor < activeUnits.Count && ReferenceEquals(activeUnits[activeCursor], unit);
             if (!isActive)
             {
@@ -120,22 +120,66 @@ internal abstract class BoscaliExtension : FeatureModule
         IReadOnlyList<ExtensionUnit> units = GetUnits();
         if (units.Count == 0) return OwnPatchTypes ?? Array.Empty<Type>();
 
+        var declaredIds = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < units.Count; i++)
+        {
+            ExtensionUnit unit = units[i];
+            if (unit != null) declaredIds.Add(ResolveUnitId(unit));
+        }
+
         var seen = new HashSet<Type>();
+        var seenUnitIds = new HashSet<string>(StringComparer.Ordinal);
+        var activeUnitIds = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<Type>();
         AppendPatchTypes(OwnPatchTypes, Id, null, seen, result);
         for (int i = 0; i < units.Count; i++)
         {
             ExtensionUnit unit = units[i];
             if (unit == null) continue;
+            string unitId = ResolveUnitId(unit);
             bool active = settings != null
                 ? unit.IsActive(settings)
                 : !(unit.ClientOnly && Application.isBatchMode);
+            ValidateUnitDependencies(unit, unitId, active, declaredIds, seenUnitIds, activeUnitIds);
+            seenUnitIds.Add(unitId);
             if (!active) continue;
-            AppendPatchTypes(unit.PatchTypes, Id, unit.UnitId, seen, result);
+            AppendPatchTypes(unit.PatchTypes, Id, unitId, seen, result);
+            activeUnitIds.Add(unitId);
             activeOut?.Add(unit);
         }
         return result.Count == 0 ? Array.Empty<Type>() : result.ToArray();
     }
+
+    private void ValidateUnitDependencies(
+        ExtensionUnit unit,
+        string unitId,
+        bool active,
+        HashSet<string> declaredIds,
+        HashSet<string> seenUnitIds,
+        HashSet<string> activeUnitIds)
+    {
+        string[] deps = unit.DependsOnUnits;
+        if (deps == null || deps.Length == 0) return;
+        for (int i = 0; i < deps.Length; i++)
+        {
+            string depId = deps[i];
+            if (string.IsNullOrEmpty(depId))
+                throw new InvalidOperationException(
+                    "Extension '" + Id + "' unit '" + unitId + "' declares a null or empty unit dependency.");
+            if (!declaredIds.Contains(depId))
+                throw new InvalidOperationException(
+                    "Extension '" + Id + "' unit '" + unitId + "' depends on unknown unit '" + depId + "'.");
+            if (!seenUnitIds.Contains(depId))
+                throw new InvalidOperationException(
+                    "Extension '" + Id + "' unit '" + unitId + "' depends on unit '" + depId + "', which must appear earlier.");
+            if (active && !activeUnitIds.Contains(depId))
+                throw new InvalidOperationException(
+                    "Extension '" + Id + "' unit '" + unitId + "' depends on unit '" + depId + "', which is disabled.");
+        }
+    }
+
+    private static string ResolveUnitId(ExtensionUnit unit) =>
+        string.IsNullOrEmpty(unit.UnitId) ? unit.GetType().Name : unit.UnitId;
 
     private static void AppendPatchTypes(
         Type[] patchTypes, string extensionId, string unitId, HashSet<Type> seen, List<Type> result)

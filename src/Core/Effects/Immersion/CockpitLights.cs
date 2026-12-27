@@ -22,16 +22,12 @@ internal sealed class CockpitLights
     private Light flood, flash;
     private float flicker, level = 1f;
     private int mode = 1;
-    private bool stateBound;
 
     public float Intensity { get; private set; }
-
-    public CockpitLights() => EnsureStateBound();
 
     public void Tick(Aircraft aircraft, Camera camera, float sunHeight, bool enabled, float dt,
         Vector4 stormFlashGlobal = default, bool reducedFlashes = false)
     {
-        EnsureStateBound();
         float night = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.12f, 0f, sunHeight));
         float floodLevel = mode == 0 ? 0f : mode == 2 ? 1f : night;
         float burst = ExplosionFlash.Sample(Time.time, out Vector3 burstAt, out Color burstColor);
@@ -90,7 +86,6 @@ internal sealed class CockpitLights
     public void Release()
     {
         ReleaseLights();
-        UnbindState();
         mode = 1;
     }
 
@@ -105,19 +100,7 @@ internal sealed class CockpitLights
         Intensity = 0f;
     }
 
-    private void EnsureStateBound()
-    {
-        if (stateBound) return;
-        stateBound = true;
-        CockpitState.Lighting.Bind(new LightingPortAdapter(this));
-    }
-
-    private void UnbindState()
-    {
-        if (!stateBound) return;
-        stateBound = false;
-        CockpitState.Lighting.Unbind();
-    }
+    internal ILightingPort CreatePort() => new LightingPortAdapter(this);
 
     private void CycleMode() => mode = (mode + 1) % 3;
 

@@ -7,6 +7,7 @@ internal sealed class CockpitQolUnit : ExtensionUnit
 {
     public override string UnitId => "qol";
     public override bool ClientOnly => true;
+    public override string[] DependsOnUnits => new[] { "autopilot" };
 
     public override Type[] PatchTypes => new[]
     {
@@ -26,7 +27,6 @@ internal sealed class CockpitQolUnit : ExtensionUnit
         ctx.BindState(
             () =>
             {
-                markpoint.BindMarkpoint();
                 SpeedbrakeInput.Configure(settings);
                 GunAimAssistPatch.Setting = settings.GunAimAssist;
                 GunAimAssistPatch.QolEnabled = settings.Enabled;
@@ -40,5 +40,6 @@ internal sealed class CockpitQolUnit : ExtensionUnit
                 GunAimAssistPatch.QolEnabled = null;
                 GunAimAssistPatch.Allowed = null;
             });
+        ctx.BindPort(CockpitState.MarkpointSlot, markpoint.CreatePort());
     }
 }

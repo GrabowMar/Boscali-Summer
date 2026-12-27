@@ -8,9 +8,15 @@ internal static partial class WarState
     public delegate bool TryGetZoneHandler(int zoneId, out WarZoneView zone);
     public delegate bool TryGetPoolHandler(byte side, out WarPoolView pool);
 
-    internal static readonly StateSlot<IWarCommandPort> CommandSlot = new StateSlot<IWarCommandPort>("WarState.Command");
-    internal static readonly StateSlot<IWarOpsPort> OpsSlot = new StateSlot<IWarOpsPort>("WarState.Ops");
-    internal static readonly StateSlot<IWarOpsHostPort> OpsHostSlot = new StateSlot<IWarOpsHostPort>("WarState.OpsHost");
+    internal static readonly StateSlot<IWarCommandPort> CommandSlot = new StateSlot<IWarCommandPort>(
+        "WarState.Command",
+        onBound: p => { if (!ReferenceEquals(p, legacyCommand)) legacyCommand = null; });
+    internal static readonly StateSlot<IWarOpsPort> OpsSlot = new StateSlot<IWarOpsPort>(
+        "WarState.Ops",
+        onBound: p => { if (!ReferenceEquals(p, legacyOps)) legacyOps = null; });
+    internal static readonly StateSlot<IWarOpsHostPort> OpsHostSlot = new StateSlot<IWarOpsHostPort>(
+        "WarState.OpsHost",
+        onBound: p => { if (!ReferenceEquals(p, legacyOpsHost)) legacyOpsHost = null; });
 
     private static LegacyCommandOverlay legacyCommand;
 

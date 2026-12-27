@@ -168,9 +168,9 @@ internal sealed class VanguardArsenalUnit : ExtensionUnit
                 ThreatScan.Clear();
                 SkywellBoard.Clear();
                 SkywellStations.Clear();
-                Vanguard2EwWiring.OnTeardown(ctx);
-                Vanguard2OrdnanceWiring.OnTeardown(ctx);
-                Vanguard2GroundWiring.OnTeardown(ctx);
+                Vanguard2EwWiring.OnTeardown();
+                Vanguard2OrdnanceWiring.OnTeardown();
+                Vanguard2GroundWiring.OnTeardown();
                 ApogeeStore.Reset();
                 VanguardLabels.Reset();
                 VanguardWarheadFx.Reset();

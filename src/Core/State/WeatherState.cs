@@ -290,8 +290,6 @@ internal static class WeatherState
 
         public static void BindActive(Func<bool> isActive) => ActiveSlot.Bind(isActive);
 
-        public static void UnbindActive() => ActiveSlot.Unbind();
-
         public static void Unbind() => ActiveSlot.Unbind();
     }
 

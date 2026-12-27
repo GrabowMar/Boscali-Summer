@@ -1104,9 +1104,24 @@ internal static class ArchitectureGuardTests
                 }
             }
 
+            // 100% StateSlot<T> ModuleContext coverage (BindPort or BindPortLease in src/)
+            var stateSlots = new List<StateSlotDecl>();
+            string stateDir = Path.Combine(srcRoot, "Core", "State");
+            foreach (string sf in Directory.GetFiles(stateDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(p => p, StringComparer.Ordinal))
+                stateSlots.AddRange(FindStateSlotDeclarations(Clean(sf), Rel(srcRoot, sf)));
+            TestRunner.Assert(stateSlots.Count >= 47,
+                $"expected >= 47 StateSlot<T> declarations in src/Core/State/*.cs, found {stateSlots.Count}");
+
+            var boundSlotRefs = new List<(string Owner, string Slot)>();
+            foreach (string file in allCsFiles)
+                boundSlotRefs.AddRange(FindBoundStateSlotRefs(Clean(file)));
+            violations.AddRange(FindBypassedStateSlots(stateSlots, boundSlotRefs));
+
+            // Explicit ExtensionUnit.DependsOnUnits validity against owning *Module.cs CreateUnits() order
+            violations.AddRange(FindExtensionUnitDependencyViolations(srcRoot, extensionUnits));
+
             // Zero wide positional delegate-bag Bind* methods (> 4 Func/Action/Predicate parameters)
             // across all src/Core/State/*.cs except WarState*.cs legacy shims and HudBus.cs (ingame test lock).
-            string stateDir = Path.Combine(srcRoot, "Core", "State");
             foreach (string sf in Directory.GetFiles(stateDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(p => p, StringComparer.Ordinal))
             {
                 string fileName = Path.GetFileName(sf);
@@ -1183,6 +1198,63 @@ internal static class ArchitectureGuardTests
                     "internal static void Bind(IMyPort p) {}\ninternal static void BindOk(Func<int> a, Action b, Predicate<int> c, Func<int, int, string> d) {}",
                     "probe/NarrowBind.cs", maxDelegates: 4).Count,
                 "Wide-Bind scanner passes typed port Bind and <= 4 delegate parameters");
+
+            // StateSlot coverage scanner negative & positive self-tests
+            var probeSlots = FindStateSlotDeclarations(
+                StripCommentsAndStrings(
+                    "internal static class ProbeState {\n" +
+                    "    internal static readonly StateSlot<IFoo> BoundSlot = new StateSlot<IFoo>(\"Probe.Bound\");\n" +
+                    "    internal static readonly StateSlot<Func<bool>> LeaseSlot = new StateSlot<Func<bool>>(\"Probe.Lease\");\n" +
+                    "    internal static readonly StateSlot<IBar> BypassedSlot = new StateSlot<IBar>(\"Probe.Bypassed\");\n" +
+                    "}\n" +
+                    "internal sealed class StateSlot<T> where T : class {}"),
+                "probe/ProbeState.cs");
+            TestRunner.AssertEqual(3, probeSlots.Count, "StateSlot scanner parses nested generics and skips class StateSlot<T>");
+            var probeRefs = FindBoundStateSlotRefs(
+                StripCommentsAndStrings(
+                    "public TPort BindPort<TPort>(StateSlot<TPort> slot, TPort provider) => provider;\n" +
+                    "ctx.BindPort(ProbeState.BoundSlot, foo);\n" +
+                    "ctx.BindPortLease<Func<bool>>(ProbeState.LeaseSlot);"));
+            List<string> bypassedProbe = FindBypassedStateSlots(probeSlots, probeRefs);
+            TestRunner.AssertEqual(1, bypassedProbe.Count, "StateSlot scanner catches bypassed slot");
+            TestRunner.Assert(bypassedProbe[0].Contains("BypassedSlot", StringComparison.Ordinal), "bypassed report names BypassedSlot");
+            var probeRefsAll = FindBoundStateSlotRefs(
+                StripCommentsAndStrings(
+                    "ctx.BindPort(ProbeState.BoundSlot, foo);\n" +
+                    "ctx.BindPortLease<Func<bool>>(ProbeState.LeaseSlot);\n" +
+                    "ctx.BindPort(ProbeState.BypassedSlot, bar);"));
+            TestRunner.AssertEqual(0, FindBypassedStateSlots(probeSlots, probeRefsAll).Count, "StateSlot scanner passes when all slots are bound");
+
+            // ExtensionUnit.DependsOnUnits scanner negative & positive self-tests
+            var pairMeta = new Dictionary<string, (string UnitId, List<string> Deps)>(StringComparer.Ordinal)
+            {
+                ["UnitA"] = ("unit-a", new List<string>()),
+                ["UnitB"] = ("unit-b", new List<string> { "unit-a" }),
+            };
+            TestRunner.AssertEqual(0,
+                ValidateModuleUnitDependencies("probe", new[] { "UnitA", "UnitB" }, pairMeta).Count,
+                "DependsOnUnits scanner accepts valid declaration order");
+            TestRunner.AssertEqual(1,
+                ValidateModuleUnitDependencies("probe", new[] { "UnitB", "UnitA" }, pairMeta).Count,
+                "DependsOnUnits scanner rejects inverted declaration order");
+            TestRunner.AssertEqual(1,
+                ValidateModuleUnitDependencies("probe", new[] { "UnitA" }, pairMeta).Count,
+                "DependsOnUnits scanner rejects dependent unit omitted from CreateUnits()");
+            TestRunner.AssertEqual(1,
+                ValidateModuleUnitDependencies("probe", new[] { "UnitSelf" },
+                    new Dictionary<string, (string UnitId, List<string> Deps)>(StringComparer.Ordinal)
+                    { ["UnitSelf"] = ("unit-self", new List<string> { "unit-self" }) }).Count,
+                "DependsOnUnits scanner rejects self-dependency");
+            TestRunner.AssertEqual(1,
+                ValidateModuleUnitDependencies("probe", new[] { "UnitUnknown" },
+                    new Dictionary<string, (string UnitId, List<string> Deps)>(StringComparer.Ordinal)
+                    { ["UnitUnknown"] = ("unit-unknown", new List<string> { "missing-id" }) }).Count,
+                "DependsOnUnits scanner rejects unknown dependency");
+            TestRunner.AssertEqual(1,
+                ValidateModuleUnitDependencies("probe", new[] { "UnitEmpty" },
+                    new Dictionary<string, (string UnitId, List<string> Deps)>(StringComparer.Ordinal)
+                    { ["UnitEmpty"] = ("unit-empty", new List<string> { string.Empty }) }).Count,
+                "DependsOnUnits scanner rejects empty dependency");
 
             var domainViolations = new List<string>();
             var debugTagViolations = new List<string>();
@@ -1859,6 +1931,414 @@ internal static class ArchitectureGuardTests
     private static bool IsTemplateOrGlobPath(string token) =>
         token.IndexOfAny(new[] { '<', '>', '*', '{', '}', '?', '[', ']', '$', '|' }) >= 0 ||
         token.Contains("...", StringComparison.Ordinal);
+
+    private sealed class StateSlotDecl
+    {
+        public string OwnerType;
+        public string SlotName;
+        public string RelativePath;
+        public int Line;
+    }
+
+    private static readonly Regex StateSlotTokenRegex = new(@"\bStateSlot\s*<", RegexOptions.Compiled);
+    private static readonly Regex BindPortTokenRegex = new(@"\bBindPort(?:Lease)?\b", RegexOptions.Compiled);
+    private static readonly Regex QualifiedIdentRegex = new(@"^[A-Za-z_][A-Za-z0-9_.]*$", RegexOptions.Compiled);
+    private static readonly Regex CreateUnitsRegex = new(@"\bCreateUnits\s*\(\s*\)", RegexOptions.Compiled);
+    private static readonly Regex NewObjectCtorRegex = new(@"\bnew\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", RegexOptions.Compiled);
+    private static readonly Regex UnitIdMemberRegex = new(@"\boverride\s+string\s+UnitId\b", RegexOptions.Compiled);
+    private static readonly Regex DependsOnUnitsMemberRegex = new(@"\boverride\s+string\s*\[\s*\]\s+DependsOnUnits\b", RegexOptions.Compiled);
+    private static readonly Regex StringLiteralRegex = new(@"@""(?:""""|[^""])*""|""(?:\\.|[^""\\])*""", RegexOptions.Compiled);
+
+    private static int FindMatchingAngle(string s, int openIdx)
+    {
+        int depth = 0;
+        for (int i = openIdx; i < s.Length; i++)
+        {
+            char ch = s[i];
+            if (ch == '<') depth++;
+            else if (ch == '>')
+            {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static string FindEnclosingClassName(string clean, int targetIndex)
+    {
+        var stack = new Stack<(string Kind, string Name)>();
+        int paren = 0;
+        int stmtStart = 0;
+        for (int i = 0; i < targetIndex && i < clean.Length; i++)
+        {
+            char ch = clean[i];
+            if (ch == '(') paren++;
+            else if (ch == ')') paren = Math.Max(0, paren - 1);
+            else if (ch == ';' && paren == 0) stmtStart = i + 1;
+            else if (ch == '{' && paren == 0)
+            {
+                string header = clean.Substring(stmtStart, i - stmtStart);
+                Match clsMatch = Regex.Match(header, @"\b(?:class|struct)\s+([A-Za-z_][A-Za-z0-9_]*)\b");
+                if (clsMatch.Success)
+                    stack.Push(("cls", clsMatch.Groups[1].Value));
+                else
+                    stack.Push(("blk", null));
+                stmtStart = i + 1;
+            }
+            else if (ch == '}' && paren == 0)
+            {
+                if (stack.Count > 0) stack.Pop();
+                stmtStart = i + 1;
+            }
+        }
+        foreach (var entry in stack)
+        {
+            if (entry.Kind == "cls" && entry.Name != null)
+                return entry.Name;
+        }
+        return string.Empty;
+    }
+
+    private static List<StateSlotDecl> FindStateSlotDeclarations(string clean, string rel)
+    {
+        var list = new List<StateSlotDecl>();
+        foreach (Match m in StateSlotTokenRegex.Matches(clean))
+        {
+            int openAngle = clean.IndexOf('<', m.Index);
+            if (openAngle < 0) continue;
+            int closeAngle = FindMatchingAngle(clean, openAngle);
+            if (closeAngle < 0) continue;
+
+            int pos = closeAngle + 1;
+            SkipWhitespace(clean, ref pos);
+            int nameStart = pos;
+            while (pos < clean.Length && (char.IsLetterOrDigit(clean[pos]) || clean[pos] == '_')) pos++;
+            if (pos == nameStart) continue;
+            string slotName = clean.Substring(nameStart, pos - nameStart);
+            SkipWhitespace(clean, ref pos);
+            if (pos >= clean.Length || clean[pos] != '=') continue;
+
+            list.Add(new StateSlotDecl
+            {
+                OwnerType = FindEnclosingClassName(clean, m.Index),
+                SlotName = slotName,
+                RelativePath = rel,
+                Line = CountLinesUpTo(clean, m.Index),
+            });
+        }
+        return list;
+    }
+
+    private static List<(string Owner, string Slot)> FindBoundStateSlotRefs(string clean)
+    {
+        var refs = new List<(string Owner, string Slot)>();
+        foreach (Match m in BindPortTokenRegex.Matches(clean))
+        {
+            int pos = m.Index + m.Length;
+            SkipWhitespace(clean, ref pos);
+            if (pos < clean.Length && clean[pos] == '<')
+            {
+                int closeAngle = FindMatchingAngle(clean, pos);
+                if (closeAngle < 0) continue;
+                pos = closeAngle + 1;
+                SkipWhitespace(clean, ref pos);
+            }
+            if (pos >= clean.Length || clean[pos] != '(') continue;
+
+            int argStart = pos + 1;
+            int paren = 0;
+            int angle = 0;
+            int argEnd = -1;
+            for (int i = argStart; i < clean.Length; i++)
+            {
+                char ch = clean[i];
+                if (ch == '(') paren++;
+                else if (ch == ')')
+                {
+                    if (paren == 0 && angle == 0) { argEnd = i; break; }
+                    paren = Math.Max(0, paren - 1);
+                }
+                else if (ch == '<') angle++;
+                else if (ch == '>') angle = Math.Max(0, angle - 1);
+                else if (ch == ',' && paren == 0 && angle == 0) { argEnd = i; break; }
+            }
+            if (argEnd <= argStart) continue;
+
+            string firstArg = clean.Substring(argStart, argEnd - argStart).Trim();
+            if (!QualifiedIdentRegex.IsMatch(firstArg)) continue;
+            string[] parts = firstArg.Split('.');
+            if (parts.Length >= 2)
+                refs.Add((parts[parts.Length - 2], parts[parts.Length - 1]));
+            else
+                refs.Add((null, parts[0]));
+        }
+        return refs;
+    }
+
+    private static List<string> FindBypassedStateSlots(
+        IReadOnlyList<StateSlotDecl> declarations,
+        IReadOnlyList<(string Owner, string Slot)> boundRefs)
+    {
+        var qualified = new HashSet<string>(StringComparer.Ordinal);
+        var unqualified = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < boundRefs.Count; i++)
+        {
+            var r = boundRefs[i];
+            if (string.IsNullOrEmpty(r.Owner))
+                unqualified.Add(r.Slot);
+            else
+                qualified.Add(r.Owner + "." + r.Slot);
+        }
+
+        var violations = new List<string>();
+        for (int i = 0; i < declarations.Count; i++)
+        {
+            StateSlotDecl d = declarations[i];
+            bool covered = unqualified.Contains(d.SlotName) ||
+                (!string.IsNullOrEmpty(d.OwnerType) && qualified.Contains(d.OwnerType + "." + d.SlotName));
+            if (!covered)
+                violations.Add($"{d.RelativePath}:{d.Line}: StateSlot '{d.OwnerType}.{d.SlotName}' is not bound via ModuleContext.BindPort or BindPortLease");
+        }
+        return violations;
+    }
+
+    private static List<string> FindExtensionUnitDependencyViolations(string srcRoot, List<ExtensionUnitInfo> extensionUnits)
+    {
+        var violations = new List<string>();
+        var unitsByFeature = new Dictionary<string, List<ExtensionUnitInfo>>(StringComparer.Ordinal);
+        foreach (ExtensionUnitInfo unit in extensionUnits)
+        {
+            if (unit.IsCore)
+            {
+                string coreText = StripCommentsPreservingStrings(File.ReadAllText(unit.FullPath));
+                string coreBody = ExtractClassBody(coreText, unit.ClassName);
+                var (_, coreDeps) = ExtractUnitIdAndDeps(coreBody, unit.ClassName);
+                if (coreDeps.Count > 0)
+                    violations.Add($"{unit.RelativePath}: Core ExtensionUnit '{unit.ClassName}' declares DependsOnUnits without a feature CreateUnits() manifest");
+                continue;
+            }
+            if (string.IsNullOrEmpty(unit.FeatureName)) continue;
+            if (!unitsByFeature.TryGetValue(unit.FeatureName, out var list))
+            {
+                list = new List<ExtensionUnitInfo>();
+                unitsByFeature[unit.FeatureName] = list;
+            }
+            list.Add(unit);
+        }
+
+        foreach (var kv in unitsByFeature.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            string featureName = kv.Key;
+            string modulePath = Path.Combine(srcRoot, "Features", featureName, featureName + "Module.cs");
+            if (!File.Exists(modulePath)) continue;
+
+            string modText = StripCommentsPreservingStrings(File.ReadAllText(modulePath));
+            List<string> createOrder = ExtractCreateUnitsOrder(modText);
+            var unitMeta = new Dictionary<string, (string UnitId, List<string> Deps)>(StringComparer.Ordinal);
+            foreach (ExtensionUnitInfo unit in kv.Value)
+            {
+                string unitText = StripCommentsPreservingStrings(File.ReadAllText(unit.FullPath));
+                string unitBody = ExtractClassBody(unitText, unit.ClassName);
+                unitMeta[unit.ClassName] = ExtractUnitIdAndDeps(unitBody, unit.ClassName);
+            }
+
+            violations.AddRange(ValidateModuleUnitDependencies(featureName, createOrder, unitMeta));
+        }
+
+        return violations;
+    }
+
+    private static List<string> ValidateModuleUnitDependencies(
+        string moduleLabel,
+        IReadOnlyList<string> createUnitsOrder,
+        IReadOnlyDictionary<string, (string UnitId, List<string> Deps)> unitMeta)
+    {
+        var violations = new List<string>();
+        var idToIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < createUnitsOrder.Count; i++)
+        {
+            string cls = createUnitsOrder[i];
+            if (unitMeta.TryGetValue(cls, out var meta) && !idToIndex.ContainsKey(meta.UnitId))
+                idToIndex[meta.UnitId] = i;
+        }
+
+        for (int i = 0; i < createUnitsOrder.Count; i++)
+        {
+            string cls = createUnitsOrder[i];
+            if (!unitMeta.TryGetValue(cls, out var meta) || meta.Deps.Count == 0) continue;
+            for (int d = 0; d < meta.Deps.Count; d++)
+            {
+                string depId = meta.Deps[d];
+                if (string.IsNullOrEmpty(depId))
+                    violations.Add($"{moduleLabel}/{cls}: DependsOnUnits contains a null or empty entry");
+                else if (!idToIndex.TryGetValue(depId, out int depIdx))
+                    violations.Add($"{moduleLabel}/{cls}: DependsOnUnits entry '{depId}' does not match any UnitId in CreateUnits()");
+                else if (depIdx >= i)
+                    violations.Add($"{moduleLabel}/{cls}: DependsOnUnits entry '{depId}' (index {depIdx}) must appear earlier than '{meta.UnitId}' (index {i}) in CreateUnits()");
+            }
+        }
+
+        // Catch units declaring DependsOnUnits that are omitted from CreateUnits()
+        foreach (var kv in unitMeta)
+        {
+            if (kv.Value.Deps.Count > 0 && !createUnitsOrder.Contains(kv.Key))
+                violations.Add($"{moduleLabel}/{kv.Key}: declares DependsOnUnits but is not instantiated in CreateUnits()");
+        }
+        return violations;
+    }
+
+    private static List<string> ExtractCreateUnitsOrder(string textWithStrings)
+    {
+        var order = new List<string>();
+        Match m = CreateUnitsRegex.Match(textWithStrings);
+        if (!m.Success) return order;
+        string body = ExtractMemberBody(textWithStrings, m.Index + m.Length);
+        if (string.IsNullOrEmpty(body)) return order;
+        foreach (Match cm in NewObjectCtorRegex.Matches(body))
+            order.Add(cm.Groups[1].Value);
+        return order;
+    }
+
+    private static string ExtractClassBody(string textWithStrings, string className)
+    {
+        var rx = new Regex(@"\bclass\s+" + Regex.Escape(className) + @"\b");
+        Match m = rx.Match(textWithStrings);
+        if (!m.Success) return string.Empty;
+        int brace = IndexOfOutsideStrings(textWithStrings, m.Index + m.Length, '{');
+        if (brace < 0) return string.Empty;
+        int close = FindMatchingBraceRespectingStrings(textWithStrings, brace);
+        return close > brace ? textWithStrings.Substring(brace + 1, close - brace - 1) : string.Empty;
+    }
+
+    private static (string UnitId, List<string> Deps) ExtractUnitIdAndDeps(string classBody, string defaultUnitId)
+    {
+        string unitId = defaultUnitId;
+        var deps = new List<string>();
+        if (string.IsNullOrEmpty(classBody)) return (unitId, deps);
+
+        Match idMatch = UnitIdMemberRegex.Match(classBody);
+        if (idMatch.Success)
+        {
+            string idBody = ExtractMemberBody(classBody, idMatch.Index + idMatch.Length);
+            List<string> idLits = ExtractStringLiterals(idBody);
+            if (idLits.Count > 0) unitId = idLits[0];
+        }
+
+        Match depsMatch = DependsOnUnitsMemberRegex.Match(classBody);
+        if (depsMatch.Success)
+        {
+            string depsBody = ExtractMemberBody(classBody, depsMatch.Index + depsMatch.Length);
+            deps.AddRange(ExtractStringLiterals(depsBody));
+        }
+
+        return (unitId, deps);
+    }
+
+    private static string ExtractMemberBody(string textWithStrings, int startIdx)
+    {
+        int pos = startIdx;
+        SkipWhitespace(textWithStrings, ref pos);
+        if (pos + 1 < textWithStrings.Length && textWithStrings[pos] == '=' && textWithStrings[pos + 1] == '>')
+        {
+            pos += 2;
+            int bodyStart = pos;
+            int paren = 0, brace = 0, bracket = 0;
+            for (int i = pos; i < textWithStrings.Length; i++)
+            {
+                if (TrySkipStringLiteral(textWithStrings, ref i)) continue;
+                char ch = textWithStrings[i];
+                if (ch == '(') paren++;
+                else if (ch == ')') paren = Math.Max(0, paren - 1);
+                else if (ch == '{') brace++;
+                else if (ch == '}') brace = Math.Max(0, brace - 1);
+                else if (ch == '[') bracket++;
+                else if (ch == ']') bracket = Math.Max(0, bracket - 1);
+                else if (ch == ';' && paren == 0 && brace == 0 && bracket == 0)
+                    return textWithStrings.Substring(bodyStart, i - bodyStart);
+            }
+            return string.Empty;
+        }
+        if (pos < textWithStrings.Length && textWithStrings[pos] == '{')
+        {
+            int close = FindMatchingBraceRespectingStrings(textWithStrings, pos);
+            return close > pos ? textWithStrings.Substring(pos + 1, close - pos - 1) : string.Empty;
+        }
+        return string.Empty;
+    }
+
+    private static List<string> ExtractStringLiterals(string expr)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrEmpty(expr)) return result;
+        foreach (Match m in StringLiteralRegex.Matches(expr))
+        {
+            string tok = m.Value;
+            if (tok.StartsWith("@\"", StringComparison.Ordinal) && tok.Length >= 3)
+                result.Add(tok.Substring(2, tok.Length - 3).Replace("\"\"", "\"", StringComparison.Ordinal));
+            else if (tok.Length >= 2)
+                result.Add(tok.Substring(1, tok.Length - 2).Replace("\\\"", "\"", StringComparison.Ordinal).Replace("\\\\", "\\", StringComparison.Ordinal));
+        }
+        return result;
+    }
+
+    private static int IndexOfOutsideStrings(string s, int startIdx, char target)
+    {
+        for (int i = startIdx; i < s.Length; i++)
+        {
+            if (TrySkipStringLiteral(s, ref i)) continue;
+            if (s[i] == target) return i;
+        }
+        return -1;
+    }
+
+    private static int FindMatchingBraceRespectingStrings(string s, int openIdx)
+    {
+        int depth = 0;
+        for (int i = openIdx; i < s.Length; i++)
+        {
+            if (TrySkipStringLiteral(s, ref i)) continue;
+            if (s[i] == '{') depth++;
+            else if (s[i] == '}')
+            {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static bool TrySkipStringLiteral(string s, ref int i)
+    {
+        char c = s[i];
+        if (c == '@' && i + 1 < s.Length && s[i + 1] == '"')
+        {
+            i += 2;
+            while (i < s.Length)
+            {
+                if (s[i] == '"')
+                {
+                    if (i + 1 < s.Length && s[i + 1] == '"') { i += 2; continue; }
+                    return true;
+                }
+                i++;
+            }
+            return true;
+        }
+        if (c == '"' || c == '\'')
+        {
+            char quote = c;
+            i++;
+            while (i < s.Length)
+            {
+                if (s[i] == '\\' && i + 1 < s.Length) { i += 2; continue; }
+                if (s[i] == quote) return true;
+                i++;
+            }
+            return true;
+        }
+        return false;
+    }
 
     private static List<ExtensionUnitInfo> DiscoverExtensionUnits(string srcRoot, string[] allCsFiles)
     {

@@ -15,10 +15,10 @@ Core provides the Ponytail framework kernel, cross-extension state/contracts, Un
 
 | Folder | Key Symbols / Role |
 |---|---|
-| `Modules/` | `BoscaliExtension`, `ExtensionUnit`, `FeatureModule`, [ModulePatcher.cs](Modules/ModulePatcher.cs) (123 LOC; Harmony validate/apply/unpatch/report seam from `BoscaliMod.cs`, 370 LOC), `CoreShellHost`, `ModuleContext` (LIFO teardown, `BindPort<TPort>`), `ModuleGraph`, `MissionProfileModule` |
+| `Modules/` | `BoscaliExtension` (validates `DependsOnUnits`), `ExtensionUnit`, `FeatureModule`, [ModulePatcher.cs](Modules/ModulePatcher.cs) (123 LOC; Harmony validate/apply/unpatch/report seam from `BoscaliMod.cs`, 377 LOC, `BoscaliMod.Live` removed, `Dispose()` calls `RecordDisabled`), `CoreShellHost` (takes `in CoreShellConfig`), `ModuleContext` (LIFO teardown, `BindPort<TPort>`, `BindPortLease<TPort>`/`PortLease<T>`), `ModuleGraph`, `MissionProfileModule` |
 | `Lifecycle/` | `CoreLoop` (root Unity 6.3 scheduler, `ProfileTicks`, `SnapshotJobs`, `JobFault` on first fault), `ITickRunner`/`ILateTickRunner`/`IFixedTickRunner`, `SceneLifecycle` |
 | `Contracts/` | `ExtensionRegistry<T>` backing `MiscTabRegistry`, `RadialPageRegistry`, `HangarPageRegistry`, `IClientEffect` |
-| `State/` | `StateHub` (`SnapshotChannels`, `SnapshotPorts`), `StateSlot<T>` (auto-registered port metadata + reference-checked unbind), `CoreStateRegistry` (26 hubs), 9 `*Ports.cs` files (47 `StateSlot<T>`s), 4-file partial `WarState*.cs` + `HudBus.cs` (`hud-waypoint.json` lock) |
+| `State/` | `StateHub` (`SnapshotChannels`, `SnapshotPorts`), `StateSlot<T>` (auto-registered port metadata + `onBound` + reference-checked unbind), `CoreStateRegistry` (26 hubs), 12 1:1 `*Ports.cs` files (`47/47` `StateSlot<T>`s bound via `BindPort`/`BindPortLease`), 4-file partial `WarState*.cs` (`onBound` clears stale `legacy*` overlays) + `HudBus.cs` (`hud-waypoint.json` lock) |
 | `Net/` | `NetHub` (`ScheduleJoinReplay`, `PeerDisconnected`, `IsCurrentServerPeer`), `NetChannels` (`HostCommandHandler`, `ServerBroadcastHandler`), `AircraftSystemNet<TActive, TIntent, TState>`, `SenderThrottle` |
 | `Game/` | `GameRefs*.cs` (6 partials, 2,483 LOC), `Reflect`, `GameAccess`, `AirframeKit`, `ContentPack`, `RoadPathfinderPatch`, `FactionHelpers`, `MfdHost`, `MfdAirbaseFormatter`, `BattleSaves` |
 | `Avionics/` | `AvionicsBootstrap` (wires host delegates into `AvionicsLib` once in `Plugin.Awake`) |

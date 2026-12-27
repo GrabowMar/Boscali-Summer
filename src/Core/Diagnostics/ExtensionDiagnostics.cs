@@ -197,6 +197,7 @@ internal static class ExtensionDiagnostics
             {
                 UnitHealthRecord existing = units[i];
                 if (!string.Equals(existing.ExtensionId, extensionId, StringComparison.Ordinal)) continue;
+                if (status == UnitHealthStatus.Failed && existing.Status != UnitHealthStatus.Loaded) continue;
                 units[i] = new UnitHealthRecord(
                     existing.ExtensionId, existing.UnitId, status, existing.InstallMs, existing.PatchCount);
             }

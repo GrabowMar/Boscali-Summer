@@ -8,6 +8,7 @@ internal sealed class HudBoardUnit : ExtensionUnit
 {
     public override string UnitId => "hud-board";
     public override bool ClientOnly => true;
+    public override string[] DependsOnUnits => new[] { "autopilot" };
 
     public override Type[] PatchTypes => new[]
     {

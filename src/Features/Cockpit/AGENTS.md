@@ -6,7 +6,7 @@
 ## Independence & Synergies
 
 - Depends only on Core (zero sibling feature namespace imports; no `Dependencies` override).
-- Optional Core/State integrations: binds `CockpitState.AutopilotSlot` (`IAutopilotPort` in [AutopilotUnit.cs](Runtime/AutopilotUnit.cs)) and `MarkpointSlot` (`IMarkpointPort` in [ArMarkpointTracker.cs](Runtime/ArMarkpointTracker.cs)); publishes `TacBoardState` and `HudBus` (`hud-waypoint.json` lock); reads `ScopeBus`, `TheaterState`, `WingRosterState`, `AircraftCapabilityState`, and `UnitControlState` when active.
+- Optional Core/State integrations: binds `CockpitState.AutopilotSlot` (`IAutopilotPort` in [AutopilotUnit.cs](Runtime/AutopilotUnit.cs)) and `MarkpointSlot` (`IMarkpointPort` via `ctx.BindPort` in [CockpitQolUnit.cs](Runtime/CockpitQolUnit.cs)); publishes `TacBoardState` and `HudBus` (`hud-waypoint.json` lock); reads `ScopeBus`, `TheaterState`, `WingRosterState`, `AircraftCapabilityState`, and `UnitControlState` when active.
 
 ## Structure
 
@@ -19,7 +19,7 @@ Flat 4-folder layout (canonical `BoscaliSummer.Features.Cockpit[.<Layer>]` names
 
 ## Key Invariants & Notes
 
-- `ChaffAndLaserNetUnit` and `AutopilotUnit` must precede `CockpitControlsUnit`, `HudBoardUnit`, `CockpitPerformanceUnit`, and `CockpitQolUnit` (`ServiceRegistry` supplies `ChaffDispenser` and `CockpitSettings`).
+- `ChaffAndLaserNetUnit` and `AutopilotUnit` must precede dependent units (enforced via `ExtensionUnit.DependsOnUnits`: `CockpitControlsUnit` → `["chaff-and-laser-net", "autopilot"]`; `HudBoardUnit`, `CockpitPerformanceUnit`, `CockpitQolUnit` → `["autopilot"]`; `ServiceRegistry` supplies `ChaffDispenser` and `CockpitSettings`).
 - `CoreLoop` drives `PerformanceMonitor`, `ArMarkpointTracker`, `LandingLight`, `ApproachScopeFeed`, and `ChaffDispenser` housekeeping.
 - Reuse `AvionicsLib` `AvEase` / `SpringDamper` / `BallisticComputer`, `GameAccess.TryGetLiveLocalAircraft` / `TryGetLocalFaction`, `GameRefs.UiRefs.CombatHudDrawUnitMarkersRef`, `GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef`, and `Physics.RaycastNonAlloc` (`CameraViews`).
 - Net messages: `LaserSwitchMessage` and `ChaffFireMessage` (keep literal `ctx.AddNetMessage<T>` + `LaserSwitchNet` scene-reset service and `ctx.BindPeerDisconnect`).

@@ -6,7 +6,7 @@
 ## Independence & Synergies
 
 - Depends only on Core (zero sibling feature namespace imports; no `Dependencies` override).
-- Optional Core/State synergies: binds `CommandOverlayState.MapProjectionSlot` (`IMapProjectionPort` in [TacticalMapUnit.cs](Runtime/TacticalMapUnit.cs)) and `TacticalLogSlot` (`ITacticalLogPort` in [StrategicCommandUnit.cs](Runtime/StrategicCommandUnit.cs)), plus terrain ghost getter/setter; consumes `WarState`, `TheaterState`, `SupportFrontState`, `SupportMapMode`, `PoliticsWire`, and `UnitControlState` when active.
+- Optional Core/State synergies: binds `CommandOverlayState.MapProjectionSlot` (static `IMapProjectionPort` singleton in [TacticalMapUnit.cs](Runtime/TacticalMapUnit.cs), `DependsOnUnits => ["target-presets"]`) and `TacticalLogSlot` (static `ITacticalLogPort` singleton in [StrategicCommandUnit.cs](Runtime/StrategicCommandUnit.cs), `DependsOnUnits => ["target-presets", "tactical-map"]`), plus terrain ghost getter/setter; consumes `WarState`, `TheaterState`, `SupportFrontState`, `SupportMapMode`, `PoliticsWire`, and `UnitControlState` when active.
 
 ## Structure
 

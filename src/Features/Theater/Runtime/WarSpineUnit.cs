@@ -8,6 +8,7 @@ namespace BoscaliSummer.Features.Theater.Runtime;
 internal sealed class WarSpineUnit : ExtensionUnit
 {
     public override string UnitId => "war-spine";
+    public override string[] DependsOnUnits => new[] { "territory-and-naval" };
 
     public override Type[] PatchTypes => new[]
     {

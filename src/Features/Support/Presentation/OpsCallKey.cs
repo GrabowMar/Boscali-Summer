@@ -39,8 +39,9 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
     public void Configure(ConfigEntry<KeyCode> callKey)
     {
         key = callKey;
-        SupportFrontState.Perks.Bind(new SupportFrontPortAdapter(this));
     }
+
+    internal ISupportFrontPort CreatePort() => new SupportFrontPortAdapter(this);
 
     private sealed class SupportFrontPortAdapter : ISupportFrontPort
     {
@@ -61,8 +62,6 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
         offerUntil = radioUntil = 0f;
         radioArmed = false;
     }
-
-    private void OnDestroy() => SupportFrontState.Perks.Unbind();
 
     internal void TickInput()
     {

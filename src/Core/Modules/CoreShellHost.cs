@@ -6,6 +6,41 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Modules;
 
+internal readonly struct CoreShellConfig
+{
+    public readonly GameObject RuntimeRoot;
+    public readonly SceneLifecycle SceneLifecycle;
+    public readonly CoreLoop CoreLoop;
+    public readonly SettingsRegistry Settings;
+    public readonly ServiceRegistry Services;
+    public readonly HostSettingsBoard HostSettings;
+    public readonly ClientSettingsBoard ClientSettings;
+    public readonly ManualLogSource RootLog;
+    public readonly ManualLogSource CoreLog;
+
+    public CoreShellConfig(
+        GameObject runtimeRoot,
+        SceneLifecycle sceneLifecycle,
+        CoreLoop coreLoop,
+        SettingsRegistry settings,
+        ServiceRegistry services,
+        HostSettingsBoard hostSettings,
+        ClientSettingsBoard clientSettings,
+        ManualLogSource rootLog,
+        ManualLogSource coreLog)
+    {
+        RuntimeRoot = runtimeRoot;
+        SceneLifecycle = sceneLifecycle;
+        CoreLoop = coreLoop;
+        Settings = settings;
+        Services = services;
+        HostSettings = hostSettings;
+        ClientSettings = clientSettings;
+        RootLog = rootLog;
+        CoreLog = coreLog;
+    }
+}
+
 /// <summary>
 /// Owns the non-kernel core shell services and UI panels around module loading so <see cref="BoscaliMod"/> stays
 /// focused on extension graph orchestration while preserving exact HELP tab-0 and two-phase teardown ordering.
@@ -29,39 +64,30 @@ internal sealed class CoreShellHost : IDisposable
     private bool panelsReleased;
     private bool disposed;
 
-    public CoreShellHost(
-        GameObject runtimeRoot,
-        SceneLifecycle sceneLifecycle,
-        CoreLoop coreLoop,
-        SettingsRegistry settings,
-        ServiceRegistry services,
-        HostSettingsBoard hostSettings,
-        ClientSettingsBoard clientSettings,
-        ManualLogSource rootLog,
-        ManualLogSource coreLog)
+    public CoreShellHost(in CoreShellConfig config)
     {
-        this.runtimeRoot = runtimeRoot != null ? runtimeRoot : throw new ArgumentNullException(nameof(runtimeRoot));
-        this.sceneLifecycle = sceneLifecycle != null ? sceneLifecycle : throw new ArgumentNullException(nameof(sceneLifecycle));
-        this.coreLoop = coreLoop != null ? coreLoop : throw new ArgumentNullException(nameof(coreLoop));
-        this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        if (services == null) throw new ArgumentNullException(nameof(services));
-        this.hostSettings = hostSettings ?? throw new ArgumentNullException(nameof(hostSettings));
-        this.clientSettings = clientSettings ?? throw new ArgumentNullException(nameof(clientSettings));
-        this.coreLog = coreLog ?? throw new ArgumentNullException(nameof(coreLog));
+        runtimeRoot = config.RuntimeRoot != null ? config.RuntimeRoot : throw new ArgumentNullException(nameof(config.RuntimeRoot));
+        sceneLifecycle = config.SceneLifecycle != null ? config.SceneLifecycle : throw new ArgumentNullException(nameof(config.SceneLifecycle));
+        coreLoop = config.CoreLoop != null ? config.CoreLoop : throw new ArgumentNullException(nameof(config.CoreLoop));
+        settings = config.Settings ?? throw new ArgumentNullException(nameof(config.Settings));
+        if (config.Services == null) throw new ArgumentNullException(nameof(config.Services));
+        hostSettings = config.HostSettings ?? throw new ArgumentNullException(nameof(config.HostSettings));
+        clientSettings = config.ClientSettings ?? throw new ArgumentNullException(nameof(config.ClientSettings));
+        coreLog = config.CoreLog ?? throw new ArgumentNullException(nameof(config.CoreLog));
 
         mfdPageHost = new MfdPageHost();
-        this.sceneLifecycle.Register("core", mfdPageHost, 58);
-        this.coreLoop.RegisterRunner("core", mfdPageHost, TickMask.Frame);
+        sceneLifecycle.Register("core", mfdPageHost, 58);
+        coreLoop.RegisterRunner("core", mfdPageHost, TickMask.Frame);
 
-        if (this.settings.Intel.Enabled.Value)
+        if (settings.Intel.Enabled.Value)
         {
             var picture = new ThreatPictureService();
             threatPicture = picture;
-            picture.Configure(this.settings.Intel);
-            this.sceneLifecycle.Register("core", picture, 49);
-            this.coreLoop.RegisterRunner("core", picture, TickMask.Frame);
-            services.Add(picture);
-            rootLog?.LogInfo("Intel: threat picture installed (PreWarIntel=" + this.settings.Intel.PreWarIntel.Value + ").");
+            picture.Configure(settings.Intel);
+            sceneLifecycle.Register("core", picture, 49);
+            coreLoop.RegisterRunner("core", picture, TickMask.Frame);
+            config.Services.Add(picture);
+            config.RootLog?.LogInfo("Intel: threat picture installed (PreWarIntel=" + settings.Intel.PreWarIntel.Value + ").");
         }
 
         if (!Application.isBatchMode)
