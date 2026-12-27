@@ -239,7 +239,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             AvStrokes.Fill(q, 14f, h - 78f, 104f, 5f, t.DimRgba.WithAlpha(0.15f));
             AvStrokes.Fill(q, 14f, h - 78f, 104f * hull, 5f, bad ? t.WarningRgba : worn ? t.CautionRgba : t.InkRgba);
 
-            // What is on, a line each; the display has room for three.
+            // What is on, a line each; the display has room for three of twelve letters before the ring.
             float y = 98f;
             if ((s.HasOnboardRadar || s.HasLinkedRadar) && y < h - 8f)
             {
@@ -254,12 +254,12 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 y += 23f;
             }
             if (s.WeaponSlotCount > 1 && y < h - 8f)
-                Label(page, s.UnselectedStance == TurretAiStance.Engage ? "TURRETS FREE" : s.UnselectedStance == TurretAiStance.Hold ? "TURRETS HOLD" : "TURRETS DEFEND",
+                Label(page, s.UnselectedStance == TurretAiStance.Engage ? "TUR ENGAGE" : s.UnselectedStance == TurretAiStance.Hold ? "TUR HOLD" : "TUR DEFEND",
                     14f, y, 130f, Small, TextAlignmentOptions.Left, t.Dim);
 
             // The warning ring: ahead of the hull is up.
             bool threat = s.IncomingThreatCount > 0;
-            float r = Mathf.Min(h * 0.5f - 26f, 52f), cx = Wide - 18f - r, cy = h * 0.5f + 8f;
+            float r = Mathf.Min(h * 0.5f - 26f, 44f), cx = Wide - 18f - r, cy = h * 0.5f + 8f;
             Ring(q, cx, cy, r, threat ? t.WarningRgba.WithAlpha(HudInk.LineMid) : t.DimRgba.WithAlpha(HudInk.LineLow));
             Hull(q, cx, cy, r * 0.42f, t.InkRgba.WithAlpha(HudInk.LineMid));
             if (threat && s.HasThreatBearing) Mark(q, cx, cy, r, s.ClosestThreatBearingDeg - s.HeadingDeg, t.WarningRgba);
