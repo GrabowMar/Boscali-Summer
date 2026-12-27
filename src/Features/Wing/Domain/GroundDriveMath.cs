@@ -73,12 +73,14 @@ internal struct GroundDriveConfig
         InputDeadzone = 0.08f,
     };
 
-    /// <summary>The armoured train holds itself to the curves it can take (<c>TrainHelm</c>): it gets the wheel as it is.</summary>
+    /// <summary>The armoured train holds itself to the curves it can take (<c>TrainHelm</c>): it gets the wheel as it is. It backs
+    /// up no faster than its own tightest curve allows.</summary>
     public static GroundDriveConfig RailDefault(float topSpeedOnRoadKmh, float topSpeedOffRoadKmh)
     {
         GroundDriveConfig config = WheeledDefault(topSpeedOnRoadKmh, topSpeedOffRoadKmh);
         config.LowSpeedSteerAuthority = config.HighSpeedSteerAuthority = 1f;
         config.WheeledStandstillSteerFloor = config.OffRoadGripScale = 1f;
+        config.ReverseSpeedFactor = 0.3f;
         return config;
     }
 }

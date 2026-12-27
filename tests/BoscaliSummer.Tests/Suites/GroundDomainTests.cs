@@ -227,6 +227,33 @@ internal static class GroundDomainTests
             }
         });
 
+        TestRunner.Run("AT-86 train: having backed up in a curve it follows the wheel again, and it backs out of its tightest circle", () =>
+        {
+            foreach (float back in new[] { 1f, 3f, 5f, 9f })
+                foreach (float wheel in new[] { 0f, -1f })
+                {
+                    var run = new TrainRun(1f / 50f);
+                    run.Drive(12f, 10f, 0f);
+                    run.Drive(8f, 10f, 1f);
+                    run.Drive(30f / back, -back, 1f);
+                    run.Drive(2f, 0f, 0f);
+                    run.Drive(5f, 2f, wheel);
+                    float heading = Vec3.HeadingDeg(run.Ahead);
+                    run.Drive(5f, 4f, wheel);
+                    float turned = TrainWay.Wrap((Vec3.HeadingDeg(run.Ahead) - heading) * MathF.PI / 180f) * 180f / MathF.PI;
+                    TestRunner.Assert(wheel == 0f ? Math.Abs(turned) < 2f : turned < -25f, $"backed at {back} m/s, wheel {wheel}: it then turned {turned:0.#} deg");
+                }
+
+            var circle = new TrainRun(1f / 50f);
+            circle.Drive(10f, 8f, 0f);
+            circle.Drive(60f, 8f, 1f);
+            TestRunner.Assert(circle.BogieDeg < 21f, $"a bogie turned {circle.BogieDeg:0.#} deg under its car in the tightest circle");
+            TestRunner.Assert(circle.OffRail < 0.05f, $"there the bent panels lie {circle.OffRail:0.###} m beside the way");
+            circle.Drive(1f, 0f, 0f);
+            circle.Drive(8f, -9f, 0f);
+            TestRunner.Assert(circle.OffTrace < 0.3f && circle.Way.Laid == 1, $"backing out it left its track by {circle.OffTrace:0.##} m");
+        });
+
         TestRunner.Run("AT-86 train: it backs up along its own track, stands still at rest, and is laid anew where it is put", () =>
         {
             var run = new TrainRun(1f / 50f);
@@ -355,6 +382,8 @@ internal static class GroundDomainTests
             var still = new TrainRun(1f / 50f);
             still.Drive(120f, 0f, 1f);
             TestRunner.Assert(still.Way.AcrossDeg(still.Ahead) < TrainWay.WidestDeg + 1f && still.Way.Laid == 1, "with the wheel held over at a standstill it stays on its rails");
+            still.Drive(20f, 5f, 0f);
+            TestRunner.Assert(still.Widest < 1f && still.OffRail < 0.1f, $"driving off from there: couplings up to {still.Widest:0.##} m, panels {still.OffRail:0.##} m beside the way");
         });
 
         TestRunner.Run("AT-86 train: under the game's own steering torque it neither weaves along a winding road nor jumps", () =>

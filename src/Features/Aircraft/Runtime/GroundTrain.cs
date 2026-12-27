@@ -21,7 +21,7 @@ internal sealed class GroundTrain : MonoBehaviour
 {
     internal const float RailM = 0.45f;  // our rails over the ground, on their ballast
     private const float CouplingM = 1f;  // over the rails
-    private const float MostYawDeg = 12f, MostPitchDeg = 6f; // of a bogie under its car
+    private const float MostYawDeg = 21f, MostPitchDeg = 6f; // of a bogie under its car; 20 in a curve of TrainHelm.TightestM
     private const float RayUpM = 4f, RayDownM = 8f;
     private const float WheelGain = 0.5f, SpinGain = 0.2f; // of the game's steering: input = gain * wheel - gain * turn rate
     private const int BlindFrames = 120;

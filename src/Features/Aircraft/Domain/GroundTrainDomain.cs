@@ -52,14 +52,14 @@ internal readonly struct TrainStand
 internal sealed class TrainWay
 {
     public const float PanelM = 6f;          // the length of one track panel
-    public const int MostBent = 4;           // a panel is as good as straight or bent in one of so many steps to either side
-    public const float BendStep = 1f / 140f; // of its curvature, per metre: the last step is a curve of 35 m
+    public const int MostBent = 9;           // a panel is as good as straight or bent in one of so many steps to either side
+    public const float BendStep = 1f / 140f; // of its curvature, per metre: four steps are a curve of 35 m, nine one of 16 m
     public const float AheadM = 4.5f;        // of the front bogie, the track comes out of the ground: just before the plough
     public const float BehindM = 84f;        // it is back in it, the last car being 81 m long that way
     public const float SinkM = 3f;           // of way while it comes out or goes back
     public const int Panels = 16;            // most that lie at a time
     public const float JumpM = 25f;          // a step this long was no driving: the unit was put somewhere else
-    public const float WidestDeg = 20f;      // between the way and where the bogie points
+    public const float WidestDeg = 8f;       // between the way and where the bogie points; the tightest curve needs 5.4
     public const float TailStepM = 3f;       // between the places another peer is told
     public const int TailPlaces = 32;
 
@@ -71,7 +71,7 @@ internal sealed class TrainWay
     private const float JoinM = 4f;          // backing up, the last metres before the bogie are drawn anew
     private const float LookM = 3f;          // of way behind the bogie tell which way it runs
     private const float ReachM = AheadM + SinkM, SlopeM = 1.5f; // how far ahead the track is out, and of way until it takes a new slope
-    private const float StrangeM = 1f;       // what another peer tells lies this far off the way that was seen here
+    private const float StrangeM = 2f;       // what another peer tells lies this far off the way that was seen here
     private const float BackedM = 0.1f;      // less is a wobble, not a way back
     private const float BackStepM = 2f, SteepestTail = 0.25f, SteepestAhead = 0.3f;
     private const float TightestBend = 1f / TrainHelm.TightestM;
@@ -330,7 +330,8 @@ internal sealed class TrainHelm
     public const float SidewaysMps2 = 5f;
     public const float CreepDegPerS = 1.5f;   // at a standstill
     private const float PatienceDeg = 200f, GiveInDeg = 120f, ForgetDegPerM = 0.4f, MostSidewaysMps2 = 12f;
-    private const float BackGain = 1.5f, BackDegPerS = 25f, BackLookM = 5f;
+    private const float BackDegPerS = 25f, BackLookM = 5f, DegPerRad = 180f / MathF.PI;
+    private const float FullLock = DegPerRad / RadiusM; // degrees a metre
     private const float EaseM = 8f, EaseMinMs = 4f; // of way into a full curve and out of it; no longer when slower
     private const float PushDegPerS = 8f, PushEase = 0.2f; // more than the game's torque can add in one step was a blow
 
@@ -345,7 +346,7 @@ internal sealed class TrainHelm
         float give = Math.Clamp((Math.Abs(turned) - PatienceDeg) / GiveInDeg, 0f, 1f);
         float radius = MathF.Max(RadiusM + (TightestM - RadiusM) * give,
             speed * speed / (SidewaysMps2 + (MostSidewaysMps2 - SidewaysMps2) * give));
-        return MathF.Max(CreepDegPerS, speed / radius * (180f / MathF.PI));
+        return MathF.Max(CreepDegPerS, speed / radius * DegPerRad);
     }
 
     // The turn rate for the wheel's position (-1 hard left, 1 hard right), or, backing up, the one that keeps the train on its
@@ -355,17 +356,19 @@ internal sealed class TrainHelm
         float rate;
         if (speedMs < -0.2f)
         {
-            Vec3 track = at - way.At(way.Head - BackLookM);
-            float off = TrainWay.Wrap(TrainWay.Heading(track) - TrainWay.Heading(ahead)) * (180f / MathF.PI);
-            rate = Math.Clamp(off * BackGain, -BackDegPerS, BackDegPerS);
-            curve = rate / speedMs;
+            // the arc from here to its track a few metres back
+            Vec3 track = (at - way.At(way.Head - BackLookM)).Horizontal;
+            float off = TrainWay.Wrap(TrainWay.Heading(track) - TrainWay.Heading(ahead));
+            float most = MathF.Max(BackDegPerS, -speedMs / TightestM * DegPerRad);
+            rate = Math.Clamp(-speedMs * 2f * MathF.Sin(off) / MathF.Max(track.Length, 1f) * DegPerRad, -most, most);
+            curve = Math.Clamp(rate / speedMs, -FullLock, FullLock); // from which it eases into the wheel when it drives on
         }
         else
         {
             float across = way.AcrossDeg(ahead);
             if (Math.Abs(across) > TrainWay.WidestDeg && across * wheel > 0f) wheel = 0f; // turning at a standstill
             float limit = LimitDegPerS(speedMs), speed = MathF.Max(speedMs, EaseMinMs);
-            float ease = speed * seconds / (RadiusM * EaseM) * (180f / MathF.PI);
+            float ease = FullLock * speed * seconds / EaseM;
             curve = Math.Clamp(Math.Clamp(wheel, -1f, 1f) * limit / speed, curve - ease, curve + ease);
             rate = Math.Clamp(curve * speed, -limit, limit);
         }

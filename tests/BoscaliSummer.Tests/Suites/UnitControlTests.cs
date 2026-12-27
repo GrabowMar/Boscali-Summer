@@ -427,6 +427,7 @@ internal static class UnitControlTests
                     GroundDriveOutput railOut = GroundDriveMath.Step(ref stRail, rail, 1f, 1f, false, false, 0f, speed, 0f, onRoad, dt: 0.02f);
                     TestRunner.AssertNear(GroundDriveMath.MaxBurstSteering, railOut.Steering, 1e-5f, $"the train gets the whole wheel at {speed} m/s");
                 }
+            TestRunner.Assert(rail.ReverseSpeedFactor < wheeled.ReverseSpeedFactor, "a train backs up slower than a truck");
         });
 
         TestRunner.Run("GroundDriveMath: Zero-cross brake-before-reverse & speed governor", () =>

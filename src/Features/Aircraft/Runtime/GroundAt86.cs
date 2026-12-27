@@ -266,7 +266,7 @@ internal sealed class GroundSilo : MonoBehaviour
         if (Wanted(out bool fired)) shutAt = Time.time + LingerS;
         float wanted = Time.time < shutAt ? 1f : 0f;
         if (open == wanted) return;
-        open = fired ? 1f : Mathf.MoveTowards(open, wanted, Time.deltaTime / OpeningS);
+        open = fired && open < ClearAt ? 1f : Mathf.MoveTowards(open, wanted, Time.deltaTime / OpeningS);
         float turn = Mathf.SmoothStep(0f, OpenDeg, open);
         left.localRotation = Quaternion.Euler(0f, 0f, turn);
         right.localRotation = Quaternion.Euler(0f, 0f, -turn);

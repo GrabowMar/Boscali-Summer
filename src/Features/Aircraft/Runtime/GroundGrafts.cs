@@ -218,7 +218,8 @@ internal static class GroundGrafts
         return station;
     }
 
-    // A cone fixed to `parent`, not to the turret, into which it never aims: our own superstructure stands there.
+    // A cone fixed to `parent`, not to the turret, into which the AI never aims it: our own superstructure stands there. A
+    // player's shots are held back by the hit boxes instead.
     internal static FiringCone Exclude(Transform parent, string name, Vector3 at, float yawDeg, float upDeg, float halfDeg)
     {
         var cone = new GameObject(name) { layer = parent.gameObject.layer };
