@@ -59,6 +59,7 @@ internal static partial class VanillaMfdRebuild
         private AvSection hudSection, openSection;
         private AvPagedStack<JobCard> hudJobs, openJobs;
         private AvRow openEmpty;
+        private MfdPlateArt openEmptyArt;
         private MissionTaskPlot taskPlot;
         private MissionTaskActions taskActions;
         private int openSlipId = -2;
@@ -133,6 +134,16 @@ internal static partial class VanillaMfdRebuild
             openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 8f,
                 (parent, slot) => BuildJob(parent), (index, card) => BindJob(hudShown + index, card)));
             openEmpty = page.Add(new AvRow(page.Content));
+            openEmptyArt = AvLay.Child(openEmpty.Rect, "ContoursArt").gameObject.AddComponent<MfdPlateArt>();
+            if (MfdPlates.Apply(openEmptyArt, MfdPlate.Contours))
+            {
+                openEmptyArt.color = MfdPlates.Tint(background: true).WithAlpha(0.32f);
+                openEmptyArt.rectTransform.anchorMin = new Vector2(1f, 0f);
+                openEmptyArt.rectTransform.anchorMax = new Vector2(1f, 1f);
+                openEmptyArt.rectTransform.pivot = new Vector2(1f, 0.5f);
+                openEmptyArt.rectTransform.sizeDelta = new Vector2(96f, 0f);
+                openEmptyArt.rectTransform.anchoredPosition = new Vector2(-2f, 0f);
+            }
 
             taskPlot = new MissionTaskPlot(page.Content); AvLay.Show(taskPlot.Rect, false);
             taskActions = new MissionTaskActions(page.Content, RequestRefresh); Console.Ticker.Register(taskActions);

@@ -131,7 +131,7 @@ internal sealed partial class CommsMfdPanel
         {
             comms.SetTool(CommsTool.None);
             comms.ClearMeasure();
-        }, AvButtonStyle.Quiet, AvIcon.X));
+        }, AvButtonStyle.Default, AvIcon.X));
         toolOffButton.SetGlyphSize(14f);
         toolOffButton.SetRadius(0f);
         AvTip.Set(toolOffButton.Rect, MfdStrings.Comms.EndDrawingTip);
@@ -149,8 +149,8 @@ internal sealed partial class CommsMfdPanel
         var clearRow = new AvButtons(p.Content,
             new[]
             {
-                new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
-                new AvControl.Spec(MfdStrings.Comms.ClearMine, () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
+                new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Default, AvIcon.ArrowBackUp),
+                new AvControl.Spec(MfdStrings.Comms.ClearMine, () => comms.ClearMine(), AvButtonStyle.Default, AvIcon.Eraser),
                 new AvControl.Spec(MfdStrings.Comms.ClearAll, () => comms.ClearAll(), AvButtonStyle.Danger, AvIcon.Trash),
             });
         clearAllButton = clearRow.Controls[2];

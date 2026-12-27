@@ -14,11 +14,17 @@ internal sealed class HangarHeader
 
     private readonly AircraftSelectionMenu menu;
     private readonly RectTransform rect;
-    private readonly Image fill, rule, logo;
+    private readonly Image fill, rule, accentRule, logo, leftSep, rightSep;
+    private readonly AvFrame airfieldBezel;
     private readonly TMP_Text pilot, funds, faction;
     private readonly AvChip rank, escalation;
     private readonly AvControl previous, airfield, next, donate, classic;
     private float width, chips, lastFundsW;
+    private Airbase lastAirbase;
+    private float lastAllocation = -1f, lastFactionFunds = -1f, lastFactionScore = -1f, lastEsc = -1f;
+    private int lastWarheads = -1, lastStockpile = -1;
+    private bool lastDonateInteract, hasRefreshed;
+    private string lastPilotName = "", lastRankText = "", lastFactionName = "", lastBaseName = "", lastEscText = "";
 
     public HangarHeader(HangarScreen screen, HangarConsole model, AircraftSelectionMenu menu, AvTicker ticker)
     {
@@ -28,12 +34,26 @@ internal sealed class HangarHeader
         fill.raycastTarget = true;
         AvSurfaceGradient.ApplyHeader(fill);
         rule = AvLay.Solid(rect, "Rule", Color.clear);
+        rule.raycastTarget = false;
+        accentRule = AvLay.Solid(rect, "AccentRule", Color.clear);
+        accentRule.raycastTarget = false;
+        leftSep = AvLay.Solid(rect, "LeftSep", Color.clear);
+        leftSep.raycastTarget = false;
+        rightSep = AvLay.Solid(rect, "RightSep", Color.clear);
+        rightSep.raycastTarget = false;
         pilot = AvText.Make(rect, "Pilot", AvTextRole.Title);
+        pilot.raycastTarget = false;
         AvText.Fit(pilot, false);
         rank = new AvChip(rect);
         funds = AvText.Make(rect, "Funds", AvTextRole.DataStrong);
+        funds.raycastTarget = false;
         AvText.Fit(funds, false);
 
+        airfieldBezel = AvFrame.Add(rect, "AirfieldBezel", default);
+        airfieldBezel.Radius = 0f;
+        airfieldBezel.Stroke = 1f;
+        airfieldBezel.Shade = 0.055f;
+        airfieldBezel.raycastTarget = false;
         previous = screen.Control(rect, new AvControl.Spec("", () => model.StepAirfield(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
         airfield = screen.Control(rect, new AvControl.Spec(MfdStrings.Hangar.PageAirfield, () => screen.Open("airfield"), AvButtonStyle.Quiet, AvIcon.Runway));
         next = screen.Control(rect, new AvControl.Spec("", () => model.StepAirfield(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
@@ -62,8 +82,13 @@ internal sealed class HangarHeader
     {
         fill.color = AvStyleHost.FuiFill("header", AvTheme.SurfaceInert).WithAlpha(.97f);
         rule.color = AvInk.Frame;
+        accentRule.color = AvInk.Select.WithAlpha(.72f);
+        leftSep.color = rightSep.color = AvInk.Hairline.WithAlpha(.65f);
+        airfieldBezel.Paint(AvInk.Raised.WithAlpha(.65f), AvInk.Hairline.WithAlpha(.75f));
+        airfieldBezel.SetBracket(5f, AvInk.Select.WithAlpha(.50f));
+        airfieldBezel.SetTopSpecular(AvInk.Ink.WithAlpha(.09f));
         pilot.color = AvInk.Ink;
-        funds.color = AvInk.Ink;
+        funds.color = AvInk.Select;
         faction.color = AvInk.Dim;
     }
 
@@ -73,6 +98,7 @@ internal sealed class HangarHeader
         AvLay.Place(rect, 0f, 0f, w, HangarScreen.Strip);
         AvLay.Fill(fill.rectTransform);
         AvLay.Place(rule.rectTransform, 0f, HangarScreen.Strip - 1f, w, 1f);
+        AvLay.Place(accentRule.rectTransform, 0f, HangarScreen.Strip - 2f, Mathf.Min(180f, w * 0.14f), 2f);
         PlaceTexts();
     }
 
@@ -93,13 +119,16 @@ internal sealed class HangarHeader
         AvLay.Place(funds, 38f + name + chip, 0f, lastFundsW, HangarScreen.Strip);
 
         float leftEnd = 48f + name + chip + lastFundsW;
+        AvLay.Place(leftSep.rectTransform, leftEnd - 6f, 11f, 1f, HangarScreen.Strip - 22f);
         float rightControls = donateX - 10f;
+        AvLay.Place(rightSep.rectTransform, donateX - 5f, 11f, 1f, HangarScreen.Strip - 22f);
         float maxCenterW = Mathf.Max(MinAirfieldWidth, rightControls - leftEnd - escalation.PreferredWidth - 52f);
         float centerW = Mathf.Clamp(AirfieldWidth, MinAirfieldWidth, maxCenterW);
         float centerLeft = Mathf.Clamp((width - centerW) * .5f, leftEnd, Mathf.Max(leftEnd, rightControls - escalation.PreferredWidth - 48f - centerW));
-        AvLay.Place(previous.Rect, centerLeft, 6f, 36f, 36f);
-        AvLay.Place(airfield.Rect, centerLeft + 40f, 6f, centerW - 80f, 36f);
-        AvLay.Place(next.Rect, centerLeft + centerW - 36f, 6f, 36f, 36f);
+        AvLay.Place(airfieldBezel.rectTransform, centerLeft - 4f, 7f, centerW + 8f, 34f);
+        AvLay.Place(previous.Rect, centerLeft, 8f, 36f, 32f);
+        AvLay.Place(airfield.Rect, centerLeft + 40f, 8f, centerW - 80f, 32f);
+        AvLay.Place(next.Rect, centerLeft + centerW - 36f, 8f, 36f, 32f);
 
         // From the donate button leftwards: the faction, its logo, the escalation. A narrow screen drops the faction's name.
         float right = rightControls, room = right - (centerLeft + centerW) - escalation.PreferredWidth - 56f;
@@ -108,10 +137,10 @@ internal sealed class HangarHeader
         if (label > 60f)
         {
             AvLay.Place(faction, right - label, 0f, label, HangarScreen.Strip);
-            right -= label + 8f;
+            right -= label + 10f;
         }
         AvLay.Place(logo.rectTransform, right - 30f, 9f, 30f, 30f);
-        escalation.Place(new AvSlot(right - 42f - escalation.PreferredWidth, 13f, escalation.PreferredWidth, 22f));
+        escalation.Place(new AvSlot(right - 46f - escalation.PreferredWidth, 13f, escalation.PreferredWidth, 22f));
     }
 
     public void Refresh()
@@ -119,23 +148,61 @@ internal sealed class HangarHeader
         Player player = menu.localPlayer;
         Airbase at = menu.airbase;
         if (player == null || at == null || at.CurrentHQ == null) return;
-        bool moved = AvText.Set(pilot, menu.playerName.text);
-        rank.Set(menu.playerRank.text, AvState.Info);
-        moved |= AvText.Set(faction, menu.factionName.text);
-        moved |= AvText.Set(funds, UnitConverter.ValueReading(player.Allocation));
-        airfield.Label = menu.airbaseName.text;
-        logo.sprite = menu.factionLogo.sprite;
+        bool moved = false;
+        string pName = menu.playerName.text;
+        string rText = menu.playerRank.text;
+        string fName = menu.factionName.text;
+        string bName = menu.airbaseName.text;
+        float alloc = player.Allocation;
+        if (!hasRefreshed || pName != lastPilotName) { lastPilotName = pName; moved |= AvText.Set(pilot, pName); }
+        if (!hasRefreshed || rText != lastRankText) { lastRankText = rText; rank.Set(rText, AvState.Info); }
+        if (!hasRefreshed || fName != lastFactionName) { lastFactionName = fName; moved |= AvText.Set(faction, fName); }
+        if (!hasRefreshed || !Mathf.Approximately(alloc, lastAllocation))
+        {
+            lastAllocation = alloc;
+            moved |= AvText.Set(funds, UnitConverter.ValueReading(alloc));
+        }
+        if (!hasRefreshed || bName != lastBaseName) { lastBaseName = bName; airfield.Label = bName; }
+        if (logo.sprite != menu.factionLogo.sprite) logo.sprite = menu.factionLogo.sprite;
 
         MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
         if (mission != null)
         {
-            bool strategic = mission.currentEscalation >= mission.strategicThreshold, tactical = mission.currentEscalation >= mission.tacticalThreshold;
-            escalation.Set(menu.escalationText.text, strategic ? AvState.Danger : tactical ? AvState.Caution : AvState.Inert);
+            float esc = mission.currentEscalation;
+            string escText = menu.escalationText.text;
+            if (!hasRefreshed || !Mathf.Approximately(esc, lastEsc) || escText != lastEscText)
+            {
+                lastEsc = esc;
+                lastEscText = escText;
+                bool strategic = esc >= mission.strategicThreshold, tactical = esc >= mission.tacticalThreshold;
+                escalation.Set(escText, strategic ? AvState.Danger : tactical ? AvState.Caution : AvState.Inert);
+            }
         }
-        AvTip.Set(escalation.Rect, MfdStrings.Hangar.WarheadsTip(at.GetWarheads(), at.CurrentHQ.GetWarheadStockpile()));
-        AvTip.Set(logo.rectTransform, MfdStrings.Hangar.FactionTip(menu.factionName.text,
-            UnitConverter.ValueReading(at.CurrentHQ.factionFunds), at.CurrentHQ.factionScore.ToString("F1")));
-        donate.Interactable = menu.contributeButton != null && menu.contributeButton.interactable;
+        int warheads = at.GetWarheads();
+        int stockpile = at.CurrentHQ.GetWarheadStockpile();
+        if (!hasRefreshed || at != lastAirbase || warheads != lastWarheads || stockpile != lastStockpile)
+        {
+            lastAirbase = at;
+            lastWarheads = warheads;
+            lastStockpile = stockpile;
+            AvTip.Set(escalation.Rect, MfdStrings.Hangar.WarheadsTip(warheads, stockpile));
+        }
+        float fFunds = at.CurrentHQ.factionFunds;
+        float fScore = at.CurrentHQ.factionScore;
+        if (!hasRefreshed || fName != lastFactionName || !Mathf.Approximately(fFunds, lastFactionFunds) || !Mathf.Approximately(fScore, lastFactionScore))
+        {
+            lastFactionFunds = fFunds;
+            lastFactionScore = fScore;
+            AvTip.Set(logo.rectTransform, MfdStrings.Hangar.FactionTip(fName,
+                UnitConverter.ValueReading(fFunds), fScore.ToString("F1")));
+        }
+        bool canDonate = menu.contributeButton != null && menu.contributeButton.interactable;
+        if (!hasRefreshed || canDonate != lastDonateInteract)
+        {
+            lastDonateInteract = canDonate;
+            donate.Interactable = canDonate;
+        }
+        hasRefreshed = true;
         moved |= rank.PreferredWidth + escalation.PreferredWidth != chips;
         moved |= Mathf.Abs(Mathf.Clamp(AvText.Width(funds) + 6f, 80f, 150f) - lastFundsW) > 1f;
         if (moved && width > 0f) PlaceTexts();

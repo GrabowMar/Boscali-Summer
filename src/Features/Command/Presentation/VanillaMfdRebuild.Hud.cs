@@ -42,7 +42,7 @@ internal static partial class VanillaMfdRebuild
             (MfdStrings.Display.Friendly, AvIcon.User),
             (MfdStrings.Display.Hostile, AvIcon.Target),
             (MfdStrings.Display.Air, AvIcon.Plane),
-            (MfdStrings.Display.Missiles, AvIcon.Bolt),
+            (MfdStrings.Display.Missiles, AvIcon.Missile),
             (MfdStrings.Display.Ground, AvIcon.Shield),
             (MfdStrings.Display.Bases, AvIcon.BuildingBank),
         };
@@ -76,7 +76,7 @@ internal static partial class VanillaMfdRebuild
                 new AvControl.Spec(MfdStrings.Display.All, () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck),
                 new AvControl.Spec(MfdStrings.Display.AirDef, () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2),
                 new AvControl.Spec(MfdStrings.Display.Armor, () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield),
-                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(false, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
+                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(false, _ => false), AvButtonStyle.Default, AvIcon.Eraser)));
             vehAll = vbar.Controls[0];
             AvTip.Set(vbar.Controls[1].Rect, MfdStrings.Chrome.HudTipAirDef);
             AvTip.Set(vbar.Controls[2].Rect, MfdStrings.Chrome.HudTipArmor);
@@ -88,7 +88,7 @@ internal static partial class VanillaMfdRebuild
                 new AvControl.Spec(MfdStrings.Display.All, () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck),
                 new AvControl.Spec(MfdStrings.Display.Strike, () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target),
                 new AvControl.Spec(MfdStrings.Display.Military, () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield),
-                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(true, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
+                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(true, _ => false), AvButtonStyle.Default, AvIcon.Eraser)));
             bldAll = bbar.Controls[0];
             AvTip.Set(bbar.Controls[1].Rect, MfdStrings.Chrome.HudTipStrike);
             AvTip.Set(bbar.Controls[2].Rect, MfdStrings.Chrome.HudTipMilitary);

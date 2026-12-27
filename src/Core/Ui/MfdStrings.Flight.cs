@@ -327,6 +327,7 @@ internal static partial class MfdStrings
         public const string Next = "Next ›";
         public const string NextPick = "NEXT PICK";
         public const string NoAceWingsOnRecord = "NO ACE WINGS ON RECORD";
+        public const string NoAceWingsHint = "Enemy ace flights appear here once spotted in the theater.";
         public const string NoAircraft = "NO AIRCRAFT";
         public const string NoArt = "NO ART";
         public const string NoGradeSelected = "NO AUTHORIZATION SELECTED";

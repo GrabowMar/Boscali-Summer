@@ -68,17 +68,19 @@ internal abstract class EnvPart : AvPart
     protected const float Pad = 12f;
     private readonly AvFrame frame;
     private readonly string role;
+    private readonly bool bordered;
     private readonly List<KeyValuePair<TMP_Text, string>> tints = new List<KeyValuePair<TMP_Text, string>>(16);
     private Action<EnvDraw> drawArt;
     protected AvVector Art;
     protected float PlacedW, PlacedH;
 
-    protected EnvPart(RectTransform parent, string name, string surfaceRole = "surface")
+    protected EnvPart(RectTransform parent, string name, string surfaceRole = "surface", bool bordered = false)
     {
         Rect = AvLay.Child(parent, name);
         if (surfaceRole == null) return;
         role = surfaceRole;
-        frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
+        this.bordered = bordered;
+        frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, bordered ? 1f : 0f);
         frame.Radius = 0f;
         AvLay.Fill(frame.rectTransform);
     }
@@ -123,7 +125,7 @@ internal abstract class EnvPart : AvPart
     public override void Restyle()
     {
         if (frame != null)
-            frame.Paint(AvStyleHost.FuiColor(role, AvTheme.Surface), Color.clear);
+            frame.Paint(AvStyleHost.FuiColor(role, AvTheme.Surface), bordered ? AvInk.Hairline.WithAlpha(0.45f) : Color.clear);
         for (int i = 0; i < tints.Count; i++)
             if (tints[i].Value.Length > 0) tints[i].Key.color = AvStyleHost.FuiColor(tints[i].Value, AvInk.Ink);
         OnRestyle();
@@ -209,7 +211,7 @@ internal sealed class EnvKvTile : EnvPart
     private bool windRoseDrawn;
 
     public EnvKvTile(RectTransform parent, string title, bool hasBar, AvIcon icon = AvIcon.None, bool windRose = false, bool kpiStyle = false, bool compact = false)
-        : base(parent, "Kv " + title, "surface")
+        : base(parent, "Kv " + title, "surface", bordered: true)
     {
         this.hasBar = hasBar;
         hasWindRose = windRose;

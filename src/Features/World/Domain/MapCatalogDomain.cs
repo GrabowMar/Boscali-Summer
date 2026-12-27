@@ -58,6 +58,7 @@ internal sealed class MapManifest
     public Strip[] strips = Array.Empty<Strip>();         // after Parse, the bases stand behind them
     public Strip[] bases = Array.Empty<Strip>();          // airbases that are not on open ground: on a float, in a hall, up a tower
     public Structure[] structures = Array.Empty<Structure>();
+    public ModularBase[] modularBases = Array.Empty<ModularBase>();
     public Zone[] detail = Array.Empty<Zone>();
     public Lake[] lakes = Array.Empty<Lake>();
     public Water[] water = Array.Empty<Water>();
@@ -83,7 +84,9 @@ internal sealed class MapManifest
     }
 
     [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
-    [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f, haze = 1f; public float[] air; }   // haze, air: MapAir
+    /// <summary>The weather of the map's own mission. windSpeed (m/s) and windHeading (degrees the wind blows towards) replace the
+    /// base mission's wind; without a speed it keeps its own, times windScale. haze, air: MapAir.</summary>
+    [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f, windSpeed, windHeading, haze = 1f; public float[] air; }
     [Serializable] internal sealed class Grass { public float density = 1f; public float[][] tints; }
 
     [Serializable]
@@ -129,6 +132,14 @@ internal sealed class MapManifest
     }
 
     [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }
+    [Serializable]
+    internal sealed class ModularBase
+    {
+        public string id = "", name = "", archetype = "", side = "";
+        public int tier = 1, seed;
+        public float x, y, z, heading, slopeDeg, waterDepth, footprintRadius;
+        public string[] modules = Array.Empty<string>();
+    }
     [Serializable] internal sealed class Zone { public float x, z, radius; }
     [Serializable] internal sealed class Lake { public float x, z, level, area; public float[] color; }
     /// <summary>A swimmable water box for the game's WaterBlock: <c>y</c> is the surface, <c>sy</c> the depth below it, yaw clockwise from north.</summary>

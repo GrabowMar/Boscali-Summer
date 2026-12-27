@@ -989,7 +989,7 @@ internal static partial class VanillaMfdRebuild
                 }
                 if (onReset != null)
                 {
-                    resetBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Chrome.TgtAll, onReset, AvButtonStyle.Quiet, AvIcon.Refresh), "pill");
+                    resetBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Chrome.TgtAll, onReset, AvButtonStyle.Default, AvIcon.Refresh), "pill");
                     resetBtn.SingleLine();
                     resetBtn.SetRadius(0f);
                     resetBtn.SetGlyphSize(13f);
@@ -1280,7 +1280,8 @@ internal static partial class VanillaMfdRebuild
             private readonly AvFrame frame;
             private readonly AvScrollView scroll;
             private readonly RectTransform content;
-            private readonly AvFrame heldHeaderBg, candHeaderBg;
+            private readonly AvFrame heldHeaderBg, candHeaderBg, emptyCandCard;
+            private readonly MfdPlateArt emptyArt;
             private readonly TMP_Text heldHeaderTitle, candHeaderTitle, emptyHeldText, emptyCandText;
             private readonly AvControl dropAllBtn, storeToggleBtn;
             private readonly AvControl[] recallBtns = new AvControl[3], storeBtns = new AvControl[3];
@@ -1345,8 +1346,13 @@ internal static partial class VanillaMfdRebuild
                 candHeaderBg.Radius = 0f; candHeaderBg.Stroke = 0f; candHeaderBg.Bracket = 0f;
                 candHeaderTitle = AvText.Make(candHeaderBg.rectTransform, "CandTitle", AvTextRole.Micro, MfdStrings.Chrome.TgtContacts, TextAlignmentOptions.MidlineLeft);
 
+                emptyCandCard = AvFrame.Add(content, "EmptyCandCard", default);
+                emptyCandCard.Radius = 0f; emptyCandCard.Stroke = 1f; emptyCandCard.Bracket = 0f; emptyCandCard.Recessed = true;
+                emptyCandCard.raycastTarget = false;
                 emptyCandText = AvText.Make(content, "EmptyCand", AvTextRole.ProseSmall, MfdStrings.Targets.NoDatalinkContacts, TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(emptyCandText, false);
+                emptyArt = AvLay.Child(content, "EmptySignalsArt").gameObject.AddComponent<MfdPlateArt>();
+                MfdPlates.Apply(emptyArt, MfdPlate.Signals);
 
                 Restyle();
             }
@@ -1573,11 +1579,17 @@ internal static partial class VanillaMfdRebuild
                 y += HeaderH;
 
                 bool noCand = candCount == 0;
+                AvLay.Show(emptyCandCard.rectTransform, noCand);
                 AvLay.Show(emptyCandText, noCand);
+                bool showArt = noCand && AvConsoleLook.Art && emptyArt.texture != null;
+                emptyArt.enabled = showArt;
                 if (noCand)
                 {
-                    AvLay.Place(emptyCandText.rectTransform, 10f, y, w - 20f, EmptyH);
-                    y += EmptyH;
+                    const float cardH = 68f;
+                    AvLay.Place(emptyCandCard.rectTransform, 8f, y + 6f, Mathf.Max(40f, w - 16f), cardH);
+                    if (showArt) AvLay.Place(emptyArt.rectTransform, w - 98f, y + 8f, 84f, 64f);
+                    AvLay.Place(emptyCandText.rectTransform, 22f, y + 6f, Mathf.Max(40f, w - (showArt ? 124f : 44f)), cardH);
+                    y += cardH + 12f;
                 }
                 else
                 {
@@ -1618,7 +1630,10 @@ internal static partial class VanillaMfdRebuild
                 candHeaderBg.Paint(hdrFill, Color.clear);
                 heldHeaderTitle.color = candHeaderTitle.color = AvInk.Dim;
                 emptyHeldText.color = AvInk.Dim;
+                emptyCandCard.Paint(GlassKit.Sunken(), GlassKit.Hairline().WithAlpha(0.48f));
+                emptyCandCard.SetLeftBar(2f, AvInk.Muted.WithAlpha(0.65f));
                 emptyCandText.color = emptyFlying ? AvInk.Dim : AvInk.Muted;
+                emptyArt.color = MfdPlates.Tint(background: true).WithAlpha(0.32f);
                 dropAllBtn.Restyle();
                 storeToggleBtn.Restyle();
                 for (int i = 0; i < 3; i++) { recallBtns[i].Restyle(); storeBtns[i].Restyle(); }

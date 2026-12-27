@@ -103,7 +103,7 @@ internal sealed partial class StrMfdPanel
         theaterDeleteLineBar.SetShown(false);
 
         // 3. Battle Groups card.
-        theaterGroupsCard = Live(TabTheater, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.BattleGroups, brackets: false)));
+        theaterGroupsCard = Live(TabTheater, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.BattleGroups, brackets: true)));
         AvFlow gf = theaterGroupsCard.Flow;
 
         theaterGroupSummary = gf.Add(new AvNote(gf.Content, AvTextRole.ProseSmall));
@@ -216,7 +216,7 @@ internal sealed partial class StrMfdPanel
             theaterGroupSummary.Set(
                 groups == 0
                     ? MissionProfile.AllowsModule("living-war")
-                        ? MfdStrings.StrPanel.NoBattleGroupsFielded
+                        ? MfdStrings.StrPanel.NoBattleGroupsFielded + "\n" + MfdStrings.StrPanel.NoBattleGroupsHint
                         : MfdStrings.StrPanel.NoBattleGroupsMission
                     : MfdStrings.StrPanel.BattleGroupsSummary(
                         AvNum.CountLabel(groups, MfdStrings.StrPanel.GroupSingular, MfdStrings.StrPanel.GroupPlural),
@@ -453,9 +453,9 @@ internal sealed partial class StrMfdPanel
 
             float x0 = Pad;
             AvLay.Place(momLbl.rectTransform, x0, 5f, c0W * 0.56f, 14f);
-            AvLay.Place(momTrend.rectTransform, x0 + c0W * 0.56f, 5f, Mathf.Max(20f, c0W * 0.44f - 6f), 14f);
+            AvLay.Place(momTrend.rectTransform, x0 + c0W * 0.56f, 5f, Mathf.Max(20f, c0W * 0.44f - 8f), 14f);
             AvLay.Place(momVal.rectTransform, x0, 19f, c0W, 18f);
-            AvLay.Place((RectTransform)momBar.transform, x0, StripH - 11f, c0W - 6f, 5f);
+            AvLay.Place((RectTransform)momBar.transform, x0, StripH - 11f, c0W - 8f, 5f);
 
             AvLay.Place(sepA.rectTransform, x0 + c0W + Gap * 0.5f, 8f, 1f, StripH - 16f);
 
@@ -480,7 +480,7 @@ internal sealed partial class StrMfdPanel
             momVal.color = poolVal.color = AvInk.Ink;
             poolSub.color = docChip.color = AvInk.Dim;
             PaintValues();
-            sepA.color = sepB.color = AvInk.Hairline.WithAlpha(0.45f);
+            sepA.color = sepB.color = AvInk.Hairline.WithAlpha(0.68f);
             momBar.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
             momBar.FillColor = momBar.FillEnd = AvInk.Friendly;
             momBar.SetVerticesDirty();

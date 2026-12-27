@@ -125,7 +125,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 
 ![A supercell and a storm at sunset.](media/readme/weather.webp)
 
-**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends, take on Fallen Ace, Hell’s Army, and Gigafly solo, or chase a sleigh to the North Pole and hold out for eight rounds. Hosts can also spawn units with **ARES** when the mission allows it.
+**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends, or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
 
 ![Kaiju, Fallen Ace, Hell’s Army, and Gigafly in four separate encounters.](media/readme/anomalies.webp)
 

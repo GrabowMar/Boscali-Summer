@@ -434,23 +434,53 @@ internal sealed class SqdStudioStepper : AvPart
 
 internal sealed class SqdAceEmptyView : AvPart
 {
-    private readonly TMP_Text title;
+    private readonly AvFrame frame;
+    private readonly MfdPlateArt art;
+    private readonly TMP_Text icon, title, hint;
 
     public SqdAceEmptyView(RectTransform parent)
     {
         Rect = AvLay.Child(parent, "AceEmpty");
-        title = AvText.Make(Rect, "Status", AvTextRole.Prose, MfdStrings.Squadron.NoAceWingsOnRecord, TextAlignmentOptions.MidlineLeft);
+        frame = AvFrame.Add(Rect, "Frame", default);
+        frame.Radius = 0f;
+        frame.Stroke = 1f;
+        frame.Shade = 0.04f;
+        frame.raycastTarget = false;
+        AvLay.Fill(frame.rectTransform);
+        art = AvLay.Child(Rect, "Art").gameObject.AddComponent<MfdPlateArt>();
+        MfdPlates.Apply(art, MfdPlate.Flight);
+        icon = AvIcons.Make(Rect, AvIcon.Skull, 16f, Color.white);
+        icon.raycastTarget = false;
+        title = AvText.Make(Rect, "Status", AvTextRole.Head, MfdStrings.Squadron.NoAceWingsOnRecord, TextAlignmentOptions.MidlineLeft);
+        title.raycastTarget = false;
         AvText.Fit(title, false);
+        hint = AvText.Make(Rect, "Hint", AvTextRole.ProseSmall, MfdStrings.Squadron.NoAceWingsHint, TextAlignmentOptions.TopLeft, wrap: true);
+        hint.raycastTarget = false;
         Restyle();
     }
 
-    public override float Measure(float width) => 28f;
+    public override float Measure(float width) => 56f;
 
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        AvLay.Place(title.rectTransform, 8f, 0f, Mathf.Max(1f, s.W - 16f), s.H);
+        float artW = s.W >= 320f && AvConsoleLook.Art && art.texture != null ? 74f : 0f;
+        art.enabled = artW > 0f;
+        if (art.enabled) AvLay.Place(art.rectTransform, s.W - artW - 2f, 2f, artW, s.H - 4f);
+        float textW = Mathf.Max(60f, s.W - 44f - artW);
+        AvLay.Place(icon.rectTransform, 12f, 12f, 16f, 16f);
+        AvLay.Place(title.rectTransform, 34f, 9f, textW, 20f);
+        AvLay.Place(hint.rectTransform, 34f, 29f, textW, s.H - 34f);
     }
 
-    public override void Restyle() => title.color = AvInk.Dim;
+    public override void Restyle()
+    {
+        frame.Paint(AvInk.Surface.WithAlpha(0.75f), AvInk.Hairline.WithAlpha(0.55f));
+        frame.SetLeftBar(2f, AvInk.Select.WithAlpha(0.65f));
+        frame.SetBracket(5f, AvInk.Select.WithAlpha(0.45f));
+        art.color = MfdPlates.Tint(background: true).WithAlpha(0.32f);
+        icon.color = AvInk.Select.WithAlpha(0.85f);
+        title.color = AvInk.Dim;
+        hint.color = AvInk.Muted;
+    }
 }

@@ -640,14 +640,32 @@ internal static class SeaState
         return Scalar.Clamp01(Math.Max(Math.Max(cf, oa), rainStorm));
     }
 
+    // A crest folds over where the waves' pinches add up past 1. Light seas are kept from ever getting there; a storm keeps 3.6 sigma
+    // clear of it instead: sixteen crests never meet, and guarding against that rounded every big sea into a dune.
     internal static float NormalizedSteepness(float wind, float[] amplitudes)
     {
         float steep = Steepness(wind);
-        float leanSum = 0f;
+        float leanSum = 0f, spread = 0f;
         int n = Math.Min(WaveCount, amplitudes.Length);
         for (int i = 0; i < n; i++)
-            leanSum += steep * (float)(2.0 * Math.PI / Wavelength(i)) * amplitudes[i];
-        return leanSum > 0.98f ? steep * 0.98f / leanSum : steep;
+        {
+            float lean = (float)(2.0 * Math.PI / Wavelength(i)) * amplitudes[i];
+            leanSum += lean;
+            spread += 0.5f * lean * lean;
+        }
+        if (!(leanSum > 0f)) return steep;
+        return Math.Min(steep, Math.Max(0.98f / leanSum, 0.28f / (float)Math.Sqrt(spread)));
+    }
+
+    // A gale has crossed far more water than a breeze: its seas are longer, not only higher.
+    internal static float Fetch(float wind) => Scalar.Lerp(OceanSpectrum.DefaultFetchMetres, 300000f, Storminess(wind));
+
+    // How much of the sea stands (dx, dz) from a ship: none along the hull, all of it `outer` metres from the keel line. Ocean.shader's Calm().
+    internal static float HullCalm(double dx, double dz, float headingX, float headingZ, float keel, float inner, float outer)
+    {
+        double along = Math.Min(Math.Max(dx * headingX + dz * headingZ, -keel), keel);
+        double x = dx - headingX * along, z = dz - headingZ * along;
+        return Scalar.SmoothStep(inner, outer, (float)Math.Sqrt(x * x + z * z));
     }
 
     internal static float ShipBowSprayIntensity(float speed, float waveHeight, float stormIntensity)

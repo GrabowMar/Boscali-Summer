@@ -5,10 +5,10 @@ namespace BoscaliSummer.Core.Ui;
 
 public static class AvMotion
 {
-    public const float HoverSeconds = 0.08f;
-    public const float PressSeconds = 0.05f;
-    public const float TabGlideSeconds = 0.11f;
-    public const float ScrollSharpness = 44f;
+    public const float HoverSeconds = 0.06f;
+    public const float PressSeconds = 0.03f;
+    public const float TabGlideSeconds = 0.09f;
+    public const float ScrollSharpness = 50f;
 
     public static bool ReducedMotion { get; private set; }
     public static int Revision { get; private set; }

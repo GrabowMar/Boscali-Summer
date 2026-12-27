@@ -149,5 +149,21 @@ internal static class HangarRosterTests
             TestRunner.AssertEqual("$60m", HangarAccessRules.Text(HangarAccess.Buy, 0, "$60m", 5), "price");
             TestRunner.AssertEqual("Rank 5", HangarAccessRules.Text(HangarAccess.Rank, 0, "$60m", 5), "rank needed");
         });
+
+        TestRunner.Run("HangarCardFormat trims aircraft subtitles and maps concise seeker badges", () =>
+        {
+            TestRunner.AssertEqual("Revoker", HangarCardFormat.AircraftSubtitle("FS-12 Revoker", "FS-12"), "strip matching code prefix");
+            TestRunner.AssertEqual("", HangarCardFormat.AircraftSubtitle("Palaglider", "Palaglider"), "identical name gives empty subtitle");
+            TestRunner.AssertEqual("Darkreach", HangarCardFormat.AircraftSubtitle("SFB-81  Darkreach", "SFB-81"), "trims extra whitespace");
+            TestRunner.AssertEqual("", HangarCardFormat.AircraftSubtitle("", "FS-12"), "empty name");
+            TestRunner.AssertEqual("NUKE", HangarCardFormat.SeekerBadge("GPS", true, false, false, true, false), "nuclear takes priority");
+            TestRunner.AssertEqual("CGO", HangarCardFormat.SeekerBadge("", false, false, false, false, true), "cargo badge");
+            TestRunner.AssertEqual("ARH", HangarCardFormat.SeekerBadge("Active Radar", false, false, false, false, false), "ARH");
+            TestRunner.AssertEqual("IR", HangarCardFormat.SeekerBadge("Heat / IR", false, false, false, false, false), "IR");
+            TestRunner.AssertEqual("ECM", HangarCardFormat.SeekerBadge("", false, true, false, false, false), "ECM pod");
+            TestRunner.AssertEqual("GUN", HangarCardFormat.SeekerBadge("", false, false, true, false, false), "gun");
+            TestRunner.AssertEqual("BMB", HangarCardFormat.SeekerBadge("", false, false, false, true, false), "bomb");
+            TestRunner.AssertEqual("", HangarCardFormat.SeekerBadge("", false, false, false, false, false), "none");
+        });
     }
 }

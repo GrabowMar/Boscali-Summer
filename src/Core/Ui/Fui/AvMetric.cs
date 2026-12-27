@@ -33,7 +33,7 @@ public sealed class AvMetric : AvPart
         Restyle();
     }
 
-    public override float Measure(float width) => 64f;
+    public override float Measure(float width) => 58f;
 
     public override void Place(AvSlot s)
     {
@@ -42,6 +42,13 @@ public sealed class AvMetric : AvPart
 
         float w = Mathf.Max(1f, s.W - 2f * PadX);
         bool hasUnit = !string.IsNullOrEmpty(shownUnit);
+        if (!showGauge && !hasUnit)
+        {
+            AvLay.Place(key.rectTransform, PadX, 8f, w, 15f);
+            AvLay.Place(value.rectTransform, PadX, 23f, w, 28f);
+            unit.enabled = false;
+            return;
+        }
         float unitW = hasUnit ? Mathf.Min(w, AvText.Width(unit) + 2f) : 0f;
         // Put short annotations beside the label so adjacent values always share a baseline.
         var line = AvFlowMath.PlaceMetric(w, AvText.Width(key), unitW, AvText.Width(value));
@@ -82,8 +89,10 @@ public sealed class AvMetric : AvPart
     {
         AvStyle m = AvStyleHost.FuiStyle("metric");
         Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        float nextStroke = edge.a > 0f ? 1f : 0f;
-        if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
+        if (edge.a <= 0.01f) edge = AvInk.Hairline.WithAlpha(0.40f);
+        if (!Mathf.Approximately(frame.Stroke, 1f)) { frame.Stroke = 1f; frame.SetVerticesDirty(); }
+        frame.Shade = 0.035f;
+        frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.045f));
         frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
         AvBind.Color(key, AvStyleHost.FuiInk("metric-key", AvTheme.Disabled));
         AvBind.Color(value, state == AvState.Caution || state == AvState.Danger

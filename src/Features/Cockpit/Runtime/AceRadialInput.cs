@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using Rewired;
 using UnityEngine;
+using BoscaliSummer.Core.Avionics;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 
@@ -262,7 +264,17 @@ internal sealed class AceRadialInputSource
                     if (Mathf.Abs(rx - lastRawStickX) + Mathf.Abs(ry - lastRawStickY) > 0.08f) stickActiveUntil = now + 0.5f;
                     lastRawStickX = rx; lastRawStickY = ry;
                 }
-                if (padHeld || now < stickActiveUntil) { i.StickX = rx; i.StickY = ry; }
+                if (padHeld || now < stickActiveUntil)
+                {
+                    AvNavMath.ApplyRadialDeadzone(rx, ry, 0.22f, 1.35f, out i.StickX, out i.StickY);
+                }
+            }
+            // Also allow any connected HOTAS POV hat to step the radial menu even without mapped Radial Menu axes.
+            if (AvionicsInputDriver.PollAnyHat(out bool hL, out bool hR, out bool hU, out bool hD))
+            {
+                bool l = hatLeft.Step(hL, now), r = hatRight.Step(hR, now);
+                bool u = hatUp.Step(hU, now), d = hatDown.Step(hD, now);
+                if (l || r || u || d) { i.Left |= l; i.Right |= r; i.Up |= u; i.Down |= d; i.FromPad = true; }
             }
         }
         i.CHeld = keyHeld || rawHeld || padHeld;

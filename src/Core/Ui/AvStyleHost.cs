@@ -37,6 +37,19 @@ public static class AvStyleHost
     public static Func<bool, string> SectionToggleTipResolver { get; set; }
     public static Func<string> OnWordResolver { get; set; }
     public static Func<string> OffWordResolver { get; set; }
+    public static Func<string, string> NavPromptResolver { get; set; }
+    public static Func<AvInputDevice, string> DeviceLabelResolver { get; set; }
+
+    public static string NavPrompt(string key, string fallback) =>
+        NavPromptResolver != null ? (NavPromptResolver(key) ?? fallback) : fallback;
+
+    public static string DeviceLabel(AvInputDevice device) =>
+        DeviceLabelResolver != null ? DeviceLabelResolver(device) : device switch
+        {
+            AvInputDevice.Gamepad => "GAMEPAD",
+            AvInputDevice.Hotas => "HOTAS",
+            _ => "KB/M",
+        };
 
     public static string TabCaption(string id) =>
         TabCaptionResolver != null ? TabCaptionResolver(id) : (id ?? string.Empty);

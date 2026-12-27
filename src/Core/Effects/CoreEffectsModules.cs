@@ -1,5 +1,6 @@
 using System;
 using BoscaliSummer.Core.Effects.Buildings;
+using BoscaliSummer.Core.Effects.Dlss;
 using BoscaliSummer.Core.Effects.Fire;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects.Immersion;
@@ -63,6 +64,17 @@ internal static class CoreEffectsModules
             typeof(BulletHitMarkPatch),
             typeof(MissileScorchPatch),
             typeof(NightVisionGainPatch),
+            typeof(DlssInitializeStackedCameraDataPatch),
+            typeof(DlssInitializeAdditionalCameraDataPatch),
+            typeof(DlssInitializeScaledDimensionsPatch),
+            typeof(DlssIsTemporalAAEnabledPatch),
+            typeof(DlssCalculateJitterPatch),
+            typeof(DlssRenderStpPatch),
+            typeof(DlssMainTransientColorPatch),
+            typeof(DlssMainTransientDepthPatch),
+            typeof(DlssFloatingOriginResetPatch),
+            typeof(DlssAntiAliasingGuardPatch),
+            typeof(DlssUpdateTemporalAATargetsPatch),
         };
 
         public override void Install(ModuleContext ctx)
@@ -92,6 +104,12 @@ internal static class CoreEffectsModules
             nvg.Configure(settings, rootTransform);
             ctx.AddRunner(nvg, TickMask.Frame, subsystem: Id, resetOrder: 45);
             ctx.OnTeardown(nvg.Dispose);
+
+            var dlss = new DlssService();
+            dlss.Configure(settings);
+            ctx.AddRunner(dlss, TickMask.Frame, subsystem: Id, resetOrder: 16);
+            ctx.AddClientEffect(dlss);
+            ctx.OnTeardown(dlss.Dispose);
         }
     }
 

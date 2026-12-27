@@ -5,7 +5,7 @@
 ## Independence & Synergies
 
 - Depends ONLY on Core (`BoscaliExtension`, no `Dependencies` override).
-- Optional Core/State synergies: `BoscaliMission`, `MissionProfile`, `MissionState`, `FieldRepair`, `WeatherState` (camera exclusions for Hell/North Pole), `ChatterBus`, `HudBus`, `SupportFrontState`, `UnitControlState`, and `WingRosterState`.
+- Optional Core/State synergies: `BoscaliMission`, `MissionProfile`, `MissionState`, `FieldRepair`, `WeatherState` (camera exclusions for Hell), `ChatterBus`, `HudBus`, `SupportFrontState`, `UnitControlState`, and `WingRosterState`.
 
 ## Structure
 
@@ -19,7 +19,7 @@ Flat layer layout (no nested subfolders, 0 `Domain -> Higher` leaks):
 ## Key Invariants & Notes
 
 - **Patch helper ownership (`ArchitectureGuardTests` Invariant 3)**: keep the static patch-type arrays in `GamemodePatches`, `PmcPatches`, `SpooktoberPatches`, and `AresPatches` aligned 1-to-1 with their owning `ExtensionUnit.PatchTypes` (71 patches total).
-- **`CoreLoop` vs `SimHooks`**: `RadGhostWatcher`, `GigaflyDirector`, `HellGateDirector`, `ChristmasDirector`, `KaijuDirector`, `SpookBosses`, `GamemodeRuntime`, `FuzzballHud`, and `AresEditor` run on `CoreLoop`. Keep [FallenAceDirector.cs](Runtime/FallenAceDirector.cs) as `: MonoBehaviour` (`HellAceAutomation` calls `FindObjectsOfTypeAll<FallenAceDirector>()`).
+- **`CoreLoop` vs `SimHooks`**: `RadGhostWatcher`, `GigaflyDirector`, `HellGateDirector`, `KaijuDirector`, `SpookBosses`, `GamemodeRuntime`, `FuzzballHud`, and `AresEditor` run on `CoreLoop`. Keep [FallenAceDirector.cs](Runtime/FallenAceDirector.cs) as `: MonoBehaviour` (`HellAceAutomation` calls `FindObjectsOfTypeAll<FallenAceDirector>()`).
 - **Config & gamemode gating**: `SpooktoberUnit` binds all `Spooktober`/`Kaiju` `.cfg` keys unconditionally before `if (!SpooktoberEnabled) return;` and gates `PatchTypes` on `SpooktoberEnabled`; `AresUnit` gates on `AresEnabled` and owns its `MissionProfile.Changed` refresh hook. `GamemodePreset` returns `["combat"]` for `WarBox` and `MissionProfile.BattlefieldModules` otherwise.
 - **Net messages**: `GamemodeQuery`, `GamemodeReply`, `KaijuSpikes`, `KaijuState` — keep literal `ctx.AddNetMessage<T>` and `ctx.BindPeerDisconnect` (`replies.Remove(...)`).
 - **Shared kits**: use `CustomFactionKit`, `SideNames`, `AudioKit.UnpackCachedAsset`/`LoadClipFromFileAsync` + `AvAudioSynth.NormalizeRmsSoftKnee` (`void`!), `AssetStore.WithPrefix` in `ScenarioLibrary`, `GameRefs.MirageRefs.NetworkIdentitySceneIdRef`, and `ShaderIds.*`.

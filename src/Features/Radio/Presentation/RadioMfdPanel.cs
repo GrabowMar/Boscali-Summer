@@ -151,7 +151,7 @@ internal sealed class RadioMfdPanel : MfdPage
             new RadioStripItem(MfdStrings.Radio.Play, ReceiverAction(r => r.TogglePlayback()), AvButtonStyle.Primary, AvIcon.PlayerPlay, 1.1f),
             new RadioStripItem(MfdStrings.Radio.NextTrack, ReceiverAction(r => r.ChangeTrack(1)), AvButtonStyle.Default, AvIcon.None),
             new RadioStripItem(string.Empty, ReceiverAction(r => r.SeekStation(1)), AvButtonStyle.Default, AvIcon.ChevronRight, newGroup: true, fixedWidth: 34f),
-            new RadioStripItem(MfdStrings.Radio.StopAll, ReceiverAction(r => r.StopAll()), AvButtonStyle.Quiet, AvIcon.PlayerStop, newGroup: true, fixedWidth: 108f)));
+            new RadioStripItem(MfdStrings.Radio.StopAll, ReceiverAction(r => r.StopAll()), AvButtonStyle.Default, AvIcon.PlayerStop, newGroup: true, fixedWidth: 108f)));
 
         volumeSlider = p.Add(new RadioVolumeSlider(p.Content, MfdStrings.Radio.BroadcastVolume, target =>
         {

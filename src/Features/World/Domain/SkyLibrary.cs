@@ -328,7 +328,7 @@ internal static class SkyLibrary
     }
 }
 
-internal enum StoryKind : byte { FrontalSystem = 0, ColdFront = 1, ConvectiveDay = 2, Occluded = 3, HighPressure = 4 }
+internal enum StoryKind : byte { FrontalSystem = 0, ColdFront = 1, ConvectiveDay = 2, Occluded = 3, HighPressure = 4, Monsoon = 5 }
 
 internal sealed class SegmentDef
 {
@@ -361,13 +361,14 @@ internal sealed class StoryDef
 
 internal static class WeatherStories
 {
-    public const int Count = 5;
+    public const int Count = 6;
 
     private static readonly int[] Ridge = { 8, 9, 11, 12, 2, 7 }, Cirrus = { 2, 3 }, Veil = { 4 }, Alto = { 23, 27 }, AltoOcc = { 23, 33, 27 },
         WarmBody = { 34, 35, 40 }, WarmSector = { 26, 30, 22, 29, 39, 36 }, ColdLine = { 37, 45 }, Clearing = { 18, 19 },
         PostFrontal = { 21, 10, 14, 8 }, Fair = { 8, 9, 11, 12 }, Mediocris = { 15 }, Congestus = { 16 }, Showers = { 41, 17 },
         Cluster = { 42, 44, 47, 28 }, Decay = { 46, 20, 25 }, OccBody = { 43, 40, 35 }, OccShowers = { 41, 17 }, OccFair = { 14, 8 },
-        Blue = { 1 }, Mackerel = { 5 }, Cumulus = { 8 };
+        Blue = { 1 }, Mackerel = { 5 }, Cumulus = { 8 },
+        MonsoonBreak = { 17, 21, 28 }, MonsoonSquall = { 37 }, MonsoonRain = { 43, 35 };
 
     private static readonly StoryDef[] Stories =
     {
@@ -404,10 +405,26 @@ internal static class WeatherStories
             new SegmentDef("CIRRUS", Role.HighPress, 60, 120, Cirrus),
             new SegmentDef("MACKEREL", Role.HighPress, 60, 120, Mackerel),
             new SegmentDef("FAIR", Role.HighPress, 60, 120, Cumulus)),
+        // Told only where a map or a host asks for it (not in AllStories): bands short enough that a 100 km map holds a whole round.
+        new StoryDef("Monsoon", false,
+            new SegmentDef("BREAK", Role.Clearing, 40, 54, MonsoonBreak, stepKm: 24),
+            new SegmentDef("SQUALL", Role.ColdLine, 18, 20, MonsoonSquall, marker: MarkerKind.Squall),
+            new SegmentDef("RAIN BAND", Role.WarmBody, 22, 30, MonsoonRain, stepKm: 15)),
     };
 
     public static StoryDef Get(int index) => Stories[index];
     public static string Name(int index) => Stories[index].Name;
+
+    /// <summary>The story of this name, or none (WeatherKey.None): how a map's sidecar names its own weather.</summary>
+    public static byte Find(string name)
+    {
+        for (int i = 0; i < Stories.Length; i++)
+            if (string.Equals(Stories[i].Name, name, StringComparison.OrdinalIgnoreCase)) return (byte)i;
+        return WeatherKey.None;
+    }
+
+    /// <summary>The wind (m/s) whose sea runs under the whole story, however light the mission's own wind is.</summary>
+    public static float SeaWind(int story) => story == (int)StoryKind.Monsoon ? 21f : 0f;
 
     public static float Share(int story, WeatherRegimeType cls)
     {
@@ -537,7 +554,10 @@ internal static class WeatherScenarios
             case WeatherScenario.MountainWave: pin = 7; sets = Superstructures.LenticularSet; ahead = 25000f; break;
             case WeatherScenario.SeaFog: pin = 0; sets = Superstructures.FogBankSet; break;
             case WeatherScenario.FrontalPassage: story = (byte)StoryKind.FrontalSystem; break;
-            case WeatherScenario.ResetAll: sets = WeatherClimate.Sets(basis.Climate, basis.Seed); break; // the map's own wave clouds or fog
+            case WeatherScenario.ResetAll: // the map's own story, wave clouds or fog
+                story = WeatherClimate.Story(WeatherClimate.Local);
+                sets = WeatherClimate.Sets(basis.Climate, basis.Seed);
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(scenario));
         }
         return AnchorAhead(basis.With(story, pin, sets), ahead, hasCamera, x, z, forwardX, forwardZ).Rebased(basis.Epoch, false);

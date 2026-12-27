@@ -26,11 +26,11 @@ public static class AvConsoleLook
 public sealed class AvConsole
 {
     internal const float HeaderH = 46f;
-    private const float HeaderPadX = 12f, ScrollBottomInset = 12f;
+    private const float HeaderPadX = 14f, ScrollBottomInset = 12f;
     private readonly float width;
     private float height;
     private readonly AvFrame frame;
-    private readonly Image headerBack, headerRule;
+    private readonly Image headerBack, headerRule, headerAccent, headerRuleAccent;
     private readonly TMP_Text titleText;
     private readonly RectTransform live, bodyRect, viewport;
     private readonly CanvasGroup opacity;
@@ -84,13 +84,20 @@ public sealed class AvConsole
         opacity = surface.gameObject.AddComponent<CanvasGroup>();
         opacity.blocksRaycasts = false;
         frame = AvFrame.Add(surface, "Frame", default);
-        frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f;
+        frame.Radius = 0f; frame.Stroke = 1f; frame.Shade = 0.045f; frame.Bracket = 8f;
         AvLay.Fill(frame.rectTransform);
 
         headerBack = AvLay.Solid(Root, "Header", Color.clear);
+        headerBack.raycastTarget = false;
         headerRule = AvLay.Solid(Root, "HeaderRule", Color.clear);
+        headerRule.raycastTarget = false;
+        headerRuleAccent = AvLay.Solid(Root, "HeaderRuleAccent", Color.clear);
+        headerRuleAccent.raycastTarget = false;
+        headerAccent = AvLay.Solid(Root, "HeaderAccent", Color.clear);
+        headerAccent.raycastTarget = false;
         AvSurfaceGradient.ApplyHeader(headerBack);
         titleText = AvText.Make(Root, "Title", AvTextRole.Headline, (title ?? "").ToUpperInvariant());
+        titleText.raycastTarget = false;
         AvText.Fit(titleText, false);
 
         live = AvLay.Child(Root, "Live");
@@ -159,8 +166,9 @@ public sealed class AvConsole
     {
         string title = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
         AvText.Set(titleText, title);
-        float available = Mathf.Max(1f, width - 2f * HeaderPadX - ReservedHeaderRightWidth());
-        AvLay.Place(titleText.rectTransform, HeaderPadX, 0f, available, HeaderH);
+        float titleLeft = HeaderPadX + 9f;
+        float available = Mathf.Max(1f, width - titleLeft - HeaderPadX - ReservedHeaderRightWidth());
+        AvLay.Place(titleText.rectTransform, titleLeft, 0f, available, HeaderH);
     }
 
     public static Func<string, string> KeyName;
@@ -197,6 +205,21 @@ public sealed class AvConsole
         AvConsole c = Find(key);
         if (c == null) pendingPage[key] = page;
         else c.ShowPage(page);
+    }
+
+    public bool StepPage(int delta)
+    {
+        if (PageCount <= 1 || delta == 0) return false;
+        int start = CurrentPage < 0 ? 0 : CurrentPage;
+        int dir = delta > 0 ? 1 : -1;
+        for (int step = 1; step < PageCount; step++)
+        {
+            int next = (start + dir * step + PageCount * 4) % PageCount;
+            if (tabs?.IsHidden(next) == true) continue;
+            if (tabs != null) tabs.Select(next); else SetPage(next);
+            return true;
+        }
+        return false;
     }
 
     public bool ShowPage(string page)
@@ -317,6 +340,7 @@ public sealed class AvConsole
         scrollView.Scroll.StopMovement();
         scrollView.Scroll.verticalNormalizedPosition = 1f;
         SeatGround();
+        if (Application.isPlaying && Root.gameObject.activeInHierarchy) Ticker.TickNow(slow: false);
     }
 
     private void RefreshLook()
@@ -359,16 +383,19 @@ public sealed class AvConsole
         float pad = AvGridTokens.Pad, inner = width - 2f * pad;
         const float headerH = HeaderH;
         AvLay.Place(headerBack.rectTransform, 0f, 0f, width, headerH);
+        AvLay.Place(headerAccent.rectTransform, HeaderPadX, 11f, 3f, headerH - 22f);
         ShowTitle();
         headerRule.enabled = true;
+        headerRuleAccent.enabled = true;
         AvLay.Place(headerRule.rectTransform, 0f, headerH - 1f, width, 1f);
+        AvLay.Place(headerRuleAccent.rectTransform, 0f, headerH - 1.5f, Mathf.Min(width * 0.25f, 56f), 2f);
         float y = headerH + 6f;
 
         AvLay.Place(live, 0f, 0f, width, height);
         if (headerRight != null && headerRight.Shown)
         {
             float hrW = Mathf.Min(headerRightMaxW, Mathf.Max(40f, width * 0.48f));
-            float hrH = headerRight.Measure(hrW);
+            float hrH = Mathf.Min(headerH - 12f, headerRight.Measure(hrW));
             headerRight.Place(new AvSlot(width - HeaderPadX - hrW, (headerH - hrH) * 0.5f, hrW, hrH));
         }
 
@@ -414,10 +441,10 @@ public sealed class AvConsole
 
         if (metrics.Length > 0)
         {
-            float mw = AvFlowMath.ColumnWidth(inner, metrics.Length, 2f);
+            float mw = AvFlowMath.ColumnWidth(inner, metrics.Length, 6f);
             float mh = metrics[0].Measure(mw);
-            for (int i = 0; i < metrics.Length; i++) metrics[i].Place(new AvSlot(pad + i * (mw + 2f), y, mw, mh));
-            y += mh + 1f;
+            for (int i = 0; i < metrics.Length; i++) metrics[i].Place(new AvSlot(pad + i * (mw + 6f), y, mw, mh));
+            y += mh + 6f;
         }
 
         float footerH = Footer.Measure(width);
@@ -493,11 +520,15 @@ public sealed class AvConsole
     {
         opacity.alpha = Mathf.Clamp(AvConsoleLook.Opacity, .1f, 1f);
         AvStyle c = AvStyleHost.FuiStyle("console");
+        Color select = AvInk.Select;
         frame.Stroke = AvConsoleLook.DockedInRail ? 0f : 1f;
-        frame.SetBracket(0f, Color.clear);
+        frame.SetBracket(6f, select.WithAlpha(0.42f));
+        frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
         frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
         headerBack.color = AvStyleHost.FuiFill("header", AvTheme.Surface);
         headerRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        headerRuleAccent.color = select.WithAlpha(0.85f);
+        headerAccent.color = select.WithAlpha(0.9f);
         titleText.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
         SeatGround();
         scrollView.Restyle();

@@ -14,6 +14,7 @@ internal sealed class WorldModule : BoscaliExtension
     {
         new MapsUnit(),
         new SeaStructuresUnit(),
+        new ModularBaseUnit(),
         new WeatherUnit(),
     };
 }

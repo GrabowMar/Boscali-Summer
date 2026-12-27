@@ -806,6 +806,17 @@ internal sealed partial class WarGeneralAi
         float airDefScale = Math.Clamp(0.55f + 0.45f * airDef, 0.55f, 1.5f);
         float earlyWarn = Math.Clamp(model.EvaluateStat(WarEffectTargetKind.Zone, targetZoneId, "early_warning", 0f, out _), 0f, 3f);
         defModMult = Math.Clamp(airDefScale * (earlyWarn > 0f ? 1.15f : 1f), 0.5f, 2.0f);
+
+        if (model.TryGetZone(targetZoneId, out Zone targetZone) && targetZone.Owner != 0)
+        {
+            byte opposingSide = targetZone.Owner == 1 ? (byte)2 : (byte)1;
+            float slowdown = ModularBaseState.SectorSlowdownFactor(opposingSide, targetZone.X, targetZone.Z);
+            if (slowdown > 0f)
+            {
+                atkBonusMult = Math.Clamp(atkBonusMult * (1f - 0.35f * slowdown), 0.35f, 3.0f);
+                defModMult = Math.Clamp(defModMult * (1f + 0.50f * slowdown), 0.5f, 2.5f);
+            }
+        }
     }
 
     internal static bool CanLaunchOffensive(WarModel model, Offensive off, Front front, bool playerOrdered = false)

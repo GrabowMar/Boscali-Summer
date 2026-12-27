@@ -62,11 +62,13 @@ internal sealed class SettingsSection
         out ClientSettingToggle row,
         SettingsTab tab = SettingsTab.Visuals, string uiSection = null,
         bool?[] presets = null, ClientSettingToggle requires = null,
-        Func<string> gate = null, Action<bool> onChanged = null)
+        Func<string> gate = null, Action<bool> onChanged = null,
+        Func<bool> visible = null)
     {
         ConfigEntry<bool> entry = Entry(key, defaultValue, configDesc);
         row = new ClientSettingToggle(uiSection ?? Name.ToUpperInvariant(), label, help, entry, presets, requires, tab, onChanged);
         if (gate != null) row.Gate = gate;
+        if (visible != null) row.Visible = visible;
         RegisterClient(row);
         return entry;
     }
@@ -76,8 +78,9 @@ internal sealed class SettingsSection
         string label, string help,
         SettingsTab tab = SettingsTab.Visuals, string uiSection = null,
         bool?[] presets = null, ClientSettingToggle requires = null,
-        Func<string> gate = null, Action<bool> onChanged = null) =>
-        ClientToggle(key, defaultValue, configDesc, label, help, out _, tab, uiSection, presets, requires, gate, onChanged);
+        Func<string> gate = null, Action<bool> onChanged = null,
+        Func<bool> visible = null) =>
+        ClientToggle(key, defaultValue, configDesc, label, help, out _, tab, uiSection, presets, requires, gate, onChanged, visible);
 
     public ConfigEntry<float> ClientLevel(
         string key, float defaultValue, string configDesc,
@@ -85,11 +88,13 @@ internal sealed class SettingsSection
         string label, string help,
         SettingsTab tab = SettingsTab.Visuals, string uiSection = null,
         Func<float, string> format = null, ClientSettingToggle requires = null,
-        string ringGroup = null, Func<string> gate = null)
+        string ringGroup = null, Func<string> gate = null,
+        Func<bool> visible = null)
     {
         ConfigEntry<float> entry = Entry(key, defaultValue, configDesc, new AcceptableValueRange<float>(min, max));
         var row = new ClientSettingLevel(uiSection ?? Name.ToUpperInvariant(), label, help, entry, min, max, step, format, requires, tab, ringGroup);
         if (gate != null) row.Gate = gate;
+        if (visible != null) row.Visible = visible;
         RegisterClient(row);
         return entry;
     }
@@ -99,12 +104,14 @@ internal sealed class SettingsSection
         string label, string help, string[] names,
         SettingsTab tab = SettingsTab.Visuals, string uiSection = null,
         ClientSettingToggle requires = null,
-        TEnum?[] presets = null, TEnum[] values = null, Func<string> gate = null) where TEnum : struct, Enum
+        TEnum?[] presets = null, TEnum[] values = null, Func<string> gate = null,
+        Func<bool> visible = null) where TEnum : struct, Enum
     {
         ConfigEntry<TEnum> entry = Entry(key, defaultValue, configDesc);
         object[] boxedPresets = presets == null ? null : Array.ConvertAll(presets, v => v.HasValue ? (object)v.Value : null);
         var row = new ClientSettingChoice(uiSection ?? Name.ToUpperInvariant(), label, help, entry, names, requires, boxedPresets, values, tab);
         if (gate != null) row.Gate = gate;
+        if (visible != null) row.Visible = visible;
         RegisterClient(row);
         return entry;
     }

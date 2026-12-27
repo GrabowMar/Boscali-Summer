@@ -490,7 +490,12 @@ internal sealed class MapMissions
                     if (!(root["environment"] is JObject environment)) root["environment"] = environment = new JObject();
                     environment["weatherIntensity"] = Mathf.Clamp01(weather.conditions);
                     environment["cloudAltitude"] = weather.cloudBaseM;
-                    environment["windSpeed"] = ((float?)environment["windSpeed"] ?? 0f) * weather.windScale;
+                    if (weather.windSpeed > 0f)
+                    {
+                        environment["windSpeed"] = weather.windSpeed;
+                        environment["windHeading"] = weather.windHeading;
+                    }
+                    else environment["windSpeed"] = ((float?)environment["windSpeed"] ?? 0f) * weather.windScale;
                 }
 
                 if (entry.Manifest.stats != null && entry.Manifest.stats.landPercent >= 99.9f) root["ships"] = new JArray();
