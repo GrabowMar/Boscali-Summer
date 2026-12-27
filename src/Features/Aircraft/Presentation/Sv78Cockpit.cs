@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using NuclearOption.PhysicalHUD;
-using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -21,8 +20,8 @@ using Cockpit = global::Cockpit;
 /// Next-Gen Windowless XVS Panoramic Virtual Cockpit for SV-78 «Shearwater»:
 ///  - Exterior (`exteriorRenderers`): OPAQUE solid FSS-RAM stealth armor shell ONLY (ZERO visible screens/interior outside!)
 ///  - Interior (`cockpitRenderers`, cockpitLayer ONLY): the baked flight deck (`Boscali/SV78/Deck`, lit by
-///    `Sv78XvsBootSequence.UpdateDeckLights`), the screens in its frame (`Canopy_Int`), the three displays
-///    (`Tacscreen`, `CenterSysDisplay`, `CopilotDisplay`) and live `Sv78StopFoldSynoptic`.
+///    `Sv78XvsBootSequence.UpdateDeckLights`), the screens in its frame (`Canopy_Int`) and the three displays
+///    (`Tacscreen`, `CenterSysDisplay`, `CopilotDisplay`), drawn by `CockpitGlass` from `Sv78Glass` and `Sv78GlassFeed`.
 /// </summary>
 internal static class Sv78Cockpit
 {
@@ -69,8 +68,9 @@ internal static class Sv78Cockpit
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
-        Sv78XvsBootSequence bootSeq = Sv78XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer);
-        Sv78StopFoldSynoptic.Install(aircraft, cockpitPart, nodes, cockpitLayer, bootSeq);
+        Sv78XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer);
+        CockpitGlass.Install(aircraft, cockpitPart, nodes, Sv78Glass.Spec.Key);
+        aircraft.gameObject.AddComponent<Sv78GlassFeed>().Configure(aircraft);
 
         ConfigureWindowlessXvsVisibility(aircraft, cockpitPart, nodes, cockpitLayer);
     }
@@ -320,7 +320,6 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
     private static readonly Color FloodLight = new Color(1f, .87f, .70f);
     private static readonly Color RimCyanColor = new Color(0.28f, 0.82f, 1.0f, 1.0f);
 
-    [SerializeField] private Renderer copilotDisplayRenderer;
     [SerializeField] private Transform deckProbe;
     [SerializeField] private Transform foldSelector;
     [SerializeField] private Renderer selectorHub;
@@ -333,19 +332,13 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
     private Sv78Propulsion drive;
     private Sv78DoorAndHoistOps doors;
     private Sv78Damage damage;
-    private Sv78StealthSystems stealth;
     private float lastCockpitHp = -1f;
     private float lastNacelleHealth = -1f;
-    private bool lastLasing;
+    private CockpitGlass glass;
 
     protected override AircraftId BootAircraftId => AircraftId.Sv78;
     protected override string BootObjectPrefix => "Sv78";
-    protected override Transform BootCanvasAnchor => copilotDisplayRenderer != null ? copilotDisplayRenderer.transform : null;
-    protected override Vector2 BootCanvasSize => new Vector2(512f, 512f);
-    protected override int BootCanvasSortingOrder => 1;
-    protected override float AlertFrameStroke => 2.0f;
-    protected override bool UseAverageZForCanvas => true;
-    protected override float FallbackPanelH => 0.28f;
+    protected override Transform BootCanvasAnchor => null; // the displays boot by themselves (CockpitGlass); this one clears the dome
     protected override float GearLeverAngleDeg => 34f;
     protected override bool RequireLocalAircraft => false;
     protected override bool ManageAudioBySeat => true;
@@ -360,9 +353,6 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
         seq.aircraft = aircraft;
         seq.cockpitPart = cockpitPart;
         seq.canopyIntRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Canopy_Int");
-        seq.tacscreenRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Tacscreen");
-        seq.centerDisplayRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "CenterSysDisplay");
-        seq.copilotDisplayRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "CopilotDisplay");
         seq.gaugesRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Emit_Gauges");
         nodes.TryGetValue("Sv78DeckProbe", out seq.deckProbe);
         nodes.TryGetValue("Cockpit_GearLever", out seq.gearLever);
@@ -388,8 +378,8 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
         drive = aircraft.GetComponent<Sv78Propulsion>();
         doors = aircraft.GetComponent<Sv78DoorAndHoistOps>();
         damage = aircraft.GetComponent<Sv78Damage>();
-        stealth = aircraft.GetComponent<Sv78StealthSystems>();
         warning = aircraft.GetComponent<MissileWarning>();
+        glass = aircraft.GetComponent<CockpitGlass>();
         if (foldSelector != null) foldRest = foldSelector.localRotation;
         if (cockpitPart != null)
         {
@@ -412,38 +402,23 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
 
     protected override void PollFaultsAndLasing(bool inside, bool powered)
     {
+        // The displays see hits on the cockpit themselves; a nacelle shakes them as well.
         float cockpitHp = cockpitPart != null ? cockpitPart.hitPoints : 100f;
         float nacelleHealth = damage != null ? damage.NacelleHealth(0) + damage.NacelleHealth(1) : 2f;
-        if (lastCockpitHp >= 0f && (cockpitHp < lastCockpitHp - 1.5f || nacelleHealth < lastNacelleHealth - 0.05f))
+        bool nacelleHit = nacelleHealth < lastNacelleHealth - 0.05f;
+        if (lastCockpitHp >= 0f && (cockpitHp < lastCockpitHp - 1.5f || nacelleHit))
             TriggerHitGlitch(0.70f, 0.36f);
+        if (nacelleHit && glass != null) glass.Disturb(0.36f);
         lastCockpitHp = cockpitHp;
         lastNacelleHealth = nacelleHealth;
-
-        bool lasing = stealth != null && stealth.DaircmLasing;
-        if (lasing && !lastLasing && inside && powered && bootGlitch != null)
-            bootGlitch.TriggerGlitch(0.24f, 0.18f, (uint)(Time.frameCount * 2654435761u));
-        lastLasing = lasing;
     }
 
     protected override void OnInsidePoweredFrame() => UpdateInstruments();
-
-    protected override AlertSeverity EvaluateAlertSeverity()
-    {
-        bool lasing = stealth != null && stealth.DaircmLasing;
-        if (lasing || (stealth != null && stealth.DaircmOverheated))
-            return AlertSeverity.Danger;
-        if ((drive != null && (drive.Phase == Sv78StopFoldPhase.TiltTransition || drive.Phase == Sv78StopFoldPhase.FeatherAndIndexStop)) ||
-            aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting)
-            return AlertSeverity.Caution;
-        return AlertSeverity.Nominal;
-    }
 
     protected override void OnInsidePostStep() => UpdateDeckLights();
 
     protected override void ApplyCustomBootEmissives(float t, in BootFrameState frame)
     {
-        SetEmissiveBrightness(centerDisplayRenderer, dispBlock, Mathf.InverseLerp(0.24f, 0.56f, t), DisplayNominalEmission, preserveBlock: true);
-        SetEmissiveBrightness(copilotDisplayRenderer, dispBlock, Mathf.InverseLerp(0.38f, 0.70f, t), DisplayNominalEmission, preserveBlock: true);
         SetEmissiveBrightness(gaugesRenderer, dispBlock, Mathf.InverseLerp(0.30f, 0.74f, t), DisplayNominalEmission, preserveBlock: true);
         SetEmissiveBrightness(browRenderer, lampBlock, Mathf.InverseLerp(0.30f, 0.74f, t), DisplayNominalEmission, preserveBlock: false);
         SetEmissiveBrightness(selectorHub, lampBlock, Mathf.InverseLerp(.10f, .52f, t), .92f, preserveBlock: false);
@@ -464,9 +439,7 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
         float gear = aircraft.gearState == LandingGear.GearState.LockedExtended ? 1f :
                      aircraft.gearState == LandingGear.GearState.LockedRetracted ? 0f : .5f;
         var systems = new Vector4(gear, drive != null ? drive.PilotLevers.z : 0f, 0f, 0f);
-        Write(centerDisplayRenderer);
         Write(gaugesRenderer);
-        Write(copilotDisplayRenderer);
 
         void Write(Renderer face)
         {
@@ -519,264 +492,98 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
     }
 }
 
-/// <summary>
-/// Live inside-only Panoramic LAD telemetry overlay showing XVS boot sequence, Stop-Fold, DRFM-ACS RCS,
-/// DAIRCM QCL status, Q-Rotor quiet mode, DVEPS 94 GHz mmWave / LiDAR LZ slope & clearance, TFR NOE, and plug doors / hoists.
-/// </summary>
-internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
+/// <summary>Feeds the SV-78's displays: rotors, cabin, landing zone, stealth suite.</summary>
+internal sealed class Sv78GlassFeed : MonoBehaviour, ICockpitGlassFeed
 {
     [SerializeField] private Aircraft aircraft;
-    [SerializeField] private UnitPart cockpitPart;
-    [SerializeField] private Renderer visibilityProbe;
-    [SerializeField] private Sv78XvsBootSequence bootSequence;
-    [SerializeField] private TextMeshPro primaryReadout;
-    [SerializeField] private TextMeshPro stealthReadout;
-    [SerializeField] private TextMeshPro dvepsReadout;
-    private Sv78Propulsion propulsion;
+    private Sv78Propulsion drive;
     private Sv78DoorAndHoistOps ops;
     private Sv78StealthSystems stealth;
-    private (Sv78FlightRequestMode Mode, Sv78StopFoldPhase Phase, int Tilt, int Rpm, int Fold, int Power)? shownDrive;
-    private float nextUpdate;
-    private bool dark;
+    private Sv78Damage damage;
 
-    private static Color CyanColor;
-    private static Color InstrumentWhite;
-    private static Color AmberColor;
-    private static Color GreenColor;
-    private static bool colorsReady;
-
-    private static void EnsureColors()
-    {
-        if (colorsReady) return;
-        colorsReady = true;
-        CockpitThemePalette p = CockpitThemePalette.Resolve(CockpitThemePreset.Sv78Tiltrotor);
-        CyanColor = p.Primary;
-        InstrumentWhite = p.Ink;
-        AmberColor = p.Caution;
-        GreenColor = p.Ready;
-    }
-
-    internal static void Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Sv78XvsBootSequence bootSeq = null)
-    {
-        if (!nodes.TryGetValue("CopilotDisplay", out Transform anchor) || anchor == null) return;
-
-        Renderer probe = anchor.GetComponent<Renderer>();
-        TMP_FontAsset font = AvType.Face(AvFace.Mono);
-        if (font == null) return;
-
-        EnsureColors();
-        var host = new GameObject("Sv78StopFoldSynoptic") { layer = cockpitLayer };
-        host.transform.SetParent(anchor, false);
-        // FBX bakes the display inclination into its vertices. Follow the actual
-        // surface so the upper and lower lines stay above it from either seat.
-        Quaternion orientation = Quaternion.identity;
-        if (anchor.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
-        {
-            Vector3[] normals = filter.sharedMesh.normals;
-            if (normals.Length > 0) orientation = Quaternion.LookRotation(-normals[0], Vector3.up);
-        }
-        host.transform.SetLocalPositionAndRotation(orientation * (Vector3.back * 0.0045f), orientation);
-
-        Sv78StopFoldSynoptic syn = host.AddComponent<Sv78StopFoldSynoptic>();
-        syn.aircraft = aircraft;
-        syn.cockpitPart = cockpitPart;
-        syn.visibilityProbe = probe;
-        syn.bootSequence = bootSeq;
-        // Centre each pair of lines above its own 206 px strip and travel bar.
-        syn.primaryReadout = CreateText(font, "Sv78PropSyn", host.transform, new Vector3(0f, .081f, 0f), .00125f, CyanColor, cockpitLayer, 15f, 42f);
-        syn.stealthReadout = CreateText(font, "Sv78StealthSyn", host.transform, new Vector3(0f, .003f, 0f), .00125f, InstrumentWhite, cockpitLayer, 15f, 42f);
-        syn.dvepsReadout = CreateText(font, "Sv78DvepsSyn", host.transform, new Vector3(0f, -.075f, 0f), .00125f, GreenColor, cockpitLayer, 15f, 42f);
-    }
+    internal void Configure(Aircraft owner) => aircraft = owner;
 
     private void Start()
     {
         if (aircraft == null) return;
-        propulsion = aircraft.GetComponent<Sv78Propulsion>();
+        drive = aircraft.GetComponent<Sv78Propulsion>();
         ops = aircraft.GetComponent<Sv78DoorAndHoistOps>();
         stealth = aircraft.GetComponent<Sv78StealthSystems>();
+        damage = aircraft.GetComponent<Sv78Damage>();
     }
 
-    private void LateUpdate()
+    public void Feed(GlassData data)
     {
-        if (primaryReadout == null) return;
-        bool visible = visibilityProbe != null && visibilityProbe.enabled && visibilityProbe.gameObject.activeInHierarchy;
-        bool powered = aircraft != null && cockpitPart != null && !aircraft.disabled && aircraft.Ignition && !cockpitPart.IsDetached();
-        if (!visible || !powered)
-        {
-            if (!dark)
-            {
-                primaryReadout.text = string.Empty;
-                shownDrive = null;
-                if (stealthReadout != null) stealthReadout.text = string.Empty;
-                if (dvepsReadout != null) dvepsReadout.text = string.Empty;
-                dark = true;
-            }
-            return;
-        }
-
-        float gain = bootSequence != null ? bootSequence.LabelGain : 1f;
-        Color Lit(Color ink)
-        {
-            ink.r *= gain;
-            ink.g *= gain;
-            ink.b *= gain;
-            ink.a = 1f;
-            return ink;
-        }
-        bool booting = bootSequence != null && bootSequence.IsBooting;
-        if (!booting && propulsion != null)
-        {
-            bool trans = propulsion.Phase == Sv78StopFoldPhase.TiltTransition || propulsion.Phase == Sv78StopFoldPhase.FeatherAndIndexStop;
-            primaryReadout.color = Lit(trans ? AmberColor : CyanColor);
-            RefreshDrive();
-        }
-
-        // The remaining text is independent of the pilot's live drive strip.
-        if (!dark && Time.unscaledTime < nextUpdate) return;
-        nextUpdate = Time.unscaledTime + 0.10f;
-        dark = false;
-        if (booting)
-        {
-            shownDrive = null;
-            int pct = Mathf.RoundToInt(bootSequence.BootProgress * 100f);
-            primaryReadout.color = Lit(CyanColor);
-            primaryReadout.text = bootSequence.BootStageText;
-            if (stealthReadout != null)
-            {
-                stealthReadout.color = Lit(AmberColor);
-                stealthReadout.text = "BOOT PROGRESS: " + pct + "%";
-            }
-            if (dvepsReadout != null)
-            {
-                dvepsReadout.color = Lit(GreenColor);
-                dvepsReadout.text = "SYSTEM SELF-TEST";
-            }
-            return;
-        }
-
-        // Keep ground drift in view even with the wheels up during a hover.
-        bool approach = aircraft.gearState != LandingGear.GearState.LockedRetracted ||
-                        (propulsion != null && propulsion.Phase == Sv78StopFoldPhase.VtolHover) ||
-                        (ops != null && (ops.DoorAmount > .001f || ops.HoistDeployed));
-        if (stealthReadout != null && (approach || stealth == null))
-        {
-            stealthReadout.color = Lit(InstrumentWhite);
-            stealthReadout.text = ApproachReadout();
-        }
-        else if (stealthReadout != null)
-        {
-            string qcl = stealth.DaircmLasing ? "LASING!" : (stealth.DaircmOverheated ? "COOL" : "ARM " + Mathf.RoundToInt(stealth.DaircmCharge * 100f) + "%");
-            string emc = stealth.DrfmOverheated ? "COOL" : Sv78StealthSystems.EmconLabel(stealth.EffectiveEmcon);
-            stealthReadout.color = Lit(stealth.DaircmLasing ? AmberColor : InstrumentWhite);
-            stealthReadout.text = "RCS " + stealth.LiveRcs.ToString("0.000") + " [" + emc + "]\nDAIRCM " + qcl + " | Q-ROT " + (stealth.QuietRotor ? "ON" : "OFF");
-        }
-
-        if (dvepsReadout != null)
-        {
-            float travel = ops != null ? ops.DoorAmount : 0f;
-            string dr = ops == null ? "---" : travel >= .999f ? "OPEN" :
-                travel > .001f ? Mathf.Clamp(Mathf.RoundToInt(travel * 100f), 1, 99) + "%" :
-                ops.DoorsBlockedReason != null ? "LOCK" : "SHUT";
-            string gear = aircraft.gearState switch
-            {
-                LandingGear.GearState.LockedExtended => "DOWN",
-                LandingGear.GearState.LockedRetracted => "UP",
-                LandingGear.GearState.Extending => "EXT",
-                LandingGear.GearState.Retracting => "RET",
-                _ => "---"
-            };
-            // A missing surface sample is not a measured zero-degree slope.
-            string lz = LandingReadout();
-            bool moving = aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting;
-            dvepsReadout.color = Lit(moving || travel > .001f || (ops != null && ops.HoistDeployed) ? AmberColor : GreenColor);
-            string hoist = ops == null ? "---" : ops.HoistDeployed ? "OUT" : "STOW";
-            dvepsReadout.text = "GEAR   " + gear + "<pos=50%>DOOR " + dr + "\nHOIST  " + hoist + "<pos=50%>" + lz;
-        }
+        if (aircraft == null) return;
+        Rotors(data);
+        Cabin(data);
+        Suite(data);
+        if (damage == null) return;
+        Nacelle(data, "NACELLE L", damage.NacelleHealth(0));
+        Nacelle(data, "NACELLE R", damage.NacelleHealth(1));
     }
 
-    private void RefreshDrive()
+    private void Rotors(GlassData data)
     {
-        // Match the shader's integer drums on this frame. During steady
-        // flight no strings or TMP geometry need to be rebuilt.
-        static int Drum(float value) => Mathf.FloorToInt(Mathf.Abs(value) + .5f);
-        var state = (Mode: propulsion.RequestMode, propulsion.Phase, Tilt: Drum(propulsion.TiltDeg),
-            Rpm: Drum(propulsion.RotorRpmRatio * 100f), Fold: Drum(propulsion.FoldDeg * (100f / 90f)),
-            Power: Drum(propulsion.PilotLevers.z * 100f));
-        if (shownDrive.HasValue && shownDrive.Value == state) return;
-        shownDrive = state;
-        string mode = Sv78Propulsion.ModeLabel(state.Mode);
-        string phase = Sv78Propulsion.PhaseLabel(state.Phase);
-        // Reserve the hundreds digit so changing power never shifts the unit.
-        primaryReadout.text = $"MODE {mode}<pos=37%>{phase}<pos=68%>PWR  {state.Power,3}%" +
-            $"\nTILT {state.Tilt,2}°<pos=37%>RPM {state.Rpm,3}%<pos=68%>FOLD {state.Fold,3}%";
+        if (drive == null) return;
+        Sv78RotorPage page = data.Page<Sv78RotorPage>();
+        page.Phase = drive.Phase;
+        page.Mode = drive.RequestMode;
+        page.Tilt = Mathf.Clamp(drive.TiltDeg, 0f, Sv78Propulsion.BrakeSwivelLimit);
+        page.Rpm = Mathf.Clamp01(drive.RotorRpmRatio);
+        page.Fold = Mathf.Clamp01(drive.FoldDeg / 90f);
+        data.Row("BLADES", Sv78RotorPage.FoldWord(page.Fold), page.Fold > 0.01f && page.Fold < 0.99f ? GlassLevel.Caution : GlassLevel.None);
     }
 
-    private string ApproachReadout()
+    private void Cabin(GlassData data)
     {
-        int height = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
-        if (aircraft.rb == null) return $"AGL {height,5}<size=82%> M</size><pos=50%>V/S     ---\nDRIFT ---";
-
-        // Resolve speed over ground along the heading, not the tilted body.
-        // A vertical descent while pitched or banked must show zero drift.
-        Vector3 velocity = aircraft.rb.linearVelocity;
-        Vector3 forward = Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up);
-        if (forward.sqrMagnitude < .0001f)
-            forward = Vector3.Cross(aircraft.transform.right, Vector3.up);
-        forward.Normalize();
-        float fore = Vector3.Dot(velocity, forward);
-        float side = Vector3.Dot(velocity, Vector3.Cross(Vector3.up, forward));
-        // Reserve five cells for speed and keep both decimal points in each
-        // column aligned. Smaller units leave a gap even for "RIGHT 100.0".
-        string climb = velocity.y.ToString(Mathf.Abs(velocity.y) < 99.95f ? "+0.0;-0.0;0.0" : "+0;-0;0",
-            System.Globalization.CultureInfo.InvariantCulture);
-        return $"AGL {height,5}<size=82%> M</size><pos=50%>V/S   {climb,5}<size=82%> M/S</size>\n" +
-               Drift(fore, "FWD", "AFT", "F/A", 3) + "<pos=50%>" + Drift(side, "RIGHT", "LEFT", "L/R", 5);
-    }
-
-    private static string Drift(float speed, string positive, string negative, string still, int labelWidth)
-    {
-        int tenths = Mathf.RoundToInt(Mathf.Abs(speed) * 10f);
-        string direction = tenths == 0 ? still : speed > 0f ? positive : negative;
-        return $"{direction.PadRight(labelWidth)} {tenths / 10,3}.{tenths % 10}<size=82%> M/S</size>";
-    }
-
-    private string LandingReadout()
-    {
-        if (stealth == null) return "---";
-        int slope = Mathf.RoundToInt(stealth.LzSlopeDeg);
-        return stealth.LzStatusText switch
+        Sv78CabinPage page = data.Page<Sv78CabinPage>();
+        if (aircraft.rb != null)
         {
-            "STANDBY" or "NO RETURN" or "HIGH AGL" => "<color=#BDD4DB>" + stealth.LzStatusText + "</color>",
-            "WATER - NO ROPE" => "<color=#FFC153>WATER NO ROPE</color>",
-            "SLOPE CAUTION" => $"<color=#FFC153>CAUTION {slope}°</color>",
-            "UNSAFE SLOPE" => $"<color=#FF6956>UNSAFE {slope}°</color>",
-            "FAST-ROPE / LAND" => $"ROPE/LAND {slope}°",
-            "FAST-ROPE OK" => $"ROPE OK {slope}°",
-            _ => stealth.LzStatusText + " " + slope + "°"
-        };
+            // Over the ground along the heading, not the tilted body: a vertical descent with the nose up shows no drift.
+            Vector3 velocity = aircraft.rb.linearVelocity;
+            Vector3 forward = Vector3.ProjectOnPlane(aircraft.transform.forward, Vector3.up);
+            if (forward.sqrMagnitude < .0001f) forward = Vector3.Cross(aircraft.transform.right, Vector3.up);
+            forward.Normalize();
+            page.Forward = Vector3.Dot(velocity, forward);
+            page.Right = Vector3.Dot(velocity, Vector3.Cross(Vector3.up, forward));
+        }
+        page.Zone = Sv78CabinPage.ZoneWord(stealth != null ? stealth.LzStatusText : null, out page.ZoneLevel);
+        // A missing surface sample is not a measured slope of zero.
+        page.Slope = stealth != null && page.Zone != "STANDBY" && page.Zone != "NO GROUND" && page.Zone != "TOO HIGH" && page.Zone != "WATER, NO ROPE"
+            ? stealth.LzSlopeDeg : float.NaN;
+        // In cruise the ground below is no landing zone: no alarm about it.
+        if (drive != null && drive.Phase == Sv78StopFoldPhase.StopFoldJetCruise) { page.Zone = "CRUISE"; page.ZoneLevel = GlassLevel.None; page.Slope = float.NaN; }
+        if (ops == null) return;
+        float travel = page.DoorTravel = Mathf.Clamp01(ops.DoorAmount);
+        bool locked = ops.DoorsBlockedReason != null;
+        page.Doors = travel >= .99f ? "OPEN" : travel > .01f ? "MOVING" : locked ? "LOCKED" : "SHUT";
+        page.DoorsLevel = travel > .01f ? GlassLevel.Caution : GlassLevel.None;
+        page.Hoist = ops.HoistAmount >= .99f ? "OUT" : ops.HoistAmount > .01f ? "MOVING" : "STOWED";
+        page.HoistLevel = ops.HoistAmount > .01f ? GlassLevel.Caution : GlassLevel.None;
+        data.Row("DOORS", page.Doors, page.DoorsLevel);
     }
 
-    private static TextMeshPro CreateText(TMP_FontAsset font, string name, Transform parent, Vector3 localPos, float scale, Color color, int layer, float fontSize, float height)
+    private void Suite(GlassData data)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshPro)) { layer = layer };
-        TextMeshPro tmp = go.GetComponent<TextMeshPro>();
-        tmp.rectTransform.SetParent(parent, false);
-        tmp.rectTransform.SetLocalPositionAndRotation(localPos, Quaternion.identity);
-        tmp.rectTransform.localScale = Vector3.one * scale;
-        tmp.rectTransform.sizeDelta = new Vector2(266f, height);
-        tmp.font = font;
-        tmp.fontSize = fontSize;
-        tmp.enableAutoSizing = true;
-        tmp.fontSizeMin = 11f;
-        tmp.fontSizeMax = fontSize;
-        tmp.isOrthographic = true;
-        tmp.richText = true;
-        tmp.alignment = TextAlignmentOptions.Left;
-        tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.color = color;
-        tmp.text = string.Empty;
-        tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return tmp;
+        if (stealth == null) return;
+        data.Row("RADAR SIZE", stealth.LiveRcs, "M2", 3);
+        data.Row("JAMMER", stealth.DrfmOverheated ? "COOLING" : EmissionWord(stealth.EffectiveEmcon), stealth.DrfmOverheated ? GlassLevel.Caution : GlassLevel.None);
+        if (stealth.DaircmLasing) data.Row("IR LASERS", "FIRING", GlassLevel.Caution);
+        else if (stealth.DaircmOverheated) data.Row("IR LASERS", "COOLING", GlassLevel.Caution);
+        else data.Row("IR LASERS", stealth.DaircmCharge * 100f, "%", 0, GlassLevel.None, Mathf.Clamp01(stealth.DaircmCharge));
+        data.Row("QUIET ROTOR", stealth.QuietRotor ? "ON" : "OFF");
+        data.Row("LOW FLIGHT", stealth.TfrNoe ? "ON" : "OFF");
+        if (stealth.DaircmLasing) data.Alert(GlassLevel.Caution, "IR LASER FIRING");
+    }
+
+    private static string EmissionWord(Sv78EmconMode mode) =>
+        mode == Sv78EmconMode.PassiveLo ? "SILENT" : mode == Sv78EmconMode.DrfmCancel ? "CANCEL" : "GHOST";
+
+    private static void Nacelle(GlassData data, string name, float health)
+    {
+        // Only a hurt one takes a line.
+        if (health < 0.98f) data.Row(name, health * 100f, "%", 0, health < 0.35f ? GlassLevel.Warning : GlassLevel.Caution);
     }
 }
 
