@@ -26,7 +26,7 @@ internal static class Ch56Glass
             new CockpitGlassScreen("CenterSysDisplay", 27f, 20.6f, 103f, "ENG", "SYS"),
             new CockpitGlassScreen("NavDisplay", 31.6f, 23.6f, 130f, "LOAD", "SYS"),
             new CockpitGlassScreen("CopilotDisplay", 31.6f, 23.6f, 92f, "FLT", "ENG", "STO") { Chair = true },
-            new CockpitGlassScreen("CraneDisplay", 31.4f, 22.1f, 102f, "LOAD", "SYS") { Chair = true },
+            new CockpitGlassScreen("CraneDisplay", 30f, 20f, 102f, "LOAD", "SYS") { Chair = true },
             new CockpitGlassScreen("CduLeft", 15f, 9.6f, 92f, "STO", "SYS"),
             new CockpitGlassScreen("CduRight", 15f, 9.6f, 103f, "LOAD", "ENG"),
         },
@@ -75,7 +75,7 @@ internal sealed class Ch56LoadPage : GlassPage
     public override void Sample(int state)
     {
         Kind = state == 1 ? Ch56PodKind.Bare : state == 2 ? Ch56PodKind.EwDrone : Ch56PodKind.Cargo;
-        Locks = 1f; Ramp = state == 0 ? 0.6f : 0f; Kneel = 0f; Tuck = state == 0 ? 0f : 1f; Gross = state == 1 ? 26900f : 19840f;
+        Locks = 1f; Ramp = 0f; Kneel = 0f; Tuck = state == 0 ? 0f : 1f; Gross = state == 1 ? 26900f : 19840f;
         Hook = Ch56HookState.Loaded; Line = 14.6f; Drop = 13.7f; Weight = 10940f; Sway = 24f; Trail = -21f; LoadName = "CONTAINER"; LoadLong = 6.1f; LoadHigh = 2.6f;
         Aboard = 2; Drones = 12; FuelShare = 0.64f; SupplyShare = 0.38f; Serving = true; GunHeld = false; Radome = true; Radar = true;
     }

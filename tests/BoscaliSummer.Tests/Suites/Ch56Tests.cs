@@ -329,6 +329,35 @@ internal static class Ch56Tests
                 TestRunner.Assert(Ch56LoadPage.PodName(kind).Length <= 12, kind + " has a short name");
         });
 
+        TestRunner.Run("The load page keeps the display standard with every container and every state of the hook", () =>
+        {
+            var g = new GlassPainter { Audit = new List<string>() };
+            int seen = 0;
+            foreach (CockpitGlassScreen screen in Ch56Glass.Spec.Screens)
+            {
+                if (Array.IndexOf(screen.Pages, "LOAD") < 0) continue;
+                float per = GlassRules.UnitsPerMetre(screen.DistanceCm / 100f) / 100f, w = screen.WidthCm * per, h = screen.HeightCm * per;
+                foreach (Ch56PodKind kind in Enum.GetValues(typeof(Ch56PodKind)))
+                    foreach (Ch56HookState hook in Enum.GetValues(typeof(Ch56HookState)))
+                        foreach (bool feet in new[] { false, true })
+                        {
+                            GlassData d = CockpitGlassSample.Make(Ch56Glass.Spec, 0);
+                            d.Imperial = feet;
+                            d.Height = 31.4f;
+                            Ch56LoadPage page = d.Page<Ch56LoadPage>();
+                            page.Kind = kind; page.Hook = hook; page.Kneel = 0.5f; page.Ramp = 0.5f; page.Tuck = 0f; page.GunHeld = true; page.LoadName = "MUNITIONS CONTAINER";
+                            g.Begin(w, h);
+                            GlassFrame.Draw(g, d, page, screen.Pages);
+                            page.Draw(g, d, GlassFrame.Area(w, h, screen.Pages.Length));
+                            g.Check();
+                            TestRunner.Assert(g.Audit.Count == 0, $"{screen.Node}, {kind}, hook {hook}: {(g.Audit.Count > 0 ? g.Audit[0] : "clean")}");
+                            g.Audit.Clear();
+                            seen++;
+                        }
+            }
+            TestRunner.AssertEqual(3 * 6 * 4 * 2, seen, "three screens carry the page");
+        });
+
         TestRunner.Run("Cockpit camera & animated control deflection bounds and donor-label hygiene", () =>
         {
             // Verify spec camera/control constants stay coherent with tandem-rotor geometry and never clip.

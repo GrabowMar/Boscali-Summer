@@ -138,6 +138,8 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     internal float SpineClearanceM => Ch56GearMath.SpineNormalM - kneelFraction * Ch56GearMath.KneelStrokeM;
     internal bool IsOeiActive => lastOperableEngines == 1;
     internal float DrivetrainIntegrityFactor => drivetrainIntegrityFactor;
+    /// <summary>Front left, front right, rear left, rear right.</summary>
+    internal bool HasLeg(int leg) => gearAeroParts == null || leg >= gearAeroParts.Length || gearAeroParts[leg] == null || !gearAeroParts[leg].IsDetached();
     /// <summary>The slower of the two rotors, 1 at full speed.</summary>
     internal float RotorSpeed => forwardShaft != null && aftShaft != null ? Mathf.Min(forwardShaft.GetRPMRatio(), aftShaft.GetRPMRatio()) : 0f;
     internal int OperableEngineCount => CountOperableEngines();
