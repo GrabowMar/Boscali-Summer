@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ai.Flight.Game;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
@@ -110,8 +111,8 @@ internal sealed class GroundQp4 : GroundTemplate
     }
 }
 
-// Visual-only QP-4 Karakurt 4-leg spider gait posed every frame on host and clients from Rigidbody motion.
-// Past 1 km (displayDetail < 1) it rests like stock wheels.
+// Visual-only QP-4 Karakurt 4-leg spider gait posed every frame on host and clients from the hull's motion and the ground
+// under each claw. Past 1 km (displayDetail < 1) it rests like stock wheels.
 internal sealed class GroundQp4Gait : MonoBehaviour
 {
     private static readonly string[] LegTags = { "FL", "FR", "RL", "RR" };
@@ -126,10 +127,8 @@ internal sealed class GroundQp4Gait : MonoBehaviour
     [SerializeField] private Vector3[] cylinderAxes, rodAxes;
     [SerializeField] private Vector3 pelvisRest, waistRest;
 
-    private readonly Qp4Spider spider = new Qp4Spider();
-    private GlobalPosition lastGround;
-    private Quaternion lastRotation;
-    private bool seen;
+    private readonly Qp4Spider spider = new Qp4Spider(GroundWalk.Ground);
+    private GroundWalk walk;
 
     internal static void Attach(GroundBuild build)
     {
@@ -223,52 +222,39 @@ internal sealed class GroundQp4Gait : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (vehicle == null || body == null || pelvis == null || vehicle.disabled || vehicle.displayDetail < 1f) return;
+        if (vehicle == null || body == null || pelvis == null || vehicle.disabled) return;
+        if (vehicle.displayDetail < 1f)
+        {
+            walk.Pause();
+            return;
+        }
         float dt = Time.deltaTime;
         if (!(dt > 0f)) return;
 
         Transform root = vehicle.transform;
-        float speed = 0f, strafe = 0f, yawRate = 0f;
-        if (!body.isKinematic)
-        {
-            speed = Vector3.Dot(body.linearVelocity, root.forward);
-            strafe = Vector3.Dot(body.linearVelocity, root.right);
-            yawRate = Vector3.Dot(body.angularVelocity, root.up) * Mathf.Rad2Deg;
-        }
-
-        // Measure hull displacement at the foot ankle height so slope pitching does not drag planted feet.
-        GlobalPosition ground = (root.position - root.up * (Qp4Rig.BodyHeight - Qp4Rig.PivotHeight)).ToGlobalPosition();
-        Vector3 moved = Vector3.zero, heading = Vector3.forward;
-        if (seen)
-        {
-            Quaternion back = Quaternion.Inverse(lastRotation);
-            moved = back * (ground - lastGround);
-            heading = back * root.forward;
-        }
-        lastGround = ground;
-        lastRotation = root.rotation;
-        seen = true;
-
-        Qp4Pose pose = spider.Step(dt, speed, yawRate, moved.x, moved.z,
-            Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg, strafe);
+        if (!walk.Follow(root, body, dt)) spider.Reset();
+        var hull = new Qp4Body(root.position.ToVec3(), root.right.ToVec3(), root.up.ToVec3(), root.forward.ToVec3());
+        Qp4Pose pose = spider.Step(dt, hull, walk.Velocity.ToVec3(), walk.Turning);
 
         pelvis.localPosition = pelvisRest + new Vector3(pose.X, pose.Y, pose.Z);
         pelvis.localRotation = Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll);
-        PoseLeg(0, pose.FL);
-        PoseLeg(1, pose.FR);
-        PoseLeg(2, pose.RL);
-        PoseLeg(3, pose.RR);
+        float heading = hull.Heading * Mathf.Rad2Deg;
+        PoseLeg(0, pose.FL, heading);
+        PoseLeg(1, pose.FR, heading);
+        PoseLeg(2, pose.RL, heading);
+        PoseLeg(3, pose.RR, heading);
         for (int i = 0; i < cylinders.Length; i++) AimRam(i);
         // Waist stays level so turret traverse and gun/launcher/sensor aim lines never tilt with the carapace.
         waist.localPosition = waistRest + new Vector3(pose.WaistX, pose.WaistY, pose.WaistZ);
     }
 
-    private void PoseLeg(int i, in Qp4Leg leg)
+    private void PoseLeg(int i, in Qp4Leg leg, float heading)
     {
         coxae[i].localRotation = Quaternion.AngleAxis(leg.Yaw, Vector3.up);
         femora[i].localRotation = Quaternion.AngleAxis(leg.Femur, pitchAxes[i]);
         tibiae[i].localRotation = Quaternion.AngleAxis(leg.Knee, pitchAxes[i]);
-        feet[i].rotation = vehicle.transform.rotation * Quaternion.Euler(-leg.FootPitch, leg.FootYaw, 0f) * footRest[i];
+        feet[i].rotation = Quaternion.FromToRotation(Vector3.up, leg.Ground.ToUnity()) *
+            Quaternion.Euler(-leg.FootPitch, heading + leg.FootYaw, 0f) * footRest[i];
     }
 
     private void AimRam(int i)

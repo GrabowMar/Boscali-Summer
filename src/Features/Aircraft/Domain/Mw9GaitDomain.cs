@@ -92,6 +92,9 @@ internal readonly struct Mw9Pose
     }
 }
 
+// How far the ground under a foot lies over the hull's own plane, along the hull's up; x and z in the vehicle frame.
+internal delegate float Mw9Ground(bool right, float x, float z, bool stands);
+
 // One MW-9 Zubr walker's gait state. Zero heap allocations after construction.
 internal sealed class Mw9Walker
 {
@@ -123,11 +126,16 @@ internal sealed class Mw9Walker
     private static readonly float[] Roll = { 0f, 0f, 2f, 2.8f, 5f, 1.9f, 13f, 1.4f };
     private static readonly float[] RunLean = { 0f, 0f, 3.5f, 0.5f, 6f, 2f, 12.5f, 4.6f, 14.5f, 5.0f };
 
+    private readonly Mw9Ground ground;
     private Foot left, right;
     private float phase, pace, lean, accel, lastSpeed;
     private bool stepping;
 
-    public Mw9Walker() => Reset();
+    public Mw9Walker(Mw9Ground ground = null)
+    {
+        this.ground = ground;
+        Reset();
+    }
 
     public float Phase => phase;
     public float Pace => pace;
@@ -292,9 +300,10 @@ internal sealed class Mw9Walker
         f.Yaw = f.FromYaw + (toYaw - f.FromYaw) * s;
     }
 
-    private static Mw9Leg Solve(in Foot f, float side, float px, float py, float pz, float pitch, float yaw, float roll,
+    private Mw9Leg Solve(in Foot f, float side, float px, float py, float pz, float pitch, float yaw, float roll,
         float swingHeight)
     {
+        float under = ground != null ? ground(side > 0f, f.X, f.Z, !f.Swinging) : 0f;
         Rotate(side * Mw9Rig.HalfSpan, 0f, 0f, pitch, yaw, roll, out float hx, out float hy, out float hz);
         hx += px;
         hy += py;
@@ -308,16 +317,29 @@ internal sealed class Mw9Walker
             toePitch = -11f * droop * droop;
             tuck = 32f * Math.Max(swingHeight - 0.18f, 0f) * droop * droop;
         }
-        Mw9Leg leg = Reach(f, hx, hy, hz, pitch, yaw, roll, lift, toePitch, tuck);
-        if (!f.Swinging || leg.Within) return leg;
-        float low = 0f, high = 1f;
+        Mw9Leg leg = Reach(f, hx, hy, hz, pitch, yaw, roll, under + lift, toePitch, tuck);
+        if (leg.Within) return leg;
+        // What its joints do not allow a leg goes without: first height over the ground, then its way to it.
+        if (f.Swinging)
+        {
+            float low = 0f, high = 1f;
+            for (int i = 0; i < 7; i++)
+            {
+                float mid = (low + high) * 0.5f;
+                if (Reach(f, hx, hy, hz, pitch, yaw, roll, under + lift * mid, toePitch * mid, tuck * mid).Within) low = mid;
+                else high = mid;
+            }
+            leg = Reach(f, hx, hy, hz, pitch, yaw, roll, under + lift * low, toePitch * low, tuck * low);
+            if (leg.Within) return leg;
+        }
+        float near = 0f, far = 1f;
         for (int i = 0; i < 7; i++)
         {
-            float mid = (low + high) * 0.5f;
-            if (Reach(f, hx, hy, hz, pitch, yaw, roll, lift * mid, toePitch * mid, tuck * mid).Within) low = mid;
-            else high = mid;
+            float mid = (near + far) * 0.5f;
+            if (Reach(f, hx, hy, hz, pitch, yaw, roll, under * mid, 0f, 0f).Within) near = mid;
+            else far = mid;
         }
-        return Reach(f, hx, hy, hz, pitch, yaw, roll, lift * low, toePitch * low, tuck * low);
+        return Reach(f, hx, hy, hz, pitch, yaw, roll, under * near, 0f, 0f);
     }
 
     private static Mw9Leg Reach(in Foot f, float hx, float hy, float hz, float pitch, float yaw, float roll, float lift,
