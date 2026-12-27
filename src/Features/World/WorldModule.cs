@@ -47,6 +47,8 @@ internal sealed class WorldModule : BoscaliExtension
         typeof(CaveForestPatch),
         typeof(CaveBoresightPatch),
         typeof(CaveWindowPatch),
+        typeof(UndergroundAirbaseCapturePatch),
+        typeof(UndergroundAirbaseCaptureStrengthPatch),
         typeof(HighPadPatch),
         typeof(HighPadHoverPatch),
         typeof(RoadUnderPositionPatch),
@@ -140,6 +142,7 @@ internal sealed class WorldModule : BoscaliExtension
                 MapCatalog.Log = null;
                 MapForestCache.Clear();
                 TreeLod.Clear();
+                UndergroundAirbaseCapturePatch.Reset();
                 MapCatalog.CloseOthers(null);
                 MapKitCatalog.Close();
                 MapBuilder.DestroyHolder();

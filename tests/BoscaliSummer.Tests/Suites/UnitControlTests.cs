@@ -106,7 +106,7 @@ internal static class UnitControlTests
             TestRunner.AssertEqual(-1, UnitMenu.Pick(1f, 1f, 0, 0.35f), "no entries, no pick");
         });
 
-        TestRunner.Run("UnitCameraFraming: Scales cleanly from RK-6 IFV and 7 m TW-7 walker to 42 m Kolos cruiser", () =>
+        TestRunner.Run("UnitCameraFraming: Scales cleanly across RK-6 IFV, MW-9 Zubr walker, QP-4 Karakurt spider, and 42 m Kolos cruiser", () =>
         {
             // 1. RK-6 IFV (7.3 x 3.0 x 2.9, ride 1.4)
             UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 4.0f, 7.3f, 3.0f, 2.9f,
@@ -117,18 +117,30 @@ internal static class UnitControlTests
             TestRunner.Assert(rkPivot >= 2.2f && rkPivot <= 2.8f, $"RK-6 pivot {rkPivot:0.##}m: about a metre over the 1.5 m roof");
             TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, rkL, rkH), "IFV has no bridge view");
 
-            // 2. TW-7 Volot mech (4.4 x 4.6 x 7.0, ride 3.4): the view looks just over the sensor head
-            UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 4.55f, 4.4f, 4.6f, 7.0f,
-                out float twR, out float twH, out float twL);
-            float twDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, twR);
-            float twPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, twH, 3.4f, twL);
-            float twBino = UnitCameraFraming.BinocularsEyeOffset(SurfaceUnitKind.GroundVehicle, twH, 3.4f);
-            TestRunner.Assert(twDist >= 12.0f && twDist <= 15.5f, $"TW-7 orbit distance {twDist:0.##}m frames 7 m mech");
-            TestRunner.Assert(twPivot >= 4.0f && twPivot <= 4.6f, $"TW-7 pivot {twPivot:0.##}m: just over the head 3.6 m above the hip");
-            TestRunner.Assert(twBino > 3.6f && twBino <= 6.2f, $"TW-7 binoculars {twBino:0.##}m clears 7 m sensor head");
-            TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, twL, twH), "mech has no bridge view");
+            // 2. MW-9 Zubr biped walker (4.8 x 4.6 x 6.6, ride 3.20, maxRadius 4.29): view looks cleanly over casemate head
+            UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 4.29f, 4.8f, 4.6f, 6.6f,
+                out float mwR, out float mwH, out float mwL);
+            float mwDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, mwR);
+            float mwPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, mwH, 3.20f, mwL);
+            float mwBino = UnitCameraFraming.BinocularsEyeOffset(SurfaceUnitKind.GroundVehicle, mwH, 3.20f);
+            TestRunner.Assert(mwDist >= 11.5f && mwDist <= 15.0f, $"MW-9 orbit distance {mwDist:0.##}m frames 6.6 m walker");
+            TestRunner.Assert(mwPivot >= 3.8f && mwPivot <= 4.5f, $"MW-9 pivot {mwPivot:0.##}m clears casemate roof 3.4 m above hip");
+            TestRunner.Assert(mwBino > 3.4f && mwBino <= 6.0f, $"MW-9 binoculars {mwBino:0.##}m clears 6.6 m casemate roof");
+            TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, mwL, mwH), "MW-9 walker has no bridge view");
 
-            // 3. Kolos 42 m x 18 m x 15 m land cruiser (ride 2.6), even if donor maxRadius were stale (~5 m!)
+            // 3. QP-4 Karakurt agile 4-leg spider robot (5.0 x 5.2 x 2.62, ride 1.40, maxRadius 3.607): lean core, high predator knees
+            UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 3.607f, 5.0f, 5.2f, 2.62f,
+                out float qpR, out float qpH, out float qpL);
+            float qpDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, qpR);
+            float qpPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, qpH, 1.40f, qpL);
+            float qpBino = UnitCameraFraming.BinocularsEyeOffset(SurfaceUnitKind.GroundVehicle, qpH, 1.40f);
+            TestRunner.Assert(qpR >= 3.5f && qpR <= 3.8f, $"QP-4 framing radius {qpR:0.##}m reflects 5.2 m wide spider stance");
+            TestRunner.Assert(qpDist >= 9.0f && qpDist <= 11.5f, $"QP-4 orbit distance {qpDist:0.##}m frames spider footprint");
+            TestRunner.Assert(qpPivot >= 1.7f && qpPivot <= 2.4f, $"QP-4 pivot {qpPivot:0.##}m clears mast EO/IR 1.22 m above pelvis");
+            TestRunner.Assert(qpBino > 1.22f && qpBino <= 3.8f, $"QP-4 binoculars {qpBino:0.##}m clears mast EO/IR crown");
+            TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, qpL, qpH), "QP-4 spider has no bridge view");
+
+            // 4. Kolos 42 m x 18 m x 15 m land cruiser (ride 2.6), even if donor maxRadius were stale (~5 m!)
             UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 5.0f, 42f, 18f, 15f,
                 out float kR, out float kH, out float kL);
             float kDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, kR);

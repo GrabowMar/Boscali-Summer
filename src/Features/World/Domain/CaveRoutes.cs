@@ -20,7 +20,7 @@ internal enum CaveLeg { Free, ToGate, Follow }
 /// finds the top of the mountain, and over a window a pit; this gives it the next point on the caves' middle lines instead. Map metres.</summary>
 internal sealed class CaveRoutes
 {
-    private const float Low = 30f, Over = 60f, Glide = .35f, SideAccel = 3.5f, MaxPace = 45f, MinPace = 12f, MaxTilt = .45f, Slow = 60f;
+    private const float Low = 24f, Over = 60f, Glide = .35f, SideAccel = 3.5f, MaxPace = 45f, MinPace = 12f, MaxTilt = .45f, Slow = 60f;
 
     private readonly Vec3[] at;
     private readonly float[] half, high, lids;
