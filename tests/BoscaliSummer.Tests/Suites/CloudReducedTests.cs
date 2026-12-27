@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Ui.Pure;
 using System.Collections.Generic;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Visuals;
@@ -760,6 +761,32 @@ internal static class CloudReducedTests
             TestRunner.AssertEqual(0, Inside(0f, 200f), "no heap without cover");
             TestRunner.AssertEqual(0, Inside(0.5f, 2.2f * depth), "nothing stands above the height the maps allow for");
             TestRunner.Assert(HeapMath.StormTower(1f, 6000f, 10000f, 1f) > 1000f && HeapMath.StormTower(0f, 6000f, 10000f, 1f) < 0f, "a tower stands on its axis, not at its rim");
+        });
+
+        TestRunner.Run("The weather console lists storms nearest first and its sky pictures fit their buffers", () =>
+        {
+            var field = new WeatherField();
+            field.Build(new WeatherKey(5u, 0f, false, (byte)WeatherRegimeType.Broken, Superstructures.LocalStormSet | Superstructures.SquallLineSet, offset: 400000f), 600f, 50000f, 40000f);
+            var model = new MetOfficeModel { Captured = true };
+            model.StormCount = MetOfficeTapeFill.Storms(field, 3000f, -7000f, new StormCell[MetOfficeModel.MaxStorms], model.Storms);
+            TestRunner.Assert(model.StormCount > 5, $"a storm day fills the list: {model.StormCount}");
+            for (int i = 0; i < model.StormCount; i++)
+            {
+                MetStorm s = model.Storms[i];
+                TestRunner.Assert(i == 0 || s.DistKm >= model.Storms[i - 1].DistKm, "nearest first");
+                TestRunner.Assert(s.DistKm <= MetOfficeTapeFill.ReachKm && s.TopMetres > s.BaseMetres, "within reach, top over base");
+            }
+            MetOfficeTapeFill.Profile(model, field.Tape, field.Frame.S(3000f, -7000f));
+            var strip = new AvQuadBuffer(3200);
+            SkyPicture.Strip(strip, default, model, 46f, 0f, 1062f, 120f);
+            TestRunner.Assert(strip.Count > 300 && !strip.Overflowed, $"the strip along the wind fits: {strip.Count}");
+            for (int i = 0; i < SkyLibrary.Count; i++)
+            {
+                var card = new AvQuadBuffer(900);
+                SkyPicture.Card(card, default, SkyLibrary.Get(i), 177f, 88f);
+                TestRunner.Assert(!card.Overflowed, SkyLibrary.Get(i).Name + " fits its card");
+                for (int k = 0; k < 4 * card.Count; k++) TestRunner.Assert(card.X[k] >= -0.01f && card.X[k] <= 177.01f && card.Y[k] >= -0.01f && card.Y[k] <= 88.01f, SkyLibrary.Get(i).Name + " stays inside its card");
+            }
         });
 
         TestRunner.Run("Local storms put a few cells on an ordinary map and none without their switch", () =>

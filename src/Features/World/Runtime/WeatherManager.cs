@@ -889,6 +889,15 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         return true;
     }
 
+    internal bool SetLocalStorms(bool on)
+    {
+        if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return false;
+        fieldKey = fieldKey.WithSets((byte)(on ? fieldKey.Sets | Superstructures.LocalStormSet : fieldKey.Sets & ~Superstructures.LocalStormSet));
+        RekeyAndSync(now);
+        NotifyPlayer(on ? "LOCAL STORMS ON" : "LOCAL STORMS OFF", forcedRainIntensity);
+        return true;
+    }
+
     // Where the main camera stands and looks, for structures the console raises ahead of it.
     private static bool CameraFlat(out float x, out float z, out Vector3 forward)
     {

@@ -180,6 +180,26 @@ internal sealed class WeatherField
         return CumulusLattice.CountActive(Lattice, cumulusCache, qx, qz, range);
     }
 
+    /// <summary>The storms of the lattice and of the set pieces, in tape metres, nearest first.</summary>
+    public int NearestStorms(float globalX, float globalZ, float range, StormCell[] into)
+    {
+        if (!IsBuilt) return 0;
+        Frame.ToTape(globalX, globalZ, out float qx, out float qz);
+        int count = Lattice.NoStorms ? 0 : StormLattice.Enumerate(Lattice, qx, qz, range, into, into.Length);
+        for (int i = 0; i < SetStormCount; i++)
+        {
+            float far = setStorms[i].Distance(qx, qz);
+            if (setStorms[i].Strength < StormLattice.ActiveStrength || far > range) continue;
+            int at = count;
+            while (at > 0 && into[at - 1].Distance(qx, qz) > far) at--;
+            if (at >= into.Length) continue;
+            count = Math.Min(count + 1, into.Length);
+            for (int j = count - 1; j > at; j--) into[j] = into[j - 1];
+            into[at] = setStorms[i];
+        }
+        return count;
+    }
+
     public int FillNearestStormCores(float globalX, float globalZ, float range,
         float[] outX, float[] outZ, float[] outRing, float[] outStrength, int maxCount)
     {

@@ -473,6 +473,10 @@ internal static partial class MfdStrings
         public const string SquallLineTile = "SQUALL LINE", SupercellTile = "SUPERCELL", EyewallTile = "EYEWALL", WaveTile = "WAVE CLOUDS", FogBankTile = "FOG BANK";
         public const string AirDensity = "AIR DENSITY";
         public const string AlongTheWind = "ALONG THE WIND";
+        public const string WholeSky = "WHOLE SKY", OverYou = "OVER YOU · METAR", StormRow = "STORM", NoStormNear = "NO STORM NEAR";
+        public static string LocalStormsButton(bool on) => on ? "LOCAL STORMS · ON" : "LOCAL STORMS · OFF";
+        public static string CoverOver(string percent) => percent + " COVER";
+        public static string TopKm(string top) => "TOP " + top;
         public const string AutoMissionWeather = "AUTO\nMISSION WEATHER";
         public const string Broken = "broken";
         public const string BrokenLabel = "Broken";
@@ -483,7 +487,6 @@ internal static partial class MfdStrings
         public const string CloudProfile = "Cloud profile";
         public const string Clouds = "Clouds";
         public const string ConsoleButton = "CONSOLE";
-        public const string Cover = "COVER";
         public const string Daylight = "daylight";
         public const string Env = "ENV";
         public const string Fair = "Fair";
