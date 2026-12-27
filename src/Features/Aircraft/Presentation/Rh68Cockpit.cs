@@ -95,8 +95,8 @@ internal static class Rh68Cockpit
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
-        Rh68XvsBootSequence bootSeq = Rh68XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer, pilotSkin);
-        Rh68Synoptics.Install(aircraft, cockpitPart, nodes, cockpitLayer, bootSeq);
+        CockpitGlass glass = Rh68Synoptics.Install(aircraft, cockpitPart, nodes);
+        Rh68XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer, pilotSkin, glass);
 
         ConfigureWindowlessXvsVisibility(aircraft, cockpitPart, nodes, cockpitLayer);
     }
@@ -470,8 +470,6 @@ internal sealed class Rh68XvsBootSequence : XvsDomeBootDriver
     private const float LampsNominalEmission = 1.35f;
 
     [SerializeField] private Renderer glowRimRenderer;
-    [SerializeField] private Renderer sidePanelL;
-    [SerializeField] private Renderer sidePanelR;
     [SerializeField] private Renderer lampsRenderer;
     [SerializeField] private Transform evSwitch;
     [SerializeField] private Renderer[] pilotRenderers;
@@ -491,13 +489,13 @@ internal sealed class Rh68XvsBootSequence : XvsDomeBootDriver
 
     protected override AircraftId BootAircraftId => AircraftId.Rh68;
     protected override string BootObjectPrefix => "Rh68";
-    protected override Transform BootCanvasAnchor => centerDisplayRenderer != null ? centerDisplayRenderer.transform : null;
+    protected override Transform BootCanvasAnchor => null; // the displays boot by themselves
     protected override bool ReleaseTacscreenBlockManually => true;
     protected override string Stage1Text => "XVS-4K BUS INIT...\nHYBRID-EV BUS ONLINE";
     protected override string Stage2Text => "6x DAS OPTICS SYNC\nOSTR / SHURIKEN BIT OK";
     protected override string Stage3Text => "OPTICAL PASS-THROUGH\nCCA MESH READY";
 
-    internal static Rh68XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Renderer[] pilotRenderers)
+    internal static Rh68XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Renderer[] pilotRenderers, CockpitGlass glass)
     {
         if (aircraft == null) return null;
         Rh68XvsBootSequence seq = aircraft.gameObject.AddComponent<Rh68XvsBootSequence>();
@@ -506,9 +504,7 @@ internal sealed class Rh68XvsBootSequence : XvsDomeBootDriver
         seq.canopyIntRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Canopy_Int");
         seq.glowRimRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "XVS_GlowRim");
         seq.tacscreenRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Tacscreen");
-        seq.centerDisplayRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "CenterSysDisplay");
-        seq.sidePanelL = AircraftCockpitUiKit.FindRenderer(nodes, "XVS_SidePanel_L");
-        seq.sidePanelR = AircraftCockpitUiKit.FindRenderer(nodes, "XVS_SidePanel_R");
+        seq.glass = glass;
         seq.gaugesRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Emit_Gauges");
         seq.lampsRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Emit_Lamps");
         nodes.TryGetValue("Cockpit_GearLever", out seq.gearLever);
@@ -600,753 +596,104 @@ internal sealed class Rh68XvsBootSequence : XvsDomeBootDriver
             glowRimRenderer.SetPropertyBlock(rimBlock);
         }
 
-        SetEmissiveBrightness(centerDisplayRenderer, dispBlock, Mathf.InverseLerp(0.22f, 0.56f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(sidePanelL, dispBlock, Mathf.InverseLerp(0.30f, 0.64f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(sidePanelR, dispBlock, Mathf.InverseLerp(0.38f, 0.72f, t), DisplayNominalEmission);
         SetEmissiveBrightness(gaugesRenderer, dispBlock, Mathf.InverseLerp(0.28f, 0.70f, t), DisplayNominalEmission);
         SetEmissiveBrightness(lampsRenderer, lampBlock, Mathf.InverseLerp(0.10f, 0.52f, t), LampsNominalEmission);
     }
 }
 
-/// <summary>
-/// AAA `AircraftCockpitUiKit` remake of RH-68's 3 live inside-only `XVS-4K` MFDs (zero LayoutGroup, zero LINQ,
-/// zero Find*, ultra-dark `#04080E` anti-glare OLED glass, Shuriken cyan + warm champagne-gold/amber accents):
-///  - `CenterSysDisplay` (`640×384`): OSTR Flight & Tilt (live `AnimatedArcGauge` tilt dial + OSTR RPM bar + 2×2 flight cards)
-///  - `XVS_SidePanel_L` (`480×320`): Hybrid-EV Power Bus (drive pill + SoC% bar + TG kW bar + IR/Acoustic cards)
-///  - `XVS_SidePanel_R` (`480×320`): Shuriken Arsenal & Stealth (RCS bar + DIRCM/CCA + 5-zone bay/stub matrix + ammo strip)
-/// </summary>
-internal sealed class Rh68Synoptics : MonoBehaviour
+/// <summary>Hands the RH-68's own values to its displays (<see cref="CockpitGlass"/>, pages in Domain/Rh68Glass.cs).</summary>
+internal sealed class Rh68Synoptics : MonoBehaviour, ICockpitGlassFeed
 {
-    private const float CenterW = 640f;
-    private const float CenterH = 384f;
-    private const float SideW = 480f;
-    private const float SideH = 320f;
-
-    private static readonly Color OledGlass = new Color(0.016f, 0.031f, 0.055f, 0.99f); // #04080E anti-glare OLED black
-    private static readonly Color ShurikenGold = new Color(1.0f, 0.75f, 0.30f, 1.0f);
-    private static readonly Color HeroInk = new Color(0.95f, 0.99f, 1.0f, 1.0f);
-    private static readonly string[] CenterKeys = { "AUTO", "HOVR", "TILT", "FOLD" };
-    private static readonly string[] PortKeys = { "AUTO", "EV", "HYB", "BST" };
-    private static readonly string[] StbdKeys = { "LO", "AESA", "SIL", "BAYS" };
-
     [SerializeField] private Aircraft aircraft;
-    [SerializeField] private UnitPart cockpitPart;
-    [SerializeField] private Renderer visibilityProbe;
-    [SerializeField] private Rh68XvsBootSequence bootSequence;
-    [SerializeField] private Transform centerAnchor;
-    [SerializeField] private Transform portAnchor;
-    [SerializeField] private Transform stbdAnchor;
-    [SerializeField] private int cockpitLayer;
-
     private Rh68Propulsion propulsion;
     private Rh68WeaponBays bays;
     private Rh68StealthSystems stealth;
 
-    private CockpitThemePalette palette;
-    private bool uiBuilt;
-
-    // Screen 1: CenterSysDisplay (OSTR Flight & Tilt)
-    private Canvas centerCanvas;
-    private CockpitShellView centerShell;
-    private Image modePillBg;
-    private TextMeshProUGUI modePillText;
-    private AnimatedArcGauge tiltArc;
-    private TextMeshProUGUI tiltValueText;
-    private AnimatedBarGauge rpmBar;
-    private TextMeshProUGUI rpmPctText;
-    private TextMeshProUGUI iasValText;
-    private TextMeshProUGUI aglValText;
-    private TextMeshProUGUI gLoadValText;
-    private TextMeshProUGUI ostrRpmTileText;
-    private TextMeshProUGUI driveModeTileText;
-    private TextMeshProUGUI phaseTileText;
-    private TextMeshProUGUI gearValText;
-    private TextMeshProUGUI noeStatusText;
-    private TextMeshProUGUI canopyStatusText;
-
-    // Screen 2: XVS_SidePanel_L (Hybrid-EV Power Bus)
-    private Canvas portCanvas;
-    private CockpitShellView portShell;
-    private Image drivePillBg;
-    private TextMeshProUGUI drivePillText;
-    private AnimatedBarGauge socBar;
-    private TextMeshProUGUI socValText;
-    private AnimatedBarGauge tgBar;
-    private TextMeshProUGUI tgValText;
-    private TextMeshProUGUI louverValText;
-    private TextMeshProUGUI irValText;
-    private TextMeshProUGUI audValText;
-    private TextMeshProUGUI batFlowValText;
-
-    // Screen 3: XVS_SidePanel_R (Shuriken Arsenal & Stealth)
-    private Canvas stbdCanvas;
-    private CockpitShellView stbdShell;
-    private TextMeshProUGUI rcsValText;
-    private TextMeshProUGUI emconTagText;
-    private AnimatedBarGauge rcsBar;
-    private TextMeshProUGUI dircmValText;
-    private TextMeshProUGUI ccaValText;
-    private readonly Image[] zoneBars = new Image[5];
-    private readonly TextMeshProUGUI[] zoneStates = new TextMeshProUGUI[5];
-    private TextMeshProUGUI gunAmmoText;
-    private TextMeshProUGUI totalOrdText;
-
-    private float nextTextUpdate;
-    private bool wasPowered;
-
-    internal static void ResetStatic() { }
-
-    internal static void Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Rh68XvsBootSequence bootSeq)
+    internal static CockpitGlass Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
     {
-        Transform center = nodes.TryGetValue("CenterSysDisplay", out Transform c) ? c : null;
-        Transform port = nodes.TryGetValue("XVS_SidePanel_L", out Transform pl) ? pl : null;
-        Transform stbd = nodes.TryGetValue("XVS_SidePanel_R", out Transform pr) ? pr : null;
-        if (center == null && port == null && stbd == null) return;
-
-        Transform hostParent = center != null ? center : (port != null ? port : stbd);
-        var host = new GameObject("Rh68SynopticsHost") { layer = cockpitLayer };
-        host.transform.SetParent(hostParent, false);
-
-        Rh68Synoptics syn = host.AddComponent<Rh68Synoptics>();
-        syn.aircraft = aircraft;
-        syn.cockpitPart = cockpitPart;
-        syn.visibilityProbe = hostParent.GetComponent<Renderer>();
-        syn.bootSequence = bootSeq;
-        syn.centerAnchor = center;
-        syn.portAnchor = port;
-        syn.stbdAnchor = stbd;
-        syn.cockpitLayer = cockpitLayer;
+        aircraft.gameObject.AddComponent<Rh68Synoptics>().aircraft = aircraft;
+        return CockpitGlass.Install(aircraft, cockpitPart, nodes, Rh68Glass.Spec.Key);
     }
 
     private void Start()
     {
-        if (aircraft == null) return;
-        propulsion = aircraft.GetComponent<Rh68Propulsion>();
-        bays = aircraft.GetComponent<Rh68WeaponBays>();
-        stealth = aircraft.GetComponent<Rh68StealthSystems>();
-        if (!Application.isBatchMode && !GameManager.IsHeadless && GameManager.IsLocalAircraft(aircraft))
-            BuildAllDisplays();
+        propulsion = GetComponent<Rh68Propulsion>();
+        bays = GetComponent<Rh68WeaponBays>();
+        stealth = GetComponent<Rh68StealthSystems>();
     }
 
-    private void BuildAllDisplays()
+    public void Feed(GlassData d)
     {
-        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.Rh68Sparrowhawk);
-        CockpitThemePalette basePal = CockpitThemePalette.Resolve(in spec);
-        palette = new CockpitThemePalette(
-            OledGlass,
-            new Color(0.032f, 0.058f, 0.092f, 0.96f),
-            new Color(0.055f, 0.095f, 0.145f, 0.96f),
-            new Color(0.025f, 0.044f, 0.072f, 0.96f),
-            basePal.Hairline,
-            basePal.Primary.WithAlpha(0.55f),
-            basePal.Ink,
-            basePal.Dim,
-            basePal.Muted,
-            ShurikenGold,
-            basePal.Primary,
-            basePal.Ready,
-            ShurikenGold,
-            basePal.Danger,
-            basePal.Info,
-            basePal.Friendly,
-            basePal.Hostile);
-
-        if (centerAnchor != null) BuildCenterDisplay(in spec);
-        if (portAnchor != null) BuildPortEvDisplay(in spec);
-        if (stbdAnchor != null) BuildStbdArsenalDisplay(in spec);
-        uiBuilt = true;
+        if (propulsion != null) Drive(d);
+        Arsenal(d, d.Page<Rh68ArsenalPage>());
     }
 
-    private void BuildCenterDisplay(in CockpitThemeSpec spec)
+    private void Drive(GlassData d)
     {
-        centerCanvas = AircraftCockpitUiKit.CreatePanelCanvas(centerAnchor, "Rh68CenterSynCanvas", CenterW, CenterH, 0.0040f, cockpitLayer, sortingOrder: 0);
-        if (centerCanvas == null) return;
-        var rootRt = (RectTransform)centerCanvas.transform;
+        Rh68TiltPage tilt = d.Page<Rh68TiltPage>();
+        tilt.Tilt = propulsion.TiltDeg;
+        tilt.Rpm = propulsion.RotorRpmRatio;
+        tilt.Fold = propulsion.FoldDeg * (100f / 90f);
+        tilt.Mode = GlassNames.Kept(Rh68Propulsion.FlightModeLabel(propulsion.RequestMode));
+        tilt.Phase = GlassNames.Kept(Rh68Propulsion.PhaseLabel(propulsion.Phase));
+        tilt.Changing = propulsion.Phase == Rh68TiltPhase.TiltTransition || propulsion.Phase == Rh68TiltPhase.DeckFolded || propulsion.FoldDeg > 1f;
+        tilt.Nap = stealth != null && stealth.TfrNoe;
+        tilt.Hatch = bays != null && bays.CockpitHatch01 > 0.05f;
 
-        centerShell = AircraftCockpitUiKit.BuildScreenShell(
-            rootRt, "Rh68CenterShell", CenterW, CenterH, in spec,
-            pageTitle: "OSTR FLIGHT & TILT", callsign: "RH-68", softkeys: CenterKeys, railFraction: 0f);
-        centerShell.Ground.Paint(OledGlass, palette.Frame);
-        centerShell.SetHeaderStatus("XVS LIVE", AlertSeverity.Nominal);
-        centerShell.SetSoftkey(0, CenterKeys[0], active: true);
+        Rh68PowerPage power = d.Page<Rh68PowerPage>();
+        power.Charge = Mathf.Clamp01(propulsion.BatterySoc);
+        power.Minutes = propulsion.EstimatedEvMinutes;
+        power.Generator = propulsion.CurrentTgPowerKw;
+        power.GeneratorMax = Rh68HybridPowertrainState.TgMaxKw;
+        power.Battery = propulsion.CurrentBatteryPowerKw;
+        power.Heat = propulsion.LiveIrScale;
+        power.Noise = propulsion.LiveAudioScale;
+        power.Louvers = propulsion.DorsalLouversOpen;
+        if (propulsion.LimpHomeActive) { power.Mode = "LIMP HOME"; power.ModeLevel = GlassLevel.Warning; }
+        else if (propulsion.BoostActive) { power.Mode = "BOOST"; power.ModeLevel = GlassLevel.Caution; }
+        else if (propulsion.EvActive) { power.Mode = "ELECTRIC"; power.ModeLevel = GlassLevel.Normal; }
+        else { power.Mode = power.Battery < -25f ? "CHARGING" : "HYBRID"; power.ModeLevel = GlassLevel.Normal; }
 
-        RectTransform content = centerShell.Content;
-        float cw = centerShell.Layout.Content.W;
-        float ch = centerShell.Layout.Content.H;
-        float gap = 10f;
-        float leftW = Mathf.Floor(cw * 0.44f);
-        float rightW = cw - leftW - gap;
-
-        // Left Card: Mode Pill + AnimatedArcGauge Tilt Dial + OSTR RPM Ribbon
-        AvFrame leftCard = MakeCard(content, "OstrCard", 0f, 0f, leftW, ch);
-        modePillBg = AircraftCockpitUiKit.MakePill(leftCard.rectTransform, "ModePill", 10f, 8f, leftW - 20f, 32f, palette.Primary, out modePillText, "AUTO · HOVER", OledGlass, textPad: 4f);
-
-        float arcSize = Mathf.Min(leftW - 36f, ch - 118f);
-        float arcX = (leftW - arcSize) * 0.5f;
-        float arcY = 46f;
-        tiltArc = AnimatedArcGauge.Create(leftCard.rectTransform, "TiltArc", in palette);
-        tiltArc.StartAngleDeg = 210f;
-        tiltArc.SweepAngleDeg = -240f;
-        tiltArc.Thickness = 11f;
-        tiltArc.WarningStart01 = 0.78f;
-        tiltArc.DangerStart01 = 1.01f;
-        tiltArc.FillColor = palette.Primary;
-        AvLay.Place(tiltArc.rectTransform, arcX, arcY, arcSize, arcSize);
-        tiltArc.Snap(1f);
-
-        tiltValueText = AircraftCockpitUiKit.MakeLabel(leftCard.rectTransform, "TiltDegVal", AvTextRole.Display, "90°", HeroInk, TextAlignmentOptions.Center);
-        AvText.Size(tiltValueText, 28f);
-        AvText.Fit(tiltValueText, false);
-        AvLay.Place(tiltValueText.rectTransform, arcX + 10f, arcY + arcSize * 0.26f, arcSize - 20f, 48f);
-        TextMeshProUGUI tiltCap = AircraftCockpitUiKit.MakeLabel(leftCard.rectTransform, "TiltCap", AvTextRole.Micro, "NACELLE TILT", palette.Primary, TextAlignmentOptions.Center);
-        AvLay.Place(tiltCap.rectTransform, 10f, arcY + arcSize - 20f, leftW - 20f, 16f);
-
-        float rpmY = ch - 52f;
-        TextMeshProUGUI rpmLbl = AircraftCockpitUiKit.MakeLabel(leftCard.rectTransform, "RpmLbl", AvTextRole.Micro, "OSTR RPM", palette.Dim);
-        AvLay.Place(rpmLbl.rectTransform, 10f, rpmY, 96f, 16f);
-        rpmPctText = AircraftCockpitUiKit.MakeLabel(leftCard.rectTransform, "RpmPct", AvTextRole.DataStrong, "100%", HeroInk, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(rpmPctText.rectTransform, leftW - 76f, rpmY, 66f, 16f);
-        rpmBar = AnimatedBarGauge.Create(leftCard.rectTransform, "RpmBar", in palette, thrustRibbon: false);
-        rpmBar.Segments = 10;
-        rpmBar.SegmentGap = 2f;
-        rpmBar.FillColor = palette.Primary;
-        rpmBar.WarningStart01 = 0.92f;
-        rpmBar.DangerStart01 = 1.05f;
-        AvLay.Place(rpmBar.rectTransform, 10f, rpmY + 20f, leftW - 20f, 20f);
-        rpmBar.Snap(1f);
-
-        // Right Card: Bold 2x3 High-Contrast Aviation Telemetry Matrix + Compact 3-Chip Status Footer
-        AvFrame rightCard = MakeCard(content, "FltCard", leftW + gap, 0f, rightW, ch);
-        float pad = 8f;
-        float colGap = 8f;
-        float rowGap = 7f;
-        float chipH = 30f;
-        float chipY = ch - pad - chipH;
-        float cellW = (rightW - pad * 2f - colGap) * 0.5f;
-        float gridH = chipY - pad - rowGap;
-        float cellH = (gridH - rowGap * 2f) / 3f;
-        float col1X = pad + cellW + colGap;
-        float row1Y = pad + cellH + rowGap;
-        float row2Y = pad + (cellH + rowGap) * 2f;
-
-        iasValText = MakeHeroTelemetryTile(rightCard.rectTransform, "IasCell", pad, pad, cellW, cellH, "IAS KT", "0", palette.Primary, 30f, HeroInk);
-        aglValText = MakeHeroTelemetryTile(rightCard.rectTransform, "AglCell", col1X, pad, cellW, cellH, "AGL M", "0", palette.Primary, 30f, HeroInk);
-        gLoadValText = MakeHeroTelemetryTile(rightCard.rectTransform, "GLoadCell", pad, row1Y, cellW, cellH, "G-LOAD", "1.0G", ShurikenGold, 28f, HeroInk);
-        ostrRpmTileText = MakeHeroTelemetryTile(rightCard.rectTransform, "RpmTileCell", col1X, row1Y, cellW, cellH, "OSTR RPM%", "100%", palette.Primary, 28f, palette.Primary);
-        driveModeTileText = MakeHeroTelemetryTile(rightCard.rectTransform, "DriveCell", pad, row2Y, cellW, cellH, "DRIVE MODE", "AUTO EV", ShurikenGold, 21f, palette.Primary);
-        phaseTileText = MakeHeroTelemetryTile(rightCard.rectTransform, "PhaseCell", col1X, row2Y, cellW, cellH, "PHASE", "HOVER", palette.Primary, 21f, ShurikenGold);
-
-        float chipGap = 6f;
-        float chipW = (rightW - pad * 2f - chipGap * 2f) / 3f;
-        gearValText = MakeStatusChip(rightCard.rectTransform, "GearChip", pad, chipY, chipW, chipH, "GEAR DOWN", HeroInk);
-        noeStatusText = MakeStatusChip(rightCard.rectTransform, "NoeChip", pad + chipW + chipGap, chipY, chipW, chipH, "NOE OFF", palette.Dim);
-        canopyStatusText = MakeStatusChip(rightCard.rectTransform, "CanopyChip", pad + (chipW + chipGap) * 2f, chipY, chipW, chipH, "CANOPY SEAL", palette.Ready);
-
-        AircraftCockpitUiKit.SetLayerRecursive(centerCanvas.gameObject, cockpitLayer);
-        centerCanvas.enabled = false;
+        if (propulsion.LimpHomeActive) d.Alert(GlassLevel.Warning, "GENERATOR OUT");
+        if (power.Charge < 0.18f) d.Alert(GlassLevel.Warning, "BATTERY");
+        else if (power.Charge < 0.35f) d.Alert(GlassLevel.Caution, "BATTERY LOW");
+        if (propulsion.FoldDeg > 1f) d.Alert(GlassLevel.Caution, "ROTORS FOLDED");
+        if (tilt.Hatch) d.Alert(GlassLevel.Caution, "HATCH OPEN");
+        d.Row("BATTERY", power.Charge * 100f, "%", 0, power.Charge < 0.18f ? GlassLevel.Warning : power.Charge < 0.35f ? GlassLevel.Caution : GlassLevel.None, power.Charge);
+        d.Row("GENERATOR", power.Generator, "KW");
+        d.Row("ROTOR TILT", tilt.Tilt, "DEG");
     }
 
-    private void BuildPortEvDisplay(in CockpitThemeSpec spec)
+    private void Arsenal(GlassData d, Rh68ArsenalPage page)
     {
-        portCanvas = AircraftCockpitUiKit.CreatePanelCanvas(portAnchor, "Rh68PortEvCanvas", SideW, SideH, 0.0042f, cockpitLayer, sortingOrder: 0);
-        if (portCanvas == null) return;
-        var rootRt = (RectTransform)portCanvas.transform;
-
-        portShell = AircraftCockpitUiKit.BuildScreenShell(
-            rootRt, "Rh68PortShell", SideW, SideH, in spec,
-            pageTitle: "HYBRID-EV POWER", callsign: "PWR", softkeys: PortKeys, railFraction: 0f);
-        portShell.Ground.Paint(OledGlass, palette.Frame);
-        portShell.SetHeaderStatus("205 KWH", AlertSeverity.Nominal);
-        portShell.SetSoftkey(0, PortKeys[0], active: true);
-
-        RectTransform content = portShell.Content;
-        float cw = portShell.Layout.Content.W;
-        float ch = portShell.Layout.Content.H;
-        float pad = 10f;
-
-        AvFrame mainCard = MakeCard(content, "EvMainCard", 0f, 0f, cw, ch - 78f);
-        float innerW = cw - pad * 2f;
-
-        drivePillBg = AircraftCockpitUiKit.MakePill(mainCard.rectTransform, "DrivePill", pad, 8f, innerW, 30f, palette.Ready, out drivePillText, "HYBRID GEN", OledGlass, textPad: 4f);
-
-        TextMeshProUGUI socLbl = AircraftCockpitUiKit.MakeLabel(mainCard.rectTransform, "SocLbl", AvTextRole.Micro, "HV BATTERY SOC / EV ENDURANCE", palette.Dim);
-        AvLay.Place(socLbl.rectTransform, pad, 44f, innerW * 0.62f, 16f);
-        socValText = AircraftCockpitUiKit.MakeLabel(mainCard.rectTransform, "SocVal", AvTextRole.DataStrong, "100% · 16.5M", palette.Ready, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(socValText.rectTransform, pad + innerW * 0.56f, 44f, innerW * 0.44f, 16f);
-
-        socBar = AnimatedBarGauge.Create(mainCard.rectTransform, "SocBar", in palette, thrustRibbon: false);
-        socBar.Segments = 12;
-        socBar.SegmentGap = 2f;
-        socBar.FillColor = palette.Ready;
-        socBar.WarningStart01 = 1.05f;
-        socBar.DangerStart01 = 1.05f;
-        AvLay.Place(socBar.rectTransform, pad, 64f, innerW, 22f);
-        socBar.Snap(1f);
-
-        TextMeshProUGUI tgLbl = AircraftCockpitUiKit.MakeLabel(mainCard.rectTransform, "TgLbl", AvTextRole.Micro, "TURBOGENERATOR (2200 KW)", palette.Dim);
-        AvLay.Place(tgLbl.rectTransform, pad, 94f, innerW * 0.62f, 16f);
-        tgValText = AircraftCockpitUiKit.MakeLabel(mainCard.rectTransform, "TgVal", AvTextRole.DataStrong, "0 KW", palette.Ink, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(tgValText.rectTransform, pad + innerW * 0.60f, 94f, innerW * 0.40f, 16f);
-
-        tgBar = AnimatedBarGauge.Create(mainCard.rectTransform, "TgBar", in palette, thrustRibbon: true);
-        tgBar.WarningStart01 = 0.78f;
-        tgBar.DangerStart01 = 0.94f;
-        AvLay.Place(tgBar.rectTransform, pad, 114f, innerW, 18f);
-        tgBar.Snap(0f);
-
-        // Bottom 4-cell Thermal / Acoustic / Louver / Bus Flow Strip
-        float botY = ch - 70f;
-        float gap = 6f;
-        float qW = (cw - gap * 3f) * 0.25f;
-        louverValText = MakeStatCell(content, "LouverCell", 0f, botY, qW, 70f, "LOUVERS", "SHUT");
-        irValText = MakeStatCell(content, "IrCell", (qW + gap), botY, qW, 70f, "IR SIG", "18%");
-        audValText = MakeStatCell(content, "AudCell", (qW + gap) * 2f, botY, qW, 70f, "ACOUSTIC", "38%");
-        batFlowValText = MakeStatCell(content, "FlowCell", (qW + gap) * 3f, botY, qW, 70f, "BAT BUS", "0 KW");
-
-        AircraftCockpitUiKit.SetLayerRecursive(portCanvas.gameObject, cockpitLayer);
-        portCanvas.enabled = false;
-    }
-
-    private void BuildStbdArsenalDisplay(in CockpitThemeSpec spec)
-    {
-        stbdCanvas = AircraftCockpitUiKit.CreatePanelCanvas(stbdAnchor, "Rh68StbdArsenalCanvas", SideW, SideH, 0.0042f, cockpitLayer, sortingOrder: 0);
-        if (stbdCanvas == null) return;
-        var rootRt = (RectTransform)stbdCanvas.transform;
-
-        stbdShell = AircraftCockpitUiKit.BuildScreenShell(
-            rootRt, "Rh68StbdShell", SideW, SideH, in spec,
-            pageTitle: "SHURIKEN ARSENAL", callsign: "TAC", softkeys: StbdKeys, railFraction: 0f);
-        stbdShell.Ground.Paint(OledGlass, palette.Frame);
-        stbdShell.SetHeaderStatus("0.0055 M²", AlertSeverity.Nominal);
-        stbdShell.SetSoftkey(0, StbdKeys[0], active: true);
-
-        RectTransform content = stbdShell.Content;
-        float cw = stbdShell.Layout.Content.W;
-        float ch = stbdShell.Layout.Content.H;
-        float safeW = Mathf.Floor(cw * 0.675f);
-        RectTransform hdr = stbdShell.Header;
-        if (hdr != null)
-        {
-            float hdrH = stbdShell.Layout.Header.H;
-            Transform tagTf = hdr.Find("Tag");
-            if (tagTf != null) AvLay.Place((RectTransform)tagTf, 8f, 0f, 36f, hdrH);
-            Transform titleTf = hdr.Find("Title");
-            if (titleTf != null) AvLay.Place((RectTransform)titleTf, 46f, 0f, 158f, hdrH);
-            Transform dotTf = hdr.Find("StatusDot");
-            if (dotTf != null) AvLay.Place((RectTransform)dotTf, 208f, (hdrH - 8f) * 0.5f, 8f, 8f);
-            Transform busTf = hdr.Find("BusStatus");
-            if (busTf != null) AvLay.Place((RectTransform)busTf, 218f, 0f, safeW - 220f, hdrH);
-        }
-
-        float gap = 6f;
-        float rcsW = Mathf.Floor(safeW * 0.51f);
-        float ewW = safeW - rcsW - gap;
-
-        float topH = 72f;
-        AvFrame rcsCard = MakeCard(content, "RcsCard", 0f, 0f, rcsW, topH);
-        TextMeshProUGUI rcsLbl = AircraftCockpitUiKit.MakeLabel(rcsCard.rectTransform, "RcsLbl", AvTextRole.Micro, "LIVE RCS (M²)", palette.Primary);
-        AvText.Fit(rcsLbl, false);
-        AvLay.Place(rcsLbl.rectTransform, 7f, 4f, rcsW - 14f, 14f);
-        rcsValText = AircraftCockpitUiKit.MakeLabel(rcsCard.rectTransform, "RcsVal", AvTextRole.Display, "0.0055", HeroInk);
-        AvText.Size(rcsValText, 19f);
-        AvText.Fit(rcsValText, false);
-        AvLay.Place(rcsValText.rectTransform, 7f, 19f, 72f, 24f);
-        emconTagText = AircraftCockpitUiKit.MakeLabel(rcsCard.rectTransform, "EmconTag", AvTextRole.Micro, "PASSIVE LO", ShurikenGold, TextAlignmentOptions.MidlineRight);
-        AvText.Fit(emconTagText, false);
-        AvLay.Place(emconTagText.rectTransform, 80f, 22f, rcsW - 86f, 18f);
-        rcsBar = AnimatedBarGauge.Create(rcsCard.rectTransform, "RcsBar", in palette, thrustRibbon: false);
-        rcsBar.Segments = 8;
-        rcsBar.SegmentGap = 2f;
-        rcsBar.WarningStart01 = 0.25f;
-        rcsBar.DangerStart01 = 0.65f;
-        AvLay.Place(rcsBar.rectTransform, 7f, 48f, rcsW - 14f, 16f);
-        rcsBar.Snap(0.08f);
-
-        AvFrame ewCard = MakeCard(content, "EwCard", rcsW + gap, 0f, ewW, topH);
-        TextMeshProUGUI dircmLbl = AircraftCockpitUiKit.MakeLabel(ewCard.rectTransform, "DircmLbl", AvTextRole.Micro, "QCL DIRCM // CCA", ShurikenGold);
-        AvText.Fit(dircmLbl, false);
-        AvLay.Place(dircmLbl.rectTransform, 7f, 4f, ewW - 14f, 14f);
-        dircmValText = AircraftCockpitUiKit.MakeLabel(ewCard.rectTransform, "DircmVal", AvTextRole.DataStrong, "ARM 100% (0)", palette.Ready);
-        AvText.Size(dircmValText, 15f);
-        AvText.Fit(dircmValText, false);
-        AvLay.Place(dircmValText.rectTransform, 7f, 21f, ewW - 14f, 22f);
-        ccaValText = AircraftCockpitUiKit.MakeLabel(ewCard.rectTransform, "CcaVal", AvTextRole.DataSmall, "CCA STANDBY", palette.Dim);
-        AvText.Fit(ccaValText, false);
-        AvLay.Place(ccaValText.rectTransform, 7f, 46f, ewW - 14f, 20f);
-
-        float midY = topH + gap;
-        float midH = 72f;
-        AvFrame bayCard = MakeCard(content, "ZoneCard", 0f, midY, safeW, midH);
-        TextMeshProUGUI bayHdr = AircraftCockpitUiKit.MakeLabel(bayCard.rectTransform, "ZoneHdr", AvTextRole.Micro, "5-ZONE SHURIKEN ARSENAL & STUB WINGS", palette.Primary);
-        AvText.Fit(bayHdr, false);
-        AvLay.Place(bayHdr.rectTransform, 7f, 4f, safeW - 14f, 14f);
-
-        string[] zoneTags = { "FLK", "BLY", "VLS", "GUN", "STB" };
-        float zPad = 6f;
-        float zGap = 4f;
-        float zW = (safeW - zPad * 2f - zGap * 4f) / 5f;
-        for (int i = 0; i < 5; i++)
-        {
-            float zx = zPad + i * (zW + zGap);
-            AvFrame cell = AvFrame.Add(bayCard.rectTransform, "Zone_" + zoneTags[i], default);
-            cell.TacticalCut = 3f;
-            cell.Stroke = 1.1f;
-            cell.Paint(OledGlass, palette.Hairline);
-            AvLay.Place(cell.rectTransform, zx, 20f, zW, 46f);
-
-            TextMeshProUGUI zt = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Tag", AvTextRole.Micro, zoneTags[i], HeroInk, TextAlignmentOptions.Center);
-            AvText.Fit(zt, false);
-            AvLay.Place(zt.rectTransform, 2f, 3f, zW - 4f, 14f);
-
-            zoneStates[i] = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "State", AvTextRole.DataStrong, i == 4 ? "CLN" : "SEAL", palette.Ready, TextAlignmentOptions.Center);
-            AvText.Size(zoneStates[i], 13.5f);
-            AvText.Fit(zoneStates[i], false);
-            AvLay.Place(zoneStates[i].rectTransform, 2f, 18f, zW - 4f, 18f);
-
-            Image bar = AvLay.Solid(cell.rectTransform, "Bar", palette.Ready);
-            AvLay.Place(bar.rectTransform, 4f, 38f, zW - 8f, 4f);
-            zoneBars[i] = bar;
-        }
-
-        float botY = midY + midH + gap;
-        float botH = Mathf.Min(56f, Mathf.Max(42f, ch - botY - 18f));
-        float gunW = Mathf.Floor(safeW * 0.56f);
-        float ordW = safeW - gunW - gap;
-        gunAmmoText = MakeStatCell(content, "GunCell", 0f, botY, gunW, botH, "CHIN CANNON", "30MM · 360");
-        AvText.Size(gunAmmoText, 16f);
-        AvText.Fit(gunAmmoText, false);
-        totalOrdText = MakeStatCell(content, "OrdCell", gunW + gap, botY, ordW, botH, "ORDNANCE", "0 RDS");
-        AvText.Size(totalOrdText, 16f);
-        AvText.Fit(totalOrdText, false);
-
-        AircraftCockpitUiKit.SetLayerRecursive(stbdCanvas.gameObject, cockpitLayer);
-        stbdCanvas.enabled = false;
-    }
-
-    private AvFrame MakeCard(RectTransform parent, string name, float x, float y, float w, float h)
-    {
-        AvFrame card = AvFrame.Add(parent, name, default);
-        card.TacticalCut = 5f;
-        card.Stroke = 1.2f;
-        card.Paint(palette.Surface, palette.Hairline.WithAlpha(0.75f));
-        AvLay.Place(card.rectTransform, x, y, w, h);
-        return card;
-    }
-
-    private TextMeshProUGUI MakeHeroTelemetryTile(
-        RectTransform parent, string name, float x, float y, float w, float h,
-        string title, string initial, Color accent, float valueFontSize, Color initialValueColor)
-    {
-        AvFrame tile = AvFrame.Add(parent, name, default);
-        tile.TacticalCut = 5f;
-        tile.Stroke = 1.4f;
-        tile.SetLeftBar(3.5f, accent);
-        tile.SetTopSpecular(accent.WithAlpha(0.32f));
-        tile.Paint(OledGlass, accent.WithAlpha(0.45f));
-        AvLay.Place(tile.rectTransform, x, y, w, h);
-
-        TextMeshProUGUI lbl = AircraftCockpitUiKit.MakeLabel(tile.rectTransform, "Lbl", AvTextRole.Label, title, accent);
-        AvText.Size(lbl, 13.5f);
-        AvText.Fit(lbl, false);
-        AvLay.Place(lbl.rectTransform, 10f, 5f, w - 16f, 18f);
-
-        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(tile.rectTransform, "Val", AvTextRole.Display, initial, initialValueColor, TextAlignmentOptions.MidlineLeft);
-        AvText.Size(val, valueFontSize);
-        AvText.Fit(val, false);
-        AvLay.Place(val.rectTransform, 10f, 24f, w - 16f, Mathf.Max(26f, h - 28f));
-        return val;
-    }
-
-    private TextMeshProUGUI MakeStatusChip(RectTransform parent, string name, float x, float y, float w, float h, string initial, Color color)
-    {
-        AvFrame chip = AvFrame.Add(parent, name, default);
-        chip.TacticalCut = 3f;
-        chip.Stroke = 1f;
-        chip.Paint(OledGlass, palette.Hairline.WithAlpha(0.70f));
-        AvLay.Place(chip.rectTransform, x, y, w, h);
-
-        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(chip.rectTransform, "Val", AvTextRole.DataStrong, initial, color, TextAlignmentOptions.Center);
-        AvText.Size(val, 13.5f);
-        AvText.Fit(val, false);
-        AvLay.Place(val.rectTransform, 4f, 2f, w - 8f, h - 4f);
-        return val;
-    }
-
-    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial) =>
-        AircraftCockpitUiKit.MakeStatCell(
-            parent, name, x, y, w, h, title, initial,
-            OledGlass, palette.Hairline.WithAlpha(0.65f), palette.Dim, palette.Ink,
-            padX: 6f, stretchValue: true);
-
-    private void SetCanvasesVisible(bool showCenter, bool showSides)
-    {
-        if (centerCanvas != null && centerCanvas.enabled != showCenter) centerCanvas.enabled = showCenter;
-        if (portCanvas != null && portCanvas.enabled != showSides) portCanvas.enabled = showSides;
-        if (stbdCanvas != null && stbdCanvas.enabled != showSides) stbdCanvas.enabled = showSides;
-    }
-
-    private void LateUpdate()
-    {
-        if (aircraft == null || !GameManager.IsLocalAircraft(aircraft))
-        {
-            if (uiBuilt) SetCanvasesVisible(false, false);
-            wasPowered = false;
-            return;
-        }
-        if (!uiBuilt)
-        {
-            if (Application.isBatchMode || GameManager.IsHeadless) return;
-            BuildAllDisplays();
-        }
-        bool visible = visibilityProbe != null && visibilityProbe.enabled && visibilityProbe.gameObject.activeInHierarchy;
-        bool powered = aircraft != null && cockpitPart != null && !aircraft.disabled && aircraft.Ignition && !cockpitPart.IsDetached();
-        if (!visible || !powered)
-        {
-            SetCanvasesVisible(false, false);
-            wasPowered = false;
-            return;
-        }
-
-        bool booting = bootSequence != null && bootSequence.IsBooting;
-        SetCanvasesVisible(!booting, true);
-
-        float dt = Time.deltaTime;
-        centerShell?.StepAmbient(dt);
-        portShell?.StepAmbient(dt);
-        stbdShell?.StepAmbient(dt);
-
-        if (propulsion != null)
-        {
-            if (tiltArc != null) tiltArc.Step(Mathf.Clamp01(propulsion.TiltDeg / 90f), dt);
-            if (rpmBar != null) rpmBar.Step(Mathf.Clamp01(propulsion.RotorRpmRatio), dt);
-            if (socBar != null) socBar.Step(Mathf.Clamp01(propulsion.BatterySoc), dt);
-            if (tgBar != null) tgBar.Step(Mathf.Clamp01(propulsion.CurrentTgPowerKw / Rh68HybridPowertrainState.TgMaxKw), dt);
-        }
-        if (stealth != null && rcsBar != null)
-            rcsBar.Step(Mathf.Clamp01((stealth.LiveRcs - Rh68StealthSuiteState.RcsCleanCruise) / 0.060f), dt);
-
-        if (wasPowered && Time.unscaledTime < nextTextUpdate) return;
-        nextTextUpdate = Time.unscaledTime + 0.10f;
-        wasPowered = true;
-
-        RefreshCenterText(booting);
-        RefreshPortText(booting);
-        RefreshStbdText(booting);
-    }
-
-    private void RefreshCenterText(bool booting)
-    {
-        if (centerShell == null || booting) return;
-        int foldPct = 0;
-        if (propulsion != null)
-        {
-            bool trans = propulsion.Phase == Rh68TiltPhase.TiltTransition;
-            bool fold = propulsion.Phase == Rh68TiltPhase.DeckFolded || propulsion.FoldDeg > 1f;
-            Color pillCol = fold ? ShurikenGold : (trans ? ShurikenGold : palette.Primary);
-            if (modePillBg != null) modePillBg.color = pillCol;
-            string phaseTxt = Rh68Propulsion.PhaseLabel(propulsion.Phase);
-            AvBind.Text(modePillText, Rh68Propulsion.FlightModeLabel(propulsion.RequestMode) + " · " + phaseTxt);
-
-            int tiltDeg = Mathf.RoundToInt(propulsion.TiltDeg);
-            int rpmPct = Mathf.RoundToInt(propulsion.RotorRpmRatio * 100f);
-            foldPct = Mathf.RoundToInt(propulsion.FoldDeg * (100f / 90f));
-            AvBind.Text(tiltValueText, tiltDeg + "°");
-            AvBind.Text(rpmPctText, rpmPct + "%");
-            AvBind.Text(ostrRpmTileText, rpmPct + "%");
-            if (ostrRpmTileText != null)
-                ostrRpmTileText.color = rpmPct >= 95 ? ShurikenGold : (propulsion.EvActive ? palette.Primary : HeroInk);
-
-            string driveTxt;
-            Color driveCol;
-            if (propulsion.LimpHomeActive) { driveTxt = "LIMP EV"; driveCol = palette.Danger; }
-            else if (propulsion.BoostActive) { driveTxt = "BOOST"; driveCol = ShurikenGold; }
-            else if (propulsion.EvActive) { driveTxt = propulsion.RequestDriveMode == Rh68DriveMode.Auto ? "AUTO EV" : "EV SIL"; driveCol = palette.Primary; }
-            else if (propulsion.CurrentBatteryPowerKw < -25f) { driveTxt = "CHARGE"; driveCol = palette.Ready; }
-            else { driveTxt = propulsion.RequestDriveMode == Rh68DriveMode.Auto ? "AUTO HYB" : "HYBRID"; driveCol = palette.Ready; }
-            AvBind.Text(driveModeTileText, driveTxt);
-            if (driveModeTileText != null) driveModeTileText.color = driveCol;
-
-            AvBind.Text(phaseTileText, phaseTxt);
-            if (phaseTileText != null)
-                phaseTileText.color = fold || trans ? ShurikenGold : (propulsion.Phase == Rh68TiltPhase.VtolHover ? palette.Primary : palette.Ready);
-
-            centerShell.SetSoftkey(0, CenterKeys[0], propulsion.RequestMode == Rh68FlightRequestMode.Auto);
-            centerShell.SetSoftkey(1, CenterKeys[1], propulsion.RequestMode == Rh68FlightRequestMode.Hover);
-            centerShell.SetSoftkey(2, CenterKeys[2], propulsion.RequestMode == Rh68FlightRequestMode.Tilt || propulsion.RequestMode == Rh68FlightRequestMode.Airplane);
-            centerShell.SetSoftkey(3, CenterKeys[3], propulsion.RequestMode == Rh68FlightRequestMode.DeckFold);
-        }
-
-        if (aircraft != null)
-        {
-            int iasKt = Mathf.RoundToInt(aircraft.speed * 1.94384f);
-            int aglM = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
-            float gLoad = aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null
-                ? Vector3.Dot(aircraft.pilots[0].GetAccel() + Vector3.up, aircraft.transform.up)
-                : aircraft.gForce;
-            AvBind.Text(iasValText, iasKt.ToString(CultureInfo.InvariantCulture));
-            AvBind.Text(aglValText, aglM.ToString(CultureInfo.InvariantCulture));
-            if (aglValText != null)
-                aglValText.color = aglM > 2 && aglM <= 35 ? ShurikenGold : HeroInk;
-            AvBind.Text(gLoadValText, gLoad.ToString("0.0", CultureInfo.InvariantCulture) + "G");
-            if (gLoadValText != null)
-                gLoadValText.color = Mathf.Abs(gLoad) >= 4.2f ? palette.Danger : (Mathf.Abs(gLoad) >= 3.0f ? ShurikenGold : HeroInk);
-
-            string gearTxt = aircraft.gearState switch
-            {
-                LandingGear.GearState.LockedExtended => "GEAR DN",
-                LandingGear.GearState.LockedRetracted => "GEAR UP",
-                LandingGear.GearState.Extending => "GEAR EXT",
-                LandingGear.GearState.Retracting => "GEAR RET",
-                _ => "GEAR ---"
-            };
-            bool gearMoving = aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting;
-            AvBind.Text(gearValText, gearTxt);
-            if (gearValText != null) gearValText.color = gearMoving ? ShurikenGold : (aircraft.gearState == LandingGear.GearState.LockedRetracted ? palette.Primary : HeroInk);
-
-            bool noe = stealth != null && stealth.TfrNoe;
-            AvBind.Text(noeStatusText, noe ? "NOE 30M" : "NOE OFF");
-            if (noeStatusText != null) noeStatusText.color = noe ? palette.Ready : palette.Dim;
-
-            bool hatchOpen = bays != null && bays.CockpitHatch01 > 0.05f;
-            if (foldPct > 0)
-            {
-                AvBind.Text(canopyStatusText, "FOLD " + foldPct + "%");
-                if (canopyStatusText != null) canopyStatusText.color = ShurikenGold;
-            }
-            else
-            {
-                AvBind.Text(canopyStatusText, hatchOpen ? "HATCH OPEN" : "SEALED");
-                if (canopyStatusText != null) canopyStatusText.color = hatchOpen ? ShurikenGold : palette.Ready;
-            }
-
-            centerShell.SetAnnunciators(gearMoving || hatchOpen, stealth != null && stealth.DircmLasing, false);
-        }
-    }
-
-    private void RefreshPortText(bool booting)
-    {
-        if (portShell == null || propulsion == null) return;
-        if (booting)
-        {
-            int pct = bootSequence != null ? Mathf.RoundToInt(bootSequence.BootProgress * 100f) : 0;
-            AvBind.Text(drivePillText, "HYBRID BUS INIT " + pct + "%");
-            return;
-        }
-
-        int soc = Mathf.Clamp(Mathf.RoundToInt(propulsion.BatterySoc * 100f), 0, 100);
-        int evTenths = Mathf.RoundToInt(propulsion.EstimatedEvMinutes * 10f);
-        int batKw = Mathf.RoundToInt(propulsion.CurrentBatteryPowerKw);
-        int tgKw = Mathf.RoundToInt(propulsion.CurrentTgPowerKw);
-        int irPct = Mathf.RoundToInt(propulsion.LiveIrScale * 100f);
-        int audPct = Mathf.RoundToInt(propulsion.LiveAudioScale * 100f);
-
-        Color pillCol;
-        string modeTag;
-        if (propulsion.LimpHomeActive) { pillCol = palette.Danger; modeTag = "EV LIMP HOME"; }
-        else if (propulsion.BoostActive) { pillCol = ShurikenGold; modeTag = "BOOST +600 KW"; }
-        else if (propulsion.EvActive) { pillCol = palette.Primary; modeTag = "EV SILENT SPRINT"; }
-        else if (batKw < -25) { pillCol = palette.Ready; modeTag = "HYBRID RECHARGE"; }
-        else { pillCol = palette.Ready; modeTag = "HYBRID TURBOGEN"; }
-
-        if (drivePillBg != null) drivePillBg.color = pillCol;
-        AvBind.Text(drivePillText, modeTag);
-        AvBind.Text(socValText, soc + "% · " + (evTenths / 10) + "." + (evTenths % 10) + "M");
-        if (socValText != null) socValText.color = soc < 18 ? palette.Danger : (soc < 35 ? ShurikenGold : palette.Ready);
-        if (socBar != null) socBar.FillColor = soc < 18 ? palette.Danger : (soc < 35 ? ShurikenGold : palette.Ready);
-
-        AvBind.Text(tgValText, tgKw + " KW");
-        AvBind.Text(louverValText, propulsion.DorsalLouversOpen ? "OPEN" : "SHUT");
-        if (louverValText != null) louverValText.color = propulsion.DorsalLouversOpen ? ShurikenGold : palette.Primary;
-
-        AvBind.Text(irValText, irPct + "%");
-        if (irValText != null) irValText.color = irPct <= 25 ? palette.Primary : (irPct >= 80 ? ShurikenGold : palette.Ink);
-
-        AvBind.Text(audValText, audPct + "%");
-        AvBind.Text(batFlowValText, batKw >= 0 ? "+" + batKw : batKw.ToString(CultureInfo.InvariantCulture));
-
-        portShell.SetHeaderStatus(soc + "% SOC", propulsion.LimpHomeActive || soc < 18 ? AlertSeverity.Danger : (propulsion.BoostActive ? AlertSeverity.Caution : AlertSeverity.Nominal));
-        portShell.SetSoftkey(0, PortKeys[0], propulsion.RequestDriveMode == Rh68DriveMode.Auto);
-        portShell.SetSoftkey(1, PortKeys[1], propulsion.RequestDriveMode == Rh68DriveMode.Ev);
-        portShell.SetSoftkey(2, PortKeys[2], propulsion.RequestDriveMode == Rh68DriveMode.Hybrid);
-        portShell.SetSoftkey(3, PortKeys[3], propulsion.RequestDriveMode == Rh68DriveMode.Boost);
-    }
-
-    private void RefreshStbdText(bool booting)
-    {
-        if (stbdShell == null) return;
-        if (booting)
-        {
-            int pct = bootSequence != null ? Mathf.RoundToInt(bootSequence.BootProgress * 100f) : 0;
-            AvBind.Text(dircmValText, "BIT " + pct + "%");
-            return;
-        }
-
-        float liveRcs = stealth != null ? stealth.LiveRcs : Rh68StealthSuiteState.RcsCleanCruise;
-        Rh68EmconMode emc = stealth != null ? stealth.EmconMode : Rh68EmconMode.PassiveLo;
-        AvBind.Text(rcsValText, liveRcs.ToString("0.0000", CultureInfo.InvariantCulture));
-        if (rcsValText != null) rcsValText.color = liveRcs <= 0.008f ? palette.Primary : (liveRcs >= 0.030f ? ShurikenGold : palette.Ink);
-        AvBind.Text(emconTagText, Rh68StealthSystems.EmconLabel(emc));
-        stbdShell.SetHeaderStatus(liveRcs.ToString("0.0000", CultureInfo.InvariantCulture) + " M²",
-            stealth != null && stealth.DircmLasing ? AlertSeverity.Danger : (liveRcs > 0.015f ? AlertSeverity.Caution : AlertSeverity.Nominal));
-
         if (stealth != null)
         {
-            int pct = Mathf.RoundToInt(stealth.DircmCharge * 100f);
-            string dTxt = stealth.DircmLasing ? "LASING! (" + stealth.IrMissilesDefeated + ")"
-                : (stealth.DircmOverheated ? "COOLING" : "ARM " + pct + "% (" + stealth.IrMissilesDefeated + ")");
-            AvBind.Text(dircmValText, dTxt);
-            if (dircmValText != null) dircmValText.color = stealth.DircmLasing || stealth.DircmOverheated ? palette.Danger : palette.Ready;
-
-            string cTxt = stealth.CcaLink
-                ? "CCA " + stealth.CcaLinkedDrones + " LNK / " + stealth.CcaReadyDrones + " RDY"
-                : "CCA MESH STBY";
-            AvBind.Text(ccaValText, cTxt);
-            if (ccaValText != null) ccaValText.color = stealth.CcaLink ? palette.Primary : palette.Dim;
+            page.RadarSize = stealth.LiveRcs;
+            page.Emission = GlassNames.Kept(Rh68StealthSystems.EmconLabel(stealth.EmconMode));
+            page.Jammer = stealth.DircmCharge;
+            page.JammerState = stealth.DircmLasing ? "FIRING" : stealth.DircmOverheated ? "COOLING" : "READY";
+            page.JammerLevel = stealth.DircmLasing || stealth.DircmOverheated ? GlassLevel.Caution : GlassLevel.Normal;
+            page.Broken = stealth.IrMissilesDefeated;
+            page.Drones = stealth.CcaLink ? stealth.CcaLinkedDrones : -1;
+            page.DronesReady = stealth.CcaReadyDrones;
         }
-
-        bool flk = bays != null && bays.FlankOpen;
-        bool bly = bays != null && bays.BellyOpen;
-        bool vls = bays != null && bays.NoseVlsOpen;
-        bool gun = bays != null && bays.ChinGunOut;
-        int stubs = bays != null ? bays.ActiveStubStoreCount : 0;
-
-        SetZoneCell(0, flk ? "OPEN" : "SEAL", flk ? ShurikenGold : palette.Ready);
-        SetZoneCell(1, bly ? "OPEN" : "SEAL", bly ? ShurikenGold : palette.Ready);
-        SetZoneCell(2, vls ? "OPEN" : "SEAL", vls ? ShurikenGold : palette.Ready);
-        SetZoneCell(3, gun ? "OUT" : "STOW", gun ? ShurikenGold : palette.Ready);
-        SetZoneCell(4, stubs > 0 ? stubs + " ARM" : "CLN", stubs > 0 ? ShurikenGold : palette.Primary);
-
-        string gunTag = "NO GUN";
-        int ordTotal = 0;
-        if (aircraft != null && aircraft.weaponStations != null)
+        if (bays != null)
         {
-            for (int i = 0; i < aircraft.weaponStations.Count; i++)
-            {
-                WeaponStation ws = aircraft.weaponStations[i];
-                if (ws == null) continue;
-                if (ws.WeaponInfo != null && ws.WeaponInfo.gun)
-                    gunTag = (ws.WeaponInfo.shortName ?? "GUN") + " · " + ws.Ammo;
-                else
-                    ordTotal += ws.Ammo;
-            }
+            page.Open[0] = bays.FlankOpen;
+            page.Open[1] = bays.BellyOpen;
+            page.Open[2] = bays.NoseVlsOpen;
+            page.Open[3] = bays.ChinGunOut;
+            page.Stubs = bays.ActiveStubStoreCount;
         }
-        AvBind.Text(gunAmmoText, gunTag);
-        AvBind.Text(totalOrdText, ordTotal.ToString(CultureInfo.InvariantCulture) + " RDS");
-
-        stbdShell.SetSoftkey(0, StbdKeys[0], emc == Rh68EmconMode.PassiveLo);
-        stbdShell.SetSoftkey(1, StbdKeys[1], emc == Rh68EmconMode.ActiveAesa);
-        stbdShell.SetSoftkey(2, StbdKeys[2], emc == Rh68EmconMode.EmconSilent);
-        stbdShell.SetSoftkey(3, StbdKeys[3], bays != null && bays.AnyBayOpen);
-    }
-
-    private void SetZoneCell(int idx, string stateTxt, Color col)
-    {
-        if (idx < 0 || idx >= 5) return;
-        AvBind.Text(zoneStates[idx], stateTxt);
-        if (zoneStates[idx] != null) zoneStates[idx].color = col;
-        if (zoneBars[idx] != null) zoneBars[idx].color = col;
+        page.Rounds = -1;
+        for (int i = 0; aircraft.weaponStations != null && i < aircraft.weaponStations.Count; i++)
+        {
+            WeaponStation station = aircraft.weaponStations[i];
+            if (station != null && station.WeaponInfo != null && station.WeaponInfo.gun) page.Rounds = station.Ammo;
+        }
     }
 }
+
 
 internal static class Rh68StatusDisplay
 {

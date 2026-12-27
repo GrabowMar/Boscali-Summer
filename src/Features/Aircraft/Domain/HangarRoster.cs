@@ -46,6 +46,8 @@ internal static class HangarRoles
         ["BS_Palaglider"] = HangarRole.Support,
     };
 
+    public static IEnumerable<string> Keys => Known.Keys;
+
     // An aircraft added by a later game version is sorted by its figures until it is listed above.
     public static HangarRole Of(string key, float topKmh, float g, float maxKg, bool vertical)
     {
