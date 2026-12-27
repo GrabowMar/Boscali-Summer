@@ -58,9 +58,57 @@ internal static class PalagliderMotion
     // Which way the hand points, thumb inwards: away from the shoulder, so the palm looks down in the lap and forward up high.
     internal static Vector3 Fingers(Vector3 shoulder, Vector3 fist) => new Vector3(0f, fist.y - shoulder.y + .33f, fist.z - shoulder.z).normalized;
 
-    internal static Vector3 Wrist(Vector3 fist, Vector3 fingers) => fist - fingers * .108f - new Vector3(0f, -fingers.z, fingers.y) * .007f;
+    // From the wrist to the middle of the fist: along the fingers and out of the palm. The glove closes round a grip of 28 mm.
+    internal const float PalmAlong = .071f, PalmOut = .030f;
 
-    internal static Vector3 ElbowPole(bool right) => new Vector3(right ? 1f : -1f, -.45f, -.5f);
+    internal static Vector3 Wrist(Vector3 fist, Vector3 fingers) => fist - fingers * PalmAlong - new Vector3(0f, -fingers.z, fingers.y) * PalmOut;
+
+    // The elbows stay outside the swan-neck arms: out to the side over the lap, lower with the hands at the brakes.
+    private static readonly Vector3 ElbowLap = new Vector3(1f, -.05f, -.12f), ElbowUp = new Vector3(1f, -1.2f, -.2f);
+
+    internal static Vector3 ElbowPole(bool right, float reach)
+    {
+        Vector3 pole = Vector3.Lerp(ElbowLap, ElbowUp, Mathf.SmoothStep(0f, 1f, reach));
+        return new Vector3(right ? pole.x : -pole.x, pole.y, pole.z);
+    }
+
+    // The flight computer, strapped to the left thigh: it moves with the leg, on a cushion that tips it to the eye. face: out of its glass.
+    private const float OnThigh = .64f, Lift = .134f, TipBack = .15838f, TipIn = .05241f; // the last two: tangents of 9 and 3 degrees
+
+    internal static Vector3 Instrument(Vector3 hip, Vector3 knee, out Vector3 face)
+    {
+        Vector3 way = (knee - hip).normalized, up = Vector3.Cross(way, Vector3.Cross(Vector3.up, way)).normalized;
+        face = (up - way * TipBack + new Vector3(TipIn, 0f, 0f)).normalized;
+        return hip + (knee - hip) * OnThigh + up * Lift;
+    }
+
+    // Where the throttle cable reaches the frame, and its bends on the way there from the lower end of the grip: outside the forearm,
+    // round behind the elbow. grip: the axis of the hand, thumb end up; fingers as above.
+    internal static readonly Vector3 CableEnd = new Vector3(.212f, -.43f, -.4275f);
+
+    internal static void Cable(Vector3[] bends, Vector3 fist, Vector3 fingers, Vector3 grip, Vector3 wrist, Vector3 elbow)
+    {
+        Vector3 way = (elbow - wrist).normalized, away = new Vector3(1f, -.75f, -.1f);
+        away = (away - way * Vector3.Dot(away, way)).normalized;
+        bends[0] = fist - grip * .060f;
+        bends[1] = bends[0] - grip * .045f - fingers * .040f;
+        bends[2] = wrist + (elbow - wrist) * .50f + away * .080f;
+        bends[3] = elbow + away * .072f + way * .045f;
+        bends[4] = CableEnd + new Vector3(.085f, -.030f, .120f);
+        bends[5] = CableEnd + new Vector3(.030f, -.022f, .030f);
+        bends[6] = CableEnd;
+    }
+
+    // A place on the smooth line through some points (Catmull and Rom's), t from 0 to 1.
+    internal static Vector3 Spline(Vector3[] p, float t)
+    {
+        int last = p.Length - 1;
+        float s = Mathf.Clamp(t * last, 0f, last - 1e-5f);
+        int j = (int)s;
+        s -= j;
+        Vector3 a = p[Mathf.Max(j - 1, 0)], b = p[j], c = p[j + 1], d = p[Mathf.Min(j + 2, last)];
+        return (b * 2f + (c - a) * s + (a * 2f - b * 5f + c * 4f - d) * (s * s) + (b * 3f - a - c * 3f + d) * (s * s * s)) * .5f;
+    }
 
     // Legs off the pegs: thigh level, shin hanging a little forward and swinging about the knee. Ankle against the hip.
     internal static Vector3 LooseAnkle(bool right, float thigh, float shin, float swingAhead, float swingRight, out Vector3 toe)

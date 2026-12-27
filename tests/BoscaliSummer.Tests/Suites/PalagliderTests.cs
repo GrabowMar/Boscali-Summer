@@ -230,8 +230,8 @@ internal static class PalagliderTests
     }
 
     // The seated pilot, metres from the point between the hang points (kit: build.py's marked points and the body's rest pose).
-    private static readonly Vector3 Pelvis = new Vector3(0f, -.66f, -.03f), PegAnkle = new Vector3(.149f, -1.05f, .684f);
-    private const float Arm = .245f + .210f, Leg = .403f + .436f;
+    private static readonly Vector3 Pelvis = new Vector3(0f, -.66f, -.03f), PegAnkle = new Vector3(.1639f, -1.043f, .684f);
+    private const float UpperArm = .300f, Forearm = .262f, Arm = UpperArm + Forearm, Leg = .403f + .436f;
 
     private static void RunMotion()
     {
@@ -255,12 +255,59 @@ internal static class PalagliderTests
                     foreach (float pull in new[] { 0f, .5f, 1f })
                     {
                         Vector3 lean = PalagliderMotion.Turn(Vector3.up, PalagliderMotion.Recline * Mathf.Deg2Rad, 0f);
-                        Vector3 shoulder = Pelvis + lean * .501f + new Vector3(right ? .156f : -.156f, 0f, 0f);
+                        Vector3 shoulder = Pelvis + lean * .501f + new Vector3(right ? .178f : -.178f, 0f, 0f);
                         Vector3 fist = PalagliderMotion.Fist(right, reach, pull), wrist = PalagliderMotion.Wrist(fist, PalagliderMotion.Fingers(shoulder, fist));
                         float stretch = Vector3.Distance(shoulder, wrist), along = Mathf.Clamp(Vector3.Dot(wrist - Pelvis, lean), 0f, .55f);
                         TestRunner.Assert(stretch > .15f && stretch < Arm * .985f, $"right {right}, reach {reach}, pull {pull}: arm {stretch}");
                         TestRunner.Assert(Vector3.Distance(wrist, Pelvis + lean * along) > .2f, $"right {right}, reach {reach}, pull {pull}: wrist in the body");
                     }
+        });
+
+        TestRunner.Run("The elbows stay outside the swan-neck arms, with the hands on the lap, up and pulled", () =>
+        {
+            foreach (bool right in new[] { false, true })
+                foreach ((float reach, float pull) in new[] { (0f, 0f), (1f, 0f), (1f, 1f) })
+                {
+                    float side = right ? 1f : -1f;
+                    Vector3 shoulder = new Vector3(.178f * side, -.176f, -.161f), fist = PalagliderMotion.Fist(right, reach, pull);
+                    Vector3 wrist = PalagliderMotion.Wrist(fist, PalagliderMotion.Fingers(shoulder, fist));
+                    Vector3 elbow = Hx42CouchMath.Elbow(shoulder, wrist, UpperArm, Forearm, PalagliderMotion.ElbowPole(right, reach), out _);
+                    TestRunner.Assert(elbow.x * side > .32f, $"right {right}, reach {reach}, pull {pull}: elbow at {elbow.x}");
+                }
+        });
+
+        TestRunner.Run("The throttle cable starts at the hand, ends at the frame and stays outside the elbow", () =>
+        {
+            var bends = new Vector3[7];
+            Vector3 fist = new Vector3(.165f, -.545f, .185f), wrist = new Vector3(.165f, -.507f, .118f), elbow = new Vector3(.348f, -.379f, -.019f);
+            PalagliderMotion.Cable(bends, fist, Vector3.forward, new Vector3(-1f, 0f, 0f), wrist, elbow);
+            TestRunner.AssertNear(0f, (PalagliderMotion.Spline(bends, 0f) - (fist + new Vector3(.06f, 0f, 0f))).magnitude, 1e-4f, "at the grip");
+            TestRunner.AssertNear(0f, (PalagliderMotion.Spline(bends, 1f) - PalagliderMotion.CableEnd).magnitude, 1e-3f, "at the clip");
+            for (int i = 0; i <= 40; i++)
+            {
+                Vector3 at = PalagliderMotion.Spline(bends, i / 40f), arm = elbow - wrist;
+                float along = Mathf.Clamp(Vector3.Dot(at - wrist, arm) / arm.sqrMagnitude, .2f, 1f);
+                TestRunner.Assert(Vector3.Distance(at, wrist + arm * along) > .048f, $"{i / 40f:0.00} of the way: {Vector3.Distance(at, wrist + arm * along)} from the forearm");
+            }
+        });
+
+        TestRunner.Run("The flight computer lies on the thigh and looks at the pilot's eye", () =>
+        {
+            Vector3 hip = new Vector3(-.092f, -.676f, -.026f), eye = new Vector3(0f, .072f, -.051f);
+            foreach (Vector3 knee in new[] { new Vector3(-.174f, -.701f, .368f), new Vector3(-.149f, -.751f, .366f) })
+            {
+                Vector3 at = PalagliderMotion.Instrument(hip, knee, out Vector3 face);
+                TestRunner.Assert(Vector3.Angle(face, eye - at) < 32f, $"seen from {Vector3.Angle(face, eye - at)} degrees off");
+                TestRunner.Assert(Vector3.Distance(eye, at) < .80f && at.y > knee.y, $"{Vector3.Distance(eye, at)} m from the eye");
+            }
+        });
+
+        TestRunner.Run("Two liveries: a known name decides, then the pilot's side, and anything unknown is BDF", () =>
+        {
+            TestRunner.Assert(PalagliderDomain.Liveries.Length == 2, "two liveries");
+            TestRunner.Assert(PalagliderDomain.LiveryIndex("Primeva", "BDF") == 0 && PalagliderDomain.LiveryIndex("Boscali", "PALA") == 1, "the name comes first");
+            TestRunner.Assert(PalagliderDomain.LiveryIndex("Primeva", null) == 1 && PalagliderDomain.LiveryIndex("PALA", "White and blue") == 1, "PALA's pilot");
+            TestRunner.Assert(PalagliderDomain.LiveryIndex("Boscali", "White and blue") == 0 && PalagliderDomain.LiveryIndex(null, null) == 0, "everybody else");
         });
 
         TestRunner.Run("Boots reach the pegs with the knees bent, and hang in front of the seat", () =>

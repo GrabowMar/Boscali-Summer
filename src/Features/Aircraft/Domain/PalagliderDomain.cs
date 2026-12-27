@@ -12,6 +12,16 @@ internal static class PalagliderDomain
     internal const string UnitName = "Palaglider";
     internal const int PrefabHash = 0x42535047;
 
+    // Its two liveries. Without a name that is known the pilot's side decides, and whoever is neither flies BDF.
+    internal static readonly string[] Liveries = { "BDF", "PALA" };
+
+    internal static int LiveryIndex(string faction, string livery)
+    {
+        int named = livery == null ? -1 : System.Array.IndexOf(Liveries, livery);
+        if (named >= 0) return named;
+        return faction != null && (faction.IndexOf("PALA", System.StringComparison.OrdinalIgnoreCase) >= 0 || faction.IndexOf("Primeva", System.StringComparison.OrdinalIgnoreCase) >= 0) ? 1 : 0;
+    }
+
     internal const float Mass = 140.5f, HangHeight = 1.32f, SpanM = 9.4f, HeightM = 8.54f, LengthM = 2.57f;
     internal const float TrimSpeed = 11.3f, FastSpeed = 14.8f, StallSpeed = 8f;
     internal const float FuelMass = 7.5f; // 10 litres, in Mass

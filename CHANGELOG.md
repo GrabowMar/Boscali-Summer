@@ -10,6 +10,14 @@
 - **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
 - **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
 
+### Palaglider
+
+- **Two liveries:** BDF in green splinter camouflage, PALA in stepped desert bands, on wing, harness, helmet, wingsuit and small canopy, each with its mark, its number
+  and its own pilot, whose hands close round brakes and throttle.
+- **The pilot sits in the harness** instead of in front of it, and the orange arms no longer run through the sleeves.
+- **Flight computer** on the thigh: height, climb, air speed, petrol and the minutes it lasts, with the boot of the other cockpits.
+- **Lights:** red, green and a flashing strobe on the hoop, a red light on the helmet. They answer to the lights key.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.
