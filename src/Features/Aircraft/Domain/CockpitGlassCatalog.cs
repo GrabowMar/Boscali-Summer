@@ -14,6 +14,7 @@ internal static class CockpitGlassCatalog
         Kr37Glass.Spec,
         MegaplaneGlass.Spec,
         NightjarGlass.Spec,
+        Rh68Glass.Spec,
         Sb91Glass.Spec,
         SkylarkGlass.Spec,
         Sv78Glass.Spec,

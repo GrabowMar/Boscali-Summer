@@ -73,8 +73,9 @@ internal sealed class CockpitGlass : MonoBehaviour
         glass.panes = new Transform[found.Screens.Length];
         for (int i = 0; i < found.Screens.Length; i++)
         {
-            if (nodes.TryGetValue(found.Screens[i].Node, out Transform pane) && pane != null) glass.panes[i] = pane;
-            else Plugin.Logger?.LogWarning("[Displays] " + found.Designation + " has no screen " + found.Screens[i].Node);
+            foreach (string name in found.Screens[i].Node.Split('|'))
+                if (glass.panes[i] == null && nodes.TryGetValue(name, out Transform pane) && pane != null) glass.panes[i] = pane;
+            if (glass.panes[i] == null) Plugin.Logger?.LogWarning("[Displays] " + found.Designation + " has no screen " + found.Screens[i].Node);
         }
         return glass;
     }
@@ -190,7 +191,7 @@ internal sealed class CockpitGlass : MonoBehaviour
                 continue;
             }
 
-            float t = clock.IsOperational ? GlassBoot.End : clock.Seconds - i * BootProfile.StaggerSeconds;
+            float t = clock.IsOperational ? GlassBoot.End : clock.Seconds - GlassBoot.Delay(i, screens.Length);
             // The last one starts later but all end together.
             if (moving) t = Mathf.Lerp(t, clock.Seconds, Mathf.InverseLerp(GlassBoot.End - 1f, GlassBoot.End, clock.Seconds));
             float page = GlassBoot.PageAlpha(t);
@@ -399,7 +400,9 @@ internal sealed class CockpitGlass : MonoBehaviour
             Missile m = known[i];
             if (m == null || m.disabled) continue;
             Vector3 at = aircraft.transform.InverseTransformPoint(m.transform.position);
-            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude);
+            Vector3 way = m.transform.position - aircraft.transform.position;
+            float closing = m.rb != null && aircraft.rb != null ? Vector3.Dot(aircraft.rb.linearVelocity - m.rb.linearVelocity, way.normalized) : 0f;
+            d.Threat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, at.magnitude, closing > 30f ? at.magnitude / closing : float.NaN);
         }
         if (d.ThreatCount > 0) d.Alert(GlassLevel.Warning, "MISSILE");
         if (d.Fuel < 0.07f) d.Alert(GlassLevel.Warning, "FUEL");
@@ -464,7 +467,8 @@ internal sealed class CockpitGlass : MonoBehaviour
 
     private void Stores(GlassData d)
     {
-        d.StoreCount = 0;
+        d.StoreCount = d.MarkCount = 0;
+        float half = Mathf.Max(1f, spec.Outline.HalfSize);
         List<WeaponStation> stations = aircraft.weaponStations;
         WeaponStation current = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation : null;
         for (int i = 0; stations != null && i < stations.Count && d.StoreCount < GlassData.MaxStores; i++)
@@ -472,7 +476,14 @@ internal sealed class CockpitGlass : MonoBehaviour
             WeaponStation station = stations[i];
             if (station == null || station.WeaponInfo == null) continue;
             CargoStationRead.ReadAmmo(station, out int count, out int full);
-            d.Stores[d.StoreCount++] = new GlassStore { Name = Capitals(station.WeaponInfo.shortName), Count = count, Full = full, Selected = station == current };
+            for (int k = 0; station.Weapons != null && k < station.Weapons.Count && d.MarkCount < GlassData.MaxMarks; k++)
+            {
+                Weapon weapon = station.Weapons[k];
+                if (weapon == null) continue;
+                Vector3 at = aircraft.transform.InverseTransformPoint(weapon.transform.position);
+                d.Marks[d.MarkCount++] = new GlassStorePlace { X = Mathf.Clamp(at.x / half, -1f, 1f), Y = Mathf.Clamp(at.z / half, -1f, 1f), Store = d.StoreCount };
+            }
+            d.Stores[d.StoreCount++] = new GlassStore { Name = GlassNames.Kept(station.WeaponInfo.shortName), Count = count, Full = full, Selected = station == current };
         }
         Countermeasure active = AircraftReadout.ActiveCountermeasure(aircraft);
         d.Countermeasure = null;
@@ -481,7 +492,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (active == null || manager == null) return;
         d.CountermeasureCount = active.ammo;
         if (manager.countermeasureStations != null && manager.activeIndex < manager.countermeasureStations.Count)
-            d.Countermeasure = Capitals(manager.countermeasureStations[manager.activeIndex].displayName);
+            d.Countermeasure = GlassNames.Kept(manager.countermeasureStations[manager.activeIndex].displayName);
     }
 
     private void Parts(GlassData d)
@@ -516,20 +527,11 @@ internal sealed class CockpitGlass : MonoBehaviour
     }
 
     private static readonly Dictionary<string, string> LostTexts = new Dictionary<string, string>(StringComparer.Ordinal);
-    private static readonly Dictionary<string, string> CapitalTexts = new Dictionary<string, string>(StringComparer.Ordinal);
 
     private static string LostText(string part)
     {
         if (!LostTexts.TryGetValue(part, out string text)) LostTexts[part] = text = part + " LOST";
         return text;
-    }
-
-    /// <summary>Capitals of the display font only; kept, because names come back twelve times a second.</summary>
-    private static string Capitals(string text)
-    {
-        if (string.IsNullOrEmpty(text)) return "STORE";
-        if (!CapitalTexts.TryGetValue(text, out string result)) CapitalTexts[text] = result = GlassNames.Clean(text);
-        return result;
     }
 
     private static string PartName(string node) => GlassNames.Part(node);

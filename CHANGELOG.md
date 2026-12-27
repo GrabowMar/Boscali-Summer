@@ -6,6 +6,14 @@
 
 - **CB-43 Petrel, a new aircraft under the old name:** a 72 m heavy with a fixed crescent wing and four engines in the wing roots, for three trades. **Bomber:** three bays with two racks each, so every bay carries twice what it did. **Airlifter:** a 15 m hold with a ramp takes up to 62 t of vehicles, pallets or paratroops while the forward bays stay armed. **Tanker:** its Skywell hands out 40 t of fuel instead of 8 t. It has a new flight deck for two with an overhead panel and three crew stations behind, room for 150 t of its own fuel, and one livery for each side. It needs the largest hangar and more runway than before. Wing sweep and afterburners are gone; water injection helps at full throttle.
 
+### Cockpit displays
+
+- **One standard for all cockpit displays:** flight, engine, stores and systems pages in the same frame with the same colours, larger letters, one alert line, and the
+  same boot in every aircraft: power, the mark of your side, the aircraft's outline, a self-test of its real systems. The KR-37, HX-42, Skylark, Nightjar, Groza and RH-68
+  have it; the others follow with their new cockpits.
+- **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
+- **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

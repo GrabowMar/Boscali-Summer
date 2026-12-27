@@ -46,12 +46,12 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
 
 - **Boot**, 4.45 s, the same everywhere: a line of light opens (0.4), the mark of the pilot's side (0.95), the outline line by line: top view on the first
   screen, side on the second, front on the third (1.1), the self-test with the aircraft's real systems (1.55), then the pages (0.45). One clock per cockpit,
-  each screen 0.09 s after the one before. It plays on a cold start, waits for the pilot to look, and plays when power comes back. It covers screens only,
+  each screen 0.09 s after the one before, the last no later than half a second. It plays on a cold start, waits for the pilot to look, and plays when power comes back. It covers screens only,
   never the controls or the HUD. An aircraft that appears in the air has its pages at once, and so has a player with reduced motion.
 - **Power loss**: the picture falls into a line and a point in 0.45 s; then dark glass. **A hit on the cockpit**: the picture blinks for 0.4 s. **Cockpit below
   35 %**: the last of three or more screens is lost. A lost part is an alert and a cross on `SYS`.
 - **Day and night**: brightness 100 % to 50 % with the sun.
-- **Cost**: letters and still parts 12 times a second, only horizon and boot each frame, no garbage, nothing at all while the player is not in that cockpit.
+- **Cost**: letters and still parts 12 times a second, three screens a frame at most, only horizon and boot each frame, nothing for a screen behind the viewer, no garbage, nothing at all while the player is not in that cockpit.
 
 ## An aircraft's part
 
@@ -61,6 +61,10 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
 2. While the prefab is built: `CockpitGlass.Install(aircraft, cockpitPart, nodes, "<json key>")`, after the screens have their place.
 3. A script on the aircraft that implements `ICockpitGlassFeed`: `Feed(GlassData d)` runs 12 times a second. `d.Row("WINGS", "FOLDED", GlassLevel.Caution)`,
    `d.Row("COOLING", 64f, "%", bar: .64f)`, `d.Alert(GlassLevel.Warning, "WINGS FOLDED")`, `d.Page<MyPage>().Value = ...`. Constant strings only.
+   A page that needs trouble and long values for its test overrides `Sample(int state)`. `CockpitGlass.Cut` is for displays that lose their current while the
+   ignition is on.
+   In the spec `"A|B"` takes the mesh B where the model has no A; `Chair = true` lays a screen out for a chair of its own at the given distance (second pilot,
+   crew with their back to the pilot); `Clear = 0.2f` leaves the upper fifth dark under captions of the game.
 4. A special page derives from `GlassPage`: `Code`, `Title`, `Draw(g, d, area)`, `Sample()` with values for the pictures. `DrawLive` is for lines that must follow
    every frame, without text. `Kr37Glass.cs` and `Kr37AvionicsDisplay` are the pattern.
 
