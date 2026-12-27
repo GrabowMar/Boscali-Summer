@@ -75,7 +75,7 @@ internal sealed class CloudVolumeUniforms
 {
     private BakedTape boundsTape;
     private int boundsCell;
-    private float boundsExpiry, boundsBottomCache, boundsTopCache, lowTopCache;
+    private float boundsExpiry, boundsBottomCache, boundsTopCache, lowTopCache, mapTop = CloudMaps.VolumeTop, snow;
     private static readonly int NoiseId = Shader.PropertyToID("_CloudNoiseTex");
     private static readonly int DetailNoiseId = Shader.PropertyToID("_CloudDetailTex");
     private static readonly int SteerFieldId = Shader.PropertyToID("_CloudSteerTex");
@@ -87,6 +87,7 @@ internal sealed class CloudVolumeUniforms
     private static readonly int CameraPosId = Shader.PropertyToID("_CloudCameraPos");
     private static readonly int CameraGlobalId = Shader.PropertyToID("_CloudCameraGlobal");
     private static readonly int FogBankId = Shader.PropertyToID("_FogBank");
+    private static readonly int SnowId = Shader.PropertyToID("_CloudSnow");
     private static readonly int EyeId = Shader.PropertyToID("_CloudEye");
     private static readonly int HeroAId = Shader.PropertyToID("_HeroA");
     private static readonly int HeroBId = Shader.PropertyToID("_HeroB");
@@ -144,6 +145,9 @@ internal sealed class CloudVolumeUniforms
     // Where the low clouds are, the part of the sky the 3D cache holds.
     internal Vector2 LowBounds => new Vector2(boundsBottomCache, lowTopCache);
     internal Vector2 HeroAltitudeBounds { get; private set; }
+
+    // The highest the clouds of the maps just taken over reach (CloudMaps.Top).
+    internal void SetMapTop(float top) { mapTop = top; boundsExpiry = 0f; }
 
     internal void Reset()
     {
@@ -203,14 +207,15 @@ internal sealed class CloudVolumeUniforms
         return true;
     }
 
-    private static void FarBounds(WeatherField field, Vector3 cameraGlobal, out float bottom, out float top, out float lowTop)
+    private void FarBounds(WeatherField field, Vector3 cameraGlobal)
     {
+        float bottom = 0f, top = CloudMaps.VolumeTop;
         BakedTape tape = field.Tape.Tape;
-        if (tape == null) { bottom = 0f; top = lowTop = CloudMaps.VolumeTop; return; }
-        TapeBounds.Compute(tape, field.Frame.S(cameraGlobal.x, cameraGlobal.z), TapeBounds.FarHalfWidth, out bottom, out top, out lowTop);
-        bottom = Mathf.Max(-30f, bottom);
-        top = Mathf.Min(CloudMaps.VolumeTop, Mathf.Max(top, bottom + 1000f));
-        lowTop = Mathf.Min(CloudMaps.VolumeTop, Mathf.Max(lowTop, bottom + 1000f));
+        if (tape != null) TapeBounds.Compute(tape, field.Frame.S(cameraGlobal.x, cameraGlobal.z), TapeBounds.FarHalfWidth, out bottom, out top);
+        boundsBottomCache = Mathf.Max(-30f, bottom);
+        lowTopCache = Mathf.Min(CloudMaps.VolumeTop, Mathf.Max(mapTop, boundsBottomCache + 1000f));
+        boundsTopCache = Mathf.Min(CloudMaps.VolumeTop, Mathf.Max(top, lowTopCache));
+        snow = WeatherClimate.Snow(field.Sample(cameraGlobal.x, cameraGlobal.z).Temperature);
     }
 
     internal void Apply(Material material, WeatherField field, in CloudFrame frame, Texture noise, Texture detailNoise = null, Texture steerField = null)
@@ -243,6 +248,7 @@ internal sealed class CloudVolumeUniforms
         fogShown = Mathf.MoveTowards(fogShown, (field.Key.Sets & Superstructures.FogBankSet) != 0 ? 1f : 0f,
             frame.DeltaTime / 20f);
         material.SetFloat(FogBankId, fogShown);
+        material.SetFloat(SnowId, snow);
         material.SetVectorArray(HeroAId, heroA);
         material.SetVectorArray(HeroBId, heroB);
         material.SetFloat(HeroCountId, heroes);
@@ -253,7 +259,7 @@ internal sealed class CloudVolumeUniforms
         int boundsTexel = boundsSource == null ? int.MinValue : Mathf.FloorToInt(field.Frame.S(boundsCamera.x, boundsCamera.z) / boundsSource.TexelMetres);
         if (!ReferenceEquals(boundsSource, boundsTape) || boundsTexel != boundsCell || Time.unscaledTime >= boundsExpiry)
         {
-            FarBounds(field, boundsCamera, out boundsBottomCache, out boundsTopCache, out lowTopCache);
+            FarBounds(field, boundsCamera);
             boundsTape = boundsSource; boundsCell = boundsTexel; boundsExpiry = Time.unscaledTime + 2f;
         }
         float boundsBottom = boundsBottomCache, boundsTop = boundsTopCache;

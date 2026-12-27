@@ -254,7 +254,7 @@ internal static class CloudReducedTests
             TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: false), 1e-3f, "no shrink during steady flight");
             TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: true), 1e-3f, "shrinks cleanly on whole rebuild");
             TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(6030f, 5900f, wholeRebuild: false), 1e-3f, "expands immediately before clipping");
-            TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, 12000f, wholeRebuild: false), 1e-3f, "expands to storm ceiling");
+            TestRunner.AssertNear(14030f, CloudCacheAltitude.ResolveSpan(10030f, 12000f, wholeRebuild: false), 1e-3f, "expands to storm ceiling");
             TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(float.NaN, 2500f, wholeRebuild: false), 1e-3f, "NaN current span resolves from the ceiling bucket");
             TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, float.PositiveInfinity, wholeRebuild: false), 1e-3f, "infinite top expands to the full ceiling");
         });

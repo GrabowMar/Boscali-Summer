@@ -598,6 +598,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         material.SetTexture(EnvelopeTexId, envelope);
         material.SetFloat(EnvelopeOnId, 1f);
         rainMaximum = result.RainMaximum;
+        uniforms.SetMapTop(result.Top);
         mapUpdates++;
     }
 

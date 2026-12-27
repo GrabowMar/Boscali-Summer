@@ -49,8 +49,9 @@ internal sealed class BaseHeightField
 
 internal readonly struct LatticeSource
 {
-    public LatticeSource(uint salt, uint layoutSeed, TapeSampler tape, TapeFrame frame, MarkerSet markers = null)
+    public LatticeSource(uint salt, uint layoutSeed, TapeSampler tape, TapeFrame frame, MarkerSet markers = null, float tropopause = CloudHeights.ReferenceTropopause)
     {
+        Tropopause = tropopause;
         Markers = markers;
         Salt = salt;
         LayoutSeed = layoutSeed;
@@ -67,8 +68,10 @@ internal readonly struct LatticeSource
 
     public readonly int TapeRevision;
 
+    public readonly float Tropopause;
+
     public bool ResolvesLike(in LatticeSource other) =>
-        Salt == other.Salt && LayoutSeed == other.LayoutSeed && ReferenceEquals(Markers, other.Markers) &&
+        Tropopause == other.Tropopause && Salt == other.Salt && LayoutSeed == other.LayoutSeed && ReferenceEquals(Markers, other.Markers) &&
         ReferenceEquals(Tape.Tape, other.Tape.Tape) && TapeRevision == other.TapeRevision &&
         SameBits(Frame.UX, other.Frame.UX) && SameBits(Frame.UZ, other.Frame.UZ) && SameBits(Frame.Amplitude, other.Frame.Amplitude) &&
         SameBits(Frame.Wavelength, other.Frame.Wavelength) && SameBits(Frame.Phase, other.Frame.Phase);
@@ -453,6 +456,18 @@ internal struct StormCell
     public float ShapeAtDistance(float d) =>
         d >= CoverSupport * Radius ? 0f : Strength * WeatherMath.Gauss(d, 1.4f * Radius) * Taper(d, CoverSupport * Radius);
 
+    // The cell's footprint for the cloud maps: 1 on the tower's axis, 0.5 at 1.7 radii and 0 at 3.4, drawn out downwind where the storm is tall enough to
+    // spread an anvil. FlightCloud.shader stands the tower and the anvil on it (StormTower).
+    public float FootprintAt(float dx, float dz, float d, float downwindX, float downwindZ)
+    {
+        float r = Radius * Scalar.Lerp(0.5f, 1f, Strength), tower = Math.Max(0f, 1f - d / (3.4f * r)), spread = Anvil;
+        if (spread <= 0f) return tower;
+        float along = (dx * downwindX + dz * downwindZ - 1.15f * r) / (2.7f * r), across = (dz * downwindX - dx * downwindZ) / (1.75f * r);
+        return Math.Max(tower, 0.5f * spread * (1f - (float)Math.Sqrt(along * along + across * across)));
+    }
+
+    public float Anvil => WeatherMath.Smoothstep(5500f, 8000f, Top - Base);
+
     public float CoreAtDistance(float d) =>
         d >= CoverSupport * Radius ? 0f : Strength * WeatherMath.Gauss(d, Radius) * Taper(d, CoverSupport * Radius);
 
@@ -497,7 +512,10 @@ internal static class StormLattice
     public const float Cell = 16000f;
     public const int Half = 2;
     public const int MaxCandidates = 3;
-    public const float RadiusMin = 3000f, RadiusMax = 5300f;
+    // A tower's radius grows with its height, so a towering cumulus is stout and a cumulonimbus massive (StormRadius in FlightCloud.shader).
+    public const float RadiusMin = 1500f, RadiusMax = 4600f, RadiusPerDepth = 0.42f;
+    // The shallowest cell: a cumulus congestus.
+    public const float DepthMin = 2600f;
     public const float ActiveStrength = 0.5f;
     public const int EnumerateHalf = 12, EnumerateCap = 24;
     public const float EnumerateRange = 180000f;
@@ -529,12 +547,13 @@ internal static class StormLattice
         cell.Gx = gx; cell.Gz = gz; cell.K = k;
         cell.Seed = LatticeHash.Hash(src.LayoutSeed, gx, gz, k, 0x5C);
         cell.X = x; cell.Z = z;
-        cell.Radius = LatticeHash.RangeIn(prefix, k, SlotRadius, RadiusMin, RadiusMax);
         cell.Rank = rank;
         cell.Level = level;
         cell.Strength = strength;
-        cell.Base = Scalar.Clamp(src.Tape.Column(SkyColumns.CloudBaseAt, at0, at1, w), 400f, 2500f);
-        cell.Depth = 1200f + 4600f * conv + LatticeHash.RangeIn(prefix, k, SlotDepth, 0f, 800f + 1800f * conv) + 3000f * severeBlend;
+        cell.Base = Scalar.Clamp(src.Tape.Column(SkyColumns.CloudBaseAt, at0, at1, w), 250f, 3000f);
+        float growth = 0.25f + 0.65f * conv + 0.35f * severeBlend + LatticeHash.RangeIn(prefix, k, SlotDepth, -0.18f, 0.18f);
+        cell.Depth = Scalar.Lerp(DepthMin, src.Tropopause - cell.Base, WeatherMath.Smoothstep(0.15f, 0.95f, growth));
+        cell.Radius = Scalar.Clamp(RadiusPerDepth * cell.Depth, RadiusMin, RadiusMax) * LatticeHash.RangeIn(prefix, k, SlotRadius, 0.8f, 1.2f);
         cell.PeakRain = 30f + 90f * severity;
         cell.Severe = severeBlend > 0.5f;
         cell.Hail = cell.Severe && cell.PeakRain >= 75f && LatticeHash.UnitIn(prefix, k, SlotHail) < 0.6f;

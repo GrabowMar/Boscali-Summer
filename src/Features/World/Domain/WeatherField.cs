@@ -19,6 +19,7 @@ internal struct WeatherPoint
     public float ClusterCover;
     public float CellCover;
     public float CellShape;
+    public float StormField, StormTop;
     public float CloudBase;
     public float BaseVariation;
     public float LowTop;
@@ -133,7 +134,7 @@ internal sealed class WeatherField
 
     private void ResetLattice()
     {
-        var next = new LatticeSource(Key.TapeId, Key.LayoutSeed, Tape, frame, tapeMarkers);
+        var next = new LatticeSource(Key.TapeId, Key.LayoutSeed, Tape, frame, tapeMarkers, CloudHeights.Tropopause(Key.Climate));
 
         if (!haveLattice || !next.ResolvesLike(latticeSource))
         {
@@ -281,7 +282,6 @@ internal sealed class WeatherField
 
         stormNear.Refresh(latticeSource, stormCache, qx, qz);
 
-        float anvilFlare = local.Anvil > 0.05f ? CloudShape.Footprint(0.82f, local.Anvil) : 0f;
         for (int i = 0; i < stormNear.Count; i++)
         {
             ref StormCell cell = ref stormNear.Items[i];
@@ -307,17 +307,11 @@ internal sealed class WeatherField
             if (depth > core) core = depth;
             if (cell.Hail && depth > 0.5f) hail = true;
 
-            float column = shape > 0f ? (float)Math.Pow(shape, 0.65f) : 0f;
-            float anvilReach = cell.Radius * 1.35f * anvilFlare;
-            if (anvilFlare > 0f && dx * dx + dz * dz < (anvilReach + cell.Radius * 0.55f) * (anvilReach + cell.Radius * 0.55f))
-            {
-                float shelf = 1f - WeatherMath.Smoothstep(anvilReach, anvilReach + cell.Radius * 0.55f, dist);
-                shelf *= WeatherMath.Smoothstep(0.25f, 0.45f, local.Anvil);
-                shelf *= 0.82f + 0.18f * Scalar.Clamp01(shape);
-                if (shelf > column) column = shelf;
-            }
-            float cellDepth = (cell.Top - cell.Base) * column;
-            if (cellDepth > towerDepth) towerDepth = cellDepth;
+            float footprint = cell.FootprintAt(dx, dz, dist, prevailingX, prevailingZ), cellDepth = cell.Top - cell.Base;
+            // The tower's height holds past its walls: the maps are far coarser than a wall, and a top that sank with the footprint made every storm a cone.
+            if (footprint > point.StormField) { point.StormField = footprint; point.StormTop = cellDepth * (0.92f + 0.08f * WeatherMath.Smoothstep(0.5f, 0.9f, footprint)); }
+            float under = cell.Anvil > 0f ? WeatherMath.Smoothstep(0.03f, 0.15f, footprint) : WeatherMath.Smoothstep(0.55f, 0.65f, footprint);
+            if (cellDepth * under > towerDepth) towerDepth = cellDepth * under;
         }
 
         CumulusLattice.Sample(latticeSource, cumulusCache, cumulusNear, qx, qz, out float clearClusters, out float groupShape, out float groupCrown);
@@ -335,17 +329,14 @@ internal sealed class WeatherField
 
         float cloudBase = local.CloudBase + local.BaseVariation * baseField.At(qx, qz) -
             300f * WeatherMath.Smoothstep(0f, 15f, rain);
-        point.CloudBase = Scalar.Clamp(cloudBase, 250f, 3600f);
+        point.CloudBase = Scalar.Clamp(cloudBase, 250f, 3900f);
         point.BaseVariation = local.BaseVariation;
         float stratiformCover = Scalar.Clamp01(1f - (1f - coverBase) * clearClusters);
         CloudGenus genus = CloudShape.Resolve(local);
         float deck = Scalar.Lerp(genus.PuffDepth, Math.Max(genus.PuffDepth, local.DeckDepth), genus.SheetBlend);
         deck = Math.Max(280f, deck);
-        float crownDepth = Math.Max(towerDepth, groupCrown);
-        float crown = crownDepth > 0f ? point.CloudBase + crownDepth : 0f;
-
-        crown = Scalar.Lerp(Math.Min(crown, CloudShape.TowerCap(point.CloudBase, genus, local.DeckDepth)), crown, genus.TowerBlend);
-        point.LowTop = Math.Max(point.CloudBase + deck * (0.5f + 0.5f * stratiformCover), crown);
+        point.LowTop = point.CloudBase + Math.Max(deck * (0.5f + 0.5f * stratiformCover), Math.Max(towerDepth, Math.Min(groupCrown, 1.15f * deck)));
+        point.StormTop += point.CloudBase;
         point.CloudTop = point.LowTop;
 
         point.DeckTop = point.CloudBase + Math.Max(genus.PuffDepth, local.DeckDepth) + genus.BaseWobble * 0.5f;

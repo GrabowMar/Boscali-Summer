@@ -265,6 +265,7 @@ internal static class CloudCacheAltitude
     public const float Power = 1.35f;
     public const float LowSpan = 6030f;
     public const float MidSpan = 10030f;
+    public const float HighSpan = 14030f;
     public const float FullSpan = 16030f;
     public const float Headroom = 600f;
     public const float ExpandMargin = 300f;
@@ -275,6 +276,7 @@ internal static class CloudCacheAltitude
         float needed = maxY + Headroom - FloorY;
         if (needed <= LowSpan) return LowSpan;
         if (needed <= MidSpan) return MidSpan;
+        if (needed <= HighSpan) return HighSpan;
         return FullSpan;
     }
 

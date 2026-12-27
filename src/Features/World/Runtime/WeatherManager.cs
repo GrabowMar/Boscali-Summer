@@ -434,8 +434,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             if (network != null) network.ArmResends();
             string map = MissionManager.CurrentMission?.MapKey.Path ?? "?";
             logger?.LogInfo("[Weather] captured: seed " + seed + " (" + settings.SeedMode.Value + "), class " +
-                (WeatherRegimeType)fieldKey.MissionClass + ", base " + baselineCloudHeight.ToString("0") + " m (key " +
-                fieldKey.OpeningBase.ToString("0") + "), wind " + baselineWindSpeed.ToString("0.0") + " m/s from " +
+                (WeatherRegimeType)fieldKey.MissionClass + ", clouds condense at " + fieldKey.CloudLevel.ToString("0") + " m (mission: " +
+                baselineCloudHeight.ToString("0") + "), wind " + baselineWindSpeed.ToString("0.0") + " m/s from " +
                 fieldKey.HeadingDeg.ToString("0") + " deg, theater " + fieldSpan.x.ToString("0") + " x " +
                 fieldSpan.y.ToString("0") + " m, offset " + fieldKey.Offset.ToString("0") +
                 " m, T1 n/a, Tm n/a (slice 5), dynamic " + fieldKey.Dynamic + ", speed " +
@@ -635,7 +635,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             sets: fieldKey?.Sets ?? 0, layoutSalt: fieldKey?.LayoutSalt ?? 0,
             hasAnchor: fieldKey != null && fieldKey.HasAnchor,
             anchorX: fieldKey?.AnchorX ?? 0f, anchorZ: fieldKey?.AnchorZ ?? 0f,
-            openingBase: WeatherKey.QuantiseOpeningBase(baselineCloudHeight),
+            cloudLevel: WeatherKey.QuantiseCloudLevel(CloudHeights.Level(climate, seed, capturedLevel != null ? capturedLevel.timeOfDay : 12f)),
             headingDeg: WeatherKey.HeadingFromWind(baselineWindVelocity.x, baselineWindVelocity.z, baselineWindSpeed, seed),
             climate: climate);
 

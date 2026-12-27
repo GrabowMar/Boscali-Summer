@@ -93,6 +93,30 @@ internal static class WeatherClimate
     }
 }
 
+// How high the air carries its clouds. The base game has one number for a whole mission (1800 m unless its author typed another) and every cloud stood on it.
+// Here the base is where the climate and the hour condense, the depth follows the heating, and the tropopause caps the storms and carries the cirrus.
+internal static class CloudHeights
+{
+    // What the sky library's own heights are written for: a temperate afternoon.
+    public const float ReferenceLevel = 1400f, ReferenceTropopause = 11800f;
+
+    private static readonly float[] Levels = { ReferenceLevel, 900f, 1900f, 750f }, Tropopauses = { ReferenceTropopause, 14500f, 11500f, 8600f },
+        Vigours = { 1f, 1.25f, 1.1f, 0.65f };
+
+    /// <summary>Metres to the condensation level: lowest before dawn, highest in mid-afternoon, drier or damper by the seed.</summary>
+    public static float Level(byte climate, uint seed, float hour) => Levels[WeatherClimate.Clean(climate)] *
+        (1f + 0.25f * (float)Math.Sin((hour - 9f) / 24f * 2f * Math.PI)) * WeatherMath.HashRange(seed, 0xC1D, 0, 0, 0.80f, 1.25f);
+
+    public static float Tropopause(byte climate) => Tropopauses[WeatherClimate.Clean(climate)];
+
+    /// <summary>How deep the heating grows cumulus, 1 on a temperate afternoon.</summary>
+    public static float Vigour(byte climate, float level)
+    {
+        climate = WeatherClimate.Clean(climate);
+        return Vigours[climate] * Scalar.Clamp(level / Levels[climate], 0.7f, 1.3f);
+    }
+}
+
 internal readonly struct FlightWeatherAirMass
 {
     internal readonly float Rain;

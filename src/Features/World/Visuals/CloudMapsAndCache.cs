@@ -14,6 +14,8 @@ internal sealed class CloudMaps
     internal const int EnvelopeSize = 128;
     internal const float VolumeTop = 16000f;
     internal const float BaseRange = 4096f;
+    // How far the lumps and billows stand over the height a cloud is given.
+    internal const float BillowRise = 900f;
 
     internal readonly byte[] Near = new byte[NearSize * NearSize * 4];
     internal readonly byte[] NearProfiles = new byte[NearSize * NearSize * 4];
@@ -22,6 +24,8 @@ internal sealed class CloudMaps
     internal readonly byte[] Envelope = new byte[EnvelopeSize * EnvelopeSize * 4];
 
     internal float RainMaximum;
+    // The highest any low cloud or storm in the maps reaches, billows included: what the 3D cache must hold.
+    internal float Top;
     internal int Revision;
 
     internal static CloudMaps Build(WeatherKey key, float time, float halfX, float halfZ, float hour,
@@ -31,14 +35,14 @@ internal sealed class CloudMaps
         snapshot.Build(key, time, halfX, halfZ, hour, moving: key.Dynamic);
         if (fixture != null) snapshot.UseFixtureTape(fixture.Sampler, fixture.Frame);
         var result = new CloudMaps();
-        Fill(snapshot, nearHalf, NearSize, result.Near, result.NearProfiles, ref result.RainMaximum);
-        Fill(snapshot, farHalf, FarSize, result.Far, result.FarProfiles, ref result.RainMaximum, areaMean: true);
+        Fill(snapshot, nearHalf, NearSize, result.Near, result.NearProfiles, result);
+        Fill(snapshot, farHalf, FarSize, result.Far, result.FarProfiles, result, areaMean: true);
         BuildEnvelope(result.Near, result.NearProfiles, result.Envelope);
         return result;
     }
 
     private static void Fill(WeatherField snapshot, float half, int size, byte[] pixels, byte[] profiles,
-        ref float rainMaximum, bool areaMean = false)
+        CloudMaps result, bool areaMean = false)
     {
         float third = 2f * half / size / 3f;
         for (int z = 0; z < size; z++)
@@ -47,45 +51,47 @@ internal sealed class CloudMaps
             float worldX = ((x + 0.5f) / size * 2f - 1f) * half;
             float worldZ = ((z + 0.5f) / size * 2f - 1f) * half;
             WeatherPoint p = snapshot.Sample(worldX, worldZ);
-            float snow = SnowAt(p);
-            if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p, ref snow);
+            if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p);
 
-            float visualTop = Math.Max(p.LowTop, p.DeckTop) + p.BaseVariation;
+            float visualTop = Math.Max(Math.Max(p.LowTop, p.DeckTop), p.StormField > 0f ? p.StormTop : 0f);
+            if (p.StormField > 0f || p.BackgroundCover > 0f || p.CellShape > 0f) result.Top = Math.Max(result.Top, visualTop + BillowRise);
             int i = (z * size + x) * 4;
 
             Word(visualTop / VolumeTop, out pixels[i + 3], out pixels[i + 1]);
             pixels[i] = Byte(p.BackgroundCover);
             pixels[i + 2] = Byte(p.CellShape);
-            profiles[i] = Byte(snow);
+            profiles[i] = Byte(p.StormField);
             Word(p.CloudBase / BaseRange, out profiles[i + 2], out profiles[i + 1]);
             profiles[i + 3] = Byte(p.RainRate / 100f);
-            rainMaximum = Math.Max(rainMaximum, profiles[i + 3] / 255f);
+            result.RainMaximum = Math.Max(result.RainMaximum, profiles[i + 3] / 255f);
         }
     }
 
-    private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre, ref float snow)
+    private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre)
     {
         WeatherPoint mean = centre;
-        float background = centre.BackgroundCover, shape = centre.CellShape;
+        float background = centre.BackgroundCover, shape = centre.CellShape, storm = centre.StormField;
         for (int k = 0; k < 9; k++)
         {
             if (k == 4) continue;
             WeatherPoint s = snapshot.Sample(x + (k % 3 - 1) * third, z + (k / 3 - 1) * third);
-            background += s.BackgroundCover; shape += s.CellShape;
+            background += s.BackgroundCover; shape += s.CellShape; storm += s.StormField;
+            if (s.StormField > 0f) mean.StormTop = Math.Max(mean.StormTop, s.StormTop);
             mean.LowTop = Math.Max(mean.LowTop, s.LowTop);
             mean.DeckTop = Math.Max(mean.DeckTop, s.DeckTop);
             mean.RainRate = Math.Max(mean.RainRate, s.RainRate);
             mean.LowCover = Math.Max(mean.LowCover, s.LowCover);
-            snow = Math.Max(snow, SnowAt(s));
         }
         mean.BackgroundCover = background / 9f;
         mean.CellShape = shape / 9f;
+        mean.StormField = storm / 9f;
         return mean;
     }
 
     private static void BuildEnvelope(byte[] near, byte[] profiles, byte[] envelope)
     {
-        const int reach = 3;
+        // A heap or a tower stands on the texel of its own middle, up to a body's width from where it is drawn.
+        const int reach = 6;
         int scale = NearSize / EnvelopeSize;
         for (int z = 0; z < EnvelopeSize; z++)
         for (int x = 0; x < EnvelopeSize; x++)
@@ -97,7 +103,7 @@ internal sealed class CloudMaps
             for (int xx = x0; xx <= x1; xx++)
             {
                 int i = (zz * NearSize + xx) * 4;
-                byte c = Math.Max(near[i], near[i + 2]);
+                byte c = Math.Max(Math.Max(near[i], near[i + 2]), profiles[i]);
                 if (c > cover) cover = c;
 
                 int crown = near[i + 3] + 6;
@@ -112,7 +118,6 @@ internal sealed class CloudMaps
         }
     }
 
-    private static float SnowAt(in WeatherPoint p) => WeatherClimate.Snow(p.Temperature);
     private static byte BaseToMapUnits(byte b) => (byte)(b * BaseRange / VolumeTop);
     private static byte Byte(float v) => (byte)(Math.Max(0f, Math.Min(1f, v)) * 255f + 0.5f);
 
