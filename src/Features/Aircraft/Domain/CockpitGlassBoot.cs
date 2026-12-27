@@ -97,6 +97,9 @@ internal static class GlassBoot
         TestAt = OutlineAt + BootProfile.OutlineSeconds, RevealAt = TestAt + BootProfile.SelfTestSeconds;
     public const float End = RevealAt + BootProfile.RevealSeconds;
 
+    /// <summary>How long screen i of n waits, so that they wake one after the other; the last one no later than half a second.</summary>
+    public static float Delay(int i, int n) => n < 2 ? 0f : i * Math.Min(BootProfile.StaggerSeconds, 0.5f / (n - 1));
+
     /// <summary>How visible the page is that comes in at the end, 0 to 1.</summary>
     public static float PageAlpha(float t) => Smooth((t - RevealAt - 0.16f) / (BootProfile.RevealSeconds - 0.16f));
 

@@ -76,6 +76,7 @@ internal sealed class CockpitOutline
 /// <summary>One screen of a cockpit: the mesh of the model and what it shows.</summary>
 internal sealed class CockpitGlassScreen
 {
+    /// <summary>Name of the mesh; "A|B" takes B where a model has no A.</summary>
     public readonly string Node;
     /// <summary>Codes of its pages, the first one after the boot. Empty for the screen that carries the game's own map.</summary>
     public readonly string[] Pages;
@@ -532,6 +533,16 @@ internal static class GlassParts
 /// <summary>Names of the game in letters the displays have.</summary>
 internal static class GlassNames
 {
+    private static readonly Dictionary<string, string> Known = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary><see cref="Clean"/>, worked out once for each text: for names and states that come back twelve times a second.</summary>
+    public static string Kept(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "---";
+        if (!Known.TryGetValue(text, out string result)) Known[text] = result = Clean(text);
+        return result;
+    }
+
     public static string Clean(string text)
     {
         var sb = new System.Text.StringBuilder(text.Length);

@@ -45,6 +45,14 @@ internal static class CockpitGlassTests
             }
         });
 
+        TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
+        {
+            // The glider has no cockpit of screens.
+            foreach (string key in HangarRoles.Keys)
+                if (key.StartsWith("BS_", StringComparison.Ordinal) && key != "BS_Palaglider")
+                    TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
+        });
+
         TestRunner.Run("No page clips, overlaps or uses letters below the minimum, calm, in trouble and at its largest values", () =>
         {
             var faults = new List<string>();
@@ -186,7 +194,7 @@ internal static class CockpitGlassTests
                     }
                 foreach (float t in new[] { 0.3f, 1.15f, 1.75f, 2.4f, 3.1f, 3.95f })
                 {
-                    Boot(g, CockpitGlassSample.Make(s, 0, (byte)(i & 1)), screen, i, t - i * BootProfile.StaggerSeconds);
+                    Boot(g, CockpitGlassSample.Make(s, 0, (byte)(i & 1)), screen, i, t - GlassBoot.Delay(i, s.Screens.Length));
                     File.WriteAllText(Path.Combine(folder, $"{s.Designation}_{i}_boot{t.ToString("0.00", CultureInfo.InvariantCulture)}.txt"), Text(g, null));
                 }
             }
