@@ -18,13 +18,13 @@ internal sealed class Vx77Systems : MonoBehaviour
     [SerializeField] private Transform[] vanes, fans; // six and two per pod, left first
     [SerializeField] private Transform[] liftDoors, liftSlats, noseDoors, damDoors;
     [SerializeField] private Transform[] links; // pairs that look at each other
-    [SerializeField] private Transform liftFan, gunLift, gunTrain, gunElevation, chinYaw, chinPitch;
+    [SerializeField] private Transform liftFan, gunLift, gunTrain, gunElevation, chinYaw, chinPitch, tailYaw, tailPitch;
     [SerializeField] private Vector3 gunLiftRest;
     [SerializeField] private BayDoor[] bays;
 
     private readonly float[] aft = new float[2];
     private TiltWingController tilt;
-    private Turret rail, chin;
+    private Turret rail, chin, tailGun;
     private Gun railGun;
     private float centreAft, centreBelow, nextSlow, gunOut, damShut, liftOpen, noseOpen, spin, liftSpin;
 
@@ -56,6 +56,8 @@ internal sealed class Vx77Systems : MonoBehaviour
         gunElevation = nodes["Gun_Elev"];
         chinYaw = nodes["Chin_Yaw"];
         chinPitch = nodes["Chin_Pitch"];
+        tailYaw = nodes["Tail_Yaw"];
+        tailPitch = nodes["Tail_Pitch"];
 
         var pairs = new List<Transform>(16);
         void Link(string one, string other)
@@ -153,6 +155,7 @@ internal sealed class Vx77Systems : MonoBehaviour
         }
         Follow(rail, gunTrain, gunElevation, gunOut);
         Follow(chin, chinYaw, chinPitch, 1f);
+        Follow(tailGun, tailYaw, tailPitch, 1f, -1f); // it looks aft, so up and down change places
 
         // The tail fan opens as the pods come up.
         liftOpen = Mathf.MoveTowards(liftOpen, aircraft.Ignition && joint < Vx77Domain.TailFanStopDeg ? 1f : 0f, dt / 2f);
@@ -177,13 +180,13 @@ internal sealed class Vx77Systems : MonoBehaviour
         foreach (Transform fan in fans) fan.localRotation = Quaternion.Euler(0f, 0f, spin);
     }
 
-    private static void Follow(Turret turret, Transform yaw, Transform pitch, float share)
+    private static void Follow(Turret turret, Transform yaw, Transform pitch, float share, float sense = 1f)
     {
         if (turret == null) return;
         float turn = Mathf.DeltaAngle(0f, turret.transform.localEulerAngles.y);
         float raise = turret.elevationTransform != null ? Mathf.DeltaAngle(0f, turret.elevationTransform.localEulerAngles.x) : 0f;
         yaw.localRotation = Quaternion.Euler(0f, turn * share, 0f);
-        pitch.localRotation = Quaternion.Euler(raise * share, 0f, 0f);
+        pitch.localRotation = Quaternion.Euler(raise * share * sense, 0f, 0f);
     }
 
     // Twice a second: the centre of gravity for the tail fan, the guns once they exist, and the railgun's rate on the engines left.
@@ -193,7 +196,7 @@ internal sealed class Vx77Systems : MonoBehaviour
         Vector3 centre = aircraft.transform.InverseTransformPoint(aircraft.simplePhysics ? aircraft.rb.worldCenterOfMass : aircraft.GetCenterOfMass());
         centreAft = -centre.z;
         centreBelow = -centre.y;
-        if (aircraft.weaponStations != null && (rail == null || chin == null))
+        if (aircraft.weaponStations != null && (rail == null || chin == null || tailGun == null))
             foreach (WeaponStation station in aircraft.weaponStations)
             {
                 if (station == null || !station.HasTurret()) continue;
@@ -204,6 +207,7 @@ internal sealed class Vx77Systems : MonoBehaviour
                         if (weapon is Gun gun) railGun = gun;
                 }
                 else if (station.WeaponInfo == Vx77Weapons.ChinInfo) chin = station.GetTurret();
+                else if (station.WeaponInfo == Vx77Weapons.TailInfo) tailGun = station.GetTurret();
             }
         if (railGun == null) return;
         int running = 0;

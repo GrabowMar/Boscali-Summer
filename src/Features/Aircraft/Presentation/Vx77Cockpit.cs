@@ -16,15 +16,16 @@ internal static class Vx77Cockpit
     private static readonly Rect MainPage = new Rect(.001f, .277f, .499f, .718f), SidePage = new Rect(.5f, .445f, .38f, .552f),
         StripPage = new Rect(.004f, .016f, .246f, .251f);
 
-    // The middle of each screen's face, front seat then rear, in the aircraft's frame.
-    private static readonly (Vector3 at, Vector2 size, Rect window)[] Screens =
+    // The middle of each display area just over its glass, front seat then rear, in the aircraft's frame; how far it leans back and
+    // turns towards its reader, in degrees. build_vx77.py writes these numbers into art/textures/cockpit.json.
+    private static readonly (Vector3 at, float lean, float turn, Vector2 size, Rect window)[] Screens =
     {
-        (new Vector3(-.25f, -.934f, 9.333f), new Vector2(.29f, .192f), MainPage),
-        (new Vector3(.25f, -.934f, 9.333f), new Vector2(.29f, .192f), SidePage),
-        (new Vector3(0f, -1.168f, 9.297f), new Vector2(.16f, .078f), StripPage),
-        (new Vector3(-.28f, -.317f, 7.495f), new Vector2(.31f, .205f), MainPage),
-        (new Vector3(.28f, -.317f, 7.495f), new Vector2(.31f, .205f), SidePage),
-        (new Vector3(0f, -.537f, 7.464f), new Vector2(.17f, .083f), StripPage),
+        (new Vector3(-.155f, -.8231f, 9.2279f), 12.41f, 0f, new Vector2(.29f, .192f), MainPage),
+        (new Vector3(.155f, -.8231f, 9.2279f), 12.41f, 0f, new Vector2(.29f, .192f), SidePage),
+        (new Vector3(0f, -.9896f, 9.1607f), 46.22f, 0f, new Vector2(.176f, .086f), StripPage),
+        (new Vector3(-.3669f, -.1627f, 7.3026f), 10.29f, -24.78f, new Vector2(.29f, .192f), MainPage),
+        (new Vector3(.3669f, -.1627f, 7.3026f), 10.29f, 24.78f, new Vector2(.29f, .192f), SidePage),
+        (new Vector3(0f, -.2604f, 7.1857f), 17.74f, 0f, new Vector2(.246f, .12f), StripPage),
     };
 
     internal static void Fit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts,
@@ -48,7 +49,7 @@ internal static class Vx77Cockpit
         for (int i = 0; i < Screens.Length; i++)
         {
             Transform glass = Fs76Template.Pivot("Tacscreen_" + i, tub.transform, root.TransformPoint(Screens[i].at),
-                root.rotation * Quaternion.Euler(9f, 0f, 0f)); // the panels lean back
+                root.rotation * Quaternion.Euler(Screens[i].lean, Screens[i].turn, 0f));
             glass.gameObject.layer = inside;
             MeshRenderer pane = Pane(glass, Screens[i].size, Screens[i].window);
             pane.sharedMaterial = page;
