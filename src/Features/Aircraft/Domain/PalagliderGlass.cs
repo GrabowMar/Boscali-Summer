@@ -18,7 +18,10 @@ internal static class PalagliderGlass
             "RESERVE|PACK DATE",
         },
         new[] { new CockpitGlassScreen("screen", 10f, 12f, 73f, "VAR") },
-        () => new GlassPage[] { new PalagliderVarioPage() });
+        () => new GlassPage[] { new PalagliderVarioPage() })
+    {
+        Battery = true, // it runs on in a glide with the engine cut
+    };
 
     // Traced from the model by nomodkit-modelling's tools/outline.py: run it again when the shape changes. Seams and lines added by hand.
     private static CockpitOutline Outline() => new CockpitOutline(
