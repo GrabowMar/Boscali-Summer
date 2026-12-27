@@ -332,7 +332,7 @@ internal sealed class GlassStoresPage : GlassPage
 
     public override void Draw(GlassPainter g, GlassData d, GlassRect a)
     {
-        bool picture = a.W >= 175f;
+        bool picture = a.W >= 175f && a.H >= 58f;
         GlassRect list = picture ? a.AfterLeft(a.W * 0.36f) : a;
         // A low screen has room for the list or for the countermeasures: the list wins.
         float footH = a.H < 58f ? 0f : 13f;

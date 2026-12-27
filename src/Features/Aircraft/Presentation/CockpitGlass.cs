@@ -6,7 +6,6 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
@@ -52,6 +51,7 @@ internal sealed class CockpitGlass : MonoBehaviour
 
     internal bool Operational => clock != null && clock.IsOperational;
     internal BootFrameState Boot => clock != null ? clock.Current : default;
+    internal float Seconds => clock != null ? clock.Seconds : 0f;
     internal GlassData Data => data;
 
     /// <summary>

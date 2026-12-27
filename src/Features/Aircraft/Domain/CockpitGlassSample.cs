@@ -47,7 +47,7 @@ internal static class CockpitGlassSample
             d.Alert(GlassLevel.Caution, "TAIL R LOST");
             d.Alert(GlassLevel.Warning, "ENGINE OUT");
         }
-        if (state == 2) for (int i = 0; i < 8; i++) d.Alert(GlassLevel.Caution, "COCKPIT DAMAGE");
+        if (state == 2) for (int i = 0; i < 8; i++) d.Alert(GlassLevel.Caution, "WINGS FOLDED");
         return d;
     }
 }

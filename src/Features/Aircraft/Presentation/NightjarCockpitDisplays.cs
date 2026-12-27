@@ -15,14 +15,12 @@ using static BoscaliSummer.Features.Airframes.Presentation.NightjarInstrumentInk
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-// Both repeaters are part of the pilot's instrument panel. Their pixels and
-// flight history belong to the occupied aircraft and follow its screen power.
-internal sealed class NightjarCockpitDisplays : MonoBehaviour
+// The Nightjar's analogue panel: dials, lamps, clock, standby horizon and lights. It also feeds the two side displays,
+// which the kit draws; what it reads here is shared with the needles.
+internal sealed class NightjarCockpitDisplays : MonoBehaviour, ICockpitGlassFeed
 {
     private const int Size = 512;
-    private const int ProfileHeight = 320;
     private const int ClockWidth = 160, ClockHeight = 48;
-    private const int HistorySeconds = 60;
     internal const int DigitWidth = 64;
     internal const int DigitHeight = 96;
     internal const string Digits = "0123456789.+-";
@@ -44,37 +42,18 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     internal int RightRpmPercent { get; private set; }
     internal int FuelPercent { get; private set; }
     internal int SamplesRendered { get; private set; }
-    internal BootFrameState BootState => boot != null ? boot.CurrentState : default;
-    internal bool BootOperational => boot == null || boot.IsOperational;
+    internal BootFrameState BootState => glass != null ? glass.Boot : default;
+    internal bool BootOperational => glass == null || glass.Operational;
 
     private Aircraft aircraft;
     private NightjarCloakSkin cloak;
-    private AircraftBootSequence boot;
-    private GameObject bootCanvasRoot;
-    private GameObject portOverlayRoot;
-    private GameObject starOverlayRoot;
-    private CanvasGroup portOverlayGroup;
-    private CanvasGroup starOverlayGroup;
-    private ScanlineSweepOverlay portScanlines;
-    private ScanlineSweepOverlay starScanlines;
-    private AnimatedBarGauge heatBar;
-    private AnimatedBarGauge cloakBar;
-    private AnimatedBarGauge reserveRibbon;
-    private TextMeshProUGUI cloakStatusLabel;
-    private EmiGlitchOverlay portGlitch;
-    private EmiGlitchOverlay starGlitch;
-    private AlertPulseDriver apogeePulse;
-    private float lastHealth01 = 1f;
-    private float cachedHealth01 = 1f;
-    private float pendingFaultSeverity;
+    private CockpitGlass glass;
     private bool wasBootOperational;
     private float lastBootGain = -1f;
     private int shownBootLampHash = -1;
     private int shownGenState = -1;
     private float shownGenBrightness = -1f;
-    private int lastCloakBadge = -1;
-    private Texture2D profile, drive;
-    private Material profileGlass, driveGlass, generatorLens, faceplateMaterial;
+    private Material generatorLens, faceplateMaterial;
     private Texture2D clock;
     private Material clockGlass;
     private Color32[] clockPixels;
@@ -90,12 +69,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
     private readonly MeshRenderer[] lamps = new MeshRenderer[3];
     private MaterialPropertyBlock lampColors;
     private int shownLamps = -1;
-    private Color32[] profileFace, driveFaces, glyphs;
-    private readonly Color32[] profilePixels = new Color32[Size * ProfileHeight];
-    private readonly Color32[] drivePixels = new Color32[Size * Size];
-    private readonly float[] history = new float[HistorySeconds + 1];
-    private int newest, historyCount, shownState = -1, shownSeconds = -1, shownBars = -1;
-    private int shownLeftRpm = -2, shownRightRpm = -2, shownFuel = -1;
+    private Color32[] glyphs;
     private int lastSecond;
     private float nextSample;
 
@@ -112,11 +86,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         {
             display.aircraft = aircraft;
             display.cloak = aircraft != null ? aircraft.GetComponent<NightjarCloakSkin>() : null;
-            display.profileFace = ReadPlate("profile", Size, ProfileHeight);
-            display.driveFaces = ReadPlate("drive", Size, Size * 4);
             display.glyphs = ReadPlate("glyphs", Digits.Length * DigitWidth, DigitHeight);
-            FitGlass(screens[0], lit, "Flight path", out display.profile, out display.profileGlass, ProfileHeight);
-            FitGlass(screens[1], lit, "Apogee", out display.drive, out display.driveGlass);
             Transform deck = screens[0].transform.parent;
             display.FitDial(deck, lit, 0, "DialVsiFace", "dial-vsi");
             display.FitDial(deck, lit, 1, "DialReserveFace", "dial-reserve");
@@ -152,8 +122,14 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             }
             display.lampColors = new MaterialPropertyBlock();
             display.FitPanelFloods(deck);
-            if (!Application.isBatchMode)
-                display.MountAvionicsOverlays(deck, screens[0], screens[1], mainDisplay, mainFlightDisplay);
+            var panes = new System.Collections.Generic.Dictionary<string, Transform>
+            {
+                ["PortDisplay"] = screens[0].transform,
+                ["StarboardDisplay"] = screens[1].transform,
+            };
+            if (mainDisplay != null) panes["MainDisplay"] = mainDisplay.transform;
+            if (mainFlightDisplay != null) panes["MainFlightDisplay"] = mainFlightDisplay.transform;
+            display.glass = CockpitGlass.Install(aircraft, aircraft.cockpit, panes, "BS_Nightjar");
             display.Sample();
         }
         catch
@@ -161,93 +137,6 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             display.enabled = false;
             Destroy(display);
             throw;
-        }
-    }
-
-    private void MountAvionicsOverlays(
-        Transform deck,
-        MeshRenderer portFace,
-        MeshRenderer starFace,
-        MeshRenderer mainDisplay,
-        MeshRenderer mainFlightDisplay)
-    {
-        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.NightjarStealth);
-        CockpitThemePalette pal = CockpitThemePalette.Resolve(in spec);
-
-        // 1. Mercator-grade XF-72 Nightjar cranked-delta animated boot sequence on PortDisplay.
-        RectTransform bootRt = NightjarScreenGeometry.MountCanvas(
-            portFace, deck, "NightjarBootCanvas", 512f, 320f, 0.0018f, out CanvasGroup _, sortingOrder: 16);
-        if (bootRt != null)
-        {
-            bootCanvasRoot = bootRt.gameObject;
-            boot = AircraftBootSequence.AttachToCanvas(bootRt, AircraftId.Nightjar);
-            if (boot != null)
-            {
-                boot.ReleaseDisplayBlocksOnOperational = true;
-                if (mainDisplay != null && mainFlightDisplay != null)
-                    boot.BindEmissiveRenderers(new Renderer[] { mainDisplay, mainFlightDisplay }, null, null);
-                else if (mainDisplay != null)
-                    boot.BindEmissiveRenderers(new Renderer[] { mainDisplay }, null, null);
-
-                if (aircraft != null && aircraft.Ignition && aircraft.speed > 20f)
-                    boot.SkipToOperational();
-                else if (aircraft != null && aircraft.Ignition)
-                    boot.TriggerBoot();
-            }
-        }
-
-        // 2. Live 60 FPS animated overlay on PortDisplay (scanline sweep + thermal envelope + hex cloak status).
-        RectTransform portRt = NightjarScreenGeometry.MountCanvas(
-            portFace, deck, "NightjarPortOverlay", 512f, 320f, 0.0011f, out portOverlayGroup, sortingOrder: 12);
-        if (portRt != null)
-        {
-            portOverlayRoot = portRt.gameObject;
-            CornerBracketsGraphic br = CornerBracketsGraphic.Create(portRt, "PortBrackets", 14f, 1.5f, pal.Primary.WithAlpha(0.65f));
-            AvLay.Fill(br.rectTransform, 4f);
-
-            heatBar = AnimatedBarGauge.Create(portRt, "ThermalEnvelope", in pal, thrustRibbon: true, vertical: false);
-            heatBar.WarningStart01 = 0.72f;
-            heatBar.DangerStart01 = 0.90f;
-            heatBar.ShowPeakMarker = true;
-            AvLay.Place(heatBar.rectTransform, 14f, 7f, 224f, 6f);
-
-            cloakStatusLabel = AircraftCockpitUiKit.MakeLabel(
-                portRt, "CloakTag", AvTextRole.Micro, "CAMO STBY", pal.Dim, TextAlignmentOptions.MidlineRight);
-            AvLay.Place(cloakStatusLabel.rectTransform, 344f, 2f, 102f, 16f);
-
-            cloakBar = AnimatedBarGauge.Create(portRt, "CloakBar", in pal, thrustRibbon: false, vertical: false);
-            cloakBar.Segments = 8;
-            cloakBar.SegmentGap = 1.5f;
-            cloakBar.ShowPeakMarker = false;
-            cloakBar.FillColor = pal.Info;
-            AvLay.Place(cloakBar.rectTransform, 450f, 6f, 48f, 8f);
-
-            portScanlines = ScanlineSweepOverlay.Create(portRt, "PortScan", 320f, spec.ScanlinePeriod, spec.ScanlineAlpha * 0.7f, pal.Primary);
-            portGlitch = EmiGlitchOverlay.Create(portRt, "PortGlitch", in pal);
-        }
-
-        // 3. Live 60 FPS animated overlay on StarboardDisplay (scanline sweep + Apogee breathing glow + smooth reserve ribbon).
-        RectTransform starRt = NightjarScreenGeometry.MountCanvas(
-            starFace, deck, "NightjarStarOverlay", 512f, 512f, 0.0011f, out starOverlayGroup, sortingOrder: 12);
-        if (starRt != null)
-        {
-            starOverlayRoot = starRt.gameObject;
-            CornerBracketsGraphic br = CornerBracketsGraphic.Create(starRt, "StarBrackets", 16f, 1.5f, pal.Primary.WithAlpha(0.65f));
-            AvLay.Fill(br.rectTransform, 5f);
-
-            Image burnGlow = AvLay.Solid(starRt, "ApogeeBurnHalo", pal.Caution.WithAlpha(0f));
-            AvLay.Place(burnGlow.rectTransform, 18f, 360f, 476f, 134f);
-            apogeePulse = new AlertPulseDriver(null, burnGlow, in pal);
-
-            reserveRibbon = AnimatedBarGauge.Create(starRt, "ReserveRibbon", in pal, thrustRibbon: true, vertical: false);
-            reserveRibbon.WarningStart01 = 1.1f;
-            reserveRibbon.DangerStart01 = 1.1f;
-            reserveRibbon.FillColor = pal.Info;
-            reserveRibbon.ShowPeakMarker = false;
-            AvLay.Place(reserveRibbon.rectTransform, 92f, 484f, 396f, 5f);
-
-            starScanlines = ScanlineSweepOverlay.Create(starRt, "StarScan", 512f, spec.ScanlinePeriod * 1.12f, spec.ScanlineAlpha * 0.7f, pal.Primary);
-            starGlitch = EmiGlitchOverlay.Create(starRt, "StarGlitch", in pal);
         }
     }
 
@@ -353,8 +242,6 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
             shownLamps = -1;
             shownGenState = -1;
             Color ink = Color.white * (brightness * bootGain);
-            profileGlass.SetColor(ShaderIds.EmissionColor, ink);
-            driveGlass.SetColor(ShaderIds.EmissionColor, ink);
             if (clockGlass != null) clockGlass.SetColor(ShaderIds.EmissionColor, ClockLedTint * (2.4f * brightness * bootGain));
             standby?.SetBrightness(ink);
             if (faceplateMaterial != null && faceplateMaterial.HasProperty(ShaderIds.EmissionColor))
@@ -410,114 +297,27 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (drive == null) return;
-        float dt = Time.unscaledDeltaTime;
+        if (lampColors == null) return;
         bool online = aircraft != null && aircraft.rb != null && aircraft.Ignition && !aircraft.disabled;
-
-        // Tick Mercator-grade XF-72 Nightjar boot sequence (zero alloc, early-outs once settled Operational).
-        if (boot != null)
+        bool shown = glass != null && GameManager.IsLocalAircraft(aircraft);
+        BootFrameState bs = shown ? glass.Boot : default;
+        bool waking = online && shown && !bs.IsOperational;
+        bootGain = !online ? 0f : !shown || bs.IsOperational ? 1f : bs.IsDark ? 0f : Mathf.Clamp01(bs.EmissionGain);
+        if (waking)
         {
-            float fault = pendingFaultSeverity;
-            pendingFaultSeverity = 0f;
-            var tel = new BootTelemetry(
-                powered: online,
-                damaged: aircraft != null && aircraft.disabled,
-                health01: cachedHealth01,
-                faultSeverity01: fault,
-                reducedMotion: AvMotion.ReducedMotion);
-            boot.Tick(dt, in tel);
-            BootFrameState bs = boot.CurrentState;
-            bootGain = bs.IsDark ? 0f : (bs.IsOperational ? 1f : Mathf.Clamp01(bs.EmissionGain));
-            if (bootCanvasRoot != null)
-            {
-                bool showBoot = !bs.IsDark && !bs.IsOperational;
-                if (bootCanvasRoot.activeSelf != showBoot) bootCanvasRoot.SetActive(showBoot);
-            }
-            if (!bs.IsOperational)
-            {
-                wasBootOperational = false;
-                UpdateBootLampWave(in bs);
-            }
-            else if (!wasBootOperational)
-            {
-                wasBootOperational = true;
-                UpdateLamps(online ? (1 | (PackFitted ? 2 : 0) | (PackBurning ? 4 : 0)) : 0);
-            }
+            wasBootOperational = false;
+            UpdateBootLampWave(in bs);
         }
-        else
+        else if (!wasBootOperational)
         {
-            bootGain = online ? 1f : 0f;
+            wasBootOperational = true;
+            UpdateLamps(online ? (1 | (PackFitted ? 2 : 0) | (PackBurning ? 4 : 0)) : 0);
         }
 
         if (Time.unscaledTime >= nextSample) Sample();
         if (aircraft != null)
         {
             standby?.Tick(aircraft, Powered);
-        }
-
-        StepAvionicsOverlays(dt, online);
-    }
-
-    private void StepAvionicsOverlays(float dt, bool online)
-    {
-        bool showLive = online && (boot == null || boot.IsOperational);
-        float alpha = showLive ? Mathf.Clamp01(DisplayBrightness + 0.25f) : 0f;
-
-        if (portOverlayRoot != null)
-        {
-            if (portOverlayRoot.activeSelf != showLive) portOverlayRoot.SetActive(showLive);
-            if (showLive)
-            {
-                portOverlayGroup.alpha = alpha;
-                if (portScanlines != null) portScanlines.Step(dt);
-                if (portGlitch != null) portGlitch.Step(dt);
-                if (heatBar != null && aircraft != null)
-                {
-                    float thermal01 = Mathf.Clamp01(Mathf.InverseLerp(
-                        0.65f * NightjarTemplate.UnboostedTopSpeed,
-                        NightjarTemplate.UnboostedTopSpeed,
-                        aircraft.speed));
-                    heatBar.Step(thermal01, dt);
-                }
-                if (cloakBar != null)
-                {
-                    float cloak01 = cloak != null ? cloak.CloakProgress : 0f;
-                    cloakBar.Step(cloak01, dt);
-                    int badge = cloak == null ? 0 : (cloak.IsEngaged ? (cloak01 > 0.98f ? 2 : 1) : (cloak01 > 0.02f ? 3 : 0));
-                    if (badge != lastCloakBadge && cloakStatusLabel != null)
-                    {
-                        lastCloakBadge = badge;
-                        AvText.Set(cloakStatusLabel, badge switch
-                        {
-                            2 => "CAMO LOCK",
-                            1 => "HEX FLIP",
-                            3 => "HEX STBY",
-                            _ => "CAMO STBY"
-                        });
-                    }
-                }
-            }
-        }
-
-        if (starOverlayRoot != null)
-        {
-            if (starOverlayRoot.activeSelf != showLive) starOverlayRoot.SetActive(showLive);
-            if (showLive)
-            {
-                starOverlayGroup.alpha = alpha;
-                if (starScanlines != null) starScanlines.Step(dt);
-                if (starGlitch != null) starGlitch.Step(dt);
-                if (reserveRibbon != null)
-                {
-                    float charge01 = PackFitted ? Mathf.Clamp01(ReserveSeconds / NightjarRocket.Endurance) : 0f;
-                    reserveRibbon.Step(charge01, dt);
-                }
-                if (apogeePulse != null)
-                {
-                    apogeePulse.SetSeverity(PackBurning ? AlertSeverity.Caution : AlertSeverity.Nominal);
-                    apogeePulse.Step(dt);
-                }
-            }
         }
     }
 
@@ -549,10 +349,6 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         PanelLighting(online);
         if (!online)
         {
-            if (Powered || SamplesRendered == 0)
-            {
-                historyCount = 0;
-            }
             Powered = false;
             UpdateLamps(0);
             UpdateGeneratorLens(false);
@@ -568,42 +364,12 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         ReserveSeconds = rocket != null ? rocket.SecondsRemaining : 0f;
         PackBurning = rocket != null && rocket.Burning;
         ReadEngines();
-        if (!aircraft.disabled)
-        {
-            int total = 0, detached = 0;
-            var parts = aircraft.GetAllParts();
-            for (int i = 0; i < parts.Count; i++)
-            {
-                UnitPart p = parts[i];
-                if (p == null) continue;
-                total++;
-                if (p.IsDetached()) detached++;
-            }
-            if (total > 0)
-            {
-                cachedHealth01 = Mathf.Clamp01(1f - detached / (float)total);
-                if (cachedHealth01 + 0.02f < lastHealth01)
-                {
-                    float sev = Mathf.Clamp01((lastHealth01 - cachedHealth01) * 4f + 0.35f);
-                    pendingFaultSeverity = Mathf.Max(pendingFaultSeverity, sev);
-                    if (portGlitch != null) portGlitch.TriggerGlitch(sev, 0.42f);
-                    if (starGlitch != null) starGlitch.TriggerGlitch(sev, 0.42f);
-                }
-                lastHealth01 = cachedHealth01;
-            }
-        }
         int runningRpm = Mathf.Max(LeftRpmPercent, RightRpmPercent);
         UpdateGeneratorLens(runningRpm >= 0 && runningRpm < 8);
         FuelPercent = Mathf.RoundToInt(100f * AircraftReadout.Fuel(aircraft));
-        if (!Powered)
-        {
-            shownState = -1;
-        }
         Powered = true;
-        if (boot == null || boot.IsOperational)
+        if (BootOperational)
             UpdateLamps(1 | (PackFitted ? 2 : 0) | (PackBurning ? 4 : 0));
-        PlotProfile();
-        PlotDrive();
         SamplesRendered++;
     }
 
@@ -692,108 +458,36 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         Segment(64, 3, 22, 21, 25);
     }
 
-    private void PlotProfile()
+    public void Feed(GlassData data)
     {
-        int second = Mathf.FloorToInt(Time.time);
-        // The deck sleeps in orbit view. Retain the recent trace but leave real
-        // gaps for unsampled seconds instead of joining unrelated readings.
-        int elapsed = second - lastSecond;
-        if (elapsed < 0 || elapsed > HistorySeconds) historyCount = 0;
-        int advance = historyCount == 0 ? 1 : elapsed;
-        for (int i = 0; i < advance; i++)
+        NightjarProfilePage profile = data.Page<NightjarProfilePage>();
+        // Once a second. Seconds in which nobody looked stay a gap in the line.
+        int second = Mathf.FloorToInt(Time.time), passed = second - lastSecond;
+        if (passed < 0 || passed > NightjarProfilePage.Seconds) passed = NightjarProfilePage.Seconds + 1;
+        for (int i = 0; i < passed; i++)
         {
-            newest = (newest + 1) % history.Length;
-            history[newest] = float.NaN;
-            historyCount = Math.Min(historyCount + 1, history.Length);
+            profile.Newest = (profile.Newest + 1) % profile.History.Length;
+            profile.History[profile.Newest] = float.NaN;
         }
         lastSecond = second;
-        history[newest] = VerticalSpeed;
-        Array.Copy(profileFace, profilePixels, profilePixels.Length);
-        // Keep metres at every altitude. The signed rate remains readable beyond
-        // the adjacent analogue instrument's +/-100 m/s stops.
-        var culture = CultureInfo.InvariantCulture;
-        float rateNow = Mathf.Abs(VerticalSpeed) < 9.95f ? Mathf.Round(VerticalSpeed * 10f) * .1f : Mathf.Round(VerticalSpeed);
-        string rateFormat = Mathf.Abs(rateNow) < 10f ? "+0.0;-0.0;0.0" : "+0;-0;0";
-        ProfileValue(132, 28, Mach.ToString("0.00", culture), White);
-        ProfileValue(380, 28, Mathf.RoundToInt(AltitudeMetres).ToString(culture), White);
-        ProfileValue(132, 126, rateNow.ToString(rateFormat, culture), rateNow < 0 ? Amber : Green);
-        ProfileValue(380, 126, Mathf.RoundToInt(RadarAltitudeMetres).ToString(culture), Cyan);
+        profile.History[profile.Newest] = data.Climb;
 
-        // Finer ranges for approach, doubling above 25 m/s for the climb.
-        float peak = 0f;
-        for (int age = 0; age < historyCount; age++)
-        {
-            float value = Mathf.Abs(history[(newest - age + history.Length) % history.Length]);
-            if (value > peak) peak = value;
-        }
-        int range = peak <= 5f ? 5 : peak <= 10f ? 10 : 25;
-        while (range < peak && range < 6400) range *= 2;
-        string scale = range.ToString(culture);
-        int labelWidth = Mathf.Min(21, 94 / (scale.Length + 1));
-        Number(profilePixels, glyphs, 10, 201, "+" + scale, labelWidth, Green, Size);
-        Number(profilePixels, glyphs, 10, 278, "-" + scale, labelWidth, Amber, Size);
-        int previousX = -1, previousY = 0;
-        for (int age = historyCount - 1; age >= 0; age--)
-        {
-            int x = 488 - 6 * age;
-            float rate = history[(newest - age + history.Length) % history.Length];
-            if (float.IsNaN(rate)) { previousX = -1; continue; }
-            int y = 256 - Mathf.RoundToInt(42f * Mathf.Clamp(rate / range, -1f, 1f));
-            if (previousX >= 0)
-                Line(profilePixels, previousX, previousY, x, y, rate < 0 ? Amber : Green, 6, Size);
-            if (age == 0) FillRect(profilePixels, x - 5, y - 5, x + 5, y + 5, White, Size);
-            previousX = x;
-            previousY = y;
-        }
-        Upload(profile, profilePixels);
-    }
+        NightjarApogeePage pack = data.Page<NightjarApogeePage>();
+        pack.Fitted = PackFitted;
+        pack.Burning = PackBurning;
+        pack.Reserve = ReserveSeconds;
+        pack.Endurance = NightjarRocket.Endurance;
 
-    private void ProfileValue(int center, int top, string value, Color32 color)
-    {
-        int width = Mathf.Min(45, 224 / value.Length);
-        Number(profilePixels, glyphs, center - value.Length * width / 2, top, value, width, color, Size);
-    }
-
-    private void PlotDrive()
-    {
-        int state = !PackFitted ? 0 : PackBurning ? 2 : ReserveSeconds <= 0f ? 3 : 1;
-        int seconds = Mathf.CeilToInt(ReserveSeconds);
-        int bars = Mathf.Clamp(Mathf.CeilToInt(20f * ReserveSeconds / NightjarRocket.Endurance), 0, 20);
-        if (state == shownState && seconds == shownSeconds && bars == shownBars &&
-            LeftRpmPercent == shownLeftRpm && RightRpmPercent == shownRightRpm && FuelPercent == shownFuel) return;
-        shownState = state;
-        shownSeconds = seconds;
-        shownBars = bars;
-        shownLeftRpm = LeftRpmPercent;
-        shownRightRpm = RightRpmPercent;
-        shownFuel = FuelPercent;
-        Array.Copy(driveFaces, (3 - state) * Size * Size, drivePixels, 0, drivePixels.Length);
-        Color32 color = PackBurning ? NightjarInstrumentInk.Amber : NightjarInstrumentInk.Green;
-        Number(drivePixels, glyphs, 364, 373, PackFitted ? seconds.ToString("00", CultureInfo.InvariantCulture) : "--", 40, color, Size);
-        PlotEngine(100, LeftRpmPercent);
-        PlotEngine(412, RightRpmPercent);
-        string fuel = FuelPercent.ToString(CultureInfo.InvariantCulture);
-        Number(drivePixels, glyphs, 444 - 40 * fuel.Length, 245, fuel, 40, White, Size);
-        if (FuelPercent > 0) FillRect(drivePixels, 145, 270, 144 + FuelPercent * 3 / 2, 286, Cyan, Size);
-        for (int quarter = 1; quarter < 4; quarter++)
+        // How near the skin is to the speed the aircraft bears without the pack.
+        float heat = Mathf.Clamp01(Mathf.InverseLerp(0.65f * NightjarTemplate.UnboostedTopSpeed, NightjarTemplate.UnboostedTopSpeed, aircraft.speed));
+        data.Row("SKIN HEAT", heat * 100f, "%", 0, heat > 0.9f ? GlassLevel.Warning : heat > 0.72f ? GlassLevel.Caution : GlassLevel.None, heat);
+        if (cloak != null)
         {
-            int x = 145 + 150 * quarter / 4;
-            FillRect(drivePixels, x - 1, 270, x + 1, quarter == 2 ? 280 : 276, Black, Size);
+            float done = cloak.CloakProgress;
+            data.Row("CAMOUFLAGE", cloak.IsEngaged ? done > 0.98f ? "ON" : "MOVING" : done > 0.02f ? "MOVING" : "OFF",
+                done > 0.98f ? GlassLevel.Normal : done > 0.02f ? GlassLevel.Caution : GlassLevel.None);
         }
-        for (int bar = 0; bar < bars; bar++)
-        {
-            int x = 96 + bar * 20;
-            NightjarInstrumentInk.FillRect(drivePixels, x - 4, 454, x + 4, 476, color, Size);
-        }
-        Upload(drive, drivePixels);
-    }
-
-    private void PlotEngine(int x, int rpm)
-    {
-        string value = rpm < 0 ? "--" : rpm.ToString(CultureInfo.InvariantCulture);
-        Number(drivePixels, glyphs, x - 8 - value.Length * 17, 179, value, 34, White, Size);
-        if (rpm >= 0)
-            Needle(drivePixels, x, 117, 60, -130f + 2.6f * rpm, Cyan, Size, 6);
+        if (PackFitted) data.Row("PACK", PackBurning ? "BURNING" : ReserveSeconds > 0f ? "READY" : "EMPTY", PackBurning ? GlassLevel.Caution : ReserveSeconds > 0f ? GlassLevel.Normal : GlassLevel.None);
     }
 
     internal static void Upload(Texture2D target, Color32[] pixels)
@@ -805,9 +499,6 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (bootCanvasRoot != null) Destroy(bootCanvasRoot);
-        if (portOverlayRoot != null) Destroy(portOverlayRoot);
-        if (starOverlayRoot != null) Destroy(starOverlayRoot);
         foreach (Material mat in dialFinishes) if (mat != null) Destroy(mat);
         for (int i = 0; i < dialFaces.Length; i++)
             if (ownsDialFaces[i] && dialFaces[i] != null) Destroy(dialFaces[i]);
@@ -818,11 +509,7 @@ internal sealed class NightjarCockpitDisplays : MonoBehaviour
         standby?.Release();
         Destroy(clockGlass);
         Destroy(clock);
-        Destroy(profileGlass);
-        Destroy(driveGlass);
         Destroy(generatorLens);
-        Destroy(profile);
-        Destroy(drive);
     }
 }
 

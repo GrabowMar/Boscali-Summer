@@ -172,7 +172,7 @@ internal static class GlassBoot
         float top = headY + small + 6f, bottom = h - 9f;
         var room = new GlassRect(6f, top, w - 12f, bottom - top);
         int view = screen % 3;
-        bool tests = view == 0;
+        bool tests = view == 0 && (screen == 0 || w >= 100f);
         bool beside = tests && room.W > room.H * 1.25f;
         GlassRect picture = !tests ? room : beside ? room.Left(room.W * 0.46f) : room.Top(room.H * 0.44f);
         GlassRect list = !tests ? default : beside ? room.AfterLeft(room.W * 0.46f, 6f) : room.AfterTop(room.H * 0.44f, 4f);

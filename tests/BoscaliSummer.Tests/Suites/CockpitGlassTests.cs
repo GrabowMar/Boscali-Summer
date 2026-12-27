@@ -62,6 +62,10 @@ internal static class CockpitGlassTests
                             Collect(faults, g.Audit, $"{s.Designation} {screen.Node} {code} state {state}");
                             Collect(faults, live.Audit, $"{s.Designation} {screen.Node} {code} live {state}");
                         }
+            g.Begin(165f, 94f);
+            NightjarTaxiInk.Draw(g, new GlassData(), 359f, 22f);
+            g.Check();
+            Collect(faults, g.Audit, "XF-72 nose camera");
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "breaches of the display standard");
         });
@@ -82,7 +86,7 @@ internal static class CockpitGlassTests
                         most = Math.Max(most, g.RunCount);
                         Collect(faults, g.Audit, $"{s.Designation} {s.Screens[i].Node} boot {t:0.00} s");
                     }
-                    TestRunner.Assert(most >= 2, s.Designation + " " + s.Screens[i].Node + " boots with text on it");
+                    TestRunner.Assert(most >= 1, s.Designation + " " + s.Screens[i].Node + " boots with text on it");
                 }
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");

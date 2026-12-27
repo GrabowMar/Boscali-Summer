@@ -284,9 +284,12 @@ internal static class GlassFrame
     /// <summary>A low, wide strip has no height to give away: alerts and tabs move into the header.</summary>
     public static bool Strip(float w, float h) => h < 90f && w > 2.4f * h;
 
+    /// <summary>A screen as low as a hand's breadth has no alert line and no tabs: the worst alert takes the place of the title.</summary>
+    public static bool Low(float w, float h) => h < 75f && !Strip(w, h);
+
     public static GlassRect Area(float w, float h, int pages)
     {
-        if (Strip(w, h))
+        if (Strip(w, h) || Low(w, h))
         {
             const float head = GlassRules.Margin + GlassRules.Header + GlassRules.Gap;
             return new GlassRect(GlassRules.Margin, head, w - 2f * GlassRules.Margin, h - head - GlassRules.Margin);
@@ -310,6 +313,15 @@ internal static class GlassFrame
         g.Fill(m, m, 2.2f, GlassRules.Header, GlassInk.Accent);
         g.Line(m, m + GlassRules.Header, m + w, m + GlassRules.Header, GlassInk.Accent, GlassRules.Thin, 0.7f);
         if (Strip(g.W, g.H)) { StripHeader(g, d, page, codes, new GlassRect(m, m, w, GlassRules.Header)); return; }
+        if (Low(g.W, g.H))
+        {
+            bool alarm = d.AlertCount > 0;
+            GlassInk tone = alarm ? GlassRules.Ink(d.Alerts[0].Level) : GlassInk.Data;
+            if (alarm && d.Alerts[0].Level == GlassLevel.Warning) g.Fill(m, m, w, GlassRules.Header, tone);
+            g.Text(m + 5.5f, mid, alarm ? d.Alerts[0].Text : page.Title, GlassRules.Text, alarm && d.Alerts[0].Level == GlassLevel.Warning ? GlassInk.Dark : tone, GlassAlign.Left, w - (d.AlertCount > 1 ? 17f : 8f));
+            if (d.AlertCount > 1) g.Number(m + w - 2f, mid, d.AlertCount - 1, 0, GlassRules.Small, d.Alerts[0].Level == GlassLevel.Warning ? GlassInk.Dark : GlassInk.Label, GlassAlign.Right, true);
+            return;
+        }
         float time = g.Measure("00:00:00", GlassRules.Text, GlassFace.Number);
         float name = g.Measure(d.Spec.Designation, GlassRules.Text);
         float title = g.Measure(page.Title, GlassRules.Value);
@@ -359,7 +371,11 @@ internal static class GlassFrame
             int rest = d.AlertCount - i;
             bool small = r.W < 100f; // no room to count the others
             float room = r.Right - x - (rest > 1 && !small ? 12f : 0f);
-            if (small && i > 0) return;
+            if (small && i > 0)
+            {
+                if (r.Right - x > 9f) g.Number(r.Right - 1f, r.MidY, rest, 0, GlassRules.Small, GlassInk.Label, GlassAlign.Right, true);
+                return;
+            }
             if (w > room && i > 0) { g.Number(r.Right - 1.5f, r.MidY, rest, 0, GlassRules.Text, GlassInk.Label, GlassAlign.Right, true); return; }
             w = Math.Min(w, room);
             GlassInk ink = GlassRules.Ink(alert.Level);
