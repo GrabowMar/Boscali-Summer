@@ -168,7 +168,7 @@ internal static class Fs76Cockpit
         }
         Light lamp = new GameObject("Flood") { layer = inside }.AddComponent<Light>();
         lamp.transform.SetParent(nodes["CamPoint"], false);
-        lamp.transform.localPosition = new Vector3(0f, .11f, .40f);
+        lamp.transform.localPosition = new Vector3(0f, .06f, .40f); // under the compass and mirrors on the bow
         lamp.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -1f, .25f));
         lamp.type = LightType.Spot;
         lamp.spotAngle = 140f;
