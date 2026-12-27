@@ -62,11 +62,11 @@ internal sealed class Kr37LiftPage : GlassPage
         g.Arc(cx, cy, r, 90f, 90f + Nozzle, GlassInk.Accent, 2.6f);
         double n = Nozzle * System.Math.PI / 180.0;
         float nx = (float)System.Math.Cos(n), ny = (float)System.Math.Sin(n);
-        float tip = r * 0.6f;
-        g.Quad(cx - ny * 6f, cy + nx * 6f, cx - ny * 4.2f + nx * tip, cy + nx * 4.2f + ny * tip, cx + ny * 4.2f + nx * tip, cy - nx * 4.2f + ny * tip, cx + ny * 6f, cy - nx * 6f, GlassInk.Data, 0.9f);
-        for (int k = 1; k < 3; k++)
-            g.Line(cx + nx * tip * k / 3f - ny * 6f, cy + ny * tip * k / 3f + nx * 6f, cx + nx * tip * k / 3f + ny * 6f, cy + ny * tip * k / 3f - nx * 6f, GlassInk.Card, GlassRules.Bold);
-        g.Dot(cx, cy, 7f, GlassInk.Label);
+        float tip = r * 0.6f, k = System.Math.Min(1f, r / 55f);
+        g.Quad(cx - ny * 6f * k, cy + nx * 6f * k, cx - ny * 4.2f * k + nx * tip, cy + nx * 4.2f * k + ny * tip, cx + ny * 4.2f * k + nx * tip, cy - nx * 4.2f * k + ny * tip, cx + ny * 6f * k, cy - nx * 6f * k, GlassInk.Data, 0.9f);
+        for (int j = 1; j < 3; j++)
+            g.Line(cx + nx * tip * j / 3f - ny * 6f * k, cy + ny * tip * j / 3f + nx * 6f * k, cx + nx * tip * j / 3f + ny * 6f * k, cy + ny * tip * j / 3f - nx * 6f * k, GlassInk.Card, GlassRules.Bold);
+        g.Dot(cx, cy, 7f * k, GlassInk.Label);
         g.Line(cx + nx * r * 0.62f, cy + ny * r * 0.62f, cx + nx * (r - 3f), cy + ny * (r - 3f), GlassInk.Accent, GlassRules.Line, 0.8f);
         g.Text(cx + r + 3.5f, cy, "AFT", GlassRules.Small, GlassInk.Label);
         g.Number(dial.Right - 1f, dial.Bottom - 7f, Nozzle, 0, GlassRules.Huge, GlassInk.Data, GlassAlign.Right, false, 0, "\u00B0");
@@ -81,6 +81,17 @@ internal sealed class Kr37LiftPage : GlassPage
             g.Number(engines.Right, y, v * 100f, 0, GlassRules.Text);
         }
         GlassRect rest = right.AfterTop(31f);
+        if (!g.Full)
+        {
+            g.Fill(rest, GlassInk.Card);
+            GlassRect list = rest.Inset(GlassRules.Pad);
+            GlassParts.Row(g, list.Row(0, 5, 0f), new GlassRow { Label = "FAN DOORS", Text = Lift <= 0.01f ? "SHUT" : Lift >= 0.99f ? "OPEN" : "MOVING", Level = Lift > 0.01f && Lift < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
+            GlassParts.Row(g, list.Row(1, 5, 0f), new GlassRow { Label = "WINGS", Text = Fold <= 0.01f ? "OUT" : Fold >= 0.99f ? "FOLDED" : "MOVING", Level = Fold <= 0.01f ? GlassLevel.None : GlassLevel.Caution, Bar = -1f });
+            GlassParts.Row(g, list.Row(2, 5, 0f), new GlassRow { Label = "HEIGHT", Value = d.HeightShown, Unit = d.LengthUnit, Bar = -1f });
+            GlassParts.Row(g, list.Row(3, 5, 0f), new GlassRow { Label = "CLIMB", Value = d.ClimbShown, Unit = d.ClimbUnit, Level = d.Climb < -5f && d.Height < 40f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
+            GlassParts.Row(g, list.Row(4, 5, 0f), new GlassRow { Label = "FUEL", Value = d.Fuel * 100f, Unit = "%", Level = d.Fuel < 0.07f ? GlassLevel.Warning : d.Fuel < 0.15f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
+            return;
+        }
         GlassRect doors = rest.Row(0, 3), fan = doors.Column(0, 2), wing = doors.Column(1, 2);
         GlassParts.State(g, fan, "FAN DOORS", Lift <= 0.01f ? "SHUT" : Lift >= 0.99f ? "OPEN" : "MOVING", Lift > 0.01f && Lift < 0.99f ? GlassInk.Caution : GlassInk.Data);
         GlassParts.State(g, wing, "WINGS", Fold <= 0.01f ? "OUT" : Fold >= 0.99f ? "FOLDED" : "MOVING", Fold <= 0.01f ? GlassInk.Data : GlassInk.Caution);
@@ -119,25 +130,26 @@ internal sealed class Kr37BayPage : GlassPage
             g.Box(c.X, c.Y, c.W, c.H, full ? GlassInk.Normal : GlassInk.Line, GlassRules.Thin);
             g.Number(c.X + 2.5f, c.Y + 5f, i + 1, 0, GlassRules.Small, full ? GlassInk.Data : GlassInk.Off, GlassAlign.Left);
             // The round in its cell, seen from above; an empty cell keeps its hatch lines.
-            float mx = c.MidX + 3f, h = c.H * 0.62f, y0 = c.MidY - h * 0.5f;
+            float mx = c.MidX + 3f, h = c.H * 0.7f, y0 = c.MidY - h * 0.5f, k = h / 24f;
             if (!full) { g.Line(c.Right - 3f, c.Y + 3f, c.X + 9f, c.Bottom - 3f, GlassInk.Line); continue; }
-            g.Fill(mx - 1.7f, y0 + 4f, 3.4f, h - 4f, GlassInk.Normal);
-            g.Triangle(mx, y0, mx - 1.7f, y0 + 4f, mx + 1.7f, y0 + 4f, GlassInk.Normal);
-            g.Triangle(mx - 1.7f, y0 + h - 5f, mx - 4.4f, y0 + h, mx - 1.7f, y0 + h, GlassInk.Normal);
-            g.Triangle(mx + 1.7f, y0 + h - 5f, mx + 4.4f, y0 + h, mx + 1.7f, y0 + h, GlassInk.Normal);
+            g.Fill(mx - 1.9f * k, y0 + 5f * k, 3.8f * k, h - 5f * k, GlassInk.Normal);
+            g.Triangle(mx, y0, mx - 1.9f * k, y0 + 5f * k, mx + 1.9f * k, y0 + 5f * k, GlassInk.Normal);
+            g.Triangle(mx - 1.9f * k, y0 + h - 7f * k, mx - 5.5f * k, y0 + h, mx - 1.9f * k, y0 + h, GlassInk.Normal);
+            g.Triangle(mx + 1.9f * k, y0 + h - 7f * k, mx + 5.5f * k, y0 + h, mx + 1.9f * k, y0 + h, GlassInk.Normal);
         }
 
-        GlassRect state = side.Top(24f);
+        GlassRect state = side.Top(20f);
         bool blocked = !string.IsNullOrEmpty(Blocked);
         GlassParts.State(g, state, "LAUNCH", blocked ? "HELD" : Loaded > 0 ? "READY" : "EMPTY", blocked ? GlassInk.Caution : Loaded > 0 ? GlassInk.Normal : GlassInk.Off);
-        GlassRect why = side.AfterTop(24f).Top(14f);
+        GlassRect why = side.AfterTop(20f).Top(14f);
         g.Fill(why, GlassInk.Card);
         g.Text(why.X + GlassRules.Pad, why.MidY, blocked ? Blocked : "NO HOLD", GlassRules.Small, blocked ? GlassInk.Caution : GlassInk.Off, GlassAlign.Left, why.W - 6f);
-        GlassRect gun = side.AfterTop(24f + GlassRules.Gap + 14f);
+        GlassRect gun = side.AfterTop(20f + GlassRules.Gap + 14f);
         g.Fill(gun, GlassInk.Card);
         g.Text(gun.X + GlassRules.Pad, gun.Y + 5.5f, "GUN 30 MM", GlassRules.Small, GlassInk.Label);
         GlassInk ink = Rounds < 50 ? GlassInk.Warning : Rounds < 120 ? GlassInk.Caution : GlassInk.Data;
-        g.Number(gun.Right - GlassRules.Pad, gun.Y + 20f, Rounds, 0, GlassRules.Huge, ink, GlassAlign.Right, false, 0, null, gun.W - 6f);
+        g.Number(gun.Right - GlassRules.Pad, gun.Y + System.Math.Min(20f, gun.H - 9f), Rounds, 0, GlassRules.Huge, ink, GlassAlign.Right, false, 0, null, gun.W - 6f);
+        if (gun.H < 38f) return;
         g.Text(gun.Right - GlassRules.Pad, gun.Y + 31.5f, "ROUNDS", GlassRules.Small, GlassInk.Label, GlassAlign.Right);
         var belt = new GlassRect(gun.X + GlassRules.Pad, gun.Bottom - 8f, gun.W - 2f * GlassRules.Pad, 4f);
         if (belt.Y > gun.Y + 36f) GlassParts.Bar(g, belt, Rounds / (float)Kr37Domain.CannonAmmoRounds, ink);

@@ -34,12 +34,13 @@ public enum GlassFace : byte { Label, Number }
 public enum GlassAlign : byte { Left, Centre, Right }
 
 /// <summary>
-/// The measures of the display standard. A unit is one millimetre on the glass seen from 0.85 m; a screen farther away is laid out
+/// The measures of the display standard. A unit is 1.4 millimetres on the glass seen from 0.85 m, because the game looks into its
+/// cockpits through a wide lens: at 1080 lines that is about one pixel. A screen farther away is laid out
 /// with fewer, larger units, so a letter covers the same angle in every cockpit.
 /// </summary>
 public static class GlassRules
 {
-    public const float ReferenceDistance = 0.85f;
+    public const float ReferenceDistance = 0.85f, MetresPerUnit = 0.0014f;
 
     // Heights of capitals.
     public const float Small = 4.0f, Text = 4.8f, Value = 6.2f, Large = 9.0f, Huge = 13f;
@@ -64,7 +65,7 @@ public static class GlassRules
         float k = distance / ReferenceDistance;
         if (!(k > 0.85f)) k = 0.85f;
         if (k > 8f) k = 8f;
-        return 1000f / k;
+        return 1f / (MetresPerUnit * k);
     }
 
     public static Rgba Colour(GlassInk ink, Rgba accent)

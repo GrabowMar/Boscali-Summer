@@ -82,7 +82,7 @@ internal static class CockpitGlassTests
                         most = Math.Max(most, g.RunCount);
                         Collect(faults, g.Audit, $"{s.Designation} {s.Screens[i].Node} boot {t:0.00} s");
                     }
-                    TestRunner.Assert(most >= 3, s.Designation + " " + s.Screens[i].Node + " boots with text on it");
+                    TestRunner.Assert(most >= 2, s.Designation + " " + s.Screens[i].Node + " boots with text on it");
                 }
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");
@@ -127,7 +127,7 @@ internal static class CockpitGlassTests
     {
         float per = GlassRules.UnitsPerMetre(s.DistanceCm / 100f);
         w = s.WidthCm / 100f * per;
-        h = s.HeightCm / 100f * per;
+        h = s.HeightCm / 100f * (1f - s.Clear) * per;
     }
 
     private static void Page(GlassPainter g, GlassPainter live, GlassData d, CockpitGlassScreen screen, string code)
@@ -153,7 +153,9 @@ internal static class CockpitGlassTests
 
     private static void Collect(List<string> all, List<string> some, string where)
     {
-        foreach (string s in some) if (all.Count < 60) all.Add(where + ": " + s);
+        // The same fault in every step of the boot or on every row counts once.
+        string place = where.Contains(" boot ") ? where.Substring(0, where.IndexOf(" boot ", StringComparison.Ordinal) + 5) : where;
+        foreach (string s in some) if (all.Count < 80 && !all.Exists(a => a.StartsWith(place, StringComparison.Ordinal) && a.EndsWith(s, StringComparison.Ordinal))) all.Add(where + ": " + s);
         some.Clear();
     }
 

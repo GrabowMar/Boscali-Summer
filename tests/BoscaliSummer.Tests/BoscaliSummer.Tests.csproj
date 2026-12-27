@@ -296,7 +296,9 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Fs76Glass.cs" Link="Features/Aircraft/Domain/Fs76Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Jf45Glass.cs" Link="Features/Aircraft/Domain/Jf45Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Km24Glass.cs" Link="Features/Aircraft/Domain/Km24Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42Glass.cs" Link="Features/Aircraft/Domain/Hx42Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Glass.cs" Link="Features/Aircraft/Domain/Kr37Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/SkylarkGlass.cs" Link="Features/Aircraft/Domain/SkylarkGlass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sb91Glass.cs" Link="Features/Aircraft/Domain/Sb91Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sv78Glass.cs" Link="Features/Aircraft/Domain/Sv78Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Uh14Glass.cs" Link="Features/Aircraft/Domain/Uh14Glass.cs" />

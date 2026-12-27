@@ -199,7 +199,7 @@ public sealed class GlassPainter
         Emit(x, y, start, cap, ink, align, room, GlassFace.Number, alpha);
     }
 
-    /// <summary>Minutes and seconds, or hours, minutes and seconds.</summary>
+    /// <summary>Hours, minutes and seconds; without hours 47:54, and from a hundred minutes on 3H12.</summary>
     public void Clock(float x, float y, float seconds, float cap = GlassRules.Text, GlassInk ink = GlassInk.Data, GlassAlign align = GlassAlign.Right, bool hours = true)
     {
         if (Chars.Length - CharCount < 12) { Note("too many characters"); return; }
@@ -212,9 +212,9 @@ public sealed class GlassPainter
         {
             int s = (int)seconds;
             if (hours) { Digits(s / 3600 % 100, 0, 2); Chars[CharCount++] = ':'; Digits(s / 60 % 60, 0, 2); }
-            else Digits(System.Math.Min(999, s / 60), 0, 2);
-            Chars[CharCount++] = ':';
-            Digits(s % 60, 0, 2);
+            else if (s < 6000) Digits(s / 60, 0, 2);
+            else { Digits(System.Math.Min(99, s / 3600), 0, 0); Chars[CharCount++] = 'H'; Digits(s / 60 % 60, 0, 2); }
+            if (hours || s < 6000) { Chars[CharCount++] = ':'; Digits(s % 60, 0, 2); }
         }
         Emit(x, y, start, cap, ink, align, 0f, GlassFace.Number, 1f);
     }
