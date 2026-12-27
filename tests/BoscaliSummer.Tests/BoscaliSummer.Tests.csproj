@@ -75,6 +75,8 @@
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvNum.cs" Link="Core/Ui/Pure/AvNum.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvPalette.cs" Link="Core/Ui/Pure/AvPalette.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvStrokes.cs" Link="Core/Ui/Pure/AvStrokes.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/GlassTokens.cs" Link="Core/Ui/Pure/GlassTokens.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/GlassPainter.cs" Link="Core/Ui/Pure/GlassPainter.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvStyleSheet.cs" Link="Core/Ui/Pure/AvStyleSheet.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvThemes.cs" Link="Core/Ui/Pure/AvThemes.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvTypeScale.cs" Link="Core/Ui/Pure/AvTypeScale.cs" />
@@ -284,6 +286,26 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AirDeckMotion.cs" Link="Features/Aircraft/Domain/AirDeckMotion.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AircraftThrustProfile.cs" Link="Features/Aircraft/Domain/AircraftThrustProfile.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AircraftBootDomain.cs" Link="Features/Aircraft/Domain/AircraftBootDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Cb43Glass.cs" Link="Features/Aircraft/Domain/Cb43Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Ch56Glass.cs" Link="Features/Aircraft/Domain/Ch56Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassBoot.cs" Link="Features/Aircraft/Domain/CockpitGlassBoot.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassCatalog.cs" Link="Features/Aircraft/Domain/CockpitGlassCatalog.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassDomain.cs" Link="Features/Aircraft/Domain/CockpitGlassDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassPages.cs" Link="Features/Aircraft/Domain/CockpitGlassPages.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassSample.cs" Link="Features/Aircraft/Domain/CockpitGlassSample.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Fs76Glass.cs" Link="Features/Aircraft/Domain/Fs76Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Jf45Glass.cs" Link="Features/Aircraft/Domain/Jf45Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Km24Glass.cs" Link="Features/Aircraft/Domain/Km24Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42Glass.cs" Link="Features/Aircraft/Domain/Hx42Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Glass.cs" Link="Features/Aircraft/Domain/Kr37Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/MegaplaneGlass.cs" Link="Features/Aircraft/Domain/MegaplaneGlass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/NightjarGlass.cs" Link="Features/Aircraft/Domain/NightjarGlass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Rh68Glass.cs" Link="Features/Aircraft/Domain/Rh68Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/SkylarkGlass.cs" Link="Features/Aircraft/Domain/SkylarkGlass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sb91Glass.cs" Link="Features/Aircraft/Domain/Sb91Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sv78Glass.cs" Link="Features/Aircraft/Domain/Sv78Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Uh14Glass.cs" Link="Features/Aircraft/Domain/Uh14Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Vx77Glass.cs" Link="Features/Aircraft/Domain/Vx77Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AircraftUiAnimDomain.cs" Link="Features/Aircraft/Domain/AircraftUiAnimDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Presentation/AircraftWireframeCatalog.cs" Link="Features/Aircraft/Presentation/AircraftWireframeCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/StationFitDomain.cs" Link="Features/Aircraft/Domain/StationFitDomain.cs" />

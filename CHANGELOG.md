@@ -4,11 +4,19 @@
 
 ### CH-56 Condor, the same crane finished
 
-- **Outside:** the design stays, every part of it is remodelled: open girder with tanks and lines, bolted arms, forged legs with twin wheels, rotor heads with swashplate and dampers, separators and exhausts on the engines, two hoists and a hook under the belly. New paint in all four liveries.
+- **Outside:** the design stays, every part of it is remodelled: open girder with tanks and lines, bolted arms, forged legs with twin wheels, rotor heads with swashplate and dampers, separators and exhausts on the engines, two hoists and a hook under the belly. Two skins, **BDF** in greys and **PALA** in desert colours, both with the marks of their side; the older ones are gone.
 - **Three stations:** a new flight deck for two and, one step down behind it, the loadmaster's cab: seat facing aft over the load, winch lever, hook and twistlock panel, hover stick, load, sway and height on dials.
 - **Six containers** with frames, corner castings, skids and doors of their own; each now looks like a part of the aircraft.
 - **Kneeling:** every leg has a jack that follows it, and the wheels stay on the ground all the way down.
 - The ventral gun turns 135° to either side instead of 160°, so that its barrel stays clear of the container's skids.
+
+### Cockpit displays
+
+- **One standard for all cockpit displays:** flight, engine, stores and systems pages in the same frame with the same colours, larger letters, one alert line, and the
+  same boot in every aircraft: power, the mark of your side, the aircraft's outline, a self-test of its real systems. The KR-37, HX-42, Skylark, Nightjar, Groza, RH-68 and
+  CH-56 have it; the others follow with their new cockpits.
+- **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
+- **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
 
 ### Core framework & extension lifecycle
 
