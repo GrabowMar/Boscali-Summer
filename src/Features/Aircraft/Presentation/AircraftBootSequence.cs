@@ -705,6 +705,8 @@ internal abstract class XvsDomeBootDriver : MonoBehaviour
     {
         if (aircraft == null) return;
         if (gearLever != null) gearRest = gearLever.localRotation;
+        if (glass == null) glass = aircraft.GetComponent<CockpitGlass>();
+        if (aircraft.speed > 20f && aircraft.Ignition) { fallbackTimeline.SkipToOperational(); lastPowered = true; bootProgress = 1f; }
         OnStartCustom();
         if (!Application.isBatchMode && !GameManager.IsHeadless && (!RequireLocalAircraft || GameManager.IsLocalAircraft(aircraft)))
             MountBootCanvas();
