@@ -78,6 +78,32 @@ internal static class CockpitGlassTests
             TestRunner.AssertEqual(0, faults.Count, "breaches of the display standard");
         });
 
+        TestRunner.Run("The standard pages and the boot hold on screens of any size a cockpit has", () =>
+        {
+            var faults = new List<string>();
+            var g = new GlassPainter { Audit = new List<string>() };
+            var live = new GlassPainter(GlassRules.MaxLiveQuads, 8) { Audit = new List<string>() };
+            float per = GlassRules.UnitsPerMetre(0.85f) / 100f;
+            foreach (CockpitGlassSpec s in new[] { Kr37Glass.Spec, Cb43Glass.Spec })
+                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
+                    foreach (string code in new[] { "FLT", "ENG", "STO", "SYS" })
+                    {
+                        if (code == "STO" && w < 75f) continue; // a store's name needs that much, DISPLAYS.md says so
+                        var screen = new CockpitGlassScreen("test", w / per, h / per, 85f, code, code == "FLT" ? "SYS" : "FLT");
+                        for (int state = 0; state < 3; state++)
+                        {
+                            GlassData d = CockpitGlassSample.Make(s, state);
+                            Page(g, live, d, screen, code);
+                            g.Check();
+                            live.Check();
+                            Collect(faults, g.Audit, $"{s.Designation} {w}x{h} {code} state {state}");
+                            Collect(faults, live.Audit, $"{s.Designation} {w}x{h} {code} live {state}");
+                        }
+                    }
+            foreach (string f in faults) Console.WriteLine("    " + f);
+            TestRunner.AssertEqual(0, faults.Count, "breaches of the display standard");
+        });
+
         TestRunner.Run("The boot runs on every screen: power, mark, outline, self-test, pages", () =>
         {
             var faults = new List<string>();
@@ -100,6 +126,28 @@ internal static class CockpitGlassTests
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");
             TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.End) > 0.999f, "pages are in when the boot ends");
             TestRunner.Assert(Math.Abs(GlassBoot.End - BootProfile.Standard.TotalBootDuration) < 0.001f, "the boot and its clock end together");
+        });
+
+        TestRunner.Run("The mark of PALA is the game's: a large triangle that points down, with six white ones that point up", () =>
+        {
+            var g = new GlassPainter();
+            g.Begin(100f, 100f);
+            GlassMark.Draw(g, 1, 50f, 50f, 40f, 1f, 1f);
+            AvQuadBuffer b = g.Quads; // y upwards
+            float largest = 0f, tip = 0f, foot = 0f;
+            int up = 0;
+            for (int i = 0; i < b.Count * 4; i += 4)
+            {
+                float area = Math.Abs((b.X[i + 1] - b.X[i]) * (b.Y[i + 2] - b.Y[i]) - (b.Y[i + 1] - b.Y[i]) * (b.X[i + 2] - b.X[i]));
+                float low = Math.Min(b.Y[i], Math.Min(b.Y[i + 1], b.Y[i + 2])), high = Math.Max(b.Y[i], Math.Max(b.Y[i + 1], b.Y[i + 2]));
+                float mean = (b.Y[i] + b.Y[i + 1] + b.Y[i + 2]) / 3f;
+                Rgba c = b.C[i];
+                if (c.R > 2f * c.G && area > largest) { largest = area; tip = mean - low; foot = high - mean; }
+                // Inside the ring, light in colour, its middle nearer to the foot: it points up.
+                if (c.G > 0.7f && Math.Abs(mean - 50f) < 20f && Math.Abs(b.X[i] - 50f) < 20f && mean - low < high - mean) up++;
+            }
+            TestRunner.Assert(tip > foot * 1.5f, "the large triangle points down");
+            TestRunner.AssertEqual(6, up, "white triangles that point up");
         });
 
         TestRunner.Run("A page that is drawn again allocates nothing", () =>
