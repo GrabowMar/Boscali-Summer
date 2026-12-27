@@ -12,6 +12,30 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+// The meshes, materials and textures of one or more models, released together.
+internal sealed class GroundArtSet
+{
+    internal readonly bool Interior; // "body" is a room lit by its own glow, not paint in the sun
+
+    internal GroundArtSet(bool interior = false)
+    {
+        Interior = interior;
+    }
+
+    internal readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>(StringComparer.Ordinal);
+    internal readonly Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+    internal readonly List<Object> Owned = new List<Object>();
+
+    internal void Release()
+    {
+        foreach (Object o in Owned)
+            if (o != null) Object.Destroy(o);
+        Owned.Clear();
+        Materials.Clear();
+        Textures.Clear();
+    }
+}
+
 // Builds a ground vehicle's model at load time from its BSMP v2 stream (aircraft/megaplane/tools/export_bsmp.py, read
 // like MegaplaneSkywellPod.Load): one GameObject per node, meshes, and materials. "body"/"body2" clone the donor's
 // URP/Lit skin with our <ArtPrefix>.<material>_b/_n/_m PNGs (DXT-compressed, non-readable), "track" is the donor's
@@ -27,9 +51,10 @@ internal static class GroundArt
     private static readonly int MetallicGlossMapId = ShaderIds.MetallicGlossMap;
     private static readonly int OcclusionMapId = ShaderIds.OcclusionMap;
 
-    private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>(StringComparer.Ordinal);
-    private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
-    private static readonly List<Object> owned = new List<Object>();
+    private const float RoomShare = 0.3f, RoomGloss = 0.2f; // how much of the sun and the sky an interior takes, as a colour; its sheen
+
+    // The vehicles' own, for as long as their prefabs live.
+    private static readonly GroundArtSet vehicles = new GroundArtSet();
 
     // The model's anchor under the vehicle root (the caller places it at y = -ride height), or null when the model is
     // not shipped or unreadable: the template then keeps the donor's visuals.
@@ -41,7 +66,7 @@ internal static class GroundArt
         anchor.transform.SetParent(vehicle.transform, false);
         try
         {
-            Read(spec, data, vehicle, anchor.transform);
+            Read(spec.Model, spec.ArtPrefix, data, vehicle, anchor.transform, vehicles);
             return anchor;
         }
         catch (Exception e)
@@ -52,21 +77,40 @@ internal static class GroundArt
         }
     }
 
-    internal static void Release()
+    // An interior under the vehicle, switched off, or null. Everything it loads goes into the caller's set.
+    internal static GameObject BuildInterior(GroundCockpit cockpit, GroundVehicle vehicle, GroundArtSet set)
     {
-        foreach (Object o in owned)
-            if (o != null) Object.Destroy(o);
-        owned.Clear();
-        materials.Clear();
-        textures.Clear();
+        byte[] data = AssetStore.Bytes(cockpit.Model, MaxModelBytes);
+        if (data == null) return null;
+        var root = new GameObject("BoscaliCockpit") { layer = vehicle.gameObject.layer };
+        root.SetActive(false);
+        root.transform.SetParent(vehicle.transform, false);
+        try
+        {
+            Read(cockpit.Model, cockpit.Art, data, vehicle, root.transform, set);
+        }
+        catch (Exception e)
+        {
+            Object.DestroyImmediate(root);
+            ModLog.WarnOnce("ground.art." + cockpit.Art, e);
+            return null;
+        }
+        foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+        return root;
     }
 
-    private static void Read(GroundSpec spec, byte[] data, GroundVehicle vehicle, Transform anchor)
+    internal static void Release() => vehicles.Release();
+
+    private static void Read(string model, string art, byte[] data, GroundVehicle vehicle, Transform anchor, GroundArtSet set)
     {
         Stream stream = new MemoryStream(data, false);
         if (data.Length > 2 && data[0] == 0x1f && data[1] == 0x8b) stream = new GZipStream(stream, CompressionMode.Decompress);
         using var input = new BinaryReader(stream);
-        if (input.ReadInt32() != Magic || input.ReadInt32() != 2) throw new InvalidDataException(spec.Model + " is not a BSMP v2 model");
+        if (input.ReadInt32() != Magic || input.ReadInt32() != 2) throw new InvalidDataException(model + " is not a BSMP v2 model");
 
         Material skin = DonorSkin(vehicle);
         Material track = DonorTrack(vehicle);
@@ -78,7 +122,7 @@ internal static class GroundArt
             float metallic = input.ReadSingle(), smoothness = input.ReadSingle();
             input.ReadSingle(); // alpha
             input.ReadBoolean(); // tiled
-            palette[i] = name == "track" && track != null ? track : MaterialFor(spec, name, linear, metallic, smoothness, skin);
+            palette[i] = name == "track" && track != null ? track : MaterialFor(art + "." + name, name, linear, metallic, smoothness, skin, set);
         }
 
         int layer = anchor.gameObject.layer;
@@ -89,7 +133,7 @@ internal static class GroundArt
             var go = new GameObject(input.ReadString()) { layer = layer };
             int parent = input.ReadInt32();
             var position = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
-            if (parent >= nodes.Count) throw new InvalidDataException(spec.Model + ": node " + go.name + " precedes its parent");
+            if (parent >= nodes.Count) throw new InvalidDataException(model + ": node " + go.name + " precedes its parent");
             go.transform.SetParent(parent < 0 ? anchor : nodes[parent], false);
             go.transform.localPosition = parent < 0 ? Vector3.zero : position; // roots sit on the anchor
             nodes.Add(go.transform);
@@ -111,7 +155,7 @@ internal static class GroundArt
                 indexFormat = vertices <= ushort.MaxValue ? IndexFormat.UInt16 : IndexFormat.UInt32,
                 vertices = points, normals = normals, uv = uv,
             };
-            owned.Add(mesh);
+            set.Owned.Add(mesh);
             int submeshes = input.ReadInt32();
             mesh.subMeshCount = submeshes;
             var used = new Material[submeshes];
@@ -130,38 +174,38 @@ internal static class GroundArt
         }
     }
 
-    private static Material MaterialFor(GroundSpec spec, string name, Color linear, float metallic, float smoothness, Material skin)
+    private static Material MaterialFor(string key, string name, Color linear, float metallic, float smoothness, Material skin, GroundArtSet set)
     {
-        string key = spec.ArtPrefix + "." + name;
-        if (materials.TryGetValue(key, out Material cached) && cached != null) return cached;
-        Material material = name == "body" || name == "body2"
-            ? Skin(key, linear, metallic, smoothness, skin)
-            : Plain(key, linear, metallic, smoothness, skin);
+        if (set.Materials.TryGetValue(key, out Material cached) && cached != null) return cached;
+        Material material;
+        if (name != "body" && name != "body2") material = Plain(key, linear, metallic, smoothness, skin);
+        else if (set.Interior) material = Room(key, linear, skin, set);
+        else material = Skin(key, linear, metallic, smoothness, skin, set);
         if (name == "emit")
         {
             material.EnableKeyword("_EMISSION");
             material.SetColor(ShaderIds.EmissionColor, linear.gamma * 2f);
         }
-        owned.Add(material);
-        materials[key] = material;
+        set.Owned.Add(material);
+        set.Materials[key] = material;
         return material;
     }
 
     // The donor skin keeps its shader keywords (so its compiled variant is used); only the maps change. A missing map
     // becomes a neutral one: white base tinted by the BSMP colour, flat normal, BSMP metallic/smoothness.
-    private static Material Skin(string key, Color linear, float metallic, float smoothness, Material skin)
+    private static Material Skin(string key, Color linear, float metallic, float smoothness, Material skin, GroundArtSet set)
     {
         Material m = skin != null ? new Material(skin) : new Material(Shader.Find(LitShader));
         m.name = key;
-        Texture2D baseMap = Texture(key + "_b", false);
-        Texture2D normalMap = Texture(key + "_n", true);
-        Texture2D maskMap = Texture(key + "_m", true);
+        Texture2D baseMap = Texture(key + "_b", false, set);
+        Texture2D normalMap = Texture(key + "_n", true, set);
+        Texture2D maskMap = Texture(key + "_m", true, set);
         m.SetTexture(ShaderIds.BaseMap, baseMap != null ? baseMap : Texture2D.whiteTexture);
         m.SetColor(ShaderIds.BaseColor, baseMap != null ? Color.white : linear.gamma);
         m.SetTexture(ShaderIds.BumpMap, normalMap != null ? normalMap : Texture2D.normalTexture);
         m.SetFloat(ShaderIds.BumpScale, 1f);
         m.EnableKeyword("_NORMALMAP");
-        m.SetTexture(MetallicGlossMapId, maskMap != null ? maskMap : Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness)));
+        m.SetTexture(MetallicGlossMapId, maskMap != null ? maskMap : Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness), set));
         m.SetFloat(ShaderIds.Smoothness, 1f);
         m.SetFloat(ShaderIds.SmoothnessTextureChannel, 0f);
         m.EnableKeyword("_METALLICSPECGLOSSMAP");
@@ -171,20 +215,37 @@ internal static class GroundArt
         return m;
     }
 
+    // The inside of a cockpit. Its walls shut out neither sun nor sky (the game's shadows are too coarse for a room this
+    // small), so it takes little of either and glows by itself, as brightly as GroundCockpitLight says; the light that falls
+    // in through the windows is painted into its one map. No normal map: the game's build has no URP/Lit variant for it
+    // together with emission, and such a material draws black.
+    private static Material Room(string key, Color linear, Material skin, GroundArtSet set)
+    {
+        Material m = Plain(key, linear, 0f, RoomGloss, skin);
+        Texture2D map = Texture(key + "_b", false, set);
+        if (map == null) return m;
+        m.SetTexture(ShaderIds.BaseMap, map);
+        m.SetColor(ShaderIds.BaseColor, new Color(RoomShare, RoomShare, RoomShare, 1f));
+        m.SetTexture(ShaderIds.EmissionMap, map);
+        m.SetColor(ShaderIds.EmissionColor, Color.black);
+        m.EnableKeyword("_EMISSION");
+        return m;
+    }
+
     // A burnt copy of one of our materials for the wreck (GroundBinding.SetWreck): same maps, near black, matte, no glow.
     internal static Material Charred(Material source)
     {
         if (source == null) return null;
         string key = source.name + ".charred";
-        if (materials.TryGetValue(key, out Material cached) && cached != null) return cached;
+        if (vehicles.Materials.TryGetValue(key, out Material cached) && cached != null) return cached;
         var m = new Material(source) { name = key };
         Color tint = m.HasProperty(ShaderIds.BaseColor) ? m.GetColor(ShaderIds.BaseColor) : Color.white;
         m.SetColor(ShaderIds.BaseColor, new Color(tint.r * CharredShade, tint.g * CharredShade, tint.b * CharredShade, tint.a));
         if (m.HasProperty(ShaderIds.Smoothness)) m.SetFloat(ShaderIds.Smoothness, m.GetFloat(ShaderIds.Smoothness) * CharredShade);
         m.DisableKeyword("_EMISSION");
         m.SetColor(ShaderIds.EmissionColor, Color.black);
-        owned.Add(m);
-        materials[key] = m;
+        vehicles.Owned.Add(m);
+        vehicles.Materials[key] = m;
         return m;
     }
 
@@ -222,15 +283,15 @@ internal static class GroundArt
 
     // Our own decode (AssetStore.Texture hands out non-readable textures, which cannot be compressed), cached by name,
     // misses included.
-    private static Texture2D Texture(string logicalName, bool linear)
+    private static Texture2D Texture(string logicalName, bool linear, GroundArtSet set)
     {
-        if (textures.TryGetValue(logicalName, out Texture2D cached)) return cached;
+        if (set.Textures.TryGetValue(logicalName, out Texture2D cached)) return cached;
         Texture2D texture = null;
         byte[] png = AssetStore.Bytes(logicalName, MaxTextureBytes);
         if (png != null && AssetStore.TryLoadBsc3(png, logicalName, linear, out Texture2D bsc3, TextureWrapMode.Repeat, FilterMode.Trilinear, 4))
         {
             texture = bsc3;
-            owned.Add(texture);
+            set.Owned.Add(texture);
         }
         else if (png != null)
         {
@@ -246,7 +307,7 @@ internal static class GroundArt
                 texture.Apply(true, false);
                 if ((texture.width & 3) == 0 && (texture.height & 3) == 0) texture.Compress(false);
                 texture.Apply(false, true);
-                owned.Add(texture);
+                set.Owned.Add(texture);
             }
             else
             {
@@ -255,20 +316,20 @@ internal static class GroundArt
                 ModLog.WarnOnce("ground.texture." + logicalName, logicalName + " is not a readable PNG");
             }
         }
-        textures[logicalName] = texture;
+        set.Textures[logicalName] = texture;
         return texture;
     }
 
-    private static Texture2D Solid(string name, Color value)
+    private static Texture2D Solid(string name, Color value, GroundArtSet set)
     {
-        if (textures.TryGetValue(name, out Texture2D cached) && cached != null) return cached;
+        if (set.Textures.TryGetValue(name, out Texture2D cached) && cached != null) return cached;
         var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false, true) { name = name };
         var pixels = new Color[16];
         for (int i = 0; i < pixels.Length; i++) pixels[i] = value;
         texture.SetPixels(pixels);
         texture.Apply(false, true);
-        owned.Add(texture);
-        textures[name] = texture;
+        set.Owned.Add(texture);
+        set.Textures[name] = texture;
         return texture;
     }
 }

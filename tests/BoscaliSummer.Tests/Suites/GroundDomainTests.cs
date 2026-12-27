@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using BoscaliSummer.Core.Assets;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Mission.Domain;
 
@@ -81,6 +82,42 @@ internal static class GroundDomainTests
             TestRunner.Assert(qp4R >= 3.5f && qp4R <= 3.8f, $"QP-4 agile spider radius {qp4R:0.##}m");
             TestRunner.Assert(ldc8R >= 8.0f && ldc8R <= 9.0f, $"LDC-8 radius {ldc8R:0.##}m");
             TestRunner.Assert(kolosR >= 22.0f && kolosR <= 24.5f, $"Kolos cruiser radius {kolosR:0.##}m");
+        });
+
+        TestRunner.Run("GroundCockpits: one shared interior per class at under half size, a cab of its own for every truck and car", () =>
+        {
+            foreach (GroundSpec spec in GroundSpecs.All)
+            {
+                TestRunner.Assert(GroundCockpits.TryGet(spec.JsonKey, out GroundCockpit cockpit, out GroundSeat seat), spec.JsonKey + " has an interior");
+                TestRunner.Assert(cockpit == spec.Cockpit && cockpit.Model == cockpit.Art + ".model", spec.JsonKey + " takes it from its spec");
+                TestRunner.Assert(seat.Kind == GroundSeatKind.Node ? !string.IsNullOrEmpty(seat.Node) : seat.Kind == GroundSeatKind.Cab,
+                    spec.JsonKey + " marks the eyes in its own art, or sits in a stock truck");
+            }
+
+            // Shared by whole classes, on our own vehicles and on the game's.
+            (string key, string art)[] shared =
+            {
+                ("BS_RK6Lasica", "CockpitsIfv"), ("AFV8_IFV", "CockpitsIfv"), ("6x6_1_IFV", "CockpitsIfv"), ("AFV8_SAM", "CockpitsIfv"),
+                ("BS_MW9Zubr", "CockpitsMech"), ("BS_KolosCruiser", "CockpitsBridge"), ("BS_QP4Karakurt", "CockpitsRemote"), ("UGV1_SAM", "CockpitsRemote"),
+                ("MBT", "CockpitsTank"), ("AFV8_APC", "CockpitsApc"), ("6x6_1_APC", "CockpitsApc"),
+            };
+            foreach ((string key, string art) in shared)
+            {
+                TestRunner.Assert(GroundCockpits.TryGet(key, out GroundCockpit cockpit, out _), key + " has an interior");
+                TestRunner.AssertEqual("BoscaliSummer.Ground." + art + ".model", cockpit.Model, key + " shares its class's interior");
+                TestRunner.Assert(cockpit.Scale < 0.5f, key + "'s interior fits into any hull");
+            }
+
+            // Trucks and cars have their own, as large as the cab it is.
+            var cabs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string key in new[] { "HLT-R", "Truck2-R", "BS_LDC8Roj", "BS_DLV2Sokolnik", "LCV45" })
+            {
+                TestRunner.Assert(GroundCockpits.TryGet(key, out GroundCockpit cockpit, out _), key + " has a cab");
+                TestRunner.Assert(cabs.Add(cockpit.Model) && cockpit.Ride == UnitCockpitRide.Driver, key + " has a cab of its own with a driver in it");
+            }
+            TestRunner.Assert(GroundCockpits.TryGet("Truck2-MLRS", out GroundCockpit mlrs, out _) && GroundCockpits.TryGet("BS_MSVCommandPost", out GroundCockpit post, out _) && mlrs == post,
+                "the command post on the game's truck and the truck itself have the same cab");
+            TestRunner.Assert(!GroundCockpits.TryGet("SAMTrailer1", out _, out _) && !GroundCockpits.TryGet(null, out _, out _), "a trailer has nobody inside");
         });
 
         TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across all 8 ground vehicles", () =>

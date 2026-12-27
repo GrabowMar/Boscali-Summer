@@ -159,6 +159,7 @@
     <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/AoaTelemetry.cs" Link="Core/State/AoaTelemetry.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/UnitCockpitPorts.cs" Link="Core/State/UnitCockpitPorts.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Real Feature Domain Sources">
@@ -237,6 +238,7 @@
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingUiPure.cs" Link="Features/Wing/Domain/WingUiPure.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingServiceDecisions.cs" Link="Features/Wing/Domain/WingServiceDecisions.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControlModels.cs" Link="Features/Wing/Domain/UnitControlModels.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitCockpitMath.cs" Link="Features/Wing/Domain/UnitCockpitMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitMenu.cs" Link="Features/Wing/Domain/UnitMenu.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/OrderFormation.cs" Link="Features/Wing/Domain/OrderFormation.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/GroundDriveMath.cs" Link="Features/Wing/Domain/GroundDriveMath.cs" />
@@ -292,6 +294,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardUtilitiesDomain.cs" Link="Features/Aircraft/Domain/VanguardUtilitiesDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneInventoryDomain.cs" Link="Features/Aircraft/Domain/DroneInventoryDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundDomain.cs" Link="Features/Aircraft/Domain/GroundDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundCockpitDomain.cs" Link="Features/Aircraft/Domain/GroundCockpitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneRail.cs" Link="Features/Aircraft/Domain/DroneRail.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Mw9GaitDomain.cs" Link="Features/Aircraft/Domain/Mw9GaitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Qp4GaitDomain.cs" Link="Features/Aircraft/Domain/Qp4GaitDomain.cs" />

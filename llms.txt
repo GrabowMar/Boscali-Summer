@@ -25,7 +25,7 @@ Run from repo root: `python3 .agents/skills/boscali-summer/scripts/bs.py <cmd>`
 - `owner <symbol-or-path>` — owning module, project links, test suites, and `SimHooks` `MonoBehaviour` locks
 - `patches [filter]` — all `[HarmonyPatch]` classes (bracket-balanced, 577/577) -> targets, shared targets, and module/`ExtensionUnit` registration status
 - `net [filter]` — Mirage messages, `ProtocolVersion`, `AircraftSystemNet`, disconnect eviction
-- `state [filter]` — `Core/State` hubs (partials grouped), 12 1:1 `*Ports.cs` files, 47/47 `StateSlot<TPort>`s, `BindPort`/`BindPortLease` sites, `CoreStateRegistry` status
+- `state [filter]` — `Core/State` hubs (partials grouped), 13 1:1 `*Ports.cs` files, 48/48 `StateSlot<TPort>`s, `BindPort`/`BindPortLease` sites, `CoreStateRegistry` status
 - `gamerefs [query]` — `GameRefs*.cs` members (flags zero-boxing `*Ref`/`*Fn`/`*Getter`)
 - `shaders [query]` — 82 `ShaderIds` fields by C# name or `"_Prop"`
 - `avionics [query]` — `AvionicsLib` files by tier + `AvionicsBootstrap` seams
@@ -35,7 +35,7 @@ Run from repo root: `python3 .agents/skills/boscali-summer/scripts/bs.py <cmd>`
 - `config [query]` — `.cfg` keys (`[Section] Key`) cross-checked with `nomodkit` snapshot (`476/476`, 0 drift)
 - `impact [paths...] [--staged]` — affected modules, compile tier, matching suites, and `SimHooks` refs
 - `scaffold <kind> <Name> [--feature F]` — emit Ponytail C# template (`extension`, `unit`, `port`, `patch`, `runner`, `net-msg`, `aircraft-net`, `map-layer`, `mfd-page`, `state-hub`, `domain-test`)
-- `health` — static architecture scorecard (module/`BoscaliMod`/`GameRefs`/`MfdStrings` LOC budgets, units, 47/47 `StateSlot` coverage gate, leaks, debug tags, wide `Bind*`; exit 1 on breach)
+- `health` — static architecture scorecard (module/`BoscaliMod`/`GameRefs`/`MfdStrings` LOC budgets, units, 48/48 `StateSlot` coverage gate, leaks, debug tags, wide `Bind*`; exit 1 on breach)
 - `deps [area]` — Core sub-namespace graph (+ 2-cycles) or intra-feature layer dependency & leak check
 - `trace <PortOrHub>` — end-to-end trace for any `Core/State` hub, `I*Port`, or `*Slot` (decl, slots, providers, consumers)
 - `review [--base main]` — fast pre-PR static diff reviewer against `--base` (exit 1 on findings)

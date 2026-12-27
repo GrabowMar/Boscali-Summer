@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Presentation
@@ -13,6 +14,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
     /// Vanilla-integrated <see cref="CameraBaseState"/> handling:
     /// 1) GTA VI-inspired floating-origin-safe stepped aerial unit-switch transitions (<see cref="SwitchTransitionMath"/>),
     /// 2) Role-tailored surface &amp; naval camera modes: Orbit (3rd-person with terrain/hull avoidance),
+    ///    the crew member's seat inside the vehicle (<see cref="UnitCockpitView"/>),
     ///    Gunner Optic (stabilized multi-step optical zoom with close-mesh culling),
     ///    Ship Bridge &amp; Carrier Flight Deck (curated + auto-discovered viewpoints with 0.2m near clip),
     ///    and Commander Binoculars (independent zoom state).
@@ -64,6 +66,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private readonly List<CachedUnitRenderer> unitRenderers = new List<CachedUnitRenderer>(64);
         private readonly List<CachedUnitRenderer> hiddenRenderers = new List<CachedUnitRenderer>(32);
         private readonly List<BridgeStation> bridgeStations = new List<BridgeStation>(4);
+        private readonly UnitCockpitView interior = new UnitCockpitView();
 
         // Attached surface unit & discovered mounts
         private Unit controlledUnit;
@@ -79,6 +82,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         // Camera mode & per-mode independent zoom/orientation state
         private SurfaceCameraMode activeMode = SurfaceCameraMode.Orbit;
         private SurfaceCameraMode modeBeforeBinoculars = SurfaceCameraMode.Orbit;
+        private SurfaceCameraMode modeBeforeOptic = SurfaceCameraMode.Orbit;
         private int bridgeStationIndex;
 
         // Shared yaw/pitch convention: yawDeg in [0, 360), pitchDeg positive = UP, negative = DOWN
@@ -152,6 +156,10 @@ namespace BoscaliSummer.Features.Wing.Presentation
         public SurfaceCameraMode ActiveMode => activeMode;
         public Unit ControlledUnit => controlledUnit;
         public SurfaceUnitKind ControlledKind => controlledKind;
+
+        /// <summary>The interior the player sits in, for its displays and controls; null in every other view.</summary>
+        public UnitCockpit Interior => interior.Current;
+
         public float HudRevealAlpha => hudRevealAlpha;
         public float TransitOverlayAlpha => transitOverlayAlpha;
         public float RemainingDistanceMeters => remainingDistanceMeters;
@@ -195,6 +203,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             if (controlledUnit == null) return;
             SetCameraMode(SurfaceCameraMode.Orbit);
+            interior.Detach();
             wreck = true;
             wreckSince = Time.unscaledTime;
         }
@@ -210,6 +219,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             RestoreHiddenRenderers();
             unitRenderers.Clear();
+            interior.Attach(unit);
 
             controlledUnit = unit;
             controlledKind = kind;
@@ -233,7 +243,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             ComputeUnitDimensions(unit, kind, out unitRadius, out unitHeight, out unitLength, out unitRideHeight);
             discoveredOpticMount = DiscoverOpticMount(unit, opticMount);
 
-            if (UnitCameraFraming.SupportsBridgeView(kind, unitLength, unitHeight))
+            if (UnitCameraFraming.SupportsBridgeView(kind, unitLength, unitHeight) && !interior.Available)
                 DiscoverShipBridgeStations(unit);
 
             defaultExternalFov = ClampExternalFov(PlayerSettings.defaultExternalFoV);
@@ -264,6 +274,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             activeMode = SurfaceCameraMode.Orbit;
             modeBeforeBinoculars = SurfaceCameraMode.Orbit;
+            modeBeforeOptic = SurfaceCameraMode.Orbit;
             hudRevealAlpha = IsTransitioning ? hudRevealAlpha : 1f;
         }
 
@@ -271,6 +282,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             RestoreHiddenRenderers();
             unitRenderers.Clear();
+            interior.Detach();
             controlledUnit = null;
             controlledKind = SurfaceUnitKind.None;
             preferredOpticMount = null;
@@ -283,6 +295,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             blendLeft = 0f;
             activeMode = SurfaceCameraMode.Orbit;
             modeBeforeBinoculars = SurfaceCameraMode.Orbit;
+            modeBeforeOptic = SurfaceCameraMode.Orbit;
         }
 
         public void BeginTransition(
@@ -354,6 +367,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             UnitControlState.SetTransitioning(true);
 
+            interior.Leave();
             // Switch camera manager into our state cleanly without moving cam.transform to a stale pivot.
             if (cam.currentState != this)
                 cam.SwitchState(this);
@@ -395,48 +409,40 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 return;
             }
 
-            if (bridgeStations.Count > 0)
+            if (activeMode == SurfaceCameraMode.Bridge && bridgeStationIndex + 1 < bridgeStations.Count)
             {
-                if (activeMode == SurfaceCameraMode.Orbit)
-                {
-                    SetCameraMode(SurfaceCameraMode.Optic);
-                }
-                else if (activeMode == SurfaceCameraMode.Optic)
-                {
-                    bridgeStationIndex = 0;
-                    SetCameraMode(SurfaceCameraMode.Bridge);
-                }
-                else if (activeMode == SurfaceCameraMode.Bridge)
-                {
-                    if (bridgeStationIndex + 1 < bridgeStations.Count)
-                    {
-                        bridgeStationIndex++;
-                        ResetBridgeLookOrientation();
-                    }
-                    else
-                    {
-                        bridgeStationIndex = 0;
-                        SetCameraMode(SurfaceCameraMode.Orbit);
-                    }
-                }
-                else
-                {
-                    SetCameraMode(SurfaceCameraMode.Orbit);
-                }
+                bridgeStationIndex++;
+                ResetBridgeLookOrientation();
+                return;
             }
-            else
+            bridgeStationIndex = 0;
+
+            SurfaceCameraMode next = UnitCockpitMath.NextView(activeMode, interior.Available, bridgeStations.Count > 0);
+            if (next == SurfaceCameraMode.Cockpit)
             {
-                SetCameraMode(activeMode == SurfaceCameraMode.Orbit
-                    ? SurfaceCameraMode.Optic
-                    : SurfaceCameraMode.Orbit);
+                RestoreHiddenRenderers(); // the first look inside measures the seat from the parts that are drawn
+                if (!interior.Enter()) next = SurfaceCameraMode.Optic;
             }
+            SetCameraMode(next);
         }
 
-        public void SetCameraMode(SurfaceCameraMode mode)
+        public void SetCameraMode(SurfaceCameraMode mode) => SwitchView(mode, back: false);
+
+        /// <summary>The sight on, or off again: back to the view it was taken from.</summary>
+        public void ToggleSight()
+        {
+            if (IsTransitioning || controlledUnit == null) return;
+            if (activeMode == SurfaceCameraMode.Optic) SwitchView(modeBeforeOptic, back: true);
+            else SetCameraMode(SurfaceCameraMode.Optic);
+        }
+
+        // back: the view was left for the sight and keeps the sight's aim, on a bridge too.
+        private void SwitchView(SurfaceCameraMode mode, bool back)
         {
             if (controlledUnit == null) return;
 
-            if (mode == SurfaceCameraMode.Bridge && bridgeStations.Count == 0)
+            if ((mode == SurfaceCameraMode.Bridge && bridgeStations.Count == 0) ||
+                (mode == SurfaceCameraMode.Cockpit && !interior.Enter()))
             {
                 mode = SurfaceCameraMode.Orbit;
             }
@@ -444,7 +450,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (activeMode == mode) return;
 
             if (mode == SurfaceCameraMode.Binoculars)
-                modeBeforeBinoculars = activeMode == SurfaceCameraMode.Binoculars ? SurfaceCameraMode.Orbit : activeMode;
+                modeBeforeBinoculars = activeMode;
+            else if (mode == SurfaceCameraMode.Optic && !(activeMode == SurfaceCameraMode.Binoculars && modeBeforeBinoculars == SurfaceCameraMode.Optic))
+                modeBeforeOptic = activeMode == SurfaceCameraMode.Binoculars ? modeBeforeBinoculars : activeMode;
 
             // The new view looks at the spot the old one aimed at, and the eye glides there instead of cutting.
             bool aimed = TryGetAimQuery(out _, out _, out Vector3 aimAt, out bool onSomething, out _) && onSomething;
@@ -459,7 +467,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             activeMode = mode;
             orbitZoomVelocity = 0f;
 
-            if (activeMode == SurfaceCameraMode.Bridge)
+            if (activeMode == SurfaceCameraMode.Bridge && !back)
             {
                 bridgeStationIndex = Mathf.Clamp(bridgeStationIndex, 0, Math.Max(0, bridgeStations.Count - 1));
                 ResetBridgeLookOrientation();
@@ -482,6 +490,12 @@ namespace BoscaliSummer.Features.Wing.Presentation
                     bool orbit = activeMode == SurfaceCameraMode.Orbit;
                     lookYawDeg = smoothedYawDeg = Scalar.Wrap360(Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
                     lookPitchDeg = smoothedPitchDeg = Mathf.Clamp(Mathf.Asin(look.normalized.y) * Mathf.Rad2Deg, orbit ? -80f : -45f, orbit ? 65f : 82f);
+                }
+                if (activeMode == SurfaceCameraMode.Cockpit)
+                {
+                    interior.LookAhead(ref lookYawDeg, ref lookPitchDeg);
+                    smoothedYawDeg = lookYawDeg;
+                    smoothedPitchDeg = lookPitchDeg;
                 }
             }
 
@@ -509,6 +523,10 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 bridgeStationIndex >= 0 && bridgeStationIndex < bridgeStations.Count)
             {
                 stationLabel = bridgeStations[bridgeStationIndex].Label;
+            }
+            else if (activeMode == SurfaceCameraMode.Cockpit && !string.IsNullOrEmpty(interior.Station))
+            {
+                stationLabel = interior.Station;
             }
             else
             {
@@ -621,6 +639,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             stateEntered = false;
             RestoreHiddenRenderers();
+            interior.Leave();
 
             if (cam != null)
             {
@@ -673,10 +692,15 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 return;
             }
 
+            if (activeMode == SurfaceCameraMode.Cockpit)
+                interior.Follow(dt, ref lookYawDeg, ref lookPitchDeg, ref smoothedYawDeg, ref smoothedPitchDeg);
             UpdateLookAndZoomInputs(cam, dt);
 
             switch (activeMode)
             {
+                case SurfaceCameraMode.Cockpit:
+                    UpdateCockpitCamera(cam, dt);
+                    break;
                 case SurfaceCameraMode.Optic:
                     UpdateOpticCamera(cam, dt);
                     break;
@@ -690,6 +714,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                     UpdateOrbitCamera(cam, dt);
                     break;
             }
+            if (activeMode != SurfaceCameraMode.Cockpit && blendLeft <= 0f) interior.Leave();
         }
 
         public override void FixedUpdateState(CameraStateManager cam)
@@ -914,8 +939,10 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 // As in every vanilla camera, a positive Tilt View axis looks down.
                 lookPitchDeg -= tiltAxis * degPerUnit * invertSign;
 
-                float minPitch = activeMode == SurfaceCameraMode.Orbit ? -80f : -45f;
-                float maxPitch = activeMode == SurfaceCameraMode.Orbit ? 65f : 82f;
+                // In a seat the neck sets the limits, measured from the seat (UpdateCockpitCamera).
+                bool seated = activeMode == SurfaceCameraMode.Cockpit;
+                float minPitch = activeMode == SurfaceCameraMode.Orbit ? -80f : seated ? -85f : -45f;
+                float maxPitch = activeMode == SurfaceCameraMode.Orbit ? 65f : seated ? 85f : 82f;
                 lookPitchDeg = Mathf.Clamp(lookPitchDeg, minPitch, maxPitch);
 
                 float zoomAxis = GameManager.playerInput.GetAxis("Zoom View");
@@ -938,7 +965,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                     if (scrollWheel > 0.15f || (zoomAxis > 0.5f && Time.frameCount % 12 == 0))
                         StepOpticZoom(+1);
                     else if (scrollWheel < -0.15f && opticZoomIndex == 0)
-                        SetCameraMode(SurfaceCameraMode.Orbit);
+                        ToggleSight();
                     else if (scrollWheel < -0.15f || (zoomAxis < -0.5f && Time.frameCount % 12 == 0))
                         StepOpticZoom(-1);
                 }
@@ -949,6 +976,14 @@ namespace BoscaliSummer.Features.Wing.Presentation
                         binocularFov = Mathf.Clamp(binocularFov * (scrollWheel > 0f ? 0.84f : 1.19f), 3.5f, 28f);
                     else if (Mathf.Abs(zoomAxis) > 0.05f)
                         binocularFov = Mathf.Clamp(binocularFov - binoDelta * 0.25f, 3.5f, 28f);
+                }
+                else if (activeMode == SurfaceCameraMode.Cockpit)
+                {
+                    if (interior.Zoom(scrollWheel, zoomAxis, dt))
+                    {
+                        opticZoomIndex = 0;
+                        SetCameraMode(SurfaceCameraMode.Optic);
+                    }
                 }
                 else if (activeMode == SurfaceCameraMode.Bridge)
                 {
@@ -1097,11 +1132,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             }
 
             if (blendLeft <= 0f) RestoreHiddenRenderers();
-            BridgeStation station = bridgeStations[Mathf.Clamp(bridgeStationIndex, 0, bridgeStations.Count - 1)];
-
-            Vector3 eyePos = station.Mount != null
-                ? station.Mount.TransformPoint(station.LocalOffset)
-                : controlledUnit.transform.TransformPoint(station.LocalOffset);
+            Vector3 eyePos = EyeFor(SurfaceCameraMode.Bridge);
 
             // Subtle stabilized ship pitch/roll presence on the bridge
             float shipRoll = Mathf.Asin(Mathf.Clamp(controlledUnit.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg * 0.35f;
@@ -1109,6 +1140,24 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             activeFovCurrent = Mathf.Lerp(activeFovCurrent, bridgeFovCurrent, 1f - Mathf.Exp(-12f * dt));
             Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, smoothedShipRollDeg);
+            ApplyCameraTransform(cam, eyePos, rot, activeFovCurrent);
+        }
+
+        private void UpdateCockpitCamera(CameraStateManager cam, float dt)
+        {
+            if (blendLeft <= 0f) RestoreHiddenRenderers();
+            if (!interior.Enter())
+            {
+                SetCameraMode(SurfaceCameraMode.Orbit);
+                UpdateOrbitCamera(cam, dt);
+                return;
+            }
+
+            interior.Limit(ref lookYawDeg, ref lookPitchDeg);
+            interior.Limit(ref smoothedYawDeg, ref smoothedPitchDeg);
+            interior.Pose(smoothedYawDeg, smoothedPitchDeg, dt, out Vector3 eyePos, out Quaternion rot);
+            activeFovCurrent = Mathf.Lerp(activeFovCurrent, interior.Fov, 1f - Mathf.Exp(-12f * dt));
+            cam.mainCamera.nearClipPlane = interior.NearClip;
             ApplyCameraTransform(cam, eyePos, rot, activeFovCurrent);
         }
 
@@ -1171,7 +1220,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         private float OpticFov() => UnitCameraFraming.ZoomedFov(defaultExternalFov, SightPowers[Mathf.Clamp(opticZoomIndex, 0, SightPowers.Length - 1)]);
 
-        /// <summary>Where each view looks from: the pivot above the roof for the outside view, the sight, or the commander's head.</summary>
+        /// <summary>Where each view looks from: the pivot above the roof for the outside view, the sight, a seat, or the commander's head.</summary>
         private Vector3 EyeFor(SurfaceCameraMode mode)
         {
             Vector3 root = controlledUnit.transform.position;
@@ -1179,6 +1228,12 @@ namespace BoscaliSummer.Features.Wing.Presentation
             {
                 Transform mount = preferredOpticMount != null ? preferredOpticMount : discoveredOpticMount;
                 return mount != null ? mount.position + Vector3.up * 0.25f : root + Vector3.up * Mathf.Max(2.0f, unitHeight * 0.90f);
+            }
+            if (mode == SurfaceCameraMode.Cockpit) return interior.Eye;
+            if (mode == SurfaceCameraMode.Bridge && bridgeStations.Count > 0)
+            {
+                BridgeStation station = bridgeStations[Mathf.Clamp(bridgeStationIndex, 0, bridgeStations.Count - 1)];
+                return (station.Mount != null ? station.Mount : controlledUnit.transform).TransformPoint(station.LocalOffset);
             }
             if (mode == SurfaceCameraMode.Binoculars)
                 return root + Vector3.up * UnitCameraFraming.BinocularsEyeOffset(controlledKind, unitHeight, unitRideHeight);
@@ -1311,6 +1366,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 cam.mainCamera.nearClipPlane = BridgeNearClip;
             else if (activeMode == SurfaceCameraMode.Optic)
                 cam.mainCamera.nearClipPlane = OpticNearClip;
+            else if (activeMode == SurfaceCameraMode.Cockpit)
+                cam.mainCamera.nearClipPlane = interior.NearClip;
             else
                 cam.mainCamera.nearClipPlane = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
         }

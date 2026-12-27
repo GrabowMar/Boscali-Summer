@@ -22,6 +22,7 @@ internal enum SurfaceCameraMode : byte
     Optic = 1,
     Bridge = 2,
     Binoculars = 3,
+    Cockpit = 4,
 }
 
 internal enum TurretAiStance : byte
@@ -387,6 +388,7 @@ internal sealed class UnitHudSnapshot
         SurfaceCameraMode.Optic => "GUNNER",
         SurfaceCameraMode.Bridge => isCarrierFlightDeck ? "FLIGHT DECK" : "BRIDGE",
         SurfaceCameraMode.Binoculars => "BINOCULARS",
+        SurfaceCameraMode.Cockpit => "COCKPIT",
         _ => "EXTERNAL",
     };
 }

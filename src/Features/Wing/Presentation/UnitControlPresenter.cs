@@ -23,6 +23,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private UnitSwitchAudio switchAudio;
         private UnitControlCameraState cameraState;
         private UnitControlHud hud;
+        private UnitCockpitInstruments instruments;
         private UnitControlMapOverlay mapOverlay;
 
         private UnitHudSnapshot latestSnapshot;
@@ -53,6 +54,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (switchAudio == null) switchAudio = new UnitSwitchAudio();
             if (cameraState == null) cameraState = new UnitControlCameraState(this, switchAudio);
             if (hud == null) hud = new UnitControlHud();
+            if (instruments == null) instruments = new UnitCockpitInstruments();
             if (mapOverlay == null) mapOverlay = new UnitControlMapOverlay();
             if (settings != null) cameraState.Configure(settings);
         }
@@ -81,6 +83,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                     cameraState.Cleanup(SceneSingleton<CameraStateManager>.i);
 
                 if (hud != null) hud.Dispose();
+                if (instruments != null) instruments.Dispose();
                 Menu.Dispose();
                 if (mapOverlay != null) mapOverlay.Dispose();
                 if (switchAudio != null) switchAudio.ResetForScene();
@@ -244,10 +247,18 @@ namespace BoscaliSummer.Features.Wing.Presentation
             cameraState.CycleCameraMode();
         }
 
+        /// <summary>One view directly; the in-game checks step through them with this.</summary>
         public void SetCameraMode(SurfaceCameraMode mode)
         {
             EnsureSubsystems();
             cameraState.SetCameraMode(mode);
+        }
+
+        /// <summary>The sight on, or back to the view it was taken from.</summary>
+        public void ToggleSight()
+        {
+            EnsureSubsystems();
+            cameraState.ToggleSight();
         }
 
         public void ToggleBinoculars()
@@ -368,6 +379,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                     localHitmarkerIsKill,
                     Menu.IsOpen);
             }
+            if (instruments != null) instruments.Render(cameraState.Interior, latestSnapshot);
             Menu.Render(transform, Time.unscaledDeltaTime);
 
             if (mapOverlay != null)

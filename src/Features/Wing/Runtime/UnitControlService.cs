@@ -815,12 +815,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
             // Free Look (right mouse) toggles the sight, but not in a frame it closed the menu.
             if (!menuWasOpen && rw != null && rw.GetButtonDown("Free Look"))
-            {
-                SurfaceCameraMode next = presenter.ActiveCameraMode == SurfaceCameraMode.Optic
-                    ? SurfaceCameraMode.Orbit
-                    : SurfaceCameraMode.Optic;
-                presenter.SetCameraMode(next);
-            }
+                presenter.ToggleSight();
 
             if (Input.GetKeyDown(settings.BinocularsKey.Value))
                 presenter.ToggleBinoculars();

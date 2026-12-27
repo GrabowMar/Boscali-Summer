@@ -57,7 +57,7 @@ src/Core/               Framework kernel + cross-extension contracts + shared fa
   Lifecycle/            CoreLoop (ProfileTicks, SnapshotJobs, JobFault on first fault), ITickRunner, SceneLifecycle
   Diagnostics/          Diagnostics.cs (standalone, IssueCounts.Snapshot), DiagnosticTimeline.cs (128-entry ring buffer), ExtensionDiagnostics.cs (MarkExtensionUnits preserves Disabled)
   Contracts/            ExtensionRegistry<T> backing MiscTabRegistry, RadialPageRegistry, HangarPageRegistry
-  State/                StateHub (SnapshotChannels/SnapshotPorts), StateSlot<T> (47/47 bound, onBound), CoreStateRegistry (26), 12 1:1 *Ports.cs, WarState*.cs (4 partials), HudBus
+  State/                StateHub (SnapshotChannels/SnapshotPorts), StateSlot<T> (48/48 bound, onBound), CoreStateRegistry (27), 13 1:1 *Ports.cs, WarState*.cs (4 partials), HudBus
   Net/                  NetHub (+ ScheduleJoinReplay, PeerDisconnected), NetChannels, AircraftSystemNet, SenderThrottle
   Game/                 GameRefs*.cs (6 partials, ValidateStartup locked in GameRefs.cs, GroundPathingRefs isolated), AirframeKit, ContentPack, RoadPathfinderPatch
   Assets/ & Effects/    BsaIndex, AssetStore (BSC3), AudioKit, MaterialPool, ShaderIds (82), FxBus, CoreEffectsModules (+ ImmersionCoreModule)

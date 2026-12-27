@@ -23,6 +23,8 @@ internal sealed class GroundSpec
     public float RideHeightM;    // physics root above the ground at rest = definition.spawnOffset.y
     public string ArtPrefix;     // textures are ArtPrefix + ".<material>_b|_n|_m"
     public string Model;         // BSMP logical name; missing => the template keeps the donor's visuals
+    public GroundCockpit Cockpit; // the interior its crew sits in under unit control; null has none
+    public GroundSeat Seat = GroundSeat.At(GroundCockpits.EyeNode);
     public int PrefabHash;
 
     // Bounding radius (metres) for Unit.maxRadius when the vehicle replaces the donor's dimensions.
@@ -51,6 +53,7 @@ internal static class GroundSpecs
         Description = "Stock HLT 8x8 carrying a command shelter. When it stops it raises a mast radar and two satcom " +
             "dishes and shares its radar picture over the datalink.",
         MassKg = 21000f, Value = 14f, RideHeightM = 0.9f,
+        Cockpit = GroundCockpits.HltCab, Seat = GroundCockpits.HltSeat,
         ArtPrefix = "BoscaliSummer.Ground.CpHlt", Model = "BoscaliSummer.Ground.CpHlt.model", PrefabHash = 0x42534731, // 'BSG1'
     };
 
@@ -60,6 +63,7 @@ internal static class GroundSpecs
         Description = "Stock MSV 8x8 carrying a command shelter. When it stops it raises a mast radar and two satcom " +
             "dishes and shares its radar picture over the datalink.",
         MassKg = 21000f, Value = 14f, RideHeightM = 1.26f,
+        Cockpit = GroundCockpits.MsvCab, Seat = GroundCockpits.MsvSeat,
         ArtPrefix = "BoscaliSummer.Ground.CpMsv", Model = "BoscaliSummer.Ground.CpMsv.model", PrefabHash = 0x42534732, // 'BSG2'
     };
 
@@ -70,6 +74,7 @@ internal static class GroundSpecs
             "to 9 km. Leads recon brigades.",
         LengthM = 7.3f, WidthM = 3.0f, HeightM = 2.9f, MassKg = 17000f, Value = 2.6f, ArmorTier = 2f,
         RoadKph = 120f, OffroadKph = 75f, Acceleration = 1.6f, RideHeightM = 1.4f,
+        Cockpit = GroundCockpits.Ifv,
         ArtPrefix = "BoscaliSummer.Ground.Rk6", Model = "BoscaliSummer.Ground.Rk6.model", PrefabHash = 0x42534733, // 'BSG3'
     };
 
@@ -80,6 +85,7 @@ internal static class GroundSpecs
             "four-cell ATGM pod; dominates broken ground and urban approaches.",
         LengthM = 4.8f, WidthM = 4.6f, HeightM = 6.6f, MassKg = 29000f, Value = 5.2f, ArmorTier = 3.5f,
         RoadKph = 52f, OffroadKph = 46f, Acceleration = 0.9f, RideHeightM = 3.20f,
+        Cockpit = GroundCockpits.Mech,
         ArtPrefix = "BoscaliSummer.Ground.Mw9", Model = "BoscaliSummer.Ground.Mw9.model", PrefabHash = 0x42534738, // 'BSG8'
     };
 
@@ -90,6 +96,7 @@ internal static class GroundSpecs
             "X-truss spine with slender crampon-claw legs, skeletal RWS, twin autocannons, six ATGMs and mast EO/IR.",
         LengthM = 5.0f, WidthM = 5.2f, HeightM = 2.62f, MassKg = 12000f, Value = 5.8f, ArmorTier = 3f,
         RoadKph = 76f, OffroadKph = 68f, Acceleration = 1.45f, RideHeightM = 1.40f,
+        Cockpit = GroundCockpits.Remote, Seat = GroundSeat.At(GroundCockpits.SensorNode),
         ArtPrefix = "BoscaliSummer.Ground.Qp4", Model = "BoscaliSummer.Ground.Qp4.model", PrefabHash = 0x42534739, // 'BSG9'
     };
 
@@ -100,6 +107,7 @@ internal static class GroundSpecs
             "munitions at datalink and fire-support targets.",
         LengthM = 16.5f, WidthM = 3.6f, HeightM = 4.0f, MassKg = 38000f, Value = 18f, ArmorTier = 2f,
         RoadKph = 80f, OffroadKph = 40f, Acceleration = 1f, RideHeightM = 1.25f,
+        Cockpit = GroundCockpits.Ldc8Cab,
         ArtPrefix = "BoscaliSummer.Ground.Ldc8", Model = "BoscaliSummer.Ground.Ldc8.model", PrefabHash = 0x42534735, // 'BSG5'
     };
 
@@ -114,6 +122,7 @@ internal static class GroundSpecs
             "laser, and a 60 km naval radar. Slow, enormous, armed for everything.",
         LengthM = 42f, WidthM = 18f, HeightM = 15f, MassKg = 3800000f, Value = 120f, ArmorTier = 6f,
         RoadKph = 30f, OffroadKph = 22f, Acceleration = 1f, RideHeightM = 2.6f,
+        Cockpit = GroundCockpits.Bridge,
         ArtPrefix = "BoscaliSummer.Ground.Kolos", Model = "BoscaliSummer.Ground.Kolos.model", PrefabHash = 0x42534736, // 'BSG6'
     };
 
@@ -124,6 +133,7 @@ internal static class GroundSpecs
             "Remoras. Take control of the truck and launch: the box rises, the seal opens and you leave on rails.",
         LengthM = 15f, WidthM = 3.6f, HeightM = 4.0f, MassKg = 36000f, Value = 18f, ArmorTier = 2f,
         RoadKph = 80f, OffroadKph = 40f, Acceleration = 1f, RideHeightM = 1.25f,
+        Cockpit = GroundCockpits.Dlv2Cab,
         ArtPrefix = "BoscaliSummer.Ground.Dlv2", Model = "BoscaliSummer.Ground.Dlv2.model", PrefabHash = 0x42534737, // 'BSG7'
     };
 

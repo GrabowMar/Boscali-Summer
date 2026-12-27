@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Patches;
 using BoscaliSummer.Features.Airframes.Presentation;
 
@@ -55,6 +56,8 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             FactionCatalog.Reset();
             AirframePrefabBank.DestroyBank();
         });
+
+        ctx.BindPort(UnitCockpitState.CockpitSlot, new GroundCockpitProvider());
 
         // SkylarkTemplate, MegaplaneTemplate (Groza) and ContentPack persist by design: Encyclopedia.AfterLoad registers them once.
         ctx.OnTeardown(() =>
