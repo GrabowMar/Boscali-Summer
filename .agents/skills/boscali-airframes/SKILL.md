@@ -17,7 +17,8 @@ Use `bs.py` first: `bs.py modules aircraft`, `bs.py map aircraft`, `bs.py find <
 | `Nightjar*` | Stealth reconnaissance / strike aircraft | `nightjar` |
 | `Gigafly*` | Heavy utility / drone platform | `gigafly` |
 | `Skylark*` | Electric VTOL / fan-duct aircraft | `skylark` |
-| `Sv78*`, `Rh68*` | Windowless XVS-dome fighter / rotorcraft platforms | `sv78`, `rh68` |
+| `Sv78*` | Windowless XVS-dome rotorcraft | `sv78` |
+| `Rh68*` | Compound raid helicopter on the UH-90 with a pusher drive of its own (`Rh68Propulsion`) | `rh68` |
 | `Kr37*` | Thrust-vectoring jet (`SwivelDuctSystem`, dorsal `Krd9`) | `kr37` |
 | `Hx42*` | COFFIN dome cockpit, coilgun, hybrid propulsion | `hx42` |
 | `Cb43*`, `Fs76*`, `Vx77*` | Tactical strike, fighter, tilt-pod gunship (VX-77 Stargazer) | `cb43` (and core) |

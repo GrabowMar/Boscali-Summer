@@ -47,27 +47,12 @@ internal interface ISv78CapabilityPort
 internal interface IRh68CapabilityPort
 {
     bool Active { get; }
-    int FlightMode { get; }
-    string Phase { get; }
-    int DriveMode { get; }
-    string DriveStatus { get; }
     int EmconMode { get; }
-    string EmconStatus { get; }
-    bool AlphaBaysOpen { get; }
     bool TfrNoe { get; }
     bool CcaLink { get; }
-    bool DeckFolded { get; }
-    string DeckFoldBlock { get; }
-    bool HatchOpen { get; }
-    string HatchBlock { get; }
-    void SetFlightMode(int value);
-    void SetDriveMode(int value);
     void SetEmcon(int value);
-    void ToggleAlphaBays();
     void ToggleTfrNoe();
     void ToggleCcaLink();
-    void ToggleDeckFold();
-    void ToggleHatch();
 }
 
 internal interface IKr37CapabilityPort

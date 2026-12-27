@@ -14,9 +14,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public static readonly string[] SkylarkDrives = { "AUTO", "EV", "HYBRID" }, SkylarkVectors = { "DRONE", "PLANE" };
         public static readonly string[] Sv78Modes = { "AUTO", "HOVER", "TILT", "JET" };
         public static readonly string[] Sv78EmconModes = { "PASSIVE LO", "DRFM CANCEL", "DRFM GHOST" };
-        public static readonly string[] Rh68Modes = { "AUTO", "HOVER", "TILT", "AIRPLANE" };
-        public static readonly string[] Rh68Drives = { "AUTO", "EV", "HYBRID", "BOOST" };
-        public static readonly string[] Rh68EmconModes = { "PASSIVE LO", "ACTIVE AESA", "EMCON SILENT" };
+        public static readonly string[] Rh68EmconModes = { "PASSIVE", "RADAR ON", "SILENT" };
         public static readonly string[] Cb43EngineModes = { "AUTO", "ECO CRZ", "DASH" };
 
         public static int Nearest(float[] steps, float value)
@@ -694,53 +692,21 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
 
             if (w.Rh68Active)
             {
-                int rMode = Clamp(w.Rh68FlightMode, Rh68Modes);
-                string rPhase = string.IsNullOrEmpty(w.Rh68Phase) ? "MODE: " : w.Rh68Phase + D + "MODE: ";
-                MenuRow rhMode = MenuRow.Cycle("flight/rh68/mode", "skylark-mode", "RH-68 MODE", rPhase, Rh68Modes, rMode, "RH-68 MODE: ");
-                rhMode.Group = "AIRCRAFT";
-                rhMode.Pill = Rh68Modes[rMode];
-                c.Rows.Add(b.Reg(rhMode));
-
-                int rDrive = Clamp(w.Rh68DriveMode, Rh68Drives);
-                string rDrvLead = string.IsNullOrEmpty(w.Rh68DriveStatus) ? "DRIVE: " : w.Rh68DriveStatus + D + "DRIVE: ";
-                MenuRow rhDrive = MenuRow.Cycle("flight/rh68/drive", "skylark-drive", "HYBRID DRIVE", rDrvLead, Rh68Drives, rDrive, "HYBRID DRIVE: ");
-                rhDrive.Group = "AIRCRAFT";
-                rhDrive.Pill = Rh68Drives[rDrive];
-                c.Rows.Add(b.Reg(rhDrive));
-
                 int rEmcon = Clamp(w.Rh68EmconMode, Rh68EmconModes);
-                string rEmcLead = string.IsNullOrEmpty(w.Rh68EmconStatus) ? "EMCON: " : w.Rh68EmconStatus + D + "SET: ";
-                MenuRow rhEmcon = MenuRow.Cycle("flight/rh68/emcon", "skylark-mast", "RH-68 EMCON", rEmcLead, Rh68EmconModes, rEmcon, "RH-68 EMCON: ");
+                MenuRow rhEmcon = MenuRow.Cycle("flight/rh68/emcon", "skylark-mast", "RADAR AND LIGHTS", "NOW: ", Rh68EmconModes, rEmcon, "RADAR AND LIGHTS: ");
                 rhEmcon.Group = "STEALTH";
-                rhEmcon.Pill = rEmcon == 0 ? "LO" : (rEmcon == 1 ? "AESA" : "SILENT");
+                rhEmcon.Pill = rEmcon == 0 ? "PASSIVE" : rEmcon == 1 ? "RADAR" : "SILENT";
                 c.Rows.Add(b.Reg(rhEmcon));
 
-                MenuRow alphaBays = MenuRow.Toggle("flight/rh68/bays", "bay-doors", w.Rh68AlphaBaysOpen,
-                    F("ALPHA-STRIKE", "4 BAYS: SEALED FLUSH", "OPEN FLANK, BELLY, VLS & CHIN GUN ZONES", "ALPHA-STRIKE BAYS OPEN"),
-                    F("SEAL 4 BAYS", "4 BAYS: ALPHA-STRIKE", "RETRACT & SEAL ALL WEAPON BAYS FLUSH", "WEAPON BAYS SEALED", MenuTone.Active), checkbox: false);
-                c.Rows.Add(b.Reg(In("STEALTH", alphaBays, w.Rh68AlphaBaysOpen ? "OPEN" : "SEAL")));
-
                 MenuRow rTfr = MenuRow.Toggle("flight/rh68/tfr", "flight-assist", w.Rh68TfrNoe,
-                    F("NOE TFR 30M", "TFR NOE: OFF", "ENGAGE 30M NAP-OF-EARTH TERRAIN HOLD", "NOE TFR 30M ON"),
-                    F("TFR NOE OFF", "TFR NOE: 30M HOLD", "RETURN TO MANUAL PITCH IN CRUISE", "NOE TFR OFF", MenuTone.Active), checkbox: false);
+                    F("FOLLOW TERRAIN", "TERRAIN: YOU FLY", "HOLD 30 M ABOVE THE GROUND AHEAD, WHEELS UP", "TERRAIN FOLLOWING ON"),
+                    F("STOP FOLLOWING", "TERRAIN: 30 M HELD", "TAKE THE COLLECTIVE BACK", "TERRAIN FOLLOWING OFF", MenuTone.Active), checkbox: false);
                 c.Rows.Add(b.Reg(In("STEALTH", rTfr, w.Rh68TfrNoe ? "30M" : "OFF")));
 
                 MenuRow cca = MenuRow.Toggle("flight/rh68/cca", "drone-pilot", w.Rh68CcaLink,
-                    F("CCA MESH LINK", "CCA LINK: STANDBY", "SYNC OPTIONALLY-MANNED CCA DRONE MESH", "CCA MESH ACTIVE"),
-                    F("CCA STANDBY", "CCA LINK: SYNCED", "RETURN CCA DRONE LINK TO STANDBY", "CCA MESH STANDBY", MenuTone.Active), checkbox: false);
+                    F("DRONE LINK", "DRONES: NO LINK", "SHOW DRONES IN REACH ON THE DISPLAYS", "DRONE LINK ON"),
+                    F("DROP DRONE LINK", "DRONES: LINKED", "CLOSE THE LINK TO THE DRONES", "DRONE LINK OFF", MenuTone.Active), checkbox: false);
                 c.Rows.Add(b.Reg(In("STEALTH", cca, w.Rh68CcaLink ? "SYNC" : "STBY")));
-
-                MenuRow deckFold = MenuRow.Toggle("flight/rh68/fold", "skylark-mast", w.Rh68DeckFolded,
-                    F("FOLD ROTORS", "ROTORS: SPREAD", "INDEX & FOLD 3-BLADE PROPROTORS FOR DECK", "FOLDING PROPROTORS"),
-                    F("SPREAD ROTORS", "ROTORS: DECK FOLDED", "UNFOLD PROPROTORS TO FLIGHT READY", "SPREADING PROPROTORS", MenuTone.Active), checkbox: false);
-                if (!w.Rh68DeckFolded) deckFold.Blocked = w.Rh68DeckFoldBlock;
-                c.Rows.Add(b.Reg(In("AIRCRAFT", deckFold, w.Rh68DeckFolded ? "FOLDED" : "SPREAD")));
-
-                MenuRow hatch = MenuRow.Toggle("flight/rh68/hatch", "bay-doors", w.Rh68HatchOpen,
-                    F("XVS HATCH", "HATCH: SEALED", "OPEN 70 DEG ARMORED CLAMSHELL HATCH", "XVS HATCH OPEN"),
-                    F("SEAL HATCH", "HATCH: OPEN 70 DEG", "CLOSE ARMORED XVS CLAMSHELL HATCH", "XVS HATCH SEALED", MenuTone.Active), checkbox: false);
-                hatch.Blocked = w.Rh68HatchBlock;
-                c.Rows.Add(b.Reg(In("AIRCRAFT", hatch, w.Rh68HatchOpen ? "OPEN" : "SEAL")));
             }
 
             if (w.Kr37Active)
@@ -787,7 +753,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
                     F("NOZZLE / TILT UP", "VECTOR: CRUISE", "SET THRUST VECTOR OR SWEEP TO VTOL", "VTOL VECTOR SET"),
                     F("NOZZLE / TILT FWD", "VECTOR: VTOL", "RETURN NOZZLES OR WINGS TO CRUISE", "CRUISE VECTOR SET", MenuTone.Active), checkbox: false),
                     w.VanillaVtolUp ? "VTOL" : "FWD")));
-            if (w.HasHover && !w.SkylarkActive && !w.Sv78Active && !w.Rh68Active)
+            if (w.HasHover && !w.SkylarkActive && !w.Sv78Active)
                 c.Rows.Add(b.Reg(In("AIRCRAFT", MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
                     F("AUTO-HOVER ON", "AUTO-HOVER: OFF", "HOLD POSITION AND ALTITUDE", "AUTO-HOVER ON"),
                     F("AUTO-HOVER OFF", "AUTO-HOVER: ON", "RETURN VTOL CONTROL TO STICK", "AUTO-HOVER OFF")),
@@ -837,7 +803,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
             else if (w.AutolandEngaged) Badge(c, "AUTOLAND", show: true);
             else if (w.SkylarkActive) Badge(c, SkylarkVectors[Clamp(w.SkylarkVector, SkylarkVectors)]);
             else if (w.Sv78Active) Badge(c, string.IsNullOrEmpty(w.Sv78Phase) ? Sv78Modes[Clamp(w.Sv78Mode, Sv78Modes)] : w.Sv78Phase);
-            else if (w.Rh68Active) Badge(c, string.IsNullOrEmpty(w.Rh68Phase) ? Rh68Modes[Clamp(w.Rh68FlightMode, Rh68Modes)] : w.Rh68Phase);
             else if (w.HasHover && w.Hover) Badge(c, "HOVER ON", show: true);
             else if (w.HasAssist) Badge(c, w.Assist ? "ASSIST" : "FA OFF", show: !w.Assist, alert: !w.Assist);
             else Badge(c, w.HasHover ? "HOVER OFF" : "");

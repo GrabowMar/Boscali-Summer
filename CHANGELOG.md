@@ -10,6 +10,12 @@
 - **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
 - **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
 
+### Aircraft
+
+- **RH-68 Sparrowhawk, a new design:** the tiltrotor gives way to a light compound helicopter for fast raids. One five-blade rotor, two pusher propellers that drive it to
+  400 km/h and hold the rotor's torque, a V-tail, two crew side by side under glass. Twelve small missiles in the nose, four in tubes on the pods, two pylons, a 30 mm chin gun.
+  Paint for the BDF and the PALA. It needs the new `rh68` packs; with the old ones it stays out of the hangar and says so in the log.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

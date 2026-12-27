@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
@@ -12,20 +11,13 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>Builds the RH-68 on the UH-90, the game's own compound helicopter. Ch56Airframe is the other one on that donor.</summary>
 internal static class Rh68Template
 {
     internal const string Key = Rh68Specs.JsonKey;
-    internal const string Code = Rh68Specs.Code;
-    internal const string UnitName = Rh68Specs.UnitName;
     internal const string DonorKey = Rh68Specs.DonorKey;
     internal const string Subsystem = Rh68Specs.Subsystem;
-    internal const int PrefabHash = Rh68Specs.PrefabHash;
-
-    internal const float EmptyMass = Rh68Specs.OewMannedKg;
-    internal const float FuelCapacity = Rh68Specs.FuelCapacityKg;
-    internal const float HoverMaxThrust = Rh68Specs.HoverMaxThrustN;
-    internal const float DashSpeedMetersPerSec = Rh68Specs.MaxDashSpeedMs;
-    internal const float SpawnOffsetY = Rh68Specs.SpawnOffsetY;
+    internal const string Art = "BS_RH68_";
 
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
@@ -67,896 +59,8 @@ internal static class Rh68Template
         AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
         Definition = null;
         Rh68WeaponStores.Reset(prevCatalogue);
-        Rh68Propulsion.ResetStatic();
+        Rh68Net.ResetStatic();
         Rh68Visuals.Release();
-    }
-
-    private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
-    {
-        if (!AirframePrefabBank.TryCloneDonor(donor, Key, PrefabHash,
-                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
-            return;
-
-        def.unitName = UnitName;
-        def.code = Code;
-        def.bogeyName = "Stealth Attack Tiltrotor";
-        def.description =
-            "Series hybrid-electric Shuriken-class stealth attack & armed-reconnaissance tiltrotor (1 crew / optionally-manned CCA lead). " +
-            "Windowless FSS-RAM armored XVS-4K panoramic cockpit with 6-plate segmented mecha-iris entry canopy, 2,200 kW buried " +
-            "turbogenerator + 205 kWh high-C EV stealth battery (silent EV sprint & TG-out limp-home) feeding a copper-amber oval IR diffuser, " +
-            "variable-RPM OSTR 3-blade folding proprotors (307 kt dash), 4 concealed internal weapon zones (180°-retractable 30 mm AP / 20 mm " +
-            "rotary chin cannon, twin dual-rail 88° gull-flap flank bays, 98° drop-trapeze ventral bay, 12-cell dorsal-nose micro-VLS) plus " +
-            "4 optional swept-anhedral Shuriken stub-wing stations for Beast Mode overkill, dorsal QCL DIRCM, and 30 m NOE terrain following.";
-        def.radarSize = Rh68StealthSuiteState.RcsCleanCruise;
-        def.armorTier = Rh68Specs.ArmorTier;
-        def.value = Rh68Specs.ValueCredits;
-        def.manpower = Rh68Specs.Manpower;
-        def.width = Rh68Specs.WidthTurningM;
-        def.height = Rh68Specs.HeightVtailM;
-        def.length = Rh68Specs.LengthHullM;
-        def.restRotation = Vector3.zero;
-        def.spawnOffset = new Vector3(0f, SpawnOffsetY, 0f);
-
-        if (def.aircraftInfo != null)
-        {
-            def.aircraftInfo.emptyWeight = EmptyMass;
-            def.aircraftInfo.maxWeight = Rh68Specs.MaxStoMassKg;
-            def.aircraftInfo.maxSpeed = DashSpeedMetersPerSec * 3.6f;
-            def.aircraftInfo.stallSpeed = 0f;
-            def.aircraftInfo.maneuverability = Rh68Specs.Maneuverability;
-        }
-
-        parameters.aircraftName = UnitName;
-        parameters.maxSpeed = DashSpeedMetersPerSec;
-        parameters.aircraftGLimit = Rh68Specs.AircraftGLimit;
-        parameters.takeoffDistance = 0f;
-        parameters.takeoffSpeed = 0f;
-        parameters.verticalLanding = true;
-        parameters.cornerSpeed = 88f;
-        parameters.turningRadius = 240f;
-        parameters.approachSpeed = 38f;
-        parameters.landingSpeed = 24f;
-        parameters.shortLandingSpeed = 16f;
-        parameters.minimumRadarAlt = 30f;
-        parameters.cruiseThrottle = 0.74f;
-        parameters.hoverTiltFactor = 0.65f;
-        ConfigureLiveries(parameters, donor.aircraftParameters);
-        Definition = def;
-
-        Dictionary<string, Transform> nodes = Rh68Visuals.InstallModel(aircraft);
-        AeroPart rootAero = RefitAirframe(aircraft, nodes);
-        (Transform rotorNozzleL, Transform rotorNozzleR) = RefitPropulsion(aircraft, rootAero, parameters, nodes);
-        float gearDrop = RefitGear(aircraft, nodes);
-        if (gearDrop > 1.5f && gearDrop < 4.5f)
-            def.spawnOffset = new Vector3(0f, gearDrop + 0.03f, 0f);
-        RefitSensors(aircraft, nodes);
-
-        Rh68WeaponStores.EnsureBuilt(encyclopedia, AirframePrefabBank.Root, nodes);
-        Rh68WeaponStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts != null ? encyclopedia.weaponMounts : new List<WeaponMount>());
-        Rh68Cockpit.Refit(aircraft, parameters, nodes);
-        // Scorch ownership follows the final part hierarchy, so assign materials after every refit re-parents art.
-        Rh68Materials.Refit(aircraft, nodes);
-
-        float totalMass = 0f;
-        foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
-            if (part != null) totalMass += part.mass;
-        if (totalMass > 1000f) def.mass = totalMass;
-
-        Rh68Damage damage = prefab.AddComponent<Rh68Damage>();
-        damage.Configure(aircraft, nodes);
-
-        UnitPart nosePart = FindUnitPart(aircraft, "nose");
-        Rh68WeaponBays bays = prefab.AddComponent<Rh68WeaponBays>();
-        bays.Configure(rootAero, nosePart != null ? nosePart : rootAero, nodes);
-
-        Rh68StealthSystems stealth = prefab.AddComponent<Rh68StealthSystems>();
-        stealth.Configure(aircraft, nodes);
-
-        Rh68Propulsion propulsion = prefab.AddComponent<Rh68Propulsion>();
-        nodes.TryGetValue("Nozzle_Exhaust", out Transform dorsalExhaust);
-        propulsion.BindNozzles(rotorNozzleL, rotorNozzleR, dorsalExhaust);
-
-        Rh68Animator animator = prefab.AddComponent<Rh68Animator>();
-        animator.Configure(nodes);
-
-        AirframeEffects.ShowDonorParticles(aircraft);
-        AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "wing1_L", new Vector3(0.5f, 1f, 0.5f));
-        AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "wing1_R", new Vector3(0.5f, 1f, 0.5f));
-        AirframeDamage.Standard(aircraft, "nozzle_main", "wingtip_L", "wingtip_R");
-        AirframeHitboxes.Wire(aircraft);
-        prefab.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
-        GameObject beam = AirframeLights.Refit(aircraft, nodes,
-            new Vector3(-6.01f, .045f, -.168f), new Vector3(0f, -.48f, -7.05f), new Vector3(0f, -2.35f, 3.36f));
-        Rh68GearRig noseLeg = beam != null ? beam.GetComponentInParent<Rh68GearRig>(true) : null;
-        if (noseLeg != null) noseLeg.BindLandingLight(beam.GetComponent<Renderer>(), beam.GetComponent<Light>());
-        AirframeInternals.GroupLods(aircraft, "BS_RH68_Blade_", "BS_RH68_RotorBlur_");
-        AirframeSound.Give(aircraft, "rh68", rotors: true);
-    }
-
-    private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
-    {
-        if (parameters == null) return;
-        Faction bdf = FactionCatalog.Bdf;
-        Faction pala = FactionCatalog.Pala;
-        parameters.liveries = FactionCatalog.BuildLiveries(
-            donor,
-            ("Columbian Night Slate", null),
-            ("BDF Maritime Ghost Hex", bdf),
-            ("PALA Matte Obsidian", pala),
-            ("PALA Sere Desert Splinter", pala),
-            ("Halyard Two-Tone Ghost & Charcoal", null));
-    }
-
-    private static AeroPart RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        var partByDonorName = new Dictionary<string, AeroPart>(StringComparer.Ordinal);
-        foreach (AeroPart p in aircraft.GetComponentsInChildren<AeroPart>(true))
-        {
-            if (p != null && !partByDonorName.ContainsKey(p.name))
-                partByDonorName.Add(p.name, p);
-        }
-
-        AeroPart rootAero = aircraft.GetComponent<AeroPart>();
-        if (rootAero == null && partByDonorName.TryGetValue("fuselage_R", out AeroPart fallbackRoot))
-            rootAero = fallbackRoot;
-        if (rootAero == null)
-            throw new InvalidOperationException("Donor VTOLTrainer1 is missing root AeroPart.");
-
-        foreach (AeroPart p in partByDonorName.Values)
-        {
-            if (p != null && p != rootAero)
-                p.transform.SetParent(rootAero.transform, true);
-        }
-
-        // Center fuselage carries the armored 650 kg battery spine, wingbox, and internal weapon bays.
-        rootAero.criticalPart = true;
-        rootAero.structuralThreshold = 0f;
-        rootAero.integrityThreshold = -50f;
-        rootAero.centerOfLift = Vector3.zero;
-        rootAero.airflowChanneling = 0f;
-        Toughen(rootAero, 1.30f);
-        rootAero.SetWingArea(1.40f);
-        rootAero.dragArea = 0.28f;
-        rootAero.mass = 2050f;
-        rootAero.Joints = Array.Empty<PartJoint>();
-        if (nodes.TryGetValue("BS_RH68_Fuselage_Center", out Transform centerVis) && centerVis != null)
-        {
-            centerVis.SetParent(rootAero.transform, true);
-            rootAero.liftNormal = CreateAlignedLiftNormal(rootAero, aircraft.transform.rotation);
-        }
-        else
-        {
-            rootAero.liftNormal = CreateAlignedLiftNormal(rootAero, aircraft.transform.rotation);
-        }
-
-        // Selective toughening only on armored XVS crew tub (1.6x), center core (1.3x), TG bay (1.3x), and HV wingbox (1.2x).
-        (string donorName, string parentDonor, string nodeName, float toughness, float wingArea, float dragArea, float mass, float breakForce)[] bindings =
-        {
-            ("cockpit_F", null, "BS_RH68_Fuselage_Cockpit", 160f, 0.25f, 0.11f, 540f, 750000f),
-            ("nose", "cockpit_F", "BS_RH68_Fuselage_Nose", 100f, 0.10f, 0.07f, 260f, 550000f),
-            ("cockpit_R", "nose", "BS_RH68_Radome", 55f, 0.04f, 0.04f, 55f, 220000f),
-            ("nozzle_main", null, "BS_RH68_Fuselage_Tail", 130f, 0.40f, 0.13f, 650f, 720000f),
-            ("vstab1", "nozzle_main", "BS_RH68_VTail_L", 90f, 1.15f, 0.045f, 65f, 500000f),
-            ("vstab2", "nozzle_main", "BS_RH68_VTail_R", 90f, 1.15f, 0.045f, 65f, 500000f),
-            ("rudder", "vstab1", "BS_RH68_Ruddervator_L", 55f, 1.60f, 0.015f, 18f, 320000f),
-            ("elevator_L", "vstab2", "BS_RH68_Ruddervator_R", 55f, 1.60f, 0.015f, 18f, 320000f),
-            ("wing1_L", null, "BS_RH68_Wing_L", 120f, 5.70f, 0.095f, 240f, 800000f),
-            ("flap_L", "wing1_L", "BS_RH68_Flaperon_In_L", 55f, 0.55f, 0.015f, 18f, 320000f),
-            ("aileron_L", "wing1_L", "BS_RH68_Flaperon_Out_L", 55f, 0.75f, 0.015f, 18f, 320000f),
-            ("wingtip_L", "wing1_L", "BS_RH68_WingtipStub_L", 95f, 0.35f, 0.12f, 160f, 750000f),
-            ("wing1_R", null, "BS_RH68_Wing_R", 120f, 5.70f, 0.095f, 240f, 800000f),
-            ("flap_R", "wing1_R", "BS_RH68_Flaperon_In_R", 55f, 0.55f, 0.015f, 18f, 320000f),
-            ("aileron_R", "wing1_R", "BS_RH68_Flaperon_Out_R", 55f, 0.75f, 0.015f, 18f, 320000f),
-            ("wingtip_R", "wing1_R", "BS_RH68_WingtipStub_R", 95f, 0.35f, 0.12f, 160f, 750000f),
-        };
-
-        var boundDonors = new HashSet<AeroPart> { rootAero };
-        var resolvedVisuals = new Transform[bindings.Length];
-        var resolvedParents = new AeroPart[bindings.Length];
-        var resolvedParts = new AeroPart[bindings.Length];
-
-        for (int i = 0; i < bindings.Length; i++)
-        {
-            (string donorName, string parentDonor, string nodeName, _, _, _, _, _) = bindings[i];
-            if (!partByDonorName.TryGetValue(donorName, out AeroPart part)) continue;
-            boundDonors.Add(part);
-            resolvedParts[i] = part;
-            if (nodes.TryGetValue(nodeName, out Transform visualRoot) && visualRoot != null)
-                resolvedVisuals[i] = visualRoot;
-
-            if (part != rootAero)
-            {
-                AeroPart parentPart = !string.IsNullOrEmpty(parentDonor) &&
-                                      partByDonorName.TryGetValue(parentDonor, out AeroPart resolvedParent) &&
-                                      resolvedParent != part
-                    ? resolvedParent
-                    : rootAero;
-                resolvedParents[i] = parentPart;
-                if (part.transform.parent != parentPart.transform)
-                    part.transform.SetParent(parentPart.transform, true);
-            }
-        }
-
-        for (int i = 0; i < bindings.Length; i++)
-        {
-            AeroPart part = resolvedParts[i];
-            Transform visualRoot = resolvedVisuals[i];
-            if (part == null || visualRoot == null || part == rootAero) continue;
-            part.transform.SetPositionAndRotation(visualRoot.position, aircraft.transform.rotation);
-        }
-
-        // Exact 40 deg V-tail aero frames (SkylarkAirframe convention: axis oriented so Cross(forward, axis).y > 0)
-        float dihedralRad = 40f * Mathf.Deg2Rad;
-        float cosD = Mathf.Cos(dihedralRad);
-        float sinD = Mathf.Sin(dihedralRad);
-        Vector3 vTailNormalL = (sinD * aircraft.transform.right + cosD * aircraft.transform.up).normalized;
-        Vector3 vTailNormalR = (-sinD * aircraft.transform.right + cosD * aircraft.transform.up).normalized;
-        Quaternion vTailFrameL = Quaternion.LookRotation(aircraft.transform.forward, vTailNormalL);
-        Quaternion vTailFrameR = Quaternion.LookRotation(aircraft.transform.forward, vTailNormalR);
-
-        for (int i = 0; i < bindings.Length; i++)
-        {
-            AeroPart part = resolvedParts[i];
-            if (part == null) continue;
-            (_, _, _, float toughness, float wingArea, float dragArea, float mass, float breakForce) = bindings[i];
-            Transform visualRoot = resolvedVisuals[i];
-            AeroPart parentPart = resolvedParents[i];
-
-            Quaternion aeroFrame = part.name == "vstab1" || part.name == "rudder"
-                ? vTailFrameL
-                : (part.name == "vstab2" || part.name == "elevator_L" ? vTailFrameR : aircraft.transform.rotation);
-
-            part.centerOfLift = Vector3.zero;
-            part.airflowChanneling = 0f;
-
-            ControlSurface surface = part.GetComponent<ControlSurface>();
-            if (visualRoot != null)
-            {
-                if (IsMappedControlPart(part.name))
-                {
-                    if (surface == null) surface = part.gameObject.AddComponent<ControlSurface>();
-                    var hinge = new GameObject(part.name + "_SurfaceHinge");
-                    hinge.transform.SetParent(part.transform, false);
-                    hinge.transform.SetPositionAndRotation(visualRoot.position, aeroFrame);
-                    visualRoot.SetParent(hinge.transform, true);
-                    surface.visibleMesh = hinge.gameObject;
-                    surface.attachedSurface = part;
-                    part.liftNormal = hinge.transform;
-                    ConfigureControlSurface(part.name, surface);
-                }
-                else
-                {
-                    if (surface != null) Object.DestroyImmediate(surface);
-                    visualRoot.SetParent(part.transform, true);
-                    Transform ln = CreateAlignedLiftNormal(part, aeroFrame);
-                    if (part.name == "wing1_L" || part.name == "wing1_R")
-                    {
-                        float sideSign = part.name == "wing1_L" ? -1f : 1f;
-                        Vector3 comLocal = nodes.TryGetValue("CenterOfMass", out Transform comNode) && comNode != null
-                            ? aircraft.transform.InverseTransformPoint(comNode.position)
-                            : new Vector3(0f, -0.784f, 0f);
-                        // Place main wing CP slightly forward of CG to balance aft flaperons and trim level to 307 kt dash.
-                        ln.position = aircraft.transform.TransformPoint(new Vector3(sideSign * 3.08f, comLocal.y, comLocal.z + 0.04f));
-                        // +2.5 deg wing incidence per spec.json for level 307 kt dash trim.
-                        ln.rotation = aeroFrame * Quaternion.Euler(-2.5f, 0f, 0f);
-                    }
-                    else if (part.name == "vstab1" || part.name == "vstab2")
-                    {
-                        // -1.5 deg tailplane decalage (gentle tail downforce) for positive static stability & level cruise trim.
-                        ln.rotation = aeroFrame * Quaternion.Euler(1.5f, 0f, 0f);
-                    }
-                    part.liftNormal = ln;
-                }
-            }
-            else
-            {
-                if (surface != null) Object.DestroyImmediate(surface);
-                part.liftNormal = CreateAlignedLiftNormal(part, aeroFrame);
-            }
-
-            Toughen(part, toughness / 100f);
-            part.SetWingArea(wingArea);
-            part.dragArea = dragArea;
-            part.mass = mass;
-            bool cockpit = part.name == "cockpit_F";
-            bool nacelle = part.name == "wingtip_L" || part.name == "wingtip_R";
-            if (cockpit) part.criticalPart = true;
-            part.integrityThreshold = -50f;
-            if ((cockpit || nacelle || part.name == "wing1_L" || part.name == "wing1_R") && rootAero.impactDamage != null)
-                part.impactDamage = new ImpactDamage { threshold = rootAero.impactDamage.threshold, multiplier = rootAero.impactDamage.multiplier };
-            if (part.name == "nose" || part.name == "nozzle_main") part.streamlining = 0.28f;
-            else if (part.name == "cockpit_R") part.streamlining = 0.14f;
-            else if (nacelle) part.streamlining = 0.42f;
-
-            AudioClip oldSound = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
-            if (part == rootAero || parentPart == null)
-            {
-                part.Joints = Array.Empty<PartJoint>();
-            }
-            else
-            {
-                var anchorGo = new GameObject(part.name + "_JointAnchor");
-                anchorGo.transform.SetParent(part.transform, false);
-                anchorGo.transform.SetPositionAndRotation(part.transform.position, aircraft.transform.rotation);
-                part.Joints = new[]
-                {
-                    new PartJoint
-                    {
-                        connectedPart = parentPart,
-                        tensor = null,
-                        solverIterations = 10,
-                        breakForce = breakForce,
-                        breakTorque = breakForce,
-                        anchor = anchorGo.transform,
-                        breakSound = oldSound,
-                    }
-                };
-            }
-        }
-
-        if (nodes.TryGetValue("Int_RadarDish", out Transform radarDish) && radarDish != null)
-        {
-            Transform parent = nodes.TryGetValue("BS_RH68_Fuselage_Nose", out Transform noseVisual) && noseVisual != null
-                ? noseVisual
-                : (partByDonorName.TryGetValue("nose", out AeroPart nosePart) ? nosePart.transform : rootAero.transform);
-            radarDish.SetParent(parent, true);
-            Rh68Damage.SetLayerRecursively(radarDish.gameObject, 0);
-        }
-
-        foreach (ControlSurface stray in aircraft.GetComponentsInChildren<ControlSurface>(true))
-        {
-            if (stray == null) continue;
-            AeroPart ownerPart = stray.GetComponent<AeroPart>();
-            if (ownerPart == null || !boundDonors.Contains(ownerPart) || !IsMappedControlPart(ownerPart.name))
-                Object.DestroyImmediate(stray);
-        }
-
-        // Donor VTOLTrainer1 airbrake is unused on RH-68 and throws NRE in FixedUpdate during preview/spawn transitions.
-        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
-            if (ab != null) Object.DestroyImmediate(ab);
-
-        ControlsFilter filter = aircraft.GetComponentInChildren<ControlsFilter>(true);
-        if (filter != null)
-        {
-            if (filter.flyByWire != null)
-            {
-                filter.flyByWire.gLimitPositive = Rh68Specs.AircraftGLimit;
-                filter.flyByWire.cornerSpeed = 88f;
-                filter.flyByWire.maxRollSpeed = 185f;
-                filter.flyByWire.maxRollAngularVel = 2.8f;
-                filter.flyByWire.rollTightness = 2.6f;
-                filter.flyByWire.maxPitchAngularVel = 2.2f;
-                filter.flyByWire.pFactorFast = 13f;
-                filter.flyByWire.yawTightness = 1.9f;
-            }
-            if (filter.autoHover != null)
-            {
-                filter.autoHover.hoverBaseThrottle = 0.5f;
-                filter.autoHover.customAxis1Position = 0f;
-                filter.autoHover.customAxisSlowDown = 0f;
-            }
-        }
-        global::Autopilot ap = aircraft.GetComponentInChildren<global::Autopilot>(true);
-        if (ap != null && ap.hoverController != null)
-            ap.hoverController.hoverThrottle = 0.72f;
-
-        foreach (AeroPart part in partByDonorName.Values)
-        {
-            if (part == null || part == rootAero || boundDonors.Contains(part)) continue;
-            part.transform.SetParent(rootAero.transform, false);
-            part.transform.localPosition = Vector3.zero;
-            part.transform.localRotation = Quaternion.identity;
-            part.centerOfLift = Vector3.zero;
-            part.airflowChanneling = 0f;
-            part.liftNormal = part.transform;
-            part.SetWingArea(0f);
-            part.dragArea = 0f;
-            part.mass = 1f;
-            part.structuralThreshold = -100f;
-            part.integrityThreshold = -100f;
-            part.Joints = new[]
-            {
-                new PartJoint
-                {
-                    connectedPart = rootAero,
-                    tensor = null,
-                    solverIterations = 8,
-                    breakForce = 500000f,
-                    breakTorque = 500000f,
-                    anchor = part.transform,
-                }
-            };
-            foreach (Collider stubCol in part.GetComponents<Collider>())
-                if (stubCol != null) stubCol.enabled = false;
-            foreach (FuelTank ft in part.GetComponents<FuelTank>())
-                if (ft != null) Object.DestroyImmediate(ft);
-        }
-
-        foreach (FuelTank ft in aircraft.GetComponentsInChildren<FuelTank>(true))
-        {
-            if (ft != null && ft.part != null &&
-                (ft.part.name == "nozzle_main" || ft.part.name == "cockpit_R" || ft.part.name == "elevator_R"))
-            {
-                Object.DestroyImmediate(ft);
-            }
-        }
-
-        FuelTank[] tanks = aircraft.GetComponentsInChildren<FuelTank>(true);
-        if (tanks != null && tanks.Length > 0)
-        {
-            float perTank = FuelCapacity / tanks.Length;
-            for (int i = 0; i < tanks.Length; i++)
-            {
-                if (tanks[i] == null) continue;
-                tanks[i].fuelCapacity = perTank;
-                tanks[i].fuelMass = perTank;
-            }
-        }
-
-        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null) com.SetParent(rootAero.transform, true);
-        return rootAero;
-    }
-
-    private static Transform CreateAlignedLiftNormal(AeroPart part, Quaternion worldRot)
-    {
-        var go = new GameObject(part.name + "_LiftNormal");
-        go.transform.SetParent(part.transform, false);
-        go.transform.SetPositionAndRotation(part.transform.position, worldRot);
-        return go.transform;
-    }
-
-    private static bool IsMappedControlPart(string donorName) =>
-        donorName == "rudder" || donorName == "elevator_L" ||
-        donorName == "aileron_L" || donorName == "aileron_R" ||
-        donorName == "flap_L" || donorName == "flap_R";
-
-    private static void ConfigureControlSurface(string donorName, ControlSurface surface)
-    {
-        surface.pitchRange = 0f;
-        surface.rollRange = 0f;
-        surface.yawRange = 0f;
-        surface.brakeRange = 0f;
-        surface.flap = false;
-        surface.servoSpeed = 140f;
-        switch (donorName)
-        {
-            case "rudder": // Left 40 deg V-tail ruddervator
-                surface.pitchRange = -34f;
-                surface.yawRange = 28f;
-                surface.servoSpeed = 180f;
-                break;
-            case "elevator_L": // Right 40 deg V-tail ruddervator
-                surface.pitchRange = -34f;
-                surface.yawRange = -28f;
-                surface.servoSpeed = 180f;
-                break;
-            case "aileron_L":
-            case "aileron_R":
-                surface.rollRange = donorName == "aileron_L" ? -24f : 24f;
-                surface.servoSpeed = 200f;
-                break;
-            case "flap_L":
-            case "flap_R":
-                surface.flap = true;
-                surface.pitchRange = 16f;
-                surface.servoSpeed = 28f;
-                break;
-        }
-    }
-
-    private static void Toughen(UnitPart part, float factor)
-    {
-        ArmorProperties armor = part.armorProperties;
-        if (armor == null) return;
-        armor.pierceTolerance *= factor;
-        armor.blastTolerance *= factor;
-        armor.fireTolerance *= factor;
-    }
-
-    private static (Transform rotorL, Transform rotorR) RefitPropulsion(
-        Aircraft aircraft, AeroPart rootAero, AircraftParameters parameters, Dictionary<string, Transform> nodes)
-    {
-        foreach (ReactionControlSystem rcs in aircraft.GetComponentsInChildren<ReactionControlSystem>(true))
-            if (rcs != null) Object.DestroyImmediate(rcs);
-
-        UnitPart nacPartL = FindUnitPart(aircraft, "wingtip_L");
-        if (nacPartL == null) nacPartL = rootAero;
-        UnitPart nacPartR = FindUnitPart(aircraft, "wingtip_R");
-        if (nacPartR == null) nacPartR = rootAero;
-        UnitPart tgPart = FindUnitPart(aircraft, "nozzle_main");
-
-        var crit = new List<Turbofan.CriticalPart>(4);
-        if (rootAero != null) crit.Add(new Turbofan.CriticalPart { part = rootAero, threshold = 75f, weight = 0.45f });
-        if (tgPart != null && tgPart != rootAero) crit.Add(new Turbofan.CriticalPart { part = tgPart, threshold = 40f, weight = 0.25f });
-        if (nacPartL != null && nacPartL != rootAero) crit.Add(new Turbofan.CriticalPart { part = nacPartL, threshold = 45f, weight = 0.30f });
-        if (nacPartR != null && nacPartR != rootAero) crit.Add(new Turbofan.CriticalPart { part = nacPartR, threshold = 45f, weight = 0.30f });
-
-        foreach (Turbofan engine in aircraft.GetComponentsInChildren<Turbofan>(true))
-        {
-            if (engine == null) continue;
-            engine.nozzles = Array.Empty<JetNozzle>();
-            engine.vectoringTransforms = Array.Empty<Transform>();
-            if (crit.Count > 0) engine.criticalParts = crit.ToArray();
-            engine.staticThrust = HoverMaxThrust;
-            // Real 2,200 kW TG SFC (0.235 kg/kW*h -> 0.144 kg/s peak -> ~2.1 h JP-8 endurance on 1,100 kg)
-            engine.fuelConsumptionMin = 0.032f;
-            engine.fuelConsumptionMax = 0.145f;
-            engine.startupRate = Mathf.Max(engine.startupRate, engine.minRPM);
-            engine.spoolRate = 2.6f * Mathf.Max(1100f, engine.maxRPM - engine.minRPM);
-        }
-
-        Transform rotorNozzleL = null, rotorNozzleR = null;
-        DuctedThrustSystem duct = aircraft.GetComponent<DuctedThrustSystem>();
-        if (duct != null)
-        {
-            duct.intakeDoors = Array.Empty<DuctedThrustSystem.IntakeDoor>();
-            duct.swivelLimit = 90f;
-            duct.minSpeedForForward = 38f;
-            duct.angle = 90f;
-            duct.mode = DuctedThrustSystem.DuctedThrustMode.Manual;
-            // OSTR variable-RPM proprotor thrust curve: strong VTO margin tapering naturally to 307 kt (158 m/s) dash
-            duct.thrustAtAirspeed = new AnimationCurve(
-                new Keyframe(0f, HoverMaxThrust),
-                new Keyframe(65f, HoverMaxThrust * 0.90f),
-                new Keyframe(130f, HoverMaxThrust * 0.68f),
-                new Keyframe(158f, HoverMaxThrust * 0.36f),
-                new Keyframe(180f, 0f));
-
-            JetNozzle[] existing = duct.nozzles;
-            JetNozzle template = existing != null && existing.Length > 0 ? existing[0] : null;
-            duct.swivelTransforms = Array.Empty<DuctedThrustSystem.SwivelTransform>();
-            if (template != null)
-            {
-                Vector3 comWorld = nodes.TryGetValue("CenterOfMass", out Transform comTf) && comTf != null
-                    ? comTf.position
-                    : aircraft.transform.position;
-                var nozzleList = new List<JetNozzle>(2);
-                // Parent thrust nozzles directly to NON-ROTATING wingtip trunnions (never under tilting nacelles!)
-                JetNozzle rL = BuildNozzle(aircraft, template, nacPartL, nodes, "thrust_direction_L", "Rh68RotorNozzle_L", comWorld);
-                JetNozzle rR = BuildNozzle(aircraft, template, nacPartR, nodes, "thrust_direction_R", "Rh68RotorNozzle_R", comWorld);
-                if (rL != null) { rotorNozzleL = rL.transform; nozzleList.Add(rL); }
-                if (rR != null) { rotorNozzleR = rR.transform; nozzleList.Add(rR); }
-                if (nozzleList.Count > 0) duct.nozzles = nozzleList.ToArray();
-                aircraft.nozzles = duct.nozzles;
-
-                for (int i = 0; i < existing.Length; i++)
-                {
-                    if (existing[i] != null && !nozzleList.Contains(existing[i]))
-                    {
-                        existing[i].enabled = false;
-                        existing[i].thrustProportion = 0f;
-                        Object.DestroyImmediate(existing[i]);
-                    }
-                }
-            }
-        }
-
-        if (parameters != null) parameters.maxSpeed = DashSpeedMetersPerSec;
-        return (rotorNozzleL, rotorNozzleR);
-    }
-
-    private static JetNozzle BuildNozzle(
-        Aircraft aircraft, JetNozzle template, UnitPart ownerPart, Dictionary<string, Transform> nodes,
-        string anchorKey, string name, Vector3 comWorld)
-    {
-        if (!nodes.TryGetValue(anchorKey, out Transform anchor) || anchor == null) return null;
-        Transform parentTf = ownerPart != null ? ownerPart.transform : aircraft.transform;
-
-        GameObject go = Object.Instantiate(template.gameObject, parentTf, false);
-        go.name = name;
-        Vector3 localAc = aircraft.transform.InverseTransformPoint(anchor.position);
-        Vector3 comAc = aircraft.transform.InverseTransformPoint(comWorld);
-        // Align thrust vector vertically (Y) and longitudinally (Z) with CG for zero pitch trim offset across tilt angles!
-        localAc.y = comAc.y;
-        localAc.z = comAc.z;
-        go.transform.SetPositionAndRotation(
-            aircraft.transform.TransformPoint(localAc),
-            aircraft.transform.rotation * Quaternion.AngleAxis(-90f, Vector3.right));
-
-        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            if (r != null) r.enabled = false;
-
-        JetNozzle nozzle = go.GetComponent<JetNozzle>();
-        if (nozzle != null)
-        {
-            if (ownerPart != null) nozzle.part = ownerPart;
-            nozzle.enabled = true;
-            nozzle.thrustProportion = 0.5f;
-            nozzle.pitchThrust = 0f;
-            nozzle.rollThrust = 0f;
-            nozzle.thrustTransform = go.transform;
-            nozzle.vectorTransforms = Array.Empty<Transform>();
-            nozzle.afterburners = Array.Empty<JetNozzle.Afterburner>();
-            nozzle.engine = null;
-        }
-        return nozzle;
-    }
-
-    private static float RefitGear(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        AeroPart rootAero = aircraft.GetComponent<AeroPart>();
-        AeroPart noseAero = FindUnitPart(aircraft, "nose") as AeroPart;
-        if (noseAero == null) noseAero = rootAero;
-        AeroPart tailAero = FindUnitPart(aircraft, "nozzle_main") as AeroPart;
-        if (tailAero == null) tailAero = rootAero;
-
-        LandingGear[] gears = aircraft.GetComponentsInChildren<LandingGear>(true);
-        LandingGear gearF = null, gearL = null, gearR = null;
-        for (int i = 0; i < gears.Length; i++)
-        {
-            LandingGear g = gears[i];
-            if (g == null) continue;
-            if (g.steering || g.name.Contains("_F_")) gearF = g;
-            else if (g.name.Contains("_L_")) gearL = g;
-            else if (g.name.Contains("_R_")) gearR = g;
-            else if (aircraft.transform.InverseTransformPoint(g.transform.position).x < 0f && gearL == null) gearL = g;
-            else if (gearR == null) gearR = g;
-            else if (gearL == null) gearL = g;
-        }
-
-        float lowest = 0f;
-        // Exact inverse of Blender open-baked door angles converted into Unity's LH +Z frame.
-        lowest = Mathf.Min(lowest, RebindGear(aircraft, gearF, noseAero, nodes, 0, "Front",
-            new[] { ("LG_Front_Door_L", 86f), ("LG_Front_Door_R", -86f) }));
-        lowest = Mathf.Min(lowest, RebindGear(aircraft, gearL, tailAero, nodes, -1, "Left",
-            new[] { ("LG_Left_Door", 82f) }));
-        lowest = Mathf.Min(lowest, RebindGear(aircraft, gearR, tailAero, nodes, 1, "Right",
-            new[] { ("LG_Right_Door", -82f) }));
-        return -lowest;
-    }
-
-    private static float RebindGear(
-        Aircraft aircraft, LandingGear gear, AeroPart ownerPart, Dictionary<string, Transform> nodes,
-        int sideSign, string tag, (string name, float closedDegZ)[] doorSpecs)
-    {
-        if (gear == null) return 0f;
-        bool nose = sideSign == 0;
-        Transform ownerTf = ownerPart != null ? ownerPart.transform : aircraft.transform;
-        if (!nodes.TryGetValue("LG_" + tag + "_Strut", out Transform strut) || strut == null ||
-            !nodes.TryGetValue("LG_" + tag + "_Wheel", out Transform wheelNode) || wheelNode == null)
-            throw new InvalidOperationException("Missing RH-68 landing gear mesh for " + tag);
-
-        foreach (Collider oldCol in gear.GetComponentsInChildren<Collider>(true))
-            if (oldCol != null) Object.DestroyImmediate(oldCol);
-        foreach (Renderer oldRen in gear.GetComponentsInChildren<Renderer>(true))
-            if (oldRen != null) oldRen.enabled = false;
-
-        Vector3 wheelPos = wheelNode.position;
-        // Dynamically read actual wheel radius & bogie width from mesh bounds so 1.00x single-wheel AND 1.12x Shuriken
-        // twin-wheel bogies sit 100% planted on tarmac with zero floating or sinking.
-        float radius = nose ? 0.2408f : 0.3024f;
-        float bogieWidth = nose ? 0.34f : 0.32f;
-        if (wheelNode.TryGetComponent(out MeshFilter wf) && wf != null && wf.sharedMesh != null)
-        {
-            Bounds wb = wf.sharedMesh.bounds;
-            float measuredR = Mathf.Max(wb.extents.y, wb.extents.z);
-            if (measuredR > 0.14f && measuredR < 0.42f) radius = measuredR;
-            float measuredW = wb.size.x;
-            if (measuredW > 0.14f && measuredW < 0.60f) bogieWidth = measuredW;
-        }
-        const float travel = Rh68Specs.GearSuspensionTravelM;
-
-        var mount = new GameObject("Rh68GearMount_" + tag) { layer = ownerTf.gameObject.layer }.transform;
-        mount.SetParent(ownerTf, false);
-        // Nose folds straight aft (+92 deg around +X); wide-splayed main struts fold INWARD & AFT on a 42 deg skew trunnion
-        // so wheels swing completely inside GearWell_L/R instead of sticking outside the lower hull flank.
-        mount.SetPositionAndRotation(strut.position, aircraft.transform.rotation *
-            (nose ? Quaternion.identity : Quaternion.Euler(0f, sideSign * 42f, 0f)));
-        var hingeGo = new GameObject("Rh68GearHinge_" + tag) { layer = ownerTf.gameObject.layer };
-        Transform hinge = hingeGo.transform;
-        hinge.SetParent(mount, false);
-
-        gear.transform.SetParent(hinge, false);
-        gear.transform.localScale = Vector3.one;
-        gear.transform.SetPositionAndRotation(hinge.position, aircraft.transform.rotation);
-
-        var stopGo = new GameObject("Rh68BumpStop_" + tag) { layer = ownerTf.gameObject.layer };
-        Transform stop = stopGo.transform;
-        stop.SetParent(hinge, false);
-        stop.SetPositionAndRotation(wheelPos + aircraft.transform.up * (travel - radius), aircraft.transform.rotation);
-
-        var unsprungGo = new GameObject("Rh68Unsprung_" + tag) { layer = ownerTf.gameObject.layer };
-        Transform unsprung = unsprungGo.transform;
-        unsprung.SetParent(hinge, false);
-        unsprung.SetPositionAndRotation(wheelPos, aircraft.transform.rotation);
-
-        var axleGo = new GameObject("Rh68Axle_" + tag) { layer = ownerTf.gameObject.layer };
-        Transform axle = axleGo.transform;
-        axle.SetParent(unsprung, false);
-        axle.SetPositionAndRotation(wheelPos, aircraft.transform.rotation);
-
-        var spinGo = new GameObject("Rh68WheelSpin_" + tag) { layer = ownerTf.gameObject.layer };
-        Transform spin = spinGo.transform;
-        spin.SetParent(axle, false);
-        spin.SetPositionAndRotation(wheelPos, aircraft.transform.rotation);
-
-        strut.SetParent(hinge, true);
-        wheelNode.SetParent(spin, true);
-        if (nodes.TryGetValue("LG_" + tag + "_Piston", out Transform piston) && piston != null)
-            piston.SetParent(unsprung, true);
-
-        BoxCollider breakCol = unsprungGo.AddComponent<BoxCollider>();
-        breakCol.size = new Vector3(bogieWidth, radius * 2f, radius * 2f);
-        breakCol.enabled = false;
-
-        if (ownerPart != null) gear.attachedPart = ownerPart;
-        gear.gearHinge = hinge;
-        gear.bumpStop = stopGo;
-        gear.castPoint = stop;
-        gear.unsprung = unsprungGo;
-        gear.axle = axle;
-        gear.wheels = new[] { spin };
-        gear.wheelRadius = radius;
-        gear.suspensionTravel = travel;
-        gear.springRate = nose ? Rh68Specs.GearNoseSpringRate : Rh68Specs.GearMainSpringRate;
-        gear.dampingRate = nose ? Rh68Specs.GearNoseDampingRate : Rh68Specs.GearMainDampingRate;
-        gear.maxCompression = travel * Rh68Specs.GearMaxCompressionRatio;
-        // The donor trainer's tyres are 0.01 m2: at this weight they sink in on grass until the drag breaks the leg.
-        gear.contactArea = nose ? 0.035f : 0.075f;
-        gear.gearCollider = breakCol;
-        gear.steering = nose;
-        gear.braked = !nose;
-        gear.differentialBrakeFactor = sideSign;
-        gear.steeringSpeed = nose ? 90f : 0f;
-        gear.steeringLock = nose ? Rh68GearRig.MaxSteerDeg : 0f;
-        gear.hingeFoldMotion = nose ? Vector3.zero : Vector3.up * 0.12f;
-        gear.foldDegrees = nose ? 92f : 122f;
-        gear.foldSpeed = gear.foldDegrees / 0.85f;
-        gear.strutRotationTransform = axle;
-        gear.strutRotation = sideSign * 90f;
-        gear.extendedDrag = gear.attachedPart.dragArea + (nose ? 0.03f : 0.09f);
-        gear.joints = Array.Empty<LandingGear.IKJoint>();
-        gear.movingParts = Array.Empty<GearPart>();
-        if (gear.dust != null)
-        {
-            gear.dust.transform.SetParent(unsprung, false);
-            gear.dust.transform.localPosition = Vector3.down * radius;
-            if (gear.dust.TryGetComponent(out ParticleSystemRenderer dustRenderer))
-                dustRenderer.enabled = true;
-        }
-
-        var doorList = new List<LandingGear.GearDoor>(doorSpecs.Length);
-        for (int i = 0; i < doorSpecs.Length; i++)
-        {
-            if (!nodes.TryGetValue(doorSpecs[i].name, out Transform door) || door == null) continue;
-            var basis = new GameObject("Rh68DoorBasis_" + doorSpecs[i].name) { layer = door.gameObject.layer };
-            basis.transform.SetParent(ownerTf, false);
-            basis.transform.SetPositionAndRotation(door.position, aircraft.transform.rotation * Quaternion.Euler(0f, 0f, doorSpecs[i].closedDegZ));
-
-            var pivot = new GameObject("Rh68DoorPivot_" + doorSpecs[i].name) { layer = door.gameObject.layer };
-            pivot.transform.SetParent(basis.transform, false);
-            pivot.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 0f, -doorSpecs[i].closedDegZ));
-            door.SetParent(pivot.transform, true);
-            doorList.Add(new LandingGear.GearDoor
-            {
-                transform = pivot.transform,
-                openAngle = new Vector3(0f, 0f, -doorSpecs[i].closedDegZ),
-                closedAngle = Vector3.zero,
-            });
-        }
-        gear.gearDoors = doorList;
-        hingeGo.AddComponent<Rh68GearRig>().Configure(gear, sideSign, tag, nodes);
-        return aircraft.transform.InverseTransformPoint(wheelPos).y - radius;
-    }
-
-    private static void RefitSensors(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        UnitPart rootPart = aircraft.GetComponent<UnitPart>();
-        UnitPart nosePart = FindUnitPart(aircraft, "nose");
-        if (nosePart == null) nosePart = rootPart;
-        UnitPart cockpitPart = FindUnitPart(aircraft, "cockpit_F");
-        if (cockpitPart == null) cockpitPart = rootPart;
-        UnitPart tailPart = FindUnitPart(aircraft, "nozzle_main");
-        if (tailPart == null) tailPart = rootPart;
-        Transform fallbackOwner = rootPart != null ? rootPart.transform : aircraft.transform;
-
-        Transform eoirPitch = nodes.TryGetValue("EoIrPitch", out Transform ep) && ep != null ? ep : null;
-        Transform targetCamNode = nodes.TryGetValue("TargetCam", out Transform tc) && tc != null ? tc : null;
-        Transform scannerNode = nodes.TryGetValue("Scanner", out Transform sc) && sc != null ? sc : null;
-        Transform camNode = nodes.TryGetValue("CamPoint", out Transform cp) && cp != null ? cp : null;
-        Transform radomeNode = nodes.TryGetValue("BS_RH68_Radome", out Transform rv) && rv != null ? rv : null;
-
-        foreach (TargetDetector detector in aircraft.GetComponentsInChildren<TargetDetector>(true))
-        {
-            if (detector == null) continue;
-            bool isRadar = detector is Radar;
-            UnitPart owner = isRadar ? nosePart : cockpitPart;
-            Transform mountParent = owner != null ? owner.transform : aircraft.transform;
-            Vector3 mountPos = isRadar
-                ? (radomeNode != null ? radomeNode.position : (scannerNode != null ? scannerNode.position : mountParent.position))
-                : (eoirPitch != null ? eoirPitch.position : (scannerNode != null ? scannerNode.position : (camNode != null ? camNode.position : mountParent.position)));
-            var mount = new GameObject(isRadar ? "Rh68RadarMount" : "Rh68VisionMount");
-            mount.transform.SetParent(mountParent, false);
-            mount.transform.SetPositionAndRotation(mountPos, aircraft.transform.rotation);
-            detector.scanner = mount.transform;
-            if (owner != null) detector.part = owner;
-            detector.rotators = Array.Empty<TargetDetector.Rotator>();
-        }
-
-        TargetCam cam = aircraft.targetCam != null ? aircraft.targetCam : aircraft.GetComponentInChildren<TargetCam>(true);
-        if (cam != null)
-        {
-            if (nosePart != null) cam.attachedPart = nosePart;
-            Transform fwdParent = targetCamNode != null ? targetCamNode : (eoirPitch != null ? eoirPitch : (nosePart != null ? nosePart.transform : fallbackOwner));
-            Vector3 fwdPos = targetCamNode != null ? targetCamNode.position : (eoirPitch != null ? eoirPitch.position : (scannerNode != null ? scannerNode.position : fwdParent.position));
-            var fwdMount = new GameObject("Rh68CamForward");
-            fwdMount.transform.SetParent(fwdParent, false);
-            fwdMount.transform.SetPositionAndRotation(fwdPos, aircraft.transform.rotation);
-            cam.camMountForward = fwdMount.transform;
-            if (nodes.TryGetValue("RearCam", out Transform rearNode) && rearNode != null)
-            {
-                var rearMount = new GameObject("Rh68CamRear");
-                rearMount.transform.SetParent(tailPart != null ? tailPart.transform : fallbackOwner, false);
-                rearMount.transform.SetPositionAndRotation(rearNode.position, aircraft.transform.rotation * Quaternion.Euler(0f, 180f, 0f));
-                cam.camMountRear = rearMount.transform;
-            }
-            if (nodes.TryGetValue("LandingCam", out Transform landNode) && landNode != null)
-            {
-                var landMount = new GameObject("Rh68CamLanding");
-                landMount.transform.SetParent(cockpitPart != null ? cockpitPart.transform : fallbackOwner, false);
-                landMount.transform.SetPositionAndRotation(landNode.position, aircraft.transform.rotation * Quaternion.Euler(90f, 0f, 0f));
-                cam.camMountLanding = landMount.transform;
-            }
-            if (nodes.TryGetValue("Tacscreen", out Transform tacNode) && tacNode != null)
-                cam.targetScreenRenderer = tacNode.GetComponent<Renderer>();
-            cam.vtolLandingCam = true;
-        }
-
-        if (nodes.TryGetValue("FlareEjector_L", out Transform ejL) && ejL != null &&
-            nodes.TryGetValue("FlareEjector_R", out Transform ejR) && ejR != null)
-        {
-            UnitPart partL = ejL.GetComponentInParent<UnitPart>(true);
-            if (partL == null) partL = tailPart;
-            UnitPart partR = ejR.GetComponentInParent<UnitPart>(true);
-            if (partR == null) partR = tailPart;
-            foreach (FlareEjector flare in aircraft.GetComponentsInChildren<FlareEjector>(true))
-            {
-                if (flare == null) continue;
-                flare.ejectionPoints = new[]
-                {
-                    new FlareEjector.EjectionPoint { part = partL, transform = ejL },
-                    new FlareEjector.EjectionPoint { part = partR, transform = ejR },
-                };
-                flare.flareDoors = Array.Empty<FlareEjector.FlareDoor>();
-            }
-            foreach (ChaffEjector chaff in aircraft.GetComponentsInChildren<ChaffEjector>(true))
-            {
-                if (chaff == null) continue;
-                chaff.ejectionPoints = new[]
-                {
-                    new ChaffEjector.EjectionPoint { part = partL, transform = ejL },
-                    new ChaffEjector.EjectionPoint { part = partR, transform = ejR },
-                };
-                chaff.flareDoors = Array.Empty<ChaffEjector.ChaffDoor>();
-            }
-        }
-    }
-
-    internal static Bounds ComputeLocalBounds(Transform space, Renderer[] renderers)
-    {
-        Bounds result = new Bounds(Vector3.zero, Vector3.one * 0.4f);
-        bool hasAny = false;
-        if (space == null || renderers == null) return result;
-        Matrix4x4 inv = space.worldToLocalMatrix;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            Bounds b = r.bounds;
-            Vector3 c = inv.MultiplyPoint3x4(b.center);
-            Vector3 ext = b.extents;
-            if (!hasAny) { result = new Bounds(c, ext * 2f); hasAny = true; }
-            else { result.Encapsulate(c - ext); result.Encapsulate(c + ext); }
-        }
-        return result;
-    }
-
-    private static UnitPart FindUnitPart(Aircraft aircraft, string partName)
-    {
-        if (aircraft == null) return null;
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-            if (part != null && part.name == partName) return part;
-        return null;
     }
 
     internal static void PrepareAeroPart(AeroPart part)
@@ -964,148 +68,564 @@ internal static class Rh68Template
         if (part == null) return;
         part.airflowChanneling = 0f;
         AirframeHitboxes.Measure(part);
-        if (part.rb != null && part.LiftNormal != null && AirframeHitboxes.Marked(part))
+    }
+
+    private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
+    {
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, Rh68Specs.PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
+
+        def.unitName = Rh68Specs.UnitName;
+        def.code = Rh68Specs.Code;
+        def.bogeyName = "Fast Raid Helicopter";
+        def.description =
+            "Light compound helicopter for fast raids (2 crew: pilot and gunner side by side). One five-blade rotor lifts, two pusher propellers " +
+            "behind a box wing drive it to 400 km/h and hold the rotor's torque, so there is no tail rotor. It comes in low, empties twelve small " +
+            "missiles from its nose at a convoy, a radar site or parked aircraft, and is gone before anyone aims: 30 mm chin gun on the gunner's " +
+            "helmet, four missiles in tubes on the propeller pods, two pylons, a laser against heat seekers, flares and terrain following. " +
+            "Thin skin: it is no match for armour and no place to hover.";
+        def.radarSize = Rh68StealthSuiteState.RcsCleanCruise;
+        def.armorTier = Rh68Specs.ArmorTier;
+        def.value = Rh68Specs.ValueCredits;
+        def.manpower = Rh68Specs.Manpower;
+        def.width = Rh68Specs.RotorDiameterM;
+        def.height = Rh68Specs.HeightM;
+        def.length = Rh68Specs.LengthM;
+        def.restRotation = Vector3.zero;
+        def.spawnOffset = new Vector3(0f, Rh68Specs.SpawnOffsetY, 0f);
+
+        if (def.aircraftInfo != null)
         {
-            part.centerOfLift = part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - AirframeHitboxes.Centre(part));
+            def.aircraftInfo.emptyWeight = Rh68Specs.EmptyMassKg + Rh68Specs.CrewKg;
+            def.aircraftInfo.maxWeight = Rh68Specs.MaxMassKg;
+            def.aircraftInfo.maxSpeed = Rh68Specs.MaxSpeedMs * 3.6f;
+            def.aircraftInfo.stallSpeed = 0f;
+            def.aircraftInfo.maneuverability = Rh68Specs.Maneuverability;
         }
+
+        parameters.aircraftName = Rh68Specs.UnitName;
+        parameters.maxSpeed = Rh68Specs.MaxSpeedMs;
+        parameters.aircraftGLimit = Rh68Specs.AircraftGLimit;
+        parameters.takeoffDistance = 0f;
+        parameters.takeoffSpeed = 0f;
+        parameters.verticalLanding = true;
+        parameters.approachSpeed = 30f;
+        parameters.landingSpeed = 16f;
+        parameters.shortLandingSpeed = 12f;
+        parameters.minimumRadarAlt = 25f;
+        parameters.cruiseThrottle = 0.72f;
+        parameters.hoverTiltFactor = 0.60f;
+        parameters.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters, ("BDF", FactionCatalog.Bdf), ("PALA", FactionCatalog.Pala));
+        Definition = def;
+
+        Dictionary<string, Transform> nodes = Rh68Visuals.InstallModel(aircraft);
+        Dictionary<string, AeroPart> parts = RefitAirframe(aircraft, nodes);
+        // Before the rotor moves off its part: its blades would count as the size of what it stands on.
+        AirframeDamage.Standard(aircraft, "Fuselage_Engines", "Pod_L", "Pod_R");
+
+        Rh68Propulsion propulsion = prefab.AddComponent<Rh68Propulsion>();
+        propulsion.Fit(aircraft, parts, nodes);
+        float ground = RefitGear(aircraft, parts, nodes);
+        if (ground > 1.5f && ground < 4.5f) def.spawnOffset = new Vector3(0f, ground + 0.03f, 0f);
+        RefitSensors(encyclopedia, aircraft, parts, nodes);
+
+        Rh68WeaponStores.EnsureBuilt(encyclopedia, AirframePrefabBank.Root, nodes);
+        Rh68WeaponStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts != null ? encyclopedia.weaponMounts : new List<WeaponMount>());
+        Rh68Cockpit.Refit(aircraft, parameters, nodes);
+        Rh68Materials.Refit(aircraft, nodes);
+
+        float totalMass = 0f;
+        foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
+            if (part != null) totalMass += part.mass;
+        if (totalMass > 1000f) def.mass = totalMass;
+
+        prefab.AddComponent<Rh68Damage>().Configure(parts);
+        prefab.AddComponent<Rh68NoseCells>().Configure(aircraft, nodes);
+        prefab.AddComponent<Rh68StealthSystems>().Configure(aircraft, nodes);
+        prefab.AddComponent<Rh68GunAim>().Configure(aircraft, nodes);
+
+        AirframeEffects.ShowDonorParticles(aircraft);
+        AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "WingUp_L", new Vector3(0.5f, 1f, 0.5f));
+        AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "WingUp_R", new Vector3(0.5f, 1f, 0.5f));
+        AirframeHitboxes.Wire(aircraft);
+        prefab.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
+        Vector3 At(string node) => aircraft.transform.InverseTransformPoint(nodes[node].position);
+        GameObject beam = AirframeLights.Refit(aircraft, nodes, At("NavLight_Port"), At("NavLight_Tail"), At("LandingLight"));
+        Rh68GearRig noseLeg = beam != null ? beam.GetComponentInParent<Rh68GearRig>(true) : null;
+        if (noseLeg != null) noseLeg.BindLandingLight(beam.GetComponent<Renderer>(), beam.GetComponent<Light>());
+        AirframeInternals.GroupLods(aircraft, Art + "Blade_", Art + "Cuff_", Art + "RotorBlur", Art + "PropBlades_", Art + "PropBlur_");
     }
-}
 
-internal sealed class Rh68Damage : MonoBehaviour
-{
-    [SerializeField] private UnitPart nacelleL;
-    [SerializeField] private UnitPart nacelleR;
-    [SerializeField] private UnitPart tailPart;
-    [SerializeField] private UnitPart nosePart;
-    [SerializeField] private UnitPart radomePart;
-    [SerializeField] private Transform radarDish;
-    private float healthL = 1f;
-    private float healthR = 1f;
-    private float tailHealth = 1f;
+    // ---- parts ----
 
-    internal bool RadomeLost { get; private set; }
-    internal bool NoseLost => nosePart == null || nosePart.IsDetached() || nosePart.hitPoints <= 15f;
-    internal bool TailDetached => tailPart == null || tailPart.IsDetached();
-    internal bool TurbogeneratorLost => TailDetached || tailHealth <= 0.20f;
-    internal float RotorThrustCapacity => 0.5f * (healthL + healthR);
-    internal float HoverStability => healthL > 0.05f && healthR > 0.05f ? 1f : 0.45f;
-
-    internal bool IsNacelleDetached(int side)
+    private static Dictionary<string, AeroPart> RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
-        UnitPart p = side == 0 ? nacelleL : nacelleR;
-        return p == null || p.IsDetached();
-    }
+        Transform root = aircraft.transform;
+        var donorParts = new List<AeroPart>(aircraft.GetComponentsInChildren<AeroPart>(true));
+        AeroPart body = aircraft.GetComponent<AeroPart>();
+        if (body == null && donorParts.Count > 0) body = donorParts[0];
+        if (body == null) throw new InvalidOperationException("RH-68 donor " + DonorKey + " has no root AeroPart.");
 
-    internal float NacelleHealth(int side) => side == 0 ? healthL : healthR;
+        KeepDonorSystems(aircraft, body.transform);
 
-    internal void Configure(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        if (aircraft == null) return;
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
+        FuelTank tank = aircraft.GetComponentInChildren<FuelTank>(true);
+        AudioClip tear = null, glassHit = null;
+        foreach (AeroPart old in donorParts)
         {
-            if (part == null) continue;
-            if (part.name == "wingtip_L") nacelleL = part;
-            else if (part.name == "wingtip_R") nacelleR = part;
-            else if (part.name == "nozzle_main") tailPart = part;
-            else if (part.name == "nose") nosePart = part;
-            else if (part.name == "cockpit_R") radomePart = part;
+            if (old == null) continue;
+            if (tear == null && old.Joints != null)
+                foreach (PartJoint joint in old.Joints)
+                    if (joint.breakSound != null) { tear = joint.breakSound; break; }
+            if (glassHit == null && old.name.IndexOf("cockpit", StringComparison.OrdinalIgnoreCase) >= 0) glassHit = old.hitSound;
         }
-        if (nodes != null && nodes.TryGetValue("Int_RadarDish", out Transform dish))
-            radarDish = dish;
-    }
+        ArmorProperties stock = body.armorProperties;
 
-    private void Awake()
-    {
-        if (nacelleL == null || nacelleR == null || tailPart == null || nosePart == null || radomePart == null)
+        var parts = new Dictionary<string, AeroPart>(Rh68Parts.All.Length, StringComparer.Ordinal);
+        foreach (Rh68PartSpec spec in Rh68Parts.All)
         {
-            foreach (UnitPart part in GetComponentsInChildren<UnitPart>(true))
+            nodes.TryGetValue(Art + spec.Name, out Transform art);
+            AeroPart part, parent = null;
+            if (spec.Parent == null) part = body;
+            else
             {
-                if (part == null) continue;
-                if (part.name == "wingtip_L") nacelleL = part;
-                else if (part.name == "wingtip_R") nacelleR = part;
-                else if (part.name == "nozzle_main") tailPart = part;
-                else if (part.name == "nose") nosePart = part;
-                else if (part.name == "cockpit_R") radomePart = part;
+                parent = parts[spec.Parent];
+                var host = new GameObject(spec.Name) { layer = body.gameObject.layer };
+                host.transform.SetParent(parent.transform, false);
+                host.transform.SetPositionAndRotation(art != null ? art.position : parent.transform.position, root.rotation);
+                part = host.AddComponent<AeroPart>();
+                part.hitSound = spec.Name == "Fuselage_Cockpit" && glassHit != null ? glassHit : body.hitSound;
+                part.disintegrateObjects = Array.Empty<GameObject>();
+            }
+            part.name = spec.Name;
+            parts[spec.Name] = part;
+
+            part.parentUnit = aircraft;
+            part.criticalPart = spec.Critical;
+            part.mass = part.baseMass = spec.MassKg;
+            part.hitPoints = 100f;
+            part.integrityThreshold = -50f;
+            part.collisionExtents = Vector3.one * 0.3f;
+            part.centerOfLift = Vector3.zero;
+            part.airflowChanneling = 0f;
+            part.airfoil = body.airfoil;
+            part.wingEffectiveness = 1f;
+            part.SetWingArea(spec.WingArea);
+            part.dragArea = spec.DragArea;
+            part.streamlining = spec.Name.StartsWith("Fuselage_", StringComparison.Ordinal) ? 0.4f : body.streamlining;
+            if (stock != null)
+                part.armorProperties = new ArmorProperties
+                {
+                    pierceArmor = stock.pierceArmor * spec.Toughness,
+                    blastArmor = stock.blastArmor,
+                    fireArmor = stock.fireArmor,
+                    pierceTolerance = Mathf.Max(1f, stock.pierceTolerance) * spec.Toughness,
+                    blastTolerance = Mathf.Max(1f, stock.blastTolerance) * spec.Toughness,
+                    fireTolerance = Mathf.Max(1f, stock.fireTolerance) * spec.Toughness,
+                    overpressureLimit = Mathf.Max(1f, stock.overpressureLimit),
+                };
+            if (body.impactDamage != null && part != body)
+                part.impactDamage = new ImpactDamage { threshold = body.impactDamage.threshold, multiplier = body.impactDamage.multiplier };
+
+            if (art != null)
+            {
+                art.SetParent(part.transform, true);
+                if (IsSurface(spec.Name)) FitSurface(root, part, art);
+            }
+            if (!IsSurface(spec.Name)) part.liftNormal = Fs76Template.Pivot(spec.Name + "_LiftNormal", part.transform, part.transform.position, LiftFrame(root, spec.Name));
+            if (spec.Name.StartsWith("Wing", StringComparison.Ordinal) || spec.Name.StartsWith("VTail", StringComparison.Ordinal))
+                part.liftNormal.position = LiftPoint(root, spec.Name);
+
+            if (parent == null)
+            {
+                part.Joints = Array.Empty<PartJoint>();
+                continue;
+            }
+            Transform anchor = Fs76Template.Pivot(spec.Name + "_JointAnchor", part.transform, part.transform.position, root.rotation);
+            float strength = spec.Critical ? 1500000f : IsSurface(spec.Name) ? 250000f : 700000f;
+            part.Joints = new[]
+            {
+                new PartJoint
+                {
+                    connectedPart = parent,
+                    tensor = null,
+                    solverIterations = 10,
+                    breakForce = strength,
+                    breakTorque = strength,
+                    anchor = anchor,
+                    breakSound = tear,
+                },
+            };
+            AirframeFracture.Bind(part, nodes, Art + spec.Name, art);
+        }
+
+        // What still belongs to the donor's own parts goes with them.
+        var mine = new HashSet<AeroPart>(parts.Values);
+        foreach (ControlSurfacePhysics old in aircraft.GetComponentsInChildren<ControlSurfacePhysics>(true)) Object.DestroyImmediate(old);
+        foreach (ControlSurface old in aircraft.GetComponentsInChildren<ControlSurface>(true))
+            if (!(old.attachedSurface is AeroPart owner && mine.Contains(owner))) Object.DestroyImmediate(old);
+        foreach (CargoRamp old in aircraft.GetComponentsInChildren<CargoRamp>(true)) Object.DestroyImmediate(old);
+        foreach (SlingloadHook old in aircraft.GetComponentsInChildren<SlingloadHook>(true)) Object.DestroyImmediate(old);
+        foreach (BayDoor old in aircraft.GetComponentsInChildren<BayDoor>(true)) Object.DestroyImmediate(old);
+        foreach (Airbrake old in aircraft.GetComponentsInChildren<Airbrake>(true)) Object.DestroyImmediate(old);
+        foreach (AeroPart old in donorParts)
+        {
+            if (old == null || old == body) continue;
+            foreach (Collider c in old.GetComponents<Collider>()) Object.DestroyImmediate(c);
+            Object.DestroyImmediate(old);
+        }
+
+        if (nodes.TryGetValue("CenterOfMass", out Transform centre)) centre.SetParent(body.transform, true);
+        FitFuel(aircraft, parts[Rh68Parts.Root], tank);
+        return parts;
+    }
+
+    private static bool IsSurface(string name) =>
+        name.StartsWith("Flap_", StringComparison.Ordinal) || name.StartsWith("Ruddervator_", StringComparison.Ordinal);
+
+    // Lift acts along the frame's up. The upper wing falls outwards by 17.6 degrees, the lower one rises by 17.2, the fins stand 30.3 off the upright.
+    private static Quaternion LiftFrame(Transform root, string name)
+    {
+        float side = name.EndsWith("_R", StringComparison.Ordinal) ? 1f : -1f;
+        if (name.StartsWith("WingUp", StringComparison.Ordinal))
+            return FrameFromHinge(root, new Vector3(.953f, -.303f * side, 0f), new Vector3(.303f * side, .953f, 0f)) * Quaternion.Euler(-2f, 0f, 0f);
+        if (name.StartsWith("WingLow", StringComparison.Ordinal))
+            return FrameFromHinge(root, new Vector3(.955f, .296f * side, 0f), new Vector3(-.296f * side, .955f, 0f)) * Quaternion.Euler(-2f, 0f, 0f);
+        if (name.StartsWith("VTail", StringComparison.Ordinal))
+            return FrameFromHinge(root, new Vector3(.864f, .504f * side, 0f), new Vector3(-.504f * side, .864f, 0f)) * Quaternion.Euler(1f, 0f, 0f);
+        return root.rotation;
+    }
+
+    // A third of the chord behind the leading edge, half way out: taken from spec.py.
+    private static Vector3 LiftPoint(Transform root, string name)
+    {
+        float side = name.EndsWith("_R", StringComparison.Ordinal) ? 1f : -1f;
+        Vector3 at = name.StartsWith("WingUp", StringComparison.Ordinal) ? new Vector3(1.48f, .12f, -.76f)
+            : name.StartsWith("WingLow", StringComparison.Ordinal) ? new Vector3(1.46f, -.60f, -1.16f) : new Vector3(.94f, .61f, -5.38f);
+        at.x *= side;
+        return root.TransformPoint(at);
+    }
+
+    private static Quaternion FrameFromHinge(Transform root, Vector3 localRight, Vector3 localUp)
+    {
+        Vector3 right = root.TransformDirection(localRight).normalized;
+        Vector3 forward = Vector3.Cross(right, root.TransformDirection(localUp)).normalized;
+        return Quaternion.LookRotation(forward, Vector3.Cross(forward, right));
+    }
+
+    // The game turns a surface about its hinge's right axis; a positive angle lifts the trailing edge. The axes are the swept hinge lines of the model.
+    private static void FitSurface(Transform root, AeroPart part, Transform art)
+    {
+        bool tail = part.name.StartsWith("Ruddervator", StringComparison.Ordinal);
+        float side = part.name.EndsWith("_R", StringComparison.Ordinal) ? 1f : -1f;
+        Quaternion frame = tail
+            ? FrameFromHinge(root, new Vector3(.828f, .483f * side, -.286f * side), new Vector3(-.504f * side, .864f, 0f))
+            : FrameFromHinge(root, new Vector3(.936f, -.298f * side, -.188f * side), new Vector3(.303f * side, .953f, 0f));
+        Transform hinge = Fs76Template.Pivot(part.name + "_Hinge", part.transform, art.position, frame);
+        art.SetParent(hinge, true);
+        ControlSurface surface = part.gameObject.AddComponent<ControlSurface>();
+        surface.attachedSurface = part;
+        surface.visibleMesh = hinge.gameObject;
+        surface.flap = false;
+        surface.servoSpeed = tail ? 140f : 120f;
+        surface.pitchRange = tail ? -16f : 0f;
+        surface.rollRange = tail ? 0f : 10f * side;             // -10 is as far down as the cove lets it go the other way
+        surface.yawRange = tail ? -16f * side : 0f;
+        surface.brakeRange = 0f;
+        part.liftNormal = hinge;
+    }
+
+    private static void KeepDonorSystems(Aircraft aircraft, Transform root)
+    {
+        void Keep<T>() where T : Component
+        {
+            foreach (T c in aircraft.GetComponentsInChildren<T>(true))
+                if (c != null && c.transform != root) c.transform.SetParent(root, true);
+        }
+        Keep<global::Cockpit>();
+        Keep<Canopy>();
+        Keep<Pilot>();
+        Keep<RotorShaft>();
+        Keep<TurbineEngine>();
+        Keep<Transmission>();
+        Keep<Downwash>();
+        Keep<LandingGear>();
+        Keep<TargetDetector>();
+        Keep<TargetCam>();
+        Keep<LaserDesignator>();
+        Keep<RadarLocator>();
+        Keep<NavLights>();
+        Keep<Countermeasure>();
+    }
+
+    private static void FitFuel(Aircraft aircraft, AeroPart host, FuelTank donor)
+    {
+        if (donor == null) return;
+        List<FuelTank> known = aircraft.GetFuelTanks();
+        if (known != null) known.Clear();
+        FuelTank tank = host.gameObject.AddComponent<FuelTank>();
+        tank.leakThreshold = donor.leakThreshold;
+        tank.leakPerHP = donor.leakPerHP;
+        tank.maxLeakRate = donor.maxLeakRate;
+        tank.ruptureGMin = donor.ruptureGMin;
+        tank.ruptureGMax = donor.ruptureGMax;
+        tank.ignitionGMin = donor.ignitionGMin;
+        tank.ignitionGMax = donor.ignitionGMax;
+        tank.ignitionBlastMin = donor.ignitionBlastMin;
+        tank.ignitionBlastMax = donor.ignitionBlastMax;
+        tank.ignitionPierceMin = donor.ignitionPierceMin;
+        tank.ignitionPierceMax = donor.ignitionPierceMax;
+        tank.fireIntensity = donor.fireIntensity;
+        tank.fireEffect = donor.fireEffect;
+        tank.fireball = donor.fireball;
+        tank.leakEffect = donor.leakEffect;
+        tank.aircraft = aircraft;
+        tank.part = host;
+        tank.fuelCapacity = tank.fuelMass = Rh68Specs.FuelCapacityKg;
+        foreach (FuelTank old in aircraft.GetComponentsInChildren<FuelTank>(true))
+            if (old != null && old != tank) Object.DestroyImmediate(old);
+        aircraft.RecalcFuelCapacity();
+    }
+
+    // ---- gear ----
+
+    private static float RefitGear(Aircraft aircraft, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
+    {
+        LandingGear nose = null, left = null, right = null;
+        foreach (LandingGear leg in aircraft.GetComponentsInChildren<LandingGear>(true))
+        {
+            float x = aircraft.transform.InverseTransformPoint(leg.transform.position).x;
+            if (leg.steering && nose == null) nose = leg;
+            else if (x < 0f && left == null) left = leg;
+            else if (x >= 0f && right == null) right = leg;
+            else Object.DestroyImmediate(leg.gameObject);
+        }
+        if (nose == null || left == null || right == null) throw new InvalidOperationException("RH-68 donor " + DonorKey + " has no nose leg and two main legs.");
+
+        float lowest = Mathf.Min(FitLeg(aircraft, nose, parts["Fuselage_Cockpit"], nodes, "Front", 0),
+            Mathf.Min(FitLeg(aircraft, left, parts["Sponson_L"], nodes, "Left", -1), FitLeg(aircraft, right, parts["Sponson_R"], nodes, "Right", 1)));
+        AddDoor(aircraft, nose, parts["Fuselage_Cockpit"].transform, nodes, "LG_Front_Door_L", -94f);
+        AddDoor(aircraft, nose, parts["Fuselage_Cockpit"].transform, nodes, "LG_Front_Door_R", 94f);
+        return -lowest;
+    }
+
+    private static float FitLeg(Aircraft aircraft, LandingGear leg, AeroPart host, Dictionary<string, Transform> nodes, string tag, int side)
+    {
+        Transform root = aircraft.transform;
+        bool nose = side == 0;
+        Transform strut = nodes["LG_" + tag + "_Strut"], piston = nodes["LG_" + tag + "_Piston"], wheel = nodes["LG_" + tag + "_Wheel"];
+        foreach (Collider old in leg.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(old);
+        foreach (Renderer old in leg.GetComponentsInChildren<Renderer>(true)) old.enabled = false;
+        foreach (Animator old in leg.GetComponentsInChildren<Animator>(true)) old.enabled = false;
+
+        Vector3 axleAt = wheel.position;
+        Bounds tyre = wheel.GetComponent<MeshFilter>().sharedMesh.bounds;
+        float radius = Mathf.Max(tyre.extents.y, tyre.extents.z);
+        float share = nose ? Rh68Specs.NoseLoadShare : Rh68Specs.MainLoadShare, spring = nose ? Rh68Specs.NoseSpringRate : Rh68Specs.MainSpringRate;
+
+        // The game folds a leg by a positive turn about its hinge's right axis: aft, as both kinds of leg go here.
+        Transform mount = Fs76Template.Pivot("Rh68GearMount_" + tag, host.transform, strut.position, root.rotation);
+        Transform hinge = Fs76Template.Pivot("Rh68GearHinge_" + tag, mount, strut.position, root.rotation);
+        hinge.localRotation = Quaternion.identity;
+        leg.transform.SetParent(hinge, false);
+        leg.transform.localScale = Vector3.one;
+        leg.transform.SetPositionAndRotation(hinge.position, root.rotation);
+
+        // The model stands on its wheels, so the spring already carries the weight there.
+        float sag = Rh68Specs.MaxMassKg * share * 9.81f / spring;
+        Transform stop = Fs76Template.Pivot("Rh68BumpStop_" + tag, hinge, axleAt + root.up * (Rh68Specs.GearTravelM - radius - sag), root.rotation);
+        Transform unsprung = Fs76Template.Pivot("Rh68Unsprung_" + tag, hinge, axleAt, root.rotation);
+        Transform axle = Fs76Template.Pivot("Rh68Axle_" + tag, unsprung, axleAt, root.rotation);
+        Transform spin;
+        Transform arm = null;
+        if (nose)
+        {
+            strut.SetParent(hinge, true);
+            spin = Fs76Template.Pivot("Rh68WheelSpin_" + tag, axle, axleAt, root.rotation);
+            wheel.SetParent(spin, true);
+            piston.SetParent(axle, true);                       // the fork steers with its wheel
+        }
+        else
+        {
+            // Arm, fork and wheel are one lever: the rig turns it as far as the spring gives way.
+            arm = Fs76Template.Pivot("Rh68Arm_" + tag, hinge, strut.position, root.rotation);
+            strut.SetParent(arm, true);
+            spin = Fs76Template.Pivot("Rh68WheelSpin_" + tag, arm, axleAt, root.rotation);
+            wheel.SetParent(spin, true);
+            piston.SetParent(arm, true);
+        }
+
+        BoxCollider wreck = unsprung.gameObject.AddComponent<BoxCollider>();
+        wreck.size = new Vector3(tyre.size.x, radius * 2f, radius * 2f);
+        wreck.enabled = false;
+
+        leg.aircraft = aircraft;
+        leg.attachedPart = host;
+        leg.gearHinge = hinge;
+        leg.bumpStop = stop.gameObject;
+        leg.castPoint = stop;
+        leg.unsprung = unsprung.gameObject;
+        leg.axle = axle;
+        leg.wheels = new[] { spin };
+        leg.wheelRadius = radius;
+        leg.suspensionTravel = Rh68Specs.GearTravelM;
+        leg.maxCompression = Rh68Specs.GearMaxCompressionM;
+        leg.springRate = spring;
+        leg.dampingRate = nose ? Rh68Specs.NoseDampingRate : Rh68Specs.MainDampingRate;
+        leg.contactArea = nose ? 0.03f : 0.06f;
+        leg.gearCollider = wreck;
+        leg.steering = nose;
+        leg.braked = !nose;
+        leg.differentialBrakeFactor = side;
+        leg.steeringSpeed = nose ? 90f : 0f;
+        leg.steeringLock = nose ? Rh68GearRig.MaxSteerDeg : 0f;
+        leg.hingeBaseAngles = Vector3.zero;
+        leg.hingeFoldMotion = Vector3.zero;
+        leg.foldDegrees = nose ? Rh68Specs.NoseFoldDeg : Rh68Specs.MainFoldDeg;
+        leg.foldSpeed = leg.foldDegrees / 1.6f;
+        leg.strutRotationTransform = axle;
+        leg.strutRotation = 0f;
+        leg.extendedDrag = host.dragArea + (nose ? 0.03f : 0.06f);
+        leg.joints = Array.Empty<LandingGear.IKJoint>();
+        leg.movingParts = Array.Empty<GearPart>();
+        leg.gearDoors = new List<LandingGear.GearDoor>();
+        if (leg.dust != null)
+        {
+            leg.dust.transform.SetParent(unsprung, false);
+            leg.dust.transform.localPosition = Vector3.down * radius;
+            if (leg.dust.TryGetComponent(out ParticleSystemRenderer dust)) dust.enabled = true;
+        }
+
+        Transform cylinder = nose ? null : nodes["LG_" + tag + "_Cylinder"];
+        hinge.gameObject.AddComponent<Rh68GearRig>().Configure(leg, arm, cylinder, nose ? null : piston, nose);
+        return root.InverseTransformPoint(axleAt).y - radius;
+    }
+
+    private static void AddDoor(Aircraft aircraft, LandingGear leg, Transform host, Dictionary<string, Transform> nodes, string name, float shutDeg)
+    {
+        Transform door = nodes[name];
+        Transform basis = Fs76Template.Pivot("Rh68DoorBasis_" + name, host, door.position, aircraft.transform.rotation * Quaternion.Euler(0f, 0f, shutDeg));
+        Transform pivot = Fs76Template.Pivot("Rh68DoorPivot_" + name, basis, door.position, aircraft.transform.rotation);
+        pivot.localRotation = Quaternion.Euler(0f, 0f, -shutDeg);
+        door.SetParent(pivot, true);
+        leg.gearDoors.Add(new LandingGear.GearDoor { transform = pivot, openAngle = new Vector3(0f, 0f, -shutDeg), closedAngle = Vector3.zero });
+    }
+
+    // ---- sensors ----
+
+    private static void RefitSensors(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
+    {
+        Transform root = aircraft.transform;
+        AeroPart nose = parts["Fuselage_Nose"], cockpit = parts["Fuselage_Cockpit"], tail = parts["Fuselage_Tail"];
+        Transform eye = Fs76Template.Pivot("Rh68Scanner", nose.transform, nodes["Scanner"].position, root.rotation);
+
+        Radar radar = Cb43Template.EnsureEquipment<Radar>(aircraft, encyclopedia, "RH68");
+        LaserDesignator laser = Cb43Template.EnsureEquipment<LaserDesignator>(aircraft, encyclopedia, "RH68");
+        foreach (TargetDetector detector in aircraft.GetComponentsInChildren<TargetDetector>(true))
+        {
+            detector.SetAttachedUnit(aircraft);
+            detector.part = nose;
+            detector.scanner = eye;
+            detector.rotators = Array.Empty<TargetDetector.Rotator>();
+        }
+        if (radar != null) aircraft.radar = radar;
+        if (laser != null)
+        {
+            laser.unitPart = nose;
+            laser.aircraft = aircraft;
+            laser.transform.SetParent(eye, false);
+            laser.transform.localPosition = Vector3.zero;
+        }
+
+        TargetCam cam = aircraft.targetCam != null ? aircraft.targetCam : aircraft.GetComponentInChildren<TargetCam>(true);
+        if (cam != null)
+        {
+            cam.attachedPart = nose;
+            cam.currentMount = cam.camMountForward = Fs76Template.Pivot("Rh68CamForward", nose.transform, nodes["TargetCam"].position, root.rotation);
+            cam.camMountRear = Fs76Template.Pivot("Rh68CamRear", tail.transform, nodes["RearCam"].position, root.rotation * Quaternion.Euler(0f, 180f, 0f));
+            cam.camMountLanding = Fs76Template.Pivot("Rh68CamLanding", cockpit.transform, nodes["LandingCam"].position, root.rotation * Quaternion.Euler(90f, 0f, 0f));
+            cam.targetScreenRenderer = nodes["Tacscreen"].GetComponent<Renderer>();
+            cam.vtolLandingCam = true;
+        }
+
+        Transform left = nodes["FlareEjector_L"], right = nodes["FlareEjector_R"];
+        foreach (Countermeasure counter in aircraft.GetComponentsInChildren<Countermeasure>(true))
+        {
+            counter.aircraft = aircraft;
+            if (counter is FlareEjector flares)
+            {
+                flares.flareDoors = Array.Empty<FlareEjector.FlareDoor>();
+                flares.ejectionPoints = new[]
+                {
+                    new FlareEjector.EjectionPoint { part = tail, transform = left },
+                    new FlareEjector.EjectionPoint { part = tail, transform = right },
+                };
+            }
+            else if (counter is ChaffEjector chaff)
+            {
+                chaff.flareDoors = Array.Empty<ChaffEjector.ChaffDoor>();
+                chaff.ejectionPoints = new[]
+                {
+                    new ChaffEjector.EjectionPoint { part = tail, transform = left },
+                    new ChaffEjector.EjectionPoint { part = tail, transform = right },
+                };
             }
         }
-        if (radarDish == null)
-        {
-            foreach (Transform t in GetComponentsInChildren<Transform>(true))
-                if (t != null && t.name == "Int_RadarDish") { radarDish = t; break; }
-        }
-        if (radarDish != null)
-        {
-            SetLayerRecursively(radarDish.gameObject, 0);
-            foreach (Renderer r in radarDish.GetComponentsInChildren<Renderer>(true))
-                if (r != null) { r.enabled = true; r.forceRenderingOff = false; }
-        }
+
+        foreach (GameObject prop in aircraft.groundEquipment)
+            if (prop != null) prop.SetActive(false);
+        aircraft.groundEquipment = Array.Empty<GameObject>();
     }
 
-    internal static void SetLayerRecursively(GameObject go, int layer)
+    internal static Bounds ComputeLocalBounds(Transform space, Renderer[] renderers)
     {
-        if (go == null) return;
-        foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
-            if (t != null) t.gameObject.layer = layer;
-    }
-
-    private void FixedUpdate()
-    {
-        healthL = PartRatio(nacelleL);
-        healthR = PartRatio(nacelleR);
-        tailHealth = PartRatio(tailPart);
-        bool radomeGone = radomePart == null || radomePart.IsDetached();
-        if (radomeGone && !RadomeLost)
+        var result = new Bounds(Vector3.zero, Vector3.one * 0.4f);
+        bool any = false;
+        foreach (Renderer r in renderers)
         {
-            RadomeLost = true;
-            if (radarDish != null && !radarDish.gameObject.activeSelf)
-                radarDish.gameObject.SetActive(true);
+            if (r == null) continue;
+            Vector3 centre = space.InverseTransformPoint(r.bounds.center), half = r.bounds.extents;
+            if (!any) { result = new Bounds(centre, half * 2f); any = true; }
+            else { result.Encapsulate(centre - half); result.Encapsulate(centre + half); }
         }
+        return result;
     }
-
-    private static float PartRatio(UnitPart part) =>
-        part == null || part.IsDetached() ? 0f : Mathf.Clamp01(part.hitPoints / 100f);
 }
 
+/// <summary>What a hit costs: a pod its propeller, the deck its engines, the nose gun and sight.</summary>
+internal sealed class Rh68Damage : MonoBehaviour
+{
+    [SerializeField] private UnitPart podLeft, podRight, engines, nose, hub;
+
+    internal bool NoseLost => Lost(nose) || nose.hitPoints <= 15f;
+    internal bool HubLost => Lost(hub) || Lost(engines);
+    internal float PropHealth(bool left) => Health(left ? podLeft : podRight);
+
+    internal void Configure(Dictionary<string, AeroPart> parts)
+    {
+        podLeft = parts["Pod_L"];
+        podRight = parts["Pod_R"];
+        engines = parts["Fuselage_Engines"];
+        nose = parts["Fuselage_Nose"];
+        hub = parts["RotorHub"];
+    }
+
+    private static bool Lost(UnitPart part) => part == null || part.IsDetached();
+
+    // The propeller turns as long as its gearbox does: down to 30 per cent of the pod it gives all it has.
+    private static float Health(UnitPart part) => Lost(part) ? 0f : Mathf.InverseLerp(5f, 30f, part.hitPoints);
+}
+
+/// <summary>What the menu asks of the player's own RH-68.</summary>
 internal sealed class Rh68Control : MonoBehaviour, ISceneService
 {
     private Aircraft trackedAircraft;
-    private Rh68Propulsion propulsion;
-    private Rh68WeaponBays bays;
     private Rh68StealthSystems stealth;
 
-    internal bool Active => trackedAircraft != null && !trackedAircraft.disabled && propulsion != null;
-
-    internal byte FlightMode => propulsion != null ? (byte)propulsion.RequestMode : (byte)0;
-    internal string PhaseText => propulsion != null ? Rh68Propulsion.PhaseLabel(propulsion.Phase) : string.Empty;
-    internal byte DriveMode => propulsion != null ? (byte)propulsion.RequestDriveMode : (byte)0;
-    internal float BatterySoc => propulsion != null ? propulsion.BatterySoc : 1f;
-    internal string DriveStatusText
-    {
-        get
-        {
-            if (propulsion == null) return string.Empty;
-            int pct = Mathf.Clamp(Mathf.RoundToInt(propulsion.BatterySoc * 100f), 0, 100);
-            if (propulsion.LimpHomeActive) return "LIMP EV " + pct + "%";
-            if (propulsion.BoostActive) return "BOOST " + pct + "%";
-            if (propulsion.EvActive) return "EV " + pct + "%";
-            return (propulsion.CurrentBatteryPowerKw < -25f ? "CHG " : "HYB ") + pct + "%";
-        }
-    }
+    internal bool Active => trackedAircraft != null && !trackedAircraft.disabled && stealth != null;
     internal byte EmconMode => stealth != null ? (byte)stealth.EmconMode : (byte)0;
-    internal string EmconStatus => stealth != null ? Rh68StealthSystems.EmconLabel(stealth.EmconMode) : string.Empty;
-    internal bool AlphaBaysOpen => bays != null && bays.AlphaStrikeHold;
     internal bool TfrNoe => stealth != null && stealth.TfrNoe;
     internal bool CcaLink => stealth != null && stealth.CcaLink;
-    internal bool DeckFolded => propulsion != null &&
-        (propulsion.RequestMode == Rh68FlightRequestMode.DeckFold || propulsion.Phase == Rh68TiltPhase.DeckFolded);
-    internal bool HatchOpen => bays != null && bays.HatchRequested;
-    internal string DeckFoldBlock => propulsion != null && (!propulsion.OnGround || (trackedAircraft != null && trackedAircraft.speed > 2.5f))
-        ? "GROUND ONLY"
-        : null;
-    internal string HatchBlock => propulsion != null && trackedAircraft != null &&
-                                  !Rh68WeaponBaysState.CanOpenCockpitHatch(propulsion.OnGround, propulsion.RotorRpmRatio, trackedAircraft.speed)
-        ? "STOPPED ONLY"
-        : null;
 
     internal static void Say(string text, float seconds = 4f)
     {
@@ -1119,60 +639,26 @@ internal sealed class Rh68Control : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         trackedAircraft = null;
-        propulsion = null;
-        bays = null;
         stealth = null;
     }
 
     private void Update()
     {
         Aircraft local = SceneSingleton<CombatHUD>.i != null ? SceneSingleton<CombatHUD>.i.aircraft : null;
-        if (local == null || local.disabled || local.definition == null || local.definition.jsonKey != Rh68Template.Key)
+        if (local == null || local.disabled || !Rh68Template.Is(local))
         {
-            trackedAircraft = null;
-            propulsion = null;
-            bays = null;
-            stealth = null;
+            ResetForScene();
             return;
         }
-        if (local != trackedAircraft)
-        {
-            trackedAircraft = local;
-            propulsion = local.GetComponent<Rh68Propulsion>();
-            bays = local.GetComponent<Rh68WeaponBays>();
-            stealth = local.GetComponent<Rh68StealthSystems>();
-        }
+        if (local == trackedAircraft) return;
+        trackedAircraft = local;
+        stealth = local.GetComponent<Rh68StealthSystems>();
     }
 
-    internal void SetFlightMode(byte modeIndex)
+    internal void SetEmcon(byte mode)
     {
-        if (trackedAircraft == null || modeIndex > (byte)Rh68FlightRequestMode.DeckFold) return;
-        Rh68Net.Request(trackedAircraft, Rh68Net.FlightModeAction, modeIndex);
-    }
-
-    internal void ToggleDeckFold()
-    {
-        if (trackedAircraft == null || propulsion == null) return;
-        byte next = DeckFolded ? (byte)Rh68FlightRequestMode.Auto : (byte)Rh68FlightRequestMode.DeckFold;
-        Rh68Net.Request(trackedAircraft, Rh68Net.FlightModeAction, next);
-    }
-
-    internal void SetDriveMode(byte driveIndex)
-    {
-        if (trackedAircraft == null || driveIndex > (byte)Rh68DriveMode.Boost) return;
-        Rh68Net.Request(trackedAircraft, Rh68Net.DriveModeAction, driveIndex);
-    }
-
-    internal void SetEmcon(byte emconIndex)
-    {
-        if (trackedAircraft == null || emconIndex > (byte)Rh68EmconMode.EmconSilent) return;
-        Rh68Net.Request(trackedAircraft, Rh68Net.EmconAction, emconIndex);
-    }
-
-    internal void ToggleAlphaBays()
-    {
-        if (trackedAircraft == null || bays == null) return;
-        Rh68Net.Request(trackedAircraft, Rh68Net.AlphaBaysAction, (byte)(bays.AlphaStrikeHold ? 0 : 1));
+        if (trackedAircraft == null || mode > (byte)Rh68EmconMode.EmconSilent) return;
+        Rh68Net.Request(trackedAircraft, Rh68Net.EmconAction, mode);
     }
 
     internal void ToggleTfrNoe()
@@ -1185,11 +671,5 @@ internal sealed class Rh68Control : MonoBehaviour, ISceneService
     {
         if (trackedAircraft == null || stealth == null) return;
         Rh68Net.Request(trackedAircraft, Rh68Net.CcaLinkAction, (byte)(stealth.CcaLink ? 0 : 1));
-    }
-
-    internal void ToggleHatch()
-    {
-        if (trackedAircraft == null || bays == null) return;
-        Rh68Net.Request(trackedAircraft, Rh68Net.HatchAction, (byte)(bays.HatchRequested ? 0 : 1));
     }
 }

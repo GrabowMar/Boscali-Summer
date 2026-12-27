@@ -15,7 +15,6 @@ public enum AircraftThrustPreset
     StealthProprotor = 4,
     StovlReheatVector = 5,
     SuperHeavyPlume = 6,
-    HybridElectricTiltrotor = 7,
 }
 
 /// <summary>Linear RGB color triplet free of Unity dependencies for domain math and tests.</summary>
@@ -369,50 +368,6 @@ public sealed class AircraftThrustProfile
                     UseNozzleGlow = true,
                     UseWashRing = true,
                     UseHeatShimmer = false,
-                };
-
-            case AircraftThrustPreset.HybridElectricTiltrotor:
-                // RH-68 Sparrowhawk buried Comanche dorsal IR slot diffuser (0 in EV) + twin OSTR electric proprotor wash rings.
-                return new AircraftThrustProfile
-                {
-                    Preset = preset,
-                    SlotAspectX = 2.10f,
-                    SlotAspectY = 0.35f,
-                    DryLength = 0.85f,
-                    AbLength = 1.65f,
-                    Radius = 0.32f,
-                    WashRadius = 2.95f,
-                    CoreColorDry = new AircraftThrustColor(0.84f, 0.46f, 0.20f),
-                    CoreColorAb = new AircraftThrustColor(0.96f, 0.62f, 0.28f),
-                    PlumeColorDry = new AircraftThrustColor(0.62f, 0.36f, 0.16f),
-                    PlumeColorAb = new AircraftThrustColor(0.88f, 0.48f, 0.20f),
-                    NozzleGlowColor = new AircraftThrustColor(0.95f, 0.44f, 0.14f),
-                    WashColor = new AircraftThrustColor(0.46f, 0.86f, 0.96f),
-                    DryIntensity = 0.28f,
-                    AbIntensity = 0.72f,
-                    NozzleGlowIntensity = 1.45f,
-                    WashIntensity = 0.68f,
-                    HeatShimmerIntensity = 0.20f,
-                    AbThreshold = 0.88f,
-                    SpoolUpRate = 4.2f,
-                    SpoolDownRate = 3.5f,
-                    AbIgniteRate = 5.5f,
-                    AbDecayRate = 4.2f,
-                    ShutdownFadeRate = 5.0f,
-                    IgnitionBurstScale = 0.18f,
-                    IgnitionBurstDecay = 4.2f,
-                    FlickerFrequency = 16f,
-                    FlickerAmplitude = 0.05f,
-                    ScrollSpeedMin = 1.4f,
-                    ScrollSpeedMax = 3.6f,
-                    AltitudeExpandFactor = 0.55f,
-                    AltitudeLengthFactor = 0.20f,
-                    LowIrFloor = 0.0f,
-                    UseCorePlume = false,
-                    UseOuterPlume = false,
-                    UseNozzleGlow = true,
-                    UseWashRing = true,
-                    UseHeatShimmer = true,
                 };
 
             case AircraftThrustPreset.StovlReheatVector:

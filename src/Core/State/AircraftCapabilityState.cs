@@ -312,27 +312,12 @@ internal static class AircraftCapabilityState
     {
         public static bool Available => Rh68Slot.Available;
         public static bool Active { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.Active; } }
-        public static int FlightMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.FlightMode : 0; } }
-        public static string Phase { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.Phase : string.Empty; } }
-        public static int DriveMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DriveMode : 0; } }
-        public static string DriveStatus { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DriveStatus : string.Empty; } }
         public static int EmconMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.EmconMode : 0; } }
-        public static string EmconStatus { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.EmconStatus : string.Empty; } }
-        public static bool AlphaBaysOpen { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.AlphaBaysOpen; } }
         public static bool TfrNoe { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.TfrNoe; } }
         public static bool CcaLink { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.CcaLink; } }
-        public static bool DeckFolded { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.DeckFolded; } }
-        public static string DeckFoldBlock { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DeckFoldBlock : null; } }
-        public static bool HatchOpen { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.HatchOpen; } }
-        public static string HatchBlock { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.HatchBlock : null; } }
-        public static void SetFlightMode(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetFlightMode(value); }
-        public static void SetDriveMode(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetDriveMode(value); }
         public static void SetEmcon(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetEmcon(value); }
-        public static void ToggleAlphaBays() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleAlphaBays(); }
         public static void ToggleTfrNoe() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleTfrNoe(); }
         public static void ToggleCcaLink() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleCcaLink(); }
-        public static void ToggleDeckFold() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleDeckFold(); }
-        public static void ToggleHatch() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleHatch(); }
 
         public static void Bind(IRh68CapabilityPort provider) => Rh68Slot.Bind(provider);
         public static void Unbind() => Rh68Slot.Unbind();

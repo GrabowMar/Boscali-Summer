@@ -13,8 +13,11 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         // SV-78 Shearwater & RH-68 Sparrowhawk
         typeof(Sv78GhostHudPatch),
         typeof(Sv78DoorAutoOpenPatch),
-        typeof(Rh68InternalBayLaunchPatch),
-        typeof(Rh68InternalBayFirePatch),
+        typeof(Rh68RotorPhysicsPatch),
+        typeof(Rh68PhysicalRpmGaugePatch),
+        typeof(Rh68RpmGaugePatch),
+        typeof(Rh68EngineTelemetryPatch),
+        typeof(Rh68BladeStrikePatch),
 
         // KR-37 Rosomakha & KRD-9 Kanyuk
         typeof(Kr37ShelterSpawnPatch),
@@ -66,9 +69,6 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         // RH-68 Sparrowhawk
         Rh68Control rh68Control = ctx.AddSceneService<Rh68Control>(83);
         Rh68Net.Register(ctx, 84);
-        ctx.BindState(
-            () => ScopeBus.RegisterGauge("rh68-drive", Rh68Propulsion.ReadGauge),
-            () => ScopeBus.UnregisterGauge("rh68-drive", Rh68Propulsion.ReadGauge));
         ctx.BindPort(AircraftCapabilityState.Rh68Slot, new Rh68CapabilityAdapter(rh68Control));
 
         // KR-37 Rosomakha
@@ -136,28 +136,13 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         public Rh68CapabilityAdapter(Rh68Control controller) => this.controller = controller;
 
         public bool Active => MissionProfile.AllowsModule(Rh68Template.Subsystem) && controller != null && controller.Active;
-        public int FlightMode => controller != null ? controller.FlightMode : 0;
-        public string Phase => controller != null ? controller.PhaseText : string.Empty;
-        public int DriveMode => controller != null ? controller.DriveMode : 0;
-        public string DriveStatus => controller != null ? controller.DriveStatusText : string.Empty;
         public int EmconMode => controller != null ? controller.EmconMode : 0;
-        public string EmconStatus => controller != null ? controller.EmconStatus : string.Empty;
-        public bool AlphaBaysOpen => controller != null && controller.AlphaBaysOpen;
         public bool TfrNoe => controller != null && controller.TfrNoe;
         public bool CcaLink => controller != null && controller.CcaLink;
-        public bool DeckFolded => controller != null && controller.DeckFolded;
-        public string DeckFoldBlock => controller != null ? controller.DeckFoldBlock : null;
-        public bool HatchOpen => controller != null && controller.HatchOpen;
-        public string HatchBlock => controller != null ? controller.HatchBlock : null;
 
-        public void SetFlightMode(int value) { if (controller != null) controller.SetFlightMode((byte)value); }
-        public void SetDriveMode(int value) { if (controller != null) controller.SetDriveMode((byte)value); }
         public void SetEmcon(int value) { if (controller != null) controller.SetEmcon((byte)value); }
-        public void ToggleAlphaBays() { if (controller != null) controller.ToggleAlphaBays(); }
         public void ToggleTfrNoe() { if (controller != null) controller.ToggleTfrNoe(); }
         public void ToggleCcaLink() { if (controller != null) controller.ToggleCcaLink(); }
-        public void ToggleDeckFold() { if (controller != null) controller.ToggleDeckFold(); }
-        public void ToggleHatch() { if (controller != null) controller.ToggleHatch(); }
     }
 
     private sealed class Kr37CapabilityAdapter : IKr37CapabilityPort
