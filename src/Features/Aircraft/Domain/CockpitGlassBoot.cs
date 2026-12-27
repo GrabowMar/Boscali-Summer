@@ -179,8 +179,12 @@ internal static class GlassBoot
         GlassRect picture = !tests ? room : beside ? room.Left(room.W * 0.46f) : room.Top(room.H * 0.44f);
         GlassRect list = !tests ? default : beside ? room.AfterLeft(room.W * 0.46f, 6f) : room.AfterTop(room.H * 0.44f, 4f);
 
+        // A small screen has no room for both: the outline goes, then the lines come in two columns.
+        bool cramped = tests && list.H / spec.SelfTest.Length < 7.2f;
+        if (cramped) { picture = list = room; beside = false; }
+
         float drawn = GlassParts.Clamp01((t - OutlineAt) / (BootProfile.OutlineSeconds - 0.1f));
-        if (drawn > 0f)
+        if (drawn > 0f && !(cramped && t > TestAt - 0.3f))
         {
             CockpitOutline o = spec.Outline;
             float r = view == 0 ? Math.Min(picture.W, picture.H) * 0.5f - 4f : Math.Min(picture.W * 0.5f - 5f, picture.H * 0.9f);
@@ -207,23 +211,27 @@ internal static class GlassBoot
             bool detail = list.H / n >= 13.5f || list.W >= 128f;
             float rowH = Math.Min(detail && list.W < 128f ? 17f : 13f, list.H / n);
             float y0 = list.Y + (beside ? Math.Max(0f, (list.H - rowH * n) * 0.5f) : 0f);
+            int perColumn = cramped ? (n + 1) / 2 : n;
+            GlassRect all2 = list;
+            if (cramped) { detail = false; rowH = Math.Min(13f, list.H / perColumn); y0 = list.Y; }
             float each = (BootProfile.SelfTestSeconds - 0.35f) / n;
             for (int i = 0; i < n; i++)
             {
                 float begin = TestAt - 0.2f + i * each, u = t - begin;
                 if (u <= 0f) break;
                 int bar = lines[i].IndexOf('|');
-                float y = y0 + (i + 0.5f) * rowH, a = Smooth(u / 0.12f);
+                if (cramped) list = all2.Column(i / perColumn, 2, 2f);
+                float y = y0 + (i % perColumn + 0.5f) * rowH, a = Smooth(u / 0.12f);
                 bool done = u > each * 1.5f, bad = done && (failed & (1 << i)) != 0;
                 GlassInk ink = !done ? GlassInk.Info : bad ? GlassInk.Warning : GlassInk.Normal;
                 g.Fill(list.X, y - rowH * 0.5f + 1f, 1.4f, rowH - 2f, ink, a);
-                bool slim = list.W < 48f;
-                float state = slim ? 8f : 17f;
+                bool slim = !cramped && list.W < 48f;
+                float state = slim ? 8f : cramped ? 7.4f : 17f;
                 bool two = detail && list.W < 128f;
-                g.Text(list.X + 4f, two ? y - 3.6f : y, Part(lines[i], bar, true), GlassRules.Text, GlassInk.Data, GlassAlign.Left, detail && !two ? list.W * 0.36f : list.W - state - 6f, GlassFace.Label, a);
+                g.Text(list.X + 4f, two ? y - 3.6f : y, Part(lines[i], bar, true), cramped ? GlassRules.Small : GlassRules.Text, GlassInk.Data, GlassAlign.Left, detail && !two ? list.W * 0.36f : list.W - state - (cramped ? 4.5f : 6f), GlassFace.Label, a);
                 if (detail) g.Text(two ? list.X + 4f : list.X + 6f + list.W * 0.36f, two ? y + 3.6f : y, Part(lines[i], bar, false), GlassRules.Small, GlassInk.Label, GlassAlign.Left,
                     two ? list.W - 6f : list.W * 0.64f - state - 8f, GlassFace.Label, a);
-                g.Text(list.Right, two ? y - 3.6f : y, !done ? slim ? "-" : "TEST" : bad ? "FAIL" : "OK", GlassRules.Text, ink, GlassAlign.Right, state, GlassFace.Label, a);
+                g.Text(list.Right, two ? y - 3.6f : y, !done ? slim || cramped ? "-" : "TEST" : bad ? cramped ? "NO" : "FAIL" : "OK", cramped ? GlassRules.Small : GlassRules.Text, ink, GlassAlign.Right, state, GlassFace.Label, a);
             }
         }
 
