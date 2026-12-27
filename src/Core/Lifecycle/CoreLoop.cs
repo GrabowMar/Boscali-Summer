@@ -1,8 +1,50 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Lifecycle;
+
+internal readonly struct CoreLoopJobSnapshot
+{
+    public readonly string ModuleId;
+    public readonly string Subsystem;
+    public readonly string ReportKey;
+    public readonly TickMask Mask;
+    public readonly NetRole Role;
+    public readonly float Interval;
+    public readonly bool Allowed;
+    public readonly long Calls;
+    public readonly double TotalMs;
+    public readonly double MaxMs;
+    public readonly int Faults;
+
+    public CoreLoopJobSnapshot(
+        string moduleId,
+        string subsystem,
+        string reportKey,
+        TickMask mask,
+        NetRole role,
+        float interval,
+        bool allowed,
+        long calls,
+        double totalMs,
+        double maxMs,
+        int faults)
+    {
+        ModuleId = moduleId;
+        Subsystem = subsystem;
+        ReportKey = reportKey;
+        Mask = mask;
+        Role = role;
+        Interval = interval;
+        Allowed = allowed;
+        Calls = calls;
+        TotalMs = totalMs;
+        MaxMs = maxMs;
+        Faults = faults;
+    }
+}
 
 /// <summary>
 /// Single root MonoBehaviour driving extension tick runners and periodic interval jobs across Update, LateUpdate,
@@ -22,6 +64,11 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         public float NextAt;
         public bool Allowed;
         public bool Retired;
+        public long Calls;
+        public long TotalTicks;
+        public long MaxTicks;
+        public int Faults;
+        public bool FaultLogged;
         public ITickRunner FrameRunner;
         public ILateTickRunner LateRunner;
         public IFixedTickRunner FixedRunner;
@@ -39,6 +86,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
 
     public static CoreLoop Live { get; private set; }
     public int JobCount => jobs.Count;
+    internal bool ProfileTicks { get; set; }
 
     private void Awake()
     {
@@ -63,7 +111,39 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         lastScaledTime = -1f;
         lastFrameDt = 0f;
         for (int i = 0; i < jobs.Count; i++)
-            jobs[i].NextAt = 0f;
+        {
+            Job job = jobs[i];
+            job.NextAt = 0f;
+            ResetJobStats(job, resetFaultLogged: true);
+        }
+    }
+
+    internal CoreLoopJobSnapshot[] SnapshotJobs(bool resetStats = false)
+    {
+        int count = jobs.Count;
+        if (count == 0) return Array.Empty<CoreLoopJobSnapshot>();
+
+        double ticksToMs = 1000.0 / Stopwatch.Frequency;
+        var result = new CoreLoopJobSnapshot[count];
+        for (int i = 0; i < count; i++)
+        {
+            Job job = jobs[i];
+            result[i] = new CoreLoopJobSnapshot(
+                job.ModuleId,
+                job.Subsystem,
+                job.ReportKey,
+                job.Mask,
+                job.Role,
+                job.Interval,
+                job.Allowed,
+                job.Calls,
+                job.TotalTicks * ticksToMs,
+                job.MaxTicks * ticksToMs,
+                job.Faults);
+            if (resetStats)
+                ResetJobStats(job, resetFaultLogged: false);
+        }
+        return result;
     }
 
     private void Update()
@@ -90,6 +170,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         Job[] active = GetSchedule();
         if (active.Length == 0) return;
         bool isServer = IsServerSafe();
+        bool profile = ProfileTicks;
 
         for (int i = 0; i < active.Length; i++)
         {
@@ -104,16 +185,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
                 job.NextAt = clock + job.Interval;
             }
 
-            try
-            {
-                if (job.FrameRunner != null) job.FrameRunner.Tick(dt);
-                else if (job.DeltaTick != null) job.DeltaTick(dt);
-                else job.SimpleTick?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                PatchGuard.Report(job.ReportKey, ex);
-            }
+            RunFrameJob(job, dt, profile);
         }
     }
 
@@ -122,6 +194,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         Job[] active = GetSchedule();
         if (active.Length == 0) return;
         bool isServer = IsServerSafe();
+        bool profile = ProfileTicks;
 
         for (int i = 0; i < active.Length; i++)
         {
@@ -129,16 +202,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
             if (job.Retired || !job.Allowed || (job.Mask & TickMask.Late) == 0 || !MatchesRole(job.Role, isServer))
                 continue;
 
-            try
-            {
-                if (job.LateRunner != null) job.LateRunner.LateTick(dt);
-                else if (job.DeltaTick != null) job.DeltaTick(dt);
-                else job.SimpleTick?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                PatchGuard.Report(job.ReportKey, ex);
-            }
+            RunFrameJob(job, dt, profile, TickPhase.LateUpdate);
         }
     }
 
@@ -147,6 +211,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         Job[] active = GetSchedule();
         if (active.Length == 0) return;
         bool isServer = IsServerSafe();
+        bool profile = ProfileTicks;
 
         for (int i = 0; i < active.Length; i++)
         {
@@ -154,17 +219,68 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
             if (job.Retired || !job.Allowed || (job.Mask & TickMask.Physics) == 0 || !MatchesRole(job.Role, isServer))
                 continue;
 
-            try
+            RunFrameJob(job, fixedDt, profile, TickPhase.FixedUpdate);
+        }
+    }
+
+    private void RunFrameJob(Job job, float dt, bool profile, TickPhase phase = TickPhase.Update)
+    {
+        long startTicks = profile ? Stopwatch.GetTimestamp() : 0L;
+        try
+        {
+            switch (phase)
             {
-                if (job.FixedRunner != null) job.FixedRunner.FixedTick(fixedDt);
-                else if (job.DeltaTick != null) job.DeltaTick(fixedDt);
-                else job.SimpleTick?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                PatchGuard.Report(job.ReportKey, ex);
+                case TickPhase.LateUpdate:
+                    if (job.LateRunner != null) job.LateRunner.LateTick(dt);
+                    else if (job.DeltaTick != null) job.DeltaTick(dt);
+                    else job.SimpleTick?.Invoke();
+                    break;
+                case TickPhase.FixedUpdate:
+                    if (job.FixedRunner != null) job.FixedRunner.FixedTick(dt);
+                    else if (job.DeltaTick != null) job.DeltaTick(dt);
+                    else job.SimpleTick?.Invoke();
+                    break;
+                default:
+                    if (job.FrameRunner != null) job.FrameRunner.Tick(dt);
+                    else if (job.DeltaTick != null) job.DeltaTick(dt);
+                    else job.SimpleTick?.Invoke();
+                    break;
             }
         }
+        catch (Exception ex)
+        {
+            HandleJobFault(job, ex);
+        }
+        if (profile) RecordJobTicks(job, startTicks);
+    }
+
+    private static void HandleJobFault(Job job, Exception ex)
+    {
+        job.Faults++;
+        if (!job.FaultLogged)
+        {
+            job.FaultLogged = true;
+            DiagnosticTimeline.Record(DiagnosticEventKind.JobFault, job.ReportKey, ex.GetType().Name);
+        }
+        PatchGuard.Report(job.ReportKey, ex);
+    }
+
+    private static void RecordJobTicks(Job job, long startTicks)
+    {
+        long elapsed = Stopwatch.GetTimestamp() - startTicks;
+        if (elapsed < 0) elapsed = 0;
+        job.Calls++;
+        job.TotalTicks += elapsed;
+        if (elapsed > job.MaxTicks) job.MaxTicks = elapsed;
+    }
+
+    private static void ResetJobStats(Job job, bool resetFaultLogged)
+    {
+        job.Calls = 0;
+        job.TotalTicks = 0;
+        job.MaxTicks = 0;
+        job.Faults = 0;
+        if (resetFaultLogged) job.FaultLogged = false;
     }
 
     internal Action RegisterRunner(

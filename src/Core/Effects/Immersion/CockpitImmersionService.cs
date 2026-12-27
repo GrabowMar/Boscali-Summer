@@ -38,6 +38,11 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
 
     public string EffectId => "immersion";
 
+    private static readonly IKneeboardPort KneeboardPort = new KneeboardPortAdapter();
+
+    internal static IKneeboardPort CreateKneeboardPort() => KneeboardPort;
+    internal ILightingPort CreateLightingPort() => lights.CreatePort();
+
     public void Configure(ImmersionSettings value)
     {
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
@@ -54,14 +59,22 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         if (settings != null && KneeboardGallery == null)
         {
             KneeboardGallery = new KneeboardGallery(settings, OnKneeboardChanged);
-            CockpitState.Kneeboard.Bind(
-                () => KneeboardGallery != null ? KneeboardGallery.Count : 0,
-                () => KneeboardGallery != null ? KneeboardGallery.Selected : 0,
-                v => { if (KneeboardGallery != null) KneeboardGallery.Selected = v; },
-                i => KneeboardGallery != null ? KneeboardGallery.Name(i) : null,
-                i => KneeboardGallery != null ? KneeboardGallery.Preview(i) : null);
         }
         if (CockpitPilot.Live != null) CockpitPilot.Live.Configure(settings, KneeboardGallery);
+    }
+
+    private sealed class KneeboardPortAdapter : IKneeboardPort
+    {
+        public int Count => KneeboardGallery != null ? KneeboardGallery.Count : 0;
+
+        public int Selected
+        {
+            get => KneeboardGallery != null ? KneeboardGallery.Selected : 0;
+            set { if (KneeboardGallery != null) KneeboardGallery.Selected = value; }
+        }
+
+        public string Name(int index) => KneeboardGallery != null ? KneeboardGallery.Name(index) : null;
+        public Sprite Preview(int index) => KneeboardGallery != null ? KneeboardGallery.Preview(index) : null;
     }
 
     private void OnEnabledChanged(object sender, EventArgs e) =>
@@ -88,7 +101,6 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
     public void Dispose()
     {
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
-        CockpitState.Kneeboard.Unbind();
         if (KneeboardGallery != null) { KneeboardGallery.Release(); KneeboardGallery = null; }
         ReleaseFx();
         airframeAudio.Release();

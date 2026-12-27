@@ -15,7 +15,7 @@ using BoscaliSummer.Features.Theater.Visuals;
 namespace BoscaliSummer.Features.Theater.Runtime;
 
 [DefaultExecutionOrder(60)]
-internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
+internal sealed partial class WarSpineService : MonoBehaviour, ISceneService, IWarCommandPort, IWarOpsHostPort
 {
     internal static WarSpineService Active { get; private set; }
 
@@ -151,7 +151,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         generalAi.KnownEnemyPower = KnownEnemyPower;
         generalAi.Notify = TellSide;
         adapters ??= new WarStateAdapters(this);
-        BindWarState();
     }
 
     internal void Configure(WarNet warNet, WarRegimentSteerer regimentSteerer, ManualLogSource log, EventsSettings evSettings = null)
@@ -163,7 +162,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         eventsSettings = evSettings;
         SyncEventConfig();
         adapters ??= new WarStateAdapters(this);
-        BindWarState();
     }
 
     internal void SyncEventConfig()
@@ -260,7 +258,15 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         if (!ReferenceEquals(Active, this)) return;
         ResetForScene();
-        WarState.Unbind();
+        bool ownsCommand = ReferenceEquals(WarState.CommandSlot.Current, this);
+        bool ownsOpsHost = ReferenceEquals(WarState.OpsHostSlot.Current, this);
+        if (ownsCommand && ownsOpsHost)
+            WarState.Unbind();
+        else
+        {
+            if (ownsCommand) WarState.CommandSlot.Unbind();
+            if (ownsOpsHost) WarState.UnbindWarOpsHost();
+        }
         Active = null;
     }
 
@@ -2256,73 +2262,89 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
     }
 
-    private void BindWarState()
+    bool IWarCommandPort.Available => IsAvailable();
+    int IWarCommandPort.Revision => model.Revision;
+    int IWarCommandPort.TopologyRevision => model.TopologyRevision;
+    int IWarCommandPort.CountersRevision => model.CountersRevision;
+    float IWarCommandPort.GameTime => model.GameTime;
+
+    WarSnapshotView IWarCommandPort.Snapshot
     {
-        WarState.Bind(
-            IsAvailable,
-            () => model.Revision,
-            () => model.GameTime,
-            () =>
-            {
-                model.LocalViewerSide = GetLocalSide();
-                return model.ToSnapshotView();
-            },
-            model.TryGetZoneView,
-            model.TryGetPoolView,
-            ResetForScene);
-        WarState.BindRevisions(
-            () => model.TopologyRevision,
-            () => model.CountersRevision);
-        WarState.BindViewerSnapshot(() =>
+        get
+        {
+            model.LocalViewerSide = GetLocalSide();
+            return model.ToSnapshotView();
+        }
+    }
+
+    WarSnapshotView IWarCommandPort.ViewerSnapshot
+    {
+        get
         {
             byte side = GetLocalSide();
             model.LocalViewerSide = side;
             return GameAccess.IsServer() ? model.ToViewerSnapshotView(side) : model.ToSnapshotView();
-        });
-        WarState.BindClustering(GroundControlBridge.IsClusteredGroundUnit);
-        WarState.BindSeatAndOrders(
-            GetLocalSide,
-            GetSeatView,
-            TakeSeatLocal,
-            ReleaseSeatLocal,
-            AppointSeatLocal,
-            SetSeatLockedLocal,
-            PreviewOrderLocal,
-            SubmitOrderLocal);
-        WarState.BindBrigadesAndGenerals(
-            ReadStockpileView,
-            ReadBrigadeTemplatesView,
-            ReadGeneralsView,
-            ReadIntelFowView,
-            DeployBrigadeLocal,
-            CommandBrigadeLocal,
-            RejoinFrontLocal,
-            DrawFrontLineLocal,
-            DeleteFrontLineLocal,
-            AssignGeneralLocal,
-            FortifyZoneLocal);
-        WarState.BindGroupsAndAir(
-            ReadGroupTemplatesView,
-            DeployGroupLocal,
-            CommandGroupsLocal,
-            ReadAirDoctrineLocal,
-            LaunchAirPackageLocal,
-            SetAirDoctrineLocal,
-            ApplyEconomyPresetLocal);
-        Adapters.BindCategoryAndFocus();
-        WarState.BindWarOpsHost(
-            TrySpendPoolHost,
-            AddOrUpdateEffectHost,
-            RemoveEffectsBySourceHost,
-            EmitOpsContractHost);
-        WarState.BindUnifiedLayers(
-            side => model.GetMorale(side),
-            side => model.GetDoctrine(side),
-            SetDoctrineLocal,
-            side => WarTheaterRules.GetOpsCostFactor(model, side),
-            AcceptContractLocal,
-            CancelContractLocal);
+        }
     }
+
+    bool IWarCommandPort.TryGetZone(int zoneId, out WarZoneView zone) => model.TryGetZoneView(zoneId, out zone);
+    bool IWarCommandPort.TryGetPool(byte side, out WarPoolView pool) => model.TryGetPoolView(side, out pool);
+    void IWarCommandPort.ResetScene() => ResetForScene();
+    bool IWarCommandPort.IsClusteredGroundUnit(uint persistentId) => GroundControlBridge.IsClusteredGroundUnit(persistentId);
+
+    byte IWarCommandPort.LocalSide => GetLocalSide();
+    WarSeatView IWarCommandPort.GetSeat(byte side) => GetSeatView(side);
+    WarOrderResult IWarCommandPort.TakeSeat() => TakeSeatLocal();
+    WarOrderResult IWarCommandPort.ReleaseSeat() => ReleaseSeatLocal();
+    WarOrderResult IWarCommandPort.AppointSeat(ulong playerId) => AppointSeatLocal(playerId);
+    WarOrderResult IWarCommandPort.SetSeatLocked(bool locked) => SetSeatLockedLocal(locked);
+    WarOrderPreview IWarCommandPort.PreviewOrder(WarOrder order) => PreviewOrderLocal(order);
+    WarOrderResult IWarCommandPort.SubmitOrder(WarOrder order) => SubmitOrderLocal(order);
+
+    WarStockpileUnitView[] IWarCommandPort.ReadStockpile(byte side) => ReadStockpileView(side);
+    WarBrigadeTemplateStatusView[] IWarCommandPort.ReadBrigadeTemplates(byte side) => ReadBrigadeTemplatesView(side);
+    WarGeneralView[] IWarCommandPort.ReadGenerals(byte side) => ReadGeneralsView(side);
+    WarIntelFowView IWarCommandPort.ReadIntelFow(byte side) => ReadIntelFowView(side);
+    WarOrderResult IWarCommandPort.DeployBrigade(WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
+        DeployBrigadeLocal(template, spawnZoneId, assignFrontId, allowEmergencyBuy);
+    WarOrderResult IWarCommandPort.CommandBrigade(int brigadeId, WarBrigadeMission mission, int targetId, WarBrigadeStance stance, float microX, float microZ, int focusUnitId) =>
+        CommandBrigadeLocal(brigadeId, mission, targetId, stance, microX, microZ, focusUnitId);
+    WarOrderResult IWarCommandPort.RejoinFront(int brigadeId) => RejoinFrontLocal(brigadeId);
+    WarOrderResult IWarCommandPort.DrawFrontLine(int frontIdOrZero, bool isFallback, WarPoint[] points) => DrawFrontLineLocal(frontIdOrZero, isFallback, points);
+    WarOrderResult IWarCommandPort.DeleteFrontLine(int frontId) => DeleteFrontLineLocal(frontId);
+    WarOrderResult IWarCommandPort.AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) => AssignGeneralLocal(generalId, kind, targetId);
+    WarOrderResult IWarCommandPort.FortifyZone(int zoneId) => FortifyZoneLocal(zoneId);
+
+    WarGroupTemplateStatusView[] IWarCommandPort.ReadGroupTemplates(byte side) => ReadGroupTemplatesView(side);
+    WarOrderResult IWarCommandPort.DeployGroup(WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
+        DeployGroupLocal(template, spawnZoneId, assignFrontId, allowEmergencyBuy);
+    WarOrderResult IWarCommandPort.CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance) =>
+        CommandGroupsLocal(groupIds, mission, targetId, stance);
+    WarAirDoctrineView IWarCommandPort.ReadAirDoctrine(byte side) => ReadAirDoctrineLocal(side);
+    WarOrderResult IWarCommandPort.LaunchAirPackage(WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size) =>
+        LaunchAirPackageLocal(kind, targetFrontId, targetZoneId, baseZoneId, size);
+    WarOrderResult IWarCommandPort.SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size) => SetAirDoctrineLocal(side, priority, size);
+    WarOrderResult IWarCommandPort.ApplyEconomyPreset(byte side, WarEconomyPreset preset) => ApplyEconomyPresetLocal(side, preset);
+
+    WarCategoryProductionView IWarCommandPort.ReadCategoryProduction(byte side) => ReadCategoryProductionView(side);
+    WarOrderResult IWarCommandPort.AdjustCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) =>
+        AdjustCategoryAllocationLocal(side, category, deltaPoints);
+    WarEconomyTelemetryView IWarCommandPort.ReadEconomyTelemetry(byte side) => ReadEconomyTelemetryView(side);
+    WarFocusTreeView IWarCommandPort.ReadFocusTree(byte side) => ReadFocusTreeView(side);
+    WarOrderResult IWarCommandPort.StartFocus(byte side, int focusId) => StartFocusLocal(side, focusId);
+
+    float IWarCommandPort.GetMorale(byte side) => model.GetMorale(side);
+    WarDoctrine IWarCommandPort.GetDoctrine(byte side) => model.GetDoctrine(side);
+    WarOrderResult IWarCommandPort.SetDoctrine(byte side, WarDoctrine doctrine) => SetDoctrineLocal(side, doctrine);
+    float IWarCommandPort.GetOpsCostFactor(byte side) => WarTheaterRules.GetOpsCostFactor(model, side);
+    WarOrderResult IWarCommandPort.AcceptContract(int contractId) => AcceptContractLocal(contractId);
+    WarOrderResult IWarCommandPort.CancelContract(int contractId) => CancelContractLocal(contractId);
+
+    bool IWarOpsHostPort.TrySpendPool(byte side, float cost) => TrySpendPoolHost(side, cost);
+    void IWarOpsHostPort.AddOrUpdateEffect(WarEffectSpec spec) => AddOrUpdateEffectHost(spec);
+    int IWarOpsHostPort.RemoveEffectsBySource(string sourceId) => RemoveEffectsBySourceHost(sourceId);
+    void IWarOpsHostPort.EmitOpsContract(byte side, int zoneId, string sourceLabel, float x, float z) =>
+        EmitOpsContractHost(side, zoneId, sourceLabel, x, z);
 
     private bool TrySpendPoolHost(byte side, float cost)
     {

@@ -175,10 +175,11 @@ internal static class WingRosterState
     private static readonly HashSet<int> memberHashes = new HashSet<int>();
     private static readonly List<int> memberOrder = new List<int>(16);
 
-    private static ISquadHandler squad;
-    private static ISquadRosterView rosterView;
-    private static IOrdersHandler orders;
-    private static IMapMenuHandler mapMenu;
+    internal static readonly StateSlot<ISquadHandler> SquadSlot = new StateSlot<ISquadHandler>("Wing.Squad");
+    internal static readonly StateSlot<ISquadRosterView> RosterViewSlot = new StateSlot<ISquadRosterView>("Wing.RosterView");
+    internal static readonly StateSlot<IOrdersHandler> OrdersSlot = new StateSlot<IOrdersHandler>("Wing.Orders");
+    internal static readonly StateSlot<IMapMenuHandler> MapMenuSlot = new StateSlot<IMapMenuHandler>("Wing.MapMenu");
+    internal static readonly StateSlot<IWingExtendedOrdersPort> ExtendedOrdersSlot = new StateSlot<IWingExtendedOrdersPort>("Wing.ExtendedOrders");
 
     public static Func<int, bool> TaskExclusionPredicate;
     public static Func<Aircraft, bool> AutoAdoptFighter;
@@ -187,9 +188,9 @@ internal static class WingRosterState
     public static string WingGuid { get; set; } = string.Empty;
 
     public static int Count => memberOrder.Count;
-    public static bool Available => !string.IsNullOrEmpty(WingGuid) || squad != null;
-    public static bool SquadAvailable => squad != null;
-    public static string SquadUnavailableReason => squad != null ? string.Empty : "The Wing feature is not installed.";
+    public static bool Available => !string.IsNullOrEmpty(WingGuid) || SquadSlot.Available;
+    public static bool SquadAvailable => SquadSlot.Available;
+    public static string SquadUnavailableReason => SquadSlot.Available ? string.Empty : "The Wing feature is not installed.";
 
     public static void PublishMembers(IEnumerable<int> persistentIdHashes)
     {
@@ -230,189 +231,120 @@ internal static class WingRosterState
     public static bool IsTaskExcluded(int persistentIdHash) =>
         TaskExclusionPredicate != null && TaskExclusionPredicate(persistentIdHash);
 
-    public static Sprite PersonnelPortrait(string name, string callsign, PortraitRole role, int faction = -1) =>
-        squad != null ? squad.PersonnelPortrait(name, callsign, role, faction) : null;
+    public static Sprite PersonnelPortrait(string name, string callsign, PortraitRole role, int faction = -1)
+    {
+        ISquadHandler s = SquadSlot.Current;
+        return s != null ? s.PersonnelPortrait(name, callsign, role, faction) : null;
+    }
 
     public static bool TryCreatePilot(int seed, out string name, out string callsign, out string background, out int persona)
     {
-        if (squad != null) return squad.TryCreatePilot(seed, out name, out callsign, out background, out persona);
+        ISquadHandler s = SquadSlot.Current;
+        if (s != null) return s.TryCreatePilot(seed, out name, out callsign, out background, out persona);
         name = callsign = background = string.Empty;
         persona = 0;
         return false;
     }
 
-    public static Sprite PilotPortraitForSelection(int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false) =>
-        squad != null ? squad.PortraitForSelection(body, face, hair, uniform, accessory, backdrop, preview) : null;
+    public static Sprite PilotPortraitForSelection(int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false)
+    {
+        ISquadHandler s = SquadSlot.Current;
+        return s != null ? s.PortraitForSelection(body, face, hair, uniform, accessory, backdrop, preview) : null;
+    }
 
     public static bool TryGetCustomPilot(string callsign, out WingPilotRecord record)
     {
-        if (squad != null && !string.IsNullOrEmpty(callsign))
-            return squad.TryGetCustomPilot(callsign, out record);
+        ISquadHandler s = SquadSlot.Current;
+        if (s != null && !string.IsNullOrEmpty(callsign))
+            return s.TryGetCustomPilot(callsign, out record);
         record = default;
         return false;
     }
 
-    public static void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null) =>
-        squad?.BuildSquadron(page, flow, console, buildInsignia);
+    public static void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null)
+    {
+        ISquadHandler s = SquadSlot.Current;
+        if (s != null) s.BuildSquadron(page, flow, console, buildInsignia);
+    }
 
-    public static string SquadronLine => squad != null ? squad.SquadronLine : string.Empty;
+    public static string SquadronLine
+    {
+        get { ISquadHandler s = SquadSlot.Current; return s != null ? s.SquadronLine : string.Empty; }
+    }
 
-    public static bool RosterAvailable => rosterView != null;
-    public static bool HuntActive => rosterView != null && rosterView.HuntActive;
-    public static float Heat => rosterView != null ? rosterView.Heat : 0f;
+    public static bool RosterAvailable => RosterViewSlot.Available;
+    public static bool HuntActive { get { ISquadRosterView r = RosterViewSlot.Current; return r != null && r.HuntActive; } }
+    public static float Heat { get { ISquadRosterView r = RosterViewSlot.Current; return r != null ? r.Heat : 0f; } }
 
     public static bool TryAce(out Aircraft ace, out string callsign)
     {
-        if (rosterView != null) return rosterView.TryAce(out ace, out callsign);
+        ISquadRosterView r = RosterViewSlot.Current;
+        if (r != null) return r.TryAce(out ace, out callsign);
         ace = null;
         callsign = string.Empty;
         return false;
     }
 
-    public static void BindSquad(ISquadHandler handler) => squad = handler;
-    public static void BindRosterView(ISquadRosterView view) => rosterView = view;
-    public static void BindOrders(IOrdersHandler handler) => orders = handler;
-    public static void BindMapMenu(IMapMenuHandler handler) => mapMenu = handler;
+    public static void BindSquad(ISquadHandler handler) => SquadSlot.Bind(handler);
+    public static void BindRosterView(ISquadRosterView view) => RosterViewSlot.Bind(view);
+    public static void BindOrders(IOrdersHandler handler) => OrdersSlot.Bind(handler);
+    public static void BindMapMenu(IMapMenuHandler handler) => MapMenuSlot.Bind(handler);
 
     internal static class WingOrders
     {
-        public static bool Available => orders != null;
-        public static int Members => orders != null ? orders.Members : 0;
-        public static bool IsMember(Aircraft aircraft) => orders != null && orders.IsMember(aircraft);
-        public static string Shape => orders != null ? orders.Shape : string.Empty;
-        public static void FormUp() => orders?.FormUp();
-        public static void Engage() => orders?.Engage();
-        public static void BreakOff() => orders?.BreakOff();
-        public static void ClearMySix() => orders?.ClearMySix();
-        public static void BogeyDope() => orders?.BogeyDope();
-        public static void EscortMe() => orders?.EscortMe();
-        public static void ReturnToBase() => orders?.ReturnToBase();
-        public static bool SkywellAvailable => orders != null && orders.SkywellAvailable;
-        public static bool SkywellActive => orders != null && orders.SkywellActive;
-        public static void SkywellRearm(bool cancel) => orders?.SkywellRearm(cancel);
-        public static int ShapeCount => orders != null ? orders.ShapeCount : 0;
-        public static string ShapeLabel(int index) => orders != null ? orders.ShapeLabel(index) : string.Empty;
-        public static string ShapeFamily(int index) => orders != null ? orders.ShapeFamily(index) : string.Empty;
-        public static bool ShapeActive(int index) => orders != null && orders.ShapeActive(index);
-        public static void SelectShape(int index) => orders?.SelectShape(index);
+        public static bool Available => OrdersSlot.Available;
+        public static int Members { get { IOrdersHandler o = OrdersSlot.Current; return o != null ? o.Members : 0; } }
+        public static bool IsMember(Aircraft aircraft) { IOrdersHandler o = OrdersSlot.Current; return o != null && o.IsMember(aircraft); }
+        public static string Shape { get { IOrdersHandler o = OrdersSlot.Current; return o != null ? o.Shape : string.Empty; } }
+        public static void FormUp() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.FormUp(); }
+        public static void Engage() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.Engage(); }
+        public static void BreakOff() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.BreakOff(); }
+        public static void ClearMySix() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.ClearMySix(); }
+        public static void BogeyDope() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.BogeyDope(); }
+        public static void EscortMe() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.EscortMe(); }
+        public static void ReturnToBase() { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.ReturnToBase(); }
+        public static bool SkywellAvailable { get { IOrdersHandler o = OrdersSlot.Current; return o != null && o.SkywellAvailable; } }
+        public static bool SkywellActive { get { IOrdersHandler o = OrdersSlot.Current; return o != null && o.SkywellActive; } }
+        public static void SkywellRearm(bool cancel) { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.SkywellRearm(cancel); }
+        public static int ShapeCount { get { IOrdersHandler o = OrdersSlot.Current; return o != null ? o.ShapeCount : 0; } }
+        public static string ShapeLabel(int index) { IOrdersHandler o = OrdersSlot.Current; return o != null ? o.ShapeLabel(index) : string.Empty; }
+        public static string ShapeFamily(int index) { IOrdersHandler o = OrdersSlot.Current; return o != null ? o.ShapeFamily(index) : string.Empty; }
+        public static bool ShapeActive(int index) { IOrdersHandler o = OrdersSlot.Current; return o != null && o.ShapeActive(index); }
+        public static void SelectShape(int index) { IOrdersHandler o = OrdersSlot.Current; if (o != null) o.SelectShape(index); }
     }
 
     internal static class ExtendedOrders
     {
-        private static Func<bool> canCallWingman;
-        private static Action callWingman;
-        private static Func<string> launchFieldName;
-        private static Action nextLaunchField;
-        private static Func<bool> hasParkedWing;
-        private static Action launchParked;
-        private static Action engageMyTarget;
-        private static Func<bool> hasSecondElement;
-        private static Action buddyAttack;
-        private static Action scoutAhead;
-        private static Action orbitHere;
-        private static Func<string> spacingLabel;
-        private static Action cycleSpacing;
-        private static Action refitWing;
-        private static Func<bool> rescueAvailable;
-        private static Action orderRescue;
-        private static Func<bool> canRecallToBay;
-        private static Func<string> recallToBayBlock;
-        private static Action recallToBay;
+        public static bool Available => ExtendedOrdersSlot.Available;
+        public static bool CanCallWingman { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null && p.CanCallWingman; } }
+        public static void CallWingman() { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; if (p != null) p.CallWingman(); }
+        public static string LaunchFieldName { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null ? p.LaunchFieldName : string.Empty; } }
+        public static bool HasParkedWing { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null && p.HasParkedWing; } }
+        public static bool HasSecondElement { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null && p.HasSecondElement; } }
+        public static void BuddyAttack() { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; if (p != null) p.BuddyAttack(); }
+        public static void ScoutAhead() { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; if (p != null) p.ScoutAhead(); }
+        public static void OrbitHere() { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; if (p != null) p.OrbitHere(); }
+        public static string SpacingLabel { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null ? p.SpacingLabel : string.Empty; } }
+        public static void CycleSpacing() { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; if (p != null) p.CycleSpacing(); }
+        public static bool CanRecallToBay { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null && p.CanRecallToBay; } }
+        public static string RecallToBayBlock { get { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; return p != null ? p.RecallToBayBlock : null; } }
+        public static void RecallToBay() { IWingExtendedOrdersPort p = ExtendedOrdersSlot.Current; if (p != null) p.RecallToBay(); }
 
-        public static bool Available =>
-            canCallWingman != null || callWingman != null || launchFieldName != null || nextLaunchField != null ||
-            hasParkedWing != null || launchParked != null || engageMyTarget != null || hasSecondElement != null ||
-            buddyAttack != null || scoutAhead != null || orbitHere != null || spacingLabel != null ||
-            cycleSpacing != null || refitWing != null || rescueAvailable != null || orderRescue != null ||
-            canRecallToBay != null || recallToBay != null;
+        public static void Bind(IWingExtendedOrdersPort port) => ExtendedOrdersSlot.Bind(port);
 
-        public static bool CanCallWingman => canCallWingman != null && canCallWingman();
-        public static void CallWingman() => callWingman?.Invoke();
-        public static string LaunchFieldName => launchFieldName != null ? launchFieldName() : string.Empty;
-        public static bool HasParkedWing => hasParkedWing != null && hasParkedWing();
-        public static bool HasSecondElement => hasSecondElement != null && hasSecondElement();
-        public static void BuddyAttack() => buddyAttack?.Invoke();
-        public static void ScoutAhead() => scoutAhead?.Invoke();
-        public static void OrbitHere() => orbitHere?.Invoke();
-        public static string SpacingLabel => spacingLabel != null ? spacingLabel() : string.Empty;
-        public static void CycleSpacing() => cycleSpacing?.Invoke();
-        public static bool CanRecallToBay => canRecallToBay != null && canRecallToBay();
-        public static string RecallToBayBlock => recallToBayBlock != null ? recallToBayBlock() : null;
-        public static void RecallToBay() => recallToBay?.Invoke();
-
-        public static void Bind(
-            Func<bool> onCanCallWingman,
-            Action onCallWingman,
-            Func<string> onLaunchFieldName,
-            Action onNextLaunchField,
-            Func<bool> onHasParkedWing,
-            Action onLaunchParked,
-            Action onEngageMyTarget,
-            Func<bool> onHasSecondElement,
-            Action onBuddyAttack,
-            Action onScoutAhead,
-            Action onOrbitHere,
-            Func<string> onSpacingLabel,
-            Action onCycleSpacing,
-            Action onRefitWing,
-            Func<bool> onRescueAvailable,
-            Action onOrderRescue,
-            Func<bool> onCanRecallToBay = null,
-            Func<string> onRecallToBayBlock = null,
-            Action onRecallToBay = null)
-        {
-            canCallWingman = onCanCallWingman;
-            callWingman = onCallWingman;
-            launchFieldName = onLaunchFieldName;
-            nextLaunchField = onNextLaunchField;
-            hasParkedWing = onHasParkedWing;
-            launchParked = onLaunchParked;
-            engageMyTarget = onEngageMyTarget;
-            hasSecondElement = onHasSecondElement;
-            buddyAttack = onBuddyAttack;
-            scoutAhead = onScoutAhead;
-            orbitHere = onOrbitHere;
-            spacingLabel = onSpacingLabel;
-            cycleSpacing = onCycleSpacing;
-            refitWing = onRefitWing;
-            rescueAvailable = onRescueAvailable;
-            orderRescue = onOrderRescue;
-            canRecallToBay = onCanRecallToBay;
-            recallToBayBlock = onRecallToBayBlock;
-            recallToBay = onRecallToBay;
-        }
-
-        public static void Unbind()
-        {
-            canCallWingman = null;
-            callWingman = null;
-            launchFieldName = null;
-            nextLaunchField = null;
-            hasParkedWing = null;
-            launchParked = null;
-            engageMyTarget = null;
-            hasSecondElement = null;
-            buddyAttack = null;
-            scoutAhead = null;
-            orbitHere = null;
-            spacingLabel = null;
-            cycleSpacing = null;
-            refitWing = null;
-            rescueAvailable = null;
-            orderRescue = null;
-            canRecallToBay = null;
-            recallToBayBlock = null;
-            recallToBay = null;
-        }
+        public static void Unbind() => ExtendedOrdersSlot.Unbind();
     }
 
     internal static class MapMenu
     {
-        public static bool Available => mapMenu != null;
-        public static bool TakesRightClick => mapMenu != null && mapMenu.TakesRightClick;
+        public static bool Available => MapMenuSlot.Available;
+        public static bool TakesRightClick { get { IMapMenuHandler m = MapMenuSlot.Current; return m != null && m.TakesRightClick; } }
 
-        public static void Fill(Unit clicked, GlobalPosition ground, List<MapMenuRow> rows, List<MapMenuAction> actions) =>
-            mapMenu?.Fill(clicked, ground, rows, actions);
+        public static void Fill(Unit clicked, GlobalPosition ground, List<MapMenuRow> rows, List<MapMenuAction> actions)
+        {
+            IMapMenuHandler m = MapMenuSlot.Current;
+            if (m != null) m.Fill(clicked, ground, rows, actions);
+        }
     }
 
     public static void ResetForScene()
@@ -425,11 +357,11 @@ internal static class WingRosterState
     public static void ClearBindings()
     {
         ResetForScene();
-        squad = null;
-        rosterView = null;
-        orders = null;
-        ExtendedOrders.Unbind();
-        mapMenu = null;
+        SquadSlot.Unbind();
+        RosterViewSlot.Unbind();
+        OrdersSlot.Unbind();
+        ExtendedOrdersSlot.Unbind();
+        MapMenuSlot.Unbind();
         TaskExclusionPredicate = null;
         AutoAdoptFighter = null;
         SpawnDebugWing = null;

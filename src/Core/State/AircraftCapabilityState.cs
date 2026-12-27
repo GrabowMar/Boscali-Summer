@@ -35,6 +35,19 @@ internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, Gro
 
 internal static class AircraftCapabilityState
 {
+    internal static readonly StateSlot<IAoaCapabilityPort> AoaSlot = new StateSlot<IAoaCapabilityPort>("Aircraft.Aoa");
+    internal static readonly StateSlot<ISkylarkCapabilityPort> SkylarkSlot = new StateSlot<ISkylarkCapabilityPort>("Aircraft.Skylark");
+    internal static readonly StateSlot<ISv78CapabilityPort> Sv78Slot = new StateSlot<ISv78CapabilityPort>("Aircraft.Sv78");
+    internal static readonly StateSlot<IRh68CapabilityPort> Rh68Slot = new StateSlot<IRh68CapabilityPort>("Aircraft.Rh68");
+    internal static readonly StateSlot<IKr37CapabilityPort> Kr37Slot = new StateSlot<IKr37CapabilityPort>("Aircraft.Kr37");
+    internal static readonly StateSlot<ICb43CapabilityPort> Cb43Slot = new StateSlot<ICb43CapabilityPort>("Aircraft.Cb43");
+    internal static readonly StateSlot<IGrozaCapabilityPort> GrozaSlot = new StateSlot<IGrozaCapabilityPort>("Aircraft.Groza");
+    internal static readonly StateSlot<ICarrierBayCapabilityPort> CarrierBaySlot = new StateSlot<ICarrierBayCapabilityPort>("Aircraft.CarrierBay");
+    internal static readonly StateSlot<ITargetCyclePort> TargetCycleSlot = new StateSlot<ITargetCyclePort>("Aircraft.TargetCycle");
+    internal static readonly StateSlot<ISkywellHudPort> SkywellHudSlot = new StateSlot<ISkywellHudPort>("Aircraft.SkywellHud");
+    internal static readonly StateSlot<Skywell.IWingService> SkywellWingSlot = new StateSlot<Skywell.IWingService>("Aircraft.SkywellWing");
+    internal static readonly StateSlot<Drones.IHandler> DronesSlot = new StateSlot<Drones.IHandler>("Aircraft.Drones");
+
     public static Predicate<Aircraft> IsOrbitalSortie;
     /// <summary>The key an airframe keeps for its own view (the CH-56's crane view): there the quick map opens only while it is held.</summary>
     public static Func<Aircraft, KeyCode> OwnViewKey;
@@ -47,65 +60,23 @@ internal static class AircraftCapabilityState
 
     internal static class Skylark
     {
-        private static Func<bool> active;
-        private static Func<int> drive;
-        private static Func<int> vector;
-        private static Func<string> battery;
-        private static Action<int> setDrive;
-        private static Action<int> setVector;
-        private static Func<bool> mastDeployed;
-        private static Action toggleMast;
-        private static Func<bool> getAutopilotOwnsFans;
-        private static Action<bool> setAutopilotOwnsFans;
-
-        public static bool Available => active != null;
-        public static bool Active => active != null && active();
-        public static int Drive => drive != null ? drive() : 0;
-        public static int Vector => vector != null ? vector() : 0;
-        public static string Battery => battery != null ? battery() : string.Empty;
-        public static void SetDrive(int mode) => setDrive?.Invoke(mode);
-        public static void SetVector(int mode) => setVector?.Invoke(mode);
-        public static bool MastDeployed => mastDeployed != null && mastDeployed();
-        public static void ToggleMast() => toggleMast?.Invoke();
+        public static bool Available => SkylarkSlot.Available;
+        public static bool Active { get { ISkylarkCapabilityPort p = SkylarkSlot.Current; return p != null && p.Active; } }
+        public static int Drive { get { ISkylarkCapabilityPort p = SkylarkSlot.Current; return p != null ? p.Drive : 0; } }
+        public static int Vector { get { ISkylarkCapabilityPort p = SkylarkSlot.Current; return p != null ? p.Vector : 0; } }
+        public static string Battery { get { ISkylarkCapabilityPort p = SkylarkSlot.Current; return p != null ? p.Battery : string.Empty; } }
+        public static void SetDrive(int mode) { ISkylarkCapabilityPort p = SkylarkSlot.Current; if (p != null) p.SetDrive(mode); }
+        public static void SetVector(int mode) { ISkylarkCapabilityPort p = SkylarkSlot.Current; if (p != null) p.SetVector(mode); }
+        public static bool MastDeployed { get { ISkylarkCapabilityPort p = SkylarkSlot.Current; return p != null && p.MastDeployed; } }
+        public static void ToggleMast() { ISkylarkCapabilityPort p = SkylarkSlot.Current; if (p != null) p.ToggleMast(); }
         public static bool AutopilotOwnsFans
         {
-            get => getAutopilotOwnsFans != null && getAutopilotOwnsFans();
-            set => setAutopilotOwnsFans?.Invoke(value);
+            get { ISkylarkCapabilityPort p = SkylarkSlot.Current; return p != null && p.AutopilotOwnsFans; }
+            set { ISkylarkCapabilityPort p = SkylarkSlot.Current; if (p != null) p.AutopilotOwnsFans = value; }
         }
 
-        public static void Bind(
-            Func<bool> onActive,
-            Func<int> onDrive,
-            Func<int> onVector,
-            Func<string> onBattery,
-            Action<int> onSetDrive,
-            Action<int> onSetVector,
-            Func<bool> onMastDeployed,
-            Action onToggleMast,
-            Func<bool> onGetAutopilotOwnsFans,
-            Action<bool> onSetAutopilotOwnsFans)
-        {
-            active = onActive;
-            drive = onDrive;
-            vector = onVector;
-            battery = onBattery;
-            setDrive = onSetDrive;
-            setVector = onSetVector;
-            mastDeployed = onMastDeployed;
-            toggleMast = onToggleMast;
-            getAutopilotOwnsFans = onGetAutopilotOwnsFans;
-            setAutopilotOwnsFans = onSetAutopilotOwnsFans;
-        }
-
-        public static void Unbind()
-        {
-            active = mastDeployed = getAutopilotOwnsFans = null;
-            drive = vector = null;
-            battery = null;
-            setDrive = setVector = null;
-            toggleMast = null;
-            setAutopilotOwnsFans = null;
-        }
+        public static void Bind(ISkylarkCapabilityPort provider) => SkylarkSlot.Bind(provider);
+        public static void Unbind() => SkylarkSlot.Unbind();
     }
 
     internal static class Skywell
@@ -122,8 +93,6 @@ internal static class AircraftCapabilityState
             void HoldStation(Aircraft tanker, Vector3 position, Vector3 velocity);
         }
 
-        private static IWingService wing;
-
         // The SKYWELL pallet rides in a C-75 hold as cargo (Features/Aircraft registers it); a WING template books that
         // hold with the pallet aboard as one store key.
         public const string PalletKey = "VG_Skywell_Pallet", HoldTemplateKey = "VG_Skywell_Mercator", CarrierKey = "CargoJet1";
@@ -132,135 +101,69 @@ internal static class AircraftCapabilityState
             airframe != null && airframe.jsonKey == CarrierKey && Encyclopedia.Lookup != null &&
             Encyclopedia.Lookup.TryGetValue(PalletKey, out UnitDefinition pallet) ? pallet : null;
 
-        public static bool Equipped(Aircraft tanker) => wing != null && wing.Equipped(tanker);
-        public static string RequestRearm(Aircraft tanker, Aircraft receiver) =>
-            wing != null ? wing.RequestRearm(tanker, receiver) : "SKYWELL UNAVAILABLE";
-        public static bool Rearming(Aircraft tanker, Aircraft receiver) => wing != null && wing.Rearming(tanker, receiver);
-        public static void CancelRearm(Aircraft tanker, Aircraft receiver) => wing?.CancelRearm(tanker, receiver);
-        public static Vector3 ServiceOffset(Aircraft tanker) => wing != null ? wing.ServiceOffset(tanker) : Vector3.zero;
-        public static float ServiceSpeed(Aircraft tanker) => wing != null ? wing.ServiceSpeed(tanker) : 0f;
-        public static bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity) =>
-            wing != null && wing.FlyTender(tanker, position, velocity);
-        public static void HoldStation(Aircraft tanker, Vector3 position, Vector3 velocity) => wing?.HoldStation(tanker, position, velocity);
-
-        private static Func<bool> carried;
-        private static Func<bool> deployed;
-        private static Func<string> stock;
-        private static Action toggle;
-        private static Func<bool> pitAvailable;
-        private static Func<byte> pitMode;
-        private static Action<byte> setPitMode;
-        private static Func<int> pitStationCount;
-        private static Func<int, int> pitStationAt;
-        private static Func<int, string> pitStationLabel;
-        private static Func<int, string> pitStationStatus;
-        private static Action<int> prioritiseStation;
-
-        public static bool Available => carried != null || pitAvailable != null;
-        public static bool Carried => carried != null && carried();
-        public static bool Deployed => deployed != null && deployed();
-        public static string Stock => stock != null ? stock() : string.Empty;
-        public static void Toggle() => toggle?.Invoke();
-        public static bool PitAvailable => pitAvailable != null && pitAvailable();
-        public static byte PitMode => pitMode != null ? pitMode() : (byte)0;
-        public static void SetPitMode(byte mode) => setPitMode?.Invoke(mode);
-        public static int PitStationCount => pitStationCount != null ? pitStationCount() : 0;
-        public static int PitStationAt(int slot) => pitStationAt != null ? pitStationAt(slot) : -1;
-        public static string PitStationLabel(int station) => pitStationLabel != null ? pitStationLabel(station) : null;
-        public static string PitStationStatus(int station) => pitStationStatus != null ? pitStationStatus(station) : null;
-        public static void PrioritiseStation(int station) => prioritiseStation?.Invoke(station);
-
-        public static void Bind(
-            IWingService wingService,
-            Func<bool> onCarried,
-            Func<bool> onDeployed,
-            Func<string> onStock,
-            Action onToggle,
-            Func<bool> onPitAvailable,
-            Func<byte> onPitMode,
-            Action<byte> onSetPitMode,
-            Func<int> onPitStationCount,
-            Func<int, int> onPitStationAt,
-            Func<int, string> onPitStationLabel,
-            Func<int, string> onPitStationStatus,
-            Action<int> onPrioritiseStation)
+        public static bool Equipped(Aircraft tanker) { IWingService w = SkywellWingSlot.Current; return w != null && w.Equipped(tanker); }
+        public static string RequestRearm(Aircraft tanker, Aircraft receiver)
         {
-            wing = wingService;
-            carried = onCarried;
-            deployed = onDeployed;
-            stock = onStock;
-            toggle = onToggle;
-            pitAvailable = onPitAvailable;
-            pitMode = onPitMode;
-            setPitMode = onSetPitMode;
-            pitStationCount = onPitStationCount;
-            pitStationAt = onPitStationAt;
-            pitStationLabel = onPitStationLabel;
-            pitStationStatus = onPitStationStatus;
-            prioritiseStation = onPrioritiseStation;
+            IWingService w = SkywellWingSlot.Current;
+            return w != null ? w.RequestRearm(tanker, receiver) : "SKYWELL UNAVAILABLE";
+        }
+        public static bool Rearming(Aircraft tanker, Aircraft receiver) { IWingService w = SkywellWingSlot.Current; return w != null && w.Rearming(tanker, receiver); }
+        public static void CancelRearm(Aircraft tanker, Aircraft receiver) { IWingService w = SkywellWingSlot.Current; if (w != null) w.CancelRearm(tanker, receiver); }
+        public static Vector3 ServiceOffset(Aircraft tanker) { IWingService w = SkywellWingSlot.Current; return w != null ? w.ServiceOffset(tanker) : Vector3.zero; }
+        public static float ServiceSpeed(Aircraft tanker) { IWingService w = SkywellWingSlot.Current; return w != null ? w.ServiceSpeed(tanker) : 0f; }
+        public static bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity)
+        {
+            IWingService w = SkywellWingSlot.Current;
+            return w != null && w.FlyTender(tanker, position, velocity);
+        }
+        public static void HoldStation(Aircraft tanker, Vector3 position, Vector3 velocity) { IWingService w = SkywellWingSlot.Current; if (w != null) w.HoldStation(tanker, position, velocity); }
+
+        public static bool Available => SkywellHudSlot.Available;
+        public static bool Carried { get { ISkywellHudPort p = SkywellHudSlot.Current; return p != null && p.Carried; } }
+        public static bool Deployed { get { ISkywellHudPort p = SkywellHudSlot.Current; return p != null && p.Deployed; } }
+        public static string Stock { get { ISkywellHudPort p = SkywellHudSlot.Current; return p != null ? p.Stock : string.Empty; } }
+        public static void Toggle() { ISkywellHudPort p = SkywellHudSlot.Current; if (p != null) p.Toggle(); }
+        public static bool PitAvailable { get { ISkywellHudPort p = SkywellHudSlot.Current; return p != null && p.PitAvailable; } }
+        public static byte PitMode { get { ISkywellHudPort p = SkywellHudSlot.Current; return p != null ? p.PitMode : (byte)0; } }
+        public static void SetPitMode(byte mode) { ISkywellHudPort p = SkywellHudSlot.Current; if (p != null) p.SetPitMode(mode); }
+        public static int PitStationCount { get { ISkywellHudPort p = SkywellHudSlot.Current; return p != null ? p.PitStationCount : 0; } }
+        public static int PitStationAt(int slot) { ISkywellHudPort p = SkywellHudSlot.Current; return p != null ? p.PitStationAt(slot) : -1; }
+        public static string PitStationLabel(int station) { ISkywellHudPort p = SkywellHudSlot.Current; return p != null ? p.PitStationLabel(station) : null; }
+        public static string PitStationStatus(int station) { ISkywellHudPort p = SkywellHudSlot.Current; return p != null ? p.PitStationStatus(station) : null; }
+        public static void PrioritiseStation(int station) { ISkywellHudPort p = SkywellHudSlot.Current; if (p != null) p.PrioritiseStation(station); }
+
+        public static void Bind(IWingService wingService, ISkywellHudPort hud)
+        {
+            SkywellWingSlot.Bind(wingService);
+            SkywellHudSlot.Bind(hud);
         }
 
         public static void Unbind()
         {
-            wing = null;
-            carried = deployed = pitAvailable = null;
-            stock = null;
-            toggle = null;
-            pitMode = null;
-            setPitMode = null;
-            pitStationCount = null;
-            pitStationAt = null;
-            pitStationLabel = pitStationStatus = null;
-            prioritiseStation = null;
+            SkywellWingSlot.Unbind();
+            SkywellHudSlot.Unbind();
         }
     }
 
     internal static class CarrierBay
     {
-        public delegate bool StatusReader(out CarrierBayStatus status);
-
-        private static StatusReader reader;
-        private static Action<CarrierBayAction> requester;
-        private static Func<int> openDockSlots;
-        private static Func<Aircraft, bool> canDockAircraft;
-        private static Func<Aircraft, bool> dockAircraft;
-
-        public static bool Available => reader != null;
+        public static bool Available => CarrierBaySlot.Available;
 
         public static bool TryRead(out CarrierBayStatus status)
         {
-            if (reader != null) return reader(out status);
+            ICarrierBayCapabilityPort p = CarrierBaySlot.Current;
+            if (p != null) return p.TryRead(out status);
             status = default;
             return false;
         }
 
-        public static void Request(CarrierBayAction action) => requester?.Invoke(action);
-        public static int OpenDockSlots() => openDockSlots != null ? openDockSlots() : 0;
-        public static bool CanDockAircraft(Aircraft fighter) => canDockAircraft != null && canDockAircraft(fighter);
-        public static bool DockAircraft(Aircraft fighter) => dockAircraft != null && dockAircraft(fighter);
+        public static void Request(CarrierBayAction action) { ICarrierBayCapabilityPort p = CarrierBaySlot.Current; if (p != null) p.Request(action); }
+        public static int OpenDockSlots() { ICarrierBayCapabilityPort p = CarrierBaySlot.Current; return p != null ? p.OpenDockSlots() : 0; }
+        public static bool CanDockAircraft(Aircraft fighter) { ICarrierBayCapabilityPort p = CarrierBaySlot.Current; return p != null && p.CanDockAircraft(fighter); }
+        public static bool DockAircraft(Aircraft fighter) { ICarrierBayCapabilityPort p = CarrierBaySlot.Current; return p != null && p.DockAircraft(fighter); }
 
-        public static void Bind(
-            StatusReader onRead,
-            Action<CarrierBayAction> onRequest,
-            Func<int> onOpenDockSlots = null,
-            Func<Aircraft, bool> onCanDockAircraft = null,
-            Func<Aircraft, bool> onDockAircraft = null)
-        {
-            reader = onRead;
-            requester = onRequest;
-            openDockSlots = onOpenDockSlots;
-            canDockAircraft = onCanDockAircraft;
-            dockAircraft = onDockAircraft;
-        }
-
-        public static void Unbind()
-        {
-            reader = null;
-            requester = null;
-            openDockSlots = null;
-            canDockAircraft = null;
-            dockAircraft = null;
-        }
+        public static void Bind(ICarrierBayCapabilityPort provider) => CarrierBaySlot.Bind(provider);
+        public static void Unbind() => CarrierBaySlot.Unbind();
     }
 
     internal static class Drones
@@ -306,477 +209,189 @@ internal static class AircraftCapabilityState
             Texture WantFeed();
         }
 
-        private static IHandler handler;
+        public static bool Available => DronesSlot.Available;
+        public static bool Striking { get { IHandler h = DronesSlot.Current; return h != null && h.Striking; } }
+        public static bool CanStrike { get { IHandler h = DronesSlot.Current; return h != null && h.CanStrike; } }
+        public static int Ready { get { IHandler h = DronesSlot.Current; return h != null ? h.Ready : 0; } }
+        public static void Strike() { IHandler h = DronesSlot.Current; if (h != null) h.Strike(); }
+        public static void Screen() { IHandler h = DronesSlot.Current; if (h != null) h.Screen(); }
+        public static bool RamMode { get { IHandler h = DronesSlot.Current; return h != null && h.RamMode; } }
+        public static void ToggleRamMode() { IHandler h = DronesSlot.Current; if (h != null) h.ToggleRamMode(); }
+        public static bool HasTacticalDrones { get { IHandler h = DronesSlot.Current; return h != null && h.HasTacticalDrones; } }
+        public static string TacticalOrderBlock(DroneTacticalOrder order) { IHandler h = DronesSlot.Current; return h != null ? h.TacticalOrderBlock(order) : null; }
+        public static void IssueTacticalOrder(DroneTacticalOrder order) { IHandler h = DronesSlot.Current; if (h != null) h.IssueTacticalOrder(order); }
+        public static int Linkable { get { IHandler h = DronesSlot.Current; return h != null ? h.Linkable : 0; } }
+        public static int LinkedIndex { get { IHandler h = DronesSlot.Current; return h != null ? h.LinkedIndex : -1; } }
+        public static Unit Track(int index) { IHandler h = DronesSlot.Current; return h != null ? h.Track(index) : null; }
+        public static string Name(int index) { IHandler h = DronesSlot.Current; return h != null ? h.Name(index) : string.Empty; }
+        public static string State(int index) { IHandler h = DronesSlot.Current; return h != null ? h.State(index) : string.Empty; }
+        public static void Link(int index) { IHandler h = DronesSlot.Current; if (h != null) h.Link(index); }
+        public static bool Owns(int index) { IHandler h = DronesSlot.Current; return h != null && h.Owns(index); }
+        public static bool IsShared(int index) { IHandler h = DronesSlot.Current; return h != null && h.IsShared(index); }
+        public static bool CanPilot(int index) { IHandler h = DronesSlot.Current; return h != null && h.CanPilot(index); }
+        public static string PilotBlock(int index) { IHandler h = DronesSlot.Current; return h != null ? h.PilotBlock(index) : string.Empty; }
+        public static bool Piloting { get { IHandler h = DronesSlot.Current; return h != null && h.Piloting; } }
+        public static void ToggleShare(int index) { IHandler h = DronesSlot.Current; if (h != null) h.ToggleShare(index); }
+        public static void Pilot(int index) { IHandler h = DronesSlot.Current; if (h != null) h.Pilot(index); }
+        public static void StopPiloting() { IHandler h = DronesSlot.Current; if (h != null) h.StopPiloting(); }
+        public static string PilotWeapon { get { IHandler h = DronesSlot.Current; return h != null ? h.PilotWeapon : string.Empty; } }
+        public static string PilotTarget { get { IHandler h = DronesSlot.Current; return h != null ? h.PilotTarget : string.Empty; } }
+        public static bool PilotCanSwitchWeapon { get { IHandler h = DronesSlot.Current; return h != null && h.PilotCanSwitchWeapon; } }
+        public static bool PilotCanTarget { get { IHandler h = DronesSlot.Current; return h != null && h.PilotCanTarget; } }
+        public static bool PilotChase { get { IHandler h = DronesSlot.Current; return h != null && h.PilotChase; } }
+        public static void PilotSwitchWeapon() { IHandler h = DronesSlot.Current; if (h != null) h.PilotSwitchWeapon(); }
+        public static void PilotNextTarget() { IHandler h = DronesSlot.Current; if (h != null) h.PilotNextTarget(); }
+        public static void PilotSwitchView() { IHandler h = DronesSlot.Current; if (h != null) h.PilotSwitchView(); }
+        public static string LookWord { get { IHandler h = DronesSlot.Current; return h != null ? h.LookWord : string.Empty; } }
+        public static string ZoomWord { get { IHandler h = DronesSlot.Current; return h != null ? h.ZoomWord : string.Empty; } }
+        public static void ToggleLook() { IHandler h = DronesSlot.Current; if (h != null) h.ToggleLook(); }
+        public static void CycleZoom() { IHandler h = DronesSlot.Current; if (h != null) h.CycleZoom(); }
+        public static Texture WantFeed() { IHandler h = DronesSlot.Current; return h != null ? h.WantFeed() : null; }
 
-        public static bool Available => handler != null;
-        public static bool Striking => handler != null && handler.Striking;
-        public static bool CanStrike => handler != null && handler.CanStrike;
-        public static int Ready => handler != null ? handler.Ready : 0;
-        public static void Strike() => handler?.Strike();
-        public static void Screen() => handler?.Screen();
-        public static bool RamMode => handler != null && handler.RamMode;
-        public static void ToggleRamMode() => handler?.ToggleRamMode();
-        public static bool HasTacticalDrones => handler != null && handler.HasTacticalDrones;
-        public static string TacticalOrderBlock(DroneTacticalOrder order) => handler != null ? handler.TacticalOrderBlock(order) : null;
-        public static void IssueTacticalOrder(DroneTacticalOrder order) => handler?.IssueTacticalOrder(order);
-        public static int Linkable => handler != null ? handler.Linkable : 0;
-        public static int LinkedIndex => handler != null ? handler.LinkedIndex : -1;
-        public static Unit Track(int index) => handler != null ? handler.Track(index) : null;
-        public static string Name(int index) => handler != null ? handler.Name(index) : string.Empty;
-        public static string State(int index) => handler != null ? handler.State(index) : string.Empty;
-        public static void Link(int index) => handler?.Link(index);
-        public static bool Owns(int index) => handler != null && handler.Owns(index);
-        public static bool IsShared(int index) => handler != null && handler.IsShared(index);
-        public static bool CanPilot(int index) => handler != null && handler.CanPilot(index);
-        public static string PilotBlock(int index) => handler != null ? handler.PilotBlock(index) : string.Empty;
-        public static bool Piloting => handler != null && handler.Piloting;
-        public static void ToggleShare(int index) => handler?.ToggleShare(index);
-        public static void Pilot(int index) => handler?.Pilot(index);
-        public static void StopPiloting() => handler?.StopPiloting();
-        public static string PilotWeapon => handler != null ? handler.PilotWeapon : string.Empty;
-        public static string PilotTarget => handler != null ? handler.PilotTarget : string.Empty;
-        public static bool PilotCanSwitchWeapon => handler != null && handler.PilotCanSwitchWeapon;
-        public static bool PilotCanTarget => handler != null && handler.PilotCanTarget;
-        public static bool PilotChase => handler != null && handler.PilotChase;
-        public static void PilotSwitchWeapon() => handler?.PilotSwitchWeapon();
-        public static void PilotNextTarget() => handler?.PilotNextTarget();
-        public static void PilotSwitchView() => handler?.PilotSwitchView();
-        public static string LookWord => handler != null ? handler.LookWord : string.Empty;
-        public static string ZoomWord => handler != null ? handler.ZoomWord : string.Empty;
-        public static void ToggleLook() => handler?.ToggleLook();
-        public static void CycleZoom() => handler?.CycleZoom();
-        public static Texture WantFeed() => handler != null ? handler.WantFeed() : null;
-
-        public static void Bind(IHandler impl) => handler = impl;
-        public static void Unbind() => handler = null;
+        public static void Bind(IHandler impl) => DronesSlot.Bind(impl);
+        public static void Unbind() => DronesSlot.Unbind();
     }
 
     internal static class Groza
     {
-        public delegate bool StatusReader(out GrozaControlStatus status);
-
-        private static StatusReader reader;
-        private static Action cycleFireMode;
-        private static Action cycleRailMode;
-        private static Action toggleRampHold;
-        private static Action toggleCargoDropAll;
-
-        public static bool Available => reader != null;
+        public static bool Available => GrozaSlot.Available;
 
         public static bool TryRead(out GrozaControlStatus status)
         {
-            if (reader != null) return reader(out status);
+            IGrozaCapabilityPort p = GrozaSlot.Current;
+            if (p != null) return p.TryRead(out status);
             status = default;
             return false;
         }
 
-        public static void CycleFireMode() => cycleFireMode?.Invoke();
-        public static void CycleRailMode() => cycleRailMode?.Invoke();
-        public static void ToggleRampHold() => toggleRampHold?.Invoke();
-        public static void ToggleCargoDropAll() => toggleCargoDropAll?.Invoke();
+        public static void CycleFireMode() { IGrozaCapabilityPort p = GrozaSlot.Current; if (p != null) p.CycleFireMode(); }
+        public static void CycleRailMode() { IGrozaCapabilityPort p = GrozaSlot.Current; if (p != null) p.CycleRailMode(); }
+        public static void ToggleRampHold() { IGrozaCapabilityPort p = GrozaSlot.Current; if (p != null) p.ToggleRampHold(); }
+        public static void ToggleCargoDropAll() { IGrozaCapabilityPort p = GrozaSlot.Current; if (p != null) p.ToggleCargoDropAll(); }
 
-        public static void Bind(
-            StatusReader onRead,
-            Action onCycleFireMode,
-            Action onCycleRailMode,
-            Action onToggleRampHold,
-            Action onToggleCargoDropAll)
-        {
-            reader = onRead;
-            cycleFireMode = onCycleFireMode;
-            cycleRailMode = onCycleRailMode;
-            toggleRampHold = onToggleRampHold;
-            toggleCargoDropAll = onToggleCargoDropAll;
-        }
-
-        public static void Unbind()
-        {
-            reader = null;
-            cycleFireMode = null;
-            cycleRailMode = null;
-            toggleRampHold = null;
-            toggleCargoDropAll = null;
-        }
+        public static void Bind(IGrozaCapabilityPort provider) => GrozaSlot.Bind(provider);
+        public static void Unbind() => GrozaSlot.Unbind();
     }
 
     internal static class TargetCycle
     {
-        private static Func<bool> getEnabled;
-        private static Action toggleEnabled;
+        public static bool Available => TargetCycleSlot.Available;
+        public static bool Enabled { get { ITargetCyclePort p = TargetCycleSlot.Current; return p != null && p.Enabled; } }
+        public static void Toggle() { ITargetCyclePort p = TargetCycleSlot.Current; if (p != null) p.Toggle(); }
 
-        public static bool Available => getEnabled != null;
-        public static bool Enabled => getEnabled != null && getEnabled();
-        public static void Toggle() => toggleEnabled?.Invoke();
-
-        public static void Bind(Func<bool> onGetEnabled, Action onToggle)
-        {
-            getEnabled = onGetEnabled;
-            toggleEnabled = onToggle;
-        }
-
-        public static void Unbind()
-        {
-            getEnabled = null;
-            toggleEnabled = null;
-        }
+        public static void Bind(ITargetCyclePort provider) => TargetCycleSlot.Bind(provider);
+        public static void Unbind() => TargetCycleSlot.Unbind();
     }
 
     internal static class Sv78
     {
-        private static Func<bool> active;
-        private static Func<int> mode;
-        private static Func<string> phase;
-        private static Func<bool> doorsOpen;
-        private static Func<string> doorsBlock;
-        private static Func<bool> hoistDeployed;
-        private static Func<string> hoistBlock;
-        private static Func<int> emconMode;
-        private static Func<string> emconStatus;
-        private static Func<bool> quietRotor;
-        private static Func<bool> tfrNoe;
-        private static Action<int> setMode;
-        private static Action toggleDoors;
-        private static Action toggleHoist;
-        private static Action<int> setEmcon;
-        private static Action toggleQuietRotor;
-        private static Action toggleTfrNoe;
+        public static bool Available => Sv78Slot.Available;
+        public static bool Active { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null && p.Active; } }
+        public static int Mode { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null ? p.Mode : 0; } }
+        public static string Phase { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null ? p.Phase : string.Empty; } }
+        public static bool DoorsOpen { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null && p.DoorsOpen; } }
+        public static string DoorsBlock { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null ? p.DoorsBlock : null; } }
+        public static bool HoistDeployed { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null && p.HoistDeployed; } }
+        public static string HoistBlock { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null ? p.HoistBlock : null; } }
+        public static int EmconMode { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null ? p.EmconMode : 0; } }
+        public static string EmconStatus { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null ? p.EmconStatus : string.Empty; } }
+        public static bool QuietRotor { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null && p.QuietRotor; } }
+        public static bool TfrNoe { get { ISv78CapabilityPort p = Sv78Slot.Current; return p != null && p.TfrNoe; } }
+        public static void SetMode(int value) { ISv78CapabilityPort p = Sv78Slot.Current; if (p != null) p.SetMode(value); }
+        public static void ToggleDoors() { ISv78CapabilityPort p = Sv78Slot.Current; if (p != null) p.ToggleDoors(); }
+        public static void ToggleHoist() { ISv78CapabilityPort p = Sv78Slot.Current; if (p != null) p.ToggleHoist(); }
+        public static void SetEmcon(int value) { ISv78CapabilityPort p = Sv78Slot.Current; if (p != null) p.SetEmcon(value); }
+        public static void ToggleQuietRotor() { ISv78CapabilityPort p = Sv78Slot.Current; if (p != null) p.ToggleQuietRotor(); }
+        public static void ToggleTfrNoe() { ISv78CapabilityPort p = Sv78Slot.Current; if (p != null) p.ToggleTfrNoe(); }
 
-        public static bool Available => active != null;
-        public static bool Active => active != null && active();
-        public static int Mode => mode != null ? mode() : 0;
-        public static string Phase => phase != null ? phase() : string.Empty;
-        public static bool DoorsOpen => doorsOpen != null && doorsOpen();
-        public static string DoorsBlock => doorsBlock != null ? doorsBlock() : null;
-        public static bool HoistDeployed => hoistDeployed != null && hoistDeployed();
-        public static string HoistBlock => hoistBlock != null ? hoistBlock() : null;
-        public static int EmconMode => emconMode != null ? emconMode() : 0;
-        public static string EmconStatus => emconStatus != null ? emconStatus() : string.Empty;
-        public static bool QuietRotor => quietRotor != null && quietRotor();
-        public static bool TfrNoe => tfrNoe != null && tfrNoe();
-        public static void SetMode(int value) => setMode?.Invoke(value);
-        public static void ToggleDoors() => toggleDoors?.Invoke();
-        public static void ToggleHoist() => toggleHoist?.Invoke();
-        public static void SetEmcon(int value) => setEmcon?.Invoke(value);
-        public static void ToggleQuietRotor() => toggleQuietRotor?.Invoke();
-        public static void ToggleTfrNoe() => toggleTfrNoe?.Invoke();
-
-        public static void Bind(
-            Func<bool> onActive,
-            Func<int> onMode,
-            Func<string> onPhase,
-            Func<bool> onDoorsOpen,
-            Func<string> onDoorsBlock,
-            Func<bool> onHoistDeployed,
-            Func<string> onHoistBlock,
-            Func<int> onEmconMode,
-            Func<string> onEmconStatus,
-            Func<bool> onQuietRotor,
-            Func<bool> onTfrNoe,
-            Action<int> onSetMode,
-            Action onToggleDoors,
-            Action onToggleHoist,
-            Action<int> onSetEmcon,
-            Action onToggleQuietRotor,
-            Action onToggleTfrNoe)
-        {
-            active = onActive;
-            mode = onMode;
-            phase = onPhase;
-            doorsOpen = onDoorsOpen;
-            doorsBlock = onDoorsBlock;
-            hoistDeployed = onHoistDeployed;
-            hoistBlock = onHoistBlock;
-            emconMode = onEmconMode;
-            emconStatus = onEmconStatus;
-            quietRotor = onQuietRotor;
-            tfrNoe = onTfrNoe;
-            setMode = onSetMode;
-            toggleDoors = onToggleDoors;
-            toggleHoist = onToggleHoist;
-            setEmcon = onSetEmcon;
-            toggleQuietRotor = onToggleQuietRotor;
-            toggleTfrNoe = onToggleTfrNoe;
-        }
-
-        public static void Unbind()
-        {
-            active = doorsOpen = hoistDeployed = quietRotor = tfrNoe = null;
-            mode = emconMode = null;
-            phase = doorsBlock = hoistBlock = emconStatus = null;
-            setMode = setEmcon = null;
-            toggleDoors = toggleHoist = toggleQuietRotor = toggleTfrNoe = null;
-        }
+        public static void Bind(ISv78CapabilityPort provider) => Sv78Slot.Bind(provider);
+        public static void Unbind() => Sv78Slot.Unbind();
     }
 
     internal static class Rh68
     {
-        private static Func<bool> active;
-        private static Func<int> flightMode;
-        private static Func<string> phase;
-        private static Func<int> driveMode;
-        private static Func<string> driveStatus;
-        private static Func<int> emconMode;
-        private static Func<string> emconStatus;
-        private static Func<bool> alphaBaysOpen;
-        private static Func<bool> tfrNoe;
-        private static Func<bool> ccaLink;
-        private static Func<bool> deckFolded;
-        private static Func<string> deckFoldBlock;
-        private static Func<bool> hatchOpen;
-        private static Func<string> hatchBlock;
-        private static Action<int> setFlightMode;
-        private static Action<int> setDriveMode;
-        private static Action<int> setEmcon;
-        private static Action toggleAlphaBays;
-        private static Action toggleTfrNoe;
-        private static Action toggleCcaLink;
-        private static Action toggleDeckFold;
-        private static Action toggleHatch;
+        public static bool Available => Rh68Slot.Available;
+        public static bool Active { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.Active; } }
+        public static int FlightMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.FlightMode : 0; } }
+        public static string Phase { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.Phase : string.Empty; } }
+        public static int DriveMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DriveMode : 0; } }
+        public static string DriveStatus { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DriveStatus : string.Empty; } }
+        public static int EmconMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.EmconMode : 0; } }
+        public static string EmconStatus { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.EmconStatus : string.Empty; } }
+        public static bool AlphaBaysOpen { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.AlphaBaysOpen; } }
+        public static bool TfrNoe { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.TfrNoe; } }
+        public static bool CcaLink { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.CcaLink; } }
+        public static bool DeckFolded { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.DeckFolded; } }
+        public static string DeckFoldBlock { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DeckFoldBlock : null; } }
+        public static bool HatchOpen { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.HatchOpen; } }
+        public static string HatchBlock { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.HatchBlock : null; } }
+        public static void SetFlightMode(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetFlightMode(value); }
+        public static void SetDriveMode(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetDriveMode(value); }
+        public static void SetEmcon(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetEmcon(value); }
+        public static void ToggleAlphaBays() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleAlphaBays(); }
+        public static void ToggleTfrNoe() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleTfrNoe(); }
+        public static void ToggleCcaLink() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleCcaLink(); }
+        public static void ToggleDeckFold() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleDeckFold(); }
+        public static void ToggleHatch() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleHatch(); }
 
-        public static bool Available => active != null;
-        public static bool Active => active != null && active();
-        public static int FlightMode => flightMode != null ? flightMode() : 0;
-        public static string Phase => phase != null ? phase() : string.Empty;
-        public static int DriveMode => driveMode != null ? driveMode() : 0;
-        public static string DriveStatus => driveStatus != null ? driveStatus() : string.Empty;
-        public static int EmconMode => emconMode != null ? emconMode() : 0;
-        public static string EmconStatus => emconStatus != null ? emconStatus() : string.Empty;
-        public static bool AlphaBaysOpen => alphaBaysOpen != null && alphaBaysOpen();
-        public static bool TfrNoe => tfrNoe != null && tfrNoe();
-        public static bool CcaLink => ccaLink != null && ccaLink();
-        public static bool DeckFolded => deckFolded != null && deckFolded();
-        public static string DeckFoldBlock => deckFoldBlock != null ? deckFoldBlock() : null;
-        public static bool HatchOpen => hatchOpen != null && hatchOpen();
-        public static string HatchBlock => hatchBlock != null ? hatchBlock() : null;
-        public static void SetFlightMode(int value) => setFlightMode?.Invoke(value);
-        public static void SetDriveMode(int value) => setDriveMode?.Invoke(value);
-        public static void SetEmcon(int value) => setEmcon?.Invoke(value);
-        public static void ToggleAlphaBays() => toggleAlphaBays?.Invoke();
-        public static void ToggleTfrNoe() => toggleTfrNoe?.Invoke();
-        public static void ToggleCcaLink() => toggleCcaLink?.Invoke();
-        public static void ToggleDeckFold() => toggleDeckFold?.Invoke();
-        public static void ToggleHatch() => toggleHatch?.Invoke();
-
-        public static void Bind(
-            Func<bool> onActive,
-            Func<int> onFlightMode,
-            Func<string> onPhase,
-            Func<int> onDriveMode,
-            Func<string> onDriveStatus,
-            Func<int> onEmconMode,
-            Func<string> onEmconStatus,
-            Func<bool> onAlphaBaysOpen,
-            Func<bool> onTfrNoe,
-            Func<bool> onCcaLink,
-            Func<bool> onDeckFolded,
-            Func<string> onDeckFoldBlock,
-            Func<bool> onHatchOpen,
-            Func<string> onHatchBlock,
-            Action<int> onSetFlightMode,
-            Action<int> onSetDriveMode,
-            Action<int> onSetEmcon,
-            Action onToggleAlphaBays,
-            Action onToggleTfrNoe,
-            Action onToggleCcaLink,
-            Action onToggleDeckFold,
-            Action onToggleHatch)
-        {
-            active = onActive;
-            flightMode = onFlightMode;
-            phase = onPhase;
-            driveMode = onDriveMode;
-            driveStatus = onDriveStatus;
-            emconMode = onEmconMode;
-            emconStatus = onEmconStatus;
-            alphaBaysOpen = onAlphaBaysOpen;
-            tfrNoe = onTfrNoe;
-            ccaLink = onCcaLink;
-            deckFolded = onDeckFolded;
-            deckFoldBlock = onDeckFoldBlock;
-            hatchOpen = onHatchOpen;
-            hatchBlock = onHatchBlock;
-            setFlightMode = onSetFlightMode;
-            setDriveMode = onSetDriveMode;
-            setEmcon = onSetEmcon;
-            toggleAlphaBays = onToggleAlphaBays;
-            toggleTfrNoe = onToggleTfrNoe;
-            toggleCcaLink = onToggleCcaLink;
-            toggleDeckFold = onToggleDeckFold;
-            toggleHatch = onToggleHatch;
-        }
-
-        public static void Unbind()
-        {
-            active = alphaBaysOpen = tfrNoe = ccaLink = deckFolded = hatchOpen = null;
-            flightMode = driveMode = emconMode = null;
-            phase = driveStatus = emconStatus = deckFoldBlock = hatchBlock = null;
-            setFlightMode = setDriveMode = setEmcon = null;
-            toggleAlphaBays = toggleTfrNoe = toggleCcaLink = toggleDeckFold = toggleHatch = null;
-        }
+        public static void Bind(IRh68CapabilityPort provider) => Rh68Slot.Bind(provider);
+        public static void Unbind() => Rh68Slot.Unbind();
     }
 
     internal static class Kr37
     {
-        private static Func<bool> isActive;
-        private static Func<bool> getWingFolded;
-        private static Func<string> getWingFoldBlock;
-        private static Action toggleWingFold;
-        private static Func<bool> verticalSelected;
-        private static Func<bool> vectoringBlocked;
-        private static Action toggleVectoring;
+        public static bool Available => Kr37Slot.Available;
+        public static bool Active { get { IKr37CapabilityPort p = Kr37Slot.Current; return p != null && p.Active; } }
+        public static bool WingFolded { get { IKr37CapabilityPort p = Kr37Slot.Current; return p != null && p.WingFolded; } }
+        public static string WingFoldBlocked { get { IKr37CapabilityPort p = Kr37Slot.Current; return p != null ? p.WingFoldBlocked : null; } }
+        public static void ToggleWingFold() { IKr37CapabilityPort p = Kr37Slot.Current; if (p != null) p.ToggleWingFold(); }
+        public static bool VerticalSelected { get { IKr37CapabilityPort p = Kr37Slot.Current; return p != null && p.VerticalSelected; } }
+        public static bool VectoringBlocked { get { IKr37CapabilityPort p = Kr37Slot.Current; return p != null && p.VectoringBlocked; } }
+        public static void ToggleVectoring() { IKr37CapabilityPort p = Kr37Slot.Current; if (p != null) p.ToggleVectoring(); }
 
-        public static bool Available => isActive != null;
-        public static bool Active => isActive != null && isActive();
-        public static bool WingFolded => getWingFolded != null && getWingFolded();
-        public static string WingFoldBlocked => getWingFoldBlock?.Invoke();
-        public static void ToggleWingFold() => toggleWingFold?.Invoke();
-        public static bool VerticalSelected => verticalSelected != null && verticalSelected();
-        public static bool VectoringBlocked => vectoringBlocked != null && vectoringBlocked();
-        public static void ToggleVectoring() => toggleVectoring?.Invoke();
-
-        public static void Bind(
-            Func<bool> onActive,
-            Func<bool> onWingFolded,
-            Func<string> onWingFoldBlock,
-            Action onToggleWingFold,
-            Func<bool> onVerticalSelected,
-            Func<bool> onVectoringBlocked,
-            Action onToggleVectoring)
-        {
-            isActive = onActive;
-            getWingFolded = onWingFolded;
-            getWingFoldBlock = onWingFoldBlock;
-            toggleWingFold = onToggleWingFold;
-            verticalSelected = onVerticalSelected;
-            vectoringBlocked = onVectoringBlocked;
-            toggleVectoring = onToggleVectoring;
-        }
-
-        public static void Unbind()
-        {
-            isActive = null;
-            getWingFolded = null;
-            getWingFoldBlock = null;
-            toggleWingFold = null;
-            verticalSelected = vectoringBlocked = null;
-            toggleVectoring = null;
-        }
+        public static void Bind(IKr37CapabilityPort provider) => Kr37Slot.Bind(provider);
+        public static void Unbind() => Kr37Slot.Unbind();
     }
 
     internal static class Cb43
     {
-        private static Func<bool> isActive;
-        private static Func<int> engineMode;
-        private static Func<string> regime;
-        private static Func<string> rcsText;
-        private static Func<bool> preOpenBays;
-        private static Func<bool> rampHeld;
-        private static Func<bool> dircmOn;
-        private static Func<string> dircmStatus;
-        private static Action<int> setEngineMode;
-        private static Action togglePreOpenBays;
-        private static Action toggleRampHold;
-        private static Action toggleDircm;
+        public static bool Available => Cb43Slot.Available;
+        public static bool Active { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null && p.Active; } }
+        public static int EngineMode { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null ? p.EngineMode : 0; } }
+        public static string Regime { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null ? p.Regime : string.Empty; } }
+        public static string RcsText { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null ? p.RcsText : string.Empty; } }
+        public static bool PreOpenBays { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null && p.PreOpenBays; } }
+        public static bool RampHeld { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null && p.RampHeld; } }
+        public static bool DircmOn { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null && p.DircmOn; } }
+        public static string DircmStatus { get { ICb43CapabilityPort p = Cb43Slot.Current; return p != null ? p.DircmStatus : string.Empty; } }
+        public static void SetEngineMode(int mode) { ICb43CapabilityPort p = Cb43Slot.Current; if (p != null) p.SetEngineMode(mode); }
+        public static void TogglePreOpenBays() { ICb43CapabilityPort p = Cb43Slot.Current; if (p != null) p.TogglePreOpenBays(); }
+        public static void ToggleRampHold() { ICb43CapabilityPort p = Cb43Slot.Current; if (p != null) p.ToggleRampHold(); }
+        public static void ToggleDircm() { ICb43CapabilityPort p = Cb43Slot.Current; if (p != null) p.ToggleDircm(); }
 
-        public static bool Available => isActive != null;
-        public static bool Active => isActive != null && isActive();
-        public static int EngineMode => engineMode != null ? engineMode() : 0;
-        public static string Regime => regime != null ? regime() : string.Empty;
-        public static string RcsText => rcsText != null ? rcsText() : string.Empty;
-        public static bool PreOpenBays => preOpenBays != null && preOpenBays();
-        public static bool RampHeld => rampHeld != null && rampHeld();
-        public static bool DircmOn => dircmOn != null && dircmOn();
-        public static string DircmStatus => dircmStatus != null ? dircmStatus() : string.Empty;
-        public static void SetEngineMode(int mode) => setEngineMode?.Invoke(mode);
-        public static void TogglePreOpenBays() => togglePreOpenBays?.Invoke();
-        public static void ToggleRampHold() => toggleRampHold?.Invoke();
-        public static void ToggleDircm() => toggleDircm?.Invoke();
-
-        public static void Bind(
-            Func<bool> onActive,
-            Func<int> onEngineMode,
-            Func<string> onRegime,
-            Func<string> onRcsText,
-            Func<bool> onPreOpenBays,
-            Func<bool> onRampHeld,
-            Func<bool> onDircmOn,
-            Func<string> onDircmStatus,
-            Action<int> onSetEngineMode,
-            Action onTogglePreOpenBays,
-            Action onToggleRampHold,
-            Action onToggleDircm)
-        {
-            isActive = onActive;
-            engineMode = onEngineMode;
-            regime = onRegime;
-            rcsText = onRcsText;
-            preOpenBays = onPreOpenBays;
-            rampHeld = onRampHeld;
-            dircmOn = onDircmOn;
-            dircmStatus = onDircmStatus;
-            setEngineMode = onSetEngineMode;
-            togglePreOpenBays = onTogglePreOpenBays;
-            toggleRampHold = onToggleRampHold;
-            toggleDircm = onToggleDircm;
-        }
-
-        public static void Unbind()
-        {
-            isActive = preOpenBays = rampHeld = dircmOn = null;
-            engineMode = null;
-            regime = rcsText = dircmStatus = null;
-            setEngineMode = null;
-            togglePreOpenBays = toggleRampHold = toggleDircm = null;
-        }
+        public static void Bind(ICb43CapabilityPort provider) => Cb43Slot.Bind(provider);
+        public static void Unbind() => Cb43Slot.Unbind();
     }
 
     internal static class Aoa
     {
-        public delegate bool TelemetryReader(out AoaTelemetry telemetry);
-
-        private static TelemetryReader reader;
-        private static Func<bool> fitted;
-        private static Func<bool> overrideEngaged;
-        private static Func<bool> overrideLatched;
-        private static Func<string> keyLabel;
-        private static Action toggleOverride;
-        public static bool Fitted => fitted != null && fitted();
-        public static bool OverrideEngaged => overrideEngaged != null && overrideEngaged();
-        public static bool OverrideLatched => overrideLatched != null && overrideLatched();
-        public static string KeyLabel => keyLabel != null ? keyLabel() : string.Empty;
+        public static bool Fitted { get { IAoaCapabilityPort p = AoaSlot.Current; return p != null && p.Fitted; } }
+        public static bool OverrideEngaged { get { IAoaCapabilityPort p = AoaSlot.Current; return p != null && p.OverrideEngaged; } }
+        public static bool OverrideLatched { get { IAoaCapabilityPort p = AoaSlot.Current; return p != null && p.OverrideLatched; } }
+        public static string KeyLabel { get { IAoaCapabilityPort p = AoaSlot.Current; return p != null ? p.KeyLabel : string.Empty; } }
 
         public static bool TryRead(out AoaTelemetry telemetry)
         {
-            if (reader != null) return reader(out telemetry);
+            IAoaCapabilityPort p = AoaSlot.Current;
+            if (p != null) return p.TryRead(out telemetry);
             telemetry = default;
             return false;
         }
 
-        public static void ToggleOverride() => toggleOverride?.Invoke();
+        public static void ToggleOverride() { IAoaCapabilityPort p = AoaSlot.Current; if (p != null) p.ToggleOverride(); }
 
-        public static void Bind(
-            TelemetryReader onRead,
-            Func<bool> onFitted,
-            Func<bool> onOverrideEngaged,
-            Func<bool> onOverrideLatched,
-            Func<string> onKeyLabel,
-            Action onToggleOverride)
-        {
-            reader = onRead;
-            fitted = onFitted;
-            overrideEngaged = onOverrideEngaged;
-            overrideLatched = onOverrideLatched;
-            keyLabel = onKeyLabel;
-            toggleOverride = onToggleOverride;
-        }
-
-        public static void Unbind()
-        {
-            reader = null;
-            fitted = overrideEngaged = overrideLatched = null;
-            keyLabel = null;
-            toggleOverride = null;
-        }
+        public static void Bind(IAoaCapabilityPort provider) => AoaSlot.Bind(provider);
+        public static void Unbind() => AoaSlot.Unbind();
     }
 
     public static void ResetForScene()

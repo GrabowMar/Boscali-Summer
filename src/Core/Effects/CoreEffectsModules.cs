@@ -144,6 +144,8 @@ internal static class CoreEffectsModules
             ctx.AddRunner(immersion, TickMask.Frame | TickMask.Physics, subsystem: Id, resetOrder: 30);
             ctx.AddClientEffect(immersion);
             ctx.OnTeardown(immersion.Dispose);
+            ctx.BindPort(CockpitState.KneeboardSlot, CockpitImmersionService.CreateKneeboardPort());
+            ctx.BindPort(CockpitState.LightingSlot, immersion.CreateLightingPort());
 
             var pilot = new CockpitPilot();
             pilot.Configure(settings, CockpitImmersionService.KneeboardGallery);

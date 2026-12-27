@@ -29,12 +29,11 @@ internal static class Vanguard2GroundWiring
         _ = ctx;
     }
 
-    internal static void OnTeardown(ModuleContext ctx)
+    internal static void OnTeardown()
     {
         FenrirVehicleStore.Reset();
         HadrianStore.Reset();
         HadrianController.Clear();
-        _ = ctx;
     }
 
     internal static void EnsurePrefabs(bool byGame)

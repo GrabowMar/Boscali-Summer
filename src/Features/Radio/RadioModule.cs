@@ -36,9 +36,12 @@ internal sealed class RadioModule : BoscaliExtension
 
         var settings = new RadioSettings(ctx);
 
+        PortLease<IRadioRemotePort> remoteLease = ctx.BindPortLease(RadioState.RemoteSlot);
+        PortLease<IRadioExtendedPort> extendedLease = ctx.BindPortLease(RadioState.ExtendedSlot);
+        PortLease<ChatterBus.IHost> chatterLease = ctx.BindPortLease(RadioState.RadioSlot);
+
         RadioManager radio = ctx.AddSceneService<RadioManager>(40);
-        radio.Configure(settings, ctx.Logger);
-        ctx.BindState(RadioState.UnbindRemote);
+        radio.Configure(settings, ctx.Logger, remoteLease, extendedLease);
 
         if (!Application.isBatchMode)
         {
@@ -51,7 +54,6 @@ internal sealed class RadioModule : BoscaliExtension
         }
 
         ChatterService chatter = ctx.AddSceneService<ChatterService>(35);
-        chatter.Configure(settings, ctx.Logger);
-        ctx.BindState(ChatterBus.Unbind);
+        chatter.Configure(settings, ctx.Logger, chatterLease);
     }
 }

@@ -20,68 +20,53 @@ internal static class Sa74ControlState
     /// <summary>The launcher's payload section: children Fairing_L, Fairing_R and Satellite (with Wings), nose +Z.</summary>
     public delegate GameObject OrbitalPayloadBuilder(byte factionSide, Transform parent);
 
-    private static LaunchHandler launch;
-    private static OrbitalLaunchHandler orbitalLaunch;
-    private static OrbitalPayloadBuilder orbitalPayload;
-    private static Func<int> activeLaunchCount;
-    private static Func<int> siteCount;
-    private static Func<string> statusSummary;
-    private static Func<int> abortActive;
-    private static Action clearAftermath;
+    internal static readonly StateSlot<ISa74ControlPort> Sa74Slot = new StateSlot<ISa74ControlPort>("Aircraft.Sa74");
+    internal static readonly StateSlot<OrbitalLaunchHandler> OrbitalLaunchSlot = new StateSlot<OrbitalLaunchHandler>("Aircraft.Sa74OrbitalLaunch");
+    internal static readonly StateSlot<OrbitalPayloadBuilder> OrbitalPayloadSlot = new StateSlot<OrbitalPayloadBuilder>("Aircraft.Sa74OrbitalPayload");
 
     public static event Action<Vector3, float> SceneryBlastCleared;
 
-    public static bool Available => launch != null;
-    public static int ActiveLaunchCount => activeLaunchCount != null ? activeLaunchCount() : 0;
-    public static int SiteCount => siteCount != null ? siteCount() : 0;
-    public static string StatusSummary => statusSummary != null ? statusSummary() : "SA-74N OFFLINE";
+    public static bool Available => Sa74Slot.Available;
+    public static int ActiveLaunchCount { get { ISa74ControlPort p = Sa74Slot.Current; return p != null ? p.ActiveLaunchCount : 0; } }
+    public static int SiteCount { get { ISa74ControlPort p = Sa74Slot.Current; return p != null ? p.SiteCount : 0; } }
+    public static string StatusSummary { get { ISa74ControlPort p = Sa74Slot.Current; return p != null ? p.StatusSummary : "SA-74N OFFLINE"; } }
 
-    public static string LaunchAt(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide) =>
-        launch != null ? launch(target, mode, burst, yieldKt, factionSide) : "SA-74N ICBM service is offline.";
+    public static string LaunchAt(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide)
+    {
+        ISa74ControlPort p = Sa74Slot.Current;
+        return p != null ? p.LaunchAt(target, mode, burst, yieldKt, factionSide) : "SA-74N ICBM service is offline.";
+    }
 
-    public static int AbortActive() => abortActive != null ? abortActive() : 0;
+    public static int AbortActive() { ISa74ControlPort p = Sa74Slot.Current; return p != null ? p.AbortActive() : 0; }
 
     /// <summary>Seconds until the satellite reaches orbit; 0 when no launcher is bound (the caller links it at once).</summary>
-    public static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide) =>
-        orbitalLaunch != null ? orbitalLaunch(site, downrange, factionSide) : 0f;
+    public static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide)
+    {
+        OrbitalLaunchHandler h = OrbitalLaunchSlot.Current;
+        return h != null ? h(site, downrange, factionSide) : 0f;
+    }
 
-    public static GameObject BuildOrbitalPayload(byte factionSide, Transform parent) =>
-        orbitalPayload != null ? orbitalPayload(factionSide, parent) : null;
+    public static GameObject BuildOrbitalPayload(byte factionSide, Transform parent)
+    {
+        OrbitalPayloadBuilder b = OrbitalPayloadSlot.Current;
+        return b != null ? b(factionSide, parent) : null;
+    }
 
-    public static void BindOrbitalLaunch(OrbitalLaunchHandler handler) => orbitalLaunch = handler;
+    public static void BindOrbitalLaunch(OrbitalLaunchHandler handler) => OrbitalLaunchSlot.Bind(handler);
 
-    public static void BindOrbitalPayload(OrbitalPayloadBuilder builder) => orbitalPayload = builder;
+    public static void BindOrbitalPayload(OrbitalPayloadBuilder builder) => OrbitalPayloadSlot.Bind(builder);
 
-    public static void ClearAftermath() => clearAftermath?.Invoke();
+    public static void ClearAftermath() { ISa74ControlPort p = Sa74Slot.Current; if (p != null) p.ClearAftermath(); }
 
     public static void NotifySceneryBlast(Vector3 globalPos, float radiusM) =>
         SceneryBlastCleared?.Invoke(globalPos, radiusM);
 
-    public static void Bind(
-        LaunchHandler onLaunch,
-        Func<int> onActiveLaunchCount,
-        Func<int> onSiteCount,
-        Func<string> onStatusSummary,
-        Func<int> onAbortActive,
-        Action onClearAftermath)
-    {
-        launch = onLaunch;
-        activeLaunchCount = onActiveLaunchCount;
-        siteCount = onSiteCount;
-        statusSummary = onStatusSummary;
-        abortActive = onAbortActive;
-        clearAftermath = onClearAftermath;
-    }
+    public static void Bind(ISa74ControlPort port) => Sa74Slot.Bind(port);
 
     public static void Unbind()
     {
-        launch = null;
-        orbitalLaunch = null;
-        activeLaunchCount = null;
-        siteCount = null;
-        statusSummary = null;
-        abortActive = null;
-        clearAftermath = null;
+        Sa74Slot.Unbind();
+        OrbitalLaunchSlot.Unbind();
     }
 
     public static void ResetForScene()
@@ -92,7 +77,7 @@ internal static class Sa74ControlState
     public static void ClearBindings()
     {
         Unbind();
-        orbitalPayload = null;
+        OrbitalPayloadSlot.Unbind();
         SceneryBlastCleared = null;
         NuclearCloudPlumes.Clear();
     }

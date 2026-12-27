@@ -90,161 +90,68 @@ internal static class RadioAftermath
 
 internal static class CockpitState
 {
+    internal static readonly StateSlot<IAutopilotPort> AutopilotSlot = new StateSlot<IAutopilotPort>("Cockpit.Autopilot");
+    internal static readonly StateSlot<IKneeboardPort> KneeboardSlot = new StateSlot<IKneeboardPort>("Cockpit.Kneeboard");
+    internal static readonly StateSlot<IMarkpointPort> MarkpointSlot = new StateSlot<IMarkpointPort>("Cockpit.Markpoint");
+    internal static readonly StateSlot<ILightingPort> LightingSlot = new StateSlot<ILightingPort>("Cockpit.Lighting");
+
     internal static class Autopilot
     {
-        private static Func<bool> engaged;
-        private static Func<bool> navActive;
-        private static Func<string> status;
-        private static Func<bool> landingEngaged;
-        private static Func<bool> canLand;
-        private static Action<AutopilotCommand> command;
-        private static Func<NavPoint[], int, bool> engageNav;
-        private static Action toggleLanding;
+        public static bool Available => AutopilotSlot.Available;
+        public static bool Engaged { get { IAutopilotPort p = AutopilotSlot.Current; return p != null && p.Engaged; } }
+        public static bool NavActive { get { IAutopilotPort p = AutopilotSlot.Current; return p != null && p.NavActive; } }
+        public static string Status { get { IAutopilotPort p = AutopilotSlot.Current; return p != null ? p.Status : string.Empty; } }
+        public static bool LandingEngaged { get { IAutopilotPort p = AutopilotSlot.Current; return p != null && p.LandingEngaged; } }
+        public static bool CanLand { get { IAutopilotPort p = AutopilotSlot.Current; return p != null && p.CanLand; } }
 
-        public static bool Available => command != null || toggleLanding != null;
-        public static bool Engaged => engaged != null && engaged();
-        public static bool NavActive => navActive != null && navActive();
-        public static string Status => status != null ? status() : string.Empty;
-        public static bool LandingEngaged => landingEngaged != null && landingEngaged();
-        public static bool CanLand => canLand != null && canLand();
+        public static void Command(AutopilotCommand cmd) { IAutopilotPort p = AutopilotSlot.Current; if (p != null) p.Command(cmd); }
+        public static bool EngageNav(NavPoint[] points, int count) { IAutopilotPort p = AutopilotSlot.Current; return p != null && p.EngageNav(points, count); }
+        public static void ToggleLanding() { IAutopilotPort p = AutopilotSlot.Current; if (p != null) p.ToggleLanding(); }
 
-        public static void Command(AutopilotCommand cmd) => command?.Invoke(cmd);
-        public static bool EngageNav(NavPoint[] points, int count) => engageNav != null && engageNav(points, count);
-        public static void ToggleLanding() => toggleLanding?.Invoke();
-
-        public static void Bind(
-            Func<bool> onEngaged,
-            Func<bool> onNavActive,
-            Func<string> onStatus,
-            Func<bool> onLandingEngaged,
-            Func<bool> onCanLand,
-            Action<AutopilotCommand> onCommand,
-            Func<NavPoint[], int, bool> onEngageNav,
-            Action onToggleLanding)
-        {
-            engaged = onEngaged;
-            navActive = onNavActive;
-            status = onStatus;
-            landingEngaged = onLandingEngaged;
-            canLand = onCanLand;
-            command = onCommand;
-            engageNav = onEngageNav;
-            toggleLanding = onToggleLanding;
-        }
-
-        public static void Unbind()
-        {
-            engaged = navActive = landingEngaged = canLand = null;
-            status = null;
-            command = null;
-            engageNav = null;
-            toggleLanding = null;
-        }
+        public static void Bind(IAutopilotPort port) => AutopilotSlot.Bind(port);
+        public static void Unbind() => AutopilotSlot.Unbind();
     }
 
     internal static class Kneeboard
     {
-        private static Func<int> count;
-        private static Func<int> getSelected;
-        private static Action<int> setSelected;
-        private static Func<int, string> name;
-        private static Func<int, Sprite> preview;
-
-        public static bool Available => count != null;
-        public static int Count => count != null ? count() : 0;
+        public static bool Available => KneeboardSlot.Available;
+        public static int Count { get { IKneeboardPort p = KneeboardSlot.Current; return p != null ? p.Count : 0; } }
         public static int Selected
         {
-            get => getSelected != null ? getSelected() : 0;
-            set => setSelected?.Invoke(value);
+            get { IKneeboardPort p = KneeboardSlot.Current; return p != null ? p.Selected : 0; }
+            set { IKneeboardPort p = KneeboardSlot.Current; if (p != null) p.Selected = value; }
         }
 
-        public static string Name(int index) => name != null ? name(index) : null;
-        public static Sprite Preview(int index) => preview != null ? preview(index) : null;
+        public static string Name(int index) { IKneeboardPort p = KneeboardSlot.Current; return p != null ? p.Name(index) : null; }
+        public static Sprite Preview(int index) { IKneeboardPort p = KneeboardSlot.Current; return p != null ? p.Preview(index) : null; }
 
-        public static void Bind(
-            Func<int> onCount,
-            Func<int> onGetSelected,
-            Action<int> onSetSelected,
-            Func<int, string> onName,
-            Func<int, Sprite> onPreview)
-        {
-            count = onCount;
-            getSelected = onGetSelected;
-            setSelected = onSetSelected;
-            name = onName;
-            preview = onPreview;
-        }
-
-        public static void Unbind()
-        {
-            count = getSelected = null;
-            setSelected = null;
-            name = null;
-            preview = null;
-        }
+        public static void Bind(IKneeboardPort port) => KneeboardSlot.Bind(port);
+        public static void Unbind() => KneeboardSlot.Unbind();
     }
 
     internal static class Markpoint
     {
-        private static Func<bool> active;
-        private static Func<GlobalPosition> globalPos;
-        private static Func<string> label;
-        private static Action dropBoresight;
-        private static Action clear;
+        public static bool Available => MarkpointSlot.Available;
+        public static bool Active { get { IMarkpointPort p = MarkpointSlot.Current; return p != null && p.Active; } }
+        public static GlobalPosition GlobalPos { get { IMarkpointPort p = MarkpointSlot.Current; return p != null ? p.GlobalPos : default; } }
+        public static string Label { get { IMarkpointPort p = MarkpointSlot.Current; return p != null ? p.Label : string.Empty; } }
 
-        public static bool Available => dropBoresight != null || clear != null || active != null;
-        public static bool Active => active != null && active();
-        public static GlobalPosition GlobalPos => globalPos != null ? globalPos() : default;
-        public static string Label => label != null ? label() : string.Empty;
+        public static void DropBoresight() { IMarkpointPort p = MarkpointSlot.Current; if (p != null) p.DropBoresight(); }
+        public static void Clear() { IMarkpointPort p = MarkpointSlot.Current; if (p != null) p.Clear(); }
 
-        public static void DropBoresight() => dropBoresight?.Invoke();
-        public static void Clear() => clear?.Invoke();
-
-        public static void Bind(
-            Func<bool> onActive,
-            Func<GlobalPosition> onGlobalPos,
-            Func<string> onLabel,
-            Action onDropBoresight,
-            Action onClear)
-        {
-            active = onActive;
-            globalPos = onGlobalPos;
-            label = onLabel;
-            dropBoresight = onDropBoresight;
-            clear = onClear;
-        }
-
-        public static void Unbind()
-        {
-            active = null;
-            globalPos = null;
-            label = null;
-            dropBoresight = null;
-            clear = null;
-        }
+        public static void Bind(IMarkpointPort port) => MarkpointSlot.Bind(port);
+        public static void Unbind() => MarkpointSlot.Unbind();
     }
 
     internal static class Lighting
     {
-        private static Func<int> mode;
-        private static Action cycleMode;
+        public static bool Available => LightingSlot.Available;
+        public static int Mode { get { ILightingPort p = LightingSlot.Current; return p != null ? p.Mode : 1; } }
 
-        public static bool Available => mode != null || cycleMode != null;
-        public static int Mode => mode != null ? mode() : 1;
+        public static void CycleMode() { ILightingPort p = LightingSlot.Current; if (p != null) p.CycleMode(); }
 
-        public static void CycleMode() => cycleMode?.Invoke();
-
-        public static void Bind(Func<int> onMode, Action onCycleMode)
-        {
-            mode = onMode;
-            cycleMode = onCycleMode;
-        }
-
-        public static void Unbind()
-        {
-            mode = null;
-            cycleMode = null;
-        }
+        public static void Bind(ILightingPort port) => LightingSlot.Bind(port);
+        public static void Unbind() => LightingSlot.Unbind();
     }
 
     public static void ResetForScene()
@@ -254,10 +161,10 @@ internal static class CockpitState
 
     public static void ClearBindings()
     {
-        Autopilot.Unbind();
-        Kneeboard.Unbind();
-        Markpoint.Unbind();
-        Lighting.Unbind();
+        AutopilotSlot.Unbind();
+        KneeboardSlot.Unbind();
+        MarkpointSlot.Unbind();
+        LightingSlot.Unbind();
         RadioAftermath.Reset();
     }
 }

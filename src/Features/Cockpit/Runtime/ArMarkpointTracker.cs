@@ -22,14 +22,12 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
         settings = qol;
         hasOverrideKey = false;
         overrideKey = KeyCode.None;
-        BindMarkpoint();
     }
 
     public void Configure(KeyCode key)
     {
         overrideKey = key;
         hasOverrideKey = true;
-        BindMarkpoint();
     }
 
     public void Tick(float dt)
@@ -64,18 +62,22 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
     internal void Teardown()
     {
         Clear();
-        CockpitState.Markpoint.Unbind();
         settings = null;
     }
 
-    internal void BindMarkpoint()
+    internal IMarkpointPort CreatePort() => new MarkpointPortAdapter(this);
+
+    private sealed class MarkpointPortAdapter : IMarkpointPort
     {
-        CockpitState.Markpoint.Bind(
-            () => active,
-            () => globalPos,
-            () => MarkpointLabel,
-            DropBoresight,
-            Clear);
+        private readonly ArMarkpointTracker owner;
+
+        public MarkpointPortAdapter(ArMarkpointTracker owner) => this.owner = owner;
+
+        public bool Active => owner.active;
+        public GlobalPosition GlobalPos => owner.globalPos;
+        public string Label => MarkpointLabel;
+        public void DropBoresight() => owner.DropBoresight();
+        public void Clear() => owner.Clear();
     }
 
     private static bool TryGetRay(Aircraft aircraft, out Vector3 origin, out Vector3 direction)

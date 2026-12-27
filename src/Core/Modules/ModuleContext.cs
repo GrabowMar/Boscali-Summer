@@ -28,6 +28,10 @@ internal sealed class ModuleContext
     public NetHub Net { get; }
     public CoreLoop Loop => coreLoop;
     public GameObject RuntimeRoot => runtimeRoot;
+    public int InstalledUnits { get; private set; }
+    public int BoundPorts { get; private set; }
+
+    internal void RecordUnitInstalled() => InstalledUnits++;
 
     internal ModuleContext(
         string moduleId,
@@ -158,6 +162,66 @@ internal sealed class ModuleContext
     }
 
     public void BindState(Action unbind) => OnTeardown(unbind);
+
+    internal static Action BindSlotRaw<TPort>(
+        StateSlot<TPort> slot,
+        TPort provider,
+        string moduleId,
+        out bool overwritten,
+        out string previousProvider) where TPort : class
+    {
+        overwritten = slot.Available &&
+            (!ReferenceEquals(slot.Current, provider) || !string.Equals(slot.ProviderName, moduleId, StringComparison.Ordinal));
+        previousProvider = overwritten ? slot.ProviderName : null;
+        if (overwritten)
+            ModLog.WarnOnce("BindPort." + slot.Name,
+                $"Port '{slot.Name}' rebound from '{previousProvider}' to '{moduleId}' ({provider.GetType().Name}).");
+        return slot.Bind(provider, moduleId);
+    }
+
+    public TPort BindPort<TPort>(StateSlot<TPort> slot, TPort provider) where TPort : class
+    {
+        if (slot == null) throw new ArgumentNullException(nameof(slot));
+        if (provider == null) throw new ArgumentNullException(nameof(provider));
+        string slotName = slot.Name;
+        string moduleId = ModuleId;
+        Action rawUnbind = BindSlotRaw(slot, provider, moduleId, out bool overwritten, out string previousProvider);
+        Action unbind = () =>
+        {
+            bool wasCurrent = slot.Available && ReferenceEquals(slot.Current, provider);
+            rawUnbind();
+            if (wasCurrent && !slot.Available)
+                DiagnosticTimeline.Record(DiagnosticEventKind.PortUnbound, slotName, moduleId);
+        };
+        try
+        {
+            OnTeardown(unbind);
+            BoundPorts++;
+            DiagnosticTimeline.Record(
+                overwritten ? DiagnosticEventKind.PortOverwritten : DiagnosticEventKind.PortBound,
+                slotName,
+                overwritten ? previousProvider + " -> " + moduleId : moduleId);
+        }
+        catch
+        {
+            rawUnbind();
+            throw;
+        }
+        return provider;
+    }
+
+    public PortLease<TPort> BindPortLease<TPort>(StateSlot<TPort> slot, TPort initialProvider = null) where TPort : class
+    {
+        if (slot == null) throw new ArgumentNullException(nameof(slot));
+        var lease = new PortLease<TPort>(slot, ModuleId, () => BoundPorts++);
+        OnTeardown(lease.Clear);
+        if (initialProvider != null)
+        {
+            try { lease.Set(initialProvider); }
+            catch { lease.Clear(); throw; }
+        }
+        return lease;
+    }
 
     public void BindPeerAuth(Action<INetworkPlayer> handler, bool waitForSceneReady = true)
     {
@@ -361,5 +425,66 @@ internal sealed class ModuleContext
             catch (Exception error) { Logger.LogWarning("Module component destruction failed: " + error); }
         }
         components.Clear();
+        BoundPorts = 0;
+        InstalledUnits = 0;
+    }
+}
+
+internal sealed class PortLease<TPort> where TPort : class
+{
+    private readonly StateSlot<TPort> slot;
+    private readonly string moduleId;
+    private readonly Action onFirstBind;
+    private TPort current;
+    private Action rawUnbind;
+    private bool counted;
+
+    internal PortLease(StateSlot<TPort> slot, string moduleId, Action onFirstBind)
+    {
+        this.slot = slot ?? throw new ArgumentNullException(nameof(slot));
+        this.moduleId = moduleId;
+        this.onFirstBind = onFirstBind;
+    }
+
+    public void Set(TPort provider)
+    {
+        if (provider == null)
+        {
+            Clear();
+            return;
+        }
+        if (ReferenceEquals(current, provider) &&
+            slot.Available &&
+            ReferenceEquals(slot.Current, provider) &&
+            string.Equals(slot.ProviderName, moduleId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Action nextUnbind = ModuleContext.BindSlotRaw(slot, provider, moduleId, out bool overwritten, out string previousProvider);
+        current = provider;
+        rawUnbind = nextUnbind;
+        if (!counted)
+        {
+            counted = true;
+            onFirstBind?.Invoke();
+        }
+        DiagnosticTimeline.Record(
+            overwritten ? DiagnosticEventKind.PortOverwritten : DiagnosticEventKind.PortBound,
+            slot.Name,
+            overwritten ? previousProvider + " -> " + moduleId : moduleId);
+    }
+
+    public void Clear()
+    {
+        TPort prev = current;
+        Action unbind = rawUnbind;
+        current = null;
+        rawUnbind = null;
+        if (unbind == null) return;
+        bool wasCurrent = prev != null && slot.Available && ReferenceEquals(slot.Current, prev);
+        unbind();
+        if (wasCurrent && !slot.Available)
+            DiagnosticTimeline.Record(DiagnosticEventKind.PortUnbound, slot.Name, moduleId);
     }
 }

@@ -96,6 +96,7 @@ internal static class Program
         (nameof(PonytailFrameworkTests), PonytailFrameworkTests.Run),
         (nameof(AvionicsLibTests), AvionicsLibTests.Run),
         (nameof(NomodkitBridgeAndRoadTests), NomodkitBridgeAndRoadTests.Run),
+        (nameof(ExtensionArchitectureTests), ExtensionArchitectureTests.Run),
     };
 
     internal static bool TryParseArgs(

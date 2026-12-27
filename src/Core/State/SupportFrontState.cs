@@ -88,40 +88,20 @@ internal static class SupportFrontState
 
     public static void ClearAimPreview() => aimPreview = default;
 
+    internal static readonly StateSlot<ISupportFrontPort> SupportFrontSlot = new StateSlot<ISupportFrontPort>("Support.Perks");
+
     internal static class Perks
     {
+        public static bool Available => SupportFrontSlot.Available;
+        public static int PerkCount { get { ISupportFrontPort p = SupportFrontSlot.Current; return p != null ? p.PerkCount : 0; } }
+        public static string PerkLabel(int index) { ISupportFrontPort p = SupportFrontSlot.Current; return p != null ? p.PerkLabel(index) : null; }
+        public static bool PerkArmed(int index) { ISupportFrontPort p = SupportFrontSlot.Current; return p != null && p.PerkArmed(index); }
+        public static int PerkCooldown(int index) { ISupportFrontPort p = SupportFrontSlot.Current; return p != null ? p.PerkCooldown(index) : 0; }
+        public static bool PerkPress(int index) { ISupportFrontPort p = SupportFrontSlot.Current; return p != null && p.PerkPress(index); }
 
-        private static Func<int> perkCount;
-        private static Func<int, string> perkLabel;
-        private static Func<int, bool> perkArmed;
-        private static Func<int, int> perkCooldown;
-        private static Func<int, bool> perkPress;
+        public static void Bind(ISupportFrontPort port) => SupportFrontSlot.Bind(port);
 
-        public static bool Available => perkCount != null;
-        public static int PerkCount => perkCount != null ? perkCount() : 0;
-        public static string PerkLabel(int index) => perkLabel != null ? perkLabel(index) : null;
-        public static bool PerkArmed(int index) => perkArmed != null && perkArmed(index);
-        public static int PerkCooldown(int index) => perkCooldown != null ? perkCooldown(index) : 0;
-        public static bool PerkPress(int index) => perkPress != null && perkPress(index);
-
-        public static void Bind(
-            Func<int> count, Func<int, string> label, Func<int, bool> armed, Func<int, int> cooldown, Func<int, bool> press)
-        {
-            perkCount = count;
-            perkLabel = label;
-            perkArmed = armed;
-            perkCooldown = cooldown;
-            perkPress = press;
-        }
-
-        public static void Unbind()
-        {
-            perkCount = null;
-            perkLabel = null;
-            perkArmed = null;
-            perkCooldown = null;
-            perkPress = null;
-        }
+        public static void Unbind() => SupportFrontSlot.Unbind();
     }
 
     /// <summary>Server: an air-launched ASAT reached its kill altitude for this faction; Support kills the hostile satellite.</summary>
@@ -152,7 +132,7 @@ internal static class SupportFrontState
         opsWithoutFob = false;
         setOpsWithoutFob = null;
         aimPreview = default;
-        Perks.Unbind();
+        SupportFrontSlot.Unbind();
         AirAsat.Unbind();
     }
 }

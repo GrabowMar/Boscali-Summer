@@ -33,6 +33,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
     private ChatterStrip strip;
     private RadioSettings settings;
     private ManualLogSource log;
+    private PortLease<ChatterBus.IHost> chatterLease;
     private readonly float[] lastAired = new float[Labels.Length];
     private readonly List<AudioClip> clips = new List<AudioClip>();
     private readonly List<string> packWords = new List<string>();
@@ -53,10 +54,11 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
     public FlightNets Flight => flight;
     public float Now => Time.time;
 
-    public void Configure(RadioSettings radioSettings, ManualLogSource logger)
+    public void Configure(RadioSettings radioSettings, ManualLogSource logger, PortLease<ChatterBus.IHost> lease = null)
     {
         settings = radioSettings ?? throw new ArgumentNullException(nameof(radioSettings));
         log = logger;
+        chatterLease = lease;
         for (int i = 0; i < lastAired.Length; i++) lastAired[i] = float.NegativeInfinity;
         flight = new FlightNets(this, questions);
         voices = new ChatterVoices(logger, ((IChatterSettings)settings).DataRoot);
@@ -80,13 +82,13 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         Active = allow;
         if (allow)
         {
-            ChatterBus.Bind(this);
+            chatterLease?.Set(this);
             if (voices != null && settings != null && !Application.isBatchMode)
                 voices.Select(((IChatterSettings)settings).VoicePacks, director.Library);
         }
         else
         {
-            ChatterBus.Unbind();
+            chatterLease?.Clear();
             Hush();
             questions.Reset();
             voices?.Deactivate();
@@ -240,7 +242,8 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         hasWaiting = false;
         waiting = default;
         MissionProfile.Changed -= OnProfileChanged;
-        ChatterBus.Unbind();
+        chatterLease?.Clear();
+        chatterLease = null;
         VisorSound.RemoveVoiceProbe(VoiceSounding);
         director.Aired -= OnAired;
         command.Reset();

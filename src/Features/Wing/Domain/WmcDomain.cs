@@ -3,9 +3,20 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Domain;
+
+internal enum MemberDuty : byte { Formation, Engaged, Recovering, Defending, Grounded, Settled }
+
+[Flags]
+internal enum SnapshotFlags : byte { None = 0, FallingBehind = 1, Bingo = 2, Joker = 4, Winchester = 8, Damaged = 16 }
+
+internal struct SnapshotMember
+{
+    public uint Id;
+    public byte Slot, Behaviour, Duty, Fuel, Ammo, Flags, Element, Err10, Phase;
+    public sbyte Closure;
+}
 
 internal static class WmcText
 {

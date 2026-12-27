@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
@@ -25,11 +26,6 @@ public struct WcToHost
 }
 
 internal enum MessageKind : byte { None, Hello, HelloReply, Command, Ack, Snapshot, Event }
-
-internal enum MemberDuty : byte { Formation, Engaged, Recovering, Defending, Grounded, Settled }
-
-[Flags]
-internal enum SnapshotFlags : byte { None = 0, FallingBehind = 1, Bingo = 2, Joker = 4, Winchester = 8, Damaged = 16 }
 
 internal static class WireCodec
 {
@@ -87,13 +83,6 @@ internal struct WcHelloReply
         m = new WcHelloReply { ModVersion = r.String() };
         return WireCodec.Done(r);
     }
-}
-
-internal struct SnapshotMember
-{
-    public uint Id;
-    public byte Slot, Behaviour, Duty, Fuel, Ammo, Flags, Element, Err10, Phase;
-    public sbyte Closure;
 }
 
 internal struct WcSnapshot

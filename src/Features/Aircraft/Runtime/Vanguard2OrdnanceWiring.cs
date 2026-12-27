@@ -56,7 +56,7 @@ internal static class Vanguard2OrdnanceWiring
         ctx.BindPeerDisconnect(WatchtowerNet.OnPeerDisconnected);
     }
 
-    internal static void OnTeardown(ModuleContext ctx)
+    internal static void OnTeardown()
     {
         WatchtowerNet.Reset();
         Watchtower2Service.ClearAllStatic();

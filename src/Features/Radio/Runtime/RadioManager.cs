@@ -39,6 +39,10 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private RadioSettings settings;
     private ManualLogSource log;
+    private PortLease<IRadioRemotePort> remoteLease;
+    private PortLease<IRadioExtendedPort> extendedLease;
+    private IRadioRemotePort remotePort;
+    private IRadioExtendedPort extendedPort;
     private RadioLibrary localLibrary;
     private RadioStation[] stations = Array.Empty<RadioStation>();
     private string libraryPath;
@@ -172,10 +176,18 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         return track == null ? string.Empty : track.Title;
     }
 
-    internal void Configure(RadioSettings radioSettings, ManualLogSource logger)
+    internal void Configure(
+        RadioSettings radioSettings,
+        ManualLogSource logger,
+        PortLease<IRadioRemotePort> remote = null,
+        PortLease<IRadioExtendedPort> extended = null)
     {
         settings = radioSettings ?? throw new ArgumentNullException(nameof(radioSettings));
         log = logger;
+        remoteLease = remote;
+        extendedLease = extended;
+        remotePort = new RadioRemotePortAdapter(this);
+        extendedPort = new RadioExtendedPortAdapter(this);
         libraryPath = ModFolders.UserContent("Music", log);
         receiver = new RadioProgram(this, gameObject, "BoscaliRadio", log);
         deck = new RadioProgram(this, gameObject, "BoscaliDeck", log);
@@ -198,7 +210,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             StopAll();
             if (aftermathStatic != null) { aftermathStatic.Stop(); aftermathStatic.volume = 0f; }
             EndVanillaHold();
-            RadioState.UnbindRemote();
+            UnbindRemote();
             enabled = false;
             return;
         }
@@ -211,22 +223,70 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private void BindRemote()
     {
-        RadioState.BindRemote(
-            () => IsEngaged ? CanChangeTrack : DeckTrackCount > 0,
-            () => IsEngaged ? IsPlaylistStation && !IsPaused : DeckPlaying,
-            () => IsEngaged ? CurrentTrackTitle : DeckCurrentTitle,
-            () => { if (!IsEngaged) DeckTogglePlayback(); else if (IsPlaylistStation) TogglePlayback(); },
-            () => { if (IsEngaged) ChangeTrack(1); else DeckNext(); },
-            () => { if (IsEngaged) ChangeTrack(-1); else DeckPrevious(); },
-            () => HasChannels,
-            () => IsEngaged,
-            () => CurrentChannelName,
-            () => { if (IsEngaged) Stop(); else TogglePlayback(); },
-            SeekStation);
-        RadioState.BindExtended(
-            () => ReceiveMilitary,
-            ToggleMilitary,
-            () => ChannelCount);
+        remoteLease?.Set(remotePort);
+        extendedLease?.Set(extendedPort);
+    }
+
+    private void UnbindRemote()
+    {
+        remoteLease?.Clear();
+        extendedLease?.Clear();
+    }
+
+    private sealed class RadioRemotePortAdapter : IRadioRemotePort
+    {
+        private readonly RadioManager owner;
+
+        public RadioRemotePortAdapter(RadioManager owner) => this.owner = owner;
+
+        public bool DeckAvailable => owner != null && (owner.IsEngaged ? owner.CanChangeTrack : owner.DeckTrackCount > 0);
+        public bool DeckPlaying => owner != null && (owner.IsEngaged ? owner.IsPlaylistStation && !owner.IsPaused : owner.DeckPlaying);
+        public string DeckTitle => owner != null ? (owner.IsEngaged ? owner.CurrentTrackTitle : owner.DeckCurrentTitle) : string.Empty;
+
+        public void DeckTogglePlayback()
+        {
+            if (owner == null) return;
+            if (!owner.IsEngaged) owner.DeckTogglePlayback();
+            else if (owner.IsPlaylistStation) owner.TogglePlayback();
+        }
+
+        public void DeckNext()
+        {
+            if (owner == null) return;
+            if (owner.IsEngaged) owner.ChangeTrack(1);
+            else owner.DeckNext();
+        }
+
+        public void DeckPrevious()
+        {
+            if (owner == null) return;
+            if (owner.IsEngaged) owner.ChangeTrack(-1);
+            else owner.DeckPrevious();
+        }
+
+        public bool ReceiverAvailable => owner != null && owner.HasChannels;
+        public bool ReceiverOn => owner != null && owner.IsEngaged;
+        public string ReceiverStation => owner != null ? owner.CurrentChannelName : string.Empty;
+
+        public void ReceiverToggle()
+        {
+            if (owner == null) return;
+            if (owner.IsEngaged) owner.Stop();
+            else owner.TogglePlayback();
+        }
+
+        public void ReceiverSeek(int direction) { if (owner != null) owner.SeekStation(direction); }
+    }
+
+    private sealed class RadioExtendedPortAdapter : IRadioExtendedPort
+    {
+        private readonly RadioManager owner;
+
+        public RadioExtendedPortAdapter(RadioManager owner) => this.owner = owner;
+
+        public bool MilitaryChatterOn => owner != null && owner.ReceiveMilitary;
+        public void ToggleMilitaryChatter() { if (owner != null) owner.ToggleMilitary(); }
+        public int StationCount => owner != null ? owner.ChannelCount : 0;
     }
 
     public bool ReadScopeGauge(out GaugeSpec gauge)
@@ -276,7 +336,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         nextVanillaSweep = 0f;
         if (!configured || GameManager.IsHeadless || !MissionProfile.AllowsModule("radio"))
         {
-            RadioState.UnbindRemote();
+            UnbindRemote();
             enabled = false;
             return;
         }
@@ -335,9 +395,13 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         log = null;
         if (ReferenceEquals(Active, this))
         {
-            RadioState.UnbindRemote();
+            UnbindRemote();
             Active = null;
         }
+        remoteLease = null;
+        extendedLease = null;
+        remotePort = null;
+        extendedPort = null;
     }
 
     private void OnDisable() { if (aftermathStatic != null) aftermathStatic.Stop(); }

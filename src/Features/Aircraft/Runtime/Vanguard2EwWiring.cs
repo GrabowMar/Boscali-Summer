@@ -31,12 +31,11 @@ internal static class Vanguard2EwWiring
     internal static void RegisterNet(ModuleContext ctx)
     {
         ctx.AddNetMessage<BlackoutCloudMessage>(BlackoutNet.Write, BlackoutNet.Read, onClient: BlackoutNet.Receive);
-        if (ctx.Net != null) ctx.Net.ClientAuthenticated += BlackoutNet.OnClientAuthenticated;
+        ctx.BindPeerAuth(BlackoutNet.OnClientAuthenticated);
     }
 
-    internal static void OnTeardown(ModuleContext ctx)
+    internal static void OnTeardown()
     {
-        if (ctx.Net != null) ctx.Net.ClientAuthenticated -= BlackoutNet.OnClientAuthenticated;
         BaitChuteRegistry.Clear();
         BaitChuteStore.Reset();
         BlackoutStore.Reset();

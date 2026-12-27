@@ -1,16 +1,17 @@
 # Boscali Summer
 
 > Mod for *Nuclear Option* 0.35 on Unity 6.3 (`6000.3.28f1`, `netstandard2.1`, C# 12, BepInEx 5, HarmonyX, Mirage).
-> Ponytail architecture: thin declarative extensions (`BoscaliExtension`), lean Core kernel (`CoreLoop`, LIFO `ModuleContext`, `StateHub`, `NetChannels`, `AirframeKit`), and standalone-verified `AvionicsLib` (131 zero-game-dependency files).
+> Ponytail architecture: declarative extensions (`BoscaliExtension`, 36 composable `ExtensionUnit` slices with `DependsOnUnits`, all 10 modules `<= 119 LOC`), lean Core kernel (`BoscaliMod` 377L, `ModulePatcher`, `CoreShellHost`/`CoreShellConfig`, `CoreLoop`, LIFO `ModuleContext.BindPort`/`BindPortLease`, `StateHub`, `DiagnosticTimeline`, `ExtensionDiagnostics`, `NetChannels`, `AirframeKit`), and standalone-verified `AvionicsLib` (131 zero-game-dependency files).
 
 ## Start here
 
-- [AGENTS.md](AGENTS.md): concise engineering rules, architecture map, reuse symbol map, and guarded invariants
+- [AGENTS.md](AGENTS.md): concise engineering rules, architecture map, reuse symbol map, and guarded invariants (1–19)
+- [GLOSSARY.md](GLOSSARY.md): pure domain vocabulary (no implementation details)
 - [tests/AvionicsLib/README.md](tests/AvionicsLib/README.md): standalone `AvionicsLib` contract, host delegate seams, and reusable tiers
 - [.agents/skills/boscali-summer/SKILL.md](.agents/skills/boscali-summer/SKILL.md): master shortcuts, stale-name translations, recipes, and `nomod` integration
-- [.agents/skills/boscali-extensions-and-synergies/SKILL.md](.agents/skills/boscali-extensions-and-synergies/SKILL.md): flat extension contract, zero-dependency `Core/State` synergies, splitting, and `nomodkit` sync
+- [.agents/skills/boscali-extensions-and-synergies/SKILL.md](.agents/skills/boscali-extensions-and-synergies/SKILL.md): flat extension/unit contract, typed `StateSlot<TPort>` synergies, splitting, and `nomodkit` sync
 - [.agents/skills/avionics-ui/SKILL.md](.agents/skills/avionics-ui/SKILL.md): `AvionicsLib`, Kit v2 FUI, `TacticalMapLayerBase` v2, `MfdPage`, `AvAudioSynth`/`AudioKit`
-- [.agents/skills/boscali-airframes/SKILL.md](.agents/skills/boscali-airframes/SKILL.md): `Features/Aircraft` prefix map, `AirframeKit` v2, 19 shared dispatchers, cockpit/livery kits
+- [.agents/skills/boscali-airframes/SKILL.md](.agents/skills/boscali-airframes/SKILL.md): `Features/Aircraft` prefix map, 7 `ExtensionUnit`s, `AirframeKit` v2, 19 shared dispatchers, cockpit/livery kits
 - [.agents/skills/boscali-multiplayer-and-simhooks/SKILL.md](.agents/skills/boscali-multiplayer-and-simhooks/SKILL.md): host authority, `NetChannels`, `ScheduleJoinReplay`, `nomodkit` tripwires, `SimHooks` locks
 
 ## Shortcut CLI (zero dependencies, `<0.4 s` static queries)
@@ -20,40 +21,45 @@ Run from repo root: `python3 .agents/skills/boscali-summer/scripts/bs.py <cmd>`
 - `map [area]` — Ponytail-style C# symbol map per directory (`all`, `core`, `avionics`, or feature name)
 - `find <query> [--in area]` — ranked search with exact `file:line` handles
 - `refs <symbol> [--in area] [--no-nomodkit]` — word-bounded references across `src/`, `tests/`, and `nomodkit`
-- `modules [module]` — extension dashboard (metadata, flat layers, patches, net, UI, `Core/State` synergy peers)
+- `modules [module]` — extension dashboard (metadata, flat layers, `ExtensionUnit`s, `BindPort`/`BindPortLease`, patches, net, UI, synergy peers)
 - `owner <symbol-or-path>` — owning module, project links, test suites, and `SimHooks` `MonoBehaviour` locks
-- `patches [filter]` — all `[HarmonyPatch]` classes -> targets, shared targets, and registration status
+- `patches [filter]` — all `[HarmonyPatch]` classes (bracket-balanced, 577/577) -> targets, shared targets, and module/`ExtensionUnit` registration status
 - `net [filter]` — Mirage messages, `ProtocolVersion`, `AircraftSystemNet`, disconnect eviction
-- `state [filter]` — `Core/State` hubs, `CoreStateRegistry` status, feature readers/writers
-- `gamerefs [query]` — `GameRefs.cs` members (flags zero-boxing `*Ref`/`*Fn`/`*Getter`)
+- `state [filter]` — `Core/State` hubs (partials grouped), 12 1:1 `*Ports.cs` files, 47/47 `StateSlot<TPort>`s, `BindPort`/`BindPortLease` sites, `CoreStateRegistry` status
+- `gamerefs [query]` — `GameRefs*.cs` members (flags zero-boxing `*Ref`/`*Fn`/`*Getter`)
 - `shaders [query]` — 82 `ShaderIds` fields by C# name or `"_Prop"`
-- `avionics [query]` — 131 `AvionicsLib` files by tier + `AvionicsBootstrap` seams
-- `tests [query|src/path.cs]` — search suites or emit exact `<Compile>` XML line
+- `avionics [query]` — `AvionicsLib` files by tier + `AvionicsBootstrap` seams
+- `tests [query|src/path.cs]` — search suites (89 total) or emit exact `<Compile>` XML line
 - `bsa [prefix-or-query]` — inspect `assets/*.bsa` v1 TOC entries (flags `BSC3` textures)
 - `outline <target> [--no-methods]` — exact `L<start>-L<end>` section/type/method spans for large `.cs` files
-- `config [query]` — `.cfg` keys (`[Section] Key`) cross-checked with `nomodkit` snapshot
+- `config [query]` — `.cfg` keys (`[Section] Key`) cross-checked with `nomodkit` snapshot (`476/476`, 0 drift)
 - `impact [paths...] [--staged]` — affected modules, compile tier, matching suites, and `SimHooks` refs
-- `scaffold <kind> <Name> [--feature F]` — emit Ponytail C# template (`extension`, `patch`, `runner`, `net-msg`, `aircraft-net`, `map-layer`, `mfd-page`, `state-hub`, `domain-test`)
+- `scaffold <kind> <Name> [--feature F]` — emit Ponytail C# template (`extension`, `unit`, `port`, `patch`, `runner`, `net-msg`, `aircraft-net`, `map-layer`, `mfd-page`, `state-hub`, `domain-test`)
+- `health` — static architecture scorecard (module/`BoscaliMod`/`GameRefs`/`MfdStrings` LOC budgets, units, 47/47 `StateSlot` coverage gate, leaks, debug tags, wide `Bind*`; exit 1 on breach)
+- `deps [area]` — Core sub-namespace graph (+ 2-cycles) or intra-feature layer dependency & leak check
+- `trace <PortOrHub>` — end-to-end trace for any `Core/State` hub, `I*Port`, or `*Slot` (decl, slots, providers, consumers)
+- `review [--base main]` — fast pre-PR static diff reviewer against `--base` (exit 1 on findings)
 - `check [--fast | --full | --self-test] [--filter F] [--quiet]` — guards, doc links, skill frontmatters, cross-repo sync, or builds + tests
 
 ## Hierarchical area guides (auto-loaded by directory)
 
-- [src/Core/AGENTS.md](src/Core/AGENTS.md): Core kernel, `AvionicsLib` isolation, `StateHub`, `GameRefs`, `System.Math.*`
-- [src/Features/AGENTS.md](src/Features/AGENTS.md): rules shared by all 10 extensions (flat layers, canonical `BoscaliSummer.Features.<Seg>[.<Layer>]` namespaces, zero `SubSystems`/`LegacySubsystems`)
-- [src/Features/Aircraft/AGENTS.md](src/Features/Aircraft/AGENTS.md): `BoscaliSummer.Features.Airframes` (flat layers, 19 shared dispatchers, `AirframeKit` v2)
-- [src/Features/Cockpit/AGENTS.md](src/Features/Cockpit/AGENTS.md): autopilot, HUD, scope feeds, radial menu, cameras
-- [src/Features/Command/AGENTS.md](src/Features/Command/AGENTS.md): `ClientOnly`, `StrMfdPanel` map-free boundary, `DroneMfdPanel`, map overlays
-- [src/Features/Mission/AGENTS.md](src/Features/Mission/AGENTS.md): scenarios, gamemodes, PMC, Spooktober, ARES, `HellPortalMapLayer`
-- [src/Features/Multiplayer/AGENTS.md](src/Features/Multiplayer/AGENTS.md): `SessionNet`, `CommsNet`, `CommsMapLayer`, `CompatService`
-- [src/Features/Radio/AGENTS.md](src/Features/Radio/AGENTS.md): `ClientOnly`, smallest canonical reference extension, `ChatterVoices`
-- [src/Features/Support/AGENTS.md](src/Features/Support/AGENTS.md): independent of Wing, 4 OPS families, `OpsMapLayer`, `WarState.UnbindOps`
-- [src/Features/Theater/AGENTS.md](src/Features/Theater/AGENTS.md): flat `War` spine, `WarFrontMapLayer`, `TrenchMapOverlay`, `UrbanSiegeMapLayer`, `FactionSideMap`
-- [src/Features/Wing/AGENTS.md](src/Features/Wing/AGENTS.md): wing AI, squad, progression, unit control, `Authorizations`
-- [src/Features/World/AGENTS.md](src/Features/World/AGENTS.md): custom maps, ocean, clouds, weather, sea structures
+- [src/Core/AGENTS.md](src/Core/AGENTS.md): Core kernel, `ModulePatcher`, `CoreShellHost`/`CoreShellConfig`, `DiagnosticTimeline`, `MfdStrings*.cs`, `AvionicsLib`, `StateHub` ports, `GameRefs*.cs`
+- [src/Features/AGENTS.md](src/Features/AGENTS.md): rules shared by all 10 extensions (flat layers, 0 `Domain -> Higher` leaks, `ExtensionUnit`/`DependsOnUnits`, `BindPort`/`BindPortLease`)
+- [src/Features/Aircraft/AGENTS.md](src/Features/Aircraft/AGENTS.md): `BoscaliSummer.Features.Airframes` (32 LOC manifest + 7 `ExtensionUnit`s, 19 shared dispatchers, `AirframeKit` v2)
+- [src/Features/Cockpit/AGENTS.md](src/Features/Cockpit/AGENTS.md): 22 LOC manifest + 6 `ExtensionUnit`s (autopilot, HUD, scope feeds, radial menu, cameras)
+- [src/Features/Command/AGENTS.md](src/Features/Command/AGENTS.md): 31 LOC manifest + 3 `ExtensionUnit`s (`ClientOnly`, `StrMfdPanel` map-free boundary, `DroneMfdPanel`, map overlays)
+- [src/Features/Mission/AGENTS.md](src/Features/Mission/AGENTS.md): 21 LOC manifest + 5 `ExtensionUnit`s (scenarios, gamemodes, PMC, Spooktober, ARES)
+- [src/Features/Multiplayer/AGENTS.md](src/Features/Multiplayer/AGENTS.md): 19 LOC manifest + 3 `ExtensionUnit`s (`SessionNet`, `CommsNet`, `CommsMapLayer`, `CompatService`)
+- [src/Features/Radio/AGENTS.md](src/Features/Radio/AGENTS.md): `ClientOnly`, 59 LOC canonical reference extension, `ChatterVoices`, `BindPortLease` radio ports
+- [src/Features/Support/AGENTS.md](src/Features/Support/AGENTS.md): 119 LOC, independent of Wing/Theater, `IWarOpsPort`, 4 OPS families, `OpsMapLayer`
+- [src/Features/Theater/AGENTS.md](src/Features/Theater/AGENTS.md): 22 LOC manifest + 6 `ExtensionUnit`s, `WarState` ports, `WarFrontMapLayer`, `TrenchMapOverlay`, `UrbanSiegeMapLayer`
+- [src/Features/Wing/AGENTS.md](src/Features/Wing/AGENTS.md): 19 LOC manifest + 3 `ExtensionUnit`s (wing AI, squad, progression, unit control, `Authorizations`, 0 `Domain` leaks)
+- [src/Features/World/AGENTS.md](src/Features/World/AGENTS.md): 19 LOC manifest + 3 `ExtensionUnit`s (custom maps, ocean, clouds, weather, sea structures)
 
 ## Fast offline verification
 
 ```bash
+python3 -B .agents/skills/boscali-summer/scripts/bs.py health
 python3 -B .agents/skills/boscali-summer/scripts/bs.py check --self-test
 dotnet build tests/AvionicsLib/AvionicsLib.csproj -c Release -nologo --no-restore -warnaserror
 dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release --no-restore -- --quiet --filter <Suite>
