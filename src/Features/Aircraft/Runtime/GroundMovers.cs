@@ -127,7 +127,7 @@ internal sealed class GroundMissileBox : MonoBehaviour
     private void FixedUpdate()
     {
         if (turret == null || launcher == null || gun == null) return;
-        // The machines of the other players know neither the target nor the choice, but see a missile leave.
+        // The machines of the other players do not know the choice and may not know the target, but see a missile leave.
         int ammo = launcher.ammo;
         if (ammo < loaded) fired = Time.time;
         loaded = ammo;

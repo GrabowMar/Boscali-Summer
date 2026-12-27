@@ -272,8 +272,8 @@ internal sealed class GroundSilo : MonoBehaviour
         right.localRotation = Quaternion.Euler(0f, 0f, -turn);
     }
 
-    // Whether the doors have to be open. The machines of the other players know neither the target nor the choice: there they
-    // are open at once when a missile leaves. A player's cells are held until the doors are out of their way.
+    // Whether the doors have to be open. The machines of the other players do not know the choice and may not know the target:
+    // there they are open at the latest when a missile leaves. A player's cells are held until the doors are out of their way.
     private bool Wanted(out bool fired)
     {
         loaded ??= new int[launchers.Count];
