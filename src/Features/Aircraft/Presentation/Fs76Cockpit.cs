@@ -32,7 +32,7 @@ internal static class Fs76Cockpit
         SeatPilot(aircraft, nose, nodes, eye);
         // The Ifrit draws its wide page in the top left three quarters of the picture. It keeps its shape on the glass.
         RenderTexture page = cockpit.tacScreenUIPrefab.GetComponent<TacScreen>().renderTexture;
-        float wide = Mathf.Min(.300f, .206f * page.width / page.height);
+        float wide = Mathf.Min(.290f, .206f * page.width / page.height);
         MeshRenderer screen = Pane(nodes["Tacscreen"], wide, wide * page.height / page.width, new Rect(0f, .25f, .75f, .75f));
         screen.sharedMaterial = cockpit.tacScreenRender.sharedMaterial;
         cockpit.tacScreenRender = screen;
@@ -45,8 +45,8 @@ internal static class Fs76Cockpit
         Lamps(aircraft, nodes);
         Lid(aircraft, nose, nodes);
         cockpit.gameObject.AddComponent<Fs76Readouts>().Bind(aircraft, flight,
-            Text(nodes["Display_L"], 105f, 121f, 12f, TextAlignmentOptions.Left),
-            Text(nodes["Display_R"], 105f, 121f, 12f, TextAlignmentOptions.Left),
+            Text(nodes["Display_L"], 120f, 121f, 12f, TextAlignmentOptions.Left),
+            Text(nodes["Display_R"], 120f, 121f, 12f, TextAlignmentOptions.Left),
             Text(nodes["Display_S"], 82f, 62f, 12f, TextAlignmentOptions.Center));
         Flood(aircraft, cockpit, nose, nodes, inside);
         SplitViews(aircraft, nodes, inside);
