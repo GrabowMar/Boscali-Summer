@@ -274,7 +274,15 @@ internal static class GroundArt
         return any;
     }
 
+    // The donor's belt material; a wheeled donor has none, so the stock battle tank lends its.
     private static Material DonorTrack(GroundVehicle vehicle)
+    {
+        Material own = Belt(vehicle);
+        if (own != null || !Encyclopedia.Lookup.TryGetValue("MBT", out UnitDefinition tank) || tank == null || tank.unitPrefab == null) return own;
+        return Belt(tank.unitPrefab.GetComponent<GroundVehicle>());
+    }
+
+    private static Material Belt(GroundVehicle vehicle)
     {
         if (vehicle == null || GameRefs.GroundPathingRefs.GroundVehicleTracksRef == null) return null;
         Renderer tracks = GameRefs.GroundPathingRefs.GroundVehicleTracksRef(vehicle);

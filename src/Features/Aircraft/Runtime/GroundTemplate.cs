@@ -26,6 +26,9 @@ internal static class GroundTemplates
         new GroundLdc8(),
         new GroundKolos(),
         new GroundDlv2(),
+        new GroundTk79(),
+        new GroundBv72(),
+        new GroundKr375(),
     };
 
     private static GameObject holder;
@@ -64,6 +67,7 @@ internal static class GroundTemplates
         }
         GroundArt.Release();
         GroundBinding.Release();
+        GroundArms.Release();
     }
 }
 
@@ -149,6 +153,15 @@ internal abstract class GroundTemplate
         OnReset();
     }
 
+    // Whose type, role, icons and capture strength it has: the donor's, unless the spec names a closer relative.
+    private VehicleDefinition Kind(VehicleDefinition donor)
+    {
+        if (Spec.KindKey == null) return donor;
+        if (Encyclopedia.Lookup.TryGetValue(Spec.KindKey, out UnitDefinition found) && found is VehicleDefinition kind) return kind;
+        ModLog.WarnOnce("ground.kind." + Spec.JsonKey, "stock vehicle " + Spec.KindKey + " not found; " + Spec.UnitName + " counts as its donor");
+        return donor;
+    }
+
     private VehicleDefinition Build(Encyclopedia encyclopedia, VehicleDefinition donor, Transform holder)
     {
         GameObject prefab = Object.Instantiate(donor.unitPrefab, holder, false);
@@ -162,7 +175,7 @@ internal abstract class GroundTemplate
                 throw new InvalidOperationException(Spec.DonorKey + " is not a networked GroundVehicle");
             identity.PrefabHash = Spec.PrefabHash;
 
-            def = Object.Instantiate(donor);
+            def = Object.Instantiate(Kind(donor));
             def.name = Spec.JsonKey;
             def.jsonKey = Spec.JsonKey;
             def.WorkshopTag = Spec.JsonKey;
@@ -196,6 +209,7 @@ internal abstract class GroundTemplate
             }
             GroundBinding.SetDrive(vehicle, Spec.RoadKph, Spec.OffroadKph, Spec.Acceleration);
             GroundBinding.SetSuspension(vehicle, GroundSuspension.Size(ride, def.mass));
+            GroundArms.SetArmor(build, Spec.ArmorKey);
 
             Configure(build);
             if (build.HasArt)

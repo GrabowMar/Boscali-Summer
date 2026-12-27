@@ -15,19 +15,19 @@ internal static class GroundDomainTests
     {
         TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, MW-9 Zubr & QP-4 Karakurt Gaits)");
 
-        TestRunner.Run("GroundSpecs: 8 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
+        TestRunner.Run("GroundSpecs: 11 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
         {
             TestRunner.AssertEqual("ground", GroundSpecs.Subsystem, "One Aircraft subsystem gates every ground vehicle");
             string[] order =
             {
                 "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_MW9Zubr", "BS_QP4Karakurt",
-                "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik"
+                "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik", "BS_TK79Sirocco", "BS_BV72Jackal", "BS_KR375Barge"
             };
             string[] donors =
             {
-                "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L"
+                "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV"
             };
-            TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Eight templates registered");
+            TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Every template registered");
 
             var hashes = new HashSet<int>();
             for (int i = 0; i < order.Length; i++)
@@ -97,7 +97,7 @@ internal static class GroundDomainTests
             // Shared by whole classes, on our own vehicles and on the game's.
             (string key, string art)[] shared =
             {
-                ("BS_RK6Lasica", "CockpitsIfv"), ("AFV8_IFV", "CockpitsIfv"), ("6x6_1_IFV", "CockpitsIfv"), ("AFV8_SAM", "CockpitsIfv"),
+                ("BS_RK6Lasica", "CockpitsIfv"), ("BS_BV72Jackal", "CockpitsIfv"), ("AFV8_IFV", "CockpitsIfv"), ("6x6_1_IFV", "CockpitsIfv"), ("AFV8_SAM", "CockpitsIfv"),
                 ("BS_MW9Zubr", "CockpitsMech"), ("BS_KolosCruiser", "CockpitsBridge"), ("BS_QP4Karakurt", "CockpitsRemote"), ("UGV1_SAM", "CockpitsRemote"),
                 ("MBT", "CockpitsTank"), ("AFV8_APC", "CockpitsApc"), ("6x6_1_APC", "CockpitsApc"),
             };
@@ -110,7 +110,7 @@ internal static class GroundDomainTests
 
             // Trucks and cars have their own, as large as the cab it is.
             var cabs = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string key in new[] { "HLT-R", "Truck2-R", "BS_LDC8Roj", "BS_DLV2Sokolnik", "LCV45" })
+            foreach (string key in new[] { "HLT-R", "Truck2-R", "BS_LDC8Roj", "BS_DLV2Sokolnik", "BS_TK79Sirocco", "BS_KR375Barge", "LCV45" })
             {
                 TestRunner.Assert(GroundCockpits.TryGet(key, out GroundCockpit cockpit, out _), key + " has a cab");
                 TestRunner.Assert(cabs.Add(cockpit.Model) && cockpit.Ride == UnitCockpitRide.Driver, key + " has a cab of its own with a driver in it");
@@ -120,7 +120,56 @@ internal static class GroundDomainTests
             TestRunner.Assert(!GroundCockpits.TryGet("SAMTrailer1", out _, out _) && !GroundCockpits.TryGet(null, out _, out _), "a trailer has nobody inside");
         });
 
-        TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across all 8 ground vehicles", () =>
+        TestRunner.Run("GroundGuns: each fires as fast, as far and as flat as its calibre, and the AI knows what it is for", () =>
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (GroundSpec spec in GroundSpecs.All)
+            {
+                GroundGun gun = spec.Gun;
+                if (gun == null) continue;
+                TestRunner.Assert(keys.Add(gun.Key) && gun.Key.StartsWith("WI_BS_", StringComparison.Ordinal), spec.JsonKey + " has a weapon info of its own");
+                TestRunner.AssertNear(60f, gun.IntervalS * gun.RateRpm, 1e-3f, gun.Key + " interval follows its rate");
+                TestRunner.Assert(gun.Rounds > 0 && gun.RateRpm > 0f && gun.VelocityMs > 500f && gun.Pierce > gun.Blast, gun.Key + " is a gun");
+                TestRunner.Assert(gun.LifeS * gun.VelocityMs > gun.RangeM, gun.Key + " rounds live long enough to reach its range");
+                TestRunner.Assert(gun.SpreadMs / gun.VelocityMs * gun.RangeM < 10f, gun.Key + " spread at full range stays within the size of an aircraft");
+                // Unit control fires a fast short-ranged gun by itself once it is this good against missiles; these are the player's.
+                TestRunner.Assert(gun.IntervalS > 0.1f || gun.AntiMissile < 0.35f, gun.Key + " waits for the player's trigger");
+            }
+            TestRunner.AssertEqual(2, keys.Count, "TK-79 and KR-375 carry another calibre than their donor");
+            TestRunner.Assert(GroundGuns.Tk79Hmg.Pierce < GroundGuns.Kr375Twin23.Pierce && GroundGuns.Tk79Hmg.Blast < GroundGuns.Kr375Twin23.Blast, "23 mm hits harder than 14.5 mm");
+            // The mod's air defence maps count a gun from 0.55 against aircraft.
+            TestRunner.Assert(GroundGuns.Kr375Twin23.AntiAir >= 0.55f && GroundGuns.Tk79Hmg.AntiAir < 0.55f, "the Barge is an anti-aircraft gun, the Sirocco is not");
+        });
+
+        TestRunner.Run("GroundGunSector: a gun stops short of its own cab, is led up to it, and is free elsewhere", () =>
+        {
+            GroundGunSector[] cab = GroundSpecs.Kr375.GunStops;
+            TestRunner.AssertNear(-8f, GroundGunSector.Limit(90f, -8f, null), 1e-5f, "no sectors, no stop");
+            for (float traverse = -28f; traverse <= 28f; traverse += 2f)
+                TestRunner.AssertNear(13f, GroundGunSector.Limit(traverse, -8f, cab), 1e-3f, $"over the cab at {traverse} deg");
+            TestRunner.AssertNear(0f, GroundGunSector.Limit(180f, 0f, cab), 1e-5f, "sides up: level astern");
+            TestRunner.AssertNear(-8f, GroundGunSector.Limit(180f, -8f, cab), 1e-5f, "sides down: eight degrees below level astern");
+            TestRunner.AssertNear(GroundGunSector.Limit(-20f, -8f, cab), GroundGunSector.Limit(340f, -8f, cab), 1e-4f, "340 degrees is 20 to the left");
+            foreach (GroundSpec spec in GroundSpecs.All)
+            {
+                if (spec.GunStops == null) continue;
+                foreach (GroundGunSector sector in spec.GunStops)
+                    for (float free = -8f; free <= 0f; free += 4f)
+                    {
+                        TestRunner.Assert(GroundGunSector.Limit(sector.CentreDeg, free, spec.GunStops) >= sector.MinElevationDeg - 1e-3f, spec.JsonKey + " keeps clear of its own body");
+                        TestRunner.AssertNear(GroundGunSector.Limit(sector.CentreDeg + 31f, free, spec.GunStops), GroundGunSector.Limit(sector.CentreDeg - 31f, free, spec.GunStops), 1e-3f,
+                            spec.JsonKey + " stops the same on both sides");
+                    }
+                // The stop never jumps: a turret that traverses at 95 deg/s would drag its barrel through the cab.
+                for (float traverse = -180f; traverse < 180f; traverse += 0.5f)
+                {
+                    float step = Math.Abs(GroundGunSector.Limit(traverse + 0.5f, -8f, spec.GunStops) - GroundGunSector.Limit(traverse, -8f, spec.GunStops));
+                    TestRunner.Assert(step <= 1f, $"{spec.JsonKey} stop moves by {step:0.##} deg within half a degree at {traverse}");
+                }
+            }
+        });
+
+        TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across every ground vehicle", () =>
         {
             TestRunner.AssertNear(0.1962f, GroundSuspension.Sag, 1e-3f, "stock sag g/50");
             GroundSuspension afv8 = GroundSuspension.Size(1.6f, 30000f);

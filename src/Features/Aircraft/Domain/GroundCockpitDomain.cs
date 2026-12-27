@@ -79,6 +79,8 @@ internal static class GroundCockpits
     public static readonly GroundCockpit MsvCab = Cab("CpMsvCab");
     public static readonly GroundCockpit Ldc8Cab = Cab("Ldc8Cab");
     public static readonly GroundCockpit Dlv2Cab = Cab("Dlv2Cab");
+    public static readonly GroundCockpit Tk79Cab = Cab("Tk79Cab");
+    public static readonly GroundCockpit Kr375Cab = Cab("Kr375Cab");
 
     public static readonly GroundSeat HltSeat = GroundSeat.InCab(-0.60f, 1.245f, 3.70f);
     public static readonly GroundSeat MsvSeat = GroundSeat.InCab(-0.58f, 1.107f, 2.76f);

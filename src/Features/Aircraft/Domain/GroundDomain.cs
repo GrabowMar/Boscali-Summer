@@ -11,6 +11,8 @@ internal sealed class GroundSpec
     public string Id;            // vehicles/<Id> folder
     public string JsonKey;       // encyclopedia key and prefab name; never rename once shipped
     public string DonorKey;      // stock VehicleDefinition whose prefab and definition are cloned
+    public string KindKey;       // stock vehicle it counts as (type, role, icons, capture strength); null: the donor
+    public string ArmorKey;      // stock vehicle whose hull armour it wears; null keeps the donor's
     public string UnitName;
     public string Code;
     public string Description;
@@ -25,6 +27,8 @@ internal sealed class GroundSpec
     public string Model;         // BSMP logical name; missing => the template keeps the donor's visuals
     public GroundCockpit Cockpit; // the interior its crew sits in under unit control; null has none
     public GroundSeat Seat = GroundSeat.At(GroundCockpits.EyeNode);
+    public GroundGun Gun;        // its main gun where the donor's is another calibre; null keeps the donor's
+    public GroundGunSector[] GunStops; // where its own body stands in the gun's way; null: nowhere
     public int PrefabHash;
 
     // Bounding radius (metres) for Unit.maxRadius when the vehicle replaces the donor's dimensions.
@@ -137,8 +141,47 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.Dlv2", Model = "BoscaliSummer.Ground.Dlv2.model", PrefabHash = 0x42534737, // 'BSG7'
     };
 
-    // Registration order = network index order, identical on host and clients.
-    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2 };
+    // The militias' three. Their blueprints name other donors; all three stand on the AFV8 instead, whose parts are known, and
+    // take their kind and their armour from the stock vehicle they are closest to.
+    public static readonly GroundSpec Tk79 = new GroundSpec
+    {
+        Id = "tk79", JsonKey = "BS_TK79Sirocco", DonorKey = "AFV8_IFV", KindKey = "LCV45", ArmorKey = "LCV45",
+        UnitName = "TK-79 Sirocco", Code = "TK-79",
+        Description = "Plated 4x4 pickup with a 14.5 mm machine gun behind a shield on its bed. Fast and cheap, a danger to " +
+            "trucks, helicopters and drones, and no match for anything with armour.",
+        LengthM = 5.4f, WidthM = 2.02f, HeightM = 2.66f, MassKg = 3550f, Value = 0.85f, ArmorTier = 1f,
+        RoadKph = 115f, OffroadKph = 78f, Acceleration = 1.65f, RideHeightM = 0.9f,
+        Cockpit = GroundCockpits.Tk79Cab, Gun = GroundGuns.Tk79Hmg,
+        GunStops = new[] { new GroundGunSector(0f, 42f, -5f) }, // the cab
+        ArtPrefix = "BoscaliSummer.Ground.Tk79", Model = "BoscaliSummer.Ground.Tk79.model", PrefabHash = 0x42534741, // 'BSGA'
+    };
+
+    public static readonly GroundSpec Bv72 = new GroundSpec
+    {
+        Id = "bv72", JsonKey = "BS_BV72Jackal", DonorKey = "AFV8_IFV", UnitName = "BV-72 Jackal", Code = "BV-72",
+        Description = "Low tracked infantry fighting vehicle in slat armour. Its 30 mm gun elevates to 72 degrees, high enough " +
+            "for rooftops and helicopters, and a two-cell guided missile box rises out of the turret roof.",
+        LengthM = 7.35f, WidthM = 3.52f, HeightM = 2.56f, MassKg = 15500f, Value = 2.2f, ArmorTier = 2f,
+        RoadKph = 68f, OffroadKph = 48f, Acceleration = 1f, RideHeightM = 1.15f,
+        Cockpit = GroundCockpits.Ifv,
+        ArtPrefix = "BoscaliSummer.Ground.Bv72", Model = "BoscaliSummer.Ground.Bv72.model", PrefabHash = 0x42534743, // 'BSGC'
+    };
+
+    public static readonly GroundSpec Kr375 = new GroundSpec
+    {
+        Id = "kr375", JsonKey = "BS_KR375Barge", DonorKey = "AFV8_IFV", KindKey = "SPAAG1", ArmorKey = "Truck2-L",
+        UnitName = "KR-375 Barge", Code = "KR-375",
+        Description = "6x6 truck with twin 23 mm guns and two anti-aircraft missiles on its bed. It fires on the move, but not over " +
+            "its own cab, and below the horizon only once it has stopped and dropped its sides.",
+        LengthM = 7.5f, WidthM = 2.54f, HeightM = 3.26f, MassKg = 11900f, Value = 1.7f, ArmorTier = 1.5f,
+        RoadKph = 82f, OffroadKph = 52f, Acceleration = 1.05f, RideHeightM = 1.2f,
+        Cockpit = GroundCockpits.Kr375Cab, Gun = GroundGuns.Kr375Twin23,
+        GunStops = new[] { new GroundGunSector(0f, 28f, 13f), new GroundGunSector(0f, 38f, 0f) }, // the cab, the bed's headboard
+        ArtPrefix = "BoscaliSummer.Ground.Kr375", Model = "BoscaliSummer.Ground.Kr375.model", PrefabHash = 0x42534744, // 'BSGD'
+    };
+
+    // Registration order = network index order, identical on host and clients: new vehicles go to the end.
+    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2, Tk79, Bv72, Kr375 };
 }
 
 // Stock GroundVehicleJob suspension: one ray from the unit root along its down axis finds radarAlt (root height above
