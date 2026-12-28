@@ -18,6 +18,7 @@ namespace BoscaliSummer.Core.Game
             ["skylark"] = "aircraft",
             ["sv78"] = "aircraft",
             ["rh68"] = "aircraft",
+            ["km24"] = "aircraft",
             ["kr37"] = "aircraft",
             ["hx42"] = "aircraft",
             ["cb43"] = "aircraft",
