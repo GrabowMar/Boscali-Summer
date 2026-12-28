@@ -118,7 +118,7 @@ internal static class SkySystemTests
         {
             Same(new Vector3(-0.6185f, 0.5370f, 0.5736f), SavraPlace.Of("heartland").Up, "Heartland, 35 N 139 E");
             Same(new Vector3(0f, 0f, 0f) + SavraPlace.Of("heartland").Up, SavraPlace.Of("someone's map").Up, "a map the lore does not know");
-            foreach (string id in new[] { "heartland", "ignus", "marisol", "ashkara", "hollin", "hvitsund", "kaizen", "tassara", "suhul" })
+            foreach (string id in new[] { "heartland", "ignus", "marisol", "ashkara", "hollin", "hvitsund", "kaizen", "tassara", "suhul", "kairun", "clausenine" })
             {
                 SavraPlace at = SavraPlace.Of(id);
                 TestRunner.Assert(at.Shrink == 1f == (at.OpenSea == 0f) && at.OpenSea / at.Shrink < 100f, id + ": open sea only round maps that end in it");

@@ -165,6 +165,8 @@ internal readonly struct SavraPlace
         "kaizen" => new SavraPlace(0f, 156.03f, 290f, 5f),
         "tassara" => new SavraPlace(-21f, 22.44f, 0f, 1f),
         "suhul" => new SavraPlace(-23.95f, 31.35f, 250f, 3.5f),
+        "kairun" => new SavraPlace(41.37f, 131.52f, 300f, 4f),
+        "clausenine" => new SavraPlace(12f, 70f, 240f, 4f),     // the lore has no point for her: open sea on her way from Varunda to Marisol
         _ => new SavraPlace(35f, 139.04f, 300f, 5f),
     };
 

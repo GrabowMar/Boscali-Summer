@@ -4,6 +4,7 @@ using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
@@ -228,7 +229,7 @@ internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEff
         LevelInfo level = LevelInfo.i;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Camera camera = cameras != null ? cameras.mainCamera : null;
-        if (!settings.Enabled.Value || !MissionProfile.AllowsModule("weather") || level == null || camera == null ||
+        if (!settings.Enabled.Value || WeatherState.Airless || !MissionProfile.AllowsModule("weather") || level == null || camera == null ||
             GameManager.gameState == GameState.Encyclopedia)
         {
             ReleaseFx();

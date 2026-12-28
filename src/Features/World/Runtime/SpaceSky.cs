@@ -42,7 +42,8 @@ internal sealed class SpaceSky : MonoBehaviour
     {
         if (level.ocean != null) nothing.Hide(level.ocean.transform, null);
         if (level.waterPlane != null) nothing.Hide(level.waterPlane.transform, null);
-        if (level.cloudLayer != null) nothing.Hide(level.cloudLayer.transform, null);
+        // The whole layer: the game switches it on in place of its volumetric clouds, after the first look round, and then lights the scene anew.
+        if (level.cloudLayer != null && level.cloudLayer.gameObject.activeSelf) level.cloudLayer.gameObject.SetActive(false);
         if (level.sunObject.activeSelf) level.sunObject.SetActive(false);       // the sky has its own, behind Savra and the ring
         level.sun.transform.rotation = Quaternion.LookRotation(-SkySystem.Above(kind, level.timeOfDay).Sun, Vector3.up);
         level.sun.color = Color.white;
