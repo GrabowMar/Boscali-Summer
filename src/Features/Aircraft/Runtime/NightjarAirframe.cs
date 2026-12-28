@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
@@ -22,17 +23,29 @@ internal static class NightjarTemplate
     private static NetworkManagerNuclearOption registeredManager;
     private static Sprite mapIcon;
     private static bool building;
+    private static bool refused; // the pack does not fit this code; said once, it will not change while the game runs
 
     internal static void Register(Encyclopedia encyclopedia)
     {
         if (building || encyclopedia == null || encyclopedia.IndexLookup == null || Encyclopedia.Lookup == null ||
             Encyclopedia.WeaponLookup == null || Encyclopedia.Lookup.ContainsKey(Key)) return;
         if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition ifrit)) return;
+        if (Definition == null && refused) return;
         building = true;
         try
         {
             catalogue = encyclopedia;
-            if (Definition == null) Build(ifrit);
+            if (Definition == null)
+            {
+                string problem = NightjarVisuals.PackProblem();
+                if (problem.Length > 0)
+                {
+                    refused = true;
+                    Debug.LogWarning("[Nightjar] Not registered: " + problem);
+                    return;
+                }
+                Build(ifrit);
+            }
             AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
             encyclopedia.aircraftAndVehiclesCache = null;
             NightjarBooster.Register(encyclopedia);
@@ -57,7 +70,7 @@ internal static class NightjarTemplate
         Definition.code = "XF-72";
         Definition.unitName = "XF-72 Nightjar";
         Definition.bogeyName = "High-altitude fighter";
-        Definition.description = "A 2080 experimental stratospheric interceptor. Twin air-breathing engines carry a ceramic-skinned chine delta to the edge of the atmosphere. Fit the optional rocket pack for a short exoatmospheric sortie, then return to a conventional runway.";
+        Definition.description = "A 2070 experimental stratospheric interceptor. Twin air-breathing engines carry a ceramic-skinned chine delta to the edge of the atmosphere. Fit the optional rocket pack for a short exoatmospheric sortie, then return to a conventional runway.";
         Definition.value = 158f;
         Definition.maxEditorHeight = 120000f;
         mapIcon = AssetStore.Sprite("BoscaliSummer.Nightjar.MapIcon", 100f, 256 * 1024);
@@ -65,6 +78,7 @@ internal static class NightjarTemplate
         ConfigureFlight(aircraft, donor);
         Bounds exterior = NightjarVisuals.Install(aircraft);
         NightjarCockpit.Install(aircraft);
+        NightjarLiverySwapper.Install(aircraft, aircraft.GetComponent<NightjarVisualAssets>());
         Definition.length = exterior.size.z;
         Definition.width = exterior.size.x;
         Definition.height = exterior.max.y - Mathf.Min(exterior.min.y, -Definition.spawnOffset.y);
@@ -107,8 +121,8 @@ internal static class NightjarTemplate
         // Airfoil IDs are allocated by the native jobs system on the original airfoil instances.
         parameters.airfoils = donor.aircraftParameters.airfoils;
         parameters.maxSpeed = UnboostedTopSpeed;
-        parameters.liveries = new List<AircraftParameters.Livery> { new AircraftParameters.Livery {
-            name = "Midnight ceramic", assetReference = donor.aircraftParameters.liveries[0].assetReference } };
+        parameters.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters,
+            (NightjarSkins.LiveryNames[0], FactionCatalog.Bdf), (NightjarSkins.LiveryNames[1], FactionCatalog.Pala));
         Definition.aircraftInfo.maxSpeed = UnboostedTopSpeed * 3.6f;
 
         // Ifrit has two native Turbojets. Their altitude curves multiply available thrust while maxSpeed

@@ -9,21 +9,21 @@ internal static class NightjarGlass
         "BS_Nightjar", "XF-72", "NIGHTJAR", 0x7FE3C4, Outline(),
         new[]
         {
-            "BUS|28 VOLT, CRYOGENIC",
-            "CONTROLS|CHINES, THRUST VECTOR",
+            "BUS|28 VOLT, TWO GENERATORS",
+            "CONTROLS|ELEVONS, ALL-MOVING FINS",
             "ENGINES|TWO TURBOFANS",
             "APOGEE PACK|LATCH AND FEED",
             "SKIN|HEAT AND CAMOUFLAGE",
-            "BAYS|FOUR DOORS",
+            "BAYS|FOUR, EIGHT DOORS",
             "EYES|NOSE AND HULL CAMERAS",
             "AIRFRAME|STRAIN GAUGES",
         },
         new[]
         {
             new CockpitGlassScreen("MainDisplay", 23.2f, 13.2f, 57f),
-            new CockpitGlassScreen("MainFlightDisplay", 10f, 10.7f, 58f),
-            new CockpitGlassScreen("PortDisplay", 10f, 7.1f, 60f, "PRF", "FLT"),
-            new CockpitGlassScreen("StarboardDisplay", 10f, 10.7f, 58f, "APG", "SYS", "STO"),
+            new CockpitGlassScreen("MainFlightDisplay", 10.3f, 10.3f, 58f),
+            new CockpitGlassScreen("PortDisplay", 10.4f, 6.6f, 60f, "PRF", "FLT"),
+            new CockpitGlassScreen("StarboardDisplay", 10.3f, 10.3f, 58f, "APG", "SYS", "STO"),
         },
         () => new GlassPage[] { new NightjarProfilePage(), new NightjarApogeePage() });
 

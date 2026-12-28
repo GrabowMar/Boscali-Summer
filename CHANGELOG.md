@@ -104,6 +104,13 @@
 
 - **KM-24 Kaiman** — a heavy assault helicopter in BDF and PALA colours, for players only for now. The gunner sits low in the nose behind a four-barrel 12.7 mm gun, the pilot above and behind, and eight soldiers ride in the bay and jump from split doors on both sides. Four pylons and four wingtip rails take rockets, missiles and tanks; the stub wings carry a quarter of the weight at speed. The tail rotor holds the nose straight: shoot it off and she spins.
 
+### XF-72 Nightjar
+
+- **Two skins:** BDF in light greys, PALA in charcoal with a red band. The hexagons are still those of its camouflage, tile for tile, now also on the flanks and the belly.
+- **Rebuilt outside:** cast undercarriage legs with torque links and spoked wheels, smooth pressure windows, exhausts with real lips, petals and heat colours, rocket chambers in the Apogee pack.
+- **Lamps:** the lights on the nose leg shine, and two red beacons blink on spine and belly; they go dark with the camouflage on.
+- **Cockpit:** no more daylight through the roof and round the windows.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.
