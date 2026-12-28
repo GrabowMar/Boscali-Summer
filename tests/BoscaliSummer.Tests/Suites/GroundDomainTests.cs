@@ -701,7 +701,7 @@ internal static class GroundDomainTests
 
             Dictionary<string, (string Parent, float X, float Y, float Z)> mw9Nodes = ReadBsmpNodes(
                 index.ReadBytes(GroundSpecs.Mw9.Model, 32 * 1024 * 1024), out int mw9DrawnTris);
-            TestRunner.Assert(mw9DrawnTris >= 9500 && mw9DrawnTris <= 11800, $"MW-9 BSMP drawn tris {mw9DrawnTris} in budget");
+            TestRunner.Assert(mw9DrawnTris >= 9500 && mw9DrawnTris <= 15000, $"MW-9 BSMP drawn tris {mw9DrawnTris} in budget");
             string[] mw9Required =
             {
                 "mw9", "pelvis", "turret", "gun", "muzzle_0", "muzzle_1", "muzzle_2", "muzzle_3",
@@ -719,7 +719,7 @@ internal static class GroundDomainTests
 
             Dictionary<string, (string Parent, float X, float Y, float Z)> qp4Nodes = ReadBsmpNodes(
                 index.ReadBytes(GroundSpecs.Qp4.Model, 32 * 1024 * 1024), out int qp4DrawnTris);
-            TestRunner.Assert(qp4DrawnTris >= 10500 && qp4DrawnTris <= 13500, $"QP-4 BSMP drawn tris {qp4DrawnTris} in budget");
+            TestRunner.Assert(qp4DrawnTris >= 10500 && qp4DrawnTris <= 15000, $"QP-4 BSMP drawn tris {qp4DrawnTris} in budget");
             string[] qp4Required =
             {
                 "qp4", "pelvis", "turret", "gun", "muzzle_0", "muzzle_1",
@@ -744,10 +744,69 @@ internal static class GroundDomainTests
             TestRunner.Assert(qp4Nodes["piston_tibia_FR_rod"].Y > 0.28f, "QP-4 dorsal stick-ram rod pins into upper knee bellcrank horn (>0.28 m local Y)");
         });
 
+        TestRunner.Run("Ground packs: every model and interior the mod names is shipped, with the nodes it binds", () =>
+        {
+            var index = new BsaIndex();
+            index.Mount(TestRepo.Path("assets"), problem =>
+            {
+                if (problem.Contains("ground-")) throw new InvalidDataException(problem);
+            });
+            const string post = "sensor radar_spin col_shelter deploy_mast_1 deploy_mast_2 deploy_mast_3 deploy_dish deploy_dish2";
+            const string mounts = "turret gun muzzle_0 sensor";
+            var bound = new Dictionary<GroundSpec, string>
+            {
+                [GroundSpecs.HltCommandPost] = post,
+                [GroundSpecs.MsvCommandPost] = post,
+                [GroundSpecs.Rk6] = mounts + " launcher cell_0 cell_1 deploy_mast",
+                [GroundSpecs.Mw9] = mounts + " pelvis",
+                [GroundSpecs.Qp4] = mounts + " pelvis",
+                [GroundSpecs.Ldc8] = "turret launcher cell_0 cell_23 sensor ram ram_rod deploy_jack_L1 deploy_jack_R2",
+                [GroundSpecs.Kolos] = mounts + " muzzle_1 turret_aft gun_aft muzzle_aft_0 muzzle_aft_1 vls_cell_15 vls_ssm_cell_7 laser laser_gun " +
+                    "laser_muzzle radar_spin ciws_FL ciws_FL_gun ciws_FL_muzzle ciws_AR ciws_AR_gun ciws_AR_muzzle track_FL track_AR",
+                [GroundSpecs.Dlv2] = "launcher seal_L seal_R rack_deck lamp_0 status interior sensor ram ram_rod deploy_jack_L1 slot_Saker_1",
+                [GroundSpecs.Tk79] = mounts + " deploy_tailgate wheel_L1 wheel_R2",
+                [GroundSpecs.Bv72] = mounts + " launcher cell_0 cell_1 tracks sprocket_L idler_R gun_elev_L_barrel gun_elev_L_rod atgm_lift_barrel atgm_lift_rod",
+                [GroundSpecs.Kr375] = mounts + " muzzle_1 launcher cell_0 cell_1 deploy_side_L deploy_side_R deploy_jack_L deploy_leg1_L deploy_leg2_R deploy_foot_R",
+                [GroundSpecs.At86] = "car1 car5 bogie1_F bogie5_R coupler1 coupler4 turret_57 gun_57 muzzle_57 launcher_front cell_front_3 turret_rail gun_rail " +
+                    "muzzle_rail deploy_mast col_deploy_mast radar_spin sensor turret_laser gun_laser muzzle_laser door_vls_L door_vls_R vls_cell_23 " +
+                    "turret_ciws gun_ciws muzzle_ciws_1 launcher_rear cell_rear_7 deploy_outrigger_FL",
+            };
+            foreach (GroundSpec spec in GroundSpecs.All)
+            {
+                TestRunner.Assert(bound.TryGetValue(spec, out string names), spec.UnitName + " is missing in this test");
+                byte[] model = index.ReadBytes(spec.Model, 64 * 1024 * 1024);
+                TestRunner.Assert(model != null, spec.Model + " packed");
+                Dictionary<string, (string Parent, float X, float Y, float Z)> nodes = ReadBsmpNodes(model, out int tris, out List<string> paints);
+                foreach (string name in names.Split(' ')) TestRunner.Assert(nodes.ContainsKey(name), spec.UnitName + " has the node " + name);
+                if (spec.Seat.Kind == GroundSeatKind.Node) TestRunner.Assert(nodes.ContainsKey(spec.Seat.Node), spec.UnitName + " has a seat at " + spec.Seat.Node);
+                foreach (string paint in paints.Where(p => p == "body" || p == "body2"))
+                    foreach (string map in new[] { "_b", "_n", "_m" })
+                        TestRunner.Assert(index.TryGet(spec.ArtPrefix + "." + paint + map, out _), spec.ArtPrefix + "." + paint + map + " packed");
+                TestRunner.Assert(tris > 1000 && tris <= 75000, $"{spec.UnitName} draws {tris} triangles");
+            }
+            TestRunner.Assert(index.TryGet(GroundSpecs.At86.ArtPrefix + "Track.model", out _), "the train's track packed");
+
+            foreach (System.Reflection.FieldInfo field in typeof(GroundCockpits).GetFields())
+            {
+                if (!(field.GetValue(null) is GroundCockpit room)) continue;
+                byte[] model = index.ReadBytes(room.Model, 8 * 1024 * 1024);
+                TestRunner.Assert(model != null && index.TryGet(room.Art + ".body_b", out _), room.Art + " packed with its one map");
+                TestRunner.Assert(!index.TryGet(room.Art + ".body_n", out _) && !index.TryGet(room.Art + ".body_m", out _), room.Art + " has no further maps");
+                Dictionary<string, (string Parent, float X, float Y, float Z)> nodes = ReadBsmpNodes(model, out int tris, out _);
+                foreach (string name in new[] { "screen_drive", "screen_drive_r", "screen_drive_u" })
+                    TestRunner.Assert(nodes.ContainsKey(name), room.Art + " has the node " + name);
+                TestRunner.AssertEqual(nodes.ContainsKey("steer"), nodes.ContainsKey("steer_axis"), room.Art + ": a wheel and its axis");
+                TestRunner.Assert(tris <= (room.Scale < 1f ? 3000 : 3500), $"{room.Art} is light: {tris} triangles");
+            }
+        });
+
         TestRunner.EndSuite();
     }
 
-    private static Dictionary<string, (string Parent, float X, float Y, float Z)> ReadBsmpNodes(byte[] data, out int drawnTris)
+    private static Dictionary<string, (string Parent, float X, float Y, float Z)> ReadBsmpNodes(byte[] data, out int drawnTris) =>
+        ReadBsmpNodes(data, out drawnTris, out _);
+
+    private static Dictionary<string, (string Parent, float X, float Y, float Z)> ReadBsmpNodes(byte[] data, out int drawnTris, out List<string> paints)
     {
         TestRunner.Assert(data != null && data.Length > 16, "BSMP payload non-empty");
         Stream stream = new MemoryStream(data, false);
@@ -756,9 +815,10 @@ internal static class GroundDomainTests
         TestRunner.AssertEqual(0x504D5342, input.ReadInt32(), "BSMP magic");
         TestRunner.AssertEqual(2, input.ReadInt32(), "BSMP version 2");
         int matCount = input.ReadInt32();
+        paints = new List<string>(matCount);
         for (int i = 0; i < matCount; i++)
         {
-            input.ReadString();
+            paints.Add(input.ReadString());
             for (int f = 0; f < 6; f++) input.ReadSingle();
             input.ReadBoolean();
         }

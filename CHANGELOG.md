@@ -10,6 +10,7 @@
 - **AT-86 Bulwark,** an armoured train of five cars, 85 m long, also for the mission editor and ARES. It needs no railway: its track rises out of the ground ahead of it and sinks away behind it, and it steers like a train, in wide curves. In front a 57 mm gun with anti-aircraft missiles, then a 155 mm railgun that turns all round, the locomotive with a radar on a mast and a laser, a silo of 24 launch cells under two doors, and at the tail a 30 mm gun with more missiles. Every car can be shot out by itself and falls silent, and so can the mast with the radar; the train is lost with its first car or its locomotive.
 - **QP-4 Karakurt and MW-9 Zubr stand on the real ground:** their feet no longer sink into rubble or hover beside a kerb. The Karakurt walks anew: one leg after the other when slow, a trot, a sprint, legs drawn in over a crest. Other players now see both of them walk properly too.
 - **Kolos:** warning receivers and anti-radiation missiles now find its radar, and its two rear 30 mm guns rest facing astern.
+- **All seven older vehicles have new models and paint.** LDC-8 Roj and the shelters of both command posts are built from scratch. RK-6 Lasica has a layered turret, hoods and lamps; MW-9 Zubr a new body, weapon pods and feet; QP-4 Karakurt layered armour, a new turret and a new rocket box; the Kolos skirts, a new bridge and slimmer gun mounts; DLV-2 Sokolnik a new cab and launch box.
 
 ### Core framework & extension lifecycle
 
