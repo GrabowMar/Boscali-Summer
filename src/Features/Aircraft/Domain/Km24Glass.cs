@@ -23,7 +23,7 @@ internal static class Km24Glass
             new CockpitGlassScreen("Tacscreen", 33f, 16f, 76f),
             new CockpitGlassScreen("SysDisplay_Flight", 20f, 15.5f, 88f, "FLT", "ENG"),
             new CockpitGlassScreen("SysDisplay_Systems", 20f, 15.5f, 88f, "BAY", "SYS", "STO"),
-            new CockpitGlassScreen("Gunner_Sight", 25f, 18.8f, 62f, "STO", "FLT") { Chair = true },
+            new CockpitGlassScreen("Gunner_Sight", 25f, 18.8f, 63f, "STO", "FLT") { Chair = true, Clear = .06f },
             new CockpitGlassScreen("Gunner_Weapons", 17.2f, 13.5f, 74f, "SYS", "BAY") { Chair = true },
         },
         () => new GlassPage[] { new Km24BayPage() });
