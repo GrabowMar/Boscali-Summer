@@ -53,6 +53,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static readonly int EnvelopeTexId = Shader.PropertyToID("_WeatherEnvelopeTex");
     private static readonly int EnvelopeOnId = Shader.PropertyToID("_WeatherEnvelopeOn");
     private static readonly int PhaseMaskId = Shader.PropertyToID("_CloudPhaseMask");
+    private static readonly int CirrusId = Shader.PropertyToID("_CloudCirrusTex");
     private static readonly int FuzzId = Shader.PropertyToID("_CloudFuzz");
     private static readonly int BlastCountId = Shader.PropertyToID("_CloudBlastCount");
     private static readonly int BlastCentersId = Shader.PropertyToID("_CloudBlastA");
@@ -293,9 +294,11 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             OvercastLook.NightCloudDirect(true, ref sr, ref sg, ref sb);
             sunColor = new Color(sr, sg, sb, sunColor.a);
         }
-        Color ambient = RenderSettings.ambientSkyColor * RenderSettings.ambientIntensity * 0.45f +
+        // The clouds work out their own shade: what the weather over the camera took from the sky's light is given back, or a storm is dimmed twice and turns black.
+        float whole = 1f / RainAtmosphere.CurrentSkyScale;
+        Color ambient = RenderSettings.ambientSkyColor * (RenderSettings.ambientIntensity * whole * whole * 0.45f) +
             RenderSettings.fogColor * 0.30f + sunColor * (Mathf.Clamp01(sunDirection.y) * 0.09f);
-        Color ground = RenderSettings.ambientGroundColor * 0.25f + RenderSettings.fogColor * 0.10f;
+        Color ground = RenderSettings.ambientGroundColor * (whole * 0.25f) + RenderSettings.fogColor * 0.10f;
         if (sunHeight < 0f)
         {
             float ar = ambient.r, ag = ambient.g, ab = ambient.b;
@@ -634,6 +637,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             material = new Material(shader) { name = "Boscali Weather Volume", renderQueue = 2997 };
             Texture2D phaseMask = CanopyShaderBundle.GetCloudPhaseMask();
             if (phaseMask != null) material.SetTexture(PhaseMaskId, phaseMask);
+            Texture2D cirrus = CanopyShaderBundle.GetCloudCirrus();
+            if (cirrus != null) material.SetTexture(CirrusId, cirrus);
             Shader compositeShader = CanopyShaderBundle.GetFlightCloudCompositeShader();
             if (compositeShader != null && compositeShader.isSupported)
                 compositeMaterial = new Material(compositeShader) { name = "Boscali Weather Composite", renderQueue = 2997 };

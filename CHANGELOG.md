@@ -25,6 +25,10 @@
 - **Maps bring their own weather:** a map can name a weather story and a seed, so its storm stands in the same place every time you load it. If you fixed the weather seed in the settings, yours still wins. **AUTO** on the weather page returns to the map's own story.
 - **Storm seas:** in a gale the waves are higher, longer and steeper, crests break and leave trails of torn foam, spray streams off them down the wind, and big seas turn to surf where the water gets shallow. The waves now run 4 km out instead of 1 km, and a near crest hides what lies behind it.
 - **Better water in every weather:** small waves no longer cross in a regular grid, and the sea no longer mirrors dark bars along the horizon.
+- **Storms you can see into:** cloud bases, showers and rain at midday are dark grey instead of almost black. Under a rain deck only ragged fragments hang down, so you can see the land when you fly well below it.
+- **High clouds like drawn-out hair:** cirrus has fine strands that thin out toward their ends, instead of flat shapes with hard edges.
+- **Fog banks in drifts:** a fog bank has soft, torn rims and gaps to look through, and fades in and out evenly.
+- **Wet ground:** soaked land is clearly darker, puddles no longer stand in rows, and wet slopes no longer show bright triangles in the sun.
 - **Rain over the sea:** heavy rain no longer lays a flat grey sheet over the water with a dark circle around you. Mist on hills stays as it was.
 
 ### Removed
