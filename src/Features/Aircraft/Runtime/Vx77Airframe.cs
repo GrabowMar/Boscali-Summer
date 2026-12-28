@@ -196,7 +196,7 @@ internal static class Vx77Template
             part.mass = part.baseMass = spec.MassKg;
             part.hitPoints = 100f;
             part.integrityThreshold = -50f;
-            part.structuralThreshold = part == body ? 0f : spec.Critical ? 10f : IsSurface(spec.Name) ? 28f : 18f;
+            part.structuralThreshold = 0f; // as on the stock aircraft: a part holds as long as it has hit points
             part.impactDamage = stock.impactDamage;
             part.hitSound = stock.hitSound;
             part.damageEffects = stock.damageEffects;

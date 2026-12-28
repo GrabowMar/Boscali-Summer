@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-/// <summary>The VX-77's own two guns, cloned from the game's 30 mm chin turret, and its six stations with their presets.</summary>
+/// <summary>The VX-77's own guns (chin, belly, sponson noses, tail), cloned from the game's 30 mm chin turret, and its ten stations with their presets.</summary>
 internal static class Vx77Weapons
 {
     private const string ChinDonorInfo = "Gun30mm_Chaingun_Turret";
@@ -16,17 +16,20 @@ internal static class Vx77Weapons
     private const float BayDoorSpeed = 2f;
     private const float BayDoorHoldSec = 4.5f;
 
-    private static WeaponMount chin, rail;
+    private static WeaponMount chin, rail, nose, tail;
 
     internal static WeaponInfo ChinInfo => chin != null ? chin.info : null;
     internal static WeaponInfo RailInfo => rail != null ? rail.info : null;
+    internal static WeaponInfo NoseInfo => nose != null ? nose.info : null;
+    internal static WeaponInfo TailInfo => tail != null ? tail.info : null;
 
     internal static bool IsSpecialMount(WeaponMount mount) =>
-        mount != null && (mount.jsonKey == Vx77Domain.ChinMountKey || mount.jsonKey == Vx77Domain.RailMountKey);
+        mount != null && (mount.jsonKey == Vx77Domain.ChinMountKey || mount.jsonKey == Vx77Domain.RailMountKey ||
+                          mount.jsonKey == Vx77Domain.NoseMountKey || mount.jsonKey == Vx77Domain.TailMountKey);
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        foreach (WeaponMount mount in new[] { chin, rail })
+        foreach (WeaponMount mount in new[] { chin, rail, nose, tail })
         {
             if (mount == null) continue;
             if (!encyclopedia.weaponMounts.Contains(mount)) encyclopedia.weaponMounts.Add(mount);
@@ -41,7 +44,7 @@ internal static class Vx77Weapons
 
     internal static void Reset(Encyclopedia encyclopedia)
     {
-        foreach (WeaponMount mount in new[] { chin, rail })
+        foreach (WeaponMount mount in new[] { chin, rail, nose, tail })
         {
             if (mount == null) continue;
             if (encyclopedia != null)
@@ -55,7 +58,7 @@ internal static class Vx77Weapons
                 Object.Destroy(mount.prefab);
             Object.Destroy(mount);
         }
-        chin = rail = null;
+        chin = rail = nose = tail = null;
     }
 
     internal static void Fit(Encyclopedia encyclopedia, Aircraft aircraft, AircraftParameters parameters,
@@ -112,8 +115,36 @@ internal static class Vx77Weapons
         railGun.recoilImpulse = Vx77Domain.RailRecoilImpulse;
         Aim(rail, Vx77Domain.RailArcDeg, 30f, 20f, Vx77Domain.RailDownDeg, Vx77Domain.RailUpDeg);
 
+        // The cannon's mount hangs on both sponsons; its places are measured on the left one and are the same on the right.
+        WeaponInfo noseInfo = LightInfo(donor.info, Vx77Domain.NoseMountKey, "20 mm nose cannons", "20MM", Vx77Domain.NoseMuzzleVelocity);
+        nose = Turret(donor, holder, Vx77Domain.NoseMountKey, "VX-77 nose cannon (20 mm)", noseInfo, Vx77Domain.NoseRounds,
+            Vector3.zero, nodes["Hardpoint_Nose_L"].InverseTransformPoint(nodes["Muzzle_Nose_L"].position));
+        nose.prefab.GetComponentInChildren<Gun>(true).fireRate = Vx77Domain.NoseRpm;
+        Aim(nose, Vx77Domain.NoseArcDeg, 30f, 30f, Vx77Domain.NoseArcDeg, Vx77Domain.NoseArcDeg);
+
+        Transform tailAnchor = Anchor(nodes["Tail_Yaw"]);
+        tailAnchor.localRotation *= Quaternion.Euler(0f, 180f, 0f); // the turret's "ahead" is the aircraft's aft
+        WeaponInfo tailInfo = LightInfo(donor.info, Vx77Domain.TailMountKey, "20 mm tail gun", "TAIL", Vx77Domain.TailMuzzleVelocity);
+        tail = Turret(donor, holder, Vx77Domain.TailMountKey, "VX-77 tail gun (2 x 20 mm)", tailInfo, Vx77Domain.TailRounds,
+            From(tailAnchor, "Tail_Pitch"), From(tailAnchor, "Muzzle_Tail"));
+        tail.prefab.GetComponentInChildren<Gun>(true).fireRate = Vx77Domain.TailRpm;
+        Aim(tail, Vx77Domain.TailArcDeg, 120f, 90f, Vx77Domain.TailDownDeg, Vx77Domain.TailUpDeg);
+
         Register(encyclopedia);
-        Stations(encyclopedia, manager, parameters, nodes, systems, chinAnchor, railAnchor);
+        Stations(encyclopedia, manager, parameters, nodes, systems, chinAnchor, railAnchor, tailAnchor);
+    }
+
+    private static WeaponInfo LightInfo(WeaponInfo donor, string key, string label, string shortName, float velocity)
+    {
+        WeaponInfo info = Object.Instantiate(donor);
+        info.name = "WI_" + key;
+        info.weaponName = label;
+        info.shortName = shortName;
+        info.muzzleVelocity = velocity;
+        info.pierceDamage = donor.pierceDamage * Vx77Domain.LightRoundPierce;
+        info.blastDamage = donor.blastDamage * Vx77Domain.LightRoundBlast;
+        info.massPerRound = donor.massPerRound * .3f;
+        return info;
     }
 
     internal static Transform Anchor(Transform node)
@@ -186,7 +217,7 @@ internal static class Vx77Weapons
     }
 
     private static void Stations(Encyclopedia encyclopedia, WeaponManager manager, AircraftParameters parameters,
-        Dictionary<string, Transform> nodes, Vx77Systems systems, Transform chinAnchor, Transform railAnchor)
+        Dictionary<string, Transform> nodes, Vx77Systems systems, Transform chinAnchor, Transform railAnchor, Transform tailAnchor)
     {
         // Bifold doors, hinged along the sponson: the outer leaf of each pair folds back under the inner one.
         var doors = new Dictionary<string, BayDoor[]>(2);
@@ -210,7 +241,14 @@ internal static class Vx77Weapons
             var options = new List<WeaponMount> { null };
             foreach (string key in spec.MountKeys)
             {
-                WeaponMount mount = key == Vx77Domain.ChinMountKey ? chin : key == Vx77Domain.RailMountKey ? rail : Find(encyclopedia, key);
+                WeaponMount mount = key switch
+                {
+                    Vx77Domain.ChinMountKey => chin,
+                    Vx77Domain.RailMountKey => rail,
+                    Vx77Domain.NoseMountKey => nose,
+                    Vx77Domain.TailMountKey => tail,
+                    _ => Find(encyclopedia, key),
+                };
                 if (mount != null && mount.prefab != null) options.Add(mount);
             }
             var set = new HardpointSet
@@ -230,6 +268,7 @@ internal static class Vx77Weapons
             });
             if (i == Vx77Domain.ChinStation) Add(chinAnchor, Array.Empty<BayDoor>());
             else if (i == Vx77Domain.RailStation) Add(railAnchor, Array.Empty<BayDoor>());
+            else if (i == Vx77Domain.TailStation) Add(tailAnchor, Array.Empty<BayDoor>());
             else
                 foreach (string side in new[] { "_L", "_R" })
                     Add(nodes[spec.AnchorNode + side], i == Vx77Domain.BayStation ? doors[side] : Array.Empty<BayDoor>());
@@ -247,13 +286,18 @@ internal static class Vx77Weapons
             }
             return new Loadout(mounts);
         }
-        Loadout ambush = Preset(Vx77Domain.ChinMountKey, Vx77Domain.RailMountKey, null, "AGM1_quad", "AGM1_quad", "AAM1_single");
-        Loadout highpad = Preset(Vx77Domain.ChinMountKey, Vx77Domain.RailMountKey, null, null, null, null);
+        Loadout ambush = Preset(Vx77Domain.ChinMountKey, Vx77Domain.RailMountKey, null, "AGM1_quad", "AGM1_quad", "AAM1_single",
+            Vx77Domain.NoseMountKey, Vx77Domain.TailMountKey, "RocketPod1_single", "AAM1_single");
+        Loadout siege = Preset(Vx77Domain.ChinMountKey, Vx77Domain.RailMountKey, "AGM_heavy_double", "AGM_heavy_double", "Rocket2_4Pod", "AAM1_double",
+            Vx77Domain.NoseMountKey, Vx77Domain.TailMountKey, "AGM1_double", "AAM1_single");
+        Loadout highpad = Preset(Vx77Domain.ChinMountKey, Vx77Domain.RailMountKey, null, null, null, null,
+            Vx77Domain.NoseMountKey, Vx77Domain.TailMountKey, null, "AAM1_single");
         parameters.DefaultPlayerLoadout = ambush;
-        // shortcut: the two vertical presets of the design only; add the short-take-off ones once rolling starts are checked.
+        // shortcut: SIEGE is lighter on fuel so that it still lifts off straight up; add the rolling-start presets once those are checked.
         parameters.StandardLoadouts = new[]
         {
             new StandardLoadout { Name = "AMBUSH", loadout = ambush, FuelRatio = 10000f / Vx77Domain.FuelInternalKg },
+            new StandardLoadout { Name = "SIEGE", loadout = siege, FuelRatio = 7000f / Vx77Domain.FuelInternalKg },
             new StandardLoadout { Name = "HIGHPAD", loadout = highpad, FuelRatio = 3600f / Vx77Domain.FuelInternalKg },
         };
     }
