@@ -108,6 +108,48 @@ internal static class MegaplaneDamageTests
             TestRunner.AssertEqual(1000f, MegaplaneDamageDomain.FuelIgnitionBlastMax, "ignitionBlastMax");
         });
 
+        TestRunner.Run("Rooms behind shut doors: Every part of the inside belongs to the room it is seen in", () =>
+        {
+            InRoom(GrozaRooms.Stern, "Hold_Floor", "Hold_Tail", "AirDeck_Car", "AirDeck_Boom_2", "Detail_Bay_Fuselage_Center_Galleries",
+                "Int_Frames_Aft", "Int_Bulkhead_Fuselage_Aft", "Int_Bulkhead_Fuselage_TailCone");
+            InRoom(GrozaRooms.Cells, "FighterBay_Liner", "FighterBay_DoorFrame_A_L", "Detail_FighterBay_Bulkhead_F", "TrapezeYoke_A", "Int_BellyGun_Hall",
+                "Int_BellyGun_Rotor_L", "Int_Railgun_Hall", "Int_Laser_Hall", "Int_Deck", "Int_Bulkhead_Fuselage_Center", "Int_Bulkhead_Fuselage_Forward");
+            InRoom(GrozaRooms.Structure, "Int_ShieldWall", "Int_Spars_Wing_Mid_L", "Int_Bulkhead_Splice_Wing_Inner_L_Out", "Int_ForwardPressureBulkhead",
+                "Detail_ForeBay_NoseChin", "Detail_CoolantHardware_R", "Detail_HullServiceBay_L", "CoolantPack_L", "ReactorCore", "Detail_ReactorWell");
+        });
+
+        TestRunner.Run("Rooms behind shut doors: Flight deck, hull, fittings, guns, loads and lights are always drawn", () =>
+            InRoom(GrozaRooms.None, "FlightDeck_Panel", "GrozaDeckConsole", "Int_AvionicsBezels", "Int_BridgeLining", "Fuselage_Center", "FighterDoor_F_L", "Ramp",
+                "Detail_Fittings_Fuselage_Aft", "Detail_Ports_Fuselage_Cockpit", "Detail_Bow", "Detail_RampFrame", "Detail_ReactorRelief", "Det_lights_boomL", "LiftShut_F_L",
+                "Railgun_Barrel", "Laser_Yaw", "BellyGun_Elevator", "CruiseRack_A", "Gear_Main_L1", "GearWell_N", "BayFighter_Fighter1_F", "GrozaLOD_Ramp"));
+
+        TestRunner.Run("Rooms behind shut doors: A room shows while one of its own doors is open, and all of them from within or through a wound", () =>
+        {
+            foreach (string leaf in new[] { "Ramp", "AftDoor_L", "BayDoor_R" })
+                TestRunner.Assert(MegaplaneRoomDomain.DoorOf(leaf) == GrozaRooms.Stern, leaf);
+            TestRunner.Assert(MegaplaneRoomDomain.DoorOf("FighterDoor_A_R") == GrozaRooms.Cells, "fighter door");
+            TestRunner.Assert(MegaplaneRoomDomain.DoorOf("GearDoor_MO_L") == GrozaRooms.None && MegaplaneRoomDomain.DoorOf("WingBayDoor_Port_0_L") == GrozaRooms.None, "other doors open no room");
+            foreach (GrozaRooms open in new[] { GrozaRooms.None, GrozaRooms.Stern, GrozaRooms.Cells, GrozaRooms.Stern | GrozaRooms.Cells })
+            {
+                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, false, false) == open, "from outside " + open);
+                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, true, false) == GrozaRooms.All, "aboard " + open);
+                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, false, true) == GrozaRooms.All, "torn " + open);
+            }
+        });
+
+        TestRunner.Run("Rooms behind shut doors: The hull's box holds every room and ends a little outside the skin", () =>
+        {
+            TestRunner.Assert(MegaplaneRoomDomain.Within(0f, 6.2f, -44f) && MegaplaneRoomDomain.Within(0f, -7.8f, 14.9f) &&
+                MegaplaneRoomDomain.Within(-1f, 6.5f, 134f), "stern bay, fighter cell, flight deck");
+            TestRunner.Assert(!MegaplaneRoomDomain.Within(-45f, -40f, 42f) && !MegaplaneRoomDomain.Within(0f, -20f, 15f) && !MegaplaneRoomDomain.Within(0f, 0f, 160f) &&
+                !MegaplaneRoomDomain.Within(0f, 0f, -120f) && !MegaplaneRoomDomain.Within(0f, 20f, 0f), "round about");
+        });
+
         TestRunner.EndSuite();
+    }
+
+    private static void InRoom(GrozaRooms room, params string[] nodes)
+    {
+        foreach (string node in nodes) TestRunner.Assert(MegaplaneRoomDomain.RoomOf(node) == room, node + " is in " + MegaplaneRoomDomain.RoomOf(node));
     }
 }

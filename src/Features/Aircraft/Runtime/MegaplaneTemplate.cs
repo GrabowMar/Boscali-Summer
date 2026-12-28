@@ -207,6 +207,7 @@ internal static class MegaplaneTemplate
         go.AddComponent<MegaplaneLivery>();
         go.AddComponent<MegaplaneSurfaces>();
         go.AddComponent<MegaplaneLights>();
+        if (!GameManager.IsHeadless) go.AddComponent<MegaplaneRooms>();
         AirframeSound.Give(aircraft, "megaplane");
         return definition;
     }
@@ -405,7 +406,7 @@ internal static class MegaplaneTemplate
             // The bundle gives every mesh a disabled collider on a small convex hull (MegaplaneAuthor.Hull): cooking the
             // render mesh instead hitched the first spawn and left PhysX with partial hulls past its 256-polygon limit.
             MeshCollider collider = mesh.GetComponent<MeshCollider>();
-            if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" || mesh.name == "CrownArray" ||
+            if (owner == null || mesh.name == "Dorsal_ServiceTrunks" || mesh.name == "CrownArray" ||
                 mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
                 mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_") || mesh.name.StartsWith("CruiseRack_") ||
                 mesh.name.StartsWith("GrozaWingBay_") || mesh.name.StartsWith("WingBayDoor_") || mesh.name.StartsWith("WingBayIndicator_") ||
