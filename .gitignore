@@ -95,6 +95,7 @@ llms-full.txt
 
 # Local tooling state
 .nomodkit/
+/.agents/.cache/
 .paw-work/
 .appdata/
 

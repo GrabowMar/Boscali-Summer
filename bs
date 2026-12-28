@@ -1,0 +1,3 @@
+#!/bin/sh
+# Finds, explains and checks the code: ./bs --help
+exec python3 "$(dirname "$0")/.agents/skills/boscali-summer/scripts/bs.py" "$@"
