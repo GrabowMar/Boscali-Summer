@@ -16,7 +16,7 @@ internal static class AiPilotPatches
     internal static readonly Type[] PatchTypes =
     {
         typeof(ChooseEvadeModePatch), typeof(RunEvadeModePatch), typeof(HeloCountermeasuresPatch), typeof(FlightStatePatch),
-        typeof(HoldLongShotPatch), typeof(FlyOffNosePatch)
+        typeof(HoldLongShotPatch), typeof(FlyOffNosePatch), typeof(KeepFlaresPatch)
     };
 
     private const float FireGap = 2.5f, HoldRecheck = 0.5f;   // the game's own pause between missiles; how soon to look again
@@ -131,6 +131,14 @@ internal static class AiPilotPatches
             }
             catch (Exception ex) { PatchGuard.Report("AiPilot.FlyOffNose", ex); }
         }
+    }
+
+    /// <summary>The game's pilot drops flares every second near anything that shoots, though they only fool a missile already in the air.</summary>
+    [HarmonyPatch(typeof(CountermeasureManager), nameof(CountermeasureManager.PopFlares))]
+    private static class KeepFlaresPatch
+    {
+        private static bool Prefix(CountermeasureManager __instance) =>
+            PilotTierState.Of(__instance.aircraft) is not { Tier: > PilotTier.Novice };
     }
 
     private static Unit TargetOf(Aircraft o) =>

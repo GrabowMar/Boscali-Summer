@@ -332,6 +332,14 @@ internal sealed partial class WingService
         if (m.Aircraft != null) Trigger(m.Aircraft, false);
     }
 
+    private bool Counters(WingMember m)
+    {
+        DefenceCommand d = m.Brain.LastDefence;
+        MissileThreat t = m.Brain.Threat;
+        return d.Countermeasures && (t.Seeker != WingMissileSeeker.Infrared ||
+            m.Flares.Open(m.Brain.Tier, t.Id, d.ImpactSeconds, AiEvasion.FlaresLeft(m.Aircraft), (float)missionTime));
+    }
+
     private static void Trigger(Aircraft a, bool on)
     {
         if (a.countermeasureManager == null || a.countermeasureTrigger == on) return;

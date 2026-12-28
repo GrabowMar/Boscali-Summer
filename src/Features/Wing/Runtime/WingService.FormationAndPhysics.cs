@@ -211,7 +211,7 @@ internal sealed partial class WingService
             if (FlySkywell(m, frame, dt)) return;
             ControlOutput o = m.Brain.Step(frame, m.Last, m.Profile, missionTime, dt, Events);
             ControlWriter.Fly(m.Aircraft, o, m.Profile.Class);
-            Trigger(m.Aircraft, m.Brain.Mind.Current == BehaviourId.Defend && m.Brain.LastDefence.Countermeasures);
+            Trigger(m.Aircraft, m.Brain.Mind.Current == BehaviourId.Defend && Counters(m));
             FireFromSlot(m, dt);
         }
         catch (Exception e)

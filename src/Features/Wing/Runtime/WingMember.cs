@@ -45,6 +45,7 @@ internal sealed class WingMember
     public float TakenBackAt = float.NegativeInfinity;
     public float TargetLost;
     public Missile ThreatMissile;
+    public FlarePacer Flares;
     public readonly FireCadence Cadence = new FireCadence();
 
     public SettlePilot Settle;

@@ -139,6 +139,22 @@ public static class PilotTierTests
             TestRunner.AssertEqual(WingMissileSeeker.Other, MissileEvasion.SeekerOf("Laser"), "laser is other");
         });
 
+        TestRunner.Run("Flares: a burst, then single ones, then everything; a novice holds the trigger", () =>
+        {
+            float novice = Held(PilotTier.Novice, 1f, 12f, 3f), pilot = Held(PilotTier.Pilot, 1f, 12f, 3f), legend = Held(PilotTier.Legend, 1f, 12f, 3f);
+            TestRunner.AssertNear(9f, novice, 0.05f, "a novice never lets go");
+            TestRunner.Assert(pilot < 0.4f * novice && legend < pilot && legend > 1f, $"spaced on the way in: pilot {pilot} s, legend {legend} s");
+            TestRunner.AssertNear(0.6f, Held(PilotTier.Legend, 1f, 12f, 11.4f), 0.05f, "a burst at first");
+            TestRunner.AssertNear(2.4f, Held(PilotTier.Legend, 1f, 2.4f, 0f), 0.05f, "held at the end");
+            TestRunner.AssertNear(0f, Held(PilotTier.Legend, 0.2f, 12f, 3f), 1e-3f, "the reserve is not touched early");
+            TestRunner.AssertNear(2.4f, Held(PilotTier.Legend, 0.2f, 2.4f, 0f), 0.05f, "but spent at the end");
+            TestRunner.Assert(Held(PilotTier.Pilot, 0.05f, 12f, 3f) > 1f, "a plain pilot keeps no reserve");
+
+            var pacer = new FlarePacer();
+            pacer.Open(PilotTier.Ace, 1, 9f, 1f, 100f);
+            TestRunner.Assert(!pacer.Open(PilotTier.Ace, 1, 8f, 1f, 100.8f) && pacer.Open(PilotTier.Ace, 2, 8f, 1f, 100.8f), "a new missile gets its own burst");
+        });
+
         TestRunner.Run("A helicopter turns gently near the ground and as hard as it likes higher up", () =>
         {
             TestRunner.Assert(MissileEvasion.HeloTurnDeg(20f) < 10f && MissileEvasion.HeloTurnDeg(200f) > 40f, "the lower, the gentler");
@@ -154,6 +170,17 @@ public static class PilotTierTests
             Vec3 turn = MissileEvasion.GunBreak(behind, new Vec3(0f, 0f, 200f), 0.4f);
             TestRunner.Assert(turn.X > 0.8f && turn.Y > 0f, "toward the side he is on, out of his plane");
         });
+    }
+
+    /// <summary>Seconds the flare trigger is held while one missile goes from <paramref name="from"/> to <paramref name="to"/> seconds before impact.</summary>
+    private static float Held(PilotTier tier, float left, float from, float to)
+    {
+        const float dt = 0.02f;
+        var pacer = new FlarePacer();
+        int held = 0;
+        for (float t = 0f; t < from - to; t += dt)
+            if (pacer.Open(tier, 7, from - t, left, 50f + t)) held++;
+        return held * dt;
     }
 
     private static EvadeOrder Plan(PilotTier tier, in EvadeInput i) => MissileEvasion.Plan(PilotTiers.Profile(tier), i, 0);
