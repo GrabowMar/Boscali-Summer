@@ -25,22 +25,22 @@ internal static class SpookMenuPage
     {
         new Theme
         {
-            Boss = SpookBoss.Kaiju, FileLabel = MfdStrings.Extras.KaijuFile, Name = "KAIJU", Icon = AvIcon.Activity, Out = "ACTIVE", Idle = "DORMANT",
+            Boss = SpookBoss.Kaiju, FileLabel = MfdStrings.Extras.KaijuFile, Name = "Kaiju", Icon = AvIcon.Activity, Out = "Active", Idle = "Dormant",
             AccentState = AvState.Caution, MultiplayerOk = true
         },
         new Theme
         {
-            Boss = SpookBoss.FallenAce, FileLabel = MfdStrings.Extras.FallenAceFile, Name = "FALLEN ACE", Icon = AvIcon.Plane, Out = "AIRBORNE", Idle = "MISSING",
+            Boss = SpookBoss.FallenAce, FileLabel = MfdStrings.Extras.FallenAceFile, Name = "Fallen ace", Icon = AvIcon.Plane, Out = "Airborne", Idle = "Missing",
             AccentState = AvState.Info, MultiplayerOk = false
         },
         new Theme
         {
-            Boss = SpookBoss.HellsArmy, FileLabel = MfdStrings.Extras.HellsArmyFile, Name = SpookMenu.HellTitle, Icon = AvIcon.Flame, Out = "GATE OPEN", Idle = "SEALED",
+            Boss = SpookBoss.HellsArmy, FileLabel = MfdStrings.Extras.HellsArmyFile, Name = SpookMenu.HellTitle, Icon = AvIcon.Flame, Out = "Gate open", Idle = "Sealed",
             AccentState = AvState.Danger, MultiplayerOk = false
         },
         new Theme
         {
-            Boss = SpookBoss.Gigafly, FileLabel = MfdStrings.Extras.GigaflyFile, Name = "GIGAFLY", Icon = AvIcon.Plane, Out = "BUZZING", Idle = "GROUNDED",
+            Boss = SpookBoss.Gigafly, FileLabel = MfdStrings.Extras.GigaflyFile, Name = "Gigafly", Icon = AvIcon.Plane, Out = "Buzzing", Idle = "Grounded",
             AccentState = AvState.Ready, MultiplayerOk = false
         }
     };
@@ -532,7 +532,7 @@ internal static class SpookMenuPage
             shownTelemetry = liveTelemetry;
 
             AvBind.Text(status, out_ && !sealedInHell ? statusOut : !available ? statusOffline : statusIdle);
-            AvBind.Text(record, beaten ? "CONTAINED · DEFEAT ON FILE" : "UNCONTAINED · NO DEFEAT");
+            AvBind.Text(record, beaten ? "Contained · defeat on file" : "Uncontained · no defeat");
 
             bool hasTelemetry = out_ && !string.IsNullOrEmpty(liveTelemetry);
             telemetry.enabled = hasTelemetry;
@@ -543,7 +543,7 @@ internal static class SpookMenuPage
             AvTip.Set(spawn.Rect, !canSummon ? blocked
                 : active.HasValue ? "Replace the active encounter with " + theme.Name + "."
                 : "Start the " + theme.Name + " encounter.");
-            spawn.Label = sealedInHell ? "SEALED"
+            spawn.Label = sealedInHell ? "Sealed"
                 : !host ? MfdStrings.Extras.HostOnlyLabel
                 : !available ? MfdStrings.Extras.ModuleOffline
                 : soloBlocked ? MfdStrings.Extras.SoloOnlyLabel

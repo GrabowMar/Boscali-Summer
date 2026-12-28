@@ -6,6 +6,8 @@ namespace BoscaliSummer.Tests.Suites;
 
 internal static class ControllerNavigationTests
 {
+    private static readonly AvRepeatGate KeptGate = new AvRepeatGate();
+
     public static void Run()
     {
         TestRunner.Run("AvNavMath radial deadzone zeros inside, rescales edge, clamps diagonal", () =>
@@ -62,6 +64,12 @@ internal static class ControllerNavigationTests
             TestRunner.Assert(gate.Step(true, t + 0.06f), "accelerated repeat fires after 0.055s");
             TestRunner.Assert(!gate.Step(false, t + 0.1f), "release returns false");
             TestRunner.Assert(gate.Step(true, t + 0.11f), "fresh press after release fires immediately");
+        });
+
+        TestRunner.Run("A held direction steps once, not every frame, with the gate in a readonly field", () =>
+        {
+            TestRunner.Assert(KeptGate.Step(true, 5.0f), "the press steps");
+            TestRunner.Assert(!KeptGate.Step(true, 5.016f), "the next frame must not step again");
         });
 
         TestRunner.Run("AvActionBuffer consumes once within window and expires cleanly", () =>

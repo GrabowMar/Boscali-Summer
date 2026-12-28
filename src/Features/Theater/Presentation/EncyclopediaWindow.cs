@@ -27,7 +27,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
     private const int PageSize = 11;
     private const int SortOrder = 28500;
 
-    private static readonly string[] SortLabels = { "CLASS", "METRIC", "COST" };
+    private static readonly string[] SortLabels = { "Class", "Metric", "Cost" };
 
     private static EncyclopediaWindow active;
 
@@ -562,7 +562,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         public void Bind(string code, string name, string sub, string cost)
         {
             AvText.Set(codeText, code ?? "—");
-            AvText.Set(nameText, (name ?? string.Empty).ToUpperInvariant());
+            AvText.Set(nameText, name ?? string.Empty);
             AvText.Set(subText, sub ?? string.Empty);
             AvText.Set(costText, cost ?? string.Empty);
             if (lastSlot.W > 40f) Place(lastSlot);

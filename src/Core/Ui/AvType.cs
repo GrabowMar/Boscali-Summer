@@ -57,10 +57,17 @@ public static class AvType
         if (cond == null || mono == null) return;
         fallbacksLinked = true;
         AddEllipsisFallback();
+        TMP_FontAsset cyrillic = SystemFace("Ж", ("Bahnschrift", "SemiCondensed"), ("Bahnschrift", "Regular"), ("Arial Narrow", "Regular"),
+            ("Segoe UI", "Regular"), ("Noto Sans", "Regular"), ("DejaVu Sans", "Book"));
+        TMP_FontAsset chinese = SystemFace("简", ("Microsoft YaHei", "Regular"), ("Microsoft YaHei UI", "Regular"), ("Noto Sans CJK SC", "Regular"),
+            ("Noto Sans SC", "Regular"), ("Source Han Sans SC", "Regular"), ("WenQuanYi Micro Hei", "Regular"), ("SimSun", "Regular"));
+        if (chinese != null) TMP_Settings.fallbackFontAssets.Add(chinese);
         foreach (TMP_FontAsset f in new[] { cond, strong })
         {
             if (f == null) continue;
             if (f.fallbackFontAssetTable == null) f.fallbackFontAssetTable = new List<TMP_FontAsset>();
+            // Ahead of the mono face, which has the letters too but sets them a third wider.
+            if (cyrillic != null) f.fallbackFontAssetTable.Insert(0, cyrillic);
             if (!f.fallbackFontAssetTable.Contains(mono)) f.fallbackFontAssetTable.Add(mono);
         }
         TMP_FontAsset v = VanillaFallback;
@@ -69,6 +76,24 @@ public static class AvType
             if (mono.fallbackFontAssetTable == null) mono.fallbackFontAssetTable = new List<TMP_FontAsset>();
             if (!mono.fallbackFontAssetTable.Contains(v)) mono.fallbackFontAssetTable.Add(v);
         }
+    }
+
+    // The bundled condensed faces have Latin letters only. Russian and Chinese use a face of the player's system: nothing is shipped.
+    // shortcut: a system without any of these shows Russian in the mono face and Chinese as boxes, ship subset fonts when that is reported.
+    private static TMP_FontAsset SystemFace(string sample, params (string Family, string Style)[] faces)
+    {
+        try
+        {
+            foreach ((string family, string style) in faces)
+            {
+                TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(family, style);
+                if (font == null || !font.TryAddCharacters(sample)) continue;
+                font.hideFlags = HideFlags.HideAndDontSave;
+                return font;
+            }
+        }
+        catch (System.Exception ex) { AvStyleHost.WarnOnce("Ui.SystemFont", ex); }
+        return null;
     }
 
     // Neither the bundled nor the game's faces have U+2026, so TMP truncates without it; a system font supplies it and nothing is shipped.

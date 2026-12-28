@@ -6,6 +6,7 @@ namespace BoscaliSummer.Core.Ui;
 internal sealed class UiSettings
 {
     public ConfigEntry<AvThemeId> AvionicsTheme { get; }
+    public ConfigEntry<string> Language { get; }
     public ConfigEntry<bool> AvionicsReducedMotion { get; }
     public ConfigEntry<bool> PanelClock { get; }
     public ConfigEntry<bool> PanelHoverHelp { get; }
@@ -28,6 +29,8 @@ internal sealed class UiSettings
         AvionicsCustomGlassTint = av.Entry("CustomGlassTint", 0.6f,
             "Custom scheme: how much of its hue the panel glass carries (0 = neutral grey).", new AcceptableValueRange<float>(0f, 1f));
 
+        Language = av.Entry("Language", MfdStrings.English,
+            "Language of the mod's wording: en, de, fr, pl, pt-BR, ru, zh-CN, or the name of your own file in BepInEx/config/BoscaliSummer/lang.");
         AvionicsTheme = av.Entry("Theme", AvThemeId.Tactical,
             "Panel color theme: Tactical (TACTICAL, smoked command-table glass), Portal, Steel, Ace, Phosphor, FieldOps (FIELD OPS), Amber (AMBER CRT), Glass (GLASS MFD), NightOps (NIGHT OPS), Custom (built from the three Custom* keys). Unknown saved names fall back to Tactical.");
         AvionicsReducedMotion = av.Entry("ReducedMotion", false,

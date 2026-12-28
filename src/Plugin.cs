@@ -79,6 +79,8 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         Settings = new SettingsRegistry(Config);
+        // Before anything is built: labels are read once, when a panel or a settings row is made.
+        BoscaliSummer.Core.Avionics.AvionicsLanguage.Load(Settings.Ui.Language.Value);
 
         if (BoscaliSummer.Core.Effects.AssetStore.Mount() == 0)
             Logger.LogError("no mod assets found in BoscaliSummer.dll or adjacent assets/ folder - re-download BoscaliSummer.dll");

@@ -35,7 +35,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
     public SqdMfdPanel(ProgressionManager manager, SquadManager squadView, WingSettings wingSettings)
         : base(MfdSlots.Sqd, MfdStrings.Squadron.Pilot, "Pilot", true, MfdMount.Wrap | MfdMount.Plate,
-            (AvIcon.User, "PILOT"), (AvIcon.Star, "SKILLS"), (AvIcon.UsersGroup, "SQUADRON"))
+            (AvIcon.User, "Pilot"), (AvIcon.Star, "Skills"), (AvIcon.UsersGroup, "Squadron"))
     {
         ShortName = "PILOT";
         Rail = new MfdRailInfo(MfdStrings.Squadron.Pilot, AvIcon.Pilot, MfdRailGroup.Sortie, 1);

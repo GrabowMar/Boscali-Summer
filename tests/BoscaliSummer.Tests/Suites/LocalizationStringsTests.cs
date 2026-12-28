@@ -74,7 +74,8 @@ internal static class LocalizationStringsTests
                 MethodInfo[] methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
                 foreach (MethodInfo method in methods)
                 {
-                    if (method.IsSpecialName || method.ReturnType != typeof(string) || method.ContainsGenericParameters)
+                    // The private ones are the lookup behind Show, where null means "not found".
+                    if (method.IsPrivate || method.IsSpecialName || method.ReturnType != typeof(string) || method.ContainsGenericParameters)
                         continue;
 
                     ParameterInfo[] parameters = method.GetParameters();
@@ -143,6 +144,78 @@ internal static class LocalizationStringsTests
             TestRunner.Assert(hits.Count == 0,
                 $"Found {hits.Count} hardcoded user-facing UI literal(s) bypassing MfdStrings:\n  - " +
                 string.Join("\n  - ", hits.Take(50)));
+        });
+
+        TestRunner.Run("A language replaces fields and shown texts, keeps English where it says nothing, and can be taken back", () =>
+        {
+            var warnings = new List<string>();
+            var fields = new Dictionary<string, string> { ["Console.Next"] = "Weiter", ["Settings.On"] = "Ein", ["Chrome.NoSuchField"] = "x" };
+            var texts = new Dictionary<string, string>
+            {
+                ["Attack {0} with {1}"] = "Mit {1} auf {0}", ["Next leg"] = "Nächster Abschnitt", ["Ammo {0}"] = "Munition {1}",
+                ["{0} {0:track|tracks} left"] = "noch {0} {0:Kontakt|Kontakte}", ["Radar"] = "Radar an", ["dug in"] = "eingegraben",
+            };
+            try
+            {
+                int used = MfdStrings.Apply("de", fields, texts, warnings.Add);
+                TestRunner.AssertEqual(7, used, "wordings used");
+                TestRunner.AssertEqual(1, warnings.Count, "a value the English text does not have is refused");
+                TestRunner.AssertEqual("Weiter", MfdStrings.Console.Next, "field");
+                TestRunner.AssertEqual("Prev", MfdStrings.Console.Prev, "a field without a translation stays English");
+                TestRunner.AssertEqual("Next", MfdStrings.Source("Weiter"), "way back to the English wording");
+                TestRunner.AssertEqual("Mit Radar an auf Kosmos-7", MfdStrings.Show("Attack Kosmos-7 with radar"), "values are looked up too");
+                TestRunner.AssertEqual("NÄCHSTER ABSCHNITT", MfdStrings.Show("NEXT LEG"), "capitals stay capitals");
+                TestRunner.AssertEqual("noch 1 Kontakt", MfdStrings.Show("1 track left"), "one");
+                TestRunner.AssertEqual("noch 5 Kontakte", MfdStrings.Show("5 tracks left"), "many");
+                TestRunner.AssertEqual("Eingegraben · 40%".ToLowerInvariant(), MfdStrings.Show("dug in · 40%"), "parts of a line");
+                TestRunner.AssertEqual("Ammo 12", MfdStrings.Show("Ammo 12"), "a refused text stays English");
+                TestRunner.AssertEqual("anything else", MfdStrings.Show("anything else"), "unknown text");
+            }
+            finally { MfdStrings.Apply(MfdStrings.English, null, null, null); }
+            TestRunner.AssertEqual("Next", MfdStrings.Console.Next, "English again");
+            TestRunner.AssertEqual("Next leg", MfdStrings.Show("Next leg"), "English text again");
+        });
+
+        TestRunner.Run("Plural forms follow the language", () =>
+        {
+            void Forms(string language, string expected)
+            {
+                string got = string.Concat(new[] { 0, 1, 2, 5, 11, 12, 21, 22, 25, 101 }.Select(n => MfdStrings.PluralForm(language, n).ToString()));
+                TestRunner.AssertEqual(expected, got, language);
+            }
+            Forms("en", "1011111111");
+            Forms("fr", "0011111111");
+            Forms("pl", "2012222122");
+            Forms("ru", "2012220120");
+            Forms("zh-CN", "0000000000");
+        });
+
+        TestRunner.Run("Shipped language files are valid: known keys, the same values, the right number of plural forms", () =>
+        {
+            string folder = TestRepo.Path("lang");
+            Dictionary<string, Dictionary<string, string>> english = ReadLanguage(Path.Combine(folder, "en.json"));
+            var issues = new List<string>();
+            foreach (MfdStrings.Entry entry in MfdStrings.Entries())
+                if (!entry.Key.StartsWith("Credits.", StringComparison.Ordinal) && (!english["fields"].TryGetValue(entry.Key, out string text) || text != entry.Text))
+                    issues.Add($"en.json is out of date at {entry.Key}: run LangTool export");
+            foreach (string path in Directory.GetFiles(folder, "*.json"))
+            {
+                string code = Path.GetFileNameWithoutExtension(path);
+                if (code == MfdStrings.English) continue;
+                Dictionary<string, Dictionary<string, string>> file = ReadLanguage(path);
+                int forms = new[] { 1, 2, 5, 21, 22, 25 }.Max(n => MfdStrings.PluralForm(code, n)) + 1, covered = 0;
+                foreach (string part in new[] { "fields", "texts" })
+                    foreach (KeyValuePair<string, string> line in file[part])
+                    {
+                        if (!english[part].TryGetValue(line.Key, out string original)) { issues.Add($"{code}: unknown key {line.Key}"); continue; }
+                        covered++;
+                        if (MfdStrings.Holes(line.Value) != MfdStrings.Holes(original)) issues.Add($"{code}: other values in {line.Key}: {line.Value}");
+                        foreach (Match plural in Regex.Matches(line.Value, @"\{\d:([^}]*)\}"))
+                            if (plural.Groups[1].Value.Split('|').Length != forms) issues.Add($"{code}: {line.Key} needs {forms} plural forms: {line.Value}");
+                    }
+                Console.WriteLine($"    {code}: {covered} of {english["fields"].Count + english["texts"].Count} wordings");
+            }
+            TestRunner.Assert(issues.Count == 0, $"{issues.Count} problems in lang/:\n  - " + string.Join("\n  - ", issues.Take(40)));
         });
 
         TestRunner.Run("Settings credits catalog entries are complete, non-empty, and TMP-glyph-safe", () =>
@@ -227,6 +300,13 @@ internal static class LocalizationStringsTests
             TestRunner.Assert(issues.Count == 0,
                 "Credits catalog issues:\n  - " + string.Join("\n  - ", issues));
         });
+    }
+
+    private static Dictionary<string, Dictionary<string, string>> ReadLanguage(string path)
+    {
+        using System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        return json.RootElement.EnumerateObject().Where(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.Object)
+            .ToDictionary(p => p.Name, p => p.Value.EnumerateObject().ToDictionary(l => l.Name, l => l.Value.GetString(), StringComparer.Ordinal));
     }
 
     private static IEnumerable<Type> EnumerateTypes(Type root)

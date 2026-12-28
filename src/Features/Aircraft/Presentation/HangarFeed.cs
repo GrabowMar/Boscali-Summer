@@ -42,6 +42,7 @@ internal sealed class HangarFeed
 
     private int lastMsgHash, lastMsgLen, lastKillHash, lastKillLen;
     private float rightEdge, topY, maxWidth = HangarSortie.Width, lastPreviewW = -1f;
+    private string lastHeader;
     private bool expanded, hovered, quietPill;
     private int unread, lastShownCount = -1;
 
@@ -217,9 +218,10 @@ internal sealed class HangarFeed
         string rawHeader = expanded ? MfdStrings.Hangar.FeedTitle
             : entries.Count == 0 ? MfdStrings.Hangar.FeedQuiet
             : entries[entries.Count - 1].Text;
-        if (Mathf.Abs(previewW - lastPreviewW) > 0.5f || preview.text != rawHeader)
+        if (Mathf.Abs(previewW - lastPreviewW) > 0.5f || lastHeader != rawHeader)
         {
             lastPreviewW = previewW;
+            lastHeader = rawHeader;
             HangarCard.FitClip(preview, rawHeader, previewW);
         }
         AvIcons.Set(chevron, expanded ? AvIcon.ChevronUp : AvIcon.ChevronDown, 13f);

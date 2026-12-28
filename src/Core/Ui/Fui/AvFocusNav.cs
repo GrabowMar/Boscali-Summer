@@ -24,7 +24,7 @@ public sealed class AvFocusScope
     internal AvHit LastFocused;
     internal readonly List<AvHit> CachedHits = new List<AvHit>(64);
     internal readonly List<AvNavRect> CachedRects = new List<AvNavRect>(64);
-    internal int CachedRevision = -1;
+    internal AvNavRect LastRect;
 }
 
 public static class AvFocusNav
@@ -49,22 +49,12 @@ public static class AvFocusNav
     public static AvInputDevice ActiveDevice { get; private set; } = AvInputDevice.KeyboardMouse;
     public static bool FocusVisible { get; private set; }
     public static event Action<AvInputDevice> DeviceChanged;
-    public static bool HasModalScope
-    {
-        get
-        {
-            for (int i = scopes.Count - 1; i >= 0; i--)
-                if (scopes[i].Modal && scopes[i].Root != null && scopes[i].Root.gameObject.activeInHierarchy) return true;
-            return false;
-        }
-    }
 
     public static void PushScope(AvFocusScope scope)
     {
         if (scope == null) return;
         scopes.Remove(scope);
         scopes.Add(scope);
-        scope.CachedRevision = -1;
         if (FocusVisible && scope.Modal)
         {
             SetFocused(null);
@@ -122,13 +112,11 @@ public static class AvFocusNav
             promptBar?.Hide();
             return;
         }
-        if (callerScope != null && top != callerScope && top.Modal) return;
 
         lastTickFrame = frame;
         if (!ReferenceEquals(activeScope, top))
         {
             activeScope = top;
-            top.CachedRevision = -1;
             if (FocusVisible && top.LastFocused != null && top.LastFocused.isActiveAndEnabled && top.LastFocused.Interactable)
                 SetFocused(top.LastFocused);
         }
@@ -154,8 +142,11 @@ public static class AvFocusNav
             }
         }
 
+        // The page was turned or rebuilt under the focus: take the control nearest to where it was.
+        if (FocusVisible && !ReferenceEquals(focused, null) && !Usable(focused)) EnsureFocus(top);
+
         bool nonPointerInput = input.HasInput && !input.PointerMoved;
-        if (nonPointerInput && input.Device != AvInputDevice.KeyboardMouse && !FocusVisible)
+        if (nonPointerInput && input.Action == AvNavAction.None && input.Device != AvInputDevice.KeyboardMouse && !FocusVisible)
         {
             FocusVisible = true;
             EnsureFocus(top);
@@ -167,9 +158,10 @@ public static class AvFocusNav
             {
                 FocusVisible = true;
                 EnsureFocus(top);
-                if (input.Action is AvNavAction.Up or AvNavAction.Down or AvNavAction.Left or AvNavAction.Right)
+                if (input.Action is AvNavAction.Up or AvNavAction.Down or AvNavAction.Left or AvNavAction.Right
+                    or AvNavAction.Submit or AvNavAction.SecondaryAction)
                 {
-                    // First directional press reveals focus cleanly on the initial element instead of skipping past it.
+                    // The first press only shows where the focus is: no step past it, no click on something unseen.
                     UpdateOverlays(top, now, dt);
                     return;
                 }
@@ -177,7 +169,8 @@ public static class AvFocusNav
             DispatchAction(top, input.Action, now);
         }
 
-        if (Mathf.Abs(input.ScrollY) > 0.01f)
+        // Where the stick turns the aircraft on show, it does not scroll the list as well.
+        if (top.OnOrbit == null && Mathf.Abs(input.ScrollY) > 0.01f)
             NudgeScroll(top, input.ScrollY * ScrollRatePx * dt);
 
         if (top.OnOrbit != null && (Mathf.Abs(input.OrbitX) > 0.01f || Mathf.Abs(input.OrbitY) > 0.01f))
@@ -255,9 +248,7 @@ public static class AvFocusNav
         int currentIdx = focused != null ? hits.IndexOf(focused) : -1;
         if (currentIdx < 0)
         {
-            SetFocused(scope.InitialFocus != null && hits.Contains(scope.InitialFocus) ? scope.InitialFocus : hits[0]);
-            focusTipAt = now + FocusTipDelay;
-            focusTipShown = false;
+            EnsureFocus(scope);
             AvUiSound.Play(AvUiCue.Navigate);
             return;
         }
@@ -275,6 +266,7 @@ public static class AvFocusNav
         AvHit next = hits[nextIdx];
         SetFocused(next);
         scope.LastFocused = next;
+        scope.LastRect = rects[nextIdx];
         focusTipAt = now + FocusTipDelay;
         focusTipShown = false;
         AvSmoothScroll scroll = next.GetComponentInParent<AvSmoothScroll>();
@@ -297,12 +289,39 @@ public static class AvFocusNav
         if (hits.Count == 0) { SetFocused(null); return; }
         if (focused != null && hits.Contains(focused)) return;
         AvHit pick = scope.LastFocused != null && hits.Contains(scope.LastFocused) ? scope.LastFocused
+            : scope.LastRect.W > 0f ? NearestTo(scope)
             : scope.InitialFocus != null && hits.Contains(scope.InitialFocus) ? scope.InitialFocus
             : hits[0];
         SetFocused(pick);
         scope.LastFocused = pick;
+        scope.LastRect = MeasureInRoot(pick.transform as RectTransform, scope.Root);
         focusTipAt = Time.unscaledTime + FocusTipDelay;
         focusTipShown = false;
+    }
+
+    private static AvHit NearestTo(AvFocusScope scope)
+    {
+        AvHit best = null;
+        float bestSq = float.MaxValue;
+        foreach (AvHit hit in scope.CachedHits)
+        {
+            AvNavRect r = MeasureInRoot(hit.transform as RectTransform, scope.Root);
+            float dx = r.CenterX - scope.LastRect.CenterX, dy = r.CenterY - scope.LastRect.CenterY;
+            float sq = dx * dx + dy * dy;
+            if (sq >= bestSq) continue;
+            bestSq = sq;
+            best = hit;
+        }
+        return best;
+    }
+
+    // Pages that are turned away keep their objects active and only switch their canvas off.
+    private static bool Usable(AvHit hit)
+    {
+        if (hit == null || !hit.isActiveAndEnabled || !hit.Focusable || !hit.Interactable) return false;
+        for (Transform node = hit.transform; node != null; node = node.parent)
+            if (node.TryGetComponent(out Canvas canvas) && !canvas.enabled) return false;
+        return true;
     }
 
     private static void SetFocused(AvHit next)
@@ -316,24 +335,12 @@ public static class AvFocusNav
 
     private static void RefreshHits(AvFocusScope scope)
     {
-        int rev = AvHit.HierarchyRevision;
-        if (scope.CachedRevision == rev && scope.CachedHits.Count > 0)
-        {
-            for (int i = scope.CachedHits.Count - 1; i >= 0; i--)
-            {
-                AvHit h = scope.CachedHits[i];
-                if (h == null || !h.isActiveAndEnabled || !h.Focusable || !h.Interactable)
-                    scope.CachedHits.RemoveAt(i);
-            }
-            if (scope.CachedHits.Count > 0) return;
-        }
-        scope.CachedRevision = rev;
         scope.CachedHits.Clear();
         scope.Root.GetComponentsInChildren(false, scope.CachedHits);
         for (int i = scope.CachedHits.Count - 1; i >= 0; i--)
         {
             AvHit h = scope.CachedHits[i];
-            if (h == null || !h.isActiveAndEnabled || !h.Focusable || !h.Interactable)
+            if (!Usable(h))
             {
                 scope.CachedHits.RemoveAt(i);
                 continue;

@@ -155,7 +155,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     public OpsSitesPanel(ConfigEntry<bool> enabled, ConfigEntry<KeyCode> callKey)
         : base(MfdSlots.Ops, MfdStrings.Operations.Ops, "BoscaliOperations.Screen", true, MfdMount.Claim,
-            (AvIcon.Flag, "FOB"), (AvIcon.Satellite, "SPACE"), (AvIcon.Radar2, "CYBER"), (AvIcon.Crosshair, "SOF"), (AvIcon.Bomb, "FIRES"))
+            (AvIcon.Flag, "FOB"), (AvIcon.Satellite, "Space"), (AvIcon.Radar2, "Cyber"), (AvIcon.Crosshair, "SOF"), (AvIcon.Bomb, "Fires"))
     {
         Rail = new MfdRailInfo(MfdStrings.Operations.OpsUpper, AvIcon.CallDown, MfdRailGroup.War, 2);
         this.enabled = enabled ?? throw new ArgumentNullException(nameof(enabled));
@@ -2216,15 +2216,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
         public void Set(string n, string s, string badge, AvState st = AvState.Info)
         {
             string nextN = n ?? "", nextS = s ?? "", nextB = badge ?? "";
-            bool nameChanged = name.text != nextN;
-            bool subChanged = sub.text != nextS;
-            bool badgeChanged = pillText.text != nextB;
-
-            if (nameChanged) name.text = nextN;
-            if (subChanged) sub.text = nextS;
+            bool nameChanged = AvText.Set(name, nextN);
+            bool subChanged = AvText.Set(sub, nextS);
+            bool badgeChanged = AvText.Set(pillText, nextB);
             if (badgeChanged)
             {
-                pillText.text = nextB;
                 bool hasBadge = nextB.Length > 0;
                 pill.gameObject.SetActive(hasBadge);
                 pillText.gameObject.SetActive(hasBadge);

@@ -76,7 +76,7 @@ internal sealed class AvPortrait : AvPart
     public bool Reticle;
     public bool Cover = true;
 
-    public AvPortrait(RectTransform parent, string name, string fallbackWord = "NO VISUAL", float measuredHeight = AvGridTokens.Metric, float cornerRadius = 0f)
+    public AvPortrait(RectTransform parent, string name, string fallbackWord = "No visual", float measuredHeight = AvGridTokens.Metric, float cornerRadius = 0f)
     {
         height = measuredHeight;
         Rect = AvLay.Child(parent, "Portrait " + name);

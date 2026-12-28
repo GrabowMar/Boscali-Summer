@@ -65,9 +65,9 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     internal StrMfdPanel(CommandSettings config)
         : base(MfdSlots.Str, MfdStrings.Theater.Title, "BoscaliStrategic.Screen", true, MfdMount.Claim,
-            (AvIcon.Swords, "THEATER"),
-            (AvIcon.Plane, "AIR & OPS"),
-            (AvIcon.BuildingFactory, "HQ & INTEL"))
+            (AvIcon.Swords, "Theater"),
+            (AvIcon.Plane, "Air & ops"),
+            (AvIcon.BuildingFactory, "HQ & intel"))
     {
         Rail = new MfdRailInfo(MfdStrings.Theater.TitleUpper, AvIcon.Territory, MfdRailGroup.War, 0);
         settings = config;

@@ -640,7 +640,7 @@ internal static partial class VanillaMfdRebuild
                     if (airbase == null) continue;
                     Sprite icon = airbase.TryGetAttachedUnit(out Unit unit) && unit != null && unit.definition != null
                         ? unit.definition.mapIcon : null;
-                    infoRows.Add(MfdAirbaseFormatter.Format(airbase).ToUpperInvariant());
+                    infoRows.Add(MfdAirbaseFormatter.Format(airbase));
                     infoSubs.Add(MfdAirbaseFormatter.OperationalTelemetry(airbase));
                     infoIcons.Add(icon);
                 }
@@ -654,7 +654,7 @@ internal static partial class VanillaMfdRebuild
                         ? player.Aircraft.definition.unitName : MfdStrings.Faction.NoActiveCraft;
                     Sprite icon = player.Aircraft != null && player.Aircraft.definition != null
                         ? player.Aircraft.definition.mapIcon : null;
-                    infoRows.Add(player.ToString().ToUpperInvariant());
+                    infoRows.Add(player.ToString());
                     infoSubs.Add(MfdStrings.Chrome.PlayerSubline(craft.ToUpperInvariant(), AvNum.Fixed(player.PlayerScore, 1)));
                     infoIcons.Add(icon);
                 }

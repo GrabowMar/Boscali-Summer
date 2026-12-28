@@ -218,13 +218,13 @@ internal sealed class EventDispatchCard : AvPart
         }
         else if (modifiers != null && modifiers.Length == 0)
         {
-            AvText.Set(chipTexts[0], "NO MODIFIER · WIRE NOTICE");
+            AvText.Set(chipTexts[0], "No modifier · wire notice");
             chipStates[0] = AvState.Inert;
             chipCount = 1;
         }
         else if (strength <= 0.001f && modifiers != null && modifiers.Length > 0)
         {
-            AvText.Set(chipTexts[0], "EFFECT STRENGTH 0% · FLAVOR ONLY");
+            AvText.Set(chipTexts[0], "Effect strength 0% · flavor only");
             chipStates[0] = AvState.Inert;
             chipCount = 1;
         }

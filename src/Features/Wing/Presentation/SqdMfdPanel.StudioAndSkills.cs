@@ -17,7 +17,8 @@ internal sealed partial class SqdMfdPanel
 {
     private const float StudioEmblemHeight = 136f, StudioKneeboardHeight = 96f;
     private const int ProofCount = 4;
-    private const string SkillIdleTitle = MfdStrings.Squadron.NoGradeSelected, SkillHint = MfdStrings.Squadron.SkillHint;
+    private static string SkillIdleTitle => MfdStrings.Squadron.NoGradeSelected;
+    private static string SkillHint => MfdStrings.Squadron.SkillHint;
 
     private static readonly string[] LayerLabels = { MfdStrings.Squadron.Shape, MfdStrings.Squadron.Split, MfdStrings.Squadron.Mark, MfdStrings.Squadron.Trim, MfdStrings.Squadron.Field, MfdStrings.Squadron.Second, MfdStrings.Squadron.Ink, MfdStrings.Squadron.Number };
     private static readonly string[] PaintNames = { MfdStrings.Squadron.Off, MfdStrings.Squadron.Colour, MfdStrings.Squadron.LowVis };
@@ -284,7 +285,7 @@ internal sealed partial class SqdMfdPanel
         var lane = new SkillLane { Name = name }; lanes.Add(lane); return lane;
     }
 
-    private static string CellName(AuthorizationView view) => view.Name.ToUpperInvariant();
+    private static string CellName(AuthorizationView view) => view.Name;
     private void CommitSelected() { if (skillAwaitingConfirmation.HasValue) CommitSkill(skillAwaitingConfirmation.Value); }
     private static bool IsUnlocked(AuthorizationView[] perks, byte id) => TryFind(perks, id, out AuthorizationView view) && view.Unlocked;
 
@@ -502,7 +503,7 @@ internal sealed partial class SqdMfdPanel
         public void Paint(string name, SkillNodeState next, string help)
         {
             AvTip.Set(Rect, help);
-            if (next == state && glyph.text.Length > 0 && string.Equals(label.text, name ?? "", StringComparison.Ordinal)) return;
+            if (next == state && glyph.text.Length > 0 && string.Equals(label.text, AvStyleHost.Wording(name ?? ""), StringComparison.Ordinal)) return;
             AvBind.Text(label, name);
             if (next == state && glyph.text.Length > 0) { Restyle(); return; }
             state = next; AvIcons.Set(glyph, GlyphFor(next), AvGridTokens.IconInline); Restyle();

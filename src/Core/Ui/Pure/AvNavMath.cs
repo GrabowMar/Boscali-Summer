@@ -79,7 +79,8 @@ public readonly struct AvNavFrame
     }
 }
 
-public struct AvRepeatGate
+/// <summary>A class, not a struct: a struct in a readonly field forgets every step, and a held direction then fires each frame.</summary>
+public sealed class AvRepeatGate
 {
     public const float InitialDelay = 0.34f;
     public const float RepeatInterval = 0.085f;

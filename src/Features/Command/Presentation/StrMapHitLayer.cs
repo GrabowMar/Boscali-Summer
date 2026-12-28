@@ -521,7 +521,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                         max += snap.Groups[i].MaxCount;
                     }
                     accent = AvInk.Friendly;
-                    return stackScratch.Count.ToString(CultureInfo.InvariantCulture) + " GROUPS · " +
+                    return stackScratch.Count.ToString(CultureInfo.InvariantCulture) + " groups · " +
                            alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture);
                 }
                 if (snap.Groups != null)
@@ -532,12 +532,12 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                         if (g.Id != id) continue;
                         accent = AvInk.Friendly;
                         string loc = g.FrontId > 0
-                            ? "FRONT #" + g.FrontId.ToString(CultureInfo.InvariantCulture)
-                            : StrGeneralSeatModel.GroupMissionLabel(g.Mission).ToUpperInvariant();
+                            ? "Front #" + g.FrontId.ToString(CultureInfo.InvariantCulture)
+                            : StrGeneralSeatModel.GroupMissionLabel(g.Mission);
                         int rdy = Mathf.RoundToInt(Mathf.Clamp01(g.Readiness) * 100f);
-                        return g.Name.ToUpperInvariant() + " · " +
+                        return g.Name + " · " +
                                g.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + g.MaxCount.ToString(CultureInfo.InvariantCulture) +
-                               " · " + loc + " · RDY " + rdy.ToString(CultureInfo.InvariantCulture) + "%";
+                               " · " + loc + " · ready " + rdy.ToString(CultureInfo.InvariantCulture) + "%";
                     }
                 }
                 return string.Empty;
@@ -550,7 +550,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                         WarAirPackageView p = snap.AirPackages[i];
                         if (p.Id != id) continue;
                         accent = AvInk.Select;
-                        return p.Callsign.ToUpperInvariant() + " · " +
+                        return p.Callsign + " · " +
                                p.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + p.PlannedCount.ToString(CultureInfo.InvariantCulture) + " " +
                                StrGeneralSeatModel.AirPackageKindShort(p.Kind) + " · " +
                                StrGeneralSeatModel.AirPhaseLabel(p.Phase);
@@ -566,9 +566,9 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                         WarGeneralView g = snap.Generals[i];
                         if (g.Id != id) continue;
                         accent = AvStyleHost.FuiColor("picked", AvTheme.Picked);
-                        return g.Name.ToUpperInvariant() + " · " +
+                        return g.Name + " · " +
                                StrGeneralSeatModel.GeneralStatusLabel(in g) + " · " +
-                               StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g).ToUpperInvariant();
+                               StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g);
                     }
                 }
                 return string.Empty;
@@ -581,9 +581,9 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                         WarZoneView z = snap.Zones[i];
                         if (z.Id != id) continue;
                         accent = z.Owner == side ? AvInk.Friendly : z.Owner == 0 ? AvInk.Dim : AvInk.Hostile;
-                        string ownerWord = z.Owner == side ? "FRIENDLY" : z.Owner == 0 ? "NEUTRAL" : "HOSTILE";
+                        string ownerWord = z.Owner == side ? "Friendly" : z.Owner == 0 ? "Neutral" : "Hostile";
                         int str = Mathf.RoundToInt(Mathf.Clamp01(z.Strength) * 100f);
-                        return z.Name.ToUpperInvariant() + " · " + ownerWord + " " + str.ToString(CultureInfo.InvariantCulture) + "%";
+                        return z.Name + " · " + ownerWord + " " + str.ToString(CultureInfo.InvariantCulture) + "%";
                     }
                 }
                 return string.Empty;

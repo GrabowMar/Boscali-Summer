@@ -40,7 +40,7 @@ internal sealed class WmcWing
     public const int SubRoster = 0, SubStudio = 1, SubInsignia = 2;
     private static readonly string[] SubLabels = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio };
     private static readonly AvIcon[] SubIcons = { AvIcon.UsersGroup, AvIcon.Pencil };
-    private static readonly string[] SubLabelsWithInsignia = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio, "INSIGNIA" };
+    private static readonly string[] SubLabelsWithInsignia = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio, "Insignia" };
     private static readonly AvIcon[] SubIconsWithInsignia = { AvIcon.UsersGroup, AvIcon.Pencil, AvIcon.Shield };
     private const int PerPage = 6, RowNameChars = 19;
 
@@ -229,7 +229,7 @@ internal sealed class WmcWing
         bool next = ReferenceEquals(p, upcoming);
         face.Tab = SquadronWords.FileTitle + " · " + PersonnelFile.Number(p.Callsign, p.Name);
         face.Callsign = "\"" + WmcText.Cut(p.Callsign, PilotPick.CallsignChars) + "\"";
-        face.Name = WmcText.Cut(p.Name, 24).ToUpperInvariant(); face.RankLine = PilotXp.RankLine(p.Xp);
+        face.Name = WmcText.Cut(p.Name, 24); face.RankLine = PilotXp.RankLine(p.Xp);
         face.Stats = SquadronWords.Record(p.Kills, p.Sorties); face.Radio = SquadronWords.Persona(p.Persona.ToString());
         face.Stamp = SquadronWords.Tag(s, next, number[at], localLeft[at]); face.Rail = SquadronWords.Rail(s, next);
         face.Rank = p.Rank; face.Xp = PilotXp.Fill(p.Xp); face.Dim = s == PilotStatus.Kia;
@@ -312,7 +312,7 @@ internal sealed class WmcWing
             case PilotStatus.Flying:
                 if (isInbound) return "#" + AvNum.Fixed(m != null ? m.Number : 0, 0) + " · " + SquadronWords.InboundSlot(InboundWords.Phase(launch.Phase), FieldName(launch.Field));
                 if (m == null || row < 0) return SquadronWords.Row(s, false, 0);
-                return SquadronWords.FlyingSlot(m.Number, "ELEMENT " + WmcText.Cut(wing.Roster.Name(last.Rows[row].Element), 12), WingRows.State(last.Rows[row]));
+                return SquadronWords.FlyingSlot(m.Number, "Element " + WmcText.Cut(wing.Roster.Name(last.Rows[row].Element), 12), WingRows.State(last.Rows[row]));
             case PilotStatus.Inbound: return isInbound ? SquadronWords.InboundSlot(InboundWords.Phase(launch.Phase), FieldName(launch.Field)) : SquadronWords.InboundSlot(InboundWords.Phase(InboundPhase.Queued), null);
             case PilotStatus.Downed: return SquadronWords.DownedSlot(Credits.Price(cost), airCan);
             case PilotStatus.Rescue: return SquadronWords.RescueSlot(number[IndexOf(p)]);
@@ -324,7 +324,7 @@ internal sealed class WmcWing
         }
     }
 
-    private static string FieldName(Airbase field) => field != null ? BaseName.Short(WingRequisition.NameOf(field)).ToUpperInvariant() : null;
+    private static string FieldName(Airbase field) => field != null ? BaseName.Short(WingRequisition.NameOf(field)) : null;
 
     private bool FindLaunch(WingPilot p, out InboundRow launch)
     {
@@ -365,7 +365,7 @@ internal sealed class WmcStudio
     private sealed class Entry { public CustomPilotRecord Saved; public WingPilot Live; public string Callsign; }
 
     private static readonly LookLayer[] Layers = { LookLayer.Body, LookLayer.Face, LookLayer.Hair, LookLayer.Suit, LookLayer.Scene, LookLayer.Accessory };
-    private static readonly string[] LayerKeys = { "BODY", "FACE", "HAIR", "SUIT", "SCENE", "GEAR" };
+    private static readonly string[] LayerKeys = { "Body", "Face", "Hair", "Suit", "Scene", "Gear" };
     private const float BioH = 72f, StudioKeyW = 84f;
 
     private readonly List<Entry> entries = new List<Entry>();
@@ -682,7 +682,7 @@ internal sealed class WmcStudio
         foreach (Entry e in entries)
         {
             int n = 0; PilotStatus s = e.Live != null ? WmcPilots.StatusOf(e.Live, wing, out n) : PilotStatus.Free;
-            string detail = (WingSavedPilots.IsMe(e.Saved?.Callsign) ? "FLIES NEXT · " : "") + (e.Saved != null ? "SAVED" : "NOT SAVED") + " · " + (client ? "" : e.Live != null ? SquadronWords.Row(s, false, n) : "NOT IN MISSION");
+            string detail = (WingSavedPilots.IsMe(e.Saved?.Callsign) ? "Flies next · " : "") + (e.Saved != null ? "saved" : "not saved") + " · " + (client ? "" : e.Live != null ? SquadronWords.Row(s, false, n) : "NOT IN MISSION");
             pickEntries.Add(new AvPopupEntry(WmcText.Cut(e.Callsign, PilotText.CallsignChars), detail, pickEntries.Count == at));
         }
         popup.Show(WmcPopup.Area(popupParent, picker.Pick.Rect, pickEntries.Count), pickEntries, Open);
@@ -701,7 +701,7 @@ internal sealed class WmcStudio
         int at = IndexOf(selected); bool deleting = draftOriginal != null && deleteGate.IsArmed(draftOriginal, Time.unscaledTime); int key;
         unchecked { key = storeVersion * 31 + rosterVersion * 17 + at * 131 + (client ? 3 : 0) + (draftNew ? 5 : 0) + draftRevision * 7 + entries.Count * 1009 + (deleting ? 11 : 0); }
         if (key == pickerKey) return; pickerKey = key;
-        string name = draft == null ? (entries.Count == 0 ? (WingSavedPilots.Problem != null ? "SAVED PILOTS UNREADABLE" : "NO PILOTS") : "PICK A PILOT") : WmcText.Cut(draft.Callsign, PilotText.CallsignChars);
+        string name = draft == null ? (entries.Count == 0 ? (WingSavedPilots.Problem != null ? "Saved pilots unreadable" : "No pilots") : "Pick a pilot") : WmcText.Cut(draft.Callsign, PilotText.CallsignChars);
         picker.Pick.Label = name + " ›";
         bool several = entries.Count > 1 || (draftNew && entries.Count > 0); Enable(picker.Prev, several); Enable(picker.Next, several); Enable(picker.Pick, entries.Count > 0);
         bool saved = !draftNew && draftOriginal != null; Enable(cloneButton, draft != null); Enable(deleteButton, saved);
@@ -736,13 +736,13 @@ internal sealed class WmcStudio
         if (!has)
         {
             idFace.Callsign = idFace.Name = idFace.Number = idFace.Bio = ""; idFace.Radio = WmcText.Unknown;
-            idFace.RankWord = PilotPerks.RankName(WingRank.Rookie).ToUpperInvariant(); idFace.Rank = WingRank.Rookie;
+            idFace.RankWord = PilotPerks.RankName(WingRank.Rookie); idFace.Rank = WingRank.Rookie;
             idFace.Portrait = PilotPortrait.Preview(PilotPortraitGenerator.DefaultSelection); idCard.Show(idFace); return;
         }
         CustomPilotRecord stored = !draftNew && draftOriginal != null ? WingSavedPilots.Store.Find(draftOriginal) : null;
         WingRank rank = draftLive != null && !draftNew ? draftLive.Rank : stored != null ? PilotPerks.RankFor(stored.Xp) : WingRank.Rookie;
         idFace.Callsign = WmcText.Cut(draft.Callsign ?? "", PilotText.CallsignChars); idFace.Name = WmcText.Cut(draft.Name ?? "", PilotText.NameChars);
-        idFace.Rank = rank; idFace.RankWord = PilotPerks.RankName(rank).ToUpperInvariant(); idFace.Radio = StudioWords.Radio(draft.Persona);
+        idFace.Rank = rank; idFace.RankWord = PilotPerks.RankName(rank); idFace.Radio = StudioWords.Radio(draft.Persona);
         idFace.Number = PersonnelFile.Number(draft.Callsign, draft.Name);
         string excerpt = PersonnelFile.Excerpt(draft.Background, 150); idFace.Bio = excerpt.Length > 0 ? "\"" + excerpt + "\"" : "";
         idFace.Portrait = portrait != null ? portrait : PilotPortrait.Preview(draft.Selection); idCard.Show(idFace);
@@ -766,7 +766,7 @@ internal sealed class WmcStudio
         unchecked { key = storeVersion * 31 + rosterVersion * 17 + draftSerial * 7 + (int)s * 131 + n * 1009 + (asking ? 3 : 0) + (client ? 5 : 0) + (draftNew ? 11 : 0) + (stored != null ? 13 : 0) + (flown ? 17 : 0) + (next ? 37 : 0); }
         if (key == recordKey) return; recordKey = key; layout = true;
         recruitReason = client ? StudioWords.ClientRecord : draft == null ? StudioWords.NoPilot
-            : live == null && stored == null ? "Save the pilot first. RECRUIT adds a saved pilot to this mission."
+            : live == null && stored == null ? "Save the pilot first. Recruit adds a saved pilot to this mission."
             : flown ? StudioWords.YouFlyThisOne : next ? StudioWords.YouFlyThisOneNext : live != null ? StudioWords.DischargeWhy(s) : null;
         recruitButton.Label = StudioWords.RecruitLabel(live != null, asking); recruitButton.Latched = asking; Enable(recruitButton, recruitReason == null);
         serviceLines.Set(stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
@@ -1000,7 +1000,7 @@ internal sealed class WingFileTop : AvPart
         face.Stamp = f.Stamp; face.Rail = f.Rail; face.Rank = f.Rank; face.Xp = f.Xp; face.Dim = f.Dim; face.RibbonCount = f.RibbonCount;
         Array.Copy(f.Rack, face.Rack, f.Rack.Length);
         AvBind.Text(tab, f.Tab); AvBind.Text(callsign, f.Callsign); AvBind.Text(name, f.Name); AvBind.Text(rankLine, f.RankLine); AvBind.Text(stats, f.Stats); AvBind.Text(radio, f.Radio);
-        AvBind.Text(ribbonCaption, f.RibbonCount > 0 ? AvNum.Fixed(f.RibbonCount, 0) + (f.RibbonCount == 1 ? " RIBBON" : " RIBBONS") : MfdStrings.Wing.NoRibbons);
+        AvBind.Text(ribbonCaption, f.RibbonCount > 0 ? AvNum.Fixed(f.RibbonCount, 0) + (f.RibbonCount == 1 ? " ribbon" : " ribbons") : MfdStrings.Wing.NoRibbons);
         stamp.Set(f.Stamp, f.Rail); stamp.SetShown(f.Stamp != WmcText.Unknown);
         Restyle(); Draw();
     }
@@ -1068,7 +1068,7 @@ internal sealed class IdCardFace { public string Callsign = "", Name = "", RankW
 internal sealed class WingIdCard : AvPart
 {
     private const float PadX = 10f, PortraitSize = 90f, HeadH = 40f, FieldsX = 112f, KeyW = 62f, RowH = 16f, Pitch = 20f, InsigniaW = 28f, InsigniaH = 32f;
-    private static readonly string[] Keys = { "CALLSIGN", "NAME", "RANK", "RADIO" };
+    private static readonly string[] Keys = { "Callsign", "Name", "Rank", "Radio" };
     private readonly AvFrame frame; private readonly AvPortrait portrait; private readonly AvVector art; private readonly WingInsigniaImage mark;
     private readonly TMP_Text title, number, bio; private readonly TMP_Text[] key = new TMP_Text[4], value = new TMP_Text[4];
     private readonly IdCardFace face = new IdCardFace(); private readonly int[] bars = new int[PersonnelFile.Bars]; private float width = 300f;
@@ -1089,7 +1089,7 @@ internal sealed class WingIdCard : AvPart
         bool bioMoved = !string.Equals(bio.text, f.Bio, StringComparison.Ordinal);
         face.Callsign = f.Callsign; face.Name = f.Name; face.Rank = f.Rank; face.RankWord = f.RankWord; face.Radio = f.Radio; face.Number = f.Number; face.Bio = f.Bio; face.Portrait = f.Portrait;
         AvBind.Text(number, f.Number); AvBind.Text(value[0], f.Callsign.Length > 0 ? "\"" + f.Callsign + "\"" : WmcText.Unknown);
-        AvBind.Text(value[1], f.Name.Length > 0 ? f.Name.ToUpperInvariant() : WmcText.Unknown);
+        AvBind.Text(value[1], f.Name.Length > 0 ? f.Name : WmcText.Unknown);
         AvBind.Text(value[2], f.RankWord); AvBind.Text(value[3], f.Radio); AvBind.Text(bio, f.Bio);
         portrait.Set(f.Portrait);
         PersonnelFile.Pattern(f.Callsign, f.Name, bars); Draw(); if (bioMoved) Changed();

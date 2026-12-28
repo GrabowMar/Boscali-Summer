@@ -45,89 +45,89 @@ internal sealed class ImmersionSettings
         Enabled = s.ClientToggle("Enabled", true,
             "Master switch for cockpit immersion: head motion, camera vibrations, sun glare, and audio effects.",
             MfdStrings.Settings.ImmersionMaster,
-            "Master switch for every cockpit immersion feature on this page and the world effects.",
+            MfdStrings.Options.ImmersionEnabledTip,
             out ClientSettingToggle master, SettingsTab.Visuals, "IMMERSION");
 
         ComfortMotionEnabled = s.ClientToggle("ComfortMotionEnabled", false,
             "Reduce all added cockpit rotation to 25% and remove idle head breathing. Native camera motion is unchanged.",
             MfdStrings.Settings.ComfortMotion,
-            "Reduce all added cockpit rotation to 25% and remove idle breathing. Individual switches still work.",
+            MfdStrings.Options.ImmersionComfortMotionEnabledTip,
             SettingsTab.Visuals, "IMMERSION", null, master);
 
         HeadMotionEnabled = s.ClientToggle("HeadMotionEnabled", true,
             "Cockpit view: rotational head inertia under G-load, roll lead, yaw lead, and breathing motion.",
             MfdStrings.Settings.HeadMotion,
-            "Cockpit view: rotational head inertia under G-load, roll lead, yaw lead, and breathing motion.",
+            MfdStrings.Options.ImmersionHeadMotionEnabledTip,
             out ClientSettingToggle head, SettingsTab.Visuals, Motion, null, master);
 
         ExtraShakeEnabled = s.ClientToggle("ExtraShakeEnabled", true,
             "Cockpit view: dynamic vibrations for gunfire recoil, touchdowns, and runway roll.",
             MfdStrings.Settings.ExtraShake,
-            "Cockpit view: dynamic vibrations for gunfire recoil, touchdowns, and runway roll.",
+            MfdStrings.Options.ImmersionExtraShakeEnabledTip,
             SettingsTab.Visuals, Motion, null, master);
 
         MachBuffetEnabled = s.ClientToggle("MachBuffetEnabled", true,
             "Cockpit view: transonic Mach aerodynamic buffeting vibrations (Mach 0.86 to 1.12) and sound barrier crossing bump.",
             MfdStrings.Settings.MachBuffet,
-            "Cockpit view: transonic Mach aerodynamic buffeting vibrations (Mach 0.86 to 1.12) and sound barrier crossing bump.",
+            MfdStrings.Options.ImmersionMachBuffetEnabledTip,
             SettingsTab.Visuals, Motion, null, master);
 
         PilotControlMotionEnabled = s.ClientToggle("PilotControlMotionEnabled", true,
             "Enable rudder foot movement, restrained breathing and G-load bracing. Hand attachment stays active; Comfort Motion reduces body motion.",
             MfdStrings.Settings.HandMotion,
-            "Hands follow reachable stick/throttle/collective controls; rudder feet, breathing and G-load bracing. Comfort Motion applies.",
+            MfdStrings.Options.ImmersionPilotControlMotionEnabledTip,
             SettingsTab.Visuals, Motion, null, master);
 
         HeadMotionStrength = s.ClientLevel("HeadMotionStrength", 1f,
             "Strength of head inertia under G-forces.",
-            0f, 2f, .1f, MfdStrings.Settings.HeadStrength, "Strength of cockpit head inertia under G-forces and angular rates.",
+            0f, 2f, .1f, MfdStrings.Settings.HeadStrength, MfdStrings.Options.ImmersionHeadMotionStrengthTip,
             SettingsTab.Visuals, Motion, requires: head);
 
         ShakeStrength = s.ClientLevel("ShakeStrength", 1f,
             "Strength of the extra camera vibrations.",
-            0f, 2f, .1f, MfdStrings.Settings.ShakeStrength, "Strength of extra camera vibrations for gunfire, touchdowns, and Mach buffet.",
+            0f, 2f, .1f, MfdStrings.Settings.ShakeStrength, MfdStrings.Options.ImmersionShakeStrengthTip,
             SettingsTab.Visuals, Motion, requires: master);
 
         SunGlareEnabled = s.ClientToggle("SunGlareEnabled", true,
             "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings, clouds and your own airframe.",
             MfdStrings.Settings.SunGlare,
-            "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings, clouds and your airframe.",
+            MfdStrings.Options.ImmersionSunGlareEnabledTip,
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         MfdGlowEnabled = s.ClientToggle("MfdGlowEnabled", true,
             "Cockpit view: MFD glass night boost so instruments glow at dusk and night.",
             MfdStrings.Settings.MfdNightGlow,
-            "Cockpit view: MFD glass night boost so instruments glow at dusk and night.",
+            MfdStrings.Options.ImmersionMfdGlowEnabledTip,
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         HelmetVisorEnabled = s.ClientToggle("HelmetVisorEnabled", true,
             "Cockpit view: near-future helmet-mounted display with a curved visor, electrochromic sun tint, scratches lit by the sun, breath fog when breathing hard and visor reflections.",
             MfdStrings.Settings.HelmetVisor,
-            "Cockpit view: near-future helmet-mounted display with a curved visor, electrochromic sun tint, breath fog, sun-lit scratches, visor and canopy reflections.",
+            MfdStrings.Options.ImmersionHelmetVisorEnabledTip,
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         ArTunnelEnabled = s.ClientToggle("ArTunnelEnabled", true,
             "On final in the cockpit view, the helmet draws green frames on the 3 degree glide path to the runway end ahead. Needs AirfieldLightsEnabled.",
             MfdStrings.Settings.ArApproachTunnel,
-            "On final, the helmet draws green frames on the 3 degree glide path down to the runway ahead. Uses the AIRFIELD LIGHTS runways.",
+            MfdStrings.Options.ImmersionArTunnelEnabledTip,
             SettingsTab.Visuals, Look, null, master, () => AirfieldLightsEnabled.Value ? null : "Turn on AIRFIELD LIGHTS first.");
 
         SurfaceImmersionEnabled = s.ClientToggle("SurfaceImmersionEnabled", true,
             "Cockpit view: subtle damage darkening on verified opaque cockpit material slots. Weather handles glass rain and cold moisture.",
             MfdStrings.Settings.DamageSurfaces,
-            "Cockpit view: subtle damage darkening on supported opaque cockpit materials. Weather handles glass moisture.",
+            MfdStrings.Options.ImmersionSurfaceImmersionEnabledTip,
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         PilotBodyEnabled = s.ClientToggle("PilotBodyEnabled", true,
             "Show your cockpit pilot's flight suit, arms, legs and strapped kneeboard in first person. Local presentation only.",
             MfdStrings.Settings.PilotBody,
-            "Your first-person flight suit, arms, legs and strapped kneeboard. Only your own cockpit pilot changes.",
+            MfdStrings.Options.ImmersionPilotBodyEnabledTip,
             SettingsTab.Visuals, Look, ClientPreset.Light, master);
 
         PilotReflectionEnabled = s.ClientToggle("PilotReflectionEnabled", false,
             "Faint pilot and helmet reflection on verified windscreen glass. Pilot-only 128/256 pixel capture capped at 10 Hz; works independently of body visibility.",
             MfdStrings.Settings.PilotReflection,
-            "Faint pilot and helmet reflection on the windscreen; small pilot-only capture at most ten times per second.",
+            MfdStrings.Options.ImmersionPilotReflectionEnabledTip,
             SettingsTab.Visuals, Look, ClientPreset.Heavy, master);
 
         KneeboardCard = s.Entry("KneeboardCard", 0,
@@ -136,25 +136,25 @@ internal sealed class ImmersionSettings
         AirframeAudioEnabled = s.ClientToggle("AirframeAudioEnabled", true,
             "Cockpit view: procedural airframe creaks and structural groans under violent G onsets.",
             MfdStrings.Settings.AirframeCreaks,
-            "Cockpit view: procedural airframe creaks and structural groans under violent G onsets.",
+            MfdStrings.Options.ImmersionAirframeAudioEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         WindAudioEnabled = s.ClientToggle("WindAudioEnabled", true,
             "Cockpit view: procedural canopy wind rush and aerodynamic slipstream audio.",
             MfdStrings.Settings.CanopyWind,
-            "Cockpit view: procedural canopy wind rush and aerodynamic slipstream audio.",
+            MfdStrings.Options.ImmersionWindAudioEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         PilotBreathingEnabled = s.ClientToggle("PilotBreathingEnabled", true,
             "Cockpit view: oxygen-mask breathing, anti-G straining grunts, G-suit hiss and a faint heartbeat near blackout, all paced by the game's own G-LOC model.",
             MfdStrings.Settings.PilotBreathing,
-            "Cockpit view: oxygen-mask breathing, anti-G straining grunts, G-suit hiss and a faint heartbeat near blackout, paced by the game's G-LOC model.",
+            MfdStrings.Options.ImmersionPilotBreathingEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         SoftTonesEnabled = s.ClientToggle("SoftTonesEnabled", true,
             "Reworked cockpit cues: modern stall horn, a soft bell and tick for radar warnings, and rounder, quieter interface clicks and RPM/VRS warnings. Native and custom missile alarms are unchanged.",
             MfdStrings.Settings.CockpitAlarms,
-            "Modern stall horn; soft radar bell and tick; rounder clicks and RPM/VRS warnings. Missile alarms stay native or custom.",
+            MfdStrings.Options.ImmersionSoftTonesEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
         SoftTones.Master = Enabled;
         SoftTones.Soft = SoftTonesEnabled;
@@ -162,67 +162,67 @@ internal sealed class ImmersionSettings
         VoiceWarningsEnabled = s.ClientToggle("VoiceWarningsEnabled", true,
             "Voice warnings for your own aircraft in every view: PULL UP with a GPWS whoop, TERRAIN near the ground, OVER G, BINGO FUEL.",
             MfdStrings.Settings.VoiceWarnings,
-            "PULL UP with a GPWS whoop, TERRAIN, OVER G and BINGO FUEL for your own aircraft, in every view.",
+            MfdStrings.Options.ImmersionVoiceWarningsEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         NearMissCrackEnabled = s.ClientToggle("NearMissCrackEnabled", true,
             "Supersonic rounds passing within 40 m of the camera snap with a sharp crack; heavy cannon rounds also jolt the view.",
             MfdStrings.Settings.NearMissCrack,
-            "Supersonic rounds passing within 40 m snap with a sharp crack; heavy cannon rounds also jolt the view.",
+            MfdStrings.Options.ImmersionNearMissCrackEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         CockpitMuffleEnabled = s.ClientToggle("CockpitMuffleEnabled", true,
             "Cockpit view: outside explosions are heard through the canopy, with their top end cut.",
             MfdStrings.Settings.CanopyMuffle,
-            "Cockpit view: outside explosions are heard through the canopy, with their top end cut.",
+            MfdStrings.Options.ImmersionCockpitMuffleEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         ContrailsEnabled = s.ClientToggle("ContrailsEnabled", true,
             "Jet engines leave long white contrails above about 7.5 km, spreading and drifting with the wind.",
             MfdStrings.Settings.Contrails,
-            "Jet engines leave long white contrails above about 7.5 km, spreading and drifting with the wind.",
+            MfdStrings.Options.ImmersionContrailsEnabledTip,
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         DustWakeEnabled = s.ClientToggle("DustWakeEnabled", true,
             "Aircraft flying low over land kick up dust wakes, touchdown tire smoke and wet-runway spray. Weather's sea spray covers water.",
             MfdStrings.Settings.DustRunwayWake,
-            "Low-flying dust wakes over land, touchdown tire smoke puffs and wet-runway rooster-tail spray.",
+            MfdStrings.Options.ImmersionDustWakeEnabledTip,
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         AirfieldLightsEnabled = s.ClientToggle("AirfieldLightsEnabled", true,
             "Night airfield lighting: runway and taxiway edges, threshold bars, approach lights with a sequenced flasher, PAPI and the tower beacon.",
             MfdStrings.Settings.AirfieldLights,
-            "At night: runway and taxiway edges, green/red threshold bars, approach lights with a running flasher, a PAPI glide-path guide and the tower beacon.",
+            MfdStrings.Options.ImmersionAirfieldLightsEnabledTip,
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         CityLightsEnabled = s.ClientToggle("CityLightsEnabled", true,
             "Night city lights: lit windows and sodium street lamps on map buildings, fading in at dusk; a destroyed building goes dark.",
             MfdStrings.Settings.CityLights,
-            "At night: lit windows and sodium street lamps on every town, fading in at dusk. A building that is destroyed goes dark.",
+            MfdStrings.Options.ImmersionCityLightsEnabledTip,
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         VapourEnabled = s.ClientToggle("VapourEnabled", true,
             "In humid air: a transonic vapour cone near Mach 1, wingtip vapour ribbons and over-wing condensation sheets in hard turns.",
             MfdStrings.Settings.Vapour,
-            "In humid air: a vapour cone near Mach 1, wingtip ribbons and over-wing condensation sheets in high-G turns.",
+            MfdStrings.Options.ImmersionVapourEnabledTip,
             SettingsTab.Visuals, World, ClientPreset.Light, master);
 
         SkyOpticsEnabled = s.ClientToggle("SkyOpticsEnabled", true,
             "Halo and sundogs under thin cloud, rainbows opposite the sun in showers, a glory round your shadow above a cloud deck, and meteors on clear nights.",
             MfdStrings.Settings.SkyOptics,
-            "Halo and sundogs under thin cloud, rainbows opposite the sun in showers, a glory round your shadow above a cloud deck, and meteors on clear nights.",
+            MfdStrings.Options.ImmersionSkyOpticsEnabledTip,
             SettingsTab.Visuals, "SKY", ClientPreset.Light, master);
 
         MissileBoomEnabled = s.ClientToggle("MissileBoomEnabled", true,
             "A supersonic missile passing close by cracks with a sonic boom as its shock cone sweeps over the camera.",
             MfdStrings.Settings.MissileBoom,
-            "A supersonic missile passing close by cracks with a sonic boom as its shock cone sweeps over you.",
+            MfdStrings.Options.ImmersionMissileBoomEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
         ParkedAircraftEnabled = s.ClientToggle("ParkedAircraftEnabled", true,
             "Parked AI aircraft switch their navigation lights off and leave the cockpit empty until they start up.",
             MfdStrings.Settings.QuietParkedAi,
-            "Parked AI aircraft switch navigation lights off and leave the cockpit empty until they start up.",
+            MfdStrings.Options.ImmersionParkedAircraftEnabledTip,
             SettingsTab.Visuals, World, null, master);
     }
 }

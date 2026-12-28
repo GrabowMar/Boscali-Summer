@@ -38,7 +38,7 @@ internal sealed class RadioHudLine : HudLineWidget
         bool receiver = !deck && manager.IsEngaged;
         if (!deck && !receiver) return false;
 
-        text = RadioHudCopy.Text(deck ? "MUSIC" : manager.CurrentChannelName);
+        text = RadioHudCopy.Text(deck ? "Music" : manager.CurrentChannelName);
         detail = deck
             ? RadioHudCopy.Detail(manager.DeckCurrentTitle, manager.DeckPaused)
             : RadioHudCopy.Detail(manager.CurrentTrackTitle, manager.IsPaused);
@@ -69,7 +69,7 @@ internal static class RadioMonogram
     {
         if (!string.IsNullOrEmpty(explicitCode) && explicitCode != "--")
             return explicitCode.Length <= 3 ? explicitCode : explicitCode.Substring(0, 3);
-        if (string.IsNullOrWhiteSpace(name)) return "RAD";
+        if (string.IsNullOrWhiteSpace(name)) return "Rad";
         string[] parts = name.Split(SplitChars, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 3)
             return ("" + char.ToUpperInvariant(parts[0][0]) + char.ToUpperInvariant(parts[1][0]) + char.ToUpperInvariant(parts[2][0]));

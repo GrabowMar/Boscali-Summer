@@ -116,8 +116,8 @@ internal static class MapContextCard
         root.gameObject.SetActive(true);
 
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary), key = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
-        title.text = head;
-        kind.text = kindText;
+        AvText.Set(title, head);
+        AvText.Set(kind, kindText);
         kind.color = tone;
         rail.color = tone;
 
@@ -131,9 +131,9 @@ internal static class MapContextCard
             float x = 12f + col * (column + 8f), width = wide ? Inner - 4f : column;
             MfdChromeLay.Place(k.rectTransform, new Rect(x, -row, width, 11f));
             MfdChromeLay.Place(v.rectTransform, new Rect(x, -(row + 10f), width, 14f));
-            k.text = facts[i].Key;
+            AvText.Set(k, facts[i].Key);
             k.color = key;
-            v.text = facts[i].Value;
+            AvText.Set(v, facts[i].Value);
             v.color = facts[i].Tone.a > 0f ? facts[i].Tone : ink;
             if (wide || col == 1) { row += CellH; col = 0; }
             else col = 1;
@@ -154,7 +154,7 @@ internal static class MapContextCard
             {
                 group = a.Group;
                 TMP_Text g = Slot(groups, labels++, AvTextRole.Micro);
-                g.text = group;
+                AvText.Set(g, group);
                 g.color = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
                 MfdChromeLay.Place(g.rectTransform, new Rect(12f, -top, Inner - 4f, GroupH - 2f));
                 top += GroupH;
@@ -318,7 +318,7 @@ internal static class MapContextCard
         MfdChromeLay.Place(row.Rect, new Rect(x, -y, width, RowH));
         MfdChromeLay.Place(row.Label.rectTransform, new Rect(26f, 0f, width - 30f, RowH));
         AvIcons.Set(row.Icon, action.Icon, 15f);
-        row.Label.text = action.Label;
+        AvText.Set(row.Label, action.Label);
         row.Invoke = action.Invoke;
         row.Hover = false;
         Paint(row);

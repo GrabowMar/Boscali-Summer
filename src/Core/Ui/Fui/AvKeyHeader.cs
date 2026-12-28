@@ -40,16 +40,14 @@ public sealed class AvKeyHeader : AvPart
 
     public void SetTitle(string text)
     {
-        if (title.text == (text ?? string.Empty)) return;
-        title.text = text ?? string.Empty;
+        if (!AvText.Set(title, text)) return;
         Arrange();
         Changed();
     }
 
     public void SetCaption(string text)
     {
-        if (caption.text == (text ?? string.Empty)) return;
-        caption.text = text ?? string.Empty;
+        if (!AvText.Set(caption, text)) return;
         Arrange();
         Changed();
     }

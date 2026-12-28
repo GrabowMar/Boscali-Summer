@@ -311,7 +311,7 @@ internal sealed class WmcTactical : IWmcPage
         skywell.SetShown(c.CanOrder && (booked || (WingRosterState.WingOrders.SkywellAvailable && !AircraftCapabilityState.Skywell.Carried)));
         AvControl button = skywell.Controls[0];
         button.Latched = booked;
-        button.Label = booked ? "SKYWELL  /  CANCEL" : "SKYWELL  /  RESUPPLY";
+        button.Label = booked ? "Skywell  /  cancel" : "Skywell  /  resupply";
         RefreshCue(c);
         if (!showGrid) { RefreshQueue(c); return; }
         HelosInScope(c, out bool anyHelo, out bool allHelo, out bool heloInWing);
@@ -639,12 +639,12 @@ internal sealed class WmcWingTable : AvPart
         AvTip.Set(scopeBar.Rect, MfdStrings.Overlays.WingScopeBarTip);
         headBack = AvFrame.Add(Rect, "HeadBack", default(AvChamfer)); headBack.Stroke = 0f; headBack.raycastTarget = false;
         headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
-        string[] words = { "#", "CALLSIGN", "TYPE", "TASK", "FUEL", "AMMO" };
+        string[] words = { "#", "Callsign", "Type", "Task", "Fuel", "Ammo" };
         headings = new TMP_Text[words.Length];
         for (int i = 0; i < words.Length; i++)
         {
             headings[i] = Label("H" + words[i], AvTextRole.Label, i >= 4 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
-            headings[i].text = words[i];
+            AvText.Set(headings[i], words[i]);
         }
         for (int e = 0; e < heads.Length; e++) heads[e] = MakeCell("Head" + e, true, e);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeCell("Row" + i, false, i);
@@ -986,7 +986,7 @@ internal sealed class WmcWingTable : AvPart
         if (key == h.Key) return;
         h.Key = key; string letter = ElementRoster.Letter(e);
         AvText.Set(h.Num, letter);
-        AvText.Set(h.Name, "ELEMENT " + letter + (string.IsNullOrEmpty(name) || name == letter ? "" : " · " + Cut(name, 10)) + " · " + AvNum.Fixed(members, 0) + " " + MfdStrings.Wing.AircraftUpper);
+        AvText.Set(h.Name, "Element " + letter + (string.IsNullOrEmpty(name) || name == letter ? "" : " · " + Cut(name, 10)) + " · " + AvNum.Fixed(members, 0) + " " + MfdStrings.Wing.AircraftUpper);
         AvText.Set(h.Task, p == null ? (e == 0 ? "" : WmcText.Unknown) : !p.Active ? (e == 0 ? "" : MfdStrings.Wing.Form) : TaskCard.Short(p.Current, p.Leg, p.Lead != null ? p.Lead.Position : Vec3.Zero, p.Lead != null ? p.Lead.Speed : 0f));
         h.Task.color = AvInk.Dim;
     }
@@ -1492,7 +1492,7 @@ internal static class MemberLine
         var duty = (MemberDuty)m.Duty;
         if (duty == MemberDuty.Engaged && !string.IsNullOrEmpty(targetCode)) return "ATK " + targetCode;
         string state = WingRows.State(m);
-        return duty == MemberDuty.Formation ? "FORM · " + state : state;
+        return duty == MemberDuty.Formation ? "Form · " + state : state;
     }
 
     public static string FuelRail(byte flags)

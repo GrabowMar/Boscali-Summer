@@ -4,6 +4,7 @@ using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Patches;
 using BoscaliSummer.Features.World.Presentation;
 using BoscaliSummer.Features.World.Visuals;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
@@ -21,7 +22,7 @@ internal sealed class WeatherUnit : ExtensionUnit
     public override void Install(ModuleContext ctx)
     {
         var weatherSettings = new WeatherSettings(ctx.Settings("Weather"));
-        ctx.AddKey("WEATHER CONSOLE", "Open or close the host weather desk and front radar.", weatherSettings.ConsoleKey);
+        ctx.AddKey(MfdStrings.Options.WEATHERCONSOLE, MfdStrings.Options.WEATHERCONSOLETip, weatherSettings.ConsoleKey);
 
         var weatherNet = new WeatherNet();
         weatherNet.BindHub(ctx.Net);

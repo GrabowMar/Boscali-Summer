@@ -367,8 +367,8 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             }
         }
 
-        string label = s.Stage == 1 ? "ROLLING" : s.ActiveAction == WarOpsActionId.JamRadar ? "JAM"
-            : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD DOWN" : "BLACKOUT";
+        string label = s.Stage == 1 ? "Rolling" : s.ActiveAction == WarOpsActionId.JamRadar ? "Jam"
+            : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD down" : "Blackout";
         AddCallout(tx + 12f * px, ty + 10f * px, px, label + " · " + Left(in s, gameTime), col);
     }
 
@@ -438,7 +438,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         AvStrokes.Ring(buf, tx, ty, cepPx, 28, 2.2f * px, Casing);
         AvStrokes.Ring(buf, tx, ty, cepPx, 28, 1.4f * px, FiresInk);
         AvStrokes.Cross(buf, tx, ty, 5f * px, 1.5f * px, Aim);
-        string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
+        string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "Precision · " : "Barrage · ";
         AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Left(in s, gameTime), FiresInk);
     }
 
@@ -488,8 +488,8 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         AvStrokes.Bracket(buf, tx - 11f * px, ty - 11f * px, 22f * px, 22f * px, 6.5f * px, 1.5f * px, Aim);
         AvStrokes.Cross(buf, tx, ty, 4.5f * px, 1.3f * px, SofInk);
 
-        string tag = s.Stage == 1 ? "SOF INBOUND · "
-            : s.ActiveAction == WarOpsActionId.Lase ? "LASE · " : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ";
+        string tag = s.Stage == 1 ? "SOF inbound · "
+            : s.ActiveAction == WarOpsActionId.Lase ? "Lase · " : s.ActiveAction == WarOpsActionId.Sabotage ? "Sabotage · " : "Watch · ";
         AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Left(in s, gameTime), SofInk);
     }
 
@@ -509,7 +509,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             if (p.ActionId == byte.MaxValue)
             {
                 // Reposition Satellite burn preview
-                if (!hasSat) { blocked = true; note = "NO SATELLITE"; }
+                if (!hasSat) { blocked = true; note = "No satellite"; }
                 else if (sat.Burning) { blocked = true; note = "BURNING · " + Clock(sat.BurnRemainingS); }
                 else if (sat.BurnCooldownRemainingS > 0f && !SupportFrontState.OpsWithoutFob) { blocked = true; note = "THRUSTERS CD · " + Clock(sat.BurnCooldownRemainingS); }
                 else
@@ -537,7 +537,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             else if (!hasSat)
             {
                 blocked = true;
-                note = "SATELLITE OFFLINE";
+                note = "Satellite offline";
             }
             else if (sat.Burning)
             {
@@ -550,17 +550,17 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
                 if (!inFoot)
                 {
                     blocked = true;
-                    note = "OUTSIDE 30 KM FOOTPRINT · MOVE SAT";
+                    note = "Outside 30 km footprint · move sat";
                 }
                 else if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod &&
                     OpsService.Active != null && OpsService.Active.IsInFriendlySafeZone(side, wx, wz))
                 {
                     blocked = true;
-                    note = "FRIENDLY SAFE ZONE (1.5 KM)";
+                    note = "Friendly safe zone (1.5 km)";
                 }
                 else
                 {
-                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "IMPACT READY" : "IN FOOTPRINT · INSTANT";
+                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "Impact ready" : "In footprint · instant";
                 }
             }
         }

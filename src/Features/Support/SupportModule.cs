@@ -102,7 +102,7 @@ internal sealed class SupportModule : BoscaliExtension
 
         ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
             "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
-            MfdStrings.Settings.OpsCallKey, "Tap: best OPS mission for your target, markpoint or contract. Tap again: the next one. Hold: send it.");
+            MfdStrings.Settings.OpsCallKey, MfdStrings.Options.SupportModuleCallKeyTip);
         ctx.AddMfdPage(new OpsSitesPanel(enabledEntry, callKey));
         ctx.AddSceneService<OpsMapLayer>(59);
         ctx.AddSceneService<Visuals.SpaceVisuals>(60);

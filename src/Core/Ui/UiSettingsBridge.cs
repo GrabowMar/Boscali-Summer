@@ -96,7 +96,7 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
                 }
                 return cachedLocalText;
             default:
-                return GameAccess.IsServer() ? "NET HOST" : "NET CLIENT";
+                return GameAccess.IsServer() ? "Net host" : "Net client";
         }
     }
 

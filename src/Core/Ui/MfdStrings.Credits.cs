@@ -24,18 +24,19 @@ internal static partial class MfdStrings
             }
         }
 
-        public const string BannerTitle = "Credits & thanks";
-        public const string Intro = "Thank you to everyone who helped build, test, inspire and shape Boscali Summer.";
-        public const string SectionTeam = "Creator & special thanks";
-        public const string SectionCode = "Contributed & adapted code";
-        public const string SectionInspirations = "Inspirations & ecosystem";
-        public const string SectionAssets = "Fonts, terrain data, art & audio";
-        public const string SectionLicence = "Licence & notice";
-        public const string LicenceBody = "Boscali Summer's own code is released under the MIT Licence (v0.2.6-0.2.10 under GPL v3). Bundled third-party components retain their original licences; full notices are embedded in BoscaliSummer.dll (THIRD-PARTY-NOTICES.txt).";
-        public const string DisclaimerBody = "Unofficial fan mod. Not affiliated with, sponsored by, or endorsed by Shockfront Studios Pty Ltd. Original Nuclear Option assets and trademarks belong to Shockfront Studios Pty Ltd.";
+        public static string BannerTitle = "Credits & thanks";
+        public static string Intro = "Thank you to everyone who helped build, test, inspire and shape Boscali Summer.";
+        public static string SectionTeam = "Creator & special thanks";
+        public static string SectionCode = "Contributed & adapted code";
+        public static string SectionInspirations = "Inspirations & ecosystem";
+        public static string SectionAssets = "Fonts, terrain data, art & audio";
+        public static string SectionLicence = "Licence & notice";
+        public static string LicenceBody = "Boscali Summer's own code is released under the MIT Licence (v0.2.6-0.2.10 under GPL v3). Bundled third-party components retain their original licences; full notices are embedded in BoscaliSummer.dll (THIRD-PARTY-NOTICES.txt).";
+        public static string DisclaimerBody = "Unofficial fan mod. Not affiliated with, sponsored by, or endorsed by Shockfront Studios Pty Ltd. Original Nuclear Option assets and trademarks belong to Shockfront Studios Pty Ltd.";
 
+        public static string EntriesCountText = "{0} {0:entry|entries}";
         public static string EntriesCount(int count) =>
-            count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " entry" : " entries");
+            F(EntriesCountText, count);
 
         public static readonly CreditEntry[] TeamAndThanks =
         {

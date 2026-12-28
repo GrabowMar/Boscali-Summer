@@ -46,10 +46,10 @@ internal sealed class AvModelPreview
     public string AngleReadout => usingPreset
         ? currentPreset switch
         {
-            PresetView.Port => "PORT · 270°",
-            PresetView.Plan => "PLAN · +90°",
-            PresetView.HeadOn => "HEAD-ON · 000°",
-            _ => "3-QTR · 315°",
+            PresetView.Port => "Port · 270°",
+            PresetView.Plan => "Plan · +90°",
+            PresetView.HeadOn => "Head-on · 000°",
+            _ => "3-qtr · 315°",
         }
         : "BRG " + Mathf.RoundToInt(yaw).ToString("000", CultureInfo.InvariantCulture) + "° · EL " +
           Mathf.RoundToInt(pitch).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "°";

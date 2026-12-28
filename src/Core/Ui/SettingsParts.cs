@@ -32,7 +32,7 @@ internal sealed class SetToggleBar : AvPart
 
         icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: true), IconSize, Color.white);
 
-        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText.ToUpperInvariant(), TextAlignmentOptions.MidlineLeft);
+        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, true);
 
         pill = AvLay.Framed(Rect, "Track", default, Color.clear, Color.clear, 1f);
@@ -236,7 +236,7 @@ internal sealed class SetSliderRow : AvPart
 
         if (glyph != AvIcon.None)
             icon = AvIcons.Make(Rect, glyph, IconSize, Color.white);
-        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText.ToUpperInvariant(), TextAlignmentOptions.MidlineLeft);
+        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, true);
         title.raycastTarget = true;
 
@@ -486,7 +486,7 @@ internal static class SettingsIconLookup
 {
     public static AvIcon For(string label, bool toggle)
     {
-        string k = (label ?? "").ToUpperInvariant();
+        string k = (AvStyleHost.WordingSource(label) ?? "").ToUpperInvariant();
         if (k.Contains("CONTROLLER") || k.Contains("GAMEPAD") || k.Contains("PAD")) return AvIcon.Gamepad;
         if (k.Contains("HOTAS") || k.Contains("STICK") || k.Contains("THROTTLE") || k.Contains("JOY")) return AvIcon.Joystick;
         if (k.Contains("KEY") || k.Contains("BIND")) return AvIcon.Keyboard;

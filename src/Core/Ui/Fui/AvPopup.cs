@@ -158,8 +158,8 @@ public sealed class AvPopup
             bool hasDetail = !string.IsNullOrEmpty(e.Detail);
             AvLay.Place(text.rectTransform, 10f, 0f, hasDetail ? w * 0.55f - 10f : w - 20f, RowH - 2f);
             AvLay.Place(detail.rectTransform, w * 0.55f, 0f, w * 0.45f - 10f, RowH - 2f);
-            text.text = e.Text ?? "";
-            detail.text = e.Detail ?? "";
+            AvText.Set(text, e.Text);
+            AvText.Set(detail, e.Detail);
             hit.Interactable = e.Enabled;
             Paint();
         }

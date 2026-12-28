@@ -21,7 +21,7 @@ internal sealed class WmcForm : IWmcPage
     private const int MaxShapes = 12, MaxFamilies = 4, Favourites = 5;
     private static readonly string[] FavouriteIds = { "finger-four-right", "vic", "diamond", "echelon-right", "trail" };
     private static readonly float[] StackMetres = { 30f, 10f, 0f, -10f, -30f };
-    private static readonly string[] StackWords = { "+30", "+10", "LEVEL", "-10", "-30" };
+    private static readonly string[] StackWords = { "+30", "+10", "Level", "-10", "-30" };
     private static readonly string[] StackTexts = { "Going up thirty metres", "Going up ten metres", "Level with you", "Going down ten metres", "Going down thirty metres" };
 
     private AvFlow flow;
@@ -133,10 +133,10 @@ internal sealed class WmcForm : IWmcPage
 
     internal void Show(WmcContext c, StationData d, bool host, int e)
     {
-        string note = host ? null : c != null && c.Client ? "Formation is the host's" : "NO WING";
+        string note = host ? null : c != null && c.Client ? "Formation is the host's" : "No wing";
         planCard.Show(d, note); memberRows.Show(d);
-        string stationCaption = d.Shape != null ? d.Shape.Name.ToUpperInvariant() + " · " + AvNum.Fixed(d.Spacing, 0) + " M · "
-            + (c != null && c.CanOrder ? StackWord(c.Wing.Stack) : "LEVEL") : note != null ? note.ToUpperInvariant() : "";
+        string stationCaption = d.Shape != null ? d.Shape.Name + " · " + AvNum.Fixed(d.Spacing, 0) + " m · "
+            + (c != null && c.CanOrder ? StackWord(c.Wing.Stack) : "Level") : note != null ? note : "";
         if (stationCaption != captionShown) { captionShown = stationCaption; stationSection.SetCaption(stationCaption); }
         string memberCaption = d.Count == 0 ? MfdStrings.Wing.NoMembers : MfdStrings.Wing.ElementErrorState(ElementRoster.Letter(e));
         if (memberCaption != memberCaptionShown) { memberCaptionShown = memberCaption; memberSection.SetCaption(memberCaption); }
@@ -148,7 +148,7 @@ internal sealed class WmcForm : IWmcPage
         }
     }
 
-    private static string StackWord(float stack) => Mathf.Abs(stack) < 0.5f ? "LEVEL" : (stack > 0f ? "+" : "") + AvNum.Fixed(stack, 0) + " M";
+    private static string StackWord(float stack) => Mathf.Abs(stack) < 0.5f ? "Level" : (stack > 0f ? "+" : "") + AvNum.Fixed(stack, 0) + " m";
 
     private void ClearShapes()
     {
@@ -257,7 +257,7 @@ internal sealed class WmcForm : IWmcPage
             {
                 bool on = i < fam;
                 AvBind.Active(familyTabs[i], on);
-                if (on) { familyTabs[i].Label = familyNames[i].ToUpperInvariant(); familyTabs[i].Latched = familyNames[i] == family; }
+                if (on) { familyTabs[i].Label = familyNames[i]; familyTabs[i].Latched = familyNames[i] == family; }
             }
             familyTabs.Changed();
             inFamily.Clear(); foreach (FormationDefinition d in all) if (d.Family == family && inFamily.Count < MaxShapes) inFamily.Add(d);
@@ -267,7 +267,7 @@ internal sealed class WmcForm : IWmcPage
                 FormationDefinition d = inFamily[i];
                 cards.Set(i, d, WmcWords.Shape(d.Id, d.Name) + (d.Id == current ? " · NOW" : ""), d.Id == picked);
             }
-            title.SetCaption(string.IsNullOrEmpty(family) ? "" : family.ToUpperInvariant());
+            title.SetCaption(string.IsNullOrEmpty(family) ? "" : family);
             applyButton.Interactable = picked != null && picked != current; window.Body.RequestRelayout();
         }
     }
@@ -389,8 +389,8 @@ internal sealed class WmcRoute : IWmcPage
                 float dx = wp.X - prevWp.X, dz = wp.Z - prevWp.Z;
                 distM += Mathf.Sqrt(dx * dx + dz * dz);
             }
-            data.Alt[i] = float.IsNaN(wp.Altitude) ? "AUTO" : AvNum.Fixed(wp.Altitude, 0);
-            data.Spd[i] = float.IsNaN(wp.Speed) ? "AUTO" : AvNum.Fixed(wp.Speed * 3.6f, 0);
+            data.Alt[i] = float.IsNaN(wp.Altitude) ? "Auto" : AvNum.Fixed(wp.Altitude, 0);
+            data.Spd[i] = float.IsNaN(wp.Speed) ? "Auto" : AvNum.Fixed(wp.Speed * 3.6f, 0);
             data.At[i] = RouteDraft.ActionText(wp);
         }
         data.TotalDistanceM = distM;
@@ -498,7 +498,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
         if (cnt == 0)
         {
             left = drawing ? "Right-click the map to drop waypoints" : "";
-            right = "0 WPT";
+            right = "0 waypoints";
             next = drawing ? AvState.Caution : AvState.Inert;
         }
         else if (ro)
@@ -533,7 +533,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
 
     private static string FormatSummary(int count, float distM)
     {
-        string pts = AvNum.Fixed(count, 0) + (count == 1 ? " WPT" : " WPTS");
+        string pts = AvNum.Fixed(count, 0) + (count == 1 ? " waypoint" : " waypoints");
         return count > 1 ? MfdStrings.Wing.Km(pts, AvNum.Fixed(distM / 1000f, 1)) : pts;
     }
 
@@ -1173,7 +1173,7 @@ internal sealed class WmcLegTable : AvPart
     public WmcLegTable(RectTransform parent, Action<int> pick)
     {
         Rect = AvLay.Child(parent, "LegTable"); picked = pick;
-        string[] words = { "#", "ALT", "SPD", "AT POINT" };
+        string[] words = { "#", "ALT", "SPD", "At point" };
         for (int i = 0; i < heads.Length; i++)
             heads[i] = T("Head" + i, AvTextRole.Label, i == 1 || i == 2 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, words[i]);
         for (int i = 0; i < rows.Length; i++)

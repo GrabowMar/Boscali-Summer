@@ -1,5 +1,6 @@
 using BepInEx.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Airframes;
 
@@ -27,8 +28,8 @@ internal sealed class MegaplaneSettings
         BridgeViewKey = section.Key(
             "BridgeViewKey", KeyCode.V,
             "In the KY-44 Groza's cockpit view, a tap moves you to the next place aboard: pilot, commander, deck control, belly gun camera, ramp camera. If the quick map has the same key, hold it for the map.",
-            "KY-44 CHANGE SEAT",
-            "Tap to move from the pilot's seat to the commander's chair, deck control, the belly gun camera and the ramp camera. You keep flying the aircraft. Hold for the quick map if both use the same key.",
+            MfdStrings.Options.AircraftBridgeViewKey,
+            MfdStrings.Options.AircraftBridgeViewKeyTip,
             onPrompt: false);
     }
 
@@ -100,20 +101,20 @@ internal sealed class Hx42Settings
         HerbstOverrideKey = section.Key(
             "HerbstOverrideKey", KeyCode.LeftAlt,
             "Hold in flight while piloting the HX-42 Lingfeng to unlock 70 deg post-stall Herbst maneuvering.",
-            "HX-42 HERBST OVERRIDE",
-            "Hold in flight on HX-42 Lingfeng to raise the carefree 32 deg AoA limit to 70 deg post-stall Herbst authority.",
+            MfdStrings.Options.AircraftHerbstOverrideKey,
+            MfdStrings.Options.AircraftHerbstOverrideKeyTip,
             onPrompt: false);
         AutoHerbstAssist = section.ClientToggle(
             "AutoHerbstAssist", true,
             "Automatically engage HX-42 post-stall Herbst authority when holding full aft stick past 26 deg AoA below 475 kt.",
-            "HX-42 auto Herbst",
-            "Allow full aft stick pulls on the HX-42 Lingfeng to seamlessly transition into 70 deg Herbst post-stall turns.",
+            MfdStrings.Options.AircraftAutoHerbstAssist,
+            MfdStrings.Options.AircraftAutoHerbstAssistTip,
             SettingsTab.Panels);
         CoffinHudOverlay = section.ClientToggle(
             "CoffinHudOverlay", true,
             "Display the HX-42 360 deg COFFIN synthetic-vision EODAS threat rim, telemetry bar, and EW jamming alerts in cockpit view.",
-            "HX-42 COFFIN HUD",
-            "Show the 360 deg COFFIN EODAS synthetic-vision dome overlay and EW interference alerts inside the HX-42 cockpit.",
+            MfdStrings.Options.AircraftCoffinHudOverlay,
+            MfdStrings.Options.AircraftCoffinHudOverlayTip,
             SettingsTab.Panels);
     }
 
@@ -134,20 +135,20 @@ internal sealed class Ch56Settings
         KneelKey = section.Key(
             "KneelKey", KeyCode.K,
             "Toggle hydraulic kneeling (-0.85 m) on the CH-56 Condor while parked below 5 kt.",
-            "CH-56 KNEEL STRADDLE GEAR",
-            "Lower or raise the CH-56 Condor hydraulic kneeling quadricycle straddle gear on the ground (< 5 kt).",
+            MfdStrings.Options.AircraftKneelKey,
+            MfdStrings.Options.AircraftKneelKeyTip,
             onPrompt: false);
         CraneViewKey = section.Key(
             "CraneViewKey", KeyCode.V,
             "Switch between the CH-56 Condor forward flight deck and the 180 deg aft-facing crane-operator glasshouse.",
-            "CH-56 CRANE OPERATOR VIEW",
-            "Toggle between forward pilot view and aft-facing S-64 crane-operator downward bay view on the CH-56 Condor.",
+            MfdStrings.Options.AircraftCraneViewKey,
+            MfdStrings.Options.AircraftCraneViewKeyTip,
             onPrompt: false);
         PodActionKey = section.Key(
             "PodActionKey", KeyCode.B,
             "Operate the active CH-56 Condor mission pod (Cargo ramp / Assault fast-rope doors / EW 360 deg radome & UAV tube launch).",
-            "CH-56 MISSION POD ACTION",
-            "Toggle Cargo ramp / Assault fast-rope doors, or deploy the EW AESA radome and launch pneumatic UAV hive tubes.",
+            MfdStrings.Options.AircraftPodActionKey,
+            MfdStrings.Options.AircraftPodActionKeyTip,
             onPrompt: false);
     }
 

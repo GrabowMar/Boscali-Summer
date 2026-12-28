@@ -37,16 +37,16 @@ internal static class StrMapToolbar
 
     private static readonly (AvIcon Icon, string Full, string Tip)[] TabSpecs =
     {
-        (AvIcon.Swords, "THEATER", "Theater tab: fronts, postures, battle groups and momentum."),
-        (AvIcon.Plane, "AIR", "Air & Ops tab: air doctrine, formation dispatch, live air packages and OPS."),
+        (AvIcon.Swords, "Theater", "Theater tab: fronts, postures, battle groups and momentum."),
+        (AvIcon.Plane, "Air", "Air & Ops tab: air doctrine, formation dispatch, live air packages and OPS."),
         (AvIcon.BuildingFactory, "HQ", "HQ & Intel tab: economy presets, deploy battle groups, officers and intel."),
     };
 
     private static readonly (StrMapTool Tool, AvIcon Icon, string Full, string Tip)[] ToolSpecs =
     {
-        (StrMapTool.Attack, AvIcon.ArrowUpRight, "ATTACK", "Drag from a front onto a hostile objective to launch an offensive."),
-        (StrMapTool.Defend, AvIcon.Shield, "DEFEND", "Click a friendly zone to garrison/fortify, or drag to draw a fallback line."),
-        (StrMapTool.AirPackage, AvIcon.Formation, "AIR PKG", "Click a front or zone to dispatch a standing air formation package."),
+        (StrMapTool.Attack, AvIcon.ArrowUpRight, "Attack", "Drag from a front onto a hostile objective to launch an offensive."),
+        (StrMapTool.Defend, AvIcon.Shield, "Defend", "Click a friendly zone to garrison/fortify, or drag to draw a fallback line."),
+        (StrMapTool.AirPackage, AvIcon.Formation, "Air pkg", "Click a front or zone to dispatch a standing air formation package."),
     };
 
     private static readonly Vector3[] tickerCorners = new Vector3[4];
@@ -94,7 +94,7 @@ internal static class StrMapToolbar
     private static string lastSeatText = string.Empty;
     private static bool toolsShown;
     private static int lastPreviewRev = -1;
-    private static string lastAirBtnText = "AIR: CAP";
+    private static string lastAirBtnText = "Air: CAP";
     private static string lastHint = string.Empty;
 
     internal static bool Visible => barRoot != null && barRoot.gameObject.activeInHierarchy;
@@ -261,7 +261,7 @@ internal static class StrMapToolbar
         lastSeated = false;
         lastCanCommand = false;
         lastSeatText = string.Empty;
-        lastAirBtnText = "AIR: CAP";
+        lastAirBtnText = "Air: CAP";
         lastHint = string.Empty;
     }
 
@@ -284,7 +284,7 @@ internal static class StrMapToolbar
         drawerBtn = MakeButton(barRoot, "", AvIcon.ChevronLeft, MfdColumnFold.ToggleStrDrawer, AvButtonStyle.Quiet);
         AvTip.Set(drawerBtn.Rect, "Fold or expand STR drawer.");
 
-        seatBtn = MakeButton(barRoot, "TAKE COMMAND", AvIcon.Crown, OnSeatClicked, AvButtonStyle.Quiet);
+        seatBtn = MakeButton(barRoot, "Take command", AvIcon.Crown, OnSeatClicked, AvButtonStyle.Quiet);
 
         for (int i = 0; i < seps.Length; i++)
         {
@@ -541,7 +541,7 @@ internal static class StrMapToolbar
             AvTip.Set(seatBtn.Rect, seated ? "Hand theater command back to the AI General." : "Take theater command from the AI General.");
         }
 
-        string nextAirText = "AIR: " + StrGeneralSeatModel.AirPackageKindShort(pendingAirKind);
+        string nextAirText = "Air: " + StrGeneralSeatModel.AirPackageKindShort(pendingAirKind);
         if (!string.Equals(nextAirText, lastAirBtnText, StringComparison.Ordinal))
         {
             lastAirBtnText = nextAirText;
@@ -566,7 +566,7 @@ internal static class StrMapToolbar
         {
             if (selectedAirPkg > 0)
             {
-                AvText.Set(statusText, "AIR PKG");
+                AvText.Set(statusText, "Air pkg");
                 statusText.color = AvInk.Select;
             }
             else if (WarState.TryGetPool(side, out WarPoolView pool))
@@ -630,45 +630,45 @@ internal static class StrMapToolbar
             case StrMapTool.Attack:
                 WarOrderPreview draft = WarState.ActivePreview;
                 return StrCommanderController.IsDragging && !draft.Valid && !string.IsNullOrEmpty(draft.SummaryLine)
-                    ? draft.SummaryLine.ToUpperInvariant()
-                    : "DRAG FROM A FRONT ONTO A HOSTILE OBJECTIVE · RMB OR ESC CANCELS";
+                    ? draft.SummaryLine
+                    : "Drag from a front onto a hostile objective · RMB or Esc cancels";
             case StrMapTool.Defend:
-                return "CLICK FRIENDLY ZONE TO GARRISON/FORTIFY · OR DRAG FALLBACK LINE · RMB/ESC CANCELS";
+                return "Click a friendly zone to garrison and fortify, or drag a fallback line · RMB or Esc cancels";
             case StrMapTool.AirPackage:
-                return "CLICK A FRONT OR ZONE TO LAUNCH " + AirKindShort(CommandOverlayState.PendingAirPackageKind) + " · RMB OR ESC CANCELS";
+                return "Click a front or zone to launch: " + AirKindShort(CommandOverlayState.PendingAirPackageKind) + " · RMB or Esc cancels";
             case StrMapTool.DeployGroup:
-                return "CLICK A FRIENDLY BASE OR FACTORY TO DEPLOY " + GroupTemplateShort(CommandOverlayState.PendingGroupTemplate) + " · RMB/ESC CANCELS";
+                return "Click a friendly base or factory to deploy: " + GroupTemplateShort(CommandOverlayState.PendingGroupTemplate) + " · RMB or Esc cancels";
             case StrMapTool.AssignGeneral:
-                return "CLICK A FRIENDLY FRONT, FACTORY OR CITY TO ASSIGN OFFICER · RMB OR ESC CANCELS";
+                return "Click a friendly front, factory or city to assign the officer · RMB or Esc cancels";
             default:
                 if (selectedGroups > 0)
-                    return (toolsShown ? "RMB TOWN: ATTACK OR HOLD · RMB FRONT: JOIN · ALT+RMB: MENU · CTRL+1-9: SAVE · " : "") +
-                           "ESC CLEARS SELECTION";
+                    return (toolsShown ? "RMB town: attack or hold · RMB front: join · Alt+RMB: menu · Ctrl+1-9: save · " : "") +
+                           "Esc clears selection";
                 return string.Empty;
         }
     }
 
     private static string AirKindShort(WarAirPackageKind kind) => kind switch
     {
-        WarAirPackageKind.CapSweep => "CAP SWEEP",
-        WarAirPackageKind.CasStrike => "CAS STRIKE",
-        WarAirPackageKind.Sead => "SEAD FLIGHT",
-        WarAirPackageKind.EscortedStrike => "ESCORTED STRIKE",
-        WarAirPackageKind.HeloAttack => "HELO ATTACK",
-        WarAirPackageKind.HeloGunshipEscort => "HELO ESCORT",
-        WarAirPackageKind.HeloAirAssault => "AIR ASSAULT",
-        _ => "AIR PACKAGE",
+        WarAirPackageKind.CapSweep => "CAP sweep",
+        WarAirPackageKind.CasStrike => "CAS strike",
+        WarAirPackageKind.Sead => "SEAD flight",
+        WarAirPackageKind.EscortedStrike => "Escorted strike",
+        WarAirPackageKind.HeloAttack => "Helo attack",
+        WarAirPackageKind.HeloGunshipEscort => "Helo escort",
+        WarAirPackageKind.HeloAirAssault => "Air assault",
+        _ => "Air package",
     };
 
     private static string GroupTemplateShort(WarGroupTemplate tpl) => tpl switch
     {
-        WarGroupTemplate.Armor => "ARMOR GROUP",
-        WarGroupTemplate.Mechanized => "MECH GROUP",
-        WarGroupTemplate.AirDefense => "SHORAD GROUP",
-        WarGroupTemplate.FireSupport => "ARTILLERY GROUP",
-        WarGroupTemplate.AssaultRecon => "RECON GROUP",
-        WarGroupTemplate.Logistics => "LOGISTICS GROUP",
-        _ => "BATTLE GROUP",
+        WarGroupTemplate.Armor => "Armor group",
+        WarGroupTemplate.Mechanized => "Mech group",
+        WarGroupTemplate.AirDefense => "SHORAD group",
+        WarGroupTemplate.FireSupport => "Artillery group",
+        WarGroupTemplate.AssaultRecon => "Recon group",
+        WarGroupTemplate.Logistics => "Logistics group",
+        _ => "Battle group",
     };
 
     private static void OnSeatClicked()
@@ -679,13 +679,13 @@ internal static class StrMapToolbar
         if (seat.HasPlayerSeat && seat.LocalCanTake)
         {
             WarOrderResult res = WarState.ReleaseSeat();
-            if (!string.IsNullOrEmpty(res.CausalSentence)) MfdMapInteractions.Echo(res.CausalSentence.ToUpperInvariant());
+            if (!string.IsNullOrEmpty(res.CausalSentence)) MfdMapInteractions.Echo(res.CausalSentence);
             return;
         }
         if (!seat.HasPlayerSeat && seat.LocalCanTake)
         {
             WarOrderResult res = WarState.TakeSeat();
-            if (!string.IsNullOrEmpty(res.CausalSentence)) MfdMapInteractions.Echo(res.CausalSentence.ToUpperInvariant());
+            if (!string.IsNullOrEmpty(res.CausalSentence)) MfdMapInteractions.Echo(res.CausalSentence);
         }
     }
 

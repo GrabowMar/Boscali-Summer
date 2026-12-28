@@ -243,7 +243,7 @@ internal sealed class MetSkyBody : EnvPart
         AvText.Set(code, m.Captured ? AvStates.Glyph(state) + regime.Code : "—");
         AvText.Set(word, m.Captured ? regime.Name.ToUpperInvariant() : MfdStrings.Weather.NoSkyYet);
         AvText.Set(cover, m.Captured ? MetOfficeText.Cover(m.Cover) : "");
-        AvText.Set(head, !m.Captured ? MetOfficeRules.Waiting : MetOfficeText.SkyHead(m.SkyNumber, m.SkyName.ToUpperInvariant()) + (m.PinnedSky >= 0 ? " · SET BY HOST" : " · MISSION WEATHER"));
+        AvText.Set(head, !m.Captured ? MetOfficeRules.Waiting : MetOfficeText.SkyHead(m.SkyNumber, m.SkyName) + (m.PinnedSky >= 0 ? " · SET BY HOST" : " · MISSION WEATHER"));
         AvText.Set(metarText, m.Metar.Length > 0 ? m.Metar : "—");
         glyph.SetKind(m.Class);
         for (int i = 0; i < 3; i++)
