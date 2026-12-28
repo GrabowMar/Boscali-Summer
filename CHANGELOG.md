@@ -39,6 +39,15 @@
 
 - **Heat Radio (98.1 FM):** a station that follows your heat. It stays off the air until the enemy notices you, then builds through five levels as heat rises and peaks while an ace wing hunts you. Lose the heat and the track ends on its beat. Five tracks, a new one for every chase; **Prev track** and **Next track** change it by hand. Between chases you hear the game's own music.
 
+### Weather
+
+- **New clouds:** cumulus are crowds of round turrets with crisp sunlit heads and grey shaded sides. Thunderheads carry ragged anvils with pouches hanging underneath. Cloud base and top follow the climate, the hour and the place.
+- **Local storms:** single storms and showers now build up under otherwise fair skies, with their own rain, wind and lightning. A switch in the weather window turns them off.
+- **Weather window (<kbd>Ctrl+O</kbd>):** every sky card shows a picture of its sky. New are the profile along the wind, a wind rose and a list of the nearest storms.
+- **Rain and wet ground:** rain falls in visible streaks around the aircraft, the ground darkens as it soaks, puddles form on level ground, and drops splash near the camera. **WET GROUND** is on by default and replaces the old terrain rain option.
+- **Sound:** new recordings of rain, rain on the canopy, wind and open sea, each a half-minute loop.
+- **Performance:** fewer rain particles where the new streaks fill the air, fewer cloud lighting samples, and no ground work on dry terrain far below.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

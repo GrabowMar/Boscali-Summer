@@ -72,13 +72,13 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
     public const byte None = 255;
     public const float DefaultSystemSpeed = 27f;
     public const int ClassCount = 7, StoryCount = WeatherStories.Count, SkyCount = SkyLibrary.Count;
-    public const float EditorCloudAltitude = 1800f, OpeningBaseStep = 10f;
+    public const float CloudLevelStep = 10f;
 
     private readonly uint tapeId;
 
     public WeatherKey(uint seed, float epoch, bool dynamic, byte missionClass = None, byte sets = 0,
         byte layoutSalt = 0, bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f,
-        byte story = None, byte skyPin = None, float openingBase = 0f, float headingDeg = float.NaN,
+        byte story = None, byte skyPin = None, float cloudLevel = 0f, float headingDeg = float.NaN,
         float offset = 0f, float systemSpeed = DefaultSystemSpeed, float setOriginSquall = 0f,
         float setOriginSupercell = 0f, float setOriginCell = 0f, byte climate = 0)
     {
@@ -87,7 +87,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
         SkyPin = skyPin;
         LayoutSalt = layoutSalt;
         MissionClass = missionClass;
-        OpeningBase = Math.Max(0f, Clean(openingBase));
+        CloudLevel = Math.Max(0f, Clean(cloudLevel));
         HeadingDeg = Scalar.IsFinite(headingDeg) ? Wrap(headingDeg) : SeededHeading(seed);
         Epoch = Clean(epoch);
         Offset = Clean(offset);
@@ -101,7 +101,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
         SetOriginSupercell = Clean(setOriginSupercell);
         SetOriginCell = Clean(setOriginCell);
         tapeId = Deterministic.Hash((int)Deterministic.Hash((int)seed, story, skyPin, layoutSalt), missionClass,
-            (int)Math.Round(OpeningBase / OpeningBaseStep, MidpointRounding.AwayFromZero), 0x5A9E);
+            (int)Math.Round(CloudLevel / CloudLevelStep, MidpointRounding.AwayFromZero), 0x5A9E);
 
         Climate = WeatherClimate.Clean(climate);
         if (Climate != 0) tapeId = Deterministic.Hash((int)tapeId, Climate, 0xC11A);
@@ -112,7 +112,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
     public byte SkyPin { get; }
     public byte LayoutSalt { get; }
     public byte MissionClass { get; }
-    public float OpeningBase { get; }
+    public float CloudLevel { get; }
     public byte Climate { get; }
     public float HeadingDeg { get; }
     public float Epoch { get; }
@@ -146,11 +146,11 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
     public WeatherKey WithSets(byte sets) => Copy(sets: sets);
     public WeatherKey WithOffset(float offset) => Copy(offset: offset);
 
-    public WeatherKey WithStory(byte story) => new WeatherKey(Seed, Epoch, Dynamic, MissionClass, Sets, LayoutSalt, HasAnchor, AnchorX, AnchorZ, story, SkyPin, OpeningBase,
+    public WeatherKey WithStory(byte story) => new WeatherKey(Seed, Epoch, Dynamic, MissionClass, Sets, LayoutSalt, HasAnchor, AnchorX, AnchorZ, story, SkyPin, CloudLevel,
         HeadingDeg, Offset, SystemSpeed, SetOriginSquall, SetOriginSupercell, SetOriginCell, Climate);
 
     public WeatherKey With(byte story, byte skyPin, byte sets) =>
-        new WeatherKey(Seed, Epoch, Dynamic, MissionClass, sets, LayoutSalt, HasAnchor, AnchorX, AnchorZ, story, skyPin, OpeningBase,
+        new WeatherKey(Seed, Epoch, Dynamic, MissionClass, sets, LayoutSalt, HasAnchor, AnchorX, AnchorZ, story, skyPin, CloudLevel,
             HeadingDeg, Offset, SystemSpeed, SetOriginSquall, SetOriginSupercell, SetOriginCell, Climate);
 
     public WeatherKey WithLayoutSalt(byte salt) => Copy(salt: salt);
@@ -162,7 +162,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
         float? x = null, float? z = null, float? epoch = null, float? offset = null, bool? dynamic = null,
         float? systemSpeed = null, byte? skyPin = null) =>
         new WeatherKey(Seed, epoch ?? Epoch, dynamic ?? Dynamic, MissionClass, sets ?? Sets,
-            salt ?? LayoutSalt, anchor ?? HasAnchor, x ?? AnchorX, z ?? AnchorZ, Story, skyPin ?? SkyPin, OpeningBase,
+            salt ?? LayoutSalt, anchor ?? HasAnchor, x ?? AnchorX, z ?? AnchorZ, Story, skyPin ?? SkyPin, CloudLevel,
             HeadingDeg, offset ?? Offset, systemSpeed ?? SystemSpeed, SetOriginSquall, SetOriginSupercell, SetOriginCell, Climate);
 
     public static float SeededHeading(uint seed) => Wrap(WeatherMath.Hash01(seed, 41) * 360f + 180f);
@@ -172,12 +172,8 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
             ? Wrap(WeatherMath.VectorToHeading(windX, windZ) + 180f)
             : SeededHeading(seed);
 
-    public static float QuantiseOpeningBase(float altitude)
-    {
-        if (!Scalar.IsFinite(altitude) || altitude <= 0f) return 0f;
-        float quantised = (float)(Math.Round(altitude / OpeningBaseStep, MidpointRounding.AwayFromZero) * OpeningBaseStep);
-        return quantised == EditorCloudAltitude ? 0f : quantised;
-    }
+    public static float QuantiseCloudLevel(float metres) =>
+        Scalar.IsFinite(metres) && metres > 0f ? (float)(Math.Round(metres / CloudLevelStep, MidpointRounding.AwayFromZero) * CloudLevelStep) : 0f;
 
     private static float Wrap(float degrees)
     {
@@ -192,7 +188,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
         if (other is null) return false;
         return Seed == other.Seed && Story == other.Story && SkyPin == other.SkyPin &&
             LayoutSalt == other.LayoutSalt && MissionClass == other.MissionClass &&
-            OpeningBase == other.OpeningBase && HeadingDeg == other.HeadingDeg &&
+            CloudLevel == other.CloudLevel && HeadingDeg == other.HeadingDeg &&
             Epoch == other.Epoch && Offset == other.Offset && SystemSpeed == other.SystemSpeed &&
             Dynamic == other.Dynamic && Sets == other.Sets && HasAnchor == other.HasAnchor &&
             AnchorX == other.AnchorX && AnchorZ == other.AnchorZ && SetOriginSquall == other.SetOriginSquall &&
@@ -211,7 +207,7 @@ internal sealed class WeatherKey : IEquatable<WeatherKey>
             h = h * 31 + SkyPin;
             h = h * 31 + LayoutSalt;
             h = h * 31 + MissionClass;
-            h = h * 31 + OpeningBase.GetHashCode();
+            h = h * 31 + CloudLevel.GetHashCode();
             h = h * 31 + HeadingDeg.GetHashCode();
             h = h * 31 + Epoch.GetHashCode();
             h = h * 31 + Offset.GetHashCode();
@@ -238,7 +234,7 @@ internal static class WeatherKeyWire
     {
         public uint Seed;
         public byte Story, SkyPin, LayoutSalt, MissionClass;
-        public float OpeningBase, HeadingDeg, Epoch, Offset, SystemSpeed;
+        public float CloudLevel, HeadingDeg, Epoch, Offset, SystemSpeed;
         public bool Dynamic;
         public byte Sets;
         public bool HasAnchor;
@@ -249,7 +245,7 @@ internal static class WeatherKeyWire
     public static Fields FromKey(WeatherKey key) => new Fields
     {
         Seed = key.Seed, Story = key.Story, SkyPin = key.SkyPin, LayoutSalt = key.LayoutSalt,
-        MissionClass = key.MissionClass, OpeningBase = key.OpeningBase, HeadingDeg = key.HeadingDeg,
+        MissionClass = key.MissionClass, CloudLevel = key.CloudLevel, HeadingDeg = key.HeadingDeg,
         Epoch = key.Epoch, Offset = key.Offset, SystemSpeed = key.SystemSpeed, Dynamic = key.Dynamic,
         Sets = key.Sets, HasAnchor = key.HasAnchor, AnchorX = key.AnchorX, AnchorZ = key.AnchorZ,
         SetOriginSquall = key.SetOriginSquall, SetOriginSupercell = key.SetOriginSupercell,
@@ -262,7 +258,7 @@ internal static class WeatherKeyWire
         byte skyPin = Sentinel(f.SkyPin, WeatherKey.SkyCount, "sky pin", warn);
         byte missionClass = Sentinel(f.MissionClass, WeatherKey.ClassCount, "mission class", warn);
         return new WeatherKey(f.Seed, f.Epoch, f.Dynamic, missionClass, f.Sets, f.LayoutSalt, f.HasAnchor,
-            f.AnchorX, f.AnchorZ, story, skyPin, f.OpeningBase, f.HeadingDeg, f.Offset, f.SystemSpeed,
+            f.AnchorX, f.AnchorZ, story, skyPin, f.CloudLevel, f.HeadingDeg, f.Offset, f.SystemSpeed,
             f.SetOriginSquall, f.SetOriginSupercell, f.SetOriginCell, f.Climate);
     }
 

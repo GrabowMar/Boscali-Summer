@@ -258,18 +258,15 @@ internal sealed class TapeFixture
 
 internal readonly struct TapeInputs
 {
-    public TapeInputs(uint seed, byte story, byte skyPin, byte layoutSalt, byte missionClass, float openingBase, uint id, byte climate = 0)
-    { Seed = seed; Story = story; SkyPin = skyPin; LayoutSalt = layoutSalt; MissionClass = missionClass; OpeningBase = openingBase; Id = id; Climate = WeatherClimate.Clean(climate); }
+    public TapeInputs(uint seed, byte story, byte skyPin, byte layoutSalt, byte missionClass, float cloudLevel, uint id, byte climate = 0)
+    { Seed = seed; Story = story; SkyPin = skyPin; LayoutSalt = layoutSalt; MissionClass = missionClass; CloudLevel = cloudLevel; Id = id; Climate = WeatherClimate.Clean(climate); }
 
     public readonly uint Seed, Id;
     public readonly byte Story, SkyPin, LayoutSalt, MissionClass;
     public readonly byte Climate;
-    public readonly float OpeningBase;
+    public readonly float CloudLevel;
 
-    public static TapeInputs From(WeatherKey k) => new TapeInputs(k.Seed, k.Story, k.SkyPin, k.LayoutSalt, k.MissionClass, Quantised(k.OpeningBase), k.TapeId, k.Climate);
-
-    private static float Quantised(float openingBase) =>
-        (float)(Math.Round(openingBase / WeatherKey.OpeningBaseStep, MidpointRounding.AwayFromZero) * WeatherKey.OpeningBaseStep);
+    public static TapeInputs From(WeatherKey k) => new TapeInputs(k.Seed, k.Story, k.SkyPin, k.LayoutSalt, k.MissionClass, WeatherKey.QuantiseCloudLevel(k.CloudLevel), k.TapeId, k.Climate);
 
     public uint LayoutSeed => Deterministic.Hash((int)Seed, LayoutSalt, 0x4C41, 0x5EED);
 }
@@ -507,14 +504,11 @@ internal sealed class WeatherTape
         uint root = unchecked((uint)Deterministic.Hash((int)Inputs.Seed, Inputs.LayoutSalt, Inputs.MissionClass, 0x7A9E));
         var skies = new SkyParams[n];
 
-        float start = 0f;
         for (int i = 0; i < n; i++)
         {
-            bool inOpening = Inputs.SkyPin < SkyLibrary.Count || (hasRun ? i == 0 : pinnedStory && start < OpeningRunMinMetres * 0.001f);
-            float openingBase = inOpening ? Inputs.OpeningBase : 0f;
             uint seed = Inputs.SkyPin < SkyLibrary.Count ? unchecked(Inputs.Seed ^ (Inputs.LayoutSalt * 0x9E3779B1u)) : unchecked((uint)Deterministic.Hash((int)root, i, 0x1A5E));
-            skies[i] = hasRun && i == 0 ? SkyLibrary.OpeningInstance(blocks[i].Sky, seed, openingBase, out _) : SkyLibrary.Instance(blocks[i].Sky, seed, openingBase);
-            start += blocks[i].Km;
+            skies[i] = hasRun && i == 0 ? SkyLibrary.OpeningInstance(blocks[i].Sky, seed, Inputs.CloudLevel, Inputs.Climate, out _) :
+                SkyLibrary.Instance(blocks[i].Sky, seed, Inputs.CloudLevel, Inputs.Climate);
         }
 
         var width = new float[n + 1];
@@ -695,29 +689,23 @@ internal static class TapeBaker
 internal static class TapeBounds
 {
     public const float FarHalfWidth = 254000f;
-    public const float TowerAllowance = 9000f;
-    public const float RainLowering = 300f, MinBase = 250f, TowerCapFactor = 1.15f;
-    // How far a vigorous column outgrows its row's top (FlightCloud.shader, boostedTop).
-    public const float PlumeBoost = 720f;
+    public const float RainLowering = 300f, MinBase = 250f;
 
-    // lowTop: the highest the low clouds alone reach, which is all the 3D cache holds; the mid and high sheets are drawn without it.
-    public static void Compute(BakedTape tape, float sCamera, float halfWidth, out float bottom, out float top, out float lowTop)
+    // The sheets and the low bases along the tape. How high the low clouds and the storms among them reach, the weather maps know (CloudMaps.Top).
+    public static void Compute(BakedTape tape, float sCamera, float halfWidth, out float bottom, out float top)
     {
-        bottom = float.MaxValue; top = float.MinValue; lowTop = 0f;
+        bottom = float.MaxValue; top = float.MinValue;
         int first = (int)Math.Max(0, Math.Floor((sCamera - halfWidth) / tape.TexelMetres));
         int last = (int)Math.Min(tape.Texels - 1, Math.Ceiling((sCamera + halfWidth) / tape.TexelMetres));
         if (first > last) first = last = Math.Max(0, Math.Min(tape.Texels - 1, first));
         for (int i = first; i <= last; i++)
         {
             SkyParams row = tape.Texel(i);
-            float pad = row.BaseVariation;
-            float rowTop = pad + row.CloudBase + TowerCapFactor * Math.Max(280f, Math.Max(row.PuffDepth, row.DeckDepth)) + row.BaseWobble + (row.Anvil > 0.05f ? TowerAllowance : 0f);
-            bool low = row.SheetCover > 0.02f || row.CumulusCover > 0.02f || row.Convective > 0.02f || row.HorizonCover > 0.02f;
-            if (low) { bottom = Math.Min(bottom, Math.Max(MinBase, row.CloudBase - pad - RainLowering)); top = Math.Max(top, rowTop); lowTop = Math.Max(lowTop, rowTop + PlumeBoost); }
+            bottom = Math.Min(bottom, Math.Max(MinBase, row.CloudBase - row.BaseVariation - RainLowering));
+            top = Math.Max(top, row.CloudBase);
             if (row.Mid.Present) { bottom = Math.Min(bottom, row.Mid.Base); top = Math.Max(top, row.Mid.Top); }
             if (row.High.Present) { bottom = Math.Min(bottom, row.High.Base); top = Math.Max(top, row.High.Top); }
         }
-        if (bottom > top) { bottom = 0f; top = 0f; }
     }
 }
 

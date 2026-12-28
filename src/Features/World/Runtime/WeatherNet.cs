@@ -22,7 +22,7 @@ internal struct WeatherSyncMessage
     public byte FieldSkyPin;
     public byte FieldSalt;
     public byte FieldMissionClass;
-    public float FieldOpeningBase;
+    public float FieldCloudLevel;
     public float FieldHeading;
     public float FieldEpoch;
     public float FieldOffset;
@@ -53,7 +53,7 @@ internal static class WeatherSyncKey
     public static WeatherKeyWire.Fields Read(in WeatherSyncMessage m) => new WeatherKeyWire.Fields
     {
         Seed = m.FieldSeed, Story = m.FieldStory, SkyPin = m.FieldSkyPin, LayoutSalt = m.FieldSalt,
-        MissionClass = m.FieldMissionClass, OpeningBase = m.FieldOpeningBase, HeadingDeg = m.FieldHeading,
+        MissionClass = m.FieldMissionClass, CloudLevel = m.FieldCloudLevel, HeadingDeg = m.FieldHeading,
         Epoch = m.FieldEpoch, Offset = m.FieldOffset, SystemSpeed = m.FieldSystemSpeed, Dynamic = m.FieldDynamic,
         Sets = m.FieldSets, HasAnchor = m.FieldHasAnchor, AnchorX = m.FieldAnchorX, AnchorZ = m.FieldAnchorZ,
         SetOriginSquall = m.FieldSetOriginSquall, SetOriginSupercell = m.FieldSetOriginSupercell,
@@ -67,7 +67,7 @@ internal static class WeatherSyncKey
         m.FieldSkyPin = f.SkyPin;
         m.FieldSalt = f.LayoutSalt;
         m.FieldMissionClass = f.MissionClass;
-        m.FieldOpeningBase = f.OpeningBase;
+        m.FieldCloudLevel = f.CloudLevel;
         m.FieldHeading = f.HeadingDeg;
         m.FieldEpoch = f.Epoch;
         m.FieldOffset = f.Offset;
@@ -86,7 +86,7 @@ internal static class WeatherSyncKey
 
 internal sealed class WeatherNet : ITickRunner
 {
-    public const byte ProtocolVersion = 9;
+    public const byte ProtocolVersion = 10;
 
     private WeatherManager manager;
     private NetHub hub;
@@ -177,7 +177,7 @@ internal sealed class WeatherNet : ITickRunner
         float.IsFinite(m.TargetConditions) && float.IsFinite(m.TargetCloudHeight) &&
         float.IsFinite(m.TargetWindX) && float.IsFinite(m.TargetWindZ) &&
         float.IsFinite(m.TargetTurbulence) && float.IsFinite(m.ForcedRain) &&
-        float.IsFinite(m.FieldOpeningBase) && float.IsFinite(m.FieldHeading) &&
+        float.IsFinite(m.FieldCloudLevel) && float.IsFinite(m.FieldHeading) &&
         float.IsFinite(m.FieldEpoch) && float.IsFinite(m.FieldOffset) &&
         float.IsFinite(m.FieldSystemSpeed) && float.IsFinite(m.FieldAnchorX) &&
         float.IsFinite(m.FieldAnchorZ) && float.IsFinite(m.FieldSetOriginSquall) &&
@@ -198,7 +198,7 @@ internal sealed class WeatherNet : ITickRunner
         w.WriteByte(v.FieldSkyPin);
         w.WriteByte(v.FieldSalt);
         w.WriteByte(v.FieldMissionClass);
-        w.WriteSingle(v.FieldOpeningBase);
+        w.WriteSingle(v.FieldCloudLevel);
         w.WriteSingle(v.FieldHeading);
         w.WriteSingle(v.FieldEpoch);
         w.WriteSingle(v.FieldOffset);
@@ -233,7 +233,7 @@ internal sealed class WeatherNet : ITickRunner
         message.FieldSkyPin = r.ReadByte();
         message.FieldSalt = r.ReadByte();
         message.FieldMissionClass = r.ReadByte();
-        message.FieldOpeningBase = r.ReadSingle();
+        message.FieldCloudLevel = r.ReadSingle();
         message.FieldHeading = r.ReadSingle();
         message.FieldEpoch = r.ReadSingle();
         message.FieldOffset = r.ReadSingle();

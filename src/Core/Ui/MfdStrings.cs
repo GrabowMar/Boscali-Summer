@@ -438,7 +438,7 @@ internal static partial class MfdStrings
         public static string TerrainGhost = "Terrain ghost";
         public static string TerrainImage = "Terrain image";
         public static string TerrainSnow = "Terrain snow";
-        public static string TerrainWetPass = "Terrain wet pass";
+        public static string TerrainWetPass = "Wet ground";
         public static string TextEdge = "Text edge";
         public static string TgtPreset1 = "Target preset 1";
         public static string TgtPreset2 = "Target preset 2";

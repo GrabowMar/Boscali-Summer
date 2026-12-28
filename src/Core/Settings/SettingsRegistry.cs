@@ -68,6 +68,7 @@ internal sealed class SettingsRegistry
 {
     private static readonly ConfigDefinition[] RetiredConfigKeys =
     {
+        new ConfigDefinition("Weather", "TerrainRainEnabled"), // off by default; WetGroundEnabled starts on for everyone
         new ConfigDefinition("Avionics", "FxTier"),
         new ConfigDefinition("Avionics", "FrostedGlass"),
         new ConfigDefinition("Avionics", "PanelOrders"),

@@ -7,6 +7,8 @@ namespace BoscaliSummer.Features.World.Domain;
 internal static class RainVisualMath
 {
     public const int MaxParticles = 2500;
+    // With RainScreen's streaks filling the air, the drops only have to give depth close by.
+    public const float VeiledShare = 0.4f;
     public const float BaseEmissionSlow = 800f;
     public const float BaseEmissionFast = 12000f;
     public const float ReferenceSpeed = 250f;
@@ -21,8 +23,11 @@ internal static class RainVisualMath
     public static float StreakAlpha(float intensity)
     {
         float i = Scalar.Clamp01(intensity);
-        return 0.18f * i + 0.20f * i * i;
+        return 0.26f * i + 0.22f * i * i;
     }
+
+    // Metres a drop smears over in the eye: a short line at a hover, a long one at speed.
+    public static float StreakLength(float apparentSpeed) => Math.Max(0.35f, Math.Min(2.4f, apparentSpeed / 26f));
 
     public static void ViewCoverage(float fieldOfView, float aspect, out float width, out float height)
     {
@@ -112,7 +117,7 @@ internal static class RainSkyMath
     public static void StreakColor(float fogR, float fogG, float fogB, float lightLevel,
         out float r, out float g, out float b)
     {
-        float light = Math.Max(Scalar.Clamp01(lightLevel), 0.06f) * 0.48f;
+        float light = Math.Max(Scalar.Clamp01(lightLevel), 0.06f) * 0.85f; // drops gather the bright sky, so they stand out light
         const float blend = 0.45f;
         r = (fogR + (0.80f - fogR) * blend) * light;
         g = (fogG + (0.86f - fogG) * blend) * light;
@@ -353,7 +358,6 @@ internal static class AtmosphericSurfaceMath
     // shortcut: 2400 m is Heartland's mask scale (Ignus's mask is blank); re-measure with the kit's port035-snow-native when another map gets one.
     internal static float NativeSnowLevel(float cover, float line) =>
         Scalar.Clamp01(1f - (line + 500f * (1f - Scalar.Clamp01(cover))) / 2400f);
-    internal static float GroundDrawRange(float cameraAltitude) => Math.Min(26000f, 3500f + 2f * Math.Max(0f, cameraAltitude));
 }
 
 internal static class CanopyScoring
@@ -473,10 +477,10 @@ internal static class StormLightning
     internal static bool TryHero(in Superstructure s, uint layoutSeed, int slot, out LightningEvent strike)
     {
         strike = default;
-        if (s.Kind == SuperstructureKind.Lenticulars || s.Strength < 0.3f) return false;
-        float radius = s.Kind == SuperstructureKind.ShelfLine ? s.Size * 0.6f : s.Size;
+        // The other set pieces are made of storm cells and strike as those.
+        if (s.Kind != SuperstructureKind.StormEye || s.Strength < 0.3f) return false;
         uint seed = layoutSeed ^ unchecked((uint)(11939 * ((int)s.Set + 1)));
-        return TryEvent(s.X, s.Z, radius, s.Top, 1300f, 2f + 6f * s.Strength, seed, slot, out strike);
+        return TryEvent(s.X, s.Z, s.Size, s.Top, 1300f, 2f + 6f * s.Strength, seed, slot, out strike);
     }
 
     private static bool TryEvent(float x, float z, float radius, float top, float bottom, float rate, uint seed, int slot, out LightningEvent strike)

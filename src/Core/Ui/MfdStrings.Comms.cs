@@ -584,6 +584,17 @@ internal static partial class MfdStrings
         public static string NextChange = "Next change";
         public static string Night = "night";
         public static string NoFrontNear = "No front near";
+        public static string NoStormNear = "No storm near";
+        public static string StormRow = "Storm";
+        public static string WholeSky = "Whole sky";
+        public static string OverYou = "Over you · METAR";
+        public static string LocalStormsOn = "Local storms · On";
+        public static string LocalStormsOff = "Local storms · Off";
+        public static string LocalStormsButton(bool on) => on ? LocalStormsOn : LocalStormsOff;
+        public static string CoverOverText = "{0} cover";
+        public static string CoverOver(string percent) => F(CoverOverText, percent);
+        public static string TopKmText = "Top {0}";
+        public static string TopKm(string top) => F(TopKmText, top);
         public static string NoMission = "No mission";
         public static string NoMissionLoaded = "No mission loaded";
         public static string NoSkyYet = "No sky yet";

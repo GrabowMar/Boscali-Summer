@@ -87,17 +87,28 @@ internal sealed partial class WeatherManager
             skyHaze, atmosphere.LastNightLight, cloudShade, Mathf.Max(cloudShade, localRainIntensity), flightClouds != null && flightClouds.HalfResolution);
 
         LevelInfo terrainLevel = LevelInfo.i;
-        if (liveWeather && (settings.TerrainRainEnabled.Value || settings.TerrainSnowEnabled.Value))
-        {
-            terrainRain.SetLighting(sunDirection, terrainSunColor, RenderSettings.fogColor * lightLevel,
-                RenderSettings.fogDensity, Time.time);
+        float groundRain = EffectiveRainIntensity();
+        if (liveWeather && settings.TerrainSnowEnabled.Value && Field != null)
             terrainRain.Update(terrainLevel.LoadedMapSettings != null ? terrainLevel.LoadedMapSettings.transform : null,
-                view, EffectiveRainIntensity(), Time.deltaTime,
-                Field, weatherTime, forcedRainIntensity,
-                WeatherClimate.Local != null && Field != null ? localWeather.Temperature : (float?)null,
-                snowEnabled: settings.TerrainSnowEnabled.Value, wetEnabled: settings.TerrainRainEnabled.Value);
-        }
+                groundRain, localWeather.Temperature, seaAltitudeM - heightAboveGround, Time.deltaTime);
         else terrainRain.Reset();
+        bool mapped = Field != null && flightClouds != null;
+        rainScreen.TickGround(renderView, liveWeather && settings.TerrainRainEnabled.Value && skyHeight > 0f, new RainScreen.GroundInput
+        {
+            Rain = groundRain,
+            Forced = forcedRainIntensity,
+            MissionTime = weatherTime,
+            // As before, a map without a climate of its own never freezes.
+            FreezingLevel = WeatherClimate.Local != null && Field != null ? AtmosphericSurfaceMath.SnowLine(localWeather.Temperature) : 20000f,
+            Exposure = rainExposure,
+            Sunlight = viewTransmission,
+            Profiles = mapped ? flightClouds.NearWeatherProfiles : null,
+            MapSpan = mapped ? flightClouds.NearMapSpan : 0f,
+            SunDirection = sunDirection,
+            SunColor = terrainSunColor,
+            Horizon = RenderSettings.fogColor * Mathf.Clamp(lightLevel, 0.15f, 1f),
+            Followed = cameras != null ? cameras.followingUnit as Aircraft : null,
+        });
         if (!liveWeather) atmosphere.Restore();
         PublishEnvironment(cameras, view, weatherTime, liveWeather);
     }
@@ -135,10 +146,10 @@ internal sealed partial class WeatherManager
         bool isCockpit = cameras.currentState == cameras.cockpitState;
         GlobalPosition cloudPosition = currentCam.transform.GlobalPosition();
         viewDensity = flightClouds != null && flightClouds.Active
-            ? flightClouds.DensityAt(cloudPosition.x, cloudPosition.y, cloudPosition.z)
+            ? flightClouds.ViewDensity
             : clouds.InCloud(LevelInfo.i) ? 0.5f : 0f;
         viewTransmission = flightClouds != null && flightClouds.Active
-            ? flightClouds.TransmissionAt(cloudPosition.x, cloudPosition.y, cloudPosition.z)
+            ? flightClouds.ViewSunlight
             : Mathf.Clamp01(1f - LevelInfo.i.GetCloudOcclusion(currentCam.transform.position));
         WeatherPoint airPoint = localWeather;
         if (Field == null)
@@ -325,7 +336,10 @@ internal sealed partial class WeatherManager
         {
             rainEmitter.SetTint(RenderSettings.fogColor);
             rainEmitter.UpdateRain(isCockpit ? airVel : Vector3.zero, currentWind, visualIntensity, currentCam,
-                settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow);
+                settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow, rainScreen.VeilOn);
+            Color fog = RenderSettings.fogColor;
+            RainSkyMath.StreakColor(fog.r, fog.g, fog.b, lightLevel, out float r, out float g, out float b);
+            rainScreen.TickVeil(WorldEffectCamera.Main, Mathf.Clamp01(visualIntensity * (1f - snow) * settings.RainDensity.Value), rainEmitter.Apparent, new Color(r, g, b));
         }
 
         if (rainSound != null)
