@@ -125,7 +125,7 @@ internal sealed class MegaplaneGlassFeed : MonoBehaviour, ICockpitGlassFeed
 
         GrozaLiftPage lift = d.Page<GrozaLiftPage>();
         lift.Lift = flight != null ? flight.Lift : 0f;
-        lift.Nose = flight != null ? flight.NoseAssist : 0f;
+        lift.Nose = flight != null ? flight.NoseThrust : 0f;
         lift.Doors = gear != null ? gear.Door : 0f;
         lift.Legs = gear != null ? gear.Leg : 0f;
         lift.Brake = input != null ? Mathf.Clamp01(input.brake) : 0f;
