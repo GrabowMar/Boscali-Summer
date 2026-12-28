@@ -19,6 +19,10 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         typeof(Rh68EngineTelemetryPatch),
         typeof(Rh68BladeStrikePatch),
 
+        // TR-59 Thunderhead
+        typeof(Tr59CellLaunchPatch),
+        typeof(Tr59CellFirePatch),
+
         // KR-37 Rosomakha & KRD-9 Kanyuk
         typeof(Kr37ShelterSpawnPatch),
         typeof(Kr37PadSpawnPatch),

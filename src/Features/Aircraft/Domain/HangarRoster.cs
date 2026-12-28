@@ -38,6 +38,7 @@ internal static class HangarRoles
         ["BS_RH68Sparrowhawk"] = HangarRole.Rotor | HangarRole.Attack,
         ["BS_KM24Kaiman"] = HangarRole.Rotor | HangarRole.Attack,
         ["BS_VX77Stargazer"] = HangarRole.Rotor | HangarRole.Attack,
+        ["BS_TR59Thunderhead"] = HangarRole.Rotor | HangarRole.Attack,
         ["UtilityHelo1"] = HangarRole.Rotor | HangarRole.Support,
         ["QuadVTOL1"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_CH56Condor"] = HangarRole.Rotor | HangarRole.Support,

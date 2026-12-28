@@ -413,6 +413,52 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Tr59Domain.JsonKey,
+            Subsystem = Tr59Domain.Subsystem,
+            DefinitionProvider = () => Tr59Template.Definition,
+            OnAeroPartInitialize = Tr59Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Tr59LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Tr59Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Tr59Domain.HangarReferenceKey, StringComparison.Ordinal))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Tr59Domain.Subsystem, Tr59Domain.HangarReferenceKey, Tr59Domain.DonorKey, Tr59Domain.SupplyLimit),
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Tr59Propulsion flight) && flight != null)
+                    flight.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Tr59Propulsion flight) && flight != null)
+                    flight.ApplyHoverMix();
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out Tr59Propulsion flight) || flight == null) return true;
+                flight.ToggleHoverOrCruise();
+                return false;
+            },
+            OnSelfGearContact = (gear, _) =>
+            {
+                if (gear.attachedPart == null || gear.attachedPart.IsDetached() || gear.gearHinge == null ||
+                    !gear.gearHinge.TryGetComponent(out Tr59GearRig rig) || rig == null) return true;
+                rig.IgnoreSelfContact();
+                return false;
+            },
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnGunFireCheck = (_, ac) => !ac.TryGetComponent(out Tr59Systems systems) || systems == null || !systems.NoseLost,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Ch56Domain.JsonKey,
             Subsystem = Ch56Domain.Subsystem,
             DefinitionProvider = () => Ch56Template.Definition,
@@ -1056,6 +1102,11 @@ internal static class SharedAirframeNozzleGaugePatch
                 ___inputRange = -90f;
                 if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null) tv.Bind(aircraft);
             }
+            else if (key == Tr59Template.Key)
+            {
+                ___sourceName = aircraft.gameObject.name;
+                ___inputRange = -90f;
+            }
             else if (key == Kr37Domain.JsonKey)
             {
                 ___sourceName = aircraft.gameObject.name;
@@ -1064,6 +1115,22 @@ internal static class SharedAirframeNozzleGaugePatch
         catch (Exception e)
         {
             PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Prefix", e);
+        }
+    }
+    [HarmonyPostfix]
+    private static void Postfix(NozzleGauge __instance, Aircraft aircraft)
+    {
+        try
+        {
+            if (__instance == null || aircraft == null || aircraft.definition == null) return;
+            if (aircraft.definition.jsonKey == Tr59Template.Key)
+            {
+                if (aircraft.TryGetComponent(out Tr59Propulsion flight) && flight != null) __instance.system = flight;
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Postfix", e);
         }
     }
 }
@@ -1126,6 +1193,7 @@ internal static class AirframesEncyclopediaPatch
             Qv7Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
             Vx77Template.Unlist(__instance);
+            Tr59Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
             Fs76Template.Unlist(__instance);
             Jf45Template.Unlist(__instance);
@@ -1140,7 +1208,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77, JF-45, KM-24, QV-7. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77, JF-45, KM-24, QV-7, TR-59. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -1159,7 +1227,7 @@ internal static class AirframesEncyclopediaPatch
                          Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
-                         Vx77Template.Register, Jf45Template.Register, Km24Template.Register, Qv7Template.Register,
+                         Vx77Template.Register, Jf45Template.Register, Km24Template.Register, Qv7Template.Register, Tr59Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.

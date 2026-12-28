@@ -11,7 +11,7 @@ internal static class VtolLandingAimPatch
 {
     private const float FinalLength = 4500f;
 
-    internal static bool Flies(Aircraft aircraft) => aircraft.definition.jsonKey is SkylarkTemplate.Key or Sv78Template.Key
+    internal static bool Flies(Aircraft aircraft) => aircraft.definition.jsonKey is SkylarkTemplate.Key or Sv78Template.Key or Tr59Template.Key
         && aircraft.Player == null && aircraft.pilots.Length > 0;
 
     private static void Prefix(Aircraft ___aircraft, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed, ref bool followTerrain, ref float altitudeHold, bool ___engineDamage)
@@ -19,7 +19,7 @@ internal static class VtolLandingAimPatch
         if (!Flies(___aircraft)) return;
 
         // Banked further the wing does not carry them, and the Skylark rolls so fast that it would fly on its back at treetop height.
-        float bank = ___aircraft.definition.jsonKey switch { Sv78Template.Key => Sv78Propulsion.AiBankLimit, _ => 60f };
+        float bank = ___aircraft.definition.jsonKey switch { Sv78Template.Key => Sv78Propulsion.AiBankLimit, Tr59Template.Key => Tr59Propulsion.AiBankLimit, _ => 60f };
         bankAllowed = Mathf.Min(bankAllowed, bank);
 
         // What the wing cannot stop near the ground the rotors and fans catch, so that nobody lands at more than 3 m/s down.
@@ -71,7 +71,7 @@ internal static class VtolLandingAimPatch
         {
             // The game brakes with nozzles swung down and the power up. That only pushes these: too fast means no power,
             // but never below the speed the wing needs, nor while the stick is already at the stop.
-            float wingSpeed = ___aircraft.definition.jsonKey switch { Sv78Template.Key => 92f, _ => 78f };
+            float wingSpeed = ___aircraft.definition.jsonKey switch { Sv78Template.Key => 92f, Tr59Template.Key => 86f, _ => 78f };
             if (inputs.customAxis1 < .1f && ___aircraft.speed > wingSpeed && inputs.pitch > -.8f) inputs.throttle = 0f;
             // Past the touchdown point the game turns back at it or floats off. Go around, or set down straight ahead when already low or without power.
             if (Vector3.Dot(heading, left) < 0f)
