@@ -124,7 +124,7 @@ internal static class ArchitectureGuardTests
                 $"Core -> Features reference(s) found:\n  {string.Join("\n  ", violations)}");
         });
 
-        TestRunner.Run("Invariant 2: Zero direct cross-feature references between the 10 feature modules", () =>
+        TestRunner.Run("Invariant 2: Zero direct cross-feature references between the feature modules", () =>
         {
             string featuresRoot = Path.Combine(srcRoot, "Features");
             string[] featureDirs = Directory.GetDirectories(featuresRoot)
@@ -132,7 +132,7 @@ internal static class ArchitectureGuardTests
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
 
-            TestRunner.AssertEqual(10, featureDirs.Length, "expected exactly 10 feature directories");
+            TestRunner.AssertEqual(ComposedExtensions(srcRoot), featureDirs.Length, "directories in src/Features against extensions composed in src/FeatureRegistry.cs");
 
             var dirToNamespaceSegment = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string dir in featureDirs)
@@ -541,14 +541,14 @@ internal static class ArchitectureGuardTests
                 $"AvionicsLib isolation violation(s):\n  {string.Join("\n  ", violations)}");
         });
 
-        TestRunner.Run("Invariant 11: All 10 Feature *Module.cs & Core modules inherit BoscaliExtension, stay flat/independent/standalone, and all State hubs register in CoreStateRegistry", () =>
+        TestRunner.Run("Invariant 11: All Feature *Module.cs & Core modules inherit BoscaliExtension, stay flat/independent/standalone, and all State hubs register in CoreStateRegistry", () =>
         {
             string featuresRoot = Path.Combine(srcRoot, "Features");
             string[] featureDirs = Directory.GetDirectories(featuresRoot)
                 .Select(Path.GetFileName)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
-            TestRunner.AssertEqual(10, featureDirs.Length, "10 feature directories");
+            TestRunner.AssertEqual(ComposedExtensions(srcRoot), featureDirs.Length, "directories in src/Features against extensions composed in src/FeatureRegistry.cs");
 
             var allowedLayers = new HashSet<string>(StringComparer.Ordinal)
             {
@@ -1004,13 +1004,12 @@ internal static class ArchitectureGuardTests
             string repoRoot = TestRepo.Root;
             var violations = new List<string>();
 
-            // Declarative extension shell size limits across all 10 feature modules
+            // Declarative extension shell size limits across all feature modules
             string featuresRoot = Path.Combine(srcRoot, "Features");
             string[] featureDirs = Directory.GetDirectories(featuresRoot)
                 .Select(Path.GetFileName)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
-            TestRunner.AssertEqual(10, featureDirs.Length, "expected 10 feature directories for module LOC check");
             foreach (string feat in featureDirs)
             {
                 string sp = Path.Combine(featuresRoot, feat, feat + "Module.cs");
@@ -1702,6 +1701,10 @@ internal static class ArchitectureGuardTests
         if (slash < 0) return false;
         return rel.Substring(slash + 1).StartsWith("Presentation/", StringComparison.Ordinal);
     }
+
+    // src/FeatureRegistry.cs composes the mod, so it says how many extensions there are.
+    private static int ComposedExtensions(string srcRoot) =>
+        Regex.Matches(Clean(Path.Combine(srcRoot, "FeatureRegistry.cs")), @"\bnew\s+Features\.\w+\.\w+Module\(\)").Count;
 
     private static string Rel(string root, string path) =>
         Path.GetRelativePath(root, path).Replace('\\', '/');

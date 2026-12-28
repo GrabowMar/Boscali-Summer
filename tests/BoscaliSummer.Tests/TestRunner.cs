@@ -3,11 +3,19 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Tests;
 
+/// <summary>Thrown by a test that cannot run on this machine. It counts as skipped, and the message says what would let it run.</summary>
+internal sealed class SkippedException : Exception
+{
+    public SkippedException(string reason) : base(reason) { }
+}
+
 internal static class TestRunner
 {
     private static int suitePass, suiteFail, totalPass, totalFail;
     private static string currentSuite = "";
     private static readonly List<string> failures = new();
+    private static readonly SortedDictionary<string, List<string>> skipped = new(StringComparer.Ordinal); // tests by reason
+    private static int totalSkip;
 
     public static bool Quiet { get; set; }
 
@@ -19,6 +27,8 @@ internal static class TestRunner
         totalFail = 0;
         currentSuite = "";
         failures.Clear();
+        skipped.Clear();
+        totalSkip = 0;
     }
 
     public static void BeginSuite(string name)
@@ -39,6 +49,14 @@ internal static class TestRunner
             totalPass++;
             if (!Quiet)
                 Console.WriteLine($"  [PASS] {name}");
+        }
+        catch (SkippedException ex)
+        {
+            totalSkip++;
+            if (!skipped.TryGetValue(ex.Message, out List<string> tests)) skipped.Add(ex.Message, tests = new List<string>());
+            tests.Add($"{currentSuite} :: {name}");
+            if (!Quiet)
+                Console.WriteLine($"  [SKIP] {name}: {ex.Message}");
         }
         catch (Exception ex)
         {
@@ -65,7 +83,13 @@ internal static class TestRunner
             foreach (string f in failures)
                 Console.WriteLine($"  - {f}");
         }
-        Console.WriteLine($"TOTAL: {totalPass} passed, {totalFail} failed");
+        foreach (KeyValuePair<string, List<string>> reason in skipped)
+        {
+            Console.WriteLine($"SKIPPED ({reason.Value.Count}): {reason.Key}");
+            foreach (string test in reason.Value)
+                Console.WriteLine($"  - {test}");
+        }
+        Console.WriteLine($"TOTAL: {totalPass} passed, {totalFail} failed" + (totalSkip > 0 ? $", {totalSkip} skipped" : ""));
         return totalFail == 0 ? 0 : 1;
     }
 

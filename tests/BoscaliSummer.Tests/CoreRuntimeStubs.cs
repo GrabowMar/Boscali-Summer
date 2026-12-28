@@ -175,8 +175,6 @@ namespace BoscaliSummer.Core.Game
 
 namespace BoscaliSummer.Core.State
 {
-    internal enum BoardScopeMode : byte { Manual = 0, Off = 1, Auto = 2 }
-
     internal enum PortraitRole
     {
         Pilot = 0,
