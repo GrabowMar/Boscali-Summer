@@ -19,8 +19,8 @@ internal static class SkylarkGlass
         },
         new[]
         {
-            new CockpitGlassScreen("SkylarkBootPane", 40f, 25f, 72f),
-            new CockpitGlassScreen("SkylarkFlightStrip", 46.5f, 9.2f, 74f, "DRV", "SYS", "STO", "ENG"),
+            new CockpitGlassScreen("SkylarkBootPane", 40f, 25f, 83f),
+            new CockpitGlassScreen("SkylarkFlightStrip", 46.5f, 9.2f, 83f, "DRV", "SYS", "STO", "ENG"),
         },
         () => new GlassPage[] { new SkylarkDrivePage() });
 

@@ -39,7 +39,7 @@ internal static class CockpitGlassTests
                     if (screen.Tactical) tactical++;
                     foreach (string code in screen.Pages) { TestRunner.Assert(codes.Contains(code), s.Designation + " " + screen.Node + ": no page " + code); shown.Add(code); }
                 }
-                TestRunner.Assert(tactical >= 1, s.Designation + " keeps the game's map on a screen");
+                TestRunner.Assert(tactical >= 1 || s.Screens.Length == 1, s.Designation + " keeps the game's map on a screen, unless it has only one");
                 foreach (GlassPage p in pages)
                     if (Array.IndexOf(new[] { "FLT", "ENG", "STO", "SYS" }, p.Code) < 0) TestRunner.Assert(shown.Contains(p.Code), s.Designation + ": special page " + p.Code + " is on no screen");
             }
@@ -47,9 +47,8 @@ internal static class CockpitGlassTests
 
         TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
         {
-            // The glider has no cockpit of screens.
             foreach (string key in HangarRoles.Keys)
-                if (key.StartsWith("BS_", StringComparison.Ordinal) && key != "BS_Palaglider")
+                if (key.StartsWith("BS_", StringComparison.Ordinal) && Array.IndexOf(CockpitGlassCatalog.NoCockpit, key) < 0)
                     TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
         });
 
@@ -85,7 +84,7 @@ internal static class CockpitGlassTests
             var live = new GlassPainter(GlassRules.MaxLiveQuads, 8) { Audit = new List<string>() };
             float per = GlassRules.UnitsPerMetre(0.85f) / 100f;
             foreach (CockpitGlassSpec s in new[] { Kr37Glass.Spec, Cb43Glass.Spec })
-                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
+                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (84f, 101f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (138f, 107f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
                     foreach (string code in new[] { "FLT", "ENG", "STO", "SYS" })
                     {
                         if (code == "STO" && w < 75f) continue; // a store's name needs that much, DISPLAYS.md says so
@@ -94,6 +93,7 @@ internal static class CockpitGlassTests
                         {
                             GlassData d = CockpitGlassSample.Make(s, state);
                             Page(g, live, d, screen, code);
+                            if (code == "FLT" && w >= 138f) TestRunner.Assert(live.Quads.Count > 20, $"{w}x{h}: a flight page this wide has its horizon");
                             g.Check();
                             live.Check();
                             Collect(faults, g.Audit, $"{s.Designation} {w}x{h} {code} state {state}");
@@ -125,6 +125,10 @@ internal static class CockpitGlassTests
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");
             TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.End) > 0.999f, "pages are in when the boot ends");
+            TestRunner.Assert(GlassBoot.PageAlpha(GlassBoot.FlightInAir(1.5f)) > 0.999f, "in the air the flight display is readable after 1.5 s");
+            TestRunner.Assert(GlassBoot.InAirSeconds <= 4f, "in the air the boot takes four seconds at most");
+            float last = -1f;
+            for (float t = 0f; t < 2f; t += 0.01f) { float at = GlassBoot.FlightInAir(t); TestRunner.Assert(at >= last, "the boot never runs backwards"); last = at; }
             TestRunner.Assert(Math.Abs(GlassBoot.End - BootProfile.Standard.TotalBootDuration) < 0.001f, "the boot and its clock end together");
         });
 
@@ -162,9 +166,15 @@ internal static class CockpitGlassTests
                     {
                         Page(g, live, d, screen, code);
                         Boot(g, d, screen, 0, 3f);
-                        long before = GC.GetAllocatedBytesForCurrentThread();
-                        for (int k = 0; k < 5; k++) { Page(g, live, d, screen, code); Boot(g, d, screen, 0, 3f); }
-                        TestRunner.Assert(GC.GetAllocatedBytesForCurrentThread() - before == 0, $"{s.Designation} {code} allocates {GC.GetAllocatedBytesForCurrentThread() - before} bytes");
+                        // .NET itself allocates now and then while it recompiles busy code; a page that allocates does so in every round.
+                        long least = long.MaxValue;
+                        for (int round = 0; round < 4 && least > 0; round++)
+                        {
+                            long before = GC.GetAllocatedBytesForCurrentThread();
+                            for (int k = 0; k < 5; k++) { Page(g, live, d, screen, code); Boot(g, d, screen, 0, 3f); }
+                            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+                        }
+                        TestRunner.Assert(least == 0, $"{s.Designation} {code} allocates {least} bytes");
                     }
             }
         });

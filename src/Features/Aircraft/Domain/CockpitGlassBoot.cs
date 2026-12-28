@@ -99,6 +99,20 @@ internal static class GlassBoot
     /// <summary>How long screen i of n waits, so that they wake one after the other; the last one no later than half a second.</summary>
     public static float Delay(int i, int n) => n < 2 ? 0f : i * Math.Min(BootProfile.StaggerSeconds, 0.5f / (n - 1));
 
+    /// <summary>The boot of an aircraft that appears in the air takes this long.</summary>
+    public const float InAirSeconds = 4f;
+
+    /// <summary>
+    /// The flight display then goes through its boot in 1.5 s, without the self-test: seconds since the pilot sat down give the moment of the usual boot.
+    /// </summary>
+    public static float FlightInAir(float seconds)
+    {
+        if (seconds < 0.25f) return MarkAt * seconds / 0.25f;
+        if (seconds < 0.65f) return MarkAt + (OutlineAt - MarkAt) * (seconds - 0.25f) / 0.40f;
+        if (seconds < 1.15f) return OutlineAt + (TestAt - OutlineAt) * (seconds - 0.65f) / 0.50f;
+        return Math.Min(End, RevealAt + (End - RevealAt) * (seconds - 1.15f) / 0.35f);
+    }
+
     /// <summary>How visible the page is that comes in at the end, 0 to 1.</summary>
     public static float PageAlpha(float t) => Smooth((t - RevealAt - 0.16f) / (BootProfile.RevealSeconds - 0.16f));
 
