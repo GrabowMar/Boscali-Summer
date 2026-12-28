@@ -408,6 +408,7 @@ internal static class MegaplaneTemplate
                 mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
                 mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_") || mesh.name.StartsWith("CruiseRack_") ||
                 mesh.name.StartsWith("GrozaWingBay_") || mesh.name.StartsWith("WingBayDoor_") || mesh.name.StartsWith("WingBayIndicator_") ||
+                mesh.name.StartsWith("LiftFan_") || mesh.name.StartsWith("LiftShut_") ||
                 mesh.name.StartsWith("AirDeck_") || mesh.name.StartsWith("Hold_") && mesh.name != "Hold_Floor")
             {
                 if (collider != null) Object.DestroyImmediate(collider);

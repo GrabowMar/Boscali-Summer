@@ -19,16 +19,17 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     private const float RudderRate = 2.5f, EnergyTrade = .5f;
     private const float CrashFade = 8f, SinkDrag = 9.81f / 3600f;
     internal const float LiftMinSpeed = 45f, LiftClimb = 20f;
-    private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f;
+    private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f, FanRate = 1300f;
 
     private Aircraft aircraft;
     private Rigidbody rb;
     private AeroPart[] podOwners;
     private bool[] portPod;
     private MegaplaneNoseFan[] noseFans;
-    private Transform[] liftDoors, liftVanes, liftGlows;
-    private Quaternion[] doorRest, vaneRest;
-    private float doorsAt = -1f;
+    private readonly List<(Transform Leaf, Quaternion Shut, Vector3 Axis, float Turn)> liftLeaves = new();
+    private readonly List<(Transform Fan, Quaternion Home, float Sign)> liftFans = new();
+    private readonly List<(Renderer Skin, bool Shut)> liftSkins = new();
+    private float doorsAt = -1f, fanTurn;
     private MegaplaneDamage damage;
     private MegaplaneReactor reactor;
     private bool holding;
@@ -39,7 +40,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     internal float Thrust { get; private set; } = 1f;
     internal static float PodHealth(AeroPart owner) => owner == null || owner.IsDetached() ? 0f : Mathf.Clamp01(owner.hitPoints * .01f);
     internal float Lift { get; private set; }
-    internal int LiftBanks => liftGlows?.Length ?? 0;
+    internal int LiftBanks { get; private set; }
     internal float NoseAssist { get; private set; }
     internal float ForwardSpeed { get; private set; }
     private const float AssistPitch = 3f, AssistClimb = 3f;
@@ -85,9 +86,6 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         noseFans = GetComponentsInChildren<MegaplaneNoseFan>(true);
         var podOwnerList = new List<AeroPart>(8);
         var portList = new List<bool>(8);
-        var doorList = new List<Transform>(4);
-        var vaneList = new List<Transform>(4);
-        var glowList = new List<Transform>(4);
         foreach (Transform t in GetComponentsInChildren<Transform>(true))
         {
             if (t.name.StartsWith("Pod_") && !t.name.EndsWith("_Nozzle"))
@@ -95,19 +93,21 @@ internal sealed class MegaplaneFlight : MonoBehaviour
                 podOwnerList.Add(t.GetComponentInParent<AeroPart>(true));
                 portList.Add(t.name.StartsWith("Pod_L"));
             }
-            else if (t.name.StartsWith("LiftDoor_")) doorList.Add(t);
-            else if (t.name.StartsWith("LiftVane_")) vaneList.Add(t);
-            else if (t.name.StartsWith("LiftGlow_")) { glowList.Add(t); }
+            else if (t.name.StartsWith("Lift")) FitLift(t);
         }
         podOwners = podOwnerList.ToArray();
         portPod = portList.ToArray();
-        liftDoors = doorList.ToArray();
-        liftVanes = vaneList.ToArray();
-        liftGlows = glowList.ToArray();
-        doorRest = new Quaternion[liftDoors.Length];
-        for (int i = 0; i < liftDoors.Length; i++) doorRest[i] = liftDoors[i].localRotation;
-        vaneRest = new Quaternion[liftVanes.Length];
-        for (int i = 0; i < liftVanes.Length; i++) vaneRest[i] = liftVanes[i].localRotation;
+    }
+
+    // Doors hinge at their aft edge and lift the fore one, louvres turn about their middle. The fans stand two by two: neighbours turn
+    // against each other. In flight one closed sheet, LiftShut_, stands in for the whole bank.
+    private void FitLift(Transform t)
+    {
+        if (t.name.StartsWith("LiftDoor_")) liftLeaves.Add((t, t.localRotation, MegaplaneSurfaces.Hinge(t, Vector3.right), DoorOpen));
+        else if (t.name.StartsWith("LiftVane_")) liftLeaves.Add((t, t.localRotation, MegaplaneSurfaces.Hinge(t, Vector3.right), VaneOpen));
+        else if (t.name.StartsWith("LiftFan_")) liftFans.Add((t, t.localRotation, t.name.EndsWith("_0") || t.name.EndsWith("_3") ? 1f : -1f));
+        else if (t.name.StartsWith("LiftGlow_")) LiftBanks++;
+        if (t.TryGetComponent(out Renderer skin)) liftSkins.Add((skin, t.name.StartsWith("LiftShut_")));
     }
 
     private void Update()
@@ -118,9 +118,17 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Lift * 3f));
         if (open != doorsAt)
         {
+            if (doorsAt <= 0f || open <= 0f)
+                foreach ((Renderer skin, bool shut) in liftSkins) if (skin != null) skin.forceRenderingOff = shut == open > 0f;
             doorsAt = open;
-            for (int i = 0; i < liftDoors.Length; i++) if (liftDoors[i] != null) liftDoors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(DoorOpen * open, Vector3.right);
-            for (int i = 0; i < liftVanes.Length; i++) if (liftVanes[i] != null) liftVanes[i].localRotation = vaneRest[i] * Quaternion.AngleAxis(VaneOpen * open, Vector3.right);
+            foreach ((Transform leaf, Quaternion shut, Vector3 axis, float turn) in liftLeaves)
+                if (leaf != null) leaf.localRotation = shut * Quaternion.AngleAxis(turn * open, axis);
+        }
+        if (Lift > 0f)
+        {
+            fanTurn = Mathf.Repeat(fanTurn + FanRate * Lift * Time.deltaTime, 360f);
+            foreach ((Transform fan, Quaternion home, float sign) in liftFans)
+                if (fan != null && fan.IsChildOf(transform)) fan.localRotation = home * Quaternion.AngleAxis(sign * fanTurn, Vector3.up);
         }
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
