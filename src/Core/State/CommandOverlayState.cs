@@ -96,10 +96,13 @@ public static class SupportMapMode
     internal delegate bool SatelliteReader(byte side, float time, out SupportSatSnapshot sat);
     internal static SatelliteReader ReadSatellite;
     internal static Action<byte, SupportMapPlot> ReadPlot;
+    /// <summary>What the armed call finds at a spot, null when there is nothing to say; blind when its guns see no target there.</summary>
+    internal delegate string AimReader(float x, float z, out bool blind);
+    internal static AimReader ReadAim;
     // Borrow the full north-up colour raster. The command map owns its lifetime.
     internal static Func<UnityEngine.Texture2D> SatelliteImage;
 
-    internal static void Clear() { GestureArmed = false; TabChanged = null; ReadSatellite = null; ReadPlot = null; SatelliteImage = null; }
+    internal static void Clear() { GestureArmed = false; TabChanged = null; ReadSatellite = null; ReadPlot = null; ReadAim = null; SatelliteImage = null; }
 }
 
 /// <summary>Caller-owned drawing data. The support module filters these markers for the observing side.</summary>
@@ -109,15 +112,19 @@ internal sealed class SupportMapPlot
     internal WarPoint? Home, Target;
     internal int ArmedSiteId;
     internal float ArmedRange;
+    internal float GunReach;
     internal (WarPoint At, float Start, float End)? Launch;
+    /// <summary>The own SOF team waiting in the field, and how far from there it takes the next call.</summary>
+    internal (WarPoint At, float Until, float Reach)? Team;
 
     internal void Clear()
     {
         Trucks.Clear();
         Home = Target = null;
         ArmedSiteId = 0;
-        ArmedRange = 0f;
+        ArmedRange = GunReach = 0f;
         Launch = null;
+        Team = null;
     }
 }
 

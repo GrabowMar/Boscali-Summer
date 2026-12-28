@@ -64,7 +64,7 @@ internal static class FiresMissileRpcDetonatePatch
                 armed = false;
                 FiresOpsHandler.ParseSmoke(unique, out float seconds, out float radiusM);
                 FiresVisuals.TriggerSmokeEmp(world, __instance.NetworkHQ, radiusM, seconds);
-                FiresOpsHandler.Active?.RememberScreen(__instance.NetworkHQ, world.ToGlobalPosition(), radiusM, seconds);
+                if (!GameAccess.IsServer()) FiresOpsHandler.Active?.RememberScreen(__instance.NetworkHQ, world.ToGlobalPosition(), radiusM, seconds);
             }
             else FiresVisuals.TriggerBarrageImpact(world);
         }
@@ -86,6 +86,7 @@ internal static class FiresMissileAuthorityPatch
         if (string.IsNullOrEmpty(unique)) return;
         if (unique.StartsWith(FiresOpsHandler.RodPrefix, StringComparison.Ordinal)) __state = 1;
         else if (unique.StartsWith(FiresOpsHandler.BarragePrefix, StringComparison.Ordinal)) __state = 2;
+        else if (unique.StartsWith(FiresOpsHandler.SmokeEmpPrefix, StringComparison.Ordinal)) __state = 3;
     }
 
     private static void Postfix(Missile __instance, byte __state)
@@ -94,6 +95,12 @@ internal static class FiresMissileAuthorityPatch
         try
         {
             Vector3 at = __instance.transform.position;
+            if (__state == 3)
+            {
+                FiresOpsHandler.ParseSmoke(__instance.UniqueName, out float seconds, out float radiusM);
+                FiresOpsHandler.Active?.RememberScreen(__instance.NetworkHQ, at.ToGlobalPosition(), radiusM, seconds);
+                return;
+            }
             OpsService ops = OpsService.Active;
             Func<Unit, float> scale = ops != null ? ops.ShellBlastScale : null;
             if (__state == 2) FiresBlast.Apply(at, __instance.ownerID, 1800f, 35f, 95f, scale); // its own warhead does the FOB's share

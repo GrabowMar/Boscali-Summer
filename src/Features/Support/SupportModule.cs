@@ -97,8 +97,8 @@ internal sealed class SupportModule : BoscaliExtension
 
         if (Application.isBatchMode) return;
         ctx.BindState(
-            () => { SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite; SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot; },
-            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; });
+            () => { SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite; SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot; SupportMapMode.ReadAim = OpsMapLayer.ReadAim; },
+            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; SupportMapMode.ReadAim = null; });
 
         ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
             "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",

@@ -441,7 +441,7 @@ internal static partial class MfdStrings
         public static string TruckStillDrivingIn = "Truck still driving in";
         public static string Up = "UP";
         public static string Value00Up = "0 / 0 UP";
-        public static string WaitingForPassOverTarget = "Waiting for pass over target";
+        public static string WaitingForPassOverTarget = "Satellite tasked";
         public static string War = "War";
         public static string AimEscCancelsText = "Aim {0} · {1}. Esc cancels.";
         public static string AimEscCancels(string value1, string why) => F(AimEscCancelsText, value1, why);

@@ -170,6 +170,8 @@ internal sealed class WarHudFeedbackRunner : ISceneService
             {
                 WarEffectView e = effects[i];
                 if (!seenEffectIds.Add(e.Id) || e.UntilGameTime <= snap.GameTime) continue;
+                // One mission adds an effect per regiment and road link it hits; the one on its sector speaks for them all.
+                if (e.TargetKind is WarEffectTargetKind.Group or WarEffectTargetKind.Link) continue;
                 if (!ShouldReportEffectToSide(in e, zones, localSide, out bool ours)) continue;
                 if (TryOpsChatter(e.Label ?? string.Empty, ours, out string t, out string l))
                     EmitJuice(now, "war:eff:" + e.Id, "ops", HudTone.Caution, t, l, ours ? AvUiCue.Engage : AvUiCue.Caution);

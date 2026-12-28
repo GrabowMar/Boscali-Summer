@@ -12,6 +12,7 @@ namespace BoscaliSummer.Features.Support.Runtime;
 /// <summary>
 /// SOF: a truck camp sends a real transport heli to a landing zone short of the objective.
 /// The team is dropped there and only then does its effect start; the heli flies home, lands and is stood down.
+/// Its job done, the team stays hidden where it stands for a while: the next call in its reach starts at once.
 /// </summary>
 internal sealed class SofOpsHandler : IOpsFamilyHandler
 {
@@ -53,6 +54,9 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         public SofHeliPilotState Flight;
         public GroundVehicle TeamUnit;
         public Unit LasedTarget;
+        public bool ToldNoTarget;
+        public Unit ChargedTarget;
+        public float ChargeAt;
         public bool SabotageApplied;
         public float NextWatchPulseAt;
     }
@@ -65,6 +69,8 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
     }
 
     private static readonly List<SofMission> activeMissions = new List<SofMission>(8);
+    /// <summary>Teams whose job is done, waiting where they stand until <see cref="SofMission.UntilGameTime"/>.</summary>
+    private static readonly List<SofMission> holding = new List<SofMission>(4);
     private static readonly List<ReturningHeli> returning = new List<ReturningHeli>(4);
     private static readonly List<(float X, float Z, float R)> threats = new List<(float X, float Z, float R)>(16);
     // How far each enemy that downed an insertion heli was firing from (plus a margin): planning keeps that far off.
@@ -95,8 +101,10 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             OpsService.DespawnServerUnit(activeMissions[i].TeamUnit);
             OpsService.DespawnServerUnit(activeMissions[i].Heli);
         }
+        for (int i = 0; i < holding.Count; i++) OpsService.DespawnServerUnit(holding[i].TeamUnit);
         for (int i = 0; i < returning.Count; i++) OpsService.DespawnServerUnit(returning[i].Heli);
         activeMissions.Clear();
+        holding.Clear();
         returning.Clear();
         provenReachM.Clear();
         cachedEncyclopedia = null;
@@ -138,7 +146,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
                     m.ViaPending = false;
                     m.Flight.SetGoal(m.Lz, "SOF insertion");
                 }
-                if (ReadyToDrop(m, gameTime)) DeployTeam(m, rec, gameTime, now);
+                if (ReadyToDrop(m, gameTime)) DeployTeam(i, rec, gameTime, now);
                 else KeepBusy(rec, m, gameTime);
                 continue;
             }
@@ -155,6 +163,9 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             }
             StepOnStationEffect(m, now);
         }
+        for (int i = holding.Count - 1; i >= 0; i--)
+            if (gameTime >= holding[i].UntilGameTime || holding[i].TeamUnit == null || holding[i].TeamUnit.disabled)
+                Dismiss(i, $"SOF team near {holding[i].TargetName} has slipped out");
         TickReturning(gameTime);
     }
 
@@ -162,11 +173,49 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
     {
         for (int i = activeMissions.Count - 1; i >= 0; i--)
             if (activeMissions[i].SiteId == siteId) AbortMission(i, null);
+        int held = Holding(siteId);
+        if (held >= 0) Dismiss(held, $"SOF team near {holding[held].TargetName} withdrawn, its hide is gone");
+    }
+
+    private static int Holding(int siteId)
+    {
+        for (int i = 0; i < holding.Count; i++) if (holding[i].SiteId == siteId) return i;
+        return -1;
+    }
+
+    /// <summary>The team this camp has waiting in the field, if any.</summary>
+    internal static bool TryHeldTeam(int siteId, out GlobalPosition at, out float until)
+    {
+        int i = Holding(siteId);
+        bool held = i >= 0 && holding[i].TeamUnit != null;
+        at = held ? holding[i].TeamUnit.GlobalPosition() : default;
+        until = held ? holding[i].UntilGameTime : 0f;
+        return held;
+    }
+
+    private static void Dismiss(int index, string reason)
+    {
+        SofMission m = holding[index];
+        holding.RemoveAt(index);
+        OpsService.DespawnServerUnit(m.TeamUnit);
+        m.TeamUnit = null;
+        if (staticOps == null) return;
+        if (reason != null) staticOps.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, reason);
+        staticOps.MarkDirtyAndSync();
     }
 
     internal static void NotifyTrackedUnitDisabled(Unit unit)
     {
-        if (unit == null || staticOps == null || activeMissions.Count == 0) return;
+        if (unit == null || staticOps == null) return;
+        for (int i = holding.Count - 1; i >= 0; i--)
+        {
+            SofMission m = holding[i];
+            if (!ReferenceEquals(m.TeamUnit, unit)) continue;
+            holding.RemoveAt(i);
+            RestCamp(m);
+            staticOps.MarkDirtyAndSync();
+            staticOps.NotifySiteOwner(m.SiteId, m.Side, HudTone.Warning, $"SOF team waiting near {m.TargetName} was found and lost");
+        }
         for (int i = activeMissions.Count - 1; i >= 0; i--)
         {
             SofMission m = activeMissions[i];
@@ -184,6 +233,16 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         causalSentence = string.Empty;
         EnsureDefs();
         if (ctx.SiteUnit == null || ctx.SiteUnit.disabled) { causalSentence = "SOF team hide offline"; return false; }
+
+        // The camp is free, so a mission of its still listed here is over and only waits for the next tick.
+        for (int i = activeMissions.Count - 1; i >= 0; i--)
+            if (activeMissions[i].SiteId == ctx.Site.Id) CompleteMission(i);
+        int held = Holding(ctx.Site.Id);
+        if (held >= 0 && TakeFromField(holding[held], ctx))
+        {
+            causalSentence = $"SOF team in the field takes {ctx.TargetName}";
+            return true;
+        }
 
         // The heli lifts the team off the FOB's air cell landing zone when it has one, else beside the hide.
         GlobalPosition camp = ops.TryGetSofLift(ctx.Site.Id, out GlobalPosition lift) ? lift : ctx.SiteUnit.GlobalPosition();
@@ -236,10 +295,33 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
         ctx.Site.Stage = (byte)MissionStage.Inserting;
         activeMissions.Add(m);
+        if (held >= 0) Dismiss(held, null); // out of its reach: another team flies in, and this one slips out
         NotifyHeliLaunch(m, ctx.IsAi);
 
         int minutes = Math.Max(1, (int)MathF.Round(flightS / 60f));
         causalSentence = $"SOF heli lifting off for {ctx.TargetName} (~{minutes} min to LZ). Escort it";
+        return true;
+    }
+
+    /// <summary>A team already in the field takes a call within its reach from where it stands: no flight, no landing zone.</summary>
+    private static bool TakeFromField(SofMission held, in OpsActionContext ctx)
+    {
+        if (held.TeamUnit == null || held.TeamUnit.disabled) return false;
+        GlobalPosition at = held.TeamUnit.GlobalPosition();
+        float dx = at.x - ctx.TargetX, dz = at.z - ctx.TargetZ, reach = OpsOrders.TeamReachM(ctx.Def.RangeM);
+        if (dx * dx + dz * dz > reach * reach) return false;
+        holding.Remove(held);
+        var m = new SofMission
+        {
+            SiteId = held.SiteId, Side = held.Side, OwnerHq = held.OwnerHq, TeamUnit = held.TeamUnit, Lz = held.Lz, Home = held.Home,
+            Def = ctx.Def, ActionId = ctx.Def.ActionId, ZoneId = ctx.ZoneId, LinkId = ctx.LinkId, MarkedUnitId = ctx.UnitId,
+            TargetX = ctx.TargetX, TargetZ = ctx.TargetZ, RadiusM = ctx.TargetRadiusM, TargetName = ctx.TargetName, SourceId = ctx.SourceId,
+            Stage = MissionStage.OnStation, UntilGameTime = ctx.GameTime + ctx.Def.DurationS,
+        };
+        activeMissions.Add(m);
+        ctx.Site.Stage = (byte)MissionStage.OnStation;
+        ApplyEffects(m, ctx.GameTime);
+        if (staticOps != null) staticOps.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} {m.ActionId} taken by the team in the field, {MathF.Sqrt(dx * dx + dz * dz):0} m from {m.TargetName}");
         return true;
     }
 
@@ -290,24 +372,26 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         if (ops != null) ops.MarkDirtyAndSync();
     }
 
-    private void DeployTeam(SofMission m, OpsSiteRecord rec, float gameTime, float now)
+    private void DeployTeam(int index, OpsSiteRecord rec, float gameTime, float now)
     {
-        m.Stage = MissionStage.OnStation;
-        m.UntilGameTime = gameTime + m.Def.DurationS;
+        SofMission m = activeMissions[index];
         GlobalPosition drop = m.Heli.GlobalPosition();
-        ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} {m.ActionId} team down near {m.TargetName}");
         if (teamDef != null && teamDef.unitPrefab != null && Spawner.i != null && m.OwnerHq != null &&
-            OpsService.TryFindSpawnSpot(drop.x, drop.z, out GlobalPosition spot, 40f, 30f))
-        {
-            GroundVehicle team = Spawner.i.SpawnVehicle(
+            (OpsService.TryFindSpawnSpot(drop.x, drop.z, out GlobalPosition spot, 40f, 30f) ||
+             OpsService.TryFindSpawnSpot(m.Lz.x, m.Lz.z, out spot, 0f, 200f)))
+            m.TeamUnit = Spawner.i.SpawnVehicle(
                 teamDef.unitPrefab, OpsService.OnWheels(spot, teamDef), m.Heli.transform.rotation, Vector3.zero, m.OwnerHq,
                 TeamUniquePrefix + m.Side + "_" + (++serial), 1f, true, ops.SitePlayer(m.SiteId));
-            if (team != null)
-            {
-                team.SetHoldPosition(true);
-                m.TeamUnit = team;
-            }
+        if (m.TeamUnit == null)
+        {
+            // No team, no mission: an effect nobody stands behind could not be fought either.
+            AbortMission(index, $"SOF heli found no room to land the team near {m.TargetName}, mission aborted", 1f);
+            return;
         }
+        m.TeamUnit.SetHoldPosition(true);
+        m.Stage = MissionStage.OnStation;
+        m.UntilGameTime = gameTime + m.Def.DurationS;
+        ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} {m.ActionId} team down near {m.TargetName}");
 
         ApplyEffects(m, gameTime);
         SendHome(m, gameTime);
@@ -319,8 +403,6 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
         ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"SOF team on the ground near {m.TargetName}");
         StepOnStationEffect(m, now);
-        if (m.ActionId == WarOpsActionId.Lase && m.LasedTarget == null)
-            ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team has no target to lase near {m.TargetName} yet");
     }
 
     /// <summary>Hands the heli back to a "fly home and land" leg; it is stood down once it is down at the camp.</summary>
@@ -362,11 +444,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
                 StepLase(m);
                 break;
             case WarOpsActionId.Sabotage:
-                if (m.Def.Mode == 0 && !m.SabotageApplied)
-                {
-                    m.SabotageApplied = true;
-                    ExecuteSabotageStrike(m);
-                }
+                if (m.Def.Mode == 0 && !m.SabotageApplied) StepCharge(m, WarState.GameTime);
                 break;
             case WarOpsActionId.WatchPost:
                 if (now >= m.NextWatchPulseAt)
@@ -390,7 +468,12 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         UnlaseTarget(m);
         Unit best = MarkedUnit(m);
         if (best == null) best = FindHighestValueEnemyUnit(m, preferRadarOrSam: m.Def.Mode == 0);
-        if (best == null) return;
+        if (best == null)
+        {
+            if (!m.ToldNoTarget) ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team has no target to lase near {m.TargetName} yet");
+            m.ToldNoTarget = true;
+            return;
+        }
 
         m.LasedTarget = best;
         ShowLased(m, best.persistentID.Id);
@@ -399,24 +482,36 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         m.OwnerHq.RpcUpdateTrackingInfo(best.persistentID);
     }
 
-    private void ExecuteSabotageStrike(SofMission m)
+    /// <summary>Sets the charge, then blows it when its fuse is out: a team lost in between never does.</summary>
+    private void StepCharge(SofMission m, float gameTime)
     {
-        Unit targetUnit = MarkedUnit(m);
-        if (targetUnit == null) targetUnit = FindEnemyOpsSiteUnitNear(m);
-        if (targetUnit == null) targetUnit = FindHighestValueEnemyUnit(m, preferRadarOrSam: false);
-        if (targetUnit == null || targetUnit.disabled)
+        if (m.ChargeAt <= 0f)
         {
-            ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team found nothing to sabotage near {m.TargetName}");
+            Unit target = MarkedUnit(m);
+            if (target == null) target = FindEnemyOpsSiteUnitNear(m);
+            if (target == null) target = FindHighestValueEnemyUnit(m, preferRadarOrSam: false);
+            if (target == null || target.disabled)
+            {
+                m.SabotageApplied = true;
+                ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team found nothing to sabotage near {m.TargetName}");
+                return;
+            }
+            m.ChargedTarget = target;
+            m.ChargeAt = gameTime + OpsOrders.ChargeFuseS;
+            m.OwnerHq.RpcUpdateTrackingInfo(target.persistentID);
+            ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"SOF charge set at {target.unitName} near {m.TargetName}, {OpsOrders.ChargeFuseS:0}s");
             return;
         }
-
-        m.OwnerHq.RpcUpdateTrackingInfo(targetUnit.persistentID);
+        if (gameTime < m.ChargeAt) return;
+        m.SabotageApplied = true;
+        Unit hit = m.ChargedTarget;
+        if (hit == null || hit.disabled) return; // something else got it first
         Unit team = m.TeamUnit;
         if (team == null) ops.TryGetSiteUnit(m.SiteId, out team);
         // On top of it: a unit's origin is at half its height, and a blast inside a building never reaches its walls.
-        FiresOpsHandler.Active?.DetonateCharge(team, m.OwnerHq, targetUnit.GlobalPosition() + Vector3.up * (targetUnit.definition.height * 0.5f));
-        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"SOF charge set at {targetUnit.unitName} near {m.TargetName}");
-        ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} sabotaged {targetUnit.unitName} near {m.TargetName}");
+        FiresOpsHandler.Active?.DetonateCharge(team, m.OwnerHq, hit.GlobalPosition() + Vector3.up * (hit.definition.height * 0.5f));
+        OpsService.RevealToEnemies(m.OwnerHq, m.TeamUnit); // the blast tells them where to look: raid last, watch first
+        ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} sabotaged {hit.unitName} near {m.TargetName}");
     }
 
     private void PulseWatchContacts(SofMission m)
@@ -604,9 +699,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
                 rec.ActiveUntilGameTime = 0f;
                 rec.Stage = 0;
             }
-            // A lost heli or team is replaced before the camp sends another.
-            rec.CooldownUntilGameTime = MathF.Max(rec.CooldownUntilGameTime,
-                WarState.GameTime + (staticOps.SitePlayer(m.SiteId) != null ? LossRecoveryS : AiLossRecoveryS));
+            RestCamp(m);
             float refunded = staticOps.RefundSiteOp(rec, refundShare);
             if (refunded > 0f && !string.IsNullOrEmpty(reason)) reason += $" · {OpsEconomy.FormatOp(refunded)} refunded";
             staticOps.MarkDirtyAndSync();
@@ -618,16 +711,26 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         }
     }
 
-    /// <summary>Time on target is over: the team is extracted (despawned) and the effects lapse on their own.</summary>
+    /// <summary>A lost heli or team is replaced before the camp sends another.</summary>
+    private static void RestCamp(SofMission m)
+    {
+        if (staticOps.TryGetSite(m.SiteId, out OpsSiteRecord rec, out _))
+            rec.CooldownUntilGameTime = MathF.Max(rec.CooldownUntilGameTime,
+                WarState.GameTime + (staticOps.SitePlayer(m.SiteId) != null ? LossRecoveryS : AiLossRecoveryS));
+    }
+
+    /// <summary>Time on target is over: the effects lapse on their own, and the team stays hidden for the next call.</summary>
     private void CompleteMission(int index)
     {
         SofMission m = activeMissions[index];
         activeMissions.RemoveAt(index);
         UnlaseTarget(m);
-        if (m.TeamUnit != null && !m.TeamUnit.disabled) OpsService.DespawnServerUnit(m.TeamUnit);
-        m.TeamUnit = null;
         if (ops.TryGetSite(m.SiteId, out OpsSiteRecord rec, out _)) rec.Stage = 0;
-        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team off station near {m.TargetName}");
+        if (m.TeamUnit == null || m.TeamUnit.disabled) return;
+        m.UntilGameTime = WarState.GameTime + OpsOrders.TeamHoldS;
+        holding.Add(m);
+        ops.MarkDirtyAndSync();
+        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team done near {m.TargetName}, staying hidden for the next call");
     }
 
     private static void ShowLased(SofMission m, uint unitId)

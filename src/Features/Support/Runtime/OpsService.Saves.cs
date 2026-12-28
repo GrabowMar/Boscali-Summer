@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Support.Runtime;
 
 /// <summary>The OPS part of a battle save: the FOBs and the OP banks. A save drops every FOB unit, so a load raises
 /// them again. Saves are single player: a base or bank that is not the AI's is the local player's.</summary>
-// shortcut: missions under way, cooldowns, satellite orbits and damage to standing trucks are not saved; upgrade when a
+// shortcut: missions under way, waiting teams, the cyber trace, cooldowns, satellite orbits and damage to standing trucks are not saved; upgrade when a
 // load has to resume an operation exactly.
 internal sealed partial class OpsService
 {

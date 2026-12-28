@@ -242,9 +242,9 @@ internal static partial class MfdStrings
 
         public static string TabFobTip = "Deploy or relocate your open FOB camp, build localized field works, deploy air defenses, and add branch upgrades.";
         public static string TabSpaceTip = "Orbital reconnaissance, GMTI tracking, ASAT and kinetic strikes.";
-        public static string TabCyberTip = "Electronic warfare jamming, datalink blackout and AD suppression.";
-        public static string TabSofTip = "Helicopter-inserted SOF watch posts, laser designation and sabotage.";
-        public static string TabFiresTip = "Artillery barrages, smoke/EMP screens and precision guided rounds.";
+        public static string TabCyberTip = "Radar jamming, comms blackout and launch net hacks. Every hack out of the data center raises the trace; a full one shows the enemy your FOB.";
+        public static string TabSofTip = "A helicopter lands the team for watch posts, lasing and sabotage. Its job done, the team stays out 4 min and takes the next call near it at once.";
+        public static string TabFiresTip = "Artillery barrages, smoke/EMP screens and guided rounds. The guns hit what your side has found and shell the area when it has found nothing.";
         public static string ReturnToStr = "STR";
         public static string ReturnToStrTip = "Return to Theater Command (STR)";
         public static string Missions = "Missions";
@@ -402,6 +402,16 @@ internal static partial class MfdStrings
         public static string SatInstantImpact(string where) => F(SatInstantImpactText, where);
         public static string MaxRangeText = "{0} max range";
         public static string MaxRange(string km) => F(MaxRangeText, km);
+        public static string TracedText = "Traced {0}%";
+        public static string Traced(int pct) => F(TracedText, pct);
+        public static string TraceRiseText = "Trace {0}% to {1}%";
+        public static string TraceRise(int from, int to) => F(TraceRiseText, from, to);
+        public static string TraceFills = "Fills the trace · the enemy will find your FOB";
+        public static string TeamOut = "Team out";
+        public static string TeamWaitsText = "Near {0} · {1}";
+        public static string TeamWaits(string zone, string clock) => F(TeamWaitsText, zone, clock);
+        public static string TeamTakesText = "At once within {0} of the team";
+        public static string TeamTakes(string km) => F(TeamTakesText, km);
         public static string ImpactInText = "Impact in {0}";
         public static string ImpactIn(string sec) => F(ImpactInText, sec);
         public static string BurningToText = "Burning to {0} · {1}";
@@ -625,27 +635,27 @@ internal static partial class MfdStrings
         public static string EffectReconDeep = "9 km AoE · deep scan in 30 km sat footprint (60s)";
         public static string EffectReconWide = "18 km AoE · wide snapshot across sat footprint (20s)";
         public static string EffectMoverArea = "12 km AoE · GMTI tracks movers in sat footprint (60s)";
-        public static string EffectMoverLock = "12 km AoE · locks & tracks convoy in 3D optics (45s)";
+        public static string EffectMoverLock = "12 km AoE · follows one convoy, optics ride along (45s)";
         public static string EffectAsat = "Destroys enemy stationary satellite · 45s space denial";
         public static string EffectRodHeavy = "Exact aimpoint · 300 m kinetic blast & crater (6s drop)";
         public static string EffectRodCluster = "3-rod kinetic cluster · severs supply links (6s drop)";
         public static string EffectJamHold = "5 km AoE · enemy radar range -45%, slow tracks (45s)";
         public static string EffectJamPulse = "10 km AoE · wide-area radar jam burst (18s)";
-        public static string EffectBlackoutLocal = "5 km AoE · severs enemy C2 and datalink (35s)";
+        public static string EffectBlackoutLocal = "5 km AoE · no shared tracks, regiments at 25% (35s)";
         public static string EffectBlackoutRelay = "5 km AoE · cuts target + linked enemy sector (20s)";
         public static string EffectAdNet = "5 km AoE · blocks enemy SAM/AAA launches (35s)";
-        public static string EffectAdNetBoth = "5 km AoE · blocks SAMs + severs datalink (18s)";
+        public static string EffectAdNetBoth = "5 km AoE · blocks launches + shared tracks (18s)";
         public static string EffectWatchAll = "5 km AoE · SOF heli drops team, spots units (240s)";
         public static string EffectWatchMovers = "7.5 km AoE · tracks moving ground patrols (300s)";
         public static string EffectLaseRadar = "5 km AoE · SOF lases the top SAM or radar (150s)";
         public static string EffectLaseMobile = "5 km AoE · SOF lases a moving vehicle first (150s)";
-        public static string EffectSabotageSite = "5 km AoE · damages enemy site & cuts supply (50s)";
+        public static string EffectSabotageSite = "5 km AoE · 12s charge on a site, cuts supply (50s)";
         public static string EffectSabotageRoutes = "5 km AoE · covert supply route raid (75s)";
         public static string EffectBarrage8 = "5 km AoE · 8 shells at the marker or best group (25s)";
         public static string EffectBarrage4 = "5 km AoE · 4 shells, short recovery (14s)";
         public static string EffectSmokeWide = "5 km AoE · blocks enemy sight, slows radar (30s)";
         public static string EffectSmokeDense = "2.5 km AoE · same screen, holds longer (50s)";
-        public static string EffectPrecisionAuto = "5 km AoE · guided round on the top SAM or radar";
+        public static string EffectPrecisionAuto = "5 km AoE · guided round on the best known target";
         public static string EffectPrecisionPin = "Exact aimpoint · guided round on the marker";
     }
 

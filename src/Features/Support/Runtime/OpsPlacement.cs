@@ -14,6 +14,7 @@ namespace BoscaliSummer.Features.Support.Runtime;
 internal static class OpsPlacement
 {
     private const float AirbaseClearM = 2500f, SiteSpacingM = 700f, MaxStepM = 2.5f, ForestWaitS = 30f;
+    private const float AttackReachM = 18000f; // a battery's 22 km, less what its base stands behind its town
     private const int ZonesTried = 4;
     private static readonly float[] Radii = { 1100f, 1800f, 2600f, 3500f };
     private static int fallbackAttempt;
@@ -26,10 +27,13 @@ internal static class OpsPlacement
         public float Score, AwayX, AwayZ;
     }
 
-    /// <summary>Picks a zone and an open spot for a new site; <paramref name="facing"/> points at the front.</summary>
+    /// <summary>
+    /// Picks a zone and an open spot for a new site; <paramref name="facing"/> points at the front. With an
+    /// <paramref name="attack"/> given, a zone within the guns' reach of it goes first.
+    /// </summary>
     internal static bool TryPlace(
         IReadOnlyList<OpsSiteRecord> sites, byte side, WarOpsSiteKind kind, int preferredZoneId,
-        out GlobalPosition pos, out Quaternion facing, out WarZoneView zone)
+        out GlobalPosition pos, out Quaternion facing, out WarZoneView zone, GlobalPosition? attack = null)
     {
         pos = default;
         facing = Quaternion.identity;
@@ -58,15 +62,18 @@ internal static class OpsPlacement
             float score = Misfit(kind, depth);
             if (z.Kind == WarZoneKind.Airbase) score += 20000f;
             if (z.Id == preferredZoneId) score -= 3000f;
+            if (attack is { } a) score += MathF.Max(0f, MathF.Sqrt((z.X - a.x) * (z.X - a.x) + (z.Z - a.z) * (z.Z - a.z)) - AttackReachM);
             ranked.Add(new Candidate { Index = i, Score = score, AwayX = z.X - ex, AwayZ = z.Z - ez });
         }
         if (ranked.Count == 0) return false;
         ranked.Sort((a, b) => a.Score.CompareTo(b.Score));
 
-        for (int r = 0; r < ranked.Count && r < ZonesTried; r++)
+        // Behind any of the best towns before in front of one: a base on its town's front side stood in the fighting.
+        int tried = Math.Min(ranked.Count, ZonesTried);
+        for (int r = 0; r < tried * 2; r++)
         {
-            Candidate c = ranked[r];
-            if (!TryFindSpot(sites, zones, zones[c.Index], c.AwayX, c.AwayZ, half, out pos)) continue;
+            Candidate c = ranked[r % tried];
+            if (!TryFindSpot(sites, zones, zones[c.Index], c.AwayX, c.AwayZ, half, r >= tried, out pos)) continue;
             zone = zones[c.Index];
             facing = Facing(c);
             return true;
@@ -84,21 +91,25 @@ internal static class OpsPlacement
         return OpsService.TryFindSpawnSpot(fx, fz, out pos, 900f, 600f);
     }
 
-    /// <summary>Metres outside the asset's depth band behind the front; deep assets want the deepest zone.</summary>
+    /// <summary>
+    /// Metres outside the asset's depth band behind the front; deep assets want the deepest zone. Inside the band the far
+    /// end is a little better: bases at the near end stood 10 km apart, in each other's guns from the first minute.
+    /// A battery's base stands 1 to 3.5 km behind its zone, and its guns reach 22 km.
+    /// </summary>
     internal static float Misfit(WarOpsSiteKind kind, float depthM)
     {
         if (depthM == float.MaxValue) return 0f;
         float min, max;
         switch (kind)
         {
-            case WarOpsSiteKind.Artillery: min = 6000f; max = 14000f; break;
+            case WarOpsSiteKind.Artillery: min = 10000f; max = 16000f; break;
             case WarOpsSiteKind.SofCamp: min = 8000f; max = 16000f; break;
             case WarOpsSiteKind.EwTruck: min = 10000f; max = 18000f; break;
             // Deep, but inside its 80 km reach of the front.
             case WarOpsSiteKind.DataCenter: min = 20000f; max = 45000f; break;
             default: return -depthM;
         }
-        return depthM < min ? min - depthM : depthM > max ? depthM - max : 0f;
+        return depthM < min ? min - depthM : depthM > max ? depthM - max : (max - depthM) * 0.01f;
     }
 
     private static Quaternion Facing(in Candidate c)
@@ -109,15 +120,15 @@ internal static class OpsPlacement
 
     private static bool TryFindSpot(
         IReadOnlyList<OpsSiteRecord> sites, IReadOnlyList<WarZoneView> zones, in WarZoneView z,
-        float awayX, float awayZ, float half, out GlobalPosition pos)
+        float awayX, float awayZ, float half, bool frontSide, out GlobalPosition pos)
     {
         pos = default;
         float baseAngle = MathF.Atan2(awayX, awayZ);
         for (int r = 0; r < Radii.Length; r++)
         {
-            for (int k = 0; k < 12; k++)
+            // 0, -30, +30, -60, +60 ... degrees from straight away from the front; past 90 is the front side.
+            for (int k = frontSide ? 7 : 0; k < (frontSide ? 12 : 7); k++)
             {
-                // 0, -30, +30, -60, +60 ... degrees: spots facing away from the front come first.
                 float a = baseAngle + ((k + 1) / 2) * (MathF.PI / 6f) * ((k & 1) == 0 ? 1f : -1f);
                 float x = z.X + MathF.Sin(a) * Radii[r], zz = z.Z + MathF.Cos(a) * Radii[r];
                 if (!Clear(zones, sites, x, zz)) continue;

@@ -51,7 +51,8 @@ internal sealed partial class OpsSitesPanel
     {
         WarOpsActionId.ReconPass => d.Mode == 0 ? 9000f : 18000f,
         WarOpsActionId.MoverTracking => 12000f,
-        WarOpsActionId.TungstenRod => 6000f,
+        WarOpsActionId.TungstenRod => d.Mode == 0 ? OpsOrbit.RodBlastM : OpsOrbit.StarfallSpreadM + OpsOrbit.StarfallBlastM,
+        WarOpsActionId.PrecisionStrike when d.Mode == 1 => OpsGunnery.FoundSpreadM, // it goes for the marker itself
         _ => OpsOrders.EffectRadiusM(in d, 0f), // a large sector widens it once the order names one
     };
 

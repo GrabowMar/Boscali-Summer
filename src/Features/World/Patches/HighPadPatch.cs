@@ -21,6 +21,9 @@ internal static class HighPadPatch
         try
         {
             Aircraft aircraft = __instance != null ? __instance.aircraft : null;
+            // The game eases a new helicopter's aim point in from the map's centre: one heading away from there turned back first, and fell.
+            if (aircraft != null && __instance.smoothedWaypoint == Vector3.zero)
+                __instance.smoothedWaypoint = (aircraft.GlobalPosition() + aircraft.transform.forward * 700f).AsVector3();
             if (followTerrain && aircraft != null && Landing(aircraft))
                 altitudeHold = HighPad.Hold(altitudeHold, toDestination.y, aircraft.GlobalPosition().y - aircraft.radarAlt);
         }

@@ -190,7 +190,7 @@ internal sealed partial class OpsSitesPanel
                 AvStrokes.DashedRing(buf, cx, cy, availR * 0.96f, 28, 0.50f, 0.9f, secRing);
             }
 
-            // Rear staging / front exit central dirt-track spine and per-pad branch lanes.
+            // Rear staging / front exit central dirt-track spine and each pad's own lane in from the rear.
             float rearY = cy + Mathf.Max(OpsBaseLayout.RearStageZ * 0.65f, -maxExtent - 4f) * scale;
             float frontY = cy + Mathf.Min(OpsBaseLayout.FrontExitZ * 0.65f, maxExtent + 4f) * scale;
             AvStrokes.DashedLine(buf, cx, rearY, cx, frontY, 3.0f, 2.5f, 1.0f, laneCol);
@@ -199,11 +199,11 @@ internal sealed partial class OpsSitesPanel
                 OpsPlot p = plotScratch[i];
                 if (p.Ring == 0) continue;
                 OpsBaseLayout.InboundWaypoints(plotScratch, in p, laneScratch);
-                if (laneScratch.Count >= 4)
+                if (laneScratch.Count >= 3)
                 {
-                    float tx = cx + laneScratch[1].X * scale, ty = cy + laneScratch[1].Z * scale;
-                    float ax = cx + laneScratch[2].X * scale, ay = cy + laneScratch[2].Z * scale;
-                    float px = cx + laneScratch[3].X * scale, py = cy + laneScratch[3].Z * scale;
+                    float ax = cx + laneScratch[1].X * scale, ay = cy + laneScratch[1].Z * scale;
+                    float tx = cx + laneScratch[0].X * scale, ty = Mathf.Min(ay, Mathf.Max(rearY, cy + laneScratch[0].Z * scale));
+                    float px = cx + laneScratch[2].X * scale, py = cy + laneScratch[2].Z * scale;
                     AvStrokes.Line(buf, tx, ty, ax, ay, 0.9f, laneCol);
                     AvStrokes.Line(buf, ax, ay, px, py, 0.9f, laneCol);
                 }
