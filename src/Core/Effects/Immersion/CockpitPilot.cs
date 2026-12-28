@@ -172,7 +172,7 @@ internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffe
             if (!warned) { warned = true; Plugin.Logger?.LogWarning("[Immersion] PilotBody shader unavailable; cockpit pilot disabled."); }
             return false;
         }
-        if (!rig.Bind(source, animator, shader, CockpitCamera(SceneSingleton<CameraStateManager>.i, camera), PilotOutfit.IsPala(aircraft.NetworkHQ))) return false;
+        if (!rig.Bind(source, animator, shader, CockpitCamera(SceneSingleton<CameraStateManager>.i, camera), PilotOutfit.LookOf(candidate))) return false;
         bound = aircraft;
         inputs = aircraft.GetInputs();
         cockpit = aircraft.cockpit != null ? aircraft.cockpit.transform : aircraft.transform;
