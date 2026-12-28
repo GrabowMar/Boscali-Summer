@@ -97,7 +97,14 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (spec == null || panes == null) { enabled = false; return; }
         clock = new BootTimeline(BootProfile.Standard);
         pilotEye = aircraft.cockpitViewPoint; // an aircraft may move the view to other places later
-        feeds = aircraft.GetComponentsInChildren<ICockpitGlassFeed>(true);
+        var found = new List<ICockpitGlassFeed>(aircraft.GetComponentsInChildren<ICockpitGlassFeed>(true));
+        if (cockpitPart != null)
+            foreach (ICockpitGlassFeed feed in cockpitPart.GetComponentsInChildren<ICockpitGlassFeed>(true))
+                if (!found.Contains(feed)) found.Add(feed);
+        if (aircraft.cockpit != null && !ReferenceEquals(aircraft.cockpit, cockpitPart))
+            foreach (ICockpitGlassFeed feed in aircraft.cockpit.GetComponentsInChildren<ICockpitGlassFeed>(true))
+                if (!found.Contains(feed)) found.Add(feed);
+        feeds = found.ToArray();
         data = new GlassData { Spec = spec, Pages = spec.MakePages() };
         dark = new MaterialPropertyBlock();
         // Whoever appears in the air flies at once, or sees the short boot once.
