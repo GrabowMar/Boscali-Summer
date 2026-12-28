@@ -107,6 +107,7 @@ internal static class MegaplaneTemplate
         p.airfoils = donor.aircraftParameters.airfoils;
         p.name = Key + "_Parameters";
         p.aircraftName = definition.unitName;
+        p.liveries = FactionCatalog.BuildLiveries(p, ("BDF", FactionCatalog.Bdf), ("PALA", FactionCatalog.Pala));
         p.aircraftGLimit = 1.5f;
         p.maxSpeed = MegaplaneFlight.MaxSpeed;
         p.cornerSpeed = 120f;
@@ -844,7 +845,7 @@ internal static class MegaplaneLod
             Material[] mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)
             {
-                if (mats[i] == null || mats[i].name != "BS_Megaplane_Skin") continue;
+                if (mats[i] == null || mats[i].name != MegaplaneArt.Skin) continue;
                 paint = mats[i];
                 pieces.Add(new CombineInstance
                 {
