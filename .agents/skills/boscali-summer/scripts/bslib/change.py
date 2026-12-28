@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import csharp, docs, doctor, rules
+from . import contracts, csharp, docs, doctor, rules
 from .domain import Facts, event_flow, run_suites
 from .kit import Kit, Result, capped, plural
 from .navigate import _callees_of, _callers_of, _listing, _outline_type, _tree_lines, entry_point, guide_purpose
@@ -16,6 +16,7 @@ from .repo import AVIONICS_PROJECT, TESTS_PROJECT, BsError
 from .symbols import TYPES, Symbol, clip
 
 SOURCE_LINES = 70  # context prints a member in full up to this length
+MEMBER_LINES = 40  # and this many members of a type
 
 
 # ---- before a change ---------------------------------------------------------------------------------------------
@@ -39,7 +40,7 @@ def _symbol_context(facts: Facts, symbol: Symbol) -> Result:
     data = {**symbol.data()}
     size = sum(p["last"] - p["first"] + 1 for p in symbol.parts)
     if symbol.is_type and size > SOURCE_LINES:
-        lines += _outline_type(kit, symbol)[1:]
+        lines += _outline_type(kit, symbol, most=MEMBER_LINES)[1:]
     else:
         for part in symbol.parts:
             source = kit.symbols.lines(part["path"])[part["first"] - 1 : part["last"]]
@@ -69,7 +70,7 @@ def _symbol_context(facts: Facts, symbol: Symbol) -> Result:
                 lines += ["calls:", *capped(_tree_lines(calls, 1), 25)]
             data.update(callers=tree, callees=calls)
     paths = {p["path"] for p in symbol.parts}
-    more, extra = _surroundings(facts, paths, {symbol.main["name"]})
+    more, extra = _surroundings(facts, paths, {symbol.name})
     return Result([*lines, "", *more], {**data, **extra})
 
 
@@ -78,7 +79,7 @@ def _file_context(facts: Facts, path: str) -> Result:
     lines = [f"{path}  ({len(kit.symbols.lines(path))} lines)"]
     types = kit.db_types(path)
     for symbol in types:
-        lines += _outline_type(kit, symbol) if len(types) <= 3 else [symbol.line()]
+        lines += _outline_type(kit, symbol, most=MEMBER_LINES) if len(types) <= 3 else [symbol.line()]
     if len(types) > 3:
         lines.append(f"members: bs outline {path}")
     data: dict = {"path": path, "types": [t.data() for t in types]}
@@ -108,10 +109,9 @@ def _surroundings(facts: Facts, paths: set[str], names: set[str]) -> tuple[list[
         lines.append("tested by: " + ", ".join(f"{s} ({n})" for s, n in list(suites.items())[:8]) + f"; run {run_suites(list(suites))}")
     offline = [p for p, projects in compiled.items() if not projects]
     if offline:
-        lines.append("no offline test compiles " + ("this file" if len(compiled) == 1 else ", ".join(offline)) + ": bs typecheck is the check here")
-    held = kit_uses(facts, names)
-    if held:
-        lines.append(f"nomodkit names {', '.join(sorted(names & set(held)))} in {', '.join(sorted({f for files in held.values() for f in files})[:6])}: keep the name and signature, or change both repos")
+        lines.append("no offline test compiles " + ("this file" if len(compiled) == 1 else "these files" if len(offline) == len(compiled) else ", ".join(offline)) + ": bs typecheck is the check here")
+    held = contracts.holders(facts, names | {p for p in paths if p.startswith("src/")})
+    lines += held
     branches = facts.repo.branches_touching(paths)
     if branches:
         lines.append("also changed on unmerged branches: " + ", ".join(sorted(branches)[:12]) + ". Keep the edit small there")
@@ -167,29 +167,14 @@ def _area_context(facts: Facts, scope: str) -> Result:
         data.update(uses=dict(uses), used_by=dict(used))
     big = sorted(paths, key=lambda p: -len(kit.symbols.lines(p)))[:6]
     lines.append("largest files: " + ", ".join(f"{p[len(prefix):]} {len(kit.symbols.lines(p))}" for p in big))
-    counts = {k: len(v) for k, v in (("ports bound", [1 for h in facts.hubs.values() for s in h["slots"] for b in s["binds"] if b["path"] in paths]), ("messages", [m for m in facts.messages if m["path"] in paths]), ("patches", [p for p in facts.patches if p["path"] in paths]), ("settings", [s for s in facts.settings if s["path"] in paths])) if v}
+    counts = {k: len(v) for k, v in (("bound port", [1 for h in facts.hubs.values() for s in h["slots"] for b in s["binds"] if b["path"] in paths]), ("message", [m for m in facts.messages if m["path"] in paths]), ("patch", [p for p in facts.patches if p["path"] in paths]), ("setting", [s for s in facts.settings if s["path"] in paths])) if v}
     if counts:
-        lines.append(", ".join(f"{n} {k}" for k, n in counts.items()) + f": bs net {owner}, bs patches {owner}, bs config {owner}, bs graph ports {owner}")
+        lines.append(", ".join(plural(n, k) for k, n in counts.items()) + f": bs net {owner}, bs patches {owner}, bs config {owner}, bs graph ports {owner}")
     branches = facts.repo.branches_touching(paths)
     if branches:
         lines.append("unmerged branches here: " + ", ".join(f"{b} ({len(f)})" for b, f in sorted(branches.items())))
     lines.append(f"next: bs map {scope.removeprefix('src/Features/').removeprefix('src/')}, bs find \"<words>\" --in {scope.removeprefix('src/Features/').removeprefix('src/')}, bs context <symbol>")
     return Result(lines, {**data, **counts})
-
-
-def kit_uses(facts: Facts, names: set[str]) -> dict[str, list[str]]:
-    """Files of the private nomodkit checkout that name one of these, when that checkout is here."""
-    home = facts.repo.nomodkit
-    names = {n for n in names if len(n) > 3}
-    if home is None or not names:
-        return {}
-    word = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
-    found: dict[str, list[str]] = defaultdict(list)
-    for path in home.rglob("*"):
-        if path.suffix in (".cs", ".json") and "/obj/" not in path.as_posix():
-            for name in set(word.findall(path.read_text("utf-8", errors="ignore"))):
-                found[name].append(path.relative_to(home).as_posix())
-    return {k: sorted(v) for k, v in found.items()}
 
 
 # ---- the edited files --------------------------------------------------------------------------------------------
@@ -206,6 +191,7 @@ class Edits:
         self.here = [p for p in self.src if (repo.root / p).is_file()]
         self.before = {p: repo.at(self.start, p) or "" for p in self.src}
         self.now = {p: repo.read(p) if p in self.here else "" for p in self.src}
+        self.everywhere = facts.raw.get("src/GlobalUsings.cs", "")
 
     def reach(self) -> set[str]:
         """Names whose mention in another file means that file may no longer compile."""
@@ -216,17 +202,30 @@ class Edits:
                 names |= {d.container.split(".")[-1] for d in csharp.scan(text) if "abstract" in d.modifiers.split() and d.container and d.name in names}
         return {n for n in names if len(n) > 1}
 
+    def gone(self, facts: Facts) -> set[str]:
+        """'namespace, owner, name' of each declaration that no longer stands where its users look for it."""
+        left = {(d.namespace, d.container.split(".")[-1], d.name) for text in self.before.values() for d in csharp.scan(text) if d.kind not in ("member", "ctor")}
+        now = {(r["namespace"], r["container"].split(".")[-1], r["name"]) for r in facts.db.execute("select distinct namespace, container, name from symbols where path like 'src/%'")}
+        return {"\t".join(key) for key in left - now}
+
+    def saw(self, path: str, namespaces: set[str]) -> bool:
+        """Whether a file could name types of one of these namespaces before the edit."""
+        text = self.before[path] + self.everywhere
+        inside = re.findall(r"\bnamespace\s+([\w.]+)", text)
+        return bool(namespaces & {*re.findall(r"\busing\s+([\w.]+)\s*;", text), *inside, *(n[:m.start()] for n in inside for m in re.finditer(r"\.", n))})
+
     def declarations(self) -> tuple[set[str], list[str]]:
         """(names whose declaration changed, one line per change). Bodies do not count."""
         names: set[str] = set()
         lines = []
         for path in self.src:
-            old, new = (Counter((d.container, d.name, d.kind, d.modifiers, d.signature) for d in csharp.scan(t) if d.kind != "member") for t in (self.before[path], self.now[path]))
+            old, new = (Counter((d.namespace if d.is_type else "", d.container, d.name, d.kind, d.modifiers, d.signature) for d in csharp.scan(t) if d.kind != "member") for t in (self.before[path], self.now[path]))
             for sign, some in (("-", old - new), ("+", new - old)):
-                for container, name, kind, modifiers, signature in some:
+                for namespace, container, name, kind, modifiers, signature in some:
                     names.add(name)
                     if "private" not in modifiers.split() and kind not in ("const",):
-                        lines.append(f"{sign} {path}  {clip(f'{container}: ' if container else '', 60)}{clip(signature, 150)}")
+                        moved = f" in {namespace}" if namespace and any(k[1:3] == (container, name) and k[0] != namespace for k in old | new) else ""
+                        lines.append(f"{sign} {path}  {clip(f'{container}: ' if container else '', 60)}{clip(signature, 150)}{moved}")
         return names, lines
 
 
@@ -272,8 +271,9 @@ def typecheck(facts: Facts, base: str | None = None, everything: bool = False) -
     if everything or len(scope) > 400 or any("global using" in edits.now[p] + edits.before[p] for p in edits.src):
         scope = set(facts.repo.src_files)
     known = {w for text in edits.before.values() for w in re.findall(r"[A-Za-z_]\w*", text)}
-    out = kit.engine.call("check", facts.repo.src_files, changed_from=edits.here, known_from=known, only_from=scope if len(scope) < len(facts.repo.src_files) else None)
+    out = kit.engine.call("check", facts.repo.src_files, changed_from=edits.here, known_from=known, gone_from=edits.gone(facts), only_from=scope if len(scope) < len(facts.repo.src_files) else None)
     found = [dict(zip(("verdict", "id", "path", "line", "message"), row.split("\t"))) for row in out.splitlines()]
+    found = [f for f in found if not _game_type_of_the_same_name(facts, edits, f)]
     errors = [f for f in found if f["verdict"] == "error"]
     first = [f for f in found if f["verdict"] == "first-use"]
     lines = [f"types: {plural(len(errors), 'error')} in {len(scope)} files checked ({len(edits.here)} changed)"]
@@ -285,25 +285,36 @@ def typecheck(facts: Facts, base: str | None = None, everything: bool = False) -
     return Result(lines, {"files": len(scope), "findings": found}, ok=not errors)
 
 
+def _game_type_of_the_same_name(facts: Facts, edits: Edits, finding: dict) -> bool:
+    """A name of the mod that the file already used before the edit without being able to see the mod's type: it means the game's."""
+    name = re.match(r"'(\w+)' is a type of this mod", finding["message"])
+    if not name or not re.search(rf"\b{name.group(1)}\b", edits.before.get(finding["path"], "")):
+        return False
+    homes = {r["namespace"] for r in facts.db.execute("select namespace from symbols where name = ? and container = ''", (name.group(1),))}
+    return not edits.saw(finding["path"], homes | {d.namespace for text in edits.before.values() if name.group(1) in text for d in csharp.scan(text) if d.name == name.group(1)})
+
+
 def review(facts: Facts, base: str | None = None) -> Result:
     """The rules on the edited files, plus what changed in shape: the first pass of a code review."""
     edits = Edits(facts, base)
-    found = rules.findings(facts, set(edits.here))
+    found = rules.findings(facts, set(edits.here), edits)
+    breaches = [f for f in found if f["level"] == "breach"]
     names, changes = edits.declarations()
-    lines = [f"{plural(len(edits.all), 'changed file')} since {edits.start[:10]}, {len(edits.src)} under src/; {plural(len(found), 'rule breach')}"]
-    lines += _breaches(found)
+    lines = [f"{plural(len(edits.all), 'changed file')} since {edits.start[:10]}, {len(edits.src)} under src/; {plural(len(breaches), 'rule breach')}"]
+    lines += _told(found)
     if changes:
         lines += ["visible declarations changed:", *capped([f"  {c}" for c in changes], 60)]
     before, now = (sum(t.count("\n") for t in side.values()) for side in (edits.before, edits.now))
     lines.append(f"src/ lines: {before} -> {now}")
-    return Result(lines, {"start": edits.start, "files": edits.all, "findings": found, "declarations": changes}, ok=not found)
+    return Result(lines, {"start": edits.start, "files": edits.all, "findings": found, "declarations": changes}, ok=not breaches)
 
 
-def _breaches(found: list[dict]) -> list[str]:
+def _told(found: list[dict]) -> list[str]:
+    """Breaches and notes, each rule's reason once."""
     texts = {r.id: r.text for r in rules.RULES}
     lines, told = [], set()
     for f in found:
-        lines.append(f"  {f['path']}" + (f":{f['line']}" if f["line"] else "") + f"  [{f['rule']}] {f['detail']}")
+        lines.append(f"  {'note: ' if f['level'] == 'note' else ''}{f['path']}" + (f":{f['line']}" if f["line"] else "") + f"  [{f['rule']}] {f['detail']}")
         if f["rule"] not in told:
             told.add(f["rule"])
             lines.append(f"      {texts.get(f['rule'], '')}")
@@ -322,7 +333,7 @@ def health(facts: Facts) -> Result:
         "units": sum(len(m["units"]) for m in facts.modules), "patches": len(facts.patches), "messages": len({m["message"] for m in facts.messages}), "ports": len(slots), "settings": len(facts.settings),
         "src files compiled offline": len([p for p in facts.linked_in if p in facts.raw]),
     }
-    lines = [f"rules: {plural(len(found), 'breach')} of {len(rules.RULES)} rules", *_breaches(found), *(f"  {name:<28} {value:>7}" for name, value in figures.items())]
+    lines = [f"rules: {plural(len(found), 'breach')} of {len(rules.RULES)} rules", *_told(found), *(f"  {name:<28} {value:>7}" for name, value in figures.items())]
     return Result(lines, {"findings": found, "figures": figures}, ok=not found)
 
 
@@ -336,8 +347,9 @@ def rule_list(facts: Facts) -> Result:
 def check(facts: Facts, base: str | None = None, fast: bool = False, full: bool = False, quiet: bool = True, only: list[str] | None = None) -> Result:
     """Everything this machine can check, cheapest first."""
     parts: dict[str, Result] = {}
-    found = rules.findings(facts)
-    parts["rules"] = Result([f"{plural(len(found), 'breach')}", *_breaches(found)] if found else [f"ok ({len(rules.RULES)} rules)"], found, ok=not found)
+    found = rules.findings(facts, edits=Edits(facts, base))
+    breaches = sum(f["level"] == "breach" for f in found)
+    parts["rules"] = Result([plural(breaches, "breach") if breaches else f"ok ({len(rules.RULES)} rules)", *_told(found)], found, ok=not breaches)
     parts["docs"] = docs.lint(facts)
     if not fast:
         if facts.kit.engine.available:
@@ -449,7 +461,7 @@ def rename(facts: Facts, target: str, new: str, dry: bool = False) -> Result:
     symbol = facts.kit.symbols.one(target)
     if symbol.main["kind"] in ("section", "term"):
         raise BsError("only code can be renamed")
-    held = kit_uses(facts, {symbol.main["name"]})
+    held = contracts.holders(facts, {symbol.name})
     out = facts.kit.engine.call("rename", facts.repo.compiled, path=symbol.main["path"], line=symbol.main["line"], name=symbol.main["name"], to=new, dry_run=dry)
     rows = [r.split("\t") for r in out.splitlines()]
     edits, unsure = [r for r in rows if r[0] == "edit"], [r for r in rows if r[0] != "edit"]
@@ -457,8 +469,7 @@ def rename(facts: Facts, target: str, new: str, dry: bool = False) -> Result:
     if unsure:
         lines.append("NOT CHANGED, look at each: a string or a use that cannot be resolved here")
         lines += [f"  {r[1]}:{r[2]}  {r[3]}" for r in unsure]
-    if held:
-        lines.append(f"nomodkit uses the old name in {', '.join(f for files in held.values() for f in files[:8])}")
+    lines += held
     if any(symbol.main["name"] in facts.repo.read(d) for d in facts.repo.docs):
         lines.append("guides mention the old name: " + ", ".join(d for d in facts.repo.docs if re.search(rf"\b{re.escape(symbol.main['name'])}\b", facts.repo.read(d))))
     return Result(lines, {"edits": edits, "unsure": unsure})
@@ -486,7 +497,7 @@ def dead(facts: Facts, area: str | None = None, limit: int = 100) -> Result:
             continue
         if "public" in row["modifiers"] and any(_outside_bases(kit, o) for o in owner):  # it may implement a member of one
             continue
-        found.append((symbol, bool(kit_uses(facts, {row["name"]})) if facts.repo.nomodkit and len(found) < limit else False))
+        found.append((symbol, bool(contracts.holders(facts, {symbol.name})) if len(found) < limit else False))
     lines = [f"{plural(len(found), 'declaration')} without a reference. Reflection, Unity, the game or nomodkit may still use one"]
     lines += capped([f"  {s.line()}" + ("  (named in nomodkit)" if held else "") for s, held in found], limit)
     return Result(lines, [s.data() for s, _ in found])

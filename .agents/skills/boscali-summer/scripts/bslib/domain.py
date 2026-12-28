@@ -28,6 +28,33 @@ def message_id(full_name: str) -> int:
     return value & 0xFFFF
 
 
+SETTING_WORDS = (".Section(", ".Settings(", ".Bind(")
+_SECTION = re.compile(r'\b(?:SettingsSection|var)\s+(\w+)\s*=\s*[\w.()]*\.(?:Section|Settings)\(\s*"([^"]+)"|\b(\w+)\s*=\s*[\w.()]*\.(?:Section|Settings)\(\s*"([^"]+)"')
+_ENTRY = re.compile(rf'(?:\.(?:Section|Settings)\(\s*"([^"]+)"\s*\)|\b(\w+))\s*\.\s*({_BINDERS})\s*(?:<[^>]+>)?\s*\(\s*')
+_DIRECT = re.compile(r'\.Bind\s*(?:<[^>]+>)?\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
+
+
+def settings_in(text: str) -> list[dict]:
+    """The settings a source text binds; comments must be blanked."""
+    sections = [(m.start(), m.group(1) or m.group(3), m.group(2) or m.group(4)) for m in _SECTION.finditer(text)]
+    calls = []
+    for m in _ENTRY.finditer(text):
+        name = m.group(1) or next((s for at, variable, s in reversed(sections) if variable == m.group(2) and at < m.start()), None)
+        arguments = text[m.end() :]
+        if m.group(3) in _ROW_ID_FIRST:
+            arguments = re.sub(r"^[^,;]*,\s*", "", arguments, count=1)
+        key = re.match(r'"([^"]+)"', arguments)
+        if name and key:
+            calls.append((m.start(), name, key.group(1), m.group(3), arguments[key.end() :]))
+    calls += [(m.start(), m.group(1), m.group(2), "Bind", text[m.end() :]) for m in _DIRECT.finditer(text)]
+    found = []
+    for at, name, key, binder, rest in calls:
+        words = re.findall(r'"([^"]{12,})"', rest[: rest.find(");") if ");" in rest else 400])
+        default = re.match(r"\s*,\s*([^,\"]+|\"[^\"]*\")", rest)
+        found.append({"section": name, "key": key, "binder": binder, "default": default.group(1).strip() if default else "", "line": text.count("\n", 0, at) + 1, "help": words[0] if words else ""})
+    return found
+
+
 class Facts:
     def __init__(self, kit: Kit):
         self.kit = kit
@@ -231,27 +258,7 @@ class Facts:
 
     @cached_property
     def settings(self) -> list[dict]:
-        found = []
-        section = re.compile(r'\b(?:SettingsSection|var)\s+(\w+)\s*=\s*[\w.()]*\.(?:Section|Settings)\(\s*"([^"]+)"|\b(\w+)\s*=\s*[\w.()]*\.(?:Section|Settings)\(\s*"([^"]+)"')
-        call = re.compile(rf'(?:\.(?:Section|Settings)\(\s*"([^"]+)"\s*\)|\b(\w+))\s*\.\s*({_BINDERS})\s*(?:<[^>]+>)?\s*\(\s*')
-        direct = re.compile(r'\.Bind\s*(?:<[^>]+>)?\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
-        for path, text in self.code(".Section(", ".Settings(", ".Bind("):
-            sections = [(m.start(), m.group(1) or m.group(3), m.group(2) or m.group(4)) for m in section.finditer(text)]
-            calls = []
-            for m in call.finditer(text):
-                name = m.group(1) or next((s for at, variable, s in reversed(sections) if variable == m.group(2) and at < m.start()), None)
-                arguments = text[m.end() :]
-                if m.group(3) in _ROW_ID_FIRST:
-                    arguments = re.sub(r"^[^,;]*,\s*", "", arguments, count=1)
-                key = re.match(r'"([^"]+)"', arguments)
-                if name and key:
-                    calls.append((m.start(), name, key.group(1), m.group(3), arguments[key.end() :]))
-            calls += [(m.start(), m.group(1), m.group(2), "Bind", text[m.end() :]) for m in direct.finditer(text)]
-            for at, name, key, binder, rest in calls:
-                line = text.count("\n", 0, at) + 1
-                words = re.findall(r'"([^"]{12,})"', rest[: rest.find(");") if ");" in rest else 400])
-                default = re.match(r"\s*,\s*([^,\"]+|\"[^\"]*\")", rest)
-                found.append({"section": name, "key": key, "binder": binder, "default": default.group(1).strip() if default else "", "path": path, "line": line, "owner": self.repo.owner(path), "help": words[0] if words else ""})
+        found = [{**s, "path": path, "owner": self.repo.owner(path)} for path, text in self.code(*SETTING_WORDS) for s in settings_in(text)]
         return sorted({(s["section"], s["key"], s["path"], s["line"]): s for s in found}.values(), key=lambda s: (s["section"], s["key"], s["path"], s["line"]))
 
     @cached_property

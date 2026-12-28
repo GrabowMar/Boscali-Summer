@@ -16,8 +16,8 @@ namespace Boscali.Engine;
 /// outside type is missing; <see cref="Judge"/> tells those apart. Rows: <c>verdict  id  path  line  message</c>, with
 /// <c>error</c>, <c>warning</c> (changed files only) or <c>first-use</c>: a name no unchanged file uses, so either a typo or
 /// the first mention of a game member. Id <c>member</c> marks those the compiler itself is silent about.
-/// <c>--changed-from</c> lists the edited files, <c>--known-from</c> names those files used before the edit, and
-/// <c>--only-from</c> the files to look at.
+/// <c>--changed-from</c> lists the edited files, <c>--known-from</c> names those files used before the edit,
+/// <c>--gone-from</c> what the edit took away (see <see cref="Gone"/>), and <c>--only-from</c> the files to look at.
 /// </summary>
 internal static class Checker
 {
@@ -34,11 +34,12 @@ internal static class Checker
         // Asking for everything at once is faster than file by file; for a few files it is the other way round.
         ILookup<SyntaxTree, Diagnostic> all = only == null ? workspace.Compilation.GetDiagnostics().Where(d => d.Location.IsInSource).ToLookup(d => d.Location.SourceTree) : null;
         var found = new ConcurrentBag<Finding>();
+        var gone = new Gone(workspace, args);
         Parallel.ForEach(trees, tree =>
         {
             SemanticModel model = workspace.Compilation.GetSemanticModel(tree);
             var judge = new Judge(model);
-            if (changed.Contains(tree.FilePath)) foreach (Finding f in OutsideMembers(tree, model, judge)) found.Add(f);
+            if (changed.Contains(tree.FilePath)) foreach (Finding f in OutsideMembers(tree, model, judge, gone)) found.Add(f);
             foreach ((SyntaxNode call, string message) in judge.SilentCalls(tree.GetRoot())) found.Add(new Finding("error", "call", tree.FilePath, SyntaxHelp.Line(call.GetFirstToken()), message, null));
             foreach (Diagnostic d in all?[tree] ?? model.GetDiagnostics())
             {
@@ -49,7 +50,7 @@ internal static class Checker
                 }
                 if (d.Severity != DiagnosticSeverity.Error) continue;
                 (bool ours, string outsideName) = judge.Decide(d);
-                if (ours) found.Add(Finding.Of("error", d, null));
+                if (ours || outsideName != null && gone.Left(tree.GetRoot().FindNode(d.Location.SourceSpan, getInnermostNodeForTie: true), outsideName, model)) found.Add(Finding.Of("error", d, null));
                 else if (outsideName != null && changed.Contains(tree.FilePath)) found.Add(Finding.Of("first-use", d, outsideName));
             }
         });
@@ -58,11 +59,12 @@ internal static class Checker
         HashSet<string> asked = found.Where(f => f.Verdict == "first-use").Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
         HashSet<string> declared = asked.Count == 0 ? new() : DeclaredTypeNames(workspace);
         // The mod's own type names stay in question: one that no longer resolves has lost its using.
-        if (args.Has("known-from")) asked.ExceptWith(args.Lines("known-from").Where(n => !declared.Contains(n)));
+        HashSet<string> before = args.Has("known-from") ? args.Lines("known-from").ToHashSet(StringComparer.Ordinal) : new(StringComparer.Ordinal);
+        asked.ExceptWith(before.Where(n => !declared.Contains(n)));
         HashSet<string> known = KnownOutsideNames(workspace, changed, asked);
 
         using TextWriter output = args.OpenOutput();
-        foreach (Finding f in found.Where(f => f.Verdict != "first-use" || asked.Contains(f.Name) && !known.Contains(f.Name))
+        foreach (Finding f in found.Where(f => f.Verdict != "first-use" || asked.Contains(f.Name) && !known.Contains(f.Name) && !(f.Id == "member" && before.Contains(f.Name)))
                      .OrderBy(f => f.Path, StringComparer.Ordinal).ThenBy(f => f.Line).ThenBy(f => f.Id, StringComparer.Ordinal).Distinct())
         {
             (string verdict, string message) = (f.Verdict, f.Message);
@@ -86,7 +88,7 @@ internal static class Checker
     }
 
     /// <summary>Members asked of an outside type. The compiler says nothing about them, so a misspelt one would go unnoticed.</summary>
-    private static IEnumerable<Finding> OutsideMembers(SyntaxTree tree, SemanticModel model, Judge judge)
+    private static IEnumerable<Finding> OutsideMembers(SyntaxTree tree, SemanticModel model, Judge judge, Gone gone)
     {
         foreach (SimpleNameSyntax name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
         {
@@ -100,7 +102,7 @@ internal static class Checker
             SymbolInfo info = model.GetSymbolInfo(name);
             if (info.Symbol != null || !info.CandidateSymbols.IsEmpty) continue;
             ITypeSymbol owner = model.GetTypeInfo(receiver).Type;
-            if (owner != null && !judge.Murky(owner)) continue; // fully known: the compiler reports this one itself
+            if (owner != null && !judge.Murky(owner) || gone.Left(name, name.Identifier.Text, model)) continue; // the compiler reports this one itself
             string type = owner?.Name;
             if (string.IsNullOrEmpty(type) && receiver is IdentifierNameSyntax bare && char.IsUpper(bare.Identifier.Text[0])) type = bare.Identifier.Text;
             yield return new Finding("first-use", "member", tree.FilePath, SyntaxHelp.Line(name.Identifier), string.IsNullOrEmpty(type) ? "" : $" (on {type})", name.Identifier.Text);

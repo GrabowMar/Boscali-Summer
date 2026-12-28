@@ -59,15 +59,25 @@ def outline(kit: Kit, target: str, types_only: bool = False) -> Result:
     return Result(lines, [{**s.data(), "members": [m.data() for m in kit.symbols.members(s)]} for s in types])
 
 
-def _outline_type(kit: Kit, symbol: Symbol) -> list[str]:
+def _outline_type(kit: Kit, symbol: Symbol, most: int = 0) -> list[str]:
+    """A type's members, file by file. With a limit, those that other files use most."""
     lines = [symbol.line()]
-    parts = {p["path"] for p in symbol.parts}
-    current = None
-    for member in kit.symbols.members(symbol):
-        if len(parts) > 1 and member.main["path"] != current:
-            current = member.main["path"]
-            lines.append(f"  {current}")
-        lines.append(_member_line(member.main, "  "))
+    parts = {p["path"]: p for p in symbol.parts}
+    members = kit.symbols.members(symbol)
+    shown = members
+    if most and len(members) > most:
+        count = lambda m: sum(r["path"] != m.main["path"] for r in kit.symbols.uses_of(m)) if kit.linked else 0
+        visible = [m for m in members if "private" not in m.main["modifiers"]]
+        best = {m.main["id"] for m in sorted(visible, key=count, reverse=True)[:most]}
+        shown = [m for m in visible if m.main["id"] in best]
+    used = {m.main["path"] for m in shown}
+    for path, part in parts.items():
+        if len(parts) > 1:
+            lines.append(f"  {path}" + (f" | {clip(part['doc'], 150)}" if part["doc"] and part["doc"] != symbol.main["doc"] else ""))
+        if path in used:
+            lines += [_member_line(m.main, "  ") for m in shown if m.main["path"] == path]
+    if len(shown) < len(members):
+        lines.append(f"  the {len(shown)} of {len(members)} members that other files use most; all of them: bs outline {symbol.name}")
     return lines
 
 

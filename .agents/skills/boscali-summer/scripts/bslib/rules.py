@@ -1,4 +1,4 @@
-"""The repository's mechanical rules: what each one says, why, and the check for it.
+"""The repository's mechanical rules: what each one says, why, and the check for it. Those about an edit are in contracts.py.
 
 `bs rules` prints this table, `bs check` runs it on everything and `bs review` on changed files. ArchitectureGuardTests
 enforces the same rules in C#; this copy answers in a second and needs no .NET SDK.
@@ -24,7 +24,7 @@ class Rule:
     id: str
     text: str
     check: Callable
-    per_file: bool
+    scope: str  # "file", "repo" or "edit"
     needs: tuple[str, ...] = ()  # the check can find something only in a file that contains one of these
 
 
@@ -33,12 +33,17 @@ RULES: list[Rule] = []
 
 def per_file(id: str, text: str, *needs: str):
     """A rule about one source file: the check yields (line, detail)."""
-    return lambda check: RULES.append(Rule(id, " ".join(text.split()), check, True, needs)) or check
+    return lambda check: RULES.append(Rule(id, " ".join(text.split()), check, "file", needs)) or check
 
 
 def whole_repo(id: str, text: str):
     """A rule about the repo: the check yields (path, line, detail)."""
-    return lambda check: RULES.append(Rule(id, " ".join(text.split()), check, False)) or check
+    return lambda check: RULES.append(Rule(id, " ".join(text.split()), check, "repo")) or check
+
+
+def per_edit(id: str, text: str):
+    """A rule about what the work changed (contracts.py has them): the check yields ("breach" or "note", path, line, detail)."""
+    return lambda check: RULES.append(Rule(id, " ".join(text.split()), check, "edit")) or check
 
 
 class Source:
@@ -358,15 +363,18 @@ def _version(facts: Facts):
             yield "BoscaliSummer.csproj", 0, f"{tag} and {constant} differ"
 
 
-def findings(facts: Facts, paths: set[str] | None = None) -> list[dict]:
-    """Every breach, or those in the given files. Rules about the whole repo always run."""
-    found: list[tuple[str, Finding]] = []
+def findings(facts: Facts, paths: set[str] | None = None, edits=None) -> list[dict]:
+    """Every breach, or those in the given files. Rules about the whole repo always run, rules about an edit when it is given."""
+    found: list[tuple[str, str, Finding]] = []
     sources = [Source(facts, p) for p in facts.repo.src_files if paths is None or p in paths]
     for rule in RULES:
-        if rule.per_file:
+        if rule.scope == "file":
             for source in sources:
                 if not rule.needs or any(n in source.raw for n in rule.needs):
-                    found += [(rule.id, (source.path, line, detail)) for line, detail in rule.check(source)]
-        else:
-            found += [(rule.id, f) for f in rule.check(facts)]
-    return [{"rule": rule, "path": path, "line": line, "detail": detail} for rule, (path, line, detail) in sorted(found, key=lambda f: (f[1][0], f[1][1], f[0]))]
+                    found += [(rule.id, "breach", (source.path, line, detail)) for line, detail in rule.check(source)]
+        elif rule.scope == "repo":
+            found += [(rule.id, "breach", f) for f in rule.check(facts)]
+        elif edits is not None:
+            found += [(rule.id, level, (path, line, detail)) for level, path, line, detail in rule.check(facts, edits)]
+    found.sort(key=lambda f: (f[1], f[2][0], f[2][1], f[0]))
+    return [{"rule": rule, "level": level, "path": path, "line": line, "detail": detail} for rule, level, (path, line, detail) in found]

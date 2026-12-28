@@ -51,8 +51,11 @@ BREACHES = {
     "debug-tag": (HOME + "Runtime/SeedZ.cs", "namespace BoscaliSummer.Features.World.Runtime;\n// [DEBUG-1234] left over\n"),
     "scaffold-left": (HOME + "Runtime/SeedZa.cs", "namespace BoscaliSummer.Features.World.Runtime;\n// TODO(scaffold): fill in\n"),
     "root-entries": ("tools/seed.cs", "\n"),
-    "version": ("src/Plugin.cs", None),
+    "version": ("src/Plugin.cs", r'(PluginVersion\s*=\s*")', r"\g<1>9"),
     "message-id": (HOME + "Runtime/SeedZb.cs", None),
+    "held-name": ("src/Core/Lifecycle/SceneLifecycle.cs", r"\bvoid OnEnable\b", "void OnEnableX"),
+    "config-key": ("src/Features/Theater/TheaterSettings.cs", r'"CampsPerZone"', '"CampsPerZoneX"'),
+    "message-layout": ("src/Features/Multiplayer/Runtime/SessionNet.cs", r"public long Content;", "public long Content; public int Seeded;"),
 }
 # (what is wrong, file, pattern, replacement, what the finding must say). Taken by pattern, so that ordinary edits do not break them.
 MISTAKES = (
@@ -60,6 +63,10 @@ MISTAKES = (
     ("a wrong argument type", "src/Features/Theater/Runtime/TrenchNet.cs", r"manager\.ReceiveRemoved\(message\.LineId", 'manager.ReceiveRemoved("x"', "string"),
     ("a port member no provider has", "src/Core/State/SessionPorts.cs", r"int Peers \{ get; \}", "int Peers { get; } int Seeded { get; }", "Seeded"),
     ("a renamed method whose callers stay behind", "src/Core/Net/NetChannels.cs", r"\bstatic bool TryResolveSender\(", "static bool TryResolveSenderX(", "TryResolveSender"),
+    ("a renamed type whose users stay behind", "src/Core/Net/SenderThrottle.cs", r"\bclass NetText\b", "class NetTextX", "NetText"),
+    ("a type moved out of its users' sight", "src/Core/Util/TextClean.cs", r"\bnamespace BoscaliSummer\.Core\.Util;", "namespace BoscaliSummer.Core.Utils;", "TextClean"),
+    ("a renamed method of a Unity component whose callers stay behind", "src/Features/Theater/Runtime/TrenchManager.cs", r"\bvoid ReceiveGeometry\(", "void ReceiveGeometryX(", "'ReceiveGeometry'"),
+    ("a renamed method that its own type still calls", "src/Features/Multiplayer/Runtime/SessionNet.cs", r"\bvoid EvictOldestPeer\(", "void EvictOldestPeerX(", "'EvictOldestPeer'"),
     ("a missing return", "src/Core/State/SessionPorts.cs", r"\Z", "\ninternal static class SeedReturn { internal static int F(bool b) { if (b) return 1; } }\n", "not all code paths"),
 )
 # What someone might ask, and a name that must be among the first ten answers.
@@ -121,14 +128,14 @@ def test_repo_is_clean(facts: Facts, _: Path):
 def test_rules_bite(facts: Facts, folder: Path):
     """Every rule finds its seeded breach."""
     kit = _copy(facts, folder)
-    for path, text in BREACHES.values():
-        if text is None:
-            continue
-        _write(kit, path, kit.repo.read(path) + text[1:] if text.startswith("+") else text)
-    _write(kit, "src/Plugin.cs", re.sub(r'(PluginVersion\s*=\s*")', r"\g<1>9", kit.repo.read("src/Plugin.cs")))
-    _write(kit, HOME + "Runtime/SeedZb.cs", _clashing_messages())
+    for path, text, *replacement in BREACHES.values():
+        if replacement:  # a pattern in the file as it is
+            _write(kit, path, re.sub(text, replacement[0], kit.repo.read(path)))
+        else:
+            _write(kit, path, _clashing_messages() if text is None else kit.repo.read(path) + text[1:] if text.startswith("+") else text)
     fired = defaultdict(set)
-    for f in rules.findings(Facts(Kit(str(folder)))):
+    seeded = Facts(Kit(str(folder)))
+    for f in rules.findings(seeded, edits=change.Edits(seeded)):
         fired[f["rule"]].add(f["path"])
     for rule in rules.RULES:
         if rule.id not in BREACHES:
