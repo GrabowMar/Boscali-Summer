@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed class MapMoves : MonoBehaviour
 {
     private readonly List<(Transform part, Quaternion start, float lap, int stops)> rings = new();
-    private readonly List<(Transform car, Vector3[] points, float length, float speed, float start, bool back)> cars = new();
+    private readonly List<(Transform car, Vector3[] points, float length, float speed, float start, bool back, float axle)> cars = new();
     private double clock;
     private static readonly int TownNight = Shader.PropertyToID("_TownNight");
 
@@ -31,7 +31,8 @@ internal sealed class MapMoves : MonoBehaviour
             if (line.GetPositions(points) < 2 || word.Length != 2 || !float.TryParse(word[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float speed)) continue;
             float length = Vector3.Distance(points[0], points[1]) * (points.Length - 1);
             foreach (Transform car in line.transform)
-                if (float.TryParse(car.name, NumberStyles.Float, CultureInfo.InvariantCulture, out float start)) cars.Add((car, points, length, speed, start, word[0] == "lift"));
+                if (float.TryParse(car.name, NumberStyles.Float, CultureInfo.InvariantCulture, out float start) && car.TryGetComponent(out MeshFilter shape))
+                    cars.Add((car, points, length, speed, start, word[0] == "lift", shape.sharedMesh.bounds.extents.z * .7f));
         }
         enabled = rings.Count + cars.Count > 0;
     }
@@ -45,20 +46,18 @@ internal sealed class MapMoves : MonoBehaviour
         double off = MissionTimeSource.Now() - clock;
         clock += Math.Abs(off) > 1 ? off : off * Math.Min(1, Time.deltaTime);
         foreach (var (part, start, lap, stops) in rings) part.localRotation = Quaternion.AngleAxis(MapMotion.Turned(clock, lap, stops), Vector3.up) * start;
-        foreach (var (car, points, length, speed, start, back) in cars)
+        foreach (var (car, points, length, speed, start, back, axle) in cars)
         {
             float at = MapMotion.Along(clock, speed, length, start, back);
-            Vector3 rear = Point(points, length, at - Axle), front = Point(points, length, at + Axle), way = front - rear;
+            Vector3 rear = Point(points, length, at - axle), front = Point(points, length, at + axle), way = front - rear;
             car.localPosition = (rear + front) * .5f;
             if (way.x * way.x + way.z * way.z > way.y * way.y) car.localRotation = Quaternion.LookRotation(way);   // what climbs stays as it was built
         }
     }
 
-    private const float Axle = 19f;   // metres from a car's middle to where it rests on the rails
-
     private static Vector3 Point(Vector3[] points, float length, float at)
     {
-        float k = Mathf.Clamp(at / length, 0f, 1f) * (points.Length - 1);
+        float k = (points[0] == points[points.Length - 1] ? Mathf.Repeat(at / length, 1f) : Mathf.Clamp01(at / length)) * (points.Length - 1);   // a line that ends where it begins has no end
         int i = Mathf.Min((int)k, points.Length - 2);
         return Vector3.LerpUnclamped(points[i], points[i + 1], k - i);
     }
