@@ -5,10 +5,8 @@ namespace BoscaliSummer.Features.Airframes.Domain;
 
 internal enum Hx42LiveryKind : byte
 {
-    HanhaiPearl = 0,
-    PalaNight = 1,
-    BdfMaritime = 2,
-    HalyardPrimer = 3,
+    Bdf = 0,
+    Pala = 1,
 }
 
 internal enum Hx42StreamMode : byte
@@ -420,6 +418,8 @@ internal static class Hx42Domain
         public readonly float FoldDegrees;
         public readonly float FoldLift;
         public readonly float FoldShift;
+        public readonly float FoldTuck;
+        public readonly float SwivelDegrees;
 
         public GearSpec(
             float wheelRadius,
@@ -431,7 +431,9 @@ internal static class Hx42Domain
             float contactArea,
             float foldDegrees,
             float foldLift,
-            float foldShift)
+            float foldShift,
+            float foldTuck,
+            float swivelDegrees)
         {
             WheelRadius = wheelRadius;
             LoadShare = loadShare;
@@ -443,6 +445,8 @@ internal static class Hx42Domain
             FoldDegrees = foldDegrees;
             FoldLift = foldLift;
             FoldShift = foldShift;
+            FoldTuck = foldTuck;
+            SwivelDegrees = swivelDegrees;
         }
     }
 
@@ -502,9 +506,11 @@ internal static class Hx42Domain
         dampingRate: 28000f,
         maxCompression: 0.44f,
         contactArea: 0.075f,
-        foldDegrees: 90f,
-        foldLift: 0.14f,
-        foldShift: 0.30f);
+        foldDegrees: 80f,
+        foldLift: 0.148f,
+        foldShift: 0.30f,
+        foldTuck: 0f,
+        swivelDegrees: 90f);
 
     internal static readonly GearSpec MainGear = new GearSpec(
         wheelRadius: 0.36f,
@@ -514,9 +520,33 @@ internal static class Hx42Domain
         dampingRate: 76000f,
         maxCompression: 0.54f,
         contactArea: 0.18f,
-        foldDegrees: -90f,
-        foldLift: 0.36f,
-        foldShift: -0.18f);
+        foldDegrees: 90f,
+        foldLift: 0.15f,
+        foldShift: 0.03f,
+        foldTuck: 0.12f,
+        swivelDegrees: 0f);
+
+    // One cycle of the gear, as parts of the game's own fold (0 down, 1 up): the inner main door opens, the leg swings, the doors shut.
+    // The model is swept through the same functions (tools/hx42_openings.py, gear_pose): change both or neither.
+    public const float GearCycleSeconds = 3.2f;
+    public const float GearDoorShutDeg = 90f;
+    public const float InnerDoorOpenDeg = 95f;
+
+    public static float GearLegFold01(float fold) => Ease(0.10f, 0.82f, fold);
+
+    public static float NoseSwivel01(float legFold) => Ease(0f, 0.70f, legFold);
+
+    public static float GearDoorShut01(float fold) => Ease(0.86f, 1f, fold);
+
+    /// <summary>The inner main door is shut on the ground and in flight, and open only while the wheel passes.</summary>
+    public static float InnerDoorOpen01(float fold) => Ease(0f, 0.16f, fold) * (1f - Ease(0.81f, 0.93f, fold));
+
+    private static float Ease(float from, float to, float t)
+    {
+        float k = (t - from) / (to - from);
+        k = k <= 0f ? 0f : k >= 1f ? 1f : k;
+        return k * k * (3f - 2f * k);
+    }
 
     public static float DryThrustToWeight(float massKg) =>
         massKg > 1f ? (TotalDryThrustKn * 1000f) / (massKg * 9.80665f) : 0f;
@@ -877,33 +907,16 @@ internal static class Hx42Domain
         return Math.Min(max, (float)(Math.Atan2(0.40 * 9.81 * GearWheelbaseM, v * v) * (180.0 / Math.PI)));
     }
 
+    /// <summary>The name of the skin decides, then the faction; whoever is neither flies in the grey of BDF.</summary>
     public static Hx42LiveryKind ResolveLivery(string factionName, string liveryName)
     {
-        if (!string.IsNullOrEmpty(liveryName))
-        {
-            if (liveryName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryName.IndexOf("Night", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Hx42LiveryKind.PalaNight;
-            if (liveryName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryName.IndexOf("Maritime", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Hx42LiveryKind.BdfMaritime;
-            if (liveryName.IndexOf("Halyard", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryName.IndexOf("Primer", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Hx42LiveryKind.HalyardPrimer;
-            if (liveryName.IndexOf("Hanhai", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryName.IndexOf("Pearl", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Hx42LiveryKind.HanhaiPearl;
-        }
-        if (!string.IsNullOrEmpty(factionName))
-        {
-            if (factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Hx42LiveryKind.PalaNight;
-            if (factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Hx42LiveryKind.BdfMaritime;
-        }
-        return Hx42LiveryKind.HanhaiPearl;
+        if (Has(liveryName, "PALA")) return Hx42LiveryKind.Pala;
+        if (Has(liveryName, "BDF")) return Hx42LiveryKind.Bdf;
+        return Has(factionName, "PALA") || Has(factionName, "Primeva") ? Hx42LiveryKind.Pala : Hx42LiveryKind.Bdf;
     }
+
+    private static bool Has(string text, string word) =>
+        !string.IsNullOrEmpty(text) && text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static readonly string[] HangarHostKeys = { DonorKey, "Darkreach" };
 

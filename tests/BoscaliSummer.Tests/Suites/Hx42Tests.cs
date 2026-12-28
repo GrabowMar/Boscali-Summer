@@ -244,10 +244,19 @@ internal static class Hx42Tests
             TestRunner.AssertEqual(Hx42CoffinFeedState.Normal, decayed.FeedState, "decays cleanly back to XVS-4K LINK OK");
             TestRunner.AssertEqual(0f, decayed.Jam01, "decayed jam reaches 0");
 
-            TestRunner.AssertEqual(Hx42LiveryKind.HanhaiPearl, Hx42Domain.ResolveLivery("", "Hanhai Evaluation Pearl & Obsidian"), "livery 0 Hanhai");
-            TestRunner.AssertEqual(Hx42LiveryKind.PalaNight, Hx42Domain.ResolveLivery("PALA", ""), "livery 1 PALA");
-            TestRunner.AssertEqual(Hx42LiveryKind.BdfMaritime, Hx42Domain.ResolveLivery("BDF", ""), "livery 2 BDF");
-            TestRunner.AssertEqual(Hx42LiveryKind.HalyardPrimer, Hx42Domain.ResolveLivery("", "Halyard Prototype Primer"), "livery 3 Halyard");
+            TestRunner.AssertEqual(Hx42LiveryKind.Pala, Hx42Domain.ResolveLivery("", "PALA"), "skin PALA by its name");
+            TestRunner.AssertEqual(Hx42LiveryKind.Bdf, Hx42Domain.ResolveLivery("PALA", "BDF"), "the name of the skin wins over the faction");
+            TestRunner.AssertEqual(Hx42LiveryKind.Pala, Hx42Domain.ResolveLivery("PALA", ""), "skin PALA by faction");
+            TestRunner.AssertEqual(Hx42LiveryKind.Bdf, Hx42Domain.ResolveLivery("", ""), "BDF without a name or a faction");
+
+            TestRunner.Assert(Hx42Domain.GearLegFold01(0f) == 0f && Hx42Domain.GearLegFold01(1f) == 1f, "gear legs go from stop to stop");
+            TestRunner.Assert(Hx42Domain.InnerDoorOpen01(0f) == 0f && Hx42Domain.InnerDoorOpen01(1f) == 0f, "inner gear doors are shut at both ends");
+            for (int step = 0; step <= 100; step++)
+            {
+                float fold = step * 0.01f, leg = Hx42Domain.GearLegFold01(fold);
+                TestRunner.Assert(leg <= 0.10f || leg >= 0.999f || Hx42Domain.InnerDoorOpen01(fold) >= 0.95f, "inner gear door stands open while the leg passes at " + fold);
+                TestRunner.Assert(Hx42Domain.GearDoorShut01(fold) == 0f || leg >= 0.999f, "gear doors shut on a folded leg only at " + fold);
+            }
 
             TestRunner.Assert(Hx42Domain.IsHangarHostKey("Multirole1") && Hx42Domain.IsHangarHostKey("Darkreach"), "hangar hosts match Ifrit/Darkreach");
             TestRunner.Assert(!Hx42Domain.FitsHangarLength(18.5f) && Hx42Domain.FitsHangarLength(22.0f), "shelter length gate enforces 20.4 m");

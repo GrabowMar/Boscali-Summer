@@ -173,23 +173,15 @@ internal static class Hx42Materials
 
     private static readonly (string matName, string texName, string outMatName)[] LiveryVariants =
     {
-        (null, null, "HX42_Skin_Hanhai"),
+        ("HX42_Skin", "HX42_Skin_BDF_Basecolor", "HX42_Skin_BDF"),
         ("HX42_Skin_PALA", "HX42_Skin_PALA_Basecolor", "HX42_Skin_PALA"),
-        ("HX42_Skin_BDF", "HX42_Skin_BDF_Basecolor", "HX42_Skin_BDF"),
-        ("HX42_Skin_Halyard", "HX42_Skin_Halyard_Basecolor", "HX42_Skin_Halyard"),
     };
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
     private static Material coffinArmorMaterial;
 
-    internal static readonly string[] LiveryDisplayNames =
-    {
-        "Hanhai Evaluation Pearl & Obsidian",
-        "PALA Night Obsidian",
-        "BDF Maritime Ghost",
-        "Halyard Prototype Primer",
-    };
+    internal static readonly string[] LiveryDisplayNames = { "BDF", "PALA" };
 
     internal static void Release()
     {
@@ -261,7 +253,7 @@ internal static class Hx42Materials
                     bumpScale: 0.90f,
                     logTag: "HX42");
             }
-            Material defaultSkin = GetLiveryMaterial(Hx42LiveryKind.HanhaiPearl);
+            Material defaultSkin = GetLiveryMaterial(Hx42LiveryKind.Bdf);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
@@ -306,14 +298,14 @@ internal sealed class Hx42LiverySwapper : AirframeLiverySwapper<Hx42LiveryKind>
 {
     [SerializeField] private Renderer[] skinRenderers;
 
-    protected override Hx42LiveryKind InitialKind => Hx42LiveryKind.HanhaiPearl;
+    protected override Hx42LiveryKind InitialKind => Hx42LiveryKind.Bdf;
     internal string CurrentName => Hx42Materials.LiveryDisplayNames[(int)Current];
 
     internal void Configure(Renderer[] renderers) => skinRenderers = renderers;
 
     // Public int overload for SimHooks / automation (`Hx42Automation.Setup`).
     public void Apply(int index) =>
-        Apply((Hx42LiveryKind)Mathf.Clamp(index, 0, (int)Hx42LiveryKind.HalyardPrimer));
+        Apply((Hx42LiveryKind)Mathf.Clamp(index, 0, (int)Hx42LiveryKind.Pala));
 
     protected override Hx42LiveryKind ResolveKind(string factionName, string liveryName) =>
         Hx42Domain.ResolveLivery(factionName, liveryName);

@@ -59,7 +59,7 @@ internal static class Hx42Net
         ctx.OnTeardown(ResetStatic);
     }
 
-    internal static bool ValidLivery(byte value) => value <= (byte)Hx42LiveryKind.HalyardPrimer;
+    internal static bool ValidLivery(byte value) => value <= (byte)Hx42LiveryKind.Pala;
 
     internal static void ResetStatic()
     {
@@ -164,7 +164,7 @@ internal static class Hx42Net
             Protocol = ProtocolVersion,
             Aircraft = aircraft.persistentID.Id,
             HerbstOverride = (byte)(prop.HerbstOverrideRequested ? 1 : 0),
-            Livery = (byte)(liv != null ? liv.Current : Hx42LiveryKind.HanhaiPearl),
+            Livery = (byte)(liv != null ? liv.Current : Hx42LiveryKind.Bdf),
         };
         return true;
     }

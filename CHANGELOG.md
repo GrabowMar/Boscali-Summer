@@ -11,6 +11,11 @@
 - **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
 - **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
 
+### Aircraft
+
+- **HX-42 Lingfeng rebuilt:** new skin, nozzles, intakes, landing gear, wheel wells and bays, and no more see-through gaps. The main legs now fold inward into the wing roots: the inner doors open
+  for the wheel and shut again behind it. Like every aircraft it has two skins, BDF and PALA; the four old ones are gone.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.
@@ -62,7 +67,7 @@
 
 ### Aircraft
 
-- **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has large, easy-to-read screens and a new surround view.
+- **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has a sealed capsule with small, sharp screens and a new surround view.
 - **CH-56 Condor:** it hovers still with hands off and is simpler to steer. The power levers move the right way and the engine gauges work.
 - **Jet landings:** AI pilots now usually bring the FS-76, KR-37, CB-43 and Nightjar down on their wheels instead of wrecking them.
 - **Nightjar take-off:** the nose comes up at about 270 km/h instead of 570. The nose leg is stronger, and the false OVERSPEED warning is gone.
