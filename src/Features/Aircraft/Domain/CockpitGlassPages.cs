@@ -15,7 +15,7 @@ internal sealed class GlassFlightPage : GlassPage
     {
         bool full = g.Full;
         float side = full ? Math.Min(62f, a.W * 0.235f) : Math.Min(47f, a.W * 0.29f);
-        float footH = full ? 21f : 0f;
+        float footH = full || Tall(a) ? 21f : 0f;
         GlassRect body = new GlassRect(a.X, a.Y, a.W, a.H - (footH > 0f ? footH + GlassRules.Gap : 0f));
         left = body.Left(side);
         right = new GlassRect(body.Right - side, body.Y, side, body.H);
@@ -24,6 +24,9 @@ internal sealed class GlassFlightPage : GlassPage
         horizon = mid.AfterTop(heading.H);
         foot = new GlassRect(a.X, a.Bottom - footH, a.W, footH);
     }
+
+    /// <summary>Not wide enough for the full page, but with height to spare: the row at the foot fits.</summary>
+    private static bool Tall(GlassRect a) => a.W >= 145f && a.H >= 118f;
 
     /// <summary>A screen of a hand's width: the horizon above, the figures under it.</summary>
     private static bool Tiny(GlassRect a) => a.W < 125f;
@@ -105,20 +108,22 @@ internal sealed class GlassFlightPage : GlassPage
         g.Line(heading.MidX - boxW * 0.5f, heading.Y + 1f, heading.MidX - boxW * 0.5f, heading.Bottom - 1f, GlassInk.Line);
         g.Line(heading.MidX + boxW * 0.5f, heading.Y + 1f, heading.MidX + boxW * 0.5f, heading.Bottom - 1f, GlassInk.Line);
 
-        if (!full) return;
-        GlassParts.State(g, foot.Column(0, 4), "GEAR", GearWord(d.Gear), GearInk(d.Gear));
+        if (!full && !Tall(area)) return;
+        int cells = full ? 4 : 3; // without the countermeasures on a narrow page
+        GlassParts.State(g, foot.Column(0, cells), "GEAR", GearWord(d.Gear), GearInk(d.Gear));
         GlassInk fuelInk = GlassParts.FuelInk(d.Fuel);
-        GlassRect fuel = foot.Column(1, 4);
+        GlassRect fuel = foot.Column(1, cells);
         GlassParts.Value(g, fuel, "FUEL", d.Fuel * 100f, 0, "%", fuelInk, 7.5f);
         GlassParts.Bar(g, new GlassRect(fuel.X, fuel.Bottom - 1.6f, fuel.W, 1.6f), d.Fuel, fuelInk);
         string weapon = null;
         int left1 = 0;
         for (int i = 0; i < d.StoreCount; i++) if (d.Stores[i].Selected) { weapon = d.Stores[i].Name; left1 = d.Stores[i].Count; }
-        GlassRect arms = foot.Column(2, 4);
+        GlassRect arms = foot.Column(2, cells);
         g.Fill(arms, GlassInk.Card);
         g.Text(arms.X + GlassRules.Pad, arms.Y + 5f, "WEAPON", GlassRules.Small, GlassInk.Label);
         if (weapon != null) g.Number(arms.Right - GlassRules.Pad, arms.Y + 5f, left1, 0, GlassRules.Value, left1 > 0 ? GlassInk.Data : GlassInk.Off);
         g.Text(arms.Right - GlassRules.Pad, arms.Y + 14.2f, weapon ?? "NONE", GlassRules.Value, weapon != null ? GlassInk.Info : GlassInk.Off, GlassAlign.Right, arms.W - 2f * GlassRules.Pad);
+        if (!full) return;
         GlassRect flares = foot.Column(3, 4);
         g.Fill(flares, GlassInk.Card);
         g.Text(flares.X + GlassRules.Pad, flares.Y + 5f, "DEFENCE", GlassRules.Small, GlassInk.Label);

@@ -119,6 +119,12 @@ internal sealed class CockpitGlassSpec
     /// </summary>
     public bool Battery;
 
+    /// <summary>
+    /// For an aircraft that always appears in the air: its pilot sees the boot all the same, once, when taking the seat. Four seconds, the flight display first
+    /// and readable after one and a half.
+    /// </summary>
+    public bool BootInAir;
+
     public CockpitGlassSpec(string key, string designation, string name, int accent, CockpitOutline outline, string[] selfTest,
         CockpitGlassScreen[] screens, Func<GlassPage[]> special = null)
     {
@@ -535,9 +541,10 @@ internal static class GlassParts
         if (needs > r.W && r.H >= 12f)
         {
             // Name over value where a line is too short for both.
-            g.Text(r.X, r.Y + 3.4f, row.Label, GlassRules.Small, GlassInk.Label, GlassAlign.Left, r.W);
-            if (row.Text != null) g.Text(r.Right, r.Y + 9f, row.Text, GlassRules.Text, ink, GlassAlign.Right, r.W);
-            else g.Number(r.Right, r.Y + 9f, row.Value, row.Decimals, GlassRules.Text, ink, GlassAlign.Right, false, 0, row.Unit == null ? null : row.Unit == "%" ? "%" : null, r.W);
+            float down = Math.Min(0.8f, (r.H - 12f) * 0.4f); // room to the line above
+            g.Text(r.X, r.Y + 3.4f + down, row.Label, GlassRules.Small, GlassInk.Label, GlassAlign.Left, r.W);
+            if (row.Text != null) g.Text(r.Right, r.Y + 9f + down, row.Text, GlassRules.Text, ink, GlassAlign.Right, r.W);
+            else g.Number(r.Right, r.Y + 9f + down, row.Value, row.Decimals, GlassRules.Text, ink, GlassAlign.Right, false, 0, row.Unit == null ? null : row.Unit == "%" ? "%" : null, r.W);
             g.Line(r.X, r.Bottom - 0.4f, r.Right, r.Bottom - 0.4f, GlassInk.Line, GlassRules.Hair);
             return;
         }
