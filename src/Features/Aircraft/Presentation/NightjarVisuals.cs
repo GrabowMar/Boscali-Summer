@@ -224,8 +224,8 @@ internal static class NightjarVisuals
             fitting.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = fitting.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
+            if (parent == booster.name) continue;       // becomes a store with a life of its own; the cloak finds it on the aircraft
             skin.Add(renderer);
-            if (parent == booster.name) continue;
             if (!damaged) soot.Add(renderer);
             // Red lenses near the middle are the anti-collision lights; of the others the outermost of each kind counts:
             // the wingtips and the pair of lamps on the nose leg.

@@ -222,6 +222,7 @@ internal sealed class NightjarRocket : Weapon
         base.AttachToHardpoint(craft, point, weaponMount);
         aircraft = craft;
         plumes = GetComponent<NightjarPlumes>();
+        if (craft != null && craft.TryGetComponent(out NightjarLiverySwapper livery) && TryGetComponent(out NightjarStoreSkin paint)) livery.Adopt(paint);
         RequestRearmLevel = 1f;
         SecondsRemaining = ammo = Endurance;
         point.ModifyMass(SecondsRemaining * info.massPerRound);

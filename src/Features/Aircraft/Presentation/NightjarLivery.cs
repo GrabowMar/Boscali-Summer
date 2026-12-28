@@ -15,26 +15,49 @@ internal sealed class NightjarLiverySwapper : AirframeLiverySwapper<NightjarSkin
     [SerializeField] private int[] slots;
     [SerializeField] private Material[] bdf, pala;
     [SerializeField] private NightjarCloakSkin cloak;
+    private readonly List<NightjarStoreSkin> stores = new List<NightjarStoreSkin>();
 
     // Called once on the template, after the cockpit has made its own copy of the nose the pilot sees through the windows.
+    // The rocket pack becomes a store of its own later on: it gets its own list and follows the aircraft that carries it.
     internal static void Install(Aircraft aircraft, NightjarVisualAssets assets)
     {
         if (assets == null || assets.BdfSkin == null || assets.BdfSkin.Length == 0) return;
+        Transform pack = aircraft.transform.Find("NightjarBooster");
+        var swapper = aircraft.gameObject.AddComponent<NightjarLiverySwapper>();
+        Collect(aircraft.transform, pack, assets.BdfSkin, out swapper.painted, out swapper.slots);
+        if (pack != null) NightjarStoreSkin.Install(pack, assets);
+        swapper.bdf = assets.BdfSkin;
+        swapper.pala = assets.PalaSkin;
+        swapper.cloak = aircraft.GetComponent<NightjarCloakSkin>();
+    }
+
+    internal static void Collect(Transform root, Transform without, Material[] set, out Renderer[] painted, out int[] slots)
+    {
         var renderers = new List<Renderer>();
         var kinds = new List<int>();
-        foreach (Renderer renderer in aircraft.GetComponentsInChildren<Renderer>(true))
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
-            int slot = Array.IndexOf(assets.BdfSkin, renderer.sharedMaterial);
+            if (without != null && renderer.transform.IsChildOf(without)) continue;
+            int slot = Array.IndexOf(set, renderer.sharedMaterial);
             if (slot < 0) continue;
             renderers.Add(renderer);
             kinds.Add(slot);
         }
-        var swapper = aircraft.gameObject.AddComponent<NightjarLiverySwapper>();
-        swapper.painted = renderers.ToArray();
-        swapper.slots = kinds.ToArray();
-        swapper.bdf = assets.BdfSkin;
-        swapper.pala = assets.PalaSkin;
-        swapper.cloak = aircraft.GetComponent<NightjarCloakSkin>();
+        painted = renderers.ToArray();
+        slots = kinds.ToArray();
+    }
+
+    internal void Adopt(NightjarStoreSkin store)
+    {
+        if (!stores.Contains(store)) stores.Add(store);
+        store.Wear(Current, cloak);
+    }
+
+    internal static void Dress(Renderer[] painted, int[] slots, Material[] set, NightjarCloakSkin cloak)
+    {
+        if (painted == null || slots == null || set == null) return;
+        for (int i = 0; i < painted.Length && i < slots.Length; i++)
+            if (painted[i] != null && slots[i] < set.Length) NightjarCloakSkin.Paint(cloak, painted[i], set[slots[i]]);
     }
 
     protected override NightjarSkinKind ResolveKind(string factionName, string liveryName) => NightjarSkins.Resolve(factionName, liveryName);
@@ -43,14 +66,30 @@ internal sealed class NightjarLiverySwapper : AirframeLiverySwapper<NightjarSkin
 
     protected override void OnFallbackPaint(NightjarSkinKind kind)
     {
-        Material[] set = kind == NightjarSkinKind.Pala ? pala : bdf;
-        if (painted == null || slots == null || set == null) return;
-        for (int i = 0; i < painted.Length && i < slots.Length; i++)
-        {
-            if (painted[i] == null || slots[i] >= set.Length || set[slots[i]] == null) continue;
-            NightjarCloakSkin.Paint(cloak, painted[i], set[slots[i]]);
-        }
+        Dress(painted, slots, kind == NightjarSkinKind.Pala ? pala : bdf, cloak);
+        for (int i = stores.Count - 1; i >= 0; i--)
+            if (stores[i] == null) stores.RemoveAt(i);
+            else stores[i].Wear(kind, cloak);
     }
+}
+
+// The rocket pack: a store with its own life that wears the skin of the aircraft it hangs on.
+internal sealed class NightjarStoreSkin : MonoBehaviour
+{
+    [SerializeField] private Renderer[] painted;
+    [SerializeField] private int[] slots;
+    [SerializeField] private Material[] bdf, pala;
+
+    internal static void Install(Transform pack, NightjarVisualAssets assets)
+    {
+        var skin = pack.gameObject.AddComponent<NightjarStoreSkin>();
+        NightjarLiverySwapper.Collect(pack, null, assets.BdfSkin, out skin.painted, out skin.slots);
+        skin.bdf = assets.BdfSkin;
+        skin.pala = assets.PalaSkin;
+    }
+
+    internal void Wear(NightjarSkinKind kind, NightjarCloakSkin cloak) =>
+        NightjarLiverySwapper.Dress(painted, slots, kind == NightjarSkinKind.Pala ? pala : bdf, cloak);
 }
 
 // The two red anti-collision lights on spine and belly. Dark while the camouflage works or the engines are off.
