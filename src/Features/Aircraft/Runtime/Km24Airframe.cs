@@ -189,7 +189,7 @@ internal static class Km24Template
             part.mass = part.baseMass = spec.MassKg;
             part.hitPoints = 100f;
             part.integrityThreshold = -50f;
-            part.structuralThreshold = part == body ? 0f : spec.Critical ? 10f : plane ? 28f : 18f;
+            part.structuralThreshold = 0f; // no part falls off while it still has hit points
             part.impactDamage = stock.impactDamage;
             part.hitSound = stock.hitSound;
             part.damageEffects = stock.damageEffects;
