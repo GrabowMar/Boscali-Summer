@@ -142,6 +142,14 @@
 
 - **UH-14 Heron** — a light utility helicopter in the old tradition: skids, one engine, a long slim tail and big sliding doors. It seats eight troops, has a machine gun in each door and carries rocket pods, missiles or tanks on outriggers. The doors shut by themselves for the dash, and without its tail rotor it spins. Players only for now: AI pilots and factions do not use it.
 
+### KY-44 Groza
+
+- **Two skins:** BDF and PALA, picked in the hangar; without a pick your side decides.
+- **Lift fans:** with the gear down sixteen fans turn in the wing between doors that swing up and louvres that open below; in flight they close to one smooth sheet.
+- **Bow thrusters that pop out:** the blister on the flank is gone, in level flight the bow is smooth. Pull up or push down and on either side two doors fold back, four
+  thrusters swing out and turn: flames down lift the nose, flames up press it down. Level off and they fold away. How the ship flies has not changed.
+- **Lighter to draw:** the stern bay, the fighter cells and the structure behind the skin are drawn only while a door is open, somebody is aboard or the hull is torn.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

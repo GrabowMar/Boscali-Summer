@@ -68,6 +68,11 @@ internal static class SharedAirframeHooks
             JsonKey = MegaplaneTemplate.Key,
             Subsystem = "megaplane",
             DefinitionProvider = () => MegaplaneTemplate.Definition,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out MegaplaneLivery livery)) livery.SyncFromNetworkKey();
+                return false;
+            },
             OnHangarInclude = (hangar, _) => MegaplaneHangars.Include(hangar),
             BypassVanillaFilterInputs = true,
             OnSelectAiLoadout = (WeaponManager wm, Aircraft _, Airbase airbase, ref Loadout loadout) =>
