@@ -88,6 +88,7 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             Vx77Template.Reset();
             Ch56Template.Reset();
             Fs76Template.Reset();
+            Jf45Template.Reset();
             AircraftThrustFx.ReleaseCachedAssets();
             CockpitScreenTextures.DisposeAll();
             DroneAirframeTemplate.Reset();
