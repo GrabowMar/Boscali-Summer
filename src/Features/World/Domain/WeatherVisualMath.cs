@@ -504,7 +504,7 @@ internal static class SeaState
     internal const int SwellCount = 4;
     private const double Gravity = 9.81;
     private const double LongestWave = 320.0, WaveRatio = 0.76;
-    internal const float HeightCap = 11.5f;
+    internal const float HeightCap = 14f;
     private const double WindCap = 28.0;
     internal const float SwellHeight = 0.7f;
     internal const float CalmFloor = 3.5f;

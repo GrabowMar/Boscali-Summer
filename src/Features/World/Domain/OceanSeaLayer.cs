@@ -109,7 +109,9 @@ internal static class OceanSpectrum
         double peakOmega = Gravity * omegaAge / u;
         double gamma = omegaAge < 1.0 ? 1.7 : Clamp(1.7 + 6.0 * Math.Log10(omegaAge), 1.7, 5.0);
         double alpha = 0.076 * JonswapCalibration * Math.Pow(u * u / (fetch * Gravity), 0.22);
-        double stormScale = 1.0 + 0.65 * SeaState.Storminess((float)u);
+        double storminess = SeaState.Storminess((float)u), stormScale = 1.0 + 0.65 * storminess;
+        // The steep faces that make a storm look rough belong to the wind's own shorter waves; the spectrum alone leaves them lost on the swell.
+        double stormChop = stormScale * (1.0 + 0.6 * storminess);
         double sqrtRatio = Math.Sqrt(WaveRatio);
 
         for (int i = 0; i < count; i++)
@@ -130,7 +132,7 @@ internal static class OceanSpectrum
                     m0 += density * omega * logStep;
                 }
             }
-            double amp = m0 > 0.0 && double.IsFinite(m0) ? Math.Sqrt(2.0 * m0) * stormScale : 0.0;
+            double amp = m0 > 0.0 && double.IsFinite(m0) ? Math.Sqrt(2.0 * m0) * (i < SeaState.SwellCount ? stormScale : stormChop) : 0.0;
             amplitudes[i] = double.IsFinite(amp) && amp > 0.0 ? (float)amp : 0f;
         }
 
@@ -147,7 +149,7 @@ internal static class OceanSpectrum
             }
         }
 
-        double energy = 0.0;
+        double energy = 0.0, swell = 0.0;
         for (int i = 0; i < count; i++)
         {
             double a = amplitudes[i];
@@ -157,12 +159,16 @@ internal static class OceanSpectrum
                 amplitudes[i] = 0f;
             }
             energy += 0.5 * a * a;
+            if (i < SeaState.SwellCount) swell += 0.5 * a * a;
         }
-        double hs = 4.0 * Math.Sqrt(energy);
-        if (double.IsFinite(hs) && hs > SeaState.HeightCap)
+        double most = SeaState.HeightCap * SeaState.HeightCap / 16.0;
+        if (double.IsFinite(energy) && energy > most)
         {
-            double scale = SeaState.HeightCap / hs;
-            for (int i = 0; i < count; i++) amplitudes[i] = (float)(amplitudes[i] * scale);
+            // Over the cap the swell gives way before the wind's own waves: scaled all alike, a hurricane's sea came out smoother than a gale's.
+            double chopScale = Math.Pow(most / energy, 0.25), left = most - (energy - swell) * chopScale * chopScale, swellScale;
+            if (left > 0.0 && swell > 0.0) swellScale = Math.Sqrt(left / swell);
+            else swellScale = chopScale = Math.Sqrt(most / energy);
+            for (int i = 0; i < count; i++) amplitudes[i] = (float)(amplitudes[i] * (i < SeaState.SwellCount ? swellScale : chopScale));
         }
     }
 

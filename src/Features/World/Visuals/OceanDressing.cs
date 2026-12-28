@@ -52,14 +52,14 @@ internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEff
         Shader.PropertyToID("_RippleA"), Shader.PropertyToID("_RippleB"), Shader.PropertyToID("_FoamUV"),
         Shader.PropertyToID("_StreakUV"), Shader.PropertyToID("_GustUV"), Shader.PropertyToID("_RippleC"),
     };
-    // Mutually prime scales and irrational angles break periodic diamond tiling across ripple layers.
-    private static readonly float[] Tile = { 9.7f, 29.3f, 47.3f, 139f, 2410f, 97.1f };
+    // Mutually prime scales and irrational angles break periodic diamond tiling across ripple layers; the streaks draw on Ocean.shader's FoamLace, whose tile is 2048 m.
+    private static readonly float[] Tile = { 9.7f, 29.3f, 47.3f, 2048f, 2410f, 97.1f };
     private static readonly float[] Weight = { 0.68f, 0.78f, 1f, 1f, 1f, 0.46f };
     private static readonly float[] Drift = { 0.9f, 1.6f, 1.2f, 3f, -1f, 2.5f };
     private static readonly float[] Turn = { 0f, 1.00f, 0f, 0f, 0f, -0.648f };
     private static readonly bool[] WindAligned = { true, true, false, true, false, true };
     private const int StreakLayer = 3;
-    private const double StreakStretch = 0.08;   // the foam threads' length against their width; Ocean.shader's row
+    private const double StreakStretch = 0.05;   // the foam threads' length against their width; Ocean.shader's row
 
     private WeatherSettings settings;
     private WeatherManager weatherManager;
@@ -105,7 +105,7 @@ internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEff
     private readonly double[] offsetU = new double[6], offsetV = new double[6];
     private readonly Vector3[] up = { Vector3.up };
     private readonly Color[] skyIrradiance = new Color[1];
-    private double anchorX, anchorZ;
+    private double anchorX, anchorZ, sprayLead;   // sprayLead: how far the flying spray has run ahead of the streaks, in their tiles
     private bool anchored, headed, mapSeaOpened, cookieOn;
     private float seaWind = -1f, ambientWind = -1f, stormPeakWind = -1f, maxStormCoreStrength;
     private float baseDeg, swellDeg, nextShips, nextLight, renderTime, probeMips, lastStormIntensity;
@@ -614,6 +614,8 @@ internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEff
             offsetU[t] -= Math.Floor(offsetU[t]);
             offsetV[t] -= Math.Floor(offsetV[t]);
         }
+        sprayLead -= 0.8 * seaWind * dt * StreakStretch / Tile[StreakLayer];
+        sprayLead -= Math.Floor(sprayLead);
     }
 
     private void UpdateFoam(float dt)
@@ -890,7 +892,7 @@ internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEff
         water.SetVector(SeaId, new Vector4(SeaState.Roughness(uploadWind), SeaState.WhitecapSigma(coverage * 0.2f), SeaState.WhitecapSigma(coverage), coverage));
         water.SetVector(Sea2Id, new Vector4(SeaState.Streaks(uploadWind), Mathf.Lerp(0.25f, 1f, uploadStorm), probeMips, ReflectionGain));
         for (int t = 0; t < Tile.Length; t++)
-            water.SetVector(LayerIds[t], new Vector4((float)offsetU[t], (float)offsetV[t], 1f / Tile[t], Weight[t]));
+            water.SetVector(LayerIds[t], new Vector4((float)offsetU[t], (float)offsetV[t], 1f / Tile[t], t == StreakLayer ? (float)sprayLead : Weight[t]));
         MapEntry own = MapCatalog.Loaded();
         Texture picture = own != null ? water.GetTexture(MacroId) : null;
         float shoal = SeaState.ShoalStart(WaveHeight);
