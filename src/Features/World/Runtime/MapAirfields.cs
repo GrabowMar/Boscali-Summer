@@ -173,7 +173,7 @@ internal static class MapAirfields
 
     private static PhysicsMaterial tarmac;
 
-    private static PhysicsMaterial Tarmac(PhysicsMaterial ground)
+    internal static PhysicsMaterial Tarmac(PhysicsMaterial ground)
     {
         if (tarmac != null) return tarmac;
         if (ground == null) return null;

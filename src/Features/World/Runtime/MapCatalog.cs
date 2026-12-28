@@ -180,6 +180,7 @@ internal static class MapCatalog
         {
             Object.Destroy(kitHolder);
             MapTowns.End();   // the kit's clones die with kitHolder: a build that failed before MapBuilder's End must not keep them cached
+            MapFieldCopy.End();
         }
     }
 
@@ -191,7 +192,9 @@ internal static class MapCatalog
             Scene extra = SceneManager.GetSceneByPath(extraPath);
             try
             {
-                Log?.LogInfo("[Maps] Town kit: " + MapTowns.Harvest(extra, entry.Manifest.townKit, holder) + " designs from " + extraPath + " (" +
+                int designs = MapTowns.Harvest(extra, entry.Manifest.townKit, holder);
+                MapFieldCopy.Harvest(extra, entry.Manifest, holder);
+                Log?.LogInfo("[Maps] Town kit: " + designs + " designs from " + extraPath + " (" +
                     clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s).");
             }
             finally
