@@ -199,7 +199,7 @@ internal sealed class UnitControlSettings
             onPrompt: false);
 
         CycleViewKey = s.Key("CycleViewKey", KeyCode.H,
-            "Cycle surface unit camera stations (External / Gunner / Bridge / Flight Deck). Also responds to vanilla Switch View. The unit menu opens on the cockpit radial key (Autopilot > AceRadialKey).",
+            "Cycle surface unit camera stations (External / Cockpit / Gunner / Bridge / Flight Deck). Also responds to vanilla Switch View. The unit menu opens on the cockpit radial key (Autopilot > AceRadialKey).",
             MfdStrings.Options.UnitControlCycleViewKey,
             MfdStrings.Options.UnitControlCycleViewKeyTip,
             onPrompt: false);

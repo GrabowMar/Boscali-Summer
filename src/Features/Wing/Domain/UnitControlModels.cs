@@ -22,6 +22,7 @@ internal enum SurfaceCameraMode : byte
     Optic = 1,
     Bridge = 2,
     Binoculars = 3,
+    Cockpit = 4,
 }
 
 internal enum TurretAiStance : byte
@@ -387,6 +388,7 @@ internal sealed class UnitHudSnapshot
         SurfaceCameraMode.Optic => "GUNNER",
         SurfaceCameraMode.Bridge => isCarrierFlightDeck ? "FLIGHT DECK" : "BRIDGE",
         SurfaceCameraMode.Binoculars => "BINOCULARS",
+        SurfaceCameraMode.Cockpit => "COCKPIT",
         _ => "EXTERNAL",
     };
 }
@@ -458,6 +460,10 @@ internal static class UnitCameraFraming
         float aboveRoot = MathF.Max(height - ride, height * 0.45f);
         return aboveRoot + MathF.Max(0.7f, length * 0.14f);
     }
+
+    /// <summary>A train: its root is its first bogie and the rest of it trails far behind, under the boom of the outside view.</summary>
+    public static bool Trails(SurfaceUnitKind kind, float length, float unitMaxRadius) =>
+        kind == SurfaceUnitKind.GroundVehicle && length > 30f && length > unitMaxRadius * 4f;
 
     /// <summary>
     /// How deep in front of the lens nothing is drawn when a grove stands in the way of the outside view: over half the boom,

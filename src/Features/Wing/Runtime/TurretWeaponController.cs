@@ -246,6 +246,19 @@ internal sealed class TurretWeaponController
         return station != null ? station.WeaponInfo : null;
     }
 
+    public bool IsChosen(Weapon weapon)
+    {
+        Unit unit = weapon != null ? weapon.attachedUnit : null;
+        if (unit == null || !states.TryGetValue(unit.persistentID.Id, out UnitCombatState st) ||
+            st.SelectedGroupIndex < 0 || st.SelectedGroupIndex >= st.Groups.Count) return false;
+        foreach (int number in st.Groups[st.SelectedGroupIndex].StationIndices)
+        {
+            WeaponStation station = FindStation(unit, number);
+            if (station != null && station.Weapons != null && station.Weapons.Contains(weapon)) return true;
+        }
+        return false;
+    }
+
     public Transform GetPreferredOpticMount(uint unitId) =>
         states.TryGetValue(unitId, out UnitCombatState st) ? st.PreferredOpticMount : null;
 
@@ -1148,7 +1161,9 @@ internal sealed class TurretWeaponController
         float forwardClearance = exactMuzzle ? 0.35f : 1.5f;
         float castRadius = exactMuzzle ? 0.15f : 0.25f;
         Vector3 origin = muzzlePos + muzzleDir * forwardClearance;
-        float checkDist = Mathf.Clamp(owner.maxRadius * 2f, 8f, 160f);
+        // An armoured train is far longer than its radius says, and in a curve its own cars stand beside it.
+        float ownSize = Mathf.Max(owner.maxRadius * 2f, owner.definition != null ? owner.definition.length : 0f);
+        float checkDist = Mathf.Clamp(ownSize, 8f, 160f);
 
         // Ignore colliders belonging to this turret's own UnitPart (mantlet/housing/arms/box) so
         // recessed pivots (MW-9 torso, LDC-8 box, Kolos turret house) never false-block their own muzzles,

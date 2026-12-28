@@ -130,8 +130,15 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         // ---- Build -------------------------------------------------------------------------------------------------
 
-        private static AvUnits Units =>
+        // The displays inside a vehicle (UnitCockpitInstruments) say the same things in the same words.
+        internal static AvUnits Units =>
             PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric ? AvUnits.Metric : AvUnits.Imperial;
+
+        internal static float Speed(UnitHudSnapshot s) =>
+            Mathf.Abs(s.SpeedMps) * (Units == AvUnits.Metric ? 3.6f : s.Kind == SurfaceUnitKind.Ship ? 1.94384f : 2.23694f);
+
+        internal static string SpeedUnit(UnitHudSnapshot s) =>
+            Units == AvUnits.Metric ? "KM/H" : s.Kind == SurfaceUnitKind.Ship ? "KT" : "MPH";
 
         private void Build(Transform hostParent, float now)
         {
@@ -253,11 +260,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 return;
             }
 
-            bool metric = Units == AvUnits.Metric, ship = s.Kind == SurfaceUnitKind.Ship;
-            float speed = Mathf.Abs(s.SpeedMps) * (metric ? 3.6f : ship ? 1.94384f : 2.23694f);
-            PaintBox(q, h, left, top, speedTitle, "SPD", speedUnit, metric ? "KM/H" : ship ? "KT" : "MPH", in t);
+            PaintBox(q, h, left, top, speedTitle, "SPD", speedUnit, SpeedUnit(s), in t);
             Write(string.Empty);
-            Add(speed);
+            Add(Speed(s));
             speedTag.At(left, top + 38f, BoxWidth);
             Show(speedTag, t.Hi);
 
@@ -274,7 +279,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             Show(throttleTag, t.Ink);
         }
 
-        private static string DriveWord(UnitHudSnapshot s, out bool caution)
+        internal static string DriveWord(UnitHudSnapshot s, out bool caution)
         {
             caution = true;
             if (s.AutoStopActive) return "EMERGENCY STOP";
@@ -633,7 +638,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             else statusTag.Hide();
         }
 
-        private static string Problem(UnitHudSnapshot s) => s.WeaponSlotCount == 0 ? null : s.BallisticStatus switch
+        internal static string Problem(UnitHudSnapshot s) => s.WeaponSlotCount == 0 ? null : s.BallisticStatus switch
         {
             BallisticStatus.Blocked => "BLOCKED",
             BallisticStatus.OutOfRange => "OUT OF RANGE",

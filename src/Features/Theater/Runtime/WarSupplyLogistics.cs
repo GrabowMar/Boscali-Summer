@@ -399,7 +399,8 @@ internal sealed class WarSupplyLogistics
         for (int i = 0; i < enc.vehicles.Count; i++)
         {
             VehicleDefinition v = enc.vehicles[i];
-            if (v == null || v.unitPrefab == null || v.disabled || WarGroupCatalog.IsExcludedVehicle(v.jsonKey) ||
+            if (v == null || v.unitPrefab == null || v.disabled ||
+                WarGroupCatalog.IsExcludedVehicle(v.jsonKey) || WarGroupCatalog.IsMilitiaVehicle(v.jsonKey) ||
                 !v.unitPrefab.TryGetComponent(out GroundVehicle gv) || gv.UnitCommand == null) continue;
             if (v.vehicleType == VehicleType.TRUCK && (fallbackTruckDef == null || v.value < fallbackTruckDef.value))
                 fallbackTruckDef = v;

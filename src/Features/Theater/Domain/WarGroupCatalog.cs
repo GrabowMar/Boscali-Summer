@@ -72,7 +72,14 @@ internal static class WarGroupCatalog
         "Truck2-TBM-N",
         "HLT-TBM",
         "HLT-TBM-N",
+        "BS_AT86Bulwark", // the armoured train: 85 m of it do not come out of a factory
     };
+
+    /// <summary>
+    /// The militias' own vehicles, for the mission editor and ARES: no army builds or fields them, but a group takes in one that a
+    /// mission gave to its side.
+    /// </summary>
+    public static readonly string[] MilitiaVehicleKeys = { "BS_TK79Sirocco", "BS_BV72Jackal", "BS_KR375Barge" };
 
     public static readonly string[] BdfCommandTruckKeys = { "HLT-FC", "HLT-L", "LCV45" };
     public static readonly string[] PalaCommandTruckKeys = { "Truck2-FC", "Truck2-L", "Truck2-MRAP" };
@@ -248,13 +255,16 @@ internal static class WarGroupCatalog
         return false;
     }
 
+    public static bool IsMilitiaVehicle(string jsonKey) =>
+        Array.Exists(MilitiaVehicleKeys, key => string.Equals(key, jsonKey, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// Returns true if <paramref name="jsonKey"/> belongs to the requested faction chassis family or is a shared light/UGV chassis.
-    /// Prevents factories from cross-producing enemy chassis families.
+    /// Prevents factories from cross-producing enemy chassis families, and from building the militias' vehicles.
     /// </summary>
     public static bool BelongsToFactionFamily(byte side, string jsonKey, bool? isPrimevaOverride = null)
     {
-        if (string.IsNullOrWhiteSpace(jsonKey)) return false;
+        if (string.IsNullOrWhiteSpace(jsonKey) || IsMilitiaVehicle(jsonKey)) return false;
         bool primeva = isPrimevaOverride ?? IsPrimevaSide(side);
 
         bool bdfExclusive =

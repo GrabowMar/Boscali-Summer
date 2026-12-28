@@ -1,9 +1,10 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
-// QP-4 Karakurt agile 4-leg mountain/ruins spider combat robot procedural IK and diagonal tetrapod/trot gait.
-// Frame: Unity vehicle frame (+X right, +Y up, +Z forward, origin at the pelvis rest centre (0, 1.40, 0) above ground).
+// QP-4 Karakurt: the rig of its four legs, their analytic IK and the gait that moves them.
+// Frame of the rig: Unity vehicle frame (+X right, +Y up, +Z forward, origin at the pelvis rest centre (0, 1.40, 0) above ground).
 // BSMP v2 bakes the rest pose into mesh vertices so coxa, femur, tibia and foot all sit at Quaternion.identity at rest:
 //   - coxa_<L> rotates around Vector3.up by +Yaw (left-handed: +Yaw turns u0 toward w0 = (+u0.z, 0, -u0.x));
 //   - femur_<L> rotates around pitchAxis = Cross(u0, up) = (-u0.z, 0, u0.x) by +Femur (+deg raises knee toward +Y);
@@ -46,8 +47,6 @@ internal static class Qp4Rig
 
     public static readonly float CosAz = (float)Math.Cos(RestAzDeg * (Math.PI / 180.0));
     public static readonly float SinAz = (float)Math.Sin(RestAzDeg * (Math.PI / 180.0));
-    public static readonly float KneeReachMin = ComputeKneeReach(KneeRestRel + KneeMin);
-    public static readonly float KneeReachMax = ComputeKneeReach(KneeRestRel + KneeMax);
 
     public static float SideSign(Qp4LegId id) => ((int)id & 1) == 0 ? -1f : 1f;
     public static float ForeSign(Qp4LegId id) => (int)id < 2 ? 1f : -1f;
@@ -82,22 +81,17 @@ internal static class Qp4Rig
         fy = AnkleY;
         fz = hz + RestReach * uz;
     }
-
-    private static float ComputeKneeReach(float kneeRelDeg)
-    {
-        double interiorRad = (180.0 + kneeRelDeg) * (Math.PI / 180.0);
-        double d2 = (double)Femur * Femur + (double)Tibia * Tibia - 2.0 * Femur * Tibia * Math.Cos(interiorRad);
-        return (float)Math.Sqrt(Math.Max(d2, 1e-6));
-    }
 }
+
 
 internal readonly struct Qp4Leg
 {
     public readonly float Yaw;                // coxa local yaw around Vector3.up (deg)
     public readonly float Femur;              // femur local pitch around pitchAxis from rest (deg)
     public readonly float Knee;               // tibia local pitch around pitchAxis from rest (deg)
-    public readonly float FootPitch, FootYaw; // anchor grouser-spade pitch (nose up) and heading (right) in vehicle frame
+    public readonly float FootPitch, FootYaw; // claw pitch (nose up) and heading (right of the hull's), before it leans on the ground
     public readonly float X, Y, Z;            // foot ankle target in vehicle frame
+    public readonly Vec3 Ground;              // what the claw leans on: up from the ground there, in the world
     public readonly bool Planted;
     public readonly bool Reached;
 
@@ -107,7 +101,7 @@ internal readonly struct Qp4Leg
         Knee >= Qp4Rig.KneeMin && Knee <= Qp4Rig.KneeMax;
 
     public Qp4Leg(float yaw, float femur, float knee, float footPitch, float footYaw,
-        float x, float y, float z, bool planted, bool reached)
+        float x, float y, float z, bool planted, bool reached, Vec3 ground = default)
     {
         Yaw = yaw;
         Femur = femur;
@@ -119,6 +113,7 @@ internal readonly struct Qp4Leg
         Z = z;
         Planted = planted;
         Reached = reached;
+        Ground = ground;
     }
 }
 
@@ -157,88 +152,146 @@ internal readonly struct Qp4Pose
     };
 }
 
-// Zero-allocation 4-leg spider gait & analytic 3-DOF IK solver.
-// Diagonal pair A = {FL, RR} (phase 0.0), pair B = {FR, RL} (phase 0.5).
+// The hull in the world: the unit's root, which is the middle of the pelvis at rest, and its axes.
+internal readonly struct Qp4Body
+{
+    public readonly Vec3 At, Right, Up, Ahead;
+
+    public Qp4Body(Vec3 at, Vec3 right, Vec3 up, Vec3 ahead)
+    {
+        At = at;
+        Right = right;
+        Up = up;
+        Ahead = ahead;
+    }
+
+    public float Heading => (float)Math.Atan2(Ahead.X, Ahead.Z); // radians, clockwise from above
+
+    public Vec3 Point(Vec3 local) => At + Right * local.X + Up * local.Y + Ahead * local.Z;
+
+    public Vec3 Local(Vec3 point)
+    {
+        Vec3 d = point - At;
+        return new Vec3(Vec3.Dot(d, Right), Vec3.Dot(d, Up), Vec3.Dot(d, Ahead));
+    }
+
+    public Qp4Body Moved(Vec3 by) => new Qp4Body(At + by, Right, Up, Ahead);
+}
+
+// The ground over or under a place in the world; false where there is none within reach of a leg.
+internal delegate bool Qp4Ground(Vec3 place, out Vec3 point, out Vec3 normal);
+
+// One rule in place of a list of gaits: a foot on the ground does not move, and a foot in the air flies to where the hull will
+// need it. That place follows from the speed of the hull at that leg, turning included, so walking, reverse, side steps, pivots
+// and curves are one piece of code. Walk, trot and sprint differ in rhythm only and blend with speed. Feet are kept in the
+// world, on the ground they were put on: neither slopes, rubble nor a hull that is pushed about can drag them.
 internal sealed class Qp4Spider
 {
-    private struct Foot
+    private sealed class Foot
     {
-        public float X, Z, Yaw;
-        public float FromX, FromZ, FromYaw;
-        public float U, Span;
+        public readonly Qp4LegId Id;
+        public readonly Vec3 Home, Hip;           // in the hull: where it stands at rest, its coxa's axis
+        public readonly Patch Under = new Patch();
+        public Vec3 At, Normal = Vec3.Up;         // in the world: the ankle, and the ground the claw leans on
+        public Vec3 From, To, ToNormal = Vec3.Up; // of a step; From is in the hull while it is off the ground
+        public float Heading, FromHeading, ToHeading, Pitch; // radians; toes down in degrees
+        public float Through, Seconds, Lift, Clear, Offset;
         public bool Swinging;
-        public bool HoldUntilStance;
+
+        public Foot(Qp4LegId id)
+        {
+            Id = id;
+            Qp4Rig.GetRestFoot(id, out float x, out float y, out float z);
+            Home = new Vec3(x, y, z);
+            Qp4Rig.GetLegFrame(id, out x, out y, out z, out _, out _, out _, out _);
+            Hip = new Vec3(x, y, z);
+        }
+    }
+
+    // The ground as last asked for. A place a hand's breadth further on lies on the slope found there, so that a foot in the air
+    // costs a ray or two a step and not one a tick.
+    private sealed class Patch
+    {
+        private const float ReuseM = 0.12f, ReuseUpM = 0.5f;
+
+        private Vec3 asked, point, normal;
+        private bool known, found;
+
+        public void Forget() => known = false;
+
+        public bool At(Qp4Ground ground, Vec3 place, out float height, out Vec3 slope)
+        {
+            Vec3 on = place - asked;
+            if (!known || on.X * on.X + on.Z * on.Z > ReuseM * ReuseM || Math.Abs(on.Y) > ReuseUpM)
+            {
+                asked = place;
+                known = true;
+                found = ground(place, out point, out normal) && normal.Y > 0.2f;
+            }
+            slope = found ? normal : Vec3.Up;
+            height = found ? point.Y - ((place.X - point.X) * normal.X + (place.Z - point.Z) * normal.Z) / normal.Y : 0f;
+            return found;
+        }
+    }
+
+    // Critically damped, and solved exactly: the same at 20 and at 200 frames a second.
+    private struct Damped
+    {
+        public float X;
+        private float v;
+
+        public void Follow(float target, float omega, float dt)
+        {
+            float d = X - target, e = (float)Math.Exp(-omega * dt), c = v + omega * d;
+            X = target + (d + c * dt) * e;
+            v = (v - omega * c * dt) * e;
+        }
     }
 
     private const float Rad = (float)(Math.PI / 180.0);
     private const float Deg = (float)(180.0 / Math.PI);
     private const float TwoPi = (float)(2.0 * Math.PI);
 
-    private const float PaceLag = 0.10f, AccelLag = 0.18f, TiltLag = 0.20f;
-    private const float StartPace = 0.12f, RestPace = 0.045f, StillPace = 2.0f;
-    private const float SettleRate = 1.15f, MaxRate = 8.5f;
-    private const float MaxStanceTravel = 1.42f; // m per stance window so 76 km/h sprint cadence resolves dynamic trot suspension
-    private const float StanceTurn = 34f;        // deg hull yaw per stance window during spot turns
-    private const float HomeSlack = 0.10f, HomeTurnSlack = 5f;
+    private const float TickS = 1f / 120f, LongestS = 0.25f;
+    private const float TopSpeed = 21f, TrotSpeed = 3.2f, FullStepSpeed = 3.6f; // m/s: flat out; the walk has become a trot
+    private const float StartSpeed = 0.14f, StopSpeed = 0.063f; // m/s at the fastest foot
+    private const float WalkDuty = 0.76f, TrotDuty = 0.62f, SprintDuty = 0.24f, LeastDuty = 0.16f; // share of a cycle on the ground
+    private const float WalkCadence = 0.75f, TopCadence = 4.8f; // cycles a second; above that the contact gets shorter, not the legs faster
+    private const float ExcursionM = 0.55f;                     // how far before and behind its home a foot stands
+    private const float ForeStretchM = 0.16f, HindStretchM = 0.06f;
+    private const float MostReachM = 3.05f;                     // coxa axis to ankle: a foot left further behind steps at once
+    private const float LiftWalkM = 0.22f, LiftSprintM = 0.34f, ToeDeg = 5f;
+    private const float StrayM = 0.10f;                         // standing still, a foot further from its home is put right
+    private const float HighestM = 0.85f, LowestM = 1.10f;      // over and under the hull's own plane that a leg can still stand
+    private const float AloftM = 0.45f, LandedM = 0.15f;        // the hull above its ride height: it has left the ground, it is back
+    private const float MostLeanCos = 0.9781f, MostLeanSin = 0.2079f; // 12 degrees
+    private const float FallSpeed = 3f, SteadyS = 0.6f;         // m/s; how long without falling or rising before it stands
+    private const float JumpM = 4f;                             // a step that no speed explains: it was put somewhere else, or the world moved
+    private const float IdleS = 3.4f;                           // a breath
+    private const float MostPitchDeg = 4.2f, MostRollDeg = 3.4f; // the weapon sled stays level: more would lift it off the carapace
 
-    // Polar workspace guardrails around each coxa yaw axis (leaving margin inside +-24 deg yaw & femur/knee limits).
-    private const float StanceYawTan = 0.3739f;  // tan(20.5 deg)
-    private const float OverYawTan = 0.4081f;    // tan(22.2 deg)
-    private const float LandYawTan = 0.3249f;    // tan(18.0 deg)
-    private const float StanceDuMin = 1.54f, StanceDuMax = 2.88f;
-    private const float OverDuMin = 1.46f, OverDuMax = 2.95f;
-    private const float LandDuMin = 1.64f, LandDuMax = 2.80f;
-    private const float LandRhoMax = 2.86f;
-    private const float MaxFootTurn = 32f;
-    private const float WaistBobMax = 0.032f;
+    private readonly Qp4Ground ground;
+    private readonly Foot fl = new Foot(Qp4LegId.FL), fr = new Foot(Qp4LegId.FR), rl = new Foot(Qp4LegId.RL), rr = new Foot(Qp4LegId.RR);
+    private readonly Foot[] feet;
+    private readonly Patch below = new Patch();
+    private float phase, pace, duty = WalkDuty, cadence = WalkCadence, steady, idleClock;
+    private bool seen, moving, aloft;
+    private Vec3 lastAt, lagging;                               // the hull a step ago; its speed a moment ago, for the lean
+    private Damped bob, swayX, swayZ, leanPitch, leanRoll;
 
-    // Speed-dependent duty factor: 0.72 slow creep -> 0.56 walk/trot -> 0.39 fast 76 km/h (21.11 m/s) sprint.
-    private static readonly float[] Duty =
+    public Qp4Spider(Qp4Ground ground)
     {
-        0f, 0.72f, 1.5f, 0.70f, 4f, 0.63f, 7f, 0.56f, 11f, 0.49f, 16f, 0.43f, 21.2f, 0.39f
-    };
-
-    private static readonly float[] StepHeight =
-    {
-        0f, 0.11f, 2f, 0.17f, 5f, 0.24f, 10f, 0.32f, 16f, 0.38f, 21.2f, 0.42f
-    };
-
-    private static readonly float[] Bob =
-    {
-        0f, 0f, 1.5f, 0.016f, 5f, 0.028f, 10f, 0.036f, 21.2f, 0.042f
-    };
-
-    private static readonly float[] PairRoll =
-    {
-        0f, 0f, 2f, 0.9f, 7f, 1.1f, 21.2f, 0.8f
-    };
-
-    private static readonly float[] RunPitch =
-    {
-        0f, 0f, 4f, 0.4f, 10f, 1.2f, 21.2f, 2.0f
-    };
-
-    private Foot fl, fr, rl, rr;
-    private float phase, pace, accel, lastSpeed, lastStrafe;
-    private float bodyPitch, bodyRoll, idleClock;
-    private bool stepping;
-
-    public Qp4Spider() => Reset();
+        this.ground = ground;
+        feet = new[] { fl, fr, rl, rr };
+    }
 
     public float Phase => phase;
     public float Pace => pace;
-    public bool Stepping => stepping;
+    public bool Aloft => aloft;
+    public bool Stepping => moving || Standing() < feet.Length;
 
-    public void Reset()
-    {
-        fl = Home(Qp4LegId.FL);
-        fr = Home(Qp4LegId.FR);
-        rl = Home(Qp4LegId.RL);
-        rr = Home(Qp4LegId.RR);
-        pace = accel = lastSpeed = lastStrafe = 0f;
-        bodyPitch = bodyRoll = 0f;
-        stepping = false;
-    }
+    // From the next step on all four stand where the hull then has them.
+    public void Reset() => seen = false;
 
     // Analytic 3-DOF leg IK for a foot ankle target (fx, fy, fz) in the vehicle frame given the posed pelvis.
     public static Qp4Leg SolveLeg(Qp4LegId id, float fx, float fy, float fz,
@@ -281,362 +334,349 @@ internal sealed class Qp4Spider
         return new Qp4Leg(psiDeg, femurDelta, kneeDelta, footPitch, footYaw, fx, fy, fz, planted, reached);
     }
 
-    public Qp4Pose Step(float dt, float speed, float yawRate, float movedX = 0f, float movedZ = 0f, float turned = 0f,
-        float strafeSpeed = 0f)
+    // The hull as it stands now, its speed in the world and how fast it turns (radians a second, clockwise from above).
+    public Qp4Pose Step(float dt, in Qp4Body body, Vec3 velocity, float yawRate)
     {
-        if (!(dt > 0f)) dt = 1f / 60f;
-        bool jumped = movedX * movedX + movedZ * movedZ > 4f || Math.Abs(turned) > 45f;
-        float lateral = Math.Abs(strafeSpeed) > 1e-4f ? strafeSpeed
-            : (!jumped && dt > 1e-4f ? Clamp(movedX / dt, -15f, 15f) : lastStrafe);
-        lastStrafe += (lateral - lastStrafe) * Math.Min(dt / PaceLag, 1f);
+        dt = Clamp(dt, 1e-4f, LongestS);
+        if (!seen) Plant(body, velocity);
+        Vec3 leap = body.At - (lastAt + velocity * dt);
+        if (leap.Length > JumpM + velocity.Length * dt) Carry(leap);
+        lastAt = body.At;
 
-        const float cornerRadius = 3.252f; // sqrt(2.3505^2 + 2.2474^2), ankle distance from vehicle root
-        float linearSpeed = (float)Math.Sqrt(speed * speed + lastStrafe * lastStrafe);
-        float footSpeed = linearSpeed + Math.Abs(yawRate) * Rad * cornerRadius;
-
-        if (jumped)
+        bool wasAloft = aloft;
+        aloft = LeftGround(dt, body, velocity);
+        if (wasAloft && !aloft) Land();
+        int ticks = Math.Max(1, (int)Math.Ceiling(dt / TickS - 1e-3f));
+        float h = dt / ticks;
+        for (int i = ticks - 1; i >= 0; i--)
         {
-            float savedPitch = bodyPitch, savedRoll = bodyRoll;
-            bool wasStepping = stepping;
-            Reset();
-            pace = footSpeed;
-            lastSpeed = speed;
-            lastStrafe = lateral;
-            bodyPitch = savedPitch;
-            bodyRoll = savedRoll;
-            stepping = wasStepping && footSpeed > StartPace;
+            Qp4Body then = body.Moved(velocity * (-h * i)); // where it was at that part of the frame
+            if (aloft) Fly(h, then, velocity);
+            else Walk(h, then, velocity, yawRate);
         }
-        else
+        return Pose(dt, body, velocity, yawRate);
+    }
+
+    private void Walk(float dt, in Qp4Body body, Vec3 velocity, float yawRate)
+    {
+        float now = 0f; // the fastest corner sets the pace
+        foreach (Foot foot in feet) now = Math.Max(now, SpeedAt(foot, body, velocity, yawRate).Length);
+        pace += (now - pace) * (1f - (float)Math.Exp(-9f * dt));
+        bool go = now > (moving ? StopSpeed : StartSpeed);
+        SetRhythm(Math.Max(pace, now * 0.6f));
+        if (go && !moving) StartOff(body, velocity, yawRate);
+        moving = go;
+
+        if (moving) phase = Frac(phase + dt * cadence);
+        float lift = LiftWalkM + (LiftSprintM - LiftWalkM) * Smooth(pace / TopSpeed);
+        foreach (Foot foot in feet)
         {
-            Carry(ref fl, movedX, movedZ, turned);
-            Carry(ref fr, movedX, movedZ, turned);
-            Carry(ref rl, movedX, movedZ, turned);
-            Carry(ref rr, movedX, movedZ, turned);
-        }
-
-        pace += (footSpeed - pace) * Math.Min(dt / PaceLag, 1f);
-        accel += (Clamp((speed - lastSpeed) / dt, -12f, 12f) - accel) * Math.Min(dt / AccelLag, 1f);
-        lastSpeed = speed;
-        idleClock += dt;
-
-        float duty = Curve(Duty, pace);
-        float baseCadence = 0.55f + 0.32f * (float)Math.Sqrt(pace);
-        float travelCadence = footSpeed * duty / MaxStanceTravel;
-        float turnCadence = Math.Abs(yawRate) * duty / StanceTurn;
-        float cadence = Math.Max(baseCadence, Math.Max(travelCadence, turnCadence));
-
-        if (!stepping && (pace > StartPace || !AllAtHome()))
-            Start(duty, speed, lastStrafe, yawRate);
-
-        if (stepping)
-        {
-            float rate = cadence;
-            if (pace < StartPace) rate = Math.Max(rate, SettleRate);
-            float pA = phase, pB = Frac(phase + 0.5f);
-            float urg = Math.Max(
-                Math.Max(Urgency(fl, Qp4LegId.FL, pA, duty, speed, lastStrafe, yawRate),
-                         Urgency(rr, Qp4LegId.RR, pA, duty, speed, lastStrafe, yawRate)),
-                Math.Max(Urgency(fr, Qp4LegId.FR, pB, duty, speed, lastStrafe, yawRate),
-                         Urgency(rl, Qp4LegId.RL, pB, duty, speed, lastStrafe, yawRate)));
-            rate = Math.Max(rate, Math.Min(urg, MaxRate));
-
-            float cycles = rate * dt;
-            phase = Frac(phase + cycles);
-            pA = phase;
-            pB = Frac(phase + 0.5f);
-
-            MovePair(ref fl, Qp4LegId.FL, ref rr, Qp4LegId.RR, pA, duty, cadence, cycles, speed, lastStrafe, yawRate);
-            MovePair(ref fr, Qp4LegId.FR, ref rl, Qp4LegId.RL, pB, duty, cadence, cycles, speed, lastStrafe, yawRate);
-
-            if (!fl.Swinging && !fr.Swinging && !rl.Swinging && !rr.Swinging && pace < RestPace && AllAtHome())
-                stepping = false;
-        }
-
-        // Subtle 3-axis arachnid breathing & crouch sway when stationary, fading out as the spider moves.
-        float idle = 1f - Clamp(pace / StillPace, 0f, 1f);
-        float w = idleClock * TwoPi / 3.4f;
-        float idleX = idle * 0.014f * (float)Math.Sin(w);
-        float idleY = idle * (-0.010f + 0.016f * (float)Math.Sin(w * 1.25f + 1.1f));
-        float idleZ = idle * 0.012f * (float)Math.Sin(2f * w + 0.4f);
-        float idlePitch = idle * 0.45f * (float)Math.Sin(w * 1.25f + 0.5f);
-        float idleYaw = idle * 0.65f * (float)Math.Sin(w + 1.9f);
-        float idleRoll = idle * 0.40f * (float)Math.Sin(w + 0.2f);
-
-        // Two bobs per gait cycle (highest at each diagonal tetrapod's mid-stance, dipping at pair handoff).
-        float mid = (phase - duty * 0.5f) * TwoPi;
-        float bob = (stepping ? Curve(Bob, pace) * (float)Math.Cos(2f * mid) : 0f);
-        float dir = Clamp(speed * 0.5f, -1f, 1f);
-        float targetPitch = Clamp(Curve(RunPitch, pace) * dir - 0.32f * accel, -4.2f, 4.2f);
-        float lateralAccel = speed * (yawRate * Rad);
-        float targetRoll = Clamp(0.18f * lateralAccel + 0.025f * yawRate, -3.4f, 3.4f);
-
-        bodyPitch += (targetPitch - bodyPitch) * Math.Min(dt / TiltLag, 1f);
-        bodyRoll += (targetRoll - bodyRoll) * Math.Min(dt / TiltLag, 1f);
-
-        float pairTilt = stepping ? Curve(PairRoll, pace) * (float)Math.Cos(mid) : 0f;
-        float pitch = bodyPitch + idlePitch;
-        float yaw = idleYaw;
-        float roll = bodyRoll + pairTilt + idleRoll;
-
-        // Pivot the carapace around its dorsal weapon-sled slew ring (0, WaistUp, 0) so the sled stays flush.
-        Rotate(0f, Qp4Rig.WaistUp, 0f, pitch, yaw, roll, out float wx, out float wy, out float wz);
-        float waistX = idleX;
-        float waistY = Clamp(bob, -WaistBobMax, WaistBobMax) + idleY;
-        float waistZ = idleZ;
-        float px = waistX - wx;
-        float py = bob + idleY + Qp4Rig.WaistUp - wy;
-        float pz = waistZ - wz;
-
-        float swingHeight = Curve(StepHeight, pace);
-        Qp4Leg legFl = SolveFoot(fl, Qp4LegId.FL, px, py, pz, pitch, yaw, roll, swingHeight);
-        Qp4Leg legFr = SolveFoot(fr, Qp4LegId.FR, px, py, pz, pitch, yaw, roll, swingHeight);
-        Qp4Leg legRl = SolveFoot(rl, Qp4LegId.RL, px, py, pz, pitch, yaw, roll, swingHeight);
-        Qp4Leg legRr = SolveFoot(rr, Qp4LegId.RR, px, py, pz, pitch, yaw, roll, swingHeight);
-
-        return new Qp4Pose(px, py, pz, pitch, yaw, roll, waistX, waistY, waistZ, legFl, legFr, legRl, legRr);
-    }
-
-    private static Foot Home(Qp4LegId id)
-    {
-        Qp4Rig.GetRestFoot(id, out float fx, out _, out float fz);
-        return new Foot { X = fx, Z = fz };
-    }
-
-    private bool AllAtHome() =>
-        AtHome(fl, Qp4LegId.FL) && AtHome(fr, Qp4LegId.FR) && AtHome(rl, Qp4LegId.RL) && AtHome(rr, Qp4LegId.RR);
-
-    private static bool AtHome(in Foot f, Qp4LegId id)
-    {
-        if (f.Swinging) return false;
-        Qp4Rig.GetRestFoot(id, out float hx, out _, out float hz);
-        return Math.Abs(f.X - hx) < HomeSlack && Math.Abs(f.Z - hz) < HomeSlack && Math.Abs(f.Yaw) < HomeTurnSlack;
-    }
-
-    private static void Carry(ref Foot f, float movedX, float movedZ, float turned)
-    {
-        if (f.Swinging) return;
-        float x = f.X - movedX, z = f.Z - movedZ;
-        float c = (float)Math.Cos(turned * Rad), s = (float)Math.Sin(turned * Rad);
-        f.X = x * c - z * s;
-        f.Z = x * s + z * c;
-        f.Yaw -= turned;
-    }
-
-    private void Start(float duty, float speed, float strafe, float yawRate)
-    {
-        // Pick the diagonal pair ({FL, RR} vs {FR, RL}) whose feet are closer to trailing / farther from home.
-        float scoreA = TrailScore(fl, Qp4LegId.FL, speed, strafe, yawRate) + TrailScore(rr, Qp4LegId.RR, speed, strafe, yawRate);
-        float scoreB = TrailScore(fr, Qp4LegId.FR, speed, strafe, yawRate) + TrailScore(rl, Qp4LegId.RL, speed, strafe, yawRate);
-        bool liftB = scoreB > scoreA;
-        phase = Frac(liftB ? duty + 0.5f : duty);
-        if (liftB)
-        {
-            if (!AtHome(fr, Qp4LegId.FR) || pace > StartPace) Lift(ref fr, duty);
-            if (!AtHome(rl, Qp4LegId.RL) || pace > StartPace) Lift(ref rl, duty);
-        }
-        else
-        {
-            if (!AtHome(fl, Qp4LegId.FL) || pace > StartPace) Lift(ref fl, duty);
-            if (!AtHome(rr, Qp4LegId.RR) || pace > StartPace) Lift(ref rr, duty);
-        }
-        stepping = true;
-    }
-
-    private static float TrailScore(in Foot f, Qp4LegId id, float speed, float strafe, float yawRate)
-    {
-        Qp4Rig.GetRestFoot(id, out float hx, out _, out float hz);
-        float dx = f.X - hx, dz = f.Z - hz;
-        float omega = yawRate * Rad;
-        float vx = -strafe - omega * f.Z, vz = omega * f.X - speed;
-        return Math.Abs(dx) + Math.Abs(dz) + 0.25f * (dx * vx + dz * vz);
-    }
-
-    private static void Lift(ref Foot f, float duty)
-    {
-        f.Swinging = true;
-        f.HoldUntilStance = false;
-        f.U = 0f;
-        f.Span = Math.Max(1f - duty, 0.24f);
-        f.FromX = f.X;
-        f.FromZ = f.Z;
-        f.FromYaw = f.Yaw;
-    }
-
-    // Closed-form time-to-boundary in the leg's polar yaw-cone and radial reach sector.
-    private static float Urgency(in Foot f, Qp4LegId id, float p, float duty, float speed, float strafe, float yawRate)
-    {
-        if (f.Swinging || p >= duty) return 0f;
-        Qp4Rig.GetLegFrame(id, out float hx, out _, out float hz, out float ux, out float uz, out float wx, out float wz);
-        float dx = f.X - hx, dz = f.Z - hz;
-        float du = dx * ux + dz * uz;
-        float dw = dx * wx + dz * wz;
-
-        float omega = yawRate * Rad;
-        float vx = -strafe - omega * f.Z;
-        float vz = omega * f.X - speed;
-        float vu = vx * ux + vz * uz;
-        float vw = vx * wx + vz * wz;
-
-        float t = 10f;
-        t = Math.Min(t, TimeToEdge(du, vu, StanceDuMin, StanceDuMax));
-        float ratePos = vw - StanceYawTan * vu;
-        if (ratePos > 1e-3f) t = Math.Min(t, Math.Max(StanceYawTan * du - dw, 0f) / ratePos);
-        float rateNeg = -vw - StanceYawTan * vu;
-        if (rateNeg > 1e-3f) t = Math.Min(t, Math.Max(StanceYawTan * du + dw, 0f) / rateNeg);
-        t = Math.Min(t, TimeToEdge(f.Yaw, -yawRate, -MaxFootTurn, MaxFootTurn));
-        return (duty - p) / Math.Max(t, 0.015f);
-    }
-
-    private static float TimeToEdge(float at, float velocity, float min, float max) =>
-        velocity > 1e-3f ? Math.Max(max - at, 0f) / velocity : velocity < -1e-3f ? Math.Max(at - min, 0f) / -velocity : 10f;
-
-    private static bool Overreached(in Foot f, Qp4LegId id)
-    {
-        Qp4Rig.GetLegFrame(id, out float hx, out _, out float hz, out float ux, out float uz, out float wx, out float wz);
-        float dx = f.X - hx, dz = f.Z - hz;
-        float du = dx * ux + dz * uz;
-        float dw = dx * wx + dz * wz;
-        return du < OverDuMin || du > OverDuMax || Math.Abs(dw) > OverYawTan * Math.Max(du, 0.1f) || Math.Abs(f.Yaw) > MaxFootTurn + 3f;
-    }
-
-    private void MovePair(ref Foot a, Qp4LegId idA, ref Foot b, Qp4LegId idB, float p, float duty, float cadence,
-        float cycles, float speed, float strafe, float yawRate)
-    {
-        if (p < duty)
-        {
-            a.HoldUntilStance = false;
-            b.HoldUntilStance = false;
-        }
-
-        bool scheduledA = false, scheduledB = false;
-        if (pace < StartPace)
-        {
-            if (!a.Swinging && ((p >= duty && !a.HoldUntilStance && !AtHome(a, idA)) || Overreached(a, idA)))
+            if (foot.Swinging)
             {
-                bool over = Overreached(a, idA);
-                Lift(ref a, duty);
-                scheduledA = !over && p >= duty;
+                Swing(foot, dt, body, velocity, yawRate);
+                continue;
             }
-            if (!b.Swinging && ((p >= duty && !b.HoldUntilStance && !AtHome(b, idB)) || Overreached(b, idB)))
-            {
-                bool over = Overreached(b, idB);
-                Lift(ref b, duty);
-                scheduledB = !over && p >= duty;
-            }
+            float at = Frac(phase + foot.Offset);
+            bool due = moving && at >= duty && at < duty + (1f - duty) * 0.5f;
+            bool left = (foot.At - body.Point(foot.Hip)).Length > MostReachM && Standing() > (pace > TrotSpeed ? 0 : 2);
+            if (due || left) LiftOff(foot, (1f - duty) / cadence, lift, body, velocity, yawRate);
         }
-        else if (!a.Swinging || !b.Swinging)
-        {
-            bool due = p >= duty && !a.HoldUntilStance && !b.HoldUntilStance;
-            bool over = (!a.Swinging && Overreached(a, idA)) || (!b.Swinging && Overreached(b, idB));
-            if (due || over)
-            {
-                if (!a.Swinging) { Lift(ref a, duty); scheduledA = due && !over; }
-                if (!b.Swinging) { Lift(ref b, duty); scheduledB = due && !over; }
-            }
-        }
-
-        if (a.Swinging) AdvanceSwing(ref a, idA, p, duty, cadence, cycles, scheduledA, speed, strafe, yawRate);
-        if (b.Swinging) AdvanceSwing(ref b, idB, p, duty, cadence, cycles, scheduledB, speed, strafe, yawRate);
+        if (!moving) Settle(body);
     }
 
-    private static void AdvanceSwing(ref Foot f, Qp4LegId id, float p, float duty, float cadence, float cycles,
-        bool scheduledLift, float speed, float strafe, float yawRate)
+    // Duty, cadence and the order of the legs are smooth functions of the pace, so that there is no change of gear to see.
+    // At a walk hind, fore, hind, fore follow a quarter apart; the fore legs then drift by a quarter into diagonal pairs.
+    private void SetRhythm(float speed)
     {
-        TargetLanding(id, duty, cadence, speed, strafe, yawRate, out float toX, out float toZ, out float toYaw);
-        float stepCycles = scheduledLift ? Math.Min(Math.Max(p - duty, 0f), cycles) : cycles;
-        f.U += stepCycles / f.Span;
-        if (f.U >= 1f)
+        float trot = Smooth(speed / TrotSpeed), fast = Clamp((speed - TrotSpeed) / (TopSpeed - TrotSpeed), 0f, 1f);
+        duty = WalkDuty + (TrotDuty - WalkDuty) * trot + (SprintDuty - TrotDuty) * (float)Math.Sqrt(fast);
+        // While a foot stands the hull passes over it: that way is speed * duty / cadence. Short steps first, then full ones.
+        float travel = 2f * ExcursionM * (0.45f + 0.55f * Smooth(speed / FullStepSpeed));
+        cadence = speed * duty / travel;
+        if (cadence > TopCadence)
         {
-            f.X = toX;
-            f.Z = toZ;
-            f.Yaw = toYaw;
-            f.Swinging = false;
-            f.HoldUntilStance = p >= duty;
+            cadence = TopCadence;
+            duty = Math.Max(LeastDuty, travel * TopCadence / speed);
+        }
+        cadence = Math.Max(cadence, WalkCadence);
+        rl.Offset = 0f;
+        rr.Offset = 0.5f;
+        fl.Offset = 0.25f + 0.25f * trot;
+        fr.Offset = 0.75f + 0.25f * trot;
+    }
+
+    // The first to lift is the leg that is worst placed for this move.
+    private void StartOff(in Qp4Body body, Vec3 velocity, float yawRate)
+    {
+        Foot first = fl;
+        float worst = float.NegativeInfinity;
+        foreach (Foot foot in feet)
+        {
+            float behind = -Vec3.Dot((foot.At - body.Point(foot.Home)).Horizontal, SpeedAt(foot, body, velocity, yawRate).Normalized);
+            if (behind <= worst + 1e-3f) continue;
+            worst = behind;
+            first = foot;
+        }
+        phase = Frac(duty - first.Offset);
+    }
+
+    // Standing still, stray feet are put right, one diagonal pair at a time.
+    private void Settle(in Qp4Body body)
+    {
+        if (Standing() < feet.Length) return;
+        Foot worst = null;
+        float most = StrayM;
+        foreach (Foot foot in feet)
+        {
+            float off = (foot.At - body.Point(foot.Home)).Horizontal.Length;
+            if (off <= most) continue;
+            most = off;
+            worst = foot;
+        }
+        if (worst == null) return;
+        LiftOff(worst, 0.42f, LiftWalkM * 0.7f, body, Vec3.Zero, 0f);
+        Foot mate = feet[3 - (int)worst.Id];
+        if ((mate.At - body.Point(mate.Home)).Horizontal.Length > StrayM * 0.6f)
+            LiftOff(mate, 0.46f, LiftWalkM * 0.6f, body, Vec3.Zero, 0f);
+    }
+
+    private void LiftOff(Foot foot, float seconds, float lift, in Qp4Body body, Vec3 velocity, float yawRate)
+    {
+        foot.Swinging = true;
+        foot.Through = 0f;
+        foot.From = foot.At;
+        foot.FromHeading = foot.Heading;
+        foot.Seconds = Math.Max(seconds, 0.08f);
+        foot.Lift = lift;
+        foot.Under.Forget();
+        Aim(foot, body, velocity, yawRate, 1f);
+        Vec3 mid = Vec3.Lerp(foot.From, foot.To, 0.5f); // is there something between here and there to step over?
+        foot.Clear = ground(mid, out Vec3 top, out _) && top.Y < Plane(body, mid) + HighestM
+            ? Math.Max(0f, top.Y + Qp4Rig.PivotHeight - Math.Max(foot.From.Y, foot.To.Y)) : 0f;
+    }
+
+    // The foothold: the leg's home under the hull as it will stand at touchdown, and half of the coming way further on.
+    private void Aim(Foot foot, in Qp4Body body, Vec3 velocity, float yawRate, float take)
+    {
+        float left = (1f - foot.Through) * foot.Seconds, turn = yawRate * left, stand = moving ? duty / cadence : 0f;
+        Vec3 lead = Turned(SpeedAt(foot, body, velocity, yawRate), turn) * (stand * 0.5f);
+        float far = lead.Length;
+        if (far > ExcursionM) lead *= ExcursionM / far;
+        Vec3 goal = body.At + velocity.Horizontal * left + Turned(body.Point(Stand(foot)) - body.At, turn) + lead;
+        foot.ToHeading = Nearest(body.Heading + turn + yawRate * stand * 0.5f, foot.FromHeading);
+
+        Vec3 to = Vec3.Lerp(foot.To, goal, take);
+        float height = Footing(foot, body, to, out Vec3 normal);
+        foot.To = new Vec3(to.X, foot.To.Y + (height - foot.To.Y) * take, to.Z);
+        foot.ToNormal = Vec3.Lerp(foot.ToNormal, normal, take).Normalized;
+    }
+
+    // At a run the fore feet stand further ahead and the hind feet further back: their legs then turn as far one way as the other.
+    private Vec3 Stand(Foot foot) =>
+        foot.Home + Vec3.Forward * ((foot.Id < Qp4LegId.RL ? ForeStretchM : -HindStretchM) * Smooth(pace / TopSpeed));
+
+    private void Swing(Foot foot, float dt, in Qp4Body body, Vec3 velocity, float yawRate)
+    {
+        foot.Through += dt / foot.Seconds;
+        if (foot.Through >= 1f)
+        {
+            foot.At = foot.To;
+            foot.Normal = foot.ToNormal;
+            foot.Heading = foot.ToHeading;
+            foot.Pitch = foot.Through = 0f;
+            foot.Swinging = false;
             return;
         }
-
-        // Smooth polar-cycloidal horizontal swing around the coxa yaw axis so mid-swing never chords inward into FemurMax.
-        Qp4Rig.GetLegFrame(id, out float hx, out _, out float hz, out float ux, out float uz, out float wx, out float wz);
-        float fromDx = f.FromX - hx, fromDz = f.FromZ - hz;
-        float fromDu = fromDx * ux + fromDz * uz, fromDw = fromDx * wx + fromDz * wz;
-        float fromRho = (float)Math.Sqrt(Math.Max(fromDu * fromDu + fromDw * fromDw, 1e-8f));
-        float fromPsi = (float)Math.Atan2(fromDw, fromDu);
-
-        float toDx = toX - hx, toDz = toZ - hz;
-        float toDu = toDx * ux + toDz * uz, toDw = toDx * wx + toDz * wz;
-        float toRho = (float)Math.Sqrt(Math.Max(toDu * toDu + toDw * toDw, 1e-8f));
-        float toPsi = (float)Math.Atan2(toDw, toDu);
-
-        float u = f.U;
-        float s = u - (float)Math.Sin(TwoPi * u) / TwoPi;
-        float midSlack = Math.Max(Qp4Rig.RestReach - 0.5f * (fromRho + toRho), 0f);
-        float rho = fromRho + (toRho - fromRho) * s + 0.5f * midSlack * (4f * s * (1f - s));
-        float psi = fromPsi + (toPsi - fromPsi) * s;
-        float curDu = rho * (float)Math.Cos(psi);
-        float curDw = rho * (float)Math.Sin(psi);
-
-        f.X = hx + curDu * ux + curDw * wx;
-        f.Z = hz + curDu * uz + curDw * wz;
-        f.Yaw = f.FromYaw + (toYaw - f.FromYaw) * s;
+        if (foot.Through < 0.8f) Aim(foot, body, velocity, yawRate, 1f - (float)Math.Exp(-40f * dt)); // put right in flight, fixed before it lands
+        float t = foot.Through, rise = foot.To.Y - foot.From.Y;
+        Vec3 at = Vec3.Lerp(foot.From, foot.To, t * t * t * (10f - 15f * t + 6f * t * t)); // leaves and arrives at rest
+        float level = rise > 0f ? Smooth(t / 0.55f) : Smooth((t - 0.45f) / 0.55f);          // up a step early, down a step late
+        float s = (float)Math.Pow(t, 0.82), arc = 16f * s * s * (1f - s) * (1f - s);        // up fast, down softly
+        foot.At = new Vec3(at.X, foot.From.Y + rise * level + arc * (foot.Lift + foot.Clear), at.Z);
+        foot.Heading = foot.FromHeading + (foot.ToHeading - foot.FromHeading) * Smooth(t / 0.9f);
+        foot.Normal = Vec3.Lerp(foot.Normal, foot.ToNormal, Smooth((t - 0.4f) / 0.5f)).Normalized;
+        foot.Pitch = ToeDeg * (float)(Math.Sin(Math.PI * Math.Min(1.0, t / 0.55)) - 0.55 * Math.Sin(Math.PI * Math.Max(0.0, (t - 0.55) / 0.45)));
     }
 
-    private static void TargetLanding(Qp4LegId id, float duty, float cadence, float speed, float strafe, float yawRate,
-        out float toX, out float toZ, out float toYaw)
+    // Off a crest or a ledge: legs drawn in on the way up, reaching down and ahead on the way down.
+    private void Fly(float dt, in Qp4Body body, Vec3 velocity)
     {
-        Qp4Rig.GetLegFrame(id, out float hx, out _, out float hz, out float ux, out float uz, out float wx, out float wz);
-        float homeX = hx + Qp4Rig.RestReach * ux;
-        float homeZ = hz + Qp4Rig.RestReach * uz;
-
-        float stance = duty / Math.Max(cadence, 0.08f);
-        float omega = yawRate * Rad;
-        // Lead opposite the planted-foot drift velocity so the foot sweeps evenly across home during stance.
-        float leadX = (strafe + omega * homeZ) * stance * 0.5f;
-        float leadZ = (speed - omega * homeX) * stance * 0.5f;
-
-        float rawDx = (homeX + leadX) - hx;
-        float rawDz = (homeZ + leadZ) - hz;
-        float du = Clamp(rawDx * ux + rawDz * uz, LandDuMin, LandDuMax);
-        float maxDw = LandYawTan * du;
-        float dw = Clamp(rawDx * wx + rawDz * wz, -maxDw, maxDw);
-        float rho = (float)Math.Sqrt(du * du + dw * dw);
-        if (rho > LandRhoMax)
+        float tuck = Smooth(0.5f + velocity.Y * 0.12f), k = 1f - (float)Math.Exp(-11f * dt);
+        Vec3 way = velocity.Horizontal;
+        Vec3 ahead = new Vec3(Vec3.Dot(way, body.Right), 0f, Vec3.Dot(way, body.Ahead)).Normalized *
+            (ExcursionM * 0.7f * Smooth(way.Length / TopSpeed * 3f) * (1f - tuck));
+        moving = false; // the next step begins with the leg that then stands worst
+        foreach (Foot foot in feet)
         {
-            float scale = LandRhoMax / rho;
-            du *= scale;
-            dw *= scale;
+            if (!foot.Swinging || foot.Seconds > 0f)
+            {
+                foot.Swinging = true;
+                foot.Seconds = 0f; // its From is in the hull now
+                foot.From = body.Local(foot.At);
+            }
+            Vec3 goal = foot.Home + ahead +
+                new Vec3(-foot.Home.X * 0.10f * tuck, 0.10f + 0.32f * tuck, Qp4Rig.ForeSign(foot.Id) * 0.22f * tuck);
+            foot.From = Vec3.Lerp(foot.From, goal, k);
+            Vec3 at = body.Point(foot.From);
+            if (foot.Under.At(ground, at, out float floor, out _)) at = new Vec3(at.X, Math.Max(at.Y, floor + Qp4Rig.PivotHeight), at.Z);
+            foot.At = at;
+            foot.Normal = Vec3.Lerp(foot.Normal, body.Up, k).Normalized;
+            foot.Heading += (Nearest(body.Heading, foot.Heading) - foot.Heading) * k;
+            foot.Pitch += (ToeDeg * 0.8f * tuck - foot.Pitch) * k;
         }
-
-        toX = hx + du * ux + dw * wx;
-        toZ = hz + du * uz + dw * wz;
-        toYaw = Clamp(yawRate * stance * 0.5f, -MaxFootTurn + 4f, MaxFootTurn - 4f);
     }
 
-    private static Qp4Leg SolveFoot(in Foot f, Qp4LegId id, float px, float py, float pz,
-        float pitch, float yaw, float roll, float swingHeight)
+    private void Land()
     {
-        float lift = 0f, footPitch = 0f;
-        if (f.Swinging)
+        foreach (Foot foot in feet)
         {
-            // Asymmetric vertical-entry lift: crisp liftoff (apex ~u = 0.41) and steep vertical claw placement at touchdown.
-            double arch = Math.Sin(Math.PI * Math.Pow(f.U, 0.78));
-            lift = swingHeight * (float)Math.Pow(Math.Max(arch, 0.0), 0.62);
-            float droop = (float)Math.Sin(Math.PI * f.U);
-            footPitch = -9f * droop * droop;
+            foot.Swinging = false;
+            foot.Pitch = foot.Through = 0f;
+            foot.Under.Forget();
+            if (!foot.Under.At(ground, foot.At, out float floor, out Vec3 normal)) continue;
+            foot.At = new Vec3(foot.At.X, floor + Qp4Rig.PivotHeight, foot.At.Z);
+            foot.Normal = normal;
         }
+    }
 
-        Qp4Leg leg = SolveLeg(id, f.X, Qp4Rig.AnkleY + lift, f.Z, px, py, pz, pitch, yaw, roll, footPitch, f.Yaw, !f.Swinging);
-        if (!f.Swinging || leg.Within) return leg;
-
-        float low = 0f, high = 1f;
-        for (int i = 0; i < 6; i++)
+    // The hull rides at its height over the ground, unless it flew off a crest or was thrown. Where nothing is found that near it
+    // falls, or it stands on something these rays do not see, such as a deck, and walks there on its own plane.
+    private bool LeftGround(float dt, in Qp4Body body, Vec3 velocity)
+    {
+        Vec3 under = body.At - body.Up * Qp4Rig.BodyHeight;
+        if (below.At(ground, under, out float floor, out _))
         {
-            float mid = (low + high) * 0.5f;
-            if (SolveLeg(id, f.X, Qp4Rig.AnkleY + lift * mid, f.Z, px, py, pz, pitch, yaw, roll, footPitch * mid, f.Yaw, false).Within)
-                low = mid;
-            else
-                high = mid;
+            steady = 0f;
+            return under.Y - floor > (aloft ? LandedM : AloftM);
         }
-        return SolveLeg(id, f.X, Qp4Rig.AnkleY + lift * low, f.Z, px, py, pz, pitch, yaw, roll, footPitch * low, f.Yaw, false);
+        steady = Math.Abs(velocity.Y) > FallSpeed ? 0f : steady + dt;
+        return aloft ? steady < SteadyS : velocity.Y < -FallSpeed;
+    }
+
+    private void Plant(in Qp4Body body, Vec3 velocity)
+    {
+        seen = true;
+        moving = aloft = false;
+        steady = 0f;
+        lastAt = body.At;
+        lagging = velocity;
+        pace = velocity.Horizontal.Length;
+        below.Forget();
+        foreach (Foot foot in feet)
+        {
+            foot.Under.Forget();
+            Vec3 at = body.Point(foot.Home);
+            foot.At = foot.To = new Vec3(at.X, Footing(foot, body, at, out foot.Normal), at.Z);
+            foot.Heading = body.Heading;
+            foot.Pitch = foot.Through = 0f;
+            foot.Swinging = false;
+        }
+    }
+
+    private void Carry(Vec3 by)
+    {
+        below.Forget();
+        foreach (Foot foot in feet)
+        {
+            foot.Under.Forget();
+            foot.At += by;
+            foot.To += by;
+            if (foot.Seconds > 0f || !foot.Swinging) foot.From += by;
+        }
+        lastAt += by;
+    }
+
+    // How high the ankle stands on the ground at a place, as far as the leg reaches; on the hull's own plane where there is none.
+    private float Footing(Foot foot, in Qp4Body body, Vec3 place, out Vec3 normal)
+    {
+        float plane = Plane(body, place);
+        bool found = foot.Under.At(ground, new Vec3(place.X, plane, place.Z), out float floor, out normal);
+        float height = floor + Qp4Rig.PivotHeight;
+        if (found && height < plane + HighestM && height > plane - LowestM) return height;
+        normal = body.Up;
+        return found && height <= plane - LowestM ? plane - LowestM : plane;
+    }
+
+    // The plane its four ankles stand on at rest.
+    private static float Plane(in Qp4Body body, Vec3 at)
+    {
+        Vec3 off = at - body.Point(new Vec3(0f, Qp4Rig.AnkleY, 0f));
+        return at.Y - off.Y - (off.X * body.Up.X + off.Z * body.Up.Z) / Math.Max(body.Up.Y, 0.3f);
+    }
+
+    private static Vec3 SpeedAt(Foot foot, in Qp4Body body, Vec3 velocity, float yawRate)
+    {
+        Vec3 arm = body.Point(foot.Home) - body.At;
+        return new Vec3(velocity.X + yawRate * arm.Z, 0f, velocity.Z - yawRate * arm.X);
+    }
+
+    private int Standing()
+    {
+        int count = 0;
+        foreach (Foot foot in feet) if (!foot.Swinging) count++;
+        return count;
+    }
+
+    private Qp4Pose Pose(float dt, in Qp4Body body, Vec3 velocity, float yawRate)
+    {
+        // A body's speed changes in physics steps, not in frames: hence against a copy that lags, not against the last frame.
+        Vec3 push = (velocity - lagging) * 8f;
+        lagging += (velocity - lagging) * (1f - (float)Math.Exp(-8f * dt));
+        float ahead = Clamp(Vec3.Dot(push, body.Ahead), -12f, 12f), side = Clamp(Vec3.Dot(push, body.Right), -12f, 12f);
+        float corner = Clamp(yawRate * Vec3.Dot(velocity, body.Ahead), -12f, 12f);
+        float share = Smooth(pace / TopSpeed), beat = moving ? 1f : 0f;
+
+        // Its weight goes over the feet that carry it: plain at a walk, gone at a run.
+        Vec3 centre = Vec3.Zero;
+        int down = 0;
+        foreach (Foot foot in feet)
+        {
+            if (foot.Swinging) continue;
+            centre += body.Local(foot.At);
+            down++;
+        }
+        float slow = down > 0 && down < feet.Length ? (1f - Smooth(pace / (TrotSpeed * 1.5f))) * 0.10f * beat / down : 0f;
+        swayX.Follow(centre.X * slow, 7f, dt);
+        swayZ.Follow(centre.Z * slow, 7f, dt);
+        float wave = -(float)Math.Cos(2f * TwoPi * (phase - duty * 0.5f)); // two bounces a cycle, lowest while a pair carries it
+        bob.Follow(beat * wave * (0.012f + 0.033f * share) - 0.05f * share, 22f, dt);
+        leanPitch.Follow(aloft ? 0f : Clamp(ahead * 0.55f, -MostPitchDeg, MostPitchDeg), 9f, dt); // leans into the push, sits back to brake
+        leanRoll.Follow(aloft ? 0f : Clamp(-side * 0.35f - corner * 0.30f, -MostRollDeg, MostRollDeg), 7f, dt);
+
+        // Standing still it breathes.
+        idleClock = (idleClock + dt) % (IdleS * 4f);
+        float idle = 1f - Clamp(pace / 2f, 0f, 1f), w = idleClock * TwoPi / IdleS;
+        float waistX = swayX.X + idle * 0.014f * (float)Math.Sin(w);
+        float waistY = bob.X + idle * (-0.010f + 0.016f * (float)Math.Sin(w * 1.25f + 1.1f));
+        float waistZ = swayZ.X + idle * 0.012f * (float)Math.Sin(2f * w + 0.4f);
+        float pitch = leanPitch.X + idle * 0.45f * (float)Math.Sin(w * 1.25f + 0.5f);
+        float yaw = idle * 0.65f * (float)Math.Sin(w + 1.9f);
+        float roll = leanRoll.X + idle * 0.40f * (float)Math.Sin(w + 0.2f);
+
+        // The carapace tips about the ring of its weapon sled (0, WaistUp, 0), so that the sled stays flush.
+        Rotate(0f, Qp4Rig.WaistUp, 0f, pitch, yaw, roll, out float wx, out float wy, out float wz);
+        float px = waistX - wx, py = waistY + Qp4Rig.WaistUp - wy, pz = waistZ - wz;
+        return new Qp4Pose(px, py, pz, pitch, yaw, roll, waistX, waistY, waistZ,
+            Leg(fl, body, px, py, pz, pitch, yaw, roll), Leg(fr, body, px, py, pz, pitch, yaw, roll),
+            Leg(rl, body, px, py, pz, pitch, yaw, roll), Leg(rr, body, px, py, pz, pitch, yaw, roll));
+    }
+
+    // A place that the joints do not reach is left by the claw, never by a joint past its stop.
+    private static Qp4Leg Leg(Foot foot, in Qp4Body body, float px, float py, float pz, float pitch, float yaw, float roll)
+    {
+        Vec3 at = body.Local(foot.At);
+        float heading = (float)Math.IEEERemainder(foot.Heading - body.Heading, TwoPi) * Deg;
+        Qp4Leg leg = SolveLeg(foot.Id, at.X, at.Y, at.Z, px, py, pz, pitch, yaw, roll, -foot.Pitch, heading, !foot.Swinging);
+        return new Qp4Leg(Clamp(leg.Yaw, Qp4Rig.YawMin, Qp4Rig.YawMax),
+            Clamp(leg.Femur, Qp4Rig.FemurMin, Qp4Rig.FemurMax), Clamp(leg.Knee, Qp4Rig.KneeMin, Qp4Rig.KneeMax),
+            leg.FootPitch, leg.FootYaw, leg.X, leg.Y, leg.Z, leg.Planted, leg.Within, Leant(foot.Normal, body.Up));
+    }
+
+    // The fork of the ankle lets a claw lean so far out of the hull's upright and no further.
+    private static Vec3 Leant(Vec3 normal, Vec3 up)
+    {
+        float along = Vec3.Dot(normal, up);
+        return along >= MostLeanCos ? normal : up * MostLeanCos + (normal - up * along).Normalized * MostLeanSin;
     }
 
     // Unity's Euler order: roll about z, then pitch about x, then yaw about y.
@@ -658,15 +698,15 @@ internal sealed class Qp4Spider
         oy = -x1 * Sin(roll) + y2 * Cos(roll);
     }
 
-    private static float Curve(float[] points, float at)
+    // About the vertical, clockwise from above.
+    private static Vec3 Turned(Vec3 v, float radians)
     {
-        if (at <= points[0]) return points[1];
-        for (int i = 2; i < points.Length; i += 2)
-            if (at < points[i])
-                return points[i - 1] + (points[i + 1] - points[i - 1]) * (at - points[i - 2]) / (points[i] - points[i - 2]);
-        return points[points.Length - 1];
+        float c = (float)Math.Cos(radians), s = (float)Math.Sin(radians);
+        return new Vec3(v.X * c + v.Z * s, v.Y, v.Z * c - v.X * s);
     }
 
+    private static float Nearest(float angle, float to) => to + (float)Math.IEEERemainder(angle - to, TwoPi);
+    private static float Smooth(float t) { t = Clamp(t, 0f, 1f); return t * t * (3f - 2f * t); }
     private static float Clamp(float v, float min, float max) => v < min ? min : v > max ? max : v;
     private static float Frac(float v) => v - (float)Math.Floor(v);
     private static float Sin(float degrees) => (float)Math.Sin(degrees * Rad);

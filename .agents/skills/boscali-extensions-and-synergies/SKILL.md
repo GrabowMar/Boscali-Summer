@@ -34,7 +34,7 @@ Never import a sibling `BoscaliSummer.Features.*` namespace (Invariant 2). Commu
 
 | Pattern | When to Use | Example |
 |---|---|---|
-| `StateSlot<TPort>` + `ctx.BindPort`/`ctx.BindPortLease` (12 1:1 `*Ports.cs`, `47/47` slots, 47 sites) | Single-provider capability contracts (0 bypassed slots, gated by `bs.py health`; 0 wide `Bind*` `> 4` delegates outside `WarState*` & `HudBus`) | `Support` implements `IWarOpsPort` and binds `WarState.OpsSlot`; `Theater` binds `WarState.CommandSlot`/`OpsHostSlot` + `TheaterState.ZoneUrbanSlot`; `Radio` and `Wing` use `PortLease<T>` for dynamic/profile-gated slots; `World` binds `WeatherState.ActiveSlot` once. |
+| `StateSlot<TPort>` + `ctx.BindPort`/`ctx.BindPortLease` (13 1:1 `*Ports.cs`, `48/48` slots, 48 sites) | Single-provider capability contracts (0 bypassed slots, gated by `bs.py health`; 0 wide `Bind*` `> 4` delegates outside `WarState*` & `HudBus`) | `Support` implements `IWarOpsPort` and binds `WarState.OpsSlot`; `Theater` binds `WarState.CommandSlot`/`OpsHostSlot` + `TheaterState.ZoneUrbanSlot`; `Radio` and `Wing` use `PortLease<T>` for dynamic/profile-gated slots; `World` binds `WeatherState.ActiveSlot` once; `Aircraft` binds `UnitCockpitState.CockpitSlot`, which `Wing`'s unit control opens. |
 | `Core/State/*State.cs` (`StateHub` + `CoreStateRegistry`) | Cross-extension data/events | `Support` reads `ProgressionState` (returns `OpsAuthority.Cleared` if `Wing` is absent) and publishes `BaseBenefitState` for `Wing`. |
 | `ExtensionRegistry<T>` (`src/Core/Contracts/`) | UI/menu slot contributions | `MiscTabRegistry`, `RadialPageRegistry`, `HangarPageRegistry`. |
 | `ModuleServices.TryGet<T>` | Optional runtime service handle | Consumer checks return value and falls back cleanly. |

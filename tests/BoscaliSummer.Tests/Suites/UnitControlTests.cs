@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -21,6 +22,20 @@ internal static class UnitControlTests
         RunOnFootTests();
 
         TestRunner.EndSuite();
+    }
+
+    // Every view the key shows from the outside view until it is outside again.
+    private static string Round(bool cockpit, bool bridge)
+    {
+        var views = new List<string>();
+        SurfaceCameraMode view = SurfaceCameraMode.Orbit;
+        do
+        {
+            view = UnitCockpitMath.NextView(view, cockpit, bridge);
+            views.Add(view.ToString());
+        }
+        while (view != SurfaceCameraMode.Orbit && views.Count < 9);
+        return string.Join(" ", views);
     }
 
     private static void RunModelsTests()
@@ -78,6 +93,61 @@ internal static class UnitControlTests
             TestRunner.AssertEqual("FLIGHT DECK", UnitHudSnapshot.FormatCameraStationLabel(SurfaceCameraMode.Bridge, true), "flight deck label");
             TestRunner.AssertEqual("BINOCULARS", UnitHudSnapshot.FormatCameraStationLabel(SurfaceCameraMode.Binoculars), "binoculars label");
             TestRunner.AssertEqual("EXTERNAL", UnitHudSnapshot.FormatCameraStationLabel(SurfaceCameraMode.Orbit), "external label");
+            TestRunner.AssertEqual("COCKPIT", UnitHudSnapshot.FormatCameraStationLabel(SurfaceCameraMode.Cockpit), "cockpit label");
+        });
+
+        TestRunner.Run("UnitCockpitMath: the view key goes outside, inside, sight, bridge and out again, and skips what a unit lacks", () =>
+        {
+            TestRunner.AssertEqual("Cockpit Optic Orbit", Round(cockpit: true, bridge: false), "a vehicle with an interior");
+            TestRunner.AssertEqual("Cockpit Optic Bridge Orbit", Round(cockpit: true, bridge: true), "an interior and bridge stations");
+            TestRunner.AssertEqual("Optic Bridge Orbit", Round(cockpit: false, bridge: true), "a ship keeps its order");
+            TestRunner.AssertEqual("Optic Orbit", Round(cockpit: false, bridge: false), "a trailer has the outside and the sight");
+            TestRunner.AssertEqual(SurfaceCameraMode.Orbit, UnitCockpitMath.NextView(SurfaceCameraMode.Binoculars, true, true), "binoculars end outside");
+        });
+
+        TestRunner.Run("UnitCockpitMath: the head turns as far as the interiors are closed, and the wheel zooms on into the sight", () =>
+        {
+            float yaw = 350f, pitch = 10f;
+            TestRunner.Assert(!UnitCockpitMath.Limit(ref yaw, ref pitch), "ten degrees left is no limit");
+            TestRunner.AssertNear(-10f, yaw, 1e-3f, "a look is measured both ways from ahead");
+            yaw = 200f;
+            pitch = -60f;
+            TestRunner.Assert(UnitCockpitMath.Limit(ref yaw, ref pitch), "a look over the shoulder and at the floor is held");
+            TestRunner.AssertNear(-UnitCockpitMath.MaxYawDeg, yaw, 1e-3f, "the nearer shoulder");
+            TestRunner.AssertNear(UnitCockpitMath.MinPitchDeg, pitch, 1e-3f, "the lowest look");
+
+            TestRunner.AssertNear(UnitCockpitMath.PlainFovDeg, UnitCockpitMath.OpeningFov(0f), 1e-4f, "an unread setting");
+            TestRunner.AssertNear(65f, UnitCockpitMath.OpeningFov(65f), 1e-4f, "the player's cockpit setting");
+            TestRunner.AssertNear(UnitCockpitMath.MaxFovDeg, UnitCockpitMath.OpeningFov(100f), 1e-4f, "wider than an interior is made for");
+
+            float fov = 60f;
+            int rolls = 0;
+            bool sight = false;
+            while (!sight && rolls++ < 40) fov = UnitCockpitMath.ZoomedFov(fov, 1f, 0f, 0.02f, out sight);
+            TestRunner.Assert(sight && rolls <= 8, $"the wheel reaches the sight in a few rolls ({rolls})");
+            TestRunner.AssertNear(UnitCockpitMath.MinFovDeg, fov, 1e-3f, "from the narrowest view");
+            for (int i = 0; i < 40; i++)
+            {
+                fov = UnitCockpitMath.ZoomedFov(fov, -1f, 0f, 0.02f, out sight);
+                TestRunner.Assert(!sight, "rolling out never leaves the seat");
+            }
+            TestRunner.AssertNear(UnitCockpitMath.MaxFovDeg, fov, 1e-3f, "the widest view");
+            for (int i = 0; i < 400; i++) fov = UnitCockpitMath.ZoomedFov(fov, 0f, 1f, 0.02f, out sight);
+            TestRunner.Assert(!sight && fov <= UnitCockpitMath.MinFovDeg + 1e-3f, "a held zoom axis stops at the narrowest view");
+        });
+
+        TestRunner.Run("UnitCockpitMath: the controls in the cabin lean the way the player steers and aims", () =>
+        {
+            UnitCockpitMath.DriveStick(1f, -0.5f, out float ahead, out float right);
+            TestRunner.Assert(ahead > 5f && right < -2f, "full throttle leans ahead, a left turn to the left");
+            UnitCockpitMath.DriveStick(-9f, 9f, out float back, out right);
+            TestRunner.AssertNear(-ahead, back, 1e-4f, "reverse leans back as far, and no input leans further");
+            UnitCockpitMath.AimStick(30f, 20f, out ahead, out right);
+            TestRunner.Assert(ahead < 0f && right > 0f, "looking up pulls the stick, looking right pushes it right");
+            UnitCockpitMath.AimStick(0f, 0f, out ahead, out right);
+            TestRunner.Assert(ahead == 0f && right == 0f, "a still look leaves it upright");
+            TestRunner.Assert(UnitCockpitMath.GearLeverDeg(0.4f) > 0f && UnitCockpitMath.GearLeverDeg(-0.4f) < 0f && UnitCockpitMath.GearLeverDeg(0f) == 0f,
+                "the lever stands ahead, back or upright");
         });
 
         TestRunner.Run("UnitMenu: entries follow what the unit can do, LEAVE sits at the bottom, sectors pick clockwise from the top", () =>
@@ -178,6 +248,14 @@ internal static class UnitControlTests
             TestRunner.Assert(UnitCameraFraming.WoodlandNearClip(16f, 4f, 0.6f, -12f, 25f) < 2.4f, "low and looking up: hardly any cut");
             TestRunner.AssertNear(9.6f, UnitCameraFraming.WoodlandNearClip(16f, 4f, 20f, -40f, 25f), 0.01f, "sky only: bound by the boom");
             TestRunner.AssertNear(3f, UnitCameraFraming.WoodlandNearClip(7f, 4f, 20f, -40f, 25f), 0.01f, "close camera: never into the vehicle");
+        });
+
+        TestRunner.Run("UnitCameraFraming: only the armoured train lies under the boom of its own outside view", () =>
+        {
+            foreach (GroundSpec spec in GroundSpecs.All)
+                TestRunner.AssertEqual(spec == GroundSpecs.At86,
+                    UnitCameraFraming.Trails(SurfaceUnitKind.GroundVehicle, spec.LengthM, spec.ComputeMaxRadius()), spec.UnitName);
+            TestRunner.Assert(!UnitCameraFraming.Trails(SurfaceUnitKind.Ship, 330f, 60f), "a carrier is looked at from amidships");
         });
 
         TestRunner.Run("UnitCameraFraming: from the sight a grove is cut, a wall or the ground is not", () =>
@@ -348,6 +426,17 @@ internal static class UnitControlTests
                 ref stTracked, tracked, -1f, 1f, false, false, 0f, -3.5f, 0f, onRoad: true, dt: 0.02f);
             TestRunner.Assert(wheeledRev.Steering < 0f, "wheeled inverts steering when reversing");
             TestRunner.Assert(trackedRev.Steering > 0f, "tracked keeps steering sign when reversing");
+
+            // The armoured train limits its own curves: a second limit here would have a player turn wider than the AI.
+            GroundDriveConfig rail = GroundDriveConfig.RailDefault(65f, 45f);
+            var stRail = default(GroundDriveState);
+            foreach (float speed in new[] { 0f, 4f, 12f, 18f })
+                foreach (bool onRoad in new[] { true, false })
+                {
+                    GroundDriveOutput railOut = GroundDriveMath.Step(ref stRail, rail, 1f, 1f, false, false, 0f, speed, 0f, onRoad, dt: 0.02f);
+                    TestRunner.AssertNear(GroundDriveMath.MaxBurstSteering, railOut.Steering, 1e-5f, $"the train gets the whole wheel at {speed} m/s");
+                }
+            TestRunner.Assert(rail.ReverseSpeedFactor < wheeled.ReverseSpeedFactor, "a train backs up slower than a truck");
         });
 
         TestRunner.Run("GroundDriveMath: Zero-cross brake-before-reverse & speed governor", () =>
