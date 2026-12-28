@@ -557,8 +557,7 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
     private static readonly Color Slate = new Color(.88f, .96f, 1.08f), PaneLight = new Color(2.2f, 1.45f, .75f), WhiteLamp = new Color(1f, .93f, .82f),
         RedLamp = new Color(1f, .07f, .035f), AmberLamp = new Color(1f, .42f, .07f), ScreenLight = new Color(.30f, .78f, 1f);
     private readonly List<(Material Paint, Lens Kind, float Glow)> paint = new List<(Material, Lens, float)>();
-    private readonly List<(Material Paint, Color Glow)> pictures = new List<(Material, Color)>();
-    private readonly List<Material> panes = new List<Material>();
+    private readonly List<(Material Paint, Color Glow)> pictures = new List<(Material, Color)>(), panes = new List<(Material, Color)>();
     private readonly List<Missile> inbound = new List<Missile>();
     private Aircraft carrier;
     private MegaplaneAirDeck deck;
@@ -589,7 +588,8 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
             for (int i = 0; i < worn.Length; i++)
             {
                 if (worn[i] == null) continue;
-                bool pane = worn[i].name.StartsWith("BS_Megaplane_Window", StringComparison.Ordinal), picture = worn[i].name == "BS_Megaplane_Bridge_Emit";
+                bool port = worn[i].name == "BS_Megaplane_Ports_Emit", pane = port || worn[i].name.StartsWith("BS_Megaplane_Window", StringComparison.Ordinal);
+                bool picture = worn[i].name == "BS_Megaplane_Bridge_Emit";
                 bool warning = worn[i].name == "BS_Megaplane_DeckWarn_Emit" && part.name != "FlightDeck_EyebrowWarnings";     // red paint, not lamps
                 if (!pane && !picture && !warning && worn[i].shader.name != "Boscali/Groza/Room") continue;
                 Lens kind = !worn[i].name.EndsWith("_Bridge", StringComparison.Ordinal) ? Lens.Room
@@ -599,7 +599,11 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
                 if (!own.TryGetValue((worn[i], kind), out Material copy))
                 {
                     own.Add((worn[i], kind), copy = new Material(worn[i]));
-                    if (pane) { panes.Add(copy); copy.EnableKeyword("_EMISSION"); }
+                    if (pane)       // a port's picture of the rooms behind it brings its own colours
+                    {
+                        panes.Add((copy, port ? copy.GetColor(ShaderIds.EmissionColor) : PaneLight));
+                        copy.EnableKeyword("_EMISSION");
+                    }
                     else if (picture || warning) pictures.Add((copy, copy.GetColor(ShaderIds.EmissionColor) * (warning ? .2f : 1f)));
                     else
                     {
@@ -624,7 +628,7 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
         bool powered = !carrier.disabled && (plant == null || plant.AvailablePower > .04f);
         float day = AircraftCockpitUiKit.Daylight();
         power = Mathf.MoveTowards(power, powered ? Mathf.Lerp(.6f, 1f, day) : 0f, Time.deltaTime * 2f);
-        foreach (Material m in panes) m.SetColor(ShaderIds.EmissionColor, PaneLight * (power * (1f - day)));      // the windows shine after dusk
+        foreach ((Material m, Color glow) in panes) m.SetColor(ShaderIds.EmissionColor, glow * (power * (1f - day)));      // the windows shine after dusk
         LightBridge(powered, day);
         // The amber lamps turn while the air deck works.
         float turning = deck != null && deck.Working ? .3f + .8f * Mathf.Pow(.5f + .5f * Mathf.Sin(Time.time * 6f), 3f) : .3f;
