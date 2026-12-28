@@ -453,6 +453,8 @@ internal sealed class NightjarVisualAssets : MonoBehaviour
 
     internal void Own(IEnumerable<Material> extra) => extraMaterials = new List<Material>(extra);
 
+    internal void OwnJet(params Object[] generated) => jet = generated;
+
     internal Texture2D GetFinPaint()
     {
         if (finPaint == null)
@@ -1044,6 +1046,8 @@ internal sealed class NightjarPlumes : MonoBehaviour
     {
         targetPower = Mathf.Clamp01(power);
     }
+
+    internal void SetPower(float power) => SetTargetPower(power);
 
     private void LateUpdate()
     {
