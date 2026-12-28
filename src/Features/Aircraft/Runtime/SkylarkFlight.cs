@@ -555,45 +555,13 @@ internal sealed class SkylarkGear : MonoBehaviour
         return rig;
     }
 
-    internal static void BuildWheelWells(Aircraft aircraft, Dictionary<string, Transform> nodes, float size)
-    {
-        if (nodes.TryGetValue("Fuselage_Nose", out Transform nose) && nodes.TryGetValue("Gear_F", out Transform gearF))
-        {
-            var bay = new SkylarkMeshKit.Builder();
-            bay.Box(new Vector3(0f, .02f, .52f), new Vector3(.28f, .025f, 1.05f));
-            bay.Box(new Vector3(-.145f, -.07f, .52f), new Vector3(.02f, .17f, 1.05f));
-            bay.Box(new Vector3(.145f, -.07f, .52f), new Vector3(.02f, .17f, 1.05f));
-            for (int i = 0; i < 4; i++)
-                bay.Box(new Vector3(0f, -.01f, .14f + i * .26f), new Vector3(.27f, .04f, .025f));
-            bay.AttachInAircraftFrame("Fittings_NoseWell", aircraft.transform, nose, gearF.position, size, SkylarkMeshKit.PrimerInterior);
-
-            var acc = new SkylarkMeshKit.Builder();
-            acc.Cylinder(new Vector3(-.10f, -.02f, .22f), new Vector3(-.10f, -.02f, .42f), .028f, .028f, 8);
-            acc.Box(new Vector3(.09f, -.015f, .78f), new Vector3(.05f, .045f, .06f));
-            acc.AttachInAircraftFrame("Fittings_NoseWellHardware", aircraft.transform, nose, gearF.position, size, SkylarkMeshKit.HazardYellow);
-        }
-
-        foreach (string side in new[] { "L", "R" })
-        {
-            if (!nodes.TryGetValue("Sidepod_" + side, out Transform pod) || !nodes.TryGetValue("Gear_" + side, out Transform gear)) continue;
-            float sign = side == "L" ? -1f : 1f;
-            var bay = new SkylarkMeshKit.Builder();
-            bay.Box(new Vector3(0f, -.01f, .62f), new Vector3(.42f, .025f, 1.48f));
-            bay.Box(new Vector3(sign * .21f, -.10f, .62f), new Vector3(.02f, .18f, 1.48f));
-            bay.Box(new Vector3(-sign * .21f, -.10f, .62f), new Vector3(.02f, .18f, 1.48f));
-            for (int i = 0; i < 5; i++)
-                bay.Box(new Vector3(0f, -.04f, .02f + i * .30f), new Vector3(.40f, .045f, .028f));
-            bay.AttachInAircraftFrame("Fittings_MainWell_" + side, aircraft.transform, pod, gear.position, size, SkylarkMeshKit.PrimerInterior);
-
-            var acc = new SkylarkMeshKit.Builder();
-            acc.Cylinder(new Vector3(-sign * .14f, -.05f, .18f), new Vector3(-sign * .14f, -.05f, .44f), .032f, .032f, 8);
-            acc.Box(new Vector3(0f, -.04f, 1.15f), new Vector3(.065f, .05f, .07f));
-            acc.AttachInAircraftFrame("Fittings_MainWellHardware_" + side, aircraft.transform, pod, gear.position, size, SkylarkMeshKit.HazardYellow);
-        }
-    }
+    // Where the torque link sits on each leg, in the aircraft's frame (tools/mechanics.py, LEGS): pivots behind the leg, one on the
+    // cylinder, one on the piston, and the length of an arm. The meshes are made for these numbers.
+    private static readonly Vector3 NoseLeg = new Vector3(0f, 0f, 2.921f), MainLeg = new Vector3(1.052f, 0f, -1.380f);
+    private const float LinkBack = .078f, NoseTop = -.690f, NoseLow = -1.150f, NoseArm = .262f, MainTop = -.738f, MainLow = -1.166f, MainArm = .250f;
 
     internal void ConfigureLegs(Aircraft owner, Dictionary<string, Transform> nodes,
-        List<(LandingGear Gear, string Side, Transform Hinge, Transform Unsprung, Transform Axle, Transform Spin, Transform Mount, string[] DoorNames)> built, float size)
+        List<(LandingGear Gear, string Side, Transform Hinge, Transform Unsprung, Transform Axle, Transform Spin, Transform Mount, string[] DoorNames)> built, float size, List<Renderer> skin)
     {
         aircraft = owner;
         int n = built.Count;
@@ -620,53 +588,34 @@ internal sealed class SkylarkGear : MonoBehaviour
             bool front = entry.Side == "F";
             int layer = entry.Hinge.gameObject.layer;
 
-            float oleoR = (front ? .034f : .042f) * size;
-            var oleo = new SkylarkMeshKit.Builder();
-            oleo.Cylinder(Vector3.zero, Vector3.up * (.48f * size), oleoR, oleoR, 10);
-            oleo.Attach("SkylarkOleo_" + entry.Side, entry.Unsprung, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer);
+            // The cylinder is Gear_<side> and folds with the hinge; piston, axle and brake slide in it with the wheel.
+            Transform Skinned(string mesh, Transform parent)
+            {
+                Transform part = SkylarkAirframeMeshes.Hang(mesh, parent, nodes["Gear_" + entry.Side], nodes);
+                part.gameObject.layer = layer;
+                part.localScale = Vector3.one * size;
+                if (part.TryGetComponent(out Renderer shown)) skin.Add(shown);
+                return part;
+            }
+            Skinned("GearPiston_" + entry.Side, entry.Unsprung).rotation = aircraft.transform.rotation;
 
-            var seal = new SkylarkMeshKit.Builder();
-            seal.HollowRing(Vector3.zero, Vector3.up, oleoR * .95f, oleoR * 1.48f, .055f * size, 12);
-            Vector3 sealLocal = entry.Hinge.InverseTransformPoint(entry.Unsprung.position + aircraft.transform.up * (.42f * size));
-            seal.Attach("SkylarkGlandSeal_" + entry.Side, entry.Hinge, sealLocal, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
-
-            float scissorLen = .235f * size;
+            Vector3 leg = front ? NoseLeg : new Vector3(entry.Side == "L" ? -MainLeg.x : MainLeg.x, 0f, MainLeg.z);
+            float scissorLen = (front ? NoseArm : MainArm) * size;
             Transform upperPivot = SkylarkTemplate.Empty("SkylarkScissorUpperPivot_" + entry.Side, entry.Hinge,
-                entry.Unsprung.position + aircraft.transform.up * (.40f * size) - aircraft.transform.forward * (.075f * size));
-            upperPivot.rotation = aircraft.transform.rotation;
+                aircraft.transform.TransformPoint(new Vector3(leg.x, front ? NoseTop : MainTop, leg.z - LinkBack) * size));
             Transform lowerPivot = SkylarkTemplate.Empty("SkylarkScissorLowerPivot_" + entry.Side, entry.Unsprung,
-                entry.Unsprung.position + aircraft.transform.up * (.06f * size) - aircraft.transform.forward * (.075f * size));
-            lowerPivot.rotation = aircraft.transform.rotation;
-
-            var upperArm = new SkylarkMeshKit.Builder();
-            upperArm.Box(new Vector3(0f, 0f, scissorLen * .5f), new Vector3(.036f * size, .022f * size, scissorLen));
-            Transform upperScissor = upperArm.Attach("SkylarkScissorUpper_" + entry.Side, upperPivot, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
-
-            var lowerArm = new SkylarkMeshKit.Builder();
-            lowerArm.Box(new Vector3(0f, 0f, scissorLen * .5f), new Vector3(.032f * size, .020f * size, scissorLen));
-            Transform lowerScissor = lowerArm.Attach("SkylarkScissorLower_" + entry.Side, lowerPivot, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
+                aircraft.transform.TransformPoint(new Vector3(leg.x, front ? NoseLow : MainLow, leg.z - LinkBack) * size));
+            upperPivot.rotation = lowerPivot.rotation = aircraft.transform.rotation;
+            Transform upperScissor = Skinned("GearScissorUpper_" + entry.Side, upperPivot);
+            Transform lowerScissor = Skinned("GearScissorLower_" + entry.Side, lowerPivot);
 
             if (front)
             {
-                var fork = new SkylarkMeshKit.Builder();
-                fork.Box(new Vector3(0f, .24f * size, .048f * size), new Vector3(.078f * size, .058f * size, .055f * size));
-                fork.Cylinder(new Vector3(0f, .24f * size, .072f * size), new Vector3(0f, .24f * size, .092f * size), .026f * size, .024f * size, 10);
-                fork.Attach("SkylarkNoseLampHousing", entry.Unsprung, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
-                Transform lampAnchor = SkylarkTemplate.Empty("LandingLight_Steer", entry.Unsprung,
-                    entry.Unsprung.position + aircraft.transform.up * (.24f * size) + aircraft.transform.forward * (.096f * size));
+                // One of the two lamps on the cylinder.
+                Transform lampAnchor = SkylarkTemplate.Empty("LandingLight_Steer", entry.Hinge,
+                    aircraft.transform.TransformPoint(new Vector3(.052f, -.598f, 3.036f) * size));
                 lampAnchor.rotation = aircraft.transform.rotation;
                 nodes["LandingLight_Steer"] = lampAnchor;
-            }
-            else
-            {
-                float sideSign = entry.Side == "L" ? 1f : -1f;
-                var rotor = new SkylarkMeshKit.Builder();
-                rotor.HollowRing(new Vector3(sideSign * .088f * size, 0f, 0f), Vector3.right, .065f * size, .135f * size, .016f * size, 14);
-                rotor.Attach("SkylarkBrakeRotor_" + entry.Side, entry.Spin, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer);
-
-                var caliper = new SkylarkMeshKit.Builder();
-                caliper.Box(new Vector3(sideSign * .092f * size, .03f * size, -.10f * size), new Vector3(.042f * size, .085f * size, .07f * size));
-                caliper.Attach("SkylarkBrakeCaliper_" + entry.Side, entry.Axle, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
             }
 
             Transform brace = nodes.TryGetValue("GearBrace_" + entry.Side, out Transform br) ? br : null;
@@ -769,16 +718,17 @@ internal sealed class SkylarkGear : MonoBehaviour
             float sLen = scissorLens[i];
             if (dist > .001f && sLen > .001f)
             {
-                float cosHalf = Mathf.Clamp(dist / (2f * sLen), .15f, .995f);
+                float cosHalf = Mathf.Clamp(dist / (2f * sLen), .05f, .995f);
                 float halfAngle = Mathf.Acos(cosHalf) * Mathf.Rad2Deg;
                 Vector3 aft = -hinges[i].forward;
                 Vector3 axis = Vector3.Cross(span, aft).normalized;
                 if (axis.sqrMagnitude < .001f) axis = hinges[i].right;
 
-                Vector3 upperDir = Quaternion.AngleAxis(-halfAngle, axis) * (span / dist);
+                Vector3 upperDir = Quaternion.AngleAxis(halfAngle, axis) * (span / dist);
                 Vector3 elbow = upperPivots[i].position + upperDir * sLen;
-                upperScissors[i].LookAt(elbow, hinges[i].right);
-                lowerScissors[i].LookAt(elbow, unsprungs[i].right);
+                Vector3 lowerDir = (elbow - lowerPivots[i].position).normalized, pin = hinges[i].right;
+                upperScissors[i].rotation = Quaternion.LookRotation(upperDir, Vector3.Cross(upperDir, pin));
+                lowerScissors[i].rotation = Quaternion.LookRotation(lowerDir, Vector3.Cross(lowerDir, pin));
             }
         }
 

@@ -13,9 +13,22 @@ internal static class SkylarkMaterials
 {
     internal const string InternalsBundle = "BoscaliSummer.Skylark.internals.bundle", SkinName = "BS_Skylark_Skin";
     private const string NativeShader = "Shader Graphs/AircraftSkin";
+    private static readonly string[] LiverySheets = { "Livery_BDF", "Livery_PALA" };
+    internal static readonly string[] LiveryNames = { "BDF", "PALA" };
     private static Material nativeSkin;
 
     internal static Material Skin => nativeSkin;
+
+    internal static Texture2D Sheet(int livery) => AirframeInternals.Map(InternalsBundle, LiverySheets[livery == 1 ? 1 : 0]);
+
+    /// <summary>The livery the player picked, else that of the pilot's side; whatever is unknown becomes BDF.</summary>
+    internal static int ResolveLivery(string faction, string livery)
+    {
+        int named = livery == null ? -1 : Array.IndexOf(LiveryNames, livery);
+        if (named >= 0) return named;
+        return !string.IsNullOrEmpty(faction) && (faction.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0
+            || faction.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) ? 1 : 0;
+    }
 
     /// <summary>Gives the whole airframe one native skin; returns the meshes that show damage on it.</summary>
     internal static List<Renderer> Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -81,8 +94,8 @@ internal static class SkylarkMaterials
             Texture texture = AirframeInternals.Map(InternalsBundle, map);
             native.SetTexture(slotId, texture != null ? texture : own.GetTexture(standId));
         }
-        Set(ShaderIds.Basecolor, "Livery", ShaderIds.BaseMap);
-        Set(ShaderIds.Livery, "Livery", ShaderIds.BaseMap);
+        Set(ShaderIds.Basecolor, LiverySheets[0], ShaderIds.BaseMap);
+        Set(ShaderIds.Livery, LiverySheets[0], ShaderIds.BaseMap);
         Set(ShaderIds.Normal, "Normal", ShaderIds.BumpMap);
         Set(ShaderIds.NormalDmg, "NormalDmg", ShaderIds.BumpMap);
         Set(ShaderIds.Metallic, "Metallic", ShaderIds.MetallicGlossMap);
@@ -91,6 +104,13 @@ internal static class SkylarkMaterials
         native.SetFloat(ShaderIds.HitPoints, 100f);
         return native;
     }
+}
+
+/// <summary>Paints the Skylark in the livery the player picked, or in that of the pilot's side.</summary>
+internal sealed class SkylarkLiverySwapper : AirframeLiverySwapper<int>
+{
+    protected override int ResolveKind(string factionName, string liveryName) => SkylarkMaterials.ResolveLivery(factionName, liveryName);
+    protected override Texture2D ResolveTexture(int kind) => SkylarkMaterials.Sheet(kind);
 }
 
 internal static class SkylarkMeshKit
@@ -104,19 +124,12 @@ internal static class SkylarkMeshKit
     private static readonly int BaseMapId = ShaderIds.BaseMap;
 
     private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
-    private static Material satinTitanium, ductLiner, ductExit, fanComposite, spinnerGrey;
-    private static Material charredComposite;
     private static Material panelGrey, knobBlack, consoleWhite, dashTrim, dashFrame, handleWhite;
 
     internal static Material Graphite => graphite != null ? graphite : (graphite = Coat("Graphite", new Color(.32f, .34f, .36f), .18f, .36f));
     internal static Material Ceramic => ceramic != null ? ceramic : (ceramic = Coat("Ceramic", new Color(.18f, .20f, .23f), .04f, .32f));
     internal static Material DarkAlloy => darkAlloy != null ? darkAlloy : (darkAlloy = Coat("DarkAlloy", new Color(.23f, .25f, .28f), .65f, .48f));
     internal static Material Chrome => chrome != null ? chrome : (chrome = Coat("Chrome", new Color(.78f, .82f, .86f), .92f, .88f));
-    internal static Material SatinTitanium => satinTitanium != null ? satinTitanium : (satinTitanium = Textured(Coat("SatinTitanium", new Color(.64f, .66f, .70f), .72f, .54f), "DuctExit"));
-    internal static Material DuctLiner => ductLiner != null ? ductLiner : (ductLiner = Textured(Coat("DuctLiner", new Color(.86f, .88f, .90f), .28f, .44f), "DuctLiner"));
-    internal static Material DuctExit => ductExit != null ? ductExit : (ductExit = Textured(Coat("DuctExit", new Color(.76f, .78f, .82f), .62f, .48f), "DuctExit"));
-    internal static Material FanComposite => fanComposite != null ? fanComposite : (fanComposite = Textured(Coat("FanComposite", new Color(.72f, .74f, .78f), .35f, .56f), "CarbonWeave"));
-    internal static Material SpinnerGrey => spinnerGrey != null ? spinnerGrey : (spinnerGrey = Textured(Coat("SpinnerGrey", new Color(.68f, .71f, .75f), .28f, .50f), "CarbonWeave"));
     internal static Material CopperCoil
     {
         get
@@ -135,8 +148,8 @@ internal static class SkylarkMeshKit
     internal static Material Optical => optical != null ? optical : (optical = Coat("Optical", new Color(.12f, .23f, .25f), .48f, .76f));
     internal static Material HazardYellow => hazardYellow != null ? hazardYellow : (hazardYellow = Coat("HazardYellow", new Color(.83f, .64f, .11f), .12f, .35f));
     internal static Material HvOrange => hvOrange != null ? hvOrange : (hvOrange = Coat("HvOrange", new Color(.79f, .32f, .09f), .15f, .40f));
+
     internal static Material PrimerInterior => primerInterior != null ? primerInterior : (primerInterior = Coat("PrimerInterior", new Color(.20f, .24f, .22f), .10f, .25f));
-    internal static Material CharredComposite => charredComposite != null ? charredComposite : (charredComposite = Coat("CharredComposite", new Color(.075f, .072f, .070f), .05f, .14f));
 
     internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.185f, .205f, .225f), .16f, .34f)));
     internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.265f, .285f, .305f), .12f, .34f)));
@@ -728,7 +741,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
     private float airbrakeAmount;
     private float shownTilt = 90f;
     private MaterialPropertyBlock blurProperties;
-    private Color bladeTint;
+    private readonly Material[] solidBlades = new Material[4];
     private bool balanced;
 
     internal float AirbrakeAngle => airbrakeAmount * 42f;
@@ -756,17 +769,18 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         // Share one transparent version across all four fans and all aircraft. Stopped blades
         // keep the normal opaque material, depth writes and shadows.
         Material blur = rotorBlur[0].sharedMaterial;
-        Material blades = SkylarkMeshKit.FanComposite;
-        if (blur != null && blur.HasProperty(BaseColor) && blades != null && blades.HasProperty(BaseColor))
+        if (blur != null && blur.HasProperty(BaseColor))
         {
             fadingBlades = new Material(blur)
             {
                 name = "BS_Skylark_FadingBlades", hideFlags = HideFlags.DontUnloadUnusedAsset,
                 renderQueue = blur.renderQueue - 1
             };
-            fadingBlades.SetTexture(ShaderIds.BaseMap, Texture2D.whiteTexture);
-            fadingBlades.SetFloat(ShaderIds.Metallic, blades.GetFloat(ShaderIds.Metallic));
-            fadingBlades.SetFloat(ShaderIds.Smoothness, blades.GetFloat(ShaderIds.Smoothness));
+            // Blades look the same in both liveries, so one sheet serves while they fade.
+            Texture2D sheet = GameManager.IsHeadless ? null : SkylarkMaterials.Sheet(0);
+            fadingBlades.SetTexture(ShaderIds.BaseMap, sheet != null ? sheet : Texture2D.whiteTexture);
+            fadingBlades.SetFloat(ShaderIds.Metallic, .10f);
+            fadingBlades.SetFloat(ShaderIds.Smoothness, .46f);
             fadingBlades.SetFloat(ShaderIds.Cull, (float)CullMode.Back);
             fadingBlades.SetShaderPassEnabled("ShadowCaster", false);
         }
@@ -800,7 +814,6 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         if (fadingBlades != null)
         {
             blurProperties = new MaterialPropertyBlock();
-            bladeTint = SkylarkMeshKit.FanComposite.GetColor(BaseColor);
         }
         ductRest = new Quaternion[4]; rotorRest = new Quaternion[4]; vaneRest = new Quaternion[8];
         for (int i = 0; i < 4; i++) { ductRest[i] = ducts[i].localRotation; rotorRest[i] = rotors[i].localRotation; }
@@ -952,7 +965,9 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         if (blades == null || disc == null) return;
         bool fade = blurProperties != null && rpm > BlurStart && rpm < BlurFull;
         bool wasFading = blurProperties != null && previous > BlurStart && previous < BlurFull;
-        if (fade != wasFading) blades.sharedMaterial = fade ? fadingBlades : SkylarkMeshKit.FanComposite;
+        if (fade && !wasFading) solidBlades[i] = blades.sharedMaterial;      // the skin AirframeSkin gave this renderer: livery and damage are on it
+        if (fade) blades.sharedMaterial = fadingBlades;
+        else if (wasFading && solidBlades[i] != null) blades.sharedMaterial = solidBlades[i];
         blades.enabled = rpm < BlurFull;
         disc.enabled = fade || rpm >= BlurFull;
         if (blurProperties == null) return;
@@ -960,7 +975,7 @@ internal sealed class SkylarkAnimation : MonoBehaviour
         float mix = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BlurStart, BlurFull, rpm));
         if (fade || wasFading)
         {
-            Color tint = bladeTint;
+            Color tint = Color.white;
             if (fade) tint.a = 1f - mix;
             blades.GetPropertyBlock(blurProperties);
             blurProperties.SetColor(BaseColor, tint);
