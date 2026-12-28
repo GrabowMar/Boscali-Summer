@@ -180,10 +180,8 @@ internal static class Sv78Template
         if (parameters == null) return;
         parameters.liveries = FactionCatalog.BuildLiveries(
             donor,
-            ("Columbian Night Charcoal", null),
-            ("BDF Grey Hex", FactionCatalog.Bdf),
-            ("PALA Matte Black", FactionCatalog.Pala),
-            ("Halyard Sand", null));
+            ("BDF", FactionCatalog.Bdf),
+            ("PALA", FactionCatalog.Pala));
     }
 
     private static AeroPart RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)

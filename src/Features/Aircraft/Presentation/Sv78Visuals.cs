@@ -147,10 +147,8 @@ internal static class Sv78Materials
 
     private static readonly (string matName, string texName, string outMatName)[] LiveryVariants =
     {
-        (null, null, "SV78_Skin_Columbian"),
         ("SV78_Skin_BDF", "SV78_Skin_BDF_Basecolor", "SV78_Skin_BDF"),
         ("SV78_Skin_PALA", "SV78_Skin_PALA_Basecolor", "SV78_Skin_PALA"),
-        ("SV78_Skin_Halyard", "SV78_Skin_Halyard_Basecolor", "SV78_Skin_Halyard"),
     };
 
     private static Material[] liveryMaterials;
@@ -223,7 +221,7 @@ internal static class Sv78Materials
                     out liveryTextures,
                     logTag: "SV78");
             }
-            Material defaultSkin = GetLiveryMaterial(Sv78LiveryKind.Columbian);
+            Material defaultSkin = GetLiveryMaterial(Sv78LiveryKind.Bdf);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
@@ -291,7 +289,7 @@ internal static class Sv78Materials
 
 internal sealed class Sv78LiverySwapper : AirframeLiverySwapper<Sv78LiveryKind>
 {
-    protected override Sv78LiveryKind InitialKind => Sv78LiveryKind.Columbian;
+    protected override Sv78LiveryKind InitialKind => Sv78LiveryKind.Bdf;
     protected override Sv78LiveryKind ResolveKind(string factionName, string liveryName) => Sv78LinkageMath.ResolveLivery(factionName, liveryName);
     protected override Texture2D ResolveTexture(Sv78LiveryKind kind) => Sv78Materials.GetLiveryTexture(kind);
 }

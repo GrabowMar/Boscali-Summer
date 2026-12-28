@@ -27,10 +27,8 @@ internal enum Sv78EmconMode : byte
 
 internal enum Sv78LiveryKind : byte
 {
-    Columbian = 0,
-    Bdf = 1,
-    Pala = 2,
-    Halyard = 3,
+    Bdf = 0,
+    Pala = 1,
 }
 
 internal enum Sv78LzSurfaceKind : byte
@@ -684,28 +682,14 @@ internal static class Sv78LinkageMath
         return upperPivot + dir * reach + ortho * height;
     }
 
+    /// <summary>The skin picked in the hangar, else the one of the pilot's faction. Names of skins that no longer exist fall through to the faction.</summary>
     public static Sv78LiveryKind ResolveLivery(string factionName, string liveryKeyName)
     {
-        if (!string.IsNullOrEmpty(liveryKeyName))
-        {
-            if (liveryKeyName.IndexOf("HALYARD", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryKeyName.IndexOf("SAND", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Halyard;
-            if (liveryKeyName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryKeyName.IndexOf("BLACK", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Pala;
-            if (liveryKeyName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryKeyName.IndexOf("HEX", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryKeyName.IndexOf("BOSCALI", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Bdf;
-            if (liveryKeyName.IndexOf("COLUMB", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                liveryKeyName.IndexOf("CHARCOAL", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Columbian;
-        }
-        if (!string.IsNullOrEmpty(factionName))
-        {
-            if (factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Pala;
-            if (factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Bdf;
-            if (factionName.IndexOf("Halyard", StringComparison.OrdinalIgnoreCase) >= 0) return Sv78LiveryKind.Halyard;
-        }
-        return Sv78LiveryKind.Columbian;
+        if (IsNamed(liveryKeyName, "PALA")) return Sv78LiveryKind.Pala;
+        if (IsNamed(liveryKeyName, "BDF")) return Sv78LiveryKind.Bdf;
+        return IsNamed(factionName, "PALA") || IsNamed(factionName, "Primeva") ? Sv78LiveryKind.Pala : Sv78LiveryKind.Bdf;
     }
+
+    private static bool IsNamed(string text, string part) =>
+        !string.IsNullOrEmpty(text) && text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
 }

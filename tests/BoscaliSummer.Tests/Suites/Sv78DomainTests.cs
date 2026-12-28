@@ -210,10 +210,13 @@ internal static class Sv78DomainTests
             TestRunner.Assert(Math.Abs(Sv78Vec3.Distance(l, elb) - 0.30f) < 0.005f, "Lower link preserves arm length");
             TestRunner.Assert(elb.Z < -0.15f, "Elbow bends aft");
 
-            TestRunner.AssertEqual(Sv78LiveryKind.Columbian, Sv78LinkageMath.ResolveLivery("", "Columbian Night Charcoal"), "Columbian default");
+            TestRunner.AssertEqual(Sv78LiveryKind.Bdf, Sv78LinkageMath.ResolveLivery("", ""), "BDF without a faction");
+            TestRunner.AssertEqual(Sv78LiveryKind.Pala, Sv78LinkageMath.ResolveLivery("Boscali", "PALA"), "the picked skin beats the faction");
+            TestRunner.AssertEqual(Sv78LiveryKind.Bdf, Sv78LinkageMath.ResolveLivery("Primeva", "BDF"), "the picked skin beats the faction");
             TestRunner.AssertEqual(Sv78LiveryKind.Bdf, Sv78LinkageMath.ResolveLivery("Boscali", ""), "BDF faction fallback");
             TestRunner.AssertEqual(Sv78LiveryKind.Pala, Sv78LinkageMath.ResolveLivery("Primeva", ""), "PALA faction fallback");
-            TestRunner.AssertEqual(Sv78LiveryKind.Halyard, Sv78LinkageMath.ResolveLivery("", "Halyard Sand"), "Halyard explicit");
+            TestRunner.AssertEqual(Sv78LiveryKind.Pala, Sv78LinkageMath.ResolveLivery("Primeva", "Halyard Sand"), "a skin of an old save falls back to the faction");
+            TestRunner.AssertEqual(Sv78LiveryKind.Bdf, Sv78LinkageMath.ResolveLivery("", "Columbian Night Charcoal"), "or to BDF");
         });
     }
 }
