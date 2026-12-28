@@ -119,6 +119,10 @@
 - **Flight computer** on the thigh: height, climb, air speed, petrol and the minutes it lasts, with the boot of the other cockpits.
 - **Lights:** red, green and a flashing strobe on the hoop, a red light on the helmet. They answer to the lights key.
 
+### New aircraft
+
+- **QV-7 Lancehead** — an uncrewed interceptor that needs no runway. It waits upright on four fold-out legs, rises on four propellers, tips over above 35 m and flies on at up to 900 km/h; the auto-hover key switches between the two. Two missiles or a pack of glide bombs ride in the belly bay, which opens in level flight only. Players only for now, from large hangars and open pads.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

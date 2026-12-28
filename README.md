@@ -54,6 +54,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **CB-43 Petrel** — Heavy crescent-wing bomber, airlifter and tanker in one: two bomb bays and a 15 m hold with a ramp.
 - **CH-56 Condor** — Heavy skycrane that carries mission pods.
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
+- **QV-7 Lancehead** — Uncrewed interceptor that stands on its tail: it rises on four propellers and tips over into level flight.
 - **RH-68 Sparrowhawk** — Hybrid-electric stealth attack tiltrotor.
 - **KM-24 Kaiman** — Armoured helicopter that lands eight soldiers and covers them with its own guns.
 - **FS-76 Black Kite** — Faceted stealth fighter with internal bays.

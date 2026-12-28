@@ -44,6 +44,7 @@ internal static class Program
         (nameof(Sa74DomainTests), Sa74DomainTests.Run),
         (nameof(Kr37DomainTests), Kr37DomainTests.Run),
         (nameof(Hx42Tests), Hx42Tests.Run),
+        (nameof(Qv7DomainTests), Qv7DomainTests.Run),
         (nameof(Cb43DomainTests), Cb43DomainTests.Run),
         (nameof(Vx77DomainTests), Vx77DomainTests.Run),
         (nameof(NightjarDomainTests), NightjarDomainTests.Run),

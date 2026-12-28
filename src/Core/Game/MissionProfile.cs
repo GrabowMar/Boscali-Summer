@@ -21,6 +21,7 @@ namespace BoscaliSummer.Core.Game
             ["km24"] = "aircraft",
             ["kr37"] = "aircraft",
             ["hx42"] = "aircraft",
+            ["qv7"] = "aircraft",
             ["cb43"] = "aircraft",
             ["vx77"] = "aircraft",
             ["ch56"] = "aircraft",
