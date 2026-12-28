@@ -397,23 +397,23 @@ internal sealed class BootProfile
                 new BootPostEntry("DATALINK", "HARDTEK BASS EMIT", 0.79f, 1.00f),
             }),
 
-        // 6: Rh68 — RH-68 Sparrowhawk series hybrid-electric stealth attack tiltrotor
+        // 6: Rh68 — RH-68 Sparrowhawk compound raid helicopter: one rotor, two pusher propellers
         new BootProfile(
             AircraftId.Rh68,
             "RH-68",
             "SPARROWHAWK",
-            "XVS-4K OPTICAL // HYBRID-EV TILTROTOR",
-            "RH-68 // OSTR-CCA",
+            "COMPOUND ROTOR // RAID BUS",
+            "RH-68 // RAID",
             "OPTICS LIVE 0.4MS",
             0.26f, 0.62f, 0.88f, 0.50f, 0.60f, 10,
             new[]
             {
-                new BootPostEntry("BUS INIT", "XVS-4K / 205KWH HV", 0.00f, 0.18f),
-                new BootPostEntry("FCS/FBW", "OSTR TILT / 40° V-TAIL", 0.14f, 0.34f),
-                new BootPostEntry("PROPULSION", "2.2MW TG / 2x1.4MW SIC", 0.29f, 0.50f),
-                new BootPostEntry("SENSORS/RADAR", "NOSE AESA / 6x EODAS", 0.45f, 0.69f),
-                new BootPostEntry("SMS/WEAPONS", "4-ZONE BAY / 20MM CHIN", 0.63f, 0.84f),
-                new BootPostEntry("DATALINK", "SATCOM / CCA MESH", 0.78f, 1.00f),
+                new BootPostEntry("BUS INIT", "MAIN / STANDBY", 0.00f, 0.18f),
+                new BootPostEntry("FCS/FBW", "SWASHPLATE / V-TAIL", 0.14f, 0.34f),
+                new BootPostEntry("PROPULSION", "2 TURBINES / 2 PUSHERS", 0.29f, 0.50f),
+                new BootPostEntry("SENSORS/RADAR", "TERRAIN / LASER JAMMER", 0.45f, 0.69f),
+                new BootPostEntry("SMS/WEAPONS", "12 CELLS / 30MM CHIN", 0.63f, 0.84f),
+                new BootPostEntry("DATALINK", "DRONE LINK", 0.78f, 1.00f),
             }),
 
         // 7: Hx42 — HX-42 Lingfeng 6th-gen supermaneuverable COFFIN FSW air-dominance fighter

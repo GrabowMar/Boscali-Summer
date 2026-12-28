@@ -585,106 +585,34 @@ internal static class AircraftWireframeCatalog
     }
 
     // ------------------------------------------------------------------ 7. RH-68 SPARROWHAWK
-    // Source: docs/design/rh68-sparrowhawk/art/blueprints/spec.json
-    // Hull: 11.80 m (x=0..11.80), Width fuse: 1.84 m, Nacelles: y=±4.95 m (x=5.45), Rotor R=3.25 m -> turning span 16.40 m
+    // Compound helicopter: length 11.3 m, rotor 10.0 m, height 3.7 m. The hull is the outline its displays show, traced from the model.
     private static AircraftWireframeSpec BuildRh68()
     {
-        const float maxR = 8.60f;
-        const float cy = 5.90f;
-        // Blueprint frame: x aft from nose 0..11.80, y starboard. Map nose to +Y.
-        static float Nx(float yStarboard) => yStarboard / maxR;
-        static float Ny(float xAft) => (cy - xAft) / maxR;
-
-        var top = new List<WireframeSegment>(112);
-
-        // Diamond-chined narrow stealth fuselage (nose beak 0..11.80, half-width 0.92 m)
-        PolySym(top, Outer, 1.0f, Nx, Ny,
-            (0f, 0.00f), (0.38f, 0.55f), (0.76f, 1.85f), (0.92f, 3.60f),
-            (0.92f, 6.25f), (0.72f, 8.20f), (0.42f, 10.20f), (0f, 11.80f));
-
-        // High slender shaftless wing (y=0.72..4.65, c=1.62->1.06, -3.5 deg QC sweep)
-        PolySym(top, Outer, 1.0f, Nx, Ny,
-            (0.72f, 4.92f), (4.65f, 4.78f), (4.65f, 5.84f), (0.72f, 6.54f));
-        // Split flaperon hinge line (74% chord)
-        SymLine(top, Struct, 0.55f, 1.25f, 6.12f, 4.65f, 5.56f, Nx, Ny);
-        SymLine(top, Struct, 0.50f, 2.80f, 5.85f, 2.80f, 6.19f, Nx, Ny);
-
-        // Wingtip faceted tilting electric nacelles (y=±4.95, x=4.30..6.60)
-        SymRect(top, Outer, 0.95f, 4.62f, 5.28f, 4.30f, 6.60f, Nx, Ny);
-
-        // Twin 3-blade wide-chord OSTR proprotor arcs (pivot x=5.45, y=±4.95, R=3.25 m)
-        AddDashedCircleSym(top, Detail, 0.65f, 4.95f, 5.45f, 3.25f, 18, Nx, Ny);
-        // Indexed 90° / 210° / 330° 3-blade silhouettes
-        float r = 3.25f;
-        SymLine(top, Detail, 0.85f, 4.95f, 5.45f, 4.95f, 5.45f - r, Nx, Ny);
-        SymLine(top, Detail, 0.85f, 4.95f, 5.45f, 4.95f + r * 0.866f, 5.45f + r * 0.5f, Nx, Ny);
-        SymLine(top, Detail, 0.85f, 4.95f, 5.45f, 4.95f - r * 0.866f, 5.45f + r * 0.5f, Nx, Ny);
-
-        // 40-deg butterfly V-tail (x0=9.55, y0=0.22, semi=2.05, sweep=38 deg -> tip y=1.79)
-        PolySym(top, Outer, 0.95f, Nx, Ny,
-            (0.22f, 9.55f), (1.79f, 10.95f), (1.79f, 11.67f), (0.22f, 11.17f));
-        // Ruddervator hinge line (72% chord)
-        SymLine(top, Struct, 0.55f, 0.22f, 10.72f, 1.79f, 11.47f, Nx, Ny);
-
-        // Opaque XVS-4K clamshell cockpit seam (x=2.05..3.75) & 3x4 nose micro-VLS deck (x=0.55..1.85)
-        PolySym(top, Struct, 0.65f, Nx, Ny, (0f, 2.05f), (0.64f, 2.45f), (0.68f, 3.70f), (0f, 3.75f));
-        SymRect(top, Detail, 0.65f, 0.0f, 0.34f, 0.60f, 1.80f, Nx, Ny);
-
-        // Flush 1.32 m dorsal wingbox satcom dome (x=5.25, r=0.66) & buried IR exhaust slot (x=8.95..10.15)
-        AddCircleSym(top, Detail, 0.70f, 0f, 5.25f, 0.66f, 12, Nx, Ny);
-        SymRect(top, Struct, 0.65f, 0.0f, 0.26f, 8.95f, 10.15f, Nx, Ny);
-
-        // Twin flank weapon bay seams (x=3.85..6.15) & centerline spine
-        SymRect(top, Struct, 0.55f, 0.48f, 0.90f, 3.85f, 6.15f, Nx, Ny);
-        Line(top, Struct, 0.50f, 0f, 0.0f, 0f, 11.80f, Nx, Ny);
-
-        // Side profile: overhanging beak, windowless stepped hull, flush satcom dome, 40 deg V-tail
-        var side = new List<WireframeSegment>(20);
-        AddSeg(side, 0.95f, -0.06f, 0.68f, 0.08f, Outer, 1f);
-        AddSeg(side, 0.68f, 0.08f, 0.36f, 0.14f, Outer, 1f);
-        AddSeg(side, 0.36f, 0.14f, -0.22f, 0.14f, Outer, 1f);
-        AddSeg(side, -0.22f, 0.14f, -0.84f, 0.05f, Outer, 1f);
-        AddSeg(side, -0.84f, 0.05f, -0.94f, 0.02f, Outer, 1f);
-        AddSeg(side, -0.94f, 0.02f, -0.78f, -0.05f, Outer, 1f);
-        AddSeg(side, -0.78f, -0.05f, -0.18f, -0.15f, Outer, 1f);
-        AddSeg(side, -0.18f, -0.15f, 0.74f, -0.14f, Outer, 1f);
-        AddSeg(side, 0.74f, -0.14f, 0.95f, -0.06f, Outer, 1f);
-        // 40-deg V-tail fin & tip endcap
-        AddSeg(side, -0.58f, 0.08f, -0.82f, 0.36f, Outer, 0.95f);
-        AddSeg(side, -0.82f, 0.36f, -0.95f, 0.35f, Outer, 0.95f);
-        AddSeg(side, -0.95f, 0.35f, -0.86f, 0.05f, Outer, 0.95f);
-        // Flush satcom dome & chin gun bay
-        AddSeg(side, -0.04f, 0.14f, 0.16f, 0.20f, Detail, 0.80f);
-        AddSeg(side, 0.58f, -0.14f, 0.76f, -0.19f, Detail, 0.80f);
-
-        // Front profile: diamond-chined hull, razor high wing, wingtip nacelles/discs, 40 deg V-tail
-        var front = new List<WireframeSegment>(20);
-        AddSeg(front, -0.58f, 0.09f, 0.58f, 0.09f, Outer, 1f);
-        AddSeg(front, -0.12f, -0.12f, 0.12f, -0.12f, Outer, 1f);
-        AddSeg(front, -0.12f, -0.12f, -0.14f, 0.00f, Outer, 1f);
-        AddSeg(front, -0.14f, 0.00f, -0.10f, 0.12f, Outer, 1f);
-        AddSeg(front, -0.10f, 0.12f, 0.10f, 0.12f, Outer, 1f);
-        AddSeg(front, 0.10f, 0.12f, 0.14f, 0.00f, Outer, 1f);
-        AddSeg(front, 0.14f, 0.00f, 0.12f, -0.12f, Outer, 1f);
-        // 40-deg V-tail + beveled tip end-caps
-        AddSeg(front, -0.04f, 0.06f, -0.24f, 0.32f, Outer, 0.95f);
-        AddSeg(front, 0.04f, 0.06f, 0.24f, 0.32f, Outer, 0.95f);
-        // Proprotor span arcs
-        AddSeg(front, -0.95f, 0.09f, -0.20f, 0.09f, Detail, 0.72f);
-        AddSeg(front, 0.20f, 0.09f, 0.95f, 0.09f, Detail, 0.72f);
+        CockpitOutline hull = Rh68Glass.Spec.Outline;
+        List<WireframeSegment> top = Traced(hull.Top), side = Traced(hull.Side), front = Traced(hull.Front);
+        // The rotor, a little ahead of the middle; the hull's half length of 5.65 m is 1.
+        const float hub = 0.05f, rotor = 5f / 5.65f;
+        AddCircleSym(top, Detail, 0.65f, 0f, hub, rotor, 32, x => x, y => y);
 
         var callouts = new[]
         {
-            new WireframeCallout(Nx(0f), Ny(2.90f), CalloutKind.Cockpit, "XVS-4K"),
-            new WireframeCallout(Nx(4.95f), Ny(5.45f), CalloutKind.Rotor, "OSTR-R"),
-            new WireframeCallout(Nx(-4.95f), Ny(5.45f), CalloutKind.Propulsion, "OSTR-L"),
-            new WireframeCallout(Nx(0f), Ny(5.00f), CalloutKind.WeaponBay, "4-BAY"),
-            new WireframeCallout(Nx(0f), Ny(10.50f), CalloutKind.Sensor, "V-TAIL"),
+            new WireframeCallout(0f, hub, CalloutKind.Rotor, "ROTOR"),
+            new WireframeCallout(0.43f, -0.35f, CalloutKind.Propulsion, "PUSHER-R"),
+            new WireframeCallout(-0.43f, -0.35f, CalloutKind.Propulsion, "PUSHER-L"),
+            new WireframeCallout(0f, 0.70f, CalloutKind.WeaponBay, "12 CELLS"),
+            new WireframeCallout(0f, 0.85f, CalloutKind.Special, "30 MM"),
         };
 
         return new AircraftWireframeSpec(
-            AircraftId.Rh68, "RH-68", "RH-68 SPARROWHAWK", "16.40 m*", "11.80 m", 1.39f,
+            AircraftId.Rh68, "RH-68", "RH-68 SPARROWHAWK", "10.00 m*", "11.30 m", 0.88f,
             top.ToArray(), side.ToArray(), front.ToArray(), callouts);
+    }
+
+    private static List<WireframeSegment> Traced(CockpitOutline.Segment[] view)
+    {
+        var list = new List<WireframeSegment>(view.Length + 64);
+        foreach (CockpitOutline.Segment s in view) list.Add(new WireframeSegment(s.X0, s.Y0, s.X1, s.Y1, Outer, 1f));
+        return list;
     }
 
     // ------------------------------------------------------------------ 8. HX-42 LINGFENG
