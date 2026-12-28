@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -11,7 +12,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class Fs76Visuals
 {
     private const string SkinName = "FS76_Skin";
-    private static readonly (string name, string material)[] Liveries = { ("Night", SkinName), ("Primer", SkinName + "_Primer") };
+    private static readonly (string name, string material)[] Liveries = { ("BDF", SkinName), ("PALA", SkinName + "_PALA") };
 
     private static bool loaded;
     private static GameObject model;
@@ -87,10 +88,10 @@ internal static class Fs76Visuals
     {
         Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("FS-76 found no aircraft skin on the donor.");
-        Material wreck = materials[SkinName + "Dmg"];
         paints = Array.ConvertAll(Liveries, livery =>
         {
             Material art = materials[livery.material];
+            Material wreck = materials[livery.material.Replace(SkinName, SkinName + "Dmg")];
             var paint = new Material(stock) { name = livery.material, hideFlags = HideFlags.DontUnloadUnusedAsset };
             made.Add(paint);
             AirframeInternals.ResetSkinScalars(paint);
@@ -124,9 +125,8 @@ internal static class Fs76Visuals
         }
 
         // The hangar needs some stock livery behind each name; PaintPart ignores what it loads.
-        AssetReferenceLiveryData any = donor.aircraftParameters.liveries[0].assetReference;
-        parameters.liveries = new List<AircraftParameters.Livery>(Array.ConvertAll(Liveries,
-            l => new AircraftParameters.Livery { name = l.name, faction = null, assetReference = any }));
+        parameters.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters,
+            (Liveries[0].name, FactionCatalog.Bdf), (Liveries[1].name, FactionCatalog.Pala));
     }
 
     /// <summary>The canopy as its pilot sees it: the gold film is a mirror only from outside.</summary>
@@ -152,8 +152,13 @@ internal static class Fs76Visuals
     internal static bool Owns(UnitPart part) =>
         part.transform == part.parentUnit.transform || Array.Exists(Fs76Domain.Parts, p => p.Name == part.name);
 
-    internal static void PaintPart(UnitPart part, LiveryKey key) =>
-        PaintPart(part, key.Type == LiveryKey.KeyType.Builtin && key.Index >= 0 && key.Index < Liveries.Length ? key.Index : 0);
+    /// <summary>The skin the player picked; without a known one (an old save, a player with another version) the skin of the pilot's side.</summary>
+    internal static void PaintPart(UnitPart part, LiveryKey key)
+    {
+        bool known = key.Type == LiveryKey.KeyType.Builtin && key.Index >= 0 && key.Index < Liveries.Length;
+        FactionHQ side = part.parentUnit != null ? part.parentUnit.NetworkHQ : null;
+        PaintPart(part, known ? key.Index : side != null && side.faction != null && side.faction == FactionCatalog.Pala ? 1 : 0);
+    }
 
     private static void PaintPart(UnitPart part, int livery)
     {
