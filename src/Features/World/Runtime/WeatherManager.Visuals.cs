@@ -379,7 +379,7 @@ internal sealed partial class WeatherManager
         if (!shaderRequested || canopyDryTime > 5f) canopyShader.ClearWater();
         else if (cockpitShader)
             canopyShader.UpdateSim(canopySurfaces, liquidRain, speedNorm,
-                glassAirflow, Time.deltaTime, viewCondensation,
+                glassAirflow, -(localAircraft.accel + Vector3.up), localAircraft.transform.up, Time.deltaTime, viewCondensation,
                 CanopyShaderParams.Evaporation(viewTemperature, viewDewpoint));
         bool shaderDrawn = false;
         if (!shaderRequested) canopyShader.Detach();

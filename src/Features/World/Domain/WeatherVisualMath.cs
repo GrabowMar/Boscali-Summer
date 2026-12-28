@@ -429,6 +429,13 @@ internal static class CanopyShaderParams
         return current < target ? Math.Min(target, current + step) : Math.Max(target, current - step);
     }
 
+    // How hard slipstream and G tear at the beads: 0 lets only heavy ones run, 1 clears the glass. Most of it comes during the take-off run.
+    public static float Shear(float airspeedMps, float apparentG)
+    {
+        float q = Math.Max(0f, airspeedMps) / 55f;
+        return Scalar.Clamp01(1f - (float)Math.Exp(-q * q) + 0.1f * Math.Max(0f, apparentG - 1f));
+    }
+
     public static float Evaporation(float temperatureC, float dewpointC)
     {
         float deficit = Scalar.Clamp01((temperatureC - dewpointC) / 15f);
