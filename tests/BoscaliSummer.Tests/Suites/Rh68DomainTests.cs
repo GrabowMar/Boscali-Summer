@@ -84,6 +84,18 @@ internal static class Rh68DomainTests
             TestRunner.AssertEqual(1f, Rh68Math.LiftScale(0f, 0f), "unknown donor: unchanged");
         });
 
+        TestRunner.Run("Presets stay under the greatest weight by taking less fuel", () =>
+        {
+            TestRunner.AssertEqual(1f, Rh68Math.FuelThatFits(1f, 400f), "light stores: full tank");
+            TestRunner.AssertEqual(.8f, Rh68Math.FuelThatFits(.8f, 300f), "never more than asked");
+            for (float stores = 0f; stores <= 1000f; stores += 50f)
+            {
+                float fuel = Rh68Math.FuelThatFits(1f, stores);
+                TestRunner.Assert(Rh68Math.TakeoffMass(fuel, stores) <= Rh68Specs.MaxMassKg + .5f, stores + " kg of stores: " + Rh68Math.TakeoffMass(fuel, stores));
+            }
+            TestRunner.Assert(Rh68Math.FuelThatFits(1f, 700f) > .55f, "700 kg of stores still leave half a tank");
+        });
+
         TestRunner.Run("Trailing arm follows the spring", () =>
         {
             TestRunner.Assert(Math.Abs(Rh68Math.ArmTurnDeg(0f)) < .001f, "as modelled");
