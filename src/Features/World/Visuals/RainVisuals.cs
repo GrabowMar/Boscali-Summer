@@ -54,6 +54,8 @@ internal sealed class RainAtmosphere : IClientEffect
     internal float LastFogMultiplier { get; private set; } = 1f;
     internal float LastNightLight { get; private set; } = 1f;
     internal static float CurrentSunScale { get; private set; } = 1f;
+    // What rain and overcast leave of the sky's light: in the colours once, in their intensity once more.
+    internal static float CurrentSkyScale { get; private set; } = 1f;
 
     internal void Apply(float rain, bool underwater, float shade = 0f, Light sun = null, float moon = 0f, bool darkNight = false, float height = 0f, float visibility = 1f, float atmosphericHaze = 0f, float snow = 0f)
     {
@@ -137,6 +139,7 @@ internal sealed class RainAtmosphere : IClientEffect
                 skyMaterial.SetFloat(SkyAmbientId, skyAmbient.Written);
             }
         }
+        CurrentSkyScale = dim;
         CurrentSunScale = OvercastLook.SunScale(shade);
         if (sunOwner != null) { sunSlot.Written = sunSlot.Base * CurrentSunScale; sunOwner.intensity = sunSlot.Written; }
         applied = true;
@@ -148,7 +151,7 @@ internal sealed class RainAtmosphere : IClientEffect
         applied = false;
         LastFogMultiplier = 1f;
         LastNightLight = 1f;
-        CurrentSunScale = 1f;
+        CurrentSunScale = CurrentSkyScale = 1f;
         if (sunOwner != null && RainSkyMath.IsOwnWrite(sunSlot.Written, sunOwner.intensity)) sunOwner.intensity = sunSlot.Base;
         sunOwner = null;
         if (RainSkyMath.IsOwnWrite(fog.Written, RenderSettings.fogDensity)) RenderSettings.fogDensity = fog.Base;

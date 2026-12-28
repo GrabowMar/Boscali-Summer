@@ -381,7 +381,15 @@ internal sealed class CloudCache : IDisposable
             // map's one texel of slack a pass. After a cut nothing old is worth keeping.
             sweepDone[c] = shapeDrawn[c] && (isCut || wrapped || shapeOwed[c] == 0);
             if (sweepDone[c]) shapeDrawn[c] = false;
-            if (lightOwed[c] > 0 && (!isCut || shapeOwed[c] == 0))
+        }
+        // The way to the sun leads through the wider volumes: after a cut the light waits until all of them hold the new weather,
+        // or the clouds near by keep the shade of the old one for as long as the camera stands still.
+        bool shaped = true;
+        for (int c = 0; c < Volumes; c++) shaped &= shapeOwed[c] == 0;
+        for (int c = 0; c < Volumes; c++)
+        {
+            bool isCut = cutPending[c];
+            if (lightOwed[c] > 0 && (!isCut || shaped))
             {
                 int depth = light[c].volumeDepth;
                 int bakesLeft = spanChanged ? depth : (isCut ? Math.Min(CutBurstLight[c], depth) : (weatherPending[c] ? WeatherLightCap[c] : (c == 0 && moved > 4f ? 5 : FlightLightCap[c])));
