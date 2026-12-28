@@ -41,9 +41,12 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     internal static float PodHealth(AeroPart owner) => owner == null || owner.IsDetached() ? 0f : Mathf.Clamp01(owner.hitPoints * .01f);
     internal float Lift { get; private set; }
     internal int LiftBanks { get; private set; }
-    internal float NoseAssist { get; private set; }
+    internal float NoseAssist { get; private set; }                // the lift the bow thrusters give in a low, slow climb out
+    internal float NoseThrust { get; private set; }                // how hard they burn, whatever for
     internal float ForwardSpeed { get; private set; }
     private const float AssistPitch = 3f, AssistClimb = 3f;
+    private const float StickOut = .3f, StickIn = .08f, StayOut = 1.2f;
+    private float noseSide = 1f, noseUntil = -1f;
     internal MegaplaneNoseFan[] NoseFans => noseFans;
 
     // The Groza's controls request speed, bank and climb directly. The conventional
@@ -138,12 +141,23 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float demand = !aircraft.disabled && aircraft.NetworkgearDeployed
             ? speedWindow * Mathf.InverseLerp(.16f, .57f, input.throttle) * Mathf.InverseLerp(.08f, .55f, -input.pitch)
             : 0f;
-        NoseAssist = 0f;
+        // The bow thrusters come out whenever the pilot pulls up or pushes down, and stay a moment longer, so that a restless stick does not
+        // slam their doors. Only the low, slow climb out gains height by them.
+        float stick = aircraft.disabled ? 0f : -input.pitch;
+        if (Mathf.Abs(stick) > StickOut || demand > .02f)
+        {
+            noseSide = Mathf.Sign(stick);
+            noseUntil = Time.time + StayOut;
+        }
+        bool ready = !aircraft.disabled && Time.time < noseUntil;
+        float push = ready ? noseSide * Mathf.Max(demand, Mathf.InverseLerp(StickIn, .8f, stick * noseSide)) : 0f;
+        NoseAssist = NoseThrust = 0f;
         foreach (MegaplaneNoseFan fan in noseFans)
         {
             if (fan == null) continue;
-            fan.Step(demand, Time.deltaTime);
-            NoseAssist += .5f * fan.Power;
+            fan.Step(push, ready, Time.deltaTime);
+            NoseThrust += .5f * fan.Power;
+            NoseAssist += .5f * Mathf.Min(fan.Power, demand);
         }
     }
 

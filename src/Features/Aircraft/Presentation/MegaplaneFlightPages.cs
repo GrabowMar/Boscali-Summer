@@ -294,7 +294,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
         lamps.Lamp(1, "CAUT", !lowPower && (limited || damaged), lamps.Warn);
         lamps.Lamp(2, "PWR", !limited, lamps.Good);
         lamps.Lamp(3, "LIFT", flight != null && flight.Lift > .05f, lamps.Good);
-        lamps.Lamp(4, "NOSE", flight != null && flight.NoseAssist > .05f, lamps.Good);
+        lamps.Lamp(4, "NOSE", flight != null && flight.NoseThrust > .05f, lamps.Good);
         lamps.Lamp(5, "PODS", damaged, lamps.Warn);
         lamps.Lamp(6, "DERATE", limited, lamps.Warn);
         lamps.Lamp(7, "BRAKE", input != null && input.brake > .05f, lamps.Info);

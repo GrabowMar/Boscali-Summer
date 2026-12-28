@@ -754,7 +754,7 @@ internal static class MegaplaneSkinDamage
         "Wing_Root_R","Wing_Inner_R","Wing_Mid_R","Wing_Outer_R","Wing_Tip_R",
         "Boom_L","Boom_R","Fin_L","Fin_R","Tailplane",
         "Pod_L1","Pod_L2","Pod_L3","Pod_L4","Pod_R1","Pod_R2","Pod_R3","Pod_R4",
-        "NoseAssist_L","NoseAssist_R","Flap_Inner_L","Flap_Inner_R","Flap_Outer_L","Flap_Outer_R",
+        "Flap_Inner_L","Flap_Inner_R","Flap_Outer_L","Flap_Outer_R",
         "Aileron_L","Aileron_R","Rudder_L","Rudder_R","Strongback_L","Strongback_R","HullPlate_L","HullPlate_R",
         "ForeCheek_L","ForeCheek_R","BridgeCrown","NoseChin"
     };

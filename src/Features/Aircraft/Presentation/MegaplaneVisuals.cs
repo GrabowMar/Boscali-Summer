@@ -885,7 +885,7 @@ internal sealed class MegaplaneFans : MonoBehaviour
 
     private void InstallThrustFx()
     {
-        var specs = new List<AircraftThrustEmitterSpec>(6);
+        var specs = new List<AircraftThrustEmitterSpec>(8);
 
         // Groza's 8 wing turbofans are high-bypass non-afterburning pods: never emit jet flame plumes on them.
         // 4 lift banks — wash-only helical airflow rings pointing straight down (-Y via DownwardExhaust local -Z).
@@ -916,26 +916,26 @@ internal sealed class MegaplaneFans : MonoBehaviour
             liftCount++;
         }
 
-        // 2 forebody retractable JATO rocket booster bays — angled takeoff-assist rocket plumes + throat glow.
-        noseCount = 0;
-        for (int i = 0; i < noseFans.Length && noseCount < 2; i++)
+        // Bow thrusters: one flame for each pair of nozzles, two a side; both pairs of a side burn as one group.
+        noseCount = Mathf.Min(noseFans.Length, 2);
+        for (int i = 0; i < noseCount; i++)
         {
             MegaplaneNoseFan nf = noseFans[i];
-            if (nf == null || nf.NozzleAnchor == null) continue;
-            AircraftThrustProfile jatoProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.OrbitalBooster)
+            if (nf == null) continue;
+            AircraftThrustProfile flame = AircraftThrustProfile.ForPreset(AircraftThrustPreset.OrbitalBooster)
                 .WithTint(
                     new AircraftThrustColor(1.00f, 0.90f, 0.62f),
                     new AircraftThrustColor(1.00f, 0.48f, 0.14f),
                     new AircraftThrustColor(1.00f, 0.50f, 0.14f));
-            specs.Add(AircraftThrustEmitterSpec.Create(
-                nf.NozzleAnchor,
-                jatoProfile,
-                groupId: NoseGroupBase + noseCount,
-                scale: 2.35f,
-                localOffset: Vector3.zero,
-                localRotation: nf.ExhaustRotation,
-                externalGlowRenderer: nf.GlowRenderer));
-            noseCount++;
+            for (int m = 0; m < nf.Mouths.Length; m++)
+                specs.Add(AircraftThrustEmitterSpec.Create(
+                    nf.Mouths[m],
+                    flame,
+                    groupId: NoseGroupBase + i,
+                    scale: 2f,
+                    localOffset: Vector3.zero,
+                    localRotation: nf.ExhaustRotation,
+                    externalGlowRenderer: m == 0 ? nf.GlowRenderer : null));
         }
 
         if (specs.Count > 0)
@@ -1042,7 +1042,7 @@ internal sealed class MegaplaneFans : MonoBehaviour
             }
         }
 
-        // Forebody JATO rocket booster burn & nozzle glow
+        // Bow thrusters: flames and the glow in their nozzles
         if (hasFx)
         {
             for (int i = 0; i < noseFans.Length && i < noseCount; i++)
@@ -1066,31 +1066,48 @@ internal sealed class MegaplaneFans : MonoBehaviour
     }
 }
 
+// Four thrusters in one side of the bow. In level flight two doors lie flush over them. When the ship is pulled up or pushed down the doors fold back,
+// a yoke swings the pack out and the pack turns on its shaft: flames down lift the nose, flames up press it down. Angles and order are those the model
+// was checked with (bow_thrusters.py, verify_assist.py): nothing touches as long as they stay as they are.
 internal sealed class MegaplaneNoseFan : MonoBehaviour
 {
-    private const float DoorTravelDegrees = 46f;
+    private const float DoorTravel = 165f, YokeSwing = 72f, FlamesDown = -73f, FlamesUp = 62f;
+    private const float WayOut = 1f / .9f, WayIn = 1f / 1.3f, PackTurn = 260f, Ignite = 4f, Fade = 5f;
 
     [SerializeField] private AeroPart owner;
-    [SerializeField] private Transform innerLid, outerLid, nozzleAnchor;
+    [SerializeField] private Transform innerLid, outerLid, yoke, pack;
+    [SerializeField] private Transform[] mouths = Array.Empty<Transform>();
+    [SerializeField] private Renderer[] inside = Array.Empty<Renderer>();
     [SerializeField] private Renderer glowRenderer;
     [SerializeField] private float side;
-    private Quaternion innerRest, outerRest, exhaustRotation;
-    private float opening, spool;
+    private Quaternion innerRest, outerRest, yokeRest, packRest;
+    private Vector3 innerAxis, outerAxis, yokeAxis, packAxis;
+    private float extended, aim, spool;
 
     internal AeroPart Owner => owner;
-    internal Transform NozzleAnchor => nozzleAnchor != null ? nozzleAnchor : transform;
+    internal Transform[] Mouths => mouths;
     internal Renderer GlowRenderer => glowRenderer;
-    internal Quaternion ExhaustRotation => exhaustRotation;
+    // Plumes burn along local -Z of what carries them.
+    internal Quaternion ExhaustRotation { get; private set; } = Quaternion.identity;
     internal float Power { get; private set; }
     internal float LidAngle => innerLid == null ? 0f : Quaternion.Angle(innerRest, innerLid.localRotation);
+    internal float Aim => aim;                                    // degrees of the pack on its yoke: below zero the flames point down
 
     internal void Bind(Dictionary<string, Transform> nodes, string suffix)
     {
         owner = GetComponentInParent<AeroPart>(true);
         nodes.TryGetValue("Detail_AssistLidInner_" + suffix, out innerLid);
         nodes.TryGetValue("Detail_AssistLidOuter_" + suffix, out outerLid);
-        if (!nodes.TryGetValue("Detail_AssistDuct_" + suffix, out nozzleAnchor))
-            nozzleAnchor = transform;
+        nodes.TryGetValue("Detail_AssistArm_" + suffix, out yoke);
+        nodes.TryGetValue("Detail_AssistDuct_" + suffix, out pack);
+        var found = new List<Transform>(2);
+        foreach (string pair in new[] { "A_", "F_" })
+            if (nodes.TryGetValue("Detail_AssistMouth_" + pair + suffix, out Transform mouth)) found.Add(mouth);
+        mouths = found.ToArray();
+        var hidden = new List<Renderer>(2);
+        foreach (Transform part in new[] { yoke, pack })
+            if (part != null && part.TryGetComponent(out Renderer skin)) hidden.Add(skin);
+        inside = hidden.ToArray();
         if (nodes.TryGetValue("Detail_JatoGlow_" + suffix, out Transform glowTf) && glowTf != null)
         {
             glowTf.TryGetComponent(out glowRenderer);
@@ -1101,32 +1118,50 @@ internal sealed class MegaplaneNoseFan : MonoBehaviour
 
     private void Awake()
     {
-        if (innerLid != null) innerRest = innerLid.localRotation;
-        if (outerLid != null) outerRest = outerLid.localRotation;
-        // Plumes emit along local -Z; align local +Z opposite the canted JATO exhaust vector (outboard, down, aft).
-        Vector3 exhaustDir = new Vector3(side * 0.44f, -0.37f, -0.82f).normalized;
-        exhaustRotation = Quaternion.LookRotation(-exhaustDir, Vector3.up);
+        Rest(innerLid, out innerRest, out innerAxis);
+        Rest(outerLid, out outerRest, out outerAxis);
+        Rest(yoke, out yokeRest, out yokeAxis);
+        Rest(pack, out packRest, out packAxis);
+        foreach (Renderer part in inside) if (part != null) part.enabled = false;
+        Vector3 exhaust = Vector3.zero;
+        foreach (Transform mouth in mouths) exhaust += mouth.localPosition;
+        if (exhaust.sqrMagnitude > .01f) ExhaustRotation = Quaternion.LookRotation(-exhaust.normalized, Vector3.forward);
     }
 
-    internal void Step(float demand, float dt)
+    private static void Rest(Transform part, out Quaternion rest, out Vector3 axis)
+    {
+        rest = part != null ? part.localRotation : Quaternion.identity;
+        axis = part != null ? MegaplaneSurfaces.Hinge(part, Vector3.forward) : Vector3.forward;
+    }
+
+    // push: how hard to lift (+) or press down (-) the nose; ready: stay out even without a push.
+    internal void Step(float push, bool ready, float dt)
     {
         bool mounted = owner != null && !owner.IsDetached();
         float health = mounted ? Mathf.Clamp01(owner.hitPoints * .01f) : 0f;
-        float target = demand * health;
+        push *= health;
+        bool wanted = health > 0f && (ready || Mathf.Abs(push) > .02f);
 
-        float lidTarget = Mathf.Clamp01(3.2f * Mathf.Max(target, spool));
-        float doorRate = lidTarget > opening ? 1.6f : 0.75f;
-        opening = Mathf.MoveTowards(opening, lidTarget, doorRate * dt);
+        // Out: doors, then yoke, then pack. In: the same way back, the pack first.
+        float home = wanted ? 1f : Mathf.Abs(aim) > .5f || spool > 0f ? extended : 0f;
+        extended = Mathf.MoveTowards(extended, home, (home > extended ? WayOut : WayIn) * dt);
+        float goal = !wanted ? 0f : push > 0f ? FlamesDown : push < 0f ? FlamesUp : aim;
+        if (extended > .85f && (wanted || spool <= 0f)) aim = Mathf.MoveTowards(aim, goal, PackTurn * dt);
+        bool lit = wanted && extended >= 1f && Mathf.Abs(push) > .02f && Mathf.Abs(aim - goal) < 6f;
+        float burn = lit ? Mathf.Abs(push) : 0f;
+        spool = Mathf.MoveTowards(spool, burn, (burn > spool ? Ignite : Fade) * dt);
 
-        float burnTarget = opening > 0.35f ? Mathf.Min(target, opening) : 0f;
-        float burnRate = burnTarget > spool ? 2.4f : 1.5f;
-        spool = Mathf.MoveTowards(spool, burnTarget, burnRate * dt);
-
-        float degrees = DoorTravelDegrees * side * opening;
-        if (innerLid != null) innerLid.localRotation = innerRest * Quaternion.AngleAxis(degrees, Vector3.forward);
-        if (outerLid != null) outerLid.localRotation = outerRest * Quaternion.AngleAxis(-degrees, Vector3.forward);
+        float door = DoorTravel * Soft(extended / .55f) * side, swing = YokeSwing * Soft((extended - .35f) / .5f) * side;
+        if (innerLid != null) innerLid.localRotation = innerRest * Quaternion.AngleAxis(door, innerAxis);
+        if (outerLid != null) outerLid.localRotation = outerRest * Quaternion.AngleAxis(-door, outerAxis);
+        if (yoke != null) yoke.localRotation = yokeRest * Quaternion.AngleAxis(-swing, yokeAxis);
+        if (pack != null) pack.localRotation = packRest * Quaternion.AngleAxis(aim * side, packAxis);
+        bool open = extended > .001f;                             // behind shut doors nobody sees them
+        foreach (Renderer part in inside) if (part != null && part.enabled != open) part.enabled = open;
         Power = Mathf.Min(spool, health);
     }
+
+    private static float Soft(float t) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
 }
 
 /// <summary>

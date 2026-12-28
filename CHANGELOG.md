@@ -15,6 +15,8 @@
 
 - **Two skins:** BDF and PALA, picked in the hangar; without a pick your side decides.
 - **Lift fans:** with the gear down sixteen fans turn in the wing between doors that swing up and louvres that open below; in flight they close to one smooth sheet.
+- **Bow thrusters that pop out:** the blister on the flank is gone, in level flight the bow is smooth. Pull up or push down and on either side two doors fold back, four
+  thrusters swing out and turn: flames down lift the nose, flames up press it down. Level off and they fold away. How the ship flies has not changed.
 - **Lighter to draw:** the stern bay, the fighter cells and the structure behind the skin are drawn only while a door is open, somebody is aboard or the hull is torn.
 
 ### Core framework & extension lifecycle
