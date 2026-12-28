@@ -83,8 +83,8 @@ internal sealed partial class WeatherManager
         }
         float skyHeight = renderView != null ? renderView.transform.position.GlobalY() : 0f;
         float skyHaze = OvercastLook.SkyHaze(localWeather.VisibilityKm, atmosHaze, skyHeight);
-        skyAtmosphere.Tick(LevelInfo.i, renderView, wantClouds && flightClouds != null && flightClouds.Active,
-            skyHaze, atmosphere.LastNightLight, cloudShade);
+        skyAtmosphere.Tick(LevelInfo.i, renderView, WeatherState.Airless || (wantClouds && flightClouds != null && flightClouds.Active),
+            skyHaze, atmosphere.LastNightLight, cloudShade, Mathf.Max(cloudShade, localRainIntensity), flightClouds != null && flightClouds.HalfResolution);
 
         LevelInfo terrainLevel = LevelInfo.i;
         if (liveWeather && (settings.TerrainRainEnabled.Value || settings.TerrainSnowEnabled.Value))
@@ -248,7 +248,7 @@ internal sealed partial class WeatherManager
                 DarkNightsEnabled, viewHeight, WeatherClimate.Local != null ? WeatherClimate.Local.hazeScale : 1f, atmosHaze, snow);
         else atmosphere.Restore();
 
-        HighAltitudeSky.Publish(viewHeight, LevelInfo.i != null ? LevelInfo.i.sun : null);
+        HighAltitudeSky.Publish(viewHeight);
         UpdateLighting();
 
         bool nuclear = NuclearAftermath.Active;

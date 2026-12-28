@@ -45,6 +45,8 @@ internal sealed class MapsUnit : ExtensionUnit
         typeof(HighPadHoverPatch),
         typeof(RoadUnderPositionPatch),
         typeof(RoadNetworkBuildPatch),
+        typeof(SpaceLightPatch),
+        typeof(SpaceSeaPatch),
     };
 
     protected override void ConfigureSettings(SettingsRegistry settings)

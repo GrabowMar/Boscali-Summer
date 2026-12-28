@@ -170,6 +170,8 @@ internal static class WeatherState
     public static Action<LevelInfo> NativeOverride;
     // Set while a mode hides the game's own clouds (Hell); the weather manager then keeps 0.35's volumetric clouds off too.
     public static bool NativeCloudsHeld;
+    // Set by a map above Savra's air: no weather, haze, vapour or halos there.
+    public static bool Airless;
     public static Func<bool> ReducedFlashes;
     public static Vector4 StormFlash;
 

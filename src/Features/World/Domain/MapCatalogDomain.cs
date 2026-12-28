@@ -41,6 +41,7 @@ internal sealed class MapManifest
 
     public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
     public bool wip;                                      // released unfinished
+    public string space;                                  // above Savra's air: "vela" on the moon, "crown" beside the elevator's cable (SpaceSky)
     public string bundleHash = "";
     public long bundleBytes, seed;
     public float sizeX, sizeY, latitude, cell, heightFloor, heightSpan, detailScale = 1f;
@@ -237,6 +238,7 @@ internal sealed class MapManifest
         if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
             return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
         if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
+        if (!string.IsNullOrEmpty(space) && space != SkySystem.OnVela && space != SkySystem.AtCrown) return "space '" + space + "' is not vela or crown";
         foreach (string kind in kinds ?? Array.Empty<string>())
             if (string.IsNullOrEmpty(kind)) return "kinds has an empty entry";
         if (!OpenSea && (strips == null || strips.Length < 1)) return "it has land but no strip";

@@ -16,6 +16,7 @@ internal sealed class WeatherUnit : ExtensionUnit
         typeof(CloudSeekerPatch),
         typeof(RainRadarPatch),
         typeof(SkyReflectionPatch),
+        typeof(MoonPlacePatch),
     };
 
     public override void Install(ModuleContext ctx)

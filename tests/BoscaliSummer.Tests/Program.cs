@@ -78,6 +78,7 @@ internal static class Program
         (nameof(GroundDomainTests), GroundDomainTests.Run),
         (nameof(DroneRailTests), DroneRailTests.Run),
         (nameof(SunOcclusionTests), SunOcclusionTests.Run),
+        (nameof(SkySystemTests), SkySystemTests.Run),
         (nameof(MapClickRulesTests), MapClickRulesTests.Run),
         (nameof(RadialMenuDeclutterTests), RadialMenuDeclutterTests.Run),
         (nameof(CameraViewMathTests), CameraViewMathTests.Run),
