@@ -19,12 +19,10 @@ internal sealed class HudBoardUnit : ExtensionUnit
         typeof(CueAllocationPatch),
         typeof(CueScorePatch),
         typeof(CueBonusPatch),
-        typeof(MarkerUpdatePatch),
-        typeof(MarkerPositionPatch),
-        typeof(MarkerJammingPatch),
-        typeof(TargetSelectExternalMarkersPatch),
-        typeof(MarkerColorPatch),
         typeof(HudBootJoinPatch),
+        typeof(GlassMountPatch),
+        typeof(GlassOutsidePatch),
+        typeof(GlassOutsideAimPatch),
     };
 
     public override void Install(ModuleContext ctx)
@@ -50,7 +48,6 @@ internal sealed class HudBoardUnit : ExtensionUnit
                 CueFeed.Charge = 0;
                 EventFeed.Log.Clear();
                 ShotFeed.Ledger.Clear();
-                MarkerInk.Watch(null);
                 StoreIcons.Clear();
                 NativeRefs.Reset();
                 NativeSchematic.Reset();

@@ -640,22 +640,26 @@ internal sealed class NativeScreenCorners
 
     public bool MapUp => mapPlate != null && mapPlate.gameObject.activeInHierarchy;
 
-    public RectTransform FeedBox => feedBox;
-
-    public float FeedBottomPx()
-    {
-        if (!FeedUp) return 0f;
-        Canvas canvas = darkener.canvas;
-        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
-        feedBox.GetWorldCorners(worldCorners);
-        float low = float.PositiveInfinity;
-        for (int i = 0; i < 4; i++)
-            low = Mathf.Min(low, cam == null ? worldCorners[i].y : RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]).y);
-        return Mathf.Max(0f, Screen.height - low);
-    }
+    /// <summary>The game's message bar and its map, in pixels at 1080p from the top left corner of the view; empty while they are not up.</summary>
+    public ZoneRect Feed => FeedUp ? Box(feedBox, darkener.canvas) : default;
+    public ZoneRect Map => MapUp ? Box(mapPlate, mapPlate.GetComponentInParent<Canvas>()) : default;
 
     private readonly Vector3[] worldCorners = new Vector3[4];
-    public RectTransform MapPlate => mapPlate;
+
+    private ZoneRect Box(RectTransform rect, Canvas canvas)
+    {
+        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+        rect.GetWorldCorners(worldCorners);
+        Vector2 low = new Vector2(float.PositiveInfinity, float.PositiveInfinity), high = -low;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 at = RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]);
+            low = Vector2.Min(low, at);
+            high = Vector2.Max(high, at);
+        }
+        float k = HudZones.RefHeight / Mathf.Max(1, Screen.height);
+        return new ZoneRect(low.x * k, (Screen.height - high.y) * k, (high.x - low.x) * k, (high.y - low.y) * k);
+    }
 
     public float MapTurnDeg => mapImage != null ? mapImage.eulerAngles.z : float.NaN;
 

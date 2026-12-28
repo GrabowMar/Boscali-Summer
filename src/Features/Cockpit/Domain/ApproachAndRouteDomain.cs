@@ -1,6 +1,7 @@
 using System;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
@@ -165,6 +166,19 @@ internal static class DockMath
 
     public static bool TooFast(float closureMps, float maxClosingMps, float rangeM) => maxClosingMps > 0f && closureMps >= FastShare * maxClosingMps && rangeM > 0f;
 
+    public static bool TooFast(in DockScope d) => d.Phase < DockPhase.Transfer && d.RangeM <= RibbonM && TooFast(d.ClosureMps, d.MaxClosingMps, d.RangeM);
+
+    public static float ConeM(in DockScope d) => d.ServiceZone ? d.CaptureM : ConeM(d.RangeM);
+
+    public static bool NearEdge(in DockScope d) => d.RangeM <= RibbonM && NearEdge(ErrM(d.RelX, d.RelY), ConeM(d), d.RangeM);
+
+    public static bool OffCentre(in DockScope d) =>
+        d.RangeM <= RibbonM && (d.ServiceZone ? !d.ZoneReady : d.RangeM > 0f && !Inside(ErrM(d.RelX, d.RelY), ConeM(d)));
+
+    public static int Closure(float mps, AvUnits units) => (int)Math.Round(units == AvUnits.Imperial ? mps * 1.94384f : mps);
+
+    public static string ClosureUnit(AvUnits units) => units == AvUnits.Imperial ? AvUnitTable.SpeedUnit(units) : AvUnitTable.ClimbUnit(units);
+
     public static float ClosureFill(float closureMps, float maxClosingMps) => maxClosingMps > 0f ? Scalar.Clamp(closureMps / (BarShare * maxClosingMps), 0f, 1f) : 0f;
 
     public static float LimitTick => 1f / BarShare;
@@ -293,28 +307,6 @@ internal static class ObjectiveMath
 
     public static string Contact(ObjectiveContact contact) =>
         contact == ObjectiveContact.Fixed ? "FIXED" : contact == ObjectiveContact.Known ? "KNOWN" : contact == ObjectiveContact.LastKnown ? "LAST KNOWN" : "LOST";
-
-    public static int Wrap(string text, int width, string[] lines)
-    {
-        int n = 0, at = 0;
-        while (text != null && n < lines.Length && width > 1)
-        {
-            while (at < text.Length && text[at] == ' ') at++;
-            if (at >= text.Length) break;
-            bool last = n == lines.Length - 1;
-            int cut = Math.Min(text.Length, at + width);
-            if (cut < text.Length)
-            {
-                int limit = last ? at + width - 1 : cut;
-                int space = text.LastIndexOf(' ', limit, limit - at + 1);
-                cut = space > at ? space : limit;
-            }
-            string line = text.Substring(at, cut - at);
-            lines[n++] = last && cut < text.Length ? line + "…" : line;
-            at = cut;
-        }
-        return n;
-    }
 
     public static bool DeadlineLow(float left) => left > 0f && left < 60f;
 }

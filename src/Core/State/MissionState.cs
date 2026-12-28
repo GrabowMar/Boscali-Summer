@@ -6,6 +6,8 @@ internal struct MissionDashboardStatus
 {
     public string Name, Phase, Objective, Route, Detail;
     public bool Ready, HasScores, HasTimer;
+    /// <summary>The mode draws its own score on the HUD.</summary>
+    public bool OwnScoreboard;
     public float RemainingSeconds;
     public int Score0, Score1;
 }

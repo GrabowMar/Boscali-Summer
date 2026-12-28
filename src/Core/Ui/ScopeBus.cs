@@ -5,7 +5,7 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Ui;
 
-public enum ScopeTone : byte { Ink, Hi, Dim, Faint, Amber, Red, Plate, Bg, White }
+public enum ScopeTone : byte { Ink, Hi, Dim, Faint, Amber, Red, Plate, Bg, White, Friend, Foe }
 
 public enum GaugeKind : byte { Arc, Ring, Bars, Bar, Needle, Mode }
 

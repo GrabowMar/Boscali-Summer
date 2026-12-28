@@ -92,7 +92,7 @@ internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
         status = new MissionDashboardStatus
         {
             Name = kind == GameModeKind.WarBox ? "WARBOX" : kind == GameModeKind.Fuzzball ? "FUZZBALL" : "HEAVYWEIGHT",
-            Phase = phase, Ready = ready, HasScores = ready && competitive, HasTimer = ready && competitive,
+            Phase = phase, Ready = ready, HasScores = ready && competitive, HasTimer = ready && competitive, OwnScoreboard = kind == GameModeKind.Fuzzball,
             RemainingSeconds = ready ? report.Remaining : 0f,
             Score0 = ready ? report.Score0 : 0, Score1 = ready ? report.Score1 : 0,
             Objective = ready && kind == GameModeKind.Heavyweight && report.Phase == GamemodePhase.Running

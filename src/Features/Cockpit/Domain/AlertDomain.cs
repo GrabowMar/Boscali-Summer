@@ -110,15 +110,7 @@ internal static class AlertText
 
     public static bool Lit(AlertKind kind, float age, float ttiS) => !AlertBoard.IsWarning(kind) || !HudFlash.Window(age, ttiS) || HudFlash.On(age);
 
-    public static ThreatCue MissileCall(string seeker, float ttiS)
-    {
-        ThreatSeeker s = ThreatMath.ClassOf(seeker);
-        if (s == ThreatSeeker.Ir) return ThreatCue.Flare;
-        if (s != ThreatSeeker.Radar) return ThreatCue.Inbound;
-        return !float.IsNaN(ttiS) && ttiS <= ThreatMath.ChaffNowS ? ThreatCue.Chaff : ThreatCue.Beam;
-    }
-
-    public static string CallWord(ThreatCue c) => c == ThreatCue.Flare ? "FLARE" : c == ThreatCue.Chaff ? "CHAFF" : c == ThreatCue.Beam ? "BEAM" : "";
+    public static string CallWord(ThreatCue c) => c == ThreatCue.Flare ? "FLARES" : c == ThreatCue.Chaff ? "CHAFF" : c == ThreatCue.Beam ? "BEAM" : "";
 
     public static int Detail(char[] b, AlertKind kind, in AlertInputs a)
     {
@@ -189,7 +181,8 @@ internal static class ThreatRing
         return (float)(1.0 / Math.Sqrt(c * c + s * s));
     }
 
-    public static float Size(float ttiS) => float.IsNaN(ttiS) ? 14f : 14f + 20f * (1f - Math.Max(0f, Math.Min(1f, (ttiS - 2f) / 10f)));
+    /// <summary>Half the size of an arrow: larger the sooner the missile arrives.</summary>
+    public static float Size(float ttiS) => float.IsNaN(ttiS) ? 24f : 24f + 12f * (1f - Math.Max(0f, Math.Min(1f, (ttiS - 2f) / 10f)));
 
     /// <summary>A label row's centre y moved clear of the rows already placed (spans x0s..x1s, centres ys): one row beyond each clash, up above the horizon and down below it.</summary>
     public static float Stack(float x0, float x1, float y, float rowH, float[] x0s, float[] x1s, float[] ys, int count)

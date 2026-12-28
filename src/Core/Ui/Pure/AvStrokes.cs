@@ -13,14 +13,17 @@ public sealed class AvQuadBuffer
         C = new Rgba[4 * capacity];
     }
 
-    public int Capacity { get; }
+    public int Capacity { get; private set; }
+
+    /// <summary>Makes room instead of dropping strokes when it is full.</summary>
+    public bool Grows { get; set; }
     public int Count { get; private set; }
     public bool Overflowed { get; private set; }
     public ulong ContentHash { get; private set; }
 
-    public readonly float[] X;
-    public readonly float[] Y;
-    public readonly Rgba[] C;
+    public float[] X { get; private set; }
+    public float[] Y { get; private set; }
+    public Rgba[] C { get; private set; }
 
     public void Clear()
     {
@@ -42,12 +45,25 @@ public sealed class AvQuadBuffer
     public bool FollowStyle { get; set; }
     public static float StyleGlow, StyleGlowAlpha = 0.3f;
 
+    private bool Grow()
+    {
+        if (!Grows) return false;
+        int size = 4 * (Capacity *= 2);
+        float[] x = X, y = Y;
+        Rgba[] c = C;
+        Array.Resize(ref x, size);
+        Array.Resize(ref y, size);
+        Array.Resize(ref c, size);
+        (X, Y, C) = (x, y, c);
+        return true;
+    }
+
     private void Fold(float v) => ContentHash = (ContentHash ^ (uint)BitConverter.SingleToInt32Bits(v)) * 1099511628211UL;
 
     public bool Add(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
                      Rgba c0, Rgba c1, Rgba c2, Rgba c3)
     {
-        if (Count >= Capacity)
+        if (Count >= Capacity && !Grow())
         {
             Overflowed = true;
             return false;
