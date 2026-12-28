@@ -38,6 +38,7 @@ internal sealed class RainSoundscape : MonoBehaviour
     private const string RainVoiceId = "weather-rain";
     private const string WindVoiceId = "weather-wind";
     private const string OceanVoiceId = "weather-ocean";
+    private const float PlayRetryCooldownSeconds = 1f;
     // The recordings' peaks leave them quieter than the levels in WeatherAudioModel are set for.
     private const float WindLevel = 1.35f, OceanLevel = 1.2f, RushLevel = 1.2f;
 
@@ -59,6 +60,10 @@ internal sealed class RainSoundscape : MonoBehaviour
     private bool rainSlotHeld;
     private bool windSlotHeld;
     private bool oceanSlotHeld;
+    private float rushRetryAt;
+    private float patterRetryAt;
+    private float windRetryAt;
+    private float oceanRetryAt;
 
     internal bool ClipsReady => rushClip != null && patterClip != null;
     internal bool IsPlaying =>
@@ -118,8 +123,8 @@ internal sealed class RainSoundscape : MonoBehaviour
 
         if (rainSlotHeld)
         {
-            StepVoice(rush, rushFilter, mix.RushGain * RushLevel, mix.RushCutoffHz, mix.RushPitch, 0f, dt, 0.55f);
-            StepVoice(patter, patterFilter, mix.PatterGain, mix.PatterCutoffHz, mix.PatterPitch, 0f, dt, 0.65f);
+            StepVoice(rush, rushFilter, ref rushRetryAt, mix.RushGain * RushLevel, mix.RushCutoffHz, mix.RushPitch, 0f, dt, 0.55f);
+            StepVoice(patter, patterFilter, ref patterRetryAt, mix.PatterGain, mix.PatterCutoffHz, mix.PatterPitch, 0f, dt, 0.65f);
             if (!wantRainSlot && !rush.isPlaying && !patter.isPlaying)
             {
                 FxVoiceBus.EndLoop(RainVoiceId);
@@ -127,9 +132,9 @@ internal sealed class RainSoundscape : MonoBehaviour
             }
         }
 
-        DriveBedVoice(wind, windFilter, ref windSlotHeld, WindVoiceId,
+        DriveBedVoice(wind, windFilter, ref windSlotHeld, ref windRetryAt, WindVoiceId,
             mix.WindGain * WindLevel, mix.WindCutoffHz, mix.WindPitch, mix.WindPan, dt, 0.45f);
-        DriveBedVoice(ocean, oceanFilter, ref oceanSlotHeld, OceanVoiceId,
+        DriveBedVoice(ocean, oceanFilter, ref oceanSlotHeld, ref oceanRetryAt, OceanVoiceId,
             mix.OceanGain * OceanLevel, mix.OceanCutoffHz, mix.OceanPitch, 0f, dt, 0.35f);
     }
 
@@ -144,7 +149,7 @@ internal sealed class RainSoundscape : MonoBehaviour
         return src;
     }
 
-    private static void DriveBedVoice(AudioSource src, AudioLowPassFilter filter, ref bool slotHeld, string voiceId,
+    private static void DriveBedVoice(AudioSource src, AudioLowPassFilter filter, ref bool slotHeld, ref float retryAt, string voiceId,
         float targetGain, float targetCutoff, float targetPitch, float targetPan, float dt, float slewPerSec)
     {
         bool want = src.clip != null && targetGain > 0.004f;
@@ -152,15 +157,16 @@ internal sealed class RainSoundscape : MonoBehaviour
             slotHeld = true;
         if (!slotHeld) return;
 
-        StepVoice(src, filter, targetGain, targetCutoff, targetPitch, targetPan, dt, slewPerSec);
+        StepVoice(src, filter, ref retryAt, targetGain, targetCutoff, targetPitch, targetPan, dt, slewPerSec);
         if (!want && !src.isPlaying)
         {
             FxVoiceBus.EndLoop(voiceId);
             slotHeld = false;
+            retryAt = 0f;
         }
     }
 
-    private static void StepVoice(AudioSource src, AudioLowPassFilter filter,
+    private static void StepVoice(AudioSource src, AudioLowPassFilter filter, ref float retryAt,
         float targetGain, float targetCutoff, float targetPitch, float targetPan, float dt, float gainSlew)
     {
         filter.cutoffFrequency = Mathf.MoveTowards(filter.cutoffFrequency, targetCutoff, dt * 6000f);
@@ -168,7 +174,15 @@ internal sealed class RainSoundscape : MonoBehaviour
         src.panStereo = Mathf.MoveTowards(src.panStereo, targetPan, dt * 0.7f);
 
         if (targetGain > 0.004f && !src.isPlaying)
-            src.Play();
+        {
+            if (Time.unscaledTime >= retryAt)
+            {
+                src.Play();
+                retryAt = src.isPlaying ? 0f : Time.unscaledTime + PlayRetryCooldownSeconds;
+            }
+        }
+        else if (src.isPlaying && retryAt != 0f)
+            retryAt = 0f;
 
         if (!src.isPlaying) return;
         float rate = targetGain < src.volume ? gainSlew * 1.35f : gainSlew;
@@ -209,6 +223,7 @@ internal sealed class RainSoundscape : MonoBehaviour
         StopSource(patter);
         StopSource(wind);
         StopSource(ocean);
+        rushRetryAt = patterRetryAt = windRetryAt = oceanRetryAt = 0f;
         if (rainSlotHeld) { FxVoiceBus.EndLoop(RainVoiceId); rainSlotHeld = false; }
         if (windSlotHeld) { FxVoiceBus.EndLoop(WindVoiceId); windSlotHeld = false; }
         if (oceanSlotHeld) { FxVoiceBus.EndLoop(OceanVoiceId); oceanSlotHeld = false; }

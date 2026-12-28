@@ -782,7 +782,9 @@ internal sealed partial class OpsService
                     int spot = (r * 12 + k) * headingOffsets.Length + ho;
                     if (!surveyed.TryGetValue(spot, out OpsTerrain terrain)) surveyed[spot] = terrain = new OpsTerrain(px, pz, hdg);
                     if (!OpsBaseLayout.PlanAll(terrain, modules, seed, plotScratch)) continue;
-                    float score = OpsBaseLayout.ScorePlots(terrain, plotScratch, out _) + r * 0.18f + (ho == 0 ? 0f : 0.25f);
+                    float rawScore = OpsBaseLayout.ScorePlots(terrain, plotScratch, out _);
+                    if (!float.IsFinite(rawScore) || rawScore >= float.MaxValue) continue;
+                    float score = rawScore + r * 0.18f + (ho == 0 ? 0f : 0.25f);
                     if (score < bestScore)
                     {
                         bestScore = score;
@@ -799,7 +801,7 @@ internal sealed partial class OpsService
             }
             if (r == 0 && validFound > 0) break; // the spot that was asked for will do
         }
-        if (validFound == 0) return false;
+        if (validFound == 0 || bestPlots.Count == 0) return false;
         plotScratch.Clear();
         plotScratch.AddRange(bestPlots);
         return true;
