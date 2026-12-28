@@ -40,19 +40,9 @@ internal static partial class MenuGame
     {
         if (!AircraftCapabilityState.Rh68.Available || !AircraftCapabilityState.Rh68.Active) return;
         w.Rh68Active = true;
-        w.Rh68FlightMode = AircraftCapabilityState.Rh68.FlightMode;
-        w.Rh68Phase = AircraftCapabilityState.Rh68.Phase ?? "";
-        w.Rh68DriveMode = AircraftCapabilityState.Rh68.DriveMode;
-        w.Rh68DriveStatus = AircraftCapabilityState.Rh68.DriveStatus ?? "";
         w.Rh68EmconMode = AircraftCapabilityState.Rh68.EmconMode;
-        w.Rh68EmconStatus = AircraftCapabilityState.Rh68.EmconStatus ?? "";
-        w.Rh68AlphaBaysOpen = AircraftCapabilityState.Rh68.AlphaBaysOpen;
         w.Rh68TfrNoe = AircraftCapabilityState.Rh68.TfrNoe;
         w.Rh68CcaLink = AircraftCapabilityState.Rh68.CcaLink;
-        w.Rh68DeckFolded = AircraftCapabilityState.Rh68.DeckFolded;
-        w.Rh68DeckFoldBlock = AircraftCapabilityState.Rh68.DeckFoldBlock;
-        w.Rh68HatchOpen = AircraftCapabilityState.Rh68.HatchOpen;
-        w.Rh68HatchBlock = AircraftCapabilityState.Rh68.HatchBlock;
     }
 
     private static void ReadKr37(MenuWorld w)
@@ -229,14 +219,9 @@ internal static partial class MenuGame
             case "flight/sv78/tfr": return () => AircraftCapabilityState.Sv78.ToggleTfrNoe();
             case "flight/sv78/doors": return () => AircraftCapabilityState.Sv78.ToggleDoors();
             case "flight/sv78/hoist": return () => AircraftCapabilityState.Sv78.ToggleHoist();
-            case "flight/rh68/mode": return () => { if (AircraftCapabilityState.Rh68.Available) AircraftCapabilityState.Rh68.SetFlightMode((AircraftCapabilityState.Rh68.FlightMode + 1) % MenuCatalog.Rh68Modes.Length); };
-            case "flight/rh68/drive": return () => { if (AircraftCapabilityState.Rh68.Available) AircraftCapabilityState.Rh68.SetDriveMode((AircraftCapabilityState.Rh68.DriveMode + 1) % MenuCatalog.Rh68Drives.Length); };
             case "flight/rh68/emcon": return () => { if (AircraftCapabilityState.Rh68.Available) AircraftCapabilityState.Rh68.SetEmcon((AircraftCapabilityState.Rh68.EmconMode + 1) % MenuCatalog.Rh68EmconModes.Length); };
-            case "flight/rh68/bays": return () => AircraftCapabilityState.Rh68.ToggleAlphaBays();
             case "flight/rh68/tfr": return () => AircraftCapabilityState.Rh68.ToggleTfrNoe();
             case "flight/rh68/cca": return () => AircraftCapabilityState.Rh68.ToggleCcaLink();
-            case "flight/rh68/fold": return () => AircraftCapabilityState.Rh68.ToggleDeckFold();
-            case "flight/rh68/hatch": return () => AircraftCapabilityState.Rh68.ToggleHatch();
             case "flight/kr37/wingfold": return () => AircraftCapabilityState.Kr37.ToggleWingFold();
             case "flight/kr37/vector": return () => AircraftCapabilityState.Kr37.ToggleVectoring();
             case "flight/cb43/engine": return () => { if (AircraftCapabilityState.Cb43.Available) AircraftCapabilityState.Cb43.SetEngineMode((AircraftCapabilityState.Cb43.EngineMode + 1) % MenuCatalog.Cb43EngineModes.Length); };

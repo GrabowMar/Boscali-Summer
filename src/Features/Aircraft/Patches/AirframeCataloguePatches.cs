@@ -206,23 +206,6 @@ internal static class SharedAirframeHooks
                 available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Rh68Specs.HangarReferenceKey, StringComparison.Ordinal))),
             OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
                 hq, def, Rh68Template.Subsystem, Rh68Specs.HangarReferenceKey, Rh68Template.DonorKey, Rh68Specs.SupplyLimit),
-            IsSilentElectricDrive = Rh68Propulsion.IsSilent,
-            OnControlsFilter = (ac, raw) =>
-            {
-                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Rh68Propulsion prop) && prop != null)
-                    prop.CaptureCommand(raw);
-            },
-            OnPostControlsFilter = ac =>
-            {
-                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Rh68Propulsion prop) && prop != null)
-                    prop.ApplyHoverMix();
-            },
-            OnToggleAutoHover = (_, ac) =>
-            {
-                if (!ac.TryGetComponent(out Rh68Propulsion prop) || prop == null) return true;
-                prop.ToggleHoverOrCruise();
-                return false;
-            },
             OnSelfGearContact = (gear, _) =>
             {
                 if (gear.attachedPart != null && !gear.attachedPart.IsDetached() &&
@@ -233,21 +216,7 @@ internal static class SharedAirframeHooks
                 }
                 return true;
             },
-            OnGunFireCheck = (_, ac) =>
-            {
-                if (ac.TryGetComponent(out Rh68Damage dmg) && dmg != null && dmg.NoseLost)
-                    return false;
-                if (ac.TryGetComponent(out Rh68WeaponBays bays) && bays != null)
-                {
-                    bays.NotifyZoneFired(0);
-                    if (ac.LocalSim && !bays.ChinGunReadyToFire)
-                    {
-                        bays.ReportFireBlocked(0);
-                        return false;
-                    }
-                }
-                return true;
-            },
+            OnGunFireCheck = (_, ac) => !(ac.TryGetComponent(out Rh68Damage damage) && damage.NoseLost),
             OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
         });
 
@@ -1087,12 +1056,6 @@ internal static class SharedAirframeNozzleGaugePatch
                 ___inputRange = -90f;
                 if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null) tv.Bind(aircraft);
             }
-            else if (key == Rh68Template.Key)
-            {
-                ___sourceName = aircraft.gameObject.name;
-                ___inputRange = -90f;
-                if (__instance.TryGetComponent(out Rh68TacticalVector rv) && rv != null) rv.Bind(aircraft);
-            }
             else if (key == Kr37Domain.JsonKey)
             {
                 ___sourceName = aircraft.gameObject.name;
@@ -1101,22 +1064,6 @@ internal static class SharedAirframeNozzleGaugePatch
         catch (Exception e)
         {
             PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Prefix", e);
-        }
-    }
-
-    [HarmonyPostfix]
-    private static void Postfix(NozzleGauge __instance, Aircraft aircraft)
-    {
-        try
-        {
-            if (__instance == null || aircraft == null || aircraft.definition == null || aircraft.definition.jsonKey != Rh68Template.Key)
-                return;
-            if (aircraft.TryGetComponent(out Rh68Propulsion prop) && prop != null)
-                __instance.system = prop;
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Postfix", e);
         }
     }
 }
@@ -1142,11 +1089,6 @@ internal static class SharedAirframeNozzleCaptionPatch
             {
                 if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null)
                     tv.RefreshCaption();
-            }
-            else if (___sourceName.StartsWith(Rh68Template.Key, StringComparison.Ordinal))
-            {
-                if (__instance.TryGetComponent(out Rh68TacticalVector rv) && rv != null)
-                    rv.RefreshCaption();
             }
         }
         catch (Exception e)

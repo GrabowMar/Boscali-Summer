@@ -123,6 +123,12 @@
 
 - **QV-7 Lancehead** — an uncrewed interceptor that needs no runway. It waits upright on four fold-out legs, rises on four propellers, tips over above 35 m and flies on at up to 900 km/h; the auto-hover key switches between the two. Two missiles or a pack of glide bombs ride in the belly bay, which opens in level flight only. Players only for now, from large hangars and open pads.
 
+### Aircraft
+
+- **RH-68 Sparrowhawk, a new design:** the tiltrotor gives way to a light compound helicopter for fast raids. One five-blade rotor, two pusher propellers that drive it to
+  400 km/h and hold the rotor's torque, a V-tail, two crew side by side under glass. Twelve small missiles in the nose, four in tubes on the pods, two pylons, a 30 mm chin gun.
+  Paint for the BDF and the PALA. It needs the new `rh68` packs; with the old ones it stays out of the hangar and says so in the log.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

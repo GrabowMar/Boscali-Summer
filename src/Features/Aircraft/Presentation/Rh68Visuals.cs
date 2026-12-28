@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using UnityEngine;
-using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -39,7 +38,7 @@ internal static class Rh68Visuals
         bundleTextures.Clear();
         bundleMaterials.Clear();
         Rh68Materials.Release();
-        Rh68StatusDisplay.Release();
+        Rh68Pictures.Release();
     }
 
     internal static Texture2D FindBundleTexture(string name)
@@ -89,6 +88,11 @@ internal static class Rh68Visuals
 
         if (bodyPrefab == null) bodyPrefab = bundle.LoadAsset<GameObject>(PrefabAsset);
         if (bodyPrefab != null) AssetStore.UseGameShaders(bodyPrefab);
+        if (bodyPrefab != null && !Array.Exists(bodyPrefab.GetComponentsInChildren<Transform>(true), t => t.name == "BS_RH68_RotorHub"))
+        {
+            Debug.LogWarning("[RH68] rh68.bundle still holds the old tiltrotor, which this version no longer flies: the RH-68 is left out until the bundle is built anew.");
+            bodyPrefab = null;
+        }
         Debug.Log("[RH68] Bundle loaded: prefab=" + (bodyPrefab != null) +
                   ", textures=" + bundleTextures.Count +
                   ", materials=" + bundleMaterials.Count);
@@ -119,8 +123,8 @@ internal static class Rh68Visuals
             if (!nodes.ContainsKey(t.name)) nodes.Add(t.name, t);
         }
 
-        if (nodes.TryGetValue("BS_RH68_Radome", out Transform radome) && radome != null &&
-            root.InverseTransformPoint(radome.position).z < 2f)
+        if (nodes.TryGetValue("Scanner", out Transform ahead) && ahead != null &&
+            root.InverseTransformPoint(ahead.position).z < 2f)
         {
             art.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
@@ -133,8 +137,8 @@ internal static class Rh68Visuals
         {
             if (t == null) continue;
             if (t.name.EndsWith("_LOD", StringComparison.Ordinal) ||
-                t.name == "BS_RH68_RotorBlur_L" ||
-                t.name == "BS_RH68_RotorBlur_R")
+                t.name.StartsWith("BS_RH68_RotorBlur", StringComparison.Ordinal) ||
+                t.name.StartsWith("BS_RH68_PropBlur", StringComparison.Ordinal))
             {
                 if (t.TryGetComponent(out Renderer r) && r != null) r.enabled = false;
             }
@@ -149,24 +153,17 @@ internal static class Rh68Materials
 
     private static readonly (string matName, string texName, string outMatName)[] LiveryVariants =
     {
-        (null, null, "RH68_Skin_Columbian"),
         ("RH68_Skin_BDF", "RH68_Skin_BDF_Basecolor", "RH68_Skin_BDF"),
         ("RH68_Skin_PALA", "RH68_Skin_PALA_Basecolor", "RH68_Skin_PALA"),
-        ("RH68_Skin_PALASere", "RH68_Skin_PALASere_Basecolor", "RH68_Skin_PALASere"),
-        ("RH68_Skin_Halyard", "RH68_Skin_Halyard_Basecolor", "RH68_Skin_Halyard"),
     };
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
-    private static Material fssOpticsMaterial;
-    private static Material chineLedMaterial;
 
     internal static void Release()
     {
         AirframeInternals.DestroyMaterials(ref liveryMaterials);
         liveryTextures = null;
-        if (fssOpticsMaterial != null) { Object.Destroy(fssOpticsMaterial); fssOpticsMaterial = null; }
-        if (chineLedMaterial != null) { Object.Destroy(chineLedMaterial); chineLedMaterial = null; }
     }
 
     internal static Material GetLiveryMaterial(Rh68LiveryKind kind)
@@ -215,7 +212,7 @@ internal static class Rh68Materials
                     out liveryTextures,
                     logTag: "RH68");
             }
-            Material defaultSkin = GetLiveryMaterial(Rh68LiveryKind.ColumbianNightSlate);
+            Material defaultSkin = GetLiveryMaterial(Rh68LiveryKind.Bdf);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
@@ -223,1002 +220,59 @@ internal static class Rh68Materials
             }
         }
 
-        RefitSecondaryMaterials(nodes);
-
         AirframeSkin.Wire(aircraft, skinList, skinSlots);
         aircraft.gameObject.AddComponent<Rh68LiverySwapper>();
-    }
-
-    private static void RefitSecondaryMaterials(Dictionary<string, Transform> nodes)
-    {
-        if (nodes == null) return;
-        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
-        if (fssOpticsMaterial == null && lit != null)
-        {
-            var mat = new Material(lit) { name = "RH68_FssOptics_Runtime", hideFlags = HideFlags.DontUnloadUnusedAsset };
-            var col = new Color(0.045f, 0.058f, 0.078f, 1f);
-            mat.SetColor(ShaderIds.BaseColor, col);
-            if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
-            mat.SetFloat(ShaderIds.Metallic, 0.78f);
-            mat.SetFloat(ShaderIds.Smoothness, 0.86f);
-            fssOpticsMaterial = mat;
-        }
-        if (fssOpticsMaterial != null)
-        {
-            Assign(nodes, "Canopy_Frame", fssOpticsMaterial);
-            Assign(nodes, "BS_RH68_DAS_Ports", fssOpticsMaterial);
-        }
-
-        // Cool ice-white / pale-cyan (#D8F4FF) stealth formation chine LED strip contrasting brushed-gold nose chine.
-        if (chineLedMaterial == null && lit != null)
-        {
-            var mat = new Material(lit) { name = "RH68_ChineLEDs_Runtime", hideFlags = HideFlags.DontUnloadUnusedAsset };
-            var iceCyan = new Color(0.847f, 0.957f, 1.0f, 1f);
-            mat.SetColor(ShaderIds.BaseColor, iceCyan);
-            if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, iceCyan);
-            mat.SetColor(ShaderIds.EmissionColor, iceCyan * 1.85f);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetFloat(ShaderIds.Metallic, 0.10f);
-            mat.SetFloat(ShaderIds.Smoothness, 0.85f);
-            chineLedMaterial = mat;
-        }
-        if (chineLedMaterial != null)
-            Assign(nodes, "BS_RH68_ChineLEDs", chineLedMaterial);
-    }
-
-    private static void Assign(Dictionary<string, Transform> nodes, string key, Material mat)
-    {
-        if (mat == null || !nodes.TryGetValue(key, out Transform tf) || tf == null) return;
-        if (tf.TryGetComponent(out Renderer r) && r != null) r.sharedMaterial = mat;
     }
 }
 
 internal sealed class Rh68LiverySwapper : AirframeLiverySwapper<Rh68LiveryKind>
 {
-    protected override Rh68LiveryKind InitialKind => Rh68LiveryKind.ColumbianNightSlate;
-    protected override Rh68LiveryKind ResolveKind(string factionName, string liveryName) => Rh68LinkageMath.ResolveLivery(factionName, liveryName);
+    protected override Rh68LiveryKind InitialKind => Rh68LiveryKind.Bdf;
+    protected override Rh68LiveryKind ResolveKind(string factionName, string liveryName) => Rh68Liveries.Resolve(factionName, liveryName);
     protected override Texture2D ResolveTexture(Rh68LiveryKind kind) => Rh68Materials.GetLiveryTexture(kind);
 }
 
-[DefaultExecutionOrder(-50)]
-internal sealed class Rh68Animator : MonoBehaviour
-{
-    private const float FlankDoorOpenDeg = 88f;
-    // Pure-horizontal 3-stage telescopic flank outrigger (1.12x baked scale; ZERO downward drop into stub wing!)
-    private const float FlankSlideExtendM = 0.4032f;     // Stage 1: 0.36 m * 1.12
-    private const float FlankArmExtendM = 0.3248f;       // Stage 2: 0.29 m * 1.12 (inboard rail -> +-1.277 m)
-    private const float FlankArmOutExtendM = 0.2352f;    // Stage 3: 0.21 m * 1.12 (outboard rail -> +-1.736 m)
-    private const float FlankArmFallbackExtendM = 0.7280f;
-    private const float BellyDoorOpenDeg = 98f;
-    private const float BellyTrapezeDropM = 0.269f;
-    private const float NoseVlsSlideAftM = 1.098f;
-    private const float NoseVlsSlideUpM = 0.291f;
-    private const float ChinGunDoorOpenDeg = 85f;
-    private const float ChinGunDropM = 0.269f;
-    private const float EoirDropM = 0.090f;
-    private const float CanopyHatchOpenDeg = 70f;
-    private const float EvShutterOpenDeg = 24f;
-
-    private static readonly int BaseColorId = ShaderIds.BaseColor;
-    private static readonly int EmissionColorId = ShaderIds.EmissionColor;
-    private static readonly Color ExhaustWarmColor = new Color(1.0f, 0.46f, 0.12f, 1f); // Shuriken glowing copper-amber oval diffuser
-    private static readonly Color LockStripCyan = new Color(0.22f, 0.90f, 1.0f, 1f);
-    private static readonly Color LockStripAmber = new Color(1.0f, 0.72f, 0.24f, 1f);
-
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Rh68Propulsion prop;
-    [SerializeField] private Rh68WeaponBays bays;
-    [SerializeField] private Rh68Damage damage;
-    [SerializeField] private Turbofan engine;
-
-    // Wingtip tilting nacelles & 3-blade OSTR proprotors (2 sides x 3 blades = 6 chains)
-    [SerializeField] private Transform[] nacelles;
-    [SerializeField] private Quaternion[] nacelleRest;
-    [SerializeField] private Vector3[] nacelleAxes;
-
-    [SerializeField] private Transform[] hubs;
-    [SerializeField] private Quaternion[] hubRest;
-    [SerializeField] private Vector3[] hubAxes;
-
-    [SerializeField] private Transform[] cuffs;
-    [SerializeField] private Quaternion[] cuffRest;
-    [SerializeField] private Vector3[] cuffFeatherAxes;
-
-    [SerializeField] private Transform[] foldHinges;
-    [SerializeField] private Quaternion[] foldHingeRest;
-    [SerializeField] private Vector3[] foldHingeAxes;
-
-    [SerializeField] private Transform[] blades;
-    [SerializeField] private Quaternion[] bladeRest;
-    [SerializeField] private Vector3[] bladeStowAxes;
-    [SerializeField] private Renderer[] bladeRenderers;
-
-    [SerializeField] private Renderer[] rotorBlurs;
-    [SerializeField] private Transform evShutter;
-    [SerializeField] private Quaternion evShutterRest;
-    [SerializeField] private Vector3 evShutterAxis;
-    [SerializeField] private Renderer exhaustGlowRenderer;
-
-    // Zone 1: Twin gull-flap flank bays + 3-stage pure-horizontal telescopic outrigger arms
-    [SerializeField] private Transform[] flankDoors;
-    [SerializeField] private Quaternion[] flankDoorRest;
-    [SerializeField] private Vector3[] flankDoorAxes;
-    [SerializeField] private Transform[] flankSlides;
-    [SerializeField] private Vector3[] flankSlideRest;
-    [SerializeField] private Vector3[] flankSlideOutDir;
-    [SerializeField] private Transform[] flankArms;
-    [SerializeField] private Vector3[] flankArmRest;
-    [SerializeField] private Vector3[] flankArmOutDir;
-    [SerializeField] private Transform[] flankArmsOut;
-    [SerializeField] private Vector3[] flankArmOutRest;
-    [SerializeField] private Vector3[] flankArmOutOutDir;
-
-    // Zone 2: Ventral split doors + drop trapeze
-    [SerializeField] private Transform[] bellyDoors;
-    [SerializeField] private Quaternion[] bellyDoorRest;
-    [SerializeField] private Vector3[] bellyDoorAxes;
-    [SerializeField] private Transform bellyTrapeze;
-    [SerializeField] private Vector3 bellyTrapezeRest;
-    [SerializeField] private Vector3 bellyTrapezeDownDir;
-
-    // Zone 3: Dorsal-nose micro-VLS sliding cover
-    [SerializeField] private Transform noseVlsDoor;
-    [SerializeField] private Vector3 noseVlsDoorRest;
-    [SerializeField] private Vector3 noseVlsAftDir;
-
-    // Zone 4: 180 deg retractable 20 mm chin rotary cannon + EO/IR gimbal
-    [SerializeField] private Transform[] chinGunDoors;
-    [SerializeField] private Quaternion[] chinGunDoorRest;
-    [SerializeField] private Vector3[] chinGunDoorAxes;
-    [SerializeField] private Transform chinGunDrop;
-    [SerializeField] private Vector3 chinGunDropRest;
-    [SerializeField] private Vector3 chinGunDropDownDir;
-    [SerializeField] private Transform chinGunYoke;
-    [SerializeField] private Quaternion chinGunYokeRest;
-    [SerializeField] private Vector3 chinGunYokeAxis;
-    [SerializeField] private Transform chinGunPitch;
-    [SerializeField] private Quaternion chinGunPitchRest;
-    [SerializeField] private Vector3 chinGunPitchAxis;
-    [SerializeField] private Transform chinGunBarrels;
-    [SerializeField] private Quaternion chinGunBarrelsRest;
-    [SerializeField] private Vector3 chinGunBarrelsPosRest;
-    [SerializeField] private Vector3 chinGunBarrelSpinAxis;
-    [SerializeField] private Vector3 chinGunBarrelAftDir;
-    [SerializeField] private Renderer[] chinGunRenderers;
-
-    [SerializeField] private Transform eoirDrop;
-    [SerializeField] private Vector3 eoirDropRest;
-    [SerializeField] private Vector3 eoirDropDownDir;
-    [SerializeField] private Transform eoirGimbal;
-    [SerializeField] private Quaternion eoirGimbalRest;
-    [SerializeField] private Vector3 eoirGimbalAxis;
-    [SerializeField] private Transform eoirPitch;
-    [SerializeField] private Quaternion eoirPitchRest;
-    [SerializeField] private Vector3 eoirPitchAxis;
-
-    // Ground 6-plate futuristic segmented mecha-iris canopy (with graceful single-hatch fallback)
-    [SerializeField] private Transform canopyHatch;
-    [SerializeField] private Quaternion canopyHatchRest;
-    [SerializeField] private Vector3 canopyHatchAxis;
-
-    [SerializeField] private bool hasSegmentedCanopy;
-    [SerializeField] private Transform plateCrown;
-    [SerializeField] private Vector3 plateCrownPosRest;
-    [SerializeField] private Quaternion plateCrownRotRest;
-    [SerializeField] private Vector3 plateCrownDelta;
-    [SerializeField] private Vector3 plateCrownPitchAxis;
-
-    [SerializeField] private Transform[] plateMid;
-    [SerializeField] private Quaternion[] plateMidRotRest;
-    [SerializeField] private Vector3[] plateMidRollAxes;
-
-    [SerializeField] private Transform[] plateFwd;
-    [SerializeField] private Quaternion[] plateFwdRotRest;
-    [SerializeField] private Vector3[] plateFwdRollAxes;
-    [SerializeField] private Vector3[] plateFwdYawAxes;
-    [SerializeField] private Vector3[] plateFwdPitchAxes;
-
-    [SerializeField] private Transform plateAft;
-    [SerializeField] private Vector3 plateAftPosRest;
-    [SerializeField] private Quaternion plateAftRotRest;
-    [SerializeField] private Vector3 plateAftDelta;
-    [SerializeField] private Vector3 plateAftPitchAxis;
-
-    [SerializeField] private Renderer canopyLockStrip;
-
-    private readonly float[] visualRpm = new float[2];
-    private readonly float[] visualPhase = new float[2];
-    private readonly float[] lastBlurAlpha = { -1f, -1f };
-    private Color blurTint = Color.white;
-    private AircraftThrustFx thrustFx;
-    private MaterialPropertyBlock blurBlock;
-    private MaterialPropertyBlock exhaustBlock;
-    private MaterialPropertyBlock lockStripBlock;
-    private float evShutterOpen01;
-    private float lastExhaustGlow = -1f;
-    private float lastLockStripLevel = -1f;
-    private Turret liveChinTurret;
-    private Gun liveChinGun;
-    private int lastChinAmmo = -1;
-    private float chinBarrelAngle;
-    private float chinBarrelSpinVel;
-    private float chinRecoil;
-    private float nextChinSearch;
-    private bool lastChinHidden;
-    private bool chinVisInit;
-
-    private global::Cockpit flightDeck;
-    private readonly ControlInputs displayedLevers = new ControlInputs();
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        if (prop == null) prop = GetComponent<Rh68Propulsion>();
-        if (bays == null) bays = GetComponent<Rh68WeaponBays>();
-        if (damage == null) damage = GetComponent<Rh68Damage>();
-        if (engine == null) engine = GetComponentInChildren<Turbofan>(true);
-        flightDeck = GetComponentInChildren<global::Cockpit>(true);
-        blurBlock = new MaterialPropertyBlock();
-        exhaustBlock = new MaterialPropertyBlock();
-        lockStripBlock = new MaterialPropertyBlock();
-    }
-
-    internal void Configure(Dictionary<string, Transform> nodes)
-    {
-        aircraft = GetComponent<Aircraft>();
-        prop = GetComponent<Rh68Propulsion>();
-        bays = GetComponent<Rh68WeaponBays>();
-        damage = GetComponent<Rh68Damage>();
-        engine = GetComponentInChildren<Turbofan>(true);
-
-        Transform Opt(string name) => nodes.TryGetValue(name, out Transform t) ? t : null;
-        string[] sides = { "L", "R" };
-
-        nacelles = new[] { Opt("BS_RH68_Nacelle_L"), Opt("BS_RH68_Nacelle_R") };
-        nacelleRest = new Quaternion[2];
-        nacelleAxes = new Vector3[2];
-        hubs = new[] { Opt("BS_RH68_RotorHub_L"), Opt("BS_RH68_RotorHub_R") };
-        hubRest = new Quaternion[2];
-        hubAxes = new Vector3[2];
-        rotorBlurs = new[]
-        {
-            Opt("BS_RH68_RotorBlur_L") != null ? Opt("BS_RH68_RotorBlur_L").GetComponent<Renderer>() : null,
-            Opt("BS_RH68_RotorBlur_R") != null ? Opt("BS_RH68_RotorBlur_R").GetComponent<Renderer>() : null,
-        };
-        for (int s = 0; s < 2; s++)
-            if (rotorBlurs[s] != null) rotorBlurs[s].shadowCastingMode = ShadowCastingMode.Off;
-
-        cuffs = new Transform[6];
-        cuffRest = new Quaternion[6];
-        cuffFeatherAxes = new Vector3[6];
-        foldHinges = new Transform[6];
-        foldHingeRest = new Quaternion[6];
-        foldHingeAxes = new Vector3[6];
-        blades = new Transform[6];
-        bladeRest = new Quaternion[6];
-        bladeStowAxes = new Vector3[6];
-        bladeRenderers = new Renderer[6];
-
-        for (int s = 0; s < 2; s++)
-        {
-            if (nacelles[s] != null)
-            {
-                nacelleRest[s] = nacelles[s].localRotation;
-                nacelleAxes[s] = LocalAxis(nacelles[s].parent, transform.right);
-            }
-            if (hubs[s] != null)
-            {
-                hubRest[s] = hubs[s].localRotation;
-                hubAxes[s] = LocalAxis(hubs[s].parent, transform.forward);
-            }
-
-            Vector3 hubWorld = hubs[s] != null ? hubs[s].position : Vector3.zero;
-            for (int b = 0; b < 3; b++)
-            {
-                int slot = s * 3 + b;
-                Transform cuff = Opt("BS_RH68_Cuff_" + sides[s] + "_" + b);
-                Transform hinge = Opt("BS_RH68_FoldHinge_" + sides[s] + "_" + b);
-                Transform blade = Opt("BS_RH68_Blade_" + sides[s] + "_" + b);
-                cuffs[slot] = cuff;
-                foldHinges[slot] = hinge;
-                blades[slot] = blade;
-
-                Vector3 rawRadial = hinge != null && (hinge.position - hubWorld).sqrMagnitude > 1e-4f
-                    ? (hinge.position - hubWorld)
-                    : (cuff != null ? cuff.position - hubWorld : transform.up);
-                Vector3 radialWorld = Vector3.ProjectOnPlane(rawRadial, transform.forward).normalized;
-                if (radialWorld.sqrMagnitude < 1e-4f) radialWorld = transform.up;
-                Vector3 foldAxisWorld = Vector3.Cross(transform.forward, radialWorld).normalized;
-
-                if (cuff != null)
-                {
-                    cuffRest[slot] = cuff.localRotation;
-                    cuffFeatherAxes[slot] = LocalAxis(cuff.parent, radialWorld);
-                }
-                if (hinge != null)
-                {
-                    foldHingeRest[slot] = hinge.localRotation;
-                    foldHingeAxes[slot] = LocalAxis(hinge.parent, foldAxisWorld);
-                }
-                if (blade != null)
-                {
-                    bladeRest[slot] = blade.localRotation;
-                    bladeStowAxes[slot] = LocalAxis(blade.parent, radialWorld);
-                    bladeRenderers[slot] = blade.GetComponent<Renderer>();
-                }
-            }
-        }
-
-        evShutter = Opt("BS_RH68_EvShutter");
-        if (evShutter != null)
-        {
-            evShutterRest = evShutter.localRotation;
-            evShutterAxis = LocalAxis(evShutter.parent, transform.right);
-        }
-        Transform glowTf = Opt("BS_RH68_ExhaustGlow");
-        exhaustGlowRenderer = glowTf != null ? glowTf.GetComponent<Renderer>() : null;
-
-        // Zone 1: Flank bays (88 deg gull-flap + 3-stage pure-horizontal telescopic outrigger, ZERO vertical drop!)
-        flankDoors = new[] { Opt("BayFlankDoor_L"), Opt("BayFlankDoor_R") };
-        flankDoorRest = new Quaternion[2];
-        flankDoorAxes = new Vector3[2];
-        flankSlides = new[] { Opt("BayFlankSlide_L"), Opt("BayFlankSlide_R") };
-        flankSlideRest = new Vector3[2];
-        flankSlideOutDir = new Vector3[2];
-        flankArms = new[] { Opt("BayFlankArm_L"), Opt("BayFlankArm_R") };
-        flankArmRest = new Vector3[2];
-        flankArmOutDir = new Vector3[2];
-        flankArmsOut = new[] { Opt("BayFlankArmOut_L"), Opt("BayFlankArmOut_R") };
-        flankArmOutRest = new Vector3[2];
-        flankArmOutOutDir = new Vector3[2];
-        for (int s = 0; s < 2; s++)
-        {
-            float sideSign = s == 0 ? -1f : 1f;
-            if (flankDoors[s] != null)
-            {
-                flankDoorRest[s] = flankDoors[s].localRotation;
-                flankDoorAxes[s] = LocalAxis(flankDoors[s].parent, transform.forward);
-            }
-            if (flankSlides[s] != null)
-            {
-                flankSlideRest[s] = flankSlides[s].localPosition;
-                flankSlideOutDir[s] = LocalVector(flankSlides[s].parent, sideSign * FlankSlideExtendM * transform.right);
-            }
-            if (flankArms[s] != null)
-            {
-                float armSpan = flankSlides[s] != null ? FlankArmExtendM : FlankArmFallbackExtendM;
-                flankArmRest[s] = flankArms[s].localPosition;
-                flankArmOutDir[s] = LocalVector(flankArms[s].parent, sideSign * armSpan * transform.right);
-            }
-            if (flankArmsOut[s] != null)
-            {
-                flankArmOutRest[s] = flankArmsOut[s].localPosition;
-                flankArmOutOutDir[s] = LocalVector(flankArmsOut[s].parent, sideSign * FlankArmOutExtendM * transform.right);
-            }
-        }
-
-        // Zone 2: Ventral bay
-        bellyDoors = new[] { Opt("BayBellyDoor_L"), Opt("BayBellyDoor_R") };
-        bellyDoorRest = new Quaternion[2];
-        bellyDoorAxes = new Vector3[2];
-        for (int s = 0; s < 2; s++)
-        {
-            if (bellyDoors[s] != null)
-            {
-                bellyDoorRest[s] = bellyDoors[s].localRotation;
-                bellyDoorAxes[s] = LocalAxis(bellyDoors[s].parent, transform.forward);
-            }
-        }
-        bellyTrapeze = Opt("BayBellyTrapeze");
-        if (bellyTrapeze != null)
-        {
-            bellyTrapezeRest = bellyTrapeze.localPosition;
-            bellyTrapezeDownDir = LocalAxis(bellyTrapeze.parent, -transform.up);
-        }
-
-        // Zone 3: Dorsal-nose micro-VLS cover (slides aft & up along rising nose deck slope)
-        noseVlsDoor = Opt("NoseVlsDoor");
-        if (noseVlsDoor != null)
-        {
-            noseVlsDoorRest = noseVlsDoor.localPosition;
-            noseVlsAftDir = LocalVector(noseVlsDoor.parent, -NoseVlsSlideAftM * transform.forward + NoseVlsSlideUpM * transform.up);
-        }
-
-        // Zone 4: Retractable 20 mm chin rotary gun + EO/IR ball
-        chinGunDoors = new[] { Opt("ChinGunDoor_L"), Opt("ChinGunDoor_R") };
-        chinGunDoorRest = new Quaternion[2];
-        chinGunDoorAxes = new Vector3[2];
-        for (int s = 0; s < 2; s++)
-        {
-            if (chinGunDoors[s] != null)
-            {
-                chinGunDoorRest[s] = chinGunDoors[s].localRotation;
-                chinGunDoorAxes[s] = LocalAxis(chinGunDoors[s].parent, transform.forward);
-            }
-        }
-        chinGunDrop = Opt("ChinGunDrop");
-        if (chinGunDrop != null)
-        {
-            chinGunDropRest = chinGunDrop.localPosition;
-            chinGunDropDownDir = LocalAxis(chinGunDrop.parent, -transform.up);
-        }
-        chinGunYoke = Opt("ChinGunYoke");
-        if (chinGunYoke != null)
-        {
-            chinGunYokeRest = chinGunYoke.localRotation;
-            chinGunYokeAxis = LocalAxis(chinGunYoke.parent, transform.up);
-            chinGunRenderers = chinGunYoke.GetComponentsInChildren<Renderer>(true);
-        }
-        chinGunPitch = Opt("ChinGunPitch");
-        if (chinGunPitch != null)
-        {
-            chinGunPitchRest = chinGunPitch.localRotation;
-            chinGunPitchAxis = LocalAxis(chinGunPitch.parent, transform.right);
-        }
-        chinGunBarrels = Opt("ChinGunBarrels");
-        if (chinGunBarrels != null)
-        {
-            chinGunBarrelsRest = chinGunBarrels.localRotation;
-            chinGunBarrelsPosRest = chinGunBarrels.localPosition;
-            chinGunBarrelSpinAxis = LocalAxis(chinGunBarrels.parent, transform.forward);
-            chinGunBarrelAftDir = LocalAxis(chinGunBarrels.parent, -transform.forward);
-        }
-
-        eoirDrop = Opt("EoIrDrop");
-        if (eoirDrop != null)
-        {
-            eoirDropRest = eoirDrop.localPosition;
-            eoirDropDownDir = LocalAxis(eoirDrop.parent, -transform.up);
-        }
-        eoirGimbal = Opt("EoIrGimbal");
-        if (eoirGimbal != null)
-        {
-            eoirGimbalRest = eoirGimbal.localRotation;
-            eoirGimbalAxis = LocalAxis(eoirGimbal.parent, transform.up);
-        }
-        eoirPitch = Opt("EoIrPitch");
-        if (eoirPitch != null)
-        {
-            eoirPitchRest = eoirPitch.localRotation;
-            eoirPitchAxis = LocalAxis(eoirPitch.parent, transform.right);
-        }
-
-        canopyHatch = Opt("Canopy");
-        if (canopyHatch != null)
-        {
-            canopyHatchRest = canopyHatch.localRotation;
-            canopyHatchAxis = LocalAxis(canopyHatch.parent, transform.right);
-        }
-
-        plateCrown = Opt("CanopyPlate_Crown");
-        if (plateCrown != null)
-        {
-            plateCrownPosRest = plateCrown.localPosition;
-            plateCrownRotRest = plateCrown.localRotation;
-            plateCrownDelta = LocalVector(plateCrown.parent, 0.146f * transform.up - 0.179f * transform.forward);
-            plateCrownPitchAxis = LocalAxis(plateCrown.parent, transform.right);
-        }
-
-        plateMid = new[] { Opt("CanopyPlate_Mid_L"), Opt("CanopyPlate_Mid_R") };
-        plateMidRotRest = new Quaternion[2];
-        plateMidRollAxes = new Vector3[2];
-        plateFwd = new[] { Opt("CanopyPlate_Fwd_L"), Opt("CanopyPlate_Fwd_R") };
-        plateFwdRotRest = new Quaternion[2];
-        plateFwdRollAxes = new Vector3[2];
-        plateFwdYawAxes = new Vector3[2];
-        plateFwdPitchAxes = new Vector3[2];
-        for (int s = 0; s < 2; s++)
-        {
-            if (plateMid[s] != null)
-            {
-                plateMidRotRest[s] = plateMid[s].localRotation;
-                plateMidRollAxes[s] = LocalAxis(plateMid[s].parent, transform.forward);
-            }
-            if (plateFwd[s] != null)
-            {
-                plateFwdRotRest[s] = plateFwd[s].localRotation;
-                plateFwdRollAxes[s] = LocalAxis(plateFwd[s].parent, transform.forward);
-                plateFwdYawAxes[s] = LocalAxis(plateFwd[s].parent, transform.up);
-                plateFwdPitchAxes[s] = LocalAxis(plateFwd[s].parent, transform.right);
-            }
-        }
-
-        plateAft = Opt("CanopyPlate_Aft");
-        if (plateAft != null)
-        {
-            plateAftPosRest = plateAft.localPosition;
-            plateAftRotRest = plateAft.localRotation;
-            plateAftDelta = LocalVector(plateAft.parent, 0.067f * transform.up - 0.202f * transform.forward);
-            plateAftPitchAxis = LocalAxis(plateAft.parent, transform.right);
-        }
-
-        Transform lockStripTf = Opt("Canopy_LockStrip");
-        canopyLockStrip = lockStripTf != null ? lockStripTf.GetComponent<Renderer>() : null;
-
-        hasSegmentedCanopy = plateCrown != null || plateAft != null ||
-                             plateMid[0] != null || plateMid[1] != null ||
-                             plateFwd[0] != null || plateFwd[1] != null;
-
-        blurBlock = new MaterialPropertyBlock();
-        exhaustBlock = new MaterialPropertyBlock();
-        lockStripBlock = new MaterialPropertyBlock();
-        lastBlurAlpha[0] = -1f;
-        lastBlurAlpha[1] = -1f;
-        lastLockStripLevel = -1f;
-    }
-
-    private void InstallThrustFx()
-    {
-        if (aircraft == null) return;
-        // Buried dorsal IR diffuser glow is driven directly by exhaustGlowRenderer; AircraftThrustFx drives OSTR rotor wash rings only.
-        AircraftThrustProfile washProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.HybridElectricTiltrotor)
-            .WithPlumeEnabled(core: false, outer: false, glow: false, shimmer: false)
-            .WithWashRing(true, 1.35f);
-
-        var specs = new List<AircraftThrustEmitterSpec>(2);
-        for (int s = 0; s < 2; s++)
-        {
-            Transform nac = nacelles != null && s < nacelles.Length ? nacelles[s] : null;
-            Transform hub = hubs != null && s < hubs.Length ? hubs[s] : null;
-            Transform anchor = nac != null ? nac : hub;
-            if (anchor == null) continue;
-            Vector3 offset = (nac != null && hub != null) ? nac.InverseTransformPoint(hub.position) : Vector3.zero;
-            Vector3 localAft = LocalAxis(anchor, -transform.forward);
-            Quaternion localRot = Quaternion.FromToRotation(Vector3.back, localAft);
-            specs.Add(AircraftThrustEmitterSpec.Create(anchor, washProfile, groupId: s, scale: 1f, localOffset: offset, localRotation: localRot));
-        }
-        if (specs.Count > 0)
-            thrustFx = AircraftThrustFx.Install(aircraft, specs.ToArray(), autoSampleThrottle: false);
-    }
-
-    private void Start()
-    {
-        if (!Application.isBatchMode && !GameManager.IsHeadless)
-            InstallThrustFx();
-        if (prop != null) UpdateRotors();
-        if (bays != null) UpdateWeaponZones();
-    }
-
-    private static Vector3 LocalAxis(Transform parent, Vector3 worldAxis)
-    {
-        if (parent == null) return worldAxis.normalized;
-        Vector3 local = parent.InverseTransformDirection(worldAxis);
-        return local.sqrMagnitude > 1e-6f ? local.normalized : Vector3.right;
-    }
-
-    private static Vector3 LocalVector(Transform parent, Vector3 worldDelta) =>
-        parent != null ? parent.InverseTransformVector(worldDelta) : worldDelta;
-
-    private void Update()
-    {
-        if (flightDeck == null || aircraft == null) return;
-        if (!flightDeck.isActiveAndEnabled || aircraft.disabled || prop == null ||
-            !prop.HasPlayerCommand || !GameManager.IsLocalAircraft(aircraft))
-        {
-            RestoreCockpitInputs();
-            return;
-        }
-
-        Vector3 request = prop.PilotLevers;
-        float blend = flightDeck.inputs == displayedLevers ? 1f - Mathf.Exp(-35f * Time.deltaTime) : 1f;
-        displayedLevers.pitch = Mathf.Lerp(displayedLevers.pitch, request.x, blend);
-        displayedLevers.roll = Mathf.Lerp(displayedLevers.roll, request.y, blend);
-        displayedLevers.throttle = Mathf.Lerp(displayedLevers.throttle, request.z, blend);
-        flightDeck.inputs = displayedLevers;
-    }
-
-    private void OnDisable() => RestoreCockpitInputs();
-
-    private void RestoreCockpitInputs()
-    {
-        if (flightDeck != null && aircraft != null && flightDeck.inputs == displayedLevers)
-            flightDeck.inputs = aircraft.GetInputs();
-    }
-
-    private void LateUpdate()
-    {
-        if (aircraft == null || prop == null) return;
-        UpdateRotors();
-        UpdateEvExhaustAndThrustFx();
-        UpdateWeaponZones();
-        UpdateEoirGimbal();
-        UpdateCanopyHatch();
-    }
-
-    private void UpdateRotors()
-    {
-        float tilt = prop.TiltDeg;
-        float fold = prop.FoldDeg;
-        float stow = prop.StowDeg;
-        float phaseFromIndex = prop.RotorPhaseDeg - Rh68TiltRotorState.BladeIndexOffsetDeg;
-        float dt = Time.deltaTime;
-        bool foldingOrStopped = prop.Phase == Rh68TiltPhase.DeckFolded ||
-                                prop.RequestMode == Rh68FlightRequestMode.DeckFold ||
-                                fold > 0.1f || stow > 0.1f;
-
-        for (int s = 0; s < 2; s++)
-        {
-            float sideSign = s == 0 ? -1f : 1f;
-            bool detached = damage != null && damage.IsNacelleDetached(s);
-            bool driven = !detached && !aircraft.disabled && aircraft.Ignition && !foldingOrStopped;
-            float rpm;
-            if (detached)
-                rpm = visualRpm[s] = Mathf.MoveTowards(visualRpm[s], 0f, Rh68TiltRotorState.RpmBrakePerSec * dt);
-            else if (foldingOrStopped)
-                rpm = visualRpm[s] = Mathf.MoveTowards(visualRpm[s], prop.RotorRpmRatio, Rh68TiltRotorState.RpmBrakePerSec * dt);
-            else if (driven)
-                rpm = visualRpm[s] = Mathf.Min(prop.RotorRpmRatio, visualRpm[s] + Rh68TiltRotorState.RpmSpoolPerSec * dt);
-            else
-                rpm = visualRpm[s] = Mathf.MoveTowards(visualRpm[s], 0f, Rh68TiltRotorState.RpmBrakePerSec * dt);
-
-            bool hideBlades = rpm > 0.45f;
-            // Outside a fold, take the flight model's blade angle only while the blades are blurred: elsewhere they would jump.
-            visualPhase[s] = !detached && (foldingOrStopped || (driven && hideBlades))
-                ? phaseFromIndex
-                : Mathf.Repeat(visualPhase[s] + rpm * Rh68TiltRotorState.NominalSpinDegPerSec * dt, 360f);
-
-            if (!detached && nacelles[s] != null)
-                nacelles[s].localRotation = Quaternion.AngleAxis(-tilt, nacelleAxes[s]) * nacelleRest[s];
-
-            if (hubs[s] != null)
-                hubs[s].localRotation = Quaternion.AngleAxis(-sideSign * visualPhase[s], hubAxes[s]) * hubRest[s];
-
-            if (rotorBlurs[s] != null)
-            {
-                bool blurOn = rpm > 0.30f;
-                if (rotorBlurs[s].enabled != blurOn) rotorBlurs[s].enabled = blurOn;
-                if (blurOn && blurBlock != null)
-                {
-                    float blurAlpha = Mathf.Lerp(0.40f, 0.88f, Mathf.InverseLerp(0.30f, 1f, rpm))
-                                      * Mathf.InverseLerp(0.30f, 0.45f, rpm);
-                    if (Mathf.Abs(blurAlpha - lastBlurAlpha[s]) > 0.004f)
-                    {
-                        lastBlurAlpha[s] = blurAlpha;
-                        blurTint.a = blurAlpha;
-                        blurBlock.SetColor(BaseColorId, blurTint);
-                        rotorBlurs[s].SetPropertyBlock(blurBlock);
-                    }
-                }
-                else
-                {
-                    lastBlurAlpha[s] = -1f;
-                }
-            }
-
-            for (int b = 0; b < 3; b++)
-            {
-                int slot = s * 3 + b;
-                Renderer br = bladeRenderers[slot];
-                if (br != null && br.enabled == hideBlades)
-                    br.enabled = !hideBlades;
-                if (detached) continue;
-
-                if (cuffs[slot] != null)
-                {
-                    // Collective pitch cue: 14 deg in hover -> 46 deg in high-speed airplane cruise;
-                    // strictly 0 during deck-fold / stopped so foldHingeAxes stay 100% in-plane (parallel aft fold).
-                    float pitchBlend = Mathf.Clamp01(1f - tilt / 90f)
-                                     * (1f - Mathf.Clamp01(Mathf.Max(fold, stow) / 15f))
-                                     * Mathf.Clamp01(rpm / 0.20f);
-                    float pitchCue = foldingOrStopped ? 0f : Mathf.Lerp(0f, -18f, pitchBlend);
-                    cuffs[slot].localRotation = Quaternion.AngleAxis(sideSign * pitchCue, cuffFeatherAxes[slot]) * cuffRest[slot];
-                }
-                if (foldHinges[slot] != null)
-                    foldHinges[slot].localRotation = Quaternion.AngleAxis(fold, foldHingeAxes[slot]) * foldHingeRest[slot];
-                if (blades[slot] != null)
-                    blades[slot].localRotation = Quaternion.AngleAxis(sideSign * stow, bladeStowAxes[slot]) * bladeRest[slot];
-            }
-        }
-    }
-
-    private void UpdateEvExhaustAndThrustFx()
-    {
-        float dt = Time.deltaTime;
-        bool louversOpen = prop.DorsalLouversOpen && !aircraft.disabled && aircraft.Ignition && (damage == null || !damage.TailDetached);
-        evShutterOpen01 = Mathf.MoveTowards(evShutterOpen01, louversOpen ? 1f : 0f, dt * 1.4f);
-        if (evShutter != null)
-            evShutter.localRotation = Quaternion.AngleAxis(EvShutterOpenDeg * evShutterOpen01, evShutterAxis) * evShutterRest;
-
-        float tgPower01 = louversOpen ? Mathf.Clamp01(prop.CurrentTgPowerKw / Rh68HybridPowertrainState.TgMaxKw) : 0f;
-        float boostGain = prop.BoostActive ? 1.35f : 1.0f;
-        float glow = louversOpen ? Mathf.Lerp(0.22f, 1.38f, tgPower01) * boostGain * evShutterOpen01 : 0f;
-        if (exhaustGlowRenderer != null)
-        {
-            bool glowOn = glow > 0.02f;
-            if (exhaustGlowRenderer.enabled != glowOn) exhaustGlowRenderer.enabled = glowOn;
-            if (glowOn && exhaustBlock != null && Mathf.Abs(glow - lastExhaustGlow) > 0.01f)
-            {
-                lastExhaustGlow = glow;
-                exhaustBlock.SetColor(EmissionColorId, ExhaustWarmColor * glow);
-                exhaustGlowRenderer.SetPropertyBlock(exhaustBlock);
-            }
-            else if (!glowOn)
-            {
-                lastExhaustGlow = 0f;
-            }
-        }
-
-        if (thrustFx == null) return;
-        float throttle = engine != null ? Mathf.Clamp01(engine.GetThrustRatio()) : 0f;
-        bool powered = !aircraft.disabled && aircraft.Ignition;
-        float audioSup = Mathf.Clamp01(prop.LiveAudioScale);
-
-        for (int s = 0; s < 2; s++)
-        {
-            bool detached = damage != null && damage.IsNacelleDetached(s);
-            float health = damage != null ? Mathf.Clamp01(damage.NacelleHealth(s)) : 1f;
-            float rpm = visualRpm[s];
-            float washLoad = Mathf.Clamp01(rpm * Mathf.Lerp(0.32f, 1.0f, throttle)) * health;
-            var washInput = new AircraftThrustInput(
-                throttle: washLoad,
-                afterburner: 0f,
-                rpmRatio: rpm,
-                airDensity: 0f,
-                suppression: audioSup,
-                powerFactor: washLoad,
-                isShutDown: detached || !powered || rpm < 0.15f);
-            thrustFx.SetGroup(s, in washInput);
-        }
-    }
-
-    private void UpdateWeaponZones()
-    {
-        if (bays == null) return;
-
-        // Zone 1: Flank gull-flap doors (88 deg) + 3-stage pure-horizontal telescopic outrigger (ZERO downward drop!)
-        float flankDoor = bays.FlankDoor01;
-        float flankArm = Mathf.SmoothStep(0f, 1f, bays.FlankArm01);
-        for (int s = 0; s < 2; s++)
-        {
-            float sideSign = s == 0 ? -1f : 1f;
-            if (flankDoors[s] != null)
-                flankDoors[s].localRotation = Quaternion.AngleAxis(sideSign * FlankDoorOpenDeg * flankDoor, flankDoorAxes[s]) * flankDoorRest[s];
-            if (flankSlides != null && s < flankSlides.Length && flankSlides[s] != null)
-                flankSlides[s].localPosition = flankSlideRest[s] + flankSlideOutDir[s] * flankArm;
-            if (flankArms[s] != null)
-                flankArms[s].localPosition = flankArmRest[s] + flankArmOutDir[s] * flankArm;
-            if (flankArmsOut != null && s < flankArmsOut.Length && flankArmsOut[s] != null)
-                flankArmsOut[s].localPosition = flankArmOutRest[s] + flankArmOutOutDir[s] * flankArm;
-        }
-
-        // Zone 2: Ventral split doors (98 deg) + drop trapeze (-0.24 m)
-        float bellyDoor = bays.BellyDoor01;
-        float bellyRack = bays.BellyRack01;
-        for (int s = 0; s < 2; s++)
-        {
-            float sideSign = s == 0 ? -1f : 1f;
-            if (bellyDoors[s] != null)
-                bellyDoors[s].localRotation = Quaternion.AngleAxis(sideSign * BellyDoorOpenDeg * bellyDoor, bellyDoorAxes[s]) * bellyDoorRest[s];
-        }
-        if (bellyTrapeze != null)
-            bellyTrapeze.localPosition = bellyTrapezeRest + bellyTrapezeDownDir * (BellyTrapezeDropM * bellyRack);
-
-        // Zone 3: Dorsal-nose micro-VLS sliding cover (-0.98 m aft, +0.26 m up along nose slope)
-        if (noseVlsDoor != null)
-            noseVlsDoor.localPosition = noseVlsDoorRest + noseVlsAftDir * bays.NoseVlsDoor01;
-
-        // Zone 4: Comanche 180 deg retractable 20 mm chin rotary cannon
-        float gunAmt = bays.ChinGun01;
-        float gunDoors = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.35f, gunAmt));
-        float gunDrop = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.72f, gunAmt));
-        float gunUnfold = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.58f, 1.0f, gunAmt));
-
-        for (int s = 0; s < 2; s++)
-        {
-            float sideSign = s == 0 ? -1f : 1f;
-            if (chinGunDoors[s] != null)
-                chinGunDoors[s].localRotation = Quaternion.AngleAxis(sideSign * ChinGunDoorOpenDeg * gunDoors, chinGunDoorAxes[s]) * chinGunDoorRest[s];
-        }
-        if (chinGunDrop != null)
-            chinGunDrop.localPosition = chinGunDropRest + chinGunDropDownDir * (ChinGunDropM * gunDrop);
-
-        bool hideGun = gunAmt < 0.04f;
-        if (chinGunRenderers != null && (!chinVisInit || hideGun != lastChinHidden))
-        {
-            chinVisInit = true;
-            lastChinHidden = hideGun;
-            for (int i = 0; i < chinGunRenderers.Length; i++)
-                if (chinGunRenderers[i] != null) chinGunRenderers[i].forceRenderingOff = hideGun;
-        }
-
-        UpdateChinTurretAim(gunUnfold);
-    }
-
-    private void UpdateChinTurretAim(float unfold01)
-    {
-        if (chinGunYoke == null || chinGunPitch == null) return;
-        if (liveChinTurret == null && Time.unscaledTime >= nextChinSearch)
-        {
-            nextChinSearch = Time.unscaledTime + 0.5f;
-            liveChinTurret = Rh68WeaponStores.FindChinTurret(aircraft);
-            liveChinGun = liveChinTurret != null ? liveChinTurret.GetComponentInChildren<Gun>(true) : null;
-            if (liveChinGun != null) lastChinAmmo = liveChinGun.ammo;
-        }
-
-        float targetYaw = 0f;
-        float targetPitch = 0f;
-        if (unfold01 > 0.25f && liveChinTurret != null)
-        {
-            Transform elev = liveChinTurret.elevationTransform != null ? liveChinTurret.elevationTransform : liveChinTurret.transform;
-            Vector3 localAim = transform.InverseTransformDirection(elev.forward);
-            targetYaw = Mathf.Clamp(Mathf.Atan2(localAim.x, localAim.z) * Mathf.Rad2Deg, -110f, 110f);
-            // Positive is nose down, so the turret's -55..10 deg elevation is -10..55 here.
-            targetPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -10f, 55f);
-        }
-
-        // Stowed Comanche 180 deg aft rotation blends smoothly to live firing yaw once dropped below belly.
-        float yawDeg = Mathf.Lerp(180f, targetYaw, unfold01);
-        float pitchDeg = Mathf.Lerp(0f, targetPitch, unfold01);
-        chinGunYoke.localRotation = Quaternion.AngleAxis(yawDeg, chinGunYokeAxis) * chinGunYokeRest;
-        chinGunPitch.localRotation = Quaternion.AngleAxis(pitchDeg, chinGunPitchAxis) * chinGunPitchRest;
-
-        if (chinGunBarrels != null)
-        {
-            float dt = Time.deltaTime;
-            if (liveChinGun != null)
-            {
-                if (lastChinAmmo >= 0 && liveChinGun.ammo < lastChinAmmo)
-                {
-                    chinRecoil = 0.025f;
-                    chinBarrelSpinVel = 1800f;
-                }
-                lastChinAmmo = liveChinGun.ammo;
-            }
-            chinRecoil = Mathf.MoveTowards(chinRecoil, 0f, 0.35f * dt);
-            chinBarrelSpinVel = Mathf.MoveTowards(chinBarrelSpinVel, 0f, 3600f * dt);
-            chinBarrelAngle = Mathf.Repeat(chinBarrelAngle + chinBarrelSpinVel * dt, 360f);
-            chinGunBarrels.localRotation = Quaternion.AngleAxis(chinBarrelAngle, chinGunBarrelSpinAxis) * chinGunBarrelsRest;
-            chinGunBarrels.localPosition = chinGunBarrelsPosRest + chinGunBarrelAftDir * chinRecoil;
-        }
-    }
-
-    private void UpdateEoirGimbal()
-    {
-        float eoirAmt = bays != null ? bays.Eoir01 : 0f;
-        if (eoirDrop != null)
-            eoirDrop.localPosition = eoirDropRest + eoirDropDownDir * (EoirDropM * eoirAmt);
-
-        if (eoirGimbal == null || eoirPitch == null) return;
-        Vector3 lookDir = transform.forward;
-        if (eoirAmt > 0.30f && aircraft.weaponManager != null)
-        {
-            List<Unit> targets = aircraft.weaponManager.GetTargetList();
-            if (targets != null && targets.Count > 0 && targets[0] != null)
-                lookDir = (targets[0].transform.position - eoirGimbal.position).normalized;
-        }
-        Vector3 localDir = transform.InverseTransformDirection(lookDir);
-        float yawDeg = Mathf.Clamp(Mathf.Atan2(localDir.x, localDir.z) * Mathf.Rad2Deg, -110f, 110f) * eoirAmt;
-        // Unity +X (right) rotation pitches nose DOWN when positive, so ground targets (localDir.y < 0) need +70 deg!
-        float pitchDeg = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localDir.y, -1f, 1f)) * Mathf.Rad2Deg, -18f, 70f) * eoirAmt;
-        eoirGimbal.localRotation = Quaternion.AngleAxis(yawDeg, eoirGimbalAxis) * eoirGimbalRest;
-        eoirPitch.localRotation = Quaternion.AngleAxis(pitchDeg, eoirPitchAxis) * eoirPitchRest;
-    }
-
-    private void UpdateCanopyHatch()
-    {
-        if (canopyHatch == null || bays == null) return;
-        // Never fight an ejected canopy shell! Under complex physics the cockpit UnitPart detaches
-        // from aircraft.transform into its own joint-linked Rigidbody, so check aircraft.cockpit too.
-        Transform cockpitTf = aircraft.cockpit != null ? aircraft.cockpit.transform : null;
-        if (canopyHatch.parent == null ||
-            (!canopyHatch.IsChildOf(transform) && (cockpitTf == null || !canopyHatch.IsChildOf(cockpitTf))))
-            return;
-
-        float open01 = bays.CockpitHatch01;
-        if (!hasSegmentedCanopy)
-        {
-            canopyHatch.localRotation = Quaternion.AngleAxis(-CanopyHatchOpenDeg * open01, canopyHatchAxis) * canopyHatchRest;
-            return;
-        }
-
-        // Keep Canopy root flush at rest while its 6 interlocking stealth armor plates unfurl in staggered sequence (#66).
-        canopyHatch.localRotation = canopyHatchRest;
-
-        // 1) Crown spine plate (t = 0.00..0.38): lifts +0.13 m Y, slides -0.16 m aft, tilts +26 deg nose-up
-        if (plateCrown != null)
-        {
-            float u = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.00f, 0.38f, open01));
-            plateCrown.localPosition = plateCrownPosRest + plateCrownDelta * u;
-            plateCrown.localRotation = Quaternion.AngleAxis(-26f * u, plateCrownPitchAxis) * plateCrownRotRest;
-        }
-
-        // 2) Main port/starboard gull-wing armor petals (t = 0.14..0.76): swing outward & upward +-78 deg on outer chine hinges
-        if (plateMid != null)
-        {
-            float u = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.14f, 0.76f, open01));
-            for (int s = 0; s < 2 && s < plateMid.Length; s++)
-            {
-                if (plateMid[s] == null) continue;
-                float sideSign = s == 0 ? -1f : 1f;
-                plateMid[s].localRotation = Quaternion.AngleAxis(-sideSign * 78f * u, plateMidRollAxes[s]) * plateMidRotRest[s];
-            }
-        }
-
-        // 3) Forward port/starboard brow/visor petals (t = 0.28..0.92): exact RH->LH conversion of rig_and_lods.py XYZ (-18, +-64, +-12)
-        if (plateFwd != null)
-        {
-            float u = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.92f, open01));
-            for (int s = 0; s < 2 && s < plateFwd.Length; s++)
-            {
-                if (plateFwd[s] == null) continue;
-                float sideSign = s == 0 ? -1f : 1f;
-                Quaternion rot = Quaternion.AngleAxis(-sideSign * 12f * u, plateFwdYawAxes[s])
-                               * Quaternion.AngleAxis(-sideSign * 64f * u, plateFwdRollAxes[s])
-                               * Quaternion.AngleAxis(18f * u, plateFwdPitchAxes[s]);
-                plateFwd[s].localRotation = rot * plateFwdRotRest[s];
-            }
-        }
-
-        // 4) Rear spine shroud collar plate (t = 0.36..1.00): slides -0.18 m aft, lifts +0.06 m Y, tilts +20 deg nose-up
-        if (plateAft != null)
-        {
-            float u = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.36f, 1.00f, open01));
-            plateAft.localPosition = plateAftPosRest + plateAftDelta * u;
-            plateAft.localRotation = Quaternion.AngleAxis(-20f * u, plateAftPitchAxis) * plateAftRotRest;
-        }
-
-        // Recessed futuristic coaming seam lock-strip glow (pulses cyan -> warm amber while plates unfurl)
-        if (canopyLockStrip != null && lockStripBlock != null)
-        {
-            float level = (!aircraft.disabled && aircraft.Ignition) ? open01 : 0f;
-            if (Mathf.Abs(level - lastLockStripLevel) > 0.01f)
-            {
-                lastLockStripLevel = level;
-                Color seamColor = level > 0.02f
-                    ? Color.Lerp(LockStripCyan, LockStripAmber, level) * (1.85f * Mathf.Clamp01(0.35f + level * 0.65f))
-                    : Color.black;
-                lockStripBlock.SetColor(EmissionColorId, seamColor);
-                canopyLockStrip.SetPropertyBlock(lockStripBlock);
-            }
-        }
-    }
-}
-
-[DefaultExecutionOrder(-50)]
+/// <summary>
+/// What the game's landing gear leaves to us: the trailing arms turn with their springs and their dampers follow, the nose wheel steers less
+/// the faster it rolls, and the legs are not drawn once they lie in their wells.
+/// </summary>
 internal sealed class Rh68GearRig : MonoBehaviour
 {
     internal const float MaxSteerDeg = 48f;
-    private const float WheelbaseM = Rh68Specs.WheelbaseM;
 
     [SerializeField] private LandingGear gear;
-    [SerializeField] private Transform mount, brace;
-    [SerializeField] private Vector3 braceTip, hingeAxis;
-    [SerializeField] private float braceLength;
+    [SerializeField] private Transform arm, cylinder, piston;
+    [SerializeField] private Vector3 wheelRest;
+    [SerializeField] private bool nose;
     [SerializeField] private Light landingBeam;
     [SerializeField] private Renderer landingGlare;
-    [SerializeField] private Renderer[] legRenderers;
-    [SerializeField] private int side;
-    private bool hidden;
-    private bool resumeAfterSelfContact;
+    [SerializeField] private Renderer[] drawn;
+    private bool hidden, resume;
 
-    internal void Configure(LandingGear leg, int sideSign, string tag, Dictionary<string, Transform> nodes)
+    internal void Configure(LandingGear leg, Transform lever, Transform upper, Transform lower, bool steers)
     {
         gear = leg;
-        side = sideSign;
-        mount = transform.parent;
-        hingeAxis = transform.InverseTransformDirection(leg.transform.right);
-
-        Transform arm = null;
-        if (nodes != null && nodes.TryGetValue("LG_" + tag + "_Brace", out arm) && arm != null)
+        nose = steers;
+        arm = lever;
+        wheelRest = transform.InverseTransformPoint(leg.unsprung.transform.position);
+        if (upper != null && lower != null)
         {
-            Vector3 tip = leg.transform.InverseTransformPoint(leg.axle.position) * 0.44f;
-            braceTip = transform.InverseTransformPoint(leg.transform.TransformPoint(tip));
-            brace = new GameObject("Rh68DragPin_" + tag) { layer = arm.gameObject.layer }.transform;
-            brace.SetParent(mount, false);
-            brace.position = arm.position;
-            Vector3 span = transform.localPosition + transform.localRotation * braceTip - brace.localPosition;
-            braceLength = span.magnitude;
-            if (braceLength > 0.001f) brace.localRotation = Quaternion.LookRotation(span, hingeAxis);
-            arm.SetParent(brace, true);
+            cylinder = Aim(upper, transform.parent, lower.position);
+            piston = Aim(lower, lower.parent, upper.position);
         }
-
-        var visible = new List<Renderer>();
+        var parts = new List<Renderer>();
         foreach (Renderer r in GetComponentsInChildren<MeshRenderer>(true))
-            if (r != null && r.enabled) visible.Add(r);
-        if (arm != null && arm.TryGetComponent(out Renderer braceRenderer) && braceRenderer != null)
-            visible.Add(braceRenderer);
-        legRenderers = visible.ToArray();
-        if (isActiveAndEnabled && gear != null) gear.onGearBreak += OnBreak;
+            if (r.enabled) parts.Add(r);
+        if (upper != null && upper.TryGetComponent(out Renderer jack)) parts.Add(jack);
+        drawn = parts.ToArray();
+        if (isActiveAndEnabled) gear.onGearBreak += OnBreak;
+    }
+
+    private static Transform Aim(Transform art, Transform parent, Vector3 at)
+    {
+        Transform pivot = Fs76Template.Pivot(art.name + "_Aim", parent, art.position, Quaternion.LookRotation(at - art.position, art.up));
+        art.SetParent(pivot, true);
+        return pivot;
     }
 
     internal void BindLandingLight(Renderer glare, Light beam)
@@ -1232,7 +286,7 @@ internal sealed class Rh68GearRig : MonoBehaviour
         if (gear == null) return;
         gear.contactCollider = null;
         gear.compressionDistance = 0f;
-        resumeAfterSelfContact = true;
+        resume = true;
     }
 
     private void OnEnable()
@@ -1247,64 +301,61 @@ internal sealed class Rh68GearRig : MonoBehaviour
 
     private void OnBreak(LandingGear leg)
     {
-        if (brace != null) brace.SetParent(transform, true);
         if (landingBeam != null) landingBeam.enabled = false;
-        SetHidden(false);
+        Hide(false);
         enabled = false;
     }
 
     private void FixedUpdate()
     {
         if (gear == null) return;
-        if (resumeAfterSelfContact)
+        if (resume)
         {
-            resumeAfterSelfContact = false;
+            resume = false;
             Aircraft aircraft = gear.aircraft;
-            if (aircraft != null && !(aircraft.remoteSim && aircraft.NetId != 0) &&
-                aircraft.gearState != LandingGear.GearState.LockedRetracted &&
+            if (aircraft != null && !(aircraft.remoteSim && aircraft.NetId != 0) && aircraft.gearState != LandingGear.GearState.LockedRetracted &&
                 gear.attachedPart != null && !gear.attachedPart.IsDetached())
                 gear.enabled = true;
         }
-        if (side != 0 || !gear.enabled) return;
-        if (!gear.WeightOnWheel(0.01f))
-        {
-            gear.steeringLock = 0f;
-            return;
-        }
+        if (!nose || !gear.enabled) return;
         float speed = gear.groundSpeed;
-        float limit = Mathf.Atan2(4.9f * WheelbaseM, speed * speed) * Mathf.Rad2Deg;
-        gear.steeringLock = Mathf.Min(MaxSteerDeg, limit) * (1f - Mathf.Clamp01(gear.foldAmount * 5f));
+        gear.steeringLock = gear.WeightOnWheel(.01f)
+            ? Mathf.Min(MaxSteerDeg, Mathf.Atan2(4.9f * Rh68Specs.WheelbaseM, speed * speed) * Mathf.Rad2Deg) * (1f - Mathf.Clamp01(gear.foldAmount * 5f))
+            : 0f;
     }
 
     private void LateUpdate()
     {
         if (gear == null) return;
-        LandingGear.GearState gearState = gear.aircraft != null ? gear.aircraft.gearState : LandingGear.GearState.LockedExtended;
-        bool stowed = gearState == LandingGear.GearState.LockedRetracted;
+        LandingGear.GearState state = gear.aircraft != null ? gear.aircraft.gearState : LandingGear.GearState.LockedExtended;
         float fold = Mathf.Clamp01(gear.foldAmount);
-        // Hide legs cleanly once fully tucked inside the hull wells while doors finish sealing so zero tire edge clips.
-        bool hideLeg = stowed || (gearState == LandingGear.GearState.Retracting && fold >= 0.88f);
-        if (hidden && hideLeg) return;
-        if (brace != null && braceLength > 0.001f)
+        bool away = state == LandingGear.GearState.LockedRetracted;
+        if (hidden && away) return;
+        if (arm != null && gear.unsprung != null)
         {
-            Vector3 reach = transform.localPosition + transform.localRotation * braceTip - brace.localPosition;
-            if (reach.sqrMagnitude > 1e-6f)
+            // The spring hangs out in flight. Folded, the arm lies as it was modelled, or its wheel would stand out of the well.
+            float up = transform.InverseTransformPoint(gear.unsprung.transform.position).y - wheelRest.y;
+            arm.localRotation = Quaternion.Euler(Rh68Math.ArmTurnDeg(up) * (1f - Mathf.Clamp01(fold * 3f)), 0f, 0f);
+        }
+        if (cylinder != null && piston != null)
+        {
+            Vector3 span = piston.position - cylinder.position;
+            if (span.sqrMagnitude > 1e-4f)
             {
-                brace.localRotation = Quaternion.LookRotation(reach, hingeAxis);
-                brace.localScale = new Vector3(1f, 1f, reach.magnitude / braceLength);
+                cylinder.rotation = Quaternion.LookRotation(span, cylinder.up);
+                piston.rotation = Quaternion.LookRotation(-span, piston.up);
             }
         }
-        if (landingBeam != null) landingBeam.enabled = !hideLeg && fold < 0.02f;
-        if (landingGlare != null) landingGlare.forceRenderingOff = hideLeg || fold >= 0.02f;
-        SetHidden(hideLeg);
+        if (landingBeam != null) landingBeam.enabled = !away && fold < .02f;
+        if (landingGlare != null) landingGlare.forceRenderingOff = away || fold >= .02f;
+        Hide(away);
     }
 
-    private void SetHidden(bool stowed)
+    private void Hide(bool stowed)
     {
         if (hidden == stowed) return;
         hidden = stowed;
-        if (legRenderers == null) return;
-        for (int i = 0; i < legRenderers.Length; i++)
-            if (legRenderers[i] != null) legRenderers[i].forceRenderingOff = hidden;
+        foreach (Renderer r in drawn)
+            if (r != null) r.forceRenderingOff = stowed;
     }
 }
