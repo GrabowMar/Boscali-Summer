@@ -303,6 +303,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/PalagliderMotion.cs" Link="Features/Aircraft/Domain/PalagliderMotion.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/WingsuitFlight.cs" Link="Features/Aircraft/Domain/WingsuitFlight.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Ch56Domain.cs" Link="Features/Aircraft/Domain/Ch56Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Uh14Domain.cs" Link="Features/Aircraft/Domain/Uh14Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Fs76Domain.cs" Link="Features/Aircraft/Domain/Fs76Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Jf45Domain.cs" Link="Features/Aircraft/Domain/Jf45Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/MegaplaneDamageDomain.cs" Link="Features/Aircraft/Domain/MegaplaneDamageDomain.cs" />

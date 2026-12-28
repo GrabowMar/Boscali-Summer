@@ -26,6 +26,7 @@ Use `bs.py` first: `bs.py modules aircraft`, `bs.py map aircraft`, `bs.py find <
 | `Cb43*`, `Fs76*`, `Jf45*`, `Vx77*` | Heavy bomber, airlifter and tanker (CB-43 Petrel), fighter, militia fighter-bomber (JF-45 Lanner), tilt-pod gunship (VX-77 Stargazer) | `cb43` (and core) |
 | `Tr59*` | TR-59 Thunderhead, uncrewed tilt-rotor gunship: flight computer instead of a pilot, no cockpit | `tr59` |
 | `Ch56*` | Heavy transport rotorcraft (ramp, kneel, EW pod) | core / `aircraft` |
+| `Uh14*` | Light utility helicopter (UH-14 Heron: door guns, eight seats, outriggers) | `uh14` |
 | `Palaglider*` | Para-glider / jumper platform | core / `aircraft` |
 | `Vanguard*`, `Sa74*`, `Skywell*`, `Watchtower*`, `Crockett*`, `Lance*` | Strategic weapons, ICBM / fallout (`Sa74MapLayer`), orbital/ISR | `vanguard` |
 | `Drone*`, `Dlv2*` | UCAVs + DLV-2 Sokolnik launcher truck | core / `aircraft` |

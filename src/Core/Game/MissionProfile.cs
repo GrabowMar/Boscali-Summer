@@ -26,6 +26,7 @@ namespace BoscaliSummer.Core.Game
             ["vx77"] = "aircraft",
             ["tr59"] = "aircraft",
             ["ch56"] = "aircraft",
+            ["uh14"] = "aircraft",
             ["fs76"] = "aircraft",
             ["jf45"] = "aircraft",
             ["palaglider"] = "aircraft",

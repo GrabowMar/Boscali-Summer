@@ -138,6 +138,10 @@
 
 - **TR-59 Thunderhead** — an uncrewed tilt-rotor gunship. It rises on two proprotors whose pods take the outer wings along when they tilt, and cruises on four small pushers on its X-tail. A 30 mm chin gun, four missiles under a lid in the nose, eighteen guided rounds behind a door in each flank and one bomb pylon a wing. Two skins, BDF and PALA. Players only for now: AI pilots and factions do not use it.
 
+### New aircraft
+
+- **UH-14 Heron** — a light utility helicopter in the old tradition: skids, one engine, a long slim tail and big sliding doors. It seats eight troops, has a machine gun in each door and carries rocket pods, missiles or tanks on outriggers. The doors shut by themselves for the dash, and without its tail rotor it spins. Players only for now: AI pilots and factions do not use it.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

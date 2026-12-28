@@ -53,6 +53,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **KY-44 Groza** — Eight engines for hauling freight, or for serving as a flying carrier, destroyer or radar ship.
 - **CB-43 Petrel** — Heavy crescent-wing bomber, airlifter and tanker in one: two bomb bays and a 15 m hold with a ramp.
 - **CH-56 Condor** — Heavy skycrane that carries mission pods.
+- **UH-14 Heron** — Light utility helicopter with eight seats and a machine gun in each door.
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
 - **QV-7 Lancehead** — Uncrewed interceptor that stands on its tail: it rises on four propellers and tips over into level flight.
 - **RH-68 Sparrowhawk** — Light compound helicopter for fast raids: one rotor, two pusher propellers, twelve small missiles in the nose.

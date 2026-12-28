@@ -42,6 +42,7 @@ internal static class HangarRoles
         ["UtilityHelo1"] = HangarRole.Rotor | HangarRole.Support,
         ["QuadVTOL1"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_CH56Condor"] = HangarRole.Rotor | HangarRole.Support,
+        ["BS_UH14Heron"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_SV78Shearwater"] = HangarRole.Rotor | HangarRole.Support,
         ["EW1"] = HangarRole.Support,
         ["CargoJet1"] = HangarRole.Support,

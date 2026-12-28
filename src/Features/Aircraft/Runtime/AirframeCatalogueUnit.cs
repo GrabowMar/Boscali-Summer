@@ -90,6 +90,7 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             Vx77Template.Reset();
             Tr59Template.Reset();
             Ch56Template.Reset();
+            Uh14Template.Reset();
             Fs76Template.Reset();
             Jf45Template.Reset();
             AircraftThrustFx.ReleaseCachedAssets();
