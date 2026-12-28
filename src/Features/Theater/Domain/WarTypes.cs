@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
@@ -7,28 +9,16 @@ internal static class WarRules
 {
     public const float CaptureHoldMargin = 0.15f;
     public const float CaptureHoldSecondsThreshold = 12f;
-    public const float MinFrontRatioBothPositive = 0.08f;
-    public const float MaxFrontRatioBothPositive = 0.92f;
-    public const float MinFrontRatioOneZero = 0.05f;
-    public const float MaxFrontRatioOneZero = 0.95f;
     public const float DefaultZoneRadiusM = 1500f;
-    public const float MinLinkWingHalfSpanM = 900f;
-    public const float MaxLinkWingHalfSpanM = 3600f;
-    public const float LinkWingLengthFraction = 0.18f;
+    /// <summary>Ground units this near a town count for it, however small it is.</summary>
+    public const float MinTownReachM = 2500f;
     public const float StrengthChangeEpsilon = 0.002f;
-    public const int MaxFrontControlPoints = 20;
-    public const int MaxBrigadesPerSide = 32; // PHASE-2C-REMOVE
+    /// <summary>The most towns one attack goes through.</summary>
+    public const int MaxPathZones = 3;
     public const int MaxGroupsPerSide = 48;
     public const int MaxVehiclesPerGroup = 24;
     public const int MinAutoAdoptClusterSize = 4;
     public const float AutoAdoptClusterRadiusM = 2400f;
-    public const float FrontRatioEmaAlpha = 0.20f;
-    public const float FrontRatioDeadband = 0.08f;
-    public const float FrontAnchorMinShiftM = 120f;
-    /// <summary>Troops that hold a line stand this far behind it, so two holding sides face each other at twice that.</summary>
-    public const float FrontStandoffM = 900f;
-    public const float FrontReachM = 3000f;
-    public const float LeaderRepathShiftM = 80f;
     public const float LeaderStallTimeoutS = 18f;
 }
 
@@ -46,6 +36,7 @@ internal sealed class Zone
     public int[] LinkIds { get; set; }
     public float CaptureHoldSeconds { get; set; }
     public byte CandidateOwner { get; set; }
+    public bool IsBeingTaken => CandidateOwner != 0 && CandidateOwner != Owner && CaptureHoldSeconds > 0f;
 
     public Zone(int id, string name, WarZoneKind kind, float x, float z, byte owner = 0, float strength = 0.5f,
         float supply = 1f, float radiusM = WarRules.DefaultZoneRadiusM, int[] linkIds = null,
@@ -60,6 +51,22 @@ internal sealed class Zone
     }
 
     internal static float Clamp01(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0f : v < 0f ? 0f : v > 1f ? 1f : v;
+
+    /// <summary>Towns that share a name also say in which part of the map they lie: "Vehicle Depot NE", the next one there "Vehicle Depot NE 2".</summary>
+    public static void TellApart(IReadOnlyList<Zone> zones)
+    {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < zones.Count; i++) if (!taken.Add(zones[i].Name)) shared.Add(zones[i].Name);
+        for (int i = 0; i < zones.Count; i++)
+        {
+            Zone zone = zones[i];
+            if (!shared.Contains(zone.Name)) continue;
+            string part = zone.Name + " " + Scalar.Point8(MathF.Atan2(zone.X, zone.Z) * (180f / MathF.PI)), name = part;
+            for (int n = 2; !taken.Add(name); n++) name = part + " " + n;
+            zone.Name = name;
+        }
+    }
 }
 
 internal sealed class Link
@@ -79,10 +86,6 @@ internal sealed class Link
     public float SupplyFlow { get; set; }
     public bool IsSeaOrAirFallback { get; set; }
     public float EntrenchProgress { get; set; }
-    public float SmoothedFrontRatio { get; set; } = 0.5f;
-    public float CommittedFrontRatio { get; set; } = 0.5f;
-    /// <summary>Host only: where the battle groups on the road put the line; NaN until the first look.</summary>
-    public float HeldRatio { get; set; } = float.NaN;
 
     public Link(int id, int zoneA, int zoneB, (float X, float Z)[] roadPath = null, float lengthM = 0f,
         float supplyFlow = 1f, bool isSeaOrAirFallback = false, float entrenchProgress = 0f)
@@ -106,119 +109,34 @@ internal sealed class Link
     }
 }
 
-internal sealed class Front
+/// <summary>
+/// One side's business with one town: hold it, or take it. Side and town are all that identifies it, so a capture
+/// elsewhere never changes which objective a group, an order or a general belongs to.
+/// </summary>
+internal sealed class WarObjective
 {
-    public WarDirective Directive { get; set; }
-    public int Id { get; }
     public byte Side { get; }
-    public int ComponentId { get; }
-    public int[] LinkIds { get; set; }
-    public int[] RegimentIds { get; set; } // PHASE-2C-REMOVE
-    public int[] GroupIds { get; set; }
-    public int UnitCount { get; set; }
-    public float FacingX { get; set; }
-    public float FacingZ { get; set; }
-    public WarPosture Posture { get; set; }
-    public int CommanderId { get; set; }
-    public int HqZoneId { get; set; }
-    public WarAggressiveness Aggressiveness { get; set; }
-    public string PlanSentence { get; set; }
-    public string CommanderName { get; set; }
-    public WarCommanderTrait CommanderTrait { get; set; }
-    public bool HqAlive { get; set; }
+    public int ZoneId { get; }
+    public int Key => WarObjectiveKey.Of(Side, ZoneId);
+    public WarObjectiveTask Task { get; set; }
+    public WarDirective Directive { get; set; }
+    public WarAggressiveness Aggressiveness { get; set; } = WarAggressiveness.Balanced;
+    public string PlanSentence { get; set; } = string.Empty;
+    /// <summary>After the death of its commander nobody plans here until then.</summary>
     public float FrozenUntilGameTime { get; set; }
-    public bool IsPlayerDrawn { get; set; }
-    public bool IsFallbackLine { get; set; }
-    public WarPoint[] ControlPoints { get; set; }
-    public int AssignedGeneralId { get; set; }
-    public float EntrenchAvg01 { get; set; }
-    public bool ExecutePlan { get; set; }
 
-    public Front(int id, byte side, int componentId, int[] linkIds = null, int[] regimentIds = null,
-        WarPosture posture = WarPosture.Hold, int commanderId = 0, int hqZoneId = 0,
-        WarAggressiveness aggressiveness = WarAggressiveness.Balanced, string planSentence = "",
-        string commanderName = "", WarCommanderTrait commanderTrait = WarCommanderTrait.None,
-        bool hqAlive = true, float frozenUntilGameTime = 0f,
-        bool isPlayerDrawn = false, bool isFallbackLine = false, WarPoint[] controlPoints = null,
-        int assignedGeneralId = 0, float entrenchAvg01 = 0f, bool executePlan = true)
+    // The staff's last look.
+    public float OwnPower { get; set; }
+    public float EnemyPower { get; set; }
+    public bool Pressed { get; set; }
+
+    public bool HasOrders => !Directive.IsDefault || Aggressiveness != WarAggressiveness.Balanced;
+
+    public WarObjective(byte side, int zoneId, WarObjectiveTask task = WarObjectiveTask.None)
     {
-        Id = id; Side = side; ComponentId = componentId;
-        LinkIds = linkIds ?? Array.Empty<int>(); RegimentIds = regimentIds ?? Array.Empty<int>();
-        GroupIds = Array.Empty<int>();
-        Posture = posture; CommanderId = commanderId; HqZoneId = hqZoneId; Aggressiveness = aggressiveness;
-        PlanSentence = planSentence ?? string.Empty; CommanderName = commanderName ?? string.Empty;
-        CommanderTrait = commanderTrait; HqAlive = hqAlive;
-        FrozenUntilGameTime = frozenUntilGameTime >= 0f ? frozenUntilGameTime : 0f;
-        IsPlayerDrawn = isPlayerDrawn;
-        IsFallbackLine = isFallbackLine;
-        ControlPoints = ClampControlPoints(controlPoints);
-        AssignedGeneralId = assignedGeneralId;
-        EntrenchAvg01 = Zone.Clamp01(entrenchAvg01);
-        ExecutePlan = executePlan;
-    }
-
-    internal static WarPoint[] ClampControlPoints(WarPoint[] pts)
-    {
-        if (pts == null || pts.Length == 0) return Array.Empty<WarPoint>();
-        int len = Math.Min(pts.Length, WarRules.MaxFrontControlPoints);
-        var copy = new WarPoint[len];
-        Array.Copy(pts, copy, len);
-        return copy;
-    }
-}
-
-internal sealed class FrontLineComponent
-{
-    private WarPoint[] cachedSnapshotPoints;
-    private int[] cachedSnapshotLinkIds;
-
-    public int ComponentId { get; }
-    public byte SideA { get; }
-    public byte SideB { get; }
-    public int[] LinkIds { get; }
-    public (float X, float Z)[] Points { get; }
-
-    public FrontLineComponent(int componentId, byte sideA, byte sideB, int[] linkIds, (float X, float Z)[] points)
-    {
-        ComponentId = componentId; SideA = sideA; SideB = sideB;
-        LinkIds = linkIds ?? Array.Empty<int>(); Points = points ?? Array.Empty<(float X, float Z)>();
-    }
-
-    internal WarPoint[] GetSnapshotPoints()
-    {
-        if (cachedSnapshotPoints != null) return cachedSnapshotPoints;
-        if (Points.Length == 0) return cachedSnapshotPoints = Array.Empty<WarPoint>();
-        var pts = new WarPoint[Points.Length];
-        for (int p = 0; p < Points.Length; p++) pts[p] = new WarPoint(Points[p].X, Points[p].Z);
-        return cachedSnapshotPoints = pts;
-    }
-
-    internal int[] GetSnapshotLinkIds()
-    {
-        if (cachedSnapshotLinkIds != null) return cachedSnapshotLinkIds;
-        if (LinkIds.Length == 0) return cachedSnapshotLinkIds = Array.Empty<int>();
-        return cachedSnapshotLinkIds = (int[])LinkIds.Clone();
-    }
-}
-
-internal sealed class Regiment
-{
-    public int Id { get; }
-    public byte Side { get; set; }
-    public int[] UnitIds { get; set; }
-    public int FrontId { get; set; }
-    public WarRegimentRole Role { get; set; }
-    public float Readiness { get; set; }
-    public int ZoneId { get; set; }
-    public int TargetFrontId { get; set; }
-    public float EtaSeconds { get; set; }
-
-    public Regiment(int id, byte side, int frontId = 0, WarRegimentRole role = WarRegimentRole.Line,
-        float readiness = 1f, int zoneId = 0, int targetFrontId = 0, float etaSeconds = 0f, int[] unitIds = null)
-    {
-        Id = id; Side = side; FrontId = frontId; Role = role;
-        Readiness = Zone.Clamp01(readiness); ZoneId = zoneId; TargetFrontId = targetFrontId;
-        EtaSeconds = etaSeconds >= 0f ? etaSeconds : 0f; UnitIds = unitIds ?? Array.Empty<int>();
+        Side = side;
+        ZoneId = zoneId;
+        Task = task;
     }
 }
 
@@ -229,7 +147,7 @@ internal sealed class Offensive
 
     public int Id { get; }
     public byte Side { get; set; }
-    public int FrontId { get; set; }
+    /// <summary>The towns on the way; the last one is the objective.</summary>
     public int[] PathZoneIds
     {
         get => pathZoneIds;
@@ -243,10 +161,12 @@ internal sealed class Offensive
     /// <summary>Share of the committed strength that stands at its start line, 0-1.</summary>
     public float Assembled { get; set; }
 
-    public Offensive(int id, byte side, int frontId, int[] pathZoneIds, WarOffensivePhase phase = WarOffensivePhase.BuildUp,
+    public int GoalZoneId => pathZoneIds.Length > 0 ? pathZoneIds[pathZoneIds.Length - 1] : 0;
+
+    public Offensive(int id, byte side, int[] pathZoneIds, WarOffensivePhase phase = WarOffensivePhase.BuildUp,
         float progress = 0f, float buildUpRemainingS = 0f, bool isAirAssault = false)
     {
-        Id = id; Side = side; FrontId = frontId; this.pathZoneIds = ValidatePath(pathZoneIds);
+        Id = id; Side = side; this.pathZoneIds = ValidatePath(pathZoneIds);
         Phase = phase; Progress = Zone.Clamp01(progress);
         BuildUpRemainingS = buildUpRemainingS >= 0f ? buildUpRemainingS : 0f; IsAirAssault = isAirAssault;
     }
@@ -261,8 +181,8 @@ internal sealed class Offensive
     private static int[] ValidatePath(int[] path)
     {
         if (path == null || path.Length == 0) return Array.Empty<int>();
-        if (path.Length <= 3) return (int[])path.Clone();
-        var trimmed = new int[3]; Array.Copy(path, trimmed, 3); return trimmed;
+        if (path.Length <= WarRules.MaxPathZones) return (int[])path.Clone();
+        var trimmed = new int[WarRules.MaxPathZones]; Array.Copy(path, trimmed, trimmed.Length); return trimmed;
     }
 }
 
@@ -314,7 +234,6 @@ internal sealed class WarContract
     public byte Side { get; set; }
     public WarContractKind Kind { get; set; }
     public int TargetZoneId { get; set; }
-    public int TargetFrontId { get; set; }
     public int TargetLinkId { get; set; }
     public string SourceTag { get; set; }
     public string Title { get; set; }
@@ -333,19 +252,19 @@ internal sealed class WarContract
     /// <summary>Server only: a convoy drove this escort's road. Not saved, a load waits for the next one.</summary>
     public bool Escorted { get; set; }
 
-    public WarContract(int id, byte side, WarContractKind kind, int targetZoneId, int targetFrontId, int targetLinkId,
+    public WarContract(int id, byte side, WarContractKind kind, int targetZoneId, int targetLinkId,
         string sourceTag, string title, string detail, string targetName, float x, float z, float radiusM,
         int money, int xp, float expiresAt, WarContractStatus status = WarContractStatus.Offered, float progress = 0f,
         ulong acceptedByPlayerId = 0UL, string acceptedByName = "")
     {
-        Id = id; Side = side; Kind = kind; TargetZoneId = targetZoneId; TargetFrontId = targetFrontId; TargetLinkId = targetLinkId;
+        Id = id; Side = side; Kind = kind; TargetZoneId = targetZoneId; TargetLinkId = targetLinkId;
         SourceTag = sourceTag ?? string.Empty; Title = title ?? string.Empty; Detail = detail ?? string.Empty;
         TargetName = targetName ?? string.Empty; X = x; Z = z; RadiusM = radiusM > 0f ? radiusM : 2500f;
         Money = money; Xp = xp; ExpiresAt = expiresAt; Status = status; Progress = Zone.Clamp01(progress);
         AcceptedByPlayerId = acceptedByPlayerId; AcceptedByName = acceptedByName ?? string.Empty;
     }
 
-    public WarContractView ToView() => new WarContractView(Id, Side, Kind, TargetZoneId, TargetFrontId, Title, Detail,
+    public WarContractView ToView() => new WarContractView(Id, Side, Kind, TargetZoneId, Title, Detail,
         TargetName, X, Z, RadiusM, Money, Xp, Progress, ExpiresAt, Status, AcceptedByName, AcceptedByPlayerId);
 }
 
@@ -368,97 +287,13 @@ internal struct WarBattleFlare
     public byte Side;
 }
 
-internal sealed class Brigade
-{
-    public int Id { get; }
-    public byte Side { get; set; }
-    public string Name { get; set; }
-    public WarBrigadeTemplate Template { get; set; }
-    public int FrontId { get; set; }
-    public int TargetZoneId { get; set; }
-    public int TargetLinkId { get; set; }
-    public WarBrigadeMission Mission { get; set; }
-    public WarBrigadeStance Stance { get; set; }
-    public float Readiness { get; set; }
-    public int AliveCount { get; set; }
-    public int MaxCount { get; set; }
-    public float X { get; set; }
-    public float Z { get; set; }
-    public float MicroTargetX { get; set; }
-    public float MicroTargetZ { get; set; }
-    public bool HasMicroOrder { get; set; }
-    public int FocusUnitId { get; set; }
-    public float EtaSeconds { get; set; }
-    public bool IsAutoAdopted { get; set; }
-    public int[] UnitIds { get; set; }
-    public string[] NeededVehicleKeys { get; set; }
-
-    public Brigade(
-        int id,
-        byte side,
-        string name,
-        WarBrigadeTemplate template,
-        int frontId = 0,
-        int targetZoneId = 0,
-        int targetLinkId = 0,
-        WarBrigadeMission mission = WarBrigadeMission.Frontline,
-        WarBrigadeStance stance = WarBrigadeStance.Balanced,
-        float readiness = 1f,
-        int aliveCount = 0,
-        int maxCount = 0,
-        float x = 0f,
-        float z = 0f,
-        float microTargetX = 0f,
-        float microTargetZ = 0f,
-        bool hasMicroOrder = false,
-        int focusUnitId = 0,
-        float etaSeconds = 0f,
-        bool isAutoAdopted = false,
-        int[] unitIds = null,
-        string[] neededVehicleKeys = null)
-    {
-        Id = id;
-        Side = side;
-        Name = string.IsNullOrWhiteSpace(name) ? WarBrigadeCatalog.BuildDefaultBrigadeName(template, id) : name.Trim();
-        Template = template;
-        FrontId = frontId;
-        TargetZoneId = targetZoneId;
-        TargetLinkId = targetLinkId;
-        Mission = mission;
-        Stance = stance;
-        Readiness = Zone.Clamp01(readiness);
-        UnitIds = unitIds ?? Array.Empty<int>();
-        AliveCount = aliveCount > 0 ? aliveCount : UnitIds.Length;
-        MaxCount = maxCount > 0 ? maxCount : Math.Max(AliveCount, WarBrigadeCatalog.GetTotalUnitCount(template, side));
-        X = float.IsFinite(x) ? x : 0f;
-        Z = float.IsFinite(z) ? z : 0f;
-        MicroTargetX = float.IsFinite(microTargetX) ? microTargetX : 0f;
-        MicroTargetZ = float.IsFinite(microTargetZ) ? microTargetZ : 0f;
-        HasMicroOrder = hasMicroOrder;
-        FocusUnitId = focusUnitId;
-        EtaSeconds = etaSeconds >= 0f && float.IsFinite(etaSeconds) ? etaSeconds : 0f;
-        IsAutoAdopted = isAutoAdopted;
-        NeededVehicleKeys = neededVehicleKeys ?? Array.Empty<string>();
-    }
-
-    public WarBrigadeView ToView()
-    {
-        int[] ids = UnitIds != null && UnitIds.Length > 0 ? (int[])UnitIds.Clone() : Array.Empty<int>();
-        return new WarBrigadeView(
-            Id, Side, Name, Template, FrontId, TargetZoneId, TargetLinkId,
-            Mission, Stance, Readiness, AliveCount, MaxCount, X, Z,
-            MicroTargetX, MicroTargetZ, HasMicroOrder, FocusUnitId, EtaSeconds, IsAutoAdopted, ids);
-    }
-}
-
 internal sealed class BattleGroup
 {
     public int Id { get; }
     public byte Side { get; set; }
     public string Name { get; set; }
     public WarGroupTemplate Template { get; set; }
-    public int FrontId { get; set; }
-    public int FrontSlotIndex { get; set; } = -1;
+    /// <summary>The town the group holds, takes or waits in.</summary>
     public int TargetZoneId { get; set; }
     public WarGroupMission Mission { get; set; }
     public WarGroupStance Stance { get; set; }
@@ -485,6 +320,14 @@ internal sealed class BattleGroup
     public float DestX { get; set; }
     public float DestZ { get; set; }
 
+    // Host only, set by the general for the steerer.
+    /// <summary>The road it holds in front of its town, or takes into a hostile one; 0 = the town itself.</summary>
+    public int RoadId { get; set; }
+    /// <summary>Its place among the groups with the same town and road.</summary>
+    public int Lane { get; set; }
+    /// <summary>The attack on its town has begun for it; until then it forms up on the road.</summary>
+    public bool GoesIn { get; set; }
+
     // Host only, refreshed by the steerer for the general.
     /// <summary>Weighted strength of the living vehicles, on the same scale as known enemy strength.</summary>
     public float Power { get; set; }
@@ -500,10 +343,8 @@ internal sealed class BattleGroup
         byte side,
         string name,
         WarGroupTemplate template,
-        int frontId = 0,
-        int frontSlotIndex = -1,
         int targetZoneId = 0,
-        WarGroupMission mission = WarGroupMission.Frontline,
+        WarGroupMission mission = WarGroupMission.Objective,
         WarGroupStance stance = WarGroupStance.Balanced,
         float readiness = 1f,
         int aliveCount = 0,
@@ -522,8 +363,6 @@ internal sealed class BattleGroup
         Side = side;
         Name = string.IsNullOrWhiteSpace(name) ? $"{id} {template}" : name.Trim();
         Template = template;
-        FrontId = frontId;
-        FrontSlotIndex = frontSlotIndex;
         TargetZoneId = targetZoneId;
         Mission = mission;
         Stance = stance;
@@ -564,10 +403,8 @@ internal sealed class BattleGroup
             Side,
             Name,
             Template,
-            redactEnemy ? 0 : FrontId,
-            redactEnemy ? -1 : FrontSlotIndex,
             redactEnemy ? 0 : TargetZoneId,
-            redactEnemy ? WarGroupMission.Frontline : Mission,
+            redactEnemy ? WarGroupMission.Objective : Mission,
             redactEnemy ? WarGroupStance.Balanced : Stance,
             Readiness,
             AliveCount,
@@ -617,7 +454,7 @@ internal sealed class WarGeneral
         string rankTitle,
         WarCommanderTrait trait,
         string bonusSummary,
-        WarGeneralAttachmentKind preferredRole = WarGeneralAttachmentKind.Front,
+        WarGeneralAttachmentKind preferredRole = WarGeneralAttachmentKind.Objective,
         WarGeneralAttachmentKind attachmentKind = WarGeneralAttachmentKind.Unassigned,
         int attachmentTargetId = 0,
         WarGeneralStatus status = WarGeneralStatus.Ready,

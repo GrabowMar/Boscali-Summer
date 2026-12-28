@@ -34,7 +34,6 @@ internal static partial class MfdStrings
         "MAP" => "Map",
         "MAP CONSOLE" => "Map console",
         "MAP DISPLAY" => "Map display",
-        "MAP GRID" => "Map grid",
         "MISSIONS" => "Missions",
         "NATION" => "Nation",
         "NIGHT" => "Night",
@@ -221,7 +220,7 @@ internal static partial class MfdStrings
         public const string FireIntensity = "FIRE INTENSITY";
         public const string FlightAids = "Flight aids";
         public const string FogScale = "FOG SCALE";
-        public const string FrontlineTactics = "FRONTLINE TACTICS";
+        public const string GroundTactics = "GROUND TACTICS";
         public const string FuelThrottleArcs = "Fuel & throttle arcs";
         public const string Fused = "FUSED";
         public const string Game = "GAME";
@@ -331,7 +330,6 @@ internal static partial class MfdStrings
         public const string Scope = "SCOPE";
         public const string ScorePerPick = "SCORE PER PICK";
         public const string SeaSpray = "SEA SPRAY";
-        public const string SectorRefresh = "SECTOR REFRESH";
         public const string SeparateSpeedbrake = "SEPARATE SPEEDBRAKE";
         public const string Server = "SERVER";
         public const string ShadowCap = "SHADOW CAP";

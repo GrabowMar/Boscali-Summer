@@ -260,13 +260,12 @@ internal static partial class MfdStrings
         public const string BoxOwn = "Box: own";
         public const string CameraMoved = "CAMERA MOVED";
         public const string CameraOnUnit = "CAMERA ON UNIT";
-        public const string Cell = "Cell";
         public const string Center = "CENTER";
         public const string ClearLabel = "Clear";
         public const string ClearLz = "CLEAR LZ";
         public const string ClearUpper = "CLEAR";
         public const string Control = "Control";
-        public const string ControlField = "Control field";
+        public const string ControlField = "Zones of control";
         public const string Convoys = "Convoys";
         public const string CopyFix = "Copy fix";
         public const string Cursor = "CURSOR";
@@ -283,8 +282,6 @@ internal static partial class MfdStrings
         public const string FrameLabel = "Frame";
         public const string Friendly = "Friendly";
         public const string FriendlyGround = "Friendly ground";
-        public const string FrontLine = "Front line";
-        public const string Fronts = "Fronts";
         public const string GoToPlace = "GO TO PLACE";
         public const string GoToUnit = "GO TO UNIT";
         public const string GridLabels = "Grid labels";
@@ -335,6 +332,7 @@ internal static partial class MfdStrings
         public const string RightClickPlacesEscCancelsLeftButton = "RIGHT CLICK PLACES  ·  ESC CANCELS";
         public const string Roads = "Roads";
         public const string Sam = "SAM";
+        public const string SamCover = "SAM cover";
         public const string SameType = "SAME TYPE";
         public const string SameTypeLabel = "Same type";
         public const string Select = "Select";
@@ -357,7 +355,6 @@ internal static partial class MfdStrings
         public const string TheMapIsBusyWithAnotherPick = "THE MAP IS BUSY WITH ANOTHER PICK";
         public const string TheaterOverlays = "Theater overlays";
         public const string TheaterWire = "THEATER WIRE";
-        public const string Threats = "Threats";
         public const string TiltDown = "TILT DOWN";
         public const string TiltUp = "TILT UP";
         public const string Tilted3dRelief = "tilted 3D relief";
@@ -384,7 +381,6 @@ internal static partial class MfdStrings
         public static string ClearSelection(int selected) => "CLEAR SELECTION  ·  " + selected;
         public static string Hostile(int hostile) => hostile + " HOSTILE";
         public static string Km(string value) => value + " km";
-        public static string M(string value) => value + " m";
         public static string NearbyTracks(int nearby) => "NEARBY TRACKS  ·  " + nearby;
         public static string NearbyTracksSelected(int count) => count == 1 ? "1 NEARBY TRACK SELECTED" : count + " NEARBY TRACKS SELECTED";
         public static string Other(int other) => other + " OTHER";

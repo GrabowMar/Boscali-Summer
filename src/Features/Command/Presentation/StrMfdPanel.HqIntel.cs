@@ -71,7 +71,7 @@ internal sealed partial class StrMfdPanel
     private (bool Set, WarDoctrine Doctrine, bool Seated) hqDoctrineShown;
     private (int Active, int Posted, int Lost) hqStaffShown;
     private (bool Set, bool Enabled, int Funds, int Income, int Factories, int SyntheticTenths, int EfficiencyPct) hqEconShown;
-    private (bool Set, bool Armed, WarGroupTemplate Template, bool HasSpawn, int FrontId) hqDeployShown;
+    private (bool Set, bool Armed, WarGroupTemplate Template, bool HasSpawn, int ZoneId) hqDeployShown;
     private (string EventId, int Seconds) worldEventShown;
 
     private void ComposeHqIntelTab(AvConsole console)
@@ -123,7 +123,7 @@ internal sealed partial class StrMfdPanel
         hqDeployCard = Live(TabHqIntel, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.DeployBattleGroup, brackets: false)));
         AvFlow df = hqDeployCard.Flow;
         hqDeployNote = df.Add(new AvNote(df.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
-        hqDeployDeck = df.Add(new StrGroupDeployDeck(df.Content, OnDeployGroupAtFrontBase, OnArmDeployGroupOnMap));
+        hqDeployDeck = df.Add(new StrGroupDeployDeck(df.Content, OnDeployGroupAtNearestBase, OnArmDeployGroupOnMap));
 
         // 4. FOW-Safe Theater Digest card (duplicate tactical log removed — Event log sits right below!).
         hqDigestCard = Live(TabHqIntel, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.TheaterDigest, brackets: false)));
@@ -227,7 +227,7 @@ internal sealed partial class StrMfdPanel
         {
             StrGeneralSeatModel.CollectSpawnZones(in snap, side, scratch.SpawnZones);
             bool hasSpawn = scratch.SpawnZones.Count > 0;
-            var deploy = (true, CommandOverlayState.ActiveStrTool == StrMapTool.DeployGroup, CommandOverlayState.PendingGroupTemplate, hasSpawn, selectedFrontId);
+            var deploy = (true, CommandOverlayState.ActiveStrTool == StrMapTool.DeployGroup, CommandOverlayState.PendingGroupTemplate, hasSpawn, selectedZoneId);
             if (hqDeployShown != deploy)
             {
                 hqDeployShown = deploy;
@@ -236,7 +236,7 @@ internal sealed partial class StrMfdPanel
                         ? MfdStrings.StrPanel.DeployArmedPrompt(StrGeneralSeatModel.GroupTemplateLabel(hqDeployShown.Template).ToUpperInvariant())
                         : !hasSpawn
                             ? MfdStrings.StrPanel.NoSpawnAvailable
-                            : MfdStrings.StrPanel.DeployNearestNote(selectedFrontId),
+                            : MfdStrings.StrPanel.DeployNearestNote(StrGeneralSeatModel.ZoneName(in snap, selectedZoneId)),
                     hqDeployShown.Armed ? AvState.Caution : hasSpawn ? AvState.Info : AvState.Inert);
             }
             hqDeployDeck.SetShown(hasSpawn);
@@ -325,7 +325,7 @@ internal sealed partial class StrMfdPanel
         Refresh();
     }
 
-    private void OnDeployGroupAtFrontBase(WarGroupTemplate template, bool allowEmergencyBuy)
+    private void OnDeployGroupAtNearestBase(WarGroupTemplate template, bool allowEmergencyBuy)
     {
         if (scratch.SpawnZones.Count == 0)
         {
@@ -333,8 +333,10 @@ internal sealed partial class StrMfdPanel
             Refresh();
             return;
         }
-        int spawnZoneId = PickBestSpawnZoneId(WarState.ViewerSnapshot, selectedFrontId);
-        Feedback(WarState.DeployGroup(template, spawnZoneId, selectedFrontId, allowEmergencyBuy), AvUiCue.Engage);
+        bool known = WarState.TryGetZone(selectedZoneId, out WarZoneView town);
+        // It goes on to the picked town if that is ours, else it waits in reserve at its base.
+        int post = known && town.Owner == WarState.LocalSide ? town.Id : 0;
+        Feedback(WarState.DeployGroup(template, NearestSpawnZoneId(known, in town), post, allowEmergencyBuy), AvUiCue.Engage);
         Refresh();
     }
 
@@ -353,25 +355,17 @@ internal sealed partial class StrMfdPanel
         ToggleMapTool(StrMapTool.DeployGroup);
     }
 
-    private int PickBestSpawnZoneId(WarSnapshotView snap, int frontId)
+    private int NearestSpawnZoneId(bool known, in WarZoneView town)
     {
-        if (scratch.SpawnZones.Count == 0) return 0;
-        WarFrontView front = FindFront(frontId);
-        if (front.Id != 0 && StrGeneralSeatModel.TryGetFrontCentroid(in snap, in front, out float fx, out float fz))
+        int bestId = scratch.SpawnZones[0].Id;
+        float bestSq = float.MaxValue;
+        for (int i = 0; known && i < scratch.SpawnZones.Count; i++)
         {
-            int bestId = scratch.SpawnZones[0].Id;
-            float bestSq = float.MaxValue;
-            for (int i = 0; i < scratch.SpawnZones.Count; i++)
-            {
-                WarZoneView z = scratch.SpawnZones[i];
-                float dx = z.X - fx;
-                float dz = z.Z - fz;
-                float dSq = dx * dx + dz * dz;
-                if (dSq < bestSq) { bestSq = dSq; bestId = z.Id; }
-            }
-            return bestId;
+            WarZoneView z = scratch.SpawnZones[i];
+            float dx = z.X - town.X, dz = z.Z - town.Z, dSq = dx * dx + dz * dz;
+            if (dSq < bestSq) { bestSq = dSq; bestId = z.Id; }
         }
-        return scratch.SpawnZones[0].Id;
+        return bestId;
     }
 
     private void OnSetDoctrine(WarDoctrine doctrine)

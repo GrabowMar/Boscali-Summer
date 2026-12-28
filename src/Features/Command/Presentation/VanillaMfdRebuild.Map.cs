@@ -15,7 +15,7 @@ internal static partial class VanillaMfdRebuild
 {
     private sealed partial class MapPresenter : Presenter
     {
-        private const int NativeLayerCount = 6, OverlayLayerCount = 7, ThreatOverlayIndex = 4, MapTab = 0, FieldsTab = 1;
+        private const int NativeLayerCount = 6, OverlayLayerCount = 6, ThreatOverlayIndex = 3, MapTab = 0, FieldsTab = 1;
 
         private static readonly (string Name, AvIcon Glyph)[] LayerSpecs =
         {
@@ -30,10 +30,9 @@ internal static partial class VanillaMfdRebuild
         private static readonly (string Name, AvIcon Glyph)[] OverlaySpecs =
         {
             (MfdStrings.Map.ControlField, AvIcon.Territory),
-            (MfdStrings.Map.FrontLine, AvIcon.Flag),
             (MfdStrings.Map.Operations, AvIcon.Swords),
             (MfdStrings.Map.Sorties, AvIcon.CallDown),
-            (MfdStrings.Map.Threats, AvIcon.Sam),
+            (MfdStrings.Map.SamCover, AvIcon.Sam),
             (MfdStrings.Map.Industry, AvIcon.BuildingFactory),
             (MfdStrings.Map.SupplyRoutes, AvIcon.Truck),
         };
@@ -191,7 +190,7 @@ internal static partial class VanillaMfdRebuild
             overlays = page.Add(new LayerTileGrid(page.Content, 3, OverlayLayerCount, i => OverlaySpecs[i].Glyph));
             layers = page.Add(new LayerTileGrid(page.Content, 3, NativeLayerCount,
                 i => LayerSpecs[Mathf.Clamp(i, 0, LayerSpecs.Length - 1)].Glyph));
-            layerStats = AvStatRow.AddTo(page, MfdStrings.Map.Cell, MfdStrings.Map.Control, MfdStrings.Map.Industry, MfdStrings.Map.Convoys);
+            layerStats = AvStatRow.AddTo(page, MfdStrings.Map.Control, MfdStrings.Map.Industry, MfdStrings.Map.Convoys);
 
             AvControl[] presetRow = MakeButtons(page,
                 new AvControl.Spec(MfdStrings.Map.AllOn, () => SetAllLayers(true), AvButtonStyle.Default, AvIcon.LayersSubtract),
@@ -222,9 +221,7 @@ internal static partial class VanillaMfdRebuild
                 () => CommandSettings.Current != null ? CommandSettings.Current.OverlayOpacity.Value : 0.35f,
                 v =>
                 {
-                    if (CommandSettings.Current == null) return;
-                    CommandSettings.Current.OverlayOpacity.Value = v;
-                    CommandOverlayState.NotifyGridOverlayChanged();
+                    if (CommandSettings.Current != null) CommandSettings.Current.OverlayOpacity.Value = v;
                 }));
             AvTip.Set(overlaySlider.Rect, MfdStrings.Chrome.MapTipOverlayOpacity);
             traySlider = page.Add(new OpacitySliderPart(page.Content, MfdStrings.Chrome.MapTrayOpacity, 0.0f, 1.0f,
@@ -346,14 +343,11 @@ internal static partial class VanillaMfdRebuild
         private bool OverlayLayer(int index) => index switch
         {
             0 => Overlay != null && Overlay.ControlFieldVisible,
-            1 => WarState.Available
-                ? CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerFronts
-                : Overlay != null && Overlay.FrontLineVisible,
-            2 => WarState.Available && CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerOperation,
-            3 => WarState.Available && CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerSorties,
+            1 => WarState.Available && CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerOperation,
+            2 => WarState.Available && CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerSorties,
             ThreatOverlayIndex => CommandSettings.Current != null && CommandSettings.Current.ThreatHeat != null && CommandSettings.Current.ThreatHeat.Value,
-            5 => Logistics != null && Logistics.IndustryVisible,
-            6 => Logistics != null && Logistics.SupplyVisible,
+            4 => Logistics != null && Logistics.IndustryVisible,
+            5 => Logistics != null && Logistics.SupplyVisible,
             _ => false,
         };
 
@@ -369,19 +363,10 @@ internal static partial class VanillaMfdRebuild
                     {
                         if (visible && !CommandOverlayState.WarLayerEnabled)
                             CommandOverlayState.SetWarLayerEnabled(true);
-                        CommandOverlayState.SetWarLayerFronts(visible);
-                    }
-                    else if (Overlay != null) Overlay.SetFrontLineVisible(visible);
-                    break;
-                case 2:
-                    if (WarState.Available)
-                    {
-                        if (visible && !CommandOverlayState.WarLayerEnabled)
-                            CommandOverlayState.SetWarLayerEnabled(true);
                         CommandOverlayState.SetWarLayerOperation(visible);
                     }
                     break;
-                case 3:
+                case 2:
                     if (WarState.Available)
                     {
                         if (visible && !CommandOverlayState.WarLayerEnabled)
@@ -393,10 +378,10 @@ internal static partial class VanillaMfdRebuild
                     if (CommandSettings.Current != null && CommandSettings.Current.ThreatHeat != null)
                         CommandSettings.Current.ThreatHeat.Value = visible;
                     break;
-                case 5:
+                case 4:
                     if (Logistics != null) Logistics.SetIndustryVisible(visible);
                     break;
-                case 6:
+                case 5:
                     if (Logistics != null) Logistics.SetSupplyVisible(visible);
                     break;
             }
@@ -405,12 +390,11 @@ internal static partial class VanillaMfdRebuild
         private bool OverlayReady(int index) => index switch
         {
             0 => Overlay != null && Overlay.LayersAvailable,
-            1 => WarState.Available || (Overlay != null && Overlay.LayersAvailable),
+            1 => WarState.Available,
             2 => WarState.Available,
-            3 => WarState.Available,
             ThreatOverlayIndex => CommandSettings.Current != null && CommandSettings.Current.ThreatHeat != null,
+            4 => Logistics != null && Logistics.Available,
             5 => Logistics != null && Logistics.Available,
-            6 => Logistics != null && Logistics.Available,
             _ => false,
         };
 
@@ -420,7 +404,11 @@ internal static partial class VanillaMfdRebuild
             {
                 for (int i = 0; i < NativeLayerCount; i++)
                     if (NativeLayer(i) != visible) ToggleNativeLayer(i);
-                if (MfdTerrainRelief.IsDrawing) SatelliteOverlay.SetTacticalLayers(visible, visible);
+                if (MfdTerrainRelief.IsDrawing)
+                {
+                    SatelliteOverlay.SetTacticalLayers(visible, visible);
+                    SetOverlayLayer(ThreatOverlayIndex, visible);
+                }
                 else for (int i = 0; i < OverlayLayerCount; i++)
                     if (OverlayReady(i)) SetOverlayLayer(i, visible);
             }
@@ -435,9 +423,13 @@ internal static partial class VanillaMfdRebuild
                     if (!NativeLayer(i)) ToggleNativeLayer(i);
                 options.SetToolTipType((int)MapOptions.TooltipType.Info);
                 options.SetIconSize(2);
-                if (MfdTerrainRelief.IsDrawing) SatelliteOverlay.ResetViews();
+                if (MfdTerrainRelief.IsDrawing)
+                {
+                    SatelliteOverlay.ResetViews();
+                    SetOverlayLayer(ThreatOverlayIndex, true);
+                }
                 else for (int i = 0; i < OverlayLayerCount; i++)
-                    if (OverlayReady(i)) SetOverlayLayer(i, i != ThreatOverlayIndex);
+                    if (OverlayReady(i)) SetOverlayLayer(i, true);
             }
             RequestRefresh();
         }
@@ -965,9 +957,10 @@ internal static partial class VanillaMfdRebuild
                 if (available && NativeLayer(i)) visible++;
             if (relief)
             {
-                enabled += 2;
+                enabled += 3;
                 if (SatelliteOverlay.RoadsOn) visible++;
                 if (SatelliteOverlay.SensorsOn) visible++;
+                if (OverlayLayer(ThreatOverlayIndex)) visible++;
             }
             else
             {
@@ -1000,14 +993,12 @@ internal static partial class VanillaMfdRebuild
             bool overlaysReady = available && source != null && source.LayersAvailable;
             bool logisticsReady = available && logisticsSource != null && logisticsSource.Available &&
                 (logisticsSource.IndustryVisible || logisticsSource.SupplyVisible);
-            layerStats.Set(0, overlaysReady ? MfdStrings.Map.M(AvNum.Fixed(source.CellMetres, 0)) : "—", "",
-                overlaysReady ? AvState.Ready : AvState.Inert);
-            layerStats.Set(1, overlaysReady ? (source.HasControlData ? MfdStrings.Map.Live : MfdStrings.Map.NoData) : "—", "",
+            layerStats.Set(0, overlaysReady ? (source.HasControlData ? MfdStrings.Map.Live : MfdStrings.Map.NoData) : "—", "",
                 !overlaysReady ? AvState.Inert : source.HasControlData ? AvState.Ready : AvState.Caution);
-            layerStats.Set(2, logisticsReady ? AvNum.Fixed(logisticsSource.SiteCount, 0) : "—",
+            layerStats.Set(1, logisticsReady ? AvNum.Fixed(logisticsSource.SiteCount, 0) : "—",
                 logisticsReady ? MfdStrings.Map.ToFront(AvNum.Fixed(logisticsSource.RouteCount, 0)) : "",
                 logisticsReady ? AvState.Ready : AvState.Inert);
-            layerStats.Set(3, logisticsReady ? AvNum.Fixed(logisticsSource.TruckCount, 0) : "—",
+            layerStats.Set(2, logisticsReady ? AvNum.Fixed(logisticsSource.TruckCount, 0) : "—",
                 logisticsReady ? MfdStrings.Map.Trucks : "", logisticsReady ? AvState.Ready : AvState.Inert);
         }
 

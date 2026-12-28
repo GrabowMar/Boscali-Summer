@@ -19,7 +19,7 @@ internal static partial class MfdStrings
 
         public const string TipWmc = "Wing orders, formations and assignments.";
         public const string TipSqd = "Pilot records, authorizations and studio.";
-        public const string TipStr = "Theater command, fronts and intel.";
+        public const string TipStr = "Theater command, objectives and intel.";
         public const string TipMis = "Available jobs, briefing and objectives.";
         public const string TipOps = "Operations, FOB and support assets.";
         public const string TipFac = "Faction economy, politics and theater events.";
@@ -90,11 +90,10 @@ internal static partial class MfdStrings
         public const string CtxKeyObjective = "OBJECTIVE";
         public const string CtxKeyPost = "POST";
         public const string CtxKeyAirPkg = "AIR PKG";
-        public const string CtxKeyFront = "FRONT";
 
         public const string HoldFriendly = "FRIENDLY HELD";
         public const string HoldHostile = "HOSTILE HELD";
-        public const string HoldContested = "CONTESTED  \u00b7  FRONT LINE";
+        public const string HoldContested = "CONTESTED";
         public const string HoldUnclaimed = "UNCLAIMED";
         public const string NoDataDash = "\u2014";
         public static string FixCoordsKm(string xKm, string zKm) => "X " + xKm + "  Z " + zKm + " KM";
@@ -135,10 +134,8 @@ internal static partial class MfdStrings
         public const string KindAirbase = "AIRBASE";
         public static string KindBattleGroup(string template) => "BATTLE GROUP \u00b7 " + template;
         public static string KindAirPackage(string kind) => "AIR PACKAGE \u00b7 " + kind;
-        public static string KindFrontSector(string posture) => "FRONT SECTOR \u00b7 " + posture;
         public const string KindCommandOfficer = "COMMAND OFFICER";
         public const string TheaterWord = "THEATER";
-        public static string FrontNumber(int id) => "FRONT #" + id.ToString(CultureInfo.InvariantCulture);
         public static string GroupReadout(int alive, int max, string sector) =>
             alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture) + " \u00b7 " + sector;
         public static string ReadinessReadout(int pct, string stance) =>
@@ -149,7 +146,6 @@ internal static partial class MfdStrings
             name + " \u00b7 " + alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture);
         public static string CompactAirPkg(string callsign, string kind, string phase) =>
             callsign + " \u00b7 " + kind + " \u00b7 " + phase;
-        public static string CompactFront(string label, string posture) => label + " \u00b7 " + posture;
 
         public const string PromptRangeMark = "RANGE MARK \u00b7 RIGHT-CLICK THE MAP";
         public const string PromptLandingZone = "LANDING ZONE \u00b7 RIGHT-CLICK THE MAP";
@@ -221,7 +217,7 @@ internal static partial class MfdStrings
         public const string MapOverlayOpacity = "INK / OVERLAY OPACITY";
         public const string MapTrayOpacity = "BACKDROP DIMMING";
         public const string MapTipTerrainOpacity = "Adjust terrain imagery opacity on the map.";
-        public const string MapTipOverlayOpacity = "Adjust tactical grid and drawing overlay opacity.";
+        public const string MapTipOverlayOpacity = "How strong the zones of control and the drawn layers are.";
         public const string MapTipTrayOpacity = "Adjust backdrop dimming behind map overlays.";
         public const string MapTipHover = "Choose what appears when you hover over a map icon.";
         public const string MapTipSizes = "Adjust the size of map symbols.";

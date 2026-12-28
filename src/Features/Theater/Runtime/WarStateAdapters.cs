@@ -58,13 +58,12 @@ internal sealed class WarStateAdapters :
                 float dx = g.X - nearX, dz = g.Z - nearZ, d2 = dx * dx + dz * dz;
                 if (d2 > maxSq || d2 >= bestD2) continue;
                 bestD2 = d2;
-                int frontId = g.AttachmentKind == WarGeneralAttachmentKind.Front ? g.AttachmentTargetId : 0;
                 string zoneName = spine.Model.TryGetZone(g.AttachmentTargetId, out Zone gz) && !string.IsNullOrEmpty(gz.Name)
                     ? gz.Name
                     : (g.IsInTransit ? "In Transit" : "Command Post");
                 target = new CommandPostTarget(
                     g.Id,
-                    frontId != 0 ? spine.TryGetFrontHqUnit(frontId) : null,
+                    g.AttachmentKind == WarGeneralAttachmentKind.Objective ? spine.TryGetGeneralUnit(g.Id) : null,
                     g.X, 0f, g.Z,
                     g.RankTitle,
                     g.Name,
@@ -99,7 +98,7 @@ internal sealed class WarStateAdapters :
                 string post = g.AttachmentKind switch
                 {
                     WarGeneralAttachmentKind.TheaterHq => "THEATER HQ",
-                    WarGeneralAttachmentKind.Front => $"FRONT #{g.AttachmentTargetId}",
+                    WarGeneralAttachmentKind.Objective => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone oz) ? oz.Name : "IN THE FIELD",
                     WarGeneralAttachmentKind.Factory => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone fz) ? $"FACTORY {fz.Name}" : "FACTORY",
                     WarGeneralAttachmentKind.City => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone cz) ? $"CITY {cz.Name}" : "CITY",
                     _ => "RESERVE",
@@ -119,24 +118,6 @@ internal sealed class WarStateAdapters :
             return commanders;
         }
 
-        IReadOnlyList<Front> fronts = spine.Model.Fronts;
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            if (localSide != 0 && f.Side != localSide) continue;
-            spine.Model.TryGetZone(f.HqZoneId, out Zone hq);
-            string trait = f.CommanderTrait switch
-            {
-                WarCommanderTrait.Spearhead => "SPEARHEAD (+20% ATTACK)",
-                WarCommanderTrait.Engineer => "ENGINEER (+25% TRENCH, +15% DEF)",
-                WarCommanderTrait.Signal => "SIGNAL (+15% SUPPLY)",
-                WarCommanderTrait.Quartermaster => "QUARTERMASTER (+15% READINESS)",
-                _ => "NO TRAIT",
-            };
-            commanders.Add(new CommanderView(f.CommanderId, 1, localSide != 0 && f.Side == localSide, !f.HqAlive,
-                f.CommanderName, "GEN", "FRONT COMMANDER", hq != null ? hq.Name : $"Front {f.Id}",
-                trait, f.PlanSentence, f.CommanderId, null, 0f, hq != null ? hq.X : 0f, hq != null ? hq.Z : 0f, 1500, !f.HqAlive));
-        }
         return commanders;
     }
 

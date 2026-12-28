@@ -75,10 +75,8 @@ internal static class WarNoticeTests
     }
 
     private static WarOffensiveView Attack(int id, byte side, WarOffensivePhase phase) =>
-        new WarOffensiveView(id, side, 1, phase, 0f, 0f, false, new[] { 2 });
+        new WarOffensiveView(id, side, phase, 0f, 0f, false, new[] { 2 });
 
-    private static WarSnapshotView Snapshot(WarOffensiveView[] attacks) => new WarSnapshotView(1, 0f,
-        new[] { new WarZoneView(2, "Bravo", WarZoneKind.Town, 0f, 0f, 100f, 0, 0, 1f, 1f, 0f) },
-        Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(), Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(),
-        attacks, Array.Empty<WarEffectView>());
+    private static WarSnapshotView Snapshot(WarOffensiveView[] attacks) => new WarSnapshotView(1, 1, 1, 0f,
+        new[] { new WarZoneView(2, "Bravo", WarZoneKind.Town, 0f, 0f, 100f, 0, 0, 1f, 1f, 0f) }, null, null, attacks);
 }

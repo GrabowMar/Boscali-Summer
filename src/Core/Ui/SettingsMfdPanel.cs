@@ -30,7 +30,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private string actionEcho;
     private float actionEchoUntil;
     private bool appearancePending;
-    private bool overlayPending;
     private bool layoutPending;
     private bool tickerPending;
 
@@ -65,7 +64,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         switch (key)
         {
             case "ExpandedMapUi": layoutPending = true; break;
-            case "GridRefreshInterval": overlayPending = true; break;
             case "NewsTicker": tickerPending = true; break;
             case "DeckOpacity":
             case "MapTerrainOpacity":
@@ -202,9 +200,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     {
         if (layoutPending) CommandOverlayState.NotifyLayoutChanged();
         if (appearancePending || layoutPending) CommandOverlayState.NotifyAppearanceChanged();
-        if (overlayPending) CommandOverlayState.NotifyGridOverlayChanged();
         if (tickerPending) CommandOverlayState.NotifyTickerChanged();
-        appearancePending = overlayPending = layoutPending = tickerPending = false;
+        appearancePending = layoutPending = tickerPending = false;
     }
 
     private void Changed() => ApplyPending();

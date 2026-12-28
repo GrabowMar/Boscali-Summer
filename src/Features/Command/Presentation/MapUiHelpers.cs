@@ -135,7 +135,7 @@ internal static class MapUiPointer
         if (fixedFrame == Time.frameCount && fixedPoint == screenPoint) return overFixed;
         fixedFrame = Time.frameCount;
         fixedPoint = screenPoint;
-        return overFixed = MfdPanelDock.ContainsScreenPoint(screenPoint) || MapControlRects.Contains(screenPoint) ||
+        return overFixed = MfdPanelDock.ContainsScreenPoint(screenPoint) || MapControlRects.OverRects(screenPoint) ||
                            MapSelectionDeck.Contains(screenPoint) || MfdMapOrbitControls.Contains(screenPoint) ||
                            (MfdRail.TryGetRail(out RectTransform rail) && Contains(rail, screenPoint));
     }

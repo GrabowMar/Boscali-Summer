@@ -84,6 +84,13 @@ public static class AvBind
             target.SetAsFirstSibling();
     }
 
+    /// <summary>Moves it down until at most <paramref name="under"/> siblings lie under it. One that is lower already stays, so layers that share a parent do not push each other every frame.</summary>
+    public static void SiblingAtMost(Transform target, int under)
+    {
+        if (target != null && target.GetSiblingIndex() > under)
+            target.SetSiblingIndex(under);
+    }
+
     public static void SiblingLast(Transform target)
     {
         if (target == null || target.parent == null) return;

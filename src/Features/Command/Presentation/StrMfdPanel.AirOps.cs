@@ -70,7 +70,7 @@ internal sealed partial class StrMfdPanel
 
     // What the texts were last built from; the leading true tells them from "never built".
     private (bool Set, int Flying, int Max, int Packages, int Fixed, int Rotary, WarAirPriority Priority, WarFormationSize Size, bool Seated) airLineShown;
-    private (bool Set, int Topology, int FrontId, bool Armed, WarAirPackageKind Kind) airTargetShown;
+    private (bool Set, int Topology, int ZoneId, bool Armed, WarAirPackageKind Kind) airTargetShown;
     private (bool Set, bool Known, int Balance, int Cap, int RateTenths) opsShown;
     private int airHiddenShown;
 
@@ -176,20 +176,19 @@ internal sealed partial class StrMfdPanel
 
             // Dispatch target header + 6 single LAUNCH buttons.
             WarAirPackageKind pendingKind = CommandOverlayState.PendingAirPackageKind;
-            WarFrontView selFront = FindFront(selectedFrontId);
-            bool hasFront = selFront.Id != 0;
-            var target = (true, WarState.TopologyRevision, selFront.Id, airToolArmed, pendingKind);
+            bool hasTown = selectedZoneId != 0;
+            var target = (true, WarState.TopologyRevision, selectedZoneId, airToolArmed, pendingKind);
             if (airTargetShown != target)
             {
                 airTargetShown = target;
                 airTargetBar.Bind(
                     airToolArmed
                         ? MfdStrings.StrPanel.AirMapPickPrompt(StrGeneralSeatModel.AirPackageKindShort(pendingKind))
-                        : hasFront
-                            ? MfdStrings.StrPanel.AirTargetLabel(StrGeneralSeatModel.FrontLabel(in snap, selFront))
+                        : hasTown
+                            ? MfdStrings.StrPanel.AirTargetLabel(StrGeneralSeatModel.ZoneName(in snap, selectedZoneId).ToUpperInvariant())
                             : MfdStrings.StrPanel.NoTarget,
                     airToolArmed);
-                airDispatchDeck.Bind(hasFront, airToolArmed, pendingKind);
+                airDispatchDeck.Bind(hasTown, airToolArmed, pendingKind);
             }
         }
 
@@ -268,13 +267,12 @@ internal sealed partial class StrMfdPanel
     private void OnLaunchAirPackageNow(WarAirPackageKind kind)
     {
         CommandOverlayState.SetPendingAirPackageKind(kind);
-        WarFrontView f = FindFront(selectedFrontId);
-        if (f.Id == 0)
+        if (selectedZoneId == 0)
         {
             OnArmAirPackageMapTool(kind);
             return;
         }
-        WarOrderResult res = WarState.LaunchAirPackage(kind, f.Id, 0);
+        WarOrderResult res = WarState.LaunchAirPackage(kind, selectedZoneId);
         Feedback(res, AvUiCue.Engage);
         Refresh();
     }
@@ -468,14 +466,14 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(bool hasFront, bool airToolArmed, WarAirPackageKind pendingKind)
+        public void Bind(bool hasTown, bool airToolArmed, WarAirPackageKind pendingKind)
         {
             for (int i = 0; i < rows.Length; i++)
             {
                 Row r = rows[i];
                 r.SelectedKind = r.Kind == pendingKind;
                 r.Armed = airToolArmed && r.SelectedKind;
-                AvBind.Active(r.LaunchBtn, hasFront);
+                AvBind.Active(r.LaunchBtn, hasTown);
                 PaintRow(r);
             }
         }
@@ -610,8 +608,7 @@ internal sealed partial class StrMfdPanel
 
                 AvIcons.Set(r.Icon, p.IsRotary ? AvIcon.Helicopter : AvIcon.Plane, 14f);
                 string tgt = p.TargetZoneId > 0
-                    ? " → " + StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId)
-                    : p.TargetFrontId > 0 ? " → F#" + p.TargetFrontId.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                    ? " → " + StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId) : string.Empty;
                 string cs = string.IsNullOrEmpty(p.Callsign) ? MfdStrings.StrPanel.PackageCallsign(p.Id) : p.Callsign.ToUpperInvariant();
                 AvText.Set(r.Title,
                     cs + " · " + p.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" +
@@ -627,7 +624,7 @@ internal sealed partial class StrMfdPanel
 
         private static bool SameRow(in WarAirPackageView a, in WarAirPackageView b) =>
             a.Id == b.Id && a.Phase == b.Phase && a.AliveCount == b.AliveCount && a.PlannedCount == b.PlannedCount && a.Kind == b.Kind &&
-            a.IsRotary == b.IsRotary && a.TargetZoneId == b.TargetZoneId && a.TargetFrontId == b.TargetFrontId && a.Callsign == b.Callsign;
+            a.IsRotary == b.IsRotary && a.TargetZoneId == b.TargetZoneId && a.Callsign == b.Callsign;
 
         public override float Measure(float width)
         {

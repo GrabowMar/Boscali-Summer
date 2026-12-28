@@ -78,6 +78,9 @@ internal sealed class SettingsRegistry
         new ConfigDefinition("Command", "DisplayGlass"),
         new ConfigDefinition("Command", "DisplayScanlines"),
         new ConfigDefinition("Command", "DisplayVignette"),
+        new ConfigDefinition("Command", "FrontlineTrace"),
+        new ConfigDefinition("Command", "GridCellSizeMetres"),
+        new ConfigDefinition("Command", "GridRefreshInterval"),
     };
 
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();

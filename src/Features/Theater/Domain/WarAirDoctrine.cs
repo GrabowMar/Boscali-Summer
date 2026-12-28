@@ -170,7 +170,6 @@ internal readonly struct WarAutoSortiePlan
     public readonly bool Valid;
     public readonly WarAirPackageKind Kind;
     public readonly WarFormationSize Size;
-    public readonly int TargetFrontId;
     public readonly int TargetZoneId;
     public readonly float TargetX;
     public readonly float TargetZ;
@@ -179,7 +178,6 @@ internal readonly struct WarAutoSortiePlan
         bool valid,
         WarAirPackageKind kind,
         WarFormationSize size,
-        int targetFrontId,
         int targetZoneId,
         float targetX,
         float targetZ)
@@ -187,7 +185,6 @@ internal readonly struct WarAutoSortiePlan
         Valid = valid;
         Kind = kind;
         Size = size;
-        TargetFrontId = targetFrontId;
         TargetZoneId = targetZoneId;
         TargetX = targetX;
         TargetZ = targetZ;
@@ -642,7 +639,6 @@ internal static class WarAirDoctrine
     public static void ResolveTargetCoordinates(
         WarModel model,
         byte side,
-        int targetFrontId,
         int targetZoneId,
         out float targetX,
         out float targetZ)
@@ -656,17 +652,6 @@ internal static class WarAirDoctrine
             targetX = tz.X;
             targetZ = tz.Z;
             return;
-        }
-
-        if (targetFrontId > 0)
-        {
-            Front front = FindFront(model, side, targetFrontId);
-            if (front != null && TryComputeFrontCenter(model, front, out float fx, out float fz))
-            {
-                targetX = fx;
-                targetZ = fz;
-                return;
-            }
         }
 
         // Fallback: first enemy zone, else first zone on the map.
@@ -1022,49 +1007,6 @@ internal static class WarAirDoctrine
             (tgt.IsGround || tgt.IsRadarOrSam))
             return 0.75f * threatFactor;
         return 1.0f * threatFactor;
-    }
-
-    private static Front FindFront(WarModel model, byte side, int frontId)
-    {
-        for (int i = 0; i < model.Fronts.Count; i++)
-        {
-            Front f = model.Fronts[i];
-            if (f.Id == frontId && (side == 0 || f.Side == side))
-                return f;
-        }
-        return null;
-    }
-
-    private static bool TryComputeFrontCenter(WarModel model, Front front, out float x, out float z)
-    {
-        x = z = 0f;
-        if (front.IsPlayerDrawn && front.ControlPoints != null && front.ControlPoints.Length > 0)
-        {
-            int mid = front.ControlPoints.Length / 2;
-            x = front.ControlPoints[mid].X;
-            z = front.ControlPoints[mid].Z;
-            return true;
-        }
-
-        for (int i = 0; i < model.FrontLines.Count; i++)
-        {
-            FrontLineComponent comp = model.FrontLines[i];
-            if (comp.ComponentId == front.ComponentId && comp.Points != null && comp.Points.Length > 0)
-            {
-                int mid = comp.Points.Length / 2;
-                x = comp.Points[mid].X;
-                z = comp.Points[mid].Z;
-                return true;
-            }
-        }
-
-        if (front.HqZoneId > 0 && model.TryGetZone(front.HqZoneId, out Zone hq))
-        {
-            x = hq.X;
-            z = hq.Z;
-            return true;
-        }
-        return false;
     }
 
     private static FormationDefinition MakeDef(

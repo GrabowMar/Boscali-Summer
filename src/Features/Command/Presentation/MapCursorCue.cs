@@ -242,7 +242,7 @@ internal static class MapCursorCue
         }
 
         MapRightClick right = MfdMapInteractions.RightRule(map);
-        if (right == MapRightClick.StrOrder) return null; // the readout at the town or front says it
+        if (right == MapRightClick.StrOrder) return null; // the readout at the town says it
         UnitMapIcon contact = MapCursor.HoveredContact;
         if (contact != null)
         {

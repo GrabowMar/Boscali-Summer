@@ -188,13 +188,10 @@ internal static class OpsDomainTests
             for (int step = 0; step < 8; step++)
             {
                 if (step == 6) gt = 120f;
-                var snap = new WarSnapshotView(
-                    step + 1, gt, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                    Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(),
-                    Array.Empty<WarOffensiveView>(), effects);
+                var snap = new WarSnapshotView(step + 1, step + 1, step + 1, gt, zones, null, null, effects: effects);
 
                 bool picked = OpsPlanner.TryPlanForOffensive(
-                    sites, snap, 1, 1, 2, 100f, gt,
+                    sites, snap, 1, 2, 100f, gt,
                     out WarOpsActionId act, out int rz, out _, out _);
                 TestRunner.Assert(picked, $"AI step {step} picks an OPS action");
                 TestRunner.AssertEqual(2, rz, "resolved target zone is 2");
@@ -256,11 +253,10 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
+            var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
 
-            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 12f, 10f, out _, out _, out _, out _, costFactor: 1f);
-            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 12f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
+            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 12f, 10f, out _, out _, out _, out _, costFactor: 1f);
+            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 12f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
             TestRunner.Assert(!aiNormal, "AI cannot plan 16+ OP Fires op with 12 OP at 1.0x");
             TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (11 OP) with 12 OP under Shadow War");
         });
@@ -424,13 +420,12 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
-            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
-            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
+            var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
+            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
                 act == WarOpsActionId.AsatLaunch, "their satellite is a target");
             theirs[0].Alive = false;
-            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
         });
 
         TestRunner.Run("OpsCall offers only missions that can hurt the target, and steps through the ones that can go", () =>

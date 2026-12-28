@@ -12,7 +12,7 @@ internal static partial class MfdStrings
 
     internal static class StrPanel
     {
-        public const string TabTheaterTip = "Frontline sectors, 1-click postures, and Battle Group assignments.";
+        public const string TabTheaterTip = "The towns to hold or take, the orders for each, and your Battle Groups.";
         public const string TabAirOpsTip = "Standing air doctrine, 1-click formation launches, live air packages, and OPS link.";
         public const string TabHqIntelTip = "Theater doctrine, economy presets, Battle Group deployment, and FOW digest.";
         public const string FoldDrawerTip = "Fold the STR drawer to view the full map.";
@@ -37,25 +37,30 @@ internal static partial class MfdStrings
         public const string HostAppointTip = "Choose a faction player to appoint to the Commander Seat.";
         public static string CurrentHolder(string name) => name + " (Current)";
 
-        public const string FrontSectors = "FRONT SECTORS";
-        public const string Posture = "POSTURE";
-        public const string PostureHold = "HOLD";
-        public const string PostureAdvance = "ADVANCE";
-        public const string PostureBreakthrough = "BREAKTHROUGH";
-        public const string PostureFallBack = "FALL BACK";
-        public const string PostureHoldTip = "Hold the line and dig entrenchments.";
-        public const string PostureAdvanceTip = "Measured combined-arms advance along the front.";
-        public const string PostureBreakthroughTip = "Concentrated spearhead push on the front's objective. Takes the main effort.";
-        public const string PostureFallBackTip = "Withdraw cleanly toward rear fallback positions.";
+        public const string Objectives = "OBJECTIVES";
+        public const string NoObjectives = "No town to hold or take yet.";
+        public const string ShowTownTip = "Click to show this town on the map.";
+        public static string MoreObjectives(int count) => count + " more on the map";
+        public const string Order = "ORDER";
+        public const string OrderAuto = "AUTO";
+        public const string OrderAutoTip = "The staff decides what to do with this town.";
+        public const string OrderDefend = "DEFEND";
+        public const string OrderDefendTip = "Hold this town and keep its Battle Groups there.";
+        public const string OrderWithdraw = "WITHDRAW";
+        public const string OrderWithdrawTip = "Give this town up and pull its Battle Groups back.";
+        public const string OrderAttack = "ATTACK";
+        public const string OrderAttackTip = "Take this town, then hold it. The staff gathers the strength first.";
+        public const string OrderLeaveAlone = "LEAVE ALONE";
+        public const string OrderLeaveAloneTip = "Do not attack this town. Attacks on others go around it.";
+        public const string Tempo = "TEMPO";
+        public const string TempoCareful = "CAREFUL";
+        public const string TempoCarefulTip = "Longer build-up. Waits for favorable odds.";
+        public const string TempoBalanced = "BALANCED";
+        public const string TempoBalancedTip = "Standard build-up and readiness.";
+        public const string TempoRush = "RUSH";
+        public const string TempoRushTip = "Shorter build-up. Accepts lower readiness.";
         public const string MainEffort = "MAIN EFFORT";
-        public const string Priority = "PRIORITY";
-        public const string Attack = "ATTACK";
-        public const string Defend = "DEFEND";
-        public const string MainEffortTip = "Toggle Main Effort priority for reinforcements and air support.";
-        public const string AttackTip = "Drag from a front onto a hostile zone on the map to launch an offensive.";
-        public const string DefendTip = "Click a friendly zone to garrison/fortify, or drag to draw a fallback line.";
-        public const string DeleteDrawnLine = "DELETE DRAWN LINE";
-        public const string DeleteDrawnLineTip = "Remove the selected player-drawn fallback line.";
+        public const string MainEffortTip = "This town comes first for Battle Groups, attacks and air support.";
         public const string BattleGroups = "BATTLE GROUPS";
         public const string NoBattleGroupsFielded = "No Battle Groups fielded.";
         public const string NoBattleGroupsMission = "No Battle Groups in this mission.";
@@ -63,19 +68,19 @@ internal static partial class MfdStrings
         public const string GroupPlural = "groups";
         public const string VehicleSingular = "vehicle";
         public const string VehiclePlural = "vehicles";
-        public const string AssignFront = "ASSIGN FRONT";
+        public const string SendToTown = "SEND TO TOWN";
         public const string Garrison = "GARRISON";
         public const string Reserve = "RESERVE";
-        public const string AssignFrontTip = "Assign all selected Battle Groups to the currently selected front.";
-        public const string GarrisonTip = "Click a friendly zone on the map to garrison all selected Battle Groups there.";
+        public const string SendToTownTip = "Send the selected Battle Groups to the selected town. They hold it if it is ours, else they attack it.";
+        public const string GarrisonTip = "Click a friendly town on the map to garrison all selected Battle Groups there.";
         public const string ReserveTip = "Pull all selected Battle Groups into theater reserve to recover readiness.";
         public const string ReadOnlyUntilCommand = "Read only until you take command.";
         public const string MapToolArmedFooter = "Map tool armed · Right-click or Esc cancels.";
-        public const string ToolHintAttack = "ATTACK ARMED · Drag from a front onto a hostile objective on the map.";
-        public const string ToolHintDefend = "DEFEND ARMED · Click a friendly zone to garrison/fortify, or drag to draw a fallback line.";
-        public const string ToolHintAirPackage = "AIR PACKAGE ARMED · Click a front or zone on the map to launch.";
+        public const string ToolHintAttack = "ATTACK ARMED · Click a hostile town on the map.";
+        public const string ToolHintDefend = "DEFEND ARMED · Click a friendly town on the map.";
+        public const string ToolHintAirPackage = "AIR PACKAGE ARMED · Click a town on the map to launch.";
         public const string ToolHintDeployGroup = "DEPLOY ARMED · Click a friendly base or factory on the map.";
-        public const string ToolHintAssignGeneral = "OFFICER ASSIGN ARMED · Click a friendly front, factory, or city on the map.";
+        public const string ToolHintAssignGeneral = "OFFICER ASSIGN ARMED · Click a town or factory on the map.";
         public const string Momentum = "MOMENTUM";
         public const string TrendSteady = "steady";
         public const string TrendRising = "rising";
@@ -83,12 +88,10 @@ internal static partial class MfdStrings
         public const string WarPool = "WAR POOL";
         public const string Morale = "MORALE";
         public const string NoDoctrine = "No doctrine";
-        public const string NoActiveFrontlines = "No active frontlines yet.";
         public static string BattleGroupsSummary(string groups, string vehicles, int inContact) =>
             inContact > 0 ? groups + " · " + vehicles + " · " + inContact + " in contact" : groups + " · " + vehicles;
         public static string SelectedGroupsCount(int count) => count + " BATTLE GROUPS SELECTED";
         public static string SelectedGroupReady(string name, string readyPct) => name + " · RDY " + readyPct;
-        public static string FocusFrontTip(string id) => "Click to focus Front #" + id + " on the map.";
         public static string Millions(string amount) => "$" + amount + "M";
         public static string MillionsPerMin(string amount) => "+" + amount + "M/m";
         public static string TrendCaption(string trend) => trend == "rising" ? TrendRising : trend == "falling" ? TrendFalling : TrendSteady;
@@ -121,12 +124,12 @@ internal static partial class MfdStrings
         public const string DispatchAirAssault = "AIR ASSAULT";
         public const string DispatchEscortedStrike = "ESCORTED STRIKE";
         public const string MapPick = "MAP PICK";
-        public const string MapPickTip = "Click any front or zone on the map to launch the selected air package.";
+        public const string MapPickTip = "Click any town on the map to launch the selected air package.";
         public const string NoTarget = "NO TARGET";
         public const string Launch = "LAUNCH";
         public const string NoActiveAirFormations = "No active air formations airborne.";
         public const string ClickToFocusMap = "Click to focus on map.";
-        public const string AirToolFooter = "Click any front or zone on the map to launch · Right-click or Esc cancels.";
+        public const string AirToolFooter = "Click any town on the map to launch · Right-click or Esc cancels.";
         public const string TakeCommandAirPackages = "Take command to launch air packages.";
         public const string SpecialOperationsOps = "SPECIAL OPERATIONS (OPS)";
         public const string OpenOps = "OPEN OPS";
@@ -134,8 +137,8 @@ internal static partial class MfdStrings
             flying + " OF " + max + " AIRBORNE · " + packages + (packages == 1 ? " PACKAGE" : " PACKAGES") +
             "\nREADY: " + fixedCount + " PLANES · " + rotaryCount + " HELICOPTERS" + extraLine;
         public static string AirDoctrineReadOnlyLine(string priority, string size) => "\nPRIORITY " + priority + " · " + size;
-        public static string AirMapPickPrompt(string kind) => "MAP PICK: CLICK FRONT/ZONE FOR " + kind;
-        public static string AirTargetLabel(string front) => "TARGET: " + front;
+        public static string AirMapPickPrompt(string kind) => "MAP PICK: CLICK A TOWN FOR " + kind;
+        public static string AirTargetLabel(string town) => "TARGET: " + town;
         public static string MoreAirPackages(int count) => "+" + count + " more airborne packages on map";
         public static string OpsPointsSummary(string balance, string cap, string rate) =>
             "OPS POINTS " + balance + " / " + cap + "  (+" + rate + " per min)";
@@ -189,8 +192,8 @@ internal static partial class MfdStrings
             " · " + effPct + "% efficiency";
         public static string DeployArmedPrompt(string template) =>
             "CLICK A FRIENDLY BASE OR FACTORY ON MAP TO DEPLOY " + template + ".";
-        public static string DeployNearestNote(int frontId) =>
-            frontId > 0 ? "DEPLOY spawns at your nearest base for Front #" + frontId + "." : "DEPLOY spawns at your nearest base.";
+        public static string DeployNearestNote(string town) =>
+            string.IsNullOrEmpty(town) ? "DEPLOY spawns at your nearest base." : "DEPLOY spawns at your base nearest to " + town + ".";
         public static string BuyCost(string cost) => "BUY " + cost;
         public static string EmergencyBuyTip(string cost) => "Emergency fund purchase (" + cost + " from War Pool) at the nearest base.";
         public static string VehiclesCount(string count) => count + " vehicles";

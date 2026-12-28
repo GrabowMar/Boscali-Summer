@@ -417,8 +417,7 @@ internal static class ReliefNavigator
 
     private static bool LeftDragClaimed() => CommsState.BlocksBoxSelection ||
         UnitControlState.IsFireControlMapActive ||
-        CommandOverlayState.ActiveStrTool != StrMapTool.None ||
-        StrCommanderController.IsDragging;
+        CommandOverlayState.ActiveStrTool != StrMapTool.None;
 
     internal static void Release()
     {

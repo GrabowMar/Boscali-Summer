@@ -2,7 +2,7 @@
 
 **[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.1/BoscaliSummer.dll)** · [0.3.0.1 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.3.0.1) · [Changelog](CHANGELOG.md)
 
-Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds twelve aircraft, seven maps, and a moving front line to *Nuclear Option*.
+Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds twelve aircraft, seven maps, and a war that fights itself to *Nuclear Option*.
 
 **0.3.0.1** is the third test pre-release for **Nuclear Option 0.35** ("Cold Front"); expect rough edges.
 
@@ -33,7 +33,7 @@ Choose **Boscali Summer** in the mission picker. Start with **Free Flight** over
 
 | Mode | What you’ll do |
 | --- | --- |
-| **WarBox** | Fly sorties as the front moves and factories replace losses. |
+| **WarBox** | Fly sorties as towns change hands and factories replace losses. |
 | **Fuzzball** | Arcade dogfights, six a side: first to 75 kills or the most after 20 minutes. Lose your plane and you are flying another two seconds later; after the winner the next round starts by itself. |
 
 If prompted, choose **Enable Available Systems** for the full experience or **Battlefield Off / Immersion Only** to keep the original battlefield.
@@ -94,7 +94,7 @@ Use the left sidebar on the full map.
 
 ![Three wingmen in Finger Four with 80 metres of spacing.](media/readme/wing.webp)
 
-![The Theater page beside the relief map, with fronts, pilot tasks, and an event log.](media/readme/theater.webp)
+![The Theater page beside the relief map: towns to hold and take, battle groups, zones of control and the reach of known SAM sites.](media/readme/theater.webp)
 
 ## OPS
 

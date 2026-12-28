@@ -12,7 +12,7 @@ internal static partial class MfdStrings
         public const string JobSourcesOffline = "No job source running\nDynamic operations and Support are off in this mission.";
         public const string MultiplayerMode = "MULTIPLAYER";
         public const string NoMissionLoaded = "No mission loaded";
-        public const string NoOtherJobs = "No other jobs open\nNew work is drawn from the live battlefield as the front moves.";
+        public const string NoOtherJobs = "No other jobs open\nNew work is drawn from the live battlefield as the war moves.";
         public const string ObjectiveComplete = "DONE";
         public const string SinglePlayerMode = "SINGLEPLAYER";
         public const string UntitledMission = "Untitled mission";
@@ -80,7 +80,6 @@ internal static partial class MfdStrings
         public const string FlightSettings = "FLIGHT SETTINGS";
         public const string FogMissileFailuresSmoke = "Fog, missile failures, smoke";
         public const string Free = "Free";
-        public const string FrontLineTrenchLines = "Front-line trench lines";
         public const string FullExperience = "FULL EXPERIENCE";
         public const string GCuesVisorPilotBody = "G cues, visor, pilot body";
         public const string GameMasterTools = "Game master tools";
@@ -167,11 +166,9 @@ internal static partial class MfdStrings
         public const string TheMfdPagesAndTheTacticalMap = "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.";
         public const string ThePilotSBodyAndSensesG = "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.";
         public const string TheSeasonalEventAMenuOfHaunted = "The seasonal event, with a menu of haunted bosses on MISC, including the mountain-sized kaiju.";
-        public const string TheaterCommandAStrategicMapWithStriped = "A strategic map with striped front lines, offensive arrows and plans you draw yourself.";
         public const string TheaterCommandWarMap = "Theater command, war map";
         public const string ThisMissionUsesItsStandardBriefingAnd = "This mission uses its standard briefing and task list. No special gamemode is running.";
         public const string TimeRemaining = "Time remaining";
-        public const string TrenchLinesDugAlongTheFrontFor = "Trench lines dug along the front for ground forces to fight from.";
         public const string Trenches = "TRENCHES";
         public const string Unavailable = "UNAVAILABLE";
         public const string UnavailableChartNotice = "Unavailable chart notice";
@@ -568,7 +565,7 @@ internal static partial class MfdStrings
         public const string ShipLossReaction = "ESCORT SCREENS TIGHTENED AND SALVAGE TUGS TASKED ACROSS THE APPROACH CORRIDORS";
         public const string BaseDefenseReaction = "CIVIL DEFENSE CREDITS AIR DEFENSE CREWS FOR A TEXTBOOK SHIELD";
         public const string CapturedPilotReaction = "RED CROSS RELAY REQUESTED FOR AIRCREW HELD IN THE SECTOR";
-        public const string UplinkEstablished = "THEATER WIRE UPLINK ESTABLISHED. FIELD DESK NOW TRACKS ALL FRONTS";
+        public const string UplinkEstablished = "THEATER WIRE UPLINK ESTABLISHED. FIELD DESK NOW TRACKS THE WHOLE THEATER";
         public const string LaunchDetected = "STRATEGIC WEAPON LAUNCH DETECTED. THEATER EXCLUSION ZONE ACTIVE. EVACUATION CORRIDORS ENFORCED";
         public const string AceDefeated = "HOSTILE ACE PILOT CONFIRMED SPLASHED OVER FRONT. COMBAT RECORD UPDATED";
         public const string UnknownBase = "THE AIRBASE";

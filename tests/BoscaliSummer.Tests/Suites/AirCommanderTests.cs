@@ -149,12 +149,12 @@ public static class AirCommanderTests
         }
         var model = new WarModel();
         model.SetGraph(zones.ToArray(), links.ToArray(), gameTime: 100f);
-        if (attack) model.UpsertOffensive(new Offensive(1, 1, 0, new[] { Town }, WarOffensivePhase.Attack));
-        if (second) model.UpsertOffensive(new Offensive(2, 1, 0, new[] { 4 }, WarOffensivePhase.Attack));
+        if (attack) model.UpsertOffensive(new Offensive(1, 1, new[] { Town }, WarOffensivePhase.Attack));
+        if (second) model.UpsertOffensive(new Offensive(2, 1, new[] { 4 }, WarOffensivePhase.Attack));
         return model;
     }
 
     private static void Up(WarModel model, WarAirPackageKind kind, int zoneId) =>
         model.UpsertAirPackage(new WarAirPackage(model.AllocateAirPackageId(), 1, "TEST", kind, "vic", WarAirDoctrine.IsRotaryKind(kind),
-            targetFrontId: 0, targetZoneId: zoneId, baseZoneId: Base, plannedCount: 4, aliveCount: 4, phase: WarAirPhase.Ingress));
+            targetZoneId: zoneId, baseZoneId: Base, plannedCount: 4, aliveCount: 4, phase: WarAirPhase.Ingress));
 }

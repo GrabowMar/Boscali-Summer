@@ -89,8 +89,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             2, "A. Voss", "D. Rask", "LT GEN",
-            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Front,
-            "+20% Attack Power (Front)",
+            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Objective,
+            "+20% Attack Power (Field)",
             new[]
             {
                 new WarGeneralEffectSpec("attack_power", WarEffectOp.Multiply, 1.20f, "Spearhead (+20% Attack)"),
@@ -102,8 +102,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             3, "I. Brandt", "T. Straka", "MAJ GEN",
-            WarCommanderTrait.Engineer, WarGeneralAttachmentKind.Front,
-            "+30% Trench Speed · +18% Defense (Front)",
+            WarCommanderTrait.Engineer, WarGeneralAttachmentKind.Objective,
+            "+30% Trench Speed · +18% Defense (Field)",
             new[]
             {
                 new WarGeneralEffectSpec("trench_speed", WarEffectOp.Multiply, 1.30f, "Engineer (+30% Trench)"),
@@ -116,8 +116,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             4, "R. Sato", "N. Varga", "MAJ GEN",
-            WarCommanderTrait.Signal, WarGeneralAttachmentKind.Front,
-            "+20% Supply Flow · +10% Attack (Front)",
+            WarCommanderTrait.Signal, WarGeneralAttachmentKind.Objective,
+            "+20% Supply Flow · +10% Attack (Field)",
             new[]
             {
                 new WarGeneralEffectSpec("supply", WarEffectOp.Multiply, 1.20f, "Signal (+20% Supply)"),
@@ -130,8 +130,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             5, "E. Mercer", "K. Dorn", "BRIG GEN",
-            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Front,
-            "+15% Attack · +15% Defense (Front / Siege)",
+            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Objective,
+            "+15% Attack · +15% Defense (Field / Siege)",
             new[]
             {
                 new WarGeneralEffectSpec("attack_power", WarEffectOp.Multiply, 1.15f, "Siege Master (+15% Attack)"),
@@ -209,7 +209,7 @@ internal static class WarGeneralCatalog
     public static bool EnsureSideGenerals(WarModel model, byte side, bool? isPrimevaOverride = null)
     {
         if (model == null || side == 0) return false;
-        bool primeva = isPrimevaOverride ?? WarBrigadeCatalog.IsPrimevaSide(side);
+        bool primeva = isPrimevaOverride ?? WarGroupCatalog.IsPrimevaSide(side);
         bool addedAny = false;
 
         // Locate initial HQ coordinates (first owned Airbase, else first owned zone)

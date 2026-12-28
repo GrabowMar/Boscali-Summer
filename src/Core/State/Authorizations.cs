@@ -90,7 +90,7 @@ internal static class AuthorizationCatalog
         Clearance(1, AuthLane.Space, 2, "SAT CAMERA", "TRACKING ARRAY", "Hold the camera on a target and follow it as it moves (GMTI TRACK).", "Camera"),
         Clearance(2, AuthLane.Space, 3, "OVERWATCH", "LAUNCH COMPLEX", "Link the camera to release a tungsten rod during a pass or launch an ASAT.", "Eye"),
         Mastery(3, AuthLane.Space, 4, "STARFALL", AuthEffectKind.Cooldown, 0.20f, "Unlock Starfall to disrupt supply links on impact.", "Burst"),
-        Mastery(4, AuthLane.Space, 5, "ORBITAL ROD", AuthEffectKind.Duration, 0.30f, "Heavy rods also freeze hostile regiment readiness.", "Bomb"),
+        Mastery(4, AuthLane.Space, 5, "ORBITAL ROD", AuthEffectKind.Duration, 0.30f, "Heavy rods also freeze hostile battle group readiness.", "Bomb"),
         Mastery(5, AuthLane.Space, 6, "4TH MODULE SLOT", AuthEffectKind.Slot, 1f, string.Empty, "Settings"),
 
         Clearance(6, AuthLane.Cyber, 1, "ELINT SWEEP", "EW DETACHMENT", "Sweep the radar bands and send the jammer truck out to JAM RADAR.", "RadarDish"),

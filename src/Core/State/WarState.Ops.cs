@@ -77,10 +77,10 @@ internal static partial class WarState
         return res;
     }
 
-    public static void InvokeAiOpsPlanner(byte side, int frontId, int targetZoneId)
+    public static void InvokeAiOpsPlanner(byte side, int targetZoneId)
     {
         IWarOpsPort ops = OpsSlot.Current;
-        if (ops != null) ops.PlanAiOps(side, frontId, targetZoneId);
+        if (ops != null) ops.PlanAiOps(side, targetZoneId);
     }
 
     public static bool TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
@@ -160,7 +160,7 @@ internal static partial class WarState
     public static void BindContractCompleted(Action<byte, ulong, WarContractKind> handler) =>
         EnsureLegacyOps().onContractCompleted = handler;
 
-    public static void RegisterAiOpsPlanner(Action<byte, int, int> onOffensiveStep)
+    public static void RegisterAiOpsPlanner(Action<byte, int> onOffensiveStep)
     {
         if (onOffensiveStep == null)
         {
@@ -195,7 +195,7 @@ internal static partial class WarState
         public Func<int> getOpsRevision;
         public Func<byte, int, int, int, float, float, IReadOnlyList<WarOpsActionChoice>> getOpsActionsAt;
         public Func<byte, WarOpsActionId, int, int, int, float, float, WarOpsResult> callOpsAction;
-        public Action<byte, int, int> aiOpsPlanner;
+        public Action<byte, int> aiOpsPlanner;
         public Func<byte, ulong, WarOpsOpView> getOpsPoints;
         public Action<byte, ulong, WarContractKind> onContractCompleted;
 
@@ -209,7 +209,7 @@ internal static partial class WarState
         public WarOpsResult CallOpsAction(byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
             callOpsAction != null ? callOpsAction(side, actionId, zoneId, linkId, unitId, x, z) : new WarOpsResult(false, "OPS not active");
 
-        public void PlanAiOps(byte side, int frontId, int targetZoneId) => aiOpsPlanner?.Invoke(side, frontId, targetZoneId);
+        public void PlanAiOps(byte side, int targetZoneId) => aiOpsPlanner?.Invoke(side, targetZoneId);
 
         public bool TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
         {

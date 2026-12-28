@@ -215,10 +215,9 @@ internal static class TheaterState
 
     internal interface ITerritoryHandler
     {
-        TacticalSectorGrid Read(FactionHQ hq);
+        ControlZones Read(FactionHQ hq);
         bool TryNearestEdge(int factionId, float playerX, float playerZ, out float x, out float z);
         bool TryGetHoldStrength(int factionId, float x, float z, out float hold);
-        int CopyFrontlineTraces(int factionId, FrontlineTracePoint[] points, int[] lengths, float[] pressure);
     }
 
     internal interface IAirAssaultHandler
@@ -302,13 +301,13 @@ internal static class TheaterState
         if (war != null) war.AwardMorale(factionId, delta);
     }
 
-    public static TacticalSectorGrid TerritoryRead(FactionHQ hq)
+    public static ControlZones TerritoryRead(FactionHQ hq)
     {
         ITerritoryHandler territory = TerritorySlot.Current;
         return territory != null ? territory.Read(hq) : null;
     }
 
-    public static bool TryNearestFrontlineEdge(int factionId, float playerX, float playerZ, out float x, out float z)
+    public static bool TryNearestControlledEdge(int factionId, float playerX, float playerZ, out float x, out float z)
     {
         ITerritoryHandler territory = TerritorySlot.Current;
         if (territory != null) return territory.TryNearestEdge(factionId, playerX, playerZ, out x, out z);
@@ -322,12 +321,6 @@ internal static class TheaterState
         if (territory != null) return territory.TryGetHoldStrength(factionId, x, z, out hold);
         hold = 0f;
         return false;
-    }
-
-    public static int CopyFrontlineTraces(int factionId, FrontlineTracePoint[] points, int[] lengths, float[] pressure)
-    {
-        ITerritoryHandler territory = TerritorySlot.Current;
-        return territory != null ? territory.CopyFrontlineTraces(factionId, points, lengths, pressure) : 0;
     }
 
     public static bool TryFortify(Airbase airbase, FactionHQ owner, Player requester, int shells)

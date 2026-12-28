@@ -412,7 +412,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             }
 
             WarOrderResult launched = TryLaunchPackage(
-                model, sideMap, side, plan.Kind, plan.TargetFrontId, plan.TargetZoneId, 0, plan.Size, playerOrdered: false);
+                model, sideMap, side, plan.Kind, plan.TargetZoneId, 0, plan.Size, playerOrdered: false);
             nextAutoSortieAt[side] = now + (launched.Accepted ? interval : MathF.Min(interval, 15f));
         }
     }
@@ -422,7 +422,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         WarSideMap sideMap,
         byte side,
         WarAirPackageKind kind,
-        int targetFrontId,
         int targetZoneId,
         int baseZoneId,
         WarFormationSize size,
@@ -461,7 +460,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         WarFormationSize clampedSize = WarAirDoctrine.ClampSizeToHeadroom(desiredSize, headroom);
         WarAirShapeSpec spec = WarAirDoctrine.ResolveShape(kind, clampedSize);
 
-        WarAirDoctrine.ResolveTargetCoordinates(model, side, targetFrontId, targetZoneId, out float targetX, out float targetZ);
+        WarAirDoctrine.ResolveTargetCoordinates(model, side, targetZoneId, out float targetX, out float targetZ);
         Airbase homeAirbase = ResolveLaunchAirbase(model, side, hq, baseZoneId, targetX, targetZ, out int resolvedBaseZoneId, out float homeX, out float homeZ);
 
         // Special path: HeloAirAssault with AirAssaultController spawns cohesive heavy-stream transports + close-escort gunships.
@@ -470,7 +469,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             AirAssaultController.Instance.Available)
         {
             return LaunchEscortedHeloAirAssaultPackage(
-                model, hq, side, spec, targetFrontId, targetZoneId, resolvedBaseZoneId,
+                model, hq, side, spec, targetZoneId, resolvedBaseZoneId,
                 homeAirbase, homeX, homeZ, targetX, targetZ, playerOrdered);
         }
 
@@ -544,7 +543,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             kind,
             spec.PrimaryFormationId,
             spec.IsRotary,
-            targetFrontId: targetFrontId,
             targetZoneId: targetZoneId,
             baseZoneId: resolvedBaseZoneId,
             plannedCount: primaryWanted + escortCount,
@@ -669,7 +667,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         FactionHQ hq,
         byte side,
         WarAirShapeSpec spec,
-        int targetFrontId,
         int targetZoneId,
         int baseZoneId,
         Airbase homeAirbase,
@@ -729,7 +726,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             WarAirPackageKind.HeloAirAssault,
             spec.PrimaryFormationId,
             isRotary: true,
-            targetFrontId: targetFrontId,
             targetZoneId: targetZoneId,
             baseZoneId: baseZoneId,
             plannedCount: totalPlanned,

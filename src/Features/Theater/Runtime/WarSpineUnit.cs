@@ -70,7 +70,7 @@ internal sealed class WarSpineUnit : ExtensionUnit
             WarHudFeedbackRunner warHud = ctx.AddRunner(new WarHudFeedbackRunner(), TickMask.None, NetRole.Any, resetOrder: 68);
             ctx.Every(WarHudFeedbackRunner.IntervalSeconds, warHud.Tick, NetRole.Any, label: "WarHudFeedback");
             ctx.BindState(null, warHud.ReleaseZoneChip);
-            ctx.AddSceneService<WarFrontMapLayer>(68);
+            ctx.AddSceneService<WarMapLayer>(68);
             ctx.AddRunner(new EventsAlertBanner(), TickMask.Frame, NetRole.Any, "events", resetOrder: 75).Configure(eventsSettings);
             EncyclopediaWindow encyclopedia = ctx.AddRunner(new EncyclopediaWindow(), TickMask.Frame, NetRole.Any, resetOrder: 76);
             encyclopedia.Configure(eventsSettings);

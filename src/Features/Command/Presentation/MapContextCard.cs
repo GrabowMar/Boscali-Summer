@@ -45,14 +45,13 @@ internal static class MapContextCard
     internal static void CollectCommandActions(
         float worldX,
         float worldZ,
-        int frontId,
-        int brigadeId,
+        int groupId,
         List<MapMenuAction> dest,
         Func<Action, Action> wrap)
     {
         if (dest == null) return;
         specScratch.Clear();
-        CommandOverlayState.CollectContextActions(worldX, worldZ, frontId, brigadeId, specScratch);
+        CommandOverlayState.CollectContextActions(worldX, worldZ, groupId, specScratch);
         for (int i = 0; i < specScratch.Count; i++)
         {
             MapContextActionSpec spec = specScratch[i];
@@ -76,33 +75,27 @@ internal static class MapContextCard
     // Matches English prefixes emitted upstream by CommandOverlayState.CollectContextActions for icon selection.
     private static AvIcon ResolveSpecIcon(string label, bool accent)
     {
-        if (label.StartsWith("Set Objective", StringComparison.OrdinalIgnoreCase)) return AvIcon.Target;
-        if (label.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return AvIcon.Burst;
+        if (label.StartsWith("Attack", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
+        if (label.StartsWith("Defend", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Withdraw", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
+        if (label.StartsWith("Leave Alone", StringComparison.OrdinalIgnoreCase)) return AvIcon.Minus;
         if (label.StartsWith("Let Staff", StringComparison.OrdinalIgnoreCase)) return AvIcon.UsersGroup;
-        if (label.StartsWith("Posture: Hold", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
-        if (label.StartsWith("Posture: Advance", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
-        if (label.StartsWith("Posture: Breakthrough", StringComparison.OrdinalIgnoreCase)) return AvIcon.Swords;
-        if (label.StartsWith("Posture: Fall Back", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
         if (label.StartsWith("Set Main Effort", StringComparison.OrdinalIgnoreCase) ||
             label.StartsWith("Clear Main Effort", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
-        if (label.StartsWith("Launch CAP", StringComparison.OrdinalIgnoreCase)) return AvIcon.Formation;
-        if (label.StartsWith("Launch Air Strike", StringComparison.OrdinalIgnoreCase)) return AvIcon.Bomb;
-        if (label.StartsWith("Launch SEAD", StringComparison.OrdinalIgnoreCase)) return AvIcon.Radar2;
-        if (label.StartsWith("Launch Air Assault", StringComparison.OrdinalIgnoreCase)) return AvIcon.Helicopter;
-        if (label.StartsWith("Execute", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPlay;
-        if (label.StartsWith("Halt", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPause;
-        if (label.StartsWith("Fortify", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Fortify", StringComparison.OrdinalIgnoreCase)) return AvIcon.ShieldLock;
         if (label.StartsWith("Garrison", StringComparison.OrdinalIgnoreCase)) return AvIcon.Building;
-        if (label.StartsWith("Assign Officer", StringComparison.OrdinalIgnoreCase) ||
-            label.StartsWith("Assign General", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
+        if (label.StartsWith("Assign Officer", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
         if (label.StartsWith("Deploy", StringComparison.OrdinalIgnoreCase)) return AvIcon.BuildingFactory;
+        if (label.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return AvIcon.Burst;
+        if (label.StartsWith("CAP", StringComparison.OrdinalIgnoreCase)) return AvIcon.Formation;
+        if (label.StartsWith("Air Strike", StringComparison.OrdinalIgnoreCase)) return AvIcon.Bomb;
+        if (label.StartsWith("SEAD", StringComparison.OrdinalIgnoreCase)) return AvIcon.Radar2;
+        if (label.StartsWith("Air Assault", StringComparison.OrdinalIgnoreCase)) return AvIcon.Helicopter;
         if (label.StartsWith("To Reserve", StringComparison.OrdinalIgnoreCase)) return AvIcon.Clock;
         if (label.StartsWith("Aggressive", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
         if (label.StartsWith("Defensive", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
         if (label.StartsWith("Balanced", StringComparison.OrdinalIgnoreCase)) return AvIcon.Scale;
         if (label.StartsWith("Weapons Free", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crosshair;
-        if (label.StartsWith("Rejoin", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
-        if (label.StartsWith("Delete", StringComparison.OrdinalIgnoreCase)) return AvIcon.Trash;
         if (label.StartsWith("Take Command", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crown;
         if (label.StartsWith("Hold Fire", StringComparison.OrdinalIgnoreCase)) return AvIcon.ShieldLock;
         return accent ? AvIcon.Flag : AvIcon.Swords;

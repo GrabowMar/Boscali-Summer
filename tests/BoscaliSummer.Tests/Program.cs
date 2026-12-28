@@ -85,6 +85,7 @@ internal static class Program
         (nameof(EngineJobFixTests), EngineJobFixTests.Run),
         (nameof(StrOrdersTests), StrOrdersTests.Run),
         (nameof(StrMapTests), StrMapTests.Run),
+        (nameof(ThreatMapTests), ThreatMapTests.Run),
         (nameof(BattleSaveTests), BattleSaveTests.Run),
         (nameof(AirfieldLookTests), AirfieldLookTests.Run),
         (nameof(WarNoticeTests), WarNoticeTests.Run),

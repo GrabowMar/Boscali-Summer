@@ -178,7 +178,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         float flightS = TimeImpact(ctx);
         OpsService.ApplyDefaultZoneEffect(ctx, flightS);
-        ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Multiply, 0.55f, "barrage_suppress", flightS);
+        ApplyGroupEffectInZone(ctx, "readiness", WarEffectOp.Multiply, 0.55f, "barrage_suppress", flightS);
         int rounds = ctx.Def.Mode == 1 ? BarrageRounds / 2 : BarrageRounds;
         var salvo = new ActiveBarrage
         {
@@ -214,7 +214,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         float flightS = TimeImpact(ctx);
         OpsService.ApplyDefaultZoneEffect(ctx, flightS);
-        ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Freeze, 0f, "smoke_emp", flightS);
+        ApplyGroupEffectInZone(ctx, "readiness", WarEffectOp.Freeze, 0f, "smoke_emp", flightS);
         float radius = ctx.Def.Mode == 1 ? Mathf.Clamp(ctx.TargetRadiusM, 1750f, 5000f) : Mathf.Clamp(ctx.TargetRadiusM, 3500f, 10000f);
         smokeZones.Add(new SmokeZoneEntry
         {
@@ -400,7 +400,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         impactGlobal = targetUnit != null ? targetUnit.GlobalPosition() : SnapTerrainLocal(ctx.TargetX, ctx.TargetZ).ToGlobalPosition();
     }
 
-    private static void ApplyRegimentEffectInZone(in OpsActionContext ctx, string stat, WarEffectOp op, float factor, string label, float delayS = 0f)
+    private static void ApplyGroupEffectInZone(in OpsActionContext ctx, string stat, WarEffectOp op, float factor, string label, float delayS = 0f)
     {
         WarSnapshotView snap = WarState.Snapshot;
         WarGroupView[] groups = snap.Groups;

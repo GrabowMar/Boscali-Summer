@@ -13,7 +13,7 @@ internal static class WarSpineTests
     {
         TestRunner.BeginSuite("10. War Spine Domain & Core State");
 
-        TestRunner.Run("Graph building populates Zone.LinkIds, computes curved LengthM, builds Fronts & Regiments", () =>
+        TestRunner.Run("Graph building populates Zone.LinkIds, computes curved LengthM and finds what each side fights for", () =>
         {
             var model = new WarModel();
             var z1 = new Zone(10, "Boscali Main", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.7f);
@@ -35,196 +35,35 @@ internal static class WarSpineTests
             TestRunner.AssertNear(3000f, l1.LengthM, 1e-2f, "straight fallback length computed");
             TestRunner.AssertNear(8000f, l2.LengthM, 1e-2f, "curved Manhattan RoadPath length = 4000 + 4000");
 
-            TestRunner.AssertEqual(1, model.FrontLines.Count, "one contested link component");
-            TestRunner.AssertEqual(2, model.Fronts.Count, "two per-side Fronts created");
+            TestRunner.AssertEqual(4, model.Objectives.Count, "only the two towns on the contested road are fought over");
+            TestRunner.AssertEqual("Hold,Seize", model.FindObjective(1, 20)?.Task + "," + model.FindObjective(1, 30)?.Task, "side 1");
+            TestRunner.AssertEqual("Seize,Hold", model.FindObjective(2, 20)?.Task + "," + model.FindObjective(2, 30)?.Task, "side 2");
 
-            Front bdfFront = model.Fronts[0].Side == 1 ? model.Fronts[0] : model.Fronts[1];
-            TestRunner.AssertEqual(20, bdfFront.HqZoneId, "side 1 Front HQZoneId picks side-1 zone on component");
-
-            var reg = new Regiment(1, side: 1, frontId: bdfFront.Id, role: WarRegimentRole.Line, readiness: 0.85f, zoneId: 20, unitIds: new[] { 101, 102 });
-            model.UpsertRegiment(reg);
-            TestRunner.AssertEqual(1, bdfFront.RegimentIds.Length, "regiment linked to Front.RegimentIds");
-            TestRunner.AssertEqual(1, bdfFront.RegimentIds[0], "regiment id matches");
-
-            var off = new Offensive(1, side: 1, frontId: bdfFront.Id, pathZoneIds: new[] { 20, 30, 99, 100 });
+            var off = new Offensive(1, side: 1, pathZoneIds: new[] { 30, 99, 10, 100 });
             TestRunner.AssertEqual(3, off.PathZoneIds.Length, "offensive path clamped to max 3 zones");
             model.UpsertOffensive(off);
             TestRunner.AssertEqual(1, model.Offensives.Count, "offensive stored");
         });
 
-        TestRunner.Run("The drawn front line is the border of the control zones and moves with the war", () =>
+        TestRunner.Run("Sampling a curved RoadPath by its length", () =>
         {
-            // One road west to east, and to the north a sea lane between two coasts whose front stands on the far beach:
-            // only the road has a front line.
-            var west = new Zone(1, "West", WarZoneKind.Town, -9000f, 0f, owner: 1, strength: 0.5f);
-            var east = new Zone(2, "East", WarZoneKind.Town, 9000f, 0f, owner: 2, strength: 0.5f);
-            var isle = new Zone(3, "Isle", WarZoneKind.Port, -9000f, 30000f, owner: 1, strength: 0.5f);
-            var cape = new Zone(4, "Cape", WarZoneKind.Port, 9000f, 30000f, owner: 2, strength: 0.5f);
-            var road = new Link(1, 1, 2);
-            var lane = new Link(2, 3, 4) { IsSeaOrAirFallback = true, CommittedFrontRatio = 0.9f };
-            var model = new WarModel();
-            model.SetGraph(new[] { west, east, isle, cape }, new[] { road, lane }, gameTime: 1f);
-
-            foreach (byte side in new byte[] { 1, 2 })
-                foreach (float ratio in new[] { 0.3f, 0.5f, 0.75f })
-                {
-                    road.CommittedFrontRatio = ratio;
-                    model.RebuildFrontGeometry();
-                    model.MarkTopologyDirty();
-                    WarSnapshotView snap = model.ToSnapshotView();
-                    var grid = new TacticalSectorGrid(1000f, 80000f);
-                    grid.SetSeaMask((x, z) => z < 15000f || z > 24000f && MathF.Abs(x) > 4000f);
-                    FrontTraces.Seed(grid, in snap, side);
-                    grid.EvaluateSectors(0.5f);
-                    var lines = new List<WarFrontLineView>();
-                    new FrontTraces().Build(in snap, grid, side, lines);
-
-                    float roadX = -9000f + 18000f * ratio, nearest = float.MaxValue;
-                    foreach (WarFrontLineView line in lines)
-                    {
-                        TestRunner.AssertEqual(side, line.SideA, "the viewer's side is SideA");
-                        TestRunner.AssertEqual(snap.FrontLines[0].ComponentId, line.ComponentId, "the border belongs to the road's front");
-                        for (int i = 1; i < line.Points.Length; i++)
-                        {
-                            WarPoint a = line.Points[i - 1], b = line.Points[i];
-                            float dx = b.X - a.X, dz = b.Z - a.Z, length = MathF.Sqrt(dx * dx + dz * dz);
-                            if (length < 1f) continue;
-                            float x = (a.X + b.X) * 0.5f, z = (a.Z + b.Z) * 0.5f, reach = 1500f / length;
-                            TestRunner.Assert(z < 16000f, "no line at the sea lane, on the water or on either beach");
-                            nearest = MathF.Min(nearest, MathF.Sqrt((x - roadX) * (x - roadX) + z * z));
-                            if (MathF.Abs(z) > 8000f) continue;
-                            TestRunner.Assert(grid.WorldToCell(x + dz * reach, z - dx * reach, out int oc, out int or) &&
-                                grid.GetSectorHoldStrength(oc, or) > 0f, "own ground lies to the right of the line");
-                            TestRunner.Assert(grid.WorldToCell(x - dz * reach, z + dx * reach, out int hc, out int hr) &&
-                                grid.GetSectorHoldStrength(hc, hr) < 0f, "hostile ground lies to the left of the line");
-                        }
-                    }
-                    TestRunner.Assert(nearest < 1000f, $"line crosses the road where the war's front stands (side {side}, ratio {ratio}, off by {nearest:F0} m)");
-                }
-        });
-
-        TestRunner.Run("Connected-component splitting separates disconnected fronts and merges when bridged", () =>
-        {
-            var model = new WarModel();
-            // North theater: B1(1) -- P1(2), South theater: B2(1) -- P2(2)
-            // Connected only by friendly rear link B1--B2 and hostile rear link P1--P2.
-            var b1 = new Zone(1, "B1", WarZoneKind.Airbase, 0f, 10000f, owner: 1, strength: 0.6f);
-            var p1 = new Zone(2, "P1", WarZoneKind.Airbase, 5000f, 10000f, owner: 2, strength: 0.6f);
-            var b2 = new Zone(3, "B2", WarZoneKind.Town, 0f, 0f, owner: 1, strength: 0.5f);
-            var p2 = new Zone(4, "P2", WarZoneKind.Town, 5000f, 0f, owner: 2, strength: 0.5f);
-            var nMid = new Zone(5, "MidNeutral", WarZoneKind.Port, 2500f, 5000f, owner: 0, strength: 0.2f);
-
-            var links = new[]
-            {
-                new Link(1, 1, 2), // contested north (1,2)
-                new Link(2, 3, 4), // contested south (1,2)
-                new Link(3, 1, 3), // rear friendly (1,1)
-                new Link(4, 2, 4), // rear hostile (2,2)
-            };
-
-            model.SetGraph(new[] { b1, p1, b2, p2 }, links);
-            TestRunner.AssertEqual(2, model.FrontLines.Count, "disconnected north and south contested components stay split");
-            TestRunner.AssertEqual(4, model.Fronts.Count, "2 sides x 2 components = 4 Fronts");
-
-            // Preserve metadata across rebuild when an unrelated zone or strength updates
-            model.Fronts[0].Posture = WarPosture.Advance;
-            model.Fronts[0].CommanderId = 42;
-            model.Fronts[0].Aggressiveness = WarAggressiveness.Rush;
-            model.Fronts[0].PlanSentence = "Push North";
-
-            // Now add neutral bridge: B1--MidNeutral(0)--P2 and B2--MidNeutral(0)
-            var bridgedLinks = new[]
-            {
-                new Link(1, 1, 2),
-                new Link(2, 3, 4),
-                new Link(3, 1, 3),
-                new Link(4, 2, 4),
-                new Link(5, 1, 5), // (1,0)
-                new Link(6, 5, 4), // (0,2)
-                new Link(7, 3, 5), // (1,0)
-            };
-            model.SetGraph(new[] { b1, p1, b2, p2, nMid }, bridgedLinks);
-            // Components: (1,2) north [link 1], (1,2) south [link 2], (1,0) [links 5,7], (2,0) [link 6]
-            TestRunner.AssertEqual(4, model.FrontLines.Count, "neutral hub keeps (1,0) and (2,0) distinct from (1,2)");
-
-            // Flip MidNeutral to Primeva (2): now links 5 (B1-N), 7 (B2-N) are (1,2) and link 2 (B2-P2) shares B2 with link 7,
-            // while link 1 (B1-P1) shares B1 with link 5! So ALL (1,2) contested links [1, 5, 7, 2] merge into ONE component!
-            TestRunner.Assert(model.SetZoneOwner(5, 2), "MidNeutral flips to side 2");
-            TestRunner.AssertEqual(1, model.FrontLines.Count, "bridging zone merges north and south into 1 connected component");
-            TestRunner.AssertEqual(4, model.FrontLines[0].LinkIds.Length, "merged component contains all 4 contested links");
-            TestRunner.AssertEqual(2, model.Fronts.Count, "merged into 1 Front per side");
-        });
-
-        TestRunner.Run("Ratio projection along curved RoadPath & clamping away from endpoints", () =>
-        {
-            TestRunner.AssertNear(0.5f, FrontLineGeometry.ComputeStrengthRatio(0f, 0f), 1e-5f, "0/0 defaults to 0.5");
-            TestRunner.AssertNear(0.5f, FrontLineGeometry.ComputeStrengthRatio(0.4f, 0.4f), 1e-5f, "equal strengths -> 0.5");
-            TestRunner.AssertNear(WarRules.MaxFrontRatioBothPositive, FrontLineGeometry.ComputeStrengthRatio(0.99f, 0.01f), 1e-5f, "clamped below 1 when both > 0");
-            TestRunner.AssertNear(WarRules.MinFrontRatioBothPositive, FrontLineGeometry.ComputeStrengthRatio(0.01f, 0.99f), 1e-5f, "clamped above 0 when both > 0");
-            TestRunner.AssertNear(WarRules.MaxFrontRatioOneZero, FrontLineGeometry.ComputeStrengthRatio(0.8f, 0f), 1e-5f, "one zero clamps to MaxFrontRatioOneZero");
-            TestRunner.AssertNear(WarRules.MinFrontRatioOneZero, FrontLineGeometry.ComputeStrengthRatio(0f, 0.8f), 1e-5f, "one zero clamps to MinFrontRatioOneZero");
-
             // L-shaped road: (0,0) -> (1000,0) -> (1000,1000), total length = 2000m
             var curved = new[] { (0f, 0f), (1000f, 0f), (1000f, 1000f) };
-            (float x25, float z25) = FrontLineGeometry.SampleRoadPath(curved, 0f, 0f, 1000f, 1000f, 0.25f, out float tx25, out float tz25);
+            (float x25, float z25) = RoadGeometry.SampleRoadPath(curved, 0f, 0f, 1000f, 1000f, 0.25f, out float tx25, out float tz25);
             TestRunner.AssertNear(500f, x25, 1e-2f, "ratio 0.25 sits halfway on first leg X");
             TestRunner.AssertNear(0f, z25, 1e-2f, "ratio 0.25 sits on first leg Z");
             TestRunner.AssertNear(1f, tx25, 1e-4f, "first leg tangent X = 1");
             TestRunner.AssertNear(0f, tz25, 1e-4f, "first leg tangent Z = 0");
 
-            (float x75, float z75) = FrontLineGeometry.SampleRoadPath(curved, 0f, 0f, 1000f, 1000f, 0.75f, out float tx75, out float tz75);
+            (float x75, float z75) = RoadGeometry.SampleRoadPath(curved, 0f, 0f, 1000f, 1000f, 0.75f, out float tx75, out float tz75);
             TestRunner.AssertNear(1000f, x75, 1e-2f, "ratio 0.75 sits on second leg X");
             TestRunner.AssertNear(500f, z75, 1e-2f, "ratio 0.75 sits halfway on second leg Z");
             TestRunner.AssertNear(0f, tx75, 1e-4f, "second leg tangent X = 0");
             TestRunner.AssertNear(1f, tz75, 1e-4f, "second leg tangent Z = 1");
 
             // Degenerate path stays finite
-            (float xd, float zd) = FrontLineGeometry.SampleRoadPath(null, 50f, 50f, 50f, 50f, 0.5f, out float txd, out float tzd);
+            (float xd, float zd) = RoadGeometry.SampleRoadPath(null, 50f, 50f, 50f, 50f, 0.5f, out float txd, out float tzd);
             TestRunner.Assert(float.IsFinite(xd) && float.IsFinite(zd) && float.IsFinite(txd) && float.IsFinite(tzd), "degenerate road stays finite");
-        });
-
-        TestRunner.Run("Polyline ordering & Chaikin smoothing for 1-link and scrambled multi-link fronts", () =>
-        {
-            // 1-link vertical road -> horizontal perpendicular front bar
-            var modelSingle = new WarModel();
-            modelSingle.SetGraph(
-                new[]
-                {
-                    new Zone(1, "S", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.5f),
-                    new Zone(2, "N", WarZoneKind.Airbase, 0f, 10000f, owner: 2, strength: 0.5f),
-                },
-                new[] { new Link(1, 1, 2) });
-            FrontLineComponent singleComp = modelSingle.FrontLines[0];
-            TestRunner.AssertEqual(3, singleComp.Points.Length, "single link emits 3-point perpendicular front bar");
-            TestRunner.AssertNear(5000f, singleComp.Points[1].Z, 1e-1f, "bar centered at road midpoint Z");
-            TestRunner.Assert(MathF.Abs(singleComp.Points[0].X - singleComp.Points[2].X) >= WarRules.MinLinkWingHalfSpanM * 2f - 1f, "bar spans perpendicular X");
-
-            // Scrambled 4-link zig-zag across X = 0..6000 -> must order monotonically without self-crossing
-            var zones = new List<Zone>
-            {
-                new Zone(1, "B1", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.5f),
-                new Zone(2, "B2", WarZoneKind.Town, 4000f, 0f, owner: 1, strength: 0.5f),
-                new Zone(3, "P1", WarZoneKind.Town, 2000f, 4000f, owner: 2, strength: 0.5f),
-                new Zone(4, "P2", WarZoneKind.Airbase, 6000f, 4000f, owner: 2, strength: 0.5f),
-                new Zone(5, "B3", WarZoneKind.Port, 8000f, 0f, owner: 1, strength: 0.5f),
-            };
-            // Scrambled IDs so naive ID order jumps across the map
-            var links = new[]
-            {
-                new Link(10, 2, 4), // mid (5000, 2000)
-                new Link(20, 1, 3), // mid (1000, 2000)
-                new Link(30, 5, 4), // mid (7000, 2000)
-                new Link(40, 2, 3), // mid (3000, 2000)
-            };
-            var modelMulti = new WarModel();
-            modelMulti.SetGraph(zones, links);
-            TestRunner.AssertEqual(1, modelMulti.FrontLines.Count, "all 4 links share component");
-            (float X, float Z)[] pts = modelMulti.FrontLines[0].Points;
-            TestRunner.Assert(pts.Length > 4, "Chaikin subdivision refines multi-link polyline");
-            TestRunner.AssertNear(1000f, pts[0].X, 1f, "starts at westmost anchor X=1000");
-            TestRunner.AssertNear(7000f, pts[pts.Length - 1].X, 1f, "ends at eastmost anchor X=7000");
-            for (int i = 1; i < pts.Length; i++)
-                TestRunner.Assert(pts[i].X >= pts[i - 1].X - 1e-2f, $"smoothed polyline advances monotonically in X at [{i}]");
         });
 
         TestRunner.Run("Capture hysteresis anti-flicker requires sustained margin above CaptureHoldMargin", () =>
@@ -260,12 +99,12 @@ internal static class WarSpineTests
                 TestRunner.Assert(!model.StepZoneCapture(1, contenderOwner: 2, contenderStrength: 0.80f, ownerStrength: 0.50f, dtSeconds: 1.5f),
                     "must hold full 12s after transient dip");
 
-            // One more 1.5s step reaches 12.0s -> flips to side 2, rebuilds fronts (now both owner 2 -> 0 fronts!)
+            // One more 1.5s step reaches 12.0s -> flips to side 2
             TestRunner.Assert(model.StepZoneCapture(1, contenderOwner: 2, contenderStrength: 0.80f, ownerStrength: 0.50f, dtSeconds: 1.5f),
                 "flips at 12.0s threshold");
             TestRunner.AssertEqual((byte)2, z1.Owner, "owner flipped to 2");
             TestRunner.AssertEqual((byte)0, z1.CandidateOwner, "candidate cleared on flip");
-            TestRunner.AssertEqual(0, model.FrontLines.Count, "front cleared once both zones are side 2");
+            TestRunner.AssertEqual(0, model.Objectives.Count, "nothing is fought over once both zones are side 2");
 
             // Sub-epsilon metric jitter does not churn Revision
             int revBefore = model.Revision;
@@ -307,12 +146,17 @@ internal static class WarSpineTests
             var server = new WarModel();
             var z1 = new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.6f, supply: 0.9f);
             var z2 = new Zone(2, "Bravo", WarZoneKind.Port, 4000f, 3000f, owner: 2, strength: 0.4f, supply: 0.7f);
-            var l1 = new Link(1, 1, 2, new[] { (0f, 0f), (2000f, 3000f), (4000f, 3000f) }, supplyFlow: 0.8f, isSeaOrAirFallback: true);
-            server.SetGraph(new[] { z1, z2 }, new[] { l1 }, gameTime: 42f);
+            var z3 = new Zone(3, "Cape", WarZoneKind.Port, 0f, 9000f, owner: 1);
+            var l1 = new Link(1, 1, 2, new[] { (0f, 0f), (2000f, 3000f), (4000f, 3000f) }, supplyFlow: 0.8f);
+            var l2 = new Link(2, 2, 3, isSeaOrAirFallback: true);
+            server.SetGraph(new[] { z1, z2, z3 }, new[] { l1, l2 }, gameTime: 42f);
             server.SetPool(1, new Pool(1200f, 60f, 300f));
-            server.UpsertRegiment(new Regiment(7, side: 1, frontId: server.Fronts[0].Id, role: WarRegimentRole.Strike, readiness: 0.9f, zoneId: 1, targetFrontId: server.Fronts[0].Id, etaSeconds: 35f, unitIds: new[] { 11, 12 }));
-            server.UpsertOffensive(new Offensive(3, side: 1, frontId: server.Fronts[0].Id, pathZoneIds: new[] { 1, 2 }, phase: WarOffensivePhase.Attack, progress: 0.35f, buildUpRemainingS: 0f, isAirAssault: true));
-            server.AddOrUpdateEffect(new Effect(5, "sup:jam", WarEffectTargetKind.Front, server.Fronts[0].Id, "readiness", WarEffectOp.Multiply, 0.85f, untilGameTime: 180f, label: "ECM"));
+            WarObjective order = server.FindObjective(1, 2);
+            order.Directive = new WarDirective { Intent = WarIntent.Secure, Priority = WarPriority.Main };
+            order.PlanSentence = "ATTACKING";
+            server.UpsertGroup(new BattleGroup(7, side: 1, "1st Armor", WarGroupTemplate.Armor, targetZoneId: 1, readiness: 0.9f, aliveCount: 2, maxCount: 11, unitIds: new[] { 11, 12 }));
+            server.UpsertOffensive(new Offensive(3, side: 1, pathZoneIds: new[] { 2 }, phase: WarOffensivePhase.Attack, progress: 0.35f, buildUpRemainingS: 0f, isAirAssault: true));
+            server.AddOrUpdateEffect(new Effect(5, "sup:jam", WarEffectTargetKind.Objective, order.Key, "readiness", WarEffectOp.Multiply, 0.85f, untilGameTime: 180f, label: "ECM"));
 
             WarModelSnapshot snap = server.ExportSnapshot();
 
@@ -324,10 +168,11 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(server.Zones.Count, client.Zones.Count, "snapshot zone count");
             TestRunner.AssertEqual(server.Links.Count, client.Links.Count, "snapshot link count");
             TestRunner.AssertEqual(3, client.Links[0].RoadPath.Length, "snapshot preserves curved RoadPath");
-            TestRunner.Assert(client.Links[0].IsSeaOrAirFallback, "snapshot preserves IsSeaOrAirFallback");
-            TestRunner.AssertEqual(server.Fronts.Count, client.Fronts.Count, "snapshot front count");
-            TestRunner.AssertEqual(server.FrontLines.Count, client.FrontLines.Count, "snapshot frontline count");
-            TestRunner.AssertEqual(1, client.Regiments.Count, "snapshot regiment count");
+            TestRunner.Assert(!client.Links[0].IsSeaOrAirFallback && client.Links[1].IsSeaOrAirFallback, "snapshot preserves IsSeaOrAirFallback");
+            TestRunner.AssertEqual("4,4", server.Objectives.Count + "," + client.Objectives.Count, "snapshot objective count");
+            TestRunner.AssertEqual("Seize,Secure,Main,ATTACKING", client.FindObjective(1, 2) is { } seize
+                ? $"{seize.Task},{seize.Directive.Intent},{seize.Directive.Priority},{seize.PlanSentence}" : null, "the order and what comes of it");
+            TestRunner.AssertEqual(1, client.Groups.Count, "snapshot group count");
             TestRunner.AssertEqual(1, client.Offensives.Count, "snapshot offensive count");
             TestRunner.Assert(client.TryGetPool(1, out Pool cPool) && MathF.Abs(cPool.Balance - 1200f) < 1e-2f, "snapshot pool balance");
             TestRunner.AssertEqual(1, client.Effects.Count, "snapshot effect count");
@@ -352,7 +197,7 @@ internal static class WarSpineTests
             var badDelta = new WarModelDelta { BaseRevision = server.Revision + 99, NewRevision = server.Revision + 100 };
             TestRunner.Assert(!client.ApplyDelta(badDelta), "mismatched BaseRevision delta rejected");
 
-            // Valid delta flips zone 2 owner to 1 -> client automatically clears FrontLines & updates WarState
+            // Valid delta flips zone 2 owner to 1 and brings the objectives that are left
             var goodDelta = new WarModelDelta
             {
                 BaseRevision = client.Revision,
@@ -370,19 +215,20 @@ internal static class WarSpineTests
                 {
                     new WarPoolSnapshot { Side = 1, Balance = 1350f, IncomePerMin = 65f, SpentTotal = 300f },
                 },
-                RegimentDeltas = new[]
+                GroupDeltas = new[]
                 {
-                    new WarRegimentDelta { RegimentId = 7, Readiness = 0.92f, EtaSeconds = 12f },
+                    new WarGroupDelta { GroupId = 7, X = 900f, Z = 120f, Readiness = 0.92f, AliveCount = 2, Activity = WarGroupActivity.March, DestX = 4000f, DestZ = 3000f },
                 },
+                ObjectivesChanged = true,
                 OffensiveDeltas = new[]
                 {
                     new WarOffensiveDelta { OffensiveId = 3, Phase = WarOffensivePhase.Cooldown, Progress = 0.65f, BuildUpRemainingS = 5f },
                 },
             };
             TestRunner.Assert(client.ApplyDelta(goodDelta), "valid delta applies cleanly");
-            TestRunner.AssertEqual(0, WarState.Snapshot.FrontLines.Count, "delta owner flip rebuilds FrontLines to 0");
+            TestRunner.AssertEqual(0, WarState.Snapshot.Objectives.Count, "the host says what is still fought over");
             TestRunner.Assert(WarState.TryGetPool(1, out WarPoolView updatedPool) && MathF.Abs(updatedPool.Balance - 1350f) < 1e-2f, "delta updates pool");
-            TestRunner.Assert(client.Regiments.Count == 1 && MathF.Abs(client.Regiments[0].Readiness - 0.92f) < 1e-3f && MathF.Abs(client.Regiments[0].EtaSeconds - 12f) < 1e-3f, "delta updates regiment readiness/eta");
+            TestRunner.Assert(client.Groups.Count == 1 && client.Groups[0].Readiness == 0.92f && client.Groups[0].X == 900f && client.Groups[0].Activity == WarGroupActivity.March, "delta moves the group");
             TestRunner.Assert(client.Offensives.Count == 1 && client.Offensives[0].Phase == WarOffensivePhase.Cooldown && MathF.Abs(client.Offensives[0].Progress - 0.65f) < 1e-3f && MathF.Abs(client.Offensives[0].BuildUpRemainingS - 5f) < 1e-3f, "delta updates offensive phase/progress");
 
             WarState.ResetForScene();
@@ -391,244 +237,47 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(0, WarState.Revision, "ClearBindings resets WarState");
         });
 
-        TestRunner.Run("WarGeneralAi regiment grouping (256+ units), stability, and readiness Effect scaling", () =>
+        TestRunner.Run("Readiness comes back faster or not at all with the effects on a group's side, town and itself", () =>
         {
-            var model = new WarModel();
-            model.SetGraph(
-                new[]
-                {
-                    new Zone(1, "B-Base", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.7f, supply: 1f),
-                    new Zone(2, "B-Town", WarZoneKind.Town, 4000f, 0f, owner: 1, strength: 0.6f, supply: 1f),
-                    new Zone(3, "P-Base", WarZoneKind.Airbase, 10000f, 0f, owner: 2, strength: 0.7f, supply: 1f),
-                },
-                new[] { new Link(1, 1, 2), new Link(2, 2, 3) });
-
-            var units = new List<WarUnitInput>(270);
-            for (int i = 0; i < 260; i++)
-            {
-                WarRegimentRole role = i % 3 == 0 ? WarRegimentRole.Strike : i % 3 == 1 ? WarRegimentRole.Line : WarRegimentRole.Reserve;
-                units.Add(new WarUnitInput(1000 + i, side: 1, role, x: (i % 2) * 3800f, z: (i % 5) * 20f));
-            }
-            units.Add(new WarUnitInput(9001, side: 2, WarRegimentRole.Line, x: 9900f, z: 0f));
-
+            WarModel model = OneRoad(townStrength: 0.9f);
+            model.SetPool(1, new Pool(0f, 0f, 0f));
+            BattleGroup guard = Guard(model, 1, town: 1, road: 1);
+            guard.Readiness = 0.40f;
             var ai = new WarGeneralAi();
-            ai.SyncRegiments(model, units);
-
-            TestRunner.Assert(model.Regiments.Count >= 34, "260 side-1 units split into bounded regiments");
-            int side1Count = 0;
-            for (int i = 0; i < model.Regiments.Count; i++)
-            {
-                Regiment r = model.Regiments[i];
-                TestRunner.Assert(r.UnitIds.Length <= WarGeneralAi.MaxUnitsPerRegiment && r.UnitIds.Length >= 1,
-                    $"regiment {r.Id} unit count bounded <= {WarGeneralAi.MaxUnitsPerRegiment}");
-                if (r.Side == 1) side1Count += r.UnitIds.Length;
-            }
-            TestRunner.AssertEqual(260, side1Count, "all 260 side-1 units accounted for");
-
-            // Readiness stability & Effect scaling/freeze
-            int trackedRegId = model.Regiments[0].Id;
-            model.Regiments[0].Readiness = 0.40f;
-            units.RemoveAt(units.Count - 2); // drop one side-1 unit
-            ai.SyncRegiments(model, units);
-            Regiment tracked = null;
-            for (int i = 0; i < model.Regiments.Count; i++)
-                if (model.Regiments[i].Id == trackedRegId) tracked = model.Regiments[i];
-            TestRunner.Assert(tracked != null && MathF.Abs(tracked.Readiness - 0.40f) < 1e-4f, "regiment ID and readiness preserved across minor roster change");
 
             model.AddOrUpdateEffect(new Effect(10, "sup:surge", WarEffectTargetKind.Side, 1, "readiness", WarEffectOp.Multiply, 2f, untilGameTime: 50f));
-            float beforeReady = tracked.Readiness;
-            ai.Tick(model, units, dtSeconds: 2f, applyDomainCombat: false);
-            float expectedDelta = WarGeneralAi.IdleReadinessPerSec * 2f * 2f; // supply=1, effect=2x
-            TestRunner.AssertNear(beforeReady + expectedDelta, tracked.Readiness, 1e-3f, "readiness Effect x2 scales recovery");
-
-            model.AddOrUpdateEffect(new Effect(11, "ev:freeze", WarEffectTargetKind.Group, trackedRegId, "readiness", WarEffectOp.Freeze, 0f, untilGameTime: 50f));
-            float frozenReady = tracked.Readiness;
-            ai.Tick(model, units, dtSeconds: 2f, applyDomainCombat: false);
-            TestRunner.AssertNear(frozenReady, tracked.Readiness, 1e-5f, "Freeze Effect locks regiment readiness");
-        });
-
-        TestRunner.Run("Headless 2-side war simulation: autonomous BuildUp -> Attack -> Capture -> Cooldown & determinism", () =>
-        {
-            static (WarModel Model, List<string> Events) RunHeadlessWar(bool reverseUnitOrder)
-            {
-                var model = new WarModel();
-                var zones = new[]
-                {
-                    new Zone(1, "Boscali Main", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.85f, supply: 1f),
-                    new Zone(2, "River Crossing", WarZoneKind.Town, 5000f, 0f, owner: 1, strength: 0.80f, supply: 0.95f),
-                    new Zone(3, "Ashford", WarZoneKind.Town, 10000f, 0f, owner: 2, strength: 0.25f, supply: 0.6f),
-                    new Zone(4, "Primeva Plant", WarZoneKind.Factory, 15000f, 0f, owner: 2, strength: 0.35f, supply: 0.7f),
-                    new Zone(5, "Primeva Main", WarZoneKind.Airbase, 20000f, 0f, owner: 2, strength: 0.85f, supply: 1f),
-                };
-                var links = new[]
-                {
-                    new Link(1, 1, 2),
-                    new Link(2, 2, 3),
-                    new Link(3, 3, 4),
-                    new Link(4, 4, 5),
-                };
-                model.SetGraph(zones, links);
-
-                var units = new List<WarUnitInput>
-                {
-                    new WarUnitInput(1, 1, WarRegimentRole.Strike, 4900f, 0f),
-                    new WarUnitInput(2, 1, WarRegimentRole.Strike, 4950f, 50f),
-                    new WarUnitInput(3, 1, WarRegimentRole.Line, 4800f, -50f),
-                    new WarUnitInput(4, 1, WarRegimentRole.Reserve, 200f, 0f),
-                    new WarUnitInput(5, 2, WarRegimentRole.Line, 10200f, 0f),
-                    new WarUnitInput(6, 2, WarRegimentRole.Strike, 19800f, 0f),
-                };
-                if (reverseUnitOrder) units.Reverse();
-
-                var ai = new WarGeneralAi
-                {
-                    PlanIntervalS = 25f,
-                    BuildUpDurationS = 10f,
-                    AttackMaxDurationS = 40f,
-                    ExhaustedDurationS = 5f,
-                    CooldownDurationS = 8f,
-                };
-
-                var events = new List<string>();
-                bool sawBuildUp = false, sawAttack = false, sawCapture = false, sawCooldown = false;
-                int opsCalls = 0;
-
-                for (int step = 0; step < 80; step++)
-                {
-                    ai.Tick(model, units, dtSeconds: 1.5f, applyDomainCombat: true, requestOpsForPlan: (off, _) =>
-                    {
-                        if (off.Side == 1) opsCalls++;
-                    });
-
-                    for (int i = 0; i < model.Offensives.Count; i++)
-                    {
-                        Offensive o = model.Offensives[i];
-                        if (o.Side != 1) continue;
-                        if (o.Phase == WarOffensivePhase.BuildUp && !sawBuildUp)
-                        {
-                            sawBuildUp = true;
-                            events.Add("buildup:" + model.Fronts[0].PlanSentence);
-                        }
-                        if (o.Phase == WarOffensivePhase.Attack && !sawAttack)
-                        {
-                            sawAttack = true;
-                            events.Add("attack");
-                        }
-                        if (o.Phase == WarOffensivePhase.Cooldown && !sawCooldown)
-                        {
-                            sawCooldown = true;
-                            events.Add("cooldown");
-                        }
-                    }
-
-                    if (!sawCapture && model.TryGetZone(3, out Zone ashford) && ashford.Owner == 1)
-                    {
-                        sawCapture = true;
-                        events.Add("captured:Ashford");
-                    }
-                }
-
-                TestRunner.Assert(opsCalls >= 1, "AI general invoked RequestOpsForPlan");
-                TestRunner.Assert(sawBuildUp && sawAttack && sawCapture && sawCooldown,
-                    $"headless war reached all phases (buildup={sawBuildUp}, attack={sawAttack}, capture={sawCapture}, cooldown={sawCooldown})");
-                return (model, events);
-            }
-
-            (WarModel m1, List<string> ev1) = RunHeadlessWar(reverseUnitOrder: false);
-            (WarModel m2, List<string> ev2) = RunHeadlessWar(reverseUnitOrder: true);
-
-            TestRunner.AssertEqual(ev1.Count, ev2.Count, "deterministic event count regardless of unit input order");
-            for (int i = 0; i < ev1.Count; i++)
-                TestRunner.AssertEqual(ev1[i], ev2[i], $"deterministic event [{i}]");
-            for (int i = 0; i < m1.Zones.Count; i++)
-                TestRunner.AssertEqual(m1.Zones[i].Owner, m2.Zones[i].Owner, $"deterministic final zone[{i}] owner");
-        });
-
-        TestRunner.Run("WarGeneralAi exhaustion on strong defense and Total War max_offensives Effect", () =>
-        {
-            var model = new WarModel();
-            // Two disconnected fronts so side 1 can run 2 concurrent offensives when max_offensives Effect is active.
-            model.SetGraph(
-                new[]
-                {
-                    new Zone(1, "North B", WarZoneKind.Airbase, 0f, 10000f, owner: 1, strength: 0.7f),
-                    new Zone(2, "North P", WarZoneKind.Airbase, 5000f, 10000f, owner: 2, strength: 0.9f),
-                    new Zone(3, "South B", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.7f),
-                    new Zone(4, "South P", WarZoneKind.Airbase, 5000f, 0f, owner: 2, strength: 0.9f),
-                },
-                new[]
-                {
-                    new Link(1, 1, 2),
-                    new Link(2, 3, 4),
-                });
-
-            // Rush aggressiveness so attack launches even into strong defense, then drains to Exhausted.
-            for (int i = 0; i < model.Fronts.Count; i++)
-                model.Fronts[i].Aggressiveness = WarAggressiveness.Rush;
-
-            model.AddOrUpdateEffect(new Effect(1, "doc:totalwar", WarEffectTargetKind.Side, 1, "max_offensives", WarEffectOp.Add, 1f, untilGameTime: 200f));
-
-            var units = new[]
-            {
-                new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 10000f),
-                new WarUnitInput(2, 1, WarRegimentRole.Strike, 100f, 0f),
-            };
-
-            var ai = new WarGeneralAi
-            {
-                BuildUpDurationS = 4f,
-                AttackMaxDurationS = 35f,
-                ExhaustedDurationS = 4f,
-                CooldownDurationS = 4f,
-            };
-
-            ai.Tick(model, units, dtSeconds: 1f, applyDomainCombat: false);
-            int side1Offs = 0;
-            for (int i = 0; i < model.Offensives.Count; i++)
-                if (model.Offensives[i].Side == 1) side1Offs++;
-            TestRunner.AssertEqual(2, side1Offs, "max_offensives Effect allows 2 concurrent side-1 offensives");
-
-            // Drop strike readiness low during attack to trigger Exhausted phase
-            bool sawExhausted = false;
-            for (int s = 0; s < 30; s++)
-            {
-                ai.Tick(model, units, dtSeconds: 1.5f, applyDomainCombat: false);
-                for (int i = 0; i < model.Offensives.Count; i++)
-                    if (model.Offensives[i].Side == 1 && model.Offensives[i].Phase == WarOffensivePhase.Exhausted)
-                        sawExhausted = true;
-            }
-            TestRunner.Assert(sawExhausted, "attack drains strike readiness into Exhausted phase");
+            ai.Tick(model, 2f);
+            TestRunner.AssertNear(0.40f + WarGeneralAi.IdleReadinessPerSec * 2f * 2f, guard.Readiness, 1e-3f, "twice as fast");
+            model.AddOrUpdateEffect(new Effect(11, "sup:jam", WarEffectTargetKind.Objective, WarObjectiveKey.Of(1, 1), "readiness", WarEffectOp.Multiply, 0.25f, untilGameTime: 50f));
+            float before = guard.Readiness;
+            ai.Tick(model, 2f);
+            TestRunner.AssertNear(before + WarGeneralAi.IdleReadinessPerSec * 2f * 0.5f, guard.Readiness, 1e-3f, "half as fast at a jammed town");
+            model.AddOrUpdateEffect(new Effect(12, "ev:freeze", WarEffectTargetKind.Group, guard.Id, "readiness", WarEffectOp.Freeze, 0f, untilGameTime: 50f));
+            before = guard.Readiness;
+            ai.Tick(model, 2f);
+            TestRunner.AssertNear(before, guard.Readiness, 1e-5f, "not at all while frozen");
         });
 
         TestRunner.Run("Read-only war (living-war off): pools still earn, nobody plans, the seat stays closed", () =>
         {
-            static WarModel Build()
+            WarModel Build()
             {
-                var m = new WarModel();
-                m.SetGraph(
-                    new[]
-                    {
-                        new Zone(1, "B-Factory", WarZoneKind.Factory, 0f, 0f, owner: 1, strength: 0.9f, supply: 1f),
-                        new Zone(2, "P-Town", WarZoneKind.Town, 4000f, 0f, owner: 2, strength: 0.2f, supply: 1f),
-                    },
-                    new[] { new Link(1, 1, 2) });
-                for (int i = 0; i < m.Fronts.Count; i++)
-                    m.Fronts[i].Aggressiveness = WarAggressiveness.Rush;
+                WarModel m = OneRoad(townStrength: 0.2f);
+                Guard(m, 1, town: 1, road: 1);
                 return m;
             }
-            var units = new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 0f) };
 
             WarModel living = Build();
-            new WarGeneralAi().Tick(living, units, dtSeconds: 1f, applyDomainCombat: false);
-            TestRunner.Assert(living.Offensives.Count > 0, "control: the living war plans an offensive here");
+            new WarGeneralAi().Tick(living, 1f);
+            TestRunner.AssertEqual(1, AttacksOf(living, 1), "control: the living war plans an offensive here");
 
             WarModel model = Build();
             var ai = new WarGeneralAi();
-            ai.Tick(model, units, dtSeconds: 1f, applyDomainCombat: false, living: false);
+            ai.Tick(model, 1f, living: false);
             TestRunner.Assert(model.TryGetPool(1, out Pool first), "pool exists");
             float start = first.Balance;
             for (int s = 0; s < 40; s++)
-                ai.Tick(model, units, dtSeconds: 1.5f, applyDomainCombat: false, living: false);
+                ai.Tick(model, 1.5f, living: false);
             TestRunner.AssertEqual(0, model.Offensives.Count, "no offensive planned");
             TestRunner.Assert(model.TryGetPool(1, out Pool after) && after.Balance > start, "the OPS pool keeps earning");
 
@@ -639,10 +288,9 @@ internal static class WarSpineTests
             TestRunner.Assert(!cmd.GetOrCreateSeat(1).HasPlayerSeat, "the seat stays with the AI");
         });
 
-        TestRunner.Run("WarOrders seat control, MP authority, 4-verb Before/After feedback & WarGeneralAi honoring", () =>
+        TestRunner.Run("WarOrders seat control, MP authority, preview and answer through WarState & WarGeneralAi honoring", () =>
         {
             var model = new WarModel();
-            // Two disconnected fronts so we can test Reassign + GapWarning + 2-hop Offensive path
             model.SetGraph(
                 new[]
                 {
@@ -661,24 +309,8 @@ internal static class WarSpineTests
                 gameTime: 10f);
 
             var ai = new WarGeneralAi { BuildUpDurationS = 20f };
-            var units = new[]
-            {
-                new WarUnitInput(101, 1, WarRegimentRole.Strike, 100f, 10000f),
-                new WarUnitInput(102, 1, WarRegimentRole.Line, 120f, 0f),
-                new WarUnitInput(103, 1, WarRegimentRole.Strike, 140f, 0f),
-            };
-            ai.SyncRegiments(model, units);
-
-            Front northFront = null;
-            Front southFront = null;
-            for (int i = 0; i < model.Fronts.Count; i++)
-            {
-                Front f = model.Fronts[i];
-                if (f.Side != 1) continue;
-                if (f.HqZoneId == 1) northFront = f;
-                else if (f.HqZoneId == 4) southFront = f;
-            }
-            TestRunner.Assert(northFront != null && southFront != null, "both side-1 fronts exist");
+            Guard(model, 101, town: 1, road: 1, z: 10000f);
+            Guard(model, 104, town: 4, road: 3);
 
             var cmd = new WarCommandController();
             WarState.Bind(
@@ -706,7 +338,7 @@ internal static class WarSpineTests
             // Unseated order rejected cleanly
             WarOrderResult unseatedRes = WarState.SubmitOrder(new WarOrder
             {
-                Side = 1, Verb = WarVerbKind.Posture, FrontId = northFront.Id, Posture = WarPosture.Hold,
+                Side = 1, ZoneId = 1, Directive = new WarDirective { Intent = WarIntent.Hold },
             });
             TestRunner.Assert(!unseatedRes.Accepted && unseatedRes.CausalSentence.Contains("command", StringComparison.OrdinalIgnoreCase),
                 "unseated order requires taking command");
@@ -719,77 +351,41 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(WarSeatMode.PlayerSeated, WarState.GetSeat(1).Mode, "seat now PlayerSeated");
             TestRunner.Assert(!cmd.TakeSeat(1, 2002UL, "PlayerTwo", ai).Accepted, "second player cannot steal occupied seat");
 
-            // 1. Aggressiveness preview & execute (Rush -> 12s buildup)
-            var aggOrder = new WarOrder { Side = 1, Verb = WarVerbKind.Aggressiveness, FrontId = northFront.Id, Aggressiveness = WarAggressiveness.Rush };
-            WarOrderPreview aggPrev = WarState.PreviewOrder(aggOrder);
-            TestRunner.Assert(aggPrev.Valid && aggPrev.SummaryLine.Contains("Rush", StringComparison.Ordinal), "Aggressiveness preview includes badge");
-            TestRunner.AssertNear(12f, aggPrev.EtaSeconds, 1e-2f, "Rush buildup is 12s");
-            WarOrderResult aggRes = WarState.SubmitOrder(aggOrder);
-            TestRunner.Assert(aggRes.Accepted && northFront.Aggressiveness == WarAggressiveness.Rush, "Aggressiveness applied");
+            // Tempo: preview and order (Rush -> 12s buildup)
+            var rush = new WarOrder { Side = 1, Verb = WarVerbKind.Aggressiveness, ZoneId = 3, Aggressiveness = WarAggressiveness.Rush };
+            WarOrderPreview rushPrev = WarState.PreviewOrder(rush);
+            TestRunner.Assert(rushPrev.Valid && rushPrev.SummaryLine.Contains("Rush", StringComparison.Ordinal), "tempo preview names it");
+            TestRunner.AssertNear(12f, rushPrev.EtaSeconds, 1e-2f, "Rush buildup is 12s");
+            TestRunner.Assert(WarState.SubmitOrder(rush).Accepted && model.FindObjective(1, 3).Aggressiveness == WarAggressiveness.Rush, "tempo applied");
 
-            // 2. Offensive preview (2-hop deep target Deep P) & execute + SetActivePreview/clear check
-            var offOrder = new WarOrder { Side = 1, Verb = WarVerbKind.Offensive, FrontId = northFront.Id, ZoneId = 3 };
-            WarOrderPreview offPrev = WarState.PreviewOrder(offOrder);
-            TestRunner.Assert(offPrev.Valid, "2-hop offensive preview valid");
-            TestRunner.AssertEqual(2, offPrev.PathZoneIds.Length, "2-hop path has [North P, Deep P]");
-            TestRunner.AssertEqual(2, offPrev.PathZoneIds[0], "hop 0 is North P");
-            TestRunner.AssertEqual(3, offPrev.PathZoneIds[1], "hop 1 is Deep P");
+            // An attack on a town behind the first one: preview, order, the preview is gone
+            var attack = new WarOrder
+            {
+                Side = 1, ZoneId = 3, Directive = new WarDirective { Intent = WarIntent.Secure }, Aggressiveness = WarAggressiveness.Rush,
+            };
+            WarOrderPreview attackPrev = WarState.PreviewOrder(attack);
+            TestRunner.Assert(attackPrev.Valid, "2-hop attack preview valid");
+            TestRunner.AssertEqual("2,3", string.Join(",", attackPrev.PathZoneIds), "by way of North P to Deep P");
             int prevRev0 = WarState.PreviewRevision;
-            WarState.SetActivePreview(offPrev);
+            WarState.SetActivePreview(attackPrev);
             TestRunner.Assert(WarState.ActivePreview.Valid && WarState.PreviewRevision == prevRev0 + 1, "SetActivePreview updates ActivePreview");
-
-            WarOrderResult offRes = WarState.SubmitOrder(offOrder);
-            TestRunner.Assert(offRes.Accepted && !WarState.ActivePreview.Valid, "SubmitOrder clears ActivePreview");
+            TestRunner.Assert(WarState.SubmitOrder(attack).Accepted && !WarState.ActivePreview.Valid, "SubmitOrder clears ActivePreview");
             TestRunner.Assert(WarState.LastCausalSentence.Contains("Deep P", StringComparison.Ordinal), "causal feedback recorded");
             TestRunner.AssertEqual(1, model.Offensives.Count, "player offensive created");
             int playerOffId = model.Offensives[0].Id;
 
-            // 3. Reassign preview (with GapWarning when leaving origin empty vs no gap when spare exists) & execute
-            int northStrikeRegId = northFront.RegimentIds[0];
-            var gapOrder = new WarOrder { Side = 1, Verb = WarVerbKind.Reassign, RegimentId = northStrikeRegId, TargetFrontId = southFront.Id };
-            WarOrderPreview gapPrev = WarState.PreviewOrder(gapOrder);
-            TestRunner.Assert(gapPrev.Valid && gapPrev.HasGapWarning && gapPrev.EtaSeconds > 0f, "moving sole regiment flags gap warning + ETA");
+            var withdraw = new WarOrder { Side = 1, ZoneId = 4, Directive = new WarDirective { Intent = WarIntent.Withdraw } };
+            TestRunner.Assert(WarState.SubmitOrder(withdraw).Accepted, "South B is given up");
+            ai.Tick(model, 2f);
+            TestRunner.AssertEqual(playerOffId, model.Offensives[0].Id, "the staff goes on with the player's attack");
+            TestRunner.AssertEqual(WarIntent.Withdraw, model.FindObjective(1, 4).Directive.Intent, "and leaves the order alone");
 
-            int southLineRegId = southFront.RegimentIds[0];
-            var safeMoveOrder = new WarOrder { Side = 1, Verb = WarVerbKind.Reassign, RegimentId = southLineRegId, TargetFrontId = northFront.Id };
-            WarOrderPreview safePrev = WarState.PreviewOrder(safeMoveOrder);
-            TestRunner.Assert(safePrev.Valid && !safePrev.HasGapWarning, "moving 1 of 2 south regiments has no gap warning");
-            WarOrderResult moveRes = WarState.SubmitOrder(safeMoveOrder);
-            TestRunner.Assert(moveRes.Accepted, "Reassign accepted");
-            TestRunner.AssertEqual(2, northFront.RegimentIds.Length, "north front now has 2 regiments");
-
-            // 4. Posture preview & execute on south front (FallBack)
-            var postOrder = new WarOrder { Side = 1, Verb = WarVerbKind.Posture, FrontId = southFront.Id, Posture = WarPosture.FallBack };
-            WarOrderPreview postPrev = WarState.PreviewOrder(postOrder);
-            TestRunner.Assert(postPrev.Valid && postPrev.SummaryLine.Contains("fallback", StringComparison.OrdinalIgnoreCase), "FallBack posture preview");
-            TestRunner.Assert(WarState.SubmitOrder(postOrder).Accepted && southFront.Posture == WarPosture.FallBack, "south front posture set to FallBack");
-
-            // Tick AI while seated: Side 1 AI must NOT spawn unrequested offensive, must keep pinned regiment on north front, must keep player offensive
-            ai.Tick(model, units, dtSeconds: 2f, applyDomainCombat: false);
-            int side1OffCount = 0;
-            int side1OffId = 0;
-            for (int i = 0; i < model.Offensives.Count; i++)
-            {
-                if (model.Offensives[i].Side == 1)
-                {
-                    side1OffCount++;
-                    side1OffId = model.Offensives[i].Id;
-                }
-            }
-            TestRunner.AssertEqual(1, side1OffCount, "seated AI did not spawn unrequested side-1 offensive");
-            TestRunner.AssertEqual(playerOffId, side1OffId, "player offensive preserved");
-            TestRunner.AssertEqual(northFront.Id, WarOrders.FindSideRegiment(model, 1, southLineRegId).FrontId, "pinned regiment stayed on north front");
-
-            // Release seat: the player's offensive goes on; what was stopped goes back to the staff on the next tick
+            // Release seat: the player's attack goes on, every other order goes back to the staff on the next tick
             TestRunner.Assert(WarState.ReleaseSeat().Accepted, "ReleaseSeat succeeds");
             TestRunner.AssertEqual(WarSeatMode.AiControlled, WarState.GetSeat(1).Mode, "seat returned to AI");
-            ai.Tick(model, units, dtSeconds: 2f, applyDomainCombat: false);
-            int afterReleaseOffId = 0;
-            for (int i = 0; i < model.Offensives.Count; i++)
-                if (model.Offensives[i].Side == 1) afterReleaseOffId = model.Offensives[i].Id;
-            TestRunner.AssertEqual(playerOffId, afterReleaseOffId, "AI continues active player offensive without overwriting");
-            TestRunner.AssertEqual(WarPosture.Hold, southFront.Posture, "the staff ends the retreat the player had ordered");
-            TestRunner.Assert(southFront.Directive.Intent == WarIntent.Auto && southFront.ExecutePlan, "the staff plans for the front again");
+            ai.Tick(model, 2f);
+            TestRunner.AssertEqual("1," + playerOffId, AttacksOf(model, 1) + "," + model.Offensives[0].Id, "the attack goes on");
+            TestRunner.AssertEqual(WarIntent.Auto, model.FindObjective(1, 4).Directive.Intent, "the staff ends the retreat the player had ordered");
 
             // Host AppointSeat in MP
             TestRunner.Assert(WarState.AppointSeat(3003UL).Accepted && WarState.GetSeat(1).HolderPlayerId == 3003UL, "host AppointSeat assigns seat");
@@ -868,30 +464,25 @@ internal static class WarSpineTests
                 });
 
             var ai = new WarGeneralAi { BuildUpDurationS = 20f };
-            var units = new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 4000f, 0f) };
+            Guard(model, 1, town: 2, road: 2, x: 4000f);
 
-            ai.Tick(model, units, dtSeconds: 1f);
-            Offensive off = null;
-            Front front1 = null;
-            for (int i = 0; i < model.Offensives.Count; i++)
-                if (model.Offensives[i].Side == 1) { off = model.Offensives[i]; break; }
-            for (int i = 0; i < model.Fronts.Count; i++)
-                if (model.Fronts[i].Side == 1) { front1 = model.Fronts[i]; break; }
-            TestRunner.Assert(off != null && front1 != null, "side-1 offensive started in BuildUp");
+            ai.Tick(model, 1f);
+            TestRunner.AssertEqual(1, AttacksOf(model, 1), "side-1 offensive started in BuildUp");
+            Offensive off = model.Offensives[0];
             float remBeforeCut = off.BuildUpRemainingS;
 
             // Interdict feeding rear link 1 via SupplyFlow drop + timed supply Effect
             model.UpdateLinkSupplyFlow(1, 0.25f);
             model.AddOrUpdateEffect(new Effect(50, "convoy:cut", WarEffectTargetKind.Link, 1, "supply", WarEffectOp.Multiply, 0.25f, untilGameTime: 40f));
 
-            ai.Tick(model, units, dtSeconds: 5f);
+            ai.Tick(model, 5f);
             TestRunner.Assert(zHq.Supply < WarSupplyLogic.StallSupplyThreshold, "interdicted feeding link drops HQ supply below stall threshold");
             TestRunner.AssertNear(remBeforeCut, off.BuildUpRemainingS, 1e-4f, "stalled offensive BuildUpRemainingS does not advance");
-            TestRunner.Assert(front1.PlanSentence.EndsWith("LOW SUPPLY", StringComparison.Ordinal), "PlanSentence reports supply stall");
+            TestRunner.AssertEqual("WAITING: LOW SUPPLY", model.FindObjective(1, 3).PlanSentence, "the town says what its attack waits for");
 
             // Restore convoy flow after Effect expires
             model.UpdateLinkSupplyFlow(1, 1f);
-            ai.Tick(model, units, dtSeconds: 40f); // gameTime becomes 46 -> Effect at 40 expires
+            ai.Tick(model, 40f); // gameTime becomes 46 -> Effect at 40 expires
             TestRunner.Assert(off.BuildUpRemainingS < remBeforeCut || off.Phase == WarOffensivePhase.Attack,
                 "offensive resumes once feeding link supply recovers");
         });
@@ -906,29 +497,20 @@ internal static class WarSpineTests
             // Seed low Pool below OffensiveLaunchCost (40), above ReplacementCost (15)
             model.SetPool(1, new Pool(balance: 20f, incomePerMin: 15f, spentTotal: 0f));
             var ai = new WarGeneralAi { BuildUpDurationS = 10f };
-            var units = new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 0f) };
+            BattleGroup guard = Guard(model, 1, town: 1, road: 1);
+            guard.Readiness = 0.20f; // depleted -> triggers replacement spend (15f)
 
-            ai.SyncRegiments(model, units);
-            model.Regiments[0].Readiness = 0.20f; // depleted -> triggers replacement spend (15f)
-
-            ai.Tick(model, units, dtSeconds: 1f);
-            int side1Offs = 0;
-            for (int i = 0; i < model.Offensives.Count; i++)
-                if (model.Offensives[i].Side == 1) side1Offs++;
-            TestRunner.AssertEqual(0, side1Offs, "insufficient Pool blocks side-1 offensive launch");
-            TestRunner.Assert(model.Regiments[0].Readiness > 0.40f, "replacement spent Pool to boost depleted regiment readiness");
+            ai.Tick(model, 1f);
+            TestRunner.AssertEqual(0, AttacksOf(model, 1), "insufficient Pool blocks side-1 offensive launch");
+            TestRunner.Assert(guard.Readiness > 0.40f, "replacement spent Pool to boost the depleted group");
             TestRunner.Assert(model.TryGetPool(1, out Pool pAfterReplace) && pAfterReplace.SpentTotal >= WarSupplyLogic.ReplacementCost - 0.1f,
                 "Pool.SpentTotal records replacement spend");
 
             // Boost pool_income via Effect and advance time so Pool earns enough to launch offensive
             model.AddOrUpdateEffect(new Effect(70, "pol:bonds", WarEffectTargetKind.Side, 1, "pool_income", WarEffectOp.Multiply, 4f, untilGameTime: 200f));
             for (int i = 0; i < 12; i++)
-                ai.Tick(model, units, dtSeconds: 5f);
-
-            int side1OffsAfter = 0;
-            for (int i = 0; i < model.Offensives.Count; i++)
-                if (model.Offensives[i].Side == 1) side1OffsAfter++;
-            TestRunner.Assert(side1OffsAfter >= 1, "side-1 offensive launches once Pool income replenishes balance >= OffensiveLaunchCost");
+                ai.Tick(model, 5f);
+            TestRunner.Assert(AttacksOf(model, 1) >= 1, "side-1 offensive launches once Pool income replenishes balance >= OffensiveLaunchCost");
             TestRunner.Assert(model.TryGetPool(1, out Pool pAfterLaunch) && pAfterLaunch.SpentTotal >= WarSupplyLogic.ReplacementCost + WarSupplyLogic.OffensiveLaunchCost - 0.1f,
                 "Pool.SpentTotal records both replacement and offensive launch cost");
         });
@@ -946,7 +528,7 @@ internal static class WarSpineTests
                 gameTime: 5f);
 
             var ai = new WarGeneralAi { BuildUpDurationS = 10f };
-            var units = new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 0f) };
+            Guard(model, 1, town: 1, road: 1);
 
             int nextEffectId = 100;
             WarState.Bind(
@@ -969,7 +551,7 @@ internal static class WarSpineTests
                 (side, zoneId, label, x, z) => { });
 
             int aiCalls = 0;
-            WarState.RegisterAiOpsPlanner((side, frontId, targetZoneId) =>
+            WarState.RegisterAiOpsPlanner((side, targetZoneId) =>
             {
                 if (side != 1) return;
                 if (WarState.TrySpendPool(side, 25f))
@@ -989,7 +571,7 @@ internal static class WarSpineTests
                 }
             });
 
-            ai.Tick(model, units, dtSeconds: 1f);
+            for (int s = 0; s < 8; s++) ai.Tick(model, 1f); // it asks once half of the attackers are in place
             TestRunner.AssertEqual(1, aiCalls, "AI general invoked OPS hook and spent Pool during BuildUp");
             TestRunner.Assert(model.TryGetPool(1, out Pool pAfterOps) && pAfterOps.SpentTotal >= WarSupplyLogic.OffensiveLaunchCost + 25f - 0.1f,
                 "Pool.SpentTotal includes AI OPS cost");
@@ -1047,44 +629,34 @@ internal static class WarSpineTests
             TestRunner.Assert(WarSupplyLogic.TrySpendOpsPool(model, 1, 50f), "TrySpendOpsPool succeeds");
             TestRunner.AssertNear(before - 35f, model.TryGetPool(1, out Pool p1) ? p1.Balance : 0f, 1e-3f, "ShadowWar spent 35 instead of 50");
 
-            // TotalWar allows 2 concurrent offensives across 2 fronts
-            var mTotal = new WarModel();
-            mTotal.SetGraph(
-                new[]
-                {
-                    new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 10000f, owner: 1, strength: 0.9f),
-                    new Zone(2, "Bravo", WarZoneKind.Town, 5000f, 10000f, owner: 2, strength: 0.5f),
-                    new Zone(3, "Charlie", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.9f),
-                    new Zone(4, "Delta", WarZoneKind.Town, 5000f, 0f, owner: 2, strength: 0.5f),
-                },
-                new[] { new Link(1, 1, 2), new Link(2, 3, 4) },
-                gameTime: 10f);
-            WarTheaterRules.SetDoctrine(mTotal, 1, WarDoctrine.TotalWar);
-            var ai = new WarGeneralAi();
-            var units = new[]
+            // TotalWar allows 2 concurrent offensives
+            foreach (bool total in new[] { false, true })
             {
-                new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 10000f),
-                new WarUnitInput(2, 1, WarRegimentRole.Strike, 100f, 0f),
-            };
-            ai.Tick(mTotal, units, dtSeconds: 1f);
-            var cmd = new WarCommandController();
-            TestRunner.Assert(cmd.TakeSeat(1, 1UL, "Cmd", ai).Accepted, "TakeSeat succeeds");
-            int front1 = mTotal.Fronts[0].Side == 1 ? mTotal.Fronts[0].Id : mTotal.Fronts[1].Id;
-            int front2 = -1;
-            for (int i = 0; i < mTotal.Fronts.Count; i++)
-                if (mTotal.Fronts[i].Side == 1 && mTotal.Fronts[i].Id != front1) { front2 = mTotal.Fronts[i].Id; break; }
-            TestRunner.Assert(cmd.ExecuteOrder(mTotal, ai, 1UL, true, new WarOrder
-            {
-                Side = 1, Verb = WarVerbKind.Offensive, FrontId = front1, ZoneId = 2, IsAirAssault = true
-            }).Accepted, "First offensive launches");
-            TestRunner.Assert(cmd.ExecuteOrder(mTotal, ai, 1UL, true, new WarOrder
-            {
-                Side = 1, Verb = WarVerbKind.Offensive, FrontId = front2, ZoneId = 4
-            }).Accepted, "TotalWar permits second concurrent offensive");
-            bool hasAirAssault = false;
-            for (int i = 0; i < mTotal.Offensives.Count; i++)
-                if (mTotal.Offensives[i].IsAirAssault) hasAirAssault = true;
-            TestRunner.Assert(hasAirAssault, "AirAssault flag propagated onto Offensive");
+                var war = new WarModel();
+                war.SetGraph(
+                    new[]
+                    {
+                        new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 10000f, owner: 1, strength: 0.9f),
+                        new Zone(2, "Bravo", WarZoneKind.Town, 5000f, 10000f, owner: 2, strength: 0.5f),
+                        new Zone(3, "Charlie", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.9f),
+                        new Zone(4, "Delta", WarZoneKind.Town, 5000f, 0f, owner: 2, strength: 0.5f),
+                    },
+                    new[] { new Link(1, 1, 2), new Link(2, 3, 4) },
+                    gameTime: 10f);
+                war.SetPool(1, new Pool(200f, 0f, 0f));
+                Guard(war, 1, town: 3, road: 2);
+                if (total) WarTheaterRules.SetDoctrine(war, 1, WarDoctrine.TotalWar);
+                var ai = new WarGeneralAi();
+                var cmd = new WarCommandController();
+                WarOrderResult Attack(int town, bool byAir) => cmd.ExecuteOrder(war, ai, 1UL, true,
+                    new WarOrder { Side = 1, ZoneId = town, Directive = new WarDirective { Intent = WarIntent.Secure, AirAssault = byAir } });
+                TestRunner.Assert(Attack(4, byAir: false).Accepted && !war.Offensives[0].IsAirAssault, "by road");
+                WarOrderResult second = Attack(2, byAir: true);
+                TestRunner.Assert(second.Accepted, "a second order is always taken");
+                TestRunner.AssertEqual(total ? 2 : 1, AttacksOf(war, 1), $"attacks at a time, Total War {total}: {second.CausalSentence}");
+                TestRunner.Assert(!total || war.Offensives[1].IsAirAssault, "and by air");
+                TestRunner.AssertEqual(!total, second.CausalSentence.EndsWith(WarAttackText.NoSlot, StringComparison.Ordinal), "the answer says when it has to wait");
+            }
         });
 
         TestRunner.Run("UnifiedLayer_HighCommand_Freeze", () =>
@@ -1099,21 +671,31 @@ internal static class WarSpineTests
                 new[] { new Link(1, 1, 2) },
                 gameTime: 20f);
             var ai = new WarGeneralAi();
-            ai.Tick(model, new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 100f, 0f) }, 1f);
+            Guard(model, 1, town: 1, road: 1);
+            WarGeneral Sent(params int[] towns)
+            {
+                for (int s = 0; s < 10; s++) // posts are looked at every 15 s
+                {
+                    ai.Tick(model, 2f);
+                    foreach (int town in towns)
+                        if (model.CommanderAt(1, town) is { } sent) return sent;
+                }
+                return null;
+            }
 
-            Front f = model.Fronts[0];
-            TestRunner.Assert(!string.IsNullOrEmpty(f.CommanderName), "Front assigned named commander");
-            TestRunner.Assert(f.CommanderTrait != WarCommanderTrait.None, "Front assigned commander trait");
-            TestRunner.Assert(f.HqAlive, "Front HQ starts alive");
-
-            var grp = new BattleGroup(1, 1, "1st Armor", WarGroupTemplate.Armor, frontId: f.Id, targetZoneId: 1, readiness: 0.9f, aliveCount: 8, maxCount: 11);
-            model.UpsertGroup(grp);
-            float grpBefore = grp.Readiness;
-            WarTheaterRules.FreezeFrontHq(model, f.Id, attackerSide: 2);
-            TestRunner.Assert(!f.HqAlive, "HQ kill marks HqAlive false");
-            TestRunner.Assert(WarTheaterRules.IsFrontPlanFrozen(model, f.Id), "HQ kill freezes Front plan for 120s");
-            TestRunner.Assert(grp.Readiness < grpBefore, "HQ kill drops front battle group readiness");
-
+            WarGeneral commander = Sent(1, 2);
+            WarObjective hold = model.FindObjective(1, 1);
+            TestRunner.Assert(commander != null && !string.IsNullOrEmpty(commander.Name) && commander.Trait != WarCommanderTrait.None,
+                "the staff sends a named commander with a trait to a contested town");
+            TestRunner.AssertEqual(WarGeneralStatus.Ready, commander.Status, "out of the reserve he is at his post at once");
+            WarObjective led = model.FindObjective(1, commander.AttachmentTargetId);
+            TestRunner.Assert(!WarTheaterRules.IsFrozen(model, led), "its plan runs");
+            TestRunner.Assert(WarTheaterRules.MarkGeneralKia(model, commander.Id, killerSide: 2), "he is killed");
+            TestRunner.Assert(WarTheaterRules.IsFrozen(model, led), "nobody plans at that town");
+            TestRunner.Assert(!WarTheaterRules.IsFrozen(model, led == hold ? model.FindObjective(1, 2) : hold), "the other town is not concerned");
+            TestRunner.Assert(Sent(led.ZoneId) is { IsInTransit: true }, "his successor has to travel there");
+            model.TickEffects(model.GameTime + WarTheaterRules.HqFreezeSeconds + 1f);
+            TestRunner.Assert(!WarTheaterRules.IsFrozen(model, led), "for two minutes");
         });
 
         TestRunner.Run("UnifiedLayer_Trenches_WorldEvents_Contracts_And_Sync", () =>
@@ -1128,15 +710,15 @@ internal static class WarSpineTests
                 },
                 new[] { new Link(1, 1, 2), new Link(2, 2, 3) },
                 gameTime: 25f);
-            var ai = new WarGeneralAi();
-            ai.Tick(model, Array.Empty<WarUnitInput>(), 1f);
 
-            // Fortress doubles trench dig speed on Hold fronts
+            // A group in its position digs in, twice as fast with the Fortress doctrine.
+            WarTheaterRules.TickTrenches(model, 40f);
+            TestRunner.AssertNear(0f, model.Links[0].EntrenchProgress, 1e-5f, "nobody is there to dig");
+            Guard(model, 1, town: 1, road: 1).IsSettledHold = true;
             WarTheaterRules.SetDoctrine(model, 1, WarDoctrine.Fortress);
-            model.Fronts[0].Posture = WarPosture.Hold;
             WarTheaterRules.TickTrenches(model, 40f);
             TestRunner.Assert(model.Links[0].EntrenchProgress >= WarTheaterRules.TrenchThreshold,
-                "Hold front contested link builds entrenchment past threshold");
+                "the held road is entrenched past the threshold");
             TestRunner.AssertNear(1.35f, model.EvaluateStat(WarEffectTargetKind.Link, 1, "defense", 1f, out _), 1e-3f,
                 "Entrenched link grants 1.35x defense Effect");
 
@@ -1147,7 +729,7 @@ internal static class WarSpineTests
 
             WarTheaterRules.EmitOpsContract(model, 2, 1, "ASAT Battery");
             WarTheaterRules.TickContracts(model);
-            TestRunner.Assert(model.Contracts.Count > 0, "Contracts generated for fronts and enemy OPS");
+            TestRunner.Assert(model.Contracts.Count > 0, "Contracts generated for the war and enemy OPS");
 
             // A kill completes the hunt nearest to it, whichever sector the launcher was firing at.
             WarTheaterRules.EmitOpsContract(model, 2, 2, "Artillery", 21000f, 500f);
@@ -1204,15 +786,15 @@ internal static class WarSpineTests
                 gameTime: 10f);
 
             var ai = new WarGeneralAi();
-            Front f1 = model.Fronts[0].Side == 1 ? model.Fronts[0] : model.Fronts[1];
+            Guard(model, 1, town: 1, road: 1);
 
             WarGeneralAi.EvaluateTargetCombatModifiers(model, 2, out float baseAtk, out float baseDef);
             TestRunner.AssertNear(1f, baseAtk, 1e-4f, "baseline atk modifier is 1.0");
             TestRunner.AssertNear(1f, baseDef, 1e-4f, "baseline def modifier is 1.0");
 
-            var order = new WarOrder { Side = 1, Verb = WarVerbKind.Offensive, FrontId = f1.Id, ZoneId = 2 };
+            var order = new WarOrder { Side = 1, ZoneId = 2, Directive = new WarDirective { Intent = WarIntent.Secure } };
             WarOrderPreview basePrev = WarOrders.PreviewOrder(model, ai, order);
-            TestRunner.Assert(basePrev.Valid, "baseline offensive preview valid");
+            TestRunner.Assert(basePrev.Valid && basePrev.OddsRatio > 0f, "baseline offensive preview valid");
 
             model.AddOrUpdateEffect(new Effect(901, "ops:1:sat:1", WarEffectTargetKind.Zone, 2, "attack_odds", WarEffectOp.Multiply, 1.20f, 120f, "recon_odds"));
             model.AddOrUpdateEffect(new Effect(902, "ops:1:sat:1", WarEffectTargetKind.Zone, 2, "recon", WarEffectOp.Add, 1f, 120f, "recon_pass"));
@@ -1285,7 +867,7 @@ internal static class WarSpineTests
                 },
                 new[] { new Link(1, 2, 3), new Link(2, 1, 2) },
                 gameTime: 10f);
-            model.UpsertOffensive(new Offensive(1, side: 1, frontId: 0, pathZoneIds: new[] { 3 }));
+            model.UpsertOffensive(new Offensive(1, side: 1, pathZoneIds: new[] { 3 }));
             WarTheaterRules.TickContracts(model);
 
             WarContract escort = null;
@@ -1351,7 +933,7 @@ internal static class WarSpineTests
             prod.DamagedFactories = 1;
             model.UpsertGroup(new BattleGroup(1, side: 2, "Guard", WarGroupTemplate.Armor, aliveCount: 5, maxCount: 11));
             int armor = prod.Points[(int)WarProductionCategory.ArmorMech];
-            new WarGeneralAi().Tick(model, Array.Empty<WarUnitInput>(), dtSeconds: 10f);
+            new WarGeneralAi().Tick(model, 10f);
             TestRunner.AssertEqual(armor + 1, prod.Points[(int)WarProductionCategory.ArmorMech], "the armour deficit comes first");
         });
 
@@ -1392,40 +974,35 @@ internal static class WarSpineTests
                 new WarZoneView(4, "Far Field", WarZoneKind.Airbase, 9000f, 0f, 1000f, 2, 2, 0.6f, 0.4f, 0f),
             };
             var links = new[] { new WarLinkView(7, 2, 3, 3000f, 1f, false, true, null) };
-            var fronts = new[]
+            var groups = new[]
             {
-                new WarFrontView(10, 1, 1, WarPosture.Hold, 1, 2, WarAggressiveness.Balanced, "", 1, 1, "Ade", WarCommanderTrait.Engineer),
-                new WarFrontView(11, 1, 1, WarPosture.Advance, 2, 1, WarAggressiveness.Rush, "", 1, 1, "Bo", WarCommanderTrait.Engineer),
-                new WarFrontView(20, 1, 2, WarPosture.Hold, 3, 3, WarAggressiveness.Careful, "", 1, 1, "Cy", WarCommanderTrait.Spearhead),
-            };
-            var regiments = new[]
-            {
-                new WarRegimentView(100, 1, 10, WarRegimentRole.Line, 1f, 2, 0, 0f, 12),
-                new WarRegimentView(101, 1, 11, WarRegimentRole.Strike, 0.5f, 1, 0, 0f, 8),
-                new WarRegimentView(200, 2, 20, WarRegimentRole.Line, 0.4f, 3, 0, 0f, 10),
+                new WarGroupView(100, 1, "A", WarGroupTemplate.Armor, 2, WarGroupMission.Objective, WarGroupStance.Balanced, 1f, 12, 12, 3000f, 0f),
+                new WarGroupView(101, 1, "B", WarGroupTemplate.Armor, 1, WarGroupMission.Reserve, WarGroupStance.Balanced, 0.5f, 8, 12, 0f, 0f),
+                new WarGroupView(102, 1, "C", WarGroupTemplate.Armor, 1, WarGroupMission.Reserve, WarGroupStance.Balanced, 1f, 0, 12, 0f, 0f),
+                new WarGroupView(200, 2, "D", WarGroupTemplate.Armor, 3, WarGroupMission.Objective, WarGroupStance.Balanced, 0.4f, 10, 12, 6000f, 0f),
             };
             var offensives = new[]
             {
-                new WarOffensiveView(1, 1, 11, WarOffensivePhase.Attack, 0.42f, 0f, false, new[] { 2, 3, 4 }),
-                new WarOffensiveView(2, 2, 20, WarOffensivePhase.BuildUp, 0f, 65f, true, new[] { 2 }),
-                new WarOffensiveView(3, 2, 20, WarOffensivePhase.Cooldown, 0f, 0f, false, new[] { 1 }),
+                new WarOffensiveView(1, 1, WarOffensivePhase.Attack, 0.42f, 0f, false, new[] { 2, 3, 4 }),
+                new WarOffensiveView(2, 2, WarOffensivePhase.BuildUp, 0f, 65f, true, new[] { 2 }),
+                new WarOffensiveView(3, 2, WarOffensivePhase.Cooldown, 0f, 0f, false, new[] { 1 }),
             };
             var effects = new[]
             {
-                new WarEffectView(1, "cmd:front:10", WarEffectTargetKind.Front, 10, "trench_speed", WarEffectOp.Multiply, 1.25f, float.PositiveInfinity, "Engineer (+25% Trench)"),
-                new WarEffectView(2, "cmd:front:11", WarEffectTargetKind.Front, 11, "trench_speed", WarEffectOp.Multiply, 1.25f, float.PositiveInfinity, "Engineer (+25% Trench)"),
-                new WarEffectView(3, "cmd:front:20", WarEffectTargetKind.Front, 20, "attack_power", WarEffectOp.Multiply, 1.2f, float.PositiveInfinity, "Spearhead (+20% Atk)"),
+                new WarEffectView(1, "general:101", WarEffectTargetKind.Objective, WarObjectiveKey.Of(1, 2), "trench_speed", WarEffectOp.Multiply, 1.25f, float.PositiveInfinity, "Engineer (+25% Trench)"),
+                new WarEffectView(2, "general:102", WarEffectTargetKind.Objective, WarObjectiveKey.Of(1, 3), "trench_speed", WarEffectOp.Multiply, 1.25f, float.PositiveInfinity, "Engineer (+25% Trench)"),
+                new WarEffectView(3, "general:201", WarEffectTargetKind.Objective, WarObjectiveKey.Of(2, 3), "attack_power", WarEffectOp.Multiply, 1.2f, float.PositiveInfinity, "Spearhead (+20% Atk)"),
                 new WarEffectView(4, "trench:link:7", WarEffectTargetKind.Link, 7, "defense", WarEffectOp.Multiply, 1.3f, float.PositiveInfinity, "Entrenched Hold"),
                 new WarEffectView(5, "ops:1:space", WarEffectTargetKind.Side, 2, "recon", WarEffectOp.Add, 1f, 160f, "Recon Pass"),
                 new WarEffectView(6, "world_event", WarEffectTargetKind.Side, 1, "supply", WarEffectOp.Multiply, 0.7f, 50f, "Expired Shortage"),
             };
-            var snap = new WarSnapshotView(1, 100f, zones, links, null, fronts, regiments, offensives, effects);
+            var snap = new WarSnapshotView(1, 1, 1, 100f, zones, links, null, offensives, effects, groups: groups);
 
             TestRunner.AssertEqual((byte)2, WarIntel.EnemyOf(in snap, 1), "enemy side");
             WarSideTally us = WarIntel.Tally(in snap, 1), them = WarIntel.Tally(in snap, 2);
             TestRunner.AssertEqual(2, us.Zones, "own zones");
             TestRunner.AssertEqual(1, us.Airbases, "own airbases");
-            TestRunner.AssertEqual(20, us.Units, "own units");
+            TestRunner.AssertEqual("2,20", us.Groups + "," + us.Units, "own groups with vehicles, and those");
             TestRunner.AssertEqual(1, us.Offensives, "own live offensives");
             TestRunner.AssertNear(0.75f, us.Readiness01, 0.001f, "own readiness");
             TestRunner.AssertEqual(1, them.Offensives, "cooldown offensive not counted");
@@ -1433,20 +1010,20 @@ internal static class WarSpineTests
             var rows = new List<NationModifier>();
             var terms = new List<NationModifierTerm>();
             WarIntel.CollectNationModifiers(in snap, 1, 1.1f, rows, terms);
-            TestRunner.AssertEqual(2, rows.Count, "morale + one front-line row; the expired event is dropped");
+            TestRunner.AssertEqual(2, rows.Count, "morale + one row for the ground; the expired event is dropped");
             TestRunner.AssertEqual("Morale", rows[0].Source, "morale's contract pay is listed as a modifier");
             TestRunner.AssertEqual("+10% contract pay", terms[rows[0].First].Text, "pay multiplier text");
-            TestRunner.AssertEqual(NationModifierKind.Local, rows[1].Kind, "zone, front and link effects fold into one row, last");
+            TestRunner.AssertEqual(NationModifierKind.Local, rows[1].Kind, "what lies on towns and roads folds into one row, last");
             TestRunner.AssertEqual("3 local effects", terms[rows[1].First].Text, "the contested link counts as ours");
             TestRunner.AssertEqual("Engineer  +25% entrenching  x2\nEntrenched Hold  +30% defense", rows[1].Detail, "copies merge in the detail");
             WarIntel.CollectNationModifiers(in snap, 2, 1f, rows, terms);
-            TestRunner.AssertEqual(2, rows.Count, "enemy: one op + its front-line row");
+            TestRunner.AssertEqual(2, rows.Count, "enemy: one op + its row for the ground");
             TestRunner.AssertEqual("Recon Pass", rows[0].Source, "our op on the enemy side");
             TestRunner.AssertEqual("+1 recon", terms[rows[0].First].Text, "add effect text");
             TestRunner.AssertNear(160f, rows[0].Until, 1e-3f, "a timed source keeps its end time");
             TestRunner.AssertEqual("Spearhead  +20% attack\nEntrenched Hold  +30% defense", rows[1].Detail, "enemy commander trait");
 
-            var strike = new WarSnapshotView(1, 100f, zones, links, null, fronts, regiments, offensives,
+            var strike = new WarSnapshotView(1, 1, 1, 100f, zones, links, null, offensives,
                 new[] { new WarEffectView(9, "world_event", WarEffectTargetKind.Side, 2, "supply", WarEffectOp.Multiply, 0.8f, 200f, "Dock Strike") },
                 activeWorldEvent: new WarWorldEventView("dock_strike", "Dock Strike", "Stevedores walk out.", "", 2, 80f, 200f));
             WarIntel.CollectNationModifiers(in strike, 2, 1f, rows, terms);
@@ -1456,7 +1033,7 @@ internal static class WarSpineTests
             TestRunner.Assert(rows.Count == 1 && terms[rows[0].First].Text == "Other side only", "a live event that misses us still shows");
             TestRunner.AssertNear(200f, rows[0].Until, 1e-3f, "and counts down to its end");
 
-            var neutral = new WarSnapshotView(1, 100f, zones, links, null, fronts, regiments, offensives, new[]
+            var neutral = new WarSnapshotView(1, 1, 1, 100f, zones, links, null, offensives, new[]
             {
                 new WarEffectView(12, "trait:1", WarEffectTargetKind.Side, 1, "supply", WarEffectOp.Multiply, 1f, float.PositiveInfinity, "Neutral trait"),
                 new WarEffectView(13, "doc:1", WarEffectTargetKind.Side, 1, "recon", WarEffectOp.Add, 0f, float.PositiveInfinity, "Neutral doctrine"),
@@ -1475,41 +1052,20 @@ internal static class WarSpineTests
             TestRunner.AssertEqual("42%", offs[1].Progress, "assault progress");
         });
 
-        TestRunner.Run("Wave2A_BrigadeCatalog_Templates_Exclusions_Deficits_And_AutoAdopt", () =>
+        TestRunner.Run("Vehicle families, vehicles no group gets, and what a depleted group asks the factories for", () =>
         {
-            TestRunner.AssertEqual(9, WarBrigadeCatalog.All.Count, "exactly 9 brigade templates");
-            // Verify BDF vs PALA authentic chassis keys and strict exclusions
-            WarBrigadeSlotDef[] bdfArmor = WarBrigadeCatalog.GetSlots(WarBrigadeTemplate.Armored, side: 1);
-            WarBrigadeSlotDef[] palaArmor = WarBrigadeCatalog.GetSlots(WarBrigadeTemplate.Armored, side: 2);
-            TestRunner.AssertEqual("MBT", bdfArmor[0].JsonKey, "BDF armored uses Type-12 MBT");
-            TestRunner.AssertEqual("MBT1", palaArmor[0].JsonKey, "PALA armored uses Spearhead MBT1");
-            TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(1, "AFV8_IFV"), "AFV8 belongs to BDF");
-            TestRunner.Assert(!WarBrigadeCatalog.BelongsToFactionFamily(1, "Linebreaker_IFV"), "Linebreaker excluded from BDF");
-            TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(2, "Truck2-MLRS"), "Truck2-MLRS belongs to PALA");
-            TestRunner.Assert(!WarBrigadeCatalog.BelongsToFactionFamily(2, "HLT-MART"), "HLT-MART excluded from PALA");
-            TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(1, "UGVDozer1") && WarBrigadeCatalog.BelongsToFactionFamily(2, "UGVDozer1"),
+            TestRunner.Assert(WarGroupCatalog.BelongsToFactionFamily(1, "AFV8_IFV"), "AFV8 belongs to BDF");
+            TestRunner.Assert(!WarGroupCatalog.BelongsToFactionFamily(1, "Linebreaker_IFV"), "Linebreaker excluded from BDF");
+            TestRunner.Assert(WarGroupCatalog.BelongsToFactionFamily(2, "Truck2-MLRS"), "Truck2-MLRS belongs to PALA");
+            TestRunner.Assert(!WarGroupCatalog.BelongsToFactionFamily(2, "HLT-MART"), "HLT-MART excluded from PALA");
+            TestRunner.Assert(WarGroupCatalog.BelongsToFactionFamily(1, "UGVDozer1") && WarGroupCatalog.BelongsToFactionFamily(2, "UGVDozer1"),
                 "UGVDozer1 shared across both factions");
 
-            for (int i = 0; i < WarBrigadeCatalog.ExcludedVehicleKeys.Length; i++)
-                TestRunner.Assert(WarBrigadeCatalog.IsExcludedVehicle(WarBrigadeCatalog.ExcludedVehicleKeys[i]),
-                    $"excluded vehicle rejected: {WarBrigadeCatalog.ExcludedVehicleKeys[i]}");
-            TestRunner.Assert(!WarBrigadeCatalog.IsExcludedVehicle("MBT") && !WarBrigadeCatalog.IsExcludedVehicle("HLT-MART"),
+            for (int i = 0; i < WarGroupCatalog.ExcludedVehicleKeys.Length; i++)
+                TestRunner.Assert(WarGroupCatalog.IsExcludedVehicle(WarGroupCatalog.ExcludedVehicleKeys[i]),
+                    $"excluded vehicle rejected: {WarGroupCatalog.ExcludedVehicleKeys[i]}");
+            TestRunner.Assert(!WarGroupCatalog.IsExcludedVehicle("MBT") && !WarGroupCatalog.IsExcludedVehicle("HLT-MART"),
                 "valid mobile vehicles allowed");
-
-            // Template stock status & emergency buy cost
-            var fullStock = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["MBT"] = 2, ["AFV8_IFV"] = 2, ["SPAAG2"] = 1,
-            };
-            WarBrigadeTemplateStatusView readyStatus = WarBrigadeCatalog.ComputeTemplateStatus(WarBrigadeTemplate.Armored, 1, fullStock);
-            TestRunner.Assert(readyStatus.CanDeployFromStock && readyStatus.EmergencyCost == 0f, "full stock allows zero-cost deploy");
-            TestRunner.AssertEqual(5, readyStatus.UnitCount, "Armored brigade has 5 units");
-
-            var partialStock = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["MBT"] = 1, ["AFV8_IFV"] = 2 };
-            WarBrigadeTemplateStatusView partialStatus = WarBrigadeCatalog.ComputeTemplateStatus(WarBrigadeTemplate.Armored, 1, partialStock);
-            TestRunner.Assert(!partialStatus.CanDeployFromStock && partialStatus.EmergencyCost > 0f, "missing units require emergency cost");
-            TestRunner.Assert(partialStatus.MissingSummary.Contains("MBT", StringComparison.Ordinal) &&
-                partialStatus.MissingSummary.Contains("SPAAG2", StringComparison.Ordinal), "MissingSummary lists missing keys");
 
             // Auto-adoption, deficits, and deficit-biased factory picker
             var model = new WarModel();
@@ -1522,14 +1078,14 @@ internal static class WarSpineTests
                 new[] { new Link(1, 1, 2) },
                 gameTime: 10f);
 
-            Brigade adopted = model.AutoAdoptStrayUnits(1, new[] { 501, 502 }, 500f, 0f, 1, WarBrigadeTemplate.Armored);
-            TestRunner.Assert(adopted != null && adopted.IsAutoAdopted && adopted.AliveCount == 2 && adopted.MaxCount == 5,
-                "AutoAdoptStrayUnits creates persistent depleted brigade");
-            TestRunner.Assert(model.AutoAdoptStrayUnits(1, new[] { 501, 502 }, 500f, 0f, 1) == null,
-                "already-owned stray units are not double-adopted");
+            BattleGroup adopted = model.AutoAdoptCluster(1, new[] { 501, 502 }, 500f, 0f, 1, WarGroupTemplate.Armor);
+            TestRunner.Assert(adopted != null && adopted.IsAutoAdopted && adopted.AliveCount == 2 && adopted.MaxCount == WarGroupCatalog.GetGroupTotalUnitCount(WarGroupTemplate.Armor, 1),
+                "vehicles without a group become a depleted one");
+            TestRunner.Assert(model.AutoAdoptCluster(1, new[] { 501, 502 }, 500f, 0f, 1, WarGroupTemplate.Armor) == null,
+                "nobody is adopted twice");
 
-            Dictionary<string, int> deficits = WarBrigadeCatalog.ComputeBrigadeDeficits(model, 1);
-            TestRunner.Assert(deficits.TryGetValue("MBT", out int mbtDef) && mbtDef >= 2, "depleted Armored brigade reports MBT deficit");
+            Dictionary<string, int> deficits = WarGroupCatalog.ComputeGroupDeficits(model, 1);
+            TestRunner.Assert(deficits.TryGetValue("MBT", out int mbtDef) && mbtDef >= 2, "a depleted armor group lacks MBTs");
 
             int cursor = 0;
             var candidates = new[] { "LCV45", "AFV8_APC", "MBT" };
@@ -1537,23 +1093,12 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(2, pick, "deficit-biased picker selects highest-deficit MBT before round-robin");
         });
 
-        TestRunner.Run("Wave2A_BrigadeOrders_DrawnFronts_ExecutePlan_And_SeatLock", () =>
+        TestRunner.Run("A locked seat, and what only its holder may do", () =>
         {
-            var model = new WarModel();
-            model.SetGraph(
-                new[]
-                {
-                    new Zone(1, "B-HQ", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f),
-                    new Zone(2, "B-City", WarZoneKind.Town, 3000f, 0f, owner: 1, strength: 0.7f),
-                    new Zone(3, "P-City", WarZoneKind.Town, 7000f, 0f, owner: 2, strength: 0.4f),
-                },
-                new[] { new Link(1, 1, 2), new Link(2, 2, 3) },
-                gameTime: 10f);
-
+            WarModel model = OneRoad(townStrength: 0.4f);
             var ai = new WarGeneralAi { BuildUpDurationS = 10f };
             var cmd = new WarCommandController();
 
-            // Seat locking: non-host cannot lock; host locks -> blocks non-host TakeSeat
             TestRunner.Assert(!cmd.SetSeatLocked(1, 200UL, isHost: false, locked: true).Accepted, "non-host cannot lock seat");
             TestRunner.Assert(cmd.SetSeatLocked(1, 100UL, isHost: true, locked: true).Accepted, "host locks seat");
             WarSeatView lockedNonHostView = cmd.GetSeatView(1, localPlayerId: 200UL, isHost: false);
@@ -1561,54 +1106,19 @@ internal static class WarSpineTests
             TestRunner.Assert(!cmd.TakeSeat(1, 200UL, "Client", ai, isHost: false).Accepted, "non-host TakeSeat blocked while locked");
             TestRunner.Assert(cmd.TakeSeat(1, 100UL, "Host", ai, isHost: true).Accepted, "host can take locked seat");
 
-            // Seat authority enforced on Doctrine, DeployBrigade, DrawFrontLine, FortifyZone
-            TestRunner.Assert(!cmd.SetDoctrine(model, 1, 200UL, isSingleplayer: false, WarDoctrine.TotalWar).Accepted, "non-holder SetDoctrine rejected");
-            TestRunner.Assert(cmd.SetDoctrine(model, 1, 100UL, isSingleplayer: false, WarDoctrine.TotalWar).Accepted, "seat holder SetDoctrine accepted");
-
-            // Draw front line & fallback line, verify preservation across RebuildFronts & DeleteFrontLine guard
-            var pts = new[] { new WarPoint(2500f, -1500f), new WarPoint(2800f, 0f), new WarPoint(2500f, 1500f) };
-            TestRunner.Assert(!cmd.DrawFrontLine(model, 1, 100UL, false, 0, false, new[] { new WarPoint(0f, 0f) }).Accepted, "<2 points rejected");
-            TestRunner.Assert(cmd.DrawFrontLine(model, 1, 100UL, false, 0, isFallback: true, pts).Accepted, "fallback line drawn");
-            Front drawnFront = null;
-            Front autoFront = null;
-            for (int i = 0; i < model.Fronts.Count; i++)
+            foreach (ulong player in new[] { 200UL, 100UL })
             {
-                Front f = model.Fronts[i];
-                if (f.Side != 1) continue;
-                if (f.IsPlayerDrawn) drawnFront = f;
-                else autoFront = f;
+                bool holder = player == 100UL;
+                TestRunner.AssertEqual(holder, cmd.SetDoctrine(model, 1, player, false, WarDoctrine.TotalWar).Accepted, "doctrine");
+                TestRunner.AssertEqual(holder, cmd.DeployGroup(model, 1, player, false, WarGroupTemplate.Mechanized, 1, 1, false).Accepted, "a new group");
+                TestRunner.AssertEqual(holder ? 1 : 0, model.Groups.Count, "groups");
+                TestRunner.AssertEqual(holder, cmd.FortifyZone(model, 1, player, false, 1).Accepted, "fortify");
+                TestRunner.AssertEqual(holder, cmd.ExecuteOrder(model, ai, player, false,
+                    new WarOrder { Side = 1, ZoneId = 1, Directive = new WarDirective { Intent = WarIntent.Hold } }).Accepted, "an order about a town");
             }
-            TestRunner.Assert(drawnFront != null && drawnFront.IsFallbackLine && drawnFront.ControlPoints.Length == 3, "drawn fallback front stored with control points");
-            model.RebuildFronts(preserveExistingFrontMeta: true);
-            TestRunner.Assert(WarOrders.FindSideFront(model, 1, drawnFront.Id) != null, "player-drawn front survives RebuildFronts");
-            autoFront = WarOrders.FindSideFront(model, 1, autoFront.Id);
-            TestRunner.Assert(autoFront != null, "auto border front survives RebuildFronts");
-            TestRunner.Assert(!cmd.DeleteFrontLine(model, 1, 100UL, false, autoFront.Id, ai).Accepted, "cannot delete automatic border front");
-
-            // A front whose plan does not run launches no offensive.
-            autoFront.ExecutePlan = false;
-            ai.Tick(model, new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 3000f, 0f) }, dtSeconds: 2f);
-            int side1OffsPaused = 0;
-            for (int i = 0; i < model.Offensives.Count; i++) if (model.Offensives[i].Side == 1) side1OffsPaused++;
-            TestRunner.AssertEqual(0, side1OffsPaused, "paused front (ExecutePlan=false) launches zero offensives");
-
-            // DeployBrigade, CommandBrigade (MicroOverride), RejoinFront, FortifyZone, DeleteFrontLine
-            TestRunner.Assert(cmd.DeployBrigade(model, 1, 100UL, false, WarBrigadeTemplate.Mech, spawnZoneId: 2, assignFrontId: autoFront.Id, allowEmergencyBuy: false).Accepted,
-                "DeployBrigade accepted");
-            TestRunner.AssertEqual(1, model.Brigades.Count, "brigade created");
-            Brigade brig = model.Brigades[0];
-            TestRunner.Assert(cmd.CommandBrigade(model, 1, 100UL, false, brig.Id, WarBrigadeMission.MicroOverride, 0, WarBrigadeStance.Aggressive, 5500f, 400f, 999).Accepted,
-                "CommandBrigade MicroOverride accepted");
-            TestRunner.Assert(brig.HasMicroOrder && brig.Mission == WarBrigadeMission.MicroOverride && brig.Stance == WarBrigadeStance.Aggressive && brig.FocusUnitId == 999,
-                "micro override coordinates, stance, and focus stored");
-            TestRunner.Assert(cmd.RejoinFront(model, 1, 100UL, false, brig.Id).Accepted, "RejoinFront accepted");
-            TestRunner.Assert(!brig.HasMicroOrder && brig.Mission == WarBrigadeMission.Frontline && brig.FrontId == autoFront.Id,
-                "RejoinFront clears micro override and restores Frontline");
-
-            TestRunner.Assert(cmd.FortifyZone(model, 1, 100UL, false, 2).Accepted, "FortifyZone accepted on owned zone");
-            TestRunner.Assert(model.EvaluateStat(WarEffectTargetKind.Zone, 2, "defense", 1f, out _) > 1.15f, "FortifyZone adds defense bonus");
-            TestRunner.Assert(cmd.DeleteFrontLine(model, 1, 100UL, false, drawnFront.Id, ai).Accepted, "DeleteFrontLine removes player-drawn front");
-            TestRunner.Assert(WarOrders.FindSideFront(model, 1, drawnFront.Id) == null, "deleted player front gone");
+            TestRunner.AssertEqual("1,Objective", model.Groups[0].TargetZoneId + "," + model.Groups[0].Mission, "the group has its town");
+            TestRunner.Assert(!cmd.CommandGroup(model, 1, 200UL, false, model.Groups[0].Id, WarGroupMission.Reserve, 0, null).Accepted, "nobody else moves it");
+            TestRunner.Assert(model.EvaluateStat(WarEffectTargetKind.Zone, 1, "defense", 1f, out _) > 1.15f, "FortifyZone adds defense bonus");
         });
 
         TestRunner.Run("Wave2A_FixedGenerals_TransitPause_ArrivalBonus_And_PermanentKia", () =>
@@ -1695,22 +1205,21 @@ internal static class WarSpineTests
             // Side 1 is player-seated; Side 2 is unseated (full AI theater control)
             TestRunner.Assert(cmd.TakeSeat(1, 100UL, "Commander", ai, isHost: true).Accepted, "side 1 seated");
             var side1PtsBefore = (int[])model.GetOrCreateSideState(1).Production.Points.Clone();
-            TestRunner.Assert(cmd.DeployBrigade(model, 1, 100UL, false, WarBrigadeTemplate.Armored, 2, 0, false).Accepted, "deploy side 1 brigade");
-            Brigade microBrig = model.Brigades[0];
-            TestRunner.Assert(cmd.CommandBrigade(model, 1, 100UL, false, microBrig.Id, WarBrigadeMission.MicroOverride, 0, WarBrigadeStance.HoldFire, 4500f, 200f, 0).Accepted,
-                "set MicroOverride");
+            TestRunner.Assert(cmd.DeployGroup(model, 1, 100UL, false, WarGroupTemplate.Armor, 2, 0, false).Accepted, "deploy a side 1 group");
+            BattleGroup posted = model.Groups[0];
+            TestRunner.Assert(cmd.CommandGroup(model, 1, 100UL, false, posted.Id, WarGroupMission.Garrison, 2, WarGroupStance.HoldFire).Accepted, "post it");
 
             // Advance 10s so unseated Side 2 AI assigns generals, selects doctrine, and adjusts focus/production
-            ai.Tick(model, Array.Empty<WarUnitInput>(), dtSeconds: 10f);
+            ai.Tick(model, 10f);
 
-            // Seated Side 1: zero AI tampering with sliders, focus, doctrine, or MicroOverride brigade
+            // Seated Side 1: zero AI tampering with sliders, focus, doctrine, or the player's group
             WarSideState s1 = model.GetOrCreateSideState(1);
             for (int c = 0; c < WarCategoryProduction.CategoryCount; c++)
                 TestRunner.AssertEqual(side1PtsBefore[c], s1.Production.Points[c], $"seated AI did not touch slider [{c}]");
             TestRunner.AssertEqual(0, s1.Focus.ActiveFocusId, "seated AI did not pick focus");
             TestRunner.AssertEqual(WarDoctrine.None, s1.Doctrine, "seated AI did not pick doctrine");
-            TestRunner.Assert(microBrig.HasMicroOrder && microBrig.Mission == WarBrigadeMission.MicroOverride,
-                "seated AI never overwrites MicroOverride brigade");
+            TestRunner.Assert(posted.Mission == WarGroupMission.Garrison && posted.TargetZoneId == 2 && posted.Stance == WarGroupStance.HoldFire,
+                "seated AI leaves a group alone that the player has posted");
 
             // Unseated Side 2: AI selected doctrine & focus and dispatched officers
             WarSideState s2 = model.GetOrCreateSideState(2);
@@ -1752,7 +1261,7 @@ internal static class WarSpineTests
             var client = new WarModel { LocalViewerSide = 1 };
             client.ApplySnapshot(side1Snap);
 
-            TestRunner.AssertEqual(1, client.Brigades.Count, "v8 snapshot syncs brigades");
+            TestRunner.AssertEqual(1, client.Groups.Count, "v8 snapshot syncs groups");
             TestRunner.AssertEqual(14, client.Generals.Count, "v8 snapshot syncs all fixed generals");
             TestRunner.AssertEqual(1, client.ReconZones.Count, "FOW filter strips enemy side recon zones");
             TestRunner.AssertEqual(4, client.AssetsIntel.ActiveTrenchLines, "v8 snapshot syncs AssetsIntel");
@@ -1763,21 +1272,21 @@ internal static class WarSpineTests
                 if (client.Generals[i].Side == 2)
                     TestRunner.Assert(client.Generals[i].X == 0f && client.Generals[i].Z == 0f, "unspotted enemy general coordinates redacted on wire");
 
-            // ApplyDelta with BrigadeDelta + GeneralDelta
+            // ApplyDelta with GroupDelta + GeneralDelta
             int g101 = WarGeneralCatalog.MakeGeneralId(1, 1);
             var delta = new WarModelDelta
             {
                 BaseRevision = client.Revision,
                 NewRevision = client.Revision + 1,
                 GameTime = client.GameTime + 1.5f,
-                BrigadeDeltas = new[] { new WarBrigadeDelta { BrigadeId = microBrig.Id, X = 4200f, Z = 150f, Readiness = 0.77f, AliveCount = 4, EtaSeconds = 22f } },
+                GroupDeltas = new[] { new WarGroupDelta { GroupId = posted.Id, X = 4200f, Z = 150f, Readiness = 0.77f, AliveCount = 4 } },
                 GeneralDeltas = new[] { new WarGeneralDelta { GeneralId = g101, Status = WarGeneralStatus.InTransitRoad, X = 1200f, Z = 50f, TransitEtaS = 14f, SpottedByMask = 0 } },
                 AssetsIntelChanged = true,
                 AssetsIntel = new WarAssetsIntelSnapshot { NavalPatrols = 3, NavalScreens = 2, FriendlyAirSorties = 8, EnemyAirSpotted = 4, ActiveTrenchLines = 5, ActiveUrbanSieges = 2 },
             };
             TestRunner.Assert(client.ApplyDelta(delta), "v8 delta applies cleanly");
-            Brigade syncedBrig = client.FindBrigade(microBrig.Id);
-            TestRunner.Assert(syncedBrig != null && MathF.Abs(syncedBrig.X - 4200f) < 1e-2f && syncedBrig.AliveCount == 4, "BrigadeDelta updates position and alive count");
+            BattleGroup synced = client.FindGroup(posted.Id);
+            TestRunner.Assert(synced != null && MathF.Abs(synced.X - 4200f) < 1e-2f && synced.AliveCount == 4, "GroupDelta updates position and alive count");
             WarGeneral syncedGen = client.FindGeneral(g101);
             TestRunner.Assert(syncedGen != null && syncedGen.Status == WarGeneralStatus.InTransitRoad && MathF.Abs(syncedGen.X - 1200f) < 1e-2f, "GeneralDelta updates transit state and position");
             TestRunner.AssertEqual(2, client.AssetsIntel.ActiveUrbanSieges, "delta updates AssetsIntel");
@@ -1909,5 +1418,37 @@ internal static class WarSpineTests
         });
 
         TestRunner.EndSuite();
+    }
+
+    /// <summary>Our airbase at one end of a road, a town of side 2 at the other.</summary>
+    private static WarModel OneRoad(float townStrength)
+    {
+        var model = new WarModel();
+        model.SetGraph(
+            new[]
+            {
+                new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.9f),
+                new Zone(2, "Bravo", WarZoneKind.Town, 6000f, 0f, owner: 2, strength: townStrength),
+            },
+            new[] { new Link(1, 1, 2) },
+            gameTime: 10f);
+        return model;
+    }
+
+    /// <summary>A group of the staff at full strength, on its road in front of a town of side 1.</summary>
+    private static BattleGroup Guard(WarModel model, int id, int town, int road, float x = 0f, float z = 0f)
+    {
+        var guard = new BattleGroup(id, 1, "Guard", WarGroupTemplate.Armor, aliveCount: 11, maxCount: 11, x: x, z: z, isAutoAdopted: true) { Power = 10f };
+        model.UpsertGroup(guard);
+        model.Assign(guard, WarGroupMission.Objective, town, road);
+        return guard;
+    }
+
+    private static int AttacksOf(WarModel model, byte side)
+    {
+        int count = 0;
+        for (int i = 0; i < model.Offensives.Count; i++)
+            if (model.Offensives[i].Side == side) count++;
+        return count;
     }
 }

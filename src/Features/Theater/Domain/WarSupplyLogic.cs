@@ -29,7 +29,6 @@ internal static class WarSupplyLogic
         CollectOwnedSides(model, sides);
 
         bool anyDirty = false;
-        bool strengthChanged = false;
         Dictionary<int, float> zoneSupply = tZoneSupply ??= new Dictionary<int, float>(32);
         zoneSupply.Clear();
         for (int i = 0; i < model.Zones.Count; i++)
@@ -46,52 +45,34 @@ internal static class WarSupplyLogic
             if (z.Owner != 0 && nextSupply <= CutOffSupplyThreshold && dt > 0f && z.Strength > MinCutOffStrength)
                 nextStrength = MathF.Max(MinCutOffStrength, z.Strength - CutOffStrengthDrainPerSec * dt);
 
-            bool supplyDelta = MathF.Abs(z.Supply - nextSupply) > WarRules.StrengthChangeEpsilon;
-            bool strDelta = MathF.Abs(z.Strength - nextStrength) > WarRules.StrengthChangeEpsilon;
-            if (supplyDelta || strDelta)
+            if (MathF.Abs(z.Supply - nextSupply) > WarRules.StrengthChangeEpsilon ||
+                MathF.Abs(z.Strength - nextStrength) > WarRules.StrengthChangeEpsilon)
             {
                 z.Supply = nextSupply;
                 z.Strength = nextStrength;
                 anyDirty = true;
-                if (strDelta) strengthChanged = true;
             }
         }
 
-        if (strengthChanged)
-            model.MarkZoneMetricsChanged();
-        else if (anyDirty)
+        if (anyDirty)
             model.MarkCountersDirty();
 
         for (int s = 0; s < sides.Count; s++)
             UpdateSidePool(model, sides[s], dt);
     }
 
-    public static float GetOffensiveSupplyFactor(WarModel model, Offensive off, Front front)
+    /// <summary>What reaches the troops in front of a town over the best of the side's roads to it; 1 when none leads there.</summary>
+    public static float GetAttackSupply(WarModel model, byte side, int targetZoneId)
     {
-        if (model == null || off == null) return 1f;
-        float hqSupply = 1f;
-        if (front != null && model.TryGetZone(front.HqZoneId, out Zone hq))
-            hqSupply = hq.Supply;
-
-        float minAttackLinkFlow = 1f;
-        bool foundAttackLink = false;
-        int targetId = WarGeneralAi.GetCurrentTargetZoneId(model, off);
-        if (front != null && targetId != 0)
+        if (!model.TryGetZone(targetZoneId, out Zone target)) return 1f;
+        float best = -1f;
+        for (int i = 0; i < target.LinkIds.Length; i++)
         {
-            for (int i = 0; i < front.LinkIds.Length; i++)
-            {
-                if (!model.TryGetLink(front.LinkIds[i], out Link l)) continue;
-                if (l.ZoneA != targetId && l.ZoneB != targetId) continue;
-                float eff = EffectiveLinkFlow(model, l);
-                if (!foundAttackLink || eff < minAttackLinkFlow)
-                {
-                    minAttackLinkFlow = eff;
-                    foundAttackLink = true;
-                }
-            }
+            if (!model.TryGetLink(target.LinkIds[i], out Link road) ||
+                !model.TryGetZone(road.ZoneA == targetZoneId ? road.ZoneB : road.ZoneA, out Zone from) || from.Owner != side) continue;
+            best = MathF.Max(best, MathF.Min(from.Supply, EffectiveLinkFlow(model, road)));
         }
-
-        return foundAttackLink ? MathF.Min(hqSupply, minAttackLinkFlow) : hqSupply;
+        return best < 0f ? 1f : best;
     }
 
     public static bool CanAfford(WarModel model, byte side, float cost)

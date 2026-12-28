@@ -198,8 +198,9 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
     protected virtual float VectorGlow => 0f;
     protected virtual float VectorGlowAlpha => 0.3f;
     protected virtual bool Interactive => false;
-    protected virtual bool FirstSibling => false;
     protected virtual bool LastSibling => true;
+    /// <summary>How many layers may lie under it on the flat map, for one that is not the last: the threat map is 0, the war 1.</summary>
+    protected virtual int FlatMapPlace => int.MaxValue;
     protected virtual bool AllowInReliefProjection => false;
     protected virtual float ZoomDebounceSeconds => 0.05f;
     protected virtual float AnimatedRedrawIntervalSeconds => 0.08f;
@@ -292,8 +293,8 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
             lastHostsRev = vp.HostsRevision;
             lastOnMapImage = onMapImage;
         }
-        if (FirstSibling) AvBind.SiblingFirst(mapRoot);
-        else if (LastSibling) AvBind.SiblingLast(mapRoot);
+        if (LastSibling) AvBind.SiblingLast(mapRoot);
+        else if (onMapImage) AvBind.SiblingAtMost(mapRoot, FlatMapPlace);
 
         float factor = vp.DisplayFactor;
         float scale = Mathf.Abs(mapRoot.lossyScale.x);
@@ -433,6 +434,8 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
             vectorCapacity: VectorCapacity,
             glow: VectorGlow,
             glowAlpha: VectorGlowAlpha);
+        // Points are measured from the middle of the root. On the relief the root fills the panel, so its corner is not the middle.
+        if (host?.Vector != null) host.Vector.rectTransform.pivot = new Vector2(0.5f, 0.5f);
         return host != null;
     }
 

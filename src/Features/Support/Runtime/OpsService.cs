@@ -1104,7 +1104,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     /// <summary>The AI planner takes only its best mission: a refused one must step aside, or it is picked every time.</summary>
     private static void RestRefusedSite(OpsSiteRecord site, float gameTime) => site.CooldownUntilGameTime = gameTime + AiRefusedRestS;
 
-    private void OnAiOpsPlanner(byte side, int frontId, int targetZoneId)
+    private void OnAiOpsPlanner(byte side, int targetZoneId)
     {
         if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available || side == 0) return;
         ServerBase fob = FindBase(side, PlayerIdentity.None);
@@ -1113,7 +1113,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         WarSnapshotView snap = WarState.Snapshot;
         SyncOrbitalSites(WarState.GameTime);
         if (!OpsPlanner.TryPlanForOffensive(
-            SitesOf(side, fob.Id), snap, side, frontId, targetZoneId, balance, WarState.GameTime,
+            SitesOf(side, fob.Id), snap, side, targetZoneId, balance, WarState.GameTime,
             out WarOpsActionId actionId, out int resolvedZoneId, out float tx, out float tz,
             costFactor: WarState.GetOpsCostFactor(side), familyCostFactor: null, enemySites: domainSites))
             return;
@@ -1986,8 +1986,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
         CallOpsAction(side, actionId, zoneId, linkId, unitId, x, z);
 
-    void IWarOpsPort.PlanAiOps(byte side, int frontId, int targetZoneId) =>
-        OnAiOpsPlanner(side, frontId, targetZoneId);
+    void IWarOpsPort.PlanAiOps(byte side, int targetZoneId) => OnAiOpsPlanner(side, targetZoneId);
 
     bool IWarOpsPort.TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
     {

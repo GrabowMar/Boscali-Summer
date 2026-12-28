@@ -57,7 +57,6 @@ internal sealed partial class SettingsMfdPanel
         ("NIGHT", AvIcon.EyeOff),
         ("CAMERAS", AvIcon.Camera),
         ("OTHER MODS", AvIcon.Link),
-        ("MAP GRID", AvIcon.Map2),
         ("RENDERING", AvIcon.Activity),
         ("WORLD", AvIcon.World),
     };
