@@ -55,7 +55,7 @@ internal sealed class AirSituation
 
 /// <summary>
 /// Picks a side's next sortie: whatever its army and its airspace need most just then. Fighters go up against a raid,
-/// air defences are opened before strikers are sent past them, attacks and threatened towns come before quiet fronts,
+/// air defences are opened before strikers are sent past them, attacks and threatened towns come before quiet ones,
 /// and nobody is sent where others already are or where the last ones did not come back.
 /// </summary>
 internal static class AirCommander
@@ -67,7 +67,7 @@ internal static class AirCommander
     private struct Place
     {
         public Zone Zone;
-        public int FrontId, High, Low, Fighters;
+        public int High, Low, Fighters;
         public float Weight, Enemy, Losses, Trip;
         public bool Own, Sead, Cap, Strikers;
     }
@@ -111,7 +111,7 @@ internal static class AirCommander
         WarFormationSize size = kind == WarAirPackageKind.CapSweep && at.Zone == raided && raid > (int)usual ? WarFormationSize.Package6
             : kind == WarAirPackageKind.Sead && at.High < 2 ? WarFormationSize.Pair2 : usual;
         size = WarAirDoctrine.ClampSizeToHeadroom(size, Math.Min(headroom, WarAirDoctrine.IsRotaryKind(kind) ? s.ReadyRotary : s.ReadyFixed));
-        return new WarAutoSortiePlan(true, kind, size, at.FrontId, at.Zone.Id, at.Zone.X, at.Zone.Z);
+        return new WarAutoSortiePlan(true, kind, size, at.Zone.Id, at.Zone.X, at.Zone.Z);
     }
 
     private static float Need(WarAirPackageKind kind, in Place p, int raid)
@@ -195,19 +195,17 @@ internal static class AirCommander
             Offensive off = model.Offensives[i];
             if (off.Side != side || off.Phase > WarOffensivePhase.Attack ||
                 !model.TryGetZone(WarGeneralAi.GetCurrentTargetZoneId(model, off), out Zone goal) || goal.Owner == side) continue;
-            Add(places, goal, off.FrontId, off.Phase == WarOffensivePhase.Attack ? 1.25f : 0.9f);
+            Add(places, goal, off.Phase == WarOffensivePhase.Attack ? 1.25f : 0.9f);
         }
         for (int i = 0; i < model.Zones.Count; i++)
         {
             Zone z = model.Zones[i];
             if (z.Owner != side) continue;
-            bool falling = z.CandidateOwner != 0 && z.CandidateOwner != side && z.CaptureHoldSeconds > 0f;
-            if (falling || Power(s, z) > SomeEnemy) Add(places, z, 0, falling ? 1.35f : 1.1f);
+            if (z.IsBeingTaken || Power(s, z) > SomeEnemy) Add(places, z, z.IsBeingTaken ? 1.35f : 1.1f);
         }
-        Front main = MainFront(model, side);
-        Zone enemy = EnemyZone(model, side, main);
-        if (enemy != null) Add(places, enemy, main != null ? main.Id : 0, 0.8f);
-        if (raided != null) Add(places, raided, 0, 0f);
+        Zone next = NextTown(model, side);
+        if (next != null) Add(places, next, 0.8f);
+        if (raided != null) Add(places, raided, 0f);
 
         for (int i = 0; i < places.Count; i++)
         {
@@ -237,18 +235,17 @@ internal static class AirCommander
         return places;
     }
 
-    private static void Add(List<Place> places, Zone zone, int frontId, float weight)
+    private static void Add(List<Place> places, Zone zone, float weight)
     {
         for (int i = 0; i < places.Count; i++)
         {
             if (places[i].Zone != zone) continue;
             Place p = places[i];
             p.Weight = Math.Max(p.Weight, weight);
-            if (p.FrontId == 0) p.FrontId = frontId;
             places[i] = p;
             return;
         }
-        places.Add(new Place { Zone = zone, FrontId = frontId, Weight = weight });
+        places.Add(new Place { Zone = zone, Weight = weight });
     }
 
     private static float Power(AirSituation s, Zone z)
@@ -280,59 +277,21 @@ internal static class AirCommander
         return ((h ^ (h >> 15)) & 1023u) / 1023f;
     }
 
-    private static Front MainFront(WarModel model, byte side)
+    /// <summary>The town the side means to take next: one it was ordered to, else the weakest its roads lead to, else the weakest of all.</summary>
+    private static Zone NextTown(WarModel model, byte side)
     {
-        Front best = null;
-        int bestScore = int.MinValue;
-        for (int i = 0; i < model.Fronts.Count; i++)
-        {
-            Front f = model.Fronts[i];
-            if (f.Side != side || f.IsFallbackLine) continue;
-            int score = 0;
-            if (f.Directive.Priority == WarPriority.Main) score += 100;
-            if (f.Posture == WarPosture.Breakthrough) score += 60;
-            else if (f.Posture == WarPosture.Advance) score += 35;
-            else if (f.Posture == WarPosture.Hold) score += 10;
-            score += f.LinkIds.Length * 5;
-            if (score > bestScore)
-            {
-                bestScore = score;
-                best = f;
-            }
-        }
-        return best;
-    }
-
-    private static Zone EnemyZone(WarModel model, byte side, Front preferredFront)
-    {
-        if (preferredFront != null)
-        {
-            if (preferredFront.Directive.ObjectiveId > 0 &&
-                model.TryGetZone(preferredFront.Directive.ObjectiveId, out Zone objZone) &&
-                objZone.Owner != side)
-            {
-                return objZone;
-            }
-
-            for (int i = 0; i < preferredFront.LinkIds.Length; i++)
-            {
-                if (!model.TryGetLink(preferredFront.LinkIds[i], out Link link)) continue;
-                if (model.TryGetZone(link.ZoneA, out Zone za) && za.Owner != side) return za;
-                if (model.TryGetZone(link.ZoneB, out Zone zb) && zb.Owner != side) return zb;
-            }
-        }
-
         Zone best = null;
-        float bestStr = float.MaxValue;
+        float bestScore = float.MinValue;
         for (int i = 0; i < model.Zones.Count; i++)
         {
             Zone z = model.Zones[i];
             if (z.Owner == side) continue;
-            if (z.Strength < bestStr)
-            {
-                bestStr = z.Strength;
-                best = z;
-            }
+            float score = -z.Strength;
+            if (model.FindObjective(side, z.Id) is { Task: WarObjectiveTask.Seize } goal && goal.Directive.AllowsOffensive)
+                score += goal.Directive.Priority == WarPriority.Main ? 6f : goal.Directive.Intent == WarIntent.Secure ? 4f : 2f;
+            if (score <= bestScore) continue;
+            bestScore = score;
+            best = z;
         }
         return best;
     }

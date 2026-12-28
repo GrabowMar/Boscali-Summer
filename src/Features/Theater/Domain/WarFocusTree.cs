@@ -80,12 +80,12 @@ internal static class WarFocusTree
         N(15, Air, 5, 90, "Air Mastery", "Fighters, tiltwings and orbital assets coordinate air operations.", (LightAir, .20f), (HeavyAir, .20f), (Attack, .15f), (Morale, 10f)),
 
         N(16, Ground, 0, 45, "Logistics Corps", "Convoy escorts on the coast roads and forward ammunition dumps.", (Supply, .12f), (Replacements, .10f)),
-        N(17, Ground, 1, 55, "Sapper Brigades", "Earthmovers and bunker kits for every frontline regiment.", (Entrench, .25f), (Defense, .10f)),
+        N(17, Ground, 1, 55, "Sapper Brigades", "Earthmovers and bunker kits for every group that holds ground.", (Entrench, .25f), (Defense, .10f)),
         N(18, Ground, 2, 65, "Mechanized Corps", "Fast tank and IFV spearheads exploit coastal breakthroughs.", (Armor, .20f), (Attack, .15f), (Readiness, .10f)),
         N(19, Ground, 2, 65, "SAM Bastions", "Ports and ridges are fortified with radar-guided SAM sites.", (Sam, .25f), (Defense, .25f), (Entrench, .30f)),
         N(20, Ground, 3, 70, "Linebreakers", "Assault staffs run several offensives at once.", (Armor, .15f), (Attack, .10f), (Offensives, 1f)),
         N(21, Ground, 3, 70, "Air-Defense Grid", "SPAAGs, medium SAMs and convoy radar pickets on one net.", (Sam, .20f), (Defense, .20f), (Supply, .15f)),
-        N(22, Ground, 4, 90, "Combined Arms", "Air and ground battle management across every regiment.", (Attack, .15f), (Defense, .15f), (Readiness, .15f)),
+        N(22, Ground, 4, 90, "Combined Arms", "Air and ground battle management across every battle group.", (Attack, .15f), (Defense, .15f), (Readiness, .15f)),
     };
 
     private static readonly WarFocusNodeDef[] PalaNodes =
@@ -109,7 +109,7 @@ internal static class WarFocusTree
 
         N(16, Ground, 0, 45, "Rail & Convoy Net", "Hardened inland supply corridors and depot resupply.", (Supply, .18f), (Replacements, .10f)),
         N(17, Ground, 1, 55, "Massed Armor", "Tank and mechanized battalions merge into breakthrough corps.", (Armor, .15f), (Attack, .10f)),
-        N(18, Ground, 2, 65, "Shock Army", "Multi-axis armored thrusts on every contested front.", (Attack, .22f), (Offensives, 1f)),
+        N(18, Ground, 2, 65, "Shock Army", "Multi-axis armored thrusts at several towns at once.", (Attack, .22f), (Offensives, 1f)),
         N(19, Ground, 2, 65, "Firestorm Wall", "Long-range SAMs and dug-in artillery defend every sector.", (Sam, .25f), (Defense, .25f), (Entrench, .35f)),
         N(20, Ground, 3, 70, "Tank Armies", "Tank and heavy IFV surges sustain the offensive.", (Armor, .20f), (Readiness, .15f)),
         N(21, Ground, 3, 70, "SAM Umbrella", "Mass-built long-range radar SAMs and mobile flak screens.", (Sam, .25f), (Defense, .20f)),

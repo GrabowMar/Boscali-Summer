@@ -108,9 +108,9 @@ internal sealed class TheaterOpsSettings
         Enabled = s.Switch("Enabled", true,
             "Run the naval front: AI fleets patrol the sea lanes, screen the coast and support the fight ashore. Needs the NAVAL FRONT mission switch.");
         FrontlineTacticsEnabled = s.HostToggle(1, "FrontlineTacticsEnabled", true,
-            "Let the staff steer AI ground vehicles: group them, stage them behind the line and advance them on the pilot's operation. When off, they keep the game's own orders. Vanilla supply and player orders remain authoritative.",
-            MfdStrings.Settings.FrontlineTactics,
-            MfdStrings.Options.TheaterFrontlineTacticsEnabledTip,
+            "Let the staff steer AI ground vehicles: group them, stand them in front of the towns they hold and form them up for an attack. When off, they keep the game's own orders. Vanilla supply and player orders remain authoritative.",
+            MfdStrings.Settings.GroundTactics,
+            "AI ground groups follow the staff's plan: they stand in front of a town they hold, or form up and attack one. When off, vehicles keep the game's own orders and the staff still plans.",
             unavailable: () => rtsOwnsOrders() ? "GROUND CONTROL RTS OWNS GROUND ORDERS" :
                 MissionProfile.AllowsModule("living-war") ? null : "LIVING WAR IS OFF IN THIS MISSION",
             tableSection: "THEATER OPS");

@@ -173,11 +173,9 @@ internal static class WarReconIntel
         WarGroupSnapshot[] filteredGroups = FilterGroups(src.Groups, viewerSide, viewerBit);
         WarAirPackageSnapshot[] filteredAir = FilterAirPackages(src.AirPackages, viewerSide, viewerBit);
         WarAirDoctrineSnapshot[] filteredAirDoctrines = FilterAirDoctrines(src.AirDoctrines, viewerSide);
-        WarFrontSnapshot[] filteredFronts = FilterFronts(src.Fronts, viewerSide);
+        WarObjectiveSnapshot[] filteredObjectives = FilterObjectives(src.Objectives, viewerSide);
         WarOffensiveSnapshot[] filteredOffs = FilterOffensives(src.Offensives, viewerSide);
         WarContractSnapshot[] filteredContracts = FilterContracts(src.Contracts, viewerSide);
-        WarBrigadeSnapshot[] filteredBrigades = FilterBrigades(src.Brigades, viewerSide);
-        WarRegimentSnapshot[] filteredRegiments = FilterRegiments(src.Regiments, viewerSide);
         WarAssetsIntelSnapshot assets = viewerSide == 0
             ? default
             : (perViewerAssetsIntel ?? src.AssetsIntel);
@@ -191,9 +189,7 @@ internal static class WarReconIntel
             GameTime = src.GameTime,
             Zones = src.Zones,
             Links = src.Links,
-            Fronts = filteredFronts,
-            Regiments = filteredRegiments,
-            Brigades = filteredBrigades,
+            Objectives = filteredObjectives,
             Groups = filteredGroups,
             AirPackages = filteredAir,
             AirDoctrines = filteredAirDoctrines,
@@ -231,11 +227,9 @@ internal static class WarReconIntel
         WarAirPackageSnapshot[] airPackages = src.AirPackagesChanged ? FilterAirPackages(src.AirPackages, viewerSide, viewerBit) : src.AirPackages;
         WarAirPackageDelta[] airDeltas = FilterAirPackageDeltas(src.AirPackageDeltas, viewerSide, viewerBit, model);
         WarAirDoctrineSnapshot[] airDoctrines = src.AirDoctrinesChanged ? FilterAirDoctrines(src.AirDoctrines, viewerSide) : src.AirDoctrines;
-        WarFrontSnapshot[] fronts = src.FrontsChanged ? FilterFronts(src.Fronts, viewerSide) : src.Fronts;
+        WarObjectiveSnapshot[] objectives = src.ObjectivesChanged ? FilterObjectives(src.Objectives, viewerSide) : src.Objectives;
         WarOffensiveDelta[] offDeltas = FilterOffensiveDeltas(src.OffensiveDeltas, viewerSide, model);
         WarContractSnapshot[] contracts = src.ContractsChanged ? FilterContracts(src.Contracts, viewerSide) : src.Contracts;
-        WarBrigadeSnapshot[] brigades = src.BrigadesChanged ? FilterBrigades(src.Brigades, viewerSide) : src.Brigades;
-        WarBrigadeDelta[] brigadeDeltas = FilterBrigadeDeltas(src.BrigadeDeltas, viewerSide, model);
         WarAssetsIntelSnapshot assets = src.AssetsIntelChanged
             ? (viewerSide == 0 ? default : (perViewerAssetsIntel ?? src.AssetsIntel))
             : src.AssetsIntel;
@@ -251,19 +245,16 @@ internal static class WarReconIntel
             ZoneDeltas = src.ZoneDeltas,
             LinkDeltas = src.LinkDeltas,
             Pools = src.Pools,
-            RegimentDeltas = Array.Empty<WarRegimentDelta>(),
-            BrigadeDeltas = brigadeDeltas,
             GroupDeltas = groupDeltas,
             AirPackageDeltas = airDeltas,
             GeneralDeltas = genDeltas,
             OffensiveDeltas = offDeltas,
             EffectsChanged = src.EffectsChanged,
-            FrontsChanged = src.FrontsChanged,
+            ObjectivesChanged = src.ObjectivesChanged,
             SidesChanged = src.SidesChanged,
             ContractsChanged = src.ContractsChanged,
             WorldEventChanged = src.WorldEventChanged,
             FlaresChanged = src.FlaresChanged,
-            BrigadesChanged = src.BrigadesChanged,
             GroupsChanged = src.GroupsChanged,
             AirPackagesChanged = src.AirPackagesChanged,
             AirDoctrinesChanged = src.AirDoctrinesChanged,
@@ -271,8 +262,7 @@ internal static class WarReconIntel
             ReconChanged = src.ReconChanged,
             AssetsIntelChanged = src.AssetsIntelChanged,
             Effects = src.Effects,
-            Fronts = fronts,
-            Brigades = brigades,
+            Objectives = objectives,
             Groups = groups,
             AirPackages = airPackages,
             AirDoctrines = airDoctrines,
@@ -372,10 +362,8 @@ internal static class WarReconIntel
                 continue;
             }
             if (viewerBit == 0 || (g.SpottedByMask & viewerBit) == 0) continue;
-            g.FrontId = 0;
-            g.FrontSlotIndex = -1;
             g.TargetZoneId = 0;
-            g.Mission = WarGroupMission.Frontline;
+            g.Mission = WarGroupMission.Objective;
             g.Stance = WarGroupStance.Balanced;
             g.LeaderUnitId = 0;
             g.UnitIds = Array.Empty<int>();
@@ -427,7 +415,6 @@ internal static class WarReconIntel
             if (viewerBit == 0 || (p.SpottedByMask & viewerBit) == 0) continue;
             p.Callsign = "HOSTILE FLIGHT";
             p.FormationId = string.Empty;
-            p.TargetFrontId = 0;
             p.TargetZoneId = 0;
             p.BaseZoneId = 0;
             p.TargetX = 0f;
@@ -462,34 +449,13 @@ internal static class WarReconIntel
         return list.Count > 0 ? list.ToArray() : Array.Empty<WarAirPackageDelta>();
     }
 
-    private static WarFrontSnapshot[] FilterFronts(WarFrontSnapshot[] src, byte viewerSide)
+    private static WarObjectiveSnapshot[] FilterObjectives(WarObjectiveSnapshot[] src, byte viewerSide)
     {
-        if (src == null || src.Length == 0) return Array.Empty<WarFrontSnapshot>();
-        var list = new List<WarFrontSnapshot>(src.Length);
+        if (viewerSide == 0 || src == null || src.Length == 0) return Array.Empty<WarObjectiveSnapshot>();
+        var list = new List<WarObjectiveSnapshot>(src.Length);
         for (int i = 0; i < src.Length; i++)
-        {
-            WarFrontSnapshot f = src[i];
-            if (viewerSide != 0 && f.Side == viewerSide)
-            {
-                list.Add(f);
-                continue;
-            }
-            // Never leak enemy player-drawn / fallback lines or command plans.
-            if (f.IsPlayerDrawn || f.IsFallbackLine) continue;
-            f.Directive = default;
-            f.PlanSentence = string.Empty;
-            f.ExecutePlan = false;
-            f.AssignedGeneralId = 0;
-            f.CommanderId = 0;
-            f.CommanderName = string.Empty;
-            f.CommanderTrait = WarCommanderTrait.None;
-            f.GroupIds = Array.Empty<int>();
-            f.RegimentIds = Array.Empty<int>();
-            f.UnitCount = 0;
-            f.Posture = WarPosture.Hold;
-            list.Add(f);
-        }
-        return list.Count > 0 ? list.ToArray() : Array.Empty<WarFrontSnapshot>();
+            if (src[i].Side == viewerSide) list.Add(src[i]);
+        return list.Count > 0 ? list.ToArray() : Array.Empty<WarObjectiveSnapshot>();
     }
 
     private static WarOffensiveSnapshot[] FilterOffensives(WarOffensiveSnapshot[] src, byte viewerSide)
@@ -528,36 +494,6 @@ internal static class WarReconIntel
         for (int i = 0; i < src.Length; i++)
             if (src[i].Side == viewerSide) list.Add(src[i]);
         return list.Count > 0 ? list.ToArray() : Array.Empty<WarContractSnapshot>();
-    }
-
-    private static WarBrigadeSnapshot[] FilterBrigades(WarBrigadeSnapshot[] src, byte viewerSide)
-    {
-        if (viewerSide == 0 || src == null || src.Length == 0) return Array.Empty<WarBrigadeSnapshot>();
-        var list = new List<WarBrigadeSnapshot>(src.Length);
-        for (int i = 0; i < src.Length; i++)
-            if (src[i].Side == viewerSide) list.Add(src[i]);
-        return list.Count > 0 ? list.ToArray() : Array.Empty<WarBrigadeSnapshot>();
-    }
-
-    private static WarBrigadeDelta[] FilterBrigadeDeltas(WarBrigadeDelta[] src, byte viewerSide, WarModel model)
-    {
-        if (viewerSide == 0 || src == null || src.Length == 0 || model == null) return Array.Empty<WarBrigadeDelta>();
-        var list = new List<WarBrigadeDelta>(src.Length);
-        for (int i = 0; i < src.Length; i++)
-        {
-            Brigade b = model.FindBrigade(src[i].BrigadeId);
-            if (b != null && b.Side == viewerSide) list.Add(src[i]);
-        }
-        return list.Count > 0 ? list.ToArray() : Array.Empty<WarBrigadeDelta>();
-    }
-
-    private static WarRegimentSnapshot[] FilterRegiments(WarRegimentSnapshot[] src, byte viewerSide)
-    {
-        if (viewerSide == 0 || src == null || src.Length == 0) return Array.Empty<WarRegimentSnapshot>();
-        var list = new List<WarRegimentSnapshot>(src.Length);
-        for (int i = 0; i < src.Length; i++)
-            if (src[i].Side == viewerSide) list.Add(src[i]);
-        return list.Count > 0 ? list.ToArray() : Array.Empty<WarRegimentSnapshot>();
     }
 
     internal static void ComputeEstimateBand(int observed, float confidence01, out int minEst, out int maxEst)

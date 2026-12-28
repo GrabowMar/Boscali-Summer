@@ -1,153 +1,102 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
-using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Tests.Suites;
 
 internal static class StrategicAiTests
 {
+    private const float WorldM = 80000f;
+
     public static void Run()
     {
-        TestRunner.BeginSuite("5. Core.Ai.Strategic (TacticalSectorGrid)");
+        TestRunner.BeginSuite("5. Core.Ai.Strategic (zones of control)");
 
-        TestRunner.Run("TacticalSectorGrid sector ownership counts, airbase anchors, clash & hold bounds", () =>
+        TestRunner.Run("each side holds the ground round its towns, and a town that is taken brings its ground along", () =>
         {
-            var grid = new TacticalSectorGrid(cellSize: 2000f, worldSize: 40000f);
-            TestRunner.AssertEqual(20, grid.ResolutionX, "20x20 grid ResX");
-            TestRunner.AssertEqual(20, grid.ResolutionY, "20x20 grid ResY");
-            TestRunner.AssertEqual(400, grid.TotalSectors, "400 total sectors");
+            ControlTown[] towns = { Town(-9000f, 0f, 1), Town(9000f, 0f, -1), Town(0f, 30000f, 0) };
+            var tiles = new ControlTiles(WorldM, WorldM, towns, null);
+            ControlZones ours = new(tiles, towns), theirs = new(tiles, Array.ConvertAll(towns, t => Town(t.X, t.Z, (sbyte)-t.Holder)));
+            foreach (float x in new[] { 2500f, 9000f, 30000f })
+            {
+                TestRunner.Assert(ours.HoldAt(-x, 0f) > 0f && ours.HoldAt(x, 0f) < 0f, $"each side its own end, {x:0} m out");
+                TestRunner.AssertEqual(-ours.HoldAt(x, 0f), theirs.HoldAt(x, 0f), "the enemy sees the same with the sides turned round");
+            }
+            TestRunner.AssertEqual(1f, ours.HoldAt(-30000f, 0f), "firm far from the enemy");
+            TestRunner.Assert(ours.HoldAt(-1500f, 0f) < 0.35f, "loose next to him");
+            TestRunner.AssertEqual(0f, ours.HoldAt(0f, 30000f), "nobody's town is nobody's ground");
+            TestRunner.AssertEqual(0f, ours.HoldAt(WorldM, 0f) + ours.HoldAt(float.NaN, 0f), "nothing off the map");
 
-            var clampedGrid = new TacticalSectorGrid(cellSize: 100f, worldSize: 100000f);
-            TestRunner.Assert(clampedGrid.TotalSectors <= TacticalSectorGrid.MaximumCells, "auto-scaled cell size respects MaximumCells");
-
-            grid.RegisterNode(1, "FriendlyBase", -12000f, 0f, SectorControl.Friendly, 6000f, isAirbase: true);
-            grid.RegisterNode(2, "HostileBase", 12000f, 0f, SectorControl.Hostile, 6000f, isAirbase: true);
-
-            grid.AddTroopPresence(-6000f, 0f, weight: 10f, isHostile: false, influenceRadius: 8000f);
-            grid.AddTroopPresence(6000f, 0f, weight: 10f, isHostile: true, influenceRadius: 8000f);
-            grid.AddTroopPresence(0f, 0f, weight: 5f, isHostile: false, influenceRadius: 3000f);
-            grid.AddTroopPresence(0f, 0f, weight: 5f, isHostile: true, influenceRadius: 3000f);
-
-            grid.EvaluateSectors(0.5f);
-            uint v1 = grid.GridVersion;
-            TestRunner.Assert(v1 >= 1, "GridVersion incremented after evaluation");
-
-            int sum = grid.FriendlySectorCount + grid.HostileSectorCount + grid.ContestedSectorCount + grid.NeutralSectorCount;
-            TestRunner.AssertEqual(grid.TotalSectors, sum, "sector state counts sum to TotalSectors");
-            TestRunner.Assert(grid.FriendlySectorCount > 0 && grid.HostileSectorCount > 0, "both sides hold sectors");
-            TestRunner.Assert(grid.ContestedSectorCount > 0, "equal central forces yield contested sector(s)");
-
-            TestRunner.Assert(grid.WorldToCell(-12000f, 0f, out int fc, out int fr), "friendly base in bounds");
-            TestRunner.AssertEqual(SectorControl.Friendly, grid.GetSectorControl(fc, fr), "friendly base sector is Friendly");
-            TestRunner.AssertNear(1f, grid.GetSectorHoldStrength(fc, fr), 1e-4f, "friendly airbase hold = 1");
-
-            TestRunner.Assert(grid.WorldToCell(12000f, 0f, out int hc, out int hr), "hostile base in bounds");
-            TestRunner.AssertEqual(SectorControl.Hostile, grid.GetSectorControl(hc, hr), "hostile base sector is Hostile");
-            TestRunner.AssertNear(-1f, grid.GetSectorHoldStrength(hc, hr), 1e-4f, "hostile airbase hold = -1");
-
-            TestRunner.Assert(grid.WorldToCell(0f, 0f, out int cc, out int cr), "center in bounds");
-            TestRunner.AssertEqual(SectorControl.Contested, grid.GetSectorControl(cc, cr), "clash center is Contested");
-
-            for (int r = 0; r < grid.ResolutionY; r++)
-                for (int c = 0; c < grid.ResolutionX; c++)
-                {
-                    float hold = grid.GetSectorHoldStrength(c, r);
-                    TestRunner.Assert(float.IsFinite(hold) && hold >= -1f && hold <= 1f, $"hold [{c},{r}]={hold} bounded in [-1,1]");
-                }
-
-            grid.EvaluateSectors(1.0f);
-            TestRunner.AssertEqual(grid.TotalSectors,
-                grid.FriendlySectorCount + grid.HostileSectorCount + grid.ContestedSectorCount + grid.NeutralSectorCount,
-                "second evaluation sum invariant");
+            towns = new[] { towns[0], Town(9000f, 0f, 1), towns[2] };
+            TestRunner.Assert(!ours.Shows(tiles, new(towns)), "a new owner is noticed");
+            TestRunner.Assert(tiles.IsFor(new(towns)), "and the tiles stay as they are");
+            TestRunner.AssertEqual(1f, new ControlZones(tiles, towns).HoldAt(9000f, 0f), "the ground comes along");
         });
 
-        TestRunner.Run("TacticalSectorGrid frontline contour & trace generation stays bounded and valid", () =>
+        TestRunner.Run("a town being taken goes over tile by tile, from the enemy's side", () =>
         {
-            var grid = new TacticalSectorGrid(cellSize: 2000f, worldSize: 40000f);
-            grid.RegisterNode(1, "West", -10000f, 0f, SectorControl.Friendly, 8000f, isAirbase: true);
-            grid.RegisterNode(2, "East", 10000f, 0f, SectorControl.Hostile, 8000f, isAirbase: true);
-            grid.AddTroopPresence(-4000f, 0f, 8f, isHostile: false, 10000f);
-            grid.AddTroopPresence(4000f, 0f, 8f, isHostile: true, 10000f);
-            grid.EvaluateSectors(0.5f);
-
-            TestRunner.Assert(grid.FrontlineSegmentCount > 0 && grid.FrontlineSegmentCount <= 4096,
-                $"FrontlineSegmentCount={grid.FrontlineSegmentCount} bounded in (0, 4096]");
-            TestRunner.Assert(float.IsFinite(grid.FrontlineLengthMetres) && grid.FrontlineLengthMetres > 0f,
-                $"FrontlineLengthMetres={grid.FrontlineLengthMetres} finite & positive");
-
-            var points = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
-            var lengths = new int[FrontlineTraceLimits.MaximumTraces];
-            var pressure = new float[FrontlineTraceLimits.MaximumTraces];
-            int traces = grid.CopyFrontlineTraces(points, lengths, pressure);
-
-            TestRunner.Assert(traces > 0 && traces <= FrontlineTraceLimits.MaximumTraces, $"traceCount={traces} bounded");
-            float minX = grid.OriginX, maxX = grid.OriginX + grid.ResolutionX * grid.CellSize;
-            float minZ = grid.OriginZ, maxZ = grid.OriginZ + grid.ResolutionY * grid.CellSize;
-
-            int offset = 0;
-            for (int t = 0; t < traces; t++)
+            ControlTown[] towns = { Town(-9000f, 0f, 1), Town(9000f, 0f, -1) };
+            var tiles = new ControlTiles(WorldM, WorldM, towns, null);
+            int before = 0;
+            foreach (float taken in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
             {
-                TestRunner.Assert(lengths[t] >= 2, $"trace[{t}] length={lengths[t]} >= 2");
-                TestRunner.Assert(float.IsFinite(pressure[t]) && pressure[t] >= 0f && pressure[t] <= 1f, $"trace[{t}] pressure bounded");
-                for (int i = 0; i < lengths[t]; i++)
-                {
-                    FrontlineTracePoint pt = points[offset++];
-                    TestRunner.AssertFinite(pt.X, $"pt[{offset - 1}].X");
-                    TestRunner.AssertFinite(pt.Z, $"pt[{offset - 1}].Z");
-                    TestRunner.Assert(pt.X >= minX - 1f && pt.X <= maxX + 1f && pt.Z >= minZ - 1f && pt.Z <= maxZ + 1f,
-                        $"trace point ({pt.X},{pt.Z}) within world bounds [{minX},{maxX}]x[{minZ},{maxZ}]");
-                }
+                towns[0].Taker = -1;
+                towns[0].Taken = taken;
+                var zones = new ControlZones(tiles, (ControlTown[])towns.Clone());
+                int lost = 0;
+                for (int i = 0; i < tiles.Count; i++)
+                    if (tiles.TownOf(i) == 0 && zones.HoldAt(tiles.Centre(i).X, tiles.Centre(i).Z) < 0f) lost++;
+                TestRunner.Assert(taken == 0f ? lost == 0 : lost > before, $"{taken}: {lost} tiles after {before}");
+                if (taken == 0.5f)
+                    TestRunner.Assert(zones.HoldAt(-2500f, 0f) < 0f && zones.HoldAt(-38000f, 0f) > 0f, "the near side first");
+                before = lost;
             }
-            TestRunner.Assert(offset <= points.Length, "total copied trace points within buffer");
+        });
 
-            Color32[] pixels = grid.BakeTexture(64, 64, true, 0.8f);
-            TestRunner.AssertEqual(64 * 64, pixels.Length, "BakeTexture pixel length");
-            TestRunner.AssertThrows<ArgumentOutOfRangeException>(() => grid.BakeTexture(0, 64, true, 1f), "BakeTexture 0 width throws");
-            TestRunner.AssertThrows<ArgumentOutOfRangeException>(() => grid.BakeTexture(TacticalSectorGrid.MaximumTextureSize + 1, 64, true, 1f), "BakeTexture oversize throws");
+        TestRunner.Run("no coast is held from across the water", () =>
+        {
+            // Two arms of land round a gulf, joined in the south. The tip of the eastern arm is nearer to the western base, but only by air.
+            ControlTown[] towns = { Town(-25000f, 20000f, 1), Town(25000f, -10000f, -1) };
+            var zones = new ControlZones(new ControlTiles(WorldM, WorldM, towns, Gulf), towns);
+            TestRunner.Assert(zones.HoldAt(10000f, 35000f) < 0f && zones.HoldAt(-10000f, 30000f) > 0f, "each arm goes with its own shore");
+            TestRunner.AssertEqual(0f, zones.HoldAt(0f, 30000f), "nobody holds the water");
+        });
 
-            int beforeSea = grid.FrontlineSegmentCount;
-            grid.SetSeaMask((_, _) => false);
-            grid.SetSeaMask((x, z) => Math.Abs(z) > 6000f);
-            grid.EvaluateSectors(0.5f);
-            TestRunner.Assert(grid.FrontlineSegmentCount < beforeSea, "SetSeaMask drops frontline segments in sea band");
-
-            int nodesBefore = grid.GetNodes().Count;
-            grid.RegisterNode(999, "Bad", float.NaN, 0f, SectorControl.Friendly, 5000f, false);
-            grid.RegisterNode(998, "Contested", 0f, 0f, SectorControl.Contested, 5000f, false);
-            TestRunner.AssertEqual(nodesBefore, grid.GetNodes().Count, "invalid RegisterNode calls ignored");
-            grid.AddTroopPresence(float.NaN, 0f, 10f, false);
-            grid.AddTroopPresence(0f, 0f, -5f, false);
-
-            TacticalSectorGrid twin = grid.NewBakeTwin();
-            twin.CopyResultFrom(grid);
-            TestRunner.AssertEqual(grid.FrontlineSegmentCount, twin.FrontlineSegmentCount, "CopyResultFrom segment count");
-            TestRunner.AssertEqual(grid.FriendlySectorCount, twin.FriendlySectorCount, "CopyResultFrom friendly count");
-
-            var pocketGrid = new TacticalSectorGrid(cellSize: 2000f, worldSize: 20000f);
-            for (int a = -6000; a <= 6000; a += 2000)
+        TestRunner.Run("ours is solid and the enemy's hollow, and the sea stays clear", () =>
+        {
+            ControlTown[] towns = { Town(-25000f, 20000f, 1), Town(25000f, -10000f, -1) };
+            var tiles = new ControlTiles(WorldM, WorldM, towns, Gulf);
+            (int width, int height) = ControlTiles.PictureSize(WorldM, WorldM);
+            var pixels = new Color32[width * height];
+            Color32 At(float x, float z) => pixels[(int)((z / WorldM + 0.5f) * height) * width + (int)((x / WorldM + 0.5f) * width)];
+            foreach (bool satellite in new[] { false, true })
             {
-                pocketGrid.AddTroopPresence(a, -6000f, 10f, false, 1500f);
-                pocketGrid.AddTroopPresence(a, 6000f, 10f, false, 1500f);
-                pocketGrid.AddTroopPresence(-6000f, a, 10f, false, 1500f);
-                pocketGrid.AddTroopPresence(6000f, a, 10f, false, 1500f);
+                new ControlZones(tiles, towns).Paint(pixels, 0.35f, satellite);
+                (float ox, float oz) = tiles.Centre(tiles.At(-25000f, 20000f));
+                (float ex, float ez) = tiles.Centre(tiles.At(25000f, -10000f));
+                TestRunner.Assert(At(ox, oz).a > 0 && At(ox, oz).b > At(ox, oz).r, "blue in the middle of ours");
+                TestRunner.AssertEqual((byte)0, At(ex, ez).a, "nothing in the middle of theirs");
+                TestRunner.Assert(At(ex + tiles.TileM * 0.4f, ez).a > 0 && At(ex + tiles.TileM * 0.4f, ez).r > At(ex + tiles.TileM * 0.4f, ez).b, "red round it");
+                TestRunner.AssertEqual((byte)0, At(0f, 30000f).a, "no colour on the water");
             }
-            pocketGrid.EvaluateSectors(0.5f);
-            pocketGrid.EvaluateSectors(20f);
-            TestRunner.Assert(pocketGrid.WorldToCell(0f, 0f, out int pc, out int pr), "pocket center valid cell");
-            TestRunner.AssertEqual(SectorControl.Friendly, pocketGrid.GetSectorControl(pc, pr), "enclosed pocket claimed Friendly");
+        });
 
-            // Two arms of land round a gulf, joined in the south. The tip of the eastern arm is nearer to the western base,
-            // but only by air: the eastern side holds everything between them.
-            var gulf = new TacticalSectorGrid(cellSize: 1000f, worldSize: 80000f);
-            gulf.SetSeaMask((x, z) => Math.Abs(x) > 6000f || z < 0f);
-            gulf.RegisterNode(1, "West base", -25000f, 20000f, SectorControl.Friendly, 0f, true);
-            gulf.RegisterNode(2, "East base", 25000f, -10000f, SectorControl.Hostile, 0f, true);
-            gulf.EvaluateSectors(0.5f);
-            TestRunner.Assert(gulf.WorldToCell(10000f, 35000f, out int tc, out int tr) && gulf.WorldToCell(-10000f, 30000f, out int hc, out int hr) &&
-                gulf.GetSectorControl(tc, tr) == SectorControl.Hostile && gulf.GetSectorControl(hc, hr) == SectorControl.Friendly,
-                "a coast behind the other side's ground is not held from across the water");
+        TestRunner.Run("an outpost lies ahead of a town of ours and looks at the enemy; an edge is on our side of the map", () =>
+        {
+            ControlTown[] towns = { Town(-9000f, 0f, 1), Town(9000f, 0f, -1) };
+            var zones = new ControlZones(new ControlTiles(WorldM, WorldM, towns, null), towns);
+            TestRunner.Assert(zones.TryOutpost(0, out float x, out float z, out float dx, out float dz) && x > -9000f && x < 0f && dx > 0.7f, $"at {x:0},{z:0} looking {dx:0.0},{dz:0.0}");
+            TestRunner.Assert(!zones.TryOutpost(1, out _, out _, out _, out _), "none for the enemy's town");
+            TestRunner.Assert(zones.TryNearestEdge(30000f, 0f, out float ex, out float ez) && ex <= 0f &&
+                MathF.Max(MathF.Abs(ex), MathF.Abs(ez)) > WorldM * 0.5f - 4000f, $"edge at {ex:0},{ez:0}");
+            towns[1].Holder = 1;
+            TestRunner.Assert(!new ControlZones(zones.Tiles, towns).TryOutpost(0, out _, out _, out _, out _), "nor when there is no enemy left");
         });
 
         TestRunner.EndSuite();
     }
+
+    private static ControlTown Town(float x, float z, sbyte holder) => new() { X = x, Z = z, Holder = holder };
+
+    private static bool Gulf(float x, float z) => MathF.Abs(x) > 6000f || z < 0f;
 }

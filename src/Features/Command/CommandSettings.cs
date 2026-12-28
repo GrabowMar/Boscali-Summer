@@ -15,15 +15,12 @@ internal sealed class CommandSettings
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<bool> ExpandedMapUi { get; }
     public ConfigEntry<bool> FrontlinesOverlay { get; }
-    public ConfigEntry<bool> FrontlineTrace { get; }
     public ConfigEntry<bool> StrOverlayFronts { get; }
     public ConfigEntry<bool> StrOverlayOperation { get; }
     public ConfigEntry<bool> StrOverlaySorties { get; }
     public ConfigEntry<bool> ThreatHeat { get; }
     public ConfigEntry<bool> MapRoads { get; }
     public ConfigEntry<float> OverlayOpacity { get; }
-    public ConfigEntry<int> GridCellSizeMetres { get; }
-    public ConfigEntry<float> GridRefreshInterval { get; }
 
     public ConfigEntry<bool> MapTerrainImage { get; }
     public ConfigEntry<bool> MapIndustry { get; }
@@ -83,9 +80,7 @@ internal sealed class CommandSettings
 
         Enabled = enabledEntry ?? BindEnabled(s);
         FrontlinesOverlay = s.Toggle("FrontlinesOverlay", true,
-            "Render the sector control tint over the tactical map. The MAP bezel's CONTROL FIELD layer switches it in game.");
-        FrontlineTrace = s.Toggle("FrontlineTrace", true,
-            "Draw the front line trace above the control tint. Only drawn while the control field is on; the MAP bezel's FRONT LINE layer switches it in game.");
+            "Show the zones of control on the map: whose ground it is, and over that where the enemy is known to be strong. The MAP bezel's ZONES OF CONTROL layer switches it in game.");
         StrOverlayFronts = s.Toggle("StrOverlayFronts", true,
             "STR layer on the expanded map: platform badges with lane bars and the proposal tags. The layer plate's FRONTS switch changes it in game.");
         StrOverlayOperation = s.Toggle("StrOverlayOperation", true,
@@ -93,20 +88,12 @@ internal sealed class CommandSettings
         StrOverlaySorties = s.Toggle("StrOverlaySorties", true,
             "STR layer on the expanded map: the sorties tied to the operation, and enemy command posts. This build ties no sortie and reports no post yet. The layer plate's SORTIES switch changes it in game.");
         ThreatHeat = s.Toggle("ThreatHeat", true,
-            "On the MAP relief, the hovered unit's sensor (solid) and weapon (dashed) ranges drawn on the terrain in place of the stock flat circles. The MAP bezel's HOVER RANGES layer switches it in game.");
+            "Outline the enemy SAM cover your side knows of on the map: solid for radar SAMs, dashed for heat seekers. The MAP bezel's SAM COVER layer switches it in game.");
         MapRoads = s.Toggle("MapRoads", false,
             "On the MAP relief, the game's road network drawn as amber lines on the terrain. The MAP bezel's ROADS layer switches it in game.");
         OverlayOpacity = s.Entry("OverlayOpacity", 0.35f,
             "Alpha opacity of the rasterized tactical map modes (0.1 = faint, 1.0 = solid).",
             new AcceptableValueRange<float>(0.1f, 1.0f));
-        GridCellSizeMetres = s.Entry("GridCellSizeMetres", 1000,
-            "Advanced: tactical sector cell size in metres. 1000 matches the map's own base grid squares (the 10 km major squares are 10000). Applied when the module initializes; very large theaters coarsen it in powers of two.",
-            new AcceptableValueRange<int>(250, 10000));
-        GridRefreshInterval = s.ClientLevel("GridRefreshInterval", 0.75f,
-            "Seconds between influence grid texture updates while the map is open (0.75s default).",
-            0.2f, 2.0f, 0.1f, MfdStrings.Settings.SectorRefresh,
-            MfdStrings.Options.CommandGridRefreshIntervalTip,
-            SettingsTab.Performance, "MAP GRID", v => AvNum.Seconds(v, 1));
 
         MapTerrainImage = s.ClientToggle("MapTerrainImage", true,
             "Display satellite terrain map image under tactical overlays.",
@@ -118,7 +105,7 @@ internal sealed class CommandSettings
             out ClientSettingToggle reliefRow, SettingsTab.Map, "MAP CONSOLE", requires: terrainRow,
             gate: () => MapTerrainImage.Value ? null : "Turn on terrain image first.");
         NewsTickerEnabled = s.ClientToggle("NewsTicker", true,
-            "Display the scrolling frontline news and theater dispatch marquee above the tactical map.",
+            "Display the scrolling war news and theater dispatch marquee above the tactical map.",
             MfdStrings.Settings.NewsTicker, MfdStrings.Options.CommandNewsTickerTip,
             SettingsTab.Map, "MAP CONSOLE");
         NewsTickerSpeed = s.Entry("NewsTickerSpeed", 45f,
@@ -127,7 +114,7 @@ internal sealed class CommandSettings
         MapIndustry = s.Toggle("MapIndustry", true,
             "On the expanded map, mark the factories (square), depots (diamond) and ammo dumps (triangle) your side knows of, in side colours. The MAP bezel's INDUSTRY layer switches it in game.");
         MapSupplyRoutes = s.Toggle("MapSupplyRoutes", false,
-            "On the expanded map, a dashed line from each friendly factory, depot and ammo dump to the nearest point of the front, and a chevron on every known supply truck. The MAP bezel's SUPPLY ROUTES layer switches it in game.");
+            "On the expanded map, a dashed line from each friendly factory, depot and ammo dump to the nearest place where the enemy's ground comes close to a base, and a chevron on every known supply truck. The MAP bezel's SUPPLY ROUTES layer switches it in game.");
         MapTerrainOpacity = s.Entry("MapTerrainOpacity", 1.0f,
             "Alpha opacity of the satellite terrain map image.",
             new AcceptableValueRange<float>(0.10f, 1.0f));
@@ -193,7 +180,7 @@ internal sealed class CommandSettings
             MfdStrings.Settings.QuickMapNorthUp, MfdStrings.Options.CommandQuickMapNorthUpTip,
             SettingsTab.Map, "QUICK MAP");
         QuickMapOverlays = s.ClientToggle("QuickMapOverlays", true,
-            "Show airfields, front lines, the camera view and the cue to your landing zone, range mark or return field.",
+            "Show airfields, the ground picture, the camera view and the cue to your landing zone, range mark or return field.",
             MfdStrings.Settings.QuickMapOverlays, MfdStrings.Options.CommandQuickMapOverlaysTip,
             SettingsTab.Map, "QUICK MAP");
 

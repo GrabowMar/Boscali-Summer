@@ -244,7 +244,7 @@ internal sealed class ArLayer
                     {
                         candX = z.X;
                         candZ = z.Z;
-                        tag = "FRONT";
+                        tag = "ATTACK";
                         hasCand = true;
                         break;
                     }
@@ -254,15 +254,15 @@ internal sealed class ArLayer
             if (!hasCand)
             {
                 WarSnapshotView snap = WarState.Snapshot;
-                for (int i = 0; snap.Fronts != null && i < snap.Fronts.Count; i++)
+                for (int i = 0; snap.Objectives != null && i < snap.Objectives.Count; i++)
                 {
-                    WarFrontView f = snap.Fronts[i];
-                    if (side != 0 && f.Side != side) continue;
-                    if (f.Directive.ObjectiveId > 0 && WarState.TryGetZone(f.Directive.ObjectiveId, out WarZoneView z))
+                    WarObjectiveView goal = snap.Objectives[i];
+                    if (side != 0 && goal.Side != side) continue;
+                    if (goal.Directive.Intent == WarIntent.Secure && WarState.TryGetZone(goal.ZoneId, out WarZoneView z))
                     {
                         candX = z.X;
                         candZ = z.Z;
-                        tag = "FRONT";
+                        tag = "ATTACK";
                         hasCand = true;
                         break;
                     }

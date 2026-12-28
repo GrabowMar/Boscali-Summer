@@ -37,16 +37,16 @@ internal static class StrMapToolbar
 
     private static readonly (AvIcon Icon, string Full, string Tip)[] TabSpecs =
     {
-        (AvIcon.Swords, "Theater", "Theater tab: fronts, postures, battle groups and momentum."),
+        (AvIcon.Swords, "Theater", "Theater tab: objectives, orders, battle groups and momentum."),
         (AvIcon.Plane, "Air", "Air & Ops tab: air doctrine, formation dispatch, live air packages and OPS."),
         (AvIcon.BuildingFactory, "HQ", "HQ & Intel tab: economy presets, deploy battle groups, officers and intel."),
     };
 
     private static readonly (StrMapTool Tool, AvIcon Icon, string Full, string Tip)[] ToolSpecs =
     {
-        (StrMapTool.Attack, AvIcon.ArrowUpRight, "Attack", "Drag from a front onto a hostile objective to launch an offensive."),
-        (StrMapTool.Defend, AvIcon.Shield, "Defend", "Click a friendly zone to garrison/fortify, or drag to draw a fallback line."),
-        (StrMapTool.AirPackage, AvIcon.Formation, "Air pkg", "Click a front or zone to dispatch a standing air formation package."),
+        (StrMapTool.Attack, AvIcon.ArrowUpRight, "Attack", "Click a hostile town to attack it. Selected battle groups go along."),
+        (StrMapTool.Defend, AvIcon.Shield, "Defend", "Click a friendly town to hold it. Selected battle groups garrison it."),
+        (StrMapTool.AirPackage, AvIcon.Formation, "Air pkg", "Click a town to dispatch a standing air formation package."),
     };
 
     private static readonly Vector3[] tickerCorners = new Vector3[4];
@@ -85,7 +85,6 @@ internal static class StrMapToolbar
     private static StrMapTool lastArmedTool;
     private static int lastSelectedGroups = -1;
     private static int lastSelectedAirPkg = -1;
-    private static int lastSelectedFront = -1;
     private static WarAirPackageKind lastPendingAirKind;
     private static WarGroupTemplate lastPendingGroupTpl;
     private static bool lastSeated;
@@ -156,7 +155,6 @@ internal static class StrMapToolbar
         StrMapTool armed = CommandOverlayState.ActiveStrTool;
         int selGroups = CommandOverlayState.SelectedGroupIds.Count;
         int selAirPkg = CommandOverlayState.SelectedAirPackageId;
-        int selFront = CommandOverlayState.SelectedFrontId;
         int previewRev = WarState.PreviewRevision;
         WarAirPackageKind pendingAirKind = CommandOverlayState.PendingAirPackageKind;
         WarGroupTemplate pendingGroupTpl = CommandOverlayState.PendingGroupTemplate;
@@ -176,7 +174,6 @@ internal static class StrMapToolbar
             armed != lastArmedTool ||
             selGroups != lastSelectedGroups ||
             selAirPkg != lastSelectedAirPkg ||
-            selFront != lastSelectedFront ||
             previewRev != lastPreviewRev ||
             pendingAirKind != lastPendingAirKind ||
             pendingGroupTpl != lastPendingGroupTpl ||
@@ -194,7 +191,6 @@ internal static class StrMapToolbar
             lastArmedTool = armed;
             lastSelectedGroups = selGroups;
             lastSelectedAirPkg = selAirPkg;
-            lastSelectedFront = selFront;
             lastPreviewRev = previewRev;
             lastPendingAirKind = pendingAirKind;
             lastPendingGroupTpl = pendingGroupTpl;
@@ -257,7 +253,6 @@ internal static class StrMapToolbar
         lastActiveTab = -1;
         lastSelectedGroups = -1;
         lastSelectedAirPkg = -1;
-        lastSelectedFront = -1;
         lastSeated = false;
         lastCanCommand = false;
         lastSeatText = string.Empty;
@@ -629,20 +624,20 @@ internal static class StrMapToolbar
         {
             case StrMapTool.Attack:
                 WarOrderPreview draft = WarState.ActivePreview;
-                return StrCommanderController.IsDragging && !draft.Valid && !string.IsNullOrEmpty(draft.SummaryLine)
-                    ? draft.SummaryLine
-                    : "Drag from a front onto a hostile objective · RMB or Esc cancels";
+                return string.IsNullOrEmpty(draft.SummaryLine)
+                    ? "Click a hostile town to attack it · RMB or Esc cancels"
+                    : draft.SummaryLine;
             case StrMapTool.Defend:
-                return "Click a friendly zone to garrison and fortify, or drag a fallback line · RMB or Esc cancels";
+                return "Click a friendly town to " + (selectedGroups > 0 ? "garrison it" : "hold it") + " · RMB or Esc cancels";
             case StrMapTool.AirPackage:
-                return "Click a front or zone to launch: " + AirKindShort(CommandOverlayState.PendingAirPackageKind) + " · RMB or Esc cancels";
+                return "Click a town to launch " + AirKindShort(CommandOverlayState.PendingAirPackageKind) + " · RMB or Esc cancels";
             case StrMapTool.DeployGroup:
-                return "Click a friendly base or factory to deploy: " + GroupTemplateShort(CommandOverlayState.PendingGroupTemplate) + " · RMB or Esc cancels";
+                return "Click a friendly town to deploy " + GroupTemplateShort(CommandOverlayState.PendingGroupTemplate) + " · RMB or Esc cancels";
             case StrMapTool.AssignGeneral:
-                return "Click a friendly front, factory or city to assign the officer · RMB or Esc cancels";
+                return "Click a town to post the officer · RMB or Esc cancels";
             default:
                 if (selectedGroups > 0)
-                    return (toolsShown ? "RMB town: attack or hold · RMB front: join · Alt+RMB: menu · Ctrl+1-9: save · " : "") +
+                    return (toolsShown ? "RMB town: attack or hold · Alt+RMB: menu · Ctrl+1-9: save · " : "") +
                            "Esc clears selection";
                 return string.Empty;
         }

@@ -86,18 +86,6 @@ internal sealed class WarGeneralTransitService
             ? rec.PhysicalUnit
             : null;
 
-    internal Unit TryGetFrontGeneralUnit(WarModel model, int frontId)
-    {
-        if (model == null || frontId <= 0) return null;
-        for (int i = 0; i < model.Generals.Count; i++)
-        {
-            WarGeneral g = model.Generals[i];
-            if (g.IsAlive && g.AttachmentKind == WarGeneralAttachmentKind.Front && g.AttachmentTargetId == frontId)
-                return TryGetPhysicalUnit(g.Id);
-        }
-        return null;
-    }
-
     /// <summary>
     /// Determines whether moving <paramref name="general"/> to (<paramref name="destX"/>, <paramref name="destZ"/>)
     /// requires an airlift helicopter crossing (sea/water gap or disconnected road network).
@@ -624,7 +612,7 @@ internal sealed class WarGeneralTransitService
         Encyclopedia enc = Encyclopedia.i;
         if (enc == null || enc.vehicles == null) return null;
 
-        string[] keys = WarBrigadeCatalog.GetCommandTruckKeys(side, isPrimeva);
+        string[] keys = WarGroupCatalog.GetCommandTruckKeys(side, isPrimeva);
         for (int k = 0; k < keys.Length; k++)
         {
             string wanted = keys[k];
@@ -642,8 +630,8 @@ internal sealed class WarGeneralTransitService
         {
             VehicleDefinition v = enc.vehicles[i];
             if (v == null || v.disabled || v.unitPrefab == null || v.vehicleType != VehicleType.TRUCK) continue;
-            if (!WarBrigadeCatalog.IsExcludedVehicle(v.jsonKey) &&
-                WarBrigadeCatalog.BelongsToFactionFamily(side, v.jsonKey, isPrimeva) &&
+            if (!WarGroupCatalog.IsExcludedVehicle(v.jsonKey) &&
+                WarGroupCatalog.BelongsToFactionFamily(side, v.jsonKey, isPrimeva) &&
                 v.unitPrefab.TryGetComponent(out GroundVehicle gv) && gv.UnitCommand != null)
                 return v;
         }
@@ -659,7 +647,7 @@ internal sealed class WarGeneralTransitService
 
         cachedEncyclopedia = enc;
         cachedHeloDef = null;
-        string[] keys = WarBrigadeCatalog.SeaCrossingHeloKeys;
+        string[] keys = WarGroupCatalog.SeaCrossingHeloKeys;
         for (int k = 0; k < keys.Length; k++)
         {
             string wanted = keys[k];

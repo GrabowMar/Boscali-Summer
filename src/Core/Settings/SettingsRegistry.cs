@@ -89,6 +89,9 @@ internal sealed class SettingsRegistry
         new ConfigDefinition("Compatibility", "Expansion2082Link"),
         new ConfigDefinition("Compatibility", "ShipHaze"),
         new ConfigDefinition("Compatibility", "ShipAaRules"),
+        new ConfigDefinition("Command", "FrontlineTrace"),
+        new ConfigDefinition("Command", "GridCellSizeMetres"),
+        new ConfigDefinition("Command", "GridRefreshInterval"),
     };
 
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();

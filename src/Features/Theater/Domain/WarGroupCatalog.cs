@@ -4,49 +4,17 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
-internal readonly struct WarBrigadeSlotDef
+internal readonly struct WarGroupSlotDef
 {
     public readonly string JsonKey;
     public readonly int Count;
     public readonly string VehicleTypeTag;
 
-    public WarBrigadeSlotDef(string jsonKey, int count, string vehicleTypeTag)
+    public WarGroupSlotDef(string jsonKey, int count, string vehicleTypeTag)
     {
         JsonKey = jsonKey ?? string.Empty;
         Count = count > 0 ? count : 1;
         VehicleTypeTag = vehicleTypeTag ?? string.Empty;
-    }
-}
-
-internal sealed class WarBrigadeTemplateDef
-{
-    public WarBrigadeTemplate Template { get; }
-    public string Label { get; }
-    public string ShortTag { get; }
-    public WarBrigadeMission DefaultMission { get; }
-    public WarBrigadeSlotDef[] BdfSlots { get; }
-    public WarBrigadeSlotDef[] PalaSlots { get; }
-    public string[] FallbackVehicleTypes { get; }
-    public float EmergencyUnitBaseCost { get; }
-
-    public WarBrigadeTemplateDef(
-        WarBrigadeTemplate template,
-        string label,
-        string shortTag,
-        WarBrigadeMission defaultMission,
-        WarBrigadeSlotDef[] bdfSlots,
-        WarBrigadeSlotDef[] palaSlots,
-        string[] fallbackVehicleTypes,
-        float emergencyUnitBaseCost)
-    {
-        Template = template;
-        Label = label ?? string.Empty;
-        ShortTag = shortTag ?? string.Empty;
-        DefaultMission = defaultMission;
-        BdfSlots = bdfSlots ?? Array.Empty<WarBrigadeSlotDef>();
-        PalaSlots = palaSlots ?? Array.Empty<WarBrigadeSlotDef>();
-        FallbackVehicleTypes = fallbackVehicleTypes ?? Array.Empty<string>();
-        EmergencyUnitBaseCost = emergencyUnitBaseCost > 0f ? emergencyUnitBaseCost : 80f;
     }
 }
 
@@ -56,8 +24,8 @@ internal sealed class WarGroupTemplateDef
     public string Label { get; }
     public string ShortTag { get; }
     public WarGroupMission DefaultMission { get; }
-    public WarBrigadeSlotDef[] BdfSlots { get; }
-    public WarBrigadeSlotDef[] PalaSlots { get; }
+    public WarGroupSlotDef[] BdfSlots { get; }
+    public WarGroupSlotDef[] PalaSlots { get; }
     public string[] FallbackVehicleTypes { get; }
     public float EmergencyUnitBaseCost { get; }
 
@@ -66,8 +34,8 @@ internal sealed class WarGroupTemplateDef
         string label,
         string shortTag,
         WarGroupMission defaultMission,
-        WarBrigadeSlotDef[] bdfSlots,
-        WarBrigadeSlotDef[] palaSlots,
+        WarGroupSlotDef[] bdfSlots,
+        WarGroupSlotDef[] palaSlots,
         string[] fallbackVehicleTypes,
         float emergencyUnitBaseCost)
     {
@@ -75,24 +43,23 @@ internal sealed class WarGroupTemplateDef
         Label = label ?? string.Empty;
         ShortTag = shortTag ?? string.Empty;
         DefaultMission = defaultMission;
-        BdfSlots = bdfSlots ?? Array.Empty<WarBrigadeSlotDef>();
-        PalaSlots = palaSlots ?? Array.Empty<WarBrigadeSlotDef>();
+        BdfSlots = bdfSlots ?? Array.Empty<WarGroupSlotDef>();
+        PalaSlots = palaSlots ?? Array.Empty<WarGroupSlotDef>();
         FallbackVehicleTypes = fallbackVehicleTypes ?? Array.Empty<string>();
         EmergencyUnitBaseCost = emergencyUnitBaseCost > 0f ? emergencyUnitBaseCost : 80f;
     }
 }
 
 /// <summary>
-/// Faction-authentic ground Battle Group (and legacy brigade) templates verified against Nuclear Option's live VehicleDefinition catalog.
+/// Faction-authentic ground Battle Group templates verified against Nuclear Option's live VehicleDefinition catalog.
 /// Pure C# (no Unity references) so offline tests and host/client logic share one source of truth.
 /// </summary>
-internal static class WarBrigadeCatalog
+internal static class WarGroupCatalog
 {
-    public const int TemplateCount = 9; // PHASE-2C-REMOVE
     public const int GroupTemplateCount = 6;
 
     /// <summary>
-    /// Unpowered trailers, static containers, and ballistic/nuclear launchers that must never appear in mobile brigades.
+    /// Unpowered trailers, static containers, and ballistic/nuclear launchers that must never appear in mobile groups.
     /// </summary>
     public static readonly string[] ExcludedVehicleKeys =
     {
@@ -120,20 +87,20 @@ internal static class WarBrigadeCatalog
             WarGroupTemplate.Armor,
             "Armor Battle Group",
             "ARMOR",
-            WarGroupMission.Frontline,
+            WarGroupMission.Objective,
             new[]
             {
-                new WarBrigadeSlotDef("MBT", 5, "MBT"),
-                new WarBrigadeSlotDef("AFV8_IFV", 5, "AFV"),
-                new WarBrigadeSlotDef("SPAAG2", 1, "AAA"),
-                new WarBrigadeSlotDef("HLT-M", 1, "TRUCK"),
+                new WarGroupSlotDef("MBT", 5, "MBT"),
+                new WarGroupSlotDef("AFV8_IFV", 5, "AFV"),
+                new WarGroupSlotDef("SPAAG2", 1, "AAA"),
+                new WarGroupSlotDef("HLT-M", 1, "TRUCK"),
             },
             new[]
             {
-                new WarBrigadeSlotDef("MBT1", 5, "MBT"),
-                new WarBrigadeSlotDef("Linebreaker_IFV", 5, "AFV"),
-                new WarBrigadeSlotDef("SPAAG1", 1, "AAA"),
-                new WarBrigadeSlotDef("Truck2-M", 1, "TRUCK"),
+                new WarGroupSlotDef("MBT1", 5, "MBT"),
+                new WarGroupSlotDef("Linebreaker_IFV", 5, "AFV"),
+                new WarGroupSlotDef("SPAAG1", 1, "AAA"),
+                new WarGroupSlotDef("Truck2-M", 1, "TRUCK"),
             },
             new[] { "MBT", "AFV", "AAA", "TRUCK" },
             emergencyUnitBaseCost: 95f),
@@ -142,22 +109,22 @@ internal static class WarBrigadeCatalog
             WarGroupTemplate.Mechanized,
             "Mechanized Battle Group",
             "MECH",
-            WarGroupMission.Frontline,
+            WarGroupMission.Objective,
             new[]
             {
-                new WarBrigadeSlotDef("AFV8_IFV", 5, "AFV"),
-                new WarBrigadeSlotDef("AFV8_APC", 4, "AFV"),
-                new WarBrigadeSlotDef("LCV45", 2, "LCV"),
-                new WarBrigadeSlotDef("AFV8_SAM", 1, "IR_SAM"),
-                new WarBrigadeSlotDef("HLT-M", 1, "TRUCK"),
+                new WarGroupSlotDef("AFV8_IFV", 5, "AFV"),
+                new WarGroupSlotDef("AFV8_APC", 4, "AFV"),
+                new WarGroupSlotDef("LCV45", 2, "LCV"),
+                new WarGroupSlotDef("AFV8_SAM", 1, "IR_SAM"),
+                new WarGroupSlotDef("HLT-M", 1, "TRUCK"),
             },
             new[]
             {
-                new WarBrigadeSlotDef("Linebreaker_IFV", 5, "AFV"),
-                new WarBrigadeSlotDef("Linebreaker_APC", 4, "AFV"),
-                new WarBrigadeSlotDef("MBT1", 2, "MBT"),
-                new WarBrigadeSlotDef("Linebreaker_SAM", 1, "IR_SAM"),
-                new WarBrigadeSlotDef("Truck2-M", 1, "TRUCK"),
+                new WarGroupSlotDef("Linebreaker_IFV", 5, "AFV"),
+                new WarGroupSlotDef("Linebreaker_APC", 4, "AFV"),
+                new WarGroupSlotDef("MBT1", 2, "MBT"),
+                new WarGroupSlotDef("Linebreaker_SAM", 1, "IR_SAM"),
+                new WarGroupSlotDef("Truck2-M", 1, "TRUCK"),
             },
             new[] { "AFV", "LCV", "IR_SAM" },
             emergencyUnitBaseCost: 75f),
@@ -169,17 +136,17 @@ internal static class WarBrigadeCatalog
             WarGroupMission.Garrison,
             new[]
             {
-                new WarBrigadeSlotDef("RadarSAM1", 2, "R_SAM"),
-                new WarBrigadeSlotDef("HLT-R", 1, "RDR"),
-                new WarBrigadeSlotDef("AFV8_SAM", 3, "IR_SAM"),
-                new WarBrigadeSlotDef("SPAAG2", 2, "AAA"),
+                new WarGroupSlotDef("RadarSAM1", 2, "R_SAM"),
+                new WarGroupSlotDef("HLT-R", 1, "RDR"),
+                new WarGroupSlotDef("AFV8_SAM", 3, "IR_SAM"),
+                new WarGroupSlotDef("SPAAG2", 2, "AAA"),
             },
             new[]
             {
-                new WarBrigadeSlotDef("RadarSAM1", 2, "R_SAM"),
-                new WarBrigadeSlotDef("Truck2-R", 1, "RDR"),
-                new WarBrigadeSlotDef("Linebreaker_SAM", 3, "IR_SAM"),
-                new WarBrigadeSlotDef("SPAAG1", 2, "AAA"),
+                new WarGroupSlotDef("RadarSAM1", 2, "R_SAM"),
+                new WarGroupSlotDef("Truck2-R", 1, "RDR"),
+                new WarGroupSlotDef("Linebreaker_SAM", 3, "IR_SAM"),
+                new WarGroupSlotDef("SPAAG1", 2, "AAA"),
             },
             new[] { "R_SAM", "RDR", "IR_SAM", "AAA" },
             emergencyUnitBaseCost: 95f),
@@ -188,18 +155,18 @@ internal static class WarBrigadeCatalog
             WarGroupTemplate.FireSupport,
             "Fire Support Battalion",
             "FIRES",
-            WarGroupMission.Frontline,
+            WarGroupMission.Objective,
             new[]
             {
-                new WarBrigadeSlotDef("HLT-MART", 4, "ART"),
-                new WarBrigadeSlotDef("HLT-M", 2, "TRUCK"),
-                new WarBrigadeSlotDef("AFV8_SAM", 2, "IR_SAM"),
+                new WarGroupSlotDef("HLT-MART", 4, "ART"),
+                new WarGroupSlotDef("HLT-M", 2, "TRUCK"),
+                new WarGroupSlotDef("AFV8_SAM", 2, "IR_SAM"),
             },
             new[]
             {
-                new WarBrigadeSlotDef("Truck2-MLRS", 4, "ART"),
-                new WarBrigadeSlotDef("Truck2-M", 2, "TRUCK"),
-                new WarBrigadeSlotDef("Linebreaker_SAM", 2, "IR_SAM"),
+                new WarGroupSlotDef("Truck2-MLRS", 4, "ART"),
+                new WarGroupSlotDef("Truck2-M", 2, "TRUCK"),
+                new WarGroupSlotDef("Linebreaker_SAM", 2, "IR_SAM"),
             },
             new[] { "ART", "TRUCK", "IR_SAM" },
             emergencyUnitBaseCost: 105f),
@@ -208,22 +175,22 @@ internal static class WarBrigadeCatalog
             WarGroupTemplate.AssaultRecon,
             "Assault & Recon Group",
             "RECON",
-            WarGroupMission.Frontline,
+            WarGroupMission.Objective,
             new[]
             {
-                new WarBrigadeSlotDef("6x6_1_IFV", 4, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_AT", 4, "LCV"),
-                new WarBrigadeSlotDef("LCV45", 2, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_AA", 1, "AAA"),
-                new WarBrigadeSlotDef("HLT-M", 1, "TRUCK"),
+                new WarGroupSlotDef("6x6_1_IFV", 4, "LCV"),
+                new WarGroupSlotDef("6x6_1_AT", 4, "LCV"),
+                new WarGroupSlotDef("LCV45", 2, "LCV"),
+                new WarGroupSlotDef("6x6_1_AA", 1, "AAA"),
+                new WarGroupSlotDef("HLT-M", 1, "TRUCK"),
             },
             new[]
             {
-                new WarBrigadeSlotDef("6x6_1_IFV", 4, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_AT", 4, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_APC", 2, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_AA", 1, "AAA"),
-                new WarBrigadeSlotDef("Truck2-M", 1, "TRUCK"),
+                new WarGroupSlotDef("6x6_1_IFV", 4, "LCV"),
+                new WarGroupSlotDef("6x6_1_AT", 4, "LCV"),
+                new WarGroupSlotDef("6x6_1_APC", 2, "LCV"),
+                new WarGroupSlotDef("6x6_1_AA", 1, "AAA"),
+                new WarGroupSlotDef("Truck2-M", 1, "TRUCK"),
             },
             new[] { "LCV", "UGV", "AFV" },
             emergencyUnitBaseCost: 65f),
@@ -235,17 +202,17 @@ internal static class WarBrigadeCatalog
             WarGroupMission.Reserve,
             new[]
             {
-                new WarBrigadeSlotDef("HLT-M", 4, "TRUCK"),
-                new WarBrigadeSlotDef("HLT-FT", 2, "TRUCK"),
-                new WarBrigadeSlotDef("HLT-L", 2, "TRUCK"),
-                new WarBrigadeSlotDef("LightTruck1_AA", 2, "IR_SAM"),
+                new WarGroupSlotDef("HLT-M", 4, "TRUCK"),
+                new WarGroupSlotDef("HLT-FT", 2, "TRUCK"),
+                new WarGroupSlotDef("HLT-L", 2, "TRUCK"),
+                new WarGroupSlotDef("LightTruck1_AA", 2, "IR_SAM"),
             },
             new[]
             {
-                new WarBrigadeSlotDef("Truck2-M", 4, "TRUCK"),
-                new WarBrigadeSlotDef("Truck2-FT", 2, "TRUCK"),
-                new WarBrigadeSlotDef("Truck2-L", 2, "TRUCK"),
-                new WarBrigadeSlotDef("LightTruck1_AA", 2, "IR_SAM"),
+                new WarGroupSlotDef("Truck2-M", 4, "TRUCK"),
+                new WarGroupSlotDef("Truck2-FT", 2, "TRUCK"),
+                new WarGroupSlotDef("Truck2-L", 2, "TRUCK"),
+                new WarGroupSlotDef("LightTruck1_AA", 2, "IR_SAM"),
             },
             new[] { "TRUCK", "IR_SAM" },
             emergencyUnitBaseCost: 60f),
@@ -259,216 +226,7 @@ internal static class WarBrigadeCatalog
         "AttackHelo1",
     };
 
-    private static readonly WarBrigadeTemplateDef[] Templates =
-    {
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.Armored,
-            "Armored Brigade",
-            "ARM",
-            WarBrigadeMission.Frontline,
-            new[]
-            {
-                new WarBrigadeSlotDef("MBT", 2, "MBT"),
-                new WarBrigadeSlotDef("AFV8_IFV", 2, "AFV"),
-                new WarBrigadeSlotDef("SPAAG2", 1, "AAA"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("MBT1", 2, "MBT"),
-                new WarBrigadeSlotDef("Linebreaker_IFV", 2, "AFV"),
-                new WarBrigadeSlotDef("SPAAG1", 1, "AAA"),
-            },
-            new[] { "MBT", "AFV", "AAA" },
-            emergencyUnitBaseCost: 120f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.Mech,
-            "Mechanized Brigade",
-            "MECH",
-            WarBrigadeMission.Frontline,
-            new[]
-            {
-                new WarBrigadeSlotDef("AFV8_IFV", 2, "AFV"),
-                new WarBrigadeSlotDef("AFV8_APC", 2, "AFV"),
-                new WarBrigadeSlotDef("AFV8_SAM", 1, "IR_SAM"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("Linebreaker_IFV", 2, "AFV"),
-                new WarBrigadeSlotDef("Linebreaker_APC", 2, "AFV"),
-                new WarBrigadeSlotDef("Linebreaker_SAM", 1, "IR_SAM"),
-            },
-            new[] { "AFV", "LCV", "IR_SAM" },
-            emergencyUnitBaseCost: 90f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.Recon,
-            "Recon Squadron",
-            "RECON",
-            WarBrigadeMission.Patrol,
-            new[]
-            {
-                new WarBrigadeSlotDef("LCV45", 2, "LCV"),
-                new WarBrigadeSlotDef("LightTruck1_AT", 2, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_AT", 1, "LCV"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("Truck2-MRAP", 2, "LCV"),
-                new WarBrigadeSlotDef("LightTruck1_AT", 2, "LCV"),
-                new WarBrigadeSlotDef("6x6_1_AT", 1, "LCV"),
-            },
-            new[] { "LCV", "AFV" },
-            emergencyUnitBaseCost: 65f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.ShoradSam,
-            "SHORAD / SAM Battery",
-            "AD",
-            WarBrigadeMission.Garrison,
-            new[]
-            {
-                new WarBrigadeSlotDef("AFV8_SAM", 2, "IR_SAM"),
-                new WarBrigadeSlotDef("SPAAG2", 1, "AAA"),
-                new WarBrigadeSlotDef("RadarSAM1", 1, "R_SAM"),
-                new WarBrigadeSlotDef("HLT-R", 1, "RDR"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("Linebreaker_SAM", 2, "IR_SAM"),
-                new WarBrigadeSlotDef("SPAAG1", 1, "AAA"),
-                new WarBrigadeSlotDef("RadarSAM1", 1, "R_SAM"),
-                new WarBrigadeSlotDef("Truck2-R", 1, "RDR"),
-            },
-            new[] { "IR_SAM", "AAA", "R_SAM", "RDR" },
-            emergencyUnitBaseCost: 110f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.Artillery,
-            "Artillery Battery",
-            "ARTY",
-            WarBrigadeMission.FireSupport,
-            new[]
-            {
-                new WarBrigadeSlotDef("HLT-MART", 2, "ART"),
-                new WarBrigadeSlotDef("HLT-M", 1, "TRUCK"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("Truck2-MLRS", 2, "ART"),
-                new WarBrigadeSlotDef("Truck2-M", 1, "TRUCK"),
-            },
-            new[] { "ART", "TRUCK" },
-            emergencyUnitBaseCost: 130f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.Engineer,
-            "Engineer Battalion",
-            "ENG",
-            WarBrigadeMission.Frontline,
-            new[]
-            {
-                new WarBrigadeSlotDef("UGVDozer1", 2, "UGV"),
-                new WarBrigadeSlotDef("HLT-L", 1, "TRUCK"),
-                new WarBrigadeSlotDef("AFV8_APC", 1, "AFV"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("UGVDozer1", 2, "UGV"),
-                new WarBrigadeSlotDef("Truck2-L", 1, "TRUCK"),
-                new WarBrigadeSlotDef("Linebreaker_APC", 1, "AFV"),
-            },
-            new[] { "UGV", "TRUCK", "AFV" },
-            emergencyUnitBaseCost: 85f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.UrbanAssault,
-            "Urban Assault Group",
-            "URB",
-            WarBrigadeMission.Garrison,
-            new[]
-            {
-                new WarBrigadeSlotDef("AFV8_APC", 2, "AFV"),
-                new WarBrigadeSlotDef("AFV8_IFV", 1, "AFV"),
-                new WarBrigadeSlotDef("UGV1_grenade", 2, "UGV"),
-                new WarBrigadeSlotDef("UGV1_SAM", 1, "UGV"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("Linebreaker_APC", 2, "AFV"),
-                new WarBrigadeSlotDef("Linebreaker_IFV", 1, "AFV"),
-                new WarBrigadeSlotDef("UGV1_grenade", 2, "UGV"),
-                new WarBrigadeSlotDef("UGV1_SAM", 1, "UGV"),
-            },
-            new[] { "AFV", "UGV" },
-            emergencyUnitBaseCost: 80f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.ConvoyEscort,
-            "Convoy Escort",
-            "ESC",
-            WarBrigadeMission.ConvoyEscort,
-            new[]
-            {
-                new WarBrigadeSlotDef("LightTruck1_AA", 2, "IR_SAM"),
-                new WarBrigadeSlotDef("6x6_1_AA", 1, "AAA"),
-                new WarBrigadeSlotDef("LCV45", 1, "LCV"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("LightTruck1_AA", 2, "IR_SAM"),
-                new WarBrigadeSlotDef("6x6_1_AA", 1, "AAA"),
-                new WarBrigadeSlotDef("Truck2-MRAP", 1, "LCV"),
-            },
-            new[] { "IR_SAM", "LCV", "AAA" },
-            emergencyUnitBaseCost: 60f),
-
-        new WarBrigadeTemplateDef(
-            WarBrigadeTemplate.Logistics,
-            "Logistics Column",
-            "LOG",
-            WarBrigadeMission.Reserve,
-            new[]
-            {
-                new WarBrigadeSlotDef("HLT-M", 2, "TRUCK"),
-                new WarBrigadeSlotDef("HLT-FT", 1, "TRUCK"),
-                new WarBrigadeSlotDef("HLT-L", 1, "TRUCK"),
-            },
-            new[]
-            {
-                new WarBrigadeSlotDef("Truck2-M", 2, "TRUCK"),
-                new WarBrigadeSlotDef("Truck2-FT", 1, "TRUCK"),
-                new WarBrigadeSlotDef("Truck2-L", 1, "TRUCK"),
-            },
-            new[] { "TRUCK" },
-            emergencyUnitBaseCost: 70f),
-    };
-
-    public static IReadOnlyList<WarBrigadeTemplateDef> All => Templates;
-
     public static bool IsPrimevaSide(byte side) => side == 2;
-
-    public static WarBrigadeTemplateDef GetTemplate(WarBrigadeTemplate template)
-    {
-        int idx = (int)template;
-        return (uint)idx < (uint)Templates.Length ? Templates[idx] : Templates[(int)WarBrigadeTemplate.Mech];
-    }
-
-    public static WarBrigadeSlotDef[] GetSlots(WarBrigadeTemplate template, byte side, bool? isPrimevaOverride = null)
-    {
-        WarBrigadeTemplateDef def = GetTemplate(template);
-        bool primeva = isPrimevaOverride ?? IsPrimevaSide(side);
-        return primeva ? def.PalaSlots : def.BdfSlots;
-    }
-
-    public static int GetTotalUnitCount(WarBrigadeTemplate template, byte side, bool? isPrimevaOverride = null)
-    {
-        WarBrigadeSlotDef[] slots = GetSlots(template, side, isPrimevaOverride);
-        int sum = 0;
-        for (int i = 0; i < slots.Length; i++)
-            sum += slots[i].Count;
-        return sum;
-    }
 
     public static string[] GetCommandTruckKeys(byte side, bool? isPrimevaOverride = null)
     {
@@ -516,126 +274,6 @@ internal static class WarBrigadeCatalog
         return !palaExclusive;
     }
 
-    public static string BuildCompositionSummary(WarBrigadeTemplate template, byte side, bool? isPrimevaOverride = null)
-    {
-        WarBrigadeSlotDef[] slots = GetSlots(template, side, isPrimevaOverride);
-        if (slots.Length == 0) return string.Empty;
-        var parts = new string[slots.Length];
-        for (int i = 0; i < slots.Length; i++)
-            parts[i] = $"{slots[i].Count}x {slots[i].JsonKey}";
-        return string.Join(" · ", parts);
-    }
-
-    public static WarBrigadeTemplateStatusView ComputeTemplateStatus(
-        WarBrigadeTemplate template,
-        byte side,
-        IReadOnlyDictionary<string, int> stockByKey,
-        bool? isPrimevaOverride = null)
-    {
-        WarBrigadeTemplateDef def = GetTemplate(template);
-        WarBrigadeSlotDef[] slots = GetSlots(template, side, isPrimevaOverride);
-        int totalUnits = 0;
-        int missingUnits = 0;
-        List<string> missingParts = null;
-
-        for (int i = 0; i < slots.Length; i++)
-        {
-            WarBrigadeSlotDef slot = slots[i];
-            totalUnits += slot.Count;
-            int have = 0;
-            if (stockByKey != null)
-                stockByKey.TryGetValue(slot.JsonKey, out have);
-            if (have < slot.Count)
-            {
-                int need = slot.Count - Math.Max(0, have);
-                missingUnits += need;
-                missingParts ??= new List<string>(slots.Length);
-                missingParts.Add($"{need}x {slot.JsonKey}");
-            }
-        }
-
-        bool canFromStock = missingUnits == 0;
-        float emergencyCost = missingUnits * def.EmergencyUnitBaseCost;
-        string missingSummary = canFromStock
-            ? "In stock"
-            : "Need " + string.Join(", ", missingParts);
-
-        return new WarBrigadeTemplateStatusView(
-            def.Template,
-            def.Label,
-            canFromStock,
-            emergencyCost,
-            missingSummary,
-            BuildCompositionSummary(def.Template, side, isPrimevaOverride),
-            totalUnits);
-    }
-
-    public static WarBrigadeTemplateStatusView[] ComputeAllTemplateStatuses(
-        byte side,
-        IReadOnlyDictionary<string, int> stockByKey,
-        bool? isPrimevaOverride = null)
-    {
-        var result = new WarBrigadeTemplateStatusView[Templates.Length];
-        for (int i = 0; i < Templates.Length; i++)
-            result[i] = ComputeTemplateStatus(Templates[i].Template, side, stockByKey, isPrimevaOverride);
-        return result;
-    }
-
-    /// <summary>
-    /// Aggregates per-vehicle-key replacement deficits across all depleted brigades for <paramref name="side"/>.
-    /// Uses explicit <see cref="Brigade.NeededVehicleKeys"/> when present, otherwise derives deficits from the brigade template slots.
-    /// </summary>
-    public static Dictionary<string, int> ComputeBrigadeDeficits(
-        WarModel model,
-        byte side,
-        Dictionary<string, int> reuse = null,
-        bool? isPrimevaOverride = null)
-    {
-        Dictionary<string, int> deficits = reuse ?? new Dictionary<string, int>(16, StringComparer.OrdinalIgnoreCase);
-        deficits.Clear();
-        if (model == null || side == 0) return deficits;
-
-        IReadOnlyList<Brigade> brigades = model.Brigades;
-        for (int i = 0; i < brigades.Count; i++)
-        {
-            Brigade b = brigades[i];
-            if (b.Side != side) continue;
-            if (b.NeededVehicleKeys != null && b.NeededVehicleKeys.Length > 0)
-            {
-                for (int k = 0; k < b.NeededVehicleKeys.Length; k++)
-                {
-                    string key = b.NeededVehicleKeys[k];
-                    if (string.IsNullOrEmpty(key) || IsExcludedVehicle(key)) continue;
-                    deficits[key] = deficits.TryGetValue(key, out int cur) ? cur + 1 : 1;
-                }
-                continue;
-            }
-
-            int missing = Math.Max(0, b.MaxCount - b.AliveCount);
-            if (missing <= 0) continue;
-            WarBrigadeSlotDef[] slots = GetSlots(b.Template, side, isPrimevaOverride);
-            int remaining = missing;
-            for (int s = 0; s < slots.Length && remaining > 0; s++)
-            {
-                int add = Math.Min(remaining, slots[s].Count);
-                string key = slots[s].JsonKey;
-                if (!IsExcludedVehicle(key))
-                    deficits[key] = deficits.TryGetValue(key, out int cur) ? cur + add : add;
-                remaining -= add;
-            }
-        }
-
-        return deficits;
-    }
-
-    public static string BuildDefaultBrigadeName(WarBrigadeTemplate template, int serialNumber)
-    {
-        WarBrigadeTemplateDef def = GetTemplate(template);
-        int n = Math.Max(1, serialNumber);
-        string ordinal = FormatOrdinal(n);
-        return $"{ordinal} {def.ShortTag}";
-    }
-
     public static IReadOnlyList<WarGroupTemplateDef> AllGroups => GroupTemplates;
 
     public static WarGroupTemplateDef GetGroupTemplate(WarGroupTemplate template)
@@ -644,7 +282,7 @@ internal static class WarBrigadeCatalog
         return (uint)idx < (uint)GroupTemplates.Length ? GroupTemplates[idx] : GroupTemplates[(int)WarGroupTemplate.Mechanized];
     }
 
-    public static WarBrigadeSlotDef[] GetGroupSlots(WarGroupTemplate template, byte side, bool? isPrimevaOverride = null)
+    public static WarGroupSlotDef[] GetGroupSlots(WarGroupTemplate template, byte side, bool? isPrimevaOverride = null)
     {
         WarGroupTemplateDef def = GetGroupTemplate(template);
         bool primeva = isPrimevaOverride ?? IsPrimevaSide(side);
@@ -653,7 +291,7 @@ internal static class WarBrigadeCatalog
 
     public static int GetGroupTotalUnitCount(WarGroupTemplate template, byte side, bool? isPrimevaOverride = null)
     {
-        WarBrigadeSlotDef[] slots = GetGroupSlots(template, side, isPrimevaOverride);
+        WarGroupSlotDef[] slots = GetGroupSlots(template, side, isPrimevaOverride);
         int sum = 0;
         for (int i = 0; i < slots.Length; i++)
             sum += slots[i].Count;
@@ -710,7 +348,7 @@ internal static class WarBrigadeCatalog
 
     public static string BuildGroupCompositionSummary(WarGroupTemplate template, byte side, bool? isPrimevaOverride = null)
     {
-        WarBrigadeSlotDef[] slots = GetGroupSlots(template, side, isPrimevaOverride);
+        WarGroupSlotDef[] slots = GetGroupSlots(template, side, isPrimevaOverride);
         if (slots.Length == 0) return string.Empty;
         var parts = new string[slots.Length];
         for (int i = 0; i < slots.Length; i++)
@@ -732,13 +370,13 @@ internal static class WarBrigadeCatalog
         bool? isPrimevaOverride = null)
     {
         WarGroupTemplateDef def = GetGroupTemplate(template);
-        WarBrigadeSlotDef[] slots = GetGroupSlots(template, side, isPrimevaOverride);
+        WarGroupSlotDef[] slots = GetGroupSlots(template, side, isPrimevaOverride);
         int totalUnits = 0;
         int missingUnits = 0;
 
         for (int i = 0; i < slots.Length; i++)
         {
-            WarBrigadeSlotDef slot = slots[i];
+            WarGroupSlotDef slot = slots[i];
             totalUnits += slot.Count;
             int have = 0;
             if (stockByKey != null)
@@ -787,9 +425,6 @@ internal static class WarBrigadeCatalog
         if (model == null || side == 0) return deficits;
 
         IReadOnlyList<BattleGroup> groups = model.Groups;
-        if (groups.Count == 0 && model.Brigades.Count > 0)
-            return ComputeBrigadeDeficits(model, side, deficits, isPrimevaOverride);
-
         for (int i = 0; i < groups.Count; i++)
         {
             BattleGroup g = groups[i];
@@ -807,7 +442,7 @@ internal static class WarBrigadeCatalog
 
             int missing = Math.Max(0, g.MaxCount - g.AliveCount - g.PendingSpawns);
             if (missing <= 0) continue;
-            WarBrigadeSlotDef[] slots = GetGroupSlots(g.Template, side, isPrimevaOverride);
+            WarGroupSlotDef[] slots = GetGroupSlots(g.Template, side, isPrimevaOverride);
             int remaining = missing;
             for (int s = 0; s < slots.Length && remaining > 0; s++)
             {
@@ -897,16 +532,6 @@ internal static class WarBrigadeCatalog
                jsonKey.IndexOf("Logistics", StringComparison.OrdinalIgnoreCase) >= 0 ||
                jsonKey.IndexOf("Repair", StringComparison.OrdinalIgnoreCase) >= 0;
     }
-
-    public static WarGroupTemplate MapLegacyTemplate(WarBrigadeTemplate legacy) => legacy switch
-    {
-        WarBrigadeTemplate.Armored => WarGroupTemplate.Armor,
-        WarBrigadeTemplate.ShoradSam => WarGroupTemplate.AirDefense,
-        WarBrigadeTemplate.Artillery => WarGroupTemplate.FireSupport,
-        WarBrigadeTemplate.Recon or WarBrigadeTemplate.Engineer or WarBrigadeTemplate.UrbanAssault => WarGroupTemplate.AssaultRecon,
-        WarBrigadeTemplate.Logistics or WarBrigadeTemplate.ConvoyEscort => WarGroupTemplate.Logistics,
-        _ => WarGroupTemplate.Mechanized,
-    };
 
     private static string FormatOrdinal(int n)
     {

@@ -59,9 +59,7 @@
     <Compile Include="../../src/Core/Ai/Flight/Ground/TaxiNetwork.cs" Link="Ai/Flight/Ground/TaxiNetwork.cs" />
     <Compile Include="../../src/Core/Ai/Tactical/*.cs" LinkBase="Ai/Tactical" />
     <Compile Include="../../src/Core/Ai/Strategic/AirDefenceRings.cs" Link="Ai/Strategic/AirDefenceRings.cs" />
-    <Compile Include="../../src/Core/Ai/Strategic/ControlFieldCore.cs" Link="Ai/Strategic/ControlFieldCore.cs" />
-    <Compile Include="../../src/Core/Ai/Strategic/SectorGeometry.cs" Link="Ai/Strategic/SectorGeometry.cs" />
-    <Compile Include="../../src/Core/Ai/Strategic/TacticalSectorGrid.cs" Link="Ai/Strategic/TacticalSectorGrid.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/ControlZones.cs" Link="Ai/Strategic/ControlZones.cs" />
     <Compile Include="../../src/Core/Ai/Strategic/ThreatPictureModels.cs" Link="Ai/Strategic/ThreatPictureModels.cs" />
     <Compile Include="../../src/Core/Ai/Chatter/ChatterBusProfile.cs" Link="Ai/Chatter/ChatterBusProfile.cs" />
     <Compile Include="../../src/Core/Ai/Chatter/ChatterDirector.cs" Link="Ai/Chatter/ChatterDirector.cs" />

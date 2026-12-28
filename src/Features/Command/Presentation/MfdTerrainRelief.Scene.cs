@@ -534,13 +534,6 @@ internal static partial class MfdTerrainRelief
         (heights[Reflect(z, Samples) * Samples + Reflect(x, Samples)] - seaLevel) *
         VerticalScale * ModelWidth / 81920f;
 
-    // Sample at a quarter of a displayed terrain cell when locating a shoreline crossing.
-    internal static float ShoreProbeSpacing => Mathf.Min(source.MapSize.x, source.MapSize.y) * SurfaceStride / (4f * (Samples - 1));
-
-    internal static bool IsDryOnChart(Vector2 point) =>
-        Mathf.Abs(point.x) <= source.MapSize.x * .5f && Mathf.Abs(point.y) <= source.MapSize.y * .5f &&
-        GroundHeight(point.x, point.y) > WaterModelHeight + .5f * VerticalScale * ModelWidth / 81920f;
-
     private static float GroundHeight(float worldX, float worldZ)
     {
         float sx = Mathf.Clamp((worldX / source.MapSize.x + .5f) * (Samples - 1), 0f, Samples - 1f);

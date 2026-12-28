@@ -59,10 +59,7 @@ internal enum WarOrderAction : byte
     LockSeat = 11,
     DeployGroup = 12,
     CommandGroup = 13,
-    RejoinFront = 14,
     AssignGeneral = 15,
-    DrawFrontLine = 16,
-    DeleteFrontLine = 17,
     FortifyZone = 19,
     LaunchAirPackage = 20,
     SetAirDoctrine = 21,
@@ -77,13 +74,8 @@ internal struct WarOrderMessage
     public byte Action;
     public byte Side;
     public byte Verb;
-    public int FrontId;
     public int ZoneId;
-    public int RegimentId;
-    public int TargetFrontId;
-    public byte Posture;
     public byte Aggressiveness;
-    public bool IsAirAssault;
     public byte Doctrine;
     public int ContractId;
     public int ExpectedCount;
@@ -95,12 +87,12 @@ internal struct WarOrderMessage
     public byte Category;
     public int FocusId;
 
-    // Group, air, economy-preset, general & drawn-front payload fields
+    // What only some actions carry.
     public byte Template;
     public byte Mission;
     public byte Stance;
     public int[] GroupIds;
-    public int BrigadeId; // PHASE-2C-REMOVE
+    public int ObjectiveZoneId;
     public int BaseZoneId;
     public byte AirPackageKind;
     public byte AirPriority;
@@ -110,10 +102,6 @@ internal struct WarOrderMessage
     public byte AttachmentKind;
     public int AttachmentTargetId;
     public bool Flag;
-    public float TargetX;
-    public float TargetZ;
-    public int FocusUnitId;
-    public WarPoint[] ControlPoints;
 }
 
 /// <summary>A war notice the host shows itself, for one joined player.</summary>
@@ -143,7 +131,8 @@ internal sealed class WarNet : ISceneService
     // quantizes deltas, and applies full per-side (including side 0) FOW redaction.
     // v11: one order carries several battle groups; groups carry their activity and destination.
     // v12: the host sends joined players its war notices.
-    internal const byte ProtocolVersion = 12;
+    // v13: objectives, one per side and town, instead of fronts.
+    internal const byte ProtocolVersion = 13;
     /// <summary>Mission or stance byte that leaves the group's own unchanged.</summary>
     internal const byte KeepOwn = byte.MaxValue;
     private const int MaxCategories = 6;
@@ -157,8 +146,7 @@ internal sealed class WarNet : ISceneService
     private const int MaxZones = 128;
     private const int MaxLinks = 512;
     private const int MaxRoadPoints = 512;
-    private const int MaxFronts = 64;
-    private const int MaxFrontControlPoints = WarRules.MaxFrontControlPoints;
+    private const int MaxObjectives = 2 * MaxZones;
     private const int MaxGroups = 128;
     private const int MaxGroupUnits = WarRules.MaxVehiclesPerGroup;
     private const int MaxAirPackages = 32;
@@ -374,7 +362,7 @@ internal sealed class WarNet : ISceneService
             delta.GroupsChanged || (delta.GroupDeltas != null && delta.GroupDeltas.Length > 0) ||
             delta.AirPackagesChanged || (delta.AirPackageDeltas != null && delta.AirPackageDeltas.Length > 0) ||
             delta.AirDoctrinesChanged ||
-            delta.FrontsChanged ||
+            delta.ObjectivesChanged ||
             (delta.OffensiveDeltas != null && delta.OffensiveDeltas.Length > 0) ||
             delta.ContractsChanged ||
             delta.AssetsIntelChanged ||
@@ -738,7 +726,7 @@ internal sealed class WarNet : ISceneService
         w.WriteSingle(FiniteOrZero(s.GameTime));
         WriteDynamicZones(w, s.Zones);
         WriteDynamicLinks(w, s.Links);
-        WriteFronts(w, s.Fronts);
+        WriteObjectives(w, s.Objectives);
         WriteGroups(w, s.Groups);
         WriteAirPackages(w, s.AirPackages);
         WriteAirDoctrines(w, s.AirDoctrines);
@@ -768,8 +756,8 @@ internal sealed class WarNet : ISceneService
         if (!float.IsFinite(gameTime)) return drop;
         WarZoneSnapshot[] zones = ReadDynamicZones(r);
         WarLinkSnapshot[] links = ReadDynamicLinks(r);
-        WarFrontSnapshot[] fronts = ReadFronts(r);
-        if (zones == null || links == null || fronts == null) return drop;
+        WarObjectiveSnapshot[] objectives = ReadObjectives(r);
+        if (zones == null || links == null || objectives == null) return drop;
         WarGroupSnapshot[] groups = ReadGroups(r);
         WarAirPackageSnapshot[] airPackages = ReadAirPackages(r);
         WarAirDoctrineSnapshot[] airDoctrines = ReadAirDoctrines(r);
@@ -795,7 +783,7 @@ internal sealed class WarNet : ISceneService
             Snapshot = new WarModelSnapshot
             {
                 GraphId = graphId, Revision = revision, TopologyRevision = topoRev, CountersRevision = counterRev,
-                GameTime = gameTime, Zones = zones, Links = links, Fronts = fronts,
+                GameTime = gameTime, Zones = zones, Links = links, Objectives = objectives,
                 Groups = groups, AirPackages = airPackages, AirDoctrines = airDoctrines,
                 Generals = generals, ReconZones = reconZones, AssetsIntel = assetsIntel,
                 Offensives = offensives, Pools = pools, Effects = effects,
@@ -836,7 +824,7 @@ internal sealed class WarNet : ISceneService
         for (int i = 0; i < lCount; i++)
         {
             WarLinkDelta ld = d.LinkDeltas[i];
-            WriteLinkWire(w, ld.LinkId, ld.SupplyFlow, ld.EntrenchProgress, ld.FrontRatio);
+            WriteLinkWire(w, ld.LinkId, ld.SupplyFlow, ld.EntrenchProgress);
         }
 
         WritePools(w, d.Pools);
@@ -892,7 +880,7 @@ internal sealed class WarNet : ISceneService
         }
 
         w.WriteBooleanExtension(d.EffectsChanged); if (d.EffectsChanged) WriteEffects(w, d.Effects);
-        w.WriteBooleanExtension(d.FrontsChanged); if (d.FrontsChanged) WriteFronts(w, d.Fronts);
+        w.WriteBooleanExtension(d.ObjectivesChanged); if (d.ObjectivesChanged) WriteObjectives(w, d.Objectives);
         w.WriteBooleanExtension(d.GroupsChanged); if (d.GroupsChanged) WriteGroups(w, d.Groups);
         w.WriteBooleanExtension(d.AirPackagesChanged); if (d.AirPackagesChanged) WriteAirPackages(w, d.AirPackages);
         w.WriteBooleanExtension(d.AirDoctrinesChanged); if (d.AirDoctrinesChanged) WriteAirDoctrines(w, d.AirDoctrines);
@@ -933,11 +921,8 @@ internal sealed class WarNet : ISceneService
         var linkDeltas = lCount > 0 ? new WarLinkDelta[lCount] : Array.Empty<WarLinkDelta>();
         for (int i = 0; i < lCount; i++)
         {
-            ReadLinkWire(r, out int id, out float flow, out float entrench, out float frontRatio);
-            linkDeltas[i] = new WarLinkDelta
-            {
-                LinkId = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = frontRatio,
-            };
+            ReadLinkWire(r, out int id, out float flow, out float entrench);
+            linkDeltas[i] = new WarLinkDelta { LinkId = id, SupplyFlow = flow, EntrenchProgress = entrench };
         }
 
         WarPoolSnapshot[] pools = ReadPools(r); if (pools == null) return drop;
@@ -1019,7 +1004,7 @@ internal sealed class WarNet : ISceneService
         }
 
         bool effectsChanged = r.ReadBooleanExtension(); WarEffectSnapshot[] effects = effectsChanged ? ReadEffects(r) : Array.Empty<WarEffectSnapshot>(); if (effects == null) return drop;
-        bool frontsChanged = r.ReadBooleanExtension(); WarFrontSnapshot[] fronts = frontsChanged ? ReadFronts(r) : Array.Empty<WarFrontSnapshot>(); if (fronts == null) return drop;
+        bool objectivesChanged = r.ReadBooleanExtension(); WarObjectiveSnapshot[] objectives = objectivesChanged ? ReadObjectives(r) : Array.Empty<WarObjectiveSnapshot>(); if (objectives == null) return drop;
         bool groupsChanged = r.ReadBooleanExtension(); WarGroupSnapshot[] groups = groupsChanged ? ReadGroups(r) : Array.Empty<WarGroupSnapshot>(); if (groups == null) return drop;
         bool airPkgsChanged = r.ReadBooleanExtension(); WarAirPackageSnapshot[] airPkgs = airPkgsChanged ? ReadAirPackages(r) : Array.Empty<WarAirPackageSnapshot>(); if (airPkgs == null) return drop;
         bool airDocsChanged = r.ReadBooleanExtension(); WarAirDoctrineSnapshot[] airDocs = airDocsChanged ? ReadAirDoctrines(r) : Array.Empty<WarAirDoctrineSnapshot>(); if (airDocs == null) return drop;
@@ -1042,7 +1027,7 @@ internal sealed class WarNet : ISceneService
                 GroupDeltas = groupDeltas, AirPackageDeltas = airDeltas,
                 GeneralDeltas = genDeltas, OffensiveDeltas = offDeltas,
                 EffectsChanged = effectsChanged, Effects = effects,
-                FrontsChanged = frontsChanged, Fronts = fronts,
+                ObjectivesChanged = objectivesChanged, Objectives = objectives,
                 GroupsChanged = groupsChanged, Groups = groups,
                 AirPackagesChanged = airPkgsChanged, AirPackages = airPkgs,
                 AirDoctrinesChanged = airDocsChanged, AirDoctrines = airDocs,
@@ -1062,7 +1047,6 @@ internal sealed class WarNet : ISceneService
         w.WriteByte((byte)d.Intent);
         w.WriteByte((byte)d.Priority);
         w.WriteByte((byte)d.Support);
-        w.WritePackedInt32(d.ObjectiveId);
         w.WriteBooleanExtension(d.AirAssault);
     }
 
@@ -1071,15 +1055,13 @@ internal sealed class WarNet : ISceneService
         Intent = (WarIntent)r.ReadByte(),
         Priority = (WarPriority)r.ReadByte(),
         Support = (WarSupport)r.ReadByte(),
-        ObjectiveId = r.ReadPackedInt32(),
         AirAssault = r.ReadBooleanExtension(),
     };
 
     internal static void WriteOrder(NetworkWriter w, WarOrderMessage m)
     {
         w.WriteByte(m.Protocol); w.WriteByte(m.Action); w.WriteByte(m.Side); w.WriteByte(m.Verb);
-        w.WritePackedInt32(m.FrontId); w.WritePackedInt32(m.ZoneId); w.WritePackedInt32(m.RegimentId); w.WritePackedInt32(m.TargetFrontId);
-        w.WriteByte(m.Posture); w.WriteByte(m.Aggressiveness); w.WriteBooleanExtension(m.IsAirAssault);
+        w.WritePackedInt32(m.ZoneId); w.WriteByte(m.Aggressiveness);
         w.WriteByte(m.Doctrine); w.WritePackedInt32(m.ContractId);
         w.WritePackedUInt64(m.TargetPlayerId); w.WritePackedInt32(m.RequestId);
         WriteDirective(w, m.Directive);
@@ -1105,6 +1087,7 @@ internal sealed class WarNet : ISceneService
         else if (m.Action == (byte)WarOrderAction.DeployGroup)
         {
             w.WriteByte(m.Template);
+            w.WritePackedInt32(m.ObjectiveZoneId);
             w.WriteBooleanExtension(m.Flag);
         }
         else if (m.Action == (byte)WarOrderAction.CommandGroup)
@@ -1117,20 +1100,11 @@ internal sealed class WarNet : ISceneService
         {
             WriteInts(w, m.GroupIds, WarRules.MaxGroupsPerSide);
         }
-        else if (m.Action == (byte)WarOrderAction.RejoinFront)
-        {
-            w.WritePackedInt32(m.BrigadeId);
-        }
         else if (m.Action == (byte)WarOrderAction.AssignGeneral)
         {
             w.WritePackedInt32(m.GeneralId);
             w.WriteByte(m.AttachmentKind);
             w.WritePackedInt32(m.AttachmentTargetId);
-        }
-        else if (m.Action == (byte)WarOrderAction.DrawFrontLine)
-        {
-            w.WriteBooleanExtension(m.Flag);
-            WritePoints(w, m.ControlPoints, MaxFrontControlPoints);
         }
         else if (m.Action == (byte)WarOrderAction.LaunchAirPackage)
         {
@@ -1156,8 +1130,7 @@ internal sealed class WarNet : ISceneService
         var order = new WarOrderMessage
         {
             Protocol = protocol, Action = r.ReadByte(), Side = r.ReadByte(), Verb = r.ReadByte(),
-            FrontId = r.ReadPackedInt32(), ZoneId = r.ReadPackedInt32(), RegimentId = r.ReadPackedInt32(), TargetFrontId = r.ReadPackedInt32(),
-            Posture = r.ReadByte(), Aggressiveness = r.ReadByte(), IsAirAssault = r.ReadBooleanExtension(),
+            ZoneId = r.ReadPackedInt32(), Aggressiveness = r.ReadByte(),
             Doctrine = r.ReadByte(), ContractId = r.ReadPackedInt32(),
             TargetPlayerId = r.ReadPackedUInt64(), RequestId = r.ReadPackedInt32(),
             Directive = ReadDirective(r),
@@ -1184,6 +1157,7 @@ internal sealed class WarNet : ISceneService
         else if (order.Action == (byte)WarOrderAction.DeployGroup)
         {
             order.Template = r.ReadByte();
+            order.ObjectiveZoneId = r.ReadPackedInt32();
             order.Flag = r.ReadBooleanExtension();
         }
         else if (order.Action == (byte)WarOrderAction.CommandGroup)
@@ -1196,20 +1170,11 @@ internal sealed class WarNet : ISceneService
         {
             order.GroupIds = ReadInts(r, WarRules.MaxGroupsPerSide) ?? Array.Empty<int>();
         }
-        else if (order.Action == (byte)WarOrderAction.RejoinFront)
-        {
-            order.BrigadeId = r.ReadPackedInt32();
-        }
         else if (order.Action == (byte)WarOrderAction.AssignGeneral)
         {
             order.GeneralId = r.ReadPackedInt32();
             order.AttachmentKind = r.ReadByte();
             order.AttachmentTargetId = r.ReadPackedInt32();
-        }
-        else if (order.Action == (byte)WarOrderAction.DrawFrontLine)
-        {
-            order.Flag = r.ReadBooleanExtension();
-            order.ControlPoints = ReadPoints(r, MaxFrontControlPoints) ?? Array.Empty<WarPoint>();
         }
         else if (order.Action == (byte)WarOrderAction.LaunchAirPackage)
         {
@@ -1254,7 +1219,7 @@ internal sealed class WarNet : ISceneService
     private static void WriteDeltaCodedRoadPath(NetworkWriter w, WarPoint[] rawPts)
     {
         WarPoint[] pts = rawPts != null && rawPts.Length > 0
-            ? FrontLineGeometry.SubdivideRoadPathForWire(rawPts)
+            ? RoadGeometry.SubdivideRoadPathForWire(rawPts)
             : Array.Empty<WarPoint>();
         int count = Math.Min(pts.Length, MaxRoadPoints);
         w.WritePackedInt32(count);
@@ -1319,20 +1284,18 @@ internal sealed class WarNet : ISceneService
         return float.IsFinite(hold);
     }
 
-    private static void WriteLinkWire(NetworkWriter w, int id, float flow, float entrench, float frontRatio)
+    private static void WriteLinkWire(NetworkWriter w, int id, float flow, float entrench)
     {
         w.WritePackedInt32(id);
         w.WriteByte(Quantize01(flow));
         w.WriteByte(Quantize01(entrench));
-        w.WriteByte(Quantize01(frontRatio));
     }
 
-    private static void ReadLinkWire(NetworkReader r, out int id, out float flow, out float entrench, out float frontRatio)
+    private static void ReadLinkWire(NetworkReader r, out int id, out float flow, out float entrench)
     {
         id = r.ReadPackedInt32();
         flow = Dequantize01(r.ReadByte());
         entrench = Dequantize01(r.ReadByte());
-        frontRatio = Dequantize01(r.ReadByte());
     }
 
     private static void WriteDynamicZones(NetworkWriter w, WarZoneSnapshot[] zones)
@@ -1372,7 +1335,7 @@ internal sealed class WarNet : ISceneService
         for (int i = 0; i < count; i++)
         {
             WarLinkSnapshot l = links[i];
-            WriteLinkWire(w, l.Id, l.SupplyFlow, l.EntrenchProgress, l.FrontRatio);
+            WriteLinkWire(w, l.Id, l.SupplyFlow, l.EntrenchProgress);
         }
     }
 
@@ -1383,10 +1346,10 @@ internal sealed class WarNet : ISceneService
         var list = count > 0 ? new WarLinkSnapshot[count] : Array.Empty<WarLinkSnapshot>();
         for (int i = 0; i < count; i++)
         {
-            ReadLinkWire(r, out int id, out float flow, out float entrench, out float frontRatio);
+            ReadLinkWire(r, out int id, out float flow, out float entrench);
             list[i] = new WarLinkSnapshot
             {
-                Id = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = frontRatio,
+                Id = id, SupplyFlow = flow, EntrenchProgress = entrench,
                 RoadPath = Array.Empty<WarPoint>(),
             };
         }
@@ -1429,69 +1392,42 @@ internal sealed class WarNet : ISceneService
         return list;
     }
 
-    private static void WriteFronts(NetworkWriter w, WarFrontSnapshot[] fronts)
+    private static void WriteObjectives(NetworkWriter w, WarObjectiveSnapshot[] objectives)
     {
-        int count = fronts != null ? Math.Min(fronts.Length, MaxFronts) : 0;
+        int count = objectives != null ? Math.Min(objectives.Length, MaxObjectives) : 0;
         w.WritePackedInt32(count);
         for (int i = 0; i < count; i++)
         {
-            WarFrontSnapshot f = fronts[i];
-            w.WritePackedInt32(f.Id); w.WriteByte(f.Side); w.WritePackedInt32(f.ComponentId);
-            WriteInts(w, f.LinkIds, MaxIds); WriteInts(w, f.GroupIds, MaxIds);
-            w.WritePackedInt32(f.UnitCount);
-            w.WriteSingle(FiniteOrZero(f.FacingX)); w.WriteSingle(FiniteOrZero(f.FacingZ));
-            w.WriteByte((byte)f.Posture); w.WritePackedInt32(f.CommanderId); w.WritePackedInt32(f.HqZoneId);
-            w.WriteByte((byte)f.Aggressiveness); w.WriteString(NetText.Clip(f.PlanSentence, MaxSentenceLength));
-            w.WriteString(NetText.Clip(f.CommanderName, MaxNameLength)); w.WriteByte((byte)f.CommanderTrait);
-            w.WriteBooleanExtension(f.HqAlive); w.WriteSingle(FiniteOrZero(f.FrozenUntilGameTime));
-            WriteDirective(w, f.Directive);
-            w.WriteBooleanExtension(f.IsPlayerDrawn);
-            w.WriteBooleanExtension(f.IsFallbackLine);
-            w.WriteBooleanExtension(f.ExecutePlan);
-            w.WritePackedInt32(f.AssignedGeneralId);
-            w.WriteByte(Quantize01(f.EntrenchAvg01));
-            WritePoints(w, f.ControlPoints, MaxFrontControlPoints);
+            WarObjectiveSnapshot o = objectives[i];
+            w.WriteByte(o.Side); w.WritePackedInt32(o.ZoneId); w.WriteByte((byte)o.Task);
+            WriteDirective(w, o.Directive); w.WriteByte((byte)o.Aggressiveness);
+            w.WriteString(NetText.Clip(o.PlanSentence, MaxSentenceLength));
+            w.WriteSingle(FiniteOrZero(o.FrozenUntilGameTime));
+            w.WritePackedInt32((int)FiniteOrZero(o.OwnPower)); w.WritePackedInt32((int)FiniteOrZero(o.EnemyPower));
+            w.WriteBooleanExtension(o.Pressed);
         }
     }
 
-    private static WarFrontSnapshot[] ReadFronts(NetworkReader r)
+    private static WarObjectiveSnapshot[] ReadObjectives(NetworkReader r)
     {
         int count = r.ReadPackedInt32();
-        if (count < 0 || count > MaxFronts) return null;
-        var list = count > 0 ? new WarFrontSnapshot[count] : Array.Empty<WarFrontSnapshot>();
+        if (count < 0 || count > MaxObjectives) return null;
+        var list = count > 0 ? new WarObjectiveSnapshot[count] : Array.Empty<WarObjectiveSnapshot>();
         for (int i = 0; i < count; i++)
         {
-            int id = r.ReadPackedInt32(); byte side = r.ReadByte(); int compId = r.ReadPackedInt32();
-            int[] linkIds = ReadInts(r, MaxIds); int[] groupIds = ReadInts(r, MaxIds);
-            int unitCount = r.ReadPackedInt32();
-            float facingX = r.ReadSingle(); float facingZ = r.ReadSingle();
-            byte posture = r.ReadByte(); int cmdId = r.ReadPackedInt32(); int hqZone = r.ReadPackedInt32();
-            byte agg = r.ReadByte(); string sentence = NetText.Clip(r.ReadString(), MaxSentenceLength);
-            string cmdName = NetText.Clip(r.ReadString(), MaxNameLength); byte trait = r.ReadByte();
-            bool hqAlive = r.ReadBooleanExtension(); float frozenUntil = r.ReadSingle();
-            WarDirective directive = ReadDirective(r);
-            bool isPlayerDrawn = r.ReadBooleanExtension();
-            bool isFallback = r.ReadBooleanExtension();
-            bool executePlan = r.ReadBooleanExtension();
-            int assignedGenId = r.ReadPackedInt32();
-            float entrenchAvg = Dequantize01(r.ReadByte());
-            WarPoint[] controlPts = ReadPoints(r, MaxFrontControlPoints);
-            if (linkIds == null || groupIds == null || controlPts == null ||
-                !float.IsFinite(facingX) || !float.IsFinite(facingZ) || !float.IsFinite(frozenUntil) ||
-                !directive.IsValid || posture > (byte)WarPosture.Breakthrough || agg > (byte)WarAggressiveness.Rush)
-                return null;
-            list[i] = new WarFrontSnapshot
+            byte side = r.ReadByte(); int zoneId = r.ReadPackedInt32(); byte task = r.ReadByte();
+            WarDirective directive = ReadDirective(r); byte tempo = r.ReadByte();
+            string sentence = NetText.Clip(r.ReadString(), MaxSentenceLength);
+            float frozenUntil = r.ReadSingle();
+            int own = r.ReadPackedInt32(), enemy = r.ReadPackedInt32();
+            bool pressed = r.ReadBooleanExtension();
+            if (!float.IsFinite(frozenUntil) || !directive.IsValid ||
+                task > (byte)WarObjectiveTask.Seize || tempo > (byte)WarAggressiveness.Rush) return null;
+            list[i] = new WarObjectiveSnapshot
             {
-                Id = id, Side = side, ComponentId = compId, LinkIds = linkIds,
-                RegimentIds = Array.Empty<int>(), GroupIds = groupIds,
-                UnitCount = Math.Max(0, unitCount), FacingX = facingX, FacingZ = facingZ,
-                Posture = (WarPosture)posture, CommanderId = cmdId, HqZoneId = hqZone,
-                Aggressiveness = (WarAggressiveness)agg, Directive = directive,
-                PlanSentence = sentence, CommanderName = cmdName,
-                CommanderTrait = trait <= (byte)WarCommanderTrait.Quartermaster ? (WarCommanderTrait)trait : WarCommanderTrait.None,
-                HqAlive = hqAlive, FrozenUntilGameTime = frozenUntil,
-                IsPlayerDrawn = isPlayerDrawn, IsFallbackLine = isFallback, ExecutePlan = executePlan,
-                AssignedGeneralId = assignedGenId, EntrenchAvg01 = entrenchAvg, ControlPoints = controlPts,
+                Side = side, ZoneId = zoneId, Task = (WarObjectiveTask)task, Directive = directive,
+                Aggressiveness = (WarAggressiveness)tempo, PlanSentence = sentence, FrozenUntilGameTime = frozenUntil,
+                OwnPower = Math.Max(0, own), EnemyPower = Math.Max(0, enemy), Pressed = pressed,
             };
         }
         return list;
@@ -1508,8 +1444,6 @@ internal sealed class WarNet : ISceneService
             w.WriteByte(g.Side);
             w.WriteString(NetText.Clip(g.Name, MaxNameLength));
             w.WriteByte((byte)g.Template);
-            w.WritePackedInt32(g.FrontId);
-            w.WritePackedInt32(g.FrontSlotIndex);
             w.WritePackedInt32(g.TargetZoneId);
             w.WriteByte((byte)g.Mission);
             w.WriteByte((byte)g.Stance);
@@ -1554,8 +1488,6 @@ internal sealed class WarNet : ISceneService
             byte side = r.ReadByte();
             string name = NetText.Clip(r.ReadString(), MaxNameLength);
             byte tmpl = r.ReadByte();
-            int frontId = r.ReadPackedInt32();
-            int slotIdx = r.ReadPackedInt32();
             int targetZone = r.ReadPackedInt32();
             byte mission = r.ReadByte();
             byte stance = r.ReadByte();
@@ -1575,9 +1507,9 @@ internal sealed class WarNet : ISceneService
             list[i] = new WarGroupSnapshot
             {
                 Id = id, Side = side, Name = name,
-                Template = tmpl < WarBrigadeCatalog.GroupTemplateCount ? (WarGroupTemplate)tmpl : WarGroupTemplate.Mechanized,
-                FrontId = frontId, FrontSlotIndex = slotIdx, TargetZoneId = targetZone,
-                Mission = mission <= (byte)WarGroupMission.Reserve ? (WarGroupMission)mission : WarGroupMission.Frontline,
+                Template = tmpl < WarGroupCatalog.GroupTemplateCount ? (WarGroupTemplate)tmpl : WarGroupTemplate.Mechanized,
+                TargetZoneId = targetZone,
+                Mission = mission <= (byte)WarGroupMission.Reserve ? (WarGroupMission)mission : WarGroupMission.Objective,
                 Stance = stance <= (byte)WarGroupStance.HoldFire ? (WarGroupStance)stance : WarGroupStance.Balanced,
                 Readiness = readiness, AliveCount = alive, MaxCount = Math.Max(alive, max),
                 X = x, Z = z, HeadingDeg = heading, LeaderUnitId = leaderId,
@@ -1602,7 +1534,6 @@ internal sealed class WarNet : ISceneService
             w.WriteByte((byte)p.Phase);
             w.WriteString(NetText.Clip(p.FormationId, MaxNameLength));
             w.WriteBooleanExtension(p.IsRotary);
-            w.WritePackedInt32(p.TargetFrontId);
             w.WritePackedInt32(p.TargetZoneId);
             w.WritePackedInt32(p.BaseZoneId);
             w.WriteByte((byte)Math.Clamp(p.AliveCount, 0, byte.MaxValue));
@@ -1632,7 +1563,6 @@ internal sealed class WarNet : ISceneService
             byte phase = r.ReadByte();
             string formId = NetText.Clip(r.ReadString(), MaxNameLength);
             bool isRotary = r.ReadBooleanExtension();
-            int frontId = r.ReadPackedInt32();
             int zoneId = r.ReadPackedInt32();
             int baseZoneId = r.ReadPackedInt32();
             int alive = r.ReadByte();
@@ -1651,7 +1581,7 @@ internal sealed class WarNet : ISceneService
                 Kind = kind <= (byte)WarAirPackageKind.HeloAirAssault ? (WarAirPackageKind)kind : WarAirPackageKind.CapSweep,
                 Phase = phase <= (byte)WarAirPhase.Rtb ? (WarAirPhase)phase : WarAirPhase.OnStation,
                 FormationId = formId, IsRotary = isRotary,
-                TargetFrontId = frontId, TargetZoneId = zoneId, BaseZoneId = baseZoneId,
+                TargetZoneId = zoneId, BaseZoneId = baseZoneId,
                 AliveCount = alive, PlannedCount = Math.Max(alive, planned),
                 X = x, Z = z, HeadingDeg = heading, TargetX = tx, TargetZ = tz,
                 LeaderUnitId = leaderId, PlayerOrdered = playerOrdered, SpottedByMask = mask,
@@ -1760,7 +1690,7 @@ internal sealed class WarNet : ISceneService
                 Id = id, Side = side, Name = name, RankTitle = rank,
                 Trait = trait <= (byte)WarCommanderTrait.Quartermaster ? (WarCommanderTrait)trait : WarCommanderTrait.None,
                 BonusSummary = bonus,
-                PreferredRole = pref <= (byte)WarGeneralAttachmentKind.TheaterHq ? (WarGeneralAttachmentKind)pref : WarGeneralAttachmentKind.Front,
+                PreferredRole = pref <= (byte)WarGeneralAttachmentKind.TheaterHq ? (WarGeneralAttachmentKind)pref : WarGeneralAttachmentKind.Objective,
                 AttachmentKind = attachKind <= (byte)WarGeneralAttachmentKind.TheaterHq ? (WarGeneralAttachmentKind)attachKind : WarGeneralAttachmentKind.Unassigned,
                 AttachmentTargetId = attachTarget,
                 Status = status <= (byte)WarGeneralStatus.Kia ? (WarGeneralStatus)status : WarGeneralStatus.Ready,
@@ -1831,32 +1761,6 @@ internal sealed class WarNet : ISceneService
         ActiveUrbanSieges = Math.Max(0, r.ReadPackedInt32()),
     };
 
-    private static void WritePoints(NetworkWriter w, WarPoint[] pts, int max)
-    {
-        int count = pts != null ? Math.Min(pts.Length, max) : 0;
-        w.WritePackedInt32(count);
-        for (int i = 0; i < count; i++)
-        {
-            w.WriteSingle(FiniteOrZero(pts[i].X));
-            w.WriteSingle(FiniteOrZero(pts[i].Z));
-        }
-    }
-
-    private static WarPoint[] ReadPoints(NetworkReader r, int max)
-    {
-        int count = r.ReadPackedInt32();
-        if (count < 0 || count > max) return null;
-        var pts = count > 0 ? new WarPoint[count] : Array.Empty<WarPoint>();
-        for (int i = 0; i < count; i++)
-        {
-            float px = r.ReadSingle();
-            float pz = r.ReadSingle();
-            if (!float.IsFinite(px) || !float.IsFinite(pz)) return null;
-            pts[i] = new WarPoint(px, pz);
-        }
-        return pts;
-    }
-
     private static void WriteOffensives(NetworkWriter w, WarOffensiveSnapshot[] offensives)
     {
         int count = offensives != null ? Math.Min(offensives.Length, MaxOffensives) : 0;
@@ -1864,7 +1768,7 @@ internal sealed class WarNet : ISceneService
         for (int i = 0; i < count; i++)
         {
             WarOffensiveSnapshot o = offensives[i];
-            w.WritePackedInt32(o.Id); w.WriteByte(o.Side); w.WritePackedInt32(o.FrontId); WriteInts(w, o.PathZoneIds, 3);
+            w.WritePackedInt32(o.Id); w.WriteByte(o.Side); WriteInts(w, o.PathZoneIds, WarRules.MaxPathZones);
             w.WriteByte((byte)o.Phase); w.WriteByte(Quantize01(o.Progress)); w.WriteSingle(FiniteOrZero(o.BuildUpRemainingS));
             w.WriteBooleanExtension(o.IsAirAssault); w.WriteByte((byte)o.Wait); w.WriteByte(Quantize01(o.Assembled));
         }
@@ -1873,7 +1777,7 @@ internal sealed class WarNet : ISceneService
     private static WarAttackWait ReadAttackWait(NetworkReader r)
     {
         byte wait = r.ReadByte();
-        return wait <= (byte)WarAttackWait.HqFrozen ? (WarAttackWait)wait : WarAttackWait.None;
+        return wait <= (byte)WarAttackWait.CommanderLost ? (WarAttackWait)wait : WarAttackWait.None;
     }
 
     private static WarOffensiveSnapshot[] ReadOffensives(NetworkReader r)
@@ -1883,14 +1787,14 @@ internal sealed class WarNet : ISceneService
         var list = count > 0 ? new WarOffensiveSnapshot[count] : Array.Empty<WarOffensiveSnapshot>();
         for (int i = 0; i < count; i++)
         {
-            int id = r.ReadPackedInt32(); byte side = r.ReadByte(); int frontId = r.ReadPackedInt32();
-            int[] path = ReadInts(r, 3); byte phase = r.ReadByte(); float progress = Dequantize01(r.ReadByte());
+            int id = r.ReadPackedInt32(); byte side = r.ReadByte();
+            int[] path = ReadInts(r, WarRules.MaxPathZones); byte phase = r.ReadByte(); float progress = Dequantize01(r.ReadByte());
             float buildup = r.ReadSingle(); bool air = r.ReadBooleanExtension();
             WarAttackWait wait = ReadAttackWait(r); float assembled = Dequantize01(r.ReadByte());
             if (path == null || !float.IsFinite(buildup)) return null;
             list[i] = new WarOffensiveSnapshot
             {
-                Id = id, Side = side, FrontId = frontId, PathZoneIds = path,
+                Id = id, Side = side, PathZoneIds = path,
                 Phase = phase <= (byte)WarOffensivePhase.Cooldown ? (WarOffensivePhase)phase : WarOffensivePhase.BuildUp,
                 Progress = progress, BuildUpRemainingS = buildup, IsAirAssault = air, Wait = wait, Assembled = assembled,
             };
@@ -2117,7 +2021,7 @@ internal sealed class WarNet : ISceneService
         {
             WarContractSnapshot c = contracts[i];
             w.WritePackedInt32(c.Id); w.WriteByte(c.Side); w.WriteByte((byte)c.Kind);
-            w.WritePackedInt32(c.TargetZoneId); w.WritePackedInt32(c.TargetFrontId); w.WritePackedInt32(c.TargetLinkId);
+            w.WritePackedInt32(c.TargetZoneId); w.WritePackedInt32(c.TargetLinkId);
             w.WriteString(NetText.Clip(c.SourceTag, MaxNameLength));
             w.WriteString(NetText.Clip(c.Title, MaxNameLength));
             w.WriteString(NetText.Clip(c.Detail, MaxSentenceLength));
@@ -2137,7 +2041,7 @@ internal sealed class WarNet : ISceneService
         for (int i = 0; i < count; i++)
         {
             int id = r.ReadPackedInt32(); byte side = r.ReadByte(); byte kind = r.ReadByte();
-            int tz = r.ReadPackedInt32(); int tf = r.ReadPackedInt32(); int tl = r.ReadPackedInt32();
+            int tz = r.ReadPackedInt32(); int tl = r.ReadPackedInt32();
             string tag = NetText.Clip(r.ReadString(), MaxNameLength);
             string title = NetText.Clip(r.ReadString(), MaxNameLength);
             string detail = NetText.Clip(r.ReadString(), MaxSentenceLength);
@@ -2150,7 +2054,7 @@ internal sealed class WarNet : ISceneService
             list[i] = new WarContractSnapshot
             {
                 Id = id, Side = side, Kind = kind <= (byte)WarContractKind.VipStrike ? (WarContractKind)kind : WarContractKind.Sead,
-                TargetZoneId = tz, TargetFrontId = tf, TargetLinkId = tl, SourceTag = tag, Title = title, Detail = detail, TargetName = tname,
+                TargetZoneId = tz, TargetLinkId = tl, SourceTag = tag, Title = title, Detail = detail, TargetName = tname,
                 X = x, Z = z, RadiusM = rad, Money = money, Xp = xp, Progress = prog, ExpiresAt = exp,
                 Status = status <= (byte)WarContractStatus.Completed ? (WarContractStatus)status : WarContractStatus.Offered,
                 AcceptedByPlayerId = pid, AcceptedByName = pname,

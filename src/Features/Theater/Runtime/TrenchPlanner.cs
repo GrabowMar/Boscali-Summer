@@ -11,11 +11,12 @@ internal static class TrenchPlanner
     public const float MaximumLineLength = 2400f;
     public const float AnchorSpacing = 60f;
     public const float CorridorWidth = 80f;
+    internal const int MaximumTracePoints = 512;
     private const int MaximumRuns = 8;
 
-    private static readonly float[] traceX = new float[FrontlineTraceLimits.MaximumPoints];
-    private static readonly float[] traceZ = new float[FrontlineTraceLimits.MaximumPoints];
-    private static readonly float[] traceArc = new float[FrontlineTraceLimits.MaximumPoints];
+    private static readonly float[] traceX = new float[MaximumTracePoints];
+    private static readonly float[] traceZ = new float[MaximumTracePoints];
+    private static readonly float[] traceArc = new float[MaximumTracePoints];
     private static readonly float[] stationX = new float[TrenchLine.MaximumCurvePoints];
     private static readonly float[] stationZ = new float[TrenchLine.MaximumCurvePoints];
     private static readonly float[] inwardX = new float[TrenchLine.MaximumCurvePoints];
@@ -48,7 +49,7 @@ internal static class TrenchPlanner
     private static readonly System.Diagnostics.Stopwatch planClock = new System.Diagnostics.Stopwatch();
 
     public static PlanJob BeginPlanWindow(int lineId, string name, FactionHQ owner, float pressure,
-        FrontlineTracePoint[] points, int pointOffset, int pointCount, int windowStartStation,
+        WarPoint[] points, int pointOffset, int pointCount, int windowStartStation,
         TerritoryControlView territory,
         Func<float, float, bool> foliageAt = null, Func<float, float, float> roadDistanceAt = null,
         float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
@@ -68,7 +69,7 @@ internal static class TrenchPlanner
     }
 
     private static IEnumerator<bool> PlanWindowSteps(PlanJob job, int lineId, string name, FactionHQ owner, float pressure,
-        FrontlineTracePoint[] points, int pointOffset, int pointCount, int windowStartStation,
+        WarPoint[] points, int pointOffset, int pointCount, int windowStartStation,
         TerritoryControlView territory,
         Func<float, float, bool> foliageAt, Func<float, float, float> roadDistanceAt,
         float[] airfieldX, float[] airfieldZ, int airfieldCount)

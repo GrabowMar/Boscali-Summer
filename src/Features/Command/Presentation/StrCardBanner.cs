@@ -2,6 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -160,6 +161,15 @@ internal static class StrUiKit
     public static Color RaisedSlot() => AvStyleHost.FuiColor("inert", AvInk.Raised);
 
     public static Color FriendlyBlue() => AvInk.Friendly;
+
+    public static Color ObjectiveColor(WarObjectiveState state) => state switch
+    {
+        WarObjectiveState.UnderAttack => AvInk.State(AvState.Danger),
+        WarObjectiveState.Threatened or WarObjectiveState.Withdrawing => AvInk.State(AvState.Caution),
+        WarObjectiveState.Holding => AvInk.Friendly,
+        WarObjectiveState.Target or WarObjectiveState.LeftAlone => AvInk.Dim,
+        _ => AvInk.Ink, // our attack, like the reticle on the map; red is for what the enemy does to us
+    };
 
     public static string MixedTitle(string raw)
     {

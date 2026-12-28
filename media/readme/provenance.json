@@ -21,6 +21,9 @@
     },
     "3acfc16727f3": {
       "dll_sha256": "3acfc16727f391e52c1b1be3e08cf9626ef515e8120f1fcb01972f3636d8ea44"
+    },
+    "5fcf3d3d15ae": {
+      "dll_sha256": "5fcf3d3d15aed11671130f80a79b5cded2032053aca72c3000dddea536226e72"
     }
   },
   "files": [
@@ -192,12 +195,12 @@
       "file": "theater.webp",
       "width": 1920,
       "height": 1166,
-      "sha256": "dc9ffb961f5a50007a0b27ed2d5b800436dc9b3f9a9a21e05d3e441e2889fe3d",
+      "sha256": "afe0b7e08910d21ef43caafb80b124401725d81fe1129527533669a5b3b5840a",
       "frames": [
         {
-          "run": "20261212-112718-d2be-sim-mfd-gallery",
-          "capture": "mfd-str-00.png",
-          "build": "2f3541043197"
+          "run": "20261228-015212-67be-sim-war-m8-ui-showcase",
+          "capture": "ux-str-army-3d.png",
+          "build": "5fcf3d3d15ae"
         }
       ]
     },

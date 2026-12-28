@@ -303,6 +303,7 @@ internal static partial class MfdStrings
         public static string FlightAids = "Flight aids";
         public static string FogScale = "Fog scale";
         public static string FrontlineTactics = "Frontline tactics";
+        public static string GroundTactics = "Ground tactics";
         public static string FuelThrottleArcs = "Fuel & throttle arcs";
         public static string Fused = "Fused";
         public static string Game = "Game";

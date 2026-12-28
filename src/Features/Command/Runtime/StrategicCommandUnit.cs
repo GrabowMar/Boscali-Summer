@@ -27,7 +27,6 @@ internal sealed class StrategicCommandUnit : ExtensionUnit
     public override void Install(ModuleContext ctx)
     {
         CommandSettings settings = ctx.Services.GetRequired<CommandSettings>();
-        ctx.Services.TryGet(out ComMapOverlay overlay);
 
         ctx.AddSceneService<StrCommanderController>(58);
         ctx.AddMfdPage(new DroneMfdPanel());
@@ -38,7 +37,6 @@ internal sealed class StrategicCommandUnit : ExtensionUnit
         Action onAppearance = () => MfdMapDeck.ApplyAppearance(settings);
         Action onLayout = MfdRailPatch.Reconcile;
         Action onTicker = () => { if (DynamicMap.mapMaximized) MfdRailPatch.ReLayoutNow(); };
-        Action onGrid = overlay != null ? (Action)overlay.SyncSettings : null;
         Action<string> onPolitics = headline => TacticalLog.Add(TacticalLogEntry.News, headline);
 
         ctx.BindState(
@@ -49,7 +47,6 @@ internal sealed class StrategicCommandUnit : ExtensionUnit
                 SupportMapMode.SatelliteImage = () => MfdTerrainRelief.SatelliteImage;
                 CommandOverlayState.LayoutChanged += onLayout;
                 CommandOverlayState.TickerChanged += onTicker;
-                if (onGrid != null) CommandOverlayState.GridOverlayChanged += onGrid;
                 PoliticsWire.Posted += onPolitics;
             },
             () =>
@@ -59,11 +56,9 @@ internal sealed class StrategicCommandUnit : ExtensionUnit
                 SupportMapMode.SatelliteImage = null;
                 CommandOverlayState.LayoutChanged -= onLayout;
                 CommandOverlayState.TickerChanged -= onTicker;
-                if (onGrid != null) CommandOverlayState.GridOverlayChanged -= onGrid;
                 PoliticsWire.Posted -= onPolitics;
                 MapSymbology.Reset();
                 TacticalLog.Reset();
-                MapControlRects.ClearDragProbes();
                 MfdReliefUnitIconPatch.FlushClustered();
                 StrMapToolbar.Reset();
                 StrMapHitLayer.Reset();

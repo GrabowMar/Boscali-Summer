@@ -197,32 +197,6 @@ internal static partial class WarState
         public Func<WarOrder, WarOrderPreview> previewOrder;
         public Func<WarOrder, WarOrderResult> submitOrder;
 
-        public Func<byte, WarStockpileUnitView[]> readStockpile;
-        public Func<byte, WarBrigadeTemplateStatusView[]> readBrigadeTemplates;
-        public Func<byte, WarGeneralView[]> readGenerals;
-        public Func<byte, WarIntelFowView> readIntelFow;
-        public DeployBrigadeHandler deployBrigade;
-        public CommandBrigadeHandler commandBrigade;
-        public Func<int, WarOrderResult> rejoinFront;
-        public DrawFrontLineHandler drawFrontLine;
-        public Func<int, WarOrderResult> deleteFrontLine;
-        public AssignGeneralHandler assignGeneral;
-        public Func<int, WarOrderResult> fortifyZone;
-
-        public Func<byte, WarGroupTemplateStatusView[]> readGroupTemplates;
-        public DeployGroupHandler deployGroup;
-        public CommandGroupsHandler commandGroups;
-        public Func<byte, WarAirDoctrineView> readAirDoctrine;
-        public LaunchAirPackageHandler launchAirPackage;
-        public SetAirDoctrineHandler setAirDoctrine;
-        public Func<byte, WarEconomyPreset, WarOrderResult> applyEconomyPreset;
-
-        public Func<byte, WarCategoryProductionView> readCategoryProduction;
-        public Func<byte, WarProductionCategory, int, WarOrderResult> adjustCategoryAllocation;
-        public Func<byte, WarEconomyTelemetryView> readEconomyTelemetry;
-        public Func<byte, WarFocusTreeView> readFocusTree;
-        public Func<byte, int, WarOrderResult> startFocus;
-
         public Func<byte, float> getMorale;
         public Func<byte, WarDoctrine> getDoctrine;
         public Func<byte, WarDoctrine, WarOrderResult> setDoctrine;
@@ -263,42 +237,25 @@ internal static partial class WarState
         public WarOrderPreview PreviewOrder(WarOrder order) => previewOrder != null ? previewOrder(order) : default;
         public WarOrderResult SubmitOrder(WarOrder order) => submitOrder != null ? submitOrder(order) : new WarOrderResult(false, "War Spine not active");
 
-        public WarStockpileUnitView[] ReadStockpile(byte side) => readStockpile != null ? (readStockpile(side) ?? Array.Empty<WarStockpileUnitView>()) : Array.Empty<WarStockpileUnitView>();
-        public WarBrigadeTemplateStatusView[] ReadBrigadeTemplates(byte side) => readBrigadeTemplates != null ? (readBrigadeTemplates(side) ?? Array.Empty<WarBrigadeTemplateStatusView>()) : Array.Empty<WarBrigadeTemplateStatusView>();
-        public WarGeneralView[] ReadGenerals(byte side) => readGenerals != null ? (readGenerals(side) ?? Array.Empty<WarGeneralView>()) : Array.Empty<WarGeneralView>();
-        public WarIntelFowView ReadIntelFow(byte side) => readIntelFow != null ? readIntelFow(side) : WarIntelFowView.Empty;
-        public WarOrderResult DeployBrigade(WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
-            deployBrigade != null ? deployBrigade(template, spawnZoneId, assignFrontId, allowEmergencyBuy) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult CommandBrigade(int brigadeId, WarBrigadeMission mission, int targetId, WarBrigadeStance stance, float microX, float microZ, int focusUnitId) =>
-            commandBrigade != null ? commandBrigade(brigadeId, mission, targetId, stance, microX, microZ, focusUnitId) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult RejoinFront(int brigadeId) => rejoinFront != null ? rejoinFront(brigadeId) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult DrawFrontLine(int frontIdOrZero, bool isFallback, WarPoint[] points) =>
-            drawFrontLine != null ? drawFrontLine(frontIdOrZero, isFallback, points) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult DeleteFrontLine(int frontId) => deleteFrontLine != null ? deleteFrontLine(frontId) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) =>
-            assignGeneral != null ? assignGeneral(generalId, kind, targetId) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult FortifyZone(int zoneId) => fortifyZone != null ? fortifyZone(zoneId) : new WarOrderResult(false, "War Spine not active");
-
-        public WarGroupTemplateStatusView[] ReadGroupTemplates(byte side) => readGroupTemplates != null ? (readGroupTemplates(side) ?? Array.Empty<WarGroupTemplateStatusView>()) : Array.Empty<WarGroupTemplateStatusView>();
-        public WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
-            deployGroup != null ? deployGroup(template, spawnZoneId, assignFrontId, allowEmergencyBuy) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance) =>
-            commandGroups != null ? commandGroups(groupIds, mission, targetId, stance) : new WarOrderResult(false, "War Spine not active");
-        public WarAirDoctrineView ReadAirDoctrine(byte side) => readAirDoctrine != null ? readAirDoctrine(side) : new WarAirDoctrineView(side, WarAirPriority.Balanced, WarFormationSize.Flight4);
-        public WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size) =>
-            launchAirPackage != null ? launchAirPackage(kind, targetFrontId, targetZoneId, baseZoneId, size) : new WarOrderResult(false, "Air command not active");
-        public WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size) =>
-            setAirDoctrine != null ? setAirDoctrine(side, priority, size) : new WarOrderResult(false, "Air command not active");
-        public WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset) =>
-            applyEconomyPreset != null ? applyEconomyPreset(side, preset) : new WarOrderResult(false, "Production unavailable");
-
-        public WarCategoryProductionView ReadCategoryProduction(byte side) => readCategoryProduction != null ? readCategoryProduction(side) : default;
-        public WarOrderResult AdjustCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) =>
-            adjustCategoryAllocation != null ? adjustCategoryAllocation(side, category, deltaPoints) : new WarOrderResult(false, "Production unavailable");
-        public WarEconomyTelemetryView ReadEconomyTelemetry(byte side) => readEconomyTelemetry != null ? readEconomyTelemetry(side) : default;
-        public WarFocusTreeView ReadFocusTree(byte side) => readFocusTree != null ? readFocusTree(side) : default;
-        public WarOrderResult StartFocus(byte side, int focusId) =>
-            startFocus != null ? startFocus(side, focusId) : new WarOrderResult(false, "Focus tree unavailable");
+        // Nothing binds these through the shim: tests that need them bind a port of their own.
+        private static readonly WarOrderResult Inactive = new WarOrderResult(false, "War Spine not active");
+        public WarStockpileUnitView[] ReadStockpile(byte side) => Array.Empty<WarStockpileUnitView>();
+        public WarGeneralView[] ReadGenerals(byte side) => Array.Empty<WarGeneralView>();
+        public WarIntelFowView ReadIntelFow(byte side) => WarIntelFowView.Empty;
+        public WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) => Inactive;
+        public WarOrderResult FortifyZone(int zoneId) => Inactive;
+        public WarGroupTemplateStatusView[] ReadGroupTemplates(byte side) => Array.Empty<WarGroupTemplateStatusView>();
+        public WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy) => Inactive;
+        public WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance) => Inactive;
+        public WarAirDoctrineView ReadAirDoctrine(byte side) => new WarAirDoctrineView(side, WarAirPriority.Balanced, WarFormationSize.Flight4);
+        public WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetZoneId, int baseZoneId, WarFormationSize size) => Inactive;
+        public WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size) => Inactive;
+        public WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset) => Inactive;
+        public WarCategoryProductionView ReadCategoryProduction(byte side) => default;
+        public WarOrderResult AdjustCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) => Inactive;
+        public WarEconomyTelemetryView ReadEconomyTelemetry(byte side) => default;
+        public WarFocusTreeView ReadFocusTree(byte side) => default;
+        public WarOrderResult StartFocus(byte side, int focusId) => Inactive;
 
         public float GetMorale(byte side) => getMorale != null ? getMorale(side) : 50f;
         public WarDoctrine GetDoctrine(byte side) => getDoctrine != null ? getDoctrine(side) : WarDoctrine.None;

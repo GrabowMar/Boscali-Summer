@@ -380,6 +380,7 @@ internal static partial class MfdStrings
         public static string RightClickPlacesEscCancelsLeftButton = "Right click places  ·  ESC cancels";
         public static string Roads = "Roads";
         public static string Sam = "SAM";
+        public static string SamCover = "SAM cover";
         public static string SameType = "Same type";
         public static string SameTypeLabel = "Same type";
         public static string Select = "Select";

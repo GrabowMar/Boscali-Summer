@@ -38,6 +38,29 @@ internal static partial class MfdStrings
         public static string CurrentHolderText = "{0} (Current)";
         public static string CurrentHolder(string name) => F(CurrentHolderText, name);
 
+        public static string Objectives = "Objectives";
+        public static string NoObjectives = "No town to hold or take yet.";
+        public static string ShowTownTip = "Click to show this town on the map.";
+        public static string MoreObjectivesText = "{0} more on the map";
+        public static string MoreObjectives(int count) => F(MoreObjectivesText, count);
+        public static string Order = "Order";
+        public static string OrderAuto = "Auto";
+        public static string OrderAutoTip = "The staff decides what to do with this town.";
+        public static string OrderDefend = "Defend";
+        public static string OrderDefendTip = "Hold this town and keep its Battle Groups there.";
+        public static string OrderWithdraw = "Withdraw";
+        public static string OrderWithdrawTip = "Give this town up and pull its Battle Groups back.";
+        public static string OrderAttack = "Attack";
+        public static string OrderAttackTip = "Take this town, then hold it. The staff gathers the strength first.";
+        public static string OrderLeaveAlone = "Leave alone";
+        public static string OrderLeaveAloneTip = "Do not attack this town. Attacks on others go around it.";
+        public static string Tempo = "Tempo";
+        public static string TempoCareful = "Careful";
+        public static string TempoCarefulTip = "Longer build-up. Waits for favorable odds.";
+        public static string TempoBalanced = "Balanced";
+        public static string TempoBalancedTip = "Standard build-up and readiness.";
+        public static string TempoRush = "Rush";
+        public static string TempoRushTip = "Shorter build-up. Accepts lower readiness.";
         public static string FrontSectors = "Front sectors";
         public static string Posture = "Posture";
         public static string PostureHold = "Hold";
@@ -65,6 +88,8 @@ internal static partial class MfdStrings
         public static string GroupPlural = "groups";
         public static string VehicleSingular = "vehicle";
         public static string VehiclePlural = "vehicles";
+        public static string SendToTown = "Send to town";
+        public static string SendToTownTip = "Send the selected Battle Groups to the selected town. They hold it if it is ours, else they attack it.";
         public static string AssignFront = "Assign front";
         public static string Garrison = "Garrison";
         public static string Reserve = "Reserve";
@@ -209,8 +234,11 @@ internal static partial class MfdStrings
             F(DeployArmedPromptText, template);
         public static string DeployNearestNoteText = "Deploy spawns at your nearest base for Front #{0}.";
         public static string DeployNearestNoteText2 = "Deploy spawns at your nearest base.";
+        public static string DeployNearestNoteTownText = "Deploy spawns at your base nearest to {0}.";
         public static string DeployNearestNote(int frontId) =>
             frontId > 0 ? F(DeployNearestNoteText, frontId) : DeployNearestNoteText2;
+        public static string DeployNearestNote(string town) =>
+            string.IsNullOrEmpty(town) ? DeployNearestNoteText2 : F(DeployNearestNoteTownText, town);
         public static string BuyCostText = "Buy {0}";
         public static string BuyCost(string cost) => F(BuyCostText, cost);
         public static string EmergencyBuyTipText = "Emergency fund purchase ({0} from War Pool) at the nearest base.";

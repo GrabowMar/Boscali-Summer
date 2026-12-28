@@ -30,10 +30,10 @@ internal sealed partial class WarRegimentSteerer
     private const float LaneWidthM = 500f;
     private const float EchelonM = 1000f;
     private const float BatterySpacingM = 700f;
-    private const float AssemblyM = 3000f;
     private const float StormM = 550f;
     private const float StormWaitS = 45f;
-    private const float FallbackBehindM = 1500f;
+    private const float OnTheRoadM = 1500f;
+    private const float NoCloserM = 1500f;
 
     private const float FriendsM = 3500f;
     private const float RefugeM = 1200f;
@@ -61,9 +61,6 @@ internal sealed partial class WarRegimentSteerer
         /// <summary>Stand and rest on arrival.</summary>
         public bool Hold;
         public bool Attacking;
-        /// <summary>Spread along this share of a drawn line.</summary>
-        public Front Line;
-        public float From01, To01;
         /// <summary>Spread round a town at this distance.</summary>
         public float RingM;
     }
@@ -113,11 +110,9 @@ internal sealed partial class WarRegimentSteerer
         public float GatherSince;
         public float ScatteredAt = float.NegativeInfinity;
         public bool Bridge;
-        public int Ordinal = -1;
-        public long OrdinalKey;
         public int StormZoneId;
         public bool CloseIn;
-        public int RoadZoneId, RoadId, Roads;
+        /// <summary>The attack waits for supply, and the group stays where it was then.</summary>
         public bool Standing;
         public float StandX, StandZ;
         public long FireKey;
@@ -147,8 +142,6 @@ internal sealed partial class WarRegimentSteerer
     private readonly List<BattleGroup> passGroups = new List<BattleGroup>(64);
     private readonly Dictionary<int, GroupState> groupStates = new Dictionary<int, GroupState>(64);
     private readonly Dictionary<string, VehicleClass> classByKey = new Dictionary<string, VehicleClass>(64);
-    private readonly HashSet<(long Key, int Ordinal)> takenOrdinals = new HashSet<(long Key, int Ordinal)>();
-    private readonly List<Link> roadScratch = new List<Link>(8);
     private WarModel passModel;
     private int passIndex;
     private bool passChanged;
@@ -174,19 +167,6 @@ internal sealed partial class WarRegimentSteerer
         for (int i = 0; i < groups.Count; i++)
             if (groups[i]?.UnitIds != null && groups[i].UnitIds.Length > 0)
                 passGroups.Add(groups[i]);
-
-        RebuildFrontAndOffensiveMaps(model);
-        frontMaxSlot.Clear();
-        for (int i = 0; i < passGroups.Count; i++)
-        {
-            BattleGroup g = passGroups[i];
-            if (g.FrontId <= 0 || !(g.Mission is WarGroupMission.Frontline or WarGroupMission.Fallback)) continue;
-            if (g.FrontSlotIndex < 0)
-                g.FrontSlotIndex = model.AssignStickyFrontSlot(g.FrontId, g.Side, g.Id);
-            if (!frontMaxSlot.TryGetValue(g.FrontId, out int maxSlot) || g.FrontSlotIndex > maxSlot)
-                frontMaxSlot[g.FrontId] = g.FrontSlotIndex;
-        }
-        AssignOrdinals();
 
         activeBridgeIds.Clear();
         clusteredUnitIdsScratch.Clear();
@@ -217,33 +197,6 @@ internal sealed partial class WarRegimentSteerer
         GroundControlBridge.PruneMissing(activeBridgeIds);
         GroundControlBridge.SetClusteredGroundUnitIds(clusteredUnitIdsScratch);
         PruneStaleRuntimeEntries();
-    }
-
-    /// <summary>Groups that share a town or a battery area each keep their own number there; newcomers fill the gaps.</summary>
-    private void AssignOrdinals()
-    {
-        takenOrdinals.Clear();
-        for (int round = 0; round < 2; round++)
-        {
-            for (int i = 0; i < passGroups.Count; i++)
-            {
-                BattleGroup g = passGroups[i];
-                GroupState st = StateOf(g.Id);
-                long key = ((long)g.Side << 40) | ((long)g.Mission << 32) |
-                    (uint)(g.Mission is WarGroupMission.Garrison or WarGroupMission.Reserve ? g.TargetZoneId : g.FrontId);
-                if (g.Template == WarGroupTemplate.FireSupport) key |= 1L << 48;
-                if (round == 0)
-                {
-                    if (st.OrdinalKey != key || st.Ordinal < 0 || !takenOrdinals.Add((key, st.Ordinal))) st.Ordinal = -1;
-                }
-                else if (st.Ordinal < 0)
-                {
-                    st.OrdinalKey = key;
-                    st.Ordinal = 0;
-                    while (!takenOrdinals.Add((key, st.Ordinal))) st.Ordinal++;
-                }
-            }
-        }
     }
 
     private void SteerGroup(BattleGroup group, float now)
@@ -290,17 +243,12 @@ internal sealed partial class WarRegimentSteerer
         FormOrder(st, leader, added);
         st.Column.SetLeader(leader.Vehicle);
 
-        Front front = group.FrontId > 0 && frontLookup.TryGetValue(group.FrontId, out Front foundFront) &&
-            foundFront.Side == group.Side ? foundFront : null;
-        Offensive offensive = front != null && offensiveByFront.TryGetValue(OffensiveKey(group.Side, front.Id), out Offensive found)
-            ? found : null;
-
         // What is the enemy doing?
         FactionHQ hq = spine != null ? spine.FindHqForSide(group.Side) : null;
         float enemyX = 0f, enemyZ = 0f, enemyPower = 0f;
         bool contact = hq != null && ThreatPictureService.Active != null && ThreatPictureService.Active.TryGetNearestThreat(
             hq.GetInstanceID(), leader.X, leader.Z, GroupTactics.AlertExitM, out enemyX, out enemyZ, out enemyPower);
-        bool hasRefuge = TryRefuge(model, group, front, centerX, centerZ, out GroupOrder pullBack);
+        bool hasRefuge = TryRefuge(model, group, centerX, centerZ, out GroupOrder pullBack);
         float inDrill = now - st.ActivitySince;
         if (st.Committed == 0 || (group.Activity == WarGroupActivity.Hold && inDrill > GroupTactics.RefitMinS))
             st.Committed = alive;
@@ -316,7 +264,7 @@ internal sealed partial class WarRegimentSteerer
             Alive01 = (float)alive / st.Committed,
             Moving = !st.Arrived,
             Attacking = st.Order.Attacking,
-            MayWithdraw = hasRefuge && group.Mission is WarGroupMission.Frontline or WarGroupMission.Reserve,
+            MayWithdraw = hasRefuge && group.Mission is WarGroupMission.Objective or WarGroupMission.Reserve,
             Stance = group.Stance,
         };
         WarGroupActivity activity = GroupTactics.Next(group.Activity, inDrill, in situation);
@@ -333,7 +281,7 @@ internal sealed partial class WarRegimentSteerer
         if (st.RetryAt > 0f && now >= st.RetryAt) st.HasOrder = false;
         TakeOrder(st, leader, activity == WarGroupActivity.Withdraw
             ? pullBack
-            : ResolveOrder(model, group, st, front, offensive, leader, centerX, centerZ, now));
+            : ResolveOrder(model, group, st, leader, centerX, centerZ, now));
         float toGo = st.HasOrder ? Distance(leader.X, leader.Z, st.DestX, st.DestZ) : 0f;
         if (st.Arrived)
         {
@@ -375,7 +323,7 @@ internal sealed partial class WarRegimentSteerer
         column.Bounding = deployed && !halted && activity == WarGroupActivity.Fight;
         if (contact) FaceEnemy(st, leader, enemyX, enemyZ, now);
 
-        float damageWeight = ComputeGroupCombatWeight(model, group, front);
+        float damageWeight = ComputeGroupCombatWeight(model, group);
         bool settled = st.Arrived && st.Order.Hold;
         DriveLeader(group, st, leader, halted, now);
 
@@ -472,9 +420,9 @@ internal sealed partial class WarRegimentSteerer
 
         ForceRole role = gv.definition == null ? ForceRole.Other : ForceRoles.Classify(
             gv.definition.code, false, gv.definition.roleIdentity.antiSurface, gv.definition.roleIdentity.antiAir);
-        if (WarBrigadeCatalog.IsSupportVehicleKey(key) || gv.GetComponentInChildren<RearmVehicleAI>(true) != null)
+        if (WarGroupCatalog.IsSupportVehicleKey(key) || gv.GetComponentInChildren<RearmVehicleAI>(true) != null)
             role = ForceRole.Truck;
-        known = new VehicleClass(role, WarBrigadeCatalog.IsSensorVehicleKey(key));
+        known = new VehicleClass(role, WarGroupCatalog.IsSensorVehicleKey(key));
         classByKey[key] = known;
         return known;
     }
@@ -611,7 +559,7 @@ internal sealed partial class WarRegimentSteerer
     /// <summary>Takes over a changed order and finds firm ground for the leader close to the ordered place.</summary>
     private void TakeOrder(GroupState st, Member leader, in GroupOrder order)
     {
-        if (st.HasOrder && order.Line?.Id == st.Order.Line?.Id && order.Lane == st.Order.Lane &&
+        if (st.HasOrder && order.Lane == st.Order.Lane &&
             Distance(order.X, order.Z, st.Order.X, st.Order.Z) <= OrderMovedM)
         {
             st.Order = order with { X = st.Order.X, Z = st.Order.Z, FaceX = st.Order.FaceX, FaceZ = st.Order.FaceZ };
@@ -878,17 +826,6 @@ internal sealed partial class WarRegimentSteerer
     private static WarPoint ArrivedPlace(BattleGroup group, GroupState st, Member m)
     {
         ref readonly GroupOrder order = ref st.Order;
-        if (order.Line != null)
-        {
-            WarPoint[] points = order.Line.ControlPoints;
-            float length = MathF.Max(1f, PolylineLength(points));
-            float step = MathF.Min(100f, (order.To01 - order.From01) * length / Math.Max(1, st.Members.Count)) / length;
-            bool front = m.Row == GroupRow.Fighting;
-            float at = 0.5f * (order.From01 + order.To01) + GroupTactics.Alternate(front ? m.Rank : m.Rank + 1) * step * (front ? 1f : 3f);
-            SamplePolyline(points, Math.Clamp(at, order.From01, order.To01), out float lineX, out float lineZ, out _, out _);
-            float tuck = front ? 0f : m.Row == GroupRow.Cover ? 40f : 90f;
-            return new WarPoint(lineX - order.FaceX * tuck, lineZ - order.FaceZ * tuck);
-        }
         if (order.RingM > 0f)
         {
             // Steps of the golden angle spread any number of vehicles evenly, and losses move nobody.
@@ -1000,74 +937,89 @@ internal sealed partial class WarRegimentSteerer
 
     // ---- Orders -------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The staff names a town and a road, and here that becomes a place: our end of the road while the group holds it or
+    /// waits for an attack, short of the other town while one forms up, and in lanes up to that town once the group goes in.
+    /// </summary>
     private GroupOrder ResolveOrder(
-        WarModel model, BattleGroup group, GroupState st, Front front, Offensive offensive, Member leader,
-        float x, float z, float now)
+        WarModel model, BattleGroup group, GroupState st, Member leader, float x, float z, float now)
     {
-        if (group.Mission is WarGroupMission.Garrison or WarGroupMission.Reserve)
-            return RearOrder(model, group, st, front, leader, x, z);
-        if (group.Template == WarGroupTemplate.FireSupport)
-            return BatteryOrder(model, group, st, front, offensive, x, z);
+        if (!group.GoesIn) st.StormZoneId = 0;
+        if (group.Mission != WarGroupMission.Objective) return RearOrder(model, group, leader, x, z);
+        if (group.Template == WarGroupTemplate.FireSupport) return BatteryOrder(model, group, st, x, z);
+        bool onRoad = TryEnds(model, group, out Link road, out Zone ours, out Zone theirs);
+        if (group.GoesIn && model.TryGetZone(group.TargetZoneId, out Zone target) && target.Owner != group.Side)
+            return StormOrder(model, group, st, target, onRoad ? road : null, ours, leader, now);
+        if (!onRoad || !WarAttackRules.IsCombat(group.Template)) return RearOrder(model, group, leader, x, z);
 
-        if (front != null && front.Posture == WarPosture.FallBack && !front.IsFallbackLine &&
-            TryFindNearestFallbackFront(model, group.Side, x, z, out Front fallback))
-            return DrawnLineOrder(model, group, fallback, pressM: 0f);
-
-        bool pushes = front != null && group.Mission == WarGroupMission.Frontline && front.ExecutePlan && !front.IsFallbackLine &&
-            front.Posture is WarPosture.Advance or WarPosture.Breakthrough && !WarTheaterRules.IsFrontPlanFrozen(model, front.Id);
-        // Without supply an attack stays on the ground it has won, as it does when it is over.
-        bool regroups = offensive != null && (offensive.Phase is WarOffensivePhase.Exhausted or WarOffensivePhase.Cooldown ||
-            (offensive.Phase == WarOffensivePhase.Attack &&
-             WarSupplyLogic.GetOffensiveSupplyFactor(model, offensive, front) < WarSupplyLogic.StallSupplyThreshold));
-
-        if (pushes && !regroups && offensive != null && offensive.PathZoneIds.Length > 0 &&
-            model.TryGetZone(WarGeneralAi.GetCurrentTargetZoneId(model, offensive), out Zone target) &&
-            target.Owner != group.Side)
+        float at = RoadGeometry.HoldM(road.LengthM);
+        if (group.TargetZoneId == theirs.Id && WarOrders.IsUnderWay(model, group.Side, theirs.Id))
         {
-            st.Standing = false;
-            return AttackOrder(model, group, st, front, target, x, z, offensive.Phase == WarOffensivePhase.BuildUp, now);
+            // Whoever is further up the road does not turn back to form up.
+            (Zone a, Zone b) = road.ZoneA == ours.Id ? (ours, theirs) : (theirs, ours);
+            float mine = RoadGeometry.ProjectOnRoad(road.RoadPath, a.X, a.Z, b.X, b.Z, x, z, out float off);
+            if (a != ours) mine = 1f - mine;
+            at = RoadGeometry.FormUpM(road.LengthM);
+            if (off < OnTheRoadM) at = MathF.Max(at, MathF.Min(mine * road.LengthM, road.LengthM - NoCloserM));
         }
-
-        // A front with an objective but no operation waits for a free slot or for money, behind its line.
-        bool presses = pushes && offensive == null && front.Directive.Intent != WarIntent.Secure;
-        GroupOrder order;
-        if (front?.ControlPoints != null && front.ControlPoints.Length >= 2)
-            order = DrawnLineOrder(model, group, front, presses ? (front.Posture == WarPosture.Breakthrough ? 1400f : 800f) : 0f);
-        else if (!TryHoldRoad(model, group, front, presses, out order))
-            return RearOrder(model, group, st, front, leader, x, z);
-
-        // After an attack hold the ground that was won.
-        if (!regroups || !st.HasOrder)
-        {
-            st.Standing = false;
-            return order;
-        }
-        if (!st.Standing)
-        {
-            st.Standing = true;
-            st.StandX = leader.X;
-            st.StandZ = leader.Z;
-        }
-        if (Distance(st.StandX, st.StandZ, order.X, order.Z) > 2500f) return order;
-        return new GroupOrder { X = st.StandX, Z = st.StandZ, FaceX = order.FaceX, FaceZ = order.FaceZ, Hold = true };
+        GroupOrder order = OnRoad(model, road, ours, theirs, at);
+        order.Lane = group.Lane;
+        order.LaneM = LaneWidthM;
+        order.Hold = true;
+        return order;
     }
 
-    /// <summary>Garrisons ring their town, or stay at the posts the mission gave them; reserves park around it.</summary>
-    private static GroupOrder RearOrder(
-        WarModel model, BattleGroup group, GroupState st, Front front, Member leader, float x, float z)
+    /// <summary>
+    /// In lanes up to storming distance, then into the centre if the town still holds out, and straight there when the
+    /// road behind was cut. Without supply the group stands on the ground it has won.
+    /// </summary>
+    private static GroupOrder StormOrder(
+        WarModel model, BattleGroup group, GroupState st, Zone target, Link road, Zone ours, Member leader, float now)
     {
-        if (!TryResolveStagingZone(model, group, front, x, z, out Zone town))
-            return new GroupOrder { X = x, Z = z, FaceZ = 1f, Hold = true };
+        ComputeHeading(leader.X, leader.Z, target.X, target.Z, out float faceX, out float faceZ);
+        if (WaitsForSupply(model, group))
+        {
+            if (!st.Standing) (st.Standing, st.StandX, st.StandZ) = (true, leader.X, leader.Z);
+            return new GroupOrder { X = st.StandX, Z = st.StandZ, FaceX = faceX, FaceZ = faceZ, Hold = true };
+        }
+        st.Standing = false;
+
+        if (st.StormZoneId != target.Id) (st.StormZoneId, st.CloseIn) = (target.Id, false);
+        else if (st.Arrived && st.Order.Attacking && now - st.ArrivedAt > StormWaitS) st.CloseIn = true;
+        bool closeIn = st.CloseIn || road == null;
+        GroupOrder order = road != null ? OnRoad(model, road, ours, target, road.LengthM - StormM) : new GroupOrder { FaceX = faceX, FaceZ = faceZ };
+        if (closeIn) (order.X, order.Z) = (target.X, target.Z);
+        order.Lane = group.Lane;
+        order.LaneM = closeIn ? 150f : LaneWidthM;
+        order.Attacking = true;
+        return order;
+    }
+
+    private static bool WaitsForSupply(WarModel model, BattleGroup group)
+    {
+        for (int i = 0; i < model.Offensives.Count; i++)
+        {
+            Offensive off = model.Offensives[i];
+            if (off.Side == group.Side && off.Phase == WarOffensivePhase.Attack && off.Wait == WarAttackWait.Supply &&
+                WarGeneralAi.GetCurrentTargetZoneId(model, off) == group.TargetZoneId) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whoever holds a town spreads round it, or stays at the posts the mission gave them; reserves park around it.</summary>
+    private static GroupOrder RearOrder(WarModel model, BattleGroup group, Member leader, float x, float z)
+    {
+        if (model.HomeOf(group) is not { } town) return new GroupOrder { X = x, Z = z, FaceZ = 1f, Hold = true };
         bool posted = leader.Posted && Distance(leader.PostX, leader.PostZ, town.X, town.Z) < PostWithinM;
-        if (group.Mission == WarGroupMission.Garrison)
+        if (group.Mission != WarGroupMission.Reserve)
             return new GroupOrder
             {
                 X = posted ? leader.PostX : town.X, Z = posted ? leader.PostZ : town.Z, FaceZ = 1f, Hold = true,
-                Lane = posted ? 0 : st.Ordinal, LaneM = 80f,
-                RingM = Math.Clamp(town.RadiusM * 0.22f, 180f, 320f) + 130f * st.Ordinal,
+                Lane = posted ? 0 : group.Lane, LaneM = 80f,
+                RingM = Math.Clamp(town.RadiusM * 0.22f, 180f, 320f) + 130f * group.Lane,
             };
-        float angle = st.Ordinal * 2.4f;
-        float radius = MathF.Min(900f, 250f + 90f * st.Ordinal);
+        float angle = group.Lane * 2.4f;
+        float radius = MathF.Min(900f, 250f + 90f * group.Lane);
         return new GroupOrder
         {
             X = town.X + MathF.Cos(angle) * radius, Z = town.Z + MathF.Sin(angle) * radius,
@@ -1075,158 +1027,20 @@ internal sealed partial class WarRegimentSteerer
         };
     }
 
-    private GroupOrder BatteryOrder(
-        WarModel model, BattleGroup group, GroupState st, Front front, Offensive offensive, float x, float z)
+    private GroupOrder BatteryOrder(WarModel model, BattleGroup group, GroupState st, float x, float z)
     {
-        ResolveFireSupportAnchor(model, group, front, offensive, st, x, z,
-            out float atX, out float atZ, out float faceX, out float faceZ);
+        ResolveFireSupportAnchor(model, group, st, x, z, out float atX, out float atZ, out float faceX, out float faceZ);
         return new GroupOrder
         {
-            X = atX, Z = atZ, FaceX = faceX, FaceZ = faceZ, Hold = true, Lane = st.Ordinal, LaneM = BatterySpacingM,
+            X = atX, Z = atZ, FaceX = faceX, FaceZ = faceZ, Hold = true, Lane = group.Lane, LaneM = BatterySpacingM,
         };
     }
 
-    private GroupOrder DrawnLineOrder(WarModel model, BattleGroup group, Front line, float pressM)
-    {
-        int total = frontMaxSlot.TryGetValue(line.Id, out int max) ? max + 1 : 1;
-        int slot = (group.FrontSlotIndex >= 0 ? group.FrontSlotIndex : group.Id) % total;
-        var order = new GroupOrder { From01 = (float)slot / total, To01 = (float)(slot + 1) / total };
-        SamplePolyline(line.ControlPoints, 0.5f * (order.From01 + order.To01), out order.X, out order.Z, out _, out _);
-        order.FaceX = line.FacingX;
-        order.FaceZ = line.FacingZ;
-        if (MathF.Abs(order.FaceX) + MathF.Abs(order.FaceZ) < 1e-3f)
-            (order.FaceX, order.FaceZ) = FrontLineGeometry.ComputeFacingNormal(model, line.Side, line.ControlPoints, line.LinkIds);
-        if (pressM > 0f)
-        {
-            order.X += order.FaceX * pressM;
-            order.Z += order.FaceZ * pressM;
-            order.Attacking = true;
-            return order;
-        }
-        order.Line = line;
-        order.Hold = true;
-        return order;
-    }
-
-    /// <summary>
-    /// Holds a contested road a stand-off behind the front line. A front told to advance that has no attack planned
-    /// goes up to the line instead, and the line moves on with it.
-    /// </summary>
-    private static bool TryHoldRoad(WarModel model, BattleGroup group, Front front, bool presses, out GroupOrder order)
-    {
-        order = default;
-        if (front == null || front.LinkIds.Length == 0) return false;
-        int slot = group.FrontSlotIndex >= 0 ? group.FrontSlotIndex : Math.Abs(group.Id);
-        if (!model.TryGetLink(front.LinkIds[slot % front.LinkIds.Length], out Link road) ||
-            !TryFriendlyEnd(model, road, group.Side, out bool friendIsA)) return false;
-
-        float line = (friendIsA ? road.CommittedFrontRatio : 1f - road.CommittedFrontRatio) * road.LengthM;
-        float behind = group.Mission == WarGroupMission.Fallback || front.Posture == WarPosture.FallBack ? FallbackBehindM
-            : presses ? 0f
-            : WarRules.FrontStandoffM;
-        order = OnRoad(model, road, friendIsA, MathF.Max(150f, line - behind));
-        order.Lane = slot / front.LinkIds.Length;
-        order.LaneM = LaneWidthM;
-        order.Hold = !presses;
-        order.Attacking = presses;
-        return true;
-    }
-
-    /// <summary>
-    /// An attack forms up a few kilometres short of the town, goes in to storming distance in lanes on every road
-    /// that leads there from our side, and closes in on the centre if the town still holds out.
-    /// </summary>
-    private GroupOrder AttackOrder(
-        WarModel model, BattleGroup group, GroupState st, Front front, Zone target, float x, float z, bool assembling, float now)
-    {
-        if (st.StormZoneId != target.Id)
-        {
-            st.StormZoneId = target.Id;
-            st.CloseIn = false;
-        }
-        else if (!assembling && st.Arrived && st.Order.Attacking && now - st.ArrivedAt > StormWaitS)
-        {
-            st.CloseIn = true;
-        }
-
-        int lane = group.FrontSlotIndex >= 0 ? group.FrontSlotIndex : st.Ordinal;
-        GroupOrder order;
-        if (!TryApproachRoad(model, group, st, front, target, lane, x, z, out Link road, out bool friendIsA))
-        {
-            ComputeHeading(x, z, target.X, target.Z, out float faceX, out float faceZ);
-            float shortBy = assembling ? AssemblyM : StormM;
-            order = new GroupOrder { X = target.X - faceX * shortBy, Z = target.Z - faceZ * shortBy, FaceX = faceX, FaceZ = faceZ };
-        }
-        else
-        {
-            float at = road.LengthM - StormM;
-            if (assembling)
-            {
-                float line = (friendIsA ? road.CommittedFrontRatio : 1f - road.CommittedFrontRatio) * road.LengthM;
-                at = MathF.Min(line - 300f, road.LengthM - AssemblyM);
-                // Never turn back for it.
-                float mine = ProjectOnLink(model, road, x, z, out float off) * road.LengthM;
-                if (!friendIsA) mine = road.LengthM - mine;
-                if (off < 1500f) at = MathF.Max(at, MathF.Min(mine, road.LengthM - 1500f));
-            }
-            order = OnRoad(model, road, friendIsA, at);
-        }
-
-        order.Lane = lane / Math.Max(1, st.Roads);
-        order.LaneM = LaneWidthM;
-        order.Hold = assembling;
-        order.Attacking = !assembling;
-        if (st.CloseIn && !assembling)
-        {
-            order.X = target.X;
-            order.Z = target.Z;
-            order.LaneM = 150f;
-        }
-        return order;
-    }
-
-    /// <summary>A road into the town from one of ours that does not lead past it. Three groups or more use them all.</summary>
-    private bool TryApproachRoad(
-        WarModel model, BattleGroup group, GroupState st, Front front, Zone target, int lane, float x, float z,
-        out Link road, out bool friendIsA)
-    {
-        if (st.RoadZoneId == target.Id && model.TryGetLink(st.RoadId, out road) &&
-            TryFriendlyEnd(model, road, group.Side, out friendIsA)) return true;
-
-        road = null;
-        friendIsA = false;
-        roadScratch.Clear();
-        ComputeHeading(target.X, target.Z, x, z, out float toUsX, out float toUsZ);
-        float best = float.NegativeInfinity;
-        for (int i = 0; i < target.LinkIds.Length; i++)
-        {
-            if (!model.TryGetLink(target.LinkIds[i], out Link link) || !TryFriendlyEnd(model, link, group.Side, out bool endA)) continue;
-            model.TryGetZone(endA ? link.ZoneA : link.ZoneB, out Zone ours);
-            ComputeHeading(target.X, target.Z, ours.X, ours.Z, out float dx, out float dz);
-            float along = dx * toUsX + dz * toUsZ;
-            if (along > 0.2f) roadScratch.Add(link);
-            if (along <= best) continue;
-            best = along;
-            road = link;
-        }
-        if (road == null) return false;
-
-        st.Roads = 1;
-        if (roadScratch.Count > 1 && front?.GroupIds != null && front.GroupIds.Length >= 3)
-        {
-            st.Roads = roadScratch.Count;
-            road = roadScratch[lane % roadScratch.Count];
-        }
-        st.RoadZoneId = target.Id;
-        st.RoadId = road.Id;
-        return TryFriendlyEnd(model, road, group.Side, out friendIsA);
-    }
-
     /// <summary>The town a beaten group falls back to; none when it is already there.</summary>
-    private static bool TryRefuge(WarModel model, BattleGroup group, Front front, float x, float z, out GroupOrder order)
+    private static bool TryRefuge(WarModel model, BattleGroup group, float x, float z, out GroupOrder order)
     {
         order = default;
-        if (!TryResolveStagingZone(model, group, front, x, z, out Zone town)) return false;
+        if (model.HomeOf(group) is not { } town) return false;
         if (group.Activity != WarGroupActivity.Withdraw && Distance(x, z, town.X, town.Z) < RefugeM) return false;
         float angle = group.Id * 2.4f;
         order.X = town.X + MathF.Cos(angle) * 300f;
@@ -1236,30 +1050,24 @@ internal sealed partial class WarRegimentSteerer
         return true;
     }
 
-    private static bool TryFriendlyEnd(WarModel model, Link road, byte side, out bool friendIsA)
+    /// <summary>The road the staff gave a group; false when it no longer leads from a town of ours to one that is not.</summary>
+    private static bool TryEnds(WarModel model, BattleGroup group, out Link road, out Zone ours, out Zone theirs)
     {
-        friendIsA = model.TryGetZone(road.ZoneA, out Zone a) && a.Owner == side;
-        return model.TryGetZone(road.ZoneB, out Zone b) && a != null && (friendIsA || b.Owner == side);
+        ours = theirs = null;
+        if (!model.TryGetLink(group.RoadId, out road) || !model.LeadsAcross(group.RoadId, group.Side)) return false;
+        model.TryGetZone(road.ZoneA, out ours);
+        model.TryGetZone(road.ZoneB, out theirs);
+        if (ours.Owner != group.Side) (ours, theirs) = (theirs, ours);
+        return true;
     }
 
     /// <summary>A place on the road this far from our end of it, facing the other end.</summary>
-    private static GroupOrder OnRoad(WarModel model, Link road, bool friendIsA, float fromOursM)
+    private static GroupOrder OnRoad(WarModel model, Link road, Zone ours, Zone theirs, float fromOursM)
     {
-        model.TryGetZone(road.ZoneA, out Zone a);
-        model.TryGetZone(road.ZoneB, out Zone b);
-        float share = Math.Clamp(fromOursM / MathF.Max(1f, road.LengthM), 0.02f, 0.98f);
+        (Zone a, Zone b) = road.ZoneA == ours.Id ? (ours, theirs) : (theirs, ours);
         var order = new GroupOrder();
-        (order.X, order.Z) = FrontLineGeometry.SampleRoadPath(
-            road.RoadPath, a.X, a.Z, b.X, b.Z, friendIsA ? share : 1f - share, out _, out _);
-        Zone enemy = friendIsA ? b : a;
-        ComputeHeading(order.X, order.Z, enemy.X, enemy.Z, out order.FaceX, out order.FaceZ);
+        (order.X, order.Z) = RoadGeometry.At(road, a, b, a == ours, fromOursM);
+        ComputeHeading(order.X, order.Z, theirs.X, theirs.Z, out order.FaceX, out order.FaceZ);
         return order;
-    }
-
-    private static float ProjectOnLink(WarModel model, Link road, float x, float z, out float offM)
-    {
-        model.TryGetZone(road.ZoneA, out Zone a);
-        model.TryGetZone(road.ZoneB, out Zone b);
-        return FrontLineGeometry.ProjectOnRoad(road.RoadPath, a.X, a.Z, b.X, b.Z, x, z, out offM);
     }
 }

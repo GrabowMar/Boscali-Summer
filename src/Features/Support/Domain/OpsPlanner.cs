@@ -297,7 +297,6 @@ internal static class OpsPlanner
         IReadOnlyList<OpsSiteRecord> sites,
         in WarSnapshotView snap,
         byte side,
-        int frontId,
         int targetZoneId,
         float poolBalance,
         float gameTime,
@@ -316,13 +315,13 @@ internal static class OpsPlanner
         targetZ = 0f;
         if (sites == null || side == 0) return false;
 
-        if (!TryResolveTargetZone(snap, side, frontId, ref resolvedZoneId, out targetX, out targetZ, out WarZoneView targetZone))
+        if (!TryResolveTargetZone(snap, side, ref resolvedZoneId, out targetX, out targetZ, out WarZoneView targetZone))
             return false;
 
         bool enemyHasSat = HasAliveEnemySiteKind(enemySites ?? sites, side, WarOpsSiteKind.Satellite);
         bool enemyHasOpsNear = HasAliveEnemySiteNear(enemySites ?? sites, side, targetX, targetZ, 28000f);
         int busyFamiliesMask = CollectBusyFamiliesMask(sites, side, gameTime);
-        bool attackPhase = IsAttackPhaseOnFront(snap.Offensives, side, frontId);
+        bool attackPhase = IsUnderAttack(snap.Offensives, side, resolvedZoneId);
 
         IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
         float bestScore = float.NegativeInfinity, bestCost = 0f;
@@ -508,13 +507,13 @@ internal static class OpsPlanner
         return false;
     }
 
-    private static bool IsAttackPhaseOnFront(IReadOnlyList<WarOffensiveView> offs, byte side, int frontId)
+    private static bool IsUnderAttack(IReadOnlyList<WarOffensiveView> offs, byte side, int zoneId)
     {
         if (offs == null) return false;
         for (int i = 0; i < offs.Count; i++)
         {
             WarOffensiveView o = offs[i];
-            if (o.Side == side && (frontId <= 0 || o.FrontId == frontId) && o.Phase == WarOffensivePhase.Attack)
+            if (o.Side == side && o.Phase == WarOffensivePhase.Attack && Array.IndexOf(o.PathZoneIds, zoneId) >= 0)
                 return true;
         }
         return false;
@@ -576,7 +575,6 @@ internal static class OpsPlanner
     public static bool TryResolveTargetZone(
         in WarSnapshotView snap,
         byte side,
-        int frontId,
         ref int zoneId,
         out float x,
         out float z,
@@ -608,7 +606,7 @@ internal static class OpsPlanner
             for (int i = 0; i < offs.Count; i++)
             {
                 WarOffensiveView o = offs[i];
-                if (o.Side != side || (frontId > 0 && o.FrontId != frontId) || o.PathZoneIds.Length == 0) continue;
+                if (o.Side != side || o.PathZoneIds.Length == 0) continue;
                 for (int p = 0; p < o.PathZoneIds.Length; p++)
                 {
                     int pid = o.PathZoneIds[p];

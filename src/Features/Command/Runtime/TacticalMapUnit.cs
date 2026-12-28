@@ -51,6 +51,7 @@ internal sealed class TacticalMapUnit : ExtensionUnit
         LogisticsMapOverlay logistics = ctx.AddSceneService<LogisticsMapOverlay>(55);
         logistics.Configure(settings);
         ctx.AddSceneService<OrderMapOverlay>(55).Configure(settings);
+        ctx.AddSceneService<SamCoverOverlay>(55).Configure(settings);
 
         ctx.AddSceneService<MapUiManager>(57);
         ctx.AddSceneService<TerrainGhostOverlay>(61).Configure(settings);

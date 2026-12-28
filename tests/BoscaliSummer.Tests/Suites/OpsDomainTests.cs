@@ -192,13 +192,10 @@ internal static class OpsDomainTests
             for (int step = 0; step < 8; step++)
             {
                 if (step == 6) gt = 120f;
-                var snap = new WarSnapshotView(
-                    step + 1, gt, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                    Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(),
-                    Array.Empty<WarOffensiveView>(), effects);
+                var snap = new WarSnapshotView(step + 1, step + 1, step + 1, gt, zones, null, null, effects: effects);
 
                 bool picked = OpsPlanner.TryPlanForOffensive(
-                    sites, snap, 1, 1, 2, 100f, gt,
+                    sites, snap, 1, 2, 100f, gt,
                     out WarOpsActionId act, out int rz, out _, out _);
                 TestRunner.Assert(picked, $"AI step {step} picks an OPS action");
                 TestRunner.AssertEqual(2, rz, "resolved target zone is 2");
@@ -260,13 +257,12 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
+            var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
 
-            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 14f, 10f, out _, out _, out _, out _, costFactor: 1f);
-            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 14f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
-            TestRunner.Assert(!aiNormal, "AI cannot plan its 20 OP Barrage with 14 OP at 1.0x");
-            TestRunner.Assert(aiShadow && planned == WarOpsActionId.Barrage, "AI plans Barrage (14 OP) with 14 OP under Shadow War");
+            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 12f, 10f, out _, out _, out _, out _, costFactor: 1f);
+            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 12f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
+            TestRunner.Assert(!aiNormal, "AI cannot plan 16+ OP Fires op with 12 OP at 1.0x");
+            TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (11 OP) with 12 OP under Shadow War");
         });
 
         TestRunner.Run("OpsOrbit holds stationary station, smoothly interpolates Delta-V burns, and clamps to theater", () =>
@@ -428,13 +424,12 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
-            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
-            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
+            var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
+            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
                 act == WarOpsActionId.AsatLaunch, "their satellite is a target");
             theirs[0].Alive = false;
-            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
         });
 
         TestRunner.Run("The AI commander plays by the branch rules: scouts before it shells, saves up, varies its missions, and burns its data center only in the attack", () =>
@@ -444,11 +439,10 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            WarSnapshotView Snap(WarOffensivePhase phase) => new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(),
-                Array.Empty<WarFrontLineView>(), Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(),
-                new[] { new WarOffensiveView(1, 1, 1, phase, 0f, 0f, false, new[] { 2 }) }, Array.Empty<WarEffectView>());
+            WarSnapshotView Snap(WarOffensivePhase phase) => new WarSnapshotView(1, 1, 1, 10f, zones, null, null,
+                new[] { new WarOffensiveView(1, 1, phase, 0f, 0f, false, new[] { 2 }) });
             WarOpsActionId? Plan(OpsSiteRecord[] sites, WarOffensivePhase phase, bool blind, float op = 100f) => OpsPlanner.TryPlanForOffensive(
-                sites, Snap(phase), 1, 1, 2, op, 10f, out WarOpsActionId act, out _, out _, out _, blind: blind) ? act : (WarOpsActionId?)null;
+                sites, Snap(phase), 1, 2, op, 10f, out WarOpsActionId act, out _, out _, out _, blind: blind) ? act : (WarOpsActionId?)null;
 
             var gun = new OpsSiteRecord { Id = 2, Side = 1, Kind = WarOpsSiteKind.Artillery, Family = WarOpsFamily.Fires, Alive = true, Health01 = 1f, Tier = 1 };
             var uplink = new OpsSiteRecord { Id = 4, Side = 1, Kind = WarOpsSiteKind.LaunchPad, Family = WarOpsFamily.Space, Alive = true, Health01 = 1f, Tier = 1 };

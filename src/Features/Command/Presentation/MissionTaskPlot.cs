@@ -76,20 +76,13 @@ internal sealed class MissionTaskPlot : AvPart
         selfX = selfZ = float.NaN;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         Image source = map != null && map.mapImage != null ? map.mapImage.GetComponent<Image>() : null;
-        ComMapOverlay overlay = ComMapOverlay.Active;
-        if (source != null && source.sprite != null && overlay != null)
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        var settings = level != null ? level.LoadedMapSettings : null;
+        if (source != null && source.sprite != null && settings != null && ValidSpan(settings.MapSize.x) && ValidSpan(settings.MapSize.y))
         {
-            var grid = overlay.Grid;
-            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            var settings = level != null ? level.LoadedMapSettings : null;
-
-            if (grid != null && settings != null && ValidSpan(settings.MapSize.x) && ValidSpan(settings.MapSize.y) &&
-                Mathf.Abs(grid.WorldSizeX-settings.MapSize.x) < 1f && Mathf.Abs(grid.WorldSizeY-settings.MapSize.y) < 1f)
-            {
-                chart = source.sprite;
-                worldX = grid.WorldSizeX;
-                worldZ = grid.WorldSizeY;
-            }
+            chart = source.sprite;
+            worldX = settings.MapSize.x;
+            worldZ = settings.MapSize.y;
         }
         if (GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected())
         {

@@ -52,7 +52,7 @@ Run from repo root: `python3 .agents/skills/boscali-summer/scripts/bs.py <cmd>`
 - [src/Features/Multiplayer/AGENTS.md](src/Features/Multiplayer/AGENTS.md): 19 LOC manifest + 3 `ExtensionUnit`s (`SessionNet`, `CommsNet`, `CommsMapLayer`, `CompatService`)
 - [src/Features/Radio/AGENTS.md](src/Features/Radio/AGENTS.md): `ClientOnly`, 59 LOC canonical reference extension, `ChatterVoices`, `BindPortLease` radio ports
 - [src/Features/Support/AGENTS.md](src/Features/Support/AGENTS.md): 119 LOC, independent of Wing/Theater, `IWarOpsPort`, 4 OPS families, `OpsMapLayer`
-- [src/Features/Theater/AGENTS.md](src/Features/Theater/AGENTS.md): 22 LOC manifest + 6 `ExtensionUnit`s, `WarState` ports, `WarFrontMapLayer`, `TrenchMapOverlay`, `UrbanSiegeMapLayer`
+- [src/Features/Theater/AGENTS.md](src/Features/Theater/AGENTS.md): 22 LOC manifest + 6 `ExtensionUnit`s, `WarState` ports, `WarMapLayer`, `TrenchMapOverlay`, `UrbanSiegeMapLayer`
 - [src/Features/Wing/AGENTS.md](src/Features/Wing/AGENTS.md): 19 LOC manifest + 3 `ExtensionUnit`s (wing AI, squad, progression, unit control, `Authorizations`, 0 `Domain` leaks)
 - [src/Features/World/AGENTS.md](src/Features/World/AGENTS.md): 19 LOC manifest + 3 `ExtensionUnit`s (custom maps, ocean, clouds, weather, sea structures)
 

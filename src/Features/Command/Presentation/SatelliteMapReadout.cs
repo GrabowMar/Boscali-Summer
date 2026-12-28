@@ -1,9 +1,9 @@
 using System;
 using TMPro;
 using UnityEngine;
-using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
@@ -97,18 +97,14 @@ internal sealed class SatelliteMapReadout
         {
             if (elevation <= .01f) { Message(MfdStrings.Map.OpenWater); return; }
             string control = MfdStrings.Map.ControlUnavailable;
-            ComMapOverlay overlay = ComMapOverlay.Active;
-            if (map != null && map.HQ != null && overlay != null && overlay.HasControlData &&
-                overlay.Grid != null && overlay.Grid.WorldToCell(at.x, at.z, out int col, out int row))
-            {
-                control = overlay.Grid.GetSectorControl(col, row) switch
+            if (map != null && map.HQ != null && TheaterState.TryGetHoldStrength(map.HQ.GetInstanceID(), at.x, at.z, out float hold))
+                control = MapFix.Classify(true, hold) switch
                 {
-                    SectorControl.Friendly => MfdStrings.Map.FriendlyGround,
-                    SectorControl.Hostile => MfdStrings.Map.HostileGround,
-                    SectorControl.Contested => MfdStrings.Map.ContestedGround,
+                    MapFix.Hold.Friendly => MfdStrings.Map.FriendlyGround,
+                    MapFix.Hold.Hostile => MfdStrings.Map.HostileGround,
+                    MapFix.Hold.Contested => MfdStrings.Map.ContestedGround,
                     _ => MfdStrings.Map.NeutralGround
                 };
-            }
             int metres = Mathf.RoundToInt(elevation);
             if (Changed(Reading.Ground, metres, label: control))
                 AvText.Set(Text, MfdStrings.ChartReadout.Ground(control, metres));

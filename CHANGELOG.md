@@ -48,6 +48,15 @@
 - **Sound:** new recordings of rain, rain on the canopy, wind and open sea, each a half-minute loop.
 - **Performance:** fewer rain particles where the new streaks fill the air, fewer cloud lighting samples, and no ground work on dry terrain far below.
 
+### The war is about towns now, not front lines
+
+- **Objectives instead of fronts:** each side has towns to hold and towns it can take next. An order belongs to its town and stays there, whatever changes hands around it; before, every captured town joined or split fronts and sent battle groups across the map.
+- **Zones of control, new look:** the ground is cut into hexagons round the towns, or round the airbases when no war is on. Yours are solid blue, the enemy's are hollow and red. A tile is big where the grip on it is firm and small where the two sides meet, and a town being taken goes over tile by tile. No front line is drawn or worked out any more, and the zones are only worked out again when a town changes hands or is being taken.
+- **Threat map:** over the zones the map shows where the enemy is known to be strong, amber to red with rings round it. Moving contacts fade from two to ten minutes after they were last seen.
+- **SAM cover:** a new map layer outlines the reach of the known SAM sites, solid for radar SAMs and dashed for heat-seekers.
+- **An AI general that plays the odds:** it picks a town, gathers its groups in front of it, attacks when the odds are good, calls in a reserve and breaks off when they turn. It leaves a town alone for a while after a failed attack, rests worn groups in a safe town, and keeps running every town and group you gave no order for while you hold the seat.
+- **STR:** pick a town in the list or on the map to attack it, defend it, withdraw, leave it alone or make it the main effort. Every town says in a few words what happens there or what its attack is waiting for, and an attack order shows the road, the odds and the time before you give it. Battle groups you send stay with the attack until you call it off, and artillery, air defence and trucks among them follow behind the tanks. Towns that share a name say which part of the map they lie in. Drawing your own front lines is gone, and so are the front line layer and the settings for the size and refresh time of the old map grid.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

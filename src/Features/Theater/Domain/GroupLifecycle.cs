@@ -149,7 +149,7 @@ internal static class GroupLifecycle
     /// </summary>
     public static WarGroupTemplate? NextTemplate(WarModel model, byte side, int covered)
     {
-        Span<int> have = stackalloc int[WarBrigadeCatalog.GroupTemplateCount];
+        Span<int> have = stackalloc int[WarGroupCatalog.GroupTemplateCount];
         for (int i = 0; i < model.Groups.Count; i++)
         {
             BattleGroup g = model.Groups[i];
@@ -173,61 +173,48 @@ internal static class GroupLifecycle
         return next;
     }
 
-    /// <summary>The front of a side with the fewest vehicles for each road to the enemy. Across the water there is nothing to do for them.</summary>
-    public static Front NeediestFront(WarModel model, byte side)
+    /// <summary>The town a side has to hold with the fewest vehicles for each road that leads out of its ground.</summary>
+    public static Zone NeediestTown(WarModel model, byte side)
     {
-        Front neediest = null;
+        Zone neediest = null;
         float least = float.MaxValue;
-        for (int i = 0; i < model.Fronts.Count; i++)
+        for (int i = 0; i < model.Objectives.Count; i++)
         {
-            Front f = model.Fronts[i];
-            if (f.Side != side || f.IsPlayerDrawn) continue;
-            int roads = 0, vehicles = 0;
-            for (int l = 0; l < f.LinkIds.Length; l++)
-                if (TryOwnEnd(model, f.LinkIds[l], side, out _)) roads++;
-            if (roads == 0) continue;
-            for (int g = 0; g < model.Groups.Count; g++)
-                if (model.Groups[g].FrontId == f.Id) vehicles += model.Groups[g].AliveCount + model.Groups[g].PendingSpawns;
-            if ((float)vehicles / roads >= least) continue;
-            least = (float)vehicles / roads;
-            neediest = f;
+            WarObjective o = model.Objectives[i];
+            if (o.Side != side || o.Task != WarObjectiveTask.Hold || o.Directive.Intent == WarIntent.Withdraw ||
+                !model.TryGetZone(o.ZoneId, out Zone town)) continue;
+            int roads = 0;
+            for (int l = 0; l < town.LinkIds.Length; l++)
+                if (model.LeadsAcross(town.LinkIds[l], side)) roads++;
+            model.GroupsAt(side, town.Id, out int vehicles);
+            float share = (float)vehicles / Math.Max(1, roads);
+            if (share >= least) continue;
+            least = share;
+            neediest = town;
         }
         return neediest;
     }
 
-    /// <summary>The first town on the roads back from a front with only own towns around it; one at the front if there is none.</summary>
-    public static int RearZone(WarModel model, Front front)
+    /// <summary>The first town on the roads back from this one with only own towns around it; this one if there is none.</summary>
+    public static Zone RearOf(WarModel model, Zone town)
     {
-        var seen = new HashSet<int>();
-        var open = new Queue<int>();
-        for (int i = 0; i < front.LinkIds.Length; i++)
-            if (TryOwnEnd(model, front.LinkIds[i], front.Side, out int end) && seen.Add(end)) open.Enqueue(end);
-        int atFront = open.Count > 0 ? open.Peek() : front.HqZoneId;
+        var seen = new HashSet<int> { town.Id };
+        var open = new Queue<Zone>();
+        open.Enqueue(town);
         while (open.Count > 0)
         {
-            int id = open.Dequeue();
-            if (!model.TryGetZone(id, out Zone zone)) continue;
+            Zone zone = open.Dequeue();
             bool rear = true;
             for (int i = 0; i < zone.LinkIds.Length; i++)
             {
                 if (!model.TryGetLink(zone.LinkIds[i], out Link link) || link.IsSeaOrAirFallback ||
-                    !model.TryGetZone(link.ZoneA == id ? link.ZoneB : link.ZoneA, out Zone next)) continue;
-                if (next.Owner != front.Side) rear = false;
-                else if (seen.Add(next.Id)) open.Enqueue(next.Id);
+                    !model.TryGetZone(link.ZoneA == zone.Id ? link.ZoneB : link.ZoneA, out Zone next)) continue;
+                if (next.Owner != town.Owner) rear = false;
+                else if (seen.Add(next.Id)) open.Enqueue(next);
             }
-            if (rear) return id;
+            if (rear) return zone;
         }
-        return atFront;
-    }
-
-    /// <summary>The town of a side at the end of a road; false for a link over water.</summary>
-    private static bool TryOwnEnd(WarModel model, int linkId, byte side, out int zoneId)
-    {
-        zoneId = 0;
-        if (!model.TryGetLink(linkId, out Link road) || road.IsSeaOrAirFallback) return false;
-        if (model.TryGetZone(road.ZoneA, out Zone a) && a.Owner == side) zoneId = a.Id;
-        else if (model.TryGetZone(road.ZoneB, out Zone b) && b.Owner == side) zoneId = b.Id;
-        return zoneId != 0;
+        return town;
     }
 
     private static float Distance2(float ax, float az, float bx, float bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);

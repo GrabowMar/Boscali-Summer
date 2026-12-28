@@ -29,8 +29,8 @@ internal sealed class OrderMapOverlay : TacticalMapLayerBase, ISceneService
 
     protected override string LayerObjectName => "BoscaliOrders";
     protected override int VectorCapacity => 256;
-    protected override bool FirstSibling => false;
     protected override bool LastSibling => false;
+    protected override int FlatMapPlace => 3;
     protected override bool AllowInReliefProjection => true;
     protected override int MaxCallouts => 0;
     protected override int DataRevision => routeHash;
@@ -66,18 +66,6 @@ internal sealed class OrderMapOverlay : TacticalMapLayerBase, ISceneService
 
         Sample(map);
         return count > 0;
-    }
-
-    protected override void LateUpdate()
-    {
-        base.LateUpdate();
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (MapRoot != null && map != null && map.mapImage != null &&
-            MapRoot.parent == map.mapImage.transform && map.mapImage.transform.childCount > 1 &&
-            MapRoot.GetSiblingIndex() != 1)
-        {
-            MapRoot.SetSiblingIndex(1);
-        }
     }
 
     private void Sample(DynamicMap dynamicMap)

@@ -12,7 +12,7 @@ internal static class GroupLifecycleTests
 
     public static void Run()
     {
-        TestRunner.BeginSuite("Group Lifecycle (packets, strays, posts, remnants, lost fronts)");
+        TestRunner.BeginSuite("Group Lifecycle (packets, strays, posts, remnants, lost towns)");
 
         TestRunner.Run("replacements go to the weakest group that is out of contact", () =>
         {
@@ -99,7 +99,7 @@ internal static class GroupLifecycleTests
             TestRunner.Assert(model.StandsAtPosts(posts) && !model.LeftPosts(posts), "stands at its posts");
             TestRunner.Assert(Nearest(model, 100f) == null, "nobody joins it");
 
-            posts.Mission = WarGroupMission.Frontline;
+            posts.Mission = WarGroupMission.Objective;
             TestRunner.Assert(!model.StandsAtPosts(posts), "a new task ends it");
             TestRunner.Assert(model.LeftPosts(posts) && !model.LeftPosts(posts), "and is reported once");
             posts.Mission = WarGroupMission.Garrison;
@@ -159,52 +159,54 @@ internal static class GroupLifecycleTests
                 GroupLifecycle.NextTemplate(model, Us, everything & ~(1 << (int)WarGroupTemplate.Mechanized)), "the kind it has fewest of");
         });
 
-        TestRunner.Run("new groups go behind the front with the fewest vehicles for its roads", () =>
+        TestRunner.Run("new groups go behind the town with the fewest vehicles for its roads", () =>
         {
             WarModel model = Fork();
-            Front first = FrontWith(model, Us, EastRoad), second = FrontWith(model, Us, NorthRoad);
-            TestRunner.Assert(first.Id != second.Id && first.LinkIds.Length == 2, "two fronts, the first with a sea link");
-            Add(model, Group(1, 10, 12, front: first.Id));
-            TestRunner.AssertEqual(second.Id, GroupLifecycle.NeediestFront(model, Us).Id, "the empty one");
-            BattleGroup ordered = Group(2, 8, 12, front: second.Id);
+            Add(model, Group(1, 10, 12, town: 4));
+            TestRunner.AssertEqual(6, GroupLifecycle.NeediestTown(model, Us).Id, "the empty one");
+            BattleGroup ordered = Group(2, 8, 12, town: 6);
             Add(model, ordered);
-            TestRunner.AssertEqual(second.Id, GroupLifecycle.NeediestFront(model, Us).Id, "8 for a road against 10 for a road: the sea does not count");
+            TestRunner.AssertEqual(6, GroupLifecycle.NeediestTown(model, Us).Id, "8 against 10");
             ordered.PendingSpawns = 4;
-            TestRunner.AssertEqual(first.Id, GroupLifecycle.NeediestFront(model, Us).Id, "vehicles on order do");
+            TestRunner.AssertEqual(4, GroupLifecycle.NeediestTown(model, Us).Id, "vehicles on order count");
+            model.RequireObjective(Us, 4).Directive = new WarDirective { Intent = WarIntent.Withdraw };
+            TestRunner.AssertEqual(6, GroupLifecycle.NeediestTown(model, Us).Id, "nobody new for a town that is given up");
 
-            TestRunner.AssertEqual(1, first.HqZoneId, "its headquarters is on the island");
-            TestRunner.AssertEqual(3, GroupLifecycle.RearZone(model, first), "one town back on the road all the same");
-            TestRunner.AssertEqual(2, GroupLifecycle.RearZone(model, second), "one town back");
-            TestRunner.AssertEqual(1, GroupLifecycle.RearZone(Line(Us, Them), Line(Us, Them).Fronts[0]), "no town behind it");
+            model.TryGetZone(4, out Zone east);
+            model.TryGetZone(6, out Zone north);
+            TestRunner.AssertEqual(3, GroupLifecycle.RearOf(model, east).Id, "one town back on the road");
+            TestRunner.AssertEqual(2, GroupLifecycle.RearOf(model, north).Id, "one town back");
+            model.SetZoneOwner(3, Them);
+            Add(model, Group(3, 9, 12, town: 2));
+            model.RequireObjective(Us, 4).Directive = default;
+            TestRunner.AssertEqual(4, GroupLifecycle.NeediestTown(model, Us).Id, "10 for two roads are fewer than 9 for one");
+            TestRunner.AssertEqual(4, GroupLifecycle.RearOf(model, east).Id, "no town behind it");
 
             var strait = new WarModel();
             strait.SetGraph(new[] { Town(1, 0f, 0f, Us), Town(2, 9000f, 0f, Them) }, new[] { Sea(1, 1, 2) }, gameTime: 10f);
-            TestRunner.Assert(strait.Fronts.Count == 2 && GroupLifecycle.NeediestFront(strait, Us) == null, "nobody is raised to look across the water");
+            TestRunner.Assert(GroupLifecycle.NeediestTown(strait, Us) == null, "nobody is raised to look across the water");
         });
 
-        TestRunner.Run("a group whose front is gone keeps its task on the nearest one left", () =>
+        TestRunner.Run("when a town changes hands only the groups there and on its roads move, each to the nearest town of ours", () =>
         {
             WarModel model = Fork();
-            Front first = FrontWith(model, Us, EastRoad), second = FrontWith(model, Us, NorthRoad);
-            Add(model, Group(1, 10, 12, x: 9000f, front: first.Id));
-            Add(model, Group(2, 10, 12, x: 9000f, front: second.Id));
-            BattleGroup garrison = Group(3, 10, 12, x: 9000f, front: first.Id);
+            BattleGroup east = Group(1, 10, 12, x: 9500f, town: 4), eastToo = Group(2, 10, 12, x: 9500f, town: 4), north = Group(3, 10, 12, town: 6),
+                garrison = Group(4, 10, 12, x: 10000f, town: 4);
             garrison.Mission = WarGroupMission.Garrison;
-            garrison.TargetZoneId = 4;
-            Add(model, garrison);
+            foreach (BattleGroup g in new[] { east, eastToo, north, garrison }) Add(model, g);
+            model.Assign(east, WarGroupMission.Objective, 4, EastRoad);
+            model.Assign(eastToo, WarGroupMission.Objective, 4, EastRoad);
+            model.Assign(north, WarGroupMission.Objective, 6, NorthRoad);
+            TestRunner.AssertEqual("0,1", east.Lane + "," + eastToo.Lane, "side by side on their road");
 
-            model.SetZoneOwner(5, Us); // the first front is won, sea link and all
-            Front left = FrontWith(model, Us, NorthRoad);
-            BattleGroup moved = model.FindGroup(1);
-            TestRunner.AssertEqual(left.Id, moved.FrontId, "moved to the other front");
-            TestRunner.AssertEqual("Frontline,6", moved.Mission + "," + moved.TargetZoneId, "with its task, from the town behind that front");
-            TestRunner.Assert(moved.FrontSlotIndex >= 0 && moved.FrontSlotIndex != model.FindGroup(2).FrontSlotIndex, "in a free slot");
-            TestRunner.Assert(Array.IndexOf(left.GroupIds, 1) >= 0, "and the front knows");
-            TestRunner.AssertEqual("Garrison,4", garrison.Mission + "," + garrison.TargetZoneId, "a garrison stays in its town");
+            model.SetZoneOwner(4, Them);
+            TestRunner.AssertEqual("Objective,3,2", Task(east), "they hold the next town, on the road the enemy will come by");
+            TestRunner.AssertEqual("0,1", east.Lane + "," + eastToo.Lane, "still side by side");
+            TestRunner.AssertEqual("Reserve,3,0", Task(garrison), "a garrison without its town is a reserve");
+            TestRunner.AssertEqual("Objective,6," + NorthRoad, Task(north), "nobody else notices");
 
             model.SetZoneOwner(7, Us);
-            TestRunner.AssertEqual("0,-1,Reserve", moved.FrontId + "," + moved.FrontSlotIndex + "," + moved.Mission, "no front left: reserve");
-            TestRunner.AssertEqual("0,Garrison", garrison.FrontId + "," + garrison.Mission, "a garrison stays one");
+            TestRunner.AssertEqual("Objective,6,0", Task(north), "no enemy on its road any more: it stays in its town");
         });
 
         TestRunner.Run("a new group gets the lowest number that nobody on its side has", () =>
@@ -219,16 +221,14 @@ internal static class GroupLifecycleTests
             TestRunner.AssertEqual("1st", Number(Them), "each side counts for itself");
         });
 
-        TestRunner.Run("vehicles on order count for their front and are not ordered twice", () =>
+        TestRunner.Run("vehicles on order count for their town and are not ordered twice", () =>
         {
             WarModel model = Line(Us, Us, Them);
-            Front front = FrontWith(model, Us, 2);
-            BattleGroup ordered = Group(1, 0, 12, front: front.Id, template: WarGroupTemplate.Armor);
+            BattleGroup ordered = Group(1, 0, 12, template: WarGroupTemplate.Armor);
             ordered.PendingSpawns = 12;
             Add(model, ordered);
-            model.SyncGroupLinksToFronts();
-            TestRunner.AssertEqual("1,12", front.GroupIds.Length + "," + front.UnitCount, "group and vehicles at the front");
-            TestRunner.AssertEqual(0, WarBrigadeCatalog.ComputeGroupDeficits(model, Us, isPrimevaOverride: false).Count, "no deficit");
+            TestRunner.AssertEqual("1,12", model.GroupsAt(Us, 2, out int vehicles) + "," + vehicles, "group and vehicles at the town");
+            TestRunner.AssertEqual(0, WarGroupCatalog.ComputeGroupDeficits(model, Us, isPrimevaOverride: false).Count, "no deficit");
         });
 
         TestRunner.Run("fighting groups are combined arms, and no more than 5 of one type", () =>
@@ -237,14 +237,14 @@ internal static class GroupLifecycleTests
                 foreach (bool primeva in new[] { false, true })
                 {
                     int total = 0, airDefense = 0, trucks = 0, ifvs = 0;
-                    foreach (WarBrigadeSlotDef slot in WarBrigadeCatalog.GetGroupSlots(template, primeva ? Them : Us, primeva))
+                    foreach (WarGroupSlotDef slot in WarGroupCatalog.GetGroupSlots(template, primeva ? Them : Us, primeva))
                     {
                         string where = $"{template} {slot.JsonKey}";
                         TestRunner.Assert(slot.Count <= 5, where + ": the game keeps no more in stock");
-                        TestRunner.Assert(WarBrigadeCatalog.BelongsToFactionFamily(primeva ? Them : Us, slot.JsonKey, primeva), where + ": its own side's");
+                        TestRunner.Assert(WarGroupCatalog.BelongsToFactionFamily(primeva ? Them : Us, slot.JsonKey, primeva), where + ": its own side's");
                         total += slot.Count;
-                        if (WarBrigadeCatalog.IsAirDefenseVehicleKey(slot.JsonKey)) airDefense += slot.Count;
-                        if (WarBrigadeCatalog.IsSupportVehicleKey(slot.JsonKey)) trucks += slot.Count;
+                        if (WarGroupCatalog.IsAirDefenseVehicleKey(slot.JsonKey)) airDefense += slot.Count;
+                        if (WarGroupCatalog.IsSupportVehicleKey(slot.JsonKey)) trucks += slot.Count;
                         if (slot.JsonKey.Contains("IFV")) ifvs += slot.Count;
                     }
                     TestRunner.Assert(total >= 12 && total <= 16, $"{template}: {total} vehicles");
@@ -272,10 +272,11 @@ internal static class GroupLifecycleTests
         return g;
     }
 
-    private static BattleGroup Group(int id, int alive, int max, float x = 0f, int front = 0,
+    private static BattleGroup Group(int id, int alive, int max, float x = 0f, int town = 2,
         WarGroupTemplate template = WarGroupTemplate.Mechanized) =>
-        new BattleGroup(id, Us, "Group " + id, template, frontId: front, targetZoneId: 2, mission: WarGroupMission.Frontline,
-            aliveCount: alive, maxCount: max, x: x, unitIds: Ids(alive, 100 * id));
+        new BattleGroup(id, Us, "Group " + id, template, targetZoneId: town, aliveCount: alive, maxCount: max, x: x, unitIds: Ids(alive, 100 * id));
+
+    private static string Task(BattleGroup g) => g.Mission + "," + g.TargetZoneId + "," + g.RoadId;
 
     private static int[] Ids(int count, int from = 0)
     {
@@ -326,11 +327,4 @@ internal static class GroupLifecycleTests
 
     private static Zone Town(int id, float x, float z, byte owner) =>
         new Zone(id, "T" + id, WarZoneKind.Town, x, z, owner: owner, strength: 0.5f, supply: 1f);
-
-    private static Front FrontWith(WarModel model, byte side, int linkId)
-    {
-        for (int i = 0; i < model.Fronts.Count; i++)
-            if (model.Fronts[i].Side == side && Array.IndexOf(model.Fronts[i].LinkIds, linkId) >= 0) return model.Fronts[i];
-        return null;
-    }
 }

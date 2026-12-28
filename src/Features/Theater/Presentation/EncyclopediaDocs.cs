@@ -59,7 +59,7 @@ internal static class EncyclopediaDocs
         new EncyclopediaDocEntry(
             "Field manual / 03",
             "Theater command & doctrine",
-            "Open STR > COMMAND to inspect every front, take the Commander seat, set national doctrine (Total War, Fortress, or Shadow War), issue front directives (Advance, Hold, Defend), designate objectives or air assaults, and transfer regiments between fronts. STR > INTEL tracks balance-of-forces bars, enemy front postures, and every active theater modifier."),
+            "STR lists the towns your side has to hold and the ones it can take next. The staff fights for all of them by itself. Pick a town to order an attack, a defense or a withdrawal, to have it left alone, or to make it the main effort; every town without an order stays with the staff. The map shows known enemy ground strength in warm colors, your own in blue, and the reach of known SAM sites as outlines. STR > HQ & INTEL has the national doctrine (Total War, Fortress, or Shadow War) and the balance of forces."),
 
         new EncyclopediaDocEntry(
             "Field manual / 04",

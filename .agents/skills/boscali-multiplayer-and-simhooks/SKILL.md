@@ -32,9 +32,8 @@ Check existing messages and disconnect hooks first with `python3 .agents/skills/
 Before removing `: MonoBehaviour` from ANY service to move it onto `CoreLoop`, run `bs.py owner <Type>`. `SimHooks` uses `RuntimeComponent<T>()` / `FindObjectsOfTypeAll<T>()` on these types — keep `: MonoBehaviour, ISceneService` (via `ctx.AddSceneService<T>`), while still moving their `Update()` tick body onto `CoreLoop`:
 
 - **Core (`SceneLifecycle.Tests` reflection)**: `NetHub` (non-public `Awake`/`Update`/`OnDestroy`), `SceneLifecycle` (non-public `OnEnable`/`OnDisable`), `CoreEffectsModules+ImmersionCoreModule` (exact nested name + `ClientOnly` + `Id`), `AssetStore` private static field `index`.
-- **UI (`SimHooks` private fields)**: `AvConsole.pageNames`, `AvFooter.text`, `MiscWindow.console`, `MissionPrompt.{window,deck,systemsPage,systemsTab}`, `WarFrontMapLayer.{mapRoot,staticVector,countersVector,animVector}`, `MfdMapInteractions.ShowMenu`, `ScopeBoardDomain.ShadeField`.
+- **UI (`SimHooks` private fields)**: `AvConsole.pageNames`, `AvFooter.text`, `MiscWindow.console`, `MissionPrompt.{window,deck,systemsPage,systemsTab}`, `WarMapLayer.{mapRoot,staticVector,countersVector,animVector}`, `MfdMapInteractions.ShowMenu`, `ScopeBoardDomain.ShadeField`.
 - **Feature `Component` probes**: `SessionNet`, `CompatService`, `CommsService`, `SquadNet`, `ProgressionNet`, `AirAssaultNet`, `LandingZoneNet`, `AceRadialMenuUi`, `FallenAceDirector`, `OpsCallKey`, `Ch56CollisionFilter`, `SkylarkCollisionFilter`.
-- **Co-removal markers**: keep `// PHASE-2C-REMOVE` (`WarBrigade*`, `WarRegiment*`, `RegimentId`, `BrigadeId`, `WarIntel.Regiments`) until removed together with `nomodkit`.
 
 ## 4. Offline-Invisible Compile Hazards (Check Before Finishing)
 
