@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Gives wingmen their radio voices on the host: turns wing events into calls (bandit, bingo, splash, winchester), answers
+/// bogey dope and starts small talk in quiet moments.
+/// </summary>
 internal sealed class WingChatter : IWingService
 {
     private const float QuietAfterUrgent = 25f, AfterCombatSeconds = 180f, LossSeconds = 300f, AwacsCoverSeconds = 30f, EngageAskSeconds = 180f,

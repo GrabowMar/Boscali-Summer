@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The parts of the FAC page's economy view: GDP, treasury, factory and manpower tiles with sparklines, the industry and
+/// resource ledger, and the bar for donating to the treasury.
+/// </summary>
 internal static class FactionEconomyUi
 {
     internal sealed class SparklineGraphic : MaskableGraphic

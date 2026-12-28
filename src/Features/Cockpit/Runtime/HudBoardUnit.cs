@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Cockpit.Presentation;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Starts the TAC BOARD HUD with its message, unit marker and start-up patches, and connects it to the HUD bus that other
+/// extensions post notices to.
+/// </summary>
 internal sealed class HudBoardUnit : ExtensionUnit
 {
     public override string UnitId => "hud-board";

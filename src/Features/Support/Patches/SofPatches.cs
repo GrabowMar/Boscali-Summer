@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Patches;
 
+/// <summary>
+/// Tells the special forces code on the host that a ground vehicle was destroyed, so losing the SOF team's own vehicle ends
+/// its mission and a dead lased target is unmarked at once.
+/// </summary>
 [HarmonyPatch]
 internal static class SofGroundUnitDisabledPatch
 {

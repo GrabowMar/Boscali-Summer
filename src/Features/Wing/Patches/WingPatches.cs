@@ -86,6 +86,10 @@ internal static class SquadKillPatch
     }
 }
 
+/// <summary>
+/// Patches the game's Pilot.ApplyDamage: softens hits with the Toughness perk, notes what killed a wingman, allows wingman
+/// takeover and reports a player's death.
+/// </summary>
 [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
 internal static class SquadPilotDeathPatch
 {

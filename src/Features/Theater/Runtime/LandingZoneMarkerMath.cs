@@ -3,6 +3,10 @@ using System.Globalization;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Pure maths that pins an LZ or paratrooper marker to the screen edge with its arrow bearing when off screen, and writes
+/// the PARA x8 GLIDE style caption.
+/// </summary>
 internal static class LandingZoneMarkerMath
 {
     public static bool Place(float projectedX, float projectedY, bool inFront,

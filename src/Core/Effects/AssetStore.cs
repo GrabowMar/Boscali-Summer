@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Loads and caches the mod's packed art and sounds from the .bsa containers by logical name: bundles, shaders, textures,
+/// sprites, WAV clips and text.
+/// </summary>
 internal static class AssetStore
 {
     private const int Bsc3HeaderBytes = 16;

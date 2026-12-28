@@ -9,6 +9,10 @@ using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Presentation;
 
+/// <summary>
+/// The WEATHER CONSOLE window where the host pins a sky, re-rolls the clouds or returns to mission weather; other players
+/// can open it but only read.
+/// </summary>
 internal sealed class MetOfficeWindow : MonoBehaviour
 {
     private const int SortOrder = 30004;

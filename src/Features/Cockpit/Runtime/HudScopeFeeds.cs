@@ -12,6 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Collects cargo, troops, paratroopers and gliders on board, plus bearing, distance and glide reach to the landing zone,
+/// for the HUD's cargo display.
+/// </summary>
 internal sealed class CargoFeed
 {
     private CargoScope cache;
@@ -110,6 +114,10 @@ internal static class MissileCam
     }
 }
 
+/// <summary>
+/// Renders the small seeker picture of your newest missile in flight for the bottom-right missile cam card, and holds the
+/// last image briefly after it is gone.
+/// </summary>
 internal sealed class MissileFeedCamera
 {
     private const int Width = 320, Height = 180;
@@ -207,6 +215,10 @@ internal sealed class MissileFeedCamera
     }
 }
 
+/// <summary>
+/// Moves the player's whole view onto one of their missiles in flight, steps to the next or previous one, and returns to
+/// the former view when it is gone.
+/// </summary>
 internal sealed class MissileView
 {
     private const float PovFov = 55f;
@@ -462,6 +474,10 @@ internal sealed class ShotRec
     public bool Ended => !float.IsNaN(EndedAt);
 }
 
+/// <summary>
+/// Remembers each missile and bomb you launched: seeker, first target, flight path, when an active radar missile went
+/// pitbull, and whether it lost its target.
+/// </summary>
 internal sealed class ShotBook
 {
     private const float KeepEndedS = 10f;
@@ -571,6 +587,7 @@ internal sealed class ShotBook
     public static bool Locked(ShotRec r, Missile m, bool hasTarget) => ShotMath.SeekerLocked(r.Radar, m.seekerMode == Missile.SeekerMode.activeLock, hasTarget);
 }
 
+/// <summary>Builds the shot page's picture of your weapons in flight: positions, targets, time to impact, and recent hits and misses.</summary>
 internal sealed class ShotScopeFeed
 {
     private const int MaxShots = ShotLedger.Capacity, MaxTargets = 6, MaxResults = 8, NameCache = 8;
@@ -765,6 +782,10 @@ internal sealed class ShotScopeFeed
     }
 }
 
+/// <summary>
+/// Reads every weapon station for the HUD's stores strip: ammo, reload time, selected weapon, safety, salvo, in-range cue
+/// and capacitor charge.
+/// </summary>
 internal sealed class StoresFeed
 {
 
@@ -903,6 +924,10 @@ internal sealed class StoresFeed
     }
 }
 
+/// <summary>
+/// Gathers aircraft state for the HUD's systems page: damage, fuel, remaining arms, G-load, wind, turbulence, cloud, time
+/// of day and ace heat.
+/// </summary>
 internal sealed class SystemsFeed
 {
     private const float CloudCover = 0.3f;
@@ -986,6 +1011,7 @@ internal sealed class SystemsFeed
     }
 }
 
+/// <summary>Builds the threat page (RWR) from inbound missiles and radars that see you, and counts the known radar SAM rings you are inside.</summary>
 internal sealed class ThreatScopeFeed
 {
     private const float SamEvery = 1f;
@@ -1062,6 +1088,10 @@ internal sealed class ThreatScopeFeed
     }
 }
 
+/// <summary>
+/// Picks what the HUD's OBJECTIVE page shows: the selected secondary objective, else the first active one, else your side's
+/// first active war contract, with time left and reward.
+/// </summary>
 internal sealed class ObjectiveScopeFeed
 {
     private readonly AirDefenceRing[] rings = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
@@ -1221,6 +1251,10 @@ internal sealed class ObjectiveScopeFeed
     }
 }
 
+/// <summary>
+/// Lists your side's running support for the HUD's strike page: artillery, tungsten rod, satellite, cyber and special
+/// forces, with countdowns and cooldowns.
+/// </summary>
 internal sealed class StrikeScopeFeed
 {
     private readonly StrikeTrack[] tracks = new StrikeTrack[6];

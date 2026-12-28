@@ -174,6 +174,10 @@ internal enum BoardEmptyReason
     LinkLost,
 }
 
+/// <summary>
+/// Text for the jobs board on the Missions page (MIS): readable objective names from raw identifiers, range and bearing to
+/// a job, and the line shown when no jobs are listed.
+/// </summary>
 internal static class MfdSecondaryObjectives
 {
     public static string PlainObjective(string value) =>

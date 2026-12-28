@@ -6,6 +6,10 @@ namespace BoscaliSummer.Features.Mission.Domain;
 
 internal enum SpookBoss : byte { Kaiju, FallenAce, HellsArmy, Gigafly }
 
+/// <summary>
+/// Remembers which Spooktober bosses this player has beaten and converts the record to and from the config text, including
+/// records written by older builds.
+/// </summary>
 internal sealed class SpookProgress
 {
     private const int AllBosses = 0b1111;

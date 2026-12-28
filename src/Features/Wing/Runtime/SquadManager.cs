@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Enemy ace hunts and player pilot careers: kills raise HEAT, enough HEAT launches an ace wing after that player, and a
+/// dead pilot may be replaced; the host decides.
+/// </summary>
 internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState.ISquadRosterView
 {
     private sealed class Career : PilotSeat

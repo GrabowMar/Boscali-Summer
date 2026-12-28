@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Creates a click-through canvas for HUD drawings, over the whole screen or inside another canvas, with layers for static,
+/// data, moving and alert elements, scaled to screen size.
+/// </summary>
 public sealed class AvHudHost
 {
     private int lastScreenWidth = -1;

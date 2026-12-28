@@ -682,8 +682,7 @@ internal static class GroundDomainTests
             TestRunner.Assert(File.Exists(TestRepo.Path("assets", "ground-mw9.bsa")), "ground-mw9.bsa exists");
             TestRunner.Assert(File.Exists(TestRepo.Path("assets", "ground-qp4.bsa")), "ground-qp4.bsa exists");
 
-            var index = new BsaIndex();
-            index.Mount(TestRepo.Path("assets"), problem => throw new InvalidDataException(problem));
+            BsaIndex index = TestRepo.Assets("ground-mw9.bsa", "ground-qp4.bsa");
             TestRunner.Assert(!index.TryGet("BoscaliSummer.Ground.Tw7.model", out _), "no retired Tw7 model entry");
 
             foreach (GroundSpec spec in new[] { GroundSpecs.Mw9, GroundSpecs.Qp4 })

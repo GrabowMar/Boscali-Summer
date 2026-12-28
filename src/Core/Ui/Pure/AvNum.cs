@@ -9,6 +9,10 @@ public enum AvUnits
     Imperial = 1,
 }
 
+/// <summary>
+/// Turns numbers into display text the same in every language: thousands, short K, M and B amounts, percentages, signed
+/// values, seconds and clock times, with dashes for unknown.
+/// </summary>
 public static class AvNum
 {
     [ThreadStatic] private static char[] buf;
@@ -82,6 +86,10 @@ public static class AvNum
     private static string Two(long v) => v < 10 ? "0" + v : v.ToString(CultureInfo.InvariantCulture);
 }
 
+/// <summary>
+/// Writes decimals and text into a character buffer without creating strings, for HUD readings that change every frame;
+/// unknown values become two dashes and zero never gets a sign.
+/// </summary>
 public static class AvNumFormat
 {
     public static int Append(char[] buf, int at, string s)

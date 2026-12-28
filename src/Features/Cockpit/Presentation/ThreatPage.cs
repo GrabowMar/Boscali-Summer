@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws the RWR threat dial: radars as rim diamonds with a spoke for a lock, inbound missiles by seconds to impact and the
+/// beam direction, and sends missile, LOCK, SPIKE and defeated notices.
+/// </summary>
 internal sealed class ThreatPage : ScopePageBase
 {
     private const float CX = 220f, CY = 164f, R = 130f, RB = 436f;

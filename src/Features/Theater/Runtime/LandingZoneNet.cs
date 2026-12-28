@@ -27,6 +27,10 @@ internal struct LandingZoneEvent
     public float X, Y, Z;
 }
 
+/// <summary>
+/// Holds the landing zone (LZ) the local player picked and shares it: the host sets the ground height, tells all clients,
+/// and replays every aircraft's LZ to a late joiner.
+/// </summary>
 internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 1;

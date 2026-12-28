@@ -25,6 +25,10 @@ internal struct KaijuSpikes
     public uint[] Ids;
 }
 
+/// <summary>
+/// Sends the kaiju's pose, attack and destroyed weak spots from host to clients, a late joiner included, and tells them
+/// which missiles to restyle as spikes.
+/// </summary>
 internal static class KaijuNet
 {
     internal const byte ProtocolVersion = 3;

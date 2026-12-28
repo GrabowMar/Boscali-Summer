@@ -15,6 +15,10 @@ internal static class ModuleServices
     }
 }
 
+/// <summary>
+/// Holds one shared object per type, such as a settings or controller instance, for lookup by units and patches; a second
+/// registration of a type throws.
+/// </summary>
 internal sealed class ServiceRegistry
 {
     private readonly Dictionary<Type, object> services = new Dictionary<Type, object>();

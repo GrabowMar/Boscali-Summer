@@ -15,6 +15,10 @@ internal enum Kr37LiveryKind
     PalaMatteBlack = 2,
 }
 
+/// <summary>
+/// Loads and installs the KR-37 Rosomakha's model, builds its liveries, picks one by livery or faction name, and supplies
+/// its map icon, stores picture and KRD-9 missile model.
+/// </summary>
 internal static class Kr37Visuals
 {
     internal const string InternalsBundle = "BoscaliSummer.KR37Rosomakha.internals.bundle";

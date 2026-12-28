@@ -22,6 +22,10 @@ internal static class TheaterFrame
     }
 }
 
+/// <summary>
+/// Maps a faction to its side number, 0 for Boscali (BDF), 1 for Primeva (PALA) and -1 for any other, and finds the local
+/// player's side and the single enemy side.
+/// </summary>
 internal static class PortraitFactions
 {
     public static int Of(FactionHQ hq) => hq != null ? Of(hq.faction) : -1;

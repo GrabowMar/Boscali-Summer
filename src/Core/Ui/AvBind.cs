@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Sets text, colour, opacity, visibility and order of screen elements only when the value really changed, so pages
+/// refreshed often do not rebuild their canvas.
+/// </summary>
 public static class AvBind
 {
     [ThreadStatic] private static char[] scratch;

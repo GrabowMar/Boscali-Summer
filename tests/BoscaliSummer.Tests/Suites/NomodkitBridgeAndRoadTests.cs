@@ -14,6 +14,7 @@ internal static class NomodkitBridgeAndRoadTests
 
         TestRunner.Run("BsaIndex(keepStreamsOpen: true) mounts shipped assets/*.bsa, matches WithPrefix binary search, and reopens cleanly after Dispose", () =>
         {
+            TestRepo.NeedAssetPacks();
             var warnings = new List<string>();
             using var index = new BsaIndex(keepStreamsOpen: true);
             index.Mount(TestRepo.Path("assets"), warnings.Add);

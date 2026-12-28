@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Modules;
 
+/// <summary>
+/// Works out the module load order from declared dependencies and names what a module is missing; throws on duplicate ids
+/// and cycles; pure logic.
+/// </summary>
 internal static class ModuleGraph
 {
     public static string[] MissingDependencies(IReadOnlyList<ModuleMetadata> modules,

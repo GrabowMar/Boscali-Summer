@@ -147,6 +147,10 @@ internal sealed class TacticalLogEntry
     }
 }
 
+/// <summary>
+/// The local player's command map state: commander mode, order tool, selected front, battle groups or air package, visible
+/// war layers, right-click actions, front labels.
+/// </summary>
 internal static class CommandOverlayState
 {
     public static event Action AppearanceChanged;
@@ -455,9 +459,6 @@ internal static class CommandOverlayState
 
     internal static class MapProjection
     {
-        public delegate bool ProjectHandler(float worldX, float worldZ, out float mapX, out float mapY);
-        public delegate bool LandCheckHandler(out Func<float, float, bool> isLand);
-
         private static UnityEngine.RectTransform theaterVectorHost;
         private static UnityEngine.RectTransform interactiveChromeHost;
 

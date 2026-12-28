@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// On-screen English texts for the TAC BOARD pages (approach, threat, strike, wing), target list filters, drones, the
+/// squadron and pilot pages, and wing command.
+/// </summary>
 internal static partial class MfdStrings
 {
     internal static class Scope

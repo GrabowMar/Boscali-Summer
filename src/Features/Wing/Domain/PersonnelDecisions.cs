@@ -73,6 +73,10 @@ internal static class PilotCareerRules
         "; killer=" + (killedBy ?? "unknown");
 }
 
+/// <summary>
+/// Rules for getting a downed wing pilot back: why a paid LOCAL SAR search is refused, the Commando escape roll, the
+/// countdown text and the rescue messages.
+/// </summary>
 internal static class SarDecisionRules
 {
     public static string FormatCountdown(float seconds)

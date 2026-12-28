@@ -212,6 +212,10 @@ internal struct OpsBaseOrderMessage
     public float Z;
 }
 
+/// <summary>
+/// Multiplayer messages of the OPS board: the host sends each side its own picture, late joiners included, and checks and
+/// answers clients' mission calls and FOB orders.
+/// </summary>
 internal sealed class OpsNet : ISceneService
 {
     public const byte ProtocolVersion = 14;

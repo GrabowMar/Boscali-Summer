@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Steers a scenario's named AI aircraft and helicopters on the host: orbit a point, follow a leader or the player, or
+/// circle where they are when their side has no airbase.
+/// </summary>
 internal sealed class ScenarioOrders
 {
     private sealed class Order { public string Mode; public string Target; public float X, Z, Radius, Height = -1f; }

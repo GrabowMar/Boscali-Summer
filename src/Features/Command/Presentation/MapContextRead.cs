@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Fills the fact rows of the map's right-click card for a point on the ground: who holds it, terrain height, distance and
+/// ETA from you, known air defence rings and last recon.
+/// </summary>
 internal static class MapContextRead
 {
     private const float DefaultAgl = 1000f;

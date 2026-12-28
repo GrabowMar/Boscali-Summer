@@ -21,6 +21,10 @@ internal sealed class DroneView
     public string FlightState => Occupied ? "PILOTED" : "AUTO";
 }
 
+/// <summary>
+/// Lists the local player's own drones and those teammates share, renders the linked drone's camera picture with zoom and
+/// infrared, and sends share, fly, release, strike and screen orders.
+/// </summary>
 [DefaultExecutionOrder(100)]
 internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftCapabilityState.Drones.IHandler
 {
@@ -279,6 +283,10 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     }
 }
 
+/// <summary>
+/// Swaps the game's camera, ears and HUD for a nose or chase camera while the local player flies a drone by link, except a
+/// drone flown as a full airframe, which uses the game's cockpit view.
+/// </summary>
 [DefaultExecutionOrder(50)]
 internal sealed class DroneFlightView : MonoBehaviour, ISceneService
 {
@@ -491,6 +499,10 @@ internal sealed class DroneFlightView : MonoBehaviour, ISceneService
     private void OnDisable() => End();
 }
 
+/// <summary>
+/// Draws speed, height, horizon, link strength, target box, gun lead, PULL UP and RETURN TO AIRCRAFT over the drone camera;
+/// a drone flown as a full airframe has the game's HUD instead.
+/// </summary>
 [DefaultExecutionOrder(51)]
 internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
 {

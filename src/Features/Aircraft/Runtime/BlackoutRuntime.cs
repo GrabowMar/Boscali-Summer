@@ -6,6 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Flies a CBU-94 Blackout glide dispenser on the host towards its target and opens it over the aim point, or as a fallback
+/// when it runs out of time or speed.
+/// </summary>
 internal static class BlackoutFlightRegistry
 {
     private sealed class State
@@ -91,6 +95,10 @@ internal static class BlackoutFlightRegistry
     }
 }
 
+/// <summary>
+/// Keeps the live CBU-94 Blackout graphite clouds: the host jams and drains power from hostile units inside, and each
+/// client drains its own aircraft's capacitor.
+/// </summary>
 internal sealed class BlackoutService : MonoBehaviour, ISceneService
 {
     private sealed class Cloud

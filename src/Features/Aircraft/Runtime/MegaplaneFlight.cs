@@ -7,6 +7,10 @@ using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// The Groza's flight model: turns stick and throttle into bank, climb and speed, holds altitude, feels lost engines and
+/// wings, runs the lift fans and flies the final fall.
+/// </summary>
 internal sealed class MegaplaneFlight : MonoBehaviour
 {
     internal const float MinSpeed = 70f, MaxSpeed = 180f;
@@ -346,6 +350,10 @@ internal sealed class MegaplaneGear : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Moves the Groza's visible ailerons, spoilers, rudders and elevators with the stick and pedals and the flaps with the
+/// gear; damaged ones move slowly or stick. Looks only, adds no forces.
+/// </summary>
 internal sealed class MegaplaneSurfaces : MonoBehaviour
 {
     private const float AileronMax = 12f, ElevatorMax = 10f, RudderMax = 10f, FlapInnerMax = 25f, FlapOuterMax = 20f, SpoilerMax = 45f;
@@ -420,6 +428,10 @@ internal sealed class MegaplaneSurfaces : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Missile lookout of the Groza: the host scans for hostile missiles heading at it or friends close by and keeps them
+/// tracked for the whole faction; it fires nothing itself.
+/// </summary>
 internal sealed class MegaplaneDefence : MonoBehaviour
 {
     private const float Range = 9000f, EscortRange = 3000f, ApproachRadius = 1000f;

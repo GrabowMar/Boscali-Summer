@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Runs the WarBox, Fuzzball or Heavyweight match on the host: teams, cargo route and deliveries, kills, round restarts and
+/// victory, and feeds the score to HUD and mission page.
+/// </summary>
 internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
 {
     private sealed class Load

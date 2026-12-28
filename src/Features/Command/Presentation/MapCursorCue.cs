@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the hints beside the mouse on the big map: the label saying what a click does, brackets on the hovered contact,
+/// the ruler line from the range mark, and the growing selection circle.
+/// </summary>
 internal static class MapCursorCue
 {
     private const float PillHeight = 20f;

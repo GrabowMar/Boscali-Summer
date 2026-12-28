@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Decides on the host where trenches are dug along the front, when they grow, get cut off, are relieved or vanish; on
+/// clients it keeps the received trenches for drawing.
+/// </summary>
 internal sealed class TrenchManager : MonoBehaviour, ISceneService
 {
     public const int MaximumActiveLines = 8;

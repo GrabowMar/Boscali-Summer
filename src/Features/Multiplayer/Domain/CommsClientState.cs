@@ -30,6 +30,10 @@ internal struct CommsArrival
     public bool HasPosition => !float.IsNaN(X) && !float.IsNaN(Z);
 }
 
+/// <summary>
+/// What this player sees of team comms: the marks received from the host, the traffic feed, muted players and queued HUD
+/// notices; pure logic without game types.
+/// </summary>
 internal sealed class CommsClientState
 {
     public const int MaxFeed = 60;

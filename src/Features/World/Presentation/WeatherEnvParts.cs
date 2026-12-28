@@ -63,6 +63,10 @@ internal readonly struct EnvDraw
     public static Color StateColor(AvState s) => AvInk.State(s == AvState.Info ? AvState.Ready : s);
 }
 
+/// <summary>
+/// Base for the drawn parts of the Weather page and weather console: background frame, themed text labels, and vector art
+/// that redraws when resized or restyled.
+/// </summary>
 internal abstract class EnvPart : AvPart
 {
     protected const float Pad = 12f;
@@ -133,6 +137,10 @@ internal abstract class EnvPart : AvPart
     }
 }
 
+/// <summary>
+/// The FLIGHT CATEGORY card at the top of the Weather page: VFR to LIFR rating, ceiling and visibility line, and active
+/// hazards such as icing, wind shear or fog.
+/// </summary>
 internal sealed class EnvFlightCatCard : EnvPart
 {
     private static readonly string[] HazardNames =
@@ -199,6 +207,10 @@ internal sealed class EnvFlightCatCard : EnvPart
     }
 }
 
+/// <summary>
+/// A single-value tile on the Weather page, used for visibility, rain, wind, sun, moon and air density; can show a fill bar
+/// or a small wind compass rose.
+/// </summary>
 internal sealed class EnvKvTile : EnvPart
 {
     private const float RoseSize = 42f, RoseReserve = 46f;
@@ -384,6 +396,10 @@ internal sealed class EnvKvTile : EnvPart
     }
 }
 
+/// <summary>
+/// The LOW, MODERATE, HIGH scale under Storm risk on the Weather page; fills to the risk percentage and owns the limits
+/// between the three steps.
+/// </summary>
 internal sealed class EnvStormRiskBar : AvPart
 {
     private static readonly string[] Words = { "Low", "Moderate", "High" };
@@ -469,6 +485,10 @@ internal sealed class EnvProfileData
     public AvState State = AvState.Info;
 }
 
+/// <summary>
+/// The Cloud profile chart on the Weather page: a side view of cloud base and top with your camera's altitude, so you see
+/// whether you are below, in or above cloud.
+/// </summary>
 internal sealed class EnvProfile : EnvPart
 {
     private const float PlotX = 54f, LabelW = 144f, PlotTop = 15f, Height = 132f, BottomMargin = 14f;
@@ -609,6 +629,10 @@ internal static class EnvSunCard
     }
 }
 
+/// <summary>
+/// Line drawings for weather symbols: sun, cloud outline, raindrops, snowflakes and lightning bolt, and the right
+/// combination for each kind of weather.
+/// </summary>
 internal static class EnvWeatherArt
 {
     private static readonly float[] CloudOutline =
@@ -698,6 +722,10 @@ internal static class EnvWeatherArt
     }
 }
 
+/// <summary>
+/// The row of forecast cells under Outlook on the Weather page, each with minutes from now, a weather symbol, a word and
+/// the chance of rain or snow.
+/// </summary>
 internal sealed class EnvOutlookStrip : EnvPart
 {
     private const float H = 94f, Gap = 3f;

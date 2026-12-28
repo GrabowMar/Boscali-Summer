@@ -12,6 +12,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Cockpit.Patches;
 
+/// <summary>
+/// Gun aim assist: nudges the local player's pitch and yaw towards the lead pipper when a fixed gun is already close to it;
+/// strong stick input or an engaged autopilot stops it.
+/// </summary>
 [HarmonyPatch]
 internal static class GunAimAssistPatch
 {

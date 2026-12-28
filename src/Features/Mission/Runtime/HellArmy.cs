@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Gives the vehicles and aircraft of Hell's Army their burning look and their own orange icon colour on the map, and takes
+/// both back when a unit leaves that side.
+/// </summary>
 internal static class HellArmy
 {
     private const float RecolourCooldown = 0.5f;

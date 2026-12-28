@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Patches;
 
+/// <summary>
+/// The list of game patches behind ARES cheats and the live editor: god mode, no blackout, infinite fuel, orders to AI
+/// aircraft, and closing the editor on pause or respawn.
+/// </summary>
 internal static class AresPatches
 {
     internal static readonly Type[] All =

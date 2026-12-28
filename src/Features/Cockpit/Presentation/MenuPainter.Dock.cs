@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
+    /// <summary>
+    /// The part of the interaction menu painter that draws the side dock: header, action rows with state, toggles, pills,
+    /// hold-to-confirm bar and blocked look, and the footer hint.
+    /// </summary>
     internal sealed partial class MenuPainter
     {
         private float dockA = 1f, listA = 1f, dockX, listX;

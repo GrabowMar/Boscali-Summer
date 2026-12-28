@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Installs the KY-44 Groza carrier plane and the Palaglider: patches, settings, network messages and the capability ports
+/// for bays, guns and target cycling; also the tuning-kit sync message.
+/// </summary>
 internal sealed class GrozaUnit : ExtensionUnit
 {
     public override string UnitId => "groza";

@@ -17,6 +17,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Visuals;
 
+/// <summary>
+/// Paints squadron emblems on tail fins by baking them into a copy of the livery texture: yours on you and your wingmen,
+/// other players' on their own aircraft, ace crests on enemy ace wings.
+/// </summary>
 internal sealed class TailPaint : ISceneService
 {
     private const int MaximumCoats = 8, MaximumWorn = 16, MaximumArt = 8, MaximumWaits = 30, ArtIdlePolls = 30;

@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a section heading with icon, title, caption and rule on a panel page, and can become a fold bar with a chevron
+/// that reports when the player opens or closes the section.
+/// </summary>
 public sealed class AvSection : AvPart
 {
     private const float TopPad = 6f, Line = 22f, ChevronW = 14f;

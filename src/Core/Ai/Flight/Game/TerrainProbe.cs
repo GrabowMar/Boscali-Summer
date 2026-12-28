@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Game;
 
+/// <summary>
+/// Raycasts for the ground height below a point or along the flight path in the coming seconds, and checks whether a spot
+/// is dry land and how steep it is for a helicopter landing.
+/// </summary>
 internal static class TerrainProbe
 {
     public static readonly float[] LookAheadSeconds = { 0f, 2f, 5f, 10f }, FarSeconds = { 15f, 20f, 30f };

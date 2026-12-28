@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Features.Multiplayer.Domain;
 
+/// <summary>
+/// Shrinks map drawings for the network: thins out pen points, rounds positions to a coarse grid, stores steps between
+/// points, and checks strokes that arrive.
+/// </summary>
 internal static class StrokeCodec
 {
     public const float Quantum = 4f;

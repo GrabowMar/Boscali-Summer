@@ -12,6 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// The part of the private game member lookups for missiles and seekers, damage, blasts, buildings, unit spawning,
+/// factories, rearming and sounds, plus access by name for content packs.
+/// </summary>
 internal static partial class GameRefs
 {
     internal static class NativeCore

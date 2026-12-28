@@ -5,6 +5,10 @@ using System.Text;
 
 namespace BoscaliSummer.Features.Mission.Domain;
 
+/// <summary>
+/// Reads the line-based text format of scripted scenarios (beat, say, unit, objective, reply) into a scenario definition
+/// and records every mistake with its line number.
+/// </summary>
 internal static class ScenarioParser
 {
     public const int MaxTextChars = 400;

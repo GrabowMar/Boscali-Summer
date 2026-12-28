@@ -2,6 +2,7 @@ using System;
 
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>Three-float vector for code that must not touch Unity: Y is up, headings run clockwise from north (+Z), with dot, cross and lerp.</summary>
 internal readonly struct Vec3 : IEquatable<Vec3>
 {
     public readonly float X, Y, Z;

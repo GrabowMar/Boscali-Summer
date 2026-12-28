@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The part of ARES that works on existing units: repair, rearm and refuel, freeze and thaw for time stop, move or
+/// teleport, and seating the player in another aircraft.
+/// </summary>
 internal sealed partial class AresHost
 {
     private sealed class Frozen

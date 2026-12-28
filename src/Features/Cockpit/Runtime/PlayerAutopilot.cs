@@ -13,6 +13,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Flies the local player's plane on the autopilot holds (LVL, HDG, ALT, VS, SPD and NAV route), by key or menu, and gives
+/// way to stick and throttle input.
+/// </summary>
 internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
 {
     public static float Aggression = 0.3f;

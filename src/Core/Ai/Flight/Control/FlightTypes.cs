@@ -37,6 +37,10 @@ internal static class EngineSticks
     };
 }
 
+/// <summary>
+/// Snapshot of how an aircraft moves in one step: position, velocity, attitude in degrees, body rates, airspeed, G, radar
+/// altitude and rotor speed; read by autopilots and wingmen.
+/// </summary>
 internal struct AircraftState
 {
     public Vec3 Pos, Vel, Acc;

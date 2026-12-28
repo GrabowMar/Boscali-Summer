@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the scrolling THEATER WIRE news line above the big map, with a red pulse for urgent news and a pause under the
+/// mouse; the headlines themselves are written elsewhere.
+/// </summary>
 internal static class MfdNewsTicker
 {
     private const string RootName = "NOAvionics.NewsTicker";

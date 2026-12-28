@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// The part of the Comms screen that builds the Board tab: ping kinds, team or all channel, drawing tools, pen colour and
+/// width, label text, undo and clear buttons.
+/// </summary>
 internal sealed partial class CommsMfdPanel
 {
     private static readonly CommsTool[] ToolRow =

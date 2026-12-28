@@ -36,6 +36,10 @@ internal sealed class MegaplaneSettings
     internal static MegaplaneSettings Current;
 }
 
+/// <summary>
+/// Key bindings and raw joystick axes for flying a linked drone by hand: pitch, roll, yaw, throttle, fire, change weapon,
+/// camera view, next target and return to your aircraft.
+/// </summary>
 internal sealed class DroneControlSettings
 {
     public ConfigEntry<KeyCode> PitchUp { get; }

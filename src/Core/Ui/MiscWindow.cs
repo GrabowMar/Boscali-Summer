@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The free-standing MISC / EXTRAS window opened with the MISC menu key (F7 by default) without the map; closes on Esc, on
+/// the same key, or when the mission start screen appears.
+/// </summary>
 internal sealed class MiscWindow : MonoBehaviour, ISceneService
 {
     private const float TitleHeight = 30f;

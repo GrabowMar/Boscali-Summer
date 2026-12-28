@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Works out runway, localizer, glideslope, speed, sink rate and crosswind for the APPROACH page, by hand with the gear
+/// down or under autoland.
+/// </summary>
 internal sealed class ApproachScopeFeed : ISceneService
 {
     private const float PickSeconds = 1f, NearM = 12000f, RollMinMps = 8f, RollGraceSeconds = 60f, ClimbMps = 2f, ForwardFlightMps = 25f;

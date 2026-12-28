@@ -124,6 +124,10 @@ internal struct WarOrderReplyMessage
     public string CausalSentence;
 }
 
+/// <summary>
+/// Multiplayer traffic of the war: the host sends the zone map to all, but groups, fronts and air missions only as far as a
+/// player's side may see them; clients send in their orders.
+/// </summary>
 internal sealed class WarNet : ISceneService
 {
     // v10 splits static WarGraphMessage (sent once per GraphId w/ 2m delta-coded road paths),

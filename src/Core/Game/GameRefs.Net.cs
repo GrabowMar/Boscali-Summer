@@ -9,6 +9,10 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// The part of the private member lookups for libraries around the game: BepInEx config entries, Mirage network identities
+/// and spawn handlers, and URP volume stacks.
+/// </summary>
 internal static partial class GameRefs
 {
     internal static class BepInExRefs

@@ -40,6 +40,7 @@ TestResults/
 !/GLOSSARY.md
 !/src/**/AGENTS.md
 !/tests/AvionicsLib/README.md
+!/.agents/issue-tracker.md
 !/.agents/skills/**/SKILL.md
 
 # ---------------------------------------------------------------------------------------------
@@ -95,6 +96,7 @@ llms-full.txt
 
 # Local tooling state
 .nomodkit/
+/.agents/.cache/
 .paw-work/
 .appdata/
 

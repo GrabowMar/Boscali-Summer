@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Airframes.Presentation;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// The Nightjar's TAC CAMO, a countermeasure that drains power to cut radar signature and visibility; the host decides when
+/// it is on, and AI pilots use it on a missile warning.
+/// </summary>
 internal sealed class NightjarCloak : Countermeasure, ICountermeasureActivity
 {
     private const float RadarCut = .7f, SightCut = .75f, WarningHold = 4f;

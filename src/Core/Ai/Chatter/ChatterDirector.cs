@@ -4,6 +4,10 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Ai.Chatter;
 
+/// <summary>
+/// Decides which radio chatter line airs next: queues calls by priority, blocks repeats, spaces out small talk, lets
+/// emergencies cut in and runs banter between pilots; no game types.
+/// </summary>
 internal sealed class ChatterDirector
 {
     public const int Capacity = 24;

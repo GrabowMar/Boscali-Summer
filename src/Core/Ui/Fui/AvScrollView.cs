@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Builds a vertical scrolling area with clipping and a slim scroll bar that hides when everything fits; used by panels,
+/// windows and long lists.
+/// </summary>
 public sealed class AvScrollView
 {
     private Image track, thumb;
@@ -74,6 +78,10 @@ public sealed class AvScrollView
     }
 }
 
+/// <summary>
+/// Makes the mouse wheel glide a scrolling list to its new position instead of jumping; dragging stops the glide, and the
+/// reduced motion setting turns it off.
+/// </summary>
 public sealed class AvSmoothScroll : ScrollRect
 {
     public const float Step = 84f;

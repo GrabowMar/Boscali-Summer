@@ -37,6 +37,10 @@ internal static class VolumeFrustum
     }
 }
 
+/// <summary>
+/// Frees post-processing volume stacks that no camera uses any more when the player clears the mod's cache, sparing those
+/// of game cameras and video feeds.
+/// </summary>
 internal static class RenderCacheMaintenance
 {
     public static int ClearUnusedStacks(out string error)

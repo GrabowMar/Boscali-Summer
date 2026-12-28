@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ai.Flight.Game;
 
 namespace BoscaliSummer.Features.Radio.Domain;
 
+/// <summary>
+/// Config entries of the Radio and Chatter sections: music volume, crossfade, shuffle, voice packs, the YES / NO answer
+/// keys, and a mute and volume for each military channel.
+/// </summary>
 internal sealed class RadioSettings : IChatterSettings
 {
     public ConfigEntry<bool> Enabled { get; }

@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Map page's Airfields tab: runways, pads and free hangars per base,
+/// open its hangar, or pin it as return field for Quick Map.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed partial class MapPresenter

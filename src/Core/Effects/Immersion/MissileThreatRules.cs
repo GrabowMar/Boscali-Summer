@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Pure rules that give a modded missile a working missile warning tone: maps an unknown seeker name to a stock one and an
+/// invalid seeker mode to passive.
+/// </summary>
 internal static class MissileThreatRules
 {
     public static string ResolveFallbackSeekerKey(string seekerType)

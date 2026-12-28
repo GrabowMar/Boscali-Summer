@@ -118,6 +118,10 @@ internal static class LandCover
     }
 }
 
+/// <summary>
+/// Fills holes in the relief map's height grid: closed patches read as water but ringed by ground well above sea level
+/// become smooth land instead of pits.
+/// </summary>
 internal static class ReliefHoles
 {
     private const int Relaxations = 256;
@@ -184,6 +188,10 @@ internal static class ReliefHoles
     }
 }
 
+/// <summary>
+/// Pure shading for the 3D relief map: brightness of a ground cell from sun angle, slope, height and nearness to the coast,
+/// plus how far each cell lies from the shoreline.
+/// </summary>
 internal static class ReliefLight
 {
     internal const int CoastReach = 6;

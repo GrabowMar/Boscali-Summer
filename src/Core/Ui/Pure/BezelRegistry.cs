@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Ui.Pure;
 
+/// <summary>
+/// Remembers which button beside the cockpit screen each mod page has taken, trying the preferred side first and then the
+/// other, so that two pages never share one.
+/// </summary>
 public static class BezelRegistry
 {
     private static readonly object Sync = new();

@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Works out how many bytes of video memory a render texture takes, and scales particle and decal counts down for lower
+/// graphics quality without reaching zero.
+/// </summary>
 internal readonly struct FxBudget
 {
     public int MaxRtBytes { get; }

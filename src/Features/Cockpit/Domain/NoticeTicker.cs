@@ -13,6 +13,10 @@ internal struct TickerLine
     public float Age;
 }
 
+/// <summary>
+/// Queue behind the HUD's single notice line: ranks notices by urgency, counts repeats, splits long text into timed pages,
+/// and lets the answer to a key press jump the queue.
+/// </summary>
 internal sealed class NoticeTicker
 {
     public const int Capacity = 6;

@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Features.Multiplayer.Domain;
 
+/// <summary>
+/// The host's judge of team comms, without game types: accepts or refuses each ping, drawing, label, call or erase, limits
+/// spam, and replays the board to late joiners.
+/// </summary>
 internal sealed class CommsAuthority
 {
     public const int SnapshotItems = 200;

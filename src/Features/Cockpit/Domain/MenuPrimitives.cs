@@ -93,6 +93,10 @@ internal static class MenuText
     public static string Plural(int n, string one, string many) => n + " " + (n == 1 ? one : many);
 }
 
+/// <summary>
+/// Words the radial menu's help line and header: the row's description, blocked reason or arming prompt, or the controls
+/// for mouse, keyboard or pad, plus breadcrumb and title.
+/// </summary>
 internal static class MenuHint
 {
     public static string BackGlyph(MenuDevice d) => d == MenuDevice.Mouse ? "RMB" : d == MenuDevice.Pad ? "STICK" : "BKSP";

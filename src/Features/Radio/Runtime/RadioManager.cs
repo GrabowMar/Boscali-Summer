@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Radio.Domain;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Runs station music and the player's own music deck: tuning, next track, adverts between songs, silencing the game's
+/// soundtrack, and static after an SA-74N nuclear strike.
+/// </summary>
 internal sealed class RadioManager : MonoBehaviour, ISceneService
 {
     private const float HoldSweepSeconds = 0.5f;

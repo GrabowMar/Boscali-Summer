@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Flies the Fallen Ace encounter on the host: picks targets, changes mood and ghost glow, warns before a teleport, hides
+/// it from radar while stalking, refills gun and flares.
+/// </summary>
 internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
 {
     private enum PendingBlink : byte { None, Damage, Feint, StalkAmbush }

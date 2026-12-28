@@ -10,6 +10,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board that builds its canvases under the game's top right weapon panel, measures the screen, places
+/// the board clear of native blocks and tears it all down.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private const int ShellQuads = 1800, StatusQuads = 200, BodyQuads = 2000, OverlayQuads = 250, FrameQuads = 8, StoresQuads = 3200;
@@ -338,6 +342,10 @@ internal struct BoardLook
     };
 }
 
+/// <summary>
+/// The part of the HUD board that applies start-up fading and grows the board, cue column and route card out of the screen
+/// centre when the HUD starts up.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private float fly = 1f, cueFly = 1f;
@@ -403,6 +411,7 @@ internal sealed partial class StatusPanel
     }
 }
 
+/// <summary>The part of the HUD board that lays the soft dark shade and sun band behind it, so text stays readable against bright sky and cloud.</summary>
 internal sealed partial class StatusPanel
 {
     private static readonly Color ShadeColor = HudSprites.ShadeTint;

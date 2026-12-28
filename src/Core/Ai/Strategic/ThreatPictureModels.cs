@@ -26,6 +26,10 @@ internal static class ThreatPictureLimits
     public static byte Bit(AirDefenceKind kind) => (byte)(1 << (int)kind);
 }
 
+/// <summary>
+/// One known air-defence threat circle: centre, range, altitude band, kind, launcher count, whether its radar is on or the
+/// report is stale, and the radius that counts at your height.
+/// </summary>
 internal readonly struct AirDefenceRing
 {
     public readonly float X;

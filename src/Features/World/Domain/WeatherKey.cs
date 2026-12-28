@@ -67,6 +67,10 @@ internal static class WeatherSeed
         float.IsNaN(value) || float.IsInfinity(value) ? 0 : (int)Math.Round(value * scale, MidpointRounding.AwayFromZero);
 }
 
+/// <summary>
+/// The small immutable recipe (seed, story, pinned sky, heading, clock, anchor, climate) from which host and clients each
+/// compute the same weather; the host sends it to everyone.
+/// </summary>
 internal sealed class WeatherKey : IEquatable<WeatherKey>
 {
     public const byte None = 255;
@@ -278,7 +282,7 @@ internal static class WeatherKeyWire
 
 internal static class TapePace
 {
-    public const int MinPace = 1, MaxPace = 6, DefaultPace = 3;
+    public const int MinPace = 1, MaxPace = 6;
     public const float MinSpeed = 18f, MaxSpeed = 45f;
 
     private static readonly float[] PaceSpeed = { 14f, 20f, 27f, 34f, 40f, 45f };

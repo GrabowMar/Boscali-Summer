@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// List of missiles in flight with seeker kind, last target, dud or failed seeker state, and the aim error that faults,
+/// smoke and decoys add together.
+/// </summary>
 internal sealed class MissileBook
 {
     internal sealed class Entry

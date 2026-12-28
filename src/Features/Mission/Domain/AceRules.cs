@@ -42,6 +42,10 @@ internal struct AceSense
     public bool HasTarget, MissileInbound;
 }
 
+/// <summary>
+/// Decides how the Fallen Ace ghost boss fights: lives left, hunt, strike, stalk or feint mood, when it may teleport and
+/// how fast it repairs; pure logic with no game types.
+/// </summary>
 internal sealed class AceRules
 {
     private const float FeintSeconds = 3f;

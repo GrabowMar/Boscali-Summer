@@ -125,6 +125,10 @@ internal static class RainSkyMath
     }
 }
 
+/// <summary>
+/// Colour maths for light under cloud: greys and dims the sun below an overcast, darkens moonlit nights and clouds, and
+/// adds golden hour haze.
+/// </summary>
 internal static class OvercastLook
 {
     public const float CoverFloor = 0.1f;
@@ -502,6 +506,10 @@ internal static class StormLightning
     }
 }
 
+/// <summary>
+/// Pure rules for how rough the sea looks: sea wind from weather, wave lengths, steepness and streaks, storm peaks, ship
+/// wakes, and spray from low aircraft, missiles and bows.
+/// </summary>
 internal static class SeaState
 {
     internal const int WaveCount = 16;

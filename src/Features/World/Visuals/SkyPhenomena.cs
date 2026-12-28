@@ -5,6 +5,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Draws the aurora on the clear nights of some missions, picked by the weather seed, and red sprites and blue jets above
+/// distant night lightning; each machine draws its own.
+/// </summary>
 internal sealed class SkyPhenomena
 {
     private const float Shell = 18000f;

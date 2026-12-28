@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Wing.Domain;
 
+/// <summary>
+/// Flies one wingman in formation: picks rejoin, station, trail, overhead hold, missile defence or ordered break, then
+/// turns it into stick and throttle; pure logic.
+/// </summary>
 internal sealed class FormationPilot
 {
     public readonly IFlightPipeline Pipeline;

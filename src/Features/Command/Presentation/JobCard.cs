@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// One job on the Missions page (MIS): title, pay, distance, a picture for its kind, the current steps, Locate, accept and
+/// release buttons, and for contracts a brief that opens on click.
+/// </summary>
 internal sealed class JobCard : AvPart
 {
     private const float Pad = 12f, Gap = 6f, ActionH = 26f, StepH = 24f, StepTagW = 44f, BadgeSize = 26f;

@@ -25,6 +25,7 @@ internal readonly struct MfdRailEntry
     public bool HasName => !string.IsNullOrEmpty(Name);
 }
 
+/// <summary>Looks up a page code such as WMC, STR or TGT and gives the name, icon, group and order it has on the map's left navigation rail.</summary>
 internal static class MfdRailCatalog
 {
     private const int MaxCodeLength = 8;

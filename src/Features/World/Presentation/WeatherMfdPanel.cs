@@ -7,6 +7,10 @@ using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Presentation;
 
+/// <summary>
+/// Registers the Weather page on the MFD and, while it is open, gathers live weather, forecast, sun and moon data for its
+/// view; its button opens the weather console.
+/// </summary>
 internal sealed class WeatherMfdPanel : MfdPage
 {
     private readonly WeatherSettings settings;

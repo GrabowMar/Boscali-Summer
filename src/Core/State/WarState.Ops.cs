@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// The part of the war access point for OPS: sites, FOBs, the missions possible at a spot, calling one, operation points,
+/// and the war pool charges of OPS.
+/// </summary>
 internal static partial class WarState
 {
     private static LegacyOpsOverlay legacyOps;

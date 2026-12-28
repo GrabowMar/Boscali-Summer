@@ -28,6 +28,10 @@ internal sealed class HostValueLedger
     }
 }
 
+/// <summary>
+/// Splits the host's settings into message-sized batches, for a player who joins and for changes made during the session,
+/// and leaves out any key or value too long to send.
+/// </summary>
 internal static class HostValueChunks
 {
     public const int MaximumEntries = 24;

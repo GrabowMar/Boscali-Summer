@@ -6,6 +6,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Core.Effects.Buildings;
 
+/// <summary>
+/// Finds the game's best scorch mark material by searching weapon, missile and building prefabs, so blast marks and burn
+/// scars use a soot texture and not a crater.
+/// </summary>
 internal static class ScorchDecalMaterialResolver
 {
     private static Material resolved;
@@ -150,6 +154,10 @@ internal static class ScorchDecalMaterialResolver
     }
 }
 
+/// <summary>
+/// Projects blast marks, bullet marks and ground scars at buildings from three reused rings of decals, fading out the
+/// oldest and removing a building's marks when it falls or is repaired.
+/// </summary>
 internal sealed class DamageDecals
 {
     private struct Slot

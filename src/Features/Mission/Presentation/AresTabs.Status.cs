@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
+/// <summary>
+/// The part of the ARES tabs that shows what is going on: the armed-tool band with its Cancel button above the page and the
+/// footer with results and active cheats.
+/// </summary>
 internal sealed partial class AresTabs
 {
     private static readonly (string Name, Func<AresTabs, bool> Enabled)[] Aids =

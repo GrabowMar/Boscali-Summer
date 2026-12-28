@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Multiplayer.Runtime;
 
+/// <summary>
+/// The Comms config: how long pings, labels and drawings last and what the host allows, plus each player's own map, HUD,
+/// sound and draw key choices.
+/// </summary>
 internal sealed class CommsSettings
 {
     public ConfigEntry<bool> Enabled { get; }

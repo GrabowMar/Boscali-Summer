@@ -8,6 +8,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Turns the camera ball and second turret of the ASQ-30B Watchtower II pod towards the targets it is lasing, or sweeps
+/// them slowly when it has none.
+/// </summary>
 internal sealed class Watchtower2Gimbal : MonoBehaviour
 {
     private Aircraft aircraft;
@@ -75,6 +79,10 @@ internal sealed class Watchtower2Gimbal : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Draws the OBS-12 Veil smoke screen on each player's machine: the mortar pop under the pod, the bursting canisters and
+/// the smoke bank, until the cloud expires.
+/// </summary>
 internal static class VeilCloudFx
 {
     private sealed class CloudView : MonoBehaviour
@@ -742,6 +750,10 @@ internal static class VeilCloudFx
     }
 }
 
+/// <summary>
+/// Draws both stages of the FAE-500 Tempest fuel-air bomb: the fuel mist that spreads first, then the fireball, embers,
+/// shock ring and flash when it ignites.
+/// </summary>
 internal static class TempestCloudFx
 {
     private sealed class FlashDecay : MonoBehaviour
@@ -1015,6 +1027,10 @@ internal static class TempestCloudFx
     }
 }
 
+/// <summary>
+/// Draws the GBU-88 Tecton bunker buster's hit: dust and sparks where it bores into the ground, then the column of earth
+/// when it explodes below.
+/// </summary>
 internal static class TectonBoreholeFx
 {
     internal static void Play(byte stage, GlobalPosition pos, Vector3 normal, float delayS)
@@ -1228,6 +1244,7 @@ internal static class TectonBoreholeFx
     }
 }
 
+/// <summary>Hangs an opening, swaying parachute over an AM-40 Skyweb aerial mine and blinks its amber warning light.</summary>
 internal sealed class SkywebStrobeFx : MonoBehaviour
 {
     private const float CanopyRadius = 1.25f;

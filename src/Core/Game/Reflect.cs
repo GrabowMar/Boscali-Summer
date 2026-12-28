@@ -5,6 +5,10 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// Looks up private fields, properties and methods of the game and turns them into fast delegates; returns null when a game
+/// update removed one, and logs failed access once.
+/// </summary>
 internal static class Reflect
 {
     public static FieldInfo Field(Type type, string name) =>

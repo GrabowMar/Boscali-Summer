@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the parked parasite fighters into the KY-44 Groza prefab: finds the fighter types the trapezes accept and copies
+/// their visible meshes into each belly and stern berth.
+/// </summary>
 internal static class MegaplaneBayTemplate
     {
         internal static readonly string[] Slots = { "F", "A" }, SternSlots = { "S1", "S2" };
@@ -218,6 +222,10 @@ internal static class MegaplaneBayTemplate
         }
     }
 
+    /// <summary>
+    /// The Groza's parasite fighter bay in flight: state of each berth, doors and trapeze arms, and on the host launching,
+    /// docking and rearming the fighters and picking their loadout.
+    /// </summary>
     internal sealed class MegaplaneBay : MonoBehaviour
     {
         // Berths 0 and 1 are the belly cells with their trapezes, 2 and 3 hang in the stern bay and go by the air deck.
@@ -908,6 +916,10 @@ internal static class MegaplaneBayTemplate
             return default;
         }
     }
+    /// <summary>
+    /// Datalink autopilot on one AI fighter, run by the host: flies it clear of the Groza after launch, or home through marshal
+    /// and line-up into its belly or stern berth, with wave-off.
+    /// </summary>
 [DefaultExecutionOrder(200)]
 
     internal sealed class MegaplaneCapture : MonoBehaviour
@@ -1255,6 +1267,10 @@ internal static class MegaplaneBayTemplate
         }
     }
 
+/// <summary>
+/// Tells which phase each Groza fighter berth is in (ready, servicing, marshal, final, stowing): worked out on the host,
+/// sent to clients and to late joiners.
+/// </summary>
 internal sealed class MegaplaneBayOperations : MonoBehaviour
 {
     private readonly byte[] phases = { byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue };
@@ -1327,6 +1343,10 @@ internal sealed class MegaplaneBayOperations : MonoBehaviour
     }
 }
 
+/// <summary>
+/// The pilot's fighter commands on the Groza (launch, launch both, recall, wave off, send at targets): checks what blocks
+/// them, runs or asks the host, and words the bay status line.
+/// </summary>
 internal static class MegaplaneBayControls
 {
     internal static bool TryRead(out CarrierBayStatus status)

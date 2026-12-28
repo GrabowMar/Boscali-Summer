@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Patches;
 
+/// <summary>
+/// Starts an infantry drop or fast-rope when a pilot fires the troop weapon station of an aircraft, by passing the game's
+/// troop release to the air assault controller.
+/// </summary>
 [HarmonyPatch]
 internal static class MountedTroopsFirePatch
 {

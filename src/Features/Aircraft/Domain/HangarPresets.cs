@@ -38,6 +38,10 @@ internal sealed class HangarPreset
     }
 }
 
+/// <summary>
+/// The player's saved hangar setups, numbered slots per aircraft (weapons, fuel, livery, variant, tuning parts), and how
+/// they are written to and read from one config line.
+/// </summary>
 internal sealed class HangarPresets
 {
     public const int Slots = 10;

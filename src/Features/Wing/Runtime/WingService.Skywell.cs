@@ -9,6 +9,10 @@ using Skywell = BoscaliSummer.Core.State.AircraftCapabilityState.Skywell;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The part of the wing brain for the Skywell rearm order: picks an equipped wingman, flies it ahead of the player for
+/// mid-air rearming, then clears it to the side.
+/// </summary>
 internal sealed partial class WingService
 {
     private WingMember skywell;

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Ai.Flight.Game;
 
+/// <summary>
+/// Collects a game aircraft's published numbers for its flight profile, tells jet, helicopter, tiltwing and VTOL apart, and
+/// works out the real stall speed from wing area and airfoils.
+/// </summary>
 internal static class ProfileReader
 {
     public static AirframeClass ClassOf(Aircraft a)

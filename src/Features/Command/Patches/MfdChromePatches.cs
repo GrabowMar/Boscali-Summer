@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Patches;
 
+/// <summary>
+/// Merges the game's own-faction and enemy-faction MFD pages into one FAC key: takes the other page off the bezel when
+/// VirtualMFD starts or sets up buttons, and keeps it for the merged page.
+/// </summary>
 [HarmonyPatch]
 internal static class FactionMfdMergePatch
 {
@@ -198,6 +202,10 @@ internal static class MfdScreenChromePatch
     }
 }
 
+/// <summary>
+/// Keeps one docked MFD page open at a time beside the big map: patches the bezel button presses, closes the other pages,
+/// and folds the column when the open page's key is pressed again.
+/// </summary>
 [HarmonyPatch]
 internal static class MfdSinglePanelPatch
 {

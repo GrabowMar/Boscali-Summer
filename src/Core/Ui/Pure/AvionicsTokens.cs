@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Ui.Pure;
 
+/// <summary>
+/// A colour with red, green, blue and alpha from 0 to 1 that needs no Unity, with the contrast ratio that keeps text
+/// legible in the player's custom panel theme.
+/// </summary>
 public readonly struct Rgba
 {
     public readonly float R;

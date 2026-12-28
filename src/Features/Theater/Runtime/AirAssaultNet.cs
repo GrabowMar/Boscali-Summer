@@ -33,6 +33,10 @@ internal struct RopeExfilDone
     public byte Count;
 }
 
+/// <summary>
+/// Multiplayer messages for rope exfil: a player asks the host to pick up a squad, the host starts the rope animation on
+/// all clients and later refills the troop count.
+/// </summary>
 internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 1;

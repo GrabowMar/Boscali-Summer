@@ -7,6 +7,10 @@ namespace BoscaliSummer.Features.Airframes.Domain;
 
 internal enum LanceTier : byte { Snap, Punch, Through, Full }
 
+/// <summary>
+/// Charge rules of the RG-12 Lance railgun: how holding the trigger becomes shot power, penetration, recoil and recharge
+/// time, and the most charge the host accepts from a client.
+/// </summary>
 internal static class LanceCapacitor
 {
     public const float FullChargeSeconds = 2.5f;

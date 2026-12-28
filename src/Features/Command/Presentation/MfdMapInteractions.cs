@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Runs the mouse on the big map each frame: clicks and drag boxes that select contacts, the contents of the right-click
+/// menu, double-click zoom, the range mark and the landing zone.
+/// </summary>
 internal static class MfdMapInteractions
 {
     private const float ContactRadius = 18f;

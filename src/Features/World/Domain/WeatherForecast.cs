@@ -60,6 +60,10 @@ internal readonly struct LunarData
     }
 }
 
+/// <summary>
+/// Pure maths for sunrise and sunset, moon phase and wind text, plus the rough forecast shown while no weather field exists
+/// yet; also turns game conditions into rain strength.
+/// </summary>
 internal static class WeatherForecast
 {
     public const float Rad2Deg = (float)(180.0 / Math.PI);
@@ -398,6 +402,10 @@ internal struct NativeValues
     public float Conditions, CloudHeight, WindX, WindY, WindZ, Turbulence;
 }
 
+/// <summary>
+/// Translates the mod's weather into the game's own conditions, cloud height, wind and turbulence, sampled over the map on
+/// the host and around camera and aircraft on clients.
+/// </summary>
 internal static class NativeWeather
 {
     public const float ConditionsCap = 0.6f;

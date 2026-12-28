@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Theater.Patches;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Installs the cheaper AI for performance: lists the patches that throttle or put to sleep ground vehicle, helicopter and
+/// aircraft logic, and starts the runtime they consult.
+/// </summary>
 internal sealed class UnitLobotomyUnit : ExtensionUnit
 {
     public override string UnitId => "unit-lobotomy";

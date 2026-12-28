@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Patches;
 
+/// <summary>
+/// Moves the big map's cursor and aircraft grid readouts to its lower right corner when GridLabels.Maximize runs, and
+/// supplies edge positions that replace the game's fixed grid label offsets.
+/// </summary>
 [HarmonyPatch(typeof(GridLabels), nameof(GridLabels.Maximize))]
 internal static class GridLabelsPatch
 {

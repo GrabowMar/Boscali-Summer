@@ -123,6 +123,10 @@ internal sealed class TheaterOpsSettings
     }
 }
 
+/// <summary>
+/// Settings for combat realism: who shares sightings, drifting old contacts, missile failures, stronger flares and chaff,
+/// armour smoke, ship decoys and SAM radars going dark.
+/// </summary>
 internal sealed class CombatAdjustSettings
 {
     internal const string ExternalOwns = "ANOTHER MOD OWNS THIS";
@@ -209,6 +213,10 @@ internal sealed class CombatAdjustSettings
     private static string Times(float v) => "X" + v.ToString("0.00", CultureInfo.InvariantCulture);
 }
 
+/// <summary>
+/// Settings for city fighting: occupied buildings and air defence camps per base, siege strength, armour bonus, nest
+/// suppression, paratroopers per drop, battle effects and sound.
+/// </summary>
 internal sealed class UrbanCombatSettings
 {
     public ConfigEntry<bool> GarrisonsEnabled { get; }

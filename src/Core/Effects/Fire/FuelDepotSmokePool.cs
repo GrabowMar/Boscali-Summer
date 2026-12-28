@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
+/// <summary>
+/// Lends out the tall smoke plumes over building and forest fires, copied from the destruction smoke of the game's Fuel
+/// Depot and tinted, sized and bent by the wind.
+/// </summary>
 internal sealed class FuelDepotSmokePool
 {
     internal enum SmokeProfile

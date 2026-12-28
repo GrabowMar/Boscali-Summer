@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Dresses contacts on the big flat map: vehicle silhouettes instead of stock icons, size, heading tick, brackets on
+/// selected units and a larger click area; follows the Map symbols setting.
+/// </summary>
 internal static class MapSymbology
 {
     internal const int MaximumSymbols = 2048;

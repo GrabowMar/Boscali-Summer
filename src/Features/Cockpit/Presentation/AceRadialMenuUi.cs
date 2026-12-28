@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Opens the interaction menu (radial action wheel, key C or the game's radial button), feeds it input every frame, runs
+/// the chosen action and redraws it only when something changed.
+/// </summary>
 internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
 {
     private const float RefreshSec = 1f;

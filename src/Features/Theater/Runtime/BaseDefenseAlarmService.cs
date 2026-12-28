@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Warns the local player with BASE UNDER ATTACK when enemies near a friendly airbase, posts strongpoint and breach
+/// notices, and sums up a zone's garrison for the HUD.
+/// </summary>
 internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler, ISceneService
 {
     internal static BaseDefenseAlarmService Active { get; private set; }

@@ -3,6 +3,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Draws the burning ankle flares of HALO jumpers with sparks and light, plus the green strobe on each team's lead jumper
+/// from parachute opening on; one instance serves a whole stick.
+/// </summary>
 internal sealed class HaloFlareVisuals
 {
     internal static readonly Vector3 TrackLeftNozzle = new Vector3(-0.004157610f, -0.000587777f, 0.007441084f);

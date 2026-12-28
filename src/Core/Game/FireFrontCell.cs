@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// One irregular patch of forest floor in the wildfire grid, with its corners, its neighbours and a wind-weighted score for
+    /// the edge fire crosses next; pure maths.
+    /// </summary>
     internal sealed class FireFrontCell
     {
         internal const float Spacing = 28f;

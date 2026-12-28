@@ -50,6 +50,10 @@ internal static class MissileFaults
     public static float FailRadius(float secondsSinceFail) => System.Math.Clamp(15f * secondsSinceFail, 0f, 400f);
 }
 
+/// <summary>
+/// Pure maths for old radar contacts: how far an unreported unit drifts from its true place on the map, in which direction,
+/// and when the track expires.
+/// </summary>
 internal static class TrackFog
 {
     public const float LiveSeconds = 4f;

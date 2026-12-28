@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>Creates the bare centre-anchored holders and click-through canvas groups that HUD elements hang their drawings on.</summary>
 internal static class HudUi
 {
     public static RectTransform CenterHolder(RectTransform parent, string name)

@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// State of one trench position on host or client: owner, building stage, fire trench, support, redoubt and sap traces,
+/// facing towards the enemy, defender count and overrun flag.
+/// </summary>
 internal sealed class TrenchLine
 {
     public const int MaximumCurvePoints = TrenchTraceMath.MaximumStations;

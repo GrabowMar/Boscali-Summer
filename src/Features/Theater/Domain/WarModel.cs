@@ -5,6 +5,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// The whole state of the ground war: towns, roads, fronts, battle groups, generals, offensives, pools, contracts; the host
+/// changes it, clients rebuild it from snapshots and deltas.
+/// </summary>
 internal sealed class WarModel
 {
     private readonly Dictionary<int, Zone> zoneById = new Dictionary<int, Zone>(32);
@@ -69,7 +73,6 @@ internal sealed class WarModel
     public int Revision { get; private set; }
     public int TopologyRevision { get; private set; }
     public int CountersRevision { get; private set; }
-    public int GeometryRevision => TopologyRevision;
     public float GameTime { get; private set; }
     public bool HasGraph => zones.Count > 0;
     public byte LocalViewerSide

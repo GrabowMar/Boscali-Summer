@@ -22,6 +22,10 @@ internal struct Hx42State
     public byte Livery;
 }
 
+/// <summary>
+/// Network messages of the HX-42 Lingfeng: the pilot asks for the Herbst override or a livery change, and the host applies
+/// it and tells everyone, late joiners included.
+/// </summary>
 internal static class Hx42Net
 {
     internal const byte ProtocolVersion = 1;

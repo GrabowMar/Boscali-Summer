@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
+    /// <summary>
+    /// The mission start screen's window and its Systems page: choose the Boscali Summer modules for this mission, by preset or
+    /// one by one; a client cannot switch those the host controls.
+    /// </summary>
     internal sealed partial class MissionPrompt : MonoBehaviour
     {
         private const float Width = 1240f, Height = 760f, SideWidth = 360f;

@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Radio.Domain;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Decides what AWACS (SKYWATCH), tower, allied and enemy pilots say about the local player's flight: bandits, missiles,
+/// fuel, gear, runway clearances, kills, lost ships and bases.
+/// </summary>
 internal sealed class FlightNets
 {
     public const string Awacs = ChatterStations.Awacs;

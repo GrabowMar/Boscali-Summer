@@ -3,6 +3,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Gives cockpit markers a place to draw, on the visor layer that sways with the head or on a full-screen overlay, and
+/// turns a world position into a point on it.
+/// </summary>
 internal sealed class HudMarkerCanvas
 {
     private const float Height = 1080f;

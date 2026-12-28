@@ -24,6 +24,10 @@ internal static class MfdSlots
     public const string Drones = "DRN";
 }
 
+/// <summary>
+/// Claims a free button on the edge of the game's map screen for one of our pages, binds the page to it, matches its label
+/// to the game's font and frees it again.
+/// </summary>
 internal static class MfdBezel
 {
     private static readonly HashSet<Button> boundButtons = new HashSet<Button>();
@@ -175,6 +179,10 @@ internal static class MfdBezel
     }
 }
 
+/// <summary>
+/// Adds an extra page button at the end of the map screen's left or right column, copied in looks from the first one, for
+/// pages that do not take a free slot.
+/// </summary>
 internal static class MfdScreenHost
 {
     private sealed class Hosted
@@ -296,6 +304,10 @@ internal static class MfdScreenHost
     }
 }
 
+/// <summary>
+/// Puts one mod page into the game's map screen: waits for that screen to exist, gets a button, builds the page beside a
+/// stock one and removes it again on reset.
+/// </summary>
 internal sealed class MfdPanelInstaller
 {
     public delegate RectTransform BuildFn(RectTransform host, float height);

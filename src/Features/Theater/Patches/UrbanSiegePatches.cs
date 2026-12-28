@@ -33,6 +33,10 @@ internal static class UrbanDefensePatch
     }
 }
 
+/// <summary>
+/// Stops attackers from draining the owner's control of a city airbase below the strongpoint floor while rooftop nests
+/// stand, and reports once per stall that the strongpoints hold.
+/// </summary>
 [HarmonyPatch]
 internal static class SiegeFloorPatch
 {

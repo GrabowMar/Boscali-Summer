@@ -10,6 +10,10 @@ namespace BoscaliSummer.Features.Command.Presentation;
 
 using Mission = NuclearOption.SavedMission.Mission;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Missions page: its Jobs, Brief, Gamemode and Tasks tabs, and how jobs
+/// and mission objectives are gathered and sorted for them.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed class MissionPresenter : Presenter

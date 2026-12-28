@@ -9,6 +9,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Decides whether the local player's speedbrake is out, from its key, a HOTAS button, both gamepad triggers or the
+/// autopilot; with the setting on, idle throttle does not open it.
+/// </summary>
 internal static class SpeedbrakeInput
 {
     // shortcut: only local ControlInputs.throttle is overridden, so remote clients see stock airbrake/split visuals for the local aircraft; propagate the deployed state through session sync if remote visual parity becomes required.

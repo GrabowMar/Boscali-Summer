@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Spawns enemy ace wings on the host, keeps them hunting their marked player, picks their aircraft and weapons, and tracks
+/// whether the ace survived the ejection.
+/// </summary>
 internal static class WingSquad
 {
     internal const int MaxAircraft = 24;
@@ -355,6 +359,10 @@ internal static class WingSquad
         string.IsNullOrEmpty(value) ? string.Empty : value.Substring(0, Math.Min(value.Length, length));
 }
 
+/// <summary>
+/// Answers the squad port behind the SQD page and ace hunts: random pilot names and callsigns from a seed, portraits, saved
+/// pilot records and the contents of the SQUADRON tab.
+/// </summary>
 internal sealed class WingSquadService : WingRosterState.ISquadHandler
 {
     private WmcWing squadron;

@@ -175,6 +175,10 @@ internal static class StrongpointHitPolicy
         hitPoints > 75f ? 0 : hitPoints > 50f ? 1 : hitPoints > 25f ? 2 : 3;
 }
 
+/// <summary>
+/// Rules for which gun a rooftop garrison slot gets (MG, ATGM, 23mm or MANPADS) by city tier and zone, and which type of
+/// infantry camp a spot on the map yields; no game types.
+/// </summary>
 internal static class GarrisonComposition
 {
     public const int HeavyTier = 3;

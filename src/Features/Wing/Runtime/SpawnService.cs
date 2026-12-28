@@ -36,6 +36,10 @@ internal struct InboundRow
     public float Eta;
 }
 
+/// <summary>
+/// Puts called wingmen into the world on the host, by air start, hangar or apron, then waits for their AI to wake before
+/// joining them to the wing; lists who is inbound.
+/// </summary>
 internal sealed class SpawnService : IWingService
 {
     public static float MinLeaderAgl = 300f;

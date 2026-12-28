@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Lets the player take over ground vehicles, ships, emplacements, AI aircraft and drones: installs the game patches,
+/// settings, network messages, service and screen presenter for it.
+/// </summary>
 internal sealed class UnitControlUnit : ExtensionUnit
 {
     private static readonly Type[] Patches =

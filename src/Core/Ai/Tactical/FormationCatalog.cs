@@ -39,6 +39,10 @@ internal sealed class FormationDefinition
     public float ClampSpacing(float spacing) => Scalar.Clamp(spacing, SpacingMin, SpacingMax);
 }
 
+/// <summary>
+/// The formation shape and spacing the wing has picked now, with next shape and next family, and a remembered choice each
+/// for jets, helicopters and escort.
+/// </summary>
 internal sealed class FormationSelection
 {
     private readonly List<FormationDefinition> all;
@@ -125,6 +129,10 @@ internal sealed class FormationSelection
     }
 }
 
+/// <summary>
+/// Reads formation shapes from JSON, rejects those whose aircraft would sit too close when banked or squeezed, lets user
+/// shapes replace built-in ones, and holds the spacing presets.
+/// </summary>
 internal static class FormationCatalog
 {
     public const float StackMetres = 10f;

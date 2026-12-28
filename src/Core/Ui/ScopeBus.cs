@@ -227,6 +227,10 @@ internal struct WingBoardScope
 public delegate bool ScopeProvider<T>(out T data);
 public delegate bool GaugeProvider(out GaugeSpec spec);
 
+/// <summary>
+/// Lets extensions offer live cockpit data (approach, docking, strikes, wing) and small gauges that the TAC BOARD asks for
+/// when it draws, without either side knowing the other.
+/// </summary>
 internal static class ScopeBus
 {
     private static class Slot<T>

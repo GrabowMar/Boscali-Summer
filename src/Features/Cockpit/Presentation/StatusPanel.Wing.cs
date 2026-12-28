@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board that draws the status lamps (fuel, damage, gear, radar, night vision, hover), the
+/// countermeasure threat lamps and the gauge row, including the lamp test.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private readonly LampChange lampChange = new LampChange();

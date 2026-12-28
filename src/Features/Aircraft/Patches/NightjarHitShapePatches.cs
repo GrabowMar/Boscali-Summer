@@ -30,6 +30,10 @@ internal static class NightjarComplexPhysicsPatch
     private static void Postfix(Aircraft __instance, NightjarHitShapes __state) => NightjarHitShapePatches.After(__instance, __state);
 }
 
+/// <summary>
+/// Swaps the Nightjar's collision shapes to the donor aircraft's while the game rebuilds its physics, then back to its own
+/// hull, so mass balance and inertia stay as they were.
+/// </summary>
 internal static class NightjarHitShapePatches
 {
     internal static void Before(Aircraft aircraft, out NightjarHitShapes shapes)

@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Presentation;
 
+/// <summary>
+/// Draws the trench lines on the tactical map, with teeth towards the enemy: blue for friendly, red for hostile, amber
+/// while suppressed, grey when overrun and empty.
+/// </summary>
 [DefaultExecutionOrder(101)]
 internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
 {

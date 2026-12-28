@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Plays the looping distant gunfire of street fighting around garrisoned airbases, one 3D sound for each of the nearest
+/// battles, louder as the fighting heats up and silent when the camera is far.
+/// </summary>
 internal sealed class FirefightAudio
 {
     public const int MaxSlots = 2;

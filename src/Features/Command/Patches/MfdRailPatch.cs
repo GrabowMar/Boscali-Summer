@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Patches;
 
+/// <summary>
+/// Builds the expanded map console when DynamicMap.Maximize runs (map size, page keys on top, docked pages, footer, news
+/// ticker) and puts the game's own layout back on Minimize.
+/// </summary>
 [HarmonyPatch]
 internal static class MfdRailPatch
 {

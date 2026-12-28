@@ -57,6 +57,10 @@ internal struct CrestState
     public ulong Owner;
 }
 
+/// <summary>
+/// Network messages for skill unlocks, engine map changes and squadron crests on tails; the host checks each request and
+/// replays crests and engine maps to late joiners.
+/// </summary>
 internal sealed class ProgressionNet : MonoBehaviour
 {
     internal const byte ProtocolVersion = 8, QueryOnly = byte.MaxValue;

@@ -10,6 +10,7 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>The part of the Comms screen that lists the traffic feed and the stations heard on the Net tab, with a button to mute each player.</summary>
 internal sealed partial class CommsMfdPanel
 {
     private const int PlayerRows = 10, FeedPageSize = 8;

@@ -14,6 +14,10 @@ internal sealed class EncyclopediaDocEntry
     }
 }
 
+/// <summary>
+/// The written articles of the in-game encyclopedia: World lore on supply, airbases and events, and the Field Manual on
+/// theatre command, economy and operations.
+/// </summary>
 internal static class EncyclopediaDocs
 {
     public static readonly EncyclopediaDocEntry[] World =

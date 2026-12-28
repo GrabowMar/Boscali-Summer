@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Tables for the kaiju's body: bone and position of each glowing weak spot, collision segments, which limb steps when, and
+/// how long each attack animation lasts.
+/// </summary>
 internal static class KaijuRig
 {
     internal readonly struct Spot

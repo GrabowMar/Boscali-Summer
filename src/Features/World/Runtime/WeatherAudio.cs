@@ -29,6 +29,10 @@ internal static class EnvironmentAudioMath
         WeatherAudioModel.EvaluateThunder(distanceM, cockpit, 0u).BodyCutoffHz;
 }
 
+/// <summary>
+/// Plays the looping weather sounds for the local player: rain rush, drops on the canopy, wind and ocean surf, faded and
+/// muffled by place, speed and shelter.
+/// </summary>
 internal sealed class RainSoundscape : MonoBehaviour
 {
     private const string RainVoiceId = "weather-rain";
@@ -221,6 +225,7 @@ internal sealed class RainSoundscape : MonoBehaviour
     private void OnDestroy() => Stop();
 }
 
+/// <summary>Queues each lightning strike's thunder until its sound arrives, then plays the rumble, a sharp crack when close, and shakes the cockpit.</summary>
 internal sealed class ThunderSoundscape
 {
     private struct Arrival { internal float Due, Distance, Pan; internal uint Seed; }

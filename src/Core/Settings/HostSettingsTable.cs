@@ -69,6 +69,10 @@ internal static class HostSettingMath
     }
 }
 
+/// <summary>
+/// One titled block of host-controlled options: turns config entries into toggle, number and choice rows with limits, and
+/// greys a row out with a reason.
+/// </summary>
 internal sealed class HostSettingsTable
 {
     private readonly List<HostSettingView> rows = new List<HostSettingView>();

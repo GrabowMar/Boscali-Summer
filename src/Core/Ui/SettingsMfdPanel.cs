@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The frame of the SET settings page: builds the This pilot and Server consoles, switches between them, tells the map
+/// about changed settings, and makes the shared toggle and slider rows.
+/// </summary>
 internal sealed partial class SettingsMfdPanel : MfdPage
 {
     private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CSaves = 5, CCredits = 6;

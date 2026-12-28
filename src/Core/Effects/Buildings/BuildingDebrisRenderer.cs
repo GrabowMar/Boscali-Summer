@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Buildings;
 
+/// <summary>
+/// Draws the solid leftovers of destroyed buildings as instanced meshes: lying rubble and flying concrete chunks and
+/// girders, plus fire glow sprites and a few point lights.
+/// </summary>
 internal sealed class BuildingDebrisRenderer
 {
     private const int MaxRubbleSlots = 380;

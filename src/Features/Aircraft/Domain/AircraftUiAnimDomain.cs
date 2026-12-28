@@ -23,8 +23,6 @@ public static class AircraftUiEase
 
     public static float Wrap01(float v) => AvEase.Wrap01(v);
 
-    public static float NormalizeAngleDeg(float deg) => Scalar.Wrap360(deg);
-
     public static float EaseOutExpo(float t) => AvEase.EaseOutExpo(t);
 
     public static float EaseInExpo(float t) => AvEase.EaseInExpo(t);
@@ -93,7 +91,6 @@ public struct SweepRingState
         Phase01 = AircraftUiEase.Wrap01(initialPhase01);
     }
 
-    public float SweepAngleRad => Phase01 * AircraftUiEase.TwoPi;
     public float SweepAngleDeg => Phase01 * 360f;
 
     public void Reset(float phase01 = 0f)
@@ -203,22 +200,8 @@ public struct PageTransitionState
         Active = false;
     }
 
-    public float EasedProgress => AircraftUiEase.EaseOutExpo(Progress01);
-
-    public float IncomingAlpha => Active ? AircraftUiEase.SmoothStep(AircraftUiEase.InverseLerp(0.08f, 0.72f, Progress01)) : 1f;
-
-    public float OutgoingAlpha => Active ? 1f - AircraftUiEase.SmoothStep(AircraftUiEase.InverseLerp(0.0f, 0.55f, Progress01)) : 0f;
-
     /// <summary>Normalized incoming reveal extent [0..1].</summary>
     public float IncomingClip01 => Active ? AircraftUiEase.EaseInOutCubic(Progress01) : 1f;
-
-    /// <summary>Normalized outgoing remaining extent [0..1].</summary>
-    public float OutgoingClip01 => Active ? 1f - AircraftUiEase.EaseInOutCubic(Progress01) : 0f;
-
-    /// <summary>Normalized position of the transition scan beam [0..1].</summary>
-    public float BeamPosition01 => Kind == PageTransitionKind.SlideRight
-        ? 1f - AircraftUiEase.EaseInOutCubic(Progress01)
-        : AircraftUiEase.EaseInOutCubic(Progress01);
 
     /// <summary>Peak intensity of the leading-edge beam [0..1].</summary>
     public float BeamAlpha => Active ? MathF.Sin(AircraftUiEase.Clamp01(Progress01) * AircraftUiEase.Pi) : 0f;
@@ -253,8 +236,6 @@ public struct AlertPulseState
             }
         }
     }
-
-    public bool IsFlashActive => FlashTimer > 0f;
 
     public void SetSeverity(AlertSeverity severity)
     {
@@ -323,8 +304,6 @@ public struct AlertPulseState
             return Acknowledged ? g * 0.65f : MathF.Min(1f, g * 1.15f);
         }
     }
-
-    public float EffectiveAlpha => Severity == AlertSeverity.Nominal ? 0f : GlowAlpha;
 }
 
 /// <summary>
@@ -572,6 +551,10 @@ public readonly struct CockpitThemeSpec
     }
 }
 
+/// <summary>
+/// Gives each cockpit look (Groza, Nightjar, Skylark, SV-78, KR-37, Gigafly, RH-68) its colour style sheet, header and grid
+/// sizes, scan-line strength and animation spring values.
+/// </summary>
 public static class CockpitThemeCatalog
 {
     public static CockpitThemeSpec Get(CockpitThemePreset preset)
@@ -693,29 +676,12 @@ public readonly struct LayoutRect
         rest = new LayoutRect(X, Y, W, MathF.Max(0f, bottomY - gap - Y));
     }
 
-    public void SplitLeft(float width, float gap, out LayoutRect left, out LayoutRect rest)
-    {
-        float clampedW = AircraftUiEase.Clamp(width, 0f, W);
-        left = new LayoutRect(X, Y, clampedW, H);
-        float restX = X + clampedW + gap;
-        rest = new LayoutRect(restX, Y, MathF.Max(0f, Right - restX), H);
-    }
-
     public void SplitRight(float width, float gap, out LayoutRect rest, out LayoutRect right)
     {
         float clampedW = AircraftUiEase.Clamp(width, 0f, W);
         float rightX = Right - clampedW;
         right = new LayoutRect(rightX, Y, clampedW, H);
         rest = new LayoutRect(X, Y, MathF.Max(0f, rightX - gap - X), H);
-    }
-
-    public LayoutRect SplitGrid(int cols, int rows, float gapX, float gapY, int col, int row)
-    {
-        cols = Math.Max(1, cols);
-        rows = Math.Max(1, rows);
-        float cellW = MathF.Max(0f, (W - gapX * (cols - 1)) / cols);
-        float cellH = MathF.Max(0f, (H - gapY * (rows - 1)) / rows);
-        return new LayoutRect(X + col * (cellW + gapX), Y + row * (cellH + gapY), cellW, cellH);
     }
 }
 
@@ -725,9 +691,7 @@ public readonly struct LayoutRect
 /// </summary>
 public readonly struct CockpitCanvasLayout
 {
-    public const float TypeFloorPx = 11f;
     public const float MinReadableBarHeight = 22f;
-    public const float MinReadableLineHeight = 15f;
     public const float MinRailWidth = 104f;
 
     public readonly LayoutRect Canvas;

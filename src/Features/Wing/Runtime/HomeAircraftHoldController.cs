@@ -31,7 +31,6 @@ internal sealed class HomeAircraftHoldController
 
     public bool IsActive => active && homeAircraft != null && !homeAircraft.disabled;
     public Aircraft HomeAircraft => homeAircraft != null && !homeAircraft.disabled ? homeAircraft : null;
-    public bool ShouldSuppressAutoMap => Time.unscaledTime < suppressAutoMapUntil;
 
     /// <summary>True while <c>WingService.WatchPlayerLoss</c> should skip offering <c>WingTakeover</c>.</summary>
     public static bool IsHoldingPlayerLoss

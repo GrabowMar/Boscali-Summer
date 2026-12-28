@@ -12,6 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Runs the player's whole mod HUD: reads aircraft, threats, fuel and stores ten times a second, then drives board, alerts,
+/// tape, arcs and external view in LateUpdate.
+/// </summary>
 [DefaultExecutionOrder(1000)]
 internal sealed class HudBoard : MonoBehaviour, ISceneService
 {

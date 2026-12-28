@@ -4,6 +4,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Draws the helmet visor glass under the HUD in the cockpit view: sun and flash tint, sunlit scratches, breath fog and the
+/// helmet edge dropping under high G.
+/// </summary>
 internal sealed class VisorOverlay
 {
     private const int Width = 512, Height = 288;

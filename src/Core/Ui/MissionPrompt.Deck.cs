@@ -11,6 +11,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
+    /// <summary>
+    /// The Deploy page of the mission start screen: mission brief, weather and wind report, and a poster card per side with
+    /// strength, objective and the DEPLOY button.
+    /// </summary>
     internal sealed partial class MissionPrompt
     {
         // The deploy page, laid out like the game's own join screen under it: the mission and its SITREP on top, one card per side

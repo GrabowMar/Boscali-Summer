@@ -6,6 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws the curved fuel and throttle gauges with joker, bingo and afterburner ticks in the cockpit HUD and hides the
+/// game's own arcs while its replacements are visible.
+/// </summary>
 internal sealed class ArcsHud
 {
     // Vanilla+: the joker and bingo ticks on the vanilla fuel arc. Default: its own fuel and throttle arcs

@@ -1113,10 +1113,6 @@ public sealed class CockpitShellView
         Spec = spec;
     }
 
-    public void SetPageTitle(string title) => AvBind.Text(titleLabel, title ?? "");
-
-    public void SetTag(string tag) => AvBind.Text(tagLabel, tag ?? "");
-
     public void SetHeaderStatus(string busText, AlertSeverity severity, float pulseAlpha01 = 1f)
     {
         AvBind.Text(busLabel, busText ?? "");

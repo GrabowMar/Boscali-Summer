@@ -29,6 +29,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public string RowIn(string cat) => rowByCat.TryGetValue(cat, out string id) ? id : null;
     }
 
+    /// <summary>
+    /// State machine of the radial action wheel: turns keys, mouse, stick and hat input into opening, focus, submenus, danger
+    /// rows run by a hold or second press, and commands; no game types.
+    /// </summary>
     internal sealed class MenuController
     {
         public const float HoldSec = 0.18f, DangerSec = 0.45f, ArmDangerSec = 3.0f, FlashSec = 0.15f, ToastSec = 1.2f, DenySec = 0.18f, ArmSec = 0.05f;

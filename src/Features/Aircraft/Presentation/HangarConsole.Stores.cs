@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// The part of the hangar screen's controller that fits weapons to stations, sets fuel, livery and tuning parts, and
+/// applies a saved setup, or rolls it back when the game refuses it.
+/// </summary>
 internal sealed partial class HangarConsole
 {
     private MegaplanePresets.MegaplanePresetStrip groza;

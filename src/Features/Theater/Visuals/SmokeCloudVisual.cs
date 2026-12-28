@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Builds the one-shot particle clouds for a ground smoke screen and for a ship's decoy burst; looks only, whether the
+/// cloud hides anything is decided elsewhere.
+/// </summary>
 internal static class SmokeCloudVisual
 {
     public static GameObject Screen(GlobalPosition centre) =>

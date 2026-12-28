@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Radio.Presentation;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Runs the military radio for the local player: takes lines and questions from all features, waits for voice clips, plays
+/// them, shows subtitles and reads the answer keys.
+/// </summary>
 internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.IHost
 {
     private const string ResourcePrefix = "BoscaliSummer.Chatter.", PackExtension = ".chatter";

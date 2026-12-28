@@ -59,6 +59,10 @@ internal static class SqdTone
     }
 }
 
+/// <summary>
+/// Framed picture box for a pilot portrait or squadron emblem in the cockpit pages; crops or fits the image and shows a
+/// fallback word when there is none.
+/// </summary>
 internal sealed class AvPortrait : AvPart
 {
     private const float FramePad = 2f;
@@ -212,6 +216,10 @@ internal sealed class SqdProofStrip : AvPart
     }
 }
 
+/// <summary>
+/// Row of labelled figures on the PILOT page, such as fuel, score, deaths and next pick, each with an optional unit and
+/// bar; wraps to fewer columns when narrow.
+/// </summary>
 internal sealed class SqdStatRow : AvPart
 {
     private const float PadX = 9f, PadY = 6f, IconSize = 14f;

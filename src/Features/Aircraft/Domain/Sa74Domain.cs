@@ -33,6 +33,10 @@ internal readonly struct Sa74BlastZones
     }
 }
 
+/// <summary>
+/// Pure blast maths of the SA-74N nuclear warhead: burst height, shock front radius and arrival time, overpressure at a
+/// distance, and the damage rings shown on the map.
+/// </summary>
 internal static class Sa74BlastShape
 {
     public const float MinimumRadius = 75000f, InitialRadius = 2100f;
@@ -225,7 +229,6 @@ internal static class Sa74Burn
 internal static class Sa74Firestorm
 {
     public const int CandidateSites = 120, ActivePool = 32;
-    public const float ActiveRange = 70000f;
 
     public static float Reach(float spanX, float spanY) => Sa74Burn.Reach(spanX, spanY);
     public static float Reach(float spanX, float spanY, float yieldKt) => Sa74Burn.Reach(spanX, spanY, yieldKt);
@@ -263,6 +266,10 @@ internal static class Sa74Firestorm
     public static float Hash(uint value) => (Deterministic.Avalanche(value) & 0x00ffffffu) / 16777215f;
 }
 
+/// <summary>
+/// Brightness over time of the SA-74N nuclear flash: the double pulse, white-out and dazzle by distance and view direction,
+/// then how firestorm, ash fall and nuclear winter build up.
+/// </summary>
 internal static class Sa74Flash
 {
     public static float Pulse(float age)
@@ -559,6 +566,10 @@ internal readonly struct Sa74CloudSample
     }
 }
 
+/// <summary>
+/// Shape of the SA-74N mushroom cloud at a given age and yield: fireball, cap, anvil, stem, dust base, condensation ring
+/// and Mach stem, as pure numbers for the effects to draw.
+/// </summary>
 internal static class Sa74CloudKinematics
 {
     public static Sa74CloudSample Evaluate(float age, float yieldKt, float burstHeightM)
@@ -832,6 +843,10 @@ internal readonly struct Sa74TrajectorySample
     }
 }
 
+/// <summary>
+/// Flight path of the SA-74 missile second by second, for the full arc, the final dive or the SA-74K satellite launch:
+/// position, speed, stage separations, plume and time to impact.
+/// </summary>
 internal static class Sa74Trajectory
 {
     public const float FullArcDurationS = 85f;

@@ -5,6 +5,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Turns mouse events on a drawn surface into hover, press and click callbacks, plays the interface sounds and swallows the
+/// second click when the game sends one twice.
+/// </summary>
 public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
 {
     public Action<PointerEventData> Click;

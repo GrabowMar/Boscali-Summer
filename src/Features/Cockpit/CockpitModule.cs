@@ -2,6 +2,10 @@ using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 
+/// <summary>
+/// Manifest of the cockpit extension: names it for the module list and lists its units for autopilot, chaff and laser net,
+/// controls, HUD board, performance and quality of life.
+/// </summary>
 internal sealed class CockpitModule : BoscaliExtension
 {
     public override string Id => "cockpit";

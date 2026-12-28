@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
+/// <summary>Opens the SV-78 tiltrotor's cabin doors just before mounted troops are dropped from it.</summary>
 [HarmonyPatch]
 internal static class Sv78DoorAutoOpenPatch
 {

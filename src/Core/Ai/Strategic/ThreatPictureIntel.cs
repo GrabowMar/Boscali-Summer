@@ -136,6 +136,10 @@ internal struct KnownHostile
     public float DeadSince;
 }
 
+/// <summary>
+/// Fixed-size list of the enemy units one faction knows of, with last seen place and time, searchable by map cell; when
+/// full, the least important and oldest entry gives way.
+/// </summary>
 internal sealed class KnownHostileTable
 {
     // Two hostile armies of 900 vehicles plus their ships, aircraft and armed buildings.
@@ -302,6 +306,10 @@ internal sealed class KnownHostileTable
     }
 }
 
+/// <summary>
+/// Remembers when each patch of the map was last watched by a faction's own units, to tell scouted ground from unscouted;
+/// holds times only, no enemy units.
+/// </summary>
 internal sealed class ObservationGrid
 {
     public const float CellMetres = 2000f;

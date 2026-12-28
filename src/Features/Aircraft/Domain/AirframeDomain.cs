@@ -54,6 +54,10 @@ internal enum DriveMode : byte { Auto, Ev, Hybrid }
 
 internal enum VectorMode : byte { Drone, Plane }
 
+/// <summary>
+/// Stops the pilot's eye from going through the Nightjar cockpit roof: samples the ceiling mesh into a height grid and
+/// holds head movement and lean below it.
+/// </summary>
 internal static class NightjarHeadroom
 {
     // The native view supports lean, head tracking, vertical seat travel and

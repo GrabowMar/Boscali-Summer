@@ -11,6 +11,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
+    /// <summary>
+    /// The part of the mission start screen that decides when it appears, hides the game's own join menu beneath it, switches
+    /// Deploy and Systems pages, and joins a side, spectates or quits.
+    /// </summary>
     internal sealed partial class MissionPrompt
     {
         internal static MissionPrompt Active { get; private set; }

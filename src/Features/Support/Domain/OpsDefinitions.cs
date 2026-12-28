@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Support.Domain;
 
+/// <summary>
+/// Data of one OPS mission, such as BARRAGE or JAM RADAR: OP cost, duration, cooldown, range, the site and tier it needs,
+/// and its effect on the target sector.
+/// </summary>
 internal readonly struct OpsActionDef
 {
     public readonly WarOpsActionId ActionId;
@@ -66,6 +70,10 @@ internal readonly struct OpsActionDef
     }
 }
 
+/// <summary>
+/// The table of all OPS missions with their balance numbers (cost, range, cooldown, tier), plus site names and the shared
+/// radar jamming and blackout constants.
+/// </summary>
 internal static class OpsDefinitions
 {
     /// <summary>A FOB branch runs to three levels; a site's tier is its branch's standing level.</summary>

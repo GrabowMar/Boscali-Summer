@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws the small status label coloured by state (ready, caution, danger), such as the one at the right of a panel header;
+/// it can shrink to its text at the right edge.
+/// </summary>
 public sealed class AvChip : AvPart
 {
     private readonly AvFrame pill;

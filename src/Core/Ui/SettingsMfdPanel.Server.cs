@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The Server side of the SET page: session and version check, modules the host switches for every player, and gameplay
+/// rules; clients see all of it read-only.
+/// </summary>
 internal sealed partial class SettingsMfdPanel
 {
     private static readonly string[] ServerSectionOrder =

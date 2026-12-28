@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// The part of the private game member lookups for ground vehicles, turrets, guns, hangars, base capture, AI pilots,
+/// pathfinding and directly controlled ground units and ships.
+/// </summary>
 internal static partial class GameRefs
 {
     // Runtime ground-vehicle templates (Features/Aircraft Ground*): config of stock vehicles, turrets, sensors and weapons.
@@ -16,7 +20,6 @@ internal static partial class GameRefs
         public static readonly FieldInfo VehicleMobile = Reflect.Field(typeof(GroundVehicle), "mobile");
         public static readonly AccessTools.FieldRef<GroundVehicle, bool> VehicleMobileRef =
             Reflect.FieldRef<GroundVehicle, bool>(VehicleMobile);
-        public static readonly FieldInfo VehicleTopSpeedOnroad = GroundPathingRefs.GroundVehicleTopSpeedOnroad;
         public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleTopSpeedOnroadRef =
             GroundPathingRefs.GroundVehicleTopSpeedOnroadRef;
         public static readonly FieldInfo VehicleTopSpeedOffroad = GroundPathingRefs.GroundVehicleTopSpeedOffroad;
@@ -25,22 +28,17 @@ internal static partial class GameRefs
         public static readonly FieldInfo VehicleAcceleration = Reflect.Field(typeof(GroundVehicle), "acceleration");
         public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleAccelerationRef =
             Reflect.FieldRef<GroundVehicle, float>(VehicleAcceleration);
-        public static readonly FieldInfo VehicleSuspensionTravel = GroundPathingRefs.GroundVehicleSuspensionTravel;
         public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleSuspensionTravelRef =
             GroundPathingRefs.GroundVehicleSuspensionTravelRef;
-        public static readonly FieldInfo VehicleSpringRate = GroundPathingRefs.GroundVehicleSpringRate;
         public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleSpringRateRef =
             GroundPathingRefs.GroundVehicleSpringRateRef;
-        public static readonly FieldInfo VehicleDampingRate = GroundPathingRefs.GroundVehicleDampingRate;
         public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleDampingRateRef =
             GroundPathingRefs.GroundVehicleDampingRateRef;
-        public static readonly FieldInfo VehicleWheels = GroundPathingRefs.GroundVehicleWheels;
         public static readonly AccessTools.FieldRef<GroundVehicle, GameObject[]> VehicleWheelsRef =
             GroundPathingRefs.GroundVehicleWheelsRef;
         public static readonly FieldInfo VehicleWheelRadius = Reflect.Field(typeof(GroundVehicle), "wheelRadius");
         public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleWheelRadiusRef =
             Reflect.FieldRef<GroundVehicle, float>(VehicleWheelRadius);
-        public static readonly FieldInfo VehicleTracks = GroundPathingRefs.GroundVehicleTracks;
         public static readonly AccessTools.FieldRef<GroundVehicle, Renderer> VehicleTracksRef =
             GroundPathingRefs.GroundVehicleTracksRef;
         public static readonly FieldInfo VehicleWreckage = Reflect.Field(typeof(GroundVehicle), "wreckage");

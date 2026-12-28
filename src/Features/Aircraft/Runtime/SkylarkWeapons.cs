@@ -8,6 +8,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Sets up the VS-4 Skylark's weapon stations, the stores each may carry and its standard loadouts, and builds the EMC-3
+/// Halberd chin coilgun from a stock turret.
+/// </summary>
 internal static class SkylarkWeapons
 {
     internal const string TurretKey = "BS_Skylark_Turret";
@@ -255,6 +259,10 @@ internal static class SkylarkWeapons
     }
 }
 
+/// <summary>
+/// Moves and lights the VS-4 Skylark's visible Halberd chin gun: bay doors, drop-down, aiming, recoil and coil glow, and
+/// slows and quietens its fire on battery power.
+/// </summary>
 internal sealed class SkylarkTurret : MonoBehaviour
 {
     internal const float EvRate = 300f, HybridRate = 550f;

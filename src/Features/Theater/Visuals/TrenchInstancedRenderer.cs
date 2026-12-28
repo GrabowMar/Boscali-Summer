@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Draws every trench line with GPU instancing and distance detail, settles the pieces onto the terrain a few per frame,
+/// and on the host adds parapet colliders.
+/// </summary>
 internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 {
     private const int MaxBatchSize = 1023;

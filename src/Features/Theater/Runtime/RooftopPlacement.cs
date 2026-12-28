@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Finds a flat, clear spot on a city building's roof for a gun emplacement by casting rays at it, picks which gun goes
+/// there, and measures how far the roof extends.
+/// </summary>
 internal static class RooftopPlacement
 {
     internal const string NamePrefix = ZoneGarrisonManager.NamePrefix + "Roof:";

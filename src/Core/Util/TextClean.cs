@@ -2,6 +2,10 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Util;
 
+/// <summary>
+/// Strips rich-text tags, control characters and extra spaces from text for logs and HUD lines, cuts strings to a length
+/// and checks lowercase ids.
+/// </summary>
 internal static class TextClean
 {
     public static string Plain(string text)

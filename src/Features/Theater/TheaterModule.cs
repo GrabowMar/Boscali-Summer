@@ -2,6 +2,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater;
 
+/// <summary>
+/// Entry point of the Theater extension: its name and description, and the list of units it starts, from ground AI and
+/// territory to trenches, combat changes, city sieges and the war.
+/// </summary>
 internal sealed class TheaterModule : BoscaliExtension
 {
     public override string Id => "theater";

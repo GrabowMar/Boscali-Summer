@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Plays the sharp crack of a supersonic round that passes close to the camera, deeper for heavy shells, which also jolt
+/// the view; your own rounds stay silent.
+/// </summary>
 internal sealed class NearMissCrack
 {
     internal const float Radius = 40f;
@@ -82,6 +86,10 @@ internal sealed class NearMissCrack
     }
 }
 
+/// <summary>
+/// Plays a sonic boom when the shock cone of a supersonic missile or another aircraft sweeps over the camera, once per
+/// pass; your own aircraft is left out.
+/// </summary>
 internal sealed class MissileBoom
 {
     private const float Reach = 1500f, AircraftReach = 3500f, ScanEvery = .5f;

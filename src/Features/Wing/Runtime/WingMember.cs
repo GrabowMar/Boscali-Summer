@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Everything the host remembers about one AI wingman: aircraft, pilot, formation brain, landing or recovery job, target,
+/// threat missile, fuel state, perks and wing number.
+/// </summary>
 internal sealed class WingMember
 {
     public readonly Aircraft Aircraft;
@@ -167,6 +171,7 @@ internal static class CountermeasureAccess
     }
 }
 
+/// <summary>Fires a wingman's radar jammer in short pulses for the ECM order, then restores the countermeasure the aircraft had selected.</summary>
 internal sealed class RadarJammerPulser
 {
     private const float PulseSeconds = 0.075f;
@@ -234,6 +239,10 @@ internal sealed class RadarJammerPulser
     }
 }
 
+/// <summary>
+/// The AI pilot state that lets the mod fly a wingman instead of the game's combat AI: steps it every physics tick and
+/// hands the aircraft back in the air or on the ground.
+/// </summary>
 internal sealed class WingFlightState : PilotBaseState
 {
     private WingService owner;

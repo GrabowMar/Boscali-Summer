@@ -13,6 +13,7 @@ public struct AvChamfer
     public static AvChamfer Diagonal(float c) => new AvChamfer { TR = c, BL = c };
 }
 
+/// <summary>Pure maths for segmented bars: how many segments of a gauge or boot progress bar are lit for a value between 0 and 1.</summary>
 public static class AvMeshMath
 {
     public static int SegmentsLit(int segments, float value01)

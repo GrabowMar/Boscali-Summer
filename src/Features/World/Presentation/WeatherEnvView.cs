@@ -42,6 +42,10 @@ internal sealed class EnvData
     public EnvForecastRow[] Forecast;
 }
 
+/// <summary>
+/// Lays out the Weather page and turns its data into what is shown: flight category, hazards, storm risk, outlook, cloud
+/// profile, sun, moon and wind, redrawing only what changed.
+/// </summary>
 internal sealed class WeatherEnvView
 {
     private readonly List<AvPart> parts = new List<AvPart>(16);

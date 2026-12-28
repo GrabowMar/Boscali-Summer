@@ -45,6 +45,10 @@ internal struct CommsDownMessage
     public uint[] Ids;
 }
 
+/// <summary>
+/// Carries team comms between host and players: takes requests under the sender's real identity and sends each result to
+/// the side, player or everyone it is meant for.
+/// </summary>
 internal sealed class CommsNet
 {
     internal const byte ProtocolVersion = CommsWire.ProtocolVersion;
@@ -292,6 +296,10 @@ internal sealed class CommsNet
     };
 }
 
+/// <summary>
+/// The byte layout of the two comms messages, up to the host and down to players, with length limits; one from another
+/// protocol version or with a bad length is dropped by the receiver.
+/// </summary>
 internal static class CommsWire
 {
     private const int MaxItems = 64;

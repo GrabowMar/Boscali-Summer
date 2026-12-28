@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ai.Flight.Ground;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Runs AUTOLAND on the local player's aircraft: checks whether it may engage, flies the landing in place of the pilot's
+/// input, and lets go on stick movement.
+/// </summary>
 internal sealed class AutopilotLandController : ISceneService
 {
     private readonly LandingSession session = new LandingSession();

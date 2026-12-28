@@ -82,6 +82,10 @@ internal sealed class VisorSoundGate
     }
 }
 
+/// <summary>
+/// Plays the helmet visor and radial menu sounds (power-up, ticks, glitch, menu clicks), quieter or skipped while a voice
+/// warning or radio chatter is speaking.
+/// </summary>
 internal static class VisorSound
 {
     private const int Pool = 6;

@@ -53,6 +53,10 @@ internal static class VanguardRegistry
     }
 }
 
+/// <summary>
+/// Remembers what each drone was told to do: the launcher's strike target, a tactical order per drone, ram mode, and which
+/// target a drone has claimed so two do not chase the same one.
+/// </summary>
 internal static class DroneOrders
 {
     private struct Cue
@@ -238,6 +242,10 @@ internal static class SeekerCapture
     }
 }
 
+/// <summary>
+/// The common part of the flight of every Vanguard drone, decoy, glider and torpedo: chooses the behaviour for its role,
+/// yields to a player piloting it, and ends its life.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private const float PlanInterval = 0.2f;
@@ -525,6 +533,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// The part of the Vanguard flight with two drone orders: Cover shoots at missiles closing on the launch aircraft, Radar
+/// Decoy copies its radar signature and flies out to the side.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private const float DecoyLateralSpacing = 700f;

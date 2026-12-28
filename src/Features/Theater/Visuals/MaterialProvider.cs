@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Borrows the game's own sling load rope material for the fast ropes of air assaults, and falls back to pillbox concrete
+/// when no aircraft has a cargo hook.
+/// </summary>
 internal static class MaterialProvider
 {
     private static Material cachedConcrete;

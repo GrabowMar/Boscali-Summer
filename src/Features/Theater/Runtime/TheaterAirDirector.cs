@@ -190,19 +190,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
     internal static bool SuppressVanillaDeploy => Active != null && Active.IsEnabled;
 
-    internal int ActivePackageCount => packages.Count;
-
-    internal int ActiveFormationShipCount
-    {
-        get
-        {
-            int count = 0;
-            for (int i = 0; i < packages.Count; i++)
-                count += packages[i].Ships.Count;
-            return count;
-        }
-    }
-
     internal void Configure(AirFormationSettings airSettings, ManualLogSource log)
     {
         settings = airSettings;

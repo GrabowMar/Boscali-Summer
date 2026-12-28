@@ -186,6 +186,10 @@ internal sealed class ClientKeySetting
     public bool OnPrompt { get; }
 }
 
+/// <summary>
+/// The local player's option rows and key bindings shown on the in-game settings page, with the visual quality presets that
+/// set many of them at once.
+/// </summary>
 internal sealed class ClientSettingsBoard
 {
     private readonly List<ClientSetting> rows = new List<ClientSetting>();

@@ -488,6 +488,10 @@ internal interface IAirframeLiverySwapper
     void SyncFromNetworkKey();
 }
 
+/// <summary>
+/// Base for an aircraft's paint switcher: repaints every part when the livery or faction the game has synced for that
+/// aircraft changes; each airframe supplies its own liveries and textures.
+/// </summary>
 internal abstract class AirframeLiverySwapper<TKind> : MonoBehaviour, IAirframeLiverySwapper
 {
     private Aircraft aircraft;

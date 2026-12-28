@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Picture card for the running world event on the Theater (STR) page: event art or a warning icon, a clock counting down
+/// to its end, the title, and a text that says which side it affects.
+/// </summary>
 internal sealed class StrCardBanner : AvPart
 {
     private const float PlateH = 96f;
@@ -152,6 +156,10 @@ internal sealed class StrCardBanner : AvPart
     }
 }
 
+/// <summary>
+/// Colours for the Theater (STR) page, and text rules that turn all-caps titles and log lines into normal case while
+/// keeping acronyms such as SAM, FOB and HQ.
+/// </summary>
 internal static class StrUiKit
 {
     public static Color PickedColor() => AvStyleHost.FuiColor("select", AvTheme.Accent);

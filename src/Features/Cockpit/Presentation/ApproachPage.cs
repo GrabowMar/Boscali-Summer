@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Words the landing approach for the pilot: ILS headline for gear up, fast or slow, off localizer or glideslope, and
+/// notices that call glide, flare and touchdown during autoland.
+/// </summary>
 internal sealed class ApproachPage : ScopePageBase
 {
     private static readonly char[] Scratch = new char[24];

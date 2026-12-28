@@ -96,6 +96,10 @@ internal readonly struct RadioDial : IEquatable<RadioDial>
     public override int GetHashCode() => ((int)Band * 397) ^ Kilohertz;
 }
 
+/// <summary>
+/// Gives every radio station its frequency: fixed dial positions for the built-in ones and a free FM slot hashed from the
+/// folder name for the player's own.
+/// </summary>
 internal static class RadioDialAllocation
 {
     public const int FmSlotCount =

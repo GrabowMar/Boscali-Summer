@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
+/// <summary>
+/// Lets the rudder pedals steer the Nightjar while taxiing with mouse flight on: the rudder replaces the summed stick and
+/// pedal input once moved; local player's aircraft only.
+/// </summary>
 [HarmonyPatch]
 [HarmonyAfter(Plugin.PluginGuid + ".module.cockpit")]
 internal static class NightjarTaxiSteeringPatch

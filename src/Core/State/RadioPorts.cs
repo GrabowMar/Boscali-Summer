@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// Remote control for in-flight music: play, skip and title of the player's own deck, and power, seek and station name of
+/// the radio receiver.
+/// </summary>
 internal interface IRadioRemotePort
 {
     bool DeckAvailable { get; }

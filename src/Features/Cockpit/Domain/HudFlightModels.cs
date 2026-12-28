@@ -104,6 +104,10 @@ internal static class LampLine
     }
 }
 
+/// <summary>
+/// Estimates fuel endurance from a smoothed burn rate and raises JOKER, then BINGO, when the fuel left nears what the
+/// flight to the nearest field needs plus a reserve.
+/// </summary>
 internal sealed class FuelEndurance
 {
     public const float RateTau = 60f, ReserveFraction = 0.1f, ClearMargin = 0.05f, MinSpeed = 50f, JokerMargin = 0.15f;
@@ -365,6 +369,10 @@ internal static class ShotRules
     public static bool Hit(bool hitArmor, bool useUnit) => hitArmor || useUnit;
 }
 
+/// <summary>
+/// Records the fate of the missiles and bombs you launched (in flight, hit, miss, defeated) with time and place, for the
+/// shot page and the HIT, MISSED and DECOYED callouts.
+/// </summary>
 internal sealed class ShotLedger
 {
     public const int Capacity = 8;

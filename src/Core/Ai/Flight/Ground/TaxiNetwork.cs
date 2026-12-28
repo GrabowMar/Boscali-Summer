@@ -54,6 +54,10 @@ internal sealed class AirbaseSample
     public WingPose[] ServicePoints = Array.Empty<WingPose>(), Pads = Array.Empty<WingPose>();
 }
 
+/// <summary>
+/// Drops hangars, service points and pads that lie too far from an airbase's runways and taxi roads, and maps a game hangar
+/// index to its place in the pruned list.
+/// </summary>
 internal static class FieldBounds
 {
     public static float Margin = 3000f;
@@ -124,6 +128,10 @@ internal static class FieldBounds
 
 internal enum NodeKind : byte { Road, HangarExit, HoldShort, Threshold, RunwayExit, Service }
 
+/// <summary>
+/// Taxiway map of an airfield as nodes and edges, built from its roads, with hangar exits, service points, runway exits,
+/// hold-short points and thresholds joined on; static, no claims.
+/// </summary>
 internal sealed class TaxiGraph
 {
     public static float HangarExitDistance = 40f, HoldShortBack = 60f, HoldShortSide = 40f, EntrySearchRadius = 400f;
@@ -444,6 +452,10 @@ internal static class TaxiRouter
 
 internal enum TaxiPriority : byte { TaxiIn = 0, Departing = 1, Landing = 2 }
 
+/// <summary>
+/// Who holds which taxiway junction and stretch, so aircraft do not meet head-on: grants claims ahead, records who waits
+/// for whom, and finds the one to move out of a deadlock.
+/// </summary>
 internal sealed class TaxiReservations
 {
     private readonly TaxiGraph graph;
@@ -657,6 +669,10 @@ internal struct ServiceSpot
     public Vec3[] TaxiPrefix;
 }
 
+/// <summary>
+/// Finds a free parking spot at an airfield to spawn a wingman outside the hangars: the service point with the shortest
+/// taxi to the runway, or a place further along its taxi route.
+/// </summary>
 internal static class ServiceSpots
 {
     public static float Spread = 30f, ClearRadius = 15f;

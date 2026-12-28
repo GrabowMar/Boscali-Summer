@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Flies the SV-78 Shearwater tiltrotor through hover, tilt and folded-rotor jet cruise: hover hold, stabilising, sharing
+/// thrust between rotors and jets, and a lost nacelle.
+/// </summary>
 [DefaultExecutionOrder(-100)]
 internal sealed class Sv78Propulsion : MonoBehaviour
 {

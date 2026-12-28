@@ -5,6 +5,10 @@ using TMPro;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// The part of the private game member lookups for the combat HUD, countermeasure readout, damage status display, map
+/// icons, map grid labels and map camera jump.
+/// </summary>
 internal static partial class GameRefs
 {
     internal static class UiRefs

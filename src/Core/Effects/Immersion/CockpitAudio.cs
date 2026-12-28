@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>Plays airframe creaks and groans in the cockpit view when the G-load changes abruptly; the harness creak and hit sounds are elsewhere.</summary>
 internal sealed class AirframeAudio
 {
     private AudioSource creakSource;
@@ -117,6 +118,10 @@ internal static class CanopyWindMath
     }
 }
 
+/// <summary>
+/// Loops the wind rush over the canopy in the cockpit view; airspeed, air density, gusts, sideslip and rain set its volume,
+/// pitch and stereo side.
+/// </summary>
 internal sealed class CanopyWindAudio
 {
     private const string VoiceId = "cockpit-wind";
@@ -236,6 +241,10 @@ internal sealed class CanopyWindAudio
     }
 }
 
+/// <summary>
+/// Plays the ping of a bullet hit and the hull thud of a warhead on your aircraft, plus the muffled creak of the seat
+/// harness as G builds or eases.
+/// </summary>
 internal sealed class CockpitFoley
 {
     private const float PingGap = .45f, ThudGap = .3f;

@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
+/// <summary>
+/// Pure maths for the quick map on the V key: wheel zoom, opening ease, range ring spacing, look-ahead when heading is up,
+/// the north tick, and bearing and range text.
+/// </summary>
 internal static class QuickMapMath
 {
     public const float MinZoom = 0.50f, MaxZoom = 4.00f, DefaultZoom = 1.15f;

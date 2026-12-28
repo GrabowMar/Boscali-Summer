@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Ui.Pure;
 
+/// <summary>
+/// Fixed-size store of coloured four-corner shapes for HUD and map line art, with a content hash so unchanged drawings are
+/// not uploaded again and a flag when it is full.
+/// </summary>
 public sealed class AvQuadBuffer
 {
     public AvQuadBuffer(int capacity)
@@ -85,6 +89,10 @@ public sealed class AvQuadBuffer
     }
 }
 
+/// <summary>
+/// Draws lines, dashes, arcs, rings, corner brackets, chevrons, diamonds and filled boxes as quads for HUD and map symbols,
+/// with soft edges and glow; pure maths.
+/// </summary>
 public static class AvStrokes
 {
     public static bool Line(AvQuadBuffer b, float ax, float ay, float bx, float by, float width, Rgba c, float feather = 0f)

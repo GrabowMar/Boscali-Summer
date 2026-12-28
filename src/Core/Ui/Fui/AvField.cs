@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// A single-line text box for names and searches that switches off the game's keyboard controls while the player types, so
+/// letters do not fly the aircraft.
+/// </summary>
 public sealed class AvField : AvPart
 {
     private const float IconMinWidth = 155f;

@@ -98,6 +98,10 @@ internal static class HudBootJoinPatch
     }
 }
 
+/// <summary>
+/// Copies the game's action, reserve, funds and score messages into the HUD board's cue log, and says which of them the
+/// board shows instead of the game.
+/// </summary>
 internal static class CueFeed
 {
     public static readonly CueLog Log = new CueLog();

@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Writes the relief map console's one-line readout: the contact, ground control and height under the cursor, faction
+/// funds, or the state of an Ops site or FOB.
+/// </summary>
 internal sealed class SatelliteMapReadout
 {
     internal TMP_Text Text { get; }

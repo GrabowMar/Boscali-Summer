@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Pure rules for taking a town: how much stronger the attacker must be and how long he must hold it; also adds up timed
+/// war effects on a stat and drops expired ones.
+/// </summary>
 internal static class ZoneCaptureRules
 {
     // About 1.5 to 1, whatever the size of the battle.

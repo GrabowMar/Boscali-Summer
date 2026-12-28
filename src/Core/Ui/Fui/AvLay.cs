@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Creates and positions interface rectangles from the top left corner with y downwards, adds nested canvases, and keeps a
+/// panel or window inside the screen.
+/// </summary>
 public static class AvLay
 {
     public static RectTransform Child(RectTransform parent, string name)

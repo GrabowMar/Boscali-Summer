@@ -34,6 +34,10 @@ public readonly struct AvColumn<TRow>
     }
 }
 
+/// <summary>
+/// Draws a paged table with column headings, selectable rows, colours per cell or row and an optional badge at the right,
+/// such as the radio track list.
+/// </summary>
 public sealed class AvTable<TRow> : AvPart
 {
     private const float HeaderH = 26f, StandardRowH = 34f, PadX = 8f, ColGap = 6f, BadgeW = 58f, BadgeGap = 6f;

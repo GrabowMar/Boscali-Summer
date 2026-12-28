@@ -27,6 +27,10 @@ internal struct RuinCreatedMessage
     public float AgeSeconds;
 }
 
+/// <summary>
+/// Sends burning fires and fresh ruins from the host to all clients, replays both to a late joiner, and checks and shows
+/// them on the receiving client.
+/// </summary>
 internal static class FireNet
 {
     private static FireAndDestructionSettings fire;

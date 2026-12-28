@@ -33,6 +33,10 @@ internal static class CensusBag
     }
 }
 
+/// <summary>
+/// Small pure readouts of the theatre: the friendly share of territory, and an age as seconds, minutes or hours for the
+/// RECON row of the map's right-click card.
+/// </summary>
 internal static class TheaterReadout
 {
     public static float AlliedShare(int friendly, int hostile)

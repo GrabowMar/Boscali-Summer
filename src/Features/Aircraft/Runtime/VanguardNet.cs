@@ -115,6 +115,10 @@ internal struct Sa74State
     internal int Events;
 }
 
+/// <summary>
+/// Carries drone orders, sharing and remote piloting between players and the host, which checks each request, publishes who
+/// owns or flies a drone, and frees it when the pilot goes quiet.
+/// </summary>
 internal sealed class VanguardNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 11;
@@ -580,6 +584,10 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Network messages of the Skywell air refuelling and rearming tender: deploy and service requests, the receiver's own fuel
+/// level, and the tender state repeated for late joiners.
+/// </summary>
 internal sealed class SkywellNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 7;
@@ -837,6 +845,10 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Network messages of the RG-12 Lance railgun: charge, release and cancel requests, then the shot, heat and beam effects
+/// for everyone, and the warning that a charged one is aimed at you.
+/// </summary>
 internal sealed class LanceNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 2;
@@ -1050,6 +1062,10 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Sends each Remora and Manta drone's status from the host to clients and late joiners: phase, missiles and gun shots
+/// fired, flares and jams, and whether the weapon bay is open.
+/// </summary>
 internal sealed class RemoraNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 5;
@@ -1151,6 +1167,10 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Sends SA-74 launches (nuclear or satellite), releases and fallout sites from the host to clients, repeated every few
+/// seconds and to late joiners; launch aborts go out only once.
+/// </summary>
 internal sealed class Sa74Net : MonoBehaviour, ISceneService
 {
     private const byte ProtocolVersion = 3;

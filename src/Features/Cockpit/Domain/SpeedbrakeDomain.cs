@@ -10,6 +10,10 @@ internal enum SpeedbrakeTrigger
     Right = 2,
 }
 
+/// <summary>
+/// Rules for the separate speedbrake (airbrake): when it opens, what throttle value the game's brake code is shown, and
+/// which controller axes are the left and right triggers.
+/// </summary>
 internal static class SpeedbrakeRules
 {
     public static bool Managed(bool featureEnabled, bool qolEnabled, bool moduleAllowed, bool localAircraft)

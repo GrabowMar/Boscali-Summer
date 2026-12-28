@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Decides how fierce the street fighting looks and sounds at the garrisoned airbases nearest the camera, drives tracers,
+/// smoke and gunfire, and posts STREET FIGHTING and NEST PINNED notices.
+/// </summary>
 internal sealed class UrbanBattleDirector : MonoBehaviour, ISceneService, IClientEffect
 {
     private const float ZoneScanInterval = 2f, HeatTickInterval = 0.5f, SmokeSyncInterval = 1.5f, NearestEnemyRange = 900f;

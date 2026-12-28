@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// Switches on the Theater (STR) and Drones pages, the left navigation rail with its page column, and the tactical log on a
+/// client, with the patches they need.
+/// </summary>
 internal sealed class StrategicCommandUnit : ExtensionUnit
 {
     private static readonly ITacticalLogPort TacticalLogPort = new TacticalLogPortAdapter();

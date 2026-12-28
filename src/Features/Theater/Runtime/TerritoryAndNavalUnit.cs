@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Installs the territory map (who holds which ground) and the AI warship routing, and creates the theatre operations
+/// settings that other parts of the war share.
+/// </summary>
 internal sealed class TerritoryAndNavalUnit : ExtensionUnit
 {
     public override string UnitId => "territory-and-naval";

@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Ui.Pure;
 
+/// <summary>
+/// The resolved colours of one panel theme by role (background, ink, frame, ready, caution, danger, friendly, hostile),
+/// built from a style sheet or from the custom theme's hues.
+/// </summary>
 public readonly struct AvPalette
 {
     public readonly Rgba Ground;

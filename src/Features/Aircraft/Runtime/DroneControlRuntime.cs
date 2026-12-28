@@ -11,6 +11,10 @@ using Player = NuclearOption.Networking.Player;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Lets the local player fly a linked drone from the cockpit: takes and returns control, picks targets, sends stick and
+/// trigger to the host, and warns when the link weakens or drops.
+/// </summary>
 internal sealed class DronePilot : MonoBehaviour, ISceneService
 {
     private const float SendInterval = 0.05f, InputFreshness = 0.35f;
@@ -426,6 +430,10 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Reads the keys, joystick and mouse for flying a linked drone into stick axes, throttle, fire, weapon and view commands,
+/// ignoring them while a menu, map or chat is open.
+/// </summary>
 internal sealed class DronePilotInput
 {
     internal struct Frame
@@ -648,6 +656,10 @@ internal sealed class DronePilotInput
     private static bool Pressed(KeyCode key) => key != KeyCode.None && Input.GetKeyDown(key);
 }
 
+/// <summary>
+/// The part of the Vanguard missile brain that fires a Remora or Manta drone's weapons for a linked player, with the shared
+/// rules for which targets can be marked and shot.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private static readonly List<float> lockAngles = new List<float>();
@@ -729,6 +741,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// List of all steerable drones with their callsign, owner, sharing and current pilot, including the control lease that
+/// rejects stale input and the link range check.
+/// </summary>
 internal static class DroneRoster
 {
     internal sealed class Entry

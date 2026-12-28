@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The host's list of infantry camps on open ground: places their MG, ATGM, MANPADS and 23mm guns after a troop drop,
+/// reinforces or gives up camps, and seeds air defence camps near airbases.
+/// </summary>
 internal static class InfantryEncampmentBuilder
 {
     internal const string NamePrefix = "BoscaliSummer:Encampment:";

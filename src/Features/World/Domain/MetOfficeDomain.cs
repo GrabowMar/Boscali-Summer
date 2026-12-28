@@ -309,6 +309,10 @@ internal static class MetChartMath
     }
 }
 
+/// <summary>
+/// Turns the weather tape around the camera into the weather console's picture: the ALONG THE WIND blocks and marks, and
+/// the nearest warm, cold, squall and occluded fronts.
+/// </summary>
 internal static class MetOfficeTapeFill
 {
     public const float ReachKm = 150f;

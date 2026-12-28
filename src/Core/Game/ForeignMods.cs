@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Plugin ids of other mods (NoAtmoFX, Kelly's FX, UIPlus, Expansion 2082) and the flags saying which of our effects, such
+    /// as sky, rain or HUD, stand back for them.
+    /// </summary>
     internal static class ForeignMods
     {
         public const string UiPlus = "UIPlus";

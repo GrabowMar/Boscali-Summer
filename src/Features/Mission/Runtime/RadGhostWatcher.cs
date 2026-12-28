@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Checks several times a second which aircraft the fallen ace director wants in the ghost look, dresses those and
+/// undresses the rest; also closes Hell portals on a scene change.
+/// </summary>
 internal sealed class RadGhostWatcher : ISceneService
 {
     public static Func<GameObject[]> ExtraTargets;

@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Stacks widgets down a panel page in lines and columns, shares spare height among growing ones, and redoes the layout
+/// when a widget changes size, is hidden or the theme changes.
+/// </summary>
 public sealed class AvFlow
 {
     private static readonly ProfilerMarker RelayoutMarker = new ProfilerMarker("NOA.UI.Relayout");

@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Radio.Runtime;
 
 namespace BoscaliSummer.Features.Radio;
 
+/// <summary>
+/// Installs cockpit radio stations and military chatter on each player's own machine: settings, services, the Radio MFD
+/// page and the patches on the game's music and kill messages.
+/// </summary>
 internal sealed class RadioModule : BoscaliExtension
 {
     private static readonly Type[] Patches =

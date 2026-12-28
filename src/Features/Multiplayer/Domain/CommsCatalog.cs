@@ -72,6 +72,10 @@ internal readonly struct BrevityCall
     public bool MarksPosition => PingAtSelf >= 0;
 }
 
+/// <summary>
+/// The fixed choices of the Comms screen: ping kinds such as SAM and RALLY, pen colours and widths, and quick calls such as
+/// BINGO FUEL; the index is what is sent.
+/// </summary>
 internal static class CommsCatalog
 {
     public const int PingAttack = 3;
@@ -129,6 +133,10 @@ internal static class CommsCatalog
     public static bool ValidCall(int index) => index >= 0 && index < Calls.Length;
 }
 
+/// <summary>
+/// Cleans player-typed labels and names of markup and excess length, and formats bearing, range and grid position for pings
+/// and the map ruler.
+/// </summary>
 internal static class CommsText
 {
     public const int MaxLabel = 18;

@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Applies the panel theme, opacity, motion, hover help and sound settings to the live UI as soon as they change, and
+/// supplies mission clock, local time and network role to the footer.
+/// </summary>
 internal sealed class UiSettingsBridge : ISceneService, IDisposable
 {
     private UiSettings settings;

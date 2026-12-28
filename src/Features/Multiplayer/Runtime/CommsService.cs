@@ -22,6 +22,10 @@ internal enum CommsTool : byte
     Measure,
 }
 
+/// <summary>
+/// Runs team comms every frame: turns mouse actions on the map into pings, strokes and rulers, asks the host for the board,
+/// and plays the HUD notice and sound.
+/// </summary>
 internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 {
     public const string PickerOwner = "boscali.comms";

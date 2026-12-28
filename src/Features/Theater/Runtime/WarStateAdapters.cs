@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Translates the war model for other extensions: enemy generals spotted for strikes, commander cards, world events,
+/// contracts on the job board, morale and the count of bases held.
+/// </summary>
 internal sealed class WarStateAdapters :
     TheaterState.IHighCommandHandler,
     TheaterState.IActiveEventsHandler,
@@ -26,8 +30,6 @@ internal sealed class WarStateAdapters :
     private ActiveEventView cachedEvent;
     private WarEventHistoryEntry? activeHistoryCandidate;
 
-    internal IReadOnlyList<WarEventHistoryEntry> EventHistory => eventHistory;
-    internal int HistoryRevision => historyRevision;
     internal bool HasEventOccurred(string id) => !string.IsNullOrEmpty(id) && seenEventIds.Contains(id);
 
     public WarStateAdapters(WarSpineService owner) => spine = owner;

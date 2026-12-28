@@ -7,10 +7,9 @@
 *.ogg binary
 *.bundle binary
 
-# Written by tools/arch/archmap.py with LF; keep them LF on every checkout so --check stays byte-stable.
-/docs/generated/*.md text eol=lf linguist-generated=true
-**/MODULE.md text eol=lf
-/tools/arch/** text eol=lf
+# The launchers of the code index: a shell refuses CRLF, cmd.exe wants it.
+/bs text eol=lf
+/bs.cmd text eol=crlf
 
 *.bsa binary
 

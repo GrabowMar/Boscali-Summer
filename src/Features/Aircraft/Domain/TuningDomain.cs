@@ -76,6 +76,10 @@ internal sealed class TuningPart
     }
 }
 
+/// <summary>
+/// List of the hangar's tuning parts with point cost and effect on thrust, fuel burn, G limit, radar signature and so on,
+/// the point budget, and the labels shown to the player.
+/// </summary>
 internal static class TuningCatalog
 {
     // Ace Combat style: every airframe shares an 8-point engineering budget; parts cost 1-3 points.
@@ -154,13 +158,6 @@ internal static class TuningCatalog
         _ => "FUEL",
     };
 
-    public static string SlotShortLabel(TuningSlot slot) => slot switch
-    {
-        TuningSlot.Engine => "ENG",
-        TuningSlot.FlightControl => "FCS",
-        _ => "FRM",
-    };
-
     public static string Percent(float factor)
     {
         int pct = (int)Math.Round((factor - 1f) * 100f);
@@ -197,6 +194,10 @@ internal static class TuningKits
     }
 }
 
+/// <summary>
+/// Rules for fitting tuning parts: whether a part fits the point budget, the combined multiplier per effect, dropping
+/// invalid parts, and reading and writing the saved setups.
+/// </summary>
 internal static class TuningRules
 {
     public static int Cost(IReadOnlyList<string> ids)

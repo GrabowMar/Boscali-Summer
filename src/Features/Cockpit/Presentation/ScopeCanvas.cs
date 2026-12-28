@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the scope pen that turns page units into crisp pixels and draws lines, dashes, arcs, polygons, hatching,
+/// fills and text for the HUD board and corner layers.
+/// </summary>
 internal sealed partial class ScopeCanvas
 {
     private const int MaxPoints = 64;
@@ -338,6 +342,10 @@ internal sealed partial class ScopeCanvas
     }
 }
 
+/// <summary>
+/// The part of the scope pen that draws page furniture: section rules, the title and headline shelf, markers, faction
+/// swatches, navy text plates and open tags.
+/// </summary>
 internal sealed partial class ScopeCanvas
 {
 
@@ -462,6 +470,10 @@ internal readonly struct ScopeRect
     public ScopeRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; }
 }
 
+/// <summary>
+/// The part of the scope pen with ready-made symbols: chevron, diamond, triangle, jet outline, corner brackets, check,
+/// cross, and bars with ticks.
+/// </summary>
 internal sealed partial class ScopeCanvas
 {
     public void Chevron(float x, float y, float hdg, float size, ScopeTone tone = Ink, bool fill = false, float alpha = 1f, float w = 1f)

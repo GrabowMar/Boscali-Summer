@@ -6,6 +6,10 @@ using BepInEx.Logging;
 
 namespace BoscaliSummer;
 
+/// <summary>
+/// The BepInEx entry point: applies engine fixes, raises the audio voice limit, reads settings, mounts the asset packs,
+/// then starts the modules.
+/// </summary>
 [BepInPlugin(PluginGuid, PluginName, LoaderVersion)]
 public sealed class Plugin : BaseUnityPlugin
 {

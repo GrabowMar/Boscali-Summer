@@ -10,6 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Builds the towns of the mod's maps from copies of the game's own city buildings, and gives roads and town plots the
+/// game's asphalt, dirt and block materials.
+/// </summary>
 internal static class MapTowns
 {
     private sealed class Shape

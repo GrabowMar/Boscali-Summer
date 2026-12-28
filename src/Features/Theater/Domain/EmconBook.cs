@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Timetable of SAM and ground radars that switch off while an anti-radiation missile hunts them: when each goes dark, how
+/// long at most, and when it comes back on.
+/// </summary>
 internal sealed class EmconBook
 {
     public const float AfterSeconds = 5f, CapSeconds = 45f;

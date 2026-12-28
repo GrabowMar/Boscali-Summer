@@ -15,6 +15,8 @@
     <GameDir Condition="'$(GameDir)' == '' And Exists('$(MSBuildProjectDirectory)/../../../NuclearOption/BepInEx/core/BepInEx.dll')">$(MSBuildProjectDirectory)/../../../NuclearOption</GameDir>
     <GameDir Condition="'$(GameDir)' == '' And Exists('$(HOME)/NuclearOption/BepInEx/core/BepInEx.dll')">$(HOME)/NuclearOption</GameDir>
     <GameDir Condition="'$(GameDir)' == '' And Exists('/home/antigravity/NuclearOption/BepInEx/core/BepInEx.dll')">/home/antigravity/NuclearOption</GameDir>
+    <!-- The two DLLs that the setup of `bs doctor` downloads, for machines without the game. -->
+    <GameDir Condition="'$(GameDir)' == '' And Exists('$(MSBuildProjectDirectory)/../../.agents/.cache/deps/BepInEx/core/BepInEx.dll')">$(MSBuildProjectDirectory)/../../.agents/.cache/deps</GameDir>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
     <ManagedDir>$(GameDir)/NuclearOption_Data/Managed</ManagedDir>
     <BepInExDir>$(GameDir)/BepInEx/core</BepInExDir>
@@ -415,5 +417,13 @@
     <Compile Include="TestRepo.cs" />
     <Compile Include="Suites/*.cs" />
     <Compile Include="Program.cs" />
+  </ItemGroup>
+
+  <!-- Every other file of the pure layers: a new one compiles here and is testable without a line above. Only the two
+       excluded files call the game. -->
+  <ItemGroup Label="All Other Pure Sources">
+    <Compile Include="$(RepoSrc)/Features/*/Domain/*.cs" Exclude="@(Compile);$(RepoSrc)/Features/Aircraft/Domain/AirframeAvailability.cs;$(RepoSrc)/Features/Radio/Domain/RadioSettings.cs" LinkBase="Features" />
+    <Compile Include="$(RepoSrc)/Core/Math/*.cs;$(RepoSrc)/Core/Ui/Pure/*.cs" Exclude="@(Compile)" LinkBase="Core" />
+    <Compile Include="$(RepoSrc)/Core/State/TacBoardState.cs;$(RepoSrc)/Core/Ui/HudLook.cs;$(RepoSrc)/Core/Ui/HudStandard.cs;$(RepoSrc)/Core/Ui/HudZones.cs" Exclude="@(Compile)" LinkBase="Core" />
   </ItemGroup>
 </Project>

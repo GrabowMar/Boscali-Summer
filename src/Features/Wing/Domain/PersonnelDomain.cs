@@ -43,6 +43,10 @@ internal enum PilotPerk
     WingmanInstinct, TerrainHugger, BreakTurn, EarlyWarning
 }
 
+/// <summary>
+/// Wingman ranks and perks: experience needed per rank, random perk grants, perk names and descriptions, and the numbers
+/// for damage, escape and missile misses.
+/// </summary>
 internal static class PilotPerks
 {
     public static readonly int Count = Enum.GetValues(typeof(PilotPerk)).Length;
@@ -157,6 +161,10 @@ internal static class PilotPerks
         (int)Math.Min(int.MaxValue, fastLearner ? ((long)amount * 3 + 1) / 2 : amount);
 }
 
+/// <summary>
+/// Makes up a pilot's name, free callsign and short background story from word lists; used for recruited wingmen, enemy
+/// aces and Pilot Studio.
+/// </summary>
 internal static class PilotIdentity
 {
     public static string Name(Func<int, int> next) =>
@@ -405,6 +413,10 @@ internal readonly struct ResolvedPortraitParts
     }
 }
 
+/// <summary>
+/// Builds a pilot's portrait picture from atlas tiles (face, hair, uniform, accessory, backdrop) and picks a fixed look
+/// from the name and faction.
+/// </summary>
 internal static class PilotPortraitGenerator
 {
     public const int Width = 256, Height = 320, AtlasColumns = 8, AtlasRows = 16;
@@ -678,6 +690,10 @@ internal static class PilotPortraitGenerator
 
 internal enum LookLayer : byte { Body, Face, Hair, Suit, Scene, Accessory }
 
+/// <summary>
+/// Editing steps of the STUDIO page: next or random look per portrait layer, a fully random pilot, and whether a draft
+/// differs from the saved record.
+/// </summary>
 internal static class PilotStudio
 {
     public static int Count(LookLayer layer)
@@ -831,6 +847,10 @@ internal class PilotSeat
     }
 }
 
+/// <summary>
+/// Cleans typed pilot texts: turns accents into plain letters, drops other symbols and cuts callsign, name, radio tag and
+/// background to their maximum lengths.
+/// </summary>
 internal static class PilotText
 {
     public const int CallsignChars = 14, NameChars = 24, TagChars = 24, BioChars = 280;
@@ -968,6 +988,7 @@ internal sealed class CustomPilotPayload
     public List<CustomPilotRecord> Pilots { get; } = new List<CustomPilotRecord>();
 }
 
+/// <summary>Reads and writes saved pilots as JSON for the pilot file, import and export; tolerates a single pilot, a bare list and missing fields.</summary>
 internal static class CustomPilotCodec
 {
     private static readonly JsonLoadSettings LoadSettings = new JsonLoadSettings { CommentHandling = CommentHandling.Ignore };
@@ -1129,6 +1150,10 @@ internal struct MissionLine
         new MissionLine { Callsign = callsign, Seated = seated, Sorties = sorties, Kills = kills, Xp = xp };
 }
 
+/// <summary>
+/// The player's saved pilots in memory: save, rename, clone, delete and import with refusal reasons, and adding sorties,
+/// kills and experience after flying.
+/// </summary>
 internal sealed class SavedPilotStore
 {
     public const int Max = 24;

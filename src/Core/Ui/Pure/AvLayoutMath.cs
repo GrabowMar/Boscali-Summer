@@ -24,6 +24,10 @@ public readonly struct MetricLine
     public bool UnitShown => UnitOnTop || UnitByValue;
 }
 
+/// <summary>
+/// Pure arithmetic of a page column: hands out slots from top to bottom with padding and gaps, splits a line into columns,
+/// and decides where the unit of a metric tile goes.
+/// </summary>
 public sealed class AvFlowMath
 {
     private readonly float pad, gap;

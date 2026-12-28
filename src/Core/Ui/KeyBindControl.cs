@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// One key binding row: click it, press a key to rebind, Delete to clear, Esc to cancel; a key that another control already
+/// uses must be pressed again to share it.
+/// </summary>
 internal sealed class KeyBindControl : MonoBehaviour
 {
     private static KeyCode[] keyboard;

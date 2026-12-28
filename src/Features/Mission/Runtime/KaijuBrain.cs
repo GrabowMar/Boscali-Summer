@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The kaiju's mind on the host: marches on the nearest hostile airbase, picks targets, fires the mouth beam, launches
+/// spikes, claws aircraft, exposes the heart and dies.
+/// </summary>
 internal sealed class KaijuBrain
 {
     private const float RiseDepth = 700f, RiseSpeed = 55f, GoalRadius = 800f, AssaultRadius = 1500f, SinkAfter = 90f, SinkSeconds = 40f;

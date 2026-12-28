@@ -9,6 +9,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Draws the repeated rocks, trees and buildings of the mod's maps by GPU instancing with levels of detail, removes those a
+/// blast clears, and falls back to merged meshes.
+/// </summary>
 [DefaultExecutionOrder(9)]
 internal sealed class MapSceneryInstances : MonoBehaviour
 {

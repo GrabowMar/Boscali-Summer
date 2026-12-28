@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Control;
 
+/// <summary>
+/// Helicopter stick, pedals and collective from a wanted acceleration and climb: tilts to move, learns hover trim, and
+/// eases collective and tilt when rotor RPM or lift runs short.
+/// </summary>
 internal sealed class RotaryController
 {
     public static float AttitudeGain = 2.5f, RateMaxDps = 60f, YawGain = 1.5f, YawRateMaxDps = 30f;

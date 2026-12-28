@@ -52,6 +52,10 @@ internal static class SpookStore
     }
 }
 
+/// <summary>
+/// Summons and dismisses the SPOOKTOBER bosses one at a time on the host, shows the active boss on the HUD line, and
+/// records each defeat in the player's progress.
+/// </summary>
 internal sealed class SpookBosses : ITickRunner, ISceneService, System.IDisposable
 {
     private static ManualLogSource log;

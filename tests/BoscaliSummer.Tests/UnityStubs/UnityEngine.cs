@@ -164,6 +164,13 @@ namespace UnityEngine
         public static int CeilToInt(float f) => (int)System.Math.Ceiling(f);
         public static int FloorToInt(float f) => (int)System.Math.Floor(f);
         public static float Exp(float f) => (float)System.Math.Exp(f);
+        public static float Pow(float f, float p) => (float)System.Math.Pow(f, p);
+        public static float Log(float f) => (float)System.Math.Log(f);
+        public static float Tan(float f) => (float)System.Math.Tan(f);
+        public static float Asin(float f) => (float)System.Math.Asin(f);
+        public static float Acos(float f) => (float)System.Math.Acos(f);
+        public static float InverseLerp(float a, float b, float value) => a != b ? Clamp01((value - a) / (b - a)) : 0f;
+        public static bool Approximately(float a, float b) => Abs(b - a) < Max(1E-06f * Max(Abs(a), Abs(b)), float.Epsilon * 8f);
         public static float Sign(float f) => f >= 0f ? 1f : -1f;
         public static float MoveTowards(float current, float target, float maxDelta) =>
             Abs(target - current) <= maxDelta ? target : current + Sign(target - current) * maxDelta;
@@ -188,6 +195,13 @@ namespace UnityEngine
         public static Vector2 zero => new Vector2(0f, 0f);
         public static Vector2 operator *(Vector2 a, float d) => new Vector2(a.x * d, a.y * d);
         public static Vector2 operator *(float d, Vector2 a) => new Vector2(a.x * d, a.y * d);
+        public float magnitude => (float)System.Math.Sqrt(x * x + y * y);
+        public float sqrMagnitude => x * x + y * y;
+        public void Normalize()
+        {
+            float m = magnitude;
+            this = m > 1e-5f ? new Vector2(x / m, y / m) : zero;
+        }
     }
 
     public struct Vector3
@@ -249,6 +263,11 @@ namespace UnityEngine
             float angle = Angle(from, to);
             return Dot(axis, Cross(from, to)) < 0f ? -angle : angle;
         }
+        public static Vector3 ProjectOnPlane(Vector3 vector, Vector3 planeNormal)
+        {
+            float square = planeNormal.sqrMagnitude;
+            return square < 1e-12f ? vector : vector - planeNormal * (Dot(vector, planeNormal) / square);
+        }
     }
 
     public struct Vector4
@@ -262,6 +281,20 @@ namespace UnityEngine
     {
         public float x, y, z, w;
         public static Quaternion identity => new Quaternion { w = 1f };
+        public static Quaternion AngleAxis(float angle, Vector3 axis)
+        {
+            Vector3 n = axis.normalized;
+            if (n.sqrMagnitude < 0.5f) return identity;
+            float half = angle * Mathf.Deg2Rad * 0.5f, s = Mathf.Sin(half);
+            return new Quaternion { x = n.x * s, y = n.y * s, z = n.z * s, w = Mathf.Cos(half) };
+        }
+        public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion
+        {
+            x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            y = a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z,
+            z = a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x,
+            w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+        };
     }
 
     public struct Color
@@ -319,6 +352,15 @@ namespace UnityEngine
         public Vector3 position { get; set; }
         public Vector3 localPosition { get; set; }
         public Vector3 forward { get; set; } = Vector3.forward;
+        public Transform parent { get; set; }
+        public Quaternion localRotation { get; set; } = Quaternion.identity;
+        public void SetLocalPositionAndRotation(Vector3 position, Quaternion rotation) { localPosition = position; localRotation = rotation; }
+        // This stand-in keeps no hierarchy of poses, so it refuses instead of answering wrongly.
+        private const string NoPoses = "the test stub of Transform cannot convert between spaces";
+        public Vector3 TransformDirection(Vector3 direction) => throw new NotSupportedException(NoPoses);
+        public Vector3 TransformVector(Vector3 vector) => throw new NotSupportedException(NoPoses);
+        public Vector3 InverseTransformDirection(Vector3 direction) => throw new NotSupportedException(NoPoses);
+        public Vector3 InverseTransformVector(Vector3 vector) => throw new NotSupportedException(NoPoses);
     }
 
     public sealed class GameObject : Object

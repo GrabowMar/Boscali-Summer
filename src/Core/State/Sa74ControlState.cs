@@ -8,11 +8,13 @@ internal enum Sa74LaunchMode : byte { FullArc = 0, Terminal = 1, Instant = 2, Or
 
 internal enum Sa74BurstMode : byte { Airburst = 0, LowAirburst = 1, Surface = 2 }
 
+/// <summary>
+/// Lets other features launch or abort the SA-74N ICBM and lift satellites into orbit, and announces nuclear blasts that
+/// flatten trees and scenery.
+/// </summary>
 internal static class Sa74ControlState
 {
     public static readonly float[] YieldPresetsKt = { 15000f, 50000f, 74000f };
-
-    public delegate string LaunchHandler(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide);
 
     /// <summary>Server: lifts a satellite off <paramref name="site"/>, flying towards <paramref name="downrange"/>; seconds to orbit.</summary>
     public delegate float OrbitalLaunchHandler(GlobalPosition site, GlobalPosition downrange, byte factionSide);
@@ -83,6 +85,10 @@ internal static class Sa74ControlState
     }
 }
 
+/// <summary>
+/// The shape of one nuclear mushroom cloud at one moment: cap, stem, fireball, wind lean, glow and age, as handed to the
+/// volumetric cloud renderer.
+/// </summary>
 internal readonly struct VolumetricMushroomPlume
 {
     public readonly float GlobalX;
@@ -158,6 +164,10 @@ internal readonly struct VolumetricMushroomPlume
     }
 }
 
+/// <summary>
+/// Thread-safe list of the mushroom clouds to draw now, published by the SA-74 effects and read by cloud drawing and cloud
+/// lighting on each player's machine.
+/// </summary>
 internal static class NuclearCloudPlumes
 {
     public const int MaxPlumes = 4;

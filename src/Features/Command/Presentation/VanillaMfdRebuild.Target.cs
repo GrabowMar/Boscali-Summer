@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Targets (TGT) page: contact filters, range and sort, held targets,
+/// stored target groups, and saving or renaming filter presets.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed class TargetPresenter : Presenter

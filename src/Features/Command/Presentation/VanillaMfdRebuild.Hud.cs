@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the HUD page: pick the HUD mode and choose which contact categories,
+/// ground vehicle types and structures get HUD markers.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed class HudPresenter : Presenter

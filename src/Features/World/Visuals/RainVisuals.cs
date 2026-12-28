@@ -8,6 +8,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Thickens and greys the haze and dims sun and ambient light in rain, snow, overcast and dark nights, and gives the game's
+/// own values back afterwards.
+/// </summary>
 internal sealed class RainAtmosphere : IClientEffect
 {
     private struct Slot
@@ -206,6 +210,10 @@ internal sealed class RainAtmosphere : IClientEffect
         RainSkyMath.IsOwnWrite(a.b, b.b) && RainSkyMath.IsOwnWrite(a.a, b.a);
 }
 
+/// <summary>
+/// Draws falling rain streaks or snowflakes around the camera, slanted by wind and the aircraft's speed, and faint mist
+/// streaks inside cloud.
+/// </summary>
 internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 {
     private const float RainTerminalVelocity = 9.0f;
@@ -425,6 +433,10 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
     }
 }
 
+/// <summary>
+/// Paints the raindrop streak and snowflake textures in code and builds the see-through particle material for falling rain,
+/// snow, fallback canopy drops, sea spray and wake foam.
+/// </summary>
 internal static class RainStreakMaterial
 {
 
@@ -517,6 +529,10 @@ internal static class RainStreakMaterial
     }
 }
 
+/// <summary>
+/// Makes the game's engine heat shimmer draw before the mod's clouds by lowering the render queue of its materials, and
+/// restores the old order afterwards.
+/// </summary>
 internal sealed class HeatDistortionSorting
 {
     private const string MaterialName = "HeatDistortion";

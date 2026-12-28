@@ -174,6 +174,7 @@ internal static class CombatSmokeLosPatch
     }
 }
 
+/// <summary>Changes the game's missile collision code so that a missile hitting water has its velocity zeroed only when its body is not kinematic.</summary>
 [HarmonyPatch(typeof(Missile), "DetectCollisions")]
 internal static class MissileWaterImpactPatch
 {

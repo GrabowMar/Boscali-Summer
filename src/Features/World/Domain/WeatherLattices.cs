@@ -136,6 +136,10 @@ internal static class LatticeHash
     public static int CellOf(float q, float cell) => (int)Math.Floor(q / cell);
 }
 
+/// <summary>
+/// Remembers which cumulus groups or storm cells each weather grid square holds, so repeated samples skip the random
+/// generation; a reset only bumps a stamp.
+/// </summary>
 internal sealed class CellCache<T> where T : struct
 {
     private struct Entry { public int Gx, Gz, Stamp, Count; public T[] Items; }
@@ -267,6 +271,10 @@ internal struct CumulusGroup
     }
 }
 
+/// <summary>
+/// Scatters fair-weather cumulus groups and cloud streets over an endless seeded grid, and tells how much cumulus cover
+/// stands above a point.
+/// </summary>
 internal static class CumulusLattice
 {
     public const float Cell = 12000f;
@@ -419,6 +427,10 @@ internal static class CumulusLattice
     }
 }
 
+/// <summary>
+/// One thunderstorm with its position, radius and strength; gives rain, cover, updraught, downburst wind, turbulence and
+/// lightning weight by distance from its core.
+/// </summary>
 internal struct StormCell
 {
     public const float CoverSupport = 2.9f, HaloSupport = 5.5f, WindSupport = 4f, LightningSupport = 6f;
@@ -522,6 +534,10 @@ internal struct StormCell
     private static float Taper(float d, float support) => 1f - WeatherMath.Smoothstep(0.7f * support, support, d);
 }
 
+/// <summary>
+/// Scatters thunderstorm cells over an endless seeded grid where the weather tape is convective or a front passes, and
+/// lists or counts the storms near a point.
+/// </summary>
 internal static class StormLattice
 {
     public const float Cell = 16000f;

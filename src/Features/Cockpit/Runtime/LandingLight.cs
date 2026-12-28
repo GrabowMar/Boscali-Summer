@@ -4,6 +4,10 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Cockpit.Runtime;
     internal enum LandingLightMode : byte { Off, On, Auto }
 
+    /// <summary>
+    /// Adds a spotlight under the nose of the local player's aircraft that is off, on, or on only with the gear down; other
+    /// players do not see it.
+    /// </summary>
     internal sealed class LandingLight : ILateTickRunner, ISceneService
     {
         private const float Range = 1400f;

@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>The shared additive glow material with a soft round spot texture, used for light points, flashes, fireballs and sky optics.</summary>
 internal static class GlowFx
 {
     private const string MaterialKey = "BoscaliSummer.Glow";
@@ -73,6 +74,10 @@ internal static class GlowFx
     }
 }
 
+/// <summary>
+/// The shared smoke and dust puff material: takes over the look of the game's own midground smoke once that is loaded, and
+/// uses a plain unlit puff until then.
+/// </summary>
 internal static class SmokeFx
 {
     private const string MaterialKey = "BoscaliSummer.SmokePuff";
@@ -196,6 +201,10 @@ internal static class SmokeFx
     }
 }
 
+/// <summary>
+/// Puts green marker smoke on a landing zone: for a set number of seconds under an arriving aircraft or air assault, or
+/// burning until the caller removes it.
+/// </summary>
 internal static class LandingSmoke
 {
     private const int MaximumParticles = 96;

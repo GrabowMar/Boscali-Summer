@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Cockpit.Patches;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Starts the player's autopilot holds, autoland and approach data, creates the Cockpit settings, and offers the autopilot
+/// to other extensions through its port.
+/// </summary>
 internal sealed class AutopilotUnit : ExtensionUnit
 {
     public override string UnitId => "autopilot";

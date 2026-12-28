@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Cockpit.Patches;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Starts the markpoint key, the separate speedbrake and the gun aim assist for the local player, and offers the markpoint
+/// to other extensions.
+/// </summary>
 internal sealed class CockpitQolUnit : ExtensionUnit
 {
     public override string UnitId => "qol";

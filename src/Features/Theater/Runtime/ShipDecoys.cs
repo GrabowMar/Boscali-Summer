@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Lets ships fire decoy salvos (chaff and flare clouds) as anti-ship missiles close in; the host then rolls whether each
+/// missile is lured to the decoy instead of the ship.
+/// </summary>
 internal sealed class ShipDecoys
 {
     public const int Salvos = 6;

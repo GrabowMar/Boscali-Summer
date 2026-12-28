@@ -3,6 +3,10 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Features.Multiplayer.Patches;
 
+/// <summary>
+/// Takes vehicles that were already destroyed off a late joiner's list of active units while their wrecks stay; runs on
+/// clients after the game registers a unit.
+/// </summary>
 [HarmonyPatch(typeof(UnitRegistry), nameof(UnitRegistry.RegisterUnit))]
 internal static class LateJoinVehicleRegistryPatch
 {

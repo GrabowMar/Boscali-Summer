@@ -38,6 +38,10 @@ internal static class RemoraBoard
     }
 }
 
+/// <summary>
+/// The part of the Vanguard missile brain that flies Remora and Manta drones on autopilot: formation, orders, target
+/// choice, missiles, cannon, ramming, flares and jamming.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private const string ArcherRoundKey = "AAM2";
@@ -758,6 +762,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// The part of the Vanguard missile brain for the Manta bomber drone: bay doors that raise its radar signature, ground
+/// strike orders, and which glide bomb or missile it drops.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private const string StrikeRoundKey = "AGM1";
@@ -880,6 +888,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// Turns a pilot's drone squad order (follow, attack, spread out, ram, ground strike) into tasks on the host and picks
+/// which drone goes; the pilot's own machine uses it to pick the target.
+/// </summary>
 internal static class DroneTactics
 {
     private static bool Available(DroneRoster.Entry entry, Aircraft aircraft) =>

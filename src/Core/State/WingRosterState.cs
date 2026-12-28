@@ -116,6 +116,10 @@ internal struct MapMenuAction
     internal bool Half;
 }
 
+/// <summary>
+/// Tells other features who flies in the player's wing and the state of the enemy ace hunt, and passes on wingman orders,
+/// formation shapes, map menu entries and pilot portraits.
+/// </summary>
 internal static class WingRosterState
 {
     internal interface ISquadHandler
@@ -284,11 +288,6 @@ internal static class WingRosterState
         callsign = string.Empty;
         return false;
     }
-
-    public static void BindSquad(ISquadHandler handler) => SquadSlot.Bind(handler);
-    public static void BindRosterView(ISquadRosterView view) => RosterViewSlot.Bind(view);
-    public static void BindOrders(IOrdersHandler handler) => OrdersSlot.Bind(handler);
-    public static void BindMapMenu(IMapMenuHandler handler) => MapMenuSlot.Bind(handler);
 
     internal static class WingOrders
     {

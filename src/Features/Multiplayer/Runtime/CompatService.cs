@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Multiplayer.Runtime;
 
+/// <summary>
+/// Shares the picture with NoAtmoFX, Kelly's effects, Expansion2082 and UIPlus: decides who draws clouds, rain and HUD,
+/// sets their options and passes on the weather.
+/// </summary>
 internal sealed class CompatService : MonoBehaviour, ISceneService
 {
     private CompatibilitySettings settings;

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Base class of every panel widget: it measures its height for a given width, is placed in a slot, recolours on a theme
+/// change and tells the surrounding layout when its size changed.
+/// </summary>
 public abstract class AvPart
 {
     public RectTransform Rect { get; protected set; }

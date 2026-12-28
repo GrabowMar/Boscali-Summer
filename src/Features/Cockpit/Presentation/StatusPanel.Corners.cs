@@ -10,6 +10,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board for the screen corners: shading behind the left column, minimap backdrop, north mark and
+/// mission caption, and hiding the game's message bar and map plate.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private const int CornerQuads = 120;
@@ -302,6 +306,10 @@ internal sealed partial class StatusPanel
     }
 }
 
+/// <summary>
+/// The part of the HUD board that writes the event log at the top left: kills, crashes, captures and intercepts with team
+/// swatches, fading rows and repeat counts, in place of the game's feed.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private const int LogQuads = 96;

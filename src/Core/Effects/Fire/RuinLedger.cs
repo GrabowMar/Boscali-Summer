@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
+/// <summary>
+/// The host's list of recently destroyed buildings (place, footprint, age), announced to clients when one falls and sent to
+/// late joiners so they see the same smoking ruins.
+/// </summary>
 internal sealed class RuinLedger : ISceneService, System.IDisposable
 {
     private struct Ruin

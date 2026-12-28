@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Control;
 
+/// <summary>
+/// Turns a wanted bank, G and energy rate into stick, rudder, throttle and airbrake for a jet, with gains scaled by dynamic
+/// pressure; the innermost control loop, no game types.
+/// </summary>
 internal sealed class FixedWingController
 {
     public static float RollStickSlew = 4f, PitchStickSlew = 3f, ThrottleSlew = 1f;

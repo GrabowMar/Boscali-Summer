@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Skill points and authorisation picks per player: the host turns score into points and approves unlocks, and a client
+/// polls for its own snapshot while the SQD page is open.
+/// </summary>
 internal sealed class ProgressionManager : ITickRunner, ISceneService
 {
     private const float PollInterval = 2f, ReplyTimeout = 5f;

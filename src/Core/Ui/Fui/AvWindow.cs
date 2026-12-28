@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// A floating window with title bar, close button, scrolling body and footer that the player can drag; it shrinks to fit
+/// the screen, as for the weather console or encyclopedia.
+/// </summary>
 public sealed class AvWindow
 {
     private const float TitleH = 30f;

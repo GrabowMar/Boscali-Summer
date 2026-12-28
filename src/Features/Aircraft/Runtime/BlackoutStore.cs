@@ -23,6 +23,10 @@ internal struct BlackoutCloudMessage
     public float RemainingS;
 }
 
+/// <summary>
+/// Tells clients, including late joiners, where CBU-94 Blackout graphite clouds hang and how long they last, and checks
+/// each message before showing it.
+/// </summary>
 internal static class BlackoutNet
 {
     internal const byte ProtocolVersion = 2;
@@ -95,6 +99,7 @@ internal static class BlackoutNet
     private static bool Finite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
 }
 
+/// <summary>Turns the content pack's old ADM-160J decoy into the CBU-94 Blackout weapon and its racks, and points old loadout keys at it.</summary>
 internal static class BlackoutStore
 {
     private const string LegacySingle = "_AGM_heavy_single";

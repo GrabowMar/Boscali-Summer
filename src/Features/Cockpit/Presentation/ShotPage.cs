@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Lists the player's own missiles and bombs in flight in the FIRES panel, with a line to impact, countdown, pitbull ripple
+/// and hit, miss or defeated result, and calls AWAY and PITBULL.
+/// </summary>
 internal sealed class ShotPage : ScopePageBase
 {
     private const int Cap = ShotLedger.Capacity;

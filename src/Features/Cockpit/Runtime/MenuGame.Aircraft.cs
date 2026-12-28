@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Cockpit.Presentation;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// The part of the interaction menu that reads and works your own aircraft: gear, lights, weapons, bay doors, cargo zone,
+/// laser, radar, engine, eject and targets.
+/// </summary>
 internal static partial class MenuGame
 {
     private const float AirborneRadarAlt = 0.2f;

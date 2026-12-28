@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Draws the street fighting around a garrisoned airbase in a few batched meshes: tracers, muzzle flashes, RPG trails,
+/// mortar bursts, coloured smoke, dust and parachute flares; causes no damage.
+/// </summary>
 internal sealed class BattleFx
 {
     private struct Flash

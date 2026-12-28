@@ -44,6 +44,10 @@ internal static class CockpitStateProbe
         manager != null ? manager.gunsLinked : (bool?)null;
 }
 
+/// <summary>
+/// Takes mouse and keyboard away from the flight controls while the interaction menu is open, shows or blanks the cursor,
+/// and gives all of it back on close.
+/// </summary>
 internal static class AceRadialInputGuard
 {
     private static bool held;
@@ -138,6 +142,10 @@ internal static class AceRadialPauseGate
     }
 }
 
+/// <summary>
+/// Reads keys, mouse, gamepad and HOTAS for the interaction menu each frame, including the game's Radial Menu binding, key
+/// repeat and stick drift.
+/// </summary>
 internal sealed class AceRadialInputSource
 {
     public const string PadHorizontal = "Radial Menu Horizontal", PadVertical = "Radial Menu Vertical", PadPress = "Radial Menu", PadCancel = "Cancel";

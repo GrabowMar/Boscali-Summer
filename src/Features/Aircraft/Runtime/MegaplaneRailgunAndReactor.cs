@@ -10,6 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Dresses a railgun's muzzle flash, smoke, sabot petals, sound and glowing tracer from the game's own ship gun effects;
+/// used by the Groza's rail guns and the VX-77's.
+/// </summary>
 internal static class MegaplaneRailShot
 {
     private static readonly Color HotSlug = new Color(46f, 26f, 11f);
@@ -106,6 +110,10 @@ internal static class MegaplaneRailShot
     }
 }
 
+/// <summary>
+/// The Groza's reactor: the host heats it up when core and coolant loops are shot up, until it bursts and kills the
+/// aircraft; its health also limits the available engine power.
+/// </summary>
 internal sealed class MegaplaneReactor : MonoBehaviour
 {
     internal const byte Flash = 11, Spent = 12;
@@ -217,6 +225,10 @@ internal static class MegaplaneReactorWarnings
     }
 }
 
+/// <summary>
+/// Builds the loadout option that fills the Groza's belly fighter bay with two pallets of cruise missiles, set to drop
+/// alternately from the front and rear pallet.
+/// </summary>
 internal static class MegaplaneCruiseBank
 {
     internal const string Donor = "CruiseMissile1_internal", Key = MegaplaneOutfits.KeyPrefix + "Bay_cruise";
@@ -325,6 +337,10 @@ internal sealed class MegaplaneCruiseDoor : BayDoor
     }
 }
 
+/// <summary>
+/// One loaded cruise missile pallet in the Groza's belly bay: follows its rack, ties its rounds to that bay's doors, and
+/// draws them only for cameras that can see inside.
+/// </summary>
 internal sealed class MegaplaneCruisePallet : MonoBehaviour
 {
     private MegaplaneCruiseDoor door;

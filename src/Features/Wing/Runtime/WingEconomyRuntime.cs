@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Money and airframe stock for called wingmen: quotes and charges the player, refunds failed launches, and pays the price
+/// back when the aircraft comes home.
+/// </summary>
 internal static class WingLedger
 {
     private static readonly Dictionary<PersistentID, Charge> paid = new Dictionary<PersistentID, Charge>();
@@ -132,6 +136,10 @@ internal static class WingLedger
     public static void Forget(PersistentID id) => paid.Remove(id);
 }
 
+/// <summary>
+/// Reads which weapons fit each pylon of an aircraft type, builds loadouts from store keys, and strips stores the airbase,
+/// rank, warhead stock or mission rules forbid.
+/// </summary>
 internal static class WingLoadoutCatalog
 {
     private sealed class MountInfo
@@ -635,6 +643,10 @@ internal static class WingLoadoutCatalog
         definition != null && !string.IsNullOrEmpty(definition.unitName) ? definition.unitName : "airframe";
 }
 
+/// <summary>
+/// The player's saved custom weapon fit and livery per aircraft type for called wingmen, kept in the config file and read
+/// when the wingman spawns.
+/// </summary>
 internal static class WingLoadoutTemplates
 {
     private const string CustomName = "CUSTOM";
@@ -822,6 +834,10 @@ internal static class WingLoadoutTemplates
     }
 }
 
+/// <summary>
+/// The wing shop's current choices and lists: aircraft type, fuel, fit and which airbase launches it, plus what to do when
+/// the faction's AI aircraft limit is exceeded.
+/// </summary>
 internal static class WingRequisition
 {
     public static float ListSeconds = 1f;

@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Spawns the MG, ATGM, MANPADS and 23mm emplacements that defend one trench on the host, and notes when they are hit,
+/// suppressed or all destroyed.
+/// </summary>
 internal sealed class TrenchGarrison
 {
     internal const string Prefix = "BoscaliSummer:Trench:";

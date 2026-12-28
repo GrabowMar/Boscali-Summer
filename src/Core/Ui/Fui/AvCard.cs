@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a titled box on a cockpit panel page that holds its own column of widgets, with an optional coloured border or
+/// left bar to highlight it.
+/// </summary>
 public sealed class AvCard : AvPart
 {
     private const float Inset = 10f, TitleH = 26f;

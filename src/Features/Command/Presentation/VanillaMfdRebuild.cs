@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Command.Patches;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The main part of the stock page rebuild: puts a redrawn page over the game's own map, target, mission, HUD or faction
+/// page, refreshes the open one, and gives the original back.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private const float RefreshInterval = 0.15f;

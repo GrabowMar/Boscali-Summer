@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Caps the game's own graphics for more FPS (LOD, shadows, render scale, MSAA, grass, trees), silences far unit sounds,
+/// and restores the player's values when off.
+/// </summary>
 internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 {
     private PerformanceSettings settings;

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Remembers ground height and slope per 24 metre square, so fires and burn scars do not cast a ray to the terrain every
+    /// time they need the surface.
+    /// </summary>
     internal static class TerrainProbeCache
     {
         private const float CellSize = 24f;

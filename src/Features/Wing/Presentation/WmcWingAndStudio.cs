@@ -35,6 +35,10 @@ internal static class WmcPilots
     }
 }
 
+/// <summary>
+/// The SQUADRON tab of the PILOT panel: the roster of free, flying, downed, missing or dead pilots, the chosen one's file
+/// and perks, air or paid local rescue, release, and the Pilot Studio.
+/// </summary>
 internal sealed class WmcWing
 {
     public const int SubRoster = 0, SubStudio = 1, SubInsignia = 2;
@@ -360,6 +364,10 @@ internal sealed class WmcWing
     }
 }
 
+/// <summary>
+/// The Pilot Studio: create, clone, edit and save custom pilots with callsign, biography, radio voice and portrait, import
+/// or export them, recruit them, or choose who you fly as next.
+/// </summary>
 internal sealed class WmcStudio
 {
     private sealed class Entry { public CustomPilotRecord Saved; public WingPilot Live; public string Callsign; }
@@ -969,6 +977,10 @@ internal sealed class FileFace
     public WingRank Rank; public float Xp; public bool Dim; public readonly RibbonId[] Rack = new RibbonId[Ribbons.Max]; public int RibbonCount;
 }
 
+/// <summary>
+/// Head of a pilot's personnel file in the squadron roster: portrait, callsign, status stamp, rank ladder with XP bar,
+/// kills, sorties and ribbons.
+/// </summary>
 internal sealed class WingFileTop : AvPart
 {
     public const float H = 164f;
@@ -1065,6 +1077,10 @@ internal sealed class WingFileTop : AvPart
 
 internal sealed class IdCardFace { public string Callsign = "", Name = "", RankWord = "", Radio = "", Number = "", Bio = ""; public WingRank Rank; public Sprite Portrait; }
 
+/// <summary>
+/// The squadron identity card previewed in the Pilot Studio: insignia, portrait, callsign, name, rank, radio voice,
+/// biography and a barcode made from the pilot's name.
+/// </summary>
 internal sealed class WingIdCard : AvPart
 {
     private const float PadX = 10f, PortraitSize = 90f, HeadH = 40f, FieldsX = 112f, KeyW = 62f, RowH = 16f, Pitch = 20f, InsigniaW = 28f, InsigniaH = 32f;

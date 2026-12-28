@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Buildings;
 
+/// <summary>
+/// Hooks the destruction of a map building to start its collapse, rubble and scar, and shows only the finished ruin when
+/// the game replays old destruction at mission load or join.
+/// </summary>
 [HarmonyPatch]
 internal static class BuildingDestructPatch
 {

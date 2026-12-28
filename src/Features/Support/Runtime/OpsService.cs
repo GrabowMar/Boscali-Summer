@@ -17,6 +17,10 @@ using BoscaliSummer.Features.Support.Patches;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+/// <summary>
+/// The part of the OPS service that runs missions: checks, charges and starts a call on the host, keeps sites and OP
+/// accounts, pays for kills, and applies radar jamming.
+/// </summary>
 [DefaultExecutionOrder(65)]
 internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOpsPort
 {

@@ -6,6 +6,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// The part of the weather manager that answers questions: forecast, briefing, sun and moon data, whether cloud hides a
+/// target, and how far rain shortens radar range.
+/// </summary>
 internal sealed partial class WeatherManager
 {
     internal WeatherKey LiveKey => fieldKey;

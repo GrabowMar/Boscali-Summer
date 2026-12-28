@@ -51,6 +51,10 @@ internal struct ThunderStageProfile
     public float CockpitShake;
 }
 
+/// <summary>
+/// Pure rules for how loud, muffled and high the rain, wind, sea and thunder sound in the cockpit or outside, from weather,
+/// airspeed, height and distance.
+/// </summary>
 internal static class WeatherAudioModel
 {
     private const float MaxOceanAltitudeM = 480f;
@@ -251,6 +255,10 @@ internal static class WeatherAudioModel
     }
 }
 
+/// <summary>
+/// Generates the wind loop, the ocean surf loop and the close thunder crack as raw samples from seeded noise, so these
+/// sounds need no audio files.
+/// </summary>
 internal static class WeatherAmbienceSynth
 {
     private const double Tau = Math.PI * 2.0;

@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ai.Flight.Guidance;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// What other features may ask of the player's autopilot: engaged state, heading, altitude and speed holds, flying a drawn
+/// route, and the autoland toggle.
+/// </summary>
 internal interface IAutopilotPort
 {
     bool Engaged { get; }

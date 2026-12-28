@@ -16,6 +16,8 @@
     <GameDir Condition="'$(GameDir)' == '' and Exists('$(MSBuildThisFileDirectory)../../../../../NuclearOption')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../../../NuclearOption'))</GameDir>
     <GameDir Condition="'$(GameDir)' == '' and '$(HOME)' != '' and Exists('$(HOME)/NuclearOption')">$(HOME)/NuclearOption</GameDir>
     <GameDir Condition="'$(GameDir)' == '' and Exists('/home/antigravity/NuclearOption')">/home/antigravity/NuclearOption</GameDir>
+    <!-- The two DLLs that the setup of `bs doctor` downloads, for machines without the game. -->
+    <GameDir Condition="'$(GameDir)' == '' and Exists('$(MSBuildThisFileDirectory)../../.agents/.cache/deps/BepInEx/core/BepInEx.dll')">$(MSBuildThisFileDirectory)../../.agents/.cache/deps</GameDir>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
     <ManagedDir>$(GameDir)/NuclearOption_Data/Managed</ManagedDir>
   </PropertyGroup>
@@ -94,6 +96,7 @@
     <Compile Include="../../src/Core/Ui/HudSprites.cs" Link="Ui/HudSprites.cs" />
     <Compile Include="../../src/Core/Ui/HudView.cs" Link="Ui/HudView.cs" />
     <Compile Include="../../src/Core/Ui/HudZones.cs" Link="Ui/HudZones.cs" />
+    <Compile Include="../../src/Core/Ui/HudText.cs" Link="Ui/HudText.cs" />
     <Compile Include="../../src/Core/Ui/MapControlRects.cs" Link="Ui/MapControlRects.cs" />
     <Compile Include="../../src/Core/Ui/MapOverlayHost.cs" Link="Ui/MapOverlayHost.cs" />
     <Compile Include="../../src/Core/Ui/SettingsParts.cs" Link="Ui/SettingsParts.cs" />

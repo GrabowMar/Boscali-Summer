@@ -12,6 +12,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core;
 
+/// <summary>
+/// Starts, orders, patches and unloads all modules, adds or drops them when the mission's module choice changes, and resets
+/// state before each mission load.
+/// </summary>
 internal sealed class BoscaliMod : IDisposable
 {
     private readonly struct LoadedModule

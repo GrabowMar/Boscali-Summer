@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// The player's switches for cockpit immersion and world effects in the Immersion config section: head motion, glare,
+/// visor, pilot body, cockpit audio, contrails, night lights.
+/// </summary>
 internal sealed class ImmersionSettings
 {
     public ConfigEntry<bool> Enabled { get; }

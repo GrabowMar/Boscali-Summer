@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Wires up wing settings, saved pilots, enemy ace hunts and skill unlocks, and puts pilot careers and skill picks into
+/// battle saves; the AI wingmen slice needs its services first.
+/// </summary>
 internal sealed class WingSquadAndProgressionUnit : ExtensionUnit
 {
     private static readonly Type[] Patches =

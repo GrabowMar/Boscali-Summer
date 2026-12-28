@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Declares the player's config entries for panel looks: colour theme and custom hues, reduced motion, footer clock, hover
+/// help, panel opacity and interface click volume.
+/// </summary>
 internal sealed class UiSettings
 {
     public ConfigEntry<AvThemeId> AvionicsTheme { get; }

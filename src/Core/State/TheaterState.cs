@@ -181,6 +181,10 @@ internal static class PoliticsWire
     internal static void Clear() => Posted = null;
 }
 
+/// <summary>
+/// Access to the living battlefield for other features: morale, frontline traces and territory hold, urban siege, base
+/// fortifying, air assault and high command.
+/// </summary>
 internal static class TheaterState
 {
     internal interface IHighCommandHandler

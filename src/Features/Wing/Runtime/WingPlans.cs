@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Runs the player's multi-step wing plan on the host: sends each lane's next step as an order, watches for done, blocked
+/// or bingo, and holds a lane the player orders by hand.
+/// </summary>
 internal sealed class WingPlans : IWingService
 {
     internal static bool ElementFrom(WingService w, int e, out float x0, out float z0, out float speed)

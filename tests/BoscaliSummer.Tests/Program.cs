@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BoscaliSummer.Tests.Suites;
 
 namespace BoscaliSummer.Tests;
 
 internal static class Program
 {
+    // Runs first and in this order. A new suite needs no line here: AllSuites finds every *Tests class with a static Run().
     internal static readonly (string Name, Action Run)[] Suites =
     {
         (nameof(ModuleGraphTests), ModuleGraphTests.Run),
@@ -115,6 +117,24 @@ internal static class Program
         (nameof(DlssDomainTests), DlssDomainTests.Run),
     };
 
+    /// <summary>The suites listed above, then every other *Tests class of this assembly that has a static Run(), by name.</summary>
+    internal static readonly (string Name, Action Run)[] AllSuites = FindSuites();
+
+    private static (string Name, Action Run)[] FindSuites()
+    {
+        var all = new List<(string Name, Action Run)>(Suites);
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var suite in Suites) listed.Add(suite.Name);
+        foreach (Type type in typeof(Program).Assembly.GetTypes())
+        {
+            if (!type.Name.EndsWith("Tests", StringComparison.Ordinal) || listed.Contains(type.Name)) continue;
+            MethodInfo run = type.GetMethod("Run", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            if (run != null && run.ReturnType == typeof(void)) all.Add((type.Name, (Action)run.CreateDelegate(typeof(Action))));
+        }
+        all.Sort(Suites.Length, all.Count - Suites.Length, Comparer<(string Name, Action Run)>.Create((a, b) => string.CompareOrdinal(a.Name, b.Name)));
+        return all.ToArray();
+    }
+
     internal static bool TryParseArgs(
         string[] args,
         out bool listOnly,
@@ -183,16 +203,16 @@ internal static class Program
 
     internal static List<(string Name, Action Run)> SelectSuites(IReadOnlyList<string> filters)
     {
-        var selected = new List<(string Name, Action Run)>(Suites.Length);
+        var selected = new List<(string Name, Action Run)>(AllSuites.Length);
         if (filters == null || filters.Count == 0)
         {
-            selected.AddRange(Suites);
+            selected.AddRange(AllSuites);
             return selected;
         }
 
-        for (int i = 0; i < Suites.Length; i++)
+        for (int i = 0; i < AllSuites.Length; i++)
         {
-            var entry = Suites[i];
+            var entry = AllSuites[i];
             for (int f = 0; f < filters.Count; f++)
             {
                 if (entry.Name.IndexOf(filters[f], StringComparison.OrdinalIgnoreCase) >= 0)
@@ -222,15 +242,15 @@ internal static class Program
 
         if (listOnly)
         {
-            for (int i = 0; i < Suites.Length; i++)
-                Console.WriteLine($"{i + 1,2}. {Suites[i].Name}");
+            for (int i = 0; i < AllSuites.Length; i++)
+                Console.WriteLine($"{i + 1,2}. {AllSuites[i].Name}");
             return 0;
         }
 
         var selected = SelectSuites(filters);
         if (selected.Count == 0)
         {
-            Console.Error.WriteLine($"error: no suites matched filter ({string.Join(", ", filters)}); pass --list to view {Suites.Length} suites.");
+            Console.Error.WriteLine($"error: no suites matched filter ({string.Join(", ", filters)}); pass --list to view {AllSuites.Length} suites.");
             return 1;
         }
 

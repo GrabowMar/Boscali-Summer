@@ -60,6 +60,10 @@ internal sealed class WarSideCategoryState
     }
 }
 
+/// <summary>
+/// Rules for factory production points: sorts units into fighters, heavy air, armour or SAM, shares points between them,
+/// applies presets and works out industrial efficiency.
+/// </summary>
 internal static class WarCategoryProduction
 {
     public const int CategoryCount = 6;

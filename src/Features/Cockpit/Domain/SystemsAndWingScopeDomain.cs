@@ -92,6 +92,10 @@ internal static class SystemsMath
     }
 }
 
+/// <summary>
+/// Drawing rules for the wing scope page: plots wingmen round you, joins them into a formation skeleton, and words and
+/// colours their state (FORM, ENGAGE, WINCH, RTB).
+/// </summary>
 internal static class WingBoardMath
 {
     public const float PlotX = 68f, PlotY = 90f, PlotR = 54f, RimM = 700f;

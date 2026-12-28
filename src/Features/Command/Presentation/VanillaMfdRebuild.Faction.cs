@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Faction page: Economy with donations, Politics with morale and focus
+/// choices, and War effort with losses, airbases and players.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     // FAC MFD: ECONOMY (macro sparklines, nerd ledger, pinned donate bar), POLITICS (morale, every modifier in force with the live event, focus lanes),

@@ -45,6 +45,10 @@ internal sealed class BaitClientModes
     }
 }
 
+/// <summary>
+/// Numbers and pure rules of the ADM-160X Bait decoy: false radar signature and its battery, chance to draw a radar missile
+/// away, chaff corridor, parachute decoys and flight speeds.
+/// </summary>
 internal static class BaitRules
 {
     public const string Name = "ADM-160X Bait";
@@ -217,6 +221,10 @@ internal static class BaitRules
     }
 }
 
+/// <summary>
+/// One faction's list, kept by the host, of enemy radars and shooters given away by locking or firing at a Bait decoy, or
+/// by crossing bearings from two decoys, and how long each stays exposed.
+/// </summary>
 internal sealed class BaitExposureLedger
 {
     private struct Observation

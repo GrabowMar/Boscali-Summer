@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Loads the built-in scenario scripts and the player's own .scenario files, reloads them when a file changes, and keeps
+/// the campaign progress file.
+/// </summary>
 internal sealed class ScenarioLibrary
 {
     private const string ResourcePrefix = "BoscaliSummer.Scenario.", Extension = ".scenario", ProgressFile = "progress.txt";

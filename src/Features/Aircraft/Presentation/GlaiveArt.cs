@@ -10,6 +10,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Reads the packed meshes of the Glaive swarm dispenser and its small drones, and builds one model of each, with detail
+/// levels and the dispenser's wings folded for carriage.
+/// </summary>
 internal static class GlaiveArt
 {
     private const string Asset = "BoscaliSummer.Vanguard.glaive2d";

@@ -98,6 +98,10 @@ internal struct ChatterAired
     public bool Scripted;
 }
 
+/// <summary>
+/// Ring of the most recently aired radio lines with speaker, text and time, oldest first, read to see how long the radio
+/// has been quiet; a full ring overwrites its oldest line.
+/// </summary>
 internal sealed class ChatterLog
 {
     public const int Capacity = 128;

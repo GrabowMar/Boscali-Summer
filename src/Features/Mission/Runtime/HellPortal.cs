@@ -8,6 +8,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The visible hellgate on the ground: swirling disc fitted to the terrain, stone crown, ash and embers, a shockwave, and
+/// growth with each wave.
+/// </summary>
 internal sealed class HellPortal
 {
     private const int GridSide = 25;

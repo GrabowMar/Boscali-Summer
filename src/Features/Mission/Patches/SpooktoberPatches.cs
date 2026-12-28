@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Patches;
 
+/// <summary>
+/// The list of game patches for the seasonal bosses: Fallen Ace damage, targets and missiles that veer off it, kaiju
+/// network prefabs, Hell's map icon colours, Santa's sleigh and North Pole night.
+/// </summary>
 internal static class SpooktoberPatches
 {
     internal static readonly Type[] All =

@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Support.Domain;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+/// <summary>
+/// Carries out JAM RADAR, AD NET DOWN and BLACKOUT on the host, answers which SAM and AAA may not fire and which units may
+/// not share tracks, and warns a jammed player on the HUD.
+/// </summary>
 internal sealed class CyberOpsHandler : IOpsFamilyHandler
 {
     private struct ActiveZoneOp

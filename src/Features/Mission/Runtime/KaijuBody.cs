@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The kaiju as seen and hit, on host and clients: animation, footfalls, head aim, laser beam, sounds, hull colliders and
+/// the weak spots pinned to its bones.
+/// </summary>
 [DefaultExecutionOrder(200)]
 internal sealed class KaijuBody : MonoBehaviour
 {

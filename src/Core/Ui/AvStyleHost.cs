@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Holds the chosen colour theme of the cockpit pages, custom hues and override files from the config folder included, and
+/// resolves style classes to colours.
+/// </summary>
 public static class AvStyleHost
 {
     private const int MaxWarnKeys = 128;

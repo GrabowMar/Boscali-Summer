@@ -20,6 +20,10 @@ internal static class AutopilotLandInputPatch
     }
 }
 
+/// <summary>
+/// Lets autopilot holds act right after the player's stick and throttle are read, and stops the throttle lever overwriting
+/// autoland's throttle and brake each frame.
+/// </summary>
 [HarmonyPatch(typeof(PilotPlayerState))]
 internal static class PlayerAutopilotPatches
 {

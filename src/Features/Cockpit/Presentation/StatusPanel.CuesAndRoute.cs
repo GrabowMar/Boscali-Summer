@@ -9,6 +9,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board that draws the message column under the log and radio chatter: the current notice, wrapped or
+/// paged, then short game cues, while hiding the game's own cue texts.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private const int CueQuads = 120;
@@ -236,6 +240,10 @@ internal sealed partial class StatusPanel
     }
 }
 
+/// <summary>
+/// The part of the HUD board that draws the route card for whichever is active: landing approach cross, tanker docking
+/// dial, cargo drop or mission objective with distance and bearing.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private const int RouteQuads = 480;

@@ -63,6 +63,10 @@ internal struct ChatterStepDef
     public ChatterSegment[] Segments;
 }
 
+/// <summary>
+/// Reads chatter pack text files into radio events, their spoken lines and subtitles, word lists and pilot-to-pilot
+/// exchanges, and collects an error for each bad row.
+/// </summary>
 internal sealed class ChatterLibrary
 {
     public readonly Dictionary<string, ChatterEventDef> Events = new Dictionary<string, ChatterEventDef>(StringComparer.Ordinal);

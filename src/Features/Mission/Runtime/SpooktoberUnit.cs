@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Presentation;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Binds the Spooktober and Kaiju settings and, when Spooktober is on, installs the boss directors, the kaiju messages and
+/// the SPOOKTOBER tab of the MISC screen.
+/// </summary>
 internal sealed class SpooktoberUnit : ExtensionUnit
 {
     private ConfigEntry<bool> spooktoberEnabledEntry;

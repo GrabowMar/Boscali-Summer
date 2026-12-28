@@ -23,6 +23,10 @@ internal sealed class AegisService : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// An AEGIS interceptor pod listed among the aircraft's countermeasures: opens the cell doors, launches one dart at a
+/// missile, counts ammo for the HUD and refills at rearm.
+/// </summary>
 internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapacity
 {
     private readonly List<MountedMissile> cells = new List<MountedMissile>();
@@ -161,6 +165,10 @@ internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapac
     }
 }
 
+/// <summary>
+/// Picks which missile an AEGIS pod shoots at and from which pod and cell when the countermeasure key is held; decided on
+/// the host, with client pods only copying the launch.
+/// </summary>
 internal static class AegisTrigger
 {
     private sealed class DeployState
@@ -321,6 +329,10 @@ internal static class AegisTrigger
     }
 }
 
+/// <summary>
+/// The part of the Vanguard missile brain that flies an AEGIS interceptor on the host: tipping it over after launch,
+/// leading the target and killing a missile or hitting an aircraft on contact.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private bool snap;
@@ -436,6 +448,10 @@ internal struct LanceLook
     public bool Charging, Fault;
 }
 
+/// <summary>
+/// State of one LANCE railgun pod: charge, rail heat, recharge and last shot, on the machine flying the aircraft, or
+/// estimated from received shots for everyone else.
+/// </summary>
 internal sealed class LancePod
 {
     public readonly Gun Gun;
@@ -523,6 +539,10 @@ internal sealed class LancePod
     }
 }
 
+/// <summary>
+/// Runs the LANCE railgun for the machine flying the aircraft: hold fire to charge, release to shoot, then recoil, rail
+/// heat, recharge, faults and the HUD lines.
+/// </summary>
 internal sealed class LanceService : MonoBehaviour, ISceneService
 {
     private const string Owner = "vanguard.lance";
@@ -953,6 +973,10 @@ internal sealed class LanceService : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// The host's side of the LANCE railgun: accepts or refuses a client's shot, matches hits to charge power, and drives the
+/// slug through several units in line with falling damage.
+/// </summary>
 internal static class LanceServer
 {
     private sealed class Shooter
@@ -1124,6 +1148,10 @@ internal static class LanceServer
     }
 }
 
+/// <summary>
+/// Takes thrust from an aircraft's engines while its LANCE railgun charges or recharges, so the jet loses power; restores
+/// the engines' own loss values afterwards.
+/// </summary>
 [DefaultExecutionOrder(1000)]
 internal sealed class LanceEngineDraw : MonoBehaviour, ISceneService
 {

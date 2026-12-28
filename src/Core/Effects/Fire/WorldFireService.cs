@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// The host's fire simulation: impacts and exploding vehicles ignite forests and buildings, forest fires spread with wind
+/// and slope, and unoccupied buildings collapse once burnt out.
+/// </summary>
 internal sealed class WorldFireService : MonoBehaviour, ISceneService
 {
     private struct ImpactEvent

@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The part of the war spine where the host builds units in factories, pays income, deploys battle groups, sends
+/// replacement vehicles to the front and takes stray vehicles into groups.
+/// </summary>
 internal sealed partial class WarSpineService
 {
     private const int FactoryKeyLimit = 128;

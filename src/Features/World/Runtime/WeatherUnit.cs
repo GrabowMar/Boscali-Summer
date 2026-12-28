@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Switches the weather on: wires its manager, network message, ocean, ENV page and console key, and offers the local
+/// weather and canopy glass to other extensions.
+/// </summary>
 internal sealed class WeatherUnit : ExtensionUnit
 {
     public override string UnitId => "weather";

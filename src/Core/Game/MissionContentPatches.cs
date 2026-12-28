@@ -6,6 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Harmony patches that keep aircraft, vehicles and weapons of a system switched off for this mission out of selection and
+    /// off hardpoints, and skip broken weapon mounts.
+    /// </summary>
     internal static class MissionContentPatches
     {
         internal static readonly Type[] PatchTypes =

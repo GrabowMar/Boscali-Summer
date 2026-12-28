@@ -85,6 +85,7 @@ internal static class ChaffActive3dPatch
     }
 }
 
+/// <summary>Skips the game's cinematic TV camera when cycling views if the pilot turned it off: a switch from orbit view goes to the cockpit instead.</summary>
 [HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.SwitchState))]
 internal static class CinematicViewPatch
 {

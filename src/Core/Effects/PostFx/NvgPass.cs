@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.PostFx;
 
+/// <summary>
+/// Render pass that recolours the world camera's image for white phosphor night vision, paints the heat glow and measures
+/// scene brightness for the automatic gain.
+/// </summary>
 internal sealed class NvgPass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     internal struct HotRenderer { public Renderer Renderer; public int Submeshes; public float Heat, Size; }

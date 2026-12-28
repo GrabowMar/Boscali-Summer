@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Theater.Patches;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Installs the combat tweaks and lists their Harmony patches; link, fog, track expiry and missile faults stand down when
+/// the external combat overhaul mod is loaded.
+/// </summary>
 internal sealed class CombatAdjustUnit : ExtensionUnit
 {
     private const string ExternalCombatGuid = "com.cnoevil.nuclearoption.overhaul";

@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// Applies, saves, renames and deletes target filter presets on the game's target list, tells which one is active, and
+/// keeps custom ones and the quick slots in the config file.
+/// </summary>
 internal static class TargetPresetRuntime
 {
     public static readonly int BuiltInCount = MfdTargetPresets.Names.Length;

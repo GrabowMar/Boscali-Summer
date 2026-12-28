@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// The part of the interaction menu that builds its rows from a fresh reading of the game, skips a section that fails, and
+/// clears cached aircraft parts.
+/// </summary>
 internal static partial class MenuGame
 {
     private static readonly HashSet<string> Warned = new HashSet<string>();

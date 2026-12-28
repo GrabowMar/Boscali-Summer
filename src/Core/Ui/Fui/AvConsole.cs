@@ -23,6 +23,10 @@ public static class AvConsoleLook
     }
 }
 
+/// <summary>
+/// The frame of a cockpit panel (MFD page): header, tabs, status chips, scrolling pages and footer; also opens another
+/// panel by its key and keeps unseen tabs from costing frame time.
+/// </summary>
 public sealed class AvConsole
 {
     internal const float HeaderH = 46f;
