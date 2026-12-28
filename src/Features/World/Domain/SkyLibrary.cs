@@ -392,7 +392,7 @@ internal static class WeatherStories
         PostFrontal = { 21, 10, 14, 8 }, Fair = { 8, 9, 11, 12 }, Mediocris = { 15 }, Congestus = { 16 }, Showers = { 41, 17 },
         Cluster = { 42, 44, 47, 28 }, Decay = { 46, 20, 25 }, OccBody = { 43, 40, 35 }, OccShowers = { 41, 17 }, OccFair = { 14, 8 },
         Blue = { 1 }, Mackerel = { 5 }, Cumulus = { 8 },
-        MonsoonBreak = { 28, 34, 41 }, MonsoonSquall = { 37 }, MonsoonRain = { 43, 35 };
+        MonsoonBreak = { 28, 34, 41 }, MonsoonSquall = { 45 }, MonsoonRain = { 43, 35 };
 
     private static readonly StoryDef[] Stories =
     {

@@ -112,8 +112,13 @@ internal static class CloudHeights
         Vigours = { 1f, 1.25f, 1.1f, 0.65f };
 
     /// <summary>Metres to the condensation level: lowest before dawn, highest in mid-afternoon, drier or damper by the seed.</summary>
-    public static float Level(byte climate, uint seed, float hour) => Levels[WeatherClimate.Clean(climate)] *
-        (1f + 0.25f * (float)Math.Sin((hour - 9f) / 24f * 2f * Math.PI)) * WeatherMath.HashRange(seed, 0xC1D, 0, 0, 0.80f, 1.25f);
+    public static float Level(byte climate, uint seed, float hour)
+    {
+        // The level is part of the storm's number (WeatherKey.TapeId): on a map drawn under one storm the start hour must not change it.
+        if (WeatherClimate.Local?.seed > 0) hour = 12f;
+        return Levels[WeatherClimate.Clean(climate)] * (1f + 0.25f * (float)Math.Sin((hour - 9f) / 24f * 2f * Math.PI)) *
+            WeatherMath.HashRange(seed, 0xC1D, 0, 0, 0.80f, 1.25f);
+    }
 
     public static float Tropopause(byte climate) => Tropopauses[WeatherClimate.Clean(climate)];
 
