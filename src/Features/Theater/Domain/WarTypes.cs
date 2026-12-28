@@ -367,6 +367,10 @@ internal struct WarBattleFlare
     public byte Side;
 }
 
+/// <summary>
+/// Legacy ground formation with template, front, mission and vehicle list that the running war no longer creates; brigade
+/// deploy and command orders are passed on to battle groups instead.
+/// </summary>
 internal sealed class Brigade
 {
     public int Id { get; }
@@ -450,6 +454,10 @@ internal sealed class Brigade
     }
 }
 
+/// <summary>
+/// A company-sized group of ground vehicles on the war map: its members, front, mission, stance, readiness, destination and
+/// which sides have spotted it.
+/// </summary>
 internal sealed class BattleGroup
 {
     public int Id { get; }
@@ -585,6 +593,10 @@ internal sealed class BattleGroup
     }
 }
 
+/// <summary>
+/// A named commander on the war map: rank, trait, the front, factory, city or HQ he is attached to, his journey there, and
+/// whether the enemy has spotted him or he is dead.
+/// </summary>
 internal sealed class WarGeneral
 {
     public int Id { get; }

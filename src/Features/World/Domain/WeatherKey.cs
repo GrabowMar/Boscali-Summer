@@ -67,6 +67,10 @@ internal static class WeatherSeed
         float.IsNaN(value) || float.IsInfinity(value) ? 0 : (int)Math.Round(value * scale, MidpointRounding.AwayFromZero);
 }
 
+/// <summary>
+/// The small immutable recipe (seed, story, pinned sky, heading, clock, anchor, climate) from which host and clients each
+/// compute the same weather; the host sends it to everyone.
+/// </summary>
 internal sealed class WeatherKey : IEquatable<WeatherKey>
 {
     public const byte None = 255;

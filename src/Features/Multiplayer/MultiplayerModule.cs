@@ -2,6 +2,10 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer;
 
+/// <summary>
+/// Registers the Multiplayer extension with its three switchable parts: host and client session sync, team comms on the
+/// map, and links to other installed mods.
+/// </summary>
 internal sealed class MultiplayerModule : BoscaliExtension
 {
     public override string Id => "multiplayer";

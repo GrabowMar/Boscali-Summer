@@ -8,6 +8,10 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal enum ArtKind : byte { None, Mask, Additive }
 
+/// <summary>
+/// Turns the game's weapon and countermeasure icons into tintable mask pictures for the HUD stores bar, baking one at a
+/// time, with the game's own sprite as fallback.
+/// </summary>
 internal static class StoreIcons
 {
     private struct Entry

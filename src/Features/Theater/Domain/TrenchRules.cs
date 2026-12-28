@@ -56,6 +56,10 @@ internal enum TrenchRefusal
     TooClose
 }
 
+/// <summary>
+/// Pure maths for digging trenches: spacing, depth of the support and redoubt lines, ground, road and foliage costs, route
+/// planning, growth, crew size and when a line is abandoned.
+/// </summary>
 internal static class TrenchTraceMath
 {
     public const float CurveSpacing = 10f;

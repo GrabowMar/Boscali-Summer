@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Ui.Pure;
 
+/// <summary>
+/// The names of all icons the mod's panels, buttons and tabs can show, such as Bomb, Antenna or Volume; each stands for one
+/// symbol of the icon font.
+/// </summary>
 public enum AvIcon
 {
     None = 0,
@@ -126,6 +130,10 @@ public enum AvIcon
     X,
 }
 
+/// <summary>
+/// Maps each icon name to its character in the mod's icon font by position, so the list must stay in the same order as the
+/// icon names; pure logic.
+/// </summary>
 public static class AvIconTable
 {
     private static readonly char[] Chars =

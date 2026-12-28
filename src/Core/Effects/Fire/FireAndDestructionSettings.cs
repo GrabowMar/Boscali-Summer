@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
+/// <summary>
+/// The host's Fires settings (ignition, intensity, maximum fire sites, burnt-out buildings collapse) and the ignition
+/// chances, burn time and spread interval derived from them.
+/// </summary>
 internal sealed class FireAndDestructionSettings
 {
     public const int MaximumFireSites = 32;

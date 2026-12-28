@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a labelled value with minus and plus buttons, such as altitude, skill or count; it reads the text back from a
+/// callback after every click.
+/// </summary>
 public sealed class AvStepper : AvPart
 {
     private readonly TMP_Text label, value;

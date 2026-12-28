@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Installs the hangar's own aircraft screen with its pages (weapons, livery, tuning, setups, airfield), saved setups,
+/// tuning parts at spawn and the AoA paddle override key.
+/// </summary>
 internal sealed class HangarAndTuningUnit : ExtensionUnit
 {
     public override string UnitId => "hangar-and-tuning";

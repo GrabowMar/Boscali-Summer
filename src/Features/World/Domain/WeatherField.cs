@@ -40,6 +40,10 @@ internal struct WeatherPoint
     public float WindSpeed => (float)Math.Sqrt(WindX * WindX + WindZ * WindZ);
 }
 
+/// <summary>
+/// Answers what the weather is at any map position for one weather key and time: rain, cloud base and cover, wind, gusts,
+/// turbulence, lightning, hail, visibility and temperature.
+/// </summary>
 internal sealed class WeatherField
 {
     public const float MaxRainRate = 150f;

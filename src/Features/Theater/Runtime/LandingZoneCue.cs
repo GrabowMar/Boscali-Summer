@@ -11,6 +11,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Shows the local pilot the LZ marker with range on the HUD, marker smoke on the ground, DROP NOW or OUT OF GLIDE calls,
+/// and friendly paratroopers in the air on HUD and map.
+/// </summary>
 [DefaultExecutionOrder(1001)]
 internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
 {

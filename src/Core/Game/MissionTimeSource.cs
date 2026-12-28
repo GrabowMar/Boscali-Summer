@@ -30,6 +30,10 @@ internal static class MissionClockGate
     public static bool Converged(float held, float raw) => held + 0.001f >= raw;
 }
 
+/// <summary>
+/// Mission time in seconds, read once per frame, that keeps the last good value while a multiplayer client's clock is not
+/// yet synchronised or cannot be read.
+/// </summary>
 internal static class MissionTimeSource
 {
     private static readonly MissionClock Clock = new MissionClock();

@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Map page's first tab: 3D relief and camera buttons, range mark and
+/// landing zone tools, layers, opacity, symbol size and legend.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed partial class MapPresenter : Presenter

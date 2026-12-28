@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Cockpit.Patches;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Starts the client's FPS savings: the slow-frame monitor, the graphics and sound caps, and the hiding of far units, with
+/// the turret, tracer and audio patches.
+/// </summary>
 internal sealed class CockpitPerformanceUnit : ExtensionUnit
 {
     public override string UnitId => "performance";

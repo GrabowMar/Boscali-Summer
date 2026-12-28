@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
+/// <summary>
+/// Keeps liveries from failing on renderers with a missing material: removes them from the paint and skin lists before the
+/// game colours an aircraft, and logs how many.
+/// </summary>
 [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.UpdateColorables))]
 internal static class LiveryRendererPatch
 {

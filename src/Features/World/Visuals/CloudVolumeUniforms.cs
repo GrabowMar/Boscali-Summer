@@ -71,6 +71,10 @@ internal struct CloudFrame
     public float DeltaTime;
 }
 
+/// <summary>
+/// Hands the cloud shader its inputs each frame: weather, storms, fog bank, light, lightning flash, step counts and the
+/// camera's place and view rays.
+/// </summary>
 internal sealed class CloudVolumeUniforms
 {
     private BakedTape boundsTape;

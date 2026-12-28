@@ -6,6 +6,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Paints the top-down weather maps the cloud shader reads (cover, cloud base and top, rain, snow), a fine one near the
+/// centre and a coarse one far out, off the main thread.
+/// </summary>
 internal sealed class CloudMaps
 {
     internal const int NearSize = 256;
@@ -124,6 +128,10 @@ internal sealed class CloudMaps
     }
 }
 
+/// <summary>
+/// Keeps cloud shape and cloud light in 3D textures around the camera and redraws a few slices a frame as it moves, so
+/// drawing clouds costs less GPU time.
+/// </summary>
 internal sealed class CloudCache : IDisposable
 {
     private const int Volumes = 4, Across = 256, BillowSize = 128;

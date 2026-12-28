@@ -9,6 +9,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Drives the KR-37's vertical flight and wing folding: swivelling nozzles, lift fans, puffer jets, hover balance, the
+/// afterburner lockout in hover, and the thrust effects.
+/// </summary>
 internal sealed class Kr37Propulsion : MonoBehaviour
 {
     private const float FoldRatePerSec = 0.55f;

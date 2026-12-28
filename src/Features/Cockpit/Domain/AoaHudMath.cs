@@ -11,6 +11,10 @@ internal enum AoaHudTone : byte
     Alert = 2,
 }
 
+/// <summary>
+/// Pure maths for the angle of attack (AoA) arc on the HUD: limiter and override zones, warning colour, readout text,
+/// anchor position and the tether from nose to velocity vector.
+/// </summary>
 internal static class AoaHudMath
 {
     // Lower-left combiner glass continuation below native AoADisplay and ArcsHud,

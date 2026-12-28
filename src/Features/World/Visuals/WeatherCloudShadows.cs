@@ -7,6 +7,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Casts the shadows of the mod's clouds on the ground: bakes them on a worker thread into a light cookie for the sun or
+/// moon and fades from old to new.
+/// </summary>
 internal sealed class WeatherCloudShadows
 {
     private const int Size = 256;

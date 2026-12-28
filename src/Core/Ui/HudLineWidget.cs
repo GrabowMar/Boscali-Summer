@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Lifecycle;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Base for a component that shows one status line on the HUD, like the radio or city battle line: refreshes it a few times
+/// a second and gives it back when not wanted.
+/// </summary>
 internal abstract class HudLineWidget : MonoBehaviour, ISceneService
 {
     private HudLineHandle line;

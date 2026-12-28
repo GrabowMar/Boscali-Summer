@@ -8,6 +8,10 @@ internal enum ControlState : byte
     Contested = 3,
 }
 
+/// <summary>
+/// Rules for who holds one map cell: when it counts as friendly, hostile, neutral or contested, how fast it is captured or
+/// recovers, and when to evaluate again; pure maths.
+/// </summary>
 internal static class ControlFieldCore
 {
     internal const float PresenceThreshold = 0.05f;

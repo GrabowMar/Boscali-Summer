@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Cuts a ground vehicle's own top-down map icon from the mod's icon sheet by prefab name; returns nothing for unknown
+/// vehicles, and the caller falls back to a class symbol.
+/// </summary>
 internal static class MapVehicleIcons
 {
     private const string Resource = "BoscaliSummer.Command.vehicle-map-icons.png";

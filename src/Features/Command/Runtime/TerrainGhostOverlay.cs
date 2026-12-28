@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// Draws the Terrain Ghost in flight: a see-through grid of ground and coastlines around the player's aircraft, in the
+/// warning colour where terrain is near or above its altitude.
+/// </summary>
 [DefaultExecutionOrder(100)]
 internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
 {

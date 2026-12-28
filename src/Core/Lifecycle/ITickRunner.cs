@@ -26,6 +26,7 @@ internal enum NetRole : byte
     Client = 2,
 }
 
+/// <summary>Contract for a plain C# service whose Tick the core loop calls every Update frame, without a MonoBehaviour of its own.</summary>
 internal interface ITickRunner
 {
     void Tick(float dt);

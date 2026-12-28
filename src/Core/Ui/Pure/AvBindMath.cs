@@ -27,6 +27,10 @@ public struct DirtyKey
     }
 }
 
+/// <summary>
+/// Pure maths that lets displays skip needless redraws: rounds readings to steps, hashes text, and writes integers,
+/// decimals and clock times into a buffer without garbage.
+/// </summary>
 public static class AvBindMath
 {
     public const int InvalidQuantized = int.MinValue;

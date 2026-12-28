@@ -627,6 +627,10 @@ internal static class MfdRail
     internal static Color Role(string role, Color fallback) => AvStyleHost.FuiColor(role, fallback);
 }
 
+/// <summary>
+/// One page button on the map's left navigation rail: icon, name, count badge, tooltip and hover colours; a click presses
+/// the hidden stock bezel button behind it.
+/// </summary>
 internal sealed class MfdRailKey
 {
     private const float IconSize = 20f;

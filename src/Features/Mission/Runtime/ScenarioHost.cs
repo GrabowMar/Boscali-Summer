@@ -15,6 +15,10 @@ using BoscaliSummer.Features.Mission.Presentation;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Plays a scripted story mission in the running game: feeds the script take-offs, landings and objectives, and performs
+/// its radio lines, music, videos, choices and near misses.
+/// </summary>
 internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStage, IScenarioWorld
 {
     private const float StartDelaySeconds = 1.5f, SettleSeconds = 2f;

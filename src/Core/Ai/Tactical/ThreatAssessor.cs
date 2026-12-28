@@ -122,6 +122,10 @@ internal struct DefenceCommand
     public float ImpactSeconds;
 }
 
+/// <summary>
+/// One wingman's reaction to an incoming missile over time: reaction delay, dodge or press on with the attack, flares,
+/// chaff or jamming, and return to formation once it is clear.
+/// </summary>
 internal sealed class MissileDefence
 {
     public static float MinReaction = 1f, MaxReaction = 4f, ClearSeconds = 1f;

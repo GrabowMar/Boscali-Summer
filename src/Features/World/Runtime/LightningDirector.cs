@@ -8,6 +8,10 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Shows storm lightning on each player's own screen: works out strikes from the shared weather and mission time, draws
+/// bolts, lights the clouds and queues delayed thunder.
+/// </summary>
 internal sealed class LightningDirector : IClientEffect
 {
     private struct ActiveStrike { internal LightningEvent Event; internal bool Valid; }

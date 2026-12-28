@@ -10,6 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Hands out the KY-44 Groza's models, meshes and materials from its asset bundle, wreck included, and moves them to
+/// shaders the game has; missing models raise an error.
+/// </summary>
 internal static class MegaplaneArt
 {
     internal static Transform Build(Transform parent) => Instance(parent, "BS_Megaplane");
@@ -236,6 +240,10 @@ internal sealed class MegaplaneLivery : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Closes the holes left when the KY-44 Groza breaks up: as a wing, boom or fuselage section tears off, it fits torn-end
+/// pieces to the open fuselage and wing ends.
+/// </summary>
 internal sealed class MegaplaneAirframeSeams : MonoBehaviour
 {
     private sealed class Joint
@@ -315,6 +323,10 @@ internal sealed class MegaplaneAirframeSeams : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Merges matching flight deck meshes of the KY-44 Groza into fewer draw calls while its template is built, and leaves them
+/// alone if anything about them differs.
+/// </summary>
 internal static class MegaplaneDeckMesh
 {
     internal static void Batch(Dictionary<string, Transform> nodes, List<Renderer> near)
@@ -524,6 +536,10 @@ internal static class MegaplaneCrewSeats
     }
 }
 
+/// <summary>
+/// Dresses the KY-44 Groza's gun turrets in their own mount and barrel art, sized to the donor gun's moving parts so that
+/// traverse and recoil still move them.
+/// </summary>
 internal static class MegaplaneBatteryArt
 {
     internal static void Fit(Aircraft aircraft, GameObject battery, bool flank, Transform socket = null)

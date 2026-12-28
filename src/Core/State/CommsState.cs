@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// Access to team communication for other features: the plot screen, quick calls and world pings, and whether comms input
+/// blocks box selection on the map.
+/// </summary>
 internal static class CommsState
 {
     internal static readonly StateSlot<ICommsPlotScreenPort> PlotScreenSlot = new StateSlot<ICommsPlotScreenPort>("Comms.PlotScreen");

@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Computes a new trench's course along a stretch of front, and later its support line, redoubt and saps, avoiding bad
+/// ground, roads and airfields, in small slices over many frames.
+/// </summary>
 internal static class TrenchPlanner
 {
     public const float MaximumLineLength = 2400f;

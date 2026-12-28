@@ -412,6 +412,10 @@ internal static class ExplosionMufflePatch
     }
 }
 
+/// <summary>
+/// Keeps parked AI aircraft dark and empty: hides crew and turns navigation lights off when the game's parked state begins,
+/// and restores both when it ends.
+/// </summary>
 internal static class ParkedAircraft
 {
     private static readonly ConditionalWeakTable<PilotParkedState, Aircraft> Owners = new ConditionalWeakTable<PilotParkedState, Aircraft>();

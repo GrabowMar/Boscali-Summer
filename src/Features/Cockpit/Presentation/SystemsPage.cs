@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws the INFO block (clock, autopilot mode, wind, cloud, rain, turbulence) and calls aircraft trouble: tank fire,
+/// flameout, fuel leak, bingo, joker, winchester, empty countermeasures.
+/// </summary>
 internal sealed class SystemsPage : ScopePageBase
 {
     private const float FlashSeconds = 2f;

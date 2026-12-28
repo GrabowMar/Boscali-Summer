@@ -152,6 +152,10 @@ internal sealed class GlaiveContacts
     }
 }
 
+/// <summary>
+/// A single Glaive mini-drone in flight on the host: fans out from its canister, turns tightly onto a ground target or
+/// ship, and circles the mark when nothing is left to hit.
+/// </summary>
 internal sealed class GlaiveMini : MissileSeeker
 {
     private GlaiveContacts contacts;

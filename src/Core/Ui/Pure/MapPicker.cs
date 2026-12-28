@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Ui.Pure;
 
+/// <summary>
+/// Lock that lets only one tool at a time wait for a click on the map, such as a support strike, wing order or map mark,
+/// and holds its prompt text; others are refused while it is busy.
+/// </summary>
 public static class MapPicker
 {
     public const int GestureLeft = 0;

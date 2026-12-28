@@ -4,6 +4,7 @@ using BoscaliSummer.Core.Ai.Chatter;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>Radial menu access to the music deck, radio receiver and military chatter switch, and holder of the slot behind which ChatterBus speaks.</summary>
 internal static class RadioState
 {
     internal static readonly StateSlot<ChatterBus.IHost> RadioSlot = new StateSlot<ChatterBus.IHost>("Radio.Chatter");

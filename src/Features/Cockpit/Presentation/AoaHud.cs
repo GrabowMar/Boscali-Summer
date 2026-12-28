@@ -10,6 +10,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws the angle of attack (AoA) gauge beside the HUD centre with limiter, AOA OVRD and energy bleed, and the dashed
+/// tether from nose to flight path, for aircraft with an AoA limiter.
+/// </summary>
 internal sealed class AoaHud
 {
     private const int GaugeQuads = 320;

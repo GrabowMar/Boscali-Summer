@@ -12,6 +12,10 @@ using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Draws the ground of the mod's maps on the GPU for each camera, brings back the coarse mesh if that fails, and clears the
+/// water for a camera below the surface.
+/// </summary>
 internal sealed class MapTerrain : MonoBehaviour
 {
     private const string BundleFile = "terrain-gpu.bundle";

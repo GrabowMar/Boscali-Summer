@@ -11,6 +11,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the right-click menu card of the big map, with facts above, action rows below and a line to the clicked point, and
+/// adds the STR commander's actions; what it shows is decided elsewhere.
+/// </summary>
 internal static class MapContextCard
 {
     private const float Width = 276f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;

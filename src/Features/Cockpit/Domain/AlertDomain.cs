@@ -28,6 +28,10 @@ internal struct AlertInputs
         (EnginesOut > 0 ? 1 << (int)AlertKind.EngineOut : 0) | (Locked ? 1 << (int)AlertKind.Locked : 0) | (Bingo ? 1 << (int)AlertKind.Bingo : 0);
 }
 
+/// <summary>
+/// Decides which cockpit warning gets the top centre banner (PULL UP, MISSILE, FIRE, ENGINE OUT) and when LOCKED or BINGO
+/// FUEL shrinks to a chip, with hold and re-arm times.
+/// </summary>
 internal sealed class AlertBoard
 {
     public const int Count = 6;
@@ -94,6 +98,10 @@ internal sealed class AlertBoard
     }
 }
 
+/// <summary>
+/// Words of the warning banner: the alert name, its detail line, the countdown bar, the flashing, and the FLARE, CHAFF or
+/// BEAM call for an inbound missile.
+/// </summary>
 internal static class AlertText
 {
     private static readonly string[] Words = { "PULL UP", "MISSILE", "FIRE", "ENGINE OUT", "LOCKED", "BINGO FUEL" };
@@ -158,6 +166,10 @@ internal static class AlertText
     }
 }
 
+/// <summary>
+/// Geometry of the ring of off-screen threat arrows round the view centre: whether a missile needs an arrow, its angle, its
+/// size by time to impact, and label stacking.
+/// </summary>
 internal static class ThreatRing
 {
     public const float WidthShare = 0.27f, HeightShare = 0.30f;
@@ -307,6 +319,10 @@ internal struct HudMessage
     public float Bar;
 }
 
+/// <summary>
+/// Holds the live status lines and notices that the cockpit and other extensions post to the HUD, drops lines nobody
+/// refreshes, and rotates them when no notice is waiting.
+/// </summary>
 internal sealed class HudFeedStore
 {
     public const int Capacity = 16;

@@ -66,6 +66,10 @@ internal struct SectorFrontSegment
     public float Pressure;
 }
 
+/// <summary>
+/// Pure maths that traces the front line through the territory grid: finds where hold strength changes sign and returns
+/// line segments with the direction of the enemy and the fighting pressure.
+/// </summary>
 internal static class SectorContour
 {
     public static int Extract(

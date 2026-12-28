@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Shared steps for bosses, ARES and scenarios: spawn an AI aircraft without a hangar, wake its pilot, pick a loadout or
+/// weapon, share a radar track, despawn a unit.
+/// </summary>
 internal static class MissionUnitOps
 {
     private static readonly HashSet<ulong> knownSceneIds = new HashSet<ulong>();

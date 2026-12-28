@@ -42,6 +42,10 @@ internal sealed class SkyDef
     public int Number => Index + 1;
 }
 
+/// <summary>
+/// Fluent recipe for one named sky: low, middle and high cloud, rain, storm cells and set pieces, built into the template
+/// that the sky list holds.
+/// </summary>
 internal sealed class SkyBuilder
 {
     private readonly string name;
@@ -127,6 +131,10 @@ internal sealed class SkyBuilder
     };
 }
 
+/// <summary>
+/// The numbered list of every named sky (Mackerel sky, Squall line, Hurricane eye), with the seeded pick of an opening sky
+/// and the small random variation of each.
+/// </summary>
 internal static class SkyLibrary
 {
     public const int Count = 49;
@@ -359,6 +367,10 @@ internal sealed class StoryDef
     public readonly SegmentDef[] Segments;
 }
 
+/// <summary>
+/// The scripts for how weather unfolds along the wind, such as Frontal system or Convective day: stage order, length and
+/// skies of each, and the weighted pick of the next story.
+/// </summary>
 internal static class WeatherStories
 {
     public const int Count = 5;

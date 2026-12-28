@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// Reads the game's own HUD font, theme colours, units and text size so our HUD matches it, and makes the font material
+/// with the dark outline and glow.
+/// </summary>
 internal static class VanillaHudStyle
 {
     private static readonly Color VanillaGreen = new Color(0f, 1f, 0f, 1f);

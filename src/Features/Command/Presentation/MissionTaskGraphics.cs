@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the symbols on a job's small map: the target box by side and kind (vehicle, aircraft, base, crew, supplies) and
+/// the player's own aircraft.
+/// </summary>
 internal static class MissionTaskGraphics
 {
     internal static Color Ink => AvInk.Ink;

@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the relief map's line drawing for Ops mode: FOBs and their trucks, zone links, satellite footprints, running
+/// strikes, and the aim reticle with range and refusal reason.
+/// </summary>
 internal sealed partial class SatelliteInk
 {
     private const int MaxOpsCallouts = 16;

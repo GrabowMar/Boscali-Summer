@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// On-screen English texts for team comms and map drawing, the radio and music player, the tactical map with its layers and
+/// terrain view, chart readouts, and weather.
+/// </summary>
 internal static partial class MfdStrings
 {
     internal static class Comms

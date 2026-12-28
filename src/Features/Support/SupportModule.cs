@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support;
 
+/// <summary>
+/// Installs the OPS board on host and clients: its patches, network messages, the four mission branches, battle saves, the
+/// OPS page, map layer, FOB models and the call key.
+/// </summary>
 internal sealed class SupportModule : BoscaliExtension
 {
     private static readonly Type[] Patches =

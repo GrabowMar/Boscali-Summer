@@ -17,6 +17,10 @@ internal sealed class ConfigurationManagerAttributes
     public bool? HideDefaultButton;
 }
 
+/// <summary>
+/// Decides which config entries the F1 configuration window lists and under what name, hides the rest unless ExpertSettings
+/// is on, and marks entries read-only.
+/// </summary>
 internal static class ConfigMenu
 {
     private const string KeysCategory = "Keys";

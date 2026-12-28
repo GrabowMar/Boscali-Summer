@@ -3,6 +3,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Fills the weather console (Ctrl+O) with sky, cloud layers, wind and fronts from the live weather, and passes on the
+/// host's choice of a sky or a new cloud layout.
+/// </summary>
 internal sealed class MetOfficeAdapter
 {
     private const float KmPerMetre = 0.001f;

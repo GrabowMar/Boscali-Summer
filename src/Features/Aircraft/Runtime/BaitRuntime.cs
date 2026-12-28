@@ -6,6 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Flies the BAIT CHUTE parachute decoys on the host: sinking with wind and sway, spotting enemy vehicles, ships and
+/// buildings in sight, and removal near the ground or after the hang time.
+/// </summary>
 internal static class BaitChuteRegistry
 {
     internal sealed class Entry
@@ -123,6 +127,10 @@ internal static class BaitChuteRegistry
     }
 }
 
+/// <summary>
+/// Animates the ADM-160X Bait and its parachute decoys on each player's screen: the opening canopy, its strobe light, and
+/// emitter blisters glowing by the decoy mode.
+/// </summary>
 internal sealed class BaitVisuals : MonoBehaviour
 {
     private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");

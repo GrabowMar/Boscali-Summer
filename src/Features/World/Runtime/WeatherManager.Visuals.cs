@@ -5,6 +5,10 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// The part of the weather manager that runs each late frame on the local machine: clouds, rain, haze, canopy drops,
+/// lightning, shelter from rain and shake in cloud.
+/// </summary>
 internal sealed partial class WeatherManager
 {
     private static readonly int CloudHazeId = Shader.PropertyToID("_CloudHaze");

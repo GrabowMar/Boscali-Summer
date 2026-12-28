@@ -63,6 +63,10 @@ internal static class WmcState
     }
 }
 
+/// <summary>
+/// Stacks several sub-pages inside one panel tab with a row of buttons to switch, showing one at a time; used by the SUPPLY
+/// tab and the squadron's roster and pilot studio.
+/// </summary>
 internal sealed class WmcSubPages : AvPart
 {
     private readonly AvFlow outer;
@@ -186,6 +190,10 @@ internal static class WmcPopup
     }
 }
 
+/// <summary>
+/// Text box for profile names, pilot names and biographies; while it has focus it blocks hotkeys and the pause key, and it
+/// commits to the item that was being edited when typing began.
+/// </summary>
 internal sealed class WmcNameField : AvPart
 {
     private const float ButtonW = 92f;
@@ -274,6 +282,10 @@ internal sealed class WmcNameField : AvPart
     private sealed class BlurOnDisable : MonoBehaviour { public WmcNameField Owner; internal void OnDisable() => Owner?.Blur(); }
 }
 
+/// <summary>
+/// List of status rows with icon, tag, two text lines, progress bar, buttons and optional page arrows; the SUPPLY tab uses
+/// it for inbound wingmen, adoptable aircraft and airfields.
+/// </summary>
 internal sealed class WmcStripBlock : AvPart
 {
     private sealed class Strip
@@ -430,6 +442,10 @@ internal sealed class WmcStripBlock : AvPart
     }
 }
 
+/// <summary>
+/// The hardpoint view of the loadout editor: an aircraft outline with numbered station boxes and a paged list below to
+/// select, clear or link left and right pylons.
+/// </summary>
 internal sealed class WmcStationBoard : AvPart
 {
     public const int MaxStations = 24, RowsPerPage = 8;
@@ -627,6 +643,10 @@ internal sealed class WmcStationBoard : AvPart
     public override void Restyle() { if (rows == null) return; foreach (Row r in rows) Paint(r); AvBind.Color(range, AvInk.Dim); prev.Restyle(); next.Restyle(); if (mapW > 0f) LayoutMap(); }
 }
 
+/// <summary>
+/// The paged weapon list of the loadout editor: the stores that fit the selected hardpoint, each with its verdict such as
+/// rank or stock, and one click to mount it.
+/// </summary>
 internal sealed class WmcStorePicker : AvPart
 {
     public const int PerPage = 12;

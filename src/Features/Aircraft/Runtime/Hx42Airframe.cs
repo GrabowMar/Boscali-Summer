@@ -40,6 +40,10 @@ internal static class Hx42AirframeMath
     }
 }
 
+/// <summary>
+/// Builds the HX-42 Lingfeng stealth fighter from the stock KR-67 Ifrit: stats, parts, fuel tanks, control surfaces,
+/// landing gear, sensors and lights, and registers it in the aircraft list.
+/// </summary>
 internal static class Hx42Template
 {
     internal const string Key = Hx42Domain.JsonKey;

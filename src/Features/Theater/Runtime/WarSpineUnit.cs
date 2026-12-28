@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Theater.Presentation;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Installs the living war: its services, war net messages, save entry, ports, HUD feedback, front map layer, event banner
+/// and encyclopedia; needs the territory and naval unit.
+/// </summary>
 internal sealed class WarSpineUnit : ExtensionUnit
 {
     public override string UnitId => "war-spine";

@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command;
 
+/// <summary>
+/// Binds the config entries of the Command extension and their settings rows: map layers, relief, mouse behaviour, quick
+/// map key (V), news ticker, terrain ghost, TGT presets and their keys.
+/// </summary>
 internal sealed class CommandSettings
 {
     internal static CommandSettings Current { get; private set; }

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Creates a bare HUD text label in the font and material the caller passes, without wrapping and invisible to the mouse;
+/// panels and MFD pages use other text.
+/// </summary>
 internal static class HudText
 {
     public static TextMeshProUGUI Make(Transform parent, string name, TMP_FontAsset font, Material material,

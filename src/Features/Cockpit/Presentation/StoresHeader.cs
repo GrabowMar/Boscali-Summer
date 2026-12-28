@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the stores bar that reads weapon, countermeasure and capacitor state, notices countermeasures just released
+/// and capacitor shots, and decides which blocks get painted.
+/// </summary>
 internal sealed partial class StoresHeader
 {
     private StoresScope d;
@@ -169,6 +173,10 @@ internal sealed partial class StoresHeader
     }
 }
 
+/// <summary>
+/// The part of the stores bar that draws the selected weapon: station rail, rounds left, target pips, weapon picture,
+/// reload or EMPTY state and the IN RNG box.
+/// </summary>
 internal sealed partial class StoresHeader
 {
     private void PaintHero(ScopeCanvas g, in BoardRect r, bool flashOn)
@@ -294,6 +302,10 @@ internal sealed partial class StoresHeader
     }
 }
 
+/// <summary>
+/// The part of the stores bar that draws the countermeasure tiles: flares, chaff, jammer, smoke and dart pods with counts,
+/// charge, selection line and the burst just fired.
+/// </summary>
 internal sealed partial class StoresHeader
 {
     private bool PaintExp(ScopeCanvas g, in BoardRect r, bool flashOn)

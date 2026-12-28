@@ -13,6 +13,7 @@ internal struct WarPlantView
     public float X, Z;
 }
 
+/// <summary>The oil, metals, rare earths and uranium plants on the map, and how much each yields to the side holding its zone while the plant stands.</summary>
 internal static class WarResources
 {
     internal const int Count = 4;

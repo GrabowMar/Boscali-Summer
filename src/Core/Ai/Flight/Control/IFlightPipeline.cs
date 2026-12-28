@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ai.Flight.Limits;
 
 namespace BoscaliSummer.Core.Ai.Flight.Control;
 
+/// <summary>
+/// Contract shared by the jet, helicopter and tiltwing autopilots: turn an intent into guidance, guidance into stick and
+/// throttle, and take over smoothly from other controls.
+/// </summary>
 internal interface IFlightPipeline
 {
     GuidanceCommand Guide(in FlightIntent intent, in AircraftState s, AirframeProfile p);

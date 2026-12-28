@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Snapshot of a camera for one frame, used by the HUD and the ARES editor's marks to project world points to canvas
+/// positions and clip world lines to the screen edge.
+/// </summary>
 public readonly struct HudView
 {
     public const float Near = 0.5f;

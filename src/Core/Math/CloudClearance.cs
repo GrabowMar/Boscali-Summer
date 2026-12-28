@@ -21,6 +21,10 @@ internal readonly struct CloudClearanceSphere
     }
 }
 
+/// <summary>
+/// The merged list of spheres where nuclear blasts punch holes in the clouds, from SA-74 and stock detonations, read by
+/// cloud drawing and cloud shadows.
+/// </summary>
 internal static class CloudClearance
 {
     public const int MaxSpheres = 4;

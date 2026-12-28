@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Switches ground SAM radars off, by chance, when an anti-radiation missile (HARM) closes on them, and back on once the
+/// threat has passed; ticked on the host only.
+/// </summary>
 internal sealed class Emcon
 {
     private const float ReachMetres = 25000f, Chance = 0.65f;

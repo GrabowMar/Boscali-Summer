@@ -222,6 +222,10 @@ internal readonly struct Hx42EwJamState
     }
 }
 
+/// <summary>
+/// Pure rules and figures of the HX-42 Lingfeng fighter: masses, parts, engines, Herbst post-stall turns, thrust vectoring,
+/// strake damage, jammed COFFIN view, laser and coilgun guidance.
+/// </summary>
 internal static class Hx42Domain
 {
     // Identity & AssetStore contract (matches aircraft/hx42/aircraft.toml & HX42Author)

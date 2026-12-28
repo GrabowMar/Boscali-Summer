@@ -230,6 +230,10 @@ internal struct ShopQuote
     public bool Allowed => Wing == WingBlock.None && Tile == TileBlock.None;
 }
 
+/// <summary>
+/// Rules of the SUPPLY page for buying a wingman: price, blocked reasons (rank, stock, base, funds), the faction AI limit
+/// and which base launches the aircraft; no game types.
+/// </summary>
 internal static class ShopRules
 {
     public static float SurchargeMultiplier = 3f;
@@ -507,6 +511,10 @@ internal static class LoadoutSummary
     }
 }
 
+/// <summary>
+/// One airframe's hardpoint sets as the loadout editor sees them: names, left and right pairs, and which store empties or
+/// blocks another station.
+/// </summary>
 internal sealed class StationLayout
 {
     private readonly string[] names;
@@ -636,6 +644,10 @@ internal sealed class LoadoutTemplateRecord
         index >= 0 && index < MountKeys.Count ? MountKeys[index] : null;
 }
 
+/// <summary>
+/// Packs the player's saved wingman loadouts into one config text and reads them back, escaping the separator characters
+/// and skipping broken records.
+/// </summary>
 internal static class LoadoutTemplateCodec
 {
     private const char RecordSeparator = ';';

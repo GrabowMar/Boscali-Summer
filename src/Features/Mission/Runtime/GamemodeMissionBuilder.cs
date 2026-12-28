@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Turns the JSON of a stock mission into WarBox: briefing, supplies, reserves and slower escalation; it can also build
+/// Fuzzball and Heavyweight, but the game loads those as finished missions.
+/// </summary>
 internal static class GamemodeMissionBuilder
 {
     internal const string BaseMission = "Escalation";

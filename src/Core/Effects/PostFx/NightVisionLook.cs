@@ -52,6 +52,10 @@ internal static class NightVisionGainPatch
     private static bool Prefix() => !NightVisionLink.OwnsGain;
 }
 
+/// <summary>
+/// Replaces the green night vision by white phosphor with automatic gain, picks the hot vehicles and aircraft that FUSED
+/// marks in amber, and restores the game's values afterwards.
+/// </summary>
 internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisposable
 {
     private const string NvgResource = "BoscaliSummer.QoL.nightvision.bundle";

@@ -6,6 +6,10 @@ using UnityEngine.EventSystems;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Tells the tactical map whether the mouse is over a panel or button lying on it, and lets tools claim a left drag first,
+/// so such clicks and drags do not reach the map.
+/// </summary>
 internal static class MapControlRects
 {
     // The map's panels and controls share this registry with the visible STR front badges.

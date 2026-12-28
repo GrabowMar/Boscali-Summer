@@ -44,6 +44,10 @@ internal struct SkyLayer
     }
 }
 
+/// <summary>
+/// Every number that describes one sky, from cloud base, cover and layers to rain, wind factor, haze and pressure, and the
+/// blend from one sky into the next.
+/// </summary>
 internal struct SkyParams
 {
     public float LobeRung, PuffDepth, BaseSharp, BaseWobble, Dome, Billow, Anvil, DeckDepth, DeckSmooth, Streets;
@@ -143,6 +147,10 @@ internal struct SkyParams
     }
 }
 
+/// <summary>
+/// Fixes which column of the baked weather table holds which sky value, reads and writes those rows, and maps columns to
+/// the texture channels the cloud shader reads.
+/// </summary>
 internal static class SkyColumns
 {
     public const int Count = 57;

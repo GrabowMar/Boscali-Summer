@@ -4,6 +4,7 @@ using BoscaliSummer.Features.Cockpit.Presentation;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>Starts the interaction menu, the landing light, the chaff controls and the chase and cinematic camera patches for the local player.</summary>
 internal sealed class CockpitControlsUnit : ExtensionUnit
 {
     public override string UnitId => "controls";

@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the dark backdrop behind the whole map console and the tray under the map, and sets how opaque they and the stock
+/// terrain picture are from the player's settings.
+/// </summary>
 internal static class MfdMapDeck
 {
     private const string BackdropName = "NOAvionics.TacticalBackdrop";

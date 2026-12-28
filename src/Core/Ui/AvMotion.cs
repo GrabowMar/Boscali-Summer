@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Timings and steps for page animation, such as hover colour fades and the bar gliding between tabs, which jump straight
+/// to the end when reduced motion is set.
+/// </summary>
 public static class AvMotion
 {
     public const float HoverSeconds = 0.08f;

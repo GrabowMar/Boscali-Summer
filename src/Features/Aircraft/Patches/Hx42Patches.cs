@@ -80,6 +80,10 @@ internal static class Hx42GlocPatch
     }
 }
 
+/// <summary>
+/// Prepares each HX-42 coilgun shot as it is added to the bullet simulation: picks its target, bends the launch direction
+/// towards the lead point and switches off the stock proximity fuse.
+/// </summary>
 [HarmonyPatch]
 internal static class Hx42CoilgunBulletAddPatch
 {
@@ -176,6 +180,10 @@ internal static class Hx42CoilgunBulletAddPatch
     }
 }
 
+/// <summary>
+/// Steers HX-42 coilgun rounds in flight and airbursts them beside the target, with a safe distance from the firing
+/// aircraft; only the host deals the damage.
+/// </summary>
 [HarmonyPatch]
 internal static class Hx42CoilgunTrajectoryPatch
 {

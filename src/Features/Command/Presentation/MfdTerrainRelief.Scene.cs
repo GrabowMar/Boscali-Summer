@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the 3D relief map that loads the baked height file and satellite picture and builds the hidden terrain
+/// meshes, colliders, sea and materials in steps over several frames.
+/// </summary>
 internal static partial class MfdTerrainRelief
 {
     private static bool LoadHeightfield()

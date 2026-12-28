@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Words aerial refuelling at a Skywell tanker: headline for capture, too fast or off centre, notices for closing too fast
+/// and funnel edge, plus the cone and unit maths of the DOCK route card.
+/// </summary>
 internal sealed class DockPage : ScopePageBase
 {
     internal static readonly string[] Words = { "CUE", "CAPTURE", "ENGAGE", "TRANSFER", "SERVED" };

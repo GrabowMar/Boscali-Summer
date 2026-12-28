@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Radio.Domain;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Scans the mod's own Music folder in the BepInEx config for MP3, OGG and WAV files, one channel per subfolder, skipping
+/// links and oversized files; also creates the starter folders.
+/// </summary>
 internal sealed class RadioLibrary
 {
     public const int MaximumChannels = 32;

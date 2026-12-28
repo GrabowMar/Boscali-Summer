@@ -65,6 +65,10 @@ internal struct BoardEffective
         page != ScopePage.Systems || !SystemsCriticalOnly || tone == HudTone.Warning || channel is "fuel" or "arms" or "cm";
 }
 
+/// <summary>
+/// Plain snapshot of the pilot's Tac Board and HUD options with defaults and range checks; Effective works out what the
+/// declutter level (Full, Lean, Minimal) leaves on screen.
+/// </summary>
 internal struct BoardOptions
 {
     public const float ScaleMin = 0.6f, ScaleMax = 1.4f;

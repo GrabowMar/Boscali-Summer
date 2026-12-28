@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Lists the unlocked scripted missions as groups in the game's mission menu, builds each one when it is chosen, and tells
+/// which script belongs to a loaded mission.
+/// </summary>
 internal sealed class ScenarioMissions
 {
     private readonly ScenarioLibrary library;

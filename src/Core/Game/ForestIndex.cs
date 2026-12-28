@@ -22,6 +22,10 @@ namespace BoscaliSummer.Core.Game
     }
 #endif
 
+    /// <summary>
+    /// Grid of every tree position on the loaded map, answering whether a spot is in forest and which trees stand near it; used
+    /// by wildfire, base placement and cameras.
+    /// </summary>
     internal sealed class ForestIndex
     {
         internal struct CellSpan

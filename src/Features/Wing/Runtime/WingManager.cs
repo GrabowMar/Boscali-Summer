@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Wing.Patches;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Drives all wing services from Unity's update loops and decides whether this machine is host, client or inactive, so
+/// services start and stop with the mission.
+/// </summary>
 [DefaultExecutionOrder(10000)]
 internal sealed class WingManager : MonoBehaviour, ISceneService
 {

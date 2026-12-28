@@ -8,6 +8,10 @@ using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Replaces the game's sea with waves that follow wind and storms, with whitecaps, foam and ship wakes; local to each
+/// player, gives wave height and restores the old water.
+/// </summary>
 internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEffect, ISeaSurfaceSampler, IDisposable
 {
     internal static float ForcedWind = -1f;

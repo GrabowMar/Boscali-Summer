@@ -25,6 +25,10 @@ internal readonly struct RectF
     public RectF WithCenter(float x, float y) => new RectF(x, y, Width, Height);
 }
 
+/// <summary>
+/// Places the third-person speed, altitude and heading boxes clear of your aircraft and the Tac Board, and the target and
+/// missile camera cards, which also show in cockpit view.
+/// </summary>
 internal static class ThirdPersonHudLayout
 {
     public const float BoxWidth = 120f, BoxHeight = 56f;
@@ -289,6 +293,10 @@ internal static class TapeLayout
     public static float LabelWidth(int chars) => chars * CharW + LabelPad;
 }
 
+/// <summary>
+/// Picks the most urgent bearing marks for the compass heading tape and shifts or drops labels that would overlap; marks
+/// beyond the tape are pinned to its ends.
+/// </summary>
 internal sealed class TapeMarkSet
 {
     private const int Capacity = 24;
@@ -435,6 +443,10 @@ internal static class FlightArcs
     }
 }
 
+/// <summary>
+/// Pure maths for the smoothed third-person chase camera: blends nose and flight path, leads turns, sets follow distance,
+/// eases round terrain and recentres after a look around.
+/// </summary>
 internal static class WingviewMath
 {
     public const float VelocityWeight = 0.6f;

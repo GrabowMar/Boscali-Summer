@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
+    /// <summary>
+    /// The part of the interaction menu painter that draws the ring of categories, the gamepad action wheel, hub, icons,
+    /// pointer and toast, and times the open and swap animations.
+    /// </summary>
     internal sealed partial class MenuPainter
     {
         public const float CloseSec = 0.09f;

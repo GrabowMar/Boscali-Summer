@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Generates the repeating 3D noise that gives clouds their lumps, billows and wispy edges; pure maths with no game types,
+/// run on worker threads.
+/// </summary>
 internal static class CloudNoise3D
 {
     private const int ValueOctaves = 4;

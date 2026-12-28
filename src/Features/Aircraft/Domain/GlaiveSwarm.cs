@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+/// <summary>
+/// Timing rules for the Glaive missile that opens over a mark and releases mini-drones: when it may open, how many drones
+/// are due this frame, and which contact each one gets.
+/// </summary>
 internal static class GlaiveSwarm
 {
     internal const string Name = "Glaive";

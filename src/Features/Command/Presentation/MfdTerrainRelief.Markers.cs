@@ -8,6 +8,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the 3D relief map that places unit icons, objective markers, waypoint lines and the camera arrow on the
+/// terrain, and reads position and height under the cursor.
+/// </summary>
 internal static partial class MfdTerrainRelief
 {
     private static readonly Dictionary<UnitMapIcon, int> symbolKinds = new Dictionary<UnitMapIcon, int>();

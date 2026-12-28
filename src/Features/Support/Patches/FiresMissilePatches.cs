@@ -136,6 +136,10 @@ internal static class FiresSmokeRadarRangePatch
         catch (Exception e) { PatchGuard.Report("Support.FiresSmokeRadarRange", e); }
     }
 }
+/// <summary>
+/// Deals the area damage and push of OPS shells, guided rounds and Tungsten Rods to everything in the radius, falling off
+/// with distance; host only, with no visuals.
+/// </summary>
 internal static class FiresBlast
 {
     private static readonly Collider[] hits = new Collider[4096];

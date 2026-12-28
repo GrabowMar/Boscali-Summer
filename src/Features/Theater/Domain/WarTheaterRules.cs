@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Rules around the ground fighting: morale, war doctrines, generals and their deaths, destroyed front HQs, world events,
+/// road entrenchment and the contracts offered to pilots.
+/// </summary>
 internal static class WarTheaterRules
 {
     public const float HqFreezeSeconds = 120f;

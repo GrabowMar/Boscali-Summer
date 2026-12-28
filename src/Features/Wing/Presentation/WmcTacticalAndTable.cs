@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The Wing panel's ORDERS tab: runs the command card, evasive REACT buttons, order queue and Skywell resupply, greys out
+/// orders with the reason, and picks which wingman alert to show.
+/// </summary>
 internal sealed class WmcTactical : IWmcPage
 {
     private const float FlashSeconds = 0.35f;
@@ -498,6 +502,10 @@ internal sealed class WmcTactical : IWmcPage
     }
 }
 
+/// <summary>
+/// The amber bar on the ORDERS tab while an order waits for a click on the map: what to click, CANCEL, and for ORBIT and
+/// HOLD a HERE button that uses the wingmen's present position.
+/// </summary>
 internal sealed class WmcArmedAlert : AvPart
 {
     private const float  IconSize = 18f, BtnH = 26f, HereW = 50f, CancelW = 58f;
@@ -562,6 +570,10 @@ internal sealed class WmcArmedAlert : AvPart
     }
 }
 
+/// <summary>
+/// The flight strip above every Wing panel tab: lowest fuel and ammunition, threat state, and a foldable roster with each
+/// wingman's callsign, type, task, fuel, ammo and damage.
+/// </summary>
 internal sealed class WmcWingTable : AvPart
 {
     public const int MaxMembers = WcSnapshot.MaxMembers, MaxElements = ElementRoster.MaxElements;
@@ -1041,6 +1053,10 @@ internal sealed class WmcWingTable : AvPart
     }
 }
 
+/// <summary>
+/// The grid of order buttons on the ORDERS tab, each with icon, wing key letter, a mark if it needs a map click or a second
+/// press, and a row of dots for the wing's elements.
+/// </summary>
 internal sealed class WmcCommandCard : AvPart
 {
     public const int Count = OrderGrid.Rows * OrderGrid.Columns;
@@ -1178,6 +1194,10 @@ internal sealed class WmcCommandCard : AvPart
     }
 }
 
+/// <summary>
+/// The row of buttons that chooses who gets the next order, the whole wing or one element, plus the button that folds the
+/// roster table open or shut.
+/// </summary>
 internal sealed class WmcScopeBar : AvPart
 {
     private const float KeyW = 44f, AllW = 40f, ChipMax = 112f, ChipGap = 4f, ListBtnW = 28f, ButtonH = 28f, ListBtnH = 26f;
@@ -1373,6 +1393,10 @@ internal sealed class WmcQueueLane : AvPart
     }
 }
 
+/// <summary>
+/// The card under the flight strip on the ORDERS tab while the wing is empty: aircraft silhouette, price and launch field,
+/// or why a call is refused, with buttons to call or open SUPPLY.
+/// </summary>
 internal sealed class WmcRequisitionCard : AvPart
 {
     private const float Padding = 14f, Gap = 8f, IconSize = 78f, ButtonHeight = 38f;

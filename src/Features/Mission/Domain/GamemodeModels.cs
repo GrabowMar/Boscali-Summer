@@ -40,6 +40,10 @@ internal static class GamemodeRules
     }
 }
 
+/// <summary>
+/// Match clock and score without game types: Fuzzball kills and Heavyweight cargo, each credited once, Heavyweight's two
+/// legs and half-time, and the winner; WarBox has neither clock nor score.
+/// </summary>
 internal sealed class GamemodeMatch
 {
     private const int CargoLedgerLimit = 65536;

@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>
+/// Seeded hashes, pseudo-random fractions and map cell keys, so the same inputs always give the same roll, for example
+/// whether an impact starts a fire.
+/// </summary>
 internal static class Deterministic
 {
     public static uint Hash(int a, int b, int c, int d = 0)

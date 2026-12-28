@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Draws light phenomena in the sky: halo and sundogs under thin high cloud, rainbows in showers, a glory above a cloud
+/// deck and meteors on clear nights.
+/// </summary>
 internal sealed class SkyOptics
 {
     private const float Range = 1500f;

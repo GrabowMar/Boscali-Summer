@@ -10,6 +10,7 @@ using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 
+/// <summary>Creates and bundles the config groups of the cockpit extension: autopilot, cockpit controls, HUD, performance and quality of life.</summary>
 internal sealed class CockpitSettings
 {
     public AutopilotSettings Autopilot { get; }
@@ -102,6 +103,10 @@ internal sealed class CockpitControlsSettings
     }
 }
 
+/// <summary>
+/// Config entries of the mod HUD (section TacBoard): board layout, scale, declutter, alerts, AR markers and event feed
+/// filters, plus the GAME / LIGHT / FULL look presets.
+/// </summary>
 internal sealed class HudSettings
 {
     private const string Section = "TacBoard";
@@ -382,6 +387,10 @@ internal sealed class HudSettings
 
 internal enum MsaaCap { Game = 0, X4 = 4, X2 = 2, Off = 1 }
 
+/// <summary>
+/// Config entries for client frame rate savings: adaptive effects, shadow, MSAA, LOD, grass and render scale caps, thinner
+/// far tracers and hidden distant units.
+/// </summary>
 internal sealed class PerformanceSettings
 {
     public ConfigEntry<bool> Enabled { get; }

@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The core part of the wing brain: who is in the wing, adopting, recruiting, releasing and ejecting wingmen, formation
+/// choice, escort, and who leads; host only.
+/// </summary>
 internal sealed partial class WingService : IWingService
 {
     private const float TerrainInterval = 0.24f;

@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Modules;
 
+/// <summary>
+/// Checked, read-only description of one module: id, name and texts for the mission-start prompt, dependencies, and whether
+/// it changes the battlefield.
+/// </summary>
 internal sealed class ModuleMetadata
 {
     public string Id { get; }

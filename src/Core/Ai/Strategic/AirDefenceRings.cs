@@ -27,6 +27,10 @@ internal readonly struct StationSample
     }
 }
 
+/// <summary>
+/// Anti-air reach of a unit type, taken from its weapon stations: radar SAM, heat-seeking SAM, gun or radar only, with
+/// range and altitude band; pure logic that decides what counts as air defence.
+/// </summary>
 internal readonly struct AirDefenceProfile
 {
     public const float MinimumAntiAir = 0.55f;
@@ -114,6 +118,10 @@ internal struct RingInput
     public int UnitHash;
 }
 
+/// <summary>
+/// Merges neighbouring launchers of the same kind and reach into one SAM or gun threat ring with a launcher count, and
+/// drops the least dangerous rings when there are too many.
+/// </summary>
 internal sealed class RingSet
 {
     public const float CellMetres = 500f;
@@ -274,6 +282,10 @@ internal struct LaunchEntry
     public float LastLaunch;
 }
 
+/// <summary>
+/// Remembers for some minutes where an anti-air missile was fired from, so a launcher that was never spotted still gets a
+/// threat ring; fixed launchers are remembered longer.
+/// </summary>
 internal sealed class LaunchMemory
 {
     public const int Capacity = 64;

@@ -5,6 +5,10 @@ namespace BoscaliSummer.Core.Game;
 
 internal enum CargoKind : byte { None, Cargo, Troops, Paratroopers, Glider }
 
+/// <summary>
+/// Tells whether a weapon station carries cargo, troops, paratroopers or a glider, whether it drops on a landing zone, and
+/// how many soldiers are still aboard.
+/// </summary>
 internal static class CargoStationRead
 {
     public static WeaponMount Mount(Weapon weapon) => weapon != null ? weapon.mount : null;

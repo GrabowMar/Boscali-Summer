@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Runs the combat tweaks behind the missile and radar patches: datalink sharing, drifting stale tracks, dud missiles and
+/// failed seekers, and ticks smoke, ship decoys and SAM radar shutdown.
+/// </summary>
 internal sealed class CombatAdjustService : ITickRunner, ISceneService
 {
     private const int MaxFogCacheEntries = 512;

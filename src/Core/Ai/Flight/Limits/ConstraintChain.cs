@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Limits;
 
+/// <summary>
+/// Safety limits on a fixed-wing AI or autopilot command: stall protection, terrain floor, bank and G caps, collision push,
+/// and the ground collision pull-up (GCAS) that overrides all.
+/// </summary>
 internal sealed class ConstraintChain
 {
     public static float GcasTrigger = 1.5f, GcasRelease = 3f;

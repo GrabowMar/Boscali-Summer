@@ -229,6 +229,10 @@ internal struct MindInput
     public bool LeaderFlying, LeaderLost;
 }
 
+/// <summary>
+/// Decides when a wingman changes between rejoin, station keeping, trail and overhead hold, with short confirmation delays
+/// so that the state does not flicker.
+/// </summary>
 internal sealed class PilotMind
 {
     internal const float CaptureSeconds = 0.6f;
@@ -395,6 +399,10 @@ internal struct ReactionOrder
     public Vec3 Threat;
 }
 
+/// <summary>
+/// Flies the REACT orders BRK L, BRK R, PULL UP, SPLIT and BEAM: refuses when too low or too slow, and gives the heading
+/// and height to fly until done.
+/// </summary>
 internal sealed class ReactionManeuver
 {
     public static float BreakSeconds = 8f, SplitSeconds = 8f, PullUpSeconds = 10f, BeamSeconds = 20f, MaxSeconds = 120f;

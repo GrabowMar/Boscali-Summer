@@ -12,6 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Groups the aircraft's flares, chaff and jammers into HUD entries with ammo, charge, active and selected state, in the
+/// order the countermeasure button cycles.
+/// </summary>
 internal sealed class CountermeasureWatch
 {
     private const float RescanSeconds = 5f;
@@ -157,6 +161,10 @@ internal sealed class CountermeasureWatch
     }
 }
 
+/// <summary>
+/// Notes engine damage, engines out, fuel leaks, fires and lost wings, left or right, on the aircraft shown on the HUD, for
+/// its schematic and warnings.
+/// </summary>
 internal sealed class DamageWatch
 {
 
@@ -272,6 +280,7 @@ internal sealed class DamageWatch
     private void OnDamage() => engineDamaged = true;
 }
 
+/// <summary>Works out fuel endurance, the bingo and joker levels, and the way to the nearest friendly airbase with a landing runway, for the HUD.</summary>
 internal sealed class FuelWatch
 {
     private const float FieldSeconds = 1f;
@@ -371,6 +380,7 @@ internal sealed class FuelWatch
     }
 }
 
+/// <summary>Keeps the list of your own missiles still flying, reports each launch, and gives the HUD the nearest ones with target and range.</summary>
 internal sealed class MissileTracker
 {
     private const int MaxLive = 32;
@@ -475,6 +485,10 @@ internal sealed class MissileTracker
     }
 }
 
+/// <summary>
+/// Tracks enemy missiles coming at you and radars that lock or sweep you, from the game's missile and radar warnings, for
+/// the HUD's alerts and threat page.
+/// </summary>
 internal sealed class ThreatWatch
 {
     // 16 radar records so a busy sky (WarBox runs ~14) doesn't evict and re-add them, which re-dated each one as fresh and kept the RWR page on its 20 Hz animation path.
@@ -794,6 +808,7 @@ internal sealed class ThreatWatch
     public void Release() => Swap(null);
 }
 
+/// <summary>Tints the game's unit markers by distance in third person, but leaves a radar that is locking you in its normal colour.</summary>
 internal static class MarkerInk
 {
     private sealed class Ink

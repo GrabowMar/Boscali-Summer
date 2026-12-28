@@ -10,6 +10,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// Decides which mod systems are off when a mission is selected, loaded or synced from the host, flags when the start
+/// question is due, and adds the Boscali Summer group to the mission menu.
+/// </summary>
 internal static class BoscaliMission
 {
     private static SettingsRegistry settings;

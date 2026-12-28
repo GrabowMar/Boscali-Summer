@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Radio.Runtime;
 
 namespace BoscaliSummer.Features.Radio.Presentation;
 
+/// <summary>
+/// The Radio page (RAD) of the cockpit MFD: Broadcast tunes stations, Military mutes and mixes chatter channels, and Music
+/// plays the player's own MP3, OGG and WAV folders.
+/// </summary>
 internal sealed class RadioMfdPanel : MfdPage
 {
     private const int TabReceiver = 0, TabChannels = 1, TabDeck = 2, PresetRows = 6, DeckPageSize = 10;

@@ -12,6 +12,10 @@ internal struct RawAircraftSample
     public bool FbwAlwaysOn;
 }
 
+/// <summary>
+/// Pure maths that turns a raw aircraft sample into bank, pitch, sideslip, airspeed, roll rate, load factor and smoothed
+/// acceleration for the flight controllers.
+/// </summary>
 internal sealed class AircraftSensorCore
 {
     public static float AccelTau = 0.05f;

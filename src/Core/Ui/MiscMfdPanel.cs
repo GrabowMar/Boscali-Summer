@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The MISC page on the map's MFD rail, titled Extras: hosts the Help tab and the tabs that extensions add, such as ARES
+/// spawn and cheats, and rebuilds itself when that set changes.
+/// </summary>
 internal sealed class MiscMfdPanel : MfdPage
 {
     private int builtRevision = -1;
@@ -42,6 +46,10 @@ internal sealed class MiscMfdPanel : MfdPage
     }
 }
 
+/// <summary>
+/// Lays out the console with one tab per registered Extras tool, such as spawn, powers or cheats; both the MISC map page
+/// and the separate MISC window are built with it.
+/// </summary>
 internal static class MiscConsoleBuilder
 {
     private readonly struct Entry

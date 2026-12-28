@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Ground;
 
+/// <summary>
+/// Pure formulas for airfield work: when to rotate on take-off, climb-out limits, runway line-up error, following distance,
+/// orbit speed, and walking along a taxi path.
+/// </summary>
 internal static class GroundOpsMath
 {
     public const float RotateFraction = 0.7f;
@@ -219,6 +223,10 @@ internal sealed class GroundController
 internal enum GroundPhase : byte { Parked, TaxiOut, HoldShort, LineUp, Roll, ClimbOut, LiftOff, Done, Aborted, TaxiIn, Stand }
 internal enum GroundStop : byte { None, Claims, Member, Foreign, Blocked, Goal, Relocating, PulledAside }
 
+/// <summary>
+/// Drives one AI wingman on the airfield: a jet taxis, holds short, lines up, rolls and climbs out, or taxis to a stand
+/// after landing; helicopters and tiltwings lift straight off.
+/// </summary>
 internal sealed class GroundPilot
 {
     public static float ParkedSeconds = 2f, ClaimAhead = 80f, NodeClearRadius = 15f, FollowGap = 40f, QueueReach = 400f;
@@ -1338,6 +1346,10 @@ internal enum RecoveryIntent : byte { Rtb, Refit }
 internal enum RecoveryPhase : byte { Approach, Landing, Ground, Servicing, Departing, Reserve, Released, Done }
 internal enum RecoveryAction : byte { None, Reserve, Service }
 
+/// <summary>
+/// Sequence for a wingman sent home (RTB) or to refit: approach, holding orbit while the runway is taken, landing, taxi in,
+/// refuel and rearm time, then reserve or departure.
+/// </summary>
 internal sealed class RecoveryPilot
 {
     public static float ApproachDistance = 5000f, ApproachHeight = 450f, ApproachReached = 800f;
@@ -1540,6 +1552,10 @@ internal sealed class SettleJob
     }
 }
 
+/// <summary>
+/// Sets a wing helicopter down on open ground, for cargo, rescue or waiting, and lifts it off again; gives up if the
+/// approach or the descent takes too long.
+/// </summary>
 internal sealed class SettlePilot
 {
     public static float ApproachHeight = 15f, ApproachReached = 3f, ApproachNear = 50f, DescentRate = 1.5f,

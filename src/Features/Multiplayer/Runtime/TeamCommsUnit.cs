@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Multiplayer.Presentation;
 
 namespace BoscaliSummer.Features.Multiplayer.Runtime;
 
+/// <summary>
+/// Installs the Comms screen, map layer and cockpit markers, registers the comms messages, and offers quick calls and pings
+/// to other extensions through ports.
+/// </summary>
 internal sealed class TeamCommsUnit : ExtensionUnit
 {
     public override string UnitId => "team-comms";

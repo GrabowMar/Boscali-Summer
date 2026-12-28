@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The part of the war spine that writes and reloads OPS pools, accepted contracts, drawn fronts, generals, production,
+/// national focuses, battle groups and air doctrine in a saved battle.
+/// </summary>
 internal sealed partial class WarSpineService
 {
     private static int SavedInt(JObject item, string key) =>

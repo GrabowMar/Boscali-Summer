@@ -26,6 +26,10 @@ internal sealed class SeaStructureSettings
     }
 }
 
+/// <summary>
+/// The Weather section of the config: seed, clearest and stormiest sky, wind and turbulence for the host, local switches
+/// for rain, sky, sea and clouds, and the cloud quality tiers.
+/// </summary>
 internal sealed class WeatherSettings
 {
     private static readonly (float Near, float Far, bool Half, bool Temporal)[] QualityTiers =

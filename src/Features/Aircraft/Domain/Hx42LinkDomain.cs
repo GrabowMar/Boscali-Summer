@@ -22,6 +22,10 @@ internal struct Hx42Hatch
     public float Fluid;   // breathing fluid: 0 drained .. 1 full
 }
 
+/// <summary>
+/// Pure step-by-step timing of the HX-42 pilot capsule: hatch and lid, breathing fluid, screens waking and the neural link
+/// coming in, plus missile threat glow and pilot heart rate.
+/// </summary>
 internal static class Hx42LinkDomain
 {
     public const float WakeSeconds = 1.5f, DarkSeconds = .35f;

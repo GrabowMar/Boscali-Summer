@@ -140,6 +140,10 @@ internal static class WingTacticsMath
     };
 }
 
+/// <summary>
+/// Small rules the wing service asks: why a wingman cannot fight, react, land or fetch a downed pilot, who gives way in a
+/// near collision, and top speed.
+/// </summary>
 internal static class WingDutyRules
 {
     public static WingEventKind MapGroundEvent(GroundEventKind kind) => kind switch

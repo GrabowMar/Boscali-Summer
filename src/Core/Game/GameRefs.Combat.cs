@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game;
 
+/// <summary>
+/// The part of the private game member lookups for ground vehicles, turrets, guns, hangars, base capture, AI pilots,
+/// pathfinding and directly controlled ground units and ships.
+/// </summary>
 internal static partial class GameRefs
 {
     // Runtime ground-vehicle templates (Features/Aircraft Ground*): config of stock vehicles, turrets, sensors and weapons.

@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Missions page's building blocks: briefing heading, escalation ladder
+/// and objective checklist row with progress bar.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private static Color StateFill(AvState state) =>

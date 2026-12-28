@@ -84,6 +84,10 @@ internal static class WeatherSyncKey
     }
 }
 
+/// <summary>
+/// Sends the host's weather to all clients and to each late joiner once loaded, with repeats early in the mission; clients
+/// check version, sender and values first.
+/// </summary>
 internal sealed class WeatherNet : ITickRunner
 {
     public const byte ProtocolVersion = 9;

@@ -3,6 +3,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Sets up the look of chaff: a glittering cloud or trailing ribbon of silver foil strips with a soft haze; also makes the
+/// game's flares larger and visible from farther away.
+/// </summary>
 internal sealed class ChaffVisuals
 {
     public const float BloomMinScreen = 0.006f, BloomAlpha = 0.55f;

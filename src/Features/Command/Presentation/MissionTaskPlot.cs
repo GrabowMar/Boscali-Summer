@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the small chart in an opened job on the Missions page: own aircraft, target area, bearing line and distance, with
+/// the position withheld when the host's report is stale.
+/// </summary>
 internal sealed class MissionTaskPlot : AvPart
 {
     private readonly AvFrame frame;

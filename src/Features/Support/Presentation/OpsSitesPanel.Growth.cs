@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Presentation;
 
+/// <summary>
+/// The part of the OPS page that draws the FOB tab: base plan and status, the board for building, rebuilding and packing
+/// modules, and the strip of inbound trucks with arrival times.
+/// </summary>
 internal sealed partial class OpsSitesPanel
 {
     /// <summary>

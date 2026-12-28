@@ -77,6 +77,10 @@ internal static class VanillaQueueMusicPatch
     }
 }
 
+/// <summary>
+/// Passes each kill message of the game to the radio chatter, so AWACS, allied or enemy pilots can call the splash, the
+/// loss or their last words.
+/// </summary>
 [HarmonyPatch]
 internal static class ChatterKillPatch
 {

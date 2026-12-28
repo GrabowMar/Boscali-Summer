@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// The local player's list of recent kill messages, news and radio lines, each with mission time, category and, where a
+/// unit or place name is known, a map position to jump to.
+/// </summary>
 internal static class TacticalLog
 {
     private const int MaximumEntries = 120;

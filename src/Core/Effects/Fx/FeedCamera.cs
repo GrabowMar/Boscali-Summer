@@ -16,6 +16,10 @@ internal enum FeedLook : byte
     Nvg,
 }
 
+/// <summary>
+/// A second in-game camera that renders into a texture for cockpit video such as missile, drone, taxi or satellite feeds,
+/// with its own frame rate, fog switch and thermal or night look.
+/// </summary>
 internal sealed class FeedCamera
 {
     private readonly string name;

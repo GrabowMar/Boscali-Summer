@@ -3,6 +3,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Bakes the soft dark backdrops behind HUD text at runtime (feathered shade, sun band across the top) and holds their tint
+/// and current strength.
+/// </summary>
 internal static class HudSprites
 {
     private static Sprite bandPlain, bandFaded, feather;

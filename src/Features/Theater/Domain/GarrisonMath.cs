@@ -21,6 +21,10 @@ internal sealed class BaseAlarmMemory
     }
 }
 
+/// <summary>
+/// Limits and pure rules for occupied buildings and rooftop nests around a base: which buildings qualify, how many per
+/// zone, respawn, breach time and surrender when surrounded.
+/// </summary>
 internal static class GarrisonMath
 {
     public const int MaxNestSpawns = 2;

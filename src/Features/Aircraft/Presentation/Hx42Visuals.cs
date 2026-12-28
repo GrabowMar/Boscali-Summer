@@ -10,6 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Loads the HX-42 Lingfeng's model, textures and materials from its bundle, hides the donor aircraft's skin and colliders,
+/// and returns the new model's nodes by name.
+/// </summary>
 internal static class Hx42Visuals
 {
     internal const string BundleResource = Hx42Domain.BundleName;
@@ -167,6 +171,10 @@ internal static class Hx42Visuals
     }
 }
 
+/// <summary>
+/// Paints the HX-42 Lingfeng: builds its livery materials (Hanhai, PALA, BDF, Halyard), puts the default on every skin mesh
+/// and hooks up damage marks and the livery switcher.
+/// </summary>
 internal static class Hx42Materials
 {
     private const string SkinMatPrefix = "HX42_Skin";
@@ -330,6 +338,10 @@ internal sealed class Hx42LiverySwapper : AirframeLiverySwapper<Hx42LiveryKind>
     }
 }
 
+/// <summary>
+/// Adds the red anti-collision strobe lamps to the back and belly of the HX-42 Lingfeng while the aircraft template is
+/// built; the flashing itself is done elsewhere.
+/// </summary>
 internal static class Hx42Lights
 {
     internal static void AddStrobes(Aircraft aircraft, Dictionary<string, Transform> nodes)

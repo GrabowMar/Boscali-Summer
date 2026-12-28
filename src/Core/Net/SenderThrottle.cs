@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Net;
 
+/// <summary>Per-player rate limit for incoming requests: refuses a sender who asks again too soon, or a new sender while the table is full.</summary>
 internal sealed class SenderThrottle
 {
     private const float PruneInterval = 10f, StaleAfter = 30f;

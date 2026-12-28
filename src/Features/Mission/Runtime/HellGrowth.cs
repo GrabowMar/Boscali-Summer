@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Scatters rock spires, arches, monoliths and smoking vents through the Hell caldera and in a ring around the gate,
+/// keeping the entry path and anchors clear.
+/// </summary>
 internal static class HellGrowth
 {
     private const int HellPropCount = 140, HellMaxColliders = 18, HellMaxVents = 6;

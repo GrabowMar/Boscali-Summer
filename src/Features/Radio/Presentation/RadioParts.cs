@@ -101,6 +101,10 @@ internal readonly struct RadioStripItem
     }
 }
 
+/// <summary>
+/// One row of buttons on the Radio page, with fixed or weighted widths and group gaps; used for play and track keys,
+/// shuffle and repeat, and each military channel.
+/// </summary>
 internal sealed class RadioStripPart : AvPart
 {
     private const float InGap = 6f, GroupGap = 10f;
@@ -177,6 +181,10 @@ internal sealed class RadioStripPart : AvPart
     }
 }
 
+/// <summary>
+/// Draws the tuned-station card on the Radio page's Broadcast tab: frequency, station and track name, a dial scale with
+/// needle, and signal bars.
+/// </summary>
 internal sealed class RadioOnAirPart : AvPart
 {
     private const float H = 126f, Badge = 32f, Pad = 14f, SignalW = 28f;
@@ -377,6 +385,10 @@ internal sealed class RadioOnAirPart : AvPart
     }
 }
 
+/// <summary>
+/// The draggable broadcast volume bar on the Radio page, with tick marks and a percentage; it only reports the value the
+/// mouse picked and stores no setting.
+/// </summary>
 internal sealed class RadioVolumeSlider : AvPart
 {
     private const float H = 42f, IconSize = 16f, LabelW = 144f, ValueW = 46f, TrackH = 4f, ThumbW = 8f, ThumbH = 18f, HaloPad = 3f;
@@ -542,6 +554,10 @@ internal sealed class RadioVolumeSlider : AvPart
     }
 }
 
+/// <summary>
+/// One clickable line in the station list of the Radio page's Broadcast tab: code badge, name and frequency, highlighted
+/// while that station is tuned.
+/// </summary>
 internal sealed class RadioStationRow : AvPart
 {
     private const float RowH = 44f, Pad = 12f, BadgeSize = 28f, FreqW = 68f, BarW = 3f, KindIconSize = 16f;
@@ -650,6 +666,10 @@ internal sealed class RadioStationRow : AvPart
     }
 }
 
+/// <summary>
+/// The notice on the Radio page's Music tab when no local music is found, asking for MP3, OGG or WAV files and a rescan, or
+/// when the chosen folder has no tracks.
+/// </summary>
 internal sealed class RadioEmptyCard : AvPart
 {
     private const float PadX = 12f, PadY = 10f, IconSize = 18f, TextGap = 10f;

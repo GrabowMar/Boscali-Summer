@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The part of the war spine that runs the host's war tick (zone capture, AI generals, recon), sends snapshots and deltas
+/// to clients, and takes orders from the command seat.
+/// </summary>
 [DefaultExecutionOrder(60)]
 internal sealed partial class WarSpineService : MonoBehaviour, ISceneService, IWarCommandPort, IWarOpsHostPort
 {

@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>
+/// Pure maths for sun glare and sky tint: sunlight colour through the air by elevation and altitude, and how much terrain,
+/// cockpit or objects hide the disc.
+/// </summary>
 internal static class SunDiscMath
 {
     public const float AngularRadiusDeg = 0.27f;

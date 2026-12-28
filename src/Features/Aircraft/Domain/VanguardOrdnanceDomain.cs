@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+/// <summary>
+/// Numbers of the SC-70 Hailstorm flechette gun pod: muzzles, shells, rate of fire, spread, damage, self-destruct time and
+/// pod weight, with a check against the game's hit-angle limit.
+/// </summary>
 internal static class HailstormProfile
 {
     public const string Name = "SC-70 Hailstorm";

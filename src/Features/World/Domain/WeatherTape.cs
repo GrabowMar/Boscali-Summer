@@ -104,6 +104,10 @@ internal readonly struct TapeFrame
     public float S(float x, float z) => x * UX + z * UZ + Offset + Meander(-x * UZ + z * UX);
 }
 
+/// <summary>
+/// The weather tape as a table of sky rows at even spacing along the wind, ready for sampling and for upload to the cloud
+/// shader, with the height span of the middle and high cloud.
+/// </summary>
 internal sealed class BakedTape
 {
     public const int FullTexels = 4096;
@@ -307,6 +311,10 @@ internal readonly struct TapeFront
     public float Dpre => SMain - SLead;
 }
 
+/// <summary>
+/// The seeded strip of skies, stages and fronts that drifts over the map along the wind; generates it from a weather key
+/// and keeps the last few for reuse.
+/// </summary>
 internal sealed class WeatherTape
 {
     public const float SpanMetres = BakedTape.SpanMetres;
@@ -584,6 +592,10 @@ internal sealed class WeatherTape
     }
 }
 
+/// <summary>
+/// Fills the evenly spaced sky table from the weather tape's keyframes, blending smoothly between neighbouring skies, and
+/// picks a typical cloud deck height for the whole strip.
+/// </summary>
 internal static class TapeBaker
 {
     public const float DefaultDeckAltitude = 1700f;

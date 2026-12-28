@@ -139,6 +139,10 @@ internal static class WmcStanceActions
     { foreach (Stance s in Book.All) if (StanceDiff.Mask(liveAxes, s.Axes) == 0) return s; return null; }
 }
 
+/// <summary>
+/// The Wing panel's BEHAVIOUR tab: saved profiles (stances), what wingmen shoot at, range, weapons, radar and missile
+/// reaction, and the rules for fallback, winchester, bingo and afterburner.
+/// </summary>
 internal sealed class WmcBehaviour : IWmcPage
 {
     private const int MaxOverrides = WcSnapshot.MaxMembers, MaxNameChars = 16;
@@ -472,6 +476,10 @@ internal static class StanceSlotWords
     }
 }
 
+/// <summary>
+/// Grid of clickable saved-profile tiles on the BEHAVIOUR tab, each with its name, a short summary of its settings and the
+/// wing key digit that recalls it.
+/// </summary>
 internal sealed class WmcStanceSlots : AvPart
 {
     private const float CellH = 38f, Gap = 4f;
@@ -610,6 +618,10 @@ internal sealed class WmcTuneRow : AvPart
     }
 }
 
+/// <summary>
+/// The Wing panel's SUPPLY tab: buy a wingman by choosing aircraft, pilot, loadout, fuel and launch base, watch inbound
+/// wingmen, and adopt friendly AI aircraft selected on the map.
+/// </summary>
 internal sealed class WmcSupply : IWmcPage
 {
     private static readonly string ClientWhy = ShopRules.WingReason(WingBlock.Client, default);
@@ -1051,6 +1063,10 @@ internal static class AdoptRow
     public static string Key(IReadOnlyList<uint> ids) => string.Join(",", ids);
 }
 
+/// <summary>
+/// The fold-out loadout editor on the SUPPLY tab: picks weapons per hardpoint, keeps mirrored stations linked, checks rank
+/// and warhead limits, and sets the livery that aircraft type's wingmen wear.
+/// </summary>
 internal sealed class WmcLoadout
 {
     private const string EmptyStationText = MfdStrings.Wing.Empty;
@@ -1354,6 +1370,10 @@ internal sealed class WmcBuildCard : AvPart
     }
 }
 
+/// <summary>
+/// Grid of aircraft tiles on the SUPPLY tab, each showing silhouette, code, role tag, price and the stock left or the
+/// reason it cannot be bought; clicking one picks it.
+/// </summary>
 internal sealed class WmcAirGrid : AvPart
 {
     public const int Capacity = 30;
@@ -1533,6 +1553,10 @@ internal sealed class WmcPilotCard : AvPart
     }
 }
 
+/// <summary>
+/// The order summary at the top of the SUPPLY tab: chosen aircraft and price, pilot, loadout, fuel and base, funds left,
+/// what blocks the purchase, and the requisition button.
+/// </summary>
 internal sealed class WmcDispatchCard : AvPart
 {
     private const float Pad = 8f, ChipW = 96f, TopH = 20f, ButtonH = 26f;

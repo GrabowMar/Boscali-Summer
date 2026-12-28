@@ -5,6 +5,10 @@ namespace BoscaliSummer.Core.Ai.Flight.Limits;
 
 internal enum ConstraintId : byte { None, Collision, Terrain, Envelope, Gcas, Authority }
 
+/// <summary>
+/// Says which safety limit cut the autopilot's bank, G, speed or climb this step; for bank and G it keeps the first limit
+/// that acted, with the asked and allowed values.
+/// </summary>
 internal struct BindingReport
 {
     public ConstraintId BankBy, NzBy, SpeedBy, VerticalBy;

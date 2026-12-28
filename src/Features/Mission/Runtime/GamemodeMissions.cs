@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Offers the WarBox missions in the game's mission list, built when asked from the installed stock missions, and loads the
+/// mission when a game mode is launched by name.
+/// </summary>
 internal sealed class GamemodeMissions
 {
     private readonly Group group;

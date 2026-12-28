@@ -19,6 +19,10 @@ internal readonly struct WarNotice
     }
 }
 
+/// <summary>
+/// Words the HUD line and radio message for a captured, lost or neutral town or base, as seen from the viewer's own side,
+/// and gives unnamed towns a sector name.
+/// </summary>
 internal static class WarNotices
 {
     public static string ZoneName(in WarZoneView zone) =>

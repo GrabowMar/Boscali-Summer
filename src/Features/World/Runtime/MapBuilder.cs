@@ -12,6 +12,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Assembles a custom map into a playable template: terrain, airbases, towns, water, roads, sea lanes and scenery,
+/// borrowing materials and airbases from one of the game's own maps.
+/// </summary>
 internal static class MapBuilder
 {
     private const int MapPrefix = 77;

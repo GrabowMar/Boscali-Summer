@@ -21,6 +21,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public MenuTone Tone { get; }
     }
 
+    /// <summary>
+    /// One entry in a radial menu category (action, toggle, value cycle, submenu, pick, or danger run by a hold or second
+    /// press) with its texts, icon, blocked reason and the code it runs.
+    /// </summary>
     internal sealed class MenuRow
     {
         public const string GoneText = "UNAVAILABLE";
@@ -280,6 +284,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         }
     }
 
+    /// <summary>
+    /// Content of the open radial menu: aircraft name and categories, refreshed in place while open so the ring keeps its keys
+    /// and angles and added pages wait for the next open.
+    /// </summary>
     internal sealed class MenuModel
     {
         public const int BadgeChars = 8;

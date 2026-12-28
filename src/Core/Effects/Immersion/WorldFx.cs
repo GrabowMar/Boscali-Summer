@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Runs the effects outside the cockpit on each player's machine: contrails, dust, vapour, runway smoke, airfield and city
+/// lights, sky optics, near misses and sonic booms.
+/// </summary>
 internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisposable
 {
     private readonly GameObject hostObject;
@@ -197,6 +201,10 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
     }
 }
 
+/// <summary>
+/// Blows a growing, then closing hole into the clouds round each of the game's nuclear explosions, by publishing clearance
+/// spheres that the weather's sky reads.
+/// </summary>
 internal sealed class NuclearCloudBlasts
 {
     private struct Entry

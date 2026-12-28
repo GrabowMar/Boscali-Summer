@@ -11,6 +11,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the ASQ-30B Watchtower II targeting pod from the stock jamming pod, with its name, icon, mass and price, and
+/// recognises the weapon station that carries it.
+/// </summary>
 internal static class Watchtower2Store
 {
     private static readonly string[] Carriers = { "SpecialFlarePod", "ECMPod1", "ARM1_single", "JammingPod1" };
@@ -166,6 +170,10 @@ internal sealed class Watchtower2Unit : DetachedPartPod
     }
 }
 
+/// <summary>
+/// Runs fitted Watchtower II pods: extra laser channels, FAC auto-paint of ground targets, and infrared and radar emission
+/// spotting on the host, plus the pilot's HUD line.
+/// </summary>
 internal sealed class Watchtower2Service : MonoBehaviour, ISceneService
 {
     private const string Channel = "vg.watchtower";

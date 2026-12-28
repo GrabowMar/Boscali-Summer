@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The part of the PILOT page with its tabs, footer and PILOT tab: identity card, saving the pilot, flight log, engine map,
+/// pick ledger and enemy ace watch.
+/// </summary>
 internal sealed partial class SqdMfdPanel : MfdPage
 {
     private const int TabPilot = 0, TabSkills = 1, TabStudio = 2, WingRowsPerPage = 1;

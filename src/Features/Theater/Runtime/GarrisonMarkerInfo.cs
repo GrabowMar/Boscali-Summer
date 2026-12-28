@@ -3,6 +3,10 @@ using System.Globalization;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Reads a rooftop strongpoint's zone, city tier and roof size out of the building's network name and writes the roof size
+/// into it, so clients learn them without a message of their own.
+/// </summary>
 internal static class GarrisonMarkerInfo
 {
     private const string Token = "$m";

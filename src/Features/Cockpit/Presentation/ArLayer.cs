@@ -12,6 +12,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws world-fixed cockpit marks: waypoint, objective, HOME and markpoint diamonds, the runway outline with glideslope,
+/// own missiles with time to impact and inbound missiles in view.
+/// </summary>
 internal sealed class ArLayer
 {
     // InboundMax matches CombatAlerts' Tracked: the ring leaves every in-ellipse missile to this layer's diamond.

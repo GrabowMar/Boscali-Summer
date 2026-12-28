@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Words the active contract or objective: headline for SAM or gun range, no line of sight, too low or lost contact, a
+/// notice on entering range, and the SPK lamp inside SAM range.
+/// </summary>
 internal sealed class ObjectivePage : ScopePageBase
 {
     private const float EnvelopeFlash = 3f, DoneSeconds = 1.5f;

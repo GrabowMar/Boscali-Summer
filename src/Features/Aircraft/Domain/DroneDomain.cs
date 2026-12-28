@@ -9,6 +9,10 @@ internal enum DroneWeapon : byte { None, Gun, Guided }
 
 internal enum DroneQuarry : byte { None, Air, Ground }
 
+/// <summary>
+/// Pure maths for the data link to a flying drone: signal quality and bars by range, delay, link names such as REMORA 2,
+/// what it may target, and the bearing and grid text of its screen.
+/// </summary>
 internal static class DroneLink
 {
     public const float FullRangeM = 12000f, MaxRangeM = 40000f;
@@ -173,6 +177,10 @@ internal static class GlaiveProfile
 
 internal enum KestrelPhase : byte { Transit, Station, Depart }
 
+/// <summary>
+/// Numbers and pure rules of the MQ-14 Saker scout drone: transit, orbit and departure, time left on station, spotting
+/// range, when it may fire its Wasp rockets, and its HUD text.
+/// </summary>
 internal static class KestrelProfile
 {
     public const string Name = "MQ-14 Saker";
@@ -263,6 +271,10 @@ internal enum RemoraPhase : byte { Escort, Engage, Ram }
 
 internal enum AirCue : byte { Missile, Locker, Designated, Nearest }
 
+/// <summary>
+/// The part of the Remora wingman drone with its flight numbers and combat rules: when to escort, shoot or ram, and when
+/// the missiles, 20 mm cannon, flares and jammer may fire.
+/// </summary>
 internal static partial class RemoraArcher
 {
     public const string Description =
@@ -364,6 +376,10 @@ internal static partial class RemoraArcher
 
 internal enum GroundCue : byte { Designated, Shooter, Area }
 
+/// <summary>
+/// Numbers and pure rules of the XQ-90 Manta stealth bomber drone: which aircraft can carry it, glide bomb or missile for a
+/// target, radar size with open bays, and no ramming.
+/// </summary>
 internal static class MantaRules
 {
     public const string Description =

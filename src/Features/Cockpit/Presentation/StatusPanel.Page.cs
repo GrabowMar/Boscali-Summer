@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board that paints the RWR, FIRES and WING panels with header and wipe, the INFO block, the airframe
+/// frame with DMG or CRIT and the mission score by the minimap.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private readonly ScopeTransition[] transitions = { new ScopeTransition(), new ScopeTransition(), new ScopeTransition() };

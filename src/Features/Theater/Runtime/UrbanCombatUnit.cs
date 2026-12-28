@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Installs city fighting: rooftop garrisons and sieges, base alarm, air assault, rope exfil and landing zones, with their
+/// patches, network messages and links to other features.
+/// </summary>
 internal sealed class UrbanCombatUnit : ExtensionUnit
 {
     public override string UnitId => "urban-combat";

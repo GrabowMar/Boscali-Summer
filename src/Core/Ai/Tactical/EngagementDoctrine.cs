@@ -21,6 +21,10 @@ internal enum BingoAction : byte { Rtb, Refit }
 internal enum NativeExit : byte { None, Landing, Transport }
 internal enum TacticalExitReason : byte { None, Fuel, NoTarget, Winchester, Leash }
 
+/// <summary>
+/// A wing's standing orders as one value: missile evasion, spacing, free-fire targets, reach, weapons and radar use, with
+/// the presets RESERVE, ESCORT and SWEEP and their text form.
+/// </summary>
 public readonly struct WingDoctrine : IEquatable<WingDoctrine>
 {
     public readonly MissileGuard Guard;

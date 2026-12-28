@@ -8,6 +8,10 @@ internal enum RainOwner { Boscali, NoAtmoFx }
 
 internal enum OverlapOwner { Boscali, Kelly }
 
+/// <summary>
+/// The switches on the compatibility settings tab that say whether Boscali or another installed mod draws sky, rain,
+/// contrails or HUD, greyed out without that mod.
+/// </summary>
 internal sealed class CompatibilitySettings
 {
     public ConfigEntry<bool> NoAtmoFxLink { get; }

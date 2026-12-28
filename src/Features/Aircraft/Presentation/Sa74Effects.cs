@@ -300,6 +300,10 @@ internal sealed class Sa74AftermathFx : MonoBehaviour, ISceneService
 }
 
 
+/// <summary>
+/// Plays the sound of an SA-74N Flashback nuclear strike: siren, launch, re-entry roar, then the blast, delayed by
+/// distance, with echo, returning wind and camera shake.
+/// </summary>
 [DefaultExecutionOrder(1950)]
 internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
 {

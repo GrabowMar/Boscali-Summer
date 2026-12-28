@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the MGR-40 Wasp guided and FFAR-40 Hornet unguided rockets with their pods, and holds the multi-tube pod and
+/// network prefab steps that other Vanguard stores share.
+/// </summary>
 internal static class WaspHornetStore
 {
     private const string DonorPod = "RocketPod1_single";
@@ -486,6 +490,10 @@ internal static class WaspHornetStore
     }
 }
 
+/// <summary>
+/// Guides an MGR-40 Wasp rocket to its target, farther out and through smoke when the target is lased, bursts near
+/// aircraft, and flies to the last known position once it loses track.
+/// </summary>
 internal sealed class WaspSmartSeeker : MissileSeeker
 {
     private GlobalPosition lastKnownPos;

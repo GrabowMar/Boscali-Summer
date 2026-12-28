@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Pure rules for how hard a garrisoned city is to capture: tier from building count, defence and armour multipliers, extra
+/// nests, and the floor below which capture cannot drop.
+/// </summary>
 internal static class SiegeMath
 {
     public const int MaxTier = 3;

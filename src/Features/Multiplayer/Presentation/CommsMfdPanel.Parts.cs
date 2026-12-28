@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Multiplayer.Domain;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// The part of the Comms screen with its own controls: the team or all switch, the grid of quick call buttons, ink swatches
+/// with pen widths, and the no-stations card.
+/// </summary>
 internal sealed partial class CommsMfdPanel
 {
     private sealed class CommsAudienceCard : AvPart

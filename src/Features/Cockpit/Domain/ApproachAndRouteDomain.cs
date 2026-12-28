@@ -190,6 +190,10 @@ internal struct SamExposure
     public bool Inside;
 }
 
+/// <summary>
+/// Rules for the mission objective scope page: map range steps and scale bar, bearing and distance, air defence exposure,
+/// and warnings such as TOO LOW, CLIMB or CONTACT LOST.
+/// </summary>
 internal static class ObjectiveMath
 {
     private static readonly float[] Ladder = { 1.2f, 2f, 3.2f, 5f, 8f, 12f, 20f, 32f, 50f, 80f, 130f, 200f };

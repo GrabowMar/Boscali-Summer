@@ -20,6 +20,10 @@ internal struct KaijuSense
     public float Bearing;
 }
 
+/// <summary>
+/// Picks the kaiju's next attack (claw swipe, laser, spikes, roar) from range, bearing, cooldowns and destroyed weak spots,
+/// and its walking speed; no game types.
+/// </summary>
 internal sealed class KaijuRules
 {
     public const float Scale = 15f;

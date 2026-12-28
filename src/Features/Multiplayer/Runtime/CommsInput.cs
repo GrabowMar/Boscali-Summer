@@ -47,6 +47,10 @@ internal static class CommsIdentity
     }
 }
 
+/// <summary>
+/// Decides who owns the mouse on the open map: stops map panning while the player draws, and notices typing in chat or a
+/// text field and a cursor over other panels.
+/// </summary>
 internal static class CommsInput
 {
     internal static KeyCode DrawHoldKey = KeyCode.None;

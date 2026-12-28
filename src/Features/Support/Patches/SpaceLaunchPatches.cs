@@ -22,6 +22,10 @@ internal static class SpaceOrbitalClientStartPatch
     }
 }
 
+/// <summary>
+/// Hides the ground-launched ASAT rocket when it is shot down or crashes and disarms its warhead, so the stand-in missile
+/// sets off no armed blast; runs in Missile.RpcDetonate.
+/// </summary>
 [HarmonyPatch]
 internal static class SpaceOrbitalDetonatePatch
 {

@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The part of battle group steering that counts vehicles for the war on the host, checks whether ground can be driven on,
+/// and issues road routes; an RTS commander mod stops the steering only.
+/// </summary>
 [DefaultExecutionOrder(61)]
 internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
 {

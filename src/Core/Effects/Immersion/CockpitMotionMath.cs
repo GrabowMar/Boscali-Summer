@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Pure formulas for cockpit feel: head lean under G, spring motion, comfort limits on shake, speed of sound, Mach buffet,
+/// wind rush and airframe creak volume.
+/// </summary>
 internal static class ImmersionMath
 {
     public const float MaxPitchDeg = 12f;
@@ -89,6 +93,10 @@ internal static class ImmersionMath
     }
 }
 
+/// <summary>
+/// Pure state of the camera jolts: how gun recoil, landing bump, sonic bump and gear lock clunk build up and fade, and when
+/// the sound barrier or a gear lock counts.
+/// </summary>
 internal sealed class MotionEnvelope
 {
     private bool machPrimed;

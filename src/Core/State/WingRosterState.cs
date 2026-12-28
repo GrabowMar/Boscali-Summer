@@ -116,6 +116,10 @@ internal struct MapMenuAction
     internal bool Half;
 }
 
+/// <summary>
+/// Tells other features who flies in the player's wing and the state of the enemy ace hunt, and passes on wingman orders,
+/// formation shapes, map menu entries and pilot portraits.
+/// </summary>
 internal static class WingRosterState
 {
     internal interface ISquadHandler

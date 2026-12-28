@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>
+/// PID controller with feed-forward, output limits, slew rate and anti-windup behind fixed-wing roll, pitch, yaw and
+/// throttle control; Track takes over without a jump.
+/// </summary>
 internal sealed class Pidf
 {
     public float Kp { get; set; }

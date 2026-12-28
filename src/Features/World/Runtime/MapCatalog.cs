@@ -56,6 +56,10 @@ internal sealed class MapEntry
     public long ColliderWorkingSetMiB;
 }
 
+/// <summary>
+/// Finds the mod's custom maps in the asset packs, lists them in the game's map menu, and loads, builds and unloads each
+/// one when the game asks for its scene.
+/// </summary>
 internal static class MapCatalog
 {
     internal const string Prefix = "BoscaliSummer.Maps.";

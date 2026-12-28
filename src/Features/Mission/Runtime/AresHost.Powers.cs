@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The part of ARES with the god powers aimed at a clicked spot: missile and bomb strikes, free support call-ins, fire,
+/// levelling buildings and the SA-74N, plus time of day and game speed.
+/// </summary>
 internal sealed partial class AresHost
 {
     private static readonly WaitForSeconds Wait02 = new WaitForSeconds(0.2f);

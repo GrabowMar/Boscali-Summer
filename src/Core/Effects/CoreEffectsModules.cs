@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Effects.PostFx;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Declares the three effect modules that live in Core (Fire &amp; Destruction, Effects, Immersion) and lists the patches,
+/// services, tick order and ports each one installs.
+/// </summary>
 internal static class CoreEffectsModules
 {
     public static FeatureModule[] Compose(SettingsRegistry settings)

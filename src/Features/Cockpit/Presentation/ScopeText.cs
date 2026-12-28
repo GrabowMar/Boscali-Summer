@@ -9,6 +9,10 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal enum ScopeAlign : byte { Left, Center, Right }
 
+/// <summary>
+/// Writes the words of the HUD board from reused text labels at a fixed character pitch, with narrow decimal points, so
+/// changing digits do not jitter or rebuild unchanged text.
+/// </summary>
 internal sealed class ScopeText
 {
     public const float DesignAdvance = 0.65f;

@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// One ON/OFF switch on the SET page, with icon, label and sliding knob; reads its state through a callback so it follows
+/// changes made elsewhere.
+/// </summary>
 internal sealed class SetToggleBar : AvPart
 {
     private const float H = 36f, IconSize = 14f, TrackW = 34f, TrackH = 18f, KnobSize = 12f, KnobPad = 3f;
@@ -164,6 +168,10 @@ internal sealed class SetToggleGrid : AvPart
     }
 }
 
+/// <summary>
+/// One slider on the SET page, with label, tick marks and value text; dragging reports a 0 to 1 position, or single steps
+/// if the setting can only step.
+/// </summary>
 internal sealed class SetSliderRow : AvPart
 {
     private const float H = 36f, IconSize = 14f, LabelW = 152f, ValueW = 68f, TrackH = 4f, ThumbW = 6f, ThumbH = 16f, HaloPad = 2f;

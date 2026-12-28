@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// Runs the big map's interface every frame on the local player's side: page column and rail, relief, mouse tools and news
+/// ticker, and puts the stock map back when it closes.
+/// </summary>
 [DefaultExecutionOrder(100)]
 internal sealed class MapUiManager : MonoBehaviour, ISceneService
 {
@@ -98,6 +102,10 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
     private void OnDestroy() => ResetForScene();
 }
 
+/// <summary>
+/// Remembers the original size and position of each mod page's content before it moves into the map's page column, pins it
+/// to the top left there, and restores it later.
+/// </summary>
 internal static class MfdPresentation
 {
     private sealed class SurfaceState

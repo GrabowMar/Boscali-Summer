@@ -2,6 +2,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// Full contract of the strategic war engine: read the war snapshot, take the commander seat, order groups, air packages
+/// and production, and accept contracts.
+/// </summary>
 internal interface IWarCommandPort
 {
     bool Available { get; }

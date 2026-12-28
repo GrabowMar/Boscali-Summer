@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The Drones page (DRN): list of airborne drones, the linked drone's camera picture with view and zoom keys, taking remote
+/// control, locating it on the map and sharing it with the team.
+/// </summary>
 internal sealed class DroneMfdPanel : MfdPage
 {
     private const int MaxRosterRows = 6;

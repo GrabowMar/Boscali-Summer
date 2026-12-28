@@ -7,6 +7,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Wets the nearest visible ground in rain with dark soil, puddles and glints that dry slowly, and tracks snow cover; works
+/// on the game's terrain meshes, not on the mod's GPU-drawn ground.
+/// </summary>
 internal sealed class TerrainRainDressing : IClientEffect
 {
     private struct Surface
@@ -252,6 +256,10 @@ internal sealed class TerrainRainDressing : IClientEffect
     }
 }
 
+/// <summary>
+/// Shows snow on high ground, creeping down to the snow line as it falls, through the snow level of the game's terrain
+/// shader or baked into older terrain textures; undone on release.
+/// </summary>
 internal sealed class TerrainSnow
 {
     private sealed class Ground

@@ -15,6 +15,10 @@ public readonly struct AvTypeSpec
     { Face = face; Size = size; Upper = upper; Tracking = tracking; }
 }
 
+/// <summary>
+/// The one table of font face, size, capitals and letter spacing for each text role on panels, plus the smallest size that
+/// text may shrink to and the font asset names.
+/// </summary>
 public static class AvTypeScale
 {
     public const float Floor = 11f;

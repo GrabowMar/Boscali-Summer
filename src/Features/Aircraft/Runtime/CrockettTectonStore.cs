@@ -10,6 +10,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the M-54 Crockett mini-nuke missile and the GBU-88 Tecton bunker buster from stock weapons, with their racks,
+/// labels, icons and network registration.
+/// </summary>
 internal static class CrockettTectonStore
 {
     private static readonly string[] CrockettSingleCarriers =
@@ -433,6 +437,10 @@ internal sealed class CrockettAirburst : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Flies the GBU-88 Tecton bunker buster: dive booster near the target, punching through the surface, burrowing down and
+/// exploding after a delay.
+/// </summary>
 internal static class TectonRuntime
 {
     private sealed class State
@@ -607,6 +615,7 @@ internal static class TectonRuntime
     }
 }
 
+/// <summary>Weakens the blast armour of everything near a GBU-88 Tecton explosion for a short time on the host, then puts the original values back.</summary>
 internal sealed class TectonAttenuationService : MonoBehaviour, ISceneService
 {
     private sealed class AttenuatedPart

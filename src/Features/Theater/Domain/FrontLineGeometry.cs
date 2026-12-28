@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Pure geometry of the front line on the map: where it crosses each contested road, smoothing so it does not jitter,
+/// joining crossings into lines, and road path lengths.
+/// </summary>
 internal static class FrontLineGeometry
 {
     public const float MaxWireRoadStepM = 50000f;

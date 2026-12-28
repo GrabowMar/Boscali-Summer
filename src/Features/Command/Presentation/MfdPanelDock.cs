@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Moves stock and mod map pages into one column beside the big map and scales them to fit; they stay parked there when the
+/// map closes and return to the stock bezel if the console is not used.
+/// </summary>
 internal static class MfdPanelDock
 {
     public const string DockName = "NOAvionics.PanelDock";

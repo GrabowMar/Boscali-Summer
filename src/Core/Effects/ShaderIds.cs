@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Cached ids of shader property names shared across the mod: standard materials, aircraft skins, cockpit and visor, night
+/// vision and backdrop blur; clouds and weather keep their own.
+/// </summary>
 internal static class ShaderIds
 {
     // Standard / URP

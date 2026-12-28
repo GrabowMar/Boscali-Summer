@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Marks bearings on the game's heading tape in the cockpit HUD: hunting ace, tanker, runway or pad, objective and landing
+/// zone, with a click when a mark appears.
+/// </summary>
 internal sealed class TapeHud
 {
 

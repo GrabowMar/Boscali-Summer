@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Tests whether a vehicle or site can stand at a spot: dry, near-level terrain, nothing in the way, clear of runways,
+    /// taxiways and pads, and returns the exact position.
+    /// </summary>
     internal static class GroundPlacement
     {
         public static bool Usable(UnitDefinition definition) => definition != null && definition.unitPrefab != null &&

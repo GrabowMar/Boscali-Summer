@@ -40,6 +40,10 @@ internal static class Kr37AirframeMath
     }
 }
 
+/// <summary>
+/// Builds the KR-37 Rosomakha STOVL strike fighter from the stock FS-20: stats, parts, wing fold joints, landing gear,
+/// sensors and lights, and registers it in the aircraft list.
+/// </summary>
 internal static class Kr37Template
 {
     internal const string Key = Kr37Domain.JsonKey;

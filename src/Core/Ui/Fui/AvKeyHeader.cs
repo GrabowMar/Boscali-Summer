@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a section heading with a caption and a row of small icon buttons at the right that can be hidden one by one, used
+/// for the station and music lists of the radio panel.
+/// </summary>
 public sealed class AvKeyHeader : AvPart
 {
     private const float ButtonW = 32f, ButtonGap = 4f;

@@ -49,6 +49,10 @@ internal sealed class CinematicSettings
     }
 }
 
+/// <summary>
+/// The player's picture settings: the cinematic grade, custom contrast, saturation and warmth, building damage visuals and
+/// the night vision look (GAME, WHITE, FUSED).
+/// </summary>
 internal sealed class EffectsSettings
 {
     public ConfigEntry<bool> Enabled { get; }

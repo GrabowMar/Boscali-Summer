@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Turns the loaded map into the war's zones and the links between them: airbases, factories, ports and mission objectives
+/// become zones, joined along roads, sea lanes or by air.
+/// </summary>
 internal static class WarGraphBuilder
 {
     private const int MaximumZones = 96, MaximumLinkWaypoints = 96;

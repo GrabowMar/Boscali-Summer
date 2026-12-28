@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Turns mouse and keys into camera movement on the 3D relief map: drag to pan, orbit and tilt, wheel zoom, double-click
+/// zoom, follow own aircraft and WASD fly mode.
+/// </summary>
 internal static class ReliefNavigator
 {
     private const float MinimumSlop = MapTool.ClickSlop;

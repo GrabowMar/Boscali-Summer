@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Patches;
 
+/// <summary>
+/// Game patches that make PMC and Pirates work as extra factions: headquarters, joining players, map icons, radar and
+/// mission editor, and that keep sides at peace from detecting each other.
+/// </summary>
 internal static class PmcPatches
 {
     internal static readonly Type[] All =

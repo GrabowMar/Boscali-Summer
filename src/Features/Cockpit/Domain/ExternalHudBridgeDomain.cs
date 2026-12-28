@@ -40,6 +40,10 @@ internal readonly struct ExternalHudRestorePlan
     }
 }
 
+/// <summary>
+/// Decides which of the game's HUD parts (target designator, unit markers, captions) the mod drives in external view, and
+/// which it hides again when leaving that view.
+/// </summary>
 internal static class ExternalHudBridgeRules
 {
     public static ExternalHudBridgePlan EvaluateActive(

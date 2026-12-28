@@ -37,6 +37,10 @@ internal sealed class WarFocusNodeDef
     }
 }
 
+/// <summary>
+/// National focus trees of BDF and PALA: every focus with its bonuses, which are locked or excluded, starting and
+/// completing one, faction traits, and the AI's next pick.
+/// </summary>
 internal static class WarFocusTree
 {
     public const int FocusCountPerSide = 22;

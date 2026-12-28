@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Draws the glare and fine rays round the sun as a lens flare, and checks whether terrain, airframe or cockpit hides it,
+/// by raycasts and by reading the depth buffer.
+/// </summary>
 internal sealed class SunGlare
 {
     private const float CheckInterval = 0.1f;

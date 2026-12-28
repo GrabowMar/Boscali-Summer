@@ -6,6 +6,10 @@ using UnityEngine.SceneManagement;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The GHOST faction shared by the Fallen Ace, Gigafly and Santa events, dropped once none needs it, and the check whether
+/// other players are connected to the host.
+/// </summary>
 internal static class GhostSide
 {
     internal const string Key = "GHOST";
@@ -44,6 +48,10 @@ internal static class HellSide
     internal static bool IsHostile(FactionHQ candidate) => Side.Made && candidate != null && !Side.Owns(candidate);
 }
 
+/// <summary>
+/// Makes and removes a temporary enemy faction for a seasonal boss (GHOST or HELL) in single player, and refuses when the
+/// mission already uses that name.
+/// </summary>
 internal sealed class SpookSide
 {
     internal readonly string Key;

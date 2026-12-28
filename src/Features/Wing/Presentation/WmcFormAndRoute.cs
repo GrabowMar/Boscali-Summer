@@ -16,6 +16,10 @@ using BoscaliSummer.Core.Ai.Tactical;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The Wing panel's FORMATION tab: pick a shape for the selected element, set spacing and height stack for the whole wing,
+/// and see how far each wingman is from its slot.
+/// </summary>
 internal sealed class WmcForm : IWmcPage
 {
     private const int MaxShapes = 12, MaxFamilies = 4, Favourites = 5;
@@ -273,6 +277,10 @@ internal sealed class WmcForm : IWmcPage
     }
 }
 
+/// <summary>
+/// The Wing panel's ROUTE tab: draw waypoints on the map, set altitude, speed, arrival action and looping, send the route
+/// to the wing, skip a leg, or fly it with your own autopilot.
+/// </summary>
 internal sealed class WmcRoute : IWmcPage
 {
     private AvFlow flow;
@@ -449,6 +457,10 @@ internal sealed class WmcRoute : IWmcPage
     private void SetApNote(string text, AvState state) { if (text == apNoteShown) return; apNoteShown = text; apRow.Set(text, "", "", state); flow.RequestRelayout(); }
 }
 
+/// <summary>
+/// Strip on the ROUTE tab that shows whether the route is a draft or being flown, its waypoint count and length, and a line
+/// of numbered points with done, current and selected legs.
+/// </summary>
 internal sealed class WmcRouteStatusStrip : AvPart
 {
     private const float PadX = 10f, PadY = 6f, TapeH = 22f, MinTopH = 18f;
@@ -687,6 +699,10 @@ internal static class ShapeGlyph
     { if (leader) AvStrokes.Fill(b, x - r, y - r, 2f * r, 2f * r, c); else AvStrokes.Chevron(b, x, y, 2.6f * r, 90f, 1.4f, c); }
 }
 
+/// <summary>
+/// Top-down drawing on the FORMATION tab of the leader, the shape's slots and where each wingman really flies, with a
+/// distance grid, scale and heading marks.
+/// </summary>
 internal sealed class WmcPlanCard : AvPart
 {
     private const float CardH = 248f, EmptyH = 44f, SlotBox = 11f, Ring = 16f;
@@ -943,6 +959,10 @@ internal sealed class WmcPlanCard : AvPart
     }
 }
 
+/// <summary>
+/// The member list under the FORMATION tab's drawing: one read-only row per wingman of the element with its number, slot,
+/// distance from the slot and state word.
+/// </summary>
 internal sealed class WmcStationRows : AvPart
 {
     private const float RowH = 26f, Gap = 2f, Pad = 8f, WhoW = 26f, SlotW = 52f, ErrW = 64f;
@@ -1015,6 +1035,10 @@ internal sealed class WmcStationRows : AvPart
     }
 }
 
+/// <summary>
+/// Clickable grid of formation shapes, each with a small drawing of its slots and a name; used for the favourites on the
+/// FORMATION tab and in the all-shapes window.
+/// </summary>
 internal sealed class WmcShapeCells : AvPart
 {
     private readonly int columns;
@@ -1078,6 +1102,10 @@ internal sealed class WmcShapeCells : AvPart
     public override void Restyle() { for (int i = 0; i < cells.Length; i++) { cells[i].Restyle(); names[i].color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary); if (shapes[i] != null) Draw(i); } }
 }
 
+/// <summary>
+/// The spacing control on the FORMATION tab: minus and plus buttons around a track that marks the preset distances the
+/// shape allows and the current one, with the metres beside it.
+/// </summary>
 internal sealed class WmcSpacingRow : AvPart
 {
     private const float RowH = 46f, ButtonW = 40f, TrackY = 6f, TrackH = 20f, ReadoutW = 66f;
@@ -1161,6 +1189,10 @@ internal sealed class RouteData
     public void Reset() { Count = 0; Selected = Current = -1; TotalDistanceM = 0f; ReadOnly = false; }
 }
 
+/// <summary>
+/// The waypoint table on the ROUTE tab: altitude, speed and arrival action per point, coloured by flown, current or
+/// selected; clicking a row selects that point for editing.
+/// </summary>
 internal sealed class WmcLegTable : AvPart
 {
     private const float RowH = 28f, HeadH = 22f, Gap = 0f, Pad = 8f, NumW = 24f, AltW = 68f, SpdW = 60f;

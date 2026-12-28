@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the 3D relief map that converts world positions to map points, lifts aircraft and missiles by altitude, and
+/// remembers icon placements so still icons cost little.
+/// </summary>
 internal static partial class MfdTerrainRelief
 {
     internal static bool TryProject(float worldX, float worldZ, Rect rect, out Vector2 point)

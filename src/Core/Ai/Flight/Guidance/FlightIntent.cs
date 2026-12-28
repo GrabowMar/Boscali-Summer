@@ -28,6 +28,10 @@ internal readonly struct SpeedLimits
     }
 }
 
+/// <summary>
+/// What an AI pilot wants from the autopilot this moment: a moving reference point to follow, speed limits, an optional
+/// heading, and how precisely, hard and high above terrain to fly.
+/// </summary>
 internal struct FlightIntent
 {
     public RefState Ref;

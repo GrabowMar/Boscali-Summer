@@ -26,6 +26,10 @@ internal readonly struct OpsQuote
     public bool Ready => Reason == null;
 }
 
+/// <summary>
+/// Ranks which OPS missions suit what the pilot aims at (vehicle, radar, ship, open ground) and finds the next one that can
+/// go when the call key is tapped again.
+/// </summary>
 internal static class OpsCall
 {
     // Best mission first. The Tungsten Rod stays a deliberate release from the map.

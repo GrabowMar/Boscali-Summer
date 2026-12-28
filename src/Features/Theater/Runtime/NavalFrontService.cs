@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Sends idle AI warships to their side's current naval objective along the sea lanes, on the host only; ships in combat,
+/// on hold, under orders or taken over by a player are left alone.
+/// </summary>
 internal sealed class NavalFrontService : ISceneService
 {
     internal static NavalFrontService Active { get; private set; }

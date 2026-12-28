@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ai.Strategic;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the front line on the flat map as a smoothed line with ticks towards the enemy and a hot colour under pressure;
+/// shown only while the theatre war is off.
+/// </summary>
 [RequireComponent(typeof(CanvasRenderer))]
 [DefaultExecutionOrder(101)]
 internal sealed class FrontlineGraphic : MaskableGraphic

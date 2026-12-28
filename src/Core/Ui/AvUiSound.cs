@@ -4,6 +4,10 @@ namespace BoscaliSummer.Core.Ui;
 
 public enum AvUiCue { Hover, Navigate, Press, Engage, Release, Confirm, Caution, Open }
 
+/// <summary>
+/// Plays the interface sounds of our pages and menus, such as click, tab change, confirm and caution, from recorded clips,
+/// and a generated tick on hover, at the set volume without rapid repeats.
+/// </summary>
 public static class AvUiSound
 {
     private const int Cues = 8;

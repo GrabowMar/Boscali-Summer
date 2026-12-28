@@ -16,6 +16,10 @@ internal readonly struct WatchtowerFacCandidate
     }
 }
 
+/// <summary>
+/// Pure rules of the ASQ-30B Watchtower II targeting pod: extra laser channels, which threats FAC AUTO-PAINT marks and in
+/// which cone, infrared search range and target camera zoom.
+/// </summary>
 internal static class WatchtowerDomain
 {
     public const string Name = "ASQ-30B Watchtower II";

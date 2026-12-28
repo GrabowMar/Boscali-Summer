@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Lets Hell's Army corrupt and capture airbases on the host by ground vehicles present, spreads scorched ground there, and
+/// returns bases to their owners when they are retaken or abandoned.
+/// </summary>
 internal static class HellTerritory
 {
     internal sealed class Zone

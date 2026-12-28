@@ -77,6 +77,10 @@ internal static class HudFlash
     public static float FrameAlpha(float sinceOnsetS, float ttiS) => !Window(sinceOnsetS, ttiS) || On(sinceOnsetS) ? 1f : OffAlpha;
 }
 
+/// <summary>
+/// Pure colour rules for the HUD: brightens theme colours that are too dark to read, picks dim and highlight tints, steps
+/// text and line opacity, and fades marks with range.
+/// </summary>
 internal static class HudInk
 {
     public const float HiLift = 0.35f, DimDarken = 0.22f;

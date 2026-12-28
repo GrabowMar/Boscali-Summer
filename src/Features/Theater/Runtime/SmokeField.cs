@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Smoke screens popped by armoured vehicles under laser, infrared or optical missile attack: when they fire, where clouds
+/// stand, what sight they block, and how missiles lose aim.
+/// </summary>
 internal sealed class SmokeField
 {
     public const int Charges = 2, MaxClouds = 16;

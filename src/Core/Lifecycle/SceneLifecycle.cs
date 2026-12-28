@@ -10,6 +10,10 @@ internal interface ISceneService
     void ResetForScene();
 }
 
+/// <summary>
+/// Calls ResetForScene on registered services, lowest order first, on each non-additive scene load, before each mission
+/// load and after a module installs; logs slow or failing ones.
+/// </summary>
 internal sealed class SceneLifecycle : MonoBehaviour
 {
     private sealed class Entry

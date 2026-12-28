@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Gives page text its font, size and letter spacing by role, falls back to the game's font when ours did not load, and
+/// finds a font that has the ellipsis character.
+/// </summary>
 public static class AvType
 {
     private static readonly Dictionary<AvFace, TMP_FontAsset> Faces = new Dictionary<AvFace, TMP_FontAsset>(5);
@@ -91,6 +95,10 @@ public static class AvType
     }
 }
 
+/// <summary>
+/// Creates and changes the small icons on pages and menus, drawn as characters of the icon font, with a dot in their place
+/// when that font is missing.
+/// </summary>
 public static class AvIcons
 {
     private static readonly string[] Glyphs = BuildGlyphs();

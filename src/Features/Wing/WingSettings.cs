@@ -16,6 +16,10 @@ namespace BoscaliSummer.Features.Wing;
 
 internal enum HighlightMode { Off, Wing, WingAndTargets }
 
+/// <summary>
+/// Config entries for wingmen, squadron and progression: formation defaults, call costs, combat rules, radio, keys and
+/// HOTAS buttons, ace hunts and emblem; direct unit control has its own.
+/// </summary>
 internal sealed class WingSettings
 {
     internal const int SchemaVersion = 1;

@@ -50,6 +50,10 @@ internal sealed class EventLine
     public int Chars;
 }
 
+/// <summary>
+/// Turns one rich text line of the game's kill feed or chat into coloured spans: event class, names, verbs, whether it
+/// names the local player, cut to the line width.
+/// </summary>
 internal static class EventParser
 {
     public const int MaxChars = 47;
@@ -399,6 +403,10 @@ internal sealed class EventRow
     }
 }
 
+/// <summary>
+/// Keeps the recent kill feed and chat rows for the HUD event log: merges repeats, fades old rows, and applies the class
+/// filter and declutter level when choosing which to show.
+/// </summary>
 internal sealed class EventLog
 {
     public const int Capacity = 6;

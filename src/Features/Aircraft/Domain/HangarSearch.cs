@@ -2,6 +2,7 @@ using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+/// <summary>Text filter of the hangar's aircraft list: each typed word must match the name or the designation, and kr37 also finds KR-37.</summary>
 internal sealed class HangarSearch
 {
     private string[] terms = Array.Empty<string>();

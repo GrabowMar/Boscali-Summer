@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// One drawn parachute icon with caption: ground brackets, or an arrow when off screen; marks the LZ on the HUD and
+/// paratrooper sticks on both the HUD and the map.
+/// </summary>
 internal sealed class LandingZoneMarker
 {
     internal readonly RectTransform Root;

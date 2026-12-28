@@ -117,6 +117,10 @@ internal static class HoldGuidance
     }
 }
 
+/// <summary>
+/// Follows a waypoint route for the player's autopilot NAV mode: aims at the current point, moves on when it is reached or
+/// passed, and holds the last heading at the end.
+/// </summary>
 internal sealed class NavFollower
 {
     public static float MinCapture = 600f, LeadSeconds = 12f, Clearance = 150f;
@@ -193,6 +197,10 @@ internal sealed class NavFollower
     }
 }
 
+/// <summary>
+/// State of the player's autopilot holds (heading, altitude, climb, speed): pauses an axis while the stick moves,
+/// recaptures after; switches off on blackout, near stall or low with gear down.
+/// </summary>
 internal sealed class AutopilotSession
 {
     public static float StickDeadzone = 0.08f, RecaptureSeconds = 0.4f, AltitudeRecaptureVs = 2f;

@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws several equal tiles side by side in one row, each with caption, large value, unit and optional gauge, such as T/W,
+/// radar and stores in the hangar.
+/// </summary>
 public sealed class AvStatRow : AvPart
 {
     private const float PadX = 12f, PadY = 8f;

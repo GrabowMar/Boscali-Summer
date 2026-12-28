@@ -38,6 +38,10 @@ internal static class MetSkyFacts
         EnvDraw.StateColor(WeatherEnvView.RegimeState(cls));
 }
 
+/// <summary>
+/// The clickable sky tiles in the weather console, with a small cloud layer drawing on each; a click pins that sky, and
+/// AUTO returns to mission weather.
+/// </summary>
 internal sealed class MetSkyGallery : AvPart
 {
     public const int Columns = 4, TileCount = 7;
@@ -185,6 +189,10 @@ internal sealed class MetSkyGallery : AvPart
     }
 }
 
+/// <summary>
+/// The SKY OVERHEAD card of the weather console: weather code and name, total cover, METAR line, and base and cover of the
+/// high, middle and low cloud layers.
+/// </summary>
 internal sealed class MetSkyBody : EnvPart
 {
     private const float HeadY = 44f, MetarY = 62f, TileY = 84f, TileH = 36f, TileGap = 4f;
@@ -311,6 +319,10 @@ internal sealed class MetSkyBody : EnvPart
     }
 }
 
+/// <summary>
+/// The list of nearest weather fronts in the console's WIND &amp; FRONTS card, each with its chart symbol, distance in
+/// kilometres and compass direction.
+/// </summary>
 internal sealed class MetFrontsBody : EnvPart
 {
     private const int Rows = MetOfficeModel.MaxFronts;
@@ -422,6 +434,10 @@ internal static class MetFrontGlyph
     }
 }
 
+/// <summary>
+/// The ALONG THE WIND bar at the bottom of the weather console: coloured blocks of coming and past weather with front
+/// marks, upwind and downwind of the camera.
+/// </summary>
 internal sealed class MetStripBody : EnvPart
 {
     private const float Range = MetOfficeTapeFill.ReachKm, LabelTop = 0f, BlockY = 15f, BlockH = 20f, AxisY = 40f, MetaY = 59f, NamedBlock = 120f;

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ai.Chatter;
 
 namespace BoscaliSummer.Features.Radio.Domain;
 
+/// <summary>
+/// Maps the file name of a recorded voice clip to the radio events, lines or single words it can speak, WSO Yappinator
+/// names such as firefox2 included.
+/// </summary>
 internal static class ChatterVoiceKeys
 {
     private static readonly Dictionary<string, string[]> Exact = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -70,6 +74,10 @@ internal static class ChatterVoiceKeys
     }
 }
 
+/// <summary>
+/// Rules for one radio question at a time (YES / NO): the answer window opens when the line airs, silence counts as NO, and
+/// the same question then rests on a cooldown.
+/// </summary>
 internal sealed class ChatterQuestions
 {
     public const float AnswerSeconds = 8f, CooldownSeconds = 90f, PendingSeconds = 20f, EchoSeconds = 1.5f;

@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Draws the mod's clouds, with fewer steps, into sky reflections and into the pictures of targeting and sensor cameras,
+/// which the main cloud pass does not cover.
+/// </summary>
 internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     private static readonly int SizeId = Shader.PropertyToID("_CloudProbeSize");
@@ -140,6 +144,10 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
     }
 }
 
+/// <summary>
+/// Hides the game's own cloud layer and its lightning while the mod's clouds are drawn, thickens it as a stand-in when they
+/// are not, and puts its values back.
+/// </summary>
 internal sealed class CloudDressing
 {
     private CloudLayer layer;

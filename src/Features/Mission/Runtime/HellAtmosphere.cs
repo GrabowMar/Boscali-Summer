@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Tints the picture red with fog, ambient light and bloom inside the Hell caldera, tints it more weakly near bases Hell
+/// holds, and restores the mission's own fog afterwards.
+/// </summary>
 internal static class HellAtmosphere
 {
     private static readonly Color HellFogColor = new Color(0.24f, 0.055f, 0.03f, 1f);

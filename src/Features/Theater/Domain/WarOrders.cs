@@ -18,6 +18,10 @@ internal sealed class GeneralSeatState
             canAppointSeat, SeatLocked);
 }
 
+/// <summary>
+/// Previews a commander's order to a front before it is given: whether it is valid, the odds, travel time, path to the
+/// target town and why an attack has not begun; changes nothing.
+/// </summary>
 internal static class WarOrders
 {
     public static WarOrderPreview PreviewOrder(WarModel model, WarGeneralAi ai, WarOrder order)
@@ -317,6 +321,10 @@ internal static class WarOrders
         new(false, order.Verb, order.FrontId, order.ZoneId, order.TargetFrontId, order.RegimentId, order.Posture, order.Aggressiveness, 0f, 0f, reason);
 }
 
+/// <summary>
+/// Who holds each side's command seat, and the check and execution of orders from it: directives, battle groups, drawn
+/// lines, production, focus, doctrine; also lets any pilot accept or drop contracts.
+/// </summary>
 internal sealed class WarCommandController
 {
     private readonly Dictionary<byte, GeneralSeatState> seats = new Dictionary<byte, GeneralSeatState>(4);

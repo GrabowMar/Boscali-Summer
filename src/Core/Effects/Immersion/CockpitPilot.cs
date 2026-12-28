@@ -43,6 +43,10 @@ internal sealed class CockpitSeatControls : MonoBehaviour
     private void OnDisable() => ShowWithBody(false);
 }
 
+/// <summary>
+/// Shows your own body in the cockpit view: copies the seated pilot, puts the hands on stick and throttle, straps on the
+/// kneeboard and runs the canopy reflection.
+/// </summary>
 internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffect, System.IDisposable
 {
     private ImmersionSettings settings;

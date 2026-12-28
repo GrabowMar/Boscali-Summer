@@ -52,6 +52,10 @@ internal static class FxQualityMapper
     }
 }
 
+/// <summary>
+/// Capped list of running visual effects with unique ids; collects their diagnostics and releases them in reverse order,
+/// going on when one of them throws.
+/// </summary>
 internal sealed class FxRegistry
 {
     private readonly int capacity;
@@ -115,6 +119,10 @@ internal sealed class FxRegistry
     }
 }
 
+/// <summary>
+/// Tells every visual effect how much to draw, from the game's graphics quality and the automatic performance cap; also
+/// times effects and frees shared effect assets on shutdown.
+/// </summary>
 internal static class FxBus
 {
     private const int MaxEffects = 24;

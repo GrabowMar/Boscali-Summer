@@ -155,6 +155,10 @@ internal static class NuclearAftermath
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 }
 
+/// <summary>
+/// Shares weather samples, storm, blast and nuclear flashes, canopy glass panes and cameras to leave out of weather between
+/// the World module and effects.
+/// </summary>
 internal static class WeatherState
 {
     public delegate bool EnvironmentReader(out FlightEnvironmentSnapshot snapshot);

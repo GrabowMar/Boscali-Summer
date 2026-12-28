@@ -15,6 +15,10 @@ using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Presentation;
 
+/// <summary>
+/// The part of the OPS page that shows the live satellite camera on the SPACE tab: link optics, zoom, infrared and night
+/// views, lock on a contact, and the MOVE SAT button.
+/// </summary>
 internal sealed partial class OpsSitesPanel
 {
     private const float FeedIntervalS = 1f / 12f;

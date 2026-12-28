@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+/// <summary>
+/// Fires the FOB artillery missions BARRAGE, PRECISION and SMOKE/EMP from the battery on the host, picks what the shells go
+/// for, and on every machine weakens sensors in enemy smoke.
+/// </summary>
 internal sealed class FiresOpsHandler : IOpsFamilyHandler
 {
     internal const string BarragePrefix = "BS_FIRES:BARRAGE:";

@@ -102,6 +102,10 @@ internal struct EvadeOrder
     public int Side;
 }
 
+/// <summary>
+/// Which way an AI pilot turns to dodge a missile or a gun attack: notch and dive against radar, idle and flares against
+/// heat seekers, last-second break; scaled by pilot skill.
+/// </summary>
 internal static class MissileEvasion
 {
     public const float GunRange = 1800f, GunConeCos = 0.966f;

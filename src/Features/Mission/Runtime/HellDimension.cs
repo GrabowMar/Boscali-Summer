@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The Hell caldera behind the rift: builds its ground, sky, anchors and guards in a far map corner, moves the pilot in,
+/// and collapses once all three anchors are destroyed.
+/// </summary>
 internal static class HellDimension
 {
     private const float CollapseSeconds = 3.5f;

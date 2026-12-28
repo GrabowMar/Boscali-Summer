@@ -2,6 +2,10 @@ namespace BoscaliSummer.Features.Theater.Domain;
 
 internal enum NavalRole { Patrol, Screen, CoastalSupport, Withdraw }
 
+/// <summary>
+/// Pure rules for AI warships: the offset position for patrol, screen, coastal support or withdrawal, and whether the host
+/// may redirect a ship at all.
+/// </summary>
 internal static class NavalTask
 {
     internal const float AssignmentRadius = 12000f;

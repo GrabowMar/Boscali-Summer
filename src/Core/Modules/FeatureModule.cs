@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Modules;
 
+/// <summary>
+/// Lowest base of every core and gameplay module: id, display texts, dependencies, Harmony patch list, client-only flag,
+/// availability check and the Install entry point.
+/// </summary>
 internal abstract class FeatureModule
 {
     private ModuleMetadata metadata;

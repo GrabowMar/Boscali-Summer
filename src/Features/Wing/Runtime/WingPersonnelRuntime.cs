@@ -47,6 +47,10 @@ internal sealed class WingPilot
     public WingRank Rank => WingPilotRoster.RankFor(Xp);
 }
 
+/// <summary>
+/// The mission's squadron of AI pilots on the host: who is free, reserved, flying or lost, which pilot gets the next
+/// aircraft, and their XP, kills, ranks and promotions.
+/// </summary>
 internal static class WingPilotRoster
 {
     private static readonly HashSet<WingPilot> reserved = new HashSet<WingPilot>();
@@ -399,6 +403,10 @@ internal static class WingPilotRoster
     }
 }
 
+/// <summary>
+/// The player's saved pilots on disk: load, save, rename, import, export and portraits, which one the player flies, and
+/// career sorties, kills and XP for both the player and wingmen.
+/// </summary>
 internal static class WingSavedPilots
 {
     public const string UserFile = "pilots.user.json", ExportFile = "exported_pilots.json";
@@ -714,6 +722,10 @@ internal static class WingSavedPilots
     }
 }
 
+/// <summary>
+/// Tracks the host's wing pilots after they eject: downed, missing, captured, rescued or killed; pays the rescue bounty and
+/// runs the paid LOCAL SAR recovery.
+/// </summary>
 internal static class WingSearchAndRescue
 {
     public const float LocalRecoveryDuration = 300f;
@@ -970,6 +982,10 @@ internal static class SarRules
     public static float Bounty(float value) => (float)Math.Round(Math.Max(value, Floor) * Share, MidpointRounding.AwayFromZero);
 }
 
+/// <summary>
+/// Applies pilot perks that keep someone alive, for wingmen, enemy aces and players with an OPS base: less pilot damage,
+/// and missiles that miss through Ghost or notching.
+/// </summary>
 internal static class WingSurvivalPerks
 {
     // Keyed by the pilot, or by the aircraft when a human flies it (they have no WingPilot), so each flyer rolls once per missile.
@@ -1152,6 +1168,10 @@ internal static class WingAdoption
     public static void Reset() => paidAircraft.Clear();
 }
 
+/// <summary>
+/// Makes the face pictures of pilots, composed from layered art by name or studio choice, or loaded from the player's own
+/// image file, and caches them as sprites.
+/// </summary>
 internal static class PilotPortrait
 {
     private const int MaxCachedPortraits = 256;
@@ -1432,6 +1452,10 @@ internal static class FileDialog
     private static extern IntPtr GetActiveWindow();
 }
 
+/// <summary>
+/// The PILOT DOWN window after the player's aircraft is lost: pick a surviving wingman's aircraft to fly next, or decline;
+/// holds back the mission defeat meanwhile; host only.
+/// </summary>
 internal static class WingTakeover
 {
     private const float PanelWidth = 720f, Pad = 24f, HeaderHeight = 36f, CardHeight = 70f, CardGap = 12f;

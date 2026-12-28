@@ -4,6 +4,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Works out on the CPU how dense the cloud is at one point in the sky, matching the cloud shader; used for being in cloud,
+/// sunlight through cloud and ground shadows.
+/// </summary>
 internal readonly struct CloudBodies
 {
     private readonly byte[] noise;

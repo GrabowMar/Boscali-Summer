@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Spreads supply from factories or the main airbase along friendly roads, wears down cut-off towns, and earns, spends and
+/// refunds each side's OPS point pool.
+/// </summary>
 internal static class WarSupplyLogic
 {
     public const float CutOffSupplyThreshold = 0.05f;

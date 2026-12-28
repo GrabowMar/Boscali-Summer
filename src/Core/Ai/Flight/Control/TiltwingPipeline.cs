@@ -5,6 +5,10 @@ namespace BoscaliSummer.Core.Ai.Flight.Control;
 
 internal enum TiltwingMode : byte { Plane, Rotary }
 
+/// <summary>
+/// Autopilot for tiltwing aircraft: switches between the jet and the helicopter flight pipeline by airspeed, with a minimum
+/// time in each mode, and hands the controls over smoothly.
+/// </summary>
 internal sealed class TiltwingPipeline : IFlightPipeline
 {
     public static float MinDwell = 3f, RotaryCapFactor = 0.9f, RotaryCatchUp = 10f, PlaneFloorFactor = 1.05f;

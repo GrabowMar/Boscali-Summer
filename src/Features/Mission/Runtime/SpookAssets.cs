@@ -50,6 +50,10 @@ internal static class SpookAudio
     }
 }
 
+/// <summary>
+/// Loads the shaders, meshes and shared materials for the ghost look, hellfire, Hell portal, sky and ground from the
+/// Spooktober bundles, and frees them on teardown.
+/// </summary>
 internal static class SpookAssets
 {
     private const string Resource = "BoscaliSummer.Spooktober.spooktober.bundle";

@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a strip of choices of which one is lit, with words or icons and an optional label, such as traffic density or
+/// side; wraps into rows when the panel is narrow.
+/// </summary>
 public sealed class AvSegmented : AvPart
 {
     private const float WellPad = 2f;

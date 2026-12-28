@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Look and budget of city battle effects: tracer width and colour, muzzle flash size, mortar, RPG and smoke rates per
+/// battle stage, draw ranges and the quality cap.
+/// </summary>
 internal static class UrbanFxPlan
 {
     public static float TracerHalfWidth(float distanceMeters, bool heavy)

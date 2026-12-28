@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Batches small 3D unit models for the relief map into one mesh, built from simple boxes or from a unit's map icon;
+/// nothing in the mod calls it, so map contacts are drawn elsewhere.
+/// </summary>
 internal static class MapMinis
 {
     internal const int MaximumVertices = 120000;

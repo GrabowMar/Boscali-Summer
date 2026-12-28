@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the SC-70 Hailstorm flechette gunpod from the stock 57 mm pod: a ring of muzzles fired together, ballistics,
+/// collider, price and icon.
+/// </summary>
 internal static class HailstormStore
 {
     private const string Donor = "gun_57mm_pod";

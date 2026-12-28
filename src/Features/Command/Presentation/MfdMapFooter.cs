@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The bar below the big map: moves the game's flight instruments, airbase prompt, spectator panel and unit readout into
+/// it, restyles them, and puts them back when the map closes.
+/// </summary>
 internal static class MfdMapFooter
 {
     private const string FooterName = "NOAvionics.MapFooter";

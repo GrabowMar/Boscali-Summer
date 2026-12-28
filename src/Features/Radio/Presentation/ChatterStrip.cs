@@ -10,6 +10,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Radio.Presentation;
 
+/// <summary>
+/// Draws radio subtitles at the left of the HUD: channel tag, speaker and words, plus the YES / NO prompt with its time
+/// bar; lines wait while a warning banner is up.
+/// </summary>
 internal sealed class ChatterStrip
 {
     private const int Rows = 3, Parked = 3;

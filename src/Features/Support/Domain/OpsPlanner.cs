@@ -51,6 +51,10 @@ internal sealed class OpsSiteRecord
         ActiveAction, Mode, ActiveFrom, ActiveTargetRadiusM, HasActiveAction ? EffectAt : 0f, HasActiveAction ? TargetUnit : 0u);
 }
 
+/// <summary>
+/// Pure rules for choosing OPS missions: which site can fire and why not, the few offered at a map point, and the AI
+/// commander's best pick for an offensive.
+/// </summary>
 internal static class OpsPlanner
 {
     public const int MaxContextualChoices = 4;

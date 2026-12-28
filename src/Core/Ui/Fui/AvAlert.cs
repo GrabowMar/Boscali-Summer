@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws the amber or red warning box with icon, title and wrapped text on a panel page, such as Comms module off on the
+/// radio panel; it takes no space while hidden.
+/// </summary>
 public sealed class AvAlert : AvPart
 {
     private const float PadX = 12f, PadY = 10f, IconSize = 18f, TextX = 38f;

@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
+/// <summary>
+/// Draws the Hell's Army event on the tactical map: the HELLGATE sign, bases being corrupted or held by Hell, and the
+/// caldera with its rift anchors.
+/// </summary>
 internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
 {
     private const int MaxSigns = 4;

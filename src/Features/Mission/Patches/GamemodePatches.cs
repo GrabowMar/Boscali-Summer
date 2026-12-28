@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Patches;
 
+/// <summary>
+/// The list of game patches for Fuzzball and Heavyweight: kill and cargo scoring, who may spawn what and where, no
+/// factories, and no landing or ground units in Fuzzball.
+/// </summary>
 internal static class GamemodePatches
 {
     internal static readonly Type[] Types =

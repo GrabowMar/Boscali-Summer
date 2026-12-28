@@ -12,6 +12,10 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// The part of the weather manager that decides the weather: the host picks seed and sky and sends them, clients apply
+/// them, and wind and cloud are written into the game.
+/// </summary>
 [DefaultExecutionOrder(100)]
 internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 {

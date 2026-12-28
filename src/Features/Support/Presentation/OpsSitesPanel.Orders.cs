@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Presentation;
 
+/// <summary>
+/// The part of the OPS page for a mission's two variants (8 or 4 rounds, HOLD or PULSE), its effect text, and the range and
+/// blast circle previewed on the map while aiming.
+/// </summary>
 internal sealed partial class OpsSitesPanel
 {
     private readonly byte[] modes = new byte[OpsDefinitions.AllActions.Count];

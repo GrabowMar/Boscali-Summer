@@ -32,6 +32,10 @@ internal readonly struct CanopySurface
     }
 }
 
+/// <summary>
+/// Finds which meshes of the cockpit are canopy glass near the pilot's eye, so rain can be drawn on them; skips hidden
+/// panes and doubled inner shells.
+/// </summary>
 internal static class CanopyGlassResolver
 {
     internal const int MaxSurfaces = 8;
@@ -148,6 +152,10 @@ internal static class CanopyGlassView
     }
 }
 
+/// <summary>
+/// Fallback rain drops on the canopy as plain particles, used in the cockpit when the glass shader cannot draw; needs glass
+/// whose mesh is readable.
+/// </summary>
 internal sealed class CanopyDropletEmitter : MonoBehaviour
 {
     internal const int MaxDroplets = 256;
@@ -257,6 +265,7 @@ internal sealed class CanopyDropletEmitter : MonoBehaviour
     }
 }
 
+/// <summary>Moves the water on each canopy pane from step to step in a small texture: drops land, run with the airflow, dry, and gather or melt snow.</summary>
 internal sealed class CanopyDropletSim
 {
     internal const int MaxPanes = 8;
@@ -420,6 +429,7 @@ internal sealed class CanopyDropletSim
     }
 }
 
+/// <summary>Copies the view outside at half size before the cockpit is drawn, so raindrops on the canopy can bend the scene behind them.</summary>
 internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     private RenderTexture target;
@@ -515,6 +525,10 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass
     }
 }
 
+/// <summary>
+/// Draws rain, runoff, frost and snow over the canopy glass on top of the aircraft's own material, with airflow,
+/// temperature and sunlight taken into account.
+/// </summary>
 internal sealed class CanopyShaderDressing : IClientEffect
 {
     private static readonly int IntensityId = Shader.PropertyToID("_Intensity");

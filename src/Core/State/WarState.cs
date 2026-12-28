@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// The part of the war access point that holds its ports and their reset, and reads the snapshot, zones, pools, order
+/// preview and last order feedback line.
+/// </summary>
 internal static partial class WarState
 {
     public delegate bool TryGetZoneHandler(int zoneId, out WarZoneView zone);

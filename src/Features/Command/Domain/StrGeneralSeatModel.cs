@@ -17,6 +17,10 @@ internal sealed class StrGeneralSeatScratch
     public readonly List<string> PlayerNames = new List<string>(8);
 }
 
+/// <summary>
+/// Reads the war snapshot for the STR board: sorts one side's fronts, battle groups, air packages and generals, names them
+/// in words, and works out momentum and how dug in a front is.
+/// </summary>
 internal static class StrGeneralSeatModel
 {
     private const float MomentumEmaTauSeconds = 5f;

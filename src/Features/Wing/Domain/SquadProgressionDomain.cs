@@ -14,6 +14,10 @@ internal enum PilotLifeMode { Respawning, OneLife }
 
 internal enum HuntOutcome { Hunting, Defeated, TargetLost, Expired }
 
+/// <summary>
+/// One player's squad career kept by the host: heat from kills that triggers an enemy ace hunt, ace tier, bonus points,
+/// deaths and the replacement pilot.
+/// </summary>
 internal sealed class AceCareer
 {
     private readonly HashSet<int> recordedDeaths = new HashSet<int>();
@@ -333,6 +337,10 @@ internal enum EmblemLayer : byte { Shape, Division, Charge, Accent, Field, Secon
 internal enum EmblemFinish : byte { Colour, LowVis }
 internal enum EmblemPaint : byte { Off, Colour, LowVis }
 
+/// <summary>
+/// A squadron emblem as a set of small choices (shape, split, mark, trim, colours, number), with their names, random and
+/// enemy designs, and the text form kept in the config.
+/// </summary>
 internal readonly struct EmblemDesign : IEquatable<EmblemDesign>
 {
     public const int ShapeCount = 11, DivisionCount = 10, ChargeCount = 48, AccentCount = 5, TinctureCount = 12, NumberCount = 100, LayerCount = 8;
@@ -582,6 +590,10 @@ internal readonly struct EmblemDesign : IEquatable<EmblemDesign>
     public static bool operator !=(EmblemDesign a, EmblemDesign b) => !a.Equals(b);
 }
 
+/// <summary>
+/// Unpacks the drawn emblem marks (kestrel, crown, warhead) from the art pack and returns edge distances at a point; keeps
+/// only the last unpacked ones in memory.
+/// </summary>
 internal static class EmblemMarks
 {
     public const float Far = 1e6f;
@@ -708,6 +720,10 @@ internal static class EmblemMarks
     }
 }
 
+/// <summary>
+/// Draws a squadron emblem into a pixel buffer, in full colour or low visibility, for the cockpit card and the tail paint;
+/// pure code without Unity.
+/// </summary>
 internal static class EmblemRaster
 {
     private const float RimKey = 0.036f, RimInk = 0.102f, RimInner = 0.132f;
@@ -1036,6 +1052,10 @@ internal static class EmblemRaster
     private static byte Byte(float value) => (byte)(Scalar.Clamp01(value) * 255f + 0.5f);
 }
 
+/// <summary>
+/// Compresses painted livery pixels into DXT1 or DXT5 blocks with all smaller mip levels, so repainted aircraft textures
+/// stay small; runs off the main thread.
+/// </summary>
 internal static class LiveryCodec
 {
     public static int Size(int width, int height, bool alpha)
@@ -1156,6 +1176,10 @@ internal static class LiveryCodec
     private static int Far(int dr, int dg, int db) => dr * dr + dg * dg + db * db;
 }
 
+/// <summary>
+/// Table of every player's tail emblem by player id: the host replays it to late joiners and drops an entry on disconnect,
+/// and tail paint reads it.
+/// </summary>
 internal sealed class CrestBoard
 {
     public const int Capacity = 64;
@@ -1236,6 +1260,10 @@ internal struct ContactSample
     public float Distance;
 }
 
+/// <summary>
+/// Decides which newly tracked enemy a wingman calls out on the radio, nearest first, and remembers it so the same contact
+/// is not reported again too soon.
+/// </summary>
 internal sealed class ContactWatch
 {
     public static float AirRange = 40000f, GroundRange = 8000f, ForgetFactor = 1.25f, ForgetSeconds = 60f;

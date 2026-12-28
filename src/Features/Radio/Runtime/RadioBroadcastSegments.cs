@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Radio.Domain;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Songs, adverts and news that ship with the three broadcast stations: reads their list from the asset pack and unpacks a
+/// clip to the cache folder only when it is due.
+/// </summary>
 internal static class RadioBroadcastSegments
 {
     private const string Prefix = "BoscaliSummer.RadioAssets.Broadcast.";

@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Loads and caches the mod's sound clips by id from the sound bundle or embedded wav files, with limits on length and
+/// memory; an unknown or broken id gives null.
+/// </summary>
 internal static class SfxClips
 {
     private const int SampleRate = 22050;

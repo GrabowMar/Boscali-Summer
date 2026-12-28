@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws simple line outlines of a gun, air-to-air or ground-attack missile, bomb, rocket pod, railgun or cargo kit when
+/// the HUD has no picture of the weapon, and as station glyphs.
+/// </summary>
 internal static class StoreShapes
 {
     private enum Kind : byte { Body, Detail, Rib }

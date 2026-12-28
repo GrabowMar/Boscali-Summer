@@ -31,6 +31,10 @@ internal enum SectorControl : byte
     Contested = 3,
 }
 
+/// <summary>
+/// Territory map seen by one faction: spreads troops and bases over cells, moves control over time, traces the front line
+/// and paints the coloured overlay for the map; no sea cells held.
+/// </summary>
 internal sealed class TacticalSectorGrid
 {
     public const float DefaultCellSize = 1000f;

@@ -88,6 +88,10 @@ internal static class WingOrders
     }
 }
 
+/// <summary>
+/// Turns each player order (form up, engage, splash, orbit, RTB, buddy attack, bogey dope) into a wing order, reading the
+/// player's position and selected targets for hotkeys, menus and the command card.
+/// </summary>
 internal static class WingCommands
 {
     public static void Autopilot(AutopilotCommand c) => CockpitState.Autopilot.Command(c);
@@ -272,6 +276,10 @@ internal static class WingCommands
     }
 }
 
+/// <summary>
+/// The wing's side of the orders port other extensions use for a radial menu: whole-wing orders, formation shapes, Skywell
+/// resupply and recalling fighters to the carrier bay.
+/// </summary>
 internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
 {
     private readonly List<FormationDefinition> shapes = new List<FormationDefinition>(24);
@@ -461,6 +469,10 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
     }
 }
 
+/// <summary>
+/// Sends the wing on a sortie another extension asks for (destroy, cover or scout), says why it cannot go, tracks progress
+/// on the host and orders form up when it is done or recalled.
+/// </summary>
 internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, IWingService
 {
     private readonly WingSortieTally tally = new WingSortieTally();
@@ -607,6 +619,10 @@ internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, I
     }
 }
 
+/// <summary>
+/// Fills the wing's entries in the map's right-click menu: orders for a clicked wingman, attack for an enemy track, move or
+/// orbit for empty ground, plus callsign and fuel state.
+/// </summary>
 internal sealed class WingMapMenu : WingRosterState.IMapMenuHandler
 {
     public bool TakesRightClick => WmcMapInput.TakesRightClick;

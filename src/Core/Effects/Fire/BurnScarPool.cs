@@ -53,6 +53,10 @@ internal static class BurnScarTopology
     }
 }
 
+/// <summary>
+/// Leaves burnt ground behind fires: joined scorched forest cells with charred tree stumps as terrain-hugging meshes, and
+/// round scorch decals for other fires; the oldest are recycled.
+/// </summary>
 internal sealed class BurnScarPool
 {
     private const int MaximumScars = 64;

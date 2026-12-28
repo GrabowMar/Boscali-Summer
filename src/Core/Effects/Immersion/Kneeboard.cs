@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// The list of kneeboard cards to choose from (MISSION CARD, LANDING CHECKLIST, KILROY and more); stores the player's
+/// choice and loads the picture of the one shown.
+/// </summary>
 internal sealed class KneeboardGallery
 {
     private static readonly (string Name, string Slug)[] Cards =
@@ -80,6 +84,10 @@ internal sealed class KneeboardGallery
     }
 }
 
+/// <summary>
+/// Builds the board strapped to the pilot's thigh and prints the mission card on it (callsign, home base, loadout), redrawn
+/// after a rearm, or shows the chosen picture.
+/// </summary>
 internal sealed class Kneeboard
 {
     private const int Size = 512;

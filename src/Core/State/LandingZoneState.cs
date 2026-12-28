@@ -31,6 +31,10 @@ internal static class LandingZones
     public static void Clear() => ByLauncher.Clear();
 }
 
+/// <summary>
+/// Reads, sets and clears the local player's cargo or paratroop landing zone for HUD, map and radial menu; the marks of all
+/// aircraft are in LandingZones.
+/// </summary>
 internal static class LandingZoneState
 {
     internal static readonly StateSlot<ILandingZonePort> LandingZoneSlot = new StateSlot<ILandingZonePort>("Theater.LandingZone");

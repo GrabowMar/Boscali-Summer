@@ -21,6 +21,10 @@ internal static class HellControl
         controlled && ((defenders > attackers && progress <= 0f) || (attackers == 0 && abandonedFor >= AbandonSeconds));
 }
 
+/// <summary>
+/// Numbers and pure rules of the Hell's Army event: wave size and make-up, delays, gate growth, when a pilot has flown into
+/// the rift, and the turn-back at the caldera's edge.
+/// </summary>
 internal static class HellRules
 {
     public const float FirstWaveSeconds = 3f;

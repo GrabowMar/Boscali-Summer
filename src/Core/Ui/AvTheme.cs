@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The colours our pages paint with: friendly, hostile, warning and alert follow the game's active colour theme every
+/// frame, surfaces and text come from fixed design values.
+/// </summary>
 public static class AvTheme
 {
     public delegate bool LiveThemeReader(

@@ -11,6 +11,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the HX-42's EM-42 Tempest coilgun as a weapon mount, and copies stock missiles and bombs into bay versions that
+/// add no drag or radar signature.
+/// </summary>
 internal static class Hx42GunStore
 {
     private static GameObject gunPrefabHolder;
@@ -183,6 +187,10 @@ internal static class Hx42GunStore
     }
 }
 
+/// <summary>
+/// Moves the HX-42's weapon bay doors and missile trapezes in flight, shows only loaded wing pylons, shuts the bays when
+/// too fast, and hides stores behind closed doors.
+/// </summary>
 internal sealed class Hx42WeaponState : MonoBehaviour
 {
     private const float TrapezeExtendOutM = 0.28f;
@@ -1590,6 +1598,10 @@ internal static class Hx42CoilgunGuidance
     }
 }
 
+/// <summary>
+/// Draws the airburst puffs of the HX-42's coilgun rounds, a white-hot flash and drifting dark smoke, from a fixed pool
+/// that reuses the oldest burst.
+/// </summary>
 internal sealed class Hx42FlakPoolRunner : MonoBehaviour
 {
     private const float FlashLifeSec = 0.12f;
@@ -1728,6 +1740,10 @@ internal sealed class Hx42FlakPoolRunner : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Fits the HX-42's weapon stations when its prefab is built: coilgun, belly bay, side missile bays, wing pylons, allowed
+/// weapons per station and the preset loadouts.
+/// </summary>
 internal static class Hx42Weapons
 {
     private static readonly string[] MainBayOptions =

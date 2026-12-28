@@ -63,6 +63,10 @@ internal static class ClientTuningMath
         current == PlanRenderScale(original, true, cap) ? original : current;
 }
 
+/// <summary>
+/// Watches average frame time in flight and decides when low FPS has lasted long enough to turn the mod's own effects down,
+/// and when to restore them.
+/// </summary>
 internal sealed class FrameBudgetPolicy
 {
     private const float WarmupSeconds = 4f;

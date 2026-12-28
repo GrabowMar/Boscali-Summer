@@ -8,6 +8,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Gives a custom map's ground the game's sand, grass, rock and farmland textures, and wires copied grass, tree and blast
+/// systems to the map once it is loaded.
+/// </summary>
 internal static class MapGround
 {
     /// <summary>The game's ground tiles, the same set on every shipped map: our shader's name, the game's property without its _b (colour,

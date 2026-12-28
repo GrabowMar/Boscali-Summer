@@ -6,6 +6,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Shows damage on one oil platform or sea fort: pieces break off, smoke and fire start, guns fall silent, and once
+/// destroyed it leaves a sinking wreck.
+/// </summary>
 internal sealed class SeaStructure : MonoBehaviour
 {
     public static readonly List<SeaStructure> All = new List<SeaStructure>();

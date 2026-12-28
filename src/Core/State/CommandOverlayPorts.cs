@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// Converts world positions to points on the tactical map as it is drawn, 3D relief included, centres the map on a spot and
+/// tells land from sea.
+/// </summary>
 internal interface IMapProjectionPort
 {
     bool IsActive { get; }

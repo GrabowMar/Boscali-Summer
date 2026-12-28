@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Finds the civilian or map building at a point and measures its visible outline, height and ground spot, so fire, ruins
+    /// and scorch marks fit its real size.
+    /// </summary>
     internal static class BuildingFootprint
     {
         private static readonly List<Renderer> visibleRendererBuffer = new List<Renderer>(32);

@@ -551,6 +551,10 @@ public readonly struct CockpitThemeSpec
     }
 }
 
+/// <summary>
+/// Gives each cockpit look (Groza, Nightjar, Skylark, SV-78, KR-37, Gigafly, RH-68) its colour style sheet, header and grid
+/// sizes, scan-line strength and animation spring values.
+/// </summary>
 public static class CockpitThemeCatalog
 {
     public static CockpitThemeSpec Get(CockpitThemePreset preset)

@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws one tile with a caption, a large number, its unit and an optional bar gauge, such as faction funds or drones
+/// airborne; the number turns amber or red with its state.
+/// </summary>
 public sealed class AvMetric : AvPart
 {
     private const float PadX = 9f;

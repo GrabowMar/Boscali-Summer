@@ -22,6 +22,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// Brain of the MQ-14 Saker drone: orbits, spots and lases ground targets, fires its Wasp rockets, follows orders or a
+/// linked pilot, and shows status to its owner.
+/// </summary>
 internal sealed class KestrelDrone : MonoBehaviour
 {
     private const float PlanSeconds = .2f;

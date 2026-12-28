@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.World.Domain;
 
+/// <summary>
+/// Rules for a map's climate (tropical, alpine, arctic): which weather it favours, whether storms occur, wave clouds or fog
+/// banks, and when rain falls as snow.
+/// </summary>
 internal static class WeatherClimate
 {
     public const byte None = 0, Tropical = 1, Alpine = 2, Arctic = 3;
@@ -137,6 +141,10 @@ internal struct Superstructure
     public float Extent;
 }
 
+/// <summary>
+/// Places the giant cloud set pieces: squall line and supercells rise with a stormy sky, hurricane eye and lenticular wave
+/// clouds only when the console, a scenario or the climate asks.
+/// </summary>
 internal static class Superstructures
 {
     public const int MaxCount = 5;
@@ -456,6 +464,10 @@ internal static class Ladder
     public static float EdgeScale(float lobeMetres) => Scalar.Clamp(0.9f * lobeMetres, 600f, 2500f) / 1250f;
 }
 
+/// <summary>
+/// Pattern maths for sheet clouds, such as cirrus streaks, altocumulus ripples, cells and veils: turns noise and cover into
+/// gaps and density for the CPU cloud model.
+/// </summary>
 internal static class SlabMath
 {
     public const float K = 5.2f;

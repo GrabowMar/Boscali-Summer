@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Loads the weather shaders from their asset bundle (canopy rain, wet ground, snow, clouds, sun, aurora glow, spare ocean)
+/// and warms up the rain and cloud ones; a failed load can be retried.
+/// </summary>
 internal static class CanopyShaderBundle
 {
     private const string ResourceName = "BoscaliSummer.Weather.weatherrain.bundle";

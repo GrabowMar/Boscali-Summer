@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// On-screen English texts for the mission start screen, briefings and jobs, the theatre war and its commanders, faction
+/// page, FOB and support operations, and news bulletins.
+/// </summary>
 internal static partial class MfdStrings
 {
     internal static class Mission

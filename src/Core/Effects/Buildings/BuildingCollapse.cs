@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Buildings;
 
+/// <summary>
+/// Plays the visible fall of a destroyed map building: copies its meshes, shakes, tilts and sinks them amid dust and
+/// debris, and hides the game's own ruin until partway through the fall.
+/// </summary>
 internal sealed class BuildingCollapse
 {
     internal struct Landing

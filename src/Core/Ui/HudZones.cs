@@ -11,6 +11,10 @@ internal readonly struct ZoneRect
     public bool Overlaps(in ZoneRect o) => X < o.Right && o.X < Right && Y < o.Bottom && o.Y < Bottom;
 }
 
+/// <summary>
+/// Pure layout table of where each HUD block sits (event log, comms, cues, route, board, feeds, key hints), adjusted for
+/// ultrawide and narrow screens so blocks do not overlap.
+/// </summary>
 internal static class HudZones
 {
     public const float Margin = 12f, Gutter = 16f, RefHeight = 1080f, FullWidth = 1920f;

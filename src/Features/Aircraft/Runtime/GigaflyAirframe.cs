@@ -7,6 +7,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the GIGAFLY, the giant ridable fly, from the stock COIN aircraft and registers it for spawning by key only, not
+/// in the public aircraft list.
+/// </summary>
 internal static class GigaflyTemplate
 {
     internal const string Key = "BS_Gigafly";

@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.World.Domain;
 
+/// <summary>
+/// Pure wave physics that turns wind speed, fetch and depth into the height of each ocean wave band, with a swell floor and
+/// a cap on total sea height.
+/// </summary>
 internal static class OceanSpectrum
 {
     internal const int WaveCount = 16;
@@ -234,6 +238,10 @@ internal static class OceanSpectrum
         value < min ? min : value > max ? max : value;
 }
 
+/// <summary>
+/// Lets waves grow, die down and turn slowly after the wind changes, so swell outlasts the storm that raised it; each wave
+/// band has its own delay.
+/// </summary>
 internal sealed class OceanSwellMemory
 {
     internal const int WaveCount = 16;
@@ -362,6 +370,10 @@ internal sealed class OceanClock
     }
 }
 
+/// <summary>
+/// The CPU copy of the waves the ocean shader draws; answers height, slope and normal of the sea surface at a world
+/// position, for foam and anything that asks for wave height.
+/// </summary>
 internal sealed class OceanWaveField
 {
     internal const int MaxWaves = 16;

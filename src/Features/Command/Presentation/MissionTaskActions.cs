@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The Abort or Release button under a faction job on the Missions page, with its second click to confirm and the line that
+/// shows the host's answer.
+/// </summary>
 internal sealed class MissionTaskActions : AvPart
 {
     private readonly AvControl close;

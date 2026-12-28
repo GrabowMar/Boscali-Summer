@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// Loads the Command extension's settings before its other units start, and switches on target filter presets with their
+/// hotkeys and cockpit radial menu page.
+/// </summary>
 internal sealed class TargetPresetsUnit : ExtensionUnit
 {
     private readonly Func<ConfigEntry<bool>> enabledProvider;

@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Saves frame time on this machine by hiding models, particles and lights of far units and, on clients, thinning far
+/// tracers and skipping turret target searches.
+/// </summary>
 internal sealed class ClientSavings : MonoBehaviour, ISceneService
 {
     private const string ForeignGuid = "Apul.NO_Optimisation";

@@ -27,6 +27,10 @@ internal sealed class StoreRecipe
     public bool AiPicks;
 }
 
+/// <summary>
+/// Clones stock weapon mounts into the mod's own stores in a fixed order that must match on every machine, and adds them to
+/// the hangar options of aircraft that carry similar ones.
+/// </summary>
 internal static class RuntimeStores
 {
     private const float WarnSeconds = 120f;
@@ -327,6 +331,10 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Writes the names, short names, icons and descriptions that players see for Vanguard weapons and drones into the game's
+/// encyclopedia, and corrects a few pod weights and prices.
+/// </summary>
 internal static class VanguardLabels
 {
     internal static WeaponInfo[] CollectWeaponInfos(Encyclopedia e)
@@ -495,6 +503,10 @@ internal static class VanguardLabels
     }
 }
 
+/// <summary>
+/// Loads the 3D models of Vanguard pods, bombs and drones from the art bundle and swaps them in for the stock meshes, which
+/// stay when a model is missing.
+/// </summary>
 internal static class StoreArt
 {
     public const string Torch = "Torch", Sunspear = "Sunspear", Stormcell = "Stormcell", Watchtower = "Watchtower", Manta = "Manta", Apogee = "Apogee";
@@ -603,6 +615,10 @@ internal static class StoreArt
     }
 }
 
+/// <summary>
+/// Builds the SRB-2 Torch booster rocket as a store for the hangar, using the game's ship launch booster for its plume; the
+/// burn itself is in the mounted pod.
+/// </summary>
 internal static class TorchBoost
 {
     private const string Name = "SRB-2 Torch";
@@ -706,6 +722,10 @@ internal static class TorchBoost
     }
 }
 
+/// <summary>
+/// One mounted SRB-2 Torch booster rocket: burns while fire is held, pushes the aircraft along its nose, gets lighter as
+/// fuel goes, and drops its casing when dry.
+/// </summary>
 internal sealed class TorchPod : Weapon
 {
     private sealed class FlightBurn
@@ -905,6 +925,10 @@ internal sealed class TorchPod : Weapon
     }
 }
 
+/// <summary>
+/// Builds the HEL-60 Sunspear anti-missile laser pod from a stock laser: range, power, aiming angle, mass, model and where
+/// the beam leaves the pod.
+/// </summary>
 internal static class SunspearPod
 {
     private const string Donor = "laser_EW1";
@@ -1054,6 +1078,10 @@ internal sealed class SunspearTurret : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Builds the PCU-9 Stormcell power pod and raises the carrier's capacitor size and recharge rate while pods are fitted,
+/// then takes the bonus back when they come off.
+/// </summary>
 internal static class StormcellPod
 {
     internal static readonly string[] Carriers = { "SpecialFlarePod", "ECMPod1", "ARM1_single" };
@@ -1299,6 +1327,10 @@ internal static class WatchtowerPod
     }
 }
 
+/// <summary>
+/// Builds the XQ-90 Manta drone and its mount from the Remora: bigger airframe, own warhead, engine and price, folded on
+/// the pylon, and registered so clients can spawn it.
+/// </summary>
 internal static class MantaStore
 {
     private const string DonorMount = "VG_Remora_ARM1_single";

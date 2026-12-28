@@ -229,6 +229,10 @@ internal struct LandingSnapshot
     public float TargetSpeed, TouchdownS;
 }
 
+/// <summary>
+/// Flies the local player's automatic landing from start to stop: books a runway, carrier deck or helipad, then pattern,
+/// final, flare, hover touchdown and braking.
+/// </summary>
 internal sealed class LandingSession
 {
     private const float RunwayRecheckSeconds = 2f;

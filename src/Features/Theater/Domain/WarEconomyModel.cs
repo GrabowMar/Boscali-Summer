@@ -3,6 +3,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// One side's economy figures: funds, income, GDP, manpower, casualties, oil and metal balances, starting values, and the
+/// sampled history behind the graphs.
+/// </summary>
 internal sealed class WarSideEconomyState
 {
     public const int HistoryCapacity = 24;
@@ -94,6 +98,10 @@ internal sealed class WarSideEconomyState
     }
 }
 
+/// <summary>
+/// Economy step for one side: GDP, treasury income, manpower replacements and resource supply against demand, from towns,
+/// factories, plants and production points held.
+/// </summary>
 internal static class WarEconomyModel
 {
     public static void EnsureSideInitialized(WarModel model, byte side)

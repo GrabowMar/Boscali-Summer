@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Drops the local player's markpoint MK1 on the ground or sea where the target camera, the pilot's view or the nose
+/// points, when the mark key is pressed.
+/// </summary>
 internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
 {
     private const string MarkpointLabel = "MK1";

@@ -12,6 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Keeps the game's HUD and small map switched on while you look at your own aircraft or missile from outside, and tells
+/// whether you are viewing your own aircraft that way.
+/// </summary>
 internal sealed class ExternalHudEnabler
 {
 
@@ -96,6 +100,7 @@ internal sealed class ExternalHudEnabler
     }
 }
 
+/// <summary>Hides the game's top-right weapon, countermeasure and capacitor boxes while the mod's stores strip shows the same information.</summary>
 internal sealed class NativeCorner
 {
 
@@ -170,6 +175,7 @@ internal sealed class NativeCorner
     }
 }
 
+/// <summary>Finds the game's action, reserve, funds and score message boxes and hides each one while the HUD board's cue log shows it instead.</summary>
 internal sealed class NativeCues
 {
 
@@ -292,6 +298,10 @@ internal sealed class NativeCues
     }
 }
 
+/// <summary>
+/// Measures the game's curved fuel and throttle gauges so the mod can draw its own arcs in the same place, and hides the
+/// originals meanwhile.
+/// </summary>
 internal sealed class NativeFlightArcs
 {
 
@@ -416,6 +426,10 @@ internal sealed class NativeFlightArcs
     }
 }
 
+/// <summary>
+/// Hides the game's speed, altitude, heading, G, Mach, fuel and throttle readouts while you watch your aircraft (where the
+/// mod draws its own) or your missile from outside.
+/// </summary>
 internal sealed class NativeFlightNumberHider
 {
     private const int Capacity = 96;
@@ -607,6 +621,10 @@ internal static class NativeRefs
     }
 }
 
+/// <summary>
+/// Finds the game's kill feed and chat box and the small map, and hides their backgrounds or text while the mod's event log
+/// and map frame are drawn there.
+/// </summary>
 internal sealed class NativeScreenCorners
 {
 
@@ -815,6 +833,10 @@ internal sealed class NativeScreenCorners
     }
 }
 
+/// <summary>
+/// Moves the game's aircraft damage schematic into the HUD board, scales and recolours it, hides its failure flags, and
+/// puts it all back afterwards.
+/// </summary>
 internal sealed class NativeStatusDisplay : IDisposable
 {
     private struct FailureEntry

@@ -2,6 +2,10 @@ namespace BoscaliSummer.Core.Ui.Pure;
 
 public enum AvThemeId { Portal, Steel, Ace, Phosphor, FieldOps, Amber, Glass, NightOps, Custom, Tactical }
 
+/// <summary>
+/// The list of panel colour themes (PORTAL, STEEL, TACTICAL, CUSTOM and others) with their file names, the built-in
+/// Tactical colours and the generator for the player's custom hues.
+/// </summary>
 public static class AvThemes
 {
     public const string BaseResource = "NOAvionics.avionics.fui.avss";

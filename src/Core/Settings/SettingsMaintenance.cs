@@ -30,6 +30,10 @@ internal readonly struct MaintenanceResult
     }
 }
 
+/// <summary>
+/// Clears the mod's cache, restores factory settings with a backup while keeping saved presets and progress, and drops
+/// retired keys from the config file.
+/// </summary>
 internal static class SettingsMaintenance
 {
     private static readonly HashSet<ConfigDefinition> SavedContent = new HashSet<ConfigDefinition>

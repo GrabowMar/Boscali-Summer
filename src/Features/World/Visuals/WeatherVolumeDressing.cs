@@ -18,6 +18,10 @@ internal static class CloudVolumeView
         WeatherVolumeDressing.AnyActiveFrame >= 0 && WeatherVolumeDressing.AnyActiveFrame >= Time.frameCount - 2;
 }
 
+/// <summary>
+/// Draws the mod's volumetric clouds for the main camera, with blast holes and nuclear mushroom clouds, and tells whether a
+/// point is in cloud and how much sun gets through.
+/// </summary>
 internal sealed class WeatherVolumeDressing : IClientEffect
 {
     public string EffectId => "clouds";

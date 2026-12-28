@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The "This pilot" side of the SET page: colour scheme, panel opacity, map, TAC BOARD and visor, visuals, performance
+/// presets, key bindings, cache and factory reset, battle saves.
+/// </summary>
 internal sealed partial class SettingsMfdPanel
 {
     private static readonly AvThemeId[] SchemeDisplayOrder =

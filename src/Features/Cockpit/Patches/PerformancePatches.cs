@@ -69,6 +69,10 @@ internal static class DistantTracerPatch
     }
 }
 
+/// <summary>
+/// Stops a sound before Unity plays it when its source is switched off, or when it is a non-looping 3D sound beyond
+/// earshot; missiles are exempt from the distance check.
+/// </summary>
 [HarmonyPatch]
 internal static class AudioSourcePlayGuardPatch
 {

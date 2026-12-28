@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Removes enemy aircraft, vehicles and ships not seen for the configured time from each side's tracking list, with map
+/// icon and HUD marker, unless under attack; buildings stay.
+/// </summary>
 internal sealed class TrackExpiry
 {
     private readonly List<PersistentID> due = new List<PersistentID>();

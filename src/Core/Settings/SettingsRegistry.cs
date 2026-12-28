@@ -64,6 +64,7 @@ internal sealed class CoreSettings
     }
 }
 
+/// <summary>Owns the mod's config file and core settings, and lists the entries the host shares with joining players and those only compared at join.</summary>
 internal sealed class SettingsRegistry
 {
     private static readonly ConfigDefinition[] RetiredConfigKeys =

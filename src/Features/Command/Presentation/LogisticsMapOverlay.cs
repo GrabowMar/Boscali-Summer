@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws known factories, depots, ammo dumps, supply trucks and supply routes on the big map: the MAP page's INDUSTRY and
+/// SUPPLY ROUTES layers and the relief's logistics view.
+/// </summary>
 internal sealed class LogisticsMapOverlay : TacticalMapLayerBase, ISceneService
 {
     private const int MaxSites = 256, MaxTrucks = 128;

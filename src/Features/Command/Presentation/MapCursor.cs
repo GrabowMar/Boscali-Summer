@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Chooses the mouse pointer's shape every frame from what a click on the big map would do (select, drop, box, pan, orbit,
+/// place, move) and remembers the contact or airfield under it.
+/// </summary>
 internal static class MapCursor
 {
     private const float HoverRefresh = .1f;

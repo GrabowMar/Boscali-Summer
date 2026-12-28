@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Limits how many effect sounds play at once: loops and one-shots that ask here get a free voice or stay silent, fewer at
+/// low effect quality; the weather's sea and wind beds are exempt.
+/// </summary>
 internal static class FxVoiceBus
 {
     private const int MaxLoops = 4;

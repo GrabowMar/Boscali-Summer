@@ -30,6 +30,10 @@ internal static class ParkedVehiclePose
     }
 }
 
+/// <summary>
+/// When a ground vehicle parks, snaps the client's copy to the last pose the host sent and has the host send a few more, so
+/// trucks do not stand at a wrong angle.
+/// </summary>
 [HarmonyPatch(typeof(GroundVehicle), nameof(GroundVehicle.OnStationaryChanged))]
 internal static class ParkedVehiclePosePatch
 {

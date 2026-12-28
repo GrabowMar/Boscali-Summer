@@ -58,6 +58,10 @@ internal sealed class TargetPresetSnapshot
 
 internal enum TargetPresetSaveResult { Ok, EmptyName, ReservedName, NameInUse, LibraryFull, NotReady }
 
+/// <summary>
+/// The player's saved TGT target filters and the three quick slots: save, rename, delete and assign, and the text form in
+/// which both are kept in the config file.
+/// </summary>
 internal sealed class TargetPresetLibrary
 {
     public const int SlotCount = 3;
@@ -225,6 +229,10 @@ internal sealed class TargetPresetState
     public bool[] VehicleEnabled = Array.Empty<bool>();
 }
 
+/// <summary>
+/// Pure rules for one TGT filter preset: allowed names, whether it matches the filter now set, its one-line description,
+/// and how it is written to and read from text.
+/// </summary>
 internal static class TargetPresetRules
 {
     public const string FormatVersion = "1";

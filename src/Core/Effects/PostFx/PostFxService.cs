@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Effects.PostFx;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Applies the player's own contrast, saturation and warmth to the screen, hidden under night vision, and feeds sun and
+/// weather to the cinematic colour grade.
+/// </summary>
 internal sealed class PostFxService : ITickRunner, ISceneService, IClientEffect, IDisposable
 {
     private const float Priority = 0.75f;

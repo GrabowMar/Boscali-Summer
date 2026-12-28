@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+/// <summary>
+/// Autopilot maths that flies an AI receiver to its place behind the Skywell tanker: turns position error into roll, pitch
+/// and throttle, and starts from the current throttle.
+/// </summary>
 internal sealed class SkywellHold
 {
     public struct FlightState
@@ -133,6 +137,10 @@ internal struct PitJob
     public float Kg;
 }
 
+/// <summary>
+/// Plans one Skywell mid-air service stop: order of fuel and weapon jobs, seconds for each, what the money covers and the
+/// time limit, and the time to impact that forces a break-off.
+/// </summary>
 internal static class PitPlan
 {
     // A boom-class transfer (a KC-46 boom passes about 60 kg/s). Plug = extend, latch, bond and pressure-check the
@@ -301,6 +309,10 @@ internal static class PitCopy
 
 internal enum TenderState : byte { Stowed = 0, Deploying = 1, Tow = 2, Approach = 3, Station = 4, Service = 5, Return = 6, Stowing = 7 }
 
+/// <summary>
+/// Pure motion rules of the Skywell tender drone behind the tanker: unfolding, tow, approach and return, how fast it
+/// follows the receiver, fan tilt and power, and the sag of its hose.
+/// </summary>
 internal static class SkywellTender
 {
     public const float DeploySeconds = 9f;
@@ -495,6 +507,10 @@ internal static class SkywellRig
     public const float DefaultUpper = 1.5f, DefaultLower = 1.4f;
 }
 
+/// <summary>
+/// The Skywell refuelling zone behind the tanker: whether a receiver is inside, level and matching its speed, the DROP BACK
+/// or CLOSE cue, the break-off slot, and the tanker's speed and height limits.
+/// </summary>
 internal static class SkywellZone
 {
     public static readonly Vector3 Tow = new Vector3(0f, -15f, -40f);

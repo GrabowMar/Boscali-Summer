@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>Keeps one shared material per name alive across scenes until it is released, and sets materials up for transparent or additive blending.</summary>
 internal static class MaterialPool
 {
     private static readonly Dictionary<string, Material> persistent = new Dictionary<string, Material>(StringComparer.Ordinal);

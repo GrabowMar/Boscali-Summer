@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws the WING panel: wingmen, their slots, targets and missile threats on a top-down plot, a roster with fuel, ammo and
+/// task, and notices for hit, defending, winchester and RTB.
+/// </summary>
 internal sealed class WingPage : ScopePageBase
 {
     private const float HoldSeconds = 8f;

@@ -76,6 +76,10 @@ internal interface IWingService
 internal enum WingUpdates { None = 0, Frame = 1, Physics = 2 }
 internal enum WingMissionRole { Inactive, Client, Host }
 
+/// <summary>
+/// Starts, ticks and stops the registered wing services as this machine becomes host, client or inactive, and switches off
+/// a service that throws without stopping the rest.
+/// </summary>
 internal sealed class WingMission
 {
     private enum Phase { Activate, Frame, Physics, Late }

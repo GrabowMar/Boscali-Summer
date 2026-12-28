@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Paints territory control over the map, friendly and hostile sectors, from a texture baked on a worker thread, and shows
+/// the front line trace while the theatre war is off.
+/// </summary>
 internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
 {
     private const int BaseTextureWidth = TacticalSectorGrid.MaximumTextureSize;

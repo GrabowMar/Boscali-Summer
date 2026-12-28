@@ -15,6 +15,10 @@ using NuclearOption.Effects;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Keeps the list of SA-74N nuclear detonations and shows their aftermath: flash, fallout, nuclear winter sky, ash and
+/// Geiger crackle; only the host may set one off.
+/// </summary>
 [DefaultExecutionOrder(2000)]
 internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 {
@@ -839,6 +843,10 @@ internal sealed class Sa74MoonCookieLift : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Digs the SA-74N crater into terrain and ground meshes, lays the burnt scar with glowing embers over it, and puts the
+/// original ground back when the aftermath is cleared.
+/// </summary>
 internal sealed class Sa74FalloutTerrain
 {
     private const string VfxBundleName = "BoscaliSummer.Vanguard.sa74n-vfx.bundle";
@@ -1387,6 +1395,10 @@ internal sealed class Sa74FalloutTerrain
     }
 }
 
+/// <summary>
+/// Knocks down buildings (host only) and flattens forests as the SA-74N shock front passes over them, a few per frame;
+/// units are hurt by Sa74Exposure instead.
+/// </summary>
 internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
 {
     // Index work is plain distance math; collapses spawn native ruin prefabs and sync state, so they get the tighter budget.

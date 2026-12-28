@@ -62,6 +62,10 @@ internal sealed class ByteWriter
     }
 }
 
+/// <summary>
+/// Reads bytes, little-endian integers and short UTF-8 strings from a wing network message, turning bad or short data into
+/// a Failed flag instead of an exception.
+/// </summary>
 internal sealed class ByteReader
 {
     private readonly byte[] buffer;

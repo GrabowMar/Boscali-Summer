@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The host's garrisons in towns and around bases: puts gun nests on rooftops and respawns them, toughens the buildings
+/// below, and runs breaches by landed troops, fortify orders and surrender.
+/// </summary>
 internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 {
     internal const string NamePrefix = "BoscaliSummer:Garrison:";

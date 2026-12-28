@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Settings;
 
+/// <summary>
+/// Declares the settings of one config section: binds each key and places it on the client options, the key list or the
+/// host table, or shares it from the host.
+/// </summary>
 internal sealed class SettingsSection
 {
     private readonly SettingsRegistry registry;

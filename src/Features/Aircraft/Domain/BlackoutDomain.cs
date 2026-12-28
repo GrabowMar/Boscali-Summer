@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+/// <summary>
+/// Pure rules of the CBU-94 Blackout glide bomb: when it opens, who is inside its graphite cloud, and how strongly the
+/// cloud jams radars and drains electrical power as it ages.
+/// </summary>
 internal static class BlackoutRules
 {
     public const string Name = "CBU-94 Blackout";

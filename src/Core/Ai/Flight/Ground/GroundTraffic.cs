@@ -40,6 +40,10 @@ internal static class TakeoffRuns
     }
 }
 
+/// <summary>
+/// Take-off queue of one runway: gathers the expected wingmen, locks the runway for the group, gives line-up order and rows
+/// abreast, and says when each row may roll.
+/// </summary>
 internal sealed class DepartureSequencer
 {
     public static float RowInterval = 10f, GatherTimeout = 90f, ClearHeight = 75f;
@@ -248,6 +252,10 @@ internal sealed class StuckWatchdog
     }
 }
 
+/// <summary>
+/// Shared ground picture of one airfield for all taxiing wingmen: positions, stands, routes, obstacles, landing slot,
+/// taxiway claims and take-off queue; picks who yields in a deadlock.
+/// </summary>
 internal sealed class FieldTraffic
 {
     public static float DeadlockPeriod = 1f, RunwayMargin = 5f, BlockSeconds = 20f, BlockCorridor = 10f, StandingRadius = 3f;

@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Turns status lines from Vanguard weapons into HUD gauges, one per weapon channel, showing the most urgent line; a weapon
+/// must declare its channel before it can post.
+/// </summary>
 internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
 {
     private static VanguardHudFeeds instance;
@@ -61,6 +65,10 @@ internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
 
 }
 
+/// <summary>
+/// Supplies the HUD gauges for Lance railgun charge and rounds, for drones set to STRIKE or SCREEN, and for Sunspear laser
+/// or Stormcell pod power.
+/// </summary>
 internal sealed class VanguardScopeGauges
 {
     private readonly DroneLinkService drones;
@@ -250,6 +258,10 @@ internal static class MaldxHud
     }
 }
 
+/// <summary>
+/// Tells the local player what their Remora and Manta escort drones are doing: missiles, flares and jammer bursts left,
+/// plus notices when one fires, jams or rams.
+/// </summary>
 internal sealed class RemoraHud : MonoBehaviour, ISceneService
 {
     private const string Owner = "vanguard.remora";
@@ -381,6 +393,10 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Fire, smoke, light, sound and camera shake of an SRB-2 Torch rocket booster bottle, including its heat signature for
+/// infrared missiles and the empty casing that drops away.
+/// </summary>
 internal sealed class TorchFx : MonoBehaviour
 {
     private ParticleSystem[] smoke;
@@ -519,6 +535,7 @@ internal sealed class TorchFx : MonoBehaviour
     }
 }
 
+/// <summary>Shows the local player the SRB-2 Torch rocket booster's remaining burn time and thrust on the HUD, with notices for lit, hold and spent.</summary>
 internal sealed class TorchHud : MonoBehaviour, ISceneService
 {
     private const string Owner = "vanguard.torch";

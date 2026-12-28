@@ -37,6 +37,10 @@ internal sealed class WingPlan
     }
 }
 
+/// <summary>
+/// Checks a timed wing plan before it runs (missing points or targets, steps that wait for themselves) and tells which
+/// player orders put a plan lane on hold.
+/// </summary>
 internal static class PlanRules
 {
     public static string Name(int lane, int step) => ElementRoster.Letter(lane) + (step + 1).ToString(CultureInfo.InvariantCulture);
@@ -163,6 +167,10 @@ internal struct PlanEmit
     public WingOrder Order;
 }
 
+/// <summary>
+/// Runs a timed wing plan: tracks each element's steps, sends an order when its start condition is met, and holds the lane
+/// when the player orders that element.
+/// </summary>
 internal sealed class PlanRunner
 {
     private readonly WingPlan plan;
@@ -342,6 +350,10 @@ internal static class PlanLanes
     }
 }
 
+/// <summary>
+/// Estimates when each step of a wing plan starts and ends, from distance, speed and waits between lanes; worked out as the
+/// plan is executed, with NaN where no end can be known.
+/// </summary>
 internal static class PlanTimeline
 {
     public static void Planned(WingPlan plan, float[] x, float[] z, float[] speed, float[,] start, float[,] end)

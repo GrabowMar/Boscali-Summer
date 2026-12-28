@@ -20,6 +20,10 @@ internal readonly struct UnitProfile
     }
 }
 
+/// <summary>
+/// Cache by unit type of what a game unit can do: its anti-air reach, its battlefield role (tank, truck, artillery) and
+/// whether it is armed; read once from its weapons, radar and definition.
+/// </summary>
 internal sealed class UnitProfiles
 {
     public const int Capacity = 256;
@@ -133,6 +137,10 @@ internal static class PreWarSeeder
     }
 }
 
+/// <summary>
+/// What one faction knows of the enemy: follows its HQ's spotted and forgotten units and seen launches, and rebuilds its
+/// list of SAM and gun rings from them.
+/// </summary>
 internal sealed class FactionPicture
 {
     private readonly KnownHostileTable known = new KnownHostileTable();
@@ -498,6 +506,10 @@ internal sealed class FactionPicture
     }
 }
 
+/// <summary>
+/// Runs the enemy air-defence and scouting intel that HUD, map and AI query; the host keeps every faction's picture up to
+/// date, a client only its own side's and only while something asks.
+/// </summary>
 internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDisposable
 {
     private const int MaximumFactions = 8;

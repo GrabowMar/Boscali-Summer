@@ -54,6 +54,10 @@ internal struct ChaffFireMessage
     public uint Unit;
 }
 
+/// <summary>
+/// Fits chaff to aircraft that carry flares, fires it by key or countermeasure button, and lets the host decide which radar
+/// missiles lose their target to it.
+/// </summary>
 internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 {
     private const string DisplayName = "Chaff";

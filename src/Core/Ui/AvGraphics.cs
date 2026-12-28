@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws the box behind cards, buttons and panels on our pages: shaded fill, border, corner brackets, coloured left or
+/// bottom bar and optional cut corners.
+/// </summary>
 public sealed class AvFrame : MaskableGraphic
 {
     public AvChamfer Chamfer;
@@ -388,6 +392,7 @@ public sealed class AvFrame : MaskableGraphic
 
 public enum AvGaugeShape { Bar, Segments }
 
+/// <summary>Draws a horizontal level gauge from 0 to 1 on our pages, as a solid bar or as lit segments, with an optional marker line at the value.</summary>
 public sealed class AvGaugeGraphic : MaskableGraphic
 {
     public AvGaugeShape Shape;

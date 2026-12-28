@@ -354,6 +354,10 @@ internal readonly struct WarFrontLineView
     }
 }
 
+/// <summary>
+/// One side's front as the map shows it: posture, general, headquarters, plan sentence, group count, entrenchment and any
+/// line the player drew.
+/// </summary>
 internal readonly struct WarFrontView
 {
     public readonly WarDirective Directive;
@@ -437,6 +441,10 @@ internal readonly struct WarFrontView
     }
 }
 
+/// <summary>
+/// One ground brigade of the older brigade order path: template, mission, stance, readiness, strength and position; the map
+/// draws WarGroupView instead.
+/// </summary>
 internal readonly struct WarBrigadeView
 {
     public readonly int Id;
@@ -508,6 +516,10 @@ internal readonly struct WarBrigadeView
     }
 }
 
+/// <summary>
+/// One battle group counter on the war map: type, mission, stance, readiness, strength, position, destination and which
+/// sides have spotted it.
+/// </summary>
 internal readonly struct WarGroupView
 {
     public readonly int Id;
@@ -626,6 +638,10 @@ internal readonly struct WarGroupTemplateStatusView
     }
 }
 
+/// <summary>
+/// One AI strike, CAP, SEAD or helicopter flight on the war map: callsign, phase, aircraft left, position, target and which
+/// sides have spotted it.
+/// </summary>
 internal readonly struct WarAirPackageView
 {
     public readonly int Id;
@@ -1225,6 +1241,7 @@ internal struct WarOrder
     public int[] GroupIds;
 }
 
+/// <summary>One war contract a pilot can take, such as SEAD, CAS or convoy escort: target, area, money and XP, progress, expiry and who accepted it.</summary>
 internal readonly struct WarContractView
 {
     public readonly int Id;
@@ -1430,6 +1447,10 @@ internal enum WarOpsActionId : byte
     TungstenRod = 12,
 }
 
+/// <summary>
+/// One OPS module on the map, such as artillery, launch pad, satellite or SOF camp: health, supply tier, running mission,
+/// cooldown and rebuild time.
+/// </summary>
 internal readonly struct WarOpsSiteView
 {
     public readonly int Id;
@@ -1692,6 +1713,10 @@ internal struct WarEffectSpec
     public string Label;
 }
 
+/// <summary>
+/// Read-only picture of the whole strategic war at one revision: zones, links, fronts, groups, air packages, contracts,
+/// generals and intelligence.
+/// </summary>
 internal readonly struct WarSnapshotView
 {
     public static readonly WarSnapshotView Empty = new WarSnapshotView(

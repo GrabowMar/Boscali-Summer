@@ -21,6 +21,10 @@ internal struct AceMark
     public bool HuntsYou;
 }
 
+/// <summary>
+/// Wire format that tells a joined player's machine which enemy aircraft fly the aces and which one hunts them; writes and
+/// reads the clipped, capped list of marks.
+/// </summary>
 internal static class AceMarkNet
 {
     internal const byte ProtocolVersion = 1;

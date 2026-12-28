@@ -72,6 +72,10 @@ internal static class Sa74DetonationReplayPatch
     }
 }
 
+/// <summary>
+/// Makes the SA-74N shock wave cover the whole map: widens the search for things to hit when the blast starts, then
+/// restores the real yield and the shock front's starting radius.
+/// </summary>
 [HarmonyPatch(typeof(Shockwave), "Start")]
 internal static class Sa74BlastTargetsPatch
 {

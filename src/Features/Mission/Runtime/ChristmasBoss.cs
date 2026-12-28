@@ -570,6 +570,10 @@ internal static class ChristmasBoss
     }
 }
 
+/// <summary>
+/// Drives the Santa event on the host each frame: flies the sleigh, runs the North Pole, sends taunts on the radio, and
+/// ends it all when another player joins.
+/// </summary>
 internal sealed class ChristmasDirector : ITickRunner, IFixedTickRunner, ISceneService
 {
     private const int MaxConsecutiveErrors = 3;

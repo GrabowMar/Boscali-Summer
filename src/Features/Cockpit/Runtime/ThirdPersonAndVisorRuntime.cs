@@ -61,6 +61,10 @@ internal static class ThirdPersonAirbaseProjection
     }
 }
 
+/// <summary>
+/// Re-aims the game's HUD at the outside camera each frame, so unit markers, velocity vector, captions and objectives sit
+/// in the right place in third person.
+/// </summary>
 internal static class ThirdPersonHudCenter
 {
     private static Func<Aircraft> own;
@@ -377,6 +381,7 @@ internal static class ThirdPersonHudCenter
     }
 }
 
+/// <summary>Places the gun boresight and lead marker, turret crosshairs and bomb impact point (CCIP pipper) correctly for the third-person camera.</summary>
 internal static class ThirdPersonWeaponProjection
 {
     /// <summary>The active weapon state's hint ("OUT OF RANGE", "SHOOT"...), or null.</summary>
@@ -515,6 +520,10 @@ internal sealed class VisorSwayDriver
     }
 }
 
+/// <summary>
+/// Moves the smoothed chase camera behind your own aircraft in the external view: looks into turns, recentres after free
+/// look and stays out of the ground.
+/// </summary>
 internal sealed class WingviewCameraState
 {
     private Aircraft ownship;

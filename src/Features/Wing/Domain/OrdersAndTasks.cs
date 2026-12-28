@@ -135,6 +135,10 @@ internal static class AreaGuard
     }
 }
 
+/// <summary>
+/// Invisible lead aircraft that a tasked wing formates on: flies route legs, orbits and helicopter hovers with gentle bank,
+/// climb and speed limits.
+/// </summary>
 internal sealed class TaskLead
 {
     public static float MaxBankDeg = 25f, OrbitBankDeg = 20f, RollRateDps = 30f, SpeedRate = 2f;
@@ -270,6 +274,10 @@ internal sealed class TaskLead
     private static float Sin(float deg) => (float)Math.Sin(deg * Scalar.Deg2Rad);
 }
 
+/// <summary>
+/// Runs the current task of one wing element (move, route, patrol, orbit, hold): checks it, steps through waypoints, steers
+/// its invisible lead and decides what follows.
+/// </summary>
 internal sealed class WingPlanner
 {
     public const int MaxPoints = 16;
@@ -588,6 +596,10 @@ internal struct ScopeTarget
     public string Reason;
 }
 
+/// <summary>
+/// Keeps which wingman belongs to element A, B, C or D, with element names, and splits selected wingmen into a free element
+/// when an order is meant for them alone.
+/// </summary>
 internal sealed class ElementRoster
 {
     public const int MaxElements = WingScope.MaxElements, MaxName = 12;
@@ -713,6 +725,7 @@ internal sealed class ElementRoster
     }
 }
 
+/// <summary>Behaviour settings that differ for single wingmen (targets, reach, weapons, radar), laid over the doctrine of their element.</summary>
 internal sealed class MemberDoctrines
 {
     public const int Max = 8;
@@ -885,6 +898,10 @@ internal static class EjectRules
     }
 }
 
+/// <summary>
+/// Checks the form of a wing order before anything runs it: scope, target count, text length, number ranges, and that
+/// ejection or Skywell comes from the player.
+/// </summary>
 internal static class OrderValidator
 {
     public static float MaxStack = 1000f;

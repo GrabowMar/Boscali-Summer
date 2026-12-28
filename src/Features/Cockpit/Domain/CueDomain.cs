@@ -32,6 +32,10 @@ internal sealed class Cue
     public bool Alive(float now) => now - Start < Life;
 }
 
+/// <summary>
+/// Short list of recent game messages (action reports, reserve, funds, score) for the mod's cue lines: expiry, declutter
+/// choice, and a check that falls back to the game's own text.
+/// </summary>
 internal sealed class CueLog
 {
     public const int Capacity = 4, MaxShown = 2;
@@ -126,6 +130,10 @@ internal sealed class CueLog
     }
 }
 
+/// <summary>
+/// Sorts the game's short HUD messages by source and keyword into damage, weapon, system, funds or reserve, and raises
+/// failures and armed-weapon messages to caution.
+/// </summary>
 internal static class CueText
 {
     public static string Plain(string rich) => TextClean.Plain(rich).ToUpperInvariant();

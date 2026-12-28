@@ -172,6 +172,10 @@ internal static class WmcMapSelection
     }
 }
 
+/// <summary>
+/// Turns right clicks and drags on the full-size map into wing orders: move, orbit, hold, attack, CAP or sweep circles and
+/// route points, with Shift to queue; also arms and cancels the map tool.
+/// </summary>
 internal sealed class WmcMapInput
 {
     private static WmcMapInput active;
@@ -310,6 +314,10 @@ internal sealed class WmcMapInput
     }
 }
 
+/// <summary>
+/// Draws the wing's lines on the full-size map: routes and area rings in element colours, lines from wingmen to targets,
+/// the draft route, planned steps, the drag circle and the order ping.
+/// </summary>
 internal sealed class WmcMapOverlay
 {
     private const float LineWidth = 2f, NodeSize = 9f, LabelWidth = 190f, LabelHeight = 16f, PingSeconds = 1.2f;

@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Shows the centre warning banner (missile, pull up, fire, engine out), the LOCKED or BINGO caution chip, shot result
+/// callouts, the ring of missile arrows and lock diamond, and the break X.
+/// </summary>
 internal sealed class CombatAlerts
 {
     private const int RingMax = 3, Tracked = 8; // shortcut: never more than 8 missiles inbound at once; raise Tracked (32 at most, the taken mask) if a fight shows more.

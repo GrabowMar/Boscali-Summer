@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Shows a long list a page at a time with PREV and NEXT buttons and a range such as 1-8 OF 20, reusing a fixed set of row
+/// widgets that a callback fills with data.
+/// </summary>
 public class AvPagedStack<T> : AvPart where T : AvPart
 {
     private readonly float gap, pagerLead;

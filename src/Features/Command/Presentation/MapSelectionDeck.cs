@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The selection controls of the big map: number of selected tracks, FRAME, SAME TYPE, CLEAR and TAKE CONTROL buttons, and
+/// the CLICK, DRAG and BOX choices for the mouse.
+/// </summary>
 internal static class MapSelectionDeck
 {
     internal const float Width = 396f, HeadH = 30f, ViewRowH = 24f;

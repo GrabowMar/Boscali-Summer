@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds shared pieces: colours, grid reference text, friend or foe symbol frames,
+/// switches, chips, and icons for unit and vehicle classes.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private static AvControl[] MakeButtons(AvFlow flow, params AvControl.Spec[] items) => flow.Buttons(items).Controls;

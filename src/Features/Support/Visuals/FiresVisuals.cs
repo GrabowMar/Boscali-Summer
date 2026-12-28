@@ -13,6 +13,10 @@ using ShaderIds = BoscaliSummer.Core.Effects.ShaderIds;
 
 namespace BoscaliSummer.Features.Support.Visuals;
 
+/// <summary>
+/// Shows OPS artillery and rod strikes on every machine with a screen: muzzle flash, shell trails, impacts, craters, scorch
+/// marks, smoke screens and the cockpit EMP flicker.
+/// </summary>
 internal static class FiresVisuals
 {
     private const string SpaceBundleName = "BoscaliSummer.Support.space-models.bundle";

@@ -393,6 +393,10 @@ internal struct WarGeneralDelta
 }
 internal struct WarOffensiveDelta { public int OffensiveId; public WarOffensivePhase Phase; public float Progress, BuildUpRemainingS; public WarAttackWait Wait; public float Assembled; }
 
+/// <summary>
+/// What changed in the war since a given revision, sent by the host to clients between full snapshots; a client on another
+/// revision or map graph must refuse it.
+/// </summary>
 internal sealed class WarModelDelta
 {
     public int GraphId;

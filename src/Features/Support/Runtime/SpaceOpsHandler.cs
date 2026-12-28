@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+/// <summary>
+/// Runs satellites on the host: launch, moving station, passive reveal of units below, ORBITAL SCAN and GMTI TRACK, ASAT
+/// kills with space denial, and Tungsten Rod impact damage.
+/// </summary>
 internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 {
     internal const string AsatUniquePrefix = "BS_OPS_ASAT:";

@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The part of the wing brain run every physics step: samples aircraft, places formation slots, steps tasks and flies each
+/// wingman, handing the wing back after repeated failures.
+/// </summary>
 internal sealed partial class WingService
 {
     public static float GearUpHeight = 20f, SensorGapSeconds = 0.1f, SampleSeconds = 1f, AnchorAirborneHeight = 5f;

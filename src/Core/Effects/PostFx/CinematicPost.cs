@@ -26,6 +26,10 @@ internal readonly struct CinematicAtmosphere
         float.IsNaN(value) || float.IsInfinity(value) ? fallback : Mathf.Clamp(value, min, max);
 }
 
+/// <summary>
+/// Applies the cinematic colour grade: split toning, bloom, vignette and film grain that follow sun height, cloud, rain and
+/// altitude; removed while night vision is on.
+/// </summary>
 internal sealed class CinematicPost
 {
     private static readonly Vector4 NeutralWheel = new Vector4(1f, 1f, 1f, 0f);

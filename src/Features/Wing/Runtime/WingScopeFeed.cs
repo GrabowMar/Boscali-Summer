@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Fills the cockpit's wing scope page: each wingman's position, state, fuel and ammo, live on the host or from its
+/// snapshot on a client; slot, target and missile threat on the host only.
+/// </summary>
 internal sealed class WingScopeFeed : IWingService
 {
     private const int Cap = 8, AckShown = 3;

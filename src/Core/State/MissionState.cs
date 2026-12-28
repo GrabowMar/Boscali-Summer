@@ -27,6 +27,7 @@ internal static class MapBuilds
     }
 }
 
+/// <summary>Passes the running gamemode's status (phase, objective, scores, timer) to the HUD status panel, the mission prompt and the war economy.</summary>
 internal static class MissionState
 {
     public delegate bool DashboardReader(out MissionDashboardStatus status);

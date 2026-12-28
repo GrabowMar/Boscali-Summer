@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
+/// <summary>
+/// Builds the Spawn, Powers and Cheats tabs of ARES on the MISC screen, for the host only: unit catalogue with search,
+/// strikes, fire and OPS call-ins, time of day and speed, cheat switches.
+/// </summary>
 internal sealed partial class AresTabs : IMiscTab
 {
     private const int Spawn = 0, Powers = 1, Cheats = 2;

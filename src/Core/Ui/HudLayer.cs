@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Layers under and over the game's combat HUD where our symbols are drawn, repainted once per frame just before rendering
+/// so they stay locked to the camera view.
+/// </summary>
 internal static class HudLayer
 {
     public static bool Enabled = true;

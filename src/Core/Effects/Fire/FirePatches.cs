@@ -118,6 +118,10 @@ internal static class HostBuildingDestructPatch
     }
 }
 
+/// <summary>
+/// Keeps the wreck of a crashed or shot-down aircraft on the map for minutes, not the game's 30 seconds, unless its cockpit
+/// is gone or is an escape capsule.
+/// </summary>
 [HarmonyPatch(typeof(Aircraft), "UnitDisabled")]
 internal static class AircraftWreckPersistencePatch
 {

@@ -12,6 +12,10 @@ internal interface ISeaSurfaceSampler
     float WaveHeightAt(Vector3 localPosition);
 }
 
+/// <summary>
+/// Throws up spray and foam over the sea: behind low, fast aircraft, at ships' bows, under sea-skimming missiles and as
+/// spindrift torn off the waves in storms.
+/// </summary>
 internal sealed class SeaSpray
 {
     private const int MaxParticles = 1400, MaxWash = 4, MaxWake = 700, MaxSpindrift = 240, MaxTrackedMissiles = 8, MaxBowSlots = 8;

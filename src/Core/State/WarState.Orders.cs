@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// The part of the war access point for the commander: seat, orders to groups, fronts and air packages, production, focus
+/// tree, doctrine, morale and contracts.
+/// </summary>
 internal static partial class WarState
 {
     public static byte LocalSide { get { IWarCommandPort cmd = CommandSlot.Current; return cmd != null ? cmd.LocalSide : (byte)0; } }

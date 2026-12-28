@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Visuals;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The part of the PILOT page that builds the SKILLS tab, where picks buy upgrades, and the SQUADRON tab with the emblem
+/// editor, tail paint and kneeboard card.
+/// </summary>
 internal sealed partial class SqdMfdPanel
 {
     private const float StudioEmblemHeight = 136f, StudioKneeboardHeight = 96f;

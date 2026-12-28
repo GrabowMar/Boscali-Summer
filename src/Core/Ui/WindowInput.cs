@@ -5,6 +5,10 @@ using UnityEngine.EventSystems;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Takes the mouse and Esc from the game while a mod window is open: frees the cursor, blocks mouse flight and the pause
+/// menu, passes clicks to the window, then restores it all.
+/// </summary>
 internal sealed class WindowInput
 {
     private static int windows;

@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The standard clickable button of panels, tab bars and choice strips: draws label and icon, fades between hover, pressed,
+/// latched, armed and disabled looks, and sets the click sound.
+/// </summary>
 public sealed class AvControl : MonoBehaviour
 {
     public struct Spec

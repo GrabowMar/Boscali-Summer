@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Lights nearby airfields at night and in murk: runway and taxiway edges, green and red threshold bars, approach lights
+/// with running flasher, PAPI and tower beacon.
+/// </summary>
 internal sealed class AirfieldLights
 {
     private const float Reach = 18000f, Drop = 22000f, EdgeStep = 60f, TaxiStep = 45f, BarSpacing = 30f;

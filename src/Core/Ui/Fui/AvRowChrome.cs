@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The background frame and coloured left edge shared by custom list rows and cards, painted from the row style for a state
+/// such as hover, armed or caution; it holds no text.
+/// </summary>
 public sealed class AvRowChrome
 {
     public AvFrame Frame { get; }
@@ -53,6 +57,7 @@ public sealed class AvRowChrome
     }
 }
 
+/// <summary>Draws a one-line caption and value pair of fixed height with an optional thin level bar below, such as the aircraft weight in the hangar.</summary>
 public sealed class AvKeyValueRow : AvPart
 {
     private const float PadX = 10f, Gap = 6f, ValueMinW = 72f;

@@ -14,6 +14,10 @@ using BoscaliSummer.Core.Ai.Tactical;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The Wing panel (WMC) beside the full-size map: builds its tabs, header, flight strip and map camera buttons, and
+/// refreshes them from the host's wing or, on a client, the received snapshot.
+/// </summary>
 internal sealed class WmcPanel : MfdPage, IWingService
 {
     public static WmcPanel Instance { get; private set; }
@@ -280,6 +284,10 @@ internal sealed class WmcPanel : MfdPage, IWingService
     }
 }
 
+/// <summary>
+/// What every Wing panel tab reads: member rows, which wingmen the next order goes to (scope), the route draft, the map
+/// tool, and whether this player may give orders at all.
+/// </summary>
 internal sealed class WmcContext
 {
     public WingService Wing;

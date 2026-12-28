@@ -56,6 +56,10 @@ internal struct PilotVitalsSample
     public bool Blast, Critical;
 }
 
+/// <summary>
+/// Pure model of the pilot's body: paces breathing, straining, stress, G-suit and pulse from G, hits and threats, following
+/// the game's G-LOC values when it has them.
+/// </summary>
 internal sealed class PilotPhysiology
 {
     public const float RestRate = 12f, MaxRate = 30f, InhaleShare = .4f;

@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Works out who controls which ground for each side, from war zones or airbases plus vehicles and defences, and supplies
+/// the front line trace; heavy work runs on a background thread.
+/// </summary>
 internal sealed class TerritoryControlView : ISceneService, TheaterState.ITerritoryHandler
 {
     internal static TerritoryControlView Active { get; private set; }

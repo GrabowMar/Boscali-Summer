@@ -49,6 +49,10 @@ internal static class WeatherLighting
     private static bool Visible(Light light) => light != null && light.isActiveAndEnabled && light.intensity > 0f;
 }
 
+/// <summary>
+/// Swaps the shader of the game's skybox for the mod's sky, with haze, moonlight, stars and altitude, and steps back when
+/// another mod changes that sky.
+/// </summary>
 internal sealed class AtmosphereSky : IClientEffect
 {
     private const string Resource = "BoscaliSummer.Weather.sky.bundle";
@@ -140,6 +144,10 @@ internal sealed class AtmosphereSky : IClientEffect
     }
 }
 
+/// <summary>
+/// Tells the shaders how to show the Earth from very high up: curved horizon, haze, sea colour and a cloud picture seen
+/// from orbit, faded in with height.
+/// </summary>
 internal static class HighAltitudeSky
 {
     private static readonly int ViewId = Shader.PropertyToID("_EarthView");
@@ -203,6 +211,10 @@ internal static class HighAltitudeSky
     }
 }
 
+/// <summary>
+/// Colours and brightens the visible disc of the sun by its height above the horizon and the viewer's altitude, and lets
+/// cloud cover hide it.
+/// </summary>
 internal sealed class SunDisc
 {
     private static readonly int CloudMaskId = Shader.PropertyToID("_SunCloudMask");
@@ -295,6 +307,10 @@ internal sealed class SunDisc
     }
 }
 
+/// <summary>
+/// Draws sun shafts (god rays) and the glow around the sun at quarter resolution, stronger near sunrise and sunset, and off
+/// while night vision is in use.
+/// </summary>
 internal sealed class SunShaftsPass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     internal static float Reach = 0.80f, Strength = 0.25f;

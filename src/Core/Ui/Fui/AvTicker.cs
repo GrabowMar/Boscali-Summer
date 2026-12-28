@@ -7,6 +7,10 @@ namespace BoscaliSummer.Core.Ui;
 
 public enum AvTickRate { Fast, Slow }
 
+/// <summary>
+/// Runs the refresh callbacks of a visible panel ten times or twice a second, skipping those of tabs that are not open, and
+/// recolours all its widgets when the theme changes.
+/// </summary>
 public sealed class AvTicker : MonoBehaviour
 {
     public const int MaxEntries = 512;

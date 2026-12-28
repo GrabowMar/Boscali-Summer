@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Visuals;
 
+/// <summary>
+/// Loads the 3D models of satellites, the ASAT rocket and FOB props from the asset bundles once and hands out copies,
+/// including the satellite payload carried by the SA-74K.
+/// </summary>
 internal static class SpaceBundleCache
 {
     private readonly struct PropMeshInfo

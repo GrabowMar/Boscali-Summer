@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Core.Ai.Flight.Game;
 
+/// <summary>
+/// Looks up the flight profile for a game aircraft, cached by unit name, and loads the shipped, calibrated and user
+/// airframe JSON files that override its numbers.
+/// </summary>
 internal static class AirframeProfiles
 {
     private static readonly Dictionary<string, AirframeProfile> cache = new Dictionary<string, AirframeProfile>();

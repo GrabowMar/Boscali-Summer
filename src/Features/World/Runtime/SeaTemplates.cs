@@ -47,6 +47,10 @@ internal static class SeaArt
     }
 }
 
+/// <summary>
+/// Builds the oil platform and sea fort prefabs by refitting one of the game's warships with new sections, damage points
+/// and gun mounts, and registers them for network spawning.
+/// </summary>
 internal static class SeaTemplates
 {
     private static readonly int[] Hashes = { 0x42535231, 0x42534631 };

@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The part of ARES that lists every spawnable unit and kit, places them on land, water or in the air for a chosen side,
+/// and undoes or clears what it placed.
+/// </summary>
 internal sealed partial class AresHost
 {
     private const int MaxBatches = 256;

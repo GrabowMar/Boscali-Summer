@@ -5,6 +5,10 @@ namespace BoscaliSummer.Core.Ui;
 
 internal enum CursorShape { None, Blank, Arrow, Ground, Select, Drop, BoxAdd, BoxDrop, Grab, Orbit, Place, Move }
 
+/// <summary>
+/// Draws and sets the mod's own mouse pointers for the map and the ARES editor (arrow, crosshair, select, grab, orbit,
+/// place), sized for the screen and coloured by the panel theme.
+/// </summary>
 internal static class ModCursor
 {
     private const float Unit = 32f;

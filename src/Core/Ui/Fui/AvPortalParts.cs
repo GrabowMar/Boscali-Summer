@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Base for a widget with a caption at the left, a reading at the right and a custom drawn strip below, coloured by state;
+/// the hazard bar is built on it.
+/// </summary>
 public abstract class AvGraphicPart<T> : AvPart where T : MaskableGraphic
 {
     protected const float Head = 15f;

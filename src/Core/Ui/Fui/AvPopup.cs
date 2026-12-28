@@ -23,6 +23,10 @@ public readonly struct AvPopupEntry
     }
 }
 
+/// <summary>
+/// Opens a drop-down list over a panel page, with a MORE row when it is too long; picking a row or clicking outside closes
+/// it, and only one can be open at a time.
+/// </summary>
 public sealed class AvPopup
 {
     public const int MaxRows = 7; // rows per page unless Show gets a taller area
