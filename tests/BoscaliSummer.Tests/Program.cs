@@ -69,6 +69,7 @@ internal static class Program
         (nameof(ContrailTests), ContrailTests.Run),
         (nameof(VapourTests), VapourTests.Run),
         (nameof(SpeedbrakeTests), SpeedbrakeTests.Run),
+        (nameof(HeatMusicTests), HeatMusicTests.Run),
         (nameof(ExternalHudBridgeTests), ExternalHudBridgeTests.Run),
         (nameof(HudBootTests), HudBootTests.Run),
         (nameof(HudNoticeTests), HudNoticeTests.Run),

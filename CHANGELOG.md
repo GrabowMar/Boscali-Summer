@@ -35,6 +35,10 @@
 
 - **Flares are paced:** AI pilots above Novice, and your wingmen, answer a heat seeker with a short burst, then single flares, then everything just before impact, and keep some of the load for the last seconds. They no longer drop flares when no missile is in the air.
 
+### Radio
+
+- **Heat Radio (98.1 FM):** a station that follows your heat. It stays off the air until the enemy notices you, then builds through five levels as heat rises and peaks while an ace wing hunts you. Lose the heat and the track ends on its beat. Five tracks, a new one for every chase; **Prev track** and **Next track** change it by hand. Between chases you hear the game's own music.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

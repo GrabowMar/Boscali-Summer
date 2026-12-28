@@ -712,11 +712,11 @@ internal static class PonytailFrameworkTests
 
         TestRunner.Run("BoscaliSummer.Tests CLI parses --filter/--quiet/--list and selects matching suites deterministically", () =>
         {
-            TestRunner.AssertEqual(93, Program.Suites.Length, "all 93 offline suites registered");
+            TestRunner.AssertEqual(94, Program.Suites.Length, "all 94 offline suites registered");
 
             TestRunner.Assert(Program.TryParseArgs(Array.Empty<string>(), out bool listOnly, out bool showHelp, out bool quiet, out List<string> filters, out string err), "empty args valid");
             TestRunner.Assert(!listOnly && !showHelp && !quiet && filters.Count == 0 && err == null, "empty args defaults");
-            TestRunner.AssertEqual(93, Program.SelectSuites(filters).Count, "empty filter selects all 93 suites");
+            TestRunner.AssertEqual(94, Program.SelectSuites(filters).Count, "empty filter selects all 94 suites");
 
             TestRunner.Assert(Program.TryParseArgs(new[] { "ArchitectureGuard" }, out listOnly, out showHelp, out quiet, out filters, out err), "positional filter valid");
             TestRunner.AssertEqual(1, Program.SelectSuites(filters).Count, "ArchitectureGuard matches 1 suite");
