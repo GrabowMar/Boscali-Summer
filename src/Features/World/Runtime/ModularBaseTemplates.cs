@@ -284,6 +284,8 @@ internal static class ModularBaseTemplates
         rootPart.hitPoints = 1_000_000f;
         rootPart.disintegrateObjects = Array.Empty<GameObject>();
         ApplyArmorScaled(rootPart, donorArmor, 20f);
+        if (root.GetComponent<Collider>() == null)
+            Box(root.gameObject, new Vector3(0f, -60f, 0f), Vector3.one, surface);
         root.gameObject.AddComponent<SeaPointTag>().Index = 0;
 
         var foundationContainer = new GameObject("MBFOUNDATION");

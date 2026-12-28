@@ -1,10 +1,10 @@
 # AvionicsLib — Standalone Avionics, Math & Tactical UI Verification
 
-`AvionicsLib` is Boscali Summer's **131-file** engine-agnostic avionics UI toolkit, 2D vector renderer, procedural audio synth, tactical map projection layer, pure math/ballistics library, road CSR A*, and flight/chatter/strategic solver subset located under `src/Core/{Math,Util,Ui,Ai}`.
+`AvionicsLib` is Boscali Summer's **135-file** engine-agnostic avionics UI toolkit, 2D vector renderer, procedural audio synth, tactical map projection layer, pure math/ballistics library, road CSR A*, and flight/chatter/strategic solver subset located under `src/Core/{Math,Util,Ui,Ai}`.
 
 ## Zero-Game-Dependency Contract
 
-Every source file linked in `AvionicsLib.csproj` (131 `src/` files) compiles against `netstandard2.1` (C# 12) with `EnableNETAnalyzers=true`, `EnforceCodeStyleInBuild=true`, and `Microsoft.Unity.Analyzers` `1.28.0`, against only `AvionicsUnityStubs.cs` (minimal Unity uGUI / TextMeshPro / Audio / `NativeArray<T>` surface) and `Newtonsoft.Json.dll`:
+Every source file linked in `AvionicsLib.csproj` (135 `src/` files) compiles against `netstandard2.1` (C# 12) with `EnableNETAnalyzers=true`, `EnforceCodeStyleInBuild=true`, and `Microsoft.Unity.Analyzers` `1.28.0`, against only `AvionicsUnityStubs.cs` (minimal Unity uGUI / TextMeshPro / Audio / `NativeArray<T>` surface) and `Newtonsoft.Json.dll`:
 
 - **Zero references** to `Assembly-CSharp` (`NuclearOption.*`), `Mirage`, `BepInEx`, `0Harmony`, or `BoscaliSummer.Features.*`.
 - **Zero Unity object lifetime warnings** (`UNT0007`, `UNT0008`, `UNT0029`).

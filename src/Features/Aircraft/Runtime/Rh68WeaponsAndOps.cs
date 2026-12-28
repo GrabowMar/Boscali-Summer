@@ -22,11 +22,11 @@ internal static class Rh68WeaponStores
     private static readonly string[] CellDonors = { "AGM2_6Pod", "AGM1_single_internal", "AGM1_single" };
     private static readonly string[] CellOptions = { CellsKey, IrQuadKey, RadarQuadKey };
     private static readonly string[] TubeOptions = { "AGM1_single_internal", "AGM1_single", "IRMS1_single", "AAM1_single" };
+    // The propeller's disc begins .95 m behind the pylon: longer stores, such as ARM1, AGM_heavy and the 250 kg glide bomb, reach into it.
     private static readonly string[] PylonOptions =
     {
-        "RocketPod1_single", "Rocket2_4Pod", "RocketPod1_triple", "AGM1_double", "AGM1_quad", "AGM2_6Pod", "AGM_heavy_single", "ARM1_single",
-        "bomb_250_glide_single", "bomb_125_double", "IRMS1_double", "AAM1_double",
-        "VG_Hornet_Pod", "VG_Wasp_Pod", "VG_Aegis_Pod", "VG_AleX_Pod", "VG_Kestrel_Sled", "ECMPod1", "JammingPod1",
+        "RocketPod1_single", "Rocket2_4Pod", "RocketPod1_triple", "AGM1_double", "AGM1_quad", "AGM2_6Pod",
+        "bomb_125_double", "IRMS1_double", "AAM1_double", "VG_Hornet_Pod", "VG_Wasp_Pod", "VG_AleX_Pod", "ECMPod1",
     };
 
     // The order decides the mounts' network numbers: every machine must build and list them alike.
@@ -169,12 +169,18 @@ internal static class Rh68WeaponStores
         {
             WeaponMount tubes = First(mounts, TubeOptions), hung = First(mounts, pylons);
             var list = new List<WeaponMount> { Gun, Find(mounts, cells), tubes, tubes, tubes, tubes, hung, hung };
+            float stores = 0f;
+            foreach (WeaponMount mount in list) if (mount != null) stores += mount.mass;
+            float room = Rh68Math.FuelThatFits(fuel, stores);
+            Debug.Log("[RH68] Preset " + name + ": stores " + stores.ToString("0") + " kg, fuel " + (room * 100f).ToString("0") + " %, " +
+                      Rh68Math.TakeoffMass(room, stores).ToString("0") + " of " + Rh68Specs.MaxMassKg.ToString("0") + " kg.");
+            fuel = room;
             presets.Add(new StandardLoadout { Name = name, loadout = new Loadout(list.ConvertAll(Loadout.Mount.FromWeaponMountSafe)), FuelRatio = fuel });
         }
         Preset("RAID", 1f, CellsKey);
-        Preset("CONVOY", .8f, CellsKey, "RocketPod1_single", "Rocket2_4Pod");
-        Preset("RADAR HUNT", .9f, CellsKey, "ARM1_single", "AGM_heavy_single");
-        Preset("SCOUT", 1f, IrQuadKey, "ECMPod1", "VG_AleX_Pod");
+        Preset("CONVOY", .8f, IrQuadKey, "RocketPod1_single", "Rocket2_4Pod");
+        Preset("RADAR HUNT", .9f, IrQuadKey, "AGM1_double", "AGM1_quad");
+        Preset("SCOUT", 1f, IrQuadKey, "VG_AleX_Pod", "ECMPod1");
         parameters.DefaultPlayerLoadout = presets[0].loadout;
         parameters.StandardLoadouts = presets.ToArray();
     }

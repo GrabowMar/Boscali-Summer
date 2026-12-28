@@ -5,11 +5,11 @@ description: Use when creating or modifying AvionicsLib files (tests/AvionicsLib
 
 # AvionicsLib, Kit v2 FUI, Tactical Map Layers & Audio
 
-Check available files and host seams first with `python3 .agents/skills/boscali-summer/scripts/bs.py avionics [query]` and `bs.py shaders [query]`. Full library overview: [tests/AvionicsLib/README.md](../../../tests/AvionicsLib/README.md).
+Check available files and host seams first with `./bs avionics [query]` and `./bs shaders [query]`. Full library overview: [tests/AvionicsLib/README.md](../../../tests/AvionicsLib/README.md).
 
 ## 1. `AvionicsLib` Zero-Game-Dependency Contract
 
-- **131** engine-agnostic `src/Core/{Math,Util,Ui,Ai}` files compile standalone in `tests/AvionicsLib/AvionicsLib.csproj` (`netstandard2.1`, C# 12, `Microsoft.Unity.Analyzers` `1.28.0`, `-warnaserror`) while still shipping inside single-file `BoscaliSummer.dll` (`BSAPACK1` PE overlay).
+- **135** engine-agnostic `src/Core/{Math,Util,Ui,Ai}` files compile standalone in `tests/AvionicsLib/AvionicsLib.csproj` (`netstandard2.1`, C# 12, `Microsoft.Unity.Analyzers` `1.28.0`, `-warnaserror`) while still shipping inside single-file `BoscaliSummer.dll` (`BSAPACK1` PE overlay).
 - **Zero references** allowed to `BoscaliSummer.Features.*`, `NuclearOption.*`, `Mirage`, `BepInEx`, or `0Harmony` (`ArchitectureGuardTests` Invariant 10).
 - **Host seam**: `src/Core/Avionics/AvionicsBootstrap.cs` binds `AvStyleHost`, `AvBundle`, `AvTextures`, `AvTheme`, `AvType`, `AvInput.KeyboardGuard`, and `TacticalMapHost` once in `Plugin.Awake`. Never reach into `AssetStore`, `ThemeManager`, `MFDScreen`, `Rewired`, or `DynamicMap` from `AvionicsLib` files.
 - **Verify in ~1 s**: `dotnet build tests/AvionicsLib/AvionicsLib.csproj -c Release -nologo --no-restore -warnaserror`.

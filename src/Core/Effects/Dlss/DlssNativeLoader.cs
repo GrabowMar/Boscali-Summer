@@ -478,7 +478,9 @@ internal static unsafe class DlssNativeLoader
     {
         Status = status;
         StatusDetail = detail;
-        if (status != DlssNativeStatus.Ready && status != DlssNativeStatus.BatchMode)
+        if (status == DlssNativeStatus.Initializing)
+            Plugin.Logger?.LogInfo($"[DLSS] {detail}");
+        else if (status != DlssNativeStatus.Ready && status != DlssNativeStatus.BatchMode)
             Plugin.Logger?.LogWarning($"[DLSS] {detail}");
     }
 

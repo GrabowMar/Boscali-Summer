@@ -452,11 +452,28 @@ internal static class Jf45Template
         JetNozzle[] loose = aircraft.GetComponentsInChildren<JetNozzle>(true);
         if (stock.Length == 0 || loose.Length == 0) throw new InvalidOperationException("JF-45 donor has no engine with a nozzle.");
         Turbojet port = stock[0];
-        for (int i = 1; i < stock.Length; i++) Object.DestroyImmediate(stock[i].gameObject);
-        foreach (Collider old in port.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(old);
+        for (int i = 1; i < stock.Length; i++)
+        {
+            if (stock[i].gameObject != aircraft.gameObject) Object.DestroyImmediate(stock[i].gameObject);
+            else Object.DestroyImmediate(stock[i]);
+        }
+        Transform engineL = parts[Jf45Domain.EnginePart + "_L"].transform;
+        Transform engineR = parts[Jf45Domain.EnginePart + "_R"].transform;
+        // On Fighter1 the single Turbojet can live on the aircraft root or an ancestor of the new engine parts:
+        // stripping or cloning port.gameObject directly would destroy/clone the airframe itself.
+        bool portShared = port.gameObject == aircraft.gameObject ||
+            engineL.IsChildOf(port.transform) || engineR.IsChildOf(port.transform);
         JetNozzle outlet = loose[0];
         if (outlet.afterburners == null || outlet.afterburners.Length == 0) throw new InvalidOperationException("JF-45 donor's engine has no afterburner.");
-        if (!outlet.transform.IsChildOf(port.transform)) outlet.transform.SetParent(port.transform, true);
+        if (!portShared)
+        {
+            foreach (Collider old in port.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(old);
+            if (!outlet.transform.IsChildOf(port.transform)) outlet.transform.SetParent(port.transform, true);
+        }
+        else
+        {
+            foreach (Collider old in outlet.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(old);
+        }
         // The flame, the glowing liner and the heat haze can hang elsewhere on the donor: the copy needs its own.
         void Gather(Component piece)
         {
@@ -468,15 +485,79 @@ internal static class Jf45Template
             Gather(stage.nozzleGlowRenderer);
         }
         Gather(outlet.heatHaze.system);
-        for (int i = port.transform.childCount - 1; i >= 0; i--)
+        Turbojet starboard;
+        if (portShared)
         {
-            Transform child = port.transform.GetChild(i);
-            if (child.GetComponentInChildren<AudioSource>(true) == null && child.GetComponentInChildren<JetNozzle>(true) == null)
-                Object.DestroyImmediate(child.gameObject);
+            string settings = JsonUtility.ToJson(port);
+            Turbojet CopyJet(string name, Transform parent)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                Turbojet copy = go.AddComponent<Turbojet>();
+                JsonUtility.FromJsonOverwrite(settings, copy);
+                return copy;
+            }
+            Turbojet portCopy = CopyJet("Turbojet_L", engineL);
+            starboard = CopyJet("Turbojet_R", engineR);
+            // JsonUtility keeps the donor's AudioSource refs pointing at the shared root objects, which would double-register
+            // Doppler sounds and fight over spool clip/volume between engines.
+            AudioSource sharedSpool = GameRefs.AircraftRefs.TurbojetSpoolAudioRef(port);
+            AudioSource sharedIntake = GameRefs.AircraftRefs.TurbojetIntakeAudioRef(port);
+            AudioSource CloneAudio(AudioSource src, string name, Transform parent)
+            {
+                if (src == null) return null;
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = src.gameObject == aircraft.gameObject
+                    ? Vector3.zero
+                    : parent.InverseTransformPoint(src.transform.position);
+                AudioSource dst = go.AddComponent<AudioSource>();
+                dst.clip = src.clip;
+                dst.outputAudioMixerGroup = src.outputAudioMixerGroup;
+                dst.enabled = src.enabled;
+                dst.mute = src.mute;
+                dst.bypassEffects = src.bypassEffects;
+                dst.bypassListenerEffects = src.bypassListenerEffects;
+                dst.bypassReverbZones = src.bypassReverbZones;
+                dst.playOnAwake = src.playOnAwake;
+                dst.loop = src.loop;
+                dst.priority = src.priority;
+                dst.volume = src.volume;
+                dst.pitch = src.pitch;
+                dst.panStereo = src.panStereo;
+                dst.spatialBlend = src.spatialBlend;
+                dst.reverbZoneMix = src.reverbZoneMix;
+                dst.dopplerLevel = src.dopplerLevel;
+                dst.spread = src.spread;
+                dst.rolloffMode = src.rolloffMode;
+                dst.minDistance = src.minDistance;
+                dst.maxDistance = src.maxDistance;
+                if (src.rolloffMode == AudioRolloffMode.Custom)
+                    dst.SetCustomCurve(AudioSourceCurveType.CustomRolloff, src.GetCustomCurve(AudioSourceCurveType.CustomRolloff));
+                return dst;
+            }
+            GameRefs.AircraftRefs.TurbojetSpoolAudioRef(portCopy) = CloneAudio(sharedSpool, "SpoolAudio_L", portCopy.transform);
+            GameRefs.AircraftRefs.TurbojetIntakeAudioRef(portCopy) = CloneAudio(sharedIntake, "IntakeAudio_L", portCopy.transform);
+            GameRefs.AircraftRefs.TurbojetSpoolAudioRef(starboard) = CloneAudio(sharedSpool, "SpoolAudio_R", starboard.transform);
+            GameRefs.AircraftRefs.TurbojetIntakeAudioRef(starboard) = CloneAudio(sharedIntake, "IntakeAudio_R", starboard.transform);
+            if (sharedSpool != null) Object.DestroyImmediate(sharedSpool);
+            if (sharedIntake != null && sharedIntake != sharedSpool) Object.DestroyImmediate(sharedIntake);
+            outlet.transform.SetParent(portCopy.transform, false);
+            Object.Instantiate(outlet, starboard.transform, false);
+            Object.DestroyImmediate(port);
+            port = portCopy;
         }
-
-        Turbojet starboard = Object.Instantiate(port, parts[Jf45Domain.EnginePart + "_R"].transform, false);
-        port.transform.SetParent(parts[Jf45Domain.EnginePart + "_L"].transform, false);
+        else
+        {
+            for (int i = port.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = port.transform.GetChild(i);
+                if (child.GetComponentInChildren<AudioSource>(true) == null && child.GetComponentInChildren<JetNozzle>(true) == null)
+                    Object.DestroyImmediate(child.gameObject);
+            }
+            starboard = Object.Instantiate(port, engineR, false);
+            port.transform.SetParent(engineL, false);
+        }
         var jets = new[] { port, starboard };
         var nozzles = new JetNozzle[2];
         var aims = new Transform[2];

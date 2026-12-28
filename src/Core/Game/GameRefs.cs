@@ -396,6 +396,10 @@ internal static partial class GameRefs
         Check(AircraftRefs.TurbojetControlInputsRef, "Turbojet.controlInputs(ref)", missing);
         CheckFieldType(AircraftRefs.TurbojetAircraft, typeof(Aircraft), "Turbojet.aircraft", missing);
         Check(AircraftRefs.TurbojetAircraftRef, "Turbojet.aircraft(ref)", missing);
+        CheckFieldType(AircraftRefs.TurbojetSpoolAudio, typeof(AudioSource), "Turbojet.turbineSpoolAudio", missing);
+        Check(AircraftRefs.TurbojetSpoolAudioRef, "Turbojet.turbineSpoolAudio(ref)", missing);
+        CheckFieldType(AircraftRefs.TurbojetIntakeAudio, typeof(AudioSource), "Turbojet.turbineIntakeAudio", missing);
+        Check(AircraftRefs.TurbojetIntakeAudioRef, "Turbojet.turbineIntakeAudio(ref)", missing);
         Check(AircraftRefs.TurbojetFixedUpdate, "Turbojet.FixedUpdate", missing);
 
         CheckFieldType(AircraftRefs.MountedMissileRailLength, typeof(float), "MountedMissile.railLength", missing);

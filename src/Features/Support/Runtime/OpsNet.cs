@@ -471,7 +471,7 @@ internal sealed class OpsNet : ISceneService
 
     private static void SendReply(INetworkPlayer peer, bool accepted, string sentence, HudTone? tone = null)
     {
-        if (peer == null || !peer.IsAuthenticated) return;
+        if (peer == null || !peer.IsAuthenticated || !peer.IsConnected) return;
         peer.Send(new OpsCallReplyMessage
         {
             Protocol = ProtocolVersion,
