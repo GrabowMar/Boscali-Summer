@@ -32,6 +32,20 @@ internal static class NightjarVisuals
             name.StartsWith("pylon_", StringComparison.Ordinal);
     }
 
+    // Code and packs reach a computer at different times. Empty when this pack can be read, else why not.
+    internal static string PackProblem()
+    {
+        using Stream bytes = AssetStore.Open(Resource);
+        if (bytes == null) return "its mesh is missing.";
+        using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
+        string problem = NightjarSkins.MeshProblem(reader.ReadUInt32());
+        if (problem.Length > 0) return problem;
+        foreach (string sheet in new[] { NightjarSkins.HullSheet(NightjarSkinKind.Bdf), NightjarSkins.HullSheet(NightjarSkinKind.Pala),
+                     NightjarSkins.FinSheet(NightjarSkinKind.Bdf), NightjarSkins.FinSheet(NightjarSkinKind.Pala), "nightjar-metal" })
+            if (NightjarCoating.LoadFromBundle(sheet) == null) return "its sheet " + sheet + " is missing.";
+        return string.Empty;
+    }
+
     internal static void Release(GameObject prefab)
     {
         if (prefab != null && prefab.TryGetComponent(out NightjarVisualAssets assets)) assets.Release();
@@ -81,9 +95,7 @@ internal static class NightjarVisuals
         using Stream bytes = AssetStore.Open(Resource);
         if (bytes == null) throw new InvalidDataException("Missing Nightjar flight mesh.");
         using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
-        uint meshMagic = reader.ReadUInt32();
-        bool quantizedMesh = meshMagic == 0x35524A4E; // "NJR5"
-        if (!quantizedMesh && meshMagic != 0x34524A4E) throw new InvalidDataException("Unknown Nightjar mesh format.");
+        if (reader.ReadUInt32() != NightjarSkins.MeshMagic) throw new InvalidDataException("Unknown Nightjar mesh format.");
         int outletCount = reader.ReadInt32();
         var legs = new Dictionary<string, (Vector3 Position, Vector3 Scale)>();
         for (int i = 0; i < outletCount; i++)
@@ -109,43 +121,56 @@ internal static class NightjarVisuals
         AlignJetEffects(aircraft, nodes, assets);
         int materialCount = reader.ReadInt32();
         var materials = new Material[materialCount];
-        var finPaintMaterials = new bool[materialCount];
-        var heatAtlasMaterials = new bool[materialCount];
         var lamps = new string[materialCount];
+        var relief = new bool[materialCount];
+        var heatMaterials = new bool[materialCount];
         var litLamps = new Dictionary<string, Material>();
         var lenses = new Dictionary<string, (MeshRenderer Lens, Vector3 Center)>();
-        Texture2D coating = NightjarCoating.Load(out bool exteriorAtlas, out bool bakedAlbedo, out bool ownsCoating);
-        assets.Bind(meshes, materials, coating, ownsCoating);
-        bool useAtlasEffects = exteriorAtlas && !GameManager.IsHeadless;
-        Texture2D coatingNormal = useAtlasEffects ? assets.LoadCoatingNormal() : null;
-        Texture2D finNormal = useAtlasEffects ? assets.LoadFinNormal() : null;
-        var normalMaterials = coatingNormal != null || finNormal != null ? new bool[materialCount] : null;
-        Texture2D heatMask = useAtlasEffects ? assets.LoadHeatMask() : null;
-        var heatMaterials = heatMask != null ? new bool[materialCount] : null;
-        var heatedSurfaces = heatMask != null ? new List<Renderer>() : null;
+        var beacons = new List<(MeshRenderer Lens, Vector3 Center)>();
+        var heatedSurfaces = new List<Renderer>();
+        var bdfSkin = new List<Material>();
+        var palaSkin = new List<Material>();
+        assets.Bind(meshes, materials);
+        bool headless = GameManager.IsHeadless;
+        Texture2D metal = NightjarCoating.Sheet("nightjar-metal");
+        Texture2D hullRelief = headless ? null : NightjarCoating.Sheet("nightjar-hull-normal");
+        Texture2D finRelief = headless ? null : NightjarCoating.Sheet("nightjar-fin-normal");
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
         if (shader == null) throw new InvalidOperationException("No lit shader available for Nightjar.");
         for (int i = 0; i < materials.Length; i++)
         {
             string materialName = reader.ReadString();
-            bool finPaint = materialName == NightjarCoating.FinPaintMaterial;
-            finPaintMaterials[i] = finPaint;
+            bool fin = materialName == NightjarCoating.FinPaintMaterial;
+            bool hull = NightjarSkins.WearsHullSheet(materialName);
+            bool hot = materialName == "Hot metal";
+            bool shield = materialName == "Thermal RCC";
             var material = new Material(shader) { name = "Nightjar " + materialName };
             materials[i] = material;
-            bool coated = NightjarCoating.UsesCoating(materialName);
-            bool heated = NightjarCoating.UsesHeat(materialName);
-            heatAtlasMaterials[i] = heated;
-            float coatingScale = bakedAlbedo && coated ? 1f / NightjarCoating.BakedBaseReflectance : 1f;
-            Color tint = new Color(reader.ReadSingle() * coatingScale, reader.ReadSingle() * coatingScale,
-                reader.ReadSingle() * coatingScale).gamma;
+            // The sheet holds the paint of "Blue titanium"; "Graphite" is the same paint, darker by its share of that reflectance.
+            float scale = hull && !shield ? 1f / NightjarCoating.BakedBaseReflectance : 1f;
+            Color tint = new Color(reader.ReadSingle() * scale, reader.ReadSingle() * scale, reader.ReadSingle() * scale).gamma;
             material.color = tint;
             material.SetFloat(ShaderIds.Metallic, reader.ReadSingle());
             float smoothness = 1f - reader.ReadSingle();
             material.SetFloat(material.HasProperty(ShaderIds.Smoothness) ? ShaderIds.Smoothness : ShaderIds.Glossiness, smoothness);
-            if (finPaint || coated)
-                NightjarCoating.Apply(material, finPaint ? assets.GetFinPaint() : coating, smoothness);
-            if (materialName == "Formation strip" && !GameManager.IsHeadless)
+            // Glowing materials keep one smoothness: the game has no URP Lit variant with _EMISSION and smoothness in the paint's alpha.
+            bool glossInPaint = !shield && !hot;
+            if (NightjarSkins.WearsMetalSheet(materialName)) NightjarCoating.Apply(material, metal, smoothness, glossInPaint);
+            if (hull || fin)
+            {
+                NightjarCoating.Apply(material, NightjarCoating.Skin(NightjarSkinKind.Bdf, fin), smoothness, glossInPaint);
+                if (!shield) relief[i] = NightjarCoating.ApplyNormal(material, fin ? finRelief : hullRelief);
+            }
+            if (!headless && (shield || hot))
+                heatMaterials[i] = NightjarHeat.ApplyMask(material, NightjarCoating.Sheet(shield ? "nightjar-heat-mask" : "nightjar-metal-heat"));
+            if (hull || fin)
+            {
+                var other = new Material(material) { name = material.name + " PALA", mainTexture = NightjarCoating.Skin(NightjarSkinKind.Pala, fin) };
+                bdfSkin.Add(material);
+                palaSkin.Add(other);
+            }
+            if (materialName == "Formation strip" && !headless)
             {
                 material.EnableKeyword("_EMISSION");
                 material.SetColor(ShaderIds.EmissionColor, new Color(.14f, .44f, .42f));
@@ -159,14 +184,6 @@ internal static class NightjarVisuals
                 lamps[i] = materialName;
                 litLamps[materialName] = lit;
             }
-            if (normalMaterials != null)
-                normalMaterials[i] = finPaint
-                    ? NightjarCoating.ApplyFinNormal(material, finNormal)
-                    : NightjarCoating.ApplyNormal(material, materialName, coatingNormal);
-            // The game build strips the URP Lit variant with _EMISSION + _NORMALMAP + albedo-alpha smoothness:
-            // that material draws depth but no colour, so normal-mapped skin gets no heat glow.
-            if (heated && heatMaterials != null && !(normalMaterials != null && normalMaterials[i]))
-                heatMaterials[i] = NightjarHeat.ApplyMask(material, heatMask);
         }
 
         int count = reader.ReadInt32();
@@ -176,43 +193,27 @@ internal static class NightjarVisuals
             bool detail = reader.ReadBoolean();
             int materialIndex = reader.ReadByte();
             Material material = materials[materialIndex];
-            bool finPaint = finPaintMaterials[materialIndex];
-            bool heatedAtlas = heatAtlasMaterials[materialIndex];
             int vertexCount = reader.ReadInt32(), indexCount = reader.ReadInt32();
             var vertices = new Vector3[vertexCount];
             var normals = new Vector3[vertexCount];
             var coordinates = new Vector2[vertexCount];
-            int[] indices;
-            if (quantizedMesh)
+            Vector3 low = ReadVector(reader), span = ReadVector(reader);
+            CompactMeshCodec.ReadQuantizedPositions(reader, vertexCount, low.x, low.y, low.z, span.x, span.y, span.z,
+                out float[] px, out float[] py, out float[] pz);
+            CompactMeshCodec.ReadOctNormals(reader, vertexCount, out float[] nx, out float[] ny, out float[] nz);
+            // NJR6 keeps the UVs as 16-bit fractions of the sheet, laid out like positions.
+            CompactMeshCodec.ReadQuantizedPositions(reader, vertexCount, 0f, 0f, 0f, 1f, 1f, 0f, out float[] u, out float[] w, out _);
+            for (int v = 0; v < vertexCount; v++)
             {
-                float minX = reader.ReadSingle(), minY = reader.ReadSingle(), minZ = reader.ReadSingle();
-                float spanX = reader.ReadSingle(), spanY = reader.ReadSingle(), spanZ = reader.ReadSingle();
-                CompactMeshCodec.ReadQuantizedPositions(reader, vertexCount, minX, minY, minZ, spanX, spanY, spanZ,
-                    out float[] px, out float[] py, out float[] pz);
-                CompactMeshCodec.ReadOctNormals(reader, vertexCount, out float[] nx, out float[] ny, out float[] nz);
-                for (int v = 0; v < vertexCount; v++)
-                {
-                    vertices[v] = new Vector3(px[v], py[v], pz[v]);
-                    coordinates[v] = NightjarCoating.Project(vertices[v], finPaint, exteriorAtlas && heatedAtlas);
-                    normals[v] = new Vector3(nx[v], ny[v], nz[v]);
-                }
-                indices = CompactMeshCodec.ReadDeltaIndices(reader, indexCount);
+                vertices[v] = new Vector3(px[v], py[v], pz[v]);
+                normals[v] = new Vector3(nx[v], ny[v], nz[v]);
+                coordinates[v] = new Vector2(u[v], w[v]);
             }
-            else
-            {
-                for (int v = 0; v < vertexCount; v++)
-                {
-                    vertices[v] = ReadVector(reader);
-                    coordinates[v] = NightjarCoating.Project(vertices[v], finPaint, exteriorAtlas && heatedAtlas);
-                    normals[v] = ReadVector(reader);
-                }
-                indices = new int[indexCount];
-                for (int j = 0; j < indices.Length; j++) indices[j] = reader.ReadInt32();
-            }
+            int[] indices = CompactMeshCodec.ReadDeltaIndices(reader, indexCount);
             var mesh = new Mesh { name = "Nightjar " + parent, vertices = vertices, normals = normals, uv = coordinates, triangles = indices };
             meshes.Add(mesh);
             mesh.RecalculateBounds();
-            if (normalMaterials != null && normalMaterials[materialIndex]) mesh.RecalculateTangents();
+            if (relief[materialIndex]) mesh.RecalculateTangents();
             // Vertices arrive in aircraft space. Reparent preserving this rest
             // pose so hinges, damage detachments and the seat hood carry them.
             if (!nodes.TryGetValue(parent, out Transform parentNode))
@@ -226,11 +227,14 @@ internal static class NightjarVisuals
             skin.Add(renderer);
             if (parent == booster.name) continue;
             if (!damaged) soot.Add(renderer);
-            // Keep the outermost lens of each kind: the wingtip or the nose strut pod pair.
-            if (!damaged && lamps[materialIndex] is string lamp &&
+            // Red lenses near the middle are the anti-collision lights; of the others the outermost of each kind counts:
+            // the wingtips and the pair of lamps on the nose leg.
+            if (!damaged && lamps[materialIndex] == "Nav red" && Mathf.Abs(mesh.bounds.center.x) < 1f)
+                beacons.Add((renderer, mesh.bounds.center));
+            else if (!damaged && lamps[materialIndex] is string lamp &&
                 (!lenses.TryGetValue(lamp, out var known) || Mathf.Abs(mesh.bounds.center.x) > Mathf.Abs(known.Center.x)))
                 lenses[lamp] = (renderer, mesh.bounds.center);
-            if (!damaged && heatMaterials != null && heatMaterials[materialIndex]) heatedSurfaces.Add(renderer);
+            if (!damaged && heatMaterials[materialIndex]) heatedSurfaces.Add(renderer);
             if (damaged)
             {
                 fitting.gameObject.SetActive(false);
@@ -250,12 +254,12 @@ internal static class NightjarVisuals
             if (parent == "cockpit" || parent == "canopyHinge" || parent.StartsWith("NightjarGear_F_", StringComparison.Ordinal))
                 exteriorView.Add(renderer);
         }
-        assets.Own(litLamps.Values);
+        assets.OwnSkins(bdfSkin.ToArray(), palaSkin.ToArray(), litLamps.Values);
         RefitLights(aircraft, lenses, litLamps);
         NightjarMovingVisuals.Install(aircraft);
         aircraft.exteriorRenderers = exteriorView.ToArray();
         NightjarDamage.Install(aircraft, damage, soot);
-        if (heatedSurfaces != null && heatedSurfaces.Count > 0) NightjarHeat.Install(root.gameObject, heatedSurfaces.ToArray());
+        if (heatedSurfaces.Count > 0) NightjarHeat.Install(root.gameObject, heatedSurfaces.ToArray());
         booster.gameObject.SetActive(false);
 
         // Keep the native LODGroups for working details. The separately controlled Nightjar LODGroups drop fine markings and
@@ -277,7 +281,12 @@ internal static class NightjarVisuals
             lod.localReferencePoint = lod.transform.InverseTransformPoint(root.TransformPoint(cleanBounds.center));
             lod.size = cleanBounds.size.z;
         }
-        if (!GameManager.IsHeadless) NightjarCloakSkin.Install(root.gameObject, aircraft, skin.ToArray(), cleanBounds);
+        if (!headless)
+        {
+            NightjarCloakSkin.Install(root.gameObject, aircraft, skin.ToArray(), cleanBounds);
+            if (litLamps.TryGetValue("Nav red", out Material red)) NightjarBeacons.Install(aircraft, beacons, red);
+            if (root.TryGetComponent(out NightjarBeacons blinking)) blinking.Bind(root.GetComponent<NightjarCloakSkin>());
+        }
         // The donor vortex and wing-vapour points sit on the Ifrit's wing, in open air beside the Nightjar's.
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "wingtip_L", new Vector3(.5f, .5f, 0f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "wingtip_R", new Vector3(.5f, .5f, 0f));
@@ -287,8 +296,7 @@ internal static class NightjarVisuals
     }
 
     // The donor records still light the KR-67's wingtips and nose strut lamp, which float off this
-    // airframe. Hand the wingtip records the Nightjar lenses and move their glow objects onto those lenses.
-    // The Nightjar nose leg carries no lamp, so the strut flare is switched off for good.
+    // airframe. Hand each record the Nightjar lens that belongs to it and move its glow objects onto that lens.
     private static void RefitLights(Aircraft aircraft, Dictionary<string, (MeshRenderer Lens, Vector3 Center)> lenses,
         Dictionary<string, Material> lit)
     {
@@ -297,16 +305,11 @@ internal static class NightjarVisuals
         Transform root = aircraft.transform;
         foreach (NavLights.NavLight record in manager.navLights)
         {
-            if (record.renderer != null && record.renderer.name == "gearLight_F")
-            {
-                foreach (GameObject effect in record.objects) if (effect != null) effect.SetActive(false);
-                record.objects = Array.Empty<GameObject>();
-                continue;
-            }
             string lamp = record.renderer == null ? null : record.renderer.name switch
             {
                 "navlight_L" => "Nav red",
                 "navlight_R" => "Nav green",
+                "gearLight_F" => "Taxi lamp",
                 _ => null
             };
             if (lamp == null || !lenses.TryGetValue(lamp, out var fit)) continue;
@@ -434,57 +437,28 @@ internal sealed class NightjarVisualAssets : MonoBehaviour
 {
     private List<Mesh> meshes;
     private Material[] materials;
-    private Texture2D coating;
-    private Texture2D finPaint;
-    private Texture2D finNormal;
-    private Texture2D heatMask;
-    private Texture2D coatingNormal;
-    private readonly HashSet<Texture2D> ownedTextures = new HashSet<Texture2D>();
     private List<Material> extraMaterials;
     private Object[] jet;
 
-    internal void Bind(List<Mesh> meshList, Material[] materialList, Texture2D coatingTexture, bool ownsCoating = true)
+    /// <summary>The painted materials in both skins, at the same places.</summary>
+    internal Material[] BdfSkin { get; private set; }
+    internal Material[] PalaSkin { get; private set; }
+
+    internal void Bind(List<Mesh> meshList, Material[] materialList)
     {
         meshes = meshList;
         materials = materialList;
-        coating = coatingTexture;
-        if (ownsCoating && coatingTexture != null) ownedTextures.Add(coatingTexture);
     }
 
-    internal void Own(IEnumerable<Material> extra) => extraMaterials = new List<Material>(extra);
+    internal void OwnSkins(Material[] bdf, Material[] pala, IEnumerable<Material> lamps)
+    {
+        BdfSkin = bdf;
+        PalaSkin = pala;
+        extraMaterials = new List<Material>(lamps);
+        extraMaterials.AddRange(pala);          // the BDF ones are among the mesh's own materials
+    }
 
     internal void OwnJet(params Object[] generated) => jet = generated;
-
-    internal Texture2D GetFinPaint()
-    {
-        if (finPaint == null)
-        {
-            finPaint = NightjarCoating.LoadFinPaint(out bool owned);
-            if (owned && finPaint != null) ownedTextures.Add(finPaint);
-        }
-        return finPaint;
-    }
-
-    internal Texture2D LoadFinNormal()
-    {
-        finNormal = NightjarCoating.LoadFinNormal(GetFinPaint(), out bool owned);
-        if (owned && finNormal != null) ownedTextures.Add(finNormal);
-        return finNormal;
-    }
-
-    internal Texture2D LoadHeatMask()
-    {
-        heatMask = NightjarCoating.LoadHeatMask(out bool owned);
-        if (owned && heatMask != null) ownedTextures.Add(heatMask);
-        return heatMask;
-    }
-
-    internal Texture2D LoadCoatingNormal()
-    {
-        coatingNormal = NightjarCoating.LoadNormal(coating, out bool owned);
-        if (owned && coatingNormal != null) ownedTextures.Add(coatingNormal);
-        return coatingNormal;
-    }
 
     internal void Release()
     {
@@ -495,28 +469,22 @@ internal sealed class NightjarVisualAssets : MonoBehaviour
         if (extraMaterials != null)
             foreach (Material material in extraMaterials) if (material != null) Object.Destroy(material);
         extraMaterials = null;
+        BdfSkin = null;
+        PalaSkin = null;
         if (jet != null)
             foreach (Object asset in jet) if (asset != null) Object.Destroy(asset);
         jet = null;
-        foreach (Texture2D texture in ownedTextures)
-            if (texture != null) Object.Destroy(texture);
-        ownedTextures.Clear();
-        coating = null;
-        finPaint = null;
-        finNormal = null;
-        heatMask = null;
-        coatingNormal = null;
         meshes = null;
         materials = null;
     }
 }
 
+// The painted sheets, all of them in the pack's one texture bundle.
 internal static class NightjarCoating
 {
     internal const string TexturesBundle = "BoscaliSummer.Nightjar.Textures";
     internal const string FinPaintMaterial = "Flight fin paint";
-    // The baked atlas replaces the old multiplicative coat with actual
-    // albedo at the primary airframe paint's linear reflectance.
+    // Linear reflectance of the material whose paint the hull sheet holds; the others wear it darker or lighter.
     internal const float BakedBaseReflectance = .032f;
 
     internal static Texture2D LoadFromBundle(string assetName)
@@ -528,116 +496,26 @@ internal static class NightjarCoating
         return texture;
     }
 
-    internal static Texture2D Load(out bool exteriorAtlas, out bool bakedAlbedo, out bool owned)
+    internal static Texture2D Skin(NightjarSkinKind kind, bool fin) => Sheet(fin ? NightjarSkins.FinSheet(kind) : NightjarSkins.HullSheet(kind));
+
+    internal static Texture2D Sheet(string name)
     {
-        Texture2D texture = Load("Coating", "nightjar-coating", "Nightjar satin coating", TextureWrapMode.Repeat, out owned);
-        bakedAlbedo = (texture.width == 4096 && (texture.height == 4096 || texture.height == 2048))
-            || (texture.width == 2048 && texture.height == 1024);
-        exteriorAtlas = bakedAlbedo || (texture.width == 1536 && texture.height == 768);
-        if (exteriorAtlas && owned) texture.wrapMode = TextureWrapMode.Clamp;
+        Texture2D texture = LoadFromBundle(name);
+        if (texture == null) throw new InvalidDataException("Missing Nightjar sheet " + name + ".");
+        texture.hideFlags |= HideFlags.DontUnloadUnusedAsset;
         return texture;
     }
 
-    internal static Texture2D LoadFinPaint(out bool owned) =>
-        Load("FinPaint", "nightjar-fin-paint", "Nightjar fin paint", TextureWrapMode.Clamp, out owned);
-
-    internal static Texture2D LoadFinNormal(Texture2D finPaint, out bool owned)
-    {
-        owned = false;
-        if (finPaint == null) return null;
-        Texture2D texture = Load("FinNormal", "nightjar-fin-normal", "Nightjar fin normal", TextureWrapMode.Clamp, out owned, linear: true, required: false);
-        if (texture == null || (texture.width == finPaint.width && texture.height == finPaint.height)) return texture;
-        if (owned) Object.Destroy(texture);
-        owned = false;
-        return null;
-    }
-
-    internal static Texture2D LoadNormal(Texture2D coating, out bool owned)
-    {
-        Texture2D texture = Load("CoatingNormal", "nightjar-coating-normal", "Nightjar coating normal", TextureWrapMode.Clamp, out owned, linear: true, required: false);
-        if (texture == null || (texture.width == coating.width && texture.height == coating.height)) return texture;
-        if (owned) Object.Destroy(texture);
-        owned = false;
-        return null;
-    }
-
-    internal static Texture2D LoadHeatMask(out bool owned)
-    {
-        Texture2D texture = Load("HeatMask", "nightjar-heat-mask", "Nightjar heat mask", TextureWrapMode.Clamp, out owned, linear: true, required: false);
-        if (texture == null || (texture.width == 768 && texture.height == 384) ||
-            (texture.width == 1024 && texture.height == 512) ||
-            (texture.width == 2048 && texture.height == 1024)) return texture;
-        if (owned) Object.Destroy(texture);
-        owned = false;
-        return null;
-    }
-
-    private static Texture2D Load(string resource, string bundleAsset, string name, TextureWrapMode wrapMode, out bool owned, bool linear = false, bool required = true)
-    {
-        Texture2D bundled = LoadFromBundle(bundleAsset);
-        if (bundled != null)
-        {
-            bundled.hideFlags |= HideFlags.DontUnloadUnusedAsset;
-            bundled.name = name;
-            owned = false;
-            return bundled;
-        }
-        owned = false;
-        using Stream bytes = AssetStore.Open("BoscaliSummer.Nightjar." + resource);
-        if (bytes == null)
-        {
-            if (!required) return null;
-            throw new InvalidDataException("Missing texture resource " + resource + ".");
-        }
-        using var png = new MemoryStream();
-        bytes.CopyTo(png);
-        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear)
-        {
-            name = name,
-            wrapMode = wrapMode,
-            filterMode = FilterMode.Trilinear,
-            anisoLevel = 4,
-        };
-        if (texture.LoadImage(png.ToArray(), true))
-        {
-            owned = true;
-            return texture;
-        }
-        Object.Destroy(texture);
-        if (!required) return null;
-        throw new InvalidDataException("Unreadable texture resource " + resource + ".");
-    }
-
-    internal static Vector2 Project(Vector3 point, bool finPaint, bool exteriorAtlas)
-    {
-        if (finPaint) return new Vector2((point.z + 10.6f) / 5.2f, point.y / 2.1f);
-        if (exteriorAtlas) return new Vector2((point.z + 10.8f) / 21.6f, (point.x + 6.5f) / 13f);
-        return new Vector2(.30f * point.x + .22f * point.y, .054f * point.x + .30f * point.z + .11f * point.y);
-    }
-
-    internal static bool UsesCoating(string name) => name is "Blue titanium" or "Graphite" or "Ceramic"
-        or "Nozzle cheeks" or "Warm nozzle liner" or "Burnished ramp" or "Oxide ramp strips" or "Nozzle trailing edge";
-
-    internal static bool UsesHeat(string name) => UsesCoating(name) || name == "Thermal RCC";
-
-    internal static void Apply(Material material, Texture2D texture, float gloss)
+    internal static void Apply(Material material, Texture2D texture, float gloss, bool glossInPaint)
     {
         material.mainTexture = texture;
+        if (!glossInPaint) return;
         material.SetFloat(ShaderIds.SmoothnessTextureChannel, 1f);
         material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
         if (material.HasProperty(ShaderIds.GlossMapScale)) material.SetFloat(ShaderIds.GlossMapScale, gloss);
     }
 
-    internal static bool ApplyNormal(Material material, string name, Texture2D texture)
-    {
-        if (texture == null || name is not ("Blue titanium" or "Graphite" or "Ceramic") || !material.HasProperty(ShaderIds.BumpMap)) return false;
-        material.SetTexture(ShaderIds.BumpMap, texture);
-        if (material.HasProperty(ShaderIds.BumpScale)) material.SetFloat(ShaderIds.BumpScale, 1f);
-        material.EnableKeyword("_NORMALMAP");
-        return true;
-    }
-
-    internal static bool ApplyFinNormal(Material material, Texture2D texture)
+    internal static bool ApplyNormal(Material material, Texture2D texture)
     {
         if (texture == null || !material.HasProperty(ShaderIds.BumpMap)) return false;
         material.SetTexture(ShaderIds.BumpMap, texture);

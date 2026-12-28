@@ -11,6 +11,13 @@
 - **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
 - **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
 
+### XF-72 Nightjar
+
+- **Two skins:** BDF in light greys, PALA in charcoal with a red band. The hexagons are still those of its camouflage, tile for tile, now also on the flanks and the belly.
+- **Rebuilt outside:** cast undercarriage legs with torque links and spoked wheels, smooth pressure windows, exhausts with real lips, petals and heat colours, rocket chambers in the Apogee pack.
+- **Lamps:** the lights on the nose leg shine, and two red beacons blink on spine and belly; they go dark with the camouflage on.
+- **Cockpit:** no more daylight through the roof and round the windows.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

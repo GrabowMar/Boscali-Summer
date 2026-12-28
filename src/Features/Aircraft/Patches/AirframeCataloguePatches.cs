@@ -116,6 +116,12 @@ internal static class SharedAirframeHooks
                                                           !d.jsonKey.StartsWith("BS_", StringComparison.Ordinal) &&
                                                           d.length >= def.length)),
             OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(hq, def, "nightjar", NightjarTemplate.DonorKey, limit: 1),
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out NightjarLiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
             OnStatusInitializePrefix = (display, ac) =>
             {
                 Image back = display.aircraftBackground;

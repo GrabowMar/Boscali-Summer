@@ -300,6 +300,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Glass.cs" Link="Features/Aircraft/Domain/Kr37Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/MegaplaneGlass.cs" Link="Features/Aircraft/Domain/MegaplaneGlass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/NightjarGlass.cs" Link="Features/Aircraft/Domain/NightjarGlass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/NightjarSkins.cs" Link="Features/Aircraft/Domain/NightjarSkins.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Rh68Glass.cs" Link="Features/Aircraft/Domain/Rh68Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/SkylarkGlass.cs" Link="Features/Aircraft/Domain/SkylarkGlass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sb91Glass.cs" Link="Features/Aircraft/Domain/Sb91Glass.cs" />

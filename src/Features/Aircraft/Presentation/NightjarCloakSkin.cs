@@ -96,6 +96,33 @@ internal sealed class NightjarCloakSkin : MonoBehaviour
             if (part != null) MoveLate(part.transform, seen);
     }
 
+    // Give a renderer another material. While the camouflage is on, the new one goes under the tiles and comes out with Strip.
+    internal static void Paint(NightjarCloakSkin skin, Renderer renderer, Material material)
+    {
+        if (renderer == null || material == null) return;
+        if (skin == null || !skin.Repaint(renderer, material)) renderer.sharedMaterial = material;
+    }
+
+    private bool Repaint(Renderer renderer, Material material)
+    {
+        if (bare == null) return false;
+        int at = System.Array.IndexOf(hull, renderer);
+        if (at >= 0)
+        {
+            bare[at] = material;
+            renderer.sharedMaterials = new[] { Late(material), cloak };
+            return true;
+        }
+        for (int i = 0; i < moved.Count; i++)
+        {
+            if (moved[i].Renderer != renderer) continue;
+            moved[i] = (renderer, new[] { material });
+            renderer.sharedMaterials = new[] { Late(material) };
+            return true;
+        }
+        return false;
+    }
+
     private void MoveLate(Transform from, HashSet<Renderer> seen)
     {
         foreach (Renderer renderer in from.GetComponentsInChildren<Renderer>())
