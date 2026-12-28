@@ -25,12 +25,12 @@ internal static class Cb43Glass
             new CockpitGlassScreen("PfdDisplay_L", 30f, 23.1f, 102f, "FLT", "SYS"),
             new CockpitGlassScreen("SalvoDisplay", 30f, 23.1f, 120f, "BAY", "STO", "TNK"),
             new CockpitGlassScreen("PfdDisplay_R", 30f, 23.1f, 143f, "ENG", "SYS"),
-            new CockpitGlassScreen("MFD_3", 30f, 23.1f, 101f, "BAY", "ENG"),       // the co-pilot's pair
-            new CockpitGlassScreen("MFD_4", 30f, 23.1f, 102f, "FLT", "TNK"),
-            new CockpitGlassScreen("WsoDisplay", 40f, 28.9f, 85f, "SYS"),          // defence, loadmaster, stores, tanker, behind the pilots
-            new CockpitGlassScreen("Crew_1", 40f, 28.9f, 85f, "BAY"),
-            new CockpitGlassScreen("Crew_2", 40f, 28.9f, 85f, "STO"),
-            new CockpitGlassScreen("Crew_3", 40f, 28.9f, 85f, "TNK"),
+            new CockpitGlassScreen("MFD_3", 30f, 23.1f, 101f, "BAY", "ENG") { Chair = true },       // the co-pilot's pair
+            new CockpitGlassScreen("MFD_4", 30f, 23.1f, 102f, "FLT", "TNK") { Chair = true },
+            new CockpitGlassScreen("WsoDisplay", 40f, 30f, 85f, "SYS") { Chair = true },          // defence, loadmaster, stores, tanker, behind the pilots
+            new CockpitGlassScreen("Crew_1", 40f, 30f, 85f, "BAY") { Chair = true },
+            new CockpitGlassScreen("Crew_2", 40f, 30f, 85f, "STO") { Chair = true },
+            new CockpitGlassScreen("Crew_3", 40f, 30f, 85f, "TNK") { Chair = true },
         },
         () => new GlassPage[] { new Cb43BayPage(), new Cb43TankerPage() });
 
