@@ -6,12 +6,11 @@ internal static partial class MfdStrings
     internal static class Hud
     {
         public static string AoaBleed = "BLEED";
-        public static string AoaRecov = "RECOVERING";
+        public static string AoaRecov = "RECOV";
         public static string AoaBuffet = "BUFFET";
         public static string AoaEnergy = "ENERGY";
-        public static string AoaOverride = "OVERRIDE ";
-        public static string AoaLimit = "LIMIT ";
-        public static string AoaStall = "STALL";
+        public static string AoaOverride = "AOA OVRD";
+        public static string AoaLimit = "AOA LIM";
 
         public static string Fuel = "FUEL";
         public static string LowFuel = "LOW FUEL";
@@ -81,120 +80,5 @@ internal static partial class MfdStrings
         public static string ConfirmLabel(string label) => F(ConfirmLabelText, label);
         public static string BackToText = "TO {0}";
         public static string BackTo(string category) => F(BackToText, category);
-    }
-
-    // Words on the 3D HUD glass.
-    internal static class Glass
-    {
-        public static string Reload = "RELOAD";
-        public static string Empty = "EMPTY";
-        public static string Safe = "SAFE";
-        public static string InRange = "IN RNG";
-        public static string NoTarget = "NO TARGET";
-        public static string OneTarget = "1 TARGET";
-        public static string Targets = " TARGETS";
-        public static string TurretAuto = "TURRET AUTO";
-        public static string GunsLinked = "GUNS LINKED";
-        public static string Flares = "FLARES";
-        public static string Chaff = "CHAFF";
-        public static string Jammer = "JAMMER";
-        public static string Aegis = "AEGIS";
-        public static string Veil = "VEIL";
-        public static string On = "ON";
-        public static string Use = "USE";
-        public static string Autopilot = "AP";
-
-        public static string Lock = "LOCK";
-        public static string SamRange = "IN SAM RANGE";
-        public static string SamsInRange = "SAMS IN RANGE ";
-
-        public static string Shots = "SHOTS";
-        public static string Strikes = "STRIKES";
-        public static string Shown = " SHOWN +";
-        public static string More = " MORE";
-        public static string InFlight = " IN FLIGHT";
-        public static string Recent = "RECENT";
-        public static string Close = "CLOSE";
-        public static string Hit = "HIT";
-        public static string Miss = "MISS";
-        public static string Defeated = "DEFEATED";
-        public static string Lost = "LOST";
-
-        public static string In = " IN ";
-        public static string Seconds = "s";
-        public static string DangerClose = ", DANGER CLOSE";
-        public static string SatellitePass = "SATELLITE PASS ";
-        public static string CyberAttack = "CYBER ATTACK";
-
-        public static string GearUp = "GEAR NOT DOWN";
-        public static string ComeLeft = "COME LEFT";
-        public static string ComeRight = "COME RIGHT";
-        public static string TooHigh = "TOO HIGH";
-        public static string TooLow = "TOO LOW";
-        public static string Auto = "AUTO";
-        public static string RunwayLeft = " left";
-        public static string Sink = "SINK";
-        public static string Speed = "SPEED";
-        public static string Crosswind = "CROSSWIND";
-
-        public static string CloseIn = "CLOSE IN";
-        public static string LineUp = "LINE UP";
-        public static string HoldSteady = "HOLD STEADY";
-        public static string HoldBrake = "HOLD BRAKE";
-        public static string Closing = "CLOSING";
-        public static string InArea = "in the area";
-        public static string Off = "OFF";
-
-        public static string LaserOn = "LASER ON";
-        public static string LaserOff = "LASER OFF";
-        public static string RadarOn = "RADAR ON";
-        public static string RadarOff = "RADAR OFF";
-        public static string HoverOn = "HOVER ON";
-        public static string HoverOff = "HOVER OFF";
-        public static string AssistOn = "ASSIST ON";
-        public static string AssistOff = "ASSIST OFF";
-        public static string NvgOff = "NVG OFF";
-        public static string Damage = "DAMAGE";
-        public static string AceHunt = "ACE HUNT";
-        public static string HighG = "HIGH G";
-        public static string LowAltitude = "LOW ALTITUDE";
-        public static string Locked = "LOCKED";
-        public static string RadarSpike = "RADAR SPIKE";
-        public static string OneMissile = " MISSILE";
-        public static string SomeMissiles = " MISSILES";
-        public static string Radar = "RADAR";
-        public static string Select = "SELECT";
-        public static string Turn = "TURN";
-        public static string MissileNumber = "M";
-        public static string Tti = "TTI ";
-
-        public static string Out = " OUT";
-        public static string Low = "LOW ";
-        public static string Hull = "HULL ";
-        public static string FuelLetter = "F";
-        public static string AmmoLetter = "A";
-        public static string Slot = "Slot ";
-        public static string MetresOff = "m off";
-        public static string FeetOff = "ft off";
-        public static string ToSlot = " to slot";
-        public static string Engaged = "Engaged";
-        public static string NoAmmunition = "No ammunition";
-        public static string Returning = "Returning";
-        public static string Refitting = "Refitting";
-        public static string Defending = "Defending";
-        public static string OnGround = "On the ground";
-        public static string Landing = "Landing";
-        public static string Load = "LOAD";
-        public static string Yes = "YES";
-        public static string No = "NO";
-        public static string Answer = "ANSWER";
-        public static string GunRange = "IN GUN RANGE";
-
-        public static string Rough = "ROUGH AIR";
-        public static string Rain = "RAIN";
-        public static string HeavyRain = "HEAVY RAIN";
-        public static string InCloud = "IN CLOUD";
-        public static string ClearSky = "CLEAR SKY";
-        public static string CloudsAt = "CLOUDS ";
     }
 }

@@ -433,7 +433,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         strip?.Show(line);
 
         CommandOverlayState.TacticalLog.Radio(
-            ChatterChannels.Tag(channel) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
+            ChatterStrip.Tag(channel) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
     }
 
     private void LoadPacks()

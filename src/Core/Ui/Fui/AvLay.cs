@@ -65,11 +65,7 @@ public static class AvLay
         c.pixelPerfect = false;
         c.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         Canvas root = c.rootCanvas;
-        if (root != null)
-        {
-            root.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
-            t.gameObject.layer = root.gameObject.layer;
-        }
+        if (root != null) root.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         if (interactive && t.GetComponent<GraphicRaycaster>() == null) t.gameObject.AddComponent<GraphicRaycaster>();
         return c;
     }

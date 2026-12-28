@@ -98,13 +98,13 @@ internal static class SystemsMath
 /// </summary>
 internal static class WingBoardMath
 {
-    public const float PlotX = 68f, PlotY = 90f, PlotR = 54f, RimM = 700f;
+    public const float PlotX = 72f, PlotY = 106f, PlotR = 64f, RimM = 700f;
 
     public const float ClampR = PlotR - 8f;
 
     public const float TetherM = 30f, TetherFarM = 120f;
 
-    public const float RosterX = 150f;
+    public const float RosterX = 152f, RosterW = 288f, BlockTop = 48f, BlockPitch = 48f, LinePitch = 18f;
     public const int MaxRows = 3;
 
     public static float Scale => PlotR / RimM;
@@ -176,9 +176,9 @@ internal static class WingBoardMath
 
 internal sealed class LabelPlacer
 {
-    private const float Gap = 6f, Row = 19f;
-    private static readonly float[] Steps = { 0f, Row, -Row, 2f * Row, -2f * Row, 3f * Row, -3f * Row };
+    private static readonly float[] Steps = { 0f, 17f, -17f, 34f, -34f, 51f, -51f };
 
+    private const float Gap = 6f;
     private readonly float[] left = new float[32], right = new float[32], top = new float[32];
     private int n;
 
@@ -196,7 +196,7 @@ internal sealed class LabelPlacer
         {
             use = y + Steps[s];
             bool hit = false;
-            for (int i = 0; i < n && !hit; i++) hit = x0 < right[i] + Gap && x1 > left[i] - Gap && Math.Abs(use - top[i]) < Row;
+            for (int i = 0; i < n && !hit; i++) hit = x0 < right[i] + Gap && x1 > left[i] - Gap && Math.Abs(use - top[i]) < 17f;
             if (!hit) break;
         }
         if (n < left.Length) { left[n] = x0; right[n] = x1; top[n] = use; n++; }

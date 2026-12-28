@@ -128,7 +128,7 @@ internal static class ThreatMath
         return best;
     }
 
-    public static bool Sooner(in ThreatMissile a, in ThreatMissile b)
+    private static bool Sooner(in ThreatMissile a, in ThreatMissile b)
     {
         bool ka = !float.IsNaN(a.TtiS), kb = !float.IsNaN(b.TtiS);
         if (ka != kb) return ka;

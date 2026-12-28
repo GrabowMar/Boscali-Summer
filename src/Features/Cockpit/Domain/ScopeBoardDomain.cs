@@ -386,13 +386,13 @@ internal static class ScopeStr
             while (a < b && char.IsWhiteSpace(name[a])) a++;
             while (b > a && char.IsWhiteSpace(name[b - 1])) b--;
             bool cut = b - a > room;
-            n = cut ? room - 2 : b - a;
+            n = cut ? room - 1 : b - a;
             for (int i = 0; i < n; i++) Scratch[i] = char.ToUpperInvariant(name[a + i]);
-            // The HUD font has no ellipsis.
-            if (cut) Scratch[n++] = Scratch[n++] = '.';
+            if (cut) Scratch[n++] = '…';
         }
         if (n > 0) Scratch[n++] = ' ';
         Array.Copy(Scratch, 100, Scratch, n, dist);
+        for (int i = n; i < n + dist; i++) Scratch[i] = char.ToUpperInvariant(Scratch[i]);
         return new ReadOnlySpan<char>(Scratch, 0, n + dist);
     }
 
@@ -627,7 +627,7 @@ internal static class CornerLayout
 {
     public const float MapInsetX = 4f, MapInsetTop = 6f, MapInsetBottom = 12f, MapArm = 18f;
 
-    public const float NorthTick = 10f, NorthGap = 4f, NorthClear = 8f;
+    public const float NorthTick = 8f, NorthGap = 3f, NorthClear = 8f;
 
     public static CornerFurniture Map(float l, float t, float r, float b, float screenBottom, float k)
     {

@@ -3,9 +3,11 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
+// Keep the polled rows and the height used to lay out their neighbours in sync.
 internal sealed class ShotList
 {
-    public const int Limit = HudZones.ShotRows;
+    public const float Header = 40f, Pitch = HudType.BodyRow;
+    public const int Limit = (int)((ScopeLayout.ShotH - Header) / Pitch);
 
     internal readonly struct Row
     {
@@ -55,6 +57,7 @@ internal sealed class ShotList
     public int Active { get; private set; }
     public int Count { get; private set; }
     public int Hidden { get; private set; }
+    public float Height => Count == 0 ? 0f : Header + Pitch * Count;
 
     public void Read(in ShotScope data)
     {
@@ -100,11 +103,10 @@ internal sealed class ShotList
         ReadOnlySpan<char> source = value.AsSpan().Trim();
         if (source.IsEmpty) { into[0] = '-'; return 1; }
         bool clip = source.Length > into.Length;
-        // Two dots: the HUD font has no ellipsis.
-        int n = clip ? Math.Max(0, into.Length - 2) : source.Length;
+        int n = clip ? into.Length - 1 : source.Length;
         if (clip && n > 0 && char.IsHighSurrogate(source[n - 1])) n--;
         for (int i = 0; i < n; i++) into[i] = char.IsWhiteSpace(source[i]) || char.IsControl(source[i]) ? ' ' : source[i];
-        for (int dots = 0; clip && dots < 2 && n < into.Length; dots++) into[n++] = '.';
+        if (clip) into[n++] = '\u2026';
         return n;
     }
 }

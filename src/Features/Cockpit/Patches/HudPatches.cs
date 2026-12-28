@@ -1,65 +1,16 @@
-using System;
-using System.Collections.Generic;
 using System.Reflection;
-using System.Reflection.Emit;
+using System;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Presentation;
 using BoscaliSummer.Features.Cockpit.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
-using NuclearOption.PhysicalHUD;
 using NuclearOption;
 using TMPro;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Patches;
-
-/// <summary>
-/// The game draws its 3D HUD from the cockpit camera only. The outside views of the pilot's own aircraft count as that camera
-/// here, so the same HUD, markers and target selection work in every view.
-/// </summary>
-[HarmonyPatch]
-internal static class GlassOutsidePatch
-{
-    private static IEnumerable<MethodBase> TargetMethods()
-    {
-        yield return AccessTools.Method(typeof(PhysicalHUDRoot), "LateUpdate");
-        yield return AccessTools.Method(typeof(PhysicalAirbaseOverlay), "LateUpdate");
-    }
-
-    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
-    {
-        FieldInfo mode = AccessTools.Field(typeof(CameraStateManager), nameof(CameraStateManager.cameraMode));
-        MethodInfo seen = AccessTools.Method(typeof(GlassOutsidePatch), nameof(ModeSeen));
-        foreach (CodeInstruction c in code)
-        {
-            if (c.opcode == OpCodes.Ldsfld && Equals(c.operand, mode))
-            {
-                c.opcode = OpCodes.Call;
-                c.operand = seen;
-            }
-            yield return c;
-        }
-    }
-
-    private static CameraMode ModeSeen() =>
-        ExternalHudEnabler.IsOwnAircraftExternalView(out _) ? CameraMode.cockpit : CameraStateManager.cameraMode;
-}
-
-/// <summary>From outside, the glass is aimed at the point the nose aims at 3 km ahead, so the boresight still covers what the guns hit.</summary>
-[HarmonyPatch(typeof(PhysicalHUDCenter), nameof(PhysicalHUDCenter.UpdateCollimation))]
-internal static class GlassOutsideAimPatch
-{
-    private const float AimM = 3000f;
-
-    private static void Postfix(PhysicalHUDCenter __instance, Vector3 camPos, Quaternion cockpitRot, float collimationDistance)
-    {
-        if (!ExternalHudEnabler.IsOwnAircraftExternalView(out Aircraft aircraft)) return;
-        Vector3 aim = aircraft.cockpit.transform.position + cockpitRot * Vector3.forward * AimM - camPos;
-        __instance.transform.position = camPos + aim.normalized * collimationDistance;
-    }
-}
 
 [HarmonyPatch(typeof(NuclearOption.PhysicalHUD.PhysicalAirbaseOverlay), "LateUpdate")]
 internal static class AirbaseOverlayHidePatch
@@ -67,17 +18,6 @@ internal static class AirbaseOverlayHidePatch
     private static void Postfix(NuclearOption.PhysicalHUD.PhysicalAirbaseOverlay __instance)
     {
         if (PhysicalHudEdges.HideAirbase) __instance.Hide();
-    }
-}
-
-/// <summary>The mod's nose blocks join the game's list of gauges just before it is read.</summary>
-[HarmonyPatch(typeof(PhysicalHUDAppManager), nameof(PhysicalHUDAppManager.Initialize))]
-internal static class GlassMountPatch
-{
-    private static void Prefix(PhysicalHUDAppManager __instance)
-    {
-        try { GlassMount.Raise(__instance); }
-        catch (Exception e) { PatchGuard.Report("Hud.GlassMount", e); }
     }
 }
 
@@ -109,8 +49,9 @@ internal static class CueFeed
     public static int Charge;
     public const float TaskSeconds = 12f;
 
+    // Vanilla+ shows only Action cues (the others would push live Action cues out of the small log); Default keeps the full feed.
     public static Cue Capture(CueSource source, string rich, CueSeverity severity, float seconds) =>
-        Log.Add(source, rich, severity, Time.timeSinceLevelLoad, seconds);
+        !HudLooks.Default && source != CueSource.Action && (Charge >> (int)source & 1) == 0 ? null : Log.Add(source, rich, severity, Time.timeSinceLevelLoad, seconds);
 
     public static bool TakeTask(string text)
     {
@@ -273,6 +214,88 @@ internal static class EventFeedPatch
         catch (Exception e)
         {
             PatchGuard.Report("Hud.EventFeed", e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(CombatHUD), "UpdateMarkers")]
+internal static class MarkerUpdatePatch
+{
+    [HarmonyPrefix]
+    private static void Prefix() => HudLayer.InNativeMarkers = true;
+
+    [HarmonyFinalizer]
+    private static void Finalizer() => HudLayer.InNativeMarkers = false;
+}
+
+[HarmonyPatch(typeof(HUDUnitMarker), nameof(HUDUnitMarker.UpdatePosition))]
+internal static class MarkerPositionPatch
+{
+    [HarmonyPrefix]
+    private static bool Prefix() => !ThirdPersonHudCenter.OwnsMarkers;
+}
+
+[HarmonyPatch(typeof(HUDUnitMarker), nameof(HUDUnitMarker.JammingDistortion))]
+internal static class MarkerJammingPatch
+{
+    [HarmonyPrefix]
+    private static bool Prefix() => !ThirdPersonHudCenter.OwnsMarkers;
+}
+
+[HarmonyPatch]
+internal static class TargetSelectExternalMarkersPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.CombatHudTargetSelect;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null && GameRefs.UiRefs.CombatHudDrawUnitMarkersRef != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(CombatHUD __instance, out bool __state)
+    {
+        __state = false;
+        try
+        {
+            if (!ThirdPersonHudCenter.ShouldBridgeTargetSelect(__instance)) return;
+            GameRefs.UiRefs.CombatHudDrawUnitMarkersRef(__instance) = true;
+            __state = true;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.TargetSelect.Prefix", e);
+        }
+    }
+
+    [HarmonyFinalizer]
+    private static void Finalizer(CombatHUD __instance, bool __state)
+    {
+        if (!__state || __instance == null) return;
+        try
+        {
+            GameRefs.UiRefs.CombatHudDrawUnitMarkersRef(__instance) = false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.TargetSelect.Finalizer", e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(HUDUnitMarker), "UpdateColor")]
+internal static class MarkerColorPatch
+{
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyAfter("com.marci.boscalisummer.module.wing")]
+    private static void Postfix(HUDUnitMarker __instance)
+    {
+        try
+        {
+            if (__instance != null) MarkerInk.Capture(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.MarkerColor", e);
         }
     }
 }
