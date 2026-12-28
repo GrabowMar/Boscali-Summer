@@ -149,6 +149,8 @@ internal static class Jf45Cockpit
         canopy.transform.SetPositionAndRotation(lid.position, aircraft.transform.rotation);
         canopy.attachedPart = nose;
         canopy.ejectionTransform = lid;
+        // The game pushes along the hood's own axes, and those of ours are turned: keep the way the donor's hood flies, up and off.
+        canopy.ejectionForce = lid.InverseTransformDirection(aircraft.transform.TransformDirection(canopy.ejectionForce));
         canopy.ejectionCollider = box;
         canopy.canopyHinges = new[] { new Canopy.CanopyHinge { transform = lid, hingeAngle = -Jf45Domain.CanopyDeg } };
         // The glass shows no cracks, as on the FS-76: its panes have no texture coordinates for the game's glass shader.

@@ -107,7 +107,7 @@ internal sealed class Jf45Systems : MonoBehaviour, ICockpitGlassFeed
         throttle = nodes["Throttle"];
         ladder = nodes["Ladder"];
         ladderLow = nodes["LadderLow"];
-        ladderUp = ladder.InverseTransformDirection(owner.transform.TransformDirection(new Vector3(.175f, .985f, 0f).normalized)) * Jf45Domain.LadderSlide;
+        ladderUp = ladder.InverseTransformDirection(owner.transform.TransformDirection(new Vector3(.205f, .979f, 0f).normalized)) * Jf45Domain.LadderSlide;
 
         // The cloth is modelled where it streams; it opens out of the end of the tail boom.
         Transform streaming = nodes["BrakeChute"];

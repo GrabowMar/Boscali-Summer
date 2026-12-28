@@ -153,7 +153,7 @@ internal static class Jf45Domain
     public static readonly GearSpec MainGear = new(.42f, .28f, .42f, .12f, 720000f, 135000f, .39f, .07f, 137.76f);
     public const float GearSeconds = 5f, MainAxleZ = -1.12f, Wheelbase = 6.62f;
     public const float DoorDeg = 95f, SlotDoorDeg = 92f, BayDoorDeg = 95f, BayDoorSpeed = 1.6f, LauncherDrop = .18f;
-    public const float CanopyDeg = 66f, ChuteDoorDeg = 105f, LadderFoldDeg = 155.16f, LadderSlide = .72f;
+    public const float CanopyDeg = 66f, ChuteDoorDeg = 105f, LadderFoldDeg = 153.93f, LadderSlide = .72f;
 
     /// <summary>Nose wheel lock that keeps a turn under 0.35 g.</summary>
     public static float NoseSteerLock(float speed)
