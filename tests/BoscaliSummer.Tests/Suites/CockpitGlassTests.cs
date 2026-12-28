@@ -166,9 +166,15 @@ internal static class CockpitGlassTests
                     {
                         Page(g, live, d, screen, code);
                         Boot(g, d, screen, 0, 3f);
-                        long before = GC.GetAllocatedBytesForCurrentThread();
-                        for (int k = 0; k < 5; k++) { Page(g, live, d, screen, code); Boot(g, d, screen, 0, 3f); }
-                        TestRunner.Assert(GC.GetAllocatedBytesForCurrentThread() - before == 0, $"{s.Designation} {code} allocates {GC.GetAllocatedBytesForCurrentThread() - before} bytes");
+                        // .NET itself allocates now and then while it recompiles busy code; a page that allocates does so in every round.
+                        long least = long.MaxValue;
+                        for (int round = 0; round < 4 && least > 0; round++)
+                        {
+                            long before = GC.GetAllocatedBytesForCurrentThread();
+                            for (int k = 0; k < 5; k++) { Page(g, live, d, screen, code); Boot(g, d, screen, 0, 3f); }
+                            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+                        }
+                        TestRunner.Assert(least == 0, $"{s.Designation} {code} allocates {least} bytes");
                     }
             }
         });
