@@ -91,6 +91,7 @@ internal static class Program
         (nameof(QuickMapTests), QuickMapTests.Run),
         (nameof(RoadIndexTests), RoadIndexTests.Run),
         (nameof(FuzzballTests), FuzzballTests.Run),
+        (nameof(PilotLookTests), PilotLookTests.Run),
         (nameof(PilotStanceTests), PilotStanceTests.Run),
         (nameof(TreeLodTests), TreeLodTests.Run),
         (nameof(PonytailFrameworkTests), PonytailFrameworkTests.Run),

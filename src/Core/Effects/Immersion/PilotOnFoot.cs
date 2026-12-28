@@ -15,13 +15,14 @@ internal sealed class PilotOnFoot : MonoBehaviour
     private PilotDismounted pilot;
     private SkinnedMeshRenderer body;
     private Mesh worn;
-    private bool pala, standing;
+    private int look;
+    private bool standing;
 
-    internal void Init(PilotDismounted owner, SkinnedMeshRenderer renderer, bool side)
+    internal void Init(PilotDismounted owner, SkinnedMeshRenderer renderer, int wears)
     {
         pilot = owner;
         body = renderer;
-        pala = side;
+        look = wears;
     }
 
     // Each PC decides from its own copy of the pilot, so joined players see the same without a message.
@@ -69,7 +70,7 @@ internal sealed class PilotOnFoot : MonoBehaviour
     private void Stand()
     {
         Mesh seated = body != null ? body.sharedMesh : null;
-        if (seated == null || !PilotOutfit.Stand(body, pala)) { Destroy(this); return; }
+        if (seated == null || !PilotOutfit.Stand(body, look)) { Destroy(this); return; }
         worn = body.sharedMesh;
         standing = true;
         // The joints the two bind poses disagree on, in their parents' own units.
