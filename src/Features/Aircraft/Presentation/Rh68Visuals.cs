@@ -40,7 +40,6 @@ internal static class Rh68Visuals
         bundleMaterials.Clear();
         Rh68Materials.Release();
         Rh68StatusDisplay.Release();
-        Rh68Synoptics.ResetStatic();
     }
 
     internal static Texture2D FindBundleTexture(string name)

@@ -88,6 +88,7 @@
     <Compile Include="../../src/Core/Ui/AvType.cs" Link="Ui/AvType.cs" />
     <Compile Include="../../src/Core/Ui/AvUiSound.cs" Link="Ui/AvUiSound.cs" />
     <Compile Include="../../src/Core/Ui/AvVector.cs" Link="Ui/AvVector.cs" />
+    <Compile Include="../../src/Core/Ui/GlassSurface.cs" Link="Ui/GlassSurface.cs" />
     <Compile Include="../../src/Core/Ui/HudMarkerCanvas.cs" Link="Ui/HudMarkerCanvas.cs" />
     <Compile Include="../../src/Core/Ui/HudPlate.cs" Link="Ui/HudPlate.cs" />
     <Compile Include="../../src/Core/Ui/HudSprites.cs" Link="Ui/HudSprites.cs" />

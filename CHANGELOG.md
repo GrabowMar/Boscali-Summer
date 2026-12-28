@@ -67,6 +67,15 @@
 - **Kolos:** warning receivers and anti-radiation missiles now find its radar, and its two rear 30 mm guns rest facing astern.
 - **All seven older vehicles have new models and paint.** LDC-8 Roj and the shelters of both command posts are built from scratch. RK-6 Lasica has a layered turret, hoods and lamps; MW-9 Zubr a new body, weapon pods and feet; QP-4 Karakurt layered armour, a new turret and a new rocket box; the Kolos skirts, a new bridge and slimmer gun mounts; DLV-2 Sokolnik a new cab and launch box.
 
+### Cockpit displays
+
+- **One standard for all cockpit displays:** flight, engine, stores and systems pages in the same frame with the same colours, larger letters, one alert line, and the
+  same boot in every aircraft: power, the mark of your side, the aircraft's outline, a self-test of its real systems. The KR-37, HX-42, Skylark, Nightjar, Groza and RH-68
+  have it; the others follow with their new cockpits.
+- **The Groza wakes up around you:** it always starts in the air, so its displays now boot once when you take the seat, in four seconds; the flight display reads after 1.5 s.
+- **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
+- **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

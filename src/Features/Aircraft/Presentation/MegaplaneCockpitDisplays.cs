@@ -18,168 +18,174 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 using Cockpit = global::Cockpit;
 
 /// <summary>
-/// Shared per-aircraft boot &amp; fault coordinator for all KY-44 Groza flight-deck displays,
-/// driving one authoritative <see cref="AircraftBootSequence"/> (<see cref="AircraftId.Groza"/>).
+/// Hands the Groza's own values to its displays (<see cref="CockpitGlass"/>, pages in Domain/MegaplaneGlass.cs), cuts their current with the
+/// reactor's, and lets them blink when the bridge or a pod is hit.
 /// </summary>
-internal sealed class MegaplaneBootHost : MonoBehaviour
+internal sealed class MegaplaneGlassFeed : MonoBehaviour, ICockpitGlassFeed
 {
-    private Aircraft aircraft;
-    private AeroPart bridge;
+    [SerializeField] private Aircraft aircraft;
+    [SerializeField] private AeroPart bridge;
+    [SerializeField] private AeroPart[] pods;
+    [SerializeField] private Renderer[] painted;
+    private CockpitGlass glass;
     private MegaplaneReactor reactor;
-    private AeroPart[] pods;
-    private AircraftBootSequence sequence;
-    private bool initialized;
-    private bool lastPowered;
-    private float lastAggregateHealth = 1f;
-    private float faultTimer;
-    private float faultSeverity;
-    private int faultVersion;
-    private uint faultSeed = 0x44C4B7u;
+    private MegaplaneFlight flight;
+    private MegaplaneGear gear;
+    private MegaplaneRamp ramp;
+    private MegaplaneBellyGun gun;
+    private MegaplaneDefence defence;
+    private MegaplaneFireControl fire;
+    private AeroPart coolLeft, coolRight;
+    private float lastHealth = 1f, nextLook;
 
-    internal BootFrameState State => sequence != null ? sequence.CurrentState : default;
-    internal bool HasSequence => sequence != null;
-    internal int FaultVersion => faultVersion;
-    internal float LastFaultSeverity => faultSeverity;
+    /// <summary>Counts the hits on the bridge and the pods.</summary>
+    internal int Hits { get; private set; }
+    /// <summary>The boot of the player's own displays; a ship somebody else flies has long been awake, and so has this one until its pilot sits down.</summary>
+    internal bool Booting => glass != null && !glass.Waiting && !glass.Operational && GameManager.IsLocalAircraft(aircraft);
+    internal BootFrameState Boot => glass != null ? glass.Boot : default;
 
-    internal static MegaplaneBootHost GetOrAttach(Aircraft carrier, AeroPart cockpitBridge)
+    internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes, Renderer tactical)
     {
-        if (carrier == null) return null;
-        MegaplaneBootHost host = carrier.GetComponent<MegaplaneBootHost>();
-        if (host == null) host = carrier.gameObject.AddComponent<MegaplaneBootHost>();
-        host.aircraft = carrier;
-        if (cockpitBridge != null) host.bridge = cockpitBridge;
-        return host;
+        if (GameManager.IsHeadless || Application.isBatchMode) return;
+        var panes = new Dictionary<string, Transform>(nodes, StringComparer.Ordinal);
+        if (tactical != null) panes["TacticalScreen"] = tactical.transform;
+        MegaplanePrimaryFlightFaces.AddPanes(aircraft.transform, nodes, panes, tactical != null ? tactical.gameObject.layer : aircraft.gameObject.layer);
+        AeroPart section = nodes.TryGetValue("FlightDeck_Displays", out Transform desk) ? desk.GetComponentInParent<AeroPart>(true) : null;
+        CockpitGlass.Install(aircraft, section, panes, MegaplaneGlass.Spec.Key);
+
+        var feed = aircraft.gameObject.AddComponent<MegaplaneGlassFeed>();
+        feed.aircraft = aircraft;
+        feed.bridge = section;
+        feed.pods = new AeroPart[GrozaPlantPage.Pods];
+        for (int i = 0; i < feed.pods.Length; i++)
+            if (nodes.TryGetValue("Pod_" + (i < 4 ? "L" : "R") + (i % 4 + 1), out Transform pod)) feed.pods[i] = pod.GetComponentInParent<AeroPart>(true);
+        // The model's painted pages lie on one mesh with several screens; the kit only darkens a mesh that is one screen.
+        var previews = new List<Renderer>(3);
+        foreach (string name in new[] { "FlightDeck_Displays", "FlightDeck_OutboardScreens", "FlightDeck_StandbyScreens" })
+            if (nodes.TryGetValue(name, out Transform mesh) && mesh.TryGetComponent(out Renderer picture)) previews.Add(picture);
+        feed.painted = previews.ToArray();
     }
 
-    internal void BindSequence(AircraftBootSequence boot, AeroPart[] podParts)
+    private void Start()
     {
-        sequence = boot;
-        if (podParts != null) pods = podParts;
-        if (sequence != null)
-        {
-            sequence.ReleaseDisplayBlocksOnOperational = true;
-            if (aircraft != null && aircraft.speed > 20f && !aircraft.disabled && IsPowered())
-            {
-                sequence.SkipToOperational();
-                lastPowered = true;
-                initialized = true;
-            }
-        }
-    }
-
-    internal void TriggerManualFault(float severity01)
-    {
-        faultSeverity = Mathf.Clamp01(severity01);
-        faultTimer = Mathf.Max(faultTimer, 0.35f + faultSeverity * 0.65f);
-        faultVersion++;
-        faultSeed = faultSeed * 1664525u + 1013904223u;
-        if (sequence != null) sequence.TriggerFault(faultSeverity);
-    }
-
-    internal bool IsPowered()
-    {
-        if (aircraft == null || aircraft.disabled) return false;
-        if (bridge != null && bridge.IsDetached()) return false;
-        if (reactor != null && reactor.AvailablePower <= 0.04f) return false;
-        return true;
-    }
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
+        glass = GetComponent<CockpitGlass>();
         reactor = GetComponent<MegaplaneReactor>();
+        flight = GetComponent<MegaplaneFlight>();
+        gear = GetComponent<MegaplaneGear>();
+        ramp = GetComponent<MegaplaneRamp>();
+        gun = GetComponent<MegaplaneBellyGun>();
+        defence = GetComponent<MegaplaneDefence>();
+        fire = GetComponent<MegaplaneFireControl>();
+        foreach (AeroPart part in GetComponentsInChildren<AeroPart>(true))
+        {
+            if (part.name == "coolant_L") coolLeft = part;
+            else if (part.name == "coolant_R") coolRight = part;
+        }
+        var dark = new MaterialPropertyBlock();
+        dark.SetColor(ShaderIds.BaseColor, new Color(0.012f, 0.016f, 0.018f));
+        dark.SetColor(ShaderIds.EmissionColor, Color.black);
+        for (int i = 0; painted != null && i < painted.Length; i++)
+            if (painted[i] != null) painted[i].SetPropertyBlock(dark);
     }
 
-    private bool reactorProbed;
-
-    private void EnsureReactor()
+    private void Update()
     {
-        reactorProbed = true;
-        if (reactor == null && aircraft != null) reactor = aircraft.GetComponent<MegaplaneReactor>();
+        if (aircraft == null || Time.time < nextLook) return;
+        nextLook = Time.time + 0.1f;
+        if (glass != null) glass.Cut = reactor != null && reactor.AvailablePower <= 0.04f;
+        float sum = MegaplaneFlight.PodHealth(bridge);
+        for (int i = 0; i < pods.Length; i++) sum += MegaplaneFlight.PodHealth(pods[i]);
+        float health = sum / (pods.Length + 1);
+        if (health < lastHealth - 0.015f)
+        {
+            Hits++;
+            if (glass != null) glass.Disturb(0.35f + Mathf.Clamp01((lastHealth - health) * 2.4f) * 0.65f);
+        }
+        lastHealth = health;
     }
 
-    private void LateUpdate()
+    public void Feed(GlassData d)
     {
-        if (sequence == null || aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
-        if (!reactorProbed) EnsureReactor();
+        ControlInputs input = aircraft.GetInputs();
+        Vector3 velocity = aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero;
+        float ground = Mathf.Sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
 
-        float dt = Time.unscaledDeltaTime;
-        bool powered = IsPowered();
-        bool bridgeGone = bridge != null && bridge.IsDetached();
-        float health = ComputeAggregateHealth();
+        GrozaPlantPage plant = d.Page<GrozaPlantPage>();
+        bool hurt = false;
+        for (int i = 0; i < pods.Length; i++)
+        {
+            plant.Pod[i] = MegaplaneFlight.PodHealth(pods[i]);
+            hurt |= plant.Pod[i] < 0.99f;
+        }
+        plant.Power = reactor != null ? reactor.AvailablePower : 1f;
+        plant.Heat = reactor != null ? Mathf.Clamp01(reactor.State * 0.1f) : 0f; // the state is what every computer in the game knows
+        plant.Thrust = flight != null ? flight.Thrust : 1f;
+        plant.CoolLeft = coolLeft != null ? MegaplaneFlight.PodHealth(coolLeft) : 1f;
+        plant.CoolRight = coolRight != null ? MegaplaneFlight.PodHealth(coolRight) : 1f;
 
-        // Combat hit / pod loss triggers brief deterministic brownout + EMI glitch ripple across all screens.
-        if (initialized && health < lastAggregateHealth - 0.015f)
-        {
-            float drop = lastAggregateHealth - health;
-            TriggerManualFault(Mathf.Clamp01(0.35f + drop * 2.4f));
-        }
-        lastAggregateHealth = health;
+        GrozaLiftPage lift = d.Page<GrozaLiftPage>();
+        lift.Lift = flight != null ? flight.Lift : 0f;
+        lift.Nose = flight != null ? flight.NoseAssist : 0f;
+        lift.Doors = gear != null ? gear.Door : 0f;
+        lift.Legs = gear != null ? gear.Leg : 0f;
+        lift.Brake = input != null ? Mathf.Clamp01(input.brake) : 0f;
+        if (gear != null) d.Gear = gear.Leg >= 0.999f ? GlassGear.Down : gear.Leg <= 0.001f && gear.Door <= 0.001f ? GlassGear.Up : GlassGear.Moving;
 
-        if (!initialized)
-        {
-            initialized = true;
-            lastPowered = powered;
-            if (powered)
-            {
-                if (aircraft.speed > 20f) sequence.SkipToOperational();
-                else sequence.TriggerBoot();
-            }
-        }
-        else if (powered && !lastPowered)
-        {
-            sequence.TriggerBoot();
-        }
-        else if (!powered && lastPowered)
-        {
-            sequence.TriggerShutdown();
-        }
-        lastPowered = powered;
+        GrozaNavigationPage navigation = d.Page<GrozaNavigationPage>();
+        navigation.Track = ground < 0.5f ? float.NaN : Mathf.Repeat(Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg, 360f);
+        navigation.GroundSpeed = ground;
+        navigation.HoldHeading = flight != null ? flight.Heading : d.Heading;
+        navigation.HoldAltitude = flight != null ? flight.HoldAltitude : d.Altitude;
 
-        if (faultTimer > 0f)
-        {
-            faultTimer = Mathf.Max(0f, faultTimer - dt);
-            if (faultTimer <= 0f)
-            {
-                faultSeverity = 0f;
-                sequence.ClearFault();
-            }
-        }
+        GrozaClimbPage climb = d.Page<GrozaClimbPage>();
+        climb.Keep(d.Climb, Time.time);
+        climb.Path = ground > 1f ? Mathf.Atan2(velocity.y, ground) * Mathf.Rad2Deg : float.NaN;
 
-        var tel = new BootTelemetry(
-            powered: powered,
-            damaged: bridgeGone,
-            health01: health,
-            faultSeverity01: faultSeverity,
-            reducedMotion: AvMotion.ReducedMotion);
-        sequence.Tick(dt, in tel);
+        GrozaControlsPage controls = d.Page<GrozaControlsPage>();
+        controls.Roll = input != null ? Mathf.Clamp(input.roll, -1f, 1f) : 0f;
+        controls.Pitch = input != null ? Mathf.Clamp(input.pitch, -1f, 1f) : 0f;
+        controls.Yaw = input != null ? Mathf.Clamp(input.yaw, -1f, 1f) : 0f;
+        controls.Brake = lift.Brake;
+
+        Bays(d, d.Page<GrozaBayPage>());
+
+        GrozaDefencePage defend = d.Page<GrozaDefencePage>();
+        defend.Tracked = defence != null && aircraft.IsServer ? defence.Tracked : -1;
+        defend.Fire = fire == null ? null : fire.FireMode == GrozaFireMode.HoldFire ? "HOLD FIRE" : fire.FireMode == GrozaFireMode.SelectedOnly ? "SELECTED ONLY" : "ALL THREATS";
+
+        byte state = reactor != null ? reactor.State : (byte)0;
+        if (state >= 7) d.Alert(GlassLevel.Warning, "REACTOR HOT");
+        else if (state >= 2) d.Alert(GlassLevel.Caution, "REACTOR WARM");
+        if (plant.Thrust < 0.5f) d.Alert(GlassLevel.Warning, "LOW THRUST");
+        else if (hurt) d.Alert(GlassLevel.Caution, "POD DAMAGE");
+        if (plant.Power < 0.99f) d.Alert(GlassLevel.Caution, "DERATED");
+        d.Row("REACTOR", plant.Power * 100f, "%", 0, plant.Power < 0.3f ? GlassLevel.Warning : plant.Power < 0.99f ? GlassLevel.Caution : GlassLevel.None, plant.Power);
+        d.Row("THRUST", plant.Thrust * 100f, "%", 0, plant.Thrust < 0.5f ? GlassLevel.Warning : plant.Thrust < 0.99f ? GlassLevel.Caution : GlassLevel.None, plant.Thrust);
     }
 
-    private float ComputeAggregateHealth()
+    private void Bays(GlassData d, GrozaBayPage page)
     {
-        float sum = 1f;
-        int count = 1;
-        if (bridge != null)
+        bool fitted = MegaplaneBayControls.TryBay(aircraft, out MegaplaneBay bay, out MegaplaneBayOperations operations);
+        page.Hold = fitted ? bay.DeckHoldReason : null;
+        for (int i = 0; i < GrozaBayPage.Berths; i++)
         {
-            sum = bridge.IsDetached() ? 0f : Mathf.Clamp01(bridge.hitPoints * 0.01f);
-            count = 1;
+            page.Away[i] = float.NaN;
+            page.Berth[i] = null;
+            if (!fitted || !bay.Fitted(i)) continue;
+            FighterBayPhase phase = operations.Phase(bay, i);
+            page.Berth[i] = MegaplaneBayControls.Label(phase);
+            page.Level[i] = phase == FighterBayPhase.Ready ? GlassLevel.Normal : phase == FighterBayPhase.Empty || phase == FighterBayPhase.Airborne ? GlassLevel.None : GlassLevel.Caution;
+            if (phase == FighterBayPhase.Airborne && bay.Released[i] != null && !bay.Released[i].disabled)
+                page.Away[i] = Vector3.Distance(transform.position, bay.Released[i].transform.position) * 0.001f;
         }
-        if (pods != null)
-        {
-            for (int i = 0; i < pods.Length; i++)
-            {
-                if (pods[i] == null) continue;
-                sum += MegaplaneFlight.PodHealth(pods[i]);
-                count++;
-            }
-        }
-        return count > 0 ? sum / count : 1f;
-    }
-
-    internal uint NextSeed()
-    {
-        faultSeed = faultSeed * 1664525u + 1013904223u;
-        return faultSeed;
+        bool armed = gun != null && gun.enabled;
+        page.Gun = armed ? gun.Label : null;
+        page.GunState = armed ? gun.Status : null;
+        page.Charge = armed ? gun.Charge : 0f;
+        page.Ramp = ramp != null ? ramp.Open : 0f;
+        page.Cargo = ramp != null ? ramp.RemainingCargo : 0;
+        page.Dropping = ramp != null && ramp.QueuedDrops > 0;
+        if (page.Ramp > 0.01f) d.Alert(GlassLevel.Caution, "RAMP OPEN");
     }
 }
 
@@ -350,7 +356,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     private PlayerSettings.UnitSystem shownUnits;
     private readonly string[] podLabels = { "1", "2", "3", "4", "1", "2", "3", "4" };
     private MegaplaneReactor reactor;
-    private MegaplaneBootHost bootHost;
+    private MegaplaneGlassFeed glass;
     private CockpitThemePalette palette;
     private float nextSample;
     private bool powered;
@@ -422,16 +428,8 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
         if (aircraft != null)
         {
             reactor = aircraft.GetComponent<MegaplaneReactor>();
-            bootHost = aircraft.GetComponent<MegaplaneBootHost>();
+            glass = aircraft.GetComponent<MegaplaneGlassFeed>();
         }
-    }
-
-    private bool bootProbed;
-
-    private void EnsureBootHost()
-    {
-        bootProbed = true;
-        if (bootHost == null && aircraft != null) bootHost = aircraft.GetComponent<MegaplaneBootHost>();
     }
 
     private void LateUpdate()
@@ -440,14 +438,13 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
             !readouts[0].renderer.enabled || Time.unscaledTime < nextSample) return;
         nextSample = Time.unscaledTime + .12f;
 
-        if (!bootProbed) EnsureBootHost();
         bool online = aircraft != null && aircraft.rb != null && !aircraft.disabled &&
                       bridge != null && !bridge.IsDetached() && (reactor == null || reactor.AvailablePower > .04f);
 
-        BootFrameState boot = bootHost != null ? bootHost.State : default;
-        bool hasBoot = bootHost != null;
-        float gain = hasBoot ? (boot.IsDark ? 0f : boot.EmissionGain * boot.ScreenFlicker) : 1f;
-        int litLeds = hasBoot ? boot.LedLitCount : 12;
+        BootFrameState boot = glass != null ? glass.Boot : default;
+        bool booting = glass != null && glass.Booting;
+        float gain = !booting ? 1f : boot.IsDark ? 0f : boot.EmissionGain * boot.ScreenFlicker;
+        int litLeds = booting ? boot.LedLitCount : podLenses.Length;
 
         if (online && gain > 0.05f)
         {
@@ -509,32 +506,10 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     }
 }
 
-/// <summary>
-/// Upgraded WorldSpace vector PFD pair (Pilot &amp; Copilot), 6 animated auxiliary displays,
-/// and compact emissive lamp driver for the 14 physical DeckLegend_Emit caps.
-/// </summary>
+/// <summary>The fourteen lamps with engraved caps on the glareshield (the lamp surface is in MegaplaneFlightPages.cs).</summary>
 internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
 {
-    private sealed class PfdView
-    {
-        public Canvas Canvas;
-        public CanvasGroup Group;
-        public CockpitShellView Shell;
-        public GrozaHorizonGraphic Horizon;
-        public GrozaTapeGraphic SpeedTape;
-        public GrozaTapeGraphic AltTape;
-        public TMP_Text SpeedVal;
-        public TMP_Text AltVal;
-        public TMP_Text HdgVal;
-        public TMP_Text AglVal;
-        public TMP_Text VsVal;
-        public TMP_Text ThrVal;
-        public EmiGlitchOverlay Glitch;
-        public AlertPulseDriver Alert;
-    }
-
     [SerializeField] private Aircraft aircraft;
-    [SerializeField] private AeroPart bridge;
     [SerializeField] private Renderer lampRenderer;
     [SerializeField] private AeroPart[] pods;
     private Mesh lampGeometry;
@@ -542,34 +517,21 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
     private MegaplaneFlight flight;
     private MegaplaneGear gear;
     private MegaplaneRamp ramp;
-    private MegaplaneBellyGun bellyGun;
-    private MegaplaneBootHost bootHost;
-    private CockpitThemePalette palette;
-    private PfdView[] pfds;
-    private int lastFaultVersion = -1;
-    private int lastSpeed = int.MinValue, lastAltitude = int.MinValue, lastHeading = int.MinValue;
-    private int lastClimb = int.MinValue, lastAgl = int.MinValue, lastThrottle = int.MinValue;
-    private PlayerSettings.UnitSystem shownUnits;
-    private float nextTextRefresh;
+    private MegaplaneGlassFeed glass;
+    private LampSurface lamps;
+    private float nextRefresh;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes, List<Renderer> cockpit, int layer)
     {
         if (GameManager.IsHeadless || Application.isBatchMode) return;
         if (Shader.Find("Universal Render Pipeline/Lit") == null) return;
-        if (!nodes.TryGetValue("FlightDeck_Displays", out Transform source)) return;
-
-        // Build compact lamp mesh for DeckLegend_Emit caps (4x7 normalized UV grid preserved!).
-        Renderer lampsMesh = MegaplanePrimaryFlightFaces.InstallLampsOnly(nodes, MegaplaneArt.SystemsDisplay(), layer, out Mesh geom);
-        var hostGo = lampsMesh != null ? lampsMesh.gameObject : new GameObject("GrozaFlightDisplays") { layer = layer };
-        if (lampsMesh == null) hostGo.transform.SetParent(source, false);
-
-        var controller = hostGo.AddComponent<MegaplanePrimaryFlightDisplay>();
+        Renderer caps = MegaplanePrimaryFlightFaces.InstallLampsOnly(nodes, MegaplaneArt.SystemsDisplay(), layer, out Mesh geometry);
+        if (caps == null) return;
+        var controller = caps.gameObject.AddComponent<MegaplanePrimaryFlightDisplay>();
         controller.aircraft = aircraft;
-        controller.bridge = source.GetComponentInParent<AeroPart>(true);
-        controller.lampRenderer = lampsMesh;
-        controller.lampGeometry = geom;
-        if (lampsMesh != null) cockpit.Add(lampsMesh);
-
+        controller.lampRenderer = caps;
+        controller.lampGeometry = geometry;
+        cockpit.Add(caps);
         controller.pods = new AeroPart[8];
         for (int i = 0; i < controller.pods.Length; i++)
             if (nodes.TryGetValue("Pod_" + (i < 4 ? "L" : "R") + (i % 4 + 1), out Transform engine))
@@ -578,247 +540,25 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
 
     private void Start()
     {
-        palette = CockpitThemePalette.Resolve(CockpitThemePreset.GrozaHeavy);
-        if (aircraft == null) return;
+        if (aircraft == null || lampRenderer == null) return;
         reactor = aircraft.GetComponent<MegaplaneReactor>();
         flight = aircraft.GetComponent<MegaplaneFlight>();
         gear = aircraft.GetComponent<MegaplaneGear>();
         ramp = aircraft.GetComponent<MegaplaneRamp>();
-        bellyGun = aircraft.GetComponent<MegaplaneBellyGun>();
-        bootHost = MegaplaneBootHost.GetOrAttach(aircraft, bridge);
-
-        if (lampRenderer != null) lamps = new LampSurface(lampRenderer, in palette);
-
-        Transform source = transform.parent;
-        if (source != null && MegaplanePrimaryFlightFaces.ExtractDisplayFrames(
-                source, out MegaplaneQuadFrame[] primaryFrames, out MegaplaneQuadFrame[] pageFrames))
-        {
-            CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.GrozaHeavy);
-            int layer = gameObject.layer;
-            pfds = new PfdView[primaryFrames.Length];
-            for (int i = 0; i < primaryFrames.Length; i++)
-                if (primaryFrames[i].Width >= 0.02f)
-                    pfds[i] = BuildPfd(source, primaryFrames[i], i, layer, in spec, in palette);
-            auxDeck = BuildAuxPages(source, pageFrames, layer, in spec, in palette);
-        }
-    }
-
-    private static PfdView BuildPfd(
-        Transform source,
-        MegaplaneQuadFrame frame,
-        int index,
-        int layer,
-        in CockpitThemeSpec spec,
-        in CockpitThemePalette pal)
-    {
-        Canvas canvas = frame.CreateWorldCanvas(source, "GrozaPfd_" + index, 512f, 512f, layer, 0.0022f, out RectTransform rt);
-        var group = canvas.gameObject.AddComponent<CanvasGroup>();
-        group.interactable = false;
-        group.blocksRaycasts = false;
-        CockpitShellView shell = AircraftCockpitUiKit.BuildScreenShell(rt, "Shell", 512f, 512f, in spec, "PRIMARY FLIGHT", "KY-44", null, 0f);
-        RectTransform ct = shell.Content;
-        float cw = shell.Layout.Content.W;
-        float ch = shell.Layout.Content.H;
-
-        const float tapeW = 86f;
-        const float topBarH = 38f;
-        const float botBarH = 44f;
-        float innerH = ch - topBarH - botBarH - 8f;
-        float innerY = topBarH + 4f;
-        float horizonX = tapeW + 6f;
-        float horizonW = cw - (tapeW + 6f) * 2f;
-
-        // Top VS / THR strip
-        TMP_Text vsTag = AircraftCockpitUiKit.MakeLabel(ct, "VsTag", AvTextRole.Micro, "VS", pal.Dim);
-        AvLay.Place(vsTag.rectTransform, 8f, 4f, 68f, topBarH - 6f);
-        TMP_Text vsVal = AircraftCockpitUiKit.MakeLabel(ct, "VsVal", AvTextRole.Title, "0.0", pal.Ink);
-        AvText.Fit(vsVal, false);
-        AvLay.Place(vsVal.rectTransform, 76f, 4f, 108f, topBarH - 6f);
-
-        TMP_Text thrTag = AircraftCockpitUiKit.MakeLabel(ct, "ThrTag", AvTextRole.Micro, "THR", pal.Dim, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(thrTag.rectTransform, cw - 160f, 4f, 56f, topBarH - 6f);
-        TMP_Text thrVal = AircraftCockpitUiKit.MakeLabel(ct, "ThrVal", AvTextRole.Title, "0%", pal.Accent, TextAlignmentOptions.MidlineRight);
-        AvText.Fit(thrVal, false);
-        AvLay.Place(thrVal.rectTransform, cw - 102f, 4f, 92f, topBarH - 6f);
-
-        // Artificial horizon
-        GrozaHorizonGraphic horizon = GrozaHorizonGraphic.Create(ct, "Horizon", in pal);
-        AvLay.Place(horizon.rectTransform, horizonX, innerY, horizonW, innerH);
-
-        // Left Airspeed tape
-        GrozaTapeGraphic spdTape = GrozaTapeGraphic.Create(ct, "SpeedTape", in pal, ticksOnRight: true);
-        spdTape.StepValue = 20f;
-        spdTape.PixelsPerStep = 28f;
-        spdTape.ClampZero = true;
-        AvLay.Place(spdTape.rectTransform, 0f, innerY, tapeW, innerH);
-        TMP_Text spdTag = AircraftCockpitUiKit.MakeLabel(ct, "SpdTag", AvTextRole.Micro, "SPD", pal.Accent, TextAlignmentOptions.Center);
-        AvLay.Place(spdTag.rectTransform, 0f, innerY + 6f, tapeW, 18f);
-        TMP_Text spdVal = AircraftCockpitUiKit.MakeLabel(ct, "SpdVal", AvTextRole.Title, "0", pal.Ink, TextAlignmentOptions.Center);
-        AvText.Fit(spdVal, false);
-        AvLay.Place(spdVal.rectTransform, 2f, innerY + innerH * 0.5f - 18f, tapeW - 4f, 36f);
-
-        // Right Altitude tape
-        GrozaTapeGraphic altTape = GrozaTapeGraphic.Create(ct, "AltTape", in pal, ticksOnRight: false);
-        altTape.StepValue = 100f;
-        altTape.PixelsPerStep = 28f;
-        altTape.ClampZero = false;
-        AvLay.Place(altTape.rectTransform, cw - tapeW, innerY, tapeW, innerH);
-        TMP_Text altTag = AircraftCockpitUiKit.MakeLabel(ct, "AltTag", AvTextRole.Micro, "MSL", pal.Accent, TextAlignmentOptions.Center);
-        AvLay.Place(altTag.rectTransform, cw - tapeW, innerY + 6f, tapeW, 18f);
-        TMP_Text altVal = AircraftCockpitUiKit.MakeLabel(ct, "AltVal", AvTextRole.Title, "0", pal.Ink, TextAlignmentOptions.Center);
-        AvText.Fit(altVal, false);
-        AvLay.Place(altVal.rectTransform, cw - tapeW + 2f, innerY + innerH * 0.5f - 18f, tapeW - 4f, 36f);
-
-        // Bottom HDG / AGL strip
-        float botY = ch - botBarH + 4f;
-        TMP_Text hdgTag = AircraftCockpitUiKit.MakeLabel(ct, "HdgTag", AvTextRole.Micro, "HDG", pal.Accent);
-        AvLay.Place(hdgTag.rectTransform, 10f, botY, 54f, botBarH - 8f);
-        TMP_Text hdgVal = AircraftCockpitUiKit.MakeLabel(ct, "HdgVal", AvTextRole.Display, "000", pal.Ink);
-        AvText.Fit(hdgVal, false);
-        AvLay.Place(hdgVal.rectTransform, 64f, botY, 110f, botBarH - 8f);
-
-        TMP_Text aglTag = AircraftCockpitUiKit.MakeLabel(ct, "AglTag", AvTextRole.Micro, "AGL", pal.Accent, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(aglTag.rectTransform, cw - 208f, botY, 72f, botBarH - 8f);
-        TMP_Text aglVal = AircraftCockpitUiKit.MakeLabel(ct, "AglVal", AvTextRole.Display, "0", pal.Ink, TextAlignmentOptions.MidlineRight);
-        AvText.Fit(aglVal, false);
-        AvLay.Place(aglVal.rectTransform, cw - 132f, botY, 122f, botBarH - 8f);
-
-        EmiGlitchOverlay glitch = EmiGlitchOverlay.Create(rt, "Glitch", in pal);
-        AlertPulseDriver alert = new AlertPulseDriver(shell.Ground, null, in pal);
-
-        return new PfdView
-        {
-            Canvas = canvas,
-            Group = group,
-            Shell = shell,
-            Horizon = horizon,
-            SpeedTape = spdTape,
-            AltTape = altTape,
-            SpeedVal = spdVal,
-            AltVal = altVal,
-            HdgVal = hdgVal,
-            AglVal = aglVal,
-            VsVal = vsVal,
-            ThrVal = thrVal,
-            Glitch = glitch,
-            Alert = alert,
-        };
-    }
-
-    private bool pfdBootProbed;
-
-    private void EnsurePfdBootHost()
-    {
-        pfdBootProbed = true;
-        if (bootHost == null && aircraft != null) bootHost = aircraft.GetComponent<MegaplaneBootHost>();
+        glass = aircraft.GetComponent<MegaplaneGlassFeed>();
+        CockpitThemePalette palette = CockpitThemePalette.Resolve(CockpitThemePreset.GrozaHeavy);
+        lamps = new LampSurface(lampRenderer, in palette);
     }
 
     private void LateUpdate()
     {
-        if (aircraft == null || aircraft.rb == null) return;
-        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        bool inCockpit = cam != null && CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft;
-        float dt = Time.unscaledDeltaTime;
-
-        if (!pfdBootProbed) EnsurePfdBootHost();
-        BootFrameState boot = bootHost != null ? bootHost.State : default;
-        bool hasBoot = bootHost != null;
-        float alpha = hasBoot ? (boot.IsDark ? 0f : (boot.Phase == BootPhase.Operational ? 1f : boot.IrisReveal01)) : 1f;
-
-        // Propagate combat-hit EMI glitch pulse once per fault event.
-        if (hasBoot && bootHost.FaultVersion != lastFaultVersion)
-        {
-            lastFaultVersion = bootHost.FaultVersion;
-            uint seed = bootHost.NextSeed();
-            float sev = bootHost.LastFaultSeverity;
-            if (pfds != null)
-                for (int i = 0; i < pfds.Length; i++)
-                    if (pfds[i] != null && pfds[i].Glitch != null)
-                        pfds[i].Glitch.TriggerGlitch(sev, 0.35f + sev * 0.4f, seed + (uint)i);
-            if (auxDeck != null)
-                for (int i = 0; i < auxDeck.Glitches.Length; i++)
-                    if (auxDeck.Glitches[i] != null)
-                        auxDeck.Glitches[i].TriggerGlitch(sev, 0.35f + sev * 0.4f, seed + (uint)(i + 10));
-        }
-
-        Vector3 up = aircraft.transform.InverseTransformDirection(Vector3.up);
-        Vector3 velocity = aircraft.rb.linearVelocity;
-        float bankRad = Mathf.Atan2(up.x, up.y);
-        float pitchDeg = Mathf.Asin(Mathf.Clamp(up.z, -1f, 1f)) * Mathf.Rad2Deg;
-        float altM = aircraft.GlobalPosition().y;
-        int speed = Mathf.RoundToInt(aircraft.speed * 3.6f);
-        int altitude = Mathf.RoundToInt(altM);
-        int agl = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
-        int heading = Mathf.RoundToInt(aircraft.transform.eulerAngles.y) % 360;
-        int climb = Mathf.RoundToInt(velocity.y * 10f);
-        ControlInputs input = aircraft.GetInputs();
-        int throttlePct = Mathf.RoundToInt(Mathf.Clamp01(input != null ? input.throttle : 0f) * 100f);
-
-        bool limited = reactor != null && reactor.AvailablePower < .99f;
-        bool lowPower = flight != null && flight.Thrust < .5f;
-        AlertSeverity sevState = lowPower ? AlertSeverity.Danger : (limited ? AlertSeverity.Caution : AlertSeverity.Nominal);
-
-        if (shownUnits != PlayerSettings.unitSystem)
-        {
-            // Cached readouts still hold the old units.
-            shownUnits = PlayerSettings.unitSystem;
-            lastSpeed = lastAltitude = lastAgl = lastClimb = int.MinValue;
-            if (auxDeck != null) auxDeck.LastSpd = auxDeck.LastGs = auxDeck.LastAgl = auxDeck.LastClimbTenth = int.MinValue;
-        }
-        AvUnits units = shownUnits == PlayerSettings.UnitSystem.Metric ? AvUnits.Metric : AvUnits.Imperial;
-
-        if (pfds != null)
-        {
-            for (int i = 0; i < pfds.Length; i++)
-            {
-                PfdView p = pfds[i];
-                if (p == null || p.Canvas == null) continue;
-                bool show = inCockpit && alpha > 0.01f;
-                if (p.Canvas.enabled != show) p.Canvas.enabled = show;
-                if (!show) continue;
-                if (Mathf.Abs(p.Group.alpha - alpha) > 0.01f) p.Group.alpha = alpha;
-                p.Horizon.Step(bankRad, pitchDeg, dt);
-                p.SpeedTape.Step(AvUnitTable.Speed(aircraft.speed, units), dt);
-                p.AltTape.Step(AvUnitTable.Altitude(altM, units), dt);
-                p.Shell.StepAmbient(dt);
-                p.Glitch.Step(dt);
-                p.Alert.SetSeverity(sevState);
-                p.Alert.Step(dt);
-                p.Shell.SetAnnunciators(limited && !lowPower, lowPower, false);
-                p.Shell.SetHeaderStatus(lowPower ? "LOW PWR" : (limited ? "DERATED" : "BUS OK"), sevState);
-            }
-
-            if (inCockpit && alpha > 0.01f && Time.unscaledTime >= nextTextRefresh)
-            {
-                nextTextRefresh = Time.unscaledTime + 0.08f;
-                string sSpeed = speed != lastSpeed ? UnitConverter.SpeedReading(aircraft.speed) : null;
-                string sAlt = altitude != lastAltitude ? UnitConverter.AltitudeReading(altitude) : null;
-                string sHdg = heading != lastHeading ? heading.ToString("000", CultureInfo.InvariantCulture) : null;
-                string sAgl = agl != lastAgl ? UnitConverter.AltitudeReading(agl) : null;
-                string sVs = climb != lastClimb ? UnitConverter.ClimbRateReading(climb * 0.1f) : null;
-                string sThr = throttlePct != lastThrottle ? throttlePct.ToString(CultureInfo.InvariantCulture) + "%" : null;
-
-                for (int i = 0; i < pfds.Length; i++)
-                {
-                    PfdView p = pfds[i];
-                    if (p == null) continue;
-                    if (sSpeed != null) AvText.Set(p.SpeedVal, sSpeed);
-                    if (sAlt != null) AvText.Set(p.AltVal, sAlt);
-                    if (sHdg != null) AvText.Set(p.HdgVal, sHdg);
-                    if (sAgl != null) AvText.Set(p.AglVal, sAgl);
-                    if (sVs != null) AvText.Set(p.VsVal, sVs);
-                    if (sThr != null) AvText.Set(p.ThrVal, sThr);
-                }
-                lastSpeed = speed;
-                lastAltitude = altitude;
-                lastHeading = heading;
-                lastAgl = agl;
-                lastClimb = climb;
-                lastThrottle = throttlePct;
-            }
-        }
-
-        UpdateAuxPages(dt, velocity, heading, speed, climb, agl, inCockpit);
+        if (lamps == null || aircraft == null || aircraft.rb == null || !lampRenderer.enabled) return;
+        BootFrameState boot = glass != null ? glass.Boot : default;
+        bool dark = aircraft.disabled || (reactor != null && reactor.AvailablePower <= .04f);
+        lamps.SetGain(dark ? 0f : glass == null || !glass.Booting ? 1f : boot.IsDark ? 0f : boot.EmissionGain * boot.ScreenFlicker);
+        if (Time.unscaledTime < nextRefresh) return;
+        nextRefresh = Time.unscaledTime + 0.25f;
+        ShowLamps();
     }
 
     private void OnDestroy()
@@ -832,8 +572,70 @@ internal static class MegaplanePrimaryFlightFaces
 {
     private const float GlassOffset = .0005f;
 
+    // Cells of the painted atlas, in the order ExtractDisplayFrames gives the pages.
+    private static readonly string[] PageNames = { "Centre", "PilotInner", "PilotOuter", "CopilotInner", "CopilotOuter", "PilotDesk" };
+
+    /// <summary>Gives every screen on the meshes of several screens a node of its own, with a flat mesh of its size for the kit to measure.</summary>
+    internal static void AddPanes(Transform ship, Dictionary<string, Transform> nodes, Dictionary<string, Transform> panes, int layer)
+    {
+        // The systems screen is only a place in the model.
+        if (nodes.TryGetValue("SystemsScreen", out Transform socket))
+        {
+            Transform plate = new GameObject("FlightDeck_Glass_Systems") { layer = layer }.transform;
+            plate.SetParent(socket, false);
+            plate.localPosition = Vector3.back * .004f;
+            panes["SystemsScreen"] = plate;
+        }
+        if (nodes.TryGetValue("FlightDeck_Displays", out Transform desk) && ExtractDisplayFrames(desk, out MegaplaneQuadFrame[] primary, out MegaplaneQuadFrame[] pages))
+        {
+            foreach (MegaplaneQuadFrame frame in primary) Pane(desk, frame, ship.InverseTransformPoint(desk.TransformPoint(frame.Center)).x < 0f ? "PilotFlight" : "CopilotFlight");
+            for (int i = 0; i < pages.Length; i++) if (pages[i].Width > 0.02f) Pane(desk, pages[i], PageNames[i]);
+        }
+        // Three separate faces: one at each end of the panel and the second pilot's desk.
+        if (!nodes.TryGetValue("FlightDeck_OutboardScreens", out Transform outboard) || !outboard.TryGetComponent(out MeshFilter filter)) return;
+        Mesh mesh = filter.sharedMesh;
+        if (mesh == null || !mesh.isReadable) return;
+        Vector3[] points = mesh.vertices, normals = mesh.normals;
+        Vector2[] uvs = mesh.uv;
+        int[] faces = mesh.triangles;
+        var port = new List<int>(6);
+        var starboard = new List<int>(6);
+        var copilot = new List<int>(6);
+        for (int i = 0; i + 2 < faces.Length; i += 3)
+        {
+            float x = ship.InverseTransformPoint(outboard.TransformPoint((points[faces[i]] + points[faces[i + 1]] + points[faces[i + 2]]) / 3f)).x;
+            List<int> into = x < 0f ? port : x > 1.7f ? starboard : copilot;
+            into.Add(faces[i]); into.Add(faces[i + 1]); into.Add(faces[i + 2]);
+        }
+        Part(port, "OutboardPort");
+        Part(starboard, "OutboardStarboard");
+        Part(copilot, "CopilotDesk");
+
+        void Part(List<int> of, string name)
+        {
+            if (of.Count >= 3 && MegaplaneQuadFrame.TryFromMeshVertices(points, normals, uvs, of.ToArray(), 0, of.Count, out MegaplaneQuadFrame frame)) Pane(outboard, frame, name);
+        }
+
+        void Pane(Transform under, MegaplaneQuadFrame frame, string name)
+        {
+            float w = frame.Width * .5f, h = frame.Height * .5f;
+            var quad = new Mesh
+            {
+                name = "FlightDeck_Glass_" + name,
+                vertices = new[] { new Vector3(-w, -h), new Vector3(-w, h), new Vector3(w, h), new Vector3(w, -h) },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 },
+            };
+            var go = new GameObject(quad.name, typeof(MeshFilter)) { layer = layer };
+            go.GetComponent<MeshFilter>().sharedMesh = quad;
+            go.transform.SetParent(under, false);
+            go.transform.localPosition = frame.Center;
+            go.transform.localRotation = Quaternion.LookRotation(-frame.Normal, frame.Up);
+            panes[quad.name] = go.transform;
+        }
+    }
+
     /// <summary>Extracts exact physical quad bases for both cell-0 primary PFDs and the 6 auxiliary pages.</summary>
-    internal static bool ExtractDisplayFrames(
+    private static bool ExtractDisplayFrames(
         Transform source,
         out MegaplaneQuadFrame[] primaryFrames,
         out MegaplaneQuadFrame[] pageFrames)
@@ -973,484 +775,6 @@ internal static class MegaplanePrimaryFlightFaces
         renderer.receiveShadows = false;
         renderer.enabled = false;
         return renderer;
-    }
-}
-
-/// <summary>
-/// Panoramic central Systems screen hosting the twin-boom 8-pod synoptic, reactor core arc,
-/// coolant/lift/gear bars, AND the authoritative <see cref="AircraftBootSequence"/> overlay.
-/// </summary>
-internal sealed class MegaplaneSystemsDisplay : MonoBehaviour
-{
-    private const float ScreenWidth = .63f, ScreenHeight = .215f;
-    private const float CanvasW = 1024f, CanvasH = 350f;
-    [SerializeField] private Aircraft carrier;
-    [SerializeField] private AeroPart[] pods;
-    private MeshRenderer face;
-    private Canvas canvas;
-    private CanvasGroup liveGroup;
-    private CockpitShellView shell;
-    private AnimatedSynopticGraphic synoptic;
-    private AnimatedBarGauge[] podBars;
-    private AnimatedArcGauge reactorArc;
-    private TMP_Text reactorVal;
-    private AnimatedBarGauge coolLBar, coolRBar, liftBar, gearBar;
-    private EmiGlitchOverlay glitch;
-    private AlertPulseDriver alert;
-    private MegaplaneGear gear;
-    private MegaplaneFlight flight;
-    private MegaplaneReactor reactor;
-    private MegaplaneBootHost bootHost;
-    private CockpitThemePalette palette;
-    private int lastFaultVersion = -1;
-    private float nextSample;
-
-    internal static Renderer Install(Aircraft aircraft, Transform locator, Dictionary<string, Transform> nodes, int layer)
-    {
-        var go = new GameObject("GrozaSystemsDisplay") { layer = layer };
-        go.transform.SetParent(locator, false);
-        go.transform.localPosition = Vector3.back * .004f;
-        var renderer = go.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = MegaplaneArt.SystemsDisplay();
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.enabled = false;
-
-        var display = go.AddComponent<MegaplaneSystemsDisplay>();
-        display.carrier = aircraft;
-        display.pods = new AeroPart[8];
-        for (int i = 0; i < 8; i++)
-            if (nodes.TryGetValue("Pod_" + (i < 4 ? "L" : "R") + (i % 4 + 1), out Transform pod))
-                display.pods[i] = pod.GetComponentInParent<AeroPart>(true);
-        return renderer;
-    }
-
-    private void Awake() => face = GetComponent<MeshRenderer>();
-
-    private void Start()
-    {
-        if (carrier == null || GameManager.IsHeadless || Application.isBatchMode) return;
-        gear = carrier.GetComponent<MegaplaneGear>();
-        flight = carrier.GetComponent<MegaplaneFlight>();
-        reactor = carrier.GetComponent<MegaplaneReactor>();
-        palette = CockpitThemePalette.Resolve(CockpitThemePreset.GrozaHeavy);
-        BuildCanvas();
-    }
-
-    private void BuildCanvas()
-    {
-        var go = new GameObject("GrozaSystemsCanvas", typeof(RectTransform), typeof(Canvas)) { layer = gameObject.layer };
-        var rt = (RectTransform)go.transform;
-        rt.SetParent(transform, false);
-        rt.localPosition = Vector3.back * 0.001f;
-        rt.localRotation = Quaternion.identity;
-        rt.sizeDelta = new Vector2(CanvasW, CanvasH);
-        rt.localScale = new Vector3(ScreenWidth / CanvasW, ScreenHeight / CanvasH, 1f);
-
-        canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.sortingOrder = 3;
-        canvas.enabled = false;
-
-        var liveGo = new GameObject("LiveUi", typeof(RectTransform), typeof(CanvasGroup));
-        var liveRt = (RectTransform)liveGo.transform;
-        liveRt.SetParent(rt, false);
-        AvLay.Fill(liveRt);
-        liveGroup = liveGo.GetComponent<CanvasGroup>();
-        liveGroup.interactable = false;
-        liveGroup.blocksRaycasts = false;
-
-        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.GrozaHeavy);
-        shell = AircraftCockpitUiKit.BuildScreenShell(
-            liveRt,
-            "SystemsShell",
-            CanvasW,
-            CanvasH,
-            in spec,
-            "PROPULSION / REACTOR / CARRIER BAY",
-            "KY-44",
-            new[] { "PODS", "CORE", "LIFT", "GEAR", "BAY", "GUN" },
-            0.28f);
-
-        RectTransform ct = shell.Content;
-        float cw = shell.Layout.Content.W;
-        float ch = shell.Layout.Content.H;
-
-        // Left: Twin-boom 8-pod carrier synoptic
-        float synW = cw * 0.50f;
-        synoptic = AnimatedSynopticGraphic.Create(ct, "GrozaSynoptic");
-        AvLay.Place(synoptic.rectTransform, 6f, 6f, synW, ch - 12f);
-        PopulateGrozaSynoptic(synoptic, palette);
-
-        // Center-Right: 8 Thrust/Health ribbons (inner 1/2 larger than outer 3/4)
-        podBars = new AnimatedBarGauge[8];
-        float ribbonAreaX = synW + 16f;
-        float ribbonW = (cw - ribbonAreaX - 18f) * 0.48f;
-        for (int i = 0; i < 8; i++)
-        {
-            bool right = i >= 4;
-            int idx = i % 4;
-            float x = right ? ribbonAreaX + ribbonW + 12f : ribbonAreaX;
-            float y = 14f + idx * 54f;
-            string label = (right ? "R" : "L") + (idx + 1) + (idx < 2 ? " MAIN" : " AUX");
-            TMP_Text lbl = AircraftCockpitUiKit.MakeLabel(ct, "PodLbl_" + i, AvTextRole.Micro, label, palette.Dim);
-            AvLay.Place(lbl.rectTransform, x, y, ribbonW, 16f);
-            AnimatedBarGauge bar = AnimatedBarGauge.Create(ct, "PodBar_" + i, in palette, thrustRibbon: true);
-            bar.DangerStart01 = 0.96f;
-            bar.WarningStart01 = 0.84f;
-            AvLay.Place(bar.rectTransform, x, y + 18f, ribbonW, idx < 2 ? 18f : 12f);
-            podBars[i] = bar;
-        }
-
-        // Right Telemetry Rail: Reactor Core Arc + Coolant / Lift / Gear bars
-        RectTransform rail = shell.Rail;
-        float rw = shell.Layout.Rail.W;
-        float arcSize = Mathf.Min(rw - 24f, 118f);
-        reactorArc = AnimatedArcGauge.Create(rail, "ReactorArc", in palette);
-        AvLay.Place(reactorArc.rectTransform, (rw - arcSize) * 0.5f, 10f, arcSize, arcSize);
-        reactorVal = AircraftCockpitUiKit.MakeLabel(rail, "ReactorVal", AvTextRole.Title, "100%", palette.Ink, TextAlignmentOptions.Center);
-        AvText.Fit(reactorVal, false);
-        AvLay.Place(reactorVal.rectTransform, 0f, 10f + arcSize * 0.36f, rw, 28f);
-        TMP_Text coreLbl = AircraftCockpitUiKit.MakeLabel(rail, "CoreLbl", AvTextRole.Micro, "CORE THERMAL", palette.Dim, TextAlignmentOptions.Center);
-        AvLay.Place(coreLbl.rectTransform, 0f, 10f + arcSize - 6f, rw, 16f);
-
-        float by = 132f;
-        coolLBar = BuildRailBar(rail, "COOLANT L", 10f, by, rw - 20f, in palette);
-        coolRBar = BuildRailBar(rail, "COOLANT R", 10f, by + 34f, rw - 20f, in palette);
-        liftBar = BuildRailBar(rail, "LIFT BANKS", 10f, by + 68f, rw - 20f, in palette);
-        gearBar = BuildRailBar(rail, "GEAR CYCLE", 10f, by + 102f, rw - 20f, in palette);
-
-        glitch = EmiGlitchOverlay.Create(liveRt, "Glitch", in palette);
-        alert = new AlertPulseDriver(shell.Ground, null, in palette);
-
-        // Attach the single authoritative Mercator-grade KY-44 boot sequence overlay!
-        AircraftBootSequence boot = AircraftBootSequence.AttachToCanvas(rt, AircraftId.Groza);
-        if (boot != null)
-        {
-            boot.BindVeil(null, liveGroup);
-            boot.BindEmissiveRenderers(new Renderer[] { face }, null, null);
-        }
-        bootHost = MegaplaneBootHost.GetOrAttach(carrier, GetComponentInParent<AeroPart>(true));
-        if (bootHost != null && boot != null) bootHost.BindSequence(boot, pods);
-    }
-
-    private static AnimatedBarGauge BuildRailBar(RectTransform parent, string label, float x, float y, float w, in CockpitThemePalette pal)
-    {
-        TMP_Text t = AircraftCockpitUiKit.MakeLabel(parent, label + "_Lbl", AvTextRole.Micro, label, pal.Dim);
-        AvLay.Place(t.rectTransform, x, y, w, 14f);
-        AnimatedBarGauge b = AnimatedBarGauge.Create(parent, label + "_Bar", in pal, thrustRibbon: false);
-        b.Segments = 10;
-        AvLay.Place(b.rectTransform, x, y + 16f, w, 11f);
-        return b;
-    }
-
-    private static void PopulateGrozaSynoptic(AnimatedSynopticGraphic syn, in CockpitThemePalette pal)
-    {
-        Color line = pal.Accent.WithAlpha(0.82f);
-        Color dim = pal.Hairline;
-        // Center fuselage
-        syn.SetLine(0, new Vector2(0.50f, 0.90f), new Vector2(0.45f, 0.72f), 2f, line);
-        syn.SetLine(1, new Vector2(0.50f, 0.90f), new Vector2(0.55f, 0.72f), 2f, line);
-        syn.SetLine(2, new Vector2(0.45f, 0.72f), new Vector2(0.45f, 0.24f), 2f, line);
-        syn.SetLine(3, new Vector2(0.55f, 0.72f), new Vector2(0.55f, 0.24f), 2f, line);
-        syn.SetLine(4, new Vector2(0.45f, 0.24f), new Vector2(0.55f, 0.24f), 2f, line);
-        // Swept main wing
-        syn.SetLine(5, new Vector2(0.45f, 0.62f), new Vector2(0.05f, 0.36f), 2f, line);
-        syn.SetLine(6, new Vector2(0.05f, 0.36f), new Vector2(0.07f, 0.26f), 2f, line);
-        syn.SetLine(7, new Vector2(0.07f, 0.26f), new Vector2(0.45f, 0.42f), 2f, line);
-        syn.SetLine(8, new Vector2(0.55f, 0.62f), new Vector2(0.95f, 0.36f), 2f, line);
-        syn.SetLine(9, new Vector2(0.95f, 0.36f), new Vector2(0.93f, 0.26f), 2f, line);
-        syn.SetLine(10, new Vector2(0.93f, 0.26f), new Vector2(0.55f, 0.42f), 2f, line);
-        // Twin booms + bridge tailplane
-        syn.SetLine(11, new Vector2(0.32f, 0.56f), new Vector2(0.32f, 0.12f), 2f, line);
-        syn.SetLine(12, new Vector2(0.68f, 0.56f), new Vector2(0.68f, 0.12f), 2f, line);
-        syn.SetLine(13, new Vector2(0.28f, 0.14f), new Vector2(0.72f, 0.14f), 2.4f, line);
-        // Structural centerline & reactor box
-        syn.SetLine(14, new Vector2(0.50f, 0.88f), new Vector2(0.50f, 0.16f), 1f, dim);
-        // Pulsing reactor core halo + coolant flow chevrons
-        syn.SetGlowHalo(0, new Vector2(0.50f, 0.49f), 28f, 2.2f, 0.72f, pal.Accent);
-        syn.SetFlowChevron(0, new Vector2(0.46f, 0.54f), new Vector2(0.34f, 0.42f), 0.75f, pal.Info, 2, 6f);
-        syn.SetFlowChevron(1, new Vector2(0.54f, 0.54f), new Vector2(0.66f, 0.42f), 0.75f, pal.Info, 2, 6f);
-    }
-
-    private bool plantBootProbed;
-
-    private void EnsurePlantBootHost()
-    {
-        plantBootProbed = true;
-        if (bootHost == null && carrier != null) bootHost = carrier.GetComponent<MegaplaneBootHost>();
-    }
-
-    private void LateUpdate()
-    {
-        if (canvas == null || carrier == null) return;
-        bool visible = face != null && face.enabled;
-        if (canvas.enabled != visible) canvas.enabled = visible;
-        if (!visible) return;
-
-        float dt = Time.unscaledDeltaTime;
-        if (!plantBootProbed) EnsurePlantBootHost();
-        if (bootHost != null && bootHost.FaultVersion != lastFaultVersion)
-        {
-            lastFaultVersion = bootHost.FaultVersion;
-            if (glitch != null)
-                glitch.TriggerGlitch(bootHost.LastFaultSeverity, 0.4f + bootHost.LastFaultSeverity * 0.4f, bootHost.NextSeed());
-        }
-
-        shell.StepAmbient(dt);
-        synoptic.Step(dt);
-        glitch.Step(dt);
-
-        ControlInputs input = carrier.GetInputs();
-        float throttle = input != null ? Mathf.Clamp01(input.throttle) : 0f;
-        float reactorPower = reactor != null ? reactor.AvailablePower : 1f;
-        float reactorHeat = reactor != null ? reactor.Heat : 0f;
-        bool damaged = false;
-        for (int i = 0; i < 8 && pods != null && i < pods.Length; i++)
-        {
-            float hp = MegaplaneFlight.PodHealth(pods[i]);
-            if (hp < 0.99f) damaged = true;
-            podBars[i].Step(hp * throttle * reactorPower, dt);
-        }
-
-        float coreLoad = reactor != null && reactor.State >= MegaplaneReactor.Flash ? 1f : Mathf.Max(reactorHeat, 1f - reactorPower);
-        reactorArc.Step(coreLoad, dt);
-        coolLBar.Step(reactorPower, dt);
-        coolRBar.Step(reactorPower, dt);
-        if (flight != null) liftBar.Step(flight.Lift, dt);
-        if (gear != null) gearBar.Step(gear.Leg, dt);
-
-        bool danger = reactor != null && reactor.State >= 7;
-        AlertSeverity sev = danger ? AlertSeverity.Danger : (damaged || reactorPower < 0.99f ? AlertSeverity.Caution : AlertSeverity.Nominal);
-        alert.SetSeverity(sev);
-        alert.Step(dt);
-
-        if (Time.unscaledTime < nextSample) return;
-        nextSample = Time.unscaledTime + 0.14f;
-        AvText.Set(reactorVal, Mathf.RoundToInt(reactorPower * 100f).ToString(CultureInfo.InvariantCulture) + "%");
-        shell.SetHeaderStatus(danger ? "CORE CRIT" : (reactorPower < 0.99f ? "DERATED" : "BUS OK"), sev);
-        shell.SetAnnunciators(sev == AlertSeverity.Caution, sev == AlertSeverity.Danger, false);
-        shell.SetSoftkey(0, "PODS", !danger);
-        shell.SetSoftkey(1, "CORE", danger || reactorPower < 0.99f);
-        shell.SetSoftkey(2, "LIFT", flight != null && flight.Lift > 0.05f);
-        shell.SetSoftkey(3, "GEAR", carrier.NetworkgearDeployed);
-    }
-
-    internal static int PlantPage(byte band) => band >= MegaplaneReactor.Flash ? 3 : band >= 7 ? 2 : band >= 2 ? 1 : 0;
-}
-
-/// <summary>
-/// Upgraded crew station screens (Nav / Comms / Engineering / Cargo) mounted flush onto
-/// FlightDeck_StationScreen_* quads with live animated widgets &amp; boot synchronization.
-/// </summary>
-internal sealed class MegaplaneCrewDisplays : MonoBehaviour
-{
-    private static readonly int BaseTransform = Shader.PropertyToID("_BaseMap_ST");
-    private static readonly int MainTransform = Shader.PropertyToID("_MainTex_ST");
-    private static readonly int Emission = ShaderIds.EmissionColor;
-    private static readonly string[] StationNames = { "Nav", "Comms", "Engineering", "Cargo" };
-
-    [SerializeField] private Aircraft carrier;
-    [SerializeField] private AeroPart bridge;
-    [SerializeField] private MeshRenderer[] faces;
-    private MegaplaneReactor plant;
-    private MegaplaneFlight flight;
-    private MegaplaneRamp ramp;
-    private MegaplaneBellyGun bellyGun;
-    private MegaplaneBootHost bootHost;
-    private MaterialPropertyBlock block;
-    private Canvas[] canvases = new Canvas[4];
-    private CanvasGroup[] groups = new CanvasGroup[4];
-    private CockpitShellView[] shells = new CockpitShellView[4];
-    private EmiGlitchOverlay[] glitches = new EmiGlitchOverlay[4];
-    private AnimatedRadarSweep navRadar;
-    private TMP_Text navMetrics, commsMetrics, engMetrics, cargoMetrics;
-    private AnimatedArcGauge engArc;
-    private AnimatedBarGauge rampBar, gunBar;
-    private AnimatedBarGauge[] commsBars = new AnimatedBarGauge[4];
-    private float nextSample;
-    private int lastFaultVersion = -1;
-
-    internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        if (GameManager.IsHeadless || Application.isBatchMode) return;
-        var screens = new MeshRenderer[StationNames.Length];
-        for (int i = 0; i < StationNames.Length; i++)
-        {
-            if (!nodes.TryGetValue("FlightDeck_StationScreen_" + StationNames[i], out Transform desk) ||
-                !desk.TryGetComponent(out screens[i])) return;
-            screens[i].shadowCastingMode = ShadowCastingMode.Off;
-            screens[i].receiveShadows = false;
-        }
-        var display = screens[0].gameObject.AddComponent<MegaplaneCrewDisplays>();
-        display.faces = screens;
-        display.bridge = screens[0].GetComponentInParent<AeroPart>(true);
-        display.carrier = aircraft;
-    }
-
-    private void Start()
-    {
-        block = new MaterialPropertyBlock();
-        if (carrier == null) return;
-        plant = carrier.GetComponent<MegaplaneReactor>();
-        flight = carrier.GetComponent<MegaplaneFlight>();
-        ramp = carrier.GetComponent<MegaplaneRamp>();
-        bellyGun = carrier.GetComponent<MegaplaneBellyGun>();
-        bootHost = carrier.GetComponent<MegaplaneBootHost>();
-
-        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.GrozaHeavy);
-        CockpitThemePalette pal = CockpitThemePalette.Resolve(in spec);
-
-        for (int i = 0; i < faces.Length; i++)
-        {
-            MeshRenderer mr = faces[i];
-            if (mr == null || !mr.TryGetComponent(out MeshFilter mf) ||
-                !MegaplaneQuadFrame.TryFromMeshBounds(mf.sharedMesh, out MegaplaneQuadFrame qf)) continue;   // the static picture stays
-            // Dim static fallback mesh underneath live animated WorldSpace canvas.
-            mr.GetPropertyBlock(block);
-            block.SetVector(BaseTransform, Vector4.zero);
-            block.SetVector(MainTransform, Vector4.zero);
-            block.SetColor(Emission, Color.black);
-            mr.SetPropertyBlock(block);
-
-            Canvas c = qf.CreateWorldCanvas(mr.transform, "GrozaStationCanvas_" + StationNames[i], 512f, 320f, mr.gameObject.layer, 0.002f, out RectTransform rt);
-            var cg = c.gameObject.AddComponent<CanvasGroup>();
-            cg.interactable = false;
-            cg.blocksRaycasts = false;
-            CockpitShellView shell = AircraftCockpitUiKit.BuildScreenShell(rt, "Shell", 512f, 320f, in spec, StationNames[i].ToUpperInvariant() + " STATION", "KY-44", null, 0f);
-            canvases[i] = c;
-            groups[i] = cg;
-            shells[i] = shell;
-            RectTransform ct = shell.Content;
-            float cw = shell.Layout.Content.W;
-            float ch = shell.Layout.Content.H;
-
-            switch (i)
-            {
-                case 0: // Nav
-                    navRadar = AnimatedRadarSweep.Create(ct, "NavRadar", in pal, 0.35f);
-                    float rs = Mathf.Min(ch - 16f, cw * 0.48f);
-                    AvLay.Place(navRadar.rectTransform, 14f, (ch - rs) * 0.5f, rs, rs);
-                    navMetrics = AircraftCockpitUiKit.MakeLabel(ct, "NavMetrics", AvTextRole.DataStrong, "HDG ---\nGS ---\nAGL ---", pal.Ink, TextAlignmentOptions.MidlineLeft, true);
-                    AvLay.Place(navMetrics.rectTransform, rs + 36f, 20f, cw - rs - 50f, ch - 40f);
-                    break;
-                case 1: // Comms
-                    for (int b = 0; b < 4; b++)
-                    {
-                        commsBars[b] = AnimatedBarGauge.Create(ct, "SigBar_" + b, in pal, thrustRibbon: true, vertical: true);
-                        AvLay.Place(commsBars[b].rectTransform, 24f + b * 36f, 26f, 22f, ch - 52f);
-                    }
-                    commsMetrics = AircraftCockpitUiKit.MakeLabel(ct, "CommsMetrics", AvTextRole.DataStrong, "TACNET LINK OK\nCARRIER MESH", pal.Ink, TextAlignmentOptions.MidlineLeft, true);
-                    AvLay.Place(commsMetrics.rectTransform, 190f, 24f, cw - 206f, ch - 48f);
-                    break;
-                case 2: // Engineering
-                    engArc = AnimatedArcGauge.Create(ct, "EngArc", in pal);
-                    float asz = Mathf.Min(ch - 20f, cw * 0.42f);
-                    AvLay.Place(engArc.rectTransform, 18f, (ch - asz) * 0.5f, asz, asz);
-                    engMetrics = AircraftCockpitUiKit.MakeLabel(ct, "EngMetrics", AvTextRole.DataStrong, "REACTOR 100%\nTHRUST 100%", pal.Ink, TextAlignmentOptions.MidlineLeft, true);
-                    AvLay.Place(engMetrics.rectTransform, asz + 40f, 24f, cw - asz - 56f, ch - 48f);
-                    break;
-                case 3: // Cargo
-                    TMP_Text rLbl = AircraftCockpitUiKit.MakeLabel(ct, "RampLbl", AvTextRole.Micro, "CARGO RAMP TRAVEL", pal.Dim);
-                    AvLay.Place(rLbl.rectTransform, 16f, 16f, cw - 32f, 18f);
-                    rampBar = AnimatedBarGauge.Create(ct, "RampBar", in pal, thrustRibbon: true);
-                    AvLay.Place(rampBar.rectTransform, 16f, 38f, cw - 32f, 22f);
-                    TMP_Text gLbl = AircraftCockpitUiKit.MakeLabel(ct, "GunLbl", AvTextRole.Micro, "BELLY WEAPON CHARGE", pal.Dim);
-                    AvLay.Place(gLbl.rectTransform, 16f, 76f, cw - 32f, 18f);
-                    gunBar = AnimatedBarGauge.Create(ct, "GunBar", in pal, thrustRibbon: true);
-                    AvLay.Place(gunBar.rectTransform, 16f, 98f, cw - 32f, 22f);
-                    cargoMetrics = AircraftCockpitUiKit.MakeLabel(ct, "CargoMetrics", AvTextRole.DataStrong, "BAY READY", pal.Ink, TextAlignmentOptions.MidlineLeft, true);
-                    AvLay.Place(cargoMetrics.rectTransform, 16f, 136f, cw - 32f, ch - 148f);
-                    break;
-            }
-            glitches[i] = EmiGlitchOverlay.Create(rt, "Glitch", in pal);
-        }
-    }
-
-    private bool crewBootProbed;
-
-    private void EnsureCrewBootHost()
-    {
-        crewBootProbed = true;
-        if (bootHost == null && carrier != null) bootHost = carrier.GetComponent<MegaplaneBootHost>();
-    }
-
-    private void LateUpdate()
-    {
-        if (carrier == null) return;
-        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        bool inCockpit = cam != null && CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == carrier;
-        float dt = Time.unscaledDeltaTime;
-
-        if (!crewBootProbed) EnsureCrewBootHost();
-        bool hasBoot = bootHost != null;
-        BootFrameState boot = hasBoot ? bootHost.State : default;
-        float alpha = hasBoot ? (boot.IsDark ? 0f : (boot.Phase == BootPhase.Operational ? 1f : boot.IrisReveal01)) : 1f;
-
-        if (hasBoot && bootHost.FaultVersion != lastFaultVersion)
-        {
-            lastFaultVersion = bootHost.FaultVersion;
-            for (int i = 0; i < glitches.Length; i++)
-                if (glitches[i] != null)
-                    glitches[i].TriggerGlitch(bootHost.LastFaultSeverity, 0.4f, bootHost.NextSeed() + (uint)i);
-        }
-
-        for (int i = 0; i < canvases.Length; i++)
-        {
-            Canvas c = canvases[i];
-            if (c == null) continue;
-            bool show = inCockpit && alpha > 0.01f;
-            if (c.enabled != show) c.enabled = show;
-            if (!show) continue;
-            if (Mathf.Abs(groups[i].alpha - alpha) > 0.01f) groups[i].alpha = alpha;
-            shells[i].StepAmbient(dt);
-            glitches[i].Step(dt);
-        }
-
-        if (!inCockpit || alpha <= 0.01f) return;
-        if (navRadar != null) navRadar.Step(dt);
-        if (engArc != null) engArc.Step(plant != null ? plant.Heat : 0f, dt);
-        if (rampBar != null) rampBar.Step(ramp != null ? ramp.Open : 0f, dt);
-        if (gunBar != null) gunBar.Step(bellyGun != null && bellyGun.enabled ? bellyGun.Charge : 0f, dt);
-        float now = Time.time;
-        for (int i = 0; i < commsBars.Length; i++)
-            if (commsBars[i] != null)
-                commsBars[i].Step(0.45f + 0.4f * (0.5f + 0.5f * Mathf.Sin(now * (1.8f + i * 0.7f) + i * 1.1f)), dt);
-
-        if (Time.unscaledTime < nextSample) return;
-        nextSample = Time.unscaledTime + 0.28f;
-
-        float powerGain = plant != null ? plant.AvailablePower : 1f;
-        bool online = !carrier.disabled && (bridge == null || !bridge.IsDetached()) && powerGain > 0.1f;
-
-        MegaplanePrimaryFlightDisplay.UpdateRadarBlips(navRadar, carrier, 12000f);
-        if (navMetrics != null)
-        {
-            int hdg = Mathf.RoundToInt(carrier.transform.eulerAngles.y) % 360;
-            AvText.Set(navMetrics, "HDG " + hdg.ToString("000", CultureInfo.InvariantCulture) +
-                "\nGS  " + UnitConverter.SpeedReading(carrier.speed) +
-                "\nAGL " + UnitConverter.AltitudeReading(Mathf.Max(0, Mathf.RoundToInt(carrier.radarAlt))));
-        }
-        if (commsMetrics != null)
-        {
-            AvText.Set(commsMetrics, online ? "TACNET LOCK\nCARRIER MESH OK\nIFF ACTIVE" : "LINK DEGRADED\nBUS LOW");
-        }
-        if (engMetrics != null)
-        {
-            int pPct = Mathf.RoundToInt(powerGain * 100f);
-            int tPct = flight != null ? Mathf.RoundToInt(flight.Thrust * 100f) : 100;
-            AvText.Set(engMetrics, "REACTOR " + pPct.ToString(CultureInfo.InvariantCulture) +
-                "%\nTHRUST  " + tPct.ToString(CultureInfo.InvariantCulture) +
-                "%\nLIFT    " + (flight != null ? Mathf.RoundToInt(flight.Lift * 100f).ToString(CultureInfo.InvariantCulture) : "0") + "%");
-        }
-        if (cargoMetrics != null)
-        {
-            string bayText = MegaplaneBayControls.TryBay(carrier, out MegaplaneBay bay, out MegaplaneBayOperations ops)
-                ? "FWD " + MegaplaneBayControls.Label(ops.Phase(bay, 0)) + "\nAFT " + MegaplaneBayControls.Label(ops.Phase(bay, 1))
-                : "NO BAY FITTED";
-            string gunText = bellyGun != null && bellyGun.enabled ? "\n" + bellyGun.Label + ": " + bellyGun.Status : "";
-            AvText.Set(cargoMetrics, bayText + gunText);
-        }
     }
 }
 

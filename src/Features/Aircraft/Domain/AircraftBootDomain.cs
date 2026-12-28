@@ -30,6 +30,8 @@ internal enum BootPhase : byte
     Operational = 5,
     Shutdown = 6,
     Faulted = 7,
+    /// <summary>The mark of the pilot's side, between the power and the outline.</summary>
+    FactionMark = 8,
 }
 
 /// <summary>
@@ -184,11 +186,21 @@ internal readonly struct BootPostEntry
 }
 
 /// <summary>
-/// Aircraft-specific boot choreography, identity copy, LED count, and 6-row POST table.
+/// Identity copy, LED count, and 6-row POST table of an aircraft. The choreography has the same times in every cockpit.
 /// </summary>
 internal sealed class BootProfile
 {
     public const int PostCount = 6;
+
+    // One boot for all aircraft (the display standard): the phases never differ, only what they show.
+    public const float PowerSeconds = 0.40f, MarkSeconds = 0.95f, OutlineSeconds = 1.10f, SelfTestSeconds = 1.55f, RevealSeconds = 0.45f;
+    public const float ShutdownSeconds = 0.45f;
+    /// <summary>How much later each further screen of a cockpit starts.</summary>
+    public const float StaggerSeconds = 0.09f;
+
+    /// <summary>For cockpits that bring their own self-test lines.</summary>
+    public static readonly BootProfile Standard = new BootProfile(AircraftId.Kr37, "", "", "", "", "READY", 0f, 0f, 0f, 0f, 0f, 8, null);
+
 
     public readonly AircraftId Id;
     public readonly string Designation;
@@ -197,6 +209,7 @@ internal sealed class BootProfile
     public readonly string OsTag;
     public readonly string ReadyBanner;
     public readonly float PowerSurgeDuration;
+    public readonly float MarkDuration;
     public readonly float SilhouetteScanDuration;
     public readonly float SubsystemPostDuration;
     public readonly float IrisRevealDuration;
@@ -205,7 +218,7 @@ internal sealed class BootProfile
     public readonly BootPostEntry[] PostItems;
 
     public float TotalBootDuration =>
-        PowerSurgeDuration + SilhouetteScanDuration + SubsystemPostDuration + IrisRevealDuration;
+        PowerSurgeDuration + MarkDuration + SilhouetteScanDuration + SubsystemPostDuration + IrisRevealDuration;
 
     public BootProfile(
         AircraftId id,
@@ -228,11 +241,13 @@ internal sealed class BootProfile
         BusHeader = busHeader ?? string.Empty;
         OsTag = osTag ?? string.Empty;
         ReadyBanner = readyBanner ?? string.Empty;
-        PowerSurgeDuration = powerSurgeDuration > 0.05f ? powerSurgeDuration : 0.25f;
-        SilhouetteScanDuration = silhouetteScanDuration > 0.05f ? silhouetteScanDuration : 0.60f;
-        SubsystemPostDuration = subsystemPostDuration > 0.05f ? subsystemPostDuration : 0.85f;
-        IrisRevealDuration = irisRevealDuration > 0.05f ? irisRevealDuration : 0.45f;
-        ShutdownDuration = shutdownDuration > 0.05f ? shutdownDuration : 0.60f;
+        _ = powerSurgeDuration; _ = silhouetteScanDuration; _ = subsystemPostDuration; _ = irisRevealDuration; _ = shutdownDuration;
+        PowerSurgeDuration = PowerSeconds;
+        MarkDuration = MarkSeconds;
+        SilhouetteScanDuration = OutlineSeconds;
+        SubsystemPostDuration = SelfTestSeconds;
+        IrisRevealDuration = RevealSeconds;
+        ShutdownDuration = ShutdownSeconds;
         LedCount = ledCount < 8 ? 8 : (ledCount > 12 ? 12 : ledCount);
         PostItems = postItems != null && postItems.Length == PostCount
             ? postItems
@@ -245,6 +260,7 @@ internal sealed class BootProfile
         {
             case BootPhase.ColdDark: return "BUS OFF";
             case BootPhase.PowerSurge: return "PWR SURGE";
+            case BootPhase.FactionMark: return "IDENTITY";
             case BootPhase.SilhouetteScan: return "AIRFRAME SCAN";
             case BootPhase.SubsystemPost: return "SYSTEM POST";
             case BootPhase.IrisReveal: return "OPTICS SYNC";
@@ -381,23 +397,23 @@ internal sealed class BootProfile
                 new BootPostEntry("DATALINK", "HARDTEK BASS EMIT", 0.79f, 1.00f),
             }),
 
-        // 6: Rh68 — RH-68 Sparrowhawk series hybrid-electric stealth attack tiltrotor
+        // 6: Rh68 — RH-68 Sparrowhawk compound raid helicopter: one rotor, two pusher propellers
         new BootProfile(
             AircraftId.Rh68,
             "RH-68",
             "SPARROWHAWK",
-            "XVS-4K OPTICAL // HYBRID-EV TILTROTOR",
-            "RH-68 // OSTR-CCA",
+            "COMPOUND ROTOR // RAID BUS",
+            "RH-68 // RAID",
             "OPTICS LIVE 0.4MS",
             0.26f, 0.62f, 0.88f, 0.50f, 0.60f, 10,
             new[]
             {
-                new BootPostEntry("BUS INIT", "XVS-4K / 205KWH HV", 0.00f, 0.18f),
-                new BootPostEntry("FCS/FBW", "OSTR TILT / 40° V-TAIL", 0.14f, 0.34f),
-                new BootPostEntry("PROPULSION", "2.2MW TG / 2x1.4MW SIC", 0.29f, 0.50f),
-                new BootPostEntry("SENSORS/RADAR", "NOSE AESA / 6x EODAS", 0.45f, 0.69f),
-                new BootPostEntry("SMS/WEAPONS", "4-ZONE BAY / 20MM CHIN", 0.63f, 0.84f),
-                new BootPostEntry("DATALINK", "SATCOM / CCA MESH", 0.78f, 1.00f),
+                new BootPostEntry("BUS INIT", "MAIN / STANDBY", 0.00f, 0.18f),
+                new BootPostEntry("FCS/FBW", "SWASHPLATE / V-TAIL", 0.14f, 0.34f),
+                new BootPostEntry("PROPULSION", "2 TURBINES / 2 PUSHERS", 0.29f, 0.50f),
+                new BootPostEntry("SENSORS/RADAR", "TERRAIN / LASER JAMMER", 0.45f, 0.69f),
+                new BootPostEntry("SMS/WEAPONS", "12 CELLS / 30MM CHIN", 0.63f, 0.84f),
+                new BootPostEntry("DATALINK", "DRONE LINK", 0.78f, 1.00f),
             }),
 
         // 7: Hx42 — HX-42 Lingfeng 6th-gen supermaneuverable COFFIN FSW air-dominance fighter
@@ -638,6 +654,18 @@ internal sealed class BootTimeline
     private bool lastPowered;
     private bool hasTicked;
 
+    /// <summary>Seconds since the power came on; stands still once the pages are in.</summary>
+    public float Seconds => totalTime;
+    /// <summary>How far the picture has collapsed after the power went, 0 to 1.</summary>
+    public float ShutdownProgress => Phase == BootPhase.Shutdown ? BootMath.Clamp01(phaseTime / Profile.ShutdownDuration) : Phase == BootPhase.ColdDark ? 1f : 0f;
+
+    public BootTimeline(BootProfile profile, uint seed = 0xB5C41E78u)
+    {
+        Profile = profile;
+        this.seed = seed == 0u ? 0xB5C41E78u : seed;
+        ResetCold();
+    }
+
     public BootTimeline(AircraftId id, uint seed = 0xB5C41E78u)
     {
         Profile = BootProfile.For(id);
@@ -832,7 +860,7 @@ internal sealed class BootTimeline
         }
 
         if (telemetry.ReducedMotion && telemetry.Powered &&
-            (Phase == BootPhase.PowerSurge || Phase == BootPhase.SilhouetteScan ||
+            (Phase == BootPhase.PowerSurge || Phase == BootPhase.FactionMark || Phase == BootPhase.SilhouetteScan ||
              Phase == BootPhase.SubsystemPost || Phase == BootPhase.IrisReveal))
         {
             // Keep brief clean progress jump when reduced motion is enabled.
@@ -857,6 +885,16 @@ internal sealed class BootTimeline
                 if (phaseTime >= Profile.PowerSurgeDuration)
                 {
                     phaseTime -= Profile.PowerSurgeDuration;
+                    Phase = BootPhase.FactionMark;
+                }
+                Current = Evaluate(Profile, Phase, phaseTime, totalTime, reqFault, seed, telemetry.ReducedMotion);
+                break;
+
+            case BootPhase.FactionMark:
+                totalTime = Profile.PowerSurgeDuration + phaseTime;
+                if (phaseTime >= Profile.MarkDuration)
+                {
+                    phaseTime -= Profile.MarkDuration;
                     Phase = BootPhase.SilhouetteScan;
                     cue = BootSoundCue.ScanSweep;
                 }
@@ -864,7 +902,7 @@ internal sealed class BootTimeline
                 break;
 
             case BootPhase.SilhouetteScan:
-                totalTime = Profile.PowerSurgeDuration + phaseTime;
+                totalTime = Profile.PowerSurgeDuration + Profile.MarkDuration + phaseTime;
                 if (phaseTime >= Profile.SilhouetteScanDuration)
                 {
                     phaseTime -= Profile.SilhouetteScanDuration;
@@ -876,7 +914,7 @@ internal sealed class BootTimeline
 
             case BootPhase.SubsystemPost:
             {
-                totalTime = Profile.PowerSurgeDuration + Profile.SilhouetteScanDuration + phaseTime;
+                totalTime = Profile.PowerSurgeDuration + Profile.MarkDuration + Profile.SilhouetteScanDuration + phaseTime;
                 float pNorm = BootMath.Clamp01(phaseTime / Profile.SubsystemPostDuration);
                 BootFrameState postState = Evaluate(Profile, BootPhase.SubsystemPost, phaseTime, totalTime, reqFault, seed, telemetry.ReducedMotion);
                 for (int i = 0; i < BootProfile.PostCount; i++)
@@ -899,7 +937,7 @@ internal sealed class BootTimeline
             }
 
             case BootPhase.IrisReveal:
-                totalTime = Profile.PowerSurgeDuration + Profile.SilhouetteScanDuration + Profile.SubsystemPostDuration + phaseTime;
+                totalTime = Profile.PowerSurgeDuration + Profile.MarkDuration + Profile.SilhouetteScanDuration + Profile.SubsystemPostDuration + phaseTime;
                 if (phaseTime >= Profile.IrisRevealDuration)
                 {
                     phaseTime = 0f;
@@ -941,6 +979,8 @@ internal sealed class BootTimeline
         float p0 = Profile.PowerSurgeDuration;
         if (t < p0) { phase = BootPhase.PowerSurge; localTime = t; return; }
         t -= p0;
+        if (t < Profile.MarkDuration) { phase = BootPhase.FactionMark; localTime = t; return; }
+        t -= Profile.MarkDuration;
         float p1 = Profile.SilhouetteScanDuration;
         if (t < p1) { phase = BootPhase.SilhouetteScan; localTime = t; return; }
         t -= p1;
@@ -1019,12 +1059,24 @@ internal sealed class BootTimeline
                 return state;
             }
 
+            case BootPhase.FactionMark:
+            {
+                float u = BootMath.Clamp01(phaseTime / profile.MarkDuration);
+                state.PhaseProgress = u;
+                state.NormalizedProgress = BootMath.Clamp01((profile.PowerSurgeDuration + phaseTime) / totalDur);
+                state.DisplayAlpha = 1f;
+                state.ProgressBar01 = 0.12f;
+                state.LedWavePhase = u;
+                state.LedLitCount = 2;
+                return state;
+            }
+
             case BootPhase.SilhouetteScan:
             {
                 float u = BootMath.Clamp01(phaseTime / profile.SilhouetteScanDuration);
                 float eased = BootMath.EaseInOutCubic(u);
                 state.PhaseProgress = u;
-                state.NormalizedProgress = BootMath.Clamp01((profile.PowerSurgeDuration + phaseTime) / totalDur);
+                state.NormalizedProgress = BootMath.Clamp01((profile.PowerSurgeDuration + profile.MarkDuration + phaseTime) / totalDur);
 
                 state.BeamScaleX = 1f;
                 state.BeamScaleY = 1f;
@@ -1045,7 +1097,7 @@ internal sealed class BootTimeline
             {
                 float u = BootMath.Clamp01(phaseTime / profile.SubsystemPostDuration);
                 state.PhaseProgress = u;
-                state.NormalizedProgress = BootMath.Clamp01((profile.PowerSurgeDuration + profile.SilhouetteScanDuration + phaseTime) / totalDur);
+                state.NormalizedProgress = BootMath.Clamp01((profile.PowerSurgeDuration + profile.MarkDuration + profile.SilhouetteScanDuration + phaseTime) / totalDur);
 
                 state.ScanlineProgress = 1f;
                 state.SilhouetteMaskY = 1f;
@@ -1087,7 +1139,7 @@ internal sealed class BootTimeline
                 float eased = BootMath.EaseOutExpo(u);
                 state.PhaseProgress = u;
                 state.NormalizedProgress = BootMath.Clamp01(
-                    (profile.PowerSurgeDuration + profile.SilhouetteScanDuration + profile.SubsystemPostDuration + phaseTime) / totalDur);
+                    (profile.PowerSurgeDuration + profile.MarkDuration + profile.SilhouetteScanDuration + profile.SubsystemPostDuration + phaseTime) / totalDur);
 
                 state.ScanlineProgress = 1f;
                 state.SilhouetteMaskY = 1f;

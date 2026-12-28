@@ -20,6 +20,7 @@ Flat 4-layer layout (no nested subfolders):
 
 ## Key Invariants & Notes
 
+- **Cockpit displays**: one standard, one entry point: [DISPLAYS.md](DISPLAYS.md). Draw no page, frame or boot outside `CockpitGlass`.
 - **Shared Core kits**: reuse [AirframeKit.cs](../../Core/Game/AirframeKit.cs) (`FactionCatalog`, `AirframePrefabBank`, `AirframeInternalCollisionFilter`, `HangarSupplyHelper`, `AirframeHookRegistry`), `ShaderIds.*`, `AssetStore.TryLoadBsc3`, and `AircraftSystemNet<TActive, TIntent, TState>` with literal `ctx.AddNetMessage<ConcreteMsg>` and `ctx.BindPeerDisconnect`.
 - **Add airframe hooks via dispatchers**: register an `AirframeHookSpec` callback in [AirframeCataloguePatches.cs](Patches/AirframeCataloguePatches.cs) instead of duplicating per-aircraft `[HarmonyPatch]` classes.
 - **Full airframe prefix map & recipes**: [boscali-airframes skill](../../../.agents/skills/boscali-airframes/SKILL.md).

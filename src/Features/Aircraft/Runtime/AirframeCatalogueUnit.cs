@@ -1,7 +1,9 @@
 using System;
+using BepInEx.Configuration;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Patches;
 using BoscaliSummer.Features.Airframes.Presentation;
+using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -58,6 +60,14 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
         });
 
         ctx.BindPort(UnitCockpitState.CockpitSlot, new GroundCockpitProvider());
+
+        ConfigEntry<KeyCode> pageKey = ctx.Settings("Displays").Key(
+            "PageKey", KeyCode.Backslash,
+            "Turns the page of the cockpit display you look at, in every aircraft of the mod.",
+            "COCKPIT DISPLAY PAGE",
+            "Look at a display in the cockpit and tap to turn its page. The tabs at its lower edge show what it holds.",
+            onPrompt: false);
+        ctx.BindState(() => CockpitGlass.PageKey = () => pageKey.Value, () => CockpitGlass.PageKey = null);
 
         // SkylarkTemplate, MegaplaneTemplate (Groza) and ContentPack persist by design: Encyclopedia.AfterLoad registers them once.
         ctx.OnTeardown(() =>
