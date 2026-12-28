@@ -24,7 +24,7 @@ Run from the repo root via `python3 .agents/skills/boscali-summer/scripts/bs.py`
 | Which zero-boxing `GameRefs*.cs` accessor exists? | `bs.py gamerefs [query]` |
 | Which `ShaderIds` constant matches `_PropName`? | `bs.py shaders [name\|_Prop]` |
 | Which 131 files live in `AvionicsLib` & what are its host seams? | `bs.py avionics [query]` |
-| Is a `src/` file linked in `BoscaliSummer.Tests.csproj` (89 suites)? | `bs.py tests [query\|src/path.cs]` |
+| Is a `src/` file linked in `BoscaliSummer.Tests.csproj` (90 suites)? | `bs.py tests [query\|src/path.cs]` |
 | Does an asset exist in `assets/*.bsa` (and is it `BSC3`)? | `bs.py bsa [prefix-or-query]` |
 | What are the section/type/method line spans of a large `.cs` file? | `bs.py outline <file\|symbol> [--no-methods]` |
 | Which `.cfg` keys (`[Section] Key`) exist & are snapshot-locked? | `bs.py config [query]` |
@@ -111,7 +111,7 @@ src/Features/<Name>/    10 flat dirs (all *Module.cs <= 119 LOC; 36 ExtensionUni
 - **Harmony patch**: `bs.py scaffold patch MyPatch --feature <Feature>`. Target via `GameRefs`, add `Prepare() => TargetMethod() != null`, wrap body in `try { ... } catch (Exception ex) { PatchGuard.Report("MyPatch", ex); }`, register `typeof(MyPatch)` in `<Feature>Module.PatchTypes` or its owning `ExtensionUnit.PatchTypes`. Order sibling patches with `[HarmonyAfter("com.marci.boscalisummer.module.<id>")]`.
 - **CoreLoop runner**: `bs.py scaffold runner MyRunner --feature <Feature>`. Exact signatures: `void Tick(float deltaTime)`, `void LateTick(float dt)`, `void FixedTick(float dt)`.
 - **Setting**: `settings.Section("Section").Entry("Key", default, desc)` inside `ConfigureSettings(SettingsRegistry)`. Never rename or delete existing `.cfg` keys (`ConfigKeyTripwireTests`), and keep `SettingsSection` as param 1 in `*Settings` constructors.
-- **Offline domain test**: Keep `Domain/` free of Unity/game/Mirage types and higher-layer refs. Reuse `tests/BoscaliSummer.Tests/CoreTestHarness.cs`, run `bs.py tests src/Features/<Feature>/Domain/<File>.cs` for the exact `<Compile>` XML line, add `Suites/<Name>Tests.cs` (`bs.py scaffold domain-test <Name> --feature <Feature>`), and register it in `tests/BoscaliSummer.Tests/Program.cs` (89 suites).
+- **Offline domain test**: Keep `Domain/` free of Unity/game/Mirage types and higher-layer refs. Reuse `tests/BoscaliSummer.Tests/CoreTestHarness.cs`, run `bs.py tests src/Features/<Feature>/Domain/<File>.cs` for the exact `<Compile>` XML line, add `Suites/<Name>Tests.cs` (`bs.py scaffold domain-test <Name> --feature <Feature>`), and register it in `tests/BoscaliSummer.Tests/Program.cs` (90 suites).
 
 ## 19 Guarded Invariants (`ArchitectureGuardTests.cs`)
 

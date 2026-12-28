@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 // from OnFootMotion; footsteps that follow the floor, a thud on landing and breath when winded. OnFootCamera reads its pose.
 internal sealed class OnFootAvatar : MonoBehaviour
 {
-    private const float Height = 1.8f, CrouchHeight = 1.2f, Radius = .34f, CrouchRate = 6f, LostAfterFalling = 4f;
+    private const float Height = 1.8f, CrouchHeight = 1.2f, Radius = .34f, CrouchRate = 6f, LostAfterFalling = 4f, HoldRate = 2.6f;
     private static readonly string[] SurfaceNames = { "snow", "wood", "metal", "dirt", "concrete" };
 
     private CharacterController body;
@@ -24,6 +24,8 @@ internal sealed class OnFootAvatar : MonoBehaviour
     private OnFootSurface floor;
     private Vector3 footing;
     private int lastStep = -1;
+    private Vector3 holdEye;            // seen from the parent, like footing
+    private float holdBlend, holdFrom, holdYaw = float.NaN;
 
     internal float Yaw;
     internal float Pitch;
@@ -42,7 +44,16 @@ internal sealed class OnFootAvatar : MonoBehaviour
     internal float Strafe { get; private set; }
     internal float StepPhase => stepPhase;
     internal float EyeHeight => Mathf.Lerp(OnFootMotion.EyeStand, OnFootMotion.EyeCrouch, crouchBlend);
-    internal Vector3 Eye => transform.position + Vector3.up * EyeHeight;
+    internal Vector3 Eye
+    {
+        get
+        {
+            Vector3 standing = transform.position + Vector3.up * EyeHeight;
+            return holdBlend <= 0f ? standing : Vector3.Lerp(standing, transform.parent.TransformPoint(holdEye), Mathf.SmoothStep(0f, 1f, holdBlend));
+        }
+    }
+    // On a seat or behind an eyepiece: the eyes are there, the body waits where it stood.
+    internal bool Held { get; private set; }
     internal Vector3 Look => Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
 
     internal static OnFootAvatar Spawn(Transform parent, Vector3 at, float yaw, float step)
@@ -68,9 +79,24 @@ internal sealed class OnFootAvatar : MonoBehaviour
         return avatar;
     }
 
+    internal void Hold(Vector3 eye, float yaw)
+    {
+        Held = true;
+        holdEye = transform.parent.InverseTransformPoint(eye);
+        holdFrom = Yaw;
+        holdYaw = yaw;
+        vx = vz = vy = Speed = Strafe = 0f;
+        jumpBuffer = 0f;
+        Sprinting = false;
+    }
+
+    internal void Rise() => Held = false;
+
     // Out of sight and silent while the pilot is aboard a unit.
     internal void Park()
     {
+        Rise();
+        holdBlend = 0f;
         vx = vz = vy = 0f;
         jumpBuffer = 0f;
         if (breath != null)
@@ -93,6 +119,8 @@ internal sealed class OnFootAvatar : MonoBehaviour
 
     internal void Place(Vector3 at)
     {
+        Rise();
+        holdBlend = 0f;
         body.enabled = false;
         transform.position = at;
         body.enabled = true;
@@ -149,6 +177,24 @@ internal sealed class OnFootAvatar : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.Space)) jumpBuffer = OnFootMotion.JumpBufferSeconds;
         }
         jumpBuffer -= dt;
+        if (Held && (wx != 0f || wz != 0f || jumpBuffer > 0f || crouchKey))
+        {
+            jumpBuffer = 0f;
+            Rise();
+        }
+        holdBlend = Mathf.MoveTowards(holdBlend, Held ? 1f : 0f, dt * HoldRate);
+        if (Held)
+        {
+            if (!float.IsNaN(holdYaw))
+            {
+                Yaw = Mathf.LerpAngle(holdFrom, holdYaw, holdBlend);
+                Pitch = Mathf.MoveTowards(Pitch, 0f, dt * 90f);
+                if (holdBlend >= 1f) holdYaw = float.NaN;       // from here on they look where they like
+            }
+            Stamina = OnFootMotion.Stamina(Stamina, false, ref rested, ref winded, dt);
+            Breathe(dt);
+            return;
+        }
         Strafe = Mathf.MoveTowards(Strafe, wx, dt * 6f);
 
         if (crouchKey != crouched && (crouchKey || Headroom())) SetCrouch(crouchKey);

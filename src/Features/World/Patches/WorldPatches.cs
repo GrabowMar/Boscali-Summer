@@ -222,6 +222,17 @@ internal static class ParkedAircraftPatch
     }
 }
 
+// Her engine room and her shops lie below the waterline and are dry: no murk, no muffled ears there.
+[HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.IsUnderwater))]
+internal static class DryBelowDeckPatch
+{
+    private static void Postfix(CameraStateManager __instance, ref bool __result)
+    {
+        try { if (__result && ClauseNineView.Dry(__instance.transform.position)) __result = false; }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.Dry", e); }
+    }
+}
+
 // The game redraws its sky reflection every second: about 1,100 objects around one fixed point of the map, six faces, five slow frames
 // each time. The clouds hold still, so only its light changes what it shows: it is drawn again for a change of light or weather
 // (SkyReflectionCadence).

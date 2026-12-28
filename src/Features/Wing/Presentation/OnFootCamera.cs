@@ -15,6 +15,9 @@ internal sealed class OnFootCamera : CameraBaseState
 
     internal OnFootCamera(OnFootAvatar avatar) => this.avatar = avatar;
 
+    // Degrees of view behind an eyepiece; 0 = the walker's own eyes.
+    internal float Lens;
+
     public override void EnterState(CameraStateManager cam)
     {
         if (cam == null) return;
@@ -41,7 +44,7 @@ internal sealed class OnFootCamera : CameraBaseState
         float dt = Mathf.Min(Time.unscaledDeltaTime, .1f);
         if (avatar.InputFree && GameManager.playerInput != null)
         {
-            float degrees = 95f * Mathf.Max(.15f, PlayerSettings.viewSensitivity) * dt;
+            float degrees = 95f * Mathf.Max(.15f, PlayerSettings.viewSensitivity) * dt * Mathf.Min(1f, fov / Fov);
             avatar.Yaw = Mathf.Repeat(avatar.Yaw + GameManager.playerInput.GetAxis("Pan View") * degrees, 360f);
             // The game's axis looks down when positive; Pitch looks up.
             avatar.Pitch = Mathf.Clamp(avatar.Pitch + GameManager.playerInput.GetAxis("Tilt View") * degrees * (PlayerSettings.viewInvertPitch ? 1f : -1f), -85f, 85f);
@@ -56,7 +59,9 @@ internal sealed class OnFootCamera : CameraBaseState
             avatar.LandKick = 0f;
         }
         OnFootMotion.Spring(ref dip, ref dipVelocity, 0f, 3.2f, dt);
-        OnFootMotion.Spring(ref fov, ref fovVelocity, avatar.Sprinting ? SprintFov : Fov, 1.6f, dt);
+        if (Lens > 0f) (fov, fovVelocity) = (Lens, 0f);
+        else if (fov < Fov * .5f) fov = Fov;                    // back from an eyepiece at once, as it went
+        else OnFootMotion.Spring(ref fov, ref fovVelocity, avatar.Sprinting ? SprintFov : Fov, 1.6f, dt);
         lean = Mathf.MoveTowards(lean, -avatar.Strafe * 1.1f, dt * 4f);
 
         Quaternion view = Quaternion.Euler(-avatar.Pitch, avatar.Yaw, lean);

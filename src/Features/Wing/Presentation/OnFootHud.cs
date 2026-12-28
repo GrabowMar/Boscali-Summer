@@ -6,19 +6,24 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
-// The little the pilot sees on foot: a dot for the eyes, what the use key would do, the stamina line once a sprint has
-// cost something, the keys for the first seconds, and a short blink when climbing in or out of a unit.
+// The little the pilot sees on foot: a dot for the eyes, what the use key would do and what the thing it works reads, the
+// stamina line once a sprint has cost something, the keys for the first seconds, the round edge of an eyepiece, and a blink
+// when climbing in or out of a unit.
 internal sealed class OnFootHud : MonoBehaviour
 {
     private const int SortingOrder = 31000;
-    private const float HintSeconds = 14f, BlinkSeconds = .45f;
+    internal const float BlinkSeconds = .45f;
+    private const float HintSeconds = 14f, PromptAt = -50f, ReadoutGap = 18f;
+    private const int LensTexels = 256;
     private static readonly Color Ink = new Color(.95f, .94f, .9f, 1f);
     private static readonly Color Winded = new Color(1f, .42f, .32f, 1f);
 
     private Image dot, page, staminaBack, staminaFill, blink;
-    private TextMeshProUGUI prompt, hints;
-    private string useKey = "E", shownFocus;
-    private float shownAt, blinkAt = -10f, staminaAlpha;
+    private RawImage lens;
+    private Texture2D lensEdge;
+    private TextMeshProUGUI prompt, readout, hints;
+    private string useKey = "E", shownFocus, shownDetail;
+    private float shownAt, blinkAt = -10f, blinkFor = BlinkSeconds, staminaAlpha;
 
     internal static OnFootHud Create(string leaveLabel)
     {
@@ -43,6 +48,13 @@ internal sealed class OnFootHud : MonoBehaviour
         if (settings != null) useKey = Key(settings.OnFootUseKey.Value);
         string leaveKey = settings != null ? Key(settings.ReleaseControlKey.Value) : "BKSP";
 
+        lens = new GameObject("Lens", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        lens.rectTransform.SetParent(root, false);
+        lens.raycastTarget = false;
+        lens.color = Color.black;       // its texture is all alpha
+        lens.enabled = false;
+        AvLay.Fill(lens.rectTransform);
+
         dot = Panel(root, "Dot", new Color(Ink.r, Ink.g, Ink.b, .6f), Vector2.zero, new Vector2(5f, 5f));
         page = Panel(root, "Page", new Color(.04f, .05f, .05f, .78f), Vector2.zero, Vector2.zero);
         prompt = Text(root, "Prompt", AvTextRole.Head, 23f, TextAlignmentOptions.Top);
@@ -50,6 +62,10 @@ internal sealed class OnFootHud : MonoBehaviour
         prompt.rectTransform.pivot = new Vector2(.5f, 1f);
         prompt.textWrappingMode = TextWrappingModes.Normal;
         prompt.overflowMode = TextOverflowModes.Overflow;
+        readout = Text(root, "Readout", AvTextRole.Data, 17f, TextAlignmentOptions.TopLeft);
+        readout.rectTransform.pivot = new Vector2(.5f, 1f);
+        readout.textWrappingMode = TextWrappingModes.NoWrap;
+        readout.overflowMode = TextOverflowModes.Overflow;
         staminaBack = Panel(root, "Stamina", new Color(0f, 0f, 0f, .35f), new Vector2(0f, -96f), new Vector2(150f, 3f));
         staminaFill = Panel(staminaBack.rectTransform, "Fill", Ink, Vector2.zero, Vector2.zero);
         RectTransform fill = staminaFill.rectTransform;
@@ -70,6 +86,22 @@ internal sealed class OnFootHud : MonoBehaviour
         AvLay.Fill(blink.rectTransform);
         blink.raycastTarget = false;
         shownAt = Time.unscaledTime;
+    }
+
+    // Black round a clear disc with a soft edge.
+    private static Texture2D Edge()
+    {
+        var edge = new Texture2D(LensTexels, LensTexels, TextureFormat.Alpha8, false) { name = "OnFootLens", wrapMode = TextureWrapMode.Clamp };
+        var alpha = new byte[LensTexels * LensTexels];
+        for (int y = 0; y < LensTexels; y++)
+            for (int x = 0; x < LensTexels; x++)
+            {
+                float out_ = new Vector2(x + .5f - LensTexels * .5f, y + .5f - LensTexels * .5f).magnitude / (LensTexels * .5f);
+                alpha[y * LensTexels + x] = (byte)(255f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.86f, .95f, out_)));
+            }
+        edge.SetPixelData(alpha, 0);
+        edge.Apply(false, true);
+        return edge;
     }
 
     private static string Key(KeyCode key) => key switch
@@ -107,28 +139,53 @@ internal sealed class OnFootHud : MonoBehaviour
         rect.sizeDelta = size;
     }
 
-    // A black blink that clears over half a second: covers the cut into or out of a unit.
-    internal void Blink() => blinkAt = Time.unscaledTime;
+    private void OnDestroy()
+    {
+        if (lensEdge != null) Destroy(lensEdge);
+    }
 
-    internal void Frame(bool walking, float stamina, bool winded, string focus)
+    // A black blink that clears over half a second, or as long as is slept: covers the cut into or out of a unit.
+    internal void Blink(float seconds = BlinkSeconds)
+    {
+        blinkAt = Time.unscaledTime;
+        blinkFor = Mathf.Max(seconds, .05f);
+    }
+
+    internal void Frame(bool walking, float stamina, bool winded, string focus, string detail, bool eyepiece)
     {
         float now = Time.unscaledTime;
         float sinceBlink = now - blinkAt;
-        blink.color = new Color(0f, 0f, 0f, sinceBlink < BlinkSeconds ? 1f - sinceBlink / BlinkSeconds : 0f);
+        blink.color = new Color(0f, 0f, 0f, Mathf.Clamp01(1.5f * (1f - sinceBlink / blinkFor)));     // quite dark for the first third
 
         bool show = walking && !DynamicMap.mapMaximized;
-        dot.enabled = show;
-        string wanted = show ? focus : null;
-        if (wanted != shownFocus)
+        if (eyepiece && lensEdge == null) lens.texture = lensEdge = Edge();
+        lens.enabled = show && eyepiece;
+        if (lens.enabled)       // stays round on every screen
+        {
+            Rect area = ((RectTransform)transform).rect;
+            float wide = area.width / Mathf.Max(area.height, 1f);
+            lens.uvRect = new Rect(.5f - wide * .5f, 0f, wide, 1f);
+        }
+        dot.enabled = show && !eyepiece;
+        string wanted = show ? focus : null, lines = show ? detail : null;
+        if (wanted != shownFocus || lines != shownDetail)
         {
             shownFocus = wanted;
-            bool read = wanted != null && wanted.IndexOf('\n') >= 0;
+            shownDetail = lines;
+            bool read = wanted != null && wanted.IndexOf('\n') >= 0, gauges = !read && !string.IsNullOrEmpty(lines);
             prompt.text = string.IsNullOrEmpty(wanted) ? "" : read ? wanted : useKey + "   " + wanted;
-            page.enabled = read;
-            if (read)
+            readout.text = gauges ? lines : "";
+            page.enabled = read || gauges;
+            if (page.enabled)
             {
-                Vector2 size = prompt.GetPreferredValues(wanted, 720f, 0f);
-                Anchor(page.rectTransform, new Vector2(.5f, .5f), new Vector2(0f, -50f - size.y * .5f), size + new Vector2(56f, 36f));
+                Vector2 size = read ? prompt.GetPreferredValues(wanted, 720f, 0f) : readout.GetPreferredValues(lines);
+                float top = read ? PromptAt : PromptAt - prompt.GetPreferredValues(prompt.text, 720f, 0f).y - ReadoutGap;
+                Anchor(page.rectTransform, new Vector2(.5f, .5f), new Vector2(0f, top - size.y * .5f), size + new Vector2(56f, read ? 36f : 24f));
+                if (gauges)
+                {
+                    readout.rectTransform.sizeDelta = size;
+                    readout.rectTransform.anchoredPosition = new Vector2(0f, top);
+                }
             }
         }
 

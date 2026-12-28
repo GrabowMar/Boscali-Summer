@@ -2,6 +2,15 @@
 
 ## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
 
+### Clause Nine, all of her
+
+- **The whole ship is open.** Down the stair past the hangar are the tween deck with machine, engine and avionics shops, the engine room on three levels, the control room, the shaft tunnel and the steering gear, and aft of them **The Counter**, the crew's bar with a stage and a cinema. Forward are the bosun's store, the chain locker and the mooring deck. The house has its galley, cabins, snug, wash room, wireless cabin and the owners' flat.
+- **Machinery that works.** Start generators, pumps and the main engine in the order she wants, or open the breaker and stand in the dark. The screens aboard and the read-out beside each machine show what runs, how fast and how hot. Heave in the anchor chain, turn the rudder, and work the lathe, the drill, the welder, the robot arm and the engine on its test stand.
+- **At home aboard.** 119 seats to sit on, beds to sleep in until nightfall or morning, curry to cook, tomatoes, fish and sausages, a shower, a washer, darts, table tennis, a hoop, an arcade machine, a film, a telescope, a guitar, drums and a synth, things to read all over the ship, and a cat.
+- **Something to look at.** Five kilometres to the west lies the beach where she was rebuilt, with half-broken ships, a light, buoys and fishing boats.
+- **Fixed on foot:** a door waits until you are out of its way, steps sound like the floor you are on (steel, wood or lino), the map no longer shuts by itself after a flight or a night's sleep, and the tow robot drives round what stands on deck.
+- **Only the rooms you can see are drawn**, and there is no sea in those below the waterline.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

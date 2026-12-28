@@ -50,6 +50,7 @@ internal static class Program
         (nameof(PalagliderTests), PalagliderTests.Run),
         (nameof(WingsuitTests), WingsuitTests.Run),
         (nameof(ClauseNineAboardTests), ClauseNineAboardTests.Run),
+        (nameof(ClauseNineInsideTests), ClauseNineInsideTests.Run),
         (nameof(Ch56Tests), Ch56Tests.Run),
         (nameof(Fs76Tests), Fs76Tests.Run),
         (nameof(MegaplaneDamageTests), MegaplaneDamageTests.Run),

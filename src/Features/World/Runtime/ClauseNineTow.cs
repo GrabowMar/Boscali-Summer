@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.World.Domain;
 
@@ -6,22 +7,37 @@ namespace BoscaliSummer.Features.World.Runtime;
 
 // Brings a parked aircraft to a spot: on the flight deck the tow robot takes its nose wheel and pushes it back, in the hangar a winch
 // pulls it onto the lift. Sits on the rooms, beside ClauseNineFittings.
-// shortcut: the robot drives straight to the aircraft and through what stands between; give it a way round when that is seen often.
 internal sealed class ClauseNineTow : MonoBehaviour
 {
     private const float DriveSpeed = 5f, TowSpeed = 3.2f, WinchSpeed = 1.2f, Pull = .9f, TurnRate = 120f, Ahead = 3f;
+    private const float Cell = 1f, Room = .72f;     // of the way round things: how finely it is looked for, and what the robot needs to either side
     private static readonly Collider[] inTheWay = new Collider[32];
 
+    private ClauseNineRooms rooms;
     private Transform tug;
-    private Vector3 tugHome;
+    private Vector3 tugHome, tugAt;
+    private Quaternion tugFacing;
+    private bool rolling;
     private LineRenderer cable;
 
     internal Aircraft Load { get; private set; }
 
-    private void Awake()
+    internal void Fit(ClauseNineRooms owner)
     {
+        rooms = owner;
         tug = transform.Find("move/tug");
-        tugHome = tug.localPosition;
+        tugHome = tugAt = tug.localPosition;
+        tugFacing = tug.localRotation;
+        rooms.Sound.Hum("clause-servo", tug.position, null, () => rolling ? .5f : 0f, null, 3f).SetParent(tug, true);
+        rooms.Sound.Hum("clause-motor", rooms.World(52.3f, 6.5f, 11.2f), "hangar", () => cable != null ? .7f : 0f, null, 4f);
+    }
+
+    private void Update()
+    {
+        if (rooms == null) return;
+        rolling = tug.localPosition != tugAt || tug.localRotation != tugFacing;
+        tugAt = tug.localPosition;
+        tugFacing = tug.localRotation;
     }
 
     // False when something stands in the way.
@@ -104,7 +120,7 @@ internal sealed class ClauseNineTow : MonoBehaviour
         if (aircraft != null && !aircraft.disabled) aircraft.ShowGroundEquipment();
         Load = null;
         if (winch) yield break;
-        yield return Drive(tug.localPosition + tug.localRotation * Vector3.forward * Ahead, tug.localEulerAngles.y);
+        yield return Leg(tug.localPosition + tug.localRotation * Vector3.forward * Ahead);      // out from between the wheels
         yield return Drive(tugHome, 0f);
     }
 
@@ -115,8 +131,29 @@ internal sealed class ClauseNineTow : MonoBehaviour
         return at;
     }
 
-    // Turns on the spot, drives there fork first, or straight back if that is shorter, and turns to where it shall look.
+    // Round what stands on deck, or through it when there is no way round, and turns to where it shall look.
     private IEnumerator Drive(Vector3 to, float facing)
+    {
+        List<(float X, float Z)> corners = DeckPath.Find((tug.localPosition.x, tug.localPosition.z), (to.x, to.z), Cell, Free);
+        if (corners == null) yield return Leg(to);
+        else
+            foreach ((float x, float z) in corners) yield return Leg(new Vector3(x, to.y, z));
+        yield return Turn(facing);
+    }
+
+    // It is flat: what hangs over it does not count.
+    private bool Free(float x, float z)
+    {
+        if (!ClauseNineLayout.Drivable(103f - z, x, rooms.Fittings.LiftUp)) return false;
+        int count = Physics.OverlapBoxNonAlloc(transform.TransformPoint(new Vector3(x, tugHome.y + .42f, z)), new Vector3(Room, .2f, Room), inTheWay,
+            transform.rotation, PhysicsLayers.OnlySolid, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (!(inTheWay[i] is CharacterController) && inTheWay[i].transform != tug) return false;
+        return true;
+    }
+
+    // Turns on the spot and drives there, or straight back if that is less of a turn.
+    private IEnumerator Leg(Vector3 to)
     {
         Vector3 way = to - tug.localPosition;
         if (way.sqrMagnitude > .01f)
@@ -130,7 +167,6 @@ internal sealed class ClauseNineTow : MonoBehaviour
             tug.localPosition = Vector3.MoveTowards(tug.localPosition, to, DriveSpeed * Time.deltaTime);
             yield return null;
         }
-        yield return Turn(facing);
     }
 
     private IEnumerator Turn(float facing)

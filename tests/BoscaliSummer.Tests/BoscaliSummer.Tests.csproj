@@ -298,6 +298,14 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineLayout.cs" Link="Features/World/Domain/ClauseNineLayout.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/FathomLayout.cs" Link="Features/World/Domain/FathomLayout.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineTexts.cs" Link="Features/World/Domain/ClauseNineTexts.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineArcade.cs" Link="Features/World/Domain/ClauseNineArcade.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineGalley.cs" Link="Features/World/Domain/ClauseNineGalley.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineGames.cs" Link="Features/World/Domain/ClauseNineGames.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNinePages.cs" Link="Features/World/Domain/ClauseNinePages.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNinePlant.cs" Link="Features/World/Domain/ClauseNinePlant.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineSight.cs" Link="Features/World/Domain/ClauseNineSight.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/DeckPath.cs" Link="Features/World/Domain/DeckPath.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/PixelBoard.cs" Link="Features/World/Domain/PixelBoard.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/TowPath.cs" Link="Features/World/Domain/TowPath.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CellIndex.cs" Link="Features/World/Domain/CellIndex.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />

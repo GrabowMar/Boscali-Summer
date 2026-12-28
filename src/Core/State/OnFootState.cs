@@ -34,13 +34,32 @@ internal sealed class OnFootThing
     public readonly float Reach;        // metres from the eye
     public readonly Func<string> Label; // shown behind the use key; more than one line is something to read; null = nothing to do with it now
     public readonly Action Use;
+    public readonly Func<string> Detail; // lines under the label, as a gauge or a screen has them; null = none
 
-    public OnFootThing(Transform at, float reach, Func<string> label, Action use)
+    public OnFootThing(Transform at, float reach, Func<string> label, Action use, Func<string> detail = null)
     {
         At = at;
         Reach = reach;
         Label = label;
         Use = use;
+        Detail = detail;
+    }
+}
+
+// Keeps the walker in one place: on a chair, in a bunk, behind an eyepiece. Any step ends it, and they stand where they stood before.
+internal readonly struct OnFootHold
+{
+    public readonly Vector3 Eye;    // world space
+    public readonly float Yaw;      // degrees to look at first; NaN = as they looked
+    public readonly float Fov;      // degrees of view; 0 = the usual ones, a few = an eyepiece
+    public readonly string Rise;    // what the use key does with nothing else in reach
+
+    public OnFootHold(Vector3 eye, float yaw = float.NaN, string rise = "STAND UP", float fov = 0f)
+    {
+        Eye = eye;
+        Yaw = yaw;
+        Rise = rise;
+        Fov = fov;
     }
 }
 
@@ -53,7 +72,10 @@ internal static class OnFootState
         bool Active { get; }
         bool Walking { get; }
         Vector3 Feet { get; }
+        bool Held { get; }
         bool Begin(in OnFootStart start);
+        void Hold(in OnFootHold hold);
+        void Blink(float seconds);
         void End();
     }
 
@@ -79,6 +101,14 @@ internal static class OnFootState
 
     // False when nothing runs walks (the Wing module is off) or the scene has no camera yet.
     internal static bool Begin(in OnFootStart start) => handler != null && handler.Begin(start);
+
+    // Sitting, lying or behind an eyepiece.
+    internal static bool Held => handler != null && handler.Held;
+
+    internal static void Hold(in OnFootHold hold) => handler?.Hold(hold);
+
+    // Shuts the walker's eyes for so long, to cover a cut or time that passes.
+    internal static void Blink(float seconds) => handler?.Blink(seconds);
 
     // Drops the walk; the caller puts the camera back where it wants it.
     internal static void End() => handler?.End();

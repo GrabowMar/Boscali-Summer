@@ -20,6 +20,7 @@ internal sealed class SeaStructuresUnit : ExtensionUnit
         typeof(ClauseNineSpawnPatch),
         typeof(ClimbOutPatch),
         typeof(ParkedAircraftPatch),
+        typeof(DryBelowDeckPatch),
     };
 
     public override void Install(ModuleContext ctx)
