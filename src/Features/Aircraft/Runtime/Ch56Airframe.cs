@@ -173,8 +173,8 @@ internal static class Ch56Template
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
             if (part != null) totalMass += part.mass;
         if (totalMass > 1000f) def.mass = totalMass;
-        AirframeLights.Refit(aircraft, nodes, new Vector3(-2.825f, .81f, .8f), new Vector3(0f, 1.77f, -8.2f),
-            new Vector3(0f, -1.4f, 9.85f), parts["Fuselage_Cockpit"].transform);
+        AirframeLights.Refit(aircraft, nodes, new Vector3(-2.855f, .405f, 1.04f), new Vector3(0f, 1.79f, -8.22f),
+            new Vector3(0f, -1.32f, 9.96f), parts["Fuselage_Cockpit"].transform);
         AirframeInternals.GroupLods(aircraft, "Blade_", "Rotor_Fwd_Blur", "Rotor_Aft_Blur");
         AirframeSound.Give(aircraft, "ch56");
         // Four blades at 230 rpm pass 15.3 times a second; the recording has 18.3 beats.
@@ -184,16 +184,10 @@ internal static class Ch56Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction bdf = FactionCatalog.Bdf;
-        Faction pala = FactionCatalog.Pala;
         parameters.liveries = FactionCatalog.BuildLiveries(
             donor,
-            (Ch56Domain.LiveryDisplayNames[0], bdf),
-            (Ch56Domain.LiveryDisplayNames[1], pala),
-            (Ch56Domain.LiveryDisplayNames[2], pala),
-            (Ch56Domain.LiveryDisplayNames[3], null),
-            (Ch56Domain.LiveryDisplayNames[4], null),
-            (Ch56Domain.LiveryDisplayNames[5], null));
+            (Ch56Domain.LiveryDisplayNames[0], FactionCatalog.Bdf),
+            (Ch56Domain.LiveryDisplayNames[1], FactionCatalog.Pala));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(
@@ -776,7 +770,7 @@ internal static class Ch56Template
             }
         }
 
-        const float wheelRadius = 0.42f;
+        const float wheelRadius = Ch56Domain.WheelRadiusM;
         const float travel = 0.60f;
         var legTransforms = new Transform[4];
         var castTransforms = new Transform[4];
@@ -911,7 +905,8 @@ internal static class Ch56Template
         {
             if (mf == null || mf.sharedMesh == null) continue;
             string n = mf.name;
-            if (n.EndsWith("_LOD", StringComparison.Ordinal)) continue;
+            // The far mesh, and the rod of the kneeling jack that hangs on the leg, say nothing about the wheels.
+            if (n.EndsWith("_LOD", StringComparison.Ordinal) || n.StartsWith("GearRod_", StringComparison.Ordinal)) continue;
             Bounds lb = mf.sharedMesh.bounds;
             Vector3 c = lb.center;
             Vector3 e = lb.extents;
@@ -1133,6 +1128,8 @@ internal static class Ch56Template
                 cockpit.engineSources = validSources.ToArray();
             }
         }
+
+        Ch56AvionicsDisplay.Install(aircraft, cockpitPart, nodes);
 
         // Replace donor cockpitRenderers & exteriorRenderers with ONLY our authored CH-56 canopy interior/exterior glass
         // so 1st-person pilot & crane views look cleanly out the CH-56 windscreens with zero donor UH-90 obstruction.
@@ -1670,7 +1667,7 @@ internal static class Ch56BundleAssets
                 ? skinList[0].sharedMaterials[skinSlots[0]]
                 : skinList[0].sharedMaterial;
             EnsureLiveryMaterials(aircraft, seed);
-            Material defaultMat = GetLiveryMaterial(Ch56LiveryKind.BdfCoastalGrey);
+            Material defaultMat = GetLiveryMaterial(Ch56LiveryKind.Bdf);
             if (defaultMat != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
@@ -1771,7 +1768,6 @@ internal static class Ch56BundleAssets
         Material authoredSkin = bdfMat != null ? bdfMat : seedSkin;
 
         Texture baseTex = ResolveTex("CH56_Skin_BDF_Basecolor", authoredSkin, "_BaseMap");
-        if (baseTex == null) baseTex = ResolveTex("CH56_Skin_Basecolor", authoredSkin, "_Basecolor");
         Texture normalTex = ResolveTex("CH56_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveTex("CH56_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveTex("CH56_Skin_AO", authoredSkin, "_OcclusionMap");
@@ -1824,7 +1820,7 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
     private bool resolved;
     private LiveryKey lastAppliedKey;
 
-    internal Ch56LiveryKind Current { get; private set; } = Ch56LiveryKind.BdfCoastalGrey;
+    internal Ch56LiveryKind Current { get; private set; } = Ch56LiveryKind.Bdf;
 
     internal void Configure(Renderer[] renderers, byte[] slots)
     {
@@ -2346,7 +2342,7 @@ internal static class Ch56WeaponStores
             // Hang cleanly below the Gunship canoe belly and clamp maxElevation <= -2 deg so rounds clear forward keel;
             // SkycraneGunshipTurretGuard additionally raycasts muzzles against own forward gear/hull colliders.
             turret.transform.localPosition = new Vector3(0f, -1.85f, 2.55f);
-            turret.traverseRange = 160f;
+            turret.traverseRange = 130f; // to either side; further aft the barrel would sweep through the pod's own skids
             turret.minElevation = -65f;
             turret.maxElevation = -2f;
         }

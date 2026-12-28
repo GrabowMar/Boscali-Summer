@@ -189,7 +189,7 @@ internal static class Ch56Net
             FarpFuelPct = (byte)Mathf.Clamp(Mathf.RoundToInt(pods.FarpFuelFraction * 100f), 0, 100),
             FarpSupplyPct = (byte)Mathf.Clamp(Mathf.RoundToInt(pods.FarpSupplyFraction * 100f), 0, 100),
             DronesLeft = (byte)Mathf.Clamp(pods.EwDronesRemaining, 0, Ch56EwHiveMath.DroneTubeCount),
-            Livery = (byte)(swapper != null ? swapper.Current : Ch56LiveryKind.BdfCoastalGrey),
+            Livery = (byte)(swapper != null ? swapper.Current : Ch56LiveryKind.Bdf),
         };
         return true;
     }
