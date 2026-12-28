@@ -85,7 +85,7 @@ internal static class Fs9Visuals
     internal static void Paint(Aircraft aircraft, AircraftDefinition donor, AircraftParameters parameters,
         Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
     {
-        Material stock = Cb43Visuals.FindDonorAircraftSkin(aircraft);
+        Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("FS-9B found no aircraft skin on the donor.");
         Material wreck = materials[SkinName + "Dmg"];
         paints = Array.ConvertAll(Liveries, livery =>
@@ -93,7 +93,7 @@ internal static class Fs9Visuals
             Material art = materials[livery.material];
             var paint = new Material(stock) { name = livery.material, hideFlags = HideFlags.DontUnloadUnusedAsset };
             made.Add(paint);
-            Cb43Visuals.ResetSkinScalars(paint);
+            AirframeInternals.ResetSkinScalars(paint);
             Texture colour = art.GetTexture(ShaderIds.BaseMap);
             paint.SetTexture("_Basecolor", colour);
             paint.SetTexture(ShaderIds.Livery, colour);

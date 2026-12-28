@@ -545,8 +545,8 @@ internal sealed class CockpitGlass : MonoBehaviour
         CountermeasureManager manager = aircraft.countermeasureManager;
         if (active == null || manager == null) return;
         d.CountermeasureCount = active.ammo;
-        if (manager.countermeasureStations != null && manager.activeIndex < manager.countermeasureStations.Count)
-            d.Countermeasure = GlassNames.Kept(manager.countermeasureStations[manager.activeIndex].displayName);
+        if (manager.countermeasureStations != null && manager.activeIndex.HasValue && manager.activeIndex.Value < manager.countermeasureStations.Count)
+            d.Countermeasure = GlassNames.Kept(manager.countermeasureStations[manager.activeIndex.Value].displayName);
     }
 
     private void Parts(GlassData d)

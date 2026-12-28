@@ -123,9 +123,9 @@ internal static class GroundDomainTests
             TestRunner.Assert(GroundCockpits.TryGet("Truck2-MLRS", out GroundCockpit mlrs, out _) && GroundCockpits.TryGet("BS_MSVCommandPost", out GroundCockpit post, out _) && mlrs == post,
                 "the command post on the game's truck and the truck itself have the same cab");
             TestRunner.Assert(!GroundCockpits.TryGet("SAMTrailer1", out _, out _) && !GroundCockpits.TryGet(null, out _, out _), "a trailer has nobody inside");
-            string[] fielded = WarBrigadeCatalog.AllGroups.SelectMany(g => g.BdfSlots.Concat(g.PalaSlots)).Select(s => s.JsonKey)
-                .Concat(WarBrigadeCatalog.BdfCommandTruckKeys).Concat(WarBrigadeCatalog.PalaCommandTruckKeys)
-                .Concat(WarBrigadeCatalog.BdfSupplyTruckKeys).Concat(WarBrigadeCatalog.PalaSupplyTruckKeys).ToArray();
+            string[] fielded = WarGroupCatalog.AllGroups.SelectMany(g => g.BdfSlots.Concat(g.PalaSlots)).Select(s => s.JsonKey)
+                .Concat(WarGroupCatalog.BdfCommandTruckKeys).Concat(WarGroupCatalog.PalaCommandTruckKeys)
+                .Concat(WarGroupCatalog.BdfSupplyTruckKeys).Concat(WarGroupCatalog.PalaSupplyTruckKeys).ToArray();
             TestRunner.Assert(fielded.Contains("HLT-MART") && fielded.Contains("RadarSAM1"), "the armies' groups have trucks and launchers in them");
             foreach (string key in fielded)
                 TestRunner.Assert(GroundCockpits.TryGet(key, out _, out _), key + ", which the war sends out, has an interior");

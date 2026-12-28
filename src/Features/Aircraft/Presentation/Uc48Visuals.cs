@@ -88,12 +88,12 @@ internal static class Uc48Visuals
     // The game's own skin shader shows bullet damage and takes the paint as its livery map.
     internal static void Paint(Aircraft aircraft, AircraftParameters stockParameters, AircraftParameters parameters)
     {
-        Material stock = Cb43Visuals.FindDonorAircraftSkin(aircraft);
+        Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("UC-48 found no aircraft skin on the donor.");
         Material clean = materials[SkinName + LiveryNames[0]], scarred = materials[ScarName + LiveryNames[0]];
         var paint = new Material(stock) { name = SkinName + "Live", hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
-        Cb43Visuals.ResetSkinScalars(paint);
+        AirframeInternals.ResetSkinScalars(paint);
         paint.SetTexture("_Basecolor", clean.GetTexture(ShaderIds.BaseMap));
         paint.SetTexture(ShaderIds.Livery, clean.GetTexture(ShaderIds.BaseMap));
         paint.SetTexture("_Normal", clean.GetTexture(ShaderIds.BumpMap));
@@ -118,7 +118,7 @@ internal static class Uc48Visuals
                     skins.Add(r);
                     slots.Add((byte)i);
                 }
-                else Cb43Visuals.EnsureNonSkinPbrKeywords(all[i]);
+                else AirframeInternals.EnsureNonSkinPbrKeywords(all[i]);
             }
             if (painted) r.sharedMaterials = all;
         }

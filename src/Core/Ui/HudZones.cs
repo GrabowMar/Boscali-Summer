@@ -16,7 +16,7 @@ internal readonly struct ZoneRect
 /// <summary>Sizes and home places of the visor's blocks, in pixels at 1080p from the top left corner of a 1920 wide view.</summary>
 internal static class HudZones
 {
-    public const float Margin = 12f, Gap = 8f, RefHeight = 1080f, FullWidth = 1920f;
+    public const float Margin = 12f, Gutter = 16f, Gap = 8f, RefHeight = 1080f, FullWidth = 1920f;
     /// <summary>Text never gets smaller than 14 px, nor so large that the blocks leave no sky.</summary>
     public const float MinK = 0.78f, MaxK = 1.5f, WideK = 1.04f, LeftMaxK = 1.15f;
 
@@ -63,22 +63,22 @@ internal readonly struct HudPlan
         float barW = (Stack ? HudZones.StackW : HudZones.BarW) * BarK, barH = (Stack ? HudZones.StackH : HudZones.RowH) * BarK;
         Bar = new ZoneRect(Right - barW, HudZones.Margin, barW, barH);
 
-        LeftK = Clamp(k, HudZones.MinK, Math.Min(HudZones.LeftMaxK, (HudZones.KeepLeft(width) - Left) / HudZones.RouteW));
+        LeftK = Clamp(k, HudZones.MinK, System.Math.Min(HudZones.LeftMaxK, (HudZones.KeepLeft(width) - Left) / HudZones.RouteW));
 
         // The lane stands over the compass. The stacked bar may reach under it, and it steps aside to the left.
         float laneLeft = Left + HudZones.LogMinW + HudZones.Gap, laneRight = Stack ? Bar.X - HudZones.Gap : Right;
         float laneTop = Stack ? HudZones.Margin : Bar.Bottom + 6f;
-        LaneK = Clamp(k, 0.7f, Math.Min((HudZones.CompassTop - HudZones.LaneRim - laneTop) / HudZones.LaneH, (laneRight - laneLeft) / HudZones.LaneW));
+        LaneK = Clamp(k, 0.7f, System.Math.Min((HudZones.CompassTop - HudZones.LaneRim - laneTop) / HudZones.LaneH, (laneRight - laneLeft) / HudZones.LaneW));
         float laneW = HudZones.LaneW * LaneK, laneH = HudZones.LaneH * LaneK;
-        Lane = new ZoneRect(Math.Max(laneLeft, Math.Min(width * 0.5f - laneW * 0.5f, laneRight - laneW)), HudZones.CompassTop - HudZones.LaneRim - laneH, laneW, laneH);
+        Lane = new ZoneRect(System.Math.Max(laneLeft, System.Math.Min(width * 0.5f - laneW * 0.5f, laneRight - laneW)), HudZones.CompassTop - HudZones.LaneRim - laneH, laneW, laneH);
 
-        Log = new ZoneRect(Left, HudZones.Margin, Clamp(Math.Min(Lane.X, Bar.X) - 2f * HudZones.Gap - Left, HudZones.LogMinW, HudZones.LogW * Math.Max(1f, LeftK)), HudZones.LogRows * HudZones.LogRow * LeftK);
+        Log = new ZoneRect(Left, HudZones.Margin, Clamp(System.Math.Min(Lane.X, Bar.X) - 2f * HudZones.Gap - Left, HudZones.LogMinW, HudZones.LogW * System.Math.Max(1f, LeftK)), HudZones.LogRows * HudZones.LogRow * LeftK);
 
         CardK = Clamp(k, HudZones.MinK, 1f);
         float top = Bar.Bottom + HudZones.Gap;
         // With the fewest rows of shots the column still ends above the cards and the damage picture that stands on them.
         float least = HudZones.ThreatH + (1 + HudZones.MinShotRows) * HudZones.ShotRow + HudZones.WingH + HudZones.GaugeRows * HudZones.GaugeH + 3f * HudZones.Gap;
-        ColumnK = Clamp(k, HudZones.MinK, Math.Min((Right - HudZones.KeepRight(width)) / HudZones.ColumnW, (AirframeTop(true) - top) / least));
+        ColumnK = Clamp(k, HudZones.MinK, System.Math.Min((Right - HudZones.KeepRight(width)) / HudZones.ColumnW, (AirframeTop(true) - top) / least));
         float columnW = HudZones.ColumnW * ColumnK;
         Column = new ZoneRect(Right - columnW, top, columnW, 0f);
     }
@@ -100,7 +100,7 @@ internal readonly struct HudPlan
         (int)Clamp((AirframeTop(cards) - Column.Y) / ColumnK / HudZones.ShotRow - others / HudZones.ShotRow - 1f, HudZones.MinShotRows, HudZones.ShotRows);
 
     // The upper limit gives way to the lower one: too small to read is worse than a little too wide.
-    private static float Clamp(float v, float min, float max) => Math.Max(min, Math.Min(max, v));
+    private static float Clamp(float v, float min, float max) => System.Math.Max(min, System.Math.Min(max, v));
 }
 
 internal enum LeftBlock : byte { Log, Comms, Cue, Notice, Route, Keys }
@@ -121,7 +121,7 @@ internal static class LeftColumn
     public static float Top(LeftBlock block)
     {
         float top = home[(int)block];
-        for (int i = 0; i < (int)block; i++) top = Math.Max(top, bottoms[i] + HudZones.Gap);
+        for (int i = 0; i < (int)block; i++) top = System.Math.Max(top, bottoms[i] + HudZones.Gap);
         return top;
     }
 
@@ -151,8 +151,8 @@ internal static class HudFocus
     {
         if (danger) until = now + HoldS;
         bool low = now < until;
-        float step = (1f - Low) * Math.Max(0f, seconds) / (low ? RiseS : FallS);
-        Quiet = low ? Math.Max(Low, Quiet - step) : Math.Min(1f, Quiet + step);
+        float step = (1f - Low) * System.Math.Max(0f, seconds) / (low ? RiseS : FallS);
+        Quiet = low ? System.Math.Max(Low, Quiet - step) : System.Math.Min(1f, Quiet + step);
     }
 
     public static void Reset()
@@ -165,6 +165,7 @@ internal static class HudFocus
 /// <summary>The one lane over the compass: a warning takes it, the ace card waits for it, comms queue while a warning holds it.</summary>
 internal static class TopCentre
 {
+    public const float LabelPt = NativeType.Label;
     /// <summary>The ace card, in pixels from the middle of the view, or empty.</summary>
     public static ZoneRect Card;
     public static bool CardUp => Card.W > 0f;

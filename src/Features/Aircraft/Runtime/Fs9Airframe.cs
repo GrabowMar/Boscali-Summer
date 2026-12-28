@@ -59,21 +59,9 @@ internal static class Fs9Template
 
     internal static void Reset()
     {
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            Cb43Template.DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-                registeredManager.ClientObjectManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
+        AircraftDefinition def = Definition;
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
         if (prefabHolder != null) Object.Destroy(prefabHolder);
         prefabHolder = null;
         registeredManager = null;
@@ -117,7 +105,7 @@ internal static class Fs9Template
         AirframeSound.Give(aircraft, "fs9");
         AirframeDamage.Standard(aircraft, "Fuselage_Engine");
         AirframeHitboxes.Wire(aircraft, balance: false);
-        prefab.AddComponent<Cb43CollisionFilter>().Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
@@ -664,11 +652,11 @@ internal static class Fs9Hangars
         // No tail hook: a Lawin launched from a ship could never land on it again.
         bool allowed = MissionProfile.AllowsModule(Fs9Domain.Subsystem) && !(hangar.attachedUnit is Ship) &&
             Array.Exists(available, d => d != null && d.jsonKey == Fs9Domain.DonorKey);
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
+        hangar.availableAircraft = HangarSupplyHelper.SetListed(available, aircraft, allowed);
     }
 
     internal static void MatchSupply(FactionHQ hq)
     {
-        if (MissionProfile.AllowsModule(Fs9Domain.Subsystem)) AirframeSupply.Match(hq, Fs9Template.Definition, Fs9Domain.DonorKey);
+        HangarSupplyHelper.MatchSupply(hq, Fs9Template.Definition, Fs9Domain.Subsystem, Fs9Domain.DonorKey);
     }
 }

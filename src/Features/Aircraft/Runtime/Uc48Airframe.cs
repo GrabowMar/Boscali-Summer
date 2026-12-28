@@ -58,21 +58,9 @@ internal static class Uc48Template
 
     internal static void Reset()
     {
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            Cb43Template.DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-                registeredManager.ClientObjectManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
+        AircraftDefinition def = Definition;
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
         if (prefabHolder != null) Object.Destroy(prefabHolder);
         prefabHolder = null;
         registeredManager = null;
@@ -112,7 +100,7 @@ internal static class Uc48Template
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "Wing_Outer_L", new Vector3(.02f, .5f, .1f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "Wing_Outer_R", new Vector3(.98f, .5f, .1f));
         AirframeHitboxes.Wire(aircraft);
-        prefab.AddComponent<Cb43CollisionFilter>().Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
@@ -512,12 +500,12 @@ internal static class Uc48Hangars
         if (aircraft == null || available == null) return;
         bool allowed = MissionProfile.AllowsModule(Uc48Domain.Subsystem) &&
             Array.Exists(available, d => d != null && d.jsonKey == Uc48Domain.ShelterGuestKey);
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
+        hangar.availableAircraft = HangarSupplyHelper.SetListed(available, aircraft, allowed);
     }
 
     internal static void MatchSupply(FactionHQ hq)
     {
-        if (MissionProfile.AllowsModule(Uc48Domain.Subsystem)) AirframeSupply.Match(hq, Uc48Template.Definition, Uc48Domain.DonorKey);
+        HangarSupplyHelper.MatchSupply(hq, Uc48Template.Definition, Uc48Domain.Subsystem, Uc48Domain.DonorKey);
     }
 }
 

@@ -143,7 +143,7 @@ internal static class PalagliderVisuals
         outfit.Pack.SetColor(ShaderIds.BaseColor, dark);
         outfit.Pack.SetFloat(ShaderIds.Metallic, 0f);
         outfit.Pack.SetFloat(ShaderIds.Smoothness, .15f);
-        PilotAssets.Suit pilot = PilotAssets.OnFoot(pala);
+        PilotAssets.Suit pilot = PilotAssets.OnFoot(pala ? PilotLook.Pala : PilotLook.Bdf);
         if (pilot == null) return outfit;
         outfit.Pilot = pilot.Mesh;
         outfit.Suit.SetTexture(ShaderIds.BaseMap, pilot.Albedo);

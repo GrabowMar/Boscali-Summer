@@ -481,6 +481,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                         WarGroupView g = snap.Groups[i];
                         if (g.Id != id) continue;
                         accent = AvInk.Friendly;
+                        int rdy = Mathf.RoundToInt(Mathf.Clamp01(g.Readiness) * 100f);
                         return g.Name + " · " +
                                g.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + g.MaxCount.ToString(CultureInfo.InvariantCulture) +
                                " · " + StrGeneralSeatModel.GroupLine(in snap, in g, StrGeneralSeatModel.KmToGo(in g)) + " · ready " + rdy.ToString(CultureInfo.InvariantCulture) + "%";

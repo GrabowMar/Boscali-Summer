@@ -94,3 +94,14 @@ internal static class StoreIcons
         ids.Clear();
     }
 }
+
+internal readonly struct ArtSlot
+{
+    public readonly int Icon;
+    public readonly ArtPlace Place;
+    public readonly ScopeTone Tone;
+    public readonly float Alpha;
+    public readonly bool Mask;
+
+    public ArtSlot(int icon, in ArtPlace place, ScopeTone tone, float alpha, bool mask) { Icon = icon; Place = place; Tone = tone; Alpha = alpha; Mask = mask; }
+}

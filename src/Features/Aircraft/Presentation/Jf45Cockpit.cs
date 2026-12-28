@@ -37,7 +37,7 @@ internal static class Jf45Cockpit
         eye.rotation = root.rotation;
         SeatPilot(aircraft, nose, nodes, eye);
         aircraft.cockpitViewPoint = eye;
-        MeshRenderer stock = cockpit.tacScreenRender;
+        MeshRenderer stock = (MeshRenderer)cockpit.tacScreenRender;
         TargetCam camera = aircraft.GetComponentInChildren<TargetCam>(true);
         bool shared = camera.targetScreenRenderer == stock;
         var glass = new Dictionary<string, Transform>(StringComparer.Ordinal);

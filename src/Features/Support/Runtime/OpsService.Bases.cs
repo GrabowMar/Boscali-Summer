@@ -455,7 +455,7 @@ internal sealed partial class OpsService
         var surveyed = new Dictionary<int, OpsTerrain>();
         var centre = new GlobalPosition(x, 0f, z);
         int first = 0;
-        GlobalPosition? attack = OpsPlanner.TryResolveTargetZone(WarState.Snapshot, side, 0, ref first, out float ax, out float az, out _)
+        GlobalPosition? attack = OpsPlanner.TryResolveTargetZone(WarState.Snapshot, side, ref first, out float ax, out float az, out _)
             ? new GlobalPosition(ax, 0f, az) : (GlobalPosition?)null;
         if (x == 0f && z == 0f && !OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out centre, out _, out _, attack) ||
             !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.MaxBase, surveyed, out float bx, out float bz, out float heading, out int zoneId) &&
