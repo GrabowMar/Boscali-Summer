@@ -31,6 +31,7 @@ BREACHES = {
     "module-dependencies": (HOME + "WorldModule.cs", "+internal class SeedF { protected override string[] Dependencies => null; }\n"),
     "patch-listed": (HOME + "Patches/SeedG.cs", "namespace BoscaliSummer.Features.World.Patches;\n[HarmonyLib.HarmonyPatch(typeof(Aircraft), \"X\")]\ninternal static class SeedG { static void Postfix() { } }\n"),
     "unit-created": (HOME + "Runtime/SeedH.cs", "namespace BoscaliSummer.Features.World.Runtime;\ninternal sealed class SeedH : ExtensionUnit { public override string UnitId => \"seed\"; public override void Install(ModuleContext ctx) { } }\n"),
+    "subsystem-id": (HOME + "Runtime/SeedHa.cs", "namespace BoscaliSummer.Features.World.Runtime;\ninternal static class SeedHa { internal const string Subsystem = \"seeded\"; }\n"),
     "slot-bound": ("src/Core/State/SeedIState.cs", "namespace BoscaliSummer.Core.State;\ninternal static class SeedIState { internal static readonly StateSlot<string> Slot = new StateSlot<string>(\"SeedI\"); }\n"),
     "hub-registered": ("src/Core/State/SeedJState.cs", "namespace BoscaliSummer.Core.State;\ninternal static class SeedJState { internal static void ResetForScene() { } }\n"),
     "narrow-bind": ("src/Core/State/SeedKState.cs", "namespace BoscaliSummer.Core.State;\ninternal static class SeedK { internal static void Bind(System.Action a, System.Action b, System.Action c, System.Func<int> d, System.Func<int> e) { } }\n"),
@@ -70,7 +71,7 @@ MISTAKES = (
     ("a missing return", "src/Core/State/SessionPorts.cs", r"\Z", "\ninternal static class SeedReturn { internal static int F(bool b) { if (b) return 1; } }\n", "not all code paths"),
 )
 # What someone might ask, and a name that must be among the first ten answers.
-QUESTIONS = (("trench late join replay", "TrenchNet"), ("local player takes over a vehicle", "UnitControlState"), ("limit how often a client may send", "SenderThrottle"), ("SetMissionPatch", "SetMissionPatch"))
+QUESTIONS = (("trench late join replay", "TrenchNet"), ("local player takes over a vehicle", "UnitControl"), ("limit how often a client may send", "SenderThrottle"), ("SetMissionPatch", "SetMissionPatch"))
 
 
 def run(facts: Facts) -> Result:
@@ -120,9 +121,32 @@ def _write(kit: Kit, path: str, text: str) -> None:
 
 
 def test_repo_is_clean(facts: Facts, _: Path):
-    """The rules and the docs check find nothing in the repo itself."""
+    """The rules find nothing in the repo itself, and the docs check nothing that this work brought in."""
     yield from (f"{f['path']}:{f['line']} [{f['rule']}] {f['detail']}" for f in rules.findings(facts))
-    yield from docs.lint(facts).lines[1:]
+    result = docs.lint(facts, change.Edits(facts))
+    yield from [] if result.ok else result.lines[1:]
+
+
+def test_docs_bite(facts: Facts, folder: Path):
+    """The guide check fails on what the work broke, in the guide or behind it, and on nothing that was there before."""
+    kit = _copy(facts, folder)
+    guide, unit, module = HOME + "AGENTS.md", HOME + "Runtime/WeatherUnit.cs", HOME + "WorldModule.cs"
+    start = {p: kit.repo.read(p) for p in (guide, unit, module)}
+    renamed = {p: start[p].replace("WeatherUnit", "WeatherUnitX") for p in (unit, module)}
+    named = start[guide] + "\n`WeatherUnit` is named here.\n"
+    for what, texts, said in (
+        ("nothing", {}, None),
+        ("a harmless line", {guide: start[guide] + "\nA harmless line.\n"}, None),
+        ("a broken link", {guide: start[guide] + "\nSee [x](nope.md).\n"}, "nope.md"),
+        ("a type that is not there", {guide: start[guide] + "\nSee `NoSuchType`.\n"}, "NoSuchType"),
+        ("a renamed type that a guide names", {guide: named, **renamed}, "WeatherUnit"),
+    ):
+        for path, text in {**start, **texts}.items():
+            _write(kit, path, text)
+        after = Facts(Kit(str(folder)))
+        result = docs.lint(after, change.Edits(after))
+        if result.ok != (said is None) or said and not any(said in line for line in result.lines[1:]):
+            yield f"wrong about {what}: {'; '.join(result.lines)[:300]}"
 
 
 def test_rules_bite(facts: Facts, folder: Path):

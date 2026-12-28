@@ -39,6 +39,8 @@ _WORD = re.compile(r"[A-Za-z_]\w*|\d+")
 _HUMPS = re.compile(r"[A-Z]+(?![a-z])\d*|[A-Z][a-z]+\d*|[a-z]+\d*|\d+[A-Za-z]*")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 _TERM = re.compile(r"^\*\*([^*]+)\*\*[^\n]*(?:\n(?!\*\*|#).+)*", re.MULTILINE)
+_TASKS = "Where to change what"  # the heading whose table rows are answers of their own
+_ROW = re.compile(r"^\|(?!\s*:?-)\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$", re.MULTILINE)
 
 
 @lru_cache(maxsize=None)
@@ -67,8 +69,12 @@ def _code_rows(path: str, text: str) -> list[tuple[tuple, tuple]]:
     return rows
 
 
+def _plain(markdown: str) -> str:
+    return " ".join(re.sub(r"[`*]|\]\([^)]*\)|\[", "", markdown).split())
+
+
 def _doc_rows(path: str, text: str) -> list[tuple[tuple, tuple]]:
-    """The same for a guide: one row per section, and one per glossary term."""
+    """The same for a guide: a row per section, per glossary term and per line of a "Where to change what" table."""
     pattern, kind = (_TERM, "term") if path == "GLOSSARY.md" else (_HEADING, "section")
     marks = list(pattern.finditer(text))
     rows = []
@@ -77,7 +83,13 @@ def _doc_rows(path: str, text: str) -> list[tuple[tuple, tuple]]:
         name = m.group(1) if kind == "term" else m.group(2)
         body = text[m.start() : end]
         line = text.count("\n", 0, m.start()) + 1
-        summary = " ".join(re.sub(r"[`*]|\]\([^)]*\)|\[", "", body[len(m.group().split("\n")[0]) if kind == "section" else 0 :]).split())[:240]
+        if name == _TASKS:
+            for row in list(_ROW.finditer(body))[1:]:  # the first is the table's head
+                task, place, at = _plain(row.group(1)), _plain(row.group(2)), line + body.count("\n", 0, row.start())
+                search = (words_of(task), words_of(place), "", "", words_of(path), "")
+                rows.append(((f"{task}|{at}", "task", task, "", "", task, "", "", place, at, at, at, sum(map(len, search))), search))
+            body = _ROW.sub("", body)
+        summary = _plain(body[len(m.group().split("\n")[0]) if kind == "section" else 0 :])[:240]
         search = (words_of(name), words_of(summary), "", "", words_of(path), words_of(body))
         rows.append(((f"{name}|{line}", kind, name, "", "", name, "", "", summary, line, line, line + body.rstrip().count("\n"), sum(map(len, search))), search))
     return rows

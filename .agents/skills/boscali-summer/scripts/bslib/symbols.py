@@ -11,6 +11,7 @@ from .index import Index
 from .repo import BsError
 
 TYPES = ("class", "struct", "interface", "enum", "record", "delegate")
+GUIDE_KINDS = ("section", "term", "task")  # what guides and the glossary hold, not code
 KINDS = {
     "c": "call", "g": "method value", "r": "read", "w": "write", "u": "read+write", "s": "subscribe", "n": "construct", "t": "mention",
     "b": "base", "o": "nameof/typeof", "a": "attribute", "v": "override", "i": "implement",
@@ -51,7 +52,7 @@ class Symbol:
     @property
     def title(self) -> str:
         """The signature with its container, short enough for one line."""
-        if self.main["kind"] in ("section", "term"):
+        if self.main["kind"] in GUIDE_KINDS:
             return self.main["name"]
         signature = re.sub(rf"^(?:(?:{_NOISE})\s+)*", "", self.main["signature"])
         if self.is_type:
@@ -167,7 +168,7 @@ class Symbols:
             return []
         qualifier, _, name = named.group("name").rpartition(".")
         for exact in (True, False):
-            rows = [r for r in self.db.execute("select * from symbols where name = ? collate nocase and kind not in ('section','term')", (name.lstrip("~"),)) if self._fits(r, qualifier, name.lstrip("~"), exact)]
+            rows = [r for r in self.db.execute(f"select * from symbols where name = ? collate nocase and kind not in {GUIDE_KINDS}", (name.lstrip("~"),)) if self._fits(r, qualifier, name.lstrip("~"), exact)]
             if named.group("parameters") is not None:
                 rows = [r for r in rows if self._takes(r, named.group("parameters"))]
             if rows:
@@ -202,7 +203,7 @@ class Symbols:
             inherited = [m for owner in self.resolve(qualifier) for m in self.inherited(owner, name)]
             if inherited:
                 return self.order(inherited)
-        names = [r["name"] for r in self.db.execute("select distinct name from decls where kind not in ('section','term')")]
+        names = [r["name"] for r in self.db.execute(f"select distinct name from decls where kind not in {GUIDE_KINDS}")]
         close = [n for n in names if name.lower() in n.lower()][:400] or difflib.get_close_matches(name, names, 6, 0.75)
         close = sorted(close, key=lambda n: -difflib.SequenceMatcher(None, n.lower(), name.lower()).ratio())[:8]
         hint = f"; close names: {', '.join(close)}" if close else ""

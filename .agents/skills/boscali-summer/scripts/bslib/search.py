@@ -22,7 +22,7 @@ _IRREGULAR = dict(
 )
 # How much a word says about a declaration, by where it occurs. Weights are deliberately plain: tuning finer than this fits noise.
 _COLUMNS = {"name": 5.0, "container": 4.0, "doc": 3.0, "path": 2.0, "signature": 2.0, "body": 1.2}
-_KINDS = {"class": 1.5, "struct": 1.4, "interface": 1.4, "record": 1.4, "enum": 1.0, "ctor": 0.8, "term": 1.2, "section": 0.7, "property": 0.6, "field": 0.6, "const": 0.6, "member": 0.5}
+_KINDS = {"class": 1.5, "struct": 1.4, "interface": 1.4, "record": 1.4, "enum": 1.0, "ctor": 0.8, "term": 1.2, "task": 1.5, "section": 0.7, "property": 0.6, "field": 0.6, "const": 0.6, "member": 0.5}
 _SATURATION, _LENGTH, _COVERAGE = 2.5, 0.75, 2.0
 _PREFIX, _SYNONYM, _TESTS = 0.7, 0.8, 0.5
 

@@ -9,7 +9,7 @@ from functools import lru_cache
 from .domain import Facts
 from .kit import Result, plural
 from .repo import BsError
-from .symbols import clip
+from .symbols import GUIDE_KINDS, clip
 
 # Characters, because every agent pays for a guide it loads. The root guide is in each session's context from the start.
 BUDGETS = (("AGENTS.md", 9000), ("llms.txt", 4000), ("GLOSSARY.md", 16000), (".agents/skills/*/SKILL.md", 12000), ("src/**/AGENTS.md", 9000))
@@ -17,14 +17,22 @@ _COUNTED = "files|LOC|lines|suites|units|hubs|slots|ports|messages|patches|modul
 _LIMIT = re.compile(r"(?:\b(?:most|max|maximum|under|over|above|below|limit|budget|up to|first|last|than|least|every|per|within|exceed\w*|about)|[<>≤≥=/])\s*\W*$", re.I)
 
 
-def lint(facts: Facts) -> Result:
+def lint(facts: Facts, edits=None) -> Result:
+    """Every problem, or with `edits` (change.Edits) those this work caused; the ones that were there before are one line."""
     found: list[tuple[str, int, str]] = []
     for path in facts.repo.docs:
         text = facts.repo.read(path)
         found += [(path, line, problem) for line, problem in _problems(facts, path, text)]
     found += _missing_guides(facts)
+    everything = len(found)
+    if edits is not None:
+        gone = {row.split("\t")[2] for row in edits.gone(facts)} | {p.rsplit("/", 1)[-1] for p in edits.all if not (facts.repo.root / p).exists()}
+        before = {(p, problem) for p in edits.all if p in facts.repo.docs for _, problem in _problems(facts, p, facts.repo.at(edits.start, p) or "")}
+        found = [f for f in found if (f[0] in edits.all and (f[0], f[2]) not in before) or gone & {w for m in re.findall(r"[\w.-]+", f[2]) for w in (m, *m.split("."))}]
     lines = [f"docs: {plural(len(found), 'problem')}" if found else f"docs: ok ({len(facts.repo.docs)} files)"]
     lines += [f"  {p}:{n}  {problem}" for p, n, problem in found]
+    if everything > len(found):
+        lines.append(f"  and {plural(everything - len(found), 'older problem')} that this work did not cause: bs docs")
     return Result(lines, [{"path": p, "line": n, "problem": t} for p, n, t in found], ok=not found)
 
 
@@ -131,7 +139,7 @@ def _name(facts: Facts, text: str, prefix: bool) -> str | None:
 
 @lru_cache(maxsize=None)
 def _outside_name(facts: Facts, name: str) -> bool:
-    if facts.db.execute("select 1 from decls where name = ? and kind not in ('section','term') limit 1", (name,)).fetchone():
+    if facts.db.execute(f"select 1 from decls where name = ? and kind not in {GUIDE_KINDS} limit 1", (name,)).fetchone():
         return True
     if facts.db.execute("select 1 from outside where member = ? or type = ? limit 1", (name, name)).fetchone():
         return True

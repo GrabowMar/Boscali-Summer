@@ -13,7 +13,7 @@ from .domain import Facts, event_flow, run_suites
 from .kit import Kit, Result, capped, plural
 from .navigate import _callees_of, _callers_of, _listing, _outline_type, _tree_lines, entry_point, guide_purpose
 from .repo import AVIONICS_PROJECT, TESTS_PROJECT, BsError
-from .symbols import TYPES, Symbol, clip
+from .symbols import GUIDE_KINDS, TYPES, Symbol, clip
 
 SOURCE_LINES = 70  # context prints a member in full up to this length
 MEMBER_LINES = 40  # and this many members of a type
@@ -347,10 +347,11 @@ def rule_list(facts: Facts) -> Result:
 def check(facts: Facts, base: str | None = None, fast: bool = False, full: bool = False, quiet: bool = True, only: list[str] | None = None) -> Result:
     """Everything this machine can check, cheapest first."""
     parts: dict[str, Result] = {}
-    found = rules.findings(facts, edits=Edits(facts, base))
+    edits = Edits(facts, base)
+    found = rules.findings(facts, edits=edits)
     breaches = sum(f["level"] == "breach" for f in found)
     parts["rules"] = Result([plural(breaches, "breach") if breaches else f"ok ({len(rules.RULES)} rules)", *_told(found)], found, ok=not breaches)
-    parts["docs"] = docs.lint(facts)
+    parts["docs"] = docs.lint(facts, edits)
     if not fast:
         if facts.kit.engine.available:
             suites = _affected_suites(facts, base, full, only)
@@ -459,7 +460,7 @@ def _link_beside(facts: Facts, old: str, new: list[str]) -> list[str]:
 def rename(facts: Facts, target: str, new: str, dry: bool = False) -> Result:
     """Renames a declaration and every reference that resolves to it."""
     symbol = facts.kit.symbols.one(target)
-    if symbol.main["kind"] in ("section", "term"):
+    if symbol.main["kind"] in GUIDE_KINDS:
         raise BsError("only code can be renamed")
     held = contracts.holders(facts, {symbol.name})
     out = facts.kit.engine.call("rename", facts.repo.compiled, path=symbol.main["path"], line=symbol.main["line"], name=symbol.main["name"], to=new, dry_run=dry)

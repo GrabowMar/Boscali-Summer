@@ -46,6 +46,9 @@ def per_edit(id: str, text: str):
     return lambda check: RULES.append(Rule(id, " ".join(text.split()), check, "edit")) or check
 
 
+_SUBSYSTEM = re.compile(r'(?:\bAllowsModule\(|\b[sS]ubsystem(?:Id)?\s*[:=]\s*)\s*"([^"]+)"')
+
+
 class Source:
     """One src/ file, with the forms of its text the checks need."""
 
@@ -168,6 +171,30 @@ def _unit_created(facts: Facts):
                 if needed not in before:
                     yield unit["path"], unit["line"], f"{unit['class']} depends on '{needed}', which {module['class']} does not create before it"
             before.add(unit["id"])
+
+
+@whole_repo("subsystem-id", """Core/Game/MissionProfile.cs knows every id that can be switched off: BattlefieldModules lists the extensions with
+AffectsBattlefield, LegacyParentById gives each part of an extension (an aircraft, a game mode) its extension. An id it does not know
+counts as switched on whatever the player chose.""")
+def _subsystem_id(facts: Facts):
+    path = "src/Core/Game/MissionProfile.cs"
+    text = csharp.mask(facts.raw.get(path, ""), keep_strings=True)
+    listed = re.search(r"\bBattlefieldModules\s*=[^{]*\{([^}]*)\}", text)
+    if not listed:
+        return
+    battlefield, parts = set(re.findall(r'"([\w-]+)"', listed.group(1))), dict(re.findall(r'\["([\w-]+)"\]\s*=\s*"([\w-]+)"', text))
+    modules = {m["id"]: m for m in facts.modules}
+    for id, module in modules.items():
+        if (module["scope"] == "battlefield") != (id in battlefield):
+            yield module["path"], module["line"], f"'{id}' {'is missing from' if id not in battlefield else 'stands without AffectsBattlefield in'} MissionProfile.BattlefieldModules"
+    for part, parent in parts.items():
+        if parent not in modules:
+            yield path, text.count("\n", 0, text.index(f'["{part}"]')) + 1, f"'{part}' belongs to '{parent}', which is no extension"
+    for source_path, raw in facts.raw.items():
+        if source_path.startswith("src/") and ("AllowsModule" in raw or "ubsystem" in raw):
+            for m in _SUBSYSTEM.finditer(csharp.mask(raw, keep_strings=True)):
+                if m.group(1) not in modules and m.group(1) not in parts:
+                    yield source_path, raw.count("\n", 0, m.start()) + 1, f"MissionProfile does not know '{m.group(1)}'"
 
 
 @whole_repo("slot-bound", "Every StateSlot is bound by an extension through ctx.BindPort or ctx.BindPortLease, so teardown releases it.")

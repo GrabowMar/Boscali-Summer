@@ -446,8 +446,8 @@ KINDS: dict[str, Kind] = {
     )),
     "extension": Kind((("src/Features/$Name/${Name}Module.cs", EXTENSION_MODULE), ("src/Features/$Name/Runtime/${Name}Unit.cs", UNIT), ("src/Features/$Name/AGENTS.md", EXTENSION_GUIDE)), (
         "src/FeatureRegistry.cs, Compose(): add `new Features.$Name.${Name}Module(),`",
-        "tests/BoscaliSummer.Tests/Suites/ArchitectureGuardTests.cs counts the extensions: raise the number",
-        "AGENTS.md at the root: add its row to the table of areas",
+        "Does it change the battlefield? `AffectsBattlefield => true`, and its id goes into BattlefieldModules in src/Core/Game/MissionProfile.cs; into VanillaPlus there too if ordinary missions run it",
+        "llms.txt at the root: add its line under Extensions",
     ), extension=False),
     "port": Kind((("src/Core/State/${Name}Ports.cs", PORT), ("src/Core/State/${Name}State.cs", PORT_HUB)), (
         "src/Core/State/CoreStateRegistry.cs: add `StateHub.Register(nameof(${Name}State), ${Name}State.ResetForScene, ${Name}State.ClearBindings);`",
