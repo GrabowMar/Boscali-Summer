@@ -263,7 +263,7 @@ internal static class PalagliderTests
                     }
         });
 
-        TestRunner.Run("The elbows stay outside the swan-neck arms, with the hands on the lap, up and pulled", () =>
+        TestRunner.Run("The elbows stay outside the swan-neck arms, with the hands on the lap, up and pulled, and only raised arms open the armpit", () =>
         {
             foreach (bool right in new[] { false, true })
                 foreach ((float reach, float pull) in new[] { (0f, 0f), (1f, 0f), (1f, 1f) })
@@ -273,6 +273,8 @@ internal static class PalagliderTests
                     Vector3 wrist = PalagliderMotion.Wrist(fist, PalagliderMotion.Fingers(shoulder, fist));
                     Vector3 elbow = Hx42CouchMath.Elbow(shoulder, wrist, UpperArm, Forearm, PalagliderMotion.ElbowPole(right, reach), out _);
                     TestRunner.Assert(elbow.x * side > .32f, $"right {right}, reach {reach}, pull {pull}: elbow at {elbow.x}");
+                    float lift = PalagliderMotion.Raised(shoulder, elbow);
+                    TestRunner.Assert(reach > .5f && pull < .5f ? lift > .95f : lift < .05f, $"right {right}, reach {reach}, pull {pull}: armpit opened by {lift}");
                 }
         });
 

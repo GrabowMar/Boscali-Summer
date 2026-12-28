@@ -32,7 +32,7 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
     [SerializeField] private Vector3[] pulleys, pegAnkles;
     [SerializeField] private Vector3 seat, pegToe;
 
-    private readonly float[] reach = new float[2], pull = new float[2], rolled = new float[3], grip = { -1f, -1f };
+    private readonly float[] reach = new float[2], pull = new float[2], rolled = new float[3], grip = { -1f, -1f }, lift = { -1f, -1f };
     private readonly Vector3[] cable = new Vector3[17], bends = new Vector3[7];
     private PilotSkeleton skeleton;
     private MaterialPropertyBlock block;
@@ -41,6 +41,7 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
     private float back, backRate, side, sideRate, legAhead, legAheadRate, legRight, legRightRate, look;
     private float rpm, ghost, dropped, handsUsed = -99f, restless;
     private bool seen, inside, empty, grips;
+    private int sleeves = -1; // Lift_L, with Lift_R behind it: the armpits for raised arms
 
     internal float Rpm => rpm;
 
@@ -86,7 +87,9 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
         if (body == null || body.sharedMesh == null) return;
         skeleton = new PilotSkeleton(body);
         grips = body.sharedMesh.blendShapeCount >= 2;
-        grip[0] = grip[1] = -1f;
+        sleeves = body.sharedMesh.GetBlendShapeIndex("Lift_L");
+        if (body.sharedMesh.GetBlendShapeIndex("Lift_R") != sleeves + 1) sleeves = -1;
+        grip[0] = grip[1] = lift[0] = lift[1] = -1f;
         body.bones[PilotSkeleton.Head].localScale = Vector3.zero; // this one flies in our own helmet, not in the jet pilot's
     }
 
@@ -265,6 +268,8 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
             skeleton.Limb(arm, Torso, shoulder, PalagliderMotion.Wrist(fist, fingers), PalagliderMotion.ElbowPole(right, reach[k]), hand, true);
             float closed = right ? 100f : 100f * Mathf.InverseLerp(PalagliderMotion.Pickup - .1f, PalagliderMotion.Pickup, reach[k]) * .9f + 10f;
             if (grips && Mathf.Abs(closed - grip[k]) > .5f) body.SetBlendShapeWeight(k, grip[k] = closed);
+            float raised = 100f * PalagliderMotion.Raised(shoulder, skeleton.At(arm + 1));
+            if (sleeves >= 0 && Mathf.Abs(raised - lift[k]) > .5f) body.SetBlendShapeWeight(sleeves + k, lift[k] = raised);
             if (!right) continue;
             throttle.SetLocalPositionAndRotation(fist + hand * new Vector3(-.004f, .002f, 0f), Quaternion.LookRotation(hand * Vector3.up, hand * Vector3.forward));
             PalagliderMotion.Cable(bends, fist, fingers, hand * Vector3.forward, skeleton.At(arm + 2), skeleton.At(arm + 1));

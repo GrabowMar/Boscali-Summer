@@ -72,6 +72,9 @@ internal static class PalagliderMotion
         return new Vector3(right ? pole.x : -pole.x, pole.y, pole.z);
     }
 
+    // How far the upper arm is raised, for the shapes that open the sleeve's armpit: 1 with the hands at the brakes, 0 in the lap or with the brakes pulled.
+    internal static float Raised(Vector3 shoulder, Vector3 elbow) => Mathf.Clamp01(((elbow - shoulder).normalized.y + .60f) / .56f);
+
     // The flight computer, strapped to the left thigh: it moves with the leg, on a cushion that tips it to the eye. face: out of its glass.
     private const float OnThigh = .64f, Lift = .134f, TipBack = .15838f, TipIn = .05241f; // the last two: tangents of 9 and 3 degrees
 
