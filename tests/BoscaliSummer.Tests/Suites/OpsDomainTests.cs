@@ -259,10 +259,10 @@ internal static class OpsDomainTests
             };
             var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
 
-            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 12f, 10f, out _, out _, out _, out _, costFactor: 1f);
-            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 12f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
-            TestRunner.Assert(!aiNormal, "AI cannot plan 16+ OP Fires op with 12 OP at 1.0x");
-            TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (11 OP) with 12 OP under Shadow War");
+            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 14f, 10f, out _, out _, out _, out _, costFactor: 1f);
+            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 14f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
+            TestRunner.Assert(!aiNormal, "AI cannot plan its 20 OP Barrage with 14 OP at 1.0x");
+            TestRunner.Assert(aiShadow && planned == WarOpsActionId.Barrage, "AI plans Barrage (14 OP) with 14 OP under Shadow War");
         });
 
         TestRunner.Run("OpsOrbit holds stationary station, smoothly interpolates Delta-V burns, and clamps to theater", () =>

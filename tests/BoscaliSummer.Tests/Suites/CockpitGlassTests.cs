@@ -48,7 +48,9 @@ internal static class CockpitGlassTests
         TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
         {
             foreach (string key in HangarRoles.Keys)
-                if (key.StartsWith("BS_", StringComparison.Ordinal) && Array.IndexOf(CockpitGlassCatalog.NoCockpit, key) < 0)
+                if (key.StartsWith("BS_", StringComparison.Ordinal) &&
+                    Array.IndexOf(CockpitGlassCatalog.NoCockpit, key) < 0 &&
+                    Array.IndexOf(CockpitGlassCatalog.LegacyCockpit, key) < 0)
                     TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
         });
 

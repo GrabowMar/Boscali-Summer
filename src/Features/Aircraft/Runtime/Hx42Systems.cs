@@ -49,7 +49,6 @@ internal sealed class Hx42Systems : MonoBehaviour
     private float nextThreatScan;
     private float nextLaserDamageTick;
     private float testPulseTimer;
-    private int shieldIntercepts;
     private LineRenderer beamLine;
     private Material ownedBeamMat;
 
@@ -228,7 +227,6 @@ internal sealed class Hx42Systems : MonoBehaviour
                     dealerID: aircraft.persistentID);
                 if (!wasDisabled && trackedMissile.disabled)
                 {
-                    shieldIntercepts++;
                     NotifyPilot("LASER: MISSILE INTERCEPTED");
                     trackedMissile = null;
                 }

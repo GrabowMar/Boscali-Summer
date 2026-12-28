@@ -106,7 +106,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private float mapOffset;
     private float rainMaximum;
     private bool halfResolution, temporalBlend;
-    private Vector3 lightDirection = Vector3.up;
 
     private int mapUpdates;
     private GameObject root;
@@ -305,7 +304,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             ambient = new Color(ar, ag, ab, ambient.a);
             ground = new Color(gr, gg, gb, ground.a);
         }
-        lightDirection = sunDirection;
         RainCurtainsEnabled = rainVisualsEnabled && rainMaximum > 0.02f;
         var frame = new CloudFrame
         {

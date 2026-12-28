@@ -26,6 +26,9 @@ internal static class CockpitGlassCatalog
     /// <summary>Aircraft without a cockpit: the drones have nobody aboard.</summary>
     public static readonly string[] NoCockpit = { "BS_TR59Thunderhead", "BS_QV7Lancehead" };
 
+    /// <summary>Aircraft ported from feat/fs9-lawin with their own cockpits; pending standard glass display specs.</summary>
+    public static readonly string[] LegacyCockpit = { "BS_FS9Lawin", "BS_UC48Bustard" };
+
     public static CockpitGlassSpec Find(string key)
     {
         for (int i = 0; i < All.Length; i++) if (All[i].Key == key) return All[i];

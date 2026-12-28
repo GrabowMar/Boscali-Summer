@@ -75,7 +75,6 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private AircraftThrustFx thrustFx;
     private readonly float[] visualAbAmount = new float[2];
     private float avgRpmRatio;
-    private float avgThrustRatio;
     private float lastRcsScale;
     private float lastRcsPitch;
     private float lastRcsRoll;
@@ -350,7 +349,6 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             }
         }
         avgRpmRatio = liveCount > 0 ? sumRpm / liveCount : 0f;
-        avgThrustRatio = liveCount > 0 ? sumThrust / liveCount : 0f;
 
         if (!Application.isBatchMode && !GameManager.IsHeadless && doorPos > 0.005f && liftFanRotors != null)
         {

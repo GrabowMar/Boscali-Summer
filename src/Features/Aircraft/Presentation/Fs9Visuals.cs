@@ -95,13 +95,13 @@ internal static class Fs9Visuals
             made.Add(paint);
             AirframeInternals.ResetSkinScalars(paint);
             Texture colour = art.GetTexture(ShaderIds.BaseMap);
-            paint.SetTexture("_Basecolor", colour);
+            paint.SetTexture(ShaderIds.Basecolor, colour);
             paint.SetTexture(ShaderIds.Livery, colour);
-            paint.SetTexture("_Normal", art.GetTexture(ShaderIds.BumpMap));
-            paint.SetTexture("_Metallic", art.GetTexture("_MetallicGlossMap"));
-            paint.SetTexture("_AO", art.GetTexture("_OcclusionMap"));
-            paint.SetTexture("_BasecolorDmg", wreck.GetTexture(ShaderIds.BaseMap));
-            paint.SetTexture("_NormalDmg", wreck.GetTexture(ShaderIds.BumpMap));
+            paint.SetTexture(ShaderIds.Normal, art.GetTexture(ShaderIds.BumpMap));
+            paint.SetTexture(ShaderIds.Metallic, art.GetTexture(ShaderIds.MetallicGlossMap));
+            paint.SetTexture(ShaderIds.AO, art.GetTexture(ShaderIds.OcclusionMap));
+            paint.SetTexture(ShaderIds.BasecolorDmg, wreck.GetTexture(ShaderIds.BaseMap));
+            paint.SetTexture(ShaderIds.NormalDmg, wreck.GetTexture(ShaderIds.BumpMap));
             return paint;
         });
 

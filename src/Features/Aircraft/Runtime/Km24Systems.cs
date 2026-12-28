@@ -15,7 +15,7 @@ internal sealed class Km24Systems : MonoBehaviour
     [SerializeField] private RotorShaft shaft;
     [SerializeField] private AeroPart tail;
     [SerializeField] private Transform tailRotor, tailHub;
-    [SerializeField] private Transform[] cuffs, tailBlades;
+    [SerializeField] private Transform[] cuffs;
     [SerializeField] private Quaternion[] cuffRest;
     [SerializeField] private Renderer mainBlur, tailBlur;
     [SerializeField] private Transform gunYaw, gunPitch, gunBarrels, sightYaw, sightPitch;

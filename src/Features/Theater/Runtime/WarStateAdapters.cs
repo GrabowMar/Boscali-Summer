@@ -25,7 +25,7 @@ internal sealed class WarStateAdapters :
     private readonly List<SecondaryObjectiveView> objectives = new List<SecondaryObjectiveView>(16);
     private readonly List<WarEventHistoryEntry> eventHistory = new List<WarEventHistoryEntry>(16);
     private readonly HashSet<string> seenEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud, historyRevision;
+    private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud;
     private string lastEventKey = string.Empty, lastActionResult = string.Empty;
     private ActiveEventView cachedEvent;
     private WarEventHistoryEntry? activeHistoryCandidate;
@@ -154,8 +154,7 @@ internal sealed class WarStateAdapters :
                     def != null ? def.Tier : WarEventTier.Medium,
                     def != null ? def.Category : WarEventCategory.Economic);
                 seenEventIds.Add(raw.Id);
-                historyRevision++;
-                EventStarted?.Invoke(view);
+                        EventStarted?.Invoke(view);
             }
         }
     }
@@ -166,7 +165,6 @@ internal sealed class WarStateAdapters :
         if (cap <= 0) return;
         eventHistory.Insert(0, entry);
         while (eventHistory.Count > cap) eventHistory.RemoveAt(eventHistory.Count - 1);
-        historyRevision++;
     }
 
     private ActiveEventView GetCurrentEventView()
@@ -381,7 +379,7 @@ internal sealed class WarStateAdapters :
     public void Reset()
     {
         EventStarted = null; commanders.Clear(); commandLog.Clear(); objectives.Clear();
-        eventHistory.Clear(); seenEventIds.Clear(); activeHistoryCandidate = null; historyRevision = 0;
+        eventHistory.Clear(); seenEventIds.Clear(); activeHistoryCandidate = null;
         cachedCmdRevision = cachedObjRevision = -1; lastEventKey = lastActionResult = string.Empty;
         cachedEvent = null; selectedForHud = 0;
     }

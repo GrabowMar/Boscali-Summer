@@ -19,7 +19,6 @@ internal sealed class CockpitGlass : MonoBehaviour
     {
         public CockpitGlassScreen Spec;
         public Transform Pane;
-        public Renderer Face;
         public Canvas Canvas;
         public GlassSurface Surface;
         public Vector2 Size; // in units

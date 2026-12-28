@@ -228,11 +228,16 @@ def test_index_follows_edits(facts: Facts, folder: Path):
     for path in files[10:14]:
         (kit.repo.root / path).unlink()
     _write(kit, HOME + "Runtime/SeedIndex.cs", "namespace BoscaliSummer.Features.World.Runtime;\ninternal static class SeedIndex { internal static bool F() => GameAccess.IsServer(); }\n")
-    followed = _content(Kit(str(folder)))
+    followed_kit = Kit(str(folder))
+    followed = _content(followed_kit)
+    followed_kit.index.db.close()
+    kit.index.db.close()
     shutil.rmtree(kit.repo.cache / "none", ignore_errors=True)
     for old in kit.repo.cache.glob("index.sqlite*"):
         old.rename(old.with_name("old-" + old.name))
-    fresh = _content(Kit(str(folder)))
+    fresh_kit = Kit(str(folder))
+    fresh = _content(fresh_kit)
+    fresh_kit.index.db.close()
     for table in followed:
         for sign, rows in (("missing", fresh[table] - followed[table]), ("left over", followed[table] - fresh[table])):
             yield from (f"{table}: {sign} {row}" for row in sorted(rows, key=str)[:3])

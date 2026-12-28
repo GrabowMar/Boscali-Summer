@@ -94,13 +94,13 @@ internal static class Uc48Visuals
         var paint = new Material(stock) { name = SkinName + "Live", hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
         AirframeInternals.ResetSkinScalars(paint);
-        paint.SetTexture("_Basecolor", clean.GetTexture(ShaderIds.BaseMap));
+        paint.SetTexture(ShaderIds.Basecolor, clean.GetTexture(ShaderIds.BaseMap));
         paint.SetTexture(ShaderIds.Livery, clean.GetTexture(ShaderIds.BaseMap));
-        paint.SetTexture("_Normal", clean.GetTexture(ShaderIds.BumpMap));
-        paint.SetTexture("_Metallic", clean.GetTexture("_MetallicGlossMap"));
-        paint.SetTexture("_AO", clean.GetTexture("_OcclusionMap"));
-        paint.SetTexture("_BasecolorDmg", scarred.GetTexture(ShaderIds.BaseMap));
-        paint.SetTexture("_NormalDmg", scarred.GetTexture(ShaderIds.BumpMap));
+        paint.SetTexture(ShaderIds.Normal, clean.GetTexture(ShaderIds.BumpMap));
+        paint.SetTexture(ShaderIds.Metallic, clean.GetTexture(ShaderIds.MetallicGlossMap));
+        paint.SetTexture(ShaderIds.AO, clean.GetTexture(ShaderIds.OcclusionMap));
+        paint.SetTexture(ShaderIds.BasecolorDmg, scarred.GetTexture(ShaderIds.BaseMap));
+        paint.SetTexture(ShaderIds.NormalDmg, scarred.GetTexture(ShaderIds.BumpMap));
 
         var skins = new List<Renderer>(96);
         var slots = new List<byte>(96);

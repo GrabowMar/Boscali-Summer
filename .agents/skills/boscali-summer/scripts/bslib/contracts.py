@@ -19,9 +19,9 @@ from .rules import per_edit, whole_repo
 HELD = {
     "NetHub": "Awake Update OnDestroy", "SceneLifecycle": "OnEnable OnDisable", "CoreEffectsModules": "ImmersionCoreModule", "AssetStore": "index",
     "AvConsole": "pageNames", "AvFooter": "text", "MiscWindow": "console", "MissionPrompt": "window deck systemsPage systemsTab",
-    "WarFrontMapLayer": "mapRoot staticVector countersVector animVector", "MfdMapInteractions": "ShowMenu", "ShadeField": "",
+    "MfdMapInteractions": "ShowMenu", "ShadeField": "",
     "SessionNet": "peers PushChanges", "AceRadialMenuUi": "OnApplicationFocus StillValid", "AceRadialInputSource": "Sample", "ShotPage": "Edges", "ShotScopeFeed": "Read",
-    "SelectionArea": "Commit Sample Tick", "MapHoldKey": "LateUpdate", "WarSnapshotView": "Regiments Brigades", "WarSideTally": "Regiments", "ComMapOverlay": "frontlineGraphic",
+    "SelectionArea": "Commit Sample Tick", "MapHoldKey": "LateUpdate",
     "LogisticsMapOverlay": "Active IsKnownTransport SiteCount SupplyLinkCount TruckCount VisibleSiteCount",
     "SkylarkFlightMode": "FixedUpdate CaptureCommand Set", "SkylarkGear": "LateUpdate", "SkylarkWeapons": "Refit", "SkylarkCoilsDryPatch": "Refused", "SkylarkHangars": "IsCompatible",
     "SkylarkCockpitDetails": "", "SkylarkFlightStrip": "", "SkylarkTacticalVector": "", "Ch56CockpitLighting": "LightCount", "Ch56LiveTacScreenBinder": "IsLiveBound TacRenderer",

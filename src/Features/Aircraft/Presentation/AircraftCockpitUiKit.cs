@@ -1044,8 +1044,6 @@ public sealed class CockpitShellView
     public readonly CockpitThemePalette Palette;
     public readonly CockpitThemeSpec Spec;
 
-    private readonly TextMeshProUGUI tagLabel;
-    private readonly TextMeshProUGUI titleLabel;
     private readonly TextMeshProUGUI busLabel;
     private readonly Image statusDot;
     private readonly Image cautionPillBg;
@@ -1094,8 +1092,6 @@ public sealed class CockpitShellView
         Content = content;
         Rail = rail;
         Footer = footer;
-        this.tagLabel = tagLabel;
-        this.titleLabel = titleLabel;
         this.busLabel = busLabel;
         this.statusDot = statusDot;
         this.cautionPillBg = cautionPillBg;
