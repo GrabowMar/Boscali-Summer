@@ -29,6 +29,7 @@
 - **High clouds like drawn-out hair:** cirrus has fine strands that thin out toward their ends, instead of flat shapes with hard edges.
 - **Fog banks in drifts:** a fog bank has soft, torn rims and gaps to look through, and fades in and out evenly.
 - **Wet ground:** soaked land is clearly darker, puddles no longer stand in rows, and wet slopes no longer show bright triangles in the sun.
+- **Rain on the canopy reacts to how you fly:** drops sit still on parked glass, break loose large to small in the take-off run and streak back until the glass is nearly clean. Hard turns, braking and flying inverted push the water the way the G pulls.
 - **Rain over the sea:** heavy rain no longer lays a flat grey sheet over the water with a dark circle around you. Mist on hills stays as it was.
 
 ### Removed

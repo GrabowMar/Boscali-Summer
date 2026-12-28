@@ -763,6 +763,14 @@ internal static class CloudReducedTests
             TestRunner.Assert(HeapMath.StormTower(1f, 6000f, 10000f, 1f) > 1000f && HeapMath.StormTower(0f, 6000f, 10000f, 1f) < 0f, "a tower stands on its axis, not at its rim");
         });
 
+        TestRunner.Run("Beads stay on parked glass and let go during the take-off run", () =>
+        {
+            TestRunner.Assert(CanopyShaderParams.Shear(8f, 1f) < 0.05f, "a breeze on the ramp leaves them");
+            TestRunner.Assert(CanopyShaderParams.Shear(75f, 1f) > 0.8f, "take-off speed clears them");
+            TestRunner.Assert(CanopyShaderParams.Shear(30f, 4f) > CanopyShaderParams.Shear(30f, 1f) + 0.2f, "G shakes them loose");
+            TestRunner.Assert(CanopyShaderParams.Shear(400f, 9f) <= 1f && CanopyShaderParams.Shear(0f, 0f) == 0f, "within 0 and 1");
+        });
+
         TestRunner.Run("The rain pictures tile and hold what the shader reads", () =>
         {
             const int n = RainTextures.Size;
