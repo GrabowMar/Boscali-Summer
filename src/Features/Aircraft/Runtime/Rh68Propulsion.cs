@@ -31,7 +31,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour
     [SerializeField] private AeroPart[] pods;               // these four: left, right
     [SerializeField] private Transform[] pushAt, blades;
     [SerializeField] private Renderer rotorBlur;
-    [SerializeField] private Renderer[] propBlurs;
+    [SerializeField] private Renderer[] propBlurs, propBlades;
 
     private readonly float[] angles = new float[2];
     private float pitch;                                    // of the propeller blades: -1 full reverse to 1
@@ -152,6 +152,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour
         pushAt = new[] { nodes["thrust_direction_L"], nodes["thrust_direction_R"] };
         blades = new[] { nodes["BS_RH68_Prop_L"], nodes["BS_RH68_Prop_R"] };
         propBlurs = new[] { nodes["BS_RH68_PropBlur_L"].GetComponent<Renderer>(), nodes["BS_RH68_PropBlur_R"].GetComponent<Renderer>() };
+        propBlades = new[] { nodes["BS_RH68_PropBlades_L"].GetComponent<Renderer>(), nodes["BS_RH68_PropBlades_R"].GetComponent<Renderer>() };
         foreach (Renderer disc in propBlurs) disc.enabled = false;
     }
 
@@ -273,6 +274,9 @@ internal sealed class Rh68Propulsion : MonoBehaviour
             angles[i] = Mathf.Repeat(angles[i] + (i == 0 ? 1f : -1f) * ratio * Rh68Specs.RotorRpm * Rh68Specs.PropGear * 6f * Time.deltaTime, 360f);
             blades[i].localRotation = rest[i] * Quaternion.Euler(0f, 0f, angles[i]);
             Blur(propBlurs[i], ratio);
+            // At 1,786 turns a minute the blades themselves would only flicker in their disc.
+            bool drawn = Mathf.InverseLerp(BlurFrom, BlurFull, Time.timeScale > .01f ? ratio * Mathf.Clamp01(Time.timeScale) : ratio) < .9f;
+            if (propBlades[i] != null && propBlades[i].enabled != drawn) propBlades[i].enabled = drawn;
         }
     }
 

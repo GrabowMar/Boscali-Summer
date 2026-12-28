@@ -164,6 +164,13 @@ internal static class Rh68Math
         return Math.Max(.6f, Math.Min(2.2f, 1.1f * Rh68Specs.MaxMassKg / donorLoadKg * donorTipMs * donorTipMs / (tip * tip)));
     }
 
+    public static float TakeoffMass(float fuelRatio, float storesKg) =>
+        Rh68Specs.EmptyMassKg + Rh68Specs.CrewKg + Rh68Specs.FuelCapacityKg * fuelRatio + storesKg;
+
+    /// <summary>The fuel a preset may take, 0 to 1: what it asks for, or less when its stores leave less room under the greatest weight.</summary>
+    public static float FuelThatFits(float wanted, float storesKg) =>
+        Math.Min(Clamp01(wanted), Clamp01((Rh68Specs.MaxMassKg - TakeoffMass(0f, storesKg)) / Rh68Specs.FuelCapacityKg));
+
     /// <summary>How far a main leg's arm turns up when its wheel stands this much higher than in the model. Negative while it hangs.</summary>
     public static float ArmTurnDeg(float wheelUpM)
     {
