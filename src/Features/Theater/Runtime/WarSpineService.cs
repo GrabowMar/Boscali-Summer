@@ -134,9 +134,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService, IW
     internal static bool Living => MissionProfile.AllowsModule("living-war");
 
     internal bool HasGraph => model.HasGraph;
-    internal static int ActiveGeometryRevision => Active != null ? Active.model.TopologyRevision : WarState.TopologyRevision;
     internal WarModel Model => model;
-    internal WarRegimentSteerer Steerer => steerer;
     internal WarSupplyLogistics Supply => supplyLogistics;
     internal WarStateAdapters Adapters => adapters ??= new WarStateAdapters(this);
     internal EventsSettings EventSettings => eventsSettings;

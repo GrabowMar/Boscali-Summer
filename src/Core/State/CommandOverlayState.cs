@@ -458,9 +458,6 @@ internal static class CommandOverlayState
 
     internal static class MapProjection
     {
-        public delegate bool ProjectHandler(float worldX, float worldZ, out float mapX, out float mapY);
-        public delegate bool LandCheckHandler(out Func<float, float, bool> isLand);
-
         private static UnityEngine.RectTransform theaterVectorHost;
         private static UnityEngine.RectTransform interactiveChromeHost;
 

@@ -285,11 +285,6 @@ internal static class WingRosterState
         return false;
     }
 
-    public static void BindSquad(ISquadHandler handler) => SquadSlot.Bind(handler);
-    public static void BindRosterView(ISquadRosterView view) => RosterViewSlot.Bind(view);
-    public static void BindOrders(IOrdersHandler handler) => OrdersSlot.Bind(handler);
-    public static void BindMapMenu(IMapMenuHandler handler) => MapMenuSlot.Bind(handler);
-
     internal static class WingOrders
     {
         public static bool Available => OrdersSlot.Available;

@@ -281,7 +281,7 @@ internal static class WeatherKeyWire
 
 internal static class TapePace
 {
-    public const int MinPace = 1, MaxPace = 6, DefaultPace = 3;
+    public const int MinPace = 1, MaxPace = 6;
     public const float MinSpeed = 18f, MaxSpeed = 45f;
 
     private static readonly float[] PaceSpeed = { 14f, 20f, 27f, 34f, 40f, 45f };

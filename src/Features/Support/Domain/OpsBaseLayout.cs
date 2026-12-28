@@ -124,7 +124,7 @@ internal readonly struct OpsDefenseSlot
 internal static class OpsBaseLayout
 {
     // Geometry in metres. Plot space: u away from track side (0 on truck centreline), v forward along truck heading.
-    public const float LaneHalf = 4.2f, TruckHalfW = 1.85f, TruckHalfL = 5.4f;
+    public const float TruckHalfW = 1.85f, TruckHalfL = 5.4f;
     public const float PlotU0 = 3.2f, PlotU1 = 18.0f, PlotHalfV = 9.0f;
     public const float HubTruckX = -5.8f, HubTruckZ = 0.0f;
     public const float RearStageZ = -78f, FrontExitZ = 78f;

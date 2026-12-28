@@ -4,22 +4,6 @@ namespace BoscaliSummer.Core.State;
 
 internal static partial class WarState
 {
-    public delegate WarOrderResult DeployBrigadeHandler(
-        WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy);
-    public delegate WarOrderResult CommandBrigadeHandler(
-        int brigadeId, WarBrigadeMission mission, int targetId, WarBrigadeStance stance,
-        float microX, float microZ, int focusUnitId);
-    public delegate WarOrderResult DrawFrontLineHandler(int frontIdOrZero, bool isFallback, WarPoint[] points);
-    public delegate WarOrderResult AssignGeneralHandler(int generalId, WarGeneralAttachmentKind kind, int targetId);
-    public delegate WarOrderResult DeployGroupHandler(
-        WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy);
-    public delegate WarOrderResult CommandGroupsHandler(
-        int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance);
-    public delegate WarOrderResult LaunchAirPackageHandler(
-        WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size);
-    public delegate WarOrderResult SetAirDoctrineHandler(
-        byte side, WarAirPriority priority, WarFormationSize size);
-
     public static byte LocalSide { get { IWarCommandPort cmd = CommandSlot.Current; return cmd != null ? cmd.LocalSide : (byte)0; } }
     public static WarDoctrine ActiveDoctrine => GetDoctrine(LocalSide);
 
@@ -340,22 +324,6 @@ internal static partial class WarState
         return result;
     }
 
-    // Transitional shims delegating into LegacyCommandOverlay.
-    public static void BindCategoryAndFocus(
-        Func<byte, WarCategoryProductionView> readCat,
-        Func<byte, WarProductionCategory, int, WarOrderResult> adjustCat,
-        Func<byte, WarEconomyTelemetryView> readEcon,
-        Func<byte, WarFocusTreeView> readFocus,
-        Func<byte, int, WarOrderResult> onStartFocus)
-    {
-        LegacyCommandOverlay o = EnsureLegacyCommand();
-        o.readCategoryProduction = readCat;
-        o.adjustCategoryAllocation = adjustCat;
-        o.readEconomyTelemetry = readEcon;
-        o.readFocusTree = readFocus;
-        o.startFocus = onStartFocus;
-    }
-
     public static void BindSeatAndOrders(
         Func<byte> onLocalSide,
         Func<byte, WarSeatView> onGetSeat,
@@ -389,52 +357,6 @@ internal static partial class WarState
         EnsureLegacyCommand().setSeatLocked = onSetSeatLocked;
     }
 
-    public static void BindBrigadesAndGenerals(
-        Func<byte, WarStockpileUnitView[]> onReadStockpile,
-        Func<byte, WarBrigadeTemplateStatusView[]> onReadBrigadeTemplates,
-        Func<byte, WarGeneralView[]> onReadGenerals,
-        Func<byte, WarIntelFowView> onReadIntelFow,
-        DeployBrigadeHandler onDeployBrigade,
-        CommandBrigadeHandler onCommandBrigade,
-        Func<int, WarOrderResult> onRejoinFront,
-        DrawFrontLineHandler onDrawFrontLine,
-        Func<int, WarOrderResult> onDeleteFrontLine,
-        AssignGeneralHandler onAssignGeneral,
-        Func<int, WarOrderResult> onFortifyZone)
-    {
-        LegacyCommandOverlay o = EnsureLegacyCommand();
-        o.readStockpile = onReadStockpile;
-        o.readBrigadeTemplates = onReadBrigadeTemplates;
-        o.readGenerals = onReadGenerals;
-        o.readIntelFow = onReadIntelFow;
-        o.deployBrigade = onDeployBrigade;
-        o.commandBrigade = onCommandBrigade;
-        o.rejoinFront = onRejoinFront;
-        o.drawFrontLine = onDrawFrontLine;
-        o.deleteFrontLine = onDeleteFrontLine;
-        o.assignGeneral = onAssignGeneral;
-        o.fortifyZone = onFortifyZone;
-    }
-
-    public static void BindGroupsAndAir(
-        Func<byte, WarGroupTemplateStatusView[]> onReadGroupTemplates,
-        DeployGroupHandler onDeployGroup,
-        CommandGroupsHandler onCommandGroups,
-        Func<byte, WarAirDoctrineView> onReadAirDoctrine,
-        LaunchAirPackageHandler onLaunchAirPackage,
-        SetAirDoctrineHandler onSetAirDoctrine,
-        Func<byte, WarEconomyPreset, WarOrderResult> onApplyEconomyPreset)
-    {
-        LegacyCommandOverlay o = EnsureLegacyCommand();
-        o.readGroupTemplates = onReadGroupTemplates;
-        o.deployGroup = onDeployGroup;
-        o.commandGroups = onCommandGroups;
-        o.readAirDoctrine = onReadAirDoctrine;
-        o.launchAirPackage = onLaunchAirPackage;
-        o.setAirDoctrine = onSetAirDoctrine;
-        o.applyEconomyPreset = onApplyEconomyPreset;
-    }
-
     public static void BindUnifiedLayers(
         Func<byte, float> onGetMorale,
         Func<byte, WarDoctrine> onGetDoctrine,
@@ -450,67 +372,5 @@ internal static partial class WarState
         o.getOpsCostFactor = onGetOpsCostFactor;
         o.acceptContract = onAcceptContract;
         o.cancelContract = onCancelContract;
-    }
-
-    public static void UnbindGroupsAndAir()
-    {
-        if (legacyCommand == null) return;
-        legacyCommand.readGroupTemplates = null;
-        legacyCommand.deployGroup = null;
-        legacyCommand.commandGroups = null;
-        legacyCommand.readAirDoctrine = null;
-        legacyCommand.launchAirPackage = null;
-        legacyCommand.setAirDoctrine = null;
-        legacyCommand.applyEconomyPreset = null;
-    }
-
-    public static void UnbindBrigadesAndGenerals()
-    {
-        if (legacyCommand == null) return;
-        legacyCommand.readStockpile = null;
-        legacyCommand.readBrigadeTemplates = null;
-        legacyCommand.readGenerals = null;
-        legacyCommand.readIntelFow = null;
-        legacyCommand.deployBrigade = null;
-        legacyCommand.commandBrigade = null;
-        legacyCommand.rejoinFront = null;
-        legacyCommand.drawFrontLine = null;
-        legacyCommand.deleteFrontLine = null;
-        legacyCommand.assignGeneral = null;
-        legacyCommand.fortifyZone = null;
-    }
-
-    public static void UnbindUnifiedLayers()
-    {
-        if (legacyCommand == null) return;
-        legacyCommand.getMorale = null;
-        legacyCommand.getDoctrine = null;
-        legacyCommand.setDoctrine = null;
-        legacyCommand.getOpsCostFactor = null;
-        legacyCommand.acceptContract = null;
-        legacyCommand.cancelContract = null;
-    }
-
-    public static void UnbindSeatAndOrders()
-    {
-        if (legacyCommand != null)
-        {
-            legacyCommand.readCategoryProduction = null;
-            legacyCommand.adjustCategoryAllocation = null;
-            legacyCommand.readEconomyTelemetry = null;
-            legacyCommand.readFocusTree = null;
-            legacyCommand.startFocus = null;
-            legacyCommand.localSide = null;
-            legacyCommand.getSeat = null;
-            legacyCommand.takeSeat = null;
-            legacyCommand.releaseSeat = null;
-            legacyCommand.appointSeat = null;
-            legacyCommand.setSeatLocked = null;
-            legacyCommand.previewOrder = null;
-            legacyCommand.submitOrder = null;
-            UnbindBrigadesAndGenerals();
-            UnbindGroupsAndAir();
-        }
-        ResetPreviewAndCausal();
     }
 }

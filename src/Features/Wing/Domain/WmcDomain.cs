@@ -360,7 +360,7 @@ internal static class OrderGrid
 {
     public const int Rows = 6, Columns = 4;
     public static readonly string[] RowLabels = { "OFFENSE", "DEFENSE", "MOVE", "AREA", "SUPPORT", "WING" };
-    public const string ReactLabel = "REACT", ReactRail = "armed";
+    public const string ReactLabel = "REACT";
 
     public static readonly GridCell[] React =
     {

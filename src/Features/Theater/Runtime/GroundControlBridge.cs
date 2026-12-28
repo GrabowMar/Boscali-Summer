@@ -130,7 +130,6 @@ internal sealed class TrenchWarDirectiveFeed
     private int lastDirectiveHash;
 
     public IReadOnlyList<TrenchFrontDirective> Fronts => fronts;
-    public IReadOnlyList<TrenchLiveStatus> LiveLines => liveLines;
     public int ActiveLineCount => liveLines.Count;
     public float GlobalTrenchSpeedMult { get; private set; } = 1f;
     public int DirectiveRevision { get; private set; }
@@ -460,7 +459,6 @@ internal sealed class TrenchWarDirectiveFeed
 /// </summary>
 internal static class GroundControlBridge
 {
-    public const float FocusTargetOpportunityBoost = 4f;
     public const float AggressiveOpportunityBoost = 1.15f;
     public const float DefensiveGroundCapM = 2500f;
     public const float DefensiveAirCapM = 6000f;
@@ -478,7 +476,6 @@ internal static class GroundControlBridge
 
     internal static bool HasAnyControl => units.Count > 0;
     internal static bool HasManagedSupport => managedSupport.Count > 0;
-    internal static int ManagedUnitCount => units.Count;
 
     internal static int FollowerCount
     {

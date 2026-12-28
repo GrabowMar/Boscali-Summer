@@ -154,13 +154,6 @@ internal static class TuningCatalog
         _ => "FUEL",
     };
 
-    public static string SlotShortLabel(TuningSlot slot) => slot switch
-    {
-        TuningSlot.Engine => "ENG",
-        TuningSlot.FlightControl => "FCS",
-        _ => "FRM",
-    };
-
     public static string Percent(float factor)
     {
         int pct = (int)Math.Round((factor - 1f) * 100f);

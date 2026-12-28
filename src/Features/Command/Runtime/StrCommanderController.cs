@@ -77,7 +77,6 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     internal static IReadOnlyList<WarPoint> DragPoints => Active != null ? Active.dragPoints : EmptyPoints;
     internal static WarPoint DragStartWorld => Active != null ? Active.dragStartWorld : default;
     internal static WarPoint DragCurrentWorld => Active != null ? Active.dragCurrentWorld : default;
-    internal static Vector2 DragStartScreen => Active != null ? Active.dragStartScreen : default;
     internal static int HoverSnapZoneId => Active != null ? Active.hoverSnapZoneId : 0;
     internal static bool LocalSeated => Active != null && Active.localSeated;
     internal static bool LocalCanCommand => Active != null && Active.localCanCommand;

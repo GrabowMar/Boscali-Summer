@@ -34,8 +34,6 @@ internal static class RadioState
 
     public static void UnbindRemote() => RemoteSlot.Unbind();
 
-    public static void BindExtended(IRadioExtendedPort port) => ExtendedSlot.Bind(port);
-
     public static void UnbindExtended() => ExtendedSlot.Unbind();
 
     public static void ResetForScene()

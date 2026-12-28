@@ -212,7 +212,7 @@ internal static partial class VanillaMfdRebuild
 
     internal sealed class PillSwitch : AvPart
     {
-        public const float SwitchW = 34f, SwitchH = 20f;
+        public const float SwitchH = 20f;
         private readonly AvFrame track, knob;
         private readonly AvHit hit;
         private bool on, interactable = true, hover;

@@ -12,8 +12,6 @@ internal static class Sa74ControlState
 {
     public static readonly float[] YieldPresetsKt = { 15000f, 50000f, 74000f };
 
-    public delegate string LaunchHandler(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide);
-
     /// <summary>Server: lifts a satellite off <paramref name="site"/>, flying towards <paramref name="downrange"/>; seconds to orbit.</summary>
     public delegate float OrbitalLaunchHandler(GlobalPosition site, GlobalPosition downrange, byte factionSide);
 

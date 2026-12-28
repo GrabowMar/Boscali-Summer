@@ -73,7 +73,6 @@ internal sealed class Kr37KanyukFlight : MonoBehaviour
     public bool MotorLit => motorLit;
     public bool WingUnfolded => wingUnfolded;
     public float WingUnfoldAngleDeg => wingAngleDeg;
-    public float ElapsedSinceLaunch => elapsedSinceLaunch;
 
     internal void BindVisuals(Transform wing)
     {

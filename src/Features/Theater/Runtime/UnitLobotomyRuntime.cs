@@ -58,7 +58,6 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
     public static bool Enabled => cachedEnabled;
     public static bool AStarEnabled => cachedEnabled && cachedAStarEnabled;
     public static bool GroundFollowerEnabled => cachedEnabled && cachedGroundFollowerEnabled;
-    public static bool GroundSleepEnabled => cachedEnabled && cachedGroundSleepEnabled;
     public static bool GroundSettledSleep => cachedEnabled && cachedGroundSleepEnabled;
     private static bool GroundGlideEnabled => GroundSettledSleep && cachedGroundGlideEnabled && cachedIsServer;
     public static float GroundFarLodMeters => cachedGroundFarLodMeters;
@@ -68,7 +67,6 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
     public static float AirComplexPhysicsExitM => cachedAirComplexExitM;
     public static bool IsServerCached => cachedIsServer;
     public static bool IsHostCached => cachedIsHost;
-    public static bool IsMultiplayerCached => cachedIsMultiplayer;
 
     public static bool IsPossessedFast(PersistentID id)
     {
@@ -80,7 +78,6 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
     }
 
     public int SleepingGroundUnits => sleepingGroundUnitsCount;
-    public int GlidingGroundUnits => GroundGlide.Count;
     public int LobotomizedFollowers => GroundControlBridge.FollowerCount;
     public int SimplePhysicsAiAircraft => simplePhysicsAiAircraftCount;
     public int AStarCalls => aStarCalls;

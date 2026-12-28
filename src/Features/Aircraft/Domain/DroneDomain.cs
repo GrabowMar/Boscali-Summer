@@ -240,15 +240,6 @@ internal static class KestrelProfile
         return weight - Mathf.Clamp(range, 0f, SpotRadius) * 0.1f;
     }
 
-    public static int LasePick(int current, List<float> ranges)
-    {
-        if (current >= 0 && current < ranges.Count) return current;
-        int best = -1;
-        for (int i = 0; i < ranges.Count; i++)
-            if (best < 0 || ranges[i] < ranges[best]) best = i;
-        return best;
-    }
-
     private static readonly string[] OnStation = new string[(int)StationSeconds + 1];
 
     public static string HudText(KestrelPhase phase, float stationLeft)

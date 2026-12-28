@@ -78,7 +78,7 @@ internal static class ScopeLayout
 {
     public const float Margin = HudZones.Margin, MinScale = 0.85f;
 
-    public const float CloudAlpha = 0.60f, CloudFeather = 200f, CloudFall = 0.35f, CloudFallY = 380f, CloudWobble = 0.12f, CloudMottle = 0.12f, CloudWarp = 18f, CloudCell = 4f;
+    public const float CloudAlpha = 0.60f, CloudFeather = 200f, CloudWobble = 0.12f, CloudWarp = 18f, CloudCell = 4f;
     public const float BandAlpha = 0.55f, BandHeight = 130f, BandRamp = 280f, BandFadeTop = 60f;
 
     public const float BarH = 96f, ShelfY = 9f, RuleY = 19f, R1 = 35f, R2 = 59f, R3 = 82f;

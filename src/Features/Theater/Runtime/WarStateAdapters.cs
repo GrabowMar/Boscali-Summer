@@ -26,8 +26,6 @@ internal sealed class WarStateAdapters :
     private ActiveEventView cachedEvent;
     private WarEventHistoryEntry? activeHistoryCandidate;
 
-    internal IReadOnlyList<WarEventHistoryEntry> EventHistory => eventHistory;
-    internal int HistoryRevision => historyRevision;
     internal bool HasEventOccurred(string id) => !string.IsNullOrEmpty(id) && seenEventIds.Contains(id);
 
     public WarStateAdapters(WarSpineService owner) => spine = owner;

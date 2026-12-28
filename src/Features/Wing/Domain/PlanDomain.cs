@@ -191,7 +191,6 @@ internal sealed class PlanRunner
         }
     }
 
-    public float ExecutedAt => execAt;
     public StepState State(int lane, int step) => state[lane, step];
     public float StartedAt(int lane, int step) => startedAt[lane, step] - execAt;
     public float EndedAt(int lane, int step) => doneAt[lane, step] - execAt;

@@ -244,15 +244,12 @@ internal static class Hx42Domain
     public const float HeightM = 3.07f;
     public const float WingAreaM2 = 60.5f;
     public const float CleanDragAreaM2 = 0.75f;
-    public const float OriginDatumX = 12.40f;
-    public const float OriginDatumZ = 1.78f;
     public const float SpawnOffsetY = 1.81f;
 
     public const float EmptyMassKg = 12800f;
     public const float OewKg = 13120f;
     public const float FuelInternalKg = 7300f;
     public const float CombatHalfFuelMassKg = 18312f;
-    public const float AirDomTakeoffMassKg = 22100f;
     public const float MtowKg = 28500f;
     public const float MlwKg = 19800f;
 
@@ -260,7 +257,6 @@ internal static class Hx42Domain
     public const float ArmorTier = 1.0f;
     public const int SupplyLimit = 1;
     public const float AircraftGLimit = 12.5f;
-    public const float ReclinedSeatDeg = 48f;
     // Vanilla GLOC bloodPumpRate is 0.28f (7.0 G sustained); 48 deg reclined COFFIN liquid-breathing/anti-G capsule sustains +12.5 G cornering.
     public const float ReclinedSeatBloodPumpRate = 0.48f;
 
@@ -273,12 +269,8 @@ internal static class Hx42Domain
     public const float DrySupercruiseThrottleMax = 0.85f;
     public const float EcoStreamThrottleMax = 0.72f;
     public const float EcoStreamMaxMach = 0.95f;
-    public const float DrySupercruiseMachDesign = 2.00f;
-    public const float DrySupercruiseMachMax = 2.07f;
-    public const float MaxDashMach = 2.35f;
     public const float SeaLevelVmoMps = 427f;     // 830 kt
     public const float MaxAirspeedMps = 720f;     // covers Mach 2.35 at FL450 (~693 m/s)
-    public const float ServiceCeilingM = 20700f;
 
     // Max-agility 3D flat serrated TVC & expanded aerodynamic control envelopes (Block IV Apex Predator)
     public const float TvcMaxPitchDeg = 28f;

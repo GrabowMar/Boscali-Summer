@@ -224,13 +224,6 @@ public sealed class AircraftThrustFx : MonoBehaviour
         return Install(aircraft, specs, autoSampleThrottle);
     }
 
-    /// <summary>Sets a uniform input snapshot for every emitter managed by this controller.</summary>
-    public void SetAll(in AircraftThrustInput input)
-    {
-        for (int i = 0; i < rigs.Length; i++)
-            rigs[i].PendingInput = input;
-    }
-
     /// <summary>Sets an input snapshot for every emitter matching <paramref name="groupId"/>.</summary>
     public void SetGroup(int groupId, in AircraftThrustInput input)
     {
@@ -246,12 +239,6 @@ public sealed class AircraftThrustFx : MonoBehaviour
     {
         if (emitterIndex >= 0 && emitterIndex < rigs.Length)
             rigs[emitterIndex].PendingInput = input;
-    }
-
-    /// <summary>Global stealth/cloak/IR suppression multiplier (1 = full output, 0 = suppressed to LowIrFloor).</summary>
-    public void SetGlobalSuppression(float suppression)
-    {
-        globalSuppression = AircraftThrustDomain.Clamp01(suppression);
     }
 
     /// <summary>Triggers a smooth shutdown fade across all emitters.</summary>

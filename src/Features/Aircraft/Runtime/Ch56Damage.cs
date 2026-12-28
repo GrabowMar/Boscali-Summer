@@ -54,9 +54,7 @@ internal sealed class Ch56Damage : MonoBehaviour
         }
     }
 
-    internal bool SpinePodCascadeTriggered => spineCascadeFired;
     internal float DrivetrainIntegrityFactor => mixer != null ? mixer.DrivetrainIntegrityFactor : 1f;
-    internal bool OeiActive => mixer != null && mixer.IsOeiActive;
 
     internal void Bind(
         Dictionary<string, AeroPart> parts,

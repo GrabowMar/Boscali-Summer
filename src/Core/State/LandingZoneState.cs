@@ -33,8 +33,6 @@ internal static class LandingZones
 
 internal static class LandingZoneState
 {
-    public delegate bool LocalReader(out GlobalPosition point);
-
     internal static readonly StateSlot<ILandingZonePort> LandingZoneSlot = new StateSlot<ILandingZonePort>("Theater.LandingZone");
 
     public static bool Available => LandingZoneSlot.Available;

@@ -672,7 +672,6 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
     public int SteeredTicks { get; private set; }
     public int FlakBursts { get; private set; }
     public float ShutterOpen01 => shutterOpen01;
-    public float ShutterAngleDeg => shutterOpen01 * Hx42Domain.CoilgunShutterOpenDeg;
     public string ActiveModeLabel { get; private set; } = "STOWED";
 
     // Reflection aliases matching SimHooks Status / CoilgunAudit keys.
@@ -1223,8 +1222,6 @@ internal static class Hx42CoilgunGuidance
     private static Mesh sharedSmokeCloudMesh;
     private static Material sharedFlashMat;
     private static Material sharedSmokeMat;
-
-    internal static int TrackedBulletCount => trackedBullets.Count;
 
     internal static void RegisterController(Unit unit, Hx42CoilgunController controller)
     {

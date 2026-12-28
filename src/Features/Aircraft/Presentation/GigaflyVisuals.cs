@@ -240,8 +240,6 @@ internal sealed class GigaflyWings : MonoBehaviour
     private float stroke, phase, lastMix = -1f;
     private bool hadThrustShutdown;
 
-    internal float CurrentStroke => stroke;
-
     internal static void Install(Transform root, Dictionary<string, Transform> nodes)
     {
         var wingList = new List<Transform>();

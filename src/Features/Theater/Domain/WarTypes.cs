@@ -28,7 +28,6 @@ internal static class WarRules
     /// <summary>Troops that hold a line stand this far behind it, so two holding sides face each other at twice that.</summary>
     public const float FrontStandoffM = 900f;
     public const float FrontReachM = 3000f;
-    public const float LeaderRepathShiftM = 80f;
     public const float LeaderStallTimeoutS = 18f;
 }
 

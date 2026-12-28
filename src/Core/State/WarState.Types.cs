@@ -1860,9 +1860,9 @@ internal readonly struct WarSnapshotView
 internal struct WarFactoryView
 {
     public int Id;
-    public string Name, OutputKey, OutputLabel;
+    public string Name, OutputKey;
     public float X, Z, Interval, Remaining;
-    public float NominalInterval, ProductionRate;
+    public float NominalInterval;
     public bool Idle;
     public int Stock;
     public bool Aircraft;

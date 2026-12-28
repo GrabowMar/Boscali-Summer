@@ -1318,15 +1318,6 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     }
 }
 
-internal sealed partial class VanguardFlight
-{
-    // Legacy VG_MaldJ (VanguardRole.Jammer = 2) is retired in Vanguard 2.0 and replaced in-place by CBU-94 Blackout.
-    private void TickShadow()
-    {
-        if (missile != null && missile.IsServer) RemoveQuietly(missile);
-    }
-}
-
 // Legacy compatibility shell kept compiling until Phase 3 removes MaldjService from AircraftModule/VanguardStores.
 internal sealed class MaldjService : MonoBehaviour, ISceneService
 {

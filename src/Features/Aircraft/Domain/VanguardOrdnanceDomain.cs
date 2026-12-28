@@ -23,7 +23,6 @@ internal static class HailstormProfile
     public const float RecoilImpulse = 1200f;
     public const float EmptyMassKg = VanguardMountMetadata.HailstormEmptyMassKg;
     public const float LoadedMassKg = VanguardMountMetadata.HailstormLoadedMassKg;
-    public const float AmmoPackMassKg = LoadedMassKg - EmptyMassKg;
     public static float ShellMassKg => VanguardMountMetadata.HailstormShellMassKg;
     public const float HitValidatorMaxAngleDeg = 10f;
     public const float RemoteSingleFireThresholdS = 0.20f;
@@ -186,8 +185,6 @@ internal static class CrockettProfile
     public const float BlastYieldKgTnt = 50000f;
     public const float ReferenceYieldKgTnt = 1000000f;
     public const float ShockwaveRadiusM = 479f;
-    public const float ArmorKillRadiusM = 210f;
-    public const float ScorchRadiusM = 240f;
     public const float AirburstHeightM = 40f;
     public const float MinArmAgeS = 1.5f;
     public const float MinRangeM = 600f;

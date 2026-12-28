@@ -7,7 +7,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
 
 internal static class ApproachMath
 {
-    public const float LocPerDot = 1.25f, GsPerDot = 0.35f, LocDotPx = 44f, GsDotPx = 18f;
+    public const float LocPerDot = 1.25f, GsPerDot = 0.35f;
 
     public const float CautionLocDeg = 2.0f, CautionGsDeg = 0.6f, CautionSpeedMps = 10f / 3.6f;
 
@@ -145,11 +145,9 @@ internal static class DockMath
 
     public const float ConeRatio = 0.12f, ConeMinM = 6f, ConeMaxM = 90f, ConeMinPx = 19f;
 
-    public const float OkM = 5f, BoldM = 10f;
-
     public const float FastShare = 25f / 30f, BarShare = 40f / 30f;
 
-    public const float RibbonM = 240f, RibbonMarkM = 150f;
+    public const float RibbonM = 240f;
 
     public static float ConeM(float rangeM) => Scalar.Clamp(ConeRatio * rangeM, ConeMinM, ConeMaxM);
 
@@ -199,8 +197,6 @@ internal static class ObjectiveMath
     public const float ZoneShare = 0.4f;
 
     public const float OwnShare = 0.9f;
-
-    public const float ConeCeilingM = 3000f;
 
     private static readonly float[] MetricBars = { 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f, 50000f, 100000f };
     private static readonly float[] ImperialBars = { 926f, 1852f, 3704f, 9260f, 18520f, 37040f, 92600f };

@@ -225,7 +225,6 @@ internal static class Sa74Burn
 internal static class Sa74Firestorm
 {
     public const int CandidateSites = 120, ActivePool = 32;
-    public const float ActiveRange = 70000f;
 
     public static float Reach(float spanX, float spanY) => Sa74Burn.Reach(spanX, spanY);
     public static float Reach(float spanX, float spanY, float yieldKt) => Sa74Burn.Reach(spanX, spanY, yieldKt);

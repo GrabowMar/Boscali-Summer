@@ -77,7 +77,6 @@ internal sealed class WarModel
     public int Revision { get; private set; }
     public int TopologyRevision { get; private set; }
     public int CountersRevision { get; private set; }
-    public int GeometryRevision => TopologyRevision;
     public float GameTime { get; private set; }
     public bool HasGraph => zones.Count > 0;
     public byte LocalViewerSide

@@ -58,9 +58,6 @@ internal sealed class Hx42Systems : MonoBehaviour
     public float Jam01 => manualJamOverride >= 0f ? manualJamOverride : ewState.Jam01;
     public float ShieldCharge01 => shieldState.Charge01;
     public bool ShieldFiring => shieldState.Firing || testPulseTimer > 0f;
-    public bool ShieldOverheated => shieldState.Overheated;
-    public string ShieldStatusLabel => testPulseTimer > 0f ? "HEL TEST" : shieldState.StatusLabel;
-    public int ShieldInterceptCount => shieldIntercepts;
 
     public Hx42CoffinFeedState FeedState
     {
@@ -72,12 +69,6 @@ internal sealed class Hx42Systems : MonoBehaviour
             return Hx42CoffinFeedState.Normal;
         }
     }
-    public string FeedStatusLabel => FeedState switch
-    {
-        Hx42CoffinFeedState.OpticalFallback => "OPTICAL FALLBACK",
-        Hx42CoffinFeedState.Degraded => "EW INTERFERENCE",
-        _ => "XVS-8K LINK OK",
-    };
 
     internal void Bind(Aircraft owner, AeroPart leftStrake, AeroPart rightStrake, Transform turret = null, Transform aperture = null)
     {
