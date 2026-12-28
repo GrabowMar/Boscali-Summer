@@ -684,6 +684,16 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
         // The game's picture opens up some three and a half times from noon to midnight, in stops like a camera.
         float Dusk(float night) => Mathf.Pow(night, 1f - day);
     }
+
+    private void OnDestroy()
+    {
+        foreach ((Material m, Lens _, float _) in paint) if (m != null) Destroy(m);
+        foreach ((Material m, Color _) in pictures) if (m != null) Destroy(m);
+        foreach ((Material m, Color _) in panes) if (m != null) Destroy(m);
+        paint.Clear();
+        pictures.Clear();
+        panes.Clear();
+    }
 }
 
 // The work lights of the hold: real lamps for the loads and the fighters, which the baked light of the rooms leaves out.

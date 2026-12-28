@@ -35,13 +35,13 @@ internal sealed class MegaplaneRooms : MonoBehaviour
     private void LateUpdate()
     {
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        if (cam == null || cam.mainCamera == null || hull.forceRenderingOff) return;       // no eye, or asleep in the distance
+        if (cam == null || cam.mainCamera == null || hull == null || hull.forceRenderingOff) return;       // no eye, or asleep in the distance
         Vector3 eye = transform.InverseTransformPoint(cam.mainCamera.transform.position);
         bool seated = CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft;
         GrozaRooms open = GrozaRooms.None;
         foreach ((Transform leaf, Quaternion shut, GrozaRooms room) in doors)
             if (leaf != null && leaf.localRotation != shut) open |= room;
-        GrozaRooms seen = MegaplaneRoomDomain.Seen(open, MegaplaneRoomDomain.Around(eye.x, eye.y, eye.z, seated), damage.DetachedMass > 0f);
+        GrozaRooms seen = MegaplaneRoomDomain.Seen(open, MegaplaneRoomDomain.Around(eye.x, eye.y, eye.z, seated), damage != null && damage.DetachedMass > 0f);
         if (seen == shown && Time.unscaledTime < nextLook) return;
         shown = seen;
         nextLook = Time.unscaledTime + Period;

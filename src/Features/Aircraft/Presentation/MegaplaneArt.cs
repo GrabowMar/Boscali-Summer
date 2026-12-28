@@ -193,7 +193,7 @@ internal sealed class MegaplaneAirframeSeams : MonoBehaviour
     {
         if (frame == null || !fore.HasValue || !frame.gameObject.activeInHierarchy) return;
         MegaplaneWreckArt.Add(frame, frame.name, fore.Value, !fore.Value);
-        MegaplaneLivery.Paint(frame, GetComponent<MegaplaneLivery>().Current);
+        if (TryGetComponent(out MegaplaneLivery livery)) MegaplaneLivery.Paint(frame, livery.Current);
     }
 
     private void OnDestroy()

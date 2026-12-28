@@ -178,8 +178,8 @@ internal static class Rh68WeaponStores
             presets.Add(new StandardLoadout { Name = name, loadout = new Loadout(list.ConvertAll(Loadout.Mount.FromWeaponMountSafe)), FuelRatio = fuel });
         }
         Preset("RAID", 1f, CellsKey);
-        Preset("CONVOY", .8f, CellsKey, "RocketPod1_single", "Rocket2_4Pod");
-        Preset("RADAR HUNT", .9f, CellsKey, "AGM1_quad", "AGM1_double");
+        Preset("CONVOY", .8f, IrQuadKey, "RocketPod1_single", "Rocket2_4Pod");
+        Preset("RADAR HUNT", .9f, IrQuadKey, "AGM1_double", "AGM1_quad");
         Preset("SCOUT", 1f, IrQuadKey, "VG_AleX_Pod", "ECMPod1");
         parameters.DefaultPlayerLoadout = presets[0].loadout;
         parameters.StandardLoadouts = presets.ToArray();

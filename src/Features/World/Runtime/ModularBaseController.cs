@@ -144,7 +144,16 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
 
     private void OnEnable() => ModularBaseLibrary.RuntimeSet.Add(this);
     private void OnDisable() => ModularBaseLibrary.RuntimeSet.Remove(this);
-    private void OnDestroy() => ModularBaseLibrary.RuntimeSet.Remove(this);
+    private void OnDestroy()
+    {
+        if (health != null)
+        {
+            health.PointChanged -= OnPointChanged;
+            health.PointBroken -= OnPointBroken;
+            health.AllBrokenReached -= OnAllBroken;
+        }
+        ModularBaseLibrary.RuntimeSet.Remove(this);
+    }
 
     private void Start()
     {

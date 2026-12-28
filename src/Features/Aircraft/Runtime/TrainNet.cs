@@ -52,10 +52,14 @@ internal sealed class TrainNet : ITickRunner
     {
         byte protocol = r.ReadByte();
         if (protocol != ProtocolVersion) return new TrainWaySync { Protocol = protocol };
-        var v = new TrainWaySync { Protocol = protocol, Train = r.ReadPackedUInt32(), Places = Places };
-        Vec3 first = Places[0] = new Vec3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-        for (int i = 1; i < TrainWay.TailPlaces; i++) Places[i] = first + new Vec3(ReadShort(r), ReadShort(r), ReadShort(r));
-        return v;
+        uint train = r.ReadPackedUInt32();
+        var first = new Vec3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        if (!float.IsFinite(first.X) || !float.IsFinite(first.Y) || !float.IsFinite(first.Z))
+            return new TrainWaySync { Protocol = 0 };
+        var places = new Vec3[TrainWay.TailPlaces];
+        places[0] = first;
+        for (int i = 1; i < TrainWay.TailPlaces; i++) places[i] = first + new Vec3(ReadShort(r), ReadShort(r), ReadShort(r));
+        return new TrainWaySync { Protocol = protocol, Train = train, Places = places };
     }
 
     private static void WriteShort(NetworkWriter w, float metres) =>
@@ -65,7 +69,7 @@ internal sealed class TrainNet : ITickRunner
 
     private static void Receive(INetworkPlayer sender, TrainWaySync message)
     {
-        if (GameAccess.IsServer() || (sender != null && !NetHub.IsCurrentServerPeer(sender)) || message.Protocol != ProtocolVersion) return;
+        if (GameAccess.IsServer() || sender == null || !NetHub.IsCurrentServerPeer(sender) || message.Protocol != ProtocolVersion || message.Places == null) return;
         foreach (GroundTrain train in GroundTrain.All)
             if (train.Id == message.Train)
             {

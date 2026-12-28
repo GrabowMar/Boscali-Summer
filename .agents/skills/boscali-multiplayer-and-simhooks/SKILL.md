@@ -5,7 +5,7 @@ description: Use when writing or editing Mirage network messages, NetHub/NetChan
 
 # Multiplayer Authority, `Core.Net` & `nomodkit` Tripwire Safety
 
-Check existing messages and disconnect hooks first with `python3 .agents/skills/boscali-summer/scripts/bs.py net [filter]`, `bs.py refs <Type>`, and `bs.py owner <Type>`. Wire structs live in canonical layer namespaces (`BoscaliSummer.Features.<Seg>.Runtime`); sync `nomodkit` hooks and `NetworkWire.snapshot.txt` via `../nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py --check/--sync-wire`.
+Check existing messages and disconnect hooks first with `./bs net [filter]`, `./bs refs <Type>`, and `./bs context <Type>`. Wire structs live in canonical layer namespaces (`BoscaliSummer.Features.<Seg>.Runtime`); sync `nomodkit` hooks and `NetworkWire.snapshot.txt` via `../nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py --check/--sync-wire`.
 
 ## 1. Host-Authority & Net Hygiene Checklist
 
@@ -29,7 +29,7 @@ Check existing messages and disconnect hooks first with `python3 .agents/skills/
 
 ## 3. `SimHooks` / `PatchProbe` `MonoBehaviour` Locks
 
-Before removing `: MonoBehaviour` from ANY service to move it onto `CoreLoop`, run `bs.py owner <Type>`. `SimHooks` uses `RuntimeComponent<T>()` / `FindObjectsOfTypeAll<T>()` on these types — keep `: MonoBehaviour, ISceneService` (via `ctx.AddSceneService<T>`), while still moving their `Update()` tick body onto `CoreLoop`:
+Before removing `: MonoBehaviour` from ANY service to move it onto `CoreLoop`, run `./bs context <Type>`. `SimHooks` uses `RuntimeComponent<T>()` / `FindObjectsOfTypeAll<T>()` on these types — keep `: MonoBehaviour, ISceneService` (via `ctx.AddSceneService<T>`), while still moving their `Update()` tick body onto `CoreLoop`:
 
 - **Core (`SceneLifecycle.Tests` reflection)**: `NetHub` (non-public `Awake`/`Update`/`OnDestroy`), `SceneLifecycle` (non-public `OnEnable`/`OnDisable`), `CoreEffectsModules+ImmersionCoreModule` (exact nested name + `ClientOnly` + `Id`), `AssetStore` private static field `index`.
 - **UI (`SimHooks` private fields)**: `AvConsole.pageNames`, `AvFooter.text`, `MiscWindow.console`, `MissionPrompt.{window,deck,systemsPage,systemsTab}`, `WarMapLayer.{mapRoot,staticVector,countersVector,animVector}`, `MfdMapInteractions.ShowMenu`, `ScopeBoardDomain.ShadeField`.

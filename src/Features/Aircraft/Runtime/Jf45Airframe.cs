@@ -499,6 +499,49 @@ internal static class Jf45Template
             }
             Turbojet portCopy = CopyJet("Turbojet_L", engineL);
             starboard = CopyJet("Turbojet_R", engineR);
+            // JsonUtility keeps the donor's AudioSource refs pointing at the shared root objects, which would double-register
+            // Doppler sounds and fight over spool clip/volume between engines.
+            AudioSource sharedSpool = GameRefs.AircraftRefs.TurbojetSpoolAudioRef(port);
+            AudioSource sharedIntake = GameRefs.AircraftRefs.TurbojetIntakeAudioRef(port);
+            AudioSource CloneAudio(AudioSource src, string name, Transform parent)
+            {
+                if (src == null) return null;
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = src.gameObject == aircraft.gameObject
+                    ? Vector3.zero
+                    : parent.InverseTransformPoint(src.transform.position);
+                AudioSource dst = go.AddComponent<AudioSource>();
+                dst.clip = src.clip;
+                dst.outputAudioMixerGroup = src.outputAudioMixerGroup;
+                dst.enabled = src.enabled;
+                dst.mute = src.mute;
+                dst.bypassEffects = src.bypassEffects;
+                dst.bypassListenerEffects = src.bypassListenerEffects;
+                dst.bypassReverbZones = src.bypassReverbZones;
+                dst.playOnAwake = src.playOnAwake;
+                dst.loop = src.loop;
+                dst.priority = src.priority;
+                dst.volume = src.volume;
+                dst.pitch = src.pitch;
+                dst.panStereo = src.panStereo;
+                dst.spatialBlend = src.spatialBlend;
+                dst.reverbZoneMix = src.reverbZoneMix;
+                dst.dopplerLevel = src.dopplerLevel;
+                dst.spread = src.spread;
+                dst.rolloffMode = src.rolloffMode;
+                dst.minDistance = src.minDistance;
+                dst.maxDistance = src.maxDistance;
+                if (src.rolloffMode == AudioRolloffMode.Custom)
+                    dst.SetCustomCurve(AudioSourceCurveType.CustomRolloff, src.GetCustomCurve(AudioSourceCurveType.CustomRolloff));
+                return dst;
+            }
+            GameRefs.AircraftRefs.TurbojetSpoolAudioRef(portCopy) = CloneAudio(sharedSpool, "SpoolAudio_L", portCopy.transform);
+            GameRefs.AircraftRefs.TurbojetIntakeAudioRef(portCopy) = CloneAudio(sharedIntake, "IntakeAudio_L", portCopy.transform);
+            GameRefs.AircraftRefs.TurbojetSpoolAudioRef(starboard) = CloneAudio(sharedSpool, "SpoolAudio_R", starboard.transform);
+            GameRefs.AircraftRefs.TurbojetIntakeAudioRef(starboard) = CloneAudio(sharedIntake, "IntakeAudio_R", starboard.transform);
+            if (sharedSpool != null) Object.DestroyImmediate(sharedSpool);
+            if (sharedIntake != null && sharedIntake != sharedSpool) Object.DestroyImmediate(sharedIntake);
             outlet.transform.SetParent(portCopy.transform, false);
             Object.Instantiate(outlet, starboard.transform, false);
             Object.DestroyImmediate(port);

@@ -315,6 +315,12 @@ internal static partial class GameRefs
         public static readonly FieldInfo TurbojetAircraft = Reflect.Field(typeof(Turbojet), "aircraft");
         public static readonly AccessTools.FieldRef<Turbojet, Aircraft> TurbojetAircraftRef =
             Reflect.FieldRef<Turbojet, Aircraft>(TurbojetAircraft);
+        public static readonly FieldInfo TurbojetSpoolAudio = Reflect.Field(typeof(Turbojet), "turbineSpoolAudio");
+        public static readonly AccessTools.FieldRef<Turbojet, AudioSource> TurbojetSpoolAudioRef =
+            Reflect.FieldRef<Turbojet, AudioSource>(TurbojetSpoolAudio);
+        public static readonly FieldInfo TurbojetIntakeAudio = Reflect.Field(typeof(Turbojet), "turbineIntakeAudio");
+        public static readonly AccessTools.FieldRef<Turbojet, AudioSource> TurbojetIntakeAudioRef =
+            Reflect.FieldRef<Turbojet, AudioSource>(TurbojetIntakeAudio);
         public static readonly MethodInfo TurbojetFixedUpdate = Reflect.TryMethod(typeof(Turbojet), "FixedUpdate", Type.EmptyTypes);
 
         public static readonly FieldInfo MountedMissileRailLength = Reflect.Field(typeof(MountedMissile), "railLength");

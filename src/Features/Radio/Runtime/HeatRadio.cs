@@ -101,7 +101,7 @@ internal sealed class HeatRadio : IDisposable
         }
         for (int i = 0; i < loops.Length; i++)
         {
-            faders[i] = Mathf.MoveTowards(faders[i], i == Level - 1 ? 1f : 0f, Time.unscaledDeltaTime / fadeSeconds);
+            faders[i] = Mathf.MoveTowards(faders[i], i == Level - 1 ? 1f : 0f, fadeSeconds > 0f ? Time.unscaledDeltaTime / fadeSeconds : 1f);
             loops[i].volume = faders[i] * volume * Gain;
         }
         end.volume = volume * Gain;
