@@ -93,6 +93,8 @@ internal sealed class SettingsRegistry
         new ConfigDefinition("Command", "FrontlineTrace"),
         new ConfigDefinition("Command", "GridCellSizeMetres"),
         new ConfigDefinition("Command", "GridRefreshInterval"),
+        new ConfigDefinition("Spooktober", "ChristmasBestRound"),
+        new ConfigDefinition("Spooktober", "ChristmasWon"),
     };
 
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();
