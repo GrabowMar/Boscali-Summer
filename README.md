@@ -121,7 +121,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 | Reduced flashes | **Settings → This Pilot → Visuals → Reduced Flashes** |
 | Solo battle saves | **Settings → This Pilot → Saves** |
 
-**Radio** — Choose a station under **Broadcast** and adjust chatter under **Military**. For your own soundtrack, select **Music → Open folder**, add MP3, OGG, or WAV files, then **Rescan**.
+**Radio** — Choose a station under **Broadcast** (**Heat Radio** builds up as the enemy hunts you) and adjust chatter under **Military**. For your own soundtrack, select **Music → Open folder**, add MP3, OGG, or WAV files, then **Rescan**.
 
 ![A supercell and a storm at sunset.](media/readme/weather.webp)
 

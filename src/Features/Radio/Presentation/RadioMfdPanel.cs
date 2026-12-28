@@ -587,7 +587,8 @@ internal sealed class RadioMfdPanel : MfdPage
         string.Equals(name, BuiltInStationRules.RepublicName, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, BuiltInStationRules.StateName, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, BuiltInStationRules.BaseName, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, BuiltInStationRules.BasegameName, StringComparison.OrdinalIgnoreCase);
+        string.Equals(name, BuiltInStationRules.BasegameName, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, BuiltInStationRules.HeatName, StringComparison.OrdinalIgnoreCase);
 
     private void UpdateHeaderChip()
     {
