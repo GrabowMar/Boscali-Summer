@@ -75,6 +75,8 @@
 - **The Groza wakes up around you:** it always starts in the air, so its displays now boot once when you take the seat, in four seconds; the flight display reads after 1.5 s.
 - **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
 - **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
+- **KR-37 Rosomakha:** launch cells with hinged, numbered lids, louvres that close, smooth wing roots, a real tail between the nozzles, sturdier gear and intakes, and two new
+  skins, BDF and PALA, with the marks of the two sides. The factory paint is gone; whoever wore it flies in BDF.
 
 - **CB-43 Petrel, a new aircraft under the old name:** a 72 m heavy with a fixed crescent wing and four engines in the wing roots, for three trades. **Bomber:** three bays with two racks each, so every bay carries twice what it did. **Airlifter:** a 15 m hold with a ramp takes up to 62 t of vehicles, pallets or paratroops while the forward bays stay armed. **Tanker:** its Skywell hands out 40 t of fuel instead of 8 t. It has a new flight deck for two with an overhead panel and three crew stations behind, room for 150 t of its own fuel, and one livery for each side. It needs the largest hangar and more runway than before. Wing sweep and afterburners are gone; water injection helps at full throttle.
 

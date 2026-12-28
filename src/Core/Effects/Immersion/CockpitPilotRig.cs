@@ -519,8 +519,9 @@ internal sealed class CockpitPilotRig
             "BS_Skylark_Throttle_T0" when Match(1942, .091904f) => new(-.081f, -.004f, .268f),
             "Nightjar cockpit Stick" => new(.282f, -.401f, .312f),
             "Nightjar cockpit Throttle" => new(-.322f, -.410f, .235f),
-            "KR37_Stick_110" or "KR37_Stick_WSO_111" when Match(680, .320f) => new(0f, .255f, -.030f),
-            "KR37_Throttle_113" when Match(1076, .179345f) => new(-.048f, .155f, .034f),
+            // The number at the end of a KR-37 mesh name shifts with every mesh before it.
+            { } kr37 when kr37.StartsWith("KR37_Stick_", System.StringComparison.Ordinal) => new(0f, .271f, -.027f),
+            { } kr37 when kr37.StartsWith("KR37_Throttle_", System.StringComparison.Ordinal) => new(-.048f, .155f, .034f),
             _ => new(bounds.center.x, Mathf.Lerp(bounds.center.y, bounds.max.y, .8f), bounds.center.z)
         };
     }

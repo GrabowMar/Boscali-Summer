@@ -587,7 +587,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
             lift.ReheatLocked = propulsion.AfterburnerLocked;
 
             data.Row("NOZZLES", lift.Nozzle, "DEG");
-            data.Row("FAN DOORS", lift.Lift <= 0.01f ? "SHUT" : lift.Lift >= 0.99f ? "OPEN" : "MOVING", lift.Lift > 0.01f && lift.Lift < 0.99f ? GlassLevel.Caution : GlassLevel.None);
+            data.Row("LIFT DOORS", lift.Lift <= 0.01f ? "SHUT" : lift.Lift >= 0.99f ? "OPEN" : "MOVING", lift.Lift > 0.01f && lift.Lift < 0.99f ? GlassLevel.Caution : GlassLevel.None);
             data.Row("WINGS", lift.Fold <= 0.01f ? "OUT" : lift.Fold >= 0.99f ? "FOLDED" : "MOVING", lift.Fold <= 0.01f ? GlassLevel.None : GlassLevel.Caution);
             data.Row("REHEAT", lift.ReheatLocked ? "LOCKED" : "READY", lift.ReheatLocked ? GlassLevel.Caution : GlassLevel.Normal);
             if (lift.Fold > 0.01f && aircraft.GetInputs().throttle > 0.3f) data.Alert(GlassLevel.Warning, "WINGS FOLDED");
