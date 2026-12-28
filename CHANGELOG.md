@@ -2,6 +2,10 @@
 
 ## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
 
+### AI pilots
+
+- **Flares are paced:** AI pilots above Novice, and your wingmen, answer a heat seeker with a short burst, then single flares, then everything just before impact, and keep some of the load for the last seconds. They no longer drop flares when no missile is in the air.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

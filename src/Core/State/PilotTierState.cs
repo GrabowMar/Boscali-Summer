@@ -26,6 +26,7 @@ internal sealed class TierPilot
     public float WarnedAt = -1f, SeenAt;
     /// <summary>The countermeasure station that works on <see cref="Threat"/>; null when the aircraft has none.</summary>
     public byte? Station;
+    public FlarePacer Flares;
 
     public float NextHideAt;
     public bool Hiding;
