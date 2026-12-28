@@ -566,7 +566,7 @@ internal sealed class MetStripBody : EnvPart
             AvBind.Place(axisLabel[i].rectTransform, i == 0 ? LeftEdge : i == AxisAt.Length - 1 ? w - lw : X(AxisAt[i], w) - lw * 0.5f, AxisY + 3f, lw, 14f);
         }
         for (int i = 0; i < heightLabel.Length; i++) AvBind.Place(heightLabel[i].rectTransform, 0f, Mathf.Min(HeightY(i) - 8f, ArtH - 15f), LeftEdge - 6f, 16f);
-        AvBind.Place(meta.rectTransform, 0f, MetaY, w, 15f);
+        AvBind.Place(meta.rectTransform, 0f, MetaY - 3f, w, 15f); // clear of the card's lower frame
         Arrange();
     }
 

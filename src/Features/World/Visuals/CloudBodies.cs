@@ -42,7 +42,7 @@ internal readonly struct CloudBodies
         if (keep <= 0.001f) return 0f;
         float eyeKeep = 1f, set = SetPieces(x, y, z, ref eyeKeep);
         float cloud = Math.Max(Low(x, y, z), MidLayer(x, y, z)) * eyeKeep;
-        return keep * Math.Max(Math.Max(cloud, set), FogBank(y));
+        return keep * Math.Max(Math.Max(cloud, set), FogBank(x, y, z));
     }
 
     private float Low(float x, float y, float z)
@@ -119,11 +119,14 @@ internal readonly struct CloudBodies
         return acrossM * alongM * yM * 0.7f * s.Strength;
     }
 
-    public float FogBank(float y)
+    public float FogBank(float x, float y, float z)
     {
         if (fog <= 0f || y <= -30f || y >= 330f) return 0f;
+        frame.NoiseXZ(x, z, NoiseXform.High, out float nx, out float nz);
+        SmoothNoise.Vec2(nx / 14000f + 0.23f, nz / 14000f + 0.61f, SmoothNoise.SaltMeso, out float broad, out float bend);
+        SmoothNoise.Vec2(nx / 4200f + broad - 0.5f, nz / 4200f + bend - 0.5f, SmoothNoise.SaltBend, out float drift, out _);
         float h = (y + 30f) / 360f;
-        return fog * 0.55f * Scalar.Clamp01(4f * h * (1f - h) * 1.3f) * 0.85f;
+        return fog * 0.55f * Scalar.Clamp01(4f * h * (1f - h) * 1.3f) * WeatherMath.Smoothstep(0.32f, 0.62f, 0.62f * broad + 0.38f * drift);
     }
 
     public float Slab2D(in SkyLayer row, float x, float y, float z, int layer = 0) => Slab2D(row, x, y, z, layer, out _, out _);
