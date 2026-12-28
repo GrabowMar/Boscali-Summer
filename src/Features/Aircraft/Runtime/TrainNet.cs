@@ -18,7 +18,7 @@ internal struct TrainWaySync
 // would see its cars in a straight line behind the first one.
 internal sealed class TrainNet : ITickRunner
 {
-    private const byte ProtocolVersion = 1;
+    private const byte ProtocolVersion = 2;
     private const float ResendInterval = 4f, PerMetre = 100f;
 
     private static readonly Vec3[] Places = new Vec3[TrainWay.TailPlaces];

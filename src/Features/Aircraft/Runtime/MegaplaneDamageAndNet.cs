@@ -887,7 +887,7 @@ internal struct MegaplaneAskMessage
 /// </summary>
 internal static class MegaplaneWire
 {
-    public const byte ProtocolVersion = 11;
+    public const byte ProtocolVersion = 12;
 
     internal const byte DropVerb = 0, RecallVerb = 1, InitialDamageVerb = 2, WaveOffVerb = 3;
     internal const byte SelectRailVerb = 4, DeselectRailVerb = 5;
