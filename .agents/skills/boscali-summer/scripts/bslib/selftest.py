@@ -100,7 +100,7 @@ def _copy(facts: Facts, target: Path) -> Kit:
     for name in ("src", "tests", ".agents"):
         shutil.copytree(root / name, target / name, ignore=ignore)
     for path in root.iterdir():
-        if path.is_file():
+        if path.is_file() and path.name != ".git":
             shutil.copy2(path, target / path.name)
     kit = Kit(str(target))
     for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("-c", "user.name=bs", "-c", "user.email=bs@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=.none", "commit", "-q", "-m", "start")):
