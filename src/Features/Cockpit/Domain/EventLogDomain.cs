@@ -96,12 +96,25 @@ internal static class EventParser
             string n = Name(s.Text);
             s.Own = n.Length > 0 && (n == a || n == b);
             line.Own |= s.Own;
+            if (s.Own && n == a) You(spans, i, ref s, ownPlayer.Trim());
             spans[i] = s;
         }
         line.Truncated = Fit(spans, maxChars);
         line.Spans = spans.ToArray();
         line.Chars = Cells(spans);
         return line;
+    }
+
+    // Shorter than any player name and found at once.
+    private static void You(List<EventSpan> spans, int i, ref EventSpan s, string name)
+    {
+        int at = s.Text.IndexOf(name, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return;
+        s.Text = s.Text.Substring(0, at) + "You" + s.Text.Substring(at + name.Length);
+        if (i + 1 >= spans.Count || !spans[i + 1].Text.StartsWith(" was ", StringComparison.Ordinal)) return;
+        EventSpan verb = spans[i + 1];
+        verb.Text = " were " + verb.Text.Substring(5);
+        spans[i + 1] = verb;
     }
 
     private static List<EventSpan> Runs(string s)

@@ -21,7 +21,7 @@ internal readonly struct FirstStep
 /// Features are read through Core: their key rows on the settings board and their Core.State bindings.</summary>
 internal sealed class KeyHints : MonoBehaviour, ISceneService
 {
-    private const float TickSeconds = 0.5f, NamesSeconds = 5f, RowPt = NativeType.Body, RowStep = 22f;
+    private const float TickSeconds = 0.5f, NamesSeconds = 5f, CalmSeconds = 60f, CalmAlpha = 0.75f;
     private const string RadialAction = "Radial Menu", MapAction = "Map";
     private const int Menu = 0, QuickMap = 1, Map = 2, Panel = 3, Wingman = 4, Autopilot = 5, Support = 6, Mark = 7, TakeControl = 8;
 
@@ -45,10 +45,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     private KeyCode menuKey, supportKey;
     private bool padMenu, flying, visible, gameHud;
 
-    private RectTransform panel;
-    private CanvasGroup group;
-    private TextMeshProUGUI head, keys, texts;
-    private string drawnKeys, drawnTexts;
+    private GlassPen pen;
+    private float shownFor, drawnTop, drawnQuiet;
 
     internal void Configure(SettingsRegistry settings, ClientSettingsBoard clientBoard)
     {
@@ -95,7 +93,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     {
         AvFocusNav.DeviceChanged -= OnDeviceChanged;
         Save();
-        if (panel != null) Destroy(panel.gameObject);
+        LeftColumn.Set(LeftBlock.Keys, 0f);
+        pen?.Destroy();
         if (Live == this) Live = null;
     }
 
@@ -129,10 +128,14 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             Tick(Mathf.Clamp(now - lastTick, 0f, 1f));
             lastTick = now;
         }
-        bool show = panel != null && flying && !gameHud && rows.Count > 0 && Wanted && CockpitOverlayGate.Open() &&
-            !MapTool.QuickMapActive && !UnitControlState.IsPossessing;
-        if (panel != null && panel.gameObject.activeSelf != show) panel.gameObject.SetActive(show);
+        bool show = flying && !gameHud && rows.Count > 0 && Wanted && CockpitOverlayGate.Open() && !LeftColumn.Covered &&
+            !MapTool.QuickMapActive && !UnitControlState.IsPossessing && GlassPen.Ready(ref pen, HudLayer.Static, "Keys");
         visible = show;
+        if (pen == null || !pen.Alive) return;
+        shownFor = show ? shownFor + Time.unscaledDeltaTime : 0f;
+        pen.Show(show ? KeyHintRules.Alpha(mode.Value, flown) * LeftColumn.BootAlpha * (shownFor > CalmSeconds ? CalmAlpha : 1f) : 0f);
+        if (!show) LeftColumn.Set(LeftBlock.Keys, 0f);
+        else if (LeftColumn.Top(LeftBlock.Keys) != drawnTop || HudFocus.Quiet != drawnQuiet) Draw();
     }
 
     // Key taps are too short for the slow tick. Only steps still open and a shown list are watched.
@@ -165,7 +168,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         }
         if (GameplayUI.GameIsPaused) Save();
         WatchState();
-        if (flying && Wanted && HudLayer.Ensure()) Draw(names);
+        if (flying && Wanted && names) Candidates();
+        if (flying && Wanted && HudLayer.Ensure()) drawnTop = float.NaN;
     }
 
     private void WatchState()
@@ -297,69 +301,28 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     // ---- HUD ----
 
-    private void Draw(bool names)
+    // Keys in white, what they do beside them. The list gives up rows before it runs into the map.
+    private void Draw()
     {
-        if (!VanillaHudStyle.TryHudFont(out TMP_FontAsset font, out Material material)) return;
-        if (panel == null) Build(font, material);
-
-        Vector2 canvas = ((RectTransform)HudLayer.HudCanvas.transform).rect.size;
-        ZoneRect zone = HudZones.Of(HudZone.Keys, canvas.x, canvas.y);
-        panel.anchoredPosition = new Vector2(zone.X, -zone.Y);
-        panel.localScale = Vector3.one * (canvas.y / HudZones.RefHeight);
-        group.alpha = KeyHintRules.Alpha(mode.Value, flown);
-
-        Color ink = VanillaHudStyle.Colours.AllClear;
-        head.color = keys.color = texts.color = ink;
-        if (!names && drawnKeys != null) return;
-
-        Candidates();
-        var keyText = new System.Text.StringBuilder(128);
-        var actionText = new System.Text.StringBuilder(192);
-        foreach (KeyHint row in rows)
+        HudPlan plan = HudGlass.Plan;
+        float top = drawnTop = LeftColumn.Top(LeftBlock.Keys), k = plan.LeftK, y = HudZones.KeyRow * 0.5f;
+        drawnQuiet = HudFocus.Quiet;
+        string hide = dismiss.Value == KeyCode.None ? null : KeyBindControl.Name(dismiss.Value);
+        int all = rows.Count + (hide != null ? 1 : 0), fit = Mathf.Clamp((int)((HudZones.MapTop - HudZones.Gap - top) / (HudZones.KeyRow * k)), 0, all);
+        pen.Place(plan.Left, top, k);
+        pen.Begin();
+        pen.Quiet = drawnQuiet;
+        int longest = hide?.Length ?? 0;
+        foreach (KeyHint row in rows) longest = Mathf.Max(longest, row.Key.Length);
+        float column = Mathf.Max(42f, pen.Width(longest, GlassType.Label));
+        for (int i = 0; i < fit; i++, y += HudZones.KeyRow)
         {
-            keyText.Append(row.Key).Append('\n');
-            actionText.Append(row.Text).Append('\n');
+            // The row that hides the list is the last one to go.
+            bool last = hide != null && i == fit - 1;
+            pen.Text(last ? hide : rows[i].Key, column * 0.5f, y, GlassType.Label, ScopeTone.Hi, GlassAlign.Center);
+            pen.Text(last ? MfdStrings.Shell.KeyHintsHideRow : rows[i].Text, column + 10f, y, GlassType.Label, ScopeTone.Ink, GlassAlign.Left, 0.85f);
         }
-        if (dismiss.Value != KeyCode.None)
-        {
-            keyText.Append(KeyBindControl.Name(dismiss.Value));
-            actionText.Append(MfdStrings.Shell.KeyHintsHideRow);
-        }
-
-        string nextKeys = keyText.ToString().TrimEnd(), nextTexts = actionText.ToString().TrimEnd();
-        if (nextKeys == drawnKeys && nextTexts == drawnTexts) return;
-        drawnKeys = keys.text = nextKeys;
-        drawnTexts = texts.text = nextTexts;
-
-        // The longest key sets the second column.
-        float column = Mathf.Ceil(keys.GetPreferredValues(nextKeys).x) + 14f;
-        texts.rectTransform.anchoredPosition = new Vector2(column, -RowStep);
-    }
-
-    private void Build(TMP_FontAsset font, Material material)
-    {
-        var go = new GameObject("BoscaliKeyHints", typeof(RectTransform), typeof(CanvasGroup));
-        panel = (RectTransform)go.transform;
-        panel.SetParent(HudLayer.Static, false);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
-        group = go.GetComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
-        head = Line("Head", font, material, NativeType.Label, 0f);
-        head.text = MfdStrings.Shell.KeysHeader;
-        head.fontStyle = FontStyles.Bold;
-        keys = Line("Keys", font, material, RowPt, RowStep);
-        keys.fontStyle = FontStyles.Bold;
-        texts = Line("Texts", font, material, RowPt, RowStep);
-        drawnKeys = drawnTexts = null;
-    }
-
-    private TextMeshProUGUI Line(string name, TMP_FontAsset font, Material material, float size, float top)
-    {
-        TextMeshProUGUI text = HudText.Make(panel, name, font, material, TextAlignmentOptions.TopLeft, size);
-        RectTransform rect = text.rectTransform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -top);
-        rect.sizeDelta = new Vector2(420f, 20f);
-        return text;
+        pen.End();
+        LeftColumn.Set(LeftBlock.Keys, fit > 0 ? top + fit * HudZones.KeyRow * k : 0f);
     }
 }

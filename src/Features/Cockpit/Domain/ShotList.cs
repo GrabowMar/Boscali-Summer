@@ -100,10 +100,11 @@ internal sealed class ShotList
         ReadOnlySpan<char> source = value.AsSpan().Trim();
         if (source.IsEmpty) { into[0] = '-'; return 1; }
         bool clip = source.Length > into.Length;
-        int n = clip ? into.Length - 1 : source.Length;
+        // Two dots: the HUD font has no ellipsis.
+        int n = clip ? Math.Max(0, into.Length - 2) : source.Length;
         if (clip && n > 0 && char.IsHighSurrogate(source[n - 1])) n--;
         for (int i = 0; i < n; i++) into[i] = char.IsWhiteSpace(source[i]) || char.IsControl(source[i]) ? ' ' : source[i];
-        if (clip) into[n++] = '\u2026';
+        for (int dots = 0; clip && dots < 2 && n < into.Length; dots++) into[n++] = '.';
         return n;
     }
 }

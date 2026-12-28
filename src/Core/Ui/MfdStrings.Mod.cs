@@ -44,7 +44,6 @@ internal static partial class MfdStrings
         public const string KeyHintsModeAuto = "AUTO";
         public const string KeyHintsModeOn = "ON";
         public const string KeyHintsModeOff = "OFF";
-        public const string KeysHeader = "KEYS";
         public const string KeyHintsHideRow = "Hide this list";
         public const string KeyHintModMenu = "Mod menu";
         public const string KeyHintMapPanels = "Map and mod panels";

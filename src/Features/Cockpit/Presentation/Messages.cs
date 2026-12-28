@@ -1,38 +1,30 @@
 using System;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Runtime;
+using NuclearOption.UIStyleSystem;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
-/// <summary>Kills, captures and arrivals at the top left, in place of the game's flat message bar. Rows fade out by themselves.</summary>
+/// <summary>
+/// Kills, captures and arrivals at the top left, in place of the game's flat message bar. What happened stands in a frame in front;
+/// friends carry a blue disc and enemies a red diamond before their name. Rows fade out by themselves.
+/// </summary>
 internal sealed class EventRows
 {
     private const int FindTries = 6;
-    private const float FindSeconds = 2f;
+    private const float FindSeconds = 2f, TagW = 57f, WordsX = 60f;
 
     private static readonly string[] Repeats = { "", "", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9+" };
 
-    // What happened, readable before the words are: by EventClass a dot, diamond, cross, box, falling arrow, flag, ring and speech bubble.
-    private static readonly float[][] Marks =
-    {
-        new[] { -0.3f, 0f, 0.3f, 0f },
-        new[] { 0f, -1f, 1f, 0f, 0f, 1f, -1f, 0f, 0f, -1f },
-        new[] { -0.9f, -0.9f, 0.9f, 0.9f, 0f, 0f, 0.9f, -0.9f, -0.9f, 0.9f },
-        new[] { -0.8f, -0.8f, 0.8f, -0.8f, 0.8f, 0.8f, -0.8f, 0.8f, -0.8f, -0.8f },
-        new[] { 0f, -1f, 0f, 1f, 0.8f, 0.1f, 0f, 1f, -0.8f, 0.1f },
-        new[] { -0.7f, 1f, -0.7f, -1f, 0.9f, -0.5f, -0.7f, 0f },
-        new[] { 0f, -0.9f, 0.65f, -0.65f, 0.9f, 0f, 0.65f, 0.65f, 0f, 0.9f, -0.65f, 0.65f, -0.9f, 0f, -0.65f, -0.65f, 0f, -0.9f },
-        new[] { -1f, -0.8f, 1f, -0.8f, 1f, 0.5f, 0f, 0.5f, -0.5f, 1.1f, -0.5f, 0.5f, -1f, 0.5f, -1f, -0.8f },
-    };
-    private const float Lead = 32f;
-
+    public readonly NativeScreenCorners Native = new NativeScreenCorners();
     private readonly EventLog log = EventFeed.Log;
     private readonly EventRow[] rows = new EventRow[EventLog.Capacity];
-    private readonly NativeScreenCorners native = new NativeScreenCorners();
     private GlassPen pen;
     private float nextFind;
     private int finds;
@@ -42,77 +34,105 @@ internal sealed class EventRows
 
     public void Frame(bool want, BoardDeclutter level, int hidden)
     {
-        if (!native.Complete && finds < FindTries && Time.unscaledTime >= nextFind)
+        if (!Native.Complete && finds < FindTries && Time.unscaledTime >= nextFind)
         {
             nextFind = Time.unscaledTime + FindSeconds;
             finds++;
-            native.Find();
+            Native.Find();
         }
         float clock = Time.timeSinceLevelLoad;
         log.Tick(clock);
         // The game's bar comes back while the player types and whenever the log missed a message.
-        bool charge = log.Healthy(clock, native.FeedHasText) && want && native.FeedUp && !native.Typing && GlassPen.Ready(ref pen, HudLayer.Data, "Events");
-        native.HidePlate(charge);
-        native.HideText(charge);
-        HudZones.FeedBottom = charge || !native.FeedUp ? float.NegativeInfinity : native.FeedBottomPx() * HudGlass.Height / Mathf.Max(1, Screen.height) - 540f;
-        if (pen != null && pen.Alive) pen.Show(charge ? 1f : 0f);
+        bool charge = log.Healthy(clock, Native.FeedHasText) && want && Native.FeedUp && !Native.Typing && GlassPen.Ready(ref pen, HudLayer.Data, "Events");
+        Native.HidePlate(charge);
+        Native.HideText(charge);
+        if (pen != null && pen.Alive) pen.Show(charge ? LeftColumn.BootAlpha : 0f);
         Moving = false;
-        if (!charge) return;
+        if (!charge)
+        {
+            LeftColumn.Set(LeftBlock.Log, Native.Feed.Bottom);
+            return;
+        }
 
+        HudPlan plan = HudGlass.Plan;
+        pen.Place(plan.Log.X, plan.Log.Y, plan.LeftK);
         pen.Begin();
-        ZoneRect zone = HudGlass.Zone(HudZone.Log);
-        int chars = Mathf.Max(16, (int)((zone.W - Lead - 8f) / pen.Width(1, GlassType.Label)));
+        pen.Quiet = LeftColumn.Covered ? HudFocus.Low : HudFocus.Quiet;
+        int chars = Mathf.Max(16, pen.Cells(plan.Log.W / plan.LeftK - WordsX, GlassType.Body));
         if (chars != EventFeed.LineChars)
         {
             EventFeed.LineChars = chars;
             log.Refit(chars, EventFeed.OwnPlayer(), EventFeed.OwnAircraft());
         }
         int n = log.Select(clock, level, rows, hidden);
-        for (int i = 0; i < n; i++) Row(rows[i], zone.X, zone.Y + (i + 0.5f) * HudZones.Row * pen.K, clock);
+        for (int i = 0; i < n; i++) Row(rows[i], (i + 0.5f) * HudZones.LogRow, clock);
         pen.End();
+        LeftColumn.Set(LeftBlock.Log, n > 0 ? plan.Log.Y + n * HudZones.LogRow * plan.LeftK : 0f);
     }
 
-    private void Row(EventRow row, float x, float y, float clock)
+    private void Row(EventRow row, float y, float clock)
     {
         EventLine line = row.Line;
-        float step = pen.Width(1, GlassType.Label), h = HudZones.Row * pen.K, alpha = row.Alpha(clock), typed = AvMotion.ReducedMotion ? 1f : row.Wipe(clock);
+        float step = pen.Width(1, GlassType.Body), typed = AvMotion.ReducedMotion ? 1f : row.Wipe(clock), x = WordsX;
+        bool bright = row.Bright(clock), crash = line.Class == EventClass.Crash;
         int cells = line.Chars + (line.Truncated ? 2 : 0) + (row.Repeat > 1 ? 4 : 0), budget = typed < 1f ? Mathf.CeilToInt(typed * cells) : int.MaxValue;
-        Moving |= typed < 1f || alpha < 1f;
-        pen.Alpha = alpha;
-        pen.Fill(x, y - h * 0.5f, Lead + cells * step + 8f, h - 2f, ScopeTone.Plate);
-        // Only the pilot's own events are coloured and carry a bar; what others do must not compete with a caution.
-        ScopeTone tone = !line.Own ? ScopeTone.Ink : line.Class == EventClass.Crash ? ScopeTone.Red : line.Class == EventClass.Kill || line.Class == EventClass.Demo ? ScopeTone.Amber : ScopeTone.Hi;
-        if (line.Own) pen.Fill(x, y - h * 0.5f, 4f, h - 2f, tone);
-        pen.Shape(Marks[(int)line.Class], x + 18f, y, 6f, 6f, 0f, tone, 1f, GlassType.Thin, closed: false);
-        x += Lead;
-        bool bright = row.Bright(clock);
+        pen.Alpha = row.Alpha(clock);
+        Moving |= typed < 1f || pen.Alpha < 1f;
+
+        // Only the pilot's own events stand out; what others do must not compete with a caution.
+        ScopeTone tone = !line.Own ? ScopeTone.Ink : crash ? ScopeTone.Red : ScopeTone.Hi;
+        bool fresh = line.Own && bright && (crash || line.Class == EventClass.Kill || line.Class == EventClass.Demo);
+        if (fresh) pen.Fill(0f, y - 11f, TagW, 22f, tone);
+        else pen.Box(0f, y - 11f, TagW, 22f, tone, 0.8f);
+        pen.Text(EventWords.Of(line.Class), TagW * 0.5f, y, GlassType.Label, fresh ? ScopeTone.Bg : tone, GlassAlign.Center);
+
         foreach (EventSpan span in line.Spans)
         {
             if (budget <= 0) return;
             if (span.Swatch)
             {
-                pen.Swatch(x, y - 5f * pen.K, 5f, 10f * pen.K, new Rgba((span.Rgb >> 16 & 255) / 255f, (span.Rgb >> 8 & 255) / 255f, (span.Rgb & 255) / 255f));
+                ScopeTone side = Side(span.Rgb);
+                if (side == ScopeTone.Friend) pen.Disc(x + 3f, y, 4.5f, side);
+                else pen.Diamond(x + 3f, y, 5.5f, side, 1f, 0f, fill: true);
                 x += step;
                 budget--;
             }
-            x += Type(span.Text, x, y, span.Own || bright && span.Role == EventRole.Name ? ScopeTone.Hi : span.Role == EventRole.Verb ? ScopeTone.Dim : ScopeTone.Ink, ref budget);
+            x += Type(span.Text, x, y, span.Own || line.Own || bright && span.Role == EventRole.Name ? ScopeTone.Hi : span.Role == EventRole.Verb ? ScopeTone.Dim : ScopeTone.Ink, ref budget);
         }
-        if (line.Truncated) x += Type("…", x, y, ScopeTone.Dim, ref budget);
+        if (line.Truncated) x += Type("..", x, y, ScopeTone.Dim, ref budget);
         if (row.Repeat > 1) Type(Repeats[Mathf.Min(row.Repeat, Repeats.Length - 1)], x + step, y, ScopeTone.Ink, ref budget);
+    }
+
+    // The game prints names in the colours of its message theme, and captures in the colour of the faction itself.
+    private static ScopeTone Side(int rgb)
+    {
+        ColorTheme theme = ThemeManager.Active.ColorTheme;
+        if (rgb == Rgb(theme.ChatFriendly)) return ScopeTone.Friend;
+        if (rgb == Rgb(theme.ChatHostile)) return ScopeTone.Foe;
+        Faction own = GameAccess.TryGetLocalFaction(out FactionHQ hq) ? hq.faction : null;
+        foreach (Faction faction in FactionRegistry.factions)
+            if (rgb == Rgb(faction.color)) return own == null ? ScopeTone.Dim : faction == own ? ScopeTone.Friend : ScopeTone.Foe;
+        return ScopeTone.Dim;
+    }
+
+    private static int Rgb(Color color)
+    {
+        Color32 c = color;
+        return c.r << 16 | c.g << 8 | c.b;
     }
 
     private float Type(string text, float x, float y, ScopeTone tone, ref int budget)
     {
         int n = Mathf.Min(text.Length, budget);
         budget -= n;
-        return n <= 0 ? 0f : pen.Text(text.AsSpan(0, n), x, y, GlassType.Label, tone);
+        return n <= 0 ? 0f : pen.Text(text.AsSpan(0, n), x, y, GlassType.Body, tone);
     }
 
     public void Release()
     {
-        native.HidePlate(false);
-        native.HideText(false);
-        HudZones.FeedBottom = float.NegativeInfinity;
+        Native.HidePlate(false);
+        Native.HideText(false);
+        LeftColumn.Set(LeftBlock.Log, Native.Feed.Bottom);
         Moving = false;
         if (pen != null && pen.Alive) pen.Show(0f);
     }
@@ -120,44 +140,79 @@ internal sealed class EventRows
     public void Destroy()
     {
         Release();
-        native.Dispose();
+        Native.Dispose();
+        LeftColumn.Set(LeftBlock.Log, 0f);
         log.Clear();
         finds = 0;
     }
 }
 
-/// <summary>Under the nose, what the mod has to say: the most urgent notice, else a standing prompt. The second row carries the rest of it.</summary>
+/// <summary>What the mod has to say, on the left over the route card: the most urgent notice, else a standing prompt.</summary>
 internal sealed class NoticeLine
 {
+    private const float RowH = 26f, TextX = 36f, PlainX = 16f, Pad = 14f;
+
+    private readonly string[] lines = new string[2];
     private GlassPen pen;
 
-    public void Frame(bool want, bool twoRows, in TickerLine line)
+    public void Frame(bool want, bool roomy, in TickerLine line)
     {
         want = want && !string.IsNullOrEmpty(line.Text) && GlassPen.Ready(ref pen, HudLayer.Data, "Notice");
-        if (pen != null && pen.Alive) pen.Show(want ? 1f : 0f);
-        if (!want) return;
-        ZoneRect zone = HudGlass.Zone(HudZone.Notice);
-        // Red belongs to the alert lane, so a warning that is only a notice stays amber.
-        ScopeTone tone = line.Tone == HudTone.Caution || line.Tone == HudTone.Warning ? ScopeTone.Amber : line.Tone == HudTone.Ready ? ScopeTone.Hi : ScopeTone.Ink;
-        int budget = NoticeTicker.Budget(line.Tone), pages = NoticeTicker.PageCount(line.Text, budget), rest = pages - 1 + (string.IsNullOrEmpty(line.Detail) ? 0 : NoticeTicker.PageCount(line.Detail, budget));
-        string head = twoRows ? NoticeTicker.Page(line.Text, 0, budget) : NoticeTicker.Words(line), count = NoticeTicker.CountWord(line), more = "";
-        if (count != null) head = head + "  " + count;
-        if (twoRows && rest > 0)
+        if (pen != null && pen.Alive) pen.Show(want ? LeftColumn.BootAlpha : 0f);
+        if (!want)
         {
-            int page = 1 + (int)(line.Age / NoticeTicker.PhaseSeconds) % rest;
-            more = page < pages ? NoticeTicker.Page(line.Text, page, budget) : NoticeTicker.Page(line.Detail, page - pages, budget);
+            LeftColumn.Set(LeftBlock.Notice, 0f);
+            return;
         }
+
+        // Red belongs to the alert lane, so a warning that is only a notice stays amber.
+        bool warn = line.Tone == HudTone.Caution || line.Tone == HudTone.Warning;
+        ScopeTone tone = warn ? ScopeTone.Amber : line.Tone == HudTone.Ready ? ScopeTone.Hi : ScopeTone.Ink;
+        HudPlan plan = HudGlass.Plan;
+        float k = plan.LeftK, x = warn ? TextX : PlainX, room = (HudZones.KeepLeft(plan.Width) - plan.Left) / k - x - Pad;
+        // All of it at once where there is room, else one line that turns its pages.
+        string detail = null, count = NoticeTicker.CountWord(line);
+        int rows = 1;
+        if (roomy)
+        {
+            rows = Mathf.Max(1, TextClean.Wrap(line.Text, Mathf.Min(NoticeTicker.PageChars, pen.Cells(room, GlassType.Body)), lines));
+            detail = line.Detail;
+        }
+        else lines[0] = NoticeTicker.Words(line);
+
+        float widest = 0f;
+        for (int i = 0; i < rows; i++) widest = Mathf.Max(widest, pen.Width(lines[i].Length, GlassType.Body));
+        if (count != null) widest = Mathf.Max(widest, pen.Width(lines[rows - 1].Length + count.Length + 2, GlassType.Body));
+        if (!string.IsNullOrEmpty(detail)) widest = Mathf.Max(widest, pen.Width(detail.Length, GlassType.Label));
+        float w = x + Mathf.Min(room, widest) + Pad, h = 4f + RowH * (rows + (string.IsNullOrEmpty(detail) ? 0 : 1));
+
+        // Beside an open menu it stands right over it, else in its own place.
+        ZoneRect cover = LeftColumn.Cover;
+        float top = LeftColumn.Covered ? cover.Y - HudZones.Gap - h * k : LeftColumn.Top(LeftBlock.Notice);
+        pen.Place(LeftColumn.Covered ? cover.X : plan.Left, top, k);
         pen.Begin();
-        float k = pen.K, w = Mathf.Max(pen.Width(head.Length, GlassType.Body), pen.Width(more.Length, GlassType.Label)) + 24f, h = (more.Length > 0 ? 54f : 30f) * k, x = zone.MidX - w * 0.5f;
-        pen.Fill(x, zone.Y, w, h, ScopeTone.Plate);
-        if (tone == ScopeTone.Amber) pen.Box(x, zone.Y, w, h, tone, 1f, GlassType.Line);
-        pen.Text(head, zone.MidX, zone.Y + 15f * k, GlassType.Body, tone, GlassAlign.Center);
-        pen.Text(more, zone.MidX, zone.Y + 40f * k, GlassType.Label, ScopeTone.Ink, GlassAlign.Center);
+        pen.Halo = false;
+        pen.Strip(0f, 0f, w, h, 1f);
+        pen.Fill(0f, 0f, 4f, h, tone);
+        if (warn)
+        {
+            pen.Shape(GlassShapes.Triangle, 19f, 16f, 9f, 9f, 0f, tone);
+            pen.Line(19f, 12f, 19f, 17f, tone);
+        }
+        float y = 2f + RowH * 0.5f;
+        for (int i = 0; i < rows; i++, y += RowH)
+        {
+            float end = x + pen.Fit(lines[i], x, y, room, GlassType.Body, tone);
+            if (i == rows - 1 && count != null) pen.Text(count, end + 2f * pen.Width(1, GlassType.Body), y, GlassType.Body, ScopeTone.Hi);
+        }
+        pen.Fit(detail, x, y, room, GlassType.Label, ScopeTone.Ink);
         pen.End();
+        LeftColumn.Set(LeftBlock.Notice, LeftColumn.Covered ? 0f : top + h * k);
     }
 
     public void Hide()
     {
+        LeftColumn.Set(LeftBlock.Notice, 0f);
         if (pen != null && pen.Alive) pen.Show(0f);
     }
 }

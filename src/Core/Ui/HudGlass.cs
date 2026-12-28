@@ -13,6 +13,9 @@ internal static class HudGlass
 {
     public const float Height = 1080f;
 
+    private static HudPlan plan;
+    private static (float, float, float, bool) planFor;
+
     /// <summary>True while the game draws its 3D HUD: flying, map closed, HUD not switched off.</summary>
     public static bool Up(out PhysicalHUDRoot glass)
     {
@@ -24,16 +27,25 @@ internal static class HudGlass
     public static float Unit(PhysicalHUDRoot glass) => 2f * glass.CollimatedHalfHeight / Height;
 
     /// <summary>The game's text size for the 3D HUD times the mod's own HUD size, whose normal value is 0.85.</summary>
-    public static float K => Mathf.Clamp(PhysicalHUDScaling.TextFactor * (TacBoardState.Available ? TacBoardState.Scale / 0.85f : 1f), 0.7f, 1.5f);
+    public static float K => Mathf.Clamp(PhysicalHUDScaling.TextFactor * (TacBoardState.Available ? TacBoardState.Scale / 0.85f : 1f), HudZones.MinK, HudZones.MaxK);
 
     /// <summary>The whole view in canvas units.</summary>
     public static Vector2 View => new Vector2(Height * Screen.width / Mathf.Max(1, Screen.height), Height);
 
-    /// <summary>A block's place for this screen shape, instrument span and text size.</summary>
-    public static ZoneRect Zone(HudZone zone)
+    /// <summary>Where the blocks stand on this screen with these settings.</summary>
+    public static HudPlan Plan
     {
-        float width = View.x;
-        return HudZones.Of(zone, width, HudFraming.Inset(width, Height, TacBoardState.Span), K);
+        get
+        {
+            float width = View.x;
+            (float, float, float, bool) now = (width, HudFraming.Inset(width, Height, TacBoardState.Span), K, TacBoardState.Layout == BoardLayout.Stack);
+            if (planFor != now)
+            {
+                planFor = now;
+                plan = new HudPlan(now.Item1, now.Item2, now.Item3, now.Item4);
+            }
+            return plan;
+        }
     }
 
     public static Canvas Create(PhysicalHUDRoot glass, Transform parent, string name, Vector2 size)

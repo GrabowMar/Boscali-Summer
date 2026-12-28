@@ -113,6 +113,9 @@ public sealed class AvHudHost
         return true;
     }
 
+    /// <summary>Makes one canvas unit one pixel at 1080p on every screen, like on the 3D HUD.</summary>
+    public void RefreshLikeGlass() => Refresh(Screen.height / 1080f / Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
+
     public void SetVisible(bool visible)
     {
         if (Canvas.enabled != visible) Canvas.enabled = visible;

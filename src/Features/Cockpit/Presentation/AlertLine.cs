@@ -9,33 +9,39 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 /// <summary>
-/// The one urgent thing, on a dark plate under the compass: what is wrong, how long is left and what to do.
-/// Around the middle, arrows show where missiles come from.
+/// The one urgent thing, in the lane over the compass: what is wrong, how long is left and what to do. A warning takes the whole lane,
+/// a caution a slim line that shrinks to a tag. Around the middle of the view, arrows show where missiles come from.
 /// </summary>
 internal sealed class AlertLine
 {
-    private const float RingR = 205f, CrossHalf = 92f, CrossGap = 26f;
+    private const float W = HudZones.LaneW, H = HudZones.LaneH, Cell = 84f, WordsX = 100f, OrderW = 100f;
+    private const float CautionH = 56f, CautionCell = 52f, TagY = 62f;
+    private const float EnterS = 0.08f, LeaveS = 0.15f;
+    private const float CrossHalf = 92f, CrossGap = 26f, CalloutY = 121f;
     private const int Tracked = 8, Arrows = 3;
 
+    // The red cell keeps the cut corner of the plate it stands in.
+    private static readonly float[] CellShape = { 0f, 0f, Cell, 0f, Cell, H, 16f, H, 0f, H - 16f };
+
     private readonly AlertBoard board = new AlertBoard();
-    private readonly char[] title = new char[32], detail = new char[96];
+    private readonly char[] detail = new char[96];
     private readonly Missile[] missiles = new Missile[Tracked];
     private readonly int[] numbers = new int[Tracked], sides = new int[Tracked];
     private readonly float[] ttis = new float[Tracked], arrowAt = new float[Arrows];
-    private GlassPen pen;
+    private GlassPen banner, pen;
     private AlertInputs inputs;
-    private bool on;
-    private AlertKind widest;
-    private float widestW, lastCalled = float.PositiveInfinity;
+    private ThreatCue order;
+    private bool on, orderReady;
+    private float bearing, up, lastCalled = float.PositiveInfinity;
     private int lockSide, ledgerVersion = -1;
 
     /// <summary>True while warnings are drawn here, so the message line does not repeat them.</summary>
     public bool Shown => on;
 
-    /// <summary>The plate in view pixels while it is up; labels of world marks keep clear of it.</summary>
-    public Rect Lane { get; private set; }
+    /// <summary>What the lane covers, in pixels from the middle of the view; labels of world marks keep clear of it.</summary>
+    public ZoneRect Lane { get; private set; }
 
-    public void Read(bool show, Aircraft aircraft, BoardFrame frame, ThreatWatch threats, float now)
+    public void Read(bool show, Aircraft aircraft, BoardFrame frame, ThreatWatch threats, BoardCalls calls, float now)
     {
         if (!show || aircraft == null)
         {
@@ -49,6 +55,8 @@ internal sealed class AlertLine
             lastCalled = now;
             ledgerVersion = -1;
         }
+        order = calls.Cue;
+        orderReady = calls.CallReady;
         inputs = default;
         inputs.Missiles = frame.Threat.Missiles;
         inputs.MissileTtiS = float.NaN;
@@ -56,6 +64,7 @@ internal sealed class AlertLine
         {
             inputs.Seeker = frame.Contacts[0].Seeker;
             inputs.MissileTtiS = frame.Contacts[0].TtiS;
+            bearing = frame.Contacts[0].BearingDeg;
         }
         float radarAlt = aircraft.radarAlt, climb = aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
         inputs.PullUp = AlertBoard.PullUp(HudCues.Terrain(radarAlt, climb), climb, aircraft.gearState == LandingGear.GearState.LockedExtended);
@@ -71,14 +80,14 @@ internal sealed class AlertLine
 
     public void Paint(in HudView view, Aircraft aircraft, ThreatWatch threats, float now)
     {
-        bool want = on && aircraft != null && (board.Banner(now, out _) || board.Chip(now, out _) || CueFeed.Callouts.Live(now)) &&
-            GlassPen.Ready(ref pen, HudLayer.Alerts, "Alerts");
-        if (pen != null && pen.Alive) pen.Show(want ? 1f : 0f);
-        Lane = default;
-        TopCentre.LineUp = TopCentre.WarningUp = false;
-        if (!want) return;
+        bool live = on && aircraft != null;
+        PaintLane(live, now);
+
+        bool marks = live && (board.IsUp(AlertKind.Missile) || board.IsUp(AlertKind.Locked) || board.IsUp(AlertKind.PullUp) || CueFeed.Callouts.Live(now)) &&
+            GlassPen.Ready(ref pen, HudLayer.Alerts, "Bearings");
+        if (pen != null && pen.Alive) pen.Show(marks ? 1f : 0f);
+        if (!marks) return;
         pen.Begin();
-        Plate(now);
         Callout(now);
         Bearings(view, aircraft, threats, now);
         if (board.IsUp(AlertKind.PullUp)) PullUpCross(view, aircraft);
@@ -88,49 +97,109 @@ internal sealed class AlertLine
     public void Hide()
     {
         on = false;
+        up = 0f;
         board.Reset();
         Lane = default;
         TopCentre.LineUp = TopCentre.WarningUp = false;
+        if (banner != null && banner.Alive) banner.Show(0f);
         if (pen != null && pen.Alive) pen.Show(0f);
     }
 
-    private void Plate(float now)
+    // ---- the lane ----
+
+    private void PaintLane(bool live, float now)
     {
-        bool banner = board.Banner(now, out AlertKind kind);
-        if (!banner && !board.Chip(now, out kind)) return;
-        bool warning = AlertBoard.IsWarning(kind);
-        ScopeTone tone = warning ? ScopeTone.Red : ScopeTone.Amber;
-        float tti = kind == AlertKind.Missile ? inputs.MissileTtiS : kind == AlertKind.PullUp ? inputs.GroundS : float.NaN;
-
-        float big = warning ? GlassType.Alert : banner ? GlassType.Value : GlassType.Label, small = warning ? GlassType.Body : GlassType.Label;
-        int n = AvNumFormat.Append(title, 0, AlertText.Word(kind)), m = Detail(kind);
-        if (float.IsFinite(tti)) n = AvNumFormat.Append(title, AvNumFormat.Write(title, AvNumFormat.Append(title, n, " "), Mathf.CeilToInt(Mathf.Clamp(tti, 0f, 99f)), 0), " s");
-        string order = kind == AlertKind.Missile ? AlertText.CallWord(AlertText.MissileCall(inputs.Seeker, inputs.MissileTtiS)) : kind == AlertKind.Bingo ? MfdStrings.Hud.Rtb : "";
-
-        const float pad = 16f;
-        float headW = pen.Width(n, big), detailW = m == 0 ? 0f : pad + pen.Width(m, small), orderW = order.Length > 0 ? pad * 2f + pen.Width(order.Length, GlassType.Value) : 0f;
-        float w = headW + detailW + orderW + pad * 2f, h = big * pen.K * 1.5f;
-        // The plate only grows while one alert stands, so a shorter countdown does not make it twitch.
-        if (kind != widest) { widest = kind; widestW = 0f; }
-        w = widestW = Mathf.Max(w, widestW);
-        float x = -w * 0.5f, mid = HudGlass.Zone(HudZone.Lane).MidY, top = mid - h * 0.5f;
-        Lane = new Rect(x, top, w, h);
-        TopCentre.LineUp = true;
+        AlertKind kind = default;
+        bool full = live && board.Banner(now, out kind), warning = full && AlertBoard.IsWarning(kind);
+        TopCentre.LineUp = full;
         TopCentre.WarningUp = warning;
-        float flash = AvMotion.ReducedMotion || AlertText.Lit(kind, now - board.Since(kind), tti) ? 1f : HudFlash.OffAlpha;
+        // The ace card keeps the lane from a tag, not from a banner.
+        bool want = (full || live && !TopCentre.CardUp && board.Chip(now, out kind)) && GlassPen.Ready(ref banner, HudLayer.Alerts, "Banner");
+        up = AvMotion.ReducedMotion ? want ? 1f : 0f : Mathf.MoveTowards(up, want ? 1f : 0f, Time.unscaledDeltaTime / (want ? EnterS : LeaveS));
+        if (banner != null && banner.Alive) banner.Show(up);
+        Lane = default;
+        if (!want) return;
 
-        pen.Fill(x, top, w, h, ScopeTone.Plate);
-        pen.Box(x, top, w, h, tone, flash, warning ? GlassType.Bold : GlassType.Line);
-        pen.Text(title.AsSpan(0, n), x + pad, mid, big, tone);
-        pen.Text(detail.AsSpan(0, m), x + pad * 2f + headW, mid, small, tone);
-        if (orderW > 0f)
+        HudPlan plan = HudGlass.Plan;
+        float k = plan.LaneK * (1.06f - 0.06f * up), x = plan.Lane.MidX - W * 0.5f * k, y = plan.Lane.MidY - H * 0.5f * k;
+        banner.Place(x, y, k);
+        banner.Begin();
+        ZoneRect used = warning ? Warning(kind, now) : full ? Caution(kind) : Tag(kind);
+        banner.End();
+        Vector2 view = HudGlass.View;
+        Lane = new ZoneRect(x + used.X * k - view.x * 0.5f, y + used.Y * k - view.y * 0.5f, used.W * k, used.H * k);
+    }
+
+    private ZoneRect Warning(AlertKind kind, float now)
+    {
+        float tti = kind == AlertKind.Missile ? inputs.MissileTtiS : kind == AlertKind.PullUp ? inputs.GroundS : float.NaN;
+        const float rim = HudZones.LaneRim - 1f;
+        // A black rim with a pale line round it: the plate must stand out from a bright sky without its colour.
+        banner.Glass(-rim, -rim, W + 2f * rim, H + 2f * rim, 18f, 2f, ScopeTone.White, 0.85f);
+        banner.Glass(0f, 0f, W, H, 16f, 0f, ScopeTone.Red, HudFlash.FrameAlpha(now - board.Since(kind), tti));
+        banner.Shape(CellShape, 0f, 0f, 1f, 1f, 0f, ScopeTone.Red, 1f, 0f, fill: true);
+        if (kind == AlertKind.Missile || kind == AlertKind.PullUp) banner.Arrow(Cell * 0.5f, H * 0.5f, kind == AlertKind.PullUp ? 0f : bearing, 27f, ScopeTone.White, 1f, 0f, fill: true);
+        else Danger(Cell * 0.5f, H * 0.5f + 3f, 22f, ScopeTone.White);
+
+        float right = W - 12f;
+        string call = kind == AlertKind.Missile ? AlertText.CallWord(order) : "";
+        if (call.Length > 0)
         {
-            float boxW = orderW - pad * 0.5f, right = x + w - 7f;
-            pen.Box(right - boxW, top + 7f, boxW, h - 14f, ScopeTone.Hi);
-            pen.Text(order, right - boxW * 0.5f, mid, GlassType.Value, ScopeTone.Hi, GlassAlign.Center);
+            right = W - 10f - OrderW;
+            banner.Fill(right, 8f, OrderW, H - 16f, ScopeTone.White);
+            string small = order == ThreatCue.Beam ? MfdStrings.Glass.Turn : orderReady ? MfdStrings.Glass.Use : MfdStrings.Glass.Select;
+            banner.Text(small, right + OrderW * 0.5f, 24f, GlassType.Label, ScopeTone.Bg, GlassAlign.Center);
+            banner.Text(call, right + OrderW * 0.5f, 50f, GlassType.Value, ScopeTone.Bg, GlassAlign.Center);
+            right -= 12f;
         }
-        float share = AlertText.Countdown(kind, inputs);
-        if (!float.IsNaN(share)) pen.Fill(x, top + h + 4f, w * share, 5f, tone);
+
+        float x = WordsX + banner.Text(AlertText.Word(kind), WordsX, 27f, GlassType.Title, ScopeTone.White) + 14f;
+        if (float.IsFinite(tti))
+        {
+            x += banner.Text(ScopeStr.Int(Mathf.CeilToInt(Mathf.Clamp(tti, 0f, 99f))), x, 28f, GlassType.Alert, ScopeTone.White) + 2f;
+            banner.Text(MfdStrings.Glass.Seconds, x, 36f, GlassType.Body, ScopeTone.White);
+        }
+        float share = AlertText.Countdown(kind, inputs), rowY = float.IsNaN(share) ? 60f : 57f;
+        banner.Fit(detail.AsSpan(0, Detail(kind)), WordsX, rowY, right - WordsX, GlassType.Body, ScopeTone.White, GlassAlign.Left, 0.85f);
+        if (!float.IsNaN(share)) banner.Progress(WordsX, 70f, right - WordsX, share, ScopeTone.White, 5f);
+        return new ZoneRect(-HudZones.LaneRim, -HudZones.LaneRim, W + 2f * HudZones.LaneRim, H + 2f * HudZones.LaneRim);
+    }
+
+    private ZoneRect Caution(AlertKind kind)
+    {
+        const float pad = 14f, y0 = H - CautionH;
+        string word = AlertText.Word(kind), call = kind == AlertKind.Bingo ? MfdStrings.Hud.Rtb : "";
+        int n = Detail(kind);
+        float mid = y0 + CautionH * 0.5f, wordW = banner.Width(word.Length, GlassType.Value), callW = call.Length > 0 ? banner.ChipWidth(call.Length, GlassType.Body) + pad : 0f;
+        float room = W - CautionCell - pad * 3f - wordW - callW, detailW = n == 0 ? 0f : Mathf.Min(room, banner.Width(n, GlassType.Body)) + pad;
+        float w = CautionCell + pad + wordW + pad + detailW + callW, x = (W - w) * 0.5f;
+        banner.Glass(x, y0, w, CautionH, 14f, 1.2f, ScopeTone.Amber);
+        banner.Fill(x, y0, CautionCell, CautionH - 14f, ScopeTone.Amber);
+        banner.Fill(x + 14f, y0 + CautionH - 14f, CautionCell - 14f, 14f, ScopeTone.Amber);
+        if (kind == AlertKind.Locked) banner.Diamond(x + CautionCell * 0.5f, mid, 13f, ScopeTone.Bg, 1f, GlassType.Bold);
+        else Danger(x + CautionCell * 0.5f, mid + 2f, 15f, ScopeTone.Bg);
+        float at = x + CautionCell + pad;
+        at += banner.Text(word, at, mid, GlassType.Value, ScopeTone.Amber) + pad;
+        banner.Fit(detail.AsSpan(0, n), at, mid + 1f, room, GlassType.Body, ScopeTone.Hi);
+        if (call.Length > 0) banner.Chip(call, x + w - pad, mid, ScopeTone.White, true, GlassAlign.Right, GlassType.Body, 32f);
+        return new ZoneRect(x, y0, w, CautionH);
+    }
+
+    private ZoneRect Tag(AlertKind kind)
+    {
+        string word = AlertText.Word(kind);
+        float w = banner.ChipWidth(word.Length);
+        banner.Strip(W * 0.5f - w * 0.5f, TagY - 13f, w, 26f, 1.1f);
+        banner.Halo = false;
+        banner.Chip(word, W * 0.5f, TagY, ScopeTone.Amber, false, GlassAlign.Center, GlassType.Label, 26f);
+        return new ZoneRect(W * 0.5f - w * 0.5f, TagY - 13f, w, 26f);
+    }
+
+    private void Danger(float x, float y, float r, ScopeTone tone)
+    {
+        banner.Shape(GlassShapes.Triangle, x, y, r, r, 0f, tone, 1f, GlassType.Bold);
+        banner.Line(x, y - r * 0.42f, x, y + r * 0.12f, tone, 1f, GlassType.Bold);
+        banner.Fill(x - 1.5f, y + r * 0.26f, 3f, 3f, tone);
     }
 
     // What the alert is about, then every other alert that is up.
@@ -146,12 +215,26 @@ internal sealed class AlertLine
         return n;
     }
 
+    // ---- round the middle of the view ----
+
+    // Its own mark for each result, so that the word is not the only difference.
     private void Callout(float now)
     {
         ShotCallouts c = CueFeed.Callouts;
         // Kills belong to the game's own kill display.
         if (!c.Live(now) || c.Kind == CalloutKind.Destroyed) return;
-        pen.Plate(ShotCallouts.Word(c.Kind), 0f, HudGlass.Zone(HudZone.Callout).MidY, GlassType.Value, c.Kind == CalloutKind.Hit ? ScopeTone.Hi : ScopeTone.Ink, GlassAlign.Center, frame: c.Kind == CalloutKind.Hit, ShotCallouts.Alpha(now - c.At));
+        float age = now - c.At, k = pen.K, size = GlassType.Value * (AvMotion.ReducedMotion ? 1f : ShotCallouts.Scale(age));
+        bool hit = c.Kind == CalloutKind.Hit;
+        ScopeTone tone = hit ? ScopeTone.Hi : ScopeTone.Ink;
+        string word = ShotCallouts.Word(c.Kind);
+        float w = pen.Width(word.Length, size) + 56f * k, x = -w * 0.5f, icon = x + 22f * k;
+        pen.Alpha = ShotCallouts.Alpha(age);
+        pen.Strip(x, CalloutY - 19f * k, w, 38f * k, 0.8f);
+        if (hit) pen.Diamond(icon, CalloutY, 9f * k, tone, 1f, 0f, fill: true);
+        else pen.Ring(icon, CalloutY, 8f * k, tone);
+        if (c.Kind == CalloutKind.Decoyed) pen.Line(icon - 9f * k, CalloutY + 9f * k, icon + 9f * k, CalloutY - 9f * k, tone);
+        pen.Text(word, x + 42f * k, CalloutY, size, tone);
+        pen.Alpha = 1f;
     }
 
     private void Bearings(in HudView view, Aircraft aircraft, ThreatWatch threats, float now)
@@ -164,7 +247,7 @@ internal sealed class AlertLine
             float range = rel.magnitude;
             ttis[i] = ThreatWatch.Tti(range, range > 1f ? -Vector3.Dot(velocity - ownVelocity, rel / range) : float.NaN, velocity.magnitude);
         }
-        // Soonest first. A missile already inside the ring carries the game's own mark and needs no arrow.
+        // Soonest first. A missile already inside the ring carries a mark of its own and needs no arrow.
         while (used < Arrows)
         {
             int i = -1;
@@ -172,22 +255,36 @@ internal sealed class AlertLine
             if (i < 0) break;
             taken |= 1 << i;
             if (!Toward(view, missiles[i].transform.position, ref sides[i], out float deg)) continue;
-            float size = ThreatRing.Size(ttis[i]) * 0.62f;
-            GlassPen.Polar(deg, RingR, out float x, out float y);
-            pen.Arrow(x, y, deg, size, ScopeTone.Red, 1f, GlassType.Line, fill: true);
-            float r = RingR - size - 20f;
-            for (int j = 0; j < used; j++) if (Mathf.Abs(Mathf.DeltaAngle(arrowAt[j], deg)) < 14f) r -= 26f;
-            GlassPen.Polar(deg, r, out x, out y);
-            if (float.IsFinite(ttis[i])) pen.Text(ScopeStr.Cat("", Mathf.Clamp(Mathf.CeilToInt(ttis[i]), 0, 99), " s"), x, y, GlassType.Label, ScopeTone.Red, GlassAlign.Center);
+            float half = ThreatRing.Size(ttis[i]), r = Reach(view, deg);
+            for (int j = 0; j < used; j++) if (Mathf.Abs(Mathf.DeltaAngle(arrowAt[j], deg)) < 12f) r -= 90f;
+            GlassPen.Polar(deg, r, out float x, out float y);
+            // The black rim and the pale line inside keep the arrow visible where red and sky are equally light.
+            pen.Shape(GlassShapes.Pointer, x, y, half + 3.5f, half + 3.5f, deg, ScopeTone.Bg, 1f, 0f, fill: true);
+            pen.Shape(GlassShapes.Pointer, x, y, half, half, deg, ScopeTone.Red, 1f, 0f, fill: true);
+            pen.Shape(GlassShapes.Pointer, x, y, half - 5f, half - 5f, deg, ScopeTone.White, 0.85f);
+            if (float.IsFinite(ttis[i]))
+            {
+                int seconds = Mathf.Clamp(Mathf.CeilToInt(ttis[i]), 0, 99);
+                pen.Text(n > 1 ? ScopeStr.Cat(MfdStrings.Glass.MissileNumber, numbers[i], " ", seconds, MfdStrings.Glass.Seconds) : ScopeStr.Cat("", seconds, MfdStrings.Glass.Seconds),
+                    x, y + half + 20f, GlassType.Value, ScopeTone.White, GlassAlign.Center);
+            }
             arrowAt[used++] = deg;
         }
         Array.Clear(missiles, 0, missiles.Length);
         if (used == 0 && threats.TryLock(now, out Unit emitter, out _) && Toward(view, emitter.transform.position, ref lockSide, out float lockDeg))
         {
-            GlassPen.Polar(lockDeg, RingR, out float x, out float y);
-            pen.Diamond(x, y, 9f, ScopeTone.Amber, 1f, GlassType.Bold);
+            GlassPen.Polar(lockDeg, Reach(view, lockDeg), out float x, out float y);
+            pen.Diamond(x, y, 13f, ScopeTone.Amber, 1f, GlassType.Bold);
+            pen.Diamond(x, y, 4f, ScopeTone.Amber, 1f, 0f, fill: true);
         }
     }
+
+    private static float Reach(in HudView view, float deg) =>
+        ThreatRing.Reach(90f - deg, view.CanvasSize.x * ThreatRing.WidthShare, view.CanvasSize.y * ThreatRing.HeightShare);
+
+    /// <summary>True for a point ahead that lies inside the ring of the arrows.</summary>
+    internal static bool Inside(in HudView view, Vector2 at) =>
+        !ThreatRing.Place(at.x, at.y, 1f, at.x, at.y, view.CanvasSize.x * ThreatRing.WidthShare, view.CanvasSize.y * ThreatRing.HeightShare, view.CanvasSize.x * 0.5f, view.CanvasSize.y * 0.5f, out _);
 
     // False while the target is inside the ring. Behind the pilot, the arrow stays on one side until the target clearly crosses the tail.
     private static bool Toward(in HudView view, Vector3 world, ref int side, out float deg)
@@ -200,7 +297,7 @@ internal sealed class AlertLine
             if (view.Project(world, out Vector2 at))
             {
                 deg = 0f;
-                if (at.sqrMagnitude <= RingR * RingR) return false;
+                if (Inside(view, at)) return false;
                 x = at.x;
                 y = at.y;
             }
@@ -222,7 +319,7 @@ internal sealed class AlertLine
         for (int i = 0; i < 4; i++)
         {
             float sx = (i & 1) == 0 ? 1f : -1f, sy = (i & 2) == 0 ? 1f : -1f;
-            pen.Line(cx + sx * CrossGap, cy + sy * CrossGap, cx + sx * CrossHalf, cy + sy * CrossHalf, ScopeTone.Red, 1f, GlassType.Bold);
+            pen.Line(cx + sx * CrossGap, cy + sy * CrossGap, cx + sx * CrossHalf, cy + sy * CrossHalf, ScopeTone.Red, 1f, 5f);
         }
     }
 

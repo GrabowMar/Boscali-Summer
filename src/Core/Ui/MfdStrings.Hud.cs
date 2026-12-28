@@ -80,7 +80,7 @@ internal static partial class MfdStrings
         public const string Reload = "RELOAD";
         public const string Empty = "EMPTY";
         public const string Safe = "SAFE";
-        public const string InRange = "IN RANGE";
+        public const string InRange = "IN RNG";
         public const string NoTarget = "NO TARGET";
         public const string OneTarget = "1 TARGET";
         public const string Targets = " TARGETS";
@@ -92,6 +92,8 @@ internal static partial class MfdStrings
         public const string Aegis = "AEGIS";
         public const string Veil = "VEIL";
         public const string On = "ON";
+        public const string Use = "USE";
+        public const string Autopilot = "AP";
 
         public const string Lock = "LOCK";
         public const string SamRange = "IN SAM RANGE";
@@ -99,14 +101,18 @@ internal static partial class MfdStrings
 
         public const string Shots = "SHOTS";
         public const string Strikes = "STRIKES";
-        public const string More = " more";
+        public const string Shown = " SHOWN +";
+        public const string More = " MORE";
+        public const string InFlight = " IN FLIGHT";
+        public const string Recent = "RECENT";
+        public const string Close = "CLOSE";
         public const string Hit = "HIT";
         public const string Miss = "MISS";
         public const string Defeated = "DEFEATED";
-        public const string Lost = "NO LINK";
+        public const string Lost = "LOST";
 
         public const string In = " IN ";
-        public const string Seconds = " s";
+        public const string Seconds = "s";
         public const string DangerClose = ", DANGER CLOSE";
         public const string SatellitePass = "SATELLITE PASS ";
         public const string CyberAttack = "CYBER ATTACK";
@@ -145,11 +151,34 @@ internal static partial class MfdStrings
         public const string LowAltitude = "LOW ALTITUDE";
         public const string Locked = "LOCKED";
         public const string RadarSpike = "RADAR SPIKE";
-        public const string Missile = "MISSILE";
-        public const string Missiles = "MISSILES";
-        public const string WingmanDefending = "WINGMAN DEFENDING";
-        public const string WingmenDefending = "WINGMEN DEFENDING";
+        public const string OneMissile = " MISSILE";
+        public const string SomeMissiles = " MISSILES";
+        public const string Radar = "RADAR";
+        public const string Select = "SELECT";
+        public const string Turn = "TURN";
+        public const string MissileNumber = "M";
+        public const string Tti = "TTI ";
+
+        public const string Out = " OUT";
+        public const string Low = "LOW ";
+        public const string Hull = "HULL ";
+        public const string FuelLetter = "F";
+        public const string AmmoLetter = "A";
+        public const string Slot = "Slot ";
+        public const string MetresOff = "m off";
+        public const string FeetOff = "ft off";
+        public const string ToSlot = " to slot";
+        public const string Engaged = "Engaged";
+        public const string NoAmmunition = "No ammunition";
+        public const string Returning = "Returning";
+        public const string Refitting = "Refitting";
+        public const string Defending = "Defending";
+        public const string OnGround = "On the ground";
+        public const string Landing = "Landing";
         public const string Load = "LOAD";
+        public const string Yes = "YES";
+        public const string No = "NO";
+        public const string Answer = "ANSWER";
         public const string GunRange = "IN GUN RANGE";
 
         public const string Rough = "ROUGH AIR";

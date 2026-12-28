@@ -8,21 +8,20 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 /// <summary>
-/// The sky around the aircraft from above, nose up: radars that see you stand closer to the middle the nearer they are, missiles move in as
-/// they get closer in time, and against a radar missile the dial shows where to turn. With nobody looking there is no dial.
+/// The sky around the aircraft from above, nose up. Radars stand on the rim, the two that matter most with name and range. A missile moves in
+/// as it gets closer in time, and against a radar missile the dial shows where to turn. With nobody looking there is no dial.
 /// </summary>
 internal sealed class ThreatDial
 {
-    private const float R = HudZones.DialR, NewLockS = 0.7f, NewMissileS = 0.6f, WedgeHalf = 9f, MarchDegS = 14f;
-    private const int Rows = 2, NameChars = 15, TrailPoints = 11;
+    private const float W = HudZones.ColumnW, H = HudZones.ThreatH, Cx = W * 0.5f, Cy = 117f, R = 82f;
+    private const float NewLockS = 0.7f, NewMissileS = 0.6f, WedgeHalf = 9f, MarchDegS = 14f, ApartDeg = 10f, TextLine = 19f, TopLine = 42f;
+    private const int TrailPoints = 11, Named = 2, Spots = 32;
 
-    private static readonly float[] Jet = { 0f, -1f, 0.22f, -0.1f, 1f, 0.45f, 0.22f, 0.4f, 0f, 0.9f, -0.22f, 0.4f, -1f, 0.45f, -0.22f, -0.1f };
-
-    private readonly char[] words = new char[32];
+    private readonly float[] at = new float[Spots], busyFrom = new float[8], busyTo = new float[8];
+    private readonly int[] busySide = new int[8];
     private GlassPen pen;
-    private float cx, cy, now, rowY;
-    private int rows;
-    private ZoneRect zone;
+    private float now;
+    private int busy;
 
     /// <summary>True while the dial is up, so nothing else repeats what it says.</summary>
     public bool Shown { get; private set; }
@@ -30,103 +29,212 @@ internal sealed class ThreatDial
     /// <summary>True while a missile flies: the dial then wants more than the calm refresh.</summary>
     public bool Moving { get; private set; }
 
-    public void Frame(bool want, AvUnits units, float time)
+    /// <summary>Draws the block with its top at this height of the view and returns its height, 0 while there is nothing to show.</summary>
+    public float Frame(bool want, float top, AvUnits units, float alpha, float time)
     {
         ThreatScope d = default;
         Shown = want && ScopeBus.TryRead(out d) && (d.MissileCount > 0 || d.EmitterCount > 0 || d.HasSam && d.SamRings > 0) && GlassPen.Ready(ref pen, HudLayer.Data, "Threats");
         Moving = Shown && d.MissileCount > 0;
-        if (pen != null && pen.Alive) pen.Show(Shown ? 1f : 0f);
-        if (!Shown) return;
+        if (pen != null && pen.Alive) pen.Show(Shown ? alpha : 0f);
+        if (!Shown) return 0f;
 
         now = time;
+        HudPlan plan = HudGlass.Plan;
+        pen.Place(plan.Column.X, top, plan.ColumnK);
         pen.Begin();
-        zone = HudGlass.Zone(HudZone.Threat);
-        cx = zone.MidX;
-        cy = zone.Y + R;
-        int first = ThreatMath.Nearest(d.Missiles, d.MissileCount);
-        pen.Fill(zone.X, zone.Y, zone.W, 2f * R + 6f, ScopeTone.Plate, 0.4f);
+        busy = 0;
+        int first = ThreatMath.Nearest(d.Missiles, d.MissileCount), live = 0;
+        bool locked = false, beaten = false;
+        for (int i = 0; i < d.MissileCount; i++) { if (d.Missiles[i].Live) live++; else beaten |= d.Missiles[i].DefeatedS < ThreatMath.GhostFadeS; }
+        for (int i = 0; i < d.EmitterCount; i++) locked |= d.Emitters[i].Lock;
+
+        if (live > 0) pen.Glass(0f, 0f, W, H, frame: ScopeTone.Red, frameAlpha: HudFlash.FrameAlpha(d.Missiles[first].AgeS, d.Missiles[first].TtiS));
+        else pen.Glass(0f, 0f, W, H);
+        pen.Text(MfdStrings.Scope.Rwr, 12f, 18f, GlassType.Label, ScopeTone.Dim);
+        if (live > 0) pen.Text(ScopeStr.Cat("", live, live == 1 ? MfdStrings.Glass.OneMissile : MfdStrings.Glass.SomeMissiles), W - 18f, 18f, GlassType.Label, ScopeTone.Red, GlassAlign.Right);
+        else if (beaten) pen.Text(MfdStrings.Scope.Defeated, W - 18f, 18f, GlassType.Label, ScopeTone.White, GlassAlign.Right);
+        else if (locked) pen.Text(MfdStrings.Scope.Lock, W - 18f, 18f, GlassType.Label, ScopeTone.Amber, GlassAlign.Right);
+        else if (d.EmitterCount > 0) pen.Text(ScopeStr.Cat("", d.EmitterCount, MfdStrings.Scope.RadarCountSuffix), W - 18f, 18f, GlassType.Label, ScopeTone.Dim, GlassAlign.Right);
+
         if (first >= 0) Turn(d.Missiles[first]);
         Dial(d.MissileCount > 0);
-        for (int i = 0; i < d.EmitterCount; i++) Radar(d.Emitters[i]);
-        for (int i = 0; i < d.MissileCount; i++) if (i != first) Missile(d.Missiles[i], false, d.MissileCount > 1);
-        if (first >= 0)
-        {
-            ThreatMissile m = d.Missiles[first];
-            Missile(m, true, d.MissileCount > 1);
-            if (ThreatMath.Warn(m.TtiS)) pen.Ring(cx, cy, 20f, ScopeTone.Red, AvMotion.ReducedMotion ? 1f : HudFlash.FrameAlpha(m.AgeS, m.TtiS));
-        }
-        pen.Shape(Jet, cx, cy, 10f, 12f, 0f, ScopeTone.Ink, 1f, GlassType.Thin);
-        List(d, first, units);
+        for (int i = 0; i < d.MissileCount; i++) if (i != first) Missile(d.Missiles[i], false, live > 1);
+        if (first >= 0) Missile(d.Missiles[first], true, live > 1);
+        Radars(d, units);
+        HudGlyphs.Jet(pen, Cx, Cy, 13f, 0f, ScopeTone.White);
+        if (first >= 0 && ThreatMath.Warn(d.Missiles[first].TtiS)) pen.Ring(Cx, Cy, 20f, ScopeTone.Red, HudFlash.FrameAlpha(d.Missiles[first].AgeS, d.Missiles[first].TtiS));
+        if (d.HasSam && d.SamRings > 0) pen.Text(ScopeStr.Cat(MfdStrings.Scope.SamEnvelopeCountPrefix, d.SamRings), 18f, H - 11f, GlassType.Label, ScopeTone.Amber);
         pen.End();
+        return H;
     }
 
     // ---- the dial ----
 
     private void Dial(bool missiles)
     {
-        pen.Ring(cx, cy, R, ScopeTone.Dim, 1f, GlassType.Thin);
-        for (int deg = 30; deg < 360; deg += 30) Radial(deg, R - (deg % 90 == 0 ? 8f : 5f), R, ScopeTone.Dim, 1f, GlassType.Thin);
-        pen.Shape(GlassShapes.Triangle, cx, cy - R, 6f, 6f, 0f, ScopeTone.Hi, 1f, 0f, fill: true);
+        pen.Ring(Cx, Cy, R, ScopeTone.Ink, 0.7f, GlassType.Thin);
+        for (int deg = 30; deg < 360; deg += 30) Radial(deg, R - (deg % 90 == 0 ? 8f : 5f), R, ScopeTone.Ink, 0.7f, GlassType.Thin);
+        pen.Shape(GlassShapes.Triangle, Cx, Cy - R, 6f, 6f, 0f, ScopeTone.White, 1f, 0f, fill: true);
         // Ten and five seconds from the aircraft, only while a missile flies.
-        for (int ring = 0; missiles && ring < 2; ring++)
-        {
-            float r = R * ThreatMath.RingFrac(ring == 0 ? 10f : 5f);
-            for (int deg = 0; deg < 360; deg += 20) pen.Arc(cx, cy, r, deg, deg + 11f, ScopeTone.Faint, 1f, GlassType.Thin);
-        }
+        for (int ring = 0; missiles && ring < 2; ring++) pen.Ring(Cx, Cy, R * ThreatMath.RingFrac(ring == 0 ? 10f : 5f), ScopeTone.Ink, 0.35f, GlassType.Thin);
     }
 
     private void Radial(float deg, float from, float to, ScopeTone tone, float alpha = 1f, float w = GlassType.Line)
     {
         GlassPen.Polar(deg, 1f, out float ux, out float uy);
-        pen.Line(cx + ux * from, cy + uy * from, cx + ux * to, cy + uy * to, tone, alpha, w);
+        pen.Line(Cx + ux * from, Cy + uy * from, Cx + ux * to, Cy + uy * to, tone, alpha, w);
     }
 
-    private void Radar(in ThreatEmitter e)
+    // ---- radars ----
+
+    private void Radars(in ThreatScope d, AvUnits units)
     {
-        float r = R * ThreatMath.SpokeIn(e.RangeM), alpha = e.Held ? 0.5f : 1f;
-        GlassPen.Polar(e.BearingDeg, r, out float x, out float y);
-        x += cx;
-        y += cy;
-        // A search radar is information in the HUD's own colour; a lock is a caution and reaches in from the rim.
-        if (!e.Lock) { pen.Diamond(x, y, 6f, ScopeTone.Ink, alpha, GlassType.Thin, !e.Held); return; }
-        Radial(e.BearingDeg, R, r + 8f, ScopeTone.Amber, alpha, GlassType.Bold);
-        pen.Diamond(x, y, 8f, ScopeTone.Amber, alpha, GlassType.Thin, fill: true);
-        if (e.AgeS < NewLockS) pen.Ring(x, y, 8f + 20f * AvEase.EaseOutCubic(e.AgeS / NewLockS), ScopeTone.Hi, 1f - e.AgeS / NewLockS);
+        int n = Mathf.Min(d.EmitterCount, Spots);
+        for (int i = 0; i < n; i++) at[i] = d.Emitters[i].BearingDeg;
+        Spread(at, n);
+        for (int i = 0; i < n; i++)
+        {
+            ThreatEmitter e = d.Emitters[i];
+            float alpha = e.Held ? 0.5f : 1f;
+            GlassPen.Polar(at[i], R, out float x, out float y);
+            x += Cx;
+            y += Cy;
+            // A radar that searches is information in the HUD's own colour; a lock is a caution and reaches in from the rim.
+            if (e.Lock)
+            {
+                Radial(at[i], R, R * ThreatMath.SpokeIn(e.RangeM), ScopeTone.Amber, alpha, GlassType.Bold);
+                if (e.AgeS < NewLockS) pen.Ring(x, y, 9f + 20f * AvEase.EaseOutCubic(e.AgeS / NewLockS), ScopeTone.White, 1f - e.AgeS / NewLockS);
+            }
+            pen.Diamond(x, y, 8f, ScopeTone.Bg, alpha, 0f, fill: true);
+            pen.Diamond(x, y, 8f, e.Lock ? ScopeTone.Amber : ScopeTone.Ink, alpha, GlassType.Line, e.Lock);
+        }
+        for (int rank = 0; rank < Named; rank++)
+            for (int i = 0; i < n; i++)
+                if (ThreatMath.Rank(d.Emitters, n, i) == rank && (d.Emitters[i].Lock || !string.IsNullOrEmpty(d.Emitters[i].Name))) Name(d.Emitters[i], at[i], units);
     }
+
+    /// <summary>Moves marks along the rim until neighbours stand clear of each other.</summary>
+    internal static void Spread(float[] bearings, int count)
+    {
+        for (int pass = 0; pass < 6; pass++)
+        {
+            bool clear = true;
+            for (int i = 0; i < count; i++)
+                for (int j = i + 1; j < count; j++)
+                {
+                    float gap = ThreatMath.Norm180(bearings[j] - bearings[i]), push = (ApartDeg - Math.Abs(gap)) * 0.5f;
+                    if (push <= 0.01f) continue;
+                    clear = false;
+                    bearings[i] -= gap >= 0f ? push : -push;
+                    bearings[j] += gap >= 0f ? push : -push;
+                }
+            if (clear) return;
+        }
+    }
+
+    // Name and range at the block's left or right edge, a line from them to the mark.
+    private void Name(in ThreatEmitter e, float bearing, AvUnits units)
+    {
+        GlassPen.Polar(bearing, 1f, out float ux, out float uy);
+        int side = ux < 0f ? -1 : 1;
+        float y = Free(side, Cy + uy * (R + 6f) - 6f, TextLine + 10f, 10f, TopLine, H - 34f);
+        // The dial leaves less room beside its middle than above and below it.
+        float near = Mathf.Max(0f, Mathf.Max(y - 10f - Cy, Cy - (y + TextLine + 10f))), rim = R + 12f, half = near < rim ? Mathf.Sqrt(rim * rim - near * near) : 0f;
+        int cells = pen.Cells(Cx - half - 12f, GlassType.Label);
+        Span<char> name = stackalloc char[Mathf.Clamp(cells, 1, 24)];
+        int n = ThreatMath.TagName(string.IsNullOrEmpty(e.Name) ? MfdStrings.Glass.Radar : e.Name, name, name.Length);
+        ScopeTone tone = e.Lock ? ScopeTone.Amber : ScopeTone.White;
+        GlassAlign align = side < 0 ? GlassAlign.Left : GlassAlign.Right;
+        float edge = side < 0 ? 12f : W - 12f, w = pen.Text(name.Slice(0, n), edge, y, GlassType.Label, tone, align);
+        pen.Text(ScopeStr.Distance("", e.RangeM, units, 8), edge, y + TextLine, GlassType.Label, e.Lock ? ScopeTone.Amber : ScopeTone.Ink, align);
+        float x0 = edge - side * (w + 5f), x1 = Cx + ux * (R + 10f), y1 = Cy + uy * (R + 10f);
+        if (side * (x0 - x1) > 4f) pen.Line(x0, y, x1, y1, tone, 0.7f, GlassType.Thin);
+    }
+
+    // The height nearest to the wished one where nothing else stands on this side.
+    private float Free(int side, float wish, float below, float above, float min, float max)
+    {
+        wish = Mathf.Clamp(wish, min, max);
+        float y = wish;
+        for (int step = 0; step < 80; step++)
+        {
+            y = wish + (step + 1) / 2 * ((step & 1) == 0 ? 4f : -4f);
+            if (y < min || y > max) continue;
+            bool clash = false;
+            for (int i = 0; i < busy && !clash; i++) clash = busySide[i] == side && y - above < busyTo[i] && y + below > busyFrom[i];
+            if (!clash) break;
+        }
+        y = Mathf.Clamp(y, min, max);
+        Take(side, y - above, y + below);
+        return y;
+    }
+
+    private void Take(int side, float from, float to)
+    {
+        if (busy >= busySide.Length) return;
+        busySide[busy] = side;
+        busyFrom[busy] = from;
+        busyTo[busy++] = to;
+    }
+
+    // ---- missiles ----
 
     private void Missile(in ThreatMissile m, bool nearest, bool several)
     {
-        float fade = m.Live ? nearest ? 1f : 0.7f : ThreatMath.GhostFade(m.DefeatedS);
+        float fade = m.Live ? nearest ? 1f : 0.8f : ThreatMath.GhostFade(m.DefeatedS);
         if (fade <= 0f) return;
         ScopeTone tone = m.Live ? ScopeTone.Red : ScopeTone.Dim;
         Place(m.BearingDeg, m.TtiS, out float x, out float y);
+        if (m.Live && nearest)
+        {
+            // The side it comes from is the first thing to see here, with or without colour.
+            pen.Arc(Cx, Cy, (R + 22f) * 0.5f, m.BearingDeg - 10f, m.BearingDeg + 10f, ScopeTone.Red, 0.8f, R - 22f);
+            Radial(m.BearingDeg - 10f, 22f, R, ScopeTone.Red);
+            Radial(m.BearingDeg + 10f, 22f, R, ScopeTone.Red);
+        }
         int trail = Mathf.Min(m.TrailCount, TrailPoints);
         for (int k = 0; k < trail; k++)
         {
             Place(m.Trail[3 * k], m.Trail[3 * k + 1], out float x0, out float y0);
             float x1 = x, y1 = y;
             if (k + 1 < trail) Place(m.Trail[3 * k + 3], m.Trail[3 * k + 4], out x1, out y1);
-            pen.Line(x0, y0, x1, y1, tone, fade * (k + 1f) / (trail + 1f), nearest ? GlassType.Line : GlassType.Thin);
+            pen.Line(x0, y0, x1, y1, m.Live && nearest ? ScopeTone.White : tone, fade * (k + 1f) / (trail + 1f), nearest ? GlassType.Line : GlassType.Thin);
         }
-        pen.Arrow(x, y, m.BearingDeg + 180f, nearest ? 11f : 9f, tone, fade, GlassType.Thin, m.Live);
+        pen.Arrow(x, y, m.BearingDeg + 180f, nearest ? 16f : 11f, m.Live && nearest ? ScopeTone.White : tone, fade, GlassType.Thin, m.Live);
         if (!m.Live)
         {
             pen.Line(x - 8f, y - 8f, x + 8f, y + 8f, ScopeTone.Dim, fade);
             pen.Line(x - 8f, y + 8f, x + 8f, y - 8f, ScopeTone.Dim, fade);
             return;
         }
-        if (m.AgeS < NewMissileS) pen.Ring(x, y, 6f + 24f * AvEase.EaseOutCubic(m.AgeS / NewMissileS), ScopeTone.Hi, 1f - m.AgeS / NewMissileS);
-        GlassPen.Polar(m.BearingDeg, R + 18f, out float ox, out float oy);
-        // One missile shows its seconds at the rim; of several each shows its number, and the list has the seconds.
-        if (several) pen.Text(ScopeStr.Cat(MfdStrings.Scope.M, m.Number), cx + ox, cy + oy, GlassType.Label, ScopeTone.Red, GlassAlign.Center);
-        else if (float.IsFinite(m.TtiS)) pen.Text(ScopeStr.Int(Seconds(m.TtiS)), cx + ox, cy + oy, GlassType.Label, ScopeTone.Red, GlassAlign.Center);
+        if (m.AgeS < NewMissileS) pen.Ring(x, y, 6f + 24f * AvEase.EaseOutCubic(m.AgeS / NewMissileS), ScopeTone.White, 1f - m.AgeS / NewMissileS);
+        if (!nearest && !several) return;
+
+        // Its seconds at the rim; with several also its number, which the messages name.
+        Span<char> word = stackalloc char[8];
+        int n = 0;
+        if (several) n = Append(word, n, ScopeStr.Cat(MfdStrings.Scope.M, m.Number));
+        if (float.IsFinite(m.TtiS)) n = Append(word, n, ScopeStr.Cat(n > 0 ? " " : "", Mathf.Clamp(Mathf.CeilToInt(m.TtiS), 0, 99), "s"));
+        if (n == 0) return;
+        float size = nearest ? 22f : GlassType.Label, w = pen.ChipWidth(n, size), half = nearest ? 14f : 12f;
+        GlassPen.Polar(m.BearingDeg, R + 8f, out float ox, out float oy);
+        int side = ox < 0f ? -1 : 1;
+        float cy = Free(side, Cy + oy, half + 2f, half + 2f, TopLine, H - 18f), left = Mathf.Clamp(Cx + ox - (side < 0 ? w : 0f), 6f, W - 6f - w);
+        pen.Chip(word.Slice(0, n), left, cy, ScopeTone.Red, nearest, GlassAlign.Left, size, 2f * half);
     }
 
-    private void Place(float bearing, float tti, out float x, out float y)
+    private static int Append(Span<char> into, int at, ReadOnlySpan<char> text)
     {
-        GlassPen.Polar(bearing, Mathf.Max(16f, R * Mathf.Min(1f, ThreatMath.RingFrac(tti))), out x, out y);
-        x += cx;
-        y += cy;
+        int n = Math.Min(text.Length, into.Length - at);
+        text.Slice(0, n).CopyTo(into.Slice(at));
+        return at + n;
+    }
+
+    private static void Place(float bearing, float tti, out float x, out float y)
+    {
+        GlassPen.Polar(bearing, Mathf.Max(24f, R * Mathf.Min(1f, ThreatMath.RingFrac(tti))), out x, out y);
+        x += Cx;
+        y += Cy;
     }
 
     // A radar missile loses an aircraft that flies across it: the wedge is where it should stand, the arc how far to turn.
@@ -136,80 +244,24 @@ internal sealed class ThreatDial
         int side = m.BeamSide == 0 ? ThreatMath.BeamSide(m.BearingDeg, 0) : m.BeamSide;
         float off = ThreatMath.BeamOff(m.BearingDeg, side), mid = side > 0 ? 90f : 270f, inner = R * 0.3f;
         bool there = ThreatMath.Beamed(off);
-        pen.Arc(cx, cy, (R + inner) * 0.5f, mid - WedgeHalf, mid + WedgeHalf, ScopeTone.Ink, there ? 0.3f : 0.1f, R - inner);
+        pen.Arc(Cx, Cy, (R + inner) * 0.5f, mid - WedgeHalf, mid + WedgeHalf, ScopeTone.Ink, there ? 0.3f : 0.1f, R - inner);
         for (int edge = -1; edge <= 1; edge += 2)
         {
             GlassPen.Polar(mid + edge * WedgeHalf, 1f, out float ux, out float uy);
-            if (there) pen.Line(cx + ux * inner, cy + uy * inner, cx + ux * R, cy + uy * R, ScopeTone.Hi);
-            else pen.Dashes(cx + ux * inner, cy + uy * inner, cx + ux * R, cy + uy * R, 5f, 4f, ScopeTone.Ink, 0.8f, GlassType.Thin);
+            if (there) pen.Line(Cx + ux * inner, Cy + uy * inner, Cx + ux * R, Cy + uy * R, ScopeTone.White);
+            else pen.Dashes(Cx + ux * inner, Cy + uy * inner, Cx + ux * R, Cy + uy * R, 5f, 4f, ScopeTone.Ink, 0.8f, GlassType.Thin);
         }
-        float way = Mathf.Abs(off) - 6f;
+        float way = Mathf.Abs(off) - 12f;
         if (there || way < 4f) return;
-        float turn = Mathf.Sign(off), start = m.BearingDeg + turn * 6f, march = AvMotion.ReducedMotion ? 0f : Mathf.Repeat(now * MarchDegS, 9f);
+        float turn = Mathf.Sign(off), start = m.BearingDeg + turn * 12f, march = AvMotion.ReducedMotion ? 0f : Mathf.Repeat(now * MarchDegS, 9f);
         for (float a = march - 9f; a < way; a += 9f)
         {
             float from = Mathf.Max(0f, a), to = Mathf.Min(way, a + 6f);
-            if (to > from) pen.Arc(cx, cy, R - 11f, start + turn * from, start + turn * to, ScopeTone.Hi);
+            if (to > from) pen.Arc(Cx, Cy, R - 13f, start + turn * from, start + turn * to, ScopeTone.White);
         }
-        GlassPen.Polar(start + turn * way, R - 11f, out float tx, out float ty);
-        pen.Arrow(cx + tx, cy + ty, start + turn * (way + 90f), 7f, ScopeTone.Hi, 1f, GlassType.Thin, fill: true);
+        GlassPen.Polar(start + turn * way, R - 13f, out float tx, out float ty);
+        pen.Arrow(Cx + tx, Cy + ty, start + turn * (way + 90f), 8f, ScopeTone.White, 1f, GlassType.Thin, fill: true);
     }
-
-    // ---- the list: missiles, locks, air defence, then radars that only search ----
-
-    private void List(in ThreatScope d, int first, AvUnits units)
-    {
-        rows = 0;
-        rowY = zone.Y + 2f * R + 6f + HudZones.KeyRow * pen.K * 0.5f;
-        if (first >= 0)
-        {
-            MissileRow(d.Missiles[first], units);
-            int second = -1;
-            for (int i = 0; i < d.MissileCount; i++) if (i != first && d.Missiles[i].Live && (second < 0 || ThreatMath.Sooner(d.Missiles[i], d.Missiles[second]))) second = i;
-            if (second >= 0) MissileRow(d.Missiles[second], units);
-        }
-        int shown = Emitters(d, true, units);
-        if (d.HasSam && d.SamRings > 0 && Row())
-            pen.Text(d.SamRings == 1 ? MfdStrings.Glass.SamRange : ScopeStr.Cat(MfdStrings.Glass.SamsInRange, d.SamRings), zone.X + 6f, rowY, GlassType.Label, ScopeTone.Amber);
-        shown += Emitters(d, false, units);
-        if (shown > 0 && shown < d.EmitterCount) pen.Text(ScopeStr.Cat("+", d.EmitterCount - shown), zone.Right - 6f, rowY, GlassType.Label, ScopeTone.Dim, GlassAlign.Right);
-    }
-
-    private bool Row()
-    {
-        if (rows >= Rows) return false;
-        if (rows++ > 0) rowY += HudZones.KeyRow * pen.K;
-        pen.Fill(zone.X, rowY - HudZones.KeyRow * pen.K * 0.5f, zone.W, HudZones.KeyRow * pen.K, ScopeTone.Plate, 0.55f);
-        return true;
-    }
-
-    private void MissileRow(in ThreatMissile m, AvUnits units)
-    {
-        if (!Row()) return;
-        int n = AvNumFormat.Write(words, AvNumFormat.Append(words, 0, MfdStrings.Scope.M), m.Number, 0);
-        n = AvNumFormat.Append(words, AvNumFormat.Append(words, n, " "), m.Seeker);
-        n = AvUnitTable.DistanceReading(words, AvNumFormat.Append(words, n, " "), m.RangeM, units);
-        pen.Text(words.AsSpan(0, n), zone.X + 6f, rowY, GlassType.Label, ScopeTone.Red);
-        if (float.IsFinite(m.TtiS)) pen.Text(ScopeStr.Cat("", Seconds(m.TtiS), MfdStrings.Glass.Seconds), zone.Right - 6f, rowY, GlassType.Label, ScopeTone.Red, GlassAlign.Right);
-    }
-
-    private int Emitters(in ThreatScope d, bool locks, AvUnits units)
-    {
-        int shown = 0, chars = Mathf.Min(NameChars, (int)((zone.W - 32f) / pen.Width(1, GlassType.Label)) - (locks ? 5 : 3));
-        for (int rank = 0; rank < d.EmitterCount; rank++)
-            for (int i = 0; i < d.EmitterCount; i++)
-            {
-                if (d.Emitters[i].Lock != locks || ThreatMath.Rank(d.Emitters, d.EmitterCount, i) != rank || !Row()) continue;
-                shown++;
-                ScopeTone tone = locks ? ScopeTone.Amber : ScopeTone.Ink;
-                pen.Diamond(zone.X + 12f, rowY, 6f, tone, 1f, GlassType.Thin, fill: true);
-                pen.Text(ScopeStr.Distance(d.Emitters[i].Name, d.Emitters[i].RangeM, units, chars, wholeWords: true), zone.X + 26f, rowY, GlassType.Label, tone);
-                if (locks) pen.Text(MfdStrings.Glass.Lock, zone.Right - 6f, rowY, GlassType.Label, tone, GlassAlign.Right);
-            }
-        return shown;
-    }
-
-    private static int Seconds(float tti) => Mathf.Clamp(Mathf.CeilToInt(tti), 0, 99);
 
     public void Hide()
     {

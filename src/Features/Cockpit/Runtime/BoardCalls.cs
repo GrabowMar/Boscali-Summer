@@ -18,7 +18,6 @@ internal sealed class BoardCalls
     private readonly Speaker say;
     private readonly HashSet<int> missiles = new HashSet<int>(), defeated = new HashSet<int>(), gone = new HashSet<int>(), away = new HashSet<int>(), active = new HashSet<int>(), close = new HashSet<int>();
     private readonly Dictionary<int, float> lockSaid = new Dictionary<int, float>(8), spikeSaid = new Dictionary<int, float>(8);
-    private readonly int[] ammoAtCall = new int[HudCm.MaxStations];
     private readonly string[] cmLoaded = new string[HudCm.MaxStations];
     private readonly ShotState[] results = new ShotState[Shots];
     private readonly int[] wingNumber = new int[Wingmen];
@@ -29,7 +28,6 @@ internal sealed class BoardCalls
     private float now;
     private AvUnits units;
     private bool systemsPrimed, wingPrimed, approachPrimed, dockPrimed, objectivePrimed;
-    private int calledMissile = -1;
     private DamageState damage;
     private bool bingo, joker, wingEngaged, announced, speedOff, pathOff, tooFast, offCentre, inEnvelope;
     private ArmsState arms;
@@ -37,8 +35,14 @@ internal sealed class BoardCalls
     private ApproachStage stage;
     private DockPhase dockPhase;
 
-    /// <summary>Seeker kinds whose countermeasure should go out now; zero again after the first one is dispensed.</summary>
+    /// <summary>What to do about the nearest missile. The banner and the marked countermeasure both follow it, so they never disagree.</summary>
+    public ThreatCue Cue { get; private set; }
+
+    /// <summary>Seeker kinds whose countermeasure should go out now.</summary>
     public byte CallMask { get; private set; }
+
+    /// <summary>True when that countermeasure is already the selected one.</summary>
+    public bool CallReady { get; private set; }
 
     public BoardCalls(Speaker say) => this.say = say;
 
@@ -64,7 +68,9 @@ internal sealed class BoardCalls
 
     private void Threats()
     {
+        Cue = ThreatCue.Clear;
         CallMask = 0;
+        CallReady = false;
         if (!ScopeBus.TryRead(out ThreatScope d))
         {
             missiles.Clear(); defeated.Clear(); lockSaid.Clear(); spikeSaid.Clear();
@@ -101,20 +107,16 @@ internal sealed class BoardCalls
 
         int near = ThreatMath.Nearest(d.Missiles, d.MissileCount);
         ThreatMissile first = near >= 0 ? d.Missiles[near] : default;
-        ThreatCue cue = ThreatMath.Cue(near >= 0, first, recent, locked, spiked);
-        int number0 = near >= 0 ? first.Number : 0;
-        if (number0 != calledMissile)
+        Cue = ThreatMath.Cue(near >= 0, first, recent, locked, spiked);
+        byte mask = Cue == ThreatCue.Flare ? HudCm.IrMask : Cue == ThreatCue.Chaff ? HudCm.RadarMask : (byte)0;
+        for (int i = 0; mask != 0 && i < d.CmCount; i++)
         {
-            calledMissile = number0;
-            for (int i = 0; i < d.CmCount && i < ammoAtCall.Length; i++) ammoAtCall[i] = d.Cm[i].Ammo;
+            if (d.Cm[i].Chargeable || d.Cm[i].Ammo <= 0 || (d.Cm[i].Mask & mask) == 0) continue;
+            CallMask = mask;
+            CallReady |= d.Cm[i].Selected;
         }
-        byte mask = cue == ThreatCue.Flare ? HudCm.IrMask : cue == ThreatCue.Chaff ? HudCm.RadarMask : (byte)0;
-        for (int i = 0; mask != 0 && i < d.CmCount && i < ammoAtCall.Length; i++)
-        {
-            if (d.Cm[i].Chargeable || (d.Cm[i].Mask & mask) == 0) continue;
-            CallMask = d.Cm[i].Ammo >= ammoAtCall[i] ? mask : (byte)0;
-            break;
-        }
+        // With none left only the turn helps, and only against radar.
+        if (mask != 0 && CallMask == 0) Cue = first.Class == ThreatSeeker.Radar ? ThreatCue.Beam : ThreatCue.Inbound;
     }
 
     private static bool New(Dictionary<int, float> said, int id, float since)
