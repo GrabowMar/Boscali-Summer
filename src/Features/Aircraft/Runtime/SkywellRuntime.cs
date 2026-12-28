@@ -10,6 +10,10 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed partial class SkywellService : MonoBehaviour, ISceneService, AircraftCapabilityState.Skywell.IWingService
 {
     public const float FuelStockKg = 8000f;
+
+    // What a full kit hands out: the CB-43 is a tanker by build, everyone else has only the pallet's own tank.
+    public static float StockKg(Aircraft tanker) => Cb43Template.Is(tanker) ? Cb43Domain.TankerStockKg : FuelStockKg;
+
     public const float AiEngageRange = 1500f;
     private const float TickInterval = 0.1f;
     private const float ScanInterval = 2f;
@@ -126,7 +130,7 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
 
     private Kit KitOf(Aircraft tanker)
     {
-        if (!kits.TryGetValue(tanker, out Kit kit)) kits[tanker] = kit = new Kit { Tanker = tanker };
+        if (!kits.TryGetValue(tanker, out Kit kit)) kits[tanker] = kit = new Kit { Tanker = tanker, FuelKg = StockKg(tanker) };
         return kit;
     }
 
@@ -275,14 +279,14 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
 
     private void Restock(Kit kit)
     {
-        if (kit.FuelKg >= FuelStockKg - 1f && kit.Rounds >= SkywellMagazine.Rounds) return;
+        if (kit.FuelKg >= StockKg(kit.Tanker) - 1f && kit.Rounds >= SkywellMagazine.Rounds) return;
         Aircraft t = kit.Tanker;
         if (t.radarAlt > 5f || SkywellBoard.TankerVelocity(t).sqrMagnitude > 25f || t.NetworkHQ == null) return;
         Airbase field = t.NetworkHQ.GetNearestAirbase(t.transform.position, new RunwayQuery { RunwayType = RunwayQueryType.Landing, MinSize = 0f, LandingSpeed = 0f, TailHook = false });
         if (field == null) return;
         Vector3 centre = field.center != null ? field.center.position : field.transform.position;
         if ((centre - t.transform.position).sqrMagnitude > RestockRadius * RestockRadius) return;
-        kit.FuelKg = FuelStockKg;
+        kit.FuelKg = StockKg(t);
         kit.Rounds = SkywellMagazine.Rounds;
         Publish(kit);
     }

@@ -9,18 +9,15 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 internal enum Cb43LiveryKind
 {
-    BdfTacticalSlate = 0,
-    PalaObsidianRam = 1,
-    PalaDesertOchre = 2,
-    ColumbiaMaritime = 3,
-    HalyardPrototype = 4,
+    Bdf = 0,
+    Pala = 1,
 }
 
 internal static class Cb43Visuals
 {
     internal const string InternalsBundle = "BoscaliSummer.CB43Petrel.internals.bundle";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
-    private const int LiveryCount = 5;
+    private const int LiveryCount = 2;
 
     private static readonly (string matName, string texName, string outMatName)[] LiveryVariants = BuildLiveryVariants();
 
@@ -173,12 +170,6 @@ internal static class Cb43Visuals
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
 
-        foreach (Transform t in nodes.Values)
-        {
-            if (t != null && t.name.StartsWith("Break_", StringComparison.Ordinal))
-                t.gameObject.SetActive(false);
-        }
-
         return nodes;
     }
 
@@ -234,7 +225,7 @@ internal static class Cb43Visuals
                 out liveryTextures);
         }
 
-        Material defaultSkin = GetLiveryMaterial(Cb43LiveryKind.BdfTacticalSlate);
+        Material defaultSkin = GetLiveryMaterial(Cb43LiveryKind.Bdf);
         if (defaultSkin != null)
         {
             for (int i = 0; i < skinList.Count; i++)
@@ -264,26 +255,23 @@ internal static class Cb43Visuals
     {
         if (!string.IsNullOrEmpty(liveryName))
         {
-            if (liveryName.IndexOf("Desert", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.PalaDesertOchre;
-            if (liveryName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.PalaObsidianRam;
-            if (liveryName.IndexOf("Columbia", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.ColumbiaMaritime;
-            if (liveryName.IndexOf("Halyard", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.HalyardPrototype;
-            if (liveryName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.BdfTacticalSlate;
+            if (liveryName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.Pala;
+            if (liveryName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.Bdf;
         }
         if (!string.IsNullOrEmpty(factionName))
         {
             if (factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.PalaObsidianRam;
+                factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.Pala;
             if (factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.BdfTacticalSlate;
+                factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) return Cb43LiveryKind.Bdf;
         }
-        return Cb43LiveryKind.BdfTacticalSlate;
+        return Cb43LiveryKind.Bdf;
     }
 }
 
 internal sealed class Cb43LiverySwapper : AirframeLiverySwapper<Cb43LiveryKind>
 {
-    protected override Cb43LiveryKind InitialKind => Cb43LiveryKind.BdfTacticalSlate;
+    protected override Cb43LiveryKind InitialKind => Cb43LiveryKind.Bdf;
     protected override string[] FallbackLiveryNames => Cb43Domain.LiveryKeys;
     protected override Cb43LiveryKind ResolveKind(string factionName, string liveryName) => Cb43Visuals.ResolveLivery(factionName, liveryName);
     protected override Texture2D ResolveTexture(Cb43LiveryKind kind) => Cb43Visuals.GetLiveryTexture(kind);
@@ -291,19 +279,15 @@ internal sealed class Cb43LiverySwapper : AirframeLiverySwapper<Cb43LiveryKind>
 
 internal sealed class Cb43ThrustFxDriver : MonoBehaviour
 {
-    private const float FallbackAbThreshold = 0.92f;
-
     [SerializeField] private Transform[] exhaustAnchors;
     [SerializeField] private Turbofan[] engines;
-    [SerializeField] private JetNozzle[] nozzles;
     private Aircraft aircraft;
     private AircraftThrustFx thrustFx;
 
-    internal void Bind(Transform[] anchors, Turbofan[] fans = null, JetNozzle[] engineNozzles = null)
+    internal void Bind(Transform[] anchors, Turbofan[] fans = null)
     {
         exhaustAnchors = anchors;
         engines = fans;
-        nozzles = engineNozzles;
     }
 
     private void Start()
@@ -312,10 +296,10 @@ internal sealed class Cb43ThrustFxDriver : MonoBehaviour
         aircraft = GetComponent<Aircraft>();
         if (aircraft == null) return;
 
-        AircraftThrustProfile profile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.SuperHeavyPlume);
+        AircraftThrustProfile profile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.HeavyTurbofan);
         var specs = new AircraftThrustEmitterSpec[exhaustAnchors.Length];
         for (int i = 0; i < exhaustAnchors.Length; i++)
-            specs[i] = AircraftThrustEmitterSpec.Create(exhaustAnchors[i], profile, groupId: i, scale: 0.58f);
+            specs[i] = AircraftThrustEmitterSpec.Create(exhaustAnchors[i], profile, groupId: i, scale: 1.35f);
         thrustFx = AircraftThrustFx.Install(aircraft, specs, autoSampleThrottle: false);
     }
 
@@ -329,21 +313,11 @@ internal sealed class Cb43ThrustFxDriver : MonoBehaviour
         for (int i = 0; i < exhaustAnchors.Length; i++)
         {
             Turbofan fan = engines != null && i < engines.Length ? engines[i] : null;
-            JetNozzle nozzle = nozzles != null && i < nozzles.Length ? nozzles[i] : null;
             bool alive = fan == null || (fan.isActiveAndEnabled && fan.gameObject.activeInHierarchy);
             float rpm = fan != null && alive ? Mathf.Clamp01(fan.GetRPMRatio()) : (dead ? 0f : throttle);
-            float ab = 0f;
-            if (!dead && alive)
-            {
-                float nativeAb = AircraftThrustFx.ReadNativeAfterburner(nozzle, out bool hasNativeStage);
-                if (hasNativeStage)
-                    ab = nativeAb;
-                else if (rpm > 0.85f && throttle > FallbackAbThreshold)
-                    ab = Mathf.Clamp01((throttle - FallbackAbThreshold) / (1f - FallbackAbThreshold));
-            }
             thrustFx.SetGroup(i, new AircraftThrustInput(
                 throttle: alive ? throttle : 0f,
-                afterburner: ab,
+                afterburner: 0f, // water injection adds thrust, not flame
                 rpmRatio: rpm,
                 airDensity: 0f,
                 suppression: 1f,

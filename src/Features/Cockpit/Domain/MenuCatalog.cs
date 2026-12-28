@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public static readonly string[] Rh68Modes = { "AUTO", "HOVER", "TILT", "AIRPLANE" };
         public static readonly string[] Rh68Drives = { "AUTO", "EV", "HYBRID", "BOOST" };
         public static readonly string[] Rh68EmconModes = { "PASSIVE LO", "ACTIVE AESA", "EMCON SILENT" };
-        public static readonly string[] Cb43EngineModes = { "AUTO", "ECO CRZ", "DASH" };
+        public static readonly string[] Cb43EngineModes = { "AUTO", "ECO CRZ", "MAX DRY" };
 
         public static int Nearest(float[] steps, float value)
         {
@@ -768,12 +768,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
                 string rcsSuffix = string.IsNullOrEmpty(w.Cb43RcsText) ? "" : D + "RCS " + w.Cb43RcsText;
                 MenuRow bays = MenuRow.Toggle("flight/cb43/bays", "bay-doors", w.Cb43PreOpenBays,
                     F("PRE-OPEN BAYS", "BAYS: AUTO LO" + rcsSuffix, "HOLD ALL 3 WEAPON BAYS OPEN FOR ZERO-DELAY SALVO", "WEAPON BAYS PRE-OPENED"),
-                    F("SEAL BAYS LO", "BAYS: HELD OPEN" + rcsSuffix, "CLOSE CLAMSHELL DOORS FOR 0.22 M2 STEALTH", "WEAPON BAYS SEALED", MenuTone.Caution), checkbox: false);
+                    F("SEAL BAYS LO", "BAYS: HELD OPEN" + rcsSuffix, "CLOSE ALL BAY DOORS TO CUT THE RADAR ECHO", "WEAPON BAYS SEALED", MenuTone.Caution), checkbox: false);
                 c.Rows.Add(b.Reg(In("STEALTH", bays, w.Cb43PreOpenBays ? "OPEN" : "LO")));
 
                 MenuRow ramp = MenuRow.Toggle("flight/cb43/ramp", "bay-doors", w.Cb43RampHeld,
-                    F("LOWER BAY 3 RAMP", "RAMP: AUTO", "LOWER BOAT-TAIL ROLLER RAMP FOR SKYWELL OR CARGO", "BAY 3 RAMP LOWERED"),
-                    F("RAISE BAY 3 RAMP", "RAMP: LOWERED", "RETURN BAY 3 BOAT-TAIL RAMP TO AUTO", "BAY 3 RAMP AUTO", MenuTone.Active), checkbox: false);
+                    F("LOWER HOLD RAMP", "RAMP: AUTO", "LOWER THE LOADING RAMP FOR SKYWELL OR CARGO", "HOLD RAMP LOWERED"),
+                    F("RAISE HOLD RAMP", "RAMP: LOWERED", "RETURN THE LOADING RAMP TO AUTO", "HOLD RAMP AUTO", MenuTone.Active), checkbox: false);
                 c.Rows.Add(b.Reg(In("AIRCRAFT", ramp, w.Cb43RampHeld ? "DOWN" : "AUTO")));
 
                 string dircmSt = string.IsNullOrEmpty(w.Cb43DircmStatus) ? (w.Cb43DircmOn ? "DIRCM RDY" : "DIRCM STBY") : w.Cb43DircmStatus;
