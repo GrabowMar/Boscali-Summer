@@ -32,7 +32,7 @@ Use `./bs` first: `./bs modules aircraft`, `./bs map aircraft`, `./bs find <pref
 | `Palaglider*` | Para-glider / jumper platform | core / `aircraft` |
 | `Vanguard*`, `Sa74*`, `Skywell*`, `Watchtower*`, `Crockett*`, `Lance*` | Strategic weapons, ICBM / fallout (`Sa74MapLayer`), orbital/ISR | `vanguard` |
 | `Drone*`, `Dlv2*` | UCAVs + DLV-2 Sokolnik launcher truck | core / `aircraft` |
-| `Ground*`, `Fenrir*`, `Hadrian*` | Ground vehicles (`TK-79`, `BV-72`, `KR-375` via `GroundMilitia.cs`; `AT-86` via `GroundAt86.cs`; `GroundTemplates`, `GroundArt` `BSC3`) | core / `aircraft` |
+| `Ground*`, `Fenrir*`, `Hadrian*` | Ground vehicles (`TK-79`, `BV-72`, `KR-375` via `GroundMilitia.cs`; `AT-86` via [GroundAt86.cs](../../../src/Features/Aircraft/Runtime/GroundAt86.cs); `GroundTemplates`, `GroundArt` `BSC3`) | core / `aircraft` |
 
 ## 2. `AirframeKit` v2 (`src/Core/Game/AirframeKit.cs`) — Never Copy-Paste Boilerplate
 
