@@ -37,7 +37,13 @@ internal static class MegaplaneRoomDomain
         return GrozaRooms.None;
     }
 
-    internal static GrozaRooms Seen(GrozaRooms open, bool aboard, bool torn) => aboard || torn ? GrozaRooms.All : open;
+    internal static GrozaRooms Seen(GrozaRooms open, GrozaRooms around, bool torn) => torn ? GrozaRooms.All : open | around;
+
+    // From a seat aboard only the room around it is in sight. Any other eye within the hull may stand between two walls and gets everything.
+    internal static GrozaRooms Around(float x, float y, float z, bool seated) =>
+        !Within(x, y, z) ? GrozaRooms.None : !seated ? GrozaRooms.All :
+        Math.Abs(x) < 15f && y > -12.5f && y < 9.5f && z > -82f && z < 1.5f ? GrozaRooms.Stern :
+        Math.Abs(x) < 8f && y > -12.5f && y < -3f && z > -17f && z < 46.5f ? GrozaRooms.Cells : GrozaRooms.None;
 
     // A box a little larger than the hull, in the ship's metres: too much drawn close under the belly costs less than a missing wall.
     internal static bool Within(float x, float y, float z) => Math.Abs(x) < 17.5f && y > -13.5f && y < 14f && z > -107f && z < 147f;

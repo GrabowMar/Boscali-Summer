@@ -131,9 +131,9 @@ internal static class MegaplaneDamageTests
             TestRunner.Assert(MegaplaneRoomDomain.DoorOf("GearDoor_MO_L") == GrozaRooms.None && MegaplaneRoomDomain.DoorOf("WingBayDoor_Port_0_L") == GrozaRooms.None, "other doors open no room");
             foreach (GrozaRooms open in new[] { GrozaRooms.None, GrozaRooms.Stern, GrozaRooms.Cells, GrozaRooms.Stern | GrozaRooms.Cells })
             {
-                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, false, false) == open, "from outside " + open);
-                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, true, false) == GrozaRooms.All, "aboard " + open);
-                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, false, true) == GrozaRooms.All, "torn " + open);
+                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, GrozaRooms.None, false) == open, "from outside " + open);
+                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, GrozaRooms.Stern, false) == (open | GrozaRooms.Stern), "from the stern bay " + open);
+                TestRunner.Assert(MegaplaneRoomDomain.Seen(open, GrozaRooms.None, true) == GrozaRooms.All, "torn " + open);
             }
         });
 
@@ -143,6 +143,15 @@ internal static class MegaplaneDamageTests
                 MegaplaneRoomDomain.Within(-1f, 6.5f, 134f), "stern bay, fighter cell, flight deck");
             TestRunner.Assert(!MegaplaneRoomDomain.Within(-45f, -40f, 42f) && !MegaplaneRoomDomain.Within(0f, -20f, 15f) && !MegaplaneRoomDomain.Within(0f, 0f, 160f) &&
                 !MegaplaneRoomDomain.Within(0f, 0f, -120f) && !MegaplaneRoomDomain.Within(0f, 20f, 0f), "round about");
+        });
+
+        TestRunner.Run("Rooms behind shut doors: A seat aboard shows the room around it, a free eye in the hull shows all of them", () =>
+        {
+            TestRunner.Assert(MegaplaneRoomDomain.Around(-.5f, 5.6f, 131f, true) == GrozaRooms.None, "pilot");
+            TestRunner.Assert(MegaplaneRoomDomain.Around(0f, 6.2f, -44f, true) == GrozaRooms.Stern, "ramp view");
+            TestRunner.Assert(MegaplaneRoomDomain.Around(0f, -7.8f, 14.9f, true) == GrozaRooms.Cells, "fighter cell");
+            TestRunner.Assert(MegaplaneRoomDomain.Around(2.6f, -13.6f, 13.5f, true) == GrozaRooms.None, "under the belly");
+            TestRunner.Assert(MegaplaneRoomDomain.Around(-.5f, 5.6f, 131f, false) == GrozaRooms.All && MegaplaneRoomDomain.Around(0f, 40f, 0f, false) == GrozaRooms.None, "free camera");
         });
 
         TestRunner.EndSuite();
