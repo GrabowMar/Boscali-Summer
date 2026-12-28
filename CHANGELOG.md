@@ -129,6 +129,11 @@
   400 km/h and hold the rotor's torque, a V-tail, two crew side by side under glass. Twelve small missiles in the nose, four in tubes on the pods, two pylons, a 30 mm chin gun.
   Paint for the BDF and the PALA. It needs the new `rh68` packs; with the old ones it stays out of the hangar and says so in the log.
 
+### Aircraft
+
+- **VS-4 Skylark:** its four fans are real machines now: metal lip, sound liner, motor, nine stators and seven twisted blades, on a tilt drive with bearings and cables. New landing gear
+  with sliding legs, a toothed nozzle, round tyres, a proper seat top, and a cleaner cockpit with only the switches that do something. Two liveries, **BDF** and **PALA**.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

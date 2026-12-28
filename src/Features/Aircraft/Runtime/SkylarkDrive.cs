@@ -518,7 +518,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
     [SerializeField] private UnitPart[] internalHosts, internalNeighbors;
     [SerializeField] private int[] internalNeighborStarts, internalNeighborCounts;
 
-    [SerializeField] private GameObject[] ductScorch;
 
     [SerializeField] private UnitPart[] fittingOwners;
     [SerializeField] private Renderer[] fittingRenderers;
@@ -542,7 +541,7 @@ internal sealed class SkylarkDamage : MonoBehaviour
     internal bool MastLost => mastPart == null || mastPart.IsDetached() || mastPart.hitPoints <= 25f;
     internal int RevealedInternals { get; private set; }
 
-    internal void Configure(Aircraft owner, Dictionary<string, Transform> nodes, GameObject[] scorch)
+    internal void Configure(Aircraft owner, Dictionary<string, Transform> nodes)
     {
         aircraft = owner;
         AeroPart PartOf(string nodeName) =>
@@ -560,8 +559,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
         mastPart = PartOf("C2_Mast");
         AeroPart cockpitPart = PartOf("Fuselage_Cockpit");
         AeroPart rootPart = owner.GetComponent<AeroPart>();
-
-        ductScorch = scorch;
 
         var intVis = new List<GameObject>();
         var intHost = new List<UnitPart>();
@@ -714,7 +711,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
         RefreshInternals();
         if (!visualsDirty) return;
         visualsDirty = false;
-        RefreshDuctScorch();
         RefreshFittings();
     }
 
@@ -810,18 +806,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
             if (show) active++;
         }
         RevealedInternals = active;
-    }
-
-    private void RefreshDuctScorch()
-    {
-        if (ductScorch == null || fanParts == null) return;
-        for (int i = 0; i < ductScorch.Length && i < fanParts.Length; i++)
-        {
-            GameObject scorch = ductScorch[i];
-            if (scorch == null || fanParts[i] == null) continue;
-            bool show = fanParts[i].hitPoints <= 60f;
-            if (scorch.activeSelf != show) scorch.SetActive(show);
-        }
     }
 
     private void RefreshFittings()
