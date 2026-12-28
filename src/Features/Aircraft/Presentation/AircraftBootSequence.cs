@@ -510,7 +510,7 @@ internal sealed class AircraftBootSequence : MonoBehaviour
 }
 
 /// <summary>
-/// Shared XVS-4K windowless optical dome &amp; panel boot driver unifying <c>Rh68XvsBootSequence</c> and <c>Sv78XvsBootSequence</c>.
+/// Boot of a windowless cockpit: panels and the picture on the dome, on the clock of the displays.
 /// </summary>
 internal abstract class XvsDomeBootDriver : MonoBehaviour
 {
