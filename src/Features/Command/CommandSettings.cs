@@ -105,21 +105,21 @@ internal sealed class CommandSettings
         GridRefreshInterval = s.ClientLevel("GridRefreshInterval", 0.75f,
             "Seconds between influence grid texture updates while the map is open (0.75s default).",
             0.2f, 2.0f, 0.1f, MfdStrings.Settings.SectorRefresh,
-            "How often the map's sector grid updates. Longer intervals reduce CPU work. Default: 0.75 s.",
+            MfdStrings.Options.CommandGridRefreshIntervalTip,
             SettingsTab.Performance, "MAP GRID", v => AvNum.Seconds(v, 1));
 
         MapTerrainImage = s.ClientToggle("MapTerrainImage", true,
             "Display satellite terrain map image under tactical overlays.",
-            MfdStrings.Settings.TerrainImage, "Show the satellite terrain beneath map symbols.",
+            MfdStrings.Settings.TerrainImage, MfdStrings.Options.CommandMapTerrainImageTip,
             out ClientSettingToggle terrainRow, SettingsTab.Map, "MAP CONSOLE");
         MapRelief3D = s.ClientToggle("MapRelief3D", true,
             "Show satellite imagery over the map's terrain with projected unit symbols and selectable overlays.",
-            MfdStrings.Settings.Value3dRelief, "Satellite imagery, unit contacts and thematic layers. Orbit or tilt to inspect the terrain.",
+            MfdStrings.Settings.Value3dRelief, MfdStrings.Options.CommandMapRelief3DTip,
             out ClientSettingToggle reliefRow, SettingsTab.Map, "MAP CONSOLE", requires: terrainRow,
             gate: () => MapTerrainImage.Value ? null : "Turn on terrain image first.");
         NewsTickerEnabled = s.ClientToggle("NewsTicker", true,
             "Display the scrolling frontline news and theater dispatch marquee above the tactical map.",
-            MfdStrings.Settings.NewsTicker, "Show theater dispatches above the map.",
+            MfdStrings.Settings.NewsTicker, MfdStrings.Options.CommandNewsTickerTip,
             SettingsTab.Map, "MAP CONSOLE");
         NewsTickerSpeed = s.Entry("NewsTickerSpeed", 45f,
             "Scrolling speed of the tactical news ticker marquee in pixels per second.",
@@ -137,37 +137,37 @@ internal sealed class CommandSettings
 
         MapSymbology = s.ClientToggle("MapSymbology", true,
             "Draw expanded-map contacts as frameless solid symbols, one silhouette per platform class, tinted by side. Off keeps the game's bare icons.",
-            MfdStrings.Settings.MapSymbols, "Contacts as solid symbols, one silhouette per platform class, tinted by side. OFF uses the game's icons.",
+            MfdStrings.Settings.MapSymbols, MfdStrings.Options.CommandMapSymbologyTip,
             SettingsTab.Map, "CONTACTS & MOUSE");
         // Keep the configuration key readable for existing profiles.
         MapMinis3D = s.Toggle("MapMinis3D", true, "Legacy relief miniature preference, retained for older profiles.");
         ExpandSelection = s.ClientToggle("ExpandSelection", true,
             "Hold the left mouse button still on the expanded map to grow a radius in metres. Release to add visible contacts. Drag or press Esc to cancel.",
-            MfdStrings.Settings.ExpandSelection, "Hold left click still on the map to grow a circle. Release to add contacts. Drag or press Esc to cancel.",
+            MfdStrings.Settings.ExpandSelection, MfdStrings.Options.CommandExpandSelectionTip,
             SettingsTab.Map, "CONTACTS & MOUSE");
         MapCursor = s.ClientToggle("MapCursor", true,
             "A themed cursor in missions. On the expanded map it shows what the mouse would do: select or drop a contact, box add or drop, pan, turn, place an armed tool, or move the selection. Off keeps the system arrow.",
-            MfdStrings.Settings.TacticalCursor, "A themed cursor; on the map it shows what a click would do: select, drop, box, pan, turn, place or move. OFF uses the system arrow.",
+            MfdStrings.Settings.TacticalCursor, MfdStrings.Options.CommandMapCursorTip,
             SettingsTab.Map, "CONTACTS & MOUSE");
         MapRightDragTurns = s.ClientToggle("MapRightDragTurns", true,
             "3D relief map: holding the right mouse button and dragging turns and tilts the view. A right click without movement opens the map menu either way.",
-            MfdStrings.Settings.RightDragTurns, "Hold the right button and drag to turn and tilt the relief. A plain right click still opens the menu.",
+            MfdStrings.Settings.RightDragTurns, MfdStrings.Options.CommandMapRightDragTurnsTip,
             SettingsTab.Map, "CONTACTS & MOUSE", requires: reliefRow,
             gate: () => MapRelief3D.Value && MapTerrainImage.Value ? null : "Turn on 3D RELIEF first.");
         MapDoubleClickZoom = s.ClientToggle("MapDoubleClickZoom", true,
             "3D relief map: a double click on the ground centres and zooms in there.",
-            MfdStrings.Settings.DoubleClickZoom, "On relief and flat map, a double click on empty ground centres and zooms in.",
+            MfdStrings.Settings.DoubleClickZoom, MfdStrings.Options.CommandMapDoubleClickZoomTip,
             SettingsTab.Map, "CONTACTS & MOUSE");
         MapTurnSensitivity = s.ClientLevel("MapTurnSensitivity", 1f,
             "3D relief map: how fast a held-button drag turns and tilts the view.",
             0.25f, 4f, 0.25f, MfdStrings.Settings.TurnSpeed,
-            "How fast a held-button drag turns and tilts the relief.",
+            MfdStrings.Options.CommandMapTurnSensitivityTip,
             SettingsTab.Map, "CONTACTS & MOUSE", v => AvNum.Fixed(v, 2) + "x", reliefRow, "mouse",
             gate: () => MapRelief3D.Value && MapTerrainImage.Value ? null : "Turn on 3D RELIEF first.");
         MapZoomStep = s.ClientLevel("MapZoomStep", 1f,
             "3D relief map: how far one notch of the wheel zooms.",
             0.25f, 3f, 0.25f, MfdStrings.Settings.ZoomStep,
-            "How far one notch of the mouse wheel zooms the relief.",
+            MfdStrings.Options.CommandMapZoomStepTip,
             SettingsTab.Map, "CONTACTS & MOUSE", v => AvNum.Fixed(v, 2) + "x", reliefRow, "mouse",
             gate: () => MapRelief3D.Value && MapTerrainImage.Value ? null : "Turn on 3D RELIEF first.");
 
@@ -181,26 +181,26 @@ internal sealed class CommandSettings
         QuickMapSize = s.ClientLevel("QuickMapSize", 0.95f,
             "Height of the quick map as a share of screen height; it is wider than tall.",
             0.50f, 1.00f, 0.05f, MfdStrings.Settings.QuickMapSize,
-            "Height of the quick map as a share of screen height; it is wider than tall.",
+            MfdStrings.Options.CommandQuickMapSizeTip,
             SettingsTab.Map, "QUICK MAP", v => AvNum.Percent(v), ringGroup: "quick");
         QuickMapOpacity = s.ClientLevel("QuickMapOpacity", 0.58f,
             "How solid the quick map picture is; lower values show more of the world behind it.",
             0.20f, 0.90f, 0.05f, MfdStrings.Settings.QuickMapOpacity,
-            "How solid the quick map picture is; lower values show more of the world behind it.",
+            MfdStrings.Options.CommandQuickMapOpacityTip,
             SettingsTab.Map, "QUICK MAP", v => AvNum.Percent(v), ringGroup: "quick");
         QuickMapNorthUp = s.ClientToggle("QuickMapNorthUp", true,
             "North stays up on the quick map; off turns it so your heading is up. N switches it and it is remembered.",
-            MfdStrings.Settings.QuickMapNorthUp, "North stays up on the quick map. Off turns it so your heading is up. N switches it and it is remembered.",
+            MfdStrings.Settings.QuickMapNorthUp, MfdStrings.Options.CommandQuickMapNorthUpTip,
             SettingsTab.Map, "QUICK MAP");
         QuickMapOverlays = s.ClientToggle("QuickMapOverlays", true,
             "Show airfields, front lines, the camera view and the cue to your landing zone, range mark or return field.",
-            MfdStrings.Settings.QuickMapOverlays, "Show airfields, front lines, the camera view and the cue to your landing zone, range mark or return field.",
+            MfdStrings.Settings.QuickMapOverlays, MfdStrings.Options.CommandQuickMapOverlaysTip,
             SettingsTab.Map, "QUICK MAP");
 
         TerrainGhost = s.ClientLevel("TerrainGhost", 0f,
             "Draw terrain and shorelines in the visor palette. Ground near or above your altitude uses the caution color. Set to 0 to hide the grid. Requires a map with baked terrain.",
             0f, 1f, 0.05f, MfdStrings.Settings.TerrainGhost,
-            "Trace terrain and coasts. High ground uses the caution color. Set to 0% to hide the grid.",
+            MfdStrings.Options.CommandTerrainGhostTip,
             SettingsTab.Hud, "TERRAIN", v => AvNum.Percent(v));
 
         // The quick map got much bigger: move players who never chose a size off the old default.
@@ -224,7 +224,7 @@ internal sealed class CommandSettings
 
         TargetPresetWheel = s.ClientToggle("TargetPresetWheel", true,
             "Offer the assigned TGT quick-slot presets as a page in the native cockpit radial menu.",
-            MfdStrings.Settings.RadialPresets, "Show target preset slots in the cockpit radial menu.",
+            MfdStrings.Settings.RadialPresets, MfdStrings.Options.CommandTargetPresetWheelTip,
             SettingsTab.Hud, "COCKPIT MENU");
         TargetPresets = s.Entry("TargetPresets", "",
             "Saved TGT target-filter presets, stored by the PRESETS page. Internal format; do not hand-edit.");
@@ -232,16 +232,16 @@ internal sealed class CommandSettings
             "The three TGT quick-slot preset names, in order. Managed by the PRESETS page.");
         TargetPresetKey1 = s.Key("TargetPresetKey1", KeyCode.F6,
             "Apply TGT quick-slot 1 while flying. None disables the shortcut.",
-            MfdStrings.Settings.TgtPreset1, "Applies TGT quick slot 1.", onPrompt: false);
+            MfdStrings.Settings.TgtPreset1, MfdStrings.Options.CommandTargetPresetKey1Tip, onPrompt: false);
         TargetPresetKey2 = s.Key("TargetPresetKey2", KeyCode.F9,
             "Apply TGT quick-slot 2 while flying. None disables the shortcut.",
-            MfdStrings.Settings.TgtPreset2, "Applies TGT quick slot 2.", onPrompt: false);
+            MfdStrings.Settings.TgtPreset2, MfdStrings.Options.CommandTargetPresetKey2Tip, onPrompt: false);
         TargetPresetKey3 = s.Key("TargetPresetKey3", KeyCode.F10,
             "Apply TGT quick-slot 3 while flying. None disables the shortcut.",
-            MfdStrings.Settings.TgtPreset3, "Applies TGT quick slot 3.", onPrompt: false);
+            MfdStrings.Settings.TgtPreset3, MfdStrings.Options.CommandTargetPresetKey3Tip, onPrompt: false);
         MapHoldKey = s.Key("MapHoldKey", KeyCode.V,
             "Quick map: tap to open or close it, hold to show it only while the key is down. Click selects, drag moves, the wheel zooms. None disables the key.",
-            MfdStrings.Settings.MapHoldKey, "Tap to open or close the quick map. Hold to show it only while the key is down.", onPrompt: false);
+            MfdStrings.Settings.MapHoldKey, MfdStrings.Options.CommandMapHoldKeyTip, onPrompt: false);
 
         TargetWeaponOnly = s.Toggle("TargetWeaponOnly", false,
             "Show only targets suitable for the selected weapon in the TGT acquisition browser.");

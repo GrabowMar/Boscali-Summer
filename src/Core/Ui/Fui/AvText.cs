@@ -17,7 +17,7 @@ public static class AvText
         t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
         t.isTextObjectScaleStatic = true;
-        t.text = text ?? "";
+        t.text = AvStyleHost.Wording(text ?? "");
         return t;
     }
 
@@ -45,7 +45,7 @@ public static class AvText
 
     public static bool Set(TMP_Text t, string value)
     {
-        string v = value ?? "";
+        string v = AvStyleHost.Wording(value ?? "");
         if (t == null || t.text == v) return false;
         t.text = v;
         return true;

@@ -14,7 +14,7 @@ public static class AvBind
     public static bool Text(TMP_Text target, string value)
     {
         if (target == null) return false;
-        string v = value ?? "";
+        string v = AvStyleHost.Wording(value ?? "");
         if (string.Equals(target.text, v, StringComparison.Ordinal)) return false;
         target.text = v;
         return true;

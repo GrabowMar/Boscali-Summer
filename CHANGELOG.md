@@ -2,6 +2,20 @@
 
 ## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
 
+### Languages
+
+- **Panels, map and settings in seven languages:** English, German, French, Polish, Brazilian Portuguese, Russian and Simplified Chinese, under **Settings → This Pilot → Panels → Language**. The translations are first drafts and have not been checked by native speakers. The HUD, cockpit screens, radio chatter and credits stay English.
+- **Your own language or corrections:** save a template from the same page, translate it, and put it in `BepInEx/config/BoscaliSummer/lang`.
+- **Calmer wording:** panel labels, buttons and settings use normal sentence case instead of capitals.
+
+### Controller
+
+- Holding a direction on the pad or hat now steps at a steady pace instead of racing through the panel.
+- Dropdowns answer to the controller. Before, opening one froze it.
+- The focus no longer lands on pages that are turned away, and after turning a page it moves to the nearest control instead of the first one.
+- The first press only shows where the focus is; it no longer clicks something you could not see.
+- X no longer clicks twice, D-pad right no longer also moves by weapon keys, Start no longer triggers the Y action, and in flight the left stick steers only the aircraft.
+
 ### New map: Kairun Sound
 
 - **Kairun Sound** — 102 km of open ocean on the day the monsoon turns. A squall line stands across the middle: broken cloud and huge seas west of it, cloudburst and lightning east of it. A weather station with a 1,200 m strip, two lighthouses, rows of sea stacks and a drowned crater where the sea breaks white. **Free Flight** only for now.

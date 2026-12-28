@@ -33,7 +33,7 @@ internal sealed class MfdNewsFeed
         {
             Tag = tag ?? "WIRE";
             ColorHex = colorHex ?? "#00FFA3";
-            Text = text ?? "";
+            Text = MfdStrings.Show(text ?? "");
             Priority = priority;
             IsLarp = isLarp;
         }

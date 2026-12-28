@@ -51,6 +51,7 @@ internal static class AvionicsInputDriver
         public int StickId;
         public AvInputDevice Device;
         public Binding[] Bindings;
+        public bool NamedPad;
     }
 
     private static StickCache[] cachedSticks;
@@ -81,7 +82,9 @@ internal static class AvionicsInputDriver
         bool submitHeld = false, cancelHeld = false, primaryHeld = false, secondaryHeld = false;
         bool prevPageHeld = false, nextPageHeld = false, prevSubHeld = false, nextSubHeld = false;
         float scrollY = 0f, orbitX = 0f, orbitY = 0f;
-        bool anyHwActive = false;
+        bool anyHwActive = false, namedPad = false;
+        // In flight the left stick steers the aircraft, not the focus.
+        bool flying = GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
         AvInputDevice hwDevice = lastDevice;
 
         if (ReInput.isReady && ReInput.controllers != null && ReInput.controllers.joystickCount > 0)
@@ -95,6 +98,7 @@ internal static class AvionicsInputDriver
                     Joystick stick = sticks[i];
                     if (stick == null || !stick.enabled) continue;
                     Binding[] bindings = cachedSticks[i].Bindings;
+                    namedPad |= cachedSticks[i].NamedPad;
                     float lx = 0f, ly = 0f, rx = 0f, ry = 0f;
                     bool stickSawInput = false;
 
@@ -132,6 +136,7 @@ internal static class AvionicsInputDriver
                         }
                     }
 
+                    if (flying) lx = ly = 0f;
                     AvNavMath.ApplyRadialDeadzone(lx, ly, StickDeadzone, StickCurve, out float dlx, out float dly);
                     if (Mathf.Abs(dlx) > 0.25f) { if (dlx < 0f) leftHeld = true; else rightHeld = true; stickSawInput = true; }
                     if (Mathf.Abs(dly) > 0.25f) { if (dly > 0f) upHeld = true; else downHeld = true; stickSawInput = true; }
@@ -155,8 +160,9 @@ internal static class AvionicsInputDriver
         }
 
         // Mapped Rewired hardware fallback for actions like Radial Menu / Select / Cancel / Next Weapon.
+        // Not for a pad read by its own buttons: there D-pad right is also Next Weapon, and X is also Select.
         Player player = GameManager.playerInput;
-        if (player != null && (player.controllers.joystickCount > 0 || player.controllers.customControllerCount > 0))
+        if (!namedPad && player != null && (player.controllers.joystickCount > 0 || player.controllers.customControllerCount > 0))
         {
             if (HwButton(player, "Select")) { submitHeld = true; anyHwActive = true; }
             if (HwButton(player, "Cancel")) { cancelHeld = true; anyHwActive = true; }
@@ -222,14 +228,15 @@ internal static class AvionicsInputDriver
             rightGate.Step(rightHeld, now);
         }
 
-        prevSubmit = submitHeld;
-        prevCancel = cancelHeld;
-        prevPrimary = primaryHeld;
-        prevSecondary = secondaryHeld;
-        prevPrevPage = prevPageHeld;
-        prevNextPage = nextPageHeld;
-        prevPrevSubTab = prevSubHeld;
-        prevNextSubTab = nextSubHeld;
+        // One action leaves a frame. A second press in the same frame stays new and goes out in the next one.
+        prevSubmit = submitHeld && (prevSubmit || action == AvNavAction.Submit);
+        prevCancel = cancelHeld && (prevCancel || action == AvNavAction.Cancel);
+        prevPrimary = primaryHeld && (prevPrimary || action == AvNavAction.PrimaryAction);
+        prevSecondary = secondaryHeld && (prevSecondary || action == AvNavAction.SecondaryAction);
+        prevPrevPage = prevPageHeld && (prevPrevPage || action == AvNavAction.PrevPage);
+        prevNextPage = nextPageHeld && (prevNextPage || action == AvNavAction.NextPage);
+        prevPrevSubTab = prevSubHeld && (prevPrevSubTab || action == AvNavAction.PrevSubTab);
+        prevNextSubTab = nextSubHeld && (prevNextSubTab || action == AvNavAction.NextSubTab);
 
         bool hasInput = action != AvNavAction.None || anyHwActive || Mathf.Abs(scrollY) > 0.01f ||
             Mathf.Abs(orbitX) > 0.01f || Mathf.Abs(orbitY) > 0.01f;
@@ -317,6 +324,7 @@ internal static class AvionicsInputDriver
                 }
             }
             next[i].Bindings = found.Count > 0 ? found.ToArray() : Array.Empty<Binding>();
+            next[i].NamedPad = next[i].Device == AvInputDevice.Gamepad && found.Exists(b => b.Role == Role.Submit);
         }
         cachedSticks = next;
     }
@@ -370,9 +378,7 @@ internal static class AvionicsInputDriver
             string.Equals(name, "Square", StringComparison.OrdinalIgnoreCase))
         { into.Add(new Binding(id.id, Role.Secondary, false)); return; }
         if (string.Equals(name, "Y", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, "Triangle", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, "Start", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, "Menu", StringComparison.OrdinalIgnoreCase))
+            string.Equals(name, "Triangle", StringComparison.OrdinalIgnoreCase))
         { into.Add(new Binding(id.id, Role.Primary, false)); }
     }
 

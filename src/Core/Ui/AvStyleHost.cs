@@ -40,6 +40,16 @@ public static class AvStyleHost
     public static Func<string, string> NavPromptResolver { get; set; }
     public static Func<AvInputDevice, string> DeviceLabelResolver { get; set; }
 
+    /// <summary>Turns a text into the player's language where the kit shows it; null while that is English.</summary>
+    public static Func<string, string> WordingResolver { get; set; }
+
+    public static string Wording(string text) => WordingResolver == null ? text : WordingResolver(text);
+
+    /// <summary>Back from a shown wording to its English, for rules that go by the English word.</summary>
+    public static Func<string, string> WordingSourceResolver { get; set; }
+
+    public static string WordingSource(string text) => WordingSourceResolver == null ? text : WordingSourceResolver(text);
+
     public static string NavPrompt(string key, string fallback) =>
         NavPromptResolver != null ? (NavPromptResolver(key) ?? fallback) : fallback;
 
@@ -60,14 +70,14 @@ public static class AvStyleHost
             : (collapsed ? "Click to expand section." : "Click to collapse section.");
 
     public static string OnWord => OnWordResolver != null ? OnWordResolver() : "ON";
-    public static string OffWord => OffWordResolver != null ? OffWordResolver() : "OFF";
+    public static string OffWord => OffWordResolver != null ? OffWordResolver() : "Off";
 
     internal static class ConsoleText
     {
-        public const string More = "MORE\u2026";
-        public const string Next = "NEXT";
-        public const string None = "NONE";
-        public const string Prev = "PREV";
+        public const string More = "More\u2026";
+        public const string Next = "Next";
+        public const string None = "None";
+        public const string Prev = "Prev";
         public const string Value0Of0 = "0 OF 0";
         public static string PageOf(int value1, int pages) => "PAGE " + value1 + " OF " + pages;
     }

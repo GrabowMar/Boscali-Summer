@@ -8,7 +8,7 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
 internal sealed partial class CommsMfdPanel : MfdPage
 {
-    private new const string Title = MfdStrings.Comms.Title;
+    private new static string Title => MfdStrings.Comms.Title;
     private const int TabBoard = 0, TabNet = 1;
     private const float NoticeSeconds = 6f;
 

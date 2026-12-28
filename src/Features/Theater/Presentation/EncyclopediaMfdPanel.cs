@@ -291,7 +291,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     {
         if (u == null) return;
         string costText = u.Figures.Length > 0 ? u.Figures[u.Figures.Length - 1].Text + " " + u.Figures[u.Figures.Length - 1].Unit : string.Empty;
-        summaryHeaderRow.Set(u.Name.ToUpperInvariant(), u.Code, costText, AvState.Info);
+        summaryHeaderRow.Set(u.Name, u.Code, costText, AvState.Info);
 
         string sub = EncyclopediaLibrary.RoleName(u.Role);
         if (!string.IsNullOrEmpty(u.Reported) && !string.Equals(u.Reported, u.Name, StringComparison.OrdinalIgnoreCase))

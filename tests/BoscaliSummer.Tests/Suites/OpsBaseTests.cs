@@ -624,9 +624,9 @@ internal static class OpsBaseTests
             TestRunner.AssertEqual("Setting up" + dot + "1 truck inbound", MfdStrings.Operations.SettingUpTrucks("1 truck inbound", null), "without one");
             TestRunner.AssertEqual("ETA 2:52", MfdStrings.Operations.EtaFormat("2:52"), "panel ETA");
             TestRunner.AssertEqual("ETA 2:05", MfdStrings.ChartReadout.Eta(125), "chart ETA pads the seconds");
-            TestRunner.AssertEqual("PLACE FOB $15M", MfdStrings.Operations.PlaceFobFormat(OpsEconomy.FormatMoney(OpsDoctrine.FoundCost)), "place button ($15M)");
-            TestRunner.AssertEqual("MOVE FOB $5M", MfdStrings.Operations.Move(OpsEconomy.FormatMoney(OpsDoctrine.RelocateCost)), "move button ($5M)");
-            TestRunner.AssertEqual("REINFORCE $5M", MfdStrings.Operations.Reinforce(OpsEconomy.FormatMoney(OpsDoctrine.ReinforceCost)), "reinforce button ($5M)");
+            TestRunner.AssertEqual("Place FOB $15M", MfdStrings.Operations.PlaceFobFormat(OpsEconomy.FormatMoney(OpsDoctrine.FoundCost)), "place button ($15M)");
+            TestRunner.AssertEqual("Move FOB $5M", MfdStrings.Operations.Move(OpsEconomy.FormatMoney(OpsDoctrine.RelocateCost)), "move button ($5M)");
+            TestRunner.AssertEqual("Reinforce $5M", MfdStrings.Operations.Reinforce(OpsEconomy.FormatMoney(OpsDoctrine.ReinforceCost)), "reinforce button ($5M)");
             TestRunner.AssertEqual("Need $15M to found a FOB" + dot + "you have $8M", MfdStrings.Operations.NeedFundsToFound("$15M", "$8M"), "short of Funds to found");
             TestRunner.AssertEqual("Need $10M" + dot + "you have $4M", MfdStrings.Operations.NeedFunds("$10M", "$4M"), "short of Funds for module");
             TestRunner.AssertEqual("Need 20 OP" + dot + "you have 12 OP", MfdStrings.Operations.NeedOp("20 OP", "12 OP"), "short of OP for ability");

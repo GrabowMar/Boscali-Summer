@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Theater.Presentation;
 internal sealed class EncyclopediaPreviewPlate : AvPart
 {
     private const float ControlBarH = 26f;
-    private static readonly string[] PresetLabels = { "3-QTR", "PORT", "PLAN", "HEAD-ON" };
+    private static readonly string[] PresetLabels = { "3-qtr", "Port", "Plan", "Head-on" };
 
     private readonly float plateHeight;
     private readonly AvFrame frame;

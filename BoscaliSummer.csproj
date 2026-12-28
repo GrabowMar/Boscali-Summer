@@ -27,6 +27,10 @@
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="BoscaliSummer.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 
+  <ItemGroup Label="Language files">
+    <EmbeddedResource Include="lang\*.json" LogicalName="BoscaliSummer.lang.%(Filename).json" />
+  </ItemGroup>
+
   <ItemGroup Label="Source roots">
     <Compile Include="src\**\*.cs" />
 

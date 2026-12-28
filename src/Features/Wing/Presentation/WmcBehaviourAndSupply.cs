@@ -153,20 +153,20 @@ internal sealed class WmcBehaviour : IWmcPage
 
     private static readonly RowSpec[] TuneSpecs =
     {
-        new RowSpec("SHOOT AT", new[] { MfdStrings.Wing.Hold, MfdStrings.Wing.Air, MfdStrings.Wing.Ground, MfdStrings.Wing.Both, MfdStrings.Wing.Cover },
+        new RowSpec("Shoot at", new[] { MfdStrings.Wing.Hold, MfdStrings.Wing.Air, MfdStrings.Wing.Ground, MfdStrings.Wing.Both, MfdStrings.Wing.Cover },
             new[] { "Shoot only when ordered.", "Engage enemy aircraft in range on their own.", "Engage ground targets in range on their own.", "Engage air and ground targets in range on their own.", "Take the one air threat nearest the protected aircraft." }, Kind.Axis, AvIcon.Crosshair, DoctrineAxis.Targets),
-        new RowSpec("RANGE", new[] { MfdStrings.Wing.Value6Km, MfdStrings.Wing.Value12Km }, new[] { "Engage what comes within 6 km.", "Engage out to 12 km." }, Kind.Axis, AvIcon.Ruler2, DoctrineAxis.Reach),
-        new RowSpec("WEAPONS", new[] { MfdStrings.Wing.Auto, MfdStrings.Wing.Missile, MfdStrings.Wing.Gun, MfdStrings.Wing.NoAG }, new[] { "Every weapon aboard.", "Missiles only, no guns or bombs.", "Guns only.", "Every weapon, at air targets only. Bombs are kept." }, Kind.Axis, AvIcon.Bomb, DoctrineAxis.Weapons),
-        new RowSpec("RADAR", new[] { MfdStrings.Wing.On, MfdStrings.Wing.Silent, MfdStrings.Wing.Off }, new[] { "Radar stays on. The wing sees and shares its picture.", "Radar stays off until engaged. Enemy warners stay quiet.", "No radar and no radar-guided shots. The wing finds little on its own." }, Kind.Axis, AvIcon.Radar2, DoctrineAxis.Radar),
-        new RowSpec("MISSILES", new[] { MfdStrings.Wing.HoldSlot, MfdStrings.Wing.Break, MfdStrings.Wing.Press }, new[] { "On an incoming missile, stay in formation and use flares and chaff only.", "On an incoming missile, notch, beam or flare out of it.", "On an incoming radar missile while ours is in the air, hold heading and chaff until it is 3 s out, then break." }, Kind.Missiles, AvIcon.Rocket),
+        new RowSpec("Range", new[] { MfdStrings.Wing.Value6Km, MfdStrings.Wing.Value12Km }, new[] { "Engage what comes within 6 km.", "Engage out to 12 km." }, Kind.Axis, AvIcon.Ruler2, DoctrineAxis.Reach),
+        new RowSpec("Weapons", new[] { MfdStrings.Wing.Auto, MfdStrings.Wing.Missile, MfdStrings.Wing.Gun, MfdStrings.Wing.NoAG }, new[] { "Every weapon aboard.", "Missiles only, no guns or bombs.", "Guns only.", "Every weapon, at air targets only. Bombs are kept." }, Kind.Axis, AvIcon.Bomb, DoctrineAxis.Weapons),
+        new RowSpec("Radar", new[] { MfdStrings.Wing.On, MfdStrings.Wing.Silent, MfdStrings.Wing.Off }, new[] { "Radar stays on. The wing sees and shares its picture.", "Radar stays off until engaged. Enemy warners stay quiet.", "No radar and no radar-guided shots. The wing finds little on its own." }, Kind.Axis, AvIcon.Radar2, DoctrineAxis.Radar),
+        new RowSpec("Missiles", new[] { MfdStrings.Wing.HoldSlot, MfdStrings.Wing.Break, MfdStrings.Wing.Press }, new[] { "On an incoming missile, stay in formation and use flares and chaff only.", "On an incoming missile, notch, beam or flare out of it.", "On an incoming radar missile while ours is in the air, hold heading and chaff until it is 3 s out, then break." }, Kind.Missiles, AvIcon.Rocket),
     };
 
     private static readonly RowSpec[] RuleSpecs =
     {
-        new RowSpec("FALL BACK", new[] { MfdStrings.Wing.Never, "1.5 : 1", "2 : 1", "3 : 1" }, new[] { "Never fall back, however outnumbered.", "Fall back into formation facing 1.5 enemy aircraft per fighting wingman.", "Fall back facing 2 enemy aircraft per fighting wingman.", "Fall back facing 3 enemy aircraft per fighting wingman." }, Kind.FallBack, AvIcon.ArrowBackUp),
-        new RowSpec("WINCHESTER", new[] { MfdStrings.Wing.Rejoin, MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "Out of ammunition, rejoin the formation.", "Out of ammunition, land and return to the reserve.", "Out of ammunition, land, rearm and take off again." }, Kind.Winchester, AvIcon.AlertTriangle),
-        new RowSpec("BINGO", new[] { MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "At bingo fuel, land and return to the reserve.", "At bingo fuel, land, refuel and take off again." }, Kind.Bingo, AvIcon.Gauge),
-        new RowSpec("POWER", new[] { MfdStrings.Wing.Buster, MfdStrings.Wing.Gate }, new[] { "Full power, no afterburner.", "Afterburner allowed." }, Kind.Power, AvIcon.Flame),
+        new RowSpec("Fall back", new[] { MfdStrings.Wing.Never, "1.5 : 1", "2 : 1", "3 : 1" }, new[] { "Never fall back, however outnumbered.", "Fall back into formation facing 1.5 enemy aircraft per fighting wingman.", "Fall back facing 2 enemy aircraft per fighting wingman.", "Fall back facing 3 enemy aircraft per fighting wingman." }, Kind.FallBack, AvIcon.ArrowBackUp),
+        new RowSpec("Winchester", new[] { MfdStrings.Wing.Rejoin, MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "Out of ammunition, rejoin the formation.", "Out of ammunition, land and return to the reserve.", "Out of ammunition, land, rearm and take off again." }, Kind.Winchester, AvIcon.AlertTriangle),
+        new RowSpec("Bingo", new[] { MfdStrings.Wing.Rtb, MfdStrings.Wing.Refit }, new[] { "At bingo fuel, land and return to the reserve.", "At bingo fuel, land, refuel and take off again." }, Kind.Bingo, AvIcon.Gauge),
+        new RowSpec("Power", new[] { MfdStrings.Wing.Buster, MfdStrings.Wing.Gate }, new[] { "Full power, no afterburner.", "Afterburner allowed." }, Kind.Power, AvIcon.Flame),
     };
 
     private readonly List<Row> rows = new List<Row>(12);
@@ -245,7 +245,7 @@ internal sealed class WmcBehaviour : IWmcPage
         int diff = StanceDiff.Count(nearMask);
         nowSection.SetCaption(c.Count == 0 ? MfdStrings.Wing.Unassigned : !host ? "" : live == null ? MfdStrings.Wing.Mixed(c.ScopeLabel)
             : lit != null ? c.ScopeLabel + " · " + lit.Name
-            : nearest != null ? c.ScopeLabel + " · " + nearest.Name + " +" + diff + (diff == 1 ? " CHANGE" : " CHANGES") : MfdStrings.Wing.Custom(c.ScopeLabel));
+            : nearest != null ? c.ScopeLabel + " · " + nearest.Name + " +" + diff + (diff == 1 ? " change" : " changes") : MfdStrings.Wing.Custom(c.ScopeLabel));
         tuneSection.SetCaption(host && c.Count > 0 ? c.ScopeLabel : "");
         RefreshPresets(c, delArmed, ref changed); RefreshRows(c, cfg); RefreshOverrides(c);
         if (changed) flow.RequestRelayout();
@@ -428,7 +428,7 @@ internal sealed class WmcBehaviour : IWmcPage
                 int mask = StanceDiff.Mask(own, StanceDoctrine.Axes(w.DoctrineOf(w.ElementOf(m))));
                 if (mask == 0 && !w.KeepsOwn(m)) continue;
                 ovName[n] = "#" + AvNum.Fixed(m.Number, 0);
-                ovSub[n] = mask == 0 ? "SAME AS ITS ELEMENT · KEEPS ITS OWN" : StanceWords.ChangedWords(mask, own);
+                ovSub[n] = mask == 0 ? "Same as its element · keeps its own" : StanceWords.ChangedWords(mask, own);
                 ovMember[n++] = m.Aircraft.persistentID.Id;
             }
         overrides.SetCount(n); overrideSection.SetCaption(MfdStrings.Wing.Aircraft(AvNum.Fixed(n, 0))); overrideSection.SetShown(n > 0); flow.RequestRelayout();
@@ -460,7 +460,7 @@ internal sealed class WmcBehaviour : IWmcPage
 
 internal static class StanceSlotWords
 {
-    public static readonly string[] Targets = { "HOLD", "AIR", "GND", "BOTH", "COVER" }, Reach = { "6K", "12K" }, Radar = { "ON", "SILENT", "OFF" }, Weapons = { "AUTO", "MSL", "GUN", "NO A-G" };
+    public static readonly string[] Targets = { "Hold", "Air", "Ground", "Both", "Cover" }, Reach = { "6 km", "12 km" }, Radar = { "On", "Silent", "Off" }, Weapons = { "Auto", "Msl", "Gun", "No A-G" };
     private static string Pick(string[] words, byte v) => v < words.Length ? words[v] : "?";
 
     public static string Summary(byte[] axes)
@@ -599,7 +599,7 @@ internal sealed class WmcTuneRow : AvPart
     public void Show(int current, int baseValue, bool isEdited)
     {
         for (int i = 0; i < options.Length; i++) { options[i].Latched = i == current; options[i].Armed = isEdited && i == baseValue && i != current; }
-        if (edited == isEdited) return; edited = isEdited; label.text = isEdited ? name + " *" : name; Restyle();
+        if (edited == isEdited) return; edited = isEdited; label.text = AvStyleHost.Wording(name) + (isEdited ? " *" : ""); Restyle();
     }
 
     public override void Restyle()
@@ -701,12 +701,12 @@ internal sealed class WmcSupply : IWmcPage
         }
         if (pinSet && key == pinKey && ReferenceEquals(selected, pinSelected) && ReferenceEquals(pilot, pinPilot) && ReferenceEquals(field, pinField) && ReferenceEquals(fit, pinFit)) return;
         pinSet = true; pinKey = key; pinSelected = selected; pinPilot = pilot; pinField = field; pinFit = fit;
-        string cls = "info", word = client ? "CLIENT" : ShopRules.State(quote, selected != null, inboundCount, out cls), blocker;
+        string cls = "info", word = client ? "Client" : ShopRules.State(quote, selected != null, inboundCount, out cls), blocker;
         if (selected == null)
         {
             WingBlock b = client ? WingBlock.Client : ShopRules.WingBlocker(wing);
             string why = b != WingBlock.None ? ShopRules.WingReason(b, wing) : "";
-            blocker = why.Length > 0 ? "BLOCKED · " + why : null;
+            blocker = why.Length > 0 ? "Blocked · " + why : null;
             dispatch.Set(word, WmcState.Of(cls), MfdStrings.Wing.NoAirframe, null, "", blocker, blocker != null ? "warn" : "");
             dispatch.SetMeta("");
         }
@@ -760,7 +760,7 @@ internal sealed class WmcSupply : IWmcPage
             if (!tiles.NeedsBind(s, key)) continue;
             bool blocked = q.Tile != TileBlock.None;
             // The dispatch card explains the wing-wide limit. Reserve tile warnings for individual blockers.
-            string reason = blocked ? AirReason(q, a) : wing.Sandbox ? "" : WmcText.N(a.FactionStock) + " LEFT";
+            string reason = blocked ? AirReason(q, a) : wing.Sandbox ? "" : WmcText.N(a.FactionStock) + " left";
             string level = q.Tile == TileBlock.Funds ? "bad" : blocked ? "warn" : "";
             RoleOf(d, out string roleTag, out Color roleColor);
             tiles.Bind(s, IconFactory.Aircraft(d), SupplyWords.Code(d.code, d.unitName), SupplyWords.Name(d.unitName, d.code),
@@ -800,7 +800,7 @@ internal sealed class WmcSupply : IWmcPage
             || code.StartsWith("T/A-", StringComparison.OrdinalIgnoreCase)
             || code.StartsWith("CI-", StringComparison.OrdinalIgnoreCase)
             || d.roleIdentity.antiSurface > d.roleIdentity.antiAir + 0.15f)
-        { tag = "ATK"; color = AvInk.State(AvState.Caution); return; }
+        { tag = "Atk"; color = AvInk.State(AvState.Caution); return; }
         tag = "FTR"; color = AvInk.State(AvState.Info);
     }
 
@@ -899,7 +899,7 @@ internal sealed class WmcSupply : IWmcPage
         string status = selected == null ? (isOn ? "ON" : "OFF") : WingRequisition.Status(f, selected);
         AvState state = status == "READY" ? AvState.Ready : status == "OFF" || status == "SHORT" ? AvState.Caution : isOn ? AvState.Info : AvState.Inert;
         string km = caller != null ? SupplyWords.FieldDistance((f.transform.position - caller.transform.position).magnitude / 1000f) : "";
-        string sub = (km.Length > 0 ? km : "") + (picked ? (km.Length > 0 ? " · " : "") + "LAUNCH FIELD" : "");
+        string sub = (km.Length > 0 ? km : "") + (picked ? (km.Length > 0 ? " · " : "") + "launch field" : "");
         baseList.SetIcon(slot, AvIcon.Runway);
         baseList.Set(slot, "●", state, BaseName.Short(WingRequisition.NameOf(f), 40), sub, -1f, AvStates.Glyph(state) + status, state, picked ? AvState.Ready : state);
         AvControl toggle = baseList.Button(slot, 0); toggle.Label = isOn ? MfdStrings.Wing.On : MfdStrings.Wing.Off; toggle.Latched = isOn;
@@ -939,9 +939,9 @@ internal sealed class WmcSupply : IWmcPage
         AvState state = r.Phase == InboundPhase.Queued || r.Phase == InboundPhase.Spawning ? AvState.Inert : r.Phase == InboundPhase.Joining ? AvState.Ready : AvState.Info;
         string code = r.Type != null ? SupplyWords.Code(r.Type.code, r.Type.unitName) : WmcText.Unknown;
         string pilot = r.Pilot != null ? WmcText.Cut(r.Pilot.Callsign, PilotPick.CallsignChars) : null;
-        string sub = (pilot != null ? pilot + " · " : "") + InboundWords.Phase(r.Phase) + (r.Field != null ? " · " + BaseName.Short(WingRequisition.NameOf(r.Field)).ToUpperInvariant() : "");
+        string sub = (pilot != null ? pilot + " · " : "") + InboundWords.Phase(r.Phase) + (r.Field != null ? " · " + BaseName.Short(WingRequisition.NameOf(r.Field)) : "");
         inboundBlock.SetIcon(item, AvIcon.Plane);
-        inboundBlock.Set(item, "INBOUND", AvState.Info, code, sub, SupplyWords.InboundProgress(r.Phase), float.IsNaN(r.Eta) ? "" : "JOIN " + LegMath.Clock(r.Eta), AvState.Info, state);
+        inboundBlock.Set(item, "Inbound", AvState.Info, code, sub, SupplyWords.InboundProgress(r.Phase), float.IsNaN(r.Eta) ? "" : "joins " + LegMath.Clock(r.Eta), AvState.Info, state);
     }
 
     private void BuildAdopt()
@@ -980,7 +980,7 @@ internal sealed class WmcSupply : IWmcPage
         AircraftDefinition first = recruits.Count > 0 ? recruits[0].definition : null;
         string what = first != null ? SupplyWords.Code(first.code, first.unitName) : WmcText.Unknown;
         adoptBlock.SetIcon(0, AvIcon.Plus);
-        adoptBlock.Set(0, "ADOPT", AvState.Info, recruits.Count > 1 ? what + " ×" + recruits.Count : what, AdoptRow.Note(adoptSkipped, adoptWhy), -1f, Credits.Price(adoptCost), AvState.Info, AvState.Info);
+        adoptBlock.Set(0, "Adopt", AvState.Info, recruits.Count > 1 ? what + " ×" + recruits.Count : what, AdoptRow.Note(adoptSkipped, adoptWhy), -1f, Credits.Price(adoptCost), AvState.Info, AvState.Info);
         relayout = true;
     }
 
@@ -1010,7 +1010,7 @@ internal sealed class WmcSupply : IWmcPage
     {
         int v = WingPilotRoster.Version; if (v == pilotVersion && client == pilotClient) return;
         pilotVersion = v; pilotClient = client; relayout = true;
-        if (client) { pilotCard.Set(WmcText.Unknown, "THE HOST KEEPS THE ROSTER", "", AvState.Inert); pilotCard.Portrait.SetPilot(null); pilotHead.SetCaption(StepCaption(WmcText.Unknown, "inert")); SetStepper(false); return; }
+        if (client) { pilotCard.Set(WmcText.Unknown, "The host keeps the roster", "", AvState.Inert); pilotCard.Portrait.SetPilot(null); pilotHead.SetCaption(StepCaption(WmcText.Unknown, "inert")); SetStepper(false); return; }
         WingPilotRoster.FreePilots(free); WingPilot up = WingPilotRoster.Upcoming; int i = PilotPick.Index(free.IndexOf(up), free.Count);
         pilotCard.Set(PilotPick.NameLine(up?.Callsign, up?.Name), PilotPick.RankLine(up != null ? WingPilotRoster.RankName(up.Rank) : null, up != null ? up.Xp : 0), PilotPick.Status(up != null), up != null ? AvState.Info : AvState.Inert);
         pilotCard.Portrait.SetPilot(up); pilotHead.SetCaption(StepCaption(SupplyWords.PilotCaption(i, free.Count), free.Count > 0 ? "live" : "info"));
@@ -1044,16 +1044,16 @@ internal static class AdoptRow
     public static string Ask(int n, float price) => MfdStrings.Wing.AdoptAircraftForPressAdoptAgain(WmcText.N(n), Credits.Price(price));
     public static string Note(int skipped, string reason)
     {
-        if (skipped <= 0) return "FRIENDLY AI SELECTED ON THE MAP";
-        string head = "+" + WmcText.N(skipped) + " CANNOT JOIN";
-        return string.IsNullOrEmpty(reason) ? head : WmcText.Cut(head + " · " + reason.ToUpperInvariant(), NoteChars);
+        if (skipped <= 0) return "Friendly AI selected on the map";
+        string head = "+" + WmcText.N(skipped) + " cannot join";
+        return string.IsNullOrEmpty(reason) ? head : WmcText.Cut(head + " · " + reason, NoteChars);
     }
     public static string Key(IReadOnlyList<uint> ids) => string.Join(",", ids);
 }
 
 internal sealed class WmcLoadout
 {
-    private const string EmptyStationText = MfdStrings.Wing.Empty;
+    private static string EmptyStationText => MfdStrings.Wing.Empty;
     private AvFlow flow;
     private bool relayout, client, open, resolvedTactical, resolvedStrategic;
     public bool IsOpen => open;
@@ -1154,7 +1154,7 @@ internal sealed class WmcLoadout
     private void RefreshCard(string fit)
     {
         string code = airframe != null ? SupplyWords.Code(airframe.code, airframe.unitName) : WmcText.Unknown, state = "warn";
-        string word = layout != null ? LoadoutWords.Chip(current != null, current != null && fit == current.Id, out state) : airframe == null ? "NONE" : "UNREADABLE";
+        string word = layout != null ? LoadoutWords.Chip(current != null, current != null && fit == current.Id, out state) : airframe == null ? "None" : "Unreadable";
         Sprite icon = airframe != null ? IconFactory.Aircraft(airframe) : null;
         string chain = airframe == null ? LoadoutWords.NoAirframe : layout == null ? LoadoutWords.Unreadable : LoadoutWords.Build(summary, summary.Refused);
         card.Set(airframe != null ? LoadoutWords.Title(code, current != null) : MfdStrings.Wing.NoAirframe, chain, word, state, state, icon, summary.Stations > 0 ? (float)summary.Fitted / summary.Stations : 0f);
@@ -1175,7 +1175,7 @@ internal sealed class WmcLoadout
         string name = LoadoutWords.Livery(liveries.Count > 0 ? liveries[i].Label : LoadoutWords.Standard);
         liveryValue = liveries.Count > 0 ? name + " · " + (i + 1) + "/" + liveries.Count : name;
         liveryRow.Refresh();
-        string tip = client ? LoadoutWords.ClientWhy : offered ? "STANDARD is the faction's own."
+        string tip = client ? LoadoutWords.ClientWhy : offered ? "Standard is the faction's own."
             : airframe == null ? "Pick an airframe first." : "This faction offers no other livery for it.";
         WmcCtrl.SetControl(liveryRow.Minus, offered && !client);
         AvTip.Set(liveryRow.Rect, tip);
@@ -1200,8 +1200,8 @@ internal sealed class WmcLoadout
     private void RefreshHardpoints()
     {
         int stations = layout != null ? layout.Stations : 0;
-        string note = layout != null ? LoadoutWords.Stations(summary) + " FITTED" : "";
-        if (layout != null && summary.Blocked > 0) note += " · " + AvNum.Fixed(summary.Blocked, 0) + " BLOCKED";
+        string note = layout != null ? LoadoutWords.Stations(summary) + " fitted" : "";
+        if (layout != null && summary.Blocked > 0) note += " · " + AvNum.Fixed(summary.Blocked, 0) + " blocked";
         hpHead.SetCaption(note);
         string empty = airframe == null ? LoadoutWords.NoAirframe : layout == null ? LoadoutWords.Unreadable : null;
         hpEmpty.Set(empty ?? ""); int n = empty == null ? stations : 0;
@@ -1272,7 +1272,7 @@ internal sealed class WmcLoadout
                 if (!StoreRules.Pickable(v) || (v == StoreVerdict.Ok ? 0 : 1) != pass) continue;
                 entries.Add(new PickerEntry { Key = o.Key, Name = WmcText.Cut(o.Label, LoadoutWords.StoreChars), Verdict = StoreWords.Detail(v, o.Kind, o.Ammo, RankFor(o)), Level = v == StoreVerdict.Ok ? "ok" : "warn", Selected = o.Key == key, Tip = v == StoreVerdict.Ok ? "Fit " + o.Label + "." : StoreWords.Why(v, RankFor(o)) });
             }
-        entries.Add(new PickerEntry { Key = null, Name = LoadoutWords.EmptyStore, Verdict = "CLEAR THE STATION", Level = "", Selected = held.IsEmpty, Tip = "Empty this station." });
+        entries.Add(new PickerEntry { Key = null, Name = LoadoutWords.EmptyStore, Verdict = "Clear the station", Level = "", Selected = held.IsEmpty, Tip = "Empty this station." });
         pickerPage = Mathf.Clamp(pickerPage, 0, (entries.Count - 1) / WmcStorePicker.PerPage);
         int first = pickerPage * WmcStorePicker.PerPage, shown = Mathf.Min(WmcStorePicker.PerPage, entries.Count - first);
         picker.SetCount(shown);

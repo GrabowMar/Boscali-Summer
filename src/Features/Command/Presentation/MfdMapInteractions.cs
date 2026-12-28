@@ -655,13 +655,13 @@ internal static class MfdMapInteractions
                     {
                         WarGroupView g = snap.Groups[i];
                         if (g.Id != hitId) continue;
-                        head = g.Name.ToUpperInvariant();
-                        sub = MfdStrings.Chrome.KindBattleGroup(StrGeneralSeatModel.GroupTemplateLabel(g.Template).ToUpperInvariant());
+                        head = g.Name;
+                        sub = MfdStrings.Chrome.KindBattleGroup(StrGeneralSeatModel.GroupTemplateLabel(g.Template));
                         tone = friendly;
                         int rdy = Mathf.RoundToInt(Mathf.Clamp01(g.Readiness) * 100f);
                         string sector = g.FrontId > 0
                             ? MfdStrings.Chrome.FrontNumber(g.FrontId)
-                            : StrGeneralSeatModel.GroupMissionLabel(g.Mission).ToUpperInvariant();
+                            : StrGeneralSeatModel.GroupMissionLabel(g.Mission);
                         dest.Insert(0, new MapMenuRow
                         {
                             Key = MfdStrings.Chrome.CtxKeyGroup,
@@ -686,13 +686,13 @@ internal static class MfdMapInteractions
                     {
                         WarAirPackageView p = snap.AirPackages[i];
                         if (p.Id != hitId) continue;
-                        head = p.Callsign.ToUpperInvariant();
-                        sub = MfdStrings.Chrome.KindAirPackage(StrGeneralSeatModel.AirPackageKindLabel(p.Kind).ToUpperInvariant());
+                        head = p.Callsign;
+                        sub = MfdStrings.Chrome.KindAirPackage(StrGeneralSeatModel.AirPackageKindLabel(p.Kind));
                         tone = select;
                         string tgt = p.TargetFrontId > 0
                             ? MfdStrings.Chrome.FrontNumber(p.TargetFrontId)
                             : p.TargetZoneId > 0
-                                ? StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId).ToUpperInvariant()
+                                ? StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId)
                                 : MfdStrings.Chrome.TheaterWord;
                         dest.Insert(0, new MapMenuRow
                         {
@@ -725,7 +725,7 @@ internal static class MfdMapInteractions
                         {
                             string obj = StrGeneralSeatModel.ZoneName(in snap, f.Directive.ObjectiveId);
                             if (!string.IsNullOrEmpty(obj))
-                                dest.Insert(1, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyObjective, Value = obj.ToUpperInvariant(), Tone = caution });
+                                dest.Insert(1, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyObjective, Value = obj, Tone = caution });
                         }
                         return true;
                     }
@@ -739,13 +739,13 @@ internal static class MfdMapInteractions
                     {
                         WarGeneralView g = snap.Generals[i];
                         if (g.Id != hitId) continue;
-                        head = g.Name.ToUpperInvariant();
+                        head = g.Name;
                         sub = MfdStrings.Chrome.KindCommandOfficer;
                         tone = AvStyleHost.FuiColor("picked", AvTheme.Picked);
                         dest.Insert(0, new MapMenuRow
                         {
                             Key = MfdStrings.Chrome.CtxKeyPost,
-                            Value = StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g).ToUpperInvariant(),
+                            Value = StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g),
                             Tone = tone,
                         });
                         dest.Insert(1, new MapMenuRow
@@ -1043,7 +1043,7 @@ internal static class MfdMapInteractions
         banner.anchoredPosition = new Vector2(Mathf.Max(8f, (viewport.rect.width - BannerWidth) * .5f), 14f + BannerHeight);
         if (prompt == bannerPrompt) return;
         bannerPrompt = prompt;
-        bannerWhat.text = prompt.ToUpperInvariant();
+        AvText.Set(bannerWhat, prompt);
     }
 
     private static void BuildBanner(RectTransform viewport)

@@ -20,6 +20,7 @@ internal sealed class JobCard : AvPart
     private int artTheme = -1;
     private float artAspect = 1f;
     private readonly Image headHit, rule, actionRule;
+    private bool statusHasClock;
     private readonly TMP_Text iconBadgeGlyph, kindTag, title, money, disclosure, line, actionStatusIcon, actionStatus, next, detail;
     private readonly TMP_Text[] stepTags = new TMP_Text[MaxInlineSteps];
     private readonly TMP_Text[] stepBodies = new TMP_Text[MaxInlineSteps];
@@ -146,7 +147,9 @@ internal sealed class JobCard : AvPart
 
         string meta = BuildMeta(job, km, where, contract);
         layoutChanged |= AvText.Set(line, meta);
-        AvText.Set(actionStatus, BuildActionSummary(in job, contract));
+        string summary = BuildActionSummary(in job, contract);
+        statusHasClock = summary.IndexOf("OFFER", StringComparison.OrdinalIgnoreCase) >= 0 || summary.IndexOf(':') >= 0;
+        AvText.Set(actionStatus, summary);
 
         int prevSteps = inlineStepCount;
         UpdateInlineSteps();
@@ -367,7 +370,7 @@ internal sealed class JobCard : AvPart
 
             float statusW = locateX - Pad - 8f;
             bool showStatus = statusW >= 60f && actionStatus.text.Length > 0;
-            bool showClock = showStatus && (actionStatus.text.IndexOf("OFFER", StringComparison.OrdinalIgnoreCase) >= 0 || actionStatus.text.IndexOf(':') >= 0);
+            bool showClock = showStatus && statusHasClock;
             actionStatusIcon.gameObject.SetActive(showClock);
             actionStatus.gameObject.SetActive(showStatus);
             if (showClock)

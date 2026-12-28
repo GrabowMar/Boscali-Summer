@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Avionics;
 using BoscaliSummer.Core.Effects.Dlss;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -76,6 +77,7 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildPanelsPage(AvFlow flow, int page)
     {
+        BuildLanguageSection(flow, page);
         BuildSchemeSection(flow, page);
 
         var opacityRow = flow.Add(new SetRingRow(flow.Content));
@@ -931,6 +933,27 @@ internal sealed partial class SettingsMfdPanel
         KeyBindingReview.AddList(flow, keys);
     }
 
+
+    private void BuildLanguageSection(AvFlow flow, int page)
+    {
+        flow.Section(AvIcon.World, MfdStrings.SettingsUi.Language, null);
+        List<(string Code, string Name)> languages = AvionicsLanguage.Available();
+        var names = new string[languages.Count];
+        for (int i = 0; i < names.Length; i++) names[i] = languages[i].Name;
+        AvSegmented strip = flow.Add(AvSegmented.Strip(flow.Content, names, () => languages.FindIndex(l => l.Code == ui.Language.Value), i =>
+        {
+            ui.Language.Value = languages[i].Code;
+            Echo(MfdStrings.SettingsUi.LanguagePicked(languages[i].Name));
+        }));
+        flow.Ticker.Add(page, AvTickRate.Slow, strip.Refresh);
+        flow.Add(new AvNote(flow.Content)).Set(MfdStrings.SettingsUi.LanguageNote);
+        AvControl template = flow.Buttons(new AvControl.Spec(MfdStrings.SettingsUi.LanguageTemplate, () =>
+        {
+            string path = AvionicsLanguage.WriteTemplate(out string error);
+            Echo(path != null ? MfdStrings.SettingsUi.TemplateSaved(path) : MfdStrings.SettingsUi.TemplateFailed(error));
+        }, AvButtonStyle.Default, AvIcon.DeviceFloppy)).Controls[0];
+        AvTip.Set(template.Rect, MfdStrings.SettingsUi.TipLanguageTemplate);
+    }
 
     private void BuildSchemeSection(AvFlow flow, int page)
     {

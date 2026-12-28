@@ -222,7 +222,7 @@ internal sealed class EnvKvTile : EnvPart
         if (icon != AvIcon.None)
             headerIcon = AvIcons.Make(Rect, icon, kpiStyle ? 18f : 12f, Color.white);
         key = Txt("Key", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "ink-muted");
-        key.text = title;
+        AvText.Set(key, title);
         val = Txt("Val", compact ? AvTextRole.DataStrong : AvTextRole.Display, TextAlignmentOptions.MidlineLeft, "ink");
         AvText.Fit(val, false);
         unit = Txt("Unit", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink-dim");
@@ -386,7 +386,7 @@ internal sealed class EnvKvTile : EnvPart
 
 internal sealed class EnvStormRiskBar : AvPart
 {
-    private static readonly string[] Words = { "LOW", "MODERATE", "HIGH" };
+    private static readonly string[] Words = { "Low", "Moderate", "High" };
     private readonly AvFrame[] tracks = new AvFrame[3];
     private readonly AvFrame[] fills = new AvFrame[3];
     private readonly TMP_Text[] labels = new TMP_Text[3];

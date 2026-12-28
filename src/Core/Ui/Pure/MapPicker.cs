@@ -52,7 +52,7 @@ public static class MapPicker
         if (string.IsNullOrEmpty(owner)) return false;
         if (gesture != GestureLeft && gesture != GestureRight) return false;
         if (string.IsNullOrEmpty(prompt))
-            prompt = DefaultPromptResolver != null ? DefaultPromptResolver() : "ARMED · CLICK MAP";
+            prompt = DefaultPromptResolver != null ? DefaultPromptResolver() : "Armed · click map";
 
         lock (Sync)
         {

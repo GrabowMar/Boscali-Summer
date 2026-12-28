@@ -118,7 +118,7 @@ internal sealed class EventsAlertBanner : ITickRunner, ISceneService
         if (!hasArt) AvIcons.Set(thumbGlyph, EventArt.IconFor(def.Category), 22f);
 
         WarSpineService spine = WarSpineService.Active;
-        string target = spine != null ? spine.SideDisplayName(ev.TargetSide) : "ALL THEATER";
+        string target = spine != null ? spine.SideDisplayName(ev.TargetSide) : "All theater";
         AvText.Set(eyebrow, "THEATER SUPEREVENT · " + WarEventCatalog.CategoryLabel(def.Category) + " · " + target);
         AvText.Set(titleText, ev.Title.ToUpperInvariant());
         AvText.Set(summaryText, string.IsNullOrEmpty(ev.Summary) ? def.BuildSummary() : ev.Summary);
@@ -143,7 +143,7 @@ internal sealed class EventsAlertBanner : ITickRunner, ISceneService
         Hide();
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map != null && !DynamicMap.mapMaximized) map.Maximize();
-        AvConsole.Open("FAC", "POLITICS");
+        AvConsole.Open("FAC", MfdStrings.Chrome.FacTabPolitics);
     }
 
     private void EnsureUi()

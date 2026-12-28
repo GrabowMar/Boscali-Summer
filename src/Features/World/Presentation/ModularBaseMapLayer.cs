@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.World.Presentation;
 
 internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
 {
-    private const float PollIntervalS = 0.45f;
+    private const float PollIntervalS = 0.45f, PointerIntervalS = 0.1f, PointerReachPx = 16f;
 
     private static readonly Rgba FriendlyColor = new Rgba(0.24f, 0.78f, 1.00f, 0.95f);
     private static readonly Rgba HostileColor = new Rgba(1.00f, 0.38f, 0.24f, 0.95f);
@@ -23,6 +23,9 @@ internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
     private float nextPoll;
     private int lastHash;
     private int dataRevision;
+    private TacticalMapViewport drawnOn;
+    private float drawnScale, nextPointer;
+    private int underPointer = -1;
 
     protected override string LayerObjectName => "Boscali Modular Bases Map Layer";
     protected override int VectorCapacity => 4096;
@@ -45,6 +48,16 @@ internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
                     dataRevision++;
                 }
             }
+            if (now >= nextPointer)
+            {
+                nextPointer = now + PointerIntervalS;
+                int under = FindUnderPointer();
+                if (under != underPointer)
+                {
+                    underPointer = under;
+                    dataRevision++;
+                }
+            }
             return dataRevision;
         }
     }
@@ -61,7 +74,24 @@ internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
         nextPoll = 0f;
         lastHash = 0;
         dataRevision = 0;
+        drawnOn = default;
+        drawnScale = nextPointer = 0f;
+        underPointer = -1;
         base.ResetForScene();
+    }
+
+    // A base shows its name only under the pointer: the map carries no standing texts.
+    private int FindUnderPointer()
+    {
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (drawnScale <= 0f || map == null || !DynamicMap.mapMaximized || !map.TryGetCursorCoordinates(out GlobalPosition pointer) ||
+            !drawnOn.TryProject(pointer.x, pointer.z, out float mx, out float my)) return -1;
+        IReadOnlyList<ModularBaseView> bases = ModularBaseState.Snapshot();
+        float reach = PointerReachPx * drawnScale;
+        for (int i = 0; bases != null && i < bases.Count; i++)
+            if (drawnOn.TryProject(bases[i].X, bases[i].Z, out float x, out float y) && Mathf.Abs(x - mx) <= reach && Mathf.Abs(y - my) <= reach)
+                return i;
+        return -1;
     }
 
     protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer buffer, float inverseScalePx)
@@ -70,6 +100,8 @@ internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
         if (bases == null || bases.Count == 0) return;
 
         float s = inverseScalePx;
+        drawnOn = viewport;
+        drawnScale = s;
         for (int i = 0; i < bases.Count; i++)
         {
             ModularBaseView b = bases[i];
@@ -97,7 +129,7 @@ internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
             {
                 AvStrokes.Line(buffer, px - r * 0.55f, py - r * 0.55f, px + r * 0.55f, py + r * 0.55f, 1.4f * s, RuinColor);
                 AvStrokes.Line(buffer, px - r * 0.55f, py + r * 0.55f, px + r * 0.55f, py - r * 0.55f, 1.4f * s, RuinColor);
-                AddCallout(px + r + 4f * s, py, s, b.Name + " [RUIN]", RuinColor);
+                if (i == underPointer) AddCallout(px + r + 4f * s, py, s, b.Name + " [RUIN]", RuinColor);
                 continue;
             }
 
@@ -129,8 +161,8 @@ internal sealed class ModularBaseMapLayer : TacticalMapLayerBase, ISceneService
             if (resW > 0.2f * s)
                 AvStrokes.Line(buffer, bx, resY, bx + resW, resY, 1.6f * s, resColor);
 
-            string coreTag = !b.CoreAlive ? " [CORE DOWN]" : string.Empty;
-            AddCallout(px + r + 4f * s, py, s, "T" + pips + " " + b.Name + coreTag, main);
+            string coreTag = !b.CoreAlive ? " [Core down]" : string.Empty;
+            if (i == underPointer) AddCallout(px + r + 4f * s, py, s, "T" + pips + " " + b.Name + coreTag, main);
         }
     }
 

@@ -96,7 +96,7 @@ public sealed class AvConsole
         headerAccent = AvLay.Solid(Root, "HeaderAccent", Color.clear);
         headerAccent.raycastTarget = false;
         AvSurfaceGradient.ApplyHeader(headerBack);
-        titleText = AvText.Make(Root, "Title", AvTextRole.Headline, (title ?? "").ToUpperInvariant());
+        titleText = AvText.Make(Root, "Title", AvTextRole.Headline, title ?? "");
         titleText.raycastTarget = false;
         AvText.Fit(titleText, false);
 

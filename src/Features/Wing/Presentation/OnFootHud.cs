@@ -123,7 +123,7 @@ internal sealed class OnFootHud : MonoBehaviour
         {
             shownFocus = wanted;
             bool read = wanted != null && wanted.IndexOf('\n') >= 0;
-            prompt.text = string.IsNullOrEmpty(wanted) ? "" : read ? wanted : useKey + "   " + wanted;
+            prompt.text = string.IsNullOrEmpty(wanted) ? "" : read ? wanted : useKey + "   " + AvStyleHost.Wording(wanted);
             page.enabled = read;
             if (read)
             {

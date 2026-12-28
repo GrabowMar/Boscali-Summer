@@ -434,18 +434,4 @@ internal static partial class VanillaMfdRebuild
         int i = FindTaxonomy(VehicleSpecs, label, index);
         return i >= 0 ? VehicleSpecs[i].Glyph : AvIcon.Circle;
     }
-
-    private static string DefinitionClassWord(UnitDefinition def, bool plural, string fallback)
-    {
-        if (def == null) return fallback;
-        switch (def.GetType().Name)
-        {
-            case "AircraftDefinition": return "AIRCRAFT";
-            case "MissileDefinition": return plural ? "MISSILES" : "MISSILE";
-            case "VehicleDefinition": return plural ? "VEHICLES" : "VEHICLE";
-            case "BuildingDefinition": return plural ? "BUILDINGS" : "STRUCTURE";
-            case "ShipDefinition": return plural ? "SHIPS" : "SHIP";
-            default: return fallback;
-        }
-    }
 }

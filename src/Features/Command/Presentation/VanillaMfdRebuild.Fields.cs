@@ -118,7 +118,7 @@ internal static partial class VanillaMfdRebuild
                     if (!Published(map, field, out _)) continue;
                     if (!fieldCache.TryGetValue(field, out FieldRow row))
                     {
-                        row = new FieldRow { Base = field, Name = MfdAirbaseFormatter.Format(field).ToUpperInvariant() };
+                        row = new FieldRow { Base = field, Name = MfdAirbaseFormatter.Format(field) };
                         fieldCache.Add(field, row);
                     }
                     row.Runways = field.runways?.Length ?? 0;

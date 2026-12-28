@@ -73,6 +73,9 @@
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Panels.cs" Link="Core/Ui/MfdStrings.Panels.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Mod.cs" Link="Core/Ui/MfdStrings.Mod.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Hud.cs" Link="Core/Ui/MfdStrings.Hud.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Lang.cs" Link="Core/Ui/MfdStrings.Lang.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Texts.cs" Link="Core/Ui/MfdStrings.Texts.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Options.cs" Link="Core/Ui/MfdStrings.Options.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AirfieldLook.cs" Link="Core/Ui/Pure/AirfieldLook.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvBindMath.cs" Link="Core/Ui/Pure/AvBindMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvGeomMath.cs" Link="Core/Ui/Pure/AvGeomMath.cs" />

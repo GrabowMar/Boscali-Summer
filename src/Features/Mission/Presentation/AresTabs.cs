@@ -306,10 +306,10 @@ internal sealed partial class AresTabs : IMiscTab
 
         flow.Section(AvIcon.Flame, MfdStrings.Ares.MapPowers, MfdStrings.Extras.AtAClick);
         AvButtons ground = flow.Buttons(
-            Button(MfdStrings.Ares.IgniteFire, Pick("FIRE", host.ArmFire), AvIcon.Flame),
+            Button(MfdStrings.Ares.IgniteFire, Pick("Fire", host.ArmFire), AvIcon.Flame),
             Button(MfdStrings.Ares.LevelRadius, Pick("LEVEL", host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
         ground.MinHeight = 36f;
-        PickButton(console, flow, page, ground.Controls[0], "FIRE", AvButtonStyle.Default);
+        PickButton(console, flow, page, ground.Controls[0], "Fire", AvButtonStyle.Default);
         PickButton(console, flow, page, ground.Controls[1], "LEVEL", AvButtonStyle.Danger);
 
         AvSection opsHead = flow.Section(AvIcon.CallDown, MfdStrings.Extras.Ops);
@@ -388,8 +388,8 @@ internal sealed partial class AresTabs : IMiscTab
         AvButtonGrid quick = flow.Add(new AvButtonGrid(flow.Content, 2, 34f, AvGridTokens.Gap));
         quick.Add(Button(MfdStrings.Ares.RepairAndRearm, () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary));
         quick.Add(Button(MfdStrings.Ares.AddCredit1000, () => host.AddCredit(), AvIcon.Coins));
-        AvControl teleport = quick.Add(Button(MfdStrings.Ares.TeleportMe, Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight));
-        PickButton(console, flow, page, teleport, "TELEPORT ME", AvButtonStyle.Default);
+        AvControl teleport = quick.Add(Button(MfdStrings.Ares.TeleportMe, Pick("Teleport me", host.ArmTeleportMe), AvIcon.ArrowUpRight));
+        PickButton(console, flow, page, teleport, "Teleport me", AvButtonStyle.Default);
         quick.Add(Button(MfdStrings.Ares.BecomeGigachad, () => host.PlayAsGigachad(), AvIcon.Plane));
 
         BuildHuntingWing(page, flow);
@@ -435,10 +435,10 @@ internal sealed partial class AresTabs : IMiscTab
         AvSegmented burst = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74BurstNames, () => host.Sa74BurstIndex, AsHost<int>(v => host.Sa74BurstIndex = v)));
         AvSegmented yield = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74YieldNames, () => host.Sa74YieldIndex, AsHost<int>(v => host.Sa74YieldIndex = v)));
         AvButtons actions = flow.Buttons(
-            Button(MfdStrings.Extras.LaunchIcbm, Pick("SA74 LAUNCH", host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.LaunchIcbm, Pick("SA74 launch", host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
             Button(MfdStrings.Extras.Abort, () => host.AbortSa74(), AvIcon.X, AvButtonStyle.Danger),
             Button(MfdStrings.Extras.ClearFallout, () => host.ClearSa74(), AvIcon.Trash, AvButtonStyle.Quiet));
-        PickButton(console, flow, page, actions.Controls[0], "SA74 LAUNCH", AvButtonStyle.Primary);
+        PickButton(console, flow, page, actions.Controls[0], "SA74 launch", AvButtonStyle.Primary);
         AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 14f });
 
         void Refresh()

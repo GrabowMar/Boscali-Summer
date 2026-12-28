@@ -243,7 +243,7 @@ internal sealed class MissionTaskPlot : AvPart
     {
         if (!fresh) return MfdStrings.Mission.HostReportStalePositionWithheld;
         if (!plotted) return entry != null && entry.IsOffered ? MfdStrings.Mission.OfferNoPermittedFix : MfdStrings.Mission.NoPermittedTaskFix;
-        string quality = lastKnown ? "LAST KNOWN" : entry.Tasking?.Contact == ObjectiveContact.Fixed ? "FIXED POSITION" : "KNOWN POSITION";
+        string quality = lastKnown ? "Last known" : entry.Tasking?.Contact == ObjectiveContact.Fixed ? "Fixed position" : "Known position";
         float age = entry.Tasking?.ContactAgeSeconds ?? float.NaN;
         if (float.IsFinite(age) && age >= 0f && entry.Tasking?.Contact != ObjectiveContact.Fixed)
             quality += " / AT REPORT " + Math.Ceiling(age).ToString("0") + "s";

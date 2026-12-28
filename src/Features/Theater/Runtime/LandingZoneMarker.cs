@@ -54,7 +54,7 @@ internal sealed class LandingZoneMarker
         brackets.enabled = !pinned;
         pointer.gameObject.SetActive(pinned);
         pointer.rectTransform.localRotation = Quaternion.Euler(0f, 0f, bearing);
-        if (label.text != caption) label.text = caption;
+        AvText.Set(label, caption);
     }
 
     internal void SetVisible(bool visible)

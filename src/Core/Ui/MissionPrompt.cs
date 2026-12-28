@@ -125,7 +125,7 @@ namespace BoscaliSummer.Core.Ui
             initialOff.Clear();
             initialOff.UnionWith(off);
 
-            string title = string.IsNullOrEmpty(name) ? "UNTITLED" : name.ToUpperInvariant();
+            string title = string.IsNullOrEmpty(name) ? "Untitled" : name.ToUpperInvariant();
             window = AvWindow.Build(transform, "mission-dashboard", MfdStrings.Mission.BoscaliSummerMissionControl, Width, Height, 30010);
 
             window.SetSurface(new Color(.05f, .075f, .1f, .94f), new Color(.56f, .69f, .78f, .28f));

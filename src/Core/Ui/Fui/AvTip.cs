@@ -200,7 +200,7 @@ internal sealed class AvTipSurface : MonoBehaviour
         Vector3 left = root.InverseTransformPoint(target.TransformPoint(r.xMin, r.center.y, 0f));
         var anchor = new Rect(left.x, left.y, right.x - left.x, r.height);
         if (panel.gameObject.activeSelf && anchor == previousAnchor && root.rect == previousCanvas &&
-            copy.text == Owner.Message && style == AvStyleHost.FuiGeneration) return;
+            copy.text == AvStyleHost.Wording(Owner.Message) && style == AvStyleHost.FuiGeneration) return;
         previousAnchor = anchor;
         previousCanvas = root.rect;
         style = AvStyleHost.FuiGeneration;

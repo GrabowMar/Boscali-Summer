@@ -120,6 +120,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 | Target presets | Save up to 12 filter profiles in **Targets → Filter**. Assign favorites to <kbd>F6</kbd>, <kbd>F9</kbd>, and <kbd>F10</kbd>. |
 | Weather | As host, press <kbd>Ctrl</kbd> + <kbd>O</kbd> and try **Supercell day**. |
 | Reduced flashes | **Settings → This Pilot → Visuals → Reduced Flashes** |
+| Language | **Settings → This Pilot → Panels → Language**: English, Deutsch, Français, Polski, Português (Brasil), Русский, 简体中文. Restart the game after changing it. |
 | Solo battle saves | **Settings → This Pilot → Saves** |
 
 **Radio** — Choose a station under **Broadcast** and adjust chatter under **Military**. For your own soundtrack, select **Music → Open folder**, add MP3, OGG, or WAV files, then **Rescan**.
@@ -132,6 +133,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 
 ## Help
 
+- **Your language is missing, or a word is wrong?** Press **Save a template to translate** below the language list, translate `BepInEx/config/BoscaliSummer/lang/template.json` and save it there under its language code, for example `es.json`. A file named like a shipped language (`de.json`) only needs the lines you want to change.
 - **Missing missions?** Check the DLL path and look for `Boscali Summer` in `BepInEx/LogOutput.log`.
 - **Missing a feature?** Check the mission rules. To reset saved choices, close the game and set `AskAtStart = true` and `RememberedMissions = {}` under `[Mission]` in `BepInEx/config/com.marci.boscalisummer.cfg`.
 - **Found a bug?** [Report it](https://github.com/GrabowMar/Boscali-Summer/issues) with your versions, mission, other mods, and steps to reproduce it. Copy `LogOutput.log` before restarting and remove personal information.

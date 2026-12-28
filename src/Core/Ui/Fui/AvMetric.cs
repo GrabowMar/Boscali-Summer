@@ -70,8 +70,8 @@ public sealed class AvMetric : AvPart
     public void Set(string v, string u, float fill01, AvState st = AvState.Ready)
     {
         bool text = false;
-        if (v != shownValue) { shownValue = v; value.text = v ?? ""; text = true; }
-        if (u != shownUnit) { shownUnit = u; unit.text = u ?? ""; text = true; }
+        if (v != shownValue) { shownValue = v; AvText.Set(value, v); text = true; }
+        if (u != shownUnit) { shownUnit = u; AvText.Set(unit, u); text = true; }
         bool wantGauge = !float.IsNaN(fill01) && fill01 >= 0f;
         if (wantGauge != showGauge)
         {

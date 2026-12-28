@@ -54,7 +54,7 @@ public sealed class AvRow : AvPart
 
     public void Set(string n, string s, string v, AvState st = AvState.Info)
     {
-        string nextN = n ?? "", nextS = s ?? "", nextV = v ?? "";
+        string nextN = AvStyleHost.Wording(n ?? ""), nextS = AvStyleHost.Wording(s ?? ""), nextV = AvStyleHost.Wording(v ?? "");
         bool wasSingleLine = string.IsNullOrEmpty(sub.text);
         bool isSingleLine = nextS.Length == 0;
         bool nameChanged = name.text != nextN;

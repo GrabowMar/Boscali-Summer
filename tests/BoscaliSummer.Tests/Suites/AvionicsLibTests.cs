@@ -167,7 +167,7 @@ internal static class AvionicsLibTests
                 TestRunner.Assert(MapPicker.TryArm(ownerA, MapPicker.GestureRight, null), "valid arm succeeds");
                 TestRunner.Assert(MapPicker.IsBusy && MapPicker.IsOwner(ownerA), "ownerA active");
                 TestRunner.AssertEqual(MapPicker.GestureRight, MapPicker.Gesture, "gesture recorded");
-                TestRunner.AssertEqual("ARMED · CLICK MAP", MapPicker.Prompt, "default prompt applied");
+                TestRunner.AssertEqual("Armed · click map", MapPicker.Prompt, "default prompt applied");
 
                 TestRunner.Assert(!MapPicker.TryArm(ownerB, MapPicker.GestureLeft, "STEAL"), "second owner blocked while armed");
                 MapPicker.Disarm(ownerB);

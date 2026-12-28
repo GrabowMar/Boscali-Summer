@@ -486,8 +486,8 @@ internal sealed partial class SatelliteInk
                         Add(source, p - perp, 1.0f, Fade(cInk, 120));
                     }
                 }
-                string tag = s.Stage == 1 ? "ROLLING · " : s.ActiveAction == WarOpsActionId.JamRadar ? "JAM · "
-                    : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD DOWN · " : "BLACKOUT · ";
+                string tag = s.Stage == 1 ? "ROLLING · " : s.ActiveAction == WarOpsActionId.JamRadar ? "Jam · "
+                    : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD down · " : "Blackout · ";
                 AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, cInk);
             }
             else if (s.Family == WarOpsFamily.Fires)
@@ -509,7 +509,7 @@ internal sealed partial class SatelliteInk
                 else
                 {
                     if (projected) Strike(source, p, age, s.EffectAt - s.ActiveFrom, s.ActiveAction == WarOpsActionId.Barrage ? (s.Mode == 1 ? 4 : 8) : 1, ink);
-                    string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
+                    string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "Precision · " : "Barrage · ";
                     AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, ink);
                 }
             }
@@ -546,9 +546,9 @@ internal sealed partial class SatelliteInk
                 Brackets(p, 11f, SatelliteOverlay.Gold);
                 Add(p - Vector2.right * 4f * pixel, p + Vector2.right * 4f * pixel, 1.3f, ink);
                 Add(p - Vector2.up * 4f * pixel, p + Vector2.up * 4f * pixel, 1.3f, ink);
-                string tag = s.Stage == 1 ? "SOF INBOUND · "
-                    : s.ActiveAction == WarOpsActionId.Lase ? "LASE · "
-                    : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ";
+                string tag = s.Stage == 1 ? "SOF inbound · "
+                    : s.ActiveAction == WarOpsActionId.Lase ? "Lase · "
+                    : s.ActiveAction == WarOpsActionId.Sabotage ? "Sabotage · " : "Watch · ";
                 AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, ink);
             }
             Node(p, 5f, SatelliteOverlay.Gold);
@@ -636,7 +636,7 @@ internal sealed partial class SatelliteInk
             bool hasSat = satReader != null && satReader(side, clock, out sat) && sat.Alive;
             if (p.ActionId == byte.MaxValue)
             {
-                if (!hasSat) { blocked = true; note = "NO SATELLITE"; }
+                if (!hasSat) { blocked = true; note = "No satellite"; }
                 else if (sat.Burning) { blocked = true; note = "BURNING · " + OpsClock(sat.BurnRemainingS); }
                 else if (sat.BurnCooldownRemainingS > 0f && !SupportFrontState.OpsWithoutFob) { blocked = true; note = "THRUSTERS CD · " + OpsClock(sat.BurnCooldownRemainingS); }
                 else
@@ -665,7 +665,7 @@ internal sealed partial class SatelliteInk
             else if (!hasSat)
             {
                 blocked = true;
-                note = "SATELLITE OFFLINE";
+                note = "Satellite offline";
             }
             else if (sat.Burning)
             {
@@ -679,17 +679,17 @@ internal sealed partial class SatelliteInk
                 if (!inFoot)
                 {
                     blocked = true;
-                    note = "OUTSIDE 30 KM FOOTPRINT · MOVE SAT";
+                    note = "Outside 30 km footprint · move sat";
                 }
                 else if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod &&
                     IsInFriendlySafeZone(side, cursorPos.x, cursorPos.z))
                 {
                     blocked = true;
-                    note = "FRIENDLY SAFE ZONE (1.5 KM)";
+                    note = "Friendly safe zone (1.5 km)";
                 }
                 else
                 {
-                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "IMPACT READY" : "IN FOOTPRINT · INSTANT";
+                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "Impact ready" : "In footprint · instant";
                 }
             }
         }

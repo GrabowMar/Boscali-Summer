@@ -21,7 +21,7 @@ internal sealed class FireAndDestructionSettings
             "Allow impacts on forests and buildings to ignite fires. " +
             "On a server, only the host's value applies.",
             MfdStrings.Settings.FireIgnition,
-            "Impacts on forests and buildings can start fires that then spread on their own.",
+            MfdStrings.Options.FireAndDestructionEnabledTip,
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
 
         FireIntensity = fires.HostNumber(2, "Intensity", 0.85f, 0.5f, 1.5f, 0.05f,
@@ -29,7 +29,7 @@ internal sealed class FireAndDestructionSettings
             "bounded at any value, so a high setting does not slow down a long mission. " +
             "On a server, only the host's value applies.",
             MfdStrings.Settings.FireIntensity,
-            "Ignition chance, spread and visual intensity. Performance budgets stay bounded at any value.",
+            MfdStrings.Options.FireAndDestructionIntensityTip,
             v => Mathf.RoundToInt(v * 100f) + "%",
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
 
@@ -38,7 +38,7 @@ internal sealed class FireAndDestructionSettings
             "after the current fires expire; existing fires are not removed. Host-owned " +
             "and shared with clients during the session.",
             MfdStrings.Settings.MaxFireSites,
-            "Load limit for new fire sites; current fires expire normally. Lower values reduce fire simulation and effects.",
+            MfdStrings.Options.FireAndDestructionActiveFireLimitTip,
             null,
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
 
@@ -46,7 +46,7 @@ internal sealed class FireAndDestructionSettings
             "Demolish a civilian building after its fire burns out, unless it has a faction " +
             "owner. On a server, only the host's value applies.",
             MfdStrings.Settings.BurnDownShells,
-            "Demolish a civilian building after its fire burns out, unless a faction owns it.",
+            MfdStrings.Options.FireAndDestructionDemolishUnoccupiedBuildingsTip,
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
     }
 

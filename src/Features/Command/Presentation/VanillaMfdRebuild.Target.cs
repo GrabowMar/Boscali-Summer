@@ -365,14 +365,14 @@ internal static partial class VanillaMfdRebuild
         private static string ClassTag(Unit unit)
         {
             if (unit == null || unit.definition == null) return MfdStrings.Targets.Unit;
-            return DefinitionClassWord(unit.definition, plural: false, fallback: "UNIT") switch
+            return unit.definition switch
             {
-                "AIRCRAFT" => MfdStrings.Targets.AirClass,
-                "GROUND" => MfdStrings.Targets.GroundClass,
-                "BUILDING" => MfdStrings.Targets.BuildingClass,
-                "SHIP" => MfdStrings.Targets.ShipClass,
-                "MISSILE" => MfdStrings.Targets.MissileClass,
-                var s => s,
+                AircraftDefinition => MfdStrings.Targets.AirClass,
+                MissileDefinition => MfdStrings.Targets.MissileClass,
+                VehicleDefinition => MfdStrings.Targets.GroundClass,
+                BuildingDefinition => MfdStrings.Targets.BuildingClass,
+                ShipDefinition => MfdStrings.Targets.ShipClass,
+                _ => MfdStrings.Targets.Unit,
             };
         }
 
@@ -607,7 +607,7 @@ internal static partial class VanillaMfdRebuild
 
             public void Show(string labelText)
             {
-                label.text = labelText ?? "";
+                AvText.Set(label, labelText);
                 visible = true;
                 AvLay.Show(Rect, true);
                 page.RequestRelayout();
@@ -1409,7 +1409,7 @@ internal static partial class VanillaMfdRebuild
                     row.ClassIcon.color = picked;
                     row.Name.text = TargetUnitLabel(u);
                     row.Name.color = picked;
-                    row.Tag.text = ClassTag(u);
+                    AvText.Set(row.Tag, ClassTag(u));
                     row.Tag.color = sub;
                     if (canRange && map.HQ.TryGetKnownPosition(u, out GlobalPosition at))
                     {
@@ -1470,7 +1470,7 @@ internal static partial class VanillaMfdRebuild
                     row.ClassIcon.color = isPicked ? picked : kindCol;
                     row.Name.text = c.Name;
                     row.Name.color = isPicked ? picked : ink;
-                    row.Tag.text = c.ClassKey;
+                    AvText.Set(row.Tag, c.ClassKey);
                     row.Tag.color = sub;
                     row.Range.text = MfdStrings.Targets.Km(AvNum.Fixed(c.DistanceKm, 1));
                     row.Range.color = ink;

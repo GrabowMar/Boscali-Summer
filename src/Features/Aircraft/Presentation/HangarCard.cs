@@ -177,6 +177,7 @@ internal abstract class HangarCard : AvPart
     {
         if (label == null) return;
         if (string.IsNullOrEmpty(raw) || maxWidth <= 6f) { AvText.Set(label, ""); return; }
+        raw = AvStyleHost.Wording(raw);
         float limit = maxWidth - 2f;
         if (label.GetPreferredValues(raw, 100000f, 0f).x <= limit)
         {

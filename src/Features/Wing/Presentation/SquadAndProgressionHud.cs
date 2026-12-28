@@ -635,7 +635,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(rightAligned ? 1f : 0f, 0.5f);
         rect.sizeDelta = new Vector2(size * 12f, size * 1.5f);
-        label.text = text; label.richText = false; label.characterSpacing = HudType.Tracking(step);
+        label.text = AvStyleHost.Wording(text); label.richText = false; label.characterSpacing = HudType.Tracking(step);
         if (HudType.Bold(step, bold)) label.fontStyle |= FontStyles.Bold;
         Tint(label, tone);
         return label;

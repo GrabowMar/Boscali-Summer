@@ -508,7 +508,7 @@ internal static class ReliefMapHud
         {
             at = AvNumFormat.Append(telBuf, at, "  ·  ");
             if (legKind == 1) at = AvNumFormat.Append(telBuf, at, "MARK ");
-            else if (legKind == 3) at = AvNumFormat.Append(telBuf, at, "SEL ");
+            else if (legKind == 3) at = AvNumFormat.Append(telBuf, at, "Sel ");
             if (brg < 100 && at < telBuf.Length) telBuf[at++] = '0';
             if (brg < 10 && at < telBuf.Length) telBuf[at++] = '0';
             at = AvNumFormat.Write(telBuf, at, brg, 0);

@@ -201,7 +201,7 @@ internal sealed class WmcNameField : AvPart
     public static bool Typing => focusedField != null || Time.frameCount <= MapTool.TypingUntilFrame;
 
     public WmcNameField(RectTransform parent, string keyText, int limit, Action<string, string> onCommit, string tip,
-        string placeholder = "NAME", bool multiline = false, float height = AvGridTokens.Row, float keyWidth = 56f,
+        string placeholder = "Name", bool multiline = false, float height = AvGridTokens.Row, float keyWidth = 56f,
         AvControl.Spec? button = null)
     {
         commit = onCommit; this.height = height; this.keyWidth = keyWidth;

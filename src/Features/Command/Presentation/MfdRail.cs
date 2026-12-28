@@ -567,7 +567,7 @@ internal static class MfdRail
         localText.alignment = laidNamesOnly ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
         if (laidNamesOnly)
         {
-            MfdChromeLay.Place(clockText.rectTransform, new Rect(16f, -7f, w - 22f, 20f));
+            MfdChromeLay.Place(clockText.rectTransform, new Rect(16f, -6f, w - 22f, 18f));
             MfdChromeLay.Place(localText.rectTransform, new Rect(8f, -25f, w - 14f, 16f));
             MfdChromeLay.Place(netHostText.rectTransform, new Rect(8f, -41f, w - 14f, 16f));
             return;
@@ -582,18 +582,19 @@ internal static class MfdRail
 
     private static void StepKeyMotion()
     {
-        if (DynamicMap.mapMaximized && focusScope != null && !AvFocusNav.HasModalScope)
+        // Also with a dropdown open: its scope lies on top and takes the presses.
+        if (DynamicMap.mapMaximized && focusScope != null)
         {
             RectTransform activeRoot = !MfdColumnFold.Folded && MfdPanelDock.ActiveConsole() is AvConsole c ? c.Root : rail;
             if (activeRoot != null && focusScope.Root != activeRoot)
             {
                 focusScope.Root = activeRoot;
-                focusScope.CachedRevision = -1;
+                focusScope.LastRect = default;
             }
             focusTicked = true;
             AvFocusNav.Tick(focusScope);
         }
-        else if (focusTicked && !AvFocusNav.HasModalScope)
+        else if (focusTicked)
         {
             focusTicked = false;
             AvFocusNav.PopScope(focusScope);
