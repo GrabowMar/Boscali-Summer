@@ -11,6 +11,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Builds a custom map's planned airbases: solid paving, runway, taxiways and exits, service points, landing pads, runway
+/// lights, hangars and tower, on a copied game airbase.
+/// </summary>
 internal static class MapAirfields
 {
     private const float PavingHeight = .30f; // the bake's PaveUp and mapgen.civil.PAVE_UP
@@ -173,7 +177,7 @@ internal static class MapAirfields
 
     private static PhysicsMaterial tarmac;
 
-    private static PhysicsMaterial Tarmac(PhysicsMaterial ground)
+    internal static PhysicsMaterial Tarmac(PhysicsMaterial ground)
     {
         if (tarmac != null) return tarmac;
         if (ground == null) return null;

@@ -23,6 +23,10 @@ internal static class NightVisionLink
     public static void CycleGain() => GainStep = (GainStep + 1) & 3;
 }
 
+/// <summary>
+/// Says whether the mod may draw HUD overlays now: not with the big map open, the game paused, cinematic mode on, the HUD
+/// hidden or the overlays left to UIPlus.
+/// </summary>
 internal static class CockpitOverlayGate
 {
     public static bool Open() => !ForeignMods.HudOverlaysYielded && NotSuppressed() && HudUp();

@@ -25,28 +25,23 @@ internal static class SpookMenuPage
     {
         new Theme
         {
-            Boss = SpookBoss.Kaiju, FileLabel = MfdStrings.Extras.KaijuFile, Name = "KAIJU", Icon = AvIcon.Activity, Out = "ACTIVE", Idle = "DORMANT",
+            Boss = SpookBoss.Kaiju, FileLabel = MfdStrings.Extras.KaijuFile, Name = "Kaiju", Icon = AvIcon.Activity, Out = "Active", Idle = "Dormant",
             AccentState = AvState.Caution, MultiplayerOk = true
         },
         new Theme
         {
-            Boss = SpookBoss.FallenAce, FileLabel = MfdStrings.Extras.FallenAceFile, Name = "FALLEN ACE", Icon = AvIcon.Plane, Out = "AIRBORNE", Idle = "MISSING",
+            Boss = SpookBoss.FallenAce, FileLabel = MfdStrings.Extras.FallenAceFile, Name = "Fallen ace", Icon = AvIcon.Plane, Out = "Airborne", Idle = "Missing",
             AccentState = AvState.Info, MultiplayerOk = false
         },
         new Theme
         {
-            Boss = SpookBoss.HellsArmy, FileLabel = MfdStrings.Extras.HellsArmyFile, Name = SpookMenu.HellTitle, Icon = AvIcon.Flame, Out = "GATE OPEN", Idle = "SEALED",
+            Boss = SpookBoss.HellsArmy, FileLabel = MfdStrings.Extras.HellsArmyFile, Name = SpookMenu.HellTitle, Icon = AvIcon.Flame, Out = "Gate open", Idle = "Sealed",
             AccentState = AvState.Danger, MultiplayerOk = false
         },
         new Theme
         {
-            Boss = SpookBoss.Gigafly, FileLabel = MfdStrings.Extras.GigaflyFile, Name = "GIGAFLY", Icon = AvIcon.Plane, Out = "BUZZING", Idle = "GROUNDED",
+            Boss = SpookBoss.Gigafly, FileLabel = MfdStrings.Extras.GigaflyFile, Name = "Gigafly", Icon = AvIcon.Plane, Out = "Buzzing", Idle = "Grounded",
             AccentState = AvState.Ready, MultiplayerOk = false
-        },
-        new Theme
-        {
-            Boss = SpookBoss.Christmas, FileLabel = MfdStrings.Extras.SantaFile, Name = ChristmasRules.Title, Icon = AvIcon.Star, Out = "ON THE LOOSE", Idle = "ASLEEP",
-            AccentState = AvState.Danger, MultiplayerOk = false
         }
     };
 
@@ -71,8 +66,9 @@ internal static class SpookMenuPage
                 () =>
                 {
                     SpookAudio.Play(SpookAudio.Stamp);
-                    string reply = SpookBosses.Spawn(theme.Boss);
-                    console.Say(reply, 6f);
+                    string reply = theme.Boss == SpookBoss.Kaiju && SpookBosses.Active == SpookBoss.Kaiju
+                        ? KaijuDrive.TakeControl() : SpookBosses.Spawn(theme.Boss);
+                    if (reply != null) console.Say(reply, 6f);
                     refreshNow?.Invoke();
                 },
                 () =>
@@ -190,7 +186,6 @@ internal static class SpookMenuPage
         bool ok = boss == SpookBoss.Kaiju ? KaijuDirector.TryReadHud(out string title, out string detail, out _, out _)
             : boss == SpookBoss.HellsArmy ? HellGate.TryReadHud(out title, out detail, out _, out _)
             : boss == SpookBoss.FallenAce ? FallenAce.TryReadHud(out title, out detail, out _, out _)
-            : boss == SpookBoss.Christmas ? ChristmasBoss.TryReadHud(out title, out detail, out _, out _)
             : GigaflyBoss.TryReadHud(out title, out detail, out _, out _);
         if (!ok) return null;
         return !string.IsNullOrEmpty(detail) ? detail : title;
@@ -198,8 +193,7 @@ internal static class SpookMenuPage
 
     private static Texture2D Dossier(SpookBoss boss)
     {
-        string file = boss == SpookBoss.Kaiju ? "kaiju" : boss == SpookBoss.FallenAce ? "ace" : boss == SpookBoss.Gigafly ? "gigafly"
-            : boss == SpookBoss.Christmas ? "santa" : "hell";
+        string file = boss == SpookBoss.Kaiju ? "kaiju" : boss == SpookBoss.FallenAce ? "ace" : boss == SpookBoss.Gigafly ? "gigafly" : "hell";
         Texture2D texture = AssetStore.Texture("BoscaliSummer.Spooktober.Dossiers." + file + ".png",
             mipChain: true, linear: false, maxBytes: 16 << 20);
         if (texture != null) texture.filterMode = FilterMode.Trilinear;
@@ -239,7 +233,7 @@ internal static class SpookMenuPage
 
             ResetButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.ResetRecord, onReset, AvButtonStyle.Quiet));
             ResetButton.SingleLine();
-            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all five encounters.");
+            AvTip.Set(ResetButton.Rect, MfdStrings.Overlays.ResetDefeatRecordTip);
             Restyle();
         }
 
@@ -539,18 +533,21 @@ internal static class SpookMenuPage
             shownTelemetry = liveTelemetry;
 
             AvBind.Text(status, out_ && !sealedInHell ? statusOut : !available ? statusOffline : statusIdle);
-            AvBind.Text(record, beaten ? "CONTAINED · DEFEAT ON FILE" : "UNCONTAINED · NO DEFEAT");
+            AvBind.Text(record, beaten ? "Contained · defeat on file" : "Uncontained · no defeat");
 
             bool hasTelemetry = out_ && !string.IsNullOrEmpty(liveTelemetry);
             telemetry.enabled = hasTelemetry;
             if (AvText.Set(telemetry, hasTelemetry ? liveTelemetry : "")) Changed();
             ApplyStateColors();
 
-            bool canSummon = blocked == null;
-            AvTip.Set(spawn.Rect, !canSummon ? blocked
+            bool steer = out_ && theme.Boss == SpookBoss.Kaiju && !sealedInHell;   // joined players may drive it too
+            bool canSummon = steer || blocked == null;
+            AvTip.Set(spawn.Rect, steer ? "Drive the kaiju yourself. Your aircraft holds an orbit meanwhile."
+                : !canSummon ? blocked
                 : active.HasValue ? "Replace the active encounter with " + theme.Name + "."
                 : "Start the " + theme.Name + " encounter.");
-            spawn.Label = sealedInHell ? "SEALED"
+            spawn.Label = steer ? "Take control"
+                : sealedInHell ? "Sealed"
                 : !host ? MfdStrings.Extras.HostOnlyLabel
                 : !available ? MfdStrings.Extras.ModuleOffline
                 : soloBlocked ? MfdStrings.Extras.SoloOnlyLabel

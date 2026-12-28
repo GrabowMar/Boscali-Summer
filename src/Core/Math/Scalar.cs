@@ -1,5 +1,6 @@
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>Float maths without Unity: clamp, lerp, smoothstep, flat distance, angle wrapping to 180 or 360 degrees, and eight-point compass names.</summary>
 internal static class Scalar
 {
     public const float G = 9.81f;

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Screen element that draws the lines and shapes of a quad buffer as one mesh, for HUD symbols, scopes and diagrams, and
+/// uploads it again only when they changed.
+/// </summary>
 public sealed class AvVector : MaskableGraphic
 {
     public AvQuadBuffer Buffer { get; private set; }

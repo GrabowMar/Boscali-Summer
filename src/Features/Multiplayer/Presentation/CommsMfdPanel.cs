@@ -6,9 +6,13 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// The Comms cockpit screen for pings, drawings and quick calls: this part sets up its Board and Net tabs, the link status
+/// chip and the footer prompt.
+/// </summary>
 internal sealed partial class CommsMfdPanel : MfdPage
 {
-    private new const string Title = MfdStrings.Comms.Title;
+    private new static string Title => MfdStrings.Comms.Title;
     private const int TabBoard = 0, TabNet = 1;
     private const float NoticeSeconds = 6f;
 

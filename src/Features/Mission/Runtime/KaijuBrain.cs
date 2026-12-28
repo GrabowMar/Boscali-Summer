@@ -2,66 +2,109 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
-using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The kaiju on the host: follows the order of the player who drives it, or its own when nobody does, moves the body, deals the
+/// damage and loses its zones.
+/// </summary>
 internal sealed class KaijuBrain
 {
-    private const float RiseDepth = 700f, RiseSpeed = 55f, GoalRadius = 800f, AssaultRadius = 1500f, SinkAfter = 90f, SinkSeconds = 40f;
+    private const float GoalRadius = 800f, AssaultRadius = 1500f, SinkAfter = 90f, Lease = 1.5f, Buffer = 0.6f, DigSpeed = 26f;
     private static readonly Collider[] Overlap = new Collider[256];
     private static readonly RaycastHit[] Hits = new RaycastHit[64];
-    private static readonly List<Aircraft> ScratchAircraft = new List<Aircraft>(32);
-    private static readonly List<int> ScratchSacs = new List<int>(8);
-    private static readonly List<uint> ScratchSpikeIds = new List<uint>(16);
-    private static readonly HashSet<IDamageable> ScratchSeen = new HashSet<IDamageable>();
-    private static readonly List<UnitPart> ScratchParts = new List<UnitPart>(16);
-
-    private static MissileDefinition spikeMissile;
-    private static bool spikeLooked;
+    private static readonly HashSet<IDamageable> Seen = new HashSet<IDamageable>();
+    private static readonly List<UnitPart> Parts = new List<UnitPart>(16);
+    private static readonly List<Aircraft> Planes = new List<Aircraft>(32);
+    private static readonly List<Missile> Missiles = new List<Missile>(32);
 
     public readonly KaijuBody Body;
+    public readonly KaijuBeast Beast = new KaijuBeast();
     public bool Finished { get; private set; }
+    /// <summary>Network id of the player who drives it, 0 for nobody.</summary>
+    public uint Driver { get; private set; }
 
-    private readonly KaijuRules rules;
     private readonly KaijuConfig settings;
-    private readonly FactionHQ hq;
+    private readonly FactionHQ home;
     private readonly byte gen;
-    private readonly Queue<(float time, Vector3 global)> trail = new Queue<(float, Vector3)>();
-    private readonly HashSet<Airbase> clearedAirbases = new HashSet<Airbase>();
+    private readonly HashSet<Airbase> flattened = new HashSet<Airbase>();
+    private FactionHQ hq;
+    private KaijuOrder order;
+    private KaijuMove wanted;
+    private float wantedUntil, orderAt, nextThink, nextReveal, nextTick;
     private Airbase goalAirbase;
-    private Vector3 goal;
-    private float ground, nextGround, nextThink, actionEnd, nextBeamTick, nextReveal, deathAt = -1f;
-    private bool fired, heartOpen, enraged, throatSeen = true;
-    private int lastBroken;
-    private Aircraft target;
-    private Unit groundTarget;
-    private Unit trackedUnit;
-    private Vector3 beamDir;
+    private Vector3 goal, leapFrom, leapTo, lance;
+    private Unit groundTarget, focus;
+    private float speed, accel, turning, leapHeight, leapTime = 2f;
+    private bool leaving;
 
     public KaijuBrain(byte gen, Vector3 at, float yaw, FactionHQ hq, KaijuConfig settings)
     {
         this.gen = gen;
-        this.hq = hq;
+        this.hq = home = hq;
         this.settings = settings;
-        rules = new KaijuRules(Time.time);
-        ground = Ground(at);
-        Body = KaijuBody.Create(gen, new GlobalPosition(at.x, ground - RiseDepth, at.z), yaw);
+        at.y = Ground(at);
+        Body = KaijuBody.Create(gen, new GlobalPosition(at), yaw);
         if (Body == null) return;
         Body.IsServerOwned = true;
-        Body.OnStomp = foot => Burn(foot, 180f, 200f, Dealer(Weakspot.Knee));
+        Body.Lift = -KaijuBody.Depth;
+        Body.OnStomp = (foot, down) => Burn(down, 22f, 200f);
+        Body.Fx.ShellLanded = (where, thrown) => Burn(where, thrown ? 70f : 50f, thrown ? 250f : 130f);
+        Beast.Force(KaijuMove.Rise);
+        order.Yaw = yaw;
         PickNextAirbase(at);
-        for (int i = 0; i < KaijuRig.Spots.Length; i++)
-            if (i != KaijuRig.HeartIndex) SpawnNode(i);
-        Announce("WARNING: KAIJU EMERGING. HIT THE GLOWING WEAK SPOTS.");
+        for (int i = 0; i < KaijuBeast.Zones; i++) SpawnNode(i);
+        Announce("WARNING: KAIJU EMERGING. BREAK ITS PLATES, THEN HIT THE CORE.");
         RadioCall("wake");
     }
 
-    internal static void ReleaseCaches()
+    private Vector3 Pos => Body.Position.AsVector3();
+    private Vector3 Forward => Quaternion.Euler(0f, Body.Yaw, 0f) * Vector3.forward;
+    private float Power => KaijuBeast.Power(Beast.Heat);
+    private static Vector3 Local(Vector3 global) => new GlobalPosition(global).ToLocalPosition();
+    private static Vector3 Global(Vector3 local) => local.ToGlobalPosition().AsVector3();
+
+    /// <returns>Why this player cannot drive it, or null when they now do.</returns>
+    public string Drive(uint player, FactionHQ side, KaijuOrder given)
     {
-        spikeLooked = false;
-        spikeMissile = null;
+        if (Beast.Move == KaijuMove.Death || leaving) return "It is dead or gone.";
+        if (player == 0 || side == null) return "Join a side first.";
+        if (Driver != 0 && Driver != player) return "Another player already drives it.";
+        if (Driver == 0)
+        {
+            Driver = player;
+            wanted = KaijuMove.None;
+            SetSide(side);
+        }
+        orderAt = Time.time;
+        order = given;
+        if (given.Move != KaijuMove.None)
+        {
+            wanted = given.Move;
+            wantedUntil = Time.time + Buffer;
+        }
+        return null;
+    }
+
+    public void Release(uint player)
+    {
+        if (Driver == 0 || Driver != player) return;
+        Driver = 0;
+        wanted = KaijuMove.None;
+        order.Hold = order.Gallop = false;
+        SetSide(home);
+        PickNextAirbase(Pos);
+    }
+
+    private void SetSide(FactionHQ side)
+    {
+        if (side == null || side == hq) return;
+        hq = side;
+        foreach (Building node in Body.Nodes)
+            if (node != null && !node.disabled) node.NetworkHQ = side;
+        nextReveal = 0f;
     }
 
     public void Tick(float dt)
@@ -72,433 +115,536 @@ internal sealed class KaijuBrain
             return;
         }
         float now = Time.time;
-        if (deathAt >= 0f)
+        if (Beast.Move == KaijuMove.Death)
         {
-            Sink(now, dt);
+            Beast.Tick(dt, false, false);
+            if (Beast.StageTime > SinkAfter) Body.Lift -= 6f * dt;
+            if (Body.Lift < -KaijuBody.Depth) Finished = true;
+            Show();
             return;
         }
-        KaijuDamage d = Damage();
-        if (!enraged && d.Raging)
+        if (Driver != 0 && now - orderAt > Lease) Release(Driver);
+        CheckZones();
+        if (Beast.Is(KaijuZone.Core))
         {
-            enraged = true;
-            Body.SetEnraged(true);
-            Announce("KAIJU ENRAGED!");
-            RadioCall("rage");
-            if (Body.Action == KaijuAction.Walk || Body.Action == KaijuAction.Idle)
-                Start(KaijuAction.Roar, now, d);
-        }
-        if (!heartOpen && d.HeartExposed)
-        {
-            heartOpen = true;
-            SpawnNode(KaijuRig.HeartIndex);
-            Announce("KAIJU HEART EXPOSED (12/12). HIT THE CHEST.");
-            RadioCall("heart");
-        }
-        if (heartOpen && Body.Dead(KaijuRig.HeartIndex))
-        {
-            Die(now, d);
+            Die();
             return;
         }
-        if (d.Broken > lastBroken)
-        {
-            if (throatSeen && !d.Throat)
-            {
-                Announce("KAIJU THROAT DESTROYED (" + System.Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + "). THE BEAM IS DOWN.");
-                RadioCall("throat");
-            }
-            else if (!d.HeartExposed)
-            {
-                Announce("KAIJU WEAKSPOT DESTROYED (" + System.Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + ").");
-            }
-            if (Body.Action == KaijuAction.Walk || Body.Action == KaijuAction.Idle) Start(KaijuAction.Flinch, now, d);
-        }
-        lastBroken = d.Broken;
-        throatSeen = d.Throat;
-
         if (now >= nextReveal)
         {
             nextReveal = now + 4f;
             Reveal();
         }
-        target = Nearest(Body.Chest, out KaijuSense sense);
-        groundTarget = AtGoal() ? NearestHostileStructure(AssaultRadius) : null;
-        if (AtGoal() && groundTarget == null)
-        {
-            if (goalAirbase != null) clearedAirbases.Add(goalAirbase);
-            PickNextAirbase(Body.Position.AsVector3());
-            groundTarget = AtGoal() ? NearestHostileStructure(AssaultRadius) : null;
-        }
+        if (Driver == 0) Think(now);
 
-        Unit activeAim = target != null ? target : groundTarget;
-        Track(now, activeAim);
-        Body.HasAim = activeAim != null || Body.Action == KaijuAction.LaserFire;
-        if (activeAim != null && Body.Action != KaijuAction.LaserFire)
-            Body.Aim = activeAim.transform.position.ToGlobalPosition();
-
-        switch (Body.Action)
-        {
-            case KaijuAction.Rise:
-                if (Body.Position.AsVector3().y >= ground - 5f) Start(KaijuAction.Roar, now, d);
-                break;
-            case KaijuAction.Walk:
-            case KaijuAction.Idle:
-                if (now < nextThink) break;
-                nextThink = now + 0.3f;
-                KaijuSense chooseSense = sense;
-                if (target == null && groundTarget != null)
-                {
-                    Vector3 gPos = groundTarget.transform.position;
-                    Vector3 local = Body.transform.InverseTransformDirection(gPos - Body.Chest);
-                    chooseSense = new KaijuSense
-                    {
-                        Distance = Vector3.Distance(gPos, Body.Chest),
-                        Bearing = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg,
-                    };
-                }
-                KaijuAction next = rules.Choose(now, chooseSense, d);
-                if (next == KaijuAction.Walk && AtGoal() && groundTarget == null) next = KaijuAction.Idle;
-                if (next != Body.Action) Start(next, now, d);
-                break;
-            case KaijuAction.LaserFire:
-                Beam(now, dt, d, activeAim);
-                if (now >= actionEnd || !d.Throat) Start(KaijuAction.Walk, now, d);
-                break;
-            default:
-                if (Body.Action == KaijuAction.LaserCharge && !d.Throat)
-                {
-                    Start(KaijuAction.Walk, now, d);
-                    break;
-                }
-                float clip = (now - Body.ActionStart) * KaijuRig.Playback(Body.Action);
-                if (Body.Action == KaijuAction.Spike && !fired && clip >= KaijuRig.SpikeRelease)
-                {
-                    fired = true;
-                    LaunchSpikes(d);
-                }
-                if ((Body.Action == KaijuAction.SwipeL || Body.Action == KaijuAction.SwipeR) &&
-                    clip >= KaijuRig.SwipeHitStart && clip <= KaijuRig.SwipeHitEnd)
-                    Swipe(Body.Action == KaijuAction.SwipeL ? -1 : 1);
-                if (now >= actionEnd)
-                    Start(Body.Action == KaijuAction.LaserCharge && d.Throat ? KaijuAction.LaserFire : KaijuAction.Walk, now, d);
-                break;
-        }
-        Move(now, dt, d, sense);
+        if (wanted != KaijuMove.None) TryWanted(now);
+        KaijuMove was = Beast.Move;
+        KaijuStage stage = Beast.Stage;
+        bool wet = Local(Pos).y < Datum.LocalSeaY - 15f && Body.Lift < 10f;
+        if (Beast.Tick(dt, wet, order.Hold)) Turned(was, stage);
+        Act(now, dt);
+        Move(dt);
+        Show();
     }
 
-    public void Despawn()
+    private void Show()
     {
-        if (Body == null) return;
-        Body.SuppressPopVfx = true;
-        Body.ClearHeartHide();
-        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        if (spawner == null) return;
-        foreach (Building node in Body.Nodes)
-            if (node != null) spawner.ServerObjectManager.Destroy(node.gameObject);
+        Body.Move = Beast.Move;
+        Body.Stage = Beast.Stage;
+        Body.StageStart = Time.time - Beast.StageTime;
+        Body.Heat = Beast.Heat;
+        Body.Combo = Beast.Combo;
+        Body.Speed = speed;
+        Body.Waits = Waits();
+        if (Beast.Move == KaijuMove.Lance && Beast.Stage == KaijuStage.Active) return;
+        Body.HasAim = Beast.Move != KaijuMove.Death && (Driver != 0 || focus != null);
+        if (Body.HasAim) Body.Aim = new GlobalPosition(order.AimX, order.AimY, order.AimZ);
     }
 
-    public void Force(KaijuAction action) => Start(action, Time.time, Damage());
-
-    private void Start(KaijuAction action, float now, KaijuDamage d)
+    // One byte a move: quarter seconds until it is ready, 255 for one that is gone.
+    private ulong Waits()
     {
-        Body.Action = action;
-        Body.ActionStart = now;
-        float length = KaijuRig.Duration(action);
-        actionEnd = length > 0f ? now + length : float.MaxValue;
-        fired = false;
-        rules.Commit(action, now, d);
-        if (action == KaijuAction.LaserCharge)
+        ulong all = 0;
+        for (KaijuMove m = KaijuMove.Claw; m <= KaijuMove.Burrow; m++)
         {
-            RadioCall("laser");
-            Announce("KAIJU CHARGING ITS BEAM. BREAK LINE OF SIGHT!");
+            float wait = Beast.Wait(m);
+            all |= (ulong)(wait < 0f ? 255 : Mathf.Min(254, Mathf.CeilToInt(wait * 4f))) << (((int)m - 1) * 8);
         }
-        if (action == KaijuAction.LaserFire)
+        return all;
+    }
+
+    private void TryWanted(float now)
+    {
+        if (now > wantedUntil)
         {
-            beamDir = ClampBeamDir((Body.Aim.ToLocalPosition() - Body.Mouth).normalized);
-            nextBeamTick = now;
+            wanted = KaijuMove.None;
+            return;
+        }
+        if (Beast.Move == KaijuMove.Burrow && wanted == KaijuMove.Burrow)
+        {
+            if (Beast.Under && Beast.StageTime > 1f)
+            {
+                Beast.Cut();
+                Turned(KaijuMove.Burrow, KaijuStage.Active);
+                wanted = KaijuMove.None;
+            }
+            return;
+        }
+        if (Beast.Move != KaijuMove.None) return;
+        if (Body.Held > 0 && wanted == KaijuMove.Jaws)
+        {
+            Beast.Feed(Body.Held);
+            Body.Held = 0;
+            wanted = KaijuMove.None;
+            return;
+        }
+        if (Body.Held > 0 && wanted == KaijuMove.Claw)
+        {
+            Body.Held = 0;
+            wanted = KaijuMove.None;
+            Vector3 mouth = Global(Body.Mouth), to = mouth + Vector3.ClampMagnitude(AimGlobal - mouth, 1500f);
+            Body.Fx.Launch(to, Vector3.zero, 0, 0f);
+            KaijuNet.SendShells(gen, to, Vector3.zero, 0);
+            return;
+        }
+        if (Beast.TryStart(wanted))
+        {
+            wanted = KaijuMove.None;
+            if (Beast.Move == KaijuMove.Lance)
+            {
+                RadioCall("laser");
+                Announce("KAIJU CHARGING ITS LANCE. BREAK LINE OF SIGHT!");
+            }
+        }
+        else if (Beast.Wait(wanted) < 0f) wanted = KaijuMove.None;
+    }
+
+    private Vector3 AimGlobal => new Vector3(order.AimX, order.AimY, order.AimZ);
+
+    // A stage has just ended; Beast already stands in the next one.
+    private void Turned(KaijuMove was, KaijuStage ended)
+    {
+        if (Beast.Move == KaijuMove.Vent) return;
+        bool act = ended == KaijuStage.Windup, over = ended == KaijuStage.Active;
+        nextTick = 0f;
+        switch (was)
+        {
+            case KaijuMove.Claw when over:
+                bool slam = Beast.Combo == 2;
+                if (slam || Beast.Combo == 1) Burn(Body.Motion.StrikePoint(0), slam ? 60f : 45f, slam ? 350f : 250f);
+                if (slam || Beast.Combo == 0) Burn(Body.Motion.StrikePoint(1), slam ? 60f : 45f, slam ? 350f : 250f);
+                break;
+            case KaijuMove.Jaws when over: Bite(); break;
+            case KaijuMove.Lance when act: lance = Body.Motion.Clamped(Body.Mouth, Local(AimGlobal)); break;
+            case KaijuMove.Barrage when act: Barrage(); break;
+            case KaijuMove.Roar when act: Roar(); break;
+            case KaijuMove.Pounce when act: Leap(); break;
+            case KaijuMove.Pounce when over:
+                Body.Lift = 0f;
+                Burn(Local(Pos + Forward * 45f), 110f, 350f);
+                Burn(Local(Pos), 180f, 60f);
+                break;
+            case KaijuMove.Burrow when over: Burn(Local(Pos), 150f, 350f); break;
         }
     }
 
-    private Vector3 ClampBeamDir(Vector3 dir)
+    private void Act(float now, float dt)
     {
-        if (dir.sqrMagnitude < 1e-4f) return Body.transform.forward;
-        Vector3 localDir = Body.transform.InverseTransformDirection(dir.normalized);
-        float yawDeg = Mathf.Clamp(Mathf.Atan2(localDir.x, localDir.z) * Mathf.Rad2Deg, -70f, 70f);
-        float horiz = new Vector2(localDir.x, localDir.z).magnitude;
-        float pitchDeg = Mathf.Clamp(Mathf.Atan2(localDir.y, horiz) * Mathf.Rad2Deg, -45f, 60f);
-        float pRad = pitchDeg * Mathf.Deg2Rad, yRad = yawDeg * Mathf.Deg2Rad;
-        var clamped = new Vector3(Mathf.Sin(yRad) * Mathf.Cos(pRad), Mathf.Sin(pRad), Mathf.Cos(yRad) * Mathf.Cos(pRad));
-        return Body.transform.TransformDirection(clamped).normalized;
+        float t = Beast.StageTime;
+        bool active = Beast.Stage == KaijuStage.Active;
+        switch (Beast.Move)
+        {
+            case KaijuMove.Rise:
+                Body.Lift = active ? Mathf.Min(0f, -KaijuBody.Depth * (1f - Mathf.SmoothStep(0f, 1f, t / 4.6f))) : 0f;
+                break;
+            case KaijuMove.Burrow:
+                Body.Lift = active ? -KaijuBody.Depth
+                    : Beast.Stage == KaijuStage.Windup ? -KaijuBody.Depth * Mathf.SmoothStep(0f, 1f, (t - 0.8f) / 1.6f)
+                    : -KaijuBody.Depth * (1f - Mathf.SmoothStep(0f, 1f, t / 1.2f));
+                if (active && leaving && t > 2f) Finished = true;
+                break;
+            case KaijuMove.Pounce when active:
+                float u = Mathf.Clamp01(t / leapTime);
+                Vector3 p = Vector3.Lerp(leapFrom, leapTo, u);
+                Body.Position = new GlobalPosition(p);
+                Body.Lift = Mathf.Max(1.1f, 4f * leapHeight * u * (1f - u));
+                break;
+            default: Body.Lift = 0f; break;
+        }
+        if (!active) return;
+        if (Beast.Move == KaijuMove.Lance)
+        {
+            Vector3 want = Body.Motion.Clamped(Body.Mouth, Local(AimGlobal));
+            lance = Vector3.RotateTowards(lance, want, KaijuBeast.LanceTurn * Mathf.Deg2Rad * dt, 0f).normalized;
+            Body.HasAim = true;
+            Body.Aim = (Body.Mouth + lance * 4000f).ToGlobalPosition();
+        }
+        if (now < nextTick) return;
+        nextTick = now + 0.1f;
+        switch (Beast.Move)
+        {
+            case KaijuMove.Lance: Lance(); break;
+            case KaijuMove.Claw:
+                Burn(Body.Motion.FootAt(Beast.Combo == 1 ? 0 : 1), 30f, 120f);
+                if (Beast.Combo == 2) Burn(Body.Motion.FootAt(0), 30f, 120f);
+                break;
+            case KaijuMove.Tail:
+                for (int i = 2; i < 9; i += 3) Burn(Body.Motion.TailAt(i), 28f, 120f);
+                break;
+        }
     }
 
-    private void Move(float now, float dt, KaijuDamage d, KaijuSense sense)
+    private void Leap()
     {
-        Vector3 pos = Body.Position.AsVector3();
-        if (now >= nextGround)
-        {
-            nextGround = now + 0.5f;
-            ground = Ground(pos);
-        }
-        bool walking = Body.Action == KaijuAction.Walk, rising = Body.Action == KaijuAction.Rise;
-        Vector3 toward = target != null && sense.Distance <= KaijuRules.LaserRange
-            ? target.transform.position.ToGlobalPosition().AsVector3()
-            : groundTarget != null ? groundTarget.transform.position.ToGlobalPosition().AsVector3() : goal;
-        Vector3 flat = toward - pos;
+        Vector3 flat = AimGlobal - (Pos + Forward * 45f);
         flat.y = 0f;
-        if (flat.sqrMagnitude > 1f)
-        {
-            float rate = KaijuRules.TurnRate * (walking || rising ? 1f : Body.Action == KaijuAction.LaserFire ? 0.5f : 0.25f);
-            Body.Yaw = Mathf.MoveTowardsAngle(Body.Yaw, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, rate * dt);
-        }
-        float speed = walking ? KaijuRules.Speed(d) : rising ? 12f : 0f;
-        if (walking && groundTarget != null && target == null && flat.magnitude < KaijuRules.ClawReach * 0.65f) speed = 0f;
-        Body.WalkPlayback = rising ? 0.6f : KaijuRules.Speed(d) / KaijuRules.WalkSpeed;
-        pos += Quaternion.Euler(0f, Body.Yaw, 0f) * Vector3.forward * (speed * dt);
-        pos.y = Mathf.MoveTowards(pos.y, ground, (rising ? RiseSpeed : 25f) * dt);
+        flat = Vector3.ClampMagnitude(flat, KaijuBeast.Of(KaijuMove.Pounce).Reach);
+        leapFrom = Pos;
+        leapTo = Pos + flat;
+        leapTo.y = Global(new Vector3(0f, KaijuMotion.Floor(Local(leapTo), Body.Owns), 0f)).y;
+        float far = flat.magnitude;
+        leapTime = Mathf.Clamp(1.4f + far / 170f, 1.6f, 3.6f);
+        leapHeight = 20f + far * 0.16f;
+        speed = 0f;
+        Beast.Fly(leapTime);
+    }
+
+    private void Move(float dt)
+    {
+        if (Beast.Move == KaijuMove.Pounce && Beast.Stage == KaijuStage.Active) return;
+        bool under = Beast.Under, rooted = Beast.Move != KaijuMove.None && KaijuBeast.Of(Beast.Move).Rooted && !under;
+        bool crouched = Beast.Move == KaijuMove.Pounce && Beast.Stage == KaijuStage.Windup;
+        float throttle = Mathf.Clamp01(order.Throttle);
+        float top = under ? DigSpeed
+            : rooted ? 0f
+            : Beast.Move != KaijuMove.None ? KaijuGait.Walk
+            : order.Gallop && Beast.CanGallop ? KaijuGait.Gallop : KaijuGait.Amble;
+        if (!under) top *= KaijuBeast.Pace(Beast.Heat) * (1f - 0.18f * Beast.Legs);
+        // So much weight leans into its run and into its turn, and out of them again.
+        float goal = top * throttle;
+        accel = Mathf.MoveTowards(accel, Mathf.Clamp((goal - speed) * 1.6f, speed > top ? -22f : -11f, 8f), (speed > top ? 60f : 11f) * dt);
+        speed = Mathf.Max(0f, Mathf.Abs(goal - speed) < 0.2f && Mathf.Abs(accel) < 1f ? goal : speed + accel * dt);
+        float turn = crouched ? 30f : rooted ? 0f : under ? 25f : KaijuGait.Turn(speed) * Beast.TurnScale;
+        float off = Mathf.DeltaAngle(Body.Yaw, order.Yaw);
+        turning = Mathf.MoveTowards(turning, Mathf.Clamp(off * 1.4f, -turn, turn), (rooted ? 60f : crouched ? 50f : 14f) * dt);
+        Body.Yaw += turning * dt;
+        Vector3 pos = Pos + Forward * (speed * dt);
+        pos.y = Global(new Vector3(0f, KaijuMotion.Floor(Local(pos), Body.Owns), 0f)).y;
         Body.Position = new GlobalPosition(pos);
+    }
+
+    // The AI fills the same order as a player: it marches on the nearest hostile airbase and hits what comes near.
+    private void Think(float now)
+    {
+        if (now >= nextThink)
+        {
+            nextThink = now + 0.3f;
+            if (AtGoal())
+            {
+                groundTarget = NearestHostileStructure(AssaultRadius);
+                if (groundTarget == null) NextBase();
+            }
+            else groundTarget = null;
+            if (leaving)
+            {
+                wanted = KaijuMove.Burrow;
+                wantedUntil = now + Buffer;
+                order.Throttle = 0f;
+                if (Beast.Under) wanted = KaijuMove.None;
+                return;
+            }
+            Aircraft plane = NearestAircraft();
+            Unit ground = groundTarget;
+            KaijuMove pick = ground != null ? Beast.Choose(Sense(ground, false)) : KaijuMove.None;
+            Unit at = ground;
+            if (pick == KaijuMove.None && plane != null)
+            {
+                pick = Beast.Choose(Sense(plane, true));
+                at = plane;
+            }
+            if (Beast.Move == KaijuMove.None) focus = pick != KaijuMove.None ? at : plane != null ? (Unit)plane : ground;
+            if (pick != KaijuMove.None)
+            {
+                wanted = pick;
+                wantedUntil = now + 0.25f;
+            }
+            if (Beast.Under && (groundTarget == null || Flat(groundTarget) < 40f))
+            {
+                wanted = KaijuMove.Burrow;
+                wantedUntil = now + 0.5f;
+            }
+            if (Body.Held > 0) { Beast.Feed(Body.Held); Body.Held = 0; }
+        }
+        if (focus != null && focus.disabled) focus = null;
+        if (focus != null)
+        {
+            Vector3 aim = Global(focus.transform.position);
+            order.AimX = aim.x; order.AimY = aim.y; order.AimZ = aim.z;
+        }
+        order.Hold = Beast.Move == KaijuMove.Lance && focus != null && Beast.Heat < 93f;
+        Vector3 to = groundTarget != null ? Global(groundTarget.transform.position) : goal;
+        Vector3 flat = to - (Pos + Forward * 45f);
+        flat.y = 0f;
+        float far = flat.magnitude;
+        if (far > 20f) order.Yaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+        order.Throttle = leaving || far < 55f ? 0f : 1f;
+        order.Gallop = far > 2500f;
+    }
+
+    private float Flat(Unit unit)
+    {
+        Vector3 d = Global(unit.transform.position) - (Pos + Forward * 45f);
+        d.y = 0f;
+        return d.magnitude;
+    }
+
+    private void NextBase()
+    {
+        if (goalAirbase != null && flattened.Add(goalAirbase) && flattened.Count >= KaijuBeast.AirbasesToWin)
+        {
+            leaving = true;
+            Announce("THREE AIRBASES ARE GONE. THE KAIJU GOES BACK UNDER THE GROUND.");
+            RadioCall("gone");
+            return;
+        }
+        PickNextAirbase(Pos);
+    }
+
+    private KaijuSense Sense(Unit unit, bool air)
+    {
+        Vector3 from = Local(Pos + Forward * 45f), d = unit.transform.position - from;
+        if (!air) d.y = 0f;
+        int missiles = 0;
+        foreach (Missile m in Incoming(1200f)) if (m != null) missiles++;
+        return new KaijuSense
+        {
+            Distance = d.magnitude, Air = air, Missiles = missiles,
+            Bearing = Mathf.DeltaAngle(Body.Yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg),
+        };
+    }
+
+    private List<Missile> Incoming(float range)
+    {
+        Missiles.Clear();
+        Vector3 chest = Body.Chest;
+        List<Unit> units = UnitRegistry.allUnits;
+        for (int i = 0; i < units.Count; i++)
+            if (units[i] is Missile m && m != null && !m.disabled && m.NetworkHQ != hq && (m.transform.position - chest).sqrMagnitude < range * range)
+                Missiles.Add(m);
+        return Missiles;
+    }
+
+    private Aircraft NearestAircraft()
+    {
+        Aircraft best = null;
+        float bestScore = KaijuBeast.Of(KaijuMove.Barrage).Reach;
+        foreach (Aircraft a in UnitRegistry.allAircraft)
+        {
+            if (a == null || a.disabled) continue;
+            float score = Vector3.Distance(a.transform.position, Body.Chest) * (a.radarAlt < 20f ? 3f : 1f);
+            if (score >= bestScore) continue;
+            bestScore = score;
+            best = a;
+        }
+        return best;
+    }
+
+    /// <summary>The hostile aircraft nearest to where the beast aims: a barrage leads it.</summary>
+    internal static Aircraft Lock(KaijuBody body, Vector3 aim, FactionHQ side)
+    {
+        Aircraft best = null;
+        float bestAngle = 12f;
+        Vector3 chest = body.Chest;
+        foreach (Aircraft a in UnitRegistry.allAircraft)
+        {
+            if (a == null || a.disabled || a.NetworkHQ == side || a.radarAlt < 5f) continue;
+            Vector3 to = a.transform.position - chest;
+            if (to.magnitude > KaijuBeast.Of(KaijuMove.Barrage).Reach) continue;
+            float angle = Vector3.Angle(aim - chest, to);
+            if (angle >= bestAngle) continue;
+            bestAngle = angle;
+            best = a;
+        }
+        return best;
+    }
+
+    private void Barrage()
+    {
+        Vector3 at = AimGlobal, velocity = Vector3.zero;
+        Aircraft plane = Driver != 0 ? Lock(Body, Local(at), hq) : focus as Aircraft;
+        if (plane != null)
+        {
+            at = Global(plane.transform.position);
+            if (plane.rb != null) velocity = plane.rb.linearVelocity;
+        }
+        else at = Pos + Vector3.ClampMagnitude(at - Pos, KaijuBeast.Of(KaijuMove.Barrage).Reach);
+        Body.Fx.Launch(at, velocity, Beast.Shells, 0f);
+        KaijuNet.SendShells(gen, at, velocity, Beast.Shells);
+    }
+
+    private void Roar()
+    {
+        PersistentID dealer = Dealer();
+        List<Missile> near = Incoming(KaijuBeast.Of(KaijuMove.Roar).Reach);
+        for (int i = near.Count - 1; i >= 0; i--) near[i].TakeDamage(0f, 1e6f, 1f, 0f, 0f, dealer);
+        near.Clear();
+    }
+
+    private void Lance()
+    {
+        Vector3 from = Body.Mouth, end = Body.Fx.LanceEnd(from, lance, out RaycastHit hit);
+        Planes.Clear();
+        Planes.AddRange(UnitRegistry.allAircraft);
+        foreach (Aircraft a in Planes)
+            if (a != null && !a.disabled && !Spared(a) && Segment(a.transform.position, from, end) < 18f) Wound(a, 20f * Power);
+        Planes.Clear();
+        if (hit.collider != null) Burn(hit.point, 40f, 30f);
+    }
+
+    // The jaws close on the unit nearest to the mouth. It dies there; what is left of it hangs in the teeth until eaten or thrown.
+    private void Bite()
+    {
+        Vector3 mouth = Body.Mouth;
+        int n = Physics.OverlapSphereNonAlloc(mouth, 38f, Overlap, ~0, QueryTriggerInteraction.Ignore);
+        Unit best = null;
+        float bestSqr = float.PositiveInfinity;
+        for (int i = 0; i < n; i++)
+        {
+            Unit unit = UnitOf(Overlap[i], out _);
+            if (unit == null || Spared(unit)) continue;
+            float sqr = (Overlap[i].ClosestPointOnBounds(mouth) - mouth).sqrMagnitude;
+            if (sqr >= bestSqr) continue;
+            bestSqr = sqr;
+            best = unit;
+        }
+        Array.Clear(Overlap, 0, n);
+        if (best == null) return;
+        Wound(best, 1000f);
+        bool fuel = best is Building && best.GetComponentInChildren<FuelTank>(true) != null;
+        if (best is GroundVehicle) Body.Held = 6;
+        else Beast.Feed(best is Aircraft ? 14f : fuel ? 25f : 8f);
+    }
+
+    private static void Wound(Unit unit, float impact, PersistentID dealer)
+    {
+        foreach (UnitPart part in AircraftParts.Find<UnitPart>(unit, false))
+            if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, impact, dealer);
+    }
+
+    private void Wound(Unit unit, float impact) => Wound(unit, impact, Dealer());
+
+    private bool Spared(Unit unit) => KaijuBody.IsKaijuNode(unit) || Driver != 0 && unit.NetworkHQ == hq;
+
+    private Unit UnitOf(Collider c, out IDamageable damageable)
+    {
+        damageable = c != null && !Body.Owns(c) ? c.GetComponentInParent<IDamageable>() : null;
+        Unit unit = damageable != null ? damageable.GetUnit() : null;
+        return unit != null && !unit.disabled ? unit : null;
+    }
+
+    private void Burn(Vector3 at, float radius, float impact)
+    {
+        PersistentID dealer = Dealer();
+        int n = Physics.OverlapSphereNonAlloc(at, radius, Overlap, ~0, QueryTriggerInteraction.Ignore);
+        Seen.Clear();
+        for (int i = 0; i < n; i++)
+        {
+            Unit unit = UnitOf(Overlap[i], out IDamageable damageable);
+            if (unit == null || Spared(unit) || !Seen.Add(damageable)) continue;
+            damageable.TakeDamage(0f, 0f, 1f, 0f, impact * Power, dealer);
+        }
+        Seen.Clear();
+        Array.Clear(Overlap, 0, n);
+    }
+
+    private void CheckZones()
+    {
+        uint before = Beast.Broken;
+        for (int i = 0; i < KaijuBeast.Zones; i++)
+            if (!ReferenceEquals(Body.Nodes[i], null) && (Body.Nodes[i] == null || Body.Nodes[i].disabled)) Beast.Break((KaijuZone)i);
+        uint fresh = Beast.Broken & ~before;
+        if (fresh == 0) return;
+        Body.SetBroken(Beast.Broken, quiet: false);
+        for (int i = 0; i < (int)KaijuZone.Core; i++)
+            if ((fresh & (1u << i)) != 0) Announce("KAIJU " + KaijuRig.Zones[i].Name + " BROKEN.");
+        ZoneCalls(before, Beast.Broken);
+        if (Beast.Move == KaijuMove.Lance && Beast.Is(KaijuZone.Throat)) Beast.Cut();
+    }
+
+    internal static void ZoneCalls(uint before, uint after)
+    {
+        uint fresh = after & ~before;
+        if (KaijuBeast.Is(fresh, KaijuZone.Throat)) RadioCall("throat");
+        const uint ribs = (1u << (int)KaijuZone.RibsL) | (1u << (int)KaijuZone.RibsR);
+        if ((fresh & ribs) != 0 && (before & ribs) == 0) RadioCall("heart");
     }
 
     private bool AtGoal()
     {
-        Vector3 flat = goal - Body.Position.AsVector3();
+        Vector3 flat = goal - Pos;
         flat.y = 0f;
         return flat.magnitude < GoalRadius;
-    }
-
-    private KaijuDamage Damage()
-    {
-        var d = new KaijuDamage { Total = KaijuRig.Spots.Length - 1, Broken = Body.Broken };
-        for (int i = 0; i < KaijuRig.Spots.Length; i++)
-        {
-            if (!Body.Alive(i)) continue;
-            KaijuRig.Spot s = KaijuRig.Spots[i];
-            switch (s.Kind)
-            {
-                case Weakspot.Throat: d.Throat = true; break;
-                case Weakspot.Eye: d.Eyes++; break;
-                case Weakspot.Sac: d.Sacs++; break;
-                case Weakspot.Wrist:
-                    if (s.Side < 0) d.WristL = true;
-                    else d.WristR = true;
-                    break;
-                case Weakspot.Knee: d.Knees++; break;
-            }
-        }
-        return d;
     }
 
     private void SpawnNode(int i)
     {
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        KaijuRig.Spot spot = KaijuRig.Spots[i];
         if (spawner == null) return;
-
-        GlobalPosition at = Body.SpotWorld(i).ToGlobalPosition();
         GameObject go = UnityEngine.Object.Instantiate(KaijuAssets.Node);
         // Spawn far above terrain during OnStartServer so Building.CheckBuildingsBelow never binds to buildings below;
-        // KaijuBody then pins the node to its spot (Body.Attach below, ScanNodes on clients).
-        go.transform.SetPositionAndRotation(at.ToLocalPosition() + Vector3.up * 5000f, Quaternion.identity);
+        // KaijuBody then pins the node to its bone (Body.Attach below, ScanNodes on clients).
+        go.transform.SetPositionAndRotation(Body.ZoneWorld(i) + Vector3.up * 5000f, Quaternion.identity);
         Building node = go.GetComponent<Building>();
         node.NetworkHQ = hq;
         node.NetworkUniqueName = KaijuBody.NodePrefix + gen + ":" + i;
-        node.unitName = "KAIJU " + spot.Name;
+        node.unitName = "KAIJU " + KaijuRig.Zones[i].Name;
         spawner.ServerObjectManager.Spawn(go.GetComponent<Mirage.NetworkIdentity>());
 
-        float k = settings.Toughness.Value * (spot.Kind == Weakspot.Heart ? 3f : 1f);
-        go.GetComponentsInChildren(true, ScratchParts);
-        for (int p = 0; p < ScratchParts.Count; p++)
+        float k = settings.Toughness.Value * KaijuBeast.HitsOf((KaijuZone)i) / 2.5f;
+        go.GetComponentsInChildren(true, Parts);
+        foreach (UnitPart part in Parts)
         {
-            ArmorProperties armor = ScratchParts[p].GetArmorProperties();
+            ArmorProperties armor = part.GetArmorProperties();
             if (armor == null) continue;
             armor.pierceTolerance *= k;
             armor.blastTolerance *= k;
             armor.fireTolerance *= k;
         }
-        ScratchParts.Clear();
+        Parts.Clear();
         Body.Attach(i, node);
     }
 
-    private Aircraft Nearest(Vector3 chest, out KaijuSense sense)
+    public void Despawn()
     {
-        sense = new KaijuSense { Distance = float.PositiveInfinity };
-        Aircraft best = null;
-        float bestScore = float.PositiveInfinity;
-        foreach (Aircraft a in UnitRegistry.allAircraft)
-        {
-            if (a == null || a.disabled) continue;
-            float distance = Vector3.Distance(a.transform.position, chest);
-            float score = a.radarAlt < 20f ? distance * 3f : distance;
-            if (score >= bestScore) continue;
-            bestScore = score;
-            best = a;
-            sense.Distance = distance;
-        }
-        if (best != null)
-        {
-            Vector3 local = Body.transform.InverseTransformDirection(best.transform.position - chest);
-            sense.Bearing = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-        }
-        return best;
-    }
-
-    private Unit NearestHostileStructure(float maxDist)
-    {
-        Vector3 origin = Body.Chest;
-        Unit best = null;
-        float bestSqr = maxDist * maxDist;
-        if (goalAirbase != null && goalAirbase.buildings != null)
-        {
-            for (int i = 0; i < goalAirbase.buildings.Count; i++)
-            {
-                Building b = goalAirbase.buildings[i];
-                if (b == null || b.disabled || b.NetworkHQ == hq || Body.IsKaiju(b)) continue;
-                float sqr = (b.transform.position - origin).sqrMagnitude;
-                if (sqr < bestSqr) { bestSqr = sqr; best = b; }
-            }
-        }
-        if (best != null) return best;
-        int n = Physics.OverlapSphereNonAlloc(origin, maxDist, Overlap, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < n; i++)
-        {
-            Collider c = Overlap[i];
-            if (c == null || Body.Owns(c)) continue;
-            IDamageable dmg = c.GetComponentInParent<IDamageable>();
-            Unit u = dmg != null ? dmg.GetUnit() : null;
-            if (u == null || u.disabled || u.NetworkHQ == hq || Body.IsKaiju(u)) continue;
-            float sqr = (u.transform.position - origin).sqrMagnitude;
-            if (sqr < bestSqr) { bestSqr = sqr; best = u; }
-        }
-        Array.Clear(Overlap, 0, n);
-        return best;
-    }
-
-    private void Track(float now, Unit current)
-    {
-        if (current != trackedUnit)
-        {
-            trackedUnit = current;
-            trail.Clear();
-        }
-        if (current == null) return;
-        trail.Enqueue((now, current.transform.position.ToGlobalPosition().AsVector3()));
-        while (trail.Count > 0 && trail.Peek().time < now - 3f) trail.Dequeue();
-    }
-
-    private void Beam(float now, float dt, KaijuDamage d, Unit aimUnit)
-    {
-        Vector3 mouth = Body.Mouth;
-        float lagged = now - KaijuRules.LaserLag(d);
-        Vector3? aim = null;
-        foreach ((float time, Vector3 global) in trail)
-            if (time >= lagged) { aim = new GlobalPosition(global).ToLocalPosition(); break; }
-        if (!aim.HasValue && aimUnit != null && !aimUnit.disabled)
-            aim = aimUnit.transform.position;
-        if (aim.HasValue)
-        {
-            Vector3 desired = ClampBeamDir((aim.Value - mouth).normalized);
-            beamDir = ClampBeamDir(Vector3.RotateTowards(beamDir, desired, KaijuRules.LaserSweepRate * Mathf.Deg2Rad * dt, 0f));
-        }
-        else
-        {
-            beamDir = ClampBeamDir(beamDir);
-        }
-        Body.Aim = (mouth + beamDir * KaijuRules.LaserRange).ToGlobalPosition();
-        if (now < nextBeamTick) return;
-        nextBeamTick = now + 0.1f;
-
-        PersistentID dealer = Dealer(Weakspot.Throat);
-        int n = Physics.SphereCastNonAlloc(mouth, 35f, beamDir, Hits, KaijuRules.LaserRange, ~0, QueryTriggerInteraction.Ignore);
-        int best = -1;
-        for (int i = 0; i < n; i++)
-            if (Hits[i].collider != null && !Body.Owns(Hits[i].collider) && Hits[i].distance > 0f &&
-                (best < 0 || Hits[i].distance < Hits[best].distance)) best = i;
-        if (best < 0) return;
-        IDamageable hitTarget = Hits[best].collider.GetComponentInParent<IDamageable>();
-        Unit unit = hitTarget != null ? hitTarget.GetUnit() : null;
-        if (unit is Aircraft && !unit.disabled)
-        {
-            foreach (UnitPart part in AircraftParts.Find<UnitPart>(unit, false))
-                if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, 20f, dealer);
-        }
-        else Burn(Hits[best].point, 90f, 30f, dealer);
-    }
-
-    private void LaunchSpikes(KaijuDamage d)
-    {
-        MissileDefinition def = SpikeMissile();
+        if (Body == null) return;
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        if (def == null || spawner == null) return;
-        Vector3 chest = Body.Chest;
-        ScratchAircraft.Clear();
-        foreach (Aircraft a in UnitRegistry.allAircraft)
-            if (a != null && !a.disabled && a.radarAlt >= 20f && Vector3.Distance(a.transform.position, chest) <= KaijuRules.SpikeRange)
-                ScratchAircraft.Add(a);
-        ScratchAircraft.Sort((a, b) => Vector3.Distance(a.transform.position, chest).CompareTo(Vector3.Distance(b.transform.position, chest)));
-        if (ScratchAircraft.Count > 3) ScratchAircraft.RemoveRange(3, ScratchAircraft.Count - 3);
-        ScratchSacs.Clear();
-        for (int i = 0; i < KaijuRig.Spots.Length; i++)
-            if (KaijuRig.Spots[i].Kind == Weakspot.Sac && Body.Alive(i)) ScratchSacs.Add(i);
-        if (ScratchAircraft.Count == 0 || ScratchSacs.Count == 0)
+        for (int i = 0; i < Body.Nodes.Length; i++)
         {
-            ScratchAircraft.Clear();
-            ScratchSacs.Clear();
-            return;
+            Building node = Body.Nodes[i];
+            Body.Detach(i);
+            if (spawner != null && node != null) spawner.ServerObjectManager.Destroy(node.gameObject);
         }
-
-        if (hq != null)
-            for (int i = 0; i < ScratchAircraft.Count; i++) hq.RpcUpdateTrackingInfo(ScratchAircraft[i].persistentID);
-        ScratchSpikeIds.Clear();
-        int count = KaijuRules.SpikesPerVolley(d);
-        for (int i = 0; i < count; i++)
-        {
-            Building sac = Body.Nodes[ScratchSacs[i % ScratchSacs.Count]];
-            Aircraft aim = ScratchAircraft[i % ScratchAircraft.Count];
-            Vector3 from = sac.transform.position + Body.transform.up * 160f + UnityEngine.Random.insideUnitSphere * 40f;
-            Vector3 dir = (Vector3.up * 1.5f + (aim.transform.position - from).normalized).normalized;
-            Missile missile = spawner.SpawnMissile(def, from, Quaternion.LookRotation(dir), dir * 140f, aim, sac);
-            if (missile == null) continue;
-            KaijuBody.Restyle(missile);
-            ScratchSpikeIds.Add(missile.persistentID.Id);
-        }
-        if (ScratchSpikeIds.Count > 0) KaijuNet.SendSpikes(ScratchSpikeIds);
-        ScratchAircraft.Clear();
-        ScratchSacs.Clear();
-        ScratchSpikeIds.Clear();
     }
 
-    private void Swipe(int side)
+    private void Die()
     {
-        string s = side < 0 ? "_L" : "_R";
-        Vector3 elbow = Body.Bone("Elbow" + s).position, wrist = Body.Bone("Wrist" + s).position, claw = Body.Bone("MiddleFinger4" + s).position;
-        PersistentID dealer = Dealer(Weakspot.Wrist);
-        ScratchAircraft.Clear();
-        for (int i = 0; i < UnitRegistry.allAircraft.Count; i++) ScratchAircraft.Add(UnitRegistry.allAircraft[i]);
-        for (int i = 0; i < ScratchAircraft.Count; i++)
-        {
-            Aircraft a = ScratchAircraft[i];
-            if (a == null || a.disabled) continue;
-            Vector3 p = a.transform.position;
-            if (Mathf.Min(Segment(p, elbow, wrist), Segment(p, wrist, claw)) > 160f) continue;
-            foreach (UnitPart part in AircraftParts.Find<UnitPart>(a, false))
-                if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, 400f, dealer);
-        }
-        ScratchAircraft.Clear();
-        Burn(claw, 180f, 250f, dealer);
+        Driver = 0;
+        speed = 0f;
+        Body.Held = 0;
+        Body.Lift = 0f;
+        Beast.Force(KaijuMove.Death);
+        Show();
+        Despawn();
+        Announce("KAIJU DOWN.");
+        RadioCall("death");
+        try { settings.Defeated?.Invoke(); } catch (Exception e) { PatchGuard.Report("Kaiju.Defeated", e); }
     }
 
-    private void Burn(Vector3 at, float radius, float impact, PersistentID dealer)
+    private PersistentID Dealer()
     {
-        int n = Physics.OverlapSphereNonAlloc(at, radius, Overlap, ~0, QueryTriggerInteraction.Ignore);
-        ScratchSeen.Clear();
-        for (int i = 0; i < n; i++)
-        {
-            if (Body.Owns(Overlap[i])) continue;
-            IDamageable damageable = Overlap[i].GetComponentInParent<IDamageable>();
-            Unit unit = damageable != null ? damageable.GetUnit() : null;
-            if (unit == null || unit.disabled || Body.IsKaiju(unit) || !ScratchSeen.Add(damageable)) continue;
-            damageable.TakeDamage(0f, 0f, 1f, 0f, impact, dealer);
-        }
-        ScratchSeen.Clear();
-        Array.Clear(Overlap, 0, n);
+        foreach (Building node in Body.Nodes)
+            if (node != null && !node.disabled) return node.persistentID;
+        return default;
     }
 
     private void Reveal()
@@ -511,40 +657,6 @@ internal sealed class KaijuBrain
         }
     }
 
-    private void Die(float now, KaijuDamage d)
-    {
-        Start(KaijuAction.Death, now, d);
-        deathAt = now;
-        Body.HasAim = false;
-        Body.ClearHeartHide();
-        Despawn();
-        Announce("KAIJU DOWN.");
-        RadioCall("death");
-        try { settings.Defeated?.Invoke(); } catch (Exception e) { PatchGuard.Report("Kaiju.Defeated", e); }
-    }
-
-    private void Sink(float now, float dt)
-    {
-        float t = now - deathAt;
-        if (t < SinkAfter) return;
-        Vector3 pos = Body.Position.AsVector3();
-        pos.y -= 30f * dt;
-        Body.Position = new GlobalPosition(pos);
-        if (t > SinkAfter + SinkSeconds) Finished = true;
-    }
-
-    private PersistentID Dealer(Weakspot kind)
-    {
-        PersistentID any = default;
-        for (int i = 0; i < KaijuRig.Spots.Length; i++)
-        {
-            if (!Body.Alive(i)) continue;
-            if (KaijuRig.Spots[i].Kind == kind) return Body.Nodes[i].persistentID;
-            if (any.Id == 0) any = Body.Nodes[i].persistentID;
-        }
-        return any;
-    }
-
     private static float Segment(Vector3 p, Vector3 a, Vector3 b)
     {
         Vector3 ab = b - a;
@@ -552,66 +664,66 @@ internal sealed class KaijuBrain
         return Vector3.Distance(p, a + ab * t);
     }
 
+    // Where it rises: the terrain itself, from any height above it.
     private static float Ground(Vector3 global)
     {
         Vector3 top = new GlobalPosition(global.x, 8000f, global.z).ToLocalPosition();
         int n = Physics.RaycastNonAlloc(top, Vector3.down, Hits, 12000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-        float floor = Datum.LocalSeaY - 220f;
-        float y = floor;
+        float y = Datum.LocalSeaY - 60f;
         for (int i = 0; i < n; i++)
-            if (Hits[i].collider != null && GameAssets.i != null && Hits[i].collider.sharedMaterial == GameAssets.i.terrainMaterial)
-                y = Mathf.Max(y, Hits[i].point.ToGlobalPosition().AsVector3().y);
-        return Mathf.Max(y, floor);
+            if (GameAssets.i != null && Hits[i].collider.sharedMaterial == GameAssets.i.terrainMaterial) y = Mathf.Max(y, Hits[i].point.y);
+        return Global(new Vector3(0f, y, 0f)).y;
     }
 
     private void PickNextAirbase(Vector3 fromGlobal)
     {
-        Airbase bestBase = null;
-        Vector3 bestPos = fromGlobal;
+        goalAirbase = null;
+        goal = fromGlobal;
         float bestDistance = float.PositiveInfinity;
-        for (int pass = 0; pass < 2 && bestBase == null; pass++)
+        foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
         {
-            if (pass == 1) clearedAirbases.Clear();
-            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
-            {
-                if (airbase == null || airbase.center == null || clearedAirbases.Contains(airbase)) continue;
-                bool hostile = airbase.CurrentHQ != hq || HasHostileBuilding(airbase);
-                if (!hostile) continue;
-                Vector3 p = airbase.center.position.ToGlobalPosition().AsVector3();
-                float distance = (p - fromGlobal).sqrMagnitude;
-                if (distance >= bestDistance) continue;
-                bestDistance = distance;
-                bestBase = airbase;
-                bestPos = p;
-            }
+            if (airbase == null || airbase.center == null || flattened.Contains(airbase) ||
+                airbase.CurrentHQ == hq && !HasHostileBuilding(airbase)) continue;
+            Vector3 p = Global(airbase.center.position);
+            float distance = (p - fromGlobal).sqrMagnitude;
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            goalAirbase = airbase;
+            goal = p;
         }
-        goalAirbase = bestBase;
-        goal = bestPos;
+    }
+
+    private Unit NearestHostileStructure(float maxDist)
+    {
+        Vector3 origin = Body.Chest;
+        Unit best = null;
+        float bestSqr = maxDist * maxDist;
+        if (goalAirbase != null && goalAirbase.buildings != null)
+            foreach (Building b in goalAirbase.buildings)
+            {
+                if (b == null || b.disabled || b.NetworkHQ == hq || KaijuBody.IsKaijuNode(b)) continue;
+                float sqr = (b.transform.position - origin).sqrMagnitude;
+                if (sqr < bestSqr) { bestSqr = sqr; best = b; }
+            }
+        if (best != null) return best;
+        int n = Physics.OverlapSphereNonAlloc(origin, maxDist, Overlap, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            Unit u = UnitOf(Overlap[i], out _);
+            if (u == null || u.NetworkHQ == hq || KaijuBody.IsKaijuNode(u)) continue;
+            float sqr = (u.transform.position - origin).sqrMagnitude;
+            if (sqr < bestSqr) { bestSqr = sqr; best = u; }
+        }
+        Array.Clear(Overlap, 0, n);
+        return best;
     }
 
     private bool HasHostileBuilding(Airbase airbase)
     {
-        if (airbase == null || airbase.buildings == null) return false;
-        for (int i = 0; i < airbase.buildings.Count; i++)
-        {
-            Building b = airbase.buildings[i];
-            if (b != null && !b.disabled && b.NetworkHQ != hq && !Body.IsKaiju(b)) return true;
-        }
+        if (airbase.buildings == null) return false;
+        foreach (Building b in airbase.buildings)
+            if (b != null && !b.disabled && b.NetworkHQ != hq && !KaijuBody.IsKaijuNode(b)) return true;
         return false;
-    }
-
-    private static MissileDefinition SpikeMissile()
-    {
-        if (spikeLooked) return spikeMissile;
-        spikeLooked = true;
-        foreach (MissileDefinition def in Encyclopedia.i.missiles)
-        {
-            if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponentInChildren<IRSeeker>(true) == null) continue;
-            bool aam = def.jsonKey != null && def.jsonKey.Contains("AAM", StringComparison.OrdinalIgnoreCase);
-            if (spikeMissile == null || aam && spikeMissile.jsonKey.IndexOf("AAM", StringComparison.OrdinalIgnoreCase) < 0) spikeMissile = def;
-        }
-        Debug.Log("[Kaiju] spike missile: " + (spikeMissile != null ? spikeMissile.jsonKey : "none"));
-        return spikeMissile;
     }
 
     private static void Announce(string text)
@@ -625,12 +737,12 @@ internal sealed class KaijuBrain
         if (!ChatterBus.Active) return;
         string text = key switch
         {
-            "wake" => "SEISMIC CONTACT! MASSIVE BIOLOGICAL EMERGING. TARGET THE GLOWING WEAK SPOTS!",
-            "rage" => "IT'S GOING BERSERK! ATTACK FREQUENCY INCREASING!",
-            "heart" => "CHEST ARMOR BREACHED! CORE EXPOSED. ALL UNITS ENGAGE THE CHEST!",
-            "throat" => "THROAT SAC DESTROYED! THERMAL BEAM IS OFFLINE!",
-            "laser" => "HIGH THERMAL SIGNATURE IN THE MOUTH. BREAK LINE OF SIGHT!",
-            _ => "BIOLOGICAL NEUTRALIZED! TITAN GOING DOWN!",
+            "wake" => "SEISMIC CONTACT. SOMETHING VERY LARGE IS COMING UP. IT IS BURNING INSIDE!",
+            "heart" => "RIBS ARE OPEN! CORE EXPOSED. ALL UNITS, HIT THE CHEST!",
+            "throat" => "THROAT IS GONE. THE LANCE IS OFFLINE!",
+            "laser" => "HEAT BUILDING IN THE MOUTH. BREAK LINE OF SIGHT!",
+            "gone" => "CONTACT IS GOING UNDER. WE LOST THE BASES.",
+            _ => "IT'S DOWN! THE FIRE IS OUT!",
         };
         ChatterSpeaker awacs = ChatterBus.Station(ChatterNet.Awacs, ChatterStations.Awacs);
         if (awacs != null) ChatterBus.Say(awacs, "spook:kaiju:" + key, text, ChatterPriority.Tactical);

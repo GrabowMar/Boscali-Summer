@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// One key binding row: click it, press a key to rebind, Delete to clear, Esc to cancel; a key that another control already
+/// uses must be pressed again to share it.
+/// </summary>
 internal sealed class KeyBindControl : MonoBehaviour
 {
     private static KeyCode[] keyboard;
@@ -56,9 +60,23 @@ internal sealed class KeyBindControl : MonoBehaviour
         return row;
     }
 
-    public static string Name(KeyCode key) => key == KeyCode.None ? "NONE"
-        : key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9 ? ((int)(key - KeyCode.Alpha0)).ToString()
-        : key.ToString().ToUpperInvariant();
+    public static string Name(KeyCode key)
+    {
+        if (key == KeyCode.None) return MfdStrings.Console.None;
+        if (key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9) return ((int)(key - KeyCode.Alpha0)).ToString();
+        if (key == KeyCode.Mouse0) return MfdStrings.Chrome.KeyLmb;
+        if (key == KeyCode.Mouse1) return MfdStrings.Chrome.KeyRmb;
+        if (key == KeyCode.Mouse2) return MfdStrings.Chrome.KeyMmb;
+        if (key >= KeyCode.Mouse3 && key <= KeyCode.Mouse6) return MfdStrings.Chrome.KeyMouseN((int)(key - KeyCode.Mouse0) + 1);
+        if (key >= KeyCode.JoystickButton0 && key <= KeyCode.JoystickButton19)
+            return MfdStrings.Chrome.KeyJoyButton(0, (int)(key - KeyCode.JoystickButton0) + 1);
+        if (key >= KeyCode.Joystick1Button0 && key <= KeyCode.Joystick8Button19)
+        {
+            int offset = (int)(key - KeyCode.Joystick1Button0);
+            return MfdStrings.Chrome.KeyJoyButton(offset / 20 + 1, offset % 20 + 1);
+        }
+        return key.ToString().ToUpperInvariant();
+    }
 
     internal void SetShown(bool shown, bool showShared = false)
     {
@@ -116,7 +134,7 @@ internal sealed class KeyBindControl : MonoBehaviour
     {
         if (!listening || Time.frameCount == listenFrame || !Input.anyKeyDown) return;
         consumedFrame = Time.frameCount;
-        if (Input.GetKeyDown(KeyCode.Escape)) { Cancel(); return; }
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) { Cancel(); return; }
         if (Input.GetKeyDown(KeyCode.Delete)) { Offer(KeyCode.None); return; }
         keyboard ??= Keyboard();
         foreach (KeyCode key in keyboard)
@@ -138,29 +156,28 @@ internal sealed class KeyBindControl : MonoBehaviour
     internal void Show()
     {
         bool ctrl = review.WithCtrl(entry);
-        string key = (ctrl && !Unbound ? "CTRL + " : "") + Name(entry.Value);
+        string key = (ctrl && !Unbound ? MfdStrings.Shell.KeysCtrlPrefix : "") + Name(entry.Value);
         string owners = review.Owners(entry, entry.Value);
         Shared = owners != null;
         control.Latched = listening;
         if (pending != KeyCode.None)
         {
             string candidate = Name(pending);
-            key = (ctrl ? "CTRL + " : "") + candidate;
-            control.Label = label + "  ·  SHARE?";
-            note.Set(review.Owners(entry, pending) + "\n" +
-                (pending == KeyCode.Mouse0 ? "Click here again" : "Press " + candidate + " again") +
-                " to share. Esc cancels.", AvState.Caution);
+            key = (ctrl ? MfdStrings.Shell.KeysCtrlPrefix : "") + candidate;
+            control.Label = MfdStrings.Shell.KeysSharePrompt(label);
+            string retryAction = pending == KeyCode.Mouse0 ? MfdStrings.Shell.KeysClickHereAgain : MfdStrings.Shell.KeysPressAgainToShare(candidate);
+            note.Set(MfdStrings.Shell.KeysShareConfirm(review.Owners(entry, pending), retryAction), AvState.Caution);
         }
         else if (listening)
         {
             control.Label = label;
-            note.Set(MfdStrings.Settings.PressAKeyEscKeeps(key) + "\n" + (ctrl ? "Ctrl is added automatically. " : "") +
-                "Delete clears the key. Click this control again for the left mouse button.", AvState.Info);
+            note.Set(MfdStrings.Settings.PressAKeyEscKeeps(key) + "\n" + (ctrl ? MfdStrings.Shell.KeysCtrlAuto : "") +
+                MfdStrings.Shell.KeysClearAndMouseHint, AvState.Info);
         }
         else
         {
             control.Label = label;
-            note.Set(Shared ? "SHARED  ·  " + owners : "", Shared ? AvState.Caution : AvState.Inert);
+            note.Set(Shared ? MfdStrings.Shell.KeysSharedWith(owners) : "", Shared ? AvState.Caution : AvState.Inert);
         }
         if (AvText.Set(keyName, key))
         {
@@ -178,8 +195,13 @@ internal sealed class KeyBindControl : MonoBehaviour
     {
         var keys = new System.Collections.Generic.List<KeyCode>();
         foreach (KeyCode key in (KeyCode[])Enum.GetValues(typeof(KeyCode)))
-            if ((key > KeyCode.None && key < KeyCode.Mouse0) || (key >= KeyCode.Mouse0 && key <= KeyCode.Mouse6))
+        {
+            if ((key > KeyCode.None && key < KeyCode.Mouse0) ||
+                (key >= KeyCode.Mouse0 && key <= KeyCode.Mouse6) ||
+                (key >= KeyCode.JoystickButton0 && key <= KeyCode.JoystickButton19) ||
+                (key >= KeyCode.Joystick1Button0 && key <= KeyCode.Joystick8Button19))
                 keys.Add(key);
+        }
         return keys.ToArray();
     }
 }

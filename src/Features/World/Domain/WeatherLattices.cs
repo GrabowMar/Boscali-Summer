@@ -49,8 +49,10 @@ internal sealed class BaseHeightField
 
 internal readonly struct LatticeSource
 {
-    public LatticeSource(uint salt, uint layoutSeed, TapeSampler tape, TapeFrame frame, MarkerSet markers = null)
+    public LatticeSource(uint salt, uint layoutSeed, TapeSampler tape, TapeFrame frame, MarkerSet markers = null, float tropopause = CloudHeights.ReferenceTropopause,
+        bool outbreaks = false)
     {
+        Tropopause = tropopause;
         Markers = markers;
         Salt = salt;
         LayoutSeed = layoutSeed;
@@ -63,12 +65,18 @@ internal readonly struct LatticeSource
 
         CandidateBound = tape.IsValid && tape.IsConstant ? SkyArchetypes.Genus(tape.GenusAt(0f)).Candidates : CumulusLattice.MaxCandidates;
         TapeRevision = tape.IsValid ? tape.Tape.Revision : 0;
+        Outbreaks = outbreaks;
     }
 
     public readonly int TapeRevision;
 
+    public readonly float Tropopause;
+    // Local storms: outbreaks of a few cells that stand where they please, whatever the sky along the wind says.
+    public readonly bool Outbreaks;
+    public bool NoStorms => ConstantConvective == 0f && !Outbreaks;
+
     public bool ResolvesLike(in LatticeSource other) =>
-        Salt == other.Salt && LayoutSeed == other.LayoutSeed && ReferenceEquals(Markers, other.Markers) &&
+        Outbreaks == other.Outbreaks && Tropopause == other.Tropopause && Salt == other.Salt && LayoutSeed == other.LayoutSeed && ReferenceEquals(Markers, other.Markers) &&
         ReferenceEquals(Tape.Tape, other.Tape.Tape) && TapeRevision == other.TapeRevision &&
         SameBits(Frame.UX, other.Frame.UX) && SameBits(Frame.UZ, other.Frame.UZ) && SameBits(Frame.Amplitude, other.Frame.Amplitude) &&
         SameBits(Frame.Wavelength, other.Frame.Wavelength) && SameBits(Frame.Phase, other.Frame.Phase);
@@ -128,6 +136,10 @@ internal static class LatticeHash
     public static int CellOf(float q, float cell) => (int)Math.Floor(q / cell);
 }
 
+/// <summary>
+/// Remembers which cumulus groups or storm cells each weather grid square holds, so repeated samples skip the random
+/// generation; a reset only bumps a stamp.
+/// </summary>
 internal sealed class CellCache<T> where T : struct
 {
     private struct Entry { public int Gx, Gz, Stamp, Count; public T[] Items; }
@@ -259,6 +271,10 @@ internal struct CumulusGroup
     }
 }
 
+/// <summary>
+/// Scatters fair-weather cumulus groups and cloud streets over an endless seeded grid, and tells how much cumulus cover
+/// stands above a point.
+/// </summary>
 internal static class CumulusLattice
 {
     public const float Cell = 12000f;
@@ -411,6 +427,10 @@ internal static class CumulusLattice
     }
 }
 
+/// <summary>
+/// One thunderstorm with its position, radius and strength; gives rain, cover, updraught, downburst wind, turbulence and
+/// lightning weight by distance from its core.
+/// </summary>
 internal struct StormCell
 {
     public const float CoverSupport = 2.9f, HaloSupport = 5.5f, WindSupport = 4f, LightningSupport = 6f;
@@ -419,12 +439,14 @@ internal struct StormCell
     public uint Seed;
     public float X, Z;
     public float Radius, Rank, Level, Strength;
-    public float Base, Depth;
+    public float Base, Depth, Tropopause;
     public float PeakRain;
     public float LightningPeak;
     public bool Severe, Hail;
 
-    public float Reach => LightningSupport * Radius;
+    private const float AnvilLong = 5.2f, AnvilWide = 3.0f, AnvilOff = 0.44f;
+
+    public float Reach => Math.Max(LightningSupport, Anvil > 0f ? AnvilLong * (1f + AnvilOff) : 0f) * Radius;
     public float Top => Base + Depth * WeatherMath.Smoothstep(0.1f, 0.6f, Strength);
     public float LightningRate => LightningPeak * WeatherMath.Smoothstep(0.55f, 0.85f, Strength);
     public float UpdraftLevel => WeatherMath.Smoothstep(0.05f, 0.3f, Strength) * (1f - WeatherMath.Smoothstep(0.5f, 0.9f, Strength));
@@ -452,6 +474,26 @@ internal struct StormCell
 
     public float ShapeAtDistance(float d) =>
         d >= CoverSupport * Radius ? 0f : Strength * WeatherMath.Gauss(d, 1.4f * Radius) * Taper(d, CoverSupport * Radius);
+
+    private float Girth => Radius * Scalar.Lerp(0.5f, 1f, Strength);
+
+    // The tower's footprint for the cloud maps: 1 on its axis, 0.5 at 1.7 radii and 0 at 3.4. FlightCloud.shader stands the tower on it (StormTower).
+    public float FootprintAt(float d) => Math.Max(0f, 1f - d / (3.4f * Girth));
+
+    // Only a storm that reaches the tropopause spreads an anvil.
+    public float Anvil => WeatherMath.Smoothstep(0.75f, 0.92f, Top / Tropopause);
+
+    // The anvil's own field: 1 over the tower, falling to 0 at the rim of an ellipse that is drawn out downwind (AnvilProfile in FlightCloud.shader).
+    public float AnvilAt(float dx, float dz, float downwindX, float downwindZ)
+    {
+        float spread = Anvil;
+        if (spread <= 0f) return 0f;
+        float r = Girth, along = (dx * downwindX + dz * downwindZ) / (AnvilLong * r), across = (dz * downwindX - dx * downwindZ) / (AnvilWide * r);
+        float far = (float)Math.Sqrt(along * along + across * across);
+        if (far < 1e-4f) return spread;
+        float c = along / far * AnvilOff, rim = c + (float)Math.Sqrt(c * c + 1f - AnvilOff * AnvilOff);
+        return spread * Math.Max(0f, 1f - far / rim);
+    }
 
     public float CoreAtDistance(float d) =>
         d >= CoverSupport * Radius ? 0f : Strength * WeatherMath.Gauss(d, Radius) * Taper(d, CoverSupport * Radius);
@@ -492,12 +534,22 @@ internal struct StormCell
     private static float Taper(float d, float support) => 1f - WeatherMath.Smoothstep(0.7f * support, support, d);
 }
 
+/// <summary>
+/// Scatters thunderstorm cells over an endless seeded grid where the weather tape is convective or a front passes, and
+/// lists or counts the storms near a point.
+/// </summary>
 internal static class StormLattice
 {
     public const float Cell = 16000f;
     public const int Half = 2;
     public const int MaxCandidates = 3;
-    public const float RadiusMin = 3000f, RadiusMax = 5300f;
+    // A tower's radius grows with its height, so a towering cumulus is stout and a cumulonimbus massive (StormRadius in FlightCloud.shader).
+    public const float RadiusMin = 1300f, RadiusMax = 3600f, RadiusPerDepth = 0.30f;
+
+    /// <summary>The usual radius of a storm that deep.</summary>
+    public static float RadiusOf(float depth) => Scalar.Clamp(RadiusPerDepth * depth, RadiusMin, RadiusMax);
+    // The shallowest cell: a cumulus congestus.
+    public const float DepthMin = 2600f;
     public const float ActiveStrength = 0.5f;
     public const int EnumerateHalf = 12, EnumerateCap = 24;
     public const float EnumerateRange = 180000f;
@@ -517,11 +569,13 @@ internal static class StormLattice
 
         float conv = Scalar.Clamp01(src.Tape.Column(SkyColumns.ConvectiveAt, at0, at1, w));
         float bias = src.Markers == null || src.Markers.Count == 0 ? 0f : src.Markers.BiasAt(s, src.Frame, x, z);
-        float level = Scalar.Clamp01(conv + bias);
+        float outbreak = src.Outbreaks ? Outbreak(src.Salt, x, z) : 0f;
+        float level = Scalar.Clamp01(Math.Max(conv, outbreak) + bias);
+        conv = Math.Max(conv, 0.85f * outbreak);
         float rank = LatticeHash.UnitIn(prefix, k, SlotRank);
         float strength = WeatherMath.Smoothstep(rank * 0.7f, rank * 0.7f + 0.35f, level);
         if (dropWeak && !(strength > 0f)) return false;
-        float severity = Scalar.Clamp01(src.Tape.Column(SkyColumns.SeverityAt, at0, at1, w));
+        float severity = Scalar.Clamp01(Math.Max(src.Tape.Column(SkyColumns.SeverityAt, at0, at1, w), 0.5f * outbreak));
         float severeAt = LatticeHash.UnitIn(prefix, k, SlotSevere);
         float severeBlend = WeatherMath.Smoothstep(severeAt, severeAt + 0.15f, severity);
 
@@ -529,12 +583,16 @@ internal static class StormLattice
         cell.Gx = gx; cell.Gz = gz; cell.K = k;
         cell.Seed = LatticeHash.Hash(src.LayoutSeed, gx, gz, k, 0x5C);
         cell.X = x; cell.Z = z;
-        cell.Radius = LatticeHash.RangeIn(prefix, k, SlotRadius, RadiusMin, RadiusMax);
         cell.Rank = rank;
         cell.Level = level;
         cell.Strength = strength;
-        cell.Base = Scalar.Clamp(src.Tape.Column(SkyColumns.CloudBaseAt, at0, at1, w), 400f, 2500f);
-        cell.Depth = 1200f + 4600f * conv + LatticeHash.RangeIn(prefix, k, SlotDepth, 0f, 800f + 1800f * conv) + 3000f * severeBlend;
+        cell.Base = Scalar.Clamp(src.Tape.Column(SkyColumns.CloudBaseAt, at0, at1, w), 250f, 3000f);
+        float growth = 0.25f + 0.65f * conv + 0.35f * severeBlend + LatticeHash.RangeIn(prefix, k, SlotDepth, -0.18f, 0.18f);
+        float grown = WeatherMath.Smoothstep(0.15f, 0.95f, growth), room = src.Tropopause - cell.Base;
+        // Two families: towering cumulus, or storms that reach the tropopause and carry an anvil. One that stops between has neither a dome nor an anvil.
+        cell.Depth = Scalar.Lerp(Scalar.Lerp(DepthMin, Math.Min(6300f, 0.62f * room), Scalar.Clamp01(grown / 0.55f)), room, WeatherMath.Smoothstep(0.55f, 0.75f, grown));
+        cell.Tropopause = src.Tropopause;
+        cell.Radius = RadiusOf(cell.Depth) * LatticeHash.RangeIn(prefix, k, SlotRadius, 0.8f, 1.2f);
         cell.PeakRain = 30f + 90f * severity;
         cell.Severe = severeBlend > 0.5f;
         cell.Hail = cell.Severe && cell.PeakRain >= 75f && LatticeHash.UnitIn(prefix, k, SlotHail) < 0.6f;
@@ -543,9 +601,13 @@ internal static class StormLattice
         return true;
     }
 
+    // Where local storms break out: patches some tens of kilometres wide, on about a tenth of the land.
+    internal static float Outbreak(uint salt, float x, float z) =>
+        WeatherMath.Smoothstep(0.63f, 0.75f, WeatherMath.Fbm(salt ^ SaltMix, x / 45000f, z / 45000f));
+
     public static int ResolveCell(in LatticeSource src, int gx, int gz, StormCell[] into)
     {
-        if (src.ConstantConvective == 0f) return 0;
+        if (src.NoStorms) return 0;
         uint prefix = LatticeHash.CellPrefix(src.Salt ^ SaltMix, gx, gz);
         float uCell = LatticeHash.UnitIn(prefix, 0, SlotCount);
         int candidates = (int)(uCell * (MaxCandidates + 1)), count = 0;
@@ -568,7 +630,7 @@ internal static class StormLattice
             int x = LatticeHash.CellOf(qx, Cell), z = LatticeHash.CellOf(qz, Cell);
             if (x == cellX && z == cellZ) return;
             cellX = x; cellZ = z; Count = 0;
-            if (src.ConstantConvective == 0f) return;
+            if (src.NoStorms) return;
             float midX = (x + 0.5f) * Cell, midZ = (z + 0.5f) * Cell, slack = 0.7072f * Cell;
             for (int gz = z - Half; gz <= z + Half; gz++)
             for (int gx = x - Half; gx <= x + Half; gx++)

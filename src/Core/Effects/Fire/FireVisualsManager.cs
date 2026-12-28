@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
+/// <summary>
+/// Shows each reported fire on the local machine: flames, smoke, the nearest fire lights, scorched ground and trees that
+/// vanish as the forest burns; decides nothing about spread.
+/// </summary>
 internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClientEffect
 {
     private struct ScorchMark

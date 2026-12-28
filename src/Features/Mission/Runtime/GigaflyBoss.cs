@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The Gigafly boss aircraft on the host: spawns it 8 km ahead of the player, reports its hull for the HUD, removes its
+/// wreck and announces its defeat.
+/// </summary>
 internal static class GigaflyBoss
 {
     internal const string Name = "GIGAFLY";
@@ -209,6 +213,10 @@ internal static class GigaflyBoss
     }
 }
 
+/// <summary>
+/// Keeps the Gigafly fight going on the host: refills its gun, reveals boss and player to each other, sends radio taunts,
+/// and dismisses it after errors or when another player joins.
+/// </summary>
 internal sealed class GigaflyDirector : ITickRunner, ISceneService
 {
     private const int MaxConsecutiveErrors = 3;

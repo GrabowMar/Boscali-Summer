@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Features.Multiplayer.Runtime;
 
+/// <summary>
+/// Installs the links to other visual and HUD mods on every machine except a dedicated server, polls them twice a second,
+/// and gives all effects back to Boscali when switched off.
+/// </summary>
 internal sealed class CompatibilityUnit : ExtensionUnit
 {
     public override string UnitId => "compatibility";
@@ -9,9 +13,9 @@ internal sealed class CompatibilityUnit : ExtensionUnit
     {
         var compatSettings = new CompatibilitySettings(ctx);
         CompatService service = ctx.AddSceneService<CompatService>(50);
-        service.Configure(compatSettings, ctx.ClientSettings, ctx.Logger);
+        service.Configure(compatSettings, ctx.Logger);
         ctx.Every(0.5f, service.Poll, subsystem: "compatibility", label: "CompatPoll");
-        ctx.BindState(service.Enable, () =>
+        ctx.BindState(() =>
         {
             if (service != null) service.Teardown();
             ForeignMods.ClearYields();

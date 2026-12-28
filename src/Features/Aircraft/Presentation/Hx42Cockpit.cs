@@ -73,7 +73,7 @@ internal static class Hx42Cockpit
         int extLayer = cockpitPart.gameObject.layer;
         GameObject openCanopyProxyRoot = BuildOpenCanopyExteriorProxy(cockpitPart, nodes, extLayer);
         Hx42CoffinController coffinCtrl = Hx42CoffinController.Install(aircraft, cockpitPart, nodes, cockpitLayer, openCanopyProxyRoot);
-        Hx42AvionicsDisplay.Install(aircraft, cockpitPart, nodes, screen, nightCtrl, coffinCtrl, cockpitLayer);
+        Hx42AvionicsDisplay.Install(aircraft, cockpitPart, nodes, nightCtrl, coffinCtrl);
         Hx42NeuralLink.Install(aircraft, cockpitPart, nodes, coffinCtrl, cockpitLayer);
 
         ConfigureWindowlessCoffinVisibility(aircraft, cockpitPart, nodes, cockpitLayer, openCanopyProxyRoot, coffinCtrl);
@@ -1122,152 +1122,35 @@ internal sealed class Hx42CoffinController : MonoBehaviour
     }
 }
 
-/// <summary>
-/// The three glass screens of the HX-42 capsule, built to be read at a glance (at 1280x720 the centre glass is about
-/// 340 px wide and a side glass 120 px), so each carries a few large items. The top of every screen stays dark glass:
-/// the game's fuel and throttle captions and the low pitch ladder lie over it.
-///  - centre: one banner (missile, jamming, post-stall turn, engine out, damage, or clear with the clock), then flares,
-///    laser shield and stealth
-///  - left: engine mode, both engines, fuel
-///  - right: weapons by type with the selected one lit, and gun rounds
-/// </summary>
-internal sealed class Hx42AvionicsDisplay : MonoBehaviour
+/// <summary>Feeds the HX-42's displays: state of the fight, shield, stealth, engines. What they look like is the kit's business.</summary>
+internal sealed class Hx42AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
 {
-    private const float CenterCanvasW = 768f;
-    private const float CenterCanvasH = 328f;
-    private const float CenterWorldW = 0.380f;   // fills the 0.400 m glass to its titanium lip, same aspect
-    private const float CenterClear = 74f;       // dark glass above the centre screen's content
-
-    private const float SideCanvasW = 384f;
-    private const float SideCanvasH = 344f;
-    private const float SideWorldW = 0.146f;
-    private const float SideClear = 86f;
-    private const float ColdStandbyAlpha = 0.32f;
-    private const int MaxRows = 5;               // four missile types and the gun
-
-    private enum Banner { Standby, Clear, Missile, Jammed, PostStall, EngineOut, Damaged }
-
-    private static readonly string[] PercentCache = BuildPercentCache();
-
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpitPart;
-    [SerializeField] private Renderer visibilityProbe;
     [SerializeField] private Hx42CockpitNightLights nightLights;
     [SerializeField] private Hx42CoffinController coffinController;
-    [SerializeField] private Transform centerHost;
-    [SerializeField] private Transform leftHost;
-    [SerializeField] private Transform rightHost;
-    [SerializeField] private int cockpitLayer;
 
     private Hx42Propulsion propulsion;
     private Hx42Systems systems;
     private Hx42WeaponState weaponState;
-    private MissileWarning missileWarning;
-    private CockpitThemePalette palette;
-
-    // centre
-    private Canvas centerCanvas;
-    private CanvasGroup centerLiveGroup;
-    private AvFrame banner;
-    private TextMeshProUGUI bannerWord;
-    private TextMeshProUGUI bannerBig;
-    private TextMeshProUGUI bannerSmall;
-    private TextMeshProUGUI flareVal;
-    private TextMeshProUGUI shieldVal;
-    private TextMeshProUGUI stealthVal;
-    private AlertPulseDriver centerAlert;
-    private EmiGlitchOverlay centerGlitch;
-    private AircraftBootSequence centerBoot;
-
-    // left
-    private Canvas leftCanvas;
-    private CanvasGroup leftLiveGroup;
-    private TextMeshProUGUI modeText;
-    private TextMeshProUGUI fuelVal;
-    private readonly AnimatedBarGauge[] engineBars = new AnimatedBarGauge[2];
-    private readonly TextMeshProUGUI[] engineVals = new TextMeshProUGUI[2];
-    private readonly float[] engineHealth = { 1f, 1f };
-    private AlertPulseDriver leftAlert;
-    private EmiGlitchOverlay leftGlitch;
-    private AircraftBootSequence leftBoot;
-
-    // right
-    private Canvas rightCanvas;
-    private CanvasGroup rightLiveGroup;
-    private readonly RectTransform[] rows = new RectTransform[MaxRows];
-    private readonly Image[] rowFills = new Image[MaxRows];
-    private readonly TextMeshProUGUI[] rowNames = new TextMeshProUGUI[MaxRows];
-    private readonly TextMeshProUGUI[] rowCounts = new TextMeshProUGUI[MaxRows];
-    private readonly string[] storeName = new string[MaxRows];
-    private readonly int[] storeAmmo = new int[MaxRows];
-    private readonly bool[] storeChosen = new bool[MaxRows];
-    private readonly int[] shownAmmo = new int[MaxRows];
-    private int shownRows = -1;
-    private AlertPulseDriver rightAlert;
-    private EmiGlitchOverlay rightGlitch;
-    private AircraftBootSequence rightBoot;
-
-    private bool uiBuilt;
-    private bool lastPowered;
-    private bool lastVisible;
-    private float nextRefresh;
-    private float faultClearTimer;
-    private float nextJamGlitchTime;
-    private Banner shownBanner = Banner.Standby;
-    private bool bannerLit = true;
-    private int prevEngL = int.MinValue;
-    private int prevEngR = int.MinValue;
-    private int prevFuel = -1;
-    private int prevFlares = -1;
-    private int prevShield = int.MinValue;
-    private string prevBig;
-    private string prevSmall;
-    private string prevStealth;
-
-    private static string[] BuildPercentCache()
-    {
-        var arr = new string[101];
-        for (int i = 0; i <= 100; i++) arr[i] = i + "%";
-        return arr;
-    }
+    private CockpitGlass glass;
+    private float nextJam;
 
     internal static void Install(
         Aircraft aircraft,
         UnitPart cockpitPart,
         Dictionary<string, Transform> nodes,
-        Renderer tacScreenRenderer,
         Hx42CockpitNightLights nightCtrl,
-        Hx42CoffinController coffinCtrl,
-        int layer)
+        Hx42CoffinController coffinCtrl)
     {
-        Transform centerPanel = nodes.TryGetValue("CenterSysDisplay", out Transform c) && c != null ? c : null;
-        Transform leftPanel = nodes.TryGetValue("LeftSysDisplay", out Transform l) && l != null ? l : null;
-        Transform rightPanel = nodes.TryGetValue("RightSysDisplay", out Transform r) && r != null ? r : null;
-        if (centerPanel == null && leftPanel == null && rightPanel == null) return;
-
-        Renderer probe = centerPanel != null ? centerPanel.GetComponent<Renderer>()
-            : leftPanel != null ? leftPanel.GetComponent<Renderer>()
-            : rightPanel.GetComponent<Renderer>();
-
-        Hx42AvionicsDisplay ctrl = aircraft.gameObject.AddComponent<Hx42AvionicsDisplay>();
-        ctrl.aircraft = aircraft;
-        ctrl.cockpitPart = cockpitPart;
-        ctrl.visibilityProbe = probe;
-        _ = tacScreenRenderer;
-        ctrl.nightLights = nightCtrl;
-        ctrl.coffinController = coffinCtrl;
-        ctrl.cockpitLayer = layer;
-
-        if (centerPanel != null)
-            ctrl.centerHost = AircraftCockpitUiKit.CreatePanelHost("HX42CenterSyn", centerPanel, aircraft.transform, layer, 0.0022f, useUvUp: true);
-        if (leftPanel != null)
-            ctrl.leftHost = AircraftCockpitUiKit.CreatePanelHost("HX42LeftSyn", leftPanel, aircraft.transform, layer, 0.0022f, useUvUp: true);
-        if (rightPanel != null)
-            ctrl.rightHost = AircraftCockpitUiKit.CreatePanelHost("HX42RightSyn", rightPanel, aircraft.transform, layer, 0.0022f, useUvUp: true);
-
-        if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null
-            && clock.TryGetComponent(out MeshFilter cmf) && cmf != null)
-            cmf.sharedMesh = null;
+        CockpitGlass.Install(aircraft, cockpitPart, nodes, Hx42Domain.JsonKey);
+        Hx42AvionicsDisplay feed = aircraft.gameObject.AddComponent<Hx42AvionicsDisplay>();
+        feed.aircraft = aircraft;
+        feed.cockpitPart = cockpitPart;
+        feed.nightLights = nightCtrl;
+        feed.coffinController = coffinCtrl;
+        // The kit's header has the time; the baked face of the old clock goes.
+        if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null && clock.TryGetComponent(out MeshFilter face)) face.sharedMesh = null;
     }
 
     private void Start()
@@ -1276,387 +1159,20 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         propulsion = aircraft.GetComponent<Hx42Propulsion>();
         systems = aircraft.GetComponent<Hx42Systems>();
         weaponState = aircraft.GetComponent<Hx42WeaponState>();
-        missileWarning = aircraft.GetComponent<MissileWarning>();
-
-        if (cockpitPart != null)
-            cockpitPart.onApplyDamage += OnCockpitDamage;
-
-        if (Application.isBatchMode || GameManager.IsHeadless) return;
-
-        palette = CockpitThemePalette.Resolve(CockpitThemePreset.NightjarStealth);
-        if (GameManager.IsLocalAircraft(aircraft))
-            EnsureUiBuilt();
-    }
-
-    private void EnsureUiBuilt()
-    {
-        if (uiBuilt || aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
-        if (palette.Primary.a <= 0f)
-            palette = CockpitThemePalette.Resolve(CockpitThemePreset.NightjarStealth);
-        BuildLiveUi();
-        uiBuilt = true;
-
-        bool hotStart = aircraft.Ignition && aircraft.speed > 20f;
-        lastPowered = aircraft.Ignition && !aircraft.disabled && (cockpitPart == null || !cockpitPart.IsDetached());
-        if (hotStart)
-        {
-            if (centerBoot != null) centerBoot.SkipToOperational();
-            if (leftBoot != null) leftBoot.SkipToOperational();
-            if (rightBoot != null) rightBoot.SkipToOperational();
-        }
-        else if (lastPowered)
-        {
-            if (centerBoot != null) centerBoot.TriggerBoot();
-            if (leftBoot != null) leftBoot.TriggerBoot();
-            if (rightBoot != null) rightBoot.TriggerBoot();
-        }
+        glass = aircraft.GetComponent<CockpitGlass>();
     }
 
     private void OnDestroy()
     {
-        if (cockpitPart != null)
-            cockpitPart.onApplyDamage -= OnCockpitDamage;
-        if (nightLights != null)
-            nightLights.SetBootLedOverride(false, 0, 0f);
+        if (nightLights != null) nightLights.SetBootLedOverride(false, 0, 0f);
     }
-
-    private void OnCockpitDamage(UnitPart.OnApplyDamage hit)
-    {
-        if (!uiBuilt || aircraft == null || !GameManager.IsLocalAircraft(aircraft)) return;
-        float severity = hit.detached ? 1f : Mathf.Clamp01(0.35f + (100f - hit.hitPoints) * 0.008f);
-        TriggerHitFault(severity);
-    }
-
-    private void TriggerHitFault(float severity)
-    {
-        faultClearTimer = Mathf.Lerp(0.40f, 0.85f, severity);
-        uint seed = (uint)(Time.frameCount * 73856093);
-        if (centerGlitch != null) centerGlitch.TriggerGlitch(severity, faultClearTimer, seed);
-        if (leftGlitch != null) leftGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x55AA3311u);
-        if (rightGlitch != null) rightGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x99CC7733u);
-        if (!lastPowered || severity < 0.9f) return;
-        if (centerBoot != null) centerBoot.TriggerFault(severity);
-        if (leftBoot != null) leftBoot.TriggerFault(severity);
-        if (rightBoot != null) rightBoot.TriggerFault(severity);
-    }
-
-    private void BuildLiveUi()
-    {
-        if (centerHost != null) BuildCenterDisplay();
-        if (leftHost != null) BuildLeftDisplay();
-        if (rightHost != null) BuildRightDisplay();
-    }
-
-    private Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, out RectTransform rt) =>
-        AircraftCockpitUiKit.CreateWorldCanvas(name, host, widthPx, heightPx, worldWidthM, cockpitLayer, out rt);
-
-    private void ApplyLayerRecursive(Transform root) =>
-        AircraftCockpitUiKit.SetLayerRecursive(root, cockpitLayer);
-
-    /// <summary>Dark glass with a frame; what is on it lives under its own group, which the boot veil fades in.</summary>
-    private RectTransform BuildGlass(RectTransform root, float w, float h, out AvFrame ground, out CanvasGroup group)
-    {
-        ground = AvFrame.Add(root, "Ground", default);
-        ground.TacticalCut = 10f;
-        ground.Stroke = 2f;
-        ground.Paint(palette.Ground, palette.Frame.WithAlpha(0.75f));
-        AvLay.Fill(ground.rectTransform);
-        RectTransform live = AvLay.Child(root, "Live");
-        AvLay.Place(live, 0f, 0f, w, h);
-        group = live.gameObject.AddComponent<CanvasGroup>();
-        group.interactable = false;
-        group.blocksRaycasts = false;
-        return live;
-    }
-
-    private TextMeshProUGUI Label(RectTransform parent, string name, AvTextRole role, float x, float y, float w, float h,
-        float size, TextAlignmentOptions align, Color color, string text = "")
-    {
-        TextMeshProUGUI t = AircraftCockpitUiKit.MakeLabel(parent, name, role, text, color, align);
-        t.fontSize = size;
-        AvText.Fit(t, false);   // never wider than its box
-        AvLay.Place(t.rectTransform, x, y, w, h);
-        return t;
-    }
-
-    /// <summary>Words are condensed capitals, numbers monospaced.</summary>
-    private TextMeshProUGUI Words(RectTransform p, string name, float x, float y, float w, float h, float size,
-        TextAlignmentOptions align, Color color, string text = "") => Label(p, name, AvTextRole.Head, x, y, w, h, size, align, color, text);
-
-    private TextMeshProUGUI Digits(RectTransform p, string name, float x, float y, float w, float h, float size,
-        TextAlignmentOptions align, Color color, string text = "") => Label(p, name, AvTextRole.DataStrong, x, y, w, h, size, align, color, text);
-
-    private AvFrame Box(RectTransform parent, string name, float x, float y, float w, float h)
-    {
-        AvFrame box = AvFrame.Add(parent, name, default);
-        box.TacticalCut = 12f;
-        box.Stroke = 2.5f;
-        box.Paint(palette.Surface, palette.Hairline);
-        AvLay.Place(box.rectTransform, x, y, w, h);
-        return box;
-    }
-
-    private void BuildCenterDisplay()
-    {
-        centerCanvas = CreateWorldCanvas("HX42CenterCanvas", centerHost, CenterCanvasW, CenterCanvasH, CenterWorldW, out RectTransform rootRt);
-        RectTransform live = BuildGlass(rootRt, CenterCanvasW, CenterCanvasH, out AvFrame ground, out centerLiveGroup);
-
-        banner = Box(live, "Banner", 12f, CenterClear, 744f, 118f);
-        bannerWord = Words(banner.rectTransform, "Word", 22f, -6f, 468f, 130f, 92f, TextAlignmentOptions.MidlineLeft, palette.Ink, "STANDBY");
-        bannerBig = Digits(banner.rectTransform, "Big", 496f, 0f, 232f, 82f, 58f, TextAlignmentOptions.MidlineRight, palette.Ink);
-        bannerSmall = Words(banner.rectTransform, "Small", 496f, 66f, 232f, 50f, 36f, TextAlignmentOptions.MidlineRight, palette.Ink);
-
-        string[] titles = { "FLARES", "LASER SHIELD", "STEALTH" };
-        var values = new TextMeshProUGUI[titles.Length];
-        for (int i = 0; i < titles.Length; i++)
-        {
-            AvFrame box = Box(live, "Field" + i, 12f + i * 251f, CenterClear + 124f, 242f, 122f);
-            Words(box.rectTransform, "Title", 14f, 0f, 216f, 48f, 34f, TextAlignmentOptions.MidlineLeft, palette.Dim, titles[i]);
-            values[i] = Digits(box.rectTransform, "Value", 14f, 30f, 216f, 98f, 70f, TextAlignmentOptions.MidlineLeft, palette.Ink, "-");
-        }
-        flareVal = values[0];
-        shieldVal = values[1];
-        stealthVal = values[2];
-
-        PaintBanner();
-        centerAlert = new AlertPulseDriver(ground, null, in palette);
-        centerGlitch = EmiGlitchOverlay.Create(rootRt, "CenterGlitch", in palette);
-        centerBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Hx42);
-        if (centerBoot != null)
-        {
-            centerBoot.ReleaseDisplayBlocksOnOperational = false;
-            centerBoot.BindVeil(null, centerLiveGroup);
-            centerBoot.BindEmissiveRenderers(null, null, null);
-        }
-
-        ApplyLayerRecursive(centerCanvas.transform);
-    }
-
-    private void BuildLeftDisplay()
-    {
-        leftCanvas = CreateWorldCanvas("HX42LeftCanvas", leftHost, SideCanvasW, SideCanvasH, SideWorldW, out RectTransform rootRt);
-        RectTransform live = BuildGlass(rootRt, SideCanvasW, SideCanvasH, out AvFrame ground, out leftLiveGroup);
-
-        modeText = Words(live, "Mode", 10f, SideClear - 10f, 364f, 80f, 58f, TextAlignmentOptions.Center, palette.Primary, "ENGINES OFF");
-        for (int i = 0; i < 2; i++)
-        {
-            float y = SideClear + 66f + i * 56f;
-            Digits(live, "Side" + i, 14f, y - 7f, 40f, 64f, 46f, TextAlignmentOptions.MidlineLeft, palette.Dim, i == 0 ? "L" : "R");
-            AnimatedBarGauge bar = AnimatedBarGauge.Create(live, "Engine" + i, in palette, thrustRibbon: true);
-            bar.WarningStart01 = 0.86f;   // reheat
-            bar.DangerStart01 = 1.01f;
-            AvLay.Place(bar.rectTransform, 62f, y + 8f, 196f, 34f);
-            engineBars[i] = bar;
-            engineVals[i] = Digits(live, "Pct" + i, 262f, y - 9f, 112f, 68f, 48f, TextAlignmentOptions.MidlineRight, palette.Ink, "0%");
-        }
-        Words(live, "FuelTitle", 14f, SideClear + 182f, 120f, 70f, 50f, TextAlignmentOptions.MidlineLeft, palette.Dim, "FUEL");
-        fuelVal = Digits(live, "Fuel", 132f, SideClear + 164f, 242f, 106f, 76f, TextAlignmentOptions.MidlineRight, palette.Ink, "-");
-
-        leftAlert = new AlertPulseDriver(ground, null, in palette);
-        leftGlitch = EmiGlitchOverlay.Create(rootRt, "LeftGlitch", in palette);
-        leftBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Hx42);
-        if (leftBoot != null)
-        {
-            leftBoot.UseDefaultAvUiSound = false;
-            leftBoot.ReleaseDisplayBlocksOnOperational = false;
-            leftBoot.BindVeil(null, leftLiveGroup);
-        }
-
-        ApplyLayerRecursive(leftCanvas.transform);
-    }
-
-    private void BuildRightDisplay()
-    {
-        rightCanvas = CreateWorldCanvas("HX42RightCanvas", rightHost, SideCanvasW, SideCanvasH, SideWorldW, out RectTransform rootRt);
-        RectTransform live = BuildGlass(rootRt, SideCanvasW, SideCanvasH, out AvFrame ground, out rightLiveGroup);
-
-        for (int i = 0; i < MaxRows; i++)
-        {
-            rows[i] = AvLay.Child(live, "Row" + i);
-            Image fill = AvLay.Solid(rows[i], "Selected", palette.Primary);
-            AvLay.Fill(fill.rectTransform);
-            fill.enabled = false;
-            rowFills[i] = fill;
-            rowNames[i] = Words(rows[i], "Name", 10f, 0f, 244f, 50f, 42f, TextAlignmentOptions.MidlineLeft, palette.Ink);
-            rowCounts[i] = Digits(rows[i], "Count", 258f, 0f, 108f, 50f, 46f, TextAlignmentOptions.MidlineRight, palette.Ink);
-            rows[i].gameObject.SetActive(false);
-        }
-
-        rightAlert = new AlertPulseDriver(ground, null, in palette);
-        rightGlitch = EmiGlitchOverlay.Create(rootRt, "RightGlitch", in palette);
-        rightBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Hx42);
-        if (rightBoot != null)
-        {
-            rightBoot.UseDefaultAvUiSound = false;
-            rightBoot.ReleaseDisplayBlocksOnOperational = false;
-            rightBoot.BindVeil(null, rightLiveGroup);
-        }
-
-        ApplyLayerRecursive(rightCanvas.transform);
-    }
-
-    // Three stores (the clean default) fill the screen; more are packed tighter.
-    private void LayoutRows(int count)
-    {
-        shownRows = count;
-        float height = count <= 3 ? 80f : 50f;
-        float size = count <= 3 ? 56f : 40f;
-        for (int i = 0; i < MaxRows; i++)
-        {
-            bool on = i < count;
-            rows[i].gameObject.SetActive(on);
-            if (!on) continue;
-            AvLay.Place(rows[i], 8f, SideClear + 4f + i * height, 368f, height - 4f);
-            AvLay.Place(rowNames[i].rectTransform, 10f, -8f, 244f, height + 12f);
-            AvLay.Place(rowCounts[i].rectTransform, 258f, -8f, 102f, height + 12f);
-            AvText.Size(rowNames[i], size);
-            AvText.Size(rowCounts[i], size + 6f);
-            shownAmmo[i] = int.MinValue;
-        }
-    }
-
-    private void SetCanvasesVisible(bool visible)
-    {
-        if (centerCanvas != null && centerCanvas.enabled != visible) centerCanvas.enabled = visible;
-        if (leftCanvas != null && leftCanvas.enabled != visible) leftCanvas.enabled = visible;
-        if (rightCanvas != null && rightCanvas.enabled != visible) rightCanvas.enabled = visible;
-    }
-
-    // ------------------------------------------------------------------ frame
 
     private void LateUpdate()
     {
-        if (aircraft == null) return;
-        if (!GameManager.IsLocalAircraft(aircraft))
-        {
-            if (uiBuilt && lastVisible)
-            {
-                lastVisible = false;
-                SetCanvasesVisible(false);
-            }
-            return;
-        }
-        if (!uiBuilt && !Application.isBatchMode && !GameManager.IsHeadless)
-            EnsureUiBuilt();
-        if (!uiBuilt) return;
-
-        bool visible = visibilityProbe != null && visibilityProbe.enabled && visibilityProbe.gameObject.activeInHierarchy;
-        bool intact = cockpitPart != null && !aircraft.disabled && !cockpitPart.IsDetached();
-        bool powered = intact && aircraft.Ignition;
-        float dt = Time.unscaledDeltaTime;
-
-        if (powered != lastPowered)
-        {
-            lastPowered = powered;
-            if (powered)
-            {
-                if (centerBoot != null) centerBoot.TriggerBoot();
-                if (leftBoot != null) leftBoot.TriggerBoot();
-                if (rightBoot != null) rightBoot.TriggerBoot();
-            }
-            else
-            {
-                if (centerBoot != null) centerBoot.TriggerShutdown();
-                if (leftBoot != null) leftBoot.TriggerShutdown();
-                if (rightBoot != null) rightBoot.TriggerShutdown();
-            }
-        }
-
-        if (faultClearTimer > 0f)
-        {
-            faultClearTimer -= dt;
-            if (faultClearTimer <= 0f)
-            {
-                faultClearTimer = 0f;
-                if (centerBoot != null) centerBoot.ClearFault();
-                if (leftBoot != null) leftBoot.ClearFault();
-                if (rightBoot != null) rightBoot.ClearFault();
-            }
-        }
-
-        float jam = Jam();
-        if (visible && powered && jam >= Hx42Domain.EwDegradedThreshold && Time.unscaledTime >= nextJamGlitchTime)
-        {
-            nextJamGlitchTime = Time.unscaledTime + Mathf.Lerp(1.10f, 0.32f, jam);
-            float dur = Mathf.Lerp(0.14f, 0.34f, jam);
-            uint seed = (uint)(Time.frameCount * 2654435761u);
-            if (centerGlitch != null) centerGlitch.TriggerGlitch(jam, dur, seed);
-            if (leftGlitch != null) leftGlitch.TriggerGlitch(jam * 0.85f, dur, seed ^ 0xA5A5u);
-            if (rightGlitch != null) rightGlitch.TriggerGlitch(jam * 0.85f, dur, seed ^ 0x5A5Au);
-        }
-
-        float health01 = cockpitPart != null ? Mathf.Clamp01(cockpitPart.hitPoints / 100f) : 1f;
-        var tel = new BootTelemetry(
-            powered: powered,
-            damaged: cockpitPart != null && cockpitPart.IsDetached(),
-            health01: health01,
-            faultSeverity01: 0f,
-            reducedMotion: AvMotion.ReducedMotion);
-        if (centerBoot != null) centerBoot.Tick(dt, in tel);
-        if (leftBoot != null) leftBoot.Tick(dt, in tel);
-        if (rightBoot != null) rightBoot.Tick(dt, in tel);
-
-        BootFrameState bootState = centerBoot != null ? centerBoot.CurrentState : default;
-        if (nightLights != null && centerBoot != null)
-        {
-            bool bootingLeds = powered && !bootState.IsOperational && !bootState.IsDark;
-            if (bootingLeds)
-            {
-                int mapped = Mathf.Clamp(Mathf.RoundToInt((bootState.LedLitCount / 10f) * 3f), 0, 3);
-                nightLights.SetBootLedOverride(true, mapped, bootState.LedWavePhase);
-            }
-            else
-            {
-                nightLights.SetBootLedOverride(false, 0, 0f);
-            }
-        }
-
-        // Keep floating glass displays readable in dim battery-standby mode when parked cold (!powered).
-        bool coldStandby = visible && intact && !powered && (centerBoot == null || bootState.IsDark);
-        if (coldStandby)
-        {
-            if (centerLiveGroup != null && Mathf.Abs(centerLiveGroup.alpha - ColdStandbyAlpha) > 0.005f)
-                centerLiveGroup.alpha = ColdStandbyAlpha;
-            if (leftLiveGroup != null && Mathf.Abs(leftLiveGroup.alpha - ColdStandbyAlpha) > 0.005f)
-                leftLiveGroup.alpha = ColdStandbyAlpha;
-            if (rightLiveGroup != null && Mathf.Abs(rightLiveGroup.alpha - ColdStandbyAlpha) > 0.005f)
-                rightLiveGroup.alpha = ColdStandbyAlpha;
-        }
-
-        bool showCanvas = visible && intact;
-        if (showCanvas != lastVisible)
-        {
-            lastVisible = showCanvas;
-            SetCanvasesVisible(showCanvas);
-        }
-        if (!showCanvas) return;
-
-        if (centerGlitch != null) centerGlitch.Step(dt);
-        if (leftGlitch != null) leftGlitch.Step(dt);
-        if (rightGlitch != null) rightGlitch.Step(dt);
-        if (centerAlert != null) centerAlert.Step(dt);
-        if (leftAlert != null) leftAlert.Step(dt);
-        if (rightAlert != null) rightAlert.Step(dt);
-
-        float thr = Throttle(powered);
-        for (int i = 0; i < 2; i++)
-            if (engineBars[i] != null) engineBars[i].Step(engineHealth[i] > 0f ? thr : 0f, dt);
-
-        // An inbound missile makes the banner blink.
-        bool lit = shownBanner != Banner.Missile || AvMotion.ReducedMotion || Mathf.Repeat(Time.unscaledTime * 2.4f, 1f) < 0.65f;
-        if (lit != bannerLit)
-        {
-            bannerLit = lit;
-            PaintBanner();
-        }
-
-        if (Time.unscaledTime < nextRefresh) return;
-        nextRefresh = Time.unscaledTime + 0.08f;
-
-        RefreshBanner(powered);
-        RefreshFields();
-        RefreshEngines(powered);
-        RefreshStores();
+        if (glass == null || nightLights == null || !GameManager.IsLocalAircraft(aircraft)) return;
+        BootFrameState boot = glass.Boot;
+        bool waking = !boot.IsOperational && !boot.IsDark && boot.Phase != BootPhase.Shutdown;
+        nightLights.SetBootLedOverride(waking, Mathf.Clamp(Mathf.RoundToInt(boot.LedLitCount * 0.3f), 0, 3), boot.LedWavePhase);
     }
 
     internal static string EngineWord(Hx42StreamMode mode) =>
@@ -1664,269 +1180,105 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
 
     private float Jam() => coffinController != null ? coffinController.JammingIntensity : (systems != null ? systems.Jam01 : 0f);
 
-    private float Throttle(bool powered)
-    {
-        ControlInputs inp = aircraft.GetInputs();
-        return powered && inp != null ? Mathf.Clamp01(inp.throttle) : 0f;
-    }
+    private static readonly string[] Hours =
+        { "12 O'CLOCK", "1 O'CLOCK", "2 O'CLOCK", "3 O'CLOCK", "4 O'CLOCK", "5 O'CLOCK", "6 O'CLOCK", "7 O'CLOCK", "8 O'CLOCK", "9 O'CLOCK", "10 O'CLOCK", "11 O'CLOCK" };
 
-    private Missile NearestInbound(out float range)
+    public void Feed(GlassData data)
     {
-        range = float.MaxValue;
-        Missile nearest = null;
-        List<Missile> known = missileWarning != null ? missileWarning.knownMissiles : null;
-        if (known == null) return null;
-        for (int i = 0; i < known.Count; i++)
-        {
-            Missile m = known[i];
-            if (m == null || m.disabled) continue;
-            float d = Vector3.Distance(m.transform.position, aircraft.transform.position);
-            if (d < range) { range = d; nearest = m; }
-        }
-        return nearest;
-    }
-
-    private static string Clock()
-    {
-        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        int minutes = Mathf.FloorToInt(Mathf.Repeat(level != null ? level.timeOfDay : Time.time / 3600f, 24f) * 60f);
-        return (minutes / 60).ToString("00") + ":" + (minutes % 60).ToString("00");
-    }
-
-    private void RefreshBanner(bool powered)
-    {
-        Missile missile = NearestInbound(out float range);
+        Hx42SituationPage page = data.Page<Hx42SituationPage>();
         float jam = Jam();
-        bool outL = propulsion != null && propulsion.EngineHealth01(0) <= 0f;
-        bool outR = propulsion != null && propulsion.EngineHealth01(1) <= 0f;
+        bool outL = propulsion != null && propulsion.EngineHealth01(0) <= 0f, outR = propulsion != null && propulsion.EngineHealth01(1) <= 0f;
         bool strakes = systems != null && systems.StrakeClamp.Severe;
         bool hurt = strakes || (cockpitPart != null && cockpitPart.hitPoints < 60f);
 
-        Banner state = !powered ? Banner.Standby
-            : missile != null ? Banner.Missile
-            : jam >= Hx42Domain.EwDegradedThreshold ? Banner.Jammed
-            : propulsion != null && propulsion.HerbstActive ? Banner.PostStall
-            : outL || outR ? Banner.EngineOut
-            : hurt ? Banner.Damaged
-            : Banner.Clear;
-
-        string word, big, small;
-        switch (state)
+        page.Figure = float.NaN;
+        page.Decimals = 0;
+        page.Unit = null;
+        page.Note = null;
+        if (data.ThreatCount > 0)
         {
-            case Banner.Missile:
-                Vector3 at = aircraft.transform.InverseTransformPoint(missile.transform.position);
-                word = "MISSILE";
-                big = UnitConverter.DistanceReading(range);
-                small = Hx42LinkDomain.ClockHour(at.x, at.z) + " O'CLOCK";
-                break;
-            case Banner.Jammed:
-                word = "JAMMED";
-                big = Mathf.RoundToInt(jam * 100f) + "%";
-                small = "SENSOR NOISE";
-                break;
-            case Banner.PostStall:
-                word = "POST-STALL";
-                big = Mathf.RoundToInt(propulsion.AoADeg) + "\u00B0";
-                small = "ANGLE OF ATTACK";
-                break;
-            case Banner.EngineOut:
-                word = "ENGINE OUT";
-                big = outL && outR ? "BOTH" : outL ? "LEFT" : "RIGHT";
-                small = "";
-                break;
-            case Banner.Damaged:
-                word = "DAMAGE";
-                big = cockpitPart != null ? Mathf.RoundToInt(cockpitPart.hitPoints) + "%" : "";
-                small = strakes ? "STRAKES" : "COCKPIT";
-                break;
-            case Banner.Clear:
-                word = "CLEAR";
-                big = Clock();
-                small = "NO MISSILES";
-                break;
-            default:
-                word = "STANDBY";
-                big = Clock();
-                small = "";
-                break;
+            GlassThreat first = data.Threats[0];
+            page.Level = GlassLevel.Warning;
+            page.Word = "MISSILE";
+            page.Figure = data.RangeShown(first.Range);
+            page.Decimals = 1;
+            page.Unit = data.Imperial ? " NM" : " KM";
+            page.Note = Hours[Mathf.RoundToInt(Mathf.Repeat(first.Bearing, 360f) / 30f) % 12];
+        }
+        else if (jam >= Hx42Domain.EwDegradedThreshold)
+        {
+            page.Level = GlassLevel.Caution;
+            page.Word = "JAMMED";
+            page.Figure = jam * 100f;
+            page.Unit = "%";
+            page.Note = "SENSOR NOISE";
+        }
+        else if (propulsion != null && propulsion.HerbstActive)
+        {
+            page.Level = GlassLevel.Caution;
+            page.Word = "POST-STALL";
+            page.Figure = propulsion.AoADeg;
+            page.Unit = "\u00B0";
+            page.Note = "ANGLE OF ATTACK";
+        }
+        else if (outL || outR)
+        {
+            page.Level = GlassLevel.Warning;
+            page.Word = "ENGINE OUT";
+            page.Note = outL && outR ? "BOTH" : outL ? "LEFT" : "RIGHT";
+        }
+        else if (hurt)
+        {
+            page.Level = GlassLevel.Warning;
+            page.Word = "DAMAGE";
+            page.Note = strakes ? "STRAKES" : "COCKPIT";
+            if (cockpitPart != null) { page.Figure = cockpitPart.hitPoints; page.Unit = "%"; }
+        }
+        else
+        {
+            page.Level = GlassLevel.Normal;
+            page.Word = "CLEAR";
+            page.Note = "NO MISSILES";
         }
 
-        if (state != shownBanner)
-        {
-            shownBanner = state;
-            bannerWord.text = word;
-            PaintBanner();
-        }
-        SetCached(bannerBig, ref prevBig, big);
-        SetCached(bannerSmall, ref prevSmall, small);
-
-        centerAlert?.SetSeverity(state == Banner.Missile || state == Banner.EngineOut || strakes ? AlertSeverity.Danger
-            : state == Banner.Jammed || state == Banner.PostStall || state == Banner.Damaged ? AlertSeverity.Caution
-            : AlertSeverity.Nominal);
-    }
-
-    private void PaintBanner()
-    {
-        if (banner == null) return;
-        bool red = shownBanner == Banner.Missile || shownBanner == Banner.EngineOut || shownBanner == Banner.Damaged;
-        bool amber = shownBanner == Banner.Jammed || shownBanner == Banner.PostStall;
-        Color fill = red ? (bannerLit ? palette.Danger : Color.Lerp(palette.Danger, palette.Ground, 0.65f))
-            : amber ? palette.Caution : palette.Surface;
-        Color stroke = red ? palette.Danger : amber ? palette.Caution
-            : shownBanner == Banner.Clear ? palette.Primary : palette.Hairline;
-        banner.Paint(fill, stroke);
-        Color ink = amber ? palette.Ground : palette.Ink;
-        bannerWord.color = shownBanner == Banner.Clear ? palette.Ready : shownBanner == Banner.Standby ? palette.Muted : ink;
-        bannerBig.color = ink;
-        bannerSmall.color = shownBanner == Banner.Clear || shownBanner == Banner.Standby ? palette.Dim : ink;
-    }
-
-    private void RefreshFields()
-    {
-        int flares = 0;
+        page.Engine = propulsion != null ? EngineWord(propulsion.StreamState.Mode) : "CRUISE";
+        page.Flares = 0;
         if (aircraft.countermeasureManager != null && aircraft.countermeasureManager.countermeasureStations != null)
         {
-            var cms = aircraft.countermeasureManager.countermeasureStations;
-            for (int i = 0; i < cms.Count; i++)
-                if (cms[i] != null) flares += cms[i].ammo;
+            var stations = aircraft.countermeasureManager.countermeasureStations;
+            for (int i = 0; i < stations.Count; i++)
+                if (stations[i] != null) page.Flares += stations[i].ammo;
         }
-        if (flares != prevFlares && flareVal != null)
-        {
-            prevFlares = flares;
-            flareVal.text = flares.ToString();
-            flareVal.color = flares == 0 ? palette.Danger : flares < 16 ? palette.Caution : palette.Ink;
-        }
+        page.MostFlares = Mathf.Max(page.MostFlares, page.Flares);
+        page.BaysOpen = weaponState != null && weaponState.AnyBayOpen;
+        page.Reheat = propulsion != null && propulsion.StreamState.Mode == Hx42StreamMode.ReheatAfterburner;
+        page.DeadLeft = outL;
+        page.DeadRight = outR;
+        Hx42PowerPage power = data.Page<Hx42PowerPage>();
+        power.Mode = page.Engine;
+        power.Reheat = page.Reheat;
+        page.Shield = systems != null ? Mathf.Clamp01(systems.ShieldCharge01) : 0f;
+        page.ShieldFiring = systems != null && systems.ShieldFiring;
+        page.Stealth = weaponState != null && weaponState.ExternalPylonsLoaded ? "EXPOSED" : weaponState != null && weaponState.AnyBayOpen ? "BAYS OPEN" : "HIDDEN";
 
-        if (systems != null && shieldVal != null)
+        data.Row("STREAMS", page.Engine);
+        data.Row("SHIELD", page.Shield * 100f, "%", 0, page.ShieldFiring ? GlassLevel.Caution : GlassLevel.None, page.Shield);
+        data.Row("STEALTH", page.Stealth, page.Stealth == "HIDDEN" ? GlassLevel.Normal : GlassLevel.Caution);
+        if (propulsion != null)
         {
-            int shield = systems.ShieldFiring ? -1 : Mathf.Clamp(Mathf.RoundToInt(systems.ShieldCharge01 * 100f), 0, 100);
-            if (shield != prevShield)
-            {
-                prevShield = shield;
-                shieldVal.text = shield < 0 ? "FIRING" : PercentCache[shield];
-                shieldVal.color = shield < 0 ? palette.Caution : shield < 30 ? palette.Muted : palette.Ready;
-            }
+            Engine(data, "ENGINE L", propulsion.EngineHealth01(0));
+            Engine(data, "ENGINE R", propulsion.EngineHealth01(1));
         }
-
-        string stealth = weaponState != null && weaponState.ExternalPylonsLoaded ? "EXPOSED"
-            : weaponState != null && weaponState.AnyBayOpen ? "BAYS OPEN" : "HIDDEN";
-        if (stealthVal != null && !string.Equals(prevStealth, stealth, StringComparison.Ordinal))
-        {
-            prevStealth = stealth;
-            stealthVal.text = stealth;
-            stealthVal.color = stealth == "HIDDEN" ? palette.Ready : palette.Caution;
-        }
+        if (strakes) data.Alert(GlassLevel.Warning, "STRAKES");
+        if (jam < Hx42Domain.EwDegradedThreshold) return;
+        data.Alert(GlassLevel.Caution, "JAMMED");
+        if (glass == null || Time.unscaledTime < nextJam) return;
+        nextJam = Time.unscaledTime + Mathf.Lerp(1.10f, 0.32f, jam);
+        glass.Disturb(Mathf.Lerp(0.10f, 0.24f, jam));
     }
 
-    private void RefreshEngines(bool powered)
-    {
-        if (modeText == null) return;
-        Hx42StreamMode mode = propulsion != null ? propulsion.StreamState.Mode : Hx42StreamMode.EcoThreeStream;
-        string label = !powered ? "ENGINES OFF" : EngineWord(mode);
-        if (!string.Equals(modeText.text, label, StringComparison.Ordinal))
-        {
-            modeText.text = label;
-            modeText.color = !powered ? palette.Muted : mode == Hx42StreamMode.ReheatAfterburner ? palette.Caution : palette.Primary;
-        }
-
-        int pct = Mathf.Clamp(Mathf.RoundToInt(Throttle(powered) * 100f), 0, 100);
-        for (int i = 0; i < 2; i++)
-        {
-            engineHealth[i] = propulsion != null ? propulsion.EngineHealth01(i) : 1f;
-            // -1 reads OUT, and a damaged engine shows its figure in amber (offset by 1000 so a change repaints it).
-            int shown = engineHealth[i] <= 0f ? -1 : engineHealth[i] < 0.6f ? pct + 1000 : pct;
-            if (shown == (i == 0 ? prevEngL : prevEngR)) continue;
-            if (i == 0) prevEngL = shown; else prevEngR = shown;
-            engineVals[i].text = shown < 0 ? "OUT" : PercentCache[pct];
-            engineVals[i].color = shown < 0 ? palette.Danger : shown >= 1000 ? palette.Caution : palette.Ink;
-        }
-
-        int fuel = Mathf.Clamp(Mathf.RoundToInt(aircraft.NetworkfuelLevel * 100f), 0, 100);
-        if (fuel != prevFuel && fuelVal != null)
-        {
-            prevFuel = fuel;
-            fuelVal.text = PercentCache[fuel];
-            fuelVal.color = fuel < 10 ? palette.Danger : fuel < 25 ? palette.Caution : palette.Ink;
-        }
-
-        bool engineGone = engineHealth[0] <= 0f || engineHealth[1] <= 0f;
-        leftAlert?.SetSeverity(!powered ? AlertSeverity.Nominal
-            : engineGone || fuel < 10 ? AlertSeverity.Danger
-            : fuel < 25 ? AlertSeverity.Caution : AlertSeverity.Nominal);
-    }
-
-    // One row per kind of store, in hardpoint order, the gun last; the selected one is lit.
-    private void RefreshStores()
-    {
-        if (rows[0] == null) return;
-        int count = 0, rounds = 0;
-        bool gun = false, gunChosen = false;
-        WeaponStation chosen = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation : null;
-        var stations = aircraft.weaponStations;
-        for (int i = 0; stations != null && i < stations.Count; i++)
-        {
-            WeaponStation ws = stations[i];
-            if (ws == null || ws.WeaponInfo == null) continue;
-            WeaponInfo info = ws.WeaponInfo;
-            if (info.gun)
-            {
-                gun = true;
-                rounds += ws.Ammo;
-                gunChosen |= ws == chosen;
-                continue;
-            }
-            string name = string.IsNullOrEmpty(info.shortName) ? info.weaponName : info.shortName;
-            int at = 0;
-            while (at < count && storeName[at] != name) at++;
-            if (at == count)
-            {
-                if (count == MaxRows - 1) continue;
-                storeName[count] = name;
-                storeAmmo[count] = 0;
-                storeChosen[count] = false;
-                count++;
-            }
-            storeAmmo[at] += ws.Ammo;
-            storeChosen[at] |= ws == chosen;
-        }
-        if (gun)
-        {
-            storeName[count] = "GUN";
-            storeAmmo[count] = rounds;
-            storeChosen[count] = gunChosen;
-            count++;
-        }
-
-        if (count != shownRows) LayoutRows(count);
-        int total = 0;
-        for (int i = 0; i < count; i++)
-        {
-            total += storeAmmo[i];
-            bool lit = storeChosen[i];
-            if (!string.Equals(rowNames[i].text, storeName[i], StringComparison.Ordinal))
-            {
-                rowNames[i].text = storeName[i];
-                shownAmmo[i] = int.MinValue;
-            }
-            // Lit rows carry dark lettering, so the selection is part of what is cached.
-            int shown = lit ? storeAmmo[i] + 100000 : storeAmmo[i];
-            if (shown == shownAmmo[i]) continue;
-            shownAmmo[i] = shown;
-            rowCounts[i].text = storeAmmo[i].ToString();
-            rowFills[i].enabled = lit;
-            Color ink = lit ? palette.Ground : storeAmmo[i] == 0 ? palette.Muted : palette.Ink;
-            rowNames[i].color = ink;
-            rowCounts[i].color = ink;
-        }
-        rightAlert?.SetSeverity(count > 0 && total == 0 ? AlertSeverity.Caution : AlertSeverity.Nominal);
-    }
-
-    private static void SetCached(TextMeshProUGUI label, ref string cache, string value)
-    {
-        if (label == null || string.Equals(cache, value, StringComparison.Ordinal)) return;
-        cache = value;
-        label.text = value;
-    }
+    private static void Engine(GlassData data, string name, float health) =>
+        data.Row(name, health * 100f, "%", 0, health <= 0f ? GlassLevel.Warning : health < 0.6f ? GlassLevel.Caution : GlassLevel.None);
 }
 
 internal static class Hx42StatusDisplay

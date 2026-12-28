@@ -21,6 +21,13 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         public float Width => text.preferredWidth;
 
+        /// <summary>For a label that says different things in different places.</summary>
+        public void Style(float size, TextAlignmentOptions align)
+        {
+            if (text.fontSize != size) text.fontSize = size;
+            if (text.alignment != align) text.alignment = align;
+        }
+
         /// <summary>Centres the label's line on yCentre inside a box of the given width.</summary>
         public void At(float x, float yCentre, float width) => AvBind.Place(text.rectTransform, x, yCentre - Box * 0.5f, width, Box);
 

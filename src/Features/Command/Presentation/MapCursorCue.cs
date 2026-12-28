@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the hints beside the mouse on the big map: the label saying what a click does, brackets on the hovered contact,
+/// the ruler line from the range mark, and the growing selection circle.
+/// </summary>
 internal static class MapCursorCue
 {
     private const float PillHeight = 20f;
@@ -151,14 +155,14 @@ internal static class MapCursorCue
 
     private static string AreaLabel()
     {
-        if (!SelectionArea.Previewing) return "HOLD FOR AREA";
+        if (!SelectionArea.Previewing) return "Hold for area";
         int step = SelectionArea.Radius < 1000f ? 10 : 100;
         int metres = Mathf.RoundToInt(SelectionArea.Radius / step) * step;
         if (metres != lastDistance)
         {
             lastDistance = metres;
-            string distance = metres < 1000 ? metres + " M" : AvNum.Fixed(metres * .001f, 1) + " KM";
-            distanceLabel = distance + "  ·  RELEASE TO ADD";
+            string distance = metres < 1000 ? metres + " m" : AvNum.Fixed(metres * .001f, 1) + " km";
+            distanceLabel = MfdStrings.Map.ReleaseToAdd(distance);
         }
         return distanceLabel;
     }
@@ -212,64 +216,64 @@ internal static class MapCursorCue
             tone = dragging == MapBoxMode.Drop ? warn : accent;
             int groups = StrCommanderController.GroupsInBox(dragging, MfdMapInteractions.CurrentBoxScreenRect);
             if (groups > 0)
-                return (dragging == MapBoxMode.Drop ? "-" : StrCommanderController.BoxAdds ? "+" : "") + groups + (groups == 1 ? " GROUP" : " GROUPS");
+                return (dragging == MapBoxMode.Drop ? "-" : StrCommanderController.BoxAdds ? "+" : "") + MfdStrings.Map.BoxGroups(groups);
             int n = MfdMapInteractions.PreviewBoxCount(map, MfdMapInteractions.CurrentBoxScreenRect, dragging);
-            return dragging == MapBoxMode.Drop ? "-" + n + " DROP" : "+" + n + " ADD";
+            return dragging == MapBoxMode.Drop ? MfdStrings.Map.BoxDrop(n) : MfdStrings.Map.BoxAdd(n);
         }
         if (ReliefNavigator.Turning)
         {
             int yaw = Mathf.RoundToInt(MfdTerrainRelief.Yaw);
             string hdg = (yaw > 0 ? "+" : yaw < 0 ? "-" : "") + AvNum.Fixed(Mathf.Abs(yaw), 0).PadLeft(3, '0');
-            return "ORBIT  " + hdg + "° · " + MfdChromeLay.TwoDigits(Mathf.RoundToInt(MfdTerrainRelief.Pitch)) + "°";
+            return MfdStrings.Map.Orbit(hdg, MfdChromeLay.TwoDigits(Mathf.RoundToInt(MfdTerrainRelief.Pitch)));
         }
         if (!MapCursor.OverMap) return null;
         if (MapPicker.IsBusy)
         {
             tone = warn;
-            string prompt = MapPicker.Prompt ?? "ARMED TOOL";
+            string prompt = MapPicker.Prompt ?? MfdStrings.Map.ArmedTool;
             int dot = prompt.IndexOf('·');
             string shortVerb = dot > 0 ? prompt.Substring(0, dot).Trim() : prompt;
             if (shortVerb.Length > 20) shortVerb = shortVerb.Substring(0, 20);
-            return shortVerb + " · RMB PLACE";
+            return MfdStrings.Map.RightPlaces(MfdStrings.Show(shortVerb));
         }
         if (MfdTerrainRelief.IsDrawing && (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)))
-            return "ALT+DRAG: ORBIT / TILT";
+            return "Alt+drag: orbit and tilt";
         MapBoxMode box = MfdMapInteractions.BoxModeNow();
         if (box != MapBoxMode.None)
         {
             tone = box == MapBoxMode.Drop ? warn : accent;
-            return box == MapBoxMode.Drop ? "DRAG: BOX DROP" : "DRAG: BOX ADD";
+            return box == MapBoxMode.Drop ? "Drag: box drop" : "Drag: box add";
         }
 
         MapRightClick right = MfdMapInteractions.RightRule(map);
-        if (right == MapRightClick.StrOrder) return null; // the readout at the town or front says it
+        if (right == MapRightClick.StrOrder) return null; // the readout at the town says it
         UnitMapIcon contact = MapCursor.HoveredContact;
         if (contact != null)
         {
             bool selected = map.selectedIcons != null && map.selectedIcons.Contains(contact);
             bool adds = CommandSettings.Current?.MapClickAdds?.Value != false ||
                 MfdMapInteractions.ShiftHeld() || MfdMapInteractions.ControlHeld();
-            if (selected && adds) { tone = warn; return "LMB: DROP · RMB: MENU"; }
-            return adds ? "LMB: +ADD · RMB: MENU" : "LMB: ONLY · RMB: MENU";
+            if (selected && adds) { tone = warn; return "LMB: drop · RMB: menu"; }
+            return adds ? "LMB: add · RMB: menu" : "LMB: select · RMB: menu";
         }
         AirbaseMapIcon airfield = MapCursor.HoveredAirbase;
         if (airfield != null) return AirfieldPill(map, airfield.airbase, warn, ref tone);
-        if (right == MapRightClick.Wing) { tone = friendly; return "RMB: MOVE WING"; }
-        if (right == MapRightClick.Native) { tone = friendly; return "RMB: WAYPOINT"; }
+        if (right == MapRightClick.Wing) { tone = friendly; return "RMB: move wing"; }
+        if (right == MapRightClick.Native) { tone = friendly; return "RMB: waypoint"; }
         return null;
     }
 
     private static string AirfieldPill(DynamicMap map, Airbase field, Color warn, ref Color tone)
     {
-        if (!AirfieldState.Picking(map)) return "LMB: SELECT · RMB: MENU";
+        if (!AirfieldState.Picking(map)) return "LMB: select · RMB: menu";
         AirfieldUse use = AirfieldState.Use(field, map.HQ);
-        if (AirfieldLook.Usable(use)) return "LMB: FLY FROM HERE · RMB: MENU";
+        if (AirfieldLook.Usable(use)) return "LMB: fly from here · RMB: menu";
         tone = warn;
         return use switch
         {
-            AirfieldUse.NoAircraft => "NO AIRCRAFT HERE · RMB: MENU",
-            AirfieldUse.NoHangars => "NO HANGARS LEFT · RMB: MENU",
-            _ => "OUT OF ACTION · RMB: MENU"
+            AirfieldUse.NoAircraft => "No aircraft here · RMB: menu",
+            AirfieldUse.NoHangars => "No hangars left · RMB: menu",
+            _ => "Out of action · RMB: menu"
         };
     }
 
@@ -315,7 +319,7 @@ internal static class MapCursorCue
         if (value != lastText)
         {
             lastText = value;
-            text.text = value;
+            AvText.Set(text, value);
             w = Mathf.Clamp(Mathf.Ceil(AvText.Width(text)) + 14f, 44f, 220f);
             Vector2 nextSize = new Vector2(w, height);
             if (rect.sizeDelta != nextSize) rect.sizeDelta = nextSize;

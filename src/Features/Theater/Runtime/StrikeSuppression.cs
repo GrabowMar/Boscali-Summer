@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The host's record of how pinned down each rooftop strongpoint is by nearby enemy blasts, fading over time; pinned nests
+/// stop firing and make their zone easier to capture.
+/// </summary>
 internal static class StrikeSuppression
 {
     private sealed class Entry

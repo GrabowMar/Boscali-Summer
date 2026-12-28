@@ -50,6 +50,10 @@ internal static class MapTerrainCollider
     }
 }
 
+/// <summary>
+/// Gives the game's grass and detail renderer the ground height on the mod's maps, from an unseen mesh that is refilled
+/// before a height bake when the detail window has moved.
+/// </summary>
 internal static class MapTerrainHeightBake
 {
     private static readonly Dictionary<TerrainHeightMap, Proxy> proxies = new Dictionary<TerrainHeightMap, Proxy>();

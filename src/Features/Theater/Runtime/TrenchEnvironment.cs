@@ -41,6 +41,10 @@ internal static class TrenchTerrain
         => TryTerrain(new Vector3(x, 0f, z), out ground, out _);
 }
 
+/// <summary>
+/// Fast lookup of the distance to the nearest road, built from the map's road network, so trenches are not dug across roads
+/// and anti-tank guns are placed to watch them.
+/// </summary>
 internal static class TrenchRoadIndex
 {
     private const float CellSize = 32f;

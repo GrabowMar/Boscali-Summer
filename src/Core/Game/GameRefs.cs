@@ -396,6 +396,10 @@ internal static partial class GameRefs
         Check(AircraftRefs.TurbojetControlInputsRef, "Turbojet.controlInputs(ref)", missing);
         CheckFieldType(AircraftRefs.TurbojetAircraft, typeof(Aircraft), "Turbojet.aircraft", missing);
         Check(AircraftRefs.TurbojetAircraftRef, "Turbojet.aircraft(ref)", missing);
+        CheckFieldType(AircraftRefs.TurbojetSpoolAudio, typeof(AudioSource), "Turbojet.turbineSpoolAudio", missing);
+        Check(AircraftRefs.TurbojetSpoolAudioRef, "Turbojet.turbineSpoolAudio(ref)", missing);
+        CheckFieldType(AircraftRefs.TurbojetIntakeAudio, typeof(AudioSource), "Turbojet.turbineIntakeAudio", missing);
+        Check(AircraftRefs.TurbojetIntakeAudioRef, "Turbojet.turbineIntakeAudio(ref)", missing);
         Check(AircraftRefs.TurbojetFixedUpdate, "Turbojet.FixedUpdate", missing);
 
         CheckFieldType(AircraftRefs.MountedMissileRailLength, typeof(float), "MountedMissile.railLength", missing);
@@ -408,36 +412,6 @@ internal static partial class GameRefs
         Check(AircraftRefs.MountedMissileDoorOpenDurationRef, "MountedMissile.doorOpenDuration(ref)", missing);
         Check(AircraftRefs.MountedMissileFire, "MountedMissile.Fire", missing);
 
-        Check(AircraftRefs.SwingRotatorType, "SwingWingController.RotatorInput", missing);
-        Check(AircraftRefs.SwingAeroPropType, "SwingWingController.RotatorInput.SweepAeroProperties", missing);
-        CheckFieldType(AircraftRefs.SwingAircraft, typeof(Aircraft), "SwingWingController.aircraft", missing);
-        Check(AircraftRefs.SwingAircraftRef, "SwingWingController.aircraft(ref)", missing);
-        Check(AircraftRefs.SwingRotators, "SwingWingController.rotators", missing);
-        CheckFieldType(AircraftRefs.SwingLockingSurfaces, typeof(ControlSurface[]), "SwingWingController.lockingControlSurfaces", missing);
-        Check(AircraftRefs.SwingLockingSurfacesRef, "SwingWingController.lockingControlSurfaces(ref)", missing);
-        CheckFieldType(AircraftRefs.SwingForwardMach, typeof(float), "SwingWingController.forwardMach", missing);
-        Check(AircraftRefs.SwingForwardMachRef, "SwingWingController.forwardMach(ref)", missing);
-        CheckFieldType(AircraftRefs.SwingSweptMach, typeof(float), "SwingWingController.sweptMach", missing);
-        Check(AircraftRefs.SwingSweptMachRef, "SwingWingController.sweptMach(ref)", missing);
-        CheckFieldType(AircraftRefs.SwingDisplayAngleMin, typeof(float), "SwingWingController.displayAngleMin", missing);
-        Check(AircraftRefs.SwingDisplayAngleMinRef, "SwingWingController.displayAngleMin(ref)", missing);
-        CheckFieldType(AircraftRefs.SwingDisplayAngleMax, typeof(float), "SwingWingController.displayAngleMax", missing);
-        Check(AircraftRefs.SwingDisplayAngleMaxRef, "SwingWingController.displayAngleMax(ref)", missing);
-        CheckFieldType(AircraftRefs.SwingRotPart, typeof(AeroPart), "SwingWingController.RotatorInput.part", missing);
-        Check(AircraftRefs.SwingRotCriticalParts, "SwingWingController.RotatorInput.criticalParts", missing);
-        CheckFieldType(AircraftRefs.SwingRotAnchor, typeof(Transform), "SwingWingController.RotatorInput.anchor", missing);
-        Check(AircraftRefs.SwingRotCounterRotators, "SwingWingController.RotatorInput.counterRotators", missing);
-        Check(AircraftRefs.SwingRotConnectedParts, "SwingWingController.RotatorInput.connectedParts", missing);
-        CheckFieldType(AircraftRefs.SwingRotMinAngle, typeof(float), "SwingWingController.RotatorInput.minAngle", missing);
-        CheckFieldType(AircraftRefs.SwingRotMaxAngle, typeof(float), "SwingWingController.RotatorInput.maxAngle", missing);
-        CheckFieldType(AircraftRefs.SwingRotSpeed, typeof(float), "SwingWingController.RotatorInput.rotationSpeed", missing);
-        CheckFieldType(AircraftRefs.SwingRotSpring, typeof(float), "SwingWingController.RotatorInput.spring", missing);
-        CheckFieldType(AircraftRefs.SwingRotDamp, typeof(float), "SwingWingController.RotatorInput.damp", missing);
-        CheckFieldType(AircraftRefs.SwingRotBreakStrength, typeof(float), "SwingWingController.RotatorInput.breakStrength", missing);
-        Check(AircraftRefs.SwingRotSweepAero, "SwingWingController.RotatorInput.sweepAeroProperties", missing);
-        CheckFieldType(AircraftRefs.SwingAeroPart, typeof(AeroPart), "SwingWingController.SweepAeroProperties.part", missing);
-        CheckFieldType(AircraftRefs.SwingAeroAreaChange, typeof(float), "SwingWingController.SweepAeroProperties.swingAreaChange", missing);
-        CheckFieldType(AircraftRefs.SwingAeroDragChange, typeof(float), "SwingWingController.SweepAeroProperties.swingDragChange", missing);
         Check(AircraftRefs.TurbofanCriticalPartType, "Turbofan.CriticalPart", missing);
         CheckFieldType(AircraftRefs.TurbofanPart, typeof(UnitPart), "Turbofan.part", missing);
         Check(AircraftRefs.TurbofanPartRef, "Turbofan.part(ref)", missing);

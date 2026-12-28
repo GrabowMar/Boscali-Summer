@@ -29,9 +29,11 @@ Included components:
   effects and original procedural sounds. User radio music is not bundled.
 - Hell particle presets contain native Unity components only. The MIT particle
   authoring tool is not a runtime dependency; its credit is retained below.
-
-Kaiju artwork credit: Free Creature Rig Project, supplied from
-https://www.cgtrader.com/free-3d-models/character/fantasy-character/free-creature-rig-project
+- UnityRHI / UnityDLSSNR by KuanMi (MIT) provides the D3D12 command-stream bridge,
+  DLSS Super Resolution (DLAA / Transformer), DLSS 5 Neural Rendering integration,
+  and DLSS Frame Generation support; see the full notice and license below.
+  Bundled NVIDIA NGX DLLs (nvngx_dlss.dll, nvngx_dlssg.dll) remain under the
+  NVIDIA RTX SDKs license. User-supplied nvngx_dlssnr.dll is not redistributed.
 
 Map relief credit: parts of the ground of some maps are derived from the Copernicus
 DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
@@ -1216,3 +1218,80 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+======================================================================
+src/Core/Effects/Dlss/ThirdParty/UnityDLSSNR/NOTICE.txt
+======================================================================
+UnityRHI / UnityDLSSNR by KuanMi (MIT License; see LICENSE.txt).
+https://github.com/Kuan-Mi/UnityDLSSNR
+Source commit: 3c375afb (main)
+Native plugin release: v1.0.3 (top.kuanmi.unityrhi.native-1.0.3.zip)
+
+Integrated components:
+- Adapted C# wire ABI, native interop, camera contexts, RenderGraph pass logic,
+  and standalone HLSL input-preparation shaders in src/Core/Effects/Dlss/ and
+  nomodkit mods/boscalisummer/assets/Core/Effects/Assets/Source/Dlss*.shader:
+  - CommandStreamWire.h / CommandStream.h / NvrhiTypes.cs / NativeTypes.cs
+  - RhiCore.cs / DlssContext.cs / DlssNrContext.cs / FrameGenerationInputs.cs
+  - DlssCameraContext.cs / DlssNrCameraContext.cs / DlssFgCameraContext.cs
+  - DlssPrepareInputs.shader / DlssNrPrepareInputs.shader / DlssFgPrepareInputs.shader
+  - DlssFgRenderFeature.cs / DlssNrRenderFeature.cs / UnityRhiDlssIUpscaler.cs
+- Prebuilt Windows x64 native runtime binaries packed in core-dlss.bsa:
+  - UnityRHI.dll (KuanMi, MIT)
+  - NRI.dll (NVIDIA Rendering Interface, MIT)
+  - D3D12HeapHook.dll (KuanMi, MIT)
+  - nvngx_dlss.dll (NVIDIA DLSS Super Resolution, NVIDIA RTX SDKs license)
+  - nvngx_dlssg.dll (NVIDIA DLSS Frame Generation, NVIDIA RTX SDKs license)
+
+Upstream UnityRHI third-party notices retained:
+- NVRHI (API/design port): MIT (see NVIDIA CORPORATION license below)
+- DirectX-Headers (v1.717.0-preview): MIT
+- NVIDIA NGX / DLSS runtimes: NVIDIA RTX SDKs license (proprietary signed NVIDIA binaries;
+  user-supplied nvngx_dlssnr.dll is NOT redistributed here)
+
+======================================================================
+src/Core/Effects/Dlss/ThirdParty/UnityDLSSNR/LICENSE.txt
+======================================================================
+MIT License
+
+Copyright (c) 2026 KuanMi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- NVRHI (MIT License, upstream component of UnityRHI) ---
+
+Copyright (c) 2014-2021, NVIDIA CORPORATION. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

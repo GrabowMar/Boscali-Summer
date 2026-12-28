@@ -96,10 +96,13 @@ public static class SupportMapMode
     internal delegate bool SatelliteReader(byte side, float time, out SupportSatSnapshot sat);
     internal static SatelliteReader ReadSatellite;
     internal static Action<byte, SupportMapPlot> ReadPlot;
+    /// <summary>What the armed call finds at a spot, null when there is nothing to say; blind when its guns see no target there.</summary>
+    internal delegate string AimReader(float x, float z, out bool blind);
+    internal static AimReader ReadAim;
     // Borrow the full north-up colour raster. The command map owns its lifetime.
     internal static Func<UnityEngine.Texture2D> SatelliteImage;
 
-    internal static void Clear() { GestureArmed = false; TabChanged = null; ReadSatellite = null; ReadPlot = null; SatelliteImage = null; }
+    internal static void Clear() { GestureArmed = false; TabChanged = null; ReadSatellite = null; ReadPlot = null; ReadAim = null; SatelliteImage = null; }
 }
 
 /// <summary>Caller-owned drawing data. The support module filters these markers for the observing side.</summary>
@@ -109,15 +112,19 @@ internal sealed class SupportMapPlot
     internal WarPoint? Home, Target;
     internal int ArmedSiteId;
     internal float ArmedRange;
+    internal float GunReach;
     internal (WarPoint At, float Start, float End)? Launch;
+    /// <summary>The own SOF team waiting in the field, and how far from there it takes the next call.</summary>
+    internal (WarPoint At, float Until, float Reach)? Team;
 
     internal void Clear()
     {
         Trucks.Clear();
         Home = Target = null;
         ArmedSiteId = 0;
-        ArmedRange = 0f;
+        ArmedRange = GunReach = 0f;
         Launch = null;
+        Team = null;
     }
 }
 
@@ -140,12 +147,15 @@ internal sealed class TacticalLogEntry
     }
 }
 
+/// <summary>
+/// The local player's command map state: commander mode, order tool, selected front, battle groups or air package, visible
+/// war layers, right-click actions, front labels.
+/// </summary>
 internal static class CommandOverlayState
 {
     public static event Action AppearanceChanged;
     public static event Action LayoutChanged;
     public static event Action TickerChanged;
-    public static event Action GridOverlayChanged;
     public static event Action WarLayersChanged;
     public static event Action CommanderModeChanged;
     public static event Action StrSelectionChanged;
@@ -154,13 +164,12 @@ internal static class CommandOverlayState
     public static void NotifyAppearanceChanged() => AppearanceChanged?.Invoke();
     public static void NotifyLayoutChanged() => LayoutChanged?.Invoke();
     public static void NotifyTickerChanged() => TickerChanged?.Invoke();
-    public static void NotifyGridOverlayChanged() => GridOverlayChanged?.Invoke();
 
     public static bool WarLayerEnabled { get; private set; } = true;
-    public static bool WarLayerFronts { get; private set; } = true;
     public static bool WarLayerOperation { get; private set; } = true;
     public static bool WarLayerSorties { get; private set; } = true;
-    public static int SelectedFrontId { get; private set; }
+    /// <summary>The town the STR panel and the war map talk about; 0 = none.</summary>
+    public static int SelectedZoneId { get; private set; }
     public static bool CommanderMode { get; private set; }
     public static bool IsCommanderActive => CommanderMode;
     public static StrMapTool ActiveStrTool { get; private set; }
@@ -170,7 +179,7 @@ internal static class CommandOverlayState
     public static bool PendingGroupEmergencyBuy { get; private set; }
     public static bool ClusterUnitIcons { get; private set; } = true;
     public static int SelectedAirPackageId { get; private set; }
-    public static event Action<int> StrFrontPicked;
+    public static event Action<int> StrZonePicked;
     internal static bool ProductionVisible { get; set; }
     internal static bool IndustryVisible { get; set; }
     internal static bool ResourcesVisible { get; set; } = true;
@@ -184,14 +193,14 @@ internal static class CommandOverlayState
     private sealed class ContextContributorEntry
     {
         public string Key;
-        public Action<float, float, int, int, List<MapContextActionSpec>> Callback;
+        public Action<float, float, int, List<MapContextActionSpec>> Callback;
     }
 
     private static readonly List<ContextContributorEntry> contextContributors = new List<ContextContributorEntry>(8);
 
-    public static void SelectStrFront(int id)
+    public static void PickStrZone(int zoneId)
     {
-        if (IsCommanderActive && id > 0) StrFrontPicked?.Invoke(id);
+        if (IsCommanderActive && zoneId > 0) StrZonePicked?.Invoke(zoneId);
     }
 
     public static void SetCommanderMode(bool active)
@@ -338,7 +347,7 @@ internal static class CommandOverlayState
 
     public static void RegisterContextContributor(
         string key,
-        Action<float, float, int, int, List<MapContextActionSpec>> contributor)
+        Action<float, float, int, List<MapContextActionSpec>> contributor)
     {
         if (string.IsNullOrEmpty(key)) return;
         if (contributor == null)
@@ -373,8 +382,7 @@ internal static class CommandOverlayState
     public static void CollectContextActions(
         float worldX,
         float worldZ,
-        int frontId,
-        int brigadeId,
+        int groupId,
         List<MapContextActionSpec> output)
     {
         if (output == null) return;
@@ -384,7 +392,7 @@ internal static class CommandOverlayState
             if (entry.Callback == null) continue;
             try
             {
-                entry.Callback(worldX, worldZ, frontId, brigadeId, output);
+                entry.Callback(worldX, worldZ, groupId, output);
             }
             catch (Exception ex)
             {
@@ -410,13 +418,6 @@ internal static class CommandOverlayState
         WarLayersChanged?.Invoke();
     }
 
-    public static void SetWarLayerFronts(bool enabled)
-    {
-        if (WarLayerFronts == enabled) return;
-        WarLayerFronts = enabled;
-        WarLayersChanged?.Invoke();
-    }
-
     public static void SetWarLayerOperation(bool enabled)
     {
         if (WarLayerOperation == enabled) return;
@@ -431,10 +432,10 @@ internal static class CommandOverlayState
         WarLayersChanged?.Invoke();
     }
 
-    public static void SetSelectedFrontId(int frontId)
+    public static void SetSelectedZone(int zoneId)
     {
-        if (SelectedFrontId == frontId) return;
-        SelectedFrontId = frontId;
+        if (SelectedZoneId == zoneId) return;
+        SelectedZoneId = zoneId;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
@@ -458,9 +459,6 @@ internal static class CommandOverlayState
 
     internal static class MapProjection
     {
-        public delegate bool ProjectHandler(float worldX, float worldZ, out float mapX, out float mapY);
-        public delegate bool LandCheckHandler(out Func<float, float, bool> isLand);
-
         private static UnityEngine.RectTransform theaterVectorHost;
         private static UnityEngine.RectTransform interactiveChromeHost;
 
@@ -542,52 +540,8 @@ internal static class CommandOverlayState
         public static void Unbind() => TacticalLogSlot.Unbind();
     }
 
-    /// <summary>The front lines exactly as the war map draws them, for whatever has to point at a drawn line.</summary>
-    public static IReadOnlyList<WarFrontLineView> DrawnFronts { get; private set; } = Array.Empty<WarFrontLineView>();
-    public static int DrawnFrontsRevision { get; private set; }
-
-    public static void PublishFronts(IReadOnlyList<WarFrontLineView> lines)
-    {
-        DrawnFronts = lines;
-        DrawnFrontsRevision++;
-    }
-
-    /// <summary>Where a front's tag and clicks belong: on its drawn line, next to the road it fights over.</summary>
-    public static bool TryFrontAnchor(in WarSnapshotView snapshot, in WarFrontView front, out float x, out float z)
-    {
-        x = z = 0f;
-        if (front.IsPlayerDrawn && front.ControlPoints != null && front.ControlPoints.Length > 0)
-        {
-            WarPoint middle = front.ControlPoints[front.ControlPoints.Length / 2];
-            (x, z) = (middle.X, middle.Z);
-            return true;
-        }
-        for (int i = 0; i < snapshot.FrontLines.Count; i++)
-        {
-            WarFrontLineView line = snapshot.FrontLines[i];
-            if (line.ComponentId != front.ComponentId || line.Points.Length == 0) continue;
-            WarPoint middle = line.Points[line.Points.Length / 2];
-            (x, z) = (middle.X, middle.Z);
-            float nearest = float.PositiveInfinity;
-            for (int d = 0; d < DrawnFronts.Count; d++)
-            {
-                if (DrawnFronts[d].ComponentId != front.ComponentId) continue;
-                foreach (WarPoint p in DrawnFronts[d].Points)
-                {
-                    float dx = p.X - middle.X, dz = p.Z - middle.Z, distance = dx * dx + dz * dz;
-                    if (distance < nearest) (nearest, x, z) = (distance, p.X, p.Z);
-                }
-            }
-            return true;
-        }
-        if (front.HqZoneId <= 0 || !WarMapRoute.TryZone(in snapshot, front.HqZoneId, out WarZoneView hq)) return false;
-        (x, z) = (hq.X, hq.Z);
-        return true;
-    }
-
     public static void ResetForScene()
     {
-        PublishFronts(Array.Empty<WarFrontLineView>());
         CommanderMode = ProductionVisible = IndustryVisible = AvionicsTakeControlVisible = false;
         ActiveStrTool = StrMapTool.None;
         PendingGeneralId = 0;
@@ -601,10 +555,9 @@ internal static class CommandOverlayState
         ResourceFilter = null;
         SupportMapMode.GestureArmed = false;
         WarLayerEnabled = true;
-        WarLayerFronts = true;
         WarLayerOperation = true;
         WarLayerSorties = true;
-        SelectedFrontId = 0;
+        SelectedZoneId = 0;
         MapProjection.ClearHosts();
     }
 
@@ -621,7 +574,7 @@ internal static class CommandOverlayState
         selectedGroupIds.Clear();
         ResourcesVisible = true;
         ResourceFilter = null;
-        StrFrontPicked = null;
+        StrZonePicked = null;
         CommanderModeChanged = null;
         StrSelectionChanged = null;
         OrderPingRequested = null;
@@ -630,13 +583,11 @@ internal static class CommandOverlayState
         AppearanceChanged = null;
         LayoutChanged = null;
         TickerChanged = null;
-        GridOverlayChanged = null;
         WarLayersChanged = null;
         WarLayerEnabled = true;
-        WarLayerFronts = true;
         WarLayerOperation = true;
         WarLayerSorties = true;
-        SelectedFrontId = 0;
+        SelectedZoneId = 0;
         GetTerrainGhost = null;
         SetTerrainGhost = null;
         MapProjection.Unbind();

@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the STRIKE page that draws your side's support strikes as flight paths to impact, the satellite pass with
+/// its time left, the cyber attack circle and the armed or cooling perks.
+/// </summary>
 internal sealed partial class StrikePage
 {
     private const float X0 = 128f, X1 = 358f, W = 440f, HalfSat = 108f, HalfCyber = -112f;

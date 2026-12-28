@@ -8,6 +8,10 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Shows storm lightning on each player's own screen: works out strikes from the shared weather and mission time, draws
+/// bolts, lights the clouds and queues delayed thunder.
+/// </summary>
 internal sealed class LightningDirector : IClientEffect
 {
     private struct ActiveStrike { internal LightningEvent Event; internal bool Valid; }
@@ -17,7 +21,7 @@ internal sealed class LightningDirector : IClientEffect
     private readonly Vector3[] channel = new Vector3[Points], fork = new Vector3[BranchPoints];
     private readonly ThunderSoundscape thunder = new ThunderSoundscape();
     private readonly WeatherField slotField = new WeatherField();
-    private readonly StormCell[] slotCells = new StormCell[StormLattice.EnumerateCap];
+    private readonly StormCell[] slotCells = new StormCell[StormLattice.EnumerateCap + Superstructures.MaxStorms];
     private int slotCellCount;
     private int cachedSlot = -1;
     private WeatherKey builtKey;
@@ -69,7 +73,8 @@ internal sealed class LightningDirector : IClientEffect
                     }
 
                     slotField.Frame.ToTape(observerGlobal.x, observerGlobal.z, out float qx, out float qz);
-                    slotCellCount = StormLattice.Enumerate(slotField.Lattice, qx, qz, StormLattice.EnumerateRange, slotCells);
+                    slotCellCount = StormLattice.Enumerate(slotField.Lattice, qx, qz, StormLattice.EnumerateRange, slotCells, StormLattice.EnumerateCap);
+                    for (int i = 0; i < slotField.SetStormCount; i++) slotCells[slotCellCount++] = slotField.SetStormAt(i);
                     cachedSlot = slot;
                 }
                 for (int source = 0; source < slotCellCount + slotField.SuperstructureCount; source++)

@@ -10,6 +10,10 @@ namespace BoscaliSummer.Features.Command.Presentation;
 
 using Mission = NuclearOption.SavedMission.Mission;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Missions page: its Jobs, Brief, Gamemode and Tasks tabs, and how jobs
+/// and mission objectives are gathered and sorted for them.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed class MissionPresenter : Presenter
@@ -59,6 +63,7 @@ internal static partial class VanillaMfdRebuild
         private AvSection hudSection, openSection;
         private AvPagedStack<JobCard> hudJobs, openJobs;
         private AvRow openEmpty;
+        private MfdPlateArt openEmptyArt;
         private MissionTaskPlot taskPlot;
         private MissionTaskActions taskActions;
         private int openSlipId = -2;
@@ -89,18 +94,18 @@ internal static partial class VanillaMfdRebuild
 
         protected override (AvIcon Icon, string Label)[] TabItems { get; } = new[]
         {
-            (AvIcon.Star, "Jobs"),
-            (AvIcon.Flag, "Brief"),
-            (AvIcon.Target, "Gamemode"),
-            (AvIcon.ListDetails, "Tasks"),
+            (AvIcon.Star, MfdStrings.Chrome.MisTabJobs),
+            (AvIcon.Flag, MfdStrings.Chrome.MisTabBrief),
+            (AvIcon.Target, MfdStrings.Chrome.MisTabGamemode),
+            (AvIcon.ListDetails, MfdStrings.Chrome.MisTabTasks),
         };
 
         protected override void BuildContent()
         {
-            Console.SetTabTip(0, "Review assignments and available jobs.");
-            Console.SetTabTip(1, "Read the mission briefing and check faction progress.");
-            Console.SetTabTip(2, "Check the rules and current match status.");
-            Console.SetTabTip(3, "Track the progress of each mission objective.");
+            Console.SetTabTip(0, MfdStrings.Chrome.MisTipJobs);
+            Console.SetTabTip(1, MfdStrings.Chrome.MisTipBrief);
+            Console.SetTabTip(2, MfdStrings.Chrome.MisTipGamemode);
+            Console.SetTabTip(3, MfdStrings.Chrome.MisTipTasks);
             BuildJobsPage(CreatePage());
             BuildBriefPage(CreatePage());
             BuildModePage(CreatePage());
@@ -114,6 +119,8 @@ internal static partial class VanillaMfdRebuild
         }
 
         protected override string AmbientStatus() => "";
+
+        public override void OnParked() => taskActions?.CancelConfirmation();
 
         protected override void OnPageChanged(int index)
         {
@@ -131,6 +138,16 @@ internal static partial class VanillaMfdRebuild
             openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 8f,
                 (parent, slot) => BuildJob(parent), (index, card) => BindJob(hudShown + index, card)));
             openEmpty = page.Add(new AvRow(page.Content));
+            openEmptyArt = AvLay.Child(openEmpty.Rect, "ContoursArt").gameObject.AddComponent<MfdPlateArt>();
+            if (MfdPlates.Apply(openEmptyArt, MfdPlate.Contours))
+            {
+                openEmptyArt.color = MfdPlates.Tint(background: true).WithAlpha(0.32f);
+                openEmptyArt.rectTransform.anchorMin = new Vector2(1f, 0f);
+                openEmptyArt.rectTransform.anchorMax = new Vector2(1f, 1f);
+                openEmptyArt.rectTransform.pivot = new Vector2(1f, 0.5f);
+                openEmptyArt.rectTransform.sizeDelta = new Vector2(96f, 0f);
+                openEmptyArt.rectTransform.anchoredPosition = new Vector2(-2f, 0f);
+            }
 
             taskPlot = new MissionTaskPlot(page.Content); AvLay.Show(taskPlot.Rect, false);
             taskActions = new MissionTaskActions(page.Content, RequestRefresh); Console.Ticker.Register(taskActions);
@@ -220,7 +237,9 @@ internal static partial class VanillaMfdRebuild
                     hudShown > 0 ? MfdStrings.Mission.NoOtherJobs :
                     MfdSecondaryObjectives.EmptyMessage(!model.Installed ? BoardEmptyReason.Unavailable : !secondaryFresh ? BoardEmptyReason.LinkLost : BoardEmptyReason.Ready);
                 int split = message.IndexOf('\n');
-                openEmpty.Set(split < 0 ? message : message.Substring(0, split), split < 0 ? "" : message.Substring(split + 1), "",
+                string head = split < 0 ? message : message.Substring(0, split);
+                string sub = split < 0 ? MfdStrings.Chrome.MisEmptyHint : message.Substring(split + 1);
+                openEmpty.Set(head, sub, "",
                     model.Installed && !secondaryFresh ? AvState.Caution : AvState.Inert);
             }
             openSection.SetCaption(openShown > 0 ? MfdStrings.Mission.Open(openShown) : MfdStrings.Mission.Value0Open);
@@ -312,7 +331,7 @@ internal static partial class VanillaMfdRebuild
 
         private void RenderBrief()
         {
-            string clock = model.Clock == "—" ? "" : "T+" + model.Clock;
+            string clock = model.Clock == "—" ? "" : MfdStrings.Chrome.MissionTimePrefix(model.Clock);
             string meta = model.Mode.Length == 0 || clock.Length == 0 ? model.Mode + clock : model.Mode + "   /   " + clock;
             briefText.Set(model.Brief);
 
@@ -432,7 +451,7 @@ internal static partial class VanillaMfdRebuild
             if (!has) return;
             AvState state = report.Ready ? AvState.Info : AvState.Caution;
             modePhase.Set(report.Name, report.Ready ? report.Phase : MfdStrings.Mission.WaitingForHost, "", state);
-            modeScore.Set(MfdStrings.Mission.BdfPala, MfdStrings.Mission.TeamScore, AvNum.Fixed(report.Score0, 0) + " : " + AvNum.Fixed(report.Score1, 0), AvState.Info);
+            modeScore.Set(MfdStrings.Mission.BdfPala, MfdStrings.Mission.TeamScore, MfdStrings.Chrome.ScorePair(AvNum.Fixed(report.Score0, 0), AvNum.Fixed(report.Score1, 0)), AvState.Info);
             modeTimer.Set(MfdStrings.Mission.TimeRemaining, "", AvNum.Clock(report.RemainingSeconds), AvState.Info);
             modeObjective.Set(report.Objective);
             modeRoute.Set(report.Route);

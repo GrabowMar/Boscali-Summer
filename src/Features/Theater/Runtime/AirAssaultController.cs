@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Drops infantry from aircraft: Ibis fast-rope and rappel, HALO paratroopers, rope exfil of a squad, and the AI transport
+/// helicopters the war sends to a landing zone.
+/// </summary>
 internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 {
     public static AirAssaultController Instance { get; private set; }

@@ -18,6 +18,10 @@ internal static class CloudVolumeView
         WeatherVolumeDressing.AnyActiveFrame >= 0 && WeatherVolumeDressing.AnyActiveFrame >= Time.frameCount - 2;
 }
 
+/// <summary>
+/// Draws the mod's volumetric clouds for the main camera, with blast holes and nuclear mushroom clouds, and tells whether a
+/// point is in cloud and how much sun gets through.
+/// </summary>
 internal sealed class WeatherVolumeDressing : IClientEffect
 {
     public string EffectId => "clouds";
@@ -49,6 +53,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static readonly int EnvelopeTexId = Shader.PropertyToID("_WeatherEnvelopeTex");
     private static readonly int EnvelopeOnId = Shader.PropertyToID("_WeatherEnvelopeOn");
     private static readonly int PhaseMaskId = Shader.PropertyToID("_CloudPhaseMask");
+    private static readonly int CirrusId = Shader.PropertyToID("_CloudCirrusTex");
     private static readonly int FuzzId = Shader.PropertyToID("_CloudFuzz");
     private static readonly int BlastCountId = Shader.PropertyToID("_CloudBlastCount");
     private static readonly int BlastCentersId = Shader.PropertyToID("_CloudBlastA");
@@ -102,13 +107,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private float mapOffset;
     private float rainMaximum;
     private bool halfResolution, temporalBlend;
-    private Vector3 lightDirection = Vector3.up;
-    private const int SightTaps = 96, SightTapsPerCall = 6;
-    private const float SightReach = 30000f, SightCeiling = 14000f;
-    private float sightDepth, sightOpen = 1f, nextSight;
-    private int sightTap;
-    private Vector3 sightOrigin, sightDirection;
-    private float sightStep;
 
     private int mapUpdates;
     private GameObject root;
@@ -296,9 +294,11 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             OvercastLook.NightCloudDirect(true, ref sr, ref sg, ref sb);
             sunColor = new Color(sr, sg, sb, sunColor.a);
         }
-        Color ambient = RenderSettings.ambientSkyColor * RenderSettings.ambientIntensity * 0.45f +
+        // The clouds work out their own shade: what the weather over the camera took from the sky's light is given back, or a storm is dimmed twice and turns black.
+        float whole = 1f / RainAtmosphere.CurrentSkyScale;
+        Color ambient = RenderSettings.ambientSkyColor * (RenderSettings.ambientIntensity * whole * whole * 0.45f) +
             RenderSettings.fogColor * 0.30f + sunColor * (Mathf.Clamp01(sunDirection.y) * 0.09f);
-        Color ground = RenderSettings.ambientGroundColor * 0.25f + RenderSettings.fogColor * 0.10f;
+        Color ground = RenderSettings.ambientGroundColor * (whole * 0.25f) + RenderSettings.fogColor * 0.10f;
         if (sunHeight < 0f)
         {
             float ar = ambient.r, ag = ambient.g, ab = ambient.b;
@@ -307,7 +307,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             ambient = new Color(ar, ag, ab, ambient.a);
             ground = new Color(gr, gg, gb, ground.a);
         }
-        lightDirection = sunDirection;
         RainCurtainsEnabled = rainVisualsEnabled && rainMaximum > 0.02f;
         var frame = new CloudFrame
         {
@@ -378,7 +377,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             AnyActiveFrame = Time.frameCount;
             HideReason = null;
             ReplaceSkyClouds(level);
-            shadows.Update(level, field, camera);
+            shadows.Update(level, material, global.AsVector3(),
+                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, heroSig, uniforms.FogShown));
         }
         else if (!excluded)
         {
@@ -475,11 +475,10 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         if (bodiesFrame != Time.frameCount)
         {
             bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
-                uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
+                uniforms.FogShown, activeField, uniforms.HeroStrengths, displayedWeather);
             bodiesFrame = Time.frameCount;
         }
-        // No point is passed in: near detail samples the displayed weather itself, at the warped position.
-        return Mathf.Clamp01(bodies.Density(default, x, y, z));
+        return Mathf.Clamp01(bodies.Density(x, y, z));
     }
 
     internal WeatherPoint SampleDisplayedWeather(float x, float z)
@@ -492,34 +491,13 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         return nearWeight <= 0f ? outer : CloudBodies.BlendMaps(outer, near.Sample(x, z, mapHalf), nearWeight);
     }
 
-    internal float TransmissionAt(float x, float y, float z)
-    {
-        if (!Active) { sightTap = 0; sightDepth = 0f; return sightOpen = 1f; }
-        float reach = Mathf.Min(SightReach, (SightCeiling - y) / Mathf.Max(lightDirection.y, 0.03f));
-        if (reach <= 0f) { sightTap = 0; sightDepth = 0f; return sightOpen = 1f; }
-        if (Time.unscaledTime < nextSight) return sightOpen;
-        nextSight = Time.unscaledTime + 1f / 75f;
-        if (sightTap == 0)
-        {
-            sightOrigin = new Vector3(x, y, z);
-            sightDirection = lightDirection;
-            sightStep = reach / SightTaps;
-        }
-        for (int i = 0; i < SightTapsPerCall; i++)
-        {
-            Vector3 p = sightOrigin + sightDirection * (sightStep * (sightTap + 0.5f));
-            sightDepth += DensityAt(p.x, p.y, p.z) * sightStep * 0.0021f;
-            if (++sightTap < SightTaps) continue;
-            sightOpen = Mathf.Clamp01(Mathf.Exp(-sightDepth));
-            sightDepth = 0f; sightTap = 0;
-        }
-        return sightOpen;
-    }
+    // How deep in cloud the camera is and the share of the sunlight that reaches it, as the clouds are drawn.
+    internal float ViewDensity => Active ? shadows.Density : 0f;
+    internal float ViewSunlight => Active ? shadows.Sunlight : 1f;
 
     internal void Restore()
     {
         RainCurtainsEnabled = false;
-        sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
         AnyActiveFrame = -1;
         uploadedBlastRevision = int.MinValue;
         uploadedNukeVersion = int.MinValue;
@@ -559,7 +537,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private void Hide(string reason)
     {
         RainCurtainsEnabled = false;
-        sightTap = 0; sightDepth = nextSight = 0f; sightOpen = 1f;
         HideReason = reason;
         AnyActiveFrame = -1;
         uploadedNukeVersion = int.MinValue;
@@ -598,6 +575,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         material.SetTexture(EnvelopeTexId, envelope);
         material.SetFloat(EnvelopeOnId, 1f);
         rainMaximum = result.RainMaximum;
+        uniforms.SetMapTop(result.Top);
         mapUpdates++;
     }
 
@@ -659,6 +637,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             material = new Material(shader) { name = "Boscali Weather Volume", renderQueue = 2997 };
             Texture2D phaseMask = CanopyShaderBundle.GetCloudPhaseMask();
             if (phaseMask != null) material.SetTexture(PhaseMaskId, phaseMask);
+            Texture2D cirrus = CanopyShaderBundle.GetCloudCirrus();
+            if (cirrus != null) material.SetTexture(CirrusId, cirrus);
             Shader compositeShader = CanopyShaderBundle.GetFlightCloudCompositeShader();
             if (compositeShader != null && compositeShader.isSupported)
                 compositeMaterial = new Material(compositeShader) { name = "Boscali Weather Composite", renderQueue = 2997 };

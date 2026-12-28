@@ -13,7 +13,7 @@ internal static class Vx77Visuals
 {
     private const string SkinName = "VX77_Skin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
-    private static readonly string[] LiveryNames = { "BDF Slate", "PALA Night" }; // BDF first, as the paint sheets below
+    private static readonly string[] LiveryNames = { "BDF", "PALA" }; // BDF first, as the paint sheets below
 
     private static bool loaded;
     private static GameObject model;

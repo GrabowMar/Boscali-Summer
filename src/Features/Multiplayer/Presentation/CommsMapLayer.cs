@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// Draws shared comms on the open tactical map: pulsing pings, the drawing in progress, the range ruler and captions, and
+/// hosts the graphic for finished strokes.
+/// </summary>
 [DefaultExecutionOrder(101)]
 internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
 {
@@ -477,6 +481,10 @@ internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
         AvStrokes.Ring(buf, c.x, c.y, radius * 0.5f, 12, radius, col);
 }
 
+/// <summary>
+/// One caption on the tactical map, such as a ping's code and author or a text label, with a leader line back to its mark
+/// when it was moved to avoid overlap.
+/// </summary>
 internal sealed class CommsMapTag
 {
     private const float Width = 260f;
@@ -603,6 +611,10 @@ internal sealed class CommsMapTag
     }
 }
 
+/// <summary>
+/// The still part of the comms map drawing: finished pen strokes and shapes, label dots and the landing zone symbol,
+/// rebuilt only when the board or map view changes.
+/// </summary>
 internal sealed class CommsInkGraphic : MaskableGraphic
 {
     private const int MaxVertices = 60000;

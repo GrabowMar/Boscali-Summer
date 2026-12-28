@@ -124,7 +124,7 @@ internal readonly struct OpsDefenseSlot
 internal static class OpsBaseLayout
 {
     // Geometry in metres. Plot space: u away from track side (0 on truck centreline), v forward along truck heading.
-    public const float LaneHalf = 4.2f, TruckHalfW = 1.85f, TruckHalfL = 5.4f;
+    public const float TruckHalfW = 1.85f, TruckHalfL = 5.4f;
     public const float PlotU0 = 3.2f, PlotU1 = 18.0f, PlotHalfV = 9.0f;
     public const float HubTruckX = -5.8f, HubTruckZ = 0.0f;
     public const float RearStageZ = -78f, FrontExitZ = 78f;
@@ -1079,6 +1079,12 @@ internal static class OpsBaseLayout
     /// </summary>
     public static void DriveAim(in OpsPlot plot, float ahead, out float x, out float z) => ToBase(in plot, -2f * plot.Side, ahead, 0f, out x, out z, out _);
 
+    /// <summary>
+    /// How far past its pad a truck that stopped short of it is sent on its second go. The game counts a goal as reached from 5 m away and
+    /// the truck then rolls on, further the faster it came: from afar it must aim short, as on the way in, from close by a little past the pad.
+    /// </summary>
+    public static float SecondGoAhead(float shortBy) => shortBy > 0f ? Math.Clamp(4.5f - 0.45f * shortBy, -4f, 4f) : 0f;
+
     /// <summary>Departure merge point 14 m ahead of the pad (&gt; 10 m game pathfinder cache threshold).</summary>
     public static void Merge(in OpsPlot plot, out float x, out float z) => ToBase(in plot, 0f, MergeDistM, 0f, out x, out z, out _);
 
@@ -1090,17 +1096,16 @@ internal static class OpsBaseLayout
     }
 
     /// <summary>
-    /// Branching dirt-track inbound route from the rear staging lane straight onto the plot:
-    /// RearStaging -> BranchTrunk -> Approach -> ParkAim (Approach->ParkAim is always 22 m straight).
+    /// Inbound route, a lane of its own for every plot: straight up behind it from the back of the camp, then 22 m along its heading.
+    /// The game gives a vehicle full throttle when its goal lies over 60° off its nose, and drops a goal this near past 90°: out of a
+    /// shared centre lane trucks had to turn up to 125° beside their pads and shot past them.
     /// </summary>
     public static void InboundWaypoints(IReadOnlyList<OpsPlot> plots, in OpsPlot plot, List<(float X, float Z)> into)
     {
         into.Clear();
         Approach(in plot, out float ax, out float az);
         ParkAim(in plot, out float px, out float pz);
-        into.Add((0f, RearStageZ));
-        float trunkZ = Math.Clamp(az - 12f, RearStageZ + 16f, 24f);
-        into.Add((plot.Ring == 0 ? 0f : plot.Side * 8f, trunkZ));
+        into.Add((ax, MathF.Min(RearStageZ, az - 30f)));
         into.Add((ax, az));
         into.Add((px, pz));
     }

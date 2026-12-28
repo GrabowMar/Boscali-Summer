@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes;
 
+/// <summary>
+/// Entry point of the Aircraft extension: lists the units that install the added aircraft, hangar and tuning, drones,
+/// ground vehicles and Vanguard weapons, and holds their shared log.
+/// </summary>
 internal sealed class AircraftModule : BoscaliExtension
 {
     internal static ManualLogSource Log { get; private set; }

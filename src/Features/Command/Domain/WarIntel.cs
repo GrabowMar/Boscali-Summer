@@ -10,9 +10,7 @@ internal struct WarSideTally
 {
     public int Zones;
     public int Airbases;
-    public int Fronts;
     public int Groups;
-    public int Regiments; // PHASE-2C-REMOVE alias kept in sync with Groups until WarSpineTests migrates
     public int Units;
     public int AirPackages;
     public int AirAircraft;
@@ -38,7 +36,7 @@ internal readonly struct NationModifierTerm
 /// <summary>One source of modifiers on a side, like a HOI4 national spirit: where it comes from, what it does, how long it lasts.</summary>
 internal readonly struct NationModifier
 {
-    public readonly string Source, Detail; // Detail: the front-line row's list of local effects
+    public readonly string Source, Detail; // Detail: the ground row's list of local effects
     public readonly NationModifierKind Kind;
     public readonly float Until; // <= 0 or infinite: standing
     public readonly int First, Count; // its terms in the shared term list
@@ -89,10 +87,7 @@ internal static class WarIntel
             counts[owner]++;
             if (best == 0 || counts[owner] > counts[best]) best = owner;
         }
-        if (best != 0 || snap.Fronts == null) return best;
-        for (int i = 0; i < snap.Fronts.Count; i++)
-            if (snap.Fronts[i].Side != 0 && snap.Fronts[i].Side != side) return snap.Fronts[i].Side;
-        return 0;
+        return best;
     }
 
     public static WarSideTally Tally(in WarSnapshotView snap, byte side)
@@ -109,11 +104,7 @@ internal static class WarIntel
                 if (z.Kind == WarZoneKind.Airbase) t.Airbases++;
                 supply += Math.Clamp(z.Supply, 0f, 1f);
             }
-        if (snap.Fronts != null)
-            for (int i = 0; i < snap.Fronts.Count; i++)
-                if (snap.Fronts[i].Side == side) t.Fronts++;
-
-        if (snap.Groups != null && snap.Groups.Length > 0)
+        if (snap.Groups != null)
         {
             for (int i = 0; i < snap.Groups.Length; i++)
             {
@@ -122,20 +113,6 @@ internal static class WarIntel
                 t.Groups++;
                 t.Units += g.AliveCount;
                 ready += Math.Clamp(g.Readiness, 0f, 1f);
-            }
-            t.Regiments = t.Groups;
-        }
-        else if (snap.Regiments != null)
-        {
-            // PHASE-2C-REMOVE fallback for legacy WarSpineTests fixture snapshots
-            for (int i = 0; i < snap.Regiments.Count; i++)
-            {
-                WarRegimentView r = snap.Regiments[i];
-                if (r.Side != side) continue;
-                t.Regiments++;
-                t.Groups++;
-                t.Units += Math.Max(0, r.UnitCount);
-                ready += Math.Clamp(r.Readiness, 0f, 1f);
             }
         }
 
@@ -159,7 +136,7 @@ internal static class WarIntel
         return t;
     }
 
-    // Links sit on the front line, so a link effect counts for whoever holds either end.
+    // A link effect counts for whoever holds either end of the road.
     public static bool Affects(in WarSnapshotView snap, in WarEffectView e, byte side)
     {
         if (side == 0) return false;
@@ -169,18 +146,12 @@ internal static class WarIntel
                 return e.TargetId == side;
             case WarEffectTargetKind.Zone:
                 return ZoneOwner(in snap, e.TargetId) == side;
-            case WarEffectTargetKind.Front:
-                if (snap.Fronts != null)
-                    for (int i = 0; i < snap.Fronts.Count; i++)
-                        if (snap.Fronts[i].Id == e.TargetId) return snap.Fronts[i].Side == side;
-                return false;
+            case WarEffectTargetKind.Objective:
+                return WarObjectiveKey.Side(e.TargetId) == side;
             case WarEffectTargetKind.Group:
                 if (snap.Groups != null && snap.Groups.Length > 0)
                     for (int i = 0; i < snap.Groups.Length; i++)
                         if (snap.Groups[i].Id == e.TargetId) return snap.Groups[i].Side == side;
-                if (snap.Regiments != null)
-                    for (int i = 0; i < snap.Regiments.Count; i++)
-                        if (snap.Regiments[i].Id == e.TargetId) return snap.Regiments[i].Side == side;
                 return false;
             case WarEffectTargetKind.AirPackage:
                 if (snap.AirPackages != null)
@@ -210,7 +181,7 @@ internal static class WarIntel
     private static readonly List<int> localCopies = new List<int>(16);
 
     // Every effect on a side, grouped by where it comes from. One source's stats merge the way the war spine applies them
-    // (multipliers multiply, additions add). Effects on single zones, fronts, links and groups fold into one front-line row.
+    // (multipliers multiply, additions add). Effects on single towns, objectives, roads and groups fold into one row.
     // contractPay is morale's pay multiplier, which is not an effect. A live event that misses this side still gets a row.
     public static void CollectNationModifiers(in WarSnapshotView snap, byte side, float contractPay,
         List<NationModifier> rows, List<NationModifierTerm> terms)
@@ -307,7 +278,7 @@ internal static class WarIntel
                 if (localCopies[k] > 1) detail.Append("  x").Append(localCopies[k].ToString(CultureInfo.InvariantCulture));
             }
             terms.Add(new NationModifierTerm(local.ToString(CultureInfo.InvariantCulture) + (local == 1 ? " local effect" : " local effects"), 0));
-            rows.Add(new NationModifier("Front line", detail.ToString(), NationModifierKind.Local, 0f, terms.Count - 1, 1));
+            rows.Add(new NationModifier("On the ground", detail.ToString(), NationModifierKind.Local, 0f, terms.Count - 1, 1));
         }
     }
 

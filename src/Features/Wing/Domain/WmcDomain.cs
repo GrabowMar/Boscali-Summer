@@ -88,6 +88,10 @@ internal struct Alert
     public TransitionReason Why;
 }
 
+/// <summary>
+/// Fills the wing's alert list, worst first: missile, wingman lost, damage, bingo fuel, out of weapons, joker fuel, falling
+/// behind; also words how a wingman was lost.
+/// </summary>
 internal static class AlertList
 {
     public const int Max = 8;
@@ -356,11 +360,15 @@ internal readonly struct GridCell
     public bool Built => Pending == null;
 }
 
+/// <summary>
+/// The order buttons of the wing's ORDERS page: label, tooltip and map input of each cell for jets and helicopters, the
+/// REACT row, and why one is greyed out.
+/// </summary>
 internal static class OrderGrid
 {
     public const int Rows = 6, Columns = 4;
     public static readonly string[] RowLabels = { "OFFENSE", "DEFENSE", "MOVE", "AREA", "SUPPORT", "WING" };
-    public const string ReactLabel = "REACT", ReactRail = "armed";
+    public const string ReactLabel = "REACT";
 
     public static readonly GridCell[] React =
     {
@@ -449,6 +457,10 @@ internal struct PerkCard
     public bool Owned, Locked;
 }
 
+/// <summary>
+/// Turns a wingman's perks into the cards of the personnel file: title, short effect, or a locked slot with the experience
+/// at which it opens.
+/// </summary>
 internal static class PerkCards
 {
     public const int LineChars = 64, Slots = 4;
@@ -567,6 +579,10 @@ internal static class PilotXp
 
 internal enum RouteLoop : byte { Once, Loop, PingPong }
 
+/// <summary>
+/// The route being drawn on the ROUTE page: waypoints with altitude, speed and arrival action, once, loop or ping-pong,
+/// until it becomes a wing task.
+/// </summary>
 internal sealed class RouteDraft
 {
     public const int MaxPoints = WingPlanner.MaxPoints;
@@ -677,6 +693,10 @@ internal struct RouteRing
     public float X, Z, Radius;
 }
 
+/// <summary>
+/// Turns a flown task or a route draft into map lines and rings, with leg numbers, distance and arrival time; pure maths
+/// before the overlay draws it.
+/// </summary>
 internal static class RouteView
 {
     public static void Task(WingTask task, int leg, Vec3 lead, float speed, List<RouteLeg> legs, List<RouteRing> rings)
@@ -901,6 +921,7 @@ internal static class WmcHeader
     }
 }
 
+/// <summary>Which wingmen are picked on the wing pages, and whether an order therefore goes to the whole wing, one element or just those aircraft.</summary>
 internal sealed class WmcSelection
 {
     private readonly List<uint> ids = new List<uint>();

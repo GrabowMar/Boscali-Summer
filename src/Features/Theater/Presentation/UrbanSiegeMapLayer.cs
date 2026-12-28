@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Presentation;
 
+/// <summary>
+/// Draws occupied buildings and rooftop strongpoints as diamonds on the tactical map, green for friendly and red for
+/// spotted enemy ones, pulsing yellow during a breach.
+/// </summary>
 [DefaultExecutionOrder(1002)]
 internal sealed class UrbanSiegeMapLayer : TacticalMapLayerBase, ISceneService
 {

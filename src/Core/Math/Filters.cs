@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>
+/// Low-pass filter that smooths a noisy reading with a time constant in seconds; the first sample passes straight through,
+/// and AI flight uses it on bank rate.
+/// </summary>
 internal struct FirstOrder
 {
     public float Value;

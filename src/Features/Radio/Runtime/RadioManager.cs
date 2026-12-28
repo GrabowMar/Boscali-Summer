@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Radio.Domain;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Runs station music and the player's own music deck: tuning, next track, adverts between songs, silencing the game's
+/// soundtrack, and static after an SA-74N nuclear strike.
+/// </summary>
 internal sealed class RadioManager : MonoBehaviour, ISceneService
 {
     private const float HoldSweepSeconds = 0.5f;
@@ -47,6 +51,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private RadioStation[] stations = Array.Empty<RadioStation>();
     private string libraryPath;
     private RadioProgram receiver, deck;
+    private HeatRadio heat;
     private string status = "Choose a station", programText = string.Empty;
     private int selectedChannel, selectedTrack, stationRevision;
     private RadioDial tunedDial = RadioDial.Fm(88500);
@@ -78,18 +83,24 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public bool BroadcastEnabled => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("radio");
     public int SelectedChannel => selectedChannel;
     public int StationRevision => stationRevision;
-    public string Status => RadioAftermath.Active ? "SA-74N · SIGNAL LOST" : status;
+    public string Status => RadioAftermath.Active ? "SA-74N · SIGNAL LOST" : HeatTuned ? HeatStatus : status;
     public string CurrentProgram => RadioAftermath.Active ? "COMMUNICATIONS BLACKOUT" : programText;
-    public bool IsEngaged => gameMusicTuned || (receiver != null && receiver.Engaged);
+    public bool IsEngaged => gameMusicTuned || HeatTuned || (receiver != null && receiver.Engaged);
     // The radio or deck is holding the game's music; 0.35's dynamic layers and map zones read this through the music patches.
     internal static bool HoldsVanilla => Active != null && Active.vanillaHeld;
-    public bool IsPaused => receiver != null && receiver.IsPaused;
+    public bool IsPaused => HeatTuned ? heat.Paused : receiver != null && receiver.IsPaused;
+    private bool HeatTuned => heat != null && heat.Tuned;
+    private string HeatStatus => heat.Failed ? "Heat music could not be loaded"
+        : heat.Paused ? "Station paused"
+        : heat.Level > 0 ? "Heat · " + HeatMusic.Name(heat.Level)
+        : float.IsNaN(WingRosterState.Heat) ? "Enemy ace hunts are off · No heat to follow"
+        : "No heat · Game music until they notice you";
     public RadioDial TunedDial => tunedDial;
     public float VolumeLevel => settings?.Volume.Value ?? 1f;
-    public float Progress => receiver?.Progress ?? 0f;
+    public float Progress => HeatTuned ? heat.Level / (float)HeatMusic.Levels : receiver?.Progress ?? 0f;
     public string CurrentChannelName => CurrentChannel()?.Name ?? "NO STATION";
     public string CurrentChannelCode => CurrentChannel()?.Code ?? "--";
-    public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : gameMusicTuned ? "GAME MUSIC" : CurrentTrack()?.Title ?? "NO TRACK";
+    public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : gameMusicTuned ? "GAME MUSIC" : HeatTuned && !heat.Playing && !heat.Paused ? "STANDBY" : CurrentTrack()?.Title ?? "NO TRACK";
     public Color CurrentChannelColor => GetChannelColor(selectedChannel);
     public bool IsPlaylistStation => BuiltInStationRules.IsPlaylist(CurrentStationId);
     public int StationTrackCount => CurrentChannel()?.Tracks.Length ?? 0;
@@ -122,6 +133,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             case BuiltInStationRules.MarisId: return "State broadcast · music / ads / news";
             case BuiltInStationRules.BaseId: return "Mercenary group station · open to every faction";
             case BuiltInStationRules.BasegameId: return "Nuclear Option soundtrack · follows the fight";
+            case BuiltInStationRules.HeatId: return "Chase music · rises with your heat";
             case BuiltInStationRules.CustomId: return count == 0 ? "Add songs on the Music tab, then rescan"
                 : "Imported music · " + count + (count == 1 ? " track" : " tracks");
             default: return "Local music · " + count + (count == 1 ? " track" : " tracks");
@@ -137,6 +149,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             case BuiltInStationRules.MarisId: return new Color(0.89f, 0.41f, 0.41f);
             case BuiltInStationRules.BaseId: return new Color(0.62f, 0.80f, 0.88f);
             case BuiltInStationRules.BasegameId: return new Color(0.54f, 0.73f, 1f);
+            case BuiltInStationRules.HeatId: return new Color(1f, 0.55f, 0.20f);
             case BuiltInStationRules.CustomId: return new Color(0.42f, 0.93f, 0.75f);
             default: return new Color(0.45f, 0.95f, 0.55f);
         }
@@ -191,6 +204,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         libraryPath = ModFolders.UserContent("Music", log);
         receiver = new RadioProgram(this, gameObject, "BoscaliRadio", log);
         deck = new RadioProgram(this, gameObject, "BoscaliDeck", log);
+        heat = new HeatRadio(gameObject, log);
         receiver.SetCrossfade(settings.CrossfadeSeconds.Value);
         deck.SetCrossfade(DeckCrossfadeSeconds);
         configured = true;
@@ -316,6 +330,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         aftermathTrackOn = aftermathTrackServed = false;
         receiver?.Stop();
         deck?.Stop();
+        heat?.Stop();
         status = "Choose a station";
         deckStatus = "Deck stopped";
         nextDeckAdvanceAt = 0f;
@@ -365,11 +380,26 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             AdvanceReceiverIfDue();
             AdvanceDeckIfDue();
         }
-        else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged || gameMusicTuned || retryReceiverAt > 0f)) StopAll();
+        else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged || gameMusicTuned || heat.Tuned || retryReceiverAt > 0f)) StopAll();
         receiver.SetVolume(Volume);
         deck.SetVolume(Volume);
+        TickHeat(blackout);
         UpdateAftermathStatic();
         SyncVanillaHold();
+    }
+
+    private void TickHeat(bool blackout)
+    {
+        if (!heat.Tuned) return;
+        float volume = blackout ? 0f : Volume * AudioMixerVolume.GetPref(AudioMixerVolume.Master) * AudioMixerVolume.GetPref(AudioMixerVolume.Music);
+        if (heat.Tick(WingRosterState.Heat, WingRosterState.HuntActive, volume))
+        {
+            selectedTrack = BuiltInStationRules.Step(selectedTrack, StationTrackCount, 1);
+            heat.Tune(selectedTrack, false);
+        }
+        // Between chases the game keeps its own music.
+        if (heat.Playing || heat.Paused) hold.EngageReceiver();
+        else hold.ReleaseReceiver();
     }
 
     private void OnDestroy()
@@ -385,7 +415,9 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         hold.Reset();
         receiver?.Dispose();
         deck?.Dispose();
+        heat?.Dispose();
         receiver = deck = null;
+        heat = null;
         if (vanillaHeld) { vanillaHeld = false; ReleaseVanillaHold(); }
         ClearBreak();
         cursors.Clear();
@@ -410,7 +442,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private void UpdateAftermathStatic()
     {
-        float station = BroadcastEnabled && (receiver.Engaged && !receiver.IsPaused || deck.Engaged && !deck.IsPaused)
+        float station = BroadcastEnabled && (receiver.Engaged && !receiver.IsPaused || heat.Tuned && !heat.Paused || deck.Engaged && !deck.IsPaused)
             ? Volume * AudioMixerVolume.GetPref(AudioMixerVolume.Music) : 0f;
         float wanted = RadioAftermath.Active ? Mathf.Max(station, ReceiveMilitary ? MilitaryVolume * .45f : 0f) : 0f;
         bool silent = RadioAftermath.Silent(Time.time);
@@ -512,7 +544,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     {
         if (!BroadcastEnabled || index < 0 || index >= ChannelCount) return;
         if (index != selectedChannel) SelectChannelInternal(index);
-        if (!receiver.Engaged) PlayOnTune();
+        if (!receiver.Engaged && !heat.Tuned) PlayOnTune();
     }
 
     public void SeekStation(int direction)
@@ -541,7 +573,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public void TogglePlayback()
     {
         if (!BroadcastEnabled) return;
-        if (receiver.IsPlaying) { receiver.Pause(); status = "Station paused"; }
+        if (heat.Tuned) heat.SetPaused(!heat.Paused);
+        else if (receiver.IsPlaying) { receiver.Pause(); status = "Station paused"; }
         else if (receiver.IsPaused) { deck.Stop(); receiver.Resume(); pauseRequested = false; status = "On air"; }
         else if (!receiver.Engaged) PlayOnTune();
     }
@@ -552,6 +585,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         ResetReceiverAdvance();
         aftermathTrackOn = false;
         receiver?.Stop();
+        heat?.Stop();
         hold.ReleaseReceiver();
         status = "Station off";
         SyncVanillaHold();
@@ -741,6 +775,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         AddBroadcast(BuiltInStationRules.BaseId, "BB", BuiltInStationRules.BaseName);
         // No tracks: tuning it hands the music back to the game (see PlayCurrent).
         AddPreset(BuiltInStationRules.BasegameId, "BG", BuiltInStationRules.BasegameName, null, Array.Empty<RadioStationTrack>());
+        AddPreset(BuiltInStationRules.HeatId, "HT", BuiltInStationRules.HeatName, null,
+            Array.ConvertAll(HeatMusic.Tracks, track => RadioStationTrack.Local(new RadioTrack(track.Title, null, ".ogg"))));
 
         // Reserve dedicated broadcast replacements for their station. The rest of the
         // library plays in scan order, including files directly in the Music folder.
@@ -758,6 +794,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             if (result.Count >= RadioLibrary.MaximumChannels) break;
             if (folder.IsLibraryRoot || BuiltInStationRules.IsBroadcastFolder(folder.Name) ||
                 string.Equals(folder.Name, BuiltInStationRules.BasegameName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(folder.Name, BuiltInStationRules.HeatName, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(folder.Name, BuiltInStationRules.CustomName, StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(new RadioStation(
                 "user-" + folder.Name.ToLowerInvariant(), StationCode(folder.Name),
@@ -806,6 +843,12 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             hold.ReleaseReceiver();
             status = "Game music";
             SyncVanillaHold();
+            return;
+        }
+        if (CurrentStationId == BuiltInStationRules.HeatId)
+        {
+            deck.Stop();
+            heat.Tune(selectedTrack, paused);
             return;
         }
         RadioStationTrack track = CurrentTrack();
@@ -908,6 +951,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         ResetReceiverAdvance();
         ClearBreak();
         breakIndex = 0;
+        if (CurrentStationId == BuiltInStationRules.HeatId) selectedTrack = UnityEngine.Random.Range(0, StationTrackCount);
         if (!ResumeStation()) PlayCurrent();
     }
 
@@ -958,6 +1002,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             SaveCursor();
             receiver.Stop();
         }
+        heat.Stop();
         selectedChannel = index;
         selectedTrack = 0;
         tunedDial = stations[index].Dial;

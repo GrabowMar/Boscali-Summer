@@ -3,6 +3,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// One side's economy figures: funds, income, GDP, manpower, casualties, oil and metal balances, starting values, and the
+/// sampled history behind the graphs.
+/// </summary>
 internal sealed class WarSideEconomyState
 {
     public const int HistoryCapacity = 24;
@@ -94,6 +98,10 @@ internal sealed class WarSideEconomyState
     }
 }
 
+/// <summary>
+/// Economy step for one side: GDP, treasury income, manpower replacements and resource supply against demand, from towns,
+/// factories, plants and production points held.
+/// </summary>
 internal static class WarEconomyModel
 {
     public static void EnsureSideInitialized(WarModel model, byte side)
@@ -165,7 +173,7 @@ internal static class WarEconomyModel
             econ.GdpMillions = Math.Clamp(econ.GdpMillions + drift + growth, 60f, 9999f);
         }
 
-        // Front text is finalized later in this tick. Building a view here would
+        // The staff's plans are finalized later in this tick. Building a view here would
         // cache partial state on the host for the rest of the same revision.
         float yieldMult = 1f + (resShare * 2.0f) + (model.SideStat(side, "resource_yield") - 1f);
         float synthBonusBase = prod.SyntheticCapacity * (0.9f + resShare * 1.5f);
@@ -207,21 +215,11 @@ internal static class WarEconomyModel
 
         // Cashflow ($K/min): GDP tax + Economy investment vs fielded units & industrial upkeep.
         int fieldedUnits = 0;
-        if (model.Groups.Count > 0)
+        for (int i = 0; i < model.Groups.Count; i++)
         {
-            for (int i = 0; i < model.Groups.Count; i++)
-            {
-                BattleGroup g = model.Groups[i];
-                if (g.Side == side && g.AliveCount > 0)
-                    fieldedUnits += g.AliveCount;
-            }
-        }
-        else
-        {
-            // PHASE-2C-REMOVE fallback while legacy WarSpineTests populate Regiments
-            for (int i = 0; i < model.Regiments.Count; i++)
-                if (model.Regiments[i].Side == side)
-                    fieldedUnits += Math.Max(1, model.Regiments[i].UnitIds.Length);
+            BattleGroup g = model.Groups[i];
+            if (g.Side == side && g.AliveCount > 0)
+                fieldedUnits += g.AliveCount;
         }
         for (int i = 0; i < model.AirPackages.Count; i++)
         {

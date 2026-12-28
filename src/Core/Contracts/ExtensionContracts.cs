@@ -40,6 +40,10 @@ internal interface IHangarPage
     void Close();
 }
 
+/// <summary>
+/// The menu entry for one page of the aircraft selection screen (Weapons, Livery, Tuning): id, position, icon, help and how
+/// to create the page.
+/// </summary>
 internal sealed class HangarPageEntry
 {
     public readonly string Id, Label, Help;

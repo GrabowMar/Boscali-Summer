@@ -9,9 +9,14 @@ using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Features.World.Domain;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Draws the ground of the mod's maps on the GPU for each camera, brings back the coarse mesh if that fails, and clears the
+/// water for a camera below the surface.
+/// </summary>
 internal sealed class MapTerrain : MonoBehaviour
 {
     private const string BundleFile = "terrain-gpu.bundle";
@@ -476,13 +481,13 @@ internal sealed class MapTerrain : MonoBehaviour
             sheet.SetPropertyBlock(deep);
         }
         if (sheet.transform.localPosition.y != -SeeDepth) sheet.transform.localPosition = new Vector3(sheetHome.x, -SeeDepth, sheetHome.z);
-        sheet.forceRenderingOff = diving;
+        sheet.forceRenderingOff = diving || WeatherState.Airless;
     }
 
     // The game draws no water from below: its sky, the clouds and the islands above would show straight through.
     private void DrawSeaFromBelow(Camera camera)
     {
-        if (seaShader == null || camera.transform.position.y >= Datum.LocalSeaY) return;
+        if (seaShader == null || WeatherState.Airless || camera.transform.position.y >= Datum.LocalSeaY) return;
         if (sea == null) sea = new Material(seaShader) { name = "BoscaliSeaFromBelow" };
         sea.SetVector(SeaId, new Vector4(Datum.originPosition.x, Datum.LocalSeaY, Datum.originPosition.z, 0f));
         sea.SetVector(SkyId, new Vector4(.55f, .85f, 1f, 1f) * (1.4f * Day()));

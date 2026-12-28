@@ -65,6 +65,10 @@ internal sealed class CloudDeckSorting
     }
 }
 
+/// <summary>
+/// Shared base of one pooled flame or smoke visual: holds its particle systems and pauses it when far away, moves it with
+/// the map origin and retires it for reuse.
+/// </summary>
 internal abstract class ParticleVisual
 {
     public GameObject Root;
@@ -127,6 +131,10 @@ internal abstract class ParticleVisual
     }
 }
 
+/// <summary>
+/// Builds and reuses the flames, embers and flickering light of each fire site from the game's own fire material, including
+/// the burning edge of a forest fire front.
+/// </summary>
 internal sealed class FireVisualPool
 {
     internal sealed class Visual : ParticleVisual

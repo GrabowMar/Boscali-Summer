@@ -9,6 +9,10 @@ using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Presentation;
 
+/// <summary>
+/// The WEATHER CONSOLE window where the host pins a sky, re-rolls the clouds or returns to mission weather; other players
+/// can open it but only read.
+/// </summary>
 internal sealed class MetOfficeWindow : MonoBehaviour
 {
     private const int SortOrder = 30004;
@@ -29,18 +33,17 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private MetSkyGallery gallery;
     private AvCard skyCard, stripCard;
     private Image skyRail;
-    private AvControl rerollControl;
+    private AvControl rerollControl, stormsControl;
     private TMP_Text stripCaption;
     private AvState skyRailState = AvState.Inert;
     private bool skyRailShown;
     private MetSkyBody sky;
-    private AvNote windNote;
-    private MetFrontsBody fronts;
+    private MetWindBody wind;
     private MetStripBody strip;
 
-    private int lastMissionSec = -1, lastControlStateKey, lastWindKey;
+    private int lastMissionSec = -1, lastControlStateKey;
     private long lastUtcMinute = -1;
-    private bool controlStateKnown, windKnown;
+    private bool controlStateKnown;
     private string lastSkyRole;
 
     internal bool IsOpen => window != null && window.Visible;
@@ -113,6 +116,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) return;
         if (Input.GetKeyDown(KeyCode.Backspace)) Press(MetControl.Auto);
         if (Input.GetKeyDown(KeyCode.R)) Press(MetControl.Reroll);
+        if (Input.GetKeyDown(KeyCode.L)) Press(MetControl.LocalStorms);
         if (Input.GetKeyDown(KeyCode.LeftArrow)) Press(MetControl.SkyPrev);
         if (Input.GetKeyDown(KeyCode.RightArrow)) Press(MetControl.SkyNext);
     }
@@ -134,6 +138,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
             MetControl.SkyPrev => adapter.PinSky(picker.Step(model.PinnedSky, -1)),
             MetControl.SkyNext => adapter.PinSky(picker.Step(model.PinnedSky, 1)),
             MetControl.Auto => adapter.PinSky(-1),
+            MetControl.LocalStorms => adapter.ToggleLocalStorms(),
             _ => adapter.Reroll(),
         };
         nextRefresh = 0f;
@@ -221,9 +226,10 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         sky = skyCard.Flow.Add(new MetSkyBody(skyCard.Flow.Content));
 
         AvCard around = f.Add(new AvCard(f.Content, window.Ticker, MetOfficeLayout.Right, MfdStrings.Weather.WindFronts));
-        windNote = around.Flow.Add(new AvNote(around.Flow.Content, AvTextRole.DataStrong, true));
-        windNote.MinHeight = MetOfficeLayout.WindLine;
-        fronts = around.Flow.Add(new MetFrontsBody(around.Flow.Content));
+        stormsControl = Reg(MetControl.LocalStorms, AvControl.Make(around.Rect, Spec(MetControl.LocalStorms, MfdStrings.Weather.LocalStormsButton(true))));
+        stormsControl.SingleLine();
+        AvLay.Place(stormsControl.Rect, MetOfficeLayout.Right - 10f - 160f, 3f, 160f, 20f);
+        wind = around.Flow.Add(new MetWindBody(around.Flow.Content));
         window.Ticker.Register(new AvRestyleHook(RestyleExtras));
         RestyleExtras();
     }
@@ -255,6 +261,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         if (skyRail != null && skyRailShown)
             AvBind.Color(skyRail, EnvDraw.StateColor(skyRailState));
         if (rerollControl != null) rerollControl.Restyle();
+        if (stormsControl != null) stormsControl.Restyle();
         if (stripCaption != null) AvBind.Color(stripCaption, AvInk.Muted);
     }
 
@@ -299,14 +306,9 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         control[(int)MetControl.Auto].Latched = model.Captured && model.PinnedSky < 0 && !model.Forced;
         sky.Set(model);
         SetSkyRail(sky.RailState);
-        int windKey = model.Captured ? HashCode.Combine(true, model.WindFromDeg, AvBindMath.QuantizeStep(model.WindMps, 0.2f)) : 0;
-        if (!windKnown || lastWindKey != windKey)
-        {
-            windKnown = true;
-            lastWindKey = windKey;
-            windNote.Set(model.Captured ? MetOfficeText.WindStrip(model.WindFromDeg, model.WindMps) : "");
-        }
-        fronts.Set(model);
+        stormsControl.Latched = model.LocalStorms;
+        stormsControl.Label = MfdStrings.Weather.LocalStormsButton(model.LocalStorms);
+        wind.Set(model);
         strip.Set(model);
         if (!string.Equals(lastSkyRole, model.SkyRole, StringComparison.Ordinal))
         {

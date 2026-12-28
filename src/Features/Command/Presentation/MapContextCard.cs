@@ -11,9 +11,13 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the right-click menu card of the big map, with facts above, action rows below and a line to the clicked point, and
+/// adds the STR commander's actions; what it shows is decided elsewhere.
+/// </summary>
 internal static class MapContextCard
 {
-    private const float Width = 276f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;
+    private const float Width = 304f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;
     private const float Lead = 22f;
 
     private const int HalfChars = 17;
@@ -45,14 +49,13 @@ internal static class MapContextCard
     internal static void CollectCommandActions(
         float worldX,
         float worldZ,
-        int frontId,
-        int brigadeId,
+        int groupId,
         List<MapMenuAction> dest,
         Func<Action, Action> wrap)
     {
         if (dest == null) return;
         specScratch.Clear();
-        CommandOverlayState.CollectContextActions(worldX, worldZ, frontId, brigadeId, specScratch);
+        CommandOverlayState.CollectContextActions(worldX, worldZ, groupId, specScratch);
         for (int i = 0; i < specScratch.Count; i++)
         {
             MapContextActionSpec spec = specScratch[i];
@@ -64,7 +67,7 @@ internal static class MapContextCard
             dest.Add(new MapMenuAction
             {
                 Label = label,
-                Group = spec.Section ?? "COMMAND",
+                Group = spec.Section ?? MfdStrings.Chrome.GroupCommand,
                 Icon = ResolveSpecIcon(spec.Label, spec.Accent),
                 Invoke = wrap != null ? wrap(spec.OnClick) : spec.OnClick,
                 Half = spec.Section != null,
@@ -73,35 +76,30 @@ internal static class MapContextCard
         specScratch.Clear();
     }
 
+    // Matches English prefixes emitted upstream by CommandOverlayState.CollectContextActions for icon selection.
     private static AvIcon ResolveSpecIcon(string label, bool accent)
     {
-        if (label.StartsWith("Set Objective", StringComparison.OrdinalIgnoreCase)) return AvIcon.Target;
-        if (label.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return AvIcon.Burst;
+        if (label.StartsWith("Attack", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
+        if (label.StartsWith("Defend", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Withdraw", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
+        if (label.StartsWith("Leave Alone", StringComparison.OrdinalIgnoreCase)) return AvIcon.Minus;
         if (label.StartsWith("Let Staff", StringComparison.OrdinalIgnoreCase)) return AvIcon.UsersGroup;
-        if (label.StartsWith("Posture: Hold", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
-        if (label.StartsWith("Posture: Advance", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
-        if (label.StartsWith("Posture: Breakthrough", StringComparison.OrdinalIgnoreCase)) return AvIcon.Swords;
-        if (label.StartsWith("Posture: Fall Back", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
         if (label.StartsWith("Set Main Effort", StringComparison.OrdinalIgnoreCase) ||
             label.StartsWith("Clear Main Effort", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
-        if (label.StartsWith("Launch CAP", StringComparison.OrdinalIgnoreCase)) return AvIcon.Formation;
-        if (label.StartsWith("Launch Air Strike", StringComparison.OrdinalIgnoreCase)) return AvIcon.Bomb;
-        if (label.StartsWith("Launch SEAD", StringComparison.OrdinalIgnoreCase)) return AvIcon.Radar2;
-        if (label.StartsWith("Launch Air Assault", StringComparison.OrdinalIgnoreCase)) return AvIcon.Helicopter;
-        if (label.StartsWith("Execute", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPlay;
-        if (label.StartsWith("Halt", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPause;
-        if (label.StartsWith("Fortify", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Fortify", StringComparison.OrdinalIgnoreCase)) return AvIcon.ShieldLock;
         if (label.StartsWith("Garrison", StringComparison.OrdinalIgnoreCase)) return AvIcon.Building;
-        if (label.StartsWith("Assign Officer", StringComparison.OrdinalIgnoreCase) ||
-            label.StartsWith("Assign General", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
+        if (label.StartsWith("Assign Officer", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
         if (label.StartsWith("Deploy", StringComparison.OrdinalIgnoreCase)) return AvIcon.BuildingFactory;
+        if (label.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return AvIcon.Burst;
+        if (label.StartsWith("CAP", StringComparison.OrdinalIgnoreCase)) return AvIcon.Formation;
+        if (label.StartsWith("Air Strike", StringComparison.OrdinalIgnoreCase)) return AvIcon.Bomb;
+        if (label.StartsWith("SEAD", StringComparison.OrdinalIgnoreCase)) return AvIcon.Radar2;
+        if (label.StartsWith("Air Assault", StringComparison.OrdinalIgnoreCase)) return AvIcon.Helicopter;
         if (label.StartsWith("To Reserve", StringComparison.OrdinalIgnoreCase)) return AvIcon.Clock;
         if (label.StartsWith("Aggressive", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
         if (label.StartsWith("Defensive", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
         if (label.StartsWith("Balanced", StringComparison.OrdinalIgnoreCase)) return AvIcon.Scale;
         if (label.StartsWith("Weapons Free", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crosshair;
-        if (label.StartsWith("Rejoin", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
-        if (label.StartsWith("Delete", StringComparison.OrdinalIgnoreCase)) return AvIcon.Trash;
         if (label.StartsWith("Take Command", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crown;
         if (label.StartsWith("Hold Fire", StringComparison.OrdinalIgnoreCase)) return AvIcon.ShieldLock;
         return accent ? AvIcon.Flag : AvIcon.Swords;
@@ -115,8 +113,8 @@ internal static class MapContextCard
         root.gameObject.SetActive(true);
 
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary), key = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
-        title.text = head;
-        kind.text = kindText;
+        AvText.Set(title, head);
+        AvText.Set(kind, kindText);
         kind.color = tone;
         rail.color = tone;
 
@@ -130,9 +128,9 @@ internal static class MapContextCard
             float x = 12f + col * (column + 8f), width = wide ? Inner - 4f : column;
             MfdChromeLay.Place(k.rectTransform, new Rect(x, -row, width, 11f));
             MfdChromeLay.Place(v.rectTransform, new Rect(x, -(row + 10f), width, 14f));
-            k.text = facts[i].Key;
+            AvText.Set(k, facts[i].Key);
             k.color = key;
-            v.text = facts[i].Value;
+            AvText.Set(v, facts[i].Value);
             v.color = facts[i].Tone.a > 0f ? facts[i].Tone : ink;
             if (wide || col == 1) { row += CellH; col = 0; }
             else col = 1;
@@ -153,7 +151,7 @@ internal static class MapContextCard
             {
                 group = a.Group;
                 TMP_Text g = Slot(groups, labels++, AvTextRole.Micro);
-                g.text = group;
+                AvText.Set(g, group);
                 g.color = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
                 MfdChromeLay.Place(g.rectTransform, new Rect(12f, -top, Inner - 4f, GroupH - 2f));
                 top += GroupH;
@@ -178,24 +176,33 @@ internal static class MapContextCard
         if (ToCanvas(parent, screen, out Vector2 at))
         {
             bool flip = at.x + Lead + Width + 6f > parent.rect.width;
-            var corner = new Vector2(Mathf.Clamp(flip ? at.x - Lead - Width : at.x + Lead, 6f, parent.rect.width - Width - 6f),
-                Mathf.Clamp(at.y - Lead, height + 6f, parent.rect.height - 6f));
+            float maxX = Mathf.Max(6f, parent.rect.width - Width - 6f);
+            float minY = height + 6f;
+            float maxY = Mathf.Max(minY, parent.rect.height - 6f);
+            var corner = new Vector2(Mathf.Clamp(flip ? at.x - Lead - Width : at.x + Lead, 6f, maxX),
+                Mathf.Clamp(at.y - Lead, minY, maxY));
             root.anchoredPosition = corner;
             Pin(at - corner, new Vector2(flip ? Width : 0f, 0f), tone);
         }
+        MapUiPointer.Register(root);
         root.SetAsLastSibling();
     }
 
     internal static void Hide()
     {
         if (root == null || !root.gameObject.activeSelf) return;
+        MapUiPointer.Unregister(root);
         root.gameObject.SetActive(false);
         for (int i = 0; i < rows.Count; i++) rows[i].Invoke = null;
     }
 
     internal static void Destroy()
     {
-        if (root != null) Object.Destroy(root.gameObject);
+        if (root != null)
+        {
+            MapUiPointer.Unregister(root);
+            Object.Destroy(root.gameObject);
+        }
         root = null;
         keys.Clear();
         values.Clear();
@@ -218,6 +225,7 @@ internal static class MapContextCard
         pin.Stroke = 1.5f;
         pin.Fill = false;
         back = MfdChromeLay.SmokedGlass(root, "Back");
+        back.raycastTarget = true;
         MfdChromeLay.Place(back.rectTransform, new Rect(0f, 0f, Width, 100f));
         MfdChromeLay.PaintSmoked(back, solid: true);
         rail = MfdChromeLay.Rule(root, "Tone", new Rect(1f, -6f, 3f, 80f), Color.clear);
@@ -307,7 +315,7 @@ internal static class MapContextCard
         MfdChromeLay.Place(row.Rect, new Rect(x, -y, width, RowH));
         MfdChromeLay.Place(row.Label.rectTransform, new Rect(26f, 0f, width - 30f, RowH));
         AvIcons.Set(row.Icon, action.Icon, 15f);
-        row.Label.text = action.Label;
+        AvText.Set(row.Label, action.Label);
         row.Invoke = action.Invoke;
         row.Hover = false;
         Paint(row);
@@ -318,6 +326,7 @@ internal static class MapContextCard
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         row.Back.Paint(row.Hover ? select.WithAlpha(.2f) : AvStyleHost.FuiColor("surface", AvTheme.Surface).WithAlpha(.55f),
             row.Hover ? select : AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
+        row.Back.SetLeftBar(row.Hover ? 2f : 0f, select);
         Color ink = row.Hover ? Color.white : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         row.Label.color = ink;
         row.Icon.color = row.Hover ? Color.white : select;

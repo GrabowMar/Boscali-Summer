@@ -49,6 +49,10 @@ internal interface IScenarioWorld
     bool Near(float x, float z, float range);
 }
 
+/// <summary>
+/// Plays a scenario script: fires story beats on time, flags, losses or height, queues their dialogue, music, orders and
+/// countdowns, and saves and resumes; no game types.
+/// </summary>
 internal sealed class ScenarioRunner
 {
     public const int MaxQueued = 16;

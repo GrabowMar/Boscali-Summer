@@ -3,10 +3,20 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Fills the weather console (Ctrl+O) with sky, cloud layers, wind and fronts from the live weather, and passes on the
+/// host's choice of a sky or a new cloud layout.
+/// </summary>
 internal sealed class MetOfficeAdapter
 {
     private const float KmPerMetre = 0.001f;
+    private const float StormSeconds = 1f;
     private readonly WeatherManager w;
+    private readonly StormCell[] stormScratch = new StormCell[MetOfficeModel.MaxStorms];
+    private readonly MetStorm[] storms = new MetStorm[MetOfficeModel.MaxStorms];
+    private int stormCount;
+    private float stormsUntil;
+    private WeatherKey stormsOf;
 
     public MetOfficeAdapter(WeatherManager manager) { w = manager; }
 
@@ -29,8 +39,11 @@ internal sealed class MetOfficeAdapter
         m.Cover = p.SkyCover;
         m.PinnedSky = key.SkyPin < SkyLibrary.Count ? key.SkyPin : -1;
 
-        // The climate's own sets (an alpine map's wave clouds) are mission weather, not something the host forced.
-        m.Forced = (key.Sets & ~WeatherClimate.Sets(key.Climate, key.Seed)) != 0 || key.Story < WeatherStories.Count || key.HasAnchor ||
+        // The climate's own sets (an alpine map's wave clouds) and the map's own story are mission weather, not something the host forced.
+        byte own = WeatherClimate.Sets(key.Climate, key.Seed, key.MissionClass);
+        m.LocalStorms = (key.Sets & Superstructures.LocalStormSet) != 0;
+        m.Forced = (key.Sets & ~own) != 0 || (own & ~key.Sets & Superstructures.LocalStormSet) != 0 ||
+            key.Story < WeatherStories.Count && key.Story != WeatherClimate.Story(WeatherClimate.Local) || key.HasAnchor ||
             w.ForcedRainIntensity.HasValue;
         m.SkyNumber = skyHere + 1;
         m.SkyName = skyHere >= 0 ? SkyLibrary.Get(skyHere).Name : RegimeSnapshot.FromType(m.Class).Name;
@@ -57,6 +70,15 @@ internal sealed class MetOfficeAdapter
             MetOfficeTapeFill.Strip(m, tape, sCam);
             MetOfficeTapeFill.Fronts(m, tape, field.Frame, m.CamX * 1000f, m.CamZ * 1000f);
         }
+        MetOfficeTapeFill.Profile(m, field.Tape, sCam);
+        if (Time.unscaledTime >= stormsUntil || !ReferenceEquals(stormsOf, key))
+        {
+            stormsUntil = Time.unscaledTime + StormSeconds;
+            stormsOf = key;
+            stormCount = MetOfficeTapeFill.Storms(field, camX, camZ, stormScratch, storms);
+        }
+        m.StormCount = stormCount;
+        System.Array.Copy(storms, m.Storms, stormCount);
         m.LayoutSalt = key.LayoutSalt;
         m.Sanitize();
     }
@@ -74,6 +96,8 @@ internal sealed class MetOfficeAdapter
         if (!Ready) return false;
         return sky < 0 ? w.ApplyScenario(WeatherScenario.ResetAll) : w.PinSky((byte)sky);
     }
+
+    public bool ToggleLocalStorms() => Ready && w.SetLocalStorms((w.LiveKey.Sets & Superstructures.LocalStormSet) == 0);
 
     public bool Reroll()
     {

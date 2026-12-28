@@ -63,6 +63,10 @@ internal static class MfdReliefMapBoundsPatch
     }
 }
 
+/// <summary>
+/// Patches UnitMapIcon.UpdateIcon: hides vehicle icons that belong to a battle group when a commander zooms out, enlarges
+/// icons on the quick map, and places icons on the relief.
+/// </summary>
 [HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.UpdateIcon))]
 internal static class MfdReliefUnitIconPatch
 {

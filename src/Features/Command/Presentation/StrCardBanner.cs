@@ -2,11 +2,16 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Picture card for the running world event on the Theater (STR) page: event art or a warning icon, a clock counting down
+/// to its end, the title, and a text that says which side it affects.
+/// </summary>
 internal sealed class StrCardBanner : AvPart
 {
     private const float PlateH = 96f;
@@ -151,6 +156,10 @@ internal sealed class StrCardBanner : AvPart
     }
 }
 
+/// <summary>
+/// Colours for the Theater (STR) page, and text rules that turn all-caps titles and log lines into normal case while
+/// keeping acronyms such as SAM, FOB and HQ.
+/// </summary>
 internal static class StrUiKit
 {
     public static Color PickedColor() => AvStyleHost.FuiColor("select", AvTheme.Accent);
@@ -160,6 +169,15 @@ internal static class StrUiKit
     public static Color RaisedSlot() => AvStyleHost.FuiColor("inert", AvInk.Raised);
 
     public static Color FriendlyBlue() => AvInk.Friendly;
+
+    public static Color ObjectiveColor(WarObjectiveState state) => state switch
+    {
+        WarObjectiveState.UnderAttack => AvInk.State(AvState.Danger),
+        WarObjectiveState.Threatened or WarObjectiveState.Withdrawing => AvInk.State(AvState.Caution),
+        WarObjectiveState.Holding => AvInk.Friendly,
+        WarObjectiveState.Target or WarObjectiveState.LeftAlone => AvInk.Dim,
+        _ => AvInk.Ink, // our attack, like the reticle on the map; red is for what the enemy does to us
+    };
 
     public static string MixedTitle(string raw)
     {

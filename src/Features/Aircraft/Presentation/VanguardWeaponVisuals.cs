@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Unfolds the wings of a Bait decoy, Orca torpedo, Remora or Manta drone shortly after release, and folds the wing panels
+/// of drone models for carriage.
+/// </summary>
 internal sealed class WeaponArticulation : MonoBehaviour
 {
     private const float DeployStart = 0.3f;
@@ -144,6 +148,10 @@ internal sealed class WeaponArticulation : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Shared makers of particle systems, glowing lines, additive materials and loose falling debris, used by Vanguard weapon
+/// effects in place of repeated Unity set-up.
+/// </summary>
 internal static class VfxBuild
 {
     public static Shader FindUnlitShader()
@@ -310,6 +318,10 @@ internal struct AegisHinge
     }
 }
 
+/// <summary>
+/// Swings open the cell doors of the Aegis anti-missile pod when an interceptor leaves, and colours its status light for
+/// ready, cycling or empty.
+/// </summary>
 internal sealed class AegisDoors : MonoBehaviour
 {
     private static readonly Color Standby = new Color(0.39f, 0.66f, 0.52f);
@@ -406,6 +418,10 @@ internal sealed class AegisDoors : MonoBehaviour
     private void ShowRest() => status.Set(hasAmmo ? Standby : Empty, hasAmmo ? 0.12f : 0f);
 }
 
+/// <summary>
+/// Folds out the fins of an AIM-14 Aegis interceptor missile after launch, and draws its rocket flame and smoke trail until
+/// the motor burns out.
+/// </summary>
 internal sealed class AegisFins : MonoBehaviour
 {
     private static readonly string[] Names = { "FinA", "FinB", "FinC", "FinD" };
@@ -628,6 +644,10 @@ internal static class MaldxChaff
     }
 }
 
+/// <summary>
+/// Effects of the AGT-80 Orca torpedo entering the sea: sheds the wing kit, stops the motor's trail and sound, spins the
+/// propeller and leaves a trail of foam on the surface.
+/// </summary>
 [DefaultExecutionOrder(1000)]
 internal sealed class OrcaVisuals : MonoBehaviour
 {
@@ -803,6 +823,10 @@ internal sealed class OrcaVisuals : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Shows what a flying Remora or Manta escort drone does: moving elevons, missiles gone from the rails, flare bursts and
+/// gun tracers, and puts the Remora model on its weapon rack.
+/// </summary>
 internal sealed class RemoraVisuals : MonoBehaviour
 {
     private Missile missile;
@@ -966,6 +990,10 @@ internal sealed class RemoraVisuals : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Animates the HGV-20 Hawc glide weapon: booster flame and separation, glowing plasma sheath and body flaps, plus the
+/// owner's HUD line for boost, skip, GLIDE / RETASK and dive.
+/// </summary>
 [DefaultExecutionOrder(1000)]
 internal sealed class HawcxVisuals : MonoBehaviour
 {
@@ -1033,7 +1061,7 @@ internal sealed class HawcxVisuals : MonoBehaviour
     private void BuildBoostPlume()
     {
         if (Datum.origin == null) return;
-        Vector3 tail = new Vector3(0f, 0f, -3.2f);
+        Vector3 tail = new Vector3(0f, 0.04f, -4.125f); // between the lips of the booster's two nozzles
         if (GlowFx.Glow != null)
         {
             boostFlame = VfxBuild.CreateParticles("HawcxBoostFlame", transform, GlowFx.Glow, 32,
@@ -1186,6 +1214,10 @@ internal sealed class HawcxVisuals : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Animates the air-dropped Kestrel (MQ-14 Saker) drone: tail and wings unfold, propeller spins, camera turret looks
+/// around, laser beam shows, and fired rockets vanish.
+/// </summary>
 internal sealed class KestrelVisuals : MonoBehaviour
 {
     private const float TailFrom = .4f, TailTo = 1.4f, SwivelFrom = .9f, SwivelTo = 1.7f;
@@ -1402,6 +1434,10 @@ internal sealed class KestrelVisuals : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Animates the CG-9 Hamilcar cargo glider: wings unfold, belly landing with dust and sparks, nose opens, the vehicle rolls
+/// down the ramp; also gives the owner HUD notices.
+/// </summary>
 internal sealed class HamilcarVisuals : MonoBehaviour
 {
     private const float ProbeSeconds = 0.2f;
@@ -1811,6 +1847,7 @@ internal sealed class HamilcarVisuals : MonoBehaviour
     }
 }
 
+/// <summary>Draws the short, fading streak of an RG-12 Lance railgun shot between two points sent by the host, reusing a small pool of lines.</summary>
 [DefaultExecutionOrder(1000)]
 internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService
 {
@@ -1911,6 +1948,10 @@ internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Animates the RG-12 Lance railgun pod itself: glowing charge strips, barrel recoil, muzzle flash and the rising whine
+/// while it charges, but only near the camera.
+/// </summary>
 internal sealed class LancePodView : MonoBehaviour
 {
     private const float ViewRange = 1500f;

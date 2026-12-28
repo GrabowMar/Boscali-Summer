@@ -46,6 +46,10 @@ internal static class TrenchNestVisual
     }
 }
 
+/// <summary>
+/// Loads the trench segment meshes and materials for each piece and detail level from the trench asset bundle, and marks
+/// which parts take the earth tint; without the bundle no trench is drawn.
+/// </summary>
 internal static class TrenchKitAssets
 {
     public const int LodCount = 3;

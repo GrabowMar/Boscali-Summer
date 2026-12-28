@@ -16,6 +16,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The part of the wing brain for going home and landing: bingo fuel, RTB and refit, landing here, cargo drops, picking up
+/// downed pilots, take-off, and client snapshots.
+/// </summary>
 internal sealed partial class WingService
 {
     public static float BingoCheckSeconds = 1f, BingoFieldSeconds = 10f, TouchdownFieldRadius = 5000f, RunwayListSeconds = 60f, LandingModeSeconds = 0.5f;
@@ -110,7 +114,7 @@ internal sealed partial class WingService
                 FlightIntent intent = r.ApproachIntent(m.Last, m.Profile, missionTime, dt, out bool handOver,
                     m.Brain.Threat.Present || m.Brain.Defence.Active);
                 ControlWriter.Fly(m.Aircraft, m.Brain.FlyIntent(intent, frame, m.Last, m.Profile, dt), m.Profile.Class);
-                Trigger(m.Aircraft, m.Brain.LastDefence.Countermeasures);
+                Trigger(m.Aircraft, Counters(m));
                 if (!handOver) return true;
                 r.LandingBegun(missionTime);
                 WingLog.Logger?.LogInfo($"[Wing] #{m.Number} handed to the game's landing");

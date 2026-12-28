@@ -9,7 +9,7 @@ internal static class AircraftThrustTests
     {
         TestRunner.BeginSuite("Aircraft Thrust Profile & Domain");
 
-        TestRunner.Run("All 8 presets construct valid positive dimensions and intensities", () =>
+        TestRunner.Run("All 7 presets construct valid positive dimensions and intensities", () =>
         {
             AircraftThrustPreset[] presets =
             {
@@ -20,7 +20,6 @@ internal static class AircraftThrustTests
                 AircraftThrustPreset.StealthProprotor,
                 AircraftThrustPreset.StovlReheatVector,
                 AircraftThrustPreset.SuperHeavyPlume,
-                AircraftThrustPreset.HybridElectricTiltrotor,
             };
 
             foreach (AircraftThrustPreset p in presets)
@@ -95,7 +94,6 @@ internal static class AircraftThrustTests
                 AircraftThrustPreset.HeavyTurbofan,
                 AircraftThrustPreset.StealthProprotor,
                 AircraftThrustPreset.ElectricTiltDuct,
-                AircraftThrustPreset.HybridElectricTiltrotor,
             };
 
             foreach (AircraftThrustPreset preset in dryOnlyPresets)

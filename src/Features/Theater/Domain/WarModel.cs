@@ -5,17 +5,18 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// The whole state of the ground war: towns, roads, fronts, battle groups, generals, offensives, pools, contracts; the host
+/// changes it, clients rebuild it from snapshots and deltas.
+/// </summary>
 internal sealed class WarModel
 {
     private readonly Dictionary<int, Zone> zoneById = new Dictionary<int, Zone>(32);
     private readonly List<Zone> zones = new List<Zone>(32);
     private readonly Dictionary<int, Link> linkById = new Dictionary<int, Link>(64);
     private readonly List<Link> links = new List<Link>(64);
-    private readonly List<FrontLineComponent> frontLines = new List<FrontLineComponent>(8);
-    private readonly List<FrontLineComponent> prevFrontLines = new List<FrontLineComponent>(8);
-    private readonly List<Front> fronts = new List<Front>(16);
-    private readonly List<Regiment> regiments = new List<Regiment>(32); // PHASE-2C-REMOVE
-    private readonly List<Brigade> brigades = new List<Brigade>(32); // PHASE-2C-REMOVE
+    private readonly List<WarObjective> objectives = new List<WarObjective>(32);
+    private readonly Dictionary<int, WarObjective> objectiveByKey = new Dictionary<int, WarObjective>(32);
     private readonly List<BattleGroup> groups = new List<BattleGroup>(32);
     private readonly Dictionary<BattleGroup, int> postTowns = new Dictionary<BattleGroup, int>(16);
     private readonly List<WarAirPackage> airPackages = new List<WarAirPackage>(16);
@@ -33,21 +34,18 @@ internal sealed class WarModel
     private readonly Dictionary<byte, WarTheaterAssetsIntelView> assetsIntelBySide = new Dictionary<byte, WarTheaterAssetsIntelView>(4);
     private readonly Dictionary<byte, WarAirDoctrineSnapshot> airDoctrineTelemetryBySide = new Dictionary<byte, WarAirDoctrineSnapshot>(4);
     private byte localViewerSide;
-    private bool frontMetricsDirty;
 
     // Pre-allocated Core.State view caches so WarState.Snapshot reads allocate minimal garbage.
     private readonly List<WarZoneView> zoneViews = new List<WarZoneView>(32);
     private readonly List<WarLinkView> linkViews = new List<WarLinkView>(64);
-    private readonly List<WarFrontLineView> frontLineViews = new List<WarFrontLineView>(8);
-    private readonly List<WarFrontView> frontViews = new List<WarFrontView>(16);
-    private readonly List<WarRegimentView> regimentViews = new List<WarRegimentView>(32);
+    private readonly List<WarObjectiveView> objectiveViews = new List<WarObjectiveView>(32);
     private readonly List<WarOffensiveView> offensiveViews = new List<WarOffensiveView>(8);
     private readonly List<WarEffectView> effectViews = new List<WarEffectView>(16);
     private readonly List<WarContractView> contractViews = new List<WarContractView>(16);
     private readonly List<WarBattleFlareView> flareViews = new List<WarBattleFlareView>(16);
     private readonly List<WarSpottedGeneralView> spottedGeneralScratch = new List<WarSpottedGeneralView>(8);
     private readonly List<WarReconZoneView> reconZoneScratch = new List<WarReconZoneView>(32);
-    private readonly List<WarFrontView> viewerFrontViews = new List<WarFrontView>(16);
+    private readonly List<WarObjectiveView> viewerObjectiveViews = new List<WarObjectiveView>(32);
     private readonly List<WarOffensiveView> viewerOffensiveViews = new List<WarOffensiveView>(8);
     private readonly List<WarContractView> viewerContractViews = new List<WarContractView>(16);
     private readonly List<WarGroupView> viewerGroupScratch = new List<WarGroupView>(32);
@@ -58,8 +56,6 @@ internal sealed class WarModel
     private int cachedViewerRevision = -1;
     private byte cachedViewerSide;
     private WarSnapshotView cachedViewerView = WarSnapshotView.Empty;
-    private int nextFrontId = 1;
-    private int nextBrigadeId = 1;
     private int nextGroupId = 1;
     private int nextAirPackageId = 1;
     private int nextContractId = 1;
@@ -77,7 +73,6 @@ internal sealed class WarModel
     public int Revision { get; private set; }
     public int TopologyRevision { get; private set; }
     public int CountersRevision { get; private set; }
-    public int GeometryRevision => TopologyRevision;
     public float GameTime { get; private set; }
     public bool HasGraph => zones.Count > 0;
     public byte LocalViewerSide
@@ -94,10 +89,8 @@ internal sealed class WarModel
 
     public IReadOnlyList<Zone> Zones => zones;
     public IReadOnlyList<Link> Links => links;
-    public IReadOnlyList<FrontLineComponent> FrontLines => frontLines;
-    public IReadOnlyList<Front> Fronts => fronts;
-    public IReadOnlyList<Regiment> Regiments => regiments; // PHASE-2C-REMOVE
-    public IReadOnlyList<Brigade> Brigades => brigades; // PHASE-2C-REMOVE
+    /// <summary>What each side has to hold or may take, by side and town.</summary>
+    public IReadOnlyList<WarObjective> Objectives => objectives;
     public IReadOnlyList<BattleGroup> Groups => groups;
     public IReadOnlyList<WarAirPackage> AirPackages => airPackages;
     public IReadOnlyList<WarAirDoctrineState> AirDoctrines => airDoctrines;
@@ -120,11 +113,7 @@ internal sealed class WarModel
         zones.Clear();
         linkById.Clear();
         links.Clear();
-        frontLines.Clear();
-        prevFrontLines.Clear();
-        fronts.Clear();
-        regiments.Clear();
-        brigades.Clear();
+        ClearObjectives();
         groups.Clear();
         postTowns.Clear();
         airPackages.Clear();
@@ -142,9 +131,6 @@ internal sealed class WarModel
         assetsIntel = default;
         assetsIntelBySide.Clear();
         airDoctrineTelemetryBySide.Clear();
-        frontMetricsDirty = false;
-        nextFrontId = 1;
-        nextBrigadeId = 1;
         nextGroupId = 1;
         nextAirPackageId = 1;
         nextContractId = 1;
@@ -168,8 +154,7 @@ internal sealed class WarModel
         zones.Clear();
         linkById.Clear();
         links.Clear();
-        prevFrontLines.Clear();
-        frontMetricsDirty = false;
+        ClearObjectives();
 
         if (newZones != null)
         {
@@ -191,7 +176,7 @@ internal sealed class WarModel
                 if (l == null || linkById.ContainsKey(l.Id)) continue;
                 if (!zoneById.TryGetValue(l.ZoneA, out Zone za) || !zoneById.TryGetValue(l.ZoneB, out Zone zb)) continue;
                 if (l.LengthM <= 0f)
-                    l.LengthM = FrontLineGeometry.ComputePathLength(l.RoadPath, za.X, za.Z, zb.X, zb.Z);
+                    l.LengthM = RoadGeometry.ComputePathLength(l.RoadPath, za.X, za.Z, zb.X, zb.Z);
                 linkById.Add(l.Id, l);
                 links.Add(l);
             }
@@ -202,8 +187,7 @@ internal sealed class WarModel
         GraphId++;
         GameTime = gameTime;
         EnsureOwnedSideStates();
-        FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: true);
-        RebuildFronts(preserveExistingFrontMeta: false);
+        RefreshObjectives();
         TopologyRevision++;
         CountersRevision++;
         Revision++;
@@ -241,11 +225,9 @@ internal sealed class WarModel
         bool changed = zone.Owner != newOwner;
         zone.CandidateOwner = 0; zone.CaptureHoldSeconds = 0f;
         if (!changed) return false;
+        byte lostBy = zone.Owner;
         zone.Owner = newOwner;
-        FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: true);
-        RebuildFronts(preserveExistingFrontMeta: true);
-        frontMetricsDirty = false;
-        BumpRevision(topology: true);
+        OnOwnerChanged(zone, lostBy);
         return true;
     }
 
@@ -257,87 +239,28 @@ internal sealed class WarModel
         bool pc = MathF.Abs(zone.Supply - cp) > WarRules.StrengthChangeEpsilon;
         if (!sc && !pc) return false;
         zone.Strength = cs; zone.Supply = cp;
-        if (sc) frontMetricsDirty = true;
         BumpRevision();
-        return true;
-    }
-
-    public void MarkZoneMetricsChanged() => frontMetricsDirty = true;
-
-    /// <summary>Host only: lets the front line follow the battle groups on the roads, not just the towns behind them.</summary>
-    public void UpdateHeldLines()
-    {
-        for (int i = 0; i < links.Count; i++)
-        {
-            Link link = links[i];
-            if (!zoneById.TryGetValue(link.ZoneA, out Zone za) || !zoneById.TryGetValue(link.ZoneB, out Zone zb)) continue;
-            float held = float.NaN;
-            if (za.Owner != zb.Owner)
-            {
-                float foremostA = float.NaN, foremostB = float.NaN;
-                float reach = 0.5f * link.LengthM + WarRules.FrontReachM;
-                for (int g = 0; g < groups.Count; g++)
-                {
-                    BattleGroup group = groups[g];
-                    bool sideA = group.Side == za.Owner;
-                    if ((!sideA && group.Side != zb.Owner) || !HoldsFrontLine(group)) continue;
-                    float dx = group.X - 0.5f * (za.X + zb.X), dz = group.Z - 0.5f * (za.Z + zb.Z);
-                    if (dx * dx + dz * dz > reach * reach) continue;
-                    float at = FrontLineGeometry.ProjectOnRoad(link.RoadPath, za.X, za.Z, zb.X, zb.Z, group.X, group.Z, out float off);
-                    if (off > WarRules.FrontReachM) continue;
-                    if (sideA) foremostA = float.IsNaN(foremostA) ? at : MathF.Max(foremostA, at);
-                    else foremostB = float.IsNaN(foremostB) ? at : MathF.Min(foremostB, at);
-                }
-                held = FrontLineGeometry.HeldRatio(foremostA, foremostB,
-                    FrontLineGeometry.ComputeStrengthRatio(za.Strength, zb.Strength), link.LengthM);
-            }
-            if (float.IsNaN(held) != float.IsNaN(link.HeldRatio) || MathF.Abs(held - link.HeldRatio) > 0.01f)
-            {
-                link.HeldRatio = held;
-                frontMetricsDirty = true;
-            }
-        }
-    }
-
-    private static bool HoldsFrontLine(BattleGroup group) =>
-        group.AliveCount >= 3 && group.Activity != WarGroupActivity.Withdraw &&
-        group.Mission is WarGroupMission.Frontline or WarGroupMission.Fallback &&
-        group.Template is not (WarGroupTemplate.FireSupport or WarGroupTemplate.Logistics);
-
-    /// <summary>
-    /// Rebuilds frontline geometry ONCE at the end of a tick ONLY when EMA + deadband hysteresis commits a real shift.
-    /// </summary>
-    public bool FlushFrontRebuildIfNeeded()
-    {
-        if (!frontMetricsDirty) return false;
-        bool committed = FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: false, out bool stillConverging);
-        frontMetricsDirty = stillConverging;
-        if (!committed)
-            return false;
-        RebuildFrontGeometry();
-        RefreshFrontFacingNormals();
-        BumpRevision(topology: true);
         return true;
     }
 
     public bool StepZoneCapture(int zoneId, byte contenderOwner, float contenderStrength, float ownerStrength, float dtSeconds)
     {
         if (!zoneById.TryGetValue(zoneId, out Zone zone)) return false;
-        byte prevCand = zone.CandidateOwner;
+        byte prevCand = zone.CandidateOwner, holder = zone.Owner;
         bool wasContested = prevCand != zone.Owner && zone.CaptureHoldSeconds > 0f;
         bool flipped = ZoneCaptureRules.StepCapture(zone, contenderOwner, contenderStrength, ownerStrength, dtSeconds);
         if (flipped)
         {
-            FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: true);
-            RebuildFronts(preserveExistingFrontMeta: true);
-            frontMetricsDirty = false;
-            BumpRevision(topology: true);
+            OnOwnerChanged(zone, holder);
         }
         else
         {
             bool nowContested = zone.CandidateOwner != zone.Owner && zone.CaptureHoldSeconds > 0f;
             if (nowContested != wasContested || (nowContested && zone.CandidateOwner != prevCand))
+            {
+                RefreshObjectives();
                 BumpRevision(topology: true);
+            }
         }
         return flipped;
     }
@@ -354,21 +277,166 @@ internal sealed class WarModel
         return true;
     }
 
-    public void UpsertRegiment(Regiment regiment)
+    private void ClearObjectives()
     {
-        if (regiment == null) return;
-        bool found = false;
-        for (int i = 0; i < regiments.Count; i++) if (regiments[i].Id == regiment.Id) { regiments[i] = regiment; found = true; break; }
-        if (!found) regiments.Add(regiment);
-        SyncRegimentLinksToFronts(); BumpRevision(counters: true);
+        objectives.Clear();
+        objectiveByKey.Clear();
     }
 
-    public bool RemoveRegiment(int regimentId)
+    public WarObjective FindObjective(byte side, int zoneId) =>
+        objectiveByKey.TryGetValue(WarObjectiveKey.Of(side, zoneId), out WarObjective found) ? found : null;
+
+    /// <summary>For an order about a town: the side's objective there, made if it had no business with it yet.</summary>
+    public WarObjective RequireObjective(byte side, int zoneId)
     {
-        for (int i = 0; i < regiments.Count; i++)
-            if (regiments[i].Id == regimentId) { regiments.RemoveAt(i); SyncRegimentLinksToFronts(); BumpRevision(counters: true); return true; }
-        return false;
+        WarObjective objective = FindObjective(side, zoneId);
+        if (objective != null) return objective;
+        objective = new WarObjective(side, zoneId);
+        objectiveByKey.Add(objective.Key, objective);
+        objectives.Add(objective);
+        objectives.Sort((a, b) => a.Side != b.Side ? a.Side.CompareTo(b.Side) : a.ZoneId.CompareTo(b.ZoneId));
+        return objective;
     }
+
+    /// <summary>
+    /// Host only. A side holds its towns that an enemy can drive to or that are under threat, and may take those its own
+    /// roads lead to. An order keeps an objective without either.
+    /// </summary>
+    public void RefreshObjectives()
+    {
+        bool changed = false;
+        List<byte> sides = CollectOwners();
+        for (int i = objectives.Count - 1; i >= 0; i--)
+        {
+            WarObjective o = objectives[i];
+            if (zoneById.ContainsKey(o.ZoneId) && sides.Contains(o.Side)) continue;
+            objectiveByKey.Remove(o.Key);
+            objectives.RemoveAt(i);
+            changed = true;
+        }
+        for (int s = 0; s < sides.Count; s++)
+            for (int i = 0; i < zones.Count; i++)
+            {
+                WarObjective o = FindObjective(sides[s], zones[i].Id);
+                WarObjectiveTask task = TaskAt(zones[i], sides[s], o);
+                if (task == WarObjectiveTask.None && o is not { HasOrders: true })
+                {
+                    if (o == null) continue;
+                    objectiveByKey.Remove(o.Key);
+                    objectives.Remove(o);
+                    changed = true;
+                    continue;
+                }
+                o ??= RequireObjective(sides[s], zones[i].Id);
+                if (o.Task == task) continue;
+                o.Task = task;
+                changed = true;
+            }
+        if (changed) BumpRevision(topology: true);
+    }
+
+    private WarObjectiveTask TaskAt(Zone town, byte side, WarObjective known)
+    {
+        bool ours = town.Owner == side;
+        WarObjectiveTask task = ours ? WarObjectiveTask.Hold : WarObjectiveTask.Seize;
+        if (ours ? town.IsBeingTaken || known is { Pressed: true } : known is { Directive: { Intent: WarIntent.Secure } }) return task;
+        for (int i = 0; i < town.LinkIds.Length; i++)
+        {
+            if (!linkById.TryGetValue(town.LinkIds[i], out Link road) || road.IsSeaOrAirFallback) continue;
+            byte neighbour = zoneById[road.ZoneA == town.Id ? road.ZoneB : road.ZoneA].Owner;
+            if (ours ? neighbour != 0 && neighbour != side : neighbour == side) return task;
+        }
+        return WarObjectiveTask.None;
+    }
+
+    /// <summary>Every side that has a town, in order.</summary>
+    public List<byte> CollectOwners()
+    {
+        var sides = new List<byte>(3);
+        for (int i = 0; i < zones.Count; i++)
+            if (zones[i].Owner != 0 && !sides.Contains(zones[i].Owner)) sides.Add(zones[i].Owner);
+        sides.Sort();
+        return sides;
+    }
+
+    /// <summary>
+    /// A town changed hands. Orders about it no longer mean what they said for the two sides concerned, and only the
+    /// groups at that town and on its roads have to move: nobody else notices.
+    /// </summary>
+    private void OnOwnerChanged(Zone town, byte lostBy)
+    {
+        for (int i = 0; i < objectives.Count; i++)
+        {
+            WarObjective o = objectives[i];
+            if (o.ZoneId != town.Id || (o.Side != lostBy && o.Side != town.Owner)) continue;
+            o.Directive = default;
+            o.Aggressiveness = WarAggressiveness.Balanced;
+            o.PlanSentence = string.Empty;
+            o.Pressed = false;
+        }
+        for (int i = 0; i < groups.Count; i++)
+        {
+            BattleGroup g = groups[i];
+            if (g.Side == lostBy && g.TargetZoneId == town.Id)
+            {
+                Zone next = NearestOwnTown(lostBy, g.X, g.Z);
+                bool fights = g.Mission == WarGroupMission.Objective && next != null;
+                Assign(g, fights ? WarGroupMission.Objective : WarGroupMission.Reserve, next?.Id ?? 0,
+                    fights ? RoadBetween(next.Id, town.Id) : 0);
+            }
+            else if (g.RoadId != 0 && !LeadsAcross(g.RoadId, g.Side))
+            {
+                // Who has gone in stays: in the town that is taken now, or at the next one though the way back is cut. Who
+                // was still on the way there turns to the nearest town of ours.
+                bool ours = zoneById[g.TargetZoneId].Owner == g.Side, goesIn = g.GoesIn;
+                bool stays = goesIn || (ours && g.TargetZoneId != town.Id);
+                Assign(g, g.Mission, stays ? g.TargetZoneId : NearestOwnTown(g.Side, g.X, g.Z)?.Id ?? 0, 0);
+                g.GoesIn = goesIn && !ours;
+            }
+        }
+        RefreshObjectives();
+        BumpRevision(topology: true, counters: true);
+    }
+
+    public Zone NearestOwnTown(byte side, float x, float z)
+    {
+        Zone nearest = null;
+        float best = float.MaxValue;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            Zone zone = zones[i];
+            float d2 = (zone.X - x) * (zone.X - x) + (zone.Z - z) * (zone.Z - z);
+            if (zone.Owner != side || d2 >= best) continue;
+            best = d2;
+            nearest = zone;
+        }
+        return nearest;
+    }
+
+    /// <summary>The town of ours a group lives off: the one it holds, the near end of the road it attacks along, or the nearest.</summary>
+    public Zone HomeOf(BattleGroup group)
+    {
+        if (zoneById.TryGetValue(group.TargetZoneId, out Zone town) && town.Owner == group.Side) return town;
+        if (!LeadsAcross(group.RoadId, group.Side)) return NearestOwnTown(group.Side, group.X, group.Z);
+        Link road = linkById[group.RoadId];
+        return zoneById[road.ZoneA].Owner == group.Side ? zoneById[road.ZoneA] : zoneById[road.ZoneB];
+    }
+
+    private int RoadBetween(int zoneA, int zoneB)
+    {
+        for (int i = 0; i < links.Count; i++)
+        {
+            Link road = links[i];
+            if (!road.IsSeaOrAirFallback && ((road.ZoneA == zoneA && road.ZoneB == zoneB) || (road.ZoneA == zoneB && road.ZoneB == zoneA)))
+                return road.Id;
+        }
+        return 0;
+    }
+
+    /// <summary>Whether a road one can drive leads from a town of this side to one that is not.</summary>
+    public bool LeadsAcross(int roadId, byte side) =>
+        linkById.TryGetValue(roadId, out Link road) && !road.IsSeaOrAirFallback &&
+        zoneById[road.ZoneA].Owner == side != (zoneById[road.ZoneB].Owner == side);
 
     public int AllocateGroupId()
     {
@@ -413,12 +481,7 @@ internal sealed class WarModel
             if (group.Id >= nextGroupId) nextGroupId = group.Id + 1;
             groups.Add(group);
         }
-        if (group.FrontId > 0 && group.FrontSlotIndex < 0)
-            group.FrontSlotIndex = AssignStickyFrontSlot(group.FrontId, group.Side, group.Id);
-        else if (group.FrontId <= 0)
-            group.FrontSlotIndex = -1;
-
-        SyncGroupLinksToFronts();
+        if (!found) group.Lane = FreeLane(group);
         BumpRevision(topology: topologyChange, counters: true);
     }
 
@@ -430,7 +493,6 @@ internal sealed class WarModel
             {
                 postTowns.Remove(groups[i]);
                 groups.RemoveAt(i);
-                SyncGroupLinksToFronts();
                 BumpRevision(counters: true);
                 return true;
             }
@@ -447,22 +509,33 @@ internal sealed class WarModel
     public bool LeftPosts(BattleGroup group) => !StandsAtPosts(group) && postTowns.Remove(group);
 
     /// <summary>
-    /// Allocates the lowest non-negative sticky slot index unused by any other BattleGroup on the same front,
-    /// so adding/killing another group NEVER shifts existing groups laterally across the frontline.
+    /// The one way to give a group a task: a town, and for the host the road in front of it that it holds or takes. It
+    /// keeps its lane as long as both stay the same, so no other group's move ever shifts it.
     /// </summary>
-    public int AssignStickyFrontSlot(int frontId, byte side, int selfGroupId)
+    public void Assign(BattleGroup group, WarGroupMission mission, int zoneId, int roadId = 0)
     {
-        if (frontId <= 0 || side == 0) return -1;
-        for (int slot = 0; slot < WarRules.MaxGroupsPerSide; slot++)
+        if (group.Mission == mission && group.TargetZoneId == zoneId && group.RoadId == roadId) return;
+        group.Mission = mission;
+        group.TargetZoneId = zoneId;
+        group.RoadId = roadId;
+        group.Lane = FreeLane(group);
+        group.GoesIn = group.IsSettledHold = false;
+        BumpRevision(counters: true);
+    }
+
+    private int FreeLane(BattleGroup group)
+    {
+        for (int lane = 0; lane < WarRules.MaxGroupsPerSide; lane++)
         {
             bool taken = false;
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = 0; i < groups.Count && !taken; i++)
             {
                 BattleGroup other = groups[i];
-                if (other.Id == selfGroupId || other.Side != side || other.FrontId != frontId) continue;
-                if (other.FrontSlotIndex == slot) { taken = true; break; }
+                taken = other.Id != group.Id && other.Side == group.Side && other.Mission == group.Mission &&
+                    other.TargetZoneId == group.TargetZoneId && other.RoadId == group.RoadId && other.Lane == lane &&
+                    other.Template == WarGroupTemplate.FireSupport == (group.Template == WarGroupTemplate.FireSupport);
             }
-            if (!taken) return slot;
+            if (!taken) return lane;
         }
         return 0;
     }
@@ -484,7 +557,7 @@ internal sealed class WarModel
     {
         for (int n = 1; ; n++)
         {
-            string name = WarBrigadeCatalog.BuildDefaultGroupName(template, n);
+            string name = WarGroupCatalog.BuildDefaultGroupName(template, n);
             string number = name.Substring(0, name.IndexOf(' ') + 1);
             bool taken = false;
             for (int i = 0; i < groups.Count && !taken; i++)
@@ -500,7 +573,6 @@ internal sealed class WarModel
         float z,
         int nearestZoneId,
         WarGroupTemplate template = WarGroupTemplate.Mechanized,
-        int frontId = 0,
         bool atPosts = false)
     {
         if (side == 0 || clusterUnitIds == null || clusterUnitIds.Length == 0) return null;
@@ -521,33 +593,21 @@ internal sealed class WarModel
 
         int id = AllocateGroupId();
         int[] ids = unassigned.ToArray();
-        WarGroupMission defaultMission = atPosts
-            ? WarGroupMission.Garrison
-            : WarBrigadeCatalog.GetGroupTemplate(template).DefaultMission;
-        int assignedFront = frontId;
-        if (assignedFront == 0 && defaultMission == WarGroupMission.Frontline)
-            assignedFront = PickBestFrontForCluster(side, x, z);
-
-        int slotIdx = assignedFront > 0 ? AssignStickyFrontSlot(assignedFront, side, id) : -1;
-        WarGroupMission mission = assignedFront > 0
-            ? WarGroupMission.Frontline
-            : defaultMission;
-        if (mission == WarGroupMission.Frontline && assignedFront == 0)
-            mission = WarGroupMission.Reserve;
+        // Whoever fights in the field gathers at the nearest town, and the staff gives them theirs within seconds.
+        WarGroupMission mission = atPosts ? WarGroupMission.Garrison : WarGroupCatalog.GetGroupTemplate(template).DefaultMission;
+        if (mission == WarGroupMission.Objective) mission = WarGroupMission.Reserve;
 
         var group = new BattleGroup(
             id,
             side,
             NewGroupName(side, template),
             template,
-            frontId: assignedFront,
-            frontSlotIndex: slotIdx,
             targetZoneId: nearestZoneId,
             mission: mission,
             stance: WarGroupStance.Balanced,
             readiness: 0.90f,
             aliveCount: ids.Length,
-            maxCount: atPosts ? ids.Length : Math.Max(ids.Length, WarBrigadeCatalog.GetGroupTotalUnitCount(template, side)),
+            maxCount: atPosts ? ids.Length : Math.Max(ids.Length, WarGroupCatalog.GetGroupTotalUnitCount(template, side)),
             x: x,
             z: z,
             leaderUnitId: ids[0],
@@ -558,66 +618,19 @@ internal sealed class WarModel
         return group;
     }
 
-    private int PickBestFrontForCluster(byte side, float x, float z)
+    /// <summary>The groups that hold or take a town, those still on order included.</summary>
+    public int GroupsAt(byte side, int zoneId, out int units)
     {
-        int bestFrontId = 0;
-        float bestScore = float.MaxValue;
-        for (int i = 0; i < fronts.Count; i++)
+        int count = units = 0;
+        for (int i = 0; i < groups.Count; i++)
         {
-            Front f = fronts[i];
-            if (f.Side != side || f.IsFallbackLine) continue;
-            if (!TryGetFrontAnchor(f, out float fx, out float fz)) continue;
-            float dx = fx - x;
-            float dz = fz - z;
-            float dist = MathF.Sqrt(dx * dx + dz * dz);
-            // Prefer the geographically closest sector, with a light balance bias so empty sectors get coverage.
-            float score = dist + (f.GroupIds != null ? f.GroupIds.Length * 1800f : 0f);
-            if (score < bestScore)
-            {
-                bestScore = score;
-                bestFrontId = f.Id;
-            }
+            BattleGroup g = groups[i];
+            int strength = g.AliveCount + g.PendingSpawns;
+            if (g.Side != side || g.TargetZoneId != zoneId || g.Mission != WarGroupMission.Objective || strength <= 0) continue;
+            count++;
+            units += strength;
         }
-        return bestFrontId;
-    }
-
-    private bool TryGetFrontAnchor(Front f, out float fx, out float fz)
-    {
-        fx = fz = 0f;
-        if (f == null) return false;
-        if (f.ControlPoints != null && f.ControlPoints.Length > 0)
-        {
-            WarPoint mid = f.ControlPoints[f.ControlPoints.Length / 2];
-            fx = mid.X;
-            fz = mid.Z;
-            return true;
-        }
-        if (f.LinkIds != null && f.LinkIds.Length > 0)
-        {
-            float sumX = 0f, sumZ = 0f;
-            int counted = 0;
-            for (int i = 0; i < f.LinkIds.Length; i++)
-            {
-                if (!linkById.TryGetValue(f.LinkIds[i], out Link l)) continue;
-                if (!zoneById.TryGetValue(l.ZoneA, out Zone za) || !zoneById.TryGetValue(l.ZoneB, out Zone zb)) continue;
-                sumX += (za.X + zb.X) * 0.5f;
-                sumZ += (za.Z + zb.Z) * 0.5f;
-                counted++;
-            }
-            if (counted > 0)
-            {
-                fx = sumX / counted;
-                fz = sumZ / counted;
-                return true;
-            }
-        }
-        if (f.HqZoneId > 0 && zoneById.TryGetValue(f.HqZoneId, out Zone hq))
-        {
-            fx = hq.X;
-            fz = hq.Z;
-            return true;
-        }
-        return false;
+        return count;
     }
 
     public int AllocateAirPackageId()
@@ -705,119 +718,22 @@ internal sealed class WarModel
         return false;
     }
 
-    public int AllocateFrontId()
-    {
-        while (true)
-        {
-            int cand = nextFrontId++;
-            bool used = false;
-            for (int i = 0; i < fronts.Count; i++)
-                if (fronts[i].Id == cand) { used = true; break; }
-            if (!used) return cand;
-        }
-    }
-
-    public int AllocateBrigadeId()
-    {
-        while (true)
-        {
-            int cand = nextBrigadeId++;
-            bool used = false;
-            for (int i = 0; i < brigades.Count; i++)
-                if (brigades[i].Id == cand) { used = true; break; }
-            if (!used) return cand;
-        }
-    }
-
-    public Brigade FindBrigade(int brigadeId)
-    {
-        for (int i = 0; i < brigades.Count; i++)
-            if (brigades[i].Id == brigadeId) return brigades[i];
-        return null;
-    }
-
-    public void UpsertBrigade(Brigade brigade)
-    {
-        if (brigade == null) return;
-        for (int i = 0; i < brigades.Count; i++)
-            if (brigades[i].Id == brigade.Id) { brigades[i] = brigade; BumpRevision(counters: true); return; }
-        if (brigade.Id >= nextBrigadeId) nextBrigadeId = brigade.Id + 1;
-        brigades.Add(brigade);
-        BumpRevision(counters: true);
-    }
-
-    /// <summary>
-    /// Adopts stray ground units not owned by any existing brigade into a persistent auto-adopted brigade.
-    /// </summary>
-    public Brigade AutoAdoptStrayUnits(
-        byte side,
-        int[] strayUnitIds,
-        float x,
-        float z,
-        int nearestZoneId,
-        WarBrigadeTemplate templateHint = WarBrigadeTemplate.Mech,
-        int frontId = 0)
-    {
-        if (side == 0 || strayUnitIds == null || strayUnitIds.Length == 0) return null;
-
-        var unassigned = new List<int>(strayUnitIds.Length);
-        for (int i = 0; i < strayUnitIds.Length; i++)
-        {
-            int uid = strayUnitIds[i];
-            if (uid <= 0 || IsUnitInAnyBrigade(uid)) continue;
-            unassigned.Add(uid);
-        }
-        if (unassigned.Count == 0) return null;
-
-        int sideBrigadeCount = 0;
-        for (int i = 0; i < brigades.Count; i++)
-            if (brigades[i].Side == side) sideBrigadeCount++;
-        if (sideBrigadeCount >= WarRules.MaxBrigadesPerSide) return null;
-
-        int id = AllocateBrigadeId();
-        int[] ids = unassigned.ToArray();
-        int assignedFront = frontId;
-        if (assignedFront == 0)
-        {
-            for (int i = 0; i < fronts.Count; i++)
-                if (fronts[i].Side == side && !fronts[i].IsFallbackLine) { assignedFront = fronts[i].Id; break; }
-        }
-        var brigade = new Brigade(
-            id,
-            side,
-            WarBrigadeCatalog.BuildDefaultBrigadeName(templateHint, sideBrigadeCount + 1),
-            templateHint,
-            frontId: assignedFront,
-            targetZoneId: nearestZoneId,
-            targetLinkId: 0,
-            mission: assignedFront != 0 ? WarBrigadeMission.Frontline : WarBrigadeMission.Reserve,
-            stance: WarBrigadeStance.Balanced,
-            readiness: 0.90f,
-            aliveCount: ids.Length,
-            maxCount: Math.Max(ids.Length, WarBrigadeCatalog.GetTotalUnitCount(templateHint, side)),
-            x: x,
-            z: z,
-            isAutoAdopted: true,
-            unitIds: ids);
-        UpsertBrigade(brigade);
-        return brigade;
-    }
-
-    private bool IsUnitInAnyBrigade(int unitId)
-    {
-        for (int i = 0; i < brigades.Count; i++)
-        {
-            int[] ids = brigades[i].UnitIds;
-            for (int j = 0; j < ids.Length; j++)
-                if (ids[j] == unitId) return true;
-        }
-        return false;
-    }
-
     public WarGeneral FindGeneral(int generalId)
     {
         for (int i = 0; i < generals.Count; i++)
             if (generals[i].Id == generalId) return generals[i];
+        return null;
+    }
+
+    /// <summary>The living general who has this town as his objective, on the way there or in place.</summary>
+    public WarGeneral CommanderAt(byte side, int zoneId)
+    {
+        for (int i = 0; i < generals.Count; i++)
+        {
+            WarGeneral g = generals[i];
+            if (g.Side == side && g.IsAlive && g.AttachmentKind == WarGeneralAttachmentKind.Objective && g.AttachmentTargetId == zoneId)
+                return g;
+        }
         return null;
     }
 
@@ -943,35 +859,6 @@ internal sealed class WarModel
         if (side != 0 && airDoctrineTelemetryBySide.TryGetValue(side, out snapshot))
             return true;
         snapshot = default;
-        return false;
-    }
-
-    public void UpsertPlayerFront(Front front)
-    {
-        if (front == null) return;
-        FrontLineGeometry.ComputeFacingNormal(zoneById, linkById, front.Side, front.ControlPoints, front.LinkIds, out float fx, out float fz);
-        front.FacingX = fx;
-        front.FacingZ = fz;
-        for (int i = 0; i < fronts.Count; i++)
-            if (fronts[i].Id == front.Id) { fronts[i] = front; SyncGroupLinksToFronts(); BumpRevision(topology: true); return; }
-        if (front.Id >= nextFrontId) nextFrontId = front.Id + 1;
-        fronts.Add(front);
-        SyncGroupLinksToFronts();
-        BumpRevision(topology: true);
-    }
-
-    public bool RemovePlayerFront(int frontId)
-    {
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            if (fronts[i].Id == frontId && fronts[i].IsPlayerDrawn)
-            {
-                fronts.RemoveAt(i);
-                SyncGroupLinksToFronts();
-                BumpRevision(topology: true);
-                return true;
-            }
-        }
         return false;
     }
 
@@ -1142,111 +1029,12 @@ internal sealed class WarModel
     public void MarkDirty() => BumpRevision();
     public void MarkTopologyDirty() => BumpRevision(topology: true);
     public void MarkCountersDirty() => BumpRevision(counters: true);
-    public void MarkGeometryDirty() => BumpRevision(topology: true);
-
-    public void RebuildFrontGeometry()
-    {
-        prevFrontLines.Clear();
-        for (int i = 0; i < frontLines.Count; i++) prevFrontLines.Add(frontLines[i]);
-        FrontLineGeometry.BuildFrontComponents(zoneById, links, frontLines, useCommittedRatio: true, previousComponents: prevFrontLines);
-    }
 
     public float EvaluateStat(WarEffectTargetKind targetKind, int targetId, string stat, float baseValue, out bool frozen) =>
         ZoneCaptureRules.EvaluateStat(effects, targetKind, targetId, stat, baseValue, GameTime, out frozen);
 
     /// <summary>A side-wide stat multiplier (1 = no change) from every effect in force: traits, focuses, events, doctrines, generals, morale.</summary>
     public float SideStat(byte side, string stat) => EvaluateStat(WarEffectTargetKind.Side, side, stat, 1f, out _);
-
-    public void RebuildFronts(bool preserveExistingFrontMeta = true)
-    {
-        RebuildFrontGeometry();
-
-        List<Front> previous = null;
-        if (preserveExistingFrontMeta && fronts.Count > 0)
-            previous = new List<Front>(fronts);
-
-        fronts.Clear();
-        if (!preserveExistingFrontMeta) nextFrontId = 1;
-        else if (previous != null)
-            for (int i = 0; i < previous.Count; i++)
-                nextFrontId = Math.Max(nextFrontId, previous[i].Id + 1);
-
-        var wanted = new List<(byte Side, FrontLineComponent Comp)>(frontLines.Count * 2);
-        for (int i = 0; i < frontLines.Count; i++)
-        {
-            FrontLineComponent comp = frontLines[i];
-            if (comp.SideA != 0) wanted.Add((comp.SideA, comp));
-            if (comp.SideB != 0 && comp.SideB != comp.SideA) wanted.Add((comp.SideB, comp));
-        }
-
-        Front[] earlier = previous?.ToArray();
-        var matched = new Front[wanted.Count];
-        // Every front that shares a road with an old one takes it over before any goes by a shared town.
-        foreach (int least in new[] { 100, 1 })
-            for (int i = 0; i < wanted.Count; i++)
-                matched[i] ??= FindPreviousFront(previous, wanted[i].Side, wanted[i].Comp.LinkIds, least);
-        for (int i = 0; i < wanted.Count; i++)
-            fronts.Add(BuildSideFront(wanted[i].Side, wanted[i].Comp, matched[i], earlier));
-
-        // Preserve player-drawn front/fallback lines (ComponentId == 0) across border rebuilds without duplicating auto fronts.
-        if (preserveExistingFrontMeta && previous != null)
-        {
-            for (int i = 0; i < previous.Count; i++)
-            {
-                Front pf = previous[i];
-                if (!pf.IsPlayerDrawn || pf.ComponentId > 0) continue;
-                bool duplicate = false;
-                for (int k = 0; k < fronts.Count; k++)
-                    if (fronts[k].Id == pf.Id) { duplicate = true; break; }
-                if (!duplicate) fronts.Add(pf);
-            }
-        }
-
-        RefreshFrontFacingNormals();
-        SyncRegimentLinksToFronts();
-        MoveGroupsOffLostFronts();
-        SyncGroupLinksToFronts();
-    }
-
-    /// <summary>A group whose front is gone keeps its task on the nearest front of its side; with none left it goes into reserve.</summary>
-    private void MoveGroupsOffLostFronts()
-    {
-        for (int g = 0; g < groups.Count; g++)
-        {
-            BattleGroup group = groups[g];
-            if (group.FrontId <= 0 || WarOrders.FindSideFront(this, group.Side, group.FrontId) != null) continue;
-
-            Front nearest = null;
-            float best = float.MaxValue;
-            for (int i = 0; i < fronts.Count; i++)
-            {
-                Front f = fronts[i];
-                if (f.Side != group.Side || (f.IsFallbackLine && group.Mission != WarGroupMission.Fallback) ||
-                    !TryGetFrontAnchor(f, out float fx, out float fz)) continue;
-                float d2 = (fx - group.X) * (fx - group.X) + (fz - group.Z) * (fz - group.Z);
-                if (d2 >= best) continue;
-                best = d2;
-                nearest = f;
-            }
-
-            bool onFront = group.Mission is WarGroupMission.Frontline or WarGroupMission.Fallback;
-            group.FrontId = nearest?.Id ?? 0;
-            group.FrontSlotIndex = AssignStickyFrontSlot(group.FrontId, group.Side, group.Id);
-            if (onFront && nearest == null) group.Mission = WarGroupMission.Reserve;
-            else if (onFront && nearest.HqZoneId != 0) group.TargetZoneId = nearest.HqZoneId;
-        }
-    }
-
-    private void RefreshFrontFacingNormals()
-    {
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            FrontLineGeometry.ComputeFacingNormal(zoneById, linkById, f.Side, f.ControlPoints, f.LinkIds, out float fx, out float fz);
-            f.FacingX = fx;
-            f.FacingZ = fz;
-        }
-    }
 
     public WarGraphSnapshot ExportGraphSnapshot()
     {
@@ -1273,7 +1061,7 @@ internal sealed class WarModel
         for (int i = 0; i < links.Count; i++)
         {
             Link l = links[i];
-            WarPoint[] pts = FrontLineGeometry.SubdivideRoadPathForWire(l.GetSnapshotRoadPoints());
+            WarPoint[] pts = RoadGeometry.SubdivideRoadPathForWire(l.GetSnapshotRoadPoints());
             graph.Links[i] = new WarLinkStaticSnapshot
             {
                 Id = l.Id,
@@ -1294,10 +1082,7 @@ internal sealed class WarModel
         zones.Clear();
         linkById.Clear();
         links.Clear();
-        frontLines.Clear();
-        prevFrontLines.Clear();
-        fronts.Clear();
-        frontMetricsDirty = false;
+        ClearObjectives();
 
         if (graph.Zones != null)
         {
@@ -1354,9 +1139,7 @@ internal sealed class WarModel
             GameTime = GameTime,
             Zones = new WarZoneSnapshot[zones.Count],
             Links = new WarLinkSnapshot[links.Count],
-            Fronts = new WarFrontSnapshot[fronts.Count],
-            Regiments = new WarRegimentSnapshot[regiments.Count],
-            Brigades = new WarBrigadeSnapshot[brigades.Count],
+            Objectives = ExportObjectives(),
             Groups = new WarGroupSnapshot[groups.Count],
             AirPackages = new WarAirPackageSnapshot[airPackages.Count],
             AirDoctrines = ExportAirDoctrines(),
@@ -1406,23 +1189,9 @@ internal sealed class WarModel
                 SupplyFlow = l.SupplyFlow,
                 IsSeaOrAirFallback = l.IsSeaOrAirFallback,
                 EntrenchProgress = l.EntrenchProgress,
-                FrontRatio = l.CommittedFrontRatio,
             };
         }
 
-        for (int i = 0; i < fronts.Count; i++) snap.Fronts[i] = ExportFront(fronts[i]);
-
-        for (int i = 0; i < regiments.Count; i++)
-        {
-            Regiment r = regiments[i];
-            snap.Regiments[i] = new WarRegimentSnapshot
-            {
-                Id = r.Id, Side = r.Side, UnitIds = CloneInts(r.UnitIds), FrontId = r.FrontId, Role = r.Role,
-                Readiness = r.Readiness, ZoneId = r.ZoneId, TargetFrontId = r.TargetFrontId, EtaSeconds = r.EtaSeconds,
-            };
-        }
-
-        for (int i = 0; i < brigades.Count; i++) snap.Brigades[i] = ExportBrigade(brigades[i]);
         for (int i = 0; i < groups.Count; i++) snap.Groups[i] = ExportGroup(groups[i]);
         for (int i = 0; i < airPackages.Count; i++) snap.AirPackages[i] = ExportAirPackage(airPackages[i]);
         for (int i = 0; i < generals.Count; i++) snap.Generals[i] = ExportGeneral(generals[i]);
@@ -1433,7 +1202,7 @@ internal sealed class WarModel
             Offensive o = offensives[i];
             snap.Offensives[i] = new WarOffensiveSnapshot
             {
-                Id = o.Id, Side = o.Side, FrontId = o.FrontId, PathZoneIds = CloneInts(o.PathZoneIds),
+                Id = o.Id, Side = o.Side, PathZoneIds = CloneInts(o.PathZoneIds),
                 Phase = o.Phase, Progress = o.Progress, BuildUpRemainingS = o.BuildUpRemainingS, IsAirAssault = o.IsAirAssault,
                 Wait = o.Wait, Assembled = o.Assembled,
             };
@@ -1479,33 +1248,45 @@ internal sealed class WarModel
         return result;
     }
 
-    internal static WarFrontSnapshot ExportFront(Front f) => new()
+    internal WarObjectiveSnapshot[] ExportObjectives()
     {
-        Directive = f.Directive,
-        Id = f.Id, Side = f.Side, ComponentId = f.ComponentId, LinkIds = CloneInts(f.LinkIds), RegimentIds = CloneInts(f.RegimentIds),
-        GroupIds = CloneInts(f.GroupIds), UnitCount = f.UnitCount, FacingX = f.FacingX, FacingZ = f.FacingZ,
-        Posture = f.Posture, CommanderId = f.CommanderId, HqZoneId = f.HqZoneId, Aggressiveness = f.Aggressiveness, PlanSentence = f.PlanSentence,
-        CommanderName = f.CommanderName, CommanderTrait = f.CommanderTrait, HqAlive = f.HqAlive, FrozenUntilGameTime = f.FrozenUntilGameTime,
-        IsPlayerDrawn = f.IsPlayerDrawn, IsFallbackLine = f.IsFallbackLine, ControlPoints = Front.ClampControlPoints(f.ControlPoints),
-        AssignedGeneralId = f.AssignedGeneralId, EntrenchAvg01 = f.EntrenchAvg01, ExecutePlan = f.ExecutePlan,
-    };
-
-    private static Front ImportFront(WarFrontSnapshot fs) => new(
-        fs.Id, fs.Side, fs.ComponentId, CloneInts(fs.LinkIds), CloneInts(fs.RegimentIds), fs.Posture, fs.CommanderId, fs.HqZoneId,
-        fs.Aggressiveness, fs.PlanSentence, fs.CommanderName, fs.CommanderTrait, fs.HqAlive, fs.FrozenUntilGameTime,
-        fs.IsPlayerDrawn, fs.IsFallbackLine, fs.ControlPoints, fs.AssignedGeneralId, fs.EntrenchAvg01, fs.ExecutePlan)
+        if (objectives.Count == 0) return Array.Empty<WarObjectiveSnapshot>();
+        var list = new WarObjectiveSnapshot[objectives.Count];
+        for (int i = 0; i < list.Length; i++)
         {
-            Directive = fs.Directive,
-            GroupIds = CloneInts(fs.GroupIds),
-            UnitCount = fs.UnitCount,
-            FacingX = fs.FacingX,
-            FacingZ = fs.FacingZ,
-        };
+            WarObjective o = objectives[i];
+            list[i] = new WarObjectiveSnapshot
+            {
+                Side = o.Side, ZoneId = o.ZoneId, Task = o.Task, Directive = o.Directive, Aggressiveness = o.Aggressiveness,
+                PlanSentence = o.PlanSentence, FrozenUntilGameTime = o.FrozenUntilGameTime,
+                OwnPower = o.OwnPower, EnemyPower = o.EnemyPower, Pressed = o.Pressed,
+            };
+        }
+        return list;
+    }
+
+    private void ImportObjectives(WarObjectiveSnapshot[] list)
+    {
+        ClearObjectives();
+        for (int i = 0; list != null && i < list.Length; i++)
+        {
+            WarObjectiveSnapshot os = list[i];
+            if (os.Side == 0 || !zoneById.ContainsKey(os.ZoneId)) continue;
+            WarObjective o = RequireObjective(os.Side, os.ZoneId);
+            o.Task = os.Task;
+            o.Directive = os.Directive;
+            o.Aggressiveness = os.Aggressiveness;
+            o.PlanSentence = os.PlanSentence ?? string.Empty;
+            o.FrozenUntilGameTime = os.FrozenUntilGameTime;
+            o.OwnPower = os.OwnPower;
+            o.EnemyPower = os.EnemyPower;
+            o.Pressed = os.Pressed;
+        }
+    }
 
     internal static WarGroupSnapshot ExportGroup(BattleGroup g) => new()
     {
-        Id = g.Id, Side = g.Side, Name = g.Name, Template = g.Template, FrontId = g.FrontId,
-        FrontSlotIndex = g.FrontSlotIndex, TargetZoneId = g.TargetZoneId, Mission = g.Mission, Stance = g.Stance,
+        Id = g.Id, Side = g.Side, Name = g.Name, Template = g.Template, TargetZoneId = g.TargetZoneId, Mission = g.Mission, Stance = g.Stance,
         Readiness = g.Readiness, AliveCount = g.AliveCount, MaxCount = g.MaxCount, X = g.X, Z = g.Z,
         HeadingDeg = g.HeadingDeg, LeaderUnitId = g.LeaderUnitId, IsAutoAdopted = g.IsAutoAdopted,
         IsSettledHold = g.IsSettledHold, SpottedByMask = g.SpottedByMask, UnitIds = CloneInts(g.UnitIds),
@@ -1513,7 +1294,7 @@ internal sealed class WarModel
     };
 
     private static BattleGroup ImportGroup(WarGroupSnapshot gs) => new(
-        gs.Id, gs.Side, gs.Name, gs.Template, gs.FrontId, gs.FrontSlotIndex, gs.TargetZoneId,
+        gs.Id, gs.Side, gs.Name, gs.Template, gs.TargetZoneId,
         gs.Mission, gs.Stance, gs.Readiness, gs.AliveCount, gs.MaxCount, gs.X, gs.Z,
         gs.HeadingDeg, gs.LeaderUnitId, gs.IsAutoAdopted, gs.IsSettledHold, gs.SpottedByMask, CloneInts(gs.UnitIds))
     {
@@ -1523,7 +1304,7 @@ internal sealed class WarModel
     internal static WarAirPackageSnapshot ExportAirPackage(WarAirPackage p) => new()
     {
         Id = p.Id, Side = p.Side, Callsign = p.Callsign, Kind = p.Kind, Phase = p.Phase,
-        FormationId = p.FormationId, IsRotary = p.IsRotary, TargetFrontId = p.TargetFrontId,
+        FormationId = p.FormationId, IsRotary = p.IsRotary,
         TargetZoneId = p.TargetZoneId, BaseZoneId = p.BaseZoneId, AliveCount = p.AliveCount,
         PlannedCount = p.PlannedCount, X = p.X, Z = p.Z, HeadingDeg = p.HeadingDeg,
         TargetX = p.TargetX, TargetZ = p.TargetZ, LeaderUnitId = p.LeaderUnitId,
@@ -1532,7 +1313,7 @@ internal sealed class WarModel
 
     private static WarAirPackage ImportAirPackage(WarAirPackageSnapshot ps) => new(
         ps.Id, ps.Side, ps.Callsign, ps.Kind, ps.FormationId, ps.IsRotary,
-        ps.TargetFrontId, ps.TargetZoneId, ps.BaseZoneId, ps.PlannedCount, ps.AliveCount, ps.Phase,
+        ps.TargetZoneId, ps.BaseZoneId, ps.PlannedCount, ps.AliveCount, ps.Phase,
         ps.X, ps.Z, ps.HeadingDeg, ps.TargetX, ps.TargetZ, ps.IsRotary ? 120f : 2200f,
         ps.LeaderUnitId, Array.Empty<int>(), ps.SpottedByMask, ps.PlayerOrdered);
 
@@ -1593,22 +1374,6 @@ internal sealed class WarModel
         }
     }
 
-    internal static WarBrigadeSnapshot ExportBrigade(Brigade b) => new()
-    {
-        Id = b.Id, Side = b.Side, Name = b.Name, Template = b.Template, FrontId = b.FrontId,
-        TargetZoneId = b.TargetZoneId, TargetLinkId = b.TargetLinkId, Mission = b.Mission, Stance = b.Stance,
-        Readiness = b.Readiness, AliveCount = b.AliveCount, MaxCount = b.MaxCount, X = b.X, Z = b.Z,
-        MicroTargetX = b.MicroTargetX, MicroTargetZ = b.MicroTargetZ, HasMicroOrder = b.HasMicroOrder,
-        FocusUnitId = b.FocusUnitId, EtaSeconds = b.EtaSeconds, IsAutoAdopted = b.IsAutoAdopted,
-        UnitIds = CloneInts(b.UnitIds),
-    };
-
-    private static Brigade ImportBrigade(WarBrigadeSnapshot bs) => new(
-        bs.Id, bs.Side, bs.Name, bs.Template, bs.FrontId, bs.TargetZoneId, bs.TargetLinkId,
-        bs.Mission, bs.Stance, bs.Readiness, bs.AliveCount, bs.MaxCount, bs.X, bs.Z,
-        bs.MicroTargetX, bs.MicroTargetZ, bs.HasMicroOrder, bs.FocusUnitId, bs.EtaSeconds, bs.IsAutoAdopted,
-        CloneInts(bs.UnitIds));
-
     internal static WarGeneralSnapshot ExportGeneral(WarGeneral g) => new()
     {
         Id = g.Id, Side = g.Side, Name = g.Name, RankTitle = g.RankTitle, Trait = g.Trait,
@@ -1668,7 +1433,7 @@ internal sealed class WarModel
             list[i] = new WarContractSnapshot
             {
                 Id = c.Id, Side = c.Side, Kind = c.Kind, TargetZoneId = c.TargetZoneId,
-                TargetFrontId = c.TargetFrontId, TargetLinkId = c.TargetLinkId, SourceTag = c.SourceTag,
+                TargetLinkId = c.TargetLinkId, SourceTag = c.SourceTag,
                 Title = c.Title, Detail = c.Detail, TargetName = c.TargetName,
                 X = c.X, Z = c.Z, RadiusM = c.RadiusM, Money = c.Money, Xp = c.Xp,
                 Progress = c.Progress, ExpiresAt = c.ExpiresAt, Status = c.Status,
@@ -1734,11 +1499,7 @@ internal sealed class WarModel
             zones.Clear();
             linkById.Clear();
             links.Clear();
-            prevFrontLines.Clear();
         }
-        fronts.Clear();
-        regiments.Clear();
-        brigades.Clear();
         groups.Clear();
         airPackages.Clear();
         airDoctrines.Clear();
@@ -1752,7 +1513,6 @@ internal sealed class WarModel
         flares.Clear();
         activeWorldEvent = new WarWorldEvent();
         assetsIntel = ImportAssetsIntel(snap.AssetsIntel);
-        frontMetricsDirty = false;
 
         if (snap.Zones != null)
         {
@@ -1826,20 +1586,7 @@ internal sealed class WarModel
             if (snap.GraphId != 0) GraphId = snap.GraphId;
         }
 
-        if (snap.Regiments != null)
-            for (int i = 0; i < snap.Regiments.Length; i++)
-            {
-                WarRegimentSnapshot rs = snap.Regiments[i];
-                regiments.Add(new Regiment(rs.Id, rs.Side, rs.FrontId, rs.Role, rs.Readiness, rs.ZoneId, rs.TargetFrontId, rs.EtaSeconds, CloneInts(rs.UnitIds)));
-            }
-
-        if (snap.Brigades != null)
-            for (int i = 0; i < snap.Brigades.Length; i++)
-            {
-                Brigade b = ImportBrigade(snap.Brigades[i]);
-                brigades.Add(b);
-                if (b.Id >= nextBrigadeId) nextBrigadeId = b.Id + 1;
-            }
+        ImportObjectives(snap.Objectives);
 
         if (snap.Groups != null)
             for (int i = 0; i < snap.Groups.Length; i++)
@@ -1871,7 +1618,7 @@ internal sealed class WarModel
             for (int i = 0; i < snap.Offensives.Length; i++)
             {
                 WarOffensiveSnapshot os = snap.Offensives[i];
-                offensives.Add(new Offensive(os.Id, os.Side, os.FrontId, CloneInts(os.PathZoneIds), os.Phase, os.Progress, os.BuildUpRemainingS, os.IsAirAssault) { Wait = os.Wait, Assembled = os.Assembled });
+                offensives.Add(new Offensive(os.Id, os.Side, CloneInts(os.PathZoneIds), os.Phase, os.Progress, os.BuildUpRemainingS, os.IsAirAssault) { Wait = os.Wait, Assembled = os.Assembled });
             }
 
         if (snap.Pools != null)
@@ -1895,35 +1642,12 @@ internal sealed class WarModel
         if (snap.Flares != null)
             for (int i = 0; i < snap.Flares.Length; i++) flares.Add(snap.Flares[i]);
 
-        FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: true);
-        if (snap.Links != null)
-            for (int i = 0; i < snap.Links.Length; i++) TakeHostFrontLine(snap.Links[i].Id, snap.Links[i].FrontRatio);
-        RebuildFrontGeometry();
-        if (snap.Fronts != null && snap.Fronts.Length > 0)
-        {
-            for (int i = 0; i < snap.Fronts.Length; i++) fronts.Add(ImportFront(snap.Fronts[i]));
-            RefreshFrontFacingNormals();
-            SyncGroupLinksToFronts();
-        }
-        else
-        {
-            RebuildFronts(preserveExistingFrontMeta: false);
-        }
-
         GameTime = snap.GameTime;
         TopologyRevision = snap.TopologyRevision != 0 ? snap.TopologyRevision : TopologyRevision + 1;
         CountersRevision = snap.CountersRevision != 0 ? snap.CountersRevision : CountersRevision + 1;
         Revision = snap.Revision;
         cachedViewRevision = -1;
         cachedViewerRevision = -1;
-    }
-
-    private bool TakeHostFrontLine(int linkId, float ratio)
-    {
-        if (!(ratio > 0f) || !linkById.TryGetValue(linkId, out Link link)) return false;
-        bool moved = MathF.Abs(link.CommittedFrontRatio - ratio) > WarRules.StrengthChangeEpsilon;
-        link.SmoothedFrontRatio = link.CommittedFrontRatio = Zone.Clamp01(ratio);
-        return moved;
     }
 
     public bool ApplyDelta(WarModelDelta delta)
@@ -1935,8 +1659,7 @@ internal sealed class WarModel
             return false;
 
         bool ownerChanged = false;
-        bool lineMoved = false;
-        bool topologyDirty = delta.FrontsChanged;
+        bool topologyDirty = delta.ObjectivesChanged;
         bool countersDirty = false;
 
         if (delta.ZoneDeltas != null)
@@ -1980,7 +1703,6 @@ internal sealed class WarModel
                         topologyDirty = true;
                     l.SupplyFlow = nextFlow;
                     l.EntrenchProgress = nextEntrench;
-                    lineMoved |= TakeHostFrontLine(ld.LinkId, ld.FrontRatio);
                 }
             }
         }
@@ -1991,40 +1713,6 @@ internal sealed class WarModel
             {
                 WarPoolSnapshot ps = delta.Pools[i];
                 pools[ps.Side] = new Pool(ps.Balance, ps.IncomePerMin, ps.SpentTotal);
-            }
-        }
-
-        if (delta.RegimentDeltas != null && delta.RegimentDeltas.Length > 0)
-        {
-            for (int i = 0; i < delta.RegimentDeltas.Length; i++)
-            {
-                WarRegimentDelta rd = delta.RegimentDeltas[i];
-                for (int r = 0; r < regiments.Count; r++)
-                {
-                    if (regiments[r].Id == rd.RegimentId)
-                    {
-                        regiments[r].Readiness = Zone.Clamp01(rd.Readiness);
-                        regiments[r].EtaSeconds = rd.EtaSeconds >= 0f ? rd.EtaSeconds : 0f;
-                        countersDirty = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        if (delta.BrigadeDeltas != null && delta.BrigadeDeltas.Length > 0)
-        {
-            for (int i = 0; i < delta.BrigadeDeltas.Length; i++)
-            {
-                WarBrigadeDelta bd = delta.BrigadeDeltas[i];
-                Brigade b = FindBrigade(bd.BrigadeId);
-                if (b == null) continue;
-                b.X = float.IsFinite(bd.X) ? bd.X : b.X;
-                b.Z = float.IsFinite(bd.Z) ? bd.Z : b.Z;
-                b.Readiness = Zone.Clamp01(bd.Readiness);
-                b.AliveCount = Math.Max(0, bd.AliveCount);
-                b.EtaSeconds = bd.EtaSeconds >= 0f && float.IsFinite(bd.EtaSeconds) ? bd.EtaSeconds : 0f;
-                countersDirty = true;
             }
         }
 
@@ -2119,40 +1807,13 @@ internal sealed class WarModel
             }
         }
 
-        if (delta.FrontsChanged)
-        {
-            RebuildFrontGeometry();
-            fronts.Clear();
-            if (delta.Fronts != null)
-                for (int i = 0; i < delta.Fronts.Length; i++) fronts.Add(ImportFront(delta.Fronts[i]));
-            RefreshFrontFacingNormals();
-            topologyDirty = true;
-        }
-        else if (ownerChanged)
-        {
-            RebuildFronts(preserveExistingFrontMeta: true);
-            topologyDirty = true;
-        }
-        else if (lineMoved)
-        {
-            RebuildFrontGeometry();
-            RefreshFrontFacingNormals();
-            topologyDirty = true;
-        }
+        if (delta.ObjectivesChanged) ImportObjectives(delta.Objectives);
 
-        if (delta.BrigadesChanged)
-        {
-            brigades.Clear();
-            if (delta.Brigades != null)
-                for (int i = 0; i < delta.Brigades.Length; i++) brigades.Add(ImportBrigade(delta.Brigades[i]));
-            countersDirty = true;
-        }
         if (delta.GroupsChanged)
         {
             groups.Clear();
             if (delta.Groups != null)
                 for (int i = 0; i < delta.Groups.Length; i++) groups.Add(ImportGroup(delta.Groups[i]));
-            SyncGroupLinksToFronts();
             countersDirty = true;
         }
         if (delta.AirPackagesChanged)
@@ -2284,7 +1945,7 @@ internal sealed class WarModel
         {
             WarContractSnapshot cs = list[i];
             contracts.Add(new WarContract(
-                cs.Id, cs.Side, cs.Kind, cs.TargetZoneId, cs.TargetFrontId, cs.TargetLinkId,
+                cs.Id, cs.Side, cs.Kind, cs.TargetZoneId, cs.TargetLinkId,
                 cs.SourceTag, cs.Title, cs.Detail, cs.TargetName, cs.X, cs.Z, cs.RadiusM,
                 cs.Money, cs.Xp, cs.ExpiresAt, cs.Status, cs.Progress, cs.AcceptedByPlayerId, cs.AcceptedByName));
         }
@@ -2310,9 +1971,6 @@ internal sealed class WarModel
             return cachedView;
 
         PopulateSharedViewLists();
-
-        WarBrigadeView[] brigadeArr = brigades.Count > 0 ? new WarBrigadeView[brigades.Count] : Array.Empty<WarBrigadeView>();
-        for (int i = 0; i < brigades.Count; i++) brigadeArr[i] = brigades[i].ToView();
 
         WarGroupView[] groupArr = groups.Count > 0 ? new WarGroupView[groups.Count] : Array.Empty<WarGroupView>();
         for (int i = 0; i < groups.Count; i++) groupArr[i] = groups[i].ToView(viewerSide: 0);
@@ -2347,10 +2005,9 @@ internal sealed class WarModel
         cachedViewSide = localViewerSide;
         cachedView = new WarSnapshotView(
             Revision, TopologyRevision, CountersRevision, GameTime,
-            zoneViews, linkViews, frontLineViews, frontViews,
-            regimentViews, offensiveViews, effectViews, contractViews, flareViews,
+            zoneViews, linkViews, objectiveViews,
+            offensiveViews, effectViews, contractViews, flareViews,
             activeWorldEvent.ToView(),
-            brigadeArr,
             groupArr,
             airArr,
             docArr,
@@ -2363,8 +2020,8 @@ internal sealed class WarModel
 
     /// <summary>
     /// Returns a strictly FOW-filtered snapshot view for <paramref name="viewerSide"/> (used on host by
-    /// WarState.ViewerSnapshot so host UI never leaks unspotted enemy Battle Groups, Air Packages, Offensives,
-    /// fallback lines, or Generals, while server-side Support ops still read authoritative WarState.Snapshot).
+    /// WarState.ViewerSnapshot so host UI never leaks the enemy's objectives, unspotted Battle Groups, Air Packages,
+    /// Offensives or Generals, while server-side Support ops still read authoritative WarState.Snapshot).
     /// </summary>
     public WarSnapshotView ToViewerSnapshotView(byte viewerSide)
     {
@@ -2373,22 +2030,9 @@ internal sealed class WarModel
 
         PopulateSharedViewLists();
 
-        viewerFrontViews.Clear();
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            if (viewerSide != 0 && f.Side == viewerSide)
-            {
-                viewerFrontViews.Add(frontViews[i]);
-                continue;
-            }
-            if (f.IsPlayerDrawn || f.IsFallbackLine) continue;
-            viewerFrontViews.Add(new WarFrontView(
-                f.Id, f.ComponentId, f.Side, WarPosture.Hold, 0, f.HqZoneId, WarAggressiveness.Balanced,
-                string.Empty, f.LinkIds.Length, 0, string.Empty, WarCommanderTrait.None,
-                f.HqAlive, 0f, default, false, false, Array.Empty<WarPoint>(), 0, f.EntrenchAvg01, false,
-                groupCount: 0, unitCount: 0, facingX: f.FacingX, facingZ: f.FacingZ));
-        }
+        viewerObjectiveViews.Clear();
+        for (int i = 0; i < objectiveViews.Count; i++)
+            if (viewerSide != 0 && objectiveViews[i].Side == viewerSide) viewerObjectiveViews.Add(objectiveViews[i]);
 
         viewerOffensiveViews.Clear();
         viewerContractViews.Clear();
@@ -2422,8 +2066,8 @@ internal sealed class WarModel
                 {
                     WarGroupView v = g.ToView(viewerSide);
                     viewerGroupScratch.Add(new WarGroupView(
-                        v.Id, v.Side, v.Name, v.Template, 0, -1, 0,
-                        WarGroupMission.Frontline, WarGroupStance.Balanced, v.Readiness,
+                        v.Id, v.Side, v.Name, v.Template, 0,
+                        WarGroupMission.Objective, WarGroupStance.Balanced, v.Readiness,
                         v.AliveCount, v.MaxCount,
                         WarReconIntel.QuantizeIntelCoord(v.X), WarReconIntel.QuantizeIntelCoord(v.Z),
                         v.HeadingDeg, 0, v.IsAutoAdopted, v.IsSettledHold, v.SpottedByMask, Array.Empty<int>()));
@@ -2442,7 +2086,7 @@ internal sealed class WarModel
                     WarAirPackageView v = p.ToView(viewerSide);
                     viewerAirScratch.Add(new WarAirPackageView(
                         v.Id, v.Side, "HOSTILE FLIGHT", v.Kind, v.Phase, string.Empty, v.IsRotary,
-                        0, 0, 0, v.AliveCount, v.PlannedCount,
+                        0, 0, v.AliveCount, v.PlannedCount,
                         WarReconIntel.QuantizeIntelCoord(v.X), WarReconIntel.QuantizeIntelCoord(v.Z),
                         v.HeadingDeg, 0f, 0f, 0, false, v.SpottedByMask));
                 }
@@ -2486,10 +2130,9 @@ internal sealed class WarModel
         cachedViewerSide = viewerSide;
         cachedViewerView = new WarSnapshotView(
             Revision, TopologyRevision, CountersRevision, GameTime,
-            zoneViews, linkViews, frontLineViews, viewerFrontViews,
-            Array.Empty<WarRegimentView>(), viewerOffensiveViews, effectViews, viewerContractViews, flareViews,
+            zoneViews, linkViews, viewerObjectiveViews,
+            viewerOffensiveViews, effectViews, viewerContractViews, flareViews,
             activeWorldEvent.ToView(),
-            Array.Empty<WarBrigadeView>(),
             viewerGroupScratch.Count > 0 ? viewerGroupScratch.ToArray() : Array.Empty<WarGroupView>(),
             viewerAirScratch.Count > 0 ? viewerAirScratch.ToArray() : Array.Empty<WarAirPackageView>(),
             docArr,
@@ -2516,44 +2159,27 @@ internal sealed class WarModel
             zoneById.TryGetValue(l.ZoneA, out Zone za);
             zoneById.TryGetValue(l.ZoneB, out Zone zb);
             bool contested = za != null && zb != null && za.Owner != zb.Owner;
-            (WarPoint holdA, WarPoint holdB) = contested ? FrontLineGeometry.HoldPoints(l, za, zb) : default;
+            (WarPoint holdA, WarPoint holdB) = contested ? RoadGeometry.HoldPoints(l, za, zb) : default;
             linkViews.Add(new WarLinkView(l.Id, l.ZoneA, l.ZoneB, l.LengthM, l.SupplyFlow, l.IsSeaOrAirFallback, contested, l.GetSnapshotRoadPoints(), l.EntrenchProgress, holdA, holdB));
         }
 
-        frontLineViews.Clear();
-        for (int i = 0; i < frontLines.Count; i++)
+        objectiveViews.Clear();
+        for (int i = 0; i < objectives.Count; i++)
         {
-            FrontLineComponent c = frontLines[i];
-            frontLineViews.Add(new WarFrontLineView(c.ComponentId, c.SideA, c.SideB, c.GetSnapshotPoints(), c.GetSnapshotLinkIds()));
-        }
-
-        frontViews.Clear();
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            float entrenchAvg = ComputeFrontEntrenchAvg(f);
-            f.EntrenchAvg01 = entrenchAvg;
-            int gCount = f.GroupIds != null && f.GroupIds.Length > 0 ? f.GroupIds.Length : f.RegimentIds.Length;
-            frontViews.Add(new WarFrontView(
-                f.Id, f.ComponentId, f.Side, f.Posture, f.CommanderId, f.HqZoneId, f.Aggressiveness,
-                f.PlanSentence, f.LinkIds.Length, f.RegimentIds.Length, f.CommanderName, f.CommanderTrait,
-                f.HqAlive, f.FrozenUntilGameTime, f.Directive, f.IsPlayerDrawn, f.IsFallbackLine,
-                Front.ClampControlPoints(f.ControlPoints), f.AssignedGeneralId, entrenchAvg, f.ExecutePlan,
-                groupCount: gCount, unitCount: f.UnitCount, facingX: f.FacingX, facingZ: f.FacingZ));
-        }
-
-        regimentViews.Clear();
-        for (int i = 0; i < regiments.Count; i++)
-        {
-            Regiment r = regiments[i];
-            regimentViews.Add(new WarRegimentView(r.Id, r.Side, r.FrontId, r.Role, r.Readiness, r.ZoneId, r.TargetFrontId, r.EtaSeconds, r.UnitIds.Length));
+            WarObjective o = objectives[i];
+            int count = GroupsAt(o.Side, o.ZoneId, out int units);
+            WarGeneral general = CommanderAt(o.Side, o.ZoneId);
+            objectiveViews.Add(new WarObjectiveView(
+                o.ZoneId, o.Side, o.Task, o.Directive, o.Aggressiveness, o.PlanSentence, count, units,
+                general?.Id ?? 0, general?.Name, general?.Trait ?? WarCommanderTrait.None, o.FrozenUntilGameTime,
+                EntrenchedAt(zoneById[o.ZoneId]), o.OwnPower, o.EnemyPower, o.Pressed));
         }
 
         offensiveViews.Clear();
         for (int i = 0; i < offensives.Count; i++)
         {
             Offensive o = offensives[i];
-            offensiveViews.Add(new WarOffensiveView(o.Id, o.Side, o.FrontId, o.Phase, o.Progress, o.BuildUpRemainingS, o.IsAirAssault, o.GetSnapshotPathZoneIds(), o.Wait, o.Assembled));
+            offensiveViews.Add(new WarOffensiveView(o.Id, o.Side, o.Phase, o.Progress, o.BuildUpRemainingS, o.IsAirAssault, o.GetSnapshotPathZoneIds(), o.Wait, o.Assembled));
         }
 
         effectViews.Clear();
@@ -2604,20 +2230,19 @@ internal sealed class WarModel
         return list.Count > 0 ? list.ToArray() : Array.Empty<WarAirDoctrineView>();
     }
 
-    private float ComputeFrontEntrenchAvg(Front f)
+    /// <summary>How far the ground on the fought-over roads of a town is dug, on average.</summary>
+    private float EntrenchedAt(Zone town)
     {
-        if (f == null || f.LinkIds == null || f.LinkIds.Length == 0) return f != null ? f.EntrenchAvg01 : 0f;
         float sum = 0f;
-        int n = 0;
-        for (int i = 0; i < f.LinkIds.Length; i++)
+        int roads = 0;
+        for (int i = 0; i < town.LinkIds.Length; i++)
         {
-            if (linkById.TryGetValue(f.LinkIds[i], out Link l))
-            {
-                sum += l.EntrenchProgress;
-                n++;
-            }
+            if (!linkById.TryGetValue(town.LinkIds[i], out Link road) || road.IsSeaOrAirFallback ||
+                zoneById[road.ZoneA].Owner == zoneById[road.ZoneB].Owner) continue;
+            sum += road.EntrenchProgress;
+            roads++;
         }
-        return n > 0 ? Zone.Clamp01(sum / n) : f.EntrenchAvg01;
+        return roads > 0 ? Zone.Clamp01(sum / roads) : 0f;
     }
 
     public bool TryGetZoneView(int zoneId, out WarZoneView view)
@@ -2658,143 +2283,6 @@ internal sealed class WarModel
                     temp.Add(l.Id);
             }
             z.LinkIds = temp.Count > 0 ? temp.ToArray() : Array.Empty<int>();
-        }
-    }
-
-    private Front BuildSideFront(byte side, FrontLineComponent comp, Front matched, Front[] earlier)
-    {
-        int hqZoneId = 0;
-        for (int i = 0; i < comp.LinkIds.Length; i++)
-        {
-            if (!linkById.TryGetValue(comp.LinkIds[i], out Link l)) continue;
-            if (zoneById.TryGetValue(l.ZoneA, out Zone za) && za.Owner == side)
-            {
-                if (hqZoneId == 0 || za.Kind == WarZoneKind.Airbase) hqZoneId = za.Id;
-            }
-            if (zoneById.TryGetValue(l.ZoneB, out Zone zb) && zb.Owner == side)
-            {
-                if (hqZoneId == 0 || zb.Kind == WarZoneKind.Airbase) hqZoneId = zb.Id;
-            }
-        }
-
-        WarDirective directive = matched?.Directive ?? StandingOrder(earlier, side, comp.LinkIds);
-        return new Front(
-            matched?.Id ?? AllocateFrontId(),
-            side,
-            comp.ComponentId,
-            CloneInts(comp.LinkIds),
-            Array.Empty<int>(),
-            matched != null ? matched.Posture : directive.Posture,
-            matched != null ? matched.CommanderId : 0,
-            hqZoneId,
-            matched != null ? matched.Aggressiveness : WarAggressiveness.Balanced,
-            matched != null ? matched.PlanSentence : string.Empty,
-            matched != null ? matched.CommanderName : string.Empty,
-            matched != null ? matched.CommanderTrait : WarCommanderTrait.None,
-            matched == null || matched.HqAlive,
-            matched != null ? matched.FrozenUntilGameTime : 0f,
-            isPlayerDrawn: false,
-            isFallbackLine: false,
-            controlPoints: null,
-            assignedGeneralId: matched != null ? matched.AssignedGeneralId : 0,
-            entrenchAvg01: matched != null ? matched.EntrenchAvg01 : 0f,
-            executePlan: matched == null || matched.ExecutePlan)
-        { Directive = directive };
-    }
-
-    /// <summary>A part that splits off keeps the order to hold or fall back of the old front it has most in common with.</summary>
-    private WarDirective StandingOrder(Front[] earlier, byte side, int[] linkIds)
-    {
-        Front closest = null;
-        int most = 0;
-        for (int i = 0; earlier != null && i < earlier.Length; i++)
-        {
-            if (earlier[i].Side != side || earlier[i].IsPlayerDrawn) continue;
-            int score = Overlap(earlier[i], linkIds);
-            if (score > most) { most = score; closest = earlier[i]; }
-        }
-        return closest?.Directive.Intent is WarIntent.Hold or WarIntent.Withdraw
-            ? new WarDirective { Intent = closest.Directive.Intent }
-            : default;
-    }
-
-    /// <summary>100 a shared road, 1 a pair of roads that only share a town.</summary>
-    private int Overlap(Front front, int[] linkIds)
-    {
-        int score = 0;
-        for (int a = 0; a < front.LinkIds.Length; a++)
-        {
-            if (!TryGetLink(front.LinkIds[a], out Link old)) continue;
-            for (int b = 0; b < linkIds.Length; b++)
-            {
-                if (!TryGetLink(linkIds[b], out Link current)) continue;
-                if (old.Id == current.Id) score += 100;
-                else if (old.ZoneA == current.ZoneA || old.ZoneA == current.ZoneB ||
-                         old.ZoneB == current.ZoneA || old.ZoneB == current.ZoneB) score++;
-            }
-        }
-        return score;
-    }
-
-    private Front FindPreviousFront(List<Front> previous, byte side, int[] linkIds, int least)
-    {
-        if (previous == null || previous.Count == 0) return null;
-        // A capture can move every link on a front. Match shared endpoints as well as
-        // shared links, and consume the match so a split cannot duplicate a main effort.
-        int best = -1, bestScore = 0;
-        for (int i = 0; i < previous.Count; i++)
-        {
-            Front f = previous[i];
-            if (f.Side != side || f.IsPlayerDrawn) continue;
-            int score = Overlap(f, linkIds);
-            if (score < least) continue;
-            if (f.Directive.Priority == WarPriority.Main) score += 10000;
-            if (score > bestScore) { bestScore = score; best = i; }
-        }
-        if (best < 0) return null;
-        Front match = previous[best];
-        previous.RemoveAt(best);
-        return match;
-    }
-
-    internal void SyncRegimentLinksToFronts()
-    {
-        var regIds = new List<int>(8);
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            regIds.Clear();
-            for (int r = 0; r < regiments.Count; r++)
-            {
-                if (regiments[r].FrontId == f.Id && regiments[r].Side == f.Side)
-                    regIds.Add(regiments[r].Id);
-            }
-            f.RegimentIds = regIds.Count > 0 ? regIds.ToArray() : Array.Empty<int>();
-        }
-    }
-
-    internal void SyncGroupLinksToFronts()
-    {
-        var grpIds = new List<int>(8);
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            grpIds.Clear();
-            int units = 0;
-            for (int g = 0; g < groups.Count; g++)
-            {
-                BattleGroup grp = groups[g];
-                int strength = grp.AliveCount + grp.PendingSpawns;
-                if (grp.FrontId == f.Id && grp.Side == f.Side && strength > 0)
-                {
-                    if (grp.FrontSlotIndex < 0)
-                        grp.FrontSlotIndex = AssignStickyFrontSlot(f.Id, f.Side, grp.Id);
-                    grpIds.Add(grp.Id);
-                    units += strength;
-                }
-            }
-            f.GroupIds = grpIds.Count > 0 ? grpIds.ToArray() : Array.Empty<int>();
-            f.UnitCount = units;
         }
     }
 

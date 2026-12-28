@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Installs the HX-42 Lingfeng and CB-43 Petrel jets: HX-42 settings, coilgun and fly-by-wire patches, network messages for
+/// both, and the port to the CB-43's systems.
+/// </summary>
 internal sealed class JetAirframesUnit : ExtensionUnit
 {
     public override string UnitId => "jet-airframes";
@@ -17,6 +21,16 @@ internal sealed class JetAirframesUnit : ExtensionUnit
         typeof(Hx42FlyByWirePatch),
         typeof(Hx42CoilgunBulletAddPatch),
         typeof(Hx42CoilgunTrajectoryPatch),
+        // FS-9B Lawin & UC-48 Bustard
+        typeof(Fs9LiveryPatch),
+        typeof(Fs9EngineTelemetryPatch),
+        typeof(Uc48LiveryPatch),
+        typeof(Uc48FixedGearPatch),
+        typeof(Uc48AiLoadoutPatch),
+        typeof(Uc48AiRolloutPatch),
+        typeof(Uc48AiDescentPatch),
+        typeof(Uc48AiPickPatch),
+        typeof(Uc48EngineTelemetryPatch),
     ];
 
     public override void Install(ModuleContext ctx)

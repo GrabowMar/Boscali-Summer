@@ -6,6 +6,7 @@ internal interface ICommsPlotScreenPort
     bool ShowOnMap { get; set; }
 }
 
+/// <summary>Contract through which the radial menu lists and sends the ready-made team radio calls, and learns whether the player may call now.</summary>
 internal interface ICommsQuickCallsPort
 {
     bool CanCall { get; }

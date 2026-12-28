@@ -19,6 +19,10 @@ internal struct RopeSample
     public float Recover;
 }
 
+/// <summary>
+/// Timetable of a fast-rope or rappel drop and of a rope pick-up: where each soldier is at a given second, how long it
+/// takes, and the hover heights that allow it.
+/// </summary>
 internal sealed class FastRopePlan
 {
     public const float MinHeight = 2f;

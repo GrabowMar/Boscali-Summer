@@ -73,6 +73,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public bool HasBack;
     }
 
+    /// <summary>
+    /// Pixel geometry of the radial action wheel for one screen size: category discs and name plates, the row list beside them,
+    /// hint and toast positions, and pointer hit areas.
+    /// </summary>
     internal sealed class MenuLayout
     {
         public const float HysteresisDeg = 5f, DeadPx = 44f, LockIn = 0.85f, LockOut = 0.6f;

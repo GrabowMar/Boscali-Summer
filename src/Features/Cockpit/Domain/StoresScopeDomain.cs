@@ -62,6 +62,10 @@ internal struct StoresScope
 
 internal enum StoreState : byte { Armed, Safe, Firing, Launch, Release, Reload, Empty }
 
+/// <summary>
+/// Rules for the weapon and countermeasure strip: weapon class (GUN, AAM, AGM, BOMB, POD), pooled ammo, low or empty state,
+/// SAFE or reload status, colours and capacitor shots.
+/// </summary>
 internal static class StoresMath
 {
     public const float LowShare = 0.2f;
@@ -346,6 +350,10 @@ internal sealed class StoreMaskCache<T> where T : class
     }
 }
 
+/// <summary>
+/// Table of the visible area inside each of the game's weapon icon sprites, so the stores strip can crop away empty borders
+/// and draw the icons at an even size.
+/// </summary>
 internal static partial class StoreArtBounds
 {
     public static bool TryGet(string sprite, out ArtBounds bounds)

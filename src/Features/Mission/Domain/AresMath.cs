@@ -34,6 +34,10 @@ internal sealed class AresKit
     public readonly AresKitMember[] Members;
 }
 
+/// <summary>
+/// Pure maths and ready-made kits (SAM battery, FOB, naval group) for the ARES game-master console: formation slots, drag
+/// heading, salvo scatter and bomb drop height.
+/// </summary>
 internal static class AresMath
 {
     public static readonly AresKit[] Kits =

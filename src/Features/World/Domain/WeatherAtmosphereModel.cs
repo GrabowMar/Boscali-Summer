@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.World.Domain;
 
+/// <summary>
+/// Rules for a map's climate (tropical, alpine, arctic): which weather it favours, whether storms occur, wave clouds or fog
+/// banks, and when rain falls as snow.
+/// </summary>
 internal static class WeatherClimate
 {
     public const byte None = 0, Tropical = 1, Alpine = 2, Arctic = 3;
@@ -28,13 +32,16 @@ internal static class WeatherClimate
         new[] { 1.5f, 0.6f, 0f, 2.0f, 1.5f },
     };
 
-    private static readonly bool[] LenticularRows = { false, false, true, false }, FogBankRows = { false, false, true, true },
-        StormRows = { true, true, true, false };
+    private static readonly float[] LenticularOdds = { 0.12f, 0f, 0.6f, 0.1f }, FogBankOdds = { 0.18f, 0.08f, 0.35f, 0.35f };
+    private static readonly bool[] StormRows = { true, true, true, false };
+    // Local storms by the mission's own weather class: they liven up a quiet sky and are lost in a wet one.
+    private static readonly float[] LocalStormOdds = { 0.50f, 0.75f, 0.85f, 0.70f, 0.40f, 0f, 0f };
 
     private static readonly float[] Kernel = { 1f, 0.6f, 0.25f, 0.08f };
 
     public static byte Clean(byte id) => id < Count ? id : None;
     public static byte Id(ClimateProfile profile) => profile != null ? Clean(profile.id) : None;
+    public static byte Story(ClimateProfile profile) => WeatherStories.Find(profile?.story);
     public static bool Storms(byte id) => StormRows[Clean(id)];
 
     public static float StoryBias(byte id, int story)
@@ -73,12 +80,14 @@ internal static class WeatherClimate
         return last;
     }
 
-    public static byte Sets(byte id, uint seed)
+    public static byte Sets(byte id, uint seed, byte missionClass)
     {
         id = Clean(id);
         byte sets = 0;
-        if (LenticularRows[id] && WeatherMath.Hash01(seed, 0xC11B) < 0.6f) sets |= Superstructures.LenticularSet;
-        if (FogBankRows[id] && WeatherMath.Hash01(seed, 0xC11C) < 0.35f) sets |= Superstructures.FogBankSet;
+        if (WeatherMath.Hash01(seed, 0xC11B) < LenticularOdds[id]) sets |= Superstructures.LenticularSet;
+        if (WeatherMath.Hash01(seed, 0xC11C) < FogBankOdds[id]) sets |= Superstructures.FogBankSet;
+        float storms = Storms(id) && missionClass < LocalStormOdds.Length ? LocalStormOdds[missionClass] * (id == Tropical ? 1.3f : 1f) : 0f;
+        if (WeatherMath.Hash01(seed, 0xC11D) < storms) sets |= Superstructures.LocalStormSet;
         return sets;
     }
 
@@ -89,6 +98,35 @@ internal static class WeatherClimate
     {
         int whole = (int)Math.Round(celsius, MidpointRounding.AwayFromZero);
         return (whole < 0 ? "M" : "") + Math.Min(99, Math.Abs(whole)).ToString("00");
+    }
+}
+
+// How high the air carries its clouds. The base game has one number for a whole mission (1800 m unless its author typed another) and every cloud stood on it.
+// Here the base is where the climate and the hour condense, the depth follows the heating, and the tropopause caps the storms and carries the cirrus.
+internal static class CloudHeights
+{
+    // What the sky library's own heights are written for: a temperate afternoon.
+    public const float ReferenceLevel = 1400f, ReferenceTropopause = 11800f;
+
+    private static readonly float[] Levels = { ReferenceLevel, 900f, 1900f, 750f }, Tropopauses = { ReferenceTropopause, 14500f, 11500f, 8600f },
+        Vigours = { 1f, 1.25f, 1.1f, 0.65f };
+
+    /// <summary>Metres to the condensation level: lowest before dawn, highest in mid-afternoon, drier or damper by the seed.</summary>
+    public static float Level(byte climate, uint seed, float hour)
+    {
+        // The level is part of the storm's number (WeatherKey.TapeId): on a map drawn under one storm the start hour must not change it.
+        if (WeatherClimate.Local?.seed > 0) hour = 12f;
+        return Levels[WeatherClimate.Clean(climate)] * (1f + 0.25f * (float)Math.Sin((hour - 9f) / 24f * 2f * Math.PI)) *
+            WeatherMath.HashRange(seed, 0xC1D, 0, 0, 0.80f, 1.25f);
+    }
+
+    public static float Tropopause(byte climate) => Tropopauses[WeatherClimate.Clean(climate)];
+
+    /// <summary>How deep the heating grows cumulus, 1 on a temperate afternoon.</summary>
+    public static float Vigour(byte climate, float level)
+    {
+        climate = WeatherClimate.Clean(climate);
+        return Vigours[climate] * Scalar.Clamp(level / Levels[climate], 0.7f, 1.3f);
     }
 }
 
@@ -137,18 +175,28 @@ internal struct Superstructure
     public float Extent;
 }
 
+/// <summary>
+/// Places the giant cloud set pieces: squall line and supercells rise with a stormy sky, hurricane eye and lenticular wave
+/// clouds only when the console, a scenario or the climate asks.
+/// </summary>
 internal static class Superstructures
 {
     public const int MaxCount = 5;
     public const byte SquallLineSet = 1, SupercellSet = 2, DistantCellSet = 4, StormEyeSet = 8,
-        LenticularSet = 16, FogBankSet = 32;
-    public const byte AllSets = SquallLineSet | SupercellSet | DistantCellSet | StormEyeSet | LenticularSet | FogBankSet;
+        LenticularSet = 16, FogBankSet = 32, LocalStormSet = 64;
+    public const byte AllSets = SquallLineSet | SupercellSet | DistantCellSet | StormEyeSet | LenticularSet | FogBankSet | LocalStormSet;
+    // A squall line of up to 70 km either way, and two supercells with their flanking towers.
+    public const int MaxStorms = 2 * MaxLineReach + 1 + 2 * (FlankingTowers + 1);
+    private const int FlankingTowers = 4, MaxLineReach = 12;
+    private const float LineSpacing = 6000f, HighestTop = 15500f;
     private const float Deg = (float)(Math.PI / 180.0);
 
     public static int Fill(Superstructure[] into, uint layout, SkyParams convection,
         float halfX, float halfZ, float prevailingHeading, byte forced = 0,
-        bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f)
+        bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f, float tropopause = CloudHeights.ReferenceTropopause)
     {
+        // The tops below are written for the reference air; a deeper or a shallower one carries them up or down with it.
+        float air = tropopause / CloudHeights.ReferenceTropopause;
         float half = Math.Max(halfX, halfZ);
         int count = 0;
         float conv = Scalar.Clamp01(convection.Convective);
@@ -228,7 +276,61 @@ internal static class Superstructures
                 Place(ref into[count], anchorX, anchorZ, prevailingHeading, (forced & (StormEyeSet | SupercellSet | SquallLineSet)) != 0 ? -SetSpacing : 0f, 0f);
             count++;
         }
+        for (int i = 0; i < count; i++) into[i].Top = Math.Min(HighestTop, into[i].Top * air);
         return count;
+    }
+
+    /// <summary>Raises the storms a set piece is made of, after the <paramref name="count"/> already in <paramref name="into"/>; the same layouts as the cloud shader's preview draws.</summary>
+    public static int Storms(in Superstructure s, uint layout, int index, float cloudBase, float tropopause, in TapeFrame frame, StormCell[] into, int count)
+    {
+        float cos = (float)Math.Cos(s.Heading), sin = (float)Math.Sin(s.Heading);
+        // An overshooting dome stands a little over its anvil, never kilometres.
+        float top = Math.Min(s.Top, 1.08f * tropopause);
+        if (s.Kind == SuperstructureKind.Supercell)
+        {
+            count = Raise(s, layout, index, 0, s.X, s.Z, top, 1.25f, 120f, 8f, cloudBase, tropopause, frame, into, count);
+            // The flanking line steps down into the inflow, upwind and to the right.
+            float r = StormLattice.RadiusOf(top);
+            for (int f = 0; f < FlankingTowers; f++)
+            {
+                float back = (1.45f + 0.55f * f) * r, side = (0.55f + 0.42f * f + 0.10f * f * f) * r;
+                count = Raise(s, layout, index, f + 1, s.X - cos * back - sin * side, s.Z - sin * back + cos * side, top * (0.60f - 0.12f * f), 1f,
+                    30f, 0f, cloudBase, tropopause, frame, into, count);
+            }
+        }
+        else if (s.Kind == SuperstructureKind.ShelfLine)
+        {
+            int reach = Math.Min(MaxLineReach, (int)(s.Size / LineSpacing));
+            for (int k = -reach; k <= reach; k++)
+            {
+                int slot = k + reach;
+                float along = (k + WeatherMath.HashRange(layout, 5, slot, index, -0.25f, 0.25f)) * LineSpacing, behind = WeatherMath.HashRange(layout, 5, slot, index + 16, 3400f, 7000f);
+                bool tall = WeatherMath.Hash01(layout, 6, slot, index) < 0.55f;
+                float share = WeatherMath.Hash01(layout, 7, slot, index);
+                count = Raise(s, layout, index, slot, s.X + cos * along - sin * behind, s.Z + sin * along + cos * behind,
+                    top * (tall ? Scalar.Lerp(0.93f, 1f, share) : Scalar.Lerp(0.34f, 0.58f, share)), 1f, tall ? 90f : 45f, tall ? 1.5f : 0f,
+                    cloudBase, tropopause, frame, into, count);
+            }
+        }
+        return count;
+    }
+
+    private static int Raise(in Superstructure s, uint layout, int index, int slot, float x, float z, float top, float wide, float rain, float lightning,
+        float cloudBase, float tropopause, in TapeFrame frame, StormCell[] into, int count)
+    {
+        if (count >= into.Length) return count;
+        frame.ToTape(x, z, out float qx, out float qz);
+        into[count] = new StormCell
+        {
+            Gx = int.MaxValue, Gz = index, K = slot,
+            Seed = LatticeHash.Hash(layout, index, slot, s.Set, 0x5D),
+            X = qx, Z = qz,
+            Radius = StormLattice.RadiusOf(top) * wide,
+            Level = s.Strength, Strength = s.Strength,
+            Base = cloudBase, Depth = Math.Max(StormLattice.DepthMin, top - cloudBase), Tropopause = tropopause,
+            PeakRain = rain, LightningPeak = lightning, Severe = lightning > 2f, Hail = lightning > 2f,
+        };
+        return count + 1;
     }
 
     private static float Forced(byte forced, byte bit, float strength) => (forced & bit) != 0 ? 1f : strength;
@@ -308,39 +410,6 @@ internal static class CloudShape
         return new CloudGenus(scale, depth, sharp, wobble, dome, billow, sky.Anvil,
             WeatherMath.Smoothstep(0.45f, 0.85f, smooth));
     }
-
-    public static float LocalAnvil(float depth, float anvil) => Scalar.Clamp01(anvil) * WeatherMath.Smoothstep(2400f, 6500f, depth);
-    public static float LocalDome(float dome, float anvil) => Scalar.Lerp(Math.Min(1f, dome), dome, WeatherMath.Smoothstep(0.18f, 0.60f, anvil));
-    public static float LightingHeight(float y, float bottom, float top) => top > bottom ? Scalar.Clamp01((y - bottom) / (top - bottom)) : 0f;
-
-    public static float Profile(float h, float dome, float anvil)
-    {
-        if (h <= 0f || h >= 1f) return 0f;
-        float anvilW = WeatherMath.Smoothstep(0.15f, 0.55f, anvil);
-        float rise = WeatherMath.Smoothstep(0f, 0.16f, h);
-        float round = WeatherMath.Smoothstep(0.20f, 1f, h);
-        float domeCurve = (float)Math.Pow(Math.Max(0f, 1f - round), Scalar.Lerp(1.10f, 1.65f, Scalar.Clamp01(dome - 0.35f)));
-        float body = Scalar.Lerp(1f - round * Scalar.Clamp01(dome), domeCurve, WeatherMath.Smoothstep(0.35f, 0.75f, dome) * (1f - anvilW * 0.65f));
-        float pinch = Math.Max(0f, dome - 1f) * WeatherMath.Smoothstep(0.18f, 0.58f, h) * (1f - WeatherMath.Smoothstep(0.72f, 0.92f, h) * anvilW);
-        float cap = WeatherMath.Smoothstep(0.62f, 0.82f, h) * (1f - WeatherMath.Smoothstep(0.88f, 1f, h));
-        float topFade = Scalar.Lerp(1f - WeatherMath.Smoothstep(0.78f, 1f, h), 1f - WeatherMath.Smoothstep(0.90f, 1f, h),
-            Math.Max(anvilW, 1f - WeatherMath.Smoothstep(0.35f, 0.75f, dome)));
-        return Scalar.Clamp01((body - pinch) * Scalar.Lerp(0.85f, 1f, rise) + anvil * cap) * topFade;
-    }
-
-    public static float Mass(float mask, float profile) =>
-        Scalar.Clamp01((mask - (1f - profile) * 0.8f) * 2.8f) * WeatherMath.Smoothstep(0f, 0.18f, profile);
-
-    public static float Footprint(float h, float anvil) => 1f + anvil * WeatherMath.Smoothstep(0.58f, 0.86f, Scalar.Clamp01(h)) * 1.7f;
-
-    public static float BaseGate(float y, float baseY, float sharp)
-    {
-        float s = Math.Max(20f, sharp);
-        return WeatherMath.Smoothstep(baseY - s * 0.2f, baseY + s, y);
-    }
-
-    public static float TowerCap(float baseY, CloudGenus genus, float layerDepth) =>
-        baseY + Math.Max(280f, Math.Max(genus.PuffDepth, layerDepth)) * 1.15f;
 }
 
 internal static class WeatherMath
@@ -453,9 +522,12 @@ internal static class Ladder
         return mean + (mixed - mean) / (float)Math.Sqrt((1f - t) * (1f - t) + t * t);
     }
 
-    public static float EdgeScale(float lobeMetres) => Scalar.Clamp(0.9f * lobeMetres, 600f, 2500f) / 1250f;
 }
 
+/// <summary>
+/// Pattern maths for sheet clouds, such as cirrus streaks, altocumulus ripples, cells and veils: turns noise and cover into
+/// gaps and density for the CPU cloud model.
+/// </summary>
 internal static class SlabMath
 {
     public const float K = 5.2f;
@@ -469,11 +541,6 @@ internal static class SlabMath
     public const float MeanderTile = 3f, Meander = 0.9f, MeanderAlong = 0.15f;
     public const float CurlGain = 0.8f;
     public const float RowBend1 = 4f, RowBend2 = 3.6f;
-    public const float LobeWarp = 0.5f, LobeWarpMax = 660f, LobeSmall = 0.6f;
-    // Lobes stand taller than they are wide (FlightCloud BodiesLadder squeezes the noise's height by this).
-    public const float LobeStand = 0.4f;
-    public const float LobeWarpCell = 3500f, LobeWarpCell2 = 1500f, LobeWarp2 = 0.3f;
-    public const float LobeKeepLo = 0.38f, LobeKeepHi = 0.56f, LobeKeepFloor = 0.40f, LobeAmpLo = 0.5f, LobeAmpHi = 1.4f, LobeKeepNorm = 1.475f;
     public const float CellFine = 0.14f, CellMid = 2.3f, CellCoarse = 5.1f, CellSizeTile = 12f, CellWarpMid = 0.8f, CellWarpFine = 1.2f, CellSd = 0.226f;
     public const float Cos19 = 0.9455186f, Sin19 = 0.3255682f, Cos37 = 0.7986355f, Sin37 = 0.6018150f, Cos71 = 0.3255682f, Sin71 = 0.9455186f;
     public const float StreakAcrossA = 0.12f, StreakAlongA = 1.4f, StreakAcrossB = 0.28f, StreakAlongB = 0.8f, StreakWidthAlong = 2.5f, StreakWidthAcross = 3f,
@@ -514,10 +581,6 @@ internal static class SlabMath
         float f = 0.25f + 1.25f * WeatherMath.Smoothstep(0.25f, 0.75f, m);
         return 0.52f + StreakK * v * f;
     }
-
-    public static float LobeKeep(float lobe, float erosion) =>
-        Scalar.Lerp(LobeKeepFloor, 1f, WeatherMath.Smoothstep(LobeKeepLo, LobeKeepHi, lobe)) *
-        Scalar.Lerp(LobeAmpLo, LobeAmpHi, WeatherMath.Smoothstep(0.3f, 0.7f, erosion)) * LobeKeepNorm;
 
     public static float Trim(float cover, float streaks, float veil) =>
         Scalar.Lerp(CoverTrim + (StreakTrim * streaks + CellTrim * (1f - streaks - veil)) * (1f - WeatherMath.Smoothstep(0.02f, 0.3f, cover)), 1f, veil);
@@ -561,20 +624,8 @@ internal static class SlabMath
 
 internal static class StreetMath
 {
-    public const float Stretch = 3f;
-    public const float RowAmplitude = 0.45f;
-
-    public static float Compress(float streets)
-    {
-        float k = Stretch * Scalar.Clamp01(streets);
-        return k / (1f + k);
-    }
-
     public static float Rows(float across, float spacing, float phase, float wobble) =>
         0.5f + 0.5f * (float)Math.Sin(2.0 * Math.PI * across / spacing + phase + wobble);
-
-    public static float Body(float body, float streets, float rows) =>
-        Scalar.Clamp01(body + Scalar.Clamp01(streets) * RowAmplitude * (rows - 0.5f));
 }
 
 internal static class RampWidth

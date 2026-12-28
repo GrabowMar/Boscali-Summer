@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Shows damage on buildings on each player's machine: counts hits, then adds breaches, smoke, fire, collapse, blast sound
+/// and smoking ruins; also announces explosive impacts.
+/// </summary>
 internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISceneService, IClientEffect, System.IDisposable
 {
     internal struct DestructState

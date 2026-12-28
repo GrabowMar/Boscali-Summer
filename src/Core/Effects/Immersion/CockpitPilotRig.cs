@@ -16,21 +16,22 @@ internal static class PilotAssets
     private const string Resource = "BoscaliSummer.Immersion.pilot.bundle";
     private const string ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
     private const string Folder = "assets/pilotshader/";
-    private const int ModelsLimit = 40 * 1024 * 1024;
-    private static readonly Suit[] outside = new Suit[2];
-    private static readonly Suit[] onFoot = new Suit[2];
+    private const int ModelsLimit = 64 * 1024 * 1024;
+    private static readonly Suit[] outside = new Suit[PilotLook.Count];
+    private static readonly Suit[] onFoot = new Suit[PilotLook.Count];
     private static Suit cockpit;
-    private static bool cockpitPala;
+    private static int cockpitLook;
 
     internal static Shader GetBody() => AssetStore.Shader(Resource, "Boscali/PilotBody", 4 * 1024 * 1024);
     internal static Shader GetReflection() => AssetStore.Shader(Resource, "Boscali/PilotCanopyReflection", 4 * 1024 * 1024);
     internal static Shader GetVisor() => AssetStore.Shader(Resource, "Boscali/VisorOverlay", 4 * 1024 * 1024);
     internal static Shader GetKneeboardInk() => AssetStore.Shader(ModelsResource, Folder + "kneeboardink.shader", ModelsLimit);
 
-    // The body seen from the pilot's own eyes. Only the side being flown stays in memory.
-    internal static Suit Cockpit(bool pala)
+    // The body seen from the pilot's own eyes. Only the suit being worn stays in memory.
+    internal static Suit Cockpit(int look)
     {
-        if (cockpit != null && cockpitPala == pala) return cockpit;
+        if (look == PilotLook.Widow || look == PilotLook.Pickle) look = PilotLook.Ronin;    // nobody sits behind their eyes
+        if (cockpit != null && cockpitLook == look) return cockpit;
         if (cockpit != null)
         {
             Resources.UnloadAsset(cockpit.Mesh);
@@ -38,15 +39,15 @@ internal static class PilotAssets
             Resources.UnloadAsset(cockpit.Normal);
             Resources.UnloadAsset(cockpit.Mask);
         }
-        cockpitPala = pala;
-        return cockpit = Load("pilot-first-person", "pilot", pala);
+        cockpitLook = look;
+        return cockpit = Load("pilot-first-person", "pilot", look);
     }
 
     // The pilot everybody else sees in the seat, on the game's own skeleton.
-    internal static Suit Outside(bool pala) => outside[pala ? 1 : 0] ??= Load("pilot-outside", "pilot_outside", pala);
+    internal static Suit Outside(int look) => outside[look] ??= Load("pilot-outside", "pilot_outside", look);
 
     // The pilot out of the plane, standing, with arms of real length.
-    internal static Suit OnFoot(bool pala) => onFoot[pala ? 1 : 0] ??= Load("pilot-foot", "pilot_foot", pala);
+    internal static Suit OnFoot(int look) => onFoot[look] ??= Load("pilot-foot", "pilot_foot", look);
 
     internal static bool GetKneeboardTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
     {
@@ -57,22 +58,22 @@ internal static class PilotAssets
         return board != null;
     }
 
-    private static Suit Load(string mesh, string maps, bool pala)
+    private static Suit Load(string mesh, string maps, int look)
     {
-        Suit suit = Maps(pala ? maps + "_pala" : maps);
-        if (suit == null) return null;
-        suit.Mesh = AssetStore.Bundle(ModelsResource, ModelsLimit).LoadAsset<Mesh>(Folder + mesh + (pala ? "-pala.asset" : ".asset"));
+        Suit suit = Maps(maps + PilotLook.Maps(look), maps + PilotLook.Paint(look));
+        if (suit == null) return look > PilotLook.Pala ? Load(mesh, maps, PilotLook.Bdf) : null;    // shortcut: BDF suit while Meridian's is not in the pack; drop once it ships
+        suit.Mesh = AssetStore.Bundle(ModelsResource, ModelsLimit).LoadAsset<Mesh>(Folder + mesh + PilotLook.Mesh(look) + ".asset");
         return suit.Mesh != null ? suit : null;
     }
 
-    private static Suit Maps(string name)
+    private static Suit Maps(string name, string paint = null)
     {
         AssetBundle art = AssetStore.Bundle(ModelsResource, ModelsLimit);
         if (art == null) return null;
         string stem = Folder + "body/" + name;
         var maps = new Suit
         {
-            Albedo = art.LoadAsset<Texture2D>(stem + "_albedo.png"),
+            Albedo = art.LoadAsset<Texture2D>(Folder + "body/" + (paint ?? name) + "_albedo.png"),
             Normal = art.LoadAsset<Texture2D>(stem + "_normal.png"),
             Mask = art.LoadAsset<Texture2D>(stem + "_mask.png")
         };
@@ -84,7 +85,9 @@ internal static class PilotAssets
         PilotOutfit.Release();
         AssetStore.ReleaseBundle(Resource, true);
         AssetStore.ReleaseBundle(ModelsResource, true);
-        cockpit = outside[0] = outside[1] = onFoot[0] = onFoot[1] = null;
+        cockpit = null;
+        System.Array.Clear(outside, 0, outside.Length);
+        System.Array.Clear(onFoot, 0, onFoot.Length);
     }
 }
 
@@ -216,7 +219,7 @@ internal sealed class CockpitPilotRig
         }
     }
 
-    internal bool Bind(SkinnedMeshRenderer source, Animator animator, Shader shader, Camera renderCamera, bool pala = false)
+    internal bool Bind(SkinnedMeshRenderer source, Animator animator, Shader shader, Camera renderCamera, int look = PilotLook.Bdf)
     {
         Release();
         if (source == null || source.sharedMesh == null || shader == null || !shader.isSupported || renderCamera == null) return false;
@@ -256,7 +259,7 @@ internal sealed class CockpitPilotRig
         Material native = source.sharedMaterial;
         BorrowMaterial(native, material);
         Renderer.sharedMaterial = material;
-        PilotAssets.Suit suit = PilotAssets.Cockpit(pala);
+        PilotAssets.Suit suit = PilotAssets.Cockpit(look);
         // A fixed cockpit eye (Groza) can live outside the pilot hierarchy.
         // The skin contract is the skeleton and its bind poses.
         if (headEnd != null && suit != null && CompatibleMesh(source.sharedMesh, suit.Mesh, bones))
@@ -516,8 +519,9 @@ internal sealed class CockpitPilotRig
             "BS_Skylark_Throttle_T0" when Match(1942, .091904f) => new(-.081f, -.004f, .268f),
             "Nightjar cockpit Stick" => new(.282f, -.401f, .312f),
             "Nightjar cockpit Throttle" => new(-.322f, -.410f, .235f),
-            "KR37_Stick_110" or "KR37_Stick_WSO_111" when Match(680, .320f) => new(0f, .255f, -.030f),
-            "KR37_Throttle_113" when Match(1076, .179345f) => new(-.048f, .155f, .034f),
+            // The number at the end of a KR-37 mesh name shifts with every mesh before it.
+            { } kr37 when kr37.StartsWith("KR37_Stick_", System.StringComparison.Ordinal) => new(0f, .271f, -.027f),
+            { } kr37 when kr37.StartsWith("KR37_Throttle_", System.StringComparison.Ordinal) => new(-.048f, .155f, .034f),
             _ => new(bounds.center.x, Mathf.Lerp(bounds.center.y, bounds.max.y, .8f), bounds.center.z)
         };
     }

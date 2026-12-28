@@ -116,8 +116,8 @@ internal sealed class CoreShellHost : IDisposable
             MfdPages.Add(settingsPanel);
             MfdPages.Add(miscPanel);
 
-            clientSettings.AddKey("MISC MENU KEY",
-                "Toggle the MISC (ARES / EXTRAS) window directly, including when AVIONICS (tactical map extension) is turned off.",
+            clientSettings.AddKey(MfdStrings.Shell.MiscMenuKeyLabel,
+                MfdStrings.Shell.MiscMenuKeyHelp,
                 settings.Core.MiscMenuKey, onPrompt: true);
             MiscWindow miscWindow = runtimeRoot.AddComponent<MiscWindow>();
             miscWindow.Configure(settings.Core.MiscMenuKey);

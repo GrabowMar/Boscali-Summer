@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The part of the wing brain for fighting: assigns targets, weighs being outnumbered, senses missiles, jams, clears your
+/// six and takes wingmen back from the game's combat AI.
+/// </summary>
 internal sealed partial class WingService
 {
     private struct AirThreatEntry
@@ -330,6 +334,14 @@ internal sealed partial class WingService
         m.Brain.EndDefence(missionTime, Events);
         m.ThreatMissile = null;
         if (m.Aircraft != null) Trigger(m.Aircraft, false);
+    }
+
+    private bool Counters(WingMember m)
+    {
+        DefenceCommand d = m.Brain.LastDefence;
+        MissileThreat t = m.Brain.Threat;
+        return d.Countermeasures && (t.Seeker != WingMissileSeeker.Infrared ||
+            m.Flares.Open(m.Brain.Tier, t.Id, d.ImpactSeconds, AiEvasion.FlaresLeft(m.Aircraft), (float)missionTime));
     }
 
     private static void Trigger(Aircraft a, bool on)

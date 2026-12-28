@@ -32,7 +32,7 @@ internal static class Fs76Cockpit
         SeatPilot(aircraft, nose, nodes, eye);
         // The Ifrit draws its wide page in the top left three quarters of the picture. It keeps its shape on the glass.
         RenderTexture page = cockpit.tacScreenUIPrefab.GetComponent<TacScreen>().renderTexture;
-        float wide = Mathf.Min(.300f, .206f * page.width / page.height);
+        float wide = Mathf.Min(.216f, .206f * page.width / page.height);
         MeshRenderer screen = Pane(nodes["Tacscreen"], wide, wide * page.height / page.width, new Rect(0f, .25f, .75f, .75f));
         screen.sharedMaterial = cockpit.tacScreenRender.sharedMaterial;
         cockpit.tacScreenRender = screen;
@@ -44,10 +44,9 @@ internal static class Fs76Cockpit
 
         Lamps(aircraft, nodes);
         Lid(aircraft, nose, nodes);
-        cockpit.gameObject.AddComponent<Fs76Readouts>().Bind(aircraft, flight,
-            Text(nodes["Display_L"], 105f, 121f, 12f, TextAlignmentOptions.Left),
-            Text(nodes["Display_R"], 105f, 121f, 12f, TextAlignmentOptions.Left),
-            Text(nodes["Display_S"], 82f, 62f, 12f, TextAlignmentOptions.Center));
+        foreach (string pane in new[] { "Tacscreen", "Display_L", "Display_S", "Display_R" }) nodes[pane].gameObject.layer = inside;
+        CockpitGlass.Install(aircraft, nose, nodes, Fs76Domain.JsonKey);
+        aircraft.gameObject.AddComponent<Fs76Readouts>().Bind(flight);
         Flood(aircraft, cockpit, nose, nodes, inside);
         SplitViews(aircraft, nodes, inside);
 
@@ -100,27 +99,6 @@ internal static class Fs76Cockpit
         return pane;
     }
 
-    private static TextMeshPro Text(Transform at, float width, float height, float size, TextAlignmentOptions align)
-    {
-        var go = new GameObject(at.name + "_Text", typeof(RectTransform), typeof(TextMeshPro)) { layer = at.gameObject.layer };
-        TextMeshPro text = go.GetComponent<TextMeshPro>();
-        text.rectTransform.SetParent(at, false);
-        text.rectTransform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        text.rectTransform.localScale = Vector3.one * .001f; // millimetres
-        text.rectTransform.sizeDelta = new Vector2(width - 12f, height - 10f);
-        TMP_FontAsset face = AvType.Face(AvFace.MonoStrong);
-        if (face != null) text.font = face;
-        text.fontSize = size;
-        text.enableAutoSizing = false;
-        text.color = new Color(.78f, .90f, .84f, 1f);
-        text.isOrthographic = true;
-        text.alignment = align;
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        text.text = string.Empty;
-        text.renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return text;
-    }
-
     private static void Lamps(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         CockpitWarningLights[] stock = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
@@ -168,7 +146,7 @@ internal static class Fs76Cockpit
         }
         Light lamp = new GameObject("Flood") { layer = inside }.AddComponent<Light>();
         lamp.transform.SetParent(nodes["CamPoint"], false);
-        lamp.transform.localPosition = new Vector3(0f, .11f, .40f);
+        lamp.transform.localPosition = new Vector3(0f, .06f, .40f); // under the compass and mirrors on the bow
         lamp.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -1f, .25f));
         lamp.type = LightType.Spot;
         lamp.spotAngle = 140f;
@@ -315,44 +293,26 @@ internal static class Fs76Cockpit
     }
 }
 
-/// <summary>Figures on the FS-76's two side screens and its standby screen. Only the pilot's own view draws them.</summary>
-internal sealed class Fs76Readouts : MonoBehaviour
+/// <summary>What only this aircraft can tell its displays: fins, bay door, reflectors, radar size and the load limit that follows the fins.</summary>
+internal sealed class Fs76Readouts : MonoBehaviour, ICockpitGlassFeed
 {
-    [SerializeField] private Aircraft aircraft;
     [SerializeField] private Fs76Flight flight;
-    [SerializeField] private TextMeshPro left, right, standby;
-    private float nextAt;
 
-    internal void Bind(Aircraft owner, Fs76Flight owned, TextMeshPro flightText, TextMeshPro systems, TextMeshPro spare)
-    {
-        aircraft = owner;
-        flight = owned;
-        left = flightText;
-        right = systems;
-        standby = spare;
-    }
+    internal void Bind(Fs76Flight owned) => flight = owned;
 
-    private void Update()
+    public void Feed(GlassData data)
     {
-        if (left == null || !left.renderer.enabled || Time.time < nextAt) return;
-        nextAt = Time.time + .1f;
-        Transform t = aircraft.transform;
-        Vector3 v = t.InverseTransformDirection(aircraft.CockpitRB().linearVelocity);
-        float alpha = v.sqrMagnitude > 100f ? Mathf.Atan2(-v.y, v.z) * Mathf.Rad2Deg : 0f;
-        float height = aircraft.GlobalPosition().y;
-        string speed = UnitConverter.SpeedReading(aircraft.speed), altitude = UnitConverter.AltitudeReading(height);
-        left.text = Row("SPD", speed) + Row("MACH", (aircraft.speed / LevelInfo.GetSpeedOfSound(height)).ToString("0.00")) + Row("ALT", altitude) +
-            Row("G", Vector3.Dot(aircraft.accel + Vector3.up, t.up).ToString("0.0")) + Row("AOA", alpha.ToString("0.0")) + Row("FUEL", (aircraft.GetFuelLevel() * 100f).ToString("0") + "%");
         float fins = flight.Fins, door = flight.Door;
-        string pose = fins > .99f ? "UP" : fins < .01f ? "FLAT" : "MOVING";
-        right.text = Row("FINS", flight.Manual ? pose + "*" : pose) + Row("GLIM", Fs76Domain.LoadLimit(fins).ToString("0.0")) +
-            Row("RCS", flight.RadarSize.ToString("0.0000")) + Row("DOOR", door < .01f ? "SHUT" : door > .99f ? "TURNED" : "MOVING") +
-            Row("GEAR", aircraft.gearState switch
-            {
-                LandingGear.GearState.LockedRetracted => "UP", LandingGear.GearState.LockedExtended => "DOWN", _ => "MOVING",
-            }) + Row("ENG", (aircraft.GetInputs().throttle * 100f).ToString("0") + "%");
-        standby.text = speed + "\n" + altitude + "\n" + t.eulerAngles.y.ToString("000") + "°";
-    }
 
-    private static string Row(string label, string value) => "<color=#6E8F8A>" + label.PadRight(5) + "</color>" + value + "\n";
+        Fs76ShapePage shape = data.Page<Fs76ShapePage>();
+        shape.Fins = fins;
+        shape.Door = door;
+        shape.RadarSize = flight.RadarSize;
+        shape.LoadLimit = Fs76Domain.LoadLimit(fins);
+        shape.Manual = flight.Manual;
+
+        // Fins, load limit and radar size stand on the page of their own. What comes first here leaves room for gear and fuel.
+        data.Row("BAY DOOR", Fs76ShapePage.DoorWord(door), Fs76ShapePage.Between(door) ? GlassLevel.Caution : GlassLevel.None);
+        data.Row("REFLECTORS", flight.Reflectors ? "OUT" : "IN", flight.Reflectors ? GlassLevel.Caution : GlassLevel.None);
+    }
 }

@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Draws SA-74N Flashback nuclear strikes on the map: missile track with time to impact, blast and burn rings, the
+/// spreading shock front and the downwind FALLOUT plume.
+/// </summary>
 [DefaultExecutionOrder(103)]
 internal sealed class Sa74MapLayer : TacticalMapLayerBase, ISceneService
 {

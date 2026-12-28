@@ -33,6 +33,10 @@ internal static class WatchtowerSalvoPatch
     }
 }
 
+/// <summary>
+/// Doubles the zoom of the target camera while the local player's aircraft carries a Watchtower pod, writing each new field
+/// of view only once so it does not zoom further every frame.
+/// </summary>
 [HarmonyPatch]
 internal static class WatchtowerTargetCamZoomPatch
 {

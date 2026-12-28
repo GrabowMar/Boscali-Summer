@@ -32,6 +32,10 @@ internal struct GamemodeReply
     public GamemodeStatus Status;
 }
 
+/// <summary>
+/// Brings the game mode's score, clock and instructions from the host to each player: clients ask about once a second and
+/// late joiners get it pushed after they join.
+/// </summary>
 internal sealed class GamemodeNet
 {
     internal const byte ProtocolVersion = 2;

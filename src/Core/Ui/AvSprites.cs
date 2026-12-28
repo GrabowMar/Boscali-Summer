@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Two sprites made in code: a plain white one to tint for bars and lamps, and the dark, faintly graded backdrop laid
+/// behind the game's big map, in a fixed colour that ignores the theme.
+/// </summary>
 public static class AvSprites
 {
     private static Sprite groundGradientSprite;

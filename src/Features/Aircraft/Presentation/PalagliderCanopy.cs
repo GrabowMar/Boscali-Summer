@@ -12,7 +12,6 @@ internal sealed class PalagliderCanopy : MonoBehaviour
     private const float Thick = .14f * Chord, Hung = .35f, NoseDown = .09f, RiserTop = .42f, Curtain = .30f, SinkTime = 3.5f, Lies = 120f;
     private static readonly float[] Rows = { 0f, .03f, .10f, .22f, .40f, .60f, .80f, 1f }, Mouth = { 0f, .01f, .02f }, Tied = { .05f, .35f, .70f };
     private static readonly float[] Blue = { .30f, .36f }, White = { .70f, .78f, .88f, 1f };
-    private static readonly Color Cream = new Color(.80f, .77f, .69f), Terracotta = new Color(.66f, .26f, .11f), Dark = new Color(.17f, .18f, .20f);
 
     private readonly float[] fill = new float[Cells], ribs = new float[Cells + 1];
     private PalagliderFabric cloth;
@@ -20,10 +19,10 @@ internal sealed class PalagliderCanopy : MonoBehaviour
     private float open, left, right, sinking = -1f;
     private Vector3 ground; // under the lying canopy: height, slope to the right, slope ahead
 
-    internal static PalagliderCanopy Build(Transform parent)
+    internal static PalagliderCanopy Build(Transform parent, PalagliderVisuals.Outfit outfit)
     {
         PalagliderCanopy canopy = PalagliderVisuals.Child("Palaglider_canopy", parent, Vector3.zero).gameObject.AddComponent<PalagliderCanopy>();
-        PalagliderFabric cloth = canopy.cloth = new PalagliderFabric("canopy", canopy.transform, PalagliderVisuals.JumpCanopy);
+        PalagliderFabric cloth = canopy.cloth = new PalagliderFabric("canopy", canopy.transform, outfit.JumpCanopy);
         for (int i = 0; i < Halves; i++)
         {
             float from = i * 2f / Halves - 1f, to = (i + 1) * 2f / Halves - 1f;
@@ -39,18 +38,18 @@ internal sealed class PalagliderCanopy : MonoBehaviour
         cloth.Cell(-.05f, .05f, Blue, Chord, PalagliderFabric.Plain); // slider
         for (int i = 0; i < 4; i++) cloth.Cell(i * .1f, i * .1f + .1f, White, Chord, PalagliderFabric.Plain); // pilot chute
 
-        PalagliderCords cords = canopy.cords = new PalagliderCords("canopy_lines", canopy.transform, PalagliderVisuals.Line);
+        PalagliderCords cords = canopy.cords = new PalagliderCords("canopy_lines", canopy.transform, outfit.Line);
         for (int k = 0; k <= Cells; k++)
-            foreach (float _ in Tied) cords.Cord(.0011f, Cream, 3);
+            foreach (float _ in Tied) cords.Cord(.0011f, outfit.Cords, 3);
         for (int side = 0; side < 2; side++)
         {
-            cords.Cord(.012f, Terracotta, 2); // risers, front and back
-            cords.Cord(.012f, Terracotta, 2);
-            cords.Cord(.011f, Terracotta, 2); // toggle, then its line up to the tail
-            cords.Cord(.0012f, Terracotta, 3);
-            for (int i = 0; i < 3; i++) cords.Cord(.0010f, Terracotta, 2);
+            cords.Cord(.012f, outfit.Risers, 2); // risers, front and back
+            cords.Cord(.012f, outfit.Risers, 2);
+            cords.Cord(.011f, outfit.Risers, 2); // toggle, then its line up to the tail
+            cords.Cord(.0012f, outfit.Risers, 3);
+            for (int i = 0; i < 3; i++) cords.Cord(.0010f, outfit.Risers, 2);
         }
-        cords.Cord(.006f, Dark, 3); // bridle
+        cords.Cord(.006f, outfit.Bridle, 3); // bridle
         return canopy;
     }
 

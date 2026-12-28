@@ -52,7 +52,7 @@ internal sealed class QuickMapScreen
         if (host == null) Build(actions);
         // With the map inside it, the screen must die with the map's scene and not outlive it.
         if (scene.IsValid() && host.scene != scene) SceneManager.MoveGameObjectToScene(host, scene);
-        close.Label = closeKey.Length > 0 ? "Close · " + closeKey : "Close";
+        close.Label = closeKey.Length > 0 ? MfdStrings.CommandOverlay.QuickCloseWithKey(closeKey) : MfdStrings.CommandOverlay.QuickClose;
     }
 
     internal void Show(bool reducedMotion)
@@ -206,13 +206,13 @@ internal sealed class QuickMapScreen
         note.gameObject.SetActive(false);
 
         bar = Panel("Bar", .9f); // over cockpit screens and sky alike
-        choose = AvControl.Make(bar, new AvControl.Spec("Choose aircraft", actions.ChooseAircraft, AvButtonStyle.Primary));
-        clear = Key("Clear selection", actions.ClearSelection);
-        recentre = Key("Centre on me", actions.Recentre);
-        north = Key("North up", actions.ToggleNorth);
+        choose = AvControl.Make(bar, new AvControl.Spec(MfdStrings.CommandOverlay.QuickChooseAircraft, actions.ChooseAircraft, AvButtonStyle.Primary));
+        clear = Key(MfdStrings.CommandOverlay.QuickClearSelection, actions.ClearSelection);
+        recentre = Key(MfdStrings.CommandOverlay.QuickCentreOnMe, actions.Recentre);
+        north = Key(MfdStrings.CommandOverlay.QuickNorthUp, actions.ToggleNorth);
         zoomOut = Key("−", actions.ZoomOut);
         zoomIn = Key("+", actions.ZoomIn);
-        close = Key("Close", actions.Close);
+        close = Key(MfdStrings.CommandOverlay.QuickClose, actions.Close);
         choose.Rect.gameObject.SetActive(false);
         clear.Rect.gameObject.SetActive(false);
 

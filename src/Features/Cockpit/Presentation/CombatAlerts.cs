@@ -8,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Shows the centre warning banner (missile, pull up, fire, engine out), the LOCKED or BINGO caution chip, shot result
+/// callouts, the ring of missile arrows and lock diamond, and the break X.
+/// </summary>
 internal sealed class CombatAlerts
 {
     private const int RingMax = 3, Tracked = 8; // shortcut: never more than 8 missiles inbound at once; raise Tracked (32 at most, the taken mask) if a fight shows more.
@@ -351,14 +355,14 @@ internal sealed class CombatAlerts
             if (k != (int)kind && AlertBoard.IsWarning((AlertKind)k) && board.IsUp((AlertKind)k)) also = k;
         bool warning = AlertBoard.IsWarning(kind), locked = warning && board.IsUp(AlertKind.Locked), bingo = warning && board.IsUp(AlertKind.Bingo);
         int n = AlertText.Detail(buf, kind, inputs);
-        string order = kind == AlertKind.Missile ? AlertText.CallWord(AlertText.MissileCall(inputs.Seeker, inputs.MissileTtiS)) : kind == AlertKind.Bingo ? "RTB" : "";
+        string order = kind == AlertKind.Missile ? AlertText.CallWord(AlertText.MissileCall(inputs.Seeker, inputs.MissileTtiS)) : kind == AlertKind.Bingo ? MfdStrings.Hud.Rtb : "";
         int key = (int)kind * 7919 + n * 131 + also + order.Length * 17 + (locked ? 1009 : 0) + (bingo ? 2003 : 0);
         for (int i = 0; i < n; i++) key = key * 31 + buf[i];
         if (key == detailKey) return;
         detailKey = key;
         string text = Join(also < 0 ? "" : AlertText.Word((AlertKind)also), new string(buf, 0, n));
-        if (locked) text = Join(text, "LOCKED");
-        if (bingo) text = Join(text, "BINGO");
+        if (locked) text = Join(text, MfdStrings.Hud.Locked);
+        if (bingo) text = Join(text, MfdStrings.Hud.Bingo);
         detailText = text;
         if (call.text != order)
         {

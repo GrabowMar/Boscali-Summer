@@ -28,26 +28,12 @@ internal readonly struct WarMapRoute
         return false;
     }
 
-    public static bool TryResolve(in WarSnapshotView snapshot, int frontId, byte side, int[] path, out WarMapRoute route)
+    /// <summary>The road an attack takes now: from the town it took last, or from the best of ours next to the target.</summary>
+    public static bool TryResolve(in WarSnapshotView snapshot, byte side, int[] path, out WarMapRoute route)
     {
         route = default;
         if (!TryNext(in snapshot, side, path, out int step, out WarZoneView target)) return false;
-        WarFrontView front = default;
-        for (int i = 0; i < snapshot.Fronts.Count; i++)
-        {
-            WarFrontView f = snapshot.Fronts[i];
-            if (f.Id == frontId && f.Side == side) { front = f; break; }
-        }
-        if (front.Id == 0) return false;
 
-        int[] frontLinks = null;
-        for (int i = 0; i < snapshot.FrontLines.Count; i++)
-        {
-            WarFrontLineView line = snapshot.FrontLines[i];
-            if (line.ComponentId == front.ComponentId) { frontLinks = line.LinkIds; break; }
-        }
-
-        // A chain starts at a friendly edge of this front. Later legs leave the last secured zone.
         WarZoneView source = default;
         float best = float.NegativeInfinity;
         for (int i = 0; i < snapshot.Links.Count; i++)
@@ -60,8 +46,7 @@ internal readonly struct WarMapRoute
                 source = candidate;
                 break;
             }
-            if (frontLinks != null && frontLinks.Length > 0 && System.Array.IndexOf(frontLinks, link.Id) < 0) continue;
-            float score = candidate.Strength + (other == front.HqZoneId ? 2f : 0f);
+            float score = candidate.Strength - (link.IsSeaOrAirFallback ? 2f : 0f);
             if (score > best) { source = candidate; best = score; }
         }
         if (source.Id == 0) return false;

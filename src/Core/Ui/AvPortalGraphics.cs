@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Adds simple shapes (rectangles, outlines, lines, dashed lines, discs, rings) to a Unity UI mesh, for custom graphics
+/// that build their own geometry.
+/// </summary>
 internal static class AvMesh
 {
     public static void Quad(VertexHelper vh, float x0, float y0, float x1, float y1, Color c)

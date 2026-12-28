@@ -13,9 +13,12 @@ internal enum Kr37LiveryKind
     Default = 0,
     BdfDigitalGrey = 1,
     PalaMatteBlack = 2,
-    FactoryTwoTone = 3,
 }
 
+/// <summary>
+/// Loads and installs the KR-37 Rosomakha's model, builds its liveries, picks one by livery or faction name, and supplies
+/// its map icon, stores picture and KRD-9 missile model.
+/// </summary>
 internal static class Kr37Visuals
 {
     internal const string InternalsBundle = "BoscaliSummer.KR37Rosomakha.internals.bundle";
@@ -26,7 +29,6 @@ internal static class Kr37Visuals
         (null, null, "KR37_Skin_Base"),
         ("KR37_Skin_BDF", "KR37_Skin_BDF_Basecolor", "KR37_Skin_BDF"),
         ("KR37_Skin_PALA", "KR37_Skin_PALA_Basecolor", "KR37_Skin_PALA"),
-        ("KR37_Skin_Factory", "KR37_Skin_Factory_Basecolor", "KR37_Skin_Factory"),
     };
 
     private static GameObject airframePrefab;
@@ -274,7 +276,6 @@ internal static class Kr37Visuals
         if (!string.IsNullOrEmpty(liveryName))
         {
             if (liveryName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) return Kr37LiveryKind.PalaMatteBlack;
-            if (liveryName.IndexOf("Factory", StringComparison.OrdinalIgnoreCase) >= 0) return Kr37LiveryKind.FactoryTwoTone;
             if (liveryName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0) return Kr37LiveryKind.BdfDigitalGrey;
         }
         if (!string.IsNullOrEmpty(factionName))
@@ -290,7 +291,7 @@ internal static class Kr37Visuals
 
 internal sealed class Kr37LiverySwapper : AirframeLiverySwapper<Kr37LiveryKind>
 {
-    private static readonly string[] FallbackNames = { "BDF", "PALA", "Factory" };
+    private static readonly string[] FallbackNames = { "BDF", "PALA" };
 
     protected override Kr37LiveryKind InitialKind => Kr37LiveryKind.BdfDigitalGrey;
     protected override string[] FallbackLiveryNames => FallbackNames;

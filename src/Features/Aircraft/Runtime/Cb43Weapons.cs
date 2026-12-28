@@ -58,7 +58,7 @@ internal static class Cb43Weapons
         WeaponManager manager = aircraft.GetComponentInChildren<WeaponManager>(true);
         if (manager == null) return;
 
-        // Strip leftover donor FastBomber1 BayDoor components before wiring CB-43's 6 clamshell doors + Bay 3 ramp.
+        // Strip leftover donor FastBomber1 BayDoor components before wiring the ten bay doors and the ramp.
         foreach (BayDoor oldDoor in aircraft.GetComponentsInChildren<BayDoor>(true))
             if (oldDoor != null) Object.DestroyImmediate(oldDoor);
 
@@ -66,9 +66,9 @@ internal static class Cb43Weapons
         if (cb43SkywellMount == null)
             cb43SkywellMount = BuildSkywellMount(encyclopedia, mountHolder);
 
-        BayDoor[] bay1Doors = BuildClamshellDoors(nodes, "BayDoor_1L", "BayDoor_1R", aircraft);
-        BayDoor[] bay2Doors = BuildClamshellDoors(nodes, "BayDoor_2L", "BayDoor_2R", aircraft);
-        BayDoor[] bay3Doors = BuildClamshellDoors(nodes, "BayDoor_3L", "BayDoor_3R", aircraft);
+        BayDoor[] bay1Doors = BuildBayDoors(nodes, "BayDoor_1");
+        BayDoor[] bay2Doors = BuildBayDoors(nodes, "BayDoor_2");
+        BayDoor[] bay3Doors = BuildBayDoors(nodes, "BayDoor_3");
         BayDoor[] comb12Doors = Combine(bay1Doors, bay2Doors);
 
         BayDoor cargoRampDoor = BuildCargoRampDoor(encyclopedia, aircraft, nodes);
@@ -80,7 +80,7 @@ internal static class Cb43Weapons
                 skyAnchor.gameObject.AddComponent<SkywellDeckAnchor>();
         }
 
-        // Attach Bay 3 ramp controller to swing Bay3_SkywellRamp down 35 deg (-4 deg level floor) whenever Skywell or Cargo opens.
+        // The ramp swings down to a level floor extension whenever the Skywell or cargo goes out.
         if (nodes.TryGetValue("SkywellRamp_Hinge", out Transform rampHinge) && rampHinge != null &&
             nodes.TryGetValue("Bay3_SkywellRamp", out Transform rampMesh) && rampMesh != null)
         {
@@ -89,7 +89,9 @@ internal static class Cb43Weapons
             rampHinge.rotation = aircraft.transform.rotation;
             if (rampMesh.parent != rampHinge) rampMesh.SetParent(rampHinge, true);
             Cb43SkywellBay bayCtrl = aircraft.gameObject.AddComponent<Cb43SkywellBay>();
-            bayCtrl.Bind(aircraft, skyAnchor, rampHinge, cargoRampDoor);
+            nodes.TryGetValue("TankerPod_L", out Transform podL);
+            nodes.TryGetValue("TankerPod_R", out Transform podR);
+            bayCtrl.Bind(aircraft, skyAnchor, rampHinge, cargoRampDoor, podL, podR);
         }
 
         var sets = new HardpointSet[Cb43Domain.HardpointSetCount];
@@ -106,18 +108,20 @@ internal static class Cb43Weapons
                 precludingHardpointSets = new List<byte>(spec.PrecludedIndices),
             };
 
-            if (nodes.TryGetValue(spec.AnchorNode, out Transform hpTf) && hpTf != null)
+            BayDoor[] doors = i switch
             {
-                BayDoor[] doors = i switch
-                {
-                    Cb43Domain.Bay1Slot => bay1Doors,
-                    Cb43Domain.Bay2Slot => bay2Doors,
-                    Cb43Domain.Bay3WeaponsSlot => bay3Doors,
-                    Cb43Domain.Bay3SkywellSlot => Array.Empty<BayDoor>(),
-                    Cb43Domain.Bay3CargoSlot => cargoRampDoor != null ? new[] { cargoRampDoor } : bay3Doors,
-                    Cb43Domain.CombinedBay12Slot => comb12Doors,
-                    _ => Array.Empty<BayDoor>(),
-                };
+                Cb43Domain.Bay1Slot => bay1Doors,
+                Cb43Domain.Bay2Slot => bay2Doors,
+                Cb43Domain.Bay3WeaponsSlot => bay3Doors,
+                Cb43Domain.Bay3SkywellSlot => Array.Empty<BayDoor>(),
+                Cb43Domain.Bay3CargoSlot => cargoRampDoor != null ? new[] { cargoRampDoor } : bay3Doors,
+                Cb43Domain.CombinedBay12Slot => comb12Doors,
+                _ => Array.Empty<BayDoor>(),
+            };
+            // A bomb bay has a rack on either side of its keel beam; both carry the chosen load.
+            foreach (string anchor in spec.Twin ? new[] { spec.AnchorNode + "_L", spec.AnchorNode + "_R" } : new[] { spec.AnchorNode })
+            {
+                if (!nodes.TryGetValue(anchor, out Transform hpTf) || hpTf == null) continue;
                 var hp = new Hardpoint
                 {
                     transform = hpTf,
@@ -133,9 +137,10 @@ internal static class Cb43Weapons
                 {
                     set.dimensions = new Vector3(Cb43Domain.CargoHoldWidthM, Cb43Domain.CargoHoldHeightM, Cb43Domain.CargoHoldLengthM);
                     set.massLimit = Cb43Domain.CargoHoldMassLimitKg;
+                    // From under the ceiling at the front of the hold, looking aft over the load.
                     var view = new GameObject("Bay3CargoView").transform;
                     view.SetParent(hpTf, false);
-                    view.localPosition = new Vector3(3.2f, 2.2f, -9.2f);
+                    view.localPosition = new Vector3(1.7f, 2.7f, 7.0f);
                     view.LookAt(hpTf.position, aircraft.transform.up);
                     hp.editorCameraPoint = view;
                 }
@@ -156,7 +161,7 @@ internal static class Cb43Weapons
         WeaponMount mount = Object.Instantiate(donor);
         WeaponInfo info = Object.Instantiate(donor.info);
         mount.name = mount.jsonKey = Cb43Domain.SkywellMountKey;
-        mount.mountName = "SW-02 Skywell Tender (Bay 3)";
+        mount.mountName = "SW-02 Skywell Tender (Hold)";
         mount.info = info;
         mount.prefab = Object.Instantiate(donor.prefab, holder, false);
         mount.prefab.name = Cb43Domain.SkywellMountKey;
@@ -170,12 +175,15 @@ internal static class Cb43Weapons
         return mount;
     }
 
-    private static BayDoor[] BuildClamshellDoors(Dictionary<string, Transform> nodes, string leftKey, string rightKey, Aircraft aircraft)
+    private static BayDoor[] BuildBayDoors(Dictionary<string, Transform> nodes, string bay)
     {
-        var list = new List<BayDoor>(2);
-        // Unity left-hand rule around +Z (forward): port hinge (-X, panel +X) needs -angle to swing DOWN; stbd (+X, panel -X) needs +angle.
-        AddDoor(leftKey, -BayDoorOpenDeg);
-        AddDoor(rightKey, +BayDoorOpenDeg);
+        var list = new List<BayDoor>(4);
+        // Unity's left-hand rule around +Z (forward): a panel that reaches to starboard of its hinge swings down with a negative angle.
+        AddDoor(bay + "L", -BayDoorOpenDeg);
+        AddDoor(bay + "R", +BayDoorOpenDeg);
+        // The bomb bays have a second pair, hinged on the keel beam between the two racks.
+        AddDoor(bay + "LI", +BayDoorOpenDeg);
+        AddDoor(bay + "RI", -BayDoorOpenDeg);
         return list.ToArray();
 
         void AddDoor(string key, float angleDeg)
@@ -286,50 +294,61 @@ internal static class Cb43Weapons
             return loadout;
         }
 
+        // Bomber.
         Loadout standoff = BuildPreset(
             (Cb43Domain.Bay1Slot, new[] { "CruiseMissile1_internalx4", "bomb_500_glide_internalx6" }),
-            (Cb43Domain.Bay2Slot, new[] { "CruiseMissile20kt_internalx2", "CruiseMissile1_internalx4" }),
-            (Cb43Domain.Bay3WeaponsSlot, new[] { "AShM3_internalx4_stack", "BallisticMissile1_internalx2", "bomb_penetrator1_internalx4" }));
-
-        Loadout skywell = BuildPreset(
-            (Cb43Domain.Bay1Slot, new[] { "AAM4x8", "AAM2x8", "CruiseMissile1_internalx4" }),
-            (Cb43Domain.Bay2Slot, new[] { "CruiseMissile1_internalx4", "VG_DropTank_Heavy", "bomb_500_glide_internalx6" }),
-            (Cb43Domain.Bay3SkywellSlot, new[] { Cb43Domain.SkywellMountKey }));
-
-        Loadout heavyStrike = BuildPreset(
-            (Cb43Domain.CombinedBay12Slot, new[] { "bomb_250_glide_rotaryx30", "bomb_250_rotaryx30" }),
-            (Cb43Domain.Bay3WeaponsSlot, new[] { "bomb_penetrator1_internalx4", "bomb_demolition_bayx2" }));
-
-        Loadout cargoAssault = BuildPreset(
-            (Cb43Domain.Bay1Slot, new[] { "ARM1_internalx4", "AAM4x8" }),
-            (Cb43Domain.Bay2Slot, new[] { "UCAV1_internal_A2G", "VG_Glaive2D_CruiseMissile1_internalx2" }),
-            (Cb43Domain.Bay3CargoSlot, new[] { "AB_Paratroopers_x16", Cb43Domain.UnitCargoMountKey }));
-
-        Loadout theaterBallistic = BuildPreset(
-            (Cb43Domain.Bay1Slot, new[] { "BallisticMissile1_internalx2", "CruiseMissile1_internalx4" }),
-            (Cb43Domain.Bay2Slot, new[] { "BallisticMissile1_internalx2", "CruiseMissile20kt_internalx2" }),
-            (Cb43Domain.Bay3WeaponsSlot, new[] { "BallisticMissile1_internalx2", "AShM3_internalx4_stack" }));
+            (Cb43Domain.Bay2Slot, new[] { "CruiseMissile1_internalx4", "bomb_500_glide_internalx6" }),
+            (Cb43Domain.Bay3WeaponsSlot, new[] { "CruiseMissile20kt_internalx2", "BallisticMissile1_internalx2", "bomb_penetrator1_internalx4" }));
 
         Loadout maritimeStrike = BuildPreset(
             (Cb43Domain.Bay1Slot, new[] { "AShM3_internalx4_stack", "AShM1_internalx4_stack", "CruiseMissile1_internalx4" }),
             (Cb43Domain.Bay2Slot, new[] { "AShM3_internalx4_stack", "AShM1_internalx4_stack", "CruiseMissile1_internalx4" }),
             (Cb43Domain.Bay3WeaponsSlot, new[] { "AShM3_internalx4_stack", "AShM1_internalx4_stack" }));
 
+        Loadout theaterBallistic = BuildPreset(
+            (Cb43Domain.Bay1Slot, new[] { "BallisticMissile1_internalx2", "CruiseMissile1_internalx4" }),
+            (Cb43Domain.Bay2Slot, new[] { "BallisticMissile1_internalx2", "CruiseMissile20kt_internalx2" }),
+            (Cb43Domain.Bay3WeaponsSlot, new[] { "BallisticMissile1_internalx2", "AShM3_internalx4_stack" }));
+
+        Loadout heavyBombs = BuildPreset(
+            (Cb43Domain.CombinedBay12Slot, new[] { "bomb_250_glide_rotaryx30", "bomb_250_rotaryx30" }),
+            (Cb43Domain.Bay3WeaponsSlot, new[] { "bomb_penetrator1_internalx4", "bomb_demolition_bayx2" }));
+
+        // Airlifter: the hold loaded, the bays forward of it armed to clear the drop zone, or empty for the longest haul.
+        Loadout armedDrop = BuildPreset(
+            (Cb43Domain.Bay1Slot, new[] { "ARM1_internalx4", "AAM4x8" }),
+            (Cb43Domain.Bay2Slot, new[] { "bomb_500_glide_internalx6", "UCAV1_internal_A2G" }),
+            (Cb43Domain.Bay3CargoSlot, new[] { "AB_Paratroopers_x16", Cb43Domain.UnitCargoMountKey }));
+
+        Loadout heavyHaul = BuildPreset(
+            (Cb43Domain.Bay3CargoSlot, new[] { Cb43Domain.UnitCargoMountKey }));
+
+        // Tanker.
+        Loadout tanker = BuildPreset(
+            (Cb43Domain.Bay3SkywellSlot, new[] { Cb43Domain.SkywellMountKey }));
+
+        Loadout armedTanker = BuildPreset(
+            (Cb43Domain.Bay1Slot, new[] { "AAM4x8", "AAM2x8", "CruiseMissile1_internalx4" }),
+            (Cb43Domain.Bay2Slot, new[] { "CruiseMissile1_internalx4", "bomb_500_glide_internalx6" }),
+            (Cb43Domain.Bay3SkywellSlot, new[] { Cb43Domain.SkywellMountKey }));
+
         parameters.DefaultPlayerLoadout = standoff;
         parameters.StandardLoadouts = new[]
         {
-            new StandardLoadout { Name = "STRATEGIC STANDOFF", loadout = standoff, FuelRatio = 1f },
-            new StandardLoadout { Name = "MARITIME STRIKE", loadout = maritimeStrike, FuelRatio = 1f },
-            new StandardLoadout { Name = "THEATER BALLISTIC", loadout = theaterBallistic, FuelRatio = 1f },
-            new StandardLoadout { Name = "STRATEGIC SKYWELL", loadout = skywell, FuelRatio = 1f },
-            new StandardLoadout { Name = "HEAVY PENETRATOR", loadout = heavyStrike, FuelRatio = 1f },
-            new StandardLoadout { Name = "CONTESTED AIRDROP", loadout = cargoAssault, FuelRatio = 0.90f },
+            new StandardLoadout { Name = "BOMBER: STAND-OFF", loadout = standoff, FuelRatio = 1f },
+            new StandardLoadout { Name = "BOMBER: MARITIME", loadout = maritimeStrike, FuelRatio = 1f },
+            new StandardLoadout { Name = "BOMBER: BALLISTIC", loadout = theaterBallistic, FuelRatio = 1f },
+            new StandardLoadout { Name = "BOMBER: HEAVY BOMBS", loadout = heavyBombs, FuelRatio = 0.90f },
+            new StandardLoadout { Name = "AIRLIFT: ARMED DROP", loadout = armedDrop, FuelRatio = 0.90f },
+            new StandardLoadout { Name = "AIRLIFT: HEAVY HAUL", loadout = heavyHaul, FuelRatio = 0.80f },
+            new StandardLoadout { Name = "TANKER: SKYWELL", loadout = tanker, FuelRatio = 1f },
+            new StandardLoadout { Name = "TANKER: ARMED", loadout = armedTanker, FuelRatio = 1f },
         };
     }
 }
 
-// Drives Bay3_SkywellRamp smoothly to -4 deg level floor extension (35 deg downward travel in 0.45 s)
-// whenever SW-02 Skywell slides off its stow point or Bay 3 cargo doors open; hides the kit's open deck frame.
+// Lowers the ramp to a level floor extension while the Skywell is out or the cargo doors are open, hides the kit's open deck frame,
+// and hangs the hose pods under the wings while the kit is aboard.
 internal sealed class Cb43SkywellBay : MonoBehaviour
 {
     private const float RescanSeconds = 1f;
@@ -338,6 +357,7 @@ internal sealed class Cb43SkywellBay : MonoBehaviour
     [SerializeField] private Transform skywellAnchor;
     [SerializeField] private Transform rampHinge;
     [SerializeField] private BayDoor cargoDoor;
+    [SerializeField] private Transform podL, podR;
 
     private Quaternion rampRest;
     private Transform tender;
@@ -348,19 +368,29 @@ internal sealed class Cb43SkywellBay : MonoBehaviour
 
     internal bool IsOpen => openFraction > 0.05f;
     internal float OpenFraction => openFraction;
+    internal bool KitAboard => tender != null;
 
-    internal void Bind(Aircraft ac, Transform anchor, Transform hinge, BayDoor door)
+    internal void Bind(Aircraft ac, Transform anchor, Transform hinge, BayDoor door, Transform hosePodL, Transform hosePodR)
     {
         aircraft = ac;
         skywellAnchor = anchor;
         rampHinge = hinge;
         cargoDoor = door;
+        podL = hosePodL;
+        podR = hosePodR;
     }
 
     private void Awake()
     {
         if (rampHinge != null) rampRest = rampHinge.localRotation;
         systems = GetComponent<Cb43Systems>();
+        ShowPods(false);
+    }
+
+    private void ShowPods(bool shown)
+    {
+        if (podL != null && podL.gameObject.activeSelf != shown) podL.gameObject.SetActive(shown);
+        if (podR != null && podR.gameObject.activeSelf != shown) podR.gameObject.SetActive(shown);
     }
 
     private void LateUpdate()
@@ -396,9 +426,10 @@ internal sealed class Cb43SkywellBay : MonoBehaviour
         {
             if (t != null && t.name == "Tender") { found = t; break; }
         }
+        ShowPods(found != null);
         if (found == null) { tender = null; return; }
 
-        // Keep Bay 3 sleek: hide the kit's open transport pallet frame while keeping the Tender drone & tether live.
+        // The hold has its own floor: hide the kit's pallet frame, keep the tender and its tether.
         foreach (Renderer r in skywellAnchor.GetComponentsInChildren<Renderer>(true))
         {
             if (r != null && r.enabled && !r.transform.IsChildOf(found))

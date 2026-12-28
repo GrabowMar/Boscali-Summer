@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws several equal tiles side by side in one row, each with caption, large value, unit and optional gauge, such as T/W,
+/// radar and stores in the hangar.
+/// </summary>
 public sealed class AvStatRow : AvPart
 {
     private const float PadX = 12f, PadY = 8f;
@@ -22,7 +26,7 @@ public sealed class AvStatRow : AvPart
     private readonly StatCell[] cells;
     private AvSlot lastSlot;
     private bool placed;
-    public float CellHeight = 62f;
+    public float CellHeight = 56f;
 
     public AvStatRow(RectTransform parent, params string[] keys)
     {
@@ -102,11 +106,11 @@ public sealed class AvStatRow : AvPart
         AvLay.Place(c.Rect, i * (w + 8f), 0f, w, s.H);
         AvLay.Place(c.Rail.rectTransform, 0f, 3f, 2f, s.H - 6f);
         float innerW = Mathf.Max(0f, w - 2f * PadX);
-        AvLay.Place(c.Key.rectTransform, PadX, PadY, innerW, 14f);
         bool hasUnit = c.Unit.text.Length > 0;
         bool hasGauge = c.Gauge.gameObject.activeSelf;
         if (hasGauge)
         {
+            AvLay.Place(c.Key.rectTransform, PadX, PadY, innerW, 14f);
             float unitW = hasUnit ? Mathf.Min(innerW * 0.45f, AvText.Width(c.Unit) + 4f) : 0f;
             AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, Mathf.Max(0f, innerW - unitW - (hasUnit ? 6f : 0f)), 26f);
             c.Unit.alignment = TextAlignmentOptions.MidlineRight;
@@ -114,12 +118,19 @@ public sealed class AvStatRow : AvPart
             if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX + innerW - unitW, PadY + 21f, unitW, 16f);
             AvLay.Place((RectTransform)c.Gauge.transform, PadX, s.H - 10f, innerW, 4f);
         }
+        else if (!hasUnit)
+        {
+            AvLay.Place(c.Key.rectTransform, PadX, 7f, innerW, 15f);
+            AvLay.Place(c.Value.rectTransform, PadX, 22f, innerW, 26f);
+            c.Unit.gameObject.SetActive(false);
+        }
         else
         {
+            AvLay.Place(c.Key.rectTransform, PadX, PadY, innerW, 14f);
             AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, 26f);
             c.Unit.alignment = TextAlignmentOptions.MidlineLeft;
-            c.Unit.gameObject.SetActive(hasUnit);
-            if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX, s.H - 22f, innerW, 16f);
+            c.Unit.gameObject.SetActive(true);
+            AvLay.Place(c.Unit.rectTransform, PadX, s.H - 22f, innerW, 16f);
         }
     }
 
@@ -132,10 +143,16 @@ public sealed class AvStatRow : AvPart
     {
         AvStyle m = AvStyleHost.FuiStyle("metric");
         Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        c.Frame.Stroke = edge.a > 0f ? 1f : 0f;
+        if (edge.a <= 0.01f) edge = AvInk.Hairline.WithAlpha(0.45f);
+        c.Frame.Stroke = 1f;
+        c.Frame.Shade = 0.03f;
+        c.Frame.Recessed = true;
+        c.Frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.04f));
         c.Frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
         Color stateInk = AvInk.State(c.State);
-        c.Rail.color = Color.clear;
+        c.Rail.color = c.State == AvState.Caution || c.State == AvState.Danger || c.State == AvState.Ready
+            ? stateInk
+            : Color.clear;
         c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
         c.Value.color = c.State == AvState.Caution || c.State == AvState.Danger
             ? stateInk

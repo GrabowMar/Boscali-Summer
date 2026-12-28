@@ -12,6 +12,10 @@ using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The main part of the 3D relief map: swaps the flat map for satellite terrain seen from overhead or tilted, runs its
+/// camera and rendering each frame, and gives the stock map back on close.
+/// </summary>
 internal static partial class MfdTerrainRelief
 {
     private const string HeightResource = "BoscaliSummer.Command.terrain2_map.bmap";

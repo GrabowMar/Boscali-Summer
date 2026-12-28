@@ -1,4 +1,6 @@
+using BoscaliSummer.Core.Ai.Flight.Game;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 
@@ -77,7 +79,7 @@ internal sealed class GroundMw9 : GroundTemplate
     }
 }
 
-// Visual-only MW-9 Zubr biped gait posed every frame on host and clients from Rigidbody velocity and world travel.
+// Visual-only MW-9 Zubr biped gait posed every frame on host and clients from the hull's motion and the ground under each foot.
 // Past 1 km (displayDetail < 1) it rests like stock wheels.
 internal sealed class GroundMw9Gait : MonoBehaviour
 {
@@ -85,6 +87,7 @@ internal sealed class GroundMw9Gait : MonoBehaviour
     private const float RiseM = 0.018f, RisePeriod = 3.2f;
     private const float StillPace = 2.5f;
     private const float ScanDeg = 25f, ScanPeriod = 8.5f; // +-25 deg sensor_head sweep, locked centered for player gunner
+    private const float MostRiseM = 0.5f, MostDropM = 0.45f, MostTiltDeg = 12f; // of the ground under a foot against the hull's plane
     private const float Tau = 2f * Mathf.PI;
 
     [SerializeField] private GroundVehicle vehicle;
@@ -99,11 +102,13 @@ internal sealed class GroundMw9Gait : MonoBehaviour
     [SerializeField] private Vector3 sensorRest;
     [SerializeField] private Quaternion[] toeRest;
 
-    private readonly Mw9Walker walker = new Mw9Walker();
+    private readonly float[] rise = new float[2];
+    private readonly Vector3[] slope = { Vector3.up, Vector3.up }; // of the ground under each foot, in the hull
+    private Mw9Walker walker;
+    private GroundWalk walk;
     private GlobalPosition lastGround;
     private Quaternion lastRotation;
-    private bool seen;
-    private float clock;
+    private float clock, step;
 
     internal static void Attach(GroundBuild build)
     {
@@ -179,21 +184,44 @@ internal sealed class GroundMw9Gait : MonoBehaviour
         return found;
     }
 
+    private void Awake() => walker = new Mw9Walker(Under);
+
+    // The hull stands square to the ground under its middle; under its feet it may lie higher or lower. A foot that stands is on
+    // it at once. One in the air comes to it a little later, so that it does not jump at a step.
+    private float Under(bool right, float x, float z, bool stands)
+    {
+        int side = right ? 1 : 0;
+        Transform root = vehicle.transform;
+        Vector3 at = root.TransformPoint(new Vector3(x, -Mw9Rig.HipHeight, z)), up = Vector3.up;
+        float over = 0f;
+        if (GroundWalk.Ground(at.ToVec3(), out Vec3 point, out Vec3 normal))
+        {
+            over = Mathf.Clamp((point.Y - at.y) * root.up.y, -MostDropM, MostRiseM);
+            up = Vector3.RotateTowards(up, root.InverseTransformDirection(normal.ToUnity()), MostTiltDeg * Mathf.Deg2Rad, 0f);
+        }
+        float k = 1f - Mathf.Exp(-(stands ? 40f : 14f) * step);
+        rise[side] += (over - rise[side]) * k;
+        slope[side] = Vector3.Slerp(slope[side], up, k);
+        return rise[side];
+    }
+
     private void LateUpdate()
     {
-        if (vehicle == null || body == null || pelvis == null || vehicle.disabled || vehicle.displayDetail < 1f) return;
+        if (vehicle == null || body == null || pelvis == null || vehicle.disabled) return;
+        if (vehicle.displayDetail < 1f)
+        {
+            walk.Pause();
+            return;
+        }
         float dt = Time.deltaTime;
         if (!(dt > 0f)) return;
         Transform root = vehicle.transform;
-        float speed = 0f, yawRate = 0f;
-        if (!body.isKinematic)
-        {
-            speed = Vector3.Dot(body.linearVelocity, root.forward);
-            yawRate = Vector3.Dot(body.angularVelocity, root.up) * Mathf.Rad2Deg;
-        }
+        bool known = walk.Follow(root, body, dt);
+        step = known ? dt : 1f; // after a pause the feet stand on whatever is there now
+        float speed = Vector3.Dot(walk.Velocity, root.forward), yawRate = walk.Turning * Mathf.Rad2Deg;
         GlobalPosition ground = (root.position - root.up * (Mw9Rig.HipHeight - Mw9Rig.PivotHeight)).ToGlobalPosition();
         Vector3 moved = Vector3.zero, heading = Vector3.forward;
-        if (seen)
+        if (known)
         {
             Quaternion back = Quaternion.Inverse(lastRotation);
             moved = back * (ground - lastGround);
@@ -201,7 +229,6 @@ internal sealed class GroundMw9Gait : MonoBehaviour
         }
         lastGround = ground;
         lastRotation = root.rotation;
-        seen = true;
 
         clock += dt;
         float idle = 1f - Mathf.Min(walker.Pace / StillPace, 1f);
@@ -231,7 +258,8 @@ internal sealed class GroundMw9Gait : MonoBehaviour
         thighs[side].localRotation = Quaternion.Euler(0f, 0f, leg.Splay) * Pitch(leg.Hip);
         shins[side].localRotation = Pitch(leg.Knee);
         feet[side].localRotation = Pitch(leg.Ankle);
-        toes[side].rotation = vehicle.transform.rotation * Quaternion.Euler(-leg.ToePitch, leg.ToeYaw, 0f) * toeRest[side];
+        toes[side].rotation = vehicle.transform.rotation * Quaternion.FromToRotation(Vector3.up, slope[side]) *
+            Quaternion.Euler(-leg.ToePitch, leg.ToeYaw, 0f) * toeRest[side];
     }
 
     private static Quaternion Pitch(float degrees) => Quaternion.Euler(-degrees, 0f, 0f);

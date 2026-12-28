@@ -79,7 +79,8 @@ internal static class PalagliderTemplate
         p.DefaultPlayerLoadout = new Loadout();
         p.DefaultFuelLevel = 1f;
         p.HUDExtras = p.physicalHUDExtras = null; // no head-up display, and with it no radar receiver and no stall voice
-        p.liveries = new List<AircraftParameters.Livery> { new AircraftParameters.Livery { name = "White and blue", assetReference = donor.aircraftParameters.liveries[0].assetReference } };
+        // The game wants a livery of its own behind each name; PalagliderLiverySwapper puts on what is really worn.
+        p.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters, (PalagliderDomain.Liveries[0], FactionCatalog.Bdf), (PalagliderDomain.Liveries[1], FactionCatalog.Pala));
         Definition.friendlyIcon = Definition.hostileIcon = Definition.mapIcon = PalagliderVisuals.Picture("icon");
         Definition.mapOrient = true;
         p.StatusDisplay = Portrait(donor.aircraftParameters.StatusDisplay);
@@ -99,6 +100,9 @@ internal static class PalagliderTemplate
         PalagliderFlight flight = prefab.AddComponent<PalagliderFlight>();
         PalagliderAudio.Install(flight, PalagliderRig.Install(prefab, model, flight), model.Nodes["rotor"]);
         prefab.AddComponent<PalagliderView>();
+        PalagliderLiverySwapper.Install(prefab, model);
+        PalagliderLamps.Install(aircraft, model);
+        CockpitGlass.Install(aircraft, aircraft.GetComponent<UnitPart>(), model.Nodes, PalagliderDomain.JsonKey);
     }
 
     // The status display shows it whole: it has no parts to lose one by one.

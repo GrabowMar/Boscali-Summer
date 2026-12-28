@@ -3,6 +3,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Mesh drawing primitives for the front line on the map: soft-edged line segments, ribbons with mitred joints, and
+/// one-sided bands that fade out.
+/// </summary>
 internal static class MapStroke
 {
     internal const int RibbonVertices = 4;

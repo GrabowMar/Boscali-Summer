@@ -4,9 +4,14 @@ using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Patches;
 using BoscaliSummer.Features.World.Presentation;
 using BoscaliSummer.Features.World.Visuals;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Switches the weather on: wires its manager, network message, ocean, ENV page and console key, and offers the local
+/// weather and canopy glass to other extensions.
+/// </summary>
 internal sealed class WeatherUnit : ExtensionUnit
 {
     public override string UnitId => "weather";
@@ -16,12 +21,13 @@ internal sealed class WeatherUnit : ExtensionUnit
         typeof(CloudSeekerPatch),
         typeof(RainRadarPatch),
         typeof(SkyReflectionPatch),
+        typeof(MoonPlacePatch),
     };
 
     public override void Install(ModuleContext ctx)
     {
         var weatherSettings = new WeatherSettings(ctx.Settings("Weather"));
-        ctx.AddKey("WEATHER CONSOLE", "Open or close the host weather desk and front radar.", weatherSettings.ConsoleKey);
+        ctx.AddKey(MfdStrings.Options.WEATHERCONSOLE, MfdStrings.Options.WEATHERCONSOLETip, weatherSettings.ConsoleKey);
 
         var weatherNet = new WeatherNet();
         weatherNet.BindHub(ctx.Net);

@@ -107,6 +107,7 @@ internal static class MegaplaneTemplate
         p.airfoils = donor.aircraftParameters.airfoils;
         p.name = Key + "_Parameters";
         p.aircraftName = definition.unitName;
+        p.liveries = FactionCatalog.BuildLiveries(p, ("BDF", FactionCatalog.Bdf), ("PALA", FactionCatalog.Pala));
         p.aircraftGLimit = 1.5f;
         p.maxSpeed = MegaplaneFlight.MaxSpeed;
         p.cornerSpeed = 120f;
@@ -206,6 +207,7 @@ internal static class MegaplaneTemplate
         go.AddComponent<MegaplaneLivery>();
         go.AddComponent<MegaplaneSurfaces>();
         go.AddComponent<MegaplaneLights>();
+        if (!GameManager.IsHeadless) go.AddComponent<MegaplaneRooms>();
         AirframeSound.Give(aircraft, "megaplane");
         return definition;
     }
@@ -260,8 +262,6 @@ internal static class MegaplaneTemplate
         var displays = new List<Renderer>(15);
         var equipment = aircraft.GetComponentInChildren<global::Cockpit>(true);
         Renderer donor = equipment != null ? equipment.tacScreenRender : null;
-        if (nodes.TryGetValue("SystemsScreen", out Transform systems))
-            displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
         if (donor != null && donor.sharedMaterial != null)
         {
             // The game assigns a per-aircraft render texture to this renderer on
@@ -274,7 +274,7 @@ internal static class MegaplaneTemplate
         MegaplanePilotReadouts.Install(aircraft, nodes, displays, panelLayer);
         MegaplanePrimaryFlightDisplay.Install(aircraft, nodes, displays, panelLayer);
         aircraft.cockpitRenderers = displays.ToArray();
-        MegaplaneCrewDisplays.Install(aircraft, nodes);
+        MegaplaneGlassFeed.Install(aircraft, nodes, equipment != null ? equipment.tacScreenRender : null);
         MegaplanePilotControls.Install(aircraft, nodes);
     }
 
@@ -406,10 +406,11 @@ internal static class MegaplaneTemplate
             // The bundle gives every mesh a disabled collider on a small convex hull (MegaplaneAuthor.Hull): cooking the
             // render mesh instead hitched the first spawn and left PhysX with partial hulls past its 256-polygon limit.
             MeshCollider collider = mesh.GetComponent<MeshCollider>();
-            if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" || mesh.name == "CrownArray" ||
+            if (owner == null || mesh.name == "Dorsal_ServiceTrunks" || mesh.name == "CrownArray" ||
                 mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
                 mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_") || mesh.name.StartsWith("CruiseRack_") ||
                 mesh.name.StartsWith("GrozaWingBay_") || mesh.name.StartsWith("WingBayDoor_") || mesh.name.StartsWith("WingBayIndicator_") ||
+                mesh.name.StartsWith("LiftFan_") || mesh.name.StartsWith("LiftShut_") ||
                 mesh.name.StartsWith("AirDeck_") || mesh.name.StartsWith("Hold_") && mesh.name != "Hold_Floor")
             {
                 if (collider != null) Object.DestroyImmediate(collider);
@@ -845,7 +846,7 @@ internal static class MegaplaneLod
             Material[] mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)
             {
-                if (mats[i] == null || mats[i].name != "BS_Megaplane_Skin") continue;
+                if (mats[i] == null || mats[i].name != MegaplaneArt.Skin) continue;
                 paint = mats[i];
                 pieces.Add(new CombineInstance
                 {

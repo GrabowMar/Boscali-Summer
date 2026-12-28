@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Mission.Patches;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Switches on scripted story missions: adds them to the mission menu and the -mission command line and, except on a
+/// dedicated server, runs their script and keeps its state in battle saves.
+/// </summary>
 internal sealed class ScenariosUnit : ExtensionUnit
 {
     public override string UnitId => "scenarios";

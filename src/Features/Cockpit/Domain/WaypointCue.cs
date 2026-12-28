@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
+/// <summary>
+/// Writes the text of visor waypoint markers: leg number, distance and time to go from closing speed (none when turning
+/// away), plus steerpoint tags and missile time to impact.
+/// </summary>
 internal static class WaypointCue
 {
     // Estimate using motion towards the waypoint on the map. A turn away, a pause,

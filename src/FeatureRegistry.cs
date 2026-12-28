@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer;
 
+/// <summary>The list of all switchable gameplay extensions the mod creates at start; an extension that is not listed here never loads.</summary>
 internal static class FeatureRegistry
 {
     public static FeatureModule[] Compose(SettingsRegistry settings)

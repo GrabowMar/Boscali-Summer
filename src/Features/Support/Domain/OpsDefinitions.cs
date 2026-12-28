@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Support.Domain;
 
+/// <summary>
+/// Data of one OPS mission, such as BARRAGE or JAM RADAR: OP cost, duration, cooldown, range, the site and tier it needs,
+/// and its effect on the target sector.
+/// </summary>
 internal readonly struct OpsActionDef
 {
     public readonly WarOpsActionId ActionId;
@@ -66,6 +70,10 @@ internal readonly struct OpsActionDef
     }
 }
 
+/// <summary>
+/// The table of all OPS missions with their balance numbers (cost, range, cooldown, tier), plus site names and the shared
+/// radar jamming and blackout constants.
+/// </summary>
 internal static class OpsDefinitions
 {
     /// <summary>A FOB branch runs to three levels; a site's tier is its branch's standing level.</summary>
@@ -124,12 +132,12 @@ internal static class OpsDefinitions
             JamRadarStat, WarEffectOp.Multiply, JamRadarRangeFactor, JamRadarTag, "Hostile radar range -45%", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.AdNetDown, WarOpsFamily.Cyber, WarOpsSiteKind.DataCenter,
-            "AD NET DOWN", 38f, 35f, 70f, 80000f,
+            "AD NET DOWN", 38f, 35f, 40f, 80000f,
             JamRadarStat, WarEffectOp.Multiply, AdNetDownFactor, AdNetDownTag, "SAM launches blocked", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.CommsBlackout, WarOpsFamily.Cyber, WarOpsSiteKind.DataCenter,
-            "BLACKOUT", 26f, 35f, 65f, 80000f,
-            CommsBlackoutStat, WarEffectOp.Freeze, 0f, CommsBlackoutTag, "C2 and datalink cut", minTier: 2),
+            "BLACKOUT", 26f, 35f, 40f, 80000f,
+            CommsBlackoutStat, WarEffectOp.Freeze, 0f, CommsBlackoutTag, "No tracks shared, regiments unready", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.Lase, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
             "SOF LASE", 16f, 150f, 45f, SofRangeM,

@@ -99,6 +99,10 @@ internal sealed class ClimateProfile
     public string profile = "";
     public byte id = 0;
     public float seaLevelTempC = 21f, diurnalC = 5f, hazeScale = 1f;
+    // A map's own weather: the story every mission on it opens in and AUTO returns to (empty: the seed picks one), and the seed
+    // that lays its bands out the same way at every launch (0: the player's SeedMode decides).
+    public string story = "";
+    public int seed = 0;
 }
 
 internal static class MapClimate
@@ -155,6 +159,10 @@ internal static class NuclearAftermath
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 }
 
+/// <summary>
+/// Shares weather samples, storm, blast and nuclear flashes, canopy glass panes and cameras to leave out of weather between
+/// the World module and effects.
+/// </summary>
 internal static class WeatherState
 {
     public delegate bool EnvironmentReader(out FlightEnvironmentSnapshot snapshot);
@@ -170,6 +178,8 @@ internal static class WeatherState
     public static Action<LevelInfo> NativeOverride;
     // Set while a mode hides the game's own clouds (Hell); the weather manager then keeps 0.35's volumetric clouds off too.
     public static bool NativeCloudsHeld;
+    // Set by a map above Savra's air: no weather, haze, vapour or halos there.
+    public static bool Airless;
     public static Func<bool> ReducedFlashes;
     public static Vector4 StormFlash;
 

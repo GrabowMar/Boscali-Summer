@@ -203,6 +203,10 @@ internal struct WingGreeting
     }
 }
 
+/// <summary>
+/// Greets joined players to learn who has the mod and streams the host's wingmen (fuel, ammo, duty) to those on its side,
+/// so clients can see the wing table.
+/// </summary>
 internal static class WingNet
 {
     public static float HelloSeconds = 1f, SilentSeconds = 10f, SnapshotSeconds = 0.5f;

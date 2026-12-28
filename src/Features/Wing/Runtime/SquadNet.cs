@@ -38,6 +38,10 @@ internal struct SquadSnapshot
     public bool Unchanged;
 }
 
+/// <summary>
+/// Polls the host for the local player's pilot, HEAT and enemy ace wings, sends the saved pilot they picked to fly, and
+/// brings the ace aircraft marks to joined players.
+/// </summary>
 internal sealed class SquadNet : MonoBehaviour
 {
     internal const byte ProtocolVersion = 5;

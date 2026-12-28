@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>Kicks up a dust or snow wake behind every aircraft flying fast and low over land near the camera; does nothing over open sea.</summary>
 internal sealed class DustWake
 {
     private const int MaxParticles = 900;
@@ -194,6 +195,10 @@ internal static class RunwaySurfaceMath
     }
 }
 
+/// <summary>
+/// Puffs tyre smoke at touchdown and throws spray behind aircraft rolling fast on wet ground, tracking how wet the ground
+/// gets in rain and how it dries.
+/// </summary>
 internal sealed class RunwaySurfaceFx
 {
     private const int MaxParticles = 320;

@@ -23,6 +23,10 @@ internal struct HaloSample
     public bool Smoke;
 }
 
+/// <summary>
+/// Flight path of a HALO paratrooper stick from ramp exit through wingsuit glide and parachute to touchdown: each jumper's
+/// position over time and where the stick lands.
+/// </summary>
 internal sealed class HaloGlidePlan
 {
     public const int TeamSize = 4;

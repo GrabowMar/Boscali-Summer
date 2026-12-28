@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
+    /// <summary>
+    /// Finds entries other mods add to the game's radial wheel so the interaction menu can list and trigger them, and runs the
+    /// game's own wheel actions for its rows.
+    /// </summary>
     internal static class ExternalRadialBridge
     {
         private static readonly List<RadialMenuAction> LiveActions = new List<RadialMenuAction>(16);

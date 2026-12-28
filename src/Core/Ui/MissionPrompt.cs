@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {
+    /// <summary>
+    /// The mission start screen's window and its Systems page: choose the Boscali Summer modules for this mission, by preset or
+    /// one by one; a client cannot switch those the host controls.
+    /// </summary>
     internal sealed partial class MissionPrompt : MonoBehaviour
     {
         private const float Width = 1240f, Height = 760f, SideWidth = 360f;
@@ -39,15 +43,15 @@ namespace BoscaliSummer.Core.Ui
         private static AvIcon ModuleIcon(string id) => id switch
         {
             "aircraft" => AvIcon.Plane,
-            "cockpit" => AvIcon.Gauge,
+            "cockpit" => AvIcon.Joystick,
             "command" => AvIcon.Map2,
-            "mission" => AvIcon.Flag,
+            "mission" => AvIcon.Clipboard,
             "multiplayer" => AvIcon.UsersGroup,
-            "radio" => AvIcon.Radio,
+            "radio" => AvIcon.Headset,
             "support" => AvIcon.CallDown,
-            "theater" => AvIcon.Swords,
+            "theater" => AvIcon.Territory,
             "wing" => AvIcon.Formation,
-            "world" => AvIcon.CloudRain,
+            "world" => AvIcon.World,
             "fire-and-destruction" => AvIcon.Flame,
             "immersion" => AvIcon.Pilot,
             _ => AvIcon.Stack2
@@ -125,7 +129,7 @@ namespace BoscaliSummer.Core.Ui
             initialOff.Clear();
             initialOff.UnionWith(off);
 
-            string title = string.IsNullOrEmpty(name) ? "UNTITLED" : name.ToUpperInvariant();
+            string title = string.IsNullOrEmpty(name) ? "Untitled" : name.ToUpperInvariant();
             window = AvWindow.Build(transform, "mission-dashboard", MfdStrings.Mission.BoscaliSummerMissionControl, Width, Height, 30010);
 
             window.SetSurface(new Color(.05f, .075f, .1f, .94f), new Color(.56f, .69f, .78f, .28f));

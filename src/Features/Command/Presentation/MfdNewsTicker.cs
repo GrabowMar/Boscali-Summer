@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the scrolling THEATER WIRE news line above the big map, with a red pulse for urgent news and a pause under the
+/// mouse; the headlines themselves are written elsewhere.
+/// </summary>
 internal static class MfdNewsTicker
 {
     private const string RootName = "NOAvionics.NewsTicker";
@@ -27,6 +31,7 @@ internal static class MfdNewsTicker
     private static AvFrame backing;
     private static Image badgeDivider;
     private static RectTransform viewport;
+    private static AvEdgeFade leftFade, rightFade;
     private static RectTransform contentA;
     private static RectTransform contentB;
     private static TMP_Text labelA;
@@ -35,7 +40,6 @@ internal static class MfdNewsTicker
     private static TMP_Text badgeIcon;
     private static Image alertRail;
     private static Vector2 builtSize;
-    private static float builtBadgeWidth;
     private static int lastStyleGen = -1;
     private static bool lastEnabled = true;
 
@@ -90,10 +94,9 @@ internal static class MfdNewsTicker
 
         PlaceRoot(area);
 
-        float badgeWidth = MinimumBadgeWidth;
-        if (!MfdLayout.Near(builtSize, area.size) || Mathf.Abs(builtBadgeWidth - badgeWidth) >= 0.5f || labelA == null)
+        if (!MfdLayout.Near(builtSize, area.size) || labelA == null)
         {
-            Rebuild(area.size, badgeWidth);
+            Rebuild(area.size, MinimumBadgeWidth);
         }
         else if (lastStyleGen != AvStyleHost.FuiGeneration)
         {
@@ -205,6 +208,7 @@ internal static class MfdNewsTicker
         backing = null;
         badgeDivider = null;
         viewport = null;
+        leftFade = rightFade = null;
         contentA = null;
         contentB = null;
         labelA = null;
@@ -213,7 +217,6 @@ internal static class MfdNewsTicker
         badgeIcon = null;
         alertRail = null;
         builtSize = Vector2.zero;
-        builtBadgeWidth = 0f;
         lastStyleGen = -1;
         xOffset = 0f;
         lastWrittenX = float.NaN;
@@ -277,7 +280,6 @@ internal static class MfdNewsTicker
     private static void Rebuild(Vector2 size, float badgeWidth)
     {
         builtSize = size;
-        builtBadgeWidth = badgeWidth;
 
         for (int i = root.childCount - 1; i >= 0; i--)
             UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
@@ -289,8 +291,9 @@ internal static class MfdNewsTicker
 
         backing = AvFrame.Add(chrome, "Backing", default);
         backing.Radius = 0f;
-        backing.Stroke = 0f;
-        backing.Bracket = 0f;
+        backing.Stroke = 1f;
+        backing.Bracket = 6f;
+        backing.Shade = 0.04f;
         backing.Shadow = 0f;
         backing.raycastTarget = true;
         AvLay.Fill(backing.rectTransform);
@@ -313,16 +316,30 @@ internal static class MfdNewsTicker
 
         badgeLabel = AvText.Make(badgeRt, "Badge", AvTextRole.Label, MfdStrings.Map.TheaterWire, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(badgeLabel, false);
+        badgeLabel.overflowMode = TextOverflowModes.Ellipsis;
         badgeLabel.raycastTarget = false;
-        MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(20f, 0f, badgeWidth - 34f, size.y));
+
+        // Measure both idle and alert captions so badge width handles localization and alert flashes without clipping.
+        float maxTextW = AvText.Width(badgeLabel);
+        AvText.Set(badgeLabel, AlertWire);
+        maxTextW = Mathf.Max(maxTextW, AvText.Width(badgeLabel));
+        AvText.Set(badgeLabel, MfdStrings.Map.TheaterWire);
+        float maxBadge = Mathf.Min(196f, Mathf.Max(MinimumBadgeWidth, size.x * 0.40f));
+        badgeWidth = Mathf.Clamp(Mathf.Ceil(maxTextW) + 38f, Mathf.Min(MinimumBadgeWidth, maxBadge), maxBadge);
+        MfdChromeLay.Place(badgeRt, new Rect(10f, 0f, Mathf.Max(20f, badgeWidth - 14f), size.y));
+        MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(20f, 0f, Mathf.Max(10f, badgeWidth - 34f), size.y));
+        MfdChromeLay.Place(badgeDivider.rectTransform, new Rect(badgeWidth, -6f, 1f, Mathf.Max(0f, size.y - 12f)));
+        MfdChromeLay.Place(alertRail.rectTransform, new Rect(badgeWidth + 8f, -(size.y - 2f), Mathf.Max(0f, size.x - badgeWidth - 12f), 2f));
 
         float viewportX = badgeWidth + 10f;
-        float viewportWidth = Mathf.Max(0f, size.x - viewportX - 12f);
+        float viewportWidth = Mathf.Max(0f, size.x - viewportX - 14f);
 
         var viewportGo = new GameObject(ViewportName, typeof(RectTransform), typeof(Image), typeof(RectMask2D));
         viewport = viewportGo.GetComponent<RectTransform>();
         viewport.SetParent(root, worldPositionStays: false);
         MfdChromeLay.Place(viewport, new Rect(viewportX, 0f, viewportWidth, size.y));
+        // Isolate 60-144 Hz scrolling text onto its own sub-canvas so marquee motion never dirties static MFD siblings.
+        AvLay.Nest(viewport, false);
 
         Image viewImg = viewportGo.GetComponent<Image>();
         viewImg.color = Color.clear;
@@ -358,6 +375,11 @@ internal static class MfdNewsTicker
         labelB.overflowMode = TextOverflowModes.Overflow;
         FadeAtClip(labelB);
 
+        leftFade = AvEdgeFade.Add(viewport, "FadeLeft", AvFadeEdge.Left);
+        MfdChromeLay.Place(leftFade.rectTransform, new Rect(0f, 0f, 26f, size.y));
+        rightFade = AvEdgeFade.Add(viewport, "FadeRight", AvFadeEdge.Right);
+        MfdChromeLay.Place(rightFade.rectTransform, new Rect(Mathf.Max(0f, viewportWidth - 26f), 0f, 26f, size.y));
+
         Restyle();
         xOffset = 0f;
         lastWrittenX = float.NaN;
@@ -368,7 +390,15 @@ internal static class MfdNewsTicker
     private static void Restyle()
     {
         lastStyleGen = AvStyleHost.FuiGeneration;
-        if (backing != null) MfdChromeLay.PaintSurface(backing);
+        if (backing != null)
+        {
+            MfdChromeLay.PaintSurface(backing);
+            backing.SetBracket(6f, AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.42f));
+            backing.SetTopSpecular(AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(0.07f));
+        }
+        Color fadeBg = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+        if (leftFade != null) leftFade.Paint(fadeBg);
+        if (rightFade != null) rightFade.Paint(fadeBg);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         Color hairline = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
@@ -396,8 +426,11 @@ internal static class MfdNewsTicker
         textWidth = labelA.preferredWidth;
         totalCycleDistance = textWidth + LoopGap;
 
-        if (contentA != null) contentA.sizeDelta = new Vector2(textWidth + 20f, builtSize.y);
-        if (contentB != null) contentB.sizeDelta = new Vector2(textWidth + 20f, builtSize.y);
+        float span = Mathf.Max(textWidth + 20f, 1f);
+        if (contentA != null) contentA.sizeDelta = new Vector2(span, builtSize.y);
+        if (contentB != null) contentB.sizeDelta = new Vector2(span, builtSize.y);
+        if (labelA != null) labelA.rectTransform.sizeDelta = new Vector2(span, builtSize.y);
+        if (labelB != null) labelB.rectTransform.sizeDelta = new Vector2(span, builtSize.y);
     }
 
     private static void OnLogLineAdded(string line)

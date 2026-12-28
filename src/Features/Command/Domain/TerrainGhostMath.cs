@@ -48,6 +48,10 @@ internal readonly struct GhostTint
     public GhostTint(byte r, byte g, byte b) { R = r; G = g; B = b; }
 }
 
+/// <summary>
+/// Pure maths for the terrain ghost grid seen from the cockpit: line heights around the aircraft, fading by distance and
+/// horizon, and the caution colour for ground near or above you.
+/// </summary>
 internal static class TerrainGhostGrid
 {
     internal const int Cells = 64;

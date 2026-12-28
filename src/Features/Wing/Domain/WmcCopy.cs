@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ai.Flight.Ground;
 
 namespace BoscaliSummer.Features.Wing.Domain;
 
+/// <summary>
+/// Texts of the loadout editor for wingmen: title, saved or standard chip, fitted stations, mass, and the role label such
+/// as A-A, A-G or CARGO.
+/// </summary>
 internal static class LoadoutWords
 {
     public const int BuildChars = 60, CaptionChars = 22, StationChars = 40, StoreChars = 48, LiveryChars = 36;
@@ -83,6 +87,10 @@ internal static class LoadoutWords
     }
 }
 
+/// <summary>
+/// Texts of the wing's squadron roster: pilot status such as NEXT UP, DOWNED, MIA or KIA, LOCAL SAR and AIR SAR buttons,
+/// and why each is blocked.
+/// </summary>
 internal static class SquadronWords
 {
     public const int SlotChars = 90;
@@ -221,6 +229,10 @@ internal static class SquadronWords
     private static string Cap(string s) => WmcText.Cut(s, SlotChars);
 }
 
+/// <summary>
+/// Texts for one weapon in the loadout picker: kind and rounds, or why the station launches empty, such as WRONG PYLON,
+/// RESTRICTED or a nuclear rank.
+/// </summary>
 internal static class StoreWords
 {
     public static string Detail(StoreVerdict v, StoreKind kind, int ammo, int rank)
@@ -292,6 +304,10 @@ internal static class StoreWords
 
 internal enum DraftState : byte { New, Saved, Edited, NotSaved }
 
+/// <summary>
+/// Texts of the STUDIO page for saved pilots: NEW, SAVED or EDITED, service record, best rank, discharge reasons, and
+/// import and export messages.
+/// </summary>
 internal static class StudioWords
 {
     public const string NotSaved = "NOT SAVED";

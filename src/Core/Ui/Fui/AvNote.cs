@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a wrapped paragraph of plain text on a panel page, such as a hint or an empty-list message, that grows with its
+/// text and can take no space when empty.
+/// </summary>
 public sealed class AvNote : AvPart
 {
     private readonly TMP_Text text;
@@ -22,7 +26,7 @@ public sealed class AvNote : AvPart
         Restyle();
     }
 
-    public AvNote(RectTransform parent, string initial) : this(parent) => text.text = initial ?? "";
+    public AvNote(RectTransform parent, string initial) : this(parent) => AvText.Set(text, initial);
 
     public string Text
     {
@@ -36,8 +40,7 @@ public sealed class AvNote : AvPart
 
     public void Set(string body, AvState tint)
     {
-        string next = body ?? "";
-        if (text.text != next) { text.text = next; Changed(); }
+        if (AvText.Set(text, body)) Changed();
         if (tint != state) { state = tint; Restyle(); }
     }
 

@@ -5,6 +5,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Null-safe access to common game state: whether this machine is the host, the local player's live aircraft and faction,
+    /// removing a unit, night vision and cockpit screen buttons.
+    /// </summary>
     internal static class GameAccess
     {
         public static float GetMapBuildingHitPoints(MapBuilding building) => building != null ? building.hitPoints : 100f;

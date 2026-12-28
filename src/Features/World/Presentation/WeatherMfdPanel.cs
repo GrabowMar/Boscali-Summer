@@ -7,6 +7,10 @@ using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Presentation;
 
+/// <summary>
+/// Registers the Weather page on the MFD and, while it is open, gathers live weather, forecast, sun and moon data for its
+/// view; its button opens the weather console.
+/// </summary>
 internal sealed class WeatherMfdPanel : MfdPage
 {
     private readonly WeatherSettings settings;
@@ -17,7 +21,7 @@ internal sealed class WeatherMfdPanel : MfdPage
     private readonly EnvData noMission = new EnvData
     {
         HasMission = false,
-        Footer = "NO MISSION",
+        Footer = MfdStrings.Weather.NoMission,
         FooterState = AvState.Inert,
     };
     private EnvForecastRow[] forecastRows;
@@ -157,7 +161,7 @@ internal sealed class WeatherMfdPanel : MfdPage
         {
             sunEventMinutes = eventMinutes;
             sunEventName = solar.NextEventName;
-            data.SunEvent = solar.NextEventName + " in " + AvNum.Fixed(solar.TimeToNextEventMinutes, 0) + " min.";
+            data.SunEvent = MfdStrings.Weather.SunEventIn(solar.NextEventName, AvNum.Fixed(solar.TimeToNextEventMinutes, 0));
         }
         data.MoonPhase = lunar.PhaseName;
         data.MoonLit = lunar.IlluminationFraction;

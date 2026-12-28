@@ -4,11 +4,16 @@ using NuclearOption.SavedMission;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// The part of the hangar screen's controller that fits weapons to stations, sets fuel, livery and tuning parts, and
+/// applies a saved setup, or rolls it back when the game refuses it.
+/// </summary>
 internal sealed partial class HangarConsole
 {
     private MegaplanePresets.MegaplanePresetStrip groza;
@@ -75,7 +80,7 @@ internal sealed partial class HangarConsole
     internal void Match(WeaponSelector station, WeaponSelector other)
     {
         int option = FindStore(station, StoreKey(other.GetValue()));
-        if (option < 0) { Message("The other side cannot carry this store", true); return; }
+        if (option < 0) { Message(MfdStrings.Hangar.OppositeSideIncompatible, true); return; }
         if (option != station.dropdown.value) Fit(station, option);
         else other.UpdateSymmetry();
     }
@@ -88,6 +93,68 @@ internal sealed partial class HangarConsole
                 if (station != null && station.GetValue() != null) return true;
             return false;
         }
+    }
+
+    internal void StepStation(int delta) => screen?.Stations.StepStation(delta);
+
+    internal bool TryGetStationPosition(WeaponSelector target, out int index, out int total)
+    {
+        index = 0;
+        total = 0;
+        if (target == null) return false;
+        foreach (WeaponSelector station in Stations())
+        {
+            total++;
+            if (station == target) index = total;
+        }
+        return index > 0 && total > 0;
+    }
+
+    internal int CountMatchingStations(WeaponSelector source, WeaponMount mount)
+    {
+        if (source == null || mount == null) return 0;
+        string key = StoreKey(mount);
+        int count = 0;
+        foreach (WeaponSelector other in Stations())
+        {
+            if (other == source || !other.dropdown.interactable || other.GetValue() == mount) continue;
+            if (FindStore(other, key) >= 0) count++;
+        }
+        return count;
+    }
+
+    internal void FitMatching(WeaponSelector source)
+    {
+        if (source == null) return;
+        WeaponMount mount = source.GetValue();
+        if (mount == null) return;
+        string key = StoreKey(mount);
+        HangarPreset next = Capture();
+        int changed = 0;
+        for (int i = 0; i < selector.weaponSelectors.Count && i < next.Stations.Length; i++)
+        {
+            WeaponSelector other = selector.weaponSelectors[i];
+            if (other == source || !Usable(other) || !other.dropdown.interactable || other.GetValue() == mount) continue;
+            if (FindStore(other, key) < 0) continue;
+            next.Stations[i] = key;
+            changed++;
+        }
+        if (changed == 0) return;
+        HangarPreset before = current;
+        if (!Apply(next)) return;
+        if (!current.Matches(before))
+        {
+            Push(undo, before);
+            redo.Clear();
+        }
+        Message(MfdStrings.Hangar.FittedAcrossStations(ShortName(mount), changed));
+    }
+
+    internal void ClearStation(WeaponSelector station)
+    {
+        if (station == null || !station.dropdown.interactable || station.GetValue() == null) return;
+        int empty = FindStore(station, "");
+        if (empty >= 0) Fit(station, empty);
     }
 
     internal void StripAll()
@@ -108,7 +175,7 @@ internal sealed partial class HangarConsole
     {
         if (mount == null || mount.info == null || mount.ammo <= 0) return "";
         int all = mount.ammo * station.hardpointSet.hardpoints.Count;
-        return mount.info.gun ? all.ToString() : all > 1 ? "x" + all : "";
+        return mount.info.gun ? all.ToString() : all > 1 ? MfdStrings.Hangar.CountMultiplier(all) : "";
     }
 
     // The game weighs only what is loaded into it. The mass its store names is the most it can take.
@@ -129,7 +196,7 @@ internal sealed partial class HangarConsole
             info.bomb || info.glideBomb, rated.antiAir, rated.antiSurface);
     }
 
-    private static bool IsDecoy(WeaponInfo info) => info.weaponPrefab != null && info.weaponPrefab.TryGetComponent(out Missile missile) &&
+    internal static bool IsDecoy(WeaponInfo info) => info.weaponPrefab != null && info.weaponPrefab.TryGetComponent(out Missile missile) &&
         missile.definition != null && VanguardKeys.RoleOf(missile.definition.jsonKey) is VanguardRole.Decoy or VanguardRole.Screen;
 
     internal HangarStores StoresOf(HangarPreset setup)
@@ -197,30 +264,30 @@ internal sealed partial class HangarConsole
     {
         target = new Loadout();
         paint = FindPaint(setup.Livery);
-        if (paint < 0 && setup.Livery.Length != 0) return "Saved livery unavailable here";
+        if (paint < 0 && setup.Livery.Length != 0) return MfdStrings.Hangar.ProblemLiveryUnavailable;
         if (setup.Fuel < menu.fuelLevel.minValue || setup.Fuel > menu.fuelLevel.maxValue)
-            return "Saved fuel level outside this aircraft's limits";
+            return MfdStrings.Hangar.ProblemFuelOutOfLimits;
         if (groza != null && (setup.Variant.Length != 2 || setup.Variant[0] < '0' || setup.Variant[0] > '2' ||
-            setup.Variant[1] < '0' || setup.Variant[1] > '2')) return "Saved aircraft role unavailable";
+            setup.Variant[1] < '0' || setup.Variant[1] > '2')) return MfdStrings.Hangar.ProblemRoleUnavailable;
         if (allowed)
         {
-            if (TuningRules.Sanitize(setup.Parts).Count != setup.Parts.Length) return "Saved tuning no longer available";
+            if (TuningRules.Sanitize(setup.Parts).Count != setup.Parts.Length) return MfdStrings.Hangar.ProblemTuningUnavailable;
             foreach (string id in setup.Parts)
-                if (!readout.Affects(TuningCatalog.Find(id))) return "Saved part incompatible with this aircraft";
+                if (!readout.Affects(TuningCatalog.Find(id))) return MfdStrings.Hangar.ProblemPartIncompatible;
         }
 
         List<WeaponSelector> controls = selector.weaponSelectors;
-        if (controls.Count != setup.Stations.Length) return "Aircraft station layout changed";
+        if (controls.Count != setup.Stations.Length) return MfdStrings.Hangar.ProblemLayoutChanged;
         for (int i = 0; i < controls.Count; i++)
         {
             int match = FindStore(controls[i], setup.Stations[i]);
-            if (match == -2) return "Ambiguous selection at station " + (i + 1);
-            if (match < 0) return "Station " + (i + 1) + " selection unavailable here";
+            if (match == -2) return MfdStrings.Hangar.ProblemAmbiguousStation(i + 1);
+            if (match < 0) return MfdStrings.Hangar.ProblemStationUnavailable(i + 1);
             target.mounts.Add(Loadout.Mount.FromWeaponMountSafe(controls[i].dropdownOptions[match].Item2));
         }
         for (int i = 0; i < controls.Count; i++)
             if (target.mounts[i].WeaponMount != null && controls[i].hardpointSet.BlockedByOtherHardpoint(target))
-                return "Station " + (i + 1) + " conflicts with another selection";
+                return MfdStrings.Hangar.ProblemStationConflict(i + 1);
         return null;
     }
 
@@ -250,7 +317,7 @@ internal sealed partial class HangarConsole
             WriteSelection(before, previous, previousPaint);
             selector.SaveDefaults();
             current = Capture();
-            Message("Setup unavailable here", true);
+            Message(MfdStrings.Hangar.SetupUnavailableHere, true);
             return false;
         }
         finally { updating = false; }
@@ -292,7 +359,7 @@ internal sealed partial class HangarConsole
             Push(undo, before);
             redo.Clear();
         }
-        Message(allowed ? "Setup applied" : "Setup applied  /  Tuning locked by session", !allowed);
+        Message(allowed ? MfdStrings.Hangar.SetupApplied : MfdStrings.Hangar.SetupAppliedTuningLocked, !allowed);
     }
 
     private void Paint(int index)
@@ -328,7 +395,8 @@ internal sealed partial class HangarConsole
     internal void DragFuel(float level01)
     {
         Slider level = menu.fuelLevel;
-        float next = Mathf.Clamp(Mathf.Round(Mathf.Lerp(level.minValue, level.maxValue, level01) * 20f) / 20f, level.minValue, level.maxValue);
+        float t = Mathf.Round(Mathf.Clamp01(level01) * 1000f) / 1000f;
+        float next = Mathf.Clamp(Mathf.Round(Mathf.Lerp(level.minValue, level.maxValue, t) * 20f) / 20f, level.minValue, level.maxValue);
         if (Mathf.Approximately(next, level.value)) return;
         Fuel(next);
         selector.SaveDefaults();

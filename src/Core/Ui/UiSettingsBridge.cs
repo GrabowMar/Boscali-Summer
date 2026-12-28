@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Applies the panel theme, opacity, motion, hover help and sound settings to the live UI as soon as they change, and
+/// supplies mission clock, local time and network role to the footer.
+/// </summary>
 internal sealed class UiSettingsBridge : ISceneService, IDisposable
 {
     private UiSettings settings;
@@ -29,6 +33,7 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
         AvUiSound.Recorded = SfxClips.Get;
         AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
         AvAmbient.Status = ReadStatus;
+        AvStyleHost.ThemeChangeRequested = OnThemeRequested;
         Apply();
     }
 
@@ -43,6 +48,11 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
     }
 
     private void OnChanged(object sender, EventArgs e) => Apply();
+
+    private void OnThemeRequested(AvThemeId id)
+    {
+        if (settings != null) settings.AvionicsTheme.Value = id;
+    }
 
     private void Apply()
     {
@@ -90,7 +100,7 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
                 }
                 return cachedLocalText;
             default:
-                return GameAccess.IsServer() ? "NET HOST" : "NET CLIENT";
+                return GameAccess.IsServer() ? "Net host" : "Net client";
         }
     }
 
@@ -98,6 +108,7 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
     {
         ScopeBus.Clear();
         if (AvAmbient.Status == (Func<int, string>)ReadStatus) AvAmbient.Status = null;
+        if (AvStyleHost.ThemeChangeRequested == (Action<AvThemeId>)OnThemeRequested) AvStyleHost.ThemeChangeRequested = null;
         if (settings == null) return;
         settings.AvionicsTheme.SettingChanged -= OnChanged;
         settings.AvionicsReducedMotion.SettingChanged -= OnChanged;

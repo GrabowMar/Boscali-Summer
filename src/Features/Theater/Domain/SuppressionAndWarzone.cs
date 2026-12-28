@@ -10,6 +10,10 @@ internal enum UrbanWarzoneLevel
     High = 3
 }
 
+/// <summary>
+/// Pure maths for pinning rooftop nests with bombs and gunfire: suppression by blast size and distance, its decay, and how
+/// much it speeds breaches and lowers the siege floor.
+/// </summary>
 internal static class SuppressionMath
 {
     public const float PinThreshold = 0.7f;

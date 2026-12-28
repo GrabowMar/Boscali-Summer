@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
+/// <summary>
+/// Full-screen overlay of a scripted scenario: title cards, typed-out radio dialogue with callsign, hints, countdown clock,
+/// two-way reply choice, videos and the fade.
+/// </summary>
 internal sealed class ScenarioStageView : MonoBehaviour
 {
     private const int SortingOrder = 30004;
@@ -204,7 +208,7 @@ internal sealed class ScenarioStageView : MonoBehaviour
             AspectRatioFitter fitter = holder.AddComponent<AspectRatioFitter>();
             fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fitter.aspectRatio = 16f / 9f;
-            videoSkip = AvText.Make(root, "VideoSkip", AvTextRole.Label, "SPACE  SKIP", TextAlignmentOptions.Right, false);
+            videoSkip = AvText.Make(root, "VideoSkip", AvTextRole.Label, MfdStrings.Overlays.VideoSkip, TextAlignmentOptions.Right, false);
             AvText.Size(videoSkip, 14f);
             videoSkip.raycastTarget = false;
             videoSkip.color = Color.white.WithAlpha(0.45f);

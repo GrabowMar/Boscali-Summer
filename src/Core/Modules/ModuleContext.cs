@@ -11,6 +11,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Modules;
 
+/// <summary>
+/// What a module gets at install to register ticks, net messages, ports, settings, keys and pages; records an undo for each
+/// and unwinds them in reverse at unload.
+/// </summary>
 internal sealed class ModuleContext
 {
     private readonly GameObject runtimeRoot;

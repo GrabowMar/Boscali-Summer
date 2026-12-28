@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Loads the asset bundles with the cockpit pages' fonts, icon font, shaders and pictures once at start-up, and repairs
+/// font materials the game's Unity version loses.
+/// </summary>
 public static class AvBundle
 {
     public const string ResourceName = "NOAvionics.avionics-ui.bundle";

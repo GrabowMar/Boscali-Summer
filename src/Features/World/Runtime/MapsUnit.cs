@@ -6,6 +6,10 @@ using BoscaliSummer.Features.World.Patches;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Switches the mod's own maps on: lists their patches, the Terrain drawing setting, their missions, and the map list and
+/// hash used to compare host and client.
+/// </summary>
 internal sealed class MapsUnit : ExtensionUnit
 {
     private const int MapLayoutVersion = 2;
@@ -45,6 +49,8 @@ internal sealed class MapsUnit : ExtensionUnit
         typeof(HighPadHoverPatch),
         typeof(RoadUnderPositionPatch),
         typeof(RoadNetworkBuildPatch),
+        typeof(SpaceLightPatch),
+        typeof(SpaceSeaPatch),
     };
 
     protected override void ConfigureSettings(SettingsRegistry settings)

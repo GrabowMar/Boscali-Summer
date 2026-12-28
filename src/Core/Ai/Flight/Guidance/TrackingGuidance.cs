@@ -14,6 +14,10 @@ internal static class FormationClosure
     }
 }
 
+/// <summary>
+/// Pure guidance for jets chasing a moving point such as a formation slot: catch-up speed, safe closure, sideways and climb
+/// correction, capped by the G and lift available.
+/// </summary>
 internal static class TrackingGuidance
 {
     public static float CatchUpMargin = 5f;

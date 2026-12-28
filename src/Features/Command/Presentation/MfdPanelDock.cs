@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Moves stock and mod map pages into one column beside the big map and scales them to fit; they stay parked there when the
+/// map closes and return to the stock bezel if the console is not used.
+/// </summary>
 internal static class MfdPanelDock
 {
     public const string DockName = "NOAvionics.PanelDock";
@@ -53,6 +57,18 @@ internal static class MfdPanelDock
 
     private static RectTransform dock;
     private static AvFrame glass;
+    internal static RectTransform Root => dock;
+
+    internal static AvConsole ActiveConsole()
+    {
+        for (int i = consoleSizes.Count - 1; i >= 0; i--)
+        {
+            ConsoleSize cs = consoleSizes[i];
+            if (cs.Screen != null && cs.Screen.isActive && cs.Console != null && cs.Console.Root != null && cs.Console.Root.gameObject.activeInHierarchy)
+                return cs.Console;
+        }
+        return null;
+    }
     private static readonly List<Docked> docked = new List<Docked>();
     private static readonly List<RectTransform> slots = new List<RectTransform>();
     private sealed class ConsoleSize

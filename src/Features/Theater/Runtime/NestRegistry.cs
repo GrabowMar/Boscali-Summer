@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Lists the rooftop strongpoints known on this machine with the building under each, and counts per zone and side how many
+/// nests still stand or are being breached.
+/// </summary>
 internal static class NestRegistry
 {
     private sealed class Entry

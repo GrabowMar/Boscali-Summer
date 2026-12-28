@@ -9,6 +9,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// A music player for one clip at a time: loads a file in the background, evens out its loudness, crossfades from the
+/// previous clip, pauses and stops; it does not pick the tracks.
+/// </summary>
 internal sealed class RadioProgram : IDisposable
 {
     public enum Transport

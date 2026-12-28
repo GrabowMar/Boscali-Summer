@@ -75,9 +75,9 @@ internal static class SatelliteConsole
             if (mode == SatelliteMode.Ops) SatelliteOverlay.SetOpsMask(15);
             Sync();
         });
-        tabs.SetTip(0, "View the terrain, units and control boundaries.");
-        tabs.SetTip(1, "Inspect resource plants, industry, supply links and transport routes.");
-        tabs.SetTip(2, "View all active operations on the map.");
+        tabs.SetTip(0, MfdStrings.Chrome.SatTipTactical);
+        tabs.SetTip(1, MfdStrings.Chrome.SatTipLogistics);
+        tabs.SetTip(2, MfdStrings.Chrome.SatTipOps);
         readout = new SatelliteMapReadout(body);
 
         navigationWell = AvFrame.Add(body, "View tools", default);
@@ -121,7 +121,7 @@ internal static class SatelliteConsole
         bool stacked = width < Stacked;
         float navW = Mathf.Min(width >= ShortReadout ? 212f : 182f, usable * .48f);
         float maxTabW = stacked ? usable : Mathf.Max(160f, usable - navW - Gap * 2f);
-        float tabW = Mathf.Min(width >= ShortReadout ? 316f : 280f, maxTabW);
+        float tabW = Mathf.Min(width >= ShortReadout ? 348f : 300f, maxTabW);
         tabs.Place(new AvSlot(Inset, top, tabW, Row));
         if (tabs.Selected != (int)mode) tabs.Select((int)mode, false);
 

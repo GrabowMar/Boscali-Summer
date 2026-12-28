@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Stacks widgets down a panel page in lines and columns, shares spare height among growing ones, and redoes the layout
+/// when a widget changes size, is hidden or the theme changes.
+/// </summary>
 public sealed class AvFlow
 {
     private static readonly ProfilerMarker RelayoutMarker = new ProfilerMarker("NOA.UI.Relayout");
@@ -270,7 +274,7 @@ public sealed class AvCellGrid
     internal AvCellGrid(AvFlow flow, int columns) { this.flow = flow; this.columns = columns; }
 
     public AvCell Toggle(string title, string sub, Func<bool> get, Action<bool> set,
-        AvIcon icon = AvIcon.None, string onWord = "ON", string offWord = "OFF")
+        AvIcon icon = AvIcon.None, string onWord = null, string offWord = null)
     {
         var cell = AvCell.Toggle(flow.Content, title, sub, get, set, onWord, offWord, icon);
         flow.AppendToGrid(cell, columns);

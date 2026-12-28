@@ -12,6 +12,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Assembles a custom map into a playable template: terrain, airbases, towns, water, roads, sea lanes and scenery,
+/// borrowing materials and airbases from one of the game's own maps.
+/// </summary>
 internal static class MapBuilder
 {
     private const int MapPrefix = 77;
@@ -55,9 +59,13 @@ internal static class MapBuilder
             if (entry.Manifest.terrain != null) GpuTerrain(root.transform, entry);
             int chunks = MarkTerrain(root.transform.Find("Terrain"), entry.Manifest.terrain != null);
             MapGround.Dress(root.transform.Find("Terrain"), entry, vanilla);
-            List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, vanilla);
+            List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, vanilla, settings.RoadNetwork.RoadNetwork);
             NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla, manifest.townKit);
-            if (towns != null) identities.Add(towns);
+            if (towns != null)
+            {
+                identities.Add(towns);
+                MapFieldCopy.Settle(towns.transform);
+            }
             int strips = 0, liveIdentities = 0;
             for (int i = 0; i < identities.Count; i++)
             {
@@ -83,6 +91,7 @@ internal static class MapBuilder
             MapVault.Attach(root.transform, manifest.id);
             MapBuilt.Attach(root.transform, manifest.id);
             MapAir.Attach(root, manifest.mission);
+            SpaceSky.Attach(root, manifest.space);
             MapCaves.Attach(root.transform, manifest.id);
             ClauseNineLight.Attach(root.transform, manifest.id);
             MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
@@ -301,7 +310,7 @@ internal static class MapBuilder
         return terrain.childCount;
     }
 
-    private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettings[] vanilla)
+    private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettings[] vanilla, RoadNetwork network)
     {
         MapManifest manifest = entry.Manifest;
         var identities = new List<NetworkIdentity>();
@@ -330,6 +339,7 @@ internal static class MapBuilder
             Plugin.Logger?.LogWarning("[Maps] No vanilla airbase to copy: " + manifest.displayName + " has no land bases, carriers still work.");
             return identities;
         }
+        fieldBuildings.AddRange(MapFieldCopy.Buildings);
 
         for (int n = 0; n < manifest.strips.Length; n++)
         {
@@ -342,9 +352,11 @@ internal static class MapBuilder
                 pad.SetPositionAndRotation(new Vector3(strip.x, strip.y, strip.z), Quaternion.Euler(0f, strip.heading, 0f));
             }
             if (pad == null) continue;
-            Airbase donor = donors.Find(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
+            Airbase copied = MapFieldCopy.Airbases.Find(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
+            Airbase donor = copied != null ? copied : donors.Find(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
             if (donor == null)
             {
+                if (!strip.HasAirfieldPlan && !string.IsNullOrEmpty(strip.donor)) Plugin.Logger?.LogWarning("[Maps] " + strip.name + " wants the game's " + strip.donor + ", which none of its maps has: the nearest in length instead.");
                 float bestDiff = float.PositiveInfinity;
                 for (int d = 0; d < donors.Count; d++)
                 {
@@ -362,7 +374,7 @@ internal static class MapBuilder
             Vector3 forward = pad.forward;
             forward.y = 0f;
             Quaternion turn = Quaternion.Euler(0f, Vector3.SignedAngle(along, forward, Vector3.up), 0f);
-            var target = new Vector3(strip.x, strip.y, strip.z);
+            var target = new Vector3(strip.x, strip.y + (copied != null ? MapFieldCopy.Lift : 0f), strip.z);
             Vector3 Place(Vector3 p) => target + turn * (p - pivot);
 
             var copy = Object.Instantiate(donor.gameObject, airfields);
@@ -403,6 +415,7 @@ internal static class MapBuilder
                 saved.Tower = airbase.MapTower != null ? airbase.MapTower.MapUniqueName : "";
             }
             identities.Add(copy.GetComponent<NetworkIdentity>());
+            if (copied != null) MapFieldCopy.Lay(copied, airfields, Place, turn, entry.Field, network, strip.y);
             Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} Strip {n + 1}: the game's {donor.name} as is " +
                 $"({RunwaySpan(donor.runways[0]):F0} m runway, {hangars} hangars).");
         }

@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Marks the drones you can link to on the big map, rings the linked one, and finds the drone under a click so the
+/// right-click card can offer its DRONES panel.
+/// </summary>
 internal static class DroneMapTracks
 {
     private static readonly List<(Unit Track, Vector2 Screen, float Offset)> contacts = new List<(Unit, Vector2, float)>();

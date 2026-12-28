@@ -34,6 +34,10 @@ internal static class ControlWriter
     };
 }
 
+/// <summary>
+/// Reads single values from the game's aircraft parts: wind, nosewheel steering, fly-by-wire limits, hover throttle, and
+/// the pilot's remaining G tolerance.
+/// </summary>
 internal static class FlightAccess
 {
     public static Vector3 WindOf(Aircraft a) => a.windVelocity;

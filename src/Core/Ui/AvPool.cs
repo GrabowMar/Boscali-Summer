@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Reuses labels, icons and other screen elements from frame to frame: rent what this frame needs and the leftovers are
+/// hidden instead of destroyed.
+/// </summary>
 public sealed class AvPool<T> where T : class
 {
     private readonly Func<T> create;

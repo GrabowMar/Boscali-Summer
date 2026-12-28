@@ -7,6 +7,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds the BAIT CHUTE, the parachute radar decoy dropped by the ADM-160X Bait, by cloning that decoy missile without
+/// motor or warhead and registering it for network spawning.
+/// </summary>
 internal static class BaitChuteStore
 {
     private static MissileDefinition definition;

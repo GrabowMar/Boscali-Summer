@@ -333,6 +333,10 @@ internal sealed class OceanFoamField
         double.IsNaN(value) || double.IsInfinity(value) ? 0.0 : value;
 }
 
+/// <summary>
+/// Pure maths for whitecaps by wind speed: when a wave breaks, how much foam it makes, how fast foam drifts and fades, and
+/// shifting a foam grid.
+/// </summary>
 internal static class OceanFoamMath
 {
     private static readonly float[] DecayWind = { 5f, 8.5f, 14f, 18f, 24f };

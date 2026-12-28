@@ -64,10 +64,12 @@ internal sealed class CoreSettings
     }
 }
 
+/// <summary>Owns the mod's config file and core settings, and lists the entries the host shares with joining players and those only compared at join.</summary>
 internal sealed class SettingsRegistry
 {
     private static readonly ConfigDefinition[] RetiredConfigKeys =
     {
+        new ConfigDefinition("Weather", "TerrainRainEnabled"), // off by default; WetGroundEnabled starts on for everyone
         new ConfigDefinition("Avionics", "FxTier"),
         new ConfigDefinition("Avionics", "FrostedGlass"),
         new ConfigDefinition("Avionics", "PanelOrders"),
@@ -78,6 +80,21 @@ internal sealed class SettingsRegistry
         new ConfigDefinition("Command", "DisplayGlass"),
         new ConfigDefinition("Command", "DisplayScanlines"),
         new ConfigDefinition("Command", "DisplayVignette"),
+        new ConfigDefinition("Compatibility", "NoAtmoFxLink"),
+        new ConfigDefinition("Compatibility", "NoAtmoFxSky"),
+        new ConfigDefinition("Compatibility", "WeatherLink"),
+        new ConfigDefinition("Compatibility", "Rain"),
+        new ConfigDefinition("Compatibility", "KellyLink"),
+        new ConfigDefinition("Compatibility", "Overlaps"),
+        new ConfigDefinition("Compatibility", "MoveKeys"),
+        new ConfigDefinition("Compatibility", "Expansion2082Link"),
+        new ConfigDefinition("Compatibility", "ShipHaze"),
+        new ConfigDefinition("Compatibility", "ShipAaRules"),
+        new ConfigDefinition("Command", "FrontlineTrace"),
+        new ConfigDefinition("Command", "GridCellSizeMetres"),
+        new ConfigDefinition("Command", "GridRefreshInterval"),
+        new ConfigDefinition("Spooktober", "ChristmasBestRound"),
+        new ConfigDefinition("Spooktober", "ChristmasWon"),
     };
 
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();

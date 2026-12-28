@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Guidance;
 
+/// <summary>
+/// Pure guidance for helicopters: from a moving target point to the wanted velocity, acceleration and nose heading, braking
+/// in time to stop over the point and hover.
+/// </summary>
 internal static class RotaryGuidance
 {
     public static float YawAlignSpeed = 15f, BrakeFraction = 0.6f, MovingReferenceSpeed = 1f;

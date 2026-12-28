@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Picks the colour of a line in the map's event log from words in its English text: destroyed is danger, captured is good,
+/// damaged or launched is caution.
+/// </summary>
 internal static class LogLine
 {
 

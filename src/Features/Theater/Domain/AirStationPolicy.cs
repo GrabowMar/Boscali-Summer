@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Pure maths for where AI aircraft go: which nearby objective each jet picks, a spread-out station over an attack, and the
+/// ingress waypoint away from the home base.
+/// </summary>
 internal static class AirStationPolicy
 {
     internal const int MaximumObjectives = 12;

@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Avionics;
 
@@ -25,6 +26,32 @@ internal static class AvionicsBootstrap
 
         AvStyleHost.TextAssetProvider = name => AssetStore.Text(name);
         AvStyleHost.TabCaptionResolver = MfdStrings.TabCaption;
+        AvStyleHost.SectionToggleTipResolver = MfdStrings.Avionics.SectionToggleTip;
+        AvStyleHost.OnWordResolver = () => MfdStrings.Console.On;
+        AvStyleHost.OffWordResolver = () => MfdStrings.Console.Off;
+        AvStyleHost.NavPromptResolver = key => key switch
+        {
+            "move" => MfdStrings.Chrome.NavPromptMove,
+            "select" => MfdStrings.Chrome.NavPromptSelect,
+            "back" => MfdStrings.Chrome.NavPromptBack,
+            "page" => MfdStrings.Chrome.NavPromptPage,
+            "tab" => MfdStrings.Chrome.NavPromptTab,
+            "adjust" => MfdStrings.Chrome.NavPromptAdjust,
+            "scroll" => MfdStrings.Chrome.NavPromptScroll,
+            "fly" => MfdStrings.Chrome.NavPromptFly,
+            "station" => MfdStrings.Chrome.NavPromptStation,
+            "fold" => MfdStrings.Chrome.NavPromptFold,
+            _ => key,
+        };
+        AvStyleHost.DeviceLabelResolver = dev => dev switch
+        {
+            AvInputDevice.Gamepad => MfdStrings.Chrome.DeviceGamepad,
+            AvInputDevice.Hotas => MfdStrings.Chrome.DeviceHotas,
+            _ => MfdStrings.Chrome.DeviceKbm,
+        };
+        AvFocusNav.InputSampler = AvionicsInputDriver.Sample;
+        MapPicker.DefaultPromptResolver = () => MfdStrings.Console.ArmedClickMap;
+        AirfieldLook.WhyResolver = MfdStrings.Avionics.AirfieldUseWhy;
         AvBundle.BundleProvider = AssetStore.Bundle;
         AvBundle.BytesProvider = AssetStore.Bytes;
         AvTextures.BytesProvider = AssetStore.Bytes;

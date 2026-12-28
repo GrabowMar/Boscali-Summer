@@ -131,6 +131,10 @@ internal sealed class DroneHomeHold
     }
 }
 
+/// <summary>
+/// Steers a player-flown drone (a game missile) from stick input, levels it when the stick is free, and keeps the player's
+/// own aircraft on course while they control another unit.
+/// </summary>
 internal static class DroneFlightController
 {
     public static readonly Vector3 DefaultBodyRates = new Vector3(0.8f, 0.7f, -1.7f);

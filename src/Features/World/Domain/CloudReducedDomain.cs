@@ -240,9 +240,6 @@ internal static class CloudRenderPlan
     }
 }
 
-// Adaptive vertical ceiling for the 3D cloud caches. Three quantized ceilings (6 km / 10 km / 16 km) paired with the
-// v^1.35 mapping (balanced low-deck sharpness and mid/anvil vertical resolution) keep 500-1200 m storm bases crisp
-// across all three ceilings with zero extra VRAM or flight thrashing. Must stay matched with FlightCloud.shader CacheUvw/CacheTexel.
 // Where the map of free space around the clouds keeps each cache volume (ClearRun in FlightCloud.shader has the same numbers): 32 x 32 cells a layer,
 // 16 layers a row, a layer standing for two slices of the volume.
 internal static class CloudClearMap
@@ -259,12 +256,15 @@ internal static class CloudClearMap
     }
 }
 
+// Height ranges of the four 3D cloud caches, with the v^1.35 mapping that keeps low bases crisp. Must stay matched with CacheUvw and CacheTexel in
+// FlightCloud.shader.
 internal static class CloudCacheAltitude
 {
     public const float FloorY = -30f;
     public const float Power = 1.35f;
     public const float LowSpan = 6030f;
     public const float MidSpan = 10030f;
+    public const float HighSpan = 14030f;
     public const float FullSpan = 16030f;
     public const float Headroom = 600f;
     public const float ExpandMargin = 300f;
@@ -275,6 +275,7 @@ internal static class CloudCacheAltitude
         float needed = maxY + Headroom - FloorY;
         if (needed <= LowSpan) return LowSpan;
         if (needed <= MidSpan) return MidSpan;
+        if (needed <= HighSpan) return HighSpan;
         return FullSpan;
     }
 
@@ -300,51 +301,5 @@ internal static class CloudCacheAltitude
         float v1 = (float)Math.Min(n, slice + 1) / n;
         sLo = SliceY(v0, yMin, ySpan, power) - 250f;
         sHi = SliceY(v1, yMin, ySpan, power) + 250f;
-    }
-}
-
-// When a nuclear or conventional blast drills a hole in the clouds the CPU sun-shadow cookie has to be rebaked, but the cookie
-// covers 96 km and a barrage of bombs outside that footprint or inside a few seconds should not queue a full 256x256x14 bake
-// for every revision. The march reads the same clearance spheres, so clouds already show the hole while the cookie catches up.
-// The footprint is projected in the light's own right/up axes (the same basis the bake uses), because at a low sun or a rotated
-// heading the orthographic cookie is an oriented strip, not an axis-aligned square on the ground.
-internal static class CloudShadowCadence
-{
-    public const float ClearanceRebuildSeconds = 1.5f;
-
-    public static bool TouchesCookie(float x, float y, float z, float radius, double centreX, double centreZ, float halfSpan,
-        float rightX, float rightY, float rightZ, float upX, float upY, float upZ)
-    {
-        if (!Scalar.IsFinite(x) || !Scalar.IsFinite(y) || !Scalar.IsFinite(z) || !Scalar.IsFinite(radius) ||
-            !Scalar.IsFinite(halfSpan) || halfSpan < 0f) return false;
-        if (!Scalar.IsFinite(rightX) || !Scalar.IsFinite(rightY) || !Scalar.IsFinite(rightZ) ||
-            !Scalar.IsFinite(upX) || !Scalar.IsFinite(upY) || !Scalar.IsFinite(upZ)) return true;
-        if (double.IsNaN(centreX) || double.IsInfinity(centreX) || double.IsNaN(centreZ) || double.IsInfinity(centreZ))
-            return false;
-        double rightLen = Math.Sqrt((double)rightX * rightX + (double)rightY * rightY + (double)rightZ * rightZ);
-        double upLen = Math.Sqrt((double)upX * upX + (double)upY * upY + (double)upZ * upZ);
-        if (rightLen <= 1e-6 || upLen <= 1e-6) return true;
-        double dx = x - centreX, dy = y, dz = z - centreZ;
-        double r = Math.Max(0f, radius);
-        // Bake coordinates are metres along right/up before the light scale; the cookie half-extent in world metres is
-        // halfSpan * |axis| and a sphere's projected reach in axis units scales the same way.
-        double reachR = halfSpan * rightLen * rightLen + r * rightLen;
-        if (Math.Abs(dx * rightX + dy * rightY + dz * rightZ) > reachR) return false;
-        double reachU = halfSpan * upLen * upLen + r * upLen;
-        return Math.Abs(dx * upX + dy * upY + dz * upZ) <= reachU;
-    }
-
-    public static bool AnyTouchesCookie(CloudClearanceSphere[] spheres, double centreX, double centreZ, float halfSpan,
-        float rightX, float rightY, float rightZ, float upX, float upY, float upZ)
-    {
-        if (spheres == null) return false;
-        for (int i = 0; i < spheres.Length; i++)
-        {
-            CloudClearanceSphere s = spheres[i];
-            if (s.Radius <= 0f || s.Strength <= 0f) continue;
-            if (TouchesCookie(s.X, s.Y, s.Z, s.Radius + Math.Max(0f, s.Edge), centreX, centreZ, halfSpan,
-                rightX, rightY, rightZ, upX, upY, upZ)) return true;
-        }
-        return false;
     }
 }

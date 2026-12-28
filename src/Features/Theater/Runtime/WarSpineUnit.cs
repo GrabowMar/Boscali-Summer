@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Theater.Presentation;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Installs the living war: its services, war net messages, save entry, ports, HUD feedback, front map layer, event banner
+/// and encyclopedia; needs the territory and naval unit.
+/// </summary>
 internal sealed class WarSpineUnit : ExtensionUnit
 {
     public override string UnitId => "war-spine";
@@ -70,7 +74,7 @@ internal sealed class WarSpineUnit : ExtensionUnit
             WarHudFeedbackRunner warHud = ctx.AddRunner(new WarHudFeedbackRunner(), TickMask.None, NetRole.Any, resetOrder: 68);
             ctx.Every(WarHudFeedbackRunner.IntervalSeconds, warHud.Tick, NetRole.Any, label: "WarHudFeedback");
             ctx.BindState(null, warHud.ReleaseZoneChip);
-            ctx.AddSceneService<WarFrontMapLayer>(68);
+            ctx.AddSceneService<WarMapLayer>(68);
             ctx.AddRunner(new EventsAlertBanner(), TickMask.Frame, NetRole.Any, "events", resetOrder: 75).Configure(eventsSettings);
             EncyclopediaWindow encyclopedia = ctx.AddRunner(new EncyclopediaWindow(), TickMask.Frame, NetRole.Any, resetOrder: 76);
             encyclopedia.Configure(eventsSettings);

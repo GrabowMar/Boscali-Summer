@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The wing's ground traffic per airbase: refreshes parked aircraft and vehicles as obstacles, and locks the runway against
+/// other aircraft while wingmen line up and take off.
+/// </summary>
 internal static class FieldRegistry
 {
     public static float RefreshSeconds = 1f, ObstacleMaxRadarAlt = 3f;
@@ -249,6 +253,10 @@ internal static class NativeLandingBridge
     }
 }
 
+/// <summary>
+/// Teleports a stuck or parked wingman with all its separate parts to a given ground position, seats it on the real surface
+/// and zeroes velocities so it takes no impact damage.
+/// </summary>
 internal static class SafeRelocate
 {
     public static float SurfaceProbeHeight = 20f;

@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Shows the troops of an air assault: HALO jumpers leaving the ramp and gliding in under canopy, and troopers on fast
+/// ropes or being winched up; looks only, it lands nobody.
+/// </summary>
 internal static class AirAssaultVisuals
 {
     internal readonly struct HaloStickSnapshot

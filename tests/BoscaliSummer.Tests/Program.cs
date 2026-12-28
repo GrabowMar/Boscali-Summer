@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BoscaliSummer.Tests.Suites;
 
 namespace BoscaliSummer.Tests;
 
 internal static class Program
 {
+    // Runs first and in this order. A new suite needs no line here: AllSuites finds every *Tests class with a static Run().
     internal static readonly (string Name, Action Run)[] Suites =
     {
         (nameof(ModuleGraphTests), ModuleGraphTests.Run),
@@ -37,14 +39,18 @@ internal static class Program
         (nameof(Sv78DomainTests), Sv78DomainTests.Run),
         (nameof(SkywellDomainTests), SkywellDomainTests.Run),
         (nameof(Rh68DomainTests), Rh68DomainTests.Run),
+        (nameof(Km24DomainTests), Km24DomainTests.Run),
         (nameof(TuningDomainTests), TuningDomainTests.Run),
         (nameof(HangarRosterTests), HangarRosterTests.Run),
         (nameof(AnomalyDomainTests), AnomalyDomainTests.Run),
         (nameof(Sa74DomainTests), Sa74DomainTests.Run),
         (nameof(Kr37DomainTests), Kr37DomainTests.Run),
         (nameof(Hx42Tests), Hx42Tests.Run),
+        (nameof(Qv7DomainTests), Qv7DomainTests.Run),
         (nameof(Cb43DomainTests), Cb43DomainTests.Run),
         (nameof(Vx77DomainTests), Vx77DomainTests.Run),
+        (nameof(NightjarDomainTests), NightjarDomainTests.Run),
+        (nameof(Tr59DomainTests), Tr59DomainTests.Run),
         (nameof(ClauseNineTests), ClauseNineTests.Run),
         (nameof(FathomTests), FathomTests.Run),
         (nameof(PalagliderTests), PalagliderTests.Run),
@@ -52,7 +58,11 @@ internal static class Program
         (nameof(ClauseNineAboardTests), ClauseNineAboardTests.Run),
         (nameof(ClauseNineInsideTests), ClauseNineInsideTests.Run),
         (nameof(Ch56Tests), Ch56Tests.Run),
+        (nameof(Uh14DomainTests), Uh14DomainTests.Run),
         (nameof(Fs76Tests), Fs76Tests.Run),
+        (nameof(Fs9Tests), Fs9Tests.Run),
+        (nameof(Uc48Tests), Uc48Tests.Run),
+        (nameof(Jf45DomainTests), Jf45DomainTests.Run),
         (nameof(MegaplaneDamageTests), MegaplaneDamageTests.Run),
         (nameof(AirDeckMotionTests), AirDeckMotionTests.Run),
         (nameof(AircraftThrustTests), AircraftThrustTests.Run),
@@ -70,6 +80,7 @@ internal static class Program
         (nameof(ContrailTests), ContrailTests.Run),
         (nameof(VapourTests), VapourTests.Run),
         (nameof(SpeedbrakeTests), SpeedbrakeTests.Run),
+        (nameof(HeatMusicTests), HeatMusicTests.Run),
         (nameof(ExternalHudBridgeTests), ExternalHudBridgeTests.Run),
         (nameof(HudBootTests), HudBootTests.Run),
         (nameof(HudNoticeTests), HudNoticeTests.Run),
@@ -79,6 +90,7 @@ internal static class Program
         (nameof(GroundDomainTests), GroundDomainTests.Run),
         (nameof(DroneRailTests), DroneRailTests.Run),
         (nameof(SunOcclusionTests), SunOcclusionTests.Run),
+        (nameof(SkySystemTests), SkySystemTests.Run),
         (nameof(MapClickRulesTests), MapClickRulesTests.Run),
         (nameof(RadialMenuDeclutterTests), RadialMenuDeclutterTests.Run),
         (nameof(CameraViewMathTests), CameraViewMathTests.Run),
@@ -86,19 +98,43 @@ internal static class Program
         (nameof(EngineJobFixTests), EngineJobFixTests.Run),
         (nameof(StrOrdersTests), StrOrdersTests.Run),
         (nameof(StrMapTests), StrMapTests.Run),
+        (nameof(ThreatMapTests), ThreatMapTests.Run),
         (nameof(BattleSaveTests), BattleSaveTests.Run),
         (nameof(AirfieldLookTests), AirfieldLookTests.Run),
         (nameof(WarNoticeTests), WarNoticeTests.Run),
         (nameof(QuickMapTests), QuickMapTests.Run),
         (nameof(RoadIndexTests), RoadIndexTests.Run),
         (nameof(FuzzballTests), FuzzballTests.Run),
+        (nameof(PilotLookTests), PilotLookTests.Run),
         (nameof(PilotStanceTests), PilotStanceTests.Run),
         (nameof(TreeLodTests), TreeLodTests.Run),
         (nameof(PonytailFrameworkTests), PonytailFrameworkTests.Run),
         (nameof(AvionicsLibTests), AvionicsLibTests.Run),
         (nameof(NomodkitBridgeAndRoadTests), NomodkitBridgeAndRoadTests.Run),
         (nameof(ExtensionArchitectureTests), ExtensionArchitectureTests.Run),
+        (nameof(ModularBaseTests), ModularBaseTests.Run),
+        (nameof(LocalizationStringsTests), LocalizationStringsTests.Run),
+        (nameof(ControllerNavigationTests), ControllerNavigationTests.Run),
+        (nameof(DlssDomainTests), DlssDomainTests.Run),
     };
+
+    /// <summary>The suites listed above, then every other *Tests class of this assembly that has a static Run(), by name.</summary>
+    internal static readonly (string Name, Action Run)[] AllSuites = FindSuites();
+
+    private static (string Name, Action Run)[] FindSuites()
+    {
+        var all = new List<(string Name, Action Run)>(Suites);
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var suite in Suites) listed.Add(suite.Name);
+        foreach (Type type in typeof(Program).Assembly.GetTypes())
+        {
+            if (!type.Name.EndsWith("Tests", StringComparison.Ordinal) || listed.Contains(type.Name)) continue;
+            MethodInfo run = type.GetMethod("Run", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            if (run != null && run.ReturnType == typeof(void)) all.Add((type.Name, (Action)run.CreateDelegate(typeof(Action))));
+        }
+        all.Sort(Suites.Length, all.Count - Suites.Length, Comparer<(string Name, Action Run)>.Create((a, b) => string.CompareOrdinal(a.Name, b.Name)));
+        return all.ToArray();
+    }
 
     internal static bool TryParseArgs(
         string[] args,
@@ -168,16 +204,16 @@ internal static class Program
 
     internal static List<(string Name, Action Run)> SelectSuites(IReadOnlyList<string> filters)
     {
-        var selected = new List<(string Name, Action Run)>(Suites.Length);
+        var selected = new List<(string Name, Action Run)>(AllSuites.Length);
         if (filters == null || filters.Count == 0)
         {
-            selected.AddRange(Suites);
+            selected.AddRange(AllSuites);
             return selected;
         }
 
-        for (int i = 0; i < Suites.Length; i++)
+        for (int i = 0; i < AllSuites.Length; i++)
         {
-            var entry = Suites[i];
+            var entry = AllSuites[i];
             for (int f = 0; f < filters.Count; f++)
             {
                 if (entry.Name.IndexOf(filters[f], StringComparison.OrdinalIgnoreCase) >= 0)
@@ -207,15 +243,15 @@ internal static class Program
 
         if (listOnly)
         {
-            for (int i = 0; i < Suites.Length; i++)
-                Console.WriteLine($"{i + 1,2}. {Suites[i].Name}");
+            for (int i = 0; i < AllSuites.Length; i++)
+                Console.WriteLine($"{i + 1,2}. {AllSuites[i].Name}");
             return 0;
         }
 
         var selected = SelectSuites(filters);
         if (selected.Count == 0)
         {
-            Console.Error.WriteLine($"error: no suites matched filter ({string.Join(", ", filters)}); pass --list to view {Suites.Length} suites.");
+            Console.Error.WriteLine($"error: no suites matched filter ({string.Join(", ", filters)}); pass --list to view {AllSuites.Length} suites.");
             return 1;
         }
 

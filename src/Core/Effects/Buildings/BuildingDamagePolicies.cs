@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Buildings;
 
+/// <summary>
+/// Pure rules for how a building wears down under hits: breach size, blast damage by distance, damage stage from smoking to
+/// critical, scar size, collapse times and ruin ages.
+/// </summary>
 internal static class HitEscalation
 {
     internal const float DebounceSeconds = 0.25f;
@@ -109,6 +113,10 @@ internal struct CollapsePose
     internal float RoofY;
 }
 
+/// <summary>
+/// Pure maths of a falling building: picks pancake, topple or roof cave-in from height and width, then gives sink, squash,
+/// tilt and shake for any moment of the fall.
+/// </summary>
 internal static class CollapseKinematics
 {
     internal static CollapseArchetype Classify(float height, float width)
@@ -264,6 +272,10 @@ internal enum RuinSmokeKind : byte
     SmolderingAsh = 2
 }
 
+/// <summary>
+/// Caps for building damage effects per graphics quality: decals, rubble, glows, lights, smoke columns and particles, plus
+/// smoke colour by ruin age and particle throttling.
+/// </summary>
 internal readonly struct BuildingFxBudget
 {
     internal readonly int CollapseSlots;
@@ -366,6 +378,10 @@ internal struct RubbleSpec
     internal float Shade;
 }
 
+/// <summary>
+/// Pure layout of the rubble pile a building leaves: how many mounds, slabs and girders, and the seeded place, size and
+/// tilt of each piece within the footprint.
+/// </summary>
 internal static class RubbleLayoutPolicy
 {
     internal static int PieceCount(float halfX, float halfZ, float height)

@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
+    /// <summary>
+    /// The part of the interaction menu painter that draws the side dock: header, action rows with state, toggles, pills,
+    /// hold-to-confirm bar and blocked look, and the footer hint.
+    /// </summary>
     internal sealed partial class MenuPainter
     {
         private float dockA = 1f, listA = 1f, dockX, listX;
@@ -283,14 +288,14 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
             float lh = 16f * t * MenuFonts.LinePitch, sh = 12.5f * t * MenuFonts.LinePitch, top = r.T + (r.H - (lh + sh + t)) / 2f;
             string labelText;
-            if (back) labelText = "BACK";
+            if (back) labelText = MfdStrings.Hud.Back;
             else if (armedDanger)
             {
                 if (!ReferenceEquals(confirmRow, row) || !string.Equals(confirmLabel, row.Label))
                 {
                     confirmRow = row;
                     confirmLabel = row.Label;
-                    confirmText = "CONFIRM " + row.Label;
+                    confirmText = MfdStrings.Hud.ConfirmLabel(row.Label);
                 }
                 labelText = confirmText;
             }
@@ -305,8 +310,8 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             }
             else
             {
-                if (back && !ReferenceEquals(backFor, cat.Label)) { backFor = cat.Label; backTo = "TO " + cat.Label; }
-                string stateText = back ? backTo : armedDanger ? "CLICK OR PRESS AGAIN NOW" : row.State;
+                if (back && !ReferenceEquals(backFor, cat.Label)) { backFor = cat.Label; backTo = MfdStrings.Hud.BackTo(cat.Label); }
+                string stateText = back ? backTo : armedDanger ? MfdStrings.Hud.ClickOrPressAgain : row.State;
                 text.Draw(stateText, MenuFont.State, 12.5f * t, MenuRect.Of(x, top + lh + t, textW, sh), MenuTextPool.Align.Left, TC(state, a));
             }
         }

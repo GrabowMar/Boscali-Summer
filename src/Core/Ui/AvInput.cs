@@ -4,6 +4,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Keeps typing in a text field from flying the aircraft by switching the game's keyboard controls off until the last field
+/// lets go, and clears button focus and arrow-key navigation.
+/// </summary>
 public static class AvInput
 {
     public static void StripNavigation(Selectable selectable)

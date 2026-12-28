@@ -86,16 +86,16 @@ internal static class AuthorizationCatalog
 
     public static readonly AuthorizationDef[] All =
     {
-        Clearance(0, AuthLane.Space, 1, "RECON PASS", "GROUND STATION", "OPTICAL: task a satellite sweep that reveals everything in its circle (RECON PASS).", "Satellite"),
+        Clearance(0, AuthLane.Space, 1, "RECON PASS", "GROUND STATION", "OPTICAL: task a satellite sweep that reveals everything in its circle (ORBITAL SCAN).", "Satellite"),
         Clearance(1, AuthLane.Space, 2, "SAT CAMERA", "TRACKING ARRAY", "Hold the camera on a target and follow it as it moves (GMTI TRACK).", "Camera"),
-        Clearance(2, AuthLane.Space, 3, "OVERWATCH", "LAUNCH COMPLEX", "Link the camera to release a tungsten rod during a pass or launch an ASAT.", "Eye"),
+        Clearance(2, AuthLane.Space, 3, "OVERWATCH", "LAUNCH COMPLEX", "Drop a tungsten rod anywhere in the satellite's footprint, or launch an ASAT.", "Eye"),
         Mastery(3, AuthLane.Space, 4, "STARFALL", AuthEffectKind.Cooldown, 0.20f, "Unlock Starfall to disrupt supply links on impact.", "Burst"),
-        Mastery(4, AuthLane.Space, 5, "ORBITAL ROD", AuthEffectKind.Duration, 0.30f, "Heavy rods also freeze hostile regiment readiness.", "Bomb"),
+        Mastery(4, AuthLane.Space, 5, "ORBITAL ROD", AuthEffectKind.Duration, 0.30f, "Heavy rods also freeze hostile battle group readiness.", "Bomb"),
         Mastery(5, AuthLane.Space, 6, "4TH MODULE SLOT", AuthEffectKind.Slot, 1f, string.Empty, "Settings"),
 
         Clearance(6, AuthLane.Cyber, 1, "ELINT SWEEP", "EW DETACHMENT", "Sweep the radar bands and send the jammer truck out to JAM RADAR.", "RadarDish"),
-        Clearance(7, AuthLane.Cyber, 2, "DECOY BARRAGE", "NETWORK CELL", "Deception on the wire cuts hostile command and datalinks (BLACKOUT).", "Formation"),
-        Clearance(8, AuthLane.Cyber, 3, "RADAR BLIND", "DATA CENTER", "Blind the whole air-defence net at once (AD NET DOWN).", "EyeOff"),
+        Clearance(7, AuthLane.Cyber, 2, "DECOY BARRAGE", "NETWORK CELL", "Deception on the wire stops hostile units sharing tracks and leaves their regiments unready (BLACKOUT).", "Formation"),
+        Clearance(8, AuthLane.Cyber, 3, "RADAR BLIND", "DATA CENTER", "Hack the launch net around a sector: no SAM or AAA there can fire (AD NET DOWN).", "EyeOff"),
         Mastery(9, AuthLane.Cyber, 4, "SIPHON", AuthEffectKind.Cost, 0.20f, "Streamlined network tasking trims OP overhead.", "Coins"),
         Mastery(10, AuthLane.Cyber, 5, "SAM NET DOWN", AuthEffectKind.Duration, 0.30f, "A downed net stays dark longer.", "WaveSine"),
         Mastery(11, AuthLane.Cyber, 6, "EMP", AuthEffectKind.Range, 0.40f, "High-output EW arrays extend jamming and blackout reach across the front.", "Broadcast"),
@@ -104,7 +104,7 @@ internal static class AuthorizationCatalog
         Clearance(13, AuthLane.Sof, 2, "RECON TEAM", "AIR CELL", "A helicopter inserts the team to lase targets (SOF LASE) and reveal what is around it.", "MapPin"),
         Clearance(14, AuthLane.Sof, 3, "FORTIFY", "STRIKE CELL", "The demolition team can SABOTAGE a site and cripple hostile facilities.", "Shield"),
         Mastery(15, AuthLane.Sof, 4, "SABOTAGE STRIKE", AuthEffectKind.Cooldown, 0.20f, string.Empty, "Skull"),
-        Mastery(16, AuthLane.Sof, 5, "DIRECT ACTION", AuthEffectKind.Range, 0.25f, "Raid from where the team stands.", "Building"),
+        Mastery(16, AuthLane.Sof, 5, "DIRECT ACTION", AuthEffectKind.Range, 0.25f, "A team in the field takes calls from farther away, too.", "Building"),
         Mastery(17, AuthLane.Sof, 6, "TIER ONE", AuthEffectKind.Cost, 0.25f, "Veteran teams deploy, lase, and raid at reduced command cost.", "Territory"),
     };
 

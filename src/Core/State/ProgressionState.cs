@@ -2,6 +2,7 @@ using System;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>Tells OPS which authorisation grade a player has earned in Space, Cyber or SOF; answers grade 0 while pilot progression is off.</summary>
 internal static class ProgressionState
 {
     public static Func<ulong, string, int> AuthorizationGradeProvider;

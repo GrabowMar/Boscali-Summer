@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Wing.Domain;
@@ -21,6 +22,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private const float SectionWidth = 240f, SectionGap = 26f, ShelfY = 28f;
         private const float TapeY = 46f, TapeSpanDeg = 40f, TapePxPerDeg = 5f;
         private const float SightWidth = 400f, SightHeight = 300f, AlignedPx = 10f;
+        private const float RowPitch = 20f;
         private const int LampColumns = 3;
 
         private AvHudHost host;
@@ -36,6 +38,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private UnitHudTag helmTag, nameTag, homeTag;
         private UnitHudTag ammoTag, ammoMaxTag, weaponTag, weaponStateTag;
         private UnitHudTag statusTag, zoomTag, lockNameTag, missileTag;
+        // Only a beast shows these: the rows of its attacks (key, name, wait) and of its broken plates.
+        private UnitHudTag[] attackTags, plateTags;
+        private readonly UnitHudSnapshot beastSnapshot = new UnitHudSnapshot();
         private UnitHudTag noticeTag, hintTag, transitNameTag, transitDistanceTag;
 
         private TMP_FontAsset font;
@@ -43,7 +48,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private float hintUntil, missileSince;
         private bool missileShown, boardMenuOpen;
 
-        private readonly char[] chars = new char[64];
+        private readonly char[] chars = new char[96];
+        private BeastHud beast;   // null for a unit of the game
         private int length, lampCount;
 
         /// <summary>Art of the selected weapon; the snapshot itself stays free of Unity types.</summary>
@@ -109,7 +115,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                         hitmarkerTimer > 0f ? hitmarkerIsKill : snapshot.HitmarkerIsKill, in tokens);
                 float halfFov = Mathf.Atan(Mathf.Tan(eye.fieldOfView * 0.5f * Mathf.Deg2Rad) * eye.aspect) * Mathf.Rad2Deg;
                 if (camera.ControlledUnit != null)
-                    minimap.Render(camera.ControlledUnit, snapshot, halfFov, Units, now, in tokens);
+                    minimap.Render(camera.ControlledUnit, camera.ControlledUnit.GlobalPosition(), camera.ControlledUnit.NetworkHQ, snapshot, halfFov, Units, now, in tokens);
             }
             motion.Commit();
         }
@@ -130,8 +136,15 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         // ---- Build -------------------------------------------------------------------------------------------------
 
-        private static AvUnits Units =>
+        // The displays inside a vehicle (UnitCockpitInstruments) say the same things in the same words.
+        internal static AvUnits Units =>
             PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric ? AvUnits.Metric : AvUnits.Imperial;
+
+        internal static float Speed(UnitHudSnapshot s) =>
+            Mathf.Abs(s.SpeedMps) * (Units == AvUnits.Metric ? 3.6f : s.Kind == SurfaceUnitKind.Ship ? 1.94384f : 2.23694f);
+
+        internal static string SpeedUnit(UnitHudSnapshot s) =>
+            Units == AvUnits.Metric ? "KM/H" : s.Kind == SurfaceUnitKind.Ship ? "KT" : "MPH";
 
         private void Build(Transform hostParent, float now)
         {
@@ -200,6 +213,13 @@ namespace BoscaliSummer.Features.Wing.Presentation
             nameTag = Tag(main, "Name", left, NativeType.Label, bold: true);
             for (int i = 0; i < lampTags.Length; i++) lampTags[i] = Tag(main, "Lamp" + i, left, NativeType.Label);
             homeTag = Tag(main, "Home", left, NativeType.Label);
+            if (beast != null)
+            {
+                attackTags = new UnitHudTag[beast.Attacks.Length * 3];
+                for (int i = 0; i < attackTags.Length; i++) attackTags[i] = Tag(main, "Attack" + i, i % 3 == 2 ? right : left, NativeType.Label, bold: i % 3 == 1);
+                plateTags = new UnitHudTag[beast.Plates.Length];
+                for (int i = 0; i < plateTags.Length; i++) plateTags[i] = Tag(main, "Plate" + i, left, NativeType.Label);
+            }
 
             statusTag = Tag(moving, "Status", centre, NativeType.Label, bold: true);
             zoomTag = Tag(moving, "Zoom", right, NativeType.Label, bold: true);
@@ -253,28 +273,27 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 return;
             }
 
-            bool metric = Units == AvUnits.Metric, ship = s.Kind == SurfaceUnitKind.Ship;
-            float speed = Mathf.Abs(s.SpeedMps) * (metric ? 3.6f : ship ? 1.94384f : 2.23694f);
-            PaintBox(q, h, left, top, speedTitle, "SPD", speedUnit, metric ? "KM/H" : ship ? "KT" : "MPH", in t);
+            PaintBox(q, h, left, top, speedTitle, "SPD", speedUnit, SpeedUnit(s), in t);
             Write(string.Empty);
-            Add(speed);
+            Add(Speed(s));
             speedTag.At(left, top + 38f, BoxWidth);
             Show(speedTag, t.Hi);
 
-            string drive = DriveWord(s, out bool caution);
+            bool caution = false;
+            string drive = beast != null ? beast.Pace : DriveWord(s, out caution);
             driveTag.At(left, top + 64f, BoxWidth);
             Show(driveTag, drive, caution ? t.Caution : t.Dim);
 
-            float throttle = Mathf.Abs(s.NormalizedThrottle);
-            PaintBar(q, h, left - 8f, top, throttle, s.NormalizedThrottle < -0.01f ? t.CautionRgba : t.InkRgba, in t);
-            Write("THR ");
+            float throttle = beast != null ? Mathf.Clamp01(beast.Heat01) : Mathf.Abs(s.NormalizedThrottle);
+            PaintBar(q, h, left - 8f, top, throttle, s.NormalizedThrottle < -0.01f || beast != null && beast.Molten ? t.CautionRgba : t.InkRgba, in t);
+            Write(beast != null ? "HEAT " : "THR ");
             Add(Mathf.Round(throttle * 100f));
             Add("%");
             throttleTag.At(left - 58f, top + BarHeight + 12f, 100f);
             Show(throttleTag, t.Ink);
         }
 
-        private static string DriveWord(UnitHudSnapshot s, out bool caution)
+        internal static string DriveWord(UnitHudSnapshot s, out bool caution)
         {
             caution = true;
             if (s.AutoStopActive) return "EMERGENCY STOP";
@@ -333,7 +352,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             float hull = Mathf.Clamp01(s.HullHealth01);
             bool bad = hull <= 0.28f, worn = hull <= 0.55f;
             PaintBar(q, h, left + BoxWidth + 8f, top, hull, bad ? t.WarningRgba : worn ? t.CautionRgba : t.InkRgba, in t);
-            Write("HULL ");
+            Write(beast != null ? "CORE " : "HULL ");
             Add(Mathf.Ceil(hull * 100f));
             Add("%");
             hullTag.At(left + BoxWidth - 42f, top + BarHeight + 12f, 100f);
@@ -474,6 +493,132 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         private static Color Faint(Color colour) => new Color(colour.r, colour.g, colour.b, HudInk.LineLow);
 
+        // ---- A beast instead of a unit -----------------------------------------------------------------------------
+
+        public void RenderBeast(Transform hostParent, BeastHud shown, HomeAircraftStatus home, UnitControlSettings settings)
+        {
+            CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+            if (PlayerSettings.cinematicMode || DynamicMap.mapMaximized || cam == null || cam.mainCamera == null)
+            {
+                Hide();
+                return;
+            }
+            beast = shown;
+            float now = Time.unscaledTime;
+            Build(hostParent, now);
+            host.SetVisible(true);
+            host.Refresh(1f);
+            AvBind.Active(transitGroup, false);
+            AvBind.Active(weaponImage, false);
+            AvBind.Active(mainGroup, true);
+            float scale = host.ScaleFactor, w = Screen.width / scale, h = Screen.height / scale;
+            HudTokens tokens = VanillaHudStyle.Tokens;
+            Camera eye = cam.mainCamera;
+
+            UnitHudSnapshot s = beastSnapshot;
+            s.Kind = SurfaceUnitKind.GroundVehicle;
+            s.SpeedMps = shown.SpeedMps;
+            s.HeadingDeg = shown.HeadingDeg;
+            s.Camera.CameraYawDeg = shown.CameraYawDeg;
+            s.HullHealth01 = shown.Core01;
+            s.ImpactRangeMeters = shown.AimRange;
+            s.WeaponSlotCount = 1;   // it is armed: shows the range box and the ring
+            s.ReloadProgress01 = 1f;
+            s.HomeAircraft = home;
+            Unit target = shown.Target;
+            s.HasLockedTarget = target != null && !target.disabled;
+            if (s.HasLockedTarget)
+            {
+                Vector3 to = target.transform.position - shown.Position.ToLocalPosition();
+                s.LockedTargetId = target.persistentID.Id;
+                s.LockedTargetName = target.unitName;
+                s.LockedTargetRangeMeters = to.magnitude;
+                s.LockedTargetBearingDeg = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            }
+
+            if (now >= nextReadout)
+            {
+                nextReadout = now + ReadoutInterval;
+                board.Buffer.Clear();
+                PaintSpeedBox(board.Buffer, w, h, s, false, in tokens);
+                PaintRangeBox(board.Buffer, w, h, s, false, in tokens);
+                PaintAttacks(board.Buffer, w, h, in tokens);
+                PaintBeast(board.Buffer, w, h, s, in tokens);
+                PaintHint(w, h, settings, now, in tokens);
+                board.Commit();
+            }
+
+            AvQuadBuffer q = motion.Buffer;
+            q.Clear();
+            PaintTape(q, w, h, s, in tokens);
+            PaintLock(q, w, h, scale, eye, s, in tokens);
+            PaintReticle(q, w, h, scale, eye, s, false, in tokens);
+            if (shown.Landing.HasValue && Project(eye, shown.Landing.Value, scale, out float x, out float y))
+                AvStrokes.Bracket(q, x - 45f, y - 45f, 90f, 90f, 12f, HudStroke.Heavy, tokens.CautionRgba);
+            float halfFov = Mathf.Atan(Mathf.Tan(eye.fieldOfView * 0.5f * Mathf.Deg2Rad) * eye.aspect) * Mathf.Rad2Deg;
+            minimap.Render(null, shown.Position, shown.Side, s, halfFov, Units, now, in tokens);
+            motion.Commit();
+        }
+
+        private void PaintAttacks(AvQuadBuffer q, float w, float h, in HudTokens t)
+        {
+            float right = w - HudZones.Margin - SectionWidth - SectionGap, left = right - SectionWidth;
+            Shelf(q, left, right, h - ShelfY, in t);
+            weaponTag.At(left, 19f, SectionWidth);
+            Show(weaponTag, beast.HeatNote, beast.Molten ? t.Caution : beast.Cold ? t.Dim : t.Hi);
+            for (int i = 0; i < beast.Attacks.Length; i++)
+            {
+                BeastHud.Attack a = beast.Attacks[i];
+                float y = 43f + i * RowPitch;
+                Color colour = a.Lost ? t.Warning : a.Active ? t.Hi : a.Wait > 0 ? Faint(t.Ink) : t.Ink;
+                attackTags[i * 3].At(left, y, 50f);
+                Show(attackTags[i * 3], a.Key, a.Active ? t.Hi : t.Dim);
+                attackTags[i * 3 + 1].At(left + 50f, y, SectionWidth - 100f);
+                Show(attackTags[i * 3 + 1], a.Name, colour);
+                if (a.Active) AvStrokes.Fill(q, left + 50f, h - y - 10f, attackTags[i * 3 + 1].Width - 2f, 1.5f, t.HiRgba);
+                Write(a.Lost ? "LOST" : string.Empty);
+                if (!a.Lost && a.Wait > 0)
+                {
+                    Add(a.Wait);
+                    Add(" S");
+                }
+                attackTags[i * 3 + 2].At(left, y, SectionWidth);
+                Show(attackTags[i * 3 + 2], colour);
+            }
+        }
+
+        private void PaintBeast(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, in HudTokens t)
+        {
+            float right = w - HudZones.Margin, left = right - SectionWidth;
+            Shelf(q, left, right, h - ShelfY, in t);
+            nameTag.At(left, 19f, SectionWidth);
+            Show(nameTag, beast.Name, t.Hi);
+            lampCount = 0;
+            Lamp(q, left, h, beast.CoreOpen ? "CORE OPEN" : "CORE SHUT", false, beast.CoreOpen, in t);
+
+            float y = 63f;
+            if (s.HomeAircraft == HomeAircraftStatus.None) homeTag.Hide();
+            else
+            {
+                homeTag.At(left, y, SectionWidth);
+                Show(homeTag, UnitHudSnapshot.FormatHomeAircraftLabel(s.HomeAircraft), s.HomeAircraft == HomeAircraftStatus.Destroyed ? t.Warning : t.Dim);
+                y += RowPitch;
+            }
+            for (int i = 0; i < beast.Plates.Length; i++)
+            {
+                if (!beast.Broken[i])
+                {
+                    plateTags[i].Hide();
+                    continue;
+                }
+                plateTags[i].At(left, y, SectionWidth);
+                Write(beast.Plates[i]);
+                Add(" BROKEN");
+                Show(plateTags[i], t.Warning);
+                y += RowPitch;
+            }
+        }
+
         private void PaintVehicle(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, in HudTokens t)
         {
             float right = w - HudZones.Margin, left = right - SectionWidth;
@@ -521,15 +666,24 @@ namespace BoscaliSummer.Features.Wing.Presentation
             }
             else noticeTag.Hide();
 
+            PaintHint(w, h, settings, now, in t);
+        }
+
+        private void PaintHint(float w, float h, UnitControlSettings settings, float now, in HudTokens t)
+        {
             // The keys are said once a mission, not again on every hop to the next unit.
             if (hintUntil == 0f) hintUntil = now + HintSeconds;
             if (now < hintUntil && settings != null && settings.ShowControlHints.Value)
             {
-                Write(settings.MenuKey.ToString());
-                Add("  MENU      ");
-                Add(settings.ReleaseControlKey.Value.ToString());
-                Add("  LEAVE");
-                hintTag.At(w * 0.5f - 300f, h - 24f, 600f);
+                if (beast != null) Write(beast.Hint);
+                else
+                {
+                    Write(settings.MenuKey.ToString());
+                    Add("  MENU      ");
+                    Add(settings.ReleaseControlKey.Value.ToString());
+                    Add("  LEAVE");
+                }
+                hintTag.At(w * 0.5f - 450f, h - 24f, 900f);
                 Show(hintTag, t.Dim);
             }
             else hintTag.Hide();
@@ -633,7 +787,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             else statusTag.Hide();
         }
 
-        private static string Problem(UnitHudSnapshot s) => s.WeaponSlotCount == 0 ? null : s.BallisticStatus switch
+        internal static string Problem(UnitHudSnapshot s) => s.WeaponSlotCount == 0 ? null : s.BallisticStatus switch
         {
             BallisticStatus.Blocked => "BLOCKED",
             BallisticStatus.OutOfRange => "OUT OF RANGE",

@@ -3,10 +3,15 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Effects.Dlss;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Caps the game's own graphics for more FPS (LOD, shadows, render scale, MSAA, grass, trees), silences far unit sounds,
+/// and restores the player's values when off.
+/// </summary>
 internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 {
     private PerformanceSettings settings;
@@ -28,6 +33,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     private StackTraceLogType logTraceOriginal, warningTraceOriginal;
     private BepInEx.Configuration.ConfigFile subscribedConfig;
     private bool dirty = true;
+    private bool lastDlssActive;
     private readonly DistantAudioCuller audioCuller = new DistantAudioCuller();
     private static BaseGameTuning activeInstance;
 
@@ -108,13 +114,20 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 
     private void OnSettingChanged(object sender, BepInEx.Configuration.SettingChangedEventArgs args)
     {
-        if (args?.ChangedSetting?.Definition?.Section == "Performance") dirty = true;
+        string section = args?.ChangedSetting?.Definition?.Section;
+        if (section == "Performance" || section == "Dlss") dirty = true;
     }
 
     private void Update()
     {
         if (!Usable) return;
         audioCuller.Tick();
+        bool dlssActive = DlssService.IsSrActive;
+        if (dlssActive != lastDlssActive)
+        {
+            lastDlssActive = dlssActive;
+            dirty = true;
+        }
         if (!dirty) return;
         dirty = false;
         ApplyWanted();
@@ -127,6 +140,8 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {
         if (settings == null) return;
         bool usable = Usable;
+        bool dlssActive = DlssService.IsSrActive;
+        lastDlssActive = dlssActive;
         SyncLod(usable && settings.LodBiasFloor.Value);
 
         float wantCap = settings.NoShadows.Value ? 0f : ClientTuningMath.ShadowDistanceCapMeters;
@@ -134,9 +149,10 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         shadowCap = wantCap;
         SyncShadow(usable && (settings.ShadowDistanceCap.Value || settings.NoShadows.Value));
         HoldShadowCap();
-        SyncScale(usable && settings.RenderScaleCap.Value);
-        HoldScaleCap();
-        SyncMsaa(usable ? (int)settings.AntiAliasingCap.Value : 0);
+        SyncScale(usable && !dlssActive && settings.RenderScaleCap.Value);
+        if (!dlssActive) HoldScaleCap();
+        SyncMsaa(usable && !dlssActive ? (int)settings.AntiAliasingCap.Value : 0);
+        if (dlssActive) DlssService.Live?.EnsureMsaaDisabledIfActive();
         SyncDetail(usable && settings.DetailCap.Value);
         SyncLogTraces(usable && settings.QuietUnityLogs.Value);
     }

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.PostFx;
 
+/// <summary>
+/// Draws the eyelid blink when the night vision goggles go on or off, and the white specks on the picture, which multiply
+/// near nuclear radiation.
+/// </summary>
 internal sealed class NvgOverlay
 {
     private const float OpenSeconds = 0.45f, BlinkClose = 0.1f, BlinkOpen = 0.25f, WarmSeconds = 1f;

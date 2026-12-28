@@ -2,6 +2,10 @@ namespace BoscaliSummer.Core.Ui.Pure;
 
 internal enum HudSpan { Full, Cinema, Standard }
 
+/// <summary>
+/// Pure maths that moves HUD instruments inwards on ultrawide screens to a 21:9 or 16:9 span, and fades navigation markers
+/// near the centre of view.
+/// </summary>
 internal static class HudFraming
 {
     // All coordinates are in the caller's canvas units. The camera, native map and

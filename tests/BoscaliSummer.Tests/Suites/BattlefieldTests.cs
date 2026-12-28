@@ -231,7 +231,7 @@ internal static class BattlefieldTests
             var road = new[] { (0f, 0f), (6000f, 0f), (6000f, 6000f) };
             Zone Town(int id, float x, float z) => new Zone(id, "Town " + id, WarZoneKind.Town, x, z, radiusM: 1500f);
             Zone a = Town(1, 0f, 0f), b = Town(2, 6000f, 6000f);
-            int OnTheWay(params Zone[] others) => FrontLineGeometry.TownOnTheWay(others, road, a, b);
+            int OnTheWay(params Zone[] others) => RoadGeometry.TownOnTheWay(others, road, a, b);
             TestRunner.AssertEqual(-1, OnTheWay(a, b), "only the ends");
             TestRunner.AssertEqual(3, OnTheWay(a, b, Town(3, 6000f, 4000f), Town(4, 5000f, 1000f)), "the first one on the way");
             TestRunner.AssertEqual(-1, OnTheWay(a, b, Town(3, 3000f, 1600f)), "too far from the road");
@@ -240,52 +240,30 @@ internal static class BattlefieldTests
             // Two towns next to each other: each road leads through the other one. The shorter road must stay.
             var edges = new[] { (0, 1), (0, 2), (1, 2) };
             var via = new[] { 2, 1, -1 };
-            bool Through(int edge, params float[] roadM) => FrontLineGeometry.IsThroughRoad(edges, roadM, via, edge);
+            bool Through(int edge, params float[] roadM) => RoadGeometry.IsThroughRoad(edges, roadM, via, edge);
             TestRunner.Assert(!Through(0, 2000f, 3700f, 2300f), "the short road stays");
             TestRunner.Assert(Through(1, 2000f, 3700f, 2300f), "the long one is made of two others");
             TestRunner.Assert(!Through(1, float.PositiveInfinity, 3700f, 2300f), "unless one of them is no road");
             TestRunner.Assert(!Through(2, 2000f, 3700f, 2300f), "no town on the way");
         });
 
-        TestRunner.Run("the front line lies where the troops are and clients draw the host's line", () =>
+        TestRunner.Run("a road is held in front of both towns, and an attack forms up out of the defenders' reach", () =>
         {
-            float gap = WarRules.FrontStandoffM / 10000f;
-            TestRunner.AssertNear(0.5f, FrontLineGeometry.HeldRatio(float.NaN, float.NaN, 0.5f, 10000f), 1e-4f, "no troops: the towns decide");
-            TestRunner.AssertNear(0.7f + gap, FrontLineGeometry.HeldRatio(0.7f, float.NaN, 0.5f, 10000f), 1e-4f, "troops hold ground ahead of a weak town");
-            TestRunner.AssertNear(0.4f - gap, FrontLineGeometry.HeldRatio(0.1f, 0.4f, 0.5f, 10000f), 1e-4f, "and take it from the enemy");
-            TestRunner.AssertNear(0.55f, FrontLineGeometry.HeldRatio(0.5f, 0.6f, 0.2f, 10000f), 1e-4f, "toe to toe: half way between them");
-
             (float X, float Z)[] bend = { (0f, 0f), (1000f, 0f), (1000f, 3000f) };
-            float along = FrontLineGeometry.ProjectOnRoad(bend, 0f, 0f, 0f, 0f, 1200f, 1000f, out float off);
+            float along = RoadGeometry.ProjectOnRoad(bend, 0f, 0f, 0f, 0f, 1200f, 1000f, out float off);
             TestRunner.AssertNear(0.5f, along, 1e-3f, "half way along the bent road");
             TestRunner.AssertNear(200f, off, 0.1f, "200 m beside it");
 
-            WarModel host = TwoTowns(out WarModel client);
-            float before = host.Links[0].CommittedFrontRatio;
-            var group = new BattleGroup(7, side: 1, "1st ARM", WarGroupTemplate.Armor, aliveCount: 9, maxCount: 11)
+            foreach (float roadM in new[] { 1500f, 4000f, 8000f, 30000f })
             {
-                Mission = WarGroupMission.Frontline, X = 7000f, Z = 100f,
-            };
-            host.UpsertGroup(group);
-            for (int i = 0; i < 40; i++)
-            {
-                host.UpdateHeldLines();
-                host.FlushFrontRebuildIfNeeded();
+                float hold = RoadGeometry.HoldM(roadM), formUp = RoadGeometry.FormUpM(roadM);
+                TestRunner.Assert(hold < WarRules.MinTownReachM, $"{roadM:0} m: who holds the road counts for the town");
+                TestRunner.Assert(formUp >= hold && formUp <= roadM - 2f * hold, $"{roadM:0} m: forms up at {formUp:0} m against a line at {roadM - hold:0} m");
             }
-            float line = host.Links[0].CommittedFrontRatio;
-            TestRunner.Assert(before < 0.6f && line > 0.7f, $"the line moved up with the group: {before:0.00} -> {line:0.00}");
-
-            client.ApplySnapshot(host.ExportSnapshot(includeStaticGraph: false));
-            TestRunner.AssertNear(line, client.Links[0].CommittedFrontRatio, 1e-3f, "client line");
-            TestRunner.AssertNear(host.FrontLines[0].Points[0].X, client.FrontLines[0].Points[0].X, 5f, "client map");
-
-            group.Activity = WarGroupActivity.Withdraw;
-            for (int i = 0; i < 40; i++)
-            {
-                host.UpdateHeldLines();
-                host.FlushFrontRebuildIfNeeded();
-            }
-            TestRunner.AssertNear(before, host.Links[0].CommittedFrontRatio, 0.09f, "a group that pulls out gives the ground up");
+            Zone a = new Zone(1, "A", WarZoneKind.Town, 0f, 0f), b = new Zone(2, "B", WarZoneKind.Town, 1000f, 3000f);
+            (WarPoint fromA, WarPoint fromB) = RoadGeometry.HoldPoints(new Link(1, 1, 2, bend, 4000f), a, b);
+            TestRunner.AssertNear(100f, fromA.Z, 1f, "1100 m along the road from A");
+            TestRunner.AssertNear(1900f, fromB.Z, 1f, "1100 m along the road from B");
         });
 
         TestRunner.Run("one order reaches every selected group and changes only what it says", () =>

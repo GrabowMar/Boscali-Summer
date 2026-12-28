@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Runs the mouse on the big map each frame: clicks and drag boxes that select contacts, the contents of the right-click
+/// menu, double-click zoom, the range mark and the landing zone.
+/// </summary>
 internal static class MfdMapInteractions
 {
     private const float ContactRadius = 18f;
@@ -93,7 +97,6 @@ internal static class MfdMapInteractions
     internal static bool BlockNativeControls(DynamicMap map)
     {
         if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null) return false;
-        if (StrCommanderController.BlocksNativeControls(map)) return true;
         if (Input.GetMouseButtonDown(1)) return RightRule(map) != MapRightClick.Native;
         if (boxPress && (Input.GetMouseButton(0) || Input.GetMouseButtonUp(0))) return true;
         return (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0)) && BoxDrag() &&
@@ -134,7 +137,7 @@ internal static class MfdMapInteractions
             return true;
         ConsumeClick();
         int selectedCount = ClickSelect(map, icon);
-        Echo(selectedCount == 1 ? "1 TRACK SELECTED" : selectedCount + " TRACKS SELECTED");
+        Echo(MfdStrings.Chrome.TracksSelected(selectedCount));
         return true;
     }
 
@@ -168,7 +171,7 @@ internal static class MfdMapInteractions
         if (ShiftHeld() || ControlHeld())
         {
             if (!map.selectedIcons.Contains(icon)) map.SelectIcon(icon.airbase);
-            Echo((map.selectedIcons?.Count ?? 0) + " MAP MARKERS SELECTED");
+            Echo(MfdStrings.Chrome.MapMarkersSelected(map.selectedIcons?.Count ?? 0));
         }
         else if (AirfieldState.Picking(map)) icon.ClickIcon(MapIcon.ClickSource.Mouse);
         else
@@ -284,13 +287,7 @@ internal static class MfdMapInteractions
                 rightPress = false;
                 if (!MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
                     MapTool.IsClick(rightStart, Input.mousePosition))
-                {
-                    if (CommandOverlayState.ActiveStrTool != StrMapTool.None || StrCommanderController.IsDragging)
-                        StrCommanderController.HandleRightClick(map, default, rightStart);
-                    else if (!StrCommanderController.IsOverUiChrome(Input.mousePosition) &&
-                             StrCommanderController.TryGetWorldAtCursor(map, out point))
-                        StrCommanderController.HandleRightClick(map, point, rightStart);
-                }
+                    StrCommanderController.HandleRightClick(rightStart);
             }
             else
             {
@@ -496,15 +493,15 @@ internal static class MfdMapInteractions
             if (unit != null && !unit.disabled &&
                 UnitControlState.TryGetMapAction(unit, out UnitControlAction controlAction) && controlAction.Available)
             {
-                group = "CONTROL";
+                group = MfdStrings.Chrome.GroupControl;
                 Unit controlTarget = unit;
                 bool isRelease = controlAction.IsRelease;
                 string controlLabel = string.IsNullOrEmpty(controlAction.Label)
-                    ? (isRelease ? "RELEASE CONTROL" : "TAKE CONTROL")
+                    ? (isRelease ? MfdStrings.Chrome.ReleaseControl : MfdStrings.Chrome.TakeControl)
                     : controlAction.Label;
                 Add(controlLabel, IconForControl(controlAction), () => InvokeUnitControl(controlTarget, isRelease, "map-menu"));
             }
-            group = "SELECT";
+            group = MfdStrings.Chrome.GroupSelect;
             Add(MfdStrings.Map.SelectOnlyThis, AvIcon.Target, () => SelectTrack(map, unit, false));
 
             bool held = selected > 0 && IsSelected(map, unit);
@@ -519,7 +516,7 @@ internal static class MfdMapInteractions
         else if (airbase != null)
         {
             AirbaseMapIcon target = airbase;
-            group = "SELECT";
+            group = MfdStrings.Chrome.GroupSelect;
             Add(MfdStrings.Map.SelectBase, AvIcon.Runway, () =>
             {
                 ClearSelection(map);
@@ -530,31 +527,21 @@ internal static class MfdMapInteractions
         else
         {
             if (hasWing) FillWing(null, ground);
-            group = "SELECT";
+            group = MfdStrings.Chrome.GroupSelect;
             if (nearby > 0) Add(MfdStrings.Map.NearbyTracks(nearby), AvIcon.Stack2, () => SelectNearby(map, click));
             AddClear(map, selected);
         }
 
         if (droneIndex >= 0)
         {
-            group = "DRONES";
+            group = MfdStrings.Chrome.GroupDrones;
             Add(MfdStrings.Map.OpenDronesPanel, AvIcon.Drone, () => DroneMfdPanel.OpenTrack(droneTrack));
         }
 
-        int hitFrontId = 0;
-        int hitGroupId = 0;
-        StrMapHitKind strHitKind = StrMapHitKind.None;
-        int strHitId = 0;
-        if (StrMapHitLayer.TryPickAt(click, out StrMapHitKind hitKind, out int hitId))
-        {
-            strHitKind = hitKind;
-            strHitId = hitId;
-            if (hitKind == StrMapHitKind.Front) hitFrontId = hitId;
-            else if (hitKind == StrMapHitKind.Group) hitGroupId = hitId;
-        }
-        MapContextCard.CollectCommandActions(ground.x, ground.z, hitFrontId, hitGroupId, actions, Closing);
+        StrMapHitLayer.TryPickAt(click, out StrMapHitKind strHitKind, out int strHitId);
+        MapContextCard.CollectCommandActions(ground.x, ground.z, strHitKind == StrMapHitKind.Group ? strHitId : 0, actions, Closing);
 
-        group = "MAP";
+        group = MfdStrings.Chrome.GroupMap;
         if (droneIndex >= 0) Add(MfdStrings.Map.Frame, AvIcon.Focus2, () =>
         {
             if (!MapFocus.ToAirTrack(droneTrack, true)) Focus(ground, true);
@@ -584,28 +571,28 @@ internal static class MfdMapInteractions
         if (droneIndex >= 0)
         {
             title = AircraftCapabilityState.Drones.Name(droneIndex);
-            kind = AircraftCapabilityState.Drones.Owns(droneIndex) ? "OWN DRONE" : "TEAM DRONE";
+            kind = AircraftCapabilityState.Drones.Owns(droneIndex) ? MfdStrings.Chrome.KindOwnDrone : MfdStrings.Chrome.KindTeamDrone;
             tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-            rows.Insert(0, new MapMenuRow { Key = "STATUS", Value = AircraftCapabilityState.Drones.State(droneIndex), Tone = tone });
+            rows.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyStatus, Value = AircraftCapabilityState.Drones.State(droneIndex), Tone = tone });
         }
         else if (contact != null)
         {
             title = FirstLine(contact.GetInfoText());
             FactionMode side = DynamicMap.GetFactionMode(contact.unit.NetworkHQ, false);
-            kind = side == FactionMode.Enemy ? "HOSTILE TRACK" : side == FactionMode.Friendly ? "OWN TRACK" : "TRACK";
+            kind = side == FactionMode.Enemy ? MfdStrings.Chrome.KindHostileTrack : side == FactionMode.Friendly ? MfdStrings.Chrome.KindOwnTrack : MfdStrings.Chrome.KindTrack;
             tone = side == FactionMode.Enemy ? AvStyleHost.FuiColor("danger", AvTheme.Alert)
                 : side == FactionMode.Friendly ? AvStyleHost.FuiColor("friendly", AvTheme.Friendly) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
             if (contact.unit != null)
             {
                 string possessor = UnitControlState.GetPossessorName(contact.unit.persistentID);
                 if (!string.IsNullOrEmpty(possessor))
-                    rows.Insert(0, new MapMenuRow { Key = "CTRL", Value = possessor.ToUpperInvariant(), Tone = AvStyleHost.FuiColor("select", AvTheme.Accent) });
+                    rows.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyCtrl, Value = possessor.ToUpperInvariant(), Tone = AvStyleHost.FuiColor("select", AvTheme.Accent) });
             }
         }
         else if (airbase != null)
         {
             title = FirstLine(airbase.GetInfoText());
-            kind = "AIRBASE";
+            kind = MfdStrings.Chrome.KindAirbase;
         }
         else if (TryPopulateStrReadout(strHitKind, strHitId, rows, out string strTitle, out string strKind, out Color strTone))
         {
@@ -616,10 +603,10 @@ internal static class MfdMapInteractions
         else
         {
             title = MfdStrings.Map.GroundFix;
-            kind = TakeRow("FIX") ?? "";
+            kind = TakeRow(MfdStrings.Chrome.CtxKeyFix) ?? "";
         }
 
-        if ((contact != null || airbase != null) && strHitKind != StrMapHitKind.None && strHitKind != StrMapHitKind.Zone)
+        if (contact != null || airbase != null)
             TryAppendStrCompactRow(strHitKind, strHitId, rows);
 
         rows.InsertRange(0, wingRows);
@@ -637,7 +624,7 @@ internal static class MfdMapInteractions
         head = null;
         sub = null;
         tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-        if (hitKind == StrMapHitKind.None || hitKind == StrMapHitKind.Zone || hitId <= 0 || !WarState.Available)
+        if (hitKind == StrMapHitKind.None || hitId <= 0 || !WarState.Available)
             return false;
 
         WarSnapshotView snap = WarState.ViewerSnapshot;
@@ -655,24 +642,21 @@ internal static class MfdMapInteractions
                     {
                         WarGroupView g = snap.Groups[i];
                         if (g.Id != hitId) continue;
-                        head = g.Name.ToUpperInvariant();
-                        sub = "BATTLE GROUP · " + StrGeneralSeatModel.GroupTemplateLabel(g.Template).ToUpperInvariant();
+                        head = g.Name;
+                        sub = MfdStrings.Chrome.KindBattleGroup(StrGeneralSeatModel.GroupTemplateLabel(g.Template));
                         tone = friendly;
                         int rdy = Mathf.RoundToInt(Mathf.Clamp01(g.Readiness) * 100f);
-                        string sector = g.FrontId > 0
-                            ? "FRONT #" + g.FrontId.ToString(CultureInfo.InvariantCulture)
-                            : StrGeneralSeatModel.GroupMissionLabel(g.Mission).ToUpperInvariant();
+
                         dest.Insert(0, new MapMenuRow
                         {
-                            Key = "GROUP",
-                            Value = g.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" +
-                                    g.MaxCount.ToString(CultureInfo.InvariantCulture) + " · " + sector,
+                            Key = MfdStrings.Chrome.CtxKeyGroup,
+                            Value = MfdStrings.Chrome.GroupReadout(g.AliveCount, g.MaxCount, StrGeneralSeatModel.GroupTask(in snap, in g)),
                             Tone = friendly,
                         });
                         dest.Insert(1, new MapMenuRow
                         {
-                            Key = "READINESS",
-                            Value = rdy.ToString(CultureInfo.InvariantCulture) + "% · " + StrGeneralSeatModel.GroupStanceShort(g.Stance),
+                            Key = MfdStrings.Chrome.CtxKeyReadiness,
+                            Value = MfdStrings.Chrome.ReadinessReadout(rdy, StrGeneralSeatModel.GroupStanceShort(g.Stance)),
                             Tone = rdy < 50 ? caution : ink,
                         });
                         return true;
@@ -687,53 +671,31 @@ internal static class MfdMapInteractions
                     {
                         WarAirPackageView p = snap.AirPackages[i];
                         if (p.Id != hitId) continue;
-                        head = p.Callsign.ToUpperInvariant();
-                        sub = "AIR PACKAGE · " + StrGeneralSeatModel.AirPackageKindLabel(p.Kind).ToUpperInvariant();
+                        head = p.Callsign;
+                        sub = MfdStrings.Chrome.KindAirPackage(StrGeneralSeatModel.AirPackageKindLabel(p.Kind));
                         tone = select;
-                        string tgt = p.TargetFrontId > 0
-                            ? "FRONT #" + p.TargetFrontId.ToString(CultureInfo.InvariantCulture)
-                            : p.TargetZoneId > 0
-                                ? StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId).ToUpperInvariant()
-                                : "THEATER";
+                        string tgt = p.TargetZoneId > 0
+                            ? StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId)
+                            : MfdStrings.Chrome.TheaterWord;
                         dest.Insert(0, new MapMenuRow
                         {
-                            Key = "FLIGHT",
-                            Value = p.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" +
-                                    p.PlannedCount.ToString(CultureInfo.InvariantCulture) + " · " +
-                                    StrGeneralSeatModel.AirPhaseLabel(p.Phase),
+                            Key = MfdStrings.Chrome.CtxKeyFlight,
+                            Value = MfdStrings.Chrome.FlightReadout(p.AliveCount, p.PlannedCount, StrGeneralSeatModel.AirPhaseLabel(p.Phase)),
                             Tone = select,
                         });
-                        dest.Insert(1, new MapMenuRow { Key = "TASKING", Value = tgt, Tone = ink });
+                        dest.Insert(1, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyTasking, Value = tgt, Tone = ink });
                         return true;
                     }
                 }
                 return false;
 
-            case StrMapHitKind.Front:
-                if (snap.Fronts != null)
-                {
-                    for (int i = 0; i < snap.Fronts.Count; i++)
-                    {
-                        WarFrontView f = snap.Fronts[i];
-                        if (f.Id != hitId) continue;
-                        head = StrGeneralSeatModel.FrontLabel(in snap, f);
-                        sub = "FRONT SECTOR · " + StrGeneralSeatModel.PostureLabel(f.Posture);
-                        tone = f.Posture == WarPosture.Breakthrough ? AvStyleHost.FuiColor("danger", AvTheme.Alert)
-                            : f.Posture == WarPosture.Advance ? caution
-                            : friendly;
-                        int trench = Mathf.RoundToInt(StrGeneralSeatModel.ComputeFrontEntrench01(in snap, in f) * 100f);
-                        string forces = StrGeneralSeatModel.FrontForces(f.GroupCount, -1, trench);
-                        dest.Insert(0, new MapMenuRow { Key = "FORCES", Value = forces, Tone = tone });
-                        if (f.Directive.ObjectiveId > 0)
-                        {
-                            string obj = StrGeneralSeatModel.ZoneName(in snap, f.Directive.ObjectiveId);
-                            if (!string.IsNullOrEmpty(obj))
-                                dest.Insert(1, new MapMenuRow { Key = "OBJECTIVE", Value = obj.ToUpperInvariant(), Tone = caution });
-                        }
-                        return true;
-                    }
-                }
-                return false;
+            case StrMapHitKind.Zone:
+                if (!snap.TryGetObjective(WarState.LocalSide, hitId, out WarObjectiveView o)) return false;
+                tone = StrUiKit.ObjectiveColor(WarObjectiveStatus.Read(in snap, in o, out string state));
+                head = StrGeneralSeatModel.ZoneName(in snap, hitId);
+                sub = state;
+                dest.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyForces, Value = StrGeneralSeatModel.Forces(in o), Tone = tone });
+                return true;
 
             case StrMapHitKind.General:
                 if (snap.Generals != null)
@@ -742,18 +704,18 @@ internal static class MfdMapInteractions
                     {
                         WarGeneralView g = snap.Generals[i];
                         if (g.Id != hitId) continue;
-                        head = g.Name.ToUpperInvariant();
-                        sub = "COMMAND OFFICER";
+                        head = g.Name;
+                        sub = MfdStrings.Chrome.KindCommandOfficer;
                         tone = AvStyleHost.FuiColor("picked", AvTheme.Picked);
                         dest.Insert(0, new MapMenuRow
                         {
-                            Key = "POST",
-                            Value = StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g).ToUpperInvariant(),
+                            Key = MfdStrings.Chrome.CtxKeyPost,
+                            Value = StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g),
                             Tone = tone,
                         });
                         dest.Insert(1, new MapMenuRow
                         {
-                            Key = "STATUS",
+                            Key = MfdStrings.Chrome.CtxKeyStatus,
                             Value = StrGeneralSeatModel.GeneralStatusLabel(in g),
                             Tone = ink,
                         });
@@ -779,8 +741,8 @@ internal static class MfdMapInteractions
                 if (g.Id != hitId) continue;
                 dest.Insert(0, new MapMenuRow
                 {
-                    Key = "GROUP",
-                    Value = g.Name.ToUpperInvariant() + " · " + g.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + g.MaxCount.ToString(CultureInfo.InvariantCulture),
+                    Key = MfdStrings.Chrome.CtxKeyGroup,
+                    Value = MfdStrings.Chrome.CompactGroup(g.Name.ToUpperInvariant(), g.AliveCount, g.MaxCount),
                     Tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly),
                 });
                 return;
@@ -794,27 +756,17 @@ internal static class MfdMapInteractions
                 if (p.Id != hitId) continue;
                 dest.Insert(0, new MapMenuRow
                 {
-                    Key = "AIR PKG",
-                    Value = p.Callsign.ToUpperInvariant() + " · " + StrGeneralSeatModel.AirPackageKindShort(p.Kind) + " · " + StrGeneralSeatModel.AirPhaseLabel(p.Phase),
+                    Key = MfdStrings.Chrome.CtxKeyAirPkg,
+                    Value = MfdStrings.Chrome.CompactAirPkg(p.Callsign.ToUpperInvariant(), StrGeneralSeatModel.AirPackageKindShort(p.Kind), StrGeneralSeatModel.AirPhaseLabel(p.Phase)),
                     Tone = AvStyleHost.FuiColor("select", AvTheme.Accent),
                 });
                 return;
             }
         }
-        else if (hitKind == StrMapHitKind.Front && snap.Fronts != null)
+        else if (hitKind == StrMapHitKind.Zone && snap.TryGetObjective(WarState.LocalSide, hitId, out WarObjectiveView o))
         {
-            for (int i = 0; i < snap.Fronts.Count; i++)
-            {
-                WarFrontView f = snap.Fronts[i];
-                if (f.Id != hitId) continue;
-                dest.Insert(0, new MapMenuRow
-                {
-                    Key = "FRONT",
-                    Value = StrGeneralSeatModel.FrontLabel(in snap, f) + " · " + StrGeneralSeatModel.PostureLabel(f.Posture),
-                    Tone = AvStyleHost.FuiColor("caution", AvTheme.Warning),
-                });
-                return;
-            }
+            Color tone = StrUiKit.ObjectiveColor(WarObjectiveStatus.Read(in snap, in o, out string state));
+            dest.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyObjective, Value = state, Tone = tone });
         }
     }
 
@@ -846,7 +798,7 @@ internal static class MfdMapInteractions
         {
             MapMenuAction a = actions[i];
             a.Invoke = Closing(a.Invoke);
-            if (string.IsNullOrEmpty(a.Group)) a.Group = "WING";
+            if (string.IsNullOrEmpty(a.Group)) a.Group = MfdStrings.Chrome.GroupWing;
             actions[i] = a;
         }
     }
@@ -864,8 +816,9 @@ internal static class MfdMapInteractions
     }
 
     internal static string LegText(GlobalPosition from, GlobalPosition to) =>
-        AvNum.Fixed(MapFix.Bearing(from.x, from.z, to.x, to.z), 0).PadLeft(3, '0') + "° / " +
-        AvNum.Fixed(MapFix.Range(from.x, from.z, to.x, to.z) / 1000f, 1) + " KM";
+        MfdStrings.Chrome.LegKm(
+            AvNum.Fixed(MapFix.Bearing(from.x, from.z, to.x, to.z), 0).PadLeft(3, '0'),
+            AvNum.Fixed(MapFix.Range(from.x, from.z, to.x, to.z) / 1000f, 1));
 
     internal static string FromMark(GlobalPosition to) => mark.HasValue ? LegText(mark.Value, to) : null;
 
@@ -886,8 +839,8 @@ internal static class MfdMapInteractions
     internal static void ArmMark(MarkTool tool)
     {
         if (ArmedMark == tool || tool == MarkTool.None) { MapPicker.Disarm(MarkOwner); return; }
-        string prompt = tool == MarkTool.Range ? "RANGE MARK · RIGHT-CLICK THE MAP"
-            : tool == MarkTool.Zone ? "LANDING ZONE · RIGHT-CLICK THE MAP" : "COPY FIX · RIGHT-CLICK THE MAP";
+        string prompt = tool == MarkTool.Range ? MfdStrings.Chrome.PromptRangeMark
+            : tool == MarkTool.Zone ? MfdStrings.Chrome.PromptLandingZone : MfdStrings.Chrome.PromptCopyFix;
         if (!MapPicker.TryArm(MarkOwner, MapPicker.GestureRight, prompt)) { Echo(MfdStrings.Map.TheMapIsBusyWithAnotherPick); return; }
         markTool = tool;
         markPress = false;
@@ -1045,7 +998,7 @@ internal static class MfdMapInteractions
         banner.anchoredPosition = new Vector2(Mathf.Max(8f, (viewport.rect.width - BannerWidth) * .5f), 14f + BannerHeight);
         if (prompt == bannerPrompt) return;
         bannerPrompt = prompt;
-        bannerWhat.text = prompt.ToUpperInvariant();
+        AvText.Set(bannerWhat, prompt);
     }
 
     private static void BuildBanner(RectTransform viewport)
@@ -1115,7 +1068,7 @@ internal static class MfdMapInteractions
             Select(map, unit);
         }
         int selectedCount = map.selectedIcons?.Count ?? 0;
-        Echo(selectedCount == 1 ? "1 TRACK SELECTED" : $"{selectedCount} TRACKS SELECTED");
+        Echo(MfdStrings.Chrome.TracksSelected(selectedCount));
     }
 
     internal static void FrameSelection()
@@ -1158,7 +1111,7 @@ internal static class MfdMapInteractions
         CollectVisibleType(map, exemplar);
         ClearSelection(map);
         for (int i = 0; i < candidates.Count; i++) Select(map, candidates[i]);
-        Echo(candidates.Count == 1 ? "1 TRACK SELECTED" : $"{candidates.Count} TRACKS SELECTED");
+        Echo(MfdStrings.Chrome.TracksSelected(candidates.Count));
     }
 
     private static int CountVisibleType(DynamicMap map, Unit exemplar)
@@ -1483,7 +1436,6 @@ internal static class MfdMapInteractions
 
     private static bool BoxBlocked() => CommsState.BlocksBoxSelection ||
         UnitControlState.IsFireControlMapActive ||
-        StrCommanderController.IsDragging ||
         (StrCommanderController.CommanderUiActive && StrCommanderController.LocalCanCommand &&
          CommandOverlayState.ActiveStrTool != StrMapTool.None);
 

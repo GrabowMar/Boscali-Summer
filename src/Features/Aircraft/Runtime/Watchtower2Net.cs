@@ -68,6 +68,10 @@ internal struct TectonImpactEvent
     public float DelayS;
 }
 
+/// <summary>
+/// Network messages of the Watchtower II targeting pod: a pilot's request to switch FAC auto-paint, and the host's list of
+/// lased targets for all clients and late joiners.
+/// </summary>
 internal static class WatchtowerNet
 {
     internal const byte ProtocolVersion = 1;
@@ -218,6 +222,10 @@ internal static class WatchtowerNet
     }
 }
 
+/// <summary>
+/// Sends Veil smoke clouds from the host to clients, with the pod and tube that fired so that ammunition counts match, and
+/// the clouds still in the air to a late joiner.
+/// </summary>
 internal static class VeilNet
 {
     internal const byte ProtocolVersion = 2;

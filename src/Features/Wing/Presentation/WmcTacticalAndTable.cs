@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The Wing panel's ORDERS tab: runs the command card, evasive REACT buttons, order queue and Skywell resupply, greys out
+/// orders with the reason, and picks which wingman alert to show.
+/// </summary>
 internal sealed class WmcTactical : IWmcPage
 {
     private const float FlashSeconds = 0.35f;
@@ -33,6 +37,7 @@ internal sealed class WmcTactical : IWmcPage
     private readonly Alert[] alerts = new Alert[AlertList.Max];
     private string alertText, callBlocker, reactWhy;
     private WmcArmedAlert armedAlert;
+    private AvCard noWingCard;
     private WmcCommandCard card;
     private WmcQueueLane queue;
     private AvButtons skywell;
@@ -132,8 +137,24 @@ internal sealed class WmcTactical : IWmcPage
     {
         armedAlert = f.Add(new WmcArmedAlert(f.Content, Here, () => last?.Map.Disarm()));
         armedAlert.Rect.gameObject.SetActive(false);
-        skywell = f.Buttons(new AvControl.Spec("SKYWELL  /  RESUPPLY", PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
+        skywell = f.Buttons(new AvControl.Spec(MfdStrings.Overlays.WingSkywellResupply, PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
         skywell.SetShown(false);
+        noWingCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, brackets: true));
+        noWingCard.SetHighlight(AvInk.Hairline.WithAlpha(0.65f), AvInk.Select.WithAlpha(0.85f));
+        MfdPlateArt wingArt = AvLay.Child(noWingCard.Rect, "WingPlate").gameObject.AddComponent<MfdPlateArt>();
+        if (MfdPlates.Apply(wingArt, MfdPlate.Flight))
+        {
+            wingArt.color = MfdPlates.Tint(background: true).WithAlpha(0.35f);
+            wingArt.rectTransform.anchorMin = new Vector2(1f, 0f);
+            wingArt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            wingArt.rectTransform.pivot = new Vector2(1f, 0.5f);
+            wingArt.rectTransform.sizeDelta = new Vector2(96f, -4f);
+            wingArt.rectTransform.anchoredPosition = new Vector2(-2f, 0f);
+        }
+        AvNote emptyNote = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.Head));
+        emptyNote.Set(MfdStrings.Wing.WmcNoWingTitle);
+        AvNote emptyHint = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.ProseSmall));
+        emptyHint.Set(MfdStrings.Wing.WmcNoWingHint);
         BuildGrid(f);
     }
 
@@ -289,11 +310,12 @@ internal sealed class WmcTactical : IWmcPage
     {
         bool showGrid = c.Count > 0;
         if (card.Shown != showGrid) { card.SetShown(showGrid); reactRow.SetShown(showGrid); relayout = true; }
+        if (noWingCard != null && noWingCard.Shown == showGrid) { noWingCard.SetShown(!showGrid); relayout = true; }
         bool booked = WingRosterState.WingOrders.SkywellActive;
         skywell.SetShown(c.CanOrder && (booked || (WingRosterState.WingOrders.SkywellAvailable && !AircraftCapabilityState.Skywell.Carried)));
         AvControl button = skywell.Controls[0];
         button.Latched = booked;
-        button.Label = booked ? "SKYWELL  /  CANCEL" : "SKYWELL  /  RESUPPLY";
+        button.Label = booked ? "Skywell  /  cancel" : "Skywell  /  resupply";
         RefreshCue(c);
         if (!showGrid) { RefreshQueue(c); return; }
         HelosInScope(c, out bool anyHelo, out bool allHelo, out bool heloInWing);
@@ -498,6 +520,10 @@ internal sealed class WmcTactical : IWmcPage
     }
 }
 
+/// <summary>
+/// The amber bar on the ORDERS tab while an order waits for a click on the map: what to click, CANCEL, and for ORBIT and
+/// HOLD a HERE button that uses the wingmen's present position.
+/// </summary>
 internal sealed class WmcArmedAlert : AvPart
 {
     private const float  IconSize = 18f, BtnH = 26f, HereW = 50f, CancelW = 58f;
@@ -562,6 +588,10 @@ internal sealed class WmcArmedAlert : AvPart
     }
 }
 
+/// <summary>
+/// The flight strip above every Wing panel tab: lowest fuel and ammunition, threat state, and a foldable roster with each
+/// wingman's callsign, type, task, fuel, ammo and damage.
+/// </summary>
 internal sealed class WmcWingTable : AvPart
 {
     public const int MaxMembers = WcSnapshot.MaxMembers, MaxElements = ElementRoster.MaxElements;
@@ -618,15 +648,15 @@ internal sealed class WmcWingTable : AvPart
         sumPillDot = AvFrame.Add(vitalsStrip, "StatusDot", default(AvChamfer)); sumPillDot.Radius = 0f; sumPillDot.Stroke = 0f; sumPillDot.raycastTarget = false;
         sumAlert = Label("Status", AvTextRole.Label, parent: vitalsStrip);
         scopeBar = new WmcScopeBar(Rect, MfdStrings.Wing.Scope, () => { if (collapsible) SummaryPicked?.Invoke(); }) { Parent = this }; scopeBar.Rect.gameObject.SetActive(false);
-        AvTip.Set(scopeBar.Rect, "Select the whole wing, an element or a pilot. Shift adds a pilot to the selection.");
+        AvTip.Set(scopeBar.Rect, MfdStrings.Overlays.WingScopeBarTip);
         headBack = AvFrame.Add(Rect, "HeadBack", default(AvChamfer)); headBack.Stroke = 0f; headBack.raycastTarget = false;
         headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
-        string[] words = { "#", "CALLSIGN", "TYPE", "TASK", "FUEL", "AMMO" };
+        string[] words = { "#", "Callsign", "Type", "Task", "Fuel", "Ammo" };
         headings = new TMP_Text[words.Length];
         for (int i = 0; i < words.Length; i++)
         {
             headings[i] = Label("H" + words[i], AvTextRole.Label, i >= 4 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft);
-            headings[i].text = words[i];
+            AvText.Set(headings[i], words[i]);
         }
         for (int e = 0; e < heads.Length; e++) heads[e] = MakeCell("Head" + e, true, e);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeCell("Row" + i, false, i);
@@ -968,7 +998,7 @@ internal sealed class WmcWingTable : AvPart
         if (key == h.Key) return;
         h.Key = key; string letter = ElementRoster.Letter(e);
         AvText.Set(h.Num, letter);
-        AvText.Set(h.Name, "ELEMENT " + letter + (string.IsNullOrEmpty(name) || name == letter ? "" : " · " + Cut(name, 10)) + " · " + AvNum.Fixed(members, 0) + " " + MfdStrings.Wing.AircraftUpper);
+        AvText.Set(h.Name, "Element " + letter + (string.IsNullOrEmpty(name) || name == letter ? "" : " · " + Cut(name, 10)) + " · " + AvNum.Fixed(members, 0) + " " + MfdStrings.Wing.AircraftUpper);
         AvText.Set(h.Task, p == null ? (e == 0 ? "" : WmcText.Unknown) : !p.Active ? (e == 0 ? "" : MfdStrings.Wing.Form) : TaskCard.Short(p.Current, p.Leg, p.Lead != null ? p.Lead.Position : Vec3.Zero, p.Lead != null ? p.Lead.Speed : 0f));
         h.Task.color = AvInk.Dim;
     }
@@ -1041,6 +1071,10 @@ internal sealed class WmcWingTable : AvPart
     }
 }
 
+/// <summary>
+/// The grid of order buttons on the ORDERS tab, each with icon, wing key letter, a mark if it needs a map click or a second
+/// press, and a row of dots for the wing's elements.
+/// </summary>
 internal sealed class WmcCommandCard : AvPart
 {
     public const int Count = OrderGrid.Rows * OrderGrid.Columns;
@@ -1178,6 +1212,10 @@ internal sealed class WmcCommandCard : AvPart
     }
 }
 
+/// <summary>
+/// The row of buttons that chooses who gets the next order, the whole wing or one element, plus the button that folds the
+/// roster table open or shut.
+/// </summary>
 internal sealed class WmcScopeBar : AvPart
 {
     private const float KeyW = 44f, AllW = 40f, ChipMax = 112f, ChipGap = 4f, ListBtnW = 28f, ButtonH = 28f, ListBtnH = 26f;
@@ -1197,13 +1235,13 @@ internal sealed class WmcScopeBar : AvPart
         TextMeshProUGUI kt = AvText.Make(Rect, "Key", AvTextRole.Label, keyText, TextAlignmentOptions.MidlineLeft); AvText.Fit(kt, false); kt.overflowMode = TextOverflowModes.Ellipsis; key = kt;
         allChip = MakePill(MfdStrings.Wing.All, PickAll, "Orders go to the whole wing.");
         for (int e = 0; e < elementChips.Length; e++)
-        { int k = e; string letter = ElementRoster.Letter(e); elementChips[e] = MakePill(letter, () => PickElement(k), "Orders go to Element " + letter + "."); elementChips[e].gameObject.SetActive(false); }
+        { int k = e; string letter = ElementRoster.Letter(e); elementChips[e] = MakePill(letter, () => PickElement(k), MfdStrings.Overlays.WingOrdersToElement(letter)); elementChips[e].gameObject.SetActive(false); }
         listToggle = AvControl.Make(Rect, new AvControl.Spec("", onListToggle, AvButtonStyle.Quiet, AvIcon.ListDetails));
         listToggle.SingleLine(); listToggle.Bracket = 0f;
         listToggle.SetRadius(0f);
         listToggle.SetGlyphSize(14f);
         listToggle.Latched = true;
-        AvTip.Set(listToggle.Rect, "Expand or collapse the wing roster table.");
+        AvTip.Set(listToggle.Rect, MfdStrings.Overlays.WingRosterToggleTip);
         Restyle();
     }
 
@@ -1373,6 +1411,10 @@ internal sealed class WmcQueueLane : AvPart
     }
 }
 
+/// <summary>
+/// The card under the flight strip on the ORDERS tab while the wing is empty: aircraft silhouette, price and launch field,
+/// or why a call is refused, with buttons to call or open SUPPLY.
+/// </summary>
 internal sealed class WmcRequisitionCard : AvPart
 {
     private const float Padding = 14f, Gap = 8f, IconSize = 78f, ButtonHeight = 38f;
@@ -1398,8 +1440,8 @@ internal sealed class WmcRequisitionCard : AvPart
         Call = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.CallWingman, call, AvButtonStyle.Primary, AvIcon.Radio)); Call.SetLabelRole(AvTextRole.Title);
         Call.gameObject.SetActive(false);
         Supply = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.OpenSupply, supply, AvButtonStyle.Primary, AvIcon.Truck)); Supply.SetLabelRole(AvTextRole.Head);
-        AvTip.Set(Call.Rect, "Request this aircraft at the quoted price.");
-        AvTip.Set(Supply.Rect, "Choose an aircraft, pilot and departure base.");
+        AvTip.Set(Call.Rect, MfdStrings.Overlays.WingCallTip);
+        AvTip.Set(Supply.Rect, MfdStrings.Overlays.WingSupplyTip);
         Restyle();
     }
 
@@ -1474,7 +1516,7 @@ internal static class MemberLine
         var duty = (MemberDuty)m.Duty;
         if (duty == MemberDuty.Engaged && !string.IsNullOrEmpty(targetCode)) return "ATK " + targetCode;
         string state = WingRows.State(m);
-        return duty == MemberDuty.Formation ? "FORM · " + state : state;
+        return duty == MemberDuty.Formation ? "Form · " + state : state;
     }
 
     public static string FuelRail(byte flags)

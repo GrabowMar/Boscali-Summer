@@ -4,6 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Spawns a named particle prefab from the packed particle bundle at a world position, keeps it in place when the map
+/// origin shifts and destroys it once it has burnt out.
+/// </summary>
 internal static class ParticleFx
 {
     private const string Resource = "BoscaliSummer.Fx.particles.bundle";

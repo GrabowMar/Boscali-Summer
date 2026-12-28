@@ -49,7 +49,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         : base(MfdSlots.Encyclopedia, MfdStrings.Encyclopedia.Title, "BoscaliEncyclopedia.Screen", false, MfdMount.Host | MfdMount.Wrap)
     {
         settings = eventsSettings;
-        Rail = new MfdRailInfo(MfdStrings.Encyclopedia.Title, AvIcon.Database, MfdRailGroup.Aux, 0);
+        Rail = new MfdRailInfo(MfdStrings.Encyclopedia.Title, AvIcon.Codex, MfdRailGroup.Aux, 0);
     }
 
     public override bool Enabled => true;
@@ -76,7 +76,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     {
         var fullAction = new FullViewHeaderPart(console.Root, OpenFullWindow);
         AvTip.Set(fullAction.Button.Rect, MfdStrings.Encyclopedia.FullViewTip);
-        console.HeaderRight(fullAction, 124f);
+        console.HeaderRight(fullAction, 136f);
 
         AvFlow p = console.Page(0);
 
@@ -85,8 +85,8 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         for (int i = 0; i < 4; i++)
         {
             int sA = i, sB = i + 4;
-            rowA[i] = new AvControl.Spec(EncyclopediaShelf.ShortNames[sA], () => SelectShelf(sA), AvButtonStyle.Quiet, EncyclopediaShelf.Icons[sA]);
-            rowB[i] = new AvControl.Spec(EncyclopediaShelf.ShortNames[sB], () => SelectShelf(sB), AvButtonStyle.Quiet, EncyclopediaShelf.Icons[sB]);
+            rowA[i] = new AvControl.Spec(EncyclopediaShelf.ShortNames[sA], () => SelectShelf(sA), AvButtonStyle.Default, EncyclopediaShelf.Icons[sA]);
+            rowB[i] = new AvControl.Spec(EncyclopediaShelf.ShortNames[sB], () => SelectShelf(sB), AvButtonStyle.Default, EncyclopediaShelf.Icons[sB]);
         }
         AvControl[] ctrlsA = p.Buttons(rowA).Controls;
         AvControl[] ctrlsB = p.Buttons(rowB).Controls;
@@ -130,6 +130,8 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
             new AvControl.Spec(MfdStrings.Console.Next, () => StepPage(1), AvButtonStyle.Default, AvIcon.ChevronRight, iconRight: true));
         prevBtn = nav.Controls[0];
         nextBtn = nav.Controls[1];
+        AvTip.Set(prevBtn.Rect, MfdStrings.EncyclopediaPanel.PrevPageTip);
+        AvTip.Set(nextBtn.Rect, MfdStrings.EncyclopediaPanel.NextPageTip);
 
         lastEventsEnabled = EventsEnabled;
         dirty = true;
@@ -245,8 +247,8 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         string pStr = (indexPage + 1).ToString(CultureInfo.InvariantCulture);
         string tStr = totalPages.ToString(CultureInfo.InvariantCulture);
         indexSection.SetCaption(totalPages > 1
-            ? EncyclopediaShelf.Names[currentShelf] + " · " + countStr + " · " + MfdStrings.Encyclopedia.PageSlash(pStr, tStr)
-            : EncyclopediaShelf.Names[currentShelf] + " · " + countStr);
+            ? MfdStrings.EncyclopediaPanel.IndexHeaderPaged(EncyclopediaShelf.Names[currentShelf], countStr, MfdStrings.Encyclopedia.PageSlash(pStr, tStr))
+            : MfdStrings.EncyclopediaPanel.IndexHeader(EncyclopediaShelf.Names[currentShelf], countStr));
         emptySearchNote.SetShown(!hasSelection);
 
         float strength = settings != null ? settings.EffectStrength.Value : 1f;
@@ -289,7 +291,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     {
         if (u == null) return;
         string costText = u.Figures.Length > 0 ? u.Figures[u.Figures.Length - 1].Text + " " + u.Figures[u.Figures.Length - 1].Unit : string.Empty;
-        summaryHeaderRow.Set(u.Name.ToUpperInvariant(), u.Code, costText, AvState.Info);
+        summaryHeaderRow.Set(u.Name, u.Code, costText, AvState.Info);
 
         string sub = EncyclopediaLibrary.RoleName(u.Role);
         if (!string.IsNullOrEmpty(u.Reported) && !string.Equals(u.Reported, u.Name, StringComparison.OrdinalIgnoreCase))

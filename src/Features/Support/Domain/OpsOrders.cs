@@ -11,6 +11,13 @@ internal static class OpsOrders
     public const float ArmSeconds = 1.5f;
     /// <summary>Least reach of an area mission: a sector is often smaller than what a salvo or a jammer covers.</summary>
     public const float MinRadiusM = 5000f;
+    /// <summary>How long an SOF team stays hidden where it stands once its job is done, waiting for the next call.</summary>
+    public const float TeamHoldS = 240f;
+    /// <summary>From the charge being set to the blast: a team killed in between never blows it.</summary>
+    public const float ChargeFuseS = 12f;
+
+    /// <summary>How far from where it stands a team in the field takes the next call, for the reach its helicopter has.</summary>
+    public static float TeamReachM(float heliRangeM) => heliRangeM * 0.2f;
 
     public static bool Valid(WarOpsActionId action, byte mode) =>
         OpsDefinitions.TryGetAction(action, out _) && (mode == 0 || mode == 1 && action != WarOpsActionId.AsatLaunch);
@@ -29,8 +36,8 @@ internal static class OpsOrders
             WarOpsActionId.MoverTracking => Alt(26, 45, 70, "Lock onto nearest moving convoy"),
             WarOpsActionId.TungstenRod => Alt(65, 25, 85, "3-rod Starfall cluster disrupts supply links", -0.15f),
             WarOpsActionId.JamRadar => Alt(12, 18, 30, "Brief pulse with double coverage"),
-            WarOpsActionId.CommsBlackout => Alt(34, 20, 75, "Also cut a linked enemy sector"),
-            WarOpsActionId.AdNetDown => Alt(48, 18, 85, "Cut both launch and data services"),
+            WarOpsActionId.CommsBlackout => Alt(34, 20, 30, "Also cut a linked enemy sector"),
+            WarOpsActionId.AdNetDown => Alt(48, 18, 30, "Cut both launch and data services"),
             WarOpsActionId.WatchPost => Alt(15, 300, 80, "Report moving patrols over a wider area"),
             WarOpsActionId.Lase => Alt(16, 150, 45, "Prioritize moving ground vehicles"),
             WarOpsActionId.Sabotage => Alt(24, 75, 80, "Cut supply routes only, spare the site", 0.30f),

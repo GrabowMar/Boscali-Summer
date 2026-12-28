@@ -11,6 +11,10 @@ internal static class CyberShareContext
     [ThreadStatic] internal static Unit DetectingUnit;
 }
 
+/// <summary>
+/// Makes a jammed radar miss or delay contacts by patching TargetDetector.DetectTarget, and notes which unit is looking so
+/// a comms blackout can stop it sharing the track.
+/// </summary>
 [HarmonyPatch(typeof(TargetDetector), nameof(TargetDetector.DetectTarget))]
 internal static class CyberDetectScopePatch
 {

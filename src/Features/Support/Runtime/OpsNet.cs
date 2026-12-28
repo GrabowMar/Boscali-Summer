@@ -30,8 +30,10 @@ internal struct OpsSatelliteWire
     public float DazzledUntil;
 }
 
+/// <summary>A jam or hack over the ground: JAM RADAR, AD NET DOWN or BLACKOUT. Both sides get it, for the pilots who fly through it.</summary>
 internal struct OpsJamWire
 {
+    public WarOpsActionId Action;
     public byte JammerSide;
     public int ZoneId;
     public float X;
@@ -81,6 +83,10 @@ internal sealed class OpsBaseWire
     public OpsModuleWire[] Modules = Array.Empty<OpsModuleWire>();
     /// <summary>The base's OPS site ids by WarOpsSiteKind; 0 = none.</summary>
     public int[] SiteIds = Array.Empty<int>();
+    /// <summary>For the owner's side only: how far its data centre was traced at <see cref="TraceAt"/> (<see cref="OpsTrace"/>).</summary>
+    public float Trace, TraceAt;
+    /// <summary>For the owner's side only: where its SOF team waits in the field, and until when. TeamUntil 0 = no team.</summary>
+    public float TeamX, TeamZ, TeamUntil;
 
     /// <summary>What the base is doing, read from its modules. <paramref name="scratch"/> is reused, so no list is allocated.</summary>
     public OpsFobStatus Status(List<OpsFobModule> scratch)
@@ -206,9 +212,13 @@ internal struct OpsBaseOrderMessage
     public float Z;
 }
 
+/// <summary>
+/// Multiplayer messages of the OPS board: the host sends each side its own picture, late joiners included, and checks and
+/// answers clients' mission calls and FOB orders.
+/// </summary>
 internal sealed class OpsNet : ISceneService
 {
-    public const byte ProtocolVersion = 13;
+    public const byte ProtocolVersion = 14;
     private const int MaxLaunches = 16;
     private const int MaxSatellites = 16;
     private const int MaxLedgers = 64;
@@ -461,7 +471,7 @@ internal sealed class OpsNet : ISceneService
 
     private static void SendReply(INetworkPlayer peer, bool accepted, string sentence, HudTone? tone = null)
     {
-        if (peer == null || !peer.IsAuthenticated) return;
+        if (peer == null || !peer.IsAuthenticated || !peer.IsConnected) return;
         peer.Send(new OpsCallReplyMessage
         {
             Protocol = ProtocolVersion,
@@ -518,6 +528,7 @@ internal sealed class OpsNet : ISceneService
         for (int i = 0; i < jc; i++)
         {
             OpsJamWire j = jams[i];
+            w.WriteByte((byte)j.Action);
             w.WriteByte(j.JammerSide);
             w.WritePackedInt32(j.ZoneId);
             w.WriteSingle(FiniteOrZero(j.X));
@@ -626,6 +637,11 @@ internal sealed class OpsNet : ISceneService
         int sc = Math.Min(siteIds.Length, MaxSiteKinds);
         w.WriteByte((byte)sc);
         for (int i = 0; i < sc; i++) w.WritePackedInt32(siteIds[i]);
+        w.WriteSingle(FiniteOrZero(b.Trace));
+        w.WriteSingle(FiniteOrZero(b.TraceAt));
+        w.WriteSingle(FiniteOrZero(b.TeamX));
+        w.WriteSingle(FiniteOrZero(b.TeamZ));
+        w.WriteSingle(FiniteOrZero(b.TeamUntil));
     }
 
     private static bool TryReadBase(NetworkReader r, out OpsBaseWire b)
@@ -687,6 +703,11 @@ internal sealed class OpsNet : ISceneService
         var siteIds = new int[MaxSiteKinds];
         for (int i = 0; i < sc; i++) siteIds[i] = r.ReadPackedInt32();
         b.SiteIds = siteIds;
+        b.Trace = FiniteOrZero(r.ReadSingle());
+        b.TraceAt = FiniteOrZero(r.ReadSingle());
+        b.TeamX = FiniteOrZero(r.ReadSingle());
+        b.TeamZ = FiniteOrZero(r.ReadSingle());
+        b.TeamUntil = FiniteOrZero(r.ReadSingle());
         return true;
     }
 
@@ -761,6 +782,7 @@ internal sealed class OpsNet : ISceneService
         var jams = jc > 0 ? new OpsJamWire[jc] : Array.Empty<OpsJamWire>();
         for (int i = 0; i < jc; i++)
         {
+            var action = (WarOpsActionId)r.ReadByte();
             byte side = r.ReadByte();
             int zoneId = r.ReadPackedInt32();
             float x = r.ReadSingle();
@@ -769,6 +791,7 @@ internal sealed class OpsNet : ISceneService
             float until = r.ReadSingle();
             jams[i] = new OpsJamWire
             {
+                Action = action is WarOpsActionId.AdNetDown or WarOpsActionId.CommsBlackout ? action : WarOpsActionId.JamRadar,
                 JammerSide = side,
                 ZoneId = zoneId,
                 X = FiniteOrZero(x),

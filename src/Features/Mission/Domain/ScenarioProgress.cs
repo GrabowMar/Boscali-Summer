@@ -4,6 +4,10 @@ using System.Text;
 
 namespace BoscaliSummer.Features.Mission.Domain;
 
+/// <summary>
+/// The player's saved story progress: finished scenarios and remembered choices as plain text lines, and whether an earlier
+/// campaign chapter still locks a later one.
+/// </summary>
 internal sealed class ScenarioProgress
 {
     private readonly HashSet<string> done = new HashSet<string>(StringComparer.Ordinal);

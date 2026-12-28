@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The part of the war spine where the host builds units in factories, pays income, deploys battle groups, sends
+/// replacement vehicles to the front and takes stray vehicles into groups.
+/// </summary>
 internal sealed partial class WarSpineService
 {
     private const int FactoryKeyLimit = 128;
@@ -139,7 +143,7 @@ internal sealed partial class WarSpineService
                 }
             }
         }
-        return WarBrigadeCatalog.IsPrimevaSide(side);
+        return WarGroupCatalog.IsPrimevaSide(side);
     }
 
     internal WarStockpileUnitView[] ReadStockpileView(byte side)
@@ -150,7 +154,7 @@ internal sealed partial class WarSpineService
 
         bool isPrimeva = IsPrimevaFaction(side, hq);
         List<UnitDefinition>[] buckets = ScanUnlockedUnits(side, hq);
-        WarBrigadeCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
+        WarGroupCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
 
         var rows = new List<WarStockpileUnitView>(48);
         for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
@@ -191,12 +195,12 @@ internal sealed partial class WarSpineService
             for (int i = 0; i < enc.vehicles.Count; i++)
             {
                 VehicleDefinition v = enc.vehicles[i];
-                if (v == null || string.IsNullOrEmpty(v.jsonKey) || WarBrigadeCatalog.IsExcludedVehicle(v.jsonKey)) continue;
+                if (v == null || string.IsNullOrEmpty(v.jsonKey) || WarGroupCatalog.IsExcludedVehicle(v.jsonKey)) continue;
                 stockByKeyScratch[v.jsonKey] = Math.Max(0, hq.GetUnitSupply(v));
             }
         }
 
-        WarGroupTemplateStatusView[] statuses = WarBrigadeCatalog.ComputeAllGroupTemplateStatuses(side, stockByKeyScratch, isPrimeva);
+        WarGroupTemplateStatusView[] statuses = WarGroupCatalog.ComputeAllGroupTemplateStatuses(side, stockByKeyScratch, isPrimeva);
         if (enc == null || enc.vehicles == null) return statuses;
 
         // Replace baseline catalog emergency cost with exact live VehicleDefinition rush cost so UI & debit match.
@@ -204,7 +208,7 @@ internal sealed partial class WarSpineService
         {
             WarGroupTemplateStatusView st = statuses[t];
             if (st.CanDeployFromStock) continue;
-            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots(st.Template, side, isPrimeva);
+            WarGroupSlotDef[] slots = WarGroupCatalog.GetGroupSlots(st.Template, side, isPrimeva);
             float exactCost = 0f;
             for (int s = 0; s < slots.Length; s++)
             {
@@ -221,7 +225,7 @@ internal sealed partial class WarSpineService
     }
 
     internal WarOrderResult DeployGroupHost(
-        byte side, WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy)
+        byte side, WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy)
     {
         if (!GameAccess.IsServer() || !model.HasGraph)
             return new WarOrderResult(false, "Theater not active");
@@ -242,8 +246,8 @@ internal sealed partial class WarSpineService
             return new WarOrderResult(false, $"Battle Group cap ({WarRules.MaxGroupsPerSide}) reached");
 
         bool isPrimeva = IsPrimevaFaction(side, hq);
-        WarGroupTemplateDef defTemplate = WarBrigadeCatalog.GetGroupTemplate(template);
-        WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots(template, side, isPrimeva);
+        WarGroupTemplateDef defTemplate = WarGroupCatalog.GetGroupTemplate(template);
+        WarGroupSlotDef[] slots = WarGroupCatalog.GetGroupSlots(template, side, isPrimeva);
 
         var resolvedDefs = new List<(VehicleDefinition Def, int Count, int FromStock, int RushBuy)>(slots.Length);
         var tempDebit = new Dictionary<VehicleDefinition, int>(slots.Length);
@@ -292,22 +296,14 @@ internal sealed partial class WarSpineService
         int groupId = model.AllocateGroupId();
         string groupName = model.NewGroupName(side, template);
 
-        Front assignedFront = assignFrontId > 0 ? WarOrders.FindSideFront(model, side, assignFrontId) : null;
-        WarGroupMission mission = assignedFront != null
-            ? (assignedFront.IsFallbackLine ? WarGroupMission.Fallback : WarGroupMission.Frontline)
-            : defTemplate.DefaultMission;
-        if (mission == WarGroupMission.Frontline && assignedFront == null)
-            mission = WarGroupMission.Reserve;
-
-        int frontSlotIndex = assignedFront != null ? model.AssignStickyFrontSlot(assignedFront.Id, side, groupId) : -1;
+        WarGroupMission mission = objectiveZoneId != 0 ? WarGroupMission.Objective
+            : defTemplate.DefaultMission == WarGroupMission.Objective ? WarGroupMission.Reserve : defTemplate.DefaultMission;
         var group = new BattleGroup(
             groupId,
             side,
             groupName,
             template,
-            frontId: assignedFront != null ? assignedFront.Id : 0,
-            frontSlotIndex: frontSlotIndex,
-            targetZoneId: spawnZoneId,
+            targetZoneId: objectiveZoneId != 0 ? objectiveZoneId : spawnZoneId,
             mission: mission,
             stance: WarGroupStance.Balanced,
             readiness: 1f,
@@ -324,7 +320,7 @@ internal sealed partial class WarSpineService
         {
             PendingSpawns = totalUnits,
         };
-        model.UpsertGroup(group, topologyChange: assignedFront != null);
+        model.UpsertGroup(group, topologyChange: objectiveZoneId != 0);
 
         int seed = groupId * 17;
         for (int i = 0; i < resolvedDefs.Count; i++)
@@ -333,48 +329,6 @@ internal sealed partial class WarSpineService
 
         string costNote = rushCostTotal > 0f ? $" (Rush ${rushCostTotal:0.0}M)" : " (from stockpile)";
         return new WarOrderResult(true, $"Deploying {groupName} ({totalUnits} vehicles) at {spawnZone.Name}{costNote}");
-    }
-
-    // PHASE-2C-REMOVE: legacy brigade template reader kept for Phase 2b parallel compilation.
-    internal WarBrigadeTemplateStatusView[] ReadBrigadeTemplatesView(byte side)
-    {
-        if (side == 0 || !IsAvailable()) return Array.Empty<WarBrigadeTemplateStatusView>();
-        FactionHQ hq = FindHqForSide(side);
-        bool isPrimeva = IsPrimevaFaction(side, hq);
-        stockByKeyScratch.Clear();
-
-        Encyclopedia enc = Encyclopedia.i;
-        if (hq != null && enc != null && enc.vehicles != null)
-        {
-            for (int i = 0; i < enc.vehicles.Count; i++)
-            {
-                VehicleDefinition v = enc.vehicles[i];
-                if (v == null || string.IsNullOrEmpty(v.jsonKey) || WarBrigadeCatalog.IsExcludedVehicle(v.jsonKey)) continue;
-                stockByKeyScratch[v.jsonKey] = Math.Max(0, hq.GetUnitSupply(v));
-            }
-        }
-
-        WarBrigadeTemplateStatusView[] statuses = WarBrigadeCatalog.ComputeAllTemplateStatuses(side, stockByKeyScratch, isPrimeva);
-        if (enc == null || enc.vehicles == null) return statuses;
-
-        for (int t = 0; t < statuses.Length; t++)
-        {
-            WarBrigadeTemplateStatusView st = statuses[t];
-            if (st.CanDeployFromStock) continue;
-            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetSlots(st.Template, side, isPrimeva);
-            float exactCost = 0f;
-            for (int s = 0; s < slots.Length; s++)
-            {
-                stockByKeyScratch.TryGetValue(slots[s].JsonKey, out int have);
-                int need = Math.Max(0, slots[s].Count - have);
-                if (need <= 0) continue;
-                VehicleDefinition def = ResolveGroupVehicleDef(slots[s], WarBrigadeCatalog.MapLegacyTemplate(st.Template), side, isPrimeva);
-                exactCost += need * (def != null ? ComputeEmergencyUnitCost(def) : 10f);
-            }
-            statuses[t] = new WarBrigadeTemplateStatusView(
-                st.Template, st.Label, false, exactCost, st.MissingSummary, st.CompositionSummary, st.UnitCount);
-        }
-        return statuses;
     }
 
     /// <summary>Puts at most one ordered vehicle on the map per frame.</summary>
@@ -587,7 +541,7 @@ internal sealed partial class WarSpineService
     /// are not taken for base defences again, wherever they halt.</summary>
     private void ReleasePosts(BattleGroup g)
     {
-        g.MaxCount = Math.Max(g.AliveCount, WarBrigadeCatalog.GetGroupTotalUnitCount(
+        g.MaxCount = Math.Max(g.AliveCount, WarGroupCatalog.GetGroupTotalUnitCount(
             g.Template, g.Side, IsPrimevaFaction(g.Side, FindHqForSide(g.Side))));
         for (int i = 0; i < g.UnitIds.Length; i++)
             if (liveUnitByPidScratch.TryGetValue(g.UnitIds[i], out Unit u) && u.SavedUnit is SavedVehicle saved)
@@ -612,7 +566,7 @@ internal sealed partial class WarSpineService
 
         FactionHQ hq = FindHqForSide(g.Side);
         bool isPrimeva = IsPrimevaFaction(g.Side, hq);
-        WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots(g.Template, g.Side, isPrimeva);
+        WarGroupSlotDef[] slots = WarGroupCatalog.GetGroupSlots(g.Template, g.Side, isPrimeva);
 
         stockByKeyScratch.Clear();
         for (int i = 0; i < g.UnitIds.Length; i++)
@@ -706,7 +660,7 @@ internal sealed partial class WarSpineService
             if (ownedPids.Contains((int)gv.persistentID.Id)) continue;
             if (supplyLogistics.IsConvoyVehicle(gv.GetInstanceID())) continue;
             if (generalTransit.IsGeneralUnit(gv) || SupportFrontState.IsOpsUnit(gv)) continue;
-            if (gv.definition != null && WarBrigadeCatalog.IsExcludedVehicle(gv.definition.jsonKey)) continue;
+            if (gv.definition != null && WarGroupCatalog.IsExcludedVehicle(gv.definition.jsonKey)) continue;
             GlobalPosition pos = gv.GlobalPosition();
             if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) continue;
 
@@ -753,7 +707,7 @@ internal sealed partial class WarSpineService
                 if (gv.definition != null) clusterKeyScratch.Add(gv.definition.jsonKey);
             }
             int zoneId = first.Post != 0 ? first.Post : FindNearestFriendlyZoneId(first.Side, x, z);
-            WarGroupTemplate template = WarBrigadeCatalog.ClassifyGroupTemplateFromKeys(clusterKeyScratch);
+            WarGroupTemplate template = WarGroupCatalog.ClassifyGroupTemplateFromKeys(clusterKeyScratch);
             if (model.AutoAdoptCluster(first.Side, ids, x, z, zoneId, template, atPosts: first.Post != 0) == null) continue;
             sideGroups[first.Side]++;
             for (int k = 0; k < ids.Length; k++)
@@ -773,11 +727,7 @@ internal sealed partial class WarSpineService
             else if (now - since > GroupLifecycle.LoneStrayS) anyJoined |= TryJoinGroup(i, GroupLifecycle.LoneStrayReachM, now);
         }
 
-        if (anyJoined)
-        {
-            model.SyncGroupLinksToFronts();
-            model.MarkCountersDirty();
-        }
+        if (anyJoined) model.MarkCountersDirty();
     }
 
     private bool TryJoinGroup(int stray, float reachM, float now)
@@ -810,28 +760,28 @@ internal sealed partial class WarSpineService
         }
     }
 
-    /// <summary>A side without a player in command raises a group behind its neediest front when the stock has covered one for a while.</summary>
+    /// <summary>A side without a player in command raises a group behind its neediest town when the stock has covered one for a while.</summary>
     private void DeployFromStock(float now)
     {
         for (byte side = 1; side < MaxTrackedSides; side++)
         {
-            Front front = generalAi.IsPlayerSeated(side) ? null : GroupLifecycle.NeediestFront(model, side);
-            FactionHQ hq = front != null ? FindHqForSide(side) : null;
+            Zone town = generalAi.IsPlayerSeated(side) ? null : GroupLifecycle.NeediestTown(model, side);
+            FactionHQ hq = town != null ? FindHqForSide(side) : null;
             WarGroupTemplate? next = hq != null ? GroupLifecycle.NextTemplate(model, side, TemplatesInStock(side, hq)) : null;
             if (next == null) stockSince[side] = 0f;
             else if (stockSince[side] == 0f) stockSince[side] = now;
             if (next == null || now - stockSince[side] < GroupLifecycle.StockReadyS || now < nextDeployAt[side]) continue;
 
-            int size = WarBrigadeCatalog.GetGroupTotalUnitCount(next.Value, side, IsPrimevaFaction(side, hq));
+            int size = WarGroupCatalog.GetGroupTotalUnitCount(next.Value, side, IsPrimevaFaction(side, hq));
             if (sideGroups[side] >= WarRules.MaxGroupsPerSide ||
                 sideVehicles[side] + size > GroupLifecycle.VehiclesPerSide * TheaterOpsSettings.ArmySize) continue;
             nextDeployAt[side] = now + GroupLifecycle.DeployEveryS;
             WarOrderResult result = DeployGroupHost(
-                side, next.Value, GroupLifecycle.RearZone(model, front), assignFrontId: 0, allowEmergencyBuy: false);
+                side, next.Value, GroupLifecycle.RearOf(model, town).Id, objectiveZoneId: 0, allowEmergencyBuy: false);
             if (result.Accepted)
             {
                 BattleGroup raised = model.Groups[model.Groups.Count - 1];
-                // Air defence too waits for the general to give it a place; on a front it would count as part of the attack there.
+                // Air defence too waits for the general to give it a place.
                 raised.Mission = WarGroupMission.Reserve;
                 raised.IsAutoAdopted = true;
             }
@@ -844,9 +794,9 @@ internal sealed partial class WarSpineService
     {
         bool isPrimeva = IsPrimevaFaction(side, hq);
         int covered = 0;
-        for (int t = 0; t < WarBrigadeCatalog.GroupTemplateCount; t++)
+        for (int t = 0; t < WarGroupCatalog.GroupTemplateCount; t++)
         {
-            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots((WarGroupTemplate)t, side, isPrimeva);
+            WarGroupSlotDef[] slots = WarGroupCatalog.GetGroupSlots((WarGroupTemplate)t, side, isPrimeva);
             bool all = true;
             for (int i = 0; i < slots.Length && all; i++)
             {
@@ -911,18 +861,18 @@ internal sealed partial class WarSpineService
     }
 
     private static VehicleDefinition ResolveGroupVehicleDef(
-        WarBrigadeSlotDef slot, WarGroupTemplate template, byte side, bool isPrimeva)
+        WarGroupSlotDef slot, WarGroupTemplate template, byte side, bool isPrimeva)
     {
         VehicleDefinition exact = FindVehicleDefByKey(slot.JsonKey);
         if (exact != null && !exact.disabled && exact.unitPrefab != null &&
-            !WarBrigadeCatalog.IsExcludedVehicle(exact.jsonKey) &&
+            !WarGroupCatalog.IsExcludedVehicle(exact.jsonKey) &&
             exact.unitPrefab.TryGetComponent(out GroundVehicle gv) && gv.UnitCommand != null)
             return exact;
 
         Encyclopedia enc = Encyclopedia.i;
         if (enc == null || enc.vehicles == null) return null;
 
-        WarGroupTemplateDef defTemplate = WarBrigadeCatalog.GetGroupTemplate(template);
+        WarGroupTemplateDef defTemplate = WarGroupCatalog.GetGroupTemplate(template);
         string[] fallbacks = defTemplate.FallbackVehicleTypes;
         for (int f = 0; f < fallbacks.Length; f++)
         {
@@ -931,8 +881,8 @@ internal sealed partial class WarSpineService
             {
                 VehicleDefinition v = enc.vehicles[i];
                 if (v == null || v.disabled || v.unitPrefab == null) continue;
-                if (WarBrigadeCatalog.IsExcludedVehicle(v.jsonKey) ||
-                    !WarBrigadeCatalog.BelongsToFactionFamily(side, v.jsonKey, isPrimeva)) continue;
+                if (WarGroupCatalog.IsExcludedVehicle(v.jsonKey) ||
+                    !WarGroupCatalog.BelongsToFactionFamily(side, v.jsonKey, isPrimeva)) continue;
                 if (!string.Equals(v.vehicleType.ToString(), wantedType, StringComparison.OrdinalIgnoreCase)) continue;
                 if (v.unitPrefab.TryGetComponent(out GroundVehicle fbGv) && fbGv.UnitCommand != null)
                     return v;
@@ -1118,7 +1068,7 @@ internal sealed partial class WarSpineService
         float effMult = prod.IndustrialEfficiencyPct / 100f;
         int totalPts = Math.Max(1, prod.TotalPoints());
         bool isPrimeva = IsPrimevaFaction(side, hq);
-        WarBrigadeCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
+        WarGroupCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
         // What is already in stock covers part of the gap: build only the rest.
         for (int c = (int)WarProductionCategory.ArmorMech; c <= (int)WarProductionCategory.SamSupport; c++)
             foreach (UnitDefinition def in buckets[c])
@@ -1301,8 +1251,8 @@ internal sealed partial class WarSpineService
             {
                 VehicleDefinition veh = enc.vehicles[i];
                 if (veh == null || !IsUnlockedProduct(hq, veh)) continue;
-                if (WarBrigadeCatalog.IsExcludedVehicle(veh.jsonKey) ||
-                    !WarBrigadeCatalog.BelongsToFactionFamily(side, veh.jsonKey, isPrimeva))
+                if (WarGroupCatalog.IsExcludedVehicle(veh.jsonKey) ||
+                    !WarGroupCatalog.BelongsToFactionFamily(side, veh.jsonKey, isPrimeva))
                     continue;
                 WarProductionCategory cat = WarCategoryProduction.ClassifyUnit(
                     false,

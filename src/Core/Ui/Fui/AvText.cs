@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Creates text labels in a type role, shrinks text to fit down to the smallest legible size, and measures text height and
+/// width with a cache for the layout.
+/// </summary>
 public static class AvText
 {
     public static TextMeshProUGUI Make(RectTransform parent, string name, AvTextRole role, string text = "",
@@ -17,7 +21,7 @@ public static class AvText
         t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
         t.isTextObjectScaleStatic = true;
-        t.text = text ?? "";
+        t.text = AvStyleHost.Wording(text ?? "");
         return t;
     }
 
@@ -45,7 +49,7 @@ public static class AvText
 
     public static bool Set(TMP_Text t, string value)
     {
-        string v = value ?? "";
+        string v = AvStyleHost.Wording(value ?? "");
         if (t == null || t.text == v) return false;
         t.text = v;
         return true;

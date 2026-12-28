@@ -636,6 +636,10 @@ internal struct MegaplaneDamageSeed
     }
 }
 
+/// <summary>
+/// The part of the Groza's damage model that lets a joining client ask the host for part health and torn-off sections, and
+/// restores that damage on the client's copy.
+/// </summary>
 internal sealed partial class MegaplaneDamage
 {
     private SortedDictionary<byte, AeroPart> damageRoster;
@@ -746,6 +750,10 @@ internal sealed partial class MegaplaneDamage
     }
 }
 
+/// <summary>
+/// Shows holes and scorch marks on the Groza's skin: overlays authored damage meshes on a hull panel in two stages as the
+/// hit points of the part beneath it fall.
+/// </summary>
 internal static class MegaplaneSkinDamage
 {
     private static readonly string[] Groups = {
@@ -754,7 +762,7 @@ internal static class MegaplaneSkinDamage
         "Wing_Root_R","Wing_Inner_R","Wing_Mid_R","Wing_Outer_R","Wing_Tip_R",
         "Boom_L","Boom_R","Fin_L","Fin_R","Tailplane",
         "Pod_L1","Pod_L2","Pod_L3","Pod_L4","Pod_R1","Pod_R2","Pod_R3","Pod_R4",
-        "NoseAssist_L","NoseAssist_R","Flap_Inner_L","Flap_Inner_R","Flap_Outer_L","Flap_Outer_R",
+        "Flap_Inner_L","Flap_Inner_R","Flap_Outer_L","Flap_Outer_R",
         "Aileron_L","Aileron_R","Rudder_L","Rudder_R","Strongback_L","Strongback_R","HullPlate_L","HullPlate_R",
         "ForeCheek_L","ForeCheek_R","BridgeCrown","NoseChin"
     };
@@ -873,9 +881,13 @@ internal struct MegaplaneAskMessage
     public byte Kit;
 }
 
+/// <summary>
+/// Byte layout of the Groza's network messages: protocol version, codes for pilot requests and shared states, and readers
+/// that reject values out of range.
+/// </summary>
 internal static class MegaplaneWire
 {
-    public const byte ProtocolVersion = 11;
+    public const byte ProtocolVersion = 12;
 
     internal const byte DropVerb = 0, RecallVerb = 1, InitialDamageVerb = 2, WaveOffVerb = 3;
     internal const byte SelectRailVerb = 4, DeselectRailVerb = 5;
@@ -938,6 +950,10 @@ internal static class MegaplaneWire
     }
 }
 
+/// <summary>
+/// Carries Groza bay, railgun, reactor and fire mode states from host to clients, repeats them for late joiners, and checks
+/// each pilot request before the host obeys it.
+/// </summary>
 internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
 {
     private const float AskInterval = 0.25f, SeedInterval = 1f;

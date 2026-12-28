@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ai.Chatter;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Asks the airborne player over the radio whether to accept a contract, arm and fire a ready OPS mission, or send the
+/// drones to strike, and carries out a YES.
+/// </summary>
 internal sealed class RadioAsks
 {
     private const float ContractGap = 150f, PerkGap = 150f, DroneGap = 60f, AirborneAlt = 30f;

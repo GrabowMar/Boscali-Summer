@@ -6,6 +6,10 @@ namespace BoscaliSummer.Core.State;
 
 internal enum AutopilotCommand : byte { Level, Heading, Altitude, VerticalSpeed, Speed, Off }
 
+/// <summary>
+/// Timeline of the radio after an SA-74 nuclear release: emergency call and blocked chatter, then after the burst muted
+/// music, a panic phase and a long radio silence.
+/// </summary>
 internal static class RadioAftermath
 {
     public static bool Active { get; private set; }
@@ -88,6 +92,10 @@ internal static class RadioAftermath
     private static bool Finite(float n) => !float.IsNaN(n) && !float.IsInfinity(n);
 }
 
+/// <summary>
+/// Lets other features reach the local cockpit's autopilot, kneeboard, markpoint and lighting; safe defaults answer while
+/// no provider is bound.
+/// </summary>
 internal static class CockpitState
 {
     internal static readonly StateSlot<IAutopilotPort> AutopilotSlot = new StateSlot<IAutopilotPort>("Cockpit.Autopilot");

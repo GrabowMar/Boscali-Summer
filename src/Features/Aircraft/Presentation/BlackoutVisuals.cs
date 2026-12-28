@@ -9,6 +9,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Shows the CBU-94 Blackout cloud on each player's machine: graphite strands, haze, sparks and a crack, plus one HUD
+/// notice to the owner and to anyone inside when it appears.
+/// </summary>
 internal sealed class BlackoutVisuals : MonoBehaviour
 {
     private const string Channel = "vg.blackout";

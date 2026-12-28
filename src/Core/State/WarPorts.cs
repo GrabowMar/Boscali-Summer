@@ -2,6 +2,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// Full contract of the strategic war engine: read the war snapshot, take the commander seat, order groups, air packages
+/// and production, and accept contracts.
+/// </summary>
 internal interface IWarCommandPort
 {
     bool Available { get; }
@@ -26,22 +30,16 @@ internal interface IWarCommandPort
     WarOrderResult SubmitOrder(WarOrder order);
 
     WarStockpileUnitView[] ReadStockpile(byte side);
-    WarBrigadeTemplateStatusView[] ReadBrigadeTemplates(byte side);
     WarGeneralView[] ReadGenerals(byte side);
     WarIntelFowView ReadIntelFow(byte side);
-    WarOrderResult DeployBrigade(WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy);
-    WarOrderResult CommandBrigade(int brigadeId, WarBrigadeMission mission, int targetId, WarBrigadeStance stance, float microX, float microZ, int focusUnitId);
-    WarOrderResult RejoinFront(int brigadeId);
-    WarOrderResult DrawFrontLine(int frontIdOrZero, bool isFallback, WarPoint[] points);
-    WarOrderResult DeleteFrontLine(int frontId);
     WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId);
     WarOrderResult FortifyZone(int zoneId);
 
     WarGroupTemplateStatusView[] ReadGroupTemplates(byte side);
-    WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy);
+    WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy);
     WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance);
     WarAirDoctrineView ReadAirDoctrine(byte side);
-    WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size);
+    WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetZoneId, int baseZoneId, WarFormationSize size);
     WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size);
     WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset);
 
@@ -66,7 +64,7 @@ internal interface IWarOpsPort
     int OpsRevision { get; }
     IReadOnlyList<WarOpsActionChoice> GetOpsActionsAt(byte side, int zoneId, int linkId, int unitId, float x, float z);
     WarOpsResult CallOpsAction(byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z);
-    void PlanAiOps(byte side, int frontId, int targetZoneId);
+    void PlanAiOps(byte side, int targetZoneId);
     bool TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view);
     void OnContractCompleted(byte side, ulong completerPlayerId, WarContractKind kind);
 }

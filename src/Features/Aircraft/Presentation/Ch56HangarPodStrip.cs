@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using NuclearOption.SavedMission;
@@ -48,30 +50,30 @@ internal static class Ch56HangarPodStrip
     private const string StripObjectName = "BS_Ch56PodStrip";
     private const string HiddenHolderName = "BS_Ch56HiddenSelectors";
 
-    private static readonly Color PanelBg = new Color(0.055f, 0.075f, 0.102f, 0.94f);
-    private static readonly Color PanelBorder = new Color(0.220f, 0.455f, 0.575f, 0.80f);
-    private static readonly Color HeaderAccent = new Color(0.320f, 0.820f, 0.930f, 0.88f);
-    private static readonly Color SubtitleWellBg = new Color(0.032f, 0.046f, 0.066f, 0.96f);
-    private static readonly Color SubtitleRuleColor = new Color(0.165f, 0.325f, 0.415f, 0.65f);
+    private static Color PanelBg => AvInk.Ground.WithAlpha(0.95f);
+    private static Color PanelBorder => AvInk.Frame;
+    private static Color HeaderAccent => AvInk.Select;
+    private static Color SubtitleWellBg => AvInk.Ground.WithAlpha(0.98f);
+    private static Color SubtitleRuleColor => AvInk.Hairline;
 
-    private static readonly Color BtnIdleBorder = new Color(0.185f, 0.275f, 0.345f, 0.78f);
-    private static readonly Color BtnIdleFill = new Color(0.078f, 0.108f, 0.145f, 0.96f);
-    private static readonly Color BtnHoverBorder = new Color(0.340f, 0.620f, 0.760f, 0.92f);
-    private static readonly Color BtnHoverFill = new Color(0.105f, 0.165f, 0.225f, 0.98f);
-    private static readonly Color BtnIdleIndicator = new Color(0.155f, 0.235f, 0.295f, 0.55f);
+    private static Color BtnIdleBorder => AvInk.Hairline;
+    private static Color BtnIdleFill => AvInk.Surface;
+    private static Color BtnHoverBorder => AvInk.Select.WithAlpha(0.75f);
+    private static Color BtnHoverFill => AvInk.Raised;
+    private static Color BtnIdleIndicator => AvInk.Muted.WithAlpha(0.50f);
 
-    private static readonly Color CyanBorder = new Color(0.275f, 0.865f, 0.950f, 0.98f);
-    private static readonly Color CyanFill = new Color(0.082f, 0.220f, 0.285f, 0.98f);
-    private static readonly Color CyanIndicator = new Color(0.245f, 0.905f, 0.965f, 1.00f);
+    private static Color CyanBorder => AvInk.Select;
+    private static Color CyanFill => Color.Lerp(AvInk.Surface, AvInk.Select, 0.22f);
+    private static Color CyanIndicator => AvInk.Select;
 
-    private static readonly Color AmberBorder = new Color(0.955f, 0.695f, 0.220f, 0.98f);
-    private static readonly Color AmberFill = new Color(0.245f, 0.170f, 0.068f, 0.98f);
-    private static readonly Color AmberIndicator = new Color(0.975f, 0.715f, 0.210f, 1.00f);
+    private static Color AmberBorder => AvInk.State(AvState.Caution);
+    private static Color AmberFill => Color.Lerp(AvInk.Surface, AvInk.State(AvState.Caution), 0.20f);
+    private static Color AmberIndicator => AvInk.State(AvState.Caution);
 
-    private static readonly Color InkBright = new Color(0.925f, 0.960f, 0.985f, 1.00f);
-    private static readonly Color InkDim = new Color(0.680f, 0.765f, 0.830f, 0.94f);
-    private static readonly Color InkCyan = new Color(0.455f, 0.875f, 0.960f, 1.00f);
-    private static readonly Color InkAmber = new Color(0.975f, 0.765f, 0.335f, 1.00f);
+    private static Color InkBright => AvInk.Ink;
+    private static Color InkDim => AvInk.Dim;
+    private static Color InkCyan => AvInk.Select;
+    private static Color InkAmber => AvInk.State(AvState.Caution);
 
     private static readonly Action<LoadoutSelector, bool> UpdateWeaponsMethod =
         GameRefs.AircraftRefs.LoadoutSelectorSaveDefaultsFn;
@@ -159,9 +161,9 @@ internal static class Ch56HangarPodStrip
             fontMat = template.dropdownText.fontSharedMaterial;
         }
 
-        float templateHeight = 96f;
+        float templateHeight = 98f;
         if (template.transform is RectTransform templateRt && templateRt.rect.height > 40f)
-            templateHeight = templateRt.rect.height;
+            templateHeight = Mathf.Max(98f, templateRt.rect.height);
 
         GameObject rootGo = new GameObject(StripObjectName, typeof(RectTransform), typeof(CanvasRenderer));
         rootGo.layer = strip.gameObject.layer;
@@ -171,11 +173,11 @@ internal static class Ch56HangarPodStrip
         rootRt.sizeDelta = new Vector2(560f, templateHeight);
 
         LayoutElement le = rootGo.AddComponent<LayoutElement>();
-        le.minWidth = 340f;
+        le.minWidth = 360f;
         le.preferredWidth = 560f;
         le.flexibleWidth = 4.2f;
-        le.minHeight = Mathf.Max(84f, templateHeight);
-        le.preferredHeight = Mathf.Max(92f, templateHeight);
+        le.minHeight = Mathf.Max(92f, templateHeight);
+        le.preferredHeight = Mathf.Max(98f, templateHeight);
 
         var holder = new GameObject(HiddenHolderName);
         holder.SetActive(false);
@@ -247,9 +249,9 @@ internal static class Ch56HangarPodStrip
         tmp.alignment = align;
         tmp.fontStyle = style;
         tmp.enableAutoSizing = true;
-        tmp.fontSizeMin = minSize;
-        tmp.fontSizeMax = maxSize;
-        tmp.fontSize = maxSize;
+        tmp.fontSizeMin = Mathf.Max(AvTypeScale.Floor, minSize);
+        tmp.fontSizeMax = Mathf.Max(AvTypeScale.Floor, maxSize);
+        tmp.fontSize = tmp.fontSizeMax;
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.overflowMode = TextOverflowModes.Ellipsis;
         tmp.richText = false;
@@ -300,6 +302,8 @@ internal static class Ch56HangarPodStrip
         private Transform hiddenHolder;
         private List<WeaponSelector> weaponSelectors;
 
+        private Image outerBorderImg, innerPlateImg, topAccentImg, subWellImg, subRuleImg;
+        private TextMeshProUGUI headerTitleText;
         private Button[] podButtons;
         private Image[] podBorders;
         private Image[] podFills;
@@ -310,14 +314,27 @@ internal static class Ch56HangarPodStrip
 
         private Ch56PodKind currentPod;
         private int hoveredIndex = -1;
+        private int lastStyleGen = -1;
         private bool applying;
 
         private static readonly Vector3[] WorldCornersScratch = new Vector3[4];
 
         internal bool IsBound => selector != null && preview != null && weaponSelectors != null;
         internal Ch56PodKind CurrentPod => currentPod;
-        internal string ActiveSubtitle => Ch56Domain.GetPodSpec(currentPod).StripSubtitle;
+        internal string ActiveSubtitle => PodSubtitle(currentPod);
         internal int ButtonCount => podButtons != null ? podButtons.Length : 0;
+
+        private static string PodLabel(Ch56PodKind kind)
+        {
+            Ch56PodSpec spec = Ch56Domain.GetPodSpec(kind);
+            return MfdStrings.Hangar.Ch56PodButtonLabel((int)kind, spec.StripButtonLabel);
+        }
+
+        private static string PodSubtitle(Ch56PodKind kind)
+        {
+            Ch56PodSpec spec = Ch56Domain.GetPodSpec(kind);
+            return MfdStrings.Hangar.Ch56PodSubtitle((int)kind, spec.StripSubtitle);
+        }
 
         internal bool MatchesPreview(Aircraft candidate) => preview != null && preview == candidate;
 
@@ -329,25 +346,25 @@ internal static class Ch56HangarPodStrip
         internal void BuildVisuals(RectTransform rootRt, TMP_FontAsset font, Material fontMat)
         {
             // Outer border frame + inset dark-avionics plate (crisp 1.5 px border, zero LayoutGroup).
-            Image outerBorder = MakeSolid(rootRt, "Border", PanelBorder, raycast: false);
-            AnchorRect(outerBorder.rectTransform, 0f, 0f, 1f, 1f);
+            outerBorderImg = MakeSolid(rootRt, "Border", PanelBorder, raycast: false);
+            AnchorRect(outerBorderImg.rectTransform, 0f, 0f, 1f, 1f);
 
-            Image innerPlate = MakeSolid(rootRt, "PanelBg", PanelBg, raycast: true);
-            AnchorRect(innerPlate.rectTransform, 0f, 0f, 1f, 1f, 1.5f, 1.5f, 1.5f, 1.5f);
+            innerPlateImg = MakeSolid(rootRt, "PanelBg", PanelBg, raycast: true);
+            AnchorRect(innerPlateImg.rectTransform, 0f, 0f, 1f, 1f, 1.5f, 1.5f, 1.5f, 1.5f);
 
-            Image topAccent = MakeSolid(innerPlate.rectTransform, "TopAccent", HeaderAccent, raycast: false);
-            AnchorRect(topAccent.rectTransform, 0f, 1f, 1f, 1f, 0f, -2f, 0f, 0f);
+            topAccentImg = MakeSolid(innerPlateImg.rectTransform, "TopAccent", HeaderAccent, raycast: false);
+            AnchorRect(topAccentImg.rectTransform, 0f, 1f, 1f, 1f, 0f, -2f, 0f, 0f);
 
             // Header row: left system title + right active-pod status badge.
-            TextMeshProUGUI headerTitle = MakeLabel(
-                innerPlate.rectTransform, "HeaderTitle", "SPINE BAY · MODULAR POD",
-                font, fontMat, InkCyan, TextAlignmentOptions.MidlineLeft, 6.5f, 12f, FontStyles.Bold);
-            AnchorRect(headerTitle.rectTransform, 0f, 0.74f, 0.62f, 0.97f, 8f, 0f, 4f, 2f);
+            headerTitleText = MakeLabel(
+                innerPlateImg.rectTransform, "HeaderTitle", MfdStrings.Hangar.Ch56StripHeader,
+                font, fontMat, InkCyan, TextAlignmentOptions.MidlineLeft, AvTypeScale.Floor, 12.5f, FontStyles.Bold);
+            AnchorRect(headerTitleText.rectTransform, 0f, 0.74f, 0.58f, 0.97f, 8f, 0f, 4f, 2f);
 
             activeBadgeText = MakeLabel(
-                innerPlate.rectTransform, "ActiveBadge", "ACTIVE · 0 · BARE",
-                font, fontMat, InkCyan, TextAlignmentOptions.MidlineRight, 6.5f, 11.5f, FontStyles.Bold);
-            AnchorRect(activeBadgeText.rectTransform, 0.62f, 0.74f, 1f, 0.97f, 4f, 0f, 8f, 2f);
+                innerPlateImg.rectTransform, "ActiveBadge", MfdStrings.Hangar.Ch56StripActive(PodLabel(Ch56PodKind.Bare)),
+                font, fontMat, InkCyan, TextAlignmentOptions.MidlineRight, AvTypeScale.Floor, 11.5f, FontStyles.Bold);
+            AnchorRect(activeBadgeText.rectTransform, 0.58f, 0.74f, 1f, 0.97f, 4f, 0f, 8f, 2f);
 
             // 6 equal-width 1-click pod buttons arranged via normalized horizontal anchors.
             int count = Ch56Domain.Pods.Length;
@@ -364,33 +381,40 @@ internal static class Ch56HangarPodStrip
 
             for (int i = 0; i < count; i++)
             {
-                Ch56PodSpec spec = Ch56Domain.Pods[i];
+                Ch56PodKind kind = Ch56Domain.Pods[i].Kind;
                 float x0 = marginX + i * (btnW + gapX);
                 float x1 = x0 + btnW;
 
-                Image borderImg = MakeSolid(innerPlate.rectTransform, "BS_Ch56PodBtn_" + i, BtnIdleBorder, raycast: true);
+                Image borderImg = MakeSolid(innerPlateImg.rectTransform, "BS_Ch56PodBtn_" + i, BtnIdleBorder, raycast: true);
                 AnchorRect(borderImg.rectTransform, x0, 0.30f, x1, 0.72f);
 
                 Button btn = borderImg.gameObject.AddComponent<Button>();
                 btn.transition = Selectable.Transition.None;
                 btn.targetGraphic = borderImg;
+                AvInput.StripNavigation(btn);
                 int capturedIdx = i;
-                btn.onClick.AddListener(() => SelectPod((Ch56PodKind)capturedIdx, applyPreset: true));
+                GameObject btnGo = btn.gameObject;
+                btn.onClick.AddListener(() =>
+                {
+                    SelectPod((Ch56PodKind)capturedIdx, applyPreset: true);
+                    AvInput.Deselect(btnGo);
+                });
 
                 PodButtonHover hover = borderImg.gameObject.AddComponent<PodButtonHover>();
                 hover.Owner = this;
                 hover.Index = i;
+                AvTip.Set(borderImg.rectTransform, PodSubtitle(kind));
 
                 Image fillImg = MakeSolid(borderImg.rectTransform, "Fill", BtnIdleFill, raycast: false);
                 AnchorRect(fillImg.rectTransform, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f);
 
                 Image indicatorImg = MakeSolid(fillImg.rectTransform, "Indicator", BtnIdleIndicator, raycast: false);
-                AnchorRect(indicatorImg.rectTransform, 0f, 0f, 1f, 0f, 0f, 0f, 0f, -3f);
+                AnchorRect(indicatorImg.rectTransform, 0f, 0f, 1f, 0f, 0f, 0f, 0f, -2f);
 
                 TextMeshProUGUI lbl = MakeLabel(
-                    fillImg.rectTransform, "Label", spec.StripButtonLabel,
-                    font, fontMat, InkDim, TextAlignmentOptions.Center, 6.5f, 11.5f, FontStyles.Bold);
-                AnchorRect(lbl.rectTransform, 0f, 0f, 1f, 1f, 3f, 3f, 3f, 1f);
+                    fillImg.rectTransform, "Label", PodLabel(kind),
+                    font, fontMat, InkDim, TextAlignmentOptions.Center, AvTypeScale.Floor, 11.5f, FontStyles.Normal);
+                AnchorRect(lbl.rectTransform, 0f, 0f, 1f, 1f, 3f, 5f, 3f, 1f);
 
                 podButtons[i] = btn;
                 podBorders[i] = borderImg;
@@ -400,16 +424,17 @@ internal static class Ch56HangarPodStrip
             }
 
             // Bottom recessed subtitle bar explaining exact role unlocks for the active (or hovered) pod.
-            Image subWell = MakeSolid(innerPlate.rectTransform, "SubtitleWell", SubtitleWellBg, raycast: false);
-            AnchorRect(subWell.rectTransform, 0.014f, 0.05f, 0.986f, 0.26f);
+            subWellImg = MakeSolid(innerPlateImg.rectTransform, "SubtitleWell", SubtitleWellBg, raycast: false);
+            AnchorRect(subWellImg.rectTransform, 0.014f, 0.05f, 0.986f, 0.26f);
 
-            Image subRule = MakeSolid(subWell.rectTransform, "SubtitleRule", SubtitleRuleColor, raycast: false);
-            AnchorRect(subRule.rectTransform, 0f, 1f, 1f, 1f, 0f, -1f, 0f, 0f);
+            subRuleImg = MakeSolid(subWellImg.rectTransform, "SubtitleRule", SubtitleRuleColor, raycast: false);
+            AnchorRect(subRuleImg.rectTransform, 0f, 1f, 1f, 1f, 0f, -1f, 0f, 0f);
 
             subtitleText = MakeLabel(
-                subWell.rectTransform, "SubtitleText", Ch56Domain.GetPodSpec(Ch56PodKind.Bare).StripSubtitle,
-                font, fontMat, InkBright, TextAlignmentOptions.MidlineLeft, 6.5f, 11f, FontStyles.Normal);
+                subWellImg.rectTransform, "SubtitleText", PodSubtitle(Ch56PodKind.Bare),
+                font, fontMat, InkBright, TextAlignmentOptions.MidlineLeft, AvTypeScale.Floor, 11.5f, FontStyles.Normal);
             AnchorRect(subtitleText.rectTransform, 0f, 0f, 1f, 1f, 7f, 0f, 7f, 1f);
+            lastStyleGen = AvStyleHost.FuiGeneration;
         }
 
         internal void Bind(
@@ -617,6 +642,17 @@ internal static class Ch56HangarPodStrip
         private void RefreshVisualState()
         {
             if (podButtons == null) return;
+            if (lastStyleGen != AvStyleHost.FuiGeneration)
+            {
+                lastStyleGen = AvStyleHost.FuiGeneration;
+                if (outerBorderImg != null) outerBorderImg.color = PanelBorder;
+                if (innerPlateImg != null) innerPlateImg.color = PanelBg;
+                if (topAccentImg != null) topAccentImg.color = HeaderAccent;
+                if (subWellImg != null) subWellImg.color = SubtitleWellBg;
+                if (subRuleImg != null) subRuleImg.color = SubtitleRuleColor;
+                if (headerTitleText != null) headerTitleText.color = InkCyan;
+            }
+
             int activeIdx = (int)currentPod;
             bool activeAmber = UsesAmberAccent(currentPod);
 
@@ -643,27 +679,30 @@ internal static class Ch56HangarPodStrip
                     podIndicators[i].color = isActive
                         ? (useAmber ? AmberIndicator : CyanIndicator)
                         : (isHovered ? BtnHoverBorder : BtnIdleIndicator);
+                    // Height encodes state alongside colour (5 px active, 3 px hover, 2 px idle).
+                    float barH = isActive ? 5f : isHovered ? 3f : 2f;
+                    podIndicators[i].rectTransform.offsetMax = new Vector2(0f, barH);
                 }
                 if (podLabels[i] != null)
                 {
                     podLabels[i].color = isActive
                         ? (useAmber ? InkAmber : InkBright)
                         : (isHovered ? InkBright : InkDim);
+                    FontStyles style = isActive ? FontStyles.Bold : FontStyles.Normal;
+                    if (podLabels[i].fontStyle != style) podLabels[i].fontStyle = style;
                 }
             }
 
-            Ch56PodSpec activeSpec = Ch56Domain.GetPodSpec(currentPod);
             if (activeBadgeText != null)
             {
-                activeBadgeText.text = "ACTIVE · " + activeSpec.StripButtonLabel;
+                activeBadgeText.text = MfdStrings.Hangar.Ch56StripActive(PodLabel(currentPod));
                 activeBadgeText.color = activeAmber ? InkAmber : InkCyan;
             }
 
             if (subtitleText != null)
             {
                 int displayIdx = hoveredIndex >= 0 && hoveredIndex < Ch56Domain.Pods.Length ? hoveredIndex : activeIdx;
-                Ch56PodSpec shown = Ch56Domain.GetPodSpec((Ch56PodKind)displayIdx);
-                subtitleText.text = shown.StripSubtitle;
+                subtitleText.text = PodSubtitle((Ch56PodKind)displayIdx);
                 subtitleText.color = displayIdx == activeIdx
                     ? (activeAmber ? InkAmber : InkBright)
                     : InkCyan;

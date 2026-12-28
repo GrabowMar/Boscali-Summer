@@ -16,6 +16,10 @@ namespace BoscaliSummer.Features.World.Runtime;
 using Mission = NuclearOption.SavedMission.Mission;
 using BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Opens the bundle of scenery models shared by all custom maps, dresses them in the game's textures, and supplies the
+/// shaders for instanced scenery and far trees.
+/// </summary>
 internal static class MapKitCatalog
 {
     private const int MaxBytes = 32 * 1024 * 1024;
@@ -401,6 +405,10 @@ internal static class MapForestCache
     internal static void Clear() => Entries.Clear();
 }
 
+/// <summary>
+/// The Boscali Summer Maps group in the mission menu: makes a free flight and the game modes for every custom map by
+/// writing its airbases and buildings into the game's free flight.
+/// </summary>
 internal sealed class MapMissions
 {
     private readonly Group group;
@@ -490,10 +498,16 @@ internal sealed class MapMissions
                     if (!(root["environment"] is JObject environment)) root["environment"] = environment = new JObject();
                     environment["weatherIntensity"] = Mathf.Clamp01(weather.conditions);
                     environment["cloudAltitude"] = weather.cloudBaseM;
-                    environment["windSpeed"] = ((float?)environment["windSpeed"] ?? 0f) * weather.windScale;
+                    if (weather.windSpeed > 0f)
+                    {
+                        environment["windSpeed"] = weather.windSpeed;
+                        environment["windHeading"] = weather.windHeading;
+                    }
+                    else environment["windSpeed"] = ((float?)environment["windSpeed"] ?? 0f) * weather.windScale;
                 }
 
                 if (entry.Manifest.stats != null && entry.Manifest.stats.landPercent >= 99.9f) root["ships"] = new JArray();
+                if (entry.Manifest.stats != null && entry.Manifest.stats.landPercent < 1f) root["vehicles"] = new JArray();   // the base mission's trucks would stand in the sea
                 if (entry.Manifest.OpenSea) OpenSea(root);
                 if (mode != null)
                 {

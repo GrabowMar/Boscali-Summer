@@ -71,6 +71,7 @@ internal sealed class PalagliderSuit : MonoBehaviour
     private PilotSkeleton skeleton;
     private PalagliderFabric wings;
     private PalagliderCanopy canopy;
+    private PalagliderVisuals.Outfit outfit; // the colours of the trike he left
     private Mesh pack;
     private AudioSource wind, roar, flutter, lines, once, vario;
     private float seat, tilt, steps, beepAt;
@@ -88,8 +89,9 @@ internal sealed class PalagliderSuit : MonoBehaviour
         suit.body.localBounds = new Bounds(new Vector3(0f, -.05f, .1f), new Vector3(1.6f, 2.5f, 1.6f));
         suit.worn = new[] { suit.helmet.GetComponentInChildren<Renderer>(), suit.scarf.GetComponentInChildren<Renderer>() };
         foreach (Renderer r in suit.worn) r.shadowCastingMode = ShadowCastingMode.On;
+        suit.outfit = PalagliderVisuals.Side(trike.TryGetComponent(out PalagliderLiverySwapper livery) ? livery.Current : 0);
         suit.Sew();
-        suit.canopy = PalagliderCanopy.Build(root);
+        suit.canopy = PalagliderCanopy.Build(root, suit.outfit);
         suit.wind = suit.Voice("palaglider-wind", true, 1f);
         suit.roar = suit.Voice("palaglider-roar", true, 5f);
         suit.flutter = suit.Voice("palaglider-flutter", true, 3f);
@@ -109,7 +111,7 @@ internal sealed class PalagliderSuit : MonoBehaviour
 
     private void Sew()
     {
-        wings = new PalagliderFabric("wings", frame, PalagliderVisuals.JumpSuit);
+        wings = new PalagliderFabric("wings", frame, outfit.JumpSuit);
         for (int side = -1; side <= 1; side += 2)
             for (int j = 0; j < ArmCells; j++)
             {
@@ -124,7 +126,7 @@ internal sealed class PalagliderSuit : MonoBehaviour
             wings.Cell(from, from + .15f, LegRows, .9f, PalagliderFabric.Below);
         }
         pack = Pack();
-        PalagliderVisuals.Show(pack, frame, PalagliderVisuals.Suit, true);
+        PalagliderVisuals.Show(pack, frame, outfit.Pack, true);
     }
 
     // Where the eyes are when they look this way.
@@ -243,8 +245,8 @@ internal sealed class PalagliderSuit : MonoBehaviour
         limbs[own + 3] = hip;
         limbs[own + 4] = skeleton.Limb(leg, Quaternion.identity, hip, Side(at.Ankle), Side(at.Knee), Quaternion.LookRotation(Vector3.Cross(toe, Vector3.Cross(new Vector3(0f, .4f, 1f), toe)), toe), false);
         limbs[own + 5] = skeleton.At(leg + 2);
-        fists[k] = limbs[own + 2] + fingers * .108f;
-        body.SetBlendShapeWeight(k, 100f);
+        fists[k] = limbs[own + 2] + fingers * PalagliderMotion.PalmAlong;
+        if (body.sharedMesh.blendShapeCount > k) body.SetBlendShapeWeight(k, 100f);
     }
 
     // full: how hard the air fills the cells, 0 to 1. Slack cloth flaps, full cloth only trembles at the back.
@@ -318,7 +320,7 @@ internal sealed class PalagliderSuit : MonoBehaviour
             : ankle + (ankle - knee).normalized * ((v - Ankle) / (1f - Ankle) * Mathf.Lerp(.03f, .10f, out_ * out_));
     }
 
-    // The slim pack on the back, in the black of the suit's own picture.
+    // The slim pack on the back.
     private static Mesh Pack()
     {
         const int Rings = 9, Round = 24;

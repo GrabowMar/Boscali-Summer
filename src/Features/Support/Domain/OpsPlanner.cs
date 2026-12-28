@@ -34,6 +34,8 @@ internal sealed class OpsSiteRecord
     /// <summary>Host only: the OP its running mission cost, and what its guns have destroyed on it.</summary>
     public float PaidOp;
     public int Kills;
+    /// <summary>Host only, a data centre's: how far the other side has traced it, as of when (<see cref="OpsTrace"/>).</summary>
+    public float Trace, TraceAt;
     /// <summary>Multi-step mission stage, see <see cref="WarOpsSiteView.Stage"/>.</summary>
     public byte Stage;
     /// <summary>The FOB branch's standing level (<see cref="OpsDoctrine"/>). The satellite counts as full tier.</summary>
@@ -51,6 +53,10 @@ internal sealed class OpsSiteRecord
         ActiveAction, Mode, ActiveFrom, ActiveTargetRadiusM, HasActiveAction ? EffectAt : 0f, HasActiveAction ? TargetUnit : 0u);
 }
 
+/// <summary>
+/// Pure rules for choosing OPS missions: which site can fire and why not, the few offered at a map point, and the AI
+/// commander's best pick for an offensive.
+/// </summary>
 internal static class OpsPlanner
 {
     public const int MaxContextualChoices = 4;
@@ -80,6 +86,19 @@ internal static class OpsPlanner
             owner = zones[i].Owner;
         }
         return owner != 0 && owner != side;
+    }
+
+    /// <summary>Metres from the spot to the nearest zone another side holds; infinite when there is none.</summary>
+    public static float FrontDistanceM(IReadOnlyList<WarZoneView> zones, byte side, float x, float z)
+    {
+        float best = float.PositiveInfinity;
+        for (int i = 0; zones != null && i < zones.Count; i++)
+        {
+            if (zones[i].Owner == 0 || zones[i].Owner == side) continue;
+            float dx = zones[i].X - x, dz = zones[i].Z - z;
+            best = MathF.Min(best, dx * dx + dz * dz);
+        }
+        return MathF.Sqrt(best);
     }
 
     private static string FormatPreviewWithCost(
@@ -273,11 +292,15 @@ internal static class OpsPlanner
         }
     }
 
+    /// <summary>Guns with nothing found only plough the ground; a site that flew this mission last would rather fly another.</summary>
+    private const float BlindGunsScore = -20f, SameAgainScore = -12f;
+
+    /// <summary>The AI commander's next mission on a target. It waits until it can pay for the one it wants instead of buying the next best.</summary>
+    /// <param name="blind">The side has found nobody round the target.</param>
     public static bool TryPlanForOffensive(
         IReadOnlyList<OpsSiteRecord> sites,
         in WarSnapshotView snap,
         byte side,
-        int frontId,
         int targetZoneId,
         float poolBalance,
         float gameTime,
@@ -287,7 +310,8 @@ internal static class OpsPlanner
         out float targetZ,
         float costFactor = 1f,
         float[] familyCostFactor = null,
-        IReadOnlyList<OpsSiteRecord> enemySites = null) // when sites holds only the caller's own
+        IReadOnlyList<OpsSiteRecord> enemySites = null, // when sites holds only the caller's own
+        bool blind = false)
     {
         actionId = default;
         resolvedZoneId = targetZoneId;
@@ -295,41 +319,43 @@ internal static class OpsPlanner
         targetZ = 0f;
         if (sites == null || side == 0) return false;
 
-        if (!TryResolveTargetZone(snap, side, frontId, ref resolvedZoneId, out targetX, out targetZ, out WarZoneView targetZone))
+        if (!TryResolveTargetZone(snap, side, ref resolvedZoneId, out targetX, out targetZ, out WarZoneView targetZone))
             return false;
 
         bool enemyHasSat = HasAliveEnemySiteKind(enemySites ?? sites, side, WarOpsSiteKind.Satellite);
         bool enemyHasOpsNear = HasAliveEnemySiteNear(enemySites ?? sites, side, targetX, targetZ, 28000f);
         int busyFamiliesMask = CollectBusyFamiliesMask(sites, side, gameTime);
-        bool attackPhase = IsAttackPhaseOnFront(snap.Offensives, side, frontId);
+        bool attackPhase = IsUnderAttack(snap.Offensives, side, resolvedZoneId);
 
         IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
-        float bestScore = float.NegativeInfinity;
+        float bestScore = float.NegativeInfinity, bestCost = 0f;
         WarOpsActionId bestAction = default;
         bool found = false;
 
         for (int i = 0; i < all.Count; i++)
         {
             OpsActionDef def = all[i];
-            if (def.ActionId == WarOpsActionId.TungstenRod) continue;
-            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor * FamilyFactor(familyCostFactor, def.Family));
-            if (!def.Enabled || poolBalance < effectiveCost) continue;
+            if (def.ActionId == WarOpsActionId.TungstenRod || !def.Enabled) continue;
             if (def.ActionId == WarOpsActionId.AsatLaunch && !enemyHasSat) continue;
             if (HasActiveEffectOnZone(snap.Effects, resolvedZoneId, def.EffectTag, gameTime)) continue;
             if (def.ActionId == WarOpsActionId.AsatLaunch && HasActiveEffectTagAnywhere(snap.Effects, def.EffectTag, gameTime)) continue;
-            if (!TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out _, out _)) continue;
+            if (!TrySelectSite(sites, side, def, targetX, targetZ, gameTime, out OpsSiteRecord site, out _)) continue;
+            // Giving the FOB away is a price for the attack itself, not for its build-up.
+            if (!attackPhase && OpsTrace.Burns(OpsTrace.At(site.Trace, site.TraceAt, gameTime), def)) continue;
 
             float score = ScoreAiAction(
-                def, targetZone, enemyHasSat, enemyHasOpsNear, attackPhase, busyFamiliesMask);
+                def, targetZone, enemyHasSat, enemyHasOpsNear, attackPhase, busyFamiliesMask, blind);
+            if (site.ActiveFrom > 0f && site.ActiveAction == def.ActionId) score += SameAgainScore;
             if (!found || score > bestScore || (MathF.Abs(score - bestScore) <= 1e-4f && def.ActionId < bestAction))
             {
                 bestScore = score;
                 bestAction = def.ActionId;
+                bestCost = OpsDefinitions.EffectiveCost(def.Cost, costFactor * FamilyFactor(familyCostFactor, def.Family));
                 found = true;
             }
         }
 
-        if (!found) return false;
+        if (!found || poolBalance < bestCost) return false;
         actionId = bestAction;
         return true;
     }
@@ -394,7 +420,8 @@ internal static class OpsPlanner
         bool enemyHasSat,
         bool enemyHasOpsNear,
         bool attackPhase,
-        int busyFamiliesMask)
+        int busyFamiliesMask,
+        bool blind)
     {
         float score = 20f;
         switch (def.ActionId)
@@ -403,19 +430,19 @@ internal static class OpsPlanner
                 score += enemyHasSat ? 34f : 0f;
                 break;
             case WarOpsActionId.Barrage:
-                score += 22f + targetZone.Strength * 16f + (attackPhase ? 8f : 0f);
+                score += 22f + targetZone.Strength * 16f + (attackPhase ? 8f : 0f) + (blind ? BlindGunsScore : 0f);
                 break;
             case WarOpsActionId.PrecisionStrike:
-                score += 20f + (enemyHasOpsNear ? 14f : 0f) + (targetZone.Kind == WarZoneKind.Airbase || targetZone.Kind == WarZoneKind.Factory ? 8f : 0f);
+                score += 24f + (enemyHasOpsNear ? 14f : 0f) + (targetZone.Kind == WarZoneKind.Airbase || targetZone.Kind == WarZoneKind.Factory ? 8f : 0f) + (blind ? BlindGunsScore : 0f);
                 break;
             case WarOpsActionId.SmokeEmp:
-                score += attackPhase ? 29f : 16f;
+                score += attackPhase ? 31f : 16f;
                 break;
             case WarOpsActionId.ReconPass:
-                score += attackPhase ? 20f : 30f;
+                score += blind ? 32f : 6f;
                 break;
             case WarOpsActionId.MoverTracking:
-                score += 22f;
+                score += blind ? 24f : 14f;
                 break;
             case WarOpsActionId.JamRadar:
                 score += 26f + (targetZone.Kind == WarZoneKind.Airbase ? 8f : 0f);
@@ -433,7 +460,7 @@ internal static class OpsPlanner
                 score += 22f + targetZone.Supply * 14f + (enemyHasOpsNear ? 8f : 0f);
                 break;
             case WarOpsActionId.WatchPost:
-                score += attackPhase ? 18f : 27f;
+                score += blind ? 28f : 12f;
                 break;
         }
 
@@ -484,13 +511,13 @@ internal static class OpsPlanner
         return false;
     }
 
-    private static bool IsAttackPhaseOnFront(IReadOnlyList<WarOffensiveView> offs, byte side, int frontId)
+    private static bool IsUnderAttack(IReadOnlyList<WarOffensiveView> offs, byte side, int zoneId)
     {
         if (offs == null) return false;
         for (int i = 0; i < offs.Count; i++)
         {
             WarOffensiveView o = offs[i];
-            if (o.Side == side && (frontId <= 0 || o.FrontId == frontId) && o.Phase == WarOffensivePhase.Attack)
+            if (o.Side == side && o.Phase == WarOffensivePhase.Attack && Array.IndexOf(o.PathZoneIds, zoneId) >= 0)
                 return true;
         }
         return false;
@@ -548,10 +575,10 @@ internal static class OpsPlanner
         return false;
     }
 
-    private static bool TryResolveTargetZone(
+    /// <summary>The asked zone if another side holds it; with none asked, the next town of the side's first attack on that front (0 = any).</summary>
+    public static bool TryResolveTargetZone(
         in WarSnapshotView snap,
         byte side,
-        int frontId,
         ref int zoneId,
         out float x,
         out float z,
@@ -583,7 +610,7 @@ internal static class OpsPlanner
             for (int i = 0; i < offs.Count; i++)
             {
                 WarOffensiveView o = offs[i];
-                if (o.Side != side || (frontId > 0 && o.FrontId != frontId) || o.PathZoneIds.Length == 0) continue;
+                if (o.Side != side || o.PathZoneIds.Length == 0) continue;
                 for (int p = 0; p < o.PathZoneIds.Length; p++)
                 {
                     int pid = o.PathZoneIds[p];

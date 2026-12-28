@@ -22,12 +22,12 @@ internal static class EncyclopediaShelf
 
     public static readonly string[] Names =
     {
-        "AIRCRAFT", "GROUND", "NAVAL", "STRUCTURES", "ORDNANCE", "EVENTS", "WORLD", "MANUAL",
+        "Aircraft", "Ground", "Naval", "Structures", "ORDNANCE", "Events", "WORLD", "Manual",
     };
 
     public static readonly string[] ShortNames =
     {
-        "AIR", "GND", "NAV", "BLD", "ORD", "EVN", "WORLD", "GUIDE",
+        "AIR", "Gnd", "NAV", "Bld", "ORD", "EVN", "WORLD", "Guide",
     };
 
     public static readonly AvIcon[] Icons =
@@ -106,7 +106,7 @@ internal sealed class EncyclopediaLibrary
 {
     public const int ShelfLimit = 180;
 
-    public static readonly string[] RoleNames = { "ANTI-SURFACE", "ANTI-AIR", "ANTI-MISSILE", "ANTI-RADAR" };
+    public static readonly string[] RoleNames = { "Anti-surface", "Anti-air", "Anti-missile", "Anti-radar" };
 
     public static readonly EncyclopediaLibrary Shared = new EncyclopediaLibrary();
 
@@ -209,7 +209,7 @@ internal sealed class EncyclopediaLibrary
         return "#" + (ahead + 1).ToString(CultureInfo.InvariantCulture) + "/" + known.ToString(CultureInfo.InvariantCulture);
     }
 
-    public static string RoleName(int role) => role >= 0 && role < RoleNames.Length ? RoleNames[role] : "SUPPORT";
+    public static string RoleName(int role) => role >= 0 && role < RoleNames.Length ? RoleNames[role] : "Support";
 
     public void Filter(int shelf, string query, EncyclopediaSort sort, List<int> into)
     {
@@ -263,6 +263,7 @@ internal sealed class EncyclopediaLibrary
 
     private static EncyclopediaUnitRecord BuildCard(UnitDefinition d, int shelf)
     {
+        GameObject flown = AircraftCapabilityState.FlownArt?.Invoke(d);
         var card = new EncyclopediaUnitRecord
         {
             Code = Clean(d.code),
@@ -272,7 +273,7 @@ internal sealed class EncyclopediaLibrary
             Length = d.length,
             Span = d.width,
             Height = d.height,
-            Prefab = d.unitPrefab,
+            Prefab = flown != null ? flown : d.unitPrefab,
             Weights = new[] { d.roleIdentity.antiSurface, d.roleIdentity.antiAir, d.roleIdentity.antiMissile, d.roleIdentity.antiRadar },
         };
         for (int i = 0; i < card.Weights.Length; i++)
@@ -286,14 +287,14 @@ internal sealed class EncyclopediaLibrary
                 AircraftInfo info = d is AircraftDefinition aircraft ? aircraft.aircraftInfo : null;
                 card.Figures = new[]
                 {
-                    Kmh("MAX SPEED", info != null ? info.maxSpeed : 0f),
-                    Kmh("STALL SPEED", info != null ? info.stallSpeed : 0f),
-                    Plain("MANOEUVRE", info != null ? info.maneuverability : 0f, "G"),
-                    Kg("EMPTY WT", d.mass),
-                    Kg("MAX WEIGHT", info != null ? info.maxWeight : 0f),
+                    Kmh("Max speed", info != null ? info.maxSpeed : 0f),
+                    Kmh("Stall speed", info != null ? info.stallSpeed : 0f),
+                    Plain("Manoeuvre", info != null ? info.maneuverability : 0f, "G"),
+                    Kg("Empty wt", d.mass),
+                    Kg("Max weight", info != null ? info.maxWeight : 0f),
                     Plain("RCS", d.radarSize, ""),
-                    Km("VISUAL RNG", d.visibleRange),
-                    Cost("UNIT COST", d.value),
+                    Km("Visual rng", d.visibleRange),
+                    Cost("Unit cost", d.value),
                 };
                 break;
             }
@@ -301,14 +302,14 @@ internal sealed class EncyclopediaLibrary
             {
                 card.Figures = new[]
                 {
-                    Kmh("TOP SPEED", SafeRead(() => d.unitPrefab.GetComponent<GroundVehicle>().GetTopSpeed())),
-                    Kg("MASS", d.mass),
-                    Plain("ARMOUR", d.armorTier, ""),
-                    Plain("DAMAGE TOL", d.damageTolerance, ""),
-                    Plain("MANPOWER", d.manpower, ""),
-                    Plain("CAPTURE", d.captureStrength, ""),
-                    Km("VISUAL RNG", d.visibleRange),
-                    Cost("UNIT COST", d.value),
+                    Kmh("Top speed", SafeRead(() => d.unitPrefab.GetComponent<GroundVehicle>().GetTopSpeed())),
+                    Kg("Mass", d.mass),
+                    Plain("Armour", d.armorTier, ""),
+                    Plain("Damage tol", d.damageTolerance, ""),
+                    Plain("Manpower", d.manpower, ""),
+                    Plain("Capture", d.captureStrength, ""),
+                    Km("Visual rng", d.visibleRange),
+                    Cost("Unit cost", d.value),
                 };
                 break;
             }
@@ -324,14 +325,14 @@ internal sealed class EncyclopediaLibrary
                 }
                 card.Figures = new[]
                 {
-                    Kmh("TOP SPEED", ship != null && ship.shipInfo != null ? ship.shipInfo.topSpeed : 0f),
-                    Kg("DISPLACE.", d.mass),
-                    Plain("ARMOUR", d.armorTier, ""),
-                    Plain("DAMAGE TOL", d.damageTolerance, ""),
-                    Plain("MANPOWER", d.manpower, ""),
-                    Plain("CAPTURE", d.captureStrength, ""),
-                    Km("VISUAL RNG", d.visibleRange),
-                    Cost("UNIT COST", d.value),
+                    Kmh("Top speed", ship != null && ship.shipInfo != null ? ship.shipInfo.topSpeed : 0f),
+                    Kg("Displace.", d.mass),
+                    Plain("Armour", d.armorTier, ""),
+                    Plain("Damage tol", d.damageTolerance, ""),
+                    Plain("Manpower", d.manpower, ""),
+                    Plain("Capture", d.captureStrength, ""),
+                    Km("Visual rng", d.visibleRange),
+                    Cost("Unit cost", d.value),
                 };
                 break;
             }
@@ -339,14 +340,14 @@ internal sealed class EncyclopediaLibrary
             {
                 card.Figures = new[]
                 {
-                    Plain("ARMOUR", d.armorTier, ""),
-                    Plain("DAMAGE TOL", d.damageTolerance, ""),
-                    Plain("MANPOWER", d.manpower, ""),
-                    Plain("CAPTURE STR", d.captureStrength, ""),
-                    Plain("CAPTURE DEF", d.captureDefense, ""),
-                    Plain("CAPTURE CAP", d.captureCapacity, ""),
-                    Km("VISUAL RNG", d.visibleRange),
-                    Cost("UNIT COST", d.value),
+                    Plain("Armour", d.armorTier, ""),
+                    Plain("Damage tol", d.damageTolerance, ""),
+                    Plain("Manpower", d.manpower, ""),
+                    Plain("Capture STR", d.captureStrength, ""),
+                    Plain("Capture def", d.captureDefense, ""),
+                    Plain("Capture CAP", d.captureCapacity, ""),
+                    Km("Visual rng", d.visibleRange),
+                    Cost("Unit cost", d.value),
                 };
                 break;
             }
@@ -370,12 +371,12 @@ internal sealed class EncyclopediaLibrary
                 bool powered = round != null && SafeRead(() => round.CalcDeltaV()) > 0f;
                 card.Figures = new[]
                 {
-                    Kg("MASS", SafeRead(() => d is MissileDefinition missile ? missile.GetMass() : d.mass)),
-                    Km("MAX RANGE", powered && weapon != null ? weapon.targetRequirements.maxRange : 0f),
-                    Yield("YIELD", round != null ? SafeRead(() => round.GetYield()) : 0f),
-                    Plain("BURN TIME", round != null ? SafeRead(() => round.GetTotalBurnTime()) : 0f, "S"),
+                    Kg("Mass", SafeRead(() => d is MissileDefinition missile ? missile.GetMass() : d.mass)),
+                    Km("Max range", powered && weapon != null ? weapon.targetRequirements.maxRange : 0f),
+                    Yield("Yield", round != null ? SafeRead(() => round.GetYield()) : 0f),
+                    Plain("Burn time", round != null ? SafeRead(() => round.GetTotalBurnTime()) : 0f, "S"),
                     Plain("RCS", d.radarSize, ""),
-                    Cost("ROUND COST", weapon != null ? weapon.costPerRound : d.value),
+                    Cost("Round cost", weapon != null ? weapon.costPerRound : d.value),
                 };
                 break;
             }

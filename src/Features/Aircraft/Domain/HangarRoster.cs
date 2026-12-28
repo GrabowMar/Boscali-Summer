@@ -25,25 +25,34 @@ internal static class HangarRoles
         ["UCAV1"] = HangarRole.Fighter,
         ["Fighter1"] = HangarRole.Fighter,
         ["SmallFighter1"] = HangarRole.Fighter,
+        ["BS_FS9Lawin"] = HangarRole.Fighter,
         ["Multirole1"] = HangarRole.Fighter | HangarRole.Attack,
         ["BS_Nightjar"] = HangarRole.Fighter,
         ["BS_HX42Lingfeng"] = HangarRole.Fighter,
+        ["BS_QV7Lancehead"] = HangarRole.Fighter,
         ["BS_FS76BlackKite"] = HangarRole.Fighter | HangarRole.Attack,
+        ["BS_JF45Lanner"] = HangarRole.Fighter | HangarRole.Attack,
         ["Darkreach"] = HangarRole.Bomber,
         ["FastBomber1"] = HangarRole.Bomber,
-        ["BS_CB43Petrel"] = HangarRole.Bomber,
+        ["BS_CB43Petrel"] = HangarRole.Bomber | HangarRole.Support,
         ["AttackHelo1"] = HangarRole.Rotor | HangarRole.Attack,
         ["BS_RH68Sparrowhawk"] = HangarRole.Rotor | HangarRole.Attack,
+        ["BS_KM24Kaiman"] = HangarRole.Rotor | HangarRole.Attack,
         ["BS_VX77Stargazer"] = HangarRole.Rotor | HangarRole.Attack,
+        ["BS_TR59Thunderhead"] = HangarRole.Rotor | HangarRole.Attack,
         ["UtilityHelo1"] = HangarRole.Rotor | HangarRole.Support,
         ["QuadVTOL1"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_CH56Condor"] = HangarRole.Rotor | HangarRole.Support,
+        ["BS_UH14Heron"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_SV78Shearwater"] = HangarRole.Rotor | HangarRole.Support,
         ["EW1"] = HangarRole.Support,
         ["CargoJet1"] = HangarRole.Support,
+        ["BS_UC48Bustard"] = HangarRole.Support | HangarRole.Attack,
         ["BS_Megaplane"] = HangarRole.Support,
         ["BS_Palaglider"] = HangarRole.Support,
     };
+
+    public static IEnumerable<string> Keys => Known.Keys;
 
     // An aircraft added by a later game version is sorted by its figures until it is listed above.
     public static HangarRole Of(string key, float topKmh, float g, float maxKg, bool vertical)

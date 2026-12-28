@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// Contract for the less common wingman orders: call or launch a wingman, buddy attack, scout ahead, orbit, spacing, rescue
+/// and recall to the bay.
+/// </summary>
 internal interface IWingExtendedOrdersPort
 {
     bool CanCallWingman { get; }

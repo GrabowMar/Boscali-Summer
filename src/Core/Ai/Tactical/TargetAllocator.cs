@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Ai.Tactical;
 
+/// <summary>
+/// Shares out targets among attacking aircraft: keeps the current target, then the nearest able attacker, a limited number
+/// per target first, and doubles up with whoever is left.
+/// </summary>
 internal static class TargetAllocator
 {
     public const int MaxTargets = 16;
@@ -93,6 +97,10 @@ internal static class TargetSpread
     }
 }
 
+/// <summary>
+/// Remembers which wingmen belong to which player attack order, so several orders run side by side; a new claim takes them
+/// out of the old one and the oldest order gives way.
+/// </summary>
 internal sealed class AttackClaims
 {
     public const int MaxSets = 4, MaxMembers = 32;

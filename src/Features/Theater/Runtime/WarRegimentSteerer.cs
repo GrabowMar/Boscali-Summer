@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// The part of battle group steering that counts vehicles for the war on the host, checks whether ground can be driven on,
+/// and issues road routes; an RTS commander mod stops the steering only.
+/// </summary>
 [DefaultExecutionOrder(61)]
 internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
 {
@@ -24,12 +28,6 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     private const float TargetShiftThresholdM = 120f;
     private const float StationarySpeedThresholdMps = 0.40f;
     private const float StallProgressMinMoveM = 8f;
-
-    private struct VehicleMeta
-    {
-        public bool IsSupport;
-        public WarRegimentRole Role;
-    }
 
     private sealed class SlotState
     {
@@ -87,13 +85,11 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
 
     private readonly Dictionary<int, SlotState> slots = new Dictionary<int, SlotState>(256);
     private readonly Stack<SlotState> slotPool = new Stack<SlotState>(128);
-    private readonly Dictionary<int, VehicleMeta> metaCache = new Dictionary<int, VehicleMeta>(256);
+    private readonly Dictionary<int, bool> supportCache = new Dictionary<int, bool>(256);
     /// <summary>Ground height per cell; NaN where no vehicle can stand.</summary>
     private readonly Dictionary<long, float> groundCache = new Dictionary<long, float>(1024);
     private readonly List<List<(float X, float Z)>> bridges = new List<List<(float X, float Z)>>(16);
     private RoadNetwork bridgesOf;
-    private readonly Dictionary<int, Front> frontLookup = new Dictionary<int, Front>(16);
-    private readonly Dictionary<long, Offensive> offensiveByFront = new Dictionary<long, Offensive>(8);
     private readonly Queue<int> dirtyQueue = new Queue<int>(256);
     private readonly HashSet<int> dirtyQueued = new HashSet<int>(256);
     private readonly List<int> pruneIds = new List<int>(64);
@@ -102,7 +98,6 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     private readonly Dictionary<int, VehicleDispatchState> dispatchByUnit = new Dictionary<int, VehicleDispatchState>(256);
     private readonly Stack<VehicleDispatchState> dispatchPool = new Stack<VehicleDispatchState>(128);
     private readonly WarRouteQueue routes = new WarRouteQueue();
-    private readonly Dictionary<int, int> frontMaxSlot = new Dictionary<int, int>(16);
     private readonly HashSet<PersistentID> activeBridgeIds = new HashSet<PersistentID>(512);
     private readonly List<int> clusteredUnitIdsScratch = new List<int>(512);
     private readonly HashSet<int> seenGroupIds = new HashSet<int>(64);
@@ -140,10 +135,8 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
             if (slotPool.Count < 256) slotPool.Push(s);
         }
         slots.Clear();
-        metaCache.Clear();
+        supportCache.Clear();
         groundCache.Clear();
-        frontLookup.Clear();
-        offensiveByFront.Clear();
         dirtyQueue.Clear();
         dirtyQueued.Clear();
         pruneIds.Clear();
@@ -161,7 +154,6 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         routes.Clear();
         MaxRoutesPerFrameObserved = RoutesIssued = 0;
         groupStates.Clear();
-        frontMaxSlot.Clear();
         activeBridgeIds.Clear();
         clusteredUnitIdsScratch.Clear();
         seenGroupIds.Clear();
@@ -185,45 +177,6 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         if (rtsInstalled < 0)
             rtsInstalled = Chainloader.PluginInfos.ContainsKey("com.groundcontrol.rts") ? 1 : 0;
         return rtsInstalled == 1;
-    }
-
-    internal void CollectUnitInputs(WarSideMap sideMap, List<WarUnitInput> output, Func<int, bool> excludeUnit = null)
-    {
-        output.Clear();
-        List<Unit> all = UnitRegistry.allUnits;
-        if (all == null) return;
-
-        int count = all.Count;
-        for (int i = 0; i < count; i++)
-        {
-            if (all[i] is GroundVehicle vehicle)
-                CollectSlicedVehicle(vehicle, sideMap, output, excludeUnit);
-        }
-    }
-
-    internal void CollectSlicedVehicle(
-        GroundVehicle vehicle,
-        WarSideMap sideMap,
-        List<WarUnitInput> output,
-        Func<int, bool> excludeUnit = null)
-    {
-        if (vehicle == null || !vehicle.IsServer || vehicle.disabled) return;
-        if (!IsMotionEligible(vehicle)) return;
-
-        int unitId = vehicle.GetInstanceID();
-        if (excludeUnit != null && excludeUnit(unitId)) return;
-
-        VehicleMeta meta = GetOrComputeMeta(unitId, vehicle);
-        if (meta.IsSupport) return;
-
-        byte side = sideMap.SideOf(vehicle.NetworkHQ);
-        if (side == 0) return;
-
-        GlobalPosition pos = vehicle.GlobalPosition();
-        if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) return;
-
-        float strength = Math.Max(1f, vehicle.CaptureStrength + 1f);
-        output.Add(new WarUnitInput(unitId, side, meta.Role, pos.x, pos.z, strength));
     }
 
     internal void Enroll(GroundVehicle vehicle)
@@ -314,51 +267,10 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         }
     }
 
-    private void RebuildFrontAndOffensiveMaps(WarModel model)
-    {
-        frontLookup.Clear();
-        IReadOnlyList<Front> fronts = model.Fronts;
-        for (int i = 0; i < fronts.Count; i++)
-            frontLookup[fronts[i].Id] = fronts[i];
-
-        offensiveByFront.Clear();
-        IReadOnlyList<Offensive> offs = model.Offensives;
-        for (int i = 0; i < offs.Count; i++)
-        {
-            Offensive o = offs[i];
-            long key = OffensiveKey(o.Side, o.FrontId);
-            if (!offensiveByFront.ContainsKey(key)) offensiveByFront[key] = o;
-        }
-    }
-
-    private static bool TryFindNearestFallbackFront(WarModel model, byte side, float nearX, float nearZ, out Front best)
-    {
-        best = null;
-        float bestD2 = float.MaxValue;
-        IReadOnlyList<Front> fronts = model.Fronts;
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            if (f.Side != side || !f.IsFallbackLine || f.ControlPoints == null || f.ControlPoints.Length < 2)
-                continue;
-            SamplePolyline(f.ControlPoints, 0.5f, out float mx, out float mz, out _, out _);
-            float dx = mx - nearX;
-            float dz = mz - nearZ;
-            float d2 = dx * dx + dz * dz;
-            if (d2 < bestD2)
-            {
-                bestD2 = d2;
-                best = f;
-            }
-        }
-        return best != null;
-    }
-
+    /// <summary>A battery fires from two thirds of its range, on our side of the town at the other end of its road.</summary>
     private void ResolveFireSupportAnchor(
         WarModel model,
         BattleGroup group,
-        Front front,
-        Offensive offensive,
         GroupState st,
         float centerX,
         float centerZ,
@@ -375,48 +287,10 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         }
         float standoffM = Mathf.Clamp(maxWeaponRange * 0.67f, 5500f, 10000f);
 
-        bool hasTarget = false;
-        float targetX = centerX;
-        float targetZ = centerZ;
-
-        if (offensive != null && offensive.PathZoneIds.Length > 0 &&
-            model.TryGetZone(WarGeneralAi.GetCurrentTargetZoneId(model, offensive), out Zone offZone))
-        {
-            targetX = offZone.X;
-            targetZ = offZone.Z;
-            hasTarget = true;
-        }
-        else if (front != null && front.ControlPoints != null && front.ControlPoints.Length >= 2)
-        {
-            SamplePolyline(front.ControlPoints, 0.5f, out targetX, out targetZ, out _, out _);
-            hasTarget = true;
-        }
-        else if (front != null && front.LinkIds.Length > 0 &&
-                 model.TryGetLink(front.LinkIds[0], out Link link) &&
-                 model.TryGetZone(link.ZoneA, out Zone za) &&
-                 model.TryGetZone(link.ZoneB, out Zone zb))
-        {
-            Zone enemy = za.Owner == group.Side ? zb : za;
-            targetX = enemy.X;
-            targetZ = enemy.Z;
-            hasTarget = true;
-        }
-        else if (TryFindNearestZone(model, group.Side, hostileOnly: true, centerX, centerZ, out Zone hostile))
-        {
-            targetX = hostile.X;
-            targetZ = hostile.Z;
-            hasTarget = true;
-        }
-
-        float friendlyX = centerX;
-        float friendlyZ = centerZ;
-        if (TryResolveStagingZone(model, group, front, centerX, centerZ, out Zone friendly))
-        {
-            friendlyX = friendly.X;
-            friendlyZ = friendly.Z;
-        }
-
-        if (!hasTarget)
+        Zone home = model.HomeOf(group);
+        float friendlyX = home?.X ?? centerX, friendlyZ = home?.Z ?? centerZ;
+        if (!TryEnds(model, group, out _, out _, out Zone target)) target = NearestHostileTown(model, group.Side, centerX, centerZ);
+        if (target == null)
         {
             anchorX = friendlyX;
             anchorZ = friendlyZ;
@@ -424,6 +298,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
             return;
         }
 
+        float targetX = target.X, targetZ = target.Z;
         float backX = friendlyX - targetX;
         float backZ = friendlyZ - targetZ;
         float backLen = Mathf.Sqrt(backX * backX + backZ * backZ);
@@ -441,7 +316,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         anchorZ = targetZ + backZ * standoffM;
         int cellX = (int)MathF.Round(anchorX / 200f);
         int cellZ = (int)MathF.Round(anchorZ / 200f);
-        long fireKey = ((long)(front != null ? front.Id : 0) << 40) ^ ((long)(cellX & 0xFFFFF) << 20) ^ (uint)(cellZ & 0xFFFFF);
+        long fireKey = ((long)target.Id << 40) ^ ((long)(cellX & 0xFFFFF) << 20) ^ (uint)(cellZ & 0xFFFFF);
         if (fireKey == 0) fireKey = 1;
         if (st.FireKey == fireKey)
         {
@@ -520,30 +395,21 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         if (issued > MaxRoutesPerFrameObserved) MaxRoutesPerFrameObserved = issued;
     }
 
-    private static float ComputeGroupCombatWeight(WarModel model, BattleGroup group, Front front)
+    private static float ComputeGroupCombatWeight(WarModel model, BattleGroup group)
     {
         float atk = model.EvaluateStat(WarEffectTargetKind.Side, group.Side, "attack_power", 1f, out _);
         float def = model.EvaluateStat(WarEffectTargetKind.Side, group.Side, "defense", 1f, out _);
-        if (front != null)
-        {
-            atk *= model.EvaluateStat(WarEffectTargetKind.Front, front.Id, "attack_power", 1f, out _);
-            def *= model.EvaluateStat(WarEffectTargetKind.Front, front.Id, "defense", 1f, out _);
-        }
         if (group.TargetZoneId > 0)
+        {
+            int objective = WarObjectiveKey.Of(group.Side, group.TargetZoneId);
+            atk *= model.EvaluateStat(WarEffectTargetKind.Objective, objective, "attack_power", 1f, out _);
+            def *= model.EvaluateStat(WarEffectTargetKind.Objective, objective, "defense", 1f, out _);
             def *= model.EvaluateStat(WarEffectTargetKind.Zone, group.TargetZoneId, "defense", 1f, out _);
+        }
 
-        bool attacking = group.Stance == WarGroupStance.Aggressive ||
-            (front != null && front.ExecutePlan &&
-             (front.Posture == WarPosture.Advance || front.Posture == WarPosture.Breakthrough));
-        float weight;
-        if (attacking)
-            weight = atk;
-        else if (group.Mission == WarGroupMission.Garrison ||
-                 group.Mission == WarGroupMission.Fallback ||
-                 group.Stance == WarGroupStance.Defensive)
-            weight = def;
-        else
-            weight = 0.5f * (atk + def);
+        float weight = group.GoesIn || group.Stance == WarGroupStance.Aggressive ? atk
+            : group.Mission == WarGroupMission.Garrison || group.Stance == WarGroupStance.Defensive ? def
+            : 0.5f * (atk + def);
 
         return float.IsFinite(weight) ? Mathf.Clamp(weight, 0.70f, 1.45f) : 1.0f;
     }
@@ -607,107 +473,19 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         pruneIds.Clear();
     }
 
-    private static bool TryResolveStagingZone(
-        WarModel model,
-        BattleGroup group,
-        Front front,
-        float nearX,
-        float nearZ,
-        out Zone zone)
+    private static Zone NearestHostileTown(WarModel model, byte side, float x, float z)
     {
-        if (group.TargetZoneId > 0 && model.TryGetZone(group.TargetZoneId, out zone) && zone.Owner == group.Side)
-            return true;
-        if (front != null && front.HqZoneId > 0 && model.TryGetZone(front.HqZoneId, out zone) && zone.Owner == group.Side)
-            return true;
-        return TryFindNearestZone(model, group.Side, hostileOnly: false, nearX, nearZ, out zone);
-    }
-
-    private static bool TryFindNearestZone(
-        WarModel model,
-        byte side,
-        bool hostileOnly,
-        float nearX,
-        float nearZ,
-        out Zone best)
-    {
-        best = null;
-        float bestSq = float.MaxValue;
-        IReadOnlyList<Zone> zones = model.Zones;
-        for (int i = 0; i < zones.Count; i++)
+        Zone best = null;
+        float bestM = float.PositiveInfinity;
+        for (int i = 0; i < model.Zones.Count; i++)
         {
-            Zone z = zones[i];
-            if (hostileOnly)
-            {
-                if (z.Owner == 0 || z.Owner == side) continue;
-            }
-            else if (z.Owner != side)
-            {
-                continue;
-            }
-
-            float dx = z.X - nearX;
-            float dz = z.Z - nearZ;
-            float sq = dx * dx + dz * dz;
-            if (sq < bestSq)
-            {
-                bestSq = sq;
-                best = z;
-            }
+            Zone town = model.Zones[i];
+            float metres = Distance(town.X, town.Z, x, z);
+            if (town.Owner == 0 || town.Owner == side || metres >= bestM) continue;
+            best = town;
+            bestM = metres;
         }
-        return best != null;
-    }
-
-    private static float PolylineLength(WarPoint[] points)
-    {
-        float total = 0f;
-        for (int i = 1; i < points.Length; i++)
-            total += Distance(points[i - 1].X, points[i - 1].Z, points[i].X, points[i].Z);
-        return total;
-    }
-
-    private static void SamplePolyline(
-        WarPoint[] points,
-        float t01,
-        out float px,
-        out float pz,
-        out float tanX,
-        out float tanZ)
-    {
-        int n = points.Length;
-        t01 = Mathf.Clamp01(t01);
-        float total = PolylineLength(points);
-        if (total < 1e-3f)
-        {
-            px = points[0].X;
-            pz = points[0].Z;
-            tanX = 1f;
-            tanZ = 0f;
-            return;
-        }
-
-        float target = t01 * total;
-        float acc = 0f;
-        for (int i = 1; i < n; i++)
-        {
-            float dx = points[i].X - points[i - 1].X;
-            float dz = points[i].Z - points[i - 1].Z;
-            float seg = Mathf.Sqrt(dx * dx + dz * dz);
-            if (acc + seg >= target || i == n - 1)
-            {
-                float localT = seg > 1e-3f ? Mathf.Clamp01((target - acc) / seg) : 0f;
-                px = points[i - 1].X + dx * localT;
-                pz = points[i - 1].Z + dz * localT;
-                tanX = seg > 1e-3f ? dx / seg : 1f;
-                tanZ = seg > 1e-3f ? dz / seg : 0f;
-                return;
-            }
-            acc += seg;
-        }
-
-        px = points[n - 1].X;
-        pz = points[n - 1].Z;
-        tanX = 1f;
-        tanZ = 0f;
+        return best;
     }
 
     private static void ComputeHeading(float fromX, float fromZ, float toX, float toZ, out float hx, out float hz)
@@ -781,7 +559,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         float nearest = float.PositiveInfinity;
         for (int i = 0; i < bridges.Count; i++)
         {
-            FrontLineGeometry.ProjectOnRoad(bridges[i], 0f, 0f, 0f, 0f, x, z, out float off);
+            RoadGeometry.ProjectOnRoad(bridges[i], 0f, 0f, 0f, 0f, x, z, out float off);
             nearest = MathF.Min(nearest, off);
         }
         return nearest;
@@ -797,23 +575,6 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         return true;
     }
 
-    private static long OffensiveKey(byte side, int frontId) => ((long)side << 32) | (uint)frontId;
-
-    private static WarRegimentRole ClassifyRole(GroundVehicle vehicle)
-    {
-        if (vehicle.CaptureStrength > 0.05f)
-            return WarRegimentRole.Strike;
-        if (vehicle.definition is VehicleDefinition def)
-        {
-            RoleIdentity role = def.roleIdentity;
-            if (role.antiSurface >= 0.5f && role.antiAir < 0.5f)
-                return WarRegimentRole.Strike;
-            if (role.antiAir >= 0.4f || role.antiRadar >= 0.4f || role.antiMissile >= 0.4f)
-                return WarRegimentRole.Line;
-        }
-        return WarRegimentRole.Reserve;
-    }
-
     private static bool IsMotionEligible(GroundVehicle vehicle) =>
         vehicle != null &&
         vehicle.IsServer &&
@@ -826,22 +587,17 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         !UnitControlState.IsUnitPossessed(vehicle.persistentID);
 
     private bool IsEligible(GroundVehicle vehicle) =>
-        IsMotionEligible(vehicle) && !GetOrComputeMeta(vehicle.GetInstanceID(), vehicle).IsSupport;
+        IsMotionEligible(vehicle) && !IsSupport(vehicle.GetInstanceID(), vehicle);
 
-    private VehicleMeta GetOrComputeMeta(int unitId, GroundVehicle vehicle)
+    private bool IsSupport(int unitId, GroundVehicle vehicle)
     {
-        if (metaCache.TryGetValue(unitId, out VehicleMeta cached)) return cached;
-        bool support = vehicle.GetComponentInChildren<MobileArtilleryAI>(true) != null ||
-                       vehicle.GetComponentInChildren<RearmVehicleAI>(true) != null ||
-                       vehicle.GetComponentInChildren<Rearmer>(true) != null ||
-                       vehicle.GetComponentInChildren<Repairer>(true) != null;
-        var meta = new VehicleMeta
-        {
-            IsSupport = support,
-            Role = ClassifyRole(vehicle),
-        };
-        if (metaCache.Count >= MaxTrackedUnits * 2) metaCache.Clear();
-        metaCache[unitId] = meta;
-        return meta;
+        if (supportCache.TryGetValue(unitId, out bool support)) return support;
+        support = vehicle.GetComponentInChildren<MobileArtilleryAI>(true) != null ||
+            vehicle.GetComponentInChildren<RearmVehicleAI>(true) != null ||
+            vehicle.GetComponentInChildren<Rearmer>(true) != null ||
+            vehicle.GetComponentInChildren<Repairer>(true) != null;
+        if (supportCache.Count >= MaxTrackedUnits * 2) supportCache.Clear();
+        supportCache[unitId] = support;
+        return support;
     }
 }

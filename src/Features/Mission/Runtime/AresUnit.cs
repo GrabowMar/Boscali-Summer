@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Mission.Presentation;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Installs the ARES game-master console: its on/off setting, patches, tabs, live editor with its shortcut key, and the
+/// aircraft repair that other code borrows.
+/// </summary>
 internal sealed class AresUnit : ExtensionUnit
 {
     private ConfigEntry<bool> aresEnabledEntry;

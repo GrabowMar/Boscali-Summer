@@ -52,6 +52,10 @@ internal static class DronePilotSteeringPatch
     }
 }
 
+/// <summary>
+/// Lets a client spawn Vanguard drones the game has not registered: when the network finds no prefab for the hash, it
+/// registers the drone or drone airframe and returns its handler.
+/// </summary>
 [HarmonyPatch]
 internal static class DronePrefabRegistrationPatch
 {

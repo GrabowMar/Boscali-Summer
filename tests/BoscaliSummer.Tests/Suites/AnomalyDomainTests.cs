@@ -53,35 +53,132 @@ internal static class AnomalyDomainTests
             TestRunner.Assert(HellControl.Advance(0.4f, 1, 3, 1f) < 0.4f, "defender superiority reclaims");
         });
 
-        TestRunner.Run("KaijuRules honors startTime grace window and Raging cooldown scaling", () =>
+        TestRunner.Run("KaijuBeast runs a claw through its stages and chains the third blow into a slam", () =>
         {
-            var d = new KaijuDamage { Throat = true, WristL = true, WristR = true, Eyes = 2, Sacs = 6, Knees = 2, Broken = 0, Total = 21 };
-            var rules = new KaijuRules(startTime: 300f);
+            var b = new KaijuBeast();
+            for (int blow = 0; blow < 4; blow++)
+            {
+                TestRunner.Assert(b.TryStart(KaijuMove.Claw), "claw " + blow + " starts");
+                TestRunner.AssertEqual(blow % 3, b.Combo, "combo " + blow);
+                TestRunner.Assert(!b.TryStart(KaijuMove.Roar), "one move at a time");
+                Run(b, 0.75f);
+                TestRunner.AssertEqual(KaijuStage.Active, b.Stage, "the blow falls after the windup");
+                Run(b, 1.1f);
+                TestRunner.AssertEqual(KaijuMove.None, b.Move, "and is over");
+            }
+            Run(b, 2f);
+            b.TryStart(KaijuMove.Claw);
+            TestRunner.AssertEqual(0, b.Combo, "a pause starts the row again");
+        });
 
-            TestRunner.AssertEqual(KaijuAction.SwipeR, rules.Choose(300f, new KaijuSense { Distance = 400f, Bearing = 10f }, d),
-                "swipe available immediately at startTime");
-            TestRunner.AssertEqual(KaijuAction.Walk, rules.Choose(303f, new KaijuSense { Distance = 5000f, Bearing = 0f }, d),
-                "laser (308) and spike (304) wait out startTime grace");
-            TestRunner.AssertEqual(KaijuAction.Spike, rules.Choose(304f, new KaijuSense { Distance = 5000f, Bearing = 0f }, d),
-                "spike ready at startTime + 4 s");
-            TestRunner.AssertEqual(KaijuAction.LaserCharge, rules.Choose(308f, new KaijuSense { Distance = 5000f, Bearing = 0f }, d),
-                "laser ready at startTime + 8 s");
+        TestRunner.Run("KaijuBeast heat: rests at 55, chokes at 100, is quenched by water", () =>
+        {
+            var b = new KaijuBeast();
+            b.Feed(45f);
+            Run(b, 0.1f);
+            TestRunner.AssertEqual(KaijuMove.Vent, b.Move, "100 heat vents");
+            Run(b, 5.8f);
+            TestRunner.AssertEqual(KaijuMove.None, b.Move, "five seconds later it moves again");
+            TestRunner.Assert(b.Heat > 39f && b.Heat < 43f, "cooled to about 40, was " + b.Heat);
+            Run(b, 30f);
+            TestRunner.AssertNear(KaijuBeast.RestHeat, b.Heat, 0.1f, "warms back to rest and no further");
+            for (int i = 0; i < 60; i++) b.Tick(0.1f, true, false);
+            TestRunner.AssertEqual(KaijuBand.Cold, KaijuBeast.BandOf(b.Heat), "six seconds of water make it cold");
 
-            var raging = d;
-            raging.Broken = 11;
-            TestRunner.Assert(raging.Raging, "11/21 broken weakspots triggers Raging");
+            var lance = new KaijuBeast();
+            lance.TryStart(KaijuMove.Lance);
+            for (int i = 0; i < 150 && lance.Move == KaijuMove.Lance; i++) lance.Tick(0.05f, false, true);
+            TestRunner.AssertEqual(KaijuMove.Vent, lance.Move, "a lance held from rest burns itself out");
+            var brief = new KaijuBeast();
+            brief.TryStart(KaijuMove.Lance);
+            Run(brief, 2f);
+            TestRunner.AssertEqual(KaijuStage.Recover, brief.Stage, "letting go ends the lance");
+        });
 
-            var rageRules = new KaijuRules(startTime: 400f);
-            rageRules.Commit(KaijuAction.LaserCharge, 400f, raging);
-            rageRules.Commit(KaijuAction.Spike, 400f, raging);
-            TestRunner.AssertEqual(KaijuAction.Walk, rageRules.Choose(409f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging spike on 9.1 s cooldown (14 * 0.65) still cooling at 409 s");
-            TestRunner.AssertEqual(KaijuAction.Spike, rageRules.Choose(409.2f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging spike ready after 9.1 s");
-            TestRunner.AssertEqual(KaijuAction.Spike, rageRules.Choose(415.5f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging laser (24 * 0.65 = 15.6 s) still cooling at 415.5 s");
-            TestRunner.AssertEqual(KaijuAction.LaserCharge, rageRules.Choose(415.7f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging laser ready after 15.6 s");
+        TestRunner.Run("KaijuBeast broken zones take moves away and open the core", () =>
+        {
+            var b = new KaijuBeast();
+            b.Break(KaijuZone.Throat); b.Break(KaijuZone.TailRoot); b.Break(KaijuZone.ChimneyAft);
+            TestRunner.Assert(!b.TryStart(KaijuMove.Lance) && !b.TryStart(KaijuMove.Tail), "no throat, no lance; no tail root, no sweep");
+            TestRunner.AssertEqual(KaijuBeast.ShellsPerChimney, b.Shells, "half a barrage from one chimney");
+            b.Break(KaijuZone.ChimneyFore);
+            TestRunner.AssertEqual(-1f, b.Wait(KaijuMove.Barrage), "none from none");
+            b.Break(KaijuZone.ElbowL);
+            TestRunner.Assert(!b.CanGallop && b.Wait(KaijuMove.Pounce) == 0f, "one leg: no gallop");
+            b.Break(KaijuZone.KneeR);
+            TestRunner.AssertEqual(-1f, b.Wait(KaijuMove.Pounce), "two legs: no pounce");
+            TestRunner.AssertEqual(6, b.BrokenCount, "six zones broken");
+
+            TestRunner.AssertEqual(0f, KaijuBeast.Taken(KaijuZone.Core, 10f, 0u), "shut ribs cover the core");
+            TestRunner.AssertEqual(1f, KaijuBeast.Taken(KaijuZone.Core, 10f, 1u << (int)KaijuZone.RibsR), "a side shot away leaves it open");
+            TestRunner.AssertEqual(2f, KaijuBeast.Taken(KaijuZone.Core, 90f, 0u), "molten: twice the damage");
+        });
+
+        TestRunner.Run("KaijuBeast.Choose picks by range and bearing; pounce waits for the key", () =>
+        {
+            var b = new KaijuBeast();
+            TestRunner.AssertEqual(KaijuMove.Claw, b.Choose(new KaijuSense { Distance = 60f }), "claw in reach");
+            TestRunner.AssertEqual(KaijuMove.Tail, b.Choose(new KaijuSense { Distance = 60f, Bearing = 170f }), "tail behind");
+            TestRunner.AssertEqual(KaijuMove.Pounce, b.Choose(new KaijuSense { Distance = 250f }), "pounce on the ground ahead");
+            TestRunner.AssertEqual(KaijuMove.Lance, b.Choose(new KaijuSense { Distance = 3000f, Air = true }), "lance at a far aircraft");
+            TestRunner.AssertEqual(KaijuMove.Roar, b.Choose(new KaijuSense { Distance = 3000f, Air = true, Missiles = 4 }), "roar at a salvo");
+            TestRunner.AssertEqual(KaijuMove.None, b.Choose(new KaijuSense { Distance = 9000f }), "walk on when far");
+            b.TryStart(KaijuMove.Pounce);
+            for (int i = 0; i < 40; i++) b.Tick(0.05f, false, true);
+            TestRunner.AssertEqual(KaijuStage.Windup, b.Stage, "still crouched while the key is down");
+            b.Tick(0.05f, false, false);
+            TestRunner.AssertEqual(KaijuStage.Active, b.Stage, "leaps when it is let go");
+        });
+
+        TestRunner.Run("KaijuGait keeps two feet down until it gallops, and no step is longer than its legs", () =>
+        {
+            for (float speed = 6f; speed <= 56f; speed += 2f)
+            {
+                bool gallops = KaijuGait.Gallops(speed, false);
+                KaijuGait gait = KaijuGait.At(speed, gallops ? 1f : 0f);
+                float share = 0f;
+                for (int i = 0; i < 200; i++)
+                {
+                    int down = 0;
+                    for (int f = 0; f < KaijuGait.Feet; f++) if (gait.Swing(f, i / 200f + 3.0001f) < 0f) down++;
+                    TestRunner.Assert(gallops || down >= 2, "feet down at " + speed + ": " + down);
+                    share += down / 800f;
+                }
+                TestRunner.AssertNear(gait.Duty, share, 0.02f, "duty");
+                TestRunner.Assert(speed / gait.Rate * gait.Duty < 78f, "way under a standing foot at " + speed + ": " + speed / gait.Rate * gait.Duty);
+            }
+        });
+
+        TestRunner.Run("KaijuGait walks each hind foot before the fore foot of its side", () =>
+        {
+            KaijuGait walk = KaijuGait.At(KaijuGait.Walk, 0f);
+            float Down(int f) { for (int i = 0; ; i++) if (walk.Swing(f, i / 100f) >= 0f && walk.Swing(f, (i + 1) / 100f) < 0f) return (i + 1) % 100 / 100f; }
+            float hindLeft = Down(2);
+            TestRunner.AssertNear(0.25f, (Down(0) - hindLeft + 1f) % 1f, 0.02f, "fore left");
+            TestRunner.AssertNear(0.5f, (Down(3) - hindLeft + 1f) % 1f, 0.02f, "hind right");
+            TestRunner.AssertNear(0.75f, (Down(1) - hindLeft + 1f) % 1f, 0.02f, "fore right");
+        });
+
+        TestRunner.Run("KaijuGait changes without a jump, and its steps begin and end on the ground", () =>
+        {
+            KaijuGait last = KaijuGait.At(0f, 0f);
+            for (float speed = 0.1f; speed < 50f; speed += 0.1f)
+            {
+                KaijuGait gait = KaijuGait.At(speed, 0f);
+                TestRunner.Assert(Math.Abs(gait.Duty - last.Duty) < 0.01f && Math.Abs(gait.Rate - last.Rate) < 0.02f && Math.Abs(gait.Lift - last.Lift) < 0.1f, "jump at " + speed);
+                last = gait;
+            }
+            for (int i = 0; i < 100; i++)
+            {
+                TestRunner.Assert(Math.Abs(KaijuGait.Path((i + 1) / 100f) - KaijuGait.Path(i / 100f)) < 0.03f, "way at " + i);
+                TestRunner.Assert(Math.Abs(KaijuGait.PeelSwinging((i + 1) / 100f) - KaijuGait.PeelSwinging(i / 100f)) < 3f, "heel at " + i);
+            }
+            TestRunner.AssertNear(KaijuGait.PeelStanding(1f), KaijuGait.PeelSwinging(0f), 0.01f, "the heel leaves as it stood");
+            TestRunner.AssertNear(0f, KaijuGait.PeelSwinging(1f), 0.01f, "the foot lands flat");
+            TestRunner.AssertNear(1f, KaijuGait.Path(1f), 0.001f, "a step arrives");
+            TestRunner.AssertEqual(0f, KaijuGait.Arc(0f), "steps begin on the ground");
+            TestRunner.AssertEqual(0f, KaijuGait.Arc(1f), "and end there");
+            TestRunner.Assert(KaijuGait.Gallops(36f, true) && !KaijuGait.Gallops(36f, false), "it does not flicker between gaits");
         });
 
         TestRunner.Run("AceRules supports uncorrelated dual-roll Tick, Phase scaling, TryConsumeBlink and custom Lives", () =>
@@ -147,137 +244,11 @@ internal static class AnomalyDomainTests
             TestRunner.AssertEqual("v3;b=0", roundTrip.Save(), "Reset saves as v3;b=0");
         });
 
-        TestRunner.Run("SpookProgress keeps Christmas out of the shared mask and loads it from the best round", () =>
-        {
-            var p = new SpookProgress();
-            TestRunner.Assert(p.RecordDefeat(SpookBoss.Christmas) && !p.RecordDefeat(SpookBoss.Christmas), "Christmas records once");
-            TestRunner.AssertEqual("v3;b=0", p.Save(), "Christmas kept out of shared v3 mask");
-            SpookProgress loaded = SpookProgress.Load("v3;b=7", christmas: ChristmasRules.Contained(ChristmasRules.ContainRound));
-            TestRunner.Assert(loaded.Beaten(SpookBoss.Christmas) && loaded.ChainLevel == 4, "Christmas loads beside the shared bosses");
-            TestRunner.Assert(!SpookProgress.Load("", christmas: ChristmasRules.Contained(ChristmasRules.ContainRound - 1)).Beaten(SpookBoss.Christmas),
-                "a best round short of containment loads unbeaten");
-            loaded.RecordDefeat(SpookBoss.Gigafly);
-            TestRunner.AssertEqual(5, loaded.ChainLevel, "all 5 anomalies beaten");
-        });
-
-        TestRunner.Run("ChristmasRules: old wins at round 5 stay won, a new round 5 is not a win", () =>
-        {
-            TestRunner.Assert(ChristmasRules.SavedWin(-1, 5) && ChristmasRules.SavedWin(-1, 12), "a best round of 5 or more, never worked out, is a win");
-            TestRunner.Assert(!ChristmasRules.SavedWin(-1, 4) && !ChristmasRules.SavedWin(-1, 0), "short of round 5 it is not");
-            TestRunner.Assert(!ChristmasRules.SavedWin(0, 5) && !ChristmasRules.SavedWin(0, ChristmasRules.ContainRound - 1),
-                "once worked out as not won, holding round 5 to 7 does not win");
-            TestRunner.Assert(ChristmasRules.SavedWin(1, 0), "a saved win stays whatever the best round says");
-            TestRunner.Assert(!ChristmasRules.Contained(5) && ChristmasRules.Contained(8), "winning takes round 8 now");
-        });
-
-        TestRunner.Run("ChristmasRules: eight rounds that differ, Santa in 4 and 8, endless after", () =>
-        {
-            TestRunner.AssertEqual(8, ChristmasRules.ContainRound, "win after round 8");
-            TestRunner.Assert(ChristmasRules.GiantInRound(4) && ChristmasRules.GiantInRound(ChristmasRules.ContainRound) && !ChristmasRules.GiantInRound(5),
-                "Santa in round 4 and as the finale");
-            TestRunner.Assert(ChristmasRules.BombersInRound(5) > ChristmasRules.ElvesInRound(5) / 3 && ChristmasRules.BrutesInRound(5) == 0, "round 5 is the bombers");
-            TestRunner.Assert(ChristmasRules.BrutesInRound(6) >= 6 && ChristmasRules.BombersInRound(6) == 0, "round 6 is the brutes");
-            for (int r = 1; r < 20; r++) TestRunner.Assert(ChristmasRules.Surrounded(r) == (r == 7), "only round 7 comes from all sides");
-            int before = 0;
-            for (int r = 1; r <= 5; r++) before += ChristmasRules.ElvesInRound(r);
-            TestRunner.Assert(before <= 6 + 11 + 16 + 22 + 28, "rounds 1 to 5 send no more elves than they did before (" + before + ")");
-            TestRunner.Assert(ChristmasRules.ElvesInRound(ChristmasRules.ContainRound + 1) == 35 && ChristmasRules.BombersInRound(9) == 2,
-                "the endless rounds go on where the old finale left off");
-        });
-
-        TestRunner.Run("ChristmasRules: pickups answer what the mech is short of", () =>
-        {
-            TestRunner.AssertEqual(PickupKind.Health, ChristmasRules.Drop(true, .2f, .8f, false, false, .99).GetValueOrDefault(), "a brute leaves what is shorter");
-            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(true, .9f, .4f, false, false, .99).GetValueOrDefault(), "a brute leaves ammo to a mech short of it");
-            TestRunner.Assert(ChristmasRules.Drop(false, .9f, .9f, false, false, .99) == null, "a full mech gets nothing from an unlucky kill");
-            TestRunner.Assert(ChristmasRules.Drop(false, .9f, .9f, false, false, .01) != null, "a lucky kill leaves something");
-            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(false, .9f, .2f, false, false, .99).GetValueOrDefault(), "low ammo is answered without luck");
-            TestRunner.Assert(ChristmasRules.Drop(false, .9f, .2f, false, true, .99) == null, "but not twice while one lies waiting");
-            TestRunner.AssertEqual(PickupKind.Health, ChristmasRules.Drop(false, .1f, .2f, false, false, .99).GetValueOrDefault(), "both low: the shorter");
-            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(false, .1f, .2f, true, false, .99).GetValueOrDefault(), "health waiting: the other");
-            TestRunner.Assert(ChristmasRules.Drop(false, .1f, .9f, true, false, .99) == null, "a waiting health pickup is enough");
-            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(true, .1f, .9f, true, false, .99).GetValueOrDefault(), "not even brutes leave one health after another");
-            TestRunner.Assert(ChristmasRules.SecondReady(.5f, .2f) && !ChristmasRules.SecondReady(.2f, .95f), "the second ready pickup only when not nearly full");
-            TestRunner.Assert(ChristmasRules.FreeRearm < 1f && ChristmasRules.RoundRepair < 15f && ChristmasRules.DryShare < ChristmasRules.LowShare,
-                "the free supply is smaller, and the last-resort crate comes before the guns are empty");
-        });
-
-        TestRunner.Run("ChristmasRules: Santa always catches, the endless rounds only grow", () =>
-        {
-            foreach (float jet in new[] { 0f, 120f, 250f, 340f })
-            {
-                // Pilot flees straight away from a Santa starting at the chase distance; Santa must close within five minutes.
-                float gap = ChristmasRules.ChaseStartDistance, t = 0f;
-                const float dt = 0.1f;
-                while (gap > ChristmasRules.LoomDistance && t < 300f)
-                {
-                    gap += (jet - ChristmasRules.SantaSpeed(t, jet)) * dt;
-                    t += dt;
-                }
-                float loomed = t;
-                while (gap > ChristmasRules.CatchRadius && t < 300f)
-                {
-                    float next = ChristmasRules.Loom(gap, dt);
-                    TestRunner.Assert(gap - next < 100f * dt, "the loom never lunges (" + (gap - next) / dt + " m/s at " + gap + " m)");
-                    gap = next;
-                    t += dt;
-                }
-                TestRunner.Assert((t - loomed) * ChristmasRules.LoomTurn >= 180f, "the face is ahead of the nose before it takes the pilot");
-                TestRunner.Assert(gap <= ChristmasRules.CatchRadius, "Santa catches a pilot fleeing at " + jet + " m/s (gap " + gap + " m after " + t + " s)");
-                TestRunner.Assert(ChristmasRules.SantaSpeed(0f, jet) < Math.Max(jet, 90f), "Santa starts slower than the jet at " + jet + " m/s");
-            }
-
-            TestRunner.AssertEqual(ChristmasRules.StopDistance, ChristmasRules.Loom(ChristmasRules.CatchRadius, 60f), "the face stops short of the canopy");
-
-            TestRunner.AssertEqual(0, ChristmasRules.ElvesInRound(0), "no elves before round 1");
-            for (int r = 1; r < 60; r++)
-            {
-                TestRunner.Assert(r < ChristmasRules.ContainRound || ChristmasRules.ElvesInRound(r + 1) >= ChristmasRules.ElvesInRound(r),
-                    "endless round " + (r + 1) + " has no fewer elves");
-                TestRunner.Assert(ChristmasRules.ElfHits(r) >= 1 && ChristmasRules.ElfSpeed(r) <= 7.5f, "round " + r + " elves stay killable and catchable");
-                TestRunner.Assert(ChristmasRules.BombersInRound(r) <= ChristmasRules.ElvesInRound(r), "round " + r + " bombers fit in the round");
-                TestRunner.Assert(r >= 5 || ChristmasRules.BombersInRound(r) == 0, "no bombers before round 5");
-            }
-            TestRunner.Assert(!ChristmasRules.Contained(ChristmasRules.ContainRound - 1) && ChristmasRules.Contained(ChristmasRules.ContainRound),
-                "Santa is contained at round " + ChristmasRules.ContainRound);
-        });
-
-        TestRunner.Run("ChristmasRules: elf kinds fit their round and Santa always dies to one gun load", () =>
-        {
-            for (int r = 1; r < 80; r++)
-            {
-                int kinds = ChristmasRules.BombersInRound(r) + ChristmasRules.ThrowersInRound(r) + ChristmasRules.BrutesInRound(r);
-                TestRunner.Assert(kinds <= ChristmasRules.ElvesInRound(r), "round " + r + " kinds (" + kinds + ") fit in " + ChristmasRules.ElvesInRound(r));
-                TestRunner.Assert(r >= 2 || ChristmasRules.ThrowersInRound(r) == 0, "no throwers in round 1");
-                TestRunner.Assert(r >= 3 || ChristmasRules.BrutesInRound(r) == 0, "no brutes before round 3");
-                TestRunner.Assert(ChristmasRules.BruteHits(r) > ChristmasRules.ElfHits(r), "round " + r + " brutes outlast elves");
-                TestRunner.Assert(ChristmasRules.GiantInRound(r) == (r % ChristmasRules.GiantEvery == 0), "Santa comes every " + ChristmasRules.GiantEvery + " rounds");
-            }
-            TestRunner.Assert(ChristmasRules.ThrowersInRound(2) > 0 && ChristmasRules.BrutesInRound(3) > 0, "throwers from round 2, brutes from round 3");
-            foreach (int gun in new[] { 0, 150, 400, 1200, 5000 })
-            {
-                int first = ChristmasRules.GiantHits(ChristmasRules.GiantEvery, gun);
-                TestRunner.Assert(first >= 120 && first <= 500, "first Santa (" + first + " hits) stays in range for a " + gun + "-round gun");
-                TestRunner.Assert(gun == 0 || first <= Math.Max(gun * 0.4f, 120f) + 0.5f, "a full " + gun + "-round load kills him");
-                TestRunner.Assert(ChristmasRules.GiantHits(ChristmasRules.ContainRound, gun) > first, "the finale Santa is tougher");
-            }
-            TestRunner.AssertEqual(1f, ChristmasRules.HitWeight(35f, 0f, 1f), "a bullet counts one");
-            TestRunner.AssertEqual(0f, ChristmasRules.HitWeight(0f, 0f, 1f), "nothing counts nothing");
-            TestRunner.AssertEqual(0.25f, ChristmasRules.HitWeight(0f, 25000f, 0.017f), "a 30 mm splash counts a quarter");
-            TestRunner.AssertEqual(10f, ChristmasRules.HitWeight(0f, 25000f, 1f), "a missile at the centre counts ten");
-            TestRunner.Assert(ChristmasRules.HitWeight(0f, 25000f, 0.3f) > 1f && ChristmasRules.HitWeight(0f, 25000f, 0.3f) < 10f, "a near miss counts in between");
-        });
-
-        TestRunner.Run("ChristmasRules: the rail-flown sleigh goes down on hull, not only on a pilot kill", () =>
-        {
-            TestRunner.Assert(!ChristmasRules.SleighDown(ChristmasRules.Hull(800f, 800f)), "a fresh sleigh flies");
-            TestRunner.Assert(!ChristmasRules.SleighDown(ChristmasRules.Hull(0f, 0f)), "an unknown spawn strength never downs it");
-            TestRunner.Assert(!ChristmasRules.SleighDown(ChristmasRules.Hull(520f, 800f)), "35% damage still flies");
-            TestRunner.Assert(ChristmasRules.SleighDown(ChristmasRules.Hull(480f, 800f)), "40% damage brings it down");
-            TestRunner.Assert(ChristmasRules.SleighDown(ChristmasRules.Hull(-50f, 800f)), "shredded parts bring it down");
-            TestRunner.AssertEqual(1f, ChristmasRules.Hull(900f, 800f), "hull never reads above full");
-        });
-
         TestRunner.EndSuite();
+    }
+
+    private static void Run(KaijuBeast beast, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += 0.05f) beast.Tick(0.05f, false, false);
     }
 }

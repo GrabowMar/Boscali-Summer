@@ -27,6 +27,10 @@ internal static class NativeMaterialGuard
     }
 }
 
+/// <summary>
+/// Swaps one material slot of a cockpit renderer for a tinted copy that keeps following the game's original, and puts the
+/// original back; refuses unsuitable materials.
+/// </summary>
 internal sealed class MaterialSlotClone
 {
     private readonly Renderer renderer;
@@ -155,6 +159,7 @@ internal sealed class MaterialSlotClone
         source.HasProperty(ShaderIds.HitPoints) || source.HasProperty(ShaderIds.Livery);
 }
 
+/// <summary>Brightens the cockpit's display screens slightly at dusk and night, in the cockpit view only.</summary>
 internal sealed class MfdGlow
 {
     private const int MaxPanels = 8;
@@ -227,6 +232,10 @@ internal sealed class MfdGlow
     }
 }
 
+/// <summary>
+/// Darkens the opaque cockpit panels a little as the followed aircraft loses part health, in the cockpit view; rain and
+/// frost on the glass belong to the weather.
+/// </summary>
 internal sealed class SurfaceImmersion
 {
     private const int MaxSurfaces = 16;

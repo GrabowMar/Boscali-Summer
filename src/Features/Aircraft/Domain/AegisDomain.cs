@@ -83,6 +83,10 @@ internal static class AegisIntercept
 
 internal enum SnapVerdict { Fire, Busy, Empty, NoTarget, NotAir, OutOfRange, OffNose }
 
+/// <summary>
+/// Rules for an AEGIS dart fired at an aircraft instead of an incoming missile: range and off-nose limits, hit radius and
+/// damage, plus the launcher door and fin motion of the darts.
+/// </summary>
 internal static class AegisSnap
 {
     public const float MaxRange = 2500f;

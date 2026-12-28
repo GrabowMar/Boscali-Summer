@@ -17,6 +17,10 @@ using BoscaliSummer.Features.Support.Patches;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+/// <summary>
+/// The part of the OPS service that runs missions: checks, charges and starts a call on the host, keeps sites and OP
+/// accounts, pays for kills, and applies radar jamming.
+/// </summary>
 [DefaultExecutionOrder(65)]
 internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOpsPort
 {
@@ -111,8 +115,17 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     internal int OpsRevision => opsRevision;
     internal int BlockedDetections { get; private set; }
     internal int AllowedDetections { get; private set; }
-    internal int ActiveJamCount => activeJams.Count;
-    internal float JamRangeFactor => activeJams.Count > 0 ? OpsDefinitions.JamRadarRangeFactor : 1f;
+    /// <summary>Jams on radars; a blackout takes tracks off the net and leaves radars alone.</summary>
+    internal int ActiveJamCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < activeJams.Count; i++) if (activeJams[i].Action != WarOpsActionId.CommsBlackout) n++;
+            return n;
+        }
+    }
+    internal float JamRangeFactor => ActiveJamCount > 0 ? OpsDefinitions.JamRadarRangeFactor : 1f;
     internal int SitesSpawnedCount { get; private set; }
     internal int SitesDestroyedCount { get; private set; }
     internal bool IsEnabled => enabledEntry == null || enabledEntry.Value;
@@ -144,7 +157,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     {
         if (owner == PlayerIdentity.None) return OpsAuthority.Cleared;
         if (bypassEntry != null && bypassEntry.Value) return OpsAuthority.Maximum;
-        OpsAuthority grades = !ProgressionState.Available ? OpsAuthority.Cleared : OpsAuthority.Of(
+        OpsAuthority grades = !ProgressionState.Available ? OpsAuthority.Open : OpsAuthority.Of(
             ProgressionState.GetAuthorizationGrade(owner, AuthLane.Space),
             ProgressionState.GetAuthorizationGrade(owner, AuthLane.Cyber),
             ProgressionState.GetAuthorizationGrade(owner, AuthLane.Sof));
@@ -288,7 +301,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         if (sats != null) satellites.AddRange(sats);
         clientLedgers.Clear();
         if (ledgers != null) clientLedgers.AddRange(ledgers);
-        ledgersAt = Time.unscaledTime;
+        ledgersAt = Time.time;
         // Visibility can change between snapshots without a revision or site count change.
         baseViewsRevision = -1;
         baseCache.Clear();
@@ -352,15 +365,37 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     /// <summary>The unit a call names, when the side may act on it: a live enemy on its picture, not in the air, inside the aimed area.</summary>
     internal bool TryGetMarked(int unitId, byte side, FactionHQ hq, float x, float z, float radiusM, out Unit unit)
     {
-        if (unitId != 0 && hq != null && UnitRegistry.TryGetUnit(new PersistentID { Id = (uint)unitId }, out unit) && unit != null)
-        {
-            GlobalPosition at = unit.GlobalPosition();
-            if (!unit.disabled && !(unit is Aircraft) && !(unit is Missile) && !(unit is PilotDismounted) &&
-                unit.NetworkHQ != null && SideOf(unit.NetworkHQ) != side && hq.trackingDatabase.ContainsKey(unit.persistentID) &&
-                InRadiusSq(at.x, at.z, x, z, radiusM * radiusM)) return true;
-        }
+        if (unitId != 0 && UnitRegistry.TryGetUnit(new PersistentID { Id = (uint)unitId }, out unit) &&
+            KnowsEnemy(hq, unit, out GlobalPosition at, out _) && InRadiusSq(at.x, at.z, x, z, radiusM * radiusM)) return true;
         unit = null;
         return false;
+    }
+
+    /// <summary>
+    /// Whether the side has this enemy ground unit on its picture, and where. One it sees, or that has stayed put since, is
+    /// found; any other is only known where it was last seen.
+    /// </summary>
+    internal static bool KnowsEnemy(FactionHQ hq, Unit unit, out GlobalPosition at, out bool found)
+    {
+        found = false;
+        at = default;
+        if (hq == null || unit == null || unit.disabled || unit is Aircraft || unit is Missile || unit is PilotDismounted ||
+            unit.definition == null || unit.NetworkHQ == null || unit.NetworkHQ == hq || !hq.TryGetKnownPosition(unit, out at)) return false;
+        found = hq.IsTargetPositionAccurate(unit, OpsGunnery.FoundWithinM);
+        if (found) at = unit.GlobalPosition();
+        return true;
+    }
+
+    internal static void CountKnown(FactionHQ hq, float x, float z, float radiusM, out int found, out int lost)
+    {
+        found = lost = 0;
+        List<Unit> all = UnitRegistry.allUnits;
+        for (int i = 0; all != null && i < all.Count; i++)
+        {
+            if (!KnowsEnemy(hq, all[i], out GlobalPosition at, out bool isFound) || !InRadiusSq(at.x, at.z, x, z, radiusM * radiusM)) continue;
+            if (isFound) found++;
+            else lost++;
+        }
     }
 
     /// <param name="answer">The host answers this player's own call or order. Otherwise it is news.</param>
@@ -395,7 +430,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         if (now < nextTickAt) return;
         float dt = lastTickNow > 0f ? Mathf.Clamp(now - lastTickNow, 0.1f, 5f) : ServerTickSeconds;
         lastTickNow = now;
-        nextTickAt = now + ServerTickSeconds;
+        // At x2 and x4 a truck would cover up to 48 m between two looks at it: one step per game second, however fast time runs.
+        nextTickAt = now + ServerTickSeconds / Mathf.Max(1f, Time.timeScale);
 
         if (!WarState.Available) return;
         if (!isServer)
@@ -434,7 +470,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         SyncOrbitalSites(gameTime);
         if (RefreshAuthorities()) dirty = true;
         if (StepBases(now, gameTime)) dirty = true;
-        if (TickOpLedgers(Time.timeScale > 0f ? dt : 0f)) dirty = true; // no income while a solo game is paused
+        if (TickOpLedgers(dt * Time.timeScale)) dirty = true; // income keeps game time, as missions and cooldowns do
         FlushKillTallies(now);
         RefreshBenefits();
 
@@ -672,6 +708,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
             if (gameTime >= r.ActiveUntilGameTime) continue;
             activeJams.Add(new OpsJamWire
             {
+                Action = r.ActiveAction,
                 JammerSide = r.Side,
                 ZoneId = r.ActiveTargetZoneId,
                 X = r.ActiveTargetX,
@@ -680,6 +717,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
                 UntilGameTime = r.ActiveUntilGameTime,
             });
         }
+        CyberOpsHandler.AddBlackouts(activeJams, gameTime);
         return prevCount != activeJams.Count;
     }
 
@@ -762,6 +800,19 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
             return true;
         }
         snap = default;
+        return false;
+    }
+
+    /// <summary>On any machine: whether an ASAT keeps this side out of space.</summary>
+    internal static bool HasSpaceDenial(IReadOnlyList<WarEffectView> effects, byte side, float gameTime)
+    {
+        if (effects == null) return false;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            WarEffectView e = effects[i];
+            if (e.TargetKind == WarEffectTargetKind.Side && e.TargetId == side && string.Equals(e.Label, "asat_launch", StringComparison.Ordinal) &&
+                (e.UntilGameTime <= 0f || gameTime < e.UntilGameTime)) return true;
+        }
         return false;
     }
 
@@ -848,7 +899,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
             float cost = OpsEconomy.EffectiveOpCost(def.Cost, authority.CostFactor(def.Family), WarState.GetOpsCostFactor(side));
             string reason = null;
             if (!noFob && baseId == 0) reason = "No FOB";
-            else if (!authority.Clears(def.Family, def.MinTier)) reason = authority.LockReason(def.Family, def.MinTier);
+            else if (!authority.Clears(def)) reason = authority.LockReason(def);
             else if (noFob || OpsPlanner.TrySelectSite(sites, side, authority.Apply(def), x, z, WarState.GameTime, out _, out reason))
                 reason = balance < cost ? MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(cost), OpsEconomy.FormatOp(MathF.Floor(balance))) : null;
             into.Add(new OpsQuote(def.ActionId, def.Label, cost, reason));
@@ -913,16 +964,14 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
 
         // The owner's authorizations clear the tier and give their mastery; the rest of the call runs the mission as they see it.
         OpsAuthority authority = fob != null ? fob.Authority : ResolveAuthority(owner);
-        if (!noFob && !authority.Clears(def.Family, def.MinTier))
-            return new WarOpsResult(false, $"{def.Label} unavailable. {authority.LockReason(def.Family, def.MinTier)}");
+        if (!noFob && !authority.Clears(def))
+            return new WarOpsResult(false, $"{def.Label} unavailable. {authority.LockReason(def)}");
         if (actionId == WarOpsActionId.TungstenRod)
         {
             if (isAi)
                 return new WarOpsResult(false, "Manual release only");
             if (IsInFriendlySafeZone(side, tx, tz))
                 return new WarOpsResult(false, "Blocked · too close to friendly airbase or FOB");
-            if (!noFob && mode == 1 && authority.Space < 4)
-                return new WarOpsResult(false, "Starfall requires Space 4");
             bool hasSat = (unitId > 0 && TryGetSite(unitId, out OpsSiteRecord sat, out _) &&
                 sat.Kind == WarOpsSiteKind.Satellite && sat.Side == side && sat.Alive) ||
                 TryFindAliveSite(side, WarOpsSiteKind.Satellite, out sat);
@@ -1039,7 +1088,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         site.FreezeReadiness = actionId == WarOpsActionId.TungstenRod && authority.Space >= 5;
         site.ActiveActionLabel = def.Label;
         site.ActiveUntilGameTime = until;
-        site.CooldownUntilGameTime = gameTime + def.CooldownS * (fob != null ? OpsDoctrine.CooldownFactor(DoctrineState(fob)) : 1f);
+        // A handler may have set a longer rest too (a data centre whose line was traced).
+        site.CooldownUntilGameTime = MathF.Max(site.CooldownUntilGameTime,
+            gameTime + def.CooldownS * (fob != null ? OpsDoctrine.CooldownFactor(DoctrineState(fob)) : 1f));
 
         dirtyFlag = false;
         RebuildActiveJams(gameTime);
@@ -1104,7 +1155,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     /// <summary>The AI planner takes only its best mission: a refused one must step aside, or it is picked every time.</summary>
     private static void RestRefusedSite(OpsSiteRecord site, float gameTime) => site.CooldownUntilGameTime = gameTime + AiRefusedRestS;
 
-    private void OnAiOpsPlanner(byte side, int frontId, int targetZoneId)
+    private void OnAiOpsPlanner(byte side, int targetZoneId)
     {
         if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available || side == 0) return;
         ServerBase fob = FindBase(side, PlayerIdentity.None);
@@ -1112,10 +1163,19 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         float balance = IsBypassActive ? 1_000_000f : GetOpBalance(side, PlayerIdentity.None);
         WarSnapshotView snap = WarState.Snapshot;
         SyncOrbitalSites(WarState.GameTime);
+        int known = 0;
+        if (WarState.TryGetZone(targetZoneId, out WarZoneView zone))
+        {
+            fob.Asked = new GlobalPosition(zone.X, 0f, zone.Z);
+            fob.AskedAt = WarState.GameTime;
+            if (WantsToMove(fob, Time.unscaledTime, out _, out _)) return; // nothing new to start: the base packs up to get within reach
+            CountKnown(FindHqForSide(side), zone.X, zone.Z, zone.RadiusM, out int found, out int lost);
+            known = found + lost;
+        }
         if (!OpsPlanner.TryPlanForOffensive(
-            SitesOf(side, fob.Id), snap, side, frontId, targetZoneId, balance, WarState.GameTime,
+            SitesOf(side, fob.Id), snap, side, targetZoneId, balance, WarState.GameTime,
             out WarOpsActionId actionId, out int resolvedZoneId, out float tx, out float tz,
-            costFactor: WarState.GetOpsCostFactor(side), familyCostFactor: null, enemySites: domainSites))
+            costFactor: WarState.GetOpsCostFactor(side), familyCostFactor: null, enemySites: domainSites, blind: known == 0))
             return;
 
         ExecuteActionServer(side, PlayerIdentity.None, actionId, resolvedZoneId, 0, 0, tx, tz, isAi: true);
@@ -1188,7 +1248,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
             for (int i = 0; i < clientLedgers.Count; i++)
             {
                 if (clientLedgers[i].Owner != playerId) continue;
-                OpsLedgerWire w = clientLedgers[i].After(Time.unscaledTime - ledgersAt);
+                OpsLedgerWire w = clientLedgers[i].After(Time.time - ledgersAt);
                 bool hasBase = TryGetBase(side, playerId, out _);
                 return new WarOpsOpView(w.Balance, w.Cap, w.RankPerMin, w.FobPerMin, w.TotalPerMin, w.Rank, hasBase);
             }
@@ -1388,7 +1448,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     // Steady income is no news: clients run it themselves. Only a change they could not work out needs a snapshot.
     private bool IsLedgerSnapshotDirty(ServerOpLedger l)
     {
-        OpsLedgerWire shown = l.Sent.After(Time.unscaledTime - ledgersAt);
+        OpsLedgerWire shown = l.Sent.After(Time.time - ledgersAt);
         return MathF.Abs(l.Balance - shown.Balance) >= 0.5f ||
             MathF.Abs(l.Cap - shown.Cap) >= 0.01f ||
             MathF.Abs(l.RankPerMin - shown.RankPerMin) >= 0.01f ||
@@ -1398,7 +1458,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
 
     private void MarkLedgersSent()
     {
-        ledgersAt = Time.unscaledTime;
+        ledgersAt = Time.time;
         foreach (KeyValuePair<LedgerKey, ServerOpLedger> kv in serverLedgers)
             kv.Value.Sent = kv.Value.Wire;
     }
@@ -1739,7 +1799,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         for (int i = 0; i < activeJams.Count; i++)
         {
             OpsJamWire j = activeJams[i];
-            if (j.JammerSide == radarSide || gameTime >= j.UntilGameTime) continue;
+            if (j.Action == WarOpsActionId.CommsBlackout || j.JammerSide == radarSide || gameTime >= j.UntilGameTime) continue;
             float rSq = j.RadiusM * j.RadiusM;
             if (InRadiusSq(scanPos.x, scanPos.z, j.X, j.Z, rSq) || InRadiusSq(targetPos.x, targetPos.z, j.X, j.Z, rSq)) return true;
         }
@@ -1986,8 +2046,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
         CallOpsAction(side, actionId, zoneId, linkId, unitId, x, z);
 
-    void IWarOpsPort.PlanAiOps(byte side, int frontId, int targetZoneId) =>
-        OnAiOpsPlanner(side, frontId, targetZoneId);
+    void IWarOpsPort.PlanAiOps(byte side, int targetZoneId) => OnAiOpsPlanner(side, targetZoneId);
 
     bool IWarOpsPort.TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
     {

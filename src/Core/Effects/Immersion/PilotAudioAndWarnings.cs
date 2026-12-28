@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Plays the pilot's oxygen mask breathing, straining grunts under G, G-suit hiss, gasps and heartbeat in the cockpit view,
+/// on cues from the body model.
+/// </summary>
 internal sealed class PilotBreathingAudio
 {
     private const int SoundCount = (int)BreathSound.Heart + 1;
@@ -122,6 +126,10 @@ internal sealed class PilotBreathingAudio
     }
 }
 
+/// <summary>
+/// Speaks PULL UP, TERRAIN, OVER G and BINGO FUEL for the local player's own aircraft in every view, and plays the canopy
+/// and gear lever sounds in the cockpit.
+/// </summary>
 internal sealed class CockpitWarnings
 {
     private const float EpisodeGap = 3f, CanopyDelay = 1.2f;

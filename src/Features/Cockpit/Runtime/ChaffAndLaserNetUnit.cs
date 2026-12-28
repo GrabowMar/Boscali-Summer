@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Registers the chaff and laser designator switch messages between pilots and host; the only Cockpit unit that also runs
+/// on a dedicated server.
+/// </summary>
 internal sealed class ChaffAndLaserNetUnit : ExtensionUnit
 {
     public override string UnitId => "chaff-and-laser-net";

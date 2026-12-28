@@ -9,6 +9,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Drives the KR-37's vertical flight and wing folding: swivelling nozzles, lift fans, puffer jets, hover balance, the
+/// afterburner lockout in hover, and the thrust effects.
+/// </summary>
 internal sealed class Kr37Propulsion : MonoBehaviour
 {
     private const float FoldRatePerSec = 0.55f;
@@ -71,7 +75,6 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private AircraftThrustFx thrustFx;
     private readonly float[] visualAbAmount = new float[2];
     private float avgRpmRatio;
-    private float avgThrustRatio;
     private float lastRcsScale;
     private float lastRcsPitch;
     private float lastRcsRoll;
@@ -101,12 +104,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     public bool WingFolded => targetWingFolded;
     public float WingFoldFraction => wingFoldFraction;
     public string WingFoldBlockedReason => cachedFoldBlock;
-    public float AvgRpmRatio => avgRpmRatio;
-    public float AvgThrustRatio => avgThrustRatio;
     public float GetEngineThrustRatio(int idx) => engines != null && idx >= 0 && idx < engines.Length && engines[idx] != null ? engines[idx].GetThrustRatio() : 0f;
-    public float GetEngineRpmRatio(int idx) => engines != null && idx >= 0 && idx < engines.Length && engines[idx] != null ? engines[idx].GetRPMRatio() : 0f;
-    public bool IsEngineAlive(int idx) => engines != null && idx >= 0 && idx < engines.Length && engines[idx] != null && engines[idx].isActiveAndEnabled;
-    public float GetVisualAfterburner(int idx) => idx >= 0 && idx < visualAbAmount.Length ? visualAbAmount[idx] : 0f;
     internal bool VerticalSelected => aircraft != null && aircraft.GetInputs() is ControlInputs inputs && inputs.customAxis1 < 0.5f;
     internal bool VectoringBlocked => !VerticalSelected && aircraft != null && aircraft.speed > MaxSwivelAirspeed;
 
@@ -351,7 +349,6 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             }
         }
         avgRpmRatio = liveCount > 0 ? sumRpm / liveCount : 0f;
-        avgThrustRatio = liveCount > 0 ? sumThrust / liveCount : 0f;
 
         if (!Application.isBatchMode && !GameManager.IsHeadless && doorPos > 0.005f && liftFanRotors != null)
         {

@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
@@ -11,40 +9,54 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 [NetworkMessage]
 internal struct KaijuState
 {
-    public byte Protocol, Gen, Action, WalkPlayback;
-    public float X, Y, Z, Yaw, Elapsed, AimX, AimY, AimZ;
+    public byte Protocol, Gen, Move, Stage, Combo, Heat, Held;
+    public float X, Y, Z, Lift, Yaw, Speed, StageTime, AimX, AimY, AimZ;
     public bool HasAim;
-    /// <summary>One bit per weak spot already destroyed, for a player who joins mid-fight.</summary>
-    public uint Destroyed;
+    /// <summary>One bit per broken zone, for a player who joins mid-fight.</summary>
+    public uint Broken;
+    public uint Driver;
+    public ulong Waits;
 }
 
+/// <summary>Cinder shells leave the back, or with a count of 0 a carcass leaves the jaws.</summary>
 [NetworkMessage]
-internal struct KaijuSpikes
+internal struct KaijuShells
 {
-    public byte Protocol;
-    public uint[] Ids;
+    public byte Protocol, Gen, Count;
+    public float X, Y, Z, VX, VY, VZ;
 }
 
+/// <summary>What the player who drives the kaiju wants, client to host.</summary>
+[NetworkMessage]
+internal struct KaijuCommand
+{
+    public byte Protocol, Gen, Move;
+    public bool Drive, Gallop, Hold;
+    public float Yaw, Throttle, AimX, AimY, AimZ;
+}
+
+/// <summary>Sends the kaiju's state and shells from host to clients, a late joiner included, and the driver's order to the host.</summary>
 internal static class KaijuNet
 {
-    internal const byte ProtocolVersion = 3;
+    internal const byte ProtocolVersion = 4;
     public const byte Gone = 255;
-
-    private static readonly HashSet<uint> PendingSpikes = new HashSet<uint>();
-    private static readonly List<uint> ResolvedSpikes = new List<uint>(16);
-    private static float pendingUntil;
 
     internal static void WriteState(NetworkWriter w, KaijuState v)
     {
         w.WriteByte(v.Protocol);
         w.WriteByte(v.Gen);
-        w.WriteByte(v.Action);
-        w.WriteByte(v.WalkPlayback);
+        w.WriteByte(v.Move);
+        w.WriteByte(v.Stage);
+        w.WriteByte(v.Combo);
+        w.WriteByte(v.Heat);
+        w.WriteByte(v.Held);
         w.WriteSingle(v.X); w.WriteSingle(v.Y); w.WriteSingle(v.Z);
-        w.WriteSingle(v.Yaw); w.WriteSingle(v.Elapsed);
+        w.WriteSingle(v.Lift); w.WriteSingle(v.Yaw); w.WriteSingle(v.Speed); w.WriteSingle(v.StageTime);
         w.WriteSingle(v.AimX); w.WriteSingle(v.AimY); w.WriteSingle(v.AimZ);
         w.WriteBoolean(v.HasAim);
-        w.WritePackedUInt32(v.Destroyed);
+        w.WritePackedUInt32(v.Broken);
+        w.WritePackedUInt32(v.Driver);
+        w.WriteUInt64(v.Waits);
     }
 
     internal static KaijuState ReadState(NetworkReader r)
@@ -53,30 +65,58 @@ internal static class KaijuNet
         if (protocol != ProtocolVersion) return new KaijuState { Protocol = protocol };
         return new KaijuState
         {
-            Protocol = protocol, Gen = r.ReadByte(), Action = r.ReadByte(), WalkPlayback = r.ReadByte(),
-            X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(), Yaw = r.ReadSingle(), Elapsed = r.ReadSingle(),
+            Protocol = protocol, Gen = r.ReadByte(), Move = r.ReadByte(), Stage = r.ReadByte(), Combo = r.ReadByte(),
+            Heat = r.ReadByte(), Held = r.ReadByte(),
+            X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(),
+            Lift = r.ReadSingle(), Yaw = r.ReadSingle(), Speed = r.ReadSingle(), StageTime = r.ReadSingle(),
             AimX = r.ReadSingle(), AimY = r.ReadSingle(), AimZ = r.ReadSingle(), HasAim = r.ReadBoolean(),
-            Destroyed = r.ReadPackedUInt32(),
+            Broken = r.ReadPackedUInt32(), Driver = r.ReadPackedUInt32(), Waits = r.ReadUInt64(),
         };
     }
 
-    internal static void WriteSpikes(NetworkWriter w, KaijuSpikes v)
+    internal static void WriteShells(NetworkWriter w, KaijuShells v)
     {
         w.WriteByte(v.Protocol);
-        int count = v.Ids != null ? System.Math.Min(v.Ids.Length, 64) : 0;
-        w.WriteByte((byte)count);
-        for (int i = 0; i < count; i++) w.WritePackedUInt32(v.Ids[i]);
+        w.WriteByte(v.Gen);
+        w.WriteByte(v.Count);
+        w.WriteSingle(v.X); w.WriteSingle(v.Y); w.WriteSingle(v.Z);
+        w.WriteSingle(v.VX); w.WriteSingle(v.VY); w.WriteSingle(v.VZ);
     }
 
-    internal static KaijuSpikes ReadSpikes(NetworkReader r)
+    internal static KaijuShells ReadShells(NetworkReader r)
     {
         byte protocol = r.ReadByte();
-        if (protocol != ProtocolVersion) return new KaijuSpikes { Protocol = protocol };
-        int raw = r.ReadByte();
-        if (raw > 64) return new KaijuSpikes { Protocol = 0 };
-        var ids = new uint[raw];
-        for (int i = 0; i < ids.Length; i++) ids[i] = r.ReadPackedUInt32();
-        return new KaijuSpikes { Protocol = protocol, Ids = ids };
+        if (protocol != ProtocolVersion) return new KaijuShells { Protocol = protocol };
+        return new KaijuShells
+        {
+            Protocol = protocol, Gen = r.ReadByte(), Count = r.ReadByte(),
+            X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(),
+            VX = r.ReadSingle(), VY = r.ReadSingle(), VZ = r.ReadSingle(),
+        };
+    }
+
+    internal static void WriteCommand(NetworkWriter w, KaijuCommand v)
+    {
+        w.WriteByte(v.Protocol);
+        w.WriteByte(v.Gen);
+        w.WriteByte(v.Move);
+        w.WriteByte((byte)((v.Drive ? 1 : 0) | (v.Gallop ? 2 : 0) | (v.Hold ? 4 : 0)));
+        w.WriteSingle(v.Yaw); w.WriteSingle(v.Throttle);
+        w.WriteSingle(v.AimX); w.WriteSingle(v.AimY); w.WriteSingle(v.AimZ);
+    }
+
+    internal static KaijuCommand ReadCommand(NetworkReader r)
+    {
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new KaijuCommand { Protocol = protocol };
+        var v = new KaijuCommand { Protocol = protocol, Gen = r.ReadByte(), Move = r.ReadByte() };
+        byte flags = r.ReadByte();
+        v.Drive = (flags & 1) != 0;
+        v.Gallop = (flags & 2) != 0;
+        v.Hold = (flags & 4) != 0;
+        v.Yaw = r.ReadSingle(); v.Throttle = r.ReadSingle();
+        v.AimX = r.ReadSingle(); v.AimY = r.ReadSingle(); v.AimZ = r.ReadSingle();
+        return v;
     }
 
     internal static void Send(KaijuState state)
@@ -93,70 +133,51 @@ internal static class KaijuNet
         NetHub.Live.SendTo(peer, state);
     }
 
-    internal static void SendSpikes(List<uint> ids)
+    internal static void SendShells(byte gen, Vector3 at, Vector3 velocity, int count)
     {
-        if (NetHub.Live == null || ids == null || ids.Count == 0) return;
-        var arr = new uint[ids.Count];
-        ids.CopyTo(arr);
-        NetHub.Live.Broadcast(new KaijuSpikes { Protocol = ProtocolVersion, Ids = arr }, excludeLocalPlayer: true);
-    }
-
-    internal static void FlushPendingSpikes()
-    {
-        if (PendingSpikes.Count == 0) return;
-        if (Time.time > pendingUntil)
+        if (NetHub.Live == null || !GhostSide.RemoteClients()) return;
+        NetHub.Live.Broadcast(new KaijuShells
         {
-            PendingSpikes.Clear();
-            return;
-        }
-        ResolvedSpikes.Clear();
-        foreach (uint id in PendingSpikes)
-        {
-            if (UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) && unit is Missile missile)
-            {
-                KaijuBody.Restyle(missile);
-                ResolvedSpikes.Add(id);
-            }
-        }
-        for (int i = 0; i < ResolvedSpikes.Count; i++) PendingSpikes.Remove(ResolvedSpikes[i]);
-        ResolvedSpikes.Clear();
+            Protocol = ProtocolVersion, Gen = gen, Count = (byte)count,
+            X = at.x, Y = at.y, Z = at.z, VX = velocity.x, VY = velocity.y, VZ = velocity.z,
+        }, excludeLocalPlayer: true);
     }
 
-    internal static void ClearPendingSpikes() => PendingSpikes.Clear();
-
-    private static bool IsAuthorizedServerMessage(INetworkPlayer sender)
+    internal static void SendCommand(KaijuCommand command)
     {
-        if (GameAccess.IsServer() || sender == null || !sender.IsAuthenticated || !sender.IsConnected) return false;
-        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = network != null ? network.Client : null;
-        return client != null && client.Active && client.IsConnected && ReferenceEquals(sender, client.Player);
+        if (NetHub.Live == null) return;
+        command.Protocol = ProtocolVersion;
+        NetHub.Live.SendToServer(command);
     }
 
-    internal static void OnState(INetworkPlayer sender, KaijuState state)
+    private static bool FromServer(INetworkPlayer sender) =>
+        !GameAccess.IsServer() && sender != null && NetHub.IsCurrentServerPeer(sender);
+
+    private static bool Sane(float a, float b, float c) => float.IsFinite(a) && float.IsFinite(b) && float.IsFinite(c);
+
+    internal static void OnState(INetworkPlayer sender, KaijuState s)
     {
-        if (state.Protocol != ProtocolVersion || !IsAuthorizedServerMessage(sender) || KaijuDirector.Instance == null)
-            return;
-        if (state.Action != Gone && (state.Action > (byte)KaijuAction.Death ||
-            !float.IsFinite(state.X) || !float.IsFinite(state.Y) || !float.IsFinite(state.Z) ||
-            !float.IsFinite(state.Yaw) || !float.IsFinite(state.Elapsed) || state.Elapsed < 0f ||
-            !float.IsFinite(state.AimX) || !float.IsFinite(state.AimY) || !float.IsFinite(state.AimZ)))
-            return;
-        KaijuDirector.Instance.Receive(state);
+        if (s.Protocol != ProtocolVersion || !FromServer(sender) || KaijuDirector.Instance == null) return;
+        if (s.Move != Gone && (s.Move > (byte)KaijuMove.Death || s.Stage > (byte)KaijuStage.Recover || s.Combo > 2 ||
+            !Sane(s.X, s.Y, s.Z) || !Sane(s.Lift, s.Yaw, s.Speed) || !Sane(s.AimX, s.AimY, s.AimZ) ||
+            !float.IsFinite(s.StageTime) || s.StageTime < 0f)) return;
+        KaijuDirector.Instance.Receive(s);
     }
 
-    internal static void OnSpikes(INetworkPlayer sender, KaijuSpikes spikes)
+    internal static void OnShells(INetworkPlayer sender, KaijuShells s)
     {
-        if (spikes.Protocol != ProtocolVersion || spikes.Ids == null || !IsAuthorizedServerMessage(sender)) return;
-        for (int i = 0; i < spikes.Ids.Length; i++)
-        {
-            uint id = spikes.Ids[i];
-            if (UnitRegistry.TryGetUnit(new PersistentID { Id = id }, out Unit unit) && unit is Missile missile)
-                KaijuBody.Restyle(missile);
-            else
-            {
-                PendingSpikes.Add(id);
-                pendingUntil = Time.time + 3f;
-            }
-        }
+        if (s.Protocol != ProtocolVersion || !FromServer(sender) || KaijuDirector.Instance == null ||
+            s.Count > 2 * KaijuBeast.ShellsPerChimney || !Sane(s.X, s.Y, s.Z) || !Sane(s.VX, s.VY, s.VZ)) return;
+        KaijuBody body = KaijuDirector.Instance.Body;
+        if (body != null && body.Gen == s.Gen) body.Fx.Launch(new Vector3(s.X, s.Y, s.Z), new Vector3(s.VX, s.VY, s.VZ), s.Count, 0f);
+    }
+
+    internal static void OnCommand(INetworkPlayer sender, KaijuCommand c)
+    {
+        if (c.Protocol != ProtocolVersion || !GameAccess.IsServer() || KaijuDirector.Instance == null ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected || c.Move > (byte)KaijuMove.Burrow ||
+            !Sane(c.AimX, c.AimY, c.AimZ) || !float.IsFinite(c.Yaw) || !float.IsFinite(c.Throttle)) return;
+        if (!sender.TryGetPlayer(out Player player) || player == null) return;
+        KaijuDirector.Instance.Command(player, c);
     }
 }

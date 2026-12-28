@@ -5,9 +5,14 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Draws the glare and fine rays round the sun as a lens flare, and checks whether terrain, airframe or cockpit hides it,
+/// by raycasts and by reading the depth buffer.
+/// </summary>
 internal sealed class SunGlare
 {
     private const float CheckInterval = 0.1f;
@@ -110,7 +115,7 @@ internal sealed class SunGlare
         float target = open * SunDiscMath.AboveHorizon(elevation) * through * through * through;
         visibility = Mathf.MoveTowards(visibility, target, (target < visibility ? 18f : 4f) * dt);
 
-        SunDiscMath.Transmission(elevation, camera.transform.GlobalPosition().y, out float r, out float g, out float b);
+        SunDiscMath.Transmission(elevation, WeatherState.Airless ? 1e6f : camera.transform.GlobalPosition().y, out float r, out float g, out float b);
         float peak = Mathf.Max(Mathf.Max(r, g), Mathf.Max(b, 1e-4f));
         var air = new Color(r / peak, g / peak, b / peak, 1f);
         LensFlareDataElementSRP[] elements = flare.lensFlareData.elements;

@@ -67,36 +67,37 @@ internal static class GeneralAiTests
         {
             var war = new Skirmish { EnemyAtFord = 8f };
             BattleGroup first = war.Raise(1, -900f, 0f), second = war.Raise(1, -900f, 500f);
-            war.Raise(1, -900f, 9000f);
+            war.Order(1, 3, WarIntent.Withdraw);
             first.ToGoM = second.ToGoM = 5000f;
-            Front front = war.FrontOf(first);
             war.Pass(60f);
             Offensive off = war.Model.Offensives[0];
+            WarObjective ford = war.Model.FindObjective(1, 4);
             TestRunner.AssertEqual(WarOffensivePhase.BuildUp, off.Phase, "nobody is there yet");
-            TestRunner.AssertEqual("STAGING -> East Ford: 0% IN PLACE", front.PlanSentence, "sentence");
-            TestRunner.AssertEqual(WarPosture.Hold, front.Posture, "the staff's groups form up behind their line");
+            TestRunner.AssertEqual("STAGING", ford.PlanSentence, "sentence");
+            TestRunner.Assert((first.TargetZoneId, first.RoadId, first.GoesIn) == (4, 3, false), "it forms up on the road to the town");
             first.ToGoM = 0f;
             war.Pass(3f);
-            string half = front.PlanSentence;
-            TestRunner.AssertEqual("STAGING -> East Ford: 50% IN PLACE", half, "sentence");
+            string half = ford.PlanSentence;
+            TestRunner.AssertEqual("STAGING 50%", half, "sentence");
             first.Power = 10.5f;
             war.Pass(3f);
-            TestRunner.Assert(ReferenceEquals(half, front.PlanSentence), "the text changes in steps of 10 %");
+            TestRunner.Assert(ReferenceEquals(half, ford.PlanSentence), "the text changes in steps of 10 %");
 
             second.ToGoM = 0f;
             war.Pass(3f);
             TestRunner.AssertEqual(WarOffensivePhase.Attack, off.Phase, "everybody is there and the odds are good");
-            TestRunner.AssertEqual(WarPosture.Advance, front.Posture, "the front goes forward");
-            TestRunner.AssertEqual("ATTACKING -> East Ford", front.PlanSentence, "sentence");
+            TestRunner.Assert(first.GoesIn && second.GoesIn, "they go in");
+            TestRunner.AssertEqual("ATTACKING", ford.PlanSentence, "sentence");
 
             first.Power = second.Power = 2f;
             war.Pass(12f);
             TestRunner.AssertEqual(WarOffensivePhase.Attack, off.Phase, "a bad moment is not the end");
             war.Pass(12f);
             TestRunner.AssertEqual(WarOffensivePhase.Exhausted, off.Phase, "odds under 0.7 for 20 s are");
+            TestRunner.Assert((first.TargetZoneId, first.RoadId, first.GoesIn) == (2, 3, false), "back to their end of the road");
             first.Power = second.Power = 10f;
             war.Pass(80f);
-            TestRunner.Assert(war.Model.Offensives.Count == 0 && front.Posture == WarPosture.Hold, "the front holds again");
+            TestRunner.AssertEqual(0, war.Model.Offensives.Count, "rested");
             war.Pass(180f);
             TestRunner.AssertEqual(0, war.Model.Offensives.Count, "the same town is left alone");
             war.Pass(300f);
@@ -120,37 +121,73 @@ internal static class GeneralAiTests
             TestRunner.AssertEqual(1, war.Model.Offensives.Count, "the enemy has left");
         });
 
-        TestRunner.Run("a front that helps another one keeps its last group", () =>
+        TestRunner.Run("a quiet town lends its groups to an attack elsewhere, one that was told to hold does not", () =>
         {
-            var war = new Skirmish { EnemyAtFord = 14f };
-            BattleGroup[] ford = { war.Raise(1, -900f, 0f), war.Raise(1, -900f, 500f) }, hill = { war.Raise(1, -900f, 9000f), war.Raise(1, -900f, 9500f) };
-            foreach (BattleGroup g in ford) g.ToGoM = 5000f;
-            int hillFront = hill[0].FrontId;
-            war.Pass(400f);
-            int left = 0;
-            foreach (BattleGroup g in hill) if (g.FrontId == hillFront && g.Mission == WarGroupMission.Frontline) left++;
-            TestRunner.AssertEqual(1, left, "groups left on the quiet front");
+            foreach (bool told in new[] { false, true })
+            {
+                var war = new Skirmish { EnemyAtFord = 14f };
+                foreach (float z in new[] { 0f, 9000f, 9500f }) war.Raise(1, -900f, z);
+                war.Pass(6f);
+                war.Order(1, 3, told ? WarIntent.Hold : WarIntent.Auto);
+                int before = war.Model.GroupsAt(1, 3, out _);
+                war.Pass(400f);
+                TestRunner.AssertEqual(told ? before : before - 1, war.Model.GroupsAt(1, 3, out _), $"groups left at the hill, told to hold: {told}");
+            }
+        });
+
+        TestRunner.Run("a town under threat gets a reserve, and the staff notices when it is over", () =>
+        {
+            var war = new Skirmish();
+            for (int i = 0; i < 4; i++) war.Raise(1, -900f, 300f * i);
+            war.EnemyAtFord = 100f;
+            war.Pass(60f);
+            int before = war.Model.GroupsAt(1, 2, out _);
+            war.EnemyAtOurFord = 40f;
+            war.Pass(12f);
+            WarObjective ford = war.Model.FindObjective(1, 2);
+            TestRunner.Assert(ford.Pressed && ford.EnemyPower == 40f, "it is under threat");
+            TestRunner.Assert(war.Model.GroupsAt(1, 2, out _) > before, "the reserve comes");
+            war.EnemyAtOurFord = 0f;
+            war.Pass(60f);
+            TestRunner.Assert(!ford.Pressed && ford.EnemyPower == 0f, "the threat is gone");
         });
 
         TestRunner.Run("an attack a player ordered goes whatever the odds and lasts until the player calls it off", () =>
         {
             var war = new Skirmish { EnemyAtFord = 100f };
-            war.Staff.SetPlayerSeated(1, true);
             BattleGroup g = war.Raise(1, -900f, 0f);
-            Front front = war.FrontOf(g);
-            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
-            war.Staff.RequestObjective(war.Model, front, null, new[] { 4 });
+            var command = new WarCommandController();
+            command.TakeSeat(1, 7, "Player", war.Staff);
+            WarOrderResult told = command.ExecuteOrder(war.Model, war.Staff, 7, false,
+                new WarOrder { Side = 1, ZoneId = 4, Directive = new WarDirective { Intent = WarIntent.Secure }, Aggressiveness = WarAggressiveness.Balanced });
+            TestRunner.Assert(told.Accepted, told.CausalSentence);
             war.Pass(200f);
             Offensive off = war.Model.Offensives[0];
             TestRunner.AssertEqual(WarOffensivePhase.Attack, off.Phase, "phase");
-            front.ExecutePlan = false;
-            (g.IsAutoAdopted, g.Mission, g.FrontId, g.FrontSlotIndex) = (false, WarGroupMission.Reserve, 0, -1);
+            TestRunner.Assert(command.CommandGroup(war.Model, 1, 7, false, g.Id, WarGroupMission.Reserve, 1, null).Accepted, "the group is called back");
             war.Pass(1.5f);
-            TestRunner.AssertEqual(WarOffensivePhase.Exhausted, off.Phase, "even a paused attack ends when its only group is taken away");
-            front.ExecutePlan = true;
+            TestRunner.AssertEqual(WarOffensivePhase.Exhausted, off.Phase, "an attack ends when its only group is taken away");
             war.Pass(90f);
-            TestRunner.Assert(war.Model.Offensives.Count == 0, "no group, no attack");
-            TestRunner.AssertEqual("QUEUED -> East Ford: NO GROUPS IN REACH", front.PlanSentence, "sentence");
+            TestRunner.AssertEqual(0, war.Model.Offensives.Count, "no group, no attack");
+            TestRunner.AssertEqual(WarAttackText.NoGroup, war.Model.FindObjective(1, 4).PlanSentence, "sentence");
+        });
+
+        TestRunner.Run("an attack of the staff goes on to the next town it can have, one that was ordered stops at its goal", () =>
+        {
+            foreach (bool ordered in new[] { false, true })
+            {
+                var war = new Skirmish();
+                BattleGroup[] groups = { war.Raise(1, -900f, 0f), war.Raise(1, -900f, 500f), war.Raise(1, -900f, 1000f) };
+                if (ordered) war.Order(1, 4, WarIntent.Secure);
+                war.Pass(60f);
+                foreach (BattleGroup g in groups) (g.X, g.Z) = (5000f, 0f);
+                Offensive off = war.Model.Offensives[0];
+                TestRunner.AssertEqual(WarOffensivePhase.Attack, off.Phase, "phase");
+                war.Model.SetZoneOwner(4, 1);
+                war.Pass(1.5f);
+                TestRunner.AssertEqual(ordered ? WarOffensivePhase.Cooldown : WarOffensivePhase.Attack, off.Phase, $"ordered: {ordered}");
+                TestRunner.AssertEqual(ordered ? 4 : 6, off.GoalZoneId, "goal");
+            }
         });
 
         TestRunner.Run("a tired or beaten group is a weaker one: attacking under fire drains it, losses shock it, holding does not", () =>
@@ -186,7 +223,7 @@ internal static class GeneralAiTests
                 TestRunner.AssertEqual(WarGroupMission.Reserve, worn.Mission, "it rests");
                 if (refill) worn.AliveCount = 8;
                 war.Pass(refill ? 6f : 100f);
-                TestRunner.AssertEqual(WarGroupMission.Frontline, worn.Mission, refill ? "filled up" : "nobody comes");
+                TestRunner.AssertEqual(WarGroupMission.Objective, worn.Mission, refill ? "filled up" : "nobody comes");
             }
         });
 
@@ -208,55 +245,77 @@ internal static class GeneralAiTests
             war.Staff.SetPlayerSeated(1, true);
             BattleGroup placed = war.Raise(1, -900f, 0f), other = war.Raise(1, -900f, 500f), third = war.Raise(1, -900f, 1000f);
             placed.IsAutoAdopted = other.IsAutoAdopted = false;
-            (placed.Mission, placed.FrontId, placed.FrontSlotIndex, placed.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 2);
-            (other.Mission, other.FrontId, other.FrontSlotIndex, other.TargetZoneId) = (WarGroupMission.Reserve, 0, -1, 1);
+            war.Model.Assign(placed, WarGroupMission.Garrison, 2);
+            war.Model.Assign(other, WarGroupMission.Reserve, 1);
             war.Pass(120f);
             placed.AliveCount = 3;
             other.Activity = WarGroupActivity.Withdraw;
             war.Pass(600f);
             TestRunner.Assert((placed.Mission, placed.TargetZoneId) == (WarGroupMission.Garrison, 2) && (other.Mission, other.TargetZoneId) == (WarGroupMission.Reserve, 1),
                 "the orders stand");
-            TestRunner.Assert(third.FrontId != 0, "the third one is the staff's to use");
+            TestRunner.AssertEqual(WarGroupMission.Objective, third.Mission, "the third one is the staff's to use");
         });
 
-        TestRunner.Run("a line that a player drew keeps its groups for as long as the order for it stands", () =>
+        TestRunner.Run("whoever a player sends stays with the attack: guns come along, and a new try needs no new order", () =>
         {
             var war = new Skirmish { EnemyAtFord = 100f };
-            BattleGroup[] groups = { war.Raise(1, -900f, 0f), war.Raise(1, -900f, 500f), war.Raise(1, -900f, 1000f) };
-            var line = new Front(war.Model.AllocateFrontId(), 1, 0, new[] { 3 }, hqZoneId: 2, isPlayerDrawn: true)
+            war.Model.SetPool(1, new Pool(1000f, 0f, 0f));
+            BattleGroup tanks = war.Raise(1, -900f, 0f), guns = war.Raise(1, -900f, 500f, WarGroupTemplate.FireSupport), late = war.Raise(1, -900f, 1000f);
+            var command = new WarCommandController();
+            command.TakeSeat(1, 7, "Player", war.Staff);
+            command.CommandGroup(war.Model, 1, 7, false, late.Id, WarGroupMission.Reserve, 1, null);
+            void Tell(WarIntent intent, params int[] groups)
             {
-                Directive = new WarDirective { Intent = WarIntent.Advance },
-            };
-            war.Model.UpsertPlayerFront(line);
-            foreach (BattleGroup g in groups) g.FrontId = line.Id;
-            war.Pass(300f);
-            TestRunner.Assert(Array.TrueForAll(groups, g => g.FrontId == line.Id), "the staff leaves them there");
-            line.Directive = new WarDirective { Intent = WarIntent.Hold };
-            war.Pass(10f);
-            TestRunner.Assert(!Array.Exists(groups, g => g.FrontId == line.Id), "a line without an order is no front of the staff's");
+                WarOrderResult told = command.ExecuteOrder(war.Model, war.Staff, 7, false, new WarOrder
+                    { Side = 1, ZoneId = 4, Directive = new WarDirective { Intent = intent }, Aggressiveness = WarAggressiveness.Balanced, GroupIds = groups });
+                TestRunner.Assert(told.Accepted, told.CausalSentence);
+            }
+            static string Task(BattleGroup g) => $"{g.Mission} {g.TargetZoneId} by {g.RoadId}{(g.GoesIn ? ", in" : "")}";
+
+            Tell(WarIntent.Secure, tanks.Id, guns.Id);
+            TestRunner.AssertEqual("Objective 4 by 3", Task(guns), "guns go along");
+            war.Pass(60f);
+            TestRunner.AssertEqual("Objective 4 by 3, in", Task(tanks), "the tanks attack");
+            TestRunner.AssertEqual("Objective 4 by 3", Task(guns), "the guns stay behind them");
+
+            (tanks.Activity, tanks.Readiness) = (WarGroupActivity.Fight, 0.1f);
+            war.Pass(1.5f);
+            TestRunner.AssertEqual(WarOffensivePhase.Exhausted, war.Model.Offensives[0].Phase, "phase");
+            Tell(WarIntent.Secure, late.Id);
+            war.Pass(65f);
+            TestRunner.Assert(!WarOrders.IsUnderWay(war.Model, 1, 4), "the attack regroups");
+            foreach (BattleGroup g in new[] { tanks, guns, late }) TestRunner.AssertEqual("Objective 4 by 3", Task(g), g.Name + " waits for the next one");
+
+            (tanks.Activity, tanks.Readiness) = (WarGroupActivity.Hold, 1f);
+            war.Pass(60f);
+            TestRunner.AssertEqual("Objective 4 by 3, in", Task(tanks), "the tanks attack again");
+            TestRunner.AssertEqual("Objective 4 by 3, in", Task(late), "and so does the group sent meanwhile");
+
+            Tell(WarIntent.Hold);
+            war.Pass(6f);
+            foreach (BattleGroup g in new[] { tanks, guns, late }) TestRunner.AssertEqual("Objective 2 by 3", Task(g), g.Name + " is called off with the attack");
+            TestRunner.Assert(!command.CommandGroup(war.Model, 1, 7, false, tanks.Id, (WarGroupMission)1, 2, null).Accepted, "a mission that is no more is refused");
         });
 
-        TestRunner.Run("a player who leaves the seat hands the fronts back, once", () =>
+        TestRunner.Run("a player who leaves the seat hands the towns back, once", () =>
         {
-            foreach ((WarIntent given, bool runs, WarIntent then) in new[]
+            foreach ((int town, WarIntent given, WarIntent then) in new[]
                      {
-                         (WarIntent.Hold, true, WarIntent.Auto), (WarIntent.Withdraw, true, WarIntent.Auto), (WarIntent.Auto, false, WarIntent.Auto),
-                         (WarIntent.Advance, false, WarIntent.Advance), (WarIntent.Secure, true, WarIntent.Secure),
+                         (2, WarIntent.Hold, WarIntent.Auto), (3, WarIntent.Withdraw, WarIntent.Auto), (5, WarIntent.Hold, WarIntent.Auto),
+                         (5, WarIntent.Secure, WarIntent.Secure),
                      })
             {
                 var war = new Skirmish();
-                Front front = war.Model.Fronts[0];
-                war.Staff.SetPlayerSeated(front.Side, true);
-                front.Directive = new WarDirective { Intent = given, ObjectiveId = given == WarIntent.Secure ? (front.Side == 1 ? 6 : 1) : 0 };
-                front.ExecutePlan = runs;
+                war.Staff.SetPlayerSeated(1, true);
+                WarObjective order = war.Order(1, town, given);
                 war.Pass(3f);
-                TestRunner.Assert(front.Directive.Intent == given && front.ExecutePlan == runs, "nobody touches it while the player is seated");
-                war.Staff.SetPlayerSeated(front.Side, false);
+                TestRunner.AssertEqual(given, order.Directive.Intent, "nobody touches it while the player is seated");
+                war.Staff.SetPlayerSeated(1, false);
                 war.Pass(3f);
-                TestRunner.Assert(front.Directive.Intent == then && front.ExecutePlan, $"{given} becomes {then}");
-                front.Directive = new WarDirective { Intent = WarIntent.Hold };
+                TestRunner.AssertEqual(then, order.Directive.Intent, $"{given} left behind");
+                war.Order(1, town, WarIntent.Hold);
                 war.Pass(3f);
-                TestRunner.AssertEqual(WarIntent.Hold, front.Directive.Intent, "a later order stands");
+                TestRunner.AssertEqual(WarIntent.Hold, order.Directive.Intent, "a later order stands");
             }
         });
 
@@ -266,8 +325,8 @@ internal static class GeneralAiTests
             war.Staff.SetPlayerSeated(1, true);
             BattleGroup garrison = war.Raise(1, -900f, 0f), mute = war.Raise(1, -900f, 500f), post = war.Raise(1, -900f, 1000f);
             (garrison.IsAutoAdopted, mute.IsAutoAdopted, post.IsAutoAdopted) = (false, false, true);
-            (garrison.Mission, garrison.FrontId, garrison.FrontSlotIndex, garrison.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
-            (post.Mission, post.FrontId, post.FrontSlotIndex, post.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
+            war.Model.Assign(garrison, WarGroupMission.Garrison, 1);
+            war.Model.Assign(post, WarGroupMission.Garrison, 1);
             mute.Stance = post.Stance = WarGroupStance.HoldFire;
             war.Pass(3f);
             war.Staff.SetPlayerSeated(1, false);
@@ -282,37 +341,25 @@ internal static class GeneralAiTests
         {
             var war = new Skirmish { EnemyAtFord = 100f };
             war.Staff.SetPlayerSeated(1, true);
-            Front front = war.FrontOf(war.Raise(1, -900f, 0f));
-            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
+            war.Raise(1, -900f, 0f);
+            WarObjective order = war.Order(1, 4, WarIntent.Secure);
             war.Staff.SetPlayerSeated(1, false);
             war.Pass(12f);
-            TestRunner.AssertEqual("QUEUED -> East Ford: WAITING FOR ODDS", front.PlanSentence, "sentence");
+            TestRunner.AssertEqual("WAITING: ODDS", order.PlanSentence, "sentence");
         });
 
-        TestRunner.Run("an attack moved to a town it cannot start on gives its money back", () =>
+        TestRunner.Run("the same town by another way is not paid for twice", () =>
         {
             var war = new Skirmish();
             war.Staff.SetPlayerSeated(1, true);
-            Front front = war.FrontOf(war.Raise(1, -900f, 0f));
+            war.Raise(1, -900f, 0f);
             war.Model.SetPool(1, new Pool(100f, 0f, 0f));
-            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
-            war.Staff.RequestObjective(war.Model, front, null, new[] { 4 });
-            war.Staff.RequestObjective(war.Model, front, war.Model.Offensives[0], Array.Empty<int>());
-            TestRunner.Assert(war.Model.Offensives.Count == 0 && war.Model.TryGetPool(1, out Pool pool) && pool.Balance == 100f && pool.SpentTotal == 0f, "paid back");
-        });
-
-        TestRunner.Run("a breakthrough goes on past its town, any other front holds it", () =>
-        {
-            foreach (bool through in new[] { true, false })
-            {
-                var war = new Skirmish();
-                Front front = war.Model.Fronts[0];
-                war.Staff.SetPlayerSeated(front.Side, true);
-                front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = front.HqZoneId };
-                front.Posture = through ? WarPosture.Breakthrough : WarPosture.Advance;
-                war.Pass(1.5f);
-                TestRunner.AssertEqual(through ? WarIntent.Advance : WarIntent.Hold, front.Directive.Intent, "intent");
-            }
+            WarObjective order = war.Order(1, 4, WarIntent.Secure);
+            war.Staff.RequestAttack(war.Model, order, new[] { 4 });
+            order.Directive = new WarDirective { Intent = WarIntent.Secure, AirAssault = true };
+            war.Staff.RequestAttack(war.Model, order, new[] { 4 });
+            TestRunner.Assert(war.Model.Offensives.Count == 1 && war.Model.Offensives[0].IsAirAssault, "one attack, by air");
+            TestRunner.Assert(war.Model.TryGetPool(1, out Pool pool) && pool.Balance == 100f - WarSupplyLogic.OffensiveLaunchCost, "paid once");
         });
 
         TestRunner.Run("an hour of war: attacks go with the odds, reach their towns and take some, and nobody drives across the map", () =>
@@ -321,9 +368,10 @@ internal static class GeneralAiTests
             int wars = 0, moved = 0, firstSideEdge = 0, firstListedEdge = 0;
             foreach (bool thirdRoad in new[] { false, true })
             foreach (bool equal in new[] { false, true })
-            foreach (bool swapped in new[] { false, true })
+            for (int start = 0; start < 4; start++)
             {
-                var war = new WarGame(swapped, thirdRoad, equal, sum);
+                bool swapped = start % 2 == 1;
+                var war = new WarGame(swapped, thirdRoad, equal, start, sum);
                 int flips = sum.Flips;
                 war.Play(3600f);
                 wars++;
@@ -335,10 +383,11 @@ internal static class GeneralAiTests
             }
             int over = sum.Launched - sum.Running;
             Console.WriteLine($"    {wars} wars of an hour: {sum.Staged} attacks staged, {sum.Launched} launched, {sum.Won} won, {sum.BrokenOff} broken off, {sum.Running} under way, " +
-                $"{sum.Reached} reached their town; staged {sum.StagedS / sum.Launched:0} s, fought {sum.FoughtS / over:0} s; {sum.Flips} towns taken in {moved} wars; " +
+                $"{sum.Reached} reached their town; staged {sum.StagedS / sum.Launched:0} s, fought {sum.FoughtS / over:0} s; {sum.Flips} towns taken in {moved} wars, " +
+                $"each moved {(float)sum.MovedByFlips / sum.Flips:0.0} groups; " +
                 $"longest order {sum.LongestM:0} m, {sum.Orders / sum.Group10Min:0.00} orders and {sum.TurnedRound / sum.Group10Min:0.00} turns per group in 10 min");
             TestRunner.Assert(2 * sum.Reached > over, $"{sum.Reached} of {over} attacks got to their town");
-            TestRunner.Assert(moved >= wars / 2, $"the front moved in {moved} of {wars} wars");
+            TestRunner.Assert(moved >= wars / 2, $"towns changed hands in {moved} of {wars} wars");
             TestRunner.Assert(Math.Abs(firstSideEdge) <= wars && Math.Abs(firstListedEdge) <= wars / 2,
                 $"nobody wins by their number ({firstSideEdge}) or by their place in the lists ({firstListedEdge})");
         });
@@ -347,14 +396,14 @@ internal static class GeneralAiTests
     }
 
     /// <summary>
-    /// The west has two roads to the east, each a front of its own, and holds both ends as well as the enemy does.
+    /// The west has two roads to the east and holds both of its towns there as well as the enemy does.
     /// Nothing moves here by itself: a test sets where groups stand and what the west knows of the enemy.
     /// </summary>
     private sealed class Skirmish
     {
         public readonly WarModel Model = new WarModel();
         public readonly WarGeneralAi Staff = new WarGeneralAi();
-        public float EnemyAtFord;
+        public float EnemyAtFord, EnemyAtOurFord;
         private int nextUnitId = 1;
 
         public Skirmish()
@@ -372,33 +421,37 @@ internal static class GeneralAiTests
                     new Link(5, 6, 4, null, 9200f), new Link(6, 6, 5, null, 9200f),
                 });
             // The hill cannot be taken, and the east has nobody to send.
-            Staff.KnownEnemyPower = (side, x, z, _) => side != 1 ? 100f : x < 500f ? 0f : z < 4500f ? EnemyAtFord : 100f;
+            Staff.KnownEnemyPower = (side, x, z, _) => side != 1 ? 100f
+                : x < 500f ? (x < -4500f && z < 1000f ? EnemyAtOurFord : 0f) : z < 5000f ? EnemyAtFord : 100f;
         }
 
-        public BattleGroup Raise(byte side, float x, float z)
+        public BattleGroup Raise(byte side, float x, float z, WarGroupTemplate template = WarGroupTemplate.Armor)
         {
             var ids = new int[10];
             for (int i = 0; i < ids.Length; i++) ids[i] = nextUnitId++;
-            int town = z < 4500f ? 2 : 3;
-            BattleGroup g = Model.AutoAdoptCluster(side, ids, x, z, town, WarGroupTemplate.Armor);
-            foreach (Front front in Model.Fronts) if (front.HqZoneId == town) g.FrontId = front.Id;
-            g.FrontSlotIndex = Model.AssignStickyFrontSlot(g.FrontId, side, g.Id);
+            BattleGroup g = Model.AutoAdoptCluster(side, ids, x, z, 1, template);
             g.Readiness = 1f;
             g.Power = 10f;
             return g;
         }
 
-        public Front FrontOf(BattleGroup g) => WarOrders.FindSideFront(Model, g.Side, g.FrontId);
+        public WarObjective Order(byte side, int zoneId, WarIntent intent)
+        {
+            WarObjective order = Model.RequireObjective(side, zoneId);
+            order.Directive = new WarDirective { Intent = intent };
+            Model.RefreshObjectives();
+            return order;
+        }
 
         public void Pass(float seconds)
         {
-            for (float end = Model.GameTime + seconds - 0.1f; Model.GameTime < end;) Staff.Tick(Model, null, 1.5f);
+            for (float end = Model.GameTime + seconds - 0.1f; Model.GameTime < end;) Staff.Tick(Model, 1.5f);
         }
     }
 
     private sealed class Tally
     {
-        public int Staged, Launched, Won, BrokenOff, Running, Reached, Flips, TurnedRound, Orders;
+        public int Staged, Launched, Won, BrokenOff, Running, Reached, Flips, MovedByFlips, TurnedRound, Orders;
         public float StagedS, FoughtS, LongestM, Group10Min;
     }
 
@@ -416,12 +469,12 @@ internal static class GeneralAiTests
         private sealed class Unit
         {
             public BattleGroup Group;
-            public float Vehicles, PowerEach, X, Z, FaceX, FaceZ, ActivityS, ArrivedS, StandX, StandZ;
-            public bool HasOrder, Arrived, Attacking, CloseIn, Standing;
-            public int StormZoneId, RoadZoneId, RoadId, Roads = 1, Lane, Committed;
+            public float Vehicles, PowerEach, X, Z, FaceX, FaceZ, ActivityS, ArrivedS;
+            public bool HasOrder, Arrived, Attacking, CloseIn;
+            public int StormZoneId, Lane, Committed;
             public GroupSituation Situation;
             public readonly float[] SeenAt = { -999f, -999f, -999f };
-            public (WarGroupMission, int, int, int) Told;
+            public (WarGroupMission, int ZoneId, int RoadId) Told;
         }
 
         private sealed class Attack
@@ -444,7 +497,8 @@ internal static class GeneralAiTests
 
         public float ReserveShare => reserveS / model.GameTime;
 
-        public WarGame(bool swapped, bool thirdRoad, bool equal, Tally sum)
+        /// <param name="start">Where the groups stand at first, around the same towns.</param>
+        public WarGame(bool swapped, bool thirdRoad, bool equal, int start, Tally sum)
         {
             this.sum = sum;
             (westSide, eastSide) = swapped ? ((byte)2, (byte)1) : ((byte)1, (byte)2);
@@ -490,7 +544,8 @@ internal static class GeneralAiTests
                 float sign = side == westSide ? -1f : 1f;
                 foreach ((WarGroupTemplate template, int town) in side == westSide || equal ? strong : weak)
                 {
-                    Raise(side, template, sign * (half[town].X + 300f + 250f * raised), sign * (half[town].Z + 200f * raised));
+                    Raise(side, template, sign * (half[town].X + 300f + 250f * raised + 1200f * MathF.Sin(start * (raised + 1f))),
+                        sign * (half[town].Z + 200f * raised + 1200f * MathF.Sin(start * (raised + 3.7f))));
                     raised++;
                 }
             }
@@ -502,10 +557,8 @@ internal static class GeneralAiTests
             {
                 Look();
                 HoldTowns();
-                model.UpdateHeldLines();
-                model.FlushFrontRebuildIfNeeded();
                 model.BeginBatch();
-                staff.Tick(model, null, step++ == 0 ? 0f : Dt);
+                staff.Tick(model, step++ == 0 ? 0f : Dt);
                 model.EndBatch();
                 if (model.GameTime <= 0f) model.SetGameTime(0.01f);
                 Watch();
@@ -538,7 +591,7 @@ internal static class GeneralAiTests
                     WarGroupTemplate.Armor => 1f, WarGroupTemplate.Mechanized => 0.9f, WarGroupTemplate.AssaultRecon => 0.8f,
                     WarGroupTemplate.AirDefense => 0.7f, WarGroupTemplate.FireSupport => 0.5f, _ => 0.1f,
                 },
-                Told = (g.Mission, g.FrontId, g.FrontSlotIndex, g.TargetZoneId),
+                Told = (g.Mission, g.TargetZoneId, g.RoadId),
             });
             Publish(units[^1]);
             return g;
@@ -594,8 +647,15 @@ internal static class GeneralAiTests
                 model.UpdateZoneMetrics(zone.Id, 0.25f + 0.75f * own / (own + 12f) - 0.3f * foes / (foes + 12f), zone.Supply);
                 if (zone.Kind == WarZoneKind.Airbase) continue;
                 byte contender = foes >= 1.4f && foes - own > 0.2f * (foes + own) ? (byte)(3 - zone.Owner) : (byte)0;
+                foreach (Unit u in units) u.Told = (u.Group.Mission, u.Group.TargetZoneId, u.Group.RoadId);
                 if (!model.StepZoneCapture(zone.Id, contender, 1f, 0f, Dt)) continue;
                 sum.Flips++;
+                foreach (Unit u in units)
+                {
+                    if (u.Told == (u.Group.Mission, u.Group.TargetZoneId, u.Group.RoadId)) continue;
+                    sum.MovedByFlips++;
+                    if (u.Told.ZoneId != zone.Id && Array.IndexOf(zone.LinkIds, u.Told.RoadId) < 0) Foul($"the fall of {zone.Name} moves {u.Group.Name}, which has nothing to do with it");
+                }
                 foreach (Attack a in attacks)
                     if (a.Side == contender && a.LaunchedAt >= 0f && a.EndedAt < 0f && a.TargetId == zone.Id) a.Taken++;
             }
@@ -631,8 +691,7 @@ internal static class GeneralAiTests
                 foreach (Zone zone in model.Zones)
                 {
                     if (groups >= 10 || zone.Kind != WarZoneKind.Airbase || zone.Owner != side) continue;
-                    BattleGroup g = Raise(side, step % 2 == 0 ? WarGroupTemplate.Armor : WarGroupTemplate.Mechanized, zone.X, zone.Z);
-                    (g.Mission, g.FrontId, g.FrontSlotIndex) = (WarGroupMission.Reserve, 0, -1);
+                    model.Assign(Raise(side, step % 2 == 0 ? WarGroupTemplate.Armor : WarGroupTemplate.Mechanized, zone.X, zone.Z), WarGroupMission.Reserve, zone.Id);
                 }
             }
         }
@@ -702,8 +761,7 @@ internal static class GeneralAiTests
                 foes += other.Group.Power;
                 foeM = MathF.Min(foeM, metres);
             }
-            Front front = WarOrders.FindSideFront(model, g.Side, g.FrontId);
-            Zone refuge = TownOf(g, front, u);
+            Zone refuge = model.HomeOf(g);
             bool away = g.Activity == WarGroupActivity.Withdraw || Metres(u.X, u.Z, refuge.X, refuge.Z) >= 1200f;
             if (u.Committed == 0 || (g.Activity == WarGroupActivity.Hold && now - u.ActivityS > GroupTactics.RefitMinS)) u.Committed = g.AliveCount;
             else if (g.Activity != WarGroupActivity.Withdraw) u.Committed = Math.Max(u.Committed, g.AliveCount);
@@ -711,7 +769,7 @@ internal static class GeneralAiTests
             u.Situation = new GroupSituation
             {
                 OwnPower = g.Power + friends, EnemyPower = foes, EnemyMeters = foeM, Alive01 = (float)g.AliveCount / u.Committed,
-                Moving = !u.Arrived, Attacking = u.Attacking, MayWithdraw = away && g.Mission is WarGroupMission.Frontline or WarGroupMission.Reserve,
+                Moving = !u.Arrived, Attacking = u.Attacking, MayWithdraw = away && g.Mission is WarGroupMission.Objective or WarGroupMission.Reserve,
                 Stance = g.Stance,
             };
             WarGroupActivity next = GroupTactics.Next(g.Activity, now - u.ActivityS, in u.Situation);
@@ -722,79 +780,45 @@ internal static class GeneralAiTests
                 u.ActivityS = now;
             }
             if (next == WarGroupActivity.Withdraw) Go(u, refuge.X, refuge.Z, 0, 0f, attacking: false, beaten: true);
-            else Follow(u, front, now);
+            else Follow(u, now);
         }
 
-        private Zone TownOf(BattleGroup g, Front front, Unit u) =>
-            model.TryGetZone(g.TargetZoneId, out Zone town) && town.Owner == g.Side ? town
-            : front != null && model.TryGetZone(front.HqZoneId, out town) && town.Owner == g.Side ? town
-            : Nearest(u.X, u.Z, g.Side);
-
-        private void Follow(Unit u, Front front, float now)
+        private void Follow(Unit u, float now)
         {
             BattleGroup g = u.Group;
-            Offensive off = front != null ? WarOrders.ActiveOperation(model, front) : null;
-            if (g.Mission is WarGroupMission.Garrison or WarGroupMission.Reserve || front == null || !WarAttackRules.IsCombat(g.Template))
+            model.TryGetZone(g.TargetZoneId, out Zone town);
+            if (g.GoesIn && g.RoadId == 0)
             {
-                Zone town = TownOf(g, front, u);
-                Go(u, town.X + 300f * MathF.Cos(g.Id * 2.4f), town.Z + 300f * MathF.Sin(g.Id * 2.4f), 0, 0f, attacking: false);
+                Go(u, town.X, town.Z, g.Lane, 150f, attacking: true);
                 return;
             }
-            bool regroups = off != null && off.Phase is WarOffensivePhase.Exhausted or WarOffensivePhase.Cooldown;
-            bool pushes = g.Mission == WarGroupMission.Frontline && front.ExecutePlan && front.Posture is WarPosture.Advance or WarPosture.Breakthrough;
-            if (pushes && off != null && !regroups &&
-                model.TryGetZone(WarGeneralAi.GetCurrentTargetZoneId(model, off), out Zone target) && target.Owner != g.Side)
+            if (g.Mission != WarGroupMission.Objective || !model.LeadsAcross(g.RoadId, g.Side) || !WarAttackRules.IsCombat(g.Template))
             {
-                Storm(u, front, target, off.Phase == WarOffensivePhase.BuildUp, now);
+                Zone home = model.HomeOf(g);
+                Go(u, home.X + 300f * MathF.Cos(g.Id * 2.4f), home.Z + 300f * MathF.Sin(g.Id * 2.4f), 0, 0f, attacking: false);
                 return;
             }
-
-            int slot = Math.Max(0, g.FrontSlotIndex);
-            model.TryGetLink(front.LinkIds[slot % front.LinkIds.Length], out Link road);
+            model.TryGetLink(g.RoadId, out Link road);
             Ends(road, g.Side, out Zone ours, out Zone theirs);
-            float behind = g.Mission == WarGroupMission.Fallback ? 1500f : pushes && !regroups && off == null ? 0f : 900f;
-            (float x, float z) = On(ours, theirs, road, MathF.Max(150f, Line(road, ours) - behind));
-            if (!regroups) u.Standing = false;
-            else if (!u.Standing) (u.Standing, u.StandX, u.StandZ) = (true, u.X, u.Z);
-            if (regroups && Metres(u.StandX, u.StandZ, x, z) <= 2500f) Go(u, u.StandX, u.StandZ, 0, 0f, attacking: false);
-            else Go(u, x, z, slot / front.LinkIds.Length, 500f, attacking: behind == 0f, faceX: theirs.X - ours.X, faceZ: theirs.Z - ours.Z);
-        }
-
-        private void Storm(Unit u, Front front, Zone target, bool assembling, float now)
-        {
-            BattleGroup g = u.Group;
-            if (u.StormZoneId != target.Id) (u.StormZoneId, u.CloseIn) = (target.Id, false);
-            else if (!assembling && u.Arrived && u.Attacking && now - u.ArrivedS > 45f) u.CloseIn = true;
-
-            if (u.RoadZoneId != target.Id || !model.TryGetLink(u.RoadId, out Link road) || !Ends(road, g.Side, out _, out _))
+            float at = RoadGeometry.HoldM(road.LengthM);
+            bool closing = false;
+            if (town == theirs && !g.GoesIn && WarOrders.IsUnderWay(model, g.Side, theirs.Id))
             {
-                road = null;
-                var ways = new List<Link>();
-                float best = float.NegativeInfinity, ux = u.X - target.X, uz = u.Z - target.Z, ul = MathF.Max(1f, Metres(0f, 0f, ux, uz));
-                foreach (int id in target.LinkIds)
-                {
-                    if (!model.TryGetLink(id, out Link link) || !Ends(link, g.Side, out Zone home, out _)) continue;
-                    float dx = home.X - target.X, dz = home.Z - target.Z;
-                    float along = (dx * ux + dz * uz) / (ul * Metres(0f, 0f, dx, dz));
-                    if (along > 0.2f) ways.Add(link);
-                    if (along > best) (best, road) = (along, link);
-                }
-                if (road == null) return;
-                u.Roads = 1;
-                if (ways.Count > 1 && front.GroupIds.Length >= 3) (u.Roads, road) = (ways.Count, ways[Math.Max(0, g.FrontSlotIndex) % ways.Count]);
-                (u.RoadZoneId, u.RoadId) = (target.Id, road.Id);
-            }
-            Ends(road, g.Side, out Zone ours, out _);
-            float at = road.LengthM - 550f;
-            if (assembling)
-            {
-                at = MathF.Min(Line(road, ours) - 300f, road.LengthM - 3000f);
-                float mine = FrontLineGeometry.ProjectOnRoad(null, ours.X, ours.Z, target.X, target.Z, u.X, u.Z, out float off) * road.LengthM;
+                // Whoever is further up the road already does not turn back to form up.
+                float mine = RoadGeometry.ProjectOnRoad(null, ours.X, ours.Z, theirs.X, theirs.Z, u.X, u.Z, out float off) * road.LengthM;
+                at = RoadGeometry.FormUpM(road.LengthM);
                 if (off < 1500f) at = MathF.Max(at, MathF.Min(mine, road.LengthM - 1500f));
             }
-            bool closing = u.CloseIn && !assembling;
-            (float x, float z) = closing ? (target.X, target.Z) : On(ours, target, road, at);
-            Go(u, x, z, Math.Max(0, g.FrontSlotIndex) / u.Roads, closing ? 150f : 500f, !assembling, faceX: target.X - ours.X, faceZ: target.Z - ours.Z);
+            else if (town == theirs && g.GoesIn)
+            {
+                if (u.StormZoneId != town.Id) (u.StormZoneId, u.CloseIn) = (town.Id, false);
+                else if (u.Arrived && u.Attacking && now - u.ArrivedS > 45f) u.CloseIn = true;
+                closing = u.CloseIn;
+                at = road.LengthM - 550f;
+            }
+            if (!g.GoesIn) u.StormZoneId = 0;
+            (float x, float z) = closing ? (town.X, town.Z) : On(ours, theirs, road, at);
+            Go(u, x, z, g.Lane, closing ? 150f : 500f, attacking: g.GoesIn, faceX: theirs.X - ours.X, faceZ: theirs.Z - ours.Z);
         }
 
         private void Go(Unit u, float x, float z, int lane, float laneM, bool attacking, float faceX = 0f, float faceZ = 1f, bool beaten = false)
@@ -812,13 +836,10 @@ internal static class GeneralAiTests
                 if (u.HasOrder && !u.Arrived && Metres(0f, 0f, oldX, oldZ) > 1000f && oldX * (x - u.X) + oldZ * (z - u.Z) < 0f) sum.TurnedRound++;
                 // Whoever has lost their town goes to the nearest one left, however far that is.
                 if (g.Mission != WarGroupMission.Reserve || g.TargetZoneId != Nearest(u.X, u.Z, g.Side).Id) sum.LongestM = MathF.Max(sum.LongestM, metres);
-                if (sum.LongestM > 15000f) Foul($"{g.Name} is sent {metres:0} m away ({g.Mission})");
+                if (sum.LongestM > 15000f) Foul($"{g.Name} is sent {metres:0} m away ({g.Mission} at {g.TargetZoneId} by road {g.RoadId})");
             }
             (u.HasOrder, u.Arrived, g.DestX, g.DestZ) = (true, false, x, z);
         }
-
-        private static float Line(Link road, Zone ours) =>
-            (road.ZoneA == ours.Id ? road.CommittedFrontRatio : 1f - road.CommittedFrontRatio) * road.LengthM;
 
         private static (float X, float Z) On(Zone ours, Zone theirs, Link road, float metres)
         {
@@ -850,7 +871,7 @@ internal static class GeneralAiTests
                 BattleGroup g = u.Group;
                 if (g.AliveCount <= 0) continue;
                 hasReserve[g.Side] |= g.Mission == WarGroupMission.Reserve && WarAttackRules.IsCombat(g.Template);
-                var told = (g.Mission, g.FrontId, g.FrontSlotIndex, g.TargetZoneId);
+                var told = (g.Mission, g.TargetZoneId, g.RoadId);
                 if (told != u.Told) sum.Orders++;
                 u.Told = told;
             }
@@ -879,8 +900,9 @@ internal static class GeneralAiTests
                 foreach (Unit u in units)
                 {
                     BattleGroup g = u.Group;
-                    if (g.Side != off.Side || g.FrontId != off.FrontId || g.Mission != WarGroupMission.Frontline || g.AliveCount <= 0 ||
-                        !WarAttackRules.IsCombat(g.Template) || g.Activity == WarGroupActivity.Withdraw) continue;
+                    if (g.Side != off.Side || g.TargetZoneId != target.Id || g.Mission != WarGroupMission.Objective || g.AliveCount <= 0 ||
+                        !WarAttackRules.IsCombat(g.Template) || g.Activity == WarGroupActivity.Withdraw ||
+                        !(g.GoesIn || off.Phase == WarOffensivePhase.BuildUp)) continue;
                     strength += WarAttackRules.Strength(g);
                     nearestM = MathF.Min(nearestM, Metres(u.X, u.Z, target.X, target.Z));
                 }

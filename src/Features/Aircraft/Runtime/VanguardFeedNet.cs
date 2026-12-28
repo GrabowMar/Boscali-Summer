@@ -21,6 +21,10 @@ internal struct AegisEvent
     public ushort RangeM;
 }
 
+/// <summary>
+/// Tells clients what the host's Aegis missile defence pod did (launch, hit, no threat, empty): only the launching pilot
+/// gets the HUD cue, and the fired cell empties on every client's pod.
+/// </summary>
 internal static class AegisNet
 {
     internal const byte ProtocolVersion = 3;
@@ -251,6 +255,10 @@ internal struct MaldxEvent
     public byte Mode, ChaffLeft, ChutesLeft;
 }
 
+/// <summary>
+/// Sends ADM-160X Bait decoy news from the host to clients: launch, loss, chute and jammer mode for the launching pilot,
+/// lured missiles also for their target, exposed radars for the whole side.
+/// </summary>
 internal static class MaldxNet
 {
     internal const byte ProtocolVersion = 3;

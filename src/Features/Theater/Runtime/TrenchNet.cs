@@ -43,6 +43,10 @@ internal struct TrenchLineRemovedMessage
     public int LineId;
 }
 
+/// <summary>
+/// Sends trench shape, state and removal from host to clients, and replays every trench to a late joiner several times over
+/// the first minute.
+/// </summary>
 internal sealed class TrenchNet : ISceneService
 {
     internal const byte ProtocolVersion = TrenchWire.ProtocolVersion;

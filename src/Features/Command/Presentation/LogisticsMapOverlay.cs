@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
@@ -7,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws known factories, depots, ammo dumps, supply trucks and supply routes on the big map: the MAP page's INDUSTRY and
+/// SUPPLY ROUTES layers and the relief's logistics view.
+/// </summary>
 internal sealed class LogisticsMapOverlay : TacticalMapLayerBase, ISceneService
 {
     private const int MaxSites = 256, MaxTrucks = 128;
@@ -46,16 +51,12 @@ internal sealed class LogisticsMapOverlay : TacticalMapLayerBase, ISceneService
     private readonly (WarLinkView Link, WarPoint A, WarPoint B)[] supplyLinks = new (WarLinkView, WarPoint, WarPoint)[96];
     private int linkCount, visibleSites, visibleLinks;
 
-    private readonly FrontlineTracePoint[] front = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
-    private readonly int[] frontLengths = new int[FrontlineTraceLimits.MaximumTraces];
-    private readonly float[] frontPressures = new float[FrontlineTraceLimits.MaximumTraces];
-
     internal static LogisticsMapOverlay Active { get; private set; }
 
     protected override string LayerObjectName => "BoscaliLogistics";
     protected override int VectorCapacity => 3072;
-    protected override bool FirstSibling => false;
     protected override bool LastSibling => false;
+    protected override int FlatMapPlace => 4;
     protected override bool AllowInReliefProjection => false;
     protected override int MaxCallouts => 0;
     protected override int DataRevision => sourceHash;
@@ -142,13 +143,6 @@ internal sealed class LogisticsMapOverlay : TacticalMapLayerBase, ISceneService
         }
 
         base.LateUpdate();
-
-        if (MapRoot != null && dynamicMap != null && dynamicMap.mapImage != null &&
-            MapRoot.parent == dynamicMap.mapImage.transform && dynamicMap.mapImage.transform.childCount > 1 &&
-            MapRoot.GetSiblingIndex() != 1)
-        {
-            MapRoot.SetSiblingIndex(1);
-        }
     }
 
     protected override bool ShouldDisplay(in TacticalMapViewport viewport)
@@ -531,30 +525,25 @@ internal sealed class LogisticsMapOverlay : TacticalMapLayerBase, ISceneService
         }
     }
 
+    // From each site to the nearest place where the enemy's ground comes close to a base.
     private void RouteToFront()
     {
-        for (int i = 0; i < siteCount; i++) routed[i] = false;
-        ComMapOverlay control = ComMapOverlay.Active;
-        if (control == null || control.Grid == null) return;
-        int traces = control.Grid.CopyFrontlineTraces(front, frontLengths, frontPressures);
-        int points = 0;
-        for (int t = 0; t < traces; t++) points += frontLengths[t];
-        if (points <= 0) return;
-
+        ControlZones zones = observer != null ? TheaterState.TerritoryRead(observer) : null;
         for (int i = 0; i < siteCount; i++)
         {
-            if (!sites[i].Friendly) continue;
-            float bestSq = float.MaxValue;
-            Vector2 best = default;
-            for (int p = 0; p < points; p++)
+            routed[i] = false;
+            if (zones == null || !sites[i].Friendly) continue;
+            float best = float.MaxValue;
+            for (int town = 0; town < zones.Towns.Length; town++)
             {
-                float dx = front[p].X - sites[i].Position.x, dz = front[p].Z - sites[i].Position.z;
-                float d = dx * dx + dz * dz;
-                if (d < bestSq) { bestSq = d; best = new Vector2(front[p].X, front[p].Z); }
+                if (!zones.TryOutpost(town, out float x, out float z, out _, out _)) continue;
+                float dx = x - sites[i].Position.x, dz = z - sites[i].Position.z, away = dx * dx + dz * dz;
+                if (away >= best) continue;
+                best = away;
+                routeEnds[i] = new Vector2(x, z);
+                routed[i] = true;
             }
-            routeEnds[i] = best;
-            routed[i] = true;
-            routeCount++;
+            if (routed[i]) routeCount++;
         }
     }
 

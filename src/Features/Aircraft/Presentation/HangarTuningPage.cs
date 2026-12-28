@@ -27,14 +27,19 @@ internal sealed class HangarTuningPage : HangarPage
     {
         private readonly TMP_Text name, gain, cost, price;
         private bool fitted;
+        private float rowWidth, priceWidth;
 
         public Row(RectTransform parent, TuningPart part) : base(parent, part.Id)
         {
-            name = AvText.Make(Rect, "Name", AvTextRole.Head, SentenceCase(part.Name));
+            name = AvText.Make(Rect, "Name", AvTextRole.Head, MfdStrings.Hangar.TuningPartName(part.Id, SentenceCase(part.Name)));
             AvText.Fit(name, false);
+            name.overflowMode = TextOverflowModes.Ellipsis;
             gain = AvText.Make(Rect, "Gain", AvTextRole.ProseSmall);
+            AvText.Fit(gain, false);
             cost = AvText.Make(Rect, "Cost", AvTextRole.ProseSmall);
+            AvText.Fit(cost, false);
             price = AvText.Make(Rect, "Price", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight);
+            AvText.Fit(price, false);
             Restyle();
         }
 
@@ -46,23 +51,27 @@ internal sealed class HangarTuningPage : HangarPage
             fitted = on;
             Selected = on;
             Available = usable;
-            PlaceEffects();
+            if (rowWidth > 0f) PlaceEffects();
             Restyle();
         }
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            AvLay.Place(name, 14f, 1f, slot.W - 130f, 22f);
-            AvLay.Place(price, slot.W - 122f, 0f, 110f, slot.H);
+            rowWidth = slot.W;
             PlaceEffects();
         }
 
         private void PlaceEffects()
         {
-            float width = AvText.Width(gain);
-            AvLay.Place(gain, 14f, 20f, width + 2f, 18f);
-            AvLay.Place(cost, 14f + (width > 0f ? width + 14f : 0f), 20f, 170f, 18f);
+            priceWidth = Mathf.Clamp(AvText.Width(price) + 8f, 74f, Mathf.Min(156f, rowWidth * 0.36f));
+            float bodyW = Mathf.Max(40f, rowWidth - priceWidth - 30f);
+            AvLay.Place(name, 18f, 1f, bodyW, 22f);
+            AvLay.Place(price, rowWidth - priceWidth - 10f, 0f, priceWidth, Rect.rect.height > 0f ? Rect.rect.height : 39f);
+            float gainW = Mathf.Min(bodyW, AvText.Width(gain) + 2f);
+            AvLay.Place(gain, 18f, 20f, gainW, 18f);
+            float costX = 18f + (gainW > 2f ? gainW + 14f : 0f);
+            AvLay.Place(cost, costX, 20f, Mathf.Max(0f, 18f + bodyW - costX), 18f);
         }
 
         protected override void Ink(Color ink, Color dim)
@@ -78,34 +87,68 @@ internal sealed class HangarTuningPage : HangarPage
 
     private sealed class Inspector : AvPart
     {
+        private const float Pad = 8f;
+        private readonly AvFrame backdrop;
         private readonly TMP_Text points, left, title, body;
         private readonly Image[] blocks = new Image[TuningCatalog.Budget];
         private int used, next;
         private bool blocked;
+        private float width;
 
         public Inspector(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Inspector");
+            backdrop = AvFrame.Add(Rect, "Backdrop", default);
+            backdrop.Radius = 0f;
+            backdrop.Stroke = 1f;
+            backdrop.Shade = 0.05f;
+            backdrop.raycastTarget = false;
+            AvLay.Fill(backdrop.rectTransform);
             points = AvText.Make(Rect, "Points", AvTextRole.Title);
+            AvText.Fit(points, false);
             left = AvText.Make(Rect, "Left", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight);
+            AvText.Fit(left, false);
             for (int i = 0; i < blocks.Length; i++) blocks[i] = AvLay.Solid(Rect, "Point", Color.clear);
             title = AvText.Make(Rect, "Part", AvTextRole.Head);
+            AvText.Fit(title, false);
             body = AvText.Make(Rect, "Text", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
             Restyle();
         }
 
-        public override float Measure(float width) => 112f;
+        public override float Measure(float width) => 124f;
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            AvLay.Place(points, 0f, 0f, slot.W * .6f, 24f);
-            AvLay.Place(left, slot.W * .5f, 0f, slot.W * .5f, 24f);
+            width = slot.W;
+            float inner = Mathf.Max(40f, width - 2f * Pad);
+            PlaceHeader();
+            PlaceBlocks();
+            AvLay.Place(title, Pad, Pad + 44f, inner, 22f);
+            AvLay.Place(body, Pad, Pad + 67f, inner, 40f);
+        }
+
+        private void PlaceHeader()
+        {
+            if (width <= 0f) return;
+            float inner = Mathf.Max(40f, width - 2f * Pad);
+            float leftW = Mathf.Min(inner * 0.48f, AvText.Width(left) + 8f);
+            AvLay.Place(points, Pad, Pad, Mathf.Max(40f, inner - leftW - 8f), 22f);
+            AvLay.Place(left, Pad + inner - leftW, Pad, leftW, 22f);
+        }
+
+        private void PlaceBlocks()
+        {
+            if (width <= 0f) return;
             const float gap = 4f;
-            float width = AvFlowMath.ColumnWidth(slot.W, blocks.Length, gap);
-            for (int i = 0; i < blocks.Length; i++) AvLay.Place(blocks[i].rectTransform, i * (width + gap), 28f, width, 8f);
-            AvLay.Place(title, 0f, 46f, slot.W, 22f);
-            AvLay.Place(body, 0f, 69f, slot.W, 40f);
+            float inner = Mathf.Max(40f, width - 2f * Pad);
+            float pipW = AvFlowMath.ColumnWidth(inner, blocks.Length, gap);
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                bool active = i < used || i < next;
+                float pipH = active ? 10f : 8f;
+                AvLay.Place(blocks[i].rectTransform, Pad + i * (pipW + gap), Pad + 32f - pipH * 0.5f, pipW, pipH);
+            }
         }
 
         // after is what would be used with the pointed part fitted or taken off.
@@ -114,16 +157,21 @@ internal sealed class HangarTuningPage : HangarPage
             used = cost;
             next = after;
             blocked = tooMuch;
-            AvText.Set(points, used + " of " + TuningCatalog.Budget + " points used");
-            AvText.Set(left, tooMuch ? "Needs " + (after - TuningCatalog.Budget) + " more" :
-                after != cost ? after + " with this change" : TuningCatalog.Budget - used + " free");
+            AvText.Set(points, MfdStrings.Hangar.PointsUsed(used, TuningCatalog.Budget));
+            AvText.Set(left, tooMuch ? MfdStrings.Hangar.PointsNeedMore(after - TuningCatalog.Budget) :
+                after != cost ? MfdStrings.Hangar.PointsWithChange(after) : MfdStrings.Hangar.PointsFree(TuningCatalog.Budget - used));
             AvText.Set(title, part);
             AvText.Set(body, text);
+            PlaceHeader();
+            PlaceBlocks();
             Restyle();
         }
 
         public override void Restyle()
         {
+            backdrop.Paint(AvInk.Surface.WithAlpha(0.75f), AvInk.Hairline.WithAlpha(0.65f));
+            backdrop.SetBracket(6f, AvInk.Select.WithAlpha(0.50f));
+            backdrop.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
             points.color = title.color = AvInk.Ink;
             body.color = AvInk.Dim;
             left.color = blocked ? AvInk.State(AvState.Caution) : AvInk.Dim;
@@ -144,31 +192,49 @@ internal sealed class HangarTuningPage : HangarPage
         private readonly TMP_Text[] names = new TMP_Text[TuningCatalog.ChannelCount], values = new TMP_Text[TuningCatalog.ChannelCount],
             changes = new TMP_Text[TuningCatalog.ChannelCount];
         private readonly int[] better = new int[TuningCatalog.ChannelCount];
+        private readonly AvFrame frame;
+        private readonly Image centerRule;
         private int count;
 
         public Figures(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Figures");
+            frame = AvFrame.Add(Rect, "Back", default);
+            frame.Radius = 0f;
+            frame.Stroke = 1f;
+            frame.Recessed = true;
+            frame.raycastTarget = false;
+            AvLay.Fill(frame.rectTransform);
+            centerRule = AvLay.Solid(Rect, "CenterRule", Color.clear);
+            centerRule.raycastTarget = false;
             for (int i = 0; i < names.Length; i++)
             {
                 names[i] = AvText.Make(Rect, "Name", AvTextRole.ProseSmall);
+                AvText.Fit(names[i], false);
                 values[i] = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
+                AvText.Fit(values[i], false);
                 changes[i] = AvText.Make(Rect, "Change", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+                AvText.Fit(changes[i], false);
             }
         }
 
-        public override float Measure(float width) => (count + 1) / 2 * Pitch;
+        public override float Measure(float width) => (count + 1) / 2 * Pitch + 16f;
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float column = (slot.W - 24f) * .5f;
+            float column = (slot.W - 56f) * .5f;
+            float keyW = Mathf.Clamp(column * 0.42f, 64f, 102f);
+            float chgW = 40f;
+            float valW = Mathf.Max(28f, column - keyW - chgW - 4f);
+            AvLay.Show(centerRule, count > 1);
+            if (count > 1) AvLay.Place(centerRule.rectTransform, 14f + column + 13.5f, 8f, 1f, ((count + 1) / 2) * Pitch);
             for (int i = 0; i < count; i++)
             {
-                float x = i % 2 * (column + 24f), y = i / 2 * Pitch;
-                AvLay.Place(names[i], x, y, 100f, Pitch);
-                AvLay.Place(values[i], x + 84f, y, column - 84f - 44f, Pitch);
-                AvLay.Place(changes[i], x + column - 42f, y, 42f, Pitch);
+                float x = 14f + i % 2 * (column + 28f), y = 8f + i / 2 * Pitch;
+                AvLay.Place(names[i], x, y, keyW, Pitch);
+                AvLay.Place(values[i], x + keyW + 2f, y, valW, Pitch);
+                AvLay.Place(changes[i], x + column - chgW, y, chgW, Pitch);
             }
         }
 
@@ -177,17 +243,17 @@ internal sealed class HangarTuningPage : HangarPage
             int before = count;
             count = 0;
             CultureInfo plain = CultureInfo.InvariantCulture;
-            string engine = r.Thrust0 > 0f ? Kilonewtons(r.Thrust1) : UnitConverter.PowerReading(r.Power1);
+            string engine = r.Thrust0 > 0f ? MfdStrings.Hangar.Kilonewtons(r.Thrust1) : UnitConverter.PowerReading(r.Power1);
             Add(r, TuningChannel.Thrust, engine, r.Thrust0 > 0f ? r.Thrust1 / r.Thrust0 : r.Power1 / r.Power0);
-            Add(r, TuningChannel.Reheat, Kilonewtons(r.Reheat1), r.Reheat1 / r.Reheat0);
+            Add(r, TuningChannel.Reheat, MfdStrings.Hangar.Kilonewtons(r.Reheat1), r.Reheat1 / r.Reheat0);
             Add(r, TuningChannel.FuelBurn, HangarConsole.Percent(r.Burn), r.Burn);
             Add(r, TuningChannel.SpoolRate, HangarConsole.Percent(r.Spool1 / r.Spool0), r.Spool1 / r.Spool0);
-            Add(r, TuningChannel.GLimit, r.G1.ToString("0.0", plain) + " g", r.G1 / r.G0);
-            Add(r, TuningChannel.GTolerance, r.GTolerance1.ToString("0.0", plain) + " g", r.GTolerance1 / r.GTolerance0);
-            Add(r, TuningChannel.RollRate, r.Roll1.ToString("0", plain) + "°/s", r.Roll1 / r.Roll0);
-            Add(r, TuningChannel.AoaLimiter, r.Aoa1.ToString("0", plain) + "°", r.Aoa1 / r.Aoa0);
+            Add(r, TuningChannel.GLimit, MfdStrings.Hangar.AgilityFixed(r.G1), r.G1 / r.G0);
+            Add(r, TuningChannel.GTolerance, MfdStrings.Hangar.AgilityFixed(r.GTolerance1), r.GTolerance1 / r.GTolerance0);
+            Add(r, TuningChannel.RollRate, MfdStrings.Hangar.DegreesPerSecond(r.Roll1), r.Roll1 / r.Roll0);
+            Add(r, TuningChannel.AoaLimiter, MfdStrings.Hangar.Degrees(r.Aoa1), r.Aoa1 / r.Aoa0);
             Add(r, TuningChannel.FuelCapacity, UnitConverter.WeightReading(r.Fuel1), r.Fuel1 / r.Fuel0);
-            Add(r, TuningChannel.Rcs, r.Rcs1.ToString("0.###", plain) + " m2", r.Rcs1 / r.Rcs0);
+            Add(r, TuningChannel.Rcs, MfdStrings.Hangar.RcsCompact(r.Rcs1), r.Rcs1 / r.Rcs0);
             Add(r, TuningChannel.PowerCap, r.PowerCap1.ToString("0.#", plain), r.PowerCap1 / r.PowerCap0);
             for (int i = 0; i < names.Length; i++)
             {
@@ -209,11 +275,11 @@ internal sealed class HangarTuningPage : HangarPage
             better[count++] = !changed ? 0 : TuningCatalog.IsTradeoff(channel, ratio) ? -1 : 1;
         }
 
-        private static string Kilonewtons(float newtons) =>
-            (newtons * .001f).ToString(newtons >= 20000f ? "0" : "0.0", CultureInfo.InvariantCulture) + " kN";
-
         public override void Restyle()
         {
+            frame.Paint(AvInk.Ground.WithAlpha(.45f), AvInk.Hairline.WithAlpha(.55f));
+            frame.SetLeftBar(2f, AvInk.Select.WithAlpha(.65f));
+            centerRule.color = AvInk.Hairline.WithAlpha(0.55f);
             for (int i = 0; i < count; i++)
             {
                 names[i].color = AvInk.Dim;
@@ -230,15 +296,15 @@ internal sealed class HangarTuningPage : HangarPage
         inspector = new Inspector(Console.Root);
         Console.HeaderBand(inspector);
         var names = new string[TuningKits.All.Length + 1];
-        names[0] = "Stock";
-        for (int i = 0; i < TuningKits.All.Length; i++) names[i + 1] = TuningKits.All[i].Name;
+        names[0] = MfdStrings.Hangar.Stock;
+        for (int i = 0; i < TuningKits.All.Length; i++) names[i + 1] = MfdStrings.Hangar.TuningKitName(i, TuningKits.All[i].Name);
         kits = Flow.Add(AvSegmented.Strip(Flow.Content, names, FittedKit,
             pick => Model.Act(() => Model.FitKit(pick == 0 ? TuningKits.All.Length : pick - 1))));
 
-        AddGroup(TuningSlot.Engine, AvIcon.Flame, "Engine");
-        AddGroup(TuningSlot.FlightControl, AvIcon.AdjustmentsHorizontal, "Flight control");
-        AddGroup(TuningSlot.Airframe, AvIcon.Plane, "Airframe");
-        Flow.Section(AvIcon.Activity, "With these parts");
+        AddGroup(TuningSlot.Engine, AvIcon.Flame, MfdStrings.Hangar.TuningGroupEngine);
+        AddGroup(TuningSlot.FlightControl, AvIcon.AdjustmentsHorizontal, MfdStrings.Hangar.TuningGroupFlightControl);
+        AddGroup(TuningSlot.Airframe, AvIcon.Plane, MfdStrings.Hangar.TuningGroupAirframe);
+        Flow.Section(AvIcon.Activity, MfdStrings.Hangar.TuningWithParts);
         figures = Flow.Add(new Figures(Flow.Content));
     }
 
@@ -288,8 +354,8 @@ internal sealed class HangarTuningPage : HangarPage
                 if (TuningCatalog.IsTradeoff(part.Channels[n], part.Factors[n])) costs += (costs.Length > 0 ? "  " : "") + effect;
                 else gains += (gains.Length > 0 ? "  " : "") + effect;
             }
-            string points = part.Cost + (part.Cost == 1 ? " point" : " points");
-            rows[i].Bind(applies ? gains : "No effect on this aircraft", costs, fitted ? "Fitted, " + points : points,
+            string points = MfdStrings.Hangar.PointCost(part.Cost);
+            rows[i].Bind(applies ? gains : MfdStrings.Hangar.NoEffectOnAircraft, costs, fitted ? MfdStrings.Hangar.FittedWithCost(points) : points,
                 fitted, allowed && (fitted || applies && fits));
         }
         kits.Refresh();
@@ -305,43 +371,29 @@ internal sealed class HangarTuningPage : HangarPage
         int cost = TuningRules.Cost(ids);
         if (!Model.TuningAllowed)
         {
-            inspector.Bind(cost, cost, false, "Tuning is off", "The host has turned tuning off for this session. Your parts are kept for the next one.");
+            inspector.Bind(cost, cost, false, MfdStrings.Hangar.TuningOffTitle, MfdStrings.Hangar.TuningOffBody);
             return;
         }
         if (pointed < 0)
         {
-            inspector.Bind(cost, cost, false, "Tuning parts", "Every part costs points and works on this aircraft type only. Point at one to see what it does.");
+            inspector.Bind(cost, cost, false, MfdStrings.Hangar.TuningIdleTitle, MfdStrings.Hangar.TuningIdleBody);
             return;
         }
         TuningPart part = TuningCatalog.Parts[pointed];
         bool fitted = TuningRules.Contains(ids, part.Id), applies = Model.Readout.Affects(part);
         int after = fitted ? cost - part.Cost : applies ? cost + part.Cost : cost;
-        inspector.Bind(cost, after, after > TuningCatalog.Budget, SentenceCase(part.Name), Describe(part, applies));
+        inspector.Bind(cost, after, after > TuningCatalog.Budget, MfdStrings.Hangar.TuningPartName(part.Id, SentenceCase(part.Name)), Describe(part, applies));
     }
 
     private static string Describe(TuningPart part, bool applies)
     {
-        if (!applies || part.Id != TuningCatalog.AoaPartId) return part.Description;
-        CultureInfo plain = CultureInfo.InvariantCulture;
+        if (!applies || part.Id != TuningCatalog.AoaPartId) return MfdStrings.Hangar.TuningPartDescription(part.Id, part.Description);
         float stock = Model.Readout.Aoa0;
-        return "Safe up to " + AoaLimiterDomain.CarefreeLimiterDeg(stock).ToString("0", plain) + "° instead of " + stock.ToString("0", plain) +
-            "°. Hold " + AircraftTuning.AoaOverrideKeyLabel + " in flight to go past that, up to " + AoaLimiterDomain.OverrideCeilingDeg.ToString("0", plain) + "°.";
+        return MfdStrings.Hangar.AoaPartDescription(
+            AoaLimiterDomain.CarefreeLimiterDeg(stock), stock, AircraftTuning.AoaOverrideKeyLabel, AoaLimiterDomain.OverrideCeilingDeg);
     }
 
-    private static string NameOf(TuningChannel channel) => channel switch
-    {
-        TuningChannel.Thrust => "Thrust",
-        TuningChannel.Reheat => "Reheat",
-        TuningChannel.FuelBurn => "Fuel burn",
-        TuningChannel.GLimit => "G limit",
-        TuningChannel.RollRate => "Roll rate",
-        TuningChannel.AoaLimiter => "Max AoA",
-        TuningChannel.SpoolRate => "Spool-up",
-        TuningChannel.GTolerance => "G tolerance",
-        TuningChannel.Rcs => "Radar return",
-        TuningChannel.PowerCap => "Capacitor",
-        _ => "Fuel",
-    };
+    private static string NameOf(TuningChannel channel) => MfdStrings.Hangar.TuningChannelName((int)channel);
 
     private static string SentenceCase(string text) => (text[0] + text.Substring(1).ToLowerInvariant())
         .Replace("g-limiter", "G-limiter").Replace("Anti-g ", "Anti-G ").Replace("Aoa ", "AoA ").Replace("fadec", "FADEC").Replace("Ram ", "RAM ");

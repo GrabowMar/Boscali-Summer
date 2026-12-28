@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The view buttons of the 3D relief map: compass to north, turn, tilt, TOP or 3D, fit, FOLLOW your aircraft and WASD
+/// flight, with a readout of heading, tilt and zoom.
+/// </summary>
 internal static class MfdMapOrbitControls
 {
     private const float Pad = 8f, Icon = 24f, H = 20f, Top = -3f, Gap = 2f, WasdW = 52f;

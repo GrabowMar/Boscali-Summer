@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight.Ground;
 
+/// <summary>
+/// Bridge to the game's airbases: reads runways, taxi roads, hangars and pads into plain samples, books a landing runway or
+/// pad, clears a pad's landing queue entry, measures airframe damage.
+/// </summary>
 internal static class GroundOpsController
 {
     public static AirbaseSample ReadAirbase(Airbase a, Action<string> logWarning = null)

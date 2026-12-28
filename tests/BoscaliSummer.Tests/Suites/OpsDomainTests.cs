@@ -23,6 +23,10 @@ internal static class OpsDomainTests
             TestRunner.Assert(OpsPlanner.EnemyHeld(zones, 1, 5000f, 0f), "enemy ground");
             TestRunner.Assert(!OpsPlanner.EnemyHeld(zones, 1, 0f, 8000f), "neutral ground");
             TestRunner.Assert(!OpsPlanner.EnemyHeld(Array.Empty<WarZoneView>(), 1, 0f, 0f), "no zones");
+
+            TestRunner.AssertNear(5000f, OpsPlanner.FrontDistanceM(zones, 1, 1000f, 0f), 1e-2f, "the front is the nearest zone another side holds");
+            TestRunner.AssertNear(1000f, OpsPlanner.FrontDistanceM(zones, 2, 1000f, 0f), 1e-2f, "for the other side too");
+            TestRunner.Assert(float.IsInfinity(OpsPlanner.FrontDistanceM(new[] { zones[0], zones[2] }, 1, 0f, 0f)), "neutral ground is no front");
         });
 
         TestRunner.Run("OpsDefinitions enables all 13 WarOpsActionId entries across 4 families and 6 site kinds", () =>
@@ -188,13 +192,10 @@ internal static class OpsDomainTests
             for (int step = 0; step < 8; step++)
             {
                 if (step == 6) gt = 120f;
-                var snap = new WarSnapshotView(
-                    step + 1, gt, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                    Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(),
-                    Array.Empty<WarOffensiveView>(), effects);
+                var snap = new WarSnapshotView(step + 1, step + 1, step + 1, gt, zones, null, null, effects: effects);
 
                 bool picked = OpsPlanner.TryPlanForOffensive(
-                    sites, snap, 1, 1, 2, 100f, gt,
+                    sites, snap, 1, 2, 100f, gt,
                     out WarOpsActionId act, out int rz, out _, out _);
                 TestRunner.Assert(picked, $"AI step {step} picks an OPS action");
                 TestRunner.AssertEqual(2, rz, "resolved target zone is 2");
@@ -256,13 +257,12 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
+            var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
 
-            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 12f, 10f, out _, out _, out _, out _, costFactor: 1f);
-            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 12f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
-            TestRunner.Assert(!aiNormal, "AI cannot plan 16+ OP Fires op with 12 OP at 1.0x");
-            TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (11 OP) with 12 OP under Shadow War");
+            bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 14f, 10f, out _, out _, out _, out _, costFactor: 1f);
+            bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 2, 14f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
+            TestRunner.Assert(!aiNormal, "AI cannot plan its 20 OP Barrage with 14 OP at 1.0x");
+            TestRunner.Assert(aiShadow && planned == WarOpsActionId.Barrage, "AI plans Barrage (14 OP) with 14 OP under Shadow War");
         });
 
         TestRunner.Run("OpsOrbit holds stationary station, smoothly interpolates Delta-V burns, and clamps to theater", () =>
@@ -424,13 +424,48 @@ internal static class OpsDomainTests
                 new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
-            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
-                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
-            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
-            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
+            var snap = new WarSnapshotView(1, 1, 1, 10f, zones, null, null);
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
+            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
                 act == WarOpsActionId.AsatLaunch, "their satellite is a target");
             theirs[0].Alive = false;
-            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
+        });
+
+        TestRunner.Run("The AI commander plays by the branch rules: scouts before it shells, saves up, varies its missions, and burns its data center only in the attack", () =>
+        {
+            var zones = new[]
+            {
+                new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
+                new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
+            };
+            WarSnapshotView Snap(WarOffensivePhase phase) => new WarSnapshotView(1, 1, 1, 10f, zones, null, null,
+                new[] { new WarOffensiveView(1, 1, phase, 0f, 0f, false, new[] { 2 }) });
+            WarOpsActionId? Plan(OpsSiteRecord[] sites, WarOffensivePhase phase, bool blind, float op = 100f) => OpsPlanner.TryPlanForOffensive(
+                sites, Snap(phase), 1, 2, op, 10f, out WarOpsActionId act, out _, out _, out _, blind: blind) ? act : (WarOpsActionId?)null;
+
+            var gun = new OpsSiteRecord { Id = 2, Side = 1, Kind = WarOpsSiteKind.Artillery, Family = WarOpsFamily.Fires, Alive = true, Health01 = 1f, Tier = 1 };
+            var uplink = new OpsSiteRecord { Id = 4, Side = 1, Kind = WarOpsSiteKind.LaunchPad, Family = WarOpsFamily.Space, Alive = true, Health01 = 1f, Tier = 1 };
+            var satellite = new OpsSiteRecord { Id = 8, Side = 1, Kind = WarOpsSiteKind.Satellite, Family = WarOpsFamily.Space, Alive = true, Health01 = 1f };
+            var both = new[] { gun, uplink, satellite };
+            TestRunner.AssertEqual(WarOpsActionId.Barrage, Plan(both, WarOffensivePhase.BuildUp, blind: false), "targets found: shell them");
+            TestRunner.AssertEqual(WarOpsActionId.ReconPass, Plan(both, WarOffensivePhase.BuildUp, blind: true), "nothing found: look first");
+            TestRunner.AssertEqual(WarOpsActionId.Barrage, Plan(new[] { gun }, WarOffensivePhase.BuildUp, blind: true), "nothing to look with: shell the area");
+            TestRunner.Assert(Plan(both, WarOffensivePhase.BuildUp, blind: false, op: 16f) == null, "it saves for the shells rather than buy another scan");
+
+            gun.Tier = 3;
+            gun.ActiveAction = WarOpsActionId.Barrage;
+            gun.ActiveFrom = 1f;
+            TestRunner.AssertEqual(WarOpsActionId.PrecisionStrike, Plan(new[] { gun }, WarOffensivePhase.BuildUp, blind: false), "after a barrage the guns do something else");
+            gun.ActiveAction = WarOpsActionId.PrecisionStrike;
+            TestRunner.AssertEqual(WarOpsActionId.Barrage, Plan(new[] { gun }, WarOffensivePhase.BuildUp, blind: false), "and come back to it");
+
+            var center = new OpsSiteRecord { Id = 5, Side = 1, Kind = WarOpsSiteKind.DataCenter, Family = WarOpsFamily.Cyber, Alive = true, Health01 = 1f, TraceAt = 10f, Trace = 60f };
+            var hack = new[] { center };
+            TestRunner.AssertEqual(WarOpsActionId.CommsBlackout, Plan(hack, WarOffensivePhase.BuildUp, blind: false), "it takes the hack that still fits under the trace");
+            center.Trace = 80f;
+            TestRunner.Assert(Plan(hack, WarOffensivePhase.BuildUp, blind: false) == null, "then it lets the line go quiet");
+            TestRunner.Assert(Plan(hack, WarOffensivePhase.Attack, blind: false) != null, "in the attack it takes the risk");
         });
 
         TestRunner.Run("OpsCall offers only missions that can hurt the target, and steps through the ones that can go", () =>
@@ -467,7 +502,67 @@ internal static class OpsDomainTests
             TestRunner.AssertEqual(0, OpsCall.Next(quotes, 0), "and it stays there");
         });
 
+        TestRunner.Run("The trace: hacks raise it, quiet lets it fade, and hacking back to back burns the FOB", () =>
+        {
+            OpsActionDef blackout = Mission(WarOpsActionId.CommsBlackout, 0), relay = Mission(WarOpsActionId.CommsBlackout, 1);
+            OpsActionDef adNet = Mission(WarOpsActionId.AdNetDown, 0), both = Mission(WarOpsActionId.AdNetDown, 1);
+            TestRunner.Assert(OpsTrace.CostOf(blackout) < OpsTrace.CostOf(relay) && OpsTrace.CostOf(adNet) < OpsTrace.CostOf(both), "the wider mode leaves more");
+            foreach (OpsActionDef def in OpsDefinitions.AllActions)
+                TestRunner.Assert(OpsTrace.CostOf(def) > 0f == (def.RequiredSite == WarOpsSiteKind.DataCenter), $"{def.Label}: only the data center can be traced");
+
+            float two = OpsTrace.CostOf(blackout) + OpsTrace.CostOf(adNet);
+            TestRunner.Assert(!OpsTrace.Burns(OpsTrace.CostOf(blackout), adNet), "one of each stays hidden");
+            TestRunner.Assert(OpsTrace.Burns(two, blackout), "a third at once fills it");
+            TestRunner.Assert(!OpsTrace.Burns(OpsTrace.Full, Mission(WarOpsActionId.JamRadar, 0)), "the jammer truck never burns the FOB");
+            TestRunner.AssertNear(two - OpsTrace.FadePerMinute, OpsTrace.At(two, 100f, 160f), 1e-3f, "a quiet minute");
+            TestRunner.AssertNear(two, OpsTrace.At(two, 100f, 90f), 1e-3f, "a clock behind the stamp adds nothing");
+            TestRunner.AssertNear(0f, OpsTrace.At(two, 100f, 1e6f), 1e-3f, "gone in the end, and never below zero");
+
+            foreach (OpsActionDef hack in new[] { blackout, relay, adNet, both })
+            {
+                int hidden = 0;
+                for (float trace = 0f; hidden < 10 && !OpsTrace.Burns(trace, hack); hidden++)
+                    trace = OpsTrace.At(trace + OpsTrace.CostOf(hack), 0f, hack.CooldownS);
+                TestRunner.Assert(hidden is >= 1 and <= 4, $"{hack.Label} as fast as it recharges: {hidden} before the one that burns");
+            }
+        });
+
+        TestRunner.Run("The guns need eyes: what the side has found decides where rounds go, and the pilot hears it", () =>
+        {
+            TestRunner.Assert(OpsGunnery.FoundSpreadM * 2f < OpsGunnery.LostSpreadM, "an old sighting is shelled much wider");
+            TestRunner.AssertEqual("1 target found", OpsGunnery.EyesNote(1, 4), "one in sight");
+            TestRunner.AssertEqual("3 targets found", OpsGunnery.EyesNote(3, 0), "several in sight");
+            TestRunner.AssertEqual("2 last sightings", OpsGunnery.EyesNote(0, 2), "only old sightings");
+            TestRunner.AssertEqual("no eyes on target, area fire", OpsGunnery.EyesNote(0, 0), "nothing found");
+
+            float samHere = OpsGunnery.PrecisionScore(0f, lased: false, radar: true, airDefence: true, opsUnitOrGun: false, site: false);
+            float lasedFar = OpsGunnery.PrecisionScore(5000f, lased: true, radar: false, airDefence: false, opsUnitOrGun: false, site: false);
+            float samFar = OpsGunnery.PrecisionScore(5000f, lased: false, radar: false, airDefence: true, opsUnitOrGun: false, site: false);
+            float truckHere = OpsGunnery.PrecisionScore(0f, lased: false, radar: false, airDefence: false, opsUnitOrGun: false, site: false);
+            TestRunner.Assert(lasedFar > samHere, "a lased target comes first wherever it stands");
+            TestRunner.Assert(samHere > truckHere && truckHere > samFar, "then the better kind, unless it is much farther off");
+        });
+
+        TestRunner.Run("The team stays in: it is still out there when its camp can take the next call", () =>
+        {
+            foreach (OpsActionDef def in OpsDefinitions.AllActions)
+            {
+                if (def.Family != WarOpsFamily.Sof) continue;
+                TestRunner.Assert(def.CooldownS - def.DurationS < OpsOrders.TeamHoldS / 2f, $"{def.Label} leaves time for another");
+                float reach = OpsOrders.TeamReachM(def.RangeM);
+                TestRunner.Assert(reach >= OpsOrders.MinRadiusM && reach < def.RangeM / 2f, $"{def.Label}: on foot it covers its own area, far less than the helicopter");
+            }
+            for (byte mode = 0; mode < 2; mode++)
+                TestRunner.Assert(OpsOrders.ChargeFuseS < Mission(WarOpsActionId.Sabotage, mode).DurationS, "the charge blows within the mission");
+        });
+
         TestRunner.EndSuite();
+    }
+
+    private static OpsActionDef Mission(WarOpsActionId id, byte mode)
+    {
+        TestRunner.Assert(OpsDefinitions.TryGetAction(id, out OpsActionDef stock), $"{id} is defined");
+        return OpsOrders.Configure(stock, mode);
     }
 
     private static bool Select(List<OpsSiteRecord> sites, WarOpsActionId id, out OpsSiteRecord site, out string why)

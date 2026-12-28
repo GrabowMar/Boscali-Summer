@@ -8,6 +8,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Thickens and greys the haze and dims sun and ambient light in rain, snow, overcast and dark nights, and gives the game's
+/// own values back afterwards.
+/// </summary>
 internal sealed class RainAtmosphere : IClientEffect
 {
     private struct Slot
@@ -50,6 +54,8 @@ internal sealed class RainAtmosphere : IClientEffect
     internal float LastFogMultiplier { get; private set; } = 1f;
     internal float LastNightLight { get; private set; } = 1f;
     internal static float CurrentSunScale { get; private set; } = 1f;
+    // What rain and overcast leave of the sky's light: in the colours once, in their intensity once more.
+    internal static float CurrentSkyScale { get; private set; } = 1f;
 
     internal void Apply(float rain, bool underwater, float shade = 0f, Light sun = null, float moon = 0f, bool darkNight = false, float height = 0f, float visibility = 1f, float atmosphericHaze = 0f, float snow = 0f)
     {
@@ -133,6 +139,7 @@ internal sealed class RainAtmosphere : IClientEffect
                 skyMaterial.SetFloat(SkyAmbientId, skyAmbient.Written);
             }
         }
+        CurrentSkyScale = dim;
         CurrentSunScale = OvercastLook.SunScale(shade);
         if (sunOwner != null) { sunSlot.Written = sunSlot.Base * CurrentSunScale; sunOwner.intensity = sunSlot.Written; }
         applied = true;
@@ -144,7 +151,7 @@ internal sealed class RainAtmosphere : IClientEffect
         applied = false;
         LastFogMultiplier = 1f;
         LastNightLight = 1f;
-        CurrentSunScale = 1f;
+        CurrentSunScale = CurrentSkyScale = 1f;
         if (sunOwner != null && RainSkyMath.IsOwnWrite(sunSlot.Written, sunOwner.intensity)) sunOwner.intensity = sunSlot.Base;
         sunOwner = null;
         if (RainSkyMath.IsOwnWrite(fog.Written, RenderSettings.fogDensity)) RenderSettings.fogDensity = fog.Base;
@@ -206,6 +213,10 @@ internal sealed class RainAtmosphere : IClientEffect
         RainSkyMath.IsOwnWrite(a.b, b.b) && RainSkyMath.IsOwnWrite(a.a, b.a);
 }
 
+/// <summary>
+/// Draws falling rain streaks or snowflakes around the camera, slanted by wind and the aircraft's speed, and faint mist
+/// streaks inside cloud.
+/// </summary>
 internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 {
     private const float RainTerminalVelocity = 9.0f;
@@ -238,6 +249,8 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
     internal bool Playing => ps != null && ps.isPlaying;
     internal float ApparentSpeedNow { get; private set; }
+    // How the drops move as seen from the camera, metres a second.
+    internal Vector3 Apparent { get; private set; }
 
     public void Initialize(Camera cam)
     {
@@ -305,7 +318,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
     public void UpdateRain(
         Vector3 aircraftVelocity, Vector3 worldWind, float rainIntensity, Camera currentCam,
-        float density = 1f, float gust = 1f, float lightLevel = 1f, float cloudMist = 0f, float snow = 0f)
+        float density = 1f, float gust = 1f, float lightLevel = 1f, float cloudMist = 0f, float snow = 0f, bool veiled = false)
     {
         snow = Mathf.Clamp01(snow);
 
@@ -333,6 +346,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         Vector3 apparentVelocity = rainWorldVelocity - aircraftVelocity;
         float apparentSpeed = apparentVelocity.magnitude;
         ApparentSpeedNow = apparentSpeed;
+        Apparent = apparentVelocity;
         var velocity = ps.velocityOverLifetime;
         velocity.x = apparentVelocity.x;
         velocity.y = apparentVelocity.y;
@@ -364,8 +378,8 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         RainVisualMath.ViewCoverage(targetCamera.fieldOfView, targetCamera.aspect, out float width, out float height);
         var shape = ps.shape;
         shape.scale = new Vector3(width, height, 0.2f);
-        psRenderer.velocityScale = Mathf.Min(1f / 120f, 0.85f / Mathf.Max(1f, apparentSpeed + 1.2f)) * Mathf.Lerp(1f, SnowLength, snow);
-        psRenderer.lengthScale = Mathf.Lerp(2f, 1f, snow);
+        psRenderer.velocityScale = RainVisualMath.StreakLength(apparentSpeed) / Mathf.Max(1f, apparentSpeed + 1.2f) * Mathf.Lerp(1f, SnowLength, snow);
+        psRenderer.lengthScale = 1f;
 
         var main = ps.main;
         main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 1.2f);
@@ -386,7 +400,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         var emission = ps.emission;
         float rate = RainVisualMath.EmissionRate(apparentSpeed, rainIntensity, density * Mathf.Lerp(1f, SnowDensity, snow), gust);
         int budget = Mathf.Max(64, Mathf.RoundToInt(
-            RainVisualMath.MaxParticles * FxBus.Scales.Particles));
+            RainVisualMath.MaxParticles * FxBus.Scales.Particles * (veiled && !flakes ? RainVisualMath.VeiledShare : 1f)));
         emission.rateOverTime = RainVisualMath.ClampRateToBudget(rate, lifetime, budget);
     }
 
@@ -422,6 +436,10 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
     }
 }
 
+/// <summary>
+/// Paints the raindrop streak and snowflake textures in code and builds the see-through particle material for falling rain,
+/// snow, fallback canopy drops, sea spray and wake foam.
+/// </summary>
 internal static class RainStreakMaterial
 {
 
@@ -514,6 +532,10 @@ internal static class RainStreakMaterial
     }
 }
 
+/// <summary>
+/// Makes the game's engine heat shimmer draw before the mod's clouds by lowering the render queue of its materials, and
+/// restores the old order afterwards.
+/// </summary>
 internal sealed class HeatDistortionSorting
 {
     private const string MaterialName = "HeatDistortion";

@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
+/// <summary>
+/// Adds the Spooktober tab with the skull icon to the MISC screen, where the host summons the kaiju, Fallen Ace, Hell's
+/// Army, Gigafly or Santa; the page itself is built elsewhere.
+/// </summary>
 internal sealed class SpookMiscTab : IMiscTab
 {
     private readonly Func<bool> kaijuAvailable, gigaflyAvailable;
@@ -19,7 +23,7 @@ internal sealed class SpookMiscTab : IMiscTab
     public AvIcon Icon(int tab) => AvIcon.Skull;
     public string Label(int tab) => "Spooktober";
     public string Title(int tab) => MfdStrings.Extras.Title;
-    public string Help(int tab) => "Five seasonal encounters. Kaiju defeats count for every pilot. Other encounters are solo only.";
+    public string Help(int tab) => "Four seasonal encounters. Kaiju defeats count for every pilot. Other encounters are solo only.";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console) =>
         SpookMenuPage.Build(page, flow, console, new SpookConsole(console, page), kaijuAvailable, gigaflyAvailable);

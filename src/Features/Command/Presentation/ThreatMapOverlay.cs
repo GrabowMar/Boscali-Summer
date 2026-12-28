@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws range rings on the 3D relief map for exclusion zones and the hovered or selected unit's sensors and weapons, never
+/// for missiles or enemy aircraft; hides the stock zone circles.
+/// </summary>
 internal sealed class ThreatMapOverlay : ILateTickRunner, ISceneService
 {
     private static ThreatMapOverlay active;

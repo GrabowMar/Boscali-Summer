@@ -24,6 +24,10 @@ public readonly struct MetricLine
     public bool UnitShown => UnitOnTop || UnitByValue;
 }
 
+/// <summary>
+/// Pure arithmetic of a page column: hands out slots from top to bottom with padding and gaps, splits a line into columns,
+/// and decides where the unit of a metric tile goes.
+/// </summary>
 public sealed class AvFlowMath
 {
     private readonly float pad, gap;
@@ -109,5 +113,22 @@ public static class AvGridMath
         float x = CellX(totalWidth, columns, colIndex, gap);
         float w = CellWidth(totalWidth, columns, gap, span);
         return new AvSlot(x, y, w, rowHeight);
+    }
+
+    /// <summary>
+    /// The height (y up) where a label covers none of the ones placed before it: under the one it would hit, and so on
+    /// down. Each is passed at most once.
+    /// </summary>
+    public static float FreeRow<T>(T[] placed, int count, Func<T, (float X, float Y, float Width)> where, float x, float y, float width, float row)
+    {
+        for (int i = 0, moves = 0; i < count && moves < count; i++)
+        {
+            (float ox, float oy, float ow) = where(placed[i]);
+            if (System.Math.Abs(oy - y) >= row * .95f || x >= ox + ow || ox >= x + width) continue;
+            y = oy - row;
+            moves++;
+            i = -1; // it may now cover another
+        }
+        return y;
     }
 }

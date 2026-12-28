@@ -827,6 +827,10 @@ public static class TerrainQuadtree
     }
 }
 
+/// <summary>
+/// Works out the most tree clumps that can be within view range at once, so a map's forest buffers are sized for that and
+/// not for every tree on the map.
+/// </summary>
 internal static class ForestVisibilityBudget
 {
     private const int Cell = 2048;

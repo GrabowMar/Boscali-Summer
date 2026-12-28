@@ -58,6 +58,10 @@ internal sealed class Kr37ArmamentState : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Flies the first seconds of a KRD-9 Kanyuk after its dorsal launch: unfolds the pivoting wing and holds the motor off
+/// until the drone is well clear of the KR-37.
+/// </summary>
 internal sealed class Kr37KanyukFlight : MonoBehaviour
 {
     [SerializeField] private Transform wingTransform;
@@ -73,7 +77,6 @@ internal sealed class Kr37KanyukFlight : MonoBehaviour
     public bool MotorLit => motorLit;
     public bool WingUnfolded => wingUnfolded;
     public float WingUnfoldAngleDeg => wingAngleDeg;
-    public float ElapsedSinceLaunch => elapsedSinceLaunch;
 
     internal void BindVisuals(Transform wing)
     {
@@ -164,6 +167,10 @@ internal sealed class Kr37KanyukFlight : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Builds and registers the KR-37's own stores from game donors: the KRD-9 Kanyuk loitering missile, its dorsal bay mount
+/// and the 30 mm keel cannon mount.
+/// </summary>
 internal static class Kr37Krd9Store
 {
     internal const int Krd9PrefabHash = 0x42534B39;
@@ -466,6 +473,10 @@ internal static class Kr37Krd9Store
 
 }
 
+/// <summary>
+/// Lays out the KR-37's hardpoints: keel gun, dorsal KRD-9 bay and wing, nacelle and keel stations, with the stores each
+/// may carry and the preset loadouts such as MOLOT and GRAD.
+/// </summary>
 internal static class Kr37Weapons
 {
     private static readonly string[] StationNames =

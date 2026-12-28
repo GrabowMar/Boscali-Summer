@@ -21,8 +21,20 @@ namespace BoscaliSummer.Features.Command.Presentation;
 // Without the seat the doctrine is one line of text and the dispatch card is gone.
 internal sealed partial class StrMfdPanel
 {
-    private static readonly string[] AirPriorityChoices = { "BALANCED", "CAP", "CAS", "SEAD", "HELO" };
-    private static readonly string[] AirSizeChoices = { "2x PAIR", "4x FLIGHT", "6x WING" };
+    private static readonly string[] AirPriorityChoices =
+    {
+        MfdStrings.StrPanel.AirPriorityBalanced,
+        MfdStrings.StrPanel.AirPriorityCap,
+        MfdStrings.StrPanel.AirPriorityCas,
+        MfdStrings.StrPanel.AirPrioritySead,
+        MfdStrings.StrPanel.AirPriorityHelo,
+    };
+    private static readonly string[] AirSizeChoices =
+    {
+        MfdStrings.StrPanel.AirSizePair,
+        MfdStrings.StrPanel.AirSizeFlight,
+        MfdStrings.StrPanel.AirSizeWing,
+    };
     private static readonly WarFormationSize[] AirSizeOrder =
     {
         WarFormationSize.Pair2,
@@ -32,12 +44,12 @@ internal sealed partial class StrMfdPanel
 
     private static readonly (WarAirPackageKind Kind, AvIcon Icon, string Title)[] AirDispatchSpecs =
     {
-        (WarAirPackageKind.CapSweep, AvIcon.Plane, "CAP SWEEP"),
-        (WarAirPackageKind.CasStrike, AvIcon.Target, "CAS STRIKE"),
-        (WarAirPackageKind.Sead, AvIcon.Radar2, "SEAD FLIGHT"),
-        (WarAirPackageKind.HeloAttack, AvIcon.Helicopter, "HELO ATTACK"),
-        (WarAirPackageKind.HeloAirAssault, AvIcon.Formation, "AIR ASSAULT"),
-        (WarAirPackageKind.EscortedStrike, AvIcon.Swords, "ESCORTED STRIKE"),
+        (WarAirPackageKind.CapSweep, AvIcon.Plane, MfdStrings.StrPanel.DispatchCapSweep),
+        (WarAirPackageKind.CasStrike, AvIcon.Target, MfdStrings.StrPanel.DispatchCasStrike),
+        (WarAirPackageKind.Sead, AvIcon.Radar2, MfdStrings.StrPanel.DispatchSead),
+        (WarAirPackageKind.HeloAttack, AvIcon.Helicopter, MfdStrings.StrPanel.DispatchHeloAttack),
+        (WarAirPackageKind.HeloAirAssault, AvIcon.Formation, MfdStrings.StrPanel.DispatchAirAssault),
+        (WarAirPackageKind.EscortedStrike, AvIcon.Swords, MfdStrings.StrPanel.DispatchEscortedStrike),
     };
 
     private AvCard airDoctrineCard;
@@ -58,7 +70,7 @@ internal sealed partial class StrMfdPanel
 
     // What the texts were last built from; the leading true tells them from "never built".
     private (bool Set, int Flying, int Max, int Packages, int Fixed, int Rotary, WarAirPriority Priority, WarFormationSize Size, bool Seated) airLineShown;
-    private (bool Set, int Topology, int FrontId, bool Armed, WarAirPackageKind Kind) airTargetShown;
+    private (bool Set, int Topology, int ZoneId, bool Armed, WarAirPackageKind Kind) airTargetShown;
     private (bool Set, bool Known, int Balance, int Cap, int RateTenths) opsShown;
     private int airHiddenShown;
 
@@ -67,35 +79,35 @@ internal sealed partial class StrMfdPanel
         AvFlow page = console.Page(TabAirOps);
 
         // 1. Standing Air Doctrine card.
-        airDoctrineCard = Live(TabAirOps, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "STANDING AIR DOCTRINE", brackets: false)));
+        airDoctrineCard = Live(TabAirOps, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.StandingAirDoctrine, brackets: false)));
         AvFlow df = airDoctrineCard.Flow;
 
         airReadinessNote = df.Add(new AvNote(df.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true });
 
         airPriorityStrip = df.Add(new AvSegmented(
             df.Content,
-            "PRIORITY",
+            MfdStrings.StrPanel.AirPriority,
             AirPriorityChoices,
             GetAirPriorityIndex,
             OnAirPriorityChanged));
-        AvTip.Set(airPriorityStrip.Options[0].Rect, "Balanced mix of CAP, CAS, and helicopter support.");
-        AvTip.Set(airPriorityStrip.Options[1].Rect, "Prioritize fighter sweeps to contest airspace.");
-        AvTip.Set(airPriorityStrip.Options[2].Rect, "Prioritize close air support against ground columns.");
-        AvTip.Set(airPriorityStrip.Options[3].Rect, "Prioritize enemy radar and SAM suppression.");
-        AvTip.Set(airPriorityStrip.Options[4].Rect, "Prioritize helicopter gunships and rotary air assaults.");
+        AvTip.Set(airPriorityStrip.Options[0].Rect, MfdStrings.StrPanel.AirPriorityBalancedTip);
+        AvTip.Set(airPriorityStrip.Options[1].Rect, MfdStrings.StrPanel.AirPriorityCapTip);
+        AvTip.Set(airPriorityStrip.Options[2].Rect, MfdStrings.StrPanel.AirPriorityCasTip);
+        AvTip.Set(airPriorityStrip.Options[3].Rect, MfdStrings.StrPanel.AirPrioritySeadTip);
+        AvTip.Set(airPriorityStrip.Options[4].Rect, MfdStrings.StrPanel.AirPriorityHeloTip);
 
         airSizeStrip = df.Add(new AvSegmented(
             df.Content,
-            "FLIGHT SIZE",
+            MfdStrings.StrPanel.FlightSize,
             AirSizeChoices,
             GetAirSizeIndex,
             OnAirSizeChanged));
-        AvTip.Set(airSizeStrip.Options[0].Rect, "2-ship pairs: fast turnaround, broad coverage.");
-        AvTip.Set(airSizeStrip.Options[1].Rect, "4-ship flights: standard tactical combat package.");
-        AvTip.Set(airSizeStrip.Options[2].Rect, "6-ship strike wings: heavy escorted mass.");
+        AvTip.Set(airSizeStrip.Options[0].Rect, MfdStrings.StrPanel.AirSizePairTip);
+        AvTip.Set(airSizeStrip.Options[1].Rect, MfdStrings.StrPanel.AirSizeFlightTip);
+        AvTip.Set(airSizeStrip.Options[2].Rect, MfdStrings.StrPanel.AirSizeWingTip);
 
         // 2. Streamlined 1-Click Formation Dispatch card (Target Header + 6 single LAUNCH buttons).
-        airDispatchCard = Live(TabAirOps, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "FORMATION DISPATCH", brackets: false)));
+        airDispatchCard = Live(TabAirOps, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.FormationDispatch, brackets: false)));
         AvFlow sf = airDispatchCard.Flow;
         airTargetBar = sf.Add(new StrAirTargetBar(sf.Content, OnToggleAirMapPick));
         airDispatchDeck = sf.Add(new StrAirDispatchDeck(
@@ -104,7 +116,7 @@ internal sealed partial class StrMfdPanel
             OnArmAirPackageMapTool));
 
         // 3. Live Air Packages card.
-        airLiveCard = Live(TabAirOps, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "LIVE AIR PACKAGES", brackets: false)));
+        airLiveCard = Live(TabAirOps, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.LiveAirPackages, brackets: false)));
         AvFlow lf = airLiveCard.Flow;
         airLiveDeck = lf.Add(new StrLiveAirDeck(lf.Content, OnSelectAirPackageRow));
         airLiveOverflowNote = lf.Add(new AvNote(lf.Content, AvTextRole.Micro) { CollapseEmpty = true });
@@ -143,11 +155,13 @@ internal sealed partial class StrMfdPanel
         {
             airLineShown = line;
             airReadinessNote.Set(
-                airLineShown.Flying.ToString(CultureInfo.InvariantCulture) + " OF " + airLineShown.Max.ToString(CultureInfo.InvariantCulture) +
-                " AIRBORNE · " + airLineShown.Packages.ToString(CultureInfo.InvariantCulture) + (airLineShown.Packages == 1 ? " PACKAGE" : " PACKAGES") +
-                "\nREADY: " + airLineShown.Fixed.ToString(CultureInfo.InvariantCulture) + " PLANES · " +
-                airLineShown.Rotary.ToString(CultureInfo.InvariantCulture) + " HELICOPTERS" +
-                (canCommand ? string.Empty : "\nPRIORITY " + AirPriorityChoices[GetAirPriorityIndex()] + " · " + AirSizeChoices[GetAirSizeIndex()]),
+                MfdStrings.StrPanel.AirReadiness(
+                    airLineShown.Flying.ToString(CultureInfo.InvariantCulture),
+                    airLineShown.Max.ToString(CultureInfo.InvariantCulture),
+                    airLineShown.Packages,
+                    airLineShown.Fixed.ToString(CultureInfo.InvariantCulture),
+                    airLineShown.Rotary.ToString(CultureInfo.InvariantCulture),
+                    canCommand ? string.Empty : MfdStrings.StrPanel.AirDoctrineReadOnlyLine(AirPriorityChoices[GetAirPriorityIndex()], AirSizeChoices[GetAirSizeIndex()])),
                 air.ActiveAircraft > 0 ? AvState.Ready : AvState.Info);
         }
 
@@ -162,20 +176,19 @@ internal sealed partial class StrMfdPanel
 
             // Dispatch target header + 6 single LAUNCH buttons.
             WarAirPackageKind pendingKind = CommandOverlayState.PendingAirPackageKind;
-            WarFrontView selFront = FindFront(selectedFrontId);
-            bool hasFront = selFront.Id != 0;
-            var target = (true, WarState.TopologyRevision, selFront.Id, airToolArmed, pendingKind);
+            bool hasTown = selectedZoneId != 0;
+            var target = (true, WarState.TopologyRevision, selectedZoneId, airToolArmed, pendingKind);
             if (airTargetShown != target)
             {
                 airTargetShown = target;
                 airTargetBar.Bind(
                     airToolArmed
-                        ? "MAP PICK: CLICK FRONT/ZONE FOR " + StrGeneralSeatModel.AirPackageKindShort(pendingKind)
-                        : hasFront
-                            ? "TARGET: " + StrGeneralSeatModel.FrontLabel(in snap, selFront)
-                            : "NO TARGET",
+                        ? MfdStrings.StrPanel.AirMapPickPrompt(StrGeneralSeatModel.AirPackageKindShort(pendingKind))
+                        : hasTown
+                            ? MfdStrings.StrPanel.AirTargetLabel(StrGeneralSeatModel.ZoneName(in snap, selectedZoneId).ToUpperInvariant())
+                            : MfdStrings.StrPanel.NoTarget,
                     airToolArmed);
-                airDispatchDeck.Bind(hasFront, airToolArmed, pendingKind);
+                airDispatchDeck.Bind(hasTown, airToolArmed, pendingKind);
             }
         }
 
@@ -186,7 +199,7 @@ internal sealed partial class StrMfdPanel
         {
             airHiddenShown = hiddenAir;
             airLiveOverflowNote.Set(
-                hiddenAir > 0 ? "+" + hiddenAir.ToString(CultureInfo.InvariantCulture) + " more airborne packages on map" : string.Empty,
+                hiddenAir > 0 ? MfdStrings.StrPanel.MoreAirPackages(hiddenAir) : string.Empty,
                 AvState.Inert);
         }
 
@@ -194,9 +207,9 @@ internal sealed partial class StrMfdPanel
         BindOpsStrip(side);
 
         string footer = !canCommand
-            ? ReadOnlyFooter(seat, "Read only until you take command.")
+            ? ReadOnlyFooter(seat, MfdStrings.StrPanel.ReadOnlyUntilCommand)
             : airToolArmed
-                ? "Click any front or zone on the map to launch · Right-click or Esc cancels."
+                ? MfdStrings.StrPanel.AirToolFooter
                 : "";
         SetFooterWithFeedback(footer, airToolArmed ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
     }
@@ -210,8 +223,10 @@ internal sealed partial class StrMfdPanel
         opsShown = next;
         airOpsStrip.Bind(
             known
-                ? "OPS POINTS " + opsShown.Balance.ToString(CultureInfo.InvariantCulture) + " / " + opsShown.Cap.ToString(CultureInfo.InvariantCulture) +
-                  "  (+" + AvNum.Fixed(op.TotalPerMin, 1) + " per min)"
+                ? MfdStrings.StrPanel.OpsPointsSummary(
+                    opsShown.Balance.ToString(CultureInfo.InvariantCulture),
+                    opsShown.Cap.ToString(CultureInfo.InvariantCulture),
+                    AvNum.Fixed(op.TotalPerMin, 1))
                 : "",
             known);
     }
@@ -252,13 +267,12 @@ internal sealed partial class StrMfdPanel
     private void OnLaunchAirPackageNow(WarAirPackageKind kind)
     {
         CommandOverlayState.SetPendingAirPackageKind(kind);
-        WarFrontView f = FindFront(selectedFrontId);
-        if (f.Id == 0)
+        if (selectedZoneId == 0)
         {
             OnArmAirPackageMapTool(kind);
             return;
         }
-        WarOrderResult res = WarState.LaunchAirPackage(kind, f.Id, 0);
+        WarOrderResult res = WarState.LaunchAirPackage(kind, selectedZoneId);
         Feedback(res, AvUiCue.Engage);
         Refresh();
     }
@@ -281,7 +295,7 @@ internal sealed partial class StrMfdPanel
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
         if (!CanCommandNow(seat, seated))
         {
-            Feedback(new WarOrderResult(false, "Take command to launch air packages."), AvUiCue.Caution);
+            Feedback(new WarOrderResult(false, MfdStrings.StrPanel.TakeCommandAirPackages), AvUiCue.Caution);
             Refresh();
             return;
         }
@@ -344,10 +358,10 @@ internal sealed partial class StrMfdPanel
             AvText.Fit(label, false);
             label.overflowMode = TextOverflowModes.Ellipsis;
 
-            pickBtn = AvControl.Make(Rect, new AvControl.Spec("MAP PICK", onMapPick, AvButtonStyle.Toggle, AvIcon.Crosshair));
+            pickBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.StrPanel.MapPick, onMapPick, AvButtonStyle.Toggle, AvIcon.Crosshair));
             pickBtn.SingleLine();
             pickBtn.SetLabelRole(AvTextRole.Micro);
-            AvTip.Set(pickBtn.Rect, "Click any front or zone on the map to launch the selected air package.");
+            AvTip.Set(pickBtn.Rect, MfdStrings.StrPanel.MapPickTip);
             Restyle();
         }
 
@@ -364,7 +378,7 @@ internal sealed partial class StrMfdPanel
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float btnW = 86f;
+            float btnW = Mathf.Clamp(pickBtn.PreferredWidth + 10f, 86f, 118f);
             AvLay.Place(label.rectTransform, 6f, 0f, Mathf.Max(40f, s.W - btnW - 14f), BarH);
             AvLay.Place(pickBtn.Rect, s.W - btnW - 4f, (BarH - 22f) * 0.5f, btnW, 22f);
         }
@@ -425,10 +439,10 @@ internal sealed partial class StrMfdPanel
                 title.overflowMode = TextOverflowModes.Ellipsis;
 
                 WarAirPackageKind kind = spec.Kind;
-                AvControl launchBtn = AvControl.Make(rt, new AvControl.Spec("LAUNCH", () => onLaunch?.Invoke(kind), AvButtonStyle.Primary));
+                AvControl launchBtn = AvControl.Make(rt, new AvControl.Spec(MfdStrings.StrPanel.Launch, () => onLaunch?.Invoke(kind), AvButtonStyle.Primary));
                 launchBtn.SingleLine();
                 launchBtn.SetLabelRole(AvTextRole.Micro);
-                AvTip.Set(frame.rectTransform, "Click row to pick a target on the map for " + spec.Title + ".");
+                AvTip.Set(frame.rectTransform, MfdStrings.StrPanel.DispatchPickTip(spec.Title));
 
                 var row = new Row
                 {
@@ -452,14 +466,14 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(bool hasFront, bool airToolArmed, WarAirPackageKind pendingKind)
+        public void Bind(bool hasTown, bool airToolArmed, WarAirPackageKind pendingKind)
         {
             for (int i = 0; i < rows.Length; i++)
             {
                 Row r = rows[i];
                 r.SelectedKind = r.Kind == pendingKind;
                 r.Armed = airToolArmed && r.SelectedKind;
-                AvBind.Active(r.LaunchBtn, hasFront);
+                AvBind.Active(r.LaunchBtn, hasTown);
                 PaintRow(r);
             }
         }
@@ -470,7 +484,7 @@ internal sealed partial class StrMfdPanel
         {
             base.Place(s);
             float y = 0f;
-            float launchW = 72f;
+            float launchW = rows.Length > 0 ? Mathf.Clamp(rows[0].LaunchBtn.PreferredWidth + 10f, 72f, 102f) : 72f;
             for (int i = 0; i < rows.Length; i++)
             {
                 Row r = rows[i];
@@ -530,7 +544,7 @@ internal sealed partial class StrMfdPanel
         public StrLiveAirDeck(RectTransform parent, Action<int> onSelect)
         {
             Rect = AvLay.Child(parent, "LiveAirDeck");
-            emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "No active air formations airborne.", TextAlignmentOptions.MidlineLeft);
+            emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, MfdStrings.StrPanel.NoActiveAirFormations, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(emptyText, false);
 
             for (int i = 0; i < MaxRows; i++)
@@ -541,7 +555,7 @@ internal sealed partial class StrMfdPanel
                 frame.Stroke = 1f;
                 frame.Bracket = 0f;
                 AvLay.Fill(frame.rectTransform);
-                AvTip.Set(frame.rectTransform, "Click to focus on map.");
+                AvTip.Set(frame.rectTransform, MfdStrings.StrPanel.ClickToFocusMap);
 
                 TMP_Text icon = AvIcons.Make(rt, AvIcon.Plane, 14f, AvInk.Friendly);
                 TMP_Text title = AvText.Make(rt, "Title", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineLeft);
@@ -594,9 +608,8 @@ internal sealed partial class StrMfdPanel
 
                 AvIcons.Set(r.Icon, p.IsRotary ? AvIcon.Helicopter : AvIcon.Plane, 14f);
                 string tgt = p.TargetZoneId > 0
-                    ? " → " + StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId)
-                    : p.TargetFrontId > 0 ? " → F#" + p.TargetFrontId.ToString(CultureInfo.InvariantCulture) : string.Empty;
-                string cs = string.IsNullOrEmpty(p.Callsign) ? "PKG #" + p.Id.ToString(CultureInfo.InvariantCulture) : p.Callsign.ToUpperInvariant();
+                    ? " → " + StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId) : string.Empty;
+                string cs = string.IsNullOrEmpty(p.Callsign) ? MfdStrings.StrPanel.PackageCallsign(p.Id) : p.Callsign.ToUpperInvariant();
                 AvText.Set(r.Title,
                     cs + " · " + p.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" +
                     Math.Max(p.AliveCount, p.PlannedCount).ToString(CultureInfo.InvariantCulture) + " " +
@@ -611,7 +624,7 @@ internal sealed partial class StrMfdPanel
 
         private static bool SameRow(in WarAirPackageView a, in WarAirPackageView b) =>
             a.Id == b.Id && a.Phase == b.Phase && a.AliveCount == b.AliveCount && a.PlannedCount == b.PlannedCount && a.Kind == b.Kind &&
-            a.IsRotary == b.IsRotary && a.TargetZoneId == b.TargetZoneId && a.TargetFrontId == b.TargetFrontId && a.Callsign == b.Callsign;
+            a.IsRotary == b.IsRotary && a.TargetZoneId == b.TargetZoneId && a.Callsign == b.Callsign;
 
         public override float Measure(float width)
         {
@@ -680,12 +693,12 @@ internal sealed partial class StrMfdPanel
             AvLay.Fill(frame.rectTransform);
 
             icon = AvIcons.Make(Rect, AvIcon.Bolt, 16f, AvInk.Select);
-            title = AvText.Make(Rect, "Title", AvTextRole.Head, "SPECIAL OPERATIONS (OPS)", TextAlignmentOptions.MidlineLeft);
+            title = AvText.Make(Rect, "Title", AvTextRole.Head, MfdStrings.StrPanel.SpecialOperationsOps, TextAlignmentOptions.MidlineLeft);
             summary = AvText.Make(Rect, "Summary", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(title, false);
             AvText.Fit(summary, false);
 
-            openBtn = AvControl.Make(Rect, new AvControl.Spec("OPEN OPS", onOpenOps, AvButtonStyle.Primary, AvIcon.ArrowUpRight));
+            openBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.StrPanel.OpenOps, onOpenOps, AvButtonStyle.Primary, AvIcon.ArrowUpRight));
             openBtn.SingleLine();
             openBtn.SetLabelRole(AvTextRole.Micro);
             Restyle();
@@ -703,7 +716,7 @@ internal sealed partial class StrMfdPanel
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float btnW = 96f;
+            float btnW = Mathf.Clamp(openBtn.PreferredWidth + 10f, 96f, 128f);
             AvLay.Place(icon.rectTransform, Pad, (BarH - 16f) * 0.5f, 16f, 16f);
             float tx = Pad + 22f;
             float tw = Mathf.Max(40f, s.W - tx - btnW - Pad - 8f);

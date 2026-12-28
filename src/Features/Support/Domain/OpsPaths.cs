@@ -15,6 +15,10 @@ internal enum OpsPath : byte { Command = 0, Ops = 1, Skill = 2 }
 /// </summary>
 internal enum OpsSubpath : byte { Strategic, Artillery, SpecOps, Space, EwCyber, Pilot, Wing, Fortification, Security }
 
+/// <summary>
+/// Sorts FOB modules into three upgrade paths (COMMAND, OPS, SKILL) and their lines, with names and level counts; pure
+/// rules without game types.
+/// </summary>
 internal static class OpsPaths
 {
     public const int Count = 3;

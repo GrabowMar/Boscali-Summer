@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
+/// <summary>
+/// Writes and queues the headlines of the THEATER WIRE above the map: turns kill feed lines, base captures and theatre
+/// status into news, with filler bulletins in between; draws nothing.
+/// </summary>
 internal sealed class MfdNewsFeed
 {
     internal enum Priority
@@ -33,7 +37,7 @@ internal sealed class MfdNewsFeed
         {
             Tag = tag ?? "WIRE";
             ColorHex = colorHex ?? "#00FFA3";
-            Text = text ?? "";
+            Text = MfdStrings.Show(text ?? "");
             Priority = priority;
             IsLarp = isLarp;
         }

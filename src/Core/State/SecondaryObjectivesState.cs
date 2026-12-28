@@ -102,6 +102,7 @@ internal sealed class ObjectiveTasking
     }
 }
 
+/// <summary>One side task as map and HUD show it: title, target, progress, time left, money and XP reward, marker and who accepted it.</summary>
 internal sealed class SecondaryObjectiveView
 {
     public int Id { get; }
@@ -170,6 +171,7 @@ internal sealed class SecondaryObjectiveView
     }
 }
 
+/// <summary>Gives map and HUD the list of side tasks and passes on accept, cancel and show-on-HUD requests; the Theater war contracts provide it.</summary>
 internal static class SecondaryObjectivesState
 {
     internal interface IView
@@ -213,16 +215,4 @@ internal static class SecondaryObjectivesState
     }
 
     public static void ClearBindings() => Unbind();
-}
-
-internal readonly struct FrontlineTracePoint
-{
-    public readonly float X, Z;
-    public FrontlineTracePoint(float x, float z) { X = x; Z = z; }
-}
-
-internal static class FrontlineTraceLimits
-{
-    public const int MaximumTraces = 64;
-    public const int MaximumPoints = 4096 + MaximumTraces;
 }

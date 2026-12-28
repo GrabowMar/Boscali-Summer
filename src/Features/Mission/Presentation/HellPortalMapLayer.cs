@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
+/// <summary>
+/// Draws the Hell's Army event on the tactical map: the HELLGATE sign, bases being corrupted or held by Hell, and the
+/// caldera with its rift anchors.
+/// </summary>
 internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
 {
     private const int MaxSigns = 4;
@@ -97,8 +101,8 @@ internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
                 if (showLabel)
                 {
                     string text = zone.Controlled
-                        ? "HELL · " + zone.Label
-                        : "CORRUPTING · " + Mathf.RoundToInt(zone.Progress * 100f) + "%";
+                        ? MfdStrings.Ares.HellZoneLabel(zone.Label)
+                        : MfdStrings.Ares.CorruptingPct(Mathf.RoundToInt(zone.Progress * 100f));
                     AvBind.Text(label, text);
                     label.rectTransform.anchoredPosition = new Vector2(cx, cy - 18f * inverseScalePx);
                     label.rectTransform.localScale = Vector3.one * inverseScalePx;
@@ -128,7 +132,7 @@ internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
         {
             TMP_Text portal = CreateMapLabel("Hellgate " + i, 13f, 140f, 20f, HellArmy.MapInkSelected);
             portal.characterSpacing = 6f;
-            AvBind.Text(portal, "HELLGATE");
+            AvBind.Text(portal, MfdStrings.Ares.Hellgate);
             portalLabels.Add(portal);
         }
     }
@@ -169,7 +173,7 @@ internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
         AvBind.Active(calderaLabel, showCaldera);
         if (showCaldera)
         {
-            AvBind.Text(calderaLabel, "HELL");
+            AvBind.Text(calderaLabel, MfdStrings.Ares.Hell);
             float padX = 50f * labelScale;
             float clampedX = mapRect.width > padX * 2f ? Mathf.Clamp(calX, mapRect.xMin + padX, mapRect.xMax - padX) : calX;
             float aboveY = calY + circleRadiusY + 20f * labelScale;
@@ -205,7 +209,7 @@ internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
                 {
                     TMP_Text label = anchorLabels[shownAnchors];
                     AvBind.Active(label, true);
-                    AvBind.Text(label, "ANCHOR " + (i + 1));
+                    AvBind.Text(label, MfdStrings.Ares.HellAnchor(i + 1));
                     Vector2 radial = new Vector2(ax - calX, ay - calY);
                     Vector2 dir = radial.sqrMagnitude > 1e-3f ? radial.normalized : Vector2.down;
                     float lx = ax + dir.x * 16f * labelScale;

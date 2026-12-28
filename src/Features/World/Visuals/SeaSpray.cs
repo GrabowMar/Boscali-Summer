@@ -12,6 +12,10 @@ internal interface ISeaSurfaceSampler
     float WaveHeightAt(Vector3 localPosition);
 }
 
+/// <summary>
+/// Throws up spray and foam over the sea: behind low, fast aircraft, at ships' bows, under sea-skimming missiles and as
+/// spindrift torn off the waves in storms.
+/// </summary>
 internal sealed class SeaSpray
 {
     private const int MaxParticles = 1400, MaxWash = 4, MaxWake = 700, MaxSpindrift = 240, MaxTrackedMissiles = 8, MaxBowSlots = 8;
@@ -272,7 +276,7 @@ internal sealed class SeaSpray
 
         float altFade = 1f - Mathf.Clamp01((alt - 20f) / (SpindriftCeiling - 20f));
         float strength = Mathf.Clamp01((stormIntensity - 0.20f) / 0.80f) * altFade;
-        spindriftCarry += 90f * strength * dt;
+        spindriftCarry += 200f * strength * dt;   // tries; two in five find a crest
         int count = Mathf.Min((int)spindriftCarry, 12);
         spindriftCarry -= (int)spindriftCarry;
         if (count <= 0) return;
@@ -289,28 +293,30 @@ internal sealed class SeaSpray
         tint.b = Mathf.Clamp01(tint.b + flashBoost * 0.55f);
 
         Transform datum = Datum.origin;
-        float crestSpan = Mathf.Clamp(waveHeight * 0.45f, 0.8f, 3.2f);
-        float waveBase = seaY + Mathf.Max(SurfaceHeight(surface, eye.x + windDir.x * 25f, eye.z + windDir.y * 25f), waveHeight * 0.2f);
         for (int n = 0; n < count; n++)
         {
-            float dist = Next(40f, 240f);
-            float ang = Next(0f, Mathf.PI * 2f);
-            float ox = Mathf.Cos(ang) * dist + windDir.x * 25f;
-            float oz = Mathf.Sin(ang) * dist + windDir.y * 25f;
-            float px = eye.x + ox, pz = eye.z + oz;
-            Vector3 point = new Vector3(px, waveBase + Next(0.8f, 0.8f + crestSpan), pz);
+            // Torn off the crests only: of four looks at the water the highest counts, and only if it stands well up.
+            float px = 0f, pz = 0f, top = float.MinValue;
+            for (int look = 0; look < 4; look++)
+            {
+                float dist = Next(25f, 260f), ang = Next(0f, Mathf.PI * 2f);
+                float x = eye.x + Mathf.Cos(ang) * dist, z = eye.z + Mathf.Sin(ang) * dist, height = SurfaceHeight(surface, x, z);
+                if (height <= top) continue;
+                top = height; px = x; pz = z;
+            }
+            if (top < waveHeight * 0.3f) continue;
+            Vector3 point = new Vector3(px, seaY + top + Next(0.2f, 1.4f), pz);
             Vector3 vel = new Vector3(
-                windDir.x * driftSpeed + right.x * Next(-2.5f, 2.5f),
-                Next(0.3f, 1.0f),
-                windDir.y * driftSpeed + right.y * Next(-2.5f, 2.5f));
-            tint.a = Mathf.Lerp(0.08f, 0.22f, strength) * Next(0.7f, 1f);
+                windDir.x * driftSpeed + right.x * Next(-1.5f, 1.5f),
+                Next(0f, 1.8f),
+                windDir.y * driftSpeed + right.y * Next(-1.5f, 1.5f));
+            tint.a = Mathf.Lerp(0.10f, 0.26f, strength) * Next(0.6f, 1f);
             spindrift.Emit(new ParticleSystem.EmitParams
             {
                 position = datum.InverseTransformPoint(point),
                 velocity = datum.InverseTransformDirection(vel),
-                startSize = Next(6f, 15f) * (0.75f + 0.45f * strength),
-                startLifetime = Next(1.2f, 2.0f),
-                rotation = Next(0f, 360f),
+                startSize = Next(1.6f, 4.4f) * (0.75f + 0.45f * strength),
+                startLifetime = Next(1.1f, 2.0f),
                 startColor = tint,
                 applyShapeToPosition = false,
             }, 1);
@@ -600,7 +606,7 @@ internal sealed class SeaSpray
         main.simulationSpace = ParticleSystemSimulationSpace.Custom;
         main.customSimulationSpace = Datum.origin;
         main.startSpeed = 0f;
-        main.gravityModifier = 0f;
+        main.gravityModifier = 0.12f;
         var emission = spindrift.emission;
         emission.rateOverTime = 0f;
         var shape = spindrift.shape;
@@ -615,7 +621,9 @@ internal sealed class SeaSpray
             new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.18f), new GradientAlphaKey(0.65f, 0.65f), new GradientAlphaKey(0f, 1f) });
         colour.color = gradient;
         var renderer = spindriftRoot.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;   // smoke down the wind, not puffs
+        renderer.lengthScale = 2.2f;
+        renderer.velocityScale = 0.35f;
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;

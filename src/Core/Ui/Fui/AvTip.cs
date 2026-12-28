@@ -82,6 +82,20 @@ internal sealed class AvTip : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         if (surface != null) surface.Hide();
     }
 
+    internal static void ShowForFocus(AvTip owner)
+    {
+        if (owner == null || owner.Message == null || !Enabled || !owner.isActiveAndEnabled) return;
+        Canvas canvas = owner.GetComponentInParent<Canvas>();
+        if (canvas == null) return;
+        RectTransform root = (RectTransform)canvas.rootCanvas.transform;
+        if (surface == null || surface.transform.parent != root)
+        {
+            Clear();
+            surface = AvTipSurface.Create(root);
+        }
+        surface.BeginFocus(owner);
+    }
+
     internal static void Clear()
     {
         if (surface != null)
@@ -96,13 +110,14 @@ internal sealed class AvTip : MonoBehaviour, IPointerEnterHandler, IPointerExitH
 // One non-interactive overlay for the whole map, outside page masks. Only ticks during a hover.
 internal sealed class AvTipSurface : MonoBehaviour
 {
-    private const float Delay = .32f;
+    private const float Delay = .24f;
     private RectTransform root, panel;
     private RectTransform console;
     private Rect previousAnchor, previousCanvas;
     private TMP_Text copy;
     private AvFrame frame;
     private PointerEventData pointer;
+    private bool focusMode;
     private float showAt;
     private int style;
     internal AvTip Owner { get; private set; }
@@ -131,6 +146,7 @@ internal sealed class AvTipSurface : MonoBehaviour
     internal void Begin(AvTip owner, PointerEventData data)
     {
         Owner = owner;
+        focusMode = false;
         AvTicker ticker = owner.GetComponentInParent<AvTicker>();
         console = ticker != null ? ticker.Console?.Root : null;
         pointer = data;
@@ -139,10 +155,23 @@ internal sealed class AvTipSurface : MonoBehaviour
         gameObject.SetActive(true);
     }
 
+    internal void BeginFocus(AvTip owner)
+    {
+        Owner = owner;
+        focusMode = true;
+        AvTicker ticker = owner.GetComponentInParent<AvTicker>();
+        console = ticker != null ? ticker.Console?.Root : null;
+        pointer = null;
+        showAt = Time.unscaledTime;
+        panel.gameObject.SetActive(false);
+        gameObject.SetActive(true);
+    }
+
     internal void Hide()
     {
         Owner = null;
         pointer = null;
+        focusMode = false;
         gameObject.SetActive(false);
     }
 
@@ -151,12 +180,13 @@ internal sealed class AvTipSurface : MonoBehaviour
         Owner = null;
         console = null;
         pointer = null;
+        focusMode = false;
     }
 
     private void LateUpdate()
     {
         if (!AvTip.Enabled || Owner == null || !Owner.isActiveAndEnabled || Owner.Message == null ||
-            pointer == null || pointer.dragging || pointer.pointerPress != null || pointer.scrollDelta.sqrMagnitude > 0f)
+            (!focusMode && (pointer == null || pointer.dragging || pointer.pointerPress != null || pointer.scrollDelta.sqrMagnitude > 0f)))
         {
             Hide();
             return;
@@ -170,13 +200,15 @@ internal sealed class AvTipSurface : MonoBehaviour
         Vector3 left = root.InverseTransformPoint(target.TransformPoint(r.xMin, r.center.y, 0f));
         var anchor = new Rect(left.x, left.y, right.x - left.x, r.height);
         if (panel.gameObject.activeSelf && anchor == previousAnchor && root.rect == previousCanvas &&
-            copy.text == Owner.Message && style == AvStyleHost.FuiGeneration) return;
+            copy.text == AvStyleHost.Wording(Owner.Message) && style == AvStyleHost.FuiGeneration) return;
         previousAnchor = anchor;
         previousCanvas = root.rect;
         style = AvStyleHost.FuiGeneration;
         panel.gameObject.SetActive(true);
         frame.Paint(AvInk.Ground.WithAlpha(.99f), AvInk.Frame);
         frame.SetLeftBar(3f, AvInk.Select);
+        frame.SetBracket(5f, AvInk.Select.WithAlpha(0.65f));
+        frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
         copy.color = AvInk.Ink;
         AvText.Set(copy, Owner.Message);
 

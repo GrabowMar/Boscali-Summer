@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The Fallen Ace ghost jet itself on the host: spawning, teleporting, rebirth after a lethal hit, missiles that veer off,
+/// scaled damage, wreck and defeat.
+/// </summary>
 internal static class FallenAce
 {
     internal const string Name = "FALLEN ACE";

@@ -34,6 +34,22 @@ internal static class Vx77DomainTests
                 TestRunner.AssertEqual(i, Vx77Domain.Stations[i].Index, "station order");
         });
 
+        TestRunner.Run("four guns and six pairs of stations, each with something to carry", () =>
+        {
+            int guns = 0, pairs = 0;
+            foreach (Cb43Domain.HardpointSetSpec station in Vx77Domain.Stations)
+            {
+                TestRunner.Assert(station.MountKeys.Length > 0, station.Name + " carries nothing");
+                TestRunner.Assert(new System.Collections.Generic.HashSet<string>(station.MountKeys).Count == station.MountKeys.Length, station.Name + " lists a store twice");
+                if (Array.Exists(station.MountKeys, k => k.StartsWith("BS_VX77_", StringComparison.Ordinal))) guns++;
+                else pairs++;
+            }
+            TestRunner.AssertEqual(4, guns, "guns");
+            TestRunner.AssertEqual(6, pairs, "store stations");
+            TestRunner.Assert(!Array.Exists(Vx77Domain.Stations[Vx77Domain.StubStation].MountKeys, k => k.EndsWith("_triple", StringComparison.Ordinal) || k.EndsWith("_quad", StringComparison.Ordinal)),
+                "a wide rack on the stub would meet the inner pylon's load");
+        });
+
         TestRunner.Run("pods share the shaft, vanes follow the stick, both fade out in forward flight", () =>
         {
             TestRunner.Assert(Math.Abs(Vx77Domain.Verticality(0f) - 1f) < 1e-4f && Vx77Domain.Verticality(90f) < 1e-4f, "verticality");

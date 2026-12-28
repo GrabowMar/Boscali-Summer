@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws the box behind cards, buttons and panels on our pages: shaded fill, border, corner brackets, coloured left or
+/// bottom bar and optional cut corners.
+/// </summary>
 public sealed class AvFrame : MaskableGraphic
 {
     public AvChamfer Chamfer;
@@ -189,8 +193,20 @@ public sealed class AvFrame : MaskableGraphic
         if (Bracket > 0f && BracketColor.a > 0f)
         {
             float t = Mathf.Max(1f, s), L = Mathf.Min(Bracket, Mathf.Min(r.width, r.height) * 0.4f);
-            AvMesh.Quad(vh, r.xMin, r.yMax - t, r.xMin + L, r.yMax, BracketColor);
-            AvMesh.Quad(vh, r.xMin, r.yMax - L, r.xMin + t, r.yMax - t, BracketColor);
+            bool skipLeft = LeftBarWidth > 0f && LeftBarColor.a > 0f;
+            if (!skipLeft)
+            {
+                // Top-left
+                AvMesh.Quad(vh, r.xMin, r.yMax - t, r.xMin + L, r.yMax, BracketColor);
+                AvMesh.Quad(vh, r.xMin, r.yMax - L, r.xMin + t, r.yMax - t, BracketColor);
+                // Bottom-left
+                AvMesh.Quad(vh, r.xMin, r.yMin, r.xMin + L, r.yMin + t, BracketColor);
+                AvMesh.Quad(vh, r.xMin, r.yMin + t, r.xMin + t, r.yMin + L, BracketColor);
+            }
+            // Top-right
+            AvMesh.Quad(vh, r.xMax - L, r.yMax - t, r.xMax, r.yMax, BracketColor);
+            AvMesh.Quad(vh, r.xMax - t, r.yMax - L, r.xMax, r.yMax - t, BracketColor);
+            // Bottom-right
             AvMesh.Quad(vh, r.xMax - L, r.yMin, r.xMax, r.yMin + t, BracketColor);
             AvMesh.Quad(vh, r.xMax - t, r.yMin + t, r.xMax, r.yMin + L, BracketColor);
         }
@@ -388,6 +404,7 @@ public sealed class AvFrame : MaskableGraphic
 
 public enum AvGaugeShape { Bar, Segments }
 
+/// <summary>Draws a horizontal level gauge from 0 to 1 on our pages, as a solid bar or as lit segments, with an optional marker line at the value.</summary>
 public sealed class AvGaugeGraphic : MaskableGraphic
 {
     public AvGaugeShape Shape;
@@ -489,5 +506,53 @@ public sealed class AvSurfaceGradient : BaseMeshEffect
             vertex.color *= Color.LerpUnclamped(bottom, top, y);
             vertices.SetUIVertex(vertex, i);
         }
+    }
+}
+
+public enum AvFadeEdge : byte { Left, Right, Top, Bottom }
+
+public sealed class AvEdgeFade : MaskableGraphic
+{
+    public AvFadeEdge Edge;
+    public Color FadeColor = Color.clear;
+
+    public static AvEdgeFade Add(RectTransform parent, string name, AvFadeEdge edge)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
+        go.transform.SetParent(parent, false);
+        var fade = go.AddComponent<AvEdgeFade>();
+        fade.Edge = edge;
+        fade.raycastTarget = false;
+        return fade;
+    }
+
+    public void Paint(Color color)
+    {
+        if (FadeColor == color) return;
+        FadeColor = color;
+        SetVerticesDirty();
+    }
+
+    protected override void OnPopulateMesh(VertexHelper vh)
+    {
+        vh.Clear();
+        Rect r = GetPixelAdjustedRect();
+        if (r.width <= 0f || r.height <= 0f || FadeColor.a <= 0.001f) return;
+        Color solid = FadeColor;
+        Color clear = new Color(FadeColor.r, FadeColor.g, FadeColor.b, 0f);
+        Color bl = clear, tl = clear, tr = clear, br = clear;
+        switch (Edge)
+        {
+            case AvFadeEdge.Left: bl = tl = solid; break;
+            case AvFadeEdge.Right: br = tr = solid; break;
+            case AvFadeEdge.Top: tl = tr = solid; break;
+            default: bl = br = solid; break;
+        }
+        vh.AddVert(new Vector3(r.xMin, r.yMin), bl, Vector4.zero);
+        vh.AddVert(new Vector3(r.xMin, r.yMax), tl, Vector4.zero);
+        vh.AddVert(new Vector3(r.xMax, r.yMax), tr, Vector4.zero);
+        vh.AddVert(new Vector3(r.xMax, r.yMin), br, Vector4.zero);
+        vh.AddTriangle(0, 1, 2);
+        vh.AddTriangle(0, 2, 3);
     }
 }

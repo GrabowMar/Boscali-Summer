@@ -53,6 +53,10 @@ internal static class VanguardPrefabHashes
     };
 }
 
+/// <summary>
+/// Asset and catalogue names (VG_ keys) of the Vanguard weapons, drones, pods and their mounts, plus the lookup from a key
+/// to its role and whether the player can steer it.
+/// </summary>
 internal static class VanguardKeys
 {
     public const string MaldX = "VG_MaldX";
@@ -173,6 +177,10 @@ internal static class VanguardKeys
     }
 }
 
+/// <summary>
+/// Price list of the Vanguard kit in millions: cost of each munition, pod, Fenrir vehicle and gun shell by its key; some
+/// stores take their price from their own rules instead.
+/// </summary>
 internal static class VanguardPrices
 {
     // Gun.SpawnBullet bills costPerRound per child muzzle (12 muzzles x 24 shells = $0.35M pod).

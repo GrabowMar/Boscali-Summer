@@ -35,6 +35,10 @@ internal struct LeaderEstimate
     public float Speed => Vel.Length;
 }
 
+/// <summary>
+/// Smooths the formation leader's motion into acceleration, bank and turn rate, so wingmen follow without copying every
+/// twitch; reacts faster when the leader is a player.
+/// </summary>
 internal sealed class LeaderEstimator
 {
     public static float AccelTau = 0.25f, PlayerAccelTau = 0.12f, JerkLimit = 40f;
@@ -119,6 +123,10 @@ internal sealed class LeaderEstimator
     }
 }
 
+/// <summary>
+/// Recent leader motion by time: gives where the leader was some seconds ago, so aircraft far behind fly the same path
+/// through a turn instead of cutting the corner.
+/// </summary>
 internal sealed class LeaderHistory
 {
     public const int Capacity = 512;
@@ -189,6 +197,7 @@ internal sealed class LeaderHistory
     }
 }
 
+/// <summary>Breadcrumbs of the leader's route by distance flown, not time; wingmen in the trail role look up their point and direction on it.</summary>
 internal sealed class AnchorTrail
 {
     public const int Capacity = 512;
@@ -342,6 +351,10 @@ internal static class AirStart
     }
 }
 
+/// <summary>
+/// Pure maths for where a formation slot is and how it moves while the leader turns: close slots roll with the leader's
+/// wings, distant ones stay level, slots behind lag in time.
+/// </summary>
 internal static class TurnFrame
 {
     public static float RollFollowNear = 15f, RollFollowFar = 45f;
@@ -452,6 +465,10 @@ internal static class TurnFrame
     }
 }
 
+/// <summary>
+/// Pure maths for the cut-off course to a moving, turning formation slot: how many seconds until a wingman can meet it and
+/// where the slot will be then.
+/// </summary>
 internal static class FormationIntercept
 {
     internal readonly struct Plan
@@ -545,6 +562,10 @@ internal struct RejoinOutput
     public float InterceptSeconds;
 }
 
+/// <summary>
+/// Brings one wingman back into formation: cut-off course at its own height lane, then a point behind and below, then the
+/// slot in turn; reports when it is falling behind.
+/// </summary>
 internal sealed class RejoinPlanner
 {
     public static float LaneStep = 30f, LaneClearance = 5f, LaneCapture = 10f, LaneRelease = 100f, PreSlotLow = 20f;
@@ -682,6 +703,10 @@ internal struct MemberCapability
     public float MaxSpeed, MinSpeed;
 }
 
+/// <summary>
+/// Places every formation slot each step from shape, spacing and leader motion; shapes that allow it squeeze in hard turns,
+/// swap sides in long ones and stay above the terrain floor.
+/// </summary>
 internal sealed class SlotSolver
 {
     public static float SpeedMargin = 5f, CompressOmega = 2.4f, RollSwingMax = 20f;
@@ -922,6 +947,10 @@ internal sealed class WingFrame
     public readonly bool[] TrailValid = new bool[FormationCatalog.MaxSlots];
 }
 
+/// <summary>
+/// Runs one formation for a leader and its wingmen each step: slots, trail positions, collision pushes, and who is
+/// established on station or may move in; restarts when the leader is lost.
+/// </summary>
 internal sealed class FormationWing
 {
     public static float OwnFloorMetres = 3000f;

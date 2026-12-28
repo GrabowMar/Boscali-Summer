@@ -21,6 +21,10 @@ internal static class BallisticShell
     }
 }
 
+/// <summary>
+/// Reads an aircraft's fuel fraction, G load, G limit, angle of attack, pilot in the first seat and selected
+/// countermeasure, with safe answers when parts are missing.
+/// </summary>
 internal static class AircraftReadout
 {
     public static Countermeasure ActiveCountermeasure(Aircraft aircraft)

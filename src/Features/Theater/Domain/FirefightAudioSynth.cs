@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
+/// <summary>
+/// Synthesises the looping sound of a distant city firefight, small-arms crackle and dull explosion thumps, as raw samples
+/// from a seed; no game types.
+/// </summary>
 internal static class FirefightAudioSynth
 {
     public static float[] Generate(int sampleRate, float seconds, uint seed)

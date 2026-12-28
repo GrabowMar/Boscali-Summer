@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Core.Ai.Flight.Control;
 
+/// <summary>
+/// Stacks JSON layers of airframe overrides (all aircraft under "*", then one by unit name) on top of the derived flight
+/// profile and lists the keys it rejected; no file access.
+/// </summary>
 internal sealed class ProfileLibrary
 {
     private readonly List<string> sources = new List<string>();

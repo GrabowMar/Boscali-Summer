@@ -10,12 +10,12 @@ internal static class MetOfficeLayout
     public const float Width = 1144f, Title = 30f, Pad = 8f, Gap = 5f,  Footer = 30f;
     public const float Left = 720f, Right = 400f;
     public const float Row = 28f, CardChrome = 30f, CellGap = 4f;
-    public const float SkyCard = 150f, WindLine = 16f;
-    public const float StripTop = 2f, StripArt = 66f, StripMeta = 15f;
-    public const float TileArt = 66f, TileButton = 64f;
+    public const float SkyCard = 176f, RoseSize = 104f;
+    public const float StripArt = 120f, StripBand = 18f, StripAxis = 17f, StripMeta = 15f;
+    public const float TileArt = 88f, TileButton = 64f;
     public const float Tile = TileArt + TileButton;
     public const float Gallery = 2f * Tile + CellGap;
-    public const float StripBody = StripTop + StripArt + StripMeta;
+    public const float StripBody = StripArt + StripBand + StripAxis + StripMeta;
     public const float TapeCard = CardChrome + StripBody;
     public const float BodyTop = Title + Pad;
     public const float BodyHeight = Row + Gap + Gallery;
@@ -23,7 +23,7 @@ internal static class MetOfficeLayout
     public const float Height = TapeTop + TapeCard + Gap + Footer;
 }
 
-internal enum MetControl : byte { Pin, SkyPrev, SkyNext, Auto, Reroll }
+internal enum MetControl : byte { Pin, SkyPrev, SkyNext, Auto, Reroll, LocalStorms }
 
 internal static class MetCatalog
 {
@@ -36,6 +36,7 @@ internal static class MetCatalog
         MetControl.SkyPrev => "PREVIOUS SKY",
         MetControl.SkyNext => "NEXT SKY",
         MetControl.Auto => "AUTO",
+        MetControl.LocalStorms => "LOCAL STORMS",
         _ => "RE-ROLL",
     };
 
@@ -45,6 +46,7 @@ internal static class MetCatalog
         MetControl.SkyPrev => "Immediately sets the previous sky of the class shown (key: left arrow).",
         MetControl.SkyNext => "Immediately sets the next sky of the class shown (key: right arrow).",
         MetControl.Auto => "Restores the mission's own weather. Clears a set sky and anything a mission script forced (key: backspace).",
+        MetControl.LocalStorms => "Storms that break out here and there under any sky, for every player (key: L).",
         _ => "Keeps the same weather and moves the clouds and storms to new places (key: R).",
     };
 }
@@ -66,12 +68,13 @@ internal sealed class MetFront
     public readonly float[] X = new float[MaxPoints], Z = new float[MaxPoints];
 }
 
+internal struct MetStorm { public float DistKm, BearingDeg, AlongKm, AcrossKm, BaseMetres, TopMetres, RadiusMetres, Rain; public bool Anvil; }
 internal struct MetBlock { public float FromKm, ToKm; public WeatherRegimeType Class; public string Code, Name; }
 internal struct MetMark { public float AtKm; public MetFrontKind Kind; public string Label; }
 
 internal sealed class MetOfficeModel
 {
-    public const int MaxFronts = 4, MaxBlocks = 12, MaxMarks = 6, LayerCount = 3;
+    public const int MaxFronts = 4, MaxBlocks = 12, MaxMarks = 6, LayerCount = 3, MaxStorms = 48, Slices = 151;
 
     public bool Host, Captured, HasCamera;
     public WeatherRegimeType Class;
@@ -90,6 +93,12 @@ internal sealed class MetOfficeModel
     public int BlockCount, MarkCount;
     public readonly MetBlock[] Blocks = new MetBlock[MaxBlocks];
     public readonly MetMark[] Marks = new MetMark[MaxMarks];
+    public int StormCount;
+    public readonly MetStorm[] Storms = new MetStorm[MaxStorms];
+    public bool LocalStorms, HasProfile;
+    // The sky every 2 km along the wind, and where on the tape the camera stands.
+    public readonly SkySlice[] Profile = new SkySlice[Slices];
+    public float TapeMetres;
     public int LayoutSalt;
     public float MissionSeconds;
 
@@ -107,7 +116,7 @@ internal sealed class MetOfficeModel
         Array.Clear(Layers, 0, Layers.Length);
         WindMps = 0f; WindFromDeg = 0; FrontCount = 0; CamX = CamZ = 0f;
         StoryName = SkyRole = ""; BlockCount = MarkCount = 0;
-        LayoutSalt = 0; MissionSeconds = 0f;
+        LayoutSalt = 0; MissionSeconds = TapeMetres = 0f; StormCount = 0; LocalStorms = HasProfile = false;
     }
 
     private static float Fin(float v) => Scalar.IsFinite(v) ? v : 0f;
@@ -115,7 +124,7 @@ internal sealed class MetOfficeModel
 
     public void Sanitize()
     {
-        Cover = Unit(Cover); WindMps = Fin(WindMps); MissionSeconds = Fin(MissionSeconds); CamX = Fin(CamX); CamZ = Fin(CamZ);
+        Cover = Unit(Cover); WindMps = Fin(WindMps); MissionSeconds = Fin(MissionSeconds); CamX = Fin(CamX); CamZ = Fin(CamZ); TapeMetres = Fin(TapeMetres);
         for (int i = 0; i < Layers.Length; i++) { Layers[i].Cover = Unit(Layers[i].Cover); Layers[i].BaseMetres = Fin(Layers[i].BaseMetres); }
         for (int i = 0; i < Blocks.Length; i++) { Blocks[i].FromKm = Fin(Blocks[i].FromKm); Blocks[i].ToKm = Fin(Blocks[i].ToKm); }
         for (int i = 0; i < Marks.Length; i++) Marks[i].AtKm = Fin(Marks[i].AtKm);
@@ -300,6 +309,10 @@ internal static class MetChartMath
     }
 }
 
+/// <summary>
+/// Turns the weather tape around the camera into the weather console's picture: the ALONG THE WIND blocks and marks, and
+/// the nearest warm, cold, squall and occluded fronts.
+/// </summary>
 internal static class MetOfficeTapeFill
 {
     public const float ReachKm = 150f;
@@ -345,6 +358,34 @@ internal static class MetOfficeTapeFill
             used[best] = true;
             Line(tape.Markers.Items[best], frame, m.Fronts[m.FrontCount++]);
         }
+    }
+
+    /// <summary>The sky from 150 km downwind to 150 km upwind of the camera.</summary>
+    public static void Profile(MetOfficeModel m, TapeSampler sky, float sCam)
+    {
+        m.TapeMetres = sCam;
+        m.HasProfile = true;
+        for (int i = 0; i < MetOfficeModel.Slices; i++) m.Profile[i] = SkySlice.Of(sky.At(sCam - ReachKm * 1000f + 2000f * i));
+    }
+
+    /// <summary>The storms within reach of the camera, nearest first.</summary>
+    public static int Storms(WeatherField field, float x, float z, StormCell[] scratch, MetStorm[] into)
+    {
+        field.Frame.ToTape(x, z, out float qx, out float qz);
+        int count = field.NearestStorms(x, z, ReachKm * 1000f, scratch);
+        float sCam = field.Frame.STape(qx, qz);
+        for (int i = 0; i < count; i++)
+        {
+            StormCell c = scratch[i];
+            float dx = c.X - qx, dz = c.Z - qz;
+            into[i] = new MetStorm
+            {
+                DistKm = c.Distance(qx, qz) * 0.001f, BearingDeg = WeatherMath.VectorToHeading(dx, dz),
+                AlongKm = (field.Frame.STape(c.X, c.Z) - sCam) * 0.001f, AcrossKm = field.Frame.Across(dx, dz) * 0.001f,
+                BaseMetres = c.Base, TopMetres = c.Top, RadiusMetres = c.Radius, Rain = c.PeakRain * c.Strength, Anvil = c.Anvil > 0f,
+            };
+        }
+        return count;
     }
 
     public static void Strip(MetOfficeModel m, WeatherTape tape, float sCam)

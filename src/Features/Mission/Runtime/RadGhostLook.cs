@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Dresses a unit in the glowing blue ghost shader of the fallen ace or the burning look of Hell's Army, with rising
+/// embers, and puts its own materials back afterwards.
+/// </summary>
 internal static class RadGhostLook
 {
     internal sealed class Profile

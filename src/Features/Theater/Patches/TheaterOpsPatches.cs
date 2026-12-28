@@ -25,6 +25,10 @@ internal static class GroundFrontDepotPatch
     }
 }
 
+/// <summary>
+/// Sends AI ground vehicles where the war wants them instead of to the game's closest mission position; followers in a
+/// battle group are left to their formation slot.
+/// </summary>
 [HarmonyPatch]
 internal static class MissionPositionAdvancePriorityPatch
 {

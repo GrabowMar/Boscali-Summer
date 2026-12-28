@@ -13,6 +13,10 @@ internal static class CommsMapControlsPatch
     private static bool Prefix() => !CommsInput.HoldMapPan();
 }
 
+/// <summary>
+/// Removes an AI aircraft that blocks the hangar when a player asks to spawn and no other hangar at that base is free; host
+/// only, wing members are spared.
+/// </summary>
 [HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
 internal static class PlayerSpawnPriorityPatch
 {

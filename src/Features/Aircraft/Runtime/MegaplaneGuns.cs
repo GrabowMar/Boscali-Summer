@@ -9,6 +9,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Arms the Groza prefab with turrets borrowed from game ships and gun mounts: coil batteries, Bastion flank howitzers,
+/// vertical launch silos, the Perun belly railgun and the Zarnitsa laser.
+/// </summary>
 internal static class MegaplaneGuns
 {
     internal const string Prefix = "BS_Gun_";
@@ -630,6 +634,10 @@ internal static class MegaplaneGuns
     }
 }
 
+/// <summary>
+/// The Groza's internal wing weapon bays: wires each cell's doors and service lamp, and sets loaded missiles and bombs to
+/// drop down a rail, one round per cell in turn.
+/// </summary>
 internal sealed class MegaplaneWingBay : MonoBehaviour
 {
     internal const string HardpointPrefix = "Hardpoint_WingBay_";
@@ -753,6 +761,10 @@ internal sealed class MegaplaneWingCell : BayDoor
     }
 }
 
+/// <summary>
+/// Marks one turret battery on the Groza: knows its own barrels and whether it still works, and tells when the line of fire
+/// would hit the ship's own hull, terrain or a friend.
+/// </summary>
 internal sealed class MegaplaneBatteryMount : MonoBehaviour
 {
     [SerializeField] private AeroPart part;

@@ -51,12 +51,13 @@ internal static class MfdLayout
     public static Columns Resolve(Vector2 canvasSize, float panelWidth = AvTokens.PanelWidth, float pixelsPerUnit = 1f)
     {
         float w = canvasSize.x, h = canvasSize.y;
+        float ppu = Mathf.Max(0.1f, pixelsPerUnit);
         float left = -w * 0.5f, right = w * 0.5f, top = h * 0.5f, bottom = -h * 0.5f;
         bool folded = MfdColumnFold.Folded || MfdColumnFold.CardsHidden;
-        float readableWidth = Mathf.Min(w, w * pixelsPerUnit);
+        float readableWidth = Mathf.Min(w, w * ppu);
         bool codesOnly = folded || readableWidth < 960f;
         bool namesOnly = !codesOnly && readableWidth < 1510f;
-        float railScale = Mathf.Clamp(1f / pixelsPerUnit, 1f, 1.45f);
+        float railScale = Mathf.Clamp(1f / ppu, 1f, 1.45f);
         float railWidth = (codesOnly ? RailFoldedWidth : namesOnly ? 128f : Mathf.Clamp(w * .118f, 148f, RailWidth)) * railScale;
         float innerHeight = Mathf.Max(0f, h - Edge * 2f);
 
@@ -78,9 +79,10 @@ internal static class MfdLayout
             // extra width to leave at least half the screen for the chart on compact displays.
             float space = w * .5f - Edge * 2f - railWidth - Gap * 2f;
             float scaleLimit = Mathf.Clamp(space / Mathf.Max(1f, panelWidth), 1f, 1.25f);
-            panelScale = Mathf.Clamp(1f / Mathf.Max(.1f, pixelsPerUnit), 1f, scaleLimit);
+            panelScale = Mathf.Clamp(1f / ppu, 1f, scaleLimit);
             float pw = Mathf.Min(panelWidth * panelScale, maxPanel);
-            float feedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height * panelScale;
+            float rawFeedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height * panelScale;
+            float feedHeight = rawFeedHeight > 0f ? Mathf.Min(rawFeedHeight, Mathf.Max(0f, innerHeight * 0.42f)) : 0f;
             float panelHeight = feedHeight > 0f
                 ? Mathf.Max(0f, innerHeight - feedHeight - Gap)
                 : innerHeight;
@@ -93,7 +95,7 @@ internal static class MfdLayout
         float mapLeft = (folded ? rail.xMax : panel.xMax) + Gap;
         float mapWidth = Mathf.Max(0f, right - Edge - mapLeft);
         // The same screen can gain a full row of readouts when the pilot folds the console.
-        float footerHeight = Mathf.Min(mapWidth, mapWidth * pixelsPerUnit) < 850f ? 96f : FooterHeight;
+        float footerHeight = Mathf.Min(mapWidth, mapWidth * ppu) < 850f ? 96f : FooterHeight;
         bool showTicker = MfdNewsTicker.IsEnabled;
         float tickerHeight = showTicker ? NewsTickerHeight : 0f;
         float tickerGap = tickerHeight > 0f ? NewsTickerGap : 0f;
@@ -102,7 +104,7 @@ internal static class MfdLayout
         float mapHeight = Mathf.Max(0f, innerHeight - tickerHeight - tickerGap - footerHeight - Gap);
 
         bool satellite = MfdTerrainRelief.IsDrawing;
-        float bandHeight = satellite ? Mathf.Min(mapHeight * .24f, SatelliteConsole.Height(mapWidth, pixelsPerUnit)) : 0f;
+        float bandHeight = satellite ? Mathf.Min(mapHeight * .24f, SatelliteConsole.Height(mapWidth, ppu)) : 0f;
         float bandGap = bandHeight > 0f ? 5f : 0f;
         var map = new Rect(mapLeft, mapTop, mapWidth, mapHeight - bandHeight - bandGap);
         var controls = new Rect(mapLeft, map.y - map.height - bandGap, mapWidth, bandHeight);

@@ -2,61 +2,26 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using NuclearOption.MissionEditorScripts;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Patches;
 
+/// <summary>
+/// The list of game patches for the seasonal bosses: Fallen Ace damage, targets and missiles that veer off it, kaiju
+/// network prefabs, Hell's map icon colours, Santa's sleigh and North Pole night.
+/// </summary>
 internal static class SpooktoberPatches
 {
     internal static readonly Type[] All =
     {
         typeof(FallenAcePilotGunPatch), typeof(FallenAcePilotDamagePatch), typeof(FallenAceEjectionPatch),
         typeof(FallenAcePhantomPatch), typeof(FallenAceTargetPatch),
-        typeof(KaijuPrefabPatch),
-        typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch),
-        typeof(ChristmasPilotUpdatePatch), typeof(ChristmasPilotFixedUpdatePatch), typeof(ChristmasSleighPhysicsPatch),
-        typeof(ChristmasNightPatch)
+        typeof(KaijuPrefabPatch), typeof(KaijuDrivePatches),
+        typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch)
     };
-}
-
-// Night at the North Pole for the pilot there: laid over the level's lighting right after LevelInfo writes it each frame.
-[HarmonyPatch(typeof(LevelInfo), "UpdateVisuals")]
-internal static class ChristmasNightPatch
-{
-    private static void Postfix(LevelInfo __instance)
-    {
-        try { NorthPoleNight.Apply(__instance); }
-        catch (Exception e) { PatchGuard.Report("Spooktober.ChristmasNight", e); }
-    }
-}
-
-// The live sleigh flies on rails (ChristmasBoss.FlySleigh); jointed complex physics would tear its parts off under the forced
-// velocity, so it stays merged until it is shot down. The wreck falls with full physics.
-[HarmonyPatch]
-internal static class ChristmasSleighPhysicsPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSetComplexPhysics;
-    private static bool Prepare() => TargetMethod() != null;
-    private static bool Prefix(Aircraft __instance) => !ChristmasBoss.FliesOnRails(__instance);
-}
-
-// The pilot walking the North Pole has left the cockpit: the frozen aircraft takes no stick, throttle or trigger.
-[HarmonyPatch]
-internal static class ChristmasPilotUpdatePatch
-{
-    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateUpdateState;
-    private static bool Prepare() => TargetMethod() != null;
-    private static bool Prefix(Pilot pilot) => !NorthPole.HoldsPilot(pilot);
-}
-
-[HarmonyPatch]
-internal static class ChristmasPilotFixedUpdatePatch
-{
-    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateFixedUpdateState;
-    private static bool Prepare() => TargetMethod() != null;
-    private static bool Prefix(Pilot pilot) => !NorthPole.HoldsPilot(pilot);
 }
 
 [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
@@ -138,6 +103,33 @@ internal static class KaijuPrefabPatch
         if (KaijuDirector.Instance == null) return;
         try { KaijuAssets.EnsureRegistered(force: true); }
         catch (Exception e) { PatchGuard.Report("Kaiju.RegisterPrefabs", e); }
+    }
+}
+
+[HarmonyPatch]
+internal static class KaijuDrivePatches
+{
+    // The game asks every frame whether somebody is typing. While a player drives the kaiju, its hotkeys must think so.
+    [HarmonyPostfix, HarmonyPatch(typeof(InputFieldChecker), nameof(InputFieldChecker.Update))]
+    private static void Typing()
+    {
+        if (KaijuDrive.Driving) InputFieldChecker.InsideInputField = true;
+    }
+
+    // A new aircraft or side means the player leaves the beast; the game moves the camera itself then.
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.SelectAircraft))]
+    private static void SelectAircraft() => Leave(false);
+
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.ShowJoinMenu))]
+    private static void JoinMenu() => Leave(false);
+
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.PauseGame))]
+    private static void Pause() => Leave(true);
+
+    private static void Leave(bool returnCamera)
+    {
+        try { KaijuDrive.Leave(returnCamera); }
+        catch (Exception e) { PatchGuard.Report("Mission.KaijuLeave", e); }
     }
 }
 

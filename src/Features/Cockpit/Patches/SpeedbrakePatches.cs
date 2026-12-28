@@ -7,6 +7,7 @@ using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit.Patches;
 
+/// <summary>Lets the separate speedbrake key work the airbrake by swapping the throttle value only while the game's airbrake update runs.</summary>
 [HarmonyPatch]
 internal static class SpeedbrakeAirbrakePatch
 {

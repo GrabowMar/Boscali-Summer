@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Lays out buttons in equal columns that wrap into rows; a button can span several columns, and a grid given a smallest
+/// column width drops columns on a narrow panel.
+/// </summary>
 public sealed class AvButtonGrid : AvPart
 {
     private struct CellEntry

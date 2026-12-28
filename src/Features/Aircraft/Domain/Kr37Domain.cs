@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
+/// <summary>
+/// Pure rules and figures of the KR-37 Rosomakha jump jet: masses, parts, fuel, hover balance, swivel nozzle angles, wing
+/// fold, landing gear, KRD-9 drone launch limits and hangars.
+/// </summary>
 internal static class Kr37Domain
 {
     public const string JsonKey = "BS_KR37Rosomakha";

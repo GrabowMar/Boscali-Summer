@@ -109,9 +109,8 @@ internal sealed class GroundVehicleDriver
         GameObject[] wheels = GameRefs.GroundPathingRefs.GroundVehicleWheelsRef != null
             ? GameRefs.GroundPathingRefs.GroundVehicleWheelsRef(vehicle)
             : null;
-        bool isWalker = vehicle.definition != null &&
-            (string.Equals(vehicle.definition.jsonKey, "BS_MW9Zubr", StringComparison.Ordinal) ||
-             string.Equals(vehicle.definition.jsonKey, "BS_QP4Karakurt", StringComparison.Ordinal));
+        string key = vehicle.definition != null ? vehicle.definition.jsonKey : null;
+        bool isWalker = key == "BS_MW9Zubr" || key == "BS_QP4Karakurt";
         bool pivotCapable = isTracked || isWalker || wheels == null || wheels.Length == 0;
 
         Array deployables = GameRefs.GroundRefs.VehicleDeployablePartsGetter != null
@@ -124,8 +123,8 @@ internal sealed class GroundVehicleDriver
         var session = new Session
         {
             Vehicle = vehicle,
-            Config = pivotCapable
-                ? GroundDriveConfig.TrackedDefault(onRoadKmh, offRoadKmh)
+            Config = key == "BS_AT86Bulwark" ? GroundDriveConfig.RailDefault(onRoadKmh, offRoadKmh)
+                : pivotCapable ? GroundDriveConfig.TrackedDefault(onRoadKmh, offRoadKmh)
                 : GroundDriveConfig.WheeledDefault(onRoadKmh, offRoadKmh),
             OrigMobile = origMobile,
             OrigHoldPosition = origHold,

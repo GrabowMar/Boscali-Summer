@@ -54,15 +54,13 @@ internal struct GroundUnitControlEntry
 /// Strategic trench-building directive published by WarSpineService for TrenchManager.
 /// Points are in GlobalPosition XZ coordinates.
 /// </summary>
-internal sealed class TrenchFrontDirective
+internal sealed class TrenchDirective
 {
-    public int FrontId;
+    public int ZoneId;
     public int LinkId;
     public byte Side;
     public int FactionHqId;
     public FactionHQ OwnerHq;
-    public bool IsFallbackLine;
-    public bool IsPlayerDrawn;
     public bool HasEngineerSupport;
     public float Priority;
     public float TrenchSpeedMult = 1f;
@@ -75,7 +73,7 @@ internal sealed class TrenchFrontDirective
 internal readonly struct TrenchLiveStatus
 {
     public readonly int LineId;
-    public readonly int FrontId;
+    public readonly int ZoneId;
     public readonly int LinkId;
     public readonly int OwnerHqId;
     public readonly byte Stage;
@@ -88,7 +86,7 @@ internal readonly struct TrenchLiveStatus
 
     public TrenchLiveStatus(
         int lineId,
-        int frontId,
+        int zoneId,
         int linkId,
         int ownerHqId,
         byte stage,
@@ -100,7 +98,7 @@ internal readonly struct TrenchLiveStatus
         float centerZ)
     {
         LineId = lineId;
-        FrontId = frontId;
+        ZoneId = zoneId;
         LinkId = linkId;
         OwnerHqId = ownerHqId;
         Stage = stage;
@@ -122,14 +120,14 @@ internal sealed class TrenchWarDirectiveFeed
     private const int MaxDirectives = 64;
     private const int MaxLiveLines = 16;
 
-    private readonly List<TrenchFrontDirective> fronts = new List<TrenchFrontDirective>(MaxDirectives);
-    private readonly List<TrenchFrontDirective> directivePool = new List<TrenchFrontDirective>(MaxDirectives);
+    private readonly List<TrenchDirective> directives = new List<TrenchDirective>(MaxDirectives);
+    private readonly List<TrenchDirective> directivePool = new List<TrenchDirective>(MaxDirectives);
     private readonly Dictionary<int, float> factionSpeedMults = new Dictionary<int, float>(8);
     private readonly List<TrenchLiveStatus> liveLines = new List<TrenchLiveStatus>(MaxLiveLines);
 
     private int lastDirectiveHash;
 
-    public IReadOnlyList<TrenchFrontDirective> Fronts => fronts;
+    public IReadOnlyList<TrenchDirective> Directives => directives;
     public IReadOnlyList<TrenchLiveStatus> LiveLines => liveLines;
     public int ActiveLineCount => liveLines.Count;
     public float GlobalTrenchSpeedMult { get; private set; } = 1f;
@@ -139,14 +137,14 @@ internal sealed class TrenchWarDirectiveFeed
     public void BeginDirectiveUpdate(float globalSpeedMult = 1f)
     {
         GlobalTrenchSpeedMult = ClampSpeedMult(globalSpeedMult);
-        for (int i = 0; i < fronts.Count; i++)
+        for (int i = 0; i < directives.Count; i++)
         {
-            TrenchFrontDirective d = fronts[i];
+            TrenchDirective d = directives[i];
             d.OwnerHq = null;
             d.Points = Array.Empty<WarPoint>();
             if (directivePool.Count < MaxDirectives) directivePool.Add(d);
         }
-        fronts.Clear();
+        directives.Clear();
         factionSpeedMults.Clear();
     }
 
@@ -157,20 +155,18 @@ internal sealed class TrenchWarDirectiveFeed
     }
 
     public void AddDirective(
-        int frontId,
+        int zoneId,
         int linkId,
         byte side,
         FactionHQ ownerHq,
-        bool isFallbackLine,
-        bool isPlayerDrawn,
         bool hasEngineerSupport,
         float priority,
         float trenchSpeedMult,
         WarPoint[] points)
     {
-        if (fronts.Count >= MaxDirectives || ownerHq == null || points == null || points.Length < 2) return;
+        if (directives.Count >= MaxDirectives || ownerHq == null || points == null || points.Length < 2) return;
 
-        TrenchFrontDirective entry;
+        TrenchDirective entry;
         if (directivePool.Count > 0)
         {
             int last = directivePool.Count - 1;
@@ -179,21 +175,19 @@ internal sealed class TrenchWarDirectiveFeed
         }
         else
         {
-            entry = new TrenchFrontDirective();
+            entry = new TrenchDirective();
         }
 
-        entry.FrontId = frontId;
+        entry.ZoneId = zoneId;
         entry.LinkId = linkId;
         entry.Side = side;
         entry.FactionHqId = ownerHq.GetInstanceID();
         entry.OwnerHq = ownerHq;
-        entry.IsFallbackLine = isFallbackLine;
-        entry.IsPlayerDrawn = isPlayerDrawn;
         entry.HasEngineerSupport = hasEngineerSupport;
         entry.Priority = float.IsFinite(priority) ? Mathf.Clamp01(priority) : 0.5f;
         entry.TrenchSpeedMult = ClampSpeedMult(trenchSpeedMult);
         entry.Points = points;
-        fronts.Add(entry);
+        directives.Add(entry);
     }
 
     public void EndDirectiveUpdate()
@@ -206,25 +200,25 @@ internal sealed class TrenchWarDirectiveFeed
         }
     }
 
-    public float GetTrenchSpeedMult(int factionHqId, int frontId, float centerX, float centerZ)
+    public float GetTrenchSpeedMult(int factionHqId, int zoneId, float centerX, float centerZ)
     {
-        if (frontId > 0)
+        if (zoneId > 0)
         {
-            for (int i = 0; i < fronts.Count; i++)
+            for (int i = 0; i < directives.Count; i++)
             {
-                TrenchFrontDirective d = fronts[i];
-                if (d.FrontId == frontId && (factionHqId == 0 || d.FactionHqId == factionHqId))
+                TrenchDirective d = directives[i];
+                if (d.ZoneId == zoneId && (factionHqId == 0 || d.FactionHqId == factionHqId))
                     return d.TrenchSpeedMult;
             }
         }
 
-        if (factionHqId != 0 && fronts.Count > 0)
+        if (factionHqId != 0 && directives.Count > 0)
         {
             float bestSq = 1800f * 1800f;
             float bestMult = 0f;
-            for (int i = 0; i < fronts.Count; i++)
+            for (int i = 0; i < directives.Count; i++)
             {
-                TrenchFrontDirective d = fronts[i];
+                TrenchDirective d = directives[i];
                 if (d.FactionHqId != factionHqId || d.Points == null || d.Points.Length == 0) continue;
                 float distSq = MinDistanceSqToPolyline(centerX, centerZ, d.Points);
                 if (distSq < bestSq)
@@ -247,24 +241,24 @@ internal sealed class TrenchWarDirectiveFeed
         float centerX,
         float centerZ,
         float maxDistanceM,
-        out int frontId,
+        out int zoneId,
         out int linkId)
     {
-        frontId = 0;
+        zoneId = 0;
         linkId = 0;
-        if (factionHqId == 0 || fronts.Count == 0 || maxDistanceM <= 0f) return false;
+        if (factionHqId == 0 || directives.Count == 0 || maxDistanceM <= 0f) return false;
 
         float bestSq = maxDistanceM * maxDistanceM;
         bool found = false;
-        for (int i = 0; i < fronts.Count; i++)
+        for (int i = 0; i < directives.Count; i++)
         {
-            TrenchFrontDirective d = fronts[i];
+            TrenchDirective d = directives[i];
             if (d.FactionHqId != factionHqId || d.Points == null || d.Points.Length == 0) continue;
             float distSq = MinDistanceSqToPolyline(centerX, centerZ, d.Points);
             if (distSq < bestSq)
             {
                 bestSq = distSq;
-                frontId = d.FrontId;
+                zoneId = d.ZoneId;
                 linkId = d.LinkId;
                 found = true;
             }
@@ -293,34 +287,6 @@ internal sealed class TrenchWarDirectiveFeed
         if (liveLines.Count == 0) return;
         liveLines.Clear();
         LiveRevision++;
-    }
-
-    public bool TryGetFrontSummary(
-        int frontId,
-        out byte maxStage,
-        out float avgProgress01,
-        out int totalDefenders,
-        out int lineCount)
-    {
-        maxStage = 0;
-        avgProgress01 = 0f;
-        totalDefenders = 0;
-        lineCount = 0;
-        if (frontId <= 0 || liveLines.Count == 0) return false;
-
-        float sumProgress = 0f;
-        for (int i = 0; i < liveLines.Count; i++)
-        {
-            TrenchLiveStatus s = liveLines[i];
-            if (s.FrontId != frontId || s.Overrun) continue;
-            if (s.Stage > maxStage) maxStage = s.Stage;
-            sumProgress += s.Progress01;
-            totalDefenders += s.DefenderCount;
-            lineCount++;
-        }
-        if (lineCount == 0) return false;
-        avgProgress01 = sumProgress / lineCount;
-        return true;
     }
 
     public bool TryGetLinkProgress(int linkId, out float progress01, out byte stage)
@@ -391,12 +357,12 @@ internal sealed class TrenchWarDirectiveFeed
 
     public void Reset()
     {
-        for (int i = 0; i < fronts.Count; i++)
+        for (int i = 0; i < directives.Count; i++)
         {
-            fronts[i].OwnerHq = null;
-            fronts[i].Points = Array.Empty<WarPoint>();
+            directives[i].OwnerHq = null;
+            directives[i].Points = Array.Empty<WarPoint>();
         }
-        fronts.Clear();
+        directives.Clear();
         directivePool.Clear();
         factionSpeedMults.Clear();
         liveLines.Clear();
@@ -410,15 +376,13 @@ internal sealed class TrenchWarDirectiveFeed
     {
         unchecked
         {
-            int h = 17 + fronts.Count * 31;
-            for (int i = 0; i < fronts.Count; i++)
+            int h = 17 + directives.Count * 31;
+            for (int i = 0; i < directives.Count; i++)
             {
-                TrenchFrontDirective d = fronts[i];
-                h = h * 31 + d.FrontId;
+                TrenchDirective d = directives[i];
+                h = h * 31 + d.ZoneId;
                 h = h * 31 + d.LinkId;
                 h = h * 31 + d.FactionHqId;
-                h = h * 31 + (d.IsFallbackLine ? 1 : 0);
-                h = h * 31 + (d.IsPlayerDrawn ? 2 : 0);
                 h = h * 31 + (d.HasEngineerSupport ? 4 : 0);
                 h = h * 31 + d.Points.Length;
                 if (d.Points.Length > 0)

@@ -96,6 +96,10 @@ internal readonly struct RadioDial : IEquatable<RadioDial>
     public override int GetHashCode() => ((int)Band * 397) ^ Kilohertz;
 }
 
+/// <summary>
+/// Gives every radio station its frequency: fixed dial positions for the built-in ones and a free FM slot hashed from the
+/// folder name for the player's own.
+/// </summary>
 internal static class RadioDialAllocation
 {
     public const int FmSlotCount =
@@ -116,6 +120,9 @@ internal static class RadioDialAllocation
                 return true;
             case BuiltInStationRules.BasegameId:
                 dial = RadioDial.Fm(94700);
+                return true;
+            case BuiltInStationRules.HeatId:
+                dial = RadioDial.Fm(98100);
                 return true;
             case BuiltInStationRules.CustomId:
                 dial = RadioDial.Fm(106300);
@@ -171,11 +178,13 @@ internal static class BuiltInStationRules
     public const string MarisId = "maris-network";
     public const string BaseId = "base-broadcast";
     public const string BasegameId = "basegame-radio";
+    public const string HeatId = "heat-radio";
     public const string CustomId = "custom-radio";
     public const string RepublicName = "Boscali Republic Radio";
     public const string StateName = "PALA State Radio";
     public const string BaseName = "Base Broadcast";
     public const string BasegameName = "Basegame Radio";
+    public const string HeatName = "Heat Radio";
     public const string CustomName = "Custom Radio";
 
     public static readonly string[] ImportFolderNames =
@@ -186,7 +195,7 @@ internal static class BuiltInStationRules
 
     public static bool IsBroadcast(string id) => id == AgrapolId || id == MarisId || id == BaseId;
 
-    public static bool IsPlaylist(string id) => id == BasegameId || id == CustomId;
+    public static bool IsPlaylist(string id) => id == BasegameId || id == HeatId || id == CustomId;
 
     public static int Step(int current, int count, int direction) =>
         count <= 0 ? -1 : (current + System.Math.Sign(direction) + count) % count;

@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Multiplayer.Patches;
 
 namespace BoscaliSummer.Features.Multiplayer.Runtime;
 
+/// <summary>
+/// Installs the join handshake, player priority at hangars, the fixes for wrecks and parked vehicles on clients, and the
+/// host's answer to jettison requests.
+/// </summary>
 internal sealed class SessionSyncUnit : ExtensionUnit
 {
     public override string UnitId => "session-sync";

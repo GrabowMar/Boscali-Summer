@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Buildings;
 
+/// <summary>
+/// One shared particle system per kind of building effect (collapse dust, black smoke, embers, sparks, fireball, shock
+/// ring, skyline smoke), cloned from packed prefabs and emitted by hand.
+/// </summary>
 internal sealed class BuildingFxRig
 {
     internal enum Fx

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using UnityEngine;
@@ -16,15 +17,17 @@ internal static class Vx77Cockpit
     private static readonly Rect MainPage = new Rect(.001f, .277f, .499f, .718f), SidePage = new Rect(.5f, .445f, .38f, .552f),
         StripPage = new Rect(.004f, .016f, .246f, .251f);
 
-    // The middle of each screen's face, front seat then rear, in the aircraft's frame.
-    private static readonly (Vector3 at, Vector2 size, Rect window)[] Screens =
+    // The middle of each display area just over its glass, front seat then rear, in the aircraft's frame; how far it leans back and
+    // turns towards its reader, in degrees. build_vx77.py writes these numbers into art/textures/cockpit.json. Panes without a window
+    // belong to CockpitGlass (Vx77Glass); the first keeps the shape of the game's page and is a little lower than its glass.
+    private static readonly (Vector3 at, float lean, float turn, Vector2 size, Rect window)[] Screens =
     {
-        (new Vector3(-.25f, -.934f, 9.333f), new Vector2(.29f, .192f), MainPage),
-        (new Vector3(.25f, -.934f, 9.333f), new Vector2(.29f, .192f), SidePage),
-        (new Vector3(0f, -1.168f, 9.297f), new Vector2(.16f, .078f), StripPage),
-        (new Vector3(-.28f, -.317f, 7.495f), new Vector2(.31f, .205f), MainPage),
-        (new Vector3(.28f, -.317f, 7.495f), new Vector2(.31f, .205f), SidePage),
-        (new Vector3(0f, -.537f, 7.464f), new Vector2(.17f, .083f), StripPage),
+        (new Vector3(-.1555f, -.8352f, 9.2273f), 12.41f, 0f, new Vector2(.306f, .2026f), MainPage),
+        (new Vector3(.1555f, -.8352f, 9.2273f), 12.41f, 0f, new Vector2(.306f, .214f), default),
+        (new Vector3(0f, -.9827f, 9.1708f), 46.22f, 0f, new Vector2(.202f, .124f), default),
+        (new Vector3(-.3677f, -.1631f, 7.3044f), 10.29f, -24.78f, new Vector2(.29f, .192f), MainPage),
+        (new Vector3(.3677f, -.1631f, 7.3044f), 10.29f, 24.78f, new Vector2(.29f, .192f), SidePage),
+        (new Vector3(0f, -.261f, 7.1876f), 17.74f, 0f, new Vector2(.246f, .132f), StripPage),
     };
 
     internal static void Fit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts,
@@ -48,8 +51,10 @@ internal static class Vx77Cockpit
         for (int i = 0; i < Screens.Length; i++)
         {
             Transform glass = Fs76Template.Pivot("Tacscreen_" + i, tub.transform, root.TransformPoint(Screens[i].at),
-                root.rotation * Quaternion.Euler(9f, 0f, 0f)); // the panels lean back
+                root.rotation * Quaternion.Euler(Screens[i].lean, Screens[i].turn, 0f));
             glass.gameObject.layer = inside;
+            nodes["Tacscreen_" + i] = glass;
+            if (Screens[i].window.width <= 0f) continue; // CockpitGlass measures it from the spec and draws on it
             MeshRenderer pane = Pane(glass, Screens[i].size, Screens[i].window);
             pane.sharedMaterial = page;
             if (i > 0) continue;
@@ -70,6 +75,8 @@ internal static class Vx77Cockpit
         aircraft.exteriorRenderers = Array.Empty<Renderer>();
 
         FitCanopies(aircraft, tub, nodes);
+        CockpitGlass.Install(aircraft, tub, nodes, Vx77Domain.JsonKey);
+        aircraft.gameObject.AddComponent<Vx77Displays>().Bind(aircraft);
         if (!GameManager.IsHeadless) Pictures(aircraft, parameters);
     }
 
@@ -98,7 +105,7 @@ internal static class Vx77Cockpit
     }
 
     /// <summary>A flat pane in front of a screen of the model, seen along the anchor's forward axis, with one window of a picture on it.</summary>
-    private static MeshRenderer Pane(Transform at, Vector2 size, Rect window)
+    internal static MeshRenderer Pane(Transform at, Vector2 size, Rect window)
     {
         float x = size.x * .5f, y = size.y * .5f;
         var mesh = new Mesh
@@ -180,5 +187,63 @@ internal static class Vx77Cockpit
         back.color = Color.white;
         status.statusDisplays = new List<PartStatusDisplay>();
         parameters.StatusDisplay = display;
+    }
+}
+
+/// <summary>What only the VX-77 has to tell its displays: pods, tail fan, bays and the four built-in guns.</summary>
+internal sealed class Vx77Displays : MonoBehaviour, ICockpitGlassFeed
+{
+    [SerializeField] private Aircraft aircraft;
+    private Vx77Systems systems;
+
+    internal void Bind(Aircraft owner) => aircraft = owner;
+
+    private void Start() => systems = GetComponent<Vx77Systems>();
+
+    public void Feed(GlassData data)
+    {
+        if (aircraft == null || systems == null) return;
+        bool bay = systems.AnyBayOpen;
+        Vx77TiltPage tilt = data.Page<Vx77TiltPage>();
+        tilt.Joint = systems.JointDeg;
+        tilt.Command = systems.CommandDeg;
+        tilt.Left = Mathf.Clamp01(systems.PodThrust(0));
+        tilt.Right = Mathf.Clamp01(systems.PodThrust(1));
+        tilt.FanDoors = systems.TailFanDoors;
+        tilt.Hold = bay ? "BAY OPEN" : Vx77Domain.HoldsPodsUpright(aircraft.radarAlt, aircraft.speed, aircraft.gearDeployed) ? "UPRIGHT" : null;
+
+        float drop = systems.GunDrop, gates = systems.GatesShut;
+        int running = systems.EnginesRunning();
+        data.Row("PODS", tilt.Joint, "DEG");
+        data.Row("TAIL FAN", Vx77TiltPage.Word(tilt.FanDoors, "SHUT", "OPEN"), Moving(tilt.FanDoors));
+        data.Row("CROSS SHAFT", running / (float)Vx77Domain.EngineCount * 100f, "%", 0, running == 0 ? GlassLevel.Warning : running < Vx77Domain.EngineCount ? GlassLevel.Caution : GlassLevel.None);
+        data.Row("BELLY GUN", Vx77TiltPage.Word(drop, "STOWED", "DOWN"), Moving(drop));
+        data.Row("GUN GATES", Vx77TiltPage.Word(gates, "OPEN", "SHUT"), Moving(gates));
+        data.Row("BAYS", bay ? "OPEN" : "SHUT", bay ? GlassLevel.Caution : GlassLevel.None);
+
+        Vx77GunsPage guns = data.Page<Vx77GunsPage>();
+        Gun(guns, 0, Vx77Weapons.ChinInfo, null, GlassLevel.None);
+        Gun(guns, 1, Vx77Weapons.RailInfo, running == 0 ? "NO POWER" : drop < .99f ? drop < .01f ? "STOWED" : "MOVING" : null, running == 0 ? GlassLevel.Warning : drop < .01f ? GlassLevel.None : GlassLevel.Caution);
+        Gun(guns, 2, Vx77Weapons.NoseInfo, null, GlassLevel.None);
+        Gun(guns, 3, Vx77Weapons.TailInfo, null, GlassLevel.None);
+    }
+
+    private static GlassLevel Moving(float open) => open > .01f && open < .99f ? GlassLevel.Caution : GlassLevel.None;
+
+    private void Gun(Vx77GunsPage page, int i, WeaponInfo info, string held, GlassLevel level)
+    {
+        int rounds = 0, full = 0;
+        if (info != null && aircraft.weaponStations != null)
+            for (int s = 0; s < aircraft.weaponStations.Count; s++)
+            {
+                WeaponStation station = aircraft.weaponStations[s];
+                if (station == null || station.WeaponInfo != info) continue;
+                rounds += Mathf.Max(0, station.GetAmmoTotal());
+                full += Mathf.Max(0, station.FullAmmo);
+            }
+        if (full <= 0) page.Set(i, "NOT FITTED", GlassLevel.None, 0, 0);
+        else if (rounds <= 0) page.Set(i, "EMPTY", GlassLevel.Caution, 0, full);
+        else if (held != null) page.Set(i, held, level, rounds, full);
+        else page.Set(i, "READY", GlassLevel.Normal, rounds, full);
     }
 }

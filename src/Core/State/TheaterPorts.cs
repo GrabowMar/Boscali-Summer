@@ -2,6 +2,10 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>
+/// What other features may ask of the theatre war by faction: force census, morale, contract pay multiplier, main effort,
+/// high command and active events.
+/// </summary>
 internal interface ITheaterWarPort
 {
     bool TryMeasureCensus(FactionHQ hq, out TheaterCensus census);

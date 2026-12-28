@@ -35,6 +35,11 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
     private bool drawn;
     private Transform subject;
     private Vector3 middle, size;
+    private WeaponSelector lastDrawnStation;
+    private Vector2 lastTile;
+    private readonly System.Collections.Generic.List<Vector2> lastPylons = new(8);
+    private readonly System.Collections.Generic.List<Vector2> curPylons = new(8);
+    private int lastColorHash;
 
     public static HangarStage Create(HangarScreen screen, AircraftSelectionMenu menu)
     {
@@ -127,7 +132,7 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
     {
         if (View == null || distance <= 0f) return;
         View.viewDistance = on ? distance * Away * zoom : distance;
-        Transform own = menu.airbase.fixedCameraTransform;
+        Transform own = menu != null && menu.airbase != null ? menu.airbase.fixedCameraTransform : null;
         if (own == null || subject == null) return;
         // Instead of an overview of the field, the game's turning camera shows the aircraft.
         bool turning = on && (own.position - subject.position).sqrMagnitude > Overview * Overview;
@@ -152,19 +157,29 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
         StepBack(true);
     }
 
+    public void OrbitByStick(float dx, float dy, float dt)
+    {
+        CameraSelectionState view = View;
+        if (view == null) return;
+        view.manualViewMode = true;
+        view.orbitalAngle += dx * 95f * dt;
+        view.cameraHeight = Mathf.Clamp01(view.cameraHeight - dy * 0.65f * dt);
+    }
+
     // ---- the camera, called around the game's own update ----
 
     // The game turns the camera from where it was, so our turn must be gone before it does.
     internal static void BeforeCamera(CameraStateManager cam)
     {
+        if (cam == null) return;
         if (turned && cam.transform.rotation == after) cam.transform.rotation = before;
-        if (turned && cam.mainCamera.fieldOfView == fitted) cam.mainCamera.fieldOfView = usual;
+        if (turned && cam.mainCamera != null && cam.mainCamera.fieldOfView == fitted) cam.mainCamera.fieldOfView = usual;
         turned = false;
     }
 
     internal static void AfterCamera(CameraStateManager cam)
     {
-        if (live == null || !live.screen.Shown || cam.mainCamera == null) return;
+        if (live == null || !live.screen.Shown || cam == null || cam.mainCamera == null || cam.selectionState == null) return;
         live.Turn(cam);
         live.Draw(cam.mainCamera);
     }
@@ -209,24 +224,45 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
         {
             if (!drawn) return;
             drawn = false;
+            lastDrawnStation = null;
+            lastPylons.Clear();
             q.Clear();
             lines.Commit();
             return;
         }
-        drawn = true;
-        q.Clear();
-        Rgba ink = AvInk.Select.ToRgba(), faint = AvInk.Select.WithAlpha(.45f).ToRgba();
         Vector2 tile = screen.Stations.MarkedTop;
-        Vector2 nearest = default;
-        float best = float.PositiveInfinity;
         Canvas canvas = lines.canvas.rootCanvas;
         Camera view = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        curPylons.Clear();
         foreach (Hardpoint pylon in station.hardpointSet.hardpoints)
         {
             if (pylon == null || pylon.transform == null) continue;
             Vector3 at = eye.WorldToScreenPoint(pylon.transform.position);
             if (at.z <= 0f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, at, view, out Vector2 local)) continue;
-            local -= rect.rect.min;
+            curPylons.Add(local - rect.rect.min);
+        }
+        int colorHash = AvInk.Select.GetHashCode();
+        if (drawn && station == lastDrawnStation && colorHash == lastColorHash &&
+            (tile - lastTile).sqrMagnitude < 0.0625f && curPylons.Count == lastPylons.Count)
+        {
+            bool same = true;
+            for (int i = 0; i < curPylons.Count; i++)
+                if ((curPylons[i] - lastPylons[i]).sqrMagnitude >= 0.0625f) { same = false; break; }
+            if (same) return;
+        }
+        drawn = true;
+        lastDrawnStation = station;
+        lastTile = tile;
+        lastColorHash = colorHash;
+        lastPylons.Clear();
+        lastPylons.AddRange(curPylons);
+        q.Clear();
+        Rgba ink = AvInk.Select.ToRgba(), faint = AvInk.Select.WithAlpha(.45f).ToRgba();
+        Vector2 nearest = default;
+        float best = float.PositiveInfinity;
+        for (int i = 0; i < curPylons.Count; i++)
+        {
+            Vector2 local = curPylons[i];
             AvStrokes.Ring(q, local.x, local.y, 9f, 24, 1.5f, ink);
             AvStrokes.Ring(q, local.x, local.y, 1.5f, 10, 3f, ink);
             float far = (local - tile).sqrMagnitude;

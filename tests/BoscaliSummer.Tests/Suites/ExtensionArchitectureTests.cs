@@ -263,7 +263,7 @@ internal static class ExtensionArchitectureTests
 
     private sealed class FakeTerritoryHandler : TheaterState.ITerritoryHandler
     {
-        public TacticalSectorGrid Read(FactionHQ hq) => null;
+        public ControlZones Read(FactionHQ hq) => null;
         public bool TryNearestEdge(int factionId, float playerX, float playerZ, out float x, out float z)
         {
             x = 100f;
@@ -275,7 +275,6 @@ internal static class ExtensionArchitectureTests
             hold = 0.8f;
             return true;
         }
-        public int CopyFrontlineTraces(int factionId, FrontlineTracePoint[] points, int[] lengths, float[] pressure) => 1;
     }
 
     private sealed class FakeAirAssaultHandler : TheaterState.IAirAssaultHandler
@@ -331,24 +330,18 @@ internal static class ExtensionArchitectureTests
         public WarOrderResult AppointSeat(ulong playerId) => new WarOrderResult(true, "Appointed");
         public WarOrderResult SetSeatLocked(bool locked) => new WarOrderResult(true, locked ? "Locked" : "Unlocked");
         public WarOrderPreview PreviewOrder(WarOrder order) =>
-            new WarOrderPreview(true, WarVerbKind.Posture, 1, 2, 0, 0, WarPosture.Hold, WarAggressiveness.Balanced, 1.5f, 30f, "Hold line");
+            new WarOrderPreview(true, WarVerbKind.Directive, 2, default, WarAggressiveness.Balanced, 1.5f, 30f, "Hold line");
         public WarOrderResult SubmitOrder(WarOrder order) => new WarOrderResult(true, "Order accepted");
         public WarStockpileUnitView[] ReadStockpile(byte side) => Array.Empty<WarStockpileUnitView>();
-        public WarBrigadeTemplateStatusView[] ReadBrigadeTemplates(byte side) => Array.Empty<WarBrigadeTemplateStatusView>();
         public WarGeneralView[] ReadGenerals(byte side) => Array.Empty<WarGeneralView>();
         public WarIntelFowView ReadIntelFow(byte side) => WarIntelFowView.Empty;
-        public WarOrderResult DeployBrigade(WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) => new WarOrderResult(true, "Deployed");
-        public WarOrderResult CommandBrigade(int brigadeId, WarBrigadeMission mission, int targetId, WarBrigadeStance stance, float microX, float microZ, int focusUnitId) => new WarOrderResult(true, "Commanded");
-        public WarOrderResult RejoinFront(int brigadeId) => new WarOrderResult(true, "Rejoined");
-        public WarOrderResult DrawFrontLine(int frontIdOrZero, bool isFallback, WarPoint[] points) => new WarOrderResult(true, "Drawn");
-        public WarOrderResult DeleteFrontLine(int frontId) => new WarOrderResult(true, "Deleted");
         public WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) => new WarOrderResult(true, "Assigned");
         public WarOrderResult FortifyZone(int zoneId) => new WarOrderResult(true, "Fortified");
         public WarGroupTemplateStatusView[] ReadGroupTemplates(byte side) => Array.Empty<WarGroupTemplateStatusView>();
-        public WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) => new WarOrderResult(true, "Group deployed");
+        public WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy) => new WarOrderResult(true, "Group deployed");
         public WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance) => new WarOrderResult(true, "Groups commanded");
         public WarAirDoctrineView ReadAirDoctrine(byte side) => new WarAirDoctrineView(side, WarAirPriority.AirSuperiority, WarFormationSize.Pair2);
-        public WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size) => new WarOrderResult(true, "Launched");
+        public WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetZoneId, int baseZoneId, WarFormationSize size) => new WarOrderResult(true, "Launched");
         public WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size) => new WarOrderResult(true, "Air doctrine set");
         public WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset) => new WarOrderResult(true, "Economy preset");
         public WarCategoryProductionView ReadCategoryProduction(byte side) => default;
@@ -373,7 +366,7 @@ internal static class ExtensionArchitectureTests
         public int OpsRevision => 17;
         public IReadOnlyList<WarOpsActionChoice> GetOpsActionsAt(byte side, int zoneId, int linkId, int unitId, float x, float z) => Array.Empty<WarOpsActionChoice>();
         public WarOpsResult CallOpsAction(byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) => new WarOpsResult(true, "OPS fired");
-        public void PlanAiOps(byte side, int frontId, int targetZoneId) => PlanAiCalls++;
+        public void PlanAiOps(byte side, int targetZoneId) => PlanAiCalls++;
         public bool TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
         {
             view = new WarOpsOpView(50f, 100f, 2f, 3f, 5f, 4, true);
@@ -772,7 +765,7 @@ internal static class ExtensionArchitectureTests
                 TestRunner.Assert(!TheaterState.TryFortifyZone(9, 0), "ZoneUrban guards side == 0");
                 TestRunner.Assert(TheaterState.TryFortifyZone(9, 1) && zoneUrban.FortifyZoneCalls == 1, "ZoneUrban TryFortifyZone");
                 TestRunner.Assert(TheaterState.QueryZoneUrban(9, out int tier, out int intact, out int initial) && tier == 3 && intact == 5 && initial == 6, "ZoneUrban QueryZoneUrban");
-                TestRunner.Assert(TheaterState.TryNearestFrontlineEdge(1, 0f, 0f, out float fx, out float fz) && fx == 100f && fz == 200f, "Territory port routed");
+                TestRunner.Assert(TheaterState.TryNearestControlledEdge(1, 0f, 0f, out float fx, out float fz) && fx == 100f && fz == 200f, "Territory port routed");
                 TestRunner.Assert(TheaterState.AirAssault.ObservationAvailable, "AirAssault port routed");
 
                 TheaterState.UnbindZoneUrban();

@@ -27,13 +27,14 @@ internal static class MfdRail
     private static RectTransform rail;
     private static RectTransform stowage;
     private static RectTransform footerRoot;
-    private static AvFrame plate;
+    private static AvFrame plate, footerWell;
     private static RectTransform pages;
     private static AvScrollView navigation;
-    private static Image footerRule;
+    private static Image footerRule, statusLed;
     private static TMP_Text clockText, localText, netHostText;
     private static AvControl foldBtn;
     private static AvTicker ticker;
+    private static AvFocusScope focusScope;
 
     private static readonly TMP_Text[] headers = new TMP_Text[MaxHeaders];
     private static readonly Image[] foldedDividers = new Image[MaxHeaders];
@@ -53,6 +54,7 @@ internal static class MfdRail
     private static bool hadTimedOps;
     private static bool badgesDirty = true;
     private static bool motionActive;
+    private static bool focusTicked;
     private static string lastClockRaw, lastLocalRaw, lastNetLabel, lastFactionTag;
     private static bool lastServer;
 
@@ -72,6 +74,22 @@ internal static class MfdRail
         {
             if (keys[i].Entry.Code != code) continue;
             return keys[i].Open();
+        }
+        return false;
+    }
+
+    public static bool StepScreen(int delta)
+    {
+        if (keys.Count == 0 || delta == 0) return false;
+        int cur = -1;
+        for (int i = 0; i < keys.Count; i++)
+            if (keys[i].Latched) { cur = i; break; }
+        int dir = delta > 0 ? 1 : -1;
+        int start = cur < 0 ? 0 : cur;
+        for (int step = 1; step <= keys.Count; step++)
+        {
+            int next = (start + dir * step + keys.Count * 4) % keys.Count;
+            if (keys[next].Open()) return true;
         }
         return false;
     }
@@ -149,6 +167,21 @@ internal static class MfdRail
             }
 
             BuildFooter();
+            focusScope = new AvFocusScope
+            {
+                Root = rail,
+                Context = "mfd",
+                OnPrevPage = () => MfdPanelDock.ActiveConsole()?.StepPage(-1),
+                OnNextPage = () => MfdPanelDock.ActiveConsole()?.StepPage(1),
+                OnPrevSubTab = () => StepScreen(-1),
+                OnNextSubTab = () => StepScreen(1),
+                OnPrimaryAction = MfdColumnFold.Toggle,
+                OnCancel = () =>
+                {
+                    if (MapPicker.IsBusy) { MapPicker.DisarmAll(); return; }
+                    if (!MfdColumnFold.Folded) MfdColumnFold.Fold();
+                },
+            };
 
             stowage = AvLay.Child(rail, "Stowed bezel");
             stowage.gameObject.SetActive(false);
@@ -203,6 +236,16 @@ internal static class MfdRail
         footerRule = AvLay.Solid(footerRoot, "Rule", Color.clear);
         footerRule.raycastTarget = false;
 
+        footerWell = AvFrame.Add(footerRoot, "Well", default);
+        footerWell.Radius = 0f;
+        footerWell.Stroke = 1f;
+        footerWell.Recessed = true;
+        footerWell.Shade = 0f;
+        footerWell.raycastTarget = false;
+
+        statusLed = AvLay.Solid(footerWell.rectTransform, "Led", Color.clear);
+        statusLed.raycastTarget = false;
+
         clockText = AvText.Make(footerRoot, "Clock", AvTextRole.DataStrong, MfdStrings.Rail.T000, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(clockText, false);
         clockText.raycastTarget = false;
@@ -215,7 +258,7 @@ internal static class MfdRail
         AvText.Fit(netHostText, false);
         netHostText.raycastTarget = false;
 
-        foldBtn = AvControl.Make(footerRoot, new AvControl.Spec(MfdStrings.Rail.FoldConsole, MfdColumnFold.Toggle, AvButtonStyle.Quiet, AvIcon.ChevronLeft));
+        foldBtn = AvControl.Make(footerRoot, new AvControl.Spec(MfdStrings.Rail.FoldConsole, MfdColumnFold.Toggle, AvButtonStyle.Default, AvIcon.ChevronLeft));
         foldBtn.Rect.name = "FoldButton";
         foldBtn.Bracket = 0f;
         foldBtn.SingleLine();
@@ -506,34 +549,56 @@ internal static class MfdRail
         float w = width - padX * 2f;
         MfdChromeLay.Place(footerRoot, new Rect(padX, -(height - footerH - 4f), w, footerH));
         MfdChromeLay.Place(footerRule.rectTransform, new Rect(0f, 0f, w, 1f));
+        AvBind.Active(footerRule.gameObject, laidCompact);
+        AvBind.Active(footerWell.gameObject, !laidCompact);
         AvBind.Active(clockText.gameObject, !laidCompact);
         AvBind.Active(localText.gameObject, !laidCompact);
         AvBind.Active(netHostText.gameObject, !laidCompact);
         foldBtn.SetIcon(laidFolded ? AvIcon.ChevronRight : AvIcon.ChevronLeft);
         foldBtn.Label = laidCompact ? "" : MfdStrings.Rail.FoldConsole;
-        AvTip.Set(foldBtn.Rect, laidFolded ? "Expand console panel and event log." : "Fold the panel to give the map more room.");
+        AvTip.Set(foldBtn.Rect, laidFolded ? MfdStrings.Chrome.RailExpandTip : MfdStrings.Chrome.RailFoldTip);
         float buttonH = laidCompact ? 34f : 32f;
         MfdChromeLay.Place(foldBtn.Rect, new Rect(0f, -(footerH - buttonH - 2f), w, buttonH));
         if (laidCompact) return;
 
+        float wellH = Mathf.Max(42f, footerH - buttonH - 12f);
+        MfdChromeLay.Place(footerWell.rectTransform, new Rect(0f, -5f, w, wellH));
+        MfdChromeLay.Place(statusLed.rectTransform, new Rect(8f, laidNamesOnly ? -10f : -12f, 4f, 4f));
         localText.alignment = laidNamesOnly ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
         if (laidNamesOnly)
         {
-            MfdChromeLay.Place(clockText.rectTransform, new Rect(4f, -3f, w - 8f, 20f));
-            MfdChromeLay.Place(localText.rectTransform, new Rect(4f, -24f, w - 8f, 16f));
-            MfdChromeLay.Place(netHostText.rectTransform, new Rect(4f, -42f, w - 8f, 16f));
+            MfdChromeLay.Place(clockText.rectTransform, new Rect(16f, -6f, w - 22f, 18f));
+            MfdChromeLay.Place(localText.rectTransform, new Rect(8f, -25f, w - 14f, 16f));
+            MfdChromeLay.Place(netHostText.rectTransform, new Rect(8f, -41f, w - 14f, 16f));
             return;
         }
-        float clockW = Mathf.Floor(w * .46f);
-        MfdChromeLay.Place(clockText.rectTransform, new Rect(8f, -5f, clockW - 8f, 25f));
-        MfdChromeLay.Place(localText.rectTransform, new Rect(clockW, -5f, w - clockW - 8f, 25f));
-        MfdChromeLay.Place(netHostText.rectTransform, new Rect(8f, -28f, w - 16f, 20f));
+        float clockW = Mathf.Floor(w * .48f);
+        MfdChromeLay.Place(clockText.rectTransform, new Rect(16f, -8f, clockW - 16f, 22f));
+        MfdChromeLay.Place(localText.rectTransform, new Rect(clockW, -8f, w - clockW - 8f, 22f));
+        MfdChromeLay.Place(netHostText.rectTransform, new Rect(16f, -30f, w - 24f, 18f));
     }
 
     internal static void WakeMotion() => motionActive = true;
 
     private static void StepKeyMotion()
     {
+        // Also with a dropdown open: its scope lies on top and takes the presses.
+        if (DynamicMap.mapMaximized && focusScope != null)
+        {
+            RectTransform activeRoot = !MfdColumnFold.Folded && MfdPanelDock.ActiveConsole() is AvConsole c ? c.Root : rail;
+            if (activeRoot != null && focusScope.Root != activeRoot)
+            {
+                focusScope.Root = activeRoot;
+                focusScope.LastRect = default;
+            }
+            focusTicked = true;
+            AvFocusNav.Tick(focusScope);
+        }
+        else if (focusTicked)
+        {
+            focusTicked = false;
+            AvFocusNav.PopScope(focusScope);
+        }
         if (!motionActive) return;
         float dt = Time.unscaledDeltaTime;
         bool any = false;
@@ -548,8 +613,10 @@ internal static class MfdRail
         lastStyleGen = AvStyleHost.FuiGeneration;
         lastMotionGen = AvMotion.Revision;
 
-        plate.Paint(Role("surface-inert", AvTheme.SurfaceInert).WithAlpha(.98f), Color.clear);
-        plate.SetTopSpecular(Role("hairline", AvTheme.Hairline));
+        plate.Paint(Role("surface-inert", AvTheme.SurfaceInert).WithAlpha(.98f), Role("hairline", AvTheme.Hairline).WithAlpha(.55f));
+        plate.Stroke = 1f;
+        plate.SetBracket(6f, Role("select", AvTheme.Accent).WithAlpha(.42f));
+        plate.SetTopSpecular(Role("ink", AvTheme.TextPrimary).WithAlpha(.07f));
         navigation.Restyle();
         Color rule = Role("hairline", AvTheme.Hairline);
         Color secondary = Role("ink-dim", AvTheme.Dim);
@@ -558,8 +625,12 @@ internal static class MfdRail
             headers[i].color = secondary;
             foldedDividers[i].color = rule.WithAlpha(.65f);
         }
-        footerRule.color = rule;
-        clockText.color = Role("select", AvTheme.Accent);
+        footerRule.color = Role("select", AvTheme.Accent).WithAlpha(.55f);
+        Color select = Role("select", AvTheme.Accent);
+        footerWell.Paint(Role("ground", AvTheme.Ground).WithAlpha(.55f), rule.WithAlpha(.55f));
+        footerWell.SetLeftBar(2f, select.WithAlpha(.80f));
+        statusLed.color = Role("ready", AvTheme.Accent);
+        clockText.color = select;
         localText.color = secondary;
         netHostText.color = secondary;
         foldBtn.Restyle();
@@ -569,6 +640,8 @@ internal static class MfdRail
     public static void Park()
     {
         AvConsoleLook.SetDockedInRail(false);
+        focusTicked = false;
+        if (focusScope != null) AvFocusNav.PopScope(focusScope);
         if (rail == null) return;
         ReleaseStowed();
         rail.gameObject.SetActive(false);
@@ -593,8 +666,13 @@ internal static class MfdRail
         stowage = null;
         footerRoot = null;
         plate = null;
+        footerWell = null;
         footerRule = null;
+        statusLed = null;
         clockText = localText = netHostText = null;
+        if (focusScope != null) AvFocusNav.PopScope(focusScope);
+        focusScope = null;
+        focusTicked = false;
         pages = null;
         navigation = null;
         foldBtn = null;
@@ -627,6 +705,10 @@ internal static class MfdRail
     internal static Color Role(string role, Color fallback) => AvStyleHost.FuiColor(role, fallback);
 }
 
+/// <summary>
+/// One page button on the map's left navigation rail: icon, name, count badge, tooltip and hover colours; a click presses
+/// the hidden stock bezel button behind it.
+/// </summary>
 internal sealed class MfdRailKey
 {
     private const float IconSize = 20f;
@@ -641,6 +723,8 @@ internal sealed class MfdRailKey
     private readonly TMP_Text name;
     private readonly AvFrame badgePill;
     private readonly TMP_Text badgeText;
+    private readonly string enabledTip;
+    private readonly string titleText;
 
     private bool hover;
     private bool pressed;
@@ -666,26 +750,27 @@ internal sealed class MfdRailKey
         Rect = AvLay.Child(parent, "Key " + entry.Code);
         string tipDesc = entry.Code switch
         {
-            "WMC" => "Wing orders, formations and assignments.",
-            "SQD" or "PILOT" => "Pilot records, authorizations and studio.",
-            "STR" => "Theater command, fronts and intel.",
-            "MIS" => "Available jobs, briefing and objectives.",
-            "OPS" => "Operations, FOB and support assets.",
-            "FAC" => "Faction economy, politics and theater events.",
-            "COM" => "Team calls, map markers and messages.",
-            "MAP" => "Map tools, layers and airfields.",
-            "TGT" => "Contacts, groups and display filters.",
-            "DRN" => "Drone assignments and status.",
-            "SET" => "Pilot preferences and server settings.",
-            "ENV" => "Weather, winds and visibility.",
-            "RAD" => "Radio channels and broadcasts.",
-            "HUD" => "HUD markers and display layers.",
-            "ENC" => "Field encyclopedia: aircraft, vehicles, ordnance and lore.",
-            "MISC" => "Incident archive, spawning and sandbox tools.",
+            "WMC" => MfdStrings.Chrome.TipWmc,
+            "SQD" or "PILOT" => MfdStrings.Chrome.TipSqd,
+            "STR" => MfdStrings.Chrome.TipStr,
+            "MIS" => MfdStrings.Chrome.TipMis,
+            "OPS" => MfdStrings.Chrome.TipOps,
+            "FAC" => MfdStrings.Chrome.TipFac,
+            "COM" => MfdStrings.Chrome.TipCom,
+            "MAP" => MfdStrings.Chrome.TipMap,
+            "TGT" => MfdStrings.Chrome.TipTgt,
+            "DRN" => MfdStrings.Chrome.TipDrn,
+            "SET" => MfdStrings.Chrome.TipSet,
+            "ENV" => MfdStrings.Chrome.TipEnv,
+            "RAD" => MfdStrings.Chrome.TipRad,
+            "HUD" => MfdStrings.Chrome.TipHud,
+            "ENC" => MfdStrings.Chrome.TipEnc,
+            "MISC" => MfdStrings.Chrome.TipMisc,
             _ => ""
         };
-        string title = entry.HasName ? entry.Name : entry.Code;
-        AvTip.Set(Rect, tipDesc.Length > 0 ? title + ": " + tipDesc : title);
+        titleText = entry.HasName ? entry.Name : entry.Code;
+        enabledTip = MfdStrings.Chrome.RailKeyTip(titleText, tipDesc);
+        AvTip.Set(Rect, enabledTip);
         frame = AvFrame.Add(Rect, "Frame", default);
         AvLay.Fill(frame.rectTransform);
         frame.Radius = 3f;
@@ -717,6 +802,7 @@ internal sealed class MfdRailKey
         hit.Cue = AvUiCue.Navigate;
         hit.Refuses = true;
         hit.Hover = on => { hover = on; Restyle(); };
+        hit.FocusChanged = on => { hover = on; Restyle(); };
         hit.Press = on => { pressed = on; Restyle(); };
         hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) Press(); };
         Restyle(snap: true);
@@ -744,6 +830,7 @@ internal sealed class MfdRailKey
         if (available == next) return;
         available = next;
         hit.Interactable = next;
+        AvTip.Set(Rect, next ? enabledTip : MfdStrings.Chrome.RailKeyDisabledTip(titleText, MfdStrings.Chrome.RailRequiresAircraftTip));
         Restyle();
     }
 
@@ -836,6 +923,8 @@ internal sealed class MfdRailKey
         targetIcon = selected || focused ? accent : available ? dim : muted;
         motionDuration = pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds;
         frame.SetLeftBar(selected ? 3f : 0f, accent);
+        frame.SetBracket(0f, Color.clear);
+        frame.SetTopSpecular(selected ? MfdRail.Role("ink", AvTheme.TextPrimary).WithAlpha(.12f) : Color.clear);
         if (!hasPainted || snap || AvMotion.ReducedMotion)
         {
             hasPainted = true;
@@ -856,9 +945,10 @@ internal sealed class MfdRailKey
         }
         if (badgeCount == 0) return;
         Color badgeTone = badgeWarning ? MfdRail.Role("caution", AvTheme.Warning) : accent;
+        bool outline = folded || badgeWarning;
         badgePill.Paint(folded ? badgeTone.WithAlpha(.24f) : badgeTone.WithAlpha(.16f),
-            folded ? badgeTone.WithAlpha(.65f) : Color.clear);
-        badgePill.Stroke = folded ? 1f : 0f;
+            outline ? badgeTone.WithAlpha(.65f) : Color.clear);
+        badgePill.Stroke = outline ? 1f : 0f;
         if (badgeText.color != badgeTone) badgeText.color = badgeTone;
     }
 

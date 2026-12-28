@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.World.Domain;
@@ -6,6 +7,8 @@ namespace BoscaliSummer.Features.World.Domain;
 internal static class RainVisualMath
 {
     public const int MaxParticles = 2500;
+    // With RainScreen's streaks filling the air, the drops only have to give depth close by.
+    public const float VeiledShare = 0.4f;
     public const float BaseEmissionSlow = 800f;
     public const float BaseEmissionFast = 12000f;
     public const float ReferenceSpeed = 250f;
@@ -20,8 +23,11 @@ internal static class RainVisualMath
     public static float StreakAlpha(float intensity)
     {
         float i = Scalar.Clamp01(intensity);
-        return 0.18f * i + 0.20f * i * i;
+        return 0.26f * i + 0.22f * i * i;
     }
+
+    // Metres a drop smears over in the eye: a short line at a hover, a long one at speed.
+    public static float StreakLength(float apparentSpeed) => Math.Max(0.35f, Math.Min(2.4f, apparentSpeed / 26f));
 
     public static void ViewCoverage(float fieldOfView, float aspect, out float width, out float height)
     {
@@ -111,7 +117,7 @@ internal static class RainSkyMath
     public static void StreakColor(float fogR, float fogG, float fogB, float lightLevel,
         out float r, out float g, out float b)
     {
-        float light = Math.Max(Scalar.Clamp01(lightLevel), 0.06f) * 0.48f;
+        float light = Math.Max(Scalar.Clamp01(lightLevel), 0.06f) * 0.85f; // drops gather the bright sky, so they stand out light
         const float blend = 0.45f;
         r = (fogR + (0.80f - fogR) * blend) * light;
         g = (fogG + (0.86f - fogG) * blend) * light;
@@ -119,6 +125,10 @@ internal static class RainSkyMath
     }
 }
 
+/// <summary>
+/// Colour maths for light under cloud: greys and dims the sun below an overcast, darkens moonlit nights and clouds, and
+/// adds golden hour haze.
+/// </summary>
 internal static class OvercastLook
 {
     public const float CoverFloor = 0.1f;
@@ -352,7 +362,6 @@ internal static class AtmosphericSurfaceMath
     // shortcut: 2400 m is Heartland's mask scale (Ignus's mask is blank); re-measure with the kit's port035-snow-native when another map gets one.
     internal static float NativeSnowLevel(float cover, float line) =>
         Scalar.Clamp01(1f - (line + 500f * (1f - Scalar.Clamp01(cover))) / 2400f);
-    internal static float GroundDrawRange(float cameraAltitude) => Math.Min(26000f, 3500f + 2f * Math.Max(0f, cameraAltitude));
 }
 
 internal static class CanopyScoring
@@ -420,6 +429,13 @@ internal static class CanopyShaderParams
         return current < target ? Math.Min(target, current + step) : Math.Max(target, current - step);
     }
 
+    // How hard slipstream and G tear at the beads: 0 lets only heavy ones run, 1 clears the glass. Most of it comes during the take-off run.
+    public static float Shear(float airspeedMps, float apparentG)
+    {
+        float q = Math.Max(0f, airspeedMps) / 55f;
+        return Scalar.Clamp01(1f - (float)Math.Exp(-q * q) + 0.1f * Math.Max(0f, apparentG - 1f));
+    }
+
     public static float Evaporation(float temperatureC, float dewpointC)
     {
         float deficit = Scalar.Clamp01((temperatureC - dewpointC) / 15f);
@@ -472,10 +488,10 @@ internal static class StormLightning
     internal static bool TryHero(in Superstructure s, uint layoutSeed, int slot, out LightningEvent strike)
     {
         strike = default;
-        if (s.Kind == SuperstructureKind.Lenticulars || s.Strength < 0.3f) return false;
-        float radius = s.Kind == SuperstructureKind.ShelfLine ? s.Size * 0.6f : s.Size;
+        // The other set pieces are made of storm cells and strike as those.
+        if (s.Kind != SuperstructureKind.StormEye || s.Strength < 0.3f) return false;
         uint seed = layoutSeed ^ unchecked((uint)(11939 * ((int)s.Set + 1)));
-        return TryEvent(s.X, s.Z, radius, s.Top, 1300f, 2f + 6f * s.Strength, seed, slot, out strike);
+        return TryEvent(s.X, s.Z, s.Size, s.Top, 1300f, 2f + 6f * s.Strength, seed, slot, out strike);
     }
 
     private static bool TryEvent(float x, float z, float radius, float top, float bottom, float rate, uint seed, int slot, out LightningEvent strike)
@@ -497,13 +513,17 @@ internal static class StormLightning
     }
 }
 
+/// <summary>
+/// Pure rules for how rough the sea looks: sea wind from weather, wave lengths, steepness and streaks, storm peaks, ship
+/// wakes, and spray from low aircraft, missiles and bows.
+/// </summary>
 internal static class SeaState
 {
     internal const int WaveCount = 16;
     internal const int SwellCount = 4;
     private const double Gravity = 9.81;
     private const double LongestWave = 320.0, WaveRatio = 0.76;
-    internal const float HeightCap = 11.5f;
+    internal const float HeightCap = 14f;
     private const double WindCap = 28.0;
     internal const float SwellHeight = 0.7f;
     internal const float CalmFloor = 3.5f;
@@ -640,14 +660,64 @@ internal static class SeaState
         return Scalar.Clamp01(Math.Max(Math.Max(cf, oa), rainStorm));
     }
 
+    // A crest folds over where the waves' pinches add up past 1. Light seas are kept from ever getting there; a storm keeps 3.6 sigma
+    // clear of it instead: sixteen crests never meet, and guarding against that rounded every big sea into a dune.
     internal static float NormalizedSteepness(float wind, float[] amplitudes)
     {
         float steep = Steepness(wind);
-        float leanSum = 0f;
+        float leanSum = 0f, spread = 0f;
         int n = Math.Min(WaveCount, amplitudes.Length);
         for (int i = 0; i < n; i++)
-            leanSum += steep * (float)(2.0 * Math.PI / Wavelength(i)) * amplitudes[i];
-        return leanSum > 0.98f ? steep * 0.98f / leanSum : steep;
+        {
+            float lean = (float)(2.0 * Math.PI / Wavelength(i)) * amplitudes[i];
+            leanSum += lean;
+            spread += 0.5f * lean * lean;
+        }
+        if (!(leanSum > 0f)) return steep;
+        return Math.Min(steep, Math.Max(0.98f / leanSum, 0.28f / (float)Math.Sqrt(spread)));
+    }
+
+    // A gale has crossed far more water than a breeze: its seas are longer, not only higher.
+    internal static float Fetch(float wind) => Scalar.Lerp(OceanSpectrum.DefaultFetchMetres, 300000f, Storminess(wind));
+
+    // Where waves this high begin to break and lose height, as the depth picture holds it (exp(-depth / 12 m)): in water 1.6 times as deep
+    // as they are high, a light sea from 7.2 m.
+    internal static float ShoalStart(float significantHeight) => Math.Min(0.55f, (float)Math.Exp(-1.6 * significantHeight / 12.0));
+
+    // How much of the sea stands (dx, dz) from a ship: none along the hull, all of it `outer` metres from the keel line. Ocean.shader's Calm().
+    internal static float HullCalm(double dx, double dz, float headingX, float headingZ, float keel, float inner, float outer)
+    {
+        double along = Math.Min(Math.Max(dx * headingX + dz * headingZ, -keel), keel);
+        double x = dx - headingX * along, z = dz - headingZ * along;
+        return Scalar.SmoothStep(inner, outer, (float)Math.Sqrt(x * x + z * z));
+    }
+
+    internal const int DiscSpokes = 384;
+    internal const float DiscWaves = 4500f, DiscHorizon = 181000f;
+
+    // The sheet the sea is drawn on: rings round the camera, as far apart as Ocean.shader's vert() counts on, out past the last wave and then on
+    // to the horizon. The game's own plane has vertices only 1 km out and stretched a storm's waves past that into straight ridges 5 km long.
+    // Far triangles come first: the sea writes no depth, so a near crest has to be drawn over what it hides.
+    internal static void Disc(out float[] xz, out int[] triangles)
+    {
+        var rings = new List<float> { 0f };
+        for (float r = 0f; r < DiscHorizon; rings.Add(r)) r += r < DiscWaves ? 4f + 0.016f * r : 0.3f * r;
+        xz = new float[rings.Count * DiscSpokes * 2];
+        for (int i = 0; i < xz.Length / 2; i++)
+        {
+            double angle = 2.0 * Math.PI * (i % DiscSpokes) / DiscSpokes;
+            xz[2 * i] = (float)(Math.Sin(angle) * rings[i / DiscSpokes]);
+            xz[2 * i + 1] = (float)(Math.Cos(angle) * rings[i / DiscSpokes]);
+        }
+        triangles = new int[(rings.Count - 1) * DiscSpokes * 6];
+        int next = 0;
+        for (int ring = rings.Count - 2; ring >= 0; ring--)
+            for (int spoke = 0; spoke < DiscSpokes; spoke++)
+            {
+                int a = ring * DiscSpokes + spoke, b = ring * DiscSpokes + (spoke + 1) % DiscSpokes;
+                triangles[next++] = a; triangles[next++] = a + DiscSpokes; triangles[next++] = b;
+                triangles[next++] = b; triangles[next++] = a + DiscSpokes; triangles[next++] = b + DiscSpokes;
+            }
     }
 
     internal static float ShipBowSprayIntensity(float speed, float waveHeight, float stormIntensity)

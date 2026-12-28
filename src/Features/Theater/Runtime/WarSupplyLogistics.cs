@@ -301,7 +301,7 @@ internal sealed class WarSupplyLogistics
     {
         chosen = null; forward = true; start = dest = default; targetIdx = 0;
         // ONLY pick safe friendly-to-friendly supply links (never route unarmed trucks onto contested links into enemy zones!).
-        // Prioritize friendly rear links feeding a front HQ zone with an active offensive or low supply flow.
+        // The roads from the rear to a town that has to be held come first, and those that carry little.
         float bestScore = float.NegativeInfinity;
         for (int l = 0; l < model.Links.Count; l++)
         {
@@ -310,11 +310,11 @@ internal sealed class WarSupplyLogistics
                 !model.TryGetZone(link.ZoneA, out Zone za) || !model.TryGetZone(link.ZoneB, out Zone zb)) continue;
             if (za.Owner != side || zb.Owner != side) continue;
 
-            bool aFront = IsFrontAdjacentZone(model, side, za.Id);
-            bool bFront = IsFrontAdjacentZone(model, side, zb.Id);
+            bool aHeld = IsHeld(model, side, za.Id);
+            bool bHeld = IsHeld(model, side, zb.Id);
             float score = (1f - link.SupplyFlow) * 50f;
-            if (aFront != bFront) score += 30f;
-            else if (aFront && bFront) score += 10f;
+            if (aHeld != bHeld) score += 30f;
+            else if (aHeld && bHeld) score += 10f;
             if (za.Kind == WarZoneKind.Factory || zb.Kind == WarZoneKind.Factory) score += 15f;
             // An accepted escort or interdiction needs a convoy on its road.
             if (HasConvoyContract(model, link.Id)) score += 100f;
@@ -323,12 +323,12 @@ internal sealed class WarSupplyLogistics
 
             if (score > bestScore)
             {
-                // Drive from factory/higher-supply rear toward front-adjacent or lower-supply zone.
+                // From the factory or the better supplied rear to the town that has to be held.
                 bool along;
                 if (za.Kind == WarZoneKind.Factory && zb.Kind != WarZoneKind.Factory) along = true;
                 else if (zb.Kind == WarZoneKind.Factory && za.Kind != WarZoneKind.Factory) along = false;
-                else if (bFront && !aFront) along = true;
-                else if (aFront && !bFront) along = false;
+                else if (bHeld && !aHeld) along = true;
+                else if (aHeld && !bHeld) along = false;
                 else along = za.Supply >= zb.Supply;
                 // A link no truck can start on must not stay the best pick: it would starve every other link.
                 if (!TrySnapRoute(link.RoadPath, along, out GlobalPosition from, out int firstIdx, out GlobalPosition to)) continue;
@@ -338,18 +338,8 @@ internal sealed class WarSupplyLogistics
         return chosen != null;
     }
 
-    private static bool IsFrontAdjacentZone(WarModel model, byte side, int zoneId)
-    {
-        if (!model.TryGetZone(zoneId, out Zone z)) return false;
-        for (int i = 0; i < z.LinkIds.Length; i++)
-        {
-            if (!model.TryGetLink(z.LinkIds[i], out Link l)) continue;
-            int otherId = l.ZoneA == zoneId ? l.ZoneB : l.ZoneA;
-            if (model.TryGetZone(otherId, out Zone other) && other.Owner != side)
-                return true;
-        }
-        return false;
-    }
+    private static bool IsHeld(WarModel model, byte side, int zoneId) =>
+        model.FindObjective(side, zoneId) is { Task: WarObjectiveTask.Hold };
 
     private static bool HasConvoyContract(WarModel model, int linkId)
     {
@@ -404,12 +394,13 @@ internal sealed class WarSupplyLogistics
         bdfTruckDef = palaTruckDef = fallbackTruckDef = null;
         if (enc.vehicles == null) return;
 
-        bdfTruckDef = FindTruckByKeys(enc.vehicles, WarBrigadeCatalog.BdfSupplyTruckKeys);
-        palaTruckDef = FindTruckByKeys(enc.vehicles, WarBrigadeCatalog.PalaSupplyTruckKeys);
+        bdfTruckDef = FindTruckByKeys(enc.vehicles, WarGroupCatalog.BdfSupplyTruckKeys);
+        palaTruckDef = FindTruckByKeys(enc.vehicles, WarGroupCatalog.PalaSupplyTruckKeys);
         for (int i = 0; i < enc.vehicles.Count; i++)
         {
             VehicleDefinition v = enc.vehicles[i];
-            if (v == null || v.unitPrefab == null || v.disabled || WarBrigadeCatalog.IsExcludedVehicle(v.jsonKey) ||
+            if (v == null || v.unitPrefab == null || v.disabled ||
+                WarGroupCatalog.IsExcludedVehicle(v.jsonKey) || WarGroupCatalog.IsMilitiaVehicle(v.jsonKey) ||
                 !v.unitPrefab.TryGetComponent(out GroundVehicle gv) || gv.UnitCommand == null) continue;
             if (v.vehicleType == VehicleType.TRUCK && (fallbackTruckDef == null || v.value < fallbackTruckDef.value))
                 fallbackTruckDef = v;

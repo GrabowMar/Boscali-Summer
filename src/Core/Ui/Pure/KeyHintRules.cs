@@ -10,6 +10,10 @@ internal readonly struct KeyHint
     public KeyHint(string key, string text) { Key = key; Text = text; }
 }
 
+/// <summary>
+/// Rules for the key list on the flight HUD: when it shows for new pilots and fades out, what the dismiss key does, and
+/// which bound keys fit in it; no game types.
+/// </summary>
 internal static class KeyHintRules
 {
     public const float AutoSeconds = 600f, FadeSeconds = 10f;

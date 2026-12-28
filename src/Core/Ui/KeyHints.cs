@@ -62,11 +62,12 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         done = settings.File.Bind("KeyHints", "StepsDone", 0, "First steps of the HELP page already done (bit mask).");
         dismiss = settings.File.Bind("Keys", "KeyHintsDismissKey", KeyCode.F11,
             "Press while the HUD key list shows to turn it off. None disables the key.");
-        clientBoard.AddKey("HIDE KEY HINTS", "Turns the key list off while it shows.", dismiss, false);
+        clientBoard.AddKey(MfdStrings.Shell.HideKeyHintsLabel, MfdStrings.Shell.HideKeyHintsHelp, dismiss, false);
         flown = flownSaved.Value;
-        clientBoard.Add(new ClientSettingChoice("FLIGHT AIDS", "KEY HINTS",
-            "AUTO lists the mod's keys on the HUD for your first 10 minutes of flying.",
-            mode, new[] { "AUTO", "ON", "OFF" }, null, tab: SettingsTab.Hud));
+        AvFocusNav.DeviceChanged += OnDeviceChanged;
+        clientBoard.Add(new ClientSettingChoice("FLIGHT AIDS", MfdStrings.Shell.KeyHintsChoiceLabel,
+            MfdStrings.Shell.KeyHintsChoiceHelp,
+            mode, new[] { MfdStrings.Shell.KeyHintsModeAuto, MfdStrings.Shell.KeyHintsModeOn, MfdStrings.Shell.KeyHintsModeOff }, null, tab: SettingsTab.Hud));
     }
 
     internal KeyHintMode Mode { get => mode.Value; set { mode.Value = value; nextTick = 0f; } }
@@ -88,8 +89,11 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         Save();
     }
 
+    private void OnDeviceChanged(AvInputDevice _) => nextNames = 0f;
+
     private void OnDestroy()
     {
+        AvFocusNav.DeviceChanged -= OnDeviceChanged;
         Save();
         if (panel != null) Destroy(panel.gameObject);
         if (Live == this) Live = null;
@@ -204,20 +208,25 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         return name;
     }
 
-    /// <summary>The game action's binding: keyboard first, then mouse, then a joystick button.</summary>
+    /// <summary>The game action's binding, prioritizing the currently active input device family.</summary>
     private static string Game(string action)
     {
         Player player = GameManager.playerInput;
         if (player == null) return null;
-        for (ControllerType type = ControllerType.Keyboard; ; )
+        bool padActive = AvFocusNav.ActiveDevice != AvInputDevice.KeyboardMouse;
+        ControllerType first = padActive ? ControllerType.Joystick : ControllerType.Keyboard;
+        ControllerType second = padActive ? ControllerType.Keyboard : ControllerType.Mouse;
+        ControllerType third = padActive ? ControllerType.Mouse : ControllerType.Joystick;
+        for (int pass = 0; pass < 3; pass++)
         {
+            ControllerType type = pass == 0 ? first : pass == 1 ? second : third;
             ActionElementMap map = player.controllers.maps.GetFirstElementMapWithAction(type, action, false);
             if (map != null)
-                return (type == ControllerType.Joystick ? "JOY " : type == ControllerType.Mouse ? "MOUSE " : "") +
-                    map.elementIdentifierName.ToUpperInvariant();
-            if (type == ControllerType.Joystick) return null;
-            type = type == ControllerType.Keyboard ? ControllerType.Mouse : ControllerType.Joystick;
+                return (type == ControllerType.Joystick ? MfdStrings.Shell.JoyPrefix(map.elementIdentifierName.ToUpperInvariant())
+                    : type == ControllerType.Mouse ? MfdStrings.Shell.MousePrefix(map.elementIdentifierName.ToUpperInvariant())
+                    : map.elementIdentifierName.ToUpperInvariant());
         }
+        return null;
     }
 
     // The game's wheel button opens the mod menu only while the cockpit setting says so.
@@ -234,22 +243,22 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         if (key != null) return key;
         if (!registry.TryGet("Hotas", "WingKey", out ConfigEntry<string> stick)) return null;
         string text = stick.Value ?? "";
-        return int.TryParse(text.Substring(text.LastIndexOf(':') + 1), out int button) ? "JOY BUTTON " + button : null;
+        return int.TryParse(text.Substring(text.LastIndexOf(':') + 1), out int button) ? MfdStrings.Shell.JoyButton(button) : null;
     }
 
     private void Candidates()
     {
         bool cockpit = CockpitState.Autopilot.Available;
         candidates.Clear();
-        candidates.Add(new KeyHint(MenuName(), "Mod menu"));
-        candidates.Add(new KeyHint(Game(MapAction), "Map and mod panels"));
-        candidates.Add(new KeyHint(ModName("MiscMenuKey"), "Help"));
-        candidates.Add(new KeyHint(ModName("MapHoldKey"), "Quick map (hold)"));
-        candidates.Add(new KeyHint(WingName(), "Wing orders (hold)"));
-        candidates.Add(new KeyHint(WingRosterState.WingOrders.Available ? Shortcut("CallWingman") : null, "Call a wingman"));
-        candidates.Add(new KeyHint(cockpit ? Shortcut("AutopilotLevel") : null, "Autopilot: level"));
-        candidates.Add(new KeyHint(ModName("CallKey"), "Call support"));
-        candidates.Add(new KeyHint(ModName("MarkCameraKey"), "Mark a point"));
+        candidates.Add(new KeyHint(MenuName(), MfdStrings.Shell.KeyHintModMenu));
+        candidates.Add(new KeyHint(Game(MapAction), MfdStrings.Shell.KeyHintMapPanels));
+        candidates.Add(new KeyHint(ModName("MiscMenuKey"), MfdStrings.Shell.KeyHintHelp));
+        candidates.Add(new KeyHint(ModName("MapHoldKey"), MfdStrings.Shell.KeyHintQuickMap));
+        candidates.Add(new KeyHint(WingName(), MfdStrings.Shell.KeyHintWingOrders));
+        candidates.Add(new KeyHint(WingRosterState.WingOrders.Available ? Shortcut("CallWingman") : null, MfdStrings.Shell.KeyHintCallWingman));
+        candidates.Add(new KeyHint(cockpit ? Shortcut("AutopilotLevel") : null, MfdStrings.Shell.KeyHintAutopilotLevel));
+        candidates.Add(new KeyHint(ModName("CallKey"), MfdStrings.Shell.KeyHintCallSupport));
+        candidates.Add(new KeyHint(ModName("MarkCameraKey"), MfdStrings.Shell.KeyHintMarkPoint));
         KeyHintRules.Select(candidates, rows);
     }
 
@@ -259,31 +268,31 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         into.Clear();
         string menu = MenuName(), map = Game(MapAction);
         if (menu != null)
-            into.Add(new FirstStep(Menu, menu, "In flight, open the mod menu"));
+            into.Add(new FirstStep(Menu, menu, MfdStrings.Shell.StepOpenModMenu));
         string quick = ModName("MapHoldKey");
         if (quick != null)
-            into.Add(new FirstStep(QuickMap, quick, "Hold it for the quick map"));
+            into.Add(new FirstStep(QuickMap, quick, MfdStrings.Shell.StepHoldQuickMap));
         if (map != null)
         {
-            into.Add(new FirstStep(Map, map, "Open the big map"));
-            into.Add(new FirstStep(Panel, map, "Open a mod panel on the map"));
+            into.Add(new FirstStep(Map, map, MfdStrings.Shell.StepOpenBigMap));
+            into.Add(new FirstStep(Panel, map, MfdStrings.Shell.StepOpenModPanel));
         }
         if (WingRosterState.WingOrders.Available && map != null)
             into.Add(Shortcut("CallWingman") is string call
-                ? new FirstStep(Wingman, call, "Call a wingman")
-                : new FirstStep(Wingman, map, "Call a wingman: open the map, then Wing"));
+                ? new FirstStep(Wingman, call, MfdStrings.Shell.StepCallWingman)
+                : new FirstStep(Wingman, map, MfdStrings.Shell.StepCallWingmanViaMap));
         if (CockpitState.Autopilot.Available && map != null)
             into.Add(WingRosterState.WingOrders.Available
-                ? new FirstStep(Autopilot, map, "Let the autopilot fly: map, Wing, Route, then NAV")
-                : new FirstStep(Autopilot, menu, "Try AUTOLAND (FLIGHT in the mod menu) near an airfield"));
+                ? new FirstStep(Autopilot, map, MfdStrings.Shell.StepAutopilotNav)
+                : new FirstStep(Autopilot, menu, MfdStrings.Shell.StepAutopilotAutoland));
         string support = ModName("CallKey");
         if (support != null)
-            into.Add(new FirstStep(Support, support, "Call support on a locked target (needs a forward base)"));
+            into.Add(new FirstStep(Support, support, MfdStrings.Shell.StepCallSupport));
         string mark = ModName("MarkCameraKey");
         if (mark != null)
-            into.Add(new FirstStep(Mark, mark, "Mark the point under your sight"));
+            into.Add(new FirstStep(Mark, mark, MfdStrings.Shell.StepMarkPoint));
         if (UnitControlState.Available)
-            into.Add(new FirstStep(TakeControl, map, "Pick a friendly unit on the map, press TAKE CONTROL"));
+            into.Add(new FirstStep(TakeControl, map, MfdStrings.Shell.StepTakeControl));
     }
 
     // ---- HUD ----
@@ -314,7 +323,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         if (dismiss.Value != KeyCode.None)
         {
             keyText.Append(KeyBindControl.Name(dismiss.Value));
-            actionText.Append("Hide this list");
+            actionText.Append(MfdStrings.Shell.KeyHintsHideRow);
         }
 
         string nextKeys = keyText.ToString().TrimEnd(), nextTexts = actionText.ToString().TrimEnd();
@@ -336,7 +345,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         group = go.GetComponent<CanvasGroup>();
         group.blocksRaycasts = false;
         head = Line("Head", font, material, NativeType.Label, 0f);
-        head.text = "KEYS";
+        head.text = MfdStrings.Shell.KeysHeader;
         head.fontStyle = FontStyles.Bold;
         keys = Line("Keys", font, material, RowPt, RowStep);
         keys.fontStyle = FontStyles.Bold;

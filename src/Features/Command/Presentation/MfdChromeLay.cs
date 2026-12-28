@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Placing and painting helpers for the frames around the big map: rules, panels, the smoked glass and surface fills of its
+/// bars and cards, and two-digit numbers.
+/// </summary>
 internal static class MfdChromeLay
 {
     public static void Place(RectTransform target, Rect area) =>

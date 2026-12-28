@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Patches;
 
+/// <summary>
+/// Builds the expanded map console when DynamicMap.Maximize runs (map size, page keys on top, docked pages, footer, news
+/// ticker) and puts the game's own layout back on Minimize.
+/// </summary>
 [HarmonyPatch]
 internal static class MfdRailPatch
 {
@@ -162,8 +166,6 @@ internal static class MfdRailPatch
         ReLayout(currentPanelWidth);
     }
 
-    public static event System.Action OnMaximized, OnMinimized;
-
     [HarmonyPostfix]
     [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Maximize))]
     private static void MaximizeHook(DynamicMap __instance)
@@ -171,7 +173,6 @@ internal static class MfdRailPatch
         try
         {
             MaximizePostfix(__instance);
-            if (DynamicMap.mapMaximized) OnMaximized?.Invoke();
         }
         catch (System.Exception e)
         {
@@ -261,7 +262,6 @@ internal static class MfdRailPatch
                 ? null
                 : MfdPanelInstaller.ResolveMfd(__instance.maximizedMapCanvas));
             Restore(onMinimize: true, dynamicMap: __instance);
-            OnMinimized?.Invoke();
         }
         catch (System.Exception e)
         {
@@ -309,7 +309,7 @@ internal static class MfdRailPatch
             Image ground = dynamicMap.mapBackground;
             ground.sprite = AvSprites.GroundGradient;
             ground.type = Image.Type.Simple;
-            ground.color = new Color(1f, 1f, 1f, 0.68f);
+            ground.color = Color.white.WithAlpha(0.68f);
         }
 
         dynamicMap.mapScaleCurrent = Mathf.Min(size.x, size.y);

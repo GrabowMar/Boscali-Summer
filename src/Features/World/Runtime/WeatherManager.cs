@@ -12,12 +12,15 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// The part of the weather manager that decides the weather: the host picks seed and sky and sends them, clients apply
+/// them, and wind and cloud are written into the game.
+/// </summary>
 [DefaultExecutionOrder(100)]
 internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 {
     private WeatherSettings settings;
-    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value && !ForeignMods.RainYielded;
-    private static bool SkyYielded => ForeignMods.SkyYielded;
+    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value;
     private float nextLocalSample;
     private bool DarkNightsEnabled => settings == null || settings.DarkNightsEnabled.Value;
     private WeatherNet network;
@@ -83,6 +86,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private float cloudShade;
     private int canopyAircraftId;
     private readonly TerrainRainDressing terrainRain = new TerrainRainDressing();
+    private readonly RainScreen rainScreen = new RainScreen();
     private readonly RainAtmosphere atmosphere = new RainAtmosphere();
     private readonly AtmosphereSky skyAtmosphere = new AtmosphereSky();
     private readonly SunDisc sunDisc = new SunDisc();
@@ -172,7 +176,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         return count;
     }
 
-    public bool IsEnabled => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("weather");
+    public bool IsEnabled => settings != null && settings.Enabled.Value && !WeatherState.Airless && MissionProfile.AllowsModule("weather");
 
     internal bool TrySampleView(float globalX, float globalZ, out WeatherViewSample sample)
     {
@@ -210,6 +214,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         flightClouds = new WeatherVolumeDressing(logger);
         context.AddClientEffect(flightClouds);
         context.AddClientEffect(terrainRain);
+        context.AddClientEffect(rainScreen);
         context.AddClientEffect(atmosphere);
         context.AddClientEffect(skyAtmosphere);
         context.AddClientEffect(lightning);
@@ -230,6 +235,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         RestoreNativeWeather();
         TeardownRainSystems();
         terrainRain.Reset();
+        rainScreen.Release();
         atmosphere.Restore();
         skyAtmosphere.Restore();
         clouds.Restore();
@@ -288,7 +294,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private bool Running => IsEnabled && (GameAccess.IsServer() || Field != null);
 
     private bool VanillaCloudsWanted() =>
-        !Running && !WeatherState.NativeCloudsHeld && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
+        !Running && !WeatherState.NativeCloudsHeld && !WeatherState.Airless && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
 
     private void OnDestroy()
     {
@@ -303,6 +309,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         RestoreNativeWeather();
         TeardownRainSystems();
         terrainRain.Reset();
+        rainScreen.Release();
         atmosphere.Restore();
         skyAtmosphere.Restore();
         clouds.Restore();
@@ -350,6 +357,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private void TeardownRainSystems()
     {
+        rainScreen.StopVeil();
         canopyShader.Detach();
         canopyScene.Dispose();
         canopyWetness = canopyDryTime = 0f;
@@ -427,21 +435,23 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             byte climate = isManualOverride ? WeatherClimate.None : WeatherClimate.Id(WeatherClimate.Local);
             WeatherKey fresh = NewFieldKey(missionTime,
                 WeatherClimate.RemapClass(climate, (byte)StateTable.FromConditions(baselineConditions), seed), seed, climate);
-            if (climate != WeatherClimate.None) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed)));
+            if (!isManualOverride) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed, fresh.MissionClass)));
+            if (!isManualOverride) fresh = fresh.WithStory(WeatherClimate.Story(WeatherClimate.Local));
             fieldKey = PlaceOpening(fresh);
             fieldReady = true;
             lastBroadcastTime = -999f;
             if (network != null) network.ArmResends();
             string map = MissionManager.CurrentMission?.MapKey.Path ?? "?";
             logger?.LogInfo("[Weather] captured: seed " + seed + " (" + settings.SeedMode.Value + "), class " +
-                (WeatherRegimeType)fieldKey.MissionClass + ", base " + baselineCloudHeight.ToString("0") + " m (key " +
-                fieldKey.OpeningBase.ToString("0") + "), wind " + baselineWindSpeed.ToString("0.0") + " m/s from " +
+                (WeatherRegimeType)fieldKey.MissionClass + ", clouds condense at " + fieldKey.CloudLevel.ToString("0") + " m (mission: " +
+                baselineCloudHeight.ToString("0") + "), wind " + baselineWindSpeed.ToString("0.0") + " m/s from " +
                 fieldKey.HeadingDeg.ToString("0") + " deg, theater " + fieldSpan.x.ToString("0") + " x " +
                 fieldSpan.y.ToString("0") + " m, offset " + fieldKey.Offset.ToString("0") +
                 " m, T1 n/a, Tm n/a (slice 5), dynamic " + fieldKey.Dynamic + ", speed " +
                 fieldKey.SystemSpeed.ToString("0.0") + " m/s, map " + map +
                 (climate != WeatherClimate.None ? ", climate " + climate + " (" + WeatherClimate.Local.profile + "), sea level " +
-                    WeatherClimate.Local.seaLevelTempC.ToString("0") + " C, sets " + fieldKey.Sets : ""));
+                    WeatherClimate.Local.seaLevelTempC.ToString("0") + " C, sets " + fieldKey.Sets : "") +
+                (fieldKey.Story < WeatherStories.Count ? ", story " + WeatherStories.Name(fieldKey.Story) : ""));
         }
         else if (!server && pendingSync.TryTake(out WeatherSyncMessage held))
         {
@@ -466,6 +476,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
                 e != null ? e.timeOfDay : 0f, e != null ? e.weatherIntensity : 0f,
                 e != null ? e.cloudAltitude : 0f, e != null ? e.windSpeed : 0f, e != null ? e.windHeading : 0f);
         }
+        int own = WeatherClimate.Local?.seed ?? 0;
+        if (own > 0 && settings.SeedMode.Value != WeatherSeedMode.Fixed) return WeatherSeed.Resolve(WeatherSeedMode.Fixed, own, RollEntropy(), inputs);
         return WeatherSeed.Resolve(settings.SeedMode.Value, settings.FixedSeed.Value, RollEntropy(), inputs);
     }
 
@@ -632,7 +644,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             sets: fieldKey?.Sets ?? 0, layoutSalt: fieldKey?.LayoutSalt ?? 0,
             hasAnchor: fieldKey != null && fieldKey.HasAnchor,
             anchorX: fieldKey?.AnchorX ?? 0f, anchorZ: fieldKey?.AnchorZ ?? 0f,
-            openingBase: WeatherKey.QuantiseOpeningBase(baselineCloudHeight),
+            cloudLevel: WeatherKey.QuantiseCloudLevel(CloudHeights.Level(climate, seed, capturedLevel != null ? capturedLevel.timeOfDay : 12f)),
             headingDeg: WeatherKey.HeadingFromWind(baselineWindVelocity.x, baselineWindVelocity.z, baselineWindSpeed, seed),
             climate: climate);
 
@@ -883,6 +895,15 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             hasCamera, x, z, forward.x, forward.z));
         RekeyAndSync(now);
         NotifyPlayer(reset ? "MISSION WEATHER" : "SCENARIO " + scenario.ToString().ToUpperInvariant(), forcedRainIntensity);
+        return true;
+    }
+
+    internal bool SetLocalStorms(bool on)
+    {
+        if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return false;
+        fieldKey = fieldKey.WithSets((byte)(on ? fieldKey.Sets | Superstructures.LocalStormSet : fieldKey.Sets & ~Superstructures.LocalStormSet));
+        RekeyAndSync(now);
+        NotifyPlayer(on ? "LOCAL STORMS ON" : "LOCAL STORMS OFF", forcedRainIntensity);
         return true;
     }
 

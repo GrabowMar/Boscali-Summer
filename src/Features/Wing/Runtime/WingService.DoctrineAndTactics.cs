@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// The part of the wing brain for rules of engagement: doctrine per wing, element or wingman, shots fired from formation,
+/// splash orders, radar silence and break manoeuvres.
+/// </summary>
 internal sealed partial class WingService
 {
     public static float FireAccuracyMetres = 100f, BeamRangeMetres = 60000f;

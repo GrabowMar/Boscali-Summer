@@ -26,7 +26,6 @@ internal static class Sa74Effects
     public const float ThirdDegreeFluenceCalCm2 = 10f;
     public const float SecondDegreeFluenceCalCm2 = 5f;
     public const float MaxThermalFluenceCalCm2 = 5000f;
-    public const float PromptRadiationRem = 500f;
 
     private const float MaxThermalRadiusM = 500000f;
 

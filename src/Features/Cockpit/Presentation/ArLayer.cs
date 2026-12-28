@@ -12,6 +12,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws world-fixed cockpit marks: waypoint, objective, HOME and markpoint diamonds, the runway outline with glideslope,
+/// own missiles with time to impact and inbound missiles in view.
+/// </summary>
 internal sealed class ArLayer
 {
     // InboundMax matches CombatAlerts' Tracked: the ring leaves every in-ellipse missile to this layer's diamond.
@@ -244,7 +248,7 @@ internal sealed class ArLayer
                     {
                         candX = z.X;
                         candZ = z.Z;
-                        tag = "FRONT";
+                        tag = "ATTACK";
                         hasCand = true;
                         break;
                     }
@@ -254,15 +258,15 @@ internal sealed class ArLayer
             if (!hasCand)
             {
                 WarSnapshotView snap = WarState.Snapshot;
-                for (int i = 0; snap.Fronts != null && i < snap.Fronts.Count; i++)
+                for (int i = 0; snap.Objectives != null && i < snap.Objectives.Count; i++)
                 {
-                    WarFrontView f = snap.Fronts[i];
-                    if (side != 0 && f.Side != side) continue;
-                    if (f.Directive.ObjectiveId > 0 && WarState.TryGetZone(f.Directive.ObjectiveId, out WarZoneView z))
+                    WarObjectiveView goal = snap.Objectives[i];
+                    if (side != 0 && goal.Side != side) continue;
+                    if (goal.Directive.Intent == WarIntent.Secure && WarState.TryGetZone(goal.ZoneId, out WarZoneView z))
                     {
                         candX = z.X;
                         candZ = z.Z;
-                        tag = "FRONT";
+                        tag = "ATTACK";
                         hasCand = true;
                         break;
                     }

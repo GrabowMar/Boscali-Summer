@@ -42,6 +42,10 @@ internal sealed class EnvData
     public EnvForecastRow[] Forecast;
 }
 
+/// <summary>
+/// Lays out the Weather page and turns its data into what is shown: flight category, hazards, storm risk, outlook, cloud
+/// profile, sun, moon and wind, redrawing only what changed.
+/// </summary>
 internal sealed class WeatherEnvView
 {
     private readonly List<AvPart> parts = new List<AvPart>(16);
@@ -119,12 +123,12 @@ internal sealed class WeatherEnvView
 
         viewAirRow = Track(p.Add(new EnvCameraAirStrip(p.Content)));
 
-        AvTip.Set(card.Rect, "Flight category uses visibility and cloud ceiling. Active weather hazards appear here.");
-        AvTip.Set(visTile.Rect, "Horizontal visibility in kilometers.");
-        AvTip.Set(windTile.Rect, "Wind speed in knots and the direction it comes from.");
-        AvTip.Set(rainTile.Rect, "Current precipitation intensity. The outlook shows the chance of precipitation later.");
-        AvTip.Set(stormBar.Rect, "Estimated risk from precipitation, turbulence and upcoming storms.");
-        AvTip.Set(densityTile.Rect, "Air density as a percentage of standard sea-level density.");
+        AvTip.Set(card.Rect, MfdStrings.Overlays.WeatherCategoryTip);
+        AvTip.Set(visTile.Rect, MfdStrings.Overlays.WeatherVisTip);
+        AvTip.Set(windTile.Rect, MfdStrings.Overlays.WeatherWindTip);
+        AvTip.Set(rainTile.Rect, MfdStrings.Overlays.WeatherRainTip);
+        AvTip.Set(stormBar.Rect, MfdStrings.Overlays.WeatherStormTip);
+        AvTip.Set(densityTile.Rect, MfdStrings.Overlays.WeatherDensityTip);
 
         emptyRow = p.Add(new AvRow(p.Content));
         emptyRow.Set(MfdStrings.Weather.NoMissionLoaded, "", "", AvState.Inert);

@@ -53,6 +53,10 @@ internal sealed class CockpitCameraOffset
     }
 }
 
+/// <summary>
+/// Turns gun recoil, touchdown, gear lock, runway roll, turbulence and Mach buffet of the followed aircraft into small
+/// camera shake angles in the cockpit view.
+/// </summary>
 internal sealed class CockpitShake
 {
     private readonly MotionEnvelope events = new MotionEnvelope();
@@ -126,6 +130,10 @@ internal sealed class CockpitShake
     public void Release() { Follow(null); active = false; AnglesDeg = Vector3.zero; }
 }
 
+/// <summary>
+/// Measures the G-force on the cockpit in physics steps and lets the pilot's head lean, nod and breathe with it as a sprung
+/// camera rotation; a teleport resets it.
+/// </summary>
 internal sealed class HeadMotion
 {
     private const float MaxForceG = 15f;
@@ -229,6 +237,10 @@ internal sealed class HeadMotion
     }
 }
 
+/// <summary>
+/// Reads the followed pilot's state from the game: G, blood pressure and consciousness from its G-LOC model, missiles
+/// inbound, hits taken and a crippled airframe.
+/// </summary>
 internal sealed class PilotVitals
 {
     private readonly List<GLOC> found = new List<GLOC>(2);

@@ -12,6 +12,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Patches;
 
+/// <summary>
+/// Tells AI jets and helicopters where to fly on the host by changing the game's closest mission position: package route,
+/// station over the active attack, or a nearby objective.
+/// </summary>
 [HarmonyPatch]
 internal static class AirMissionStationPatch
 {

@@ -8,6 +8,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Replaces the content pack's older Glaive missiles with the Glaive swarm canister, its mini-drones and racks, and makes
+/// old loadout keys resolve to them.
+/// </summary>
 internal static class GlaiveDispenserStore
 {
     private const int CarrierHash = 0x474C3244, MicroHash = 0x474C324D;

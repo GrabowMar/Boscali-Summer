@@ -3,6 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
+/// <summary>
+/// Pure camera maths of the 3D relief map: focus, yaw, tilt and zoom, conversion between ground and view, and panning,
+/// zooming or orbiting about a fixed point.
+/// </summary>
 internal sealed class ReliefRig
 {
     internal const float MinZoom = 1f;

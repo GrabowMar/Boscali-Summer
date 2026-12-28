@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// One job on the Missions page (MIS): title, pay, distance, a picture for its kind, the current steps, Locate, accept and
+/// release buttons, and for contracts a brief that opens on click.
+/// </summary>
 internal sealed class JobCard : AvPart
 {
     private const float Pad = 12f, Gap = 6f, ActionH = 26f, StepH = 24f, StepTagW = 44f, BadgeSize = 26f;
@@ -20,6 +24,7 @@ internal sealed class JobCard : AvPart
     private int artTheme = -1;
     private float artAspect = 1f;
     private readonly Image headHit, rule, actionRule;
+    private bool statusHasClock;
     private readonly TMP_Text iconBadgeGlyph, kindTag, title, money, disclosure, line, actionStatusIcon, actionStatus, next, detail;
     private readonly TMP_Text[] stepTags = new TMP_Text[MaxInlineSteps];
     private readonly TMP_Text[] stepBodies = new TMP_Text[MaxInlineSteps];
@@ -92,8 +97,8 @@ internal sealed class JobCard : AvPart
         locate.SingleLine();
         act.SingleLine();
         release.SingleLine();
-        AvTip.Set(locate.Rect, "Center the map on this job.");
-        AvTip.Set(release.Rect, "Give up this assignment.");
+        AvTip.Set(locate.Rect, MfdStrings.CommandOverlay.LocateJobTip);
+        AvTip.Set(release.Rect, MfdStrings.CommandOverlay.ReleaseJobTip);
 
         next = Label(Rect, "Next action", AvTextRole.Head);
         detail = Label(Rect, "Order detail", AvTextRole.ProseSmall);
@@ -129,7 +134,7 @@ internal sealed class JobCard : AvPart
         }
         AvTip.Set(headHit.rectTransform, !Expandable ? null :
             Expanded ? MfdStrings.Mission.CloseBrief : MfdStrings.Mission.OpenBrief);
-        layoutChanged |= AvText.Set(kindTag, missionKind);
+        layoutChanged |= AvText.Set(kindTag, MfdStrings.CommandOverlay.JobKindCaption(missionKind));
         string headline = Clean(job.Title);
         string where = string.IsNullOrWhiteSpace(job.Detail) ? "" : Clean(job.Detail);
         if (where.Length > 0)
@@ -146,7 +151,9 @@ internal sealed class JobCard : AvPart
 
         string meta = BuildMeta(job, km, where, contract);
         layoutChanged |= AvText.Set(line, meta);
-        AvText.Set(actionStatus, BuildActionSummary(in job, contract));
+        string summary = BuildActionSummary(in job, contract);
+        statusHasClock = summary.IndexOf("OFFER", StringComparison.OrdinalIgnoreCase) >= 0 || summary.IndexOf(':') >= 0;
+        AvText.Set(actionStatus, summary);
 
         int prevSteps = inlineStepCount;
         UpdateInlineSteps();
@@ -202,8 +209,8 @@ internal sealed class JobCard : AvPart
             for (int i = 0; i < count; i++)
             {
                 ObjectivePhase p = task.Phases[i];
-                string tag = p.Status == ObjectivePhaseStatus.Done ? "DONE"
-                    : p.Status == ObjectivePhaseStatus.Current ? "NOW" : "NEXT";
+                string tag = p.Status == ObjectivePhaseStatus.Done ? MfdStrings.CommandOverlay.StepDone
+                    : p.Status == ObjectivePhaseStatus.Current ? MfdStrings.CommandOverlay.StepNow : MfdStrings.CommandOverlay.StepNext;
                 AvState st = p.Status == ObjectivePhaseStatus.Done ? AvState.Ready
                     : p.Status == ObjectivePhaseStatus.Current ? AvState.Caution : AvState.Inert;
                 string body = Clean(p.Title);
@@ -367,7 +374,7 @@ internal sealed class JobCard : AvPart
 
             float statusW = locateX - Pad - 8f;
             bool showStatus = statusW >= 60f && actionStatus.text.Length > 0;
-            bool showClock = showStatus && (actionStatus.text.IndexOf("OFFER", StringComparison.OrdinalIgnoreCase) >= 0 || actionStatus.text.IndexOf(':') >= 0);
+            bool showClock = showStatus && statusHasClock;
             actionStatusIcon.gameObject.SetActive(showClock);
             actionStatus.gameObject.SetActive(showStatus);
             if (showClock)
@@ -504,16 +511,16 @@ internal sealed class JobCard : AvPart
         int current = task?.CurrentPhase ?? -1;
         string condition = current >= 0 ? Clean(task.Phases[current].Condition) : Clean(entry.Description);
         if (!string.IsNullOrWhiteSpace(condition)) sb.Append(condition);
-        if (fresh && !string.IsNullOrWhiteSpace(task?.Blocker)) sb.Append("\nHOLD · ").Append(Clean(task.Blocker));
+        if (fresh && !string.IsNullOrWhiteSpace(task?.Blocker)) sb.Append(MfdStrings.CommandOverlay.JobHoldLine(Clean(task.Blocker)));
         if (task != null && task.Phases.Length > 1)
             for (int i = 0; i < task.Phases.Length; i++)
             {
                 ObjectivePhase p = task.Phases[i];
-                string mark = p.Status == ObjectivePhaseStatus.Done ? "DONE" : p.Status == ObjectivePhaseStatus.Current ? "NOW" : "NEXT";
+                string mark = p.Status == ObjectivePhaseStatus.Done ? MfdStrings.CommandOverlay.StepDone : p.Status == ObjectivePhaseStatus.Current ? MfdStrings.CommandOverlay.StepNow : MfdStrings.CommandOverlay.StepNext;
                 sb.Append(i == 0 ? "\n\n" : "\n").Append(i + 1).Append("  ").Append(Clean(p.Title)).Append("  ·  ").Append(mark);
             }
-        if (!string.IsNullOrWhiteSpace(task?.Effect)) sb.Append("\n\nPAYS OFF · ").Append(Clean(task.Effect));
-        sb.Append("\nLEAD · ").Append(string.IsNullOrWhiteSpace(entry.AcceptedBy) ? entry.IsOffered ? "UNASSIGNED" : "NOT REPORTED" : Clean(entry.AcceptedBy));
+        if (!string.IsNullOrWhiteSpace(task?.Effect)) sb.Append(MfdStrings.CommandOverlay.JobPaysOffLine(Clean(task.Effect)));
+        sb.Append(MfdStrings.CommandOverlay.JobLeadLine(string.IsNullOrWhiteSpace(entry.AcceptedBy) ? entry.IsOffered ? MfdStrings.CommandOverlay.Unassigned : MfdStrings.CommandOverlay.NotReported : Clean(entry.AcceptedBy)));
         return sb.ToString();
     }
 

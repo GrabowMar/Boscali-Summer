@@ -25,6 +25,7 @@ internal readonly struct MfdRailEntry
     public bool HasName => !string.IsNullOrEmpty(Name);
 }
 
+/// <summary>Looks up a page code such as WMC, STR or TGT and gives the name, icon, group and order it has on the map's left navigation rail.</summary>
 internal static class MfdRailCatalog
 {
     private const int MaxCodeLength = 8;
@@ -57,7 +58,7 @@ internal static class MfdRailCatalog
             case "DRN":
             case "DRONES": return new MfdRailEntry(code, MfdStrings.Rail.Drones, AvIcon.Drone, MfdRailGroup.Map, 3);
             case "SET":
-            case "SETTINGS": return new MfdRailEntry(code, MfdStrings.Rail.Settings, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+            case "SETTINGS": return new MfdRailEntry(code, MfdStrings.Rail.Settings, AvIcon.Settings, MfdRailGroup.System, 0);
             case "ENV":
             case "WEATHER": return new MfdRailEntry(code, MfdStrings.Rail.Weather, AvIcon.Cloud, MfdRailGroup.System, 1);
             case "RAD":
@@ -67,8 +68,8 @@ internal static class MfdRailCatalog
             case "DISPLAY": return new MfdRailEntry(code, MfdStrings.Rail.Display, AvIcon.Focus2, MfdRailGroup.System, 3);
             case "ENC":
             case "CODEX":
-            case "ENCYC": return new MfdRailEntry(code, "Encyclopedia", AvIcon.Database, MfdRailGroup.Aux, 0);
-            case "MISC": return new MfdRailEntry(code, MfdStrings.Rail.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
+            case "ENCYC": return new MfdRailEntry(code, MfdStrings.Chrome.Encyclopedia, AvIcon.Codex, MfdRailGroup.Aux, 0);
+            case "MISC": return new MfdRailEntry(code, MfdStrings.Rail.Misc, AvIcon.Modules, MfdRailGroup.Aux, 1);
         }
 
         MfdPage page = MfdPages.Find(code);

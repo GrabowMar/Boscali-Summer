@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Draws the small chart in an opened job on the Missions page: own aircraft, target area, bearing line and distance, with
+/// the position withheld when the host's report is stale.
+/// </summary>
 internal sealed class MissionTaskPlot : AvPart
 {
     private readonly AvFrame frame;
@@ -76,20 +80,13 @@ internal sealed class MissionTaskPlot : AvPart
         selfX = selfZ = float.NaN;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         Image source = map != null && map.mapImage != null ? map.mapImage.GetComponent<Image>() : null;
-        ComMapOverlay overlay = ComMapOverlay.Active;
-        if (source != null && source.sprite != null && overlay != null)
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        var settings = level != null ? level.LoadedMapSettings : null;
+        if (source != null && source.sprite != null && settings != null && ValidSpan(settings.MapSize.x) && ValidSpan(settings.MapSize.y))
         {
-            var grid = overlay.Grid;
-            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            var settings = level != null ? level.LoadedMapSettings : null;
-
-            if (grid != null && settings != null && ValidSpan(settings.MapSize.x) && ValidSpan(settings.MapSize.y) &&
-                Mathf.Abs(grid.WorldSizeX-settings.MapSize.x) < 1f && Mathf.Abs(grid.WorldSizeY-settings.MapSize.y) < 1f)
-            {
-                chart = source.sprite;
-                worldX = grid.WorldSizeX;
-                worldZ = grid.WorldSizeY;
-            }
+            chart = source.sprite;
+            worldX = settings.MapSize.x;
+            worldZ = settings.MapSize.y;
         }
         if (GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected())
         {
@@ -243,7 +240,7 @@ internal sealed class MissionTaskPlot : AvPart
     {
         if (!fresh) return MfdStrings.Mission.HostReportStalePositionWithheld;
         if (!plotted) return entry != null && entry.IsOffered ? MfdStrings.Mission.OfferNoPermittedFix : MfdStrings.Mission.NoPermittedTaskFix;
-        string quality = lastKnown ? "LAST KNOWN" : entry.Tasking?.Contact == ObjectiveContact.Fixed ? "FIXED POSITION" : "KNOWN POSITION";
+        string quality = lastKnown ? "Last known" : entry.Tasking?.Contact == ObjectiveContact.Fixed ? "Fixed position" : "Known position";
         float age = entry.Tasking?.ContactAgeSeconds ?? float.NaN;
         if (float.IsFinite(age) && age >= 0f && entry.Tasking?.Contact != ObjectiveContact.Fixed)
             quality += " / AT REPORT " + Math.Ceiling(age).ToString("0") + "s";

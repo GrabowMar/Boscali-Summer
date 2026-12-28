@@ -14,7 +14,7 @@ using BoscaliSummer.Features.Command.Domain;
 namespace BoscaliSummer.Features.Command.Presentation;
 
 // STR MFD (3-Tab Macro Theater Command Console):
-//   0: THEATER    — Canonical Momentum strip, Front Sectors (4 postures + priority + ATTACK/DEFEND), Battle Groups (frontline-first)
+//   0: THEATER    — Canonical Momentum strip, Objectives (the towns to hold or take, with their orders), Battle Groups
 //   1: AIR & OPS  — Standing Air Doctrine, Target Bar + 6 single LAUNCH buttons, Live Air Packages, OPS Quick Link
 //   2: HQ & INTEL — Theater Doctrine (above fold), 4 Economy Presets + Resources, 6 Macro Battle Group Deploy Cards, FOW Theater Digest
 internal sealed partial class StrMfdPanel : MfdPage
@@ -24,7 +24,6 @@ internal sealed partial class StrMfdPanel : MfdPage
     private const int TabHqIntel = 2;
     private const int TabCount = 3;
     private const float OrderFeedbackSeconds = 6f;
-    private const string SeatLockedTip = "Command seat is locked by the host.";
 
     private readonly CommandSettings settings;
     private readonly StrGeneralSeatScratch scratch = new StrGeneralSeatScratch();
@@ -43,7 +42,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private AvControl foldButton;
     private StrHostSeatBand hostBand;
 
-    private int selectedFrontId;
+    private int selectedZoneId;
     private bool liveShown = true;
     private string lastOfflineNote = string.Empty;
     private bool lastOrderAccepted = true;
@@ -66,9 +65,9 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     internal StrMfdPanel(CommandSettings config)
         : base(MfdSlots.Str, MfdStrings.Theater.Title, "BoscaliStrategic.Screen", true, MfdMount.Claim,
-            (AvIcon.Swords, "THEATER"),
-            (AvIcon.Plane, "AIR & OPS"),
-            (AvIcon.BuildingFactory, "HQ & INTEL"))
+            (AvIcon.Swords, "Theater"),
+            (AvIcon.Plane, "Air & ops"),
+            (AvIcon.BuildingFactory, "HQ & intel"))
     {
         Rail = new MfdRailInfo(MfdStrings.Theater.TitleUpper, AvIcon.Territory, MfdRailGroup.War, 0);
         settings = config;
@@ -89,7 +88,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     protected override void Clear()
     {
-        CommandOverlayState.StrFrontPicked -= PickFrontPin;
+        CommandOverlayState.StrZonePicked -= PickTownPin;
         CommandOverlayState.CommanderModeChanged -= OnOverlayStateChanged;
         CommandOverlayState.StrSelectionChanged -= OnOverlayStateChanged;
         CommandOverlayState.WarLayersChanged -= OnOverlayStateChanged;
@@ -123,8 +122,8 @@ internal sealed partial class StrMfdPanel : MfdPage
         ClearAirOpsParts();
         ClearHqIntelParts();
 
-        selectedFrontId = 0;
-        CommandOverlayState.SetSelectedFrontId(0);
+        selectedZoneId = 0;
+        CommandOverlayState.SetSelectedZone(0);
         CommandOverlayState.ClearSelectedGroups();
         CommandOverlayState.SetSelectedAirPackage(0);
         liveShown = true;
@@ -165,15 +164,15 @@ internal sealed partial class StrMfdPanel : MfdPage
         registeredRoot = console.Root;
         MapControlRects.Register(registeredRoot);
         console.PageChanged += OnPageChanged;
-        CommandOverlayState.StrFrontPicked += PickFrontPin;
+        CommandOverlayState.StrZonePicked += PickTownPin;
         CommandOverlayState.CommanderModeChanged += OnOverlayStateChanged;
         CommandOverlayState.StrSelectionChanged += OnOverlayStateChanged;
         CommandOverlayState.WarLayersChanged += OnOverlayStateChanged;
 
         console.SetEyebrow(MfdStrings.Theater.War);
-        console.SetTabTip(TabTheater, "Frontline sectors, 1-click postures, and Battle Group assignments.");
-        console.SetTabTip(TabAirOps, "Standing air doctrine, 1-click formation launches, live air packages, and OPS link.");
-        console.SetTabTip(TabHqIntel, "Theater doctrine, economy presets, Battle Group deployment, and FOW digest.");
+        console.SetTabTip(TabTheater, MfdStrings.StrPanel.TabTheaterTip);
+        console.SetTabTip(TabAirOps, MfdStrings.StrPanel.TabAirOpsTip);
+        console.SetTabTip(TabHqIntel, MfdStrings.StrPanel.TabHqIntelTip);
 
         seatButton = AvControl.Make(console.Root, new AvControl.Spec(MfdStrings.Theater.TakeSeat, OnSeatToggleClicked, AvButtonStyle.Quiet));
         seatButton.SingleLine();
@@ -181,10 +180,10 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         foldButton = AvControl.Make(console.Root, new AvControl.Spec(string.Empty, OnFoldDrawerClicked, AvButtonStyle.Quiet, AvIcon.Minimize));
         foldButton.Bracket = 0f;
-        AvTip.Set(foldButton.Rect, "Fold the STR drawer to view the full map.");
+        AvTip.Set(foldButton.Rect, MfdStrings.StrPanel.FoldDrawerTip);
 
         seatBand = new StrSeatHeaderBand(console.Root, seatButton, foldButton);
-        console.HeaderRight(seatBand, 244f);
+        console.HeaderRight(seatBand, 266f);
 
         hostBand = new StrHostSeatBand(
             console.Root,
@@ -322,7 +321,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         if (lastSide != side)
         {
-            selectedFrontId = 0;
+            selectedZoneId = 0;
             appointExpanded = false;
             localOrderMessage = string.Empty;
             StrGeneralSeatModel.ResetMomentumTrend();
@@ -352,16 +351,13 @@ internal sealed partial class StrMfdPanel : MfdPage
         BindSeatBand(seat, seated);
         BindHostBand(seat);
 
-        StrGeneralSeatModel.CollectSideFronts(in snap, side, scratch.Fronts);
+        StrGeneralSeatModel.CollectObjectives(in snap, side, scratch.Objectives);
+        // The map may have picked another town since.
+        int picked = CommandOverlayState.SelectedZoneId;
+        selectedZoneId = StrGeneralSeatModel.PickObjective(scratch.Objectives, picked > 0 ? picked : selectedZoneId);
+        CommandOverlayState.SetSelectedZone(selectedZoneId);
 
-        int mapFrontId = CommandOverlayState.SelectedFrontId;
-        if (mapFrontId > 0 && FindFront(mapFrontId).Id != 0)
-            selectedFrontId = mapFrontId;
-        if (FindFront(selectedFrontId).Id == 0)
-            selectedFrontId = StrGeneralSeatModel.PickDefaultFrontId(in snap, side, selectedFrontId);
-        CommandOverlayState.SetSelectedFrontId(selectedFrontId);
-
-        StrGeneralSeatModel.CollectSideGroups(in snap, side, selectedFrontId, scratch.Groups);
+        StrGeneralSeatModel.CollectSideGroups(in snap, side, selectedZoneId, scratch.Groups);
 
         if (!canCommand && CommandOverlayState.ActiveStrTool != StrMapTool.None)
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
@@ -387,8 +383,8 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     private void RenderInactive(bool warUp)
     {
-        selectedFrontId = 0;
-        CommandOverlayState.SetSelectedFrontId(0);
+        selectedZoneId = 0;
+        CommandOverlayState.SetSelectedZone(0);
         CommandOverlayState.ClearSelectedGroups();
         CommandOverlayState.SetSelectedAirPackage(0);
         CommandOverlayState.ProductionVisible = false;
@@ -416,10 +412,10 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (IsSingleplayerDirect())
         {
             if (seated)
-                seatBand.Set("You command", AvState.Ready, MfdStrings.Theater.Release, "Hand theater command back to the AI General.", AvUiCue.Release);
+                seatBand.Set(MfdStrings.StrPanel.YouCommand, AvState.Ready, MfdStrings.Theater.Release, MfdStrings.StrPanel.HandBackToAiTip, AvUiCue.Release);
             else
                 seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Info, seat.LocalCanTake ? MfdStrings.Theater.TakeSeat : null,
-                    "AI General is active. Issuing any order automatically takes command.");
+                    MfdStrings.StrPanel.AiAutoTakeTip);
             return;
         }
 
@@ -434,21 +430,21 @@ internal sealed partial class StrMfdPanel : MfdPage
             seatBand.Set(holderTitle, AvState.Caution, null, holderTip);
         }
         else if (seated)
-            seatBand.Set(seat.SeatLocked ? "You cmd (Locked)" : "You command", AvState.Ready, MfdStrings.Theater.Release,
-                "Release theater command to the AI General.", AvUiCue.Release);
+            seatBand.Set(seat.SeatLocked ? MfdStrings.StrPanel.YouCommandLocked : MfdStrings.StrPanel.YouCommand, AvState.Ready, MfdStrings.Theater.Release,
+                MfdStrings.StrPanel.ReleaseToAiTip, AvUiCue.Release);
         else if (seat.SeatLocked && !seat.CanAppointSeat)
-            seatBand.Set("Seat locked", AvState.Caution, null, SeatLockedTip);
+            seatBand.Set(MfdStrings.StrPanel.SeatLocked, AvState.Caution, null, MfdStrings.StrPanel.SeatLockedTip);
         else if (seat.SeatLocked)
-            seatBand.Set("Seat locked", AvState.Caution, MfdStrings.Theater.TakeSeat,
-                "Seat is locked to host appointment.");
+            seatBand.Set(MfdStrings.StrPanel.SeatLocked, AvState.Caution, MfdStrings.Theater.TakeSeat,
+                MfdStrings.StrPanel.LockedToAppointTip);
         else
             seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert, MfdStrings.Theater.TakeSeat,
-                "Take theater command. The AI General runs the war when the seat is released.", style: AvButtonStyle.Primary);
+                MfdStrings.StrPanel.TakeSeatTip, style: AvButtonStyle.Primary);
     }
 
     // Without the seat the pages have nothing to press: say who has it.
     private string ReadOnlyFooter(WarSeatView seat, string open) =>
-        seat.HasPlayerSeat ? holderTip : seat.LocalCanTake ? open : SeatLockedTip;
+        seat.HasPlayerSeat ? holderTip : seat.LocalCanTake ? open : MfdStrings.StrPanel.SeatLockedTip;
 
     private void BindHostBand(WarSeatView seat)
     {
@@ -499,7 +495,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             if (id == PlayerIdentity.None) continue;
             string name = p.GetDisplayName(PlayerNameContext.Other);
             scratch.PlayerIds.Add(id);
-            scratch.PlayerNames.Add(string.IsNullOrWhiteSpace(name) ? "Player" : StrUiKit.MixedTitle(name));
+            scratch.PlayerNames.Add(string.IsNullOrWhiteSpace(name) ? MfdStrings.StrPanel.PlayerFallback : StrUiKit.MixedTitle(name));
         }
     }
 
@@ -611,24 +607,18 @@ internal sealed partial class StrMfdPanel : MfdPage
         overlayDirty = true;
     }
 
-    private void PickFrontPin(int frontId)
+    private void PickTownPin(int zoneId)
     {
-        if (!Visible || FindFront(frontId).Id == 0) return;
-        SelectFront(frontId, focusMap: false);
+        if (Visible && FindObjective(zoneId).View.Exists) SelectTown(zoneId, focusMap: false);
     }
 
-    private void SelectFront(int frontId, bool focusMap = true)
+    private void SelectTown(int zoneId, bool focusMap = true)
     {
-        if (frontId <= 0) return;
-        selectedFrontId = frontId;
-        CommandOverlayState.SetSelectedFrontId(frontId);
-        if (focusMap)
-        {
-            WarSnapshotView snap = WarState.ViewerSnapshot;
-            WarFrontView f = FindFront(frontId);
-            if (f.Id != 0 && StrGeneralSeatModel.TryGetFrontCentroid(in snap, in f, out float x, out float z))
-                CommandOverlayState.MapProjection.Focus(x, z);
-        }
+        if (zoneId <= 0) return;
+        selectedZoneId = zoneId;
+        CommandOverlayState.SetSelectedZone(zoneId);
+        if (focusMap && WarState.TryGetZone(zoneId, out WarZoneView town))
+            CommandOverlayState.MapProjection.Focus(town.X, town.Z);
         AvUiSound.Play(AvUiCue.Press);
         Refresh();
     }
@@ -668,7 +658,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
         if (!CanCommandNow(seat, seated))
         {
-            Feedback(new WarOrderResult(false, "Take command to use map tools."), AvUiCue.Caution);
+            Feedback(new WarOrderResult(false, MfdStrings.StrPanel.TakeCommandMapTools), AvUiCue.Caution);
             Refresh();
             return;
         }
@@ -679,11 +669,10 @@ internal sealed partial class StrMfdPanel : MfdPage
         Refresh();
     }
 
-    private WarFrontView FindFront(int frontId)
+    private StrObjectiveRow FindObjective(int zoneId)
     {
-        if (frontId == 0) return default;
-        for (int i = 0; i < scratch.Fronts.Count; i++)
-            if (scratch.Fronts[i].Id == frontId) return scratch.Fronts[i];
+        for (int i = 0; zoneId > 0 && i < scratch.Objectives.Count; i++)
+            if (scratch.Objectives[i].View.ZoneId == zoneId) return scratch.Objectives[i];
         return default;
     }
 
@@ -755,7 +744,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         private void Layout(float w, float h)
         {
             float foldX = Mathf.Max(0f, w - FoldW);
-            float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 128f);
+            float btnW = Mathf.Clamp(button.PreferredWidth + 10f, 64f, 150f);
             float btnX = shown.Action != null ? Mathf.Max(0f, foldX - Gap - btnW) : foldX;
             float maxPillW = Mathf.Max(62f, btnX - Gap);
             float pillW = Mathf.Min(Mathf.Max(68f, pill.PreferredWidth), maxPillW);
@@ -805,18 +794,18 @@ internal sealed partial class StrMfdPanel : MfdPage
             frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
 
-            label = AvText.Make(Rect, "HostLabel", AvTextRole.Label, "HOST CONTROLS", TextAlignmentOptions.MidlineLeft);
+            label = AvText.Make(Rect, "HostLabel", AvTextRole.Label, MfdStrings.StrPanel.HostControls, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(label, false);
 
-            lockBtn = AvControl.Make(Rect, new AvControl.Spec("LOCK", onToggleLock, AvButtonStyle.Toggle, AvIcon.Lock));
-            kickBtn = AvControl.Make(Rect, new AvControl.Spec("KICK TO AI", onKickToAi, AvButtonStyle.Quiet, AvIcon.X));
-            appointBtn = AvControl.Make(Rect, new AvControl.Spec("APPOINT", onToggleAppoint, AvButtonStyle.Default, AvIcon.UsersGroup));
+            lockBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.StrPanel.Lock, onToggleLock, AvButtonStyle.Toggle, AvIcon.Lock));
+            kickBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.StrPanel.KickToAi, onKickToAi, AvButtonStyle.Quiet, AvIcon.X));
+            appointBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.StrPanel.Appoint, onToggleAppoint, AvButtonStyle.Default, AvIcon.UsersGroup));
             lockBtn.SingleLine();
             kickBtn.SingleLine();
             appointBtn.SingleLine();
-            AvTip.Set(lockBtn.Rect, "Lock or unlock the Commander Seat so only the host can appoint commanders.");
-            AvTip.Set(kickBtn.Rect, "Remove the current player commander and return control to the AI General.");
-            AvTip.Set(appointBtn.Rect, "Choose a faction player to appoint to the Commander Seat.");
+            AvTip.Set(lockBtn.Rect, MfdStrings.StrPanel.HostLockTip);
+            AvTip.Set(kickBtn.Rect, MfdStrings.StrPanel.HostKickTip);
+            AvTip.Set(appointBtn.Rect, MfdStrings.StrPanel.HostAppointTip);
 
             for (int i = 0; i < MaxCandidates; i++)
             {
@@ -837,7 +826,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         public void Bind(WarSeatView seat, bool showCandidates, List<ulong> playerIds, List<string> playerNames)
         {
             expanded = showCandidates;
-            lockBtn.Label = seat.SeatLocked ? "UNLOCK" : "LOCK";
+            lockBtn.Label = seat.SeatLocked ? MfdStrings.StrPanel.Unlock : MfdStrings.StrPanel.Lock;
             lockBtn.SetIcon(seat.SeatLocked ? AvIcon.LockOpen : AvIcon.Lock);
             lockBtn.Latched = seat.SeatLocked;
 
@@ -857,7 +846,7 @@ internal sealed partial class StrMfdPanel : MfdPage
                 ulong pid = playerIds[i];
                 candIds[i] = pid;
                 bool isHolder = seat.HasPlayerSeat && seat.HolderPlayerId == pid;
-                AvText.Set(candNames[i], isHolder ? playerNames[i] + " (Current)" : playerNames[i]);
+                AvText.Set(candNames[i], isHolder ? MfdStrings.StrPanel.CurrentHolder(playerNames[i]) : playerNames[i]);
                 AvBind.Active(candBtns[i], !isHolder);
             }
         }
@@ -872,7 +861,9 @@ internal sealed partial class StrMfdPanel : MfdPage
         {
             float btnH = 22f;
             float yBtn = (BarH - btnH) * 0.5f + 2f;
-            float wLock = 84f, wKick = 96f, wApp = 90f;
+            float wLock = Mathf.Clamp(lockBtn.PreferredWidth + 10f, 84f, 114f);
+            float wKick = Mathf.Clamp(kickBtn.PreferredWidth + 10f, 96f, 130f);
+            float wApp = Mathf.Clamp(appointBtn.PreferredWidth + 10f, 90f, 122f);
             float rightX = width - Pad;
 
             AvLay.Place(appointBtn.Rect, rightX - wApp, yBtn, wApp, btnH);

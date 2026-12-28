@@ -6,6 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Switches on the XF-72 Nightjar's patches, cloak message and orbital flight ports, the GIGAFLY's atmosphere effect, and
+/// the own-view camera keys of the CH-56 and Groza.
+/// </summary>
 internal sealed class NightjarAndGigaflyUnit : ExtensionUnit
 {
     public override string UnitId => "nightjar-and-gigafly";

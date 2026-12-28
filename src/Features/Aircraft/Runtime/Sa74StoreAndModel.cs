@@ -17,6 +17,10 @@ using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Registers the SA-74N Flashback missile definition and starts the services for its launch, fallout and damage; also
+/// strips its retired cargo version from aircraft loadouts.
+/// </summary>
 internal static class Sa74Store
 {
     public const string Key = "VG_Sa74N";
@@ -192,6 +196,10 @@ internal sealed class Sa74CargoService : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Fuse of an SA-74N released as a missile unit: arms after time and distance from its carrier, shows that on the owner's
+/// HUD, and on the host detonates at burst height or impact.
+/// </summary>
 internal sealed class Sa74Flight : MonoBehaviour
 {
     private const string Channel = "vg.sa74";
@@ -268,6 +276,10 @@ internal sealed class Sa74Flight : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Loads the SA-74N rocket artwork once from its asset bundle and attaches copies to a parent, adding coarser meshes for
+/// distant views when the art has none of its own.
+/// </summary>
 internal static class Sa74Model
 {
     private const string LodResource = "BoscaliSummer.Vanguard.sa74n.lods.gz";
@@ -379,6 +391,10 @@ internal static class Sa74Model
 
 }
 
+/// <summary>
+/// Reads packed 3D meshes from the asset pack, plain or compressed, into Unity meshes; used for the SA-74N's distant models
+/// and the Glaive art.
+/// </summary>
 internal static class VanguardMesh
 {
     internal static Mesh Read(BinaryReader reader, string name, bool tangents = false)
@@ -443,6 +459,10 @@ internal static class VanguardMesh
     }
 }
 
+/// <summary>
+/// Launches and aborts SA-74N ICBM strikes and launches SA-74K satellite rockets: the host starts each flight and sets off
+/// the SA-74N warhead on arrival, clients replay it.
+/// </summary>
 internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
 {
     private const string HudChannel = "vg.sa74";
@@ -734,6 +754,10 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// One SA-74 rocket in flight as each player sees it: moves along the computed trajectory with stage separation, exhaust,
+/// re-entry glow, satellite deployment and countdown line.
+/// </summary>
 internal sealed class Sa74IcbmFlight
 {
     private const string HudChannel = "vg.sa74";
@@ -1373,6 +1397,7 @@ internal sealed class Sa74IcbmFlight
     }
 }
 
+/// <summary>Pushes a growing hole into the weather clouds around each SA-74N detonation by publishing the shock front's radius to the cloud renderer.</summary>
 internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
 {
     private const int Maximum = CloudClearance.MaxSpheres;
@@ -1439,6 +1464,10 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
     private void OnDestroy() => Clear();
 }
 
+/// <summary>
+/// Damages units in reach of an SA-74N as the shock front arrives, by distance and yield; anything behind solid cover at
+/// the moment of the burst is spared. Host only.
+/// </summary>
 internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
 {
     private sealed class PendingTarget
@@ -1590,6 +1619,10 @@ internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Blacks out the map after an SA-74N: keeps building, airbase and runway lights switched off on each player's screen, and
+/// turns them back on when the fallout is cleared.
+/// </summary>
 internal static class Sa74PowerCut
 {
     private static readonly List<Renderer> renderers = new List<Renderer>();

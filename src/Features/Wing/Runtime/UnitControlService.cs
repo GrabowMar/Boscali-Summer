@@ -164,6 +164,8 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         return remoteMirrorPossessors.ContainsKey(raw);
     }
 
+    public bool IsWeaponChosen(Weapon weapon) => Weapons.IsChosen(weapon);
+
     public string GetPossessorName(PersistentID id)
     {
         if (!id.IsValid) return string.Empty;
@@ -386,6 +388,11 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
     public bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player) =>
         leaseBook.TryGetLeaseByPlayer(PlayerIdOf(player), out UnitControlLease lease) && lease.UnitId != id.Id;
+
+    public void ShowBeast(BeastHud beast)
+    {
+        if (UnitControlPresenter.Instance != null) UnitControlPresenter.Instance.ShowBeast(beast, HomeAircraft.Status);
+    }
 
     public void ReturnHomeAircraft()
     {
@@ -815,12 +822,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
             // Free Look (right mouse) toggles the sight, but not in a frame it closed the menu.
             if (!menuWasOpen && rw != null && rw.GetButtonDown("Free Look"))
-            {
-                SurfaceCameraMode next = presenter.ActiveCameraMode == SurfaceCameraMode.Optic
-                    ? SurfaceCameraMode.Orbit
-                    : SurfaceCameraMode.Optic;
-                presenter.SetCameraMode(next);
-            }
+                presenter.ToggleSight();
 
             if (Input.GetKeyDown(settings.BinocularsKey.Value))
                 presenter.ToggleBinoculars();

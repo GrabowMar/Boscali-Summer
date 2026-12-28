@@ -1,5 +1,6 @@
 using System;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Patches;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -7,6 +8,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Installs the hangar's own aircraft screen with its pages (weapons, livery, tuning, setups, airfield), saved setups,
+/// tuning parts at spawn and the AoA paddle override key.
+/// </summary>
 internal sealed class HangarAndTuningUnit : ExtensionUnit
 {
     public override string UnitId => "hangar-and-tuning";
@@ -33,7 +38,7 @@ internal sealed class HangarAndTuningUnit : ExtensionUnit
         SettingsSection hangarSettings = ctx.Settings("Hangar");
         HangarConsole.Enabled = hangarSettings.ClientToggle("LoadoutTools", true,
             "Show the new aircraft screen with saved setups, tuning, livery pictures and the airfield map, and reopen it on your last aircraft and setup. Off brings back the game's own menu.",
-            "New aircraft screen", "Pick aircraft, weapons, liveries, setups, tuning and airfields in one screen. Off brings back the game's own menu and keeps your setups.",
+            MfdStrings.Hangar.SettingLoadoutToolsTitle, MfdStrings.Hangar.SettingLoadoutToolsHelp,
             SettingsTab.Panels);
         AircraftTuning.Configure(hangarSettings.Entry("TuningSetups", "",
             "Tuning parts fitted per aircraft. Edit these in the hangar's Tuning tab."));
@@ -46,18 +51,18 @@ internal sealed class HangarAndTuningUnit : ExtensionUnit
         HangarAircraftPage.Favourites = hangarSettings.Entry("Favourites", "",
             "Aircraft marked with a star in the hangar.");
 
-        ctx.AddHangarPage(new HangarPageEntry("aircraft", 10, AvIcon.Plane, "Aircraft", "Pick and compare aircraft", () => new HangarAircraftPage()));
-        ctx.AddHangarPage(new HangarPageEntry("weapons", 20, AvIcon.Rocket, "Weapons", "Arm one station at a time", () => new HangarWeaponsPage()));
-        ctx.AddHangarPage(new HangarPageEntry("livery", 30, AvIcon.Sticker, "Livery", "Pick a livery from pictures", () => new HangarLiveryPage()));
-        ctx.AddHangarPage(new HangarPageEntry("tuning", 40, AvIcon.AdjustmentsHorizontal, "Tuning", "Fit tuning parts", () => new HangarTuningPage()));
-        ctx.AddHangarPage(new HangarPageEntry("setups", 50, AvIcon.Bookmark, "Setups", "Save and load complete setups", () => new HangarSetupsPage()));
-        ctx.AddHangarPage(new HangarPageEntry("airfield", 60, AvIcon.Runway, "Airfield", "Start from another airfield", () => new HangarAirfieldPage()));
+        ctx.AddHangarPage(new HangarPageEntry("aircraft", 10, AvIcon.Plane, MfdStrings.Hangar.PageAircraft, MfdStrings.Hangar.PageAircraftHelp, () => new HangarAircraftPage()));
+        ctx.AddHangarPage(new HangarPageEntry("weapons", 20, AvIcon.Missile, MfdStrings.Hangar.PageWeapons, MfdStrings.Hangar.PageWeaponsHelp, () => new HangarWeaponsPage()));
+        ctx.AddHangarPage(new HangarPageEntry("livery", 30, AvIcon.Livery, MfdStrings.Hangar.PageLivery, MfdStrings.Hangar.PageLiveryHelp, () => new HangarLiveryPage()));
+        ctx.AddHangarPage(new HangarPageEntry("tuning", 40, AvIcon.Wrench, MfdStrings.Hangar.PageTuning, MfdStrings.Hangar.PageTuningHelp, () => new HangarTuningPage()));
+        ctx.AddHangarPage(new HangarPageEntry("setups", 50, AvIcon.Bookmark, MfdStrings.Hangar.PageSetups, MfdStrings.Hangar.PageSetupsHelp, () => new HangarSetupsPage()));
+        ctx.AddHangarPage(new HangarPageEntry("airfield", 60, AvIcon.Runway, MfdStrings.Hangar.PageAirfield, MfdStrings.Hangar.PageAirfieldHelp, () => new HangarAirfieldPage()));
 
         ConfigEntry<KeyCode> aoaOverrideKey = hangarSettings.Key(
             "AoaOverrideKey", KeyCode.LeftAlt,
             "Hold while airborne with the AOA Limiter & Paddle tuning part fitted to override the carefree AoA limiter for post-stall maneuvering.",
-            "AOA PADDLE OVERRIDE",
-            "Hold in flight to engage FCS Paddle Override when the AOA Limiter & Paddle tuning part is fitted (also toggleable in the C flight menu).");
+            MfdStrings.Hangar.SettingAoaOverrideTitle,
+            MfdStrings.Hangar.SettingAoaOverrideHelp);
         AoaLimiterController aoaController = ctx.AddSceneService<AoaLimiterController>(52);
         aoaController.Configure(aoaOverrideKey);
 

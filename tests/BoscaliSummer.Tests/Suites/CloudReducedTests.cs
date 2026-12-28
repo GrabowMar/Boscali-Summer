@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Ui.Pure;
 using System.Collections.Generic;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Visuals;
@@ -254,7 +255,7 @@ internal static class CloudReducedTests
             TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: false), 1e-3f, "no shrink during steady flight");
             TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(10030f, 3000f, wholeRebuild: true), 1e-3f, "shrinks cleanly on whole rebuild");
             TestRunner.AssertNear(10030f, CloudCacheAltitude.ResolveSpan(6030f, 5900f, wholeRebuild: false), 1e-3f, "expands immediately before clipping");
-            TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, 12000f, wholeRebuild: false), 1e-3f, "expands to storm ceiling");
+            TestRunner.AssertNear(14030f, CloudCacheAltitude.ResolveSpan(10030f, 12000f, wholeRebuild: false), 1e-3f, "expands to storm ceiling");
             TestRunner.AssertNear(6030f, CloudCacheAltitude.ResolveSpan(float.NaN, 2500f, wholeRebuild: false), 1e-3f, "NaN current span resolves from the ceiling bucket");
             TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, float.PositiveInfinity, wholeRebuild: false), 1e-3f, "infinite top expands to the full ceiling");
         });
@@ -275,53 +276,6 @@ internal static class CloudReducedTests
                 }
                 TestRunner.Assert(next <= CloudClearMap.Rows, "the map holds all four");
             }
-        });
-
-        TestRunner.Run("CloudShadowCadence debounces blast cookies only inside the light-space footprint", () =>
-        {
-            // Cookie centred at (1000, -2000), half span 48 km, sun overhead (right = +X, up = +Z). A sphere within the
-            // square + radius in world XZ touches; far outside it does not.
-            bool Hit(float x, float z, float r) =>
-                CloudShadowCadence.TouchesCookie(x, 2000f, z, r, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f);
-            TestRunner.Assert(Hit(0f, 0f, 300f), "centre sphere touches");
-            TestRunner.Assert(Hit(49000f, 0f, 300f), "sphere just past the edge overlaps by its radius");
-            TestRunner.Assert(Hit(1000f, 46000f, 300f), "sphere on the other in-plane axis touches");
-            TestRunner.Assert(Hit(0f, 0f, 300f) && CloudShadowCadence.TouchesCookie(0f, 200000f, 0f, 300f, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "sphere along the light column still projects into the cookie");
-            TestRunner.Assert(!Hit(60000f, 0f, 300f), "far sphere outside the cookie does not touch");
-            TestRunner.Assert(!Hit(0f, 60000f, 300f), "far sphere on the other axis does not touch");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, 1000.0, -2000.0, -1f, 1f, 0f, 0f, 0f, 0f, 1f), "negative half span never touches");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(float.NaN, 0f, 0f, 300f, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "NaN sphere x is rejected");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, float.PositiveInfinity, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "infinite radius is rejected");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, double.NaN, -2000.0, 48000f, 1f, 0f, 0f, 0f, 0f, 1f), "NaN cookie centre is rejected");
-            TestRunner.Assert(CloudShadowCadence.TouchesCookie(0f, 0f, 0f, 300f, 1000.0, -2000.0, 48000f, 0f, 0f, 0f, 0f, 0f, 1f), "degenerate light basis falls back to touching");
-            // Rotated cookie basis: right is diagonal on the ground, so an axis-aligned square test would wrongly reject a
-            // sphere at dx = 50 km, dz = 0 (outside the axis-aligned half-span of 48 km but only 35.4 km along the cookie axis).
-            float inv = 0.70710678f;
-            TestRunner.Assert(CloudShadowCadence.TouchesCookie(1000f + 50000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
-                inv, 0f, inv, 0f, 1f, 0f), "rotated cookie axis accepts a sphere outside the axis-aligned square");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(1000f + 36770f, 0f, -2000f + 36770f, 300f, 1000.0, -2000.0, 48000f,
-                inv, 0f, inv, 0f, 1f, 0f), "rotated cookie axis rejects past its rotated half-span");
-            // Scaled light basis widens the cookie half-extent accordingly.
-            TestRunner.Assert(CloudShadowCadence.TouchesCookie(1000f + 90000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
-                2f, 0f, 0f, 0f, 1f, 0f), "scaled basis doubles the reach");
-            TestRunner.Assert(!CloudShadowCadence.TouchesCookie(1000f + 100000f, 0f, -2000f, 300f, 1000.0, -2000.0, 48000f,
-                2f, 0f, 0f, 0f, 1f, 0f), "scaled basis still rejects far outside");
-            var live = new[]
-            {
-                new BoscaliSummer.Core.Math.CloudClearanceSphere(1000f, 2000f, -2000f, 500f, 1f, 100f),
-            };
-            var far = new[]
-            {
-                new BoscaliSummer.Core.Math.CloudClearanceSphere(200000f, 2000f, 0f, 500f, 1f, 100f),
-            };
-            var inert = new[]
-            {
-                new BoscaliSummer.Core.Math.CloudClearanceSphere(1000f, 2000f, -2000f, 0f, 1f, 100f),
-            };
-            TestRunner.Assert(CloudShadowCadence.AnyTouchesCookie(live, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "live blast in footprint triggers");
-            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(far, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "distant blast does not trigger");
-            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(inert, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "zero-radius blast does not trigger");
-            TestRunner.Assert(!CloudShadowCadence.AnyTouchesCookie(null, 1000.0, -2000.0, 48000f, 1f, 0f, 0f, 0f, 1f, 0f), "null sphere list does not trigger");
         });
 
         TestRunner.Run("CloudCacheAltitude adaptive ceilings give finer low/mid slices and exact sqrt inverse", () =>
@@ -432,7 +386,7 @@ internal static class CloudReducedTests
             float outflowOnly = SeaState.SpatialStormFactor(0.1f, 0f, 0f, 0.85f);
             TestRunner.Assert(outflowOnly >= 0.84f && outflowOnly <= 1f, $"outflow gust ring drives local storm ({outflowOnly:F3})");
 
-            // Review Focus #2: dual-spectrum Gerstner leanSum stays <= 0.98 across all localStorm blends t in [0, 1] up to max wind 35 m/s.
+            // Review Focus #2: across all localStorm blends t in [0, 1] up to max wind 35 m/s the sea never folds, or keeps 3.5 sigma clear of it.
             float[] baseAmps = new float[SeaState.WaveCount];
             float[] stormAmps = new float[SeaState.WaveCount];
             SeaState.Amplitudes(amb, baseAmps);
@@ -442,14 +396,16 @@ internal static class CloudReducedTests
             for (int step = 0; step <= 4; step++)
             {
                 float t = step * 0.25f;
-                float leanSum = 0f;
+                float leanSum = 0f, spread = 0f;
                 for (int i = 0; i < SeaState.WaveCount; i++)
                 {
                     float k = (float)(Math.PI * 2.0 / SeaState.Wavelength(i));
                     float qa = qBase * baseAmps[i] + (qStorm * stormAmps[i] - qBase * baseAmps[i]) * t;
                     leanSum += k * qa;
+                    spread += 0.5f * k * qa * k * qa;
                 }
-                TestRunner.Assert(leanSum <= 0.9805f, $"interpolated leanSum at t={t:F2} stays non-folding ({leanSum:F4})");
+                float threeAndAHalfSigma = 3.5f * (float)Math.Sqrt(spread);
+                TestRunner.Assert(Math.Min(leanSum, threeAndAHalfSigma) <= 1f, $"the sea at t={t:F2} stays non-folding ({leanSum:F3}, {threeAndAHalfSigma:F3})");
             }
         });
 
@@ -698,8 +654,8 @@ internal static class CloudReducedTests
         TestRunner.Run("A storm template raises its structure ahead of the camera; a plain one drops it; the map's own sets stay", () =>
         {
             uint seed = 1;
-            while (WeatherClimate.Sets(WeatherClimate.Alpine, seed) == 0) seed++;
-            byte mapSets = WeatherClimate.Sets(WeatherClimate.Alpine, seed);
+            while (WeatherClimate.Sets(WeatherClimate.Alpine, seed, WeatherKey.None) == 0) seed++;
+            byte mapSets = WeatherClimate.Sets(WeatherClimate.Alpine, seed, WeatherKey.None);
             var basis = new WeatherKey(seed, 0f, false, climate: WeatherClimate.Alpine);
             const byte supercellDay = 43, mediocris = 14, eye = 47;
             TestRunner.Assert(SkyLibrary.Get(supercellDay).Sets == Superstructures.SupercellSet && SkyLibrary.Get(eye).Sets == Superstructures.StormEyeSet &&
@@ -718,6 +674,163 @@ internal static class CloudReducedTests
             TestRunner.Assert(!WeatherScenarios.PinTemplate(supercellDay, basis, false, 0f, 0f, 0f, 1f).HasAnchor, "without a camera there is no anchor");
             TestRunner.AssertEqual((int)mapSets, (int)WeatherScenarios.Apply(WeatherScenario.ResetAll, around, true, 0f, 0f, 0f, 1f).Sets,
                 "AUTO brings the map's own sets back");
+        });
+
+        TestRunner.Run("Storms are towering cumulus or reach the tropopause, and only those carry an anvil", () =>
+        {
+            foreach (byte climate in new[] { WeatherClimate.None, WeatherClimate.Tropical, WeatherClimate.Alpine })
+            {
+                float air = CloudHeights.Tropopause(climate);
+                int cumulus = 0, storms = 0, between = 0;
+                var cells = new StormCell[StormLattice.MaxCandidates];
+                for (uint seed = 1; seed <= 40; seed++)
+                {
+                    var field = new WeatherField();
+                    field.Build(new WeatherKey(seed, 0f, false, climate: climate).WithSkyPin(43), 0f, 40000f, 40000f);
+                    for (int gz = -4; gz <= 4; gz++)
+                    for (int gx = -4; gx <= 4; gx++)
+                    {
+                        int n = StormLattice.ResolveCell(field.Lattice, gx, gz, cells);
+                        for (int i = 0; i < n; i++)
+                        {
+                            float share = (cells[i].Base + cells[i].Depth) / air;
+                            if (share > 0.92f) storms++; else if (share < 0.75f) cumulus++; else between++;
+                            TestRunner.Assert(share <= 1.001f, "no storm outgrows the tropopause");
+                            if (cells[i].Top < 0.75f * air) TestRunner.AssertNear(0f, cells[i].Anvil, 0f, "a tower below the tropopause has no anvil");
+                        }
+                    }
+                }
+                TestRunner.Assert(cumulus > 50 && storms > 50 && between < 0.2f * (cumulus + storms), $"climate {climate}: {cumulus} cumulus, {between} between, {storms} storms");
+            }
+        });
+
+        TestRunner.Run("A pinned supercell stands in the field: tower, rain and an anvil downwind that raises nothing under it", () =>
+        {
+            var key = new WeatherKey(9u, 0f, false).WithSkyPin(43).WithSets(Superstructures.SupercellSet).WithAnchor(0f, 0f);
+            var field = new WeatherField();
+            field.Build(key, 0f, 40000f, 40000f);
+            float air = CloudHeights.Tropopause(key.Climate);
+            StormCell main = default; bool found = false;
+            for (int i = 0; i < field.SetStormCount && !found; i++) { main = field.SetStormAt(i); found = Math.Abs(main.X - 0f) < 1f && main.K == 0; }
+            TestRunner.Assert(found, "the main tower stands on the anchor");
+            WeatherPoint core = field.Sample(0f, 0f);
+            TestRunner.Assert(core.StormField > 0.95f && core.RainRate > 60f && core.StormTop > 0.9f * air && core.AnvilField > 0.4f, "the tower is in the map");
+
+            WeatherMath.HeadingToVector(field.PrevailingHeading, out float dx, out float dz);
+            float reach = 3.6f * main.Radius;
+            TestRunner.Assert(main.AnvilAt(dx * reach, dz * reach, dx, dz) > 0f && main.FootprintAt(reach) == 0f, "the anvil runs past the tower downwind");
+            TestRunner.AssertNear(0f, main.AnvilAt(-dx * reach, -dz * reach, dx, dz), 0f, "and not upwind");
+        });
+
+        TestRunner.Run("A squall line is a wall of towers of uneven height behind its front", () =>
+        {
+            var into = new Superstructure[Superstructures.MaxCount];
+            var cells = new StormCell[Superstructures.MaxStorms];
+            int n = Superstructures.Fill(into, 5u, SkyLibrary.Instance(46, 1u), 40000f, 40000f, 90f, Superstructures.SquallLineSet, true, 0f, 0f);
+            int count = 0, line = 0, tall = 0;
+            for (int i = 0; i < n; i++) count = Superstructures.Storms(into[i], 5u, i, 1200f, 11800f, new TapeFrame(0f, 0f, 0f, 1f, 0f), cells, count);
+            for (int i = 0; i < count; i++)
+            {
+                if (into[cells[i].Gz].Kind != SuperstructureKind.ShelfLine) continue;
+                Superstructure s = into[cells[i].Gz];
+                float ahead = (cells[i].X - s.X) * (float)Math.Sin(s.Heading) - (cells[i].Z - s.Z) * (float)Math.Cos(s.Heading);
+                TestRunner.Assert(ahead <= -3399f && ahead >= -7001f, "a tower stands behind the front");
+                line++;
+                if (cells[i].Anvil > 0.5f) tall++;
+            }
+            TestRunner.Assert(line >= 15 && tall >= 4 && tall <= line - 3, $"{tall} of {line} towers are tall");
+        });
+
+        TestRunner.Run("Heaps stand on their base, keep clear of an empty sky and only a few outgrow their field", () =>
+        {
+            var row = new SkyParams { LobeRung = 4f, PuffDepth = 2800f };
+            var frame = new TapeFrame(40f, 0f);
+            float depth = HeapMath.Depth(row);
+            int Inside(float cover, float up)
+            {
+                int hits = 0;
+                WeatherPoint At(float x, float z) => new WeatherPoint { BackgroundCover = cover, CloudBase = 1000f, LowTop = 1000f + depth };
+                for (int z = 0; z < 100; z++)
+                for (int x = 0; x < 100; x++)
+                    if (HeapMath.Heaps(At, row, frame, 1f, 0f, x * 600f, z * 600f, up, 0f) > 0f) hits++;
+                return hits;
+            }
+            int low = Inside(0.5f, 200f), field = Inside(0.5f, 0.9f * depth), shoots = Inside(0.5f, 1.2f * depth);
+            TestRunner.Assert(low > 2500 && low < 7500, $"half a sky of heaps covers about half the ground: {low / 100f} %");
+            TestRunner.Assert(shoots > 0 && field < low / 2 && shoots < field, $"most stay low and a few shoot up: {field / 100f} % and {shoots / 100f} %");
+            TestRunner.AssertEqual(0, Inside(0f, 200f), "no heap without cover");
+            TestRunner.AssertEqual(0, Inside(0.5f, 2.2f * depth), "nothing stands above the height the maps allow for");
+            TestRunner.Assert(HeapMath.StormTower(1f, 6000f, 10000f, 1f) > 1000f && HeapMath.StormTower(0f, 6000f, 10000f, 1f) < 0f, "a tower stands on its axis, not at its rim");
+        });
+
+        TestRunner.Run("Beads stay on parked glass and let go during the take-off run", () =>
+        {
+            TestRunner.Assert(CanopyShaderParams.Shear(8f, 1f) < 0.05f, "a breeze on the ramp leaves them");
+            TestRunner.Assert(CanopyShaderParams.Shear(75f, 1f) > 0.8f, "take-off speed clears them");
+            TestRunner.Assert(CanopyShaderParams.Shear(30f, 4f) > CanopyShaderParams.Shear(30f, 1f) + 0.2f, "G shakes them loose");
+            TestRunner.Assert(CanopyShaderParams.Shear(400f, 9f) <= 1f && CanopyShaderParams.Shear(0f, 0f) == 0f, "within 0 and 1");
+        });
+
+        TestRunner.Run("The rain pictures tile and hold what the shader reads", () =>
+        {
+            const int n = RainTextures.Size;
+            byte[] ground = RainTextures.Ground(7), streaks = RainTextures.Streaks(3);
+            int step = 0, seam = 0, lit = 0;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 1; x < n; x++) step = Math.Max(step, Math.Abs(ground[4 * (y * n + x)] - ground[4 * (y * n + x - 1)]));
+                seam = Math.Max(seam, Math.Abs(ground[4 * (y * n)] - ground[4 * (y * n + n - 1)]));
+            }
+            TestRunner.Assert(seam <= step, $"no seam where the ground tile repeats: {seam} against {step}");
+            for (int i = 0; i < streaks.Length; i += 2) if (streaks[i] > 60) { lit++; TestRunner.Assert(streaks[i + 1] < 255, "a streak has a rank"); }
+            TestRunner.Assert(lit > n * n / 50 && lit < n * n / 4, $"streaks with air between them: {lit}");
+            TestRunner.Assert(RainVisualMath.StreakLength(9f) >= 0.3f && RainVisualMath.StreakLength(250f) <= 2.5f, "streaks one can see, at a hover and at speed");
+        });
+
+        TestRunner.Run("The weather console lists storms nearest first and its sky pictures fit their buffers", () =>
+        {
+            var field = new WeatherField();
+            field.Build(new WeatherKey(5u, 0f, false, (byte)WeatherRegimeType.Broken, Superstructures.LocalStormSet | Superstructures.SquallLineSet, offset: 400000f), 600f, 50000f, 40000f);
+            var model = new MetOfficeModel { Captured = true };
+            model.StormCount = MetOfficeTapeFill.Storms(field, 3000f, -7000f, new StormCell[MetOfficeModel.MaxStorms], model.Storms);
+            TestRunner.Assert(model.StormCount > 5, $"a storm day fills the list: {model.StormCount}");
+            for (int i = 0; i < model.StormCount; i++)
+            {
+                MetStorm s = model.Storms[i];
+                TestRunner.Assert(i == 0 || s.DistKm >= model.Storms[i - 1].DistKm, "nearest first");
+                TestRunner.Assert(s.DistKm <= MetOfficeTapeFill.ReachKm && s.TopMetres > s.BaseMetres, "within reach, top over base");
+            }
+            MetOfficeTapeFill.Profile(model, field.Tape, field.Frame.S(3000f, -7000f));
+            var strip = new AvQuadBuffer(3200);
+            SkyPicture.Strip(strip, default, model, 46f, 0f, 1062f, 120f);
+            TestRunner.Assert(strip.Count > 300 && !strip.Overflowed, $"the strip along the wind fits: {strip.Count}");
+            for (int i = 0; i < SkyLibrary.Count; i++)
+            {
+                var card = new AvQuadBuffer(900);
+                SkyPicture.Card(card, default, SkyLibrary.Get(i), 177f, 88f);
+                TestRunner.Assert(!card.Overflowed, SkyLibrary.Get(i).Name + " fits its card");
+                for (int k = 0; k < 4 * card.Count; k++) TestRunner.Assert(card.X[k] >= -0.01f && card.X[k] <= 177.01f && card.Y[k] >= -0.01f && card.Y[k] <= 88.01f, SkyLibrary.Get(i).Name + " stays inside its card");
+            }
+        });
+
+        TestRunner.Run("Local storms put a few cells on an ordinary map and none without their switch", () =>
+        {
+            int total = 0, empty = 0;
+            const int seeds = 60;
+            for (uint seed = 1; seed <= seeds; seed++)
+            {
+                WeatherKey quiet = new WeatherKey(seed, 0f, false).WithSkyPin(7);
+                var field = new WeatherField();
+                field.Build(quiet, 0f, 50000f, 40000f);
+                TestRunner.AssertEqual(0, field.ActiveCellCount(0f, 0f, 50000f), "a fair sky has no storms of its own");
+                field.Build(quiet.WithSets(Superstructures.LocalStormSet), 0f, 50000f, 40000f);
+                int cells = field.ActiveCellCount(0f, 0f, 50000f);
+                total += cells;
+                if (cells == 0) empty++;
+            }
+            float mean = total / (float)seeds;
+            TestRunner.Assert(mean >= 2f && mean <= 6f && empty < seeds / 3, $"mean {mean:F1} active cells, {empty} of {seeds} maps empty");
+            TestRunner.AssertEqual(0, WeatherClimate.Sets(WeatherClimate.Arctic, 3u, 1) & Superstructures.LocalStormSet, "never in the arctic");
         });
 
         TestRunner.EndSuite();

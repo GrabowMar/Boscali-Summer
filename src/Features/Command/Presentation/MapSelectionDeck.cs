@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The selection controls of the big map: number of selected tracks, FRAME, SAME TYPE, CLEAR and TAKE CONTROL buttons, and
+/// the CLICK, DRAG and BOX choices for the mouse.
+/// </summary>
 internal static class MapSelectionDeck
 {
     internal const float Width = 396f, HeadH = 30f, ViewRowH = 24f;
@@ -116,7 +120,7 @@ internal static class MapSelectionDeck
         UnitControlKind controlKind = controlAvail ? controlAction.Kind : UnitControlKind.None;
         string controlLabel = controlAvail
             ? (string.IsNullOrEmpty(controlAction.Label)
-                ? (controlRelease ? "RELEASE" : "TAKE CONTROL")
+                ? (controlRelease ? "Release" : "Take control")
                 : controlAction.Label)
             : "";
 
@@ -140,7 +144,7 @@ internal static class MapSelectionDeck
         lastPossessor = possessor;
         controlTarget = controlAvail ? singleUnit : null;
 
-        count.text = AvNum.Fixed(total, 0) + (total == 1 ? " TRACK" : " TRACKS");
+        count.text = MfdStrings.Map.Tracks(total);
         count.color = total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         int other = total - hostile - own;
         string splitText = total == 0 ? MfdStrings.Map.NothingSelected
@@ -148,7 +152,7 @@ internal static class MapSelectionDeck
               Tinted(MfdStrings.Map.Own(own), AvStyleHost.FuiColor("friendly", AvTheme.Friendly)) +
               (other > 0 ? "  ·  " + MfdStrings.Map.Other(other) : "");
         if (!string.IsNullOrEmpty(possessor))
-            splitText += "  ·  " + Tinted("CTRL: " + possessor.ToUpperInvariant(), AvStyleHost.FuiColor("select", AvTheme.Accent));
+            splitText += "  ·  " + Tinted(MfdStrings.Map.ControlledBy(possessor), AvStyleHost.FuiColor("select", AvTheme.Accent));
         split.text = splitText;
 
         frameButton.Interactable = typeButton.Interactable = clearButton.Interactable = total > 0;
@@ -223,7 +227,7 @@ internal static class MapSelectionDeck
     private static string Line()
     {
         if (MfdMapInteractions.Feedback != null) return MfdMapInteractions.Feedback;
-        if (ReliefNavigator.Turning) return "TURNING";
+        if (ReliefNavigator.Turning) return "Turning";
         if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.TryInspectCursor(out GlobalPosition point, out float elevation))
         {
             string leg = MfdMapInteractions.FromMark(point);
@@ -267,15 +271,15 @@ internal static class MapSelectionDeck
         frameButton = Tool(MfdStrings.Map.Frame, AvIcon.Focus2, MfdMapInteractions.FrameSelection, Pad, y, third);
         typeButton = Tool(MfdStrings.Map.SameType, AvIcon.Filter, MfdMapInteractions.SelectSameType, Pad + third + Gap, y, third);
         clearButton = Tool(MfdStrings.Map.ClearUpper, AvIcon.Trash, MfdMapInteractions.ClearSelectionTool, Pad + 2f * (third + Gap), y, third);
-        controlButton = Tool("TAKE CONTROL", AvIcon.Pilot, InvokeControl, Pad, y, 132f);
+        controlButton = Tool("Take control", AvIcon.Pilot, InvokeControl, Pad, y, 132f);
         controlButton.SetStyle(AvButtonStyle.Primary);
         controlButton.gameObject.SetActive(false);
 
         float x = Pad;
         y -= RowH + Gap + 2f;
-        clickKey = Group(click, "CLICK", new[] { "ADDS", "ONLY" }, SetClick, ref x, ref y);
-        dragKey = Group(drag, "DRAG", new[] { "PANS", "BOXES" }, SetDrag, ref x, ref y);
-        sideKey = Group(side, "BOX", new[] { "ALL", "HOSTILE", "OWN" }, SetSide, ref x, ref y);
+        clickKey = Group(click, "Click", new[] { "Adds", "Only" }, SetClick, ref x, ref y);
+        dragKey = Group(drag, "Drag", new[] { "Pans", "Boxes" }, SetDrag, ref x, ref y);
+        sideKey = Group(side, "Box", new[] { "All", "Hostile", "Own" }, SetSide, ref x, ref y);
         modesBottom = -y + SegH + Gap + 2f;
 
         if (embedded)

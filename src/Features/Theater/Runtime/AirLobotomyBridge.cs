@@ -40,7 +40,6 @@ internal interface IWarAirDirector
         WarSideMap sideMap,
         byte side,
         WarAirPackageKind kind,
-        int targetFrontId,
         int targetZoneId,
         int baseZoneId,
         WarFormationSize size,

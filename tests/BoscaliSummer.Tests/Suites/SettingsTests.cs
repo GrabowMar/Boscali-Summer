@@ -236,7 +236,7 @@ internal static class SettingsTests
             }
         });
 
-        TestRunner.Run("SettingsMaintenance.FactoryReset preserves all 8 SavedContent keys while resetting regular settings", () =>
+        TestRunner.Run("SettingsMaintenance.FactoryReset preserves all 7 SavedContent keys while resetting regular settings", () =>
         {
             string path = TempConfigPath();
             try
@@ -250,7 +250,6 @@ internal static class SettingsTests
 
                 var spook = config.Bind("Spooktober", "Progress", "default", "saved");
                 var gigafly = config.Bind("Spooktober", "GigaflyBeaten", false, "saved");
-                var santaWon = config.Bind("Spooktober", "ChristmasWon", -1, "saved");
                 var presets = config.Bind("Command", "TargetPresets", "default", "saved");
                 var slots = config.Bind("Command", "TargetPresetSlots", "default", "saved");
                 var templates = config.Bind("Loadout", "SavedTemplates", "default", "saved");
@@ -258,7 +257,6 @@ internal static class SettingsTests
 
                 spook.Value = "ACT_3_COMPLETE";
                 gigafly.Value = true;
-                santaWon.Value = 1;
                 presets.Value = "SAM_HUNT_PRESET";
                 slots.Value = "SLOT_1_2";
                 templates.Value = "A2G_HEAVY";
@@ -282,7 +280,6 @@ internal static class SettingsTests
 
                 TestRunner.AssertEqual("ACT_3_COMPLETE", spook.Value, "Spooktober/Progress preserved");
                 TestRunner.AssertEqual(true, gigafly.Value, "Spooktober/GigaflyBeaten preserved");
-                TestRunner.AssertEqual(1, santaWon.Value, "Spooktober/ChristmasWon preserved");
                 TestRunner.AssertEqual("SAM_HUNT_PRESET", presets.Value, "Command/TargetPresets preserved");
                 TestRunner.AssertEqual("SLOT_1_2", slots.Value, "Command/TargetPresetSlots preserved");
                 TestRunner.AssertEqual("A2G_HEAVY", templates.Value, "Loadout/SavedTemplates preserved");
@@ -320,6 +317,7 @@ internal static class SettingsTests
                 File.WriteAllText(path,
                     "[Avionics]\nFxTier = Full\nFrostedGlass = true\nPanelOrders = false\nPanelGrid = false\nReducedMotion = true\n\n" +
                     "[Command]\nDisplayLife = 0.9\nDisplayEffects = false\nDisplayAutoLight = false\nDisplayGlass = 0.8\nDisplayScanlines = 0.4\nDisplayVignette = 0.7\nDeckOpacity = 0.65\n\n" +
+                    "[Compatibility]\nNoAtmoFxLink = false\nNoAtmoFxSky = false\nWeatherLink = false\nRain = Boscali\nKellyLink = false\nOverlaps = Boscali\nMoveKeys = false\nExpansion2082Link = false\nShipHaze = false\nShipAaRules = false\nUiPlusLink = false\n\n" +
                     "[Squadron]\nEmblem = KEEP_ME\n");
 
                 var config = new ConfigFile(path, true);
@@ -332,9 +330,14 @@ internal static class SettingsTests
                 TestRunner.AssertEqual(0, savedStripped, "RetireKeys never strips SavedContent");
 
                 string onDisk = File.ReadAllText(path);
-                string[] retired = { "FxTier", "FrostedGlass", "PanelOrders", "PanelGrid", "DisplayLife", "DisplayEffects", "DisplayAutoLight", "DisplayGlass", "DisplayScanlines", "DisplayVignette" };
+                string[] retired =
+                {
+                    "FxTier", "FrostedGlass", "PanelOrders", "PanelGrid", "DisplayLife", "DisplayEffects", "DisplayAutoLight", "DisplayGlass", "DisplayScanlines", "DisplayVignette",
+                    "NoAtmoFxLink", "NoAtmoFxSky", "WeatherLink", "Rain", "KellyLink", "Overlaps", "MoveKeys", "Expansion2082Link", "ShipHaze", "ShipAaRules",
+                };
                 foreach (string key in retired)
                     TestRunner.Assert(!onDisk.Contains(key + " ="), $"retired key '{key}' removed from .cfg on startup");
+                TestRunner.Assert(onDisk.Contains("UiPlusLink = false"), "active UIPlus orphan remains intact on disk");
                 TestRunner.Assert(onDisk.Contains("Emblem = KEEP_ME"), "SavedContent orphan remains intact on disk");
             }
             finally

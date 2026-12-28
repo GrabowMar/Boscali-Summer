@@ -2,6 +2,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing;
 
+/// <summary>
+/// Entry point of the Wing extension: its name and description for players and the list of its units: squad and
+/// progression, direct unit control, and AI wingman command.
+/// </summary>
 internal sealed class WingModule : BoscaliExtension
 {
     public override string Id => "wing";

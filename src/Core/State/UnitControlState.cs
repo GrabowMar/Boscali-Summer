@@ -58,7 +58,9 @@ internal static class UnitControlState
         void HoldHomeAircraft(bool on);
         bool IsHeldBy(PersistentID id, NuclearOption.Networking.Player player);
         bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player);
+        bool IsWeaponChosen(Weapon weapon);
         void ReturnHomeAircraft();
+        void ShowBeast(BeastHud beast);
     }
 
     private static IHandler handler;
@@ -239,11 +241,26 @@ internal static class UnitControlState
         return current != null && player != null && current.HoldsAnother(id, player);
     }
 
+    // The player in control of this weapon's unit has chosen it. The host and that player's machine know. Do not go by
+    // Turret.manual: unit control never sets it.
+    public static bool IsWeaponChosen(Weapon weapon)
+    {
+        IHandler current = ActiveHandler();
+        return current != null && weapon != null && current.IsWeaponChosen(weapon);
+    }
+
     // Host: hands the local player's aircraft to the AI, so that they can be given another one.
     public static void ReturnHomeAircraft()
     {
         IHandler current = ActiveHandler();
         if (current != null) current.ReturnHomeAircraft();
+    }
+
+    // Draws the unit control HUD for a beast that the local player drives; null takes it away.
+    public static void ShowBeast(BeastHud beast)
+    {
+        IHandler current = ActiveHandler();
+        if (current != null) current.ShowBeast(beast);
     }
 
     public static void NotifyExternalControlEntered(string owner)

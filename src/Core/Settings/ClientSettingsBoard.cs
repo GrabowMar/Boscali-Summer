@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Settings;
@@ -58,8 +59,9 @@ internal abstract class ClientSetting
     public Action Changed { get; set; }
 
     public Func<string> Gate { get; set; }
+    public Func<bool> Visible { get; set; }
     public bool Available => Gate?.Invoke() == null && (Requires == null || Requires.Value && Requires.Available);
-    public string Reason => Gate?.Invoke() ?? (Requires == null ? Help : !Requires.Available ? Requires.Reason : "Turn on " + Requires.Label + " first.");
+    public string Reason => Gate?.Invoke() ?? (Requires == null ? Help : !Requires.Available ? Requires.Reason : MfdStrings.Shell.TurnOnFirst(Requires.Label));
     public void Reset() => Entry.BoxedValue = Entry.DefaultValue;
 }
 
@@ -184,6 +186,10 @@ internal sealed class ClientKeySetting
     public bool OnPrompt { get; }
 }
 
+/// <summary>
+/// The local player's option rows and key bindings shown on the in-game settings page, with the visual quality presets that
+/// set many of them at once.
+/// </summary>
 internal sealed class ClientSettingsBoard
 {
     private readonly List<ClientSetting> rows = new List<ClientSetting>();

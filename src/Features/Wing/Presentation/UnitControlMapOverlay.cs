@@ -170,7 +170,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             {
                 fallbackButton = AvControl.Make(
                     fallbackHost.Root,
-                    new AvControl.Spec("TAKE CONTROL", OnFallbackButtonClicked, AvButtonStyle.Primary));
+                    new AvControl.Spec(MfdStrings.Overlays.TakeControl, OnFallbackButtonClicked, AvButtonStyle.Primary));
                 fallbackButton.SingleLine();
             }
 

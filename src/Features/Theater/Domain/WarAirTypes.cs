@@ -16,7 +16,6 @@ internal sealed class WarAirPackage
     public WarAirPhase Phase { get; set; }
     public string FormationId { get; set; }
     public bool IsRotary { get; set; }
-    public int TargetFrontId { get; set; }
     public int TargetZoneId { get; set; }
     public int BaseZoneId { get; set; }
     public int PlannedCount { get; set; }
@@ -41,7 +40,6 @@ internal sealed class WarAirPackage
         WarAirPackageKind kind,
         string formationId,
         bool isRotary,
-        int targetFrontId = 0,
         int targetZoneId = 0,
         int baseZoneId = 0,
         int plannedCount = 4,
@@ -66,7 +64,6 @@ internal sealed class WarAirPackage
         Kind = kind;
         FormationId = string.IsNullOrWhiteSpace(formationId) ? (isRotary ? "staggered-trail" : "fluid-four") : formationId;
         IsRotary = isRotary;
-        TargetFrontId = targetFrontId;
         TargetZoneId = targetZoneId;
         BaseZoneId = baseZoneId;
         PlannedCount = Math.Clamp(plannedCount, 1, 6);
@@ -111,7 +108,6 @@ internal sealed class WarAirPackage
             Phase,
             redactEnemy ? string.Empty : FormationId,
             IsRotary,
-            redactEnemy ? 0 : TargetFrontId,
             redactEnemy ? 0 : TargetZoneId,
             redactEnemy ? 0 : BaseZoneId,
             AliveCount,

@@ -26,6 +26,10 @@ internal static class CyberLaunchFirePatch
     }
 }
 
+/// <summary>
+/// Cuts the datalink under a comms blackout: on the host, what an AI unit inside it detects is not added to its faction's
+/// shared tracks; player aircraft are exempt (FactionHQ.RpcUpdateTrackingInfo).
+/// </summary>
 [HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.RpcUpdateTrackingInfo))]
 internal static class CyberShareBlockPatch
 {

@@ -8,6 +8,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the relief map's line drawing for Ops mode: FOBs and their trucks, zone links, satellite footprints, running
+/// strikes, and the aim reticle with range and refusal reason.
+/// </summary>
 internal sealed partial class SatelliteInk
 {
     private const int MaxOpsCallouts = 16;
@@ -112,6 +116,9 @@ internal sealed partial class SatelliteInk
         }
         AvText.Set(b.Label, text);
         float w = Mathf.Clamp(AvText.Width(b.Label) + 14f, 48f, 300f);
+        localPt.y = AvGridMath.FreeRow(opsCallouts, activeOpsCallouts - 1,
+            static o => (o.Root.localPosition.x, o.Root.localPosition.y, o.Root.sizeDelta.x * o.Root.localScale.x),
+            localPt.x, localPt.y, w * pixel, 20f * pixel);
         b.Root.localScale = new Vector3(pixel, pixel, 1f);
         b.Root.localPosition = new Vector3(localPt.x, localPt.y, 0f);
         b.Root.sizeDelta = new Vector2(w, 18f);
@@ -188,8 +195,15 @@ internal sealed partial class SatelliteInk
             {
                 WarOpsSiteView fs = allSites[i];
                 if (fs.Side == side && fs.Alive && fs.Kind == WarOpsSiteKind.Artillery)
-                    Range(new Vector3(fs.X, 0f, fs.Z), 22000f, firesInk, true);
+                    Range(new Vector3(fs.X, 0f, fs.Z), plot.GunReach > 0f ? plot.GunReach : 22000f, firesInk, true);
             }
+        }
+        if (plot.Team is { } team && SatelliteOverlay.SupportsOps(WarOpsFamily.Sof) && Project(team.At.X, team.At.Z, out Vector2 hide))
+        {
+            Color32 sofInk = FamilyInk(WarOpsFamily.Sof);
+            Range(new Vector3(team.At.X, 0f, team.At.Z), team.Reach, sofInk, true);
+            Node(hide, 5f, sofInk);
+            AddOpsCallout(hide + new Vector2(12f, 10f) * pixel, "TEAM · " + OpsClock(team.Until - WarState.GameTime), sofInk);
         }
         DrawAimReticle(side, ChartTime(WarState.GameTime));
     }
@@ -427,7 +441,7 @@ internal sealed partial class SatelliteInk
                     Add(p, head, 1.4f, Fade(ink, 180));
                     Add(head, head + Vector2.up * 18f * pixel, 3.2f, SatelliteOverlay.Gold);
                     Arrow(head, Vector2.down, SatelliteOverlay.Gold);
-                    Range(new Vector3(s.TargetX, 0f, s.TargetZ), 3500f, HostileRed, false);
+                    Pulse(p, age, HostileRed);
                     AddOpsCallout(p + new Vector2(12f, 10f) * pixel, "ROD IMPACT · " + Mathf.CeilToInt(Mathf.Max(0f, 6f - age)) + "s", HostileRed);
                 }
                 else
@@ -486,8 +500,8 @@ internal sealed partial class SatelliteInk
                         Add(source, p - perp, 1.0f, Fade(cInk, 120));
                     }
                 }
-                string tag = s.Stage == 1 ? "ROLLING · " : s.ActiveAction == WarOpsActionId.JamRadar ? "JAM · "
-                    : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD DOWN · " : "BLACKOUT · ";
+                string tag = s.Stage == 1 ? "ROLLING · " : s.ActiveAction == WarOpsActionId.JamRadar ? "Jam · "
+                    : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD down · " : "Blackout · ";
                 AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, cInk);
             }
             else if (s.Family == WarOpsFamily.Fires)
@@ -509,7 +523,7 @@ internal sealed partial class SatelliteInk
                 else
                 {
                     if (projected) Strike(source, p, age, s.EffectAt - s.ActiveFrom, s.ActiveAction == WarOpsActionId.Barrage ? (s.Mode == 1 ? 4 : 8) : 1, ink);
-                    string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
+                    string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "Precision · " : "Barrage · ";
                     AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, ink);
                 }
             }
@@ -546,9 +560,9 @@ internal sealed partial class SatelliteInk
                 Brackets(p, 11f, SatelliteOverlay.Gold);
                 Add(p - Vector2.right * 4f * pixel, p + Vector2.right * 4f * pixel, 1.3f, ink);
                 Add(p - Vector2.up * 4f * pixel, p + Vector2.up * 4f * pixel, 1.3f, ink);
-                string tag = s.Stage == 1 ? "SOF INBOUND · "
-                    : s.ActiveAction == WarOpsActionId.Lase ? "LASE · "
-                    : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ";
+                string tag = s.Stage == 1 ? "SOF inbound · "
+                    : s.ActiveAction == WarOpsActionId.Lase ? "Lase · "
+                    : s.ActiveAction == WarOpsActionId.Sabotage ? "Sabotage · " : "Watch · ";
                 AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, ink);
             }
             Node(p, 5f, SatelliteOverlay.Gold);
@@ -626,7 +640,7 @@ internal sealed partial class SatelliteInk
             distM = Mathf.Sqrt(dx * dx + dz * dz);
             if (p.MaxRangeM > 0f && distM > p.MaxRangeM) inRange = false;
         }
-        bool blocked = !inRange;
+        bool blocked = !inRange, blind = false;
         string note = string.Empty;
 
         if ((WarOpsFamily)p.Family == WarOpsFamily.Space)
@@ -636,7 +650,7 @@ internal sealed partial class SatelliteInk
             bool hasSat = satReader != null && satReader(side, clock, out sat) && sat.Alive;
             if (p.ActionId == byte.MaxValue)
             {
-                if (!hasSat) { blocked = true; note = "NO SATELLITE"; }
+                if (!hasSat) { blocked = true; note = "No satellite"; }
                 else if (sat.Burning) { blocked = true; note = "BURNING · " + OpsClock(sat.BurnRemainingS); }
                 else if (sat.BurnCooldownRemainingS > 0f && !SupportFrontState.OpsWithoutFob) { blocked = true; note = "THRUSTERS CD · " + OpsClock(sat.BurnCooldownRemainingS); }
                 else
@@ -665,7 +679,7 @@ internal sealed partial class SatelliteInk
             else if (!hasSat)
             {
                 blocked = true;
-                note = "SATELLITE OFFLINE";
+                note = "Satellite offline";
             }
             else if (sat.Burning)
             {
@@ -679,17 +693,17 @@ internal sealed partial class SatelliteInk
                 if (!inFoot)
                 {
                     blocked = true;
-                    note = "OUTSIDE 30 KM FOOTPRINT · MOVE SAT";
+                    note = "Outside 30 km footprint · move sat";
                 }
                 else if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod &&
                     IsInFriendlySafeZone(side, cursorPos.x, cursorPos.z))
                 {
                     blocked = true;
-                    note = "FRIENDLY SAFE ZONE (1.5 KM)";
+                    note = "Friendly safe zone (1.5 km)";
                 }
                 else
                 {
-                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "IMPACT READY" : "IN FOOTPRINT · INSTANT";
+                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "Impact ready" : "In footprint · instant";
                 }
             }
         }
@@ -700,9 +714,10 @@ internal sealed partial class SatelliteInk
                 ? (inRange ? distKm.ToString("0.0", CultureInfo.InvariantCulture) + " km · IN RANGE"
                     : "OUT OF RANGE (" + distKm.ToString("0.0", CultureInfo.InvariantCulture) + "/" + (p.MaxRangeM / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km)")
                 : distKm.ToString("0.0", CultureInfo.InvariantCulture) + " km · GLOBAL";
+            if (inRange) note = SupportMapMode.ReadAim?.Invoke(cursorPos.x, cursorPos.z, out blind) ?? note;
         }
 
-        Color32 col = blocked ? HostileRed : ReadyGreen;
+        Color32 col = blocked ? HostileRed : blind ? SatelliteOverlay.Gold : ReadyGreen;
         if (p.HasOrigin && Project(p.OriginX, p.OriginZ, out Vector2 oPt))
         {
             if (p.MaxRangeM > 0f)

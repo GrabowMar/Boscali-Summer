@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// The part of the Skywell service that wingmen use: books a tanker to refuel and rearm one receiver, holds the tanker on
+/// station, and cancels or times out the rendezvous.
+/// </summary>
 internal sealed partial class SkywellService
 {
     private const float RendezvousSeconds = 150f;

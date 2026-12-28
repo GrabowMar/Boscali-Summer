@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Sets text, colour, opacity, visibility and order of screen elements only when the value really changed, so pages
+/// refreshed often do not rebuild their canvas.
+/// </summary>
 public static class AvBind
 {
     [ThreadStatic] private static char[] scratch;
@@ -14,7 +18,7 @@ public static class AvBind
     public static bool Text(TMP_Text target, string value)
     {
         if (target == null) return false;
-        string v = value ?? "";
+        string v = AvStyleHost.Wording(value ?? "");
         if (string.Equals(target.text, v, StringComparison.Ordinal)) return false;
         target.text = v;
         return true;
@@ -82,6 +86,13 @@ public static class AvBind
     {
         if (target != null && target.GetSiblingIndex() != 0)
             target.SetAsFirstSibling();
+    }
+
+    /// <summary>Moves it down until at most <paramref name="under"/> siblings lie under it. One that is lower already stays, so layers that share a parent do not push each other every frame.</summary>
+    public static void SiblingAtMost(Transform target, int under)
+    {
+        if (target != null && target.GetSiblingIndex() > under)
+            target.SetSiblingIndex(under);
     }
 
     public static void SiblingLast(Transform target)

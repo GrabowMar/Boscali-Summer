@@ -8,6 +8,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// The core part of ARES: checks that only the host may use it, shows or removes its tabs, arms a tool and turns the click
+/// on the map into a place and heading, and resets per mission.
+/// </summary>
 internal sealed partial class AresHost : MonoBehaviour, ISceneService
 {
     internal const string PickOwner = "boscali.ares";

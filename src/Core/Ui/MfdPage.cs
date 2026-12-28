@@ -28,6 +28,10 @@ internal readonly struct MfdRailInfo
     public readonly int Place;
 }
 
+/// <summary>
+/// Base class for a page opened by an MFD bezel button beside the map: installs its screen, builds console and tabs,
+/// refreshes while visible, and tears down on a scene change.
+/// </summary>
 internal abstract class MfdPage
 {
     private readonly MfdPanelInstaller installer;

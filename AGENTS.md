@@ -1,90 +1,81 @@
-# Boscali Summer — Engineering Guide
+# Boscali Summer
 
-Mod for *Nuclear Option* 0.35 on Unity 6.3 (`6000.3.28f1`, `netstandard2.1`, C# 12, BepInEx 5, HarmonyX, Mirage).
-Offline verification runs via two fast projects with zero game install required beyond `Newtonsoft.Json.dll`: `tests/BoscaliSummer.Tests` (`net8.0` console runner, 90 suites) and `tests/AvionicsLib` (`netstandard2.1` + `Microsoft.Unity.Analyzers` zero-game-dependency check).
-`README.md` is player-facing; `CHANGELOG.md` is newest-first. No CI/workflow config is tracked—verify locally.
+A mod for the flight game *Nuclear Option* 0.35: aircraft, vehicles and weapons, a ground war led by AI generals, a wing of AI pilots, weather, radio and new cockpit displays. It is one BepInEx 5 plugin for Unity 6.3 (`netstandard2.1`, C# 12) with HarmonyX patches and Mirage networking. [README.md](README.md) is written for players, [CHANGELOG.md](CHANGELOG.md) is newest first, [GLOSSARY.md](GLOSSARY.md) fixes the words we use.
 
-## Agent Shortcuts & Skills (Start Here)
+## Ask `bs` first, open files second
 
-- **Index, glossary & progressive skills**: [llms.txt](llms.txt) · [GLOSSARY.md](GLOSSARY.md) (domain vocabulary) · [.agents/skills/boscali-summer/SKILL.md](.agents/skills/boscali-summer/SKILL.md) (master map & recipes) · [boscali-extensions-and-synergies](.agents/skills/boscali-extensions-and-synergies/SKILL.md) · [avionics-ui](.agents/skills/avionics-ui/SKILL.md) · [boscali-airframes](.agents/skills/boscali-airframes/SKILL.md) · [boscali-multiplayer-and-simhooks](.agents/skills/boscali-multiplayer-and-simhooks/SKILL.md).
-- **Hierarchical guides** (auto-loaded in subfolders): [src/Core/AGENTS.md](src/Core/AGENTS.md), [src/Features/AGENTS.md](src/Features/AGENTS.md), and `src/Features/<Name>/AGENTS.md` for all 10 extensions.
-- **Zero-dependency CLI (`<0.4 s` static queries)**: `python3 .agents/skills/boscali-summer/scripts/bs.py <cmd>` — `map [area]`, `find <q>`, `refs <sym>`, `modules [mod]`, `owner <sym|path>`, `patches [filter]`, `net [filter]`, `state [filter]`, `gamerefs [q]`, `shaders [q]`, `avionics [q]`, `tests [q|src/path.cs]`, `bsa [prefix]`, `outline <file|sym>`, `config [q]`, `impact [paths...]`, `scaffold <kind> <Name> [--feature F]`, `health`, `deps [area]`, `trace <PortOrHub>`, `review [--base main]`, `check [--fast|--full|--self-test] [--filter F] [--quiet]`.
+`./bs` (`bs` in a Windows shell) answers from an index that follows your edits. References and type errors come from the C# compiler, with or without the game installed.
 
-## Workspace, Build & Test
+| You want to | Run |
+|---|---|
+| find the code for something you can describe | `./bs find "late joiner gets the trenches"` |
+| know a symbol, file or area before you change it | `./bs context <symbol, path or area>` |
+| read one type or member of a long file | `./bs outline <path>`, `./bs show <Type.Member>` |
+| see who calls, reads or implements something | `./bs callers <Type.Member>`, `./bs refs <symbol>` |
+| follow a port or event from one extension to the others | `./bs trace <hub, port or event>` |
+| see which patches already touch a game type | `./bs patches <type>` |
+| start a setting, port, message, patch, page, map layer, unit, extension or test | `./bs scaffold <kind> <Name> --in <Extension>` |
+| rename something, or move members to another file | `./bs rename`, `./bs split` |
+| know whether the work is done | `./bs check` |
 
-- In the workspace root, dot-source `..\..\activate.ps1` (or launch `..\..\shell.cmd`) first: plain `dotnet` may resolve to a runtime-only install, and `nomod` is not on PATH. Activation loads the .NET 8 SDK, offline NuGet cache, and `nomod`; `..\Directory.Build.rsp` supplies `BepInExDir`.
-- `NuGet.Config` clears all package sources. Use `--no-restore` once `obj/`/the package cache is populated; a fresh cache needs one online restore to seed it.
-- `GameDir` is the Nuclear Option install; `BoscaliSummer.csproj` defaults to the Windows Steam path. Pass `-p:GameDir="<path>"` for other installs (required on Linux; quote paths with spaces). Offline projects probe `../../../NuclearOption`, `$HOME/NuclearOption`, `/home/antigravity/NuclearOption`, then the Steam default. The full mod build requires `GameDir\NuclearOption_Data\Managed\Assembly-CSharp.dll`; offline projects only require `Newtonsoft.Json.dll` there.
-- Commands (expect **0 errors and 0 warnings**; only `WarnWhenNoAssetPacks` fires if `assets\*.bsa` are absent):
-  ```powershell
-  # All 89 registered offline test suites (append `-- --list`, `-- --quiet`, or `-- --filter <Suite>`)
-  dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release --no-restore
+`./bs --help` lists the rest. On a machine that cannot build yet, run `./bs doctor --setup` once.
 
-  # Standalone AvionicsLib compile & Unity-analyzer gate (131 zero-game-dependency Core files)
-  dotnet build tests/AvionicsLib/AvionicsLib.csproj -c Release -nologo --no-restore -warnaserror
+## Where things are
 
-  # Full solution (swap in BoscaliSummer.csproj for mod-only)
-  dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir="<path>"
-  ```
-- **Test runner & source wiring**: `tests/BoscaliSummer.Tests/Program.cs` registers all 90 suites in `Program.Suites` and supports `--list`, `--quiet`, and `--filter <term>` (or bare positional terms) with end-of-run failure recaps. `tests/BoscaliSummer.Tests/CoreTestHarness.cs` provides an `IDisposable` offline reset fixture. Both `BoscaliSummer.Tests.csproj` and `AvionicsLib.csproj` set `EnableDefaultItems=false` and list curated `src/` files—add new testable/pure files to their `<Compile>` lists. `BoscaliSummer.csproj` globs `src\**\*.cs`.
-- **Assets & `nomodkit`**: `assets/*.bsa` are Git-LFS packs mounted by `BsaIndex` in tests and at runtime. `dotnet build` only copies existing packs—never embed assets (only licence/notice texts are `EmbeddedResource`). Asset sources/manifests, `SimHooks`, ADRs (`docs/adr/0001..0004`), and tripwire tests live in sibling `..\nomodkit\mods\boscalisummer`. `nomod asset pack` packs `assets/*.bsa` (`BSC3` mip chains); `nomod package` merges them into a single-file DLL (`BSAPACK1` PE overlay). Keep logical names, `.cfg` keys, Mirage wire structs/`ProtocolVersion`s, and `SimHooks`-targeted members stable.
+- `src/Features/<Extension>/` holds what players get. Every extension can be switched off by itself and never names another one. Its shape is described in [src/Features/AGENTS.md](src/Features/AGENTS.md).
+- `src/Core/` holds what extensions share: the kernel that loads them, ports between them, networking, access to private game members, UI kit, AI, effects. The map is in [src/Core/AGENTS.md](src/Core/AGENTS.md).
+- **Read the `AGENTS.md` nearest to a file before you edit it.** It names the types that matter in that area and the rules no check can see.
+- `tests/BoscaliSummer.Tests` runs the pure logic without the game, `tests/AvionicsLib` compiles the game-free part of Core by itself ([README](tests/AvionicsLib/README.md)).
+- `assets/*.bsa` are packed art and sounds in Git LFS. Tests that need a pack say so and are skipped while it is only a pointer.
+- `../nomodkit`, a separate checkout, holds the asset sources, the in-game test hooks and further tests of this mod.
 
-## Architecture Map
+## Rules that no check can see
 
-- **Entrypoint (`src/Plugin.cs`)**: `Awake` mounts assets (`AssetStore.Mount()` prefers `BSAPACK1` overlay, falling back to adjacent `*.bsa`), binds avionics host delegates via `AvionicsBootstrap.Configure(...)`, and starts `BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose)`; `OnDestroy` disposes. Blueprinter is not a dependency (Harmony ordering/compat only).
-- **`AvionicsLib` (`tests/AvionicsLib/`, see [tests/AvionicsLib/README.md](tests/AvionicsLib/README.md))**: 131 engine-agnostic `src/Core/{Math,Util,Ui,Ai}` files compiled standalone against `netstandard2.1` + `Microsoft.Unity.Analyzers` with zero game/Mirage/BepInEx/Harmony references while shipping inside `BoscaliSummer.dll`. Host seams bind once in `AvionicsBootstrap`.
-- **Core Kernel & Shell (`src/Core/BoscaliMod.cs`, `src/Core/Modules/`, `src/Core/Lifecycle/`, `src/Core/Diagnostics/`)**:
-  - `BoscaliMod.cs` (377 LOC `<= 400`, `BoscaliMod.Live` removed, `Dispose()` calls `RecordDisabled`) orchestrates module composition and delegates Harmony ownership validation, application, unpatching, and reporting to `src/Core/Modules/ModulePatcher.cs` (123 LOC).
-  - `BoscaliExtension : FeatureModule` & `ExtensionUnit`: declarative base for all 10 features + `CoreEffectsModules` (with nested `ImmersionCoreModule`). All 10 feature extensions depend only on Core (zero `Dependencies` overrides) and are standalone toggleable units (`SubSystems`/`LegacySubsystems` deleted). All 10 `*Module.cs` files are `<= 119 LOC` (budget `140`): 8 declarative `19–32 LOC` manifests compose **36 flat `ExtensionUnit` slices** (`Aircraft` 7, `Cockpit` 6, `Command` 3, `Mission` 5, `Multiplayer` 3, `Theater` 6, `Wing` 3, `World` 3) with explicit intra-extension `DependsOnUnits` ordering (fail-fast validated in `BoscaliExtension`), alongside compact `RadioModule.cs` (59 LOC) and `SupportModule.cs` (119 LOC).
-  - `CoreShellHost`: extracted non-kernel shell taking `in CoreShellConfig` (replacing the 9-param ctor), owning `MfdPageHost`, optional `ThreatPictureService`, client-only `KeyHints` + `HelpMiscTab` (tab 0 before features load), `Attach(offered)` panels/autosave/`MissionPrompt`, `ResetPanels()`, and fault-isolated two-phase `Dispose()`.
-  - `ModuleContext`: single LIFO teardown stack + `MonoBehaviour` list, `InstalledUnits`/`BoundPorts` counters, and paired primitives (`BindPort<TPort>`, `BindPortLease<TPort>` / `PortLease<T>`, `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage<TMsg>`, `AddHostCommand<TMsg>`, `AddServerBroadcast<TMsg>`, `AddMfdPage`, `AddMiscTab`, `AddRadialPage`, `AddHangarPage`, `AddClientEffect`, `Settings(...)`).
-  - `CoreLoop`: single root `MonoBehaviour` driving `Update`/`LateUpdate`/`FixedUpdate` runners with zero per-frame allocs, `NetRole` gating, `MissionProfile.Changed`-cached subsystem gates, `PatchGuard.Report` fault isolation, always-on cold-path `Faults++`, opt-in `ProfileTicks` (enabled by `VerboseLogging`), and `SnapshotJobs(bool resetStats)`.
-  - `Diagnostics.cs`, `DiagnosticTimeline.cs` & `ExtensionDiagnostics.cs`: `Diagnostics.cs` stays standalone (zero `CoreLoop`/`StateHub`/`BoscaliMod` deps) with non-destructive `IssueSnapshot` + `IssueCounts.Snapshot()`. `src/Core/Diagnostics/DiagnosticTimeline.cs` (115 LOC) adds a fixed 128-entry lock-protected `Stopwatch` ring buffer (zero steady-state allocs, no Unity `Time` dep). `ExtensionDiagnostics` aggregates extension/unit health (`MarkExtensionUnits` preserves `Disabled` on sibling throw), `StateHub` channel/port snapshots, `CoreLoop` jobs, issue counts, and the latest 32 timeline events into `Capture()`, `Format()`, and `FormatSummaryLine()`.
-- **State Ports, Contracts & Networking (`src/Core/State/`, `src/Core/Contracts/`, `src/Core/Net/`)**:
-  - `StateHub` & `StateSlot<T>`: `CoreStateRegistry` pairs all 26 lifecycle hubs' `ResetForScene` and `ClearBindings`. `StateSlot<T>` auto-registers port metadata (`ProviderName`, `ContractType`, `Bound`), accepts an `onBound` callback, exposes `StateHub.SnapshotChannels()`/`SnapshotPorts()`, and returns a reference-checked unbind closure so rolling back provider A never clobbers provider B.
-  - Typed port interfaces across **12** 1:1 `*Ports.cs` files, **`47/47` (`100%`) `StateSlot<T>` coverage** via **47 `BindPort`/`BindPortLease` call sites** (0 bypassed slots, gated by `bs.py health`; 0 wide `Bind*` `> 4` delegate params outside transitional `WarState*.cs` shims and `HudBus.cs`, locked by `tests/ingame/hud-waypoint.json`). `WarState` spans 4 partials (`WarState.cs` sole lifecycle file, `Types`, `Orders`, `Ops`); `StateSlot<T>.onBound` clears stale `legacy*` overlays when typed ports bind; `WarState.Unbind()` preserves `OpsSlot`; `Support` binds `IWarOpsPort` independently of `Theater` and `Wing`. `WeatherState.ActiveSlot` binds once in `WeatherUnit` (zero per-frame allocs in `WeatherVolumeDressing`).
-  - `ExtensionRegistry<T>` backs `MiscTabRegistry`, `RadialPageRegistry`, and `HangarPageRegistry`.
-  - `NetHub` (`PeerAuthenticated`, `ClientAuthenticated`, `PeerDisconnected`, `ScheduleJoinReplay`), `SenderThrottle` + `NetText.Clip`, `NetChannels` (`HostCommandHandler`/`ServerBroadcastHandler`), and `AircraftSystemNet<TActive, TIntent, TState>`.
-- **Game Integration, Assets, UI & Unity 6.3 Fast Paths (`src/Core/Game/`, `src/Core/Assets/`, `src/Core/Effects/`, `src/Core/Ui/`, `src/Core/Util/`)**:
-  - `ContentPack.cs`: single-pass `Resources.FindObjectsOfTypeAll` fixup + `BoscaliSummer.Content.bundle` registration.
-  - `GameRefs.*.cs` (6 partials, 2,483 LOC) & `Reflect.cs`: `GameRefs.cs` (790 LOC, keeps `ValidateStartup()` lock), `Net`, `World`, `Aircraft`, `Combat` (isolates `GroundPathingRefs`), `UiAndMap`. Use zero-boxing `Reflect.FieldRef<TTarget, TField>` / `OpenDelegate` / `OpenAction`.
-  - `MfdStrings*.cs` (4 partials, 2,260 LOC, all `<= 604/900`): `MfdStrings.cs`, `MfdStrings.Operations.cs`, `MfdStrings.Comms.cs`, `MfdStrings.Flight.cs`.
-  - `AirframeKit.cs`: `FactionCatalog`, `AirframePrefabBank`, `AirframeInternalCollisionFilter`, `HangarSupplyHelper`, `AirframeHookRegistry` (19 shared O(1) `jsonKey` dispatchers).
-  - `RoadGraphPathfinder.cs` & `RoadPathfinderPatch.cs`: shared flat-CSR 2 km grid + indexed binary-heap A* (`MinHeap<T>`).
-  - `BsaIndex.cs`, `AssetStore.cs`, `AudioKit.cs`, & `MeshReadback.cs`: pooled streams + `WithPrefix(string)`, native `BSC3` mip-chain upload, `AudioKit.UnpackCachedAsset`, zero-alloc `NativeArray<byte>` `MeshReadback`.
-- **Features (`src/Features/<Name>/`)**: exactly 10 flat directories: `Aircraft` (ns `Airframes`, 7 units), `Cockpit` (6), `Command` (3), `Mission` (5), `Multiplayer` (3), `Radio` (59L), `Support` (119L, `OpsService : IWarOpsPort`), `Theater` (6), `Wing` (3), and `World` (3). Layout: `<Feature>Module.cs : BoscaliExtension`, plus flat `Domain/` (**0 `Domain -> Higher` leaks**), `Runtime/`, `Presentation/`, `Patches/`, and optional `Visuals/` with **zero nested subdirectories** and canonical `BoscaliSummer.Features.<Seg>[.<Layer>]` namespaces (`Aircraft` -> `Airframes`). Sync external hooks/tests/wire snapshot via `nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py` (`ConfigKeys.snapshot.txt` synced `476/476`, 0 drift; shared `tests/Shared/PatchGuardFake.cs` in `nomodkit`).
+- **The host decides.** What changes the battlefield runs on the host, behind `GameAccess.IsServer()`. A client sends a request and shows what the host reports. Players join at any time: whatever clients show needs a replay for late joiners.
+- **Some names belong to others.** Section and key names are in players' config files, message layouts are on both ends of a connection, and `nomodkit` calls members by name, private ones too. `./bs context` warns about the last kind when that checkout is present; [the multiplayer skill](.agents/skills/boscali-multiplayer-and-simhooks/SKILL.md) lists them.
+- **An empty port is normal.** The extension behind it may be off. Code that reads a port works without it.
+- **Take game members from code that already uses them** (`./bs uses <game type>`). The type check cannot judge a member that no file has used before, so it lists it as a first use: confirm each one or say that you could not.
+- **Players read what you write on screen.** Texts are in `MfdStrings`, in plain words, without names from the code.
+- **Comments and guides are part of the change.** A type starts with one sentence that says what it does in words someone would search for. If the change makes a line in a guide untrue, correct it in the same commit; put a trap you fell into where the next one will look.
 
-## Reuse Symbol Map (Check Before Writing Helpers)
+The rules that a check does enforce, each with its reason: `./bs rules`.
 
-- `Core/Modules/`: `BoscaliExtension`, `ExtensionUnit` (`DependsOnUnits`), `FeatureModule`, `ModulePatcher`, `CoreShellHost`, `CoreShellConfig`, `ModuleContext` (`BindPort`, `BindPortLease`, `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`), `ModuleGraph`, `ModuleMetadata`
-- `Core/Lifecycle/` & `Services/`: `CoreLoop` (`ProfileTicks`, `SnapshotJobs`, `CoreLoopJobSnapshot`), `ITickRunner`, `ILateTickRunner`, `IFixedTickRunner`, `TickRunner`, `TickMask`, `NetRole`, `SceneLifecycle`, `ISceneService`, `ServiceRegistry`, `ModuleServices`
-- `Core/Contracts/` & `State/`: `ExtensionRegistry<T>`, `MiscTabRegistry`, `RadialPageRegistry`, `HangarPageRegistry`, `StateHub` (`SnapshotChannels`, `SnapshotPorts`), `StateSlot<T>`, `PortLease<T>`, `CoreStateRegistry`, 12 1:1 `*Ports.cs` files (`WarState`, `TheaterState`, `AircraftCapabilityState`, `WingRosterState`, `RadioState`, `CockpitState`, `CommandOverlayState`, `CommsState`, `SessionState`, `SupportFrontState`, `LandingZoneState`, `Sa74ControlState`, `WeatherState`), `UnitControlState`, `HudBus`
-- `Core/Net/`: `NetHub` (`ScheduleJoinReplay`), `NetChannels` (`HostCommandHandler`, `ServerBroadcastHandler`, `RegisterHostCommand`, `RegisterServerBroadcast`), `AircraftSystemNet<TActive, TIntent, TState>`, `SenderThrottle`, `NetText`
-- `Core/Game/`: `GameRefs` (6 partials), `Reflect`, `GameAccess` (`TryGetLiveLocalAircraft`, `IsLive`, `TryGetLocalFaction`), `MissionProfile`, `BoscaliMission`, `ContentPack`, `AirframeKit`, `RoadPathfinderPatch`, `MfdAirbaseFormatter`, `BattleSaves`, `FactionHelpers` (`FactionSideMap`, `PlayerIdentity`, `SideNames`)
-- `Core/Assets/`, `Effects/` & `Util/`: `BsaIndex`, `CompactMeshCodec`, `AssetStore` (`Texture`, `TryLoadBsc3`, `Bytes`, `StreamBytes`, `Bundle`, `WithPrefix`), `AudioKit`, `MaterialPool` (`ConfigureTransparent`), `ShaderIds` (82 shared IDs), `FxBus`, `MeshReadback`, `TextClean` (`Clip`, `IsValidSlug`), `Bytes`, `JsonHelp`
-- `Core/Math/`: `Vec3`, `Scalar`, `AvEase`, `SpringDamper`, `SpringDamper2D`, `BallisticComputer`, `Pidf`, `Filters`, `CloudClearance` (`PublishChannel`), `Deterministic`
-- `Core/Ai/`: `RoadGraphCsr`, `RoadGraphPathfinder`, `MinHeap<T>`, `AirframeProfile`, `FixedWingFlight`, `RotaryFlight`, `AutopilotHold`, `TrackingGuidance`, `GroundOpsMath`, `TaxiNetwork`, `ThreatAssessor`, `PilotTier`, `TacticalSectorGrid`, `ThreatPictureService`, `TerrainProbe`, `ChatterDirector`
-- `Core/Ui/`: `AvionicsBootstrap`, `AvWindow`, `AvConsole`, `AvFlow`, `AvTable`, `AvTabBar`, `AvControl`, `AvPopup`, `AvPagedStack`, `AvFooter`, `AvHit`, `MfdPage`, `MfdStrings*.cs` (4 partials), `AvVector`, `AvQuadBuffer`, `AvAudioSynth`, `AvTheme`, `AvType`, `AvStyleHost`, `AvSprites`, `AvTextures`, `ScopeBus`, `HudLayer`, `HudView`, `HudMarkerCanvas`, `HudPlate`, `HudZones`, `MapOverlayHost`, `TacticalMapLayerBase`, `MapControlRects`, `MapPicker`, `BezelRegistry`
-- `Core/Settings/` & `Diagnostics/`: `SettingsRegistry`, `SettingsSection`, `HostSettingsBoard`, `ClientSettingsBoard`, `ModLog` (`WarnOnce`, `SnapshotWarnings`), `PatchGuard` (`Report`, `Snapshot`), `IssueCounts` (`Snapshot`), `DiagnosticTimeline` (128-entry ring buffer), `ExtensionDiagnostics`
+## Done means
 
-## Guarded Invariants
+1. `./bs check` ends with `all passed`. It covers rules, guides, types and the suites your edit can affect. `./bs check --full` runs all of them, `./bs check --self-test` tests `bs` itself after a change to it.
+2. New logic without game types is in `Domain/` and has a suite (`./bs scaffold domain-test <Name> --in <Extension>`); suites are found by name.
+3. Your report names what only the running game can show, and what you did not check.
 
-`tests/BoscaliSummer.Tests/Suites/ArchitectureGuardTests.cs` (**Invariants 1–19**, scanning all `src/**/*.cs` including untracked files) and `tests/AvionicsLib/AvionicsLib.csproj` enforce:
+With the game installed, also build the plugin, with no warnings: `dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir="<install>"`. In the maintainer's Windows workspace dot-source `..\..\activate.ps1` first: it puts the .NET 8 SDK and `nomod` on the path.
 
-- **Module & `AvionicsLib` boundaries (1, 2, 10)**: `src/Core/**` never references `BoscaliSummer.Features.*`; features never reference sibling feature namespaces; 10 feature directories; all `AvionicsLib.csproj`-linked `src/` files (`>= 125`, currently `131`) stay free of game/Mirage/BepInEx/Harmony/Features references.
-- **Harmony registration & units (3)**: every non-abstract `[HarmonyPatch]` class appears 1-to-1 in its owning module's or `ExtensionUnit`'s `PatchTypes` (or Core `PatchTypes`); `>= 30` (currently `36`) concrete `ExtensionUnit` subclasses instantiated inside owning modules (0 orphans). Never call parameterless `Harmony.PatchAll()`.
-- **Catch blocks, hot loops, shortcuts & UI perf (4–9)**: zero `Find*` in `Update`/`LateUpdate`/`FixedUpdate`; zero empty catches; standalone `// shortcut: <assumption>; <upgrade trigger>` comments; zero `ForceUpdateCanvases`/`ForceRebuildLayoutImmediate`/hot-loop LINQ/`LayoutGroup`/`ContentSizeFitter` in UI.
-- **`BoscaliExtension`, flat layout, canonical namespaces, independence & `StateHub` completeness (11)**: every `*Module.cs` + Core module inherits `BoscaliExtension`; flat `{ Domain, Runtime, Presentation, Patches, Visuals }` layers with zero nested subdirectories; canonical `BoscaliSummer.Features.<Seg>[.<Layer>]` (`Aircraft` -> `Airframes`); zero `Dependencies` overrides or `SubSystems`/`LegacySubsystems`; every `src/Core/State/*.cs` lifecycle hub registers in `CoreStateRegistry.cs`.
-- **AST, shader IDs, `NonAlloc` physics & `AssetStore.WithPrefix` (12–14)**: Roslyn C# 12 + `netstandard2.1` checks; zero string-literal shader props (`ShaderIds.*`), zero allocating `Physics.*All`/`Overlap*`, zero external `AssetStore.Names` scans.
-- **Wire safety, Core hygiene & cleanliness (15–16)**: Mirage 16-bit wire-ID uniqueness, zero stale symbols, Core `System.Math.*` safety, zero Unity null-conditionals, repo cleanliness (`nomodkit` `ModuleBoundaryTests`), `PluginVersion` parity, complete `AGENTS.md`/`SKILL.md` frontmatters, and live relative markdown links.
-- **Core/Extensions depth, seams & domain (17)**: all 10 feature `*Module.cs <= 140 LOC`; `src/Core/BoscaliMod.cs <= 400 LOC`; `src/Core/Game/GameRefs.cs <= 900 LOC` (containing `ValidateStartup()`) and every `GameRefs.*.cs <= 700 LOC`; every `src/Core/Ui/MfdStrings*.cs <= 900 LOC`; concrete `ExtensionUnit` classes reside directly in `src/Features/<Mod>/Runtime/` or `src/Core/Modules/`; zero wide positional `Bind*` (`> 4` `Func`/`Action`/`Predicate` params) in `src/Core/State/*.cs` except `WarState*.cs` legacy shims and `HudBus.cs`; `GLOSSARY.md` exists and is linked from both `AGENTS.md` and `llms.txt`.
-- **Deep-module layering & zero debug tags (18)**: zero `src/Features/*/Domain/*.cs` references to `BoscaliSummer.Features.<Seg>.(Runtime|Presentation|Patches|Visuals)` (`System.Runtime.*` allowed); zero leftover `[DEBUG-` markers in `src/**/*.cs`; negative self-tests prove the scanners bite.
-- **Doc-to-code integrity (19)**: `GLOSSARY.md` stays pure domain vocabulary (zero `src/` paths or `.cs` filenames, with bold `**...**` cross-references); every literal backticked `src/...` path across `AGENTS.md`, `llms.txt`, `src/**/AGENTS.md`, and `.agents/skills/*/SKILL.md` exists on disk.
+## Skills
 
-## Non-Guarded Conventions
+Read the one that fits the task; none is loaded by itself.
 
-- **Unity object lifetime**: never use `?.`, `??`, `??=`, or `is null` on `UnityEngine.Object` subclasses; write explicit `== null`/`!= null` (`UNT0007`/`UNT0008`/`UNT0029` = 0 warnings).
-- **`netstandard2.1` & namespace safety**: avoid `.NET 8`-only BCL APIs and `init;`/`record`; qualify `System.Math.*` inside `BoscaliSummer.Core.<Sub>`.
-- **Zero-boxing reflection**: keep all game/engine/URP/Mirage reflection in `src/Core/Game/GameRefs*.cs` (`ValidateStartup()` locked in `GameRefs.cs`), using `Reflect.FieldRef<TTarget, TField>` and `OpenDelegate`/`OpenAction`.
-- **Multiplayer, settings & teardown**: keep mutations host-authoritative (`GameAccess.IsServer()`), throttle with `SenderThrottle`, evict via `ctx.BindPeerDisconnect`, clip strings with `TextClean.Clip`, keep literal `ctx.AddNetMessage<ConcreteMsg>(...)` and `SettingsSection` as param 1 in `*Settings` constructors for `nomodkit` tripwires, sync battlefield masks via `SessionNet`, and pair bindings via `ctx.BindPort(...)` / `ctx.BindState(...)` / `StateHub`.
-- **Version parity**: `BoscaliSummer.csproj` `<Version>`/`<AssemblyVersion>` must match `Plugin.PluginVersion`/`Plugin.LoaderVersion` in `src/Plugin.cs`.
+| Read | When |
+|---|---|
+| [boscali-summer](.agents/skills/boscali-summer/SKILL.md) | you make any change: how to pick the right seam, recipes for each kind of change, debugging |
+| [boscali-extensions-and-synergies](.agents/skills/boscali-extensions-and-synergies/SKILL.md) | you create or split an extension or unit, or one extension needs something from another |
+| [boscali-multiplayer-and-simhooks](.agents/skills/boscali-multiplayer-and-simhooks/SKILL.md) | you touch a network message, host authority, late joining, a config key or a name `nomodkit` uses |
+| [avionics-ui](.agents/skills/avionics-ui/SKILL.md) | you add or change a cockpit page, HUD element, map layer or sound |
+| [boscali-airframes](.agents/skills/boscali-airframes/SKILL.md) | you add or change an aircraft, vehicle, drone, weapon or livery |
+
+## Agent skills
+
+Settings for the engineering skills of [mattpocock/skills](https://github.com/mattpocock/skills).
+
+### Issue tracker
+
+GitHub issues of this repository, through `gh`. See [.agents/issue-tracker.md](.agents/issue-tracker.md).
+
+### Triage labels
+
+The five default roles. See [.agents/issue-tracker.md](.agents/issue-tracker.md#triage-labels).
+
+### Domain docs
+
+One context: [GLOSSARY.md](GLOSSARY.md). Decisions stand as a reason next to the rule they led to, in `./bs rules` and the area guides; the older decision records are in `nomodkit` under `mods/boscalisummer/docs/adr`.
+
+### Coding standards
+
+`./bs rules` is the standard, `./bs review` applies it to the edited files. What needs judgement is under "Rules that no check can see" here and in the area guides.

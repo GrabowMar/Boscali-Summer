@@ -227,7 +227,7 @@ internal static class Fs76Template
             foreach (Collider old in part.GetComponents<Collider>()) Object.DestroyImmediate(old);
             flight.AddHull(part, engine ? AddEngineHull(part) : AddHulls(spec.Name, part, nodes));
             FitWing(spec, part, parameters.airfoils.Length - 1, flight);
-            part.structuralThreshold = part == body ? 0f : part.criticalPart || engine ? 10f : part.GetComponent<ControlSurface>() != null ? 28f : 18f;
+            part.structuralThreshold = 0f; // as on the stock aircraft: a part stays on as long as it has hit points
             part.Joints = part == body ? Array.Empty<PartJoint>() : new[]
             {
                 new PartJoint

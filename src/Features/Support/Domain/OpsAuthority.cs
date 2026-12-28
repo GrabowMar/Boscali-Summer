@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Support.Domain;
 /// </summary>
 internal sealed class OpsAuthority
 {
-    private const int Grades = AuthorizationCatalog.MaximumDepth, Families = 4;
+    private const int Grades = AuthorizationCatalog.MaximumDepth, Families = 4, StarfallGrade = 4;
     /// <summary>What a command aircraft with its mast up is worth. A satellite's footprint is what its camera sees, so Space keeps its reach.</summary>
     public const float C2Reach = 1.5f, C2Cost = .85f, C2Cooldown = .8f;
     private static readonly OpsAuthority[] Table = BuildTable();
@@ -19,8 +19,11 @@ internal sealed class OpsAuthority
     /// <summary>A pilot with no picks: grade 1 everywhere, so tier 1 only.</summary>
     public static readonly OpsAuthority Novice = Of(1, 1, 1);
 
-    /// <summary>Every tier cleared and no mastery: AI commanders, and any base while progression is off.</summary>
+    /// <summary>Every tier cleared and no mastery: AI commanders.</summary>
     public static readonly OpsAuthority Cleared = Of(AuthorizationCatalog.ClearedGrades, AuthorizationCatalog.ClearedGrades, AuthorizationCatalog.ClearedGrades);
+
+    /// <summary>Progression is off: nobody earns grades, so every mission is cleared, STARFALL (SPACE 4) with them.</summary>
+    public static readonly OpsAuthority Open = Of(StarfallGrade, AuthorizationCatalog.ClearedGrades, AuthorizationCatalog.ClearedGrades);
 
     /// <summary>Everything, mastery included: the debug bypass.</summary>
     public static readonly OpsAuthority Maximum = Of(Grades, Grades, Grades);
@@ -91,6 +94,14 @@ internal sealed class OpsAuthority
 
     /// <summary>Whether the branch's tier is cleared to build and use.</summary>
     public bool Clears(WarOpsFamily family, int tier) => !TryLane(family, out AuthLane lane) || Grade(lane) >= tier;
+
+    /// <summary>The lane grade a mission needs: its branch tier, or for the rod's Starfall mode the mastery that unlocks it.</summary>
+    public static int GradeFor(in OpsActionDef def) => def.ActionId == WarOpsActionId.TungstenRod && def.Mode == 1 ? StarfallGrade : def.MinTier;
+
+    /// <summary>Whether the mission, in the mode it is configured for, is cleared.</summary>
+    public bool Clears(in OpsActionDef def) => Clears(def.Family, GradeFor(def));
+
+    public string LockReason(in OpsActionDef def) => LockReason(def.Family, GradeFor(def));
 
     /// <summary>Why the tier is not cleared ("Needs SAT CAMERA (SPACE 2)"); empty when it is.</summary>
     public string LockReason(WarOpsFamily family, int tier)

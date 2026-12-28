@@ -2,6 +2,10 @@ using System;
 
 namespace BoscaliSummer.Core.Modules;
 
+/// <summary>
+/// The always-loaded core module that installs mission selection, AI pilot, road pathfinding, map load and save-warning
+/// patches, plus field repair messages.
+/// </summary>
 internal sealed class MissionProfileModule : BoscaliExtension
 {
     private sealed class CoreGameCacheReset : ISceneService

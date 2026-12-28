@@ -22,6 +22,10 @@ internal struct Kr37State
     public byte Livery;
 }
 
+/// <summary>
+/// Network messages of the KR-37 Rosomakha: the pilot asks to fold the wings or change livery, and the host applies it and
+/// tells everyone, late joiners included.
+/// </summary>
 internal static class Kr37Net
 {
     internal const byte ProtocolVersion = 1;
@@ -55,7 +59,7 @@ internal static class Kr37Net
         ctx.OnTeardown(ResetStatic);
     }
 
-    internal static bool ValidLivery(byte value) => value <= (byte)Kr37LiveryKind.FactoryTwoTone;
+    internal static bool ValidLivery(byte value) => value <= (byte)Kr37LiveryKind.PalaMatteBlack;
 
     internal static void ResetStatic()
     {

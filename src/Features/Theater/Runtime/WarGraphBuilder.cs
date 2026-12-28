@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Turns the loaded map into the war's zones and the links between them: airbases, factories, ports and mission objectives
+/// become zones, joined along roads, sea lanes or by air.
+/// </summary>
 internal static class WarGraphBuilder
 {
     private const int MaximumZones = 96, MaximumLinkWaypoints = 96;
@@ -69,6 +73,7 @@ internal static class WarGraphBuilder
             if (c.Airbase != null) graph.ZoneAirbases[zoneId] = c.Airbase;
             if (c.Buildings != null && c.Buildings.Count > 0) graph.ZoneBuildings[zoneId] = c.Buildings;
         }
+        Zone.TellApart(graph.Zones);
         BuildLinks(level, graph.Zones, graph.Links);
         return graph.Zones.Count > 0;
     }
@@ -209,8 +214,8 @@ internal static class WarGraphBuilder
         {
             Zone za = zones[edges[e].A], zb = zones[edges[e].B];
             paths.Add(ResolveLinkPath(roads, seaLanes, za, zb, nodeBuffer, pathBuffer, out bool fallback));
-            roadM.Add(fallback ? float.PositiveInfinity : FrontLineGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z));
-            via.Add(fallback ? -1 : FrontLineGeometry.TownOnTheWay(zones, paths[e], za, zb));
+            roadM.Add(fallback ? float.PositiveInfinity : RoadGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z));
+            via.Add(fallback ? -1 : RoadGeometry.TownOnTheWay(zones, paths[e], za, zb));
             if (via[e] < 0) continue;
             AddEdge(edges[e].A, via[e], edges, edgeSet, uf);
             AddEdge(via[e], edges[e].B, edges, edgeSet, uf);
@@ -219,13 +224,13 @@ internal static class WarGraphBuilder
         {
             Zone za = zones[edges[e].A], zb = zones[edges[e].B];
             bool fallback = float.IsPositiveInfinity(roadM[e]);
-            if (FrontLineGeometry.IsThroughRoad(edges, roadM, via, e))
+            if (RoadGeometry.IsThroughRoad(edges, roadM, via, e))
             {
                 // Nobody drives past a third town: it is the neighbour of both, and these two only meet by air.
                 (paths[e], fallback) = (new[] { (za.X, za.Z), (zb.X, zb.Z) }, true);
             }
             if (fallback && e >= neighbours) continue; // added for its road only
-            links.Add(new Link(e + 1, za.Id, zb.Id, paths[e], FrontLineGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z), 1f, fallback));
+            links.Add(new Link(e + 1, za.Id, zb.Id, paths[e], RoadGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z), 1f, fallback));
         }
     }
 
@@ -240,7 +245,7 @@ internal static class WarGraphBuilder
             if (roadResult == RoadPathfinder.PathfindResult.Success && nodeBuffer.Count >= 1)
             {
                 BuildPolylineFromNodes(za, zb, nodeBuffer, pathBuffer);
-                if (FrontLineGeometry.ComputePathLength(pathBuffer, za.X, za.Z, zb.X, zb.Z) <= straight * RoadDetourFactor + RoadDetourSlackM)
+                if (RoadGeometry.ComputePathLength(pathBuffer, za.X, za.Z, zb.X, zb.Z) <= straight * RoadDetourFactor + RoadDetourSlackM)
                 { isSeaOrAirFallback = false; return pathBuffer.ToArray(); }
             }
         }

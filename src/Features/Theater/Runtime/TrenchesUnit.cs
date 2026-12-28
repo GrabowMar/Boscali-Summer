@@ -6,6 +6,7 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>Installs the trench system: settings, renderer, manager and map overlay, plus the network messages and the replay for joining players.</summary>
 internal sealed class TrenchesUnit : ExtensionUnit
 {
     public override string UnitId => "trenches";

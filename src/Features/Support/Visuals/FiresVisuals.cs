@@ -13,6 +13,10 @@ using ShaderIds = BoscaliSummer.Core.Effects.ShaderIds;
 
 namespace BoscaliSummer.Features.Support.Visuals;
 
+/// <summary>
+/// Shows OPS artillery and rod strikes on every machine with a screen: muzzle flash, shell trails, impacts, craters, scorch
+/// marks, smoke screens and the cockpit EMP flicker.
+/// </summary>
 internal static class FiresVisuals
 {
     private const string SpaceBundleName = "BoscaliSummer.Support.space-models.bundle";
@@ -79,26 +83,28 @@ internal static class FiresVisuals
     public static void TriggerBarrageImpact(Vector3 world)
     {
         if (GameManager.IsHeadless || Application.isBatchMode || Datum.origin == null) return;
-        Vector3 ground = SnapGround(world, out Vector3 normal);
-        if (impacts.Count < MaxImpacts) Rent(impacts, freeImpacts, "BoscaliSummer.FiresBarrageFx").PlayImpact(ground, normal, false);
-        ParticleFx.Spawn("ops-cruise-impact", ground, Quaternion.identity, 0.85f);
-        StampScorch(ground, normal, 36f, scorches, ref scorchHead, MaxScorches);
+        Under under = Below(world, ImpactReachM, out Vector3 at, out Vector3 normal);
+        if (impacts.Count < MaxImpacts) Rent(impacts, freeImpacts, "BoscaliSummer.FiresBarrageFx").PlayImpact(at, normal, false);
+        if (under == Under.Nothing) return;
+        ParticleFx.Spawn("ops-cruise-impact", at, Quaternion.identity, 0.85f);
+        if (under == Under.Ground) StampScorch(at, normal, 36f, scorches, ref scorchHead, MaxScorches);
     }
 
     public static void TriggerRodImpact(Vector3 world)
     {
         if (GameManager.IsHeadless || Application.isBatchMode || Datum.origin == null) return;
-        Vector3 ground = SnapGround(world, out Vector3 normal);
-        Rent(impacts, freeImpacts, "BoscaliSummer.FiresRodImpactFx").PlayImpact(ground, normal, true);
-        ParticleFx.Spawn("ops-rod-impact", ground, Quaternion.identity, 1f);
-        StampRodCrater(ground, normal);
+        Under under = Below(world, ImpactReachM, out Vector3 at, out Vector3 normal);
+        Rent(impacts, freeImpacts, "BoscaliSummer.FiresRodImpactFx").PlayImpact(at, normal, true);
+        if (under == Under.Nothing) return;
+        ParticleFx.Spawn("ops-rod-impact", at, Quaternion.identity, 1f);
+        if (under == Under.Ground) StampRodCrater(at, normal);
     }
 
     public static void TriggerSmokeEmp(Vector3 burstWorld, FactionHQ emitterHq, float r, float seconds)
     {
         if (GameManager.IsHeadless || Application.isBatchMode || Datum.origin == null) return;
         ParticleFx.Spawn("ops-emp-burst", burstWorld, Quaternion.identity, 1f);
-        Vector3 ground = SnapGround(burstWorld, out _);
+        if (Below(burstWorld, ScreenReachM, out Vector3 ground, out _) == Under.Nothing) return;
         if (smokeScreens.Count >= MaxSmokes) Recycle(smokeScreens, freeSmokeScreens, smokeScreens[0]);
         Rent(smokeScreens, freeSmokeScreens, "BoscaliSummer.FiresSmokeEmp").Begin(burstWorld, ground, r, seconds);
         if (GameManager.GetLocalPlayer<Player>(out Player local) && local != null && local.Aircraft != null && (emitterHq == null || local.HQ != emitterHq))
@@ -182,11 +188,27 @@ internal static class FiresVisuals
         rodSpikePrefab = bundle.LoadAsset<GameObject>("Rod_CraterSpike"); if (rodSpikePrefab != null) AssetStore.UseGameShaders(rodSpikePrefab);
     }
 
-    private static Vector3 SnapGround(Vector3 world, out Vector3 normal)
+    private enum Under { Nothing, Ground, Sea }
+
+    // How far above the ground a round still marks it, and a smoke shell (it bursts at 450 m) still lays its screen.
+    private const float ImpactReachM = 80f, ScreenReachM = 900f;
+
+    internal static bool ScreenForms(Vector3 burst) => Below(burst, ScreenReachM, out _, out _) != Under.Nothing;
+
+    /// <summary>What lies within reach under a burst. A round shot down on its way has nothing there and marks nothing.</summary>
+    private static Under Below(Vector3 world, float reachM, out Vector3 at, out Vector3 normal)
     {
         normal = Vector3.up;
-        if (Physics.Raycast(world + Vector3.up * 250f, Vector3.down, out RaycastHit hit, 1200f, PhysicsLayers.StaticsMask)) { normal = hit.normal; return hit.point; }
-        return world;
+        float seaY = Datum.LocalSeaY;
+        if (Physics.Raycast(world + Vector3.up * 250f, Vector3.down, out RaycastHit hit, 250f + reachM, PhysicsLayers.StaticsMask) && hit.point.y > seaY)
+        {
+            at = hit.point;
+            normal = hit.normal;
+            return Under.Ground;
+        }
+        bool sea = world.y - seaY <= reachM;
+        at = sea ? new Vector3(world.x, seaY, world.z) : world;
+        return sea ? Under.Sea : Under.Nothing;
     }
 
     private static void StampRodCrater(Vector3 ground, Vector3 normal)
@@ -280,6 +302,7 @@ internal sealed class FiresTrailFx : MonoBehaviour
 
     public void End() { if (!ending) { ending = true; endAt = Time.time + 14f; } }
 
+    /// <summary>Both points in the map's frame (<see cref="FiresVisuals.ToSim"/>): the world shifts under a flying camera.</summary>
     public void Feed(Vector3 from, Vector3 to, bool isRod)
     {
         if (ending) return;
@@ -288,7 +311,7 @@ internal sealed class FiresTrailFx : MonoBehaviour
         Color pCol = isRod ? new Color(1f, 0.78f, 0.35f, 1f) : new Color(1f, 0.58f, 0.22f, 0.9f);
         for (int i = 0; i < n; i++)
         {
-            Vector3 p = FiresVisuals.ToSim(Vector3.Lerp(from, to, (i + 0.5f) / n));
+            Vector3 p = Vector3.Lerp(from, to, (i + 0.5f) / n);
             plasma.Emit(new ParticleSystem.EmitParams { position = p, startSize = isRod ? 28f : 9f, startLifetime = isRod ? 0.45f : 0.28f, startColor = pCol }, 1);
             if ((i & 1) == 0) smoke.Emit(new ParticleSystem.EmitParams { position = p, velocity = UnityEngine.Random.insideUnitSphere * 2f, startSize = isRod ? 22f : 8f, startLifetime = isRod ? 12f : 6f, startColor = new Color(0.88f, 0.88f, 0.88f, 0.55f) }, 1);
         }
@@ -321,7 +344,7 @@ internal sealed class FiresRodDescentFx : MonoBehaviour
     }
 
     public void MarkDetonated() { detonated = true; StopAudio(); if (rodMesh != null) rodMesh.SetActive(false); if (headLight != null) headLight.enabled = false; if (trail != null) { trail.End(); trail = null; } }
-    private void LateUpdate() { if (detonated) return; UpdateAudio(); Vector3 p = transform.position; if (trail != null && haveLast) trail.Feed(last, p, true); last = p; haveLast = true; }
+    private void LateUpdate() { if (detonated) return; UpdateAudio(); Vector3 p = FiresVisuals.ToSim(transform.position); if (trail != null && haveLast) trail.Feed(last, p, true); last = p; haveLast = true; }
 
     private void UpdateAudio()
     {
@@ -349,7 +372,7 @@ internal sealed class FiresMissileTrailAttach : MonoBehaviour
     private bool haveLast, detonated;
     public void Initialize(bool smokeShell) { trail = FiresVisuals.RentTrail(); if (trail != null) trail.Begin(false, smokeShell); }
     public void MarkDetonated() { detonated = true; if (trail != null) { trail.End(); trail = null; } }
-    private void LateUpdate() { if (detonated || trail == null) return; Vector3 p = transform.position; if (haveLast) trail.Feed(last, p, false); last = p; haveLast = true; }
+    private void LateUpdate() { if (detonated || trail == null) return; Vector3 p = FiresVisuals.ToSim(transform.position); if (haveLast) trail.Feed(last, p, false); last = p; haveLast = true; }
     private void OnDestroy() { if (trail != null) { trail.End(); trail = null; } }
 }
 

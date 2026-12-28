@@ -13,6 +13,7 @@ internal static class PowerSupplySetFullyChargedPatch
     }
 }
 
+/// <summary>Fills the electrical power supply of an aircraft that spawns in the air; one that spawns on the ground keeps the charge the game gave it.</summary>
 [HarmonyPatch(typeof(PowerSupply), "PowerSupply_OnSpawnedInPosition")]
 internal static class PowerSupplySpawnChargePatch
 {

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Lights the cockpit interior: warm flood light at night (off, auto or on), red pulse while a missile is inbound, and
+/// bounces of explosions and lightning; dims under night vision.
+/// </summary>
 internal sealed class CockpitLights
 {
     private static readonly Vector3 FloodOffset = new Vector3(0f, 0.3f, -0.05f);
@@ -143,6 +147,10 @@ internal sealed class CockpitLights
     }
 }
 
+/// <summary>
+/// Remembers the brightest recent flash from an explosion, own gunfire or a nuclear burst and how fast it fades; the
+/// cockpit light and the visor tint read it.
+/// </summary>
 internal static class ExplosionFlash
 {
     internal static readonly Color BlastColour = new Color(1f, 0.62f, 0.3f);

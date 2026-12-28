@@ -20,6 +20,10 @@ internal readonly struct UnitProfile
     }
 }
 
+/// <summary>
+/// Cache by unit type of what a game unit can do: its anti-air reach, its battlefield role (tank, truck, artillery) and
+/// whether it is armed; read once from its weapons, radar and definition.
+/// </summary>
 internal sealed class UnitProfiles
 {
     public const int Capacity = 256;
@@ -133,6 +137,10 @@ internal static class PreWarSeeder
     }
 }
 
+/// <summary>
+/// What one faction knows of the enemy: follows its HQ's spotted and forgotten units and seen launches, and rebuilds its
+/// list of SAM and gun rings from them.
+/// </summary>
 internal sealed class FactionPicture
 {
     private readonly KnownHostileTable known = new KnownHostileTable();
@@ -498,6 +506,10 @@ internal sealed class FactionPicture
     }
 }
 
+/// <summary>
+/// Runs the enemy air-defence and scouting intel that HUD, map and AI query; the host keeps every faction's picture up to
+/// date, a client only its own side's and only while something asks.
+/// </summary>
 internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDisposable
 {
     private const int MaximumFactions = 8;
@@ -599,6 +611,13 @@ internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDispos
         return picture != null && picture.Ready;
     }
 
+    /// <summary>Changes when <see cref="CopyAirDefence"/> would give something else.</summary>
+    public int AirDefenceRevision(int observer)
+    {
+        FactionPicture picture = Find(observer);
+        return picture != null && picture.Ready ? unchecked((int)picture.Version) : 0;
+    }
+
     public int CopyAirDefence(int observer, AirDefenceRing[] into)
     {
         FactionPicture picture = Find(observer);
@@ -635,6 +654,22 @@ internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDispos
         FactionPicture picture = Find(observer);
         return picture != null && picture.Ready &&
             AreaIntelReader.TryNearestThreat(picture.Known, x, z, radius, Time.timeSinceLevelLoad, out atX, out atZ, out power);
+    }
+
+    /// <summary>This side's own ground strength and the enemy's it knows of, for the war map. False while there is no picture.</summary>
+    public bool ReadGround(int observer, ThreatMap into)
+    {
+        FactionPicture picture = Find(observer);
+        if (picture == null || !picture.Ready || into == null) return false;
+        into.Clear();
+        float level = Time.timeSinceLevelLoad;
+        for (int i = 0; i < picture.Known.Count; i++)
+        {
+            ref KnownHostile entry = ref picture.Known[i];
+            if (entry.Class != UnitClass.GroundVehicle && entry.Class != UnitClass.Building) continue;
+            into.Add(entry.X, entry.Z, ForceRoles.GroundWeight(entry.Role) * ThreatMap.Memory(entry.Static, level - entry.SpottedAt));
+        }
+        return true;
     }
 
     private FactionPicture Find(int observer)

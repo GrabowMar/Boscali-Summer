@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The free-standing MISC / EXTRAS window opened with the MISC menu key (F7 by default) without the map; closes on Esc, on
+/// the same key, or when the mission start screen appears.
+/// </summary>
 internal sealed class MiscWindow : MonoBehaviour, ISceneService
 {
     private const float TitleHeight = 30f;
@@ -103,6 +107,8 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
         if (window != null) return;
         window = AvWindow.Build(transform, "misc-extras", MfdStrings.Extras.MiscExtras, WindowWidth, WindowHeight, SortingOrder);
         window.Closed += OnWindowClosed;
+        window.FocusScope.OnPrevPage = () => console?.StepPage(-1);
+        window.FocusScope.OnNextPage = () => console?.StepPage(1);
         // The embedded console already provides a live footer for the selected page.
         window.Footer.SetShown(false);
         consoleHost = AvLay.Child(window.Root, "MiscConsoleHost");

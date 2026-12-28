@@ -12,6 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Builds and labels the Albatross drop tanks, Veil smoke pod, Tempest fuel-air bomb, Viper gun turret pod and Skyweb air
+/// mine pod, and says which stations may carry them.
+/// </summary>
 internal static class UtilitiesWildcardsStore
 {
     private static readonly string[] DropTankLightCarriers =
@@ -674,6 +678,10 @@ internal static class UtilitiesWildcardsStore
     }
 }
 
+/// <summary>
+/// One mounted Albatross drop tank: feeds its fuel into the internal tanks as they empty, keeps the aircraft's weight
+/// right, and drops the casing when the pilot fires it.
+/// </summary>
 internal sealed class AlbatrossTankUnit : DetachedPartPod
 {
     public float FuelCapacityKg = AlbatrossProfile.LightFuelKg;
@@ -858,6 +866,10 @@ internal sealed class AlbatrossTankUnit : DetachedPartPod
     }
 }
 
+/// <summary>
+/// One mounted Veil smoke pod as the countermeasure menu sees it: tubes left, the HUD count, rearming, and the mortar pop
+/// with its sound; the firing itself is shared per aircraft.
+/// </summary>
 internal sealed class VeilCountermeasure : Countermeasure, ICountermeasureCapacity
 {
     private UnitPart mountPart;
@@ -1028,6 +1040,10 @@ internal sealed class VeilHotDecoy : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Fires Veil smoke from an aircraft's pods in turn on the host, which places the smoke cloud and a hot decoy and breaks
+/// the lock of incoming heat, optical and laser missiles.
+/// </summary>
 internal static class VeilPodService
 {
     private sealed class Rack
@@ -1182,6 +1198,10 @@ internal static class VeilPodService
     }
 }
 
+/// <summary>
+/// The list of live Veil smoke clouds: whether one blocks a line of sight, their drift with the wind, their expiry, and the
+/// copy sent to a late joiner.
+/// </summary>
 internal static class VeilCloudRegistry
 {
     private struct Cloud
@@ -1367,6 +1387,10 @@ internal sealed class VeilService : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// Steers each falling FAE-500 Tempest fuel-air bomb, spreads its aerosol cloud above the ground, then ignites it; the host
+/// adds the fire damage and the ground fires.
+/// </summary>
 internal static class TempestRuntime
 {
     private sealed class State
@@ -1587,6 +1611,10 @@ internal sealed class ViperManualTracker : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Flies each AM-40 Skyweb parachute air mine: slows it to a gentle descent, sets it off when a hostile aircraft or missile
+/// comes close, and ends it when its hang time runs out.
+/// </summary>
 internal static class SkywebRuntime
 {
     private sealed class State

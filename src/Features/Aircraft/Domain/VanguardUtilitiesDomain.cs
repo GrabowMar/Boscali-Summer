@@ -30,6 +30,10 @@ internal static class AlbatrossProfile
         Mathf.Max(0f, emptyKg) + Mathf.Max(0f, fuelKg);
 }
 
+/// <summary>
+/// Numbers and pure rules of the OBS-12 Veil smoke pod: tube positions, where the smoke blooms behind the aircraft, cloud
+/// size over time, and whether smoke blocks a line of sight.
+/// </summary>
 internal static class VeilProfile
 {
     public const string Name = "OBS-12 Veil";

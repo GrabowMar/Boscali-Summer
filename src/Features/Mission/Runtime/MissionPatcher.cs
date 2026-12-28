@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Builds a scripted mission by writing a scenario script's units, objectives, outcomes, sides, time and weather into the
+/// JSON of the base mission it copies.
+/// </summary>
 internal static class MissionPatcher
 {
     private const string StartName = "Mission Start";

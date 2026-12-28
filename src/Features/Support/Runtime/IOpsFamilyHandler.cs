@@ -62,6 +62,10 @@ internal readonly struct OpsActionContext
     }
 }
 
+/// <summary>
+/// What each OPS branch (Fires, Space, Cyber, SOF) implements to run its missions: start one, tick, reset, and react when
+/// the site running it is lost.
+/// </summary>
 internal interface IOpsFamilyHandler
 {
     WarOpsFamily Family { get; }

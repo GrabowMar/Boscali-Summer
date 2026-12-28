@@ -109,6 +109,10 @@ internal sealed class ScenarioBeat
     public int Line;
 }
 
+/// <summary>
+/// One scripted scenario as read from its text file: cast, units, objectives, story beats, campaign chapter and parse
+/// errors, plus the marker line that ties a mission to its script.
+/// </summary>
 internal sealed class ScenarioDef
 {
     public const string MarkerOpen = "[Boscali Summer scenario: ";

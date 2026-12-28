@@ -4,6 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace BoscaliSummer.Core.Game
 {
+    /// <summary>
+    /// Turns raw airbase names such as airbase_NE or AssaultCarrier1 into readable ones for pages and reports, and writes the
+    /// line with runways, helipads and hangar status.
+    /// </summary>
     internal static class MfdAirbaseFormatter
     {
         private const string UnitAirbasePrefixLiteral = "<UNIT_AIRBASE>++";

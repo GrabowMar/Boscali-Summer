@@ -51,12 +51,14 @@ internal static class AircraftCapabilityState
     public static Predicate<Aircraft> IsOrbitalSortie;
     /// <summary>The key an airframe keeps for its own view (the CH-56's crane view): there the quick map opens only while it is held.</summary>
     public static Func<Aircraft, KeyCode> OwnViewKey;
+    /// <summary>The art a store takes at launch when its prefab still carries another; null for every other unit. The encyclopedia shows it.</summary>
+    public static Func<UnitDefinition, GameObject> FlownArt;
     public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
     public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
 
-    // The Palaglider and the VX-77, which no autopilot can fly yet: factories do not build them, factions do not stock them
+    // The Palaglider, the VX-77, the JF-45, the KM-24, the QV-7, the TR-59 and the UH-14, which no autopilot has been seen flying yet: factories do not build them, factions do not stock them
     // (players buy them), wings do not hire them.
-    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_VX77Stargazer");
+    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_VX77Stargazer" || unit.jsonKey == "BS_JF45Lanner" || unit.jsonKey == "BS_KM24Kaiman" || unit.jsonKey == "BS_QV7Lancehead" || unit.jsonKey == "BS_TR59Thunderhead" || unit.jsonKey == "BS_UH14Heron");
 
     internal static class Skylark
     {
@@ -312,27 +314,12 @@ internal static class AircraftCapabilityState
     {
         public static bool Available => Rh68Slot.Available;
         public static bool Active { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.Active; } }
-        public static int FlightMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.FlightMode : 0; } }
-        public static string Phase { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.Phase : string.Empty; } }
-        public static int DriveMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DriveMode : 0; } }
-        public static string DriveStatus { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DriveStatus : string.Empty; } }
         public static int EmconMode { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.EmconMode : 0; } }
-        public static string EmconStatus { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.EmconStatus : string.Empty; } }
-        public static bool AlphaBaysOpen { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.AlphaBaysOpen; } }
         public static bool TfrNoe { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.TfrNoe; } }
         public static bool CcaLink { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.CcaLink; } }
-        public static bool DeckFolded { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.DeckFolded; } }
-        public static string DeckFoldBlock { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.DeckFoldBlock : null; } }
-        public static bool HatchOpen { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null && p.HatchOpen; } }
-        public static string HatchBlock { get { IRh68CapabilityPort p = Rh68Slot.Current; return p != null ? p.HatchBlock : null; } }
-        public static void SetFlightMode(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetFlightMode(value); }
-        public static void SetDriveMode(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetDriveMode(value); }
         public static void SetEmcon(int value) { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.SetEmcon(value); }
-        public static void ToggleAlphaBays() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleAlphaBays(); }
         public static void ToggleTfrNoe() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleTfrNoe(); }
         public static void ToggleCcaLink() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleCcaLink(); }
-        public static void ToggleDeckFold() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleDeckFold(); }
-        public static void ToggleHatch() { IRh68CapabilityPort p = Rh68Slot.Current; if (p != null) p.ToggleHatch(); }
 
         public static void Bind(IRh68CapabilityPort provider) => Rh68Slot.Bind(provider);
         public static void Unbind() => Rh68Slot.Unbind();
@@ -402,6 +389,7 @@ internal static class AircraftCapabilityState
     {
         IsOrbitalSortie = null;
         OwnViewKey = null;
+        FlownArt = null;
         OrbitalCapableProvider = null;
         OrbitalBoosterFittedProvider = null;
         Skylark.Unbind();

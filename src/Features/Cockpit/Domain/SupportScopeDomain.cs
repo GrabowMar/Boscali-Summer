@@ -6,6 +6,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
 
 internal enum StrikePhase : byte { Fall, Flight, Impact, Effect, Done }
 
+/// <summary>
+/// Timing and layout rules for the strike scope page about ordered support fire (rods, precision, barrage, EMP): phase,
+/// flight progress, next impact and danger close.
+/// </summary>
 internal static class StrikeMath
 {
     public const int MaxTracks = 3;
@@ -120,6 +124,10 @@ internal static class OpsScopeWords
 
 internal enum LabelSpots : byte { Threat, Shot }
 
+/// <summary>
+/// Finds free spots for labels on the threat scope (RWR): remembers occupied boxes and picks the place that least covers
+/// other tags, spokes or the scope's rim.
+/// </summary>
 internal sealed class KeepOut
 {
     public const int Capacity = 48;

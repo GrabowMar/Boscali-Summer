@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Ai.Strategic;
 
@@ -27,6 +28,10 @@ internal readonly struct StationSample
     }
 }
 
+/// <summary>
+/// Anti-air reach of a unit type, taken from its weapon stations: radar SAM, heat-seeking SAM, gun or radar only, with
+/// range and altitude band; pure logic that decides what counts as air defence.
+/// </summary>
 internal readonly struct AirDefenceProfile
 {
     public const float MinimumAntiAir = 0.55f;
@@ -114,6 +119,10 @@ internal struct RingInput
     public int UnitHash;
 }
 
+/// <summary>
+/// Merges neighbouring launchers of the same kind and reach into one SAM or gun threat ring with a launcher count, and
+/// drops the least dangerous rings when there are too many.
+/// </summary>
 internal sealed class RingSet
 {
     public const float CellMetres = 500f;
@@ -274,6 +283,10 @@ internal struct LaunchEntry
     public float LastLaunch;
 }
 
+/// <summary>
+/// Remembers for some minutes where an anti-air missile was fired from, so a launcher that was never spotted still gets a
+/// threat ring; fixed launchers are remembered longer.
+/// </summary>
 internal sealed class LaunchMemory
 {
     public const int Capacity = 64;
@@ -351,8 +364,65 @@ internal sealed class LaunchMemory
     }
 }
 
+/// <summary>A piece of one ring's edge, in radians from +X towards +Z.</summary>
+internal readonly struct RingArc
+{
+    public readonly int Ring;
+    public readonly float From;
+    public readonly float To;
+
+    public RingArc(int ring, float from, float to)
+    {
+        Ring = ring;
+        From = from;
+        To = to;
+    }
+}
+
 internal static class RingGeometry
 {
+    private const float FullTurn = 2f * MathF.PI;
+    private static readonly List<(float From, float To)> hidden = new List<(float, float)>(32);
+
+    /// <summary>The edge of the ground the rings cover together: what is left of each circle outside all the others. Main thread only.</summary>
+    public static void Outline(AirDefenceRing[] rings, int count, byte kindMask, List<RingArc> into)
+    {
+        into.Clear();
+        if (rings == null) return;
+        int limit = count < rings.Length ? count : rings.Length;
+        for (int i = 0; i < limit; i++)
+        {
+            float r = rings[i].MaxRange;
+            if (!InMask(rings[i].Kind, kindMask) || !(r > 0f)) continue;
+            hidden.Clear();
+            bool swallowed = false;
+            for (int j = 0; j < limit && !swallowed; j++)
+            {
+                float other = rings[j].MaxRange;
+                if (j == i || !InMask(rings[j].Kind, kindMask) || !(other > 0f)) continue;
+                float dx = rings[j].X - rings[i].X, dz = rings[j].Z - rings[i].Z, d = MathF.Sqrt(dx * dx + dz * dz);
+                // Of two equal rings in one place the first is drawn.
+                swallowed = d + r <= other && (r < other || j < i);
+                if (d >= r + other || d <= MathF.Abs(r - other)) continue;
+                float half = MathF.Acos(System.Math.Clamp((r * r + d * d - other * other) / (2f * r * d), -1f, 1f));
+                float from = MathF.Atan2(dz, dx) - half;
+                if (from < 0f) from += FullTurn;
+                float to = from + 2f * half;
+                hidden.Add((from, MathF.Min(to, FullTurn)));
+                if (to > FullTurn) hidden.Add((0f, to - FullTurn));
+            }
+            if (swallowed) continue;
+            hidden.Sort(static (a, b) => a.From.CompareTo(b.From));
+            float at = 0f;
+            for (int h = 0; h < hidden.Count; h++)
+            {
+                if (hidden[h].From > at) into.Add(new RingArc(i, at, hidden[h].From));
+                at = MathF.Max(at, hidden[h].To);
+            }
+            if (at < FullTurn) into.Add(new RingArc(i, at, FullTurn));
+        }
+    }
+
     public static bool InMask(AirDefenceKind kind, byte mask) => (mask & ThreatPictureLimits.Bit(kind)) != 0;
 
     public static void Coverage(AirDefenceRing[] rings, int count, float x, float z, float agl, byte kindMask,

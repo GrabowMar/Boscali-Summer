@@ -7,6 +7,10 @@ internal enum AudioPlayDecision : byte
     AllowIfMissile = 2,
 }
 
+/// <summary>
+/// Rules for muting distant sounds to save performance: which far 3D sounds may start, the cull and wake distances of unit
+/// loops, and which loops resume without a gun firing forever.
+/// </summary>
 internal static class AudioCullingRules
 {
     public const float GroundCullDistM = 1500f;

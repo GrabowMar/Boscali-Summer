@@ -112,6 +112,10 @@ internal struct FogPulse
     }
 }
 
+/// <summary>
+/// Pure text of the kneeboard's mission card: callsign, airframe, home base, mission, time and loadout, trimmed to fixed
+/// lines; also wraps the card number.
+/// </summary>
 internal static class KneeboardCard
 {
     public const int Width = 32, MaxLines = 14, WeaponRows = 6, SectionRow = 6;

@@ -4,6 +4,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -14,11 +15,19 @@ internal static class PalagliderVisuals
     private const string Shapes = "BoscaliSummer.Palaglider.palaglider.mesh", Bundle = "BoscaliSummer.Palaglider.palaglider.bundle";
     private static readonly List<Object> owned = new List<Object>();
 
-    // For the way down on foot: the wing's cloth in the colours of the suit and of the small canopy, its lines, and the suit itself.
-    internal static Material JumpSuit { get; private set; }
-    internal static Material JumpCanopy { get; private set; }
-    internal static Material Line { get; private set; }
-    internal static Material Suit { get; private set; }
+    // Everything one side sews, paints and wears. The last ones are for the way down: the wing's cloth in the colours of the wingsuit
+    // and of the small canopy, and the plain colours of their lines, risers and pack.
+    internal sealed class Outfit
+    {
+        internal Material Machine, Cloth, Line, Suit, JumpSuit, JumpCanopy, Pack;
+        internal Mesh Pilot;
+        internal Color Cords, Risers, Bridle;
+    }
+
+    private static readonly Outfit[] outfits = new Outfit[2]; // BDF, PALA
+
+    internal static Outfit Side(int side) => outfits[side == 1 ? 1 : 0];
+
     internal static Vector3 Seat { get; private set; } // the pilot's pelvis, against the trike
 
     // build.py's MACHINE and CLOTH rows
@@ -65,11 +74,10 @@ internal static class PalagliderVisuals
             AssetStore.UseGameShader(m); // the game's own URP/Lit; the glider's shaders stay
             return m;
         }
-        Material machine = Load("Machine"), suit = Load("Suit"), cloth = Load("Cloth"), line = Load("Line"), blur = Load("Blur"), screen = Load("Screen");
-        Suit = suit;
-        Line = line;
-        JumpCanopy = Dyed(cloth, "canopy", new Color(.80f, .78f, .71f), new Color(.045f, .20f, .42f), 1.15f);
-        JumpSuit = Dyed(cloth, "suit", new Color(.21f, .23f, .26f), new Color(.24f, .33f, .44f), .55f);
+        Material machine = Load("Machine_BDF"), cloth = Load("Cloth_BDF"), line = Load("Line_BDF"), blur = Load("Blur");
+        outfits[0] = Dressed(false, machine, cloth, line);
+        outfits[1] = Dressed(true, Load("Machine_PALA"), Load("Cloth_PALA"), Load("Line_PALA"));
+        Material suit = outfits[0].Suit;
 
         var model = new Model();
         var order = new List<Transform>();
@@ -101,35 +109,72 @@ internal static class PalagliderVisuals
                 if (layout == 1) mesh.bounds = Swept;
                 else mesh.RecalculateBounds();
                 mesh.UploadMeshData(true);
-                model.Parts.Add(name, Show(mesh, node, name == "lines" ? line : layout == 1 ? cloth : name == "pilot_far" ? suit : machine, name != "lines"));
+                model.Parts.Add(name, Show(mesh, node, name == "lines" ? line : layout == 1 ? cloth : name == "pilot_far" ? suit : name == "pilot_pala_far" ? outfits[1].Suit : machine, name != "lines"));
             }
         }
         model.Parts.Add("disc", Show(Quad("disc", 1.44f, 1.44f, true), model.Nodes["rotor"].parent, blur, false));
         model.Parts["disc"].transform.localPosition = model.Nodes["rotor"].localPosition;
-        // the live display, on the glass of machine.vario()
-        MeshRenderer display = Show(Quad("screen", .088f, .052f, false), model.Nodes["vario"], screen, false);
-        display.transform.SetLocalPositionAndRotation(new Vector3(.004f, .0172f, 0f), Quaternion.LookRotation(Vector3.down, Vector3.right));
-        model.Parts.Add("screen", display);
-        model.Pilot = Dress(parent, suit, bundle.LoadAsset<Mesh>("Palaglider_Pilot"));
+        // where CockpitGlass draws, on the glass of machine.vario(): forward into the glass, up towards the knee
+        Transform screen = Child("Palaglider_screen", model.Nodes["vario"], new Vector3(.008f, .0016f, 0f));
+        screen.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.right);
+        model.Nodes.Add("screen", screen);
+        model.Pilot = Dress(parent, suit, outfits[0].Pilot);
         Seat = model.Points["pelvis"];
         return model;
     }
 
-    private static readonly int PanelsId = Shader.PropertyToID("_Panels");
-    private static readonly int BaseId = Shader.PropertyToID("_Base");
-    private static readonly int BlueId = Shader.PropertyToID("_Blue");
-    private static readonly int InkId = Shader.PropertyToID("_Ink");
-    private static readonly int ThroughId = Shader.PropertyToID("_Through");
+    private static readonly int PanelsId = Shader.PropertyToID("_Panels"), ThroughId = Shader.PropertyToID("_Through"), PaleId = Shader.PropertyToID("_Pale"),
+        MarkSizeId = Shader.PropertyToID("_MarkSize"), AccentId = Shader.PropertyToID("_Accent"), InkId = Shader.PropertyToID("_Ink"), InkBelowId = Shader.PropertyToID("_InkBelow");
+    private static readonly int[] ToneIds = { Shader.PropertyToID("_Tone0"), Shader.PropertyToID("_Tone1"), Shader.PropertyToID("_Tone2"), Shader.PropertyToID("_Tone3") };
+
+    // One side's wear: its own sheets out of the bundle, the mod's own pilot of that side, and the cloth of the wingsuit and the small canopy.
+    private static Outfit Dressed(bool pala, Material machine, Material cloth, Material line)
+    {
+        Color accent = cloth.GetColor(AccentId), light = pala ? new Color(.73f, .66f, .53f) : new Color(.55f, .58f, .58f), dark = cloth.GetColor(ToneIds[pala ? 3 : 1]), main = cloth.GetColor(ToneIds[pala ? 1 : 0]);
+        var outfit = new Outfit
+        {
+            Machine = machine, Cloth = cloth, Line = line, Cords = light, Risers = accent, Bridle = dark,
+            JumpCanopy = Dyed(cloth, pala, "canopy", light, main, accent, light, 1.15f),
+            JumpSuit = Dyed(cloth, pala, "suit", dark, main, accent, light, .55f),
+            Suit = Like(machine, "Palaglider_Suit_" + (pala ? "PALA" : "BDF")), Pack = Like(machine, "Palaglider_Pack_" + (pala ? "PALA" : "BDF")),
+        };
+        foreach (int map in new[] { ShaderIds.BaseMap, ShaderIds.BumpMap, ShaderIds.MetallicGlossMap, ShaderIds.OcclusionMap }) outfit.Pack.SetTexture(map, null);
+        foreach (string word in new[] { "_NORMALMAP", "_METALLICSPECGLOSSMAP", "_OCCLUSIONMAP" }) outfit.Pack.DisableKeyword(word);
+        outfit.Pack.SetColor(ShaderIds.BaseColor, dark);
+        outfit.Pack.SetFloat(ShaderIds.Metallic, 0f);
+        outfit.Pack.SetFloat(ShaderIds.Smoothness, .15f);
+        PilotAssets.Suit pilot = PilotAssets.OnFoot(pala ? PilotLook.Pala : PilotLook.Bdf);
+        if (pilot == null) return outfit;
+        outfit.Pilot = pilot.Mesh;
+        outfit.Suit.SetTexture(ShaderIds.BaseMap, pilot.Albedo);
+        outfit.Suit.SetTexture(ShaderIds.BumpMap, pilot.Normal);
+        outfit.Suit.SetTexture(ShaderIds.MetallicGlossMap, pilot.Mask);
+        outfit.Suit.SetTexture(ShaderIds.OcclusionMap, pilot.Mask);
+        outfit.Suit.SetFloat(ShaderIds.Cull, 0f); // a raised arm folds the cloth under it over: seen from both sides it leaves no hole
+        return outfit;
+    }
+
+    // The machine's material for something else: its shader and its way of reading the maps (red metal, green shade, alpha smoothness).
+    private static Material Like(Material machine, string name)
+    {
+        var made = new Material(machine) { name = name };
+        owned.Add(made);
+        return made;
+    }
 
     // The wing's cloth with other panels (tools/jumpart.py). through: how much light two skins of it let pass.
-    private static Material Dyed(Material cloth, string name, Color ground, Color blue, float through)
+    private static Material Dyed(Material cloth, bool pala, string name, Color ground, Color panels, Color accent, Color ink, float through)
     {
-        var dyed = new Material(cloth) { name = "Palaglider_jump_" + name };
+        var dyed = new Material(cloth) { name = "Palaglider_jump_" + name + (pala ? "_PALA" : "_BDF") };
         owned.Add(dyed);
         dyed.SetTexture(PanelsId, AssetStore.Texture("BoscaliSummer.Palaglider.palaglider-jump-" + name + ".png", true, true));
-        dyed.SetColor(BaseId, ground);
-        dyed.SetColor(BlueId, blue);
-        dyed.SetColor(InkId, new Color(.80f, .78f, .71f));
+        dyed.SetColor(ToneIds[0], ground);
+        dyed.SetColor(ToneIds[1], panels);
+        dyed.SetColor(AccentId, accent);
+        dyed.SetColor(InkId, ink);
+        dyed.SetColor(InkBelowId, ink);
+        dyed.SetFloat(PaleId, 0f);
+        dyed.SetFloat(MarkSizeId, 0f);
         dyed.SetFloat(ThroughId, through);
         return dyed;
     }
@@ -154,7 +199,7 @@ internal static class PalagliderVisuals
         return at;
     }
 
-    // The mod's own cockpit body without the jet harness, on sixteen bones of its own, all side by side, so PalagliderRig can put each where it belongs.
+    // The mod's own pilot on foot, on sixteen bones of its own, all side by side, so PalagliderRig can put each where it belongs.
     internal static SkinnedMeshRenderer Dress(Transform parent, Material suit, Mesh mesh)
     {
         if (mesh == null) { ModLog.WarnOnce("Palaglider.Pilot", "no pilot body in the pack; the seat stays empty"); return null; }
@@ -173,6 +218,18 @@ internal static class PalagliderVisuals
         body.sharedMaterial = suit;
         body.skinnedMotionVectors = false;
         return body;
+    }
+
+    internal static void Keep(Object made) => owned.Add(made);
+
+    // A lamp's lit glass in another colour.
+    internal static Material Glowing(Material lit, string name, Color light)
+    {
+        var made = new Material(lit) { name = name };
+        made.SetColor(ShaderIds.BaseColor, Color.white);
+        made.SetColor(ShaderIds.EmissionColor, light);
+        owned.Add(made);
+        return made;
     }
 
     // A flat sheet facing back along z; its UV in metres from the middle, or 0 to 1 over it.
@@ -239,6 +296,46 @@ internal static class PalagliderVisuals
     {
         foreach (Object o in owned) if (o != null) Object.Destroy(o);
         owned.Clear();
+        outfits[0] = outfits[1] = null;
         AssetStore.ReleaseBundle(Bundle);
+    }
+}
+
+// Puts trike, wing and pilot into the colours of the livery the player picked, or else of the pilot's side.
+internal sealed class PalagliderLiverySwapper : AirframeLiverySwapper<int>
+{
+    [SerializeField] private Renderer[] machine, cloth, lines, far; // far: the distant pilots, BDF and PALA
+    [SerializeField] private SkinnedMeshRenderer pilot;
+
+    internal static void Install(GameObject prefab, PalagliderVisuals.Model model)
+    {
+        PalagliderLiverySwapper swapper = prefab.AddComponent<PalagliderLiverySwapper>();
+        var painted = new List<Renderer>();
+        foreach (KeyValuePair<string, MeshRenderer> part in model.Parts)
+            if (part.Value.sharedMaterial == PalagliderVisuals.Side(0).Machine) painted.Add(part.Value);
+        swapper.machine = painted.ToArray();
+        swapper.cloth = new Renderer[] { model.Parts["wing"], model.Parts["wing_far"] };
+        swapper.lines = new Renderer[] { model.Parts["lines"] };
+        swapper.far = new Renderer[] { model.Parts["pilot_far"], model.Parts["pilot_pala_far"] };
+        swapper.pilot = model.Pilot;
+        swapper.far[1].enabled = false;
+    }
+
+    protected override int ResolveKind(string factionName, string liveryName) => PalagliderDomain.LiveryIndex(factionName, liveryName);
+
+    protected override Texture2D ResolveTexture(int kind) => null; // more than one sheet changes
+
+    protected override void OnFallbackPaint(int kind)
+    {
+        PalagliderVisuals.Outfit side = PalagliderVisuals.Side(kind);
+        if (side == null) return;
+        foreach (Renderer r in machine) r.sharedMaterial = side.Machine;
+        foreach (Renderer r in cloth) r.sharedMaterial = side.Cloth;
+        foreach (Renderer r in lines) r.sharedMaterial = side.Line;
+        for (int i = 0; i < far.Length; i++) far[i].enabled = i == (kind == 1 ? 1 : 0);
+        if (pilot == null || side.Pilot == null) return;
+        pilot.sharedMesh = side.Pilot;
+        pilot.sharedMaterial = side.Suit;
+        if (TryGetComponent(out PalagliderRig rig)) rig.Wear();
     }
 }

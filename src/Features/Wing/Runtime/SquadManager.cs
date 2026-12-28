@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Enemy ace hunts and player pilot careers: kills raise HEAT, enough HEAT launches an ace wing after that player, and a
+/// dead pilot may be replaced; the host decides.
+/// </summary>
 internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState.ISquadRosterView
 {
     private sealed class Career : PilotSeat
@@ -677,7 +681,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         GlobalPosition playerPosition = target.GlobalPosition();
         float ingressX = 0f, ingressZ = 0f;
         bool validIngress = false;
-        if (TheaterState.TryNearestFrontlineEdge(career.ProvokedHq.GetInstanceID(), playerPosition.x, playerPosition.z, out ingressX, out ingressZ))
+        if (TheaterState.TryNearestControlledEdge(career.ProvokedHq.GetInstanceID(), playerPosition.x, playerPosition.z, out ingressX, out ingressZ))
             validIngress = !IsTooCloseToFriendlies(career.Player != null ? career.Player.HQ : null, ingressX, ingressZ, 15000f);
         if (!validIngress && !TryCalculateEnemyIngress(target, career.ProvokedHq, out ingressX, out ingressZ)) return false;
 

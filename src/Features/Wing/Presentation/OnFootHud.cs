@@ -173,7 +173,7 @@ internal sealed class OnFootHud : MonoBehaviour
             shownFocus = wanted;
             shownDetail = lines;
             bool read = wanted != null && wanted.IndexOf('\n') >= 0, gauges = !read && !string.IsNullOrEmpty(lines);
-            prompt.text = string.IsNullOrEmpty(wanted) ? "" : read ? wanted : useKey + "   " + wanted;
+            prompt.text = string.IsNullOrEmpty(wanted) ? "" : read ? wanted : useKey + "   " + AvStyleHost.Wording(wanted);
             readout.text = gauges ? lines : "";
             page.enabled = read || gauges;
             if (page.enabled)

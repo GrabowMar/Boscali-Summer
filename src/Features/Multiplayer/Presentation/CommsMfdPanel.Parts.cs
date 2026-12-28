@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Multiplayer.Domain;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// The part of the Comms screen with its own controls: the team or all switch, the grid of quick call buttons, ink swatches
+/// with pen widths, and the no-stations card.
+/// </summary>
 internal sealed partial class CommsMfdPanel
 {
     private sealed class CommsAudienceCard : AvPart
@@ -296,7 +300,7 @@ internal sealed partial class CommsMfdPanel
         private readonly TMP_Text inkKey, lineKey;
         private bool interactable = true;
 
-        public InkDeck(RectTransform parent, Color[] inks, Action<int> pickInk, string[] widthNames, Action<int> pickWidth)
+        public InkDeck(RectTransform parent, Color[] inks, Action<int> pickInk, string[] widthNames, Action<int> pickWidth, string[] inkTips, string[] widthTips)
         {
             Rect = AvLay.Child(parent, "Ink Deck");
             inkKey = AvText.Make(Rect, "InkKey", AvTextRole.Micro);
@@ -308,6 +312,7 @@ internal sealed partial class CommsMfdPanel
                 int ink = i;
                 Swatches[i] = new PenSwatch(Rect, inks[i]);
                 Swatches[i].Clicked += () => pickInk(ink);
+                if (inkTips != null && i < inkTips.Length) AvTip.Set(Swatches[i].Rect, inkTips[i]);
             }
             Widths = new AvControl[widthNames.Length];
             widthBars = new Image[widthNames.Length];
@@ -316,6 +321,7 @@ internal sealed partial class CommsMfdPanel
                 int w = i;
                 Widths[i] = AvControl.Make(Rect, new AvControl.Spec("", () => pickWidth(w)));
                 Widths[i].SetRadius(0f);
+                if (widthTips != null && i < widthTips.Length) AvTip.Set(Widths[i].Rect, widthTips[i]);
                 Image bar = AvLay.Solid(Widths[i].Rect, "StrokeBar", Color.white);
                 bar.raycastTarget = false;
                 float strokeH = i == 0 ? 1.5f : i == 1 ? 3f : 5f;

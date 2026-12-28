@@ -8,9 +8,13 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The frame of the SET settings page: builds the This pilot and Server consoles, switches between them, tells the map
+/// about changed settings, and makes the shared toggle and slider rows.
+/// </summary>
 internal sealed partial class SettingsMfdPanel : MfdPage
 {
-    private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CSaves = 5;
+    private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CSaves = 5, CCredits = 6;
     private const int SSession = 0, SSystems = 1, SRules = 2;
 
     private static bool lastServerMode;
@@ -30,7 +34,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private string actionEcho;
     private float actionEchoUntil;
     private bool appearancePending;
-    private bool overlayPending;
     private bool layoutPending;
     private bool tickerPending;
 
@@ -42,7 +45,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         this.hostBoard = hostBoard;
         this.clientBoard = clientBoard;
         ShortName = "SET";
-        Rail = new MfdRailInfo(MfdStrings.Settings.Title, AvIcon.AdjustmentsHorizontal, MfdRailGroup.System, 0);
+        Rail = new MfdRailInfo(MfdStrings.Settings.Title, AvIcon.Settings, MfdRailGroup.System, 0);
         configFile = settings?.File;
         if (configFile != null) configFile.SettingChanged += OnSettingChanged;
     }
@@ -65,7 +68,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         switch (key)
         {
             case "ExpandedMapUi": layoutPending = true; break;
-            case "GridRefreshInterval": overlayPending = true; break;
             case "NewsTicker": tickerPending = true; break;
             case "DeckOpacity":
             case "MapTerrainOpacity":
@@ -114,22 +116,22 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private AvConsole BuildConsole(RectTransform body, float height, bool server)
     {
-        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 3 : 6, AvTokens.PanelWidth, height);
+        AvConsole c = AvConsole.Build(body, server ? "SET.SERVER" : "SET", MfdStrings.Settings.Title, server ? 3 : 7, AvTokens.PanelWidth, height);
         c.SetTitle(MfdStrings.Settings.Title);
         c.SetEyebrow(MfdStrings.Settings.System);
 
         var mode = new ModeSwitch(c.Root, SwitchMode);
-        c.HeaderRight(mode, 208f);
+        c.HeaderRight(mode, 224f);
 
         if (server)
         {
             AvTabBar tabs = c.Tabs(
-                (AvIcon.UsersGroup, "Session"),
-                (AvIcon.AdjustmentsHorizontal, "Systems"),
-                (AvIcon.Flag, "Rules"));
-            tabs.SetTip(SSession, "Who is in the session and what the host decides for everyone.");
-            tabs.SetTip(SSystems, "Which Boscali Summer systems run for every player. Host only.");
-            tabs.SetTip(SRules, "Gameplay rules every player follows. Host only.");
+                (AvIcon.UsersGroup, MfdStrings.SettingsUi.TabSession),
+                (AvIcon.AdjustmentsHorizontal, MfdStrings.SettingsUi.TabSystems),
+                (AvIcon.Flag, MfdStrings.SettingsUi.TabRules));
+            tabs.SetTip(SSession, MfdStrings.SettingsUi.TipTabSession);
+            tabs.SetTip(SSystems, MfdStrings.SettingsUi.TipTabSystems);
+            tabs.SetTip(SRules, MfdStrings.SettingsUi.TipTabRules);
             BuildSessionPage(c.Page(SSession), SSession);
             BuildSystemsPage(c.Page(SSystems), SSystems);
             BuildServerPage(c.Page(SRules), SRules);
@@ -137,24 +139,27 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         else
         {
             AvTabBar tabs = c.Tabs(
-                (AvIcon.Typography, "Panels"),
-                (AvIcon.Map2, "Map"),
-                (AvIcon.Target, "HUD"),
-                (AvIcon.Eye, "Visuals"),
-                (AvIcon.Gauge, "Perf"),
-                (AvIcon.DeviceFloppy, "Saves"));
-            tabs.SetTip(CPanels, "Colour scheme, panel effects, hover help and sound.");
-            tabs.SetTip(CMap, "Map appearance and overlays.");
-            tabs.SetTip(CHud, "Flight display, visor, controls and key bindings.");
-            tabs.SetTip(CVisuals, "Customise individual visual effects.");
-            tabs.SetTip(CPerf, "Presets, performance and maintenance.");
-            tabs.SetTip(CSaves, "Manage single-player battle saves.");
+                (AvIcon.Typography, MfdStrings.SettingsUi.TabPanels),
+                (AvIcon.Map2, MfdStrings.SettingsUi.TabMap),
+                (AvIcon.Target, MfdStrings.SettingsUi.TabHud),
+                (AvIcon.Eye, MfdStrings.SettingsUi.TabVisuals),
+                (AvIcon.Gauge, MfdStrings.SettingsUi.TabPerf),
+                (AvIcon.DeviceFloppy, MfdStrings.SettingsUi.TabSaves),
+                (AvIcon.Heart, MfdStrings.SettingsUi.TabCredits));
+            tabs.SetTip(CPanels, MfdStrings.SettingsUi.TipTabPanels);
+            tabs.SetTip(CMap, MfdStrings.SettingsUi.TipTabMap);
+            tabs.SetTip(CHud, MfdStrings.SettingsUi.TipTabHud);
+            tabs.SetTip(CVisuals, MfdStrings.SettingsUi.TipTabVisuals);
+            tabs.SetTip(CPerf, MfdStrings.SettingsUi.TipTabPerf);
+            tabs.SetTip(CSaves, MfdStrings.SettingsUi.TipTabSaves);
+            tabs.SetTip(CCredits, MfdStrings.SettingsUi.TipTabCredits);
             BuildPanelsPage(c.Page(CPanels), CPanels);
             BuildMapPage(c.Page(CMap), CMap);
             BuildHudPage(c.Page(CHud), CHud);
             BuildVisualsPage(c.Page(CVisuals), CVisuals);
             BuildPerformancePage(c.Page(CPerf), CPerf);
             BuildSavesPage(c.Page(CSaves), CSaves);
+            BuildCreditsPage(c.Page(CCredits), CCredits);
         }
 
         c.Ticker.Add(-1, AvTickRate.Slow, () => RefreshChrome(c, mode, server));
@@ -202,9 +207,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     {
         if (layoutPending) CommandOverlayState.NotifyLayoutChanged();
         if (appearancePending || layoutPending) CommandOverlayState.NotifyAppearanceChanged();
-        if (overlayPending) CommandOverlayState.NotifyGridOverlayChanged();
         if (tickerPending) CommandOverlayState.NotifyTickerChanged();
-        appearancePending = overlayPending = layoutPending = tickerPending = false;
+        appearancePending = layoutPending = tickerPending = false;
     }
 
     private void Changed() => ApplyPending();
@@ -226,7 +230,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         {
             if (enabled != null && !enabled()) return;
             set(v);
-            Echo(title + ": " + (get() ? "ON" : "OFF"));
+            Echo(MfdStrings.SettingsUi.EchoPair(title, get() ? MfdStrings.SettingsUi.On : MfdStrings.SettingsUi.Off));
             Changed();
         }, divider);
         if (grid != null) grid.Add(bar);
@@ -286,7 +290,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             {
                 if (enabled != null && !enabled()) return;
                 setNorm(norm);
-                Echo(title + ": " + get());
+                Echo(MfdStrings.SettingsUi.EchoPair(title, get()));
                 Changed();
                 Refresh();
             } : (Action<float>)null,
@@ -294,7 +298,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             {
                 if (enabled != null && !enabled()) return;
                 step(d);
-                Echo(title + ": " + get());
+                Echo(MfdStrings.SettingsUi.EchoPair(title, get()));
                 Changed();
                 Refresh();
             } : (Action<int>)null);
@@ -377,7 +381,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             serverHit = AvHit.On(serverBtn);
             serverHit.Hover = h => { hoverServer = h; Restyle(); };
             serverHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(true); };
-            AvTip.Set(pilotBtn.rectTransform, "Personal settings are saved on this device.");
+            AvTip.Set(pilotBtn.rectTransform, MfdStrings.SettingsUi.TipThisPilot);
 
             Restyle();
         }

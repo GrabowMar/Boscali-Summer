@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Settings;
@@ -17,16 +18,20 @@ internal sealed class ConfigurationManagerAttributes
     public bool? HideDefaultButton;
 }
 
+/// <summary>
+/// Decides which config entries the F1 configuration window lists and under what name, hides the rest unless ExpertSettings
+/// is on, and marks entries read-only.
+/// </summary>
 internal static class ConfigMenu
 {
-    private const string KeysCategory = "Keys";
+    private static readonly string KeysCategory = MfdStrings.Shell.ConfigCatKeys;
 
     private static readonly string[][] Menu =
     {
-        new[] { "0 General", "Mission", "AskAtStart", "Ask which systems run at mission start" },
-        new[] { "0 General", "Command", "Enabled", "Command map and MFD console, needs restart" },
-        new[] { "0 General", "Meta", "ExpertSettings", "Show all advanced config and keys in F1, needs restart" },
-        new[] { "1 Essential Keys", "Keys", "MiscMenuKey", "Open standalone MISC window key" },
+        new[] { MfdStrings.Shell.ConfigCatGeneral, "Mission", "AskAtStart", MfdStrings.Shell.ConfigDispAskAtStart },
+        new[] { MfdStrings.Shell.ConfigCatGeneral, "Command", "Enabled", MfdStrings.Shell.ConfigDispCommandEnabled },
+        new[] { MfdStrings.Shell.ConfigCatGeneral, "Meta", "ExpertSettings", MfdStrings.Shell.ConfigDispExpertSettings },
+        new[] { MfdStrings.Shell.ConfigCatEssentialKeys, "Keys", "MiscMenuKey", MfdStrings.Shell.ConfigDispMiscMenuKey },
     };
 
     private static readonly Dictionary<ConfigDefinition, ConfigurationManagerAttributes> ListedMenu = BuildListedMenu();

@@ -39,6 +39,10 @@ internal readonly struct HeatInputs
     }
 }
 
+/// <summary>
+/// Rules for how hot a city fight looks: heat from armour, contested control, damaged nests and blasts, then the stage
+/// (quiet, alert, firefight, assault) and tracer rate.
+/// </summary>
 internal static class BattleHeat
 {
     public const float RiseRate = 0.5f;

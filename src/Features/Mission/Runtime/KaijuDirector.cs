@@ -39,17 +39,15 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
     private KaijuConfig settings;
     private KaijuBrain brain;
     private KaijuBody remote;
-    private byte gen, lastAction = KaijuNet.Gone;
-    private int replicaBroken;
-    private bool replicaThroat;
-    private float nextSend, lastElapsed;
+    private byte gen;
+    private float nextSend;
 
     public KaijuBrain Brain => brain;
     public KaijuBody Body => brain != null ? brain.Body : remote;
     public bool IsActive => settings != null && settings.Enabled.Value &&
         (SpookBosses.Settings == null || SpookBosses.Settings.Enabled.Value) &&
         MissionProfile.AllowsModule("kaiju") && MissionProfile.AllowsModule("spooktober");
-    public bool Dead => Body != null && Body.Action == KaijuAction.Death;
+    public bool Dead => Body != null && Body.Move == KaijuMove.Death;
     public int Generation => Body != null ? Body.Gen : -1;
     public event Action Defeated;
 
@@ -96,10 +94,6 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
     {
         if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
         remote = null;
-        KaijuNet.ClearPendingSpikes();
-        lastAction = KaijuNet.Gone;
-        replicaThroat = false;
-        lastElapsed = 0f;
     }
 
     public void Tick(float dt)
@@ -111,18 +105,14 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
             return;
         }
         KaijuAssets.EnsureRegistered();
-        KaijuNet.FlushPendingSpikes();
-        if (brain == null)
-        {
-            if (remote != null) ReplicaRadio();
-            return;
-        }
+        if (brain == null) return;
         if (!GameAccess.IsServer() || !MissionManager.IsRunning)
         {
             Dismiss();
             return;
         }
         brain.Tick(Time.deltaTime);
+        if (brain.Body != null) brain.Body.Driver = brain.Driver;
         if (brain.Finished)
         {
             Dismiss();
@@ -133,64 +123,19 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
         Broadcast();
     }
 
-    // The host's brain raises the calls for the host alone, so a joined game raises them from what its copy shows.
-    private void ReplicaRadio()
-    {
-        bool throat = false;
-        for (int i = 0; i < KaijuRig.Spots.Length; i++)
-            throat |= KaijuRig.Spots[i].Kind == Weakspot.Throat && remote.Alive(i);
-        // With the heart gone the kaiju is dead and every node despawns: that is not a throat kill.
-        if (replicaThroat && !throat && !remote.Dead(KaijuRig.HeartIndex)) KaijuBrain.RadioCall("throat");
-        replicaThroat = throat;
-        int broken = remote.Broken, total = KaijuRig.Spots.Length - 1;
-        if (broken <= replicaBroken) return; // only ever rises; a new copy counts its spots a frame late
-        if (replicaBroken * 2 < total && broken * 2 >= total) KaijuBrain.RadioCall("rage");
-        if (replicaBroken < KaijuRules.HeartGuard && broken >= KaijuRules.HeartGuard) KaijuBrain.RadioCall("heart");
-        replicaBroken = broken;
-    }
-
     internal static bool TryReadHud(out string title, out string detail, out float bar, out HudTone tone)
     {
-        KaijuDirector dir = Instance;
-        KaijuBody body = dir != null ? dir.Body : null;
-        if (dir == null || !dir.IsActive || body == null || dir.Dead)
-        {
-            title = null;
-            detail = null;
-            bar = -1f;
-            tone = HudTone.Info;
-            return false;
-        }
-        int broken = body.Broken;
-        int guard = KaijuRules.HeartGuard;
-        bool heartOpen = broken >= guard;
+        KaijuBody body = Instance != null ? Instance.Body : null;
+        title = detail = null;
+        bar = -1f;
+        tone = HudTone.Info;
+        // The driver's own screen says all this and more.
+        if (body == null || !Instance.IsActive || Instance.Dead || KaijuDrive.Driving) return false;
         title = "KAIJU";
-        if (heartOpen)
-        {
-            float heartHp = 1f;
-            Building heart = body.Nodes != null && KaijuRig.HeartIndex < body.Nodes.Length ? body.Nodes[KaijuRig.HeartIndex] : null;
-            if (heart != null && !heart.disabled)
-            {
-                List<UnitPart> parts = heart.GetAllParts();
-                if (parts != null && parts.Count > 0 && parts[0] != null)
-                    heartHp = Mathf.Clamp01(parts[0].hitPoints / 100f);
-            }
-            else if (heart != null && heart.disabled)
-            {
-                heartHp = 0f;
-            }
-            bar = heartHp;
-            detail = "HEART EXPOSED · " + Mathf.RoundToInt(heartHp * 100f) + "%";
-            tone = HudTone.Warning;
-        }
-        else
-        {
-            int remaining = Mathf.Max(0, guard - broken);
-            bar = Mathf.Clamp01(remaining / (float)guard);
-            bool raging = body.Nodes != null && broken * 2 >= body.Nodes.Length - 1;
-            detail = (raging ? "ENRAGED · " : "") + broken + "/" + guard + " WEAKSPOTS";
-            tone = raging ? HudTone.Warning : HudTone.Caution;
-        }
+        bar = body.Health(KaijuZone.Core);
+        bool open = KaijuBeast.Taken(KaijuZone.Core, body.Heat, body.Broken) > 0f;
+        detail = (open ? "CORE OPEN · " : "CORE SHUT · ") + KaijuBeast.Count(body.Broken) + "/" + (KaijuBeast.Zones - 1) + " PLATES";
+        tone = open ? HudTone.Warning : HudTone.Caution;
         return true;
     }
 
@@ -232,7 +177,7 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
     public string Dismiss()
     {
         if (brain == null) return "No kaiju.";
-        if (GhostSide.RemoteClients()) KaijuNet.Send(new KaijuState { Gen = gen, Action = KaijuNet.Gone });
+        if (GhostSide.RemoteClients()) KaijuNet.Send(new KaijuState { Gen = gen, Move = KaijuNet.Gone });
         brain.Despawn();
         if (brain.Body != null) UnityEngine.Object.Destroy(brain.Body.gameObject);
         brain = null;
@@ -256,56 +201,88 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
         Vector3 p = body.Position.AsVector3(), aim = body.Aim.AsVector3();
         return new KaijuState
         {
-            Gen = gen, Action = (byte)body.Action,
-            WalkPlayback = (byte)Mathf.Clamp(Mathf.RoundToInt(body.WalkPlayback * 100f), 0, 255),
-            X = p.x, Y = p.y, Z = p.z, Yaw = body.Yaw,
-            Elapsed = Time.time - body.ActionStart, AimX = aim.x, AimY = aim.y, AimZ = aim.z, HasAim = body.HasAim,
-            Destroyed = body.DestroyedMask,
+            Gen = gen, Move = (byte)body.Move, Stage = (byte)body.Stage, Combo = (byte)body.Combo,
+            Heat = (byte)Mathf.RoundToInt(body.Heat), Held = (byte)body.Held,
+            X = p.x, Y = p.y, Z = p.z, Lift = body.Lift, Yaw = body.Yaw, Speed = body.Speed, StageTime = body.StageTime,
+            AimX = aim.x, AimY = aim.y, AimZ = aim.z, HasAim = body.HasAim,
+            Broken = brain.Beast.Broken, Driver = brain.Driver, Waits = body.Waits,
         };
     }
 
     public void Receive(KaijuState s)
     {
-        if (s.Action == KaijuNet.Gone)
+        if (s.Move == KaijuNet.Gone)
         {
             if (remote != null && remote.Gen == s.Gen) ClearReplica();
             return;
         }
         if (!IsActive) return;
         var at = new GlobalPosition(s.X, s.Y, s.Z);
+        var move = (KaijuMove)s.Move;
         if (remote == null || remote.Gen != s.Gen)
         {
             if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
             remote = KaijuBody.Create(s.Gen, at, s.Yaw);
             if (remote == null) return;
-            remote.MarkDestroyed(s.Destroyed);
-            replicaBroken = 0;
-            for (int i = 0; i < KaijuRig.Spots.Length; i++)
-                if (i != KaijuRig.HeartIndex && (s.Destroyed & (1u << i)) != 0) replicaBroken++;
-            replicaThroat = false;
             remote.Smooth = true;
-            lastAction = KaijuNet.Gone;
-            if (s.Action == (byte)KaijuAction.Rise)
+            remote.Move = move;
+            remote.SetBroken(s.Broken, quiet: true);
+            if (move == KaijuMove.Rise)
             {
                 SpookAudio.Play(SpookAudio.Wake, 1f);
                 KaijuBrain.RadioCall("wake");
             }
         }
+        // The host's brain raises the calls for the host alone, so a joined game raises them from what changed.
+        KaijuBrain.ZoneCalls(remote.Broken, s.Broken);
+        if (move != remote.Move && move == KaijuMove.Lance) KaijuBrain.RadioCall("laser");
+        if (move != remote.Move && move == KaijuMove.Death) KaijuBrain.RadioCall("death");
+        remote.SetBroken(s.Broken, quiet: false);
         remote.Position = at;
+        remote.Lift = s.Lift;
         remote.Yaw = s.Yaw;
+        remote.Speed = s.Speed;
+        remote.Heat = s.Heat;
+        remote.Held = s.Held;
+        remote.Combo = s.Combo;
+        remote.Driver = s.Driver;
+        remote.Waits = s.Waits;
         remote.Aim = new GlobalPosition(s.AimX, s.AimY, s.AimZ);
         remote.HasAim = s.HasAim;
-        remote.WalkPlayback = Mathf.Clamp(s.WalkPlayback / 100f, 0.2f, 2.5f);
-        if (s.Action != lastAction || s.Elapsed + 0.05f < lastElapsed)
+        if (move != remote.Move || (byte)remote.Stage != s.Stage || Mathf.Abs(remote.StageTime - s.StageTime) > 0.3f)
         {
-            remote.PendingSeekElapsed = s.Elapsed;
-            remote.Action = (KaijuAction)s.Action;
-            remote.ActionStart = Time.time - s.Elapsed;
+            remote.Move = move;
+            remote.Stage = (KaijuStage)s.Stage;
+            remote.StageStart = Time.time - s.StageTime;
         }
-        if (s.Action != lastAction && s.Action == (byte)KaijuAction.LaserCharge) KaijuBrain.RadioCall("laser");
-        if (s.Action != lastAction && s.Action == (byte)KaijuAction.Death) KaijuBrain.RadioCall("death");
-        lastAction = s.Action;
-        lastElapsed = s.Elapsed;
+    }
+
+    internal static uint IdOf(NuclearOption.Networking.Player player) =>
+        player != null && player.Identity != null ? player.Identity.NetId : 0;
+
+    /// <summary>A player's order. The host applies it at once; a joined game sends it.</summary>
+    internal string Command(NuclearOption.Networking.Player player, KaijuCommand c)
+    {
+        if (!GameAccess.IsServer())
+        {
+            KaijuNet.SendCommand(c);
+            return null;
+        }
+        if (brain == null || brain.Body == null || c.Gen != gen) return "No kaiju.";
+        uint id = IdOf(player);
+        if (!c.Drive)
+        {
+            brain.Release(id);
+            brain.Body.Driver = brain.Driver;
+            return null;
+        }
+        string refused = brain.Drive(id, player != null ? player.HQ : null, new KaijuOrder
+        {
+            Yaw = c.Yaw, Throttle = c.Throttle, AimX = c.AimX, AimY = c.AimY, AimZ = c.AimZ,
+            Gallop = c.Gallop, Hold = c.Hold, Move = (KaijuMove)c.Move,
+        });
+        brain.Body.Driver = brain.Driver;
+        return refused;
     }
 
     // shortcut: Kaiju binds to opposing native HQ in multiplayer because SpookSide is single-player only; add networked boss faction when MP extra sides exist

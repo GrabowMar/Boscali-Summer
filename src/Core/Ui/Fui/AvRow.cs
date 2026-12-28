@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a list line with name, second line, value at the right, a state-coloured left edge and action buttons (three at
+/// most) that move below the text when the panel is narrow.
+/// </summary>
 public sealed class AvRow : AvPart
 {
     private const float PadX = 10f, PadY = 7f, ValueMaxW = 88f, TrailW = 56f, ColumnGap = 8f, BadgeW = 22f;
@@ -54,7 +58,7 @@ public sealed class AvRow : AvPart
 
     public void Set(string n, string s, string v, AvState st = AvState.Info)
     {
-        string nextN = n ?? "", nextS = s ?? "", nextV = v ?? "";
+        string nextN = AvStyleHost.Wording(n ?? ""), nextS = AvStyleHost.Wording(s ?? ""), nextV = AvStyleHost.Wording(v ?? "");
         bool wasSingleLine = string.IsNullOrEmpty(sub.text);
         bool isSingleLine = nextS.Length == 0;
         bool nameChanged = name.text != nextN;

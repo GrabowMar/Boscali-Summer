@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The standard clickable button of panels, tab bars and choice strips: draws label and icon, fades between hover, pressed,
+/// latched, armed and disabled looks, and sets the click sound.
+/// </summary>
 public sealed class AvControl : MonoBehaviour
 {
     public struct Spec
@@ -23,9 +27,12 @@ public sealed class AvControl : MonoBehaviour
     private string classes, baseClass;
     private AvIcon currentIcon;
     private float customGlyphSize;
-    private bool hover, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, seatDirty;
+    private float explicitBracket;
+    private float lastSeatedWidth = -1f;
+    private bool hover, focused, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, seatDirty;
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
+    private ControlMotion motion;
 
     private Color curBack, curEdge, curInk, curRail;
     private Color targetBack, targetEdge, targetInk, targetRail;
@@ -46,6 +53,9 @@ public sealed class AvControl : MonoBehaviour
     {
         RectTransform root = AvLay.Child(parent, "Control " + spec.Label);
         var c = root.gameObject.AddComponent<AvControl>();
+        c.motion = root.gameObject.AddComponent<ControlMotion>();
+        c.motion.Owner = c;
+        c.motion.enabled = false;
         c.baseClass = cssClass;
         c.classes = ClassesFor(cssClass, spec.Style);
         bool isTab = cssClass == "tab" || spec.Style == AvButtonStyle.Tab;
@@ -82,7 +92,18 @@ public sealed class AvControl : MonoBehaviour
         if (spec.OnClick != null) c.Clicked += spec.OnClick;
         AvHit hit = c.hit = AvHit.On(c.frame);
         hit.Hover = h => { c.hover = h; c.Restyle(); };
-        hit.Press = p => { c.pressed = p; c.Restyle(); };
+        hit.FocusChanged = f => { c.focused = f; c.Restyle(); };
+        hit.Press = p =>
+        {
+            c.pressed = p;
+            c.Restyle();
+            if (p && c.hasPainted && Application.isPlaying && !AvMotion.ReducedMotion && c.gameObject.activeInHierarchy)
+            {
+                c.curBack = Color.Lerp(c.curBack, c.targetBack, 0.55f);
+                c.curEdge = Color.Lerp(c.curEdge, c.targetEdge, 0.55f);
+                c.ApplyPaint(c.curBack, c.curEdge, c.curInk, c.curRail);
+            }
+        };
         hit.Refuses = true;
         hit.Click = e =>
         {
@@ -156,19 +177,15 @@ public sealed class AvControl : MonoBehaviour
 
     private void OnEnable() => SeatGlyph();
 
-    private void OnDisable()
+    private void SnapToTarget()
     {
-        if (hasPainted)
-        {
-            curBack = targetBack; curEdge = targetEdge; curInk = targetInk; curRail = targetRail;
-            ApplyPaint(curBack, curEdge, curInk, curRail);
-        }
-        enabled = false;
+        if (!hasPainted) return;
+        curBack = targetBack; curEdge = targetEdge; curInk = targetInk; curRail = targetRail;
+        ApplyPaint(curBack, curEdge, curInk, curRail);
     }
 
-    private void Update()
+    private bool StepMotion(float dt)
     {
-        float dt = Time.unscaledDeltaTime;
         curBack = AvMotion.StepColor(curBack, targetBack, dt, animDuration);
         curEdge = AvMotion.StepColor(curEdge, targetEdge, dt, animDuration);
         curInk = AvMotion.StepColor(curInk, targetInk, dt, animDuration);
@@ -181,7 +198,25 @@ public sealed class AvControl : MonoBehaviour
         {
             curBack = targetBack; curEdge = targetEdge; curInk = targetInk; curRail = targetRail;
             ApplyPaint(curBack, curEdge, curInk, curRail);
+            return false;
+        }
+        return true;
+    }
+
+    private sealed class ControlMotion : MonoBehaviour
+    {
+        public AvControl Owner;
+
+        private void OnDisable()
+        {
+            if (Owner != null) Owner.SnapToTarget();
             enabled = false;
+        }
+
+        private void Update()
+        {
+            if (Owner == null || !Owner.StepMotion(Time.unscaledDeltaTime))
+                enabled = false;
         }
     }
 
@@ -212,6 +247,7 @@ public sealed class AvControl : MonoBehaviour
     {
         float w = Rect.rect.width;
         if (glyph == null || text == null || w <= 1f) return;
+        lastSeatedWidth = w;
         RectTransform t = text.rectTransform;
         float centre = (t.offsetMin.x + w + t.offsetMax.x) * 0.5f;
         float iconWidth = glyph.rectTransform.sizeDelta.x;
@@ -227,7 +263,7 @@ public sealed class AvControl : MonoBehaviour
     public bool Flat { get => flat; set { if (flat == value) return; flat = value; Restyle(); } }
 
     public Color? Accent { get => accent; set { if (accent == value) return; accent = value; Restyle(); } }
-    public float Bracket { get => frame != null ? frame.Bracket : 0f; set { if (frame == null || frame.Bracket == value) return; frame.Bracket = value; frame.SetVerticesDirty(); } }
+    public float Bracket { get => explicitBracket; set { explicitBracket = value; if (frame == null) return; float next = Mathf.Max(explicitBracket, focused && interactable ? 4f : 0f); if (frame.Bracket == next) return; frame.Bracket = next; frame.SetVerticesDirty(); } }
     public AvUiCue Cue { get => cue; set { cue = value; hit.Cue = value; } }
     public TMP_Text Glyph => glyph;
 
@@ -378,6 +414,17 @@ public sealed class AvControl : MonoBehaviour
             ? AvInk.Ink.WithAlpha(primary ? .20f : .045f) : Color.clear);
         float nextStroke = edge.a > 0f ? 1f : 0f;
         if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
+        if (focused && interactable && !pressed)
+        {
+            Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            edge = select;
+            if (!Mathf.Approximately(frame.Stroke, 1f)) { frame.Stroke = 1f; frame.SetVerticesDirty(); }
+            frame.SetBracket(Mathf.Max(explicitBracket, 4f), select.WithAlpha(0.85f));
+        }
+        else
+        {
+            frame.SetBracket(explicitBracket, explicitBracket > 0f ? AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.65f) : Color.clear);
+        }
         // Dark ink on the bright primary fill renders hair-thin in SDF at 12px; bold dilation keeps it legible.
         bool styleChanged = false;
         FontStyles weight = !isTab && primary ? text.fontStyle | FontStyles.Bold : text.fontStyle & ~FontStyles.Bold;
@@ -392,20 +439,23 @@ public sealed class AvControl : MonoBehaviour
         if (!interactable) railColor = railColor.WithAlpha(railColor.a * .55f);
 
         targetBack = back; targetEdge = edge; targetInk = ink; targetRail = railColor;
-        if (groupGlyph && !iconOnly && (styleChanged || !hasPainted)) SeatGlyph();
+        if (groupGlyph && !iconOnly && (styleChanged || !hasPainted || Mathf.Abs(Rect.rect.width - lastSeatedWidth) > 0.5f)) SeatGlyph();
         if (!hasPainted || !Application.isPlaying || AvMotion.ReducedMotion || !gameObject.activeInHierarchy)
         {
             curBack = back; curEdge = edge; curInk = ink; curRail = railColor;
             hasPainted = true;
-            enabled = false;
+            if (motion != null) motion.enabled = false;
             ApplyPaint(curBack, curEdge, curInk, curRail);
             return;
         }
         animDuration = pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds;
-        enabled = !AvMotion.ColorEqual(curBack, targetBack) ||
-                  !AvMotion.ColorEqual(curEdge, targetEdge) ||
-                  !AvMotion.ColorEqual(curInk, targetInk) ||
-                  !AvMotion.ColorEqual(curRail, targetRail);
+        if (motion != null)
+        {
+            motion.enabled = !AvMotion.ColorEqual(curBack, targetBack) ||
+                             !AvMotion.ColorEqual(curEdge, targetEdge) ||
+                             !AvMotion.ColorEqual(curInk, targetInk) ||
+                             !AvMotion.ColorEqual(curRail, targetRail);
+        }
     }
 
     private void ApplyPaint(Color back, Color edge, Color ink, Color railColor)

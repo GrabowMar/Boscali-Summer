@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// Draws the newest map pings and position calls as markers with name and range in the cockpit view, your own pings too,
+/// pinned to the screen edge when they are out of sight.
+/// </summary>
 internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
 {
     private const int MaxMarkers = 6;

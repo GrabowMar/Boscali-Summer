@@ -9,17 +9,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-/// <summary>
-/// Dynamic stealth signature, dorsal Shuriken DIRCM laser turret, conformal nose AESA EMCON,
-/// chine LED blanking, 30 m NOE TFR lookahead scanner, and CCA drone-link synoptic feed for RH-68 «Sparrowhawk».
-/// Enforces additive Unit.ModifyRCS invariant (clean stealth cruise 0.0055).
-/// </summary>
+/// <summary>How the RH-68 hides: its size on a radar, its transmitter and light strip, the laser against heat seekers, the ground ahead and the drone link.</summary>
 internal sealed class Rh68StealthSystems : MonoBehaviour
 {
     private const float ScanIntervalSeconds = 0.20f;
 
-    private static readonly string[] EmconLabels = { "PASSIVE LO", "ACTIVE AESA", "EMCON SILENT" };
-    // Crisp cool ice-white / pale-cyan (#D8F4FF) stealth formation glow (contrasts brushed-gold nose chine; cuts dark in EMCON Silent).
+    private static readonly string[] EmconLabels = { "PASSIVE", "TRANSMITTING", "SILENT" };
     private static readonly Color ChineLedBaseColor = new Color(0.847f, 0.957f, 1.0f, 1f);
     private static readonly Color ChineLedOffBaseColor = new Color(0.08f, 0.10f, 0.13f, 1f);
     private static readonly Color ChineLedActiveColor = ChineLedBaseColor * 1.85f;
@@ -30,11 +25,10 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Transform dircmHead;
-    [SerializeField] private Quaternion dircmRestLocalRot = Quaternion.identity;
+    [SerializeField] private Quaternion dircmRestLocalRot = Quaternion.identity, dircmAhead = Quaternion.identity; // as it lies in the model, looking ahead
     [SerializeField] private Renderer chineLedsRenderer;
 
-    private Rh68Propulsion propulsion;
-    private Rh68WeaponBays weaponBays;
+    private Rh68NoseCells cells;
     private Radar noseRadar;
     private LineRenderer qclBeam;
     private Material qclMaterial;
@@ -66,7 +60,11 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         aircraft = owner;
         if (nodes == null) return;
         nodes.TryGetValue("BS_RH68_Dircm", out dircmHead);
-        if (dircmHead != null) dircmRestLocalRot = dircmHead.localRotation;
+        if (dircmHead != null)
+        {
+            dircmRestLocalRot = dircmHead.localRotation;
+            dircmAhead = Quaternion.Inverse(owner.transform.rotation) * dircmHead.rotation;
+        }
         if (nodes.TryGetValue("BS_RH68_ChineLEDs", out Transform ledTf) && ledTf != null)
             chineLedsRenderer = ledTf.GetComponent<Renderer>();
     }
@@ -74,8 +72,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
     private void Awake()
     {
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        propulsion = GetComponent<Rh68Propulsion>();
-        weaponBays = GetComponent<Rh68WeaponBays>();
+        cells = GetComponent<Rh68NoseCells>();
         noseRadar = GetComponentInChildren<Radar>(true);
         chineBlock = new MaterialPropertyBlock();
         BuildDircmBeamRenderer();
@@ -114,7 +111,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         state.SetEmcon(mode);
         ApplyRadarEmcon();
         if (announce && GameManager.IsLocalAircraft(aircraft))
-            Rh68Control.Say("RH-68 EMCON: " + EmconLabel(mode));
+            Rh68Control.Say("RADAR AND LIGHTS: " + EmconLabel(mode));
     }
 
     internal void SetTfrNoe(bool on, bool announce = true)
@@ -122,7 +119,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (state.TfrNoeEnabled == on) return;
         state.SetTfrNoe(on);
         if (announce && GameManager.IsLocalAircraft(aircraft))
-            Rh68Control.Say(on ? "NOE TERRAIN FOLLOW: 30M HOLD ON" : "NOE TERRAIN FOLLOW: OFF");
+            Rh68Control.Say(on ? "TERRAIN FOLLOWING: ON" : "TERRAIN FOLLOWING: OFF");
     }
 
     internal void SetCcaLink(bool on, bool announce = true)
@@ -130,13 +127,12 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (state.CcaAutonomousLink == on) return;
         state.SetCcaLink(on);
         if (announce && GameManager.IsLocalAircraft(aircraft))
-            Rh68Control.Say(on ? "CCA MESH DATALINK: AUTONOMOUS SYNC ACTIVE" : "CCA MESH DATALINK: STANDBY");
+            Rh68Control.Say(on ? "DRONE LINK: ON" : "DRONE LINK: OFF");
     }
 
     private void ApplyRadarEmcon()
     {
         if (noseRadar == null) return;
-        // PassiveLo (default) and EmconSilent both suppress active AESA transmission; only ActiveAesa transmits.
         noseRadar.activated = state.RadarAllowed;
     }
 
@@ -146,18 +142,10 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (noseRadar != null) state.FollowRadar(noseRadar.activated); // on every peer: the key's RPC reaches them all
         float dt = Time.fixedDeltaTime;
         bool powered = !aircraft.disabled && aircraft.Ignition;
-        float tiltDeg = propulsion != null ? propulsion.TiltDeg : 0f;
-        float rpmRatio = propulsion != null ? propulsion.RotorRpmRatio : 0f;
-        bool flankOpen = weaponBays != null && weaponBays.FlankOpen;
-        bool bellyOpen = weaponBays != null && weaponBays.BellyOpen;
-        bool vlsOpen = weaponBays != null && weaponBays.NoseVlsOpen;
-        bool chinGunOut = weaponBays != null && weaponBays.ChinGunOut;
-        bool eoirDeployed = weaponBays != null && weaponBays.EoirDeployed;
         bool gearDown = aircraft.gearDeployed || aircraft.gearState == LandingGear.GearState.LockedExtended;
 
         Missile activeIrThreat = IrThreats.Nearest(aircraft, transform.position, Rh68StealthSuiteState.DircmRangeM, blinded, out float threatDist);
-        int activeStubStations = weaponBays != null ? weaponBays.ActiveStubStoreCount : 0;
-        state.Step(dt, powered, tiltDeg, rpmRatio, flankOpen, bellyOpen, vlsOpen, chinGunOut, gearDown, eoirDeployed, activeIrThreat != null, activeStubStations);
+        state.Step(dt, powered, cells != null && cells.Open01 > 0.05f, gearDown, cells != null ? cells.LoadedPylons : 0, activeIrThreat != null);
 
         ApplyLiveRcs();
         ApplyChineLeds();
@@ -207,7 +195,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
 
         Transform emitter = dircmHead != null ? dircmHead : transform;
         if (emitter != transform)
-            emitter.rotation = Quaternion.LookRotation((threat.transform.position - emitter.position).normalized, transform.up);
+            emitter.rotation = Quaternion.LookRotation((threat.transform.position - emitter.position).normalized, transform.up) * dircmAhead;
 
         if (qclBeam != null && !GameManager.IsHeadless)
         {
@@ -253,7 +241,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
                     laseTimers.Remove(id);
                     irDefeatedCount++;
                     if (GameManager.IsLocalAircraft(aircraft))
-                        Rh68Control.Say("DORSAL DIRCM: IR SEEKER BLINDED", 2.5f);
+                        Rh68Control.Say("LASER: HEAT SEEKER BLINDED", 2.5f);
                 }
             }
             else if (elapsed >= Rh68StealthSuiteState.DircmLaseBreakSeconds)

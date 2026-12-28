@@ -1,116 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Tables of the kaiju's body: where each breakable zone sits and which mesh goes with it, the hull capsules and the zone each one
+/// hands its hits to, the feet, and the poses out of the art bundle. Metres in body axes: x starboard, y up, z nose, from the
+/// ground under the hips.
+/// </summary>
 internal static class KaijuRig
 {
-    internal readonly struct Spot
+    internal readonly struct Zone
     {
-        public readonly string Name, Bone;
-        public readonly Vector3 Bind;
-        public readonly Weakspot Kind;
-        public readonly int Side;
+        public readonly string Name, Bone, Mesh;
+        public readonly Vector3 At;
         public readonly float Radius;
 
-        public Spot(string name, string bone, Vector3 bind, Weakspot kind, int side, float radius)
+        public Zone(string name, string bone, string mesh, float x, float y, float z, float radius)
         {
-            Name = name; Bone = bone; Bind = bind; Kind = kind; Side = side; Radius = radius;
+            Name = name; Bone = bone; Mesh = mesh; At = new Vector3(x, y, z); Radius = radius;
         }
     }
 
-    public static readonly Spot[] Spots =
+    internal readonly struct Hull
     {
-        new Spot("THROAT", "Neck3_M", new Vector3(0f, 40.1f, 27.4f), Weakspot.Throat, 0, 3f),
-        new Spot("EYE L", "Eye_L", new Vector3(-3f, 46.2f, 31.6f), Weakspot.Eye, -1, 1.6f),
-        new Spot("EYE R", "Eye_R", new Vector3(3f, 46.2f, 31.6f), Weakspot.Eye, 1, 1.6f),
-        new Spot("SPINE SAC 1", "Neck0_M", new Vector3(0f, 53.6f, 12.6f), Weakspot.Sac, 0, 3.2f),
-        new Spot("SPINE SAC 2", "Chest_M", new Vector3(0f, 54.7f, 8.9f), Weakspot.Sac, 0, 3.2f),
-        new Spot("SPINE SAC 3", "Spine2_M", new Vector3(0f, 53.2f, 4.1f), Weakspot.Sac, 0, 3.2f),
-        new Spot("SPINE SAC 4", "Spine1_M", new Vector3(0f, 51.1f, 0f), Weakspot.Sac, 0, 3.2f),
-        new Spot("SPINE SAC 5", "Root_M", new Vector3(0f, 41.1f, -7.6f), Weakspot.Sac, 0, 3.2f),
-        new Spot("SPINE SAC 6", "Tail0_M", new Vector3(0f, 37.2f, -14.4f), Weakspot.Sac, 0, 3.2f),
-        new Spot("SHOULDER L", "Shoulder_L", new Vector3(-16.1f, 44.7f, 14.6f), Weakspot.Shoulder, -1, 3.5f),
-        new Spot("SHOULDER R", "Shoulder_R", new Vector3(16.1f, 44.7f, 14.6f), Weakspot.Shoulder, 1, 3.5f),
-        new Spot("ELBOW L", "Elbow_L", new Vector3(-20.7f, 26.3f, 10.6f), Weakspot.Elbow, -1, 3f),
-        new Spot("ELBOW R", "Elbow_R", new Vector3(20.7f, 26.3f, 10.6f), Weakspot.Elbow, 1, 3f),
-        new Spot("WRIST L", "Wrist_L", new Vector3(-22.3f, 11.6f, 20.1f), Weakspot.Wrist, -1, 3f),
-        new Spot("WRIST R", "Wrist_R", new Vector3(22.3f, 11.6f, 20.1f), Weakspot.Wrist, 1, 3f),
-        new Spot("KNEE L", "Knee_L", new Vector3(-10.9f, 8.6f, -6.3f), Weakspot.Knee, -1, 2.8f),
-        new Spot("KNEE R", "Knee_R", new Vector3(10.9f, 8.6f, -6.3f), Weakspot.Knee, 1, 2.8f),
-        new Spot("ANKLE L", "Ankle_L", new Vector3(-12.7f, 4.9f, -5.5f), Weakspot.Ankle, -1, 2.5f),
-        new Spot("ANKLE R", "Ankle_R", new Vector3(12.7f, 4.9f, -5.5f), Weakspot.Ankle, 1, 2.5f),
-        new Spot("TAIL ROOT", "Tail2_M", new Vector3(0f, 25.4f, -28.7f), Weakspot.Tail, 0, 3f),
-        new Spot("TAIL BARB", "joint2_M", new Vector3(0f, 26.4f, -58.6f), Weakspot.Tail, 0, 2.5f),
-        new Spot("HEART", "Chest_M", new Vector3(0f, 35.9f, 16.6f), Weakspot.Heart, 0, 4.5f),
-    };
+        public readonly string From, To;
+        public readonly float Radius;
+        public readonly int Zone;   // -1: solid clinker, nothing behind it to hurt
 
-    public static int HeartIndex => Spots.Length - 1;
+        public Hull(string from, string to, float radius, KaijuZone? zone = null)
+        {
+            From = from; To = to; Radius = radius; Zone = zone.HasValue ? (int)zone.Value : -1;
+        }
+    }
 
-    public static readonly (string from, string to, float radius)[] Segments =
-    {
-        ("Root_M", "Chest_M", 10f), ("Chest_M", "Neck0_M", 9f), ("Neck0_M", "Neck3_M", 6f), ("Neck3_M", "Head_M", 5f),
-        ("Head_M", "HeadEnd_M", 4.5f), ("Jaw_M", "JawEnd_M", 3f),
-        ("Shoulder_L", "Elbow_L", 4.5f), ("Elbow_L", "Wrist_L", 3.5f), ("Wrist_L", "MiddleFinger2_L", 3f),
-        ("Shoulder_R", "Elbow_R", 4.5f), ("Elbow_R", "Wrist_R", 3.5f), ("Wrist_R", "MiddleFinger2_R", 3f),
-        ("Hip_L", "Knee_L", 5f), ("Knee_L", "Ankle_L", 3.5f), ("Ankle_L", "Toes_L", 3f),
-        ("Hip_R", "Knee_R", 5f), ("Knee_R", "Ankle_R", 3.5f), ("Ankle_R", "Toes_R", 3f),
-        ("Tail0_M", "Tail2_M", 5f), ("Tail2_M", "Tail4_M", 4f), ("Tail4_M", "joint1_M", 3f), ("joint1_M", "joint3_M", 2f),
-    };
-
-    internal readonly struct Limb
+    internal readonly struct Leg
     {
         public readonly string Root, Mid, End;
-        public readonly string[] Contact;
-        public readonly float Offset;
+        public readonly Vector3 Home;
 
-        public readonly bool Fore;
-
-        public Limb(string root, string mid, string end, float offset, bool fore, params string[] contact)
+        public Leg(string root, string mid, string end, float x, float z)
         {
-            Root = root; Mid = mid; End = end; Offset = offset; Fore = fore; Contact = contact;
+            Root = root; Mid = mid; End = end; Home = new Vector3(x, 0f, z);
         }
-
-        public float Landing => Mathf.Repeat(0.35f - Offset, 1f);
-
-        public bool Planted(float phase) => Mathf.Repeat(phase + Offset, 1f) >= 0.35f;
     }
 
-    public static readonly Limb[] Limbs =
+    // In the order of KaijuZone.
+    public static readonly Zone[] Zones =
     {
-        new Limb("Hip_L", "Knee_L", "Ankle_L", 0.00f, false, "Toes_L"),
-        new Limb("Shoulder_L", "Elbow_L", "Wrist_L", 0.25f, true, "IndexFinger3_L", "MiddleFinger3_L", "RingFinger3_L", "PinkyFinger3_L"),
-        new Limb("Hip_R", "Knee_R", "Ankle_R", 0.50f, false, "Toes_R"),
-        new Limb("Shoulder_R", "Elbow_R", "Wrist_R", 0.75f, true, "IndexFinger3_R", "MiddleFinger3_R", "RingFinger3_R", "PinkyFinger3_R"),
+        new Zone("THROAT", "neck3", "Zone_Throat", 0f, 82f, 92f, 11f),
+        new Zone("FORE CHIMNEYS", "spine2", "Zone_ChimneyFore", 0f, 110f, 50f, 13f),
+        new Zone("AFT CHIMNEYS", "spine1", "Zone_ChimneyAft", 0f, 95f, 14f, 12f),
+        new Zone("PORT RIBS", "spine2", "Zone_ShuttersL", -25f, 68f, 45f, 14f),
+        new Zone("STARBOARD RIBS", "spine2", "Zone_ShuttersR", 25f, 68f, 45f, 14f),
+        new Zone("PORT ELBOW", "foreL", "Zone_ElbowL", -36.3f, 42.8f, 44.7f, 12f),
+        new Zone("STARBOARD ELBOW", "foreR", "Zone_ElbowR", 36.3f, 42.8f, 44.7f, 12f),
+        new Zone("PORT KNEE", "shinL", "Zone_KneeL", -25f, 31.6f, 17.5f, 12f),
+        new Zone("STARBOARD KNEE", "shinR", "Zone_KneeR", 25f, 31.6f, 17.5f, 12f),
+        new Zone("TAIL ROOT", "tail1", "Zone_TailRoot", 0f, 57f, -20f, 13f),
+        new Zone("CORE", "spine2", "Core", 0f, 68f, 45f, 14f),
     };
 
-    public const float SpikeRelease = 1.55f, SwipeHitStart = 0.95f, SwipeHitEnd = 1.35f;
-
-    public static string State(KaijuAction a) => a == KaijuAction.Rise ? "Walk" : a.ToString();
-
-    public static float Playback(KaijuAction a) => a switch
+    public static readonly Hull[] Hulls =
     {
-        KaijuAction.Walk or KaijuAction.Rise or KaijuAction.Roar or KaijuAction.Spike or KaijuAction.Flinch => 0.8f,
-        KaijuAction.SwipeL or KaijuAction.SwipeR => 0.55f,
-        KaijuAction.Death => 0.6f,
-        _ => 1f,
+        new Hull("root", "spine1", 15f, KaijuZone.Core), new Hull("spine1", "spine3", 23f, KaijuZone.Core),
+        new Hull("spine3", "neck2", 15f, KaijuZone.Core), new Hull("neck2", "head", 9f, KaijuZone.Throat), new Hull("head", "mouth", 10f),
+        new Hull("tail1", "tail4", 9f, KaijuZone.TailRoot), new Hull("tail4", "tail9", 5f),
+        new Hull("armL", "foreL", 9f, KaijuZone.ElbowL), new Hull("foreL", "handL", 8f, KaijuZone.ElbowL), new Hull("handL", "finger2L", 7f),
+        new Hull("armR", "foreR", 9f, KaijuZone.ElbowR), new Hull("foreR", "handR", 8f, KaijuZone.ElbowR), new Hull("handR", "finger2R", 7f),
+        new Hull("thighL", "shinL", 9f, KaijuZone.KneeL), new Hull("shinL", "footL", 7f, KaijuZone.KneeL), new Hull("footL", "toe2L", 6f),
+        new Hull("thighR", "shinR", 9f, KaijuZone.KneeR), new Hull("shinR", "footR", 7f, KaijuZone.KneeR), new Hull("footR", "toe2R", 6f),
     };
 
-    public static float Duration(KaijuAction a)
+    // In the order of KaijuGait: fore left, fore right, hind left, hind right.
+    public static readonly Leg[] Legs =
     {
-        float clip;
-        switch (a)
-        {
-            case KaijuAction.Roar: clip = 4.5f; break;
-            case KaijuAction.LaserCharge: clip = 3f; break;
-            case KaijuAction.LaserFire: return KaijuRules.LaserFireSeconds;
-            case KaijuAction.Spike: clip = 3.2f; break;
-            case KaijuAction.SwipeL:
-            case KaijuAction.SwipeR: clip = 2.6f; break;
-            case KaijuAction.Flinch: clip = 1.2f; break;
-            case KaijuAction.Death: clip = 6f; break;
-            default: return 0f;
-        }
-        return clip / Playback(a);
+        new Leg("armL", "foreL", "handL", -31f, 72f), new Leg("armR", "foreR", "handR", 31f, 72f),
+        new Leg("thighL", "shinL", "footL", -19f, -1f), new Leg("thighR", "shinR", "footR", 19f, -1f),
+    };
+
+    internal struct Turn
+    {
+        public Vector3 Loc;
+        public Quaternion Rot;
     }
+
+    /// <summary>One line "pose name", then a line a bone: name, offset x y z, rotation x y z w, scale.</summary>
+    public static Dictionary<string, Turn[]> ReadPoses(string text, Dictionary<string, int> bones)
+    {
+        var poses = new Dictionary<string, Turn[]>(StringComparer.Ordinal);
+        Turn[] pose = null;
+        foreach (string line in text.Split('\n'))
+        {
+            string[] w = line.Trim().Split(' ');
+            if (w.Length == 2)
+            {
+                poses[w[1]] = pose = new Turn[bones.Count];
+                for (int i = 0; i < pose.Length; i++) pose[i].Rot = Quaternion.identity;
+            }
+            else if (w.Length == 9 && pose != null && bones.TryGetValue(w[0], out int at))
+                pose[at] = new Turn { Loc = new Vector3(F(w[1]), F(w[2]), F(w[3])), Rot = new Quaternion(F(w[4]), F(w[5]), F(w[6]), F(w[7])) };
+        }
+        return poses;
+    }
+
+    private static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 }

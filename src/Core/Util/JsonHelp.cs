@@ -4,6 +4,7 @@ using Newtonsoft.Json.Linq;
 
 namespace BoscaliSummer.Core.Util;
 
+/// <summary>Parses untrusted or hand-edited JSON into an object without throwing: allows comments, limits depth and rejects trailing content.</summary>
 internal static class JsonHelp
 {
     private static readonly JsonLoadSettings LoadSettings = new JsonLoadSettings { CommentHandling = CommentHandling.Ignore };

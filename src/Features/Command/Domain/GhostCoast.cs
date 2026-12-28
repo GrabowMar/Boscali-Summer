@@ -4,6 +4,10 @@ using static BoscaliSummer.Features.Command.Domain.TerrainGhostGrid;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
+/// <summary>
+/// Pure maths that traces the shoreline as line segments for the terrain ghost in the cockpit view and fades them by
+/// distance; the land grid itself is built elsewhere.
+/// </summary>
 internal static class GhostCoast
 {
     // At most two line segments per cell. The grid occupies the front of the same mesh.

@@ -1,5 +1,9 @@
 namespace BoscaliSummer.Core.Math;
 
+/// <summary>
+/// Words the bearing, range and altitude radio call for a contact, with hot, flanking, beaming or cold aspect, in metric or
+/// imperial; pure logic.
+/// </summary>
 internal static class Bra
 {
     public static float HotDeg = 30f, FlankDeg = 70f, BeamDeg = 110f, MinAspectSpeed = 20f;

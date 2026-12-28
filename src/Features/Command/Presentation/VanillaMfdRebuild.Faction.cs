@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the Faction page: Economy with donations, Politics with morale and focus
+/// choices, and War effort with losses, airbases and players.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     // FAC MFD: ECONOMY (macro sparklines, nerd ledger, pinned donate bar), POLITICS (morale, every modifier in force with the live event, focus lanes),
@@ -93,18 +97,18 @@ internal static partial class VanillaMfdRebuild
 
         protected override (AvIcon Icon, string Label)[] TabItems { get; } =
         {
-            (AvIcon.BuildingFactory, "Economy"),
-            (AvIcon.Flag, "Politics"),
-            (AvIcon.Swords, "War effort"),
+            (AvIcon.BuildingFactory, MfdStrings.Chrome.FacTabEconomy),
+            (AvIcon.Flag, MfdStrings.Chrome.FacTabPolitics),
+            (AvIcon.Swords, MfdStrings.Chrome.FacTabWarEffort),
         };
 
         protected override void BuildContent()
         {
-            Console.SetTabTip(0, "Inspect GDP, treasury cashflow, industrial base, manpower and donations.");
-            Console.SetTabTip(1, "Review morale, active modifiers, the live theater event and the national focus tree.");
-            Console.SetTabTip(2, "Compare active units and losses by type.");
+            Console.SetTabTip(0, MfdStrings.Chrome.FacTipEconomy);
+            Console.SetTabTip(1, MfdStrings.Chrome.FacTipPolitics);
+            Console.SetTabTip(2, MfdStrings.Chrome.FacTipWarEffort);
             factionSelector = new FactionSelectorPart(Console.Root, SelectFaction);
-            Console.HeaderRight(factionSelector, 176f);
+            Console.HeaderRight(factionSelector, 200f);
 
             BuildEconomyPage(CreatePage());
             BuildPoliticsPage(CreatePage());
@@ -193,7 +197,7 @@ internal static partial class VanillaMfdRebuild
 
         private void RefreshFactionSelector()
         {
-            factionSelector.Set(FactionLabel(source, "BDF"), FactionLabel(otherSource, "PALA"),
+            factionSelector.Set(FactionLabel(source, MfdStrings.Faction.Bdf), FactionLabel(otherSource, MfdStrings.Faction.Pala),
                 selectedFaction, otherSource != null);
         }
 
@@ -330,7 +334,7 @@ internal static partial class VanillaMfdRebuild
             {
                 donateReadyAt = now + left;
                 AvUiSound.Play(AvUiCue.Caution);
-                economyNotice = "Not donated: the next one is possible in " + Mathf.CeilToInt(left) + " s.";
+                economyNotice = MfdStrings.Chrome.DonateCooldownWait(Mathf.CeilToInt(left));
             }
             else
             {
@@ -338,7 +342,7 @@ internal static partial class VanillaMfdRebuild
                 player.CmdDonateFactionFunds(amount);
                 donateReadyAt = now + DonateCooldownSeconds;
                 AvUiSound.Play(AvUiCue.Confirm);
-                economyNotice = "Donated " + UnitConverter.ValueReading(amount) + " to faction treasury.";
+                economyNotice = MfdStrings.Chrome.DonateSuccess(UnitConverter.ValueReading(amount));
             }
             economyNoticeUntil = now + 4f;
             RequestRefresh();
@@ -475,8 +479,8 @@ internal static partial class VanillaMfdRebuild
         {
             string name = hq.faction == null ? MfdStrings.Faction.Title : hq.faction.factionName;
             string extended = hq.faction == null ? null : hq.faction.factionExtendedName;
-            factionHeader.Set(name ?? MfdStrings.Faction.Title, (string.IsNullOrEmpty(extended)
-                ? "" : extended.ToUpperInvariant() + "  ·  ") + "SCORE " + AvNum.Fixed(hq.factionScore, 1),
+            factionHeader.Set(name ?? MfdStrings.Faction.Title,
+                MfdStrings.Chrome.FactionScoreLine(string.IsNullOrEmpty(extended) ? "" : extended.ToUpperInvariant(), AvNum.Fixed(hq.factionScore, 1)),
                 ownSide: selectedFaction == 0);
             factionHeader.SetLogo(hq.faction == null ? null : hq.faction.factionColorLogo);
 
@@ -488,9 +492,9 @@ internal static partial class VanillaMfdRebuild
                 float val = Current(t.value);
                 float lost = Lost(t.units);
                 float crew = Current(t.manpower);
-                effortStats.Set(0, UnitConverter.ValueReading(val), "ALIVE", AvState.Ready, val > 0f ? 1f : 0f);
-                effortStats.Set(1, AvNum.Fixed(lost, 0), "UNITS", lost > 0f ? AvState.Caution : AvState.Inert, lost > 0f ? Mathf.Clamp01(lost / 40f) : 0f);
-                effortStats.Set(2, AvNum.Fixed(crew, 0), "CREW", AvState.Ready, crew > 0f ? Mathf.Clamp01(crew / 200f) : 0f);
+                effortStats.Set(0, UnitConverter.ValueReading(val), MfdStrings.Chrome.KpiAlive, AvState.Ready, val > 0f ? 1f : 0f);
+                effortStats.Set(1, AvNum.Fixed(lost, 0), MfdStrings.Chrome.KpiUnits, lost > 0f ? AvState.Caution : AvState.Inert, lost > 0f ? Mathf.Clamp01(lost / 40f) : 0f);
+                effortStats.Set(2, AvNum.Fixed(crew, 0), MfdStrings.Chrome.KpiCrew, AvState.Ready, crew > 0f ? Mathf.Clamp01(crew / 200f) : 0f);
             }
 
             SetForceTotals(t);
@@ -514,7 +518,7 @@ internal static partial class VanillaMfdRebuild
                     Mathf.RoundToInt(i == 0 ? stats.buildings.current : i == 1 ? stats.vehicles.current : i == 2 ? stats.ships.current : stats.aircraft.current);
                 if (n == shownLive[i]) continue;
                 shownLive[i] = n;
-                definitionTabs[i].Label = ClassLabels[i] + "\n" + (n < 0 ? "—" : AvNum.Fixed(n, 0)) + " LIVE";
+                definitionTabs[i].Label = MfdStrings.Chrome.ClassLiveCount(ClassLabels[i], n < 0 ? MfdStrings.Chrome.NoDataDash : AvNum.Fixed(n, 0));
             }
         }
 
@@ -549,7 +553,7 @@ internal static partial class VanillaMfdRebuild
                 sortStats = stats;
                 shownDefinitions.Sort(definitionOrder ??= CompareDefinitions);
             }
-            definitionSummary.Set(stats == null ? "STATISTICS UNAVAILABLE" :
+            definitionSummary.Set(stats == null ? MfdStrings.Chrome.StatsUnavailableUpper :
                 MfdStrings.Faction.TypesLiveLost(shownDefinitions.Count, live, lost));
             definitionScroll.SetItems(shownDefinitions);
         }
@@ -640,7 +644,7 @@ internal static partial class VanillaMfdRebuild
                     if (airbase == null) continue;
                     Sprite icon = airbase.TryGetAttachedUnit(out Unit unit) && unit != null && unit.definition != null
                         ? unit.definition.mapIcon : null;
-                    infoRows.Add(MfdAirbaseFormatter.Format(airbase).ToUpperInvariant());
+                    infoRows.Add(MfdAirbaseFormatter.Format(airbase));
                     infoSubs.Add(MfdAirbaseFormatter.OperationalTelemetry(airbase));
                     infoIcons.Add(icon);
                 }
@@ -654,17 +658,17 @@ internal static partial class VanillaMfdRebuild
                         ? player.Aircraft.definition.unitName : MfdStrings.Faction.NoActiveCraft;
                     Sprite icon = player.Aircraft != null && player.Aircraft.definition != null
                         ? player.Aircraft.definition.mapIcon : null;
-                    infoRows.Add(player.ToString().ToUpperInvariant());
-                    infoSubs.Add(craft.ToUpperInvariant() + "  ·  SCORE " + AvNum.Fixed(player.PlayerScore, 1));
+                    infoRows.Add(player.ToString());
+                    infoSubs.Add(MfdStrings.Chrome.PlayerSubline(craft.ToUpperInvariant(), AvNum.Fixed(player.PlayerScore, 1)));
                     infoIcons.Add(icon);
                 }
             }
 
-            directorySummary.Set(infoRows.Count + (infoMode == InfoMode.Airbases ? " AIRBASES" : " PLAYERS"));
+            directorySummary.Set(infoMode == InfoMode.Airbases ? MfdStrings.Chrome.AirbaseCount(infoRows.Count) : MfdStrings.Chrome.PlayerCount(infoRows.Count));
             if (infoRows.Count == 0)
             {
-                infoRows.Add(infoMode == InfoMode.Airbases ? "NO ACTIVE AIRBASES" : "NO ACTIVE PLAYERS");
-                infoSubs.Add("—");
+                infoRows.Add(infoMode == InfoMode.Airbases ? MfdStrings.Chrome.NoActiveAirbases : MfdStrings.Chrome.NoActivePlayers);
+                infoSubs.Add(MfdStrings.Chrome.NoDataDash);
                 infoIcons.Add(null);
             }
 
@@ -788,7 +792,7 @@ internal static partial class VanillaMfdRebuild
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                const float liveW = 48f, lostW = 48f, gap = 6f;
+                const float liveW = 54f, lostW = 54f, gap = 6f;
                 float cw = count * RowH > MaxViewportH + 1f ? Mathf.Max(80f, s.W - 14f) : s.W;
                 float nameW = Mathf.Max(40f, cw - 2f * PadX - liveW - lostW - 2f * gap);
 

@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Presentation;
 
+/// <summary>
+/// HUD line for city assaults: fast-rope or rappel height cues in the Ibis helicopter, otherwise the strongpoints, capture
+/// floor and breaches of the city being approached.
+/// </summary>
 internal sealed class UrbanSiegeHudLine : HudLineWidget
 {
     private const string WidgetOwner = "urban-combat";

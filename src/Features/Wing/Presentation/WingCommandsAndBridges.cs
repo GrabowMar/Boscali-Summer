@@ -88,6 +88,10 @@ internal static class WingOrders
     }
 }
 
+/// <summary>
+/// Turns each player order (form up, engage, splash, orbit, RTB, buddy attack, bogey dope) into a wing order, reading the
+/// player's position and selected targets for hotkeys, menus and the command card.
+/// </summary>
 internal static class WingCommands
 {
     public static void Autopilot(AutopilotCommand c) => CockpitState.Autopilot.Command(c);
@@ -272,6 +276,10 @@ internal static class WingCommands
     }
 }
 
+/// <summary>
+/// The wing's side of the orders port other extensions use for a radial menu: whole-wing orders, formation shapes, Skywell
+/// resupply and recalling fighters to the carrier bay.
+/// </summary>
 internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
 {
     private readonly List<FormationDefinition> shapes = new List<FormationDefinition>(24);
@@ -357,10 +365,10 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
     private string RecallToBayBlock()
     {
         if (!AircraftCapabilityState.CarrierBay.Available || !AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
-            return "NO CARRIER BAY";
+            return "No carrier bay";
         if (!GameAccess.IsServer()) return status.RecallBlocked;
         if (AircraftCapabilityState.CarrierBay.OpenDockSlots() <= 0)
-            return status.RecallBlocked ?? "NO OPEN BAY SLOTS";
+            return status.RecallBlocked ?? "No open bay slots";
         WingService w = Wing;
         if (w != null)
         {
@@ -372,7 +380,7 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
                     return null;
             }
         }
-        return status.RecallBlocked ?? "NO DOCKABLE FIGHTER";
+        return status.RecallBlocked ?? "No dockable fighter";
     }
 
     private void RecallToBay()
@@ -461,6 +469,10 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
     }
 }
 
+/// <summary>
+/// Sends the wing on a sortie another extension asks for (destroy, cover or scout), says why it cannot go, tracks progress
+/// on the host and orders form up when it is done or recalled.
+/// </summary>
 internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, IWingService
 {
     private readonly WingSortieTally tally = new WingSortieTally();
@@ -607,6 +619,10 @@ internal sealed class WingSortieOrders : WingRosterState.ISortieOrdersHandler, I
     }
 }
 
+/// <summary>
+/// Fills the wing's entries in the map's right-click menu: orders for a clicked wingman, attack for an enemy track, move or
+/// orbit for empty ground, plus callsign and fuel state.
+/// </summary>
 internal sealed class WingMapMenu : WingRosterState.IMapMenuHandler
 {
     public bool TakesRightClick => WmcMapInput.TakesRightClick;
@@ -629,20 +645,20 @@ internal sealed class WingMapMenu : WingRosterState.IMapMenuHandler
             string call = WingPilotRoster.Of(member)?.Callsign;
             rows.Add(new MapMenuRow
             {
-                Key = "WINGMAN", Tone = WmcMapOverlay.ElementColor(element),
+                Key = "Wingman", Tone = WmcMapOverlay.ElementColor(element),
                 Value = string.IsNullOrEmpty(call) ? badge : badge + "  ·  " + call.ToUpperInvariant(),
             });
             bool trouble = member.Bingo.Bingo || member.Damage.Damaged;
             rows.Add(new MapMenuRow
             {
-                Key = "STATE", Value = State(member),
+                Key = "State", Value = State(member),
                 Tone = trouble ? AvStyleHost.FuiColor("caution", AvTheme.Warning) : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary),
             });
             if (!member.Sendable) return;
             WingScope one = WingScope.OfMembers(member.Aircraft.persistentID.Id);
-            Add(actions, "FORM UP", AvIcon.Formation, () => WingCommands.FormUp(one), true);
-            Add(actions, "ENGAGE", AvIcon.Swords, () => WingCommands.Engage(one), true);
-            Add(actions, "BREAK", AvIcon.ArrowBackUp, () => WingCommands.Disengage(one), true);
+            Add(actions, "Form up", AvIcon.Formation, () => WingCommands.FormUp(one), true);
+            Add(actions, "Engage", AvIcon.Swords, () => WingCommands.Engage(one), true);
+            Add(actions, "Break", AvIcon.ArrowBackUp, () => WingCommands.Disengage(one), true);
             Add(actions, "RTB", AvIcon.Runway, () => WingCommands.Rtb(one), true);
             return;
         }
@@ -652,13 +668,13 @@ internal sealed class WingMapMenu : WingRosterState.IMapMenuHandler
         {
             if (!Hostile(clicked)) return;
             uint id = clicked.persistentID.Id;
-            Add(actions, "ATTACK THIS TRACK", AvIcon.Target,
+            Add(actions, "Attack this track", AvIcon.Target,
                 () => WingOrders.Run(new WingOrder { Kind = OrderKind.Attack, Units = new[] { id }, Scope = scope }));
             return;
         }
         Waypoint at = Waypoint.At(ground.x, ground.z);
-        Add(actions, "MOVE HERE", AvIcon.MapPin, () => WingOrders.Run(WingOrder.Tasked(WingTask.Move(at), scope)), true);
-        Add(actions, "ORBIT HERE", AvIcon.Refresh, () => WingOrders.Run(WingOrder.Tasked(WingTask.Orbit(at), scope)), true);
+        Add(actions, "Move here", AvIcon.MapPin, () => WingOrders.Run(WingOrder.Tasked(WingTask.Move(at), scope)), true);
+        Add(actions, "Orbit here", AvIcon.Refresh, () => WingOrders.Run(WingOrder.Tasked(WingTask.Orbit(at), scope)), true);
     }
 
     private static void Add(List<MapMenuAction> actions, string label, AvIcon icon, Action invoke, bool half = false) =>
@@ -679,11 +695,11 @@ internal sealed class WingMapMenu : WingRosterState.IMapMenuHandler
 
     private static string State(WingMember m)
     {
-        string doing = m.OnGround ? "ON GROUND" : m.Recovery != null ? "RECOVERING" : m.RescueTarget != null ? "ON RESCUE"
-            : m.Engaged ? "ENGAGED" : WingMarkers.TargetOf(m) != null ? "ON TARGET" : "WITH FLIGHT";
-        if (m.Bingo.Bingo) doing += "  ·  BINGO";
-        else if (m.Bingo.Joker) doing += "  ·  JOKER";
-        if (m.Damage.Damaged) doing += "  ·  DAMAGED";
+        string doing = m.OnGround ? "On ground" : m.Recovery != null ? "Recovering" : m.RescueTarget != null ? "On rescue"
+            : m.Engaged ? "Engaged" : WingMarkers.TargetOf(m) != null ? "On target" : "With flight";
+        if (m.Bingo.Bingo) doing += "  ·  Bingo";
+        else if (m.Bingo.Joker) doing += "  ·  Joker";
+        if (m.Damage.Damaged) doing += "  ·  Damaged";
         return doing;
     }
 

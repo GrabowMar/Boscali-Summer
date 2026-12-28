@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ai.Flight.Control;
 
 namespace BoscaliSummer.Core.Ai.Flight.Game;
 
+/// <summary>
+/// Samples a live game aircraft (cockpit rigid body, wind, radar altitude, rotor RPM, fly-by-wire gate) and returns its
+/// flight state; keep one per aircraft, since it filters over time.
+/// </summary>
 internal sealed class AircraftSensor
 {
     private readonly AircraftSensorCore core = new AircraftSensorCore();

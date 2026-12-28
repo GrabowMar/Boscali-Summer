@@ -96,6 +96,10 @@ internal readonly struct HamilcarPose
     }
 }
 
+/// <summary>
+/// Flight plan of the Hamilcar cargo glider: glide reach, landing-zone search, final, flare, slide and unloading of its
+/// vehicle, with speed, height, nose pose and HUD text for each phase.
+/// </summary>
 internal static class HamilcarProfile
 {
     public const float GlideRatio = 15f;
@@ -305,6 +309,10 @@ internal readonly struct HadrianPose
     }
 }
 
+/// <summary>
+/// Flight plan of the glide wing and parachute that deliver a Fenrir robot dog: reach, drop point, wing jettison, chute
+/// descent and touchdown, with pose and HUD text for each phase.
+/// </summary>
 internal static class HadrianProfile
 {
     public const float TotalMassKg = 420f;

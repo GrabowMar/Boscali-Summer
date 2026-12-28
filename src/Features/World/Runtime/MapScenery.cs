@@ -9,6 +9,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Places a custom map's scenery from its baked list: colliders for solid props, GPU-drawn batches for shapes used often,
+/// merged meshes for the rest.
+/// </summary>
 internal static class MapScenery
 {
     private const float Square = 2560f;
@@ -367,6 +371,10 @@ internal static class MapScenery
     }
 }
 
+/// <summary>
+/// Switches a custom map's small and medium scenery renderers off beyond their view distance, following the main camera;
+/// large scenery stays drawn at any range.
+/// </summary>
 internal sealed class MapSceneryCuller : MonoBehaviour
 {
     internal const float Near = 3500f, Middle = 12000f;

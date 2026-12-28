@@ -13,6 +13,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The part of the PILOT page with its tabs, footer and PILOT tab: identity card, saving the pilot, flight log, engine map,
+/// pick ledger and enemy ace watch.
+/// </summary>
 internal sealed partial class SqdMfdPanel : MfdPage
 {
     private const int TabPilot = 0, TabSkills = 1, TabStudio = 2, WingRowsPerPage = 1;
@@ -35,7 +39,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
     public SqdMfdPanel(ProgressionManager manager, SquadManager squadView, WingSettings wingSettings)
         : base(MfdSlots.Sqd, MfdStrings.Squadron.Pilot, "Pilot", true, MfdMount.Wrap | MfdMount.Plate,
-            (AvIcon.User, "PILOT"), (AvIcon.Star, "SKILLS"), (AvIcon.UsersGroup, "SQUADRON"))
+            (AvIcon.User, "Pilot"), (AvIcon.Star, "Skills"), (AvIcon.UsersGroup, "Squadron"))
     {
         ShortName = "PILOT";
         Rail = new MfdRailInfo(MfdStrings.Squadron.Pilot, AvIcon.Pilot, MfdRailGroup.Sortie, 1);
@@ -86,9 +90,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
     protected override void Compose(AvConsole console)
     {
         console.PageChanged += OnTabChanged;
-        console.SetTabTip(TabPilot, "Check your flight log, score and progress toward the next pick.");
-        console.SetTabTip(TabSkills, "Review available upgrades and spend your picks.");
-        console.SetTabTip(TabStudio, "Manage squadron roster, combat SAR, pilot profiles and insignia.");
+        console.SetTabTip(TabPilot, MfdStrings.Squadron.TabPilotTip);
+        console.SetTabTip(TabSkills, MfdStrings.Squadron.TabSkillsTip);
+        console.SetTabTip(TabStudio, MfdStrings.Squadron.TabStudioTip);
         BuildPilotPage(console.Page(TabPilot));
         BuildSkillsPage(console.Page(TabSkills));
         studioPageFlow = console.Page(TabStudio);
@@ -144,10 +148,10 @@ internal sealed partial class SqdMfdPanel : MfdPage
         bool bypass = progOn && progression != null && progression.BypassRequirements;
         string baseLine = console.CurrentPage == TabStudio ? StudioStatusLine()
             : !progOn ? (SquadActive && squad != null ? squad.Status : string.Empty)
-            : bypass ? "DEBUG BYPASS · EVERY GRADE OPEN" : progression != null ? progression.LastResult : string.Empty;
+            : bypass ? MfdStrings.Squadron.DebugBypassEveryGradeOpen : progression != null ? progression.LastResult : string.Empty;
         bool hunted = SquadActive && squad != null && squad.HuntActive;
         if (hunted && (!string.Equals(baseLine, huntBase, StringComparison.Ordinal) || huntLine == null))
-        { huntBase = baseLine; huntLine = string.IsNullOrEmpty(baseLine) ? "ACE HUNT ACTIVE" : "ACE HUNT ACTIVE · " + baseLine; }
+        { huntBase = baseLine; huntLine = string.IsNullOrEmpty(baseLine) ? MfdStrings.Squadron.AceHuntActive : MfdStrings.Squadron.AceHuntWithStatus(baseLine); }
         AvState state = hunted ? AvState.Danger : bypass ? AvState.Caution : AvState.Inert;
         if (!hunted && console.CurrentPage == TabStudio && StudioMessageLive)
             state = studioMessageTone == StudioTone.Ok ? AvState.Ready
@@ -265,7 +269,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     {
         pilotPageFlow = p;
         pilotIdentity = p.Add(new PilotIdCard(p.Content));
-        AvTip.Set(pilotIdentity.Rect, "Save this pilot below to keep them. Saved pilots are edited in SQUADRON > STUDIO.");
+        AvTip.Set(pilotIdentity.Rect, MfdStrings.Squadron.PilotIdentityTip);
         fliesNext = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FliesNext, FliesNextText,
             () => StepFliesNext(-1), () => StepFliesNext(1), valueMax: 160f));
         savePilotRow = p.Buttons(new AvControl.Spec(MfdStrings.Squadron.SavePilot, SavePilot, AvButtonStyle.Primary, AvIcon.DeviceFloppy));
@@ -282,7 +286,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             (MfdStrings.Squadron.Deaths, AvIcon.None),
             (MfdStrings.Squadron.LifeMode, AvIcon.None));
         recordStats.CellHeight = 46f;
-        engineMapRow = p.Add(new AvSegmented(p.Content, "ENGINE MAP", new[] { "STOCK", "RANGE" }, CurrentEngineMapIndex, PickEngineMap));
+        engineMapRow = p.Add(new AvSegmented(p.Content, MfdStrings.Squadron.EngineMap, new[] { MfdStrings.Squadron.EngineStock, MfdStrings.Squadron.EngineRange }, CurrentEngineMapIndex, PickEngineMap));
         engineMapNote = p.Add(new AvNote(p.Content, AvTextRole.Micro) { CollapseEmpty = true });
         engineMapRow.SetShown(false);
         engineMapNote.SetShown(false);
@@ -291,9 +295,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
             (MfdStrings.Squadron.NextPick, AvIcon.None),
             (MfdStrings.Squadron.AceBonus, AvIcon.None),
             (MfdStrings.Squadron.FreeEarned, AvIcon.None));
-        AvTip.Set(aircraftStats.Rect, "The condition bar tracks aircraft health. Mission time starts when the mission loads.");
-        AvTip.Set(recordStats.Rect, "Sortie counts points on this flight. Score covers the entire mission.");
-        AvTip.Set(pickStats.Rect, "Spend free picks in Authorizations. Earned includes picks you already spent.");
+        AvTip.Set(aircraftStats.Rect, MfdStrings.Squadron.AircraftStatsTip);
+        AvTip.Set(recordStats.Rect, MfdStrings.Squadron.RecordStatsTip);
+        AvTip.Set(pickStats.Rect, MfdStrings.Squadron.PickStatsTip);
         BuildAceWatch(p);
     }
 
@@ -381,10 +385,10 @@ internal sealed partial class SqdMfdPanel : MfdPage
                 int step = progression.ScorePerPoint;
                 int inStep = step > 0 ? pilotScore % step : 0;
                 float fill = complete ? 1f : step > 0 ? Mathf.Clamp01(inStep / (float)step) : 0f;
-                pickStats.Set(PickNext, bypass ? MfdStrings.Squadron.Debug : complete ? MfdStrings.Squadron.Max : AvNum.Thousands(inStep) + " / " + AvNum.Thousands(step),
+                pickStats.Set(PickNext, bypass ? MfdStrings.Squadron.Debug : complete ? MfdStrings.Squadron.Max : MfdStrings.Squadron.Ratio(AvNum.Thousands(inStep), AvNum.Thousands(step)),
                     state: bypass ? AvState.Caution : AvState.Info, fill01: bypass ? 1f : fill);
                 pickStats.Set(PickAce, "+" + AvNum.Thousands(bonus), state: bonus > 0 ? AvState.Ready : AvState.Inert);
-                pickStats.Set(PickLedger, bypass ? MfdStrings.Squadron.All : AvNum.Thousands(available) + " / " + AvNum.Thousands(earned),
+                pickStats.Set(PickLedger, bypass ? MfdStrings.Squadron.All : MfdStrings.Squadron.Ratio(AvNum.Thousands(available), AvNum.Thousands(earned)),
                     state: bypass || available > 0 ? AvState.Ready : AvState.Inert);
             }
         }
@@ -447,7 +451,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         byte mode = index == 1 ? PlaneEngineMap.Range : PlaneEngineMap.Stock;
         if (progression == null || aircraft == null || aircraft.disabled || !aircraft.IsLanded() || !PlaneEngineMap.IsDefined(mode)) return;
         if (progression.TuneFor(aircraft) == mode) return;
-        engineMapNote.Set("ENGINE MAP REQUEST SENT TO HOST", AvState.Info);
+        engineMapNote.Set(MfdStrings.Squadron.EngineRequestSent, AvState.Info);
         engineMapSigSet = false;
         progression.RequestTune(aircraft, mode);
         RefreshSoon();
@@ -472,15 +476,15 @@ internal sealed partial class SqdMfdPanel : MfdPage
         int sig = Mix(Mix(Mix(Mix(17, (int)aircraft.persistentID.Id), active), (landed ? 1 : 0) | (feedback ? 2 : 0)), feedbackText);
         if (engineMapSigSet && sig == engineMapSig) return;
         engineMapSigSet = true; engineMapSig = sig;
-        string tip = landed ? "Select STOCK (full throttle) or RANGE (10% less fuel, 85% throttle ceiling)." : "Land to change engine map.";
+        string tip = landed ? MfdStrings.Squadron.EngineMapTip : MfdStrings.Squadron.EngineLandToChangeTip;
         for (int i = 0; i < engineMapRow.Options.Length; i++)
         {
             engineMapRow.Options[i].Interactable = landed;
             AvTip.Set(engineMapRow.Options[i].Rect, tip);
         }
         engineMapRow.Refresh();
-        string effect = active == PlaneEngineMap.Range ? "10% less fuel; 85% throttle ceiling." : "Full throttle; normal fuel draw.";
-        string note = feedback ? feedbackText : (landed ? "" : "LAND TO CHANGE · ") + effect;
+        string effect = active == PlaneEngineMap.Range ? MfdStrings.Squadron.EngineRangeEffect : MfdStrings.Squadron.EngineStockEffect;
+        string note = feedback ? feedbackText : (landed ? "" : MfdStrings.Squadron.EngineLandPrefix) + effect;
         AvState tone = feedback ? AvState.Info : active == PlaneEngineMap.Range ? AvState.Ready : AvState.Inert;
         engineMapNote.Set(note, tone);
     }
@@ -554,8 +558,8 @@ internal sealed partial class SqdMfdPanel : MfdPage
         if (aceSigSet && sig == aceSig) return;
         aceSigSet = true; aceSig = sig;
         string aceSummary = count == 0 ? ""
-            : count == 1 ? "1 enemy ace wing"
-            : AvNum.Thousands(first + 1) + " of " + AvNum.Thousands(count) + " enemy ace wings";
+            : count == 1 ? MfdStrings.Squadron.OneEnemyAceWing
+            : MfdStrings.Squadron.AceWingPageSummary(AvNum.Thousands(first + 1), AvNum.Thousands(count));
         hostileSection.SetCaption(hunted ? (aceSummary.Length > 0 ? MfdStrings.Squadron.HuntActive(aceSummary) : MfdStrings.Squadron.HuntActiveLabel) : aceSummary);
         hostileEmptyCard.SetShown(count == 0); wingsPager.SetShown(count > WingRowsPerPage);
         wingsPager.Set(wingPage, count);
@@ -568,7 +572,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             if (!visible) continue;
             EnemyWingView wing = squad.GetEnemyWing(first + i);
             card.Set(wing.AceName,
-                "Tier " + AvNum.Thousands(wing.Tier) + " · skill " + wing.Skill + (wing.Returns > 0 ? " · return #" + AvNum.Thousands(wing.Returns) : " · first encounter"),
+                MfdStrings.Squadron.AceWingMeta(AvNum.Thousands(wing.Tier), wing.Skill, wing.Returns > 0, AvNum.Thousands(wing.Returns)),
                 wing.MembersAlive, wing.MemberCount, wing.TargetName, wing.Tier, wing.AbilityMask & AceSkillCatalog.MaskWindow);
             string portraitKey = wing.AceName + "|" + faction;
             if (!string.Equals(wingPortraitKeys[i], portraitKey, StringComparison.Ordinal))
@@ -761,9 +765,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
             float pipsW = pips.Length * pipSize + (pips.Length - 1) * pipGap;
             float px0 = s.W - Pad - pipsW;
             for (int i = 0; i < pips.Length; i++) AvLay.Place(pips[i].rectTransform, px0 + i * (pipSize + pipGap), Pad + 6f, pipSize, pipSize);
-            AvLay.Place(threatWord.rectTransform, px0 - 64f, Pad, 58f, 20f);
-            AvLay.Place(aceTag.rectTransform, TextX, Pad, 26f, 20f);
-            AvLay.Place(aceName.rectTransform, TextX + 30f, Pad, Mathf.Max(40f, px0 - 64f - TextX - 34f), 20f);
+            AvLay.Place(threatWord.rectTransform, px0 - 80f, Pad, 74f, 20f);
+            AvLay.Place(aceTag.rectTransform, TextX, Pad, 34f, 20f);
+            AvLay.Place(aceName.rectTransform, TextX + 38f, Pad, Mathf.Max(40f, px0 - 80f - TextX - 42f), 20f);
             AvLay.Place(skill.rectTransform, TextX, Pad + 22f, tw, 16f);
             const float barW = 74f;
             float row3Y = Pad + 42f;
@@ -805,7 +809,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
     private sealed class AceWatchPager : AvPart
     {
-        private const float BtnW = 92f, RowH = 26f;
+        private const float BtnW = 108f, RowH = 26f;
         public readonly AvControl Prev, Next;
         private readonly TMP_Text counter;
 
@@ -825,7 +829,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         {
             Prev.Interactable = page > 0;
             Next.Interactable = page + 1 < total;
-            AvText.Set(counter, AvNum.Thousands(page + 1) + " / " + AvNum.Thousands(Math.Max(1, total)));
+            AvText.Set(counter, MfdStrings.Squadron.Ratio(AvNum.Thousands(page + 1), AvNum.Thousands(Math.Max(1, total))));
         }
 
         public override float Measure(float width) => RowH;
@@ -848,7 +852,14 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
 internal static class PilotTitleCatalog
 {
-    private static readonly string[] Titles = { "Rookie", "Seasoned", "Veteran", "Ace", "Legend" };
+    private static readonly string[] Titles =
+    {
+        MfdStrings.Squadron.TitleRookie,
+        MfdStrings.Squadron.TitleSeasoned,
+        MfdStrings.Squadron.TitleVeteran,
+        MfdStrings.Squadron.TitleAce,
+        MfdStrings.Squadron.TitleLegend,
+    };
 
     public static string TitleFor(int pilotScore, int scorePerPoint, int maximumPoints)
     {

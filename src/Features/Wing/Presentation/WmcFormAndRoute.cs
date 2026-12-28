@@ -16,12 +16,16 @@ using BoscaliSummer.Core.Ai.Tactical;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// The Wing panel's FORMATION tab: pick a shape for the selected element, set spacing and height stack for the whole wing,
+/// and see how far each wingman is from its slot.
+/// </summary>
 internal sealed class WmcForm : IWmcPage
 {
     private const int MaxShapes = 12, MaxFamilies = 4, Favourites = 5;
     private static readonly string[] FavouriteIds = { "finger-four-right", "vic", "diamond", "echelon-right", "trail" };
     private static readonly float[] StackMetres = { 30f, 10f, 0f, -10f, -30f };
-    private static readonly string[] StackWords = { "+30", "+10", "LEVEL", "-10", "-30" };
+    private static readonly string[] StackWords = { "+30", "+10", "Level", "-10", "-30" };
     private static readonly string[] StackTexts = { "Going up thirty metres", "Going up ten metres", "Level with you", "Going down ten metres", "Going down thirty metres" };
 
     private AvFlow flow;
@@ -55,12 +59,12 @@ internal sealed class WmcForm : IWmcPage
         allShapes = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.AllShapes, OpenShapes, AvButtonStyle.Default, AvIcon.Formation)).Controls[0];
         spacingSection = flow.Section(AvIcon.LayersSubtract, MfdStrings.Wing.Spacing, MfdStrings.Wing.WholeWing);
         spacingRow = flow.Add(new WmcSpacingRow(flow.Content, () => StepSpacing(-1), () => StepSpacing(1)));
-        AvTip.Set(spacingRow.Rect, "Adjust spacing for the whole wing.");
-        AvTip.Set(favourites.Rect, "Choose a shape for the selected element.");
+        AvTip.Set(spacingRow.Rect, MfdStrings.Overlays.WingSpacingTip);
+        AvTip.Set(favourites.Rect, MfdStrings.Overlays.WingShapeTip);
         var stackSpecs = new AvControl.Spec[StackWords.Length];
         for (int i = 0; i < stackSpecs.Length; i++) { int k = i; stackSpecs[i] = new AvControl.Spec(StackWords[i], () => PickStack(k)); }
         stackRow = flow.Add(new WmcLabeledButtons(flow.Content, MfdStrings.Wing.Stack, stackSpecs, AvIcon.Stack2));
-        AvTip.Set(stackRow.Rect, "Offset the whole wing above or below you, in metres.");
+        AvTip.Set(stackRow.Rect, MfdStrings.Overlays.WingStackTip);
         memberSection = flow.Section(AvIcon.Stack2, MfdStrings.Wing.Members, MfdStrings.Wing.ErrorState);
         memberRows = flow.Add(new WmcStationRows(flow.Content));
     }
@@ -133,10 +137,10 @@ internal sealed class WmcForm : IWmcPage
 
     internal void Show(WmcContext c, StationData d, bool host, int e)
     {
-        string note = host ? null : c != null && c.Client ? "Formation is the host's" : "NO WING";
+        string note = host ? null : c != null && c.Client ? "Formation is the host's" : "No wing";
         planCard.Show(d, note); memberRows.Show(d);
-        string stationCaption = d.Shape != null ? d.Shape.Name.ToUpperInvariant() + " · " + AvNum.Fixed(d.Spacing, 0) + " M · "
-            + (c != null && c.CanOrder ? StackWord(c.Wing.Stack) : "LEVEL") : note != null ? note.ToUpperInvariant() : "";
+        string stationCaption = d.Shape != null ? d.Shape.Name + " · " + AvNum.Fixed(d.Spacing, 0) + " m · "
+            + (c != null && c.CanOrder ? StackWord(c.Wing.Stack) : "Level") : note != null ? note : "";
         if (stationCaption != captionShown) { captionShown = stationCaption; stationSection.SetCaption(stationCaption); }
         string memberCaption = d.Count == 0 ? MfdStrings.Wing.NoMembers : MfdStrings.Wing.ElementErrorState(ElementRoster.Letter(e));
         if (memberCaption != memberCaptionShown) { memberCaptionShown = memberCaption; memberSection.SetCaption(memberCaption); }
@@ -148,7 +152,7 @@ internal sealed class WmcForm : IWmcPage
         }
     }
 
-    private static string StackWord(float stack) => Mathf.Abs(stack) < 0.5f ? "LEVEL" : (stack > 0f ? "+" : "") + AvNum.Fixed(stack, 0) + " M";
+    private static string StackWord(float stack) => Mathf.Abs(stack) < 0.5f ? "Level" : (stack > 0f ? "+" : "") + AvNum.Fixed(stack, 0) + " m";
 
     private void ClearShapes()
     {
@@ -257,7 +261,7 @@ internal sealed class WmcForm : IWmcPage
             {
                 bool on = i < fam;
                 AvBind.Active(familyTabs[i], on);
-                if (on) { familyTabs[i].Label = familyNames[i].ToUpperInvariant(); familyTabs[i].Latched = familyNames[i] == family; }
+                if (on) { familyTabs[i].Label = familyNames[i]; familyTabs[i].Latched = familyNames[i] == family; }
             }
             familyTabs.Changed();
             inFamily.Clear(); foreach (FormationDefinition d in all) if (d.Family == family && inFamily.Count < MaxShapes) inFamily.Add(d);
@@ -267,12 +271,16 @@ internal sealed class WmcForm : IWmcPage
                 FormationDefinition d = inFamily[i];
                 cards.Set(i, d, WmcWords.Shape(d.Id, d.Name) + (d.Id == current ? " · NOW" : ""), d.Id == picked);
             }
-            title.SetCaption(string.IsNullOrEmpty(family) ? "" : family.ToUpperInvariant());
+            title.SetCaption(string.IsNullOrEmpty(family) ? "" : family);
             applyButton.Interactable = picked != null && picked != current; window.Body.RequestRelayout();
         }
     }
 }
 
+/// <summary>
+/// The Wing panel's ROUTE tab: draw waypoints on the map, set altitude, speed, arrival action and looping, send the route
+/// to the wing, skip a leg, or fly it with your own autopilot.
+/// </summary>
 internal sealed class WmcRoute : IWmcPage
 {
     private AvFlow flow;
@@ -298,7 +306,7 @@ internal sealed class WmcRoute : IWmcPage
             new AvControl.Spec(MfdStrings.Wing.Undo, () => EditDraft(d => d.Undo()), AvButtonStyle.Default, AvIcon.ArrowBackUp),
             new AvControl.Spec(MfdStrings.Wing.Clear, () => EditDraft(d => d.Clear()), AvButtonStyle.Default, AvIcon.Eraser)).Controls;
         draw = tools[0]; undo = tools[1]; clear = tools[2];
-        AvTip.Set(draw.Rect, "Start drawing, then right-click the map to add waypoints.");
+        AvTip.Set(draw.Rect, MfdStrings.Overlays.WingDrawTip);
         statusStrip = flow.Add(new WmcRouteStatusStrip(flow.Content));
         legs = flow.Add(new WmcLegTable(flow.Content, PickPoint));
         flow.Section(AvIcon.Pencil, MfdStrings.Wing.Waypoint, "");
@@ -310,9 +318,9 @@ internal sealed class WmcRoute : IWmcPage
         action = edit[0]; del = edit[1];
         flow.Section(AvIcon.PlayerPlay, MfdStrings.Wing.FlightMode);
         loopRow = flow.Add(AvSegmented.Strip(flow.Content, new[] { MfdStrings.Wing.Once, MfdStrings.Wing.Loop, MfdStrings.Wing.PingPong }, () => loopValue, SetLoop));
-        AvTip.Set(loopRow.Options[0].Rect, "Fly the route once.");
-        AvTip.Set(loopRow.Options[1].Rect, "Repeat from the first point.");
-        AvTip.Set(loopRow.Options[2].Rect, "Fly the route back and forth.");
+        AvTip.Set(loopRow.Options[0].Rect, MfdStrings.Overlays.WingRouteOnceTip);
+        AvTip.Set(loopRow.Options[1].Rect, MfdStrings.Overlays.WingRouteLoopTip);
+        AvTip.Set(loopRow.Options[2].Rect, MfdStrings.Overlays.WingRoutePingPongTip);
         AvControl[] fly = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.SendToWing, Send, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec(MfdStrings.Wing.SkipLeg, () => WmcUi.Order(last, () => WingOrders.Run(WingOrder.Of(OrderKind.SkipLeg, last.Scope))), AvButtonStyle.Default, AvIcon.ChevronRight)).Controls;
         send = fly[0]; skip = fly[1];
@@ -320,8 +328,8 @@ internal sealed class WmcRoute : IWmcPage
         apRow = flow.Add(new AvRow(flow.Content));
         apNav = apRow.AddTrailing(new AvControl.Spec(MfdStrings.Wing.Nav, PressNav));
         apOff = apRow.AddTrailing(new AvControl.Spec(MfdStrings.Wing.ApOff, PressOff, AvButtonStyle.Quiet));
-        AvTip.Set(apNav.Rect, "Follow the plotted or active wing route with your own aircraft.");
-        AvTip.Set(apOff.Rect, "Disengage your autopilot.");
+        AvTip.Set(apNav.Rect, MfdStrings.Overlays.WingApNavTip);
+        AvTip.Set(apOff.Rect, MfdStrings.Overlays.WingApOffTip);
 
     }
 
@@ -389,8 +397,8 @@ internal sealed class WmcRoute : IWmcPage
                 float dx = wp.X - prevWp.X, dz = wp.Z - prevWp.Z;
                 distM += Mathf.Sqrt(dx * dx + dz * dz);
             }
-            data.Alt[i] = float.IsNaN(wp.Altitude) ? "AUTO" : AvNum.Fixed(wp.Altitude, 0);
-            data.Spd[i] = float.IsNaN(wp.Speed) ? "AUTO" : AvNum.Fixed(wp.Speed * 3.6f, 0);
+            data.Alt[i] = float.IsNaN(wp.Altitude) ? "Auto" : AvNum.Fixed(wp.Altitude, 0);
+            data.Spd[i] = float.IsNaN(wp.Speed) ? "Auto" : AvNum.Fixed(wp.Speed * 3.6f, 0);
             data.At[i] = RouteDraft.ActionText(wp);
         }
         data.TotalDistanceM = distM;
@@ -449,6 +457,10 @@ internal sealed class WmcRoute : IWmcPage
     private void SetApNote(string text, AvState state) { if (text == apNoteShown) return; apNoteShown = text; apRow.Set(text, "", "", state); flow.RequestRelayout(); }
 }
 
+/// <summary>
+/// Strip on the ROUTE tab that shows whether the route is a draft or being flown, its waypoint count and length, and a line
+/// of numbered points with done, current and selected legs.
+/// </summary>
 internal sealed class WmcRouteStatusStrip : AvPart
 {
     private const float PadX = 10f, PadY = 6f, TapeH = 22f, MinTopH = 18f;
@@ -498,7 +510,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
         if (cnt == 0)
         {
             left = drawing ? "Right-click the map to drop waypoints" : "";
-            right = "0 WPT";
+            right = "0 waypoints";
             next = drawing ? AvState.Caution : AvState.Inert;
         }
         else if (ro)
@@ -533,7 +545,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
 
     private static string FormatSummary(int count, float distM)
     {
-        string pts = AvNum.Fixed(count, 0) + (count == 1 ? " WPT" : " WPTS");
+        string pts = AvNum.Fixed(count, 0) + (count == 1 ? " waypoint" : " waypoints");
         return count > 1 ? MfdStrings.Wing.Km(pts, AvNum.Fixed(distM / 1000f, 1)) : pts;
     }
 
@@ -687,6 +699,10 @@ internal static class ShapeGlyph
     { if (leader) AvStrokes.Fill(b, x - r, y - r, 2f * r, 2f * r, c); else AvStrokes.Chevron(b, x, y, 2.6f * r, 90f, 1.4f, c); }
 }
 
+/// <summary>
+/// Top-down drawing on the FORMATION tab of the leader, the shape's slots and where each wingman really flies, with a
+/// distance grid, scale and heading marks.
+/// </summary>
 internal sealed class WmcPlanCard : AvPart
 {
     private const float CardH = 248f, EmptyH = 44f, SlotBox = 11f, Ring = 16f;
@@ -943,6 +959,10 @@ internal sealed class WmcPlanCard : AvPart
     }
 }
 
+/// <summary>
+/// The member list under the FORMATION tab's drawing: one read-only row per wingman of the element with its number, slot,
+/// distance from the slot and state word.
+/// </summary>
 internal sealed class WmcStationRows : AvPart
 {
     private const float RowH = 26f, Gap = 2f, Pad = 8f, WhoW = 26f, SlotW = 52f, ErrW = 64f;
@@ -1015,6 +1035,10 @@ internal sealed class WmcStationRows : AvPart
     }
 }
 
+/// <summary>
+/// Clickable grid of formation shapes, each with a small drawing of its slots and a name; used for the favourites on the
+/// FORMATION tab and in the all-shapes window.
+/// </summary>
 internal sealed class WmcShapeCells : AvPart
 {
     private readonly int columns;
@@ -1078,6 +1102,10 @@ internal sealed class WmcShapeCells : AvPart
     public override void Restyle() { for (int i = 0; i < cells.Length; i++) { cells[i].Restyle(); names[i].color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary); if (shapes[i] != null) Draw(i); } }
 }
 
+/// <summary>
+/// The spacing control on the FORMATION tab: minus and plus buttons around a track that marks the preset distances the
+/// shape allows and the current one, with the metres beside it.
+/// </summary>
 internal sealed class WmcSpacingRow : AvPart
 {
     private const float RowH = 46f, ButtonW = 40f, TrackY = 6f, TrackH = 20f, ReadoutW = 66f;
@@ -1161,6 +1189,10 @@ internal sealed class RouteData
     public void Reset() { Count = 0; Selected = Current = -1; TotalDistanceM = 0f; ReadOnly = false; }
 }
 
+/// <summary>
+/// The waypoint table on the ROUTE tab: altitude, speed and arrival action per point, coloured by flown, current or
+/// selected; clicking a row selects that point for editing.
+/// </summary>
 internal sealed class WmcLegTable : AvPart
 {
     private const float RowH = 28f, HeadH = 22f, Gap = 0f, Pad = 8f, NumW = 24f, AltW = 68f, SpdW = 60f;
@@ -1173,7 +1205,7 @@ internal sealed class WmcLegTable : AvPart
     public WmcLegTable(RectTransform parent, Action<int> pick)
     {
         Rect = AvLay.Child(parent, "LegTable"); picked = pick;
-        string[] words = { "#", "ALT", "SPD", "AT POINT" };
+        string[] words = { "#", "ALT", "SPD", "At point" };
         for (int i = 0; i < heads.Length; i++)
             heads[i] = T("Head" + i, AvTextRole.Label, i == 1 || i == 2 ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, words[i]);
         for (int i = 0; i < rows.Length; i++)

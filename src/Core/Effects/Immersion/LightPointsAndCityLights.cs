@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Draws many small lamps as one cheap particle cloud for airfields and towns, and works out how dark the sky is, so that
+/// their shared brightness fades in at dusk.
+/// </summary>
 internal static class LightPoints
 {
     private static Material glow;
@@ -130,6 +134,7 @@ internal static class LightPoints
     }
 }
 
+/// <summary>Lights windows and street lamps on the map's buildings at night, block by block around the camera; a destroyed building goes dark.</summary>
 internal sealed class CityLights
 {
     private const float Cell = 3000f, Reach = 30000f, Drop = 36000f;

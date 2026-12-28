@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board that places weapon and countermeasure pictures and hides the game's weapon block and damage
+/// schematic while the mod's versions are drawn.
+/// </summary>
 internal sealed partial class StatusPanel
 {
 

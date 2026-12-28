@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support;
 
+/// <summary>
+/// Installs the OPS board on host and clients: its patches, network messages, the four mission branches, battle saves, the
+/// OPS page, map layer, FOB models and the call key.
+/// </summary>
 internal sealed class SupportModule : BoscaliExtension
 {
     private static readonly Type[] Patches =
@@ -97,12 +101,12 @@ internal sealed class SupportModule : BoscaliExtension
 
         if (Application.isBatchMode) return;
         ctx.BindState(
-            () => { SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite; SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot; },
-            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; });
+            () => { SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite; SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot; SupportMapMode.ReadAim = OpsMapLayer.ReadAim; },
+            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; SupportMapMode.ReadAim = null; });
 
         ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
             "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
-            MfdStrings.Settings.OpsCallKey, "Tap: best OPS mission for your target, markpoint or contract. Tap again: the next one. Hold: send it.");
+            MfdStrings.Settings.OpsCallKey, MfdStrings.Options.SupportModuleCallKeyTip);
         ctx.AddMfdPage(new OpsSitesPanel(enabledEntry, callKey));
         ctx.AddSceneService<OpsMapLayer>(59);
         ctx.AddSceneService<Visuals.SpaceVisuals>(60);

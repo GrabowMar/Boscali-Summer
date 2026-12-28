@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws an on/off switch as a tile with title, subtitle, icon or light and ON or OFF word; a left click flips the bound
+/// value, a right click runs an optional extra action.
+/// </summary>
 public sealed class AvCell : AvPart
 {
     private const float PadX = 10f, PadY = 7f, Led = 6f, StateW = 34f, StateGap = 8f, TileIconSize = 26f;
@@ -28,9 +32,9 @@ public sealed class AvCell : AvPart
 
 
     public static AvCell Toggle(RectTransform parent, string titleText, string subText, Func<bool> get, Action<bool> set,
-        string onWord = "ON", string offWord = "OFF", AvIcon icon = AvIcon.None, Sprite spriteIcon = null, bool tile = false)
+        string onWord = null, string offWord = null, AvIcon icon = AvIcon.None, Sprite spriteIcon = null, bool tile = false)
     {
-        var c = new AvCell { get = get, set = set, onWord = onWord, offWord = offWord, tileMode = tile };
+        var c = new AvCell { get = get, set = set, onWord = onWord ?? AvStyleHost.OnWord, offWord = offWord ?? AvStyleHost.OffWord, tileMode = tile };
         c.Rect = AvLay.Child(parent, "Cell " + titleText);
         c.frame = AvFrame.Add(c.Rect, "Frame", default);
         c.frame.Radius = 0f; c.frame.Stroke = 0f; c.frame.Bracket = 0f;

@@ -18,6 +18,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// Makes Unity textures and sprites from emblem designs for cockpit cards and tail paint, and loads the player's own emblem
+/// PNG files from the config folder.
+/// </summary>
 internal static class EmblemRenderer
 {
     public const int CardSize = 128, PaintSize = 512;
@@ -182,6 +186,7 @@ internal static class SkillBoardLayout
     public static float ContentHeight(int grades) => grades <= 0 ? HeaderTop + LaneHeaderHeight : NodeTop(grades - 1) + NodeHeight;
 }
 
+/// <summary>Shows an enemy ace hunt on the local player's HUD: warning intro with sound, ace name card, marker with distance, and the ACE DOWN stamp.</summary>
 internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 {
     private const float CardS = 7f, CloseM = 8000f, PortraitSize = 40f, PortraitGap = 8f;
@@ -635,7 +640,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(rightAligned ? 1f : 0f, 0.5f);
         rect.sizeDelta = new Vector2(size * 12f, size * 1.5f);
-        label.text = text; label.richText = false; label.characterSpacing = HudType.Tracking(step);
+        label.text = AvStyleHost.Wording(text); label.richText = false; label.characterSpacing = HudType.Tracking(step);
         if (HudType.Bold(step, bold)) label.fontStyle |= FontStyles.Bold;
         Tint(label, tone);
         return label;

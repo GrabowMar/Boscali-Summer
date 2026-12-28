@@ -68,6 +68,11 @@ internal static class SharedAirframeHooks
             JsonKey = MegaplaneTemplate.Key,
             Subsystem = "megaplane",
             DefinitionProvider = () => MegaplaneTemplate.Definition,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out MegaplaneLivery livery)) livery.SyncFromNetworkKey();
+                return false;
+            },
             OnHangarInclude = (hangar, _) => MegaplaneHangars.Include(hangar),
             BypassVanillaFilterInputs = true,
             OnSelectAiLoadout = (WeaponManager wm, Aircraft _, Airbase airbase, ref Loadout loadout) =>
@@ -116,6 +121,12 @@ internal static class SharedAirframeHooks
                                                           !d.jsonKey.StartsWith("BS_", StringComparison.Ordinal) &&
                                                           d.length >= def.length)),
             OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(hq, def, "nightjar", NightjarTemplate.DonorKey, limit: 1),
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out NightjarLiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
             OnStatusInitializePrefix = (display, ac) =>
             {
                 Image back = display.aircraftBackground;
@@ -200,23 +211,6 @@ internal static class SharedAirframeHooks
                 available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Rh68Specs.HangarReferenceKey, StringComparison.Ordinal))),
             OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
                 hq, def, Rh68Template.Subsystem, Rh68Specs.HangarReferenceKey, Rh68Template.DonorKey, Rh68Specs.SupplyLimit),
-            IsSilentElectricDrive = Rh68Propulsion.IsSilent,
-            OnControlsFilter = (ac, raw) =>
-            {
-                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Rh68Propulsion prop) && prop != null)
-                    prop.CaptureCommand(raw);
-            },
-            OnPostControlsFilter = ac =>
-            {
-                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Rh68Propulsion prop) && prop != null)
-                    prop.ApplyHoverMix();
-            },
-            OnToggleAutoHover = (_, ac) =>
-            {
-                if (!ac.TryGetComponent(out Rh68Propulsion prop) || prop == null) return true;
-                prop.ToggleHoverOrCruise();
-                return false;
-            },
             OnSelfGearContact = (gear, _) =>
             {
                 if (gear.attachedPart != null && !gear.attachedPart.IsDetached() &&
@@ -227,21 +221,27 @@ internal static class SharedAirframeHooks
                 }
                 return true;
             },
-            OnGunFireCheck = (_, ac) =>
+            OnGunFireCheck = (_, ac) => !(ac.TryGetComponent(out Rh68Damage damage) && damage.NoseLost),
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Km24Domain.JsonKey,
+            Subsystem = Km24Domain.Subsystem,
+            DefinitionProvider = () => Km24Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
             {
-                if (ac.TryGetComponent(out Rh68Damage dmg) && dmg != null && dmg.NoseLost)
-                    return false;
-                if (ac.TryGetComponent(out Rh68WeaponBays bays) && bays != null)
-                {
-                    bays.NotifyZoneFired(0);
-                    if (ac.LocalSim && !bays.ChinGunReadyToFire)
-                    {
-                        bays.ReportFireBlocked(0);
-                        return false;
-                    }
-                }
-                return true;
+                if (ac.TryGetComponent(out Km24LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
             },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Km24Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Km24Domain.IsHangarHostKey(d.jsonKey))),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
             OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
         });
 
@@ -336,6 +336,41 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Qv7Domain.JsonKey,
+            Subsystem = Qv7Domain.Subsystem,
+            DefinitionProvider = () => Qv7Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Qv7LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Qv7Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Qv7Domain.IsHangarHostKey(d.jsonKey))),
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Qv7Flight flight) && flight != null)
+                    flight.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (ac.TryGetComponent(out Qv7Flight flight) && flight != null) flight.WriteInputs();
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out Qv7Flight flight) || flight == null) return true;
+                flight.Toggle();
+                return false;
+            },
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Cb43Domain.JsonKey,
             Subsystem = Cb43Domain.Subsystem,
             DefinitionProvider = () => Cb43Template.Definition,
@@ -353,6 +388,30 @@ internal static class SharedAirframeHooks
             OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
                 hq, def, Cb43Domain.Subsystem, Cb43Domain.DonorKey),
             OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Uc48Domain.JsonKey,
+            Subsystem = Uc48Domain.Subsystem,
+            DefinitionProvider = () => Uc48Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, _) => Uc48Hangars.Include(hangar),
+            OnMatchSupply = (hq, _) => Uc48Hangars.MatchSupply(hq),
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Fs9Domain.JsonKey,
+            Subsystem = Fs9Domain.Subsystem,
+            DefinitionProvider = () => Fs9Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, _) => Fs9Hangars.Include(hangar),
+            OnMatchSupply = (hq, _) => Fs9Hangars.MatchSupply(hq),
             OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
         });
 
@@ -378,6 +437,52 @@ internal static class SharedAirframeHooks
                 if (gun.info != Vx77Weapons.RailInfo || !ac.LocalSim) return true;
                 return !ac.TryGetComponent(out Vx77Systems systems) || systems == null || systems.GunOut;
             },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Tr59Domain.JsonKey,
+            Subsystem = Tr59Domain.Subsystem,
+            DefinitionProvider = () => Tr59Template.Definition,
+            OnAeroPartInitialize = Tr59Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Tr59LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Tr59Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Tr59Domain.HangarReferenceKey, StringComparison.Ordinal))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Tr59Domain.Subsystem, Tr59Domain.HangarReferenceKey, Tr59Domain.DonorKey, Tr59Domain.SupplyLimit),
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Tr59Propulsion flight) && flight != null)
+                    flight.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Tr59Propulsion flight) && flight != null)
+                    flight.ApplyHoverMix();
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out Tr59Propulsion flight) || flight == null) return true;
+                flight.ToggleHoverOrCruise();
+                return false;
+            },
+            OnSelfGearContact = (gear, _) =>
+            {
+                if (gear.attachedPart == null || gear.attachedPart.IsDetached() || gear.gearHinge == null ||
+                    !gear.gearHinge.TryGetComponent(out Tr59GearRig rig) || rig == null) return true;
+                rig.IgnoreSelfContact();
+                return false;
+            },
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnGunFireCheck = (_, ac) => !ac.TryGetComponent(out Tr59Systems systems) || systems == null || !systems.NoseLost,
             OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
         });
 
@@ -410,6 +515,31 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Uh14Domain.JsonKey,
+            Subsystem = Uh14Domain.Subsystem,
+            DefinitionProvider = () => Uh14Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Uh14LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Uh14Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Uh14Domain.IsHangarHostKey(d.jsonKey))),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnGunFireCheck = (gun, ac) =>
+            {
+                if (gun.info != Uh14Weapons.GunInfo || !ac.LocalSim) return true;
+                return !ac.TryGetComponent(out Uh14Systems systems) || systems == null || systems.GunsOut;
+            },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Fs76Domain.JsonKey,
             Subsystem = Fs76Domain.Subsystem,
             DefinitionProvider = () => Fs76Template.Definition,
@@ -429,9 +559,37 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Jf45Domain.JsonKey,
+            Subsystem = Jf45Domain.Subsystem,
+            DefinitionProvider = () => Jf45Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Jf45LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            // No tail hook and no catapult fittings: airfields only.
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Jf45Domain.Subsystem,
+                available => !(hangar.attachedUnit is Ship) &&
+                             Array.Exists(available, d => d != null && d.jsonKey == Jf45Domain.DonorKey)),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = PalagliderDomain.JsonKey,
             Subsystem = PalagliderDomain.Subsystem,
             DefinitionProvider = () => PalagliderTemplate.Definition,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out PalagliderLiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
             OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
                 hangar, def, PalagliderDomain.Subsystem,
                 available => Array.Exists(available, d => d != null && d.jsonKey == PalagliderDomain.DonorKey)),
@@ -998,11 +1156,10 @@ internal static class SharedAirframeNozzleGaugePatch
                 ___inputRange = -90f;
                 if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null) tv.Bind(aircraft);
             }
-            else if (key == Rh68Template.Key)
+            else if (key == Tr59Template.Key)
             {
                 ___sourceName = aircraft.gameObject.name;
                 ___inputRange = -90f;
-                if (__instance.TryGetComponent(out Rh68TacticalVector rv) && rv != null) rv.Bind(aircraft);
             }
             else if (key == Kr37Domain.JsonKey)
             {
@@ -1014,16 +1171,16 @@ internal static class SharedAirframeNozzleGaugePatch
             PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Prefix", e);
         }
     }
-
     [HarmonyPostfix]
     private static void Postfix(NozzleGauge __instance, Aircraft aircraft)
     {
         try
         {
-            if (__instance == null || aircraft == null || aircraft.definition == null || aircraft.definition.jsonKey != Rh68Template.Key)
-                return;
-            if (aircraft.TryGetComponent(out Rh68Propulsion prop) && prop != null)
-                __instance.system = prop;
+            if (__instance == null || aircraft == null || aircraft.definition == null) return;
+            if (aircraft.definition.jsonKey == Tr59Template.Key)
+            {
+                if (aircraft.TryGetComponent(out Tr59Propulsion flight) && flight != null) __instance.system = flight;
+            }
         }
         catch (Exception e)
         {
@@ -1053,11 +1210,6 @@ internal static class SharedAirframeNozzleCaptionPatch
             {
                 if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null)
                     tv.RefreshCaption();
-            }
-            else if (___sourceName.StartsWith(Rh68Template.Key, StringComparison.Ordinal))
-            {
-                if (__instance.TryGetComponent(out Rh68TacticalVector rv) && rv != null)
-                    rv.RefreshCaption();
             }
         }
         catch (Exception e)
@@ -1089,12 +1241,19 @@ internal static class AirframesEncyclopediaPatch
             GigaflyArsenal.Unlist(__instance);
             Sv78Template.Unlist(__instance);
             Rh68Template.Unlist(__instance);
+            Km24Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
             Hx42Template.Unlist(__instance);
+            Qv7Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
             Vx77Template.Unlist(__instance);
+            Uc48Template.Unlist(__instance);
+            Fs9Template.Unlist(__instance);
+            Tr59Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
+            Uh14Template.Unlist(__instance);
             Fs76Template.Unlist(__instance);
+            Jf45Template.Unlist(__instance);
             PalagliderTemplate.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
             GroundTemplates.Unlist(__instance);
@@ -1106,7 +1265,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77, JF-45, KM-24, QV-7, TR-59, UH-14. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -1125,7 +1284,7 @@ internal static class AirframesEncyclopediaPatch
                          Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
-                         Vx77Template.Register,
+                         Vx77Template.Register, Jf45Template.Register, Km24Template.Register, Qv7Template.Register, Tr59Template.Register, Uh14Template.Register, Uc48Template.Register, Fs9Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.

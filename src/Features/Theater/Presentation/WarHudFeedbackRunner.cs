@@ -22,7 +22,6 @@ internal sealed class WarHudFeedbackRunner : ISceneService
     internal const float IntervalSeconds = 0.50f;
 
     private readonly Dictionary<int, byte> seenZoneOwners = new Dictionary<int, byte>(64);
-    private readonly Dictionary<int, bool> seenFrontHqAlive = new Dictionary<int, bool>(16);
     private readonly OffensiveNews offensiveNews = new OffensiveNews();
     private readonly List<WarNotice> offensiveLines = new List<WarNotice>(8);
     private readonly Dictionary<int, WarAirPhase> seenAirPhases = new Dictionary<int, WarAirPhase>(16);
@@ -46,7 +45,6 @@ internal sealed class WarHudFeedbackRunner : ISceneService
     internal void ForgetSeen()
     {
         seenZoneOwners.Clear();
-        seenFrontHqAlive.Clear();
         offensiveNews.Reset();
         offensiveLines.Clear();
         seenAirPhases.Clear();
@@ -68,7 +66,6 @@ internal sealed class WarHudFeedbackRunner : ISceneService
         float now = Time.unscaledTime;
         WarSnapshotView snap = WarState.ViewerSnapshot;
         IReadOnlyList<WarZoneView> zones = snap.Zones;
-        IReadOnlyList<WarFrontView> fronts = snap.Fronts;
         IReadOnlyList<WarEffectView> effects = snap.Effects;
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
         WarAirPackageView[] airPackages = snap.AirPackages;
@@ -95,7 +92,6 @@ internal sealed class WarHudFeedbackRunner : ISceneService
         {
             feedbackSeeded = true;
             for (int i = 0; i < zones.Count; i++) seenZoneOwners[zones[i].Id] = zones[i].Owner;
-            for (int i = 0; i < fronts.Count; i++) seenFrontHqAlive[fronts[i].Id] = fronts[i].HqAlive;
             offensiveNews.Reset();
             offensiveNews.Look(in snap, localSide, offensiveLines);
             offensiveLines.Clear();
@@ -119,21 +115,6 @@ internal sealed class WarHudFeedbackRunner : ISceneService
                 if (seenZoneOwners.TryGetValue(z.Id, out byte prev) && prev != z.Owner)
                     Emit(now, WarNotices.Capture(z.Id, ZoneName(in z), prev, z.Owner, localSide));
                 seenZoneOwners[z.Id] = z.Owner;
-            }
-            for (int i = 0; i < fronts.Count; i++)
-            {
-                WarFrontView f = fronts[i];
-                if (seenFrontHqAlive.TryGetValue(f.Id, out bool wasAlive) && wasAlive && !f.HqAlive)
-                {
-                    bool ours = f.Side == localSide;
-                    string who = string.IsNullOrEmpty(f.CommanderName) ? "Front " + f.Id : f.CommanderName;
-                    EmitJuice(now, "war:hq:" + f.Id, "theater", ours ? HudTone.Warning : HudTone.Ready,
-                        ours ? "OUR FRONT COMMAND LOST!" : "ENEMY FRONT COMMAND DOWN!",
-                        ours ? "We lost " + who + "'s command. Our plan there is frozen for 2 minutes."
-                            : who + "'s command is down. The enemy plan there is frozen for 2 minutes.",
-                        ours ? AvUiCue.Caution : AvUiCue.Confirm);
-                }
-                seenFrontHqAlive[f.Id] = f.HqAlive;
             }
             offensiveNews.Look(in snap, localSide, offensiveLines);
             for (int i = 0; i < offensiveLines.Count; i++)
@@ -170,6 +151,8 @@ internal sealed class WarHudFeedbackRunner : ISceneService
             {
                 WarEffectView e = effects[i];
                 if (!seenEffectIds.Add(e.Id) || e.UntilGameTime <= snap.GameTime) continue;
+                // One mission adds an effect per regiment and road link it hits; the one on its sector speaks for them all.
+                if (e.TargetKind is WarEffectTargetKind.Group or WarEffectTargetKind.Link) continue;
                 if (!ShouldReportEffectToSide(in e, zones, localSide, out bool ours)) continue;
                 if (TryOpsChatter(e.Label ?? string.Empty, ours, out string t, out string l))
                     EmitJuice(now, "war:eff:" + e.Id, "ops", HudTone.Caution, t, l, ours ? AvUiCue.Engage : AvUiCue.Caution);
@@ -348,15 +331,15 @@ internal sealed class WarHudFeedbackRunner : ISceneService
 
     private static bool IsMainEffortZone(in WarSnapshotView snapshot, byte side, int zoneId)
     {
-        for (int f = 0; f < snapshot.Fronts.Count; f++)
+        for (int i = 0; i < snapshot.Objectives.Count; i++)
         {
-            WarFrontView front = snapshot.Fronts[f];
-            if (front.Side != side || front.Directive.Priority != WarPriority.Main) continue;
-            if (front.HqZoneId == zoneId || front.Directive.ObjectiveId == zoneId) return true;
-            for (int i = 0; i < snapshot.Offensives.Count; i++)
+            WarObjectiveView o = snapshot.Objectives[i];
+            if (o.Side != side || o.Directive.Priority != WarPriority.Main) continue;
+            if (o.ZoneId == zoneId) return true;
+            for (int k = 0; k < snapshot.Offensives.Count; k++)
             {
-                WarOffensiveView off = snapshot.Offensives[i];
-                if (off.Side != side || off.FrontId != front.Id || off.Phase == WarOffensivePhase.Cooldown) continue;
+                WarOffensiveView off = snapshot.Offensives[k];
+                if (off.Side != side || off.GoalZoneId != o.ZoneId || off.Phase == WarOffensivePhase.Cooldown) continue;
                 return WarMapRoute.TryNext(in snapshot, side, off.PathZoneIds, out _, out WarZoneView target) && target.Id == zoneId;
             }
             return false;

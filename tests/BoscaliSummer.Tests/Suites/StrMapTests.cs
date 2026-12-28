@@ -111,7 +111,7 @@ internal static class StrMapTests
         Assert(Tell(reports, 10f, Group(1), Group(2, alive: 0), Group(3, alive: 0)) == null, "an empty group may still get its vehicles back");
         AssertEqual("COMMAND: Lost contact with 3rd Armor near Harmon.", Tell(reports, 20f, Group(1)), "2 is lost, 3 never had vehicles");
         Assert(Tell(reports, 100f, Group(1)) == null, "said once");
-        Assert(Tell(reports, 200f, new WarGroupView(4, 1, "9th Mech", WarGroupTemplate.Mechanized, 1, 0, 0, default, default, 1f, 12, 12, 0f, 0f,
+        Assert(Tell(reports, 200f, new WarGroupView(4, 1, "9th Mech", WarGroupTemplate.Mechanized, 0, default, default, 1f, 12, 12, 0f, 0f,
             unitIds: new[] { 100, 101 })) == null, "1 went on in 4");
     }
 
@@ -128,7 +128,7 @@ internal static class StrMapTests
     }
 
     private static WarGroupView Group(int id, WarGroupActivity activity = WarGroupActivity.Hold, int alive = 9) =>
-        new WarGroupView(id, 1, "3rd Armor", WarGroupTemplate.Armor, 1, 0, 0, default, default, 1f, alive, 9, 5f, 6f,
+        new WarGroupView(id, 1, "3rd Armor", WarGroupTemplate.Armor, 0, default, default, 1f, alive, 9, 5f, 6f,
             unitIds: alive > 0 ? new[] { id * 100 } : null, activity: activity);
 
     private static WarZoneView Town(bool attacked) =>

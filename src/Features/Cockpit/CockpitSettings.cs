@@ -4,12 +4,14 @@ using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Ground;
+using BoscaliSummer.Core.Effects.Dlss;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 
+/// <summary>Creates and bundles the config groups of the cockpit extension: autopilot, cockpit controls, HUD, performance and quality of life.</summary>
 internal sealed class CockpitSettings
 {
     public AutopilotSettings Autopilot { get; }
@@ -46,7 +48,7 @@ internal sealed class AutopilotSettings
             "When landing gear is down near a field, show the APPROACH page (runway funnel, " +
             "localizer / glideslope, speed) on the HUD's TAC BOARD while you fly the approach by hand.",
             MfdStrings.Settings.IlsApproach,
-            "Localizer, glideslope, crosswind and target speed on the approach page when gear is down.",
+            MfdStrings.Options.CockpitIlsHudTip,
             SettingsTab.Hud, "FLIGHT AIDS");
         GlideslopeDegrees = autopilot.Entry("GlideslopeDegrees", IlsGuidance.DefaultSlope,
             "ILS glideslope angle in degrees for the hand-flown APPROACH page. The landing autopilot flies its own slope.",
@@ -82,19 +84,19 @@ internal sealed class CockpitControlsSettings
             "so entries other mods add to the native wheel are unavailable. When off, the game's Radial Menu binding opens the game's own wheel, " +
             "and the interaction menu opens only on AceRadialKey.",
             MfdStrings.Settings.PadOpensCMenu,
-            "Hold the game's radial-menu button to open the Boscali interaction menu instead of the native wheel.",
+            MfdStrings.Options.CockpitInteractionMenuOnRadialBindingTip,
             SettingsTab.Hud, "CONTROLLER");
         AceRadialKey = autopilot.Key("AceRadialKey", KeyCode.C,
             "Keyboard key that opens the interaction menu at once (default C; None disables the key). " +
             "Also set from SET > THIS PILOT > HUD > KEYS or the mission prompt's CONTROLS card. " +
             "Tap it to keep the menu open for clicks, or hold it, point at a row and release.",
             MfdStrings.Settings.MenuKey,
-            "Opens the Boscali interaction menu. Rebindable in F1 (Autopilot > AceRadialKey).",
+            MfdStrings.Options.CockpitAceRadialKeyTip,
             onPrompt: true);
         ChaffKey = autopilot.Key("ChaffKey", KeyCode.None,
             "Keyboard key that pops one chaff salvo (default None; use the countermeasure button or the interaction menu instead).",
             MfdStrings.Settings.ChaffKey,
-            "Pops chaff directly, whatever countermeasure is selected. Leave unbound to share the flare key.",
+            MfdStrings.Options.CockpitChaffKeyTip,
             onPrompt: true);
         CinematicCamera = autopilot.Toggle("CinematicCamera", true,
             "When on (default), Switch View cycles cockpit, external, cinematic. When off, the cinematic camera is skipped and external returns to the cockpit. " +
@@ -102,6 +104,10 @@ internal sealed class CockpitControlsSettings
     }
 }
 
+/// <summary>
+/// Config entries of the mod HUD (section TacBoard): board layout, scale, declutter, alerts, AR markers and event feed
+/// filters, plus the GAME / LIGHT / FULL look presets.
+/// </summary>
 internal sealed class HudSettings
 {
     private const string Section = "TacBoard";
@@ -173,17 +179,17 @@ internal sealed class HudSettings
         PageMissileCam = tac.ClientToggle("PageMissileCam", d.PageMissileCam,
             "Show the seeker view card of your last missile in flight in the bottom-right corner.",
             MfdStrings.Settings.MissileCam,
-            "Live seeker view of your last missile in flight, bottom right.",
+            MfdStrings.Options.CockpitPageMissileCamTip,
             SettingsTab.Hud, "FLIGHT AIDS");
         TargetCam = tac.ClientToggle("TargetCam", true,
             "Show the native target camera feed in a bottom-right visor card when locked onto a target or in third person.",
             MfdStrings.Settings.TargetCam,
-            "Target camera feed in a bottom-right visor card when locked on or in third person.",
+            MfdStrings.Options.CockpitTargetCamTip,
             SettingsTab.Hud, "FLIGHT AIDS");
         ChaseCam = tac.ClientToggle("ChaseCam", true,
             "Third-person view of your own aircraft uses the mod's smoothed chase camera (on) or the game's vanilla orbit camera (off).",
             MfdStrings.Settings.ChaseCam,
-            "Smoothed chase camera in third person. Off restores the vanilla orbit camera.",
+            MfdStrings.Options.CockpitChaseCamTip,
             SettingsTab.Hud, "FLIGHT AIDS");
         ShowLamps = tac.Toggle("ShowLamps", d.ShowLamps, "Show the status lamps (RWR, fuel, gear, radar, NVG, hover, FA) on the Default Tac Board.");
         ShowGauges = tac.Toggle("ShowGauges", d.ShowGauges, "Show the flight gauges (G-load, autopilot mode, radio) on the Default Tac Board.");
@@ -382,6 +388,10 @@ internal sealed class HudSettings
 
 internal enum MsaaCap { Game = 0, X4 = 4, X2 = 2, Off = 1 }
 
+/// <summary>
+/// Config entries for client frame rate savings: adaptive effects, shadow, MSAA, LOD, grass and render scale caps, thinner
+/// far tracers and hidden distant units.
+/// </summary>
 internal sealed class PerformanceSettings
 {
     public ConfigEntry<bool> Enabled { get; }
@@ -401,13 +411,14 @@ internal sealed class PerformanceSettings
     {
         SettingsSection perf = ctx.Settings("Performance");
         Func<string> foreignSavings = () => ClientSavings.IsForeignOwned ? "Managed by NO_Optimisation (installed)." : null;
+        Func<string> dlssManaged = () => DlssService.IsSrActive ? MfdStrings.SettingsUi.ManagedByDlss : null;
 
         Enabled = perf.ClientToggle("Enabled", true,
             "Adapt only Boscali-owned cosmetic effects after sustained slow flight frames. " +
             "Never changes game physics, camera distance, or graphics quality. " +
             "Applies during the current mission; no restart required.",
             MfdStrings.Settings.AdaptiveFx,
-            "Automatically turns down Boscali weather particles and post-processing after sustained slow frames.",
+            MfdStrings.Options.CockpitEnabledTip,
             SettingsTab.Performance, "FRAME BUDGET", ClientPreset.Saver);
 
         LodBiasFloor = perf.ClientToggle("LodBiasFloor", false,
@@ -415,7 +426,7 @@ internal sealed class PerformanceSettings
             "models drop to cheaper levels sooner. Restored when switched off. " +
             "Applies immediately; no restart required.",
             MfdStrings.Settings.LodCap,
-            "Caps Unity LOD bias at 1.0 so distant meshes drop detail sooner. Restores when switched off.",
+            MfdStrings.Options.CockpitLodBiasFloorTip,
             SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
         ShadowDistanceCap = perf.ClientToggle("ShadowDistanceCap", false,
@@ -423,21 +434,21 @@ internal sealed class PerformanceSettings
             "shadow-cascade work. Restored when switched off. " +
             "Applies immediately; no restart required.",
             MfdStrings.Settings.ShadowCap,
-            "Caps sun shadow distance at 1000 m (half the game default). Restores when switched off.",
+            MfdStrings.Options.CockpitShadowDistanceCapTip,
             SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced);
 
         NoShadows = perf.ClientToggle("NoShadows", false,
             "Client-local Unity tuning that turns off sun shadows (shadow distance 0). The biggest single saving on CPU " +
             "and GPU in busy missions, at a visible cost to the look. Restored when switched off. Applies immediately.",
             MfdStrings.Settings.NoShadows,
-            "Turns off sun shadows (shadow distance 0). The biggest single saving on CPU and GPU in busy missions.",
+            MfdStrings.Options.CockpitNoShadowsTip,
             SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
         DetailCap = perf.ClientToggle("DetailCap", false,
             "Client-local Unity tuning that turns grass off and halves tree range (the game's own GRASS and TREE RANGE), " +
             "without changing your saved game settings. Restored when switched off. Applies immediately.",
             MfdStrings.Settings.DetailCap,
-            "Grass off and tree range halved, without altering your saved game settings.",
+            MfdStrings.Options.CockpitDetailCapTip,
             SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
         AntiAliasingCap = perf.ClientChoice("AntiAliasingCap", MsaaCap.Game,
@@ -445,55 +456,56 @@ internal sealed class PerformanceSettings
             "(Game leaves it alone). Measured in Escalation at 1080p: 8x to 4x saves about 1.2 ms a frame, 8x to 2x about 2.1 ms. " +
             "Never raises the game's setting. Restored when set back to Game. Applies immediately.",
             MfdStrings.Settings.MsaaCap,
-            "Caps URP MSAA samples without touching your game settings (8x to 4x saves ~1.2 ms, 8x to 2x ~2.1 ms at 1080p).",
+            MfdStrings.Options.CockpitAntiAliasingCapTip,
             new[] { MfdStrings.Settings.Game, MfdStrings.Settings.Value4x, MfdStrings.Settings.Value2x, MfdStrings.Settings.Off },
             SettingsTab.Performance, "BASE GAME",
             presets: new MsaaCap?[] { MsaaCap.Game, MsaaCap.Game, MsaaCap.Off },
-            values: new[] { MsaaCap.Game, MsaaCap.X4, MsaaCap.X2, MsaaCap.Off });
+            values: new[] { MsaaCap.Game, MsaaCap.X4, MsaaCap.X2, MsaaCap.Off },
+            gate: dlssManaged);
 
         RenderScaleCap = perf.ClientToggle("RenderScaleCap", false,
             "Client-local Unity tuning that renders the 3D scene at most at RenderScale resolution and upscales it. " +
             "The screen-overlay HUD stays sharp. Restored when switched off. " +
             "Applies immediately; no restart required.",
             MfdStrings.Settings.RenderScale,
-            "Render the 3D world at the RESOLUTION below and upscale it. Helps a GPU-limited machine only.",
+            MfdStrings.Options.CockpitRenderScaleCapTip,
             out ClientSettingToggle scaleToggle,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced);
+            SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced, gate: dlssManaged);
 
         RenderScale = perf.ClientLevel("RenderScale", 0.8f,
             "Share of the screen resolution the 3D scene renders at while RenderScaleCap " +
             "is on (0.8 = 80%). Lower is faster and softer. Applies immediately.",
             0.5f, 1f, 0.05f,
             MfdStrings.Settings.Resolution,
-            "3D render scale cap while RENDER SCALE is on (HUD stays full resolution).",
-            SettingsTab.Performance, "BASE GAME", requires: scaleToggle);
+            MfdStrings.Options.CockpitRenderScaleTip,
+            SettingsTab.Performance, "BASE GAME", requires: scaleToggle, gate: dlssManaged);
 
         QuietUnityLogs = perf.ClientToggle("QuietUnityLogs", false,
             "Skip stack trace generation for ordinary Unity logs and warnings. Messages still appear; " +
             "error, exception and assertion diagnostics are unchanged. Restored when switched off.",
             MfdStrings.Settings.LighterLogs,
-            "Skips stack-trace capture on ordinary Unity logs and warnings (errors unchanged).",
+            MfdStrings.Options.CockpitQuietUnityLogsTip,
             SettingsTab.Performance, "BASE GAME");
 
         SkipRemoteTurretSearch = perf.ClientToggle("SkipRemoteTurretSearch", true,
             "When joined to someone else's game, skip the turret datalink target search the client " +
             "runs for every unit and never uses. No effect while hosting or in single player.",
             MfdStrings.Settings.SkipIdleSearch,
-            "Multiplayer client only. Skips unused local turret datalink target searches.",
+            MfdStrings.Options.CockpitSkipRemoteTurretSearchTip,
             SettingsTab.Performance, "FAR UNITS", ClientPreset.Saver, gate: foreignSavings);
 
         ThinDistantTracers = perf.ClientToggle("ThinDistantTracers", true,
             "When joined to someone else's game, draw fewer of other units' bullets past 2.5 km " +
             "and none past 15 km. Visual only; hits are unchanged.",
             MfdStrings.Settings.ThinFarTracers,
-            "Multiplayer client only. Thins distant third-party bullets beyond 2.5 km. Visual only.",
+            MfdStrings.Options.CockpitThinDistantTracersTip,
             SettingsTab.Performance, "FAR UNITS", ClientPreset.Saver, gate: foreignSavings);
 
         SleepDistantUnits = perf.ClientToggle("SleepDistantUnits", false,
             "Stop drawing aircraft, vehicles and ships more than 8 km away (models, particles, lights). " +
             "The unit you fly, follow or have targeted always draws. A zoomed camera can show missing units.",
             MfdStrings.Settings.SleepFarUnits,
-            "Hides models, particles and lights on distant units past 8 km (targeted/followed units stay drawn).",
+            MfdStrings.Options.CockpitSleepDistantUnitsTip,
             SettingsTab.Performance, "FAR UNITS", ClientPreset.LastResort, gate: foreignSavings);
     }
 }
@@ -519,30 +531,29 @@ internal sealed class QoLSettings
         MarkCameraKey = qol.Key("MarkCameraKey", KeyCode.F8,
             "Drop an HMD markpoint (MK1) along boresight or active target camera; ignores text entry and pause.",
             MfdStrings.Settings.MarkKey,
-            "Drops HMD markpoint MK1 on the surface under your sight.",
+            MfdStrings.Options.CockpitMarkCameraKeyTip,
             onPrompt: false);
         GunAimAssist = qol.ClientToggle("GunAimAssist", false,
             "Steers fixed guns toward the lead pipper when you are already close. Strong stick input overrides the assist. Applies immediately.",
             MfdStrings.Settings.GunAimAssist,
-            "Steers fixed guns onto the lead pipper when you are within 2 degrees. Strong stick movement overrides it.",
+            MfdStrings.Options.CockpitGunAimAssistTip,
             SettingsTab.Hud, "FLIGHT AIDS");
         AllowGunAimAssist = qol.HostToggle(1, "AllowGunAimAssist", true,
             "Let pilots use the gun aim assist. When off, nobody in the session gets it, whatever their own setting. Host-authoritative.",
             MfdStrings.Settings.GunAimAssist,
-            "Let pilots turn on the gun aim assist (THIS PILOT › HUD). When off, nobody in the session gets it.",
+            MfdStrings.Options.CockpitAllowGunAimAssistTip,
             tableSection: "COMBAT");
         SeparateSpeedbrake = qol.ClientToggle("SeparateSpeedbrake", false,
             "Client-local quality-of-life speedbrake. When on, hold the speedbrake key, the F1 HOTAS button or both controller triggers " +
             "to deploy your own aircraft's speedbrake regardless of throttle position, and it no longer opens with the stock throttle-linked airbrake. " +
             "When off, the stock airbrake behavior is unchanged.",
             MfdStrings.Settings.SeparateSpeedbrake,
-            "Holds your aircraft's speedbrake open with a key, HOTAS button or both controller triggers, separate from throttle position. " +
-            "Off keeps the stock airbrake.",
+            MfdStrings.Options.CockpitSeparateSpeedbrakeTip,
             SettingsTab.Hud, "FLIGHT AIDS");
         SpeedbrakeKey = qol.Key("SpeedbrakeKey", KeyCode.None,
             "Keyboard key that holds the separate speedbrake open (default None; use the F1 HOTAS button or both controller triggers instead).",
             MfdStrings.Settings.SpeedbrakeKey,
-            "Holds the separate speedbrake open while held. Rebind in SET > THIS PILOT > HUD > KEYS.",
+            MfdStrings.Options.CockpitSpeedbrakeKeyTip,
             onPrompt: false);
         SpeedbrakeHotas = ctx.Registry.File.Bind("QoL", "SpeedbrakeHotas", "", new ConfigDescription(
             "F1-only HOTAS button that holds the separate speedbrake open while held, as device:button (for example Joystick:3, or any:3). " +

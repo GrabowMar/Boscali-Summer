@@ -4,6 +4,10 @@ using BoscaliSummer.Features.Mission.Patches;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Switches on the extra factions such as the Private Military (PMC) mercenaries and binds the PMC tag, full name and icon
+/// colour from the config file.
+/// </summary>
 internal sealed class PmcUnit : ExtensionUnit
 {
     public override string UnitId => "pmc";

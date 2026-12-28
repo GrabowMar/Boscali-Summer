@@ -37,6 +37,10 @@ internal sealed class CommsItem
         other != null && Channel == other.Channel && (Channel == CommsChannel.All || Faction == other.Faction);
 }
 
+/// <summary>
+/// The list of pings, drawings and labels now on the shared map, with expiry, a limit per author and side that drops the
+/// oldest, and nearest-mark search for the eraser.
+/// </summary>
 internal sealed class CommsBoard
 {
     public static int AuthorBudget(CommsItemKind kind, bool call = false)

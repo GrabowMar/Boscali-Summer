@@ -51,6 +51,9 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
 
     private bool lastAiming;
     private Vector3 lastMousePos;
+    private static float eyesReadAt;
+    private static int eyesFound;
+    private static string eyesNote = string.Empty;
 
     protected override string LayerObjectName => "Boscali OPS Map Layer";
     protected override int VectorCapacity => 4096;
@@ -158,6 +161,15 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             if (own.Moving || own.Until > gameTime) HasAnimatedContent = true;
             DrawBaseSite(buf, own, gameTime, factor, px);
             if (DrawTruckRoutes(buf, own, factor, px)) HasAnimatedContent = true;
+            if (tab == OpsSitesPanel.TabSof && own.TeamUntil > gameTime)
+            {
+                HasAnimatedContent = true;
+                Ring(buf, own.TeamX, own.TeamZ, TeamReach(own), factor, 1.6f * px, SofInk.WithAlpha(0.60f), 28);
+                Project(factor, own.TeamX, own.TeamZ, out float mx, out float my);
+                AvStrokes.Diamond(buf, mx, my, 6.5f * px, 3.4f * px, Casing);
+                AvStrokes.Diamond(buf, mx, my, 6.5f * px, 2.0f * px, SofInk);
+                AddCallout(mx + 12f * px, my + 10f * px, px, "TEAM · " + Clock(own.TeamUntil - gameTime), SofInk);
+            }
         }
 
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
@@ -206,7 +218,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             Rgba famCol = FamilyColor(s.Family);
             if (!SupportFrontState.OpsWithoutFob)
             {
-                float reach = Reach(s.Kind);
+                float reach = Reach(own, s.Kind, s.Tier);
                 if (reach > 0f)
                 {
                     float alpha = s.Family == WarOpsFamily.Fires ? 0.28f : 0.34f;
@@ -222,7 +234,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         OpsAimPreview preview = SupportFrontState.ArmedAimPreview;
         if (preview.Active && !MapControlRects.OverRects(Input.mousePosition) && map.TryGetCursorCoordinates(out GlobalPosition cursorPos))
         {
-            DrawAimReticle(buf, in preview, side, gameTime, cursorPos.x, cursorPos.z, factor, px);
+            DrawAimReticle(buf, in preview, own, side, gameTime, cursorPos.x, cursorPos.z, factor, px);
         }
     }
 
@@ -367,8 +379,8 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             }
         }
 
-        string label = s.Stage == 1 ? "ROLLING" : s.ActiveAction == WarOpsActionId.JamRadar ? "JAM"
-            : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD DOWN" : "BLACKOUT";
+        string label = s.Stage == 1 ? "Rolling" : s.ActiveAction == WarOpsActionId.JamRadar ? "Jam"
+            : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD down" : "Blackout";
         AddCallout(tx + 12f * px, ty + 10f * px, px, label + " · " + Left(in s, gameTime), col);
     }
 
@@ -438,7 +450,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         AvStrokes.Ring(buf, tx, ty, cepPx, 28, 2.2f * px, Casing);
         AvStrokes.Ring(buf, tx, ty, cepPx, 28, 1.4f * px, FiresInk);
         AvStrokes.Cross(buf, tx, ty, 5f * px, 1.5f * px, Aim);
-        string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
+        string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "Precision · " : "Barrage · ";
         AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Left(in s, gameTime), FiresInk);
     }
 
@@ -488,19 +500,19 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         AvStrokes.Bracket(buf, tx - 11f * px, ty - 11f * px, 22f * px, 22f * px, 6.5f * px, 1.5f * px, Aim);
         AvStrokes.Cross(buf, tx, ty, 4.5f * px, 1.3f * px, SofInk);
 
-        string tag = s.Stage == 1 ? "SOF INBOUND · "
-            : s.ActiveAction == WarOpsActionId.Lase ? "LASE · " : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ";
+        string tag = s.Stage == 1 ? "SOF inbound · "
+            : s.ActiveAction == WarOpsActionId.Lase ? "Lase · " : s.ActiveAction == WarOpsActionId.Sabotage ? "Sabotage · " : "Watch · ";
         AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Left(in s, gameTime), SofInk);
     }
 
     private void DrawAimReticle(
-        AvQuadBuffer buf, in OpsAimPreview p, byte side, float gameTime,
+        AvQuadBuffer buf, in OpsAimPreview p, OpsBaseWire own, byte side, float gameTime,
         float wx, float wz, float factor, float px)
     {
         Project(factor, wx, wz, out float cx, out float cy);
 
         bool inRange = !p.HasOrigin || p.MaxRangeM <= 0f || DistSq(p.OriginX, p.OriginZ, wx, wz) <= p.MaxRangeM * p.MaxRangeM;
-        bool blocked = !inRange;
+        bool blocked = !inRange, blind = false;
         string note = string.Empty;
 
         if ((WarOpsFamily)p.Family == WarOpsFamily.Space)
@@ -509,7 +521,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             if (p.ActionId == byte.MaxValue)
             {
                 // Reposition Satellite burn preview
-                if (!hasSat) { blocked = true; note = "NO SATELLITE"; }
+                if (!hasSat) { blocked = true; note = "No satellite"; }
                 else if (sat.Burning) { blocked = true; note = "BURNING · " + Clock(sat.BurnRemainingS); }
                 else if (sat.BurnCooldownRemainingS > 0f && !SupportFrontState.OpsWithoutFob) { blocked = true; note = "THRUSTERS CD · " + Clock(sat.BurnCooldownRemainingS); }
                 else
@@ -526,8 +538,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
                     }
                     else
                     {
-                        OpsService svc = OpsService.Active;
-                        OpsAuthority auth = svc != null && svc.TryGetOwnBase(out OpsBaseWire own) ? own.Authority : OpsAuthority.Cleared;
+                        OpsAuthority auth = own != null ? own.Authority : OpsAuthority.Cleared;
                         float theater = side != 0 ? WarState.GetOpsCostFactor(side) : 1f;
                         float burnOp = OpsOrbit.EffectiveRepositionCost(auth.CostFactor(WarOpsFamily.Space), theater);
                         note = burn + " · " + OpsEconomy.FormatOp(burnOp);
@@ -537,7 +548,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             else if (!hasSat)
             {
                 blocked = true;
-                note = "SATELLITE OFFLINE";
+                note = "Satellite offline";
             }
             else if (sat.Burning)
             {
@@ -550,17 +561,17 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
                 if (!inFoot)
                 {
                     blocked = true;
-                    note = "OUTSIDE 30 KM FOOTPRINT · MOVE SAT";
+                    note = "Outside 30 km footprint · move sat";
                 }
                 else if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod &&
                     OpsService.Active != null && OpsService.Active.IsInFriendlySafeZone(side, wx, wz))
                 {
                     blocked = true;
-                    note = "FRIENDLY SAFE ZONE (1.5 KM)";
+                    note = "Friendly safe zone (1.5 km)";
                 }
                 else
                 {
-                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "IMPACT READY" : "IN FOOTPRINT · INSTANT";
+                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "Impact ready" : "In footprint · instant";
                 }
             }
         }
@@ -578,9 +589,10 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
             {
                 note = distKm.ToString("0.0", CultureInfo.InvariantCulture) + " km · GLOBAL";
             }
+            if (inRange) note = ReadAim(wx, wz, out blind) ?? note;
         }
 
-        Rgba col = blocked ? Hostile : Ready;
+        Rgba col = blocked ? Hostile : blind ? Mission : Ready;
 
         if (p.HasOrigin)
         {
@@ -598,6 +610,31 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         AvStrokes.Bracket(buf, cx - 12f * px, cy - 12f * px, 24f * px, 24f * px, 6f * px, 2.0f * px, col);
         AvStrokes.Cross(buf, cx, cy, 6f * px, 1.5f * px, Aim);
         AddCallout(cx + 14f * px, cy - 14f * px, px, p.Title + (note.Length > 0 ? " · " + note : ""), col);
+    }
+
+    /// <summary>What the armed call finds at this spot, on either map: a team already in place, or what the guns can see to hit.</summary>
+    internal static string ReadAim(float x, float z, out bool blind)
+    {
+        blind = false;
+        OpsAimPreview p = SupportFrontState.ArmedAimPreview;
+        if (!p.Active) return null;
+        if ((WarOpsFamily)p.Family == WarOpsFamily.Sof)
+        {
+            OpsService svc = OpsService.Active;
+            float reach = OpsOrders.TeamReachM(p.MaxRangeM);
+            return svc != null && svc.TryGetOwnBase(out OpsBaseWire own) && own.TeamUntil > WarState.GameTime &&
+                DistSq(own.TeamX, own.TeamZ, x, z) <= reach * reach ? "TEAM IN PLACE · STARTS AT ONCE" : null;
+        }
+        bool guns = (WarOpsActionId)p.ActionId is WarOpsActionId.Barrage or WarOpsActionId.PrecisionStrike;
+        if (!guns || p.AoeRadiusM < OpsOrders.MinRadiusM || !GameAccess.TryGetLocalFaction(out FactionHQ hq)) return null;
+        if (Time.unscaledTime >= eyesReadAt) // reads every unit on the map, so not every frame
+        {
+            eyesReadAt = Time.unscaledTime + 0.25f;
+            OpsService.CountKnown(hq, x, z, p.AoeRadiusM, out eyesFound, out int lost);
+            eyesNote = OpsGunnery.EyesNote(eyesFound, lost).ToUpperInvariant();
+        }
+        blind = eyesFound == 0;
+        return eyesNote;
     }
 
     // ---- shared primitives ----
@@ -618,6 +655,8 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         }
         if (!own) return;
         plot.Home = new WarPoint(home.X, home.Z);
+        plot.GunReach = Reach(home, WarOpsSiteKind.Artillery, home.Doctrine.Fires);
+        if (home.TeamUntil > now) plot.Team = (new WarPoint(home.TeamX, home.TeamZ), home.TeamUntil, TeamReach(home));
         int kind = (int)OpsSitesPanel.ArmedSite;
         if (tab > OpsSitesPanel.TabFob && OpsSitesPanel.ArmedRangeM > 0f && (uint)kind < (uint)home.SiteIds.Length)
         {
@@ -685,7 +724,7 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         float baseRad = b.Heading * Mathf.Deg2Rad;
         byte fort = b.Doctrine.Fortify;
 
-        // When zoomed in closely on the camp, draw the actual dispersed module pads, branch tracks, and work-slot pips.
+        // When zoomed in closely on the camp, draw the actual dispersed module pads, their truck lanes, and work-slot pips.
         float campPx = WorldRadiusPx(68f, factor);
         if (campPx >= 20f * px && b.Modules != null && b.Modules.Length > 0)
         {
@@ -698,11 +737,11 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
                 {
                     OpsPlot plot = m.Plot;
                     OpsBaseLayout.InboundWaypoints(PlotScratch, in plot, WaypointScratch);
-                    if (WaypointScratch.Count >= 4)
+                    if (WaypointScratch.Count >= 3)
                     {
-                        Vector2 wa = BaseToWorld(b, WaypointScratch[1].X, WaypointScratch[1].Z);
-                        Vector2 wb = BaseToWorld(b, WaypointScratch[2].X, WaypointScratch[2].Z);
-                        Vector2 wc = BaseToWorld(b, WaypointScratch[3].X, WaypointScratch[3].Z);
+                        Vector2 wa = BaseToWorld(b, WaypointScratch[0].X, WaypointScratch[0].Z);
+                        Vector2 wb = BaseToWorld(b, WaypointScratch[1].X, WaypointScratch[1].Z);
+                        Vector2 wc = BaseToWorld(b, WaypointScratch[2].X, WaypointScratch[2].Z);
                         Project(factor, wa.x, wa.y, out float ax, out float ay);
                         Project(factor, wb.x, wb.y, out float bx, out float by);
                         Project(factor, wc.x, wc.y, out float mx0, out float my0);
@@ -925,13 +964,16 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
         }
     }
 
-    private static float Reach(WarOpsSiteKind kind)
+    private static float TeamReach(OpsBaseWire own) => OpsOrders.TeamReachM(Reach(own, WarOpsSiteKind.SofCamp, OpsDefinitions.MaxTier));
+
+    /// <summary>How far the missions a site can fly at this level reach with its owner's authorizations.</summary>
+    private static float Reach(OpsBaseWire own, WarOpsSiteKind kind, byte tier)
     {
         if (kind == WarOpsSiteKind.LaunchPad) return 0f;
         float best = 0f;
         IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
-        for (int i = 0; i < all.Count; i++) if (all[i].RequiredSite == kind && all[i].RangeM > best) best = all[i].RangeM;
-        return best;
+        for (int i = 0; i < all.Count; i++) if (all[i].RequiredSite == kind && all[i].MinTier <= tier && all[i].RangeM > best) best = all[i].RangeM;
+        return own == null ? best : best * own.Authority.RangeFactor(OpsDefinitions.FamilyOf(kind));
     }
 
     private static void Ring(AvQuadBuffer buf, float x, float z, float radiusM, float factor, float width, Rgba col, int dashes)

@@ -1,6 +1,9 @@
 using System;
+using BepInEx.Configuration;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Patches;
 using BoscaliSummer.Features.Airframes.Presentation;
+using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -56,6 +59,16 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             AirframePrefabBank.DestroyBank();
         });
 
+        ctx.BindPort(UnitCockpitState.CockpitSlot, new GroundCockpitProvider());
+
+        ConfigEntry<KeyCode> pageKey = ctx.Settings("Displays").Key(
+            "PageKey", KeyCode.Backslash,
+            "Turns the page of the cockpit display you look at, in every aircraft of the mod.",
+            "COCKPIT DISPLAY PAGE",
+            "Look at a display in the cockpit and tap to turn its page. The tabs at its lower edge show what it holds.",
+            onPrompt: false);
+        ctx.BindState(() => CockpitGlass.PageKey = () => pageKey.Value, () => CockpitGlass.PageKey = null);
+
         // SkylarkTemplate, MegaplaneTemplate (Groza) and ContentPack persist by design: Encyclopedia.AfterLoad registers them once.
         ctx.OnTeardown(() =>
         {
@@ -69,12 +82,19 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             SkylarkControl.FansHeld = false;
             Sv78Template.Reset();
             Rh68Template.Reset();
+            Km24Template.Reset();
             Kr37Template.Reset();
             Hx42Template.Reset();
+            Qv7Template.Reset();
             Cb43Template.Reset();
             Vx77Template.Reset();
+            Uc48Template.Reset();
+            Fs9Template.Reset();
+            Tr59Template.Reset();
             Ch56Template.Reset();
+            Uh14Template.Reset();
             Fs76Template.Reset();
+            Jf45Template.Reset();
             AircraftThrustFx.ReleaseCachedAssets();
             CockpitScreenTextures.DisposeAll();
             DroneAirframeTemplate.Reset();

@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+/// <summary>
+/// Loads the weather shaders from their asset bundle (canopy rain, wet ground, snow, clouds, sun, aurora glow, spare ocean)
+/// and warms up the rain and cloud ones; a failed load can be retried.
+/// </summary>
 internal static class CanopyShaderBundle
 {
     private const string ResourceName = "BoscaliSummer.Weather.weatherrain.bundle";
@@ -18,7 +22,7 @@ internal static class CanopyShaderBundle
     private static Shader updateShader;
     private static Shader flightCloudShader;
     private static Shader flightCloudCompositeShader;
-    private static Texture2D cloudPhaseMask;
+    private static Texture2D cloudPhaseMask, cloudCirrus;
     private static Shader sunShaftsShader;
     private static Shader sunDiscShader;
     private static Shader skyGlowShader;
@@ -85,7 +89,7 @@ internal static class CanopyShaderBundle
     private static bool HasLoadedAsset() =>
         shader != null || terrainShader != null || terrainSnowShader != null ||
         updateShader != null || flightCloudShader != null || flightCloudCompositeShader != null ||
-        cloudPhaseMask != null || sunShaftsShader != null || sunDiscShader != null ||
+        cloudPhaseMask != null || cloudCirrus != null || sunShaftsShader != null || sunDiscShader != null ||
         skyGlowShader != null || oceanShader != null;
 
     // Clears stale or partially loaded references so a retry cannot return assets from a released bundle.
@@ -97,7 +101,7 @@ internal static class CanopyShaderBundle
         updateShader = null;
         flightCloudShader = null;
         flightCloudCompositeShader = null;
-        cloudPhaseMask = null;
+        cloudPhaseMask = cloudCirrus = null;
         sunShaftsShader = null;
         sunDiscShader = null;
         skyGlowShader = null;
@@ -142,6 +146,14 @@ internal static class CanopyShaderBundle
         if (cloudPhaseMask == null && bundle != null)
             cloudPhaseMask = bundle.LoadAsset<Texture2D>("assets/weathershader/cloud-phase.png");
         return cloudPhaseMask;
+    }
+
+    internal static Texture2D GetCloudCirrus()
+    {
+        GetShader();
+        if (cloudCirrus == null && bundle != null)
+            cloudCirrus = bundle.LoadAsset<Texture2D>("assets/weathershader/cirrus.png");
+        return cloudCirrus;
     }
 
     internal static Shader GetSunShaftsShader() { GetShader(); return sunShaftsShader; }

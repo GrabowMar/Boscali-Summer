@@ -21,6 +21,10 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
+/// <summary>
+/// Loads and caches the wing's packed icons and makes transparent aircraft silhouettes from the game's map icons for the
+/// supply page and loadout cards.
+/// </summary>
 internal static class IconFactory
 {
     private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
@@ -196,6 +200,10 @@ internal static class WingUi
     }
 }
 
+/// <summary>
+/// The numbered who, order, where menu on the HUD, opened with Enter while the wing key is held; also runs saved profiles
+/// and order letters, and arms the map when an order needs a place.
+/// </summary>
 internal static class WingCallLadder
 {
     private enum WhereKind : byte { Threat, MyTarget, Here, Map }
@@ -479,6 +487,10 @@ internal static class WingCallLadder
     }
 }
 
+/// <summary>
+/// Reads the held wing key (keyboard or joystick) each frame and turns the digits, order letters and Enter pressed with it
+/// into Call Ladder steps, stances or orders.
+/// </summary>
 internal static class WingChordInput
 {
     private static readonly KeyCode[] letterCodes = BuildLetterCodes();
@@ -543,6 +555,10 @@ internal static class WingChordInput
     }
 }
 
+/// <summary>
+/// Polls the single-press wing key bindings and HOTAS joystick buttons every frame and runs the bound command, such as form
+/// up, call wingman, go high or autopilot off; can log button numbers.
+/// </summary>
 internal sealed class WingHotkeys : IWingService
 {
     public string Name => "Hotkeys";
@@ -644,6 +660,10 @@ internal sealed class WingHotkeys : IWingService
     }
 }
 
+/// <summary>
+/// Draws the wing strip in the lower left of the HUD: formation, autopilot status, each wingman's phase, slot error and
+/// bingo time, order acknowledgements, or the Call Ladder while the wing key is held.
+/// </summary>
 internal sealed class WingHudPanel : IWingService
 {
     private const float Width = 250f, MaxWidth = 500f, LineHeight = 17f, Pad = 8f, ChipHeight = 18f;
@@ -937,6 +957,10 @@ internal static class WingHudShow
         hudUp && ((members > 0 && !boardShowsWing) || autopilot || chordHeld);
 }
 
+/// <summary>
+/// Draws helmet display marks in cockpit view: wingman numbers near the line of sight, chevrons on the wing's targets and
+/// SAR diamonds on downed pilots; in practice only the host sees them.
+/// </summary>
 internal sealed class WingHmdMarkers : IWingService
 {
     private const float CosLookCone = 0.81915204f; // 35 deg half-angle look cone
@@ -1221,6 +1245,10 @@ internal static class WingMapTint
     }
 }
 
+/// <summary>
+/// Draws the coloured ring, selection brackets and element badge text around a wing icon on the map, keeping them upright
+/// and the same screen size at any zoom.
+/// </summary>
 internal static class WingMarkerBadge
 {
     private const string LayerObjectName = "WingCommand_BadgeLayer", RingObjectName = "WingCommand_MembershipRing";
@@ -1613,6 +1641,10 @@ internal static class WingMarkerBadge
     }
 }
 
+/// <summary>
+/// The list of map units to mark as wingman, wing target or downed pilot, with each one's colour and badge (element,
+/// number, stance, low fuel, damage, rescue); filled on the host only.
+/// </summary>
 internal static class WingMarkers
 {
     public enum Role { None, Member, Target, Downed }

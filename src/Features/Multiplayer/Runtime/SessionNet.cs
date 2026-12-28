@@ -31,6 +31,10 @@ internal struct HostSettingsMessage
     public string[] Values;
 }
 
+/// <summary>
+/// The handshake when a player joins: warns about another mod version, disconnects clients whose map or asset packs differ,
+/// and lends the host's settings to clients for the session.
+/// </summary>
 internal sealed class SessionNet : MonoBehaviour
 {
     internal const byte ProtocolVersion = 5;

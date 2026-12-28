@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
+/// <summary>
+/// Shows a faint reflection of the pilot on the canopy glass, from a small picture of the pilot body alone taken at most
+/// ten times a second; off by default.
+/// </summary>
 internal sealed class PilotReflection
 {
     private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();

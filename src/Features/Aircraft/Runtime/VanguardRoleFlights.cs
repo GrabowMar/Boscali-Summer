@@ -9,6 +9,10 @@ using Cysharp.Threading.Tasks;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// The part of the Vanguard flight that flies the HGV-20 Hawc hypersonic glider: boost, glide and dive, its plasma glow,
+/// and switching to a newly designated target nearby.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     internal static readonly HashSet<Missile> HawcxGlowing = new HashSet<Missile>();
@@ -84,6 +88,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// The part of the Vanguard flight that lands the CG-9 Hamilcar cargo glider: finds flat ground, glides, flares and slides
+/// to a stop, then unloads a ground robot and clears the wreck.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private const string HamilcarCargo = "UGV1_grenade";
@@ -424,6 +432,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// The part of the Vanguard flight that runs the AGT-80 Orca torpedo: air drop, swimming at ships, searching, and waiting
+/// asleep under water until a hostile ship comes near.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private bool orcaArmed;
@@ -682,6 +694,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// The part of the Vanguard flight that flies the ADM-160X Bait decoy: route and orbit, jammer mode and charge, faked radar
+/// size, and when to drop chaff or parachute decoys.
+/// </summary>
 internal sealed partial class VanguardFlight
 {
     private bool baitAnnounced;
@@ -862,6 +878,10 @@ internal sealed partial class VanguardFlight
     }
 }
 
+/// <summary>
+/// What ADM-160X Bait decoys do to the enemy, run on the host: lure radar missiles off friendly aircraft, blind them with
+/// chaff, and reveal the radars and shooters that react.
+/// </summary>
 internal sealed class MaldxService : MonoBehaviour, ISceneService
 {
     private sealed class Bait
@@ -1318,15 +1338,6 @@ internal sealed class MaldxService : MonoBehaviour, ISceneService
     }
 }
 
-internal sealed partial class VanguardFlight
-{
-    // Legacy VG_MaldJ (VanguardRole.Jammer = 2) is retired in Vanguard 2.0 and replaced in-place by CBU-94 Blackout.
-    private void TickShadow()
-    {
-        if (missile != null && missile.IsServer) RemoveQuietly(missile);
-    }
-}
-
 // Legacy compatibility shell kept compiling until Phase 3 removes MaldjService from AircraftModule/VanguardStores.
 internal sealed class MaldjService : MonoBehaviour, ISceneService
 {
@@ -1350,6 +1361,10 @@ internal sealed class MaldjService : MonoBehaviour, ISceneService
     }
 }
 
+/// <summary>
+/// One burning ALE-X cartridge behind the aircraft: draws heat seekers and blinds radar missiles on the host, and shows its
+/// light and the SCREEN ACTIVE countdown.
+/// </summary>
 internal sealed class AlexScreen : MonoBehaviour
 {
     private const string Channel = "vg.alex";
@@ -1454,6 +1469,10 @@ internal sealed class AlexScreen : MonoBehaviour
     }
 }
 
+/// <summary>
+/// One mounted ALE-X flare and ECM pod as the countermeasure menu sees it: counts its cells, ejects a cartridge from the
+/// rail, opens the pod door and rearms.
+/// </summary>
 internal sealed class AlexCountermeasure : Countermeasure, ICountermeasureCapacity
 {
     private readonly List<MountedMissile> cells = new List<MountedMissile>();
@@ -1568,6 +1587,10 @@ internal sealed class AlexCountermeasure : Countermeasure, ICountermeasureCapaci
     }
 }
 
+/// <summary>
+/// Decides on the host which ALE-X pod of an aircraft ejects the next cartridge, one per key press and never while the last
+/// still burns, and repeats the ejection on clients.
+/// </summary>
 internal static class AlexService
 {
     private sealed class Rack

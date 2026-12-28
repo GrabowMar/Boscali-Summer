@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Theater.Presentation;
 internal sealed class EncyclopediaPreviewPlate : AvPart
 {
     private const float ControlBarH = 26f;
-    private static readonly string[] PresetLabels = { "3-QTR", "PORT", "PLAN", "HEAD-ON" };
+    private static readonly string[] PresetLabels = { "3-qtr", "Port", "Plan", "Head-on" };
 
     private readonly float plateHeight;
     private readonly AvFrame frame;
@@ -48,10 +48,10 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
 
         preview = new AvModelPreview(raw, texW, texH);
 
-        emptyLabel = AvText.Make(Rect, "Empty", AvTextRole.Micro, "NO 3D PLATE AVAILABLE", TextAlignmentOptions.Center);
+        emptyLabel = AvText.Make(Rect, "Empty", AvTextRole.Micro, MfdStrings.Overlays.No3dPlate, TextAlignmentOptions.Center);
         angleLabel = AvText.Make(Rect, "Angle", AvTextRole.Micro, string.Empty, TextAlignmentOptions.TopLeft);
         spanLabel = AvText.Make(Rect, "Span", AvTextRole.Micro, string.Empty, TextAlignmentOptions.TopRight);
-        dragHint = AvText.Make(Rect, "DragHint", AvTextRole.Micro, "DRAG TO ORBIT", TextAlignmentOptions.BottomRight);
+        dragHint = AvText.Make(Rect, "DragHint", AvTextRole.Micro, MfdStrings.Overlays.DragToOrbit, TextAlignmentOptions.BottomRight);
         emptyLabel.raycastTarget = angleLabel.raycastTarget = spanLabel.raycastTarget = dragHint.raycastTarget = false;
 
         for (int i = 0; i < 4; i++)

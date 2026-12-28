@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater.Patches;
 
+/// <summary>
+/// Hides the stock sandbag ring of a gun position in a trench, including its colliders, when the building starts on a
+/// client; its twin does the same on the host.
+/// </summary>
 [HarmonyPatch]
 internal static class TrenchNestClientPatch
 {

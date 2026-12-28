@@ -15,12 +15,8 @@ internal enum Ch56PodKind : byte
 
 internal enum Ch56LiveryKind : byte
 {
-    BdfCoastalGrey = 0,
-    PalaObsidian = 1,
-    PalaSereSplinter = 2,
-    HalyardCharcoalOchre = 3,
-    UnombRelief = 4,
-    DaeronIndustrial = 5,
+    Bdf = 0,
+    Pala = 1,
 }
 
 internal readonly struct Ch56PartSpec
@@ -217,11 +213,12 @@ internal static class Ch56Domain
     public const float WidthTurningM = 17.60f;
     public const float WidthFoldedM = 5.76f;
     public const float WidthStubM = 5.20f;
-    public const float HeightOverallM = 7.75f;
+    public const float HeightOverallM = 8.06f;
     public const float SpawnOffsetY = 3.25f;
+    public const float WheelRadiusM = 0.50f;
     public const float WheelbaseM = 10.80f;
     public const float TrackM = 5.20f;
-    public const float ClearCorridorM = 4.52f;
+    public const float ClearCorridorM = 4.47f;
 
     public const float EmptyMassKg = 11450f;
     public const float OewKg = 11800f;
@@ -268,25 +265,9 @@ internal static class Ch56Domain
     public const float CargoHoldMassLimitKg = 9350f;
     public const int AssaultTroopCount = 24;
 
-    public static readonly string[] LiveryMaterialNames =
-    {
-        "CH56_Skin_BDF",
-        "CH56_Skin_PALA",
-        "CH56_Skin_PALASere",
-        "CH56_Skin_Halyard",
-        "CH56_Skin_UNOMB",
-        "CH56_Skin_Daeron",
-    };
-
-    public static readonly string[] LiveryDisplayNames =
-    {
-        "BDF Coastal Utility Grey",
-        "PALA Matte Obsidian",
-        "PALA Sere Ochre Splinter",
-        "Halyard Charcoal & Ochre",
-        "UNOMB Typhoon Relief",
-        "Daeron Offshore Industrial",
-    };
+    // One skin for each side, in the order of Ch56LiveryKind.
+    public static readonly string[] LiveryMaterialNames = { "CH56_Skin_BDF", "CH56_Skin_PALA" };
+    public static readonly string[] LiveryDisplayNames = { "BDF", "PALA" };
 
     // Exact 23 AeroParts from spec.json summing strictly to 11,450 kg bare empty mass.
     // Toughened selectively via ArmorProperties (pierce/blast/fire tolerances), NEVER via armorTier.
@@ -377,31 +358,12 @@ internal static class Ch56Domain
         return idx >= 0 && idx < Pods.Length ? Pods[idx] : Pods[0];
     }
 
+    /// <summary>The skin the player picked. Without a known name the pilot's side decides, and anything unknown wears the BDF's.</summary>
     public static Ch56LiveryKind ResolveLivery(string factionName, string liveryName)
     {
-        if (!string.IsNullOrEmpty(liveryName))
-        {
-            if (ContainsCI(liveryName, "Sere") || ContainsCI(liveryName, "Ochre") && ContainsCI(liveryName, "PALA"))
-                return Ch56LiveryKind.PalaSereSplinter;
-            if (ContainsCI(liveryName, "Obsidian") || ContainsCI(liveryName, "PALA") || ContainsCI(liveryName, "Primeva"))
-                return Ch56LiveryKind.PalaObsidian;
-            if (ContainsCI(liveryName, "Halyard"))
-                return Ch56LiveryKind.HalyardCharcoalOchre;
-            if (ContainsCI(liveryName, "UNOMB") || ContainsCI(liveryName, "Relief") || ContainsCI(liveryName, "Typhoon"))
-                return Ch56LiveryKind.UnombRelief;
-            if (ContainsCI(liveryName, "Daeron") || ContainsCI(liveryName, "Offshore") || ContainsCI(liveryName, "Industrial"))
-                return Ch56LiveryKind.DaeronIndustrial;
-            if (ContainsCI(liveryName, "BDF") || ContainsCI(liveryName, "Coastal") || ContainsCI(liveryName, "Boscali"))
-                return Ch56LiveryKind.BdfCoastalGrey;
-        }
-        if (!string.IsNullOrEmpty(factionName))
-        {
-            if (ContainsCI(factionName, "PALA") || ContainsCI(factionName, "Primeva"))
-                return Ch56LiveryKind.PalaObsidian;
-            if (ContainsCI(factionName, "Halyard"))
-                return Ch56LiveryKind.HalyardCharcoalOchre;
-        }
-        return Ch56LiveryKind.BdfCoastalGrey;
+        int picked = liveryName == null ? -1 : Array.IndexOf(LiveryDisplayNames, liveryName);
+        if (picked >= 0) return (Ch56LiveryKind)picked;
+        return ContainsCI(factionName, "PALA") || ContainsCI(factionName, "Primeva") ? Ch56LiveryKind.Pala : Ch56LiveryKind.Bdf;
     }
 
     private static bool ContainsCI(string text, string value) =>
@@ -728,11 +690,16 @@ internal static class Ch56GearMath
     public const float KneelDurationSec = 5.0f;
     public const float KneelAutoUnkneelCollective = 0.55f;
 
+    // From the trunnion in the arm down to the axle.
+    public const float FrontLegM = 2.55f;
+    public const float RearLegM = 2.75f;
+
     public const float TuckEngageSpeedMs = 30.867f; // 60.0 kt
     public const float TuckReleaseSpeedMs = 23.150f; // 45.0 kt clean untuck hysteresis
     public const float TuckUpM = 1.45f;
     public const float TuckAftM = 0.62f;
     public const float TuckDurationSec = 8.0f;
+    public const float TuckSwingAftDeg = 52f;
     public const float TuckDragReductionM2 = 0.55f;
 
     public static bool CanKneel(bool weightOnWheels, float groundSpeedMs, float radarAltM, float collective) =>
@@ -749,6 +716,13 @@ internal static class Ch56GearMath
         float collective) =>
         CanKneel(weightOnWheels, groundSpeedMs, radarAltM, collective) &&
         Math.Abs(verticalSpeedMs) <= KneelMaxVerticalSpeedMs;
+
+    /// <summary>How far a leg swings aft, in degrees, so that its wheels stay on the ground while the spine comes down.</summary>
+    public static float KneelSwingDeg(float kneelFraction, float legM)
+    {
+        float drop = Clamp01(kneelFraction) * KneelStrokeM;
+        return legM > drop ? (float)(Math.Acos(1d - drop / legM) * (180d / Math.PI)) : 90f;
+    }
 
     public static bool ShouldCruiseTuck(bool weightOnWheels, float airspeedMs, float kneelFraction, bool currentlyTucked)
     {

@@ -9,6 +9,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Builds a faction the game does not have, with name, logo and headquarters object, and enters it in or removes it from
+/// the game's faction list; used by PMC, Pirates, GHOST and HELL.
+/// </summary>
 internal static class CustomFactionKit
 {
     internal static Faction BuildAsset(
@@ -109,6 +113,10 @@ internal static class CustomFactionKit
     }
 }
 
+/// <summary>
+/// One added faction, PMC or Pirates: its headquarters, its units, and how the host spawns it and a joining player's game
+/// builds a matching copy.
+/// </summary>
 internal sealed class ExtraSide
 {
     internal readonly string Key;
@@ -200,6 +208,10 @@ internal sealed class ExtraSide
     }
 }
 
+/// <summary>
+/// The list of added factions (PMC with name, tag and colour from the settings, and Pirates) and the lookups that tell
+/// whether a headquarters, faction or unit belongs to one.
+/// </summary>
 internal static class ExtraSides
 {
     internal static ExtraSide Pmc, Pirates;

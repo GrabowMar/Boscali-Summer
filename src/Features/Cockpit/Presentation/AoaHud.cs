@@ -425,22 +425,22 @@ internal sealed class AoaHud
             if (bleed >= 0.06f)
             {
                 barFill = bleed;
-                barWord = "BLEED";
+                barWord = MfdStrings.Hud.AoaBleed;
             }
             else if (t.Recovering && rec > 0.02f)
             {
                 barFill = rec;
-                barWord = "RECOV";
+                barWord = MfdStrings.Hud.AoaRecov;
             }
             else if (buffet >= 0.08f)
             {
                 barFill = buffet;
-                barWord = "BUFFET";
+                barWord = MfdStrings.Hud.AoaBuffet;
             }
             else
             {
                 barFill = Mathf.Max(bleed, buffet * 0.5f);
-                barWord = "ENERGY";
+                barWord = MfdStrings.Hud.AoaEnergy;
             }
 
             Rgba barColor = bleed >= 0.35f || t.InPostStall ? alertRgba : warnRgba;
@@ -470,15 +470,15 @@ internal sealed class AoaHud
 
         if (t.OverrideEngaged)
         {
-            text.Draw("AOA OVRD".AsSpan(), BadgeMidX, -BadgeMidY, HudType.Label, ScopeAlign.Center, palette.Alert.WithAlpha(pulse), true);
+            text.Draw(MfdStrings.Hud.AoaOverride.AsSpan(), BadgeMidX, -BadgeMidY, HudType.Label, ScopeAlign.Center, palette.Alert.WithAlpha(pulse), true);
         }
         else if (t.Recovering)
         {
-            text.Draw("RECOV".AsSpan(), BadgeMidX, -BadgeMidY, HudType.Label, ScopeAlign.Center, palette.Warning, true);
+            text.Draw(MfdStrings.Hud.AoaRecov.AsSpan(), BadgeMidX, -BadgeMidY, HudType.Label, ScopeAlign.Center, palette.Warning, true);
         }
         else
         {
-            text.Draw("AOA LIM".AsSpan(), BadgeMidX, -BadgeMidY, HudType.Label, ScopeAlign.Center, toneColor, false);
+            text.Draw(MfdStrings.Hud.AoaLimit.AsSpan(), BadgeMidX, -BadgeMidY, HudType.Label, ScopeAlign.Center, toneColor, false);
         }
 
         if (showBar && barWord != null)

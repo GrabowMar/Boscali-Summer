@@ -9,6 +9,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// Draws the external-view HUD: speed, altitude and heading boxes, fuel and throttle bars, bank arc and slip ball, plus the
+/// target cam and missile cam cards, which the cockpit also shows.
+/// </summary>
 internal sealed class ThirdPersonHudCluster
 {
     internal struct Flight

@@ -26,6 +26,10 @@ internal sealed class SeaStructureSettings
     }
 }
 
+/// <summary>
+/// The Weather section of the config: seed, clearest and stormiest sky, wind and turbulence for the host, local switches
+/// for rain, sky, sea and clouds, and the cloud quality tiers.
+/// </summary>
 internal sealed class WeatherSettings
 {
     private static readonly (float Near, float Far, bool Half, bool Temporal)[] QualityTiers =
@@ -90,38 +94,38 @@ internal sealed class WeatherSettings
         MinConditions = weather.HostNumber(4, "MinConditions", 0.05f, 0.0f, 0.40f, 0.05f,
             "Minimum weather condition index (0.0 = completely clear).",
             MfdStrings.Settings.ClearestSky,
-            "Lowest cloud cover the game's own fog and light may fall to.",
+            MfdStrings.Options.WorldMinConditionsTip,
             v => Mathf.RoundToInt(v * 100f) + "%", HostSettingsPage.Effects);
 
         MaxConditions = weather.HostNumber(5, "MaxConditions", 0.88f, 0.50f, 1.0f, 0.02f,
             "Maximum weather condition index (0.8+ enables rain and heavy overcast).",
             MfdStrings.Settings.StormiestSky,
-            "Highest cloud cover the game's own fog and light may reach. Lower it to keep storms flyable.",
+            MfdStrings.Options.WorldMaxConditionsTip,
             v => Mathf.RoundToInt(v * 100f) + "%", HostSettingsPage.Effects);
 
         WindVariability = weather.HostNumber(6, "WindVariability", 0.5f, 0.0f, 1.0f, 0.1f,
             "Wind heading variation as weather changes (0 = static, 1 = 45 degrees). Mission wind speed is preserved.",
             MfdStrings.Settings.WindVariability,
-            "How strongly each weather state freshens or calms the mission wind.",
+            MfdStrings.Options.WorldWindVariabilityTip,
             v => Mathf.RoundToInt(v * 100f) + "%", HostSettingsPage.Effects);
 
         TurbulenceMultiplier = weather.HostNumber(7, "TurbulenceMultiplier", 1.0f, 0.1f, 3.0f, 0.1f,
             "Multiplier for the mission baseline turbulence; rain presets never amplify it automatically.",
             MfdStrings.Settings.Turbulence,
-            "Multiplier on each weather state's turbulence over the mission's own.",
+            MfdStrings.Options.WorldTurbulenceMultiplierTip,
             v => $"{v:F1}x", HostSettingsPage.Effects);
 
         RainVisualsEnabled = weather.ClientToggle("RainVisualsEnabled", true,
             "Switch for local rain-streak particles, canopy rain and rain haze. " +
             "Terrain wetness has a separate switch. Applies without restarting.",
             MfdStrings.Settings.RainFx,
-            "Falling rain, canopy effects and rain haze. Terrain wetness has its own switch. Applies now.",
+            MfdStrings.Options.WorldRainVisualsEnabledTip,
             out ClientSettingToggle rain, SettingsTab.Visuals, "RAIN");
 
         CanopyRainEnabled = weather.ClientToggle("CanopyRainEnabled", true,
             "Enable rain droplets on the local aircraft's canopy glass (falls back silently when no canopy glass is found).",
             MfdStrings.Settings.CanopyDroplets,
-            "Droplets beading and running on the canopy glass. Applies now.",
+            MfdStrings.Options.WorldCanopyRainEnabledTip,
             SettingsTab.Visuals, "RAIN", ClientPreset.Light, rain);
 
         CanopyShaderEnabled = weather.Entry("CanopyShaderEnabled", true,
@@ -129,31 +133,31 @@ internal sealed class WeatherSettings
             "preserving original glass materials. Requires CanopyRainEnabled. Residual drops dry with airspeed. " +
             "Fallback particles require readable glass geometry; otherwise canopy effects stay off.");
 
-        TerrainRainEnabled = weather.ClientToggle("TerrainRainEnabled", false,
-            "Wet darkening, puddles and sun glints on nearby native terrain, with gradual drying. " +
-            "At most eight visible terrain submeshes receive an extra texture-free pass.",
+        TerrainRainEnabled = weather.ClientToggle("WetGroundEnabled", true,
+            "Rain soaks the ground where it falls: dark soil, puddles that reflect the sky, splashes near the camera, drying in about three minutes. " +
+            "Also gives dry ground a fine relief. One pass over the screen, at the same cost on every map. Client-local; applies now.",
             MfdStrings.Settings.TerrainWetPass,
-            "Wet, darker ground near you in rain, on the game's own maps. Adds draw passes on nearby terrain. Applies now.",
-            SettingsTab.Visuals, "RAIN", ClientPreset.Heavy);
+            "Dark wet ground, puddles and splashes where it rains, and a finer relief on dry ground. Applies now.",
+            SettingsTab.Visuals, "RAIN", ClientPreset.Light);
 
         TerrainSnowEnabled = weather.ClientToggle("TerrainSnowEnabled", true,
             "On the game's own maps, moves their built-in snow with the weather: it builds up in snowfall and melts above freezing. " +
-            "The mod's maps keep their painted ice. Independent of TerrainRainEnabled; adds no draw passes. Client-local; applies now.",
+            "The mod's maps keep their painted ice. Independent of WetGroundEnabled; adds no draw passes. Client-local; applies now.",
             MfdStrings.Settings.TerrainSnow,
-            "On the game's own maps, snow settles on cold ground and melts above freezing. Applies now.",
+            MfdStrings.Options.WorldTerrainSnowEnabledTip,
             SettingsTab.Visuals, "RAIN");
 
         RainDensity = weather.ClientLevel("RainDensity", 1.0f,
             "Density multiplier for falling rain streaks. The 2500-particle budget stays fixed.",
             0.25f, 2.0f, 0.25f,
             MfdStrings.Settings.RainDensity,
-            "How many falling-rain streaks you see. The particle budget stays fixed.",
+            MfdStrings.Options.WorldRainDensityTip,
             SettingsTab.Visuals, "RAIN", requires: rain);
 
         RainAudioEnabled = weather.ClientToggle("RainAudioEnabled", true,
             "Client-local weather and environment ambience: rain rush, canopy patter, storm/ramp wind, ocean surf and distance-staged thunder through the game's effects mixer. Applies now.",
             MfdStrings.Settings.RainSound,
-            "Rain, canopy patter, storm/ramp wind, ocean surf and distance-delayed thunder through the game's effects volume. Applies now.",
+            MfdStrings.Options.WorldRainAudioEnabledTip,
             SettingsTab.Visuals, "RAIN");
 
         RainAtmosphereEnabled = weather.Entry("RainAtmosphereEnabled", true,
@@ -163,16 +167,14 @@ internal sealed class WeatherSettings
         ReducedFlashes = weather.ClientToggle("ReducedFlashes", false,
             "Suppress visible storm bolts and cloud flashes while independently enabled storm audio remains available.",
             MfdStrings.Settings.ReducedFlashes,
-            "Suppress visible lightning and storm flashes; independently enabled storm audio remains available.",
+            MfdStrings.Options.WorldReducedFlashesTip,
             SettingsTab.Visuals, "SKY");
 
         Quality = weather.ClientChoice("Quality", WeatherQuality.Medium,
             "Cloud quality tier. Sets CloudSteps, CloudFarSteps, CloudHalfResolution and CloudTemporalUpdate together. " +
             "Changing any of those by hand shows Custom. Applies now.",
             MfdStrings.Settings.CloudQuality,
-            "LOW: soft clouds, cheapest. MEDIUM: balanced clouds (default). HIGH: sharper clouds. " +
-            "ULTRA: crisper far cloud, about a quarter more GPU cost than HIGH. " +
-            "CUSTOM: your own mix from the cloud rows below.",
+            MfdStrings.Options.WorldQualityTip,
             new[] { MfdStrings.Settings.Low, MfdStrings.Settings.Medium, MfdStrings.Settings.High, MfdStrings.Settings.Ultra, MfdStrings.Settings.Custom },
             SettingsTab.Visuals, "CLOUDS", null,
             new WeatherQuality?[] { WeatherQuality.High, WeatherQuality.Medium, WeatherQuality.Low });
@@ -181,16 +183,14 @@ internal sealed class WeatherSettings
             "March the volumetric clouds at half resolution and upsample them along scene depth " +
             "(about four times cheaper on the GPU). Off draws every pixel at full resolution. Applies now.",
             MfdStrings.Settings.HalfResClouds,
-            "Draw clouds at half resolution and upscale (about 4x cheaper). Off draws every pixel at full resolution, " +
-            "which is sharpest and costs most.",
+            MfdStrings.Options.WorldCloudHalfResolutionTip,
             out ClientSettingToggle halfRes, SettingsTab.Visuals, "CLOUDS");
 
         CloudTemporalUpdate = weather.ClientToggle("CloudTemporalUpdate", true,
             "With half-resolution clouds, blend every frame into the reprojected sky of the frames before it, " +
             "which smooths the march's grain away. Off smooths each frame on its own, which is a little softer. Applies now.",
             MfdStrings.Settings.TemporalClouds,
-            "Blend each frame into the frames before it, which smooths the cloud grain away at full sharpness. " +
-            "Off smooths each frame on its own, which is a little softer.",
+            MfdStrings.Options.WorldCloudTemporalUpdateTip,
             SettingsTab.Visuals, "CLOUDS", null, halfRes);
 
         CloudSteps = weather.ClientLevel("CloudSteps", 72f,
@@ -198,21 +198,21 @@ internal sealed class WeatherSettings
             "through cloud are. More steps sharpen the cloud; fewer soften it and cost less. Applies now.",
             24f, 96f, 8f,
             MfdStrings.Settings.NearDetail,
-            "Ray-march steps through nearby cloud. More steps sharpen the cloud; fewer soften it and cost less. HIGH: 96.",
+            MfdStrings.Options.WorldCloudStepsTip,
             SettingsTab.Visuals, "CLOUDS", v => v.ToString("0"));
 
         CloudFarSteps = weather.ClientLevel("CloudFarSteps", 20f,
             "Ray-march detail, added to CloudSteps. Applies now.",
             8f, 64f, 4f,
             MfdStrings.Settings.FarDetail,
-            "Ray-march steps through distant cloud and the horizon. More steps give crisper far cloud. HIGH: 32.",
+            MfdStrings.Options.WorldCloudFarStepsTip,
             SettingsTab.Visuals, "CLOUDS", v => v.ToString("0"));
 
         SunShaftsEnabled = weather.ClientToggle("SunShaftsEnabled", true,
             "Beams of light around the sun, cut by clouds, terrain and aircraft. " +
             "A quarter-resolution pass, drawn only while the sun is in or near the view; applies now.",
             MfdStrings.Settings.SunShafts,
-            "Beams of light around the sun, cut by clouds, terrain and aircraft. Client-local; applies now.",
+            MfdStrings.Options.WorldSunShaftsEnabledTip,
             SettingsTab.Visuals, "SKY", ClientPreset.Light);
 
         AtmosphericHaze = weather.ClientLevel("AtmosphericHaze", 0.45f,
@@ -220,20 +220,20 @@ internal sealed class WeatherSettings
             "Thins with altitude and boosts dawn/dusk sun shafts. Client-local; applies now.",
             0f, 1f, 0.1f,
             MfdStrings.Settings.AtmosHaze,
-            "Low-altitude aerial mist, depth haze and warm dawn/dusk horizon glow. 0 keeps native haze.",
+            MfdStrings.Options.WorldAtmosphericHazeTip,
             SettingsTab.Visuals, "SKY");
 
         SkyPhenomenaEnabled = weather.ClientToggle("SkyPhenomenaEnabled", true,
             "Aurora curtains on clear nights, and red sprites and blue jets above distant night storms. " +
             "Two small particle systems, built only at night; applies now.",
             MfdStrings.Settings.AuroraSprites,
-            "Aurora on clear nights; red sprites and blue jets above distant night storms. Client-local; applies now.",
+            MfdStrings.Options.WorldSkyPhenomenaEnabledTip,
             SettingsTab.Visuals, "SKY", ClientPreset.Light);
 
         LightningEnabled = weather.ClientToggle("LightningEnabled", true,
             "Spatial storm lightning and delayed thunder. Client-local presentation; no aircraft physics changes.",
             MfdStrings.Settings.Lightning,
-            "Storm lightning bolts, cloud flashes and delayed thunder. Client-local; applies now.",
+            MfdStrings.Options.WorldLightningEnabledTip,
             SettingsTab.Visuals, "SKY", ClientPreset.Light);
 
         DarkNightsEnabled = weather.ClientToggle("DarkNightsEnabled", true,
@@ -241,28 +241,27 @@ internal sealed class WeatherSettings
             "(two fifths under a full one) and turn moonlit blue-grey, so stars and lights stand out. " +
             "Depends on RainAtmosphereEnabled; client-local; applies now.",
             MfdStrings.Settings.DarkNights,
-            "Darker, moonlit blue-grey nights: a new moon is dark, a full moon lights the ground. Client-local; applies now.",
+            MfdStrings.Options.WorldDarkNightsEnabledTip,
             SettingsTab.Visuals, "SKY");
 
         OceanWavesEnabled = weather.ClientToggle("OceanWavesEnabled", true,
             "Waves on the game's sea that follow the wind and build under storms: swell, whitecaps, gale streaks and surf. " +
             "Off restores the game's own water. Client-local; applies now.",
             MfdStrings.Settings.OceanWaves,
-            "Waves that follow the wind and build under storms, with whitecaps, gale streaks and surf. " +
-            "Off restores the game's own water. Client-local; applies now.",
+            MfdStrings.Options.WorldOceanWavesEnabledTip,
             out ClientSettingToggle oceanWaves, SettingsTab.Visuals, "SEA", ClientPreset.Light);
 
         SeaSprayEnabled = weather.ClientToggle("SeaSprayEnabled", true,
             "Spray thrown up behind aircraft flying low and fast over water. Client-local; applies now.",
             MfdStrings.Settings.SeaSpray,
-            "Spray behind aircraft flying low and fast over water. Client-local; applies now.",
+            MfdStrings.Options.WorldSeaSprayEnabledTip,
             SettingsTab.Visuals, "SEA", ClientPreset.Light);
 
         OceanInteractionsEnabled = weather.ClientToggle("OceanInteractionsEnabled", true,
             "Surface wakes behind moving ships and smoother aircraft downwash on the custom ocean. " +
             "Reuses four interaction slots; client-local and cosmetic. Requires OceanWavesEnabled; applies now.",
             MfdStrings.Settings.SurfaceWakes,
-            "Moving ships leave stern wakes; aircraft downwash breaks up the custom ocean surface. Requires OCEAN WAVES.",
+            MfdStrings.Options.WorldOceanInteractionsEnabledTip,
             SettingsTab.Visuals, "SEA", ClientPreset.Light, oceanWaves);
 
         ConsoleKey = weather.Entry("ConsoleKey", KeyCode.O,

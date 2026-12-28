@@ -19,6 +19,10 @@ internal struct JobRow
     public float X, Z;
 }
 
+/// <summary>
+/// Collects the job cards for the map's mission page from registered sources and routes accept and release clicks back; the
+/// Theater war contracts supply them.
+/// </summary>
 internal static class JobBoardState
 {
     internal sealed class Source

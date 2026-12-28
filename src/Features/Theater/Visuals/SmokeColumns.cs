@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Features.Theater.Visuals;
 
+/// <summary>
+/// Keeps a small pool of tall black smoke pillars rising from damaged garrison buildings and hot street battles, so a town
+/// under siege can be seen from far away.
+/// </summary>
 internal sealed class SmokeColumns
 {
     public const int MaxColumns = 8;

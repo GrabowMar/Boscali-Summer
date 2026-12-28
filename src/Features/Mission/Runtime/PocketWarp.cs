@@ -5,8 +5,8 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
-// The warp Hell's Army and the North Pole share: a pocket in the theatre's far corner, the overworld and its clouds
-// hidden while the pilot is inside, and the pilot moved in and out. Only one pocket is open at a time.
+// The warp into Hell's Army's dimension: a pocket in the theatre's far corner, the overworld and its clouds
+// hidden while the pilot is inside, and the pilot moved in and out.
 internal static class PocketWarp
 {
     private static readonly Dictionary<Renderer, bool> concealedClouds = new Dictionary<Renderer, bool>();

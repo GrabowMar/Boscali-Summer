@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Patches;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// Reaches the stock map interface: MFD buttons and screens, a unit's position as far as your side knows it, and hiding the
+/// game's kill feed and top readouts while the big map is open.
+/// </summary>
 internal static class MapUiAccess
 {
     public static List<Button> GetLeftButtons(VirtualMFD mfd) => GameAccess.GetLeftMfdButtons(mfd);
@@ -117,6 +121,10 @@ internal static class MapUiAccess
     }
 }
 
+/// <summary>
+/// Tells whether the mouse is over a panel, menu or button of the big map rather than the map itself, so that a click on
+/// the interface does not also select or order something below.
+/// </summary>
 internal static class MapUiPointer
 {
     public static bool OverControls() => OverControls(Input.mousePosition);
@@ -135,7 +143,7 @@ internal static class MapUiPointer
         if (fixedFrame == Time.frameCount && fixedPoint == screenPoint) return overFixed;
         fixedFrame = Time.frameCount;
         fixedPoint = screenPoint;
-        return overFixed = MfdPanelDock.ContainsScreenPoint(screenPoint) || MapControlRects.Contains(screenPoint) ||
+        return overFixed = MfdPanelDock.ContainsScreenPoint(screenPoint) || MapControlRects.OverRects(screenPoint) ||
                            MapSelectionDeck.Contains(screenPoint) || MfdMapOrbitControls.Contains(screenPoint) ||
                            (MfdRail.TryGetRail(out RectTransform rail) && Contains(rail, screenPoint));
     }

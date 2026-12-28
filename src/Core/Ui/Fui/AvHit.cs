@@ -5,12 +5,26 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Turns mouse events on a drawn surface into hover, press and click callbacks, plays the interface sounds and swallows the
+/// second click when the game sends one twice.
+/// </summary>
 public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
 {
     public Action<PointerEventData> Click;
     public Action<bool> Hover;
     public Action<bool> Press;
+    public Action<bool> FocusChanged;
+    public Action<float> Adjust;
+    public Action Secondary;
+    public bool Focusable = true;
     private bool interactable = true;
+    private bool focused;
+    private static EventSystem cachedClickSystem;
+    private static PointerEventData cachedLeftClick;
+    private static PointerEventData cachedRightClick;
+
+    internal bool Focused => focused;
 
     public bool Interactable
     {
@@ -21,6 +35,53 @@ public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
             interactable = value;
             if (!value) ClearPointer();
         }
+    }
+
+    internal void SetFocused(bool on)
+    {
+        if (focused == on) return;
+        focused = on;
+        FocusChanged?.Invoke(on);
+    }
+
+    internal void InvokeClick()
+    {
+        AvTip.Dismiss();
+        if (!Interactable) { if (Refuses) AvUiSound.Play(AvUiCue.Caution); return; }
+        PointerEventData data = SharedEvent(ref cachedLeftClick, PointerEventData.InputButton.Left);
+        Press?.Invoke(true);
+        Click?.Invoke(data);
+        Press?.Invoke(false);
+        AvUiSound.Play(Cue);
+        AvInput.Deselect(gameObject);
+    }
+
+    internal void InvokeSecondary()
+    {
+        AvTip.Dismiss();
+        if (!Interactable) { if (Refuses) AvUiSound.Play(AvUiCue.Caution); return; }
+        if (Secondary != null)
+        {
+            Secondary();
+            AvUiSound.Play(Cue);
+            return;
+        }
+        PointerEventData data = SharedEvent(ref cachedRightClick, PointerEventData.InputButton.Right);
+        Click?.Invoke(data);
+        AvUiSound.Play(Cue);
+    }
+
+    private static PointerEventData SharedEvent(ref PointerEventData slot, PointerEventData.InputButton button)
+    {
+        EventSystem current = EventSystem.current;
+        if (slot == null || cachedClickSystem != current)
+        {
+            cachedClickSystem = current;
+            slot = new PointerEventData(current);
+        }
+        slot.button = button;
+        slot.eligibleForClick = true;
+        return slot;
     }
 
     public AvUiCue Cue = AvUiCue.Press;
@@ -65,6 +126,7 @@ public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
     {
         if (hovered) { hovered = false; Hover?.Invoke(false); }
         if (pressed) { pressed = false; Press?.Invoke(false); }
+        if (focused) { focused = false; FocusChanged?.Invoke(false); }
     }
 
     public void OnPointerClick(PointerEventData e)

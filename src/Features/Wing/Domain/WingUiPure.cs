@@ -103,6 +103,7 @@ internal static class ChordResolver
 internal enum LadderStep : byte { Who, Do, Where }
 internal enum LadderKind : byte { None, Moved, Close, Send }
 
+/// <summary>Steps through the wing order menu on the HUD with number keys: who, do what, where, with pages, 0 for back and a digit for more.</summary>
 internal sealed class LadderState
 {
     public const int MaxPerPage = 8, SinglePage = 9;
@@ -209,6 +210,10 @@ internal sealed class Stance
     };
 }
 
+/// <summary>
+/// The player's saved wing behaviour presets (stances) next to the built-in ones, and which of them each number-key slot
+/// selects; read from and written to JSON.
+/// </summary>
 internal sealed class StanceBook
 {
     public const int Slots = 6, MaxStances = 24;
@@ -462,6 +467,10 @@ internal static class StationBoard
         : ((int)Math.Round(metres)).ToString(CultureInfo.InvariantCulture) + " m";
 }
 
+/// <summary>
+/// Places the hardpoint boxes on the aircraft outline of the loadout editor: pairs left and right, single stations down the
+/// middle, moved apart when they overlap.
+/// </summary>
 internal static class StationMapMath
 {
     public struct Spot
@@ -635,6 +644,7 @@ internal sealed class WingSortieTally
     }
 }
 
+/// <summary>Removes the solid background from an aircraft's map icon and turns the rest white, so the wing pages can show it as a tinted glyph.</summary>
 internal static class GlyphKnockout
 {
     public const float OpaqueCornerAlpha = 0.12f;
@@ -859,6 +869,10 @@ public static class PilotSelectionPolicy
     }
 }
 
+/// <summary>
+/// Short texts of the wing strip on the HUD: SLOT, JOIN, DEFEND, RTB, the active flight limit such as GCAS, slot distance
+/// and time to bingo fuel.
+/// </summary>
 internal static class WingHudText
 {
     public static float BingoShowSeconds = 600f;

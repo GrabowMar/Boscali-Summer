@@ -712,11 +712,14 @@ internal static class PonytailFrameworkTests
 
         TestRunner.Run("BoscaliSummer.Tests CLI parses --filter/--quiet/--list and selects matching suites deterministically", () =>
         {
-            TestRunner.AssertEqual(90, Program.Suites.Length, "all 90 offline suites registered");
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var suite in Program.AllSuites) TestRunner.Assert(names.Add(suite.Name), $"{suite.Name} runs once");
+            foreach (string file in Directory.GetFiles(TestRepo.Path("tests", "BoscaliSummer.Tests", "Suites"), "*Tests.cs"))
+                TestRunner.Assert(names.Contains(Path.GetFileNameWithoutExtension(file)), $"{Path.GetFileName(file)} holds a suite of its own name with a static Run(), so it runs");
 
             TestRunner.Assert(Program.TryParseArgs(Array.Empty<string>(), out bool listOnly, out bool showHelp, out bool quiet, out List<string> filters, out string err), "empty args valid");
             TestRunner.Assert(!listOnly && !showHelp && !quiet && filters.Count == 0 && err == null, "empty args defaults");
-            TestRunner.AssertEqual(90, Program.SelectSuites(filters).Count, "empty filter selects all 90 suites");
+            TestRunner.AssertEqual(Program.AllSuites.Length, Program.SelectSuites(filters).Count, "empty filter selects every suite");
 
             TestRunner.Assert(Program.TryParseArgs(new[] { "ArchitectureGuard" }, out listOnly, out showHelp, out quiet, out filters, out err), "positional filter valid");
             TestRunner.AssertEqual(1, Program.SelectSuites(filters).Count, "ArchitectureGuard matches 1 suite");

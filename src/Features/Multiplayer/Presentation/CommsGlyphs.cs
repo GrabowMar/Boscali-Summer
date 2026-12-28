@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Multiplayer.Domain;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// The line shapes of the ping symbols (mark, enemy, SAM, attack, defend, rally, help, spike) and the landing zone, as
+/// strokes in a unit square.
+/// </summary>
 internal static class CommsGlyphs
 {
     private static readonly Dictionary<string, float[][]> cache = new Dictionary<string, float[][]>();
@@ -121,6 +125,7 @@ internal static class CommsGlyphs
     }
 }
 
+/// <summary>Turns ping symbols into mesh lines with a dark outline, and gives the colours for comms tones and pen inks on the map and in the cockpit.</summary>
 internal static class CommsMesh
 {
     public static readonly Color32 Under = new Color32(8, 10, 14, 170);

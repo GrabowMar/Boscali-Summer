@@ -7,44 +7,21 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+// Snow on the game's own terrain: finds the terrain's materials and drives them with the weather. The wet ground is RainScreen's.
 internal sealed class TerrainRainDressing : IClientEffect
 {
-    private struct Surface
-    {
-        public MeshRenderer Renderer; public Mesh Mesh; public int Slot; public uint Indices;
-        public float Wet, LastRain, LastTime, NextSample, SnowLine; public bool Initialized;
-    }
+    private struct Surface { public MeshRenderer Renderer; public int Slot; }
 
-    private readonly WeatherField historyField = new WeatherField();
+    private const float SnowLineWidth = 150f;
     private readonly List<Transform> pending = new List<Transform>(1024);
     private readonly List<Surface> surfaces = new List<Surface>(256);
     private readonly List<Material> slots = new List<Material>(16);
-    private readonly int[] nearest = new int[8];
-    private readonly float[] distances = new float[8];
-    private readonly Plane[] planes = new Plane[6];
-    private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
     private readonly TerrainSnow snow = new TerrainSnow();
     private readonly List<Material> terrainMaterials = new List<Material>(4);
     private Transform map;
-    private Material material;
     private int inspected;
-    private float wetness;
     private float snowCover, snowLine = float.MaxValue;
     private int snowMaterialsFrom = -1;
-    private const float SnowLineWidth = 150f;
-    private Vector3 sunDirection = Vector3.up;
-    private Color sunColor = Color.black;
-    private Color skyColor = Color.black;
-    private float fogDensity;
-    private float rippleTime;
-    private float nextSelect;
-    private static readonly int WetnessId = Shader.PropertyToID("_Wetness");
-    private static readonly int RainId = Shader.PropertyToID("_Rain");
-    private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
-    private static readonly int SkyColorId = Shader.PropertyToID("_SkyColor");
-    private static readonly int FogDensityId = Shader.PropertyToID("_FogDensity");
-    private static readonly int RippleTimeId = Shader.PropertyToID("_RippleTime");
-    private static readonly int WetFadeId = Shader.PropertyToID("_WetFade");
 
     internal int SurfaceCount => surfaces.Count;
 
@@ -53,25 +30,14 @@ internal sealed class TerrainRainDressing : IClientEffect
     public void DescribeFx(IDictionary<string, object> state)
     {
         state["fx.terrain-rain.surfaces"] = surfaces.Count;
-        state["fx.terrain-rain.wetness"] = wetness;
         state["fx.terrain-rain.snow"] = snowCover;
     }
 
-    internal float Wetness => wetness;
     internal float SnowCover => snowCover;
 
-    internal void SetLighting(Vector3 sunDirWorld, Color sun, Color sky, float fog, float time)
-    {
-        sunDirection = sunDirWorld.sqrMagnitude > 0.0001f ? sunDirWorld.normalized : Vector3.up;
-        sunColor = sun;
-        skyColor = sky;
-        fogDensity = Mathf.Max(0f, fog);
-        rippleTime = time;
-    }
-
-    internal void Update(Transform mapRoot, Camera camera, float rain, float deltaTime,
-        WeatherField field = null, float missionTime = 0f, float? forcedRain = null,
-        float? seaLevelC = null, bool snowEnabled = false, bool wetEnabled = true)
+    /// <param name="rain">Rain or snowfall at the camera, 0..1.</param>
+    /// <param name="groundHeight">Of the ground below the camera, metres above the sea.</param>
+    internal void Update(Transform mapRoot, float rain, float seaLevelC, float groundHeight, float deltaTime)
     {
         if (Application.isBatchMode && !Application.isEditor) { Reset(); return; }
         if (map != mapRoot)
@@ -80,118 +46,17 @@ internal sealed class TerrainRainDressing : IClientEffect
             map = mapRoot;
             if (map != null) pending.Add(map);
         }
-        if (map == null || camera == null) return;
-
-        wetness = Mathf.MoveTowards(wetness, Mathf.Clamp01(rain),
-            Mathf.Max(0f, deltaTime) * (rain > wetness ? 1f / 35f : 1f / 180f));
+        if (map == null) return;
         Discover();
         if (surfaces.Count == 0) return;
-        if (wetEnabled && material == null)
-        {
-            Shader shader = CanopyShaderBundle.GetTerrainShader();
-            if (shader != null) material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-        }
-        // Snow samples the same nearest surfaces as the wet pass, so it runs on its own when the wet pass is off.
-        bool wet = wetEnabled && material != null;
-        if (!wet && !snowEnabled) return;
-        float drawRange = AtmosphericSurfaceMath.GroundDrawRange(camera.transform.position.y - Datum.LocalSeaY);
-
-        bool select = Time.unscaledTime >= nextSelect;
-        if (select)
-        {
-            nextSelect = Time.unscaledTime + 1f / 30f;
-            GeometryUtility.CalculateFrustumPlanes(camera, planes);
-            for (int i = 0; i < 8; i++) { nearest[i] = -1; distances[i] = float.MaxValue; }
-        }
-        for (int i = 0; select && i < surfaces.Count; i++)
-        {
-            var s = surfaces[i];
-            if (s.Renderer == null || s.Mesh == null || !s.Renderer.enabled || s.Renderer.forceRenderingOff ||
-                !s.Renderer.gameObject.activeInHierarchy || !s.Renderer.isVisible ||
-                (camera.cullingMask & (1 << s.Renderer.gameObject.layer)) == 0) continue;
-            Bounds bounds = s.Renderer.bounds;
-            float distance = bounds.SqrDistance(camera.transform.position);
-            if (distance >= drawRange * drawRange || !GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
-            for (int j = 0; j < 8; j++)
-            {
-                if (distance >= distances[j]) continue;
-                for (int k = 7; k > j; k--) { distances[k] = distances[k - 1]; nearest[k] = nearest[k - 1]; }
-                distances[j] = distance; nearest[j] = i; break;
-            }
-        }
-        if (nearest[0] < 0) return;
-        properties.SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
-        properties.SetColor(ShaderIds.SunColor, sunColor);
-        properties.SetColor(SkyColorId, skyColor);
-        properties.SetFloat(FogDensityId, fogDensity);
-        properties.SetFloat(RippleTimeId, rippleTime);
-        properties.SetVector(WetFadeId, new Vector4(drawRange * 0.65f, drawRange, 0f, 0f));
-        uint indexBudget = 300000;
-        int sampleBudget = 2;
-        if (field != null) wetness = 0f;
-        for (int i = 0; i < 8 && nearest[i] >= 0; i++)
-        {
-            var s = surfaces[nearest[i]];
-            if (s.Renderer == null || s.Mesh == null || distances[i] >= drawRange * drawRange) continue;
-            if (field != null && field.IsBuilt)
-            {
-                if ((!s.Initialized || missionTime >= s.NextSample || missionTime < s.LastTime) && sampleBudget-- > 0)
-                {
-                    GlobalPosition origin = s.Renderer.transform.GlobalPosition();
-                    Vector3 offset = s.Renderer.bounds.center - s.Renderer.transform.position;
-                    float gx = origin.x + offset.x, gz = origin.z + offset.z;
-                    WeatherPoint point = field.Sample(gx, gz);
-                    if (!s.Initialized || missionTime < s.LastTime)
-                    {
-                        float start = Mathf.Max(field.Key.Epoch, missionTime - 180f);
-                        float oldRain = 0f;
-                        if (wet && start < missionTime)
-                        {
-                            historyField.Build(field.Key, start, field.HalfX, field.HalfZ, field.HourOfDay, moving: field.Key.Dynamic);
-                            oldRain = forcedRain ?? Mathf.Clamp01(historyField.Sample(gx, gz).RainRate / 20f);
-                        }
-                        s.Wet = AtmosphericSurfaceMath.AdvanceWetness(0f, oldRain, missionTime - start);
-                        s.Initialized = true;
-                    }
-                    else
-                    {
-                        float elapsed = Mathf.Max(0f, missionTime - s.LastTime);
-                        s.Wet = AtmosphericSurfaceMath.AdvanceWetness(s.Wet, s.LastRain, elapsed);
-                    }
-                    s.LastRain = forcedRain ?? Mathf.Clamp01(point.RainRate / 20f);
-                    s.SnowLine = AtmosphericSurfaceMath.SnowLine(point.Temperature);
-                    s.LastTime = missionTime;
-                    s.NextSample = missionTime + 1f + (nearest[i] % 4) * 0.25f;
-                    surfaces[nearest[i]] = s;
-                }
-                wetness = Mathf.Max(wetness, s.Wet);
-                if (i == 0 && s.Initialized && snowEnabled)
-                {
-                    snowLine = s.SnowLine;
-                    float groundC = 0.5f + 0.0065f * (s.SnowLine - s.Renderer.bounds.center.GlobalY());
-                    snowCover = AtmosphericSurfaceMath.AdvanceSnow(snowCover, s.LastRain * WeatherClimate.Snow(groundC), groundC, deltaTime);
-                }
-            }
-
-            if (!wet) continue;
-            float liquid = seaLevelC.HasValue
-                ? 1f - WeatherClimate.Snow(seaLevelC.Value - 0.0065f * Mathf.Max(0f, s.Renderer.bounds.center.GlobalY())) : 1f;
-            float surfaceWet = (field != null ? s.Wet : wetness) * liquid;
-            if (surfaceWet <= 0.001f) continue;
-            if (s.Indices > indexBudget) continue;
-            indexBudget -= s.Indices;
-            properties.SetFloat(WetnessId, surfaceWet);
-            properties.SetFloat(RainId, (field != null ? s.LastRain : Mathf.Clamp01(rain)) * liquid);
-            Graphics.DrawMesh(s.Mesh, s.Renderer.localToWorldMatrix, material,
-                s.Renderer.gameObject.layer, camera, s.Slot, properties,
-                ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
-        }
-        TickSnow(snowEnabled && field != null);
+        snowLine = AtmosphericSurfaceMath.SnowLine(seaLevelC);
+        float groundC = seaLevelC - 0.0065f * Mathf.Max(0f, groundHeight);
+        snowCover = AtmosphericSurfaceMath.AdvanceSnow(snowCover, Mathf.Clamp01(rain) * WeatherClimate.Snow(groundC), groundC, deltaTime);
+        TickSnow();
     }
 
-    private void TickSnow(bool enabled)
+    private void TickSnow()
     {
-        if (!enabled || snowLine == float.MaxValue) { snow.Release(); return; }
         if (snowMaterialsFrom != surfaces.Count)
         {
             snowMaterialsFrom = surfaces.Count;
@@ -233,7 +98,7 @@ internal sealed class TerrainRainDressing : IClientEffect
                 Material source = slots[i];
                 // Game 0.35 maps use TerrainShader2; the mod's own map bundles keep TerrainShader.
                 if (source == null || source.shader == null || !source.shader.name.StartsWith("Shader Graphs/TerrainShader", System.StringComparison.Ordinal)) continue;
-                surfaces.Add(new Surface { Renderer = renderer, Mesh = filter.sharedMesh, Slot = i, Indices = filter.sharedMesh.GetIndexCount(i) });
+                surfaces.Add(new Surface { Renderer = renderer, Slot = i });
                 if (surfaces.Count == 256) { pending.Clear(); return; }
             }
             slots.Clear();
@@ -243,12 +108,10 @@ internal sealed class TerrainRainDressing : IClientEffect
 
     internal void Reset()
     {
-        if (material != null) Object.Destroy(material);
         snow.Release();
         terrainMaterials.Clear(); snowMaterialsFrom = -1;
-        material = null; map = null; wetness = 0f; snowCover = 0f; snowLine = float.MaxValue; inspected = 0;
+        map = null; snowCover = 0f; snowLine = float.MaxValue; inspected = 0;
         pending.Clear(); surfaces.Clear(); slots.Clear();
-        nextSelect = 0f;
     }
 }
 

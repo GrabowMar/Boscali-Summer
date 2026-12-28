@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// Switches on the improved big map on a client: 3D relief, sector control, threat, road, logistics and order layers, Quick
+/// Map key and terrain ghost, with the map patches.
+/// </summary>
 internal sealed class TacticalMapUnit : ExtensionUnit
 {
     private static readonly IMapProjectionPort MapProjectionPort = new MapProjectionPortAdapter();
@@ -51,6 +55,7 @@ internal sealed class TacticalMapUnit : ExtensionUnit
         LogisticsMapOverlay logistics = ctx.AddSceneService<LogisticsMapOverlay>(55);
         logistics.Configure(settings);
         ctx.AddSceneService<OrderMapOverlay>(55).Configure(settings);
+        ctx.AddSceneService<SamCoverOverlay>(55).Configure(settings);
 
         ctx.AddSceneService<MapUiManager>(57);
         ctx.AddSceneService<TerrainGhostOverlay>(61).Configure(settings);

@@ -10,6 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
+/// <summary>
+/// Puts the giant fly and its rider in place of the donor aircraft's skin when the Gigafly is built, seats the camera at
+/// the rider's eye and swaps the engine sound for a buzz.
+/// </summary>
 internal static class GigaflyVisuals
 {
     private const string Resource = "BoscaliSummer.Gigafly.gigafly.bundle";
@@ -239,8 +243,6 @@ internal sealed class GigaflyWings : MonoBehaviour
     private MaterialPropertyBlock opacity;
     private float stroke, phase, lastMix = -1f;
     private bool hadThrustShutdown;
-
-    internal float CurrentStroke => stroke;
 
     internal static void Install(Transform root, Dictionary<string, Transform> nodes)
     {

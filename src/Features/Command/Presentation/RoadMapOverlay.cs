@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>Draws the game's road network as pale amber lines on the 3D relief map when its Roads layer is on; the flat map shows none.</summary>
 internal sealed class RoadMapOverlay : ISceneService
 {
     internal static RoadMapOverlay Active { get; private set; }

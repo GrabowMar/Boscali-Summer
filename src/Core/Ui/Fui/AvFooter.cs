@@ -19,6 +19,10 @@ public static class AvAmbient
     }
 }
 
+/// <summary>
+/// Draws the message strip at the bottom of a panel or window, with an info, caution or danger icon and an optional clock
+/// and status line below the message.
+/// </summary>
 public sealed class AvFooter : AvPart
 {
     private const float Pad = 12f, IconSize = 14f, StatusHeight = 17f;

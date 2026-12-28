@@ -7,6 +7,10 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects;
 
+/// <summary>
+/// Runs the local player's cockpit effects each frame: head motion, shake, sun glare, visor, breathing, voice warnings,
+/// cabin light; also offers the kneeboard and lighting ports.
+/// </summary>
 internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, ISceneService, IClientEffect, IDisposable
 {
     public static CockpitImmersionService Live { get; private set; }

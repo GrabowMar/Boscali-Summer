@@ -2,6 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Creates a full-size nested canvas on the map, with an optional buffer for vector lines, for one overlay to draw on, and
+/// shows, hides, reorders or destroys it.
+/// </summary>
 public sealed class MapOverlayHost
 {
     public RectTransform Root { get; }

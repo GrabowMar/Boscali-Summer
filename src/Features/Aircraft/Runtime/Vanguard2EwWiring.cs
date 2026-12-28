@@ -60,6 +60,14 @@ internal static class Vanguard2EwWiring
         else if (key == VanguardKeys.Remora) TrySwapStoreArt(missile.transform, StoreArt.Remora);
     }
 
+    // Until then their prefabs keep the content pack's older art, so a picture of the prefab would show the wrong drone.
+    internal static GameObject FlownArt(UnitDefinition definition)
+    {
+        if (definition == null) return null;
+        if (definition.jsonKey == VanguardKeys.Kestrel) return StoreArt.Prefab(StoreArt.Saker);
+        return definition.jsonKey == VanguardKeys.Remora ? StoreArt.Prefab(StoreArt.Remora) : null;
+    }
+
     internal static void AttachMissile(Missile missile)
     {
         if (missile == null || missile.definition == null) return;

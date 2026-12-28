@@ -10,6 +10,23 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Patches;
 
+// Moonlight comes from where the mod's sky shows the moon.
+[HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.SetMoonPhase))]
+internal static class MoonPlacePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(LevelInfo __instance)
+    {
+        if (!AtmosphereSky.Shown) return;
+        try
+        {
+            Transform axis = __instance.moonAxis.transform;
+            axis.rotation = Quaternion.FromToRotation(-__instance.moon.transform.forward, AtmosphereSky.Places(__instance).Vela) * axis.rotation;
+        }
+        catch (Exception e) { PatchGuard.Report("Sky.MoonPlace", e); }
+    }
+}
+
 [HarmonyPatch(typeof(Encyclopedia), "AfterLoad", new Type[] { })]
 internal static class SeaEncyclopediaPatch
 {

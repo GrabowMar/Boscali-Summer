@@ -6,6 +6,10 @@ using BoscaliSummer.Features.Wing.Visuals;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Wires up AI wingmen: registers the wing's mission services, the WMC and SQD pages, tail paint and takeover patches, and
+/// opens or closes the ports as mission modules change.
+/// </summary>
 internal sealed class WingCommandUnit : ExtensionUnit
 {
     private static readonly Type[] Patches =

@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Net;
 
+/// <summary>
+/// Registers and sends all mod network messages, tells features when a player joins, finishes loading or leaves, and
+/// repeats join snapshots for late joiners.
+/// </summary>
 internal sealed class NetHub : MonoBehaviour, ISceneService
 {
     private abstract class Binding

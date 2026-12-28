@@ -4,6 +4,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Puts a strip of sub-tabs inside a page and shows one card of widgets at a time, as on the client settings page; the tabs
+/// under a panel header are AvTabBar.
+/// </summary>
 public sealed class AvTabs
 {
     private readonly Action<int> onChanged;

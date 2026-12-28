@@ -60,6 +60,10 @@ public struct AvStyle
     }
 }
 
+/// <summary>
+/// Reads the CSS-like .avss theme text and answers which background, text, border and edge colour a widget class has in a
+/// state such as hover; faults are listed, not thrown.
+/// </summary>
 public sealed class AvStyleSheet
 {
     private sealed class Rule

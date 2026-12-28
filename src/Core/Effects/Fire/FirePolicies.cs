@@ -2,6 +2,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
+/// <summary>
+/// Pure seeded rules for ammunition cook-off of a destroyed ground vehicle: how many delayed follow-ups come and how many
+/// seconds apart, each able to set a nearby building or forest on fire.
+/// </summary>
 internal static class CookoffPolicy
 {
     public const int MaxScheduled = 8;

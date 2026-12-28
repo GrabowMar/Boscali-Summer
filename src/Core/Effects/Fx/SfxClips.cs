@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Loads and caches the mod's sound clips by id from the sound bundle or embedded wav files, with limits on length and
+/// memory; an unknown or broken id gives null.
+/// </summary>
 internal static class SfxClips
 {
     private const int SampleRate = 22050;
@@ -173,15 +177,6 @@ internal static class SfxClips
         state["audioDecodes"] = decodes;
         state["audioFailed"] = failed;
         state["audioRejected"] = rejected;
-    }
-
-    // Drops one decoded cue (its next Get decodes it again): for cues a feature uses only while it runs.
-    internal static void Forget(string name)
-    {
-        if (name == null || !clips.TryGetValue(name, out Cached cached)) return;
-        if (!cached.FromBundle && cached.Resource != null) AssetStore.ReleaseWav(cached.Resource);
-        decodedBytes -= cached.Bytes;
-        clips.Remove(name);
     }
 
     internal static void Clear()

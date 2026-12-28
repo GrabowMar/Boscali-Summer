@@ -22,23 +22,66 @@ internal sealed class HangarSetupsPage : HangarPage
     private Row asking;
     private bool askingDelete;
 
+    private sealed class SaveRow : AvPart
+    {
+        private readonly AvField field;
+        private readonly AvControl button;
+
+        public SaveRow(RectTransform parent, AvField field, AvControl button)
+        {
+            Rect = AvLay.Child(parent, "SaveRow");
+            this.field = field;
+            this.button = button;
+            field.Rect.SetParent(Rect, false);
+            button.Rect.SetParent(Rect, false);
+        }
+
+        public override float Measure(float width) => 34f;
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            const float gap = 8f;
+            float buttonW = Mathf.Clamp(button.PreferredWidth + 24f, 112f, Mathf.Max(112f, slot.W * 0.34f));
+            float fieldW = Mathf.Max(80f, slot.W - buttonW - gap);
+            field.Place(new AvSlot(0f, 0f, fieldW, slot.H));
+            AvLay.Place(button.Rect, fieldW + gap, 0f, buttonW, slot.H);
+        }
+
+        public override void Restyle()
+        {
+            field.Restyle();
+            button.Restyle();
+        }
+    }
+
     private sealed class Row : HangarCard
     {
-        private readonly TMP_Text title, detail;
+        private readonly TMP_Text title, detail, activeText;
+        private readonly AvFrame activeBadge;
         public readonly AvControl Replace, Delete;
-        private bool problem;
+        private bool problem, isCurrent;
 
         public Row(RectTransform parent, System.Action replace, System.Action delete) : base(parent, "Setup")
         {
             title = AvText.Make(Rect, "Name", AvTextRole.Head);
             title.richText = false;
             AvText.Fit(title, false);
+            title.overflowMode = TextOverflowModes.Ellipsis;
             detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall);
             AvText.Fit(detail, false);
+            detail.overflowMode = TextOverflowModes.Ellipsis;
+            activeBadge = AvFrame.Add(Rect, "ActiveBadge", default);
+            activeBadge.Radius = 2f;
+            activeBadge.Stroke = 1f;
+            activeBadge.Bracket = 0f;
+            activeText = AvText.Make(activeBadge.rectTransform, "Label", AvTextRole.Micro, MfdStrings.Hangar.SetupCurrentBadge, TextAlignmentOptions.Center);
+            AvText.Fit(activeText, false);
+            AvLay.Fill(activeText.rectTransform);
             if (replace != null)
             {
-                Replace = AvControl.Make(Rect, new AvControl.Spec("", replace, AvButtonStyle.Quiet, AvIcon.DeviceFloppy));
-                Delete = AvControl.Make(Rect, new AvControl.Spec("", delete, AvButtonStyle.Quiet, AvIcon.Trash));
+                Replace = AvControl.Make(Rect, new AvControl.Spec("", replace, AvButtonStyle.Default, AvIcon.DeviceFloppy));
+                Delete = AvControl.Make(Rect, new AvControl.Spec("", delete, AvButtonStyle.Default, AvIcon.Trash));
             }
             Restyle();
         }
@@ -46,8 +89,10 @@ internal sealed class HangarSetupsPage : HangarPage
         public void Bind(string name, string text, string reason, bool current)
         {
             problem = reason != null;
+            isCurrent = current;
             AvText.Set(title, name);
             AvText.Set(detail, reason ?? text);
+            AvLay.Show(activeBadge.rectTransform, current);
             Available = !problem;
             Selected = current;
             Restyle();
@@ -58,16 +103,23 @@ internal sealed class HangarSetupsPage : HangarPage
             if (Replace == null) return;
             Replace.Armed = replacing;
             Delete.Armed = deleting;
-            AvTip.Set(Replace.Rect, replacing ? "Click again to replace it" : "Replace it with the current setup");
-            AvTip.Set(Delete.Rect, deleting ? "Click again to delete it" : "Delete it");
+            Delete.SetStyle(deleting ? AvButtonStyle.Danger : AvButtonStyle.Default);
+            AvTip.Set(Replace.Rect, replacing ? MfdStrings.Hangar.ConfirmReplaceTip : MfdStrings.Hangar.ReplaceSetupTip);
+            AvTip.Set(Delete.Rect, deleting ? MfdStrings.Hangar.ConfirmDeleteTip : MfdStrings.Hangar.DeleteSetupTip);
+            if (replacing) AvText.Set(detail, MfdStrings.Hangar.ConfirmReplaceDetail);
+            else if (deleting) AvText.Set(detail, MfdStrings.Hangar.ConfirmDeleteDetail);
         }
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float buttons = Replace != null ? 80f : 0f;
-            AvLay.Place(title, 14f, 5f, slot.W - 24f - buttons, 22f);
+            float buttons = Replace != null ? 82f : 0f;
+            float badgeW = isCurrent ? Mathf.Clamp(AvText.Width(activeText) + 12f, 52f, 72f) : 0f;
+            float badgeRight = Replace != null ? slot.W - buttons - 8f : slot.W - 12f;
+            float titleW = Mathf.Max(40f, slot.W - 24f - buttons - (isCurrent ? badgeW + 10f : 0f));
+            AvLay.Place(title, 14f, 5f, titleW, 22f);
             AvLay.Place(detail, 14f, 27f, slot.W - 24f - buttons, 18f);
+            if (isCurrent) AvLay.Place(activeBadge.rectTransform, badgeRight - badgeW, 7f, badgeW, 18f);
             if (Replace == null) return;
             AvLay.Place(Replace.Rect, slot.W - 80f, 9f, 36f, 32f);
             AvLay.Place(Delete.Rect, slot.W - 42f, 9f, 36f, 32f);
@@ -77,6 +129,8 @@ internal sealed class HangarSetupsPage : HangarPage
         {
             title.color = ink;
             detail.color = problem ? AvInk.State(AvState.Caution) : dim;
+            activeBadge.Paint(AvInk.Select.WithAlpha(.16f), AvInk.Select.WithAlpha(.72f));
+            activeText.color = AvInk.Select;
             if (Replace == null) return;
             Replace.Restyle();
             Delete.Restyle();
@@ -85,16 +139,17 @@ internal sealed class HangarSetupsPage : HangarPage
 
     protected override void Create()
     {
-        Flow.Section(AvIcon.Plus, "Keep the current setup");
+        Flow.Section(AvIcon.Plus, MfdStrings.Hangar.KeepCurrentSetup);
         name = new AvField(Flow.Content, "", HangarPresets.NameLimit, _ => SaveNew());
         HangarAircraftPage.SetupTextField(name);
-        save = new AvButtons(Flow.Content, new[] { new AvControl.Spec("Save", SaveNew, AvButtonStyle.Default, AvIcon.DeviceFloppy) });
-        Flow.Row(name, save);
-        savedTitle = Flow.Section(AvIcon.Bookmark, "Saved for this aircraft");
+        save = new AvButtons(Flow.Content, new[] { new AvControl.Spec(MfdStrings.Hangar.Save, SaveNew, AvButtonStyle.Default, AvIcon.DeviceFloppy) });
+        Flow.Add(new SaveRow(Flow.Content, name, save.Controls[0]));
+        AvLay.Show(save.Rect, false);
+        savedTitle = Flow.Section(AvIcon.Bookmark, MfdStrings.Hangar.SavedForAircraft);
         empty = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
-        empty.Set("Nothing saved yet. A setup holds the stores, the fuel, the livery and the tuning.");
+        empty.Set(MfdStrings.Hangar.SetupsEmpty);
         savedGrid = Flow.Add(new HangarCards(Flow.Content, 1, 50f));
-        readyTitle = Flow.Section(AvIcon.Clipboard, "Ready-made", "keeps your livery and tuning");
+        readyTitle = Flow.Section(AvIcon.Clipboard, MfdStrings.Hangar.ReadyMade, MfdStrings.Hangar.ReadyMadeCaption);
         readyGrid = Flow.Add(new HangarCards(Flow.Content, 1, 50f));
     }
 
@@ -111,7 +166,7 @@ internal sealed class HangarSetupsPage : HangarPage
             savedShown.Add(row);
         }
         savedGrid.Set(savedShown);
-        savedTitle.SetCaption(savedShown.Count + " of " + HangarPresets.Slots);
+        savedTitle.SetCaption(MfdStrings.Hangar.SlotCountOf(savedShown.Count, HangarPresets.Slots));
         empty.SetShown(savedShown.Count == 0);
 
         readyShown.Clear();
@@ -120,7 +175,7 @@ internal sealed class HangarSetupsPage : HangarPage
             if (i == ready.Count) ready.Add(MakeReady(i));
             if (i >= Model.ReadyMadeCount) { ready[i].SetShown(false); continue; }
             HangarPreset setup = Model.ReadyMade(i);
-            ready[i].Bind(setup.Name, Model.StoresOf(setup).Text + ", " + HangarConsole.Percent(setup.Fuel) + " fuel", Model.Problem(setup), Model.IsCurrent(setup));
+            ready[i].Bind(setup.Name, MfdStrings.Hangar.SetupSummary(Model.FormatStores(setup), HangarConsole.Percent(setup.Fuel), 0), Model.Problem(setup), Model.IsCurrent(setup));
             readyShown.Add(ready[i]);
         }
         readyGrid.Set(readyShown);
@@ -128,11 +183,19 @@ internal sealed class HangarSetupsPage : HangarPage
 
         bool room = Model.FreeSlot() >= 0;
         save.Controls[0].Interactable = room;
-        AvTip.Set(save.Controls[0].Rect, room ? "" : "All places are taken. Replace or delete one below.");
+        AvTip.Set(save.Controls[0].Rect, room ? "" : MfdStrings.Hangar.AllSlotsTaken);
         name.Rect.GetComponent<TMP_InputField>().placeholder.GetComponent<TMP_Text>().text = Model.FreeName();
     }
 
     public override void Close() => asking = null;
+
+    public override bool HandleEscape()
+    {
+        if (asking == null) return false;
+        asking = null;
+        Refresh();
+        return true;
+    }
 
     private Row Make(int slot)
     {

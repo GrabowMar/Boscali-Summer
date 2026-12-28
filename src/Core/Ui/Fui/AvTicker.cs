@@ -7,6 +7,10 @@ namespace BoscaliSummer.Core.Ui;
 
 public enum AvTickRate { Fast, Slow }
 
+/// <summary>
+/// Runs the refresh callbacks of a visible panel ten times or twice a second, skipping those of tabs that are not open, and
+/// recolours all its widgets when the theme changes.
+/// </summary>
 public sealed class AvTicker : MonoBehaviour
 {
     public const int MaxEntries = 512;
@@ -20,6 +24,8 @@ public sealed class AvTicker : MonoBehaviour
     private readonly List<AvPart> parts = new List<AvPart>(64);
     private float nextFast, nextSlow;
     private int generation = -1;
+    private int liveRevision = -1;
+    private int lookRevision = -1;
     private long nextLayoutPass;
     private Canvas ownCanvas;
     private bool canvasChecked, wasInvisible;
@@ -67,6 +73,8 @@ public sealed class AvTicker : MonoBehaviour
         using (RestyleMarker.Auto())
             for (int i = 0; i < parts.Count; i++) parts[i].Restyle();
         generation = AvStyleHost.FuiGeneration;
+        liveRevision = AvTheme.LiveRevision;
+        lookRevision = AvConsoleLook.Revision;
     }
 
     private bool IsCanvasVisible()
@@ -95,7 +103,11 @@ public sealed class AvTicker : MonoBehaviour
             nextFast = nextSlow = float.NegativeInfinity;
         }
         Frame?.Invoke();
-        if (generation != AvStyleHost.FuiGeneration) RestyleAll();
+        if (generation != AvStyleHost.FuiGeneration ||
+            liveRevision != AvTheme.LiveRevision ||
+            lookRevision != AvConsoleLook.Revision)
+            RestyleAll();
+        if (entries.Count == 0) return;
         float now = Time.unscaledTime;
         bool fast = now >= nextFast, slow = now >= nextSlow;
         if (!fast && !slow) return;

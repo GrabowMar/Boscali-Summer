@@ -74,11 +74,15 @@ internal struct BoardGeometry
     }
 }
 
+/// <summary>
+/// Dimensions and placement of the Tac Board: weapon, countermeasure, systems and info blocks, the scope page column below,
+/// gauges, and the Wide and Stack layouts.
+/// </summary>
 internal static class ScopeLayout
 {
     public const float Margin = HudZones.Margin, MinScale = 0.85f;
 
-    public const float CloudAlpha = 0.60f, CloudFeather = 200f, CloudFall = 0.35f, CloudFallY = 380f, CloudWobble = 0.12f, CloudMottle = 0.12f, CloudWarp = 18f, CloudCell = 4f;
+    public const float CloudAlpha = 0.60f, CloudFeather = 200f, CloudWobble = 0.12f, CloudWarp = 18f, CloudCell = 4f;
     public const float BandAlpha = 0.55f, BandHeight = 130f, BandRamp = 280f, BandFadeTop = 60f;
 
     public const float BarH = 96f, ShelfY = 9f, RuleY = 19f, R1 = 35f, R2 = 59f, R3 = 82f;
@@ -284,6 +288,10 @@ internal readonly struct ScopePalette
     }
 }
 
+/// <summary>
+/// Builds scope page text without allocating: cached numbers and percentages, name plus distance, elapsed time and speed
+/// units, in one shared buffer the next call overwrites.
+/// </summary>
 internal static class ScopeStr
 {
     public const int IntCache = 10000;
@@ -534,6 +542,10 @@ internal static class PageInk
     }
 }
 
+/// <summary>
+/// Packs the small gauges under the Tac Board (G-load, autopilot mode, radio) into at most two lines and merges in gauges
+/// that other extensions registered.
+/// </summary>
 internal static class GaugeRow
 {
     public const int Slots = 4;

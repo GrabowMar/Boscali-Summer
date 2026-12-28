@@ -69,6 +69,7 @@ internal sealed class MenuPalette
     private static Color Scale(Color c, float k) => new Color(Mathf.Min(1f, c.r * k), Mathf.Min(1f, c.g * k), Mathf.Min(1f, c.b * k), 1f);
 }
 
+/// <summary>Reuses Unity images for sprite pictures in the interaction menu, so a repaint each frame creates no objects and moves only what changed.</summary>
 internal sealed class MenuSpritePool
 {
     private sealed class Slot
@@ -135,6 +136,10 @@ internal sealed class MenuSpritePool
     }
 }
 
+/// <summary>
+/// Reuses text labels for the interaction menu and measures word widths and line spacing in the menu fonts, which the menu
+/// layout needs to size its plates.
+/// </summary>
 internal sealed class MenuTextPool : IMenuMetrics
 {
     public enum Align : byte { Left, Center, Right }

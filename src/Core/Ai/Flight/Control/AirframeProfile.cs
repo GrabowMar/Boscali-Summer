@@ -20,6 +20,10 @@ internal struct ProfileInputs
     public float LiftStallSpeed;
 }
 
+/// <summary>
+/// Flight limits and tuning of one aircraft type (stall, corner and cruise speed, G limit, roll rate, steering, size),
+/// derived from the game's numbers and overridable from JSON.
+/// </summary>
 internal sealed class AirframeProfile
 {
     public string Id = "generic";

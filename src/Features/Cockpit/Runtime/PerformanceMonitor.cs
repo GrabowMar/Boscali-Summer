@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
+/// <summary>
+/// Watches frame times in flight and turns the mod's own visual effects down to low after sustained low FPS, then back up
+/// once frames recover.
+/// </summary>
 internal sealed class PerformanceMonitor : ITickRunner, ISceneService
 {
     private readonly FrameBudgetPolicy policy = new FrameBudgetPolicy();

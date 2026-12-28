@@ -69,6 +69,10 @@ internal sealed class TacBoardProfile
     public Action OnResetToDefaults;
 }
 
+/// <summary>
+/// Lets the settings page read and change the mod HUD's look, layout, scale, shade, gauges, lamps, scopes and visor effects
+/// on the local player's machine.
+/// </summary>
 internal static class TacBoardState
 {
     private static TacBoardProfile bound;

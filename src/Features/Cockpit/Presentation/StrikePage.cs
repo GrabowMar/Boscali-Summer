@@ -5,6 +5,10 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the STRIKE page that follows support strikes, satellite passes and cyber attacks: countdown headline, DANGER
+/// CLOSE notice, the DNGR lamp and the special forces gauge.
+/// </summary>
 internal sealed partial class StrikePage : ScopePageBase
 {
     private const int Remembered = 8;

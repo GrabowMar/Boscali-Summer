@@ -25,7 +25,7 @@ internal sealed class HangarLiveryPage : HangarPage
     private static readonly int LiveryId = ShaderIds.Livery;
     private static readonly int GlossId = ShaderIds.Glossiness;
     private static readonly int ColorId = ShaderIds.Color;
-    private static readonly string[] ViewNames = { "3/4 view", "Side", "Top", "Front" };
+    private static readonly string[] ViewNames = MfdStrings.Hangar.LiveryViewLabels;
     private static AvModelPreview.PresetView view;
 
     private readonly List<Card> cards = new();
@@ -33,6 +33,7 @@ internal sealed class HangarLiveryPage : HangarPage
     private readonly List<Renderer> painted = new(), tinted = new();
     private HangarCards grid;
     private AvSection title;
+    private AvNote empty;
     private RenderTexture atlas;
     private AvModelPreview studio;
     private LiveryBehaviour loader;
@@ -44,21 +45,39 @@ internal sealed class HangarLiveryPage : HangarPage
     private sealed class Card : HangarCard
     {
         public readonly RawImage Picture;
-        private readonly Image plate;
-        private readonly TMP_Text name, note, tick;
+        private readonly AvFrame plate, footerBar, activeBadge;
+        private readonly TMP_Text name, note, activeText;
 
         public Card(RectTransform parent) : base(parent, "Livery")
         {
-            plate = AvLay.Solid(Rect, "Plate", Color.clear);
+            plate = AvFrame.Add(Rect, "Plate", default);
+            plate.Radius = 0f;
+            plate.Stroke = 1f;
+            plate.Shade = 0.04f;
+            plate.raycastTarget = false;
             var picture = new GameObject("Picture", typeof(RectTransform), typeof(CanvasRenderer));
             picture.transform.SetParent(Rect, false);
             Picture = picture.AddComponent<RawImage>();
             Picture.raycastTarget = false;
+            footerBar = AvFrame.Add(Rect, "FooterBar", default);
+            footerBar.Radius = 0f;
+            footerBar.Stroke = 0f;
+            footerBar.Bracket = 0f;
+            footerBar.raycastTarget = false;
             note = AvText.Make(Rect, "Note", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center);
+            note.raycastTarget = false;
             name = AvText.Make(Rect, "Name", AvTextRole.Label);
+            name.raycastTarget = false;
             name.richText = false;
             AvText.Fit(name, false);
-            tick = AvIcons.Make(Rect, AvIcon.Check, 16f, Color.white);
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            activeBadge = AvFrame.Add(Rect, "ActiveBadge", default);
+            activeBadge.Radius = 2f;
+            activeBadge.Stroke = 1f;
+            activeBadge.Bracket = 0f;
+            activeText = AvText.Make(activeBadge.rectTransform, "Label", AvTextRole.Micro, MfdStrings.Hangar.LiveryActiveBadge, TextAlignmentOptions.Center);
+            AvText.Fit(activeText, false);
+            AvLay.Fill(activeText.rectTransform);
             Restyle();
         }
 
@@ -66,8 +85,9 @@ internal sealed class HangarLiveryPage : HangarPage
         {
             AvText.Set(name, livery);
             AvText.Set(note, text ?? "");
+            AvTip.Set(Rect, livery);
             AvLay.Show(Picture, text == null);
-            AvLay.Show(tick, worn);
+            AvLay.Show(activeBadge.rectTransform, worn);
             Selected = worn;
             Available = usable;
         }
@@ -75,20 +95,25 @@ internal sealed class HangarLiveryPage : HangarPage
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float height = slot.H - Caption - 4f, width = Mathf.Min(slot.W - 8f, height * PictureWidth / PictureHeight);
+            float height = slot.H - Caption - 6f, width = Mathf.Min(slot.W - 8f, height * PictureWidth / PictureHeight);
             AvLay.Place(plate.rectTransform, 4f, 4f, slot.W - 8f, height);
+            AvLay.Place(footerBar.rectTransform, 4f, slot.H - Caption - 2f, slot.W - 8f, Caption - 2f);
             AvLay.Place(Picture.rectTransform, (slot.W - width) * .5f, 4f, width, height);
             AvLay.Place(note, 4f, 4f, slot.W - 8f, height);
-            AvLay.Place(name, 12f, slot.H - Caption, slot.W - 40f, Caption);
-            AvLay.Place(tick, slot.W - 26f, slot.H - Caption, 18f, Caption);
+            float badgeW = Mathf.Clamp(AvText.Width(activeText) + 12f, 52f, 76f);
+            AvLay.Place(name, 12f, slot.H - Caption - 1f, Mathf.Max(40f, slot.W - 28f - badgeW), Caption);
+            AvLay.Place(activeBadge.rectTransform, slot.W - 12f - badgeW, slot.H - Caption + 4f, badgeW, 18f);
         }
 
         protected override void Ink(Color ink, Color dim)
         {
-            plate.color = AvInk.Inert;
+            plate.Paint(AvInk.Inert, Selected ? AvInk.Select.WithAlpha(.45f) : AvInk.Hairline.WithAlpha(.55f));
+            plate.SetBracket(8f, Selected ? AvInk.Select.WithAlpha(.75f) : AvInk.Frame.WithAlpha(.45f));
+            footerBar.Paint(Selected ? AvInk.Raised.WithAlpha(.82f) : AvInk.Ground.WithAlpha(.55f), Color.clear);
             name.color = ink;
             note.color = AvInk.Muted;
-            tick.color = AvInk.Select;
+            activeBadge.Paint(AvInk.Select.WithAlpha(.16f), AvInk.Select.WithAlpha(.72f));
+            activeText.color = AvInk.Select;
         }
     }
 
@@ -101,7 +126,9 @@ internal sealed class HangarLiveryPage : HangarPage
             pictured = null;
             Refresh();
         }));
-        title = Flow.Section(AvIcon.Sticker, "Liveries");
+        title = Flow.Section(AvIcon.Livery, MfdStrings.Hangar.Liveries);
+        empty = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
+        empty.Set(MfdStrings.Hangar.LiveryEmpty);
         grid = Flow.Add(new HangarCards(Flow.Content, 2, CardHeight));
     }
 
@@ -115,17 +142,19 @@ internal sealed class HangarLiveryPage : HangarPage
         {
             if (i >= count) { cards[i].SetShown(false); continue; }
             string name = Model.PaintName(i);
-            if (name.EndsWith(" (workshop)", StringComparison.Ordinal) || name.EndsWith(" (app data)", StringComparison.Ordinal))
-                name = name.Substring(0, name.Length - 11);
+            if (name.EndsWith(MfdStrings.Hangar.LiverySuffixWorkshop, StringComparison.Ordinal) ||
+                name.EndsWith(MfdStrings.Hangar.LiverySuffixAppData, StringComparison.Ordinal))
+                name = name.Substring(0, name.Length - MfdStrings.Hangar.LiverySuffixWorkshop.Length);
             bool taken = i < pictures && (ready >> i & 1) != 0;
             if (taken) Hang(cards[i].Picture, i);
-            cards[i].Bind(name, taken ? null : i >= pictures || (failed >> i & 1) != 0 ? "No picture" : "Painting...",
+            cards[i].Bind(name, taken ? null : i >= pictures || (failed >> i & 1) != 0 ? MfdStrings.Hangar.LiveryNoPicture : MfdStrings.Hangar.LiveryPainting,
                 i == worn, Model.Selector.liveryDropdown.interactable);
             shown.Add(cards[i]);
         }
         grid.Shape(count > Few ? 2 : 1, count > Few ? CardHeight : LargeHeight);
         grid.Set(shown);
         title.SetCaption(count.ToString());
+        empty.SetShown(count == 0);
     }
 
     public override void Close()

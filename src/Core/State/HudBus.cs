@@ -40,6 +40,7 @@ internal sealed class HudLineHandle
     }
 }
 
+/// <summary>Where any feature posts a HUD notice or reserves a HUD line; notices sent before the HUD board exists are queued and shown once it binds.</summary>
 internal static class HudBus
 {
     public delegate bool ScreenBoxReader(out float left, out float top, out float right, out float bottom);

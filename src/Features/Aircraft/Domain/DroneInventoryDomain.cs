@@ -13,6 +13,10 @@ internal static partial class RemoraArcher
     public static int Left(int firedMask) => DroneRounds.Left(firedMask, Rounds);
 }
 
+/// <summary>
+/// Counts a drone's missiles from the bit mask of fired rounds: rounds left, next round, empty rail, and the conversion
+/// when the player flies the drone as a real aircraft.
+/// </summary>
 internal static class DroneRounds
 {
     public static int Left(int firedMask, int rounds) => rounds - BitCount(firedMask & ((1 << rounds) - 1));

@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
+/// <summary>
+/// Carries out one wing order from the player or a running plan (attack, form up, RTB, escort, doctrine) on the host and
+/// answers with an acknowledgement or a refusal reason.
+/// </summary>
 internal static class OrderExecutor
 {
     private static readonly List<Unit> units = new List<Unit>();

@@ -7,17 +7,22 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// A floating window with title bar, close button, scrolling body and footer that the player can drag; it shrinks to fit
+/// the screen, as for the weather console or encyclopedia.
+/// </summary>
 public sealed class AvWindow
 {
     private const float TitleH = 30f;
 
     private readonly AvFrame frame;
-    private readonly Image titleBack;
+    private readonly Image titleBack, titleAccent, titleRule, titleRuleAccent;
     private readonly TMP_Text titleText;
     private readonly GameObject host;
     private readonly Canvas canvas;
     private Color? surfaceFill, surfaceBorder;
     private readonly AvScrollView scrollView;
+    private readonly AvFocusScope focusScope;
     private bool visible, opaque;
     private Vector2 fittedCanvas;
 
@@ -60,17 +65,34 @@ public sealed class AvWindow
         Ticker = go.AddComponent<AvTicker>();
 
         frame = AvFrame.Add(Root, "Frame", AvChamfer.Diagonal(6f)); AvLay.Fill(frame.rectTransform);
-        frame.Bracket = 6f; frame.raycastTarget = true;
+        frame.Stroke = 1f; frame.Shade = 0.045f; frame.Bracket = 8f; frame.raycastTarget = true;
         titleBack = AvLay.Solid(Root, "TitleBar", Color.clear);
         AvSurfaceGradient.ApplyHeader(titleBack);
         AvLay.Place(titleBack.rectTransform, 0f, 0f, w, TitleH);
+        titleAccent = AvLay.Solid(Root, "TitleAccent", Color.clear);
+        titleAccent.raycastTarget = false;
+        AvLay.Place(titleAccent.rectTransform, 10f, 7f, 3f, TitleH - 14f);
+        titleRule = AvLay.Solid(Root, "TitleRule", Color.clear);
+        titleRule.raycastTarget = false;
+        AvLay.Place(titleRule.rectTransform, 0f, TitleH - 1f, w, 1f);
+        titleRuleAccent = AvLay.Solid(Root, "TitleRuleAccent", Color.clear);
+        titleRuleAccent.raycastTarget = false;
+        AvLay.Place(titleRuleAccent.rectTransform, 0f, TitleH - 1.5f, Mathf.Min(w * 0.25f, 56f), 2f);
         titleText = AvText.Make(Root, "Title", AvTextRole.Head, title);
+        titleText.raycastTarget = false;
         AvText.Fit(titleText, false);
-        AvLay.Place(titleText.rectTransform, AvGridTokens.Pad, 0f, w - 2f * AvGridTokens.Pad - 36f, TitleH);
+        AvLay.Place(titleText.rectTransform, AvGridTokens.Pad + 8f, 0f, w - 2f * AvGridTokens.Pad - 44f, TitleH);
         AvControl close = AvControl.Make(Root, new AvControl.Spec("", Hide, AvButtonStyle.Quiet, AvIcon.X));
         CloseControl = close;
         AvLay.Place(close.Rect, w - 34f, 3f, 30f, 24f);
         var drag = titleBack.gameObject.AddComponent<DragHandle>(); drag.Target = Root; titleBack.raycastTarget = true;
+
+        focusScope = new AvFocusScope
+        {
+            Root = Root,
+            Context = "window",
+            OnCancel = Hide,
+        };
 
         RectTransform body = AvLay.Child(Root, "Body");
         AvLay.Nest(body, true);
@@ -100,12 +122,14 @@ public sealed class AvWindow
         Root.gameObject.SetActive(true);
         FitIntoCanvas(true);
         Body.Relayout();
+        AvFocusNav.PushScope(focusScope);
     }
 
     public void Hide()
     {
         if (!visible) return;
         visible = false;
+        AvFocusNav.PopScope(focusScope);
         AvInput.ReleaseKeyboardGuard();
         Root.gameObject.SetActive(false);
         Closed?.Invoke();
@@ -122,7 +146,18 @@ public sealed class AvWindow
         Restyle();
     }
 
-    private void Refresh() => FitIntoCanvas();
+    public void TickFocus()
+    {
+        if (visible) AvFocusNav.Tick(focusScope);
+    }
+
+    public AvFocusScope FocusScope => focusScope;
+
+    private void Refresh()
+    {
+        FitIntoCanvas();
+        if (visible) AvFocusNav.Tick(focusScope);
+    }
 
     private void FitIntoCanvas(bool force = false)
     {
@@ -147,9 +182,14 @@ public sealed class AvWindow
 
         Color fill = surfaceFill ?? AvStyleHost.Resolve(w.Background, AvTheme.Ground);
         float alpha = opaque ? 1f : surfaceFill.HasValue ? Mathf.Max(fill.a, .96f) : .96f;
+        Color select = AvInk.Select;
+        frame.SetBracket(8f, select.WithAlpha(0.55f));
+        frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
         frame.Paint(fill.WithAlpha(alpha), surfaceBorder ?? AvStyleHost.Resolve(w.Border, AvTheme.Frame));
         scrollView?.Restyle();
-        frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+        titleAccent.color = select.WithAlpha(0.90f);
+        titleRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        titleRuleAccent.color = select.WithAlpha(0.85f);
         AvStyle t = AvStyleHost.FuiStyle("window-title");
         titleBack.color = surfaceFill.HasValue ? fill.WithAlpha(Mathf.Max(.85f, fill.a)) : AvStyleHost.Resolve(t.Background, AvTheme.SurfaceRaised).WithAlpha(1f);
         titleText.color = AvStyleHost.Resolve(t.Color, AvTheme.TextPrimary);

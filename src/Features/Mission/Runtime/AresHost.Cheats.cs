@@ -34,6 +34,10 @@ internal static class AresCheats
     }
 }
 
+/// <summary>
+/// The part of ARES that switches cheats and applies the running ones: god mode, infinite ammo, engine boost, low gravity,
+/// bullet time, time stop, reveal all, teleport me, credit.
+/// </summary>
 internal sealed partial class AresHost
 {
     private const float LowGravityScale = 0.3f, BulletTimeScale = 0.35f;

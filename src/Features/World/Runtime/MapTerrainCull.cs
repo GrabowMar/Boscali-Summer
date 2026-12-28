@@ -6,6 +6,10 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Picks on the GPU which ground patches one camera draws and how finely, stitches their seams, and coarsens rugged terrain
+/// to keep the patch count near budget.
+/// </summary>
 internal sealed class MapTerrainCull : IDisposable
 {
     internal const int VisibleCap = 16384, WorkCap = 65536, Budget = 3000;   // with what only throws a shadow into the picture: up to 80 % more than one sees

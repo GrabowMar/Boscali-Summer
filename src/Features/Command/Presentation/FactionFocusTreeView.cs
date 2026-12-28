@@ -25,7 +25,7 @@ internal static class FactionPoliticsUi
     };
 
     // In the war spine's lane order: industry, air, ground.
-    private static readonly string[] LaneNames = { "Industry", "Air", "Ground" };
+    private static readonly string[] LaneNames = { MfdStrings.CommandOverlay.LaneIndustry, MfdStrings.CommandOverlay.LaneAir, MfdStrings.CommandOverlay.LaneGround };
     private static readonly AvIcon[] LaneIcons = { AvIcon.BuildingFactory, AvIcon.Plane, AvIcon.Tank };
     private const int LaneCount = 3, MaxTiers = 8;
 
@@ -62,7 +62,7 @@ internal static class FactionPoliticsUi
             seal.preserveAspect = true;
             seal.enabled = false;
 
-            moraleLabel = AvText.Make(Rect, "MoraleLabel", AvTextRole.Micro, "Morale");
+            moraleLabel = AvText.Make(Rect, "MoraleLabel", AvTextRole.Micro, MfdStrings.CommandOverlay.Morale);
             moraleBand = AvText.Make(Rect, "MoraleBand", AvTextRole.Label);
             moraleVal = AvText.Make(Rect, "MoraleVal", AvTextRole.DataSmall, "—", TextAlignmentOptions.MidlineRight);
             AvText.Fit(moraleBand, false);
@@ -88,7 +88,7 @@ internal static class FactionPoliticsUi
             AvText.Set(moraleBand, band);
             AvText.Set(moraleVal, moraleKnown ? AvNum.Fixed(morale, 1) + " / 100" : "—");
             moraleBar.Value = moraleKnown ? Mathf.Clamp01(morale / 100f) : 0f;
-            string tip = moraleKnown ? "Morale scales readiness and contract pay." : "Morale telemetry unavailable.";
+            string tip = moraleKnown ? MfdStrings.CommandOverlay.MoraleTip : MfdStrings.CommandOverlay.MoraleUnavailableTip;
             AvTip.Set(moraleLabel.rectTransform, tip);
             AvTip.Set(moraleBar.rectTransform, tip);
             Restyle();
@@ -154,8 +154,8 @@ internal static class FactionPoliticsUi
         {
             Rect = AvLay.Child(parent, "NationBoard");
             frame = Panel(Rect, "Frame");
-            head = AvText.Make(Rect, "Head", AvTextRole.Micro, "In force");
-            AvTip.Set(head.rectTransform, "Every modifier on this side, by source: faction trait, national focus, doctrine, commanders, theater events and morale.");
+            head = AvText.Make(Rect, "Head", AvTextRole.Micro, MfdStrings.CommandOverlay.InForce);
+            AvTip.Set(head.rectTransform, MfdStrings.CommandOverlay.InForceTip);
             for (int i = 0; i < MaxRows; i++)
             {
                 var r = new Row { Rect = AvLay.Child(Rect, "Row" + i) };
@@ -318,7 +318,7 @@ internal static class FactionPoliticsUi
             for (int i = 0; i < ticks.Length; i++)
                 ticks[i] = AvLay.Solid(Rect, "Tick " + i, Color.clear);
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set("Focus tree offline");
+            emptyNote.Set(MfdStrings.CommandOverlay.FocusTreeOffline);
             emptyNote.SetShown(false);
             Restyle();
         }
@@ -609,13 +609,13 @@ internal static class FactionPoliticsUi
             AvLay.Show(action, canTake || canStart);
             if (canTake || canStart)
             {
-                action.Label = canTake ? MfdStrings.Theater.TakeSeat : "START";
+                action.Label = canTake ? MfdStrings.Theater.TakeSeat : MfdStrings.CommandOverlay.FocusStart;
                 action.SetStyle(canTake ? AvButtonStyle.Default : AvButtonStyle.Primary);
-                AvTip.Set(action.Rect, canTake ? "The AI General picks focuses until you take command." : null);
+                AvTip.Set(action.Rect, canTake ? MfdStrings.CommandOverlay.FocusTakeSeatTip : null);
             }
             AvText.Set(decider, seated || canTake || canStart ? ""
-                : seat.HasPlayerSeat ? (string.IsNullOrEmpty(seat.HolderName) ? "Commander" : seat.HolderName) + " decides"
-                : "AI general decides");
+                : seat.HasPlayerSeat ? MfdStrings.CommandOverlay.DecidesLabel(string.IsNullOrEmpty(seat.HolderName) ? MfdStrings.CommandOverlay.Commander : seat.HolderName)
+                : MfdStrings.CommandOverlay.AiGeneralDecides);
             Restyle();
         }
 
@@ -626,27 +626,27 @@ internal static class FactionPoliticsUi
             {
                 case WarFocusStatus.Completed:
                     tone = AvState.Ready;
-                    return "Completed.";
+                    return MfdStrings.CommandOverlay.FocusCompleted;
                 case WarFocusStatus.Active:
                     tone = AvState.Info;
-                    return "In progress.";
+                    return MfdStrings.CommandOverlay.FocusInProgress;
                 case WarFocusStatus.MutuallyExcluded:
                     tone = AvState.Inert;
-                    return Titles(nodes, in node, node.Tier, true, " and ") + " was chosen.";
+                    return MfdStrings.CommandOverlay.FocusWasChosen(Titles(nodes, in node, node.Tier, true, MfdStrings.CommandOverlay.JoinAnd));
                 case WarFocusStatus.Locked:
                     tone = AvState.Inert;
-                    return "Opens after " + Titles(nodes, in node, node.Tier - 1, false, " or ") + ".";
+                    return MfdStrings.CommandOverlay.FocusOpensAfter(Titles(nodes, in node, node.Tier - 1, false, MfdStrings.CommandOverlay.JoinOr));
             }
             if (tree.ActiveFocusId > 0)
             {
                 tone = AvState.Inert;
                 for (int i = 0; i < nodes.Length; i++)
-                    if (nodes[i].Id == tree.ActiveFocusId) return nodes[i].Title + " must finish first.";
-                return "Another focus must finish first.";
+                    if (nodes[i].Id == tree.ActiveFocusId) return MfdStrings.CommandOverlay.FocusMustFinishFirst(nodes[i].Title);
+                return MfdStrings.CommandOverlay.AnotherFocusFirst;
             }
-            string rivals = Titles(nodes, in node, node.Tier, false, " and ");
+            string rivals = Titles(nodes, in node, node.Tier, false, MfdStrings.CommandOverlay.JoinAnd);
             tone = rivals.Length > 0 ? AvState.Caution : AvState.Inert;
-            return rivals.Length > 0 ? "Closes " + rivals + "." : "";
+            return rivals.Length > 0 ? MfdStrings.CommandOverlay.FocusCloses(rivals) : "";
         }
 
         // Titles in the node's lane at the given tier: the picked ones, or the ones still open.

@@ -30,6 +30,7 @@ internal sealed class HangarAirfieldPage : HangarPage
     private readonly List<HangarCard> usable = new();
     private HangarCards grid;
     private AvSection title;
+    private AvNote empty;
     private Theatre theatre;
     private Airbase pointed;
     private float next;
@@ -41,6 +42,7 @@ internal sealed class HangarAirfieldPage : HangarPage
         private const float MapHeight = 340f, Hit = AirfieldLook.Reach * 2f;
         private readonly HangarAirfieldPage page;
         private readonly RectTransform frame;
+        private readonly AvFrame bezel;
         private readonly RawImage picture;
         private readonly AvVector ink;
         private readonly AirfieldMarks marks;
@@ -57,6 +59,12 @@ internal sealed class HangarAirfieldPage : HangarPage
             picture = MapPicture(frame, true);
             ink = AvVector.Create(frame, "Airfields", AirfieldMarks.Room);
             marks = new AirfieldMarks(ink.rectTransform);
+            bezel = AvFrame.Add(frame, "Bezel", default);
+            bezel.Fill = false;
+            bezel.Radius = 0f;
+            bezel.Stroke = 1f;
+            bezel.raycastTarget = false;
+            AvLay.Fill(bezel.rectTransform);
             name = AvText.Make(Rect, "Name", AvTextRole.Title);
             AvText.Fit(name, false);
             facts = AvText.Make(Rect, "Facts", AvTextRole.Prose);
@@ -132,7 +140,7 @@ internal sealed class HangarAirfieldPage : HangarPage
                 marks.Add(OnFrame(field.At), field.Name, field.Use, Side(field), pointed, field.Here, field.Own);
                 if (pointed || page.pointed == null && field.Here) named = i;
             }
-            marks.Layout(new Rect(0f, 0f, width, MapHeight), 1f);
+            marks.Layout(new Rect(8f, 8f, width - 16f, MapHeight - 16f), 1f);
             for (int i = 0; i < marks.Count && i < areas.Count; i++) PlaceArea(areas[i].rectTransform, marks.At(i), marks.NameBox(i));
             ink.Buffer.Clear();
             marks.Paint(ink.Buffer);
@@ -157,6 +165,8 @@ internal sealed class HangarAirfieldPage : HangarPage
 
         public override void Restyle()
         {
+            bezel.Paint(Color.clear, AvInk.Hairline.WithAlpha(.75f));
+            bezel.SetBracket(10f, AvInk.Select.WithAlpha(.70f));
             if (page.airfields.Count > 0) Lay();
         }
     }
@@ -168,8 +178,9 @@ internal sealed class HangarAirfieldPage : HangarPage
         private const float Frame = 68f;
         private readonly RawImage picture;
         private readonly AvVector ink;
-        private readonly TMP_Text name, status, facts;
-        private bool has;
+        private readonly AvFrame hereBadge;
+        private readonly TMP_Text name, status, facts, hereText;
+        private bool has, here;
         public Airfield Field;
 
         public Row(RectTransform parent) : base(parent, "Airfield")
@@ -182,7 +193,18 @@ internal sealed class HangarAirfieldPage : HangarPage
             name = AvText.Make(Rect, "Name", AvTextRole.Head);
             status = AvText.Make(Rect, "Status", AvTextRole.ProseSmall);
             facts = AvText.Make(Rect, "Facts", AvTextRole.ProseSmall);
-            foreach (TMP_Text text in new[] { name, status, facts }) AvText.Fit(text, false);
+            foreach (TMP_Text text in new[] { name, status, facts })
+            {
+                AvText.Fit(text, false);
+                text.overflowMode = TextOverflowModes.Ellipsis;
+            }
+            hereBadge = AvFrame.Add(Rect, "HereBadge", default);
+            hereBadge.Radius = 2f;
+            hereBadge.Stroke = 1f;
+            hereBadge.Bracket = 0f;
+            hereText = AvText.Make(hereBadge.rectTransform, "Label", AvTextRole.Micro, MfdStrings.Hangar.AirfieldHereBadge, TextAlignmentOptions.Center);
+            AvText.Fit(hereText, false);
+            AvLay.Fill(hereText.rectTransform);
             Restyle();
         }
 
@@ -190,12 +212,17 @@ internal sealed class HangarAirfieldPage : HangarPage
         {
             Field = field;
             has = field.Has;
+            here = field.Here;
+            bool canUse = AirfieldLook.Usable(field.Use);
+            string statusText = !canUse ? MfdStrings.Hangar.AirfieldWhyUnavailable((int)field.Use, AirfieldLook.Why(field.Use))
+                : field.Has ? MfdStrings.Hangar.AirfieldAvailable(type.code) : MfdStrings.Hangar.AirfieldMissingType(type.code);
             AvText.Set(name, field.Name);
-            AvText.Set(status, !AirfieldLook.Usable(field.Use) ? Sentence(AirfieldLook.Why(field.Use))
-                : field.Has ? type.code + " available" : "No " + type.code + " here");
+            AvText.Set(status, statusText);
             AvText.Set(facts, Facts(field, false));
+            AvTip.Set(Rect, canUse ? "" : statusText);
+            AvLay.Show(hereBadge.rectTransform, here);
             Selected = field.Here;
-            Available = AirfieldLook.Usable(field.Use);
+            Available = canUse;
 
             float span = Span(field.Base);
             HangarMap.Window(field.At.x, span / metres.x, out float x, out float markX);
@@ -228,7 +255,9 @@ internal sealed class HangarAirfieldPage : HangarPage
         {
             base.Place(slot);
             float x = Frame + 22f, width = slot.W - x - 10f;
-            AvLay.Place(name, x, 6f, width, 22f);
+            float badgeW = Mathf.Clamp(AvText.Width(hereText) + 12f, 48f, 68f);
+            AvLay.Place(name, x, 6f, here ? Mathf.Max(40f, width - badgeW - 10f) : width, 22f);
+            AvLay.Place(hereBadge.rectTransform, slot.W - 12f - badgeW, 6f, badgeW, 18f);
             AvLay.Place(status, x, 29f, width, 18f);
             AvLay.Place(facts, x, 48f, width, 18f);
         }
@@ -238,6 +267,8 @@ internal sealed class HangarAirfieldPage : HangarPage
             name.color = ink;
             status.color = !Available ? dim : AvInk.State(has ? AvState.Ready : AvState.Caution);
             facts.color = dim;
+            hereBadge.Paint(AvInk.Select.WithAlpha(.16f), AvInk.Select.WithAlpha(.72f));
+            hereText.color = AvInk.Select;
         }
     }
 
@@ -247,7 +278,9 @@ internal sealed class HangarAirfieldPage : HangarPage
     {
         theatre = new Theatre(Console.Root, this);
         Console.HeaderBand(theatre);
-        title = Flow.Section(AvIcon.Runway, "Your airfields");
+        title = Flow.Section(AvIcon.Runway, MfdStrings.Hangar.YourAirfields);
+        empty = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
+        empty.Set(MfdStrings.Hangar.NoFriendlyAirfields);
         grid = Flow.Add(new HangarCards(Flow.Content, 1, 76f));
         Console.Ticker.Add(0, AvTickRate.Slow, () => { if (Time.unscaledTime >= next) Refresh(); });
     }
@@ -290,6 +323,7 @@ internal sealed class HangarAirfieldPage : HangarPage
         for (int i = usable.Count; i < rows.Count; i++) rows[i].SetShown(false);
         grid.Set(usable);
         title.SetCaption(usable.Count.ToString());
+        empty.SetShown(usable.Count == 0);
         theatre.Bind(size);
     }
 
@@ -355,18 +389,15 @@ internal sealed class HangarAirfieldPage : HangarPage
         if (!strips) AirfieldLook.Paint(q, x, y, 1f, AirfieldLook.Usable(field.Use), false, field.Here, AirfieldMarks.Inks(Side(field)));
     }
 
-    private static string Sentence(string words) => words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
-
     private static string Facts(in Airfield field, bool full)
     {
-        if (!field.Own) return field.Base.CurrentHQ != null ? "Enemy airfield" : "Neutral airfield";
+        if (!field.Own) return field.Base.CurrentHQ != null ? MfdStrings.Hangar.EnemyAirfield : MfdStrings.Hangar.NeutralAirfield;
         float runway = 0f;
         if (field.Base.runways != null)
             foreach (Airbase.Runway strip in field.Base.runways) if (strip != null) runway = Mathf.Max(runway, strip.Length);
-        string text = (field.Here ? "You are here" : UnitConverter.DistanceReading(field.Distance) + " away") + ", " +
-            (field.Base.AttachedAirbase ? "at sea" : runway > 0f ? UnitConverter.DistanceReading(runway) + " runway" : "pads only") + ", " +
-            field.Types + (field.Types == 1 ? " type" : " types");
+        string distance = field.Here ? "" : UnitConverter.DistanceReading(field.Distance);
+        string runwayText = !field.Base.AttachedAirbase && runway > 0f ? UnitConverter.DistanceReading(runway) : "";
         int warheads = full ? field.Base.GetWarheads() : 0;
-        return warheads > 0 ? text + ", " + warheads + " warheads" : text;
+        return MfdStrings.Hangar.AirfieldFacts(field.Here, distance, field.Base.AttachedAirbase, runwayText, field.Types, warheads);
     }
 }

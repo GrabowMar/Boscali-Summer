@@ -37,6 +37,10 @@ internal static class GarrisonVisual
     }
 }
 
+/// <summary>
+/// Dresses a rooftop garrison with sandbags, camouflage net, crates and faction banners; net and banners char as the
+/// building is damaged and pulse amber while troops breach it.
+/// </summary>
 internal sealed class OccupiedBuildingMarking : MonoBehaviour
 {
     private GameObject root;

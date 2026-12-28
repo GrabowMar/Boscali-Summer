@@ -2,6 +2,10 @@ using BoscaliSummer.Core.Ai.Chatter;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
+/// <summary>
+/// Turns theatre news into command radio calls: world events starting, friendly paratroopers landing near the player, and
+/// rooftop strongpoints holding, falling or breached.
+/// </summary>
 internal sealed class CommandNet
 {
     private const float InsertionRange = 20000f;

@@ -412,6 +412,10 @@ internal static class ExplosionMufflePatch
     }
 }
 
+/// <summary>
+/// Keeps parked AI aircraft dark and empty: hides crew and turns navigation lights off when the game's parked state begins,
+/// and restores both when it ends.
+/// </summary>
 internal static class ParkedAircraft
 {
     private static readonly ConditionalWeakTable<PilotParkedState, Aircraft> Owners = new ConditionalWeakTable<PilotParkedState, Aircraft>();
@@ -486,7 +490,7 @@ internal static class SeatedPilotOutfitPatch
 
     private static void Postfix(Pilot __instance)
     {
-        try { PilotOutfit.Dress(__instance, __instance.aircraft != null ? __instance.aircraft.NetworkHQ : null); }
+        try { PilotOutfit.Dress(__instance, PilotOutfit.LookOf(__instance)); }
         catch (Exception ex) { PatchGuard.Report("Immersion.SeatedPilotOutfit", ex); }
     }
 }
@@ -499,7 +503,7 @@ internal static class EjectedPilotOutfitPatch
 
     private static void Postfix(PilotDismounted __instance)
     {
-        try { PilotOutfit.Dress(__instance, __instance.NetworkHQ); }
+        try { PilotOutfit.Dress(__instance, PilotOutfit.LookOf(__instance)); }
         catch (Exception ex) { PatchGuard.Report("Immersion.EjectedPilotOutfit", ex); }
     }
 }

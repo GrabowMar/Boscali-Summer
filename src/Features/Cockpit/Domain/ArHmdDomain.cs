@@ -103,6 +103,10 @@ internal readonly struct BreakXGeometry
     }
 }
 
+/// <summary>
+/// Pure maths for world markers on the visor: clamps off-screen markers to an ellipse, decides when runway and glideslope
+/// cues show, spots near duplicates, and shapes the big PULL UP X.
+/// </summary>
 internal static class ArHmdDomain
 {
     public const float EllipseRxShare = 0.40f;

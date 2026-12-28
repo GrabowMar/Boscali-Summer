@@ -11,6 +11,10 @@ using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
+/// <summary>
+/// Runs satellites on the host: launch, moving station, passive reveal of units below, ORBITAL SCAN and GMTI TRACK, ASAT
+/// kills with space denial, and Tungsten Rod impact damage.
+/// </summary>
 internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 {
     internal const string AsatUniquePrefix = "BS_OPS_ASAT:";
@@ -91,8 +95,6 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     {
         Active = this;
         ops = opsService;
-        if (SpaceVisuals.Active == null && !Application.isBatchMode && ops != null)
-            SpaceVisuals.Ensure(ops.gameObject);
     }
 
     public void Reset()
@@ -383,6 +385,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         ctx.Site.EffectAt = ctx.GameTime + OpsOrders.DropSeconds;
         ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
         hasFallingDrop = true;
+        ops.WarnFobUnder(new GlobalPosition(ctx.TargetX, 0f, ctx.TargetZ), ctx.Side, OpsOrders.DropSeconds, OpsOrbit.RodBlastM + 145f);
         string rodLabel = ctx.Def.Mode == 1 ? "Starfall 3-rod salvo" : "Tungsten Rod";
         sentence = $"{rodLabel} released · impact in {OpsOrders.DropSeconds:0}s";
         return true;
@@ -507,11 +510,11 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         var probe = new GlobalPosition(worldX, 0f, worldZ);
         Vector3 localGround = PathfindingAgent.RaycastTerrain(probe, out RaycastHit hit)
             ? hit.point
-            : new Vector3(worldX, Datum.LocalSeaY, worldZ) + Datum.origin.position;
+            : probe.ToLocalPosition();
         GlobalPosition globalGround = localGround.ToGlobalPosition();
         float peak = isStarfall ? 6500f : 16000f;
         float coreR = isStarfall ? 55f : 95f;
-        float maxR = isStarfall ? 175f : 300f;
+        float maxR = isStarfall ? OpsOrbit.StarfallBlastM : OpsOrbit.RodBlastM;
         FiresBlast.Apply(localGround, ownerId, peak, coreR, maxR, ops.RodBlastScale);
         ops.DamageFobs(globalGround, isStarfall ? 400f : 1800f, ownerId, opsRound: true, minFortify: 1);
     }
@@ -661,8 +664,6 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                 if (until > best) best = until;
             }
         }
-        float cyberUntil = CyberOpsHandler.GetHostileCyberOpUntil(victimSide, x, z, extraMarginM, gameTime);
-        if (cyberUntil > best) best = cyberUntil;
         return best;
     }
 
@@ -976,7 +977,6 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 
     private void KillSatellite(byte attackerSide, byte enemySide, string sourceId, float denialS, float gameTime)
     {
-        if (SpaceVisuals.Active != null) SpaceVisuals.Active.TriggerKillFlash(enemySide);
         OpsSiteRecord enemySat = FindSiteBySideAndKind(enemySide, WarOpsSiteKind.Satellite);
         if (enemySat != null && enemySat.Alive)
             ops.NotifySiteDestroyed(enemySat.Id, $"ASAT hit. Our satellite is destroyed, no space recon for {(int)denialS}s",

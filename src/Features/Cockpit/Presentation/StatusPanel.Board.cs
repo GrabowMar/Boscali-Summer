@@ -7,6 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
+/// <summary>
+/// The part of the HUD board that polls the scope pages, picks what the RWR, FIRES and WING slots show, sizes the board to
+/// the screen and decides what to repaint and how often.
+/// </summary>
 internal sealed partial class StatusPanel
 {
     private const float FlashHz = 3f;

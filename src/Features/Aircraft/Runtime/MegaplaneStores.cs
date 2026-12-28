@@ -11,6 +11,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
+/// <summary>
+/// Defines the Groza's loadout screen: hardpoint rows, which stores each accepts, preset and AI loadouts, and the upgrade
+/// of older saved loadouts to the current rows.
+/// </summary>
 internal static class MegaplaneStores
 {
     internal const string HaloMount = "AB_Paratroopers_x16", TenderMount = "VG_Skywell_Kit";
@@ -532,6 +536,10 @@ internal static class MegaplaneStores
     }
 }
 
+/// <summary>
+/// Opens the Groza's tail doors and cargo ramp and rolls vehicles and crates out of the hold: by parachute in the air, down
+/// the lowered ramp once she stands still.
+/// </summary>
 internal sealed class MegaplaneRamp : MonoBehaviour
 {
     internal const float RampOpen = -23.6f, PetalOpen = 95f;

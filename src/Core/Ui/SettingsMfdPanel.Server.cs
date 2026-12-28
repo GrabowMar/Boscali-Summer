@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The Server side of the SET page: session and version check, modules the host switches for every player, and gameplay
+/// rules; clients see all of it read-only.
+/// </summary>
 internal sealed partial class SettingsMfdPanel
 {
     private static readonly string[] ServerSectionOrder =
@@ -42,8 +46,10 @@ internal sealed partial class SettingsMfdPanel
 
     private void BuildSessionPage(AvFlow flow, int page)
     {
-        flow.Section(AvIcon.UsersGroup, "Session", "Boscali Summer " + Plugin.PluginVersion);
-        AvStatRow stats = flow.Add(new AvStatRow(flow.Content, "ROLE", "PEERS", "VERSION", "SHARED"));
+        flow.Section(AvIcon.UsersGroup, MfdStrings.SettingsUi.TabSession, MfdStrings.SettingsUi.ModVersionCaption(Plugin.PluginVersion));
+        AvStatRow stats = flow.Add(new AvStatRow(flow.Content,
+            MfdStrings.SettingsUi.StatRole, MfdStrings.SettingsUi.StatPeers,
+            MfdStrings.SettingsUi.StatVersion, MfdStrings.SettingsUi.StatShared));
         AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 
         bool init = false, lastServer = false, lastOnline = false, lastSilent = false;
@@ -71,22 +77,22 @@ internal sealed partial class SettingsMfdPanel
             lastShared = shared; lastSilent = silent; lastHostVer = hostVersion;
 
             string off = SystemsOffText();
-            stats.Set(0, !online ? (server ? "SOLO" : "OFFLINE") : server ? "HOST" : "CLIENT");
+            stats.Set(0, !online ? (server ? MfdStrings.SettingsUi.RoleSolo : MfdStrings.SettingsUi.RoleOffline) : server ? MfdStrings.SettingsUi.RoleHost : MfdStrings.SettingsUi.RoleClient);
             if (server)
             {
-                stats.SetKey(1, "PEERS"); stats.Set(1, online ? peers.ToString(CultureInfo.InvariantCulture) : "—");
-                stats.SetKey(2, "MISMATCH"); stats.Set(2, online ? odd.ToString(CultureInfo.InvariantCulture) : "—", null, odd > 0 ? AvState.Caution : AvState.Ready);
-                stats.SetKey(3, "SHARED"); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), "rules");
-                status.Set(online && odd > 0 ? odd + (odd == 1 ? " player runs" : " players run") + " another Boscali Summer version. " + off : off,
+                stats.SetKey(1, MfdStrings.SettingsUi.StatPeers); stats.Set(1, online ? peers.ToString(CultureInfo.InvariantCulture) : MfdStrings.SettingsUi.NoDataDash);
+                stats.SetKey(2, MfdStrings.SettingsUi.StatMismatch); stats.Set(2, online ? odd.ToString(CultureInfo.InvariantCulture) : MfdStrings.SettingsUi.NoDataDash, null, odd > 0 ? AvState.Caution : AvState.Ready);
+                stats.SetKey(3, MfdStrings.SettingsUi.StatShared); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), MfdStrings.SettingsUi.UnitRules);
+                status.Set(online && odd > 0 ? MfdStrings.SettingsUi.PeersMismatchNote(odd, off) : off,
                     odd > 0 ? AvState.Caution : AvState.Inert);
                 return;
             }
-            stats.SetKey(1, "HOST"); stats.Set(1, !online ? "—" : silent ? "NO MOD" : hostVersion.Length > 0 ? hostVersion : "…",
+            stats.SetKey(1, MfdStrings.SettingsUi.StatHost); stats.Set(1, !online ? MfdStrings.SettingsUi.NoDataDash : silent ? MfdStrings.SettingsUi.HostNoMod : hostVersion.Length > 0 ? hostVersion : MfdStrings.SettingsUi.PendingEllipsis,
                 null, silent ? AvState.Caution : AvState.Ready);
-            stats.SetKey(2, "MATCH"); stats.Set(2, !online || silent || hostVersion.Length == 0 ? "—" : hostVersion == Plugin.PluginVersion ? "YES" : "NO",
+            stats.SetKey(2, MfdStrings.SettingsUi.StatMatch); stats.Set(2, !online || silent || hostVersion.Length == 0 ? MfdStrings.SettingsUi.NoDataDash : hostVersion == Plugin.PluginVersion ? MfdStrings.SettingsUi.MatchYes : MfdStrings.SettingsUi.MatchNo,
                 null, online && hostVersion.Length > 0 && hostVersion != Plugin.PluginVersion ? AvState.Caution : AvState.Ready);
-            stats.SetKey(3, "SHARED"); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), "rules");
-            status.Set(online && silent ? "The host runs no Boscali Summer, or one too old to answer." : off,
+            stats.SetKey(3, MfdStrings.SettingsUi.StatShared); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), MfdStrings.SettingsUi.UnitRules);
+            status.Set(online && silent ? MfdStrings.SettingsUi.HostSilentNote : off,
                 silent ? AvState.Caution : AvState.Inert);
         }
         Refresh();
@@ -100,7 +106,7 @@ internal sealed partial class SettingsMfdPanel
         if (systems != null)
             for (int i = 0; i < systems.Length; i++)
                 if (MissionProfile.IsBattlefield(systems[i].Id) && !MissionProfile.AllowsModule(systems[i].Id)) names.Add(systems[i].DisplayName);
-        return names.Count == 0 ? "" : "Off: " + string.Join(", ", names) + ".";
+        return names.Count == 0 ? "" : MfdStrings.SettingsUi.SystemsOffSummary(string.Join(", ", names));
     }
 
     /// <summary>The host-owned battlefield modules (the mask every client follows), staged and applied in one go.</summary>
@@ -112,7 +118,7 @@ internal sealed partial class SettingsMfdPanel
             for (int i = 0; i < systems.Length; i++)
                 if (systems[i] != null && MissionProfile.IsBattlefield(systems[i].Id)) shown.Add(systems[i]);
 
-        flow.Section(AvIcon.AdjustmentsHorizontal, "Modules", "every player");
+        flow.Section(AvIcon.AdjustmentsHorizontal, MfdStrings.SettingsUi.ModulesHeading, MfdStrings.SettingsUi.ModulesCaption);
         if (shown.Count == 0)
         {
             flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set(MfdStrings.Settings.NoSettingsArePublishedHereTheFeatures);
@@ -143,14 +149,14 @@ internal sealed partial class SettingsMfdPanel
                 if (!HostAuthority() || MissionProfile.RequiredOff(system.Id)) return;
                 if (!stagedOff.Remove(system.Id)) stagedOff.Add(system.Id);
                 stagedVersion++;
-                Echo(label + ": " + (stagedOff.Contains(system.Id) ? "OFF" : "ON"));
+                Echo(MfdStrings.SettingsUi.EchoPair(label, stagedOff.Contains(system.Id) ? MfdStrings.SettingsUi.Off : MfdStrings.SettingsUi.On));
             }));
         }
 
         AvNote note = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         AvButtons row = flow.Buttons(
-            new AvControl.Spec("APPLY", () => ApplySystems(shown, stagedOff), AvButtonStyle.Default, AvIcon.Check),
-            new AvControl.Spec("REVERT", () =>
+            new AvControl.Spec(MfdStrings.SettingsUi.BtnApply, () => ApplySystems(shown, stagedOff), AvButtonStyle.Default, AvIcon.Check),
+            new AvControl.Spec(MfdStrings.SettingsUi.BtnRevert, () =>
             {
                 stagedOff.Clear();
                 for (int i = 0; i < shown.Count; i++)
@@ -158,8 +164,8 @@ internal sealed partial class SettingsMfdPanel
                 stagedVersion++;
             }, AvButtonStyle.Quiet, AvIcon.X));
         AvTip.Set(row.Controls[0].Rect, BoscaliMission.OwnRules
-            ? "Switch the modules now for every player. This mission has its own rules, so your default for other missions stays. The panel reloads."
-            : "Switch the modules now for every player and keep this as the default for the next missions. The panel reloads.");
+            ? MfdStrings.SettingsUi.TipApplyModulesOwnRules
+            : MfdStrings.SettingsUi.TipApplyModulesDefault);
 
         bool sysInit = false, lastHost = false;
         string lastDisabledList = null;
@@ -194,9 +200,9 @@ internal sealed partial class SettingsMfdPanel
                 string id = system.Id;
                 bool required = i < 64 ? (requiredMask & (1UL << i)) != 0UL : MissionProfile.RequiredOff(id);
                 cells[i].Interactable = host && !required;
-                string stateTip = required ? "Off for this mission. It needs content or rules the mission does not have."
-                    : !host ? MfdStrings.Settings.Locked("Set by the host for every player.")
-                    : MissionProfile.AllowsModule(id) ? "Running now for every player." : "Off now for every player.";
+                string stateTip = required ? MfdStrings.SettingsUi.ModuleRequiredOffTip
+                    : !host ? MfdStrings.Settings.Locked(MfdStrings.SettingsUi.ModuleHostOnlyTip)
+                    : MissionProfile.AllowsModule(id) ? MfdStrings.SettingsUi.ModuleRunningTip : MfdStrings.SettingsUi.ModuleOffTip;
                 string shortName = shortLabels[i];
                 string fullTip = shortName != system.DisplayName ? system.DisplayName + ". " + stateTip : stateTip;
                 AvTip.Set(cells[i].Rect, fullTip);
@@ -206,7 +212,7 @@ internal sealed partial class SettingsMfdPanel
             row.Controls[0].Interactable = dirty;
             row.Controls[1].Interactable = dirty;
             row.SetShown(host);
-            note.Set(!host ? "Set by the host" : dirty ? "Changes are staged" : "", dirty ? AvState.Info : AvState.Inert);
+            note.Set(!host ? MfdStrings.SettingsUi.ModulesNoteHostOnly : dirty ? MfdStrings.SettingsUi.ModulesNoteStaged : "", dirty ? AvState.Info : AvState.Inert);
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
@@ -315,7 +321,7 @@ internal sealed partial class SettingsMfdPanel
             if (!allowed) return;
             table.Step(row.Id, delta);
             table.Refresh();
-            Echo(row.Label + ": " + row.ValueText);
+            Echo(MfdStrings.SettingsUi.EchoPair(row.Label, row.ValueText));
             Changed();
             stepper?.Refresh();
         }
@@ -348,7 +354,7 @@ internal sealed partial class SettingsMfdPanel
             if (!RowInteractive(row)) return;
             table.Toggle(row.Id);
             table.Refresh();
-            Echo(row.Label + ": " + (row.Value ? "ON" : "OFF"));
+            Echo(MfdStrings.SettingsUi.EchoPair(row.Label, row.Value ? MfdStrings.SettingsUi.On : MfdStrings.SettingsUi.Off));
             Changed();
         });
         grid.Add(cell);

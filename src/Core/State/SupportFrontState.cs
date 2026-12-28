@@ -51,6 +51,10 @@ internal readonly struct OpsAimPreview
     }
 }
 
+/// <summary>
+/// Shared OPS facts for other features: which units belong to OPS, the armed strike's aim preview, the OPS-without-FOB
+/// cheat, free casts and ASAT satellite kills.
+/// </summary>
 internal static class SupportFrontState
 {
     /// <summary>How the unique names of FOB vehicles, of a FOB's defenders and of SOF helicopters and teams begin.</summary>

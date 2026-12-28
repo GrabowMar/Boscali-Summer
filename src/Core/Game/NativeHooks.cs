@@ -58,6 +58,10 @@ internal static class ThreatItemNoAircraftPatch
     }
 }
 
+/// <summary>
+/// Stops errors when a missile motor burns out after its smoke, trail or sound objects were destroyed, by dropping the dead
+/// ones before the game's Burnout runs.
+/// </summary>
 [HarmonyPatch]
 internal static class MissileMotorGuardPatch
 {

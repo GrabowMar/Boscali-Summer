@@ -4,13 +4,19 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
-/// <summary>Who holds which road, who rests, who waits in the rear, and who goes where next.</summary>
+/// <summary>Who holds which town, who rests, who waits in the rear, and who goes where next.</summary>
 internal sealed partial class WarGeneralAi
 {
     private const float CareEveryS = 5f;
     private const float StayS = 180f;
     private const float NoReplacementsS = 480f;
     private const float AtTownM = 2000f;
+    /// <summary>A town stays under threat for this long after the last enemy was known near it.</summary>
+    private const float CalmAfterS = 45f;
+    /// <summary>How far past the place it holds a side looks down a road, at most to the middle of it.</summary>
+    private const float LookoutM = 4000f;
+    /// <summary>What an order to hold, and the main effort, add to a town's need: about a group.</summary>
+    private const float OrderedNeed = 8f;
 
     private sealed class GroupRecord
     {
@@ -20,62 +26,66 @@ internal sealed partial class WarGeneralAi
         /// <summary>Share of the group lost since readiness last took note.</summary>
         public float LostShare;
         public float GrewAt;
+        /// <summary>When it got the task it has; never = nobody has given it one yet.</summary>
         public float MovedAt = float.NegativeInfinity;
         /// <summary>Too few left to fight; it rests until it is filled up again.</summary>
         public bool Worn;
-        /// <summary>The road it holds, and the front and the list its slot was read from.</summary>
-        public int LinkId, FrontId;
-        public int[] Roads;
         /// <summary>The attack it was picked for, and the one it was driven out of.</summary>
         public int AttackId, LeftAttack;
     }
 
-    /// <summary>One contested road of the side under review, seen from our end.</summary>
-    private sealed class Road
+    /// <summary>
+    /// A way into a town of the side under review: a road from a town that is not ours or, without one, the town itself
+    /// when it has to be held against whoever came another way.
+    /// </summary>
+    private sealed class Approach
     {
-        public Front Front;
-        public Link Link;
         public Zone Ours, Theirs;
-        public float HoldX, HoldZ;
+        public Link Road;
+        public WarDirective Plan;
+        /// <summary>Where our groups stand on it, and where an attack along it forms up.</summary>
+        public float HoldX, HoldZ, StartX, StartZ;
         public float Own, Enemy, Lent;
         public int Groups, LentGroups;
         /// <summary>The enemy is at our town, or fights the groups on the road and is clearly stronger.</summary>
         public bool Pressed;
         public bool InContact;
-        /// <summary>An operation goes along it.</summary>
+        /// <summary>An attack of ours goes along it.</summary>
         public bool Busy;
-        /// <summary>Nobody can get there.</summary>
+        /// <summary>Nobody can get there, or nobody shall.</summary>
         public bool Shut;
 
-        // The enemy cannot drive over water, so a town by the sea needs nobody until somebody lands.
-        public bool ByLand => !Link.IsSeaOrAirFallback;
-        public float Need => Enemy - Own;
+        /// <summary>An enemy could come along it; from a town of nobody none will.</summary>
+        public bool Guarded => Theirs == null || Theirs.Owner != 0;
+        /// <summary>Its groups stay, whatever the staff would like to do with them.</summary>
+        public bool Keeps => Plan.Intent == WarIntent.Hold || Plan.Priority == WarPriority.Main;
+        public float Need => Enemy - Own + (Guarded ? 0.5f : 0f) + (Keeps ? OrderedNeed : Plan.Priority == WarPriority.Economy ? -OrderedNeed : 0f);
     }
 
     private readonly Dictionary<int, GroupRecord> records = new Dictionary<int, GroupRecord>(48);
+    private readonly Dictionary<(byte Side, int ZoneId), float> threatUntil = new Dictionary<(byte Side, int ZoneId), float>(32);
     private readonly List<int> goneScratch = new List<int>(8);
-    private readonly List<Road> roads = new List<Road>(16);
-    private readonly List<Road> roadPool = new List<Road>(16);
+    private readonly List<Approach> approaches = new List<Approach>(16);
+    private readonly List<Approach> approachPool = new List<Approach>(16);
     private readonly List<BattleGroup> idle = new List<BattleGroup>(16);
     // Of the side under review: groups fit to fight, and how many of them wait in the rear.
     private int fighting, resting;
-    private bool ordersChanged, frontsChanged;
 
     // ---- What is known about a group -----------------------------------------------------------------------------
 
     private GroupRecord RecordOf(BattleGroup g)
     {
         if (!records.TryGetValue(g.Id, out GroupRecord rec))
-            // A new group in the rear is still being filled; one found in the field is as strong as it ever was.
-            records[g.Id] = rec = new GroupRecord
-            {
-                Alive = g.AliveCount, Full = g.Mission == WarGroupMission.Reserve ? g.MaxCount : g.AliveCount,
-            };
+            // A new group is still being filled, and one out of a save finds its vehicles again; one found in the field is as strong as it ever was.
+            records[g.Id] = rec = new GroupRecord { Alive = g.AliveCount, Full = g.PendingSpawns > 0 || g.Restored ? g.MaxCount : g.AliveCount };
         return rec;
     }
 
-    /// <summary>A group that a seated player has raised or given a place is that player's alone.</summary>
+    /// <summary>A group that a seated player has raised or given a task is that player's alone.</summary>
     private bool Free(BattleGroup g) => g.IsAutoAdopted || !IsPlayerSeated(g.Side);
+
+    /// <summary>A player's order takes a group out of whatever attack the staff had it in.</summary>
+    internal void Release(BattleGroup g) => RecordOf(g).AttackId = 0;
 
     private static bool CanFight(BattleGroup g) =>
         g.AliveCount > 0 && WarAttackRules.IsCombat(g.Template) && g.Activity != WarGroupActivity.Withdraw;
@@ -85,7 +95,7 @@ internal sealed partial class WarGeneralAi
         g.Side == side && g.AliveCount > 0 && WarAttackRules.IsCombat(g.Template) &&
         (g.Mission != WarGroupMission.Garrison || !model.TryGetZone(g.TargetZoneId, out Zone town) || town.Owner != side);
 
-    /// <summary>Notes what the groups have lost and gained since the last tick, and the roads they hold.</summary>
+    /// <summary>Notes what the groups have lost and gained since the last tick.</summary>
     private void TrackGroups(WarModel model)
     {
         float now = model.GameTime;
@@ -95,7 +105,7 @@ internal sealed partial class WarGeneralAi
             GroupRecord rec = RecordOf(g);
             if (g.AliveCount < rec.Alive) rec.LostShare += 1f - (float)g.AliveCount / rec.Alive;
             rec.Full = Math.Max(rec.Full, g.AliveCount);
-            bool worn = WarAttackRules.IsWorn(rec.Worn, g.AliveCount, rec.Full);
+            bool worn = g.AliveCount > 0 && WarAttackRules.IsWorn(rec.Worn, g.AliveCount, rec.Full);
             if (g.AliveCount > rec.Alive || (worn && !rec.Worn)) rec.GrewAt = now;
             if (worn && now - rec.GrewAt >= NoReplacementsS)
             {
@@ -104,7 +114,6 @@ internal sealed partial class WarGeneralAi
             }
             rec.Worn = worn;
             rec.Alive = g.AliveCount;
-            KeepRoad(model, g, rec);
         }
         if (records.Count <= model.Groups.Count) return;
         goneScratch.Clear();
@@ -113,114 +122,46 @@ internal sealed partial class WarGeneralAi
         for (int i = 0; i < goneScratch.Count; i++) records.Remove(goneScratch[i]);
     }
 
-    /// <summary>
-    /// Every captured town changes the fronts and their lists of roads, and with them what a slot stands for. A group
-    /// gets the slot that keeps it on its road; when that road is behind the lines now it goes to the nearest one.
-    /// </summary>
-    private void KeepRoad(WarModel model, BattleGroup g, GroupRecord rec)
-    {
-        if (g.Mission is not (WarGroupMission.Frontline or WarGroupMission.Fallback) || g.FrontSlotIndex < 0) return;
-        Front front = WarOrders.FindSideFront(model, g.Side, g.FrontId);
-        int[] list = front?.LinkIds;
-        if (rec.LinkId != 0 && rec.Roads != list && front?.IsPlayerDrawn != true)
-        {
-            bool seated = IsPlayerSeated(g.Side);
-            if (list != null && Array.IndexOf(list, rec.LinkId) >= 0)
-            {
-                Order(g, g.Mission, front.Id, SlotOn(model, front, rec.LinkId, g), g.TargetZoneId);
-            }
-            else if (!seated || (front != null && rec.FrontId == front.Id))
-            {
-                MoveToNearestRoad(model, g, seated ? front : null);
-                GetSideState(g.Side).NextCareAt = 0f;
-                return;
-            }
-        }
-        rec.FrontId = g.FrontId;
-        rec.Roads = list;
-        rec.LinkId = list == null || list.Length == 0 ? 0 : list[g.FrontSlotIndex % list.Length];
-    }
-
-    /// <summary>
-    /// Puts a group on the nearest road of a front; null = of any front of its side. When that is too far the staff
-    /// finds something else for it.
-    /// </summary>
-    private void MoveToNearestRoad(WarModel model, BattleGroup g, Front only)
-    {
-        Front front = null;
-        Link road = null;
-        Zone town = null;
-        float nearestM = float.PositiveInfinity;
-        for (int f = 0; f < model.Fronts.Count; f++)
-        {
-            Front candidate = model.Fronts[f];
-            if (only != null ? candidate != only : candidate.Side != g.Side || candidate.IsPlayerDrawn || candidate.IsFallbackLine) continue;
-            for (int i = 0; i < candidate.LinkIds.Length; i++)
-            {
-                if (!model.TryGetLink(candidate.LinkIds[i], out Link link) || !TryEnds(model, link, g.Side, out Zone ours, out _)) continue;
-                (float x, float z) = HoldPlace(model, link, ours);
-                // Over water only when there is nothing else.
-                float metres = Distance(g.X, g.Z, x, z) + (link.IsSeaOrAirFallback ? 1e6f : 0f);
-                if (metres < nearestM) (front, road, town, nearestM) = (candidate, link, ours, metres);
-            }
-        }
-        if (road != null && (nearestM <= WarAttackRules.MaxMarchM || IsPlayerSeated(g.Side))) PostOn(model, g, front, road.Id, town, g.Mission);
-        else (RecordOf(g).LinkId, RecordOf(g).AttackId) = (0, 0);
-    }
-
     // ---- Orders ----------------------------------------------------------------------------------------------------
 
-    private bool Order(BattleGroup g, WarGroupMission mission, int frontId, int slot, int zoneId)
-    {
-        if (g.Mission == mission && g.FrontId == frontId && g.FrontSlotIndex == slot && g.TargetZoneId == zoneId) return false;
-        ordersChanged = true;
-        frontsChanged |= g.FrontId != frontId;
-        g.Mission = mission;
-        g.FrontId = frontId;
-        g.FrontSlotIndex = slot;
-        g.TargetZoneId = zoneId;
-        g.IsSettledHold = false;
-        return true;
-    }
-
-    private bool FlushOrders(WarModel model)
-    {
-        if (!ordersChanged) return false;
-        ordersChanged = false;
-        model.SyncGroupLinksToFronts();
-        return true;
-    }
-
-    private void PostOn(WarModel model, BattleGroup g, Front front, int linkId, Zone ours, WarGroupMission mission)
+    private void Order(WarModel model, BattleGroup g, WarGroupMission mission, int zoneId, int roadId = 0)
     {
         GroupRecord rec = RecordOf(g);
-        if (rec.LinkId != linkId || float.IsNegativeInfinity(rec.MovedAt)) rec.MovedAt = model.GameTime;
-        rec.LinkId = linkId;
-        rec.FrontId = front.Id;
-        rec.Roads = front.LinkIds;
-        Order(g, mission, front.Id, SlotOn(model, front, linkId, g), ours.Id);
+        bool same = g.Mission == mission && g.TargetZoneId == zoneId && g.RoadId == roadId;
+        if (same && !float.IsNegativeInfinity(rec.MovedAt)) return;
+        rec.MovedAt = model.GameTime;
+        if (!same) model.Assign(g, mission, zoneId, roadId);
     }
 
-    /// <summary>A place on one road of a front: the steerer takes the road from the slot's remainder and the lane from the rest.</summary>
-    private static int SlotOn(WarModel model, Front front, int linkId, BattleGroup g)
+    /// <summary>Along a way that is theirs to hold: an attack that has begun there is joined from behind, where SendIn finds them.</summary>
+    private void Settle(WarModel model, BattleGroup g, Approach way)
     {
-        int count = front.LinkIds.Length, index = Array.IndexOf(front.LinkIds, linkId);
-        bool here = g.FrontId == front.Id && g.FrontSlotIndex >= 0;
-        if (index < 0) return here ? g.FrontSlotIndex : model.AssignStickyFrontSlot(front.Id, front.Side, g.Id);
-        if (here && g.FrontSlotIndex % count == index) return g.FrontSlotIndex;
-        for (int slot = index; ; slot += count)
-        {
-            bool taken = false;
-            for (int i = 0; i < model.Groups.Count && !taken; i++)
-            {
-                BattleGroup other = model.Groups[i];
-                taken = other != g && other.Side == front.Side && other.FrontId == front.Id && other.FrontSlotIndex == slot;
-            }
-            if (!taken) return slot;
-        }
+        if (way.Busy && !way.Keeps && Distance(g.X, g.Z, way.StartX, way.StartZ) <= WarAttackRules.MaxMarchM &&
+            WarOrders.OperationAt(model, g.Side, way.Theirs.Id) is { Phase: WarOffensivePhase.Attack } off) Send(model, g, way, off.Id);
+        else Hold(model, g, way);
     }
 
-    /// <summary>To the nearest town of ours without an enemy next door, by way of the towns between when that is far.</summary>
+    /// <summary>To our end of a road, or into the town itself.</summary>
+    private void Hold(WarModel model, BattleGroup g, Approach way)
+    {
+        RecordOf(g).AttackId = 0;
+        Order(model, g, WarGroupMission.Objective, way.Ours.Id, way.Road?.Id ?? 0);
+    }
+
+    /// <summary>At the town on the other end; where the attack forms up until it is told to go in.</summary>
+    private void Send(WarModel model, BattleGroup g, Approach way, int attackId)
+    {
+        RecordOf(g).AttackId = attackId;
+        Order(model, g, WarGroupMission.Objective, way.Theirs.Id, way.Road.Id);
+    }
+
+    private void SendToRear(WarModel model, BattleGroup g, WarGroupMission mission, Zone town)
+    {
+        RecordOf(g).AttackId = 0;
+        Order(model, g, mission, town.Id);
+    }
+
+    /// <summary>To the nearest town of ours that is safe, by way of the towns between when that is far.</summary>
     private void Rest(WarModel model, BattleGroup g)
     {
         if (IsOnTheWay(model, g) || (g.Mission == WarGroupMission.Reserve &&
@@ -232,20 +173,15 @@ internal sealed partial class WarGeneralAi
         SendToRear(model, g, WarGroupMission.Reserve, town);
     }
 
-    private void SendToRear(WarModel model, BattleGroup g, WarGroupMission mission, Zone town)
-    {
-        GroupRecord rec = RecordOf(g);
-        rec.LinkId = rec.AttackId = 0;
-        if (Order(g, mission, 0, -1, town.Id)) rec.MovedAt = model.GameTime;
-    }
-
     /// <summary>A reserve that has not reached its town yet gets there before it is sent on.</summary>
     private static bool IsOnTheWay(WarModel model, BattleGroup g) =>
         g.Mission == WarGroupMission.Reserve && model.TryGetZone(g.TargetZoneId, out Zone town) && town.Owner == g.Side &&
         Distance(g.X, g.Z, town.X, town.Z) > AtTownM;
 
+    /// <summary>No enemy near it, and none next door.</summary>
     private static bool IsSafe(WarModel model, Zone town)
     {
+        if (model.FindObjective(town.Owner, town.Id) is { Pressed: true }) return false;
         for (int i = 0; i < town.LinkIds.Length; i++)
             if (model.TryGetLink(town.LinkIds[i], out Link link) && !link.IsSeaOrAirFallback &&
                 model.TryGetZone(link.ZoneA == town.Id ? link.ZoneB : link.ZoneA, out Zone next) &&
@@ -284,55 +220,82 @@ internal sealed partial class WarGeneralAi
         return best;
     }
 
-    // ---- Roads -----------------------------------------------------------------------------------------------------
+    // ---- What threatens the towns ------------------------------------------------------------------------------------
 
-    /// <summary>Lines a player drew are no fronts any more once the player is gone and no order is open on them.</summary>
-    private bool InUse(Front front) => !front.IsFallbackLine &&
-        (!front.IsPlayerDrawn || IsPlayerSeated(front.Side) || front.Directive.Intent is WarIntent.Secure or WarIntent.Advance);
-
-    /// <summary>Looks at every contested road of a side: who holds it, and what is known to threaten it.</summary>
-    private void SurveyRoads(WarModel model, byte side)
+    /// <summary>Notes which towns of a side have known enemies near them, or a landing in their streets, wherever they lie.</summary>
+    private void WatchTowns(WarModel model, byte side)
     {
-        roads.Clear();
-        CountGroups(model, side);
-        for (int f = 0; f < model.Fronts.Count; f++)
+        bool changed = false;
+        for (int i = 0; i < model.Zones.Count; i++)
         {
-            Front front = model.Fronts[f];
-            if (front.Side != side || front.IsPlayerDrawn || front.IsFallbackLine) continue;
-            Offensive off = WarOrders.ActiveOperation(model, front);
-            int target = off != null ? GetCurrentTargetZoneId(model, off) : 0;
-            for (int l = 0; l < front.LinkIds.Length; l++)
-            {
-                if (!model.TryGetLink(front.LinkIds[l], out Link link) || !TryEnds(model, link, side, out Zone ours, out Zone theirs)) continue;
-                float atTown = KnownEnemyNear(side, ours.X, ours.Z);
-                if (roadPool.Count == roads.Count) roadPool.Add(new Road());
-                Road road = roadPool[roads.Count];
-                (road.Front, road.Link, road.Ours, road.Theirs) = (front, link, ours, theirs);
-                (road.HoldX, road.HoldZ) = HoldPlace(model, link, ours);
-                road.Own = 0f;
-                road.Groups = 0;
-                road.Enemy = atTown;
-                road.Pressed = atTown > 1f || (ours.CandidateOwner != 0 && ours.CandidateOwner != side && ours.CaptureHoldSeconds > 0f);
-                road.Busy = theirs.Id == target;
-                road.InContact = road.Shut = false;
-                if (road.ByLand)
-                {
-                    (float x, float z) = OnRoad(model, link, ours, LineFrom(link, ours));
-                    road.Enemy = MathF.Max(atTown, KnownEnemyNear(side, x, z));
-                }
-                roads.Add(road);
-            }
+            Zone town = model.Zones[i];
+            if (town.Owner != side) continue;
+            if (town.IsBeingTaken || KnownEnemyNear(side, town.X, town.Z) > 1f) threatUntil[(side, town.Id)] = model.GameTime + CalmAfterS;
+            bool pressed = threatUntil.TryGetValue((side, town.Id), out float until) && model.GameTime < until;
+            if (pressed == (model.FindObjective(side, town.Id) is { Pressed: true })) continue;
+            model.RequireObjective(side, town.Id).Pressed = pressed;
+            changed = true;
+        }
+        if (!changed) return;
+        model.RefreshObjectives();
+        model.MarkTopologyDirty();
+    }
+
+    /// <summary>Looks at every way into the towns of a side: who holds it, and what is known to threaten it.</summary>
+    private void SurveyApproaches(WarModel model, byte side)
+    {
+        approaches.Clear();
+        CountGroups(model, side);
+        for (int i = 0; i < model.Zones.Count; i++)
+        {
+            Zone town = model.Zones[i];
+            if (town.Owner != side) continue;
+            WarObjective objective = model.FindObjective(side, town.Id);
+            float atTown = KnownEnemyNear(side, town.X, town.Z);
+            int before = approaches.Count;
+            for (int l = 0; l < town.LinkIds.Length; l++)
+                if (model.LeadsAcross(town.LinkIds[l], side) && model.TryGetLink(town.LinkIds[l], out Link road))
+                    AddApproach(model, town, objective, atTown, road);
+            if (approaches.Count == before && objective != null && (objective.Pressed || objective.Directive.Intent == WarIntent.Hold))
+                AddApproach(model, town, objective, atTown, null);
         }
         for (int i = 0; i < model.Groups.Count; i++)
         {
             BattleGroup g = model.Groups[i];
-            Road road = IsFieldGroup(model, g, side) ? RoadOf(g) : null;
-            if (road == null) continue;
-            road.Groups++;
-            road.Own += WarAttackRules.Strength(g);
-            road.InContact |= g.Activity is WarGroupActivity.Fight or WarGroupActivity.Withdraw;
+            Approach way = IsFieldGroup(model, g, side) ? ApproachOf(g) : null;
+            if (way == null) continue;
+            way.Groups++;
+            way.Own += WarAttackRules.Strength(g);
+            way.InContact |= g.Activity is WarGroupActivity.Fight or WarGroupActivity.Withdraw;
         }
-        for (int i = 0; i < roads.Count; i++) roads[i].Pressed |= roads[i].InContact && roads[i].Own < 0.8f * roads[i].Enemy;
+        for (int i = 0; i < approaches.Count; i++) approaches[i].Pressed |= approaches[i].InContact && approaches[i].Own < 0.8f * approaches[i].Enemy;
+    }
+
+    private void AddApproach(WarModel model, Zone town, WarObjective objective, float atTown, Link road)
+    {
+        if (approachPool.Count == approaches.Count) approachPool.Add(new Approach());
+        Approach way = approachPool[approaches.Count];
+        approaches.Add(way);
+        (way.Ours, way.Theirs, way.Road, way.Plan) = (town, null, road, objective?.Directive ?? default);
+        (way.HoldX, way.HoldZ, way.Enemy) = (town.X, town.Z, atTown);
+        (way.Own, way.Groups) = (0f, 0);
+        way.Pressed = objective is { Pressed: true };
+        way.InContact = way.Busy = false;
+        way.Shut = way.Plan.Intent == WarIntent.Withdraw;
+        if (road == null || !TryEnds(model, road, town.Owner, out _, out way.Theirs)) return;
+        way.Busy = WarOrders.IsUnderWay(model, town.Owner, way.Theirs.Id);
+        float holdM = RoadGeometry.HoldM(road.LengthM);
+        (way.HoldX, way.HoldZ) = OnRoad(model, road, town, holdM);
+        (way.StartX, way.StartZ) = OnRoad(model, road, town, RoadGeometry.FormUpM(road.LengthM));
+        (float x, float z) = OnRoad(model, road, town, MathF.Min(holdM + LookoutM, 0.5f * road.LengthM));
+        way.Enemy = MathF.Max(way.Enemy, KnownEnemyNear(town.Owner, x, z));
+    }
+
+    private static (float X, float Z) OnRoad(WarModel model, Link road, Zone from, float metres)
+    {
+        model.TryGetZone(road.ZoneA, out Zone a);
+        model.TryGetZone(road.ZoneB, out Zone b);
+        return RoadGeometry.At(road, a, b, a == from, metres);
     }
 
     private void CountGroups(WarModel model, byte side)
@@ -353,13 +316,12 @@ internal sealed partial class WarGeneralAi
         return float.IsNaN(power) ? 0f : power;
     }
 
-    /// <summary>The road a group on the line holds, of those under review.</summary>
-    private Road RoadOf(BattleGroup g)
+    /// <summary>The way that a group holds or attacks along, of those under review.</summary>
+    private Approach ApproachOf(BattleGroup g)
     {
-        if (g.Mission is not (WarGroupMission.Frontline or WarGroupMission.Fallback)) return null;
-        int linkId = RecordOf(g).LinkId;
-        for (int i = 0; i < roads.Count; i++)
-            if (roads[i].Link.Id == linkId) return roads[i];
+        if (g.Mission != WarGroupMission.Objective) return null;
+        for (int i = 0; i < approaches.Count; i++)
+            if (approaches[i].Road != null ? approaches[i].Road.Id == g.RoadId : approaches[i].Ours.Id == g.TargetZoneId) return approaches[i];
         return null;
     }
 
@@ -372,72 +334,87 @@ internal sealed partial class WarGeneralAi
         return true;
     }
 
-    /// <summary>Metres along a road from our end to the front line.</summary>
-    private static float LineFrom(Link road, Zone ours) =>
-        (road.ZoneA == ours.Id ? road.CommittedFrontRatio : 1f - road.CommittedFrontRatio) * road.LengthM;
-
-    /// <summary>Where a road is held: a stand-off behind the front line, or in our town when it leads over water.</summary>
-    private static (float X, float Z) HoldPlace(WarModel model, Link road, Zone ours) => road.IsSeaOrAirFallback
-        ? (ours.X, ours.Z)
-        : OnRoad(model, road, ours, MathF.Max(150f, LineFrom(road, ours) - WarRules.FrontStandoffM));
-
-    /// <summary>A place on a road this far from our end; the steerer keeps the same distance from the towns.</summary>
-    private static (float X, float Z) OnRoad(WarModel model, Link road, Zone ours, float metres)
-    {
-        model.TryGetZone(road.ZoneA, out Zone a);
-        model.TryGetZone(road.ZoneB, out Zone b);
-        float share = Math.Clamp(metres / MathF.Max(1f, road.LengthM), 0.02f, 0.98f);
-        return FrontLineGeometry.SampleRoadPath(
-            road.RoadPath, a.X, a.Z, b.X, b.Z, road.ZoneA == ours.Id ? share : 1f - share, out _, out _);
-    }
-
     private static float Distance(float ax, float az, float bx, float bz) =>
         MathF.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz));
 
-    // ---- Care (sides without a player in the seat) -----------------------------------------------------------------
+    /// <summary>Notes for the whole side, in whole points, what stands against what at every town it holds or may take.</summary>
+    private void NotePowers(WarModel model, byte side)
+    {
+        bool changed = false;
+        for (int i = 0; i < model.Objectives.Count; i++)
+        {
+            WarObjective o = model.Objectives[i];
+            if (o.Side != side || !model.TryGetZone(o.ZoneId, out Zone town)) continue;
+            float own = 0f, enemy = 0f;
+            for (int k = 0; k < model.Groups.Count; k++)
+            {
+                BattleGroup g = model.Groups[k];
+                if (g.Side == side && g.TargetZoneId == town.Id && g.AliveCount > 0 && g.Mission != WarGroupMission.Reserve) own += WarAttackRules.Strength(g);
+            }
+            if (town.Owner != side)
+            {
+                float seen = KnownEnemyPower != null ? KnownEnemyPower(side, town.X, town.Z, TownM) : float.NaN;
+                enemy = float.IsNaN(seen) ? WarAttackRules.DefendersOf(town) : seen;
+            }
+            else
+            {
+                enemy = KnownEnemyNear(side, town.X, town.Z);
+                for (int k = 0; k < approaches.Count; k++)
+                    if (approaches[k].Ours == town) enemy = MathF.Max(enemy, approaches[k].Enemy);
+            }
+            (own, enemy) = (MathF.Round(own), MathF.Round(enemy));
+            if (own == o.OwnPower && enemy == o.EnemyPower) continue;
+            (o.OwnPower, o.EnemyPower) = (own, enemy);
+            changed = true;
+        }
+        if (changed) model.MarkCountersDirty();
+    }
+
+    // ---- Care --------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Every few seconds: worn groups go to the rear, everyone else holds a road or waits in reserve. A group with a
-    /// road keeps it; reserves go where the enemy is strongest, and no order is longer than one march.
+    /// Every few seconds, also under a player in the seat: worn groups go to the rear, everyone else holds a town or waits
+    /// in reserve. A group with a place keeps it; reserves go where the enemy is strongest, and no order is longer than
+    /// one march. Groups that the player has given a task are left alone.
     /// </summary>
     private void LookAfterGroups(WarModel model, byte side, SidePlannerState st)
     {
-        if (model.GameTime < st.NextCareAt || model.Groups.Count == 0) return;
+        if (model.GameTime < st.NextCareAt) return;
         st.NextCareAt = model.GameTime + CareEveryS;
-        SurveyRoads(model, side);
-        if (roads.Count == 0) return;
+        WatchTowns(model, side);
+        SurveyApproaches(model, side);
+        NotePowers(model, side);
 
         idle.Clear();
         for (int i = 0; i < model.Groups.Count; i++)
         {
             BattleGroup g = model.Groups[i];
-            if (!IsFieldGroup(model, g, side)) continue;
+            if (g.Side == side && g.AliveCount > 0 && !Free(g)) Guide(model, g, ApproachOf(g));
+            if (!IsFieldGroup(model, g, side) || !Free(g)) continue;
             GroupRecord rec = RecordOf(g);
-            Road road = RoadOf(g);
-            Front front = WarOrders.FindSideFront(model, side, g.FrontId);
-            Offensive off = front != null ? WarOrders.ActiveOperation(model, front) : null;
+            Approach way = ApproachOf(g);
             if (rec.Worn)
             {
-                Leave(road, g);
+                Leave(way, g);
                 Rest(model, g);
             }
             else if (g.Mission == WarGroupMission.Reserve)
             {
                 if (!operations.ContainsKey(rec.LeftAttack)) idle.Add(g);
             }
-            else if ((off != null && off.Phase <= WarOffensivePhase.Attack && rec.AttackId == off.Id && Attacks(g, off)) ||
-                (front != null && front.IsPlayerDrawn && InUse(front)))
+            else if (IsInAttack(model, g))
             {
-                // Part of the attack until it is over, wherever that takes it, or on a line that a player's order still stands for.
+                // Part of it until it is over, wherever that takes it.
             }
-            else if (road != null && !float.IsNegativeInfinity(rec.MovedAt) && Distance(g.X, g.Z, road.HoldX, road.HoldZ) <= WarAttackRules.MaxMarchM)
+            else if (way != null && !way.Shut && !float.IsNegativeInfinity(rec.MovedAt) &&
+                Distance(g.X, g.Z, way.HoldX, way.HoldZ) <= WarAttackRules.MaxMarchM)
             {
-                PostOn(model, g, road.Front, road.Link.Id, road.Ours, off != null ? g.Mission : WarGroupMission.Frontline);
+                Settle(model, g, way);
             }
             else
             {
-                Leave(road, g);
-                idle.Add(g);
+                Leave(way, g);
+                if (float.IsNegativeInfinity(rec.MovedAt) || !TakeRoad(model, g)) idle.Add(g);
             }
         }
 
@@ -448,70 +425,112 @@ internal sealed partial class WarGeneralAi
         MoveSupport(model, side);
     }
 
-    private static void Leave(Road road, BattleGroup g)
+    /// <summary>The player named the town; the staff only finds the road there, and calls the group back from an attack that is off.</summary>
+    private void Guide(WarModel model, BattleGroup g, Approach way)
     {
-        if (road == null) return;
-        road.Groups--;
-        road.Own -= WarAttackRules.Strength(g);
+        if (g.Mission != WarGroupMission.Objective || !model.TryGetZone(g.TargetZoneId, out Zone town)) return;
+        if (town.Owner == g.Side)
+        {
+            if (way == null && WarAttackRules.IsCombat(g.Template) && !IsInAttack(model, g)) TakeRoad(model, g);
+        }
+        else if (WarOrders.OperationAt(model, g.Side, town.Id) == null && !IsOnOrder(model, g.Side, town.Id)) FallBack(model, g);
+        else if (way == null && WayInto(g, town, out _) is { } into) Send(model, g, into, RecordOf(g).AttackId);
     }
 
-    /// <summary>The groups that hold the roads of a front, without those that Gather has lent out.</summary>
-    private int GroupsOn(Front front)
+    /// <summary>Whether an attack that the player has ordered would begin with this town.</summary>
+    private static bool IsOnOrder(WarModel model, byte side, int zoneId)
+    {
+        for (int i = 0; i < model.Objectives.Count; i++)
+        {
+            WarObjective o = model.Objectives[i];
+            if (o.Side == side && o.Directive.Intent == WarIntent.Secure &&
+                Array.IndexOf(WarOrders.BuildPathToZone(model, side, o.ZoneId, o.Directive.AirAssault), zoneId) == 0) return true;
+        }
+        return false;
+    }
+
+    private static void Leave(Approach way, BattleGroup g)
+    {
+        if (way == null) return;
+        way.Groups--;
+        way.Own -= WarAttackRules.Strength(g);
+    }
+
+    /// <summary>Gives a group in a town of ours the way in there that needs it most.</summary>
+    private bool TakeRoad(WarModel model, BattleGroup g)
+    {
+        Approach best = null;
+        for (int i = 0; i < approaches.Count; i++)
+        {
+            Approach way = approaches[i];
+            if (way.Ours.Id == g.TargetZoneId && !(way.Shut && Free(g)) && (best == null || way.Need > best.Need)) best = way;
+        }
+        if (best == null || Distance(g.X, g.Z, best.HoldX, best.HoldZ) > WarAttackRules.MaxMarchM) return false;
+        best.Groups++;
+        best.Own += WarAttackRules.Strength(g);
+        Hold(model, g, best);
+        return true;
+    }
+
+    /// <summary>The groups on the ways into a town, without those that Gather has lent out.</summary>
+    private int HoldersOf(Zone town)
     {
         int groups = 0;
-        for (int i = 0; i < roads.Count; i++)
-            if (roads[i].Front.Id == front.Id) groups += roads[i].Groups - roads[i].LentGroups;
+        for (int i = 0; i < approaches.Count; i++)
+            if (approaches[i].Ours == town) groups += approaches[i].Groups - approaches[i].LentGroups;
         return groups;
     }
 
-    /// <summary>A road the enemy could walk in on: they are there, or the whole front has nobody.</summary>
-    private bool IsOpen(Road road) => road.ByLand && road.Groups == 0 && (road.Enemy > 1f || GroupsOn(road.Front) == 0);
+    /// <summary>A way the enemy could walk in by: they are there, or it leads from their town, or we were told to hold, and nobody does.</summary>
+    private bool IsOpen(Approach way) => way.Groups == 0 && (way.Enemy > 1f ||
+        ((way.Guarded || way.Plan.Intent == WarIntent.Hold) && HoldersOf(way.Ours) == 0));
 
-    /// <summary>Towns under attack come first, then open roads; what is left beyond the reserve goes where the next town is to be taken.</summary>
+    /// <summary>Towns under attack come first, then open ones; what is left beyond the reserve goes where the next town is to be taken.</summary>
     private void PostIdle(WarModel model, int quota, int goalZoneId)
     {
         while (idle.Count > 0)
         {
-            Road road = null;
+            Approach best = null;
             int rank = 0;
-            for (int i = 0; i < roads.Count; i++)
+            for (int i = 0; i < approaches.Count; i++)
             {
-                Road r = roads[i];
-                int urgency = r.Shut ? 0 : r.Pressed && r.Need > 0f ? 5 : !r.ByLand ? 0 : IsOpen(r) ? 4
-                    : idle.Count <= quota ? 0 : r.Busy || r.Theirs.Id == goalZoneId ? 3 : r.Groups == 0 ? 2 : 1;
-                if (urgency == 0 || urgency < rank || (urgency == rank && r.Need <= road.Need)) continue;
-                road = r;
+                Approach way = approaches[i];
+                int urgency = way.Shut ? 0 : way.Pressed && way.Need > 0f ? 5 : IsOpen(way) ? 4
+                    : idle.Count <= quota ? 0 : way.Busy || (way.Theirs != null && way.Theirs.Id == goalZoneId) ? 3
+                    : !way.Guarded ? 0 : way.Groups == 0 ? 2 : 1;
+                if (urgency == 0 || urgency < rank || (urgency == rank && way.Need <= best.Need)) continue;
+                best = way;
                 rank = urgency;
             }
-            if (road == null) return;
+            if (best == null) return;
             BattleGroup nearest = null;
             float nearestM = float.PositiveInfinity;
             for (int i = 0; i < idle.Count; i++)
             {
                 BattleGroup g = idle[i];
-                float metres = Distance(g.X, g.Z, road.HoldX, road.HoldZ);
-                if (metres > nearestM || (metres == nearestM && g.Id > nearest.Id) || !CanGetTo(model, g, road)) continue;
+                float metres = Distance(g.X, g.Z, best.HoldX, best.HoldZ);
+                if (metres > nearestM || (metres == nearestM && g.Id > nearest.Id) || !CanGetTo(model, g, best)) continue;
                 nearest = g;
                 nearestM = metres;
             }
             if (nearest == null)
             {
-                road.Shut = true;
+                best.Shut = true;
                 continue;
             }
             idle.Remove(nearest);
-            Post(model, nearest, road);
+            Post(model, nearest, best);
         }
     }
 
-    /// <summary>An open road, then a thin reserve, gets a group from a quiet road that has several.</summary>
+    /// <summary>An open town, then a thin reserve, gets a group from a quiet road that has several.</summary>
     private void Spread(WarModel model, byte side, int quota, int goalZoneId)
     {
         while (true)
         {
-            Road empty = null;
-            for (int i = 0; i < roads.Count; i++)
-                if (!roads[i].Shut && IsOpen(roads[i]) && (empty == null || roads[i].Enemy > empty.Enemy)) empty = roads[i];
+            Approach empty = null;
+            for (int i = 0; i < approaches.Count; i++)
+                if (!approaches[i].Shut && IsOpen(approaches[i]) && (empty == null || approaches[i].Need > empty.Need)) empty = approaches[i];
             if (empty == null && idle.Count >= quota) return;
 
             BattleGroup best = null;
@@ -519,9 +538,9 @@ internal sealed partial class WarGeneralAi
             for (int i = 0; i < model.Groups.Count; i++)
             {
                 BattleGroup g = model.Groups[i];
-                if (g.Side != side || !CanFight(g) || g.Activity != WarGroupActivity.Hold || g.ToGoM > WarAttackRules.InPlaceM) continue;
-                Road from = RoadOf(g);
-                if (from == null || g.FrontId != from.Front.Id || from.Busy || from.Pressed || from.Theirs.Id == goalZoneId || from.Groups < (from.ByLand ? 2 : 1) ||
+                if (g.Side != side || !CanFight(g) || !Free(g) || g.Activity != WarGroupActivity.Hold || g.ToGoM > WarAttackRules.InPlaceM) continue;
+                Approach from = ApproachOf(g);
+                if (from == null || from.Busy || from.Pressed || from.Keeps || from.Theirs?.Id == goalZoneId || from.Groups < (from.Guarded ? 2 : 1) ||
                     model.GameTime - RecordOf(g).MovedAt < StayS || (empty != null && !CanGetTo(model, g, empty))) continue;
                 float score = empty != null ? Distance(g.X, g.Z, empty.HoldX, empty.HoldZ) : from.Need;
                 if (score > bestScore || (score == bestScore && g.Id > best.Id)) continue;
@@ -530,7 +549,7 @@ internal sealed partial class WarGeneralAi
             }
             if (best != null)
             {
-                Leave(RoadOf(best), best);
+                Leave(ApproachOf(best), best);
                 if (empty != null)
                 {
                     Post(model, best, empty);
@@ -544,25 +563,18 @@ internal sealed partial class WarGeneralAi
         }
     }
 
-    private static bool CanGetTo(WarModel model, BattleGroup g, Road road) =>
-        Distance(g.X, g.Z, road.HoldX, road.HoldZ) <= WarAttackRules.MaxMarchM || IsOnTheWay(model, g) ||
-        StopTowards(model, g, road.HoldX, road.HoldZ) != null;
+    private static bool CanGetTo(WarModel model, BattleGroup g, Approach way) =>
+        Distance(g.X, g.Z, way.HoldX, way.HoldZ) <= WarAttackRules.MaxMarchM || IsOnTheWay(model, g) ||
+        StopTowards(model, g, way.HoldX, way.HoldZ) != null;
 
-    /// <summary>Sends a group to a road, or to the next town on the way when that is too far for one order.</summary>
-    private void Post(WarModel model, BattleGroup g, Road road)
+    /// <summary>Sends a group to a way in, or to the next town towards it when that is too far for one order.</summary>
+    private void Post(WarModel model, BattleGroup g, Approach way)
     {
-        road.Groups++;
-        road.Own += WarAttackRules.Strength(g);
-        if (Distance(g.X, g.Z, road.HoldX, road.HoldZ) <= WarAttackRules.MaxMarchM)
-        {
-            // An attack that is under way is joined from behind: SendIn waits until they have come up.
-            Offensive off = WarOrders.ActiveOperation(model, road.Front);
-            bool behind = off != null && (!road.Busy || off.Phase == WarOffensivePhase.Attack);
-            PostOn(model, g, road.Front, road.Link.Id, road.Ours, behind ? WarGroupMission.Fallback : WarGroupMission.Frontline);
-            RecordOf(g).AttackId = behind && road.Busy ? off.Id : 0;
-        }
+        way.Groups++;
+        way.Own += WarAttackRules.Strength(g);
+        if (Distance(g.X, g.Z, way.HoldX, way.HoldZ) <= WarAttackRules.MaxMarchM) Settle(model, g, way);
         else if (!IsOnTheWay(model, g))
-            SendToRear(model, g, WarGroupMission.Reserve, StopTowards(model, g, road.HoldX, road.HoldZ));
+            SendToRear(model, g, WarGroupMission.Reserve, StopTowards(model, g, way.HoldX, way.HoldZ));
     }
 
     /// <summary>
@@ -571,17 +583,17 @@ internal sealed partial class WarGeneralAi
     /// </summary>
     private void MoveSupport(WarModel model, byte side)
     {
-        Road main = null;
-        for (int i = 0; i < roads.Count; i++)
+        Approach main = null;
+        for (int i = 0; i < approaches.Count; i++)
         {
-            Road road = roads[i];
-            if (road.ByLand && (main == null || (road.Busy == main.Busy ? road.Need > main.Need : road.Busy))) main = road;
+            Approach way = approaches[i];
+            if (!way.Shut && (main == null || (way.Busy == main.Busy ? way.Need > main.Need : way.Busy))) main = way;
         }
         if (main == null) return;
         for (int i = 0; i < model.Groups.Count; i++)
         {
             BattleGroup g = model.Groups[i];
-            if (g.Side != side || g.AliveCount <= 0 || WarAttackRules.IsCombat(g.Template)) continue;
+            if (g.Side != side || g.AliveCount <= 0 || WarAttackRules.IsCombat(g.Template) || !Free(g)) continue;
             GroupRecord rec = RecordOf(g);
             bool newcomer = g.Mission != WarGroupMission.Garrison && float.IsNegativeInfinity(rec.MovedAt);
             if (!(main.Busy || newcomer) || model.GameTime - rec.MovedAt < StayS || !(newcomer || IsInPlace(model, g)) || GoesAlong(g) ||
@@ -594,7 +606,7 @@ internal sealed partial class WarGeneralAi
             }
             else if (g.Template == WarGroupTemplate.FireSupport)
             {
-                PostOn(model, g, main.Front, main.Link.Id, main.Ours, WarGroupMission.Frontline);
+                Hold(model, g, main);
             }
             else
             {
@@ -606,34 +618,32 @@ internal sealed partial class WarGeneralAi
     /// <summary>Whether a support group is already at the town that an attack goes out from.</summary>
     private bool GoesAlong(BattleGroup g)
     {
-        for (int i = 0; i < roads.Count; i++)
-            if (roads[i].Busy && roads[i].Ours.Id == g.TargetZoneId) return true;
+        for (int i = 0; i < approaches.Count; i++)
+            if (approaches[i].Busy && approaches[i].Ours.Id == g.TargetZoneId) return true;
         return false;
     }
 
-    /// <summary>The player has left the seat: the stopped fronts go on, and so do the groups the player had placed.</summary>
+    /// <summary>The player has left the seat: only the attacks that were ordered still stand, and every group is the staff's again.</summary>
     private void TakeOver(WarModel model, byte side)
     {
-        for (int i = 0; i < model.Fronts.Count; i++)
+        for (int i = 0; i < model.Objectives.Count; i++)
         {
-            Front front = model.Fronts[i];
-            if (front.Side != side || front.IsFallbackLine) continue;
-            front.ExecutePlan = true;
-            WarDirective plan = front.Directive;
-            if (plan.Intent is not (WarIntent.Hold or WarIntent.Withdraw)) continue;
-            plan.Intent = WarIntent.Auto;
-            front.Directive = plan;
-            front.Posture = WarPosture.Hold;
+            WarObjective o = model.Objectives[i];
+            if (o.Side != side || o.Directive.Intent == WarIntent.Secure) continue;
+            o.Directive = default;
+            o.Aggressiveness = WarAggressiveness.Balanced;
         }
+        model.RefreshObjectives();
         for (int i = 0; i < model.Groups.Count; i++)
         {
             BattleGroup g = model.Groups[i];
             if (g.Side != side) continue;
             // Only a player's order sets a stance, and a stance order alone leaves a staff group the staff's.
             g.Stance = WarGroupStance.Balanced;
+            if (g.IsAutoAdopted) continue;
+            g.IsAutoAdopted = true;
             // The staff never calls a garrison out of a town of ours: from the reserve it can.
-            if (!g.IsAutoAdopted && g.Mission == WarGroupMission.Garrison && WarAttackRules.IsCombat(g.Template))
-                Order(g, WarGroupMission.Reserve, 0, -1, g.TargetZoneId);
+            if (g.Mission == WarGroupMission.Garrison && WarAttackRules.IsCombat(g.Template)) Order(model, g, WarGroupMission.Reserve, g.TargetZoneId);
         }
     }
 }

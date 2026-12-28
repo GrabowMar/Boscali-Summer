@@ -130,7 +130,10 @@ internal static class AiEvasion
                 : Vector3.Slerp((destination - own).normalized, p.Order.Dir.ToUnity(), p.Order.Weight);
             goal = own + course * AimMetres;
         }
-        Counter(a, p.Station, p.Order.Countermeasures);
+        bool counter = p.Order.Countermeasures;
+        if (counter && p.Seeker == WingMissileSeeker.Infrared)
+            counter = p.Flares.Open(p.Tier, p.Threat.GetInstanceID(), p.Order.ImpactSeconds, FlaresLeft(a), now);
+        Counter(a, p.Station, counter);
         return true;
     }
 

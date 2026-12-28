@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// The background frame and coloured left edge shared by custom list rows and cards, painted from the row style for a state
+/// such as hover, armed or caution; it holds no text.
+/// </summary>
 public sealed class AvRowChrome
 {
     public AvFrame Frame { get; }
@@ -53,14 +57,16 @@ public sealed class AvRowChrome
     }
 }
 
+/// <summary>Draws a one-line caption and value pair of fixed height with an optional thin level bar below, such as the aircraft weight in the hangar.</summary>
 public sealed class AvKeyValueRow : AvPart
 {
-    private const float PadX = 10f, Gap = 6f, ValueMinW = 72f;
+    private const float Gap = 6f, ValueMinW = 72f;
     private readonly AvRowChrome chrome;
     private readonly Image bottomRule;
     private readonly TMP_Text key, value;
     private readonly Image meterTrack, meterFill;
     private readonly float rowHeight;
+    private readonly bool recessed;
     private AvState state = AvState.Info;
     private float fill01 = -1f;
     private AvSlot lastSlot;
@@ -71,11 +77,19 @@ public sealed class AvKeyValueRow : AvPart
         string keyText = "",
         bool withMeter = false,
         float height = 28f,
-        AvChamfer chamfer = default)
+        AvChamfer chamfer = default,
+        bool recessed = false)
     {
+        this.recessed = recessed;
         rowHeight = Mathf.Max(18f, height);
         Rect = AvLay.Child(parent, "KeyValueRow");
         chrome = new AvRowChrome(Rect, chamfer, withRail: true);
+        if (recessed)
+        {
+            chrome.Frame.Recessed = true;
+            chrome.Frame.Shade = 0f;
+            chrome.Frame.Stroke = 1f;
+        }
         bottomRule = AvLay.Solid(Rect, "Rule", Color.clear);
         key = AvText.Make(Rect, "Key", AvTextRole.ProseSmall, keyText ?? "", TextAlignmentOptions.MidlineLeft);
         value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
@@ -109,14 +123,19 @@ public sealed class AvKeyValueRow : AvPart
         base.Place(slot);
         lastSlot = slot;
         placed = true;
+        float padX = recessed ? 12f : 10f;
+        float leftPad = recessed ? 14f : padX + 4f;
+        float rightPad = recessed ? 14f : padX;
         AvLay.Place(bottomRule.rectTransform, 0f, slot.H - 1f, slot.W, 1f);
+        bottomRule.gameObject.SetActive(!recessed);
         chrome.Place(slot.H, railInsetY: 5f);
-        float innerW = Mathf.Max(1f, slot.W - 2f * PadX - 4f);
+        float innerW = Mathf.Max(1f, slot.W - leftPad - rightPad);
         float valW = Mathf.Min(Mathf.Max(ValueMinW, AvText.Width(value) + 4f), innerW * 0.55f);
         float keyW = Mathf.Max(1f, innerW - valW - Gap);
-        float textH = meterTrack != null ? Mathf.Max(14f, slot.H - 7f) : slot.H - 1f;
-        AvLay.Place(key.rectTransform, PadX + 4f, 0f, keyW, textH);
-        AvLay.Place(value.rectTransform, slot.W - PadX - valW, 0f, valW, textH);
+        float textH = meterTrack != null ? Mathf.Max(14f, slot.H - (recessed ? 12f : 7f)) : slot.H - 1f;
+        float textY = recessed ? 2f : 0f;
+        AvLay.Place(key.rectTransform, leftPad, textY, keyW, textH);
+        AvLay.Place(value.rectTransform, slot.W - rightPad - valW, textY, valW, textH);
         PlaceMeter(slot);
     }
 
@@ -127,17 +146,31 @@ public sealed class AvKeyValueRow : AvPart
         AvLay.Show(meterTrack, hasFill);
         AvLay.Show(meterFill, hasFill);
         if (!hasFill) return;
-        float barW = Mathf.Max(0f, slot.W - 2f * PadX - 4f);
-        float y = slot.H - 6f;
-        AvLay.Place(meterTrack.rectTransform, PadX + 4f, y, barW, 4f);
-        AvLay.Place(meterFill.rectTransform, PadX + 4f, y, barW * Mathf.Clamp01(fill01), 4f);
+        float left = recessed ? 14f : 14f;
+        float right = recessed ? 14f : 10f;
+        float barW = Mathf.Max(0f, slot.W - left - right);
+        float barH = recessed ? 5f : 4f;
+        float y = slot.H - (recessed ? 11f : 6f);
+        AvLay.Place(meterTrack.rectTransform, left, y, barW, barH);
+        AvLay.Place(meterFill.rectTransform, left, y, barW * Mathf.Clamp01(fill01), barH);
     }
 
     public override void Restyle()
     {
-        chrome.Paint(state, activeRail: state == AvState.Caution || state == AvState.Danger || state == AvState.Ready);
-        bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        key.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+        if (recessed)
+        {
+            Color railCol = state == AvState.Caution || state == AvState.Danger ? AvInk.State(state) : Color.clear;
+            chrome.Frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.04f));
+            chrome.PaintCustom(AvInk.Ground.WithAlpha(0.45f), AvInk.Hairline.WithAlpha(0.48f), railCol);
+            bottomRule.color = Color.clear;
+            bottomRule.gameObject.SetActive(false);
+        }
+        else
+        {
+            chrome.Paint(state, activeRail: state == AvState.Caution || state == AvState.Danger || state == AvState.Ready);
+            bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        }
+        key.color = recessed ? AvInk.Dim : AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
         value.color = state == AvState.Caution || state == AvState.Danger
             ? AvInk.State(state)
             : AvStyleHost.FuiInk("row-value", state, AvTheme.TextPrimary);

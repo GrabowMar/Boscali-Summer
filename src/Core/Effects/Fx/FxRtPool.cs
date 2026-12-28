@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Fx;
 
+/// <summary>
+/// Video memory budget for render textures such as camera feeds, previews, wet canopy and clouds: refuses one that would go
+/// over the cap; the sky's cloud targets have a separate cap.
+/// </summary>
 internal static class FxRtPool
 {
     internal const long CapBytes = 24L * 1024 * 1024;

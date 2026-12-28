@@ -7,6 +7,10 @@ using BoscaliSummer.Features.Mission.Presentation;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+/// <summary>
+/// Installs the WarBox, Fuzzball and Heavyweight game modes: mission list entries, match, network messages, Fuzzball HUD,
+/// battle saves and which extensions each mode turns off.
+/// </summary>
 internal sealed class GamemodesUnit : ExtensionUnit
 {
     public override string UnitId => "gamemodes";

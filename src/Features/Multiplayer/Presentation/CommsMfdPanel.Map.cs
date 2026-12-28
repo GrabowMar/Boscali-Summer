@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Multiplayer.Runtime;
 
 namespace BoscaliSummer.Features.Multiplayer.Presentation;
 
+/// <summary>
+/// The part of the Comms screen that builds the Board tab: ping kinds, team or all channel, drawing tools, pen colour and
+/// width, label text, undo and clear buttons.
+/// </summary>
 internal sealed partial class CommsMfdPanel
 {
     private static readonly CommsTool[] ToolRow =
@@ -131,7 +135,7 @@ internal sealed partial class CommsMfdPanel
         {
             comms.SetTool(CommsTool.None);
             comms.ClearMeasure();
-        }, AvButtonStyle.Quiet, AvIcon.X));
+        }, AvButtonStyle.Default, AvIcon.X));
         toolOffButton.SetGlyphSize(14f);
         toolOffButton.SetRadius(0f);
         AvTip.Set(toolOffButton.Rect, MfdStrings.Comms.EndDrawingTip);
@@ -139,7 +143,7 @@ internal sealed partial class CommsMfdPanel
         var inks = new Color[CommsCatalog.Pens.Length];
         for (int i = 0; i < inks.Length; i++) inks[i] = CommsMesh.Ink(i);
         penRow = p.Add(new InkDeck(p.Content, inks, ink => comms.PenInk = ink,
-            CommsCatalog.PenWidthNames, w => comms.PenWidth = w));
+            CommsCatalog.PenWidthNames, w => comms.PenWidth = w, InkKeys, LineKeys));
 
         labelField = new AvField(p.Content, MfdStrings.Comms.LabelFarpHereCapEast, CommsText.MaxLabel, _ => ArmLabel());
         AvControl placeBtn = AvControl.Make(p.Content, new AvControl.Spec(MfdStrings.Comms.Place, ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin));
@@ -149,8 +153,8 @@ internal sealed partial class CommsMfdPanel
         var clearRow = new AvButtons(p.Content,
             new[]
             {
-                new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
-                new AvControl.Spec(MfdStrings.Comms.ClearMine, () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
+                new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Default, AvIcon.ArrowBackUp),
+                new AvControl.Spec(MfdStrings.Comms.ClearMine, () => comms.ClearMine(), AvButtonStyle.Default, AvIcon.Eraser),
                 new AvControl.Spec(MfdStrings.Comms.ClearAll, () => comms.ClearAll(), AvButtonStyle.Danger, AvIcon.Trash),
             });
         clearAllButton = clearRow.Controls[2];
@@ -289,7 +293,7 @@ internal sealed partial class CommsMfdPanel
                 t.Rail = AvLay.Solid(t.Rect, "Rail", Color.clear);
                 t.Icon = AvIcons.Make(t.Rect, PingIcons[i], IconSize, Color.white);
                 t.Label = AvText.Make(t.Rect, "Label", AvTextRole.Label, ping.Code, TextAlignmentOptions.MidlineLeft);
-                AvTip.Set(t.Rect, MfdStrings.Comms.PingTileTip);
+                AvTip.Set(t.Rect, MfdStrings.Comms.PingTileTipCode(ping.Code));
                 AvText.Fit(t.Label, false);
 
                 AvHit hit = AvHit.On(t.Frame);

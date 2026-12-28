@@ -3,7 +3,7 @@ using System;
 namespace BoscaliSummer.Features.Airframes.Domain;
 
 // VX-77 Stargazer: a two-seat VTOL gunship. Two tilting pods, four engines on one cross-shaft, a tail fan that holds the
-// nose up in the hover, a railgun under the belly and a 30 mm chin gun.
+// nose up in the hover, a railgun under the belly, a 30 mm chin gun, a cannon in each sponson's nose and a twin tail gun.
 // Numbers from the design (nomodkit mods/boscalisummer/docs/design/vx77-stargazer). Model origin: on the tilt axis.
 internal static class Vx77Domain
 {
@@ -24,6 +24,8 @@ internal static class Vx77Domain
 
     public const string ChinMountKey = "BS_VX77_Chin30";
     public const string RailMountKey = "BS_VX77_Railgun";
+    public const string NoseMountKey = "BS_VX77_Nose20";
+    public const string TailMountKey = "BS_VX77_Tail20";
     public const string ChinDonorMountKey = "turret_30mm_chaingun";
     public const string ChinDonorFallbackKey = "turret_20mm_rotary";
 
@@ -32,7 +34,7 @@ internal static class Vx77Domain
     public const float HeightM = 8.18f;
     public const float SpawnOffsetY = 4.66f; // wheels to tilt axis
 
-    public const float EmptyMassKg = 50410f;
+    public const float EmptyMassKg = 51170f;
     public const float MaxMassKg = 78500f; // short take-off
     public const float FuelInternalKg = 18500f;
     public const float DefaultFuelLevel = 0.55f;
@@ -100,25 +102,45 @@ internal static class Vx77Domain
     public const float ChinUpDeg = 10f;
     public const float ChinDownDeg = 60f;
 
+    // 20 mm rotary cannons, one in the flat nose of each sponson. They look ahead and only correct the aim by a few degrees.
+    public const int NoseRounds = 500; // each
+    public const float NoseRpm = 1800f;
+    public const float NoseMuzzleVelocity = 1030f;
+    public const float NoseArcDeg = 4f;
+    public const float LightRoundPierce = .45f; // of the 30 mm round's
+    public const float LightRoundBlast = .4f;
+
+    // Twin 20 mm gun under the tail. Its angles count from straight aft.
+    public const int TailRounds = 800;
+    public const float TailRpm = 1400f;
+    public const float TailMuzzleVelocity = 900f;
+    public const float TailArcDeg = 80f;
+    public const float TailUpDeg = 20f;
+    public const float TailDownDeg = 45f;
+
     public const int ChinStation = 0;
     public const int RailStation = 1;
     public const int BayStation = 2;
     public const int InnerStation = 3;
     public const int MiddleStation = 4;
     public const int OuterStation = 5;
-    public const int StationCount = 6;
+    public const int NoseStation = 6;
+    public const int TailStation = 7;
+    public const int StubStation = 8;
+    public const int TipStation = 9;
+    public const int StationCount = 10;
 
     // Exterior AeroParts, named like the model's nodes, parents first. Gear, guns, canopies and sensors are carried by the
     // part they hang from, so the masses add up to the design's empty weight.
     public static readonly Cb43Domain.PartSpec[] ExteriorParts =
     {
-        new Cb43Domain.PartSpec("Fuselage_Mid", null, 12510f, true, 14f, 1.75f, 1.60f),
+        new Cb43Domain.PartSpec("Fuselage_Mid", null, 12670f, true, 14f, 1.75f, 1.60f),
         new Cb43Domain.PartSpec("Cockpit", "Fuselage_Mid", 4100f, true, 18f, 2.00f, 1.90f),
         new Cb43Domain.PartSpec("Fuselage_Nose", "Cockpit", 3140f, false, 12f, 1.50f, 1.40f),
         new Cb43Domain.PartSpec("Radar_Dome", "Fuselage_Mid", 300f, false),
         new Cb43Domain.PartSpec("TailFan", "Fuselage_Mid", 1130f, false, 6f, 1.20f, 1.15f),
-        new Cb43Domain.PartSpec("Sponson_L", "Fuselage_Mid", 2575f, false, 10f, 1.45f, 1.30f),
-        new Cb43Domain.PartSpec("Sponson_R", "Fuselage_Mid", 2575f, false, 10f, 1.45f, 1.30f),
+        new Cb43Domain.PartSpec("Sponson_L", "Fuselage_Mid", 2875f, false, 10f, 1.45f, 1.30f),
+        new Cb43Domain.PartSpec("Sponson_R", "Fuselage_Mid", 2875f, false, 10f, 1.45f, 1.30f),
         new Cb43Domain.PartSpec("Wing_L", "Fuselage_Mid", 3300f, true, 8f, 1.35f, 1.25f),
         new Cb43Domain.PartSpec("Wing_R", "Fuselage_Mid", 3300f, true, 8f, 1.35f, 1.25f),
         new Cb43Domain.PartSpec("Pod_L", "Wing_L", 7420f, true, 12f, 1.65f, 1.50f),
@@ -169,7 +191,19 @@ internal static class Vx77Domain
         new Cb43Domain.HardpointSetSpec(MiddleStation, "MIDDLE PYLONS", "Hardpoint_Mid", Array.Empty<byte>(), PylonKeys()),
         new Cb43Domain.HardpointSetSpec(OuterStation, "OUTER PYLONS", "Hardpoint_Out", Array.Empty<byte>(), new[]
         {
-            "AAM1_single", "AAM2_single", "AAM3_single", "IRMS1_single", "AAM1_double", "IRMS1_double", "AGM1_single",
+            "AAM1_single", "AAM2_single", "AAM3_single", "IRMS1_single", "AAM1_double", "IRMS1_double", "AGM1_single", "AGM1_double",
+        }),
+        new Cb43Domain.HardpointSetSpec(NoseStation, "NOSE CANNONS (2 x 20 mm)", "Hardpoint_Nose", Array.Empty<byte>(), new[] { NoseMountKey }),
+        new Cb43Domain.HardpointSetSpec(TailStation, "TAIL GUN (2 x 20 mm)", "Tail_Yaw", Array.Empty<byte>(), new[] { TailMountKey }),
+        // Close beside the sponson: nothing wider than a single store fits between its wall and the inner pylon's load.
+        new Cb43Domain.HardpointSetSpec(StubStation, "SPONSON STUBS", "Hardpoint_Stub", Array.Empty<byte>(), new[]
+        {
+            "RocketPod1_single", "Rocket2_4Pod", "RocketPod_70mm_x19", "AGM1_double", "AGM_heavy_single", "ARM1_single",
+            "bomb_250_glide_single", "bomb_250_single", "ECMPod1",
+        }),
+        new Cb43Domain.HardpointSetSpec(TipStation, "WING TIP RAILS", "Hardpoint_Tip", Array.Empty<byte>(), new[]
+        {
+            "AAM1_single", "IRMS1_single", "AAM2_single",
         }),
     };
 
@@ -177,7 +211,7 @@ internal static class Vx77Domain
     {
         "AGM1_quad", "AGM_heavy_single", "AGM_heavy_double", "AGM2_6Pod", "AAM4_double", "AAM2_single", "IRMS1_double",
         "RocketPod1_triple", "Rocket2_4Pod", "bomb_250_glide_double", "bomb_500_single", "bomb_500_glide_single",
-        "ARM1_single", "ARM2_single", "ECMPod1", "VG_DropTank_Heavy",
+        "ARM1_single", "ARM2_single", "RocketPod_70mm_x19", "AShM1_single", "ECMPod1", "VG_DropTank_Heavy",
     };
 
     public static bool IsHangarHostKey(string jsonKey) => string.Equals(jsonKey, HangarHostKey, StringComparison.Ordinal);

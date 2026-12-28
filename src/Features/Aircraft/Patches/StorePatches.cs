@@ -16,6 +16,10 @@ using TMPro;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
+/// <summary>
+/// Decides how a fitted pod registers with the game: AEGIS darts and ALE-X screens become countermeasures instead of
+/// weapons, and the Stormcell jammer stays off the weapon list.
+/// </summary>
 [HarmonyPatch]
 internal static class VanguardWeaponRegisterPatch
 {
@@ -153,6 +157,10 @@ internal static class AegisCountermeasureRearmPatch
     }
 }
 
+/// <summary>
+/// Shows the mod's countermeasures in the flat HUD readout: name with darts or charges left, or ON and OFF with battery
+/// charge for powered systems, in place of the game's jammer text.
+/// </summary>
 [HarmonyPatch]
 internal static class AegisIndicatorPatch
 {

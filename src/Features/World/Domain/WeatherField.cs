@@ -19,6 +19,7 @@ internal struct WeatherPoint
     public float ClusterCover;
     public float CellCover;
     public float CellShape;
+    public float StormField, StormTop, AnvilField;
     public float CloudBase;
     public float BaseVariation;
     public float LowTop;
@@ -40,6 +41,10 @@ internal struct WeatherPoint
     public float WindSpeed => (float)Math.Sqrt(WindX * WindX + WindZ * WindZ);
 }
 
+/// <summary>
+/// Answers what the weather is at any map position for one weather key and time: rain, cloud base and cover, wind, gusts,
+/// turbulence, lightning, hail, visibility and temperature.
+/// </summary>
 internal sealed class WeatherField
 {
     public const float MaxRainRate = 150f;
@@ -52,6 +57,7 @@ internal sealed class WeatherField
     private readonly StormLattice.Neighbourhood stormNear = new StormLattice.Neighbourhood();
     private readonly CumulusLattice.Neighbourhood cumulusNear = new CumulusLattice.Neighbourhood();
     private readonly Superstructure[] superstructures = new Superstructure[Superstructures.MaxCount];
+    private readonly StormCell[] setStorms = new StormCell[Superstructures.MaxStorms];
     private readonly StormCell[] oceanCoreScratch = new StormCell[12];
     private readonly float[] oceanCoreDist2 = new float[12];
     private readonly float[] oceanCoreStrength = new float[12];
@@ -81,12 +87,15 @@ internal sealed class WeatherField
     private float prevailingX, prevailingZ;
 
     public int SuperstructureCount { get; private set; }
+    public int SetStormCount { get; private set; }
     public float HazeScale { get; private set; } = 1f;
     public float PrevailingHeading { get; private set; }
     public bool IsBuilt => Key != null;
 
     public SkyParams RowAt(float x, float z) => tapeIsConstant ? constantRow : Tape.At(frame.S(x, z));
     public Superstructure SuperstructureAt(int index) => superstructures[index];
+    // The storm cells the set pieces are made of, in tape metres like the lattice's own.
+    public StormCell SetStormAt(int index) => setStorms[index];
 
     public void Build(WeatherKey key, float time, float halfX, float halfZ, float hourOfDay = 12f, float hazeScale = 1f, bool moving = false)
     {
@@ -117,7 +126,18 @@ internal sealed class WeatherField
         WeatherMath.HeadingToVector(PrevailingHeading + 0f, out prevailingX, out prevailingZ);
 
         SuperstructureCount = Superstructures.Fill(superstructures, key.LayoutSeed, RowAt(0f, 0f),
-            HalfX, HalfZ, PrevailingHeading, key.Sets, key.HasAnchor, key.AnchorX, key.AnchorZ);
+            HalfX, HalfZ, PrevailingHeading, key.Sets, key.HasAnchor, key.AnchorX, key.AnchorZ, latticeSource.Tropopause);
+        RaiseSetStorms();
+    }
+
+    private void RaiseSetStorms()
+    {
+        SetStormCount = 0;
+        for (int i = 0; i < SuperstructureCount; i++)
+        {
+            ref readonly Superstructure s = ref superstructures[i];
+            SetStormCount = Superstructures.Storms(s, Key.LayoutSeed, i, RowAt(s.X, s.Z).CloudBase, latticeSource.Tropopause, frame, setStorms, SetStormCount);
+        }
     }
 
     public void UseFixtureTape(TapeSampler tape, TapeFrame frame)
@@ -129,11 +149,13 @@ internal sealed class WeatherField
         TapeSource = null;
         if (tapeIsConstant) constantRow = tape.At(0f);
         ResetLattice();
+        RaiseSetStorms();
     }
 
     private void ResetLattice()
     {
-        var next = new LatticeSource(Key.TapeId, Key.LayoutSeed, Tape, frame, tapeMarkers);
+        var next = new LatticeSource(Key.TapeId, Key.LayoutSeed, Tape, frame, tapeMarkers, CloudHeights.Tropopause(Key.Climate),
+            (Key.Sets & Superstructures.LocalStormSet) != 0);
 
         if (!haveLattice || !next.ResolvesLike(latticeSource))
         {
@@ -150,13 +172,36 @@ internal sealed class WeatherField
     public int ActiveCellCount(float x, float z, float range)
     {
         Frame.ToTape(x, z, out float qx, out float qz);
-        return StormLattice.CountActive(Lattice, stormCache, qx, qz, range);
+        int total = StormLattice.CountActive(Lattice, stormCache, qx, qz, range);
+        for (int i = 0; i < SetStormCount; i++)
+            if (setStorms[i].Strength >= StormLattice.ActiveStrength && setStorms[i].Distance(qx, qz) <= range) total++;
+        return total;
     }
 
     public int ActiveGroupCount(float x, float z, float range)
     {
         Frame.ToTape(x, z, out float qx, out float qz);
         return CumulusLattice.CountActive(Lattice, cumulusCache, qx, qz, range);
+    }
+
+    /// <summary>The storms of the lattice and of the set pieces, in tape metres, nearest first.</summary>
+    public int NearestStorms(float globalX, float globalZ, float range, StormCell[] into)
+    {
+        if (!IsBuilt) return 0;
+        Frame.ToTape(globalX, globalZ, out float qx, out float qz);
+        int count = Lattice.NoStorms ? 0 : StormLattice.Enumerate(Lattice, qx, qz, range, into, into.Length);
+        for (int i = 0; i < SetStormCount; i++)
+        {
+            float far = setStorms[i].Distance(qx, qz);
+            if (setStorms[i].Strength < StormLattice.ActiveStrength || far > range) continue;
+            int at = count;
+            while (at > 0 && into[at - 1].Distance(qx, qz) > far) at--;
+            if (at >= into.Length) continue;
+            count = Math.Min(count + 1, into.Length);
+            for (int j = count - 1; j > at; j--) into[j] = into[j - 1];
+            into[at] = setStorms[i];
+        }
+        return count;
     }
 
     public int FillNearestStormCores(float globalX, float globalZ, float range,
@@ -166,7 +211,7 @@ internal sealed class WeatherField
         int cap = Math.Min(Math.Min(maxCount, oceanCoreScratch.Length),
             Math.Min(Math.Min(outX.Length, outZ.Length), Math.Min(outRing.Length, outStrength.Length)));
         if (cap <= 0 || !Scalar.IsFinite(globalX) || !Scalar.IsFinite(globalZ) || !Scalar.IsFinite(range) || range <= 0f) return 0;
-        if (Lattice.ConstantConvective == 0f) return 0;
+        if (Lattice.NoStorms && SetStormCount == 0) return 0;
 
         Frame.ToTape(globalX, globalZ, out float qx, out float qz);
         float clampedRange = Math.Min(range, StormLattice.EnumerateHalf * StormLattice.Cell);
@@ -179,34 +224,9 @@ internal sealed class WeatherField
         for (int gx = cx - rings; gx <= cx + rings; gx++)
         {
             int n = StormLattice.Fetch(Lattice, stormCache, gx, gz, out StormCell[] items);
-            for (int i = 0; i < n; i++)
-            {
-                ref readonly StormCell c = ref items[i];
-                if (c.Strength < StormLattice.ActiveStrength) continue;
-                float down = c.DowndraftLevel;
-                if (down <= 0.05f) continue;
-                float strength = Scalar.Clamp01(down * Scalar.Clamp01(c.PeakRain / 80f));
-                if (strength <= 0.02f) continue;
-                float dx = c.X - qx, dz = c.Z - qz;
-                float d2 = dx * dx + dz * dz;
-                if (d2 > r2) continue;
-
-                int at = found;
-                while (at > 0 && StormCoreBefore(c, d2, oceanCoreScratch[at - 1], oceanCoreDist2[at - 1])) at--;
-                if (at >= cap) continue;
-                int last = Math.Min(found, cap - 1);
-                for (int j = last; j > at; j--)
-                {
-                    oceanCoreScratch[j] = oceanCoreScratch[j - 1];
-                    oceanCoreDist2[j] = oceanCoreDist2[j - 1];
-                    oceanCoreStrength[j] = oceanCoreStrength[j - 1];
-                }
-                oceanCoreScratch[at] = c;
-                oceanCoreDist2[at] = d2;
-                oceanCoreStrength[at] = strength;
-                if (found < cap) found++;
-            }
+            for (int i = 0; i < n; i++) KeepStormCore(items[i], qx, qz, r2, cap, ref found);
         }
+        for (int i = 0; i < SetStormCount; i++) KeepStormCore(setStorms[i], qx, qz, r2, cap, ref found);
 
         for (int i = 0; i < found; i++)
         {
@@ -218,6 +238,32 @@ internal sealed class WeatherField
             outStrength[i] = oceanCoreStrength[i];
         }
         return found;
+    }
+
+    private void KeepStormCore(in StormCell c, float qx, float qz, float r2, int cap, ref int found)
+    {
+        if (c.Strength < StormLattice.ActiveStrength) return;
+        float down = c.DowndraftLevel;
+        if (down <= 0.05f) return;
+        float strength = Scalar.Clamp01(down * Scalar.Clamp01(c.PeakRain / 80f));
+        if (strength <= 0.02f) return;
+        float dx = c.X - qx, dz = c.Z - qz;
+        float d2 = dx * dx + dz * dz;
+        if (d2 > r2) return;
+
+        int at = found;
+        while (at > 0 && StormCoreBefore(c, d2, oceanCoreScratch[at - 1], oceanCoreDist2[at - 1])) at--;
+        if (at >= cap) return;
+        for (int j = Math.Min(found, cap - 1); j > at; j--)
+        {
+            oceanCoreScratch[j] = oceanCoreScratch[j - 1];
+            oceanCoreDist2[j] = oceanCoreDist2[j - 1];
+            oceanCoreStrength[j] = oceanCoreStrength[j - 1];
+        }
+        oceanCoreScratch[at] = c;
+        oceanCoreDist2[at] = d2;
+        oceanCoreStrength[at] = strength;
+        if (found < cap) found++;
     }
 
     private static bool StormCoreBefore(in StormCell a, float d2a, in StormCell b, float d2b)
@@ -276,15 +322,14 @@ internal sealed class WeatherField
         float outX = 0f, outZ = 0f, vertical = 0f;
         float lightning = 0f;
         float core = 0f;
-        float towerDepth = 0f;
+        float clearAnvils = 1f;
         bool hail = false;
 
         stormNear.Refresh(latticeSource, stormCache, qx, qz);
 
-        float anvilFlare = local.Anvil > 0.05f ? CloudShape.Footprint(0.82f, local.Anvil) : 0f;
-        for (int i = 0; i < stormNear.Count; i++)
+        for (int i = 0; i < stormNear.Count + SetStormCount; i++)
         {
-            ref StormCell cell = ref stormNear.Items[i];
+            ref StormCell cell = ref (i < stormNear.Count ? ref stormNear.Items[i] : ref setStorms[i - stormNear.Count]);
             float dx = qx - cell.X, dz = qz - cell.Z;
             if (dx * dx + dz * dz >= cell.Reach * cell.Reach) continue;
 
@@ -307,18 +352,13 @@ internal sealed class WeatherField
             if (depth > core) core = depth;
             if (cell.Hail && depth > 0.5f) hail = true;
 
-            float column = shape > 0f ? (float)Math.Pow(shape, 0.65f) : 0f;
-            float anvilReach = cell.Radius * 1.35f * anvilFlare;
-            if (anvilFlare > 0f && dx * dx + dz * dz < (anvilReach + cell.Radius * 0.55f) * (anvilReach + cell.Radius * 0.55f))
-            {
-                float shelf = 1f - WeatherMath.Smoothstep(anvilReach, anvilReach + cell.Radius * 0.55f, dist);
-                shelf *= WeatherMath.Smoothstep(0.25f, 0.45f, local.Anvil);
-                shelf *= 0.82f + 0.18f * Scalar.Clamp01(shape);
-                if (shelf > column) column = shelf;
-            }
-            float cellDepth = (cell.Top - cell.Base) * column;
-            if (cellDepth > towerDepth) towerDepth = cellDepth;
+            // The strongest footprint names the storm that stands here. An anvil must not raise its neighbours, so it has a field of its own.
+            float footprint = cell.FootprintAt(dist);
+            if (footprint > point.StormField) { point.StormField = footprint; point.StormTop = cell.Top - cell.Base; }
+            clearAnvils *= 1f - cell.AnvilAt(dx, dz, prevailingX, prevailingZ);
         }
+        point.AnvilField = 1f - clearAnvils;
+        float towerDepth = point.StormTop * WeatherMath.Smoothstep(0.10f, 0.25f, point.StormField);
 
         CumulusLattice.Sample(latticeSource, cumulusCache, cumulusNear, qx, qz, out float clearClusters, out float groupShape, out float groupCrown);
         if (groupShape > point.CellShape) point.CellShape = groupShape;
@@ -335,17 +375,14 @@ internal sealed class WeatherField
 
         float cloudBase = local.CloudBase + local.BaseVariation * baseField.At(qx, qz) -
             300f * WeatherMath.Smoothstep(0f, 15f, rain);
-        point.CloudBase = Scalar.Clamp(cloudBase, 250f, 3600f);
+        point.CloudBase = Scalar.Clamp(cloudBase, 250f, 3900f);
         point.BaseVariation = local.BaseVariation;
         float stratiformCover = Scalar.Clamp01(1f - (1f - coverBase) * clearClusters);
         CloudGenus genus = CloudShape.Resolve(local);
         float deck = Scalar.Lerp(genus.PuffDepth, Math.Max(genus.PuffDepth, local.DeckDepth), genus.SheetBlend);
         deck = Math.Max(280f, deck);
-        float crownDepth = Math.Max(towerDepth, groupCrown);
-        float crown = crownDepth > 0f ? point.CloudBase + crownDepth : 0f;
-
-        crown = Scalar.Lerp(Math.Min(crown, CloudShape.TowerCap(point.CloudBase, genus, local.DeckDepth)), crown, genus.TowerBlend);
-        point.LowTop = Math.Max(point.CloudBase + deck * (0.5f + 0.5f * stratiformCover), crown);
+        point.LowTop = point.CloudBase + Math.Max(deck * (0.5f + 0.5f * stratiformCover), Math.Max(towerDepth, Math.Min(groupCrown, 1.15f * deck)));
+        point.StormTop += point.CloudBase;
         point.CloudTop = point.LowTop;
 
         point.DeckTop = point.CloudBase + Math.Max(genus.PuffDepth, local.DeckDepth) + genus.BaseWobble * 0.5f;

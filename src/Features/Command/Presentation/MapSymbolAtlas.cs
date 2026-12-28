@@ -31,6 +31,10 @@ internal enum MapGlyph
 
 internal enum MapSide { Friendly, Hostile, Neutral }
 
+/// <summary>
+/// Picks the icon for a class of unit (armour, SAM, radar, ship and so on) for map symbols and the map legend, from the
+/// mod's vehicle sheet or the game's own map icons.
+/// </summary>
 internal static class MapSymbolAtlas
 {
     private static readonly Dictionary<string, Sprite> vanilla =

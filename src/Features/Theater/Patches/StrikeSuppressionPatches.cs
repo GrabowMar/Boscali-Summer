@@ -31,6 +31,10 @@ internal static class StrikeSuppressionBlastPatch
     }
 }
 
+/// <summary>
+/// Stops a gun from firing on the host while its rooftop nest is pinned by nearby bombs or cannon fire; a prefix on the
+/// game's gun fire method.
+/// </summary>
 [HarmonyPatch]
 internal static class PinnedNestGunPatch
 {

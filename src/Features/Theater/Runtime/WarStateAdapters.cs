@@ -10,6 +10,10 @@ using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
+/// <summary>
+/// Translates the war model for other extensions: enemy generals spotted for strikes, commander cards, world events,
+/// contracts on the job board, morale and the count of bases held.
+/// </summary>
 internal sealed class WarStateAdapters :
     TheaterState.IHighCommandHandler,
     TheaterState.IActiveEventsHandler,
@@ -21,13 +25,11 @@ internal sealed class WarStateAdapters :
     private readonly List<SecondaryObjectiveView> objectives = new List<SecondaryObjectiveView>(16);
     private readonly List<WarEventHistoryEntry> eventHistory = new List<WarEventHistoryEntry>(16);
     private readonly HashSet<string> seenEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud, historyRevision;
+    private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud;
     private string lastEventKey = string.Empty, lastActionResult = string.Empty;
     private ActiveEventView cachedEvent;
     private WarEventHistoryEntry? activeHistoryCandidate;
 
-    internal IReadOnlyList<WarEventHistoryEntry> EventHistory => eventHistory;
-    internal int HistoryRevision => historyRevision;
     internal bool HasEventOccurred(string id) => !string.IsNullOrEmpty(id) && seenEventIds.Contains(id);
 
     public WarStateAdapters(WarSpineService owner) => spine = owner;
@@ -58,13 +60,12 @@ internal sealed class WarStateAdapters :
                 float dx = g.X - nearX, dz = g.Z - nearZ, d2 = dx * dx + dz * dz;
                 if (d2 > maxSq || d2 >= bestD2) continue;
                 bestD2 = d2;
-                int frontId = g.AttachmentKind == WarGeneralAttachmentKind.Front ? g.AttachmentTargetId : 0;
                 string zoneName = spine.Model.TryGetZone(g.AttachmentTargetId, out Zone gz) && !string.IsNullOrEmpty(gz.Name)
                     ? gz.Name
                     : (g.IsInTransit ? "In Transit" : "Command Post");
                 target = new CommandPostTarget(
                     g.Id,
-                    frontId != 0 ? spine.TryGetFrontHqUnit(frontId) : null,
+                    g.AttachmentKind == WarGeneralAttachmentKind.Objective ? spine.TryGetGeneralUnit(g.Id) : null,
                     g.X, 0f, g.Z,
                     g.RankTitle,
                     g.Name,
@@ -99,7 +100,7 @@ internal sealed class WarStateAdapters :
                 string post = g.AttachmentKind switch
                 {
                     WarGeneralAttachmentKind.TheaterHq => "THEATER HQ",
-                    WarGeneralAttachmentKind.Front => $"FRONT #{g.AttachmentTargetId}",
+                    WarGeneralAttachmentKind.Objective => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone oz) ? oz.Name : "IN THE FIELD",
                     WarGeneralAttachmentKind.Factory => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone fz) ? $"FACTORY {fz.Name}" : "FACTORY",
                     WarGeneralAttachmentKind.City => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone cz) ? $"CITY {cz.Name}" : "CITY",
                     _ => "RESERVE",
@@ -119,24 +120,6 @@ internal sealed class WarStateAdapters :
             return commanders;
         }
 
-        IReadOnlyList<Front> fronts = spine.Model.Fronts;
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            Front f = fronts[i];
-            if (localSide != 0 && f.Side != localSide) continue;
-            spine.Model.TryGetZone(f.HqZoneId, out Zone hq);
-            string trait = f.CommanderTrait switch
-            {
-                WarCommanderTrait.Spearhead => "SPEARHEAD (+20% ATTACK)",
-                WarCommanderTrait.Engineer => "ENGINEER (+25% TRENCH, +15% DEF)",
-                WarCommanderTrait.Signal => "SIGNAL (+15% SUPPLY)",
-                WarCommanderTrait.Quartermaster => "QUARTERMASTER (+15% READINESS)",
-                _ => "NO TRAIT",
-            };
-            commanders.Add(new CommanderView(f.CommanderId, 1, localSide != 0 && f.Side == localSide, !f.HqAlive,
-                f.CommanderName, "GEN", "FRONT COMMANDER", hq != null ? hq.Name : $"Front {f.Id}",
-                trait, f.PlanSentence, f.CommanderId, null, 0f, hq != null ? hq.X : 0f, hq != null ? hq.Z : 0f, 1500, !f.HqAlive));
-        }
         return commanders;
     }
 
@@ -171,8 +154,7 @@ internal sealed class WarStateAdapters :
                     def != null ? def.Tier : WarEventTier.Medium,
                     def != null ? def.Category : WarEventCategory.Economic);
                 seenEventIds.Add(raw.Id);
-                historyRevision++;
-                EventStarted?.Invoke(view);
+                        EventStarted?.Invoke(view);
             }
         }
     }
@@ -183,7 +165,6 @@ internal sealed class WarStateAdapters :
         if (cap <= 0) return;
         eventHistory.Insert(0, entry);
         while (eventHistory.Count > cap) eventHistory.RemoveAt(eventHistory.Count - 1);
-        historyRevision++;
     }
 
     private ActiveEventView GetCurrentEventView()
@@ -398,7 +379,7 @@ internal sealed class WarStateAdapters :
     public void Reset()
     {
         EventStarted = null; commanders.Clear(); commandLog.Clear(); objectives.Clear();
-        eventHistory.Clear(); seenEventIds.Clear(); activeHistoryCandidate = null; historyRevision = 0;
+        eventHistory.Clear(); seenEventIds.Clear(); activeHistoryCandidate = null;
         cachedCmdRevision = cachedObjRevision = -1; lastEventKey = lastActionResult = string.Empty;
         cachedEvent = null; selectedForHud = 0;
     }

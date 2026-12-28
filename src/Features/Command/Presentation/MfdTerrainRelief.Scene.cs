@@ -14,6 +14,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the 3D relief map that loads the baked height file and satellite picture and builds the hidden terrain
+/// meshes, colliders, sea and materials in steps over several frames.
+/// </summary>
 internal static partial class MfdTerrainRelief
 {
     private static bool LoadHeightfield()
@@ -533,13 +537,6 @@ internal static partial class MfdTerrainRelief
     private static float ModelHeight(int x, int z) =>
         (heights[Reflect(z, Samples) * Samples + Reflect(x, Samples)] - seaLevel) *
         VerticalScale * ModelWidth / 81920f;
-
-    // Sample at a quarter of a displayed terrain cell when locating a shoreline crossing.
-    internal static float ShoreProbeSpacing => Mathf.Min(source.MapSize.x, source.MapSize.y) * SurfaceStride / (4f * (Samples - 1));
-
-    internal static bool IsDryOnChart(Vector2 point) =>
-        Mathf.Abs(point.x) <= source.MapSize.x * .5f && Mathf.Abs(point.y) <= source.MapSize.y * .5f &&
-        GroundHeight(point.x, point.y) > WaterModelHeight + .5f * VerticalScale * ModelWidth / 81920f;
 
     private static float GroundHeight(float worldX, float worldZ)
     {

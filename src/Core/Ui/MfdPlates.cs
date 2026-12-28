@@ -6,6 +6,10 @@ namespace BoscaliSummer.Core.Ui;
 
 public enum MfdPlate { Flight, Convoy, Airfield, Coast, Ridge, Cloud, Signals, Contours }
 
+/// <summary>
+/// Puts small illustrations (convoy, airfield, coast, clouds) on mission, job, drone and weather panels, cut from one
+/// shared picture; hides the image if that picture is missing.
+/// </summary>
 public static class MfdPlates
 {
     private const int Columns = 4, Rows = 2, Cell = 128;

@@ -8,6 +8,10 @@ internal enum MapBoxMode { None, Add, Drop }
 
 internal enum MapRightClick { Tool, StrOrder, Wing, Native, Card }
 
+/// <summary>
+/// Pure rules for the mouse on the big map: whether a drag boxes, adds or drops contacts, and who gets a right click (armed
+/// tool, STR order, wing, stock waypoint or the menu card).
+/// </summary>
 internal static class MapClickRules
 {
     public static MapBoxMode BoxMode(bool ctrl, bool shift, bool dragBoxes) =>

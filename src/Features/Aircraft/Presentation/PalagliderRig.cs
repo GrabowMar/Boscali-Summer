@@ -10,21 +10,20 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 // Moves what is only seen to move on the Palaglider: wing and risers, propeller, front wheel, wheels, the pilot's hands, legs and
 // head, and the instrument. The forces are PalagliderFlight's. All positions are in the aircraft's frame.
-internal sealed class PalagliderRig : MonoBehaviour
+internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
 {
     private const float SpinUp = 2600f, SpinDown = 700f, NoseDrop = 95f, DropHeight = 12f, DropTime = 1.2f;
     private const float HandTime = .8f, HandsRestAfter = 4f, FlareHeight = 15f, CloseUp = 90f;
     private const float HandleLength = .121f, HandleGap = .034f; // from the knot to the middle of the grip; from the pulley to the knot when parked
     private const int UpperArm = PilotSkeleton.UpperArm, Thigh = PilotSkeleton.Thigh;
     private static readonly int RiseId = Shader.PropertyToID("_Rise"), PullId = Shader.PropertyToID("_Pull"), FloorId = Shader.PropertyToID("_Floor"),
-        InsideId = Shader.PropertyToID("_Inside"), SpeedId = Shader.PropertyToID("_Speed"), ReadId = Shader.PropertyToID("_Read"), MoreId = Shader.PropertyToID("_More");
+        InsideId = Shader.PropertyToID("_Inside"), SpeedId = Shader.PropertyToID("_Speed");
     private static readonly Quaternion Torso = Quaternion.Euler(-PalagliderMotion.Recline, 0f, 0f);
-    private static readonly Vector3 CableEnd = new Vector3(.215f, -.42f, -.34f);
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private PalagliderFlight flight;
     [SerializeField] private Renderer[] cloth, blades, worn; // worn: on the pilot's own head
-    [SerializeField] private Renderer disc, screen;
+    [SerializeField] private Renderer disc;
     [SerializeField] private Transform rotor, nose, fork, throttle, vario, head;
     [SerializeField] private Transform[] wheels, risers, handles; // left, right (front)
     [SerializeField] private LineRenderer[] cords; // brake left, brake right, throttle cable
@@ -33,15 +32,16 @@ internal sealed class PalagliderRig : MonoBehaviour
     [SerializeField] private Vector3[] pulleys, pegAnkles;
     [SerializeField] private Vector3 seat, pegToe;
 
-    private readonly float[] reach = new float[2], pull = new float[2], rolled = new float[3], grip = { -1f, -1f };
-    private readonly Vector3[] cable = new Vector3[9];
+    private readonly float[] reach = new float[2], pull = new float[2], rolled = new float[3], grip = { -1f, -1f }, lift = { -1f, -1f };
+    private readonly Vector3[] cable = new Vector3[17], bends = new Vector3[7];
     private PilotSkeleton skeleton;
     private MaterialPropertyBlock block;
     private Vector3 lastVelocity, push, weight = Vector3.up * 9.81f;
     private Quaternion bed; // which way the wing's own frame is turned
     private float back, backRate, side, sideRate, legAhead, legAheadRate, legRight, legRightRate, look;
-    private float rpm, ghost, dropped, handsUsed = -99f, restless, readAt;
-    private bool seen, inside, empty;
+    private float rpm, ghost, dropped, handsUsed = -99f, restless;
+    private bool seen, inside, empty, grips;
+    private int sleeves = -1; // Lift_L, with Lift_R behind it: the armpits for raised arms
 
     internal float Rpm => rpm;
 
@@ -56,7 +56,6 @@ internal sealed class PalagliderRig : MonoBehaviour
         rig.blades = new Renderer[] { part["blades"], part["blades_far"] };
         rig.worn = new Renderer[] { part["helmet"], part["scarf"] };
         rig.disc = part["disc"];
-        rig.screen = part["screen"];
         node["fork"].SetParent(node["nose"], true);
         node["wheel_n"].SetParent(node["fork"], true);
         node["scarf"].localPosition = node["helmet"].localPosition = model.Points["head"];
@@ -70,7 +69,7 @@ internal sealed class PalagliderRig : MonoBehaviour
         rig.pegToe = model.Points["toe_r"] - model.Points["ank_r"];
         rig.seat = model.Points["pelvis"];
         rig.cords = new[] { PalagliderVisuals.Cord(prefab.transform, "brake_l", .0026f, 2), PalagliderVisuals.Cord(prefab.transform, "brake_r", .0026f, 2), PalagliderVisuals.Cord(prefab.transform, "cable", .0062f, rig.cable.Length) };
-        rig.crew = new List<GameObject> { node["helmet"].gameObject, node["scarf"].gameObject, node["vario"].gameObject, node["throttle"].gameObject, part["pilot_far"].gameObject, rig.cords[2].gameObject };
+        rig.crew = new List<GameObject> { node["helmet"].gameObject, node["scarf"].gameObject, node["vario"].gameObject, node["throttle"].gameObject, part["pilot_far"].gameObject, part["pilot_pala_far"].gameObject, rig.cords[2].gameObject };
         if (model.Pilot != null) rig.crew.Add(model.Pilot.gameObject);
         rig.body = model.Pilot;
         Levels(prefab.transform, model);
@@ -79,10 +78,31 @@ internal sealed class PalagliderRig : MonoBehaviour
 
     private void Awake()
     {
-        if (body != null) skeleton = new PilotSkeleton(body);
+        Wear();
+    }
+
+    // The bones follow the mesh the pilot wears: PalagliderLiverySwapper calls this after it has changed it.
+    internal void Wear()
+    {
+        if (body == null || body.sharedMesh == null) return;
+        skeleton = new PilotSkeleton(body);
+        grips = body.sharedMesh.blendShapeCount >= 2;
+        sleeves = body.sharedMesh.GetBlendShapeIndex("Lift_L");
+        if (body.sharedMesh.GetBlendShapeIndex("Lift_R") != sleeves + 1) sleeves = -1;
+        grip[0] = grip[1] = lift[0] = lift[1] = -1f;
+        body.bones[PilotSkeleton.Head].localScale = Vector3.zero; // this one flies in our own helmet, not in the jet pilot's
     }
 
     internal bool HasPilot => body != null;
+    internal bool Inside => inside;
+
+    // The flight computer's own values (PalagliderGlass): speed through the air, and whether the engine turns.
+    void ICockpitGlassFeed.Feed(GlassData d)
+    {
+        d.Speed = (aircraft.rb.linearVelocity - aircraft.GetWindVelocity()).magnitude;
+        PalagliderVarioPage page = d.Page<PalagliderVarioPage>();
+        if (page != null) page.Running = rpm > 100f;
+    }
 
     // The pilot once more, for the jumper.
     internal SkinnedMeshRenderer Double(Transform parent, out Transform helmet, out Transform scarf)
@@ -132,7 +152,6 @@ internal sealed class PalagliderRig : MonoBehaviour
         if (away > CloseUp) return;
         Hands(dt);
         Legs(dt);
-        if (Time.time >= readAt) { readAt = Time.time + .2f; Read(); }
     }
 
     // What the seat pushes with, smoothed: legs hang along it, the wing lags behind it.
@@ -246,17 +265,15 @@ internal sealed class PalagliderRig : MonoBehaviour
             int arm = UpperArm + 3 * k;
             Vector3 shoulder = seat + Torso * skeleton.Rest[arm], fingers = PalagliderMotion.Fingers(shoulder, fist);
             Quaternion hand = Quaternion.LookRotation(right ? Vector3.left : Vector3.right, fingers);
-            skeleton.Limb(arm, Torso, shoulder, PalagliderMotion.Wrist(fist, fingers), PalagliderMotion.ElbowPole(right), hand, true);
+            skeleton.Limb(arm, Torso, shoulder, PalagliderMotion.Wrist(fist, fingers), PalagliderMotion.ElbowPole(right, reach[k]), hand, true);
             float closed = right ? 100f : 100f * Mathf.InverseLerp(PalagliderMotion.Pickup - .1f, PalagliderMotion.Pickup, reach[k]) * .9f + 10f;
-            if (Mathf.Abs(closed - grip[k]) > .5f) body.SetBlendShapeWeight(k, grip[k] = closed);
+            if (grips && Mathf.Abs(closed - grip[k]) > .5f) body.SetBlendShapeWeight(k, grip[k] = closed);
+            float raised = 100f * PalagliderMotion.Raised(shoulder, skeleton.At(arm + 1));
+            if (sleeves >= 0 && Mathf.Abs(raised - lift[k]) > .5f) body.SetBlendShapeWeight(sleeves + k, lift[k] = raised);
             if (!right) continue;
             throttle.SetLocalPositionAndRotation(fist + hand * new Vector3(-.004f, .002f, 0f), Quaternion.LookRotation(hand * Vector3.up, hand * Vector3.forward));
-            Vector3 leaves = fist - hand * Vector3.forward * .055f, bow = leaves - hand * new Vector3(0f, .10f, .10f);
-            for (int i = 0; i < cable.Length; i++)
-            {
-                float t = i / (cable.Length - 1f), u = 1f - t;
-                cable[i] = leaves * (u * u * u) + bow * (3f * u * u * t) + (CableEnd + new Vector3(.05f, .12f, .14f)) * (3f * u * t * t) + CableEnd * (t * t * t);
-            }
+            PalagliderMotion.Cable(bends, fist, fingers, hand * Vector3.forward, skeleton.At(arm + 2), skeleton.At(arm + 1));
+            for (int i = 0; i < cable.Length; i++) cable[i] = PalagliderMotion.Spline(bends, i / (cable.Length - 1f));
             cords[2].SetPositions(cable);
         }
     }
@@ -275,24 +292,13 @@ internal sealed class PalagliderRig : MonoBehaviour
             Vector3 hip = seat + Torso * skeleton.Rest[leg];
             Vector3 free = hip + PalagliderMotion.LooseAnkle(right, skeleton.Length(leg), skeleton.Length(leg + 1), legAhead, legRight, out Vector3 toe);
             Vector3 peg = transform.InverseTransformPoint(fork.TransformPoint(pegAnkles[right ? 1 : 0]));
-            toe = Vector3.Slerp(new Vector3(right ? pegToe.x : -pegToe.x, pegToe.y, pegToe.z).normalized, toe, loose);
+            Vector3 onPeg = transform.InverseTransformDirection(fork.TransformDirection(new Vector3(right ? pegToe.x : -pegToe.x, pegToe.y, pegToe.z))).normalized;
+            toe = Vector3.Slerp(onPeg, toe, loose); // on the pegs the boots turn with them
             Vector3 up = Vector3.Cross(toe, Vector3.Cross(Vector3.up, toe));
             Vector3 knee = skeleton.Limb(leg, Torso, hip, Vector3.Lerp(peg, free, loose), PalagliderMotion.KneePole(right), Quaternion.LookRotation(up, toe), false);
             if (right) continue;
-            Vector3 along = knee - hip, at = hip + along * .74f, face = Vector3.Cross(along, Vector3.Cross(Vector3.up, along)).normalized;
-            at += face * .098f + Vector3.left * .012f;
-            face = (face + (aircraft.cockpitViewPoint.localPosition - at).normalized).normalized;
+            Vector3 at = PalagliderMotion.Instrument(hip, knee, out Vector3 face);
             vario.SetLocalPositionAndRotation(at, Quaternion.LookRotation(Vector3.Cross(face, Vector3.Cross(Vector3.left, face)), face));
         }
-    }
-
-    private void Read()
-    {
-        if (!screen.isVisible) return;
-        float air = (aircraft.rb.linearVelocity - aircraft.GetWindVelocity()).magnitude;
-        block.Clear();
-        block.SetVector(ReadId, new Vector4(Mathf.Max(aircraft.radarAlt, 0f), aircraft.rb.linearVelocity.y, air * 3.6f, rpm));
-        block.SetVector(MoreId, new Vector4(aircraft.GetFuelLevel(), 0f, 1f, 0f));
-        screen.SetPropertyBlock(block);
     }
 }

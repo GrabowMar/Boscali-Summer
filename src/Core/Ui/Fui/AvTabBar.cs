@@ -5,6 +5,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws the tab buttons under a panel header, wraps them into rows when labels need room, can hide single tabs and slides
+/// the underline to the one picked.
+/// </summary>
 public sealed class AvTabBar : AvPart
 {
     public const int MaxPerRow = 6;

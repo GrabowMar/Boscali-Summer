@@ -199,7 +199,8 @@ internal sealed class WarPlantService : ISceneService
         // Trees have no colliders, so open ground waits for the forest index like OPS does.
         if (!WarState.Available || (!ForestIndex.SharedCurrent && Time.timeSinceLevelLoad < ForestWaitS)) return;
         WarSnapshotView snap = WarState.Snapshot;
-        if (snap.Zones == null || snap.Zones.Count == 0) return;
+        // One territory has no front to fight over, and on an open-sea map a refinery would bury its only rock.
+        if (snap.Zones == null || snap.Zones.Count < 2) return;
         for (int k = 0; k < WarResources.Count; k++)
         {
             Building b = found[k];

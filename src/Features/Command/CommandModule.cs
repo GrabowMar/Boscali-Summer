@@ -3,6 +3,10 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command;
 
+/// <summary>
+/// Entry point of the Command extension: its on/off switch and the units for target presets, the tactical map and the STR
+/// command board; not loaded on a dedicated server.
+/// </summary>
 internal sealed class CommandModule : BoscaliExtension
 {
     private ConfigEntry<bool> enabled;

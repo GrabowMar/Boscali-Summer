@@ -73,6 +73,10 @@ internal enum ThreatCue : byte
     Flare,
 }
 
+/// <summary>
+/// Rules for the threat scope (RWR page) about missiles and radars aimed at you: most urgent missile, beam side, flare,
+/// chaff or beam cue, emitter ranking and short name tags.
+/// </summary>
 internal static class ThreatMath
 {
     public const float RingSeconds = 20f, RingCap = 22f;
@@ -324,6 +328,10 @@ internal readonly struct PlanFrame
     }
 }
 
+/// <summary>
+/// Rules for the scope page about your own missiles and bombs in flight: phase (BOOST, MID, ACTIVE, TERM, SPLASH), time to
+/// go, bomb fall time, leading shot and lost target.
+/// </summary>
 internal static class ShotMath
 {
     public const float TerminalRangeM = 2500f;

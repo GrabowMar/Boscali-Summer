@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Decodes packed greyscale PNGs into transparency masks and lays them as tinted backgrounds behind panels, such as the
+/// phosphor scope picture on radar-style displays.
+/// </summary>
 public static class AvTextures
 {
     private const int MaxBytes = 2 << 20;

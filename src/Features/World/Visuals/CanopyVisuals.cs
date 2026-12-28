@@ -32,6 +32,10 @@ internal readonly struct CanopySurface
     }
 }
 
+/// <summary>
+/// Finds which meshes of the cockpit are canopy glass near the pilot's eye, so rain can be drawn on them; skips hidden
+/// panes and doubled inner shells.
+/// </summary>
 internal static class CanopyGlassResolver
 {
     internal const int MaxSurfaces = 8;
@@ -148,6 +152,10 @@ internal static class CanopyGlassView
     }
 }
 
+/// <summary>
+/// Fallback rain drops on the canopy as plain particles, used in the cockpit when the glass shader cannot draw; needs glass
+/// whose mesh is readable.
+/// </summary>
 internal sealed class CanopyDropletEmitter : MonoBehaviour
 {
     internal const int MaxDroplets = 256;
@@ -257,19 +265,23 @@ internal sealed class CanopyDropletEmitter : MonoBehaviour
     }
 }
 
+/// <summary>Moves the water on each canopy pane from step to step in a small texture: drops land, run with the airflow, dry, and gather or melt snow.</summary>
 internal sealed class CanopyDropletSim
 {
     internal const int MaxPanes = 8;
     internal const int StateSize = 256;
     private const float StepSeconds = 1f / 30f;
-    private const float MaxFlowTiles = 1.5f;
-    private const float MaxTexelsPerBlit = 2f;
+    private const float FastStepSeconds = 1f / 60f;
+    private const float FastFlowTiles = 0.5f;
+    private const float MaxFlowTiles = 4f; // same cap in CanopyDroplets.shader
+    private const float MaxTexelsPerBlit = 6f; // a bead's width, so a runner's streak has no gaps
     private const int MaxSubsteps = 3;
-    private const int MaxBlitsPerStep = 12;
+    private const int MaxBlitsPerStep = 24;
 
     private static readonly int FlowTilesId = Shader.PropertyToID("_FlowTiles");
     private static readonly int RainId = Shader.PropertyToID("_Rain");
     private static readonly int SpeedId = Shader.PropertyToID("_SpeedN");
+    private static readonly int ShearId = Shader.PropertyToID("_Shear");
     private static readonly int CondensationId = Shader.PropertyToID("_Condensation");
     private static readonly int EvaporationId = Shader.PropertyToID("_Evaporation");
     private static readonly int DtId = Shader.PropertyToID("_Dt");
@@ -292,17 +304,13 @@ internal sealed class CanopyDropletSim
     internal static int KeyFor(int rendererId, int submesh) => rendererId * 31 + submesh;
 
     internal bool Update(Material updateMaterial, IReadOnlyList<CanopySurface> surfaces,
-        Vector2[] flowsTiles, float rain, float speedNorm, float dt,
+        Vector2[] flowsTiles, float rain, float speedNorm, float shear, float dt,
         float condensation = 0f, float evaporation = 1f, float snow = 0f, float melt = 0f)
     {
         if (updateMaterial == null || surfaces == null) return false;
         updateMaterial.SetFloat(SnowId, Mathf.Clamp01(snow));
         updateMaterial.SetFloat(MeltId, Mathf.Max(0f, melt));
-
-        pendingTime = Mathf.Min(pendingTime + Mathf.Max(0f, dt), 0.1f);
-        if (pendingTime + 0.000001f < StepSeconds) return false;
-        float step = Mathf.Min(pendingTime, 0.05f);
-        pendingTime -= step;
+        updateMaterial.SetFloat(ShearId, Mathf.Clamp01(shear));
 
         int activePanes = 0;
         float fastest = 0f;
@@ -313,7 +321,10 @@ internal sealed class CanopyDropletSim
             activePanes++;
             fastest = Mathf.Max(fastest, Mathf.Min(flowsTiles[i].magnitude, MaxFlowTiles));
         }
-        if (activePanes == 0) return false;
+        pendingTime = Mathf.Min(pendingTime + Mathf.Max(0f, dt), 0.1f);
+        if (activePanes == 0 || pendingTime + 0.000001f < (fastest > FastFlowTiles ? FastStepSeconds : StepSeconds)) return false;
+        float step = Mathf.Min(pendingTime, 0.05f);
+        pendingTime -= step;
         int subs = Mathf.Clamp(Mathf.CeilToInt(fastest * step * StateSize / MaxTexelsPerBlit), 1, MaxSubsteps);
         int subCap = Mathf.Max(1, MaxBlitsPerStep / activePanes);
         if (subs > subCap) subs = subCap;
@@ -420,6 +431,7 @@ internal sealed class CanopyDropletSim
     }
 }
 
+/// <summary>Copies the view outside at half size before the cockpit is drawn, so raindrops on the canopy can bend the scene behind them.</summary>
 internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     private RenderTexture target;
@@ -515,6 +527,10 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass
     }
 }
 
+/// <summary>
+/// Draws rain, runoff, frost and snow over the canopy glass on top of the aircraft's own material, with airflow,
+/// temperature and sunlight taken into account.
+/// </summary>
 internal sealed class CanopyShaderDressing : IClientEffect
 {
     private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
@@ -530,7 +546,9 @@ internal sealed class CanopyShaderDressing : IClientEffect
     private static readonly int SnowId = Shader.PropertyToID("_Snow");
 
     private const float PatternDensity = 3f;
-    private const float GravityTiles = 0.08f;
+    // Tiles per second of runoff: per G the water feels, and per m/s of slipstream.
+    private const float RunoffPerG = 0.24f;
+    private const float RunoffPerAirspeed = 0.014f * PatternDensity;
 
     private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
     private readonly CanopyDropletSim sim = new CanopyDropletSim();
@@ -584,7 +602,7 @@ internal sealed class CanopyShaderDressing : IClientEffect
     internal float SnowCover => snowCover;
 
     internal void UpdateSim(IReadOnlyList<CanopySurface> surfaces, float rain,
-        float speedNorm, Vector3 slipWorld, float dt, float condensation = 0f, float evaporation = 1f)
+        float speedNorm, Vector3 slipWorld, Vector3 apparentG, Vector3 aircraftUp, float dt, float condensation = 0f, float evaporation = 1f)
     {
         if (surfaces == null || surfaces.Count == 0 ||
             (rain <= 0.001f && condensation <= 0.001f && snowfall <= 0.001f && sim.PaneCount == 0)) return;
@@ -600,15 +618,14 @@ internal sealed class CanopyShaderDressing : IClientEffect
             CanopySurface surface = surfaces[i];
             if (surface.Renderer == null || surface.Mesh == null) { flowsTiles[i] = Vector2.zero; continue; }
             Transform glass = surface.Renderer.transform;
-            Vector3 gravityObj = glass.InverseTransformDirection(Vector3.down) * GravityTiles;
-            Vector3 slipObj = glass.InverseTransformDirection(slipWorld) * PatternDensity;
-            Vector3 flowObj = gravityObj + slipObj;
-            flowsTiles[i] = ProjectFlow(flowObj, MapAxis(surface.Mesh));
+            int axis = MapAxis(surface.Mesh);
+            Vector3 flowObj = glass.InverseTransformDirection(apparentG * RunoffPerG + slipWorld * RunoffPerAirspeed);
+            flowsTiles[i] = ProjectFlow(flowObj, axis) + RakeClimb(flowObj, glass.InverseTransformDirection(aircraftUp), surface.Mesh.bounds.size, axis);
         }
         using (FxBus.Time("canopy"))
         {
             sim.Update(updateMaterial, surfaces, flowsTiles,
-                rain, speedNorm, dt, condensation, evaporation, snowfall, melt);
+                rain, speedNorm, CanopyShaderParams.Shear(slipWorld.magnitude, apparentG.magnitude), dt, condensation, evaporation, snowfall, melt);
         }
     }
 
@@ -672,6 +689,18 @@ internal sealed class CanopyShaderDressing : IClientEffect
         if (axis == 1) return new Vector2(flowObj.z, flowObj.y);
         if (axis == 2) return new Vector2(flowObj.x, flowObj.z);
         return (Vector2)flowObj;
+    }
+
+    // Wind that meets an upright, raked windscreen head-on drives the water up the glass; a flat projection would lose it.
+    private static Vector2 RakeClimb(Vector3 flowObj, Vector3 upObj, Vector3 size, int axis)
+    {
+        Vector2 up = ProjectFlow(upObj, axis);
+        if (up.sqrMagnitude < 0.5f) return Vector2.zero;
+        int normal = axis == 0 ? 2 : axis == 1 ? 0 : 1;
+        Vector2 extent = ProjectFlow(size, axis);
+        float height = Mathf.Abs(up.x) > Mathf.Abs(up.y) ? extent.x : extent.y;
+        float rake = size[normal] / Mathf.Max(0.01f, new Vector2(size[normal], height).magnitude);
+        return up.normalized * (Mathf.Abs(flowObj[normal]) * rake);
     }
 
     internal void Detach()

@@ -23,6 +23,10 @@ internal static class NativeCamera
     }
 }
 
+/// <summary>
+/// The camera the player looks through, for world effects: distance from it to an explosion and a camera shake that fades
+/// with that distance.
+/// </summary>
 internal static class WorldEffectCamera
 {
     internal static Camera Main

@@ -102,6 +102,42 @@ internal struct EvadeOrder
     public int Side;
 }
 
+/// <summary>
+/// When to hold the flare trigger against a heat seeker. Every flare adds to the seeker's confusion for good, so they need
+/// not come all at once: a burst while the missile is young and easily fooled, single ones on its way in, all of them at the end.
+/// </summary>
+internal struct FlarePacer
+{
+    private const float Burst = 0.6f, Pulse = 0.1f, LastSeconds = 2.5f;
+
+    // Novice first. A novice never lets go of the trigger.
+    private static readonly float[] Gaps = { 0f, 0.4f, 0.6f, 0.8f, 0.8f };
+    // The share of the load kept for the last seconds before a hit.
+    private static readonly float[] Reserves = { 0f, 0f, 0.15f, 0.25f, 0.25f };
+
+    private int threat;
+    private float since;
+
+    /// <param name="left">The share of the flares still aboard.</param>
+    public bool Open(PilotTier tier, int missile, float impactSeconds, float left, float now)
+    {
+        if (missile != threat)
+        {
+            threat = missile;
+            since = now;
+        }
+        float gap = Gaps[(int)tier];
+        if (gap <= 0f || impactSeconds < LastSeconds) return true;
+        if (left <= Reserves[(int)tier]) return false;
+        float held = now - since;
+        return held < Burst || (held - Burst) % (gap + Pulse) >= gap;
+    }
+}
+
+/// <summary>
+/// Which way an AI pilot turns to dodge a missile or a gun attack: notch and dive against radar, idle and flares against
+/// heat seekers, last-second break; scaled by pilot skill.
+/// </summary>
 internal static class MissileEvasion
 {
     public const float GunRange = 1800f, GunConeCos = 0.966f;

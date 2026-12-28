@@ -63,22 +63,28 @@ internal readonly struct EnvDraw
     public static Color StateColor(AvState s) => AvInk.State(s == AvState.Info ? AvState.Ready : s);
 }
 
+/// <summary>
+/// Base for the drawn parts of the Weather page and weather console: background frame, themed text labels, and vector art
+/// that redraws when resized or restyled.
+/// </summary>
 internal abstract class EnvPart : AvPart
 {
     protected const float Pad = 12f;
     private readonly AvFrame frame;
     private readonly string role;
+    private readonly bool bordered;
     private readonly List<KeyValuePair<TMP_Text, string>> tints = new List<KeyValuePair<TMP_Text, string>>(16);
     private Action<EnvDraw> drawArt;
     protected AvVector Art;
     protected float PlacedW, PlacedH;
 
-    protected EnvPart(RectTransform parent, string name, string surfaceRole = "surface")
+    protected EnvPart(RectTransform parent, string name, string surfaceRole = "surface", bool bordered = false)
     {
         Rect = AvLay.Child(parent, name);
         if (surfaceRole == null) return;
         role = surfaceRole;
-        frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
+        this.bordered = bordered;
+        frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, bordered ? 1f : 0f);
         frame.Radius = 0f;
         AvLay.Fill(frame.rectTransform);
     }
@@ -123,7 +129,7 @@ internal abstract class EnvPart : AvPart
     public override void Restyle()
     {
         if (frame != null)
-            frame.Paint(AvStyleHost.FuiColor(role, AvTheme.Surface), Color.clear);
+            frame.Paint(AvStyleHost.FuiColor(role, AvTheme.Surface), bordered ? AvInk.Hairline.WithAlpha(0.45f) : Color.clear);
         for (int i = 0; i < tints.Count; i++)
             if (tints[i].Value.Length > 0) tints[i].Key.color = AvStyleHost.FuiColor(tints[i].Value, AvInk.Ink);
         OnRestyle();
@@ -131,6 +137,10 @@ internal abstract class EnvPart : AvPart
     }
 }
 
+/// <summary>
+/// The FLIGHT CATEGORY card at the top of the Weather page: VFR to LIFR rating, ceiling and visibility line, and active
+/// hazards such as icing, wind shear or fog.
+/// </summary>
 internal sealed class EnvFlightCatCard : EnvPart
 {
     private static readonly string[] HazardNames =
@@ -197,6 +207,10 @@ internal sealed class EnvFlightCatCard : EnvPart
     }
 }
 
+/// <summary>
+/// A single-value tile on the Weather page, used for visibility, rain, wind, sun, moon and air density; can show a fill bar
+/// or a small wind compass rose.
+/// </summary>
 internal sealed class EnvKvTile : EnvPart
 {
     private const float RoseSize = 42f, RoseReserve = 46f;
@@ -209,7 +223,7 @@ internal sealed class EnvKvTile : EnvPart
     private bool windRoseDrawn;
 
     public EnvKvTile(RectTransform parent, string title, bool hasBar, AvIcon icon = AvIcon.None, bool windRose = false, bool kpiStyle = false, bool compact = false)
-        : base(parent, "Kv " + title, "surface")
+        : base(parent, "Kv " + title, "surface", bordered: true)
     {
         this.hasBar = hasBar;
         hasWindRose = windRose;
@@ -220,7 +234,7 @@ internal sealed class EnvKvTile : EnvPart
         if (icon != AvIcon.None)
             headerIcon = AvIcons.Make(Rect, icon, kpiStyle ? 18f : 12f, Color.white);
         key = Txt("Key", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "ink-muted");
-        key.text = title;
+        AvText.Set(key, title);
         val = Txt("Val", compact ? AvTextRole.DataStrong : AvTextRole.Display, TextAlignmentOptions.MidlineLeft, "ink");
         AvText.Fit(val, false);
         unit = Txt("Unit", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink-dim");
@@ -382,9 +396,13 @@ internal sealed class EnvKvTile : EnvPart
     }
 }
 
+/// <summary>
+/// The LOW, MODERATE, HIGH scale under Storm risk on the Weather page; fills to the risk percentage and owns the limits
+/// between the three steps.
+/// </summary>
 internal sealed class EnvStormRiskBar : AvPart
 {
-    private static readonly string[] Words = { "LOW", "MODERATE", "HIGH" };
+    private static readonly string[] Words = { "Low", "Moderate", "High" };
     private readonly AvFrame[] tracks = new AvFrame[3];
     private readonly AvFrame[] fills = new AvFrame[3];
     private readonly TMP_Text[] labels = new TMP_Text[3];
@@ -467,6 +485,10 @@ internal sealed class EnvProfileData
     public AvState State = AvState.Info;
 }
 
+/// <summary>
+/// The Cloud profile chart on the Weather page: a side view of cloud base and top with your camera's altitude, so you see
+/// whether you are below, in or above cloud.
+/// </summary>
 internal sealed class EnvProfile : EnvPart
 {
     private const float PlotX = 54f, LabelW = 144f, PlotTop = 15f, Height = 132f, BottomMargin = 14f;
@@ -607,6 +629,10 @@ internal static class EnvSunCard
     }
 }
 
+/// <summary>
+/// Line drawings for weather symbols: sun, cloud outline, raindrops, snowflakes and lightning bolt, and the right
+/// combination for each kind of weather.
+/// </summary>
 internal static class EnvWeatherArt
 {
     private static readonly float[] CloudOutline =
@@ -696,6 +722,10 @@ internal static class EnvWeatherArt
     }
 }
 
+/// <summary>
+/// The row of forecast cells under Outlook on the Weather page, each with minutes from now, a weather symbol, a word and
+/// the chance of rain or snow.
+/// </summary>
 internal sealed class EnvOutlookStrip : EnvPart
 {
     private const float H = 94f, Gap = 3f;

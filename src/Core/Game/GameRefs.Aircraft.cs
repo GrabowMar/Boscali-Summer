@@ -315,6 +315,12 @@ internal static partial class GameRefs
         public static readonly FieldInfo TurbojetAircraft = Reflect.Field(typeof(Turbojet), "aircraft");
         public static readonly AccessTools.FieldRef<Turbojet, Aircraft> TurbojetAircraftRef =
             Reflect.FieldRef<Turbojet, Aircraft>(TurbojetAircraft);
+        public static readonly FieldInfo TurbojetSpoolAudio = Reflect.Field(typeof(Turbojet), "turbineSpoolAudio");
+        public static readonly AccessTools.FieldRef<Turbojet, AudioSource> TurbojetSpoolAudioRef =
+            Reflect.FieldRef<Turbojet, AudioSource>(TurbojetSpoolAudio);
+        public static readonly FieldInfo TurbojetIntakeAudio = Reflect.Field(typeof(Turbojet), "turbineIntakeAudio");
+        public static readonly AccessTools.FieldRef<Turbojet, AudioSource> TurbojetIntakeAudioRef =
+            Reflect.FieldRef<Turbojet, AudioSource>(TurbojetIntakeAudio);
         public static readonly MethodInfo TurbojetFixedUpdate = Reflect.TryMethod(typeof(Turbojet), "FixedUpdate", Type.EmptyTypes);
 
         public static readonly FieldInfo MountedMissileRailLength = Reflect.Field(typeof(MountedMissile), "railLength");
@@ -379,44 +385,7 @@ internal static partial class GameRefs
         public static readonly MethodInfo SwashRotorCheckCollisions = Reflect.TryMethod(
             typeof(SwashRotor), nameof(SwashRotor.CheckCollisions), Type.EmptyTypes);
 
-        // SwingWingController, Turbofan, and JetNozzle internals (used by CB-43 Petrel swing-wing & 4x AB propulsion).
-        public static readonly Type SwingRotatorType = AccessTools.Inner(typeof(SwingWingController), "RotatorInput");
-        public static readonly Type SwingAeroPropType = AccessTools.Inner(SwingRotatorType, "SweepAeroProperties");
-        public static readonly FieldInfo SwingAircraft = Reflect.Field(typeof(SwingWingController), "aircraft");
-        public static readonly AccessTools.FieldRef<SwingWingController, Aircraft> SwingAircraftRef =
-            Reflect.FieldRef<SwingWingController, Aircraft>(SwingAircraft);
-        public static readonly FieldInfo SwingRotators = Reflect.Field(typeof(SwingWingController), "rotators");
-        public static readonly FieldInfo SwingLockingSurfaces = Reflect.Field(typeof(SwingWingController), "lockingControlSurfaces");
-        public static readonly AccessTools.FieldRef<SwingWingController, ControlSurface[]> SwingLockingSurfacesRef =
-            Reflect.FieldRef<SwingWingController, ControlSurface[]>(SwingLockingSurfaces);
-        public static readonly FieldInfo SwingForwardMach = Reflect.Field(typeof(SwingWingController), "forwardMach");
-        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingForwardMachRef =
-            Reflect.FieldRef<SwingWingController, float>(SwingForwardMach);
-        public static readonly FieldInfo SwingSweptMach = Reflect.Field(typeof(SwingWingController), "sweptMach");
-        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingSweptMachRef =
-            Reflect.FieldRef<SwingWingController, float>(SwingSweptMach);
-        public static readonly FieldInfo SwingDisplayAngleMin = Reflect.Field(typeof(SwingWingController), "displayAngleMin");
-        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingDisplayAngleMinRef =
-            Reflect.FieldRef<SwingWingController, float>(SwingDisplayAngleMin);
-        public static readonly FieldInfo SwingDisplayAngleMax = Reflect.Field(typeof(SwingWingController), "displayAngleMax");
-        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingDisplayAngleMaxRef =
-            Reflect.FieldRef<SwingWingController, float>(SwingDisplayAngleMax);
-        public static readonly FieldInfo SwingRotPart = Reflect.Field(SwingRotatorType, "part");
-        public static readonly FieldInfo SwingRotCriticalParts = Reflect.Field(SwingRotatorType, "criticalParts");
-        public static readonly FieldInfo SwingRotAnchor = Reflect.Field(SwingRotatorType, "anchor");
-        public static readonly FieldInfo SwingRotCounterRotators = Reflect.Field(SwingRotatorType, "counterRotators");
-        public static readonly FieldInfo SwingRotConnectedParts = Reflect.Field(SwingRotatorType, "connectedParts");
-        public static readonly FieldInfo SwingRotMinAngle = Reflect.Field(SwingRotatorType, "minAngle");
-        public static readonly FieldInfo SwingRotMaxAngle = Reflect.Field(SwingRotatorType, "maxAngle");
-        public static readonly FieldInfo SwingRotSpeed = Reflect.Field(SwingRotatorType, "rotationSpeed");
-        public static readonly FieldInfo SwingRotSpring = Reflect.Field(SwingRotatorType, "spring");
-        public static readonly FieldInfo SwingRotDamp = Reflect.Field(SwingRotatorType, "damp");
-        public static readonly FieldInfo SwingRotBreakStrength = Reflect.Field(SwingRotatorType, "breakStrength");
-        public static readonly FieldInfo SwingRotSweepAero = Reflect.Field(SwingRotatorType, "sweepAeroProperties");
-        public static readonly FieldInfo SwingAeroPart = Reflect.Field(SwingAeroPropType, "part");
-        public static readonly FieldInfo SwingAeroAreaChange = Reflect.Field(SwingAeroPropType, "swingAreaChange");
-        public static readonly FieldInfo SwingAeroDragChange = Reflect.Field(SwingAeroPropType, "swingDragChange");
-
+        // Turbofan and JetNozzle internals (used by the CB-43 Petrel's four engines).
         public static readonly Type TurbofanCriticalPartType = AccessTools.Inner(typeof(Turbofan), "CriticalPart");
         public static readonly FieldInfo TurbofanPart = Reflect.Field(typeof(Turbofan), "part");
         public static readonly AccessTools.FieldRef<Turbofan, UnitPart> TurbofanPartRef =

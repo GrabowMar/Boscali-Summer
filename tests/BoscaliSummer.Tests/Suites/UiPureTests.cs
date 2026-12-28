@@ -262,6 +262,18 @@ internal static class UiPureTests
             TestRunner.Assert(!AvFlowMath.PlaceMetric(40f, 50f, 20f, 40f).UnitShown, "PlaceMetric hides unit when too narrow");
         });
 
+        TestRunner.Run("AvGridMath.FreeRow: a map label goes under the ones it would cover, and stays put otherwise", () =>
+        {
+            var placed = new[] { (X: 0f, Y: 100f, Width: 80f), (X: 10f, Y: 80f, Width: 80f), (X: 300f, Y: 100f, Width: 80f) };
+            float Row(int count, float x, float y) => AvGridMath.FreeRow(placed, count, static l => l, x, y, 80f, 20f);
+            TestRunner.AssertNear(100f, Row(0, 0f, 100f), 1e-3f, "the first label stays");
+            TestRunner.AssertNear(80f, Row(1, 5f, 104f), 1e-3f, "the second goes under it");
+            TestRunner.AssertNear(60f, Row(2, 5f, 104f), 1e-3f, "the third under both");
+            TestRunner.AssertNear(100f, Row(3, 150f, 100f), 1e-3f, "one beside them stays");
+            TestRunner.AssertNear(140f, Row(3, 0f, 140f), 1e-3f, "one above them stays");
+            TestRunner.Assert(float.IsNaN(Row(3, 0f, float.NaN)) || float.IsFinite(Row(3, 0f, float.NaN)), "a bad position still ends");
+        });
+
         TestRunner.Run("AvBindMath quantization, HashChars, DirtyKey & zero-alloc Span formatters", () =>
         {
             // QuantizeStep / QuantizeTenths / QuantizeInt

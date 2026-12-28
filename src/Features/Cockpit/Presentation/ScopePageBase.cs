@@ -47,6 +47,10 @@ internal struct ScopeHeadline
     public bool Flash;
 }
 
+/// <summary>
+/// The contract every HUD scope page fulfils: poll its data, give title, headline and idle text, paint itself, and
+/// optionally add a strip, gauges or override a warning lamp.
+/// </summary>
 internal abstract class ScopePageBase
 {
     public abstract ScopePage Id { get; }

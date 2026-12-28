@@ -3,6 +3,10 @@ using BoscaliSummer.Features.World.Patches;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
+/// <summary>
+/// Switches on what stands or sails at sea: patches and services for oil platforms, sea forts, the carrier Clause Nine and
+/// the submarine Fathom.
+/// </summary>
 internal sealed class SeaStructuresUnit : ExtensionUnit
 {
     public override string UnitId => "sea-structures";

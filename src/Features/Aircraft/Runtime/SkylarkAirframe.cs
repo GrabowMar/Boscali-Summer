@@ -115,11 +115,9 @@ internal static class SkylarkTemplate
 
         p.airfoils = donor.aircraftParameters.airfoils;
 
-        p.liveries = new List<AircraftParameters.Livery> { new AircraftParameters.Livery
-        {
-            name = "Skylark tactical grey", faction = null,
-            assetReference = donor.aircraftParameters.liveries[0].assetReference
-        } };
+        // The hangar needs a stock livery behind each name; SkylarkLiverySwapper paints over what it loads.
+        p.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters,
+            (SkylarkMaterials.LiveryNames[0], FactionCatalog.Bdf), (SkylarkMaterials.LiveryNames[1], FactionCatalog.Pala));
         p.name = Key + "_Parameters";
         p.aircraftName = definition.unitName;
         p.rankRequired = 2;
@@ -156,12 +154,13 @@ internal static class SkylarkTemplate
         RefitControls(aircraft, nodes);
         SkylarkAerodynamics.Configure(aircraft, nodes);
         RefitPropulsion(aircraft, nodes);
-        definition.spawnOffset = new Vector3(0, RefitGear(aircraft, nodes) + .03f, 0);
+        definition.spawnOffset = new Vector3(0, RefitGear(aircraft, nodes, skin) + .03f, 0);
         SkylarkLights.Refit(aircraft, nodes);
         RefitSensors(aircraft, nodes);
         SkylarkWeapons.Refit(aircraft, p, nodes, holder.transform, encyclopedia.weaponMounts);
         SkylarkCockpit.Refit(aircraft, nodes);
         AirframeSkin.Wire(aircraft, skin, new byte[skin.Count]);
+        go.AddComponent<SkylarkLiverySwapper>();
         go.AddComponent<SkylarkAnimation>().Configure(nodes);
         go.AddComponent<SkylarkDrive>().Configure(nodes);
         go.AddComponent<SkylarkFlightMode>();
@@ -169,7 +168,7 @@ internal static class SkylarkTemplate
         if (nodes.ContainsKey("GunTurret_Yaw") && nodes.ContainsKey("GunTurret_Pitch")) go.AddComponent<SkylarkTurret>().Configure(nodes);
         SkylarkGeometry.WireDisintegration(aircraft);
         AirframeDamage.Standard(aircraft, "fuselage_R", "intake_L", "intake_R", "wing2_L", "wing2_R");
-        go.AddComponent<SkylarkDamage>().Configure(aircraft, nodes, SkylarkDucts.Scorch(nodes));
+        go.AddComponent<SkylarkDamage>().Configure(aircraft, nodes);
         go.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
         AirframeHitboxes.Balance(aircraft);
         AirframeInternals.GroupLods(aircraft);
@@ -520,11 +519,10 @@ internal static class SkylarkTemplate
         return t;
     }
 
-    private static float RefitGear(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    private static float RefitGear(Aircraft aircraft, Dictionary<string, Transform> nodes, List<Renderer> skin)
     {
         float lowest = 0f;
         float size = Scale / 1.15f;
-        SkylarkGear.BuildWheelWells(aircraft, nodes, size);
         var built = new List<(LandingGear Gear, string Side, Transform Hinge, Transform Unsprung, Transform Axle, Transform Spin, Transform Mount, string[] DoorNames)>();
         LandingGear[] gears = aircraft.GetComponentsInChildren<LandingGear>(true);
         foreach (LandingGear gear in gears)
@@ -587,7 +585,7 @@ internal static class SkylarkTemplate
             if (gear.dust.TryGetComponent(out ParticleSystemRenderer dustRenderer)) dustRenderer.enabled = true; // hidden with the donor renderers
             built.Add((gear, side, hinge, unsprung, axle, spin, mount, doorNames));
         }
-        SkylarkGear.Install(aircraft, nodes).ConfigureLegs(aircraft, nodes, built, size);
+        SkylarkGear.Install(aircraft, nodes).ConfigureLegs(aircraft, nodes, built, size, skin);
         return -lowest;
     }
 

@@ -6,6 +6,10 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Holds the chosen colour theme of the cockpit pages, custom hues and override files from the config folder included, and
+/// resolves style classes to colours.
+/// </summary>
 public static class AvStyleHost
 {
     private const int MaxWarnKeys = 128;
@@ -34,16 +38,50 @@ public static class AvStyleHost
 
     public static Func<string, string> TextAssetProvider { get; set; }
     public static Func<string, string> TabCaptionResolver { get; set; }
+    public static Func<bool, string> SectionToggleTipResolver { get; set; }
+    public static Func<string> OnWordResolver { get; set; }
+    public static Func<string> OffWordResolver { get; set; }
+    public static Func<string, string> NavPromptResolver { get; set; }
+    public static Func<AvInputDevice, string> DeviceLabelResolver { get; set; }
+
+    /// <summary>Turns a text into the player's language where the kit shows it; null while that is English.</summary>
+    public static Func<string, string> WordingResolver { get; set; }
+
+    public static string Wording(string text) => WordingResolver == null ? text : WordingResolver(text);
+
+    /// <summary>Back from a shown wording to its English, for rules that go by the English word.</summary>
+    public static Func<string, string> WordingSourceResolver { get; set; }
+
+    public static string WordingSource(string text) => WordingSourceResolver == null ? text : WordingSourceResolver(text);
+
+    public static string NavPrompt(string key, string fallback) =>
+        NavPromptResolver != null ? (NavPromptResolver(key) ?? fallback) : fallback;
+
+    public static string DeviceLabel(AvInputDevice device) =>
+        DeviceLabelResolver != null ? DeviceLabelResolver(device) : device switch
+        {
+            AvInputDevice.Gamepad => "GAMEPAD",
+            AvInputDevice.Hotas => "HOTAS",
+            _ => "KB/M",
+        };
 
     public static string TabCaption(string id) =>
         TabCaptionResolver != null ? TabCaptionResolver(id) : (id ?? string.Empty);
 
+    public static string SectionToggleTip(bool collapsed) =>
+        SectionToggleTipResolver != null
+            ? SectionToggleTipResolver(collapsed)
+            : (collapsed ? "Click to expand section." : "Click to collapse section.");
+
+    public static string OnWord => OnWordResolver != null ? OnWordResolver() : "ON";
+    public static string OffWord => OffWordResolver != null ? OffWordResolver() : "Off";
+
     internal static class ConsoleText
     {
-        public const string More = "MORE\u2026";
-        public const string Next = "NEXT";
-        public const string None = "NONE";
-        public const string Prev = "PREV";
+        public const string More = "More\u2026";
+        public const string Next = "Next";
+        public const string None = "None";
+        public const string Prev = "Prev";
         public const string Value0Of0 = "0 OF 0";
         public static string PageOf(int value1, int pages) => "PAGE " + value1 + " OF " + pages;
     }
@@ -51,6 +89,14 @@ public static class AvStyleHost
     public static AvThemeId Theme { get; private set; } = AvThemeId.Tactical;
     public static int FuiGeneration { get; private set; }
     public static int CustomGeneration { get; private set; }
+    public static Action<AvThemeId> ThemeChangeRequested { get; set; }
+
+    public static void RequestTheme(AvThemeId id)
+    {
+        Action<AvThemeId> handler = ThemeChangeRequested;
+        if (handler != null) handler(id);
+        else SetTheme(id);
+    }
 
     public static AvStyleSheet Fui
     {

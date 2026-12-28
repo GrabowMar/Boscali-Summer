@@ -21,6 +21,12 @@
     },
     "3acfc16727f3": {
       "dll_sha256": "3acfc16727f391e52c1b1be3e08cf9626ef515e8120f1fcb01972f3636d8ea44"
+    },
+    "5fcf3d3d15ae": {
+      "dll_sha256": "5fcf3d3d15aed11671130f80a79b5cded2032053aca72c3000dddea536226e72"
+    },
+    "5d88d57f42b5": {
+      "dll_sha256": "5d88d57f42b55b8eb656c260d0ada3cfa30780b2a65a03cd58e424601ebed19d"
     }
   },
   "files": [
@@ -56,12 +62,12 @@
       "file": "anomalies.webp",
       "width": 2568,
       "height": 1636,
-      "sha256": "cc15e5252d0d3f880dd484981ac7f9e07f040d7454267155b8d89b3a3613f89b",
+      "sha256": "fd903b3bc1dac057fde3a8ba26413642996a38843f8f8369b04d9765a3dac495",
       "frames": [
         {
-          "run": "20261212-130026-793f-sim-readme-anomalies-hd",
-          "capture": "kaiju-1.png",
-          "build": "d34b211191dc"
+          "run": "20261228-140155-9e0d-sim-kaiju",
+          "capture": "hero.png",
+          "build": "5d88d57f42b5"
         },
         {
           "run": "20261212-130026-793f-sim-readme-anomalies-hd",
@@ -192,12 +198,12 @@
       "file": "theater.webp",
       "width": 1920,
       "height": 1166,
-      "sha256": "dc9ffb961f5a50007a0b27ed2d5b800436dc9b3f9a9a21e05d3e441e2889fe3d",
+      "sha256": "afe0b7e08910d21ef43caafb80b124401725d81fe1129527533669a5b3b5840a",
       "frames": [
         {
-          "run": "20261212-112718-d2be-sim-mfd-gallery",
-          "capture": "mfd-str-00.png",
-          "build": "2f3541043197"
+          "run": "20261228-015212-67be-sim-war-m8-ui-showcase",
+          "capture": "ux-str-army-3d.png",
+          "build": "5fcf3d3d15ae"
         }
       ]
     },

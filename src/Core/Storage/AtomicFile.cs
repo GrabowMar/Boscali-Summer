@@ -6,6 +6,10 @@ using BepInEx.Logging;
 
 namespace BoscaliSummer.Core.Storage;
 
+/// <summary>
+/// Saves a text file through a temporary copy, so a crash or full disk while writing never leaves a half-written pilot,
+/// preset or progress file.
+/// </summary>
 internal static class AtomicFile
 {
     public static bool WriteAllText(string path, string text, out string error)

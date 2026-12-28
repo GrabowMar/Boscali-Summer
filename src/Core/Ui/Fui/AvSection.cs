@@ -7,11 +7,15 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
+/// <summary>
+/// Draws a section heading with icon, title, caption and rule on a panel page, and can become a fold bar with a chevron
+/// that reports when the player opens or closes the section.
+/// </summary>
 public sealed class AvSection : AvPart
 {
     private const float TopPad = 6f, Line = 22f, ChevronW = 14f;
     private readonly TMP_Text icon, title, caption;
-    private readonly Image rule;
+    private readonly Image rule, ruleAccent;
     private AvFrame hitBack;
     private TMP_Text chevron;
     private Action<bool> onToggle;
@@ -25,11 +29,18 @@ public sealed class AvSection : AvPart
     {
         Rect = AvLay.Child(parent, "Section " + titleText);
         icon = AvIcons.Make(Rect, glyph, 16f, Color.white);
+        icon.raycastTarget = false;
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
+        title.raycastTarget = false;
         AvText.Fit(title, false);
         caption = AvText.Make(Rect, "Caption", AvTextRole.ProseSmall, captionText ?? "", TextAlignmentOptions.MidlineRight);
+        caption.raycastTarget = false;
         rule = AvLay.Solid(Rect, "Rule", Color.clear);
+        rule.raycastTarget = false;
         rule.enabled = false;
+        ruleAccent = AvLay.Solid(Rect, "RuleAccent", Color.clear);
+        ruleAccent.raycastTarget = false;
+        ruleAccent.enabled = false;
         Restyle();
     }
 
@@ -74,7 +85,7 @@ public sealed class AvSection : AvPart
     {
         if (chevron == null) return;
         AvIcons.Set(chevron, collapsed ? AvIcon.ChevronRight : AvIcon.ChevronDown, ChevronW);
-        AvTip.Set(Rect, collapsed ? "Click to expand section." : "Click to collapse section.");
+        AvTip.Set(Rect, AvStyleHost.SectionToggleTip(collapsed));
     }
 
     public void SetCaption(string c)
@@ -120,6 +131,7 @@ public sealed class AvSection : AvPart
         if (collapsible)
         {
             rule.enabled = collapsed && !hover;
+            ruleAccent.enabled = false;
             AvLay.Place(rule.rectTransform, padX, slot.H - 1f, Mathf.Max(0f, slot.W - 2f * padX), 1f);
         }
         else
@@ -129,8 +141,13 @@ public sealed class AvSection : AvPart
             float gap = ruleEnd - ruleStart;
             bool showRule = !twoLines && titleH <= Line && gap >= 28f;
             rule.enabled = showRule;
+            ruleAccent.enabled = showRule;
             if (showRule)
-                AvLay.Place(rule.rectTransform, ruleStart, rowY + Line * 0.5f, gap, 1f);
+            {
+                float accentW = Mathf.Min(18f, gap * 0.25f);
+                AvLay.Place(ruleAccent.rectTransform, ruleStart, rowY + Line * 0.5f, accentW, 1f);
+                AvLay.Place(rule.rectTransform, ruleStart + accentW, rowY + Line * 0.5f, gap - accentW, 1f);
+            }
         }
     }
 
@@ -139,7 +156,8 @@ public sealed class AvSection : AvPart
         AvBind.Color(title, hover && collapsible ? AvInk.Select : AvStyleHost.FuiInk("section-title", AvTheme.TextPrimary));
         AvBind.Color(icon, hover && collapsible ? AvInk.Select : AvStyleHost.FuiInk("section-icon", AvTheme.Dim));
         AvBind.Color(caption, AvStyleHost.FuiInk("section-caption", AvTheme.Dim));
-        AvBind.Color(rule, AvInk.Hairline.WithAlpha(collapsible ? .38f : .42f));
+        AvBind.Color(rule, AvInk.Hairline.WithAlpha(collapsible ? .38f : .48f));
+        AvBind.Color(ruleAccent, AvInk.Select.WithAlpha(.65f));
         if (hitBack != null)
         {
             Color fill = hover ? AvInk.Surface.WithAlpha(.75f)

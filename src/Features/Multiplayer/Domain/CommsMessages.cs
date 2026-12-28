@@ -93,6 +93,10 @@ internal enum CommsRoute : byte
     One = 2,
 }
 
+/// <summary>
+/// One comms event on its way out of the host, addressed to a faction, to everyone or to a single player, with the test
+/// whether it reaches a given player.
+/// </summary>
 internal struct CommsOutbound
 {
     public CommsRoute Route;

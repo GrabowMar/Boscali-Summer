@@ -13,6 +13,10 @@ internal struct CollisionBody
     public bool SkipsLead;
 }
 
+/// <summary>
+/// Keeps wing aircraft from hitting each other: predicts the closest pass of each pair and pushes the lower-ranked one
+/// aside, harder and flagged as an emergency when very close.
+/// </summary>
 internal sealed class CollisionBias
 {
     public static float Horizon = 8f, EmergencyHorizon = 2f, BiasG = 0.5f, EmergencyG = 2f, FilterTau = 0.4f;

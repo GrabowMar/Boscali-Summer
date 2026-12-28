@@ -9,6 +9,10 @@ using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
+/// <summary>
+/// The part of the stock page rebuild that holds the HUD page: pick the HUD mode and choose which contact categories,
+/// ground vehicle types and structures get HUD markers.
+/// </summary>
 internal static partial class VanillaMfdRebuild
 {
     private sealed class HudPresenter : Presenter
@@ -42,7 +46,7 @@ internal static partial class VanillaMfdRebuild
             (MfdStrings.Display.Friendly, AvIcon.User),
             (MfdStrings.Display.Hostile, AvIcon.Target),
             (MfdStrings.Display.Air, AvIcon.Plane),
-            (MfdStrings.Display.Missiles, AvIcon.Bolt),
+            (MfdStrings.Display.Missiles, AvIcon.Missile),
             (MfdStrings.Display.Ground, AvIcon.Shield),
             (MfdStrings.Display.Bases, AvIcon.BuildingBank),
         };
@@ -66,7 +70,7 @@ internal static partial class VanillaMfdRebuild
 
             Track(page.Section(AvIcon.Focus2, MfdStrings.Display.HudMode, ""));
             modeStrip = Track(page.Add(AvSegmented.Strip(page.Content, ModeLabels, CurrentModeIndex, SelectMode)));
-            AvTip.Set(modeStrip.Rect, "Choose which HUD layout to display.");
+            AvTip.Set(modeStrip.Rect, MfdStrings.Chrome.HudTipMode);
 
             gateSection = Track(page.Section(AvIcon.Filter, MfdStrings.Display.Gates, ""));
             gateGrid = Track(page.Add(new GateTileGrid(page.Content, ToggleGate)));
@@ -76,10 +80,10 @@ internal static partial class VanillaMfdRebuild
                 new AvControl.Spec(MfdStrings.Display.All, () => SetTypes(false, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck),
                 new AvControl.Spec(MfdStrings.Display.AirDef, () => SetTypes(false, Only(6, 7, 8, 9)), AvButtonStyle.Default, AvIcon.Radar2),
                 new AvControl.Spec(MfdStrings.Display.Armor, () => SetTypes(false, Only(2, 3, 4)), AvButtonStyle.Default, AvIcon.Shield),
-                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(false, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
+                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(false, _ => false), AvButtonStyle.Default, AvIcon.Eraser)));
             vehAll = vbar.Controls[0];
-            AvTip.Set(vbar.Controls[1].Rect, "Show only air defense vehicles.");
-            AvTip.Set(vbar.Controls[2].Rect, "Show only armored vehicles.");
+            AvTip.Set(vbar.Controls[1].Rect, MfdStrings.Chrome.HudTipAirDef);
+            AvTip.Set(vbar.Controls[2].Rect, MfdStrings.Chrome.HudTipArmor);
             vehClear = vbar.Controls[3];
             vehPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(false, i), page.RequestRelayout)));
 
@@ -88,10 +92,10 @@ internal static partial class VanillaMfdRebuild
                 new AvControl.Spec(MfdStrings.Display.All, () => SetTypes(true, _ => true), AvButtonStyle.Default, AvIcon.CircleCheck),
                 new AvControl.Spec(MfdStrings.Display.Strike, () => SetTypes(true, Only(2, 3, 4, 6)), AvButtonStyle.Default, AvIcon.Target),
                 new AvControl.Spec(MfdStrings.Display.Military, () => SetTypes(true, Only(1, 2, 3, 4, 5, 6)), AvButtonStyle.Default, AvIcon.Shield),
-                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(true, _ => false), AvButtonStyle.Quiet, AvIcon.Eraser)));
+                new AvControl.Spec(MfdStrings.Display.Clear, () => SetTypes(true, _ => false), AvButtonStyle.Default, AvIcon.Eraser)));
             bldAll = bbar.Controls[0];
-            AvTip.Set(bbar.Controls[1].Rect, "Apply the strike structure filter.");
-            AvTip.Set(bbar.Controls[2].Rect, "Hide civilian structures.");
+            AvTip.Set(bbar.Controls[1].Rect, MfdStrings.Chrome.HudTipStrike);
+            AvTip.Set(bbar.Controls[2].Rect, MfdStrings.Chrome.HudTipMilitary);
             bldClear = bbar.Controls[3];
             bldPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(true, i), page.RequestRelayout)));
         }
@@ -247,7 +251,7 @@ internal static partial class VanillaMfdRebuild
                 {
                     int idx = i;
                     RectTransform cell = AvLay.Child(Rect, "Gate " + i);
-                    AvTip.Set(cell, "Switch between a marker with details and the icon alone.");
+                    AvTip.Set(cell, MfdStrings.Chrome.HudTipGateToggle);
                     AvFrame f = AvFrame.Add(cell, "Frame", default);
                     f.Radius = 0f; f.Stroke = 0f; f.Bracket = 0f;
                     AvLay.Fill(f.rectTransform);
@@ -304,9 +308,9 @@ internal static partial class VanillaMfdRebuild
                     RectTransform cell = (RectTransform)frames[i].transform.parent;
                     AvLay.Place(cell, x, y, w, TileH);
                     AvLay.Place(icons[i], 9f, (TileH - 18f) * 0.5f, 18f, 18f);
-                    AvLay.Place(titles[i], 34f, 0f, Mathf.Max(1f, w - 89f), TileH);
+                    AvLay.Place(titles[i], 34f, 0f, Mathf.Max(1f, w - 100f), TileH);
                     subs[i].alignment = TextAlignmentOptions.MidlineRight;
-                    AvLay.Place(subs[i], w - 48f, 0f, 40f, TileH);
+                    AvLay.Place(subs[i], w - 60f, 0f, 54f, TileH);
                 }
             }
 
@@ -397,7 +401,7 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Show(item.Root, active);
                     if (!active) continue;
                     HUDOptions_ToggleButton btn = source[i];
-                    string text = labelFn(btn, "Type");
+                    string text = labelFn(btn, MfdStrings.Chrome.HudTypeFallback);
                     bool lit = btn != null && btn.status;
                     bool textChanged = AvText.Set(item.Label, text);
                     bool activeNow = item.Label.isActiveAndEnabled;

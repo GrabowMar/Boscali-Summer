@@ -133,8 +133,6 @@ internal static class MapCursorPanelGuardPatch
     {
         try
         {
-            if (StrCommanderController.SamplingCursor && !StrCommanderController.IsOverUiChrome(Input.mousePosition))
-                return true;
             if (!MapUiPointer.OverControls()) return true;
             __result = false;
             return false;
