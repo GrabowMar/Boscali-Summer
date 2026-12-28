@@ -238,7 +238,7 @@ internal sealed class Hx42Systems : MonoBehaviour
                 if (!wasDisabled && trackedMissile.disabled)
                 {
                     shieldIntercepts++;
-                    NotifyPilot("SHiELD 150KW: MISSILE INTERCEPTED");
+                    NotifyPilot("LASER: MISSILE INTERCEPTED");
                     trackedMissile = null;
                 }
             }

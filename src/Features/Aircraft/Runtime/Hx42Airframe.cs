@@ -97,12 +97,12 @@ internal static class Hx42Template
 
         def.unitName = Hx42Domain.UnitName;
         def.code = Hx42Domain.Code;
-        def.bogeyName = "XXII-Century DARPA Stealth Air-Dominance Fighter";
+        def.bogeyName = "Forward-Swept Stealth Fighter";
         def.description =
-            "XXII-century Block IV split-butterfly full-immersion 360° COFFIN forward-swept stealth air-dominance fighter with twin WS-24C MHD-bypass " +
-            "3-stream adaptive turbofans (Mach 2.07 dry supercruise, Mach 2.35 dash), DARPA CRANE-AFC & DBD Plasma flow control (12.5 G / 95° Herbst authority), " +
-            "dorsal AFRL SHiELD 150 kW self-defense laser, ±28°/±20° 3D TVC nozzles, twin conformal 35mm EM-42 «Tempest» guided flak coilguns, " +
-            "6 internal BVR + 4 lateral IR missiles, and 4 optional external Beast-Mode pylons.";
+            "Single-seat air-superiority fighter of the Kairun Maritime Directorate, 2070: forward-swept wings, no cockpit windows. The pilot lies in a sealed " +
+            "capsule and sees the outside on its walls. Two adaptive turbofans cruise at Mach 2 without afterburner, and nozzles that turn in pitch and yaw keep it " +
+            "steerable far beyond the stall. It hides ten missiles in three bays, two 35 mm coilguns behind doors and a laser on its back that shoots down " +
+            "missiles; four outer pylons carry more at the price of stealth.";
         def.radarSize = Hx42Domain.RcsClean;
         def.value = Hx42Domain.ValueCredits;
         def.armorTier = Hx42Domain.ArmorTier;
@@ -187,10 +187,8 @@ internal static class Hx42Template
         if (parameters == null) return;
         parameters.liveries = FactionCatalog.BuildLiveries(
             donor,
-            (Hx42Materials.LiveryDisplayNames[0], null),
-            (Hx42Materials.LiveryDisplayNames[1], FactionCatalog.Pala),
-            (Hx42Materials.LiveryDisplayNames[2], FactionCatalog.Bdf),
-            (Hx42Materials.LiveryDisplayNames[3], null));
+            (Hx42Materials.LiveryDisplayNames[0], FactionCatalog.Bdf),
+            (Hx42Materials.LiveryDisplayNames[1], FactionCatalog.Pala));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -582,10 +580,10 @@ internal static class Hx42Template
         Move("Hardpoint_Side_R1", "BS_HX42_Fuselage_Mid");
         Move("Hardpoint_Side_R2", "BS_HX42_Fuselage_Mid");
 
-        Move("BS_HX42_ExtPylon_In_L", "BS_HX42_WingSaddle_L");
-        Move("Hardpoint_Wing_L1", "BS_HX42_WingSaddle_L");
-        Move("BS_HX42_ExtPylon_In_R", "BS_HX42_WingSaddle_R");
-        Move("Hardpoint_Wing_R1", "BS_HX42_WingSaddle_R");
+        Move("BS_HX42_ExtPylon_In_L", "BS_HX42_WingOuter_L");
+        Move("Hardpoint_Wing_L1", "BS_HX42_WingOuter_L");
+        Move("BS_HX42_ExtPylon_In_R", "BS_HX42_WingOuter_R");
+        Move("Hardpoint_Wing_R1", "BS_HX42_WingOuter_R");
         Move("BS_HX42_ExtPylon_Out_L", "BS_HX42_WingOuter_L");
         Move("Hardpoint_Wing_L2", "BS_HX42_WingOuter_L");
         Move("BS_HX42_ExtPylon_Out_R", "BS_HX42_WingOuter_R");
@@ -865,9 +863,12 @@ internal static class Hx42Template
         foreach (Collider old in lg.GetComponentsInChildren<Collider>(true))
             if (old != null) old.enabled = false;
 
+        // The nose wheel turns flat about its strut on the way up; the turntable carries axle, yoke and tyre.
         Vector3 axlePos = wheel.position;
+        Transform swivel = new GameObject(wheelKey + "_Swivel").transform;
+        swivel.SetParent(mount, false);
         Transform pivot = new GameObject(wheelKey + "_Axle").transform;
-        pivot.SetParent(mount, false);
+        pivot.SetParent(swivel, false);
         pivot.position = axlePos;
         pivot.rotation = root.rotation;
         wheel.SetParent(pivot, true);
@@ -919,73 +920,23 @@ internal static class Hx42Template
                 dustRenderer.enabled = true;
         }
 
-        Transform body = mount.parent;
-        Transform hinge = mount;
-        if (spec.FoldDegrees < 0f)
-        {
-            Transform basis = new GameObject(strutKey + "_Basis").transform;
-            basis.SetParent(body, false);
-            basis.SetPositionAndRotation(mount.position, root.rotation * Quaternion.Euler(0f, 180f, 0f));
-            hinge = new GameObject(strutKey + "_Hinge").transform;
-            hinge.SetParent(basis, false);
-            mount.SetParent(hinge, true);
-        }
-
+        // The game counts the fold, Hx42GearLeg poses it: leg, wheel, brace and doors follow the cycle in Hx42Domain, which a plain
+        // hinge cannot do (the doors would shut on a leg still in the way).
+        Transform hinge = new GameObject(strutKey + "_Fold").transform;
+        hinge.SetParent(mount.parent, false);
+        hinge.SetPositionAndRotation(mount.position, root.rotation);
         lg.gearHinge = hinge;
-        lg.foldDegrees = Mathf.Abs(spec.FoldDegrees);
-        lg.foldSpeed = lg.foldDegrees / 2.2f;
-        lg.hingeFoldMotion = hinge.parent.InverseTransformVector(root.TransformVector(new Vector3(0f, spec.FoldLift, spec.FoldShift)));
+        lg.foldDegrees = spec.FoldDegrees;
+        lg.foldSpeed = spec.FoldDegrees / Hx42Domain.GearCycleSeconds;
+        lg.hingeFoldMotion = Vector3.zero;
+        lg.movingParts = Array.Empty<GearPart>();
+        lg.gearDoors = new List<LandingGear.GearDoor>();
 
-        // Folding drag/side-stay brace tracks the leg cleanly on retraction without poking through skin!
-        var moving = new List<GearPart>(1);
         Transform brace = nodes.TryGetValue(braceKey, out Transform b) ? b : null;
-        Transform aim = null;
-        if (brace != null && brace.TryGetComponent(out MeshFilter braceMesh) && braceMesh.sharedMesh != null)
-        {
-            Vector3 legEnd = brace.TransformPoint(2f * braceMesh.sharedMesh.bounds.center);
-            Vector3 aimDir = legEnd - brace.position;
-            if (aimDir.sqrMagnitude > 1e-5f)
-            {
-                aim = new GameObject(braceKey + "_Aim").transform;
-                aim.SetParent(body, false);
-                aim.SetPositionAndRotation(brace.position, Quaternion.LookRotation(aimDir, root.up));
-                brace.SetParent(aim, true);
-                Transform target = new GameObject(braceKey + "_Target").transform;
-                target.SetParent(mount, false);
-                target.position = legEnd;
-                moving.Add(new GearPart { transform = aim, target = target });
-            }
-        }
-        lg.movingParts = moving.ToArray();
-
-        // Bind paired compact sawtooth clamshell gear doors (fold flush inboard in flight, hang vertical open on ground).
-        Transform door = nodes.TryGetValue(doorKey, out Transform d) ? d : null;
-        Transform partner = nodes.TryGetValue(partnerDoorKey, out Transform pd) ? pd : null;
-        lg.gearDoors = new List<LandingGear.GearDoor>(2);
-        if (door != null && partner != null)
-        {
-            Vector3 doorHinge = door.position;
-            lg.gearDoors.Add(BindDoor(door, partner.position, root));
-            lg.gearDoors.Add(BindDoor(partner, doorHinge, root));
-        }
-        else if (door != null)
-        {
-            float closedDegZ = isNose ? 90f : sideSign < 0f ? 90f : -90f;
-            Transform doorOwner = door.parent != null ? door.parent : part.transform;
-            var doorBasis = new GameObject("Hx42DoorBasis_" + doorKey) { layer = door.gameObject.layer };
-            doorBasis.transform.SetParent(doorOwner, false);
-            doorBasis.transform.SetPositionAndRotation(door.position, root.rotation * Quaternion.Euler(0f, 0f, closedDegZ));
-            var doorPivot = new GameObject("Hx42DoorPivot_" + doorKey) { layer = door.gameObject.layer };
-            doorPivot.transform.SetParent(doorBasis.transform, false);
-            doorPivot.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 0f, -closedDegZ));
-            door.SetParent(doorPivot.transform, true);
-            lg.gearDoors.Add(new LandingGear.GearDoor
-            {
-                transform = doorPivot.transform,
-                closedAngle = Vector3.zero,
-                openAngle = new Vector3(0f, 0f, -closedDegZ),
-            });
-        }
+        Transform outerDoor = nodes.TryGetValue(doorKey, out Transform d) ? d : null;
+        Transform innerDoor = nodes.TryGetValue(partnerDoorKey, out Transform pd) ? pd : null;
+        Vector3 fold = isNose ? root.right * spec.FoldDegrees : root.forward * (-sideSign * spec.FoldDegrees);
+        Vector3 move = root.up * spec.FoldLift + root.forward * spec.FoldShift - root.right * (sideSign * spec.FoldTuck);
 
         var art = new List<Renderer>();
         foreach (Renderer r in mount.GetComponentsInChildren<Renderer>(true))
@@ -995,27 +946,25 @@ internal static class Hx42Template
             foreach (Renderer r in brace.GetComponentsInChildren<Renderer>(true))
                 if (r != null && r.enabled) art.Add(r);
         }
-        mount.gameObject.AddComponent<Hx42GearLeg>().Bind(lg, art.ToArray(), aim);
+
+        Hx42GearLeg leg = mount.gameObject.AddComponent<Hx42GearLeg>();
+        leg.Bind(lg, art.ToArray(), fold, move, swivel, (strut.position - axlePos).normalized * -spec.SwivelDegrees);
+        if (brace != null && brace.TryGetComponent(out MeshFilter braceMesh) && braceMesh.sharedMesh != null)
+            leg.BindBrace(brace, brace.TransformPoint(2f * braceMesh.sharedMesh.bounds.center));
+        // The model has every outer and nose door hanging open, and the inner main doors shut.
+        if (isNose)
+        {
+            leg.AddDoor(outerDoor, root.forward * Hx42Domain.GearDoorShutDeg, false);
+            leg.AddDoor(innerDoor, root.forward * -Hx42Domain.GearDoorShutDeg, false);
+        }
+        else
+        {
+            leg.AddDoor(outerDoor, root.forward * (-sideSign * Hx42Domain.GearDoorShutDeg), false);
+            leg.AddDoor(innerDoor, root.forward * (-sideSign * Hx42Domain.InnerDoorOpenDeg), true);
+        }
 
         Vector3 localTireBottom = root.InverseTransformPoint(axlePos - root.up * spec.WheelRadius);
         return localTireBottom.y;
-    }
-
-    private static LandingGear.GearDoor BindDoor(Transform door, Vector3 partnerHinge, Transform root)
-    {
-        Vector3 axis = root.forward;
-        float swing = Vector3.SignedAngle(-root.up, Vector3.ProjectOnPlane(partnerHinge - door.position, axis), axis);
-        Transform hinge = new GameObject(door.name + "_Hinge").transform;
-        hinge.SetParent(door.parent, false);
-        hinge.SetPositionAndRotation(door.position, Quaternion.AngleAxis(swing, axis) * door.rotation);
-        door.SetParent(hinge, true);
-        Vector3 open = door.localEulerAngles;
-        return new LandingGear.GearDoor
-        {
-            transform = door,
-            closedAngle = Vector3.zero,
-            openAngle = new Vector3(Mathf.DeltaAngle(0f, open.x), Mathf.DeltaAngle(0f, open.y), Mathf.DeltaAngle(0f, open.z)),
-        };
     }
 
     private static void RefitSensorsAndLights(
@@ -1132,20 +1081,68 @@ internal static class Hx42Template
     }
 }
 
+/// <summary>Poses one leg with its wheel, brace and doors from the fold the game counts, by the cycle in <see cref="Hx42Domain"/>.</summary>
 internal sealed class Hx42GearLeg : MonoBehaviour
 {
+    [Serializable]
+    private struct Door
+    {
+        public Transform Leaf;
+        public Quaternion Rest;
+        public Vector3 Turn;        // axis times degrees, in the frame of the door's parent
+        public bool OpensInTransit;
+    }
+
     [SerializeField] private LandingGear gear;
     [SerializeField] private Renderer[] art;
-    [SerializeField] private Transform braceAim;
+    [SerializeField] private Vector3 restPosition;
+    [SerializeField] private Quaternion restRotation;
+    [SerializeField] private Vector3 foldTurn;
+    [SerializeField] private Vector3 foldMove;
+    [SerializeField] private Transform swivel;
+    [SerializeField] private Vector3 swivelTurn;
+    [SerializeField] private Vector3 swivelAt;
+    [SerializeField] private Transform brace;
     [SerializeField] private Quaternion braceRest;
+    [SerializeField] private Vector3 braceReach;       // where the brace meets the leg, in the frame of the leg
+    [SerializeField] private Vector3 braceDirection;   // the same at rest, seen from the foot of the brace, in the frame of its parent
+    [SerializeField] private Door[] doors = Array.Empty<Door>();
+    private float posed;
     private bool hidden;
 
-    internal void Bind(LandingGear leg, Renderer[] renderers, Transform brace)
+    internal void Bind(LandingGear leg, Renderer[] renderers, Vector3 worldFold, Vector3 worldMove, Transform wheelTurntable, Vector3 worldSwivel)
     {
         gear = leg;
         art = renderers;
-        braceAim = brace;
-        if (braceAim != null) braceRest = braceAim.localRotation;
+        Transform body = transform.parent;
+        restPosition = transform.localPosition;
+        restRotation = transform.localRotation;
+        foldTurn = body.InverseTransformDirection(worldFold.normalized) * worldFold.magnitude;
+        foldMove = body.InverseTransformVector(worldMove);
+        swivel = wheelTurntable;
+        swivelAt = swivel.localPosition;
+        swivelTurn = transform.InverseTransformDirection(worldSwivel.normalized) * worldSwivel.magnitude;
+    }
+
+    internal void BindBrace(Transform strut, Vector3 worldReach)
+    {
+        brace = strut;
+        braceRest = strut.localRotation;
+        braceReach = transform.InverseTransformPoint(worldReach);
+        braceDirection = strut.parent.InverseTransformPoint(worldReach) - strut.localPosition;
+    }
+
+    internal void AddDoor(Transform leaf, Vector3 worldTurn, bool opensInTransit)
+    {
+        if (leaf == null) return;
+        Array.Resize(ref doors, doors.Length + 1);
+        doors[doors.Length - 1] = new Door
+        {
+            Leaf = leaf,
+            Rest = leaf.localRotation,
+            Turn = leaf.parent.InverseTransformDirection(worldTurn.normalized) * worldTurn.magnitude,
+            OpensInTransit = opensInTransit,
+        };
     }
 
     private void OnEnable()
@@ -1161,7 +1158,6 @@ internal sealed class Hx42GearLeg : MonoBehaviour
     private void OnBreak(LandingGear broken)
     {
         SetHidden(false);
-        if (braceAim != null) braceAim.localRotation = braceRest;
         enabled = false;
     }
 
@@ -1176,8 +1172,39 @@ internal sealed class Hx42GearLeg : MonoBehaviour
     private void LateUpdate()
     {
         if (gear == null) return;
-        SetHidden(gear.foldAmount >= 0.98f);
+        float fold = Mathf.Clamp01(gear.foldAmount);
+        if (fold != posed) Pose(fold);
+        SetHidden(fold >= 0.999f);
     }
+
+    private void Pose(float fold)
+    {
+        posed = fold;
+        float up = Hx42Domain.GearLegFold01(fold);
+        transform.localPosition = restPosition + foldMove * up;
+        transform.localRotation = Turned(foldTurn, up) * restRotation;
+        if (swivel != null)
+        {
+            // The strut's axis runs through the origin of the mount, so the turntable never leaves its place.
+            swivel.localPosition = swivelAt;
+            swivel.localRotation = Turned(swivelTurn, Hx42Domain.NoseSwivel01(up));
+        }
+        if (brace != null)
+        {
+            Vector3 now = brace.parent.InverseTransformPoint(transform.TransformPoint(braceReach)) - brace.localPosition;
+            brace.localRotation = Quaternion.FromToRotation(braceDirection, now) * braceRest;
+        }
+        for (int i = 0; i < doors.Length; i++)
+        {
+            Door door = doors[i];
+            if (door.Leaf == null) continue;
+            float part = door.OpensInTransit ? Hx42Domain.InnerDoorOpen01(fold) : Hx42Domain.GearDoorShut01(fold);
+            door.Leaf.localRotation = Turned(door.Turn, part) * door.Rest;
+        }
+    }
+
+    private static Quaternion Turned(Vector3 turn, float part) =>
+        turn == Vector3.zero ? Quaternion.identity : Quaternion.AngleAxis(turn.magnitude * part, turn);
 
     private void SetHidden(bool stowed)
     {
