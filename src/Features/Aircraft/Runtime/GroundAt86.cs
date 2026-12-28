@@ -13,8 +13,9 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 //   car 3, the locomotive: the frigate's 60 km radar on a mast that rises, the destroyer's lookout, the small carrier's laser
 //   car 4: under two doors 16 launch cells against aircraft (frigate) and 8 against the ground (corvette)
 //   car 5: a 30 mm CIWS (destroyer) with 8 more of the light truck's missiles
-// Every car and every turret takes hits by itself; a car shot to pieces has no weapons left. The train is lost with the first
-// car, which is where the unit stands and what missiles and guns aim at, or with the locomotive.
+// Every car, every turret and the mast take hits by themselves; a car shot to pieces has no weapons left, and without its mast the
+// train has no radar. It is lost with the first car, which is where the unit stands and what missiles and guns aim at, or with
+// the locomotive.
 // Art contract: nomodkit mods/boscalisummer/vehicles/at86/art/SPEC.md. Without our model it stays the tank it is made from.
 internal sealed class GroundAt86 : GroundTemplate
 {
@@ -46,7 +47,8 @@ internal sealed class GroundAt86 : GroundTemplate
         Transform engine = cars[Locomotive];
         TargetDetector lookout = GroundGrafts.AddLookout(build, engine, Vector3.zero, parts[Locomotive], LookoutRangeM);
         GroundBinding.MoveScanner(lookout, build.Node("sensor"));
-        Radar radar = GroundGrafts.AddRadar(build, engine, Vector3.zero, parts[Locomotive]);
+        UnitPart mast = AddMast(build, turret);
+        Radar radar = GroundGrafts.AddRadar(build, engine, Vector3.zero, mast != null ? mast : parts[Locomotive]);
         GroundGrafts.BindRadar(radar, build.Node("radar_spin"), RadarDegPerS);
         var eyes = new List<TargetDetector>(2);
         if (lookout != null) eyes.Add(lookout); // first: a player at the sight of a turret looks from there
@@ -192,14 +194,31 @@ internal sealed class GroundAt86 : GroundTemplate
         if (silo != null) silo.Watch(turret, launcher);
     }
 
+    // Its box rises with it. It must not be torn off: what raises it would then put it somewhere else in the world.
+    private static UnitPart AddMast(GroundBuild build, in GroundPartArmor armor)
+    {
+        Transform node = build.Node("deploy_mast");
+        if (node == null) return null;
+        UnitPart part = GroundGrafts.AddPart(node.gameObject, build.Vehicle, armor, 1200f);
+        part.structuralThreshold = NeverTorn;
+        return part;
+    }
+
     private static void AddCiws(GroundBuild build, UnitPart car, in GroundPartArmor armor, List<TargetDetector> eyes)
     {
         GameObject clone = GroundGrafts.Clone(build, GroundDonor.Ciws, car.transform, "at86_turret_ciws");
         if (!GroundGrafts.Find(clone, out Turret turret, out Gun gun)) return;
         UnitPart part = GroundGrafts.AddPart(turret.gameObject, build.Vehicle, armor, 3500f);
+        // Its own sight, over its missiles: the lookout on the locomotive is 36 m ahead of it, on the far side of the mast.
+        var roof = new Vector3(0f, 1.55f, 0.2f);
+        TargetDetector sight = GroundGrafts.KeepSight(build, turret, roof, part, SightRangeM);
+        if (sight == null) sight = GroundGrafts.AddLookout(build, turret.transform, roof, part, SightRangeM);
+        var own = new List<TargetDetector>(eyes.Count + 1);
+        if (sight != null) own.Add(sight);
+        own.AddRange(eyes);
         GroundGrafts.SetGun(build, turret, gun, new GroundMount
         {
-            Detectors = eyes, Parts = new[] { part, car },
+            Detectors = own, Parts = new[] { part, car },
             TraverseRate = 120f, ElevationRate = 77f, MinElevation = -10f, MaxElevation = 82f,
             LockS = 0.15f, AssessS = 0.5f,
         });

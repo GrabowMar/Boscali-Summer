@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -247,6 +248,14 @@ internal static class UnitControlTests
             TestRunner.Assert(UnitCameraFraming.WoodlandNearClip(16f, 4f, 0.6f, -12f, 25f) < 2.4f, "low and looking up: hardly any cut");
             TestRunner.AssertNear(9.6f, UnitCameraFraming.WoodlandNearClip(16f, 4f, 20f, -40f, 25f), 0.01f, "sky only: bound by the boom");
             TestRunner.AssertNear(3f, UnitCameraFraming.WoodlandNearClip(7f, 4f, 20f, -40f, 25f), 0.01f, "close camera: never into the vehicle");
+        });
+
+        TestRunner.Run("UnitCameraFraming: only the armoured train lies under the boom of its own outside view", () =>
+        {
+            foreach (GroundSpec spec in GroundSpecs.All)
+                TestRunner.AssertEqual(spec == GroundSpecs.At86,
+                    UnitCameraFraming.Trails(SurfaceUnitKind.GroundVehicle, spec.LengthM, spec.ComputeMaxRadius()), spec.UnitName);
+            TestRunner.Assert(!UnitCameraFraming.Trails(SurfaceUnitKind.Ship, 330f, 60f), "a carrier is looked at from amidships");
         });
 
         TestRunner.Run("UnitCameraFraming: from the sight a grove is cut, a wall or the ground is not", () =>

@@ -461,6 +461,10 @@ internal static class UnitCameraFraming
         return aboveRoot + MathF.Max(0.7f, length * 0.14f);
     }
 
+    /// <summary>A train: its root is its first bogie and the rest of it trails far behind, under the boom of the outside view.</summary>
+    public static bool Trails(SurfaceUnitKind kind, float length, float unitMaxRadius) =>
+        kind == SurfaceUnitKind.GroundVehicle && length > 30f && length > unitMaxRadius * 4f;
+
     /// <summary>
     /// How deep in front of the lens nothing is drawn when a grove stands in the way of the outside view: over half the boom,
     /// but never into the vehicle and never so deep that the ground at the foot of the picture is cut away.

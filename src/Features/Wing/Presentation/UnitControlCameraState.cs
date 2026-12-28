@@ -77,7 +77,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private float unitHeight = 3.5f;
         private float unitLength = 8f;
         private float unitRideHeight = 1.2f;
-        private bool isCarrierShip;
+        private bool isCarrierShip, trails;
 
         // Camera mode & per-mode independent zoom/orientation state
         private SurfaceCameraMode activeMode = SurfaceCameraMode.Orbit;
@@ -241,6 +241,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             CacheUnitRenderers(unit);
             ComputeUnitDimensions(unit, kind, out unitRadius, out unitHeight, out unitLength, out unitRideHeight);
+            trails = UnitCameraFraming.Trails(kind, unitLength, unit.maxRadius);
             discoveredOpticMount = DiscoverOpticMount(unit, opticMount);
 
             if (UnitCameraFraming.SupportsBridgeView(kind, unitLength, unitHeight) && !interior.Available)
@@ -1036,6 +1037,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             // Terrain & obstacle collision avoidance (ignoring own unit colliders!)
             float safeDist = ResolveOrbitCollisionDistance(smoothedPivotWorld, backDir, desiredDist, u);
+            // Looking up from behind, the lens would sink into the cars that trail under the boom.
+            if (trails) safeDist = OwnRoofDistance(smoothedPivotWorld, backDir, safeDist, u);
             Vector3 camPos = smoothedPivotWorld + backDir * safeDist;
             aimSkip = safeDist;
 
@@ -1063,7 +1066,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             float near = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
             if (GroveInTheWay(camPos, smoothedPivotWorld) && Physics.Raycast(camPos, Vector3.down, out RaycastHit ground, 40f,
                     PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask, QueryTriggerInteraction.Ignore))
-                near = Mathf.Max(near, UnitCameraFraming.WoodlandNearClip(boom, unitLength * 0.5f, ground.distance,
+                near = Mathf.Max(near, UnitCameraFraming.WoodlandNearClip(boom, trails ? unitLength : unitLength * 0.5f, ground.distance,
                     -smoothedPitchDeg, activeFovCurrent * 0.5f));
             cam.mainCamera.nearClipPlane = near;
         }
@@ -1267,6 +1270,19 @@ namespace BoscaliSummer.Features.Wing.Presentation
             return best;
         }
 
+        // Metres along the boom to the unit's own hit boxes.
+        private float OwnRoofDistance(Vector3 pivot, Vector3 dir, float boom, Transform self)
+        {
+            int hits = Physics.SphereCastNonAlloc(pivot, 0.9f, dir, sphereHits, boom, ~(int)PhysicsLayers.ExclusionZonesMask,
+                QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+            {
+                Collider col = sphereHits[i].collider;
+                if (col != null && IsDescendantOf(col.transform, self)) boom = Mathf.Min(boom, Mathf.Max(2.2f, sphereHits[i].distance));
+            }
+            return boom;
+        }
+
         private void CacheUnitRenderers(Unit unit)
         {
             unitRenderers.Clear();
@@ -1277,7 +1293,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             for (int i = 0; i < scratchRenderers.Count; i++)
             {
                 Renderer r = scratchRenderers[i];
-                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer)
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || IsBeam(r))
                     continue;
 
                 Bounds lb = r.localBounds;
@@ -1290,6 +1306,13 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 });
             }
             scratchRenderers.Clear();
+        }
+
+        // The laser itself switches its beam on and off; the sight must not.
+        private static bool IsBeam(Renderer r)
+        {
+            Laser laser = r.GetComponentInParent<Laser>(true);
+            return laser != null && laser.beamRenderer == r;
         }
 
         private static Vector3 ClosestPointOnRendererWorld(in CachedUnitRenderer entry, Vector3 eyePos)

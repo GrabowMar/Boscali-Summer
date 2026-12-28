@@ -34,7 +34,7 @@ internal sealed class GroundTrain : MonoBehaviour
     [SerializeField] private Transform[] bogies;          // front and rear of every car in turn
     [SerializeField] private Mesh[] panels;               // from bent to the left over straight to bent to the right
     [SerializeField] private Material trackMaterial;
-    [SerializeField] private Renderer shown;              // while the game draws this one, it draws the train
+    [SerializeField] private Renderer head, tail;         // while the game draws one of them, it draws the train
     [SerializeField] private Transform[] parts;           // what the wreck's pieces stand for ..
     [SerializeField] private int[] pieces;                // .. and which of its children they are
 
@@ -69,7 +69,8 @@ internal sealed class GroundTrain : MonoBehaviour
             train.bogies[2 * i + 1] = build.Node("bogie" + (i + 1) + "_R");
             if (i < train.couplers.Length) train.couplers[i] = build.Node("coupler" + (i + 1));
         }
-        train.shown = cars[cars.Length - 1].GetComponent<Renderer>(); // unit control hides the car its player looks out of: never this one
+        train.head = cars[0].GetComponent<Renderer>(); // unit control hides the car its player looks out of: never both
+        train.tail = cars[cars.Length - 1].GetComponent<Renderer>();
         train.panels = GroundArt.TrackPanels(trackArt, build.Vehicle, out train.trackMaterial);
         train.SortWreck(build);
     }
@@ -125,7 +126,7 @@ internal sealed class GroundTrain : MonoBehaviour
             if (!GameManager.IsHeadless) PoseGear();
         }
         if (gone) return;
-        if (vehicle.disabled && !(shown != null && shown.enabled && shown.gameObject.activeInHierarchy))
+        if (vehicle.disabled && !Shows(head) && !Shows(tail))
         {
             gone = true; // the game has left the wreck in its place, our track with it
             if (bed != null) bed.Hide();
@@ -134,6 +135,8 @@ internal sealed class GroundTrain : MonoBehaviour
         LayTrack(moved);
         if (vehicle.disabled) PoseWreck();
     }
+
+    private static bool Shows(Renderer car) => car != null && car.enabled && car.gameObject.activeInHierarchy;
 
     // Where it is put down by hand or turned on a stand it has not come from anywhere.
     private static bool OnShow => GameManager.gameState == GameState.Editor || GameManager.gameState == GameState.Encyclopedia;
