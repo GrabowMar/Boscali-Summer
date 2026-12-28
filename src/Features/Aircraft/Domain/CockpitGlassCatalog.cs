@@ -14,6 +14,7 @@ internal static class CockpitGlassCatalog
         Kr37Glass.Spec,
         MegaplaneGlass.Spec,
         NightjarGlass.Spec,
+        PalagliderGlass.Spec,
         Rh68Glass.Spec,
         Sb91Glass.Spec,
         SkylarkGlass.Spec,
@@ -22,8 +23,8 @@ internal static class CockpitGlassCatalog
         Vx77Glass.Spec,
     };
 
-    /// <summary>Aircraft without a cockpit: the glider's pilot has at most a single instrument, the drones have nobody aboard.</summary>
-    public static readonly string[] NoCockpit = { "BS_Palaglider", "BS_TR59Thunderhead", "BS_QV7Lancehead" };
+    /// <summary>Aircraft without a cockpit: the drones have nobody aboard.</summary>
+    public static readonly string[] NoCockpit = { "BS_TR59Thunderhead", "BS_QV7Lancehead" };
 
     public static CockpitGlassSpec Find(string key)
     {

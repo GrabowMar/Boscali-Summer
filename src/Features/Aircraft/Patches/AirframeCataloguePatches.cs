@@ -480,6 +480,12 @@ internal static class SharedAirframeHooks
             JsonKey = PalagliderDomain.JsonKey,
             Subsystem = PalagliderDomain.Subsystem,
             DefinitionProvider = () => PalagliderTemplate.Definition,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out PalagliderLiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
             OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
                 hangar, def, PalagliderDomain.Subsystem,
                 available => Array.Exists(available, d => d != null && d.jsonKey == PalagliderDomain.DonorKey)),
