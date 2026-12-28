@@ -41,7 +41,14 @@ internal static class Uh14DomainTests
                 for (int i = 0; i < mounts.Length; i++)
                     TestRunner.Assert(mounts[i] == null || Array.IndexOf(Uh14Domain.Stations[i].MountKeys, mounts[i]) >= 0, name + " " + mounts[i]);
             }
-            TestRunner.Assert(Uh14Domain.TakeOffKg(120f, 1f, Uh14Domain.TroopCount) <= Uh14Domain.MaxMassKg, "eight troops, both guns and full tanks lift off");
+            // What hangs on each fit, from the design: both guns; guns, pods, missiles and their two gunners; nothing; two full tanks.
+            (float stores, int people)[] loads = { (120f, Uh14Domain.TroopCount), (1000f, 0), (0f, 0), (1330f, 0) };
+            TestRunner.AssertEqual(Uh14Domain.Presets.Length, loads.Length, "a load for every fit");
+            for (int i = 0; i < loads.Length; i++)
+            {
+                float kg = Uh14Domain.TakeOffKg(loads[i].stores, Uh14Domain.Presets[i].Fuel, loads[i].people);
+                TestRunner.Assert(kg <= Uh14Domain.MaxMassKg, $"{Uh14Domain.Presets[i].Name} lifts off: {kg} kg");
+            }
         });
 
         TestRunner.Run("the tail rotor steers with its speed, and the hull spins once it is gone", () =>

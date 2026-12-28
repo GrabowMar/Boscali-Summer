@@ -17,9 +17,10 @@ internal static class Uh14Glass
         },
         new[]
         {
-            new CockpitGlassScreen("Screen_Center", 30f, 21f, 109f),
-            new CockpitGlassScreen("Screen_Pilot", 30f, 21f, 96f, "FLT", "SYS"),
-            new CockpitGlassScreen("Screen_Copilot", 30f, 21f, 140f, "ENG", "STO"),
+            // The hood covers the top 28 mm of the glass from both seats: that part stays dark.
+            new CockpitGlassScreen("Screen_Center", 30f, 21f, 109f) { Clear = Uh14Domain.GlassUnderHood },
+            new CockpitGlassScreen("Screen_Pilot", 30f, 21f, 96f, "FLT", "SYS") { Clear = Uh14Domain.GlassUnderHood },
+            new CockpitGlassScreen("Screen_Copilot", 30f, 21f, 140f, "ENG", "STO") { Clear = Uh14Domain.GlassUnderHood },
         });
 
     // Traced from the model by nomodkit-modelling's tools/outline.py: run it again when the shape changes.

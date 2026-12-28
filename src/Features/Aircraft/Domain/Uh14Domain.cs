@@ -76,6 +76,8 @@ internal static class Uh14Domain
     public const float CowlDoorDeg = 70f;
     public const float DoorsOpenBelowMs = 62f; // the doors stand open in slow flight and are shut for the dash
 
+    public const float GlassUnderHood = .14f; // share of each display that the hood hides from the pilots
+
     public const float GunStowDeg = 118f; // the arm swings in behind the door post
     public const float GunStowRaiseDeg = 78f; // muzzle up
     public const float GunSeconds = 1.8f;
@@ -149,7 +151,7 @@ internal static class Uh14Domain
         ("UTILITY, 8 TROOPS", new[] { DoorGunMountKey, TroopMountKey, null, null }, 1f),
         ("BUSH GUNSHIP", new[] { DoorGunMountKey, null, "RocketPod1_single", "AGM1_double" }, 1f),
         ("MEDEVAC, LIGHT", new string[] { null, null, null, null }, 1f),
-        ("FERRY", new[] { null, null, "VG_DropTank_Light", null }, 1f),
+        ("FERRY", new[] { null, null, "VG_DropTank_Light", null }, .6f), // two full tanks of 665 kg; they refill the cells on the way
     };
 
     public static bool IsHangarHostKey(string jsonKey) => string.Equals(jsonKey, DonorKey, StringComparison.Ordinal);

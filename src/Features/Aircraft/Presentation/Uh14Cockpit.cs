@@ -42,10 +42,13 @@ internal static class Uh14Cockpit
             return glass;
         }
 
-        // The game's page keeps its shape on the middle screen.
+        // The game's page keeps its shape on the middle screen, below what the hood hides.
         RenderTexture page = cockpit.tacScreenUIPrefab.GetComponent<TacScreen>().renderTexture;
-        float wide = Mathf.Min(Screen.x, Screen.y * page.width / page.height);
-        MeshRenderer middle = Pane(Glass("Screen_Center"), wide, wide * page.height / page.width);
+        const float hidden = Uh14Domain.GlassUnderHood;
+        float wide = Mathf.Min(Screen.x, Screen.y * (1f - hidden) * page.width / page.height);
+        Transform seen = Glass("Screen_Center");
+        seen.position -= seen.up * (Screen.y * hidden * .5f);
+        MeshRenderer middle = Pane(seen, wide, wide * page.height / page.width);
         middle.sharedMaterial = cockpit.tacScreenRender.sharedMaterial;
         cockpit.tacScreenRender = middle;
         TargetCam camera = aircraft.GetComponentInChildren<TargetCam>(true);
@@ -55,7 +58,7 @@ internal static class Uh14Cockpit
         // The model's own panes carry a painted page for pictures only: without them the dark glass of the bezel shows.
         var panes = new Dictionary<string, Transform>(StringComparer.Ordinal)
         {
-            ["Screen_Center"] = middle.transform, ["Screen_Pilot"] = Glass("Screen_Pilot"), ["Screen_Copilot"] = Glass("Screen_Copilot"),
+            ["Screen_Center"] = Glass("Screen_Center"), ["Screen_Pilot"] = Glass("Screen_Pilot"), ["Screen_Copilot"] = Glass("Screen_Copilot"),
         };
         foreach (string name in panes.Keys) nodes[name].GetComponent<Renderer>().enabled = false;
         CockpitGlass.Install(aircraft, tub, panes, Uh14Domain.JsonKey);
