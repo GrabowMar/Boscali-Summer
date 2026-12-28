@@ -14,6 +14,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using BoscaliSummer.Core.Ai.Flight.Game;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
@@ -620,5 +621,38 @@ internal static class UndergroundAirbaseCaptureStrengthPatch
                 __result = 0f;
         }
         catch (Exception e) { PatchGuard.Report("Maps.UndergroundCaptureStrength", e); }
+    }
+}
+
+// On a map above the air it is always a clear noon to the game: exposure, glare and the sun's strength follow from that. SpaceSky then turns
+// the sun to where that sky has it and takes the air's own light away.
+[HarmonyPatch(typeof(LevelInfo), "UpdateTimeOfDayLighting")]
+internal static class SpaceLightPatch
+{
+    private static void Prefix(LevelInfo __instance, out float __state)
+    {
+        __state = __instance.timeOfDay;
+        if (SpaceSky.Here != null) __instance.timeOfDay = 12f;
+    }
+
+    [HarmonyFinalizer]
+    private static void Finalizer(LevelInfo __instance, float __state)
+    {
+        if (SpaceSky.Here == null) return;
+        __instance.timeOfDay = __state;
+        try { SpaceSky.Here.Light(__instance); }
+        catch (Exception e) { PatchGuard.Report("Maps.SpaceLight", e); }
+    }
+}
+
+// Nor is there a sea below: a camera that sinks under the map's zero does not get the look of deep water.
+[HarmonyPatch(typeof(WaterManager), nameof(WaterManager.IsUnderWater), new[] { typeof(Vector3), typeof(float) }, new[] { ArgumentType.Normal, ArgumentType.Out })]
+internal static class SpaceSeaPatch
+{
+    private static void Postfix(ref bool __result, ref float depth)
+    {
+        if (!WeatherState.Airless) return;
+        __result = false;
+        depth = 0f;
     }
 }

@@ -164,14 +164,15 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
         LightPoints.Night(fieldLight * dim);
 
         float dt = Mathf.Min(Time.deltaTime, .05f);
-        contrails.Tick(eye, settings.ContrailsEnabled.Value, humidity, Time.time, level);
+        bool air = !WeatherState.Airless;
+        contrails.Tick(eye, settings.ContrailsEnabled.Value && air, humidity, Time.time, level);
         dust.Tick(eyeLocal, settings.DustWakeEnabled.Value, light, snowAhead, dt);
         runway.Tick(eyeLocal, settings.DustWakeEnabled.Value, rainAhead, snowAhead, haveSky || haveEnv, light, dt);
         airfield.Tick(eyeGlobal, settings.AirfieldLightsEnabled.Value, fieldLight, Time.time);
         city.Tick(eyeGlobal, settings.CityLightsEnabled.Value, night);
 
-        vapour.Tick(eye, settings.VapourEnabled.Value, humidity, light, dt, Time.time, level);
-        optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, lightThrough, dt, level);
+        vapour.Tick(eye, settings.VapourEnabled.Value && air, humidity, light, dt, Time.time, level);
+        optics.Tick(eye, settings.SkyOpticsEnabled.Value && air, haveSky, sky, rainAhead, at.y, lightThrough, dt, level);
         boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value, hostObject != null ? hostObject.transform : null);
     }
 

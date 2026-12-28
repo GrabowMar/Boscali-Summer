@@ -171,7 +171,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         return count;
     }
 
-    public bool IsEnabled => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("weather");
+    public bool IsEnabled => settings != null && settings.Enabled.Value && !WeatherState.Airless && MissionProfile.AllowsModule("weather");
 
     internal bool TrySampleView(float globalX, float globalZ, out WeatherViewSample sample)
     {
@@ -287,7 +287,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private bool Running => IsEnabled && (GameAccess.IsServer() || Field != null);
 
     private bool VanillaCloudsWanted() =>
-        !Running && !WeatherState.NativeCloudsHeld && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
+        !Running && !WeatherState.NativeCloudsHeld && !WeatherState.Airless && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
 
     private void OnDestroy()
     {

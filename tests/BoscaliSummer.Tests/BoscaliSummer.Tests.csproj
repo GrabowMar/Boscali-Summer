@@ -319,6 +319,8 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyParams.cs" Link="Features/World/Domain/SkyParams.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyLibrary.cs" Link="Features/World/Domain/SkyLibrary.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SkyLight.cs" Link="Features/World/Domain/SkyLight.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/SkySystem.cs" Link="Features/World/Domain/SkySystem.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherAtmosphereModel.cs" Link="Features/World/Domain/WeatherAtmosphereModel.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherField.cs" Link="Features/World/Domain/WeatherField.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherForecast.cs" Link="Features/World/Domain/WeatherForecast.cs" />
