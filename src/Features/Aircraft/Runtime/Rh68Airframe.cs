@@ -205,6 +205,7 @@ internal static class Rh68Template
             part.mass = part.baseMass = spec.MassKg;
             part.hitPoints = 100f;
             part.integrityThreshold = -50f;
+            part.structuralThreshold = 0f;
             part.collisionExtents = Vector3.one * 0.3f;
             part.centerOfLift = Vector3.zero;
             part.airflowChanneling = 0f;
@@ -404,8 +405,8 @@ internal static class Rh68Template
 
         float lowest = Mathf.Min(FitLeg(aircraft, nose, parts["Fuselage_Cockpit"], nodes, "Front", 0),
             Mathf.Min(FitLeg(aircraft, left, parts["Sponson_L"], nodes, "Left", -1), FitLeg(aircraft, right, parts["Sponson_R"], nodes, "Right", 1)));
-        AddDoor(aircraft, nose, parts["Fuselage_Cockpit"].transform, nodes, "LG_Front_Door_L", -94f);
-        AddDoor(aircraft, nose, parts["Fuselage_Cockpit"].transform, nodes, "LG_Front_Door_R", 94f);
+        AddDoor(aircraft, nose, parts["Fuselage_Cockpit"].transform, nodes, "LG_Front_Door_L", 94f);
+        AddDoor(aircraft, nose, parts["Fuselage_Cockpit"].transform, nodes, "LG_Front_Door_R", -94f);
         return -lowest;
     }
 
