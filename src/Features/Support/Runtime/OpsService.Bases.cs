@@ -127,6 +127,9 @@ internal sealed partial class OpsService
         /// <summary>Modules this ground had no plot for, by number: the AI builds something else instead.</summary>
         public uint NoRoomFor;
         public float LastRaidWarnAt;
+        /// <summary>AI only: the town its general last wanted hit, and when.</summary>
+        public GlobalPosition Asked;
+        public float AskedAt = float.NegativeInfinity;
         /// <summary>The base's drone launcher; it is a free unit, not a module.</summary>
         /// <summary>Game time by which a nuclear shock front has passed; until then the trucks have no cover.</summary>
         public float ShockUntil;
@@ -451,7 +454,10 @@ internal sealed partial class OpsService
         // The three tries share their survey, so they look round one centre: with none given, a spot behind the front.
         var surveyed = new Dictionary<int, OpsTerrain>();
         var centre = new GlobalPosition(x, 0f, z);
-        if (x == 0f && z == 0f && !OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out centre, out _, out _) ||
+        int first = 0;
+        GlobalPosition? attack = OpsPlanner.TryResolveTargetZone(WarState.Snapshot, side, 0, ref first, out float ax, out float az, out _)
+            ? new GlobalPosition(ax, 0f, az) : (GlobalPosition?)null;
+        if (x == 0f && z == 0f && !OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out centre, out _, out _, attack) ||
             !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.MaxBase, surveyed, out float bx, out float bz, out float heading, out int zoneId) &&
             !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.FullBase, surveyed, out bx, out bz, out heading, out zoneId) &&
             !TrySiteBase(side, centre.x, centre.z, seed, null, CommandPostOnly, surveyed, out bx, out bz, out heading, out zoneId))
@@ -952,7 +958,7 @@ internal sealed partial class OpsService
         truck.onInitialize += () => { if (truck != null) truck.StowTurrets(true); };
     }
 
-    /// <summary>From the rear, through the rear gate, round the one-way ring road and onto the module's radial pad.</summary>
+    /// <summary>From the back of the camp up the module's own lane and onto its pad.</summary>
     private GlobalPosition[] InboundRoute(ServerBase b, BaseModule m)
     {
         Plots(b, plotScratch);
@@ -967,8 +973,8 @@ internal sealed partial class OpsService
     }
 
     /// <summary>
-    /// In through the rear gate from where the truck stands (back from a mission, or the base moved): one not already
-    /// behind the base first drives round the outside of the compound on its own side, never against ring-road traffic.
+    /// In from where the truck stands (back from a mission, or the base moved): one not already behind the base first
+    /// drives round the outside of the camp on its own side.
     /// </summary>
     private GlobalPosition[] InboundFrom(ServerBase b, BaseModule m, GlobalPosition from)
     {
@@ -1091,10 +1097,9 @@ internal sealed partial class OpsService
         {
             t.Corrected = true;
             t.DueAt = WarState.GameTime + 25f;
-            // The game counts a goal as reached from 5 m away, so a truck that stopped short is sent a little past its pad.
             float r = m.Plot.Yaw * Mathf.Deg2Rad;
-            bool isShort = (x - sx) * Mathf.Sin(r) + (z - sz) * Mathf.Cos(r) < 0f;
-            OpsBaseLayout.DriveAim(in m.Plot, isShort ? 4f : 0f, out float ax, out float az);
+            float shortBy = (sx - x) * Mathf.Sin(r) + (sz - z) * Mathf.Cos(r);
+            OpsBaseLayout.DriveAim(in m.Plot, OpsBaseLayout.SecondGoAhead(shortBy), out float ax, out float az);
             DriveTo(t.Unit, World(b, ax, az), forceStop: true);
             return false;
         }
@@ -1273,7 +1278,7 @@ internal sealed partial class OpsService
             if (SyncBaseDefenders(b)) dirty = true;
             if (StepBastionRepair(b, gameTime)) dirty = true;
         }
-        if (StepCookoffs(now)) dirty = true;
+        if (StepCookoffs(Time.time)) dirty = true;
         for (int i = leavingTrucks.Count - 1; i >= 0; i--)
         {
             BaseTruck t = leavingTrucks[i];
@@ -1321,7 +1326,7 @@ internal sealed partial class OpsService
                 {
                     BaseId = b.Id,
                     Pos = ruinSpot,
-                    DueAt = Time.unscaledTime + 1.55f,
+                    DueAt = Time.time + CookoffDelayS,
                     Yield = m.Module == OpsModule.LaunchComplex || m.Module == OpsModule.LogisticsHub ? 95f : 55f,
                 });
             }
@@ -1348,7 +1353,10 @@ internal sealed partial class OpsService
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} lost its {name}");
     }
 
-    private static bool IsVolatileModule(OpsModule module) => module is
+    /// <summary>From a truck's loss to its fuel and ammunition going up; the base visual shows it on every machine.</summary>
+    internal const float CookoffDelayS = 1.55f;
+
+    internal static bool IsVolatileModule(OpsModule module) => module is
         OpsModule.LogisticsHub or OpsModule.Battery or OpsModule.FireDirection or OpsModule.PrecisionCell or
         OpsModule.LaunchComplex or OpsModule.HardenedBastion or OpsModule.AirCell;
 
@@ -1488,8 +1496,6 @@ internal sealed partial class OpsService
             PendingCookoff c = pendingCookoffs[i];
             if (now < c.DueAt) continue;
             pendingCookoffs.RemoveAt(i);
-            if (!GameManager.IsHeadless && Datum.origin != null)
-                ParticleFx.Spawn("fx-fuel-fireball", c.Pos.ToLocalPosition() + Vector3.up * 0.6f, Quaternion.identity, 1.55f, Datum.origin);
             WorldFireService.TryIgnite(c.Pos);
 
             // Localized collateral splash to adjacent parked units/defenders from secondary ammo/fuel cook-off;
@@ -1906,6 +1912,7 @@ internal sealed partial class OpsService
                 if (TryReinforceDefenses(b, out _)) { changed = true; continue; }
             }
             if (!OwnQuietGround(zones, side, b.X, b.Z, out _, out _)) continue; // no rebuilding under a fight
+            if (FollowFront(b, now)) { changed = true; continue; }
             OpsModule next;
             if (lost != null) next = lost.Module;
             else
@@ -1918,6 +1925,34 @@ internal sealed partial class OpsService
             if (TryBuildModule(b, next, out _)) changed = true;
         }
         return changed;
+    }
+
+    /// <summary>
+    /// Host, AI only: the town its general is attacking, or the front while nobody asks, is out of the battery's reach, so the
+    /// base should go after it, as a pilot's would. One survey or move in five minutes.
+    /// </summary>
+    private bool WantsToMove(ServerBase b, float now, out float away, out GlobalPosition? attack)
+    {
+        attack = WarState.GameTime - b.AskedAt < 60f ? b.Asked : (GlobalPosition?)null;
+        away = AwayFrom(b, attack, b.X, b.Z);
+        if (float.IsInfinity(away) || !OpsDefinitions.TryGetAction(WarOpsActionId.Barrage, out OpsActionDef barrage) || away <= barrage.RangeM) return false;
+        if (aiFoundRetryAt.TryGetValue(b.Side, out float retryAt) && now < retryAt ||
+            !OwnQuietGround(WarState.Snapshot.Zones, b.Side, b.X, b.Z, out _, out _)) return false; // it does not pack up under a fight
+        FactionHQ hq = FindHqForSide(b.Side);
+        return hq != null && hq.GetPlayers(false).Count == 0 && // a side that players have joined gets no more moves (see GrowAiBases)
+            (IsBypassActive || OpsEconomy.CanAiSpendFunds(hq.factionFunds, OpsEconomy.RelocateCost));
+    }
+
+    private static float AwayFrom(ServerBase b, GlobalPosition? attack, float x, float z) =>
+        attack is { } a ? Dist(new GlobalPosition(x, 0f, z), a) : OpsPlanner.FrontDistanceM(WarState.Snapshot.Zones, b.Side, x, z);
+
+    private bool FollowFront(ServerBase b, float now)
+    {
+        if (!WantsToMove(b, now, out float away, out GlobalPosition? attack) ||
+            b.Modules.Exists(m => m.Sortie != null || m.State == ModuleOut)) return false; // its trucks come home first
+        aiFoundRetryAt[b.Side] = now + AiFoundRetryS;
+        return OpsPlacement.TryPlace(domainSites, b.Side, WarOpsSiteKind.Artillery, 0, out GlobalPosition to, out _, out _, attack) &&
+            AwayFrom(b, attack, to.x, to.z) < away - LongMoveM && TryRelocateBase(b, to.x, to.z, out _);
     }
 
     /// <summary>Host, AI only: takes a base off the map with its sorties refunded, its sites, trucks and defenders.</summary>
@@ -2456,15 +2491,22 @@ internal sealed partial class OpsService
         if (HudBus.Bound) HudBus.Notice("support", tone, msg, null);
     }
 
+    /// <summary>Host: tells every player on the other sides, here and joined.</summary>
+    internal void TellEnemies(byte side, HudTone tone, string msg)
+    {
+        if (WarState.LocalSide != side) Notify(WarState.LocalSide, tone, msg);
+        TellJoined(s => s != side, tone, msg);
+    }
+
     /// <summary>Host: warns whoever owns a FOB that a round is on its way to it.</summary>
-    internal void WarnFobUnder(GlobalPosition at, byte shooter, float seconds)
+    internal void WarnFobUnder(GlobalPosition at, byte shooter, float seconds, float reachM = 145f)
     {
         float now = Time.unscaledTime;
         for (int i = 0; i < serverBases.Count; i++)
         {
             ServerBase b = serverBases[i];
             float dx = at.x - b.X, dz = at.z - b.Z;
-            if (b.Side == shooter || b.Moving || now - b.LastRaidWarnAt < 12f || dx * dx + dz * dz > 145f * 145f) continue;
+            if (b.Side == shooter || b.Moving || now - b.LastRaidWarnAt < 12f || dx * dx + dz * dz > reachM * reachM) continue;
             b.LastRaidWarnAt = now;
             NotifyOwner(b, HudTone.Warning, $"INCOMING on your FOB, {(int)MathF.Round(seconds)}s");
         }
@@ -2539,8 +2581,20 @@ internal sealed partial class OpsService
         FactionHQ peerHq = FindHqForSide(peerSide);
         var list = new OpsBaseWire[serverBases.Count];
         for (int i = 0; i < serverBases.Count; i++)
-            list[i] = WireOf(serverBases[i], serverBases[i].Side == peerSide || IsTrackedBy(peerHq, serverBases[i]));
+        {
+            bool own = serverBases[i].Side == peerSide;
+            list[i] = WireOf(serverBases[i], own || IsTrackedBy(peerHq, serverBases[i]));
+            if (own) AddOwnSecrets(list[i], serverBases[i]);
+        }
         return list;
+    }
+
+    /// <summary>What only the FOB's own side is told: how far its line is traced, and where its SOF team waits.</summary>
+    private static void AddOwnSecrets(OpsBaseWire w, ServerBase b)
+    {
+        OpsSiteRecord dataCenter = b.Sites[(int)WarOpsSiteKind.DataCenter]?.Record, camp = b.Sites[(int)WarOpsSiteKind.SofCamp]?.Record;
+        if (dataCenter != null) (w.Trace, w.TraceAt) = (dataCenter.Trace, dataCenter.TraceAt);
+        if (camp != null && SofOpsHandler.TryHeldTeam(camp.Id, out GlobalPosition at, out w.TeamUntil)) (w.TeamX, w.TeamZ) = (at.x, at.z);
     }
 
     private static OpsBaseWire WireOf(ServerBase b, bool tracked)

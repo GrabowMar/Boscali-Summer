@@ -169,7 +169,7 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
 
     internal static SpaceVisuals Active { get; private set; }
 
-    private sealed class SkyOrbiter { public int SiteId; public byte Side, Tier; public Transform Root, Wings; public MeshRenderer Glint; public Vector3 Direction; }
+    private sealed class SkyOrbiter { public int SiteId; public byte Side, Tier; public Transform Root, Wings; public MeshRenderer Glint; public Vector3 Direction; public float GoneAt; }
     private sealed class KillFlash { public MeshRenderer Renderer; public Vector3 Dir; public float Born; }
     private sealed class DropGlint
     {
@@ -188,22 +188,12 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
     private readonly List<SkyOrbiter> orbiters = new List<SkyOrbiter>(4);
     private readonly List<KillFlash> flashes = new List<KillFlash>(4);
     private readonly List<SweepPulse> sweepPulses = new List<SweepPulse>(4);
-    private readonly Dictionary<int, bool> lastSatAlive = new Dictionary<int, bool>(4);
     private readonly Dictionary<int, float> sweptAt = new Dictionary<int, float>(4);
-    private readonly Dictionary<int, Vector3> lastSatDir = new Dictionary<int, Vector3>(4);
     private readonly HashSet<int> seenIds = new HashSet<int>();
     private Mesh glintMesh;
     private Material fallbackSatMaterial;
     private MaterialPropertyBlock propBlock;
     private float failedUntil;
-
-    internal static SpaceVisuals Ensure(GameObject host)
-    {
-        if (host == null) return null;
-        if (host.TryGetComponent(out SpaceVisuals existing)) { Active = existing; return existing; }
-        Active = host.AddComponent<SpaceVisuals>();
-        return Active;
-    }
 
     private static bool ComputeSkyDirection(byte side, float gameTime, GlobalPosition eye, out Vector3 dir, out bool burning, out byte tier)
     {
@@ -220,15 +210,6 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
         burning = false;
         tier = 1;
         return false;
-    }
-
-    internal void TriggerKillFlash(byte enemySide)
-    {
-        if (Application.isBatchMode || GameManager.IsHeadless) return;
-        Vector3 dir = new Vector3(0.25f, 0.92f, 0.28f).normalized;
-        for (int i = 0; i < orbiters.Count; i++) if (orbiters[i].Side == enemySide) { dir = orbiters[i].Direction; break; }
-        MeshRenderer r = CreateQuadRenderer("BoscaliSatKillFlash");
-        if (r != null) flashes.Add(new KillFlash { Renderer = r, Dir = dir, Born = Time.unscaledTime });
     }
 
     internal void TriggerSweepPulse(float worldX, float worldZ, float radiusM, bool isMti)
@@ -262,7 +243,7 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
         for (int i = 0; i < orbiters.Count; i++) if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
         for (int i = 0; i < flashes.Count; i++) if (flashes[i].Renderer != null) Destroy(flashes[i].Renderer.gameObject);
         for (int i = 0; i < sweepPulses.Count; i++) if (sweepPulses[i].Renderer != null) Destroy(sweepPulses[i].Renderer.gameObject);
-        orbiters.Clear(); flashes.Clear(); sweepPulses.Clear(); sweptAt.Clear(); lastSatAlive.Clear(); lastSatDir.Clear(); seenIds.Clear(); failedUntil = 0f;
+        orbiters.Clear(); flashes.Clear(); sweepPulses.Clear(); sweptAt.Clear(); seenIds.Clear(); failedUntil = 0f;
     }
 
     private static void DestroyDrop(DropGlint d)
@@ -316,22 +297,8 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
             if (site.ActiveAction == WarOpsActionId.TungstenRod && site.ActiveUntil > gameTime &&
                 site.Alive && gameTime - site.ActiveFrom <= dropWindow)
                 RenderDrop(cam, site, gameTime);
-            if (site.Kind != WarOpsSiteKind.Satellite) continue;
+            if (site.Kind != WarOpsSiteKind.Satellite || !site.Alive) continue;
             seenIds.Add(site.Id);
-            bool wasAlive = lastSatAlive.TryGetValue(site.Id, out bool prev) && prev;
-            lastSatAlive[site.Id] = site.Alive;
-
-            if (!site.Alive)
-            {
-                if (wasAlive)
-                {
-                    Vector3 d = lastSatDir.TryGetValue(site.Id, out Vector3 prevDir) ? prevDir : new Vector3(0.2f, 0.95f, 0.2f).normalized;
-                    MeshRenderer r = CreateQuadRenderer("BoscaliSatKillFlash");
-                    if (r != null) flashes.Add(new KillFlash { Renderer = r, Dir = d, Born = Time.unscaledTime });
-                }
-                RemoveOrbiter(site.Id);
-                continue;
-            }
 
             // The sweep's ground pulse, on the screens of the side that ordered it: every player works it out from the synced pass.
             if (site.Side == localSide && site.ActiveUntil > gameTime && gameTime - site.ActiveFrom < SweepPulseSeconds &&
@@ -348,7 +315,7 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
             bool overhead = ComputeSkyDirection(site.Side, gameTime, eye, out Vector3 dir, out bool burning, out byte tier);
             SkyOrbiter orbiter = GetOrBuildOrbiter(site.Id, site.Side, hostile, tier);
             orbiter.Direction = dir;
-            lastSatDir[site.Id] = dir;
+            orbiter.GoneAt = 0f;
 
             if (orbiter.Root != null)
             {
@@ -369,8 +336,19 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
 
         for (int i = orbiters.Count - 1; i >= 0; i--)
         {
-            if (seenIds.Contains(orbiters[i].SiteId)) continue;
-            if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
+            SkyOrbiter gone = orbiters[i];
+            if (seenIds.Contains(gone.SiteId)) continue;
+            if (gone.GoneAt == 0f)
+            {
+                gone.GoneAt = Time.unscaledTime;
+                if (gone.Root != null) gone.Root.gameObject.SetActive(false);
+            }
+            // Shot down when its side is denied space, a word that may come a moment after the satellite dropped off the board.
+            bool killed = OpsService.HasSpaceDenial(WarState.Snapshot.Effects, gone.Side, gameTime);
+            if (!killed && Time.unscaledTime - gone.GoneAt < 3f) continue;
+            MeshRenderer flash = killed ? CreateQuadRenderer("BoscaliSatKillFlash") : null;
+            if (flash != null) flashes.Add(new KillFlash { Renderer = flash, Dir = gone.Direction, Born = Time.unscaledTime });
+            if (gone.Root != null) Destroy(gone.Root.gameObject);
             orbiters.RemoveAt(i);
         }
         for (int i = drops.Count - 1; i >= 0; i--)
@@ -550,12 +528,6 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
         var orbiter = new SkyOrbiter { SiteId = siteId, Side = side, Tier = tier, Root = root, Wings = wings, Glint = CreateQuadRenderer("Glint", root) };
         orbiters.Add(orbiter);
         return orbiter;
-    }
-
-    private void RemoveOrbiter(int siteId)
-    {
-        for (int i = orbiters.Count - 1; i >= 0; i--)
-            if (orbiters[i].SiteId == siteId) { if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject); orbiters.RemoveAt(i); }
     }
 
     private MeshRenderer CreateQuadRenderer(string name, Transform parent = null)

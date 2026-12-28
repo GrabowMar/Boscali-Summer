@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -66,7 +67,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         public OpsBaseBatcher.Baked StaticBatch;
         public bool NeedsBake;
         public bool HasInitializedLostMask;
-        public uint KnownLostMask;
+        public uint KnownLostMask, StoodMask;
         public readonly Dictionary<long, OpsBaseBatcher.SettledSpec> Settled = new Dictionary<long, OpsBaseBatcher.SettledSpec>(256);
         public readonly Dictionary<long, Placed> Props = new Dictionary<long, Placed>(64);
         public readonly List<RuinPlume> Plumes = new List<RuinPlume>(MaxRuinPlumesPerBase);
@@ -395,10 +396,17 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private void SyncRuinFx(OpsBaseWire w, Dressed d, OpsTerrain ground)
     {
         if (d.Root == null || w.Modules == null) return;
-        uint lostMask = 0u;
+        uint lostMask = 0u, upMask = 0u;
         for (int i = 0; i < w.Modules.Length; i++)
-            if (w.Modules[i].State == OpsService.ModuleLost && w.Modules[i].Module < OpsDoctrine.ModuleCount)
-                lostMask |= 1u << w.Modules[i].Module;
+        {
+            if (w.Modules[i].Module >= OpsDoctrine.ModuleCount) continue;
+            uint bit = 1u << w.Modules[i].Module;
+            if (w.Modules[i].State == OpsService.ModuleLost) lostMask |= bit;
+            else if (w.Modules[i].State != OpsService.ModuleEnRoute) upMask |= bit;
+        }
+        // A module whose truck died on the road never stood here and leaves no ruin.
+        d.StoodMask = ((d.HasInitializedLostMask ? d.StoodMask : uint.MaxValue) & lostMask) | upMask;
+        lostMask &= d.StoodMask;
 
         // On first observation (e.g. late join), seed KnownLostMask without firing old explosion fireballs.
         uint newlyLost = d.HasInitializedLostMask ? (lostMask & ~d.KnownLostMask) : 0u;
@@ -413,8 +421,9 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
                 if (m.Module >= OpsDoctrine.ModuleCount || ((newlyLost >> m.Module) & 1u) == 0u) continue;
                 OpsPlot plot = m.Plot;
                 OpsBaseLayout.CargoSpot(in plot, out float rx, out float rz);
-                Vector3 at = BaseGlobalPosition(w, ground, rx, rz).ToLocalPosition() + Vector3.up * 0.5f;
-                ParticleFx.Spawn("fx-fuel-fireball", at, Quaternion.identity, 1.3f, Datum.origin);
+                GlobalPosition at = BaseGlobalPosition(w, ground, rx, rz);
+                Fireball(at, 1.3f);
+                if (OpsService.IsVolatileModule((OpsModule)m.Module)) StartCoroutine(Cookoff(at));
             }
         }
 
@@ -430,7 +439,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         for (int i = 0; i < w.Modules.Length && d.Plumes.Count <= MaxRuinPlumesPerBase; i++)
         {
             OpsModuleWire m = w.Modules[i];
-            if (m.State != OpsService.ModuleLost) continue;
+            if (m.Module >= OpsDoctrine.ModuleCount || ((lostMask >> m.Module) & 1u) == 0u) continue;
             OpsPlot plot = m.Plot;
             OpsBaseLayout.CargoSpot(in plot, out float rx, out float rz);
             GlobalPosition gAt = BaseGlobalPosition(w, ground, rx, rz);
@@ -449,6 +458,17 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             GameObject plumeGo = CreateRuinSmokePlume(d.Root, gAt.ToLocalPosition(), "FOB_RuinSmoke_" + m.Module);
             if (plumeGo != null) d.Plumes.Add(new RuinPlume { Module = m.Module, Go = plumeGo, GlobalPos = gAt });
         }
+    }
+
+    private static void Fireball(GlobalPosition at, float scale)
+    {
+        if (Datum.origin != null) ParticleFx.Spawn("fx-fuel-fireball", at.ToLocalPosition() + Vector3.up * 0.5f, Quaternion.identity, scale, Datum.origin);
+    }
+
+    private static IEnumerator Cookoff(GlobalPosition at)
+    {
+        yield return new WaitForSeconds(OpsService.CookoffDelayS);
+        Fireball(at, 1.55f);
     }
 
     private void CullRuinPlumes()
@@ -481,6 +501,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         if (mat == null) return null;
 
         var go = new GameObject(name);
+        go.SetActive(false); // a playing system refuses a new duration
         go.transform.SetParent(parent, false);
         go.transform.SetPositionAndRotation(worldPos, Quaternion.Euler(-90f, 0f, 0f));
 
@@ -527,7 +548,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         SmokeFx.Bind(pr, mat);
         pr.shadowCastingMode = ShadowCastingMode.Off;
         pr.receiveShadows = false;
-        ps.Play(true);
+        go.SetActive(true);
         return go;
     }
 

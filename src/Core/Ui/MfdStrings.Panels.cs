@@ -216,9 +216,9 @@ internal static partial class MfdStrings
 
         public const string TabFobTip = "Deploy or relocate your open FOB camp, build localized field works, deploy air defenses, and add branch upgrades.";
         public const string TabSpaceTip = "Orbital reconnaissance, GMTI tracking, ASAT and kinetic strikes.";
-        public const string TabCyberTip = "Electronic warfare jamming, datalink blackout and AD suppression.";
-        public const string TabSofTip = "Helicopter-inserted SOF watch posts, laser designation and sabotage.";
-        public const string TabFiresTip = "Artillery barrages, smoke/EMP screens and precision guided rounds.";
+        public const string TabCyberTip = "Radar jamming, comms blackout and launch net hacks. Every hack out of the data center raises the trace; a full one shows the enemy your FOB.";
+        public const string TabSofTip = "A helicopter lands the team for watch posts, lasing and sabotage. Its job done, the team stays out 4 min and takes the next call near it at once.";
+        public const string TabFiresTip = "Artillery barrages, smoke/EMP screens and guided rounds. The guns hit what your side has found and shell the area when it has found nothing.";
         public const string ReturnToStr = "STR";
         public const string ReturnToStrTip = "Return to Theater Command (STR)";
         public const string Missions = "Missions";
@@ -347,6 +347,12 @@ internal static partial class MfdStrings
         public static string SatExactImpact(string where) => "Exact impact in 30 km footprint · " + where;
         public static string SatInstantImpact(string where) => "Instant inside 30 km footprint · " + where;
         public static string MaxRange(string km) => km + " max range";
+        public static string Traced(int pct) => "Traced " + pct + "%";
+        public static string TraceRise(int from, int to) => "Trace " + from + "% to " + to + "%";
+        public const string TraceFills = "Fills the trace · the enemy will find your FOB";
+        public const string TeamOut = "Team out";
+        public static string TeamWaits(string zone, string clock) => "Near " + zone + " · " + clock;
+        public static string TeamTakes(string km) => "At once within " + km + " of the team";
         public static string ImpactIn(string sec) => "Impact in " + sec;
         public static string BurningTo(string zone, string clock) => "Burning to " + zone + " · " + clock;
         public static string DazzledSuffix(string text) => text + " · DAZZLED";
@@ -523,27 +529,27 @@ internal static partial class MfdStrings
         public const string EffectReconDeep = "9 km AoE · deep scan in 30 km sat footprint (60s)";
         public const string EffectReconWide = "18 km AoE · wide snapshot across sat footprint (20s)";
         public const string EffectMoverArea = "12 km AoE · GMTI tracks movers in sat footprint (60s)";
-        public const string EffectMoverLock = "12 km AoE · locks & tracks convoy in 3D optics (45s)";
+        public const string EffectMoverLock = "12 km AoE · follows one convoy, optics ride along (45s)";
         public const string EffectAsat = "Destroys enemy stationary satellite · 45s space denial";
         public const string EffectRodHeavy = "Exact aimpoint · 300 m kinetic blast & crater (6s drop)";
         public const string EffectRodCluster = "3-rod kinetic cluster · severs supply links (6s drop)";
         public const string EffectJamHold = "5 km AoE · enemy radar range -45%, slow tracks (45s)";
         public const string EffectJamPulse = "10 km AoE · wide-area radar jam burst (18s)";
-        public const string EffectBlackoutLocal = "5 km AoE · severs enemy C2 and datalink (35s)";
+        public const string EffectBlackoutLocal = "5 km AoE · no shared tracks, regiments at 25% (35s)";
         public const string EffectBlackoutRelay = "5 km AoE · cuts target + linked enemy sector (20s)";
         public const string EffectAdNet = "5 km AoE · blocks enemy SAM/AAA launches (35s)";
-        public const string EffectAdNetBoth = "5 km AoE · blocks SAMs + severs datalink (18s)";
+        public const string EffectAdNetBoth = "5 km AoE · blocks launches + shared tracks (18s)";
         public const string EffectWatchAll = "5 km AoE · SOF heli drops team, spots units (240s)";
         public const string EffectWatchMovers = "7.5 km AoE · tracks moving ground patrols (300s)";
         public const string EffectLaseRadar = "5 km AoE · SOF lases the top SAM or radar (150s)";
         public const string EffectLaseMobile = "5 km AoE · SOF lases a moving vehicle first (150s)";
-        public const string EffectSabotageSite = "5 km AoE · damages enemy site & cuts supply (50s)";
+        public const string EffectSabotageSite = "5 km AoE · 12s charge on a site, cuts supply (50s)";
         public const string EffectSabotageRoutes = "5 km AoE · covert supply route raid (75s)";
         public const string EffectBarrage8 = "5 km AoE · 8 shells at the marker or best group (25s)";
         public const string EffectBarrage4 = "5 km AoE · 4 shells, short recovery (14s)";
         public const string EffectSmokeWide = "5 km AoE · blocks enemy sight, slows radar (30s)";
         public const string EffectSmokeDense = "2.5 km AoE · same screen, holds longer (50s)";
-        public const string EffectPrecisionAuto = "5 km AoE · guided round on the top SAM or radar";
+        public const string EffectPrecisionAuto = "5 km AoE · guided round on the best known target";
         public const string EffectPrecisionPin = "Exact aimpoint · guided round on the marker";
     }
 }

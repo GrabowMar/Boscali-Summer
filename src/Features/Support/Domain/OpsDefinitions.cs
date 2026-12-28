@@ -124,12 +124,12 @@ internal static class OpsDefinitions
             JamRadarStat, WarEffectOp.Multiply, JamRadarRangeFactor, JamRadarTag, "Hostile radar range -45%", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.AdNetDown, WarOpsFamily.Cyber, WarOpsSiteKind.DataCenter,
-            "AD NET DOWN", 38f, 35f, 70f, 80000f,
+            "AD NET DOWN", 38f, 35f, 40f, 80000f,
             JamRadarStat, WarEffectOp.Multiply, AdNetDownFactor, AdNetDownTag, "SAM launches blocked", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.CommsBlackout, WarOpsFamily.Cyber, WarOpsSiteKind.DataCenter,
-            "BLACKOUT", 26f, 35f, 65f, 80000f,
-            CommsBlackoutStat, WarEffectOp.Freeze, 0f, CommsBlackoutTag, "C2 and datalink cut", minTier: 2),
+            "BLACKOUT", 26f, 35f, 40f, 80000f,
+            CommsBlackoutStat, WarEffectOp.Freeze, 0f, CommsBlackoutTag, "No tracks shared, regiments unready", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.Lase, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
             "SOF LASE", 16f, 150f, 45f, SofRangeM,

@@ -348,7 +348,7 @@ internal static class OpsBaseGround
         ControlScratch.Add((hubMx * 0.35f, MathF.Min(maxZ - 8f, hubMz + 18f)));
         StampRoundedTwinRuts(ControlScratch, 9f, 0.55f, 0.42f, -0.34f, 0.24f, 0.15f, minX, minZ, invSpan, seed + 11);
 
-        // 2. Per-plot compacted clearings, parked-truck tyre tracks, curved branch spurs & gentle desire-path trails.
+        // 2. Per-plot compacted clearings, parked-truck tyre tracks, truck lanes & gentle desire-path trails.
         for (int i = 0; i < plots.Count; i++)
         {
             OpsPlot p = plots[i];
@@ -371,19 +371,13 @@ internal static class OpsBaseGround
 
             if (isHub) continue;
 
-            // Smooth curved off-road spur peeling off the shared spine with a wide truck turning radius into Approach -> ParkAim.
-            OpsBaseLayout.Approach(in p, out float ax, out float az);
-            OpsBaseLayout.ParkAim(in p, out float px, out float pz);
-            float spineZ = Math.Clamp(az - 10f, stageZ - 1f, 20f);
-            float spineX = spineZ > stageZ + 8f ? hub.X * 0.35f + p.Side * 3.0f : p.Side * 3.8f;
-            ControlScratch.Clear();
-            ControlScratch.Add((spineX, spineZ));
-            ControlScratch.Add((p.Side * MathF.Min(11f, MathF.Abs(ax) * 0.45f), MathF.Max(stageZ + 2f, 0.5f * (spineZ + az))));
-            ControlScratch.Add((ax, az));
-            ControlScratch.Add((px, pz));
-            StampRoundedTwinRuts(ControlScratch, 10.5f, 0.70f, 0.52f, -0.40f, 0.30f, 1.0f, minX, minZ, invSpan, seed + i * 19);
+            // The lane the truck really drives, painted from the pad back so that it fades out towards the rear.
+            OpsBaseLayout.InboundWaypoints(plots, in p, ControlScratch);
+            ControlScratch.Reverse();
+            StampRoundedTwinRuts(ControlScratch, 10.5f, 0.70f, 0.52f, -0.40f, 0.30f, 0.30f, minX, minZ, invSpan, seed + i * 19);
 
             // Short tapered outbound wheel roll-out fading organically past Merge (eliminates straight spider lines).
+            OpsBaseLayout.ParkAim(in p, out float px, out float pz);
             OpsBaseLayout.Merge(in p, out float mx, out float mz);
             float rollDx = mx - px, rollDz = mz - pz;
             float rollLen = MathF.Max(1f, MathF.Sqrt(rollDx * rollDx + rollDz * rollDz));

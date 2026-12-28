@@ -347,7 +347,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             hasOp ? opView.FobPerMin : 0f,
             hasOp ? opView.TotalPerMin : OpsEconomy.RankOpPerMin(rank),
             rank,
-            side != 0 && HasSpaceDenial(snap.Effects, side, gameTime),
+            side != 0 && OpsService.HasSpaceDenial(snap.Effects, side, gameTime),
             side != 0 && HasAliveEnemySatellite(side),
             noFob, bypass, gameTime, TheaterFrame.Resolve());
 
@@ -628,18 +628,28 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
             up++;
             string siteZone = orbital ? SatelliteWhere(in c) : MfdStrings.OpsPanel.TierTag(s.Tier) + " · " + MixedTitle(ZoneShort(s.ZoneId));
+            float trace = kind == WarOpsSiteKind.DataCenter ? TraceNow(in c) : 0f;
+            string traced = trace >= 1f ? MfdStrings.OpsPanel.Traced(Mathf.RoundToInt(trace)) : null;
+            float teamLeft = kind == WarOpsSiteKind.SofCamp && hasOwnBase ? ownBase.TeamUntil - c.GameTime : 0f;
+            ticking |= traced != null || teamLeft > 0f;
             if (s.ActiveUntil > c.GameTime)
             {
                 float frac = Mathf.InverseLerp(s.ActiveFrom, s.ActiveUntil, c.GameTime);
                 string detail = string.IsNullOrEmpty(s.ActiveActionLabel) ? siteZone : MixedTitle(s.ActiveActionLabel);
                 if (s.Stage == 1) detail += " · " + Clock(s.ActiveUntil - c.GameTime);
+                if (traced != null) detail += " · " + traced;
                 deck.Bind(i, kind, title, StageChip(in s, c.GameTime), detail, frac, AvState.Caution, canFocus: true);
             }
             else if (s.CooldownUntil > c.GameTime)
             {
                 float frac = Mathf.InverseLerp(Mathf.Max(s.ActiveFrom, s.ActiveUntil), s.CooldownUntil, c.GameTime);
-                deck.Bind(i, kind, title, MfdStrings.OpsPanel.CooldownTag(Sec(s.CooldownUntil - c.GameTime)), siteZone, frac, AvState.Info, canFocus: true);
+                deck.Bind(i, kind, title, MfdStrings.OpsPanel.CooldownTag(Sec(s.CooldownUntil - c.GameTime)), traced ?? siteZone, frac, AvState.Info, canFocus: true);
             }
+            else if (traced != null)
+                deck.Bind(i, kind, title, traced, siteZone, trace / OpsTrace.Full, trace >= 50f ? AvState.Caution : AvState.Info, canFocus: true);
+            else if (teamLeft > 0f)
+                deck.Bind(i, kind, title, MfdStrings.OpsPanel.TeamOut, MfdStrings.OpsPanel.TeamWaits(MixedTitle(ZoneShortAt(s.TargetX, s.TargetZ)), Clock(teamLeft)),
+                    teamLeft / OpsOrders.TeamHoldS, AvState.Ready, canFocus: true);
             else
             {
                 float health = Mathf.Clamp01(s.Health01);
@@ -734,8 +744,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 return new Eval(Cta.Unlock, AvState.Inert, MfdStrings.Operations.NoFob, MfdStrings.OpsPanel.FobRequiredShort, 0f, TabFob, 1);
 
             OpsAuthority authority = ownBase.Authority;
-            if (!authority.Clears(def.Family, def.MinTier))
-                return new Eval(Cta.Off, AvState.Inert, MfdStrings.OpsPanel.AuthGrade(def.MinTier.ToString(CultureInfo.InvariantCulture)), authority.LockReason(def.Family, def.MinTier));
+            if (!authority.Clears(def))
+                return new Eval(Cta.Off, AvState.Inert, MfdStrings.OpsPanel.AuthGrade(OpsAuthority.GradeFor(def).ToString(CultureInfo.InvariantCulture)), authority.LockReason(def));
 
             if (!hasSite)
             {
@@ -815,10 +825,22 @@ internal sealed partial class OpsSitesPanel : MfdPage
             return new Eval(Cta.Aim, AvState.Ready, MfdStrings.OpsPanel.ReadyUpper, readyDetail, 1f);
         }
 
-        OpsActionDef scaled = Authority.Apply(def);
-        string rangeInfo = c.NoFob ? MfdStrings.OpsPanel.GlobalRangeNoFob : MfdStrings.OpsPanel.MaxRange(Km(scaled.RangeM));
+        if (c.NoFob)
+            return new Eval(Cta.Aim, AvState.Ready, MfdStrings.OpsPanel.ReadyUpper, MfdStrings.OpsPanel.GlobalRangeNoFob, 1f);
+        float rangeM = Authority.Apply(def).RangeM;
+        string rangeInfo = MfdStrings.OpsPanel.MaxRange(Km(rangeM));
+        float trace = TraceNow(in c), leaves = OpsTrace.CostOf(def);
+        if (OpsTrace.Burns(trace, def))
+            return new Eval(Cta.Aim, AvState.Caution, MfdStrings.OpsPanel.ReadyUpper, MfdStrings.OpsPanel.TraceFills, 1f);
+        if (leaves > 0f)
+            rangeInfo = MfdStrings.OpsPanel.TraceRise(Mathf.RoundToInt(trace), Mathf.RoundToInt(trace + leaves)) + " · " + rangeInfo;
+        else if (def.Family == WarOpsFamily.Sof && ownBase.TeamUntil > c.GameTime)
+            rangeInfo = MfdStrings.OpsPanel.TeamTakes(Km(OpsOrders.TeamReachM(rangeM)));
         return new Eval(Cta.Aim, AvState.Ready, MfdStrings.OpsPanel.ReadyUpper, rangeInfo, 1f);
     }
+
+    /// <summary>How far the enemy has traced the own data centre by now, 0-100.</summary>
+    private float TraceNow(in Ctx c) => hasOwnBase && !c.NoFob ? OpsTrace.At(ownBase.Trace, ownBase.TraceAt, c.GameTime) : 0f;
 
     private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;
 
@@ -1194,18 +1216,6 @@ internal sealed partial class OpsSitesPanel : MfdPage
         return false;
     }
 
-    private static bool HasSpaceDenial(IReadOnlyList<WarEffectView> effects, byte side, float gameTime)
-    {
-        if (effects == null) return false;
-        for (int i = 0; i < effects.Count; i++)
-        {
-            WarEffectView e = effects[i];
-            if (e.TargetKind == WarEffectTargetKind.Side && e.TargetId == side && string.Equals(e.Label, "asat_launch", StringComparison.Ordinal) &&
-                (e.UntilGameTime <= 0f || gameTime < e.UntilGameTime)) return true;
-        }
-        return false;
-    }
-
     private void EnsureOpsMapLens()
     {
         int tab = Console != null ? Mathf.Clamp(Console.CurrentPage, 0, TabCount - 1) : TabFob;
@@ -1577,7 +1587,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             {
                 // 0: Cleared Tiers + Mastery perks (shown only when progression gates or mastery perks apply)
                 OpsAuthority a = c.NoFob ? OpsAuthority.Maximum : (ownBase != null ? ownBase.Authority : OpsAuthority.Cleared);
-                bool open = ReferenceEquals(a, OpsAuthority.Cleared);
+                bool open = !ProgressionState.Available || ReferenceEquals(a, OpsAuthority.Cleared);
                 bool bypass = ReferenceEquals(a, OpsAuthority.Maximum);
                 int mCount = Math.Max(0, a.Space - AuthorizationCatalog.ClearedGrades)
                     + Math.Max(0, a.Cyber - AuthorizationCatalog.ClearedGrades)

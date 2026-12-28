@@ -29,6 +29,10 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     private OpsService ops;
     private HudLineHandle jamHudHandle;
     private string lastHudText = string.Empty;
+    /// <summary>What a pilot hears of first where nets overlap: the launch net takes the radar jam with it.</summary>
+    private static readonly WarOpsActionId[] Nets = { WarOpsActionId.AdNetDown, WarOpsActionId.JamRadar, WarOpsActionId.CommsBlackout };
+    /// <summary>A jet covers about this much ground while a net is down, so its pilot hears of the gap from this far out.</summary>
+    private const float GapNoticeM = 8000f;
 
     public WarOpsFamily Family => WarOpsFamily.Cyber;
 
@@ -92,7 +96,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                     UntilGameTime = until,
                 });
                 if (ctx.Def.Mode == 1) Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM);
-                causalSentence = $"{ctx.TargetName} · {(ctx.Def.Mode == 1 ? "launch and data nets" : "launch net")} down for {(int)MathF.Round(ctx.Def.DurationS)}s";
+                causalSentence = $"{ctx.TargetName} · {(ctx.Def.Mode == 1 ? "launch and data nets" : "launch net")} down for {(int)MathF.Round(ctx.Def.DurationS)}s{Traced(ctx)}";
                 return true;
 
             case WarOpsActionId.CommsBlackout:
@@ -110,12 +114,46 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                     sectors += " + " + relay.Name;
                 }
                 Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM, penalised);
-                causalSentence = $"Comms blackout over {sectors} · {(int)MathF.Round(ctx.Def.DurationS)}s";
+                causalSentence = $"Comms blackout over {sectors} · {(int)MathF.Round(ctx.Def.DurationS)}s{Traced(ctx)}";
                 return true;
 
             default:
                 causalSentence = string.Empty;
                 return false;
+        }
+    }
+
+    /// <summary>Adds this hack to the data centre's trace; the one that fills it gives the FOB away and takes the centre off the air.</summary>
+    private string Traced(in OpsActionContext ctx)
+    {
+        if (SupportFrontState.OpsWithoutFob && !ctx.IsAi) return string.Empty; // no FOB behind it to trace
+        OpsSiteRecord site = ctx.Site;
+        float now = OpsTrace.At(site.Trace, site.TraceAt, ctx.GameTime);
+        bool burnt = OpsTrace.Burns(now, ctx.Def);
+        site.Trace = burnt ? 0f : now + OpsTrace.CostOf(ctx.Def);
+        site.TraceAt = ctx.GameTime;
+        if (!burnt) return $" · traced {(int)MathF.Round(site.Trace)}%";
+
+        site.CooldownUntilGameTime = ctx.GameTime + ctx.Def.DurationS + OpsTrace.BurntS;
+        OpsService.RevealToEnemies(ctx.OwnerHq, ctx.SiteUnit);
+        ops.TellEnemies(ctx.Side, HudTone.Ready, $"Hackers traced to an enemy FOB near {OpsService.ResolveZoneName(site.ZoneId)}. It is on your map");
+        ops.BroadcastFeedback(ctx.Side, site.ZoneId, OpsDefinitions.SiteLabel(site.Kind), null, ctx.IsAi, exposed: site);
+        ops.Logger?.LogInfo($"[Support.Cyber] Side-{ctx.Side} data centre #{site.Id} traced and burnt");
+        return $". TRACED: the enemy has your FOB, data center off the air for {(int)OpsTrace.BurntS}s";
+    }
+
+    /// <summary>The running blackouts, for the list every machine gets.</summary>
+    internal static void AddBlackouts(List<OpsJamWire> to, float gameTime)
+    {
+        for (int i = 0; i < activeBlackouts.Count; i++)
+        {
+            ActiveZoneOp op = activeBlackouts[i];
+            if (gameTime < op.UntilGameTime)
+                to.Add(new OpsJamWire
+                {
+                    Action = op.ActionId, JammerSide = op.AttackerSide, ZoneId = op.ZoneId, X = op.X, Z = op.Z,
+                    RadiusM = MathF.Sqrt(op.RadiusSq), UntilGameTime = op.UntilGameTime,
+                });
         }
     }
 
@@ -151,29 +189,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         return IsUnitInActiveOp(activeBlackouts, victimSide, pos.x, pos.z, WarState.GameTime);
     }
 
-    internal static float GetHostileCyberOpUntil(byte victimSide, float x, float z, float extraMarginM, float gameTime)
-    {
-        if (victimSide == 0) return 0f;
-        float best = MaxCyberOpUntil(activeBlackouts, victimSide, x, z, extraMarginM, gameTime);
-        float ad = MaxCyberOpUntil(activeAdNetDown, victimSide, x, z, extraMarginM, gameTime);
-        return ad > best ? ad : best;
-    }
-
-    private static float MaxCyberOpUntil(List<ActiveZoneOp> opsList, byte victimSide, float x, float z, float extraMarginM, float gameTime)
-    {
-        float best = 0f;
-        for (int i = 0; i < opsList.Count; i++)
-        {
-            ActiveZoneOp op = opsList[i];
-            if (op.AttackerSide == victimSide || gameTime >= op.UntilGameTime) continue;
-            float r = MathF.Sqrt(MathF.Max(0f, op.RadiusSq)) + extraMarginM;
-            float dx = x - op.X, dz = z - op.Z;
-            if (dx * dx + dz * dz <= r * r && op.UntilGameTime > best)
-                best = op.UntilGameTime;
-        }
-        return best;
-    }
-
     internal void UpdateLocalPlayerHud()
     {
         if (Application.isBatchMode || !HudBus.Bound) return;
@@ -185,37 +200,52 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         }
 
         GlobalPosition p = ac.GlobalPosition();
-        float gt = WarState.GameTime;
-        string msg = null;
-        HudTone tone = HudTone.Caution;
-
-        if (IsUnitInActiveOp(activeBlackouts, localSide, p.x, p.z, gt) ||
-            IsZoneEffectActiveForSide(OpsDefinitions.CommsBlackoutTag, localSide, p.x, p.z, gt))
-        {
-            msg = "COMMS BLACKOUT. DATALINK SEVERED";
-            tone = HudTone.Warning;
-        }
-        else if (ops.IsJammed(localSide, p, p))
-        {
-            msg = "ECM JAMMING. RADAR DEGRADED";
-            tone = HudTone.Warning;
-        }
-
-        if (string.IsNullOrEmpty(msg))
+        bool hostile = TryNetOver(localSide, true, 0f, p, out OpsJamWire net);
+        if (!hostile && !TryNetOver(localSide, false, GapNoticeM, p, out net))
         {
             ClearHudWarning();
             return;
         }
+        string msg = hostile
+            ? net.Action switch
+            {
+                WarOpsActionId.AdNetDown => "LAUNCH NET HACKED. NO SAM COVER HERE",
+                WarOpsActionId.CommsBlackout => "COMMS BLACKOUT. NO TRACKS FROM UNITS HERE",
+                _ => "ECM JAMMING. RADAR DEGRADED",
+            }
+            : OpsService.ResolveZoneName(net.ZoneId).ToUpperInvariant() + net.Action switch
+            {
+                WarOpsActionId.AdNetDown => ": ENEMY SAM AND AAA HELD",
+                WarOpsActionId.CommsBlackout => ": ENEMY COMMS CUT",
+                _ => ": ENEMY RADAR JAMMED",
+            };
+        HudTone tone = hostile ? HudTone.Warning : HudTone.Ready;
+        int left = Mathf.CeilToInt(net.UntilGameTime - WarState.GameTime);
 
         if (jamHudHandle == null)
             jamHudHandle = HudBus.Acquire(this, "support", "cyber_jam");
-        jamHudHandle.Set(tone, msg, null, -1f);
+        jamHudHandle.Set(tone, msg, left + "s");
 
-        if (!string.Equals(lastHudText, msg, StringComparison.Ordinal))
-        {
-            lastHudText = msg;
-            HudBus.Notice("support", tone, msg, null);
-        }
+        if (string.Equals(lastHudText, msg, StringComparison.Ordinal)) return;
+        lastHudText = msg;
+        if (hostile) HudBus.Notice("support", tone, msg, null); // whoever ordered our own has heard of it
+    }
+
+    /// <summary>The jam or hack a pilot at this point flies through, or comes within the margin of: another side's, or our own.</summary>
+    private bool TryNetOver(byte localSide, bool hostile, float marginM, GlobalPosition p, out OpsJamWire net)
+    {
+        float gameTime = WarState.GameTime;
+        IReadOnlyList<OpsJamWire> jams = ops.ActiveJams;
+        for (int k = 0; jams.Count > 0 && k < Nets.Length; k++)
+            for (int i = 0; i < jams.Count; i++)
+            {
+                net = jams[i];
+                if (net.Action != Nets[k] || (net.JammerSide != localSide) != hostile || gameTime >= net.UntilGameTime) continue;
+                float r = net.RadiusM + marginM, dx = p.x - net.X, dz = p.z - net.Z;
+                if (dx * dx + dz * dz <= r * r) return true;
+            }
+        net = default;
+        return false;
     }
 
     private void ClearHudWarning()
@@ -264,25 +294,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                 Label = OpsDefinitions.CommsBlackoutTag,
             });
         }
-    }
-
-    private static bool IsZoneEffectActiveForSide(string effectTag, byte localSide, float x, float z, float gameTime)
-    {
-        if (!WarState.Available) return false;
-        IReadOnlyList<WarEffectView> effects = WarState.Snapshot.Effects;
-        for (int i = 0; i < effects.Count; i++)
-        {
-            WarEffectView e = effects[i];
-            if (e.TargetKind != WarEffectTargetKind.Zone) continue;
-            if (e.UntilGameTime > 0f && gameTime >= e.UntilGameTime) continue;
-            if (!string.Equals(e.Label, effectTag, StringComparison.Ordinal)) continue;
-            if (!WarState.TryGetZone(e.TargetId, out WarZoneView zv) || zv.Owner != localSide) continue;
-            float r = MathF.Max(zv.RadiusM, 5000f);
-            float dx = x - zv.X;
-            float dz = z - zv.Z;
-            if (dx * dx + dz * dz <= r * r) return true;
-        }
-        return false;
     }
 
     private static bool IsUnitInActiveOp(List<ActiveZoneOp> list, byte victimSide, float x, float z, float gameTime)

@@ -481,7 +481,7 @@ internal static class OpsBaseTests
                 TestRunner.AssertNear(OpsBaseLayout.MergeDistM, mergeLen, 1e-3f, $"{plots[i].Module} ParkAim->Merge == 14 m");
 
                 OpsBaseLayout.InboundWaypoints(plots, plots[i], wps);
-                TestRunner.AssertEqual(4, wps.Count, $"{plots[i].Module} has 4-point inbound branch track");
+                TestRunner.AssertEqual(3, wps.Count, $"{plots[i].Module} has its own 3-point lane in");
                 TestRunner.AssertNear(px, wps[wps.Count - 1].X, 1e-3f, "inbound route ends at ParkAim X");
                 TestRunner.AssertNear(pz, wps[wps.Count - 1].Z, 1e-3f, "inbound route ends at ParkAim Z");
 
@@ -499,6 +499,36 @@ internal static class OpsBaseTests
             TestRunner.Assert(OpsBaseLayout.FitsTruckPad(pad, 21.8f, 11.2f, 10f, OpsBaseLayout.TruckHalfW, OpsBaseLayout.TruckHalfL), "small stock truck gets extra slack inside MaxTruck envelope");
             TestRunner.Assert(!OpsBaseLayout.FitsTruckPad(pad, 22.0f, 10f, 0f, OpsBaseLayout.MaxTruckHalfW, OpsBaseLayout.MaxTruckHalfL), "oversized AFV/SPAAG rejected when shifted 2.0 m laterally");
             TestRunner.Assert(!OpsBaseLayout.FitsTruckPad(pad, 20f, 12.6f, 0f, OpsBaseLayout.MaxTruckHalfW, OpsBaseLayout.MaxTruckHalfL), "oversized AFV/SPAAG rejected when shifted 2.6 m longitudinally");
+        });
+
+        TestRunner.Run("OpsBaseLayout lanes: no truck has to turn hard beside its pad, on any plot of 60 full bases", () =>
+        {
+            var plots = new List<OpsPlot>();
+            var lane = new List<(float X, float Z)>();
+            for (int seed = 0; seed < 60; seed++)
+            {
+                TestRunner.Assert(OpsBaseLayout.PlanAll(new Ground(), OpsBaseLayout.MaxBase, seed, plots), $"seed {seed} plans on flat ground");
+                foreach (OpsPlot p in plots)
+                {
+                    OpsBaseLayout.InboundWaypoints(plots, in p, lane);
+                    float turn = 0f;
+                    for (int i = 1; i < lane.Count - 1; i++)
+                    {
+                        float inX = lane[i].X - lane[i - 1].X, inZ = lane[i].Z - lane[i - 1].Z, outX = lane[i + 1].X - lane[i].X, outZ = lane[i + 1].Z - lane[i].Z;
+                        turn = MathF.Max(turn, MathF.Abs(MathF.Atan2(inX * outZ - inZ * outX, inX * outX + inZ * outZ)) * 180f / MathF.PI);
+                        TestRunner.Assert(inX * inX + inZ * inZ >= 29.9f * 29.9f, $"seed {seed} {p.Module}: 30 m to settle on the lane");
+                    }
+                    // Over 60 degrees the game floors the throttle, over 90 it drops the goal.
+                    TestRunner.Assert(turn < 45f, $"seed {seed} {p.Module} at {p.X:0}, {p.Z:0} turns {turn:0} degrees");
+                }
+            }
+        });
+
+        TestRunner.Run("OpsBaseLayout second go: a truck from afar aims short of its pad, one close by a little past it", () =>
+        {
+            TestRunner.Assert(OpsBaseLayout.SecondGoAhead(4f) > 2f, "close by, the game stops a truck 5 m before its goal");
+            TestRunner.AssertNear(-4f, OpsBaseLayout.SecondGoAhead(25f), 0.01f, "from afar it rolls on, as on the way in");
+            TestRunner.AssertNear(0f, OpsBaseLayout.SecondGoAhead(-3f), 0.01f, "past the pad there is no way back, so nothing further on");
         });
 
         TestRunner.Run("OpsBaseLayout adaptive micro-nudge siting, ApproachClear, and ScorePlots flatness ranking", () =>

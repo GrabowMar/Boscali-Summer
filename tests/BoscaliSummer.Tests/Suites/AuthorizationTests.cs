@@ -149,6 +149,19 @@ internal static class AuthorizationTests
             TestRunner.Assert(ReferenceEquals(OpsAuthority.Of(3, 3, 3), OpsAuthority.Cleared), "Cleared is grades 3-3-3");
         });
 
+        TestRunner.Run("Starfall needs SPACE 4, says so, and with progression off no mission is locked", () =>
+        {
+            TestRunner.Assert(OpsDefinitions.TryGetAction(WarOpsActionId.TungstenRod, out OpsActionDef heavy), "the rod is defined");
+            OpsActionDef starfall = OpsOrders.Configure(heavy, 1);
+            TestRunner.Assert(OpsAuthority.Cleared.Clears(heavy) && !OpsAuthority.Cleared.Clears(starfall), "SPACE 3 drops the heavy rod only");
+            TestRunner.AssertEqual("Needs STARFALL (SPACE 4)", OpsAuthority.Cleared.LockReason(starfall), "the reason names it");
+            TestRunner.Assert(OpsAuthority.Of(4, 1, 1).Clears(starfall), "SPACE 4 drops both");
+            foreach (OpsActionDef def in OpsDefinitions.AllActions)
+                for (byte mode = 0; mode < 2; mode++)
+                    if (OpsOrders.Valid(def.ActionId, mode))
+                        TestRunner.Assert(OpsAuthority.Open.Clears(OpsOrders.Configure(def, mode)), $"{def.Label} mode {mode} is open");
+        });
+
         TestRunner.Run("OpsAuthority mastery: grades 4-6 stack per lane, never leak across lanes, Fires has none", () =>
         {
             foreach (OpsAuthority plain in new[] { OpsAuthority.Cleared, OpsAuthority.Novice, OpsAuthority.Of(1, 1, 3) })

@@ -48,6 +48,8 @@ internal static class OpsOrbit
     public const float DazzleOverlapMarginM = 10000f;
     public const float TheaterEdgeMarginM = 6000f;
     public const float StarfallSpreadM = 160f;
+    /// <summary>How far a rod's blast reaches, and that of each Starfall rod.</summary>
+    public const float RodBlastM = 300f, StarfallBlastM = 175f;
     public const float StarfallStaggerS = 0.45f;
 
     /// <summary>Effective Operation Points (OP) cost for a satellite reposition burn.</summary>

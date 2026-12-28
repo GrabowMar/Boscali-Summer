@@ -29,6 +29,8 @@ internal sealed partial class OpsSitesPanel
     private byte linkedSide;
     private FeedLook feedLook = FeedLook.Eo;
     private bool feedExpanded;
+    /// <summary>Start of the convoy lock the pilot has taken the optics away from.</summary>
+    private float releasedLock = -1f;
     private float nextFeedSample;
 
     private bool FeedLinked => linkedSatellite != 0 && linkedSide == WarState.LocalSide;
@@ -39,6 +41,7 @@ internal sealed partial class OpsSitesPanel
         moveSatButton = feedHeader.AddTrailing(new AvControl.Spec(MfdStrings.OpsPanel.MoveSat, OnMoveSatButton, AvButtonStyle.Default, AvIcon.CurrentLocation));
         linkButton = feedHeader.AddTrailing(new AvControl.Spec(MfdStrings.OpsPanel.LinkOptics, ToggleFeed, AvButtonStyle.Primary, AvIcon.Link));
         feed = page.Add(new SatelliteFeed(page.Content, OnFeedLeftClick, OnFeedRightClick));
+        feed.SetExpanded(feedExpanded);
         feedControls = page.Buttons(
             new AvControl.Spec(MfdStrings.OpsPanel.EoDay, CycleFeedLook, icon: AvIcon.Eye),
             new AvControl.Spec("1x", CycleFeedZoom, icon: AvIcon.Focus2),
@@ -59,7 +62,7 @@ internal sealed partial class OpsSitesPanel
     {
         if (!TryBestSite(WarOpsSiteKind.Satellite, out sat) || !WarState.Available || !sat.Alive || sat.Side != WarState.LocalSide)
             return false;
-        if (HasSpaceDenial(WarState.Snapshot.Effects, sat.Side, WarState.GameTime))
+        if (OpsService.HasSpaceDenial(WarState.Snapshot.Effects, sat.Side, WarState.GameTime))
             return false;
         if (SupportFrontState.OpsWithoutFob)
             return true;
@@ -177,6 +180,7 @@ internal sealed partial class OpsSitesPanel
     private void OnFeedCenterOrCycle()
     {
         if (!FeedLinked || feed == null) return;
+        ReleaseLock();
         if (feed.IsSlewedOrLocked)
             feed.SnapToNadir();
         else if (HasOpticsTier2() && feed.ContactCount > 0)
@@ -201,6 +205,7 @@ internal sealed partial class OpsSitesPanel
     private void OnFeedLeftClick(float x, float z, UnitMapIcon hitContact)
     {
         if (!FeedLinked || feed == null) return;
+        ReleaseLock();
         if (hitContact != null && HasOpticsTier2())
         {
             feed.LockContact(hitContact);
@@ -211,6 +216,15 @@ internal sealed partial class OpsSitesPanel
         feed.SlewTo(x, z);
         AvUiSound.Play(AvUiCue.Press);
         nextFeedSample = 0f;
+    }
+
+    /// <summary>GMTI LOCK: the optics ride along with the convoy, until the pilot looks elsewhere.</summary>
+    private static bool FollowsConvoy(in WarOpsSiteView sat) =>
+        sat.ActiveAction == WarOpsActionId.MoverTracking && sat.Mode == 1 && sat.ActiveUntil > WarState.GameTime;
+
+    private void ReleaseLock()
+    {
+        if (TryBestSite(WarOpsSiteKind.Satellite, out WarOpsSiteView sat) && FollowsConvoy(in sat)) releasedLock = sat.ActiveFrom;
     }
 
     private void OnFeedRightClick(float x, float z)
@@ -318,6 +332,7 @@ internal sealed partial class OpsSitesPanel
         string armedLabel = armed && OpsDefinitions.TryGetAction(armedId, out OpsActionDef armedDef) &&
                             armedDef.Family == WarOpsFamily.Space && armedId != WarOpsActionId.AsatLaunch
             ? armedDef.Label : null;
+        if (FollowsConvoy(in sat) && sat.ActiveFrom != releasedLock) feed.SlewTo(sat.TargetX, sat.TargetZ);
         feed.Sample(in sat, in snap, feedLook, feedZoom, armedLabel);
         UpdateFeedControlLabels();
     }

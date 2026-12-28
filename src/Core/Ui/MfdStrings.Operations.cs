@@ -428,7 +428,7 @@ internal static partial class MfdStrings
         public const string TruckStillDrivingIn = "Truck still driving in";
         public const string Up = "UP";
         public const string Value00Up = "0 / 0 UP";
-        public const string WaitingForPassOverTarget = "Waiting for pass over target";
+        public const string WaitingForPassOverTarget = "Satellite tasked";
         public const string War = "WAR";
         public static string AimEscCancels(string value1, string why) => "Aim " + value1 + " · " + why + ". Esc cancels.";
         public static string PromptAim(string label) => "AIM " + label + " · RIGHT-CLICK A ZONE";

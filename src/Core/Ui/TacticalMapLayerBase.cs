@@ -371,6 +371,9 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
 
         AvText.Set(badge.Label, text);
         float w = Mathf.Clamp(AvText.Width(badge.Label) + 14f, 48f, 300f);
+        localY = AvGridMath.FreeRow(callouts, activeCallouts - 1,
+            static b => (b.Root.anchoredPosition.x, b.Root.anchoredPosition.y, b.Root.sizeDelta.x * b.Root.localScale.x),
+            localX, localY, w * inverseScalePx, 20f * inverseScalePx);
         badge.Root.localScale = new Vector3(inverseScalePx, inverseScalePx, 1f);
         badge.Root.anchoredPosition = new Vector2(localX, localY);
         badge.Root.sizeDelta = new Vector2(w, 18f);

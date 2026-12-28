@@ -110,4 +110,21 @@ public static class AvGridMath
         float w = CellWidth(totalWidth, columns, gap, span);
         return new AvSlot(x, y, w, rowHeight);
     }
+
+    /// <summary>
+    /// The height (y up) where a label covers none of the ones placed before it: under the one it would hit, and so on
+    /// down. Each is passed at most once.
+    /// </summary>
+    public static float FreeRow<T>(T[] placed, int count, Func<T, (float X, float Y, float Width)> where, float x, float y, float width, float row)
+    {
+        for (int i = 0, moves = 0; i < count && moves < count; i++)
+        {
+            (float ox, float oy, float ow) = where(placed[i]);
+            if (System.Math.Abs(oy - y) >= row * .95f || x >= ox + ow || ox >= x + width) continue;
+            y = oy - row;
+            moves++;
+            i = -1; // it may now cover another
+        }
+        return y;
+    }
 }

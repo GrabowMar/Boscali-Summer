@@ -105,6 +105,8 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 3. Flying earns you picks. Spend them in **Pilot → Authorizations** to unlock higher tiers of **Space**, **Cyber**, and **SOF**. **Fires** needs no authorization.
 4. In flight, select an enemy vehicle, building or ship and tap <kbd>U</kbd> to see which mission your FOB can send there. Tap again for the next one, or hold to send it. Your kills earn Operation Points for more missions.
 
+Each branch has a rule of its own. **Fires** hits the enemies your side has found, so scout first. Every hack from the **Cyber** data center raises a trace, and a full trace shows the enemy your FOB. An **SOF** team stays out for 4 minutes after its job and takes the next call near it at once. **Space** works inside the satellite's footprint, so move the satellite to where you need it.
+
 ## Misc and controls
 
 ![The HUD shows fuel, throttle, and time to the next waypoint.](media/readme/hud.webp)
