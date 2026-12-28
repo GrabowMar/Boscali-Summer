@@ -18,7 +18,7 @@ internal static class CockpitGlassSample
         d.Fuel = state == 1 ? 0.06f : state == 2 ? 1f : 0.68f; d.Endurance = state == 1 ? 310f : state == 2 ? 11520f : 2874f; d.MissionTime = 14f * 3600f + 27f * 60f + 9f;
         d.Gear = state == 1 ? GlassGear.Moving : GlassGear.Up;
         d.Imperial = state == 2;
-        int n = spec.Key == "BS_UH14Heron" ? 1 : spec.Key == "BS_CH56Condor" ? 3 : spec.Key == "BS_CB43Petrel" ? 4 : spec.Key == "BS_Skylark" ? 4 : spec.Key == "BS_Megaplane" ? 8 : 2;
+        int n = spec.Key == "BS_UH14Heron" ? 1 : spec.Key == "BS_CB43Petrel" ? 4 : spec.Key == "BS_Skylark" ? 4 : spec.Key == "BS_Megaplane" ? 8 : 2;
         d.EngineCount = n;
         for (int i = 0; i < n; i++) d.Engines[i] = new GlassEngine { Rpm = state == 2 ? 1f : 0.88f, Thrust = state == 2 ? 1f : 0.74f + 0.02f * i };
         if (state == 1) d.Engines[n - 1] = new GlassEngine { Rpm = 0.03f, Thrust = 0f, Failed = true };
