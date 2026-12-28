@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using NuclearOption.MissionEditorScripts;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Features.Mission.Runtime;
@@ -18,7 +19,7 @@ internal static class SpooktoberPatches
     {
         typeof(FallenAcePilotGunPatch), typeof(FallenAcePilotDamagePatch), typeof(FallenAceEjectionPatch),
         typeof(FallenAcePhantomPatch), typeof(FallenAceTargetPatch),
-        typeof(KaijuPrefabPatch),
+        typeof(KaijuPrefabPatch), typeof(KaijuDrivePatches),
         typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch)
     };
 }
@@ -102,6 +103,33 @@ internal static class KaijuPrefabPatch
         if (KaijuDirector.Instance == null) return;
         try { KaijuAssets.EnsureRegistered(force: true); }
         catch (Exception e) { PatchGuard.Report("Kaiju.RegisterPrefabs", e); }
+    }
+}
+
+[HarmonyPatch]
+internal static class KaijuDrivePatches
+{
+    // The game asks every frame whether somebody is typing. While a player drives the kaiju, its hotkeys must think so.
+    [HarmonyPostfix, HarmonyPatch(typeof(InputFieldChecker), nameof(InputFieldChecker.Update))]
+    private static void Typing()
+    {
+        if (KaijuDrive.Driving) InputFieldChecker.InsideInputField = true;
+    }
+
+    // A new aircraft or side means the player leaves the beast; the game moves the camera itself then.
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.SelectAircraft))]
+    private static void SelectAircraft() => Leave(false);
+
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.ShowJoinMenu))]
+    private static void JoinMenu() => Leave(false);
+
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.PauseGame))]
+    private static void Pause() => Leave(true);
+
+    private static void Leave(bool returnCamera)
+    {
+        try { KaijuDrive.Leave(returnCamera); }
+        catch (Exception e) { PatchGuard.Report("Mission.KaijuLeave", e); }
     }
 }
 

@@ -66,8 +66,9 @@ internal static class SpookMenuPage
                 () =>
                 {
                     SpookAudio.Play(SpookAudio.Stamp);
-                    string reply = SpookBosses.Spawn(theme.Boss);
-                    console.Say(reply, 6f);
+                    string reply = theme.Boss == SpookBoss.Kaiju && SpookBosses.Active == SpookBoss.Kaiju
+                        ? KaijuDrive.TakeControl() : SpookBosses.Spawn(theme.Boss);
+                    if (reply != null) console.Say(reply, 6f);
                     refreshNow?.Invoke();
                 },
                 () =>
@@ -539,11 +540,14 @@ internal static class SpookMenuPage
             if (AvText.Set(telemetry, hasTelemetry ? liveTelemetry : "")) Changed();
             ApplyStateColors();
 
-            bool canSummon = blocked == null;
-            AvTip.Set(spawn.Rect, !canSummon ? blocked
+            bool steer = out_ && theme.Boss == SpookBoss.Kaiju && !sealedInHell;   // joined players may drive it too
+            bool canSummon = steer || blocked == null;
+            AvTip.Set(spawn.Rect, steer ? "Drive the kaiju yourself. Your aircraft holds an orbit meanwhile."
+                : !canSummon ? blocked
                 : active.HasValue ? "Replace the active encounter with " + theme.Name + "."
                 : "Start the " + theme.Name + " encounter.");
-            spawn.Label = sealedInHell ? "Sealed"
+            spawn.Label = steer ? "Take control"
+                : sealedInHell ? "Sealed"
                 : !host ? MfdStrings.Extras.HostOnlyLabel
                 : !available ? MfdStrings.Extras.ModuleOffline
                 : soloBlocked ? MfdStrings.Extras.SoloOnlyLabel

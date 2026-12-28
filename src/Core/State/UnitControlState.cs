@@ -60,6 +60,7 @@ internal static class UnitControlState
         bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player);
         bool IsWeaponChosen(Weapon weapon);
         void ReturnHomeAircraft();
+        void ShowBeast(BeastHud beast);
     }
 
     private static IHandler handler;
@@ -253,6 +254,13 @@ internal static class UnitControlState
     {
         IHandler current = ActiveHandler();
         if (current != null) current.ReturnHomeAircraft();
+    }
+
+    // Draws the unit control HUD for a beast that the local player drives; null takes it away.
+    public static void ShowBeast(BeastHud beast)
+    {
+        IHandler current = ActiveHandler();
+        if (current != null) current.ShowBeast(beast);
     }
 
     public static void NotifyExternalControlEntered(string owner)

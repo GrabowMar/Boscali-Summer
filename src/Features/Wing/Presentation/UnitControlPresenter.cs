@@ -23,6 +23,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private UnitSwitchAudio switchAudio;
         private UnitControlCameraState cameraState;
         private UnitControlHud hud;
+        private readonly UnitControlHud beastHud = new UnitControlHud();
+        private BeastHud beast;
+        private HomeAircraftStatus beastHome;
         private UnitCockpitInstruments instruments;
         private UnitControlMapOverlay mapOverlay;
 
@@ -75,6 +78,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 localHitmarkerIsKill = false;
                 transitionCompletedFrame = -1;
                 latestSnapshot = null;
+                beast = null;
+                beastHud.Dispose();
 
                 UnitControlState.SetTransitioning(false);
                 UnitControlState.SetFireControlMapActive(false);
@@ -314,6 +319,13 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 out aimedUnit);
         }
 
+        /// <summary>The same HUD for a beast that is no unit of the game; null takes it away.</summary>
+        public void ShowBeast(BeastHud shown, HomeAircraftStatus home)
+        {
+            beast = shown;
+            beastHome = home;
+        }
+
         public void UpdateSnapshot(UnitHudSnapshot snapshot, WeaponInfo weapon)
         {
             latestSnapshot = snapshot;
@@ -361,6 +373,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 if (localHitmarkerTimer <= 0f) localHitmarkerIsKill = false;
             }
 
+            if (beast != null) beastHud.RenderBeast(transform, beast, beastHome, settings);
+            else beastHud.Hide();
+
             if (cameraState == null) return;
 
             // Safety guard: if another system forced CameraStateManager out of our state mid-transition, clear flag cleanly.
@@ -391,6 +406,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         private void OnDisable()
         {
             if (hud != null) hud.Hide();
+            beastHud.Hide();
             Menu.Dispose();
             if (mapOverlay != null) mapOverlay.HideAll();
         }

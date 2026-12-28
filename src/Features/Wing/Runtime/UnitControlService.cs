@@ -389,6 +389,11 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
     public bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player) =>
         leaseBook.TryGetLeaseByPlayer(PlayerIdOf(player), out UnitControlLease lease) && lease.UnitId != id.Id;
 
+    public void ShowBeast(BeastHud beast)
+    {
+        if (UnitControlPresenter.Instance != null) UnitControlPresenter.Instance.ShowBeast(beast, HomeAircraft.Status);
+    }
+
     public void ReturnHomeAircraft()
     {
         HoldHomeAircraft(false);

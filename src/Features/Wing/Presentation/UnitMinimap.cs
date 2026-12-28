@@ -58,17 +58,17 @@ namespace BoscaliSummer.Features.Wing.Presentation
             range = new UnitHudTag(frame, "Range", font, material, TextAlignmentOptions.Right, labelSize);
         }
 
-        public void Render(Unit self, UnitHudSnapshot s, float halfFovDeg, AvUnits units, float now, in HudTokens t)
+        /// <param name="self">The unit in the middle, or null for a beast that is no unit.</param>
+        public void Render(Unit self, GlobalPosition here, FactionHQ hq, UnitHudSnapshot s, float halfFovDeg, AvUnits units, float now, in HudTokens t)
         {
             float span = s.Kind == SurfaceUnitKind.Ship ? NavalSpan : GroundSpan, perMetre = Side / span;
-            GlobalPosition here = self.GlobalPosition();
             float yaw = s.Camera.CameraYawDeg;
 
             PlacePicture(here, yaw, span);
             if (now >= nextGather)
             {
                 nextGather = now + GatherInterval;
-                Gather(self, here, span);
+                Gather(self, hq, here, span);
             }
 
             AvQuadBuffer q = ink.Buffer;
@@ -134,10 +134,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
             picture.localEulerAngles = new Vector3(0f, 0f, yaw);
         }
 
-        private void Gather(Unit self, GlobalPosition here, float reach)
+        private void Gather(Unit self, FactionHQ hq, GlobalPosition here, float reach)
         {
             count = 0;
-            FactionHQ hq = self.NetworkHQ;
             if (hq == null) return;
             foreach (KeyValuePair<PersistentID, TrackingInfo> known in hq.trackingDatabase)
             {

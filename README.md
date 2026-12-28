@@ -134,7 +134,7 @@ Each branch has a rule of its own. **Fires** hits the enemies your side has foun
 
 ![A supercell and a storm at sunset.](media/readme/weather.webp)
 
-**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends, or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
+**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends, or press <kbd>Ctrl</kbd>+<kbd>K</kbd> while it is out and drive it yourself, or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
 
 ![Kaiju, Fallen Ace, Hell’s Army, and Gigafly in four separate encounters.](media/readme/anomalies.webp)
 

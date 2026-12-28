@@ -159,7 +159,7 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         else cam.SwitchState(cam.freeState);   // nobody steers the editor camera any more
     }
 
-    private static void ReturnCamera(CameraStateManager cam)
+    internal static void ReturnCamera(CameraStateManager cam)
     {
         if (AresHost.LocalAircraft(out Aircraft mine) && !mine.disabled)
         {

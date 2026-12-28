@@ -35,9 +35,6 @@ Included components:
   Bundled NVIDIA NGX DLLs (nvngx_dlss.dll, nvngx_dlssg.dll) remain under the
   NVIDIA RTX SDKs license. User-supplied nvngx_dlssnr.dll is not redistributed.
 
-Kaiju artwork credit: Free Creature Rig Project, supplied from
-https://www.cgtrader.com/free-3d-models/character/fantasy-character/free-creature-rig-project
-
 Map relief credit: parts of the ground of some maps are derived from the Copernicus
 DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
 provided under COPERNICUS by the European Union and ESA; all rights reserved.

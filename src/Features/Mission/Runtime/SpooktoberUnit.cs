@@ -28,7 +28,7 @@ internal sealed class SpooktoberUnit : ExtensionUnit
             "Seasonal easter egg. Adds a SPOOKTOBER boss menu to the MISC screen with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
         // Host-owned: a joiner follows the host's value, so a pilot who turned it off still sees the host's kaiju.
         kaijuEnabledEntry = settings.Section("Kaiju").HostOnly("Enabled", true,
-            "Let the host summon a mountain-sized kaiju that every aircraft has to fight.");
+            "Let the host summon the kaiju, a burning beast 120 m tall. Every aircraft has to fight it, unless a player takes control of it.");
     }
 
     // Leave IsEnabled true so Install always binds the remaining Spooktober/Kaiju .cfg keys even when disabled.
@@ -68,13 +68,12 @@ internal sealed class SpooktoberUnit : ExtensionUnit
         {
             Enabled = kaijuEnabledEntry,
             Toughness = kaijuSec.HostOnly("HardpointToughness", 2.5f,
-                "How much damage each glowing weak spot absorbs, as a multiple of the small building its hitbox is cloned " +
-                "from. At 2.5 a weak spot takes 2-3 AGM-1 hits and the heart, which takes three times this, about 8. Host only.",
+                "How much damage each plate absorbs. At 2.5 a hot plate takes about 4 AGM-1 hits and the core about 16. " +
+                "Host only.",
                 new AcceptableValueRange<float>(0.5f, 20f)),
-            // Host-owned: every client builds the weak-spot blisters and hitboxes at the host's size.
+            // Host-owned: every client builds the hitboxes at the host's size.
             WeakSpotScale = kaijuSec.HostOnly("WeakSpotScale", 0.6f,
-                "Size of the glowing weak spots (blister and hitbox together) as a multiple of the original art. Read when " +
-                "the kaiju spawns.",
+                "Size of the hitboxes of the kaiju's plates and core; 0.6 matches the model. Read when the kaiju spawns.",
                 new AcceptableValueRange<float>(0.3f, 1.5f)),
             SummonDistanceKm = kaijuSec.Entry("SummonDistanceKm", 12f,
                 "How far ahead of your aircraft the kaiju rises.",
@@ -84,18 +83,29 @@ internal sealed class SpooktoberUnit : ExtensionUnit
             "Summon the kaiju in front of you, or send it away. Host only.", null,
             new ConfigurationManagerAttributes { CustomDrawer = kaijuCfg.Draw, HideDefaultButton = true }));
 
+        ConfigEntry<KeyboardShortcut> controlKey = kaijuSec.Shortcut("ControlKey", new KeyboardShortcut(KeyCode.K, KeyCode.LeftControl),
+            "Takes control of the kaiju while it is out, and leaves it again.");
+
         if (!SpooktoberEnabled) return;
 
         // Always registered with Spooktober: a client must take the host's kaiju whatever its own Kaiju setting says.
         ctx.AddNetMessage<KaijuState>(KaijuNet.WriteState, KaijuNet.ReadState, onClient: KaijuNet.OnState);
-        ctx.AddNetMessage<KaijuSpikes>(KaijuNet.WriteSpikes, KaijuNet.ReadSpikes, onClient: KaijuNet.OnSpikes);
+        ctx.AddNetMessage<KaijuShells>(KaijuNet.WriteShells, KaijuNet.ReadShells, onClient: KaijuNet.OnShells);
+        ctx.AddNetMessage<KaijuCommand>(KaijuNet.WriteCommand, KaijuNet.ReadCommand, onServer: KaijuNet.OnCommand);
         var director = new KaijuDirector();
         director.Configure(kaijuCfg);
         ctx.AddRunner(director, TickMask.Frame, resetOrder: 71);
         ctx.OnTeardown(director.Dispose);
         ctx.BindPeerAuth(director.OnPeerAuthenticated);
         ctx.BindState(KaijuAssets.Release);
-        ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
+        if (!Application.isBatchMode)
+        {
+            var drive = new KaijuDrive();
+            drive.Configure(controlKey);
+            ctx.AddRunner(drive, TickMask.Frame, resetOrder: 70);
+            ctx.OnTeardown(drive.Dispose);
+        }
+        ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER, and any player may take control of it there or with the control key.");
 
         ctx.BindState(() => SpookStore.Init(cfg), SpookStore.Reset);
         ctx.BindState(SpookAssets.Release);

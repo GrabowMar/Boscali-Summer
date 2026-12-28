@@ -16,6 +16,15 @@
 - The first press only shows where the focus is; it no longer clicks something you could not see.
 - X no longer clicks twice, D-pad right no longer also moves by weapon keys, Start no longer triggers the Y action, and in flight the left stick steers only the aircraft.
 
+### New kaiju
+
+- **A new beast:** the old kaiju is gone. The new one is a burnt four-legged giant, 120 m tall and 270 m long, with a molten core behind its ribs.
+- **Drive it yourself:** summon it from **Misc → Spooktober** and press **Take control**, or **Ctrl+K**. Joined players may drive it too, and it fights for the driver's side. WASD walks, Shift gallops, and it claws, bites, throws, leaps, burrows, roars, fires a heat lance and launches barrages from its back. You see the same HUD as in a ground unit, with its heat, core and attacks.
+- **Moves like a heavy animal:** its feet stay planted and follow the slope, and it walks, ambles and gallops with its weight.
+- **Heat:** attacks heat it up. Cold, it is slow with a hard shell. Molten, it hits hardest but its ribs open. At full heat it has to stop and vent, and water cools it.
+- **Eleven places to hit:** broken plates take a leg, the jaws or the back launchers away. Hit the core through the open ribs to kill it.
+- Everyone in a session needs the same version of the mod: the kaiju's messages changed.
+
 ### New map: Kairun Sound
 
 - **Kairun Sound** — 102 km of open ocean on the day the monsoon turns. A squall line stands across the middle: broken cloud and huge seas west of it, cloudburst and lightning east of it. A weather station with a 1,200 m strip, two lighthouses, rows of sea stacks and a drowned crater where the sea breaks white. **Free Flight** only for now.

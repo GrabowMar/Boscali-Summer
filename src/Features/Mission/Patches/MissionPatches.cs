@@ -81,6 +81,12 @@ internal static class MissionPartDamagePatch
             !KaijuBody.IsKaijuNode(__instance.parentUnit))
             return false;
         if (KaijuBody.IsSelfHit(__instance.parentUnit, dealerID)) return false;
+        float taken = KaijuBody.Taken(__instance.parentUnit);
+        if (taken <= 0f) return false;
+        pierceDamage *= taken;
+        blastDamage *= taken;
+        fireDamage *= taken;
+        impactDamage *= taken;
         if (AresCheats.Protects(__instance.parentUnit)) return false;
         AresCheats.ApplyOneHit(dealerID, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
 

@@ -166,10 +166,6 @@ internal static partial class MfdStrings
                 "Photographic PBR surface maps for modular fortified bases (concrete, metal plate, asphalt, rust, rock and grass).",
                 "CC0 1.0"),
             new CreditEntry(
-                "Free Creature Rig Project",
-                "Kaiju creature artwork credit (CGTrader).",
-                "ARTWORK"),
-            new CreditEntry(
                 "CC0 Audio Authors (Freesound & OpenGameArt)",
                 "Thanks to Stereo Surgeon, aust_paul, IENBA, davidbain, greyfeather, ReadeOnly, JovianSounds, takareads, SuddenDice, Mediasaur, bart and egomassive for public-domain recordings.",
                 "CC0"),

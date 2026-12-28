@@ -53,35 +53,132 @@ internal static class AnomalyDomainTests
             TestRunner.Assert(HellControl.Advance(0.4f, 1, 3, 1f) < 0.4f, "defender superiority reclaims");
         });
 
-        TestRunner.Run("KaijuRules honors startTime grace window and Raging cooldown scaling", () =>
+        TestRunner.Run("KaijuBeast runs a claw through its stages and chains the third blow into a slam", () =>
         {
-            var d = new KaijuDamage { Throat = true, WristL = true, WristR = true, Eyes = 2, Sacs = 6, Knees = 2, Broken = 0, Total = 21 };
-            var rules = new KaijuRules(startTime: 300f);
+            var b = new KaijuBeast();
+            for (int blow = 0; blow < 4; blow++)
+            {
+                TestRunner.Assert(b.TryStart(KaijuMove.Claw), "claw " + blow + " starts");
+                TestRunner.AssertEqual(blow % 3, b.Combo, "combo " + blow);
+                TestRunner.Assert(!b.TryStart(KaijuMove.Roar), "one move at a time");
+                Run(b, 0.75f);
+                TestRunner.AssertEqual(KaijuStage.Active, b.Stage, "the blow falls after the windup");
+                Run(b, 1.1f);
+                TestRunner.AssertEqual(KaijuMove.None, b.Move, "and is over");
+            }
+            Run(b, 2f);
+            b.TryStart(KaijuMove.Claw);
+            TestRunner.AssertEqual(0, b.Combo, "a pause starts the row again");
+        });
 
-            TestRunner.AssertEqual(KaijuAction.SwipeR, rules.Choose(300f, new KaijuSense { Distance = 400f, Bearing = 10f }, d),
-                "swipe available immediately at startTime");
-            TestRunner.AssertEqual(KaijuAction.Walk, rules.Choose(303f, new KaijuSense { Distance = 5000f, Bearing = 0f }, d),
-                "laser (308) and spike (304) wait out startTime grace");
-            TestRunner.AssertEqual(KaijuAction.Spike, rules.Choose(304f, new KaijuSense { Distance = 5000f, Bearing = 0f }, d),
-                "spike ready at startTime + 4 s");
-            TestRunner.AssertEqual(KaijuAction.LaserCharge, rules.Choose(308f, new KaijuSense { Distance = 5000f, Bearing = 0f }, d),
-                "laser ready at startTime + 8 s");
+        TestRunner.Run("KaijuBeast heat: rests at 55, chokes at 100, is quenched by water", () =>
+        {
+            var b = new KaijuBeast();
+            b.Feed(45f);
+            Run(b, 0.1f);
+            TestRunner.AssertEqual(KaijuMove.Vent, b.Move, "100 heat vents");
+            Run(b, 5.8f);
+            TestRunner.AssertEqual(KaijuMove.None, b.Move, "five seconds later it moves again");
+            TestRunner.Assert(b.Heat > 39f && b.Heat < 43f, "cooled to about 40, was " + b.Heat);
+            Run(b, 30f);
+            TestRunner.AssertNear(KaijuBeast.RestHeat, b.Heat, 0.1f, "warms back to rest and no further");
+            for (int i = 0; i < 60; i++) b.Tick(0.1f, true, false);
+            TestRunner.AssertEqual(KaijuBand.Cold, KaijuBeast.BandOf(b.Heat), "six seconds of water make it cold");
 
-            var raging = d;
-            raging.Broken = 11;
-            TestRunner.Assert(raging.Raging, "11/21 broken weakspots triggers Raging");
+            var lance = new KaijuBeast();
+            lance.TryStart(KaijuMove.Lance);
+            for (int i = 0; i < 150 && lance.Move == KaijuMove.Lance; i++) lance.Tick(0.05f, false, true);
+            TestRunner.AssertEqual(KaijuMove.Vent, lance.Move, "a lance held from rest burns itself out");
+            var brief = new KaijuBeast();
+            brief.TryStart(KaijuMove.Lance);
+            Run(brief, 2f);
+            TestRunner.AssertEqual(KaijuStage.Recover, brief.Stage, "letting go ends the lance");
+        });
 
-            var rageRules = new KaijuRules(startTime: 400f);
-            rageRules.Commit(KaijuAction.LaserCharge, 400f, raging);
-            rageRules.Commit(KaijuAction.Spike, 400f, raging);
-            TestRunner.AssertEqual(KaijuAction.Walk, rageRules.Choose(409f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging spike on 9.1 s cooldown (14 * 0.65) still cooling at 409 s");
-            TestRunner.AssertEqual(KaijuAction.Spike, rageRules.Choose(409.2f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging spike ready after 9.1 s");
-            TestRunner.AssertEqual(KaijuAction.Spike, rageRules.Choose(415.5f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging laser (24 * 0.65 = 15.6 s) still cooling at 415.5 s");
-            TestRunner.AssertEqual(KaijuAction.LaserCharge, rageRules.Choose(415.7f, new KaijuSense { Distance = 5000f, Bearing = 0f }, raging),
-                "raging laser ready after 15.6 s");
+        TestRunner.Run("KaijuBeast broken zones take moves away and open the core", () =>
+        {
+            var b = new KaijuBeast();
+            b.Break(KaijuZone.Throat); b.Break(KaijuZone.TailRoot); b.Break(KaijuZone.ChimneyAft);
+            TestRunner.Assert(!b.TryStart(KaijuMove.Lance) && !b.TryStart(KaijuMove.Tail), "no throat, no lance; no tail root, no sweep");
+            TestRunner.AssertEqual(KaijuBeast.ShellsPerChimney, b.Shells, "half a barrage from one chimney");
+            b.Break(KaijuZone.ChimneyFore);
+            TestRunner.AssertEqual(-1f, b.Wait(KaijuMove.Barrage), "none from none");
+            b.Break(KaijuZone.ElbowL);
+            TestRunner.Assert(!b.CanGallop && b.Wait(KaijuMove.Pounce) == 0f, "one leg: no gallop");
+            b.Break(KaijuZone.KneeR);
+            TestRunner.AssertEqual(-1f, b.Wait(KaijuMove.Pounce), "two legs: no pounce");
+            TestRunner.AssertEqual(6, b.BrokenCount, "six zones broken");
+
+            TestRunner.AssertEqual(0f, KaijuBeast.Taken(KaijuZone.Core, 10f, 0u), "shut ribs cover the core");
+            TestRunner.AssertEqual(1f, KaijuBeast.Taken(KaijuZone.Core, 10f, 1u << (int)KaijuZone.RibsR), "a side shot away leaves it open");
+            TestRunner.AssertEqual(2f, KaijuBeast.Taken(KaijuZone.Core, 90f, 0u), "molten: twice the damage");
+        });
+
+        TestRunner.Run("KaijuBeast.Choose picks by range and bearing; pounce waits for the key", () =>
+        {
+            var b = new KaijuBeast();
+            TestRunner.AssertEqual(KaijuMove.Claw, b.Choose(new KaijuSense { Distance = 60f }), "claw in reach");
+            TestRunner.AssertEqual(KaijuMove.Tail, b.Choose(new KaijuSense { Distance = 60f, Bearing = 170f }), "tail behind");
+            TestRunner.AssertEqual(KaijuMove.Pounce, b.Choose(new KaijuSense { Distance = 250f }), "pounce on the ground ahead");
+            TestRunner.AssertEqual(KaijuMove.Lance, b.Choose(new KaijuSense { Distance = 3000f, Air = true }), "lance at a far aircraft");
+            TestRunner.AssertEqual(KaijuMove.Roar, b.Choose(new KaijuSense { Distance = 3000f, Air = true, Missiles = 4 }), "roar at a salvo");
+            TestRunner.AssertEqual(KaijuMove.None, b.Choose(new KaijuSense { Distance = 9000f }), "walk on when far");
+            b.TryStart(KaijuMove.Pounce);
+            for (int i = 0; i < 40; i++) b.Tick(0.05f, false, true);
+            TestRunner.AssertEqual(KaijuStage.Windup, b.Stage, "still crouched while the key is down");
+            b.Tick(0.05f, false, false);
+            TestRunner.AssertEqual(KaijuStage.Active, b.Stage, "leaps when it is let go");
+        });
+
+        TestRunner.Run("KaijuGait keeps two feet down until it gallops, and no step is longer than its legs", () =>
+        {
+            for (float speed = 6f; speed <= 56f; speed += 2f)
+            {
+                bool gallops = KaijuGait.Gallops(speed, false);
+                KaijuGait gait = KaijuGait.At(speed, gallops ? 1f : 0f);
+                float share = 0f;
+                for (int i = 0; i < 200; i++)
+                {
+                    int down = 0;
+                    for (int f = 0; f < KaijuGait.Feet; f++) if (gait.Swing(f, i / 200f + 3.0001f) < 0f) down++;
+                    TestRunner.Assert(gallops || down >= 2, "feet down at " + speed + ": " + down);
+                    share += down / 800f;
+                }
+                TestRunner.AssertNear(gait.Duty, share, 0.02f, "duty");
+                TestRunner.Assert(speed / gait.Rate * gait.Duty < 78f, "way under a standing foot at " + speed + ": " + speed / gait.Rate * gait.Duty);
+            }
+        });
+
+        TestRunner.Run("KaijuGait walks each hind foot before the fore foot of its side", () =>
+        {
+            KaijuGait walk = KaijuGait.At(KaijuGait.Walk, 0f);
+            float Down(int f) { for (int i = 0; ; i++) if (walk.Swing(f, i / 100f) >= 0f && walk.Swing(f, (i + 1) / 100f) < 0f) return (i + 1) % 100 / 100f; }
+            float hindLeft = Down(2);
+            TestRunner.AssertNear(0.25f, (Down(0) - hindLeft + 1f) % 1f, 0.02f, "fore left");
+            TestRunner.AssertNear(0.5f, (Down(3) - hindLeft + 1f) % 1f, 0.02f, "hind right");
+            TestRunner.AssertNear(0.75f, (Down(1) - hindLeft + 1f) % 1f, 0.02f, "fore right");
+        });
+
+        TestRunner.Run("KaijuGait changes without a jump, and its steps begin and end on the ground", () =>
+        {
+            KaijuGait last = KaijuGait.At(0f, 0f);
+            for (float speed = 0.1f; speed < 50f; speed += 0.1f)
+            {
+                KaijuGait gait = KaijuGait.At(speed, 0f);
+                TestRunner.Assert(Math.Abs(gait.Duty - last.Duty) < 0.01f && Math.Abs(gait.Rate - last.Rate) < 0.02f && Math.Abs(gait.Lift - last.Lift) < 0.1f, "jump at " + speed);
+                last = gait;
+            }
+            for (int i = 0; i < 100; i++)
+            {
+                TestRunner.Assert(Math.Abs(KaijuGait.Path((i + 1) / 100f) - KaijuGait.Path(i / 100f)) < 0.03f, "way at " + i);
+                TestRunner.Assert(Math.Abs(KaijuGait.PeelSwinging((i + 1) / 100f) - KaijuGait.PeelSwinging(i / 100f)) < 3f, "heel at " + i);
+            }
+            TestRunner.AssertNear(KaijuGait.PeelStanding(1f), KaijuGait.PeelSwinging(0f), 0.01f, "the heel leaves as it stood");
+            TestRunner.AssertNear(0f, KaijuGait.PeelSwinging(1f), 0.01f, "the foot lands flat");
+            TestRunner.AssertNear(1f, KaijuGait.Path(1f), 0.001f, "a step arrives");
+            TestRunner.AssertEqual(0f, KaijuGait.Arc(0f), "steps begin on the ground");
+            TestRunner.AssertEqual(0f, KaijuGait.Arc(1f), "and end there");
+            TestRunner.Assert(KaijuGait.Gallops(36f, true) && !KaijuGait.Gallops(36f, false), "it does not flicker between gaits");
         });
 
         TestRunner.Run("AceRules supports uncorrelated dual-roll Tick, Phase scaling, TryConsumeBlink and custom Lives", () =>
@@ -148,5 +245,10 @@ internal static class AnomalyDomainTests
         });
 
         TestRunner.EndSuite();
+    }
+
+    private static void Run(KaijuBeast beast, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += 0.05f) beast.Tick(0.05f, false, false);
     }
 }
