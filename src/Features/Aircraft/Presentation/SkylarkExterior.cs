@@ -211,12 +211,9 @@ internal static class SkylarkExterior
     private static void FitSeatHeadbox(Transform aircraft, Dictionary<string, Transform> nodes, float size)
     {
         if (!nodes.TryGetValue("pilot", out Transform pilot) || !nodes.TryGetValue("Fuselage_Cockpit", out Transform cockpit)) return;
-        Transform node = SkylarkMeshKit.AircraftPart("Cockpit_Ext_Headbox", aircraft, cockpit, pilot.position, size, SkylarkMeshKit.Ceramic, seat =>
-            seat.BevelBox(new Vector3(0f, .47f, -.16f), new Vector3(.23f, .24f, .14f), .012f)
-                .BevelBox(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f)
-                .BevelBox(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f), .005f)
-                .BevelBox(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f), .010f));
-        node.gameObject.layer = cockpit.gameObject.layer;
+        Transform node = SkylarkAirframeMeshes.Hang("Cockpit_Ext_Headbox", cockpit, cockpit, nodes);
+        node.SetPositionAndRotation(pilot.position, aircraft.rotation);
+        node.localScale = Vector3.one * size;
     }
 }
 
