@@ -20,10 +20,10 @@ internal static class Rh68Glass
         },
         new[]
         {
-            new CockpitGlassScreen("Tacscreen", 30f, 22.2f, 86f),
-            new CockpitGlassScreen("CenterSysDisplay", 30f, 22.2f, 99f, "RAID", "DRV", "FLT"),
-            new CockpitGlassScreen("SysDisplay_Flight", 30f, 22.2f, 78f, "FLT", "DRV", "SYS"),
-            new CockpitGlassScreen("SysDisplay_Weapons", 30f, 22.2f, 119f, "HIDE", "STO", "ENG"),
+            new CockpitGlassScreen("Tacscreen", 30f, 22.2f, 78f),
+            new CockpitGlassScreen("CenterSysDisplay", 30f, 22.2f, 95f, "RAID", "DRV", "FLT"),
+            new CockpitGlassScreen("SysDisplay_Flight", 30f, 22.2f, 69f, "FLT", "DRV", "SYS"),
+            new CockpitGlassScreen("SysDisplay_Weapons", 30f, 22.2f, 115f, "HIDE", "STO", "ENG"),
         },
         () => new GlassPage[] { new Rh68DrivePage(), new Rh68RaidPage(), new Rh68HidePage() });
 
