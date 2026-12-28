@@ -155,16 +155,19 @@ internal sealed class VanguardArsenalUnit : ExtensionUnit
             else if (drones != null && drones.Piloting) drones.StopPiloting();
         };
         var scopeGauges = new VanguardScopeGauges(drones);
+        Func<UnitDefinition, GameObject> flownArt = Vanguard2EwWiring.FlownArt;
         ctx.BindState(
             () =>
             {
                 UnitControlState.LocalPossessionEntered += onLocalUnitPossession;
                 scopeGauges.Register();
+                AircraftCapabilityState.FlownArt = flownArt;
             },
             () =>
             {
                 UnitControlState.LocalPossessionEntered -= onLocalUnitPossession;
                 scopeGauges.Unregister();
+                if (AircraftCapabilityState.FlownArt == flownArt) AircraftCapabilityState.FlownArt = null;
                 ThreatScan.Clear();
                 SkywellBoard.Clear();
                 SkywellStations.Clear();

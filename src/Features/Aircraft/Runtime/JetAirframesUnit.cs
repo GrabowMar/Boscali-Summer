@@ -17,6 +17,16 @@ internal sealed class JetAirframesUnit : ExtensionUnit
         typeof(Hx42FlyByWirePatch),
         typeof(Hx42CoilgunBulletAddPatch),
         typeof(Hx42CoilgunTrajectoryPatch),
+        // FS-9B Lawin & UC-48 Bustard
+        typeof(Fs9LiveryPatch),
+        typeof(Fs9EngineTelemetryPatch),
+        typeof(Uc48LiveryPatch),
+        typeof(Uc48FixedGearPatch),
+        typeof(Uc48AiLoadoutPatch),
+        typeof(Uc48AiRolloutPatch),
+        typeof(Uc48AiDescentPatch),
+        typeof(Uc48AiPickPatch),
+        typeof(Uc48EngineTelemetryPatch),
     ];
 
     public override void Install(ModuleContext ctx)

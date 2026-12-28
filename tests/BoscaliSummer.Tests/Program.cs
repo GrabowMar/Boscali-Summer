@@ -57,6 +57,8 @@ internal static class Program
         (nameof(Ch56Tests), Ch56Tests.Run),
         (nameof(Uh14DomainTests), Uh14DomainTests.Run),
         (nameof(Fs76Tests), Fs76Tests.Run),
+        (nameof(Fs9Tests), Fs9Tests.Run),
+        (nameof(Uc48Tests), Uc48Tests.Run),
         (nameof(Jf45DomainTests), Jf45DomainTests.Run),
         (nameof(MegaplaneDamageTests), MegaplaneDamageTests.Run),
         (nameof(AirDeckMotionTests), AirDeckMotionTests.Run),

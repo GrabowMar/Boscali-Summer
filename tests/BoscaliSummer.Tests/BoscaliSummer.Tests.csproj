@@ -318,6 +318,8 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassPages.cs" Link="Features/Aircraft/Domain/CockpitGlassPages.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/CockpitGlassSample.cs" Link="Features/Aircraft/Domain/CockpitGlassSample.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Fs76Glass.cs" Link="Features/Aircraft/Domain/Fs76Glass.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Fs9Domain.cs" Link="Features/Aircraft/Domain/Fs9Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Uc48Domain.cs" Link="Features/Aircraft/Domain/Uc48Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Jf45Glass.cs" Link="Features/Aircraft/Domain/Jf45Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Km24Glass.cs" Link="Features/Aircraft/Domain/Km24Glass.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42Glass.cs" Link="Features/Aircraft/Domain/Hx42Glass.cs" />

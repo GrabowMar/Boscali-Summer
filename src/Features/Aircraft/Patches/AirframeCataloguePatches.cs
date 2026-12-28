@@ -388,6 +388,30 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Uc48Domain.JsonKey,
+            Subsystem = Uc48Domain.Subsystem,
+            DefinitionProvider = () => Uc48Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, _) => Uc48Hangars.Include(hangar),
+            OnMatchSupply = (hq, _) => Uc48Hangars.MatchSupply(hq),
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Fs9Domain.JsonKey,
+            Subsystem = Fs9Domain.Subsystem,
+            DefinitionProvider = () => Fs9Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, _) => Fs9Hangars.Include(hangar),
+            OnMatchSupply = (hq, _) => Fs9Hangars.MatchSupply(hq),
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Vx77Domain.JsonKey,
             Subsystem = Vx77Domain.Subsystem,
             DefinitionProvider = () => Vx77Template.Definition,
@@ -1218,6 +1242,8 @@ internal static class AirframesEncyclopediaPatch
             Qv7Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
             Vx77Template.Unlist(__instance);
+            Uc48Template.Unlist(__instance);
+            Fs9Template.Unlist(__instance);
             Tr59Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
             Uh14Template.Unlist(__instance);
@@ -1253,7 +1279,7 @@ internal static class AirframesEncyclopediaPatch
                          Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
-                         Vx77Template.Register, Jf45Template.Register, Km24Template.Register, Qv7Template.Register, Tr59Template.Register, Uh14Template.Register,
+                         Vx77Template.Register, Jf45Template.Register, Km24Template.Register, Qv7Template.Register, Tr59Template.Register, Uh14Template.Register, Uc48Template.Register, Fs9Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.

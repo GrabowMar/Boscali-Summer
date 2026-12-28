@@ -51,6 +51,8 @@ internal static class AircraftCapabilityState
     public static Predicate<Aircraft> IsOrbitalSortie;
     /// <summary>The key an airframe keeps for its own view (the CH-56's crane view): there the quick map opens only while it is held.</summary>
     public static Func<Aircraft, KeyCode> OwnViewKey;
+    /// <summary>The art a store takes at launch when its prefab still carries another; null for every other unit. The encyclopedia shows it.</summary>
+    public static Func<UnitDefinition, GameObject> FlownArt;
     public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
     public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
 
@@ -387,6 +389,7 @@ internal static class AircraftCapabilityState
     {
         IsOrbitalSortie = null;
         OwnViewKey = null;
+        FlownArt = null;
         OrbitalCapableProvider = null;
         OrbitalBoosterFittedProvider = null;
         Skylark.Unbind();

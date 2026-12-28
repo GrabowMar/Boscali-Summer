@@ -1033,7 +1033,7 @@ internal sealed class HawcxVisuals : MonoBehaviour
     private void BuildBoostPlume()
     {
         if (Datum.origin == null) return;
-        Vector3 tail = new Vector3(0f, 0f, -3.2f);
+        Vector3 tail = new Vector3(0f, 0.04f, -4.125f); // between the lips of the booster's two nozzles
         if (GlowFx.Glow != null)
         {
             boostFlame = VfxBuild.CreateParticles("HawcxBoostFlame", transform, GlowFx.Glow, 32,

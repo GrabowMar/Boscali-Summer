@@ -25,6 +25,7 @@ internal static class HangarRoles
         ["UCAV1"] = HangarRole.Fighter,
         ["Fighter1"] = HangarRole.Fighter,
         ["SmallFighter1"] = HangarRole.Fighter,
+        ["BS_FS9Lawin"] = HangarRole.Fighter,
         ["Multirole1"] = HangarRole.Fighter | HangarRole.Attack,
         ["BS_Nightjar"] = HangarRole.Fighter,
         ["BS_HX42Lingfeng"] = HangarRole.Fighter,
@@ -46,6 +47,7 @@ internal static class HangarRoles
         ["BS_SV78Shearwater"] = HangarRole.Rotor | HangarRole.Support,
         ["EW1"] = HangarRole.Support,
         ["CargoJet1"] = HangarRole.Support,
+        ["BS_UC48Bustard"] = HangarRole.Support | HangarRole.Attack,
         ["BS_Megaplane"] = HangarRole.Support,
         ["BS_Palaglider"] = HangarRole.Support,
     };

@@ -263,6 +263,7 @@ internal sealed class EncyclopediaLibrary
 
     private static EncyclopediaUnitRecord BuildCard(UnitDefinition d, int shelf)
     {
+        GameObject flown = AircraftCapabilityState.FlownArt?.Invoke(d);
         var card = new EncyclopediaUnitRecord
         {
             Code = Clean(d.code),
@@ -272,7 +273,7 @@ internal sealed class EncyclopediaLibrary
             Length = d.length,
             Span = d.width,
             Height = d.height,
-            Prefab = d.unitPrefab,
+            Prefab = flown != null ? flown : d.unitPrefab,
             Weights = new[] { d.roleIdentity.antiSurface, d.roleIdentity.antiAir, d.roleIdentity.antiMissile, d.roleIdentity.antiRadar },
         };
         for (int i = 0; i < card.Weights.Length; i++)

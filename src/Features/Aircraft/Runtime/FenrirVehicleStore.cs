@@ -562,12 +562,21 @@ internal static class FenrirVehicleStore
     {
         LODGroup group = prefab.GetComponent<LODGroup>();
         if (group == null || visualRoot == null) return;
-        Renderer[] all = prefab.GetComponentsInChildren<Renderer>(true);
-        var active = new List<Renderer>(all.Length);
-        for (int i = 0; i < all.Length; i++)
-            if (all[i] != null && all[i].enabled && !(all[i] is ParticleSystemRenderer)) active.Add(all[i]);
-        if (active.Count == 0) return;
-        group.SetLODs(new[] { new LOD(0.002f, active.ToArray()) });
+        // The store art brings its far meshes along (_LOD1, _LOD2). In one level they would all be drawn on top of each other.
+        var levels = new[] { new List<Renderer>(), new List<Renderer>(), new List<Renderer>() };
+        foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null || !r.enabled || r is ParticleSystemRenderer) continue;
+            int level = r.name.EndsWith("_LOD1", StringComparison.Ordinal) ? 1 : r.name.EndsWith("_LOD2", StringComparison.Ordinal) ? 2 : 0;
+            levels[level].Add(r);
+        }
+        if (levels[0].Count == 0) return;
+        // A renderer may belong to one group only, and the vehicle's own group is the one the game knows.
+        foreach (LODGroup own in visualRoot.GetComponentsInChildren<LODGroup>(true))
+            if (own != group) Object.DestroyImmediate(own);
+        group.SetLODs(levels[1].Count > 0 && levels[2].Count > 0
+            ? new[] { new LOD(0.06f, levels[0].ToArray()), new LOD(0.015f, levels[1].ToArray()), new LOD(0.002f, levels[2].ToArray()) }
+            : new[] { new LOD(0.002f, levels[0].ToArray()) });
         group.RecalculateBounds();
     }
 
