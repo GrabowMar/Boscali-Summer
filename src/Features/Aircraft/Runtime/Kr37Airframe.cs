@@ -160,7 +160,7 @@ internal static class Kr37Template
         if (totalMass > 1000f) def.mass = totalMass;
 
         AirframeLights.Refit(aircraft, nodes, new Vector3(-9.51f, -.01f, 3.15f) * Kr37Domain.AirframeScale,
-            new Vector3(-1.95f, .22f, -13.37f) * Kr37Domain.AirframeScale, new Vector3(0f, -1.32f, 9.1f) * Kr37Domain.AirframeScale);
+            new Vector3(-1.95f, .33f, -13.37f) * Kr37Domain.AirframeScale, new Vector3(0f, -1.32f, 9.1f) * Kr37Domain.AirframeScale);
         AirframeInternals.GroupLods(aircraft);
         AirframeSound.Give(aircraft, "kr37");
     }
@@ -170,9 +170,8 @@ internal static class Kr37Template
         if (parameters == null) return;
         parameters.liveries = FactionCatalog.BuildLiveries(
             donor,
-            ("BDF Digital Grey", FactionCatalog.Bdf),
-            ("PALA Matte Black", FactionCatalog.Pala),
-            ("Factory Grey", null));
+            ("BDF", FactionCatalog.Bdf),
+            ("PALA", FactionCatalog.Pala));
     }
 
     private static void RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)

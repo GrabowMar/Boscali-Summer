@@ -10,6 +10,8 @@
 - **The Groza wakes up around you:** it always starts in the air, so its displays now boot once when you take the seat, in four seconds; the flight display reads after 1.5 s.
 - **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
 - **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
+- **KR-37 Rosomakha:** launch cells with hinged, numbered lids, louvres that close, smooth wing roots, a real tail between the nozzles, sturdier gear and intakes, and two new
+  skins, BDF and PALA, with the marks of the two sides. The factory paint is gone; whoever wore it flies in BDF.
 
 ### Core framework & extension lifecycle
 

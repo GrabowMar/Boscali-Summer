@@ -6,14 +6,14 @@ namespace BoscaliSummer.Features.Airframes.Domain;
 internal static class Kr37Glass
 {
     public static readonly CockpitGlassSpec Spec = new CockpitGlassSpec(
-        "BS_KR37Rosomakha", "KR-37", "ROSOMAKHA", 0xF0A04B, Outline(),
+        "BS_KR37Rosomakha", "KR-37", "ROSOMAKHA", 0xB8D94A, Outline(),
         new[]
         {
             "BUS|TWO GENERATORS",
             "CONTROLS|CANARDS, SWEPT WINGS",
             "ENGINES|TWO, REHEAT",
             "NOZZLES|THREE BEARING JOINTS",
-            "LIFT FAN|SHAFT AND DOORS",
+            "LIFT JETS|FOUR, LOUVRES AND DOORS",
             "DORSAL BAY|TWELVE LAUNCH CELLS",
             "GUN|30 MM, SIX BARRELS",
             "AIRFRAME|STRAIN GAUGES",
@@ -34,7 +34,7 @@ internal static class Kr37Glass
         front: "-1000 -101 -991 -121 -967 -107 -819 -103 -803 -109 -784 -101 -725 -100 -709 -108 -695 -100 -575 -96 -539 -112 -516 -96 -468 -93 -415 -105 -380 -101 -356 -113 -333 -103 -253 -105 -213 -149 -197 -211 -169 -227 -133 -225 -117 -257 -105 -263 -93 -259 -83 -232 -71 -227 -48 -237 -24 -227 24 -227 47 -237 76 -224 169 -227 197 -211 213 -149 253 -105 333 -103 356 -113 380 -101 416 -105 468 -93 516 -96 539 -112 576 -96 695 -100 709 -108 725 -100 784 -101 803 -109 819 -103 967 -107 985 -121 1000 -108 991 -92 947 -96 232 -55 223 -32 293 264 204 -29 188 -57 147 -45 99 1 64 4 3 27 -35 20 -64 4 -99 1 -147 -45 -172 -57 -192 -55 -293 264 -223 -32 -232 -55 -947 -96 -991 -92 -1000 -101;-104 -69 -128 -129 -75 -223;75 -223 128 -129 104 -69 43 -51 -35 -47 -104 -69;-28 -63 29 -63 84 -125 83 -145 39 -192 -36 -193 -85 -141 -28 -63");
 }
 
-/// <summary>Short take-off and hover: where the nozzles point, what the lift fan, wings and engines do.</summary>
+/// <summary>Short take-off and hover: where the nozzles point, what the lift jets, wings and engines do.</summary>
 internal sealed class Kr37LiftPage : GlassPage
 {
     public override string Code => "VTL";
@@ -85,15 +85,15 @@ internal sealed class Kr37LiftPage : GlassPage
         {
             g.Fill(rest, GlassInk.Card);
             GlassRect list = rest.Inset(GlassRules.Pad);
-            GlassParts.Row(g, list.Row(0, 5, 0f), new GlassRow { Label = "FAN DOORS", Text = Lift <= 0.01f ? "SHUT" : Lift >= 0.99f ? "OPEN" : "MOVING", Level = Lift > 0.01f && Lift < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
+            GlassParts.Row(g, list.Row(0, 5, 0f), new GlassRow { Label = "LIFT DOORS", Text = Lift <= 0.01f ? "SHUT" : Lift >= 0.99f ? "OPEN" : "MOVING", Level = Lift > 0.01f && Lift < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
             GlassParts.Row(g, list.Row(1, 5, 0f), new GlassRow { Label = "WINGS", Text = Fold <= 0.01f ? "OUT" : Fold >= 0.99f ? "FOLDED" : "MOVING", Level = Fold <= 0.01f ? GlassLevel.None : GlassLevel.Caution, Bar = -1f });
             GlassParts.Row(g, list.Row(2, 5, 0f), new GlassRow { Label = "HEIGHT", Value = d.HeightShown, Unit = d.LengthUnit, Bar = -1f });
             GlassParts.Row(g, list.Row(3, 5, 0f), new GlassRow { Label = "CLIMB", Value = d.ClimbShown, Unit = d.ClimbUnit, Level = d.Climb < -5f && d.Height < 40f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
             GlassParts.Row(g, list.Row(4, 5, 0f), new GlassRow { Label = "FUEL", Value = d.Fuel * 100f, Unit = "%", Level = d.Fuel < 0.07f ? GlassLevel.Warning : d.Fuel < 0.15f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
             return;
         }
-        GlassRect doors = rest.Row(0, 3), fan = doors.Column(0, 2), wing = doors.Column(1, 2);
-        GlassParts.State(g, fan, "FAN DOORS", Lift <= 0.01f ? "SHUT" : Lift >= 0.99f ? "OPEN" : "MOVING", Lift > 0.01f && Lift < 0.99f ? GlassInk.Caution : GlassInk.Data);
+        GlassRect doors = rest.Row(0, 3), lift = doors.Column(0, 2), wing = doors.Column(1, 2);
+        GlassParts.State(g, lift, "LIFT DOORS", Lift <= 0.01f ? "SHUT" : Lift >= 0.99f ? "OPEN" : "MOVING", Lift > 0.01f && Lift < 0.99f ? GlassInk.Caution : GlassInk.Data);
         GlassParts.State(g, wing, "WINGS", Fold <= 0.01f ? "OUT" : Fold >= 0.99f ? "FOLDED" : "MOVING", Fold <= 0.01f ? GlassInk.Data : GlassInk.Caution);
         GlassParts.Value(g, rest.Row(1, 3).Column(0, 2), "HEIGHT", d.HeightShown, 0, d.LengthUnit);
         GlassParts.Value(g, rest.Row(1, 3).Column(1, 2), "CLIMB", d.ClimbShown, d.Imperial ? 0 : 1, d.ClimbUnit, d.Climb < -5f && d.Height < 40f ? GlassInk.Caution : GlassInk.Data, GlassRules.Large, true);
