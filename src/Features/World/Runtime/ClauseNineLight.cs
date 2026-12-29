@@ -21,8 +21,26 @@ internal sealed class ClauseNineLight : MonoBehaviour
         Open = Shader.PropertyToID("_CN9_Open"), Zones = Shader.PropertyToID("_CN9_Zones"), Welding = Shader.PropertyToID("_CN9_Arc");
     // From the frame of the rooms to the one she is drawn in: x aft from the stem, y to starboard, z up from the keel.
     private static readonly Matrix4x4 Frame = new Matrix4x4(new Vector4(0f, 1f, 0f, 0f), new Vector4(0f, 0f, 1f, 0f), new Vector4(-1f, 0f, 0f, 0f), new Vector4(103f, 0f, 13.166f, 1f));
+    // What the game brought aboard: how much of her lamps falls on it from all round and from above, and between which heights her lift takes it out to the sky.
+    private const float AllRound = .4f, FromAbove = .55f, InWell = .5f, LiftX = 61f, LiftY = 6.5f, LiftHalf = 7f, HangarZ = 10.6f, OutsideZ = 18f, GuestSeconds = .2f;
     private static readonly Vector3[] Up = { Vector3.up };
     private static ClauseNineLight active;
+
+    // Looks of the game's own, such as a parked aircraft: the game lights them by the sky alone, which does not shine below deck.
+    private sealed class Guest
+    {
+        public Transform At;
+        public List<Renderer> Looks;
+        public Color Lit;
+        public bool Below;
+        public readonly Dictionary<Renderer, (LightProbeUsage Usage, MaterialPropertyBlock Block)> Before = new Dictionary<Renderer, (LightProbeUsage, MaterialPropertyBlock)>();
+    }
+
+    private readonly List<Guest> guests = new List<Guest>();
+    private readonly SphericalHarmonicsL2[] around = new SphericalHarmonicsL2[1];
+    private readonly Color[] shone = new Color[1];
+    private MaterialPropertyBlock block;
+    private float nextGuests;
 
     private readonly Color[] sky = new Color[1];
     private readonly Vector4[] burning = { Vector4.one, Vector4.one, Vector4.one, Vector4.one };
@@ -59,6 +77,9 @@ internal sealed class ClauseNineLight : MonoBehaviour
     // The one light that is not baked: a welder's arc at a place of her drawings. Nothing at strength 0.
     internal void Arc(Vector3 drawn, float strength) => arc = new Vector4(drawn.x, drawn.y, drawn.z, strength);
 
+    // Lights it by her lamps for as long as it stands below deck.
+    internal void Welcome(Transform at, List<Renderer> looks) => guests.Add(new Guest { At = at, Looks = looks });
+
     private void OnEnable()
     {
         active = this;
@@ -82,6 +103,67 @@ internal sealed class ClauseNineLight : MonoBehaviour
     private void Update()
     {
         for (int i = 0; i < burning.Length; i++) burning[i] = Vector4.MoveTowards(burning[i], wanted[i], Dimming * Time.deltaTime);
+        if (Time.time < nextGuests || guests.Count == 0) return;
+        nextGuests = Time.time + GuestSeconds;
+        guests.RemoveAll(g => g.At == null);
+        Matrix4x4 toShip = Frame * transform.worldToLocalMatrix;
+        float level = Level();
+        foreach (Guest guest in guests) Shade(guest, toShip.MultiplyPoint3x4(guest.At.position), level);
+    }
+
+    private float Level()
+    {
+        RenderSettings.ambientProbe.Evaluate(Up, sky);
+        return ByDay * sky[0].grayscale + ByNight;
+    }
+
+    private void Shade(Guest guest, Vector3 drawn, float level)
+    {
+        if (drawn.z > OutsideZ)
+        {
+            if (guest.Below) Release(guest);
+            return;
+        }
+        bool well = platform != null && Mathf.Abs(drawn.x - LiftX) < LiftHalf && Mathf.Abs(drawn.y - LiftY) < LiftHalf;
+        float risen = well ? Mathf.InverseLerp(HangarZ, OutsideZ, drawn.z) : 0f;
+        Color lamps = (Color)burning[(int)Zone.MainDeck] * (level * (1f - risen));
+        var light = new SphericalHarmonicsL2();
+        light.AddAmbientLight(lamps * AllRound);
+        light.AddDirectionalLight(Vector3.up, lamps, FromAbove);
+        if (well) light += RenderSettings.ambientProbe * Mathf.Lerp(InWell, 1f, risen);
+        light.Evaluate(Up, shone);
+        Color d = shone[0] - guest.Lit;
+        if (guest.Below && Mathf.Abs(d.r) + Mathf.Abs(d.g) + Mathf.Abs(d.b) < .02f * (guest.Lit.maxColorComponent + .01f)) return;
+        guest.Below = true;
+        guest.Lit = shone[0];
+        around[0] = light;
+        block ??= new MaterialPropertyBlock();
+        foreach (Renderer look in guest.Looks)
+        {
+            if (look == null) continue;
+            look.GetPropertyBlock(block);
+            if (!guest.Before.ContainsKey(look))
+            {
+                MaterialPropertyBlock had = null;
+                if (look.HasPropertyBlock()) look.GetPropertyBlock(had = new MaterialPropertyBlock());
+                guest.Before[look] = (look.lightProbeUsage, had);
+            }
+            block.CopySHCoefficientArraysFrom(around);
+            look.lightProbeUsage = LightProbeUsage.CustomProvided;
+            look.SetPropertyBlock(block);
+        }
+    }
+
+    private static void Release(Guest guest)
+    {
+        foreach (var kept in guest.Before)
+        {
+            if (kept.Key == null) continue;
+            kept.Key.lightProbeUsage = kept.Value.Usage;
+            kept.Key.SetPropertyBlock(kept.Value.Block);
+        }
+        guest.Before.Clear();
+        guest.Below = false;
     }
 
     private void Cut(Transform painted)
@@ -110,8 +192,7 @@ internal sealed class ClauseNineLight : MonoBehaviour
 
     private void Shine(ScriptableRenderContext context, List<Camera> cameras)
     {
-        RenderSettings.ambientProbe.Evaluate(Up, sky);
-        float level = ByDay * sky[0].grayscale + ByNight;
+        float level = Level();
         Shader.SetGlobalVector(Lamps, new Vector4(level, level, level, level * Glare));
         Shader.SetGlobalVectorArray(Zones, burning);
         Shader.SetGlobalVector(Welding, arc);

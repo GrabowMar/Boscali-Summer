@@ -233,8 +233,8 @@ internal sealed class MapManifest
         public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer) => throw new NotSupportedException();
     }
 
-    /// <summary>A map of nothing but water: no land, so no airfields either.</summary>
-    [JsonIgnore] public bool OpenSea => strips != null && strips.Length == 0 && stats != null && stats.landPercent <= 0f && terrain == null;
+    /// <summary>A map of water, at most with an island for the view (under 1 % land, no terrain of the game's): no airfields either.</summary>
+    [JsonIgnore] public bool OpenSea => strips != null && strips.Length == 0 && stats != null && stats.landPercent < 1f && terrain == null;
 
     /// <summary>What a menu shows. Missions, airfields and server lists go by displayName, so they keep working when the tag goes.</summary>
     [JsonIgnore] public string MenuName => wip ? displayName + " [WIP]" : displayName;

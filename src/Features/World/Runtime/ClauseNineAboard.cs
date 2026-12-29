@@ -119,6 +119,8 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
             ship = spawner.SpawnShip(type.unitPrefab, new GlobalPosition(0f, type.spawnOffset.y, 0f), Quaternion.identity, side, "Clause Nine", 1f, true);
         }
         ship.rb.isKinematic = true;     // at anchor: her rooms stand in the scene, not on her
+        foreach (ParticleSystemRenderer foam in ship.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            if (foam.name.StartsWith("wakefoam") || foam.name.StartsWith("bowFoam") || foam.name.StartsWith("bowSpray")) foam.enabled = false;     // she makes no way, and it would drift through the rooms below her waterline
         rooms = Instantiate(prefab, ship.transform.position, ship.transform.rotation).transform;
         AssetStore.UseGameShaders(rooms.gameObject);
         ClauseNineStock.Place(rooms.Find("stock"));
@@ -153,6 +155,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
         life.Sound.Fit(life);
         fittings.Fit(life);
         life.Light = ClauseNineLight.Over(rooms, fittings.Platform, ship.transform.Find("clause-nine/ramp_1"));
+        foreach (Transform spot in rooms.Find("stock")) life.Light.Welcome(spot, new List<Renderer>(spot.GetComponentsInChildren<MeshRenderer>(true)));
         tow.Fit(life);
         life.Machines.Fit(life);
         life.Screens.Fit(life);
@@ -307,6 +310,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
                 p.Aircraft.ShowGroundEquipment();
                 p.Aircraft.rb.isKinematic = true;
                 foreach (Pilot pilot in p.Aircraft.pilots) pilot.TogglePilotVisibility(false);
+                life.Light.Welcome(p.Aircraft.transform, AircraftParts.Find<Renderer>(p.Aircraft).FindAll(r => r is MeshRenderer or SkinnedMeshRenderer));
             }
         }
         fittings.ReserveLift(onLift);

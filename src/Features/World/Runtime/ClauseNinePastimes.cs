@@ -35,7 +35,7 @@ internal sealed class ClauseNinePastimes : MonoBehaviour
     private ClauseNineGames.Ball flying;
     private Transform ball, little, food, bob;
     private bool court, scored, atArcade;
-    private int thrown, hits, inHand, thumbs;
+    private int thrown, hits, inHand;
     private float thrownAt, still, repAt;
 
     internal void Fit(ClauseNineRooms owner)
@@ -116,7 +116,7 @@ internal sealed class ClauseNinePastimes : MonoBehaviour
         ClauseNineArcade game = rooms.Screens.Arcade;
         Transform screen = rooms.Place("arcade");
         if (screen == null) return;
-        screen.position = rooms.World(180.4f, 4.62f, 9.52f);
+        screen.position = rooms.World(180.4f, 4.45f, 9.52f);    // any deeper and the cabinet itself stops the look at it
         Vector3 eyes = rooms.World(180.4f, 3.95f, 9.62f);
         rooms.Offer(screen, () => !rooms.Plant.Live ? "NO POWER" : atArcade ? (game.Playing ? "THROTTLE" : "ANOTHER GAME") : "PLAY BOSCALI ACE", () =>
         {
