@@ -1,11 +1,11 @@
 {
   "captured_date": "2026-12-12",
   "timezone": "Europe/Warsaw",
-  "game": "Nuclear Option 0.34.6",
+  "game": "Nuclear Option 0.34.6 (legacy Dec 12\u201328 captures) and 0.35 (Dec 30\u201331 captures)",
   "mod": "Boscali Summer development builds",
   "tool": "nomodkit sim run",
-  "scope": "Scripted single-player captures. Aircraft, formation, equipment and effects are staged for photography. The four anomalies were captured separately.",
-  "layout": "Original 1920 × 1080 frames are shown in full, with captions outside the frame. Paired and four-frame layouts use 1280 × 720 per view. Published as WebP.",
+  "scope": "Scripted single-player captures staged for photography, plus nine user-supplied aircraft catalog cards. Earlier anomalies and maps were captured separately.",
+  "layout": "Original 1920 \u00d7 1080 frames are shown in full, with captions outside the frame. Paired and four-frame layouts use 1280 \u00d7 720 per view with 8 px dividers. Published as WebP. Aircraft catalog cards are published verbatim as 509 \u00d7 768 JPEGs.",
   "builds": {
     "d34b211191dc": {
       "dll_sha256": "d34b211191dc147da0466630ffab26cf90b3db7cf409be63749175140a85ae27"
@@ -27,6 +27,36 @@
     },
     "5d88d57f42b5": {
       "dll_sha256": "5d88d57f42b55b8eb656c260d0ada3cfa30780b2a65a03cd58e424601ebed19d"
+    },
+    "03da30a2a155": {
+      "dll_sha256": "03da30a2a155ac2cc62543598d6408c710c85aa99463e24ab72562261b828646"
+    },
+    "3367bc068b11": {
+      "dll_sha256": "3367bc068b11cbbfb22131af85f423a96a7d8511e1515aad383cb455f36cd7a4"
+    },
+    "3bc8c1941fc3": {
+      "dll_sha256": "3bc8c1941fc3abf6628ae18271f73bca24144f45d79d09ace63ee9658d4e0b84"
+    },
+    "606aea00b08f": {
+      "dll_sha256": "606aea00b08f26dd4ddbf0fa81046c700851b60c6c86fa07ddcb6b33fe50f907"
+    },
+    "6c8d938bba77": {
+      "dll_sha256": "6c8d938bba77b438435e774fe947a4db26e1607a36b6052d1be873b0c4c8cda4"
+    },
+    "6fec82ef7a22": {
+      "dll_sha256": "6fec82ef7a2264f54c8a622fc501dece534f9f1b54be947dd4dd089533b1723f"
+    },
+    "8dc7ab575669": {
+      "dll_sha256": "8dc7ab575669f2ac87c65ddac22cb4e98949d140c56f9278771bb1f3034eb6bb"
+    },
+    "bfd2f0f0fbe3": {
+      "dll_sha256": "bfd2f0f0fbe3baca368dc2cae3d04db0863b815fb85baa5413e846025e7c9af3"
+    },
+    "c181379eacd0": {
+      "dll_sha256": "c181379eacd09871dad4866909edb8b7c5428b264dcfc966f4ebd0064afcb791"
+    },
+    "dcf1a9b407d6": {
+      "dll_sha256": "dcf1a9b407d698f09c06da1fea6074267edbed715f1f7dd3007a05698c2bbe5f"
     }
   },
   "files": [
@@ -87,6 +117,19 @@
       ]
     },
     {
+      "file": "ares.webp",
+      "width": 1920,
+      "height": 1166,
+      "sha256": "94e3c9841ec66d3ce1081def9604a3906ffe98509f0feb84a4b148268dbb71f4",
+      "frames": [
+        {
+          "run": "20261231-140021-5d47-sim-ares-live-editor",
+          "capture": "02-place-preview.png",
+          "build": "6fec82ef7a22"
+        }
+      ]
+    },
+    {
       "file": "cover.webp",
       "width": 1920,
       "height": 1222,
@@ -100,6 +143,96 @@
       ]
     },
     {
+      "file": "fleet-01-fighters.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "c4a7076bb47585a47eba075d9086213973023a62a3b1143678046c688c96c7c1",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Fighters (1 of 9): XF-72 Nightjar, FS-76 Black Kite, HX-42 Lingfeng, KR-41 Koshchei-II"
+    },
+    {
+      "file": "fleet-02-strike-gunships.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "1e073dfab526a9da66a722a6da9f49bfbf6f1ef549fbe372850f97187cbe308a",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Strike and gunships (2 of 9): KR-37 Rosomakha, JF-45 Lanner, FS-9B Lawin, VX-77 Stargazer"
+    },
+    {
+      "file": "fleet-03-heavy-lifters.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "fba9325afdc93429f7f436d4b4182296856c945863dd722179ec310056c085fa",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Heavy lifters and haulers (3 of 9): KY-44 Groza, CB-43 Petrel, SV-78 Shearwater, UC-48 Bustard"
+    },
+    {
+      "file": "fleet-04-helicopters.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "9cc8459fd34bf24fa51bbcea878a821c63e65fc0e1b9afd0b558edc5d68321a7",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Helicopters (4 of 9): CH-56 Condor, UH-14 Heron, RH-68 Sparrowhawk, KM-24 Kaiman"
+    },
+    {
+      "file": "fleet-05-spacecraft-drones.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "4138b10e9443b4ee9ffe8c42aa7bfc4c0d28d9f5eeffdd212b2e66d8db35d268",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Spacecraft and drones (5 of 9): SF-92 Dagger, FF-12 Lance, QV-7 Lancehead, TR-59 Thunderhead"
+    },
+    {
+      "file": "fleet-06-oddballs.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "7d7dde9f3cfb434a74acccfd1fd04fa0cb1e16416249fc28a25daa95b7635ef0",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Oddballs (6 of 9): VS-4 Skylark, Palaglider, Boscalloon, Gigafly"
+    },
+    {
+      "file": "fleet-07-in-the-works.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "4facba6ac64b8d531faf1d8eac13b7589f4f7bf53e842ee0af0ad8baafd26c91",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "In the works (7 of 9): SB-91 Needletail, FS-83 Starling, KR-77 Krechet, HC-90 Albatross"
+    },
+    {
+      "file": "fleet-08-vanguard-drones.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "f0bb53bd6ff8274e2a61aac75e39b2102529bf0651b8e1c369afc55b56afc9c3",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "Vanguard drones (8 of 9): XQ-58V Remora, XQ-90 Manta, MQ-14 Saker, CG-9 Hamilcar"
+    },
+    {
+      "file": "fleet-09-more-drones.jpg",
+      "width": 509,
+      "height": 768,
+      "sha256": "ede030485c3930fcd5c811ef0d28969122e6913b1e1cde85d21fc111eb19358f",
+      "source": "Supplied aircraft catalog card (copied verbatim, no re-encode)",
+      "description": "More drones (9 of 9): Skywell, ADM-160X Bait, HGV-20 Hawc, SD-83 Fledgling"
+    },
+    {
+      "file": "ground.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "41b6d4543312df278bc31229d72e57df7510035059a9167d3e55275226d512a1",
+      "frames": [
+        {
+          "run": "20261230-153654-e750-sim-ex3-look",
+          "capture": "orbit_hud.png",
+          "build": "3367bc068b11"
+        },
+        {
+          "run": "20261230-153654-e750-sim-ex3-look",
+          "capture": "cab_ahead.png",
+          "build": "3367bc068b11"
+        }
+      ]
+    },
+    {
       "file": "hud.webp",
       "width": 1920,
       "height": 1166,
@@ -109,6 +242,24 @@
           "run": "20261212-115904-ed13-sim-hud-waypoint",
           "capture": "nav-ahead.png",
           "build": "15ea5b2c8c59"
+        }
+      ]
+    },
+    {
+      "file": "maps-wip.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "9067a0cf8a198461d7fbfaa09fb6fad3ed06da8817f6494530ae026e1896c0ab",
+      "frames": [
+        {
+          "run": "20261223-215142-be54-sim-kaizen-beauty",
+          "capture": "low-07-avenue.png",
+          "build": "1e3b83c2af5e"
+        },
+        {
+          "run": "20261223-223422-1ed2-sim-hollin-beauty",
+          "capture": "05-nave-to-daylight.png",
+          "build": "3acfc16727f3"
         }
       ]
     },
@@ -141,20 +292,30 @@
       ]
     },
     {
-      "file": "maps-wip.webp",
+      "file": "naval.webp",
       "width": 2568,
-      "height": 814,
-      "sha256": "9067a0cf8a198461d7fbfaa09fb6fad3ed06da8817f6494530ae026e1896c0ab",
+      "height": 1636,
+      "sha256": "45454eeb93fddac1f3f62d3ff7dc997d4b7042c33c1651583b5043f2a4e78ac1",
       "frames": [
         {
-          "run": "20261223-215142-be54-sim-kaizen-beauty",
-          "capture": "low-07-avenue.png",
-          "build": "1e3b83c2af5e"
+          "run": "20261231-135608-c7fb-sim-fathom-surface",
+          "capture": "2-leaves-the-tube.png",
+          "build": "03da30a2a155"
         },
         {
-          "run": "20261223-223422-1ed2-sim-hollin-beauty",
-          "capture": "05-nave-to-daylight.png",
-          "build": "3acfc16727f3"
+          "run": "20261231-135145-f78e-sim-fathom-helm",
+          "capture": "0-the-deep.png",
+          "build": "03da30a2a155"
+        },
+        {
+          "run": "20261230-165826-986a-sim-caret-look",
+          "capture": "6-under-way.png",
+          "build": "c181379eacd0"
+        },
+        {
+          "run": "20261230-155450-88e7-sim-caret-strike",
+          "capture": "2-boat.png",
+          "build": "8dc7ab575669"
         }
       ]
     },
@@ -180,12 +341,12 @@
       "file": "theater.webp",
       "width": 1920,
       "height": 1166,
-      "sha256": "afe0b7e08910d21ef43caafb80b124401725d81fe1129527533669a5b3b5840a",
+      "sha256": "37a68e08505ee55842f877abc6903125295be0cbea31ab88715c2072839ba0ef",
       "frames": [
         {
-          "run": "20261228-015212-67be-sim-war-m8-ui-showcase",
-          "capture": "ux-str-army-3d.png",
-          "build": "5fcf3d3d15ae"
+          "run": "20261231-135817-9fb2-sim-str-sector-showcase",
+          "capture": "str-07-sectors-3d-relief-map.png",
+          "build": "6c8d938bba77"
         }
       ]
     },
@@ -208,20 +369,56 @@
       ]
     },
     {
-      "file": "weather.webp",
+      "file": "void.webp",
       "width": 2568,
-      "height": 814,
-      "sha256": "a131e9bf211d6aa9d7543ed4c2e735d5db49f0b7fbb283e8f4e6479820693c3d",
+      "height": 1636,
+      "sha256": "9adf7bd87cfdc58c7940a37972bf7de3b1b8738a277902d830e7aeb01926e7ee",
       "frames": [
         {
-          "run": "20261212-130117-b7a2-sim-readme-storm",
-          "capture": "wing-44-1.png",
-          "build": "d34b211191dc"
+          "run": "20261230-191605-76f6-sim-voidlings",
+          "capture": "swarm-arrival.png"
         },
         {
-          "run": "20261212-130117-b7a2-sim-readme-storm",
-          "capture": "sky-42-5.png",
-          "build": "d34b211191dc"
+          "run": "20261230-210338-98ba-sim-voidlings",
+          "capture": "strider-front.png",
+          "build": "dcf1a9b407d6"
+        },
+        {
+          "run": "20261230-210338-98ba-sim-voidlings",
+          "capture": "shard-front.png",
+          "build": "dcf1a9b407d6"
+        },
+        {
+          "run": "20261230-191605-76f6-sim-voidlings",
+          "capture": "medusa-bloom.png"
+        }
+      ]
+    },
+    {
+      "file": "weather.webp",
+      "width": 2568,
+      "height": 1636,
+      "sha256": "d8e05738e83c37446d152d9d59c6089cafb3c56a2c30cc5dbac576a7472b613a",
+      "frames": [
+        {
+          "run": "20261231-031730-c9e8-sim-storm-spectacle",
+          "capture": "tor-2km.png",
+          "build": "bfd2f0f0fbe3"
+        },
+        {
+          "run": "20261230-232009-3311-sim-cloud-storm-shapes",
+          "capture": "supercell.png",
+          "build": "606aea00b08f"
+        },
+        {
+          "run": "20261231-031730-c9e8-sim-storm-spectacle",
+          "capture": "sea-25m.png",
+          "build": "bfd2f0f0fbe3"
+        },
+        {
+          "run": "20261231-080618-f5cb-sim-weather-ace-look",
+          "capture": "sea-of-cloud-lowsun.png",
+          "build": "3bc8c1941fc3"
         }
       ]
     },
@@ -238,5 +435,6 @@
         }
       ]
     }
-  ]
+  ],
+  "updated_date": "2026-12-31"
 }
