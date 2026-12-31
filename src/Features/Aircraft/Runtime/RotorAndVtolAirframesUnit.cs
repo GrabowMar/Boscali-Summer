@@ -42,6 +42,7 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         typeof(Ch56EngineTelemetryPatch),
         typeof(Ch56SwashRotorCheckCollisionsPatch),
         typeof(Fs76BayLaunchPatch),
+        typeof(Fs76TailGuardPatch),
     ];
 
     public override void Install(ModuleContext ctx)
@@ -86,6 +87,9 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         // CH-56 Condor & DLV-2 Sokolnik drone launcher
         Ch56Net.Register(ctx, 86);
         DroneRailNet.Register(ctx, 87);
+
+        // HC-90 Albatross
+        Hc90WingNet.Register(ctx);
 
         // AT-86 Bulwark armoured train
         TrainNet.Register(ctx);

@@ -18,6 +18,7 @@ internal sealed class CockpitModule : BoscaliExtension
     {
         new ChaffAndLaserNetUnit(),
         new AutopilotUnit(),
+        new MouseAimUnit(),
         new CockpitControlsUnit(),
         new HudBoardUnit(),
         new CockpitPerformanceUnit(),

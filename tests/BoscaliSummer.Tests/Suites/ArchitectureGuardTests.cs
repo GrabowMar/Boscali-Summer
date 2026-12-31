@@ -55,6 +55,11 @@ internal static class ArchitectureGuardTests
         @"\bPhysics\.(?:RaycastAll|OverlapSphere|OverlapBox|SphereCastAll)\s*\(",
         RegexOptions.Compiled);
 
+    // An int that spells four capitals or digits, such as 0x42534334 "BSC4".
+    private static readonly Regex FourLetterIdRegex = new(
+        @"\b0x(?:3[0-9]|4[1-9A-Fa-f]|5[0-9Aa]){4}\b",
+        RegexOptions.Compiled);
+
     private static readonly Regex AssetStoreNamesRegex = new(
         @"\bAssetStore\.Names\b",
         RegexOptions.Compiled);
@@ -122,6 +127,25 @@ internal static class ArchitectureGuardTests
 
             TestRunner.AssertEqual(0, violations.Count,
                 $"Core -> Features reference(s) found:\n  {string.Join("\n  ", violations)}");
+        });
+
+        TestRunner.Run("Every network prefab ID is written once, so no two objects share one", () =>
+        {
+            var owners = new Dictionary<string, string>();
+            var violations = new List<string>();
+            foreach (string file in allCsFiles)
+                foreach (string line in Clean(file).Split('\n'))
+                    foreach (Match match in FourLetterIdRegex.Matches(line))
+                    {
+                        // "BS.." and "VG.." are the mod's own IDs. Any other four letters may be a file signature.
+                        string id = match.Value.ToUpperInvariant();
+                        if (!id.StartsWith("0X4253") && !id.StartsWith("0X5647") && !line.Contains("Hash")) continue;
+                        if (!owners.TryAdd(id, Rel(srcRoot, file)))
+                            violations.Add($"{match.Value} in {Rel(srcRoot, file)} and {owners[id]}");
+                    }
+
+            TestRunner.Assert(owners.Count >= 60, $"expected >= 60 IDs, found {owners.Count}");
+            TestRunner.AssertEqual(0, violations.Count, $"network ID used twice:\n  {string.Join("\n  ", violations)}");
         });
 
         TestRunner.Run("Invariant 2: Zero direct cross-feature references between the feature modules", () =>

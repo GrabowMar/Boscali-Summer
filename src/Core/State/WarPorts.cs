@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace BoscaliSummer.Core.State;
 
 /// <summary>
-/// Full contract of the strategic war engine: read the war snapshot, take the commander seat, order groups, air packages
-/// and production, and accept contracts.
+/// Full contract of the strategic sector war engine: read the war snapshot, manage the commander seat,
+/// deploy and command army groups across sectors, assign generals, fortify sectors, manage production,
+/// and accept sortie contracts.
 /// </summary>
 internal interface IWarCommandPort
 {
@@ -16,6 +17,8 @@ internal interface IWarCommandPort
     WarSnapshotView Snapshot { get; }
     WarSnapshotView ViewerSnapshot { get; }
     bool TryGetZone(int zoneId, out WarZoneView zone);
+    bool TryGetSector(int sectorId, out WarSectorView sector);
+    bool TryGetSectorOfZone(int zoneId, out WarSectorView sector);
     bool TryGetPool(byte side, out WarPoolView pool);
     void ResetScene();
     bool IsClusteredGroundUnit(uint persistentId);
@@ -25,36 +28,25 @@ internal interface IWarCommandPort
     WarOrderResult TakeSeat();
     WarOrderResult ReleaseSeat();
     WarOrderResult AppointSeat(ulong playerId);
-    WarOrderResult SetSeatLocked(bool locked);
-    WarOrderPreview PreviewOrder(WarOrder order);
-    WarOrderResult SubmitOrder(WarOrder order);
+    WarOrderResult LockSeat(bool locked);
 
     WarStockpileUnitView[] ReadStockpile(byte side);
     WarGeneralView[] ReadGenerals(byte side);
-    WarIntelFowView ReadIntelFow(byte side);
-    WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId);
-    WarOrderResult FortifyZone(int zoneId);
-
     WarGroupTemplateStatusView[] ReadGroupTemplates(byte side);
-    WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy);
-    WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance);
-    WarAirDoctrineView ReadAirDoctrine(byte side);
-    WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetZoneId, int baseZoneId, WarFormationSize size);
-    WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size);
-    WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset);
-
     WarCategoryProductionView ReadCategoryProduction(byte side);
-    WarOrderResult AdjustCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints);
     WarEconomyTelemetryView ReadEconomyTelemetry(byte side);
-    WarFocusTreeView ReadFocusTree(byte side);
-    WarOrderResult StartFocus(byte side, int focusId);
-
-    float GetMorale(byte side);
-    WarDoctrine GetDoctrine(byte side);
-    WarOrderResult SetDoctrine(byte side, WarDoctrine doctrine);
     float GetOpsCostFactor(byte side);
+
+    WarOrderResult DeployGroupInSector(WarGroupTemplate template, int sectorId, bool allowEmergencyBuy);
+    WarOrderResult CommandGroupsToSector(int[] groupIds, int sectorId, WarSectorOrderKind order, WarGroupStance? stance);
+    WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId);
+    WarOrderResult FortifySector(int sectorId);
     WarOrderResult AcceptContract(int contractId);
     WarOrderResult CancelContract(int contractId);
+    WarOrderResult AdjustProduction(byte side, string outputKey, int delta);
+    WarOrderResult SetCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints);
+    WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset);
+    void RequestResync();
 }
 
 internal interface IWarOpsPort

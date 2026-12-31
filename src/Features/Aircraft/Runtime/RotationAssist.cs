@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -13,7 +14,7 @@ internal static class RotationAssist
         if (pullUp <= 0f || gear.foldAmount > 0f || aircraft.radarAlt > 1f || (aircraft.remoteSim && aircraft.NetId != 0)) return;
         float noseUp = Mathf.Asin(Mathf.Clamp(aircraft.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
         float moment = pullUp * Mathf.Clamp01((10f - noseUp) / 4f) * Mathf.InverseLerp(fromSpeed, fullSpeed, aircraft.speed) *
-            aircraft.GetMass() * 9.81f * armM;
+            aircraft.GetMass() * Scalar.Pull * armM;
         aircraft.rb.AddTorque(-aircraft.transform.right * moment);
     }
 }

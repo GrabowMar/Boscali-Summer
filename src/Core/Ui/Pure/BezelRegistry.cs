@@ -44,6 +44,9 @@ public static class BezelRegistry
         }
     }
 
+    public static bool CanAutoInstall(string activeSceneName, bool isPlayableState) =>
+        isPlayableState && !string.Equals(activeSceneName, "MainMenu", StringComparison.OrdinalIgnoreCase);
+
     public static void Release(string id)
     {
         if (string.IsNullOrEmpty(id)) return;

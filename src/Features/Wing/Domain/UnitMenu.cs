@@ -16,6 +16,7 @@ internal enum UnitMenuItem : byte
     FireMap,
     Launch,
     Load,
+    Dive,
 }
 
 /// <summary>The unit radial: one ring holding only what this unit can do, clockwise from the top.</summary>
@@ -31,7 +32,8 @@ internal static class UnitMenu
         into[n++] = UnitMenuItem.NightVision;
         if (s.WeaponSlotCount > 1) into[n++] = UnitMenuItem.Turrets;
         if (hasNextUnit) into[n++] = UnitMenuItem.NextUnit;
-        if (s.CanDeploy) into[n++] = UnitMenuItem.Deploy;
+        if (s.CanDive) into[n++] = UnitMenuItem.Dive;
+        else if (s.CanDeploy) into[n++] = UnitMenuItem.Deploy;
         else if (s.CanDeployCargo) into[n++] = UnitMenuItem.Cargo;
         if (s.HasOnboardRadar) into[n++] = UnitMenuItem.Radar;
         if (s.FireControlMap.Supported) into[n++] = UnitMenuItem.FireMap;

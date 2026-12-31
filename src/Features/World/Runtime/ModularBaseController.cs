@@ -13,6 +13,7 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
     private const int FinalBalls = 6;
     private const float FinalBallFirst = 2.4f, FinalBallStep = 0.25f, FinalBallGap = 0.45f;
     private static readonly Color Soot = new Color(0.22f, 0.20f, 0.18f, 1f);
+    private static readonly WaitForSeconds WaitFinalBallGap = new WaitForSeconds(FinalBallGap);
 
     private sealed class View
     {
@@ -85,6 +86,7 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
         var slotByIndex = new Dictionary<int, BaseModuleSlot>(slotCount);
         for (int i = 0; i < slotCount; i++) slotByIndex[meta.Slots[i].PointIndex] = meta.Slots[i];
 
+        var tagToSlot = new Dictionary<int, int>(slotCount);
         foreach (SeaPointTag tag in GetComponentsInChildren<SeaPointTag>(true))
         {
             if (!slotByIndex.TryGetValue(tag.Index, out BaseModuleSlot slot)) continue;
@@ -104,12 +106,8 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
                     intactRenderers = intactGo.GetComponentsInChildren<Renderer>(true);
                 }
                 if (ruinT != null) ruinGo = ruinT.gameObject;
+                tagToSlot[tag.GetInstanceID()] = tag.Index;
             }
-
-            Turret[] ownTurrets = slot.Role != BaseModuleRole.Foundation ? FilterOwned(part.GetComponentsInChildren<Turret>(true), part) : System.Array.Empty<Turret>();
-            Weapon[] ownWeapons = slot.Role != BaseModuleRole.Foundation ? FilterOwned(part.GetComponentsInChildren<Weapon>(true), part) : System.Array.Empty<Weapon>();
-            Radar[] ownRadars = slot.Role != BaseModuleRole.Foundation ? FilterOwned(part.GetComponentsInChildren<Radar>(true), part) : System.Array.Empty<Radar>();
-            TargetDetector[] ownDetectors = slot.Role != BaseModuleRole.Foundation ? FilterOwned(part.GetComponentsInChildren<TargetDetector>(true), part) : System.Array.Empty<TargetDetector>();
 
             found[tag.Index] = new View
             {
@@ -119,11 +117,24 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
                 RuinRoot = ruinGo,
                 IntactRenderers = intactRenderers,
                 Colliders = part.GetComponents<Collider>(),
-                Turrets = ownTurrets,
-                Weapons = ownWeapons,
-                Radars = ownRadars,
-                Detectors = ownDetectors,
             };
+        }
+
+        if (tagToSlot.Count > 0)
+        {
+            List<Turret>[] turrets = BucketByTag<Turret>(tagToSlot, slotCount);
+            List<Weapon>[] weapons = BucketByTag<Weapon>(tagToSlot, slotCount);
+            List<Radar>[] radars = BucketByTag<Radar>(tagToSlot, slotCount);
+            List<TargetDetector>[] detectors = BucketByTag<TargetDetector>(tagToSlot, slotCount);
+            for (int i = 0; i < slotCount; i++)
+            {
+                View view = found[i];
+                if (view == null || view.Slot.Role == BaseModuleRole.Foundation) continue;
+                if (turrets != null && turrets[i] != null) view.Turrets = turrets[i].ToArray();
+                if (weapons != null && weapons[i] != null) view.Weapons = weapons[i].ToArray();
+                if (radars != null && radars[i] != null) view.Radars = radars[i].ToArray();
+                if (detectors != null && detectors[i] != null) view.Detectors = detectors[i].ToArray();
+            }
         }
 
         health = gameObject.AddComponent<MultiHitPoint>();
@@ -229,14 +240,13 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
 
         if (changed)
         {
-            var rebuiltSet = new HashSet<int>(rebuiltScratch);
             for (int i = 0; i < repairState.Modules.Count; i++)
             {
                 BaseModuleState m = repairState.Modules[i];
                 View view = Find(i);
                 if (view == null || view.Part == null) continue;
 
-                if (rebuiltSet.Contains(i))
+                if (rebuiltScratch.Contains(i))
                     ReconstructModuleView(view, m);
                 else if (!m.Broken && !view.Gone && m.Hp > view.Part.hitPoints + 0.05f)
                 {
@@ -415,6 +425,7 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
                 tierCfg != null ? tierCfg.StrategicValue : 350,
                 gp.x, gp.y, gp.z));
         }
+        enabled = false;
     }
 
     private IEnumerator RollCookoff(List<Vector3> points)
@@ -422,7 +433,7 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
         for (int i = 0; i < points.Count; i++)
         {
             if (fire != null) fire.Ball(points[i], Mathf.Max(FinalBallFirst - i * FinalBallStep, 1.0f));
-            if (i + 1 < points.Count) yield return new WaitForSeconds(FinalBallGap);
+            if (i + 1 < points.Count) yield return WaitFinalBallGap;
         }
     }
 
@@ -522,18 +533,22 @@ internal sealed class ModularBaseController : MonoBehaviour, IBaseRuntimeEntry
 
     private View Find(int index) => index >= 0 && index < views.Length ? views[index] : null;
 
-    private static T[] FilterOwned<T>(T[] found, UnitPart owner) where T : Component
+    private List<T>[] BucketByTag<T>(Dictionary<int, int> tagToSlot, int slotCount) where T : Component
     {
-        if (found == null || found.Length == 0 || owner == null) return System.Array.Empty<T>();
-        var list = new List<T>(found.Length);
+        T[] found = GetComponentsInChildren<T>(true);
+        if (found == null || found.Length == 0) return null;
+        List<T>[] buckets = null;
         for (int i = 0; i < found.Length; i++)
         {
             T item = found[i];
             if (item == null) continue;
             SeaPointTag tag = item.GetComponentInParent<SeaPointTag>(true);
-            if (tag != null && tag.GetComponent<UnitPart>() == owner) list.Add(item);
+            if (tag == null || !tagToSlot.TryGetValue(tag.GetInstanceID(), out int idx)) continue;
+            if (buckets == null) buckets = new List<T>[slotCount];
+            if (buckets[idx] == null) buckets[idx] = new List<T>(2);
+            buckets[idx].Add(item);
         }
-        return list.Count > 0 ? list.ToArray() : System.Array.Empty<T>();
+        return buckets;
     }
 
     private static void SetPartCombatActive(View view, bool active)

@@ -192,7 +192,7 @@ internal static class GroundFollowerSteeringPatch
             }
 
             float ahead = to.x * forward.x + to.z * forward.z;
-            if (ahead < 0.5f * Mathf.Sqrt(to.x * to.x + to.z * to.z)) wanted = Mathf.Min(wanted, TurnMps);
+            if (ahead < 0f || ahead * ahead < 0.25f * (to.x * to.x + to.z * to.z)) wanted = Mathf.Min(wanted, TurnMps);
             GroundColumn.LimitSpeed(gv, GroupMarch.LimitForSpeed(wanted));
             __result = new SteeringInfo(to, GroupMarch.BendForSpeed(wanted + 1.5f));
             return false;
@@ -225,7 +225,8 @@ internal static class GroundCheckObstaclesLobotomyPatch
                 __instance == null || __instance.disabled || !GroundControlBridge.HasAnyControl)
                 return true;
 
-            if (UnitLobotomyRuntime.IsPossessedFast(__instance.persistentID))
+            PersistentID id = __instance.persistentID;
+            if (UnitLobotomyRuntime.IsPossessedFast(id))
                 return true;
 
             // A moved vehicle is vanilla's: no autonomous repath, but it still reads its obstacles. Base-game
@@ -233,7 +234,7 @@ internal static class GroundCheckObstaclesLobotomyPatch
             if (GroundLobotomyState.ReadCommandedDestination(__instance))
                 return true;
 
-            if (!GroundControlBridge.TryGetControl(__instance.persistentID, out GroundUnitControlEntry entry) ||
+            if (!GroundControlBridge.TryGetControl(id, out GroundUnitControlEntry entry) ||
                 (entry.Flags & GroundLobotomyFlags.ManagedByWar) == 0)
                 return true;
 
@@ -283,10 +284,11 @@ internal static class GroundObstaclesJobLobotomyPatch
             if (__instance.disabled || !GroundControlBridge.HasAnyControl)
                 return true;
 
-            if (UnitLobotomyRuntime.IsPossessedFast(__instance.persistentID))
+            PersistentID id = __instance.persistentID;
+            if (UnitLobotomyRuntime.IsPossessedFast(id))
                 return true;
 
-            if (!GroundControlBridge.TryGetControl(__instance.persistentID, out GroundUnitControlEntry entry))
+            if (!GroundControlBridge.TryGetControl(id, out GroundUnitControlEntry entry))
                 return true;
 
             if ((entry.Flags & GroundLobotomyFlags.SettledHold) != 0)
@@ -338,6 +340,10 @@ internal static class GroundVehicleSleepPatch
             int limit = Math.Min(count, Math.Min(parts.Length, fieldsArr.Length));
             bool isHost = UnitLobotomyRuntime.IsHostCached;
             int frameCount = Time.frameCount;
+            var netStationaryRef = GameRefs.GroundPathingRefs.GroundVehicleNetworkStationaryRef;
+            var resetStationaryRef = GameRefs.GroundPathingRefs.GroundVehicleResetStationaryRef;
+            var slungRef = GameRefs.GroundPathingRefs.GroundVehicleSlungRef;
+            var holdPosRef = GameRefs.GroundPathingRefs.GroundVehicleHoldPositionRef;
 
             // Pass 1: UpdateJobFields for awake vehicles only; put/keep settled stationary kinematic vehicles asleep.
             for (int i = 0; i < limit; i++)
@@ -352,16 +358,17 @@ internal static class GroundVehicleSleepPatch
                     ref GroundVehicleFields fields = ref ptr.Ref();
                     if (GroundGlide.IsGliding(in fields))
                         continue;
-                    if (fields.stationary && !fields.unitDisabled && !gv.disabled &&
-                        GroundLobotomyState.ReadNetworkStationary(gv) &&
-                        !GroundLobotomyState.ReadResetStationary(gv) &&
-                        !GroundLobotomyState.ReadSlung(gv) &&
+                    if (fields.stationary && !fields.unitDisabled && netStationaryRef != null && !gv.disabled &&
                         Mathf.Abs(gv.speed) < UnitLobotomyPolicy.SleepMaxSpeedMps &&
                         !UnitLobotomyRuntime.IsPossessedFast(gv.persistentID) &&
+                        netStationaryRef(gv) &&
+                        (resetStationaryRef == null || !resetStationaryRef(gv)) &&
+                        !(slungRef != null ? slungRef(gv) : gv.IsSlung()) &&
                         (isHost || (gv.rb != null && gv.rb.isKinematic)) &&
                         gv.enabled)
                     {
-                        bool holdOrImmobile = !fields.mobile || GroundLobotomyState.ReadHoldPosition(gv);
+                        bool holdOrImmobile = !fields.mobile ||
+                            (holdPosRef != null ? holdPosRef(gv) : gv.GetHoldPosition());
                         bool idleMobileReadyToSleep = !holdOrImmobile &&
                             !fields.steeringInfoNullable.HasValue &&
                             !UnitLobotomyPolicy.ShouldRunIdleMobileWakeWindow(gv.GetInstanceID(), frameCount);
@@ -441,8 +448,9 @@ internal static class GroundVehicleDamageWakePatch
                 GroundLobotomyState.WakeGroundVehicle(gv);
                 if (GroundControlBridge.HasAnyControl)
                 {
-                    GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: false);
-                    if (GroundControlBridge.TryGetControl(gv.persistentID, out GroundUnitControlEntry entry) && entry.Column != null)
+                    PersistentID gvId = gv.persistentID;
+                    GroundControlBridge.TryWakeUnit(gvId, clearHoldPosition: false);
+                    if (GroundControlBridge.TryGetControl(gvId, out GroundUnitControlEntry entry) && entry.Column != null)
                         entry.Column.HitAt = Time.timeSinceLevelLoad;
                 }
                 return;
@@ -538,10 +546,12 @@ internal static class GroundFarLodNetSyncPatch
             if (gv == null || gv.disabled || UnitLobotomyRuntime.IsPossessedFast(gv.persistentID))
                 return;
 
-            float minDist = UnitLobotomyRuntime.MinDistanceToPlayerMeters(gv.GlobalPosition());
-            int tier = UnitLobotomyPolicy.GetGroundFarLodTier(minDist, UnitLobotomyRuntime.GroundFarLodMeters);
-            if (tier > 0)
-                GroundLobotomyState.AddNetNextUpdate(__instance, UnitLobotomyPolicy.ExtraNetIntervalSeconds(tier));
+            float distSq = UnitLobotomyRuntime.MinDistanceSqToPlayer(gv.GlobalPosition());
+            if (!float.IsFinite(distSq) || distSq < UnitLobotomyRuntime.GroundFarLodMetersSq)
+                return;
+            float tier2M = Mathf.Max(UnitLobotomyPolicy.FarLodTier2MinMeters, UnitLobotomyRuntime.GroundFarLodMeters * 2f);
+            int tier = distSq >= tier2M * tier2M ? 2 : 1;
+            GroundLobotomyState.AddNetNextUpdate(__instance, UnitLobotomyPolicy.ExtraNetIntervalSeconds(tier));
         }
         catch (Exception ex)
         {
@@ -575,8 +585,8 @@ internal static class GroupSharedSensorPatch
             if (attached == null || attached.disabled)
                 return true;
 
-            bool isPossessed = UnitLobotomyRuntime.IsPossessedFast(attached.persistentID);
-            if (isPossessed)
+            PersistentID attachedId = attached.persistentID;
+            if (UnitLobotomyRuntime.IsPossessedFast(attachedId))
                 return true;
 
             bool isUnarmedGroundFollower = false;
@@ -585,7 +595,7 @@ internal static class GroupSharedSensorPatch
             if (UnitLobotomyRuntime.GroundFollowerEnabled &&
                 attached is GroundVehicle &&
                 GroundControlBridge.HasAnyControl &&
-                GroundControlBridge.TryGetControl(attached.persistentID, out GroundUnitControlEntry gEntry))
+                GroundControlBridge.TryGetControl(attachedId, out GroundUnitControlEntry gEntry))
             {
                 if ((gEntry.Flags & GroundLobotomyFlags.IsGroupFollower) != 0 &&
                     (gEntry.Flags & GroundLobotomyFlags.IsSensorLead) == 0)
@@ -596,7 +606,7 @@ internal static class GroupSharedSensorPatch
             else if (UnitLobotomyRuntime.AirWingmanEnabled &&
                 attached is Aircraft ac &&
                 AirLobotomyBridge.HasAny &&
-                AirLobotomyBridge.TryGet(ac.persistentID, out AirUnitLobotomyEntry aEntry) &&
+                AirLobotomyBridge.TryGet(attachedId, out AirUnitLobotomyEntry aEntry) &&
                 aEntry.Mode == AirWingmanMode.LobotomizedFollow &&
                 !AirLobotomyGuard.IsExcluded(ac))
             {

@@ -78,11 +78,16 @@ internal sealed class SupportModule : BoscaliExtension
         opsService.RegisterHandler(new SpaceOpsHandler());
 
         ctx.BindState(
-            () => UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled,
             () =>
             {
+                UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled;
+                MenuReturnCleanup.Register("support.bundles", SpaceBundleCache.ReleaseBundles, order: 50);
+            },
+            () =>
+            {
+                MenuReturnCleanup.Unregister("support.bundles");
                 UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled;
-                OpsTruckDrivePatch.Clear(); OpsPlacement.ResetFallbackCounter(); SpaceBundleCache.ResetCache(); opsService.TeardownReset();
+                OpsTruckDrivePatch.Clear(); OpsPlacement.ResetFallbackCounter(); SpaceBundleCache.ReleaseBundles(); opsService.TeardownReset();
             });
         ctx.BindPort<Sa74ControlState.OrbitalPayloadBuilder>(Sa74ControlState.OrbitalPayloadSlot, SpaceBundleCache.BuildPayload);
         ctx.BindState(BattleSaves.Register("ops", opsService.CaptureSave, opsService.RestoreSave));

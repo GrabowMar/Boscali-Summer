@@ -83,6 +83,7 @@ internal static class Km24DomainTests
             TestRunner.Assert(same > 1.1f && same < 1.5f, $"a heavier aircraft needs more lift: {same}");
             TestRunner.Assert(Km24Domain.LiftScale(7550f, 240f) > same, "a slower rotor needs a bigger number");
             TestRunner.Assert(Km24Domain.LiftScale(0f, 0f) > 1f && Km24Domain.LiftScale(1f, 1e6f) < 4f, "odd donors stay within reason");
+        TestRunner.Assert(Km24Domain.HingeLift(0f) == 1f && Km24Domain.HingeLift(.707f) > 1.15f && Km24Domain.HingeLift(.707f) < 1.2f, "a blade cut to its hinge keeps its lift");
             TestRunner.AssertEqual(0f, Km24Domain.DriveWatts(0), "no engine");
             TestRunner.AssertEqual(Km24Domain.EngineMaxWatts, Km24Domain.DriveWatts(1), "one engine");
             TestRunner.AssertEqual(Km24Domain.GearboxMaxWatts, Km24Domain.DriveWatts(2), "the gearbox limits two");

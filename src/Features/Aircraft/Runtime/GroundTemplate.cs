@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -30,6 +31,8 @@ internal static class GroundTemplates
         new GroundBv72(),
         new GroundKr375(),
         new GroundAt86(),
+        new GroundOd14(),
+        new GroundEx3(),
     };
 
     private static GameObject holder;
@@ -69,6 +72,7 @@ internal static class GroundTemplates
         GroundArt.Release();
         GroundBinding.Release();
         GroundArms.Release();
+        Od14Fx.ReleaseShared();
     }
 }
 
@@ -107,6 +111,7 @@ internal abstract class GroundTemplate
 
     internal void Register(Encyclopedia encyclopedia, Transform holder)
     {
+        if (!string.IsNullOrEmpty(Spec.Model) && !AssetStore.Has(Spec.Model)) return;
         if (Definition == null || Definition.unitPrefab == null)
         {
             if (!Encyclopedia.Lookup.TryGetValue(Spec.DonorKey, out UnitDefinition found) ||

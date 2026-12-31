@@ -34,6 +34,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     private static readonly string[] PreferredWords = { "heavy", "penetrator", "ballistic", "rocket" };
 
     internal static FiresOpsHandler Active { get; private set; }
+    internal static void ClearStaticRefs() => Active = null;
 
     private sealed class ActiveBarrage
     {
@@ -144,7 +145,8 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         if (ops == null || !FiresVisuals.ScreenForms(at.ToLocalPosition())) return;
         float now = WarState.GameTime;
-        smokeZones.RemoveAll(z => now >= z.UntilGameTime);
+        for (int i = smokeZones.Count - 1; i >= 0; i--)
+            if (now >= smokeZones[i].UntilGameTime) smokeZones.RemoveAt(i);
         smokeZones.Add(new SmokeZoneEntry
         {
             EmitterSide = ops.SideOf(emitter), Burst = at, RadiusM = radiusM, UntilGameTime = now + seconds,
@@ -504,6 +506,7 @@ internal sealed class FiresGuidedRound : MonoBehaviour
         missile = GetComponent<Missile>(); targetUnit = target; start = muzzle; fallbackTarget = impact;
         this.isAirburst = isAirburst; this.burstYLocal = burstYLocal;
         this.flightS = Mathf.Max(1f, flightS); this.apexM = apexM; launchedAt = Time.time;
+        enabled = true;
     }
 
     /// <summary>Position on the arc at fraction t of the flight: chord lerp plus a 4·apex·t(1-t) lift.</summary>
@@ -515,7 +518,7 @@ internal sealed class FiresGuidedRound : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (missile == null || missile.disabled || !GameAccess.IsServer()) return;
+        if (missile == null || missile.disabled || !GameAccess.IsServer()) { enabled = false; return; }
         Rigidbody body = missile.rb;
         if (body == null) return;
         if (!missile.IsTangible() && missile.timeSinceSpawn > 0.25f) missile.SetTangible(true);

@@ -16,9 +16,9 @@ internal enum SpeedbrakeTrigger
 /// </summary>
 internal static class SpeedbrakeRules
 {
-    public static bool Managed(bool featureEnabled, bool qolEnabled, bool moduleAllowed, bool localAircraft)
+    public static bool Managed(bool featureEnabled, bool qolEnabled, bool moduleAllowed, bool localAircraft, bool canHold)
     {
-        return featureEnabled && qolEnabled && moduleAllowed && localAircraft;
+        return featureEnabled && qolEnabled && moduleAllowed && localAircraft && canHold;
     }
 
     public static bool Deployed(bool managed, bool inputHeld, bool autopilotRequest, bool stockThrottleZero, bool landed = false)

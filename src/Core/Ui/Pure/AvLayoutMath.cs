@@ -10,7 +10,8 @@ public readonly struct AvSlot
 
 public static class AvGridTokens
 {
-    public const float Pad = 8f, Gap = 5f, Gutter = 0f;
+    // Side is the margin left and right of a panel page, in line with the title in its header.
+    public const float Pad = 8f, Side = 18f, Gap = 5f, Gutter = 0f;
     public const float RowDense = 24f, Row = 28f, ToolCell = 38f;
     public const float  ChipStrip = 18f, Metric = 50f, Footer = 64f;
     public const float IconInline = 14f, IconHead = 16f, IconTool = 20f;
@@ -30,15 +31,16 @@ public readonly struct MetricLine
 /// </summary>
 public sealed class AvFlowMath
 {
-    private readonly float pad, gap;
+    private readonly float pad, side, gap;
     private bool any;
 
-    public AvFlowMath(float width, float pad = AvGridTokens.Pad, float gutter = AvGridTokens.Gutter, float gap = AvGridTokens.Gap)
+    public AvFlowMath(float width, float pad = AvGridTokens.Pad, float gutter = AvGridTokens.Gutter, float gap = AvGridTokens.Gap, float side = -1f)
     {
         Width = width;
         this.pad = pad;
+        this.side = side < 0f ? pad : side;
         this.gap = gap;
-        Inner = System.Math.Max(0f, width - 2f * pad - gutter);
+        Inner = System.Math.Max(0f, width - 2f * this.side - gutter);
         Y = pad;
     }
 
@@ -49,7 +51,7 @@ public sealed class AvFlowMath
 
     public AvSlot Take(float height)
     {
-        var s = new AvSlot(pad, Y, Inner, System.Math.Max(0f, height));
+        var s = new AvSlot(side, Y, Inner, System.Math.Max(0f, height));
         Advance(s.H);
         return s;
     }

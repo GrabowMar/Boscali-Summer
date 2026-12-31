@@ -12,8 +12,8 @@ internal static class AutopilotLandInputPatch
     [HarmonyPrefix]
     private static bool Prefix(PilotPlayerState __instance, Pilot pilot)
     {
-        if (!(ModuleServices.TryGet(out AutopilotLandController land) && land != null &&
-            land.TakeOver(pilot))) return true;
+        AutopilotLandController land = AutopilotLandController.Active;
+        if (!(land != null && land.TakeOver(pilot))) return true;
         // The skipped step also runs the G model: without it a grey-out stays frozen until the autoland ends.
         if (pilot.category == Pilot.Category.Living && __instance.gloc != null) __instance.gloc.SimulateGLOC(pilot.gForce);
         return false;
@@ -33,8 +33,8 @@ internal static class PlayerAutopilotPatches
     private static void LeverPrefix(Pilot pilot, out (ControlInputs inputs, float throttle, float brake) __state)
     {
         __state = default;
-        if (!ModuleServices.TryGet(out AutopilotLandController land) || land == null ||
-            pilot == null || !land.IsEngagedOn(pilot.aircraft)) return;
+        AutopilotLandController land = AutopilotLandController.Active;
+        if (land == null || pilot == null || !land.IsEngagedOn(pilot.aircraft)) return;
         ControlInputs inputs = pilot.aircraft.GetInputs();
         __state = (inputs, inputs.throttle, inputs.brake);
     }
@@ -53,7 +53,8 @@ internal static class PlayerAutopilotPatches
     [HarmonyPriority(Priority.High)]
     private static void AxisPostfix(PilotPlayerState __instance)
     {
-        if (!ModuleServices.TryGet(out PlayerAutopilot ap) || ap == null || !ap.isActiveAndEnabled) return;
+        PlayerAutopilot ap = PlayerAutopilot.Active;
+        if (ap == null || !ap.isActiveAndEnabled) return;
         try
         {
             ap.AfterAxisControls(__instance);
@@ -68,7 +69,8 @@ internal static class PlayerAutopilotPatches
     [HarmonyPostfix]
     private static void ThrottlePostfix(PilotPlayerState __instance)
     {
-        if (!ModuleServices.TryGet(out PlayerAutopilot ap) || ap == null || !ap.isActiveAndEnabled) return;
+        PlayerAutopilot ap = PlayerAutopilot.Active;
+        if (ap == null || !ap.isActiveAndEnabled) return;
         try
         {
             ap.AfterThrottle(__instance);
@@ -89,8 +91,8 @@ internal static class FlightAssistReportPatch
         try
         {
             ___aircraft = aircraft;
-            return !(ModuleServices.TryGet(out AutopilotLandController controller) && controller != null &&
-                controller.IsEngagedOn(aircraft)) ||
+            AutopilotLandController controller = AutopilotLandController.Active;
+            return !(controller != null && controller.IsEngagedOn(aircraft)) ||
                 aircraft.flightAssist != enabled;
         }
         catch (Exception e)

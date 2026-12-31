@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
@@ -132,7 +133,7 @@ internal static class PalagliderDomain
     internal static Vector3 Servos(Vector3 spin, Vector3 up, float speed, float roll, float throttle, float wing)
     {
         float lean = Mathf.Atan2(-up.x, up.y), nose = Mathf.Atan2(up.z, Mathf.Sqrt(up.x * up.x + up.y * up.y));
-        float turn = 9.81f * Mathf.Clamp(-up.x / Mathf.Max(up.y, .3f), -1.2f, 1.2f) / Mathf.Max(speed, 6f);
+        float turn = Scalar.Pull * Mathf.Clamp(-up.x / Mathf.Max(up.y, .3f), -1.2f, 1.2f) / Mathf.Max(speed, 6f);
         float hold = up.y > 0f ? up.y * up.y * up.y * up.y : 0f; // a leaning wing has to dip its nose; holding it up stalls the inner half
         Vector3 off = spin - up * turn; // a steady turn is not a swing
         return new Vector3(-off.x * SwingDamping.x + (nose - PowerNose * throttle) * NoseSpring * hold, -off.y * SwingDamping.y,
@@ -195,7 +196,7 @@ internal static class PalagliderDomain
 
     // Full lock when slow; faster, only as much as turns at .35 g, since a trike with one wheel in front tips at .6 g.
     internal static float Steer(float yaw, float speed) =>
-        Mathf.Clamp(yaw, -1f, 1f) * Mathf.Min(SteerLock * Mathf.Deg2Rad, Mathf.Atan2(.35f * 9.81f * 1.3f, speed * speed));
+        Mathf.Clamp(yaw, -1f, 1f) * Mathf.Min(SteerLock * Mathf.Deg2Rad, Mathf.Atan2(.35f * Scalar.Pull * 1.3f, speed * speed));
 
     // The wing lies behind the frame, comes up and fills once the roll starts, and falls back when the frame stops.
     internal static float Inflate(float wing, float speed, bool rolling, float dt) =>

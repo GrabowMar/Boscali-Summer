@@ -32,6 +32,11 @@ internal static class HangarRoles
         ["BS_QV7Lancehead"] = HangarRole.Fighter,
         ["BS_FS76BlackKite"] = HangarRole.Fighter | HangarRole.Attack,
         ["BS_JF45Lanner"] = HangarRole.Fighter | HangarRole.Attack,
+        ["BS_KR41Koshchei"] = HangarRole.Fighter,
+        ["BS_SF92Dagger"] = HangarRole.Fighter | HangarRole.Attack,
+        ["BS_FF12Lance"] = HangarRole.Attack | HangarRole.Support,
+        ["BS_FS83Starling"] = HangarRole.Fighter,
+        ["BS_KR77Krechet"] = HangarRole.Fighter | HangarRole.Attack,
         ["Darkreach"] = HangarRole.Bomber,
         ["FastBomber1"] = HangarRole.Bomber,
         ["BS_CB43Petrel"] = HangarRole.Bomber | HangarRole.Support,
@@ -49,7 +54,10 @@ internal static class HangarRoles
         ["CargoJet1"] = HangarRole.Support,
         ["BS_UC48Bustard"] = HangarRole.Support | HangarRole.Attack,
         ["BS_Megaplane"] = HangarRole.Support,
+        ["BS_SB91Needletail"] = HangarRole.Support,
+        ["BS_HC90Albatross"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_Palaglider"] = HangarRole.Support,
+        ["BS_Boscalloon"] = HangarRole.Support,
     };
 
     public static IEnumerable<string> Keys => Known.Keys;

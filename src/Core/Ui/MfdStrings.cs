@@ -29,12 +29,14 @@ internal static partial class MfdStrings
     public static string SectionCaptionFrameBudget = "Frame budget";
     public static string SectionCaptionHighCommand = "High command";
     public static string SectionCaptionHx42 = "HX-42";
+    public static string SectionCaptionFs83 = "FS-83";
     public static string SectionCaptionImmersion = "Immersion";
     public static string SectionCaptionMap = "Map";
     public static string SectionCaptionMapConsole = "Map console";
     public static string SectionCaptionMapDisplay = "Map display";
     public static string SectionCaptionMapGrid = "Map grid";
     public static string SectionCaptionMissions = "Missions";
+    public static string SectionCaptionMouseAim = "Mouse aim";
     public static string SectionCaptionNation = "Nation";
     public static string SectionCaptionNight = "Night";
     public static string SectionCaptionOtherMods = "Other mods";
@@ -79,12 +81,14 @@ internal static partial class MfdStrings
         "FRAME BUDGET" => SectionCaptionFrameBudget,
         "HIGH COMMAND" => SectionCaptionHighCommand,
         "HX42" => SectionCaptionHx42,
+        "FS83" => SectionCaptionFs83,
         "IMMERSION" => SectionCaptionImmersion,
         "MAP" => SectionCaptionMap,
         "MAP CONSOLE" => SectionCaptionMapConsole,
         "MAP DISPLAY" => SectionCaptionMapDisplay,
         "MAP GRID" => SectionCaptionMapGrid,
         "MISSIONS" => SectionCaptionMissions,
+        "MOUSE AIM" => SectionCaptionMouseAim,
         "NATION" => SectionCaptionNation,
         "NIGHT" => SectionCaptionNight,
         "OTHER MODS" => SectionCaptionOtherMods,
@@ -169,21 +173,16 @@ internal static partial class MfdStrings
         public static string FoldConsole = "Fold console";
         public static string Host = "Host";
         public static string Map = "Map";
-        public static string MapUpper = "Map";
         public static string Misc = "Misc";
-        public static string MiscUpper = "Misc";
         public static string Missions = "Missions";
         public static string Ops = "Ops";
         public static string PalaHq = "PALA HQ";
         public static string Pilot = "Pilot";
         public static string Radio = "Radio";
         public static string Settings = "Settings";
-        public static string Sortie = "Sortie";
-        public static string System = "System";
         public static string T000 = "T+0:00";
         public static string Targets = "Targets";
         public static string Theater = "Theater";
-        public static string War = "War";
         public static string Weather = "Weather";
         public static string Wing = "Wing";
     }
@@ -221,6 +220,7 @@ internal static partial class MfdStrings
         public static string AuroraSprites = "Aurora & sprites";
         public static string Backdrops = "Backdrops";
         public static string BattleAudio = "Battle audio";
+        public static string BackgroundFpsCap = "Background cap";
         public static string BattleSaves = "Battle saves";
         public static string Beacons = "Beacons";
         public static string Board = "Board";
@@ -290,6 +290,7 @@ internal static partial class MfdStrings
         public static string DustRunwayWake = "Dust & runway wake";
         public static string EffectStrength = "Effect strength";
         public static string EnemyAceHunts = "Enemy ace hunts";
+        public static string HeatSystem = "Enemy heat";
         public static string EventPictures = "Event pictures";
         public static string ExtraOverlays = "Extra overlays";
         public static string ExtraShake = "Extra shake";
@@ -306,6 +307,7 @@ internal static partial class MfdStrings
         public static string GroundTactics = "Ground tactics";
         public static string FuelThrottleArcs = "Fuel & throttle arcs";
         public static string Fused = "Fused";
+        public static string FxQuality = "FX budget";
         public static string Game = "Game";
         public static string Garrisons = "Garrisons";
         public static string GlassHue = "Glass hue";
@@ -313,6 +315,7 @@ internal static partial class MfdStrings
         public static string GradeStrength = "Grade strength";
         public static string GrowthInterval = "Growth interval";
         public static string GunAimAssist = "Gun aim assist";
+        public static string SkipEmptyWeapons = "SKIP EMPTY WEAPONS";
         public static string ExpandSelection = "Map radius select";
         public static string HalfResClouds = "Half-res clouds";
         public static string HandMotion = "Hand motion";
@@ -359,9 +362,31 @@ internal static partial class MfdStrings
         public static string MfdNightGlow = "MFD night glow";
         public static string MissileBoom = "Missile boom";
         public static string MissileCam = "Missile cam";
+        public static string FocusKey = "FOCUS MODE";
         public static string MissileFailures = "Missile failures";
         public static string MissileLines = "Missile lines";
         public static string MotionAndSound = "Motion and sound";
+        public static string MouseAim = "Mouse aim";
+        public static string MouseAimAutoLevel = "Auto-level";
+        public static string MouseAimAutoLevelGentle = "Gentle";
+        public static string MouseAimAutoLevelHorizon = "Horizon";
+        public static string MouseAimEnvelopeLimit = "Envelope limit";
+        public static string MouseAimFreeLookKey = "Free-look key";
+        public static string MouseAimInvertY = "Invert mouse pitch";
+        public static string MouseAimOverrideFollowNose = "Follow nose";
+        public static string MouseAimOverrideHoldAim = "Hold aim";
+        public static string MouseAimOverrideSmart = "Smart";
+        public static string MouseAimOverrideSync = "Override sync";
+        public static string MouseAimPreset = "Preset";
+        public static string MouseAimPresetBalanced = "Balanced";
+        public static string MouseAimPresetFighter = "Fighter";
+        public static string MouseAimPresetSmooth = "Smooth";
+        public static string MouseAimReticleMinimal = "Minimal";
+        public static string MouseAimReticleOpacity = "Reticle opacity";
+        public static string MouseAimReticleStyle = "Aim reticle";
+        public static string MouseAimReticleTactical = "Tactical";
+        public static string MouseAimSensitivity = "Mouse sensitivity";
+        public static string MouseAimToggleKey = "Mouse aim key";
         public static string MsaaCap = "MSAA CAP";
         public static string NearDetail = "Near detail";
         public static string NearMissCrack = "Near-miss crack";
@@ -380,6 +405,8 @@ internal static partial class MfdStrings
         public static string PilotBody = "Pilot body";
         public static string PilotBreathing = "Pilot breathing";
         public static string PilotLives = "Pilot lives";
+        public static string PilotModel = "Pilot model";
+        public static string PilotModelAuto = "By side";
         public static string PilotReflection = "Pilot reflection";
         public static string PingLife = "Ping life";
         public static string PingSound = "Ping sound";
@@ -409,10 +436,16 @@ internal static partial class MfdStrings
         public static string SeparateSpeedbrake = "Separate speedbrake";
         public static string Server = "Server";
         public static string ShadowCap = "Shadow cap";
+        public static string ShadowCascades = "Shadow cascades";
         public static string ShakeStrength = "Shake strength";
         public static string ShipDecoys = "Ship decoys";
         public static string SinglePlayer = "single player";
         public static string Size = "Size";
+        public static string UpscalerAuto = "Auto";
+        public static string UpscalerFilter = "Upscaler";
+        public static string UpscalerFsr = "FSR";
+        public static string UpscalerLinear = "Linear";
+        public static string UpscalerStp = "STP";
         public static string SkipIdleSearch = "Skip idle search";
         public static string SkyOptics = "Sky optics";
         public static string SleepFarUnits = "Sleep far units";
@@ -469,6 +502,36 @@ internal static partial class MfdStrings
         public static string VisorSound = "Visor sound";
         public static string VisorSway = "Visor sway";
         public static string VisualPresets = "Visual presets";
+        public static string VisualQuality = "Visual quality";
+        public static string CpuOptimizations = "CPU & game optimizations";
+        public static string VisualTierPerformance = "Performance";
+        public static string VisualTierLow = "Low";
+        public static string VisualTierBalanced = "Balanced";
+        public static string VisualTierHigh = "High";
+        public static string VisualTierUltra = "Ultra";
+        public static string VisualTierCinematic = "Cinematic";
+        public static string OptTierOff = "Off";
+        public static string OptTierLight = "Light";
+        public static string OptTierBalanced = "Balanced";
+        public static string OptTierAggressive = "Aggressive";
+        public static string OptTierMaxFps = "Max FPS";
+        public static string VisualTierLabel(int tier) => tier switch
+        {
+            <= 0 => VisualTierPerformance,
+            1 => VisualTierLow,
+            2 => VisualTierBalanced,
+            3 => VisualTierHigh,
+            4 => VisualTierUltra,
+            _ => VisualTierCinematic,
+        };
+        public static string OptTierLabel(int tier) => tier switch
+        {
+            <= 0 => OptTierOff,
+            1 => OptTierLight,
+            2 => OptTierBalanced,
+            3 => OptTierAggressive,
+            _ => OptTierMaxFps,
+        };
         public static string Visuals = "Visuals";
         public static string VoiceWarnings = "Voice warnings";
         public static string Warmth = "Warmth";
@@ -564,7 +627,7 @@ internal static partial class MfdStrings
         public static string SoloOnly = "Solo only";
         public static string SoloOnlyLabel = "Solo only";
         public static string SpawnWing = "Spawn wing";
-        public static string SpeedSp = "Speed (SP)";
+        public static string SpeedSp = "Speed";
         public static string StopPlacing = "Stop placing";
         public static string Strike = "Strike";
         public static string Struct = "Struct";
@@ -611,6 +674,16 @@ internal static partial class MfdStrings
         public static string Title = "Encyclopedia";
         public static string WindowTitle = "Field encyclopedia · recognition & archive";
         public static string ZeroEntries = "0 entries";
+        public static string ShelfAir = "Air";
+        public static string ShelfAircraft = "Aircraft";
+        public static string ShelfGround = "Ground";
+        public static string ShelfNaval = "Naval";
+        public static string ShelfBuildings = "Buildings";
+        public static string ShelfStructures = "Structures";
+        public static string ShelfWeapons = "Weapons";
+        public static string ShelfEvents = "Events";
+        public static string ShelfWorld = "World";
+        public static string ShelfGuide = "Guide";
         public static string BrowseShelfTipText = "Browse {0}.";
         public static string BrowseShelfTip(string shelfName) => F(BrowseShelfTipText, shelfName);
         public static string CatalogMetaText = "Catalog ID: {0} · current effect strength: {1}%";

@@ -83,8 +83,12 @@ internal sealed class SetToggleBar : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
+        // In the folded sidebar only the icon has room; its colour shows the state.
+        bool iconOnly = s.W < TitleX + TrackW + Inset;
+        AvBind.Active(title.gameObject, !iconOnly);
+        AvBind.Active(pill.gameObject, !iconOnly);
         float trackX = Mathf.Max(0f, s.W - Inset - TrackW);
-        AvLay.Place(icon.rectTransform, Inset, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(icon.rectTransform, iconOnly ? (s.W - IconSize) * 0.5f : Inset, (s.H - IconSize) * 0.5f, IconSize, IconSize);
         AvLay.Place(title.rectTransform, TitleX, 0f, Mathf.Max(0f, trackX - TitleX - Inset), s.H);
         AvLay.Place(pill.rectTransform, trackX, (s.H - TrackH) * 0.5f, TrackW, TrackH);
         AvLay.Place(divider.rectTransform, Inset, s.H - 1f, s.W - 2f * Inset, 1f);
@@ -152,10 +156,10 @@ internal sealed class SetToggleBar : AvPart
         Color cy = AvInk.Select;
         Color ink = AvInk.Ink;
         Color muted = AvInk.Muted;
-        Color hair = AvInk.Hairline;
 
         bool hot = (hover || focused) && interactable;
-        hitFrame.Paint(hot ? s3 : AvInk.Surface.WithAlpha(0.45f), focused && interactable ? cy : hot ? AvInk.Frame.WithAlpha(.75f) : hair.WithAlpha(0.35f));
+        hitFrame.Paint(hot ? s3.WithAlpha(.45f) : Color.clear, focused && interactable ? cy : Color.clear);
+        hitFrame.SetBottomBar(1f, AvInk.Hairline.WithAlpha(.34f));
         title.color = !interactable ? muted : on || hot ? ink : AvInk.Dim;
         icon.color = !interactable ? muted : on ? cy : AvInk.Dim;
         Color active = interactable ? cy : muted;
@@ -514,7 +518,7 @@ internal static class SettingsIconLookup
         if (k.Contains("WING") || k.Contains("AIR") || k.Contains("JET")) return AvIcon.Plane;
         if (k.Contains("MAP") || k.Contains("FEED") || k.Contains("TERRAIN") || k.Contains("GRID")) return AvIcon.Map2;
         if (k.Contains("ALERT") || k.Contains("WARN")) return AvIcon.AlertTriangle;
-        if (k.Contains("MISSILE") || k.Contains("BEACON") || k.Contains("RETICLE") || k.Contains("TAC")) return AvIcon.Target;
+        if (k.Contains("BEACON") || k.Contains("RETICLE") || k.Contains("TAC")) return AvIcon.Target;
         if (k.Contains("VISOR") || k.Contains("HUD") || k.Contains("FRAME") || k.Contains("BROW")) return AvIcon.Focus2;
         if (k.Contains("STORE") || k.Contains("LAMP") || k.Contains("GAUGE") || k.Contains("SYSTEM")) return AvIcon.Gauge;
         if (k.Contains("CLOUD") || k.Contains("WEATHER") || k.Contains("RAIN")) return AvIcon.CloudRain;
@@ -522,6 +526,6 @@ internal static class SettingsIconLookup
         if (k.Contains("TEXT") || k.Contains("LABEL")) return AvIcon.Typography;
         if (k.Contains("PILOT")) return AvIcon.Pilot;
         if (k.Contains("SERVER") || k.Contains("HOST") || k.Contains("LOCK")) return AvIcon.Shield;
-        return toggle ? AvIcon.Settings : AvIcon.AdjustmentsHorizontal;
+        return toggle ? AvIcon.None : AvIcon.AdjustmentsHorizontal;
     }
 }

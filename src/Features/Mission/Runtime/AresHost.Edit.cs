@@ -15,7 +15,9 @@ internal sealed partial class AresHost
     {
         public readonly UnitDefinition Definition;
         public readonly Vector3 Offset;
-        public readonly float Heading, Height;
+        public readonly float Heading, Height, Skill;
+        public readonly bool Parked;
+        public readonly NuclearOption.SavedMission.Loadout Loadout;
         public readonly FactionHQ Side;
 
         public Copied(Unit unit, Vector3 centre)
@@ -24,12 +26,75 @@ internal sealed partial class AresHost
             Offset = unit.transform.position - centre;
             Offset.y = 0f;
             Heading = unit.transform.eulerAngles.y;
-            Height = unit is Aircraft && Airborne(unit) ? Agl(unit) : 0f;
+            Height = Airborne(unit) ? Agl(unit) : 0f;
+            Skill = SkillOf(unit);
+            Parked = unit is Aircraft && !Airborne(unit);
+            Loadout = unit is Aircraft aircraft ? aircraft.Networkloadout : null;
             Side = unit.NetworkHQ;
         }
     }
 
     private readonly List<Copied> copies = new List<Copied>();
+
+    // One move or delete, so Undo can take it back. "Batches" is how many placements came before it.
+    private sealed class Edit
+    {
+        public int Batches;
+        public readonly List<(Unit Unit, GlobalPosition At, float Yaw, float RouteHeight)> Moved = new List<(Unit, GlobalPosition, float, float)>();
+        public readonly List<(Unit Unit, GlobalPosition At, Copied Was)> Deleted = new List<(Unit, GlobalPosition, Copied)>();
+    }
+
+    private readonly List<Edit> edits = new List<Edit>();
+
+    internal bool CanUndo => Spawned > 0 || edits.Count > 0;
+
+    private void Keep(Edit edit)
+    {
+        if (edit.Moved.Count + edit.Deleted.Count == 0) return;
+        edit.Batches = batches.Count;
+        edits.Add(edit);
+        if (edits.Count > MaxBatches) edits.RemoveAt(0);
+    }
+
+    private int Revert(Edit edit, ref string problem)
+    {
+        int done = 0;
+        for (int i = 0; i < edit.Moved.Count; i++)
+        {
+            (Unit unit, GlobalPosition at, float yaw, float routeHeight) = edit.Moved[i];
+            if (unit == null || unit.disabled) continue;
+            Vector3 to = at.ToLocalPosition();
+            float lift = Airborne(unit) ? to.y - GroundY(to) - Agl(unit) : 0f;
+            string why = Put(ref unit, to, Mathf.DeltaAngle(unit.transform.eulerAngles.y, yaw), lift);
+            if (why != null) { problem = why; continue; }
+            if (routeHeight > 0f) SetRouteHeight(unit, routeHeight);
+            done++;
+        }
+        var made = new List<Unit>(1);
+        foreach ((Unit unit, GlobalPosition at, Copied was) in edit.Deleted.ToArray())
+        {
+            made.Clear();
+            problem = SpawnOne(NetworkSceneSingleton<Spawner>.i, was.Definition, at, was.Heading, was.Side, made, was) ?? problem;
+            if (made.Count == 0) continue;
+            Replace(unit, made[0]);
+            TrackForLocal(made[0]);
+            done++;
+        }
+        return done;
+    }
+
+    // A unit that was put up again takes the place of the old one in the history.
+    private void Replace(Unit old, Unit now)
+    {
+        foreach (List<Unit> batch in batches)
+        {
+            int at = batch.IndexOf(old);
+            if (at >= 0) batch[at] = now;
+        }
+        foreach (Edit edit in edits)
+            for (int i = 0; i < edit.Moved.Count; i++)
+                if (ReferenceEquals(edit.Moved[i].Unit, old)) edit.Moved[i] = (now, edit.Moved[i].At, edit.Moved[i].Yaw, edit.Moved[i].RouteHeight);
+    }
 
     // The units of the last placement, so the editor can select them.
     internal List<Unit> LastPlaced => batches.Count > 0 ? batches[batches.Count - 1] : null;
@@ -44,7 +109,7 @@ internal sealed partial class AresHost
 
     internal static string NameOf(Unit unit)
     {
-        if (unit is Aircraft aircraft && aircraft.Player != null) return aircraft.Player.GetDisplayName(PlayerNameContext.Other) + " · " + unit.definition.unitName;
+        if (unit is Aircraft aircraft && aircraft.Player != null && unit.definition != null) return aircraft.Player.GetDisplayName(PlayerNameContext.Other) + " · " + unit.definition.unitName;
         return unit.definition != null && !string.IsNullOrEmpty(unit.definition.unitName) ? unit.definition.unitName : unit.unitName ?? "?";
     }
 
@@ -59,6 +124,85 @@ internal sealed partial class AresHost
 
     internal static bool Airborne(Unit unit) => unit is Aircraft aircraft && aircraft.radarAlt > 3f;
     internal static float Agl(Unit unit) => unit.transform.position.y - GroundY(unit.transform.position);
+
+    internal static float Health01(Unit unit)
+    {
+        if (unit == null || unit.disabled) return 0f;
+        if (unit.partLookup != null && unit.partLookup.Count > 0)
+        {
+            float sum = 0f;
+            int n = 0;
+            for (int i = 0; i < unit.partLookup.Count; i++)
+            {
+                UnitPart part = unit.partLookup[i];
+                if (part == null) continue;
+                sum += Mathf.Clamp01(part.hitPoints / 100f);
+                n++;
+            }
+            if (n > 0) return sum / n;
+        }
+        return unit.disabled ? 0f : 1f;
+    }
+
+    internal static float Fuel01(Unit unit) => unit is Aircraft ac && ac != null ? Mathf.Clamp01(ac.GetFuelLevel()) : -1f;
+
+    internal static bool CanCaptureAndFly(Unit unit) =>
+        unit is Aircraft ac && ac != null && !ac.disabled && ac.Player == null && ac.LocalSim &&
+        !ac.HasEjected() && ac.pilots != null && ac.pilots.Length > 0 && ac.pilots[0] != null && !ac.pilots[0].dead &&
+        GameManager.GetLocalHQ(out FactionHQ hq) && hq != null && ac.NetworkHQ != hq;
+
+    public bool CaptureForLocal(Unit unit)
+    {
+        if (!Host(out _)) return false;
+        if (unit == null || unit.disabled || Flown(unit)) return false;
+        if (!GameManager.GetLocalHQ(out FactionHQ hq) || hq == null) return false;
+        if (unit.NetworkHQ == hq) return true;
+        unit.NetworkHQ = hq;
+        if (unit.TryGetComponent(out VehicleDepot depot)) depot.ChangeFactionHq(hq);
+        TrackForLocal(unit);
+        return true;
+    }
+
+    public string ToggleInvulnerable(List<Unit> units)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        bool turnOn = false;
+        for (int i = 0; i < units.Count; i++)
+        {
+            Unit unit = units[i];
+            if (unit != null && !unit.disabled && !AresCheats.IsInvulnerable(unit)) { turnOn = true; break; }
+        }
+        return Each(units, turnOn ? "INVULN ON FOR" : "INVULN OFF FOR", unit =>
+        {
+            AresCheats.SetInvulnerable(unit, turnOn);
+            if (turnOn) RepairUnit(unit);
+            return null;
+        });
+    }
+
+    public string FullRestore(List<Unit> units) => Each(units, "RESTORED", unit =>
+    {
+        RepairUnit(unit);
+        RearmUnit(unit, true);
+        return null;
+    });
+
+    public string CycleSide(List<Unit> units)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        int current = -1;
+        for (int i = 0; i < units.Count; i++)
+        {
+            Unit unit = units[i];
+            if (unit != null && !unit.disabled) { current = SideOf(unit); break; }
+        }
+        for (int step = 1; step <= SideLabels.Length; step++)
+        {
+            int next = ((current + step) % SideLabels.Length + SideLabels.Length) % SideLabels.Length;
+            if (SideHq(next) != null) return GiveTo(units, next);
+        }
+        return Say("No available sides.");
+    }
 
     private static bool Flown(Unit unit) => unit is Aircraft aircraft && aircraft.Player != null;
 
@@ -82,16 +226,21 @@ internal sealed partial class AresHost
         Vector3 centre = Centre(units);
         int done = 0;
         string problem = null;
+        var undo = new Edit();
         for (int i = 0; i < units.Count; i++)
         {
             Unit unit = units[i];
             if (unit == null || unit.disabled) continue;
             Vector3 to = Moved(unit.transform.position, centre, by, turn);
+            GlobalPosition at = unit.GlobalPosition();
+            float yaw = unit.transform.eulerAngles.y, routeHeight = RouteHeight(unit);
             string why = Put(ref unit, to, turn, lift);
             units[i] = unit;
-            if (why == null) done++;
-            else problem = why;
+            if (why != null) { problem = why; continue; }
+            undo.Moved.Add((unit, at, yaw, routeHeight));
+            done++;
         }
+        Keep(undo);
         return Say(Tally(done, "MOVED", problem));
     }
 
@@ -133,23 +282,27 @@ internal sealed partial class AresHost
         string problem = SpawnOne(NetworkSceneSingleton<Spawner>.i, unit.definition, to.ToGlobalPosition(),
             unit.transform.eulerAngles.y + turn, unit.NetworkHQ, made);
         if (made.Count == 0) return problem;
-        foreach (List<Unit> batch in batches)
-        {
-            int at = batch.IndexOf(unit);
-            if (at >= 0) batch[at] = made[0];
-        }
+        Replace(unit, made[0]);
         Remove(unit);
         unit = made[0];
         return null;
     }
 
-    public string Delete(List<Unit> units) => Each(units, "DELETED", unit =>
+    public string Delete(List<Unit> units)
     {
-        if (Flown(unit)) return "a player flies that aircraft";
-        if (PartOfMap(unit)) return "that building is part of the map";
-        Remove(unit);
-        return null;
-    });
+        var undo = new Edit();
+        string said = Each(units, "DELETED", unit =>
+        {
+            if (Flown(unit)) return "a player flies that aircraft";
+            if (PartOfMap(unit)) return "that building is part of the map";
+            if (unit.definition != null && unit.definition.unitPrefab != null)
+                undo.Deleted.Add((unit, unit.GlobalPosition(), new Copied(unit, unit.transform.position)));
+            Remove(unit);
+            return null;
+        });
+        Keep(undo);
+        return said;
+    }
 
     public string Destroy(List<Unit> units) => Each(units, "DESTROYED", unit =>
     {
@@ -195,14 +348,17 @@ internal sealed partial class AresHost
         _ => -1f,
     };
 
-    public string SetSkill(List<Unit> units, float skill) => Each(units, "SKILL " + Mathf.RoundToInt(skill * 100f) + "% FOR", unit =>
+    public string SetSkill(List<Unit> units, float skill) => Each(units, "SKILL " + Mathf.RoundToInt(skill * 100f) + "% FOR",
+        unit => PutSkill(unit, skill) ? null : "buildings have no skill");
+
+    private static bool PutSkill(Unit unit, float skill)
     {
         if (unit is Aircraft aircraft) aircraft.skill = skill;
         else if (unit is GroundVehicle vehicle) vehicle.skill = skill;
         else if (unit is Ship ship) ship.skill = skill;
-        else return "buildings have no skill";
-        return null;
-    });
+        else return false;
+        return true;
+    }
 
     private string Each(List<Unit> units, string verb, System.Func<Unit, string> act)
     {
@@ -238,7 +394,7 @@ internal sealed partial class AresHost
         var batch = new List<Unit>(copies.Count);
         string problem = null;
         foreach (Copied copy in copies)
-            problem = SpawnOne(spawner, copy.Definition, at + copy.Offset, copy.Heading, copy.Side, batch, copy.Height) ?? problem;
+            problem = SpawnOne(spawner, copy.Definition, at + copy.Offset, copy.Heading, copy.Side, batch, copy) ?? problem;
         if (batch.Count > 0) Keep(batch);
         return Say(Tally(batch.Count, "PASTED", problem));
     }

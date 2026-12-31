@@ -7,8 +7,9 @@ using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Core.Effects.Immersion;
 
 /// <summary>
-/// Runs the effects outside the cockpit on each player's machine: contrails, dust, vapour, runway smoke, airfield and city
-/// lights, sky optics, near misses and sonic booms.
+/// Orchestrates all external client-side effects in one zero-config-read pass driven by <see cref="FxBus.Profile"/>:
+/// flares, vanilla jet/afterburner plumes, contrails, aerodynamic vapour, unified land surface wakes, minor combat
+/// impacts/sparks, airfield &amp; city lights, sky optics, near-miss cracks, missile booms and nuclear cloud holes.
 /// </summary>
 internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisposable
 {
@@ -16,22 +17,29 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
     private ImmersionSettings settings;
     private NearMissCrack crack;
     private readonly Contrails contrails = new Contrails();
-    private readonly DustWake dust = new DustWake();
-    private readonly RunwaySurfaceFx runway = new RunwaySurfaceFx();
+    private readonly SurfaceWakeField surfaceWake = new SurfaceWakeField();
+    private readonly FlareField flares = new FlareField();
+    private readonly EngineVfxField engines = new EngineVfxField();
+    private readonly CombatMinorFx combatMinor = new CombatMinorFx();
     private readonly AirfieldLights airfield = new AirfieldLights();
     private readonly CityLights city = new CityLights();
     private readonly Vapour vapour = new Vapour();
     private readonly SkyOptics optics = new SkyOptics();
     private readonly MissileBoom boom = new MissileBoom();
     private readonly NuclearCloudBlasts nuclearBlasts = new NuclearCloudBlasts();
-    private bool active, wasActive, muffle, crackOn, parked;
-    private bool enabledCached;
+
+    private bool active, wasActive;
+    private bool enabledCached, muffleCached, crackCached, parkedCached, missileBoomCached;
+    private bool contrailsOwning, vapourOwning;
     private float cachedLight = 1f;
+    private float cloudHumidityCarry;
 
     internal static WorldFx Live { get; private set; }
-    internal static bool CrackArmed => Live != null && Live.active && Live.crackOn;
-    internal static bool MuffleArmed => Live != null && Live.active && Live.muffle;
-    internal static bool ParkedArmed => Live != null && Live.active && Live.parked;
+    internal static bool CrackArmed => Live != null && Live.active && Live.crackCached;
+    internal static bool MuffleArmed => Live != null && Live.active && Live.muffleCached;
+    internal static bool ParkedArmed => Live != null && Live.active && Live.parkedCached;
+    internal static bool ContrailsOwning => Live != null && Live.active && Live.contrailsOwning;
+    internal static bool VapourOwning => Live != null && Live.active && Live.vapourOwning;
 
     internal NearMissCrack Crack => crack ??= new NearMissCrack(hostObject);
     public string EffectId => "world-fx";
@@ -45,21 +53,48 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
     internal void Configure(ImmersionSettings value)
     {
         Live = this;
-        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
+        BindSettings(settings, subscribe: false);
         settings = value;
-        if (settings != null)
+        BindSettings(settings, subscribe: true);
+        SyncSettingsCache();
+    }
+
+    private void BindSettings(ImmersionSettings value, bool subscribe)
+    {
+        if (value == null) return;
+        if (subscribe)
         {
-            settings.Enabled.SettingChanged += OnEnabledChanged;
-            enabledCached = settings.Enabled.Value;
+            value.Enabled.SettingChanged += OnSettingChanged;
+            value.CockpitMuffleEnabled.SettingChanged += OnSettingChanged;
+            value.NearMissCrackEnabled.SettingChanged += OnSettingChanged;
+            value.ParkedAircraftEnabled.SettingChanged += OnSettingChanged;
+            value.MissileBoomEnabled.SettingChanged += OnSettingChanged;
         }
         else
         {
-            enabledCached = false;
+            value.Enabled.SettingChanged -= OnSettingChanged;
+            value.CockpitMuffleEnabled.SettingChanged -= OnSettingChanged;
+            value.NearMissCrackEnabled.SettingChanged -= OnSettingChanged;
+            value.ParkedAircraftEnabled.SettingChanged -= OnSettingChanged;
+            value.MissileBoomEnabled.SettingChanged -= OnSettingChanged;
         }
     }
 
-    private void OnEnabledChanged(object sender, EventArgs e) =>
-        enabledCached = settings != null && settings.Enabled.Value;
+    private void OnSettingChanged(object sender, EventArgs e) => SyncSettingsCache();
+
+    private void SyncSettingsCache()
+    {
+        if (settings == null)
+        {
+            enabledCached = muffleCached = crackCached = parkedCached = missileBoomCached = false;
+            return;
+        }
+        enabledCached = settings.Enabled.Value;
+        muffleCached = settings.CockpitMuffleEnabled.Value;
+        crackCached = settings.NearMissCrackEnabled.Value;
+        parkedCached = settings.ParkedAircraftEnabled.Value;
+        missileBoomCached = settings.MissileBoomEnabled.Value;
+    }
 
     internal static void OnNuclearBlast(Vector3 globalPos, float yieldKt)
     {
@@ -68,16 +103,17 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
 
     internal static void OnTouchdown(Aircraft aircraft, float sinkMps)
     {
-        if (Live != null && Live.active && Live.settings != null &&
-            Live.settings.DustWakeEnabled.Value)
-            Live.runway.Touchdown(aircraft, sinkMps, Live.cachedLight);
+        if (Live != null && Live.active && FxBus.Profile.DustWakeEnabled)
+            Live.surfaceWake.Touchdown(aircraft, sinkMps, Live.cachedLight);
     }
 
     public void ResetForScene()
     {
         contrails.Reset();
-        dust.Reset();
-        runway.Reset();
+        surfaceWake.Reset();
+        flares.Reset();
+        engines.Reset();
+        combatMinor.Reset();
         airfield.Reset();
         city.Reset();
         vapour.Reset();
@@ -86,22 +122,31 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
         nuclearBlasts.Reset();
         if (crack != null) crack.Reset();
         LightPoints.Release();
-        muffle = crackOn = parked = wasActive = false;
+        wasActive = false;
+        contrailsOwning = false;
+        vapourOwning = false;
+        cloudHumidityCarry = 0f;
     }
 
     public void ReleaseFx()
     {
         ResetForScene();
         contrails.ReleaseResources();
+        flares.ReleaseResources();
+        engines.ReleaseResources();
+        combatMinor.ReleaseResources();
         vapour.ReleaseResources();
         boom.Release();
+        ChaffVisuals.ReleaseShared();
         if (crack != null) { crack.Release(); crack = null; }
         active = false;
     }
 
     public void Dispose()
     {
-        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
+        BindSettings(settings, subscribe: false);
+        settings = null;
+        SyncSettingsCache();
         ReleaseFx();
         if (ReferenceEquals(Live, this)) Live = null;
     }
@@ -122,24 +167,28 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
         Camera eye = cams != null ? cams.mainCamera : null;
         if (eye == null || Datum.origin == null)
         {
-            muffle = crackOn = parked = false;
+            contrailsOwning = false;
+            vapourOwning = false;
             return;
         }
+
+        ref readonly VisualProfile vp = ref FxBus.Profile;
         Vector3 eyeLocal = eye.transform.position;
-        Vector3 eyeGlobal = eyeLocal.ToGlobalPosition().AsVector3();
-        muffle = settings.CockpitMuffleEnabled.Value;
-        crackOn = settings.NearMissCrackEnabled.Value;
-        parked = settings.ParkedAircraftEnabled.Value;
+        GlobalPosition at = eyeLocal.ToGlobalPosition();
+        Vector3 eyeGlobal = at.AsVector3();
 
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         float ambient = level != null ? level.GetAmbientLight() : 1f;
         float light = Mathf.Clamp(ambient, .14f, 1f);
         cachedLight = light;
 
+        float dt = Mathf.Min(Time.deltaTime, .05f);
+        float now = Time.time;
+
         float rainAhead = 0f, humidity = .15f, snowAhead = 0f, lightThrough = 1f;
+        float snapCondensation = 0f, snapCloudDensity = 0f;
         WeatherViewSample sky = default;
         bool haveSky = false, haveEnv = false;
-        GlobalPosition at = eyeLocal.ToGlobalPosition();
         if (WeatherState.TrySample(at.x, at.z, out sky))
         {
             haveSky = true;
@@ -148,7 +197,9 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
         if (WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
         {
             haveEnv = true;
-            humidity = Mathf.Max(humidity, snap.Condensation01);
+            snapCondensation = snap.Condensation01;
+            snapCloudDensity = snap.CloudDensity01;
+            humidity = Mathf.Max(humidity, snapCondensation);
             snowAhead = Mathf.Clamp01(snap.Snow01);
             rainAhead = snap.Precipitation01 * (1f - snowAhead);
             lightThrough = Mathf.Clamp01(snap.DirectLightTransmission01) * Mathf.Clamp01(1f - snap.CloudShade01 * .85f);
@@ -160,34 +211,49 @@ internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisp
         // sky.Rain01 is total precipitation, so mask it by the same snow fraction when the environment sample is valid.
         if (haveSky) rainAhead = Mathf.Max(rainAhead, sky.Rain01 * (1f - snowAhead));
 
+        cloudHumidityCarry = CockpitAtmosphereMath.StepCloudHumidityCarry(cloudHumidityCarry, snapCloudDensity, dt);
+        float vapourHumidity = CockpitAtmosphereMath.InCloudVapourHumidity(humidity, snapCondensation, snapCloudDensity, cloudHumidityCarry);
+
         float night = LightPoints.NightLevel();
         float imc = haveSky ? LightPoints.ImcGlow(sky.Cover, rainAhead) : 0f;
         float fieldLight = Mathf.Max(night, imc);
         if (RadioAftermath.Active) night = fieldLight = 0f;
         float dim = haveSky ? LightPoints.CloudDim(at.y, sky.CloudTop, sky.Cover) : 1f;
-        LightPoints.Night(fieldLight * dim);
+        LightPoints.Night(fieldLight * dim, imc);
 
-        float dt = Mathf.Min(Time.deltaTime, .05f);
         bool air = !WeatherState.Airless;
-        contrails.Tick(eye, settings.ContrailsEnabled.Value && air, humidity, Time.time, level);
-        dust.Tick(eyeLocal, settings.DustWakeEnabled.Value, light, snowAhead, dt);
-        runway.Tick(eyeLocal, settings.DustWakeEnabled.Value, rainAhead, snowAhead, haveSky || haveEnv, light, dt);
-        airfield.Tick(eyeGlobal, settings.AirfieldLightsEnabled.Value, fieldLight, Time.time);
-        city.Tick(eyeGlobal, settings.CityLightsEnabled.Value, night);
 
-        vapour.Tick(eye, settings.VapourEnabled.Value && air, humidity, light, dt, Time.time, level);
-        optics.Tick(eye, settings.SkyOpticsEnabled.Value && air, haveSky, sky, rainAhead, at.y, lightThrough, dt, level);
-        boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value, hostObject != null ? hostObject.transform : null);
+        contrailsOwning = vp.ContrailsEnabled && air;
+        vapourOwning = vp.VapourEnabled && air;
+
+        flares.Tick(light, dt, now, level);
+        engines.Tick(dt, now);
+        contrails.Tick(eye, contrailsOwning, humidity, now, level);
+        surfaceWake.Tick(eyeLocal, vp.DustWakeEnabled, rainAhead, snowAhead, haveSky || haveEnv, light, dt);
+        airfield.Tick(eyeGlobal, vp.AirfieldLightsEnabled, fieldLight, now);
+        city.Tick(eyeGlobal, vp.CityLightsEnabled, night);
+
+        vapour.Tick(eye, vapourOwning, vapourHumidity, light, dt, now, level);
+        optics.Tick(eye, vp.SkyOpticsEnabled && air, haveSky, sky, rainAhead, at.y, lightThrough, dt, level);
+        boom.Tick(eyeLocal, missileBoomCached, hostObject != null ? hostObject.transform : null);
     }
 
     public void DescribeFx(IDictionary<string, object> state)
     {
         state["fxCracks"] = crack != null ? crack.Played : 0;
+        state["fxFlares"] = flares.ActiveFlares;
+        state["fxFlareLights"] = flares.ActiveLights;
+        state["fxFlareSmoke"] = flares.SmokeParticles;
+        state["fxFlareSparks"] = flares.SparkParticles;
+        state["fxEnginePlumes"] = engines.ActivePlumes;
+        state["fxEngineBounceLights"] = engines.ActiveBounceLights;
+        state["fxCombatSparks"] = combatMinor.SparkParticles;
+        state["fxCulledImpacts"] = combatMinor.CulledImpacts;
         state["fxContrails"] = contrails.Emitters;
         state["fxContrailNodes"] = contrails.Nodes;
         state["fxContrailVertices"] = contrails.Vertices;
-        state["fxDust"] = dust.Particles;
-        state["fxRunwaySurface"] = runway.Particles;
+        state["fxDust"] = surfaceWake.Particles;
+        state["fxRunwaySurface"] = surfaceWake.Particles;
         state["fxAirfields"] = airfield.Fields;
         state["fxCityLights"] = city.Lights;
         state["fxVapour"] = vapour.Tracked;

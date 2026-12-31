@@ -39,7 +39,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
     private ManualLogSource log;
     private PortLease<ChatterBus.IHost> chatterLease;
     private readonly float[] lastAired = new float[Labels.Length];
-    private readonly List<AudioClip> clips = new List<AudioClip>();
+    private AudioClip clip;
     private readonly List<string> packWords = new List<string>();
     private string packConditions;
     private ChatterAired waiting;
@@ -118,7 +118,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
     public bool Raise(string evt, ChatterSpeaker speaker, string key = null, params (string Name, string Value)[] facts) =>
         PrepareReceiver() && Wanted(director.Raise(Time.time, evt, speaker, key, facts), speaker, evt);
 
-    // An accepted line starts loading its clips now so they are usually in memory by air time.
+    // An accepted line starts loading its takes now so they are usually in memory by air time.
     private bool Wanted(bool accepted, ChatterSpeaker speaker, string evt)
     {
         if (accepted) voices.Want(speaker, evt);
@@ -172,7 +172,6 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         return speaker;
     }
 
-    public ChatterSpeaker NearTower(Vector3 at) => flight?.NearTower(at);
 
     public void Chime()
     {
@@ -190,13 +189,15 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
 
     public ChatterDensity Density
     {
-        get => settings == null ? ChatterDensity.Standard : settings.Density;
+        get => settings == null ? ChatterDensity.Minimal : settings.Density;
         set { if (settings != null) settings.Density = value; }
     }
 
     public void ResetForScene()
     {
-        director.Reset(UnityEngine.Random.Range(1, int.MaxValue));
+        int seed = UnityEngine.Random.Range(1, int.MaxValue);
+        director.Reset(seed);
+        voices?.NewMission(seed);
         questions.Reset();
         asks.Reset();
         stations.Clear();
@@ -256,7 +257,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         ChatterAudio.Teardown();
         stations.Clear();
         warned.Clear();
-        clips.Clear();
+        clip = null;
         packWords.Clear();
         packConditions = null;
         settings = null;
@@ -295,8 +296,8 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         if (RadioAftermath.Blocking)
         {
             if (receive && chatterSettings.Radio != ChatterLevel.Off && master > 0f &&
-                RadioAftermath.TryEmergency(Time.time, voices.Warm, director.Busy(Time.time), out _))
-                Emergency(chatterSettings.Radio);
+                RadioAftermath.TryEmergency(Time.time, voices.Warm, director.Busy(Time.time), out int stage))
+                Emergency(chatterSettings.Radio, stage);
             if (receive) director.Tick(Time.time, canTalk);
             Deliver(receive);
             strip?.Question(false, 0f, 0f, "", "", null);
@@ -314,8 +315,9 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
             {
                 ReadWorld(me, chatterSettings);
                 asks.Tick(this, me);
-                foreach (string evt in director.Unknown)
-                    if (warned.Add(evt)) log?.LogWarning("[Chatter] no pack has the event '" + evt + "'; nothing is said for it.");
+                if (director.Unknown.Count > 0)
+                    foreach (string evt in director.Unknown)
+                        if (warned.Add(evt)) log?.LogWarning("[Chatter] no pack has the event '" + evt + "'; nothing is said for it.");
             }
         }
         if (receive) director.Tick(Time.time, canTalk);
@@ -365,15 +367,44 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather
             ? Mathf.Clamp01(snap.Snow01) : 0f;
 
-    private void Emergency(ChatterLevel level)
+    private void Emergency(ChatterLevel level, int stage)
     {
-        ChatterSpeaker speaker = Station(ChatterNet.Command, "THEATER COMMAND");
-        speaker.Character = "sa74-emergency";
         director.Level = level;
         try
         {
-            director.Raise(Time.time, "command.sa74.release", speaker,
-                "sa74-emergency:" + RadioAftermath.Revision + ":0");
+            if (stage == RadioAftermath.LaunchWarningStage)
+            {
+                ChatterSpeaker speaker = Station(ChatterNet.Command, "THEATER COMMAND");
+                speaker.Character = "sa74-emergency";
+                director.Raise(Time.time, "command.sa74.release", speaker,
+                    "sa74-emergency:" + RadioAftermath.Revision + ":0");
+                return;
+            }
+
+            // Staged 48s post-detonation panic/relay-collapse calls: radio key-up, filtered hiss, and broken carrier.
+            string callsign, text;
+            ChatterNet net;
+            switch (stage)
+            {
+                case RadioAftermath.FlashReportStage:
+                    net = ChatterNet.Awacs;
+                    callsign = "OVERLORD";
+                    text = "FLASH! BLINDING THERMAL PULSE — SENSORS SATURATED, CHECK INSTRUMENTS—";
+                    break;
+                case RadioAftermath.ShockInboundStage:
+                    net = ChatterNet.Command;
+                    callsign = "THEATER COMMAND";
+                    text = "ALL STATIONS, SHOCK FRONT PROPAGATING — LOSING FORWARD RELAY NODES—";
+                    break;
+                default:
+                    net = ChatterNet.Command;
+                    callsign = "GUARD NET";
+                    text = "MAYDAY — COMMS GRID COLLAPSING — FALL BACK TO GUARD— [CARRIER LOST]";
+                    break;
+            }
+            ChatterSpeaker panicSpeaker = Station(net, callsign);
+            director.Say(Time.time, panicSpeaker,
+                "sa74-panic:" + RadioAftermath.Revision + ":" + stage, text, ChatterPriority.Emergency);
         }
         finally { director.Level = ChatterLevel.Off; }
     }
@@ -383,14 +414,14 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         if (on) director.Conditions.Add(condition); else director.Conditions.Remove(condition);
     }
 
-    // A line whose clips are still loading waits up to ClipWaitSeconds (the director stays busy), then airs with what it has.
+    // A line whose clip is still loading waits up to ClipWaitSeconds (the director stays busy), then airs without it.
     private void OnAired(ChatterAired line)
     {
-        // A line still waiting for clips was already counted as aired: present it without audio so its subtitle,
+        // A line still waiting for its clip was already counted as aired: present it without audio so its subtitle,
         // log entry and question are not lost.
         if (hasWaiting) { hasWaiting = false; Air(waiting, false, false); }
         if (line.Cut) ChatterAudio.Stop();
-        if (!line.Scripted && master > 0f && receiving && !voices.Resolve(line, clips))
+        if (!line.Scripted && master > 0f && receiving && !voices.Resolve(line, out clip))
         {
             waiting = line;
             hasWaiting = true;
@@ -409,23 +440,24 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         // Re-resolving allocates key strings: retry every 0.1 s, not every frame.
         if (Time.time < nextResolve && Time.time - waitingSince < ClipWaitSeconds) return;
         nextResolve = Time.time + 0.1f;
-        bool ready = voices.Resolve(waiting, clips);
+        bool ready = voices.Resolve(waiting, out clip);
         if (!ready && Time.time - waitingSince < ClipWaitSeconds) return;
         hasWaiting = false;
         Air(waiting, true);
     }
 
-    // clips holds what OnAired or Deliver resolved for this line.
+    // clip holds what OnAired or Deliver resolved for this line.
     private void Air(ChatterAired line, bool late, bool sound = true)
     {
         ChatterChannel channel = ChatterChannels.Of(line.Net, line.Character, line.Event);
         if (sound && !line.Scripted && master > 0f && receiving)
         {
-            float spoken = ChatterAudio.Transmit(channel, clips, ChatterVoices.Pan(line.SpeakerId), line.Cut, line.Seconds);
+            float spoken = ChatterAudio.Transmit(channel, clip, ChatterVoices.Pan(line.SpeakerId), line.Cut, line.Seconds,
+                ChatterBusProfile.Strain(line.Event));
             if (spoken > 0f) line.Seconds = Mathf.Max(line.Seconds, spoken);
             if (spoken > 0f || late) director.Hold(Time.time, spoken > 0f ? spoken : line.Seconds);
         }
-        clips.Clear();
+        clip = null;
         if ((int)channel < lastAired.Length) lastAired[(int)channel] = Time.time;
 
         if (questions.OnAired(line)) line.Seconds += ChatterQuestions.AnswerSeconds;
@@ -433,7 +465,7 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
         strip?.Show(line);
 
         CommandOverlayState.TacticalLog.Radio(
-            ChatterStrip.Tag(channel) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
+            ChatterChannels.Tag(channel) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
     }
 
     private void LoadPacks()

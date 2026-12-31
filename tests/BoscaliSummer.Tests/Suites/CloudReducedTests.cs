@@ -78,6 +78,15 @@ internal static class CloudReducedTests
             TestRunner.Assert(blended < 25L * 1024 * 1024, "a 1080p cloud image leaves a fifth of the pool's 32 MiB for the rest of the sky");
         });
 
+        TestRunner.Run("An upscaler's shift of the screen is read off the projections", () =>
+        {
+            // A jitter of +0.25 pixels on 1280: a translation t = 2 * 0.25 / 1280 in clip space takes t from m02 (w is minus z).
+            TestRunner.AssertNear(0.25f / 1280f, CloudJitter.ScreenShift(0f, -2f * 0.25f / 1280f), 1e-8f, "a quarter pixel right");
+            TestRunner.AssertNear(-0.5f / 720f, CloudJitter.ScreenShift(0.1f, 0.1f + 2f * 0.5f / 720f), 1e-7f, "half a pixel back, off-axis camera");
+            TestRunner.AssertEqual(0f, CloudJitter.ScreenShift(0.1f, 0.1f), "no upscaler, no shift");
+            TestRunner.AssertEqual(0f, CloudJitter.ScreenShift(0f, float.NaN), "a broken projection does not move the clouds");
+        });
+
         TestRunner.Run("History is reusable across ordinary flight and turns", () =>
         {
             TestRunner.AssertEqual(CloudHistoryReason.Reusable, CloudHistoryGate.Evaluate(Steady()), "steady");
@@ -557,11 +566,35 @@ internal static class CloudReducedTests
                 new CloudDynamicLight { X = 0f, Y = 0f, Z = 0f, Radius = 1000f, R = 5f, G = -1f, B = 5f });
             TestRunner.AssertNear(0f, negCol, 1e-5f, "negative RGB channel light scores 0");
 
-            // Airbase night skyglow is strictly off by day and peaks at night.
+            // Airbase night skyglow is strictly off by day, peaks at night, and extinguishes under nuclear grid blackout.
             TestRunner.AssertNear(0f, CloudDynamicLightMath.AirbaseGlowWeight(0.20f), 1e-5f, "airbase cloud glow off in daytime");
             TestRunner.AssertNear(1f, CloudDynamicLightMath.AirbaseGlowWeight(-0.15f), 1e-5f, "airbase cloud glow active at night");
+            TestRunner.AssertNear(0f, CloudDynamicLightMath.AirbaseGlowWithBlackout(-0.15f, 1f), 1e-5f, "nuclear blackout kills night airbase skyglow");
+            TestRunner.AssertNear(0.5f, CloudDynamicLightMath.AirbaseGlowWithBlackout(-0.15f, 0.5f), 1e-5f, "partial blackout halves night airbase skyglow");
+            TestRunner.Assert(CloudDynamicLightMath.NuclearLightRadius(1500f, 1f, 1f, 0f) >= 85000f, "peak nuclear flash light reaches blast-cleared cloud wall");
+            TestRunner.Assert(CloudDynamicLightMath.NuclearLightRadius(1500f, 1f, 0f, 1f) >= 45000f, "firestorm light illuminates surrounding cloud deck");
+            float nr = 12f, ng = 6f, nb = 2f;
+            CloudDynamicLightMath.SoftClampNuclearLight(ref nr, ref ng, ref nb, 2.2f);
+            TestRunner.Assert(nr < 2.2f && nr > 1.7f, $"soft-clamped nuclear light stays below white-clip ceiling ({nr:F2})");
+            TestRunner.AssertNear(0.5f, ng / nr, 1e-4f, "soft clamp preserves molten hue ratio (G/R)");
+            TestRunner.AssertNear(1f / 6f, nb / nr, 1e-4f, "soft clamp preserves molten hue ratio (B/R)");
+            float badNr = float.NaN, badNg = 5f, badNb = 1f;
+            CloudDynamicLightMath.SoftClampNuclearLight(ref badNr, ref badNg, ref badNb, 2.2f);
+            TestRunner.AssertNear(0f, badNr + badNg + badNb, 1e-5f, "NaN nuclear light clamps cleanly to zero");
             TestRunner.Assert(CloudDynamicLightMath.NightBoost(-0.20f) > CloudDynamicLightMath.NightBoost(0.30f),
                 "dynamic lights boost cleanly at night");
+
+            // NuclearSkyMath stratospheric dust, low haze, smoky sun disc, and brooding crepuscular shafts.
+            TestRunner.Assert(NuclearSkyMath.StratosphericDust(0.6f, 0.9f, 0.7f) > 18f, "nuclear dust pushes stratospheric scatter strongly");
+            TestRunner.Assert(NuclearSkyMath.LowHazeBoost(1f, 0.9f, 0.7f) > 4f, "nuclear haze thickens low sky mist");
+            float sr = 1f, sg = 0.95f, sb = 0.90f;
+            NuclearSkyMath.ModulateSunDisc(0.8f, 0.9f, 0.2f, ref sr, ref sg, ref sb);
+            TestRunner.Assert(sr < 0.5f && sr > sg && sg > sb, $"firestorm sun disc dims and reddens ({sr:F3},{sg:F3},{sb:F3})");
+            float hr = 1f, hg = 0.9f, hb = 0.8f;
+            float shaftFlash = NuclearSkyMath.ModulateSunShafts(0.8f, 0f, 0f, 0f, ref hr, ref hg, ref hb);
+            TestRunner.AssertNear(0f, shaftFlash, 1e-5f, "prompt whiteout suppresses sun shafts");
+            float shaftFire = NuclearSkyMath.ModulateSunShafts(0f, 0.6f, 0.9f, 0.1f, ref hr, ref hg, ref hb);
+            TestRunner.Assert(shaftFire > 0.5f && hr > hg && hg > hb, $"firestorm sun shafts stay brooding crimson-amber ({shaftFire:F2})");
         });
 
         TestRunner.Run("SlabMath.Weights ramps morphology weights smoothly without a hard step at 0.05", () =>
@@ -704,17 +737,33 @@ internal static class CloudReducedTests
             }
         });
 
-        TestRunner.Run("A pinned supercell stands in the field: tower, rain and an anvil downwind that raises nothing under it", () =>
+        TestRunner.Run("A pinned supercell keeps full meteorology without inflating CellShape or LowTop for Heroes()", () =>
         {
-            var key = new WeatherKey(9u, 0f, false).WithSkyPin(43).WithSets(Superstructures.SupercellSet).WithAnchor(0f, 0f);
+            // Compare the same quiet sky with and without SupercellSet so cumulus groupShape cannot mask SetStorm leakage.
+            var baseKey = new WeatherKey(9u, 0f, false).WithSkyPin(7);
+            var key = baseKey.WithSets(Superstructures.SupercellSet).WithAnchor(0f, 0f);
+            var baseField = new WeatherField();
             var field = new WeatherField();
+            baseField.Build(baseKey, 0f, 40000f, 40000f);
             field.Build(key, 0f, 40000f, 40000f);
             float air = CloudHeights.Tropopause(key.Climate);
             StormCell main = default; bool found = false;
             for (int i = 0; i < field.SetStormCount && !found; i++) { main = field.SetStormAt(i); found = Math.Abs(main.X - 0f) < 1f && main.K == 0; }
             TestRunner.Assert(found, "the main tower stands on the anchor");
+            WeatherPoint plain = baseField.Sample(0f, 0f);
             WeatherPoint core = field.Sample(0f, 0f);
-            TestRunner.Assert(core.StormField > 0.95f && core.RainRate > 60f && core.StormTop > 0.9f * air && core.AnvilField > 0.4f, "the tower is in the map");
+            TestRunner.Assert(core.RainRate > 60f && core.CoreDepth > 0.5f && core.LowCover > 0.5f, "set-piece storm keeps rain, core depth and cover");
+            TestRunner.AssertNear(plain.CellShape, core.CellShape, 1e-5f, $"SetStorm does not change CellShape (plain={plain.CellShape:F3}, core={core.CellShape:F3})");
+            TestRunner.AssertNear(plain.LowTop - plain.CloudBase, core.LowTop - core.CloudBase, 0.5f,
+                $"SetStorm does not inflate storm depth/LowTop (plain={plain.LowTop - plain.CloudBase:F1}, core={core.LowTop - core.CloudBase:F1})");
+            TestRunner.Assert(core.LowTop < 0.5f * air && main.Top > 0.9f * air && main.Anvil > 0.4f, "supercell metadata still reaches tropopause with anvil while LowTop stays low");
+
+            var nearby = new StormCell[8];
+            int nNear = field.NearestStorms(0f, 0f, 15000f, nearby);
+            TestRunner.Assert(nNear >= 1, "NearestStorms still reports SetStorms");
+
+            float[] xs = new float[4], zs = new float[4], rings = new float[4], strengths = new float[4];
+            TestRunner.Assert(field.FillNearestStormCores(0f, 0f, 15000f, xs, zs, rings, strengths, 4) >= 1, "FillNearestStormCores still reports SetStorms");
 
             WeatherMath.HeadingToVector(field.PrevailingHeading, out float dx, out float dz);
             float reach = 3.6f * main.Radius;
@@ -741,26 +790,46 @@ internal static class CloudReducedTests
             TestRunner.Assert(line >= 15 && tall >= 4 && tall <= line - 3, $"{tall} of {line} towers are tall");
         });
 
-        TestRunner.Run("Heaps stand on their base, keep clear of an empty sky and only a few outgrow their field", () =>
+        TestRunner.Run("Volumetric CloudShape, SlabMath non-pillar aspect, 16-bit top precision, and genus rows match contract", () =>
         {
-            var row = new SkyParams { LobeRung = 4f, PuffDepth = 2800f };
-            var frame = new TapeFrame(40f, 0f);
-            float depth = HeapMath.Depth(row);
-            int Inside(float cover, float up)
+            TestRunner.AssertNear(0.88f, SlabMath.LobeStand(0f), 1e-5f, "cumulus yScale widens lobes against pillar look");
+            TestRunner.AssertNear(0.70f, SlabMath.LobeStand(1f), 1e-5f, "tower yScale stays sturdy and wider than legacy 0.4");
+            TestRunner.Assert(SlabMath.LobeStand(0f) > SlabMath.LobeStand(0.5f) && SlabMath.LobeStand(0.5f) > SlabMath.LobeStand(1f), "yScale blends monotonically");
+            TestRunner.AssertNear(1f, SlabMath.LobeWeightA + SlabMath.LobeWeightBroad + SlabMath.LobeWeightB + SlabMath.LobeWeightC, 1e-5f, "broad-mass weights sum to 1");
+            TestRunner.AssertNear(0.48f, SlabMath.LobeBroadFreq, 1e-5f, "broad-mass octave frequency matches shader");
+
+            // Non-anvil cumulus keep flat condensation bases and fuller rounded domes instead of narrow cones.
+            float humProfMid = CloudShape.Profile(0.50f, CloudShape.LocalDome(0.96f, 0f), 0f);
+            float humProfHigh = CloudShape.Profile(0.65f, CloudShape.LocalDome(0.96f, 0f), 0f);
+            TestRunner.Assert(humProfMid > 0.65f && humProfHigh > 0.35f, $"rounded cumulus dome (mid={humProfMid:F3}, high={humProfHigh:F3})");
+            TestRunner.AssertNear(0f, CloudShape.Profile(0f, 1f, 0f), 1e-6f, "profile vanishes at base");
+            TestRunner.AssertNear(0f, CloudShape.Profile(1f, 1f, 0f), 1e-6f, "profile vanishes at top");
+            TestRunner.Assert(CloudShape.Mass(0.7f, humProfMid, 0.1f) > CloudShape.Mass(0.7f, humProfMid, 0.5f), "base flare stays fuller near condensation level");
+
+            // Deep storms preserve wide anvil flare while shallow clouds get no anvil.
+            TestRunner.AssertNear(0f, CloudShape.LocalAnvil(1500f, 0.9f), 1e-6f, "shallow cumulus ignores genus anvil");
+            TestRunner.AssertNear(1f, CloudShape.LocalDome(1.4f, 0f), 1e-6f, "non-anvil cumulus clamps dome to 1");
+            TestRunner.Assert(CloudShape.Footprint(0.86f, 0.9f) > 2.5f, "deep storm anvil flares wide");
+            TestRunner.AssertNear(0f, CloudShape.BaseGate(900f, 1000f, 60f), 1e-6f, "BaseGate cuts cleanly below base");
+            TestRunner.AssertNear(1f, CloudShape.BaseGate(1100f, 1000f, 60f), 1e-6f, "BaseGate reaches full density above base");
+            TestRunner.AssertNear(2f, StreetMath.Body(0.5f, 0f, 1f) * 4f, 1e-5f, "zero streets leaves body unchanged");
+            TestRunner.Assert(StreetMath.Compress(1f) > 0.7f, "street compression aligns rows");
+
+            // Restored genus rows for volumetric clouds while preserving CloudHeights bands.
+            TestRunner.AssertNear(5f, SkyArchetypes.Genus(LowGenus.Cumulonimbus).LobeRung, 1e-5f, "Cumulonimbus LobeRung restored to 5");
+            TestRunner.AssertNear(3f, SkyArchetypes.Genus(LowGenus.Congestus).LobeRung, 1e-5f, "Congestus LobeRung restored to 3");
+            TestRunner.AssertNear(3500f, SkyArchetypes.Genus(LowGenus.Congestus).PuffDepth, 1e-3f, "Congestus PuffDepth restored for domes");
+
+            // 16-bit top encoding eliminates 62.7 m 8-bit terracing (< 0.25 m step across 16000 m).
+            float maxErr = 0f;
+            for (float top = 500f; top <= 15900f; top += 37.3f)
             {
-                int hits = 0;
-                WeatherPoint At(float x, float z) => new WeatherPoint { BackgroundCover = cover, CloudBase = 1000f, LowTop = 1000f + depth };
-                for (int z = 0; z < 100; z++)
-                for (int x = 0; x < 100; x++)
-                    if (HeapMath.Heaps(At, row, frame, 1f, 0f, x * 600f, z * 600f, up, 0f) > 0f) hits++;
-                return hits;
+                int word = (int)(top / 16000f * 65535f + 0.5f);
+                byte hi = (byte)(word >> 8), lo = (byte)(word & 255);
+                float decoded = (hi * 256 + lo) / 65535f * 16000f;
+                maxErr = Math.Max(maxErr, Math.Abs(decoded - top));
             }
-            int low = Inside(0.5f, 200f), field = Inside(0.5f, 0.9f * depth), shoots = Inside(0.5f, 1.2f * depth);
-            TestRunner.Assert(low > 2500 && low < 7500, $"half a sky of heaps covers about half the ground: {low / 100f} %");
-            TestRunner.Assert(shoots > 0 && field < low / 2 && shoots < field, $"most stay low and a few shoot up: {field / 100f} % and {shoots / 100f} %");
-            TestRunner.AssertEqual(0, Inside(0f, 200f), "no heap without cover");
-            TestRunner.AssertEqual(0, Inside(0.5f, 2.2f * depth), "nothing stands above the height the maps allow for");
-            TestRunner.Assert(HeapMath.StormTower(1f, 6000f, 10000f, 1f) > 1000f && HeapMath.StormTower(0f, 6000f, 10000f, 1f) < 0f, "a tower stands on its axis, not at its rim");
+            TestRunner.Assert(maxErr < 0.25f, $"16-bit top quantization error stays < 0.25 m (got {maxErr:F4} m)");
         });
 
         TestRunner.Run("Beads stay on parked glass and let go during the take-off run", () =>
@@ -827,6 +896,17 @@ internal static class CloudReducedTests
                 int cells = field.ActiveCellCount(0f, 0f, 50000f);
                 total += cells;
                 if (cells == 0) empty++;
+                if (cells > 0)
+                {
+                    var nearest = new StormCell[4];
+                    if (field.NearestStorms(0f, 0f, 50000f, nearest) > 0)
+                    {
+                        field.Frame.FromTape(nearest[0].X, nearest[0].Z, out float wx, out float wz);
+                        WeatherPoint sp = field.Sample(wx, wz);
+                        TestRunner.Assert(sp.CellShape > 0.3f && sp.LowTop > sp.CloudBase + 2000f,
+                            $"LocalStormSet outbreak drives CellShape and LowTop (shape={sp.CellShape:F2}, depth={sp.LowTop - sp.CloudBase:F0})");
+                    }
+                }
             }
             float mean = total / (float)seeds;
             TestRunner.Assert(mean >= 2f && mean <= 6f && empty < seeds / 3, $"mean {mean:F1} active cells, {empty} of {seeds} maps empty");

@@ -22,27 +22,6 @@ internal static class NativeTakeover
     public static bool Stale(float now, float presentedAt) => now - presentedAt > StaleSeconds;
 }
 
-internal struct DiscoveryGate
-{
-    private int aircraft, manager;
-    private bool done;
-
-    public bool Needs(int aircraftId, int managerId)
-    {
-        if (aircraftId != 0 && aircraftId != aircraft) { aircraft = aircraftId; done = false; }
-        if (managerId != 0 && managerId != manager) { manager = managerId; done = false; }
-        if (done) return false;
-        done = true;
-        return true;
-    }
-
-    public void Reset()
-    {
-        aircraft = manager = 0;
-        done = false;
-    }
-}
-
 internal struct BoardEffective
 {
     public ushort Voiced;
@@ -205,6 +184,9 @@ internal sealed class BoardFrame
     public ArmsState Arms;
 
     public DamageState Damage;
+
+    /// <summary>What the aircraft's own panel says in the pilot's view, so the glass does not repeat it. FuelSaid: there or on a lamp.</summary>
+    public bool FuelOnPanel, StoresOnPanel, FuelSaid;
 
     public bool HasTicker;
     public TickerLine Ticker;

@@ -22,7 +22,6 @@ public sealed class AvTabs
         AvFlow flow,
         string[] names,
         Action<int> onChanged,
-        bool brackets,
         string cardVariant)
     {
         this.onChanged = onChanged;
@@ -32,7 +31,7 @@ public sealed class AvTabs
         {
             SegmentedBar = flow.Add(AvSegmented.Strip(flow.Content, names, () => selected, Select));
             for (int i = 0; i < n; i++)
-                Cards[i] = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, brackets: brackets, variant: cardVariant));
+                Cards[i] = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, variant: cardVariant));
             ApplyVisibility(0);
             SegmentedBar.Refresh();
         }
@@ -42,9 +41,8 @@ public sealed class AvTabs
         AvFlow flow,
         string[] names,
         Action<int> onChanged = null,
-        bool brackets = true,
         string cardVariant = null) =>
-        new AvTabs(flow, names, onChanged, brackets, cardVariant);
+        new AvTabs(flow, names, onChanged, cardVariant);
 
     public AvFlow Page(int index) =>
         Cards != null && index >= 0 && index < Cards.Length ? Cards[index].Flow : null;

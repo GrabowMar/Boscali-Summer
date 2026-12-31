@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -9,6 +10,7 @@ using NuclearOption.Effects;
 using NuclearOption.PhysicalHUD;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
@@ -20,7 +22,10 @@ internal static class CockpitHeadRotationPatch
 
     // Native smoothing reads the previous local rotation. Remove our last head offset
     // first so it cannot accumulate into the pilot's aim over successive frames.
-    private static void Prefix() => CockpitHeadResetPatch.RestoreView();
+    private static void Prefix()
+    {
+        if (CockpitImmersionService.Live != null) CockpitHeadResetPatch.RestoreView();
+    }
 
     private static void Postfix(CameraStateManager cam)
     {
@@ -58,13 +63,14 @@ internal static class GunShotShakePatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.GunSpawnBullet;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Postfix(Gun __instance)
+    private static void Postfix(Gun __instance, Transform[] ___muzzles)
     {
         if (__instance == null) return;
         try
         {
             if (CockpitImmersionService.IsCockpitActive && ReferenceEquals(__instance.attachedUnit, CockpitImmersionService.FollowingUnit))
                 CockpitImmersionService.OnGunShot(__instance);
+            CombatMinorFx.OnGunShot(__instance, ___muzzles);
         }
         catch (Exception ex) { PatchGuard.Report("Immersion.GunShotShake", ex); }
     }
@@ -104,18 +110,72 @@ internal static class PlayerHitPatch
     }
 }
 
+// The red picture over the whole screen gives way to the pilot's own eyes (PilotEyes).
+[HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.FlashHurt))]
+internal static class HurtPicturePatch
+{
+    private static bool Prefix(GameplayUI __instance, float remainingHitPoints)
+    {
+        if (!CockpitImmersionService.ShowsWounds) return true;
+        __instance.pilotHitPoints = remainingHitPoints;
+        return false;
+    }
+}
+
 internal static class SoftTones
 {
     private const float CutoffHz = 2600f;
     private const float Gain = 0.6f;
     private const float LongestSeconds = 5f;
 
-    internal static ConfigEntry<bool> Master;
-    internal static ConfigEntry<bool> Soft;
+    private static ConfigEntry<bool> master;
+    private static ConfigEntry<bool> soft;
+    private static bool onCached;
     private static readonly Dictionary<AudioClip, AudioClip> softened = new Dictionary<AudioClip, AudioClip>();
+    private static readonly List<AudioClip> createdClips = new List<AudioClip>();
     private static readonly HashSet<AudioClip> exempt = new HashSet<AudioClip>();
 
-    internal static bool On => Soft != null && Soft.Value && Master != null && Master.Value;
+    internal static ConfigEntry<bool> Master
+    {
+        get => master;
+        set
+        {
+            if (ReferenceEquals(master, value)) return;
+            if (master != null) master.SettingChanged -= OnSettingChanged;
+            master = value;
+            if (master != null) master.SettingChanged += OnSettingChanged;
+            SyncOn();
+        }
+    }
+
+    internal static ConfigEntry<bool> Soft
+    {
+        get => soft;
+        set
+        {
+            if (ReferenceEquals(soft, value)) return;
+            if (soft != null) soft.SettingChanged -= OnSettingChanged;
+            soft = value;
+            if (soft != null) soft.SettingChanged += OnSettingChanged;
+            SyncOn();
+        }
+    }
+
+    internal static bool On => onCached;
+
+    private static void OnSettingChanged(object sender, EventArgs e) => SyncOn();
+    private static void SyncOn() => onCached = soft != null && soft.Value && master != null && master.Value;
+
+    internal static void Release()
+    {
+        Master = null;
+        Soft = null;
+        for (int i = 0; i < createdClips.Count; i++)
+            if (createdClips[i] != null) UnityEngine.Object.Destroy(createdClips[i]);
+        createdClips.Clear();
+        softened.Clear();
+        exempt.Clear();
+    }
 
     internal static void Exempt(AudioClip clip)
     {
@@ -147,6 +207,7 @@ internal static class SoftTones
                 }
                 soft = AudioClip.Create(clip.name + ".soft", samples, channels, clip.frequency, false);
                 soft.SetData(data, 0);
+                createdClips.Add(soft);
             }
         }
         softened[clip] = soft;
@@ -284,13 +345,27 @@ internal static class InterfaceSoftPatch
             yield return GameRefs.NativeCore.SoundManagerPlayMenu;
     }
 
-    private static void Prefix(ref AudioClip audioClip)
+    private static bool Prefix(ref AudioClip audioClip)
     {
         try
         {
+            if (HudCue(audioClip) is VisorClip cue) { VisorSound.Play(cue); return false; }
             if (SoftTones.On) audioClip = SoftTones.Soften(audioClip);
         }
         catch (Exception ex) { PatchGuard.Report("Immersion.InterfaceSoft", ex); }
+        return true;
+    }
+
+    // The mod's sound for one the game's own HUD is about to play; null leaves the game's.
+    private static VisorClip? HudCue(AudioClip clip)
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        if (!VisorSound.Enabled || clip == null || hud == null) return null;
+        if (clip == hud.selectSound) return VisorClip.Target;
+        if (clip == hud.deselectSound) return VisorClip.Untarget;
+        if (clip == hud.deselectAllSound) return VisorClip.Clear;
+        if (clip == hud.weaponSwitchSound) return VisorClip.Weapon;
+        return GameAssets.i != null && clip == GameAssets.i.hitMarkerSound ? VisorClip.Hit : null;
     }
 }
 
@@ -364,16 +439,18 @@ internal static class NearMissCrackPatch
 {
     private static bool Prepare() => GameRefs.NativeCore.BulletTrajectoryTrace != null;
 
-    private static void Prefix(BulletSim.Bullet __instance, out GlobalPosition __state) =>
-        __state = __instance != null ? __instance.position : default;
+    private static void Prefix(BulletSim.Bullet __instance, out GlobalPosition __state)
+    {
+        if (!WorldFx.CrackArmed || __instance == null) { __state = default; return; }
+        __state = __instance.position;
+    }
 
     private static void Postfix(BulletSim.Bullet __instance, GlobalPosition __state, Transform muzzle, WeaponInfo info, Unit owner,
         bool hasCamera, GlobalPosition cameraPos)
     {
-        if (__instance == null) return;
+        if (__instance == null || !WorldFx.CrackArmed || muzzle != null || !hasCamera) return;
         try
         {
-            if (!WorldFx.CrackArmed || muzzle != null || !hasCamera) return;
             NearMissCrack.Consider(__state, __instance.position, __instance.velocity, info, owner, cameraPos);
         }
         catch (Exception ex) { PatchGuard.Report("Immersion.NearMissCrack", ex); }
@@ -451,19 +528,25 @@ internal static class ParkedAircraft
     {
         if (aircraft == null || SceneSingleton<CameraStateManager>.i == null) return;
         navLightsScratch.Clear();
-        aircraft.GetComponentsInChildren(true, navLightsScratch);
-        for (int i = 0; i < navLightsScratch.Count; i++)
+        try
         {
-            NavLights lights = navLightsScratch[i];
-            if (lights == null || lights.navLights == null) continue;
-            foreach (NavLights.NavLight light in lights.navLights)
+            aircraft.GetComponentsInChildren(true, navLightsScratch);
+            for (int i = 0; i < navLightsScratch.Count; i++)
             {
-                if (!CanToggle(light)) continue;
-                try { light.Toggle(on); }
-                catch (Exception ex) { ModLog.WarnOnce("Immersion.ParkedNavLightToggle", ex); }
+                NavLights lights = navLightsScratch[i];
+                if (lights == null || lights.navLights == null) continue;
+                foreach (NavLights.NavLight light in lights.navLights)
+                {
+                    if (!CanToggle(light)) continue;
+                    try { light.Toggle(on); }
+                    catch (Exception ex) { ModLog.WarnOnce("Immersion.ParkedNavLightToggle", ex); }
+                }
             }
         }
-        navLightsScratch.Clear();
+        finally
+        {
+            navLightsScratch.Clear();
+        }
     }
 
     private static bool CanToggle(NavLights.NavLight light)
@@ -571,5 +654,263 @@ internal static class NuclearShockwavePatch
             WorldFx.OnNuclearBlast(global, ___yieldKilotons);
         }
         catch (Exception ex) { PatchGuard.Report("Immersion.NuclearShockwave", ex); }
+    }
+}
+
+// --- Aircraft, Countermeasures & Combat Minor VFX Overhaul Patches (air-vfx) ---
+
+[HarmonyPatch]
+internal static class IrFlareLaunchPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.IrFlareLaunch;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(IRFlare __instance)
+    {
+        try { FlareField.Track(__instance); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.IrFlareLaunch", ex); }
+    }
+}
+
+[HarmonyPatch]
+internal static class IrFlareEmitPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.IrFlareEmit;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix() => !FlareField.IsOwningVisuals;
+}
+
+[HarmonyPatch]
+internal static class SpecialFlareLaunchPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.SpecialFlareLaunch;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(SpecialFlare __instance)
+    {
+        try { FlareField.Track(__instance); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.SpecialFlareLaunch", ex); }
+    }
+}
+
+[HarmonyPatch]
+internal static class SpecialFlareEmitPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.SpecialFlareEmit;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix() => !FlareField.IsOwningVisuals;
+}
+
+/// <summary>
+/// Eliminates vanilla JetNozzle.Afterburner.Run per-frame `.material` cloning by routing `_EmissionColor`,
+/// `_Brightness`, and `_Temperature` through cached per-renderer MaterialPropertyBlocks while preserving exact
+/// afterburner audio, thrust, fuel consumption, and IR parity.
+/// </summary>
+[HarmonyPatch]
+internal static class JetAfterburnerMpbPatch
+{
+    private static readonly MethodInfo RendererGetMaterial = AccessTools.PropertyGetter(typeof(Renderer), nameof(Renderer.material));
+    private static readonly MethodInfo MaterialSetColor = AccessTools.Method(typeof(Material), nameof(Material.SetColor), new[] { typeof(string), typeof(Color) });
+    private static readonly MethodInfo MaterialSetFloat = AccessTools.Method(typeof(Material), nameof(Material.SetFloat), new[] { typeof(string), typeof(float) });
+    private static readonly MethodInfo HelperSetColor = AccessTools.Method(typeof(EngineVfxField), nameof(EngineVfxField.SetNozzleGlowColorMpb));
+    private static readonly MethodInfo HelperSetFloat = AccessTools.Method(typeof(EngineVfxField), nameof(EngineVfxField.SetFlameFloatMpb));
+
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.JetAfterburnerRun;
+    private static bool Prepare() => TargetMethod() != null && RendererGetMaterial != null &&
+        MaterialSetColor != null && MaterialSetFloat != null && HelperSetColor != null && HelperSetFloat != null;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var list = new List<CodeInstruction>(instructions);
+        int matGets = 0, setters = 0;
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            CodeInstruction ci = list[i];
+            if (ci.opcode != OpCodes.Callvirt && ci.opcode != OpCodes.Call) continue;
+            if (ReferenceEquals(ci.operand, RendererGetMaterial)) matGets++;
+            else if (ReferenceEquals(ci.operand, MaterialSetColor) || ReferenceEquals(ci.operand, MaterialSetFloat)) setters++;
+        }
+
+        // Only commit rewritten IL when every Renderer.get_material matches a rewritten Material setter 1:1.
+        if (matGets <= 0 || matGets != setters)
+        {
+            ModLog.WarnOnce("Immersion.JetAfterburnerMpbPatch", $"Unexpected IL shape (gets={matGets}, setters={setters}); leaving vanilla Run intact.");
+            return list;
+        }
+
+        // Mutate instructions in place so Harmony preserves all branch labels and exception blocks.
+        for (int i = 0; i < list.Count; i++)
+        {
+            CodeInstruction ci = list[i];
+            if (ci.opcode != OpCodes.Callvirt && ci.opcode != OpCodes.Call) continue;
+            if (ReferenceEquals(ci.operand, RendererGetMaterial))
+            {
+                ci.opcode = OpCodes.Nop;
+                ci.operand = null;
+            }
+            else if (ReferenceEquals(ci.operand, MaterialSetColor))
+            {
+                ci.opcode = OpCodes.Call;
+                ci.operand = HelperSetColor;
+            }
+            else if (ReferenceEquals(ci.operand, MaterialSetFloat))
+            {
+                ci.opcode = OpCodes.Call;
+                ci.operand = HelperSetFloat;
+            }
+        }
+        return list;
+    }
+}
+
+[HarmonyPatch]
+internal static class JetNozzleHeatHazeCullPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.JetNozzleSlowUpdate;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.VfxRefs.JetNozzleHeatHazeSystemGetter != null;
+
+    private static void Postfix(JetNozzle __instance)
+    {
+        try { EngineVfxField.UpdateVanillaHeatHaze(__instance); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.JetNozzleHeatHazeCull", ex); }
+    }
+}
+
+/// <summary>
+/// Eliminates vanilla ConstantSpeedProp.PropAnimate per-frame `.mesh` and `.material` cloning while keeping
+/// hub rotation, blade visibility, and propeller audio 100% identical to vanilla.
+/// </summary>
+[HarmonyPatch]
+internal static class ConstantSpeedPropPerfPatch
+{
+    private static readonly MethodInfo FilterSetMesh = AccessTools.PropertySetter(typeof(MeshFilter), nameof(MeshFilter.mesh));
+    private static readonly MethodInfo RendererSetMaterial = AccessTools.PropertySetter(typeof(Renderer), nameof(Renderer.material));
+    private static readonly MethodInfo HelperSetMesh = AccessTools.Method(typeof(EngineVfxField), nameof(EngineVfxField.SetSharedMeshCached));
+    private static readonly MethodInfo HelperSetMaterial = AccessTools.Method(typeof(EngineVfxField), nameof(EngineVfxField.SetSharedMaterialCached));
+
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.ConstantSpeedPropAnimate;
+    private static bool Prepare() => TargetMethod() != null && FilterSetMesh != null && RendererSetMaterial != null &&
+        HelperSetMesh != null && HelperSetMaterial != null;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var list = new List<CodeInstruction>(instructions);
+        for (int i = 0; i < list.Count; i++)
+        {
+            CodeInstruction ci = list[i];
+            if ((ci.opcode == OpCodes.Callvirt || ci.opcode == OpCodes.Call) && ReferenceEquals(ci.operand, FilterSetMesh))
+            {
+                ci.opcode = OpCodes.Call;
+                ci.operand = HelperSetMesh;
+            }
+            else if ((ci.opcode == OpCodes.Callvirt || ci.opcode == OpCodes.Call) && ReferenceEquals(ci.operand, RendererSetMaterial))
+            {
+                ci.opcode = OpCodes.Call;
+                ci.operand = HelperSetMaterial;
+            }
+        }
+        return list;
+    }
+}
+
+/// <summary>
+/// Eliminates vanilla PropFan.Prop.Animate per-frame `.mesh` cloning on tiltrotors/propfans.
+/// </summary>
+[HarmonyPatch]
+internal static class PropFanPerfPatch
+{
+    private static readonly MethodInfo FilterSetMesh = AccessTools.PropertySetter(typeof(MeshFilter), nameof(MeshFilter.mesh));
+    private static readonly MethodInfo HelperSetMesh = AccessTools.Method(typeof(EngineVfxField), nameof(EngineVfxField.SetSharedMeshCached));
+
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.PropFanPropAnimate;
+    private static bool Prepare() => TargetMethod() != null && FilterSetMesh != null && HelperSetMesh != null;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var list = new List<CodeInstruction>(instructions);
+        for (int i = 0; i < list.Count; i++)
+        {
+            CodeInstruction ci = list[i];
+            if ((ci.opcode == OpCodes.Callvirt || ci.opcode == OpCodes.Call) && ReferenceEquals(ci.operand, FilterSetMesh))
+            {
+                ci.opcode = OpCodes.Call;
+                ci.operand = HelperSetMesh;
+            }
+        }
+        return list;
+    }
+}
+
+/// <summary>
+/// Suppresses duplicate vanilla VaporEmitter contrails and aerodynamic/transonic vapour whenever Boscali's GPU
+/// contrails or batched vapour field own them (or on Performance tier), eliminating nozzle-lip clipping and
+/// vanilla's 50 Hz transonic AnimationCurve.SetKeys rebuilds.
+/// </summary>
+[HarmonyPatch]
+internal static class VanillaVaporSuppressPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.VaporEmitterEmit;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.VfxRefs.VaporEmitterContrailRef != null;
+
+    private static bool Prefix(VaporEmitter __instance)
+    {
+        if (__instance == null) return true;
+        try
+        {
+            ref readonly VisualProfile vp = ref FxBus.Profile;
+            bool isContrail = GameRefs.VfxRefs.VaporEmitterContrailRef(__instance);
+            bool suppress = isContrail
+                ? (WorldFx.ContrailsOwning || vp.ContrailTier == 0)
+                : (WorldFx.VapourOwning || vp.VapourTier == 0);
+            if (suppress)
+            {
+                // Stop/clear playOnAwake or localSpace emitters so no vanilla contrail/vapor particles leak at the nozzle.
+                ParticleSystem ps = __instance.particles;
+                if (ps != null && (ps.isPlaying || ps.particleCount > 0))
+                    ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                return false;
+            }
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.VanillaVaporSuppress", ex); }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(ParticleEffectManager), nameof(ParticleEffectManager.GetPrefabEffect))]
+internal static class PrefabImpactCheckoutPatch
+{
+    private static void Postfix(ParticleEffectManager.PrefabEffect __result)
+    {
+        try { CombatMinorFx.MarkCheckedOut(__result); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.PrefabImpactCheckout", ex); }
+    }
+}
+
+[HarmonyPatch]
+internal static class PrefabImpactFxPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.PrefabEffectPlay;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(ParticleEffectManager.PrefabEffect __instance, Vector3 position, Quaternion rotation)
+    {
+        try { return CombatMinorFx.OnPrefabEffectPlay(__instance, position, rotation); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.PrefabImpactFx", ex); return true; }
+    }
+}
+
+[HarmonyPatch]
+internal static class TracerCrispnessPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.VfxRefs.BulletSimTracerViewSetup;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(object __instance)
+    {
+        try { CombatMinorFx.OnTracerSetup(__instance); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.TracerCrispness", ex); }
     }
 }

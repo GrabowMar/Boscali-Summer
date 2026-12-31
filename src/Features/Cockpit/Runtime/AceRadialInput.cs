@@ -45,14 +45,15 @@ internal static class CockpitStateProbe
 }
 
 /// <summary>
-/// Takes mouse and keyboard away from the flight controls while the interaction menu is open, shows or blanks the cursor,
-/// and gives all of it back on close.
+/// Takes mouse, keyboard and the stick or gamepad button that chooses away from the flight controls while the interaction menu
+/// is open, shows or blanks the cursor, and gives all of it back on close.
 /// </summary>
 internal static class AceRadialInputGuard
 {
     private static bool held;
     private static bool ownsCursorFlag;
     private static bool mouseTaken, keyboardTaken, cursorBlank;
+    private static readonly List<ActionElementMap> lockedMaps = new List<ActionElementMap>();
 
     public static bool Held => held;
 
@@ -73,10 +74,30 @@ internal static class AceRadialInputGuard
         if (keyboard != null && keyboard.enabled) { keyboard.enabled = false; keyboardTaken = true; }
     }
 
+    /// <summary>The menu button of a stick or gamepad only chooses while the menu is open: whatever else the player bound to it stays off.</summary>
+    public static void LockPadButton()
+    {
+        Player pad = GameManager.playerInput;
+        if (!held || pad == null) return;
+        foreach (ActionElementMap menu in pad.controllers.maps.ElementMapsWithAction(ControllerType.Joystick, AceRadialInputSource.PadPress, true))
+            foreach (ControllerMap map in pad.controllers.maps.GetAllMaps(ControllerType.Joystick))
+            {
+                if (map.controllerId != menu.controllerMap.controllerId) continue;
+                foreach (ActionElementMap other in map.AllMaps)
+                {
+                    if (!other.enabled || other.elementIdentifierId != menu.elementIdentifierId || other.actionId == menu.actionId) continue;
+                    other.enabled = false;
+                    lockedMaps.Add(other);
+                }
+            }
+    }
+
     public static void Release()
     {
         if (!held) return;
         held = false;
+        foreach (ActionElementMap map in lockedMaps) map.enabled = true;
+        lockedMaps.Clear();
         if (mouseTaken) { Mouse mouse = TryMouse(); if (mouse != null) mouse.enabled = true; mouseTaken = false; }
         if (keyboardTaken) { Keyboard keyboard = TryKeyboard(); if (keyboard != null) keyboard.enabled = true; keyboardTaken = false; }
         if (ownsCursorFlag) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
@@ -195,6 +216,16 @@ internal sealed class AceRadialInputSource
             if (map.elementIdentifierId >= 3) radialMouse.Add(map.elementIdentifierId - 3);
     }
 
+    /// <summary>What the player's own controller calls the button of this action.</summary>
+    public static string PadName(string action, string otherwise)
+    {
+        Player pad = GameManager.playerInput;
+        if (pad == null) return otherwise;
+        foreach (ActionElementMap map in pad.controllers.maps.ButtonMapsWithAction(ControllerType.Joystick, action, true))
+            if (!string.IsNullOrEmpty(map.elementIdentifierName)) return MenuText.Upper(map.elementIdentifierName, 12);
+        return otherwise;
+    }
+
     private bool RadialRawHeld()
     {
         foreach (KeyCode k in radialKeys) if (Input.GetKey(k)) return true;
@@ -265,7 +296,9 @@ internal sealed class AceRadialInputSource
             }
             else
             {
-                float rx = pad.GetAxis(PadHorizontal), ry = pad.GetAxis(PadVertical);
+                // The game's other setting steers its wheel with the view stick; the mouse is off while the menu is open.
+                bool view = PlayerSettings.radialControl == 1;
+                float rx = pad.GetAxis(view ? "Pan View" : PadHorizontal), ry = pad.GetAxis(view ? "Tilt View" : PadVertical);
                 if (!stickInit) { lastRawStickX = rx; lastRawStickY = ry; stickInit = true; }
                 else
                 {
@@ -294,7 +327,7 @@ internal sealed class AceRadialInputSource
     {
         if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return true;
         if (openKey != KeyCode.None && Input.GetKey(openKey)) return true;
-        if (radial && RadialRawHeld()) return true;
+        if (radial && RadialHeld()) return true;
         foreach (KeyCode k in HeldKeys) if (Input.GetKey(k)) return true;
         for (int n = 0; n <= 9; n++) if (Input.GetKey(KeyCode.Alpha0 + n) || Input.GetKey(KeyCode.Keypad0 + n)) return true;
         return false;

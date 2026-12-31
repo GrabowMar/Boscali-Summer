@@ -180,6 +180,8 @@ internal static class WeatherState
     public static bool NativeCloudsHeld;
     // Set by a map above Savra's air: no weather, haze, vapour or halos there.
     public static bool Airless;
+    // Set while the view is a satellite's (a unit switch), which looks through the weather: no clouds, rain or rain haze are drawn.
+    public static bool SeesThrough;
     public static Func<bool> ReducedFlashes;
     public static Vector4 StormFlash;
 
@@ -289,6 +291,7 @@ internal static class WeatherState
     public static bool IsCameraExcluded(Camera camera)
     {
         if (camera == null) return false;
+        if (SeesThrough) return true;
         for (int i = 0; i < cameraExclusions.Count; i++)
             if (cameraExclusions[i](camera)) return true;
         return false;
@@ -325,6 +328,7 @@ internal static class WeatherState
         cameraExclusions.Clear();
         NativeOverride = null;
         ReducedFlashes = null;
+        SeesThrough = false;
         MapClimate.Current = () => null;
         ActiveSlot.Unbind();
     }

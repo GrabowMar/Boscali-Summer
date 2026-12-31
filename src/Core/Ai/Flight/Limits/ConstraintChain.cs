@@ -41,7 +41,7 @@ internal sealed class ConstraintChain
         float excess = s.Vel.Y - c.VelCmd.Y;
         if (slow > 0f && excess > 0f && speed > 1f)
         {
-            float keep = slow * Scalar.G * excess / speed, along = Vec3.Dot(c.Accel, path);
+            float keep = slow * Scalar.Pull * excess / speed, along = Vec3.Dot(c.Accel, path);
             if (along < keep)
             {
                 c.Accel += path * (keep - along);
@@ -57,7 +57,7 @@ internal sealed class ConstraintChain
         if (push > 0f && across.SqrLength > 1e-4f)
         {
             Vec3 lift = Vec3.Cross(path, across.Normalized);
-            float vertical = Vec3.Dot(c.Accel + Vec3.Up * Scalar.G, lift) / Scalar.G;
+            float vertical = Vec3.Dot(c.Accel + Vec3.Up * Scalar.Pull, lift) / Scalar.G;
             if (vertical < push)
             {
                 c.Accel += lift * ((push - vertical) * Scalar.G);
@@ -188,7 +188,7 @@ internal sealed class ConstraintChain
     private static float RecoveryDelay(in AircraftState s, AirframeProfile p, out float pull)
     {
         float available = System.Math.Min(p.GLimit, p.LiftLimitedG(s.Eas));
-        pull = System.Math.Max(1f, (available - 1f) * Scalar.G);
+        pull = System.Math.Max(1f, available * Scalar.G - Scalar.Pull);
         return System.Math.Abs(s.BankDeg) / System.Math.Max(1f, p.RollRateMaxDps) + 0.5f * System.Math.Max(0f, available - 1f) / NzSlew;
     }
 

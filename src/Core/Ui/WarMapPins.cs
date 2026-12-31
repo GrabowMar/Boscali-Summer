@@ -4,8 +4,8 @@ using BoscaliSummer.Core.State;
 namespace BoscaliSummer.Core.Ui;
 
 // Shared by the flat viewport and the satellite surface for non-overlapping strategic resource plant
-// markers. Clickable Front pin buttons were retired in favor of StrMapHitLayer so map drags are never
-// intercepted and folded STR drawers stay clean.
+// markers. Sector selection runs through SectorMapController so map drags are never intercepted and
+// folded STR drawers stay clean.
 internal sealed class WarMapPins
 {
     private const int Capacity = 12;

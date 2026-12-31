@@ -12,10 +12,14 @@ internal static partial class MfdStrings
 
     internal static class StrPanel
     {
-        public static string TabTheaterTip = "Frontline sectors, 1-click postures, and Battle Group assignments.";
-        public static string TabAirOpsTip = "Standing air doctrine, 1-click formation launches, live air packages, and OPS link.";
-        public static string TabHqIntelTip = "Theater doctrine, economy presets, Battle Group deployment, and FOW digest.";
+        public static string TabSectors = "SECTORS";
+        public static string TabArmies = "ARMIES";
+        public static string TabContracts = "CONTRACTS";
+        public static string TabSectorsTip = "Strategic sectors, ownership, supply, bonuses, and plant status.";
+        public static string TabArmiesTip = "Army groups, deployment, stances, orders, and assigned generals.";
+        public static string TabContractsTip = "Active and offered pilot sortie contracts tied to sectors.";
         public static string FoldDrawerTip = "Fold the STR drawer to view the full map.";
+
         public static string SeatLockedTip = "Command seat is locked by the host.";
         public static string YouCommand = "You command";
         public static string YouCommandLocked = "You cmd (Locked)";
@@ -26,7 +30,6 @@ internal static partial class MfdStrings
         public static string LockedToAppointTip = "Seat is locked to host appointment.";
         public static string TakeSeatTip = "Take theater command. The AI General runs the war when the seat is released.";
         public static string PlayerFallback = "Player";
-        public static string TakeCommandMapTools = "Take command to use map tools.";
         public static string HostControls = "Host controls";
         public static string Lock = "Lock";
         public static string Unlock = "Unlock";
@@ -38,218 +41,100 @@ internal static partial class MfdStrings
         public static string CurrentHolderText = "{0} (Current)";
         public static string CurrentHolder(string name) => F(CurrentHolderText, name);
 
-        public static string Objectives = "Objectives";
-        public static string NoObjectives = "No town to hold or take yet.";
-        public static string ShowTownTip = "Click to show this town on the map.";
-        public static string MoreObjectivesText = "{0} more on the map";
-        public static string MoreObjectives(int count) => F(MoreObjectivesText, count);
-        public static string Order = "Order";
-        public static string OrderAuto = "Auto";
-        public static string OrderAutoTip = "The staff decides what to do with this town.";
-        public static string OrderDefend = "Defend";
-        public static string OrderDefendTip = "Hold this town and keep its Battle Groups there.";
-        public static string OrderWithdraw = "Withdraw";
-        public static string OrderWithdrawTip = "Give this town up and pull its Battle Groups back.";
-        public static string OrderAttack = "Attack";
-        public static string OrderAttackTip = "Take this town, then hold it. The staff gathers the strength first.";
-        public static string OrderLeaveAlone = "Leave alone";
-        public static string OrderLeaveAloneTip = "Do not attack this town. Attacks on others go around it.";
-        public static string Tempo = "Tempo";
-        public static string TempoCareful = "Careful";
-        public static string TempoCarefulTip = "Longer build-up. Waits for favorable odds.";
-        public static string TempoBalanced = "Balanced";
-        public static string TempoBalancedTip = "Standard build-up and readiness.";
-        public static string TempoRush = "Rush";
-        public static string TempoRushTip = "Shorter build-up. Accepts lower readiness.";
-        public static string FrontSectors = "Front sectors";
-        public static string Posture = "Posture";
-        public static string PostureHold = "Hold";
-        public static string PostureAdvance = "Advance";
-        public static string PostureBreakthrough = "Breakthrough";
-        public static string PostureFallBack = "Fall back";
-        public static string PostureHoldTip = "Hold the line and dig entrenchments.";
-        public static string PostureAdvanceTip = "Measured combined-arms advance along the front.";
-        public static string PostureBreakthroughTip = "Concentrated spearhead push on the front's objective. Takes the main effort.";
-        public static string PostureFallBackTip = "Withdraw cleanly toward rear fallback positions.";
-        public static string MainEffort = "Main effort";
-        public static string Priority = "Priority";
-        public static string Attack = "Attack";
-        public static string Defend = "Defend";
-        public static string MainEffortTip = "Toggle Main Effort priority for reinforcements and air support.";
-        public static string AttackTip = "Drag from a front onto a hostile zone on the map to launch an offensive.";
-        public static string DefendTip = "Click a friendly zone to garrison/fortify, or drag to draw a fallback line.";
-        public static string DeleteDrawnLine = "Delete drawn line";
-        public static string DeleteDrawnLineTip = "Remove the selected player-drawn fallback line.";
-        public static string BattleGroups = "Battle groups";
-        public static string NoBattleGroupsFielded = "No Battle Groups fielded.";
-        public static string NoBattleGroupsHint = "Assign fronts or spawn ground assets as the war develops.";
-        public static string NoBattleGroupsMission = "No Battle Groups in this mission.";
+        public static string Sectors = "Sectors";
+        public static string NoSectors = "No strategic sectors available.";
+        public static string NoOwnedSectors = "No owned sectors.";
+        public static string SelectedSector = "SELECTED SECTOR";
+        public static string Assign = "ASSIGN";
+        public static string Generals = "GENERALS";
+        public static string BluZero = "BLU 0";
+        public static string RedZero = "RED 0";
+        public static string ZeroContested = "0 CONTESTED";
+        public static string SectorOrderGarrison = "GARRISON";
+        public static string SectorOrderAttack = "ATTACK";
+        public static string SectorOrderReserve = "RESERVE";
+        public static string FortifySector = "Fortify";
+        public static string FortifySectorTip = "Fortify the most threatened owned hub in this sector.";
+        public static string FocusSectorTip = "Click to focus this sector on the map.";
+        public static string Contested = "CONTESTED";
+        public static string SupplyCut = "CUT";
+        public static string AnchorAirfield = "AIRFIELD";
+        public static string AnchorFortressIntact = "FORTRESS";
+        public static string AnchorFortressBreached = "FORT BREACHED";
+        public static string FortShort = "FORT";
+        public static string AirShort = "AIR";
+        public static string AttackNearest = "ATTACK (NEAREST)";
+        public static string GarrisonNearest = "GARRISON (NEAREST)";
+        public static string CtrlQuickAttack = "CTRL+RMB ATTACK";
+        public static string CtrlQuickGarrison = "CTRL+RMB GARRISON";
+        public static string AcceptSortieShort = "ACCEPT SORTIE";
+        public static string TakeCommandShort = "TAKE CMD";
+        public static string FortTag = "FORT";
+        public static string AirTag = "AIR";
+        public static string StanceBal = "BAL";
+        public static string StanceAgg = "AGG";
+        public static string StanceDef = "DEF";
+        public static string NoGroupsReady = "NO GROUPS READY";
+        public static string HoverSelectHint = "CLICK SELECT | RMB ACTIONS | CTRL+RMB DISPATCH";
+
+        public static string ArmyGroups = "Army groups";
+        public static string NoArmyGroupsFielded = "No army groups fielded.";
+        public static string DeployArmyGroup = "Deploy group";
+        public static string NoSpawnAvailable = "No friendly spawn zone in this sector.";
         public static string GroupSingular = "group";
         public static string GroupPlural = "groups";
         public static string VehicleSingular = "vehicle";
         public static string VehiclePlural = "vehicles";
-        public static string SendToTown = "Send to town";
-        public static string SendToTownTip = "Send the selected Battle Groups to the selected town. They hold it if it is ours, else they attack it.";
-        public static string AssignFront = "Assign front";
-        public static string Garrison = "Garrison";
-        public static string Reserve = "Reserve";
-        public static string AssignFrontTip = "Assign all selected Battle Groups to the currently selected front.";
-        public static string GarrisonTip = "Click a friendly zone on the map to garrison all selected Battle Groups there.";
-        public static string ReserveTip = "Pull all selected Battle Groups into theater reserve to recover readiness.";
-        public static string ReadOnlyUntilCommand = "Read only until you take command.";
-        public static string MapToolArmedFooter = "Map tool armed · Right-click or Esc cancels.";
-        public static string ToolHintAttack = "Attack armed · Drag from a front onto a hostile objective on the map.";
-        public static string ToolHintDefend = "Defend armed · Click a friendly zone to garrison/fortify, or drag to draw a fallback line.";
-        public static string ToolHintAirPackage = "Air package armed · Click a front or zone on the map to launch.";
-        public static string ToolHintDeployGroup = "Deploy armed · Click a friendly base or factory on the map.";
-        public static string ToolHintAssignGeneral = "Officer assign armed · Click a friendly front, factory, or city on the map.";
-        public static string Momentum = "Momentum";
-        public static string TrendSteady = "steady";
-        public static string TrendRising = "rising";
-        public static string TrendFalling = "falling";
-        public static string WarPool = "War pool";
-        public static string Morale = "Morale";
-        public static string NoDoctrine = "No doctrine";
-        public static string NoActiveFrontlines = "No active frontlines yet.";
-        public static string BattleGroupsSummaryText = "{0} · {1} · {2} in contact";
-        public static string BattleGroupsSummary(string groups, string vehicles, int inContact) =>
-            inContact > 0 ? F(BattleGroupsSummaryText, groups, vehicles, inContact) : groups + " · " + vehicles;
-        public static string SelectedGroupsCountText = "{0} battle groups selected";
+        public static string Deploy = "Deploy";
+        public static string DeployFromStockTip = "Deploy from reserve stockpile inside the selected sector.";
+        public static string BuyCostText = "Buy {0}";
+        public static string BuyCost(string cost) => F(BuyCostText, cost);
+        public static string EmergencyBuyTipText = "Emergency purchase ({0} from War Pool) inside the selected sector.";
+        public static string EmergencyBuyTip(string cost) => F(EmergencyBuyTipText, cost);
+        public static string SelectedGroupsCountText = "{0} groups selected";
         public static string SelectedGroupsCount(int count) => F(SelectedGroupsCountText, count);
-        public static string SelectedGroupReadyText = "{0} · rdy {1}";
-        public static string SelectedGroupReady(string name, string readyPct) => F(SelectedGroupReadyText, name, readyPct);
-        public static string FocusFrontTipText = "Click to focus Front #{0} on the map.";
-        public static string FocusFrontTip(string id) => F(FocusFrontTipText, id);
-        public static string MillionsText = "${0}M";
-        public static string Millions(string amount) => F(MillionsText, amount);
-        public static string MillionsPerMinText = "+{0}M/m";
-        public static string MillionsPerMin(string amount) => F(MillionsPerMinText, amount);
-        public static string TrendCaption(string trend) => trend == "rising" ? TrendRising : trend == "falling" ? TrendFalling : TrendSteady;
+        public static string ReadOnlyUntilCommand = "Read only until you take command.";
+        public static string AssignGeneral = "Assign general";
+        public static string Unassign = "Unassign";
+        public static string GeneralKia = "KIA";
+        public static string CommandStaffSummaryText = ", {0} KIA";
+        public static string CommandStaffSummaryText2 = "Command staff: {0} active ({1} posted{2})";
+        public static string CommandStaffSummary(int alive, int assigned, int kia) =>
+            F(CommandStaffSummaryText2, alive, assigned, kia > 0 ? F(CommandStaffSummaryText, kia) : "");
 
-        public static string StandingAirDoctrine = "Standing air doctrine";
-        public static string AirPriority = "Priority";
-        public static string AirPriorityBalanced = "Balanced";
-        public static string AirPriorityCap = "CAP";
-        public static string AirPriorityCas = "CAS";
-        public static string AirPrioritySead = "SEAD";
-        public static string AirPriorityHelo = "Helo";
-        public static string AirPriorityBalancedTip = "Balanced mix of CAP, CAS, and helicopter support.";
-        public static string AirPriorityCapTip = "Prioritize fighter sweeps to contest airspace.";
-        public static string AirPriorityCasTip = "Prioritize close air support against ground columns.";
-        public static string AirPrioritySeadTip = "Prioritize enemy radar and SAM suppression.";
-        public static string AirPriorityHeloTip = "Prioritize helicopter gunships and rotary air assaults.";
-        public static string FlightSize = "Flight size";
-        public static string AirSizePair = "2x Pair";
-        public static string AirSizeFlight = "4x Flight";
-        public static string AirSizeWing = "6x Wing";
-        public static string AirSizePairTip = "2-ship pairs: fast turnaround, broad coverage.";
-        public static string AirSizeFlightTip = "4-ship flights: standard tactical combat package.";
-        public static string AirSizeWingTip = "6-ship strike wings: heavy escorted mass.";
-        public static string FormationDispatch = "Formation dispatch";
-        public static string LiveAirPackages = "Live air packages";
-        public static string DispatchCapSweep = "CAP sweep";
-        public static string DispatchCasStrike = "CAS strike";
-        public static string DispatchSead = "SEAD flight";
-        public static string DispatchHeloAttack = "Helo attack";
-        public static string DispatchAirAssault = "Air assault";
-        public static string DispatchEscortedStrike = "Escorted strike";
-        public static string MapPick = "Map pick";
-        public static string MapPickTip = "Click any front or zone on the map to launch the selected air package.";
-        public static string NoTarget = "No target";
-        public static string Launch = "Launch";
-        public static string NoActiveAirFormations = "No active air formations airborne.";
-        public static string ClickToFocusMap = "Click to focus on map.";
-        public static string AirToolFooter = "Click any front or zone on the map to launch · Right-click or Esc cancels.";
-        public static string TakeCommandAirPackages = "Take command to launch air packages.";
-        public static string SpecialOperationsOps = "Special operations (ops)";
-        public static string OpenOps = "Open ops";
-        public static string AirReadinessText = "{0} of {1} airborne · {2} {2:Package|Packages}\nReady: {3} planes · {4} helicopters{5}";
-        public static string AirReadiness(string flying, string max, int packages, string fixedCount, string rotaryCount, string extraLine) =>
-            F(AirReadinessText, flying, max, packages, fixedCount, rotaryCount, extraLine);
-        public static string AirDoctrineReadOnlyLineText = "\nPriority {0} · {1}";
-        public static string AirDoctrineReadOnlyLine(string priority, string size) => F(AirDoctrineReadOnlyLineText, priority, size);
-        public static string AirMapPickPromptText = "Map pick: Click front/zone for {0}";
-        public static string AirMapPickPrompt(string kind) => F(AirMapPickPromptText, kind);
-        public static string AirTargetLabelText = "Target: {0}";
-        public static string AirTargetLabel(string front) => F(AirTargetLabelText, front);
-        public static string MoreAirPackagesText = "+{0} more airborne packages on map";
-        public static string MoreAirPackages(int count) => F(MoreAirPackagesText, count);
-        public static string OpsPointsSummaryText = "OPS points {0} / {1}  (+{2} per min)";
-        public static string OpsPointsSummary(string balance, string cap, string rate) =>
-            F(OpsPointsSummaryText, balance, cap, rate);
-        public static string DispatchPickTipText = "Click row to pick a target on the map for {0}.";
-        public static string DispatchPickTip(string title) => F(DispatchPickTipText, title);
-        public static string PackageCallsignText = "Pkg #{0}";
-        public static string PackageCallsign(int id) => F(PackageCallsignText, id);
-
-        public static string TheaterDoctrine = "Theater doctrine";
-        public static string DoctrineTotalWar = "Total war";
-        public static string DoctrineFortress = "Fortress";
-        public static string DoctrineShadowWar = "Shadow war";
-        public static string NoTheaterDoctrine = "No theater doctrine enacted.";
+        public static string Contracts = "Contracts";
+        public static string NoContracts = "No active or offered contracts.";
+        public static string AcceptContract = "Accept";
+        public static string CancelContract = "Cancel";
+        public static string ActiveContracts = "Active";
+        public static string OfferedContracts = "Offered";
+        public static string WarPool = "War pool";
         public static string EconomyResources = "Economy & resources";
         public static string FactoryPriority = "Factory priority";
         public static string PresetBalanced = "Balanced";
         public static string PresetArmor = "Armor";
         public static string PresetAirBlitz = "Air blitz";
-        public static string PresetFortress = "Fortress";
+        public static string PresetDefense = "Defense";
         public static string PresetBalancedTip = "Balanced factory allocation across economy, air, armor, and support.";
-        public static string PresetArmorTip = "Heavy armor & mechanized production surge.";
+        public static string PresetArmorTip = "Heavy armor and mechanized production surge.";
         public static string PresetAirBlitzTip = "Maximize fighter and helicopter airframe production.";
-        public static string PresetFortressTip = "Prioritize air defense, artillery, and synthetic resources.";
+        public static string PresetDefenseTip = "Prioritize air defense, artillery, and synthetic resources.";
         public static string ProductionDisabled = "Factory production is disabled for this mission.";
-        public static string DeployBattleGroup = "Deploy battle group";
-        public static string NoSpawnAvailable = "No friendly airbase or factory available for deployment.";
-        public static string NoSpawnShort = "No friendly base or factory available.";
-        public static string TheaterDigest = "Theater digest";
-        public static string BalanceTerritory = "Territory";
-        public static string BalanceBattleGroups = "Battle Groups";
-        public static string BalanceAirPackages = "Air Packages";
-        public static string BalanceSupply = "Supply";
-        public static string BalanceMoraleSieges = "Morale / Sieges";
-        public static string WholeTheater = "Whole theater";
-        public static string OurSide = "Our side";
-        public static string EnemySide = "Enemy side";
-        public static string ResourceShortageFooter = "Resource shortage is slowing the factories";
-        public static string ResOil = "Oil";
-        public static string ResMetal = "Metal";
-        public static string ResRare = "Rare";
-        public static string ResUranium = "Uranium";
-        public static string Deploy = "Deploy";
-        public static string BaseBtn = "Base";
-        public static string BasePickTip = "Click any friendly base or factory on the map to deploy this Battle Group there.";
-        public static string DeployFromStockTip = "Deploy from reserve stockpile at the nearest base.";
-        public static string CommandStaffSummaryText = ", {0} KIA";
-        public static string CommandStaffSummaryText2 = "Command staff: {0} active ({1} posted{2})";
-        public static string CommandStaffSummary(int alive, int assigned, int kia) =>
-            F(CommandStaffSummaryText2, alive, assigned, kia > 0 ? F(CommandStaffSummaryText, kia) : "");
-        public static string EconomySummaryText = "War pool $";
-        public static string EconomySummaryText2 = " (+${0}M per min)";
-        public static string EconomySummaryText3 = " +{0} synthetic";
-        public static string EconomySummaryText4 = "{0}{1}M{2} · {3} factories{4} · {5}% efficiency";
-        public static string EconomySummary(bool hasPool, string funds, string income, string factories, string synthetic, string effPct) =>
-            F(EconomySummaryText4, hasPool ? EconomySummaryText : "$", funds, hasPool ? F(EconomySummaryText2, income) : "", factories, string.IsNullOrEmpty(synthetic) ? "" : F(EconomySummaryText3, synthetic), effPct);
-        public static string DeployArmedPromptText = "Click a friendly base or factory on map to deploy {0}.";
-        public static string DeployArmedPrompt(string template) =>
-            F(DeployArmedPromptText, template);
-        public static string DeployNearestNoteText = "Deploy spawns at your nearest base for Front #{0}.";
-        public static string DeployNearestNoteText2 = "Deploy spawns at your nearest base.";
-        public static string DeployNearestNoteTownText = "Deploy spawns at your base nearest to {0}.";
-        public static string DeployNearestNote(int frontId) =>
-            frontId > 0 ? F(DeployNearestNoteText, frontId) : DeployNearestNoteText2;
-        public static string DeployNearestNote(string town) =>
-            string.IsNullOrEmpty(town) ? DeployNearestNoteText2 : F(DeployNearestNoteTownText, town);
-        public static string BuyCostText = "Buy {0}";
-        public static string BuyCost(string cost) => F(BuyCostText, cost);
-        public static string EmergencyBuyTipText = "Emergency fund purchase ({0} from War Pool) at the nearest base.";
-        public static string EmergencyBuyTip(string cost) => F(EmergencyBuyTipText, cost);
-        public static string VehiclesCountText = "{0} vehicles";
-        public static string VehiclesCount(string count) => F(VehiclesCountText, count);
-        public static string ResourceTipText = "{0} · Supply {1} / Demand {2} · Click to highlight map plants.";
+        public static string ResourceShortageFooter = "Resource shortage is slowing production";
+        public static string ResFuel = "Fuel";
+        public static string ResMunitions = "Munitions";
+        public static string ResComponents = "Components";
+        public static string ResNuclear = "Nuclear";
+        public static string ResourceTipText = "{0} / Supply {1} / Demand {2} / Click to highlight map plants.";
         public static string ResourceTip(string label, int supply, int demand) =>
             F(ResourceTipText, label, supply, demand);
-        public static string SiegesSuffixText = " · {0} SG";
-        public static string SiegesSuffix(string sieges) => F(SiegesSuffixText, sieges);
+        public static string MillionsText = "${0}M";
+        public static string Millions(string amount) => F(MillionsText, amount);
+        public static string MillionsPerMinText = "+{0}M/m";
+        public static string MillionsPerMin(string amount) => F(MillionsPerMinText, amount);
+        public static string VehiclesCountText = "{0} vehicles";
+        public static string VehiclesCount(string count) => F(VehiclesCountText, count);
+        public static string ClickToFocusMap = "Click to focus on map.";
     }
 
     internal static class OpsPanel
@@ -277,8 +162,8 @@ internal static partial class MfdStrings
         public static string ReturnToStrTip = "Return to Theater Command (STR)";
         public static string Missions = "Missions";
         public static string BaseDevelopment = "Base development";
-        public static string FobRequired = "FOB required";
         public static string FobRequiredShort = "FOB required";
+        public static string FobRequiredHint = "These missions start from a forward base.";
         public static string NoFobActiveFooter = "NO-FOB active";
         public static string NoFobCheatActive = "No-FOB cheat active";
         public static string NoFobCheatPill = "No-FOB";
@@ -426,6 +311,8 @@ internal static partial class MfdStrings
         public static string SatManeuvering(string sec) => F(SatManeuveringText, sec);
         public static string SatExactImpactText = "Exact impact in 30 km footprint · {0}";
         public static string SatExactImpact(string where) => F(SatExactImpactText, where);
+        public static string SatPodLandingText = "Lands on open ground in 30 km footprint · {0}";
+        public static string SatPodLanding(string where) => F(SatPodLandingText, where);
         public static string SatInstantImpactText = "Instant inside 30 km footprint · {0}";
         public static string SatInstantImpact(string where) => F(SatInstantImpactText, where);
         public static string MaxRangeText = "{0} max range";
@@ -442,6 +329,9 @@ internal static partial class MfdStrings
         public static string TeamTakes(string km) => F(TeamTakesText, km);
         public static string ImpactInText = "Impact in {0}";
         public static string ImpactIn(string sec) => F(ImpactInText, sec);
+        public static string TouchdownInText = "Touchdown in {0}";
+        public static string TouchdownIn(string sec) => F(TouchdownInText, sec);
+        public static string PodLanded = "Pod down · troops moving out";
         public static string BurningToText = "Burning to {0} · {1}";
         public static string BurningTo(string zone, string clock) => F(BurningToText, zone, clock);
         public static string DazzledSuffixText = "{0} · dazzled";
@@ -667,6 +557,7 @@ internal static partial class MfdStrings
         public static string EffectAsat = "Destroys enemy stationary satellite · 45s space denial";
         public static string EffectRodHeavy = "Exact aimpoint · 300 m kinetic blast & crater (6s drop)";
         public static string EffectRodCluster = "3-rod kinetic cluster · severs supply links (6s drop)";
+        public static string EffectDropPod = "OD-14 pod · 2 combat UGVs, 4 scouts, 3 infantry nests (11s drop)";
         public static string EffectJamHold = "5 km AoE · enemy radar range -45%, slow tracks (45s)";
         public static string EffectJamPulse = "10 km AoE · wide-area radar jam burst (18s)";
         public static string EffectBlackoutLocal = "5 km AoE · no shared tracks, regiments at 25% (35s)";
@@ -702,6 +593,8 @@ internal static partial class MfdStrings
         public static string Launch = "LAUNCH";
         public static string Load = "LOAD";
         public static string Leave = "LEAVE";
+        public static string Surface = "SURFACE";
+        public static string Submerge = "SUBMERGE";
 
         public static string On = "ON";
         public static string Off = "OFF";
@@ -714,7 +607,144 @@ internal static partial class MfdStrings
         public static string Ready = "READY";
         public static string Silent = "SILENT";
         public static string PickOnMap = "PICK ON MAP";
+        public static string Dived = "DIVED";
+        public static string Surfaced = "SURFACED";
         public static string ToAircraft = "TO AIRCRAFT";
         public static string ToMap = "TO MAP";
+        public static string Release = "RELEASE";
+        public static string Cancel = "CANCEL";
+    }
+
+    // What a submarine tells the player at her helm. Answers to an order go over the network: 32 characters at most.
+    internal static class Submarine
+    {
+        public static string Depth = "DEPTH";
+        public static string Surfacing = "SURFACING";
+        public static string Diving = "DIVING";
+        public static string TooShallow = "TOO SHALLOW TO DIVE";
+        public static string Flooded = "HULL FLOODED, CANNOT DIVE";
+        public static string ShallowAhead = "SHALLOW WATER, COMING UP";
+        public static string FloodedComingUp = "HULL FLOODED, COMING UP";
+        public static string HatchOpening = "OPENING HATCH";
+        public static string NoTarget = "NO TARGET: LOCK ONE OR USE THE FIRE MAP";
+    }
+
+    // Hover help for controls whose name alone does not say what they do.
+    internal static class Tips
+    {
+        // Encyclopedia
+        public static string OpenEntry = "Show this entry.";
+        // Faction
+        public static string FactionOwn = "Show your side's figures.";
+        public static string FactionOther = "Show the other side's figures.";
+        public static string FactionClass = "Show this class by type, with how many are in the field.";
+        public static string FactionAirbases = "List the airbases this side holds.";
+        public static string FactionPlayers = "List the players on this side.";
+
+        // Display
+        public static string HudAll = "Show every type on the HUD.";
+        public static string HudClear = "Hide every type on the HUD.";
+        public static string HudType = "Show or hide this type on the HUD.";
+
+        // Map
+        public static string MapAllOn = "Turn every map layer on.";
+        public static string MapHideAll = "Turn every map layer off.";
+        public static string MapControl = "Whose ground it is, and where the enemy is known to be strong.";
+        public static string MapOperations = "The main effort: its target, its axis and the groups on it.";
+        public static string MapSorties = "The flights tied to the operation.";
+        public static string MapSam = "Known enemy SAM cover. Solid outline for radar SAMs, dashed for heat seekers.";
+        public static string MapIndustry = "Known factories, depots and ammo dumps.";
+        public static string MapSupply = "Supply lines to the front, and known supply trucks.";
+        public static string MapObjectives = "Markers for the mission's objectives.";
+        public static string MapTargets = "Details beside the targets you hold.";
+        public static string MapJamming = "Lines that show who is being jammed.";
+        public static string MapGrid = "Letters and numbers on the map grid.";
+        public static string MapPilots = "Player names beside their aircraft.";
+        public static string MapAirbases = "Airbase markers.";
+
+        // Airfields
+        public static string FieldAll = "List every friendly airfield.";
+        public static string FieldReady = "Only airfields you can start from now.";
+        public static string FieldRunway = "Only airfields with a runway.";
+        public static string FieldPad = "Only airfields with a helicopter pad.";
+        public static string FieldDeck = "Only ships with a flight deck.";
+        public static string FieldRow = "Select this airfield and center the map on it.";
+        public static string FieldLocate = "Center the map on the selected airfield and zoom in.";
+        public static string FieldHangar = "Choose an aircraft at the selected airfield. Only while you are not flying.";
+
+        // Targets
+        public static string ScopeHelp = "Your aircraft's nose points up. Click a contact to hold or drop it.";
+        public static string ContactRow = "Click to hold or drop this target.";
+        public static string RangeAll = "Show contacts at any distance.";
+        public static string RangeWithin = "Show only contacts within this distance.";
+        public static string FilterSets = "Open or close the saved filter sets.";
+        public static string FilterKey = "Load the filter set saved on this key.";
+
+        // Misc
+        public static string HelpTab = "First steps, and the key hints on the HUD.";
+        public static string KeyHints = "Key hints while you fly: automatic, always on or off.";
+        public static string PrevPage = "Previous page.";
+        public static string NextPage = "Next page.";
+        public static string OpsRod = "One heavy tungsten rod from orbit.";
+        public static string OpsBarrage = "Eight shells around the spot.";
+        public static string OpsPrecision = "One guided round on the exact point.";
+        public static string OpsEmp = "Smoke and an EMP burst over the spot.";
+        public static string Hour = "Time of day for everyone. One hour a step.";
+        public static string GameSpeed = "How fast the game runs. Single player only.";
+        public static string FixMe = "Repair your aircraft and fill its fuel and ammunition.";
+        public static string Credit = "Add 1000 to your own allocation.";
+        public static string Gigachad = "Swap your aircraft for the GIGACHAD boss aircraft.";
+        public static string WingLower = "Lower the wing's level.";
+        public static string WingRaise = "Raise the wing's level.";
+        public static string WingSpawn = "Send a hunting wing of this level after you.";
+        public static string WingClear = "Remove the test wings.";
+        public static string Sa74Arc = "The whole flight, from launch to impact.";
+        public static string Sa74Terminal = "Only the last dive, from high above the target.";
+        public static string Sa74Instant = "Explodes at once, without a missile.";
+        public static string Sa74High = "Explodes high above the target.";
+        public static string Sa74Low = "Explodes low above the target.";
+        public static string Sa74Ground = "Explodes on the ground.";
+        public static string Sa74Yield = "Size of the blast.";
+        public static string Sa74Abort = "Destroy every SA-74N in flight.";
+        public static string Sa74Clear = "Remove the fallout and every SA-74N in flight.";
+
+        // Operations
+        public static string PlaceFob = "Open the FOB page, where you place your base.";
+        public static string LinkOptics = "Look through your satellite's camera.";
+        public static string UnlinkOptics = "Close the satellite picture.";
+        public static string LaunchFlight = "Send this flight to the selected town now.";
+        public static string OpenOps = "Open the Operations panel.";
+
+        // Pilot
+        public static string SavePilot = "Keep this pilot for later wars, or fly them next.";
+        public static string FliesNext = "Who you fly in the next war: a saved pilot or a new one.";
+        public static string Roster = "Your wingmen: their state, files and rescue.";
+        public static string Studio = "Create and edit pilots of your own.";
+        public static string Insignia = "Design your squadron's badge and tail paint.";
+
+        // Settings
+        public static string Language = "Language of the panels and menus. The HUD and the radio stay English.";
+        public static string SetBoard = "Map and panel options.";
+        public static string SetVisor = "Terrain lines on the visor.";
+        public static string SetAids = "Help while you fly and aim.";
+        public static string SetControls = "Controller, cockpit menu and keys.";
+        public static string Revert = "Undo the switches you have not applied yet.";
+
+        // Wing
+        public static string AllShapes = "Open every formation shape, sorted by family.";
+        public static string RouteAltitude = "Altitude of the selected waypoint. With none selected, of the next ones.";
+        public static string RouteSpeed = "Speed at the selected waypoint. With none selected, at the next ones.";
+        public static string ProfileSave = "Keep the current settings as a new profile.";
+        public static string ProfileUpdate = "Write the current settings into this profile.";
+        public static string ProfileDelete = "Delete this profile. Press twice.";
+        public static string ProfileSlot = "Give the wing this profile.";
+        public static string ProfileKey = "Put the active profile on this wing key.";
+        public static string SupplyAirframes = "Choose the aircraft to request.";
+        public static string SupplyCrew = "Choose its pilot and the base it starts from.";
+        public static string SupplyEquipment = "Choose its weapons and fuel.";
+        public static string Stores = "Which weapons the wingman carries.";
+        public static string Fuel = "How much fuel the wingman starts with.";
+        public static string EditLoadout = "Choose the weapons station by station.";
+        public static string LaunchFrom = "Start from the nearest base, or from any base that is on.";
     }
 }

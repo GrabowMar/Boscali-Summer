@@ -1,14 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Text;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core;
 
@@ -28,6 +26,7 @@ internal sealed class BoscaliMod : IDisposable
 
     private readonly ManualLogSource root, logger;
     private readonly SettingsRegistry settings;
+    private readonly ConfigEntry<bool> verboseLogging;
     private readonly Func<SettingsRegistry, FeatureModule[]> compose;
     private readonly GameObject runtimeRoot;
     private readonly SceneLifecycle sceneLifecycle;
@@ -37,9 +36,13 @@ internal sealed class BoscaliMod : IDisposable
     private readonly HostSettingsBoard hostSettings = new HostSettingsBoard();
     private readonly ClientSettingsBoard clientSettings = new ClientSettingsBoard();
     private readonly List<LoadedModule> loadedModules = new List<LoadedModule>();
-    private FeatureModule[] composedModules;
+    private readonly List<FeatureModule> unavailableModules = new List<FeatureModule>();
+    private readonly HashSet<string> knownModuleIds = new HashSet<string>(StringComparer.Ordinal);
+    private List<FeatureModule> composedModules;
     private CoreShellHost shell;
     private Action releasePanels;
+    private long lastValidateOwnMs, lastResetModulesMs, lastReportLandedMs;
+    private bool startupFinalized;
     private bool disposed;
 
     internal CoreLoop Loop => coreLoop;
@@ -56,7 +59,9 @@ internal sealed class BoscaliMod : IDisposable
         sceneLifecycle = runtimeRoot.AddComponent<SceneLifecycle>();
         sceneLifecycle.AfterResetAll += FxVoiceBus.Clear;
         coreLoop = runtimeRoot.AddComponent<CoreLoop>();
-        coreLoop.ProfileTicks = settings.Diagnostics?.VerboseLogging?.Value == true;
+        verboseLogging = settings.Diagnostics?.VerboseLogging;
+        coreLoop.ProfileTicks = verboseLogging != null && verboseLogging.Value;
+        if (verboseLogging != null) verboseLogging.SettingChanged += OnVerboseLoggingChanged;
         sceneLifecycle.Register("core", coreLoop, 4);
         netHub = runtimeRoot.AddComponent<NetHub>();
         sceneLifecycle.Register("core", netHub, 5);
@@ -65,49 +70,120 @@ internal sealed class BoscaliMod : IDisposable
         MissionProfile.Preparing += ResetForMission;
     }
 
-    public static BoscaliMod Start(
-        ManualLogSource logger, SettingsRegistry settings, Func<SettingsRegistry, FeatureModule[]> compose = null)
+    private void OnVerboseLoggingChanged(object sender, EventArgs args)
+    { if (coreLoop != null && verboseLogging != null) coreLoop.ProfileTicks = verboseLogging.Value; }
+
+    public static BoscaliMod Start(ManualLogSource logger, SettingsRegistry settings, Func<SettingsRegistry, FeatureModule[]> compose = null) =>
+        Start(logger, settings, compose, deferReport: false);
+
+    internal static BoscaliMod Start(ManualLogSource logger, SettingsRegistry settings, Func<SettingsRegistry, FeatureModule[]> compose, bool deferReport)
     {
+        var bootClock = Stopwatch.StartNew();
         MissionProfile.SetDisabled(MissionProfile.Parse(settings.Core.MissionDisabledModules.Value));
         ExtensionDiagnostics.Reset();
         DiagnosticTimeline.Clear();
         var mod = new BoscaliMod(logger, settings, compose);
         try
         {
+            long t0 = bootClock.ElapsedMilliseconds;
             mod.shell = new CoreShellHost(new CoreShellConfig(
                 mod.runtimeRoot, mod.sceneLifecycle, mod.coreLoop, settings,
                 mod.services, mod.hostSettings, mod.clientSettings, mod.root, mod.logger));
-            mod.Load(mod.ModulesForProfile());
+            long shellMs = bootClock.ElapsedMilliseconds - t0; t0 = bootClock.ElapsedMilliseconds;
+            FeatureModule[] profileModules = mod.ModulesForProfile();
+            long composeMs = bootClock.ElapsedMilliseconds - t0; t0 = bootClock.ElapsedMilliseconds;
+            mod.Load(profileModules, reportLanded: !deferReport);
+            long loadMs = bootClock.ElapsedMilliseconds - t0; t0 = bootClock.ElapsedMilliseconds;
             mod.releasePanels = mod.shell.Attach(mod.OfferedModules());
-            mod.logger.LogInfo("Environment: Nuclear Option " + Application.version + ", Unity " + Application.unityVersion +
-                ", BepInEx " + typeof(BepInEx.Bootstrap.Chainloader).Assembly.GetName().Version +
-                (Application.isBatchMode ? ", dedicated server" : "") + ".");
+            long attachMs = bootClock.ElapsedMilliseconds - t0; t0 = bootClock.ElapsedMilliseconds;
+            BoscaliCore.LogEnvironment(mod.logger);
             GameRefs.ValidateStartup();
+            long validateRefsMs = bootClock.ElapsedMilliseconds - t0;
             CapabilityReport.Log();
-            mod.root?.LogInfo(ExtensionDiagnostics.FormatSummaryLine(ExtensionDiagnostics.Capture(mod.coreLoop)));
+            mod.logger.LogInfo($"Boot phases (ms): total={bootClock.ElapsedMilliseconds}, shell={shellMs}, compose={composeMs}, load={loadMs} " +
+                $"(validateOwn={mod.lastValidateOwnMs}, resetMods={mod.lastResetModulesMs}, reportLanded={mod.lastReportLandedMs}), shellAttach={attachMs}, validateRefs={validateRefsMs}.");
+            if (!deferReport) { mod.startupFinalized = true; mod.root?.LogInfo(ExtensionDiagnostics.FormatSummaryLine(ExtensionDiagnostics.Capture(mod.coreLoop))); }
             return mod;
         }
         catch { mod.Dispose(); throw; }
     }
 
-    private FeatureModule[] ComposeAll()
+    internal bool RegisterExtension(FeatureModule module) =>
+        module != null && RegisterExtensions(new[] { module }) > 0;
+
+    internal int RegisterExtensions(IReadOnlyList<FeatureModule> modules)
+    {
+        if (disposed || modules == null || modules.Count == 0) return 0;
+        ComposeAll();
+        var toLoad = new List<FeatureModule>(modules.Count);
+        int accepted = 0;
+        BoscaliCore.WithDeferredConfigSave(settings, () =>
+        {
+            bool batch = Application.isBatchMode;
+            for (int i = 0; i < modules.Count; i++)
+            {
+                FeatureModule m = modules[i];
+                if (m == null) continue;
+                if (knownModuleIds.Contains(m.Id)) { logger.LogWarning("Duplicate extension registration ignored: " + m.Id); continue; }
+                if (!TryAcceptModule(m, batch)) continue;
+                accepted++;
+                if (AllowsModule(m)) toLoad.Add(m); else BoscaliCore.RecordDisabled(m.Id, m.DisplayName);
+            }
+            if (toLoad.Count > 0) Load(toLoad, reportLanded: startupFinalized);
+            if (accepted > 0) shell?.UpdateOffered(OfferedModules());
+        });
+        return accepted;
+    }
+
+    internal int ReconcileLateAvailability()
+    {
+        if (disposed || unavailableModules.Count == 0) return 0;
+        var ready = new List<FeatureModule>();
+        BoscaliCore.WithDeferredConfigSave(settings, () =>
+        {
+            for (int i = unavailableModules.Count - 1; i >= 0; i--)
+            {
+                FeatureModule m = unavailableModules[i];
+                if (!m.IsAvailable(settings)) continue;
+                unavailableModules.RemoveAt(i);
+                composedModules.Add(m);
+                if (AllowsModule(m)) ready.Add(m); else BoscaliCore.RecordDisabled(m.Id, m.DisplayName);
+            }
+            if (ready.Count > 0) { Load(ready, reportLanded: startupFinalized); shell?.UpdateOffered(OfferedModules()); }
+        });
+        return ready.Count;
+    }
+
+    internal void FinalizeModularStartup()
+    {
+        if (disposed || startupFinalized) return;
+        startupFinalized = true;
+        ReportLandedPatches();
+        root?.LogInfo(ExtensionDiagnostics.FormatSummaryLine(ExtensionDiagnostics.Capture(coreLoop)));
+    }
+
+    private List<FeatureModule> ComposeAll()
     {
         if (composedModules != null) return composedModules;
-        var modules = new List<FeatureModule> { new MissionProfileModule() };
+        composedModules = new List<FeatureModule>();
+        var candidates = new List<FeatureModule> { new MissionProfileModule() };
         FeatureModule[] coreEffects = CoreEffectsModules.Compose(settings);
-        if (coreEffects != null) modules.AddRange(coreEffects);
+        if (coreEffects != null) candidates.AddRange(coreEffects);
         FeatureModule[] features = compose?.Invoke(settings);
-        if (features != null) modules.AddRange(features);
+        if (features != null) candidates.AddRange(features);
         bool batch = Application.isBatchMode;
-        for (int i = modules.Count - 1; i >= 0; i--)
-        {
-            FeatureModule module = modules[i];
-            if (module == null) { modules.RemoveAt(i); continue; }
-            if (module.ClientOnly && batch) { RecordDisabled(module.Id, module.DisplayName); modules.RemoveAt(i); continue; }
-            if (module is BoscaliExtension extension) extension.EnsureSettings(settings);
-            if (!module.IsAvailable(settings)) { RecordDisabled(module.Id, module.DisplayName); modules.RemoveAt(i); }
-        }
-        return composedModules = modules.ToArray();
+        for (int i = 0; i < candidates.Count; i++) TryAcceptModule(candidates[i], batch);
+        return composedModules;
+    }
+
+    private bool TryAcceptModule(FeatureModule module, bool batch)
+    {
+        if (module == null || !knownModuleIds.Add(module.Id)) return false;
+        if (module.ClientOnly && batch) { BoscaliCore.RecordDisabled(module.Id, module.DisplayName); return false; }
+        if (module is BoscaliExtension extension) extension.EnsureSettings(settings);
+        if (!module.IsAvailable(settings)) { BoscaliCore.RecordDisabled(module.Id, module.DisplayName); unavailableModules.Add(module); return false; }
+        composedModules.Add(module);
+        return true;
     }
 
     private static bool AllowsModule(FeatureModule module) => module != null && MissionProfile.AllowsModule(module.Id);
@@ -116,10 +192,7 @@ internal sealed class BoscaliMod : IDisposable
     {
         var modules = new List<FeatureModule>();
         foreach (FeatureModule module in ComposeAll())
-        {
-            if (AllowsModule(module)) modules.Add(module);
-            else RecordDisabled(module.Id, module.DisplayName);
-        }
+            if (AllowsModule(module)) modules.Add(module); else BoscaliCore.RecordDisabled(module.Id, module.DisplayName);
         return modules.ToArray();
     }
 
@@ -136,15 +209,13 @@ internal sealed class BoscaliMod : IDisposable
     {
         if (disposed) return;
         var keep = new HashSet<string>(StringComparer.Ordinal);
-        foreach (LoadedModule loaded in loadedModules)
-            if (AllowsModule(loaded.Entry.Module)) keep.Add(loaded.Entry.Metadata.Id);
-        for (bool changed = true; changed;)
+        var loadedMeta = new ModuleMetadata[loadedModules.Count];
+        for (int i = 0; i < loadedModules.Count; i++)
         {
-            changed = false;
-            foreach (LoadedModule loaded in loadedModules)
-                if (keep.Contains(loaded.Entry.Metadata.Id) && !keep.IsSupersetOf(loaded.Entry.Metadata.Dependencies))
-                    changed = keep.Remove(loaded.Entry.Metadata.Id);
+            loadedMeta[i] = loadedModules[i].Entry.Metadata;
+            if (AllowsModule(loadedModules[i].Entry.Module)) keep.Add(loadedMeta[i].Id);
         }
+        BoscaliCore.PruneMissingDependencies(keep, loadedMeta);
         int removed = 0;
         for (int i = loadedModules.Count - 1; i >= 0; i--)
             if (!keep.Contains(loadedModules[i].Entry.Metadata.Id))
@@ -157,7 +228,7 @@ internal sealed class BoscaliMod : IDisposable
             Rollback(loaded.Context, meta);
             loadedModules.RemoveAt(i);
             removed++;
-            RecordDisabled(meta.Id, meta.DisplayName);
+            BoscaliCore.RecordDisabled(meta.Id, meta.DisplayName);
             DiagnosticTimeline.Record(DiagnosticEventKind.ModuleUnloaded, meta.Id, "profile");
             logger.LogInfo("Module switched off for this mission: " + meta.DisplayName + ".");
         }
@@ -175,10 +246,7 @@ internal sealed class BoscaliMod : IDisposable
     }
 
     private void Rollback(ModuleContext context, ModuleMetadata metadata)
-    {
-        try { context?.Rollback(); }
-        catch (Exception e) { logger.LogError("Module failed to roll back: " + metadata.DisplayName + ": " + e); }
-    }
+    { try { context?.Rollback(); } catch (Exception e) { logger.LogError("Module failed to roll back: " + metadata.DisplayName + ": " + e); } }
 
     private void ResetForMission()
     {
@@ -189,42 +257,31 @@ internal sealed class BoscaliMod : IDisposable
         DiagnosticTimeline.Record(DiagnosticEventKind.SceneReset, "mission", "reset");
     }
 
-    private void Load(IReadOnlyList<FeatureModule> modules)
+    private void Load(IReadOnlyList<FeatureModule> modules, bool reportLanded = true)
     {
         if (modules == null) throw new ArgumentNullException(nameof(modules));
-        var requested = new ModuleMetadata[modules.Count];
-        for (int i = 0; i < modules.Count; i++)
-            requested[i] = modules[i]?.Metadata ?? throw new ArgumentException("Module entries cannot be null.", nameof(modules));
         var existing = new HashSet<string>(StringComparer.Ordinal);
         foreach (LoadedModule loaded in loadedModules) existing.Add(loaded.Entry.Metadata.Id);
-        string[] missing = ModuleGraph.MissingDependencies(requested, existing);
-        var loadable = new List<FeatureModule>(modules.Count);
-        for (int i = 0; i < modules.Count; i++)
-        {
-            if (missing[i] == null) { loadable.Add(modules[i]); continue; }
-            RecordDisabled(requested[i].Id, requested[i].DisplayName);
-            logger.LogWarning("Skipped module '" + requested[i].DisplayName +
-                "' because it needs module '" + missing[i] + "', which is turned off or skipped.");
-        }
-        modules = loadable;
+        modules = BoscaliCore.FilterLoadable(modules, existing, logger);
         var metadata = new ModuleMetadata[modules.Count];
         for (int i = 0; i < modules.Count; i++) metadata[i] = modules[i].Metadata;
         int[] order = ModuleGraph.Sort(metadata, existing);
         var allModules = new List<FeatureModule>(modules);
         foreach (LoadedModule loaded in loadedModules) allModules.Add(loaded.Entry.Module);
+        var clock = Stopwatch.StartNew();
         ModulePatcher.ValidateOwnership(allModules);
+        lastValidateOwnMs = BoscaliCore.StopMs(clock);
 
         var installed = new HashSet<string>(existing, StringComparer.Ordinal);
         var candidates = new List<LoadedModule>(modules.Count);
         var bootMs = new Dictionary<string, long>(StringComparer.Ordinal);
-        var clock = Stopwatch.StartNew();
         for (int orderIndex = 0; orderIndex < order.Length; orderIndex++)
         {
             FeatureModule module = modules[order[orderIndex]];
             ModuleMetadata meta = module.Metadata;
-            if (!DependenciesReady(meta, installed))
+            if (!BoscaliCore.DependenciesReady(meta, installed))
             {
-                RecordDisabled(meta.Id, meta.DisplayName);
+                BoscaliCore.RecordDisabled(meta.Id, meta.DisplayName);
                 logger.LogWarning("Skipped module '" + meta.DisplayName + "' because a required module did not start.");
                 continue;
             }
@@ -233,10 +290,7 @@ internal sealed class BoscaliMod : IDisposable
             {
                 context = new ModuleContext(meta.Id, runtimeRoot, sceneLifecycle, ModLog.For(root, meta.Id),
                     settings, services, hostSettings, clientSettings, netHub, coreLoop);
-                clock.Restart();
-                module.Install(context);
-                clock.Stop();
-                bootMs[meta.Id] = clock.ElapsedMilliseconds;
+                clock.Restart(); module.Install(context); bootMs[meta.Id] = BoscaliCore.StopMs(clock);
                 candidates.Add(new LoadedModule(module, meta,
                     new Harmony(Plugin.PluginGuid + ".module." + meta.Id), context));
                 installed.Add(meta.Id);
@@ -245,16 +299,17 @@ internal sealed class BoscaliMod : IDisposable
             {
                 clock.Stop();
                 Rollback(context, meta);
-                ExtensionDiagnostics.MarkExtensionUnits(meta.Id, UnitHealthStatus.Failed);
-                RecordHealth(meta, ExtensionHealthStatus.FailedInstall, clock.ElapsedMilliseconds, 0L, 0, 0, context);
-                DiagnosticTimeline.Record(DiagnosticEventKind.ModuleFailed, meta.Id, "install");
-                logger.LogError("Module failed to start: " + meta.DisplayName + ": " + e);
+                BoscaliCore.RecordFailure(meta, ExtensionHealthStatus.FailedInstall, "install", clock.ElapsedMilliseconds, 0L, 0, context, logger, e);
             }
         }
 
-        var addedIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (LoadedModule candidate in candidates) addedIds.Add(candidate.Entry.Metadata.Id);
-        sceneLifecycle.ResetModules(addedIds);
+        lastResetModulesMs = 0L;
+        if (candidates.Count > 0)
+        {
+            var addedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (LoadedModule candidate in candidates) addedIds.Add(candidate.Entry.Metadata.Id);
+            clock.Restart(); sceneLifecycle.ResetModules(addedIds); lastResetModulesMs = BoscaliCore.StopMs(clock);
+        }
 
         var started = new HashSet<string>(existing, StringComparer.Ordinal);
         long patching = 0;
@@ -263,26 +318,23 @@ internal sealed class BoscaliMod : IDisposable
             LoadedModule candidate = candidates[i];
             ModuleMetadata meta = candidate.Entry.Metadata;
             bootMs.TryGetValue(meta.Id, out long installMs);
-            if (!DependenciesReady(meta, started))
+            if (!BoscaliCore.DependenciesReady(meta, started))
             {
                 Rollback(candidate.Context, meta);
                 ExtensionDiagnostics.MarkExtensionUnits(meta.Id, UnitHealthStatus.Disabled);
-                RecordHealth(meta, ExtensionHealthStatus.Disabled, installMs, 0L, 0, 0, candidate.Context);
+                BoscaliCore.RecordHealth(meta, ExtensionHealthStatus.Disabled, installMs, 0L, 0, 0, candidate.Context);
                 logger.LogWarning("Skipped module '" + meta.DisplayName + "' because a required module did not finish patching.");
                 continue;
             }
             int patchCount = candidate.Entry.Module.PatchTypes?.Length ?? 0;
             try
             {
-                clock.Restart();
-                int skipped = ModulePatcher.Apply(candidate.Entry.Module, candidate.Entry.Harmony, logger);
-                clock.Stop();
-                long patchMs = clock.ElapsedMilliseconds;
+                clock.Restart(); int skipped = ModulePatcher.Apply(candidate.Entry.Module, candidate.Entry.Harmony, logger); long patchMs = BoscaliCore.StopMs(clock);
                 bootMs[meta.Id] = installMs + patchMs;
                 patching += patchMs;
                 loadedModules.Add(candidate);
                 started.Add(meta.Id);
-                RecordHealth(meta, skipped == 0 ? ExtensionHealthStatus.Loaded : ExtensionHealthStatus.Degraded,
+                BoscaliCore.RecordHealth(meta, skipped == 0 ? ExtensionHealthStatus.Loaded : ExtensionHealthStatus.Degraded,
                     installMs, patchMs, patchCount, skipped, candidate.Context);
                 if (skipped == 0) { DiagnosticTimeline.Record(DiagnosticEventKind.ModuleLoaded, meta.Id, patchCount + " patches"); logger.LogInfo("Module loaded: " + meta.DisplayName + "."); }
                 else { DiagnosticTimeline.Record(DiagnosticEventKind.ModuleDegraded, meta.Id, skipped + " patch class(es) failed"); logger.LogWarning("Module loaded DEGRADED (" + skipped + " patch class(es) failed, see errors above): " + meta.DisplayName + "."); }
@@ -292,90 +344,52 @@ internal sealed class BoscaliMod : IDisposable
                 clock.Stop();
                 ModulePatcher.Unpatch(candidate.Entry.Harmony, meta, logger);
                 Rollback(candidate.Context, meta);
-                ExtensionDiagnostics.MarkExtensionUnits(meta.Id, UnitHealthStatus.Failed);
-                RecordHealth(meta, ExtensionHealthStatus.FailedPatch, installMs, clock.ElapsedMilliseconds, patchCount, patchCount, candidate.Context);
-                DiagnosticTimeline.Record(DiagnosticEventKind.ModuleFailed, meta.Id, "patch");
-                logger.LogError("Module failed to patch: " + meta.DisplayName + ": " + e);
+                BoscaliCore.RecordFailure(meta, ExtensionHealthStatus.FailedPatch, "patch", installMs, clock.ElapsedMilliseconds, patchCount, candidate.Context, logger, e);
             }
         }
 
+        lastReportLandedMs = reportLanded ? ReportLandedPatches() : 0L;
+        BoscaliCore.LogStartupTiming(logger, bootMs, patching);
+    }
+
+    private long ReportLandedPatches()
+    {
         var patchEntries = new ModulePatchEntry[loadedModules.Count];
         for (int i = 0; i < loadedModules.Count; i++) patchEntries[i] = loadedModules[i].Entry;
+        var clock = Stopwatch.StartNew();
         ModulePatcher.ReportLanded(patchEntries, logger);
-        LogStartupTiming(bootMs, patching);
-    }
-
-    private void LogStartupTiming(Dictionary<string, long> bootMs, long patching)
-    {
-        var slow = new List<KeyValuePair<string, long>>(bootMs);
-        slow.Sort((a, b) => b.Value.CompareTo(a.Value));
-        long total = 0;
-        foreach (var t in slow) total += t.Value;
-        var top = new StringBuilder();
-        for (int i = 0; i < slow.Count && i < 10; i++)
-            top.Append(i == 0 ? "" : ", ").Append(slow[i].Key).Append(' ').Append(slow[i].Value);
-        logger.LogInfo("Module startup " + total + " ms, of it patching " + patching + " ms; slowest (install+patch ms): " + top);
-    }
-
-    private static void RecordDisabled(string id, string displayName)
-    {
-        ExtensionDiagnostics.RecordExtension(id, displayName, ExtensionHealthStatus.Disabled, 0L, 0L, 0, 0, 0, 0);
-        ExtensionDiagnostics.MarkExtensionUnits(id, UnitHealthStatus.Disabled);
-    }
-
-    private static void RecordHealth(ModuleMetadata meta, ExtensionHealthStatus status, long installMs,
-        long patchMs, int patchCount, int failedPatches, ModuleContext ctx) =>
-        ExtensionDiagnostics.RecordExtension(meta.Id, meta.DisplayName, status, installMs, patchMs,
-            patchCount, failedPatches, ctx?.InstalledUnits ?? 0, ctx?.BoundPorts ?? 0);
-
-    private static bool DependenciesReady(ModuleMetadata metadata, HashSet<string> ready)
-    {
-        for (int i = 0; i < metadata.Dependencies.Length; i++)
-            if (!ready.Contains(metadata.Dependencies[i])) return false;
-        return true;
+        return BoscaliCore.StopMs(clock);
     }
 
     // A destroyed screen or failing subscriber must not leave the remaining modules patched after Dispose marks finished.
     private void Cleanup(string stage, Action action)
-    {
-        try { action(); }
-        catch (Exception error) { logger.LogError("Shutdown failed at " + stage + ": " + error); }
-    }
+    { try { action(); } catch (Exception error) { logger.LogError("Shutdown failed at " + stage + ": " + error); } }
 
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
+        if (verboseLogging != null) verboseLogging.SettingChanged -= OnVerboseLoggingChanged;
         MissionProfile.Changed -= OnMissionProfileChanged;
         MissionProfile.Preparing -= ResetForMission;
         if (sceneLifecycle != null) sceneLifecycle.AfterResetAll -= FxVoiceBus.Clear;
         if (releasePanels != null) { Action release = releasePanels; releasePanels = null; release(); }
         for (int i = loadedModules.Count - 1; i >= 0; i--)
             ModulePatcher.Unpatch(loadedModules[i].Entry.Harmony, loadedModules[i].Entry.Metadata, logger);
+        ModuleContext.ShuttingDown = true;
         for (int i = loadedModules.Count - 1; i >= 0; i--)
         {
             ModuleMetadata meta = loadedModules[i].Entry.Metadata;
             Rollback(loadedModules[i].Context, meta);
-            RecordDisabled(meta.Id, meta.DisplayName);
+            BoscaliCore.RecordDisabled(meta.Id, meta.DisplayName);
             DiagnosticTimeline.Record(DiagnosticEventKind.ModuleUnloaded, meta.Id, "dispose");
         }
-        Cleanup("effects", () => { int fxFailures = FxBus.Shutdown(); if (fxFailures > 0) logger.LogWarning("Client FX teardown failures: " + fxFailures); });
-        Cleanup("assets", () => AssetStore.ReleaseAll());
+        ModuleContext.ShuttingDown = false;
+        BoscaliCore.CleanupEffectsAndAssets(Cleanup, logger);
         loadedModules.Clear();
         if (coreLoop != null) { coreLoop.enabled = false; coreLoop.ClearAll(); }
         if (sceneLifecycle != null) sceneLifecycle.enabled = false;
         if (shell != null) { CoreShellHost host = shell; shell = null; host.Dispose(); }
-        Cleanup("state bindings", CoreStateRegistry.ClearAllBindings);
-        MiscTabRegistry.Clear();
-        RadialPageRegistry.Clear();
-        HangarPageRegistry.Clear();
-        services.Clear();
-        if (ReferenceEquals(ModuleServices.Active, services)) ModuleServices.Active = null;
-        if (runtimeRoot != null) UnityEngine.Object.Destroy(runtimeRoot);
-        Cleanup("mission hooks", BoscaliMission.Unregister);
-        Cleanup("remote profile", MissionProfile.ClearRemoteBattlefieldOverrides);
-        Cleanup("required modules", () => MissionProfile.SetRequiredDisabled(null));
-        Cleanup("mission modules", () => MissionProfile.SetDisabled(null));
-        ModLog.EndMission();
+        BoscaliCore.CleanupGlobalState(services, runtimeRoot, Cleanup);
     }
 }

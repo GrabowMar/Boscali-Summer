@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class PalagliderVisuals
 {
     private const string Shapes = "BoscaliSummer.Palaglider.palaglider.mesh", Bundle = "BoscaliSummer.Palaglider.palaglider.bundle";
+    private const int PilotBoneCount = 16;
     private static readonly List<Object> owned = new List<Object>();
 
     // Everything one side sews, paints and wears. The last ones are for the way down: the wing's cloth in the colours of the wingsuit
@@ -64,8 +65,7 @@ internal static class PalagliderVisuals
     // Builds the model under the parent, its origin midway between the hang points.
     internal static Model Build(Transform parent)
     {
-        byte[] blob = AssetStore.Bytes(Shapes) ?? throw new FileNotFoundException(Shapes);
-        AssetBundle bundle = AssetStore.Bundle(Bundle);
+        AssetBundle bundle = AssetStore.Bundle(Bundle, 256 * 1024 * 1024);
         if (bundle == null) throw new FileNotFoundException(Bundle);
         Material Load(string name)
         {
@@ -79,15 +79,33 @@ internal static class PalagliderVisuals
         outfits[1] = Dressed(true, Load("Machine_PALA"), Load("Cloth_PALA"), Load("Line_PALA"));
         Material suit = outfits[0].Suit;
 
+        Model model = Read(Shapes, "Palaglider_", parent, (name, layout) =>
+            name == "lines" ? line : layout == 1 ? cloth : name == "pilot_far" ? suit : name == "pilot_pala_far" ? outfits[1].Suit : machine);
+        model.Parts["lines"].shadowCastingMode = ShadowCastingMode.Off;
+        model.Parts.Add("disc", Show(Quad("disc", 1.44f, 1.44f, true), model.Nodes["rotor"].parent, blur, false));
+        model.Parts["disc"].transform.localPosition = model.Nodes["rotor"].localPosition;
+        // where CockpitGlass draws, on the glass of machine.vario(): forward into the glass, up towards the knee
+        Transform screen = Child("Palaglider_screen", model.Nodes["vario"], new Vector3(.008f, .0016f, 0f));
+        screen.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.right);
+        model.Nodes.Add("screen", screen);
+        model.Pilot = DressDeferred(parent, suit);
+        Seat = model.Points["pelvis"];
+        return model;
+    }
+
+    // A file of the kit's build.py scripts: nodes, points and meshes. wear: the material of a mesh, by its name and layout.
+    internal static Model Read(string shapes, string prefix, Transform parent, System.Func<string, int, Material> wear)
+    {
+        byte[] blob = AssetStore.Bytes(shapes) ?? throw new FileNotFoundException(shapes);
         var model = new Model();
         var order = new List<Transform>();
         using (var reader = new BinaryReader(new MemoryStream(blob)))
         {
-            if (Encoding.ASCII.GetString(reader.ReadBytes(4)) != "PGM2") throw new InvalidDataException(Shapes);
+            if (Encoding.ASCII.GetString(reader.ReadBytes(4)) != "PGM2") throw new InvalidDataException(shapes);
             for (int n = reader.ReadUInt16(); n > 0; n--)
             {
                 string name = Name(reader);
-                Transform node = Child("Palaglider_" + name, parent, Point(reader));
+                Transform node = Child(prefix + name, parent, Point(reader));
                 model.Nodes.Add(name, node);
                 order.Add(node);
             }
@@ -98,7 +116,7 @@ internal static class PalagliderVisuals
                 Transform node = order[reader.ReadByte()];
                 int layout = reader.ReadByte(), vertices = reader.ReadInt32(), indices = reader.ReadInt32();
                 IndexFormat width = vertices < 65536 ? IndexFormat.UInt16 : IndexFormat.UInt32;
-                var mesh = new Mesh { name = "Palaglider_" + name };
+                var mesh = new Mesh { name = prefix + name };
                 owned.Add(mesh);
                 mesh.SetVertexBufferParams(vertices, Layouts[layout]);
                 mesh.SetVertexBufferData(blob, Take(reader, vertices * RowBytes[layout]), 0, vertices * RowBytes[layout]);
@@ -109,17 +127,9 @@ internal static class PalagliderVisuals
                 if (layout == 1) mesh.bounds = Swept;
                 else mesh.RecalculateBounds();
                 mesh.UploadMeshData(true);
-                model.Parts.Add(name, Show(mesh, node, name == "lines" ? line : layout == 1 ? cloth : name == "pilot_far" ? suit : name == "pilot_pala_far" ? outfits[1].Suit : machine, name != "lines"));
+                model.Parts.Add(name, Show(mesh, node, wear(name, layout), true));
             }
         }
-        model.Parts.Add("disc", Show(Quad("disc", 1.44f, 1.44f, true), model.Nodes["rotor"].parent, blur, false));
-        model.Parts["disc"].transform.localPosition = model.Nodes["rotor"].localPosition;
-        // where CockpitGlass draws, on the glass of machine.vario(): forward into the glass, up towards the knee
-        Transform screen = Child("Palaglider_screen", model.Nodes["vario"], new Vector3(.008f, .0016f, 0f));
-        screen.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.right);
-        model.Nodes.Add("screen", screen);
-        model.Pilot = Dress(parent, suit, outfits[0].Pilot);
-        Seat = model.Points["pelvis"];
         return model;
     }
 
@@ -143,19 +153,57 @@ internal static class PalagliderVisuals
         outfit.Pack.SetColor(ShaderIds.BaseColor, dark);
         outfit.Pack.SetFloat(ShaderIds.Metallic, 0f);
         outfit.Pack.SetFloat(ShaderIds.Smoothness, .15f);
-        PilotAssets.Suit pilot = PilotAssets.OnFoot(pala ? PilotLook.Pala : PilotLook.Bdf);
-        if (pilot == null) return outfit;
-        outfit.Pilot = pilot.Mesh;
-        outfit.Suit.SetTexture(ShaderIds.BaseMap, pilot.Albedo);
-        outfit.Suit.SetTexture(ShaderIds.BumpMap, pilot.Normal);
-        outfit.Suit.SetTexture(ShaderIds.MetallicGlossMap, pilot.Mask);
-        outfit.Suit.SetTexture(ShaderIds.OcclusionMap, pilot.Mask);
-        outfit.Suit.SetFloat(ShaderIds.Cull, 0f); // a raised arm folds the cloth under it over: seen from both sides it leaves no hole
+        ClearSuitTextures(outfit.Suit);
         return outfit;
     }
 
+    // Loads pilot-models.bundle lazily on live spawn / livery switch so boot never pays its 89.6 MiB cost.
+    internal static Outfit EnsurePilot(int side)
+    {
+        int idx = side == 1 ? 1 : 0;
+        Outfit outfit = outfits[idx];
+        if (outfit == null) return null;
+        if (outfit.Pilot == null && outfit.Suit != null)
+            outfit.Pilot = Clothe(outfit.Suit, idx == 1);
+        return outfit;
+    }
+
+    // Runs at MenuReturnCleanup order 10, strictly before PilotAssets.Release() at order 50.
+    internal static void ClearPilotClothing()
+    {
+        for (int i = 0; i < outfits.Length; i++)
+        {
+            Outfit outfit = outfits[i];
+            if (outfit == null) continue;
+            outfit.Pilot = null;
+            ClearSuitTextures(outfit.Suit);
+        }
+    }
+
+    internal static void ClearSuitTextures(Material suit)
+    {
+        if (suit == null) return;
+        suit.SetTexture(ShaderIds.BaseMap, null);
+        suit.SetTexture(ShaderIds.BumpMap, null);
+        suit.SetTexture(ShaderIds.MetallicGlossMap, null);
+        suit.SetTexture(ShaderIds.OcclusionMap, null);
+    }
+
+    // Puts the sheets of one side's pilot on foot on a suit's material. Gives the body that wears it, or null without the pack.
+    internal static Mesh Clothe(Material suit, bool pala)
+    {
+        PilotAssets.Suit pilot = PilotAssets.OnFoot(pala ? PilotLook.Pala : PilotLook.Bdf);
+        if (pilot == null) return null;
+        suit.SetTexture(ShaderIds.BaseMap, pilot.Albedo);
+        suit.SetTexture(ShaderIds.BumpMap, pilot.Normal);
+        suit.SetTexture(ShaderIds.MetallicGlossMap, pilot.Mask);
+        suit.SetTexture(ShaderIds.OcclusionMap, pilot.Mask);
+        suit.SetFloat(ShaderIds.Cull, 0f); // a raised arm folds the cloth under it over: seen from both sides it leaves no hole
+        return pilot.Mesh;
+    }
+
     // The machine's material for something else: its shader and its way of reading the maps (red metal, green shade, alpha smoothness).
-    private static Material Like(Material machine, string name)
+    internal static Material Like(Material machine, string name)
     {
         var made = new Material(machine) { name = name };
         owned.Add(made);
@@ -182,12 +230,11 @@ internal static class PalagliderVisuals
     // tools/icons.py draws these from the model.
     internal static Sprite Picture(string name) => AssetStore.Sprite("BoscaliSummer.Palaglider.palaglider-" + name + ".png");
 
-    internal static Mesh Shell()
+    internal static Mesh Shell(string name, Vector3[] corners)
     {
-        Vector3[] corners = PalagliderDomain.Outline();
         var triangles = new int[corners.Length * 3]; // any that use every corner: the physics wraps its own skin round them
         for (int i = 0; i < triangles.Length; i++) triangles[i] = (i / 3 + i % 3) % corners.Length;
-        var mesh = new Mesh { name = "Palaglider_shell", vertices = corners, triangles = triangles };
+        var mesh = new Mesh { name = name, vertices = corners, triangles = triangles };
         owned.Add(mesh);
         return mesh;
     }
@@ -203,8 +250,18 @@ internal static class PalagliderVisuals
     internal static SkinnedMeshRenderer Dress(Transform parent, Material suit, Mesh mesh)
     {
         if (mesh == null) { ModLog.WarnOnce("Palaglider.Pilot", "no pilot body in the pack; the seat stays empty"); return null; }
+        return BuildRig(parent, suit, mesh, mesh.bindposes.Length);
+    }
+
+    // Builds the 16-bone pilot SkinnedMeshRenderer with sharedMesh = null for DontDestroyOnLoad templates;
+    // live instances bind PilotAssets.OnFoot(...) lazily in Awake / OnFallbackPaint.
+    internal static SkinnedMeshRenderer DressDeferred(Transform parent, Material suit) =>
+        BuildRig(parent, suit, null, PilotBoneCount);
+
+    private static SkinnedMeshRenderer BuildRig(Transform parent, Material suit, Mesh mesh, int boneCount)
+    {
         Transform root = Child("Palaglider_pilot", parent, Vector3.zero);
-        var bones = new Transform[mesh.bindposes.Length];
+        var bones = new Transform[boneCount];
         for (int i = 0; i < bones.Length; i++)
         {
             bones[i] = Child("bone" + i, root, Vector3.zero);
@@ -327,7 +384,7 @@ internal sealed class PalagliderLiverySwapper : AirframeLiverySwapper<int>
 
     protected override void OnFallbackPaint(int kind)
     {
-        PalagliderVisuals.Outfit side = PalagliderVisuals.Side(kind);
+        PalagliderVisuals.Outfit side = PalagliderVisuals.EnsurePilot(kind);
         if (side == null) return;
         foreach (Renderer r in machine) r.sharedMaterial = side.Machine;
         foreach (Renderer r in cloth) r.sharedMaterial = side.Cloth;

@@ -107,8 +107,7 @@ internal sealed class SquadNet : MonoBehaviour
         bool server = GameAccess.IsServer();
         NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
         NetworkClient client = server || network == null ? null : network.Client;
-        if (!server && (client == null || !client.Active || !client.IsConnected ||
-            client.Player == null || !client.Player.IsAuthenticated || NetHub.Live == null))
+        if (!server && (NetHub.Live == null || !NetHub.CanSendToServer(client)))
         { manager.ClearLocal("Squad host link unavailable."); return; }
         if (requestedHq != player.HQ) { ResetClient(); requestedHq = player.HQ; manager.ClearLocal("Receiving squad intelligence."); }
         if (pending || Time.unscaledTime - lastQuery < (fast || server ? FastPoll : IdlePoll)) return;

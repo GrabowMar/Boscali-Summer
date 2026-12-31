@@ -108,6 +108,12 @@ public sealed class AvHazardGraphic : MaskableGraphic
     private readonly AvV2[] polyA = new AvV2[8];
     private readonly AvV2[] polyB = new AvV2[8];
 
+    protected override void Awake()
+    {
+        base.Awake();
+        raycastTarget = false;
+    }
+
     public float Value
     {
         get => value;

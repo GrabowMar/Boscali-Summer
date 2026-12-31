@@ -7,105 +7,51 @@ using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
-    /// <summary>
-    /// The part of the interaction menu painter that draws the ring of categories, the gamepad action wheel, hub, icons,
-    /// pointer and toast, and times the open and swap animations.
-    /// </summary>
-    internal sealed partial class MenuPainter
+    internal sealed class MenuPainter
     {
-        public const float CloseSec = 0.09f;
-        private const float OpenSec = 0.07f, DockSec = 0.08f, SwapSec = 0.07f;
+        public const float CloseSec = 0.07f;
+        private const float OpenSec = 0.12f;
 
-        private readonly AvQuadBuffer q, qStatic;
+        private readonly AvQuadBuffer q;
         private readonly MenuTextPool text;
         private readonly MenuSpritePool sprites;
-        private readonly float[] leaderPts = new float[MenuLeader.MaxPoints * 2];
-        private readonly Wrapped emptyWrap = new Wrapped();
+        private readonly Wrapped[] names = new Wrapped[MenuLayout.Slots], states = new Wrapped[MenuLayout.Slots];
+        private readonly Wrapped title = new Wrapped(), about = new Wrapped();
         private MenuController c;
         private MenuLayout l;
-        private MenuPalette P, D;
+        private MenuPalette P;
         private float H, T;
 
-        private int dockCat = -1;
-        private MenuRow dockSub;
-        private bool dockWasShown;
-        private float dockShownAt, swapAt = -10f;
-
-        public MenuPainter(AvQuadBuffer staticBuffer, AvQuadBuffer motionBuffer, MenuTextPool pool, MenuSpritePool spritePool = null)
+        public MenuPainter(AvQuadBuffer motionBuffer, MenuTextPool pool, MenuSpritePool spritePool = null)
         {
-            qStatic = staticBuffer;
             q = motionBuffer;
             text = pool;
             sprites = spritePool;
-        }
-
-        public void Reset()
-        {
-            dockWasShown = false;
-            dockCat = -1;
-            dockSub = null;
-            footerValid = false;
-            ctxValid = false;
-            confirmRow = null;
-            confirmLabel = null;
-            confirmText = null;
-            backFor = backTo = null;
+            for (int i = 0; i < names.Length; i++) { names[i] = new Wrapped(); states[i] = new Wrapped(); }
         }
 
         public bool IsAnimating(MenuController controller, float now)
         {
             if (controller == null) return false;
-            if (controller.Hold != null || controller.Denying || controller.Dwell > 0f) return true;
+            if (controller.Hold != null || controller.Denying) return true;
             if (!string.IsNullOrEmpty(controller.ArmedDangerId) || !string.IsNullOrEmpty(controller.FlashId)) return true;
-            if (controller.Showing && controller.Toast.Until - now <= 0.27f) return true;
-            if (controller.Open && controller.Cat >= 0 && !controller.Wheel)
-            {
-                if (!dockWasShown || controller.Cat != dockCat || controller.Sub != dockSub) return true;
-                if (now - dockShownAt <= DockSec + 0.02f || now - swapAt <= SwapSec + 0.02f) return true;
-            }
-            return false;
+            return controller.Showing && controller.Toast.Until - now <= 0.27f;
         }
 
-        public void PaintStatic(MenuController controller, MenuLayout layout)
-        {
-            c = controller; l = layout; H = l.H; T = l.T;
-            P = MenuPalette.Get(); D = MenuPalette.Get(true);
-            qStatic.Clear();
-            if (!c.Open) return;
-            AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.R + l.Rd + 10f * l.Rho, 96, 1f, P.Hair.WithAlpha(0.22f));
-            AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.R, 96, 1f, P.Hair);
-            AvStrokes.Ring(qStatic, l.Cx, H - l.Cy, l.HubR + 10f * l.Rho, 64, 1f, P.Hair.WithAlpha(0.40f));
-            for (int i = 0; i < l.Count; i++)
-            {
-                double th = (c.Model.Categories[i].Angle - l.SectorDeg) * System.Math.PI / 180.0;
-                float sn = (float)System.Math.Sin(th), cs = (float)System.Math.Cos(th);
-                float r0 = l.R - 6f * l.Rho, r1 = l.R + 6f * l.Rho;
-                AvStrokes.Line(qStatic, l.Cx + r0 * sn, H - (l.Cy - r0 * cs), l.Cx + r1 * sn, H - (l.Cy - r1 * cs), 1f, P.Hair);
-            }
-        }
-
-        public static float OpenProgress(float openedAt, float now) => Ease(Mathf.Clamp01((now - openedAt) / OpenSec));
-
-        private static float Ease(float t) => AvEase.EaseOutCubic(t);
+        public static float OpenProgress(float openedAt, float now) => AvMotion.ReducedMotion ? 1f : AvEase.EaseOutCubic(Mathf.Clamp01((now - openedAt) / OpenSec));
 
         public void Paint(MenuController controller, MenuLayout layout, float now)
         {
-            c = controller; l = layout; H = l.H; T = l.T;
-            P = MenuPalette.Get(); D = MenuPalette.Get(true);
+            c = controller; l = layout; H = l.H; T = l.Rho;
+            P = MenuPalette.Get();
             q.Clear();
             text.Begin(H);
             if (sprites != null) sprites.Begin(H);
             if (c.Open)
             {
-                DockAnimation(now);
-                bool wheel = c.Wheel, docked = c.Cat >= 0 && !wheel;
-                if (docked) PaintLeaderAndDock(); else dockWasShown = false;
-                PaintOrbit();
-                if (wheel) PaintWheel(); else PaintRing();
-                PaintDwell(wheel ? c.WheelAim : c.Cat);
-                PaintHub();
-                if (docked) PaintDock(now);
-                PaintPointer();
+                PaintRim();
+                if (c.Entered) PaintActions(now); else PaintAreas();
+                PaintReading();
             }
             if (c.Showing) PaintToast(now);
             text.End();
@@ -114,28 +60,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
         private void Fill(float x, float y, float w, float h, Rgba col) { if (w > 0f && h > 0f) AvStrokes.Fill(q, x, H - y - h, w, h, col); }
 
-        private void Fill(MenuRect r, Rgba col) => Fill(r.L, r.T, r.W, r.H, col);
-
-        private void Frame(MenuRect r, float w, Rgba col)
-        {
-            Fill(r.L, r.T, r.W, w, col); Fill(r.L, r.B - w, r.W, w, col);
-            Fill(r.L, r.T + w, w, r.H - 2f * w, col); Fill(r.R - w, r.T + w, w, r.H - 2f * w, col);
-        }
-
         private void Line(float x0, float y0, float x1, float y1, float w, Rgba col) => AvStrokes.Line(q, x0, H - y0, x1, H - y1, w, col);
-
-        private void Disc(float cx, float cy, float r, Rgba col) => AvStrokes.Ring(q, cx, H - cy, r * 0.5f, 40, r, col);
-
-        private void Ring(float cx, float cy, float r, float w, Rgba col, int segs = 48) => AvStrokes.Ring(q, cx, H - cy, r, segs, w, col);
-
-        private void CornerTicks(MenuRect r, Rgba col)
-        {
-            float arm = 7f * T, w = 2f;
-            Fill(r.L, r.T, arm, w, col); Fill(r.L, r.T, w, arm, col);
-            Fill(r.R - arm, r.T, arm, w, col); Fill(r.R - w, r.T, w, arm, col);
-            Fill(r.L, r.B - w, arm, w, col); Fill(r.L, r.B - arm, w, arm, col);
-            Fill(r.R - arm, r.B - w, arm, w, col); Fill(r.R - w, r.B - arm, w, arm, col);
-        }
 
         private void Glyph(string id, float cx, float cy, float box, Rgba col)
         {
@@ -200,10 +125,6 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
         private static Color Col(Rgba c) => MenuPalette.ToColor(c);
 
-        private float DenyK() => c.Denying ? Mathf.Clamp01((c.DenyUntil - c.Now) / MenuController.DenySec) : 0f;
-
-        private static Rgba Mix(Rgba a, Rgba b, float k) => new Rgba(a.R + (b.R - a.R) * k, a.G + (b.G - a.G) * k, a.B + (b.B - a.B) * k, a.A + (b.A - a.A) * k);
-
         private sealed class Wrapped
         {
             private string text;
@@ -213,223 +134,226 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
             public string Joined = "";
             public int Lines;
 
-            public void Set(string source, float w, IMenuMetrics metrics, MenuFont f, float t)
+            public void Set(string source, float w, IMenuMetrics metrics, MenuFont f, float t, int most = 9)
             {
                 if (valid && width == w && scale == t && font == f && string.Equals(text, source)) return;
                 var lines = MenuReadoutFit.Wrap(source, w, metrics, f, t);
+                if (lines.Count > most) { lines[most - 1] = string.Join(" ", lines.GetRange(most - 1, lines.Count - most + 1)); lines.RemoveRange(most, lines.Count - most); }
                 Joined = string.Join("\n", lines); Lines = lines.Count;
                 text = source; width = w; scale = t; font = f; valid = true;
             }
         }
 
         private static readonly string[] Digits = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
-        private static readonly string[] Ups = new string[40], Downs = new string[40];
 
-        private static string Chip(string[] cache, char arrow, int n)
+        private float LineOf(MenuFont font) => MenuFonts.Size(font) * T * MenuFonts.LinePitch;
+
+        // Screen degrees: 0 up, clockwise.
+        private void Arc(float r, float from, float to, float w, Rgba col)
         {
-            n = Math.Max(0, n);
-            if (n >= cache.Length) return arrow + n.ToString();
-            return cache[n] ??= arrow + n.ToString();
+            if (to - from > 0.1f) AvStrokes.Arc(q, l.Cx, H - l.Cy, r * T, 90f - from, 90f - to, Mathf.Max(2, Mathf.CeilToInt((to - from) / 4f)), w * T, col, 0.8f);
         }
 
-        private void PaintRing()
+        private void Tick(float deg, float r0, float r1, float w, Rgba col)
         {
-            bool dockUp = c.Cat >= 0;
-            float deny = DenyK();
+            float a = deg * Mathf.Deg2Rad, x = Mathf.Sin(a) * T, y = Mathf.Cos(a) * T;
+            AvStrokes.Line(q, l.Cx + x * r0, H - l.Cy + y * r0, l.Cx + x * r1, H - l.Cy + y * r1, w * T, col, 0.8f);
+        }
+
+        // The compass tape bent into a circle.
+        private void PaintRim()
+        {
+            Arc(MenuLayout.Ring, 0f, 360f, 1.5f, P.Ink.WithAlpha(0.8f));
+            int n = c.Entered ? MenuLayout.Slots : l.Count;
+            for (int i = 0; i < n * 4; i++)
+                if (i % 4 != 0) Tick(360f * i / (n * 4), MenuLayout.Ring, MenuLayout.Ring + 5f, 1.5f, P.Ink.WithAlpha(0.45f));
+        }
+
+        // What is aimed at: a white bar inside the ring, as on the fuel gauge, and the compass's pointer under it. While something runs up, the bar fills.
+        private void PaintAim(float deg, float wide, Rgba tone, float fill, bool broken)
+        {
+            const float r = MenuLayout.Ring - 9f;
+            float from = deg - wide * 0.5f + 1.5f, to = deg + wide * 0.5f - 1.5f;
+            if (broken) for (float a = from; a < to; a += 6f) Arc(r, a, Mathf.Min(to, a + 3f), 3f, tone);
+            else
+            {
+                Arc(r, from, to, 8f, tone.WithAlpha(fill < 1f ? 0.25f : 1f));
+                if (fill < 1f) Arc(r, from, Mathf.Lerp(from, to, fill), 8f, tone);
+            }
+            Tick(from, r - 7f, MenuLayout.Ring + 9f, 2f, tone);
+            Tick(to, r - 7f, MenuLayout.Ring + 9f, 2f, tone);
+        }
+
+        // One choice: its sign outside the ring, its words further out, its number key inside like the hour of a clock.
+        private void PaintPlace(int i, float deg, string icon, Sprite native, string ping, string name, string state, string key, bool aim, Rgba ink, Rgba signInk, Rgba stateInk)
+        {
+            float a = deg * Mathf.Deg2Rad, sx = Mathf.Sin(a), up = Mathf.Cos(a), t = T, box = (aim ? 38f : 32f) * t, room = MenuLayout.WordW * t;
+            Tick(deg, MenuLayout.Ring, MenuLayout.Ring + 10f, 2f, ink);
+            float x = l.Cx + sx * MenuLayout.Signs * t, y = l.Cy - up * MenuLayout.Signs * t;
+            if (native != null && sprites != null) sprites.Draw(native, MenuRect.Of(x - box * 0.5f, y - box * 0.5f, box, box), Col(signInk));
+            else Glyph(icon, x, y, box, signInk);
+            if (ping != null) Glyph(ping, x + box * 0.55f, y - box * 0.5f, 16f * t, stateInk);
+
+            Wrapped first = names[i], second = states[i];
+            first.Set(name ?? "", room, text, MenuFont.Row, t, 2);
+            second.Set(state ?? "", room, text, MenuFont.State, t, 1);
+            float h1 = first.Lines * LineOf(MenuFont.Row), h2 = string.IsNullOrEmpty(state) ? 0f : LineOf(MenuFont.State), high = h1 + h2;
+            int side = sx > 0.2f ? 1 : sx < -0.2f ? -1 : 0;
+            float wx = side == 0 ? l.Cx : x + side * 28f * t, wy = l.Cy - up * MenuLayout.Words * t;
+            float left = side == 0 ? wx - room * 0.5f : side > 0 ? wx : wx - room, top = side != 0 ? wy - high * 0.5f : up > 0f ? wy - high : wy;
+            MenuTextPool.Align align = side > 0 ? MenuTextPool.Align.Left : side < 0 ? MenuTextPool.Align.Right : MenuTextPool.Align.Center;
+            text.Draw(first.Joined, MenuFont.Row, t, MenuRect.Of(left, top, room, h1), align, Col(ink));
+            if (h2 > 0f) text.Draw(second.Joined, MenuFont.State, t, MenuRect.Of(left, top + h1, room, h2), align, Col(stateInk));
+
+            // A gamepad has no number keys.
+            if (c.Device == MenuDevice.Pad || key == null) return;
+            const float d = MenuLayout.Ring - 28f;
+            text.Draw(key, MenuFont.Badge, t, MenuRect.Of(l.Cx + (sx * d - 14f) * t, l.Cy - (up * d + 14f) * t, 28f * t, 28f * t), MenuTextPool.Align.Center, Col(aim ? P.InkHi : P.Ink2));
+        }
+
+        private void PaintAreas()
+        {
             for (int i = 0; i < l.Count; i++)
             {
                 MenuCategory cat = c.Model.Categories[i];
-                bool sel = i == c.Cat, off = !cat.Available;
-                MenuPalette p = (dockUp && !sel) || off ? D : P;
-                float x = l.DiscX[i], y = l.DiscY[i], rd = l.Rd;
-
-                Disc(x, y, rd, sel ? P.Hub : p.PlateHi);
-                if (sel)
-                {
-                    Disc(x, y, rd - 3f, P.FocusFill);
-                    Ring(x, y, rd + 4f, 5f, P.Glow.WithAlpha(0.12f));
-                    Ring(x, y, rd + 8f, 4f, P.Glow.WithAlpha(0.05f));
-                }
-                if (off) AvStrokes.DashedRing(q, x, H - y, rd, 20, 0.55f, 1.5f, p.Ink2);
-                else Ring(x, y, rd, sel ? 2.2f : 1.5f, sel ? P.InkHi : p.Ink);
-
-                float box = rd * 1.15f;
-                Glyph(cat.Icon, x, y, box, sel ? P.InkHi : off ? p.Ink2 : p.Ink);
-
-                bool two = sel || cat.BadgeShow;
-                MenuRect plate = l.Plate(i, two ? cat.Badge : null);
-                Fill(plate, sel ? P.PlateHi : p.Plate);
-                Frame(plate, 1f, sel ? P.InkHi : p.Line);
-                bool left = l.Side[i] < 0;
-                if (sel) Fill(left ? plate.R - 3f : plate.L, plate.T, 3f, plate.H, P.InkHi);
-
-                var align = left ? MenuTextPool.Align.Right : MenuTextPool.Align.Left;
-                float padX = 10f * T;
-                float lh = 15f * T * MenuFonts.LinePitch, bh = 12.5f * T * MenuFonts.LinePitch;
-                Color labelColor = Col(sel ? P.InkHi : off ? p.Ink2 : p.Txt);
-                if (two)
-                {
-                    float top = plate.T + (plate.H - lh - bh) / 2f;
-                    text.Draw(cat.Label, MenuFont.Plate, 15f * T, new MenuRect(plate.L + padX, top, plate.R - padX, top + lh), align, labelColor);
-                    Rgba badge = cat.BadgeAlert && !sel ? P.Amber : sel ? P.Ink : off ? p.InkDim : p.Ink2;
-                    text.Draw(cat.Badge, MenuFont.Badge, 12.5f * T, new MenuRect(plate.L + padX, top + lh, plate.R - padX, top + lh + bh), align, Col(badge));
-                }
-                else text.Draw(cat.Label, MenuFont.Plate, 15f * T, new MenuRect(plate.L + padX, plate.T, plate.R - padX, plate.B), align, labelColor);
-
-                if (c.DigitsSelectRows) continue;
-                MenuRect kc = l.KeyCap[i];
-                Rgba kcInk = sel ? P.InkHi : p.Ink2, kcLine = sel ? P.InkHi : p.Line.WithAlpha(1f);
-                if (deny > 0f) { kcInk = Mix(kcInk, P.Amber, deny); kcLine = Mix(kcLine, P.Amber, deny); }
-                Fill(kc, p.PlateHi);
-                Frame(kc, 1f, kcLine);
-                text.Draw(cat.Key, MenuFont.Badge, 12.5f * T, kc, MenuTextPool.Align.Center, Col(kcInk));
+                bool aim = i == c.Cat, off = !cat.Available;
+                if (aim) PaintAim(l.Angle(i), l.SectorDeg, c.Denying ? P.Amber : off ? P.InkDim : P.InkHi, 1f, off);
+                Rgba ink = off ? P.InkDim : aim ? P.InkHi : P.Txt;
+                PaintPlace(i, l.Angle(i), cat.Icon, null, cat.BadgeAlert ? "ping-help" : null, cat.Label, cat.Badge, cat.Key, aim, ink, ink, cat.BadgeAlert ? P.Amber : P.Ink2);
             }
         }
 
-        private void PaintWheel()
+        private void PaintActions(float now)
         {
-            List<MenuRow> items = c.Items;
-            for (int i = 0; i < l.Count; i++)
+            string group = null;
+            for (int i = 0; i < MenuLayout.Slots; i++)
             {
-                int w = c.WheelSlot(i);
-                float x = l.DiscX[i], y = l.DiscY[i], rd = l.Rd;
-                if (w == MenuController.SlotEmpty) { AvStrokes.DashedRing(q, x, H - y, rd * 0.45f, 8, 0.5f, 1.5f, D.InkDim); continue; }
-                MenuRow row = w >= 0 ? items[w] : null;
-                bool aim = i == c.WheelAim, blocked = row != null && row.IsBlocked, amber = row != null && (row.Kind == MenuKind.Danger || row.NeedsHold);
-                Rgba ink = blocked ? P.InkDim : amber ? P.Red : aim ? P.InkHi : P.Ink;
-                Disc(x, y, rd, aim ? P.Hub : P.PlateHi);
+                int at = c.Slot(i);
+                float deg = i * MenuLayout.SlotDeg;
+                // A longer stroke where another group begins.
+                string g = at >= 0 ? c.Items[at].Group : null;
+                if (i > 0 && at != MenuController.SlotEmpty && g != group) Tick(deg - MenuLayout.SlotDeg * 0.5f, MenuLayout.Ring - 4f, MenuLayout.Ring + 22f, 2f, P.Ink);
+                group = g;
+                if (at == MenuController.SlotEmpty) continue;
+                bool aim = i == c.Aim;
+                if (at < 0)
+                {
+                    bool back = at == MenuController.SlotBack;
+                    if (aim) PaintAim(deg, MenuLayout.SlotDeg, P.InkHi, 1f, false);
+                    PaintPlace(i, deg, back ? "back" : "station-next", null, null, back ? MfdStrings.Hud.Back : MfdStrings.Hud.More, back ? null : Pages(c.Page, c.Pages), Digits[(i + 1) % 10],
+                        aim, aim ? P.InkHi : P.Ink2, aim ? P.InkHi : P.Ink2, P.Ink2);
+                    continue;
+                }
+
+                MenuRow row = c.Items[at];
+                bool off = row.IsBlocked, danger = !off && (row.Kind == MenuKind.Danger || row.NeedsHold), armed = c.IsDangerArmed(row), holding = c.Hold != null && c.Hold.Row == row;
+                bool on = !off && (row.IsOn || row.Selected || row.ToneNow == MenuTone.Active);
                 if (aim)
                 {
-                    Disc(x, y, rd - 3f, amber ? P.DangerFill : P.FocusFill);
-                    Ring(x, y, rd + 4f, 5f, (amber ? P.Red : P.Glow).WithAlpha(0.14f));
+                    Rgba tone = c.Denying ? P.Amber : off ? P.InkDim : danger ? P.Red : P.InkHi;
+                    if (armed) tone = tone.WithAlpha(AvMotion.ReducedMotion ? 1f : 0.7f + 0.3f * Mathf.Sin(now * 14f));
+                    PaintAim(deg, MenuLayout.SlotDeg, tone, holding ? c.Hold.Progress : 1f, off);
                 }
-                Ring(x, y, rd, aim ? 2.2f : 1.5f, ink);
-                string icon = w == MenuController.SlotBack ? "back" : w == MenuController.SlotMore ? "station-next" : row.Kind == MenuKind.Danger ? (row.WarnIcon ?? row.Icon) : row.IconNow;
-                float iconBox = rd * 1.15f;
-                if (row != null && row.NativeIcon is Sprite sp && sp != null && sprites != null)
-                    sprites.Draw(sp, MenuRect.Of(x - iconBox / 2f, y - iconBox / 2f, iconBox, iconBox), Col(ink));
-                else
-                    Glyph(icon, x, y, iconBox, ink);
-
-                string label = w == MenuController.SlotBack ? MfdStrings.Hud.Back : w == MenuController.SlotMore ? MfdStrings.Hud.More : row.Label;
-                string state = w == MenuController.SlotBack ? MfdStrings.Hud.OneLevelUp : w == MenuController.SlotMore ? MfdStrings.Hud.NextPage : row.State;
-                MenuRect plate = l.SlotPlate(i, label, state);
-                Fill(plate, aim ? (amber ? P.DangerFill : P.PlateHi) : P.Plate);
-                Frame(plate, 1f, aim ? ink : P.Line);
-                if (aim && amber && c.Hold != null && c.Hold.Row == row) Fill(plate.L + 1f, plate.B - 3f, (plate.W - 2f) * c.Hold.Progress, 2.5f, P.Red);
-                var align = l.Side[i] < 0 ? MenuTextPool.Align.Right : MenuTextPool.Align.Left;
-                float padX = 10f * T, lh = 15f * T * MenuFonts.LinePitch, bh = 12.5f * T * MenuFonts.LinePitch, top = plate.T + (plate.H - lh - bh) / 2f;
-                Rgba stateInk = P.Ink2;
-                if (row != null)
-                    switch (row.ToneNow)
-                    {
-                        case MenuTone.Active: stateInk = P.InkHi; break;
-                        case MenuTone.Caution: stateInk = P.Amber; break;
-                        case MenuTone.Danger: stateInk = P.Red; break;
-                    }
-                text.Draw(label, MenuFont.Plate, 15f * T, new MenuRect(plate.L + padX, top, plate.R - padX, top + lh), align, Col(blocked ? P.InkDim : amber ? P.Red : aim ? P.InkHi : P.Txt));
-                text.Draw(state, MenuFont.Badge, 12.5f * T, new MenuRect(plate.L + padX, top + lh, plate.R - padX, top + lh + bh), align, Col(blocked ? P.InkDim : amber ? P.Amber : stateInk));
+                // Switched on: its stretch of the ring is lit. What was just done is lit twice.
+                if (on) Arc(MenuLayout.Ring + 3f, deg - 11f, deg + 11f, 5f, row.ArmedPip ? P.Amber : P.Ink);
+                if (c.FlashId == row.Id) Arc(MenuLayout.Ring - 20f, deg - 16f, deg + 16f, 3f, P.InkHi);
+                Rgba ink = off ? P.InkDim : danger ? P.RedText : aim ? P.InkHi : P.Txt;
+                string label = row.Kind == MenuKind.Submenu ? row.MoreLabel : row.Label;
+                PaintPlace(i, deg, row.Kind == MenuKind.Danger ? row.WarnIcon ?? row.Icon : row.IconNow, row.NativeIcon is Sprite sp && sp != null ? sp : null, c.Sub == null ? row.Ping : null, label, Second(row, aim),
+                    Digits[(i + 1) % 10], aim, ink, off ? P.InkDim : danger ? P.Red : ink, off ? P.InkDim : row.ToneNow == MenuTone.Caution ? P.Amber : row.ToneNow == MenuTone.Danger ? P.RedText : aim ? P.InkHi : P.Ink);
             }
         }
 
-        private void PaintDwell(int slot)
+        private static readonly string[,] pages = new string[12, 12];
+
+        private static string Pages(int page, int of) =>
+            page < 12 && of < 12 ? pages[page, of] ??= page + 1 + "/" + of : page + 1 + "/" + of;
+
+        // The one word under a name: its tag, or else its state where that is short. The reading in the middle says the rest.
+        private string Second(MenuRow row, bool aim)
         {
-            float p = c.Dwell;
-            if (p <= 0f || slot < 0 || slot >= l.Count) return;
-            float x = l.DiscX[slot], y = l.DiscY[slot], r = l.Rd + 6f;
-            Ring(x, y, r, 4f, P.Casing);
-            AvStrokes.Arc(q, x, H - y, r, 90f - 360f * p, 90f, 48, 4f, P.InkHi);
+            if (!string.IsNullOrEmpty(row.Pill)) return row.Pill;
+            // Why it is dim, where that is short.
+            if (row.IsBlocked && !aim) return !string.IsNullOrEmpty(row.BlockedText) && text.Width(row.BlockedText, MenuFont.State) <= MenuLayout.WordW ? row.BlockedText : null;
+            if (string.IsNullOrEmpty(row.State)) return null;
+            // What the row that led here already said is noise on every one of its children.
+            if (c.Sub != null && row.State == c.Sub.State) return null;
+            return text.Width(row.State, MenuFont.State) <= MenuLayout.WordW ? row.State : null;
         }
 
-        private void PaintOrbit()
+        // The open middle says what is aimed at and what it does; with nothing in hand where you are and how to go on.
+        private void PaintReading()
         {
-            if (c.HoverCategory >= 0) RimArc(c.Model.Categories[c.HoverCategory].Angle, 2f, P.Ink2);
-            if (c.Cat >= 0)
-            {
-                float ang = c.Category.Angle;
-                RimArc(ang, 3.5f, P.InkHi);
-                double th = ang * Math.PI / 180.0;
-                float sn = (float)Math.Sin(th), cs = (float)Math.Cos(th);
-                Line(l.Cx + (l.HubR + 12f * l.Rho) * sn, l.Cy - (l.HubR + 12f * l.Rho) * cs,
-                     l.Cx + (l.R - l.Rd - 4f * l.Rho) * sn, l.Cy - (l.R - l.Rd - 4f * l.Rho) * cs, 1.5f, P.InkHi.WithAlpha(0.55f));
-            }
-        }
-
-        private void RimArc(float angle, float width, Rgba col) =>
-            AvStrokes.Arc(q, l.Cx, H - l.Cy, l.HubR + 10f * l.Rho, 90f - angle - l.SectorDeg, 90f - angle + l.SectorDeg, 16, width, col);
-
-        private void PaintHub()
-        {
-            Disc(l.Cx, l.Cy, l.HubR, P.Hub);
-            Ring(l.Cx, l.Cy, l.HubR, 1.5f, c.Cat >= 0 ? P.InkHi : P.Ink);
-            Ring(l.Cx, l.Cy, l.HubR - 4f * l.Rho, 1f, P.Hair.WithAlpha(0.45f));
+            float room = MenuLayout.Hub * 1.72f * T;
+            string over = "", name, words;
+            bool warn = false, danger = false;
+            MenuRow row = c.FocusedRow;
             MenuCategory cat = c.Category;
-            float lh = 12.5f * T * MenuFonts.LinePitch, box = l.HubR * 0.78f, top = l.Cy - (box + lh) / 2f;
-            if (cat == null)
+            if (cat == null) { name = ""; words = MenuHint.Help(c); }
+            else if (!c.Entered)
             {
-                Glyph("aircraft", l.Cx, top + box / 2f, box, P.InkHi);
-                text.Draw(c.Model.AircraftName, MenuFont.Badge, 11.5f * T, MenuRect.Of(l.Cx - 92f * T, top + box, 184f * T, lh), MenuTextPool.Align.Center, Col(P.Ink2));
-                return;
+                name = cat.Label;
+                warn = !cat.Available;
+                words = warn ? cat.EmptyBody : cat.Context;
             }
-            Glyph(cat.Icon, l.Cx, top + box / 2f, box, P.InkHi);
-            text.Draw(cat.Label, MenuFont.Badge, 12.5f * T, MenuRect.Of(l.Cx - 92f * T, top + box, 184f * T, lh), MenuTextPool.Align.Center, Col(P.InkHi));
+            else if (row == null || row == MenuRow.BackRow)
+            {
+                over = c.Sub != null ? cat.Label : "";
+                name = MenuHint.Title(c);
+                words = MenuHint.About(c, out warn, out danger);
+                if (words.Length == 0) words = MenuHint.Context(c);
+            }
+            else
+            {
+                over = row.Group ?? MenuHint.Title(c);
+                name = row.Label;
+                words = MenuHint.About(c, out warn, out danger);
+            }
+            if (string.Equals(over, name, StringComparison.OrdinalIgnoreCase)) over = "";
+            if (string.Equals(words, name, StringComparison.OrdinalIgnoreCase)) words = "";
+
+            MenuFont big = text.Width(name, MenuFont.Header) * T <= room ? MenuFont.Header : MenuFont.Row;
+            title.Set(name, room, text, big, T, 2);
+            about.Set(words ?? "", room, text, MenuFont.State, T, 3);
+            float h0 = over.Length > 0 ? LineOf(MenuFont.State) : 0f, h1 = name.Length > 0 ? title.Lines * LineOf(big) : 0f, h2 = string.IsNullOrEmpty(words) ? 0f : about.Lines * LineOf(MenuFont.State);
+            float gap = h1 > 0f && h2 > 0f ? 14f * T : 0f, left = l.Cx - room * 0.5f, y = l.Cy - (h0 + h1 + gap + h2) * 0.5f;
+            Rgba tone = danger ? P.RedText : warn ? P.Amber : P.InkHi;
+            if (h0 > 0f) text.Draw(over, MenuFont.State, T, MenuRect.Of(left, y, room, h0), MenuTextPool.Align.Center, Col(P.Ink2));
+            if (h1 > 0f) text.Draw(title.Joined, big, T, MenuRect.Of(left, y + h0, room, h1), MenuTextPool.Align.Center, Col(P.InkHi));
+            if (gap > 0f)
+            {
+                float half = Mathf.Min(room * 0.5f, Widest(title.Joined, big) * 0.5f), ly = y + h0 + h1 + 5f * T;
+                Line(l.Cx - half, ly, l.Cx + half, ly, 2f * T, tone.WithAlpha(0.9f));
+            }
+            if (h2 > 0f) text.Draw(about.Joined, MenuFont.State, T, MenuRect.Of(left, y + h0 + h1 + gap, room, h2), MenuTextPool.Align.Center, Col(warn || danger ? tone : P.Txt));
+
+            // The way back is always the same button.
+            text.Draw(BackHint(), MenuFont.Badge, T, MenuRect.Of(left, l.Cy + 98f * T, room, 24f * T), MenuTextPool.Align.Center, Col(P.Ink2));
         }
 
+        private string hintGlyph, hintWord, hint;
+
+        private string BackHint()
+        {
+            // On the first ring the same button closes the menu.
+            string glyph = MenuHint.BackGlyph(c), word = c.Entered ? MfdStrings.Hud.Back : MfdStrings.Glass.Close;
+            if (!ReferenceEquals(glyph, hintGlyph) || !ReferenceEquals(word, hintWord)) { hintGlyph = glyph; hintWord = word; hint = glyph + " \u00b7 " + word; }
+            return hint;
+        }
+
+        private float Widest(string lines, MenuFont font)
+        {
+            int cut = lines.IndexOf('\n');
+            return (cut < 0 ? text.Width(lines, font) : Mathf.Max(text.Width(lines.Substring(0, cut), font), text.Width(lines.Substring(cut + 1), font))) * T;
+        }
+
+        // What was done, on a line of its own like a reading of the gauges.
         private void PaintToast(float now)
         {
             MenuToast t = c.Toast;
-            float left = Mathf.Clamp01((t.Until - now) / 0.25f);
-            float icon = 24f * T, gap = 12f * T;
-            float tw = text.Width(t.Text, MenuFont.Row) * T, cw = string.IsNullOrEmpty(t.Context) ? 0f : text.Width(t.Context, MenuFont.Badge) * T;
-            float w = 14f * T + icon + gap + tw + (cw > 0f ? gap + 1f + gap + cw : 0f) + 18f * T, h = icon + 16f * T;
-            MenuRect r = MenuRect.Of(l.Cx - w / 2f, l.ToastTop, w, h);
-            Fill(r, P.Panel.WithAlpha(P.Panel.A * left)); Frame(r, 1f, P.InkHi.WithAlpha(left));
-            Fill(r.L, r.T, 3f, r.H, P.InkHi.WithAlpha(left));
-            Glyph(t.Icon, r.L + 14f * T + icon / 2f, r.T + h / 2f, icon, P.InkHi.WithAlpha(left));
-            float x = r.L + 14f * T + icon + gap;
-            text.Draw(t.Text, MenuFont.Row, 16f * T, MenuRect.Of(x, r.T, tw + 2f, h), MenuTextPool.Align.Left, Col(P.InkHi.WithAlpha(left)));
-            if (cw > 0f)
-            {
-                x += tw + gap;
-                Fill(x, r.T + 9f * T, 1f, h - 18f * T, P.Line.WithAlpha(left));
-                text.Draw(t.Context, MenuFont.Badge, 12.5f * T, MenuRect.Of(x + 1f + gap, r.T, cw + 2f, h), MenuTextPool.Align.Left, Col(P.Ink2.WithAlpha(left)));
-            }
-        }
-
-        private void PaintPointer()
-        {
-            if (c.Device != MenuDevice.Pad || c.DockFocus) return;
-            float px = c.PtrX, py = c.PtrY, dx = px - l.Cx, dy = py - l.Cy, r = (float)Math.Sqrt(dx * dx + dy * dy);
-            if (r > l.HubR + 4f)
-            {
-                float k = (l.HubR + 3f) / r, x0 = l.Cx + dx * k, y0 = l.Cy + dy * k;
-                AvStrokes.DashedLine(q, x0, H - y0, px, H - py, 3f, 4f, 3f, P.Casing);
-                AvStrokes.DashedLine(q, x0, H - y0, px, H - py, 3f, 4f, 1f, P.InkHi.WithAlpha(0.6f));
-            }
-            float u = T;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                Rgba col = pass == 0 ? P.Casing : P.InkHi;
-                float w = (pass == 0 ? 4f : 1.8f) * u;
-                Line(px - 11f * u, py, px - 4f * u, py, w, col); Line(px + 4f * u, py, px + 11f * u, py, w, col);
-                Line(px, py - 11f * u, px, py - 4f * u, w, col); Line(px, py + 4f * u, px, py + 11f * u, w, col);
-            }
-            Fill(px - 1.2f * u, py - 1.2f * u, 2.4f * u, 2.4f * u, P.InkHi);
-        }
-
-        private void PaintLeaderAndDock()
-        {
-            MenuCategory cat = c.Category;
-            int n = MenuLeader.Compute(l, c.Cat, cat, c.Dock, leaderPts);
-            for (int i = 0; i + 1 < n; i++) Line(leaderPts[2 * i], leaderPts[2 * i + 1], leaderPts[2 * i + 2], leaderPts[2 * i + 3], 4f, P.Casing);
-            for (int i = 0; i + 1 < n; i++) Line(leaderPts[2 * i], leaderPts[2 * i + 1], leaderPts[2 * i + 2], leaderPts[2 * i + 3], 1.5f, P.InkHi);
-        }
-
-        private void DockAnimation(float now)
-        {
-            bool shown = c.Cat >= 0 && !c.Wheel;
-            if (shown && !dockWasShown) dockShownAt = now;
-            else if (shown && (c.Cat != dockCat || c.Sub != dockSub)) swapAt = now;
-            dockWasShown = shown; dockCat = shown ? c.Cat : -1; dockSub = shown ? c.Sub : null;
+            float left = Mathf.Clamp01((t.Until - now) / 0.25f), icon = 24f * T, gap = 10f * T, wide = icon + gap + text.Width(t.Text, MenuFont.Row) * T, x = l.Cx - wide * 0.5f, y = l.ToastTop;
+            Glyph(t.Icon, x + icon * 0.5f, y + icon * 0.5f, icon, P.InkHi.WithAlpha(left));
+            text.Draw(t.Text, MenuFont.Row, T, MenuRect.Of(x + icon + gap, y, wide, icon), MenuTextPool.Align.Left, Col(P.InkHi.WithAlpha(left)));
+            Line(x, y + icon + 7f * T, x + wide, y + icon + 7f * T, 2f * T, P.Ink.WithAlpha(left));
         }
     }

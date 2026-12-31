@@ -19,7 +19,6 @@ internal struct WeatherPoint
     public float ClusterCover;
     public float CellCover;
     public float CellShape;
-    public float StormField, StormTop, AnvilField;
     public float CloudBase;
     public float BaseVariation;
     public float LowTop;
@@ -51,8 +50,23 @@ internal sealed class WeatherField
     public const float PatchScale = 14000f;
     public const float BaseWindSpeed = 7f;
 
-    private readonly CellCache<CumulusGroup> cumulusCache = new CellCache<CumulusGroup>();
-    private readonly CellCache<StormCell> stormCache = new CellCache<StormCell>();
+    private readonly CellCache<CumulusGroup> cumulusCache;
+    private readonly CellCache<StormCell> stormCache;
+
+    public WeatherField(int cumulusSlots = 8192, int stormSlots = 8192)
+    {
+        cumulusCache = new CellCache<CumulusGroup>(cumulusSlots);
+        stormCache = new CellCache<StormCell>(stormSlots);
+    }
+
+    public void ReleaseCache()
+    {
+        cumulusCache.Release();
+        stormCache.Release();
+        cumulusNear.Reset();
+        stormNear.Reset();
+        haveLattice = false;
+    }
     private BaseHeightField baseField;
     private readonly StormLattice.Neighbourhood stormNear = new StormLattice.Neighbourhood();
     private readonly CumulusLattice.Neighbourhood cumulusNear = new CumulusLattice.Neighbourhood();
@@ -322,14 +336,16 @@ internal sealed class WeatherField
         float outX = 0f, outZ = 0f, vertical = 0f;
         float lightning = 0f;
         float core = 0f;
-        float clearAnvils = 1f;
+        float towerDepth = 0f;
         bool hail = false;
 
         stormNear.Refresh(latticeSource, stormCache, qx, qz);
 
+        float anvilFlare = local.Anvil > 0.05f ? CloudShape.Footprint(0.82f, local.Anvil) : 0f;
         for (int i = 0; i < stormNear.Count + SetStormCount; i++)
         {
-            ref StormCell cell = ref (i < stormNear.Count ? ref stormNear.Items[i] : ref setStorms[i - stormNear.Count]);
+            bool isLattice = i < stormNear.Count;
+            ref StormCell cell = ref (isLattice ? ref stormNear.Items[i] : ref setStorms[i - stormNear.Count]);
             float dx = qx - cell.X, dz = qz - cell.Z;
             if (dx * dx + dz * dz >= cell.Reach * cell.Reach) continue;
 
@@ -337,8 +353,6 @@ internal sealed class WeatherField
             cellRain += cell.RainAtDistance(dist);
             float cover = cell.CoverAtDistance(dist);
             clearCells *= 1f - cover;
-            float shape = cell.ShapeAtDistance(dist);
-            if (shape > point.CellShape) point.CellShape = shape;
             cell.WindAtOffset(dx, dz, dist, out float ox, out float oz, out float w, out float t);
             outX += ox;
             outZ += oz;
@@ -352,13 +366,24 @@ internal sealed class WeatherField
             if (depth > core) core = depth;
             if (cell.Hail && depth > 0.5f) hail = true;
 
-            // The strongest footprint names the storm that stands here. An anvil must not raise its neighbours, so it has a field of its own.
-            float footprint = cell.FootprintAt(dist);
-            if (footprint > point.StormField) { point.StormField = footprint; point.StormTop = cell.Top - cell.Base; }
-            clearAnvils *= 1f - cell.AnvilAt(dx, dz, prevailingX, prevailingZ);
+            // Set-piece storms (Supercell/SquallLine) stay meteorological here so Heroes() draws their towers once.
+            if (!isLattice) continue;
+            float shape = cell.ShapeAtDistance(dist);
+            if (shape > point.CellShape) point.CellShape = shape;
+            float cellAnvil = Math.Max(local.Anvil, cell.Anvil);
+            float flare = cellAnvil > 0.05f ? (cellAnvil == local.Anvil ? anvilFlare : CloudShape.Footprint(0.82f, cellAnvil)) : 0f;
+            float column = shape > 0f ? (float)Math.Pow(shape, 0.65f) : 0f;
+            float anvilReach = cell.Radius * 1.35f * flare;
+            if (flare > 0f && dx * dx + dz * dz < (anvilReach + cell.Radius * 0.55f) * (anvilReach + cell.Radius * 0.55f))
+            {
+                float shelf = 1f - WeatherMath.Smoothstep(anvilReach, anvilReach + cell.Radius * 0.55f, dist);
+                shelf *= WeatherMath.Smoothstep(0.25f, 0.45f, cellAnvil);
+                shelf *= 0.82f + 0.18f * Scalar.Clamp01(shape);
+                if (shelf > column) column = shelf;
+            }
+            float cellDepth = (cell.Top - cell.Base) * column;
+            if (cellDepth > towerDepth) towerDepth = cellDepth;
         }
-        point.AnvilField = 1f - clearAnvils;
-        float towerDepth = point.StormTop * WeatherMath.Smoothstep(0.10f, 0.25f, point.StormField);
 
         CumulusLattice.Sample(latticeSource, cumulusCache, cumulusNear, qx, qz, out float clearClusters, out float groupShape, out float groupCrown);
         if (groupShape > point.CellShape) point.CellShape = groupShape;
@@ -381,8 +406,11 @@ internal sealed class WeatherField
         CloudGenus genus = CloudShape.Resolve(local);
         float deck = Scalar.Lerp(genus.PuffDepth, Math.Max(genus.PuffDepth, local.DeckDepth), genus.SheetBlend);
         deck = Math.Max(280f, deck);
-        point.LowTop = point.CloudBase + Math.Max(deck * (0.5f + 0.5f * stratiformCover), Math.Max(towerDepth, Math.Min(groupCrown, 1.15f * deck)));
-        point.StormTop += point.CloudBase;
+        // Cap fair cumulus groups by TowerCap while letting lattice storm cells (including LocalStormSet outbreaks) reach cell.Top.
+        float groupCap = CloudShape.TowerCap(point.CloudBase, genus, local.DeckDepth) - point.CloudBase;
+        float cappedGroupCrown = Scalar.Lerp(Math.Min(groupCrown, groupCap), groupCrown, genus.TowerBlend);
+        float crownDepth = Math.Max(towerDepth, cappedGroupCrown);
+        point.LowTop = Math.Max(point.CloudBase + deck * (0.5f + 0.5f * stratiformCover), crownDepth > 0f ? point.CloudBase + crownDepth : 0f);
         point.CloudTop = point.LowTop;
 
         point.DeckTop = point.CloudBase + Math.Max(genus.PuffDepth, local.DeckDepth) + genus.BaseWobble * 0.5f;

@@ -29,10 +29,13 @@ internal static class NightVisionLink
 /// </summary>
 internal static class CockpitOverlayGate
 {
+    /// <summary>The HUD is off: the pilot wants a clear view, or the quick map fills it.</summary>
+    public static bool Focus;
+
     public static bool Open() => !ForeignMods.HudOverlaysYielded && NotSuppressed() && HudUp();
 
     public static bool NotSuppressed() =>
-        !Application.isBatchMode && !DynamicMap.mapMaximized && !GameplayUI.GameIsPaused && !PlayerSettings.cinematicMode;
+        !Focus && !Application.isBatchMode && !DynamicMap.mapMaximized && !GameplayUI.GameIsPaused && !PlayerSettings.cinematicMode;
 
     private static bool HudUp()
     {

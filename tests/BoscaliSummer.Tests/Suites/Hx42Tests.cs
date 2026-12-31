@@ -148,6 +148,8 @@ internal static class Hx42Tests
             TestRunner.AssertNear(Hx42Domain.CantedRudderAirbrakeToeDeg, Hx42Domain.EvaluateCantedRudderToeInDeg(0f, 0f, airborne: true, speedMps: 180f), 0.01f, "idle throttle deploys full canted rudder toe-in");
             TestRunner.AssertNear(0.5f * Hx42Domain.CantedRudderAirbrakeToeDeg, Hx42Domain.EvaluateCantedRudderToeInDeg(0.9f, 0.5f, airborne: true, speedMps: 180f), 0.01f, "brake scales canted rudder toe-in");
             TestRunner.AssertEqual(0f, Hx42Domain.EvaluateCantedRudderToeInDeg(0f, 1f, airborne: false, speedMps: 40f), "grounded aircraft keeps rudders neutral");
+            float open = Hx42Domain.DragRudderMaxSplitDeg * Hx42Domain.DragRudderSplitDrag * 1.225f * Hx42Domain.MaxAirspeedMps * Hx42Domain.MaxAirspeedMps;
+            TestRunner.Assert(open < 620000f, "a fully open drag rudder at top speed stays a tenth of what the wing joint holds");
         });
 
         TestRunner.Run("3D flat TVC reaches +-28 deg pitch / +-20 deg yaw with +-12 deg differential roll and ground yaw lockout", () =>

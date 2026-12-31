@@ -272,7 +272,9 @@ internal sealed partial class SqdMfdPanel : MfdPage
         AvTip.Set(pilotIdentity.Rect, MfdStrings.Squadron.PilotIdentityTip);
         fliesNext = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FliesNext, FliesNextText,
             () => StepFliesNext(-1), () => StepFliesNext(1), valueMax: 160f));
-        savePilotRow = p.Buttons(new AvControl.Spec(MfdStrings.Squadron.SavePilot, SavePilot, AvButtonStyle.Primary, AvIcon.DeviceFloppy));
+        savePilotRow = p.Buttons(new AvControl.Spec(MfdStrings.Squadron.SavePilot, SavePilot, AvButtonStyle.Default, AvIcon.DeviceFloppy));
+        AvTip.Set(fliesNext.Rect, MfdStrings.Tips.FliesNext);
+        AvTip.Set(savePilotRow.Controls[0].Rect, MfdStrings.Tips.SavePilot);
         pilotSaveNote = p.Add(new AvNote(p.Content, AvTextRole.Micro));
         p.Section(AvIcon.ListDetails, MfdStrings.Squadron.FlightLog, null);
         aircraftStats = SqdStatRow.AddTo(p,
@@ -507,7 +509,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     }
 
     private AvSection hostileSection;
-    private SqdAceEmptyView hostileEmptyCard;
+    private AvEmpty hostileEmptyCard;
     private AceWatchPager wingsPager;
     private int wingPage, aceSig;
     private readonly List<HostileWingCard> wingRows = new List<HostileWingCard>(WingRowsPerPage);
@@ -523,7 +525,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private void BuildAceWatch(AvFlow p)
     {
         hostileSection = p.Section(AvIcon.Skull, MfdStrings.Squadron.AceWatch, null);
-        hostileEmptyCard = p.Add(new SqdAceEmptyView(p.Content));
+        hostileEmptyCard = p.Add(new AvEmpty(p.Content, AvIcon.Skull, MfdPlate.Ace, MfdStrings.Squadron.NoAceWingsOnRecord, MfdStrings.Squadron.NoAceWingsHint, artSide: 108f));
         for (int i = 0; i < WingRowsPerPage; i++) wingRows.Add(p.Add(new HostileWingCard(p.Content)));
         wingsPager = p.Add(new AceWatchPager(p.Content,
             () => { wingPage = Math.Max(0, wingPage - 1); RefreshSoon(); },
@@ -678,7 +680,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
 
         public override void Restyle()
         {
-            frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+            frame.Paint(Color.clear, Color.clear);
 
             identityRule.color = AvInk.Hairline;
             profileTag.color = AvInk.Select;
@@ -790,11 +792,10 @@ internal sealed partial class SqdMfdPanel : MfdPage
         public override void Restyle()
         {
             Color rd = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
-            Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Hairline);
 
-            frame.Paint(s2, Color.clear);
+            AvRowChrome.Flat(frame);
             frame.SetLeftBar(state == AvState.Danger ? 3f : 0f, rd);
             AvBind.Color(aceTag, rd); AvBind.Color(aceName, AvInk.Ink);
             AvBind.Color(skill, AvInk.Dim); AvBind.Color(threatWord, rd);

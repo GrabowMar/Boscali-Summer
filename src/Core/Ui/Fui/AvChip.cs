@@ -25,7 +25,7 @@ public sealed class AvChip : AvPart
         pill = AvFrame.Add(Rect, "Pill", default);
         pill.Radius = 0f; pill.Stroke = 0f; pill.Bracket = 0f;
         text = AvText.Make(Rect, "Text", AvTextRole.Label);
-        AvText.Fit(text, false);
+        AvText.Clip(text, false);
         Restyle();
     }
 
@@ -67,19 +67,13 @@ public sealed class AvChip : AvPart
         {
             Color fill = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceRaised);
             Color ink = AvStyleHost.Resolve(st.Color, AvTheme.Dim);
-            pill.Stroke = 1f;
-            pill.SetLeftBar(2f, st.Rail.HasValue ? AvStyleHost.Resolve(st.Rail, AvTheme.RailInert) : AvTheme.RailInert);
-            pill.SetTopSpecular(AvInk.Ink.WithAlpha(0.05f));
-            pill.Paint(fill, AvInk.Hairline.WithAlpha(0.50f));
+            pill.Paint(fill, Color.clear);
             text.color = ink;
             return;
         }
         Color stateInk = AvStyleHost.Resolve(st.Color, AvInk.State(state));
         Color stateFill = st.Background.HasValue ? AvStyleHost.Resolve(st.Background, stateInk.WithAlpha(0.12f)) : stateInk.WithAlpha(0.12f);
-        pill.Stroke = 1f;
-        pill.SetLeftBar(2f, st.Rail.HasValue ? AvStyleHost.Resolve(st.Rail, stateInk) : stateInk);
-        pill.SetTopSpecular(stateInk.WithAlpha(0.14f));
-        pill.Paint(stateFill, stateInk.WithAlpha(0.35f));
+        pill.Paint(stateFill, Color.clear);
         text.color = stateInk;
     }
 }

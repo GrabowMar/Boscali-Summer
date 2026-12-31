@@ -24,6 +24,8 @@ internal sealed class GrozaUnit : ExtensionUnit
         typeof(MegaplaneFragTracePatch),
         typeof(PalagliderPhysicsPatch),
         typeof(PalagliderSeatPatch),
+        typeof(BoscalloonShotPatch),
+        typeof(BoscalloonBlastPatch),
         typeof(PalagliderStockPatch),
         typeof(PalagliderJumpPatch),
         typeof(PalagliderMapPatch),
@@ -49,7 +51,6 @@ internal sealed class GrozaUnit : ExtensionUnit
         typeof(MegaplaneTurretPriorityPatch),
         typeof(MegaplaneTurretScopePatch),
         typeof(MegaplaneTurretRpcPatch),
-        typeof(MegaplaneTargetCycleLaunchPatch),
         typeof(MegaplaneTargetCycleGunPatch),
         typeof(MegaplaneSiloSelectPatch),
         typeof(MegaplaneSiloFirePatch),
@@ -88,15 +89,6 @@ internal sealed class GrozaUnit : ExtensionUnit
         PalagliderJumpNet.Configure(ctx.Net);
         ctx.AddNetMessage<PalagliderStick>(PalagliderJumpNet.Write, PalagliderJumpNet.Read, onServer: PalagliderJumpNet.Receive);
         ctx.BindPeerDisconnect(PalagliderJumpNet.OnPeerDisconnected);
-    }
-
-    private sealed class CarrierBayCapabilityAdapter : ICarrierBayCapabilityPort
-    {
-        public bool TryRead(out CarrierBayStatus status) => MegaplaneBayControls.TryRead(out status);
-        public void Request(CarrierBayAction action) => MegaplaneBayControls.Request(action);
-        public int OpenDockSlots() => MegaplaneBayControls.OpenDockSlots();
-        public bool CanDockAircraft(Aircraft fighter) => MegaplaneBayControls.CanDockAircraft(fighter);
-        public bool DockAircraft(Aircraft fighter) => MegaplaneBayControls.DockAircraft(fighter);
     }
 
     private sealed class GrozaCapabilityAdapter : IGrozaCapabilityPort

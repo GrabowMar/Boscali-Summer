@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Theater.Runtime;
 
@@ -374,12 +375,7 @@ internal static class AirAssaultVisuals
             drag.dampen = 0.22f;
 
             var noise = particles.noise;
-            noise.enabled = true;
-            noise.strength = 0.7f;
-            noise.frequency = 0.22f;
-            noise.scrollSpeed = 0.25f;
-            noise.damping = true;
-            noise.quality = ParticleSystemNoiseQuality.Low;
+            noise.enabled = false;
 
             var renderer = particles.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
@@ -410,10 +406,14 @@ internal static class AirAssaultVisuals
 
             frameSumGlobal = Vector3.zero;
             frameVis = frameExit = frameGlide = frameDeploy = frameCanopy = 0;
+            CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
+            Camera viewCam = camMgr != null && camMgr.mainCamera != null ? camMgr.mainCamera : Camera.main;
+            Vector3 camPos = viewCam != null ? viewCam.transform.position : Vector3.zero;
+            Vector3 camFwd = viewCam != null ? viewCam.transform.forward : Vector3.forward;
 
             flares.BeginFrame(t);
             for (int i = 0; i < jumpers.Length; i++)
-                Draw(i, jumpers[i], t, dt, hasRamp, bayInside, rampLip, rampUp, acForward, acRight, acVelocity);
+                Draw(i, jumpers[i], t, dt, hasRamp, bayInside, rampLip, rampUp, acForward, acRight, acVelocity, viewCam, camPos, camFwd);
             flares.EndFrame();
 
             if (frameVis > 0)
@@ -444,8 +444,21 @@ internal static class AirAssaultVisuals
         private static Vector3 Local(Vector3 global) => new GlobalPosition(global.x, global.y, global.z).ToLocalPosition();
         private static Vector3 Global(Vector3 local) => local.ToGlobalPosition().AsVector3();
 
+        private const float TrailMaxDistanceSq = 1500f * 1500f;
+
+        private static bool ShouldEmitTrail(Camera cam, Vector3 camPos, Vector3 camFwd, Vector3 localPos)
+        {
+            if (cam == null) return false;
+            Vector3 to = localPos - camPos;
+            if (to.sqrMagnitude > TrailMaxDistanceSq) return false;
+            if (Vector3.Dot(camFwd, to) < -25f) return false;
+            Vector3 vp = cam.WorldToViewportPoint(localPos);
+            return vp.z > -20f && vp.x >= -0.15f && vp.x <= 1.15f && vp.y >= -0.15f && vp.y <= 1.15f;
+        }
+
         private void Draw(int index, Jumper j, float t, float dt, bool hasRamp,
-            Vector3 bayInside, Vector3 rampLip, Vector3 rampUp, Vector3 acForward, Vector3 acRight, Vector3 acVelocity)
+            Vector3 bayInside, Vector3 rampLip, Vector3 rampUp, Vector3 acForward, Vector3 acRight, Vector3 acVelocity,
+            Camera viewCam, Vector3 camPos, Vector3 camFwd)
         {
             if (hasRamp && t < j.ExitAt && t >= j.ExitAt - RampRunSeconds)
             {
@@ -532,9 +545,10 @@ internal static class AirAssaultVisuals
                 smokePopped = true;
                 LandingSmoke.Pop(plan.StickLanding, Mathf.Clamp(plan.TotalSeconds - t + 5f, 12f, 60f));
             }
+            bool emitTrail = ShouldEmitTrail(viewCam, camPos, camFwd, localPos);
             if (s.Phase == HaloPhase.Deploy && j.LastPhase != HaloPhase.Deploy)
             {
-                if (trail != null)
+                if (trail != null && emitTrail)
                 {
                     Vector3 canopyLocal = trail.transform.InverseTransformPoint(localPos + Vector3.up * 2.4f);
                     for (int p = 0; p < 3; p++)
@@ -603,7 +617,7 @@ internal static class AirAssaultVisuals
                 float visualIntensity = j.FlareIntensity * (1f + 0.45f * j.IgnitionFlash);
                 bool wantLight = index == 0;
                 flares.Draw(leftWorld, rightWorld, velocity, t + index * 0.193f, visualIntensity, ignitionBurst, wantLight);
-                EmitNozzleTrail(j, leftWorld, rightWorld, velocity, dt, s.Smoke);
+                EmitNozzleTrail(j, leftWorld, rightWorld, velocity, dt, s.Smoke && emitTrail);
             }
             else
             {
@@ -841,6 +855,10 @@ internal static class AirAssaultVisuals
 
         private readonly Vector3[] doorsCache = new Vector3[2];
         private static readonly Collider[] overlapScratch = new Collider[32];
+        private const int DestRadialSteps = 11;
+        private static readonly RaycastRequest[] destRequests = new RaycastRequest[FastRopePlan.MaxTroops * DestRadialSteps];
+        private static readonly RaycastHit[] destHits = new RaycastHit[FastRopePlan.MaxTroops * DestRadialSteps];
+        private static readonly Vector3[] destDirs = new Vector3[FastRopePlan.MaxTroops];
 
         private Vector3[] Doors()
         {
@@ -865,20 +883,48 @@ internal static class AirAssaultVisuals
             var d = new Vector3[count];
             if (shell != null)
             {
-                for (int k = 0; k < count; k++)
+                int clamped = Mathf.Min(count, FastRopePlan.MaxTroops);
+                int totalRays = clamped * DestRadialSteps;
+                for (int k = 0; k < clamped; k++)
                 {
                     float a = k * Mathf.PI * 2f / count + 0.4f;
                     var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                    Vector3 best = landing + dir * 1.5f;
-                    for (float r = 2f; r <= 18f; r += 1.5f)
+                    destDirs[k] = dir;
+                    int baseIdx = k * DestRadialSteps;
+                    for (int s = 0; s < DestRadialSteps; s++)
                     {
+                        float r = 2f + s * 1.5f;
                         Vector3 probe = landing + dir * r;
-                        if (!Physics.Raycast(probe + Vector3.up * 4f, Vector3.down, out RaycastHit hit, 8f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
-                            Mathf.Abs(hit.point.y - landing.y) > 1.2f || AirAssaultController.ResolveCivilianBuilding(hit.collider) != shell)
-                            break;
-                        best = hit.point - dir;
+                        destRequests[baseIdx + s] = new RaycastRequest(
+                            probe + Vector3.up * 4f, Vector3.down, 8f,
+                            (int)PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
                     }
-                    d[k] = best;
+                }
+                int hitCount = BatchRaycastService.ExecuteBatch(
+                    destRequests.AsSpan(0, totalRays), destHits.AsSpan(0, totalRays));
+                try
+                {
+                    for (int k = 0; k < clamped; k++)
+                    {
+                        Vector3 dir = destDirs[k];
+                        Vector3 best = landing + dir * 1.5f;
+                        int baseIdx = k * DestRadialSteps;
+                        for (int s = 0; s < DestRadialSteps; s++)
+                        {
+                            int idx = baseIdx + s;
+                            if (idx >= hitCount) break;
+                            RaycastHit hit = destHits[idx];
+                            if (hit.collider == null || Math.Abs(hit.point.y - landing.y) > 1.2f ||
+                                AirAssaultController.ResolveCivilianBuilding(hit.collider) != shell)
+                                break;
+                            best = hit.point - dir;
+                        }
+                        d[k] = best;
+                    }
+                }
+                finally
+                {
+                    Array.Clear(destHits, 0, totalRays);
                 }
                 return d;
             }
@@ -985,7 +1031,7 @@ internal static class AirAssaultVisuals
                         continue;
                     }
                     Vector3 start = Local(cutTop[k]);
-                    top = start + Vector3.down * Mathf.Min(Mathf.Max(0f, start.y - foot.y), 4.9f * fall * fall);
+                    top = start + Vector3.down * Mathf.Min(Mathf.Max(0f, start.y - foot.y), 0.5f * Scalar.Pull * fall * fall);
                 }
                 else
                 {

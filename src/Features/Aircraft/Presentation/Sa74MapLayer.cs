@@ -46,6 +46,30 @@ internal sealed class Sa74MapLayer : TacticalMapLayerBase, ISceneService
     private static readonly float[] PolyAy = new float[12];
     private static readonly float[] PolyBx = new float[12];
     private static readonly float[] PolyBy = new float[12];
+    private static readonly Dictionary<int, string> MtLabels = new Dictionary<int, string>(8);
+    private static readonly Dictionary<int, string> TtiLabels = new Dictionary<int, string>(128);
+
+    private static string GetMtLabel(int mt)
+    {
+        if (!MtLabels.TryGetValue(mt, out string label))
+        {
+            if (MtLabels.Count >= 64) MtLabels.Clear();
+            label = "SA-74N · " + mt + " MT";
+            MtLabels[mt] = label;
+        }
+        return label;
+    }
+
+    private static string GetTtiLabel(int ttiSec)
+    {
+        if (!TtiLabels.TryGetValue(ttiSec, out string label))
+        {
+            if (TtiLabels.Count >= 512) TtiLabels.Clear();
+            label = "SA-74N · TTI " + ttiSec + "S";
+            TtiLabels[ttiSec] = label;
+        }
+        return label;
+    }
 
     protected override string LayerObjectName => "Boscali SA-74N Map Layer";
     protected override int VectorCapacity => 6144;
@@ -96,7 +120,7 @@ internal sealed class Sa74MapLayer : TacticalMapLayerBase, ISceneService
             {
                 DrawNuclearSymbol(b, gx, gy, 13.5f * invScale, invScale);
                 Vector2 pos = ClampLabelPos(gx + 14f * invScale, gy - 20f * invScale, invScale, clipRect);
-                AddCallout(pos.x, pos.y, invScale, "SA-74N · " + Mathf.RoundToInt(yieldKt / 1000f) + " MT", TrefoilColor);
+                AddCallout(pos.x, pos.y, invScale, GetMtLabel(Mathf.RoundToInt(yieldKt / 1000f)), TrefoilColor);
                 shownSites++;
             }
         }
@@ -238,7 +262,7 @@ internal sealed class Sa74MapLayer : TacticalMapLayerBase, ISceneService
             AvStrokes.Cross(b, tx, ty, r * 0.65f, 1.6f * invScale, ReticleColor);
 
             Vector2 pos = ClampLabelPos(tx + 14f * invScale, ty - 22f * invScale, invScale, clipRect);
-            AddCallout(pos.x, pos.y, invScale, "SA-74N · TTI " + Mathf.CeilToInt(flight.Sample.TimeToImpactS) + "S", ReticleColor);
+            AddCallout(pos.x, pos.y, invScale, GetTtiLabel(Mathf.CeilToInt(flight.Sample.TimeToImpactS)), ReticleColor);
         }
     }
 

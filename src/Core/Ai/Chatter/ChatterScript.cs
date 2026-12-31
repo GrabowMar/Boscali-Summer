@@ -6,19 +6,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Chatter;
 
-// A recorded fragment (Key, Text) or a spoken token (Token) of a line's spoken text.
-internal readonly struct ChatterSegment
-{
-    public readonly string Key, Text, Token;
-
-    public ChatterSegment(string key, string text, string token)
-    {
-        Key = key;
-        Text = text;
-        Token = token;
-    }
-}
-
 internal sealed class ChatterLineDef
 {
     public string Id;
@@ -27,7 +14,6 @@ internal sealed class ChatterLineDef
     // Text is the subtitle ({...} spans shown), Spoken what the voice says ({...} spans removed).
     public string Text, Spoken;
     public string[] Need = Array.Empty<string>(), Forbid = Array.Empty<string>(), Tokens = Array.Empty<string>();
-    public ChatterSegment[] Segments = Array.Empty<ChatterSegment>();
 }
 
 internal sealed class ChatterEventDef
@@ -60,7 +46,6 @@ internal struct ChatterStepDef
     public int Role;
     public string Id, Text, Spoken;
     public string[] Tokens;
-    public ChatterSegment[] Segments;
 }
 
 /// <summary>
@@ -190,7 +175,7 @@ internal sealed class ChatterLibrary
         string[] tags = row.Substring(1, close - 1).ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
         if (tags.Length == 0) return "a line needs who and words";
         string prefix = evt.Id + "|" + tags[0];
-        string error = Compose(prefix, row.Substring(close + 1), out string text, out string spoken, out string[] tokens, out ChatterSegment[] segments);
+        string error = Compose(row.Substring(close + 1), out string text, out string spoken, out string[] tokens);
         if (error != null) return error;
         var need = new List<string>();
         var forbid = new List<string>();
@@ -200,7 +185,7 @@ internal sealed class ChatterLibrary
         }
         evt.Lines.Add(new ChatterLineDef
         {
-            Who = tags[0], Text = text, Spoken = spoken, Tokens = tokens, Segments = segments, Need = need.ToArray(), Forbid = forbid.ToArray(),
+            Who = tags[0], Text = text, Spoken = spoken, Tokens = tokens, Need = need.ToArray(), Forbid = forbid.ToArray(),
             Id = Hash(prefix + "|" + spoken),
         });
         return null;
@@ -213,7 +198,7 @@ internal sealed class ChatterLibrary
         if (role < 0 || role >= ChatterExchangeDef.MaxRoles || colon < 1) return "an exchange line is ROLE[who]: words, roles A to D";
         string head = row.Substring(1, colon - 1).Trim().ToLowerInvariant();
         string prefix = exchange.Id + "|" + exchange.Steps.Count;
-        string error = Compose(prefix, row.Substring(colon + 1), out string text, out string spoken, out string[] tokens, out ChatterSegment[] segments);
+        string error = Compose(row.Substring(colon + 1), out string text, out string spoken, out string[] tokens);
         if (error != null) return error == NoWords ? "an exchange line needs words" : error;
         string who = null;
         if (head.Length > 0)
@@ -224,19 +209,18 @@ internal sealed class ChatterLibrary
         if (role > exchange.RoleWho.Count) return "roles are introduced in order";
         if (role == exchange.RoleWho.Count) exchange.RoleWho.Add(who ?? "*");
         else if (who != null && who != exchange.RoleWho[role]) return "a role keeps the who of its first line";
-        exchange.Steps.Add(new ChatterStepDef { Role = role, Text = text, Spoken = spoken, Tokens = tokens, Segments = segments, Id = Hash(prefix + "|" + spoken) });
+        exchange.Steps.Add(new ChatterStepDef { Role = role, Text = text, Spoken = spoken, Tokens = tokens, Id = Hash(prefix + "|" + spoken) });
         return null;
     }
 
     private const string NoWords = "a line needs who and words";
 
-    // "words <bra>{ subtitle only <base>}": the subtitle shows everything, the voice says the text outside {...}.
-    // Spoken text splits at tokens into fragments recorded as Hash(prefix|fragment); a token-free line's one fragment key is its line Id.
-    private static string Compose(string prefix, string raw, out string text, out string spoken, out string[] tokens, out ChatterSegment[] segments)
+    // "words{ subtitle only <base>}": the subtitle shows everything, the voice says the text outside {...} in one recording
+    // named by the line Id. A <token> outside {...} changes every time, so such a line is subtitle only.
+    private static string Compose(string raw, out string text, out string spoken, out string[] tokens)
     {
         text = spoken = null;
         tokens = Array.Empty<string>();
-        segments = Array.Empty<ChatterSegment>();
         var shown = new StringBuilder(raw.Length);
         var said = new StringBuilder(raw.Length);
         bool inside = false;
@@ -251,32 +235,7 @@ internal sealed class ChatterLibrary
         text = Clean(shown.ToString());
         spoken = Clean(said.ToString());
         if (text.Length == 0) return NoWords;
-        if (!ReadTokens(text, out tokens) || !ReadTokens(spoken, out _)) return "unclosed <token>";
-
-        List<ChatterSegment> list = null;
-        int from = 0;
-        for (int at = spoken.IndexOf('<'); at >= 0; at = spoken.IndexOf('<', from))
-        {
-            int end = spoken.IndexOf('>', at);
-            Fragment(ref list, prefix, spoken.Substring(from, at - from));
-            string name = spoken.Substring(at + 1, end - at - 1).ToLowerInvariant();
-            if (ChatterSpeech.Speakable(name)) (list ?? (list = new List<ChatterSegment>())).Add(new ChatterSegment(null, null, name));
-            from = end + 1;
-        }
-        Fragment(ref list, prefix, spoken.Substring(from));
-        if (list != null) segments = list.ToArray();
-        return null;
-    }
-
-    private static void Fragment(ref List<ChatterSegment> list, string prefix, string fragment)
-    {
-        fragment = fragment.Trim();
-        foreach (char c in fragment)
-            if (char.IsLetterOrDigit(c))
-            {
-                (list ?? (list = new List<ChatterSegment>())).Add(new ChatterSegment(Hash(prefix + "|" + fragment), fragment, null));
-                return;
-            }
+        return ReadTokens(text, out tokens) && ReadTokens(spoken, out _) ? null : "unclosed <token>";
     }
 
     private static bool ReadTokens(string text, out string[] tokens)

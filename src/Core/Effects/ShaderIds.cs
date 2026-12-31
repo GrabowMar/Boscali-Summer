@@ -14,6 +14,8 @@ internal static class ShaderIds
     public static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
     public static readonly int MainTex = Shader.PropertyToID("_MainTex");
     public static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    public static readonly int Brightness = Shader.PropertyToID("_Brightness");
+    public static readonly int Temperature = Shader.PropertyToID("_Temperature");
     public static readonly int EmissionMap = Shader.PropertyToID("_EmissionMap");
     public static readonly int NoiseTex = Shader.PropertyToID("_NoiseTex");
     public static readonly int BumpMap = Shader.PropertyToID("_BumpMap");
@@ -37,6 +39,7 @@ internal static class ShaderIds
     public static readonly int DstBlendAlpha = Shader.PropertyToID("_DstBlendAlpha");
     public static readonly int ZWrite = Shader.PropertyToID("_ZWrite");
     public static readonly int ZTest = Shader.PropertyToID("_ZTest");
+    public static readonly int GuiZTest = Shader.PropertyToID("unity_GUIZTestMode");
     public static readonly int Cull = Shader.PropertyToID("_Cull");
     public static readonly int ReceiveShadows = Shader.PropertyToID("_ReceiveShadows");
     public static readonly int AlphaClip = Shader.PropertyToID("_AlphaClip");
@@ -50,6 +53,16 @@ internal static class ShaderIds
     public static readonly int GlossMapScale = Shader.PropertyToID("_GlossMapScale");
     public static readonly int GlossyReflections = Shader.PropertyToID("_GlossyReflections");
     public static readonly int EnvironmentReflections = Shader.PropertyToID("_EnvironmentReflections");
+    public static readonly int BaseMapSt = Shader.PropertyToID("_BaseMap_ST");
+    public static readonly int MainTexSt = Shader.PropertyToID("_MainTex_ST");
+    public static readonly int SoftParticlesEnabled = Shader.PropertyToID("_SoftParticlesEnabled");
+    public static readonly int SoftParticlesNearFadeDistance = Shader.PropertyToID("_SoftParticlesNearFadeDistance");
+    public static readonly int SoftParticlesFarFadeDistance = Shader.PropertyToID("_SoftParticlesFarFadeDistance");
+    public static readonly int DistortionEnabled = Shader.PropertyToID("_DistortionEnabled");
+    public static readonly int DistortionStrength = Shader.PropertyToID("_DistortionStrength");
+    public static readonly int DistortionStrengthScaled = Shader.PropertyToID("_DistortionStrengthScaled");
+    public static readonly int DistortionBlend = Shader.PropertyToID("_DistortionBlend");
+    public static readonly int QueueOffset = Shader.PropertyToID("_QueueOffset");
 
     // Native AircraftSkin / Damage Maps
     public static readonly int Basecolor = Shader.PropertyToID("_Basecolor");
@@ -94,6 +107,10 @@ internal static class ShaderIds
     public static readonly int NvgHeat = Shader.PropertyToID("_NvgHeat");
     public static readonly int NvgHeatColor = Shader.PropertyToID("_NvgHeatColor");
     public static readonly int BoscaliNvgHeatMask = Shader.PropertyToID("_BoscaliNvgHeatMask");
+
+    // Pilot's eyes
+    public static readonly int BoscaliEyeFrame = Shader.PropertyToID("_BoscaliEyeFrame");
+    public static readonly int PilotEye = Shader.PropertyToID("_PilotEye");
 
     // Backdrop blur
     public static readonly int BoscaliBlurHalf = Shader.PropertyToID("_BoscaliBlurHalf");

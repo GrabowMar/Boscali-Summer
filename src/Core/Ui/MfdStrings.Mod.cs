@@ -60,6 +60,7 @@ internal static partial class MfdStrings
         public static string KeyHintAutopilotLevel = "Autopilot: level";
         public static string KeyHintCallSupport = "Call support";
         public static string KeyHintMarkPoint = "Mark a point";
+        public static string KeyHintFocus = "Focus";
         public static string StepOpenModMenu = "In flight, open the mod menu";
         public static string StepHoldQuickMap = "Hold it for the quick map";
         public static string StepOpenBigMap = "Open the big map";
@@ -206,7 +207,7 @@ internal static partial class MfdStrings
         public static string OneKit = "1 kit";
         public static string CountTip = "Number of units per placement. Kits are placed as a group.";
         public static string AltitudeTip = "Starting altitude for aircraft.";
-        public static string UndoTip = "Undo the last placement.";
+        public static string UndoTip = "Undo the last placement, move or delete.";
         public static string ClearAllTip = "Remove all units placed by Ares.";
         public static string ConfirmClear = "Confirm clear";
         public static string NoEntries = "No entries in this category";
@@ -254,8 +255,85 @@ internal static partial class MfdStrings
         public static string Prev = "Prev";
         public static string Next = "Next";
 
-        public static string Hellgate = "Hellgate";
-        public static string Hell = "Hell";
+        public static string Formation = "Formation";
+        public static string Spacing = "Spacing";
+        public static string AirMode = "Air mode";
+        public static string Airborne = "Airborne";
+        public static string Parked = "Parked";
+        public static string SpawnSkill = "AI skill";
+        public static string SpawnInvuln = "Spawn invuln";
+        public static string Recent = "Recent";
+        public static string RecentTip = "Re-arm one of your last spawned units or kits.";
+
+        public static string Modules = "Modules";
+        public static string RepairArea = "Repair 250m";
+        public static string RearmArea = "Rearm 250m";
+        public static string DestroyArea = "Destroy 250m";
+        public static string DeleteArea = "Delete 250m";
+
+        public static string Environment = "Environment";
+        public static string Weather = "Weather";
+        public static string WeatherClear = "Clear";
+        public static string WeatherScattered = "Scattered";
+        public static string WeatherOvercast = "Overcast";
+        public static string WeatherStorm = "Storm";
+        public static string Wind = "Wind";
+        public static string CloudCeiling = "Clouds";
+        public static string TimeDawn = "Dawn";
+        public static string TimeNoon = "Noon";
+        public static string TimeDusk = "Dusk";
+        public static string TimeNight = "Night";
+
+        public static string Presets = "Presets";
+        public static string PilotPack = "Pilot pack";
+        public static string ClearCheats = "Clear cheats";
+        public static string FriendlyGod = "Friendly god";
+        public static string FriendlyGodSub = "All friendly units invulnerable";
+        public static string AddCredit10k = "+10k credit";
+        public static string ClearMissiles = "Clear missiles";
+        public static string HealFriendly = "Heal friendly";
+
+        public static string Possess = "Possess";
+        public static string CaptureAndFly = "Capture & fly";
+        public static string PossessUnavailable = "Unavailable";
+        public static string FullRestore = "Full restore";
+        public static string Invulnerable = "Invulnerable";
+        public static string InvulnOn = "Invuln: ON";
+        public static string InvulnOff = "Invuln: Off";
+        public static string SwitchSide = "Switch side";
+        public static string CopyUnit = "Copy";
+        public static string SelectNearby = "Select nearby";
+        public static string SelectSameType = "Same type";
+
+        public static string SpawnHere = "Spawn here";
+        public static string PasteHere = "Paste here";
+        public static string TeleportHere = "Teleport here";
+        public static string JumpHere = "Jump camera here";
+        public static string StrikeHere = "Strike here";
+        public static string FireHere = "Ignite fire";
+        public static string RepairHere = "Repair 250m";
+        public static string LevelHere = "Level 200m";
+        public static string GroundPoint = "Ground point";
+
+        public static string SortSide = "Side";
+        public static string SortDist = "Dist";
+        public static string SortName = "Name";
+        public static string CamSpeed = "Speed";
+        public static string IconsAll = "Icons: All";
+        public static string IconsTactical = "Icons: Tac";
+        public static string IconsMinimal = "Icons: Min";
+        public static string Nvg = "NVG";
+        public static string Map = "Map";
+        public static string HideUi = "Hide UI";
+        public static string ExitZeus = "Exit";
+
+        public static string Hellgate = "Aperture";
+        public static string Hell = "The Fold";
+
+        public static string AttackTargetText = "Attack {0} ({1})";
+        public static string AttackTarget(string name, int count) => F(AttackTargetText, name, count);
+        public static string FollowTargetText = "Follow {0} ({1})";
+        public static string FollowTarget(string name, int count) => F(FollowTargetText, name, count);
 
         public static string UnitsCountText = "Units · {0}";
         public static string UnitsCount(int count) => F(UnitsCountText, count);
@@ -274,9 +352,9 @@ internal static partial class MfdStrings
         public static string AidsSummaryText = "{0} {0:cheat|cheats} · {1}{2}";
         public static string AidsSummary(int count, string names) =>
             F(AidsSummaryText, count, names, count > 2 ? " +" + (count - 2) : "");
-        public static string HellZoneLabelText = "Hell · {0}";
+        public static string HellZoneLabelText = "Bleed · {0}";
         public static string HellZoneLabel(string label) => F(HellZoneLabelText, label);
-        public static string CorruptingPctText = "Corrupting · {0}%";
+        public static string CorruptingPctText = "Phase bleed · {0}%";
         public static string CorruptingPct(int pct) => F(CorruptingPctText, pct);
         public static string HellAnchorText = "Anchor {0}";
         public static string HellAnchor(int number) => F(HellAnchorText, number);
@@ -324,22 +402,10 @@ internal static partial class MfdStrings
         public static string NoAllocToDonate = "You have no personal allocation to donate.";
         public static string CheckingCooldownTip = "Checking donation cooldown with host.";
 
-        public static string LaneIndustry = "Industry";
-        public static string LaneAir = "Air";
-        public static string LaneGround = "Ground";
-        public static string Morale = "Morale";
-        public static string MoraleTip = "Morale scales readiness and contract pay.";
-        public static string MoraleUnavailableTip = "Morale telemetry unavailable.";
         public static string InForce = "In force";
-        public static string InForceTip = "Every modifier on this side, by source: faction trait, national focus, doctrine, commanders, theater events and morale.";
-        public static string FocusTreeOffline = "Focus tree offline";
-        public static string FocusStart = "Start";
-        public static string FocusTakeSeatTip = "The AI General picks focuses until you take command.";
+        public static string InForceTip = "Active modifiers on this side from sector archetypes, plants, generals, and interdiction.";
         public static string Commander = "Commander";
         public static string AiGeneralDecides = "AI general decides";
-        public static string FocusCompleted = "Completed.";
-        public static string FocusInProgress = "In progress.";
-        public static string AnotherFocusFirst = "Another focus must finish first.";
         public static string JoinAnd = " and ";
         public static string JoinOr = " or ";
 

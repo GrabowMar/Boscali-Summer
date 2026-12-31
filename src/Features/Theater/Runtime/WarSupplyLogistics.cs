@@ -31,6 +31,7 @@ internal sealed class WarSupplyLogistics
     private readonly HashSet<int> convoyVehicleIds = new HashSet<int>();
     private readonly Dictionary<byte, float> nextConvoyAt = new Dictionary<byte, float>(4);
     private readonly Dictionary<int, float> stalledRoads = new Dictionary<int, float>(4);
+    private readonly Dictionary<int, float> interdictedUntilByLink = new Dictionary<int, float>(8);
     private Encyclopedia cachedCatalog;
     private VehicleDefinition bdfTruckDef, palaTruckDef, fallbackTruckDef;
     private int nextEffectId = 1000, nextConvoySerial = 1;
@@ -41,21 +42,22 @@ internal sealed class WarSupplyLogistics
     internal void Reset()
     {
         convoys.Clear(); convoyVehicleIds.Clear(); nextConvoyAt.Clear(); stalledRoads.Clear();
+        interdictedUntilByLink.Clear();
         nextEffectId = 1000; nextConvoySerial = 1; ReplacementSpawnsCount = 0;
     }
 
-    internal bool IsConvoyVehicle(int unitId) => convoyVehicleIds.Contains(unitId);
+    internal float GetInterdictedUntil(int linkId) =>
+        interdictedUntilByLink.TryGetValue(linkId, out float until) ? until : 0f;
 
-    private static GroundVehicle FindFirstLiveConvoyVehicle(ActiveConvoy convoy)
+    internal byte GetActiveConvoySide(int linkId)
     {
-        if (convoy == null) return null;
-        for (int v = 0; v < convoy.Vehicles.Count; v++)
-        {
-            GroundVehicle gv = convoy.Vehicles[v];
-            if (gv != null && !gv.disabled) return gv;
-        }
-        return null;
+        for (int i = 0; i < convoys.Count; i++)
+            if (convoys[i].LinkId == linkId && convoys[i].Vehicles.Count > 0)
+                return convoys[i].Side;
+        return 0;
     }
+
+    internal bool IsConvoyVehicle(int unitId) => convoyVehicleIds.Contains(unitId);
 
     internal int CopyActiveConvoyVehicleIds(List<int> output, byte sideFilter = 0)
     {
@@ -222,17 +224,16 @@ internal sealed class WarSupplyLogistics
     {
         if (!model.TryGetLink(linkId, out Link link)) return;
         model.UpdateLinkSupplyFlow(linkId, Math.Min(link.SupplyFlow, InterdictionFlow));
+        float until = model.GameTime + InterdictionDurationS;
+        interdictedUntilByLink[linkId] = until;
         model.AddOrUpdateEffect(new Effect(nextEffectId++, "convoy_interdiction", WarEffectTargetKind.Link, linkId, "supply",
-            WarEffectOp.Multiply, InterdictionMult, model.GameTime + InterdictionDurationS, "Convoy interdicted"));
-        WarTheaterRules.AdjustMorale(model, victimSide, -4f);
+            WarEffectOp.Multiply, InterdictionMult, until, "Convoy interdicted"));
         for (int i = model.Contracts.Count - 1; i >= 0; i--)
         {
             WarContract c = model.Contracts[i];
             if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyEscort && c.TargetLinkId == linkId && c.Side == victimSide)
             {
                 model.RemoveContract(c.Id);
-                if (HudBus.Bound && c.Side == model.LocalViewerSide) HudBus.Notice("operations", HudTone.Caution, $"Contract failed: {c.Title}", null);
-                WarSpineService.NotifyPeers(s => s == victimSide, HudTone.Caution, $"Contract failed: {c.Title}", null, "operations");
                 continue;
             }
             // Never for a side losing its own convoy.
@@ -245,9 +246,6 @@ internal sealed class WarSupplyLogistics
             ? $" convoy cut between {za.Name} and {zb.Name}" : $" convoy cut on link {linkId}";
         string label = (local == 0 ? "Supply" : enemy ? "Enemy supply" : "Our supply") + where;
         WarState.RecordCausalFeedback(label, model.GameTime);
-        if (HudBus.Bound) HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Caution, label, null);
-        WarSpineService.NotifyPeers(s => s == victimSide, HudTone.Caution, "Our supply" + where);
-        WarSpineService.NotifyPeers(s => s != 0 && s != victimSide, HudTone.Ready, "Enemy supply" + where);
     }
 
     private void SpawnMissingConvoys(
@@ -278,7 +276,12 @@ internal sealed class WarSupplyLogistics
             Quaternion rot = Quaternion.LookRotation(dir.sqrMagnitude > 1f ? dir.normalized : Vector3.forward);
             for (int k = 0; k < 2; k++)
             {
-                GlobalPosition offsetPos = new GlobalPosition(spawnPos.x + k * 22f, spawnPos.y, spawnPos.z + k * 14f);
+                // Snap trailing convoy trucks to terrain height so hills never spawn them clipped or floating.
+                GlobalPosition offsetPos = k == 0
+                    ? spawnPos
+                    : TrySnap(spawnPos.x + k * 22f, spawnPos.z + k * 14f, out GlobalPosition snappedOffset)
+                        ? snappedOffset
+                        : spawnPos;
                 // shortcut: link logistics spawns convoy trucks directly via Spawner.SpawnVehicle along Link.RoadPath without FactionHQ.AddConvoy; upgrade when VehicleDepot production queues integrate with WarSupplyLogistics.
                 GroundVehicle truck = Spawner.i.SpawnVehicle(sideTruck.unitPrefab, offsetPos, rot, Vector3.zero, hq, "BS_WAR_CONVOY_" + (nextConvoySerial++), 1f, false, null);
                 if (truck == null) continue;
@@ -310,11 +313,12 @@ internal sealed class WarSupplyLogistics
                 !model.TryGetZone(link.ZoneA, out Zone za) || !model.TryGetZone(link.ZoneB, out Zone zb)) continue;
             if (za.Owner != side || zb.Owner != side) continue;
 
-            bool aHeld = IsHeld(model, side, za.Id);
-            bool bHeld = IsHeld(model, side, zb.Id);
+            bool aFront = IsFrontlineZone(model, side, za);
+            bool bFront = IsFrontlineZone(model, side, zb);
             float score = (1f - link.SupplyFlow) * 50f;
-            if (aHeld != bHeld) score += 30f;
-            else if (aHeld && bHeld) score += 10f;
+            if (IsInterSectorLink(model, za.Id, zb.Id)) score += 20f;
+            if (aFront != bFront) score += 30f;
+            else if (aFront && bFront) score += 10f;
             if (za.Kind == WarZoneKind.Factory || zb.Kind == WarZoneKind.Factory) score += 15f;
             // An accepted escort or interdiction needs a convoy on its road.
             if (HasConvoyContract(model, link.Id)) score += 100f;
@@ -323,12 +327,12 @@ internal sealed class WarSupplyLogistics
 
             if (score > bestScore)
             {
-                // From the factory or the better supplied rear to the town that has to be held.
+                // From the factory or the better supplied rear to the frontline zone.
                 bool along;
                 if (za.Kind == WarZoneKind.Factory && zb.Kind != WarZoneKind.Factory) along = true;
                 else if (zb.Kind == WarZoneKind.Factory && za.Kind != WarZoneKind.Factory) along = false;
-                else if (bHeld && !aHeld) along = true;
-                else if (aHeld && !bHeld) along = false;
+                else if (bFront && !aFront) along = true;
+                else if (aFront && !bFront) along = false;
                 else along = za.Supply >= zb.Supply;
                 // A link no truck can start on must not stay the best pick: it would starve every other link.
                 if (!TrySnapRoute(link.RoadPath, along, out GlobalPosition from, out int firstIdx, out GlobalPosition to)) continue;
@@ -338,8 +342,26 @@ internal sealed class WarSupplyLogistics
         return chosen != null;
     }
 
-    private static bool IsHeld(WarModel model, byte side, int zoneId) =>
-        model.FindObjective(side, zoneId) is { Task: WarObjectiveTask.Hold };
+    private static bool IsInterSectorLink(WarModel model, int zoneA, int zoneB)
+    {
+        if (!model.TryGetSectorOfZone(zoneA, out var sa) || !model.TryGetSectorOfZone(zoneB, out var sb)) return false;
+        return sa.Id != sb.Id;
+    }
+
+    private static bool IsFrontlineZone(WarModel model, byte side, Zone zone)
+    {
+        if (zone == null) return false;
+        if (zone.IsBeingTaken) return true;
+        int[] linkIds = zone.LinkIds;
+        for (int i = 0; linkIds != null && i < linkIds.Length; i++)
+        {
+            if (!model.TryGetLink(linkIds[i], out Link road) || road.IsSeaOrAirFallback) continue;
+            int otherId = road.ZoneA == zone.Id ? road.ZoneB : road.ZoneA;
+            if (model.TryGetZone(otherId, out Zone other) && other.Owner != 0 && other.Owner != side)
+                return true;
+        }
+        return false;
+    }
 
     private static bool HasConvoyContract(WarModel model, int linkId)
     {
@@ -381,7 +403,8 @@ internal sealed class WarSupplyLogistics
     private static bool TrySnap(float x, float z, out GlobalPosition pos)
     {
         pos = default;
-        if (!float.IsFinite(x) || !float.IsFinite(z) || !PathfindingAgent.RaycastTerrain(new GlobalPosition(x, 0f, z), out RaycastHit hit)) return false;
+        if (Datum.origin == null || !float.IsFinite(x) || !float.IsFinite(z) ||
+            !PathfindingAgent.RaycastTerrain(new GlobalPosition(x, 0f, z), out RaycastHit hit)) return false;
         if (hit.point.y < Datum.LocalSeaY || hit.normal.y < 0.55f) return false;
         pos = hit.point.ToGlobalPosition(); return true;
     }

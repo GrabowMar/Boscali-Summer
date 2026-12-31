@@ -30,7 +30,6 @@ internal static class PilotAssets
     // The body seen from the pilot's own eyes. Only the suit being worn stays in memory.
     internal static Suit Cockpit(int look)
     {
-        if (look == PilotLook.Widow || look == PilotLook.Pickle) look = PilotLook.Ronin;    // nobody sits behind their eyes
         if (cockpit != null && cockpitLook == look) return cockpit;
         if (cockpit != null)
         {
@@ -60,20 +59,22 @@ internal static class PilotAssets
 
     private static Suit Load(string mesh, string maps, int look)
     {
-        Suit suit = Maps(maps + PilotLook.Maps(look), maps + PilotLook.Paint(look));
-        if (suit == null) return look > PilotLook.Pala ? Load(mesh, maps, PilotLook.Bdf) : null;    // shortcut: BDF suit while Meridian's is not in the pack; drop once it ships
-        suit.Mesh = AssetStore.Bundle(ModelsResource, ModelsLimit).LoadAsset<Mesh>(Folder + mesh + PilotLook.Mesh(look) + ".asset");
+        Suit suit = Maps(maps + PilotLook.Maps(look));
+        if (suit == null) return null;
+        AssetBundle art = AssetStore.Bundle(ModelsResource, ModelsLimit);
+        if (art == null) return null;
+        suit.Mesh = art.LoadAsset<Mesh>(Folder + mesh + PilotLook.Mesh(look) + ".asset");
         return suit.Mesh != null ? suit : null;
     }
 
-    private static Suit Maps(string name, string paint = null)
+    private static Suit Maps(string name)
     {
         AssetBundle art = AssetStore.Bundle(ModelsResource, ModelsLimit);
         if (art == null) return null;
         string stem = Folder + "body/" + name;
         var maps = new Suit
         {
-            Albedo = art.LoadAsset<Texture2D>(Folder + "body/" + (paint ?? name) + "_albedo.png"),
+            Albedo = art.LoadAsset<Texture2D>(stem + "_albedo.png"),
             Normal = art.LoadAsset<Texture2D>(stem + "_normal.png"),
             Mask = art.LoadAsset<Texture2D>(stem + "_mask.png")
         };
@@ -86,6 +87,7 @@ internal static class PilotAssets
         AssetStore.ReleaseBundle(Resource, true);
         AssetStore.ReleaseBundle(ModelsResource, true);
         cockpit = null;
+        cockpitLook = 0;
         System.Array.Clear(outside, 0, outside.Length);
         System.Array.Clear(onFoot, 0, onFoot.Length);
     }
@@ -124,7 +126,8 @@ internal sealed class CockpitPilotRig
     private int count;
     private float lean, pitchLean, headPitch, headYaw, pedals;
     private float rightArmLength, leftArmLength, stickRestFit, throttleRestFit;
-    private bool bodyVisible, hooked, sideStickSeat, throttleLevel, stickOnRight = true;
+    private bool bodyVisible, reflectionActive, hooked, sideStickSeat, throttleLevel, stickOnRight = true;
+    private int lastMatBodyVisible = -1, lastFpBodyVisible = -1;
     internal SkinnedMeshRenderer Renderer { get; private set; }
     internal SkinnedMeshRenderer BodyRenderer => firstPerson != null ? firstPerson : Renderer;
     internal Transform Head { get; private set; }
@@ -293,6 +296,9 @@ internal sealed class CockpitPilotRig
             bodyMaterial.SetFloat(ShaderIds.SpecularHighlights, .5f);
             bodyMaterial.SetFloat(ShaderIds.HeadMaskMode, 0);
             firstPerson.sharedMaterial = bodyMaterial;
+            // When the first-person body mesh is active, keep the hidden duplicate donor renderer disabled unless reflection needs it.
+            Renderer.enabled = false;
+            Renderer.updateWhenOffscreen = false;
         }
         nativeRenderer = source;
         nativeShadows = source.shadowCastingMode;
@@ -336,19 +342,18 @@ internal sealed class CockpitPilotRig
     private static void BorrowMaterial(Material native, Material owned)
     {
         if (native == null) return;
-        string baseMapName = native.HasProperty(ShaderIds.BaseMap) ? "_BaseMap" : "_MainTex";
         int baseMapId = native.HasProperty(ShaderIds.BaseMap) ? ShaderIds.BaseMap : ShaderIds.MainTex;
         if (native.HasProperty(baseMapId))
         {
             Texture texture = native.GetTexture(baseMapId);
             if (texture != null) owned.SetTexture(ShaderIds.BaseMap, texture);
-            owned.SetTextureScale("_BaseMap", native.GetTextureScale(baseMapName));
-            owned.SetTextureOffset("_BaseMap", native.GetTextureOffset(baseMapName));
+            owned.SetTextureScale(ShaderIds.BaseMap, native.GetTextureScale(baseMapId));
+            owned.SetTextureOffset(ShaderIds.BaseMap, native.GetTextureOffset(baseMapId));
         }
         if (native.HasProperty(ShaderIds.BaseColor)) owned.SetColor(ShaderIds.BaseColor, native.GetColor(ShaderIds.BaseColor));
-        BorrowMap(native, owned, "_BumpMap", ShaderIds.BumpMap, "_NORMALMAP", ShaderIds.HasNormalMap);
-        BorrowMap(native, owned, "_MetallicGlossMap", ShaderIds.MetallicGlossMap, "_METALLICSPECGLOSSMAP", ShaderIds.HasMetallicMap);
-        BorrowMap(native, owned, "_OcclusionMap", ShaderIds.OcclusionMap, "_OCCLUSIONMAP", ShaderIds.HasOcclusionMap);
+        BorrowMap(native, owned, ShaderIds.BumpMap, "_NORMALMAP", ShaderIds.HasNormalMap);
+        BorrowMap(native, owned, ShaderIds.MetallicGlossMap, "_METALLICSPECGLOSSMAP", ShaderIds.HasMetallicMap);
+        BorrowMap(native, owned, ShaderIds.OcclusionMap, "_OCCLUSIONMAP", ShaderIds.HasOcclusionMap);
         BorrowFloat(native, owned, ShaderIds.BumpScale);
         BorrowFloat(native, owned, ShaderIds.Metallic);
         BorrowFloat(native, owned, ShaderIds.Smoothness);
@@ -360,10 +365,10 @@ internal sealed class CockpitPilotRig
     private static void OwnMaterial(Material owned, Texture2D albedo, Texture2D normalMap, Texture2D maskMap)
     {
         owned.SetTexture(ShaderIds.BaseMap, albedo);
-        owned.SetTextureScale("_BaseMap", Vector2.one); owned.SetTextureOffset("_BaseMap", Vector2.zero);
+        owned.SetTextureScale(ShaderIds.BaseMap, Vector2.one); owned.SetTextureOffset(ShaderIds.BaseMap, Vector2.zero);
         owned.SetColor(ShaderIds.BaseColor, Color.white);
         owned.SetTexture(ShaderIds.BumpMap, normalMap);
-        owned.SetTextureScale("_BumpMap", Vector2.one); owned.SetTextureOffset("_BumpMap", Vector2.zero);
+        owned.SetTextureScale(ShaderIds.BumpMap, Vector2.one); owned.SetTextureOffset(ShaderIds.BumpMap, Vector2.zero);
         owned.SetFloat(ShaderIds.BumpScale, 1f);
         owned.SetFloat(ShaderIds.HasNormalMap, 1f);
         owned.SetTexture(ShaderIds.MaskMap, maskMap);
@@ -371,15 +376,15 @@ internal sealed class CockpitPilotRig
         owned.SetFloat(ShaderIds.OwnedMaps, 1f);
     }
 
-    private static void BorrowMap(Material native, Material owned, string property, int propertyId, string keyword, int flagId)
+    private static void BorrowMap(Material native, Material owned, int propertyId, string keyword, int flagId)
     {
         Texture texture = native.HasProperty(propertyId) ? native.GetTexture(propertyId) : null;
         bool enabled = texture != null && native.IsKeywordEnabled(keyword);
         owned.SetFloat(flagId, enabled ? 1 : 0);
         if (!enabled) return;
         owned.SetTexture(propertyId, texture);
-        owned.SetTextureScale(property, native.GetTextureScale(property));
-        owned.SetTextureOffset(property, native.GetTextureOffset(property));
+        owned.SetTextureScale(propertyId, native.GetTextureScale(propertyId));
+        owned.SetTextureOffset(propertyId, native.GetTextureOffset(propertyId));
     }
 
     private static void BorrowFloat(Material native, Material owned, int propertyId)
@@ -816,12 +821,22 @@ internal sealed class CockpitPilotRig
         Renderer.SetPropertyBlock(properties);
     }
 
+    internal void SetReflectionActive(bool active)
+    {
+        reflectionActive = active;
+        if (Renderer != null && firstPerson != null)
+        {
+            if (Renderer.enabled != active) Renderer.enabled = active;
+            if (Renderer.updateWhenOffscreen != active) Renderer.updateWhenOffscreen = active;
+        }
+    }
+
     internal void SetBodyVisible(bool value)
     {
         bodyVisible = value;
         if (firstPerson != null) firstPerson.enabled = false;
-        if (material != null) material.SetFloat(ShaderIds.BodyVisible, 0f);
-        if (bodyMaterial != null) bodyMaterial.SetFloat(ShaderIds.BodyVisible, 0f);
+        if (material != null && lastMatBodyVisible != 0) { material.SetFloat(ShaderIds.BodyVisible, 0f); lastMatBodyVisible = 0; }
+        if (bodyMaterial != null && lastFpBodyVisible != 0) { bodyMaterial.SetFloat(ShaderIds.BodyVisible, 0f); lastFpBodyVisible = 0; }
     }
 
     internal void SetLight(float light)
@@ -836,12 +851,32 @@ internal sealed class CockpitPilotRig
     private void OnPreCull(Camera rendering)
     {
         bool visible = bodyVisible && rendering == camera;
-        if (firstPerson != null) firstPerson.enabled = visible;
-        if (companion != null) companion.enabled = visible;
+        if (firstPerson != null && firstPerson.enabled != visible) firstPerson.enabled = visible;
+        if (companion != null && companion.enabled != visible) companion.enabled = visible;
+        if (Renderer != null && firstPerson != null)
+        {
+            bool keepBase = reflectionActive;
+            if (Renderer.enabled != keepBase) Renderer.enabled = keepBase;
+            if (Renderer.updateWhenOffscreen != keepBase) Renderer.updateWhenOffscreen = keepBase;
+        }
 
-        if (nativeRenderer != null) nativeRenderer.shadowCastingMode = visible ? ShadowCastingMode.Off : nativeShadows;
-        if (material != null) material.SetFloat(ShaderIds.BodyVisible, visible && firstPerson == null ? 1f : 0f);
-        if (bodyMaterial != null) bodyMaterial.SetFloat(ShaderIds.BodyVisible, visible ? 1f : 0f);
+        if (nativeRenderer != null)
+        {
+            ShadowCastingMode wantShadow = visible ? ShadowCastingMode.Off : nativeShadows;
+            if (nativeRenderer.shadowCastingMode != wantShadow) nativeRenderer.shadowCastingMode = wantShadow;
+        }
+        int matVis = visible && firstPerson == null ? 1 : 0;
+        if (material != null && lastMatBodyVisible != matVis)
+        {
+            material.SetFloat(ShaderIds.BodyVisible, matVis);
+            lastMatBodyVisible = matVis;
+        }
+        int fpVis = visible ? 1 : 0;
+        if (bodyMaterial != null && lastFpBodyVisible != fpVis)
+        {
+            bodyMaterial.SetFloat(ShaderIds.BodyVisible, fpVis);
+            lastFpBodyVisible = fpVis;
+        }
     }
 
     internal void Release()
@@ -865,7 +900,8 @@ internal sealed class CockpitPilotRig
         bodyMaterial = null; firstPerson = null; companion = null;
         leftFoot = rightFoot = stick = throttle = pedalFrame = null; Renderer = null;
         lean = pitchLean = headPitch = headYaw = pedals = 0f;
-        bodyVisible = sideStickSeat = false; stickOnRight = true; properties.Clear();
+        bodyVisible = reflectionActive = sideStickSeat = false; stickOnRight = true; properties.Clear();
+        lastMatBodyVisible = lastFpBodyVisible = -1;
         rightArmLength = leftArmLength = stickRestFit = throttleRestFit = 0f;
     }
 }

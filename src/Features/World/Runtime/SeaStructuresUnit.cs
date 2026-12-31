@@ -24,6 +24,7 @@ internal sealed class SeaStructuresUnit : ExtensionUnit
         typeof(ClauseNineSpawnPatch),
         typeof(ClimbOutPatch),
         typeof(ParkedAircraftPatch),
+        typeof(DryBelowDeckPatch),
     };
 
     public override void Install(ModuleContext ctx)
@@ -33,6 +34,7 @@ internal sealed class SeaStructuresUnit : ExtensionUnit
         seaService.Configure(seaSettings);
         ctx.AddRunner(seaService, TickMask.Frame, NetRole.Any, resetOrder: 20);
         ctx.AddService(seaService);
+        ctx.BindPort(SubmarineState.Slot, new FathomHelm());
         ctx.AddRunner(ctx.AddComponent<ClauseNineAboard>(), TickMask.Frame, NetRole.Any, resetOrder: 20);
     }
 }

@@ -69,7 +69,8 @@ internal sealed class TrainNet : ITickRunner
 
     private static void Receive(INetworkPlayer sender, TrainWaySync message)
     {
-        if (GameAccess.IsServer() || sender == null || !NetHub.IsCurrentServerPeer(sender) || message.Protocol != ProtocolVersion || message.Places == null) return;
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule(GroundSpecs.Subsystem) ||
+            sender == null || !NetHub.IsCurrentServerPeer(sender) || message.Protocol != ProtocolVersion || message.Places == null) return;
         foreach (GroundTrain train in GroundTrain.All)
             if (train.Id == message.Train)
             {

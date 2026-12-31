@@ -102,7 +102,7 @@ internal static class Hx42CoilgunBulletAddPatch
     {
         try
         {
-            if (___weaponInfo == null || !ReferenceEquals(___weaponInfo, Hx42GunStore.GunInfo)) return;
+            if (Hx42CoilgunGuidance.ActiveCount == 0 || ___weaponInfo == null || !ReferenceEquals(___weaponInfo, Hx42GunStore.GunInfo)) return;
             if (!Hx42CoilgunGuidance.TryGetController(___owner, out Hx42CoilgunController ctrl) || ctrl == null) return;
 
             target = ctrl.ResolveTargetForShot(muzzle, target);
@@ -158,7 +158,7 @@ internal static class Hx42CoilgunBulletAddPatch
     {
         try
         {
-            if (___weaponInfo == null || !ReferenceEquals(___weaponInfo, Hx42GunStore.GunInfo) ||
+            if (Hx42CoilgunGuidance.ActiveCount == 0 || ___weaponInfo == null || !ReferenceEquals(___weaponInfo, Hx42GunStore.GunInfo) ||
                 ___bullets == null || ___bullets.Count == 0)
                 return;
 
@@ -209,7 +209,7 @@ internal static class Hx42CoilgunTrajectoryPatch
     {
         try
         {
-            if (__instance == null || !__instance.active || info == null ||
+            if (Hx42CoilgunGuidance.ActiveCount == 0 || __instance == null || !__instance.active || info == null ||
                 !ReferenceEquals(info, Hx42GunStore.GunInfo))
                 return true;
 
@@ -217,7 +217,7 @@ internal static class Hx42CoilgunTrajectoryPatch
             // muzzle != null before its Postfix runs), so <100 m shots never bypass EM-42's 65 m / 90 m safety gates.
             __instance.proximityFuse = false;
 
-            if (muzzle != null)
+            if (muzzle != null || Hx42CoilgunGuidance.TrackedBulletCount == 0)
                 return true;
 
             if (!Hx42CoilgunGuidance.TryGetTrack(__instance, out Hx42CoilgunGuidance.BulletTrack track) || track == null)

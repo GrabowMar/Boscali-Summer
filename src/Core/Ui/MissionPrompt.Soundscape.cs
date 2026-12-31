@@ -53,18 +53,28 @@ namespace BoscaliSummer.Core.Ui
             if (Director == null || Director.Left == null || Director.Right == null) return;
             float now = Time.unscaledTime, dt = Time.unscaledDeltaTime, hovered = Director.Hovered;
             float level = Mathf.Clamp01(AvUiSound.Volume / .7f);
-            string heard = "";
-            StartAnthems(Key(Director.Left.Scene), Key(Director.Right.Scene));
+            string leftKey = Key(Director.Left.Scene), rightKey = Key(Director.Right.Scene);
+            StartAnthems(leftKey, rightKey);
+            bool leftUp = false, rightUp = false;
             for (int i = 0; i < 2; i++)
             {
-                string key = Key((i == 0 ? Director.Left : Director.Right).Scene);
+                string key = i == 0 ? leftKey : rightKey;
                 bool on = key != null && level > 0f && (i == 0 ? hovered < 0f : hovered > 0f);
                 if (on && now - quietSince[i] > Rewind && beds[i] != null) beds[i].time = 0f;
                 bool themeUp = Fade(themes[i], on, ThemeGain * level, dt) > .001f;
                 bool bedUp = Drive(ref beds[i], key == null ? null : key + "-bed", on, BedGain * level, false, dt);
-                if (themeUp || bedUp) { quietSince[i] = now; heard += key + " "; }
+                if (themeUp || bedUp)
+                {
+                    quietSince[i] = now;
+                    if (i == 0) leftUp = true;
+                    else rightUp = true;
+                }
             }
-            Playing = heard;
+            Playing = leftUp && rightUp
+                ? (leftKey == "bdf" && rightKey == "pala" ? "bdf pala " : leftKey == "pala" && rightKey == "bdf" ? "pala bdf " : leftKey + " " + rightKey + " ")
+                : leftUp ? (leftKey == "bdf" ? "bdf " : leftKey == "pala" ? "pala " : leftKey + " ")
+                : rightUp ? (rightKey == "bdf" ? "bdf " : rightKey == "pala" ? "pala " : rightKey + " ")
+                : "";
         }
 
         // Starts both anthems together once both clips are loaded; they then never pause, so they stay on one grid.

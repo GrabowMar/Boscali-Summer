@@ -64,6 +64,8 @@ internal sealed class Kr37ArmamentState : MonoBehaviour
 /// </summary>
 internal sealed class Kr37KanyukFlight : MonoBehaviour
 {
+    private static readonly Dictionary<Missile, Kr37KanyukFlight> Active = new Dictionary<Missile, Kr37KanyukFlight>();
+
     [SerializeField] private Transform wingTransform;
     private Missile missile;
     private Vector3 launchOrigin;
@@ -85,11 +87,28 @@ internal sealed class Kr37KanyukFlight : MonoBehaviour
             wingTransform.localEulerAngles = new Vector3(0f, 90f, 0f);
     }
 
+    internal static bool TryGet(Missile ownerMissile, out Kr37KanyukFlight flight)
+    {
+        if (Active.Count == 0 || ownerMissile == null)
+        {
+            flight = null;
+            return false;
+        }
+        return Active.TryGetValue(ownerMissile, out flight) && flight != null;
+    }
+
     private void Awake()
     {
         missile = GetComponent<Missile>();
+        if (missile != null) Active[missile] = this;
         if (wingTransform == null) wingTransform = FindChildRecursive(transform, "BS_KRD9_Wing");
         if (wingTransform != null) wingTransform.localEulerAngles = new Vector3(0f, 90f, 0f);
+    }
+
+    private void OnDestroy()
+    {
+        if (!ReferenceEquals(missile, null) && Active.TryGetValue(missile, out Kr37KanyukFlight cur) && ReferenceEquals(cur, this))
+            Active.Remove(missile);
     }
 
     private void Start()

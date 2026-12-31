@@ -5,6 +5,7 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
+using NuclearOption.PhysicalHUD;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
@@ -268,16 +269,21 @@ internal static class VeilIrLockCheckPatch
 [HarmonyPatch]
 internal static class VeilHangarInfoPatch
 {
+    private static readonly string RangeLabel = VeilProfile.TubeCount + "x Smoke";
+
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSelectionMenuDisplayInfo;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(AircraftSelectionMenu __instance, WeaponMount mount)
     {
-        if (__instance == null || mount == null || mount.jsonKey != VanguardKeys.VeilMount) return;
+        if (__instance == null || mount == null) return;
+        // The game calls every energy weapon a laser.
+        if (mount.jsonKey == VanguardKeys.CathodeMount && __instance.weaponSeeker != null) __instance.weaponSeeker.text = "Particle beam";
+        if (mount.jsonKey != VanguardKeys.VeilMount) return;
         try
         {
             if (__instance.weaponSeeker != null) __instance.weaponSeeker.text = "CM / IR Smoke";
-            if (__instance.weaponRange != null) __instance.weaponRange.text = VeilProfile.TubeCount + "x Smoke";
+            if (__instance.weaponRange != null) __instance.weaponRange.text = RangeLabel;
             if (__instance.weaponAP != null) __instance.weaponAP.text = "IR / Opt.";
             if (__instance.weaponHE != null) __instance.weaponHE.text = "Laser";
             if (__instance.weaponRCS != null) __instance.weaponRCS.text = "RCS: " + mount.emptyRCS.ToString("0.##");
@@ -287,5 +293,25 @@ internal static class VeilHangarInfoPatch
         {
             PatchGuard.Report(nameof(VeilHangarInfoPatch), ex);
         }
+    }
+}
+
+/// <summary>
+/// The glass missile sight looks for a missile on the weapon's prefab without checking that there is one. The beam pod uses
+/// that sight for its range ladder and has no missile, so the sight gets an object without one while it is set up.
+/// </summary>
+[HarmonyPatch(typeof(PhysicalHUDMissileState), nameof(PhysicalHUDMissileState.SetHUDWeaponState))]
+internal static class CathodeGlassSightPatch
+{
+    private static void Prefix(PhysicalHUDMissileState __instance, WeaponStation weaponStation, out WeaponInfo __state)
+    {
+        __state = weaponStation?.WeaponInfo;
+        if (__state != null && __state.name == VanguardKeys.CathodeInfo) __state.weaponPrefab = __instance.gameObject;
+        else __state = null;
+    }
+
+    private static void Finalizer(WeaponInfo __state)
+    {
+        if (__state != null) __state.weaponPrefab = null;
     }
 }

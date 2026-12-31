@@ -44,16 +44,22 @@ internal static class TargetMarkerHidePatch
             var markers = SceneSingleton<DynamicMap>.i.mapMarkers;
             if (markers.Count <= 1) return false;
             int own = -1;
-            for (int i = 0; i < markers.Count && own < 0; i++)
-                if (markers[i] == __instance) own = i;
+            for (int i = 0; i < markers.Count; i++)
+            {
+                if (markers[i] == __instance) { own = i; break; }
+            }
             Vector3 here = __instance.transform.position;
             bool covered = false;
             // Only a later target marker can cover this one, so the first that does settles it.
-            for (int i = own + 1; i < markers.Count && !covered; i++)
+            for (int i = own + 1; i < markers.Count; i++)
             {
                 MapMarker other = markers[i];
-                covered = other != null && other != __instance && other is TargetMarker &&
-                    Vector3.Distance(here, other.transform.position) < 80f;
+                if (other is TargetMarker && other != null && other != __instance &&
+                    (here - other.transform.position).sqrMagnitude < 6400f)
+                {
+                    covered = true;
+                    break;
+                }
             }
             if (covered) __instance.Mask();
             else __instance.Show(true);
@@ -155,7 +161,7 @@ internal static class AirbaseIconClickGuardPatch
     {
         try
         {
-            return !StrCommanderController.ShouldBlockAirbaseClick() && !UnitControlState.IsFireControlMapActive;
+            return !UnitControlState.IsFireControlMapActive;
         }
         catch (Exception e)
         {
@@ -175,7 +181,7 @@ internal static class DynamicMapJumpCameraGuardPatch
     {
         try
         {
-            return !StrCommanderController.ShouldBlockJumpCamera() && !UnitControlState.IsFireControlMapActive;
+            return !UnitControlState.IsFireControlMapActive;
         }
         catch (Exception e)
         {

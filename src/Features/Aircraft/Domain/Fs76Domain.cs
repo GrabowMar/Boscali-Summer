@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 using System.Collections.Generic;
 
@@ -106,10 +107,12 @@ internal static class Fs76Domain
 
     public const float FinTravel = 56.7f, FinAnhedral = 3.7f, FoldSeconds = 2.5f;
     public const float FightG = 9f, KiteG = 4f;
-    private const float RaiseBelow = 140f, FoldAbove = 155f, HardG = 2f, HoldSeconds = 5f;
+    private const float RaiseBelow = 140f, FoldAbove = 155f, HardG = 2f, HoldSeconds = 5f, Rolling = .5f;
 
-    /// <summary>Whether a turn pulls more than 2 g on top of level flight: flat fins allow 3, so the pilot can ask for them.</summary>
-    public static bool HardTurn(float pitchRate, float speed) => Math.Abs(pitchRate) * speed > HardG * 9.81f;
+    /// <summary>Whether a turn pulls more than 2 g on top of level flight: flat fins allow 3, so the pilot can ask for them.
+    /// A fast roll shows pitch rate of its own, and fins that move in its middle shake the aircraft.</summary>
+    public static bool HardTurn(float pitchRate, float rollRate, float speed) =>
+        Math.Abs(rollRate) < Rolling && Math.Abs(pitchRate) * speed > HardG * 9.81f;
 
     /// <summary>Whether the automatic wants the fins up: on the ground, with the wheels out, slow, and for as long as the fight lasts.</summary>
     public static bool FinsWanted(bool raised, bool grounded, bool gearDown, float airspeed, float sinceHardTurn) =>
@@ -119,6 +122,16 @@ internal static class Fs76Domain
 
     /// <summary>Angle of a fin above the horizon, degrees.</summary>
     public static float FinAngle(float fins) => fins * FinTravel - FinAnhedral;
+
+    // ---- tail ----
+
+    /// <summary>The tail touches the runway 13 degrees nose up on the main wheels.</summary>
+    public const float NoseUpMost = 10.5f;
+
+    /// <summary>Tail strike protection near the ground: the pitch command (nose up is negative) may ask for no more nose-up rate
+    /// than what is left of the clearance allows.</summary>
+    public static float TailGuard(float command, float noseDeg, float fullRate) =>
+        Math.Max(command, Clamp((noseDeg - NoseUpMost) * .8f * (float)(Math.PI / 180.0) / Math.Max(fullRate, .1f), -1f, 1f));
 
     // ---- radar size ----
 
@@ -143,16 +156,16 @@ internal static class Fs76Domain
 
     // Sag: how far the leg is already compressed in the modelled pose. The nose leg swings forward, the main legs aft.
     // A leg pressed past MaxCompression breaks: the damping lets these short legs take a landing as hard as the FS-12's.
-    public static readonly GearSpec NoseGear = new(.27f, .20f, .32f, .09f, 390000f, 70000f, .30f, .03f, -95f);
+    public static readonly GearSpec NoseGear = new(.27f, .20f, .36f, .09f, 390000f, 100000f, .34f, .03f, -95f);
     public static readonly GearSpec MainGear = new(.36f, .28f, .40f, .12f, 800000f, 120000f, .38f, .05f, 96.5f);
     public const float GearSeconds = 5f;
 
-    /// <summary>Nose wheel lock that keeps a turn under 0.35 g.</summary>
+    /// <summary>Nose wheel lock that keeps a turn under 0.5 g.</summary>
     public static float NoseSteerLock(float speed)
     {
         const float wheelbase = 4.50f;
         float v = Math.Max(Math.Abs(speed), .1f);
-        return Clamp((float)(Math.Atan(.35 * 9.81 * wheelbase / (v * v)) * 180.0 / Math.PI), 1.5f, 45f);
+        return Clamp((float)(Math.Atan(.5 * Scalar.Pull * wheelbase / (v * v)) * 180.0 / Math.PI), 1.5f, 45f);
     }
 
     // ---- stores: they hang under a door that turns over ----

@@ -4,7 +4,7 @@
   "game": "Nuclear Option 0.34.6",
   "mod": "Boscali Summer development builds",
   "tool": "nomodkit sim run",
-  "scope": "Scripted single-player captures. Aircraft, formation, equipment and effects are staged for photography. The campaign uses a sandbox copy of the prologue with a separate mission ID, campaign key and launch title. The four anomalies were captured separately.",
+  "scope": "Scripted single-player captures. Aircraft, formation, equipment and effects are staged for photography. The four anomalies were captured separately.",
   "layout": "Original 1920 × 1080 frames are shown in full, with captions outside the frame. Paired and four-frame layouts use 1280 × 720 per view. Published as WebP.",
   "builds": {
     "d34b211191dc": {
@@ -82,24 +82,6 @@
         {
           "run": "20261212-130026-793f-sim-readme-anomalies-hd",
           "capture": "gigafly-1.png",
-          "build": "d34b211191dc"
-        }
-      ]
-    },
-    {
-      "file": "campaign.webp",
-      "width": 2568,
-      "height": 814,
-      "sha256": "8c207a4d43a08509aa7550a46d16e0c033617636804c24af636976e4678d6a3e",
-      "frames": [
-        {
-          "run": "20261212-130318-96d9-sim-readme-patrol",
-          "capture": "ronin-78.png",
-          "build": "d34b211191dc"
-        },
-        {
-          "run": "20261212-130318-96d9-sim-readme-patrol",
-          "capture": "ronin-83.png",
           "build": "d34b211191dc"
         }
       ]

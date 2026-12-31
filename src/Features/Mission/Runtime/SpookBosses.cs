@@ -59,8 +59,10 @@ internal static class SpookStore
 internal sealed class SpookBosses : ITickRunner, ISceneService, System.IDisposable
 {
     private static ManualLogSource log;
+    private static bool enabledCached = true;
 
     public static SpookConfig Settings { get; private set; }
+    internal static bool Enabled => Settings == null || enabledCached;
 
     private const float HudPollInterval = 0.25f;
 
@@ -72,12 +74,18 @@ internal sealed class SpookBosses : ITickRunner, ISceneService, System.IDisposab
 
     public void Configure(SpookConfig spookSettings, ManualLogSource logger)
     {
+        if (Settings != null && Settings.Enabled != null) Settings.Enabled.SettingChanged -= OnEnabledSettingChanged;
         Settings = spookSettings;
+        enabledCached = Settings == null || Settings.Enabled == null || Settings.Enabled.Value;
+        if (Settings != null && Settings.Enabled != null) Settings.Enabled.SettingChanged += OnEnabledSettingChanged;
         log = logger;
         FallenAce.Defeated += OnAceDefeated;
         HellGate.Defeated += OnGateShut;
         GigaflyBoss.Defeated += OnGigaflyDefeated;
     }
+
+    private static void OnEnabledSettingChanged(object sender, System.EventArgs e) =>
+        enabledCached = Settings == null || Settings.Enabled == null || Settings.Enabled.Value;
 
     public void ResetForScene()
     {
@@ -98,15 +106,28 @@ internal sealed class SpookBosses : ITickRunner, ISceneService, System.IDisposab
         FallenAce.Defeated -= OnAceDefeated;
         HellGate.Defeated -= OnGateShut;
         GigaflyBoss.Defeated -= OnGigaflyDefeated;
+        if (Settings != null && Settings.Enabled != null) Settings.Enabled.SettingChanged -= OnEnabledSettingChanged;
         Settings = null;
+        enabledCached = true;
         log = null;
         SpookStore.Reset();
     }
 
+    private static bool AnyBossActive =>
+        KaijuBodyOut || FallenAce.Alive || FallenAce.HasWreck || HellGate.Alive || GigaflyBoss.Alive || GigaflyBoss.HasWreck;
+
     public void Tick(float dt)
     {
-        if (Settings != null && !Settings.Enabled.Value && GameAccess.IsServer() &&
-            (Active.HasValue || KaijuBodyOut || FallenAce.HasWreck || GigaflyBoss.HasWreck))
+        if (!AnyBossActive)
+        {
+            if (hudHasText && hudLine != null)
+            {
+                hudLine.Clear();
+                hudHasText = false;
+            }
+            return;
+        }
+        if (!Enabled && GameAccess.IsServer())
             Shutdown();
         KaijuDirector boss = KaijuDirector.Instance;
         if (boss != watched)
@@ -207,11 +228,17 @@ internal sealed class SpookBosses : ITickRunner, ISceneService, System.IDisposab
 
         if (Active == boss)
         {
-            string cue = boss == SpookBoss.Kaiju ? SpookAudio.Wake
-                : boss == SpookBoss.HellsArmy ? SpookAudio.Gate
-                : boss == SpookBoss.Gigafly && SfxClips.Get(SpookAudio.Gigafly) != null ? SpookAudio.Gigafly
-                : SpookAudio.Ace;
-            SpookAudio.Play(cue, 1f);
+            if (boss == SpookBoss.HellsArmy)
+            {
+                FoldAudio.PlayCrossing(0.85f);
+            }
+            else
+            {
+                string cue = boss == SpookBoss.Kaiju ? SpookAudio.Wake
+                    : boss == SpookBoss.Gigafly && SfxClips.Get(SpookAudio.Gigafly) != null ? SpookAudio.Gigafly
+                    : SpookAudio.Ace;
+                SpookAudio.Play(cue, 1f);
+            }
         }
         return line;
     }

@@ -16,6 +16,8 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
     private const float MinRayDistanceM = 10f;
 
     private QoLSettings settings;
+    private bool enabledSetting = true;
+    private KeyCode markKey = KeyCode.None;
     private KeyCode overrideKey = KeyCode.None;
     private bool hasOverrideKey;
     private bool active;
@@ -23,23 +25,47 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
 
     public void Configure(QoLSettings qol)
     {
+        UnsubscribeSettings();
         settings = qol;
+        if (settings != null)
+        {
+            if (settings.Enabled != null) settings.Enabled.SettingChanged += OnSettingsChanged;
+            if (settings.MarkCameraKey != null) settings.MarkCameraKey.SettingChanged += OnSettingsChanged;
+        }
+        RefreshSettings();
         hasOverrideKey = false;
         overrideKey = KeyCode.None;
     }
 
     public void Configure(KeyCode key)
     {
+        UnsubscribeSettings();
+        settings = null;
+        enabledSetting = true;
+        markKey = KeyCode.None;
         overrideKey = key;
         hasOverrideKey = true;
     }
 
+    private void OnSettingsChanged(object sender, System.EventArgs e) => RefreshSettings();
+
+    private void RefreshSettings()
+    {
+        enabledSetting = settings == null || settings.Enabled == null || settings.Enabled.Value;
+        markKey = settings != null && settings.MarkCameraKey != null ? settings.MarkCameraKey.Value : KeyCode.None;
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (settings == null) return;
+        if (settings.Enabled != null) settings.Enabled.SettingChanged -= OnSettingsChanged;
+        if (settings.MarkCameraKey != null) settings.MarkCameraKey.SettingChanged -= OnSettingsChanged;
+    }
+
     public void Tick(float dt)
     {
-        if (settings != null && settings.Enabled != null && !settings.Enabled.Value) return;
-        KeyCode key = hasOverrideKey
-            ? overrideKey
-            : (settings != null && settings.MarkCameraKey != null ? settings.MarkCameraKey.Value : KeyCode.None);
+        if (!enabledSetting) return;
+        KeyCode key = hasOverrideKey ? overrideKey : markKey;
         if (key == KeyCode.None || !Input.GetKeyDown(key)) return;
         if (GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField || MapTool.Typing()) return;
         DropBoresight();
@@ -65,8 +91,11 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
 
     internal void Teardown()
     {
+        UnsubscribeSettings();
         Clear();
         settings = null;
+        enabledSetting = true;
+        markKey = KeyCode.None;
     }
 
     internal IMarkpointPort CreatePort() => new MarkpointPortAdapter(this);

@@ -231,7 +231,7 @@ internal static class OpsPlanner
             // OP cost combines authority and theater factors before clamping into [MinCostFactor, MaxCostFactor].
             OpsActionDef raw = all[i];
             OpsActionDef def = authority.Apply(raw);
-            if (def.ActionId == WarOpsActionId.TungstenRod) continue; // Manual release from the linked OPS page only.
+            if (def.ActionId is WarOpsActionId.TungstenRod or WarOpsActionId.DropPod) continue; // Manual release from the linked OPS page only.
             if (m5Only && def.ActionId != WarOpsActionId.JamRadar) continue;
             if (!def.Enabled) continue;
             if (!IsContextuallyEligible(def.ActionId, isHostileOrContested)) continue;
@@ -274,20 +274,20 @@ internal static class OpsPlanner
 
         // First pass: pick top choice per family so <= 4 picker stays balanced across Fires/Space/Cyber/SOF.
         int pickedFamilyMask = 0;
-        var pickedIds = new HashSet<WarOpsActionId>();
+        ulong pickedIdMask = 0UL;
         for (int i = 0; i < candidates.Count && results.Count < MaxContextualChoices; i++)
         {
             int bit = 1 << (int)candidates[i].Choice.Family;
             if ((pickedFamilyMask & bit) != 0) continue;
             pickedFamilyMask |= bit;
-            pickedIds.Add(candidates[i].Choice.ActionId);
+            pickedIdMask |= 1UL << (int)candidates[i].Choice.ActionId;
             results.Add(candidates[i].Choice);
         }
 
         // Second pass: fill remaining slots up to MaxContextualChoices by score.
         for (int i = 0; i < candidates.Count && results.Count < MaxContextualChoices; i++)
         {
-            if (pickedIds.Contains(candidates[i].Choice.ActionId)) continue;
+            if ((pickedIdMask & (1UL << (int)candidates[i].Choice.ActionId)) != 0UL) continue;
             results.Add(candidates[i].Choice);
         }
     }
@@ -335,7 +335,7 @@ internal static class OpsPlanner
         for (int i = 0; i < all.Count; i++)
         {
             OpsActionDef def = all[i];
-            if (def.ActionId == WarOpsActionId.TungstenRod || !def.Enabled) continue;
+            if (def.ActionId is WarOpsActionId.TungstenRod or WarOpsActionId.DropPod || !def.Enabled) continue;
             if (def.ActionId == WarOpsActionId.AsatLaunch && !enemyHasSat) continue;
             if (HasActiveEffectOnZone(snap.Effects, resolvedZoneId, def.EffectTag, gameTime)) continue;
             if (def.ActionId == WarOpsActionId.AsatLaunch && HasActiveEffectTagAnywhere(snap.Effects, def.EffectTag, gameTime)) continue;

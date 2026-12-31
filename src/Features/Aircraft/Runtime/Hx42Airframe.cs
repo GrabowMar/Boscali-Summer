@@ -748,14 +748,14 @@ internal static class Hx42Template
             case "BS_HX42_DragRudder_L":
                 // Positive yaw = yaw right -> port drag rudder opens on negative yaw (-1) and as symmetric airbrake.
                 surf.maxSplit = Hx42Domain.DragRudderMaxSplitDeg;
-                surf.splitDrag = 0.44f;
+                surf.splitDrag = Hx42Domain.DragRudderSplitDrag;
                 surf.yawSplitFactor = -1f;
                 surf.servoSpeed = 260f;
                 break;
             case "BS_HX42_DragRudder_R":
                 // Positive yaw = yaw right -> starboard drag rudder opens on positive yaw (+1) and as symmetric airbrake.
                 surf.maxSplit = Hx42Domain.DragRudderMaxSplitDeg;
-                surf.splitDrag = 0.44f;
+                surf.splitDrag = Hx42Domain.DragRudderSplitDrag;
                 surf.yawSplitFactor = 1f;
                 surf.servoSpeed = 260f;
                 break;

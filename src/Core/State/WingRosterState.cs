@@ -187,6 +187,7 @@ internal static class WingRosterState
 
     public static Func<int, bool> TaskExclusionPredicate;
     public static Func<Aircraft, bool> AutoAdoptFighter;
+    public static Action<Aircraft> ReleaseFighter; // off the wing, before a datalink flies it home
     public static Func<int, string> SpawnDebugWing;
     public static Func<string> ClearDebugWings;
     public static string WingGuid { get; set; } = string.Empty;
@@ -363,6 +364,7 @@ internal static class WingRosterState
         MapMenuSlot.Unbind();
         TaskExclusionPredicate = null;
         AutoAdoptFighter = null;
+        ReleaseFighter = null;
         SpawnDebugWing = null;
         ClearDebugWings = null;
     }

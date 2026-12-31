@@ -32,25 +32,19 @@ internal static class Tr59Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Tr59Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Tr59Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
-        {
-            Debug.LogWarning("[TR59] " + Tr59Domain.BundleName + " is not in the asset store.");
-            return;
-        }
-        model = bundle.LoadAsset<GameObject>(Tr59Domain.AirframePrefabName);
-        if (model != null) AssetStore.UseGameShaders(model);
-        foreach (Material material in bundle.LoadAllAssets<Material>())
-        {
-            AssetStore.UseGameShader(material);
-            materials[material.name] = material;
-        }
+        model = AirframeInternals.LoadBundlePrefab(Tr59Domain.BundleName, MaxBundleBytes, Tr59Domain.AirframePrefabName, null, materials);
+        if (model == null)
+            Debug.LogWarning("[TR59] " + Tr59Domain.BundleName + " is not in the asset store or missing prefab '" + Tr59Domain.AirframePrefabName + "'.");
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Tr59Domain.BundleName, MaxBundleBytes, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Tr59Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         materials.Clear();
@@ -125,10 +119,8 @@ internal static class Tr59Visuals
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
-        Material art = materials[SkinName], night = materials[SkinName + "_PALA"];
+        Material art = LoadMaterial(SkinName), night = LoadMaterial(SkinName + "_PALA");
         Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
-        Texture2D scars = AirframeInternals.Map(Tr59Domain.InternalsBundleName, "Damage");
-        Texture2D dents = AirframeInternals.Map(Tr59Domain.InternalsBundleName, "NormalDmg");
         paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)night.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
@@ -138,8 +130,8 @@ internal static class Tr59Visuals
         paint.SetTexture(ShaderIds.Normal, normal);
         paint.SetTexture(ShaderIds.Metallic, metal);
         paint.SetTexture(ShaderIds.AO, occlusion);
-        if (scars != null) paint.SetTexture(ShaderIds.BasecolorDmg, scars);
-        if (dents != null) paint.SetTexture(ShaderIds.NormalDmg, dents);
+        AirframeInternals.BindLazyMap(paint, ShaderIds.BasecolorDmg, Tr59Domain.InternalsBundleName, "Damage");
+        AirframeInternals.BindLazyMap(paint, ShaderIds.NormalDmg, Tr59Domain.InternalsBundleName, "NormalDmg");
         for (int i = 0; i < skins.Count; i++)
         {
             Material[] all = skins[i].sharedMaterials;

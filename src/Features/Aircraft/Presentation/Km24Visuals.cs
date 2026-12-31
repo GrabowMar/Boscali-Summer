@@ -32,25 +32,19 @@ internal static class Km24Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Km24Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Km24Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
-        {
-            Debug.LogWarning("[KM24] " + Km24Domain.BundleName + " is not in the asset store.");
-            return;
-        }
-        model = bundle.LoadAsset<GameObject>(Km24Domain.AirframePrefabName);
-        if (model != null) AssetStore.UseGameShaders(model);
-        foreach (Material material in bundle.LoadAllAssets<Material>())
-        {
-            AssetStore.UseGameShader(material);
-            materials[material.name] = material;
-        }
+        model = AirframeInternals.LoadBundlePrefab(Km24Domain.BundleName, MaxBundleBytes, Km24Domain.AirframePrefabName, null, materials);
+        if (model == null)
+            Debug.LogWarning("[KM24] " + Km24Domain.BundleName + " is not in the asset store or missing prefab '" + Km24Domain.AirframePrefabName + "'.");
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Km24Domain.BundleName, MaxBundleBytes, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Km24Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         materials.Clear();
@@ -108,10 +102,8 @@ internal static class Km24Visuals
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
-        Material art = materials[SkinName];
-        paintSheets = Array.ConvertAll(SkinMaterials, name => (Texture2D)materials[name].GetTexture(ShaderIds.BaseMap));
-        Texture2D scars = AirframeInternals.Map(Km24Domain.InternalsBundleName, "Damage");
-        Texture2D dents = AirframeInternals.Map(Km24Domain.InternalsBundleName, "NormalDmg");
+        Material art = LoadMaterial(SkinName);
+        paintSheets = Array.ConvertAll(SkinMaterials, name => (Texture2D)LoadMaterial(name).GetTexture(ShaderIds.BaseMap));
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
         AirframeInternals.ResetSkinScalars(paint);
@@ -120,8 +112,8 @@ internal static class Km24Visuals
         paint.SetTexture(ShaderIds.Normal, art.GetTexture(ShaderIds.BumpMap));
         paint.SetTexture(ShaderIds.Metallic, art.GetTexture(ShaderIds.MetallicGlossMap));
         paint.SetTexture(ShaderIds.AO, art.GetTexture(ShaderIds.OcclusionMap));
-        if (scars != null) paint.SetTexture(ShaderIds.BasecolorDmg, scars);
-        if (dents != null) paint.SetTexture(ShaderIds.NormalDmg, dents);
+        AirframeInternals.BindLazyMap(paint, ShaderIds.BasecolorDmg, Km24Domain.InternalsBundleName, "Damage");
+        AirframeInternals.BindLazyMap(paint, ShaderIds.NormalDmg, Km24Domain.InternalsBundleName, "NormalDmg");
         for (int i = 0; i < skins.Count; i++)
         {
             Material[] all = skins[i].sharedMaterials;

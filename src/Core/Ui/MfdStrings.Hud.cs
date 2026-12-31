@@ -11,6 +11,20 @@ internal static partial class MfdStrings
         public static string AoaEnergy = "ENERGY";
         public static string AoaOverride = "AOA OVRD";
         public static string AoaLimit = "AOA LIM";
+        public static string AoaStall = "STALL";
+
+        public static string MouseAimLabel = "MOUSE AIM";
+        public static string MouseAimActive = "MAIM";
+        public static string MouseAimFreeLook = "FREE";
+        public static string MouseAimOverride = "OVR";
+        public static string MouseAimGround = "GND";
+        public static string MouseAimVtol = "VTOL";
+        public static string MouseAimHeli = "HELI";
+        public static string MouseAimOn = "MOUSE AIM ON";
+        public static string MouseAimOff = "MOUSE AIM OFF";
+        public static string MouseAimTagLock = "LOCK";
+        public static string MouseAimTagStall = "STALL";
+        public static string MouseAimTagOvrPrefix = "OVR ";
 
         public static string Fuel = "FUEL";
         public static string LowFuel = "LOW FUEL";
@@ -80,5 +94,57 @@ internal static partial class MfdStrings
         public static string ConfirmLabel(string label) => F(ConfirmLabelText, label);
         public static string BackToText = "TO {0}";
         public static string BackTo(string category) => F(BackToText, category);
+    }
+
+    // Words on the 3D HUD glass.
+    internal static class Glass
+    {
+        public const string Reload = "RELOAD";
+        public const string Empty = "EMPTY";
+        public const string Safe = "SAFE";
+        public const string InRange = "IN RNG";
+        public const string On = "ON";
+        public const string Use = "USE";
+
+        public const string Lock = "LOCK";
+
+        public const string More = " MORE";
+        public const string Close = "CLOSE";
+        public const string Hit = "HIT";
+        public const string Lost = "LOST";
+        public const string Missed = "MISS";
+        public const string Decoyed = "DECOY";
+
+        public const string Seconds = "s";
+        public const string CyberAttack = "CYBER ATTACK";
+
+        public const string GearUp = "GEAR NOT DOWN";
+        public const string ComeLeft = "COME LEFT";
+        public const string ComeRight = "COME RIGHT";
+        public const string TooHigh = "TOO HIGH";
+        public const string TooLow = "TOO LOW";
+
+        public const string CloseIn = "CLOSE IN";
+        public const string LineUp = "LINE UP";
+        public const string HoldSteady = "HOLD STEADY";
+        public const string HoldBrake = "HOLD BRAKE";
+
+        public const string Locked = "LOCKED";
+        public const string Radar = "RADAR";
+        public const string Select = "SELECT";
+        public const string Turn = "TURN";
+        public const string MissileNumber = "M";
+
+        public const string Slot = "Slot ";
+        public const string Engaged = "Engaged";
+        public const string NoAmmunition = "No ammunition";
+        public const string Returning = "Returning";
+        public const string Refitting = "Refitting";
+        public const string Defending = "Defending";
+        public const string Landing = "Landing";
+        public const string Yes = "YES";
+        public const string No = "NO";
+        public const string Answer = "ANSWER";
+
     }
 }

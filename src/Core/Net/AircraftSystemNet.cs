@@ -194,7 +194,6 @@ internal sealed class AircraftSystemNet<TActive, TIntent, TState> : ITickRunner,
             !player.IsAuthenticated || !player.IsConnected)
             return;
 
-        nextResend = Mathf.Min(nextResend, Time.unscaledTime + 1.5f);
         for (int i = Active.Count - 1; i >= 0; i--)
         {
             TActive active = Active[i];
@@ -231,8 +230,7 @@ internal sealed class AircraftSystemNet<TActive, TIntent, TState> : ITickRunner,
 
     public void ReceiveState(INetworkPlayer sender, TState message)
     {
-        if (!IsSubsystemAllowed() || GameAccess.IsServer()) return;
-        if (sender != null && !NetHub.IsCurrentServerPeer(sender)) return;
+        if (!IsSubsystemAllowed() || GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender)) return;
 
         unpackStateHeader(message, out byte protocol, out uint aircraftId);
         if (protocol != ProtocolVersion) return;

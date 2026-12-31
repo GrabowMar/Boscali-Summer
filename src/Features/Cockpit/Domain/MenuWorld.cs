@@ -4,8 +4,6 @@ using BoscaliSummer.Core.State;
 namespace BoscaliSummer.Features.Cockpit.Domain;
     internal enum GearPhase : byte { None, Up, Down, Extending, Retracting }
 
-    internal enum ViewKind : byte { Other, Cockpit, Orbit }
-
     internal enum StationClass : byte { Other, Gun, Missile, Agm, Bomb, Turret }
 
     internal sealed class WorldStation
@@ -131,7 +129,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public bool HasFlares;
         public int Flares, FlaresMax;
 
-        public string Countermeasure = "";
+        public string Countermeasure = "NONE";
 
         public string NextCountermeasure = "";
 
@@ -152,12 +150,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public string DronePilotBlock = "", DroneWeapon = "", DroneTarget = "";
         public bool DroneCanSwitchWeapon, DroneCanTarget, DroneChase;
 
-        public bool CameraFollowing = true;
-        public ViewKind Camera = ViewKind.Cockpit;
+        public bool CameraFollowing;
+        public string CameraName = "COCKPIT";
         public bool HasCockpitPoint = true;
 
         public bool CinematicCamera = true;
-        public bool MapAvailable = true;
+        public bool MapAvailable;
         public bool MissileViewAvailable;
         public bool MissileViewActive;
         public bool CanEnterMissileView;

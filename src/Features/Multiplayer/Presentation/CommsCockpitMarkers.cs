@@ -25,6 +25,10 @@ internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
 
     private CommsSettings settings;
     private CommsService manager;
+    private bool enabledSetting;
+    private bool cockpitPingMarkersSetting;
+    private bool moduleAllowed;
+    private bool subscribed;
     private readonly HudMarkerCanvas canvas = new HudMarkerCanvas();
     private Marker[] markers;
     private readonly List<CommsItem> pings = new List<CommsItem>(16);
@@ -38,8 +42,45 @@ internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
 
     public void Configure(CommsSettings config, CommsService owner)
     {
+        Unsubscribe();
         settings = config;
         manager = owner;
+        RefreshCached();
+    }
+
+    private void Subscribe()
+    {
+        if (subscribed) return;
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged += OnSettingChanged;
+            settings.CockpitPingMarkers.SettingChanged += OnSettingChanged;
+        }
+        MissionProfile.Changed += OnProfileChanged;
+        subscribed = true;
+        RefreshCached();
+    }
+
+    private void Unsubscribe()
+    {
+        if (!subscribed) return;
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged -= OnSettingChanged;
+            settings.CockpitPingMarkers.SettingChanged -= OnSettingChanged;
+        }
+        MissionProfile.Changed -= OnProfileChanged;
+        subscribed = false;
+    }
+
+    private void OnSettingChanged(object sender, EventArgs e) => RefreshCached();
+    private void OnProfileChanged() => moduleAllowed = MissionProfile.AllowsModule("comms");
+
+    private void RefreshCached()
+    {
+        enabledSetting = settings != null && settings.Enabled.Value;
+        cockpitPingMarkersSetting = settings != null && settings.CockpitPingMarkers.Value;
+        moduleAllowed = MissionProfile.AllowsModule("comms");
     }
 
     public void ResetForScene()
@@ -50,11 +91,16 @@ internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
         nextContent = 0f;
     }
 
-    public void Enable() => HudLayer.Paint += OnPaint;
+    public void Enable()
+    {
+        Subscribe();
+        HudLayer.Paint += OnPaint;
+    }
 
     public void Disable()
     {
         HudLayer.Paint -= OnPaint;
+        Unsubscribe();
         ResetForScene();
     }
 
@@ -66,8 +112,8 @@ internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
 
     public void Tick(float dt)
     {
-        if (settings == null || manager == null || !settings.Enabled.Value ||
-            !settings.CockpitPingMarkers.Value || !MissionProfile.AllowsModule("comms") ||
+        if (settings == null || manager == null || !enabledSetting ||
+            !cockpitPingMarkersSetting || !moduleAllowed ||
             !InCockpitView() || !CockpitOverlayGate.Open() ||
             !GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true))
         {
@@ -128,7 +174,8 @@ internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
                 !CommsCatalog.ValidPing(item.Style)) continue;
 
             if (item.IsCall && item.Author == manager.LocalId) continue;
-            if (float.IsNaN(item.Height) && TryGroundHeight(item.X, item.Z, out float height)) item.Height = height;
+            if (float.IsNaN(item.Height))
+                item.Height = TryGroundHeight(item.X, item.Z, out float height) ? height : 0f;
             pings.Add(item);
         }
     }
@@ -396,9 +443,12 @@ internal sealed class CommsCockpitMarkers : ITickRunner, ISceneService
                 Vector2 start = new Vector2(0f, captionOffset.y > 0f ? 15f : -15f);
                 Vector2 end = captionOffset + (captionOffset.y > 0f ? new Vector2(0f, -CaptionHeight) : Vector2.zero);
                 Vector2 line = end - start;
-                leader.rectTransform.anchoredPosition = at + (start + end) * .5f;
-                leader.rectTransform.sizeDelta = new Vector2(line.magnitude, 1f);
-                leader.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(line.y, line.x) * Mathf.Rad2Deg);
+                Vector2 leaderPos = at + (start + end) * .5f;
+                Vector2 leaderSize = new Vector2(line.magnitude, 1f);
+                Quaternion leaderRot = Quaternion.Euler(0f, 0f, Mathf.Atan2(line.y, line.x) * Mathf.Rad2Deg);
+                if (leader.rectTransform.anchoredPosition != leaderPos) leader.rectTransform.anchoredPosition = leaderPos;
+                if (leader.rectTransform.sizeDelta != leaderSize) leader.rectTransform.sizeDelta = leaderSize;
+                if (leader.rectTransform.localRotation != leaderRot) leader.rectTransform.localRotation = leaderRot;
                 Color ink = colour; ink.a *= .65f;
                 AvBind.Color(leader, ink);
             }

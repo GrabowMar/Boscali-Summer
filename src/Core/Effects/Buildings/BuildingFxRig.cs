@@ -60,6 +60,7 @@ internal sealed class BuildingFxRig
 
     private readonly ParticleSystem[] systems = new ParticleSystem[Table.Length];
     private readonly ParticleSystemRenderer[] renderers = new ParticleSystemRenderer[Table.Length];
+    private readonly bool[] paused = new bool[Table.Length];
     private readonly List<ParticleSystem> found = new List<ParticleSystem>(8);
     private GameObject root;
     private bool failed;
@@ -352,6 +353,8 @@ internal sealed class BuildingFxRig
         emit.rotation = 0f;
         system.Emit(emit, 1);
         system.Clear(false);
+        system.Pause(false);
+        paused[(int)fx] = true;
         return system;
     }
 
@@ -377,8 +380,10 @@ internal sealed class BuildingFxRig
 
     internal void Emit(Fx fx, Vector3 originLocal, Vector3 velocity, float size, float life, Color32 colour)
     {
-        ParticleSystem system = systems[(int)fx];
+        int index = (int)fx;
+        ParticleSystem system = systems[index];
         if (root == null || system == null || size <= 0f) return;
+        if (paused[index]) { paused[index] = false; system.Play(false); }
         emit.position = originLocal;
         emit.velocity = velocity;
         emit.startSize = size;
@@ -398,5 +403,6 @@ internal sealed class BuildingFxRig
         appliedScale = -1f;
         System.Array.Clear(systems, 0, systems.Length);
         System.Array.Clear(renderers, 0, renderers.Length);
+        System.Array.Clear(paused, 0, paused.Length);
     }
 }

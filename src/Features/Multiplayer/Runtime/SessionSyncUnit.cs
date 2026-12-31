@@ -29,6 +29,8 @@ internal sealed class SessionSyncUnit : ExtensionUnit
         ctx.BindPort(SessionState.SessionSlot, new SessionPortAdapter(session));
         // Registered here, not by the client-only cockpit, so a dedicated server answers it too.
         ctx.AddNetMessage<JettisonRequest>(ExternalStores.Write, ExternalStores.Read, onServer: ExternalStores.Receive);
+        ctx.BindPeerDisconnect(ExternalStores.OnPeerDisconnected);
+        ctx.OnTeardown(ExternalStores.Clear);
         ctx.Logger.LogInfo("Player spawn priority=server hangar AI eviction");
     }
 

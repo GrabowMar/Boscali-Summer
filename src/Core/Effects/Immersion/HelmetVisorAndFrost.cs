@@ -1,6 +1,8 @@
 using System.Threading;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
@@ -11,6 +13,7 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 internal sealed class VisorOverlay
 {
     private const int Width = 512, Height = 288;
+    private static readonly int TintColorId = Shader.PropertyToID("_TintColor");
     private GameObject root;
     private Canvas canvas;
     private RawImage image;
@@ -24,7 +27,10 @@ internal sealed class VisorOverlay
 
     internal bool IgnoreHud { get; set; }
     private FogPulse fog;
-    private float tint, brow, sunLit, light = 1f;
+    private float tint, brow, sunLit, reflect = HelmetMath.DefaultReflection, light = 1f;
+    private float atmosMist, combinedFog;
+    private Color tintColor = new Color(0.30f, 0.26f, 0.20f, 1f);
+    private Color writtenTintColor;
     private Vector4 sunView;
     private readonly float[] written = new float[8];
     private bool writtenValid;
@@ -32,30 +38,96 @@ internal sealed class VisorOverlay
     internal bool Visible => image != null && image.enabled;
     internal float Tint => tint;
     internal float SunLit => sunLit;
-    internal float Fog => fog.Value;
+    internal float Fog => combinedFog;
+    internal float AtmosMist => atmosMist;
     internal float Brow => brow;
     internal float Curve => HelmetMath.DefaultCurvature;
     internal int SortingOrder => canvas != null ? canvas.sortingOrder : 0;
     internal string HudMode => hud != null ? hud.renderMode.ToString() : "none";
 
     internal void Tick(PilotCue cues, PilotPhysiology p, float sunLit01, float light01, float temperatureC,
-        bool temperatureKnown, bool enabled, float dt, Vector3 sunViewport, float sunFacing01)
+        bool temperatureKnown, bool enabled, float dt, Vector3 sunViewport, float sunFacing01,
+        float cloudDensity01 = 0f, float precipitation01 = 0f, float cloudShade01 = 0f,
+        float directTrans01 = 1f, float altitudeM = 0f, float airspeedMps = 0f)
     {
-        if (!enabled || p == null || ForeignMods.HudOverlaysYielded) { Hide(); return; }
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        byte visorTier = vp.VisorTier;
+        if (!enabled || visorTier == 0 || p == null || ForeignMods.HudOverlaysYielded) { Hide(); return; }
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         Light sun = level != null ? level.sun : null;
-        float elevation = sun != null ? Mathf.Asin(Mathf.Clamp(-sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg : -90f;
+        float sunHeight = sun != null ? Mathf.Clamp(-sun.transform.forward.y, -1f, 1f) : -1f;
+        float elevation = sun != null ? Mathf.Asin(sunHeight) * Mathf.Rad2Deg : -90f;
         float targetTint = HelmetMath.ElectroTint(elevation, sunFacing01, light01);
         tint = VisorMath.Ease(tint, targetTint, dt, 2f);
 
-        tint = Mathf.Max(tint, .85f * ExplosionFlash.Level(Time.time));
-        light = Mathf.Clamp01(light01); sunLit = Mathf.Clamp01(sunLit01);
+        if (!vp.ReducedFlashes)
+            tint = Mathf.Max(tint, .85f * ExplosionFlash.Level(Time.time));
+        light = Mathf.Clamp01(light01);
+        float overcastGloom = CockpitAtmosphereMath.OvercastGloom(cloudShade01, precipitation01, cloudDensity01);
+        // VisorTier 1 (Low): electrochromic tint + brow + breath fog only (skips 9-cell scratch shader loop & mist).
+        sunLit = visorTier >= 2 ? Mathf.Clamp01(sunLit01) : 0f;
+        if (visorTier >= 2)
+        {
+            CockpitAtmosphereMath.EvaluateVisorOptics(
+                sunHeight, sunFacing01, directTrans01, cloudDensity01, overcastGloom, light,
+                out float targetReflect, out float tr, out float tg, out float tb);
+            reflect = VisorMath.Ease(reflect, targetReflect, dt, 0.45f);
+            float tintLerp = dt > 0f ? 1f - Mathf.Exp(-dt / 0.65f) : 1f;
+            tintColor = Color.Lerp(tintColor, new Color(tr, tg, tb, 1f), tintLerp);
+
+            float targetMist = CockpitAtmosphereMath.VisorAtmosphericMistTarget(
+                cloudDensity01, precipitation01, temperatureC, temperatureKnown, altitudeM, airspeedMps);
+            atmosMist = CockpitAtmosphereMath.StepAtmosphericMist(atmosMist, targetMist, dt, directTrans01);
+        }
+        else
+        {
+            reflect = 0f;
+            atmosMist = 0f;
+        }
         sunView = new Vector4(sunViewport.x, sunViewport.y, sunViewport.z, 0f);
+
+        // SA-74N double-flash visor response: fast electrochromic darkening + directional fireball scratch glare.
+        NuclearAtmosphereSnapshot nuke = NuclearAtmosphereState.Current;
+        if (nuke.Active && (nuke.Flash01 > 0.01f || nuke.Thermal01 > 0.01f))
+        {
+            CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+            Camera eye = cams != null ? cams.mainCamera : null;
+            if (eye != null)
+            {
+                Vector3 fbLocal = nuke.PrimarySiteLocalPos + Vector3.up * Mathf.Max(nuke.PrimaryFireballAltM, 200f);
+                Vector3 toFb = fbLocal - eye.transform.position;
+                float dist = toFb.magnitude;
+                float reach = 85000f * Mathf.Clamp(nuke.PrimaryYieldScale, 0.45f, 1.45f);
+                float range = 1f / (1f + (dist / reach) * (dist / reach));
+                float facing = dist > 1f ? Mathf.Clamp01(Vector3.Dot(eye.transform.forward, toFb / dist)) : 1f;
+                float brilliance = Mathf.Max(nuke.Flash01, nuke.Thermal01 * 0.85f) * range;
+                bool reduced = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+
+                tint = Mathf.Max(tint, brilliance * (reduced ? 0.35f : 0.96f));
+                light = Mathf.Max(light, Mathf.Clamp01(brilliance * (reduced ? 0.3f : 0.95f)));
+
+                if (!reduced && facing > 0.08f)
+                {
+                    float fbGlare = Mathf.Clamp01(brilliance * (0.35f + 0.65f * facing) * 1.25f);
+                    if (fbGlare > sunLit)
+                    {
+                        Vector3 fireballView = eye.WorldToViewportPoint(fbLocal);
+                        if (fireballView.z > 0f)
+                        {
+                            sunLit = fbGlare;
+                            sunView = new Vector4(fireballView.x, fireballView.y, fireballView.z, 0f);
+                        }
+                    }
+                }
+            }
+        }
         if ((cues & PilotCue.Exhale) != 0 && VisorMath.FogsOnExhale(p.Exertion01, temperatureC, temperatureKnown))
             fog.Trigger(.22f + .18f * p.Exertion01);
         fog.Step(dt);
+        // Peripheral-only mask (VisorMask.G == 0 at center HUD) combines breath condensation with cloud mist / high-alt frost.
+        combinedFog = Mathf.Clamp(Mathf.Max(fog.Value, atmosMist) + 0.35f * Mathf.Min(fog.Value, atmosMist), 0f, 0.78f);
         brow = VisorMath.Ease(brow, VisorMath.Brow(p.LoadG), dt, .4f);
-        bool active = Mathf.Max(Mathf.Max(tint, sunLit), Mathf.Max(fog.Value, brow)) > VisorMath.Idle;
+        bool active = Mathf.Max(Mathf.Max(tint, sunLit), Mathf.Max(combinedFog, brow)) > VisorMath.Idle;
         if (!active || !Ensure()) { SetEnabled(false); return; }
         bool hudVisible = IgnoreHud || hud == null || hud.gameObject.activeInHierarchy;
         SetEnabled(hudVisible);
@@ -67,6 +139,7 @@ internal sealed class VisorOverlay
     {
         SetEnabled(false);
         fog = default;
+        atmosMist = combinedFog = 0f;
         brow = sunLit = 0f;
     }
 
@@ -158,9 +231,18 @@ internal sealed class VisorOverlay
     private void WriteAll()
     {
         Write(0, ShaderIds.Tint, tint); Write(1, ShaderIds.SunLit, sunLit);
-        Write(2, ShaderIds.Fog, fog.Value); Write(3, ShaderIds.Brow, brow);
+        Write(2, ShaderIds.Fog, combinedFog); Write(3, ShaderIds.Brow, brow);
         Write(4, ShaderIds.Light, light); Write(5, ShaderIds.Curve, HelmetMath.DefaultCurvature);
-        Write(6, ShaderIds.Reflect, HelmetMath.DefaultReflection);
+        Write(6, ShaderIds.Reflect, reflect);
+
+        if (!writtenValid ||
+            Mathf.Abs(tintColor.r - writtenTintColor.r) > .003f ||
+            Mathf.Abs(tintColor.g - writtenTintColor.g) > .003f ||
+            Mathf.Abs(tintColor.b - writtenTintColor.b) > .003f)
+        {
+            writtenTintColor = tintColor;
+            if (material.HasProperty(TintColorId)) material.SetColor(TintColorId, tintColor);
+        }
 
         material.SetVector(ShaderIds.SunView, sunView);
         writtenValid = true;

@@ -51,6 +51,9 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
     private AresScreen screen;
     private ConfigEntry<KeyboardShortcut> toggleKey;
     private bool ownsPointer, ownsKeyboard, looking, rightDown, moved, toolWasArmed, wasTyping;
+    private int lastRenderedFrame = -1;
+    private MessageUI suppressedFeed;
+    private CanvasGroup suppressedFeedGroup;
     private Vector2 pressedAt, rightAt, middleAt;
     private GlobalPosition dragFrom;
     private Unit grabbed, lastClicked;
@@ -60,6 +63,10 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
     // While true every hotkey of the game and the mod must believe somebody is typing.
     internal static bool OwnsKeys => Active != null && Active.Open && !Active.Away && !DynamicMap.mapMaximized;
 
+    internal AresCamera View => view;
+    internal AresIconMode IconMode { get; set; } = AresIconMode.All;
+    internal bool ShowRoutes { get; set; } = true;
+    internal bool ContextMenuOpen => screen != null && screen.ContextMenuOpen;
     internal bool Open { get; private set; }
     internal bool Away { get; private set; }           // the host sits in a unit taken over from here
     internal bool Hidden { get; private set; }
@@ -107,6 +114,8 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
     public void ResetForScene()
     {
         Shut(returnCamera: false);
+        RestoreKillfeed();
+        lastRenderedFrame = -1;
         Array.Clear(views, 0, views.Length);
         Marks.Clear();
         screen?.Destroy();
@@ -143,10 +152,35 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         return host.Say("LIVE EDITOR. " + (mine != null && UnitControlState.Available ? "Your aircraft holds an orbit meanwhile." : ""));
     }
 
+    internal void CycleIconMode() => IconMode = (AresIconMode)(((int)IconMode + 1) % 3);
+
+    internal void CycleCameraSpeed() => view.SpeedPreset = (view.SpeedPreset + 1) % AresCamera.SpeedMultipliers.Length;
+
+    internal void SetHidden(bool on)
+    {
+        Hidden = on;
+        if (on)
+        {
+            screen?.CloseContextMenu();
+            SuppressKillfeed(false);
+        }
+        else if (OwnsKeys) SuppressKillfeed(true);
+    }
+
+    internal void OpenMap()
+    {
+        screen?.CloseContextMenu();
+        LetPointerGo();
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map != null) map.Maximize();
+    }
+
     internal void Shut(bool returnCamera)
     {
         if (!Open) return;
         Open = host.EditorOpen = UnitControlState.GameMaster = Details = false;
+        screen?.CloseContextMenu();
+        RestoreKillfeed();
         Drop();
         LetGo();
         if (host.Armed) host.CancelPick();
@@ -180,8 +214,8 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         if (!Open)
         {
             Keyboard(false);
-            if (host != null && toggleKey != null && toggleKey.Value.IsDown() && !InputFieldChecker.InsideInputField && !MapTool.Typing() &&
-                MissionPrompt.Active == null && host.CanUse) OpenEditor();
+            if (host != null && host.CanUse && toggleKey != null && !InputFieldChecker.InsideInputField && !MapTool.Typing() &&
+                MissionPrompt.Active == null && toggleKey.Value.IsDown()) OpenEditor();
             return;
         }
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
@@ -280,13 +314,18 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
             rightDown = true;
             rightAt = mouse;
         }
-        if (rightDown && !looking) looking = !MapTool.IsClick(rightAt, mouse);
+        if (rightDown && !looking)
+        {
+            looking = !MapTool.IsClick(rightAt, mouse);
+            if (looking) screen?.CloseContextMenu();
+        }
         if (Input.GetMouseButtonUp(1) && rightDown)
         {
             if (!looking && !Hidden) RightClick(mouse, ctrl, alt);
             rightDown = looking = false;
         }
 
+        view.Orbiting = looking && alt && view.Following != null;
         Fly(cam, typing || ctrl, shift);
         ModCursor.Set(OverUi ? CursorShape.Arrow : looking ? CursorShape.Orbit : host.Armed ? CursorShape.Place
             : Dragging == AresDrag.Move || Dragging == AresDrag.Lift ? CursorShape.Move : Dragging == AresDrag.Turn ? CursorShape.Orbit
@@ -308,7 +347,8 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
     private void Fly(CameraStateManager cam, bool busy, bool fast)
     {
         static float Axis(KeyCode plus, KeyCode minus) => (Input.GetKey(plus) ? 1f : 0f) - (Input.GetKey(minus) ? 1f : 0f);
-        Vector3 move = busy ? Vector3.zero : new Vector3(Axis(KeyCode.D, KeyCode.A), Axis(KeyCode.Q, KeyCode.Z), Axis(KeyCode.W, KeyCode.S));
+        float up = Mathf.Clamp(Axis(KeyCode.Q, KeyCode.Z) + Axis(KeyCode.E, KeyCode.C), -1f, 1f);
+        Vector3 move = busy ? Vector3.zero : new Vector3(Axis(KeyCode.D, KeyCode.A), up, Axis(KeyCode.W, KeyCode.S));
         if (move != Vector3.zero) view.Follow(null);
         view.Move = Vector3.ClampMagnitude(move, 1f);
         view.Fast = fast;
@@ -343,21 +383,18 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         else if (Input.GetKeyDown(KeyCode.Delete)) host.Delete(Selection);
         else if (Input.GetKeyDown(KeyCode.End)) host.Destroy(Selection);
         else if (Input.GetKeyDown(KeyCode.F) && Selection.Count > 0) Focus(Selection[0]);
-        else if (Input.GetKeyDown(KeyCode.Backspace)) Hidden = !Hidden;
+        else if (Input.GetKeyDown(KeyCode.Backspace)) SetHidden(!Hidden);
         else if (Input.GetKeyDown(KeyCode.N)) NightVision.Toggle();
-        else if (Input.GetKeyDown(KeyCode.M))
-        {
-            LetPointerGo();
-            SceneSingleton<DynamicMap>.i.Maximize();
-        }
+        else if (Input.GetKeyDown(KeyCode.M)) OpenMap();
     }
 
     // Escape undoes one thing at a time and leaves last.
     private void Back()
     {
-        if (Dragging != AresDrag.None) Drop();
+        if (ContextMenuOpen) screen?.CloseContextMenu();
+        else if (Dragging != AresDrag.None) Drop();
         else if (toolWasArmed) host.CancelPick();
-        else if (Hidden) Hidden = false;
+        else if (Hidden) SetHidden(false);
         else if (Details) Details = false;
         else if (Selection.Count > 0) Selection.Clear();
         else Shut(returnCamera: true);
@@ -365,6 +402,7 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
 
     internal void Press(Vector2 mouse, bool ctrl, bool shift, bool alt)
     {
+        screen?.CloseContextMenu();
         pressedAt = mouse;
         moved = false;
         ShiftBy = Vector3.zero;
@@ -454,12 +492,21 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
             host.CancelPick();
             return;
         }
-        if (Selection.Count == 0) return;
         Unit target = UnitAt(mouse);
-        if (Selection.Contains(target)) target = null;
-        GlobalPosition at = default;
-        if (target == null && !HitGround(mouse, out at)) return;
-        host.Order(Selection, at, target, queue: ctrl || alt, cycle: alt);
+        if (target != null)
+        {
+            if ((ctrl || alt) && Selection.Count > 0 && !Selection.Contains(target))
+                host.Order(Selection, default, target, queue: true, cycle: alt);
+            else
+                screen?.OpenUnitMenu(target, mouse);
+            return;
+        }
+        if (Selection.Count > 0)
+        {
+            if (HitGround(mouse, out GlobalPosition at)) host.Order(Selection, at, null, queue: ctrl || alt, cycle: alt);
+            return;
+        }
+        if (HitGround(mouse, out GlobalPosition ground)) screen?.OpenGroundMenu(ground, mouse);
     }
 
     // Whether this click on a unit, on its icon or in the list, is the second of a double-click.
@@ -503,10 +550,34 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         Selection.AddRange(placed);
     }
 
-    // Surface units hand the view back afterwards; an aircraft of your own side is swapped for yours, so that leaves the editor.
-    internal void TakeControl(Unit unit)
+    internal void SelectSameType(Unit unit)
+    {
+        if (unit == null || unit.definition == null) return;
+        Selection.Clear();
+        foreach (Unit other in UnitRegistry.allUnits)
+            if (Shows(other) && other.definition == unit.definition && other.NetworkHQ == unit.NetworkHQ)
+                Selection.Add(other);
+    }
+
+    internal void SelectNearby(Unit unit, float radiusM = 300f)
     {
         if (unit == null) return;
+        Vector3 origin = unit.transform.position;
+        float r2 = radiusM * radiusM;
+        Selection.Clear();
+        foreach (Unit other in UnitRegistry.allUnits)
+            if (Shows(other) && !(other is Building) && other.NetworkHQ == unit.NetworkHQ &&
+                (other.transform.position - origin).sqrMagnitude <= r2)
+                Selection.Add(other);
+    }
+
+    // Surface units hand the view back afterwards; an aircraft of your own side is swapped for yours, so that leaves the editor.
+    internal void TakeControl(Unit unit) => TakeControl(unit, false);
+
+    internal void TakeControl(Unit unit, bool captureIfEnemyAircraft)
+    {
+        if (unit == null) return;
+        if (captureIfEnemyAircraft && AresHost.CanCaptureAndFly(unit)) host.CaptureForLocal(unit);
         if (!UnitControlState.TryGetMapAction(unit, out UnitControlAction action))
         {
             host.Say("CANNOT TAKE CONTROL" + (action.Reason.Length > 0 ? ": " + action.Reason + "." : "."));
@@ -560,12 +631,14 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
     {
         Dragging = AresDrag.None;
         looking = rightDown = false;
+        view.Orbiting = false;
         ShiftBy = Vector3.zero;
         TurnBy = LiftBy = 0f;
     }
 
     private void LetGo()
     {
+        screen?.CloseContextMenu();
         LetPointerGo();
         PauseKey.Hold(Owner, false);
         GameManager.flightControlsEnabled = true;
@@ -589,20 +662,74 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
             ownsKeyboard = true;
         }
         // A key still down when the game gets its keyboard back counts as pressed: M would shut the map at once.
-        else if (ownsKeyboard && !Input.GetKey(KeyCode.Escape) && !Input.GetKey(KeyCode.M) && !Input.GetKey(toggleKey.Value.MainKey))
+        else if (ownsKeyboard && !Input.GetKey(KeyCode.Escape) && !Input.GetKey(KeyCode.M) && (toggleKey == null || !Input.GetKey(toggleKey.Value.MainKey)))
         {
             ownsKeyboard = false;
             AvInput.KeyboardGuard.Release();
         }
     }
 
-    public void LateTick(float dt)
+    internal static void OnAfterCameraLateUpdate(CameraStateManager cam) => Active?.RenderAfterCamera(cam);
+
+    private void RenderAfterCamera(CameraStateManager cam)
     {
+        if (lastRenderedFrame == Time.frameCount) return;
+        lastRenderedFrame = Time.frameCount;
         Marks.Clear();
-        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         Camera camera = OwnsKeys && cam != null ? cam.mainCamera : null;
         if (camera != null) FindMarks(camera);
+        SuppressKillfeed(OwnsKeys && !Hidden);
         screen?.Draw(camera);
+    }
+
+    private void SuppressKillfeed(bool suppress)
+    {
+        if (!suppress)
+        {
+            RestoreKillfeed();
+            return;
+        }
+        MessageUI ui = SceneSingleton<MessageUI>.i;
+        if (ui == null)
+        {
+            suppressedFeed = null;
+            suppressedFeedGroup = null;
+            return;
+        }
+        if (suppressedFeed != ui || suppressedFeedGroup == null)
+        {
+            RestoreKillfeed();
+            suppressedFeed = ui;
+            suppressedFeedGroup = ui.GetComponent<CanvasGroup>();
+            if (suppressedFeedGroup == null) suppressedFeedGroup = ui.gameObject.AddComponent<CanvasGroup>();
+        }
+        suppressedFeedGroup.alpha = 0f;
+        suppressedFeedGroup.blocksRaycasts = false;
+    }
+
+    private void RestoreKillfeed()
+    {
+        if (suppressedFeedGroup != null)
+        {
+            suppressedFeedGroup.alpha = 1f;
+            suppressedFeedGroup.blocksRaycasts = true;
+        }
+        suppressedFeed = null;
+        suppressedFeedGroup = null;
+    }
+
+    public void LateTick(float dt)
+    {
+        if (lastRenderedFrame != Time.frameCount)
+        {
+            CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+            if (!OwnsKeys || cam == null || cam.mainCamera == null || lastRenderedFrame < Time.frameCount - 1)
+            {
+                Marks.Clear();
+                SuppressKillfeed(false);
+                screen?.Draw(null);
+            }
+        }
         if (ownsKeyboard) Keyboard(true);   // a window that just hid dropped it
     }
 

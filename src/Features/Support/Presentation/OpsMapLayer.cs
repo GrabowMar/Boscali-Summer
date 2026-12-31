@@ -72,9 +72,15 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
     protected override bool HasImmediateDirtyState(in TacticalMapViewport viewport)
     {
         bool aiming = SupportFrontState.ArmedAimPreview.Active;
+        if (!aiming)
+        {
+            bool changed = lastAiming;
+            lastAiming = false;
+            return changed;
+        }
         Vector3 mouse = Input.mousePosition;
-        bool dirty = aiming != lastAiming || (aiming && (mouse - lastMousePos).sqrMagnitude > 1f);
-        lastAiming = aiming;
+        bool dirty = !lastAiming || (mouse - lastMousePos).sqrMagnitude > 1f;
+        lastAiming = true;
         if (dirty) lastMousePos = mouse;
         return dirty;
     }
@@ -301,6 +307,13 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
                         AvStrokes.Cross(buf, tx, ty, 6f * px, 1.6f * px, Mission);
                         AddCallout(tx + 12f * px, ty + 10f * px, px, "ROD · " + Clock(s.ActiveUntil - gameTime), Mission);
                     }
+                }
+                else if (s.ActiveAction == WarOpsActionId.DropPod)
+                {
+                    bool falling = s.EffectAt > gameTime;
+                    AvStrokes.Ring(buf, tx, ty, 12f * px, 24, 1.8f * px, falling ? Aim : Mission);
+                    AvStrokes.Chevron(buf, tx, ty, 7f * px, -90f, 2.2f * px, falling ? Aim : Mission);
+                    AddCallout(tx + 12f * px, ty + 10f * px, px, "POD · " + Clock((falling ? s.EffectAt : s.ActiveUntil) - gameTime), falling ? Aim : Mission);
                 }
                 break;
 
@@ -571,7 +584,12 @@ internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
                 }
                 else
                 {
-                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "Impact ready" : "In footprint · instant";
+                    note = (WarOpsActionId)p.ActionId switch
+                    {
+                        WarOpsActionId.TungstenRod => "Impact ready",
+                        WarOpsActionId.DropPod => "Lands within 800 m",
+                        _ => "In footprint · instant",
+                    };
                 }
             }
         }

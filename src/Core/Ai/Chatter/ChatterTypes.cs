@@ -88,9 +88,6 @@ internal struct ChatterAired
     public ChatterPriority Priority;
     public string Speaker, SpeakerId, Event, LineId, Text;
 
-    // Recorded fragment keys and ChatterSpeech.WordPrefix + "<words>" for spoken tokens, played back to back; empty: subtitle only.
-    public string[] Segments;
-
     public string Role;
     public string Persona, Character;
     public float Seconds;

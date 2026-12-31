@@ -149,10 +149,10 @@ internal static class MapTowns
         return combined;
     }
 
-    public static int DressRoads(Transform roads, MapSettings[] vanilla) =>
+    public static int DressRoads(Transform roads, MapSettings[] vanilla, string space) =>
         Dress(roads, vanilla, new Dictionary<string, string>
         {
-            { "paved", "road_2lane" }, { "street", "asphalt" }, { "service", "asphalt" }, { "junction", "asphalt" }, { "dirt", "road_dirt" },
+            { "paved", string.IsNullOrEmpty(space) ? "road_2lane" : "asphalt" }, { "street", "asphalt" }, { "service", "asphalt" }, { "junction", "asphalt" }, { "dirt", "road_dirt" },
         }, false);
 
     public static int DressPlots(Transform plots, MapSettings[] vanilla) =>

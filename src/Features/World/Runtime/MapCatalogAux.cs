@@ -29,7 +29,7 @@ internal static class MapKitCatalog
     private static Shader instanceShader;
     private static ComputeShader instanceCullShader;
     private static ComputeShader treeBands;
-    private static Shader treeImpostor, treeImpostorBake;
+    private static Shader treeMesh, treeImpostor, treeImpostorBake;
     private static GameObject root;
     private static KitManifest manifest;
     private static bool tried, dressed;
@@ -49,6 +49,8 @@ internal static class MapKitCatalog
             instanceCullShader = cull;
         ComputeShader bands = instanceBundle.LoadAsset<ComputeShader>("Assets/Map/TreeLod/TreeBands.compute");
         if (bands != null && SystemInfo.supportsComputeShaders && bands.HasKernel("Split")) treeBands = bands;
+        Shader nearMesh = instanceBundle.LoadAsset<Shader>("Assets/Map/TreeLod/TreeMesh.shader");
+        treeMesh = nearMesh != null && nearMesh.isSupported ? nearMesh : null;
         Shader card = instanceBundle.LoadAsset<Shader>("Assets/Map/TreeLod/TreeImpostor.shader");
         treeImpostor = card != null && card.isSupported ? card : null;
         Shader bake = instanceBundle.LoadAsset<Shader>("Assets/Map/TreeLod/TreeImpostorBake.shader");
@@ -63,6 +65,16 @@ internal static class MapKitCatalog
         card = treeImpostor;
         bake = treeImpostorBake;
         return bands != null && card != null && bake != null;
+    }
+
+    /// <summary>GPU wind-swaying near tree clump shader (Boscali/TreeMesh); null if unavailable.</summary>
+    public static Shader TreeMeshShader
+    {
+        get
+        {
+            LoadInstanceBundle();
+            return treeMesh;
+        }
     }
 
     public static Shader InstanceShader
@@ -126,6 +138,18 @@ internal static class MapKitCatalog
     private static readonly int TexGainId = Shader.PropertyToID("_TexGain");
     private static readonly int AtlasId = Shader.PropertyToID("_Atlas");
 
+    private static readonly Dictionary<string, int> WantedAlbedoSlots = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        { "concrete_paving_b", 0 }, { "hangar_b", 1 }, { "gabion_b", 2 }, { "rocky_b", 3 },
+    };
+    private static readonly Dictionary<string, int> WantedNormalSlots = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        { "concrete_paving_n", 0 }, { "hangar_n", 1 }, { "gabion_n", 2 }, { "rocky_n", 3 },
+    };
+    private static readonly string[] WantedAlbedoNames = { "concrete_paving_b", "hangar_b", "gabion_b", "rocky_b" };
+    private static readonly string[] WantedNormalNames = { "concrete_paving_n", "hangar_n", "gabion_n", "rocky_n" };
+    private static readonly float[] WantedAlbedoGains = { 2.45f, 2.1f, 2.3f, 2.2f };
+
     public static void Dress()
     {
         if (dressed) return;
@@ -138,17 +162,23 @@ internal static class MapKitCatalog
             ", decals " + (material.GetTexture(DecalTexId) != null ? "on" : "off") +
             ", textured " + (material.IsKeywordEnabled("_TEXTURED") ? "on" : "off") +
             ", detailKw " + (material.IsKeywordEnabled("_DETAIL") ? "on" : "off") + ".");
-        string[] wanted = { "concrete_paving_b", "hangar_b", "gabion_b", "rocky_b" };
-        float[] gain = { 2.45f, 2.1f, 2.3f, 2.2f };
-        string[] wantedNormals = { "concrete_paving_n", "hangar_n", "gabion_n", "rocky_n" };
         var found = new Texture2D[4];
         var foundNormals = new Texture2D[4];
+        int remaining = 8;
         foreach (Texture2D texture in Resources.FindObjectsOfTypeAll<Texture2D>())
         {
-            int at = Array.IndexOf(wanted, texture.name);
-            if (at >= 0 && found[at] == null) found[at] = texture;
-            int nat = Array.IndexOf(wantedNormals, texture.name);
-            if (nat >= 0 && foundNormals[nat] == null) foundNormals[nat] = texture;
+            if (texture == null) continue;
+            string texName = texture.name;
+            if (WantedAlbedoSlots.TryGetValue(texName, out int at) && found[at] == null)
+            {
+                found[at] = texture;
+                if (--remaining == 0) break;
+            }
+            if (WantedNormalSlots.TryGetValue(texName, out int nat) && foundNormals[nat] == null)
+            {
+                foundNormals[nat] = texture;
+                if (--remaining == 0) break;
+            }
         }
         if (found[0] == null && found[1] == null && found[2] == null && found[3] == null)
         {
@@ -163,7 +193,7 @@ internal static class MapKitCatalog
             if (tex != null && material.HasProperty(SlotIds[i]))
             {
                 material.SetTexture(SlotIds[i], tex);
-                gains[i] = gain[i];
+                gains[i] = WantedAlbedoGains[i];
             }
             else gains[i] = 1f;
             Texture2D nrm = foundNormals[i];
@@ -175,8 +205,8 @@ internal static class MapKitCatalog
         var foundNormalNames = new List<string>(4);
         for (int i = 0; i < 4; i++)
         {
-            if (found[i] != null) foundAlbedoNames.Add(wanted[i]);
-            if (foundNormals[i] != null) foundNormalNames.Add(wantedNormals[i]);
+            if (found[i] != null) foundAlbedoNames.Add(WantedAlbedoNames[i]);
+            if (foundNormals[i] != null) foundNormalNames.Add(WantedNormalNames[i]);
         }
         Plugin.Logger?.LogInfo("[Maps] Scenery kit dressed: albedo [" +
             string.Join(", ", foundAlbedoNames) + "], normals [" +
@@ -185,14 +215,14 @@ internal static class MapKitCatalog
 
     public static void Close()
     {
-        if (bundle != null) bundle.Unload(false);
-        if (instanceBundle != null) instanceBundle.Unload(false);
+        if (bundle != null) AssetStore.UnloadBundle(bundle, MapCatalog.Prefix + "mapkit.bskit", true);
+        if (instanceBundle != null) AssetStore.UnloadBundle(instanceBundle, MapCatalog.Prefix + "scenery-instancing.bundle", true);
         bundle = null;
         instanceBundle = null;
         instanceShader = null;
         instanceCullShader = null;
         treeBands = null;
-        treeImpostor = treeImpostorBake = null;
+        treeMesh = treeImpostor = treeImpostorBake = null;
         triedInstanceShader = false;
         root = null;
         manifest = null;
@@ -313,7 +343,7 @@ internal static class MapSharedTextures
 
     internal static void BindPlotMaterials(Transform root, MapEntry entry)
     {
-        if (root == null || entry == null || Bundle == null) return;
+        if (root == null || entry == null) return;
         var clones = new Dictionary<Material, Material>();
         foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
         {
@@ -321,19 +351,57 @@ internal static class MapSharedTextures
             Material src = renderer.sharedMaterial;
             if (src == null) continue;
             string name = src.name;
+            bool isTunnelRock = string.Equals(name, "MapTunnelRock", StringComparison.Ordinal);
             bool isStreet = string.Equals(name, "MapStreet", StringComparison.Ordinal);
             string kind = name.StartsWith("MapPlot_", StringComparison.Ordinal) ? name.Substring("MapPlot_".Length) : null;
-            if (!isStreet && string.IsNullOrEmpty(kind)) continue;
+            string cityMat = name.StartsWith("CityMat_", StringComparison.Ordinal) ? name.Substring("CityMat_".Length) : null;
+            if (!isTunnelRock && !isStreet && string.IsNullOrEmpty(kind) && string.IsNullOrEmpty(cityMat)) continue;
+            if (!isTunnelRock && Bundle == null) continue;
+            if (!string.IsNullOrEmpty(cityMat) && src.HasProperty(AtlasTexId) && src.GetTexture(AtlasTexId) != null) continue;
 
             if (!clones.TryGetValue(src, out Material bound))
             {
                 bound = new Material(src) { name = src.name, hideFlags = HideFlags.DontUnloadUnusedAsset };
-                if (isStreet)
+                if (isTunnelRock)
+                {
+                    Texture rockAlbedo = entry.GroundTextures.TryGetValue("_BS_Rock", out Texture rt) ? rt : null;
+                    Texture rockNormal = entry.GroundTextures.TryGetValue("_BS_RockN", out Texture rn) ? rn : null;
+                    if (rockAlbedo == null || rockNormal == null)
+                    {
+                        MapGround.Skin(entry, "rock", out Texture2D sb, out Texture2D sn);
+                        if (rockAlbedo == null) rockAlbedo = sb;
+                        if (rockNormal == null) rockNormal = sn;
+                    }
+                    if (rockAlbedo != null && bound.HasProperty(AtlasTexId)) bound.SetTexture(AtlasTexId, rockAlbedo);
+                    if (rockNormal != null && bound.HasProperty(AtlasNormalId)) bound.SetTexture(AtlasNormalId, rockNormal);
+                }
+                else if (isStreet)
                 {
                     if (bound.HasProperty(DetailTexId) && bound.GetTexture(DetailTexId) == null)
                     {
                         Texture2D street = Load("district_street");
                         if (street != null) bound.SetTexture(DetailTexId, street);
+                    }
+                }
+                else if (!string.IsNullOrEmpty(cityMat))
+                {
+                    if (bound.HasProperty(AtlasTexId) && bound.GetTexture(AtlasTexId) == null)
+                    {
+                        Texture2D albedo = Load("city_" + cityMat + "_b");
+                        if (albedo != null)
+                        {
+                            albedo.mipMapBias = -0.25f;
+                            bound.SetTexture(AtlasTexId, albedo);
+                        }
+                    }
+                    if (bound.HasProperty(AtlasNormalId) && bound.GetTexture(AtlasNormalId) == null)
+                    {
+                        Texture2D nrm = Load("city_" + cityMat + "_n");
+                        if (nrm != null)
+                        {
+                            nrm.mipMapBias = -0.25f;
+                            bound.SetTexture(AtlasNormalId, nrm);
+                        }
                     }
                 }
                 else
@@ -363,7 +431,7 @@ internal static class MapSharedTextures
 
     internal static void Close()
     {
-        if (bundle != null) bundle.Unload(false);
+        if (bundle != null) AssetStore.UnloadBundle(bundle, MapCatalog.Prefix + "map-shared-tex.bundle", true);
         bundle = null;
         tried = false;
     }

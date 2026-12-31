@@ -91,10 +91,10 @@ internal static class SkySystemTests
             for (float hour = 0f; hour < 24f; hour += 1f)
                 TestRunner.Assert(SkySystem.Above(SkySystem.AtCrown, hour).Sun.y > 0.2f, "crown, sun always over the decks");
             s = SkySystem.Above(SkySystem.OnVela, 9f);
-            Same(new Vector3(-0.6505f, -2.1528f, -9.3020f), s.Eye, "moon, Savra over bearing 4, 13 up");
+            Same(new Vector3(-0.3621f, -1.4884f, -5.1782f), s.Eye, "moon, Savra over bearing 4, 16 up");
             Same(new Vector3(-0.9695f, 0.1564f, 0.1885f), s.Sun, "moon, sun");
-            Same(new Vector3(0.2933f, -0.9548f, 0.0484f), s.Pole, "moon, Savra upside down");
-            Same(new Vector3(-0.6549f, -0.1638f, 0.7377f), s.East, "moon, 9 h, longitude 0");
+            Same(new Vector3(0.2967f, -0.9499f, 0.0982f), s.Pole, "moon, Savra upside down");
+            Same(new Vector3(-0.6544f, -0.1274f, 0.7453f), s.East, "moon, 9 h, longitude 0");
             Same(s.Sun, SkySystem.Above(SkySystem.OnVela, 21f).Sun, "moon, the sun stands still");
             TestRunner.Assert(s.Globe && s.VelaSize == 0f && s.YardSize == 0f && !SkySystem.At(Pole(45f), 12f, 12f, null).Globe, "what is in which sky");
         });

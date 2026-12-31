@@ -4,6 +4,7 @@ using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.UI;
 using UnityEngine;
+using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
 using BoscaliSummer.Features.Wing.Runtime;
 
@@ -602,23 +603,25 @@ internal static class UnitControlPlayerShowMapPatch
     }
 }
 
-// Prevents external SetFollowingUnit(null) (e.g., abandoned home pilot death in Pilot.ApplyDamage:379) from detaching camera while alive in surface unit
+// The game follows nothing when what it followed is lost: the abandoned home pilot dies, or a missile the player watches hits.
 [HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.SetFollowingUnit))]
 internal static class UnitControlCameraFollowGuardPatch
 {
-    private static bool Prefix(Unit unit)
+    private static bool Prefix(CameraStateManager __instance, Unit unit)
     {
         if (unit != null) return true;
-        UnitControlService svc = UnitControlService.Instance;
-        if (svc == null) return true;
-        // The camera stays on a lost unit's wreck for a moment before the service moves it on.
-        if (svc.HoldsWreck) return false;
-        if (svc.IsExiting || !svc.HasActiveSurfaceSession) return true;
         try
         {
-            Unit controlled = svc.ControlledUnit;
-            if (controlled != null && !controlled.disabled)
-                return false;
+            UnitControlService svc = UnitControlService.Instance;
+            UnitControlPresenter presenter = UnitControlPresenter.Instance;
+            if (svc == null || presenter == null) return true;
+            Unit driven = !svc.IsExiting && svc.HasActiveSurfaceSession ? svc.ControlledUnit : null;
+            return ViewLossRules.Decide(presenter.HasCamera(__instance), svc.HoldsWreck, driven != null, UnitControlState.GameMaster) switch
+            {
+                ViewLoss.Keep => false,
+                ViewLoss.Return => !presenter.ReturnToUnit(__instance, driven),
+                _ => true,
+            };
         }
         catch (Exception ex)
         {
@@ -643,38 +646,6 @@ internal static class UnitControlCameraShakePatch
         catch (Exception ex)
         {
             PatchGuard.Report(nameof(UnitControlCameraShakePatch), ex);
-        }
-    }
-}
-
-// Optional KAR-inspired LoS terrain-occluded ground-marker dimming (keeps air & missiles crisp!)
-[HarmonyPatch(typeof(HUDUnitMarker), nameof(HUDUnitMarker.UpdateVisibility))]
-internal static class UnitControlHudMarkerOcclusionPatch
-{
-    private static void Postfix(HUDUnitMarker __instance, GlobalPosition viewPosition)
-    {
-        UnitControlService svc = UnitControlService.Instance;
-        if (svc == null || !svc.DimOccludedGroundMarkersEnabled || !svc.IsPossessingSurfaceUnit || __instance == null)
-            return;
-
-        try
-        {
-            Unit markerUnit = __instance.unit;
-            if (markerUnit == null || markerUnit is Aircraft || markerUnit is Missile)
-                return;
-
-            Vector3 eyePos = viewPosition.ToLocalPosition() + Vector3.up * 2f;
-            bool hasLos = markerUnit.LineOfSight(eyePos, 1f);
-            if (!hasLos && __instance.image != null && __instance.image.enabled)
-            {
-                Color c = __instance.image.color;
-                if (c.a > 0.42f)
-                    __instance.image.color = new Color(c.r, c.g, c.b, 0.38f);
-            }
-        }
-        catch (Exception ex)
-        {
-            PatchGuard.Report(nameof(UnitControlHudMarkerOcclusionPatch), ex);
         }
     }
 }

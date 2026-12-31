@@ -17,9 +17,10 @@ internal sealed class NvgOverlay
     private Canvas canvas;
     private RectTransform top, bottom;
     private Sprite lidSprite, dotSprite;
+    private Texture2D lidTex, dotTex;
     private readonly Image[] specks = new Image[Specks];
-    private bool wasOn;
-    private float phaseStart = -10f, warmUntil;
+    private bool wasOn, lidsShown;
+    private float phaseStart = -10f, warmUntil, lastHalf = -1f, lastClosed = -1f;
     private bool blinking;
 
     public void Tick(bool on, Transform parent, float radiation01 = 0f, bool reducedFlashes = false)
@@ -42,13 +43,35 @@ internal sealed class NvgOverlay
         Ensure(parent);
         canvas.enabled = true;
         float half = ((RectTransform)canvas.transform).rect.height * 0.5f;
-
-        top.sizeDelta = bottom.sizeDelta = new Vector2(0f, half * 1.25f);
-        float travel = half * 1.25f * (1f - closed);
-        top.anchoredPosition = new Vector2(0f, travel);
-        bottom.anchoredPosition = new Vector2(0f, -travel);
-        top.gameObject.SetActive(closed > 0f);
-        bottom.gameObject.SetActive(closed > 0f);
+        bool showLids = closed > 0f;
+        if (showLids)
+        {
+            if (!lidsShown || Mathf.Abs(half - lastHalf) > 0.01f)
+            {
+                top.sizeDelta = bottom.sizeDelta = new Vector2(0f, half * 1.25f);
+                lastHalf = half;
+            }
+            if (!lidsShown || Mathf.Abs(closed - lastClosed) > 0.0001f)
+            {
+                float travel = half * 1.25f * (1f - closed);
+                top.anchoredPosition = new Vector2(0f, travel);
+                bottom.anchoredPosition = new Vector2(0f, -travel);
+                lastClosed = closed;
+            }
+            if (!lidsShown)
+            {
+                top.gameObject.SetActive(true);
+                bottom.gameObject.SetActive(true);
+                lidsShown = true;
+            }
+        }
+        else if (lidsShown)
+        {
+            top.gameObject.SetActive(false);
+            bottom.gameObject.SetActive(false);
+            lidsShown = false;
+            lastClosed = 0f;
+        }
 
         bool warming = now < warmUntil;
         float rad = Mathf.Clamp01(radiation01);
@@ -85,24 +108,32 @@ internal sealed class NvgOverlay
     {
         if (canvas != null) Object.Destroy(canvas.gameObject);
         canvas = null;
-        if (lidSprite != null) { Object.Destroy(lidSprite.texture); Object.Destroy(lidSprite); }
-        if (dotSprite != null) { Object.Destroy(dotSprite.texture); Object.Destroy(dotSprite); }
+        if (lidSprite != null) Object.Destroy(lidSprite);
+        if (dotSprite != null) Object.Destroy(dotSprite);
+        if (lidTex != null) Object.Destroy(lidTex);
+        if (dotTex != null) Object.Destroy(dotTex);
         lidSprite = dotSprite = null;
+        lidTex = dotTex = null;
         top = bottom = null;
-        wasOn = blinking = false;
+        wasOn = blinking = lidsShown = false;
         phaseStart = -10f;
+        lastHalf = lastClosed = -1f;
     }
 
     private void Ensure(Transform parent)
     {
         if (canvas != null) return;
+        if (lidSprite != null) { Object.Destroy(lidSprite.texture); Object.Destroy(lidSprite); lidSprite = null; }
+        if (dotSprite != null) { Object.Destroy(dotSprite.texture); Object.Destroy(dotSprite); dotSprite = null; }
+        lidsShown = false;
+        lastHalf = lastClosed = -1f;
         var root = new GameObject("BoscaliNvgOverlay", typeof(Canvas), typeof(CanvasScaler));
         root.transform.SetParent(parent, false);
         canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = short.MaxValue - 1;
-        lidSprite = LidSprite();
-        dotSprite = DotSprite();
+        lidSprite = LidSprite(out lidTex);
+        dotSprite = DotSprite(out dotTex);
         top = Lid("TopLid", new Vector2(0.5f, 1f), lidSprite, false);
         bottom = Lid("BottomLid", new Vector2(0.5f, 0f), lidSprite, true);
         for (int i = 0; i < Specks; i++)
@@ -136,21 +167,25 @@ internal sealed class NvgOverlay
         return rect;
     }
 
-    private static Sprite LidSprite()
+    private static Sprite LidSprite(out Texture2D texture)
     {
         const int h = 64;
-        Texture2D texture = TextureBake.Make("NvgLid", 1, h, (x, y) => new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(y / (h * 0.2f)))));
-        return Sprite.Create(texture, new Rect(0, 0, 1, h), new Vector2(0.5f, 0.5f));
+        texture = TextureBake.Make("NvgLid", 1, h, (x, y) => new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(y / (h * 0.2f)))));
+        Sprite sprite = Sprite.Create(texture, new Rect(0, 0, 1, h), new Vector2(0.5f, 0.5f));
+        sprite.hideFlags = HideFlags.HideAndDontSave;
+        return sprite;
     }
 
-    private static Sprite DotSprite()
+    private static Sprite DotSprite(out Texture2D texture)
     {
         const int s = 8;
-        Texture2D texture = TextureBake.Make("NvgDot", s, s, (x, y) =>
+        texture = TextureBake.Make("NvgDot", s, s, (x, y) =>
         {
             float d = new Vector2(x - 3.5f, y - 3.5f).magnitude / 4f;
             return new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d * d));
         });
-        return Sprite.Create(texture, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        Sprite sprite = Sprite.Create(texture, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        sprite.hideFlags = HideFlags.HideAndDontSave;
+        return sprite;
     }
 }

@@ -41,6 +41,20 @@ internal static partial class VanillaMfdRebuild
             (MfdStrings.Map.SupplyRoutes, AvIcon.Truck),
         };
 
+        private static readonly string[] LayerTips =
+        {
+            MfdStrings.Tips.MapObjectives, MfdStrings.Tips.MapTargets, MfdStrings.Tips.MapJamming,
+            MfdStrings.Tips.MapGrid, MfdStrings.Tips.MapPilots, MfdStrings.Tips.MapAirbases,
+        };
+
+        private static readonly string[] OverlayTips =
+        {
+            MfdStrings.Tips.MapControl, MfdStrings.Tips.MapOperations, MfdStrings.Tips.MapSorties,
+            MfdStrings.Tips.MapSam, MfdStrings.Tips.MapIndustry, MfdStrings.Tips.MapSupply,
+        };
+
+        private static readonly string[] SatelliteTips = { MfdStrings.Chrome.SatTipTactical, MfdStrings.Chrome.SatTipLogistics, MfdStrings.Chrome.SatTipOps };
+
         private static readonly (string Name, MapOptions.TooltipType Mode, AvIcon Glyph)[] HoverSpecs =
         {
             (MfdStrings.Map.Off, MapOptions.TooltipType.None, AvIcon.X),
@@ -194,6 +208,7 @@ internal static partial class VanillaMfdRebuild
             overlays = page.Add(new LayerTileGrid(page.Content, 3, OverlayLayerCount, i => OverlaySpecs[i].Glyph));
             layers = page.Add(new LayerTileGrid(page.Content, 3, NativeLayerCount,
                 i => LayerSpecs[Mathf.Clamp(i, 0, LayerSpecs.Length - 1)].Glyph));
+            for (int i = 0; i < LayerTips.Length; i++) layers.SetTip(i, LayerTips[i]);
             layerStats = AvStatRow.AddTo(page, MfdStrings.Map.Control, MfdStrings.Map.Industry, MfdStrings.Map.Convoys);
 
             AvControl[] presetRow = MakeButtons(page,
@@ -209,6 +224,8 @@ internal static partial class VanillaMfdRebuild
             presetAll = presetRow[0];
             presetNone = presetRow[1];
             plotInk = presetRow[3];
+            AvTip.Set(presetAll.Rect, MfdStrings.Tips.MapAllOn);
+            AvTip.Set(presetNone.Rect, MfdStrings.Tips.MapHideAll);
             AvTip.Set(presetRow[2].Rect, MfdStrings.Chrome.MapTipDefaults);
             AvTip.Set(plotInk.Rect, MfdStrings.Chrome.MapTipPlotInk);
 
@@ -248,7 +265,7 @@ internal static partial class VanillaMfdRebuild
 
             // 3. Fix & Selection
             markSection = page.Section(AvIcon.Designator, MfdStrings.Map.Mark, "");
-            var markCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            var markCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             AvFlow mf = markCard.Flow;
             markReadout = mf.Add(new MarkReadoutPart(mf.Content));
             markTools = MakeButtons(mf,
@@ -430,10 +447,10 @@ internal static partial class VanillaMfdRebuild
                 if (MfdTerrainRelief.IsDrawing)
                 {
                     SatelliteOverlay.ResetViews();
-                    SetOverlayLayer(ThreatOverlayIndex, true);
+                    SetOverlayLayer(ThreatOverlayIndex, false);
                 }
                 else for (int i = 0; i < OverlayLayerCount; i++)
-                    if (OverlayReady(i)) SetOverlayLayer(i, true);
+                    if (OverlayReady(i)) SetOverlayLayer(i, i != ThreatOverlayIndex);
             }
             RequestRefresh();
         }
@@ -783,7 +800,7 @@ internal static partial class VanillaMfdRebuild
 
             public override void Restyle()
             {
-                frame.Paint(GlassKit.Sunken(), Color.clear);
+                frame.Paint(Color.clear, Color.clear);
                 Color ink = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
                 for (int i = 0; i < Entries.Length; i++)
                 {
@@ -846,6 +863,7 @@ internal static partial class VanillaMfdRebuild
                 Restyle();
             }
 
+            public void SetTip(int i, string text) => AvTip.Set(items[i].Frame.rectTransform, text);
             public void SetGlyph(int i, AvIcon glyph) => AvIcons.Set(items[i].Icon, glyph, 15f);
 
             public void SetData(int newCount, Func<int, string> labels, Func<int, bool> isSelected,
@@ -974,7 +992,10 @@ internal static partial class VanillaMfdRebuild
                 hover.SetShown(!relief);
                 displaySection.SetCaption(relief ? MfdStrings.Map.SymbolScale : MfdStrings.Map.HoverReadoutSymbolScale);
                 for (int i = 0; i < (relief ? SatelliteConsole.ModeCount : OverlayLayerCount); i++)
+                {
                     overlays.SetGlyph(i, relief ? SatelliteConsole.Icon((SatelliteMode)i) : OverlaySpecs[i].Glyph);
+                    overlays.SetTip(i, relief ? SatelliteTips[i] : OverlayTips[i]);
+                }
             }
 
             int visible = 0, enabled = NativeLayerCount;

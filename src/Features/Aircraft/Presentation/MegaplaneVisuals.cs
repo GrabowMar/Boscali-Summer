@@ -14,6 +14,11 @@ internal sealed class MegaplaneFx : MonoBehaviour
     // An engine that keeps burning cooks off; the blast wounds whatever hangs near it, so fires spread along the wing.
     private const float CookOffChance = .06f, CookOffChanceHeavy = .2f, BlastRadius = 28f, BlastMin = 14f, BlastMax = 34f;
     private static readonly float[] Stages = { 75f, 50f, 25f };
+    private static readonly WaitForSeconds WaitPodTick = new WaitForSeconds(0.2f);
+    private static readonly WaitForSeconds WaitFade6 = new WaitForSeconds(6f);
+    private static readonly WaitForSeconds WaitFade15 = new WaitForSeconds(15f);
+    private static readonly WaitForSeconds WaitFade30 = new WaitForSeconds(30f);
+    private static readonly WaitForSeconds WaitFade45 = new WaitForSeconds(45f);
 
     private Aircraft aircraft;
     private MegaplaneDamage damage;
@@ -27,6 +32,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
     private readonly Dictionary<AeroPart, Vector3> centre = new Dictionary<AeroPart, Vector3>();
     private readonly List<AeroPart> partList = new List<AeroPart>();
     private readonly HashSet<AeroPart> engines = new HashSet<AeroPart>();
+    private readonly List<AeroPart> secondaryOrderScratch = new List<AeroPart>(8);
     private readonly List<Vector3> blasts = new List<Vector3>();
     private readonly List<Vector3> dueBlasts = new List<Vector3>();
     private float nextBurn;
@@ -179,7 +185,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
         float start = Centre(pod).y;
         for (float t = 0f; t < 60f; t += .2f)
         {
-            yield return new WaitForSeconds(.2f);
+            yield return WaitPodTick;
             if (pod == null) yield break;
             Vector3 at = Centre(pod);
             if (at.y > start - 20f) continue; // armed only once it has actually fallen, not at the detach fireball
@@ -214,7 +220,15 @@ internal sealed class MegaplaneFx : MonoBehaviour
 
     private static System.Collections.IEnumerator Fade(GameObject fx, float after)
     {
-        yield return new WaitForSeconds(after);
+        if (after == 6f) yield return WaitFade6;
+        else if (after == 15f) yield return WaitFade15;
+        else if (after == 30f) yield return WaitFade30;
+        else if (after == 45f) yield return WaitFade45;
+        else
+        {
+            float left = after;
+            while ((left -= Time.deltaTime) > 0f) yield return null;
+        }
         if (fx == null) yield break;
         foreach (ParticleSystem ps in fx.GetComponentsInChildren<ParticleSystem>(true)) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         Destroy(fx, 10f);
@@ -223,16 +237,18 @@ internal sealed class MegaplaneFx : MonoBehaviour
     // The hull hitting the ground sets off the engines still on it, one after another.
     private System.Collections.IEnumerator Secondaries()
     {
-        var order = new List<AeroPart>(engines);
-        for (int i = order.Count - 1; i > 0; i--)
+        secondaryOrderScratch.Clear();
+        foreach (AeroPart engine in engines) secondaryOrderScratch.Add(engine);
+        for (int i = secondaryOrderScratch.Count - 1; i > 0; i--)
         {
             int j = UnityEngine.Random.Range(0, i + 1);
-            AeroPart tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+            AeroPart tmp = secondaryOrderScratch[i]; secondaryOrderScratch[i] = secondaryOrderScratch[j]; secondaryOrderScratch[j] = tmp;
         }
-        for (int i = 0; i < order.Count; i++)
+        for (int i = 0; i < secondaryOrderScratch.Count; i++)
         {
-            AeroPart pod = order[i];
-            yield return new WaitForSeconds(UnityEngine.Random.Range(.12f, .45f));
+            AeroPart pod = secondaryOrderScratch[i];
+            float wait = UnityEngine.Random.Range(.12f, .45f);
+            while ((wait -= Time.deltaTime) > 0f) yield return null;
             if (pod != null && !pod.IsDetached()) Spawn(fireball, pod, UnityEngine.Random.Range(1.3f, 1.9f), Centre(pod));
         }
     }

@@ -34,7 +34,8 @@ internal sealed class AresMarks
         this.editor = editor;
         this.host = host;
         layer = AvHudHost.Create("AresMarks", parent, Order);
-        lines = AvVector.Create(layer.Static, "Lines", 4096);
+        lines = AvVector.Create(layer.Static, "Lines", 8192);
+        lines.Buffer.Grows = true;
         lines.Buffer.Hashing = false;   // redrawn every frame anyway
         strip = AvLay.Framed(layer.Motion, "Strip", default, Color.clear, Color.clear);
         result = AvText.Make(layer.Motion, "Result", AvTextRole.Head, "", TextAlignmentOptions.Center);
@@ -51,9 +52,10 @@ internal sealed class AresMarks
         half = view.CanvasSize * 0.5f;
         lines.Buffer.Clear();
         named = 0;
-        Units();
-        foreach (Unit unit in editor.Selection)
-            if (unit != null) Route(unit);
+        Units(camera);
+        if (editor.ShowRoutes)
+            foreach (Unit unit in editor.Selection)
+                if (unit != null) Route(unit);
         if (host.Armed && editor.HasCursor) Tool();
         if (editor.Moved && editor.Dragging == AresDrag.Box) Box();
         else if (editor.Moved && editor.Dragging != AresDrag.None && editor.Dragging != AresDrag.Place) Ghosts();
@@ -62,34 +64,115 @@ internal sealed class AresMarks
         lines.Commit(force: true);
     }
 
-    private void Units()
+    private void Units(Camera camera)
     {
         int used = 0;
         Rgba select = AvInk.Select.ToRgba();
+        Rgba backing = AvInk.Ground.WithAlpha(0.78f).ToRgba();
+        Rgba gold = AvTheme.Picked.ToRgba();
+        float camYaw = camera.transform.eulerAngles.y;
+        AresIconMode mode = editor.IconMode;
         bool nameSelected = editor.Selection.Count <= MaxNames / 2;
         foreach (AresEditor.Mark mark in editor.Marks)
         {
             Unit unit = mark.Unit;
             if (unit == null) continue;
             bool hover = unit == editor.Hover, selected = editor.Selection.Contains(unit);
+            bool player = unit is Aircraft aircraft && aircraft.Player != null;
+            bool isBuilding = unit is Building;
+            bool keep = hover || selected || player;
+
+            if (mode == AresIconMode.Minimal)
+            {
+                if (!keep && mark.Distance > 3000f) continue;
+            }
+            else if (mode == AresIconMode.Tactical)
+            {
+                if (isBuilding && !hover && !selected) continue;
+            }
+            else if (isBuilding && mark.Distance > 5000f && !hover && !selected)
+            {
+                continue;
+            }
+
             Vector2 at = mark.Screen / layer.ScaleFactor;
-            float size = unit is Building ? BuildingSize : IconSize * Mathf.Lerp(1f, 0.7f, mark.Distance / 20000f);
             Color ink = SideInk(unit);
-            if (!hover && !selected) ink = ink.WithAlpha(Mathf.Lerp(0.95f, 0.35f, mark.Distance / 30000f));
+            if (!hover && !selected) ink = ink.WithAlpha(Mathf.Lerp(0.95f, 0.4f, mark.Distance / 30000f));
+            bool invuln = AresCheats.IsInvulnerable(unit);
+            Sprite sprite = unit.definition != null ? unit.definition.mapIcon : null;
+            bool pip = sprite == null || (!keep && mark.Distance > 14000f);
 
-            if (used == icons.Count) icons.Add(AvLay.Solid(layer.Data, "Unit", Color.clear));
-            Image icon = icons[used++];
-            icon.sprite = unit.definition != null ? unit.definition.mapIcon : null;
-            icon.color = ink;
-            AvLay.Show(icon, true);
-            AvHudHost.Place(icon.rectTransform, at.x - size * 0.5f, at.y - size * 0.5f, size, size);
+            float size, r;
+            if (pip)
+            {
+                size = 8f;
+                r = 6f;
+                AvStrokes.Fill(lines.Buffer, at.x - 4f, at.y - 4f, 8f, 8f, backing);
+                AvStrokes.Fill(lines.Buffer, at.x - 2.5f, at.y - 2.5f, 5f, 5f, ink.ToRgba());
+            }
+            else
+            {
+                size = isBuilding ? BuildingSize : IconSize * Mathf.Lerp(1f, 0.7f, mark.Distance / 20000f);
+                r = size * 0.5f + 5f;
+                float backHalf = size * 0.5f + 2f;
+                if (isBuilding)
+                {
+                    AvStrokes.Fill(lines.Buffer, at.x - backHalf, at.y - backHalf, backHalf * 2f, backHalf * 2f, backing);
+                    AvStrokes.Bracket(lines.Buffer, at.x - backHalf, at.y - backHalf, backHalf * 2f, backHalf * 2f, float.MaxValue, 1f, ink.WithAlpha(hover || selected ? 0.8f : 0.35f).ToRgba());
+                }
+                else
+                {
+                    AvStrokes.Arc(lines.Buffer, at.x, at.y, backHalf * 0.5f, 0f, 360f, 12, backHalf, backing);
+                    AvStrokes.Ring(lines.Buffer, at.x, at.y, backHalf, 14, 1f, ink.WithAlpha(hover || selected ? 0.8f : 0.35f).ToRgba());
+                }
 
-            float r = size * 0.5f + 5f;
+                if (used == icons.Count)
+                {
+                    Image created = AvLay.Solid(layer.Data, "Unit", Color.clear);
+                    created.preserveAspect = true;
+                    icons.Add(created);
+                }
+                Image icon = icons[used++];
+                icon.sprite = sprite;
+                icon.color = ink;
+                float rotZ = unit.definition != null && unit.definition.mapOrient
+                    ? Mathf.DeltaAngle(unit.transform.eulerAngles.y, camYaw)
+                    : 0f;
+                AvLay.Show(icon, true);
+                RectTransform iconRt = icon.rectTransform;
+                iconRt.anchorMin = Vector2.zero;
+                iconRt.anchorMax = Vector2.zero;
+                iconRt.pivot = new Vector2(0.5f, 0.5f);
+                iconRt.anchoredPosition = at;
+                iconRt.sizeDelta = new Vector2(size, size);
+                iconRt.localRotation = rotZ != 0f ? Quaternion.Euler(0f, 0f, rotZ) : Quaternion.identity;
+            }
+
             if (selected) AvStrokes.Bracket(lines.Buffer, at.x - r, at.y - r, 2f * r, 2f * r, 7f, 2f, select);
             else if (hover) AvStrokes.Ring(lines.Buffer, at.x, at.y, r, 24, Stroke, ink.ToRgba());
+
+            float hp = AresHost.Health01(unit);
+            if (hover || selected || (!pip && hp < 0.95f && mark.Distance <= 8000f))
+            {
+                float barW = Mathf.Max(size + 4f, 24f), barH = 3f;
+                float bx = at.x - barW * 0.5f;
+                float by = at.y - r - (selected || hover ? 6f : 4f);
+                Rgba barInk = (hp > 0.6f ? AvInk.Friendly : hp > 0.3f ? AvInk.State(AvState.Caution) : AvInk.State(AvState.Danger)).ToRgba();
+                AvStrokes.Fill(lines.Buffer, bx - 1f, by - 1f, barW + 2f, barH + 2f, backing);
+                AvStrokes.Fill(lines.Buffer, bx, by, barW * Mathf.Clamp01(hp), barH, barInk);
+            }
+
+            if (invuln)
+            {
+                float sx = at.x + r + (pip ? 4f : 2f), sy = at.y + r * (pip ? 0.25f : 0.65f);
+                AvStrokes.Fill(lines.Buffer, sx - 5f, sy - 5f, 10f, 10f, backing);
+                AvStrokes.Diamond(lines.Buffer, sx, sy, 4f, 1.6f, gold);
+                AvStrokes.Fill(lines.Buffer, sx - 1.5f, sy - 1.5f, 3f, 3f, gold);
+            }
+
             if ((hover || selected) && AresHost.Airborne(unit)) Stalk(unit.transform.position, ink.WithAlpha(0.55f).ToRgba());
-            bool player = unit is Aircraft aircraft && aircraft.Player != null;
-            if (hover || player || (selected && nameSelected)) Name(at + new Vector2(r + 6f, 0f), Caption(unit), hover || selected ? AvInk.Ink : ink);
+            if (hover || player || (selected && nameSelected))
+                Name(at + new Vector2(r + (invuln ? 12f : 6f), 0f), Caption(unit), hover || selected ? AvInk.Ink : ink);
         }
         for (int i = used; i < icons.Count; i++) AvLay.Show(icons[i], false);
     }
@@ -124,9 +207,13 @@ internal sealed class AresMarks
     // Where a click puts things, and for units which way they face.
     private void Tool()
     {
-        Rgba ink = AvInk.State(AvState.Caution).ToRgba();
+        Rgba ink = ToolColor();
         Vector3 at = editor.PlaceAt.ToLocalPosition();
-        if (host.ToolRadius > 0f) Circle(at, host.ToolRadius, ink);
+        if (host.ToolRadius > 0f)
+        {
+            Circle(at, host.ToolRadius, ink);
+            if (At(at, out Vector2 center)) AvStrokes.Cross(lines.Buffer, center.x, center.y, 7f, Stroke, ink);
+        }
         if (At(at, out Vector2 p)) AvStrokes.Ring(lines.Buffer, p.x, p.y, 11f, 20, Stroke, ink);
         if (!host.Placing) return;
         Arrow(at, editor.PlaceHeading, ink);
@@ -138,6 +225,15 @@ internal sealed class AresMarks
             spot.y = AresHost.GroundY(spot);
             if (At(spot, out p)) AvStrokes.Diamond(lines.Buffer, p.x, p.y, 6f, Stroke, ink);
         }
+    }
+
+    private Rgba ToolColor()
+    {
+        string pick = host.PickLabel;
+        if (pick == AresHost.PickRepairArea || pick == AresHost.PickRearmArea) return AvInk.Friendly.ToRgba();
+        if (pick == AresHost.PickDestroyArea || pick == AresHost.PickDeleteArea || pick == AresHost.PickLevel)
+            return AvInk.State(AvState.Danger).ToRgba();
+        return AvInk.State(AvState.Caution).ToRgba();
     }
 
     private void Box()
@@ -190,8 +286,8 @@ internal sealed class AresMarks
         if (host.Armed && host.Placing) return "Click places  ·  Drag to face  ·  Ctrl keeps the tool  ·  Right-click or Esc cancels";
         if (host.Armed) return "Click a point  ·  Ctrl keeps the tool  ·  Right-click or Esc cancels";
         if (editor.Selection.Count > 0)
-            return "Right-click orders  ·  Ctrl adds a waypoint  ·  Alt patrols  ·  Drag moves, Shift turns, Alt lifts  ·  F follow  ·  Del delete  ·  Double-click attributes";
-        return "WASD fly  ·  Q / Z up and down  ·  Shift faster  ·  Right-drag look  ·  Wheel zoom  ·  M map  ·  N night vision  ·  Backspace hide  ·  Esc close";
+            return "Right-click ground orders  ·  Right-click unit for menu / possess  ·  Ctrl adds waypoint  ·  Alt patrols  ·  Alt+Right-drag orbits  ·  Del delete";
+        return "WASD fly  ·  Q/E up, Z/C down  ·  Shift faster  ·  Right-click unit for menu / possess  ·  Right-drag look  ·  M map  ·  N NVG  ·  Backspace hide  ·  Esc close";
     }
 
     private static void Bottom(RectTransform rt, float y, float w, float h)

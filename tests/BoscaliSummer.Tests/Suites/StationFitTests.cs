@@ -77,6 +77,36 @@ internal static class StationFitTests
             TestRunner.Assert(StationFit.FitsBay(new StoreBox(-1.04f, -0.15f, -1.8f, 1.04f, 1.12f, 1.8f), bay), "Hadrian bay pod; rising into the fuselage is hidden");
             TestRunner.Assert(!StationFit.FitsBay(new StoreBox(-0.5f, -1.4f, -1.5f, 0.5f, 0f, 1.5f), bay), "hangs out below the doors");
         });
+        TestRunner.Run("Automatic fitting stays inside the stock stores' space and weight", () =>
+        {
+            var pylon = new StoreBox(-0.35f, -0.70f, -1.7f, 0.35f, 0.02f, 1.7f);
+            var pod = new StoreBox(-0.21f, -0.34f, -1.06f, 0.21f, 0f, 1.22f);
+            TestRunner.Assert(StationFit.AutoFits(pod, 75f, pylon, 250f, false, true), "Aegis pod on a 250 kg pylon");
+            TestRunner.Assert(StationFit.AutoFits(pod, 425f, pylon, 250f, false, true) && !StationFit.AutoFits(pod, 426f, pylon, 250f, false, true), "1.7 times the heaviest stock store at most");
+            TestRunner.Assert(!StationFit.AutoFits(pod, 75f, pylon, 0f, false, true), "a station whose stock stores weigh nothing");
+            TestRunner.Assert(!StationFit.AutoFits(new StoreBox(-0.6f, -0.07f, -1.7f, 0.6f, 0.41f, 1.2f), 160f, pylon, 250f, false, true), "bay rack would stand up into the wing");
+            TestRunner.Assert(!StationFit.AutoFits(new StoreBox(-0.2f, -0.95f, -1f, 0.2f, 0f, 1f), 75f, pylon, 250f, true, true), "0.25 m too deep for a closed bay");
+            TestRunner.Assert(StationFit.AutoFits(new StoreBox(-0.2f, -0.95f, -1f, 0.2f, 0f, 1f), 75f, pylon, 250f, false, true), "the same store on an open pylon");
+            TestRunner.Assert(!StationFit.AutoFits(new StoreBox(-0.2f, -0.95f, -1f, 0.2f, 0f, 1f), 75f, pylon, 250f, false, false), "not where the height above the runway is unknown");
+            TestRunner.Assert(StationFit.AutoFits(new StoreBox(-0.2f, -0.3f, -2.15f, 0.2f, 0f, 1f), 75f, pylon, 250f, false, true), "0.45 m longer than stock, open pylon");
+            TestRunner.Assert(!StationFit.AutoFits(new StoreBox(-0.2f, -0.3f, -2.15f, 0.2f, 0f, 1f), 75f, pylon, 250f, true, true), "0.45 m longer than stock, closed bay");
+        });
+
+        TestRunner.Run("No gun pod goes behind the Brawler's own nose", () =>
+        {
+            TestRunner.Assert(StationFit.ShootsItsOwnNose("VG_Lance_Pod", "CAS1", 1) && StationFit.ShootsItsOwnNose("VG_Hailstorm_Pod", "CAS1", 1), "both pods, centre");
+            TestRunner.Assert(!StationFit.ShootsItsOwnNose("VG_Lance_Pod", "CAS1", 2) && !StationFit.ShootsItsOwnNose("VG_Hailstorm_Pod", "COIN", 1), "the other pylons and aircraft keep them");
+            TestRunner.Assert(!StationFit.ShootsItsOwnNose("VG_Sunspear", "CAS1", 1), "a laser looks past it");
+        });
+
+        TestRunner.Run("Stores with carrier rules of their own are never fitted automatically", () =>
+        {
+            foreach (string key in new[] { "VG_Remora_ARM1_single", "VG_Manta_Wing", "VG_Kestrel_Sled", "VG_Skywell_CB43", "VG_Hamilcar_AGM_heavy_single", "VG_Hadrian_Pallet" })
+                TestRunner.Assert(StationFit.HasOwnRule(key), key);
+            TestRunner.Assert(!StationFit.HasOwnRule("VG_Hadrian_Single"), "single Fenrir glider");
+            TestRunner.Assert(StationFit.NeedsPower("VG_Sunspear") && !StationFit.NeedsPower("VG_Wasp_Pod"), "laser needs power, rockets do not");
+        });
+
         TestRunner.Run("Boxes overlap only past 0.25 m on every axis", () =>
         {
             var wing = new StoreBox(1.59f, -1.78f, -8.96f, 5.93f, -0.24f, -0.76f);

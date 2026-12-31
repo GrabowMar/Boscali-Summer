@@ -6,6 +6,8 @@ internal struct MissionDashboardStatus
 {
     public string Name, Phase, Objective, Route, Detail;
     public bool Ready, HasScores, HasTimer;
+    /// <summary>The mode draws its own score on the HUD.</summary>
+    public bool OwnScoreboard;
     public float RemainingSeconds;
     public int Score0, Score1;
 }
@@ -27,7 +29,6 @@ internal static class MapBuilds
     }
 }
 
-/// <summary>Passes the running gamemode's status (phase, objective, scores, timer) to the HUD status panel, the mission prompt and the war economy.</summary>
 internal static class MissionState
 {
     public delegate bool DashboardReader(out MissionDashboardStatus status);

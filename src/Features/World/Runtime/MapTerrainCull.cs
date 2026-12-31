@@ -2,6 +2,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -81,6 +82,8 @@ internal sealed class MapTerrainCull : IDisposable
             planeVectors[i] = new Vector4(n.x, n.y, n.z, planes[i].distance + Vector3.Dot(n, origin));
         }
         float sinSun = -sun.y;
+        float floorError = isReflection ? 8f : Mathf.Clamp(FxBus.Profile.TerrainPixelError, 1f, 6f);
+        if (PixelError < floorError) PixelError = floorError;
         float splitK = TerrainQuadtree.SplitFactor(Camera.pixelHeight, Camera.fieldOfView, PixelError);
 
         commands.Clear();
@@ -144,10 +147,12 @@ internal sealed class MapTerrainCull : IDisposable
         var data = request.GetData<uint>();
         Visible = (int)data[2];
         Overflow = (int)data[3];
-        // Rugged ground gets up to 4 pixels of error to stay near the budget, gliding so no hillside jumps; the doubling only guards the buffers.
+        // Rugged ground gets up to maxError pixels to stay near budget, gliding smoothly; doubling guards buffers.
+        float floorError = isReflection ? 8f : Mathf.Clamp(FxBus.Profile.TerrainPixelError, 1f, 6f);
+        float softCap = Math.Max(4f, floorError * 1.5f);
         if (Visible > 12000 && PixelError < 64f) PixelError *= 2f;
-        else if (Visible > Budget && PixelError < 4f) PixelError = Math.Min(4f, PixelError * 1.01f);
-        else if (Visible < Budget * 4 / 5 && PixelError > 2f) PixelError = Math.Max(2f, PixelError / 1.01f);
+        else if (Visible > Budget && PixelError < softCap) PixelError = Math.Min(softCap, PixelError * 1.01f);
+        else if (Visible < Budget * 4 / 5 && PixelError > floorError) PixelError = Math.Max(floorError, PixelError / 1.01f);
         MaxPixelError = Math.Max(MaxPixelError, PixelError);
     }
 

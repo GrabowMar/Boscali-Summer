@@ -29,6 +29,7 @@ internal static class NightjarTemplate
     {
         if (building || encyclopedia == null || encyclopedia.IndexLookup == null || Encyclopedia.Lookup == null ||
             Encyclopedia.WeaponLookup == null || Encyclopedia.Lookup.ContainsKey(Key)) return;
+        if (Definition == null && !NightjarVisuals.HasPack) return;
         if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition ifrit)) return;
         if (Definition == null && refused) return;
         building = true;
@@ -37,14 +38,14 @@ internal static class NightjarTemplate
             catalogue = encyclopedia;
             if (Definition == null)
             {
-                string problem = NightjarVisuals.PackProblem();
+                string problem = NightjarVisuals.PackProblem(out byte[] meshData);
                 if (problem.Length > 0)
                 {
                     refused = true;
                     Debug.LogWarning("[Nightjar] Not registered: " + problem);
                     return;
                 }
-                Build(ifrit);
+                Build(ifrit, meshData);
             }
             AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
             encyclopedia.aircraftAndVehiclesCache = null;
@@ -60,7 +61,7 @@ internal static class NightjarTemplate
         finally { building = false; }
     }
 
-    private static void Build(AircraftDefinition donor)
+    private static void Build(AircraftDefinition donor, byte[] meshData)
     {
         if (!AirframePrefabBank.TryCloneDonor(donor, Key, PrefabHash,
                 out GameObject prefab, out AircraftDefinition def, out _, out Aircraft aircraft))
@@ -76,7 +77,7 @@ internal static class NightjarTemplate
         mapIcon = AssetStore.Sprite("BoscaliSummer.Nightjar.MapIcon", 100f, 256 * 1024);
         if (mapIcon != null) Definition.mapIcon = mapIcon;
         ConfigureFlight(aircraft, donor);
-        Bounds exterior = NightjarVisuals.Install(aircraft);
+        Bounds exterior = NightjarVisuals.Install(aircraft, meshData);
         NightjarCockpit.Install(aircraft);
         NightjarLiverySwapper.Install(aircraft, aircraft.GetComponent<NightjarVisualAssets>());
         Definition.length = exterior.size.z;

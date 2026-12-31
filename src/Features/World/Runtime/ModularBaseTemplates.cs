@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.World.Domain;
 using Object = UnityEngine.Object;
 
@@ -86,6 +87,7 @@ internal static class ModularBaseTemplates
     internal static void EnsureDefinitions(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
+        if (!AssetStore.Has(ModularBaseCatalogDomain.BundleAsset)) return;
         if (!tried) BuildAll(encyclopedia);
         var flat = new List<GameObject>(GeoCount * TierCount);
         for (int g = 0; g < GeoCount; g++)

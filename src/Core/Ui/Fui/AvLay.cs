@@ -58,14 +58,15 @@ public static class AvLay
         if (t.localScale != Vector3.one) t.localScale = Vector3.one;
     }
 
-    public static Canvas Nest(RectTransform t, bool interactive)
+    public static Canvas Nest(RectTransform t, bool interactive, bool tmpChannels = true)
     {
         if (!t.TryGetComponent<Canvas>(out var c)) c = t.gameObject.AddComponent<Canvas>();
         c.overrideSorting = false;
         c.pixelPerfect = false;
-        c.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+        if (tmpChannels)
+            c.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         Canvas root = c.rootCanvas;
-        if (root != null) root.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+        if (root != null) t.gameObject.layer = root.gameObject.layer;
         if (interactive && t.GetComponent<GraphicRaycaster>() == null) t.gameObject.AddComponent<GraphicRaycaster>();
         return c;
     }

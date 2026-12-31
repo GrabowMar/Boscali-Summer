@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Core.Ui;
 using Newtonsoft.Json;
@@ -77,12 +79,26 @@ internal static class AvionicsLanguage
         catch (JsonException ex) { Plugin.Logger.LogWarning("[lang] " + name + " is not valid JSON: " + ex.Message); return null; }
     }
 
+    internal static string DecodeEmbedded(Stream deflated, Stream plain)
+    {
+        if (deflated != null)
+        {
+            using var inflate = new DeflateStream(deflated, CompressionMode.Decompress, leaveOpen: true);
+            using var reader = new StreamReader(inflate, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+        if (plain == null) return null;
+        using var plainReader = new StreamReader(plain, Encoding.UTF8);
+        return plainReader.ReadToEnd();
+    }
+
     private static string Embedded(string code)
     {
-        using Stream stream = typeof(AvionicsLanguage).Assembly.GetManifestResourceStream("BoscaliSummer.lang." + code + ".json");
-        if (stream == null) return null;
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        System.Reflection.Assembly asm = typeof(AvionicsLanguage).Assembly;
+        using Stream deflated = asm.GetManifestResourceStream("BoscaliSummer.lang." + code + ".json.deflate");
+        if (deflated != null) return DecodeEmbedded(deflated, null);
+        using Stream plain = asm.GetManifestResourceStream("BoscaliSummer.lang." + code + ".json");
+        return DecodeEmbedded(null, plain);
     }
 
     private static Dictionary<string, string> Merge(Dictionary<string, string> shipped, Dictionary<string, string> own)

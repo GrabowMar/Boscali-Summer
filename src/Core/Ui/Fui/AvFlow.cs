@@ -16,7 +16,7 @@ public sealed class AvFlow
     private readonly List<AvPart[]> lines = new List<AvPart[]>(32);
     private readonly List<int> lineColumns = new List<int>(32);
     private AvFlowMath math;
-    private readonly float gutter;
+    private readonly float gutter, side;
     private const int MaxSuspects = 64;
     private readonly List<AvPart> suspects = new List<AvPart>(8);
     private bool pending, tickHooked;
@@ -27,10 +27,10 @@ public sealed class AvFlow
     private bool[] live = Array.Empty<bool>();
     private int sweep;
 
-    public AvFlow(RectTransform content, AvTicker ticker, float width, float gutter = AvGridTokens.Gutter)
+    public AvFlow(RectTransform content, AvTicker ticker, float width, float gutter = AvGridTokens.Gutter, float side = AvGridTokens.Pad)
     {
-        Content = content; Ticker = ticker; Width = width; this.gutter = gutter;
-        math = new AvFlowMath(width, AvGridTokens.Pad, gutter);
+        Content = content; Ticker = ticker; Width = width; this.gutter = gutter; this.side = side;
+        math = new AvFlowMath(width, AvGridTokens.Pad, gutter, side: side);
         HookTicks();
     }
 
@@ -164,7 +164,7 @@ public sealed class AvFlow
         if (Mathf.Abs(width - Width) > 0.5f)
         {
             Width = width;
-            math = new AvFlowMath(width, AvGridTokens.Pad, gutter);
+            math = new AvFlowMath(width, AvGridTokens.Pad, gutter, side: side);
             pending = true;
         }
         if (styleGen != AvStyleHost.FuiGeneration)

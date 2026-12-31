@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Wing.Domain;
+using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Patches;
 
@@ -19,6 +20,7 @@ internal static class GroundOrderSpreadPatch
     private static void Prefix(GroundVehicle __instance, ref UnitCommand.Command command)
     {
         if (!command.FromPlayer || __instance == null || __instance.NetworkHQ == null) return;
+        PlayerOrderWatch.Ordered(__instance);
         try
         {
             GlobalPosition clicked = command.position;

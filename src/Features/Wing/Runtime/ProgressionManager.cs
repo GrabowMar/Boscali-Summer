@@ -32,7 +32,10 @@ internal sealed class ProgressionManager : ITickRunner, ISceneService
     private float nextPoll, unlockPendingSince;
     private bool unlockPending, wasActive;
 
-    internal bool IsActive => settings != null && MissionProfile.AllowsModule("progression") && settings.ProgressionEnabled.Value;
+    private bool cachedProgressionEnabled, cachedModuleAllowed, cachedBypassRequirements;
+    private bool moduleHooked;
+
+    internal bool IsActive => cachedProgressionEnabled && cachedModuleAllowed;
     public string LastResult { get; private set; } = string.Empty;
     public int Rank => localRank;
     public int Score => localScore;
@@ -41,18 +44,46 @@ internal sealed class ProgressionManager : ITickRunner, ISceneService
     public int MaximumPoints => localMaximumPoints;
     public int ScorePerPoint => localScorePerPoint;
     public bool UnlockPending => unlockPending;
-    public bool BypassRequirements => bypassRequirements != null && bypassRequirements.Value;
+    public bool BypassRequirements => cachedBypassRequirements;
 
     public void Configure(WingSettings wingSettings, ManualLogSource log, ProgressionNet net, SquadManager squadView)
     {
+        UnhookSettings();
         settings = wingSettings; logger = log; network = net; squad = squadView;
+        if (settings != null) settings.ProgressionEnabled.SettingChanged += OnSettingsChanged;
+        if (!moduleHooked) { MissionProfile.Changed += OnProfileChanged; moduleHooked = true; }
+        RefreshCache();
         ProgressionRuntime.Active = this;
     }
 
-    internal void ConfigureBypass(ConfigEntry<bool> bypass) => bypassRequirements = bypass;
+    internal void ConfigureBypass(ConfigEntry<bool> bypass)
+    {
+        if (bypassRequirements != null) bypassRequirements.SettingChanged -= OnSettingsChanged;
+        bypassRequirements = bypass;
+        if (bypassRequirements != null) bypassRequirements.SettingChanged += OnSettingsChanged;
+        RefreshCache();
+    }
+
+    private void OnSettingsChanged(object sender, EventArgs e) => RefreshCache();
+    private void OnProfileChanged() => RefreshCache();
+
+    private void RefreshCache()
+    {
+        cachedProgressionEnabled = settings != null && settings.ProgressionEnabled.Value;
+        cachedModuleAllowed = MissionProfile.AllowsModule("progression");
+        cachedBypassRequirements = bypassRequirements != null && bypassRequirements.Value;
+    }
+
+    private void UnhookSettings()
+    {
+        if (settings != null) settings.ProgressionEnabled.SettingChanged -= OnSettingsChanged;
+        if (bypassRequirements != null) bypassRequirements.SettingChanged -= OnSettingsChanged;
+        if (moduleHooked) { MissionProfile.Changed -= OnProfileChanged; moduleHooked = false; }
+    }
 
     internal void ReleaseInstance()
     {
+        UnhookSettings();
         ResetForScene();
         if (ReferenceEquals(ProgressionRuntime.Active, this)) ProgressionRuntime.Active = null;
     }

@@ -38,6 +38,7 @@ internal static class Hx42Visuals
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(BundleResource);
         AssetStore.ReleaseBundle(BundleResource, true);
         bodyPrefab = null;
         loaded = false;
@@ -49,14 +50,13 @@ internal static class Hx42Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        return AirframeInternals.FindBundleTexture(bundleTextures, name);
+        return AirframeInternals.LoadBundleTexture(BundleResource, MaxBundleBytes, bundleTextures, name);
     }
 
     internal static Material FindBundleMaterial(string name)
     {
         EnsureLoaded();
-        if (string.IsNullOrEmpty(name)) return null;
-        return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
+        return AirframeInternals.LoadBundleMaterial(BundleResource, MaxBundleBytes, bundleMaterials, bundleTextures, name, RebindSingleMaterial);
     }
 
     private static void RebindNonCustomShaders(GameObject root)
@@ -81,47 +81,16 @@ internal static class Hx42Visuals
 
     private static void EnsureLoaded()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(BundleResource)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(BundleResource, MaxBundleBytes);
-        if (bundle == null)
+        bodyPrefab = AirframeInternals.LoadBundlePrefab(
+            BundleResource, MaxBundleBytes, PrefabAsset, bundleTextures, bundleMaterials, RebindNonCustomShaders);
+        if (bodyPrefab == null)
         {
-            Debug.LogWarning("[HX42] hx42-lingfeng.bundle is not present in AssetStore.");
+            Debug.LogWarning("[HX42] hx42-lingfeng.bundle is not present or missing prefab '" + PrefabAsset + "'.");
             return;
         }
-
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            if (go == null) continue;
-            RebindNonCustomShaders(go);
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || r.sharedMaterials == null) continue;
-                for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
-            }
-            if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal))
-                bodyPrefab = go;
-        }
-
-        foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
-            if (tex != null && !bundleTextures.ContainsKey(tex.name))
-                bundleTextures[tex.name] = tex;
-
-        foreach (Material mat in bundle.LoadAllAssets<Material>())
-        {
-            if (mat == null) continue;
-            RebindSingleMaterial(mat);
-            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
-            if (!bundleMaterials.ContainsKey(mat.name))
-                bundleMaterials[mat.name] = mat;
-        }
-
-        if (bodyPrefab == null) bodyPrefab = bundle.LoadAsset<GameObject>(PrefabAsset);
-        if (bodyPrefab != null) RebindNonCustomShaders(bodyPrefab);
-        Debug.Log("[HX42] Bundle loaded: prefab=" + (bodyPrefab != null) +
-                  ", textures=" + bundleTextures.Count +
-                  ", materials=" + bundleMaterials.Count);
+        Debug.Log("[HX42] Bundle loaded: prefab=True, textures=" + bundleTextures.Count + ", materials=" + bundleMaterials.Count);
     }
 
     internal static Dictionary<string, Transform> InstallModel(Aircraft aircraft)

@@ -792,6 +792,7 @@ internal static class TempestCloudFx
         Vector3 local = pos.ToLocalPosition();
         float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.4f, 1.5f);
 
+        AudioKit.PlayAt(stage == TempestNet.StageIgnite ? "vg-tempest-ignite" : "vg-tempest-disperse", local, r * 2f, 12000f);
         if (stage == TempestNet.StageIgnite) PlayIgnite(local, r, scale);
         else PlayDisperse(local, r, scale);
     }
@@ -1040,6 +1041,7 @@ internal static class TectonBoreholeFx
         Vector3 axis = normal.sqrMagnitude > 1e-4f ? normal.normalized : Vector3.up;
         float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.4f, 1.5f);
 
+        AudioKit.PlayAt(stage == TectonNet.StageBlast ? "vg-tecton-blast" : "vg-tecton-burrow", local, 120f, 12000f);
         if (stage == TectonNet.StageBlast) PlayBlast(local, axis, scale);
         else PlayBurrow(local, axis, Mathf.Max(0.4f, delayS), scale);
     }

@@ -13,7 +13,11 @@ internal static class BulletImpactPatch
 {
     private static bool Prepare() => GameRefs.NativeCore.BulletTrajectoryTrace != null;
 
-    private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
+    private static void Prefix(bool ___impacted, out bool __state)
+    {
+        if (WorldFireService.Active == null) { __state = true; return; }
+        __state = ___impacted;
+    }
 
     private static void Postfix(
         bool __state,
@@ -21,15 +25,14 @@ internal static class BulletImpactPatch
         GlobalPosition ___position,
         WeaponInfo info)
     {
+        if (__state || !___impacted || info == null) return;
+        WorldFireService active = WorldFireService.Active;
+        if (active == null) return;
         try
         {
             // Visual-only rounds too: on the host that is all a joined pilot's gunfire is, and only the host ignites.
-            if (!__state && ___impacted && info != null)
-            {
-                int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
-                if (WorldFireService.Active != null)
-                    WorldFireService.Active.SubmitImpact(___position, false, salt);
-            }
+            int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
+            active.SubmitImpact(___position, false, salt);
         }
         catch (Exception e)
         {
@@ -53,6 +56,8 @@ internal static class MissileImpactPatch
         float ___blastYield)
     {
         if (!armed) return;
+        WorldFireService active = WorldFireService.Active;
+        if (active == null) return;
         if (__instance != null && __instance.UniqueName != null &&
             __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal)) return;
 
@@ -63,8 +68,7 @@ internal static class MissileImpactPatch
             else if (Datum.origin != null) world = pos + Datum.origin.position;
             else return;
             GlobalPosition worldPosition = world.ToGlobalPosition();
-            if (WorldFireService.Active != null)
-                WorldFireService.Active.SubmitImpact(worldPosition, true, Mathf.RoundToInt(___blastYield));
+            active.SubmitImpact(worldPosition, true, Mathf.RoundToInt(___blastYield));
         }
         catch (Exception e)
         {

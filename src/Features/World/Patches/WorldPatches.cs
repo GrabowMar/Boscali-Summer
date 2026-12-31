@@ -35,7 +35,7 @@ internal static class SeaEncyclopediaPatch
         try
         {
             if (__instance != null && __instance.ships != null)
-                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort" || d.jsonKey == ClauseNineLayout.Key || d.jsonKey == FathomLayout.Key));
+                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort" || d.jsonKey == ClauseNineLayout.Key || d.jsonKey == FathomLayout.Key || d.jsonKey == CitadelLayout.Key || d.jsonKey == CaretLayout.Key || d.jsonKey == CommaLayout.Key));
         }
         catch (Exception e) { PatchGuard.Report("SeaStructures.EncyclopediaPrefix", e); }
     }
@@ -49,6 +49,12 @@ internal static class SeaEncyclopediaPatch
         catch (Exception e) { PatchGuard.Report("ClauseNine.Definitions", e); }
         try { Fathom.EnsureDefinitions(__instance); }
         catch (Exception e) { PatchGuard.Report("Fathom.Definitions", e); }
+        try { Citadel.EnsureDefinitions(__instance); }
+        catch (Exception e) { PatchGuard.Report("Citadel.Definitions", e); }
+        try { Comma.EnsureDefinitions(__instance); }
+        catch (Exception e) { PatchGuard.Report("Comma.Definitions", e); }
+        try { Caret.EnsureDefinitions(__instance); }
+        catch (Exception e) { PatchGuard.Report("Caret.Definitions", e); }
     }
 }
 
@@ -63,6 +69,12 @@ internal static class SeaPrefabPatch
         catch (Exception e) { PatchGuard.Report("ClauseNine.RegisterPrefab", e); }
         try { Fathom.RegisterPrefab(); }
         catch (Exception e) { PatchGuard.Report("Fathom.RegisterPrefab", e); }
+        try { Citadel.RegisterPrefab(); }
+        catch (Exception e) { PatchGuard.Report("Citadel.RegisterPrefab", e); }
+        try { Comma.RegisterPrefab(); }
+        catch (Exception e) { PatchGuard.Report("Comma.RegisterPrefab", e); }
+        try { Caret.RegisterPrefab(); }
+        catch (Exception e) { PatchGuard.Report("Caret.RegisterPrefab", e); }
     }
 }
 
@@ -236,6 +248,17 @@ internal static class ParkedAircraftPatch
     {
         try { return !ClauseNineAboard.IsParked(__instance); }
         catch (Exception e) { PatchGuard.Report("ClauseNine.Parked", e); return true; }
+    }
+}
+
+// Her engine room and her shops lie below the waterline and are dry: no murk, no muffled ears there.
+[HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.IsUnderwater))]
+internal static class DryBelowDeckPatch
+{
+    private static void Postfix(CameraStateManager __instance, ref bool __result)
+    {
+        try { if (__result && ClauseNineView.Dry(__instance.transform.position)) __result = false; }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.Dry", e); }
     }
 }
 

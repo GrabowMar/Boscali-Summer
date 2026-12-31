@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
@@ -37,7 +38,7 @@ internal static class BlackoutNet
         w.WriteByte(v.Protocol);
         w.WritePackedUInt32(v.Id);
         w.WritePackedUInt32(v.OwnerId);
-        w.WriteString(v.OwnerFaction);
+        w.WriteString(TextClean.Clip(v.OwnerFaction, 64));
         w.WriteVector3(v.Position);
         w.WriteSingle(v.Radius);
         w.WriteSingle(v.RemainingS);
@@ -52,7 +53,7 @@ internal static class BlackoutNet
             Protocol = protocol,
             Id = r.ReadPackedUInt32(),
             OwnerId = r.ReadPackedUInt32(),
-            OwnerFaction = r.ReadString(),
+            OwnerFaction = TextClean.Clip(r.ReadString(), 64),
             Position = r.ReadVector3(),
             Radius = r.ReadSingle(),
             RemainingS = r.ReadSingle(),
@@ -86,9 +87,10 @@ internal static class BlackoutNet
         BlackoutService.SendSnapshotTo(peer);
     }
 
-    internal static void Receive(INetworkPlayer _, BlackoutCloudMessage msg)
+    internal static void Receive(INetworkPlayer sender, BlackoutCloudMessage msg)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (!Finite(msg.Position) || !float.IsFinite(msg.Radius) || !float.IsFinite(msg.RemainingS)) return;
         if (msg.Radius < MinRadius || msg.Radius > MaxRadius || msg.RemainingS <= 0f || msg.RemainingS > MaxRemaining) return;
         BlackoutVisuals.ShowCloud(msg.Id, msg.OwnerId, new GlobalPosition(msg.Position), msg.Radius, msg.RemainingS);

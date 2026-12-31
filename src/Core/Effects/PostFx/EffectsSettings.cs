@@ -1,6 +1,8 @@
+using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Dlss;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects.PostFx;
@@ -15,28 +17,23 @@ internal sealed class CinematicSettings
     public ConfigEntry<float> Vignette { get; }
     public ConfigEntry<float> Grain { get; }
 
-    public CinematicSettings(SettingsSection effects, ClientSettingToggle cine)
+    public CinematicSettings(SettingsSection effects)
     {
-        Strength = effects.ClientLevel("CinematicStrength", 0.50f,
-            "Overall strength of the cinematic look: split toning, midtone contrast, highlight rolloff, and lift/gain balance.",
-            0.00f, 1.00f, 0.05f, MfdStrings.Settings.GradeStrength, MfdStrings.Options.EffectsCinematicStrengthTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
+        Strength = effects.Entry("CinematicStrength", 0.50f,
+            "Legacy cinematic grade strength (driven by [Effects] VisualQuality; kept for config compatibility).",
+            new AcceptableValueRange<float>(0.00f, 1.00f));
 
-        Bloom = effects.ClientLevel("CinematicBloom", 0.35f,
-            "Wide soft bloom halo around bright highlights such as sun glint, explosions, city and runway lights, and tracers. " +
-            "Damped at night and never stacked on top of active night vision.",
-            0.00f, 1.00f, 0.05f, MfdStrings.Settings.CinematicBloom, MfdStrings.Options.EffectsCinematicBloomTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
+        Bloom = effects.Entry("CinematicBloom", 0.35f,
+            "Legacy cinematic bloom strength (driven by [Effects] VisualQuality; kept for config compatibility).",
+            new AcceptableValueRange<float>(0.00f, 1.00f));
 
-        Vignette = effects.ClientLevel("CinematicVignette", 0.25f,
-            "Subtle lens falloff at the corners of the screen.",
-            0.00f, 1.00f, 0.05f, MfdStrings.Settings.LensVignette, MfdStrings.Options.EffectsCinematicVignetteTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
+        Vignette = effects.Entry("CinematicVignette", 0.25f,
+            "Legacy lens vignette strength (driven by [Effects] VisualQuality; kept for config compatibility).",
+            new AcceptableValueRange<float>(0.00f, 1.00f));
 
-        Grain = effects.ClientLevel("CinematicGrain", 0.15f,
-            "Fine film grain texture, stronger in darker light.",
-            0.00f, 1.00f, 0.05f, MfdStrings.Settings.FilmGrain, MfdStrings.Options.EffectsCinematicGrainTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => Mathf.RoundToInt(v * 100f) + "%", requires: cine);
+        Grain = effects.Entry("CinematicGrain", 0.15f,
+            "Legacy film grain strength (driven by [Effects] VisualQuality; kept for config compatibility).",
+            new AcceptableValueRange<float>(0.00f, 1.00f));
     }
 
     internal CinematicSettings(ConfigEntry<bool> enabled, ConfigEntry<float> strength, ConfigEntry<float> bloom,
@@ -51,11 +48,12 @@ internal sealed class CinematicSettings
 }
 
 /// <summary>
-/// The player's picture settings: the cinematic grade, custom contrast, saturation and warmth, building damage visuals and
-/// the night vision look (GAME, WHITE, FUSED).
+/// Unified Visual Quality slider ([Effects] VisualQuality), legacy colour grade compatibility keys, building damage
+/// visuals, night vision look (GAME, WHITE, FUSED), and DLSS controls.
 /// </summary>
 internal sealed class EffectsSettings
 {
+    public ConfigEntry<VisualTier> VisualQuality { get; }
     public ConfigEntry<bool> Enabled { get; }
     public CinematicSettings Cinematic { get; }
     public ConfigEntry<float> Contrast { get; }
@@ -74,44 +72,39 @@ internal sealed class EffectsSettings
     public ConfigEntry<float> DlssNrLocalTone { get; }
     public ConfigEntry<float> DlssNrLocalStructure { get; }
     public ConfigEntry<bool> DlssFgEnabled { get; }
+    public ConfigEntry<ReflexMode> ReflexMode { get; }
 
     public EffectsSettings(ModuleContext ctx)
     {
         SettingsSection effects = ctx.Settings("Effects");
 
-        ConfigEntry<bool> cineEntry = effects.ClientToggle("CinematicEnabled", false,
-            "Sun- and weather-reactive cinematic grade: warm daylight or golden-hour glow, cool shadows, soft bloom " +
-            "and highlight rolloff. Client-local. Does not conflict with G-LOC desaturation or night vision.",
-            MfdStrings.Settings.CinematicGrade, MfdStrings.Options.EffectsCinematicEnabledTip,
-            out ClientSettingToggle cine, SettingsTab.Visuals, "COLOUR GRADE", ClientPreset.Light);
+        VisualQuality = effects.Entry("VisualQuality", VisualProfile.DefaultVisual,
+            "Progressive visual effects quality tier (Performance, Low, Balanced, High, Ultra, Cinematic). " +
+            "Controls flares, engines, contrails, vapour, canopy droplets, tree sway, terrain shading, ocean, clouds, lightning and cinematic post-FX.");
 
-        var cineBase = new CinematicSettings(effects, cine);
+        ConfigEntry<bool> cineEntry = effects.Entry("CinematicEnabled", false,
+            "Legacy cinematic grade override (driven by [Effects] VisualQuality; kept for config & SimHooks compatibility).");
+
+        var cineBase = new CinematicSettings(effects);
         Cinematic = new CinematicSettings(cineEntry, cineBase.Strength, cineBase.Bloom, cineBase.Vignette, cineBase.Grain);
 
-        Enabled = effects.ClientToggle("Enabled", false,
-            "Optional display colour grade: contrast, saturation and warmth. Leaves exposure and G-LOC untouched.",
-            MfdStrings.Settings.CustomGrade, MfdStrings.Options.EffectsEnabledTip,
-            out ClientSettingToggle grade, SettingsTab.Visuals, "COLOUR GRADE", ClientPreset.Light);
+        Enabled = effects.Entry("Enabled", false,
+            "Optional manual display colour grade: contrast, saturation and warmth. Leaves exposure and G-LOC untouched.");
 
-        Contrast = effects.ClientLevel("Contrast", 6f,
-            "Contrast offset (-25 to +25) while Effects is enabled.",
-            -25f, 25f, 1f, MfdStrings.Settings.Contrast, MfdStrings.Options.EffectsContrastTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => v.ToString("+0;-0;0"), requires: grade);
+        Contrast = effects.Entry("Contrast", 6f,
+            "Contrast offset (-25 to +25) while manual Effects grade is enabled.",
+            new AcceptableValueRange<float>(-25f, 25f));
 
-        Saturation = effects.ClientLevel("Saturation", 4f,
-            "Saturation offset (-40 to +40) while Effects is enabled.",
-            -40f, 40f, 1f, MfdStrings.Settings.Saturation, MfdStrings.Options.EffectsSaturationTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => v.ToString("+0;-0;0"), requires: grade);
+        Saturation = effects.Entry("Saturation", 4f,
+            "Saturation offset (-40 to +40) while manual Effects grade is enabled.",
+            new AcceptableValueRange<float>(-40f, 40f));
 
-        Temperature = effects.ClientLevel("Temperature", 4f,
-            "Warmth offset (-30 cool to +30 warm) while Effects is enabled.",
-            -30f, 30f, 1f, MfdStrings.Settings.Warmth, MfdStrings.Options.EffectsTemperatureTip,
-            SettingsTab.Visuals, "COLOUR GRADE", v => v.ToString("+0;-0;0"), requires: grade);
+        Temperature = effects.Entry("Temperature", 4f,
+            "Warmth offset (-30 cool to +30 warm) while manual Effects grade is enabled.",
+            new AcceptableValueRange<float>(-30f, 30f));
 
-        ImpactScorchEnabled = ctx.Settings("Buildings").ClientToggle("ImpactScorchEnabled", true,
-            "Enable client-side building damage visuals: breach decals, smoke, rubble collapse and ruin smoke.",
-            MfdStrings.Settings.ImpactScorch, MfdStrings.Options.BuildingsImpactScorchEnabledTip,
-            SettingsTab.Visuals, "WORLD FX", ClientPreset.Light);
+        ImpactScorchEnabled = ctx.Settings("Buildings").Entry("ImpactScorchEnabled", true,
+            "Legacy building damage visuals key (driven by [Effects] VisualQuality; kept for config compatibility).");
 
         NightVisionLook = ctx.Settings("QoL").ClientChoice("NightVisionLook", NvgLook.WhitePhosphor,
             "Night vision look: Vanilla keeps the game's green filter; WhitePhosphor uses crisp white-phosphor with auto-gating; " +
@@ -123,7 +116,7 @@ internal sealed class EffectsSettings
         SettingsSection dlss = ctx.Settings("Dlss");
         const string dlssSection = "DLSS & UPSCALING";
 
-        DlssMode = dlss.ClientChoice("Mode", Dlss.DlssMode.Quality,
+        DlssMode = dlss.ClientChoice("Mode", Dlss.DlssMode.Off,
             "NVIDIA DLSS mode on the world camera (cockpit, MFDs and HUD stay native unjittered). " + MfdStrings.SettingsUi.DlssAttribution,
             MfdStrings.Settings.DlssMode, MfdStrings.SettingsUi.TipDlssMode,
             new[]
@@ -153,12 +146,13 @@ internal sealed class EffectsSettings
         DlssSharpness = dlss.ClientLevel("Sharpness", 0.15f,
             "HDR-safe RCAS world sharpening strength (0 = disabled, 1 = maximum).",
             0f, 1f, 0.05f, MfdStrings.Settings.DlssSharpness, MfdStrings.SettingsUi.TipDlssSharpness,
-            SettingsTab.Performance, dlssSection, v => Mathf.RoundToInt(v * 100f) + "%", gate: DlssService.GetModeGate, visible: () => DlssService.ShowSrSubSettings);
+            SettingsTab.Performance, dlssSection, v => Mathf.RoundToInt(v * 100f) + "%", gate: DlssService.GetModeGate, visible: () => DlssService.ShowSrSubSettings,
+            presets: new float?[] { 0.20f, 0.15f, 0.25f });
 
         DlssMipBias = dlss.ClientToggle("MipBias", true,
             "Apply NVIDIA-recommended negative mipmap LOD bias on world textures during DLSS upscaling.",
             MfdStrings.Settings.DlssMipBias, MfdStrings.SettingsUi.TipDlssMipBias,
-            SettingsTab.Performance, dlssSection, gate: DlssService.GetModeGate, visible: () => DlssService.ShowSrSubSettings);
+            SettingsTab.Performance, dlssSection, presets: new bool?[] { true, true, true }, gate: DlssService.GetModeGate, visible: () => DlssService.ShowSrSubSettings);
 
         DlssNrEnabled = dlss.ClientToggle("NrEnabled", false,
             "Enable optional DLSS 5 Neural Rendering before upscaling (requires user-supplied nvngx_dlssnr.dll). " + MfdStrings.SettingsUi.DlssAttribution,
@@ -195,5 +189,26 @@ internal sealed class EffectsSettings
             "Enable optional DLSS-G Frame Generation (RTX 40+, requires early swapchain proxy preload). " + MfdStrings.SettingsUi.DlssAttribution,
             MfdStrings.Settings.DlssFg, MfdStrings.SettingsUi.TipDlssFg,
             SettingsTab.Performance, dlssSection, gate: DlssService.GetFgGate, visible: () => DlssService.ShowFgToggle);
+
+        ReflexMode = dlss.ClientChoice("ReflexMode", Dlss.ReflexMode.Off,
+            "NVIDIA Reflex low latency via system nvapi64.dll (Windows x64, NVIDIA D3D11/D3D12). " +
+            "Auto-enables On while DLSS-G Frame Generation is active.",
+            "NVIDIA Reflex",
+            "Reduces input-to-display latency via driver sleep pacing on NVIDIA GPUs (D3D11/D3D12). " +
+            "Boost keeps GPU clocks higher. Hidden when unavailable.",
+            new[] { MfdStrings.Settings.Off, MfdStrings.SettingsUi.On, "Boost" },
+            SettingsTab.Performance, dlssSection,
+            presets: new ReflexMode?[] { Dlss.ReflexMode.On, Dlss.ReflexMode.Off, Dlss.ReflexMode.Boost },
+            visible: () => ReflexNative.IsAvailable);
+        FxBus.SetVisualTier(VisualQuality.Value, clearLegacyOverrides: false);
+        EventHandler onVisualChanged = (_, __) => FxBus.SetVisualTier(VisualQuality.Value, clearLegacyOverrides: true);
+        EventHandler onCineChanged = (_, __) => FxBus.SetLegacyCinematicOverride(cineEntry.Value);
+        VisualQuality.SettingChanged += onVisualChanged;
+        cineEntry.SettingChanged += onCineChanged;
+        ctx.OnTeardown(() =>
+        {
+            VisualQuality.SettingChanged -= onVisualChanged;
+            cineEntry.SettingChanged -= onCineChanged;
+        });
     }
 }

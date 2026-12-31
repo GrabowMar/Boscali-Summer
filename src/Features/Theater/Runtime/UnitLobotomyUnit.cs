@@ -31,11 +31,9 @@ internal sealed class UnitLobotomyUnit : ExtensionUnit
         typeof(AirFixedWingOn10sLobotomyPatch),
         typeof(AirFixedWingOn5sLobotomyPatch),
         typeof(AirFixedWingOn1sLobotomyPatch),
-        typeof(AirFixedWingFixedUpdateLobotomyPatch),
         typeof(AirHeloOn10sLobotomyPatch),
         typeof(AirHeloOn5sLobotomyPatch),
         typeof(AirHeloOn1sLobotomyPatch),
-        typeof(AirHeloFixedUpdateLobotomyPatch),
         typeof(AirSimplePhysicsSetModePatch),
         typeof(AirSimplePhysicsCheckRadarAltPatch),
     };
@@ -43,7 +41,7 @@ internal sealed class UnitLobotomyUnit : ExtensionUnit
     public override void Install(ModuleContext ctx)
     {
         var lobotomySettings = new UnitLobotomySettings(ctx);
-        UnitLobotomyRuntime lobotomyRuntime = ctx.AddRunner(new UnitLobotomyRuntime(), TickMask.Frame, NetRole.Any, resetOrder: 45);
+        UnitLobotomyRuntime lobotomyRuntime = ctx.AddRunner(new UnitLobotomyRuntime(), TickMask.Frame | TickMask.Physics, NetRole.Any, resetOrder: 45);
         lobotomyRuntime.Configure(lobotomySettings);
         ctx.BindState(
             lobotomyRuntime.Bind,

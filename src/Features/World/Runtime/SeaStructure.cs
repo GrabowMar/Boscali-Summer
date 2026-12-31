@@ -20,6 +20,7 @@ internal sealed class SeaStructure : MonoBehaviour
     private const int BallsPerWindow = 4, FinalBalls = 6;
     private const float FinalBallFirst = 2.2f, FinalBallStep = 0.25f, FinalBallGap = 0.45f;
     private static readonly Color Soot = new Color(0.24f, 0.22f, 0.20f);
+    private static readonly WaitForSeconds WaitFinalBallGap = new WaitForSeconds(FinalBallGap);
 
     public int Kind;
 
@@ -240,6 +241,7 @@ internal sealed class SeaStructure : MonoBehaviour
         Hide(transform);
         Silence(transform);
         if (Ship != null) SeaFacility.Disable(gameObject);
+        enabled = false;
     }
 
     private IEnumerator RollBalls(List<Vector3> at)
@@ -247,7 +249,7 @@ internal sealed class SeaStructure : MonoBehaviour
         for (int i = 0; i < at.Count; i++)
         {
             fire.Ball(at[i], Mathf.Max(FinalBallFirst - i * FinalBallStep, 0.95f));
-            if (i + 1 < at.Count) yield return new WaitForSeconds(FinalBallGap);
+            if (i + 1 < at.Count) yield return WaitFinalBallGap;
         }
     }
 

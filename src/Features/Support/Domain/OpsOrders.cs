@@ -20,7 +20,7 @@ internal static class OpsOrders
     public static float TeamReachM(float heliRangeM) => heliRangeM * 0.2f;
 
     public static bool Valid(WarOpsActionId action, byte mode) =>
-        OpsDefinitions.TryGetAction(action, out _) && (mode == 0 || mode == 1 && action != WarOpsActionId.AsatLaunch);
+        OpsDefinitions.TryGetAction(action, out _) && (mode == 0 || mode == 1 && action is not (WarOpsActionId.AsatLaunch or WarOpsActionId.DropPod));
 
     public static OpsActionDef Configure(OpsActionDef stock, byte mode)
     {

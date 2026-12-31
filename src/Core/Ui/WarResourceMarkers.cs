@@ -15,9 +15,9 @@ internal sealed class WarResourceMarkers
 
     internal static Color Tint(WarResource kind) => kind switch
     {
-        WarResource.Oil => new Color32(255, 189, 79, 255),
-        WarResource.Metals => new Color32(213, 223, 229, 255),
-        WarResource.RareEarths => new Color32(209, 146, 255, 255),
+        WarResource.Fuel => new Color32(255, 189, 79, 255),
+        WarResource.Munitions => new Color32(213, 223, 229, 255),
+        WarResource.Components => new Color32(209, 146, 255, 255),
         _ => new Color32(156, 232, 92, 255),
     };
 
@@ -121,7 +121,7 @@ internal sealed class WarResourceMarkers
                 if (lastTip != key)
                 {
                     lastTip = key;
-                    AvText.Set(caption, WarResources.PlantName(m.Kind) + "  ·  " + m.Owner + (m.Down ? "  ·  Destroyed" : ""));
+                    AvText.Set(caption, WarResources.PlantName(m.Kind) + "  /  " + m.Owner + (m.Down ? "  /  Destroyed" : ""));
                     tipWidth = AvText.Width(caption) + 18f;
                 }
                 if (!map.TryPlace(m.Bounds.center, tipWidth, out Rect rect)) break;
@@ -140,14 +140,14 @@ internal sealed class WarResourceMarkers
         Rgba shade = c.WithAlpha(.60f);
         switch (kind)
         {
-            case WarResource.Oil:
+            case WarResource.Fuel:
                 // Drop with a cut-out glint.
                 b.Add(x - 5, y - 1, x + 5, y - 1, x + 1, y + 6, x, y + 8, c, c, c, c);
                 b.Add(x - 4, y - 5, x + 4, y - 5, x + 5, y - 1, x - 5, y - 1, c, c, c, c);
                 b.Add(x - 1, y - 7, x + 1, y - 7, x + 4, y - 5, x - 4, y - 5, c, c, c, c);
                 AvStrokes.Line(b, x - 2.5f, y - 1, x - 1.5f, y - 4, 1.5f, ground);
                 break;
-            case WarResource.Metals:
+            case WarResource.Munitions:
                 // Stacked ingots.
                 for (int i = 0; i < 2; i++)
                 {
@@ -156,7 +156,7 @@ internal sealed class WarResourceMarkers
                     AvStrokes.Fill(b, x - 5, bottom + 3, 10, 2, c);
                 }
                 break;
-            case WarResource.RareEarths:
+            case WarResource.Components:
                 // Faceted crystal and a smaller side growth.
                 b.Add(x - 4, y - 6, x, y - 7, x, y + 8, x - 6, y + 3, c, c, c, c);
                 b.Add(x, y - 7, x + 3, y - 3, x + 4, y + 4, x, y + 8, shade, shade, shade, shade);

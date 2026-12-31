@@ -47,7 +47,7 @@ internal static partial class MfdTerrainRelief
 
     private const float MovingRenderInterval = 0f, FollowRenderInterval = 1f / 60f;
     private const float SlowMovingRenderInterval = 1f / 30f;
-    private const float SlowFrame = .022f;
+    private const float SlowFrame = .033f;
     private const int MaximumIcons = 2048;
 
     private const float CameraRadius = 1122f;
@@ -196,6 +196,7 @@ internal static partial class MfdTerrainRelief
 
     private static bool cachedReliefPref;
     private static bool cachedTerrainPref = true;
+    private static float cachedTerrainOpacity = 1f;
     private static float nextPrefPoll;
     private static bool prefHooked;
     private static DynamicMap lastFlatMap;
@@ -223,6 +224,7 @@ internal static partial class MfdTerrainRelief
             CommandSettings s = CommandSettings.Current;
             cachedReliefPref = s != null && s.MapRelief3D != null && s.MapRelief3D.Value;
             cachedTerrainPref = s != null && s.MapTerrainImage != null && s.MapTerrainImage.Value;
+            cachedTerrainOpacity = s != null && s.MapTerrainOpacity != null ? Mathf.Clamp01(s.MapTerrainOpacity.Value) : 1f;
         }
         return cachedReliefPref && cachedTerrainPref;
     }
@@ -476,7 +478,7 @@ internal static partial class MfdTerrainRelief
         }
         image.enabled = true;
         drawingFrame = -1;
-        float intensity = Mathf.Clamp01(CommandSettings.Current.MapTerrainOpacity.Value);
+        float intensity = cachedTerrainOpacity;
         AvBind.Color(view, Color.Lerp(Color.black, Color.white, intensity));
 
         int selectionCount = Mathf.Min(map.selectedIcons.Count, MaximumIcons);
@@ -562,7 +564,7 @@ internal static partial class MfdTerrainRelief
         {
             ReprojectCachedIcons(place: viewChanged, move);
             if (viewChanged) ReprojectCachedMarkers();
-            nextIconRefresh = Time.unscaledTime + .2f;
+            nextIconRefresh = Time.unscaledTime + 1f;
         }
         lastImageTransform = imageTransform;
         lastViewportTransform = viewportTransform;
@@ -872,6 +874,8 @@ internal static partial class MfdTerrainRelief
         lastCameraRotation = Quaternion.identity;
         lastCameraSize = lastCameraAspect = 0f;
         lastImageTransform = lastViewportTransform = default;
+        lastCamIndicatorValid = false;
+        lastCamIndicatorMarker = null;
 
         if (sceneRoot != null) sceneRoot.SetActive(false);
         if (texture != null) texture.Release();
@@ -906,7 +910,11 @@ internal static partial class MfdTerrainRelief
         drawPasses.Clear();
         sceneRenderers.Clear();
         sceneRenderersDirty = true;
-        drawCommands?.Clear();
+        if (drawCommands != null)
+        {
+            drawCommands.Dispose();
+            drawCommands = null;
+        }
     }
 
     internal static void Reset()
@@ -914,6 +922,13 @@ internal static partial class MfdTerrainRelief
         Release();
         CommandOverlayState.AppearanceChanged -= InvalidatePrefCache;
         prefHooked = false;
+        mapImageSource = null;
+        mapImageComponent = null;
+        mapImageRect = null;
+        canvasSource = null;
+        canvasOfSource = null;
+        anchoredWaypoint = null;
+        waypointAnchor = default;
         flatHostSynced = false;
         lastFlatMap = null;
         lastFlatVectorHost = null;

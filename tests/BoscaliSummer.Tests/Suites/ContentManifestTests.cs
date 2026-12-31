@@ -143,6 +143,24 @@ internal static class ContentManifestTests
                 TestRunner.Assert(entryB.Offset >= bsaOffset + 32 && (entryB.Offset & 15L) == 0, "Test.Beta offset is >= base+32 and 16-aligned");
                 TestRunner.AssertEqual(Convert.ToBase64String(payloadB), Convert.ToBase64String(overlayIndex.ReadBytes("Test.Beta", 1024)), "Test.Beta bytes match");
 
+                // A release is two DLLs mounted into one index.
+                byte[] mapPayload = Encoding.UTF8.GetBytes("a-map");
+                byte[] mapBsa = BuildTestBsa(("Test.Map", 0, mapPayload));
+                string mapsPath = Path.Combine(tempDir, "BoscaliSummer.Maps.dll");
+                using (var ms = new MemoryStream())
+                {
+                    ms.Write(new byte[64]);
+                    ms.Write(mapBsa);
+                    ms.Write(BitConverter.GetBytes(64UL));
+                    ms.Write(BitConverter.GetBytes((ulong)mapBsa.Length));
+                    ms.Write(Encoding.ASCII.GetBytes("BSAPACK1"));
+                    File.WriteAllBytes(mapsPath, ms.ToArray());
+                }
+                TestRunner.Assert(overlayIndex.MountOverlay(mapsPath, warnings.Add), "a second overlay mounts into the same index");
+                TestRunner.AssertEqual(2, overlayIndex.Containers, "both files count");
+                TestRunner.AssertEqual("a-map", Encoding.UTF8.GetString(overlayIndex.ReadBytes("Test.Map", 1024)), "second file's bytes match");
+                TestRunner.AssertEqual(Convert.ToBase64String(payloadB), Convert.ToBase64String(overlayIndex.ReadBytes("Test.Beta", 1024)), "first file still reads");
+
                 string corruptPath = Path.Combine(tempDir, "corrupt.dll");
                 using (var ms = new MemoryStream())
                 {

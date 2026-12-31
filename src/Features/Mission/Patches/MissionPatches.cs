@@ -120,7 +120,8 @@ internal static class StopObjectivePatch
     {
         try
         {
-            if (obj == null || obj.FactionHQ == null || __instance.activeByFaction.ContainsKey(obj.FactionHQ)) return true;
+            if (__instance == null || __instance.activeByFaction == null || __instance.ActiveObjectives == null ||
+                obj == null || obj.FactionHQ == null || __instance.activeByFaction.ContainsKey(obj.FactionHQ)) return true;
             __instance.ActiveObjectives.Remove(obj);
             return false;
         }

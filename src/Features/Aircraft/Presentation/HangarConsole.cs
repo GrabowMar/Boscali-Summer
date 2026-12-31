@@ -74,6 +74,8 @@ internal sealed partial class HangarConsole : MonoBehaviour
         else Fit(menu.previewAircraft);
     }
 
+    internal static bool KeepsOpen(AircraftSelectionMenu menu) => live != null && live.menu == menu && live.screen.Shown && live.screen.Inspect.KeepsMenu();
+
     internal static void CloseAll()
     {
         if (live != null) live.Close();
@@ -341,7 +343,14 @@ internal sealed partial class HangarConsole : MonoBehaviour
 
     internal (string Text, AvState State) Status()
     {
-        if (message != null && Time.unscaledTime < messageUntil) return (message, caution ? AvState.Caution : AvState.Ready);
+        (string Text, AvState State) flight = Flight();
+        // News must not cover a reason not to fly.
+        bool fresh = message != null && Time.unscaledTime < messageUntil;
+        return fresh && (caution || flight.State is AvState.Ready or AvState.Info) ? (message, caution ? AvState.Caution : AvState.Ready) : flight;
+    }
+
+    private (string Text, AvState State) Flight()
+    {
         if (menu.flyButton.interactable)
             return menu.overWeight.enabled ? (MfdStrings.Hangar.StatusOverweight, AvState.Caution) : (MfdStrings.Hangar.StatusReady, AvState.Ready);
         if (!menu.localPlayer.OwnsAirframe(Definition, true)) return (MfdStrings.Hangar.StatusAcquireToFly, AvState.Info);

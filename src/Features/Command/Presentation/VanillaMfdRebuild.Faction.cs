@@ -14,18 +14,16 @@ using BoscaliSummer.Features.Command.Domain;
 namespace BoscaliSummer.Features.Command.Presentation;
 
 /// <summary>
-/// The part of the stock page rebuild that holds the Faction page: Economy with donations, Politics with morale and focus
-/// choices, and War effort with losses, airbases and players.
+/// The part of the stock page rebuild that holds the Faction page: Economy (macro sparklines, presets, resources,
+/// sector output table, donations) and War effort (losses, order of battle, airbases, players).
 /// </summary>
 internal static partial class VanillaMfdRebuild
 {
-    // FAC MFD: ECONOMY (macro sparklines, nerd ledger, pinned donate bar), POLITICS (morale, every modifier in force with the live event, focus lanes),
-    // WAR EFFORT (value, losses, scrollable order of battle, airbases and players).
     private sealed partial class FactionPresenter : Presenter
     {
         private enum InfoMode { Airbases, Players }
 
-        private const int PageEconomy = 0, PagePolitics = 1;
+        private const int PageEconomy = 0;
         private const float DonateCooldownSeconds = 60f;
 
         private static readonly string[] ClassLabels =
@@ -56,20 +54,7 @@ internal static partial class VanillaMfdRebuild
         private string economyNotice = "";
         private float economyNoticeUntil;
 
-        // Page 1: Politics
-        private FactionPoliticsUi.MoraleStrip politicsMorale;
-        private FactionPoliticsUi.NationBoard politicsBoard;
-        private readonly List<NationModifier> nationRows = new List<NationModifier>(12);
-        private readonly List<NationModifierTerm> nationTerms = new List<NationModifierTerm>(32);
-        private FactionPoliticsUi.FocusLanes politicsLanes;
-        private FactionPoliticsUi.FocusInspector politicsInspector;
-        private int selectedFocusId;
-        private bool focusPicked;
-        private byte observedPoliticsSide;
-        private string politicsNotice = "";
-        private float politicsNoticeUntil;
-
-        // Page 2: War Effort
+        // Page 1: War Effort
         private FactionHeaderPart factionHeader;
         private FactionEffortKpiDeck effortStats;
         private AvControl[] definitionTabs;
@@ -98,20 +83,17 @@ internal static partial class VanillaMfdRebuild
         protected override (AvIcon Icon, string Label)[] TabItems { get; } =
         {
             (AvIcon.BuildingFactory, MfdStrings.Chrome.FacTabEconomy),
-            (AvIcon.Flag, MfdStrings.Chrome.FacTabPolitics),
             (AvIcon.Swords, MfdStrings.Chrome.FacTabWarEffort),
         };
 
         protected override void BuildContent()
         {
             Console.SetTabTip(0, MfdStrings.Chrome.FacTipEconomy);
-            Console.SetTabTip(1, MfdStrings.Chrome.FacTipPolitics);
-            Console.SetTabTip(2, MfdStrings.Chrome.FacTipWarEffort);
+            Console.SetTabTip(1, MfdStrings.Chrome.FacTipWarEffort);
             factionSelector = new FactionSelectorPart(Console.Root, SelectFaction);
             Console.HeaderRight(factionSelector, 200f);
 
             BuildEconomyPage(CreatePage());
-            BuildPoliticsPage(CreatePage());
             BuildWarEffortPage(CreatePage());
             SelectDefinitions(0);
         }
@@ -140,8 +122,6 @@ internal static partial class VanillaMfdRebuild
                 observedHq = hq;
                 definitionsDirty = true;
                 slowNext = 0f;
-                focusPicked = false;
-                observedPoliticsSide = 0;
             }
             if (hq == null)
             {
@@ -156,7 +136,6 @@ internal static partial class VanillaMfdRebuild
             if (slow) slowNext = now + 1f;
 
             if (selectedPage == PageEconomy) RefreshEconomy(hq);
-            else if (selectedPage == PagePolitics) RefreshPolitics(hq);
             else RefreshWarEffort(hq, slow);
             RefreshSegments();
         }
@@ -165,17 +144,12 @@ internal static partial class VanillaMfdRebuild
         {
             emptyApplied = true;
             economyMacro.Bind(null, default, false);
-            economyLedger.Bind(default, default, false);
+            economyLedger.Bind(default, default, null, 0, false, false);
             economyBottomBar.Bind(selectedFaction == 0, false, 0f, 0);
-
-            politicsMorale.Bind(null, false, 0f);
-            politicsBoard.SetShown(false);
-            politicsLanes.Bind(default, 0);
-            politicsInspector.SetShown(false);
 
             factionHeader.Set(MfdStrings.Faction.NoReturnFromFactionHq, "", ownSide: selectedFaction == 0);
             factionHeader.SetLogo(null);
-            for (int i = 0; i < 3; i++) effortStats.Set(i, "—", null, AvState.Inert, 0f);
+            for (int i = 0; i < 3; i++) effortStats.Set(i, "--", null, AvState.Inert, 0f);
             shownDefinitions.Clear();
             definitionSummary.Set(MfdStrings.Faction.StatisticsUnavailable(ClassLabels[definitionGroup]));
             definitionScroll.SetItems(shownDefinitions);
@@ -191,7 +165,6 @@ internal static partial class VanillaMfdRebuild
         protected override string AmbientStatus()
         {
             if (selectedPage == PageEconomy && Time.unscaledTime < economyNoticeUntil) return economyNotice;
-            if (selectedPage == PagePolitics && Time.unscaledTime < politicsNoticeUntil) return politicsNotice;
             return "";
         }
 
@@ -214,8 +187,6 @@ internal static partial class VanillaMfdRebuild
             selectedFaction = faction;
             ResetDonatePoll();
             slowNext = 0f;
-            focusPicked = false;
-            observedPoliticsSide = 0;
             Refresh(force: true);
         }
 
@@ -223,9 +194,20 @@ internal static partial class VanillaMfdRebuild
         private byte SelectedSide()
         {
             if (!WarState.Available || WarState.LocalSide == 0) return 0;
-            if (selectedFaction == 0) return WarState.LocalSide;
-            WarSnapshotView snap = WarState.Snapshot;
-            return WarIntel.EnemyOf(in snap, WarState.LocalSide);
+            byte own = WarState.LocalSide;
+            if (selectedFaction == 0) return own;
+            WarSnapshotView snap = WarState.ViewerSnapshot;
+            if (snap.Sectors != null)
+            {
+                for (int i = 0; i < snap.Sectors.Count; i++)
+                    if (snap.Sectors[i].Owner != 0 && snap.Sectors[i].Owner != own) return snap.Sectors[i].Owner;
+            }
+            if (snap.Zones != null)
+            {
+                for (int i = 0; i < snap.Zones.Count; i++)
+                    if (snap.Zones[i].Owner != 0 && snap.Zones[i].Owner != own) return snap.Zones[i].Owner;
+            }
+            return 0;
         }
 
         private void RefreshSegments()
@@ -239,8 +221,20 @@ internal static partial class VanillaMfdRebuild
         private void BuildEconomyPage(AvFlow page)
         {
             economyMacro = page.Add(new FactionEconomyUi.MacroSparklineDeck(page.Content));
-            economyLedger = page.Add(new FactionEconomyUi.EconomyNerdLedger(page.Content));
+            economyLedger = page.Add(new FactionEconomyUi.EconomyNerdLedger(page.Content, ApplyEconomyPreset));
             economyBottomBar = page.Add(new FactionEconomyUi.EconomyBottomActionBar(page.Content, DonateShare));
+        }
+
+        private void ApplyEconomyPreset(WarEconomyPreset preset)
+        {
+            if (selectedFaction != 0 || !WarState.Available) return;
+            byte side = WarState.LocalSide;
+            if (side == 0) return;
+            WarOrderResult res = WarState.ApplyEconomyPreset(side, preset);
+            AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
+            economyNotice = res.CausalSentence ?? "";
+            economyNoticeUntil = Time.unscaledTime + 3.5f;
+            RequestRefresh();
         }
 
         private void RefreshEconomy(FactionHQ hq)
@@ -253,9 +247,14 @@ internal static partial class VanillaMfdRebuild
                 bool hasWar = WarState.Available && side != 0;
                 WarEconomyTelemetryView econ = hasWar ? WarState.ReadEconomyTelemetry(side) : default;
                 WarCategoryProductionView catProd = hasWar ? WarState.ReadCategoryProduction(side) : default;
+                WarSnapshotView snap = hasWar ? WarState.ViewerSnapshot : WarSnapshotView.Empty;
+                WarSeatView seat = hasWar ? WarState.GetSeat(side) : default;
+                bool canSetPreset = selectedFaction == 0 && hasWar &&
+                    ((seat.HasPlayerSeat && seat.LocalCanTake) ||
+                     (GameManager.gameState == GameState.SinglePlayer && MissionProfile.AllowsModule("living-war") && !seat.HasPlayerSeat && seat.LocalCanTake));
 
                 economyMacro.Bind(hq, in econ, hasWar);
-                economyLedger.Bind(in econ, in catProd, hasWar);
+                economyLedger.Bind(in econ, in catProd, snap.Sectors, side, hasWar, canSetPreset);
             }
 
             bool own = selectedFaction == 0;
@@ -348,101 +347,6 @@ internal static partial class VanillaMfdRebuild
             RequestRefresh();
         }
 
-        // POLITICS
-
-        private void BuildPoliticsPage(AvFlow page)
-        {
-            politicsMorale = page.Add(new FactionPoliticsUi.MoraleStrip(page.Content));
-            politicsBoard = page.Add(new FactionPoliticsUi.NationBoard(page.Content));
-            politicsLanes = page.Add(new FactionPoliticsUi.FocusLanes(page.Content, SelectFocusNode));
-            politicsInspector = page.Add(new FactionPoliticsUi.FocusInspector(page.Content, EnactFocusNode, TakePoliticsSeat));
-        }
-
-        private static bool LocalHoldsSeat(WarSeatView seat)
-        {
-            if (!seat.HasPlayerSeat) return false;
-            if (seat.LocalCanTake) return true;
-            ulong localId = GameManager.GetLocalPlayer<Player>(out Player p) && p != null
-                ? PlayerIdentity.Of(p)
-                : (GameAccess.IsServer() ? 1UL : 0UL);
-            return localId != 0UL && seat.HolderPlayerId == localId;
-        }
-
-        private void SelectFocusNode(int nodeId)
-        {
-            selectedFocusId = nodeId;
-            focusPicked = true;
-            RequestRefresh();
-        }
-
-        private void EnactFocusNode(int nodeId)
-        {
-            byte side = SelectedSide();
-            if (side == 0 || selectedFaction != 0 || !WarState.Available) return;
-            WarOrderResult res = WarState.StartFocus(side, nodeId);
-            AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
-            politicsNotice = res.CausalSentence ?? "";
-            politicsNoticeUntil = Time.unscaledTime + 3.5f;
-            RequestRefresh();
-        }
-
-        private void TakePoliticsSeat()
-        {
-            if (selectedFaction != 0 || !WarState.Available) return;
-            WarOrderResult res = WarState.TakeSeat();
-            AvUiSound.Play(res.Accepted ? AvUiCue.Engage : AvUiCue.Caution);
-            politicsNotice = res.CausalSentence ?? "";
-            politicsNoticeUntil = Time.unscaledTime + 3.5f;
-            RequestRefresh();
-        }
-
-        private void RefreshPolitics(FactionHQ hq)
-        {
-            bool known = TheaterState.TryGetShownMorale(hq.GetInstanceID(), out float morale, out float multiplier);
-            byte side = SelectedSide();
-            bool hasWar = WarState.Available && side != 0;
-            WarFocusTreeView tree = hasWar ? WarState.ReadFocusTree(side) : default;
-            if (side != observedPoliticsSide)
-            {
-                observedPoliticsSide = side;
-                focusPicked = false;
-            }
-            int pick = PickFocus(tree.Nodes, tree.ActiveFocusId);
-
-            politicsMorale.Bind(hq, known, morale);
-            if (hasWar)
-            {
-                WarSnapshotView snap = WarState.Snapshot;
-                WarIntel.CollectNationModifiers(in snap, side, known ? multiplier : 1f, nationRows, nationTerms);
-                politicsBoard.Bind(nationRows, nationTerms, snap.GameTime);
-            }
-            politicsBoard.SetShown(hasWar && nationRows.Count > 0);
-
-            WarSeatView seat = hasWar ? WarState.GetSeat(side) : default;
-            bool seated = hasWar && selectedFaction == 0 && LocalHoldsSeat(seat);
-
-            politicsLanes.Bind(in tree, selectedFocusId);
-            politicsInspector.SetShown(pick >= 0);
-            if (pick >= 0) politicsInspector.Bind(in tree, in tree.Nodes[pick], selectedFaction == 0, in seat, seated);
-        }
-
-        // A clicked focus stays selected; until then the inspector follows the active focus, else the first open one.
-        private int PickFocus(WarFocusNodeView[] nodes, int activeId)
-        {
-            if (nodes == null || nodes.Length == 0) return -1;
-            int active = -1, open = -1;
-            for (int i = 0; i < nodes.Length; i++)
-            {
-                if (focusPicked && nodes[i].Id == selectedFocusId) return i;
-                if (nodes[i].Id == activeId) active = i;
-                if (open < 0 && nodes[i].Status == WarFocusStatus.Available) open = i;
-            }
-            int pick = active >= 0 ? active : open >= 0 ? open : 0;
-            focusPicked = false;
-            selectedFocusId = nodes[pick].Id;
-            return pick;
-        }
-
         // WAR EFFORT
 
         private void BuildWarEffortPage(AvFlow page)
@@ -460,7 +364,12 @@ internal static partial class VanillaMfdRebuild
                     icon: classIcons[i]);
             }
             definitionTabs = MakeButtons(page, classSpecs);
-            definitionSummary = page.Add(new AvNote(page.Content, AvTextRole.Micro));
+            foreach (AvControl tab in definitionTabs)
+            {
+                tab.SetLabelRole(AvTextRole.Label);
+                AvTip.Set(tab.Rect, MfdStrings.Tips.FactionClass);
+            }
+            definitionSummary = page.Add(new AvNote(page.Content, AvTextRole.ProseSmall));
             definitionScroll = page.Add(new ScrollUnitListPart(page.Content,
                 DefinitionLabel,
                 DefinitionLiveText,
@@ -471,7 +380,9 @@ internal static partial class VanillaMfdRebuild
             page.Section(AvIcon.Runway, MfdStrings.Faction.Directory);
             infoTabs = page.Add(AvSegmented.Strip(page.Content, new[] { MfdStrings.Faction.Airbases, MfdStrings.Faction.Players },
                 () => infoMode == InfoMode.Airbases ? 0 : 1, SelectInfo));
-            directorySummary = page.Add(new AvNote(page.Content, AvTextRole.DataSmall));
+            AvTip.Set(infoTabs.Options[0].Rect, MfdStrings.Tips.FactionAirbases);
+            AvTip.Set(infoTabs.Options[1].Rect, MfdStrings.Tips.FactionPlayers);
+            directorySummary = page.Add(new AvNote(page.Content, AvTextRole.ProseSmall));
             directoryScroll = page.Add(new ScrollDirectoryPart(page.Content));
         }
 
@@ -486,7 +397,7 @@ internal static partial class VanillaMfdRebuild
 
             MissionStatsTracker t = hq.missionStatsTracker;
             if (t == null)
-                for (int i = 0; i < 3; i++) effortStats.Set(i, "—", null, AvState.Inert, 0f);
+                for (int i = 0; i < 3; i++) effortStats.Set(i, "--", null, AvState.Inert, 0f);
             else
             {
                 float val = Current(t.value);
@@ -571,13 +482,13 @@ internal static partial class VanillaMfdRebuild
 
         private string DefinitionLiveText(UnitDefinition d)
         {
-            if (observedHq == null || observedHq.missionStatsTracker == null) return "—";
+            if (observedHq == null || observedHq.missionStatsTracker == null) return "--";
             int current = observedHq.missionStatsTracker.GetCurrentUnits(d);
             return current == 0 ? MutedZero() : AvNum.Fixed(current, 0);
         }
 
         private string DefinitionLostText(UnitDefinition d) =>
-            observedHq == null || observedHq.missionStatsTracker == null ? "—" : AvNum.Fixed(observedHq.missionStatsTracker.GetLostUnits(d), 0);
+            observedHq == null || observedHq.missionStatsTracker == null ? "--" : AvNum.Fixed(observedHq.missionStatsTracker.GetLostUnits(d), 0);
 
         private AvState DefinitionLiveState(UnitDefinition d) =>
             observedHq != null && observedHq.missionStatsTracker != null && observedHq.missionStatsTracker.GetCurrentUnits(d) > 0
@@ -677,7 +588,7 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class ScrollUnitListPart : AvPart
         {
-            private const float HeaderH = 22f, RowH = 30f, MaxViewportH = 220f, PadX = 8f;
+            private const float HeaderH = 22f, RowH = 32f, MaxViewportH = 7f * RowH, PadX = 8f;
 
             private sealed class UnitRow
             {
@@ -745,7 +656,7 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Show(r.Rect, show);
                     if (!show) continue;
                     UnitDefinition d = items[i];
-                    AvIcons.Set(r.Icon, UnitIcon(d), 14f);
+                    AvIcons.Set(r.Icon, UnitIcon(d), 18f);
                     AvText.Set(r.TypeText, typeFn(d));
                     AvText.Set(r.LiveText, liveFn(d));
                     AvText.Set(r.LostText, lostFn(d));
@@ -769,10 +680,10 @@ internal static partial class VanillaMfdRebuild
                     AvLay.Fill(r.Frame.rectTransform);
                     r.Rule = AvLay.Solid(r.Rect, "Rule", Color.clear);
 
-                    r.Icon = AvIcons.Make(r.Rect, AvIcon.Plane, 14f, Color.white);
+                    r.Icon = AvIcons.Make(r.Rect, AvIcon.Plane, 18f, Color.white);
                     r.TypeText = AvText.Make(r.Rect, "Type", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-                    r.LiveText = AvText.Make(r.Rect, "Live", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-                    r.LostText = AvText.Make(r.Rect, "Lost", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+                    r.LiveText = AvText.Make(r.Rect, "Live", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
+                    r.LostText = AvText.Make(r.Rect, "Lost", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
                     AvText.Fit(r.TypeText, false);
                     AvText.Fit(r.LiveText, false);
                     AvText.Fit(r.LostText, false);
@@ -817,8 +728,8 @@ internal static partial class VanillaMfdRebuild
                     UnitRow r = rows[i];
                     AvLay.Place(r.Rect, 0f, i * RowH, cw, RowH);
                     AvLay.Place(r.Rule.rectTransform, 0f, RowH - 1f, cw, 1f);
-                    AvLay.Place(r.Icon.rectTransform, PadX, (RowH - 14f) * 0.5f, 14f, 14f);
-                    AvLay.Place(r.TypeText.rectTransform, PadX + 20f, 0f, Mathf.Max(20f, nameW - 20f), RowH);
+                    AvLay.Place(r.Icon.rectTransform, PadX, (RowH - 18f) * 0.5f, 18f, 18f);
+                    AvLay.Place(r.TypeText.rectTransform, PadX + 26f, 0f, Mathf.Max(20f, nameW - 26f), RowH);
                     AvLay.Place(r.LiveText.rectTransform, PadX + nameW + gap, 0f, liveW, RowH);
                     AvLay.Place(r.LostText.rectTransform, PadX + nameW + gap + liveW + gap, 0f, lostW, RowH);
                 }
@@ -840,7 +751,7 @@ internal static partial class VanillaMfdRebuild
                 r.Rule.color = AvInk.Hairline.WithAlpha(0.35f);
                 r.Icon.color = AvInk.State(AvState.Info);
                 r.TypeText.color = AvInk.Ink;
-                r.LiveText.color = r.LiveState == AvState.Inert ? AvInk.Muted : AvInk.State(r.LiveState);
+                r.LiveText.color = r.LiveState == AvState.Inert ? AvInk.Muted : r.LiveState == AvState.Ready ? AvInk.Ink : AvInk.State(r.LiveState);
                 r.LostText.color = r.LostState == AvState.Inert ? AvInk.Muted : AvInk.State(r.LostState);
             }
 
@@ -904,7 +815,8 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class ScrollDirectoryPart : AvPart
         {
-            private const float RowH = 40f, MaxViewportH = 216f, PadX = 8f;
+            private const float RowH = 48f, PadX = 8f;
+            private const int MinRows = 3;
 
             private sealed class DirRow
             {
@@ -922,6 +834,7 @@ internal static partial class VanillaMfdRebuild
             public ScrollDirectoryPart(RectTransform parent)
             {
                 Rect = AvLay.Child(parent, "ScrollDirectory");
+                Grow = 1f;
                 scroll = new AvScrollView(Rect, true);
                 scroll.Content.anchorMin = scroll.Content.anchorMax = scroll.Content.pivot = new Vector2(0f, 1f);
                 Restyle();
@@ -967,7 +880,7 @@ internal static partial class VanillaMfdRebuild
                     r.SpriteIcon = AvLay.Solid(r.Rect, "Icon", Color.white);
                     r.SpriteIcon.preserveAspect = true;
                     r.SpriteIcon.enabled = false;
-                    r.FallbackIcon = AvIcons.Make(r.Rect, AvIcon.Runway, 16f, Color.white);
+                    r.FallbackIcon = AvIcons.Make(r.Rect, AvIcon.Runway, 24f, Color.white);
                     r.Title = AvText.Make(r.Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
                     r.Sub = AvText.Make(r.Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(r.Title, false);
@@ -980,25 +893,27 @@ internal static partial class VanillaMfdRebuild
             }
 
             public override float Measure(float width) =>
-                count == 0 ? RowH : Mathf.Min(MaxViewportH, count * RowH);
+                RowH * Mathf.Clamp(count, 1, MinRows);
 
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                scroll.Place(s.W, s.H);
+                // Whole rows only: the last one is never cut in half.
+                float viewH = Mathf.Min(count, Mathf.Max(1f, Mathf.Floor(s.H / RowH))) * RowH;
+                scroll.Place(s.W, viewH);
                 scroll.Content.sizeDelta = new Vector2(s.W, count * RowH);
-                float cw = count * RowH > s.H + 1f ? Mathf.Max(80f, s.W - 14f) : s.W;
+                float cw = count * RowH > viewH + 1f ? Mathf.Max(80f, s.W - 14f) : s.W;
                 for (int i = 0; i < count; i++)
                 {
                     DirRow r = rows[i];
                     AvLay.Place(r.Rect, 0f, i * RowH, cw, RowH);
                     AvLay.Place(r.Rule.rectTransform, 0f, RowH - 1f, cw, 1f);
-                    AvLay.Place(r.SpriteIcon.rectTransform, PadX, (RowH - 18f) * 0.5f, 18f, 18f);
-                    AvLay.Place(r.FallbackIcon.rectTransform, PadX, (RowH - 16f) * 0.5f, 16f, 16f);
-                    float tx = PadX + 24f;
+                    AvLay.Place(r.SpriteIcon.rectTransform, PadX, (RowH - 26f) * 0.5f, 26f, 26f);
+                    AvLay.Place(r.FallbackIcon.rectTransform, PadX + 1f, (RowH - 24f) * 0.5f, 24f, 24f);
+                    float tx = PadX + 38f;
                     float tw = Mathf.Max(40f, cw - tx - PadX);
-                    AvLay.Place(r.Title.rectTransform, tx, 4f, tw, 18f);
-                    AvLay.Place(r.Sub.rectTransform, tx, 21f, tw, 16f);
+                    AvLay.Place(r.Title.rectTransform, tx, 4f, tw, 22f);
+                    AvLay.Place(r.Sub.rectTransform, tx, 25f, tw, 18f);
                 }
             }
 
@@ -1084,8 +999,8 @@ internal static partial class VanillaMfdRebuild
             public override void Restyle()
             {
                 Color accent = ownSide ? GlassKit.FriendlyBlue() : AvInk.State(AvState.Danger);
-                frame.SetLeftBar(3f, accent);
-                frame.Paint(Color.Lerp(GlassKit.Card(), accent, .05f), Color.clear);
+                frame.Paint(Color.clear, Color.clear);
+                frame.SetBottomBar(2f, accent);
                 name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
                 subtitle.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
             }
@@ -1114,7 +1029,7 @@ internal static partial class VanillaMfdRebuild
                     frames[i].Stroke = 0f;
                     keys[i] = AvText.Make(Rect, "K" + i, AvTextRole.Label, titles[i]);
                     icons[i] = AvIcons.Make(Rect, glyphs[i], 18f, Color.white);
-                    vals[i] = AvText.Make(Rect, "V" + i, AvTextRole.Display, "—");
+                    vals[i] = AvText.Make(Rect, "V" + i, AvTextRole.Display, "--");
                     units[i] = AvText.Make(Rect, "U" + i, AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(keys[i], false);
                     AvText.Fit(vals[i], false);
@@ -1132,7 +1047,7 @@ internal static partial class VanillaMfdRebuild
             public void Set(int index, string value, string unit, AvState state, float fill01)
             {
                 if (index < 0 || index >= 3) return;
-                AvText.Set(vals[index], value ?? "—");
+                AvText.Set(vals[index], value ?? "--");
                 AvText.Set(units[index], unit ?? "");
                 bars[index].Value = Mathf.Clamp01(fill01);
                 if (states[index] != state)
@@ -1219,6 +1134,7 @@ internal static partial class VanillaMfdRebuild
                     labels[i] = AvText.Make(btns[i].rectTransform, "Label", AvTextRole.Head, i == 0 ? MfdStrings.Faction.Bdf : MfdStrings.Faction.Pala, TextAlignmentOptions.MidlineLeft);
                     AvText.Fit(labels[i], false);
                     hits[i] = AvHit.On(btns[i]);
+                    AvTip.Set(btns[i].rectTransform, i == 0 ? MfdStrings.Tips.FactionOwn : MfdStrings.Tips.FactionOther);
                     hits[i].Hover = h => { hover[idx] = h; Restyle(); };
                     hits[i].Click = e => { if (e.button == PointerEventData.InputButton.Left && (idx == 0 || otherEnabled)) onPick?.Invoke(idx); };
                 }
@@ -1255,16 +1171,14 @@ internal static partial class VanillaMfdRebuild
 
             public override void Restyle()
             {
-                well.Paint(GlassKit.Sunken(), Color.clear);
-                Color cy = GlassKit.Select();
+                well.Paint(Color.clear, Color.clear);
                 for (int i = 0; i < 2; i++)
                 {
                     bool on = selected == i;
                     bool enabled = i == 0 || otherEnabled;
-                    btns[i].Paint(on ? Color.Lerp(GlassKit.Raised(), cy, .1f) : hover[i] && enabled ? GlassKit.Raised() : Color.clear, Color.clear);
-                    btns[i].SetBottomBar(on ? 2f : 0f, on ? cy : Color.clear);
+                    AvRowChrome.Flat(btns[i], on, hover[i] && enabled);
                     shapes[i].color = enabled ? App6Graphic.ColorFor(i == 0 ? App6Kind.Friendly : App6Kind.Hostile) : AvInk.Muted;
-                    labels[i].color = !enabled ? AvInk.Muted : on ? cy : hover[i] ? AvInk.Ink : AvInk.Dim;
+                    labels[i].color = !enabled ? AvInk.Muted : on || hover[i] ? AvInk.Ink : AvInk.Dim;
                 }
             }
         }

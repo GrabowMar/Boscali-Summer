@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 /// <summary>Cockpit of the UC-48: the game's two pilots side by side on fixed seats, its tactical page on the model's screen, two crew doors.</summary>
 internal static class Uc48Cockpit
 {
-    internal static void Fit(Encyclopedia encyclopedia, Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts,
+    internal static void Fit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts,
         Dictionary<string, Transform> nodes, ConstantSpeedProp[] props)
     {
         Transform root = aircraft.transform;
@@ -24,7 +24,7 @@ internal static class Uc48Cockpit
         cockpit.throttles = Array.Empty<global::Cockpit.Throttle>();
         cockpit.engineSources = new[] { parts["Nacelle_L"].gameObject, parts["Nacelle_R"].gameObject, props[0].gameObject, props[1].gameObject };
 
-        SeatCrew(encyclopedia, aircraft, cabin, nodes);
+        SeatCrew(aircraft, cabin, nodes);
         nodes["CamPoint"].rotation = nodes["CopilotCamPoint"].rotation = root.rotation;
         aircraft.cockpitViewPoint = nodes["CamPoint"];
 
@@ -80,14 +80,13 @@ internal static class Uc48Cockpit
         return page;
     }
 
-    private static void SeatCrew(Encyclopedia encyclopedia, Aircraft aircraft, AeroPart cabin, Dictionary<string, Transform> nodes)
+    private static void SeatCrew(Aircraft aircraft, AeroPart cabin, Dictionary<string, Transform> nodes)
     {
         Transform root = aircraft.transform;
         Pilot captain = aircraft.pilots[0], mate = aircraft.pilots[1];
         // The donor's camera sits at its pilot's helmet: the same offset holds on the new seats.
         Vector3 helmet = aircraft.cockpitViewPoint.position - captain.transform.position;
         helmet -= root.right * Vector3.Dot(helmet, root.right);
-        MeshFilter fixedSeat = FixedSeat(encyclopedia);
 
         foreach ((Pilot pilot, string side, string eyeName) in new[] { (captain, "_L", "CamPoint"), (mate, "_R", "CopilotCamPoint") })
         {
@@ -100,13 +99,7 @@ internal static class Uc48Cockpit
             pilot.ejectionSeat = false;
             pilot.exitDirection = side == "_L" ? Pilot.ExitDirection.Left : Pilot.ExitDirection.Right;
             if (pilot.pilotCollider != null) pilot.pilotCollider.enabled = true;
-            foreach (Renderer r in pilot.GetComponentsInChildren<Renderer>(true))
-            {
-                r.enabled = true;
-                if (fixedSeat == null || r.name != "EjectionSeat") continue;
-                r.GetComponent<MeshFilter>().sharedMesh = fixedSeat.sharedMesh;
-                r.sharedMaterials = fixedSeat.GetComponent<Renderer>().sharedMaterials;
-            }
+            foreach (Renderer r in pilot.GetComponentsInChildren<Renderer>(true)) r.enabled = r.name != "EjectionSeat"; // the model has its own seats
 
             CockpitSeatControls hands = eye.gameObject.AddComponent<CockpitSeatControls>();
             hands.occupant = pilot;
@@ -119,13 +112,6 @@ internal static class Uc48Cockpit
             hands.kneeRest = new Vector3(.16f, -.73f, .47f);
             hands.ankleRest = new Vector3(.17f, -1.11f, .65f);
         }
-    }
-
-    private static MeshFilter FixedSeat(Encyclopedia encyclopedia)
-    {
-        AircraftDefinition helicopter = encyclopedia.aircraft.Find(d => d != null && d.jsonKey == Uc48Domain.SeatDonorKey);
-        return helicopter == null || helicopter.unitPrefab == null ? null : Array.Find(helicopter.unitPrefab.GetComponentsInChildren<MeshFilter>(true),
-            f => f.sharedMesh != null && f.sharedMesh.name == "fixedSeat_armor");
     }
 
     // Skylight by day, dim blue by night. It hangs behind the windscreen and shines on the panel, away from the outer skin.

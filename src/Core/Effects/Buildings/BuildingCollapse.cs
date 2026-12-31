@@ -25,7 +25,7 @@ internal sealed class BuildingCollapse
     private struct Part
     {
         internal Mesh Mesh;
-        internal Material[] Materials;
+        internal List<Material> Materials;
         internal Matrix4x4 Local;
         internal int Layer;
         internal MaterialPropertyBlock Block;
@@ -116,18 +116,25 @@ internal sealed class BuildingCollapse
         }
         if (slot.Count == 0)
         {
-            building.GetComponentsInChildren(false, renderers);
-            foreach (MeshRenderer renderer in renderers)
-            {
-                if (renderer == null || !renderer.enabled) continue;
-                string name = renderer.name;
-                if (name.IndexOf("colmesh", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("_lod1", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("_lod2", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("_lod3", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                Add(slot, renderer, toOrigin, ref bounds, ref any);
-            }
             renderers.Clear();
+            try
+            {
+                building.GetComponentsInChildren(false, renderers);
+                foreach (MeshRenderer renderer in renderers)
+                {
+                    if (renderer == null || !renderer.enabled) continue;
+                    string name = renderer.name;
+                    if (name.IndexOf("colmesh", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("_lod1", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("_lod2", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("_lod3", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    Add(slot, renderer, toOrigin, ref bounds, ref any);
+                }
+            }
+            finally
+            {
+                renderers.Clear();
+            }
         }
         if (slot.Count == 0) return false;
         if (!Scalar.IsFinite(bounds.center.x) || !Scalar.IsFinite(bounds.center.y) ||
@@ -188,22 +195,23 @@ internal sealed class BuildingCollapse
     internal void DeferRuinVisual(int ownerId, Transform ruinRoot)
     {
         if (ownerId == 0 || ruinRoot == null || ruinRoot.parent != null) return;
-        if (ruinRoot.GetComponent<MapBuilding>() != null || ruinRoot.GetComponent<Unit>() != null) return;
+        Slot target = null;
         for (int i = 0; i < Slots; i++)
         {
             Slot slot = slots[i];
-            if (!slot.Busy || slot.OwnerId != ownerId || slot.RuinsRevealed) continue;
-            slot.HiddenRuins.Clear();
-            ruinRoot.GetComponentsInChildren(false, slot.HiddenRuins);
-            for (int r = slot.HiddenRuins.Count - 1; r >= 0; r--)
-            {
-                Renderer rend = slot.HiddenRuins[r];
-                if (rend == null || !rend.enabled || rend is ParticleSystemRenderer)
-                    slot.HiddenRuins.RemoveAt(r);
-                else
-                    rend.enabled = false;
-            }
-            return;
+            if (slot.Busy && slot.OwnerId == ownerId && !slot.RuinsRevealed) { target = slot; break; }
+        }
+        if (target == null) return;
+        if (ruinRoot.GetComponent<MapBuilding>() != null || ruinRoot.GetComponent<Unit>() != null) return;
+        target.HiddenRuins.Clear();
+        ruinRoot.GetComponentsInChildren(false, target.HiddenRuins);
+        for (int r = target.HiddenRuins.Count - 1; r >= 0; r--)
+        {
+            Renderer rend = target.HiddenRuins[r];
+            if (rend == null || !rend.enabled || rend is ParticleSystemRenderer)
+                target.HiddenRuins.RemoveAt(r);
+            else
+                rend.enabled = false;
         }
     }
 
@@ -223,18 +231,20 @@ internal sealed class BuildingCollapse
     {
         if (slot.Count >= MaxParts || renderer == null || !renderer.gameObject.activeInHierarchy) return;
         if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) return;
-        Material[] materials = renderer.sharedMaterials;
-        if (materials.Length == 0) return;
-        ref Part part = ref slot.Parts[slot.Count++];
-        part.Mesh = filter.sharedMesh;
-        part.Materials = materials;
-        part.Local = toOrigin * renderer.localToWorldMatrix;
-        part.Layer = renderer.gameObject.layer;
-        part.HasBlock = renderer.HasPropertyBlock();
-        if (part.HasBlock)
+        ref Part candidate = ref slot.Parts[slot.Count];
+        if (candidate.Materials == null) candidate.Materials = new List<Material>(4);
+        candidate.Materials.Clear();
+        renderer.GetSharedMaterials(candidate.Materials);
+        if (candidate.Materials.Count == 0) return;
+        slot.Count++;
+        candidate.Mesh = filter.sharedMesh;
+        candidate.Local = toOrigin * renderer.localToWorldMatrix;
+        candidate.Layer = renderer.gameObject.layer;
+        candidate.HasBlock = renderer.HasPropertyBlock();
+        if (candidate.HasBlock)
         {
-            if (part.Block == null) part.Block = new MaterialPropertyBlock();
-            renderer.GetPropertyBlock(part.Block);
+            if (candidate.Block == null) candidate.Block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(candidate.Block);
         }
         Bounds world = renderer.bounds;
         Bounds local = new Bounds(toOrigin.MultiplyPoint3x4(world.center), world.size);
@@ -510,9 +520,9 @@ internal sealed class BuildingCollapse
             for (int p = 0; p < slot.Count; p++)
             {
                 ref Part part = ref slot.Parts[p];
-                if (part.Mesh == null || part.Materials == null || part.Materials.Length == 0) continue;
+                if (part.Mesh == null || part.Materials == null || part.Materials.Count == 0) continue;
                 Matrix4x4 matrix = frame * part.Local;
-                int last = part.Materials.Length - 1;
+                int last = part.Materials.Count - 1;
                 for (int s = 0; s < part.Mesh.subMeshCount; s++)
                 {
                     Material material = part.Materials[Mathf.Min(s, last)];
@@ -541,7 +551,7 @@ internal sealed class BuildingCollapse
         for (int i = 0; i < slot.Count; i++)
         {
             slot.Parts[i].Mesh = null;
-            slot.Parts[i].Materials = null;
+            slot.Parts[i].Materials?.Clear();
             slot.Parts[i].HasBlock = false;
             if (slot.Parts[i].Block != null) slot.Parts[i].Block.Clear();
         }

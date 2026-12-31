@@ -47,6 +47,9 @@ internal static class Rh68Specs
     public const float CrewKg = 200f;
     public const float FuelCapacityKg = 600f;
     public const float MaxMassKg = 3900f;
+    // The gun and twelve missiles hang 3.6 m ahead of the rotor, and at full back stick the nose still falls. Carried here, the centre of
+    // mass stays within 0.15 m of the rotor with the nose full or empty.
+    public const float NoseMassAheadM = 1f;
 
     public const float MaxSpeedMs = 111f;                   // 400 km/h
     public const float AircraftGLimit = 3.5f;

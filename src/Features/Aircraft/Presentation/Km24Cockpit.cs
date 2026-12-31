@@ -34,9 +34,9 @@ internal static class Km24Cockpit
         nodes["CamPoint"].rotation = root.rotation;
         aircraft.cockpitViewPoint = nodes["CamPoint"];
 
-        int inside = cockpit.tacScreenRender.gameObject.layer;
-        Material page = cockpit.tacScreenRender.sharedMaterial;
-        MeshRenderer map = LivePane(nodes["Tacscreen"], Vector2.zero, new Vector2(.330f, .160f), MainPage, page, inside, root, tub);
+        // The Chicane does not name the renderer of its tactical screen, so the page comes from what draws it.
+        Material page = cockpit.tacScreenUIPrefab.GetComponent<TacScreen>().screenMaterial;
+        MeshRenderer map = LivePane(nodes["Tacscreen"], Vector2.zero, new Vector2(.330f, .160f), MainPage, page, PhysicsLayers.Cockpit, root, tub);
         cockpit.tacScreenRender = map;
         aircraft.GetComponentInChildren<TargetCam>(true).targetScreenRenderer = map;
         // Every other screen belongs to the mod's display kit; on this one it only covers the game's page during the boot.

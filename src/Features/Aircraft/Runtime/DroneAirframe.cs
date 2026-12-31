@@ -94,6 +94,7 @@ internal static class DroneAirframeTemplate
         ((Unit)prefab.GetComponent<Aircraft>()).definition = definition;
         // The drone's own art goes on at spawn; the Hammerhead skin underneath stays hidden.
         foreach (MeshRenderer skin in prefab.GetComponentsInChildren<MeshRenderer>(true)) skin.enabled = false;
+        AirframeSound.Give(prefab.GetComponent<Aircraft>(), "drone");
         prefab.AddComponent<DroneAirframe>();
         return definition;
     }

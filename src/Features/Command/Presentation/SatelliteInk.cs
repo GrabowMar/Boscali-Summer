@@ -118,7 +118,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             CommandOverlayState.MapProjection.TheaterVectorHost != null;
         if (unifiedWarActive)
         {
-            // WarMapLayer draws the towns, attacks and groups inside NOAvionics.TheaterLayers.
+            // WarSectorMapLayer draws sectors, fronts and groups inside NOAvionics.TheaterLayers.
             planPins.Hide();
         }
         else
@@ -142,7 +142,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         switch (SatelliteOverlay.Mode)
         {
             case SatelliteMode.Tactical:
-                if (SatelliteOverlay.SensorsOn) ThreatMapOverlay.DrawSatellite(this);
+                ThreatMapOverlay.DrawSatellite(this, SatelliteOverlay.SensorsOn);
                 if (SatelliteOverlay.RoadsOn) RoadMapOverlay.DrawSatellite(this);
                 break;
             case SatelliteMode.Logistics:

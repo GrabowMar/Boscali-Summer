@@ -33,25 +33,19 @@ internal static class Qv7Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Qv7Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Qv7Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
-        {
-            Debug.LogWarning("[QV7] " + Qv7Domain.BundleName + " is not in the asset store.");
-            return;
-        }
-        model = bundle.LoadAsset<GameObject>(Qv7Domain.AirframePrefabName);
-        if (model != null) AssetStore.UseGameShaders(model);
-        foreach (Material material in bundle.LoadAllAssets<Material>())
-        {
-            AssetStore.UseGameShader(material);
-            materials[material.name] = material;
-        }
+        model = AirframeInternals.LoadBundlePrefab(Qv7Domain.BundleName, MaxBundleBytes, Qv7Domain.AirframePrefabName, null, materials);
+        if (model == null)
+            Debug.LogWarning("[QV7] " + Qv7Domain.BundleName + " is not in the asset store or missing prefab '" + Qv7Domain.AirframePrefabName + "'.");
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Qv7Domain.BundleName, MaxBundleBytes, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Qv7Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         materials.Clear();
@@ -109,10 +103,8 @@ internal static class Qv7Visuals
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
-        Material art = materials[SkinName], night = materials[SkinName + "_PALA"];
+        Material art = LoadMaterial(SkinName), night = LoadMaterial(SkinName + "_PALA");
         Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
-        Texture2D scars = AirframeInternals.Map(Qv7Domain.InternalsBundleName, "Damage");
-        Texture2D dents = AirframeInternals.Map(Qv7Domain.InternalsBundleName, "NormalDmg");
         paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)night.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
@@ -122,8 +114,8 @@ internal static class Qv7Visuals
         paint.SetTexture(ShaderIds.Normal, normal);
         paint.SetTexture(ShaderIds.Metallic, metal);
         paint.SetTexture(ShaderIds.AO, occlusion);
-        if (scars != null) paint.SetTexture(ShaderIds.BasecolorDmg, scars);
-        if (dents != null) paint.SetTexture(ShaderIds.NormalDmg, dents);
+        AirframeInternals.BindLazyMap(paint, ShaderIds.BasecolorDmg, Qv7Domain.InternalsBundleName, "Damage");
+        AirframeInternals.BindLazyMap(paint, ShaderIds.NormalDmg, Qv7Domain.InternalsBundleName, "NormalDmg");
         for (int i = 0; i < skins.Count; i++)
         {
             Material[] all = skins[i].sharedMaterials;

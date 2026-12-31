@@ -15,36 +15,25 @@ internal sealed class MenuPalette
     private static Color cachedInk, cachedWarn, cachedAlert, cachedReady;
     private static int frame = -1;
 
-    public readonly Rgba Ink, InkHi, Ink2, InkDim, Hair, Txt, OnInk, OnInk2, Line, Plate, PlateHi, Panel, Scrim,
-        Amber, Red, Ready, Casing, Hub, Glow, Flash, FocusFill, DangerFill, DangerArmedFill, PillBg;
+    public readonly Rgba Ink, InkHi, Ink2, InkDim, Hair, Txt, OnInk, Line, Plate, Panel, Amber, Red, RedText, Ready;
 
     private MenuPalette(Color ink, Color warn, Color alert, Color ready, float dim)
     {
         var glass = new Color(0.012f, 0.020f, 0.012f, 1f);
         Color inkHi = Scale(ink, 0.99f / Mathf.Max(0.001f, Mathf.Max(ink.r, Mathf.Max(ink.g, ink.b))));
-        Ink = Rgb(ink, dim); InkHi = Rgb(inkHi, 1f);
-        Ink2 = Rgb(ink, 0.62f * dim);
-        InkDim = Rgb(ink, 0.38f);
+        Ink = Rgb(ink, dim); InkHi = Rgb(Color.Lerp(inkHi, Color.white, 0.8f), 1f);
+        Ink2 = Rgb(ink, 0.78f * dim);
+        InkDim = Rgb(ink, 0.55f);
         Hair = Rgb(ink, 1f).WithAlpha(0.24f);
-        Txt = Rgb(inkHi, dim).WithAlpha(0.96f);
+        // Plain green words sink into the plate over a bright sky; a little white keeps them light.
+        Txt = Rgb(Color.Lerp(inkHi, Color.white, 0.45f), dim).WithAlpha(0.96f);
 
         OnInk = Rgb(glass, 1f);
-        OnInk2 = Rgb(inkHi, 0.85f);
         Line = Rgb(ink, dim).WithAlpha(0.58f);
         Plate = Rgb(glass, 1f).WithAlpha(0.84f);
-        PlateHi = Rgb(Color.Lerp(glass, ink, 0.14f), 1f).WithAlpha(0.90f);
 
-        Panel = Rgb(glass, 1f).WithAlpha(0.86f);
-        Scrim = new Rgba(0f, 0f, 0f, 0f);
-        Amber = Rgb(warn, 1f); Red = Rgb(alert, 1f); Ready = Rgb(ready, 1f);
-        Casing = Rgb(glass, 1f).WithAlpha(0.90f);
-        Hub = Rgb(glass, 1f).WithAlpha(0.92f);
-        Glow = Rgb(inkHi, 1f).WithAlpha(0.28f);
-        Flash = Rgb(inkHi, 1f);
-        FocusFill = InkHi.WithAlpha(0.14f);
-        DangerFill = Red.WithAlpha(0.14f);
-        DangerArmedFill = Red.WithAlpha(0.30f);
-        PillBg = Rgb(Color.Lerp(glass, ink, 0.08f), 1f).WithAlpha(0.82f);
+        Panel = Rgb(glass, 1f).WithAlpha(0.9f);
+        Amber = Rgb(warn, 1f); Red = Rgb(alert, 1f); RedText = Rgb(Color.Lerp(alert, Color.white, 0.35f), 1f); Ready = Rgb(ready, 1f);
     }
 
     public static MenuPalette Get(bool dimmed = false)
@@ -58,7 +47,7 @@ internal sealed class MenuPalette
             {
                 cachedInk = ink; cachedWarn = warn; cachedAlert = alert; cachedReady = ready;
                 cached = new MenuPalette(ink, warn, alert, ready, 1f);
-                cachedDim = new MenuPalette(ink, warn, alert, ready, 0.72f);
+                cachedDim = new MenuPalette(ink, warn, alert, ready, 0.9f);
             }
         }
         return dimmed ? cachedDim : cached;
@@ -148,20 +137,33 @@ internal sealed class MenuTextPool : IMenuMetrics
     {
         public TMP_Text Text;
         public string Last;
-        public float Size = -1f, Spacing, Lines, X, Y, W, H;
+        public float Size = -1f, Lines, X, Y, W, H;
         public TextAlignmentOptions Alignment;
-        public bool Strong;
+        public bool Shout;
     }
-
-    private static bool Strong(MenuFont f) => f != MenuFont.Badge && f != MenuFont.State && f != MenuFont.Group;
 
     private const int MaxWidthCache = 512;
 
+    private sealed class WidthKeyComparer : IEqualityComparer<(MenuFont, string)>
+    {
+        public static readonly WidthKeyComparer Instance = new WidthKeyComparer();
+
+        public bool Equals((MenuFont, string) x, (MenuFont, string) y) =>
+            (int)x.Item1 == (int)y.Item1 && System.StringComparer.Ordinal.Equals(x.Item2, y.Item2);
+
+        public int GetHashCode((MenuFont, string) obj) =>
+            unchecked(((int)obj.Item1 * 397) ^ (obj.Item2 != null ? System.StringComparer.Ordinal.GetHashCode(obj.Item2) : 0));
+    }
+
     private readonly RectTransform parent;
     private readonly AvPool<Slot> pool;
-    private readonly Dictionary<(MenuFont, string), float> widths = new Dictionary<(MenuFont, string), float>(256);
-    private readonly Dictionary<MenuFont, float> naturalLines = new Dictionary<MenuFont, float>(8);
-    private readonly Dictionary<MenuFont, float> lineSpacings = new Dictionary<MenuFont, float>(8);
+    private readonly Dictionary<(MenuFont, string), float> widths = new Dictionary<(MenuFont, string), float>(256, WidthKeyComparer.Instance);
+    private readonly float[] naturalLines = new float[8];
+    private readonly bool[] hasNaturalLine = new bool[8];
+    private readonly float[] lineSpacings = new float[8];
+    private readonly bool[] hasLineSpacing = new bool[8];
+    private readonly List<TMP_Text> labels = new List<TMP_Text>();
+    private static Material face;
     private TMP_Text probe;
     private int created;
     private float screenHeight;
@@ -172,16 +174,27 @@ internal sealed class MenuTextPool : IMenuMetrics
         pool = new AvPool<Slot>(() => new Slot { Text = NewLabel("Label" + created++) }, (s, on) => AvBind.Active(s.Text, on), initialCapacity: 96, maxCapacity: 512);
     }
 
-    public void Reset() => widths.Clear();
+    /// <summary>A new aircraft brings a new font asset, so labels made for the last one go.</summary>
+    public void Reset()
+    {
+        widths.Clear();
+        System.Array.Clear(naturalLines, 0, naturalLines.Length);
+        System.Array.Clear(hasNaturalLine, 0, hasNaturalLine.Length);
+        System.Array.Clear(lineSpacings, 0, lineSpacings.Length);
+        System.Array.Clear(hasLineSpacing, 0, hasLineSpacing.Length);
+        if (probe != null) Face(probe);
+        foreach (TMP_Text label in labels) if (label != null) Face(label);
+    }
 
     public float Width(string text, MenuFont font)
     {
         if (string.IsNullOrEmpty(text)) return 0f;
         if (widths.TryGetValue((font, text), out float cached)) return cached;
         Probe(font);
+        string words = Shout(font) ? text : MenuText.Sentence(text);
 
         bool blank = text[0] == ' ' || text[text.Length - 1] == ' ';
-        float raw = blank ? probe.GetPreferredValues("|" + text + "|", 0f, 0f).x - probe.GetPreferredValues("||", 0f, 0f).x : probe.GetPreferredValues(text, 0f, 0f).x;
+        float raw = blank ? probe.GetPreferredValues("|" + words + "|", 0f, 0f).x - probe.GetPreferredValues("||", 0f, 0f).x : probe.GetPreferredValues(words, 0f, 0f).x;
 
         float w = raw * 1.02f;
         if (widths.Count >= MaxWidthCache) widths.Clear();
@@ -197,30 +210,42 @@ internal sealed class MenuTextPool : IMenuMetrics
             probe.gameObject.SetActive(false);
             probe.textWrappingMode = TextWrappingModes.NoWrap;
         }
-        probe.font = Face(Strong(font));
         probe.fontSize = MenuFonts.Size(font);
-        probe.characterSpacing = MenuFonts.Tracking(font) * 100f;
     }
 
-    private static TMP_FontAsset Face(bool strong)
+    // Only one-word tags stay in capitals.
+    private static bool Shout(MenuFont f) => f == MenuFont.Badge;
+
+    // The words of the helmet, like everything else on the visor.
+    private static void Face(TMP_Text label)
     {
-        TMP_FontAsset face = AvType.Face(strong ? AvFace.MonoStrong : AvFace.Mono);
-        return face != null ? face : TMP_Settings.defaultFontAsset;
+        if (VanillaHudStyle.TryHudFont(out TMP_FontAsset font, out Material material))
+        {
+            label.font = font;
+            if (material != null) label.fontSharedMaterial = material;
+            face = label.fontSharedMaterial;
+            return;
+        }
+        font = AvType.Face(AvFace.Mono);
+        label.font = font != null ? font : TMP_Settings.defaultFontAsset;
+        face = label.fontSharedMaterial;
     }
 
     private float NaturalLine(MenuFont font)
     {
-        if (naturalLines.TryGetValue(font, out float cached)) return cached;
+        int idx = (int)font;
+        if ((uint)idx < (uint)naturalLines.Length && hasNaturalLine[idx]) return naturalLines[idx];
         Probe(font);
         probe.lineSpacing = 0f;
         float pitch = (probe.GetPreferredValues("A\nA", 0f, 0f).y - probe.GetPreferredValues("A", 0f, 0f).y) / probe.fontSize;
-        naturalLines[font] = pitch;
+        if ((uint)idx < (uint)naturalLines.Length) { naturalLines[idx] = pitch; hasNaturalLine[idx] = true; }
         return pitch;
     }
 
     private float LineSpacing(MenuFont font)
     {
-        if (lineSpacings.TryGetValue(font, out float cached)) return cached;
+        int idx = (int)font;
+        if ((uint)idx < (uint)lineSpacings.Length && hasLineSpacing[idx]) return lineSpacings[idx];
         float natural = NaturalLine(font), spacing = 0f;
         if (natural > MenuFonts.LinePitch)
         {
@@ -231,16 +256,17 @@ internal sealed class MenuTextPool : IMenuMetrics
             float perUnit = (natural - tighter) / 10f;
             if (perUnit > 1e-5f) spacing = -(natural - MenuFonts.LinePitch) / perUnit;
         }
-        lineSpacings[font] = spacing;
+        if ((uint)idx < (uint)lineSpacings.Length) { lineSpacings[idx] = spacing; hasLineSpacing[idx] = true; }
         return spacing;
     }
 
     public void Begin(float screenH) { pool.BeginFrame(); screenHeight = screenH; }
 
-    public void Draw(string text, MenuFont font, float size, MenuRect r, Align align, Color color, bool top = false)
+    public void Draw(string text, MenuFont font, float scale, MenuRect r, Align align, Color color, bool top = false)
     {
         if (string.IsNullOrEmpty(text)) return;
 
+        float size = MenuFonts.Size(font) * scale;
         int lineCount = 1;
         for (int i = 0; i < text.Length; i++) if (text[i] == '\n') lineCount++;
         float minH = size * (NaturalLine(font) + MenuFonts.LinePitch * (lineCount - 1) + 0.1f);
@@ -254,16 +280,16 @@ internal sealed class MenuTextPool : IMenuMetrics
         TextAlignmentOptions alignment = top
             ? (align == Align.Left ? TextAlignmentOptions.TopLeft : align == Align.Right ? TextAlignmentOptions.TopRight : TextAlignmentOptions.Top)
             : (align == Align.Left ? TextAlignmentOptions.MidlineLeft : align == Align.Right ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.Midline);
-        float spacing = MenuFonts.Tracking(font) * 100f;
         if (s.Size != size) { s.Text.fontSize = size; s.Size = size; }
-        if (s.Spacing != spacing) { s.Text.characterSpacing = spacing; s.Spacing = spacing; }
         float lines = LineSpacing(font);
         if (s.Lines != lines) { s.Text.lineSpacing = lines; s.Lines = lines; }
-        bool strong = Strong(font);
-        if (s.Strong != strong) { s.Text.font = Face(strong); s.Strong = strong; }
+        bool shout = Shout(font);
         if (s.Alignment != alignment) { s.Text.alignment = alignment; s.Alignment = alignment; }
         AvBind.Color(s.Text, color);
-        if (s.Last != text) { s.Text.text = text; s.Last = text; }
+        // Dark words on a bright row: the helmet's dark edge would fill the letters.
+        Material wanted = color.maxColorComponent < 0.2f ? VanillaHudStyle.Plain(face) : face;
+        if (wanted != null && s.Text.fontSharedMaterial != wanted) s.Text.fontSharedMaterial = wanted;
+        if (s.Last != text || s.Shout != shout) { s.Text.text = shout ? text : MenuText.Sentence(text); s.Last = text; s.Shout = shout; }
         float y = screenHeight - r.B;
         if (s.X != r.L || s.Y != y || s.W != r.W || s.H != r.H)
         {
@@ -291,13 +317,14 @@ internal sealed class MenuTextPool : IMenuMetrics
         rt.SetParent(parent, false);
         rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.zero; rt.pivot = Vector2.zero;
         var label = go.GetComponent<TextMeshProUGUI>();
-        label.font = Face(false);
+        Face(label);
         label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Ellipsis;
         label.richText = false;
         label.raycastTarget = false;
         label.enableAutoSizing = false;
         label.isTextObjectScaleStatic = true;
+        labels.Add(label);
         return label;
     }
 }

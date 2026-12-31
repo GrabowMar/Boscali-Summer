@@ -50,14 +50,17 @@ public static class AvBindMath
 
     public static int QuantizeInt(float v) => QuantizeStep(v, 1f);
 
-    public static ulong HashChars(char[] buf, int len)
+    public static ulong HashChars(char[] buf, int len) => HashChars(buf, 0, len);
+
+    public static ulong HashChars(char[] buf, int offset, int len)
     {
-        if (buf == null || len <= 0) return 14695981039346656037UL;
-        int n = len < buf.Length ? len : buf.Length;
+        if (buf == null || len <= 0 || offset < 0 || offset >= buf.Length) return 14695981039346656037UL;
+        int avail = buf.Length - offset;
+        int n = len < avail ? len : avail;
         ulong h = 14695981039346656037UL;
         for (int i = 0; i < n; i++)
         {
-            h ^= buf[i];
+            h ^= buf[offset + i];
             h *= 1099511628211UL;
         }
         return h;

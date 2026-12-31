@@ -39,6 +39,7 @@ internal sealed partial class OpsSitesPanel
         WarOpsActionId.MoverTracking => d.Mode == 0 ? MfdStrings.OpsPanel.EffectMoverArea : MfdStrings.OpsPanel.EffectMoverLock,
         WarOpsActionId.AsatLaunch => MfdStrings.OpsPanel.EffectAsat,
         WarOpsActionId.TungstenRod => d.Mode == 0 ? MfdStrings.OpsPanel.EffectRodHeavy : MfdStrings.OpsPanel.EffectRodCluster,
+        WarOpsActionId.DropPod => MfdStrings.OpsPanel.EffectDropPod,
         WarOpsActionId.JamRadar => d.Mode == 0 ? MfdStrings.OpsPanel.EffectJamHold : MfdStrings.OpsPanel.EffectJamPulse,
         WarOpsActionId.CommsBlackout => d.Mode == 0 ? MfdStrings.OpsPanel.EffectBlackoutLocal : MfdStrings.OpsPanel.EffectBlackoutRelay,
         WarOpsActionId.AdNetDown => d.Mode == 0 ? MfdStrings.OpsPanel.EffectAdNet : MfdStrings.OpsPanel.EffectAdNetBoth,
@@ -56,6 +57,7 @@ internal sealed partial class OpsSitesPanel
         WarOpsActionId.ReconPass => d.Mode == 0 ? 9000f : 18000f,
         WarOpsActionId.MoverTracking => 12000f,
         WarOpsActionId.TungstenRod => d.Mode == 0 ? OpsOrbit.RodBlastM : OpsOrbit.StarfallSpreadM + OpsOrbit.StarfallBlastM,
+        WarOpsActionId.DropPod => 800f, // it lands on the nearest open ground
         WarOpsActionId.PrecisionStrike when d.Mode == 1 => OpsGunnery.FoundSpreadM, // it goes for the marker itself
         _ => OpsOrders.EffectRadiusM(in d, 0f), // a large sector widens it once the order names one
     };

@@ -5,13 +5,14 @@ using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Effects.Dlss;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 
-/// <summary>Creates and bundles the config groups of the cockpit extension: autopilot, cockpit controls, HUD, performance and quality of life.</summary>
+/// <summary>Creates and bundles the config groups of the cockpit extension: autopilot, cockpit controls, HUD, performance, quality of life and mouse aim.</summary>
 internal sealed class CockpitSettings
 {
     public AutopilotSettings Autopilot { get; }
@@ -19,6 +20,7 @@ internal sealed class CockpitSettings
     public HudSettings Hud { get; }
     public PerformanceSettings Performance { get; }
     public QoLSettings QoL { get; }
+    public readonly MouseAimSettings MouseAim;
 
     public CockpitSettings(ModuleContext ctx)
     {
@@ -27,6 +29,7 @@ internal sealed class CockpitSettings
         Hud = new HudSettings(ctx);
         Performance = new PerformanceSettings(ctx);
         QoL = new QoLSettings(ctx);
+        MouseAim = new MouseAimSettings(ctx);
     }
 }
 
@@ -139,6 +142,7 @@ internal sealed class HudSettings
     public ConfigEntry<bool> Reactive { get; }
     public ConfigEntry<float> VisorSound { get; }
     public ConfigEntry<float> TextEdge { get; }
+    public ConfigEntry<KeyCode> FocusKey { get; }
 
     // Event log filter: one toggle per message class; INFO always shows.
     private static readonly (EventClass Class, string Key, string Label, string Help)[] FeedKinds =
@@ -216,6 +220,9 @@ internal sealed class HudSettings
         TextEdge = tac.Entry("TextEdge", d.TextEdge,
             "Dark outline width around HUD text for contrast over bright skies (0 to 0.25).",
             new AcceptableValueRange<float>(0f, BoardOptions.TextEdgeMax));
+        FocusKey = tac.Key("FocusKey", KeyCode.Z,
+            "Focus mode: switches the whole HUD off and on again; only a faint dot stays where the nose points. None disables the key.",
+            MfdStrings.Settings.FocusKey, "Switches the whole HUD off, only a faint aiming dot stays. Warnings are then only heard.", onPrompt: true);
 
         for (int i = 0; i < FeedKinds.Length; i++)
             feedShow[i] = tac.ClientToggle(FeedKinds[i].Key, true,
@@ -389,19 +396,24 @@ internal sealed class HudSettings
 internal enum MsaaCap { Game = 0, X4 = 4, X2 = 2, Off = 1 }
 
 /// <summary>
-/// Config entries for client frame rate savings: adaptive effects, shadow, MSAA, LOD, grass and render scale caps, thinner
-/// far tracers and hidden distant units.
+/// Config entries for client frame rate savings: the unified Game/CPU Optimization slider ([Performance] OptimizationLevel),
+/// adaptive frame-budget relief, display hardware caps (MSAA, Render Scale, Lighter Logs), and legacy tuning compatibility keys.
 /// </summary>
 internal sealed class PerformanceSettings
 {
+    public ConfigEntry<OptimizationTier> OptimizationLevel { get; }
     public ConfigEntry<bool> Enabled { get; }
+    public ConfigEntry<bool> BackgroundFpsCap { get; }
+    public ConfigEntry<FxQualityOverride> FxQuality { get; }
     public ConfigEntry<bool> LodBiasFloor { get; }
     public ConfigEntry<bool> ShadowDistanceCap { get; }
+    public ConfigEntry<ShadowCascadeCap> ShadowCascades { get; }
     public ConfigEntry<bool> NoShadows { get; }
     public ConfigEntry<bool> DetailCap { get; }
     public ConfigEntry<bool> RenderScaleCap { get; }
     public ConfigEntry<MsaaCap> AntiAliasingCap { get; }
     public ConfigEntry<float> RenderScale { get; }
+    public ConfigEntry<UpscalerFilterCap> UpscalerFilter { get; }
     public ConfigEntry<bool> QuietUnityLogs { get; }
     public ConfigEntry<bool> SkipRemoteTurretSearch { get; }
     public ConfigEntry<bool> ThinDistantTracers { get; }
@@ -410,8 +422,12 @@ internal sealed class PerformanceSettings
     public PerformanceSettings(ModuleContext ctx)
     {
         SettingsSection perf = ctx.Settings("Performance");
-        Func<string> foreignSavings = () => ClientSavings.IsForeignOwned ? "Managed by NO_Optimisation (installed)." : null;
         Func<string> dlssManaged = () => DlssService.IsSrActive ? MfdStrings.SettingsUi.ManagedByDlss : null;
+
+        OptimizationLevel = perf.Entry("OptimizationLevel", VisualProfile.DefaultOptimization,
+            "Progressive game & CPU optimization tier (Off, Light, Balanced, Aggressive, MaxFps). " +
+            "Scales distant unit sleep, particle/light culling, HUD/minimap cadence, unit detail, and base-game caps. " +
+            "Zero-tradeoff leak & bug fixes stay active even at Off.");
 
         Enabled = perf.ClientToggle("Enabled", true,
             "Adapt only Boscali-owned cosmetic effects after sustained slow flight frames. " +
@@ -421,35 +437,38 @@ internal sealed class PerformanceSettings
             MfdStrings.Options.CockpitEnabledTip,
             SettingsTab.Performance, "FRAME BUDGET", ClientPreset.Saver);
 
-        LodBiasFloor = perf.ClientToggle("LodBiasFloor", false,
-            "Client-local Unity tuning that lowers the LOD bias to at most 1.0 (game default 4), so distant " +
-            "models drop to cheaper levels sooner. Restored when switched off. " +
-            "Applies immediately; no restart required.",
-            MfdStrings.Settings.LodCap,
-            MfdStrings.Options.CockpitLodBiasFloorTip,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
+        BackgroundFpsCap = perf.ClientToggle("BackgroundFpsCap", true,
+            "Throttle rendering to 1/6 frame rate while the game window is unfocused using OnDemandRendering. " +
+            "Simulation and multiplayer networking keep running at full rate. Restored on focus.",
+            MfdStrings.Settings.BackgroundFpsCap,
+            MfdStrings.Options.CockpitBackgroundFpsCapTip,
+            SettingsTab.Performance, "FRAME BUDGET", new bool?[] { true, true, true });
 
-        ShadowDistanceCap = perf.ClientToggle("ShadowDistanceCap", false,
-            "Client-local Unity tuning that caps shadow distance at 1000 m (game default 2000 m), which skips far " +
-            "shadow-cascade work. Restored when switched off. " +
-            "Applies immediately; no restart required.",
-            MfdStrings.Settings.ShadowCap,
-            MfdStrings.Options.CockpitShadowDistanceCapTip,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced);
+        FxQuality = perf.Entry("FxQuality", FxQualityOverride.Game,
+            "Legacy effect budget override (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        NoShadows = perf.ClientToggle("NoShadows", false,
-            "Client-local Unity tuning that turns off sun shadows (shadow distance 0). The biggest single saving on CPU " +
-            "and GPU in busy missions, at a visible cost to the look. Restored when switched off. Applies immediately.",
-            MfdStrings.Settings.NoShadows,
-            MfdStrings.Options.CockpitNoShadowsTip,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
+        // Legacy performance-cap keys collapsed into [Performance] OptimizationLevel; kept bound for ConfigKeyTripwireTests.
+        LodBiasFloor = perf.Entry("LodBiasFloor", false,
+            "Legacy LOD bias cap override (driven by [Performance] OptimizationLevel; kept for config compatibility).");
 
-        DetailCap = perf.ClientToggle("DetailCap", false,
-            "Client-local Unity tuning that turns grass off and halves tree range (the game's own GRASS and TREE RANGE), " +
-            "without changing your saved game settings. Restored when switched off. Applies immediately.",
-            MfdStrings.Settings.DetailCap,
-            MfdStrings.Options.CockpitDetailCapTip,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
+        ShadowDistanceCap = perf.Entry("ShadowDistanceCap", false,
+            "Legacy shadow distance cap override (driven by [Performance] OptimizationLevel; kept for config compatibility).");
+
+        ShadowCascades = perf.ClientChoice("ShadowCascades", ShadowCascadeCap.Game,
+            "Client-local Unity tuning that caps the number of sun shadow cascades (Game leaves it alone, 2 or 1). " +
+            "Cuts shadow rendering submission work on large battles. Restored when set back to Game.",
+            MfdStrings.Settings.ShadowCascades,
+            MfdStrings.Options.CockpitShadowCascadesTip,
+            new[] { MfdStrings.Settings.Game, "2", "1" },
+            SettingsTab.Performance, "BASE GAME",
+            presets: new ShadowCascadeCap?[] { ShadowCascadeCap.Game, ShadowCascadeCap.Game, ShadowCascadeCap.One },
+            values: new[] { ShadowCascadeCap.Game, ShadowCascadeCap.Two, ShadowCascadeCap.One });
+
+        NoShadows = perf.Entry("NoShadows", false,
+            "Legacy disable-shadows override (kept for config compatibility; set via .cfg / F1 Expert mode if desired).");
+
+        DetailCap = perf.Entry("DetailCap", false,
+            "Legacy grass/tree detail cap override (driven by [Performance] OptimizationLevel; kept for config compatibility).");
 
         AntiAliasingCap = perf.ClientChoice("AntiAliasingCap", MsaaCap.Game,
             "Client-local Unity tuning that sets at most this many MSAA samples, whatever the game's anti-aliasing menu says " +
@@ -470,7 +489,7 @@ internal sealed class PerformanceSettings
             MfdStrings.Settings.RenderScale,
             MfdStrings.Options.CockpitRenderScaleCapTip,
             out ClientSettingToggle scaleToggle,
-            SettingsTab.Performance, "BASE GAME", ClientPreset.OffOnQualityBalanced, gate: dlssManaged);
+            SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort, gate: dlssManaged);
 
         RenderScale = perf.ClientLevel("RenderScale", 0.8f,
             "Share of the screen resolution the 3D scene renders at while RenderScaleCap " +
@@ -478,35 +497,48 @@ internal sealed class PerformanceSettings
             0.5f, 1f, 0.05f,
             MfdStrings.Settings.Resolution,
             MfdStrings.Options.CockpitRenderScaleTip,
-            SettingsTab.Performance, "BASE GAME", requires: scaleToggle, gate: dlssManaged);
+            SettingsTab.Performance, "BASE GAME", requires: scaleToggle, gate: dlssManaged,
+            presets: new float?[] { null, null, 0.75f });
+
+        UpscalerFilter = perf.ClientChoice("UpscalerFilter", UpscalerFilterCap.Auto,
+            "URP 17 upscaling filter used when RenderScaleCap is on and DLSS is inactive. " +
+            "STP falls back to FSR when unsupported. Restored when off or when DLSS is active.",
+            MfdStrings.Settings.UpscalerFilter,
+            MfdStrings.Options.CockpitUpscalerFilterTip,
+            new[]
+            {
+                MfdStrings.Settings.UpscalerAuto,
+                MfdStrings.Settings.UpscalerLinear,
+                MfdStrings.Settings.UpscalerFsr,
+                MfdStrings.Settings.UpscalerStp,
+            },
+            SettingsTab.Performance, "BASE GAME",
+            requires: scaleToggle,
+            presets: new UpscalerFilterCap?[] { UpscalerFilterCap.Auto, UpscalerFilterCap.Auto, UpscalerFilterCap.Stp },
+            values: new[] { UpscalerFilterCap.Auto, UpscalerFilterCap.Linear, UpscalerFilterCap.Fsr, UpscalerFilterCap.Stp },
+            gate: dlssManaged,
+            visible: () => !DlssService.IsSrActive);
 
         QuietUnityLogs = perf.ClientToggle("QuietUnityLogs", false,
             "Skip stack trace generation for ordinary Unity logs and warnings. Messages still appear; " +
             "error, exception and assertion diagnostics are unchanged. Restored when switched off.",
             MfdStrings.Settings.LighterLogs,
             MfdStrings.Options.CockpitQuietUnityLogsTip,
-            SettingsTab.Performance, "BASE GAME");
+            SettingsTab.Performance, "BASE GAME", ClientPreset.LastResort);
 
-        SkipRemoteTurretSearch = perf.ClientToggle("SkipRemoteTurretSearch", true,
-            "When joined to someone else's game, skip the turret datalink target search the client " +
-            "runs for every unit and never uses. No effect while hosting or in single player.",
-            MfdStrings.Settings.SkipIdleSearch,
-            MfdStrings.Options.CockpitSkipRemoteTurretSearchTip,
-            SettingsTab.Performance, "FAR UNITS", ClientPreset.Saver, gate: foreignSavings);
+        SkipRemoteTurretSearch = perf.Entry("SkipRemoteTurretSearch", true,
+            "Legacy remote turret datalink skip switch (driven by [Performance] OptimizationLevel; kept for config compatibility).");
 
-        ThinDistantTracers = perf.ClientToggle("ThinDistantTracers", true,
-            "When joined to someone else's game, draw fewer of other units' bullets past 2.5 km " +
-            "and none past 15 km. Visual only; hits are unchanged.",
-            MfdStrings.Settings.ThinFarTracers,
-            MfdStrings.Options.CockpitThinDistantTracersTip,
-            SettingsTab.Performance, "FAR UNITS", ClientPreset.Saver, gate: foreignSavings);
+        ThinDistantTracers = perf.Entry("ThinDistantTracers", true,
+            "Legacy distant tracer thinning switch (driven by [Performance] OptimizationLevel; kept for config compatibility).");
 
-        SleepDistantUnits = perf.ClientToggle("SleepDistantUnits", false,
-            "Stop drawing aircraft, vehicles and ships more than 8 km away (models, particles, lights). " +
-            "The unit you fly, follow or have targeted always draws. A zoomed camera can show missing units.",
-            MfdStrings.Settings.SleepFarUnits,
-            MfdStrings.Options.CockpitSleepDistantUnitsTip,
-            SettingsTab.Performance, "FAR UNITS", ClientPreset.LastResort, gate: foreignSavings);
+        SleepDistantUnits = perf.Entry("SleepDistantUnits", false,
+            "Legacy distant unit presentation sleep switch (driven by [Performance] OptimizationLevel; kept for config compatibility).");
+
+        FxBus.SetOptimizationTier(OptimizationLevel.Value);
+        EventHandler onOptChanged = (_, __) => FxBus.SetOptimizationTier(OptimizationLevel.Value);
+        OptimizationLevel.SettingChanged += onOptChanged;
+        ctx.OnTeardown(() => OptimizationLevel.SettingChanged -= onOptChanged);
     }
 }
 
@@ -517,6 +549,7 @@ internal sealed class QoLSettings
     public ConfigEntry<KeyCode> MarkCameraKey { get; }
     public ConfigEntry<bool> GunAimAssist { get; }
     public ConfigEntry<bool> AllowGunAimAssist { get; }
+    public ConfigEntry<bool> SkipEmptyWeapons { get; }
     public ConfigEntry<bool> SeparateSpeedbrake { get; }
     public ConfigEntry<KeyCode> SpeedbrakeKey { get; }
     public ConfigEntry<string> SpeedbrakeHotas { get; }
@@ -543,10 +576,15 @@ internal sealed class QoLSettings
             MfdStrings.Settings.GunAimAssist,
             MfdStrings.Options.CockpitAllowGunAimAssistTip,
             tableSection: "COMBAT");
-        SeparateSpeedbrake = qol.ClientToggle("SeparateSpeedbrake", false,
+        SkipEmptyWeapons = qol.ClientToggle("SkipEmptyWeapons", true,
+            "Next and previous weapon pass over stations that have nothing left. When all are empty the switch works as in the stock game.",
+            MfdStrings.Settings.SkipEmptyWeapons,
+            "Next and previous weapon pass over stations that have nothing left.",
+            SettingsTab.Hud, "FLIGHT AIDS");
+        SeparateSpeedbrake = qol.ClientToggle("OwnSpeedbrakeControl", true,
             "Client-local quality-of-life speedbrake. When on, hold the speedbrake key, the F1 HOTAS button or both controller triggers " +
             "to deploy your own aircraft's speedbrake regardless of throttle position, and it no longer opens with the stock throttle-linked airbrake. " +
-            "When off, the stock airbrake behavior is unchanged.",
+            "When off, or while no key, button or pair of controller triggers is there to hold it, the stock airbrake behavior is unchanged.",
             MfdStrings.Settings.SeparateSpeedbrake,
             MfdStrings.Options.CockpitSeparateSpeedbrakeTip,
             SettingsTab.Hud, "FLIGHT AIDS");
@@ -561,4 +599,121 @@ internal sealed class QoLSettings
             null,
             new ConfigurationManagerAttributes { Category = "QoL", DispName = "Speedbrake HOTAS button", Order = 26 }));
     }
+}
+
+/// <summary>
+/// Config entries for the arcade mouse-aim flight director: enable toggle, feel preset, sensitivity, vertical inversion,
+/// auto-level, override sync, envelope limiter, reticle display, and free-look/toggle hotkeys.
+/// </summary>
+internal sealed class MouseAimSettings
+{
+    public readonly ConfigEntry<bool> Enabled;
+    public readonly ConfigEntry<MouseAimPreset> Preset;
+    public readonly ConfigEntry<float> Sensitivity;
+    public readonly ConfigEntry<bool> InvertY;
+    public readonly ConfigEntry<MouseAimAutoLevel> AutoLevel;
+    public readonly ConfigEntry<MouseAimOverrideSync> OverrideSync;
+    public readonly ConfigEntry<bool> EnvelopeLimit;
+    public readonly ConfigEntry<MouseAimReticleStyle> ReticleStyle;
+    public readonly ConfigEntry<float> ReticleOpacity;
+    public readonly ConfigEntry<KeyCode> FreeLookKey;
+    public readonly ConfigEntry<KeyCode> ToggleKey;
+
+    public MouseAimSettings(ModuleContext ctx)
+    {
+        SettingsSection mouse = ctx.Settings("MouseAim");
+        MouseAimConfig d = MouseAimConfig.Default;
+
+        Enabled = mouse.ClientToggle("Enabled", d.Enabled,
+            "Enable arcade mouse-aim flight control: point the cursor where you want to fly and the instructor coordinates roll, pitch and yaw. Manual keyboard or HOTAS input always overrides. Applies immediately.",
+            MfdStrings.Settings.MouseAim,
+            MfdStrings.Options.MouseAimEnabledTip,
+            out ClientSettingToggle enabledRow,
+            SettingsTab.Hud, "MOUSE AIM");
+
+        Preset = mouse.ClientChoice("Preset", d.Preset,
+            "Overall instructor feel preset: Fighter (crisp and aggressive), Balanced (default), or Smooth (softer turns and fine aim).",
+            MfdStrings.Settings.MouseAimPreset,
+            MfdStrings.Options.MouseAimPresetTip,
+            new[] { MfdStrings.Settings.MouseAimPresetFighter, MfdStrings.Settings.MouseAimPresetBalanced, MfdStrings.Settings.MouseAimPresetSmooth },
+            SettingsTab.Hud, "MOUSE AIM", requires: enabledRow);
+
+        Sensitivity = mouse.ClientLevel("Sensitivity", d.Sensitivity,
+            "Mouse aim turn sensitivity multiplier (0.25 to 2.50; default 1.00). Scales automatically with camera zoom FOV.",
+            0.25f, 2.50f, 0.05f,
+            MfdStrings.Settings.MouseAimSensitivity,
+            MfdStrings.Options.MouseAimSensitivityTip,
+            SettingsTab.Hud, "MOUSE AIM",
+            format: v => AvNum.Fixed(v, 2) + "x",
+            requires: enabledRow, ringGroup: "mouse-aim-sens");
+
+        AutoLevel = mouse.ClientChoice("AutoLevel", d.AutoLevel,
+            "How wings level after a turn: Off holds any bank angle, Gentle levels shallow banks while preserving steep turns and inverted flight, Horizon always levels back upright.",
+            MfdStrings.Settings.MouseAimAutoLevel,
+            MfdStrings.Options.MouseAimAutoLevelTip,
+            new[] { MfdStrings.Settings.Off, MfdStrings.Settings.MouseAimAutoLevelGentle, MfdStrings.Settings.MouseAimAutoLevelHorizon },
+            SettingsTab.Hud, "MOUSE AIM", requires: enabledRow);
+
+        OverrideSync = mouse.ClientChoice("OverrideSync", d.OverrideSync,
+            "How the world aim target behaves during manual keyboard flight input: Smart follows your nose on pitch or yaw and holds aim on roll, FollowNose always tracks your nose, HoldAim keeps the world aim point fixed.",
+            MfdStrings.Settings.MouseAimOverrideSync,
+            MfdStrings.Options.MouseAimOverrideSyncTip,
+            new[] { MfdStrings.Settings.MouseAimOverrideSmart, MfdStrings.Settings.MouseAimOverrideFollowNose, MfdStrings.Settings.MouseAimOverrideHoldAim },
+            SettingsTab.Hud, "MOUSE AIM", requires: enabledRow);
+
+        InvertY = mouse.ClientToggle("InvertY", d.InvertY,
+            "Reverse vertical mouse aim so pulling the mouse down aims the nose up. Applies immediately.",
+            MfdStrings.Settings.MouseAimInvertY,
+            MfdStrings.Options.MouseAimInvertYTip,
+            SettingsTab.Hud, "MOUSE AIM", requires: enabledRow);
+
+        EnvelopeLimit = mouse.ClientToggle("EnvelopeLimit", d.EnvelopeLimit,
+            "Progressively cap instructor pitch demand near critical AoA and G limits, with automatic stall recovery. Manual keyboard pitch always bypasses the limiter.",
+            MfdStrings.Settings.MouseAimEnvelopeLimit,
+            MfdStrings.Options.MouseAimEnvelopeLimitTip,
+            SettingsTab.Hud, "MOUSE AIM", requires: enabledRow);
+
+        ReticleStyle = mouse.ClientChoice("ReticleStyle", d.ReticleStyle,
+            "HUD aim reticle style while mouse aim is active: Tactical (corner arcs, tether and envelope cues), Minimal (clean brackets only), or Off.",
+            MfdStrings.Settings.MouseAimReticleStyle,
+            MfdStrings.Options.MouseAimReticleStyleTip,
+            new[] { MfdStrings.Settings.MouseAimReticleTactical, MfdStrings.Settings.MouseAimReticleMinimal, MfdStrings.Settings.Off },
+            SettingsTab.Hud, "MOUSE AIM", requires: enabledRow);
+
+        ConfigEntry<MouseAimReticleStyle> reticleEntry = ReticleStyle;
+        ReticleOpacity = mouse.ClientLevel("ReticleOpacity", d.ReticleOpacity,
+            "Opacity of the mouse aim reticle and cues on the HUD (0.20 to 1.00; default 0.85).",
+            0.20f, 1.00f, 0.05f,
+            MfdStrings.Settings.MouseAimReticleOpacity,
+            MfdStrings.Options.MouseAimReticleOpacityTip,
+            SettingsTab.Hud, "MOUSE AIM",
+            format: v => AvNum.Percent(v),
+            requires: enabledRow, ringGroup: "mouse-aim-hud",
+            visible: () => reticleEntry.Value != MouseAimReticleStyle.Off);
+
+        FreeLookKey = mouse.Key("FreeLookKey", KeyCode.Mouse2,
+            "Hold to look around freely while keeping your aircraft flying toward the locked aim point (default Mouse2 / middle mouse button; the game's Free Look binding also works).",
+            MfdStrings.Settings.MouseAimFreeLookKey,
+            MfdStrings.Options.MouseAimFreeLookKeyTip,
+            onPrompt: false);
+
+        ToggleKey = mouse.Key("ToggleKey", KeyCode.None,
+            "Hotkey to toggle mouse aim mode on or off in flight (default None).",
+            MfdStrings.Settings.MouseAimToggleKey,
+            MfdStrings.Options.MouseAimToggleKeyTip,
+            onPrompt: false);
+    }
+
+    public MouseAimConfig ToDomainConfig() => new MouseAimConfig
+    {
+        Enabled = Enabled.Value,
+        Preset = Preset.Value,
+        Sensitivity = Sensitivity.Value,
+        InvertY = InvertY.Value,
+        AutoLevel = AutoLevel.Value,
+        OverrideSync = OverrideSync.Value,
+        EnvelopeLimit = EnvelopeLimit.Value,
+        ReticleStyle = ReticleStyle.Value,
+        ReticleOpacity = ReticleOpacity.Value,
+    };
 }

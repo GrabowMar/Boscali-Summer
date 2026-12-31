@@ -16,16 +16,8 @@ internal static class RadGhostLook
     {
         public float NoiseScale, ScanDensity, ShimmerCm, FarDistance, EmberRate, EmberScale;
 
-        public bool Hell;
-
         public static readonly Profile Aircraft = new Profile
             { NoiseScale = 0.5f, ScanDensity = 2f, ShimmerCm = 4f, FarDistance = 4000f, EmberRate = 400f, EmberScale = 1f };
-
-        public static readonly Profile HellVehicle = new Profile
-            { NoiseScale = 0.35f, FarDistance = 3000f, EmberRate = 150f, EmberScale = 1.5f, Hell = true };
-
-        public static readonly Profile HellBuilding = new Profile
-            { NoiseScale = 0.07f, FarDistance = 12000f, EmberRate = 14f, EmberScale = 3f, Hell = true };
     }
 
     internal sealed class Handle
@@ -37,7 +29,6 @@ internal static class RadGhostLook
         private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         private readonly ParticleSystem embers;
         private readonly float rate;
-        private readonly bool isRadGhost;
         private float strength = 1f;
         private float shimmerCm;
         private float emberMultiplier = 1f;
@@ -52,7 +43,6 @@ internal static class RadGhostLook
             Root = root;
             rate = profile.EmberRate;
             shimmerCm = profile.ShimmerCm;
-            isRadGhost = !profile.Hell;
             material = GetSharedMaterial(profile);
             Vector3 rootPos = root.transform.position;
             anchorPos = new Vector4(rootPos.x, rootPos.y, rootPos.z, 0f);
@@ -115,12 +105,9 @@ internal static class RadGhostLook
         {
             if (removed || material == null) return;
             block.SetFloat(StrengthId, strength);
-            if (isRadGhost)
-            {
-                block.SetColor(PhaseTintId, phaseTint);
-                block.SetVector(AnchorPosId, anchorPos);
-                block.SetFloat(ShimmerId, shimmerCm);
-            }
+            block.SetColor(PhaseTintId, phaseTint);
+            block.SetVector(AnchorPosId, anchorPos);
+            block.SetFloat(ShimmerId, shimmerCm);
             for (int i = 0; i < renderers.Count; i++)
             {
                 Renderer r = renderers[i];
@@ -174,20 +161,17 @@ internal static class RadGhostLook
     private static Material GetSharedMaterial(Profile profile)
     {
         if (SharedMaterials.TryGetValue(profile, out Material mat) && mat != null) return mat;
-        Shader shader = profile.Hell ? SpookAssets.Hellfire : SpookAssets.RadGhost;
+        Shader shader = SpookAssets.RadGhost;
         if (shader == null) return null;
         mat = new Material(shader)
         {
-            name = profile.Hell ? "BoscaliSummer.Hellfire" : "BoscaliSummer.RadGhost",
+            name = "BoscaliSummer.RadGhost",
             enableInstancing = true
         };
         mat.SetFloat(NoiseScaleId, profile.NoiseScale);
         mat.SetFloat(FarId, profile.FarDistance);
-        if (!profile.Hell)
-        {
-            mat.SetFloat(ScanDensityId, profile.ScanDensity);
-            mat.SetFloat(ShimmerId, profile.ShimmerCm);
-        }
+        mat.SetFloat(ScanDensityId, profile.ScanDensity);
+        mat.SetFloat(ShimmerId, profile.ShimmerCm);
         SharedMaterials[profile] = mat;
         return mat;
     }
@@ -334,8 +318,8 @@ internal static class RadGhostLook
     {
         Mesh mesh = MeshOf(source);
         bool surface = mesh.isReadable;
-        ParticleSystem ps = NewEmbers(profile.Hell ? "HellEmbers" : "RadGhostEmbers", surface ? root : source.transform, profile.EmberScale,
-            Mathf.CeilToInt(profile.EmberRate * 2f), profile.Hell ? FireColour : EmberColour);
+        ParticleSystem ps = NewEmbers("RadGhostEmbers", surface ? root : source.transform, profile.EmberScale,
+            Mathf.CeilToInt(profile.EmberRate * 2f), EmberColour);
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = true;
         if (!surface)

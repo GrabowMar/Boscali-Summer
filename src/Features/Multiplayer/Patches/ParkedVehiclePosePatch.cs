@@ -19,10 +19,11 @@ internal static class ParkedVehiclePose
 
     internal static void StandOnLast(GroundVehicleNetworkTransform net)
     {
-        if (net.SnapshotBuffer.Count == 0) return;
+        if (net == null || net.SnapshotBuffer == null || net.SnapshotBuffer.Count == 0) return;
         NetworkTransformBase.LocalSnapshot last = net.SnapshotBuffer.Get(net.SnapshotBuffer.Count - 1).Snapshot;
         if (!(last.rotation is Quaternion rotation)) return;
         GroundVehicle vehicle = net.GroundVehicle;
+        if (vehicle == null || vehicle.rb == null) return;
         Vector3 position = last.globalPos.ToLocalPosition();
         vehicle.transform.SetPositionAndRotation(position, rotation);
         vehicle.rb.position = position;
@@ -84,8 +85,9 @@ internal static class ParkedVehicleLatePosePatch
     {
         try
         {
+            if (__instance == null) return;
             GroundVehicle vehicle = __instance.GroundVehicle;
-            if (vehicle != null && vehicle.IsClientOnly && vehicle.rb.isKinematic) ParkedVehiclePose.StandOnLast(__instance);
+            if (vehicle != null && vehicle.rb != null && vehicle.IsClientOnly && vehicle.rb.isKinematic) ParkedVehiclePose.StandOnLast(__instance);
         }
         catch (Exception error)
         {

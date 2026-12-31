@@ -11,7 +11,7 @@ internal static class GlowFx
     private static Texture2D texture;
     private static Material cached;
 
-    public static Material Glow => cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+    public static Material Glow => cached != null && texture != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
 
     internal static void Release()
     {
@@ -56,7 +56,7 @@ internal static class GlowFx
             if (texture != null) return texture;
             const int res = 128;
             texture = new Texture2D(res, res, TextureFormat.RGBA32, false)
-                { name = "BoscaliSummer.GlowTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                { name = "BoscaliSummer.GlowTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
             var px = new Color[res * res];
             for (int y = 0; y < res; y++)
                 for (int x = 0; x < res; x++)
@@ -100,7 +100,7 @@ internal static class SmokeFx
     {
         get
         {
-            Material smoke = cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+            Material smoke = cached != null && (gameLook || puff != null) && MaterialPool.IsUsable(cached.shader) ? cached : Make();
             if (!gameLook && smoke != null && Time.unscaledTime >= nextLookAt) TakeGameLook(smoke);
             return smoke;
         }
@@ -140,6 +140,8 @@ internal static class SmokeFx
     internal static void Release()
     {
         cached = null;
+        gameLook = false;
+        nativeSmokeMidground = null;
         nextLookAt = 0f;
         if (puff != null)
         {
@@ -183,7 +185,7 @@ internal static class SmokeFx
             if (puff != null) return puff;
             const int res = 64;
             puff = new Texture2D(res, res, TextureFormat.RGBA32, false)
-                { name = "BoscaliSummer.SmokePuffTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                { name = "BoscaliSummer.SmokePuffTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
             var px = new Color[res * res];
             for (int y = 0; y < res; y++)
                 for (int x = 0; x < res; x++)
@@ -219,10 +221,14 @@ internal static class LandingSmoke
         Material mat = SmokeFx.Puff;
         if (Datum.origin == null || mat == null) return null;
 
+        Vector3 localPos = new GlobalPosition(globalLanding.x, globalLanding.y, globalLanding.z).ToLocalPosition();
+        if (!persistent && FxFrame.ShouldCull(localPos, 4000f, checkBehind: true, behindMarginM: 200f))
+            return null;
+
         var go = new GameObject(persistent ? "BoscaliSummer.LandingZoneSmoke" : "BoscaliSummer.LandingSmoke");
         go.SetActive(false);
         go.transform.SetParent(Datum.origin, false);
-        go.transform.position = new GlobalPosition(globalLanding.x, globalLanding.y, globalLanding.z).ToLocalPosition();
+        go.transform.position = localPos;
         go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
 
         ParticleSystem particles = go.AddComponent<ParticleSystem>();
@@ -238,7 +244,7 @@ internal static class LandingSmoke
         main.startColor = new ParticleSystem.MinMaxGradient(
             new Color(0.55f, 0.95f, 0.6f, 1f), new Color(0.35f, 0.85f, 0.4f, 1f));
         main.gravityModifier = -0.05f;
-        main.maxParticles = MaximumParticles;
+        main.maxParticles = Mathf.Max(24, FxBudget.ScaleCount(MaximumParticles, FxBus.Profile.ParticleScale));
         main.simulationSpace = ParticleSystemSimulationSpace.Local;
         main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
 

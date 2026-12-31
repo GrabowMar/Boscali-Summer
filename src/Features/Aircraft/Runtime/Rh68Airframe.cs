@@ -145,10 +145,15 @@ internal static class Rh68Template
         prefab.AddComponent<Rh68StealthSystems>().Configure(aircraft, nodes);
         prefab.AddComponent<Rh68GunAim>().Configure(aircraft, nodes);
 
+        AirframeSound.Give(aircraft, "rh68", rotors: true);
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "WingUp_L", new Vector3(0.5f, 1f, 0.5f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "WingUp_R", new Vector3(0.5f, 1f, 0.5f));
         AirframeHitboxes.Wire(aircraft);
+        // After Wire, which puts every centre of mass in the middle of the hit shapes. The other name keeps it: see MassCentrePatches.
+        Transform nose = Array.Find(aircraft.GetComponentsInChildren<AeroPart>(true), p => p.name == "Fuselage_Nose").transform;
+        nose.GetComponent<AeroPart>().centerOfMass = Fs76Template.Pivot("Rh68NoseMass", nose,
+            nose.position + aircraft.transform.forward * (Rh68Specs.NoseMassAheadM - aircraft.transform.InverseTransformPoint(nose.position).z), aircraft.transform.rotation);
         prefab.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
         Vector3 At(string node) => aircraft.transform.InverseTransformPoint(nodes[node].position);
         GameObject beam = AirframeLights.Refit(aircraft, nodes, At("NavLight_Port"), At("NavLight_Tail"), At("LandingLight"));

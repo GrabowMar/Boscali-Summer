@@ -59,7 +59,7 @@ internal static class Jf45Template
 
         Dictionary<string, Transform> nodes = Jf45Visuals.InstallModel(aircraft);
         Jf45Systems systems = prefab.AddComponent<Jf45Systems>();
-        Dictionary<string, AeroPart> parts = BuildParts(aircraft, parameters, nodes);
+        Dictionary<string, AeroPart> parts = BuildParts(aircraft, parameters, nodes, Jf45Domain.Parts, Jf45Domain.Tanks);
         LandingGear nose = FitGear(aircraft, parts, nodes, systems);
         Turbojet[] jets = FitEngines(aircraft, parts, nodes, systems);
         FitSensors(aircraft, parts, nodes);
@@ -70,7 +70,7 @@ internal static class Jf45Template
         Jf45Visuals.Paint(aircraft, parameters);
         FitLamps(aircraft, nodes);
 
-        AirframeSound.Give(aircraft, "hx42");
+        AirframeSound.Give(aircraft, "jf45");
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "WingTip_L", new Vector3(.02f, .5f, .2f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "WingTip_R", new Vector3(.98f, .5f, .2f));
@@ -127,23 +127,23 @@ internal static class Jf45Template
         p.cornerSpeed = Jf45Domain.AiCornerSpeed;
         p.PIDReferenceAirspeed = Jf45Domain.CornerSpeed;
         Array.Resize(ref p.airfoils, p.airfoils.Length + 1);
-        p.airfoils[p.airfoils.Length - 1] = WingChart();
+        p.airfoils[p.airfoils.Length - 1] = WingChart("JF45_wing", Jf45Domain.FoilDeg, Jf45Domain.FoilLift, Jf45Domain.FoilDrag);
         d.aircraftParameters = p;
         return d;
     }
 
     // The game reads its charts at minus the angle of attack and turns the sign of the lift again.
-    private static Airfoil WingChart()
+    internal static Airfoil WingChart(string name, float[] deg, float[] lifts, float[] drags)
     {
         var lift = new List<Keyframe>();
         var drag = new List<Keyframe>();
-        for (int i = -Jf45Domain.FoilDeg.Length + 1; i < Jf45Domain.FoilDeg.Length; i++)
+        for (int i = -deg.Length + 1; i < deg.Length; i++)
         {
-            float x = Math.Sign(i) * Jf45Domain.FoilDeg[Math.Abs(i)] * Mathf.Deg2Rad;
-            lift.Add(new Keyframe(x, Math.Sign(i) * Jf45Domain.FoilLift[Math.Abs(i)]));
-            drag.Add(new Keyframe(x, Jf45Domain.FoilDrag[Math.Abs(i)]));
+            float x = Math.Sign(i) * deg[Math.Abs(i)] * Mathf.Deg2Rad;
+            lift.Add(new Keyframe(x, Math.Sign(i) * lifts[Math.Abs(i)]));
+            drag.Add(new Keyframe(x, drags[Math.Abs(i)]));
         }
-        return new Airfoil { name = "JF45_wing", liftCoef = Lines(lift), dragCoef = Lines(drag) };
+        return new Airfoil { name = name, liftCoef = Lines(lift), dragCoef = Lines(drag) };
     }
 
     private static AnimationCurve Lines(List<Keyframe> points)
@@ -157,7 +157,7 @@ internal static class Jf45Template
     private static Transform Pivot(string name, Transform parent, Vector3 at, Quaternion turn) => Fs76Template.Pivot(name, parent, at, turn);
 
     /// <summary>A frame whose right is <paramref name="right"/> and whose up is as near to <paramref name="up"/> as that allows.</summary>
-    private static Quaternion Frame(Vector3 right, Vector3 up)
+    internal static Quaternion Frame(Vector3 right, Vector3 up)
     {
         Vector3 forward = Vector3.Cross(right, up).normalized;
         return Quaternion.LookRotation(forward, Vector3.Cross(forward, right));
@@ -165,7 +165,12 @@ internal static class Jf45Template
 
     // ---- parts ----
 
-    private static Dictionary<string, AeroPart> BuildParts(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
+    internal delegate void WingFitter(in Jf45Domain.PartSpec spec, AeroPart part, int chart, Dictionary<string, Transform> nodes);
+
+    /// <summary>Takes the donor's parts away and builds those of <paramref name="layout"/>, the art of each on it. Hinged parts keep their
+    /// art where it is: <paramref name="fitWing"/> hangs it on a hinge.</summary>
+    internal static Dictionary<string, AeroPart> BuildParts(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes,
+        Jf45Domain.PartSpec[] layout, (string part, float kg)[] tanks, Func<string, bool> hinged = null, WingFitter fitWing = null)
     {
         Transform root = aircraft.transform;
         AeroPart body = aircraft.GetComponent<AeroPart>();
@@ -188,8 +193,9 @@ internal static class Jf45Template
         DestroyAll<BayDoor>(aircraft);
         foreach (Gun old in aircraft.GetComponentsInChildren<Gun>(true)) Object.DestroyImmediate(old.gameObject);
 
+        bool Moves(in Jf45Domain.PartSpec part) => hinged != null ? hinged(part.Name) : Hinged(part);
         var parts = new Dictionary<string, AeroPart>(StringComparer.Ordinal);
-        foreach (Jf45Domain.PartSpec spec in Jf45Domain.Parts)
+        foreach (Jf45Domain.PartSpec spec in layout)
         {
             Vector3 spot = root.TransformPoint(new Vector3(spec.X, spec.Y, spec.Z));
             bool engine = spec.Name.StartsWith(Jf45Domain.EnginePart, StringComparison.Ordinal);
@@ -203,7 +209,7 @@ internal static class Jf45Template
                 part.centerOfMass = host;
                 // The engine's own art is its nozzle, which leaves with it.
                 Transform art = nodes[engine ? spec.Name.Replace(Jf45Domain.EnginePart, "Nozzle") : spec.Name];
-                if (!Hinged(spec.Name)) art.SetParent(host, true);
+                if (!Moves(spec)) art.SetParent(host, true);
             }
             parts.Add(spec.Name, part);
 
@@ -220,9 +226,9 @@ internal static class Jf45Template
             part.disintegrationEffects = stock.disintegrationEffects;
             part.disintegrateObjects = Array.Empty<GameObject>();
             foreach (Collider old in part.GetComponents<Collider>()) Object.DestroyImmediate(old);
-            FitWing(spec, part, parameters.airfoils.Length - 1, nodes);
+            (fitWing ?? FitWing)(spec, part, parameters.airfoils.Length - 1, nodes);
             Cb43Template.ApplyDurability(new Cb43Domain.PartSpec(spec.Name, spec.Parent, spec.Kg, part.criticalPart, spec.ArmourMm, 1.15f, 1.15f),
-                part, body, Hinged(spec.Name) ? .65f : part.criticalPart ? 1.15f : .88f);
+                part, body, Moves(spec) ? .65f : part.criticalPart ? 1.15f : .88f);
             part.structuralThreshold = 0f; // damage weakens a joint; it falls off when that breaks, not at a number of its own
             part.Joints = part == body ? Array.Empty<PartJoint>() : new[]
             {
@@ -240,7 +246,7 @@ internal static class Jf45Template
             foreach (Collider hull in old.GetComponents<Collider>()) Object.DestroyImmediate(hull);
             Object.DestroyImmediate(old);
         }
-        FitTanks(aircraft, parts);
+        FitTanks(aircraft, parts, tanks);
         return parts;
     }
 
@@ -270,12 +276,12 @@ internal static class Jf45Template
         return all;
     }
 
-    private static bool Hinged(string part) => part.StartsWith("Elevon", StringComparison.Ordinal) ||
-        part.StartsWith("Canard", StringComparison.Ordinal) || part.StartsWith("VTail", StringComparison.Ordinal);
+    private static bool Hinged(in Jf45Domain.PartSpec part) => part.WingArea > 0f && (part.Name.StartsWith("Elevon", StringComparison.Ordinal) ||
+        part.Name.StartsWith("Canard", StringComparison.Ordinal) || part.Name.StartsWith("VTail", StringComparison.Ordinal));
 
     // Hosts never turn: the game holds them together with rigid joints. Lift acts along the up of a frame that stands where the part
     // balances. On a control surface the game turns that frame, and a second one on the model's hinge copies the angle.
-    private static void FitWing(in Jf45Domain.PartSpec spec, AeroPart part, int chart, Dictionary<string, Transform> nodes)
+    internal static void SetChart(in Jf45Domain.PartSpec spec, AeroPart part, int chart)
     {
         part.SetWingArea(spec.WingArea);
         part.wingEffectiveness = 1f;
@@ -284,9 +290,13 @@ internal static class Jf45Template
         part.airflowChanneling = 0f;
         part.centerOfLift = Vector3.zero;
         part.airfoil = chart;
+    }
 
+    private static void FitWing(in Jf45Domain.PartSpec spec, AeroPart part, int chart, Dictionary<string, Transform> nodes)
+    {
+        SetChart(spec, part, chart);
         Transform balance = part.centerOfMass, root = part.parentUnit.transform;
-        if (!Hinged(spec.Name))
+        if (!Hinged(spec))
         {
             part.liftNormal = Pivot(spec.Name + "_Lift", balance, balance.position, root.rotation);
             return;
@@ -323,11 +333,11 @@ internal static class Jf45Template
         }
     }
 
-    private static void FitTanks(Aircraft aircraft, Dictionary<string, AeroPart> parts)
+    private static void FitTanks(Aircraft aircraft, Dictionary<string, AeroPart> parts, (string part, float kg)[] tanks)
     {
         FuelTank[] old = aircraft.GetComponentsInChildren<FuelTank>(true);
         string settings = JsonUtility.ToJson(old[0]);
-        foreach ((string part, float kg) in Jf45Domain.Tanks)
+        foreach ((string part, float kg) in tanks)
         {
             FuelTank tank = parts[part].gameObject.AddComponent<FuelTank>();
             JsonUtility.FromJsonOverwrite(settings, tank);
@@ -377,7 +387,7 @@ internal static class Jf45Template
         return nose;
     }
 
-    private static void FitLeg(Aircraft aircraft, LandingGear leg, AeroPart host, Transform art, Transform wheel, Quaternion hingeFrame, in Jf45Domain.GearSpec spec)
+    internal static void FitLeg(Aircraft aircraft, LandingGear leg, AeroPart host, Transform art, Transform wheel, Quaternion hingeFrame, in Jf45Domain.GearSpec spec)
     {
         Transform root = aircraft.transform;
         Vector3 axle = wheel.position;
@@ -403,7 +413,7 @@ internal static class Jf45Template
         leg.axle = moving;
         leg.strutRotationTransform = moving;
         leg.strutRotation = 0f;
-        leg.wheels = new[] { wheel }; // it stays on the model's piston or arm, which Jf45Systems moves after the axle
+        leg.wheels = new[] { wheel }; // it stays on the model's piston or arm, which the aircraft's own systems move after the axle
         leg.joints = Array.Empty<LandingGear.IKJoint>();
         leg.movingParts = Array.Empty<GearPart>();
         leg.gearDoors = new List<LandingGear.GearDoor>();
@@ -414,7 +424,7 @@ internal static class Jf45Template
         leg.dampingRate = spec.Damping;
         leg.contactArea = spec.ContactArea;
         leg.steeringSpeed = 60f;
-        leg.steeringLock = 0f; // Jf45Systems opens it by speed
+        leg.steeringLock = 0f; // the aircraft's own systems open it by speed
 
         Transform stop = Pivot(art.name + "_Stop", level, axle + root.up * (spec.Travel - spec.Radius - spec.Sag), root.rotation);
         leg.bumpStop = stop.gameObject;
@@ -440,31 +450,29 @@ internal static class Jf45Template
         return joint;
     }
 
-    private static void AddDoor(LandingGear leg, Transform door, float turn) =>
+    internal static void AddDoor(LandingGear leg, Transform door, float turn) =>
         leg.gearDoors.Add(new LandingGear.GearDoor { transform = Seat(door), closedAngle = Vector3.zero, openAngle = new Vector3(turn, 0f, 0f) });
 
     // ---- engines ----
 
-    // The donor has one engine: it goes to port, and a copy of it to starboard.
-    private static Turbojet[] FitEngines(Aircraft aircraft, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes, Jf45Systems systems)
+    /// <summary>The donor has one engine: it goes to port, and a copy of it to starboard.</summary>
+    internal static Turbojet[] SplitEngine(Aircraft aircraft, Transform engineL, Transform engineR)
     {
         Turbojet[] stock = aircraft.GetComponentsInChildren<Turbojet>(true);
         JetNozzle[] loose = aircraft.GetComponentsInChildren<JetNozzle>(true);
-        if (stock.Length == 0 || loose.Length == 0) throw new InvalidOperationException("JF-45 donor has no engine with a nozzle.");
+        if (stock.Length == 0 || loose.Length == 0) throw new InvalidOperationException("The Revoker has no engine with a nozzle.");
         Turbojet port = stock[0];
         for (int i = 1; i < stock.Length; i++)
         {
             if (stock[i].gameObject != aircraft.gameObject) Object.DestroyImmediate(stock[i].gameObject);
             else Object.DestroyImmediate(stock[i]);
         }
-        Transform engineL = parts[Jf45Domain.EnginePart + "_L"].transform;
-        Transform engineR = parts[Jf45Domain.EnginePart + "_R"].transform;
         // On Fighter1 the single Turbojet can live on the aircraft root or an ancestor of the new engine parts:
         // stripping or cloning port.gameObject directly would destroy/clone the airframe itself.
         bool portShared = port.gameObject == aircraft.gameObject ||
             engineL.IsChildOf(port.transform) || engineR.IsChildOf(port.transform);
         JetNozzle outlet = loose[0];
-        if (outlet.afterburners == null || outlet.afterburners.Length == 0) throw new InvalidOperationException("JF-45 donor's engine has no afterburner.");
+        if (outlet.afterburners == null || outlet.afterburners.Length == 0) throw new InvalidOperationException("The Revoker's engine has no afterburner.");
         if (!portShared)
         {
             foreach (Collider old in port.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(old);
@@ -558,7 +566,12 @@ internal static class Jf45Template
             starboard = Object.Instantiate(port, engineR, false);
             port.transform.SetParent(engineL, false);
         }
-        var jets = new[] { port, starboard };
+        return new[] { port, starboard };
+    }
+
+    private static Turbojet[] FitEngines(Aircraft aircraft, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes, Jf45Systems systems)
+    {
+        Turbojet[] jets = SplitEngine(aircraft, parts[Jf45Domain.EnginePart + "_L"].transform, parts[Jf45Domain.EnginePart + "_R"].transform);
         var nozzles = new JetNozzle[2];
         var aims = new Transform[2];
         for (int i = 0; i < 2; i++)
@@ -581,7 +594,7 @@ internal static class Jf45Template
             nozzle.thrustProportion = 1f;
             nozzle.vectorTransforms = Array.Empty<Transform>();
             if (nozzle.heatHaze.system != null && nozzle.heatHaze.system.TryGetComponent(out ParticleSystemRenderer haze)) haze.enabled = true;
-            FitReheat(nozzle, thrust);
+            FitReheat(nozzle, thrust, Jf45Domain.WetThrustN - Jf45Domain.DryThrustN, new Vector2(Jf45Domain.NozzleW, Jf45Domain.NozzleH));
 
             // It burns as much for its thrust as the donor's engine does.
             float share = Jf45Domain.DryThrustN / Mathf.Max(1f, jet.maxThrust);
@@ -604,30 +617,34 @@ internal static class Jf45Template
 
     private const float StockNozzleExitM = 1.04f; // outer width of the Revoker's round nozzle, which its flame fills
 
-    // The donor's flame, pressed flat between the two flaps. Its nozzle rewrites the flame's own scale, so the fit sits on a parent.
-    private static void FitReheat(JetNozzle nozzle, Transform thrust)
+    /// <summary>The donor's flame, pressed to the size of the nozzle's mouth. Its nozzle rewrites the flame's own scale, so the fit sits on a parent.</summary>
+    internal static void FitReheat(JetNozzle nozzle, Transform thrust, float wet, Vector2 mouth)
     {
         JetNozzle.Afterburner stage = nozzle.afterburners[0];
         nozzle.afterburners = new[] { stage };
-        float wet = Jf45Domain.WetThrustN - Jf45Domain.DryThrustN;
         stage.fuelConsumption *= wet / Mathf.Max(1f, stage.thrust);
         stage.thrust = wet;
         stage.thrustDirection = thrust;
 
-        Transform fit = new GameObject("JF45_FlatFlame").transform;
-        fit.SetParent(thrust, false);
-        fit.localPosition = new Vector3(0f, 0f, .35f); // the flame starts between the flaps, not behind them
-        fit.localScale = new Vector3(Jf45Domain.NozzleW / StockNozzleExitM, Jf45Domain.NozzleH / StockNozzleExitM, 1f);
         if (stage.flameRenderer != null)
         {
-            Transform flame = stage.flameRenderer.transform;
-            flame.SetParent(fit, false);
-            Bounds b = flame.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null ? mesh.sharedMesh.bounds : default;
-            flame.SetLocalPositionAndRotation(new Vector3(-b.center.x, -b.center.y, -b.max.z), Quaternion.identity);
+            SeatFlame(stage.flameRenderer.transform, thrust, new Vector3(mouth.x, mouth.y, StockNozzleExitM));
             stage.flameRenderer.enabled = false; // the nozzle shows it in reheat
         }
         // The model has a glowing duct of its own; the donor's round liner would stick out of the flat one.
         if (stage.nozzleGlowRenderer != null && stage.nozzleGlowRenderer.TryGetComponent(out MeshFilter liner)) liner.sharedMesh = null;
+    }
+
+    /// <summary>Puts a copy of the donor's flame in a nozzle; <paramref name="size"/> is the mouth, and the length as if for a round nozzle that wide.</summary>
+    internal static void SeatFlame(Transform flame, Transform thrust, Vector3 size)
+    {
+        Transform fit = new GameObject("Flame_Fit").transform;
+        fit.SetParent(thrust, false);
+        fit.localPosition = new Vector3(0f, 0f, .35f * size.z / StockNozzleExitM); // the flame starts inside the nozzle, not behind it
+        fit.localScale = size / StockNozzleExitM;
+        flame.SetParent(fit, false);
+        Bounds b = flame.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null ? mesh.sharedMesh.bounds : default;
+        flame.SetLocalPositionAndRotation(new Vector3(-b.center.x, -b.center.y, -b.max.z), Quaternion.identity);
     }
 
     // ---- equipment ----

@@ -25,6 +25,7 @@ internal sealed class NvgPass : ScriptableRenderPass, ICommandBufferPass, IDispo
     private Camera camera;
     private RenderTexture meter;
     private RenderTextureDescriptor cameraTarget;
+    private readonly AsyncReadbackTickets meterTickets;
     private bool hooked, pending;
     private int meterGeneration;
     private float nextMeter;
@@ -40,7 +41,12 @@ internal sealed class NvgPass : ScriptableRenderPass, ICommandBufferPass, IDispo
     internal bool Metered { get; private set; }
     internal int ExecutedFrame { get; private set; } = -1;
 
-    internal NvgPass() { renderPassEvent = RenderPassEvent.AfterRenderingTransparents; requiresIntermediateTexture = true; }
+    internal NvgPass()
+    {
+        meterTickets = new AsyncReadbackTickets(OnMeter);
+        renderPassEvent = RenderPassEvent.AfterRenderingTransparents;
+        requiresIntermediateTexture = true;
+    }
 
     internal void Bind(Camera target, Material phosphorMaterial, Material heatMaterial)
     {
@@ -89,8 +95,7 @@ internal sealed class NvgPass : ScriptableRenderPass, ICommandBufferPass, IDispo
         if (meterNow)
         {
             cmd.Blit(ShaderIds.BoscaliNvgFrame, meter, phosphor, 1);
-            int generation = meterGeneration;
-            cmd.RequestAsyncReadback(meter, request => OnMeter(request, generation));
+            cmd.RequestAsyncReadback(meter, meterTickets.Rent(meterGeneration));
             pending = true;
             nextMeter = Time.unscaledTime + MeterInterval;
         }
@@ -181,7 +186,11 @@ internal sealed class NvgPass : ScriptableRenderPass, ICommandBufferPass, IDispo
         Rest();
         camera = null;
         phosphor = heat = null;
-        if (meter != null) UnityEngine.Object.Destroy(meter);
+        if (meter != null)
+        {
+            meter.Release();
+            UnityEngine.Object.Destroy(meter);
+        }
         meter = null;
     }
 }

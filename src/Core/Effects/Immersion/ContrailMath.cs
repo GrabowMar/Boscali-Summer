@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
@@ -160,7 +161,7 @@ internal static class ContrailMath
     {
         float b0 = VortexSpacing(span);
         if (!(massKg > 0f) || !(density > 0.01f) || !(speed > 20f)) return 0.6f;
-        float circulation = massKg * 9.81f / (density * speed * b0);
+        float circulation = massKg * Scalar.Pull / (density * speed * b0);
         return Clamp(circulation / (6.2831853f * b0), 0.15f, 4f);
     }
 

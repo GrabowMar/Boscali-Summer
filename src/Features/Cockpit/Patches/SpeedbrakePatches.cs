@@ -20,6 +20,7 @@ internal static class SpeedbrakeAirbrakePatch
         bool ___deployWithReverseThrust, out SpeedbrakeInput.ThrottleOverrideState __state)
     {
         __state = default;
+        if (!SpeedbrakeInput.IsActive) return;
         try
         {
             Aircraft plane = ___attachedAircraft != null ? ___attachedAircraft : ___aircraft;
@@ -36,6 +37,7 @@ internal static class SpeedbrakeAirbrakePatch
     [HarmonyFinalizer]
     private static Exception Finalizer(Exception __exception, SpeedbrakeInput.ThrottleOverrideState __state)
     {
+        if (!__state.Active && __exception == null) return null;
         try
         {
             SpeedbrakeInput.EndOverride(__state);
@@ -61,7 +63,7 @@ internal static class SpeedbrakeSurfacePatch
         out SpeedbrakeInput.ThrottleOverrideState __state)
     {
         __state = default;
-        if (___maxSplit <= 0f) return;
+        if (!SpeedbrakeInput.IsActive || ___maxSplit <= 0f) return;
         try
         {
             __state = SpeedbrakeInput.BeginOverride(___aircraft, ___controlInputs);
@@ -75,6 +77,7 @@ internal static class SpeedbrakeSurfacePatch
     [HarmonyFinalizer]
     private static Exception Finalizer(Exception __exception, SpeedbrakeInput.ThrottleOverrideState __state)
     {
+        if (!__state.Active && __exception == null) return null;
         try
         {
             SpeedbrakeInput.EndOverride(__state);

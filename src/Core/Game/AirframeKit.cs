@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Mirage;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
@@ -392,9 +393,9 @@ internal static class AirframePrefabBank
 /// </summary>
 internal class AirframeInternalCollisionFilter : MonoBehaviour
 {
-    private readonly List<Collider> scratch = new List<Collider>(32);
+    protected readonly List<Collider> scratch = new List<Collider>(32);
     private readonly List<Collider> queryScratch = new List<Collider>(32);
-    [SerializeField] private Aircraft aircraft;
+    [SerializeField] protected Aircraft aircraft;
 
     public void Configure(Aircraft owner)
     {
@@ -408,7 +409,7 @@ internal class AirframeInternalCollisionFilter : MonoBehaviour
         IgnoreInternalContacts();
     }
 
-    private void Awake()
+    protected virtual void Awake()
     {
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
         if (aircraft != null)
@@ -419,17 +420,30 @@ internal class AirframeInternalCollisionFilter : MonoBehaviour
         IgnoreInternalContacts();
     }
 
-    private void OnDestroy()
+    protected virtual void OnDestroy()
     {
         if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
     }
 
-    public void IgnoreInternalContacts()
+    // Also after the weapons or the physics change: new stores bring their own colliders.
+    public virtual void IgnoreInternalContacts()
     {
+        CollectColliders();
+        int count = scratch.Count;
+        for (int i = 0; i < count; i++)
+        {
+            Collider a = scratch[i];
+            for (int j = i + 1; j < count; j++)
+                Physics.IgnoreCollision(a, scratch[j], true);
+        }
+    }
+
+    protected void CollectColliders()
+    {
+        scratch.Clear();
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
         if (aircraft == null) return;
 
-        scratch.Clear();
         aircraft.GetComponentsInChildren(true, queryScratch);
         CollectUniqueColliders(queryScratch);
         if (aircraft.partLookup != null)
@@ -445,14 +459,6 @@ internal class AirframeInternalCollisionFilter : MonoBehaviour
             }
         }
         queryScratch.Clear();
-
-        int count = scratch.Count;
-        for (int i = 0; i < count; i++)
-        {
-            Collider a = scratch[i];
-            for (int j = i + 1; j < count; j++)
-                Physics.IgnoreCollision(a, scratch[j], true);
-        }
     }
 
     private void CollectUniqueColliders(List<Collider> colliders)
@@ -584,8 +590,24 @@ internal sealed class AirframeHookSpec
 /// </summary>
 internal static class AirframeHookRegistry
 {
+    private sealed class DefRefComparer : IEqualityComparer<AircraftDefinition>
+    {
+        public static readonly DefRefComparer Instance = new DefRefComparer();
+        public bool Equals(AircraftDefinition x, AircraftDefinition y) => ReferenceEquals(x, y);
+        public int GetHashCode(AircraftDefinition obj) => obj != null ? RuntimeHelpers.GetHashCode(obj) : 0;
+    }
+
+    private const int MaxCachedDefs = 256;
     private static readonly Dictionary<string, AirframeHookSpec> byKey = new Dictionary<string, AirframeHookSpec>(StringComparer.Ordinal);
+    private static readonly Dictionary<AircraftDefinition, AirframeHookSpec> byDef = new Dictionary<AircraftDefinition, AirframeHookSpec>(32, DefRefComparer.Instance);
+    private static readonly Dictionary<string, bool> allowedBySubsystem = new Dictionary<string, bool>(16, StringComparer.Ordinal);
     private static readonly List<AirframeHookSpec> ordered = new List<AirframeHookSpec>(16);
+    private static readonly HashSet<string> everRegistered = new HashSet<string>(StringComparer.Ordinal);
+
+    static AirframeHookRegistry()
+    {
+        MissionProfile.Changed += () => allowedBySubsystem.Clear();
+    }
 
     public static IReadOnlyList<AirframeHookSpec> Specs => ordered;
 
@@ -595,8 +617,14 @@ internal static class AirframeHookRegistry
         if (byKey.TryGetValue(spec.JsonKey, out AirframeHookSpec existing))
             ordered.Remove(existing);
         byKey[spec.JsonKey] = spec;
+        everRegistered.Add(spec.JsonKey);
+        byDef.Clear();
         ordered.Add(spec);
     }
+
+    /// <summary>One of the mod's aircraft while its code is switched off for this mission: still in the encyclopedia, but not to be offered.</summary>
+    public static bool IsSwitchedOff(string jsonKey) =>
+        jsonKey != null && everRegistered.Contains(jsonKey) && !byKey.ContainsKey(jsonKey);
 
     public static void Unregister(string jsonKey)
     {
@@ -604,6 +632,7 @@ internal static class AirframeHookRegistry
         if (byKey.TryGetValue(jsonKey, out AirframeHookSpec existing))
         {
             byKey.Remove(jsonKey);
+            byDef.Clear();
             ordered.Remove(existing);
         }
     }
@@ -611,17 +640,33 @@ internal static class AirframeHookRegistry
     public static void Clear()
     {
         byKey.Clear();
+        byDef.Clear();
+        allowedBySubsystem.Clear();
         ordered.Clear();
     }
 
     public static bool TryGet(Aircraft aircraft, out AirframeHookSpec spec, bool checkSubsystem = true)
     {
         spec = null;
-        if (aircraft == null || aircraft.definition == null) return false;
-        string key = aircraft.definition.jsonKey;
-        if (string.IsNullOrEmpty(key) || !byKey.TryGetValue(key, out AirframeHookSpec found)) return false;
-        if (checkSubsystem && !string.IsNullOrEmpty(found.Subsystem) && !MissionProfile.AllowsModule(found.Subsystem))
-            return false;
+        if (ordered.Count == 0 || aircraft == null) return false;
+        AircraftDefinition def = aircraft.definition;
+        if (def == null) return false;
+        if (!byDef.TryGetValue(def, out AirframeHookSpec found))
+        {
+            string key = def.jsonKey;
+            found = !string.IsNullOrEmpty(key) && byKey.TryGetValue(key, out AirframeHookSpec byName) ? byName : null;
+            if (byDef.Count < MaxCachedDefs) byDef[def] = found;
+        }
+        if (found == null) return false;
+        if (checkSubsystem && !string.IsNullOrEmpty(found.Subsystem))
+        {
+            if (!allowedBySubsystem.TryGetValue(found.Subsystem, out bool allowed))
+            {
+                allowed = MissionProfile.AllowsModule(found.Subsystem);
+                allowedBySubsystem[found.Subsystem] = allowed;
+            }
+            if (!allowed) return false;
+        }
         spec = found;
         return true;
     }

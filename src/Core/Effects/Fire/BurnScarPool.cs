@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects.Buildings;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Fire;
@@ -116,6 +117,7 @@ internal sealed class BurnScarPool
         public float OriginX;
         public float OriginZ;
         public GameObject Root;
+        public Transform RootTransform;
         public Mesh GroundMesh;
         public MeshRenderer GroundRenderer;
         public GameObject SnagObject;
@@ -142,6 +144,11 @@ internal sealed class BurnScarPool
     private readonly List<BurnChunk> dirtySnagChunks = new List<BurnChunk>(8);
     private readonly Dictionary<long, GroundSample> groundProbes = new Dictionary<long, GroundSample>(1024);
     private readonly RaycastHit[] raycastHits = new RaycastHit[8];
+    private float[] probeX = new float[32];
+    private float[] probeZ = new float[32];
+    private long[] batchKeys = new long[32];
+    private RaycastRequest[] batchRequests = new RaycastRequest[32];
+    private RaycastHit[] batchHits = new RaycastHit[32];
     private readonly Func<long, bool> hasBurnedCell;
 
     private readonly List<Vector3> buildVertices = new List<Vector3>(512);
@@ -168,15 +175,16 @@ internal sealed class BurnScarPool
         foreach (BurnChunk chunk in chunks.Values)
         {
             if (chunk.Root == null) continue;
+            Transform rootTransform = chunk.RootTransform != null ? chunk.RootTransform : chunk.Root.transform;
             if (chunk.GroundRenderer != null && chunk.HasGround)
             {
-                Vector3 center = chunk.Root.transform.TransformPoint(chunk.GroundCenterLocal);
+                Vector3 center = rootTransform.TransformPoint(chunk.GroundCenterLocal);
                 bool near = (center - position).sqrMagnitude < ForestCullDistanceSq;
                 if (chunk.GroundRenderer.enabled != near) chunk.GroundRenderer.enabled = near;
             }
             if (chunk.SnagRenderer != null && chunk.HasSnags)
             {
-                Vector3 center = chunk.Root.transform.TransformPoint(chunk.SnagCenterLocal);
+                Vector3 center = rootTransform.TransformPoint(chunk.SnagCenterLocal);
                 bool near = (center - position).sqrMagnitude < SnagCullDistanceSq;
                 if (chunk.SnagRenderer.enabled != near) chunk.SnagRenderer.enabled = near;
             }
@@ -189,7 +197,7 @@ internal sealed class BurnScarPool
         EnsureForestMaterials();
         if (forestMaterial == null) return;
 
-        int cap = Mathf.Max(32, FxBudget.ScaleCount(MaximumForestCells, FxBus.Scales.RenderTargets));
+        int cap = Mathf.Clamp(FxBus.Profile.FireScarCap, 32, MaximumForestCells);
         while (cellRing.Count >= cap)
         {
             long oldestKey = cellRing.Dequeue();
@@ -202,9 +210,28 @@ internal sealed class BurnScarPool
 
         float refLocalY = position.ToLocalPosition().y;
         float refGlobalY = position.y;
+        int n = cell.Count;
+        int probeCount = 1 + n * 4;
+        EnsureProbeCapacity(probeCount);
+        probeX[0] = cell.Center.X;
+        probeZ[0] = cell.Center.Z;
+        int pi = 1;
+        for (int k = 0; k < n; k++)
+        {
+            FireFrontCell.Point a = cell.Vertices[k];
+            FireFrontCell.Point b = cell.Vertices[(k + 1) % n];
+            float midX = (a.X + b.X) * 0.5f;
+            float midZ = (a.Z + b.Z) * 0.5f;
+
+            probeX[pi] = cell.Center.X + a.X * InnerRingT; probeZ[pi++] = cell.Center.Z + a.Z * InnerRingT;
+            probeX[pi] = cell.Center.X + midX * InnerRingT; probeZ[pi++] = cell.Center.Z + midZ * InnerRingT;
+            probeX[pi] = cell.Center.X + a.X; probeZ[pi++] = cell.Center.Z + a.Z;
+            probeX[pi] = cell.Center.X + midX; probeZ[pi++] = cell.Center.Z + midZ;
+        }
+        PrefetchGroundProbes(probeCount, refLocalY);
+
         ProbeGroundPoint(cell.Center.X, cell.Center.Z, refLocalY, refGlobalY, out float centerY, out Vector3 centerNormal);
 
-        int n = cell.Count;
         var innerPos = new Vector3[n * 2];
         var innerNorm = new Vector3[n * 2];
         var innerWorld = new Vector2[n * 2];
@@ -293,24 +320,38 @@ internal sealed class BurnScarPool
             }
             if (tooClose) continue;
 
-            ProbeGroundPoint(tx, tz, refLocalY, refGlobalY, out float gy, out _);
             pickedX[picked] = tx;
             pickedZ[picked] = tz;
             picked++;
-
-            chunk.Snags.Add(new SnagRecord
-            {
-                CellKey = cellKey,
-                GlobalX = tx,
-                GlobalY = gy,
-                GlobalZ = tz,
-                BornShaderTime = cell.BornShaderTime,
-                Life = cell.Life,
-                Seed = Deterministic.Hash(Mathf.RoundToInt(tx * 2f), Mathf.RoundToInt(tz * 2f), SeedSalt)
-            });
         }
 
-        if (picked > 0) MarkSnagDirty(chunk);
+        if (picked > 0)
+        {
+            EnsureProbeCapacity(picked);
+            for (int p = 0; p < picked; p++)
+            {
+                probeX[p] = pickedX[p];
+                probeZ[p] = pickedZ[p];
+            }
+            PrefetchGroundProbes(picked, refLocalY);
+            for (int p = 0; p < picked; p++)
+            {
+                float tx = pickedX[p];
+                float tz = pickedZ[p];
+                ProbeGroundPoint(tx, tz, refLocalY, refGlobalY, out float gy, out _);
+                chunk.Snags.Add(new SnagRecord
+                {
+                    CellKey = cellKey,
+                    GlobalX = tx,
+                    GlobalY = gy,
+                    GlobalZ = tz,
+                    BornShaderTime = cell.BornShaderTime,
+                    Life = cell.Life,
+                    Seed = Deterministic.Hash(Mathf.RoundToInt(tx * 2f), Mathf.RoundToInt(tz * 2f), SeedSalt)
+                });
+            }
+            MarkSnagDirty(chunk);
+        }
     }
 
     public void FlushDirtyChunks()
@@ -395,7 +436,7 @@ internal sealed class BurnScarPool
         forestMaterial = null;
         if (snagMaterial != null) UnityEngine.Object.Destroy(snagMaterial);
         snagMaterial = null;
-        AssetStore.ReleaseBundle(ForestResource, false);
+        AssetStore.ReleaseBundle(ForestResource, true);
         forestShaderSearched = false;
         ringHead = 0;
         warnedUnavailable = false;
@@ -476,6 +517,7 @@ internal sealed class BurnScarPool
             OriginX = originX,
             OriginZ = originZ,
             Root = root,
+            RootTransform = root.transform,
             GroundMesh = groundMesh,
             GroundRenderer = groundRenderer,
             SnagObject = snagObject,
@@ -536,6 +578,68 @@ internal sealed class BurnScarPool
         ProbeGroundPoint(gx, gz, refLocalY, refGlobalY, out float gy, out normal);
         localPos = new Vector3(gx - chunk.OriginX, gy, gz - chunk.OriginZ) + normal * GroundLift;
         worldXZ = new Vector2(gx, gz);
+    }
+
+    private void EnsureProbeCapacity(int needed)
+    {
+        if (probeX.Length >= needed) return;
+        int next = probeX.Length;
+        while (next < needed) next <<= 1;
+        probeX = new float[next];
+        probeZ = new float[next];
+        batchKeys = new long[next];
+        batchRequests = new RaycastRequest[next];
+        batchHits = new RaycastHit[next];
+    }
+
+    private void PrefetchGroundProbes(int count, float refLocalY)
+    {
+        if (count <= 0) return;
+        if (groundProbes.Count + count > MaximumGroundProbes) groundProbes.Clear();
+        int pending = 0;
+        for (int i = 0; i < count; i++)
+        {
+            float gx = probeX[i];
+            float gz = probeZ[i];
+            int qx = Mathf.RoundToInt(gx / GroundProbeResolution);
+            int qz = Mathf.RoundToInt(gz / GroundProbeResolution);
+            long probeKey = ((long)qx << 32) ^ (uint)qz;
+            if (groundProbes.ContainsKey(probeKey)) continue;
+            bool dup = false;
+            for (int j = 0; j < pending; j++)
+            {
+                if (batchKeys[j] == probeKey) { dup = true; break; }
+            }
+            if (dup) continue;
+            Vector3 local = new GlobalPosition(gx, 0f, gz).ToLocalPosition();
+            local.y = refLocalY + 60f;
+            batchKeys[pending] = probeKey;
+            batchRequests[pending] = new RaycastRequest(
+                local, Vector3.down, 140f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+            pending++;
+        }
+        if (pending == 0) return;
+
+        BatchRaycastService.ExecuteBatch(batchRequests.AsSpan(0, pending), batchHits.AsSpan(0, pending));
+        float seaFloor = Datum.LocalSeaY - 0.5f;
+        for (int i = 0; i < pending; i++)
+        {
+            RaycastHit hit = batchHits[i];
+            if (hit.collider == null)
+            {
+                groundProbes[batchKeys[i]] = default;
+                continue;
+            }
+            if (!(hit.collider is TerrainCollider)) continue;
+            float delta = hit.point.y - refLocalY;
+            if (delta < -22f || delta > 14f || hit.normal.y < 0.3f || hit.point.y < seaFloor) continue;
+            groundProbes[batchKeys[i]] = new GroundSample
+            {
+                Ok = true,
+                Y = hit.point.ToGlobalPosition().y,
+                Normal = hit.normal.normalized
+            };
+        }
     }
 
     private void ProbeGroundPoint(
@@ -857,7 +961,8 @@ internal sealed class BurnScarPool
 
     private GameObject Acquire()
     {
-        if (marks.Count < FxBudget.ScaleCount(MaximumScars, FxBus.Scales.RenderTargets))
+        int scarCap = Mathf.Clamp(FxBus.Profile.FireScarCap, 16, MaximumScars);
+        if (marks.Count < scarCap)
         {
             GameObject prefab = GameAssets.i != null ? GameAssets.i.scorchMarkDecal : null;
             if (prefab == null)

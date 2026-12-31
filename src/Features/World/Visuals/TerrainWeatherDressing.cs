@@ -47,11 +47,13 @@ internal sealed class TerrainRainDressing : IClientEffect
             if (map != null) pending.Add(map);
         }
         if (map == null) return;
-        Discover();
-        if (surfaces.Count == 0) return;
         snowLine = AtmosphericSurfaceMath.SnowLine(seaLevelC);
         float groundC = seaLevelC - 0.0065f * Mathf.Max(0f, groundHeight);
-        snowCover = AtmosphericSurfaceMath.AdvanceSnow(snowCover, Mathf.Clamp01(rain) * WeatherClimate.Snow(groundC), groundC, deltaTime);
+        // Skip hierarchy discovery and 65k height raycasts completely on warm, dry summer maps.
+        if (snowCover <= 0.001f && rain <= 0.001f && snowLine > 6500f && surfaces.Count == 0) return;
+        Discover();
+        if (surfaces.Count == 0) return;
+        snowCover = AtmosphericSurfaceMath.AdvanceSnow(snowCover, NuclearAftermath.Active ? 0f : Mathf.Clamp01(rain) * WeatherClimate.Snow(groundC), groundC, deltaTime);
         TickSnow();
     }
 
@@ -198,6 +200,7 @@ internal sealed class TerrainSnow
             commands.SetRenderTarget(ground.Baked);
             commands.SetViewport(new Rect(0f, 0f, ground.Baked.width, ground.Baked.height));
             commands.DrawProcedural(Matrix4x4.identity, bake, 0, MeshTopology.Triangles, 3, 1, properties);
+            commands.GenerateMips(ground.Baked);
             ground.Material.SetTexture(ground.PropertyId, ground.Baked);
             drew = true;
         }
@@ -221,12 +224,12 @@ internal sealed class TerrainSnow
 
     private static bool Allocate(Ground ground)
     {
-        const int limit = 2048;
+        int limit = FxBus.Scales.RenderTargets < CloudCacheBudget.FullScaleThreshold ? 1024 : 2048;
         Texture original = ground.Original;
         ground.Baked = new RenderTexture(Mathf.Min(limit, original.width), Mathf.Min(limit, original.height), 0, RenderTextureFormat.ARGB32,
             ground.Cover ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB)
         {
-            name = "Boscali snow " + original.name, useMipMap = true, autoGenerateMips = true,
+            name = "Boscali snow " + original.name, useMipMap = true, autoGenerateMips = false,
             wrapMode = original.wrapMode, filterMode = FilterMode.Trilinear, anisoLevel = Mathf.Max(original.anisoLevel, 4),
             hideFlags = HideFlags.HideAndDontSave
         };

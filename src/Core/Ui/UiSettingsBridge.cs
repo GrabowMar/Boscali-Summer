@@ -34,6 +34,7 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
         AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
         AvAmbient.Status = ReadStatus;
         AvStyleHost.ThemeChangeRequested = OnThemeRequested;
+        AvTip.ChangeRequested = on => { if (settings != null) settings.PanelHoverHelp.Value = on; };
         Apply();
     }
 
@@ -67,6 +68,7 @@ internal sealed class UiSettingsBridge : ISceneService, IDisposable
         AvMotion.Configure(settings.AvionicsReducedMotion.Value);
         AvConsoleLook.Clock = settings.PanelClock.Value;
         AvTip.Enabled = settings.PanelHoverHelp.Value;
+        if (!AvTip.Enabled) AvTip.Dismiss();
         AvConsoleLook.Opacity = settings.DeckOpacity.Value;
         AvUiSound.Volume = settings.UiSoundVolume.Value;
         AvConsoleLook.Changed();

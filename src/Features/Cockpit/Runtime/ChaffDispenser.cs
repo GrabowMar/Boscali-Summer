@@ -60,6 +60,8 @@ internal struct ChaffFireMessage
 /// </summary>
 internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 {
+    internal static ChaffDispenser Active { get; private set; }
+
     private const string DisplayName = "Chaff";
     internal const float ServiceSeconds = 0.5f;
     private const float BundleDrag = 0.02f;
@@ -88,10 +90,13 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     }
 
     private static readonly List<Missile> incoming = new List<Missile>();
+    private static int incomingScanFrame = -1;
     private CockpitControlsSettings settings;
+    private KeyCode chaffKey;
     private Aircraft owner;
     private Mounted mine;
     private readonly Dictionary<uint, Mounted> theirs = new Dictionary<uint, Mounted>();
+    private readonly List<uint> staleTheirs = new List<uint>();
     private GameObject bundleHolder, bundle;
     private readonly ChaffVisuals visuals = new ChaffVisuals();
     private float salvoUntil, nextFire;
@@ -139,7 +144,36 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         hud.DisplayCountermeasureAmmo(ejector.ammo);
     }
 
-    public void Configure(CockpitControlsSettings value) => settings = value;
+    public void Configure(CockpitControlsSettings value)
+    {
+        UnsubscribeSettings();
+        settings = value;
+        if (settings != null && settings.ChaffKey != null)
+            settings.ChaffKey.SettingChanged += OnChaffKeyChanged;
+        chaffKey = settings != null && settings.ChaffKey != null ? settings.ChaffKey.Value : KeyCode.None;
+        if (isActiveAndEnabled && settings != null) Active = this;
+        else if (ReferenceEquals(Active, this)) Active = null;
+    }
+
+    private void OnEnable()
+    {
+        if (settings != null) Active = this;
+    }
+
+    private void OnDisable()
+    {
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
+
+    private void OnChaffKeyChanged(object sender, EventArgs e) =>
+        chaffKey = settings != null && settings.ChaffKey != null ? settings.ChaffKey.Value : KeyCode.None;
+
+    private void UnsubscribeSettings()
+    {
+        if (settings != null && settings.ChaffKey != null)
+            settings.ChaffKey.SettingChanged -= OnChaffKeyChanged;
+        chaffKey = KeyCode.None;
+    }
 
     public void Pop()
     {
@@ -152,6 +186,10 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         Drop();
         foreach (Mounted other in theirs.Values) if (other.Ejector != null) Destroy(other.Ejector.gameObject);
         theirs.Clear();
+        staleTheirs.Clear();
+        incoming.Clear();
+        incomingScanFrame = -1;
+        heldFrame = -10;
         if (bundleHolder != null) Destroy(bundleHolder);
         bundleHolder = null;
         bundle = null;
@@ -161,6 +199,8 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        if (ReferenceEquals(Active, this)) Active = null;
+        UnsubscribeSettings();
         ResetForScene();
         settings = null;
     }
@@ -196,7 +236,25 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
             if (Selected) ShowSelected();
         }
         if (!GameAccess.IsServer()) return;
-        foreach (Mounted other in theirs.Values) if (other.Ejector != null && other.Owner != null) other.Service();
+        if (theirs.Count == 0) return;
+        staleTheirs.Clear();
+        foreach (KeyValuePair<uint, Mounted> pair in theirs)
+        {
+            Mounted other = pair.Value;
+            if (other == null || other.Owner == null || other.Owner.disabled || other.Ejector == null ||
+                (other.Owner.Owner != null && !other.Owner.Owner.IsConnected))
+                staleTheirs.Add(pair.Key);
+            else
+                other.Service();
+        }
+        for (int i = 0; i < staleTheirs.Count; i++)
+        {
+            uint key = staleTheirs[i];
+            if (theirs.TryGetValue(key, out Mounted gone) && gone?.Ejector != null)
+                Destroy(gone.Ejector.gameObject);
+            theirs.Remove(key);
+        }
+        staleTheirs.Clear();
     }
 
     // Missiles are the host's to steer, so it hears of every bundle a joined pilot drops; the others only see it.
@@ -261,20 +319,22 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         return other;
     }
 
-    private bool KeyPressed()
-    {
-        KeyCode key = settings.ChaffKey.Value;
-        return key != KeyCode.None && Input.GetKeyDown(key) && !GameplayUI.GameIsPaused && !InputFieldChecker.InsideInputField;
-    }
+    private bool KeyPressed() =>
+        chaffKey != KeyCode.None && Input.GetKeyDown(chaffKey) && !GameplayUI.GameIsPaused && !InputFieldChecker.InsideInputField;
 
     private static void Seduce(Aircraft aircraft, bool remote)
     {
         List<Missile> known = null;
         if (remote)
         {
-            incoming.Clear();
-            foreach (Unit unit in UnitRegistry.allUnits)
-                if (unit is Missile missile && missile.targetID == aircraft.persistentID) incoming.Add(missile);
+            int frame = Time.frameCount;
+            if (incomingScanFrame != frame)
+            {
+                incomingScanFrame = frame;
+                incoming.Clear();
+                foreach (Unit unit in UnitRegistry.allUnits)
+                    if (unit is Missile missile && missile != null && !missile.disabled) incoming.Add(missile);
+            }
             known = incoming;
         }
         else
@@ -293,6 +353,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
             try
             {
                 MissileSeeker seeker = m.seeker;
+                if (seeker == null) continue;
                 if (seeker is SARHSeeker sarh) sarh.targetTransform = null;
                 seeker.targetUnit = null;
                 m.SetTarget(null);

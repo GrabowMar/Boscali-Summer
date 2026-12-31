@@ -7,6 +7,7 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -1513,6 +1514,7 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
     private TextMeshProUGUI[] threatLabels;
     private readonly bool[] lastThreatMissile = new bool[ThreatPoolSize];
     private readonly int[] lastThreatKm = new int[ThreatPoolSize];
+    private readonly ulong[] threatLabelHashes = new ulong[ThreatPoolSize];
 
     private CombatHUD cachedHud;
     private Canvas cachedHudCanvas;
@@ -1529,8 +1531,9 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
     private bool shown;
     private float nextThreatRefresh;
     private float nextTelemetryRefresh;
-    private string lastTelemetryText;
-    private string lastJamText;
+    private ulong lastTelemetryHash;
+    private ulong lastJamHash;
+    private ulong lastGazeHash;
     private int lastGazeEl = int.MinValue;
     private int lastGazeHdg = int.MinValue;
     private int lastGazeAgl = int.MinValue;
@@ -1552,7 +1555,11 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
         {
             trackedUnits[i] = null;
             lastThreatKm[i] = -1;
+            threatLabelHashes[i] = 0UL;
         }
+        lastTelemetryHash = 0UL;
+        lastJamHash = 0UL;
+        lastGazeHash = 0UL;
         lastGazeEl = int.MinValue;
         targetBuffer.Clear();
         SetVisible(false);
@@ -1583,14 +1590,16 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
             boundWeapons = local.GetComponent<Hx42WeaponState>();
             boundCoilgun = local.GetComponent<Hx42CoilgunController>();
             nextCoilgunProbeAt = now + 0.50f;
-            lastTelemetryText = null;
-            lastJamText = null;
+            lastTelemetryHash = 0UL;
+            lastJamHash = 0UL;
+            lastGazeHash = 0UL;
             lastGazeEl = int.MinValue;
             trackedCount = 0;
             for (int i = 0; i < ThreatPoolSize; i++)
             {
                 trackedUnits[i] = null;
                 lastThreatKm[i] = -1;
+                threatLabelHashes[i] = 0UL;
             }
         }
         else if (boundCoilgun == null && now >= nextCoilgunProbeAt)
@@ -1962,7 +1971,7 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
                 {
                     Color tc = CyanAccent;
                     tc.a = 0.68f * gazeFade;
-                    gazeTelemetryLabel.color = tc;
+                    AvBind.Color(gazeTelemetryLabel, tc);
 
                     int elDeg = Mathf.RoundToInt(Mathf.Asin(Mathf.Clamp(camTf.forward.y, -1f, 1f)) * Mathf.Rad2Deg);
                     int hdgDeg = Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(horizFwd.x, horizFwd.z) * Mathf.Rad2Deg, 360f)) % 360;
@@ -1975,9 +1984,17 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
                         lastGazeHdg = hdgDeg;
                         lastGazeAgl = aglM;
                         lastGazeFloor = floorLook;
-                        gazeTelemetryLabel.text = (floorLook ? "XVS FLOOR  EL " : "XVS GAZE  EL ") +
-                                                  elDeg.ToString("+0;-0;0") + "°  HDG " + hdgDeg.ToString("000") +
-                                                  "°  //  AGL " + aglM + "M";
+                        using (var sb = ZString.CreateStringBuilder())
+                        {
+                            sb.Append(floorLook ? "XVS FLOOR  EL " : "XVS GAZE  EL ");
+                            sb.Append(elDeg, "+0;-0;0");
+                            sb.Append("°  HDG ");
+                            sb.Append(hdgDeg, "000");
+                            sb.Append("°  //  AGL ");
+                            sb.Append(aglM);
+                            sb.Append('M');
+                            AvZString.Set(gazeTelemetryLabel, sb.AsArraySegment(), ref lastGazeHash);
+                        }
                     }
                 }
             }
@@ -2012,32 +2029,39 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
             }
         }
 
-        string shield = boundSystems != null && boundSystems.ShieldFiring
-            ? "FIRING"
-            : Mathf.RoundToInt((boundSystems != null ? boundSystems.ShieldCharge01 : 1f) * 100f) + "%";
+        bool shieldFiring = boundSystems != null && boundSystems.ShieldFiring;
+        int shieldPct = shieldFiring ? 0 : Mathf.RoundToInt((boundSystems != null ? boundSystems.ShieldCharge01 : 1f) * 100f);
         string stealth = boundWeapons != null && boundWeapons.ExternalPylonsLoaded ? "EXPOSED"
             : boundWeapons != null && boundWeapons.AnyBayOpen ? "BAYS OPEN" : "HIDDEN";
         bool strakes = boundSystems != null && boundSystems.StrakeClamp.Severe;
 
-        string text = Hx42AvionicsDisplay.EngineWord(boundProp.StreamState.Mode) +
-                      "   |   " + GunName(boundCoilgun) + " " + rounds +
-                      "   |   LASER SHIELD " + shield +
-                      "   |   STEALTH " + stealth +
-                      (boundProp.HerbstActive ? "   |   POST-STALL TURN" : "") +
-                      (strakes ? "   |   STRAKE DAMAGE" : "") +
-                      (jam >= Hx42Domain.EwOpticalFallbackThreshold ? "   |   SCREENS ON BACKUP OPTICS"
-                          : jam >= Hx42Domain.EwDegradedThreshold ? "   |   SCREENS JAMMED" : "");
-
-        if (!string.Equals(lastTelemetryText, text, StringComparison.Ordinal))
+        using (var sb = ZString.CreateStringBuilder())
         {
-            lastTelemetryText = text;
-            telemetryLabel.text = text;
+            sb.Append(Hx42AvionicsDisplay.EngineWord(boundProp.StreamState.Mode));
+            sb.Append("   |   ");
+            sb.Append(GunName(boundCoilgun));
+            sb.Append(' ');
+            sb.Append(rounds);
+            sb.Append("   |   LASER SHIELD ");
+            if (shieldFiring) sb.Append("FIRING");
+            else
+            {
+                sb.Append(shieldPct);
+                sb.Append('%');
+            }
+            sb.Append("   |   STEALTH ");
+            sb.Append(stealth);
+            if (boundProp.HerbstActive) sb.Append("   |   POST-STALL TURN");
+            if (strakes) sb.Append("   |   STRAKE DAMAGE");
+            if (jam >= Hx42Domain.EwOpticalFallbackThreshold) sb.Append("   |   SCREENS ON BACKUP OPTICS");
+            else if (jam >= Hx42Domain.EwDegradedThreshold) sb.Append("   |   SCREENS JAMMED");
+            AvZString.Set(telemetryLabel, sb.AsArraySegment(), ref lastTelemetryHash);
         }
-        telemetryLabel.color = strakes
+        AvBind.Color(telemetryLabel, strakes
             ? RubyThreat
             : boundProp.HerbstActive || jam >= Hx42Domain.EwDegradedThreshold
                 ? AmberThreat
-                : CyanAccent;
+                : CyanAccent);
     }
 
     private void UpdateJammingVisuals(float jam, float now)
@@ -2049,13 +2073,13 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
             if (active && jamBannerText != null)
             {
                 bool fallback = jam >= Hx42Domain.EwOpticalFallbackThreshold;
-                string txt = fallback
-                    ? "SCREENS SATURATED: BACKUP OPTICS (" + Mathf.RoundToInt(jam * 100f) + "%)"
-                    : "SCREENS JAMMED (" + Mathf.RoundToInt(jam * 100f) + "%)";
-                if (!string.Equals(lastJamText, txt, StringComparison.Ordinal))
+                int jamPct = Mathf.RoundToInt(jam * 100f);
+                using (var sb = ZString.CreateStringBuilder())
                 {
-                    lastJamText = txt;
-                    jamBannerText.text = txt;
+                    sb.Append(fallback ? "SCREENS SATURATED: BACKUP OPTICS (" : "SCREENS JAMMED (");
+                    sb.Append(jamPct);
+                    sb.Append("%)");
+                    AvZString.Set(jamBannerText, sb.AsArraySegment(), ref lastJamHash);
                 }
                 float pulse = 0.72f + 0.28f * Mathf.Sin(now * 14f);
                 Color col = fallback ? RubyThreat : AmberThreat;
@@ -2202,13 +2226,19 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
                     }
                 }
 
-                threatLabels[used].color = c;
+                AvBind.Color(threatLabels[used], c);
                 int distKm = Mathf.Max(1, Mathf.RoundToInt(distM * 0.001f));
                 if (lastThreatKm[used] != distKm || lastThreatMissile[used] != isMissile)
                 {
                     lastThreatKm[used] = distKm;
                     lastThreatMissile[used] = isMissile;
-                    threatLabels[used].text = isMissile ? "MSL " + distKm + "K" : "AIR " + distKm + "K";
+                    using (var sb = ZString.CreateStringBuilder())
+                    {
+                        sb.Append(isMissile ? "MSL " : "AIR ");
+                        sb.Append(distKm);
+                        sb.Append('K');
+                        AvZString.Set(threatLabels[used], sb.AsArraySegment(), ref threatLabelHashes[used]);
+                    }
                 }
 
                 if (!threatRoots[used].gameObject.activeSelf) threatRoots[used].gameObject.SetActive(true);

@@ -106,8 +106,30 @@ internal sealed class ProgressionNet : MonoBehaviour
     internal void AcceptSnapshotTune(uint aircraftId, byte mode)
     {
         if (aircraftId == 0 || !PlaneEngineMap.IsDefined(mode)) return;
-        if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId)) tunes.Clear();
+        StoreTune(aircraftId, mode);
+    }
+
+    private void StoreTune(uint aircraftId, byte mode)
+    {
+        if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId))
+        {
+            PruneStaleTunes();
+            if (tunes.Count >= 128) return;
+        }
         tunes[aircraftId] = mode;
+    }
+
+    private void PruneStaleTunes()
+    {
+        staleTunes.Clear();
+        foreach (KeyValuePair<uint, byte> pair in tunes)
+        {
+            var id = new PersistentID { Id = pair.Key };
+            if (!UnitRegistry.TryGetUnit<Aircraft>(id, out Aircraft aircraft) || aircraft == null || aircraft.disabled)
+                staleTunes.Add(pair.Key);
+        }
+        for (int i = 0; i < staleTunes.Count; i++) tunes.Remove(staleTunes[i]);
+        staleTunes.Clear();
     }
 
     public void Configure(ProgressionManager progression, ModuleContext ctx)
@@ -231,15 +253,15 @@ internal sealed class ProgressionNet : MonoBehaviour
             return;
         }
         NetworkClient client = Client();
-        if (NetHub.Live != null && client != null && client.Active && client.IsConnected && client.Player != null && client.Player.IsAuthenticated)
+        if (NetHub.Live != null && NetHub.CanSendToServer(client))
             NetHub.Live.SendToServer(new PlaneTuneRequest { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Mode = (byte)mode });
     }
 
     private void ReceivePlaneTune(INetworkPlayer sender, PlaneTuneRequest request)
     {
         if (!ProgressionActive || !GameAccess.IsServer() || request.Protocol != ProtocolVersion || sender == null ||
-            !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
-            !Allow(nextIntent, PlayerIdentity.Of(player), IntentInterval)) return;
+            !sender.IsConnected || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
+            !Allow(nextIntent, NetChannels.SenderKey(sender, player), IntentInterval)) return;
         if (!ApplyPlaneTune(player, request.AircraftId, request.Mode))
             SendTo(sender, new PlaneTuneState { Protocol = ProtocolVersion, AircraftId = request.AircraftId, Mode = request.Mode, Accepted = 0 });
     }
@@ -253,20 +275,18 @@ internal sealed class ProgressionNet : MonoBehaviour
         if (lastTuneChange.TryGetValue(owner, out float last) && Time.unscaledTime - last < 2f) return false;
         if (lastTuneChange.Count >= 128) lastTuneChange.Clear();
         lastTuneChange[owner] = Time.unscaledTime;
-        if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId)) tunes.Clear();
-        tunes[aircraftId] = mode;
+        StoreTune(aircraftId, mode);
         if (NetHub.Live != null)
             NetHub.Live.Broadcast(new PlaneTuneState { Protocol = ProtocolVersion, AircraftId = aircraftId, Mode = mode, Accepted = 1 }, excludeLocalPlayer: true);
         return true;
     }
 
-    private void ReceivePlaneTuneState(INetworkPlayer _, PlaneTuneState applied)
+    private void ReceivePlaneTuneState(INetworkPlayer sender, PlaneTuneState applied)
     {
-        if (!ProgressionActive || GameAccess.IsServer() || applied.Protocol != ProtocolVersion) return;
+        if (!ProgressionActive || GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender) || applied.Protocol != ProtocolVersion) return;
         if (applied.Accepted == 0) { manager.ReportTune(false, applied.AircraftId); return; }
         if (!PlaneEngineMap.IsDefined(applied.Mode)) return;
-        if (tunes.Count >= 128 && !tunes.ContainsKey(applied.AircraftId)) tunes.Clear();
-        tunes[applied.AircraftId] = applied.Mode;
+        StoreTune(applied.AircraftId, applied.Mode);
         var id = new PersistentID { Id = applied.AircraftId };
         UnitRegistry.TryGetUnit<Aircraft>(id, out Aircraft aircraft);
         if (aircraft != null && GameManager.GetLocalPlayer<Player>(out Player local) && local != null && local.Aircraft == aircraft)
@@ -350,7 +370,7 @@ internal sealed class ProgressionNet : MonoBehaviour
         if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null) { manager.ReportOffline(); return; }
         if (GameAccess.IsServer()) { manager.Apply(manager.Handle(local, authorizationId), PlayerIdentity.Of(local)); return; }
         NetworkClient client = Client();
-        if (NetHub.Live == null || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
+        if (NetHub.Live == null || !NetHub.CanSendToServer(client))
         { manager.ReportOffline(); return; }
         requestedPlayer = PlayerIdentity.Of(local); requestedHq = local.HQ;
         NetHub.Live.SendToServer(new ProgressionSubmit
@@ -362,7 +382,7 @@ internal sealed class ProgressionNet : MonoBehaviour
     private void ReceiveSubmit(INetworkPlayer sender, ProgressionSubmit submit)
     {
         if (!ProgressionActive || !GameAccess.IsServer() ||
-            sender == null || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+            sender == null || !sender.IsConnected || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
         ulong playerId = PlayerIdentity.Of(player);
         if (playerId == PlayerIdentity.None || !Allow(submit.Perk == QueryOnly ? nextQuery : nextIntent, playerId,
                 submit.Perk == QueryOnly ? QueryInterval : IntentInterval)) return;
@@ -381,9 +401,10 @@ internal sealed class ProgressionNet : MonoBehaviour
         return limits.Allow(id, now, interval);
     }
 
-    private void ReceiveSnapshot(INetworkPlayer _, ProgressionSnapshot snapshot)
+    private void ReceiveSnapshot(INetworkPlayer sender, ProgressionSnapshot snapshot)
     {
-        if (!ProgressionActive || GameAccess.IsServer() || snapshot.Protocol != ProtocolVersion || snapshot.Scene != scene || snapshot.Token != token) return;
+        if (!ProgressionActive || GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender) ||
+            snapshot.Protocol != ProtocolVersion || snapshot.Scene != scene || snapshot.Token != token) return;
         if (snapshot.EarnedPoints > 20 || snapshot.MaximumPoints > 20) return;
         if (!PlaneEngineMap.IsDefined(snapshot.EngineMap)) snapshot.EngineMap = PlaneEngineMap.Stock;
         ulong localId = GameManager.GetLocalPlayer<Player>(out Player local) && local != null ? PlayerIdentity.Of(local) : PlayerIdentity.None;

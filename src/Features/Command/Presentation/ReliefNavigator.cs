@@ -16,10 +16,10 @@ internal static class ReliefNavigator
 {
     private const float MinimumSlop = MapTool.ClickSlop;
     private const float ZoomPerUnit = .2f;
-    private const float ZoomTau = .06f;
-    private const float AngleTau = .08f;
-    private const float FocusTau = .12f;
-    private const float CoastTau = .16f;
+    private const float ZoomTau = .035f;
+    private const float AngleTau = .045f;
+    private const float FocusTau = .075f;
+    private const float CoastTau = .095f;
     private const float DoubleClickSeconds = .3f;
     private const float KeyPanViewsPerSecond = .6f;
     private const float KeyTurnDegreesPerSecond = 75f;
@@ -117,8 +117,7 @@ internal static class ReliefNavigator
     private static bool RightDragFree()
     {
         MapRightClick rule = MfdMapInteractions.RightRule(SceneSingleton<DynamicMap>.i);
-        return rule == MapRightClick.Card ||
-            (rule == MapRightClick.StrOrder && CommandOverlayState.ActiveStrTool == StrMapTool.None);
+        return rule == MapRightClick.Card;
     }
 
     private static void Press(ReliefRig rig, int button, bool orbit, Vector2 mouse, float vx, float vy)
@@ -130,11 +129,10 @@ internal static class ReliefNavigator
         velocity = coast = Vector2.zero;
         if (orbit) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        bool overContactOrBase = (map != null &&
+        bool overContactOrBase = map != null &&
             (MfdMapInteractions.HoverContact(map, mouse) != null ||
-             MfdMapInteractions.HoverAirbase(map, mouse) != null)) ||
-            StrMapHitLayer.HoveredKind != StrMapHitKind.None ||
-            CommandOverlayState.ActiveStrTool != StrMapTool.None;
+             MfdMapInteractions.HoverAirbase(map, mouse) != null ||
+             SectorMapController.HasHitAt(map, mouse));
         if (!overContactOrBase &&
             CommandSettings.Current?.MapDoubleClickZoom?.Value != false &&
             Time.unscaledTime - lastClickTime < DoubleClickSeconds &&
@@ -420,8 +418,7 @@ internal static class ReliefNavigator
     private static bool BoxHeld() => MfdMapInteractions.BoxDrag();
 
     private static bool LeftDragClaimed() => CommsState.BlocksBoxSelection ||
-        UnitControlState.IsFireControlMapActive ||
-        CommandOverlayState.ActiveStrTool != StrMapTool.None;
+        UnitControlState.IsFireControlMapActive;
 
     internal static void Release()
     {

@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
@@ -104,7 +105,7 @@ internal static class Kr37DorsalLaunchPatch
 
             float soundSpeed = Mathf.Max(295f, LevelInfo.GetSpeedOfSound(aircraft.transform.position.GlobalY()));
             float mach = aircraft.speed / soundSpeed;
-            float gLoad = Vector3.Dot(aircraft.accel + Vector3.up, aircraft.transform.up); // accel is already in G
+            float gLoad = Vector3.Dot(aircraft.accel + Vector3.up * (Scalar.Pull / Scalar.G), aircraft.transform.up); // accel is already in G
             Kr37Propulsion prop = aircraft.GetComponent<Kr37Propulsion>();
             bool hovering = aircraft.IsAutoHoverEnabled() || (prop != null && prop.NozzleAngleDeg >= 65f && aircraft.speed < 45f);
 
@@ -138,8 +139,7 @@ internal static class Kr37MissileFixedUpdatePatch
     {
         try
         {
-            if (__instance == null) return;
-            if (__instance.TryGetComponent(out Kr37KanyukFlight flight) && flight != null)
+            if (Kr37KanyukFlight.TryGet(__instance, out Kr37KanyukFlight flight))
                 flight.StepFixedUpdate(__instance);
         }
         catch (Exception e)

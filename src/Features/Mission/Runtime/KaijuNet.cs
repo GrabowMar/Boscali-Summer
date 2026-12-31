@@ -40,6 +40,41 @@ internal static class KaijuNet
 {
     internal const byte ProtocolVersion = 4;
     public const byte Gone = 255;
+    private const float MinDriveIntervalS = 0.025f, MinMoveIntervalS = 0.04f;
+    private static readonly SenderThrottle DriveThrottle = new SenderThrottle(64);
+    private static readonly SenderThrottle MoveThrottle = new SenderThrottle(64);
+
+    internal static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        ulong peerKey = NetChannels.PeerKey(peer);
+        DriveThrottle.Remove(peerKey);
+        MoveThrottle.Remove(peerKey);
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None)
+            {
+                DriveThrottle.Remove(id);
+                MoveThrottle.Remove(id);
+            }
+        }
+    }
+
+    internal static void ClearThrottles()
+    {
+        DriveThrottle.Clear();
+        MoveThrottle.Clear();
+    }
+
+    private static bool AllowCommand(ulong senderKey, float now, bool drive, byte move)
+    {
+        if (!drive) return true; // never drop a release packet
+        SenderThrottle table = move != 0 ? MoveThrottle : DriveThrottle;
+        float minInterval = move != 0 ? MinMoveIntervalS : MinDriveIntervalS;
+        table.Prune(now);
+        return table.Allow(senderKey, now, minInterval);
+    }
 
     internal static void WriteState(NetworkWriter w, KaijuState v)
     {
@@ -138,7 +173,7 @@ internal static class KaijuNet
         if (NetHub.Live == null || !GhostSide.RemoteClients()) return;
         NetHub.Live.Broadcast(new KaijuShells
         {
-            Protocol = ProtocolVersion, Gen = gen, Count = (byte)count,
+            Protocol = ProtocolVersion, Gen = gen, Count = (byte)Mathf.Clamp(count, 0, byte.MaxValue),
             X = at.x, Y = at.y, Z = at.z, VX = velocity.x, VY = velocity.y, VZ = velocity.z,
         }, excludeLocalPlayer: true);
     }
@@ -155,10 +190,12 @@ internal static class KaijuNet
 
     private static bool Sane(float a, float b, float c) => float.IsFinite(a) && float.IsFinite(b) && float.IsFinite(c);
 
+    private static bool KaijuAllowed => MissionProfile.AllowsModule("kaiju") && MissionProfile.AllowsModule("spooktober");
+
     internal static void OnState(INetworkPlayer sender, KaijuState s)
     {
         if (s.Protocol != ProtocolVersion || !FromServer(sender) || KaijuDirector.Instance == null) return;
-        if (s.Move != Gone && (s.Move > (byte)KaijuMove.Death || s.Stage > (byte)KaijuStage.Recover || s.Combo > 2 ||
+        if (s.Move != Gone && (!KaijuAllowed || s.Move > (byte)KaijuMove.Death || s.Stage > (byte)KaijuStage.Recover || s.Combo > 2 ||
             !Sane(s.X, s.Y, s.Z) || !Sane(s.Lift, s.Yaw, s.Speed) || !Sane(s.AimX, s.AimY, s.AimZ) ||
             !float.IsFinite(s.StageTime) || s.StageTime < 0f)) return;
         KaijuDirector.Instance.Receive(s);
@@ -166,7 +203,7 @@ internal static class KaijuNet
 
     internal static void OnShells(INetworkPlayer sender, KaijuShells s)
     {
-        if (s.Protocol != ProtocolVersion || !FromServer(sender) || KaijuDirector.Instance == null ||
+        if (s.Protocol != ProtocolVersion || !FromServer(sender) || !KaijuAllowed || KaijuDirector.Instance == null ||
             s.Count > 2 * KaijuBeast.ShellsPerChimney || !Sane(s.X, s.Y, s.Z) || !Sane(s.VX, s.VY, s.VZ)) return;
         KaijuBody body = KaijuDirector.Instance.Body;
         if (body != null && body.Gen == s.Gen) body.Fx.Launch(new Vector3(s.X, s.Y, s.Z), new Vector3(s.VX, s.VY, s.VZ), s.Count, 0f);
@@ -177,7 +214,9 @@ internal static class KaijuNet
         if (c.Protocol != ProtocolVersion || !GameAccess.IsServer() || KaijuDirector.Instance == null ||
             sender == null || !sender.IsAuthenticated || !sender.IsConnected || c.Move > (byte)KaijuMove.Burrow ||
             !Sane(c.AimX, c.AimY, c.AimZ) || !float.IsFinite(c.Yaw) || !float.IsFinite(c.Throttle)) return;
+        if (c.Drive && (!KaijuAllowed || !KaijuDirector.Instance.IsActive)) return;
         if (!sender.TryGetPlayer(out Player player) || player == null) return;
+        if (!AllowCommand(NetChannels.SenderKey(sender, player), Time.unscaledTime, c.Drive, c.Move)) return;
         KaijuDirector.Instance.Command(player, c);
     }
 }

@@ -54,6 +54,8 @@ internal struct PilotVitalsSample
     public bool Conscious;
     public int Threats, Hits;
     public bool Blast, Critical;
+    /// <summary>0 unhurt, 1 dead.</summary>
+    public float Injury;
 }
 
 /// <summary>
@@ -81,9 +83,15 @@ internal sealed class PilotPhysiology
     public float BreathsPerMinute => RestRate + (MaxRate - RestRate) * Exertion01;
     public float HeartRate => 110f + 50f * System.Math.Max(Greyout01, Stress01);
     public float Pulse01 { get; private set; }
+    /// <summary>Concussion: jumps with a wound or a near blast and clears within seconds, slower for a badly hurt pilot.</summary>
+    public float Daze01 { get; private set; }
+    /// <summary>How far the field of view has narrowed: severe stress, concussion, or lasting injury.</summary>
+    public float Tunnel01 { get; private set; }
+    /// <summary>The pressure wave of the present heartbeat, in step with the heart sound.</summary>
+    public float Beat01 { get; private set; }
 
-    private float phase, agsm, recovery, heart, blackout, panic;
-    private bool suit;
+    private float phase, agsm, recovery, heart, blackout, panic, injury;
+    private bool suit, examined;
 
     public PilotCue Step(in PilotVitalsSample s, float dt)
     {
@@ -110,19 +118,22 @@ internal sealed class PilotPhysiology
         if (panic > 0f) { panic -= dt; Stress01 = 1f; }
         else if (s.Critical) Stress01 = System.Math.Max(Stress01, .8f);
         recovery *= (float)System.Math.Exp(-dt / 6f);
+        StepEyes(s, dt);
         float load = Scalar.Clamp01((LoadG - 1.5f) / 4.5f);
         Exertion01 = System.Math.Max(System.Math.Max(load, 1f - Stamina), System.Math.Max(Stress01, recovery));
 
         if (!suit && LoadG > 2.5f) { suit = true; cues |= PilotCue.GSuitInflate; }
         else if (suit && LoadG < 1.5f) { suit = false; cues |= PilotCue.GSuitVent; }
 
-        Pulse01 = System.Math.Max(Greyout01, System.Math.Max(s.Critical ? .7f : 0f, Scalar.Clamp01((Stress01 - .7f) / .3f)));
+        Pulse01 = System.Math.Max(System.Math.Max(Greyout01, Daze01), System.Math.Max(s.Critical ? .7f : 0f, Scalar.Clamp01((Stress01 - .7f) / .3f)));
         if (Pulse01 > 0f)
         {
             heart += dt * HeartRate / 60f;
             if (heart >= 1f) { heart -= 1f; cues |= PilotCue.Heartbeat; }
         }
         else heart = 0f;
+        // Two thumps, the second weaker, as the ear hears them.
+        Beat01 = Pulse01 * System.Math.Min(1f, Thump(heart) + .55f * Thump(heart - .35f));
 
         if (!Conscious)
         {
@@ -141,6 +152,22 @@ internal sealed class PilotPhysiology
         cues |= Straining ? StepAgsm(dt) : StepNormal(dt);
         return cues;
     }
+
+    private void StepEyes(in PilotVitalsSample s, float dt)
+    {
+        float wound = Scalar.Clamp01(s.Injury);
+        if (examined && wound > injury + .001f) Daze01 += System.Math.Max(.3f, (wound - injury) * 2.5f);
+        if (s.Blast) Daze01 += .35f;
+        injury = wound;
+        examined = true;
+        Daze01 = System.Math.Min(1f, Daze01) * (float)System.Math.Exp(-dt / (6f + 14f * injury));
+        if (Daze01 < .02f) Daze01 = 0f;
+        float fright = Scalar.Clamp01((Stress01 - .7f) / .3f) * .5f;
+        float target = System.Math.Max(System.Math.Max(fright, Daze01), injury * .45f);
+        Tunnel01 = Approach(Tunnel01, target, dt * (target > Tunnel01 ? 5f : .4f));
+    }
+
+    private static float Thump(float since) => since < 0f ? 0f : (float)System.Math.Exp(-7f * since);
 
     private PilotCue StepNormal(float dt)
     {
@@ -194,9 +221,10 @@ internal sealed class PilotPhysiology
     {
         BloodPressure = Stamina = LoadG = 1f;
         Conscious = true;
-        Stress01 = Exertion01 = ChestLift01 = Pulse01 = phase = agsm = recovery = heart = blackout = panic = 0f;
+        Stress01 = Exertion01 = ChestLift01 = Pulse01 = phase = agsm = recovery = heart = blackout = panic = injury = 0f;
+        Daze01 = Tunnel01 = Beat01 = 0f;
         SegmentSeconds = 2f;
-        Straining = suit = false;
+        Straining = suit = examined = false;
     }
 }
 

@@ -51,6 +51,8 @@ internal sealed partial class SettingsMfdPanel
             MfdStrings.SettingsUi.StatRole, MfdStrings.SettingsUi.StatPeers,
             MfdStrings.SettingsUi.StatVersion, MfdStrings.SettingsUi.StatShared));
         AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
+        AvEmpty alone = flow.Add(new AvEmpty(flow.Content, AvIcon.UsersGroup, MfdPlate.Radio,
+            MfdStrings.SettingsUi.NoPlayersYet, MfdStrings.SettingsUi.NoPlayersHint));
 
         bool init = false, lastServer = false, lastOnline = false, lastSilent = false;
         int lastPeers = -1, lastOdd = -1, lastShared = -1, lastSysCount = -1;
@@ -76,6 +78,7 @@ internal sealed partial class SettingsMfdPanel
             lastSysCount = sysCount; lastPeers = peers; lastOdd = odd;
             lastShared = shared; lastSilent = silent; lastHostVer = hostVersion;
 
+            alone.SetShown(!online);
             string off = SystemsOffText();
             stats.Set(0, !online ? (server ? MfdStrings.SettingsUi.RoleSolo : MfdStrings.SettingsUi.RoleOffline) : server ? MfdStrings.SettingsUi.RoleHost : MfdStrings.SettingsUi.RoleClient);
             if (server)
@@ -163,6 +166,7 @@ internal sealed partial class SettingsMfdPanel
                     if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
                 stagedVersion++;
             }, AvButtonStyle.Quiet, AvIcon.X));
+        AvTip.Set(row.Controls[1].Rect, MfdStrings.Tips.Revert);
         AvTip.Set(row.Controls[0].Rect, BoscaliMission.OwnRules
             ? MfdStrings.SettingsUi.TipApplyModulesOwnRules
             : MfdStrings.SettingsUi.TipApplyModulesDefault);

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text;
 using BepInEx.Configuration;
 using UnityEngine.SceneManagement;
@@ -24,6 +25,7 @@ internal sealed class MapsUnit : ExtensionUnit
         typeof(NewMissionTilesPatch),
         typeof(MapLaunchPatch),
         typeof(MapGroundPatch),
+        typeof(MapSkyLightPatch),
         typeof(MapScenePatch),
         typeof(MapTownFallPatch),
         typeof(MapForeignAirbasePatch),
@@ -50,6 +52,7 @@ internal sealed class MapsUnit : ExtensionUnit
         typeof(RoadUnderPositionPatch),
         typeof(RoadNetworkBuildPatch),
         typeof(SpaceLightPatch),
+        typeof(SpaceEyesPatch),
         typeof(SpaceSeaPatch),
     };
 
@@ -66,9 +69,11 @@ internal sealed class MapsUnit : ExtensionUnit
         EnsureSettings(ctx.Registry);
 
         var missions = new MapMissions();
+        PortLease<IMapRailPort> railLease = ctx.BindPortLease(MapRailState.PortSlot);
         ctx.BindState(
             () =>
             {
+                MapRailHolder.BindLease(railLease);
                 MapLoadPatch.BeforeLoad += MapLoaderListPatch.EnsureListed;
                 BoscaliMission.ExtraGroups += missions.Groups;
                 BoscaliMission.Labels += missions.Label;
@@ -92,11 +97,13 @@ internal sealed class MapsUnit : ExtensionUnit
                 MapScenery.Configure(ctx.Logger);
                 MapCatalog.Log = ctx.Logger;
                 MapTerrain.BindMode(terrainMode);
+                MenuReturnCleanup.Register("world.maps", ReleaseMenuBundles, order: 50);
                 SceneManager.sceneLoaded += OnSceneLoaded;
             },
             () =>
             {
                 SceneManager.sceneLoaded -= OnSceneLoaded;
+                MenuReturnCleanup.Unregister("world.maps");
                 MapLoadPatch.BeforeLoad -= MapLoaderListPatch.EnsureListed;
                 BoscaliMission.ExtraGroups -= missions.Groups;
                 BoscaliMission.Labels -= missions.Label;
@@ -113,11 +120,23 @@ internal sealed class MapsUnit : ExtensionUnit
                 UndergroundAirbaseCapturePatch.Reset();
                 MapCatalog.CloseOthers(null);
                 MapKitCatalog.Close();
+                MapTerrain.Close();
+                MapRailHolder.BindLease(null);
                 MapBuilder.DestroyHolder();
             });
     }
 
-    private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash + "." + MapLayoutVersion;
+    private static void ReleaseMenuBundles()
+    {
+        MapCatalog.CloseUnused();
+        MapKitCatalog.Close();
+        MapTerrain.Close();
+    }
+
+    // Gravity and the aloft bundle's hash are in map.json, which the map bundle's hash does not cover: peers must agree on them too.
+    private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash + "." + MapLayoutVersion +
+        (entry.Manifest.gravity != 1f ? "." + entry.Manifest.gravity.ToString(CultureInfo.InvariantCulture) : "") +
+        (entry.Manifest.aloft?.hash != null ? "." + entry.Manifest.aloft.hash.ToLowerInvariant() : "");
 
     private static string BuildCatalogString()
     {

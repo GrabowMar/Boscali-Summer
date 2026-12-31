@@ -3,8 +3,8 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>BoscaliSummer</AssemblyName>
     <RootNamespace>BoscaliSummer</RootNamespace>
-    <Version>0.3.0.1</Version>
-    <AssemblyVersion>0.3.0.1</AssemblyVersion>
+    <Version>0.2.21</Version>
+    <AssemblyVersion>0.2.21</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <PackageVersion>$(Version)</PackageVersion>
     <DefineConstants Condition="'$(PublicRelease)' == 'true'">$(DefineConstants);PUBLIC_RELEASE</DefineConstants>
@@ -21,15 +21,69 @@
   <PropertyGroup Condition="'$(PublicRelease)' == 'true' or $([System.Text.RegularExpressions.Regex]::IsMatch('$(DefineConstants)', '(^|;)PUBLIC_RELEASE($|;)'))">
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 
-  <ItemGroup Label="Third-party notices">
+  <ItemGroup Label="Licence and third-party notices">
+    <EmbeddedResource Include="LICENSE" LogicalName="BoscaliSummer.LICENSE.txt" />
+    <EmbeddedResource Include="NOTICE" LogicalName="BoscaliSummer.NOTICE.txt" />
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="BoscaliSummer.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 
-  <ItemGroup Label="Language files">
-    <EmbeddedResource Include="lang\*.json" LogicalName="BoscaliSummer.lang.%(Filename).json" />
-  </ItemGroup>
+  <!-- Language JSONs are compressed incrementally with raw RFC 1951 Deflate into obj/lang/*.json.deflate (raw lang/*.json stay uncompressed in git). -->
+  <UsingTask TaskName="DeflateLanguageTask" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+      <CompressedFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Using Namespace="Microsoft.Build.Utilities" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(OutputDirectory);
+        var outputs = new List<ITaskItem>(SourceFiles.Length);
+        foreach (ITaskItem item in SourceFiles)
+        {
+          string src = item.GetMetadata("FullPath");
+          string stem = item.GetMetadata("Filename");
+          string dst = Path.Combine(OutputDirectory, stem + ".json.deflate");
+          if (!File.Exists(dst) || File.GetLastWriteTimeUtc(dst) < File.GetLastWriteTimeUtc(src))
+          {
+            byte[] raw = File.ReadAllBytes(src);
+            using (var ms = new MemoryStream())
+            {
+              using (var ds = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+                ds.Write(raw, 0, raw.Length);
+              File.WriteAllBytes(dst, ms.ToArray());
+            }
+          }
+          var outItem = new TaskItem(dst);
+          outItem.SetMetadata("LogicalName", "BoscaliSummer.lang." + stem + ".json.deflate");
+          outputs.Add(outItem);
+        }
+        CompressedFiles = outputs.ToArray();
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="DeflateLanguageFiles" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <_LangJson Include="lang\*.json" />
+    </ItemGroup>
+    <DeflateLanguageTask SourceFiles="@(_LangJson)" OutputDirectory="$(IntermediateOutputPath)lang" Condition="'@(_LangJson)' != ''">
+      <Output TaskParameter="CompressedFiles" ItemName="_DeflatedLang" />
+    </DeflateLanguageTask>
+    <ItemGroup>
+      <EmbeddedResource Include="@(_DeflatedLang)" />
+      <FileWrites Include="@(_DeflatedLang)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup Label="Source roots">
     <Compile Include="src\**\*.cs" />
@@ -40,6 +94,12 @@
     <EmbeddedResource Include="src\Core\Ui\ThirdParty\UIToolkitExtensions\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIToolkitExtensions.NOTICE.txt" />
     <EmbeddedResource Include="src\Core\Effects\Dlss\ThirdParty\UnityDLSSNR\LICENSE.txt" LogicalName="BoscaliSummer.Dlss.ThirdParty.UnityDLSSNR.LICENSE.txt" />
     <EmbeddedResource Include="src\Core\Effects\Dlss\ThirdParty\UnityDLSSNR\NOTICE.txt" LogicalName="BoscaliSummer.Dlss.ThirdParty.UnityDLSSNR.NOTICE.txt" />
+    <EmbeddedResource Include="src\Core\Ui\ThirdParty\ZString\LICENSE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.ZString.LICENSE.txt" />
+    <EmbeddedResource Include="src\Core\Ui\ThirdParty\ZString\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.ZString.NOTICE.txt" />
+    <EmbeddedResource Include="src\Core\Assets\ThirdParty\K4osLz4\LICENSE.txt" LogicalName="BoscaliSummer.Assets.ThirdParty.K4osLz4.LICENSE.txt" />
+    <EmbeddedResource Include="src\Core\Assets\ThirdParty\K4osLz4\NOTICE.txt" LogicalName="BoscaliSummer.Assets.ThirdParty.K4osLz4.NOTICE.txt" />
+    <EmbeddedResource Include="src\Core\Effects\ThirdParty\StbVorbisSharp\LICENSE.txt" LogicalName="BoscaliSummer.Effects.ThirdParty.StbVorbisSharp.LICENSE.txt" />
+    <EmbeddedResource Include="src\Core\Effects\ThirdParty\StbVorbisSharp\NOTICE.txt" LogicalName="BoscaliSummer.Effects.ThirdParty.StbVorbisSharp.NOTICE.txt" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -111,6 +171,9 @@
     <Reference Include="UnityEngine.AnimationModule"><HintPath>$(ManagedDir)\UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(ManagedDir)\UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Collections"><HintPath>$(ManagedDir)\Unity.Collections.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Mathematics"><HintPath>$(ManagedDir)\Unity.Mathematics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.GraphicsStateCollectionSerializerModule"><HintPath>$(ManagedDir)\UnityEngine.GraphicsStateCollectionSerializerModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
   <!-- Assets are not in the DLL: nomodkit packs them (mods/boscalisummer/assets/assets.toml) into assets\*.bsa, which ship beside it. -->

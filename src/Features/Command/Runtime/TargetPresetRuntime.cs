@@ -329,20 +329,32 @@ internal static class TargetPresetRuntime
 internal sealed class TargetPresetHotkeys : ITickRunner
 {
     private readonly CommandSettings settings;
+    private KeyCode key1, key2, key3;
+    private float nextKeyPoll;
 
     public TargetPresetHotkeys(CommandSettings config) => settings = config;
 
     public void Tick(float dt)
     {
-        if (settings == null || SceneSingleton<RadialMenuMain>.i == null ||
+        if (settings == null) return;
+        float now = Time.unscaledTime;
+        if (now >= nextKeyPoll)
+        {
+            nextKeyPoll = now + 0.25f;
+            key1 = settings.TargetPresetKey1 != null ? settings.TargetPresetKey1.Value : KeyCode.None;
+            key2 = settings.TargetPresetKey2 != null ? settings.TargetPresetKey2.Value : KeyCode.None;
+            key3 = settings.TargetPresetKey3 != null ? settings.TargetPresetKey3.Value : KeyCode.None;
+        }
+        if (key1 == KeyCode.None && key2 == KeyCode.None && key3 == KeyCode.None) return;
+        if (SceneSingleton<RadialMenuMain>.i == null ||
             SceneSingleton<TargetListSelector>.i == null ||
             !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
         if (InputFieldChecker.InsideInputField || GameplayUI.GameIsPaused ||
             RadialMenuMain.IsInUse() || LeaderboardMenu.IsOpen()) return;
 
-        ApplyKey(settings.TargetPresetKey1.Value, 0);
-        ApplyKey(settings.TargetPresetKey2.Value, 1);
-        ApplyKey(settings.TargetPresetKey3.Value, 2);
+        ApplyKey(key1, 0);
+        ApplyKey(key2, 1);
+        ApplyKey(key3, 2);
     }
 
     private static void ApplyKey(KeyCode key, int slot)

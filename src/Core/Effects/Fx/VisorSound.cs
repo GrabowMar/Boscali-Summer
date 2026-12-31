@@ -8,24 +8,25 @@ namespace BoscaliSummer.Core.Effects.Fx;
 
 internal enum VisorClip : byte
 {
-    PowerUp, Resync, Tick, Ok, Fault, Align, Online, Glitch, Emp, Warn, Wipe, Caret,
-    MenuOpen, MenuMove, MenuSelect, MenuBack, MenuDeny, Yes, No,
+    Boot, Online, Mark, Block, Show, Hide, MapOpen, MapClose,
+    MenuOpen, MenuMove, MenuSelect, MenuBack, MenuDeny, MenuArm, Yes, No,
+    Target, Untarget, Clear, Weapon, Ready, Hit, Release, Caution,
 }
 
 internal enum VisorSoundClass : byte { Chatter, Cue, Accent }
 
 internal static class VisorSoundRules
 {
-    public const float PitchSpread = 0.02f, DuckedCueGain = 0.5f;
+    public const float PitchSpread = 0.004f, DuckedCueGain = 0.5f;
     public const float ChatterGap = 1f / 8f;
-    public const float GlitchGap = 0.15f;
 
     private static readonly string[] Names =
     {
-        "visor-powerup", "visor-resync", "visor-tick", "visor-ok", "visor-fault", "visor-align", "visor-online", "visor-glitch", "visor-emp", "visor-warn", "visor-wipe", "visor-caret",
-        "visor-menu-open", "visor-menu-move", "visor-menu-select", "visor-menu-back", "visor-menu-deny", "visor-yes", "visor-no",
+        "hud-boot", "hud-online", "hud-mark", "hud-block", "hud-show", "hud-hide", "hud-map-open", "hud-map-close",
+        "hud-menu-open", "hud-menu-move", "hud-menu-select", "hud-menu-back", "hud-menu-deny", "hud-menu-arm", "hud-yes", "hud-no",
+        "hud-target", "hud-untarget", "hud-clear", "hud-weapon", "hud-ready", "hud-hit", "hud-release", "hud-caution",
     };
-    private static readonly byte[] Counts = { 2, 1, 3, 1, 1, 1, 1, 3, 1, 1, 2, 2, 1, 3, 1, 1, 1, 1, 1 };
+    private static readonly byte[] Counts = { 5, 1, 2, 2, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2 };
 
     public static string Name(VisorClip c) => Names[(int)c];
     public static int Variants(VisorClip c) => Counts[(int)c];
@@ -34,14 +35,14 @@ internal static class VisorSoundRules
     {
         switch (c)
         {
-            case VisorClip.Tick: case VisorClip.Wipe: case VisorClip.Caret: case VisorClip.MenuMove: return VisorSoundClass.Chatter;
-            case VisorClip.Warn: return VisorSoundClass.Accent;
+            case VisorClip.Block: case VisorClip.Mark: case VisorClip.MenuMove: return VisorSoundClass.Chatter;
+            case VisorClip.Release: case VisorClip.Caution: return VisorSoundClass.Accent;
             default: return VisorSoundClass.Cue;
         }
     }
 
     public static float MinGap(VisorClip c) =>
-        c == VisorClip.Glitch ? GlitchGap : c == VisorClip.Ok ? 0.12f : c == VisorClip.Emp ? 0.28f : c == VisorClip.Warn ? 0.45f : ClassOf(c) == VisorSoundClass.Chatter ? ChatterGap : 0.05f;
+        ClassOf(c) switch { VisorSoundClass.Chatter => ChatterGap, VisorSoundClass.Accent => 0.6f, _ => c == VisorClip.Hit ? 0.12f : 0.05f };
 
     public static int NextVariant(int last, int count, uint seed)
     {
@@ -99,8 +100,6 @@ internal static class VisorSound
 
     public static float Level { get; set; } = 0.6f;
 
-    public static bool Banner { get; set; }
-
     public static bool Enabled => Level > 0.001f && AvUiSound.Volume > 0.001f;
 
     public static void AddVoiceProbe(Func<bool> probe) { if (probe != null && !voiceProbes.Contains(probe)) voiceProbes.Add(probe); }
@@ -108,7 +107,6 @@ internal static class VisorSound
 
     public static bool Busy()
     {
-        if (Banner) return true;
         for (int i = 0; i < voiceProbes.Count; i++)
         {
             try { if (voiceProbes[i]()) return true; }
@@ -117,7 +115,8 @@ internal static class VisorSound
         return false;
     }
 
-    public static void Play(VisorClip clip)
+    /// <param name="variant">The one to play; without it they take turns.</param>
+    public static void Play(VisorClip clip, int variant = -1)
     {
         if (!Enabled) return;
         float now = Time.unscaledTime;
@@ -125,7 +124,7 @@ internal static class VisorSound
         if (!gate.TryPass(clip, now, busy, out float duck)) return;
         serial = serial * 1664525u + 1013904223u;
         int count = VisorSoundRules.Variants(clip);
-        int v = VisorSoundRules.NextVariant(lastVariant[(int)clip] - 1, count, serial);
+        int v = variant >= 0 && variant < count ? variant : VisorSoundRules.NextVariant(lastVariant[(int)clip] - 1, count, serial);
         lastVariant[(int)clip] = v + 1;
         float gain = Mathf.Clamp01(Level) * Mathf.Clamp01(AvUiSound.Volume / 0.7f) * duck;
         try { Emit(clip, v, gain, VisorSoundRules.Pitch(serial >> 3)); }
@@ -199,7 +198,6 @@ internal static class VisorSound
     public static void Reset()
     {
         gate.Reset();
-        Banner = false;
         if (sources != null) foreach (AudioSource source in sources) if (source != null) source.Stop();
     }
 

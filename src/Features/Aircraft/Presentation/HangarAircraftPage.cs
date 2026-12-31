@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 // get it. Below it are the aircraft that can start from this airfield, then the ones that stand elsewhere.
 internal sealed class HangarAircraftPage : HangarPage
 {
-    private enum Sort : byte { Price, Rank, Speed, Payload, Stealth }
+    private enum Sort : byte { Price, Rank, Speed, Payload, Stealth, Name }
 
     private const int OwnedFilter = 6, Starred = 7;
     private static readonly string[] RoleNames = MfdStrings.Hangar.RoleFilterLabels;
@@ -36,11 +36,11 @@ internal sealed class HangarAircraftPage : HangarPage
     private AvSegmented roles;
     private AvPopup sorts;
     private Transform sortsNode;
-    private AvNote nothing;
+    private AvEmpty nothing;
     private Inspector inspector;
     private AircraftDefinition pointed, asked, graceType, lastClickType;
     private float graceUntil, lastClickTime = -10f;
-    private bool inspectorHot;
+    private bool inspectorHot, reveal = true;
 
     // ---- one aircraft ----
 
@@ -50,17 +50,19 @@ internal sealed class HangarAircraftPage : HangarPage
         public readonly HangarRole Roles;
         private readonly Image silhouette;
         private readonly TMP_Text code, subtitle, roleTag, status, star;
-        private readonly string subtitleRaw, roleRaw;
+        private readonly string subtitleRaw, firstRole;
+        private string roleRaw;
         private AvState state;
         private float width, lastLayoutWidth = -1f;
         private string lastStatus = "";
+        private bool near = true;
 
         public Card(RectTransform parent, AircraftDefinition type) : base(parent, type.code)
         {
             Type = type;
             Roles = RolesOf(type);
             subtitleRaw = HangarCardFormat.AircraftSubtitle(type.unitName, type.code);
-            roleRaw = FirstRole(Roles);
+            roleRaw = firstRole = FirstRole(Roles);
             silhouette = AvLay.Solid(Rect, "Silhouette", Color.white);
             silhouette.preserveAspect = true;
             HangarIcons.Show(silhouette, type.mapIcon);
@@ -84,17 +86,19 @@ internal sealed class HangarAircraftPage : HangarPage
             return slash > 0 ? full.Substring(0, slash) : full;
         }
 
-        protected override Color IdleLeftBar => state == AvState.Ready ? AvInk.State(AvState.Ready).WithAlpha(0.65f) : Color.clear;
-
-        public void Bind(string text, AvState next, bool starred)
+        // filtered: the role the list is cut down to, which need not be the first one of this aircraft.
+        public void Bind(string text, AvState next, bool starred, bool within, string filtered)
         {
-            bool textChanged = text != lastStatus;
+            string shownRole = filtered ?? firstRole;
+            bool textChanged = text != lastStatus || shownRole != roleRaw;
             lastStatus = text;
+            roleRaw = shownRole;
             AvText.Set(status, text);
             AvLay.Show(star, starred);
             if (width > 0f && (textChanged || Mathf.Abs(width - lastLayoutWidth) > 0.5f)) LayoutContents();
-            if (state == next) return;
+            if (state == next && near == within) return;
             state = next;
+            near = within;
             Restyle();
         }
 
@@ -112,10 +116,12 @@ internal sealed class HangarAircraftPage : HangarPage
             bool compact3 = !wide && width >= 130f;
             if (wide)
             {
-                AvLay.Place(silhouette.rectTransform, 8f, 10f, 44f, 44f);
+                HangarIcons.Place(silhouette, 8f, 10f, 44f, 44f);
                 AvLay.Place(star, width - 20f, 8f, 13f, 13f);
+                AvText.Set(code, Type.code);
                 float codeW = Mathf.Clamp(AvText.Width(code) + 2f, 24f, Mathf.Max(24f, width - 84f));
                 AvLay.Place(code, 58f, 8f, codeW, 22f);
+                FitClip(code, Type.code, codeW);
                 if (subtitleRaw.Length > 0)
                 {
                     float subX = 58f + codeW + 6f;
@@ -145,27 +151,28 @@ internal sealed class HangarAircraftPage : HangarPage
             }
             else if (compact3)
             {
-                AvLay.Place(silhouette.rectTransform, 6f, 6f, 34f, 34f);
+                HangarIcons.Place(silhouette, 5f, 4f, 36f, 36f);
                 AvLay.Place(star, width - 16f, 6f, 12f, 12f);
                 float codeW = Mathf.Max(24f, width - 62f);
-                AvLay.Place(code, 44f, 5f, codeW, 20f);
+                AvLay.Place(code, 44f, 3f, codeW, 20f);
+                FitClip(code, Type.code, codeW);
                 float subW = Mathf.Max(24f, width - 50f);
                 bool hasSub = subtitleRaw.Length > 0 && subW >= 24f;
                 AvLay.Show(subtitle, hasSub);
                 if (hasSub)
                 {
-                    AvLay.Place(subtitle, 44f, 24f, subW, 16f);
+                    AvLay.Place(subtitle, 44f, 22f, subW, 16f);
                     FitClip(subtitle, subtitleRaw, subW);
                 }
                 status.alignment = TextAlignmentOptions.MidlineRight;
                 float statusW = Mathf.Clamp(AvText.Width(status) + 4f, 34f, Mathf.Max(34f, width - 16f));
-                AvLay.Place(status, width - 8f - statusW, 45f, statusW, 19f);
+                AvLay.Place(status, width - 8f - statusW, 42f, statusW, 19f);
                 float roleW = Mathf.Max(0f, width - 16f - statusW - 4f);
                 bool hasRole = roleRaw.Length > 0 && roleW >= 34f;
                 AvLay.Show(roleTag, hasRole);
                 if (hasRole)
                 {
-                    AvLay.Place(roleTag, 8f, 46f, roleW, 17f);
+                    AvLay.Place(roleTag, 8f, 43f, roleW, 17f);
                     FitClip(roleTag, roleRaw, roleW);
                 }
             }
@@ -173,10 +180,11 @@ internal sealed class HangarAircraftPage : HangarPage
             {
                 AvLay.Show(subtitle, false);
                 AvLay.Show(roleTag, false);
-                AvLay.Place(silhouette.rectTransform, 6f, 11f, 36f, 36f);
+                HangarIcons.Place(silhouette, 6f, 11f, 36f, 36f);
                 AvLay.Place(star, width - 17f, 8f, 12f, 12f);
                 float codeW = Mathf.Max(24f, width - 66f);
                 AvLay.Place(code, 46f, 8f, codeW, 20f);
+                FitClip(code, Type.code, codeW);
                 status.alignment = TextAlignmentOptions.MidlineLeft;
                 AvLay.Place(status, 46f, 34f, Mathf.Max(24f, width - 52f), 19f);
             }
@@ -184,10 +192,11 @@ internal sealed class HangarAircraftPage : HangarPage
 
         protected override void Ink(Color ink, Color dim)
         {
-            code.color = ink;
+            // Bright is what the player can take now, brightest what is already theirs.
+            code.color = near ? ink : dim;
             subtitle.color = AvInk.Muted;
             roleTag.color = AvInk.Muted;
-            silhouette.color = Selected ? AvInk.Select : dim;
+            silhouette.color = Selected || near && state == AvState.Ready ? ink : near ? dim : AvInk.Muted;
             star.color = AvInk.State(AvState.Caution);
             status.color = state is AvState.Info or AvState.Inert ? dim : AvInk.State(state);
         }
@@ -204,7 +213,7 @@ internal sealed class HangarAircraftPage : HangarPage
 
     private sealed class Inspector : AvPart
     {
-        private const float StatTop = 84f, StatPitch = 34f, Pad = 8f;
+        private const float StatTop = 92f, StatPitch = 36f, Pad = 0f;
         private readonly AvFrame backdrop;
         private readonly MfdPlateArt art;
         private readonly Image picture;
@@ -221,9 +230,6 @@ internal sealed class HangarAircraftPage : HangarPage
         {
             Rect = AvLay.Child(parent, "Inspector");
             backdrop = AvFrame.Add(Rect, "Backdrop", default);
-            backdrop.Radius = 0f;
-            backdrop.Stroke = 1f;
-            backdrop.Shade = 0.05f;
             backdrop.raycastTarget = true;
             AvLay.Fill(backdrop.rectTransform);
             var hover = Rect.gameObject.AddComponent<InspectorHover>();
@@ -277,10 +283,10 @@ internal sealed class HangarAircraftPage : HangarPage
             bool showArt = AvConsoleLook.Art && art.texture != null;
             art.enabled = showArt;
             if (showArt) AvLay.Place(art.rectTransform, slot.W - artSize - 42f, 4f, artSize, artSize);
-            AvLay.Place(picture.rectTransform, Pad + 2f, Pad, 62f, 62f);
-            AvLay.Place(name, Pad + 74f, Pad - 2f, inner - 114f, 28f);
-            AvLay.Place(facts, Pad + 74f, Pad + 26f, inner - 78f, 20f);
-            AvLay.Place(Star.Rect, slot.W - Pad - 32f, Pad - 2f, 32f, 28f);
+            HangarIcons.Place(picture, Pad, 4f, 72f, 72f);
+            AvLay.Place(name, Pad + 86f, 2f, inner - 126f, 32f);
+            AvLay.Place(facts, Pad + 86f, 34f, inner - 90f, 20f);
+            AvLay.Place(Star.Rect, slot.W - Pad - 32f, 4f, 32f, 28f);
             PlaceStock(slot.W);
             for (int i = 0; i < HangarStats.Count; i++)
             {
@@ -297,18 +303,19 @@ internal sealed class HangarAircraftPage : HangarPage
         {
             float inner = width - 2f * Pad;
             float go = Go.gameObject.activeSelf ? Mathf.Min(210f, Go.PreferredWidth + 8f) : 0f;
-            AvLay.Place(Go.Rect, width - Pad - go, 51f, go, 26f);
-            AvLay.Place(versus, width - Pad - 90f, 52f, 88f, 22f);
-            AvLay.Place(stock, Pad + 74f, 52f, Mathf.Max(40f, inner - 80f - (go > 0f ? go : 88f)), 22f);
+            AvLay.Place(Go.Rect, width - Pad - go, 55f, go, 28f);
+            AvLay.Place(versus, width - Pad - 90f, 57f, 88f, 22f);
+            AvLay.Place(stock, Pad + 86f, 57f, Mathf.Max(40f, inner - 92f - (go > 0f ? go : 88f)), 22f);
         }
 
         private void PlaceStat(int i)
         {
             float x = Pad + i % 2 * (column + 20f), y = StatTop + i / 2 * StatPitch;
             float keyW = Mathf.Min(78f, column * 0.40f);
-            float delta = deltas[i].text.Length > 0 ? Mathf.Min(column * 0.34f, AvText.Width(deltas[i]) + 8f) : 0f;
-            AvLay.Place(deltas[i], x + column - delta, y, delta, 18f);
-            AvLay.Place(values[i], x + keyW + 2f, y, Mathf.Max(20f, column - keyW - 2f - delta), 18f);
+            float free = column - keyW - 2f, value = Mathf.Min(free, AvText.Width(values[i]) + 2f);
+            // The change stands before the value, which so keeps its place at the edge.
+            AvLay.Place(values[i], x + column - value, y, value, 18f);
+            AvLay.Place(deltas[i], x + keyW + 2f, y, Mathf.Max(0f, free - value - 8f), 18f);
             AvLay.Place(bars[i].rectTransform, x, y + 21f, column * fractions[i], 5f);
             AvLay.Place(ticks[i].rectTransform, x + column * others[i] - 1f, y + 18f, 2f, 11f);
         }
@@ -347,9 +354,7 @@ internal sealed class HangarAircraftPage : HangarPage
 
         public override void Restyle()
         {
-            backdrop.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface).WithAlpha(Mathf.Clamp(AvConsoleLook.Opacity * 0.85f, 0.45f, 0.94f)), AvInk.Hairline.WithAlpha(0.65f));
-            backdrop.SetBracket(6f, AvInk.Select.WithAlpha(0.65f));
-            backdrop.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
+            AvRowChrome.Flat(backdrop);
             art.color = MfdPlates.Tint(background: true).WithAlpha(0.15f);
             picture.color = name.color = AvInk.Ink;
             facts.color = AvInk.Dim;
@@ -376,28 +381,25 @@ internal sealed class HangarAircraftPage : HangarPage
     {
         foreach (string key in Favourites.Value.Split(',', StringSplitOptions.RemoveEmptyEntries)) favourites.Add(key);
         inspector = new Inspector(Console.Root, () => Star(Shown), () => Model.Act(() => Model.GoTo(Model.NearestWith(Shown), Shown)), OnInspectorHover);
-        Console.HeaderBand(inspector);
-
-        query = new AvField(Flow.Content, MfdStrings.Hangar.SearchPlaceholder, 24, _ => ChooseFirst(), text => { search.Set(text); Arrange(); }, AvIcon.Search, true);
+        query = new AvField(Console.Root, MfdStrings.Hangar.SearchPlaceholder, 24, _ => ChooseFirst(), text => { search.Set(text); Arrange(); ToTop(); }, AvIcon.Search, true);
         SetupTextField(query);
-        sortButton = new AvButtons(Flow.Content, new[] { new AvControl.Spec(SortText(sort), OpenSorts, AvButtonStyle.Default, AvIcon.ChevronDown, true) });
-        Flow.Row(query, sortButton);
-        roles = AvSegmented.Strip(Flow.Content, RoleNames, () => role, next => { role = next; Arrange(); });
+        sortButton = new AvButtons(Console.Root, new[] { new AvControl.Spec(SortText(sort), OpenSorts, AvButtonStyle.Default, AvIcon.ChevronDown, true) });
+        roles = AvSegmented.Strip(Console.Root, RoleNames, () => role, next => { role = next; Arrange(); ToTop(); });
         foreach (AvControl option in roles.Options) option.SetLabelInsets(3f, 0f, 3f, 0f);
-        Flow.Add(roles);
+        new HangarHead(Console, new AvPart[] { inspector }, new AvPart[] { query, sortButton }, new AvPart[] { roles });
 
         bool threeCol = Flow.Inner >= 400f;
         int cols = threeCol ? 3 : 2;
-        float cardH = threeCol ? 70f : 64f;
+        const float cardH = 64f;
         hereTitle = Flow.Section(AvIcon.Runway, MfdStrings.Hangar.AtThisAirfield);
         hereGrid = Flow.Add(new HangarCards(Flow.Content, cols, cardH));
         elsewhereTitle = Flow.Section(AvIcon.MapPin, MfdStrings.Hangar.NotAtThisAirfield);
         elsewhereGrid = Flow.Add(new HangarCards(Flow.Content, cols, cardH));
-        nothing = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
-        nothing.Set(MfdStrings.Hangar.NoAircraftMatch);
+        // The button that helps stands right below, so the drawing does not take the rest of the page.
+        nothing = Flow.Add(new AvEmpty(Flow.Content, AvIcon.Plane, MfdPlate.Flight, MfdStrings.Hangar.NoAircraftMatch) { Grow = 0f });
         showAll = Flow.Buttons(new AvControl.Spec(MfdStrings.Hangar.ShowAllAircraft, ShowAll, AvButtonStyle.Primary));
-        sorts = new AvPopup(Flow.Content, 200f);
-        sortsNode = Flow.Content.Find("AvPopup");
+        sorts = new AvPopup(Console.Root, 200f);
+        sortsNode = Console.Root.Find("AvPopup");
 
         // The native list already leaves out what this mission does not allow, and holds what other mods add.
         foreach (AircraftSelectionButton button in Menu.aircraftInventoryMenu.listAircraftButtons)
@@ -457,6 +459,7 @@ internal sealed class HangarAircraftPage : HangarPage
         sorts.Close();
         pointed = graceType = lastClickType = null;
         inspectorHot = false;
+        reveal = true;
     }
 
     // The slow tick follows money, rank and stock, which change while the page is open.
@@ -480,6 +483,13 @@ internal sealed class HangarAircraftPage : HangarPage
 
     private void StepHoverGrace()
     {
+        if (reveal)
+        {
+            // A page opens at its top. In a long list the aircraft on the apron can be far below that.
+            reveal = false;
+            Card chosen = cards.Find(card => card.Selected);
+            if (chosen != null && Scroller != null) Scroller.ScrollToRect(chosen.Rect, 8f);
+        }
         if (graceType == null || pointed != null || inspectorHot || Time.unscaledTime < graceUntil) return;
         graceType = null;
         Inspect();
@@ -551,9 +561,10 @@ internal sealed class HangarAircraftPage : HangarPage
     {
         var entries = new List<AvPopupEntry>();
         foreach (Sort by in Enum.GetValues(typeof(Sort))) entries.Add(new AvPopupEntry(SortText(by), selected: by == sort));
-        RectTransform anchor = sortButton.Rect;
-        sorts.Show(new Rect(anchor.anchoredPosition.x, anchor.anchoredPosition.y - 34f, anchor.rect.width, entries.Count * 34f + 8f), entries,
-            pick => { sort = (Sort)pick; Arrange(); });
+        RectTransform anchor = sortButton.Rect, root = Console.Root;
+        Vector3 corner = root.InverseTransformPoint(anchor.TransformPoint(anchor.rect.xMin, anchor.rect.yMin, 0f));
+        sorts.Show(new Rect(corner.x - root.rect.xMin, corner.y - root.rect.yMax - 2f, anchor.rect.width, entries.Count * 34f + 8f), entries,
+            pick => { sort = (Sort)pick; Arrange(); ToTop(); });
     }
 
     private static string SortText(Sort by) => MfdStrings.Hangar.SortLabel((int)by);
@@ -588,6 +599,9 @@ internal sealed class HangarAircraftPage : HangarPage
         hereTitle.SetCaption(here.Count.ToString());
         elsewhereTitle.SetCaption(elsewhere.Count.ToString());
         bool none = here.Count + elsewhere.Count == 0;
+        bool typed = !string.IsNullOrEmpty(query.Text);
+        if (none) nothing.Set(typed ? MfdStrings.Hangar.NoAircraftMatch : role == Starred ? MfdStrings.Hangar.NoAircraftStarred
+            : role == OwnedFilter ? MfdStrings.Hangar.NoAircraftOwned : MfdStrings.Hangar.NoAircraftMatch, "");
         nothing.SetShown(none);
         showAll.SetShown(none);
         sortButton.Controls[0].Label = SortText(sort);
@@ -599,11 +613,13 @@ internal sealed class HangarAircraftPage : HangarPage
         Player player = Menu.localPlayer;
         if (player == null) return;
         AircraftDefinition current = Model.Definition;
+        string filtered = role > 0 && role < OwnedFilter ? RoleNames[role] : null;
         foreach (Card card in cards)
         {
             HangarAccess access = AccessTo(player, card.Type, out int owned);
             card.Bind(MfdStrings.Hangar.AccessBadge((int)access, owned, UnitConverter.ValueReading(card.Type.value), card.Type.aircraftParameters.rankRequired),
-                HangarConsole.StateOf(access), favourites.Contains(card.Type.jsonKey));
+                HangarConsole.StateOf(access), favourites.Contains(card.Type.jsonKey),
+                Menu.CanFlyAircraft(card.Type) && access is HangarAccess.Owned or HangarAccess.OnLoan or HangarAccess.Buy, filtered);
             card.Selected = asked != null ? card.Type == asked : card.Type == current;
         }
     }
@@ -668,7 +684,7 @@ internal sealed class HangarAircraftPage : HangarPage
 
     private static int Compare(Card a, Card b)
     {
-        int order = SortValue(a.Type).CompareTo(SortValue(b.Type));
+        int order = sort == Sort.Name ? string.Compare(a.Type.code, b.Type.code, StringComparison.OrdinalIgnoreCase) : SortValue(a.Type).CompareTo(SortValue(b.Type));
         if (order == 0) order = a.Type.value.CompareTo(b.Type.value);
         return order != 0 ? order : string.CompareOrdinal(a.Type.code, b.Type.code);
     }

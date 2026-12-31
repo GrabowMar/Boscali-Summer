@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects.PostFx;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects.Fx;
@@ -120,18 +121,55 @@ internal sealed class FxRegistry
 }
 
 /// <summary>
-/// Tells every visual effect how much to draw, from the game's graphics quality and the automatic performance cap; also
-/// times effects and frees shared effect assets on shutdown.
+/// Runtime overrides set by SimHooks or power users touching legacy config entries directly; cleared whenever the
+/// player moves the Visual Quality slider.
+/// </summary>
+internal struct VisualLegacyOverrides
+{
+    public bool? CinematicEnabled;
+    public bool? PilotBodyEnabled;
+    public bool? PilotReflectionEnabled;
+    public byte? UrbanWarzoneTier;
+    public float? CloudNearSteps;
+    public float? CloudFarSteps;
+    public bool? CloudHalfRes;
+    public bool? CloudTemporal;
+}
+
+/// <summary>
+/// Single runtime authority for visual quality and CPU optimization budgets: publishes the O(1) zero-GC
+/// <see cref="Profile"/> derived from Slider 1 (<see cref="VisualTier"/>), Slider 2 (<see cref="OptimizationTier"/>),
+/// photosensitivity safety, and smooth adaptive frame-budget relief; also times effects and frees shared assets on shutdown.
 /// </summary>
 internal static class FxBus
 {
-    private const int MaxEffects = 24;
+    private const int MaxEffects = 32;
+    private const float TimingEmaAlpha = 0.1f;
+
+    private struct TimingStats
+    {
+        public float LastMs;
+        public float EmaMs;
+        public float MaxMs;
+    }
+
     private static readonly FxRegistry effects = new FxRegistry(MaxEffects);
-    private static readonly Dictionary<string, float> lastMs =
-        new Dictionary<string, float>(MaxEffects, StringComparer.Ordinal);
+    private static readonly Dictionary<string, TimingStats> timings =
+        new Dictionary<string, TimingStats>(MaxEffects, StringComparer.Ordinal);
     private static int refusedRegistrations;
+    private static FxQuality? userQuality;
+
+    private static VisualTier selectedVisual = VisualProfile.DefaultVisual;
+    private static OptimizationTier selectedOpt = VisualProfile.DefaultOptimization;
+    private static bool reducedFlashes;
+    private static int adaptiveStep;
     private static FxQuality? adaptiveCap;
+    private static bool hasExplicitTiers;
     private static int qualityLevelCount;
+    private static VisualLegacyOverrides legacyOverrides;
+    private static VisualProfile currentProfile = VisualProfile.For(VisualProfile.DefaultVisual, VisualProfile.DefaultOptimization, false);
+
+    public static event Action ProfileChanged;
 
     internal readonly struct EffectTime : IDisposable
     {
@@ -163,15 +201,119 @@ internal static class FxBus
     public static void Unregister(IClientEffect effect)
     {
         if (!effects.Unregister(effect)) return;
-        lastMs.Remove(effect.EffectId);
+        timings.Remove(effect.EffectId);
     }
 
     public static EffectTime Time(string effectId) => new EffectTime(effectId);
+
+    public static VisualTier SelectedVisualTier => selectedVisual;
+    public static OptimizationTier SelectedOptTier => selectedOpt;
+    public static bool ReducedFlashes => reducedFlashes;
+
+    public static VisualTier EffectiveVisualTier
+    {
+        get
+        {
+            VisualTier tier = VisualProfile.StepDownVisual(selectedVisual, adaptiveStep);
+            if (adaptiveCap == FxQuality.Low && tier > VisualTier.Low) tier = VisualTier.Low;
+            else if (adaptiveCap == FxQuality.Medium && tier > VisualTier.Balanced) tier = VisualTier.Balanced;
+            return tier;
+        }
+    }
+
+    public static OptimizationTier EffectiveOptTier =>
+        VisualProfile.StepUpOptimization(selectedOpt, adaptiveStep > 0 ? 1 : 0);
+
+    /// <summary>Zero-GC O(1) current visual &amp; optimization profile for all effect systems.</summary>
+    public static ref readonly VisualProfile Profile => ref currentProfile;
+
+    /// <summary>Live SimHook / legacy-key override bag (null fields mean follow <see cref="Profile"/>).</summary>
+    public static ref readonly VisualLegacyOverrides LegacyOverrides => ref legacyOverrides;
+
+    public static void SetVisualTier(VisualTier tier, bool clearLegacyOverrides = true)
+    {
+        tier = VisualProfile.ClampVisual((int)tier);
+        hasExplicitTiers = true;
+        if (clearLegacyOverrides) legacyOverrides = default;
+        if (selectedVisual == tier && !clearLegacyOverrides) return;
+        selectedVisual = tier;
+        RebuildProfile();
+    }
+
+    public static void SetOptimizationTier(OptimizationTier tier)
+    {
+        tier = VisualProfile.ClampOptimization((int)tier);
+        hasExplicitTiers = true;
+        if (selectedOpt == tier) return;
+        selectedOpt = tier;
+        RebuildProfile();
+    }
+
+    public static void SetReducedFlashes(bool value)
+    {
+        if (reducedFlashes == value) return;
+        reducedFlashes = value;
+        RebuildProfile();
+    }
+
+    /// <summary>Smooth adaptive relief step (0 = nominal, 1 = -1 visual / +1 opt, 2 = -2 visual / +1 opt).</summary>
+    internal static void SetAdaptiveStep(int step)
+    {
+        int clamped = step <= 0 ? 0 : step >= 2 ? 2 : step;
+        if (adaptiveStep == clamped) return;
+        adaptiveStep = clamped;
+        RebuildProfile();
+    }
+
+    internal static void SetAdaptiveCap(FxQuality? quality)
+    {
+        if (adaptiveCap == quality) return;
+        adaptiveCap = quality;
+        RebuildProfile();
+    }
+
+    internal static void SetLegacyCinematicOverride(bool? enabled)
+    {
+        if (legacyOverrides.CinematicEnabled == enabled) return;
+        legacyOverrides.CinematicEnabled = enabled;
+        ProfileChanged?.Invoke();
+    }
+
+    internal static void SetLegacyPilotBodyOverride(bool? enabled)
+    {
+        if (legacyOverrides.PilotBodyEnabled == enabled) return;
+        legacyOverrides.PilotBodyEnabled = enabled;
+        ProfileChanged?.Invoke();
+    }
+
+    internal static void SetLegacyPilotReflectionOverride(bool? enabled)
+    {
+        if (legacyOverrides.PilotReflectionEnabled == enabled) return;
+        legacyOverrides.PilotReflectionEnabled = enabled;
+        ProfileChanged?.Invoke();
+    }
+
+    internal static void SetLegacyWarzoneOverride(byte? tier)
+    {
+        if (legacyOverrides.UrbanWarzoneTier == tier) return;
+        legacyOverrides.UrbanWarzoneTier = tier;
+        ProfileChanged?.Invoke();
+    }
+
+    internal static void SetLegacyCloudOverride(float? nearSteps, float? farSteps, bool? halfRes, bool? temporal)
+    {
+        legacyOverrides.CloudNearSteps = nearSteps;
+        legacyOverrides.CloudFarSteps = farSteps;
+        legacyOverrides.CloudHalfRes = halfRes;
+        legacyOverrides.CloudTemporal = temporal;
+        ProfileChanged?.Invoke();
+    }
 
     public static FxQuality Quality
     {
         get
         {
+            if (hasExplicitTiers) return ToLegacyQuality(selectedVisual, selectedOpt);
             try
             {
                 int count = qualityLevelCount;
@@ -195,37 +337,80 @@ internal static class FxBus
     {
         get
         {
-            FxQuality selected = Quality;
+            FxQuality selected = userQuality ?? (hasExplicitTiers
+                ? ToLegacyQuality(EffectiveVisualTier, EffectiveOptTier)
+                : Quality);
             return adaptiveCap.HasValue && adaptiveCap.Value < selected ? adaptiveCap.Value : selected;
         }
     }
 
-    public static FxScales Scales => FxQualityMapper.ScalesFor(EffectiveQuality);
+    public static FxScales Scales
+    {
+        get
+        {
+            if (hasExplicitTiers)
+            {
+                FxQuality legacy = EffectiveQuality;
+                float sway = legacy == FxQuality.Low ? 0.5f : legacy == FxQuality.Medium ? 0.75f : 1f;
+                return new FxScales(currentProfile.RenderTargetScale, currentProfile.ParticleScale, sway, currentProfile.VoiceScale);
+            }
+            return FxQualityMapper.ScalesFor(EffectiveQuality);
+        }
+    }
 
-    internal static void SetAdaptiveCap(FxQuality? quality) => adaptiveCap = quality;
+    internal static void SetUserQuality(FxQuality? quality) => userQuality = quality;
+
+
+    public static void ResetForScene()
+    {
+        FxFrame.ResetForScene();
+        ParticleFx.ResetForScene();
+        FxRtPool.PruneDead();
+        FeedCamera.PruneDead();
+    }
 
     public static void Describe(IDictionary<string, object> state)
     {
         if (state == null) return;
         state["fxQuality"] = Quality.ToString();
+        state["fxUserQuality"] = userQuality.HasValue ? userQuality.Value.ToString() : "Game";
         state["fxEffectiveQuality"] = EffectiveQuality.ToString();
+        state["fxVisualTier"] = selectedVisual.ToString();
+        state["fxEffectiveVisualTier"] = EffectiveVisualTier.ToString();
+        state["fxOptimizationTier"] = selectedOpt.ToString();
+        state["fxEffectiveOptimizationTier"] = EffectiveOptTier.ToString();
+        state["fxAdaptiveStep"] = adaptiveStep;
         state["fxEffects"] = effects.Count;
         state["fxRegistrationRefused"] = refusedRegistrations;
         FxRtPool.Describe(state);
         FxVoiceBus.Describe(state);
         SfxClips.Describe(state);
         effects.Describe(state);
-        foreach (KeyValuePair<string, float> pair in lastMs)
-            state["fxMs." + pair.Key] = pair.Value;
+        foreach (KeyValuePair<string, TimingStats> pair in timings)
+        {
+            state["fxMs." + pair.Key] = pair.Value.LastMs;
+            state["fxEmaMs." + pair.Key] = pair.Value.EmaMs;
+            state["fxMaxMs." + pair.Key] = pair.Value.MaxMs;
+        }
     }
 
     public static int Shutdown()
     {
         int failures = effects.ReleaseAll();
-        lastMs.Clear();
+        timings.Clear();
         refusedRegistrations = 0;
+        userQuality = null;
         adaptiveCap = null;
+        adaptiveStep = 0;
+        hasExplicitTiers = false;
+        legacyOverrides = default;
+        selectedVisual = VisualProfile.DefaultVisual;
+        selectedOpt = VisualProfile.DefaultOptimization;
+        reducedFlashes = false;
+        currentProfile = VisualProfile.For(selectedVisual, selectedOpt, false);
         qualityLevelCount = 0;
+        FxFrame.ResetForScene();
+        BackdropBlur.Set(false);
         FxRtPool.ReleaseAll();
         FeedCamera.ReleaseAll();
         FxVoiceBus.Clear();
@@ -234,6 +419,7 @@ internal static class FxBus
         PosterSound.ReleaseClips();
         SfxClips.Clear();
         ParticleFx.Release();
+        ChaffVisuals.ReleaseShared();
         GlowFx.Release();
         SmokeFx.Release();
         MaterialPool.ReleaseAll();
@@ -241,9 +427,32 @@ internal static class FxBus
         return failures;
     }
 
+    private static FxQuality ToLegacyQuality(VisualTier visual, OptimizationTier opt)
+    {
+        if (visual <= VisualTier.Low || opt >= OptimizationTier.MaxFps) return FxQuality.Low;
+        if (visual == VisualTier.Balanced || opt >= OptimizationTier.Aggressive) return FxQuality.Medium;
+        return FxQuality.High;
+    }
+
+    private static void RebuildProfile()
+    {
+        currentProfile = VisualProfile.For(EffectiveVisualTier, EffectiveOptTier, reducedFlashes);
+        ProfileChanged?.Invoke();
+    }
+
     private static void Record(string id, float ms)
     {
         if (!effects.Contains(id)) return;
-        lastMs[id] = ms;
+        if (timings.TryGetValue(id, out TimingStats stats))
+        {
+            stats.LastMs = ms;
+            stats.EmaMs += (ms - stats.EmaMs) * TimingEmaAlpha;
+            if (ms > stats.MaxMs) stats.MaxMs = ms;
+            timings[id] = stats;
+        }
+        else
+        {
+            timings[id] = new TimingStats { LastMs = ms, EmaMs = ms, MaxMs = ms };
+        }
     }
 }

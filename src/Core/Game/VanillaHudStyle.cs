@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NuclearOption.PhysicalHUD;
 using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine;
@@ -8,10 +9,6 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Game;
 
-/// <summary>
-/// Reads the game's own HUD font, theme colours, units and text size so our HUD matches it, and makes the font material
-/// with the dark outline and glow.
-/// </summary>
 internal static class VanillaHudStyle
 {
     private static readonly Color VanillaGreen = new Color(0f, 1f, 0f, 1f);
@@ -50,14 +47,14 @@ internal static class VanillaHudStyle
         return font != null;
     }
 
-    internal static bool TryNativeAdditiveFont(out TMP_FontAsset font, out Material nativeMaterial)
+    /// <summary>The font and material of the game's 3D HUD, for words on the glass: they glow, and dimmed words stay readable.</summary>
+    internal static bool TryGlassFont(out TMP_FontAsset font, out Material material)
     {
-        CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        WeaponStatus status = hud != null ? hud.weaponStatus : null;
-        TextMeshProUGUI label = status != null ? status.nameText : null;
+        PhysicalHMDCenter helmet = SceneSingleton<PhysicalHMDCenter>.i;
+        TextMeshPro label = helmet != null ? helmet.bearingReadout : null;
         font = label != null ? label.font : null;
-        nativeMaterial = label != null ? label.fontSharedMaterial : null;
-        return font != null && nativeMaterial != null;
+        material = Edged(label != null ? label.fontSharedMaterial : null);
+        return font != null && material != null;
     }
 
     private static readonly Dictionary<Material, Material> glows = new Dictionary<Material, Material>();
@@ -76,8 +73,17 @@ internal static class VanillaHudStyle
         foreach (Material m in glows.Values) if (m != null) ApplyEdge(m);
     }
 
+    // The glass only adds light: a dark edge cannot show there and just makes the letters thin. It keeps the game's own look
+    // unless the player asks for more edge than the usual one.
+    private static Material glassNative, glass;
+
     private static void ApplyEdge(Material m)
     {
+        if (m == glass && glassNative != null && Edge <= EdgeDefault)
+        {
+            m.CopyPropertiesFromMaterial(glassNative);
+            return;
+        }
         bool on = Edge > 0.001f;
         if (on) m.EnableKeyword(ShaderUtilities.Keyword_Outline); else m.DisableKeyword(ShaderUtilities.Keyword_Outline);
         if (on) m.EnableKeyword(ShaderUtilities.Keyword_Underlay); else m.DisableKeyword(ShaderUtilities.Keyword_Underlay);
@@ -88,6 +94,38 @@ internal static class VanillaHudStyle
         m.SetFloat(ShaderUtilities.ID_OutlineWidth, on ? Edge : 0f);
         m.SetFloat(ShaderUtilities.ID_FaceDilate, FaceDilate + (on ? Edge * EdgeFaceBack : 0f));
         ShaderUtilities.UpdateShaderRatios(m);
+    }
+
+    // The glass keeps the game's own shader, so its words glow like the game's.
+    private static Material Edged(Material native)
+    {
+        if (native == null || styled.Contains(native)) return native;
+        if (glows.TryGetValue(native, out Material m) && m != null) return m;
+        m = new Material(native) { name = native.name + " (Boscali edge)", hideFlags = HideFlags.HideAndDontSave };
+        glassNative = native;
+        glass = m;
+        ApplyEdge(m);
+        styled.Add(m);
+        return glows[native] = m;
+    }
+
+    private static readonly Dictionary<Material, Material> plains = new Dictionary<Material, Material>();
+
+    /// <summary>The same font without edge or glow, for dark words on a bright cell, where a dark edge would fill the letters.</summary>
+    internal static Material Plain(Material styled)
+    {
+        if (styled == null) return null;
+        if (plains.TryGetValue(styled, out Material m) && m != null) return m;
+        m = new Material(styled) { name = styled.name + " plain", hideFlags = HideFlags.HideAndDontSave };
+        Shader sdf = Shader.Find("TextMeshPro/Distance Field");
+        if (sdf != null) m.shader = sdf;
+        m.SetColor(ShaderUtilities.ID_FaceColor, Color.white);
+        m.SetFloat(ShaderUtilities.ID_FaceDilate, 0.05f); // Dark strokes shrink against bright light.
+        m.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0f);
+        m.SetFloat(ShaderUtilities.ID_OutlineWidth, 0f);
+        foreach (string effect in new[] { "OUTLINE_ON", "UNDERLAY_ON", "UNDERLAY_INNER", "GLOW_ON", "BEVEL_ON" }) m.DisableKeyword(effect);
+        ShaderUtilities.UpdateShaderRatios(m);
+        return plains[styled] = m;
     }
 
     // The face colour comes from vertex tint. One neutral keyline per source material keeps
@@ -232,6 +270,12 @@ internal static class VanillaHudStyle
 
     internal static bool TryCockpit(out CockpitStyle style)
     {
+        // Marks in the world wear the same letters as the glass they stand on.
+        if (TryGlassFont(out TMP_FontAsset font, out Material material))
+        {
+            style = new CockpitStyle { Font = font, FontMaterial = material };
+            return true;
+        }
         Resolve();
         style = cockpit;
         return cockpitReady;

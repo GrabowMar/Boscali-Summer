@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
@@ -33,6 +34,7 @@ internal static class Sv78Visuals
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(BundleResource);
         AssetStore.ReleaseBundle(BundleResource, true);
         bodyPrefab = null;
         loaded = false;
@@ -44,53 +46,27 @@ internal static class Sv78Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        return AirframeInternals.FindBundleTexture(bundleTextures, name);
+        return AirframeInternals.LoadBundleTexture(BundleResource, MaxBundleBytes, bundleTextures, name);
     }
 
     internal static Material FindBundleMaterial(string name)
     {
         EnsureLoaded();
-        if (string.IsNullOrEmpty(name)) return null;
-        return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
+        return AirframeInternals.LoadBundleMaterial(BundleResource, MaxBundleBytes, bundleMaterials, bundleTextures, name);
     }
 
     private static void EnsureLoaded()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(BundleResource)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(BundleResource, MaxBundleBytes);
-        if (bundle == null)
+        bodyPrefab = AirframeInternals.LoadBundlePrefab(
+            BundleResource, MaxBundleBytes, PrefabAsset, bundleTextures, bundleMaterials);
+        if (bodyPrefab == null)
         {
-            Debug.LogWarning("[SV78] sv78-shearwater.bundle is not present in AssetStore.");
+            Debug.LogWarning("[SV78] sv78-shearwater.bundle is not present or missing prefab '" + PrefabAsset + "'.");
             return;
         }
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            if (go == null) continue;
-            AssetStore.UseGameShaders(go);
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || r.sharedMaterials == null) continue;
-                for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
-            }
-            if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal)) bodyPrefab = go;
-        }
-        foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
-            if (tex != null && !bundleTextures.ContainsKey(tex.name)) bundleTextures[tex.name] = tex;
-        foreach (Material mat in bundle.LoadAllAssets<Material>())
-        {
-            if (mat == null) continue;
-            AssetStore.UseGameShader(mat);
-            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
-            if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
-        }
-
-        if (bodyPrefab == null) bodyPrefab = bundle.LoadAsset<GameObject>(PrefabAsset);
-        if (bodyPrefab != null) AssetStore.UseGameShaders(bodyPrefab);
-        Debug.Log("[SV78] Bundle loaded: prefab=" + (bodyPrefab != null) +
-                  ", textures=" + bundleTextures.Count +
-                  ", materials=" + bundleMaterials.Count);
+        Debug.Log("[SV78] Bundle loaded: prefab=True, textures=" + bundleTextures.Count + ", materials=" + bundleMaterials.Count);
     }
 
     internal static Dictionary<string, Transform> InstallModel(Aircraft aircraft)
@@ -1198,7 +1174,7 @@ internal sealed class Sv78GearRig : MonoBehaviour
         }
         // Limit taxi turns to approximately 0.5 g.
         float speed = gear.groundSpeed;
-        float limit = Mathf.Atan2(4.9f * WheelbaseM, speed * speed) * Mathf.Rad2Deg;
+        float limit = Mathf.Atan2(0.5f * Scalar.Pull * WheelbaseM, speed * speed) * Mathf.Rad2Deg;
         gear.steeringLock = Mathf.Min(MaxSteerDeg, limit) * (1f - Mathf.Clamp01(gear.foldAmount * 5f));
     }
 

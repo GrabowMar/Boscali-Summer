@@ -91,8 +91,8 @@ internal sealed class CommandSettings
             "STR layer on the expanded map: the main effort's ring, axis and ground groups, and the reinforcement route once a wave desk reports a depot. None does in this build. The layer plate's OPERATION switch changes it in game.");
         StrOverlaySorties = s.Toggle("StrOverlaySorties", true,
             "STR layer on the expanded map: the sorties tied to the operation, and enemy command posts. This build ties no sortie and reports no post yet. The layer plate's SORTIES switch changes it in game.");
-        ThreatHeat = s.Toggle("ThreatHeat", true,
-            "Outline the enemy SAM cover your side knows of on the map: solid for radar SAMs, dashed for heat seekers. The MAP bezel's SAM COVER layer switches it in game.");
+        ThreatHeat = s.Toggle("ThreatHeat", false,
+            "Outline persistent enemy SAM cover your side knows of on the map: solid for radar SAMs, dashed for heat seekers. Off by default; hovering any radar or SAM shows its range rings like basegame. The MAP bezel's SAM COVER layer toggles it opt-in.");
         MapRoads = s.Toggle("MapRoads", false,
             "On the MAP relief, the game's road network drawn as amber lines on the terrain. The MAP bezel's ROADS layer switches it in game.");
         OverlayOpacity = s.Entry("OverlayOpacity", 0.35f,
@@ -169,7 +169,7 @@ internal sealed class CommandSettings
         MapBoxSide = s.Entry("MapBoxSide", Domain.MapBoxSide.All,
             "Expanded map: which contacts a selection box picks up: All, Hostile or Friendly. The BOX tool on the map corner cycles it.");
 
-        QuickMapSize = s.ClientLevel("QuickMapSize", 0.95f,
+        QuickMapSize = s.ClientLevel("QuickMapSize", 1f,
             "Height of the quick map as a share of screen height; it is wider than tall.",
             0.50f, 1.00f, 0.05f, MfdStrings.Settings.QuickMapSize,
             MfdStrings.Options.CommandQuickMapSizeTip,
@@ -189,19 +189,20 @@ internal sealed class CommandSettings
             SettingsTab.Map, "QUICK MAP");
 
         TerrainGhost = s.ClientLevel("TerrainGhost", 0f,
-            "Draw terrain and shorelines in the visor palette. Ground near or above your altitude uses the caution color. Set to 0 to hide the grid. Requires a map with baked terrain.",
+            "Lay a grid of hexagon tiles over the ground: height lines, coasts, who holds the ground, known air defence cover and towns. High ground uses the caution and warning colors. Set to 0 to hide the grid. Requires a map with baked terrain.",
             0f, 1f, 0.05f, MfdStrings.Settings.TerrainGhost,
             MfdStrings.Options.CommandTerrainGhostTip,
             SettingsTab.Hud, "TERRAIN", v => AvNum.Percent(v));
 
         // The quick map got much bigger: move players who never chose a size off the old default.
         ConfigEntry<int> quickMapDefaults = s.Entry("QuickMapDefaults", 0,
-            "Internal marker, leave as it is: 1 once a config with the old quick map size has been given the new default.",
-            new AcceptableValueRange<int>(0, 1));
-        if (quickMapDefaults.Value < 1)
+            "Internal marker, leave as it is: counts which old quick map default sizes have been moved to the new one.",
+            new AcceptableValueRange<int>(0, 2));
+        if (quickMapDefaults.Value < 2)
         {
-            if (Mathf.Approximately(QuickMapSize.Value, .70f)) QuickMapSize.Value = .95f;
-            quickMapDefaults.Value = 1;
+            bool old = Mathf.Approximately(QuickMapSize.Value, .95f) || quickMapDefaults.Value < 1 && Mathf.Approximately(QuickMapSize.Value, .70f);
+            if (old) QuickMapSize.Value = 1f;
+            quickMapDefaults.Value = 2;
         }
 
         ConfigEntry<int> quietDefaults = s.Entry("QuietVisorDefaults", 0,

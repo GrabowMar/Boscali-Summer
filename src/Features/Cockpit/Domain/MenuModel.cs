@@ -84,6 +84,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public bool PreviewWarn;
         public object NativeIcon;
         public List<MenuRow> Children;
+        /// <summary>The children come and go: a refresh takes the new list whole.</summary>
+        public bool DynamicChildren;
 
         public Action Run;
 
@@ -163,6 +165,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
             }
         }
 
+        /// <summary>The label of a row that opens more.</summary>
+        public string MoreLabel => subFor != null && ReferenceEquals(subFor, Label) ? subLabel : subLabel = (subFor = Label) + " \u203a";
+        private string subFor, subLabel;
+
         public string IconNow => Kind == MenuKind.Toggle && IsOn && IconOn != null ? IconOn : Icon;
 
         public MenuTone ToneNow => IsBlocked ? MenuTone.Dim : Current.Tone;
@@ -201,7 +207,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
             Context = fresh.Context; HintNoun = fresh.HintNoun; Iconless = fresh.Iconless;
             CloseOnRun = fresh.CloseOnRun; Pinned = fresh.Pinned; Pill = fresh.Pill; PreviewNote = fresh.PreviewNote; PreviewWarn = fresh.PreviewWarn; NativeIcon = fresh.NativeIcon;
             Run = fresh.Run; Index = fresh.Index;
-            if (Children != null && fresh.Children != null) ReconcileList(Children, fresh.Children);
+            if (Children == null || fresh.Children == null) return;
+            if (!DynamicChildren) { ReconcileList(Children, fresh.Children); return; }
+            Children.Clear();
+            Children.AddRange(fresh.Children);
         }
 
         internal static void ReconcileList(List<MenuRow> rows, List<MenuRow> freshRows)
@@ -240,13 +249,16 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
 
         public string Crumb => crumb ??= Label + " › ";
 
+        /// <summary>The first name of a pair such as "Comms & radio", for a cell too narrow for both.</summary>
+        public string Short => brief ??= Label.IndexOf(" & ", StringComparison.Ordinal) is > 0 and var cut ? Label.Substring(0, cut) : Label;
+
         public float Angle { get; }
 
         public string Key { get; }
         public string Icon { get; }
 
         public string Context = "";
-        private string crumb;
+        private string crumb, brief;
         public bool Available = true;
 
         public string Reason = "";
@@ -259,7 +271,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         public bool BadgeAlert;
 
         public bool Iconless;
-        public bool DynamicRows;
         public string HubNote = "";
         public bool HubWarn;
         public List<MenuRow> Rows = new List<MenuRow>();
@@ -268,19 +279,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
         {
             Context = fresh.Context; EmptyTitle = fresh.EmptyTitle; EmptyBody = fresh.EmptyBody; Reason = fresh.Reason;
             Badge = fresh.Badge; BadgeShow = fresh.BadgeShow; BadgeAlert = fresh.BadgeAlert; Iconless = fresh.Iconless;
-            DynamicRows = fresh.DynamicRows; HubNote = fresh.HubNote; HubWarn = fresh.HubWarn;
+            HubNote = fresh.HubNote; HubWarn = fresh.HubWarn;
 
-            if (DynamicRows)
-            {
-                Rows.Clear();
-                Rows.AddRange(fresh.Rows);
-                Available = fresh.Available && Rows.Count > 0;
-            }
-            else
-            {
-                Available = fresh.Available && Rows.Count > 0;
-                MenuRow.ReconcileList(Rows, fresh.Rows);
-            }
+            Available = fresh.Available && Rows.Count > 0;
+            MenuRow.ReconcileList(Rows, fresh.Rows);
         }
     }
 
@@ -310,16 +312,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
                 MenuCategory cat = Categories[i];
                 MenuCategory twin = fresh.Category(cat.Id);
                 if (twin != null) cat.CopyLiveFrom(twin);
-                else if (cat.DynamicRows)
-                {
-                    cat.Rows.Clear();
-                    cat.Available = false;
-                    cat.Badge = cat.Reason.Length > 0 ? cat.Reason : "OFF";
-                    cat.BadgeShow = true;
-                    cat.BadgeAlert = false;
-                    cat.HubNote = "";
-                    cat.HubWarn = false;
-                }
             }
         }
     }

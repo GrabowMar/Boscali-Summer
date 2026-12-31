@@ -179,7 +179,7 @@ internal sealed class TaskLead
         : Vec3.FromHeading(HeadingDeg, Speed * Cos(GammaDeg)) + Vec3.Up * (Speed * Sin(GammaDeg));
 
     public static float OrbitRadius(float speed) =>
-        Math.Max(MinOrbitRadius, speed * speed / (Scalar.G * (float)Math.Tan(OrbitBankDeg * Scalar.Deg2Rad)));
+        Math.Max(MinOrbitRadius, speed * speed / (Scalar.Pull * (float)Math.Tan(OrbitBankDeg * Scalar.Deg2Rad)));
 
     public void FlyLeg(Vec3 from, Vec3 to, float altitude, float speed, float dt)
     {
@@ -204,7 +204,7 @@ internal sealed class TaskLead
         float turnIn = Scalar.Clamp((float)Math.Atan(2f * (d - radius) / Math.Max(radius, 1f)), -limit, limit);
         Vec3 course = tangent * (float)Math.Cos(turnIn) - radial * (float)Math.Sin(turnIn);
         float vh = Math.Max(1f, Speed * Cos(GammaDeg));
-        float feed = (float)Math.Atan(vh * vh / (Scalar.G * Math.Max(radius, 1f))) * Scalar.Rad2Deg;
+        float feed = (float)Math.Atan(vh * vh / (Scalar.Pull * Math.Max(radius, 1f))) * Scalar.Rad2Deg;
         Steer(Vec3.HeadingDeg(course), left ? -feed : feed, altitude, speed, dt);
     }
 
@@ -259,7 +259,7 @@ internal sealed class TaskLead
         {
             float bankCmd = Scalar.Clamp(bankFeedDeg + CourseGain * error, -MaxBankDeg, MaxBankDeg);
             BankDeg = Slew.Step(BankDeg, bankCmd, RollRateDps, dt);
-            float turn = Scalar.G * (float)Math.Tan(BankDeg * Scalar.Deg2Rad) / vh * Scalar.Rad2Deg;
+            float turn = Scalar.Pull * (float)Math.Tan(BankDeg * Scalar.Deg2Rad) / vh * Scalar.Rad2Deg;
             HeadingDeg = Scalar.Wrap360(HeadingDeg + turn * dt);
         }
         else

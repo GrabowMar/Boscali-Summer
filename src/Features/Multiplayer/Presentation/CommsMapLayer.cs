@@ -37,6 +37,22 @@ internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
     private readonly Rect[] captionBounds = new Rect[MaxTags];
     private int usedTags;
 
+    private struct CachedPingLabel
+    {
+        public bool IsSelf;
+        public string AuthorName;
+        public bool IsCall;
+        public byte Style;
+        public string ItemText;
+        public bool Enemy;
+        public string Formatted;
+    }
+
+    private readonly Dictionary<uint, CachedPingLabel> pingLabelCache = new Dictionary<uint, CachedPingLabel>(32);
+    private string lastMeasureText;
+    private float lastMeasureTagAX, lastMeasureTagAZ, lastMeasureTagBX, lastMeasureTagBZ;
+    private bool lastMeasureTagMetric;
+
     private float nextTags;
     private bool lastHasMeasure;
     private float lastMeasureAX, lastMeasureAZ, lastMeasureBX, lastMeasureBZ;
@@ -143,6 +159,8 @@ internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
         ink = null;
         tags.Clear();
         glyphBounds.Clear();
+        pingLabelCache.Clear();
+        lastMeasureText = null;
         usedTags = 0;
         nextTags = 0f;
         lastHasMeasure = false;
@@ -363,6 +381,7 @@ internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
                 new Vector2(0f, -22f), 11f, bold: true);
 
         IReadOnlyList<CommsItem> items = state.Board.Items;
+        if (pingLabelCache.Count > CommsBoard.MaxPerAudience * 2) pingLabelCache.Clear();
         for (int i = items.Count - 1; i >= 0 && usedTags < MaxTags; i--)
         {
             CommsItem item = items[i];
@@ -375,9 +394,34 @@ internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
             else if (item.Kind == CommsItemKind.Ping && CommsCatalog.ValidPing(item.Style))
             {
                 float fade = Mathf.Clamp01((item.Expires - now) / 5f);
-                string who = item.Author == self ? MfdStrings.Comms.You : item.AuthorName;
-                string code = item.IsCall && !string.IsNullOrEmpty(item.Text) ? item.Text : CommsCatalog.Pings[item.Style].Code;
-                string text = code + " · " + who + (enemy ? " · OTHER SIDE" : "");
+                bool isSelf = item.Author == self;
+                string text;
+                if (pingLabelCache.TryGetValue(item.Id, out CachedPingLabel cached) &&
+                    cached.IsSelf == isSelf &&
+                    cached.IsCall == item.IsCall &&
+                    cached.Style == item.Style &&
+                    cached.Enemy == enemy &&
+                    string.Equals(cached.AuthorName, item.AuthorName, StringComparison.Ordinal) &&
+                    string.Equals(cached.ItemText, item.Text, StringComparison.Ordinal))
+                {
+                    text = cached.Formatted;
+                }
+                else
+                {
+                    string who = isSelf ? MfdStrings.Comms.You : item.AuthorName;
+                    string code = item.IsCall && !string.IsNullOrEmpty(item.Text) ? item.Text : CommsCatalog.Pings[item.Style].Code;
+                    text = code + " · " + who + (enemy ? " · OTHER SIDE" : "");
+                    pingLabelCache[item.Id] = new CachedPingLabel
+                    {
+                        IsSelf = isSelf,
+                        AuthorName = item.AuthorName,
+                        IsCall = item.IsCall,
+                        Style = item.Style,
+                        ItemText = item.Text,
+                        Enemy = enemy,
+                        Formatted = text,
+                    };
+                }
                 Color32 colour = enemy ? CommsMesh.Tone(CommsTone.Caution) : CommsMesh.Tone(CommsCatalog.Pings[item.Style].Tone);
                 Tag(at, inverse, text, CommsMesh.Fade(colour, fade), new Vector2(0f, -22f), 11f, bold: false);
             }
@@ -386,10 +430,21 @@ internal sealed class CommsMapLayer : TacticalMapLayerBase, ISceneService
         if (manager.HasMeasure && usedTags < MaxTags &&
             Project(in vp, (manager.MeasureAX + manager.MeasureBX) * 0.5f, (manager.MeasureAZ + manager.MeasureBZ) * 0.5f, out Vector2 mid))
         {
-            float metres = Scalar.Distance2D(manager.MeasureBX, manager.MeasureBZ, manager.MeasureAX, manager.MeasureAZ);
-            int bearing = CommsText.Bearing(manager.MeasureAX, manager.MeasureAZ, manager.MeasureBX, manager.MeasureBZ);
-            Tag(mid, inverse, CommsText.Distance(metres, VanillaHudStyle.Metric) + " · " + AvNum.Fixed(bearing, 0).PadLeft(3, '0') + "°",
-                CommsMesh.Tone(CommsTone.Caution), new Vector2(0f, 14f), 13f, bold: true);
+            bool metric = VanillaHudStyle.Metric;
+            if (lastMeasureText == null || metric != lastMeasureTagMetric ||
+                manager.MeasureAX != lastMeasureTagAX || manager.MeasureAZ != lastMeasureTagAZ ||
+                manager.MeasureBX != lastMeasureTagBX || manager.MeasureBZ != lastMeasureTagBZ)
+            {
+                lastMeasureTagMetric = metric;
+                lastMeasureTagAX = manager.MeasureAX;
+                lastMeasureTagAZ = manager.MeasureAZ;
+                lastMeasureTagBX = manager.MeasureBX;
+                lastMeasureTagBZ = manager.MeasureBZ;
+                float metres = Scalar.Distance2D(manager.MeasureBX, manager.MeasureBZ, manager.MeasureAX, manager.MeasureAZ);
+                int bearing = CommsText.Bearing(manager.MeasureAX, manager.MeasureAZ, manager.MeasureBX, manager.MeasureBZ);
+                lastMeasureText = CommsText.Distance(metres, metric) + " · " + AvNum.Fixed(bearing, 0).PadLeft(3, '0') + "°";
+            }
+            Tag(mid, inverse, lastMeasureText, CommsMesh.Tone(CommsTone.Caution), new Vector2(0f, 14f), 13f, bold: true);
         }
 
         PlaceTags(state, in vp, viewRt);
@@ -537,7 +592,6 @@ internal sealed class CommsMapTag
     {
         AvBind.Active(root, true);
         anchor = at;
-        leader.enabled = false;
         var scale = new Vector3(inverse, inverse, 1f);
         if (root.localScale != scale) root.localScale = scale;
         Vector2 pos = at + offset * inverse;
@@ -596,18 +650,23 @@ internal sealed class CommsMapTag
         Vector2 start = AnchorScreen(camera);
         var end = new Vector2(Mathf.Clamp(start.x, box.xMin, box.xMax), Mathf.Clamp(start.y, box.yMin, box.yMax));
         Vector2 line = end - start;
-        leader.enabled = line.sqrMagnitude > 400f;
-        if (!leader.enabled) return;
+        bool showLeader = line.sqrMagnitude > 400f;
+        if (leader.enabled != showLeader) leader.enabled = showLeader;
+        if (!showLeader) return;
         start += line.normalized * 14f;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, start, camera, out Vector2 localStart);
         RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, end, camera, out Vector2 localEnd);
         Vector2 localLine = localEnd - localStart;
         Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(Vector2.zero));
         float pixelScale = Vector2.Distance(origin, RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(Vector2.up)));
-        leader.rectTransform.anchoredPosition = (localStart + localEnd) * 0.5f;
-        leader.rectTransform.sizeDelta = new Vector2(localLine.magnitude, 1f / Mathf.Max(0.0001f, pixelScale));
-        leader.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(localLine.y, localLine.x) * Mathf.Rad2Deg);
-        Color ink = label.color; ink.a *= 0.6f; leader.color = ink;
+        Vector2 leaderPos = (localStart + localEnd) * 0.5f;
+        Vector2 leaderSize = new Vector2(localLine.magnitude, 1f / Mathf.Max(0.0001f, pixelScale));
+        Quaternion leaderRot = Quaternion.Euler(0f, 0f, Mathf.Atan2(localLine.y, localLine.x) * Mathf.Rad2Deg);
+        if (leader.rectTransform.anchoredPosition != leaderPos) leader.rectTransform.anchoredPosition = leaderPos;
+        if (leader.rectTransform.sizeDelta != leaderSize) leader.rectTransform.sizeDelta = leaderSize;
+        if (leader.rectTransform.localRotation != leaderRot) leader.rectTransform.localRotation = leaderRot;
+        Color ink = label.color; ink.a *= 0.6f;
+        AvBind.Color(leader, ink);
     }
 }
 

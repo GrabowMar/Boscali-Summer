@@ -166,6 +166,7 @@ internal static class Ch56Template
         damageCtrl.Bind(parts, nodes, engines, mixer, podCtrl);
 
         AirframeEffects.ShowDonorParticles(aircraft);
+        ClearTheStubGuns(aircraft.transform, parts, nodes);
         AirframeHitboxes.Wire(aircraft);
         prefab.AddComponent<Ch56CollisionFilter>().Configure(aircraft);
 
@@ -383,6 +384,86 @@ internal static class Ch56Template
         Keep<RadarLocator>();
         Keep<NavLights>();
         Keep<Countermeasure>();
+    }
+
+    // The front arms arch over the stub stations: a convex hit shape spans the arch as a straight ramp and stands in front of the guns.
+    // Three prisms follow the arm instead. The outer station is behind the arm's real turn down, so it hangs lower, on a drop pylon.
+    private static void ClearTheStubGuns(Transform root, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
+    {
+        const float drop = 0.48f;
+        foreach ((string tag, float side) in new[] { ("L", -1f), ("R", 1f) })
+        {
+            if (nodes.TryGetValue("Sponson_F" + tag + "_Collider", out Transform shape) && shape.TryGetComponent(out MeshFilter old))
+            {
+                void Piece(float x0, float low0, float high0, float x1, float low1, float high1)
+                {
+                    MeshCollider piece = shape.gameObject.AddComponent<MeshCollider>();
+                    piece.sharedMesh = Prism(shape, root, side, 5.2f, 6.6f, Vector2.zero,
+                        new Vector2(x0, low0), new Vector2(x1, low1), new Vector2(x1, high1), new Vector2(x0, high0));
+                    piece.convex = true;
+                }
+                shape.gameObject.layer = shape.GetComponentInParent<AeroPart>(true).gameObject.layer;
+                Piece(1.05f, 0.20f, 0.66f, 1.90f, 0.23f, 0.66f);
+                Piece(1.90f, 0.23f, 0.66f, 2.35f, -0.06f, 0.60f);
+                Piece(2.35f, -0.42f, 0.60f, 2.85f, -0.42f, 0.25f);
+                Object.DestroyImmediate(old);
+            }
+
+            if (!nodes.TryGetValue("Hardpoint_Stub" + tag + "2", out Transform hardpoint) || !parts.TryGetValue("StubWing_" + tag, out AeroPart wing)) continue;
+            Vector3 rail = root.InverseTransformPoint(hardpoint.position);
+            hardpoint.position -= root.up * drop;
+
+            Material metal = null;
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+                foreach (Material m in r.sharedMaterials)
+                    if (metal == null && m != null && m.name.Contains("GearMech")) metal = m;
+            var pylon = new GameObject("Ch56DropPylon_" + tag) { layer = wing.gameObject.layer };
+            pylon.transform.SetParent(wing.transform, false);
+            pylon.transform.SetPositionAndRotation(root.position, root.rotation);
+            float x = Mathf.Abs(rail.x), top = rail.y + 0.04f, bottom = rail.y - drop;
+            // The one UV point is the gunmetal field of the gear sheet.
+            pylon.AddComponent<MeshFilter>().sharedMesh = Prism(pylon.transform, root, side, rail.z - 0.40f, rail.z + 0.34f, new Vector2(0.87f, 0.25f),
+                new Vector2(x - 0.045f, bottom), new Vector2(x + 0.045f, bottom), new Vector2(x + 0.045f, top), new Vector2(x - 0.045f, top));
+            pylon.AddComponent<MeshRenderer>().sharedMaterial = metal;
+        }
+    }
+
+    // A closed prism along the aircraft's length: the cross-section in (distance from the middle, height), in the space of 'host'.
+    private static Mesh Prism(Transform host, Transform root, float side, float aft, float fore, Vector2 uv, params Vector2[] section)
+    {
+        int n = section.Length;
+        var corner = new Vector3[2 * n];
+        Vector3 middle = Vector3.zero;
+        for (int i = 0; i < 2 * n; i++)
+        {
+            Vector2 at = section[i % n];
+            corner[i] = host.InverseTransformPoint(root.TransformPoint(new Vector3(side * at.x, at.y, i < n ? aft : fore)));
+            middle += corner[i] / (2 * n);
+        }
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        void Face(params int[] of)
+        {
+            int first = vertices.Count;
+            Vector3 normal = Vector3.Cross(corner[of[1]] - corner[of[0]], corner[of[2]] - corner[of[0]]);
+            if (Vector3.Dot(normal, corner[of[0]] - middle) < 0f) Array.Reverse(of);
+            foreach (int i in of) vertices.Add(corner[i]);
+            for (int i = 2; i < of.Length; i++) { triangles.Add(first); triangles.Add(first + i - 1); triangles.Add(first + i); }
+        }
+        for (int i = 0; i < n; i++) Face(i, (i + 1) % n, (i + 1) % n + n, i + n);
+        int[] end = new int[n], far = new int[n];
+        for (int i = 0; i < n; i++) { end[i] = i; far[i] = i + n; }
+        Face(end);
+        Face(far);
+        var mesh = new Mesh { name = "CH56Prism", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        var uvs = new Vector2[vertices.Count];
+        for (int i = 0; i < uvs.Length; i++) uvs[i] = uv;
+        mesh.uv = uvs;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     private static void ParentSpecEmpties(Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
@@ -1452,7 +1533,8 @@ internal static class Ch56Template
         strut.transform.SetParent(part.transform, false);
         float height = Mathf.Clamp(box.size.y * 0.34f, 0.35f, 0.95f);
         strut.center = new Vector3(box.center.x, box.max.y - height * 0.5f, box.center.z);
-        strut.size = new Vector3(Mathf.Max(0.25f, box.size.x * 0.65f), height, Mathf.Max(0.30f, box.size.z * 0.65f));
+        // The leg is 26 cm wide, its bounds take in the wheel; a wider box stands in front of the outer stub guns.
+        strut.size = new Vector3(Mathf.Clamp(box.size.x * 0.65f, 0.25f, 0.28f), height, Mathf.Max(0.30f, box.size.z * 0.65f));
     }
 }
 
@@ -1467,12 +1549,6 @@ internal static class Ch56BundleAssets
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
     internal static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
-
-    private static readonly string[] BundleTextureProperties =
-    {
-        "_BaseMap", "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap",
-        "_Basecolor", "_Normal", "_Metallic", "_AO", "_BasecolorDmg", "_NormalDmg", "_Livery",
-    };
 
     private static bool loaded;
     private static GameObject corePrefab;
@@ -1495,6 +1571,7 @@ internal static class Ch56BundleAssets
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Ch56Domain.BundleName);
         AssetStore.ReleaseBundle(Ch56Domain.BundleName, true);
         loaded = false;
         corePrefab = null;
@@ -1516,11 +1593,20 @@ internal static class Ch56BundleAssets
     {
         EnsureLoaded();
         Ch56PodSpec spec = Ch56Domain.GetPodSpec(kind);
-        if (!string.IsNullOrEmpty(spec.PrefabName) && podPrefabs.TryGetValue(spec.PrefabName, out GameObject p1) && p1 != null)
-            return p1;
-        if (!string.IsNullOrEmpty(spec.AltPrefabName) && podPrefabs.TryGetValue(spec.AltPrefabName, out GameObject p2) && p2 != null)
-            return p2;
-        return null;
+        GameObject found = LoadPodPrefab(spec.PrefabName);
+        if (found != null) return found;
+        return LoadPodPrefab(spec.AltPrefabName);
+    }
+
+    private static GameObject LoadPodPrefab(string prefabName)
+    {
+        if (string.IsNullOrEmpty(prefabName)) return null;
+        if (podPrefabs.TryGetValue(prefabName, out GameObject cached)) return cached;
+        GameObject loadedPod = AssetStore.Has(Ch56Domain.BundleName)
+            ? AirframeInternals.LoadBundlePrefab(Ch56Domain.BundleName, MaxBundleBytes, prefabName, bundleTextures, bundleMaterials)
+            : null;
+        podPrefabs[prefabName] = loadedPod;
+        return loadedPod;
     }
 
     internal static Sprite LoadMapIcon()
@@ -1553,61 +1639,18 @@ internal static class Ch56BundleAssets
         return liveryTextures != null && idx >= 0 && idx < liveryTextures.Length ? liveryTextures[idx] : null;
     }
 
-    private static void IndexMaterialTextures(Material mat)
-    {
-        if (mat == null) return;
-        for (int i = 0; i < BundleTextureProperties.Length; i++)
-        {
-            string prop = BundleTextureProperties[i];
-            if (!mat.HasTexture(prop)) continue;
-            if (mat.GetTexture(prop) is Texture2D tex && !bundleTextures.ContainsKey(tex.name))
-                bundleTextures[tex.name] = tex;
-        }
-    }
-
     private static void EnsureLoaded()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Ch56Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Ch56Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
+        corePrefab = AirframeInternals.LoadBundlePrefab(
+            Ch56Domain.BundleName, MaxBundleBytes, Ch56Domain.AirframePrefabName, bundleTextures, bundleMaterials);
+        if (corePrefab == null)
         {
-            Debug.LogWarning("[CH56] ch56.bundle is not present in AssetStore.");
+            Debug.LogWarning("[CH56] ch56.bundle is not present or missing prefab '" + Ch56Domain.AirframePrefabName + "'.");
             return;
         }
-
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            if (go == null) continue;
-            AssetStore.UseGameShaders(go);
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || r.sharedMaterials == null) continue;
-                for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    IndexMaterialTextures(r.sharedMaterials[i]);
-            }
-            if (string.Equals(go.name, Ch56Domain.AirframePrefabName, StringComparison.OrdinalIgnoreCase))
-                corePrefab = go;
-            else if (go.name.StartsWith("BS_CH56", StringComparison.OrdinalIgnoreCase))
-                podPrefabs[go.name] = go;
-        }
-        foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
-            if (tex != null && !bundleTextures.ContainsKey(tex.name)) bundleTextures[tex.name] = tex;
-        foreach (Material mat in bundle.LoadAllAssets<Material>())
-        {
-            if (mat == null) continue;
-            AssetStore.UseGameShader(mat);
-            IndexMaterialTextures(mat);
-            if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
-        }
-
-        if (corePrefab == null) corePrefab = bundle.LoadAsset<GameObject>(Ch56Domain.AirframePrefabName);
-        if (corePrefab != null) AssetStore.UseGameShaders(corePrefab);
-
-        Debug.Log("[CH56] Bundle loaded: core=" + (corePrefab != null) +
-                  ", pods=" + podPrefabs.Count +
-                  ", textures=" + bundleTextures.Count +
-                  ", materials=" + bundleMaterials.Count);
+        Debug.Log("[CH56] Bundle loaded: core=True, textures=" + bundleTextures.Count + ", materials=" + bundleMaterials.Count);
     }
 
     internal static Dictionary<string, Transform> InstallModel(Aircraft aircraft)
@@ -1751,12 +1794,18 @@ internal static class Ch56BundleAssets
 
     private static Texture ResolveTex(string name, Material fallbackMat, string prop)
     {
-        if (!string.IsNullOrEmpty(name) && bundleTextures.TryGetValue(name, out Texture2D found) && found != null)
-            return found;
+        if (!string.IsNullOrEmpty(name))
+        {
+            Texture2D found = AirframeInternals.LoadBundleTexture(Ch56Domain.BundleName, MaxBundleBytes, bundleTextures, name);
+            if (found != null) return found;
+        }
         if (fallbackMat != null && fallbackMat.HasProperty(prop))
             return fallbackMat.GetTexture(prop);
         return null;
     }
+
+    private static Material LoadBundleMat(string name) =>
+        AirframeInternals.LoadBundleMaterial(Ch56Domain.BundleName, MaxBundleBytes, bundleMaterials, bundleTextures, name);
 
     private static void EnsureLiveryMaterials(Aircraft aircraft, Material seedSkin)
     {
@@ -1764,15 +1813,13 @@ internal static class Ch56BundleAssets
         if (liveryMaterials != null && liveryMaterials.Length == count && liveryMaterials[0] != null) return;
 
         Material donor = FindDonorSkin(aircraft);
-        bundleMaterials.TryGetValue(Ch56Domain.LiveryMaterialNames[0], out Material bdfMat);
+        Material bdfMat = LoadBundleMat(Ch56Domain.LiveryMaterialNames[0]);
         Material authoredSkin = bdfMat != null ? bdfMat : seedSkin;
 
         Texture baseTex = ResolveTex("CH56_Skin_BDF_Basecolor", authoredSkin, "_BaseMap");
         Texture normalTex = ResolveTex("CH56_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveTex("CH56_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveTex("CH56_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture scars = AirframeInternals.Map(Ch56Domain.InternalsBundle, "Damage");
-        Texture dmgNorm = AirframeInternals.Map(Ch56Domain.InternalsBundle, "NormalDmg");
 
         liveryTextures = new Texture2D[count];
         liveryMaterials = new Material[count];
@@ -1780,7 +1827,7 @@ internal static class Ch56BundleAssets
         for (int i = 0; i < count; i++)
         {
             string matName = Ch56Domain.LiveryMaterialNames[i];
-            bundleMaterials.TryGetValue(matName, out Material livMat);
+            Material livMat = LoadBundleMat(matName);
             Texture tex = ResolveTex(matName + "_Basecolor", livMat, "_BaseMap");
             if (tex == null) tex = ResolveTex(matName, livMat, "_Basecolor");
             if (tex == null) tex = baseTex;
@@ -1797,8 +1844,8 @@ internal static class Ch56BundleAssets
                 if (normalTex != null) mat.SetTexture(NormalTexId, normalTex);
                 if (metalTex != null) mat.SetTexture(MetallicTexId, metalTex);
                 if (aoTex != null) mat.SetTexture(AoTexId, aoTex);
-                if (scars != null) mat.SetTexture(BasecolorDmgTexId, scars);
-                if (dmgNorm != null) mat.SetTexture(NormalDmgTexId, dmgNorm);
+                AirframeInternals.BindLazyMap(mat, BasecolorDmgTexId, Ch56Domain.InternalsBundle, "Damage");
+                AirframeInternals.BindLazyMap(mat, NormalDmgTexId, Ch56Domain.InternalsBundle, "NormalDmg");
                 ResetSkinScalars(mat);
             }
             else if (tex != null && mat.HasProperty(BaseMapTexId))
@@ -1875,6 +1922,7 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
         }
         if (shared != null && skinRenderers != null)
         {
+            AirframeInternals.EnsureMaterialMapsBound(shared);
             for (int i = 0; i < skinRenderers.Length; i++)
             {
                 Renderer r = skinRenderers[i];
@@ -2502,9 +2550,11 @@ internal sealed class Ch56LiveTacScreenBinder : MonoBehaviour
     private void LateUpdate()
     {
         if (aircraft == null || cockpit == null) return;
+        if (boundLive && boundScreen == null) HandleDisabled(null); // the plane went back to the AI
         if (!boundLive)
         {
-            if (checkedNonLocal) return;
+            // The player may take over a plane that the AI flew until now.
+            if (checkedNonLocal && (GameManager.IsHeadless || cockpit.tacScreen == null)) return;
             if (GameManager.IsHeadless)
             {
                 RestoreFallback();

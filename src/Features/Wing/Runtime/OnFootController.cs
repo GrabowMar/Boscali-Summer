@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Presentation;
 
@@ -22,14 +23,17 @@ internal sealed class OnFootController : OnFootState.IHandler
     private Unit boarded;
     private Vector3 boardedAt;
     private float boardedYaw, nextScan;
+    private string rise;            // what ends the hold the walker is in
 
     public bool Active => avatar != null;
     public bool Walking => avatar != null && avatar.gameObject.activeSelf;
     public Vector3 Feet => avatar != null ? avatar.transform.position : Vector3.zero;
+    public bool Held => Walking && avatar.Held;
 
     // The unit the use key would board, and what it says about it.
     internal Unit Focus { get; private set; }
     internal string FocusPrompt { get; private set; } = string.Empty;
+    private string focusDetail;
     internal OnFootAvatar Avatar => avatar;
 
     public bool Begin(in OnFootStart walk)
@@ -47,6 +51,21 @@ internal sealed class OnFootController : OnFootState.IHandler
         return true;
     }
 
+    public void Hold(in OnFootHold hold)
+    {
+        if (!Walking) return;
+        rise = hold.Rise;
+        avatar.Hold(hold.Eye, hold.Yaw);
+        view.Lens = hold.Fov;
+        nextScan = 0f;
+        if (hold.Fov > 0f) hud.Blink();
+    }
+
+    public void Blink(float seconds)
+    {
+        if (hud != null) hud.Blink(seconds);
+    }
+
     public void End()
     {
         if (hud != null) Object.Destroy(hud.gameObject);
@@ -58,6 +77,7 @@ internal sealed class OnFootController : OnFootState.IHandler
         thing = null;
         Focus = null;
         FocusPrompt = string.Empty;
+        focusDetail = null;
         start = default;
     }
 
@@ -68,7 +88,12 @@ internal sealed class OnFootController : OnFootState.IHandler
         if (avatar == null) return;
         bool walking = Walking;
         avatar.InputFree = walking && inputFree;
-        hud.Frame(walking, avatar.Stamina, avatar.Winded, FocusPrompt);
+        if (view.Lens > 0f && !avatar.Held)
+        {
+            view.Lens = 0f;
+            hud.Blink();
+        }
+        hud.Frame(walking, avatar.Stamina, avatar.Winded, FocusPrompt, focusDetail, view.Lens > 0f);
         if (!walking) return;
 
         // Nothing else may take the pilot's eyes while walking (Switch View, a death camera, the map's follow).
@@ -100,6 +125,12 @@ internal sealed class OnFootController : OnFootState.IHandler
         {
             nextScan = 0f;
             thing.Use();
+            return true;
+        }
+        if (avatar.Held)
+        {
+            nextScan = 0f;
+            avatar.Rise();
             return true;
         }
         Unit unit = Focus;
@@ -196,7 +227,9 @@ internal sealed class OnFootController : OnFootState.IHandler
             kind = action.Kind;
         }
         OnFootThing before = thing;
+        string prompt = FocusPrompt;
         thing = null;
+        focusDetail = null;
         foreach (OnFootThing t in OnFootState.Things)
         {
             if (t.At == null) continue;
@@ -213,9 +246,16 @@ internal sealed class OnFootController : OnFootState.IHandler
         if (thing != null)
         {
             Focus = null;
+            focusDetail = thing.Detail?.Invoke();
             return;
         }
-        if (Focus == was && before == null) return;
+        if (avatar.Held)
+        {
+            Focus = null;
+            FocusPrompt = rise;
+            return;
+        }
+        if (Focus == was && before == null && prompt != rise) return;
         FocusPrompt = Focus == null ? string.Empty
             : (kind == UnitControlKind.Emplacement ? "MAN  " : "BOARD  ") + (string.IsNullOrEmpty(Focus.unitName) ? "UNIT" : Focus.unitName.ToUpperInvariant());
     }

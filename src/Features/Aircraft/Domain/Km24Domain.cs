@@ -55,6 +55,8 @@ internal static class Km24Domain
     public const float RotorTipSpeedMs = RotorRpm * (float)Math.PI / 30f * RotorRadiusM;
     public const float MastLeanDeg = 2.5f; // ahead and to starboard, against the push of the tail rotor
     public const int RotorBlades = 5;
+    public const float DroopSpringNmPerRad = 900000f; // holds an unloaded blade off the deck; the donor's short blade has 40000
+    public const float DroopStopRad = .157f; // 9 degrees down; the intakes are 14 under the blades
     public const float RotorLowRatio = .88f; // the displays warn below this
 
     public const float TailRotorRpm = 1273f;
@@ -71,6 +73,16 @@ internal static class Km24Domain
         float weight = donorMassKg > 1000f ? Clamp(EmptyMassKg / donorMassKg * 1.12f, 1f, 2f) : 1.4f; // 1.12: it also carries more over its empty weight
         float speed = donorTipSpeedMs > 50f ? donorTipSpeedMs / RotorTipSpeedMs : 1f;
         return weight * Clamp(speed * speed, .5f, 2f);
+    }
+
+    /// <summary>
+    /// Factor on the lift number that keeps the rotor's lift when its blades, on hinges this far from the mast, are cut to end at the
+    /// rotor's radius: the game lifts by the square of each station's speed, whatever the blade's length.
+    /// </summary>
+    public static float HingeLift(float hingeM)
+    {
+        float Mean(float blade) => ((blade + hingeM) * (blade + hingeM) * (blade + hingeM) - hingeM * hingeM * hingeM) / (3f * blade);
+        return Mean(RotorRadiusM) / Mean(RotorRadiusM - hingeM);
     }
 
     /// <summary>

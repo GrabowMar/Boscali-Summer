@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Cysharp.Text;
 using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
@@ -18,10 +19,6 @@ using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Presentation;
 
-/// <summary>
-/// Makes Unity textures and sprites from emblem designs for cockpit cards and tail paint, and loads the player's own emblem
-/// PNG files from the config folder.
-/// </summary>
 internal static class EmblemRenderer
 {
     public const int CardSize = 128, PaintSize = 512;
@@ -186,10 +183,10 @@ internal static class SkillBoardLayout
     public static float ContentHeight(int grades) => grades <= 0 ? HeaderTop + LaneHeaderHeight : NodeTop(grades - 1) + NodeHeight;
 }
 
-/// <summary>Shows an enemy ace hunt on the local player's HUD: warning intro with sound, ace name card, marker with distance, and the ACE DOWN stamp.</summary>
 internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 {
-    private const float CardS = 7f, CloseM = 8000f, PortraitSize = 40f, PortraitGap = 8f;
+    private const float CardS = 7f, CloseM = 8000f, CardW = 448f, CardH = 72f, PortraitSize = 56f, Pad = 10f;
+    private const float EnterS = 0.18f, ExitS = 0.12f, TypeS = 0.03f;
     private const float IntroS = 4.6f, IntroOutS = 0.6f, StampS = 5.5f, BarH = 92f;
     private const float BannerY = 212f, TitleY = 152f, StampY = 150f, StrikeY = -46f;
 
@@ -198,18 +195,20 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     private readonly List<Tinted> tinted = new List<Tinted>(16);
 
     private SquadManager squad;
-    private RectTransform canvasRoot, root, card, marker, intro, barTop, barBottom, stamp;
-    private CanvasGroup cardGroup, introGroup, stampGroup;
+    private RectTransform root, marker, intro, barTop, barBottom, stamp;
+    private CanvasGroup introGroup, stampGroup;
+    private GlassPen card;
     private TMP_FontAsset font;
     private Material fontMaterial;
-    private TMP_Text header, callsign, skillText, lineText, markerLabel, introBanner, introTitle, introLead, introTier, stampHead, stampWing, stampFate;
-    private Image portrait;
+    private TMP_Text markerLabel, introBanner, introTitle, introLead, introTier, stampHead, stampWing, stampFate;
+    private RawImage portrait;
     private AvVector markerLines, introLines, stampLines;
     private AudioSource sfx;
-    private float headerW, callsignW, skillW, lineW, introBannerHalf, stampHeadHalf, stampWingHalf, stickyContent, lastK, aceMetres, screenWidth, introducedAt, nextRefresh, introAt = -99f, stampAt = -99f;
-    private bool aceHave, shown, inLayer, huntUp, stampCued;
-    private int lineKey = int.MinValue, shownHuntId = -1, distanceKey = int.MinValue, markerKey = int.MinValue, introHunt = -1, introCues, look = -1;
-    private string portraitKey, flight = "", aceHandle, distance = "", huntWing, stampWingName, lastStampStatus;
+    private float introBannerHalf, stampHeadHalf, stampWingHalf, aceMetres, screenWidth, introducedAt, nextRefresh, introAt = -99f, stampAt = -99f;
+    private bool aceHave, shown, huntUp, stampCued;
+    private int lineKey = int.MinValue, shownHuntId = -1, distanceKey = int.MinValue, distanceLen, markerKey = int.MinValue, introHunt = -1, introCues, look = -1;
+    private ulong markerHash;
+    private string portraitKey, callsign = "", skill = "", line = "", flight = "", aceHandle, distance = "", lastRawHandle, lastUpperHandle = "", huntWing, stampWingName, lastStampStatus;
     private Aircraft aceUnit;
     private Color markerBase = Color.white;
     private EnemyWingView shownWing;
@@ -236,13 +235,10 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         if (!InCockpitView())
         {
             AvBind.Active(root, false);
-            TopCentre.CardUp = false;
+            HideCard();
             return;
         }
-        float k = canvasRoot.rect.height / 1080f;
-        if (!(k > 0.01f)) return;
-        if (k != lastK) { root.localScale = new Vector3(k, k, 1f); lastK = k; }
-        screenWidth = canvasRoot.rect.width / k;
+        screenWidth = HudGlass.View.x;
         if (huntUp) { Track(); Animate(now); }
         AnimateIntro(now);
         AnimateStamp(now);
@@ -261,9 +257,9 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         {
             if (!blocked) WatchForKill(now);
             bool stampUp = !blocked && now - stampAt < StampS;
-            AvBind.Active(root, stampUp); AvBind.Active(card, false); AvBind.Active(marker, false);
+            AvBind.Active(root, stampUp); AvBind.Active(marker, false);
             shown = false;
-            TopCentre.CardUp = false;
+            HideCard();
             return;
         }
         EnemyWingView wing = squad.GetEnemyWing(squad.ActiveEnemyWingIndex);
@@ -273,7 +269,6 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
             shownHuntId = squad.ActiveHuntId;
             if (introHunt != shownHuntId) { introHunt = shownHuntId; StartIntro(wing, now); }
             introducedAt = Mathf.Max(now, introAt + IntroS);
-            stickyContent = 0f;
         }
         AvBind.Active(root, true);
         Recolor();
@@ -283,10 +278,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         int separator = ace.IndexOf(" / ", StringComparison.Ordinal);
         string name = separator < 0 ? ace : ace.Substring(0, separator);
         string handle = separator < 0 ? "UNIDENTIFIED" : ace.Substring(separator + 3);
-        AvBind.Text(callsign, handle.ToUpperInvariant());
-        AvBind.Text(skillText, (wing.Skill ?? "").ToUpperInvariant());
-        callsignW = callsign.GetPreferredValues(callsign.text).x;
-        skillW = skillText.text.Length > 0 ? skillText.GetPreferredValues(skillText.text).x : 0f;
+        callsign = handle.ToUpperInvariant();
+        skill = (wing.Skill ?? "").ToUpperInvariant();
         flight = AceHuntHudCopy.Flight(wing.WingName, wing.MembersAlive, wing.MemberCount);
         lineKey = int.MinValue;
         int faction = PortraitFactions.OpposingLocal;
@@ -294,8 +287,14 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         if (portraitKey != key)
         {
             portraitKey = key;
-            portrait.sprite = WingSquad.PersonnelPortrait(name, separator < 0 ? "" : handle, PortraitRole.Pilot, faction);
-            portrait.enabled = portrait.sprite != null;
+            Sprite face = WingSquad.PersonnelPortrait(name, separator < 0 ? "" : handle, PortraitRole.Pilot, faction);
+            AvBind.Active(portrait, face != null);
+            if (face != null)
+            {
+                Rect r = face.textureRect;
+                portrait.texture = face.texture;
+                portrait.uvRect = new Rect(r.x / face.texture.width, r.y / face.texture.height, r.width / face.texture.width, r.height / face.texture.height);
+            }
         }
     }
 
@@ -306,27 +305,17 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 
     private bool Ensure()
     {
-        bool layer = HudLayer.Enabled && HudLayer.Ensure();
-        if (root != null) { if (layer == inLayer) return true; ResetForScene(); }
-        inLayer = layer;
-        CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        Canvas canvas = hud != null && hud.iconLayer != null && hud.iconLayer.gameObject.activeInHierarchy ? hud.iconLayer.GetComponentInParent<Canvas>() : null;
-        if (canvas == null) return false;
-        canvasRoot = (RectTransform)canvas.transform;
-        VanillaHudStyle.TryHudFont(out font, out fontMaterial);
+        if (root != null && card.Alive) return true;
+        if (!HudLayer.Enabled || !HudLayer.Up || !HudLayer.Ensure() || !VanillaHudStyle.TryGlassFont(out font, out fontMaterial)) return false;
+        ResetForScene();
         tinted.Clear();
-        root = Holder(layer ? HudLayer.Motion : canvasRoot, "Boscali Ace Hunt", 0f, 0f, 0f, 0f);
-        lastK = 0f; shown = false; portraitKey = null; distanceKey = markerKey = lineKey = int.MinValue;
+        root = Holder(HudLayer.Motion, "Boscali Ace Hunt", 0f, 0f, 0f, 0f);
+        shown = false; portraitKey = null; distanceKey = markerKey = lineKey = int.MinValue;
 
-        card = Holder(root, "Ace Card", 0f, 0f, TopCentre.Width, TopCentre.CardHeight);
-        cardGroup = card.gameObject.AddComponent<CanvasGroup>(); cardGroup.blocksRaycasts = false;
-        portrait = ImageBox(card, 0f, 0f, PortraitSize);
-        header = Label(card, "ENEMY ACE", TopCentre.LabelPt, HudStep.Label, Tone.Caution, false, true);
-        headerW = header.GetPreferredValues(header.text).x;
-        callsign = Label(card, "", TopCentre.NamePt, HudStep.Emphasis, Tone.Bright, false);
-        skillText = Label(card, "", TopCentre.LabelPt, HudStep.Label, Tone.Ink, true, true);
-        lineText = Label(card, "", TopCentre.DetailPt, HudStep.Body, Tone.Ink, false);
-        lineText.overflowMode = TextOverflowModes.Ellipsis;
+        card = GlassPen.On(HudLayer.Alerts, "Ace Card");
+        if (card == null) { ResetForScene(); return false; }
+        portrait = card.Picture("Portrait");
+        card.Show(0f);
 
         marker = Holder(root, "Ace Marker", 0f, 0f, 0f, 0f);
         markerLines = AvVector.CreateHud(marker, "Lines", 24);
@@ -339,8 +328,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         introLines = AvVector.CreateHud(Holder(intro, "Lines", 0f, 0f, 0f, 0f), "Lines", 64);
         introBanner = Centred(intro, HudType.Emphasis, HudStep.Emphasis, Tone.Warning, BannerY);
         introTitle = Centred(intro, HudType.Hero, HudStep.Hero, Tone.Bright, TitleY);
-        introLead = Centred(intro, HudType.Value, HudStep.Value, Tone.Bright, 106f);
-        introTier = Centred(intro, HudType.Label, HudStep.Label, Tone.Caution, 78f);
+        introLead = Centred(intro, GlassType.Value, HudStep.Value, Tone.Bright, 104f);
+        introTier = Centred(intro, GlassType.Label, HudStep.Label, Tone.Caution, 72f);
         intro.gameObject.SetActive(false);
 
         stamp = Holder(root, "Ace Down", 0f, StampY, 0f, 0f);
@@ -350,7 +339,7 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         AvBind.Text(stampHead, "ACE DOWN");
         stampHeadHalf = stampHead.GetPreferredValues(stampHead.text).x * 0.5f + 24f;
         stampWing = Centred(stamp, HudType.Emphasis, HudStep.Emphasis, Tone.Ink, StrikeY);
-        stampFate = Centred(stamp, HudType.Label, HudStep.Label, Tone.Caution, -78f);
+        stampFate = Centred(stamp, GlassType.Label, HudStep.Label, Tone.Caution, -78f);
         stamp.gameObject.SetActive(false);
         Recolor();
         return true;
@@ -386,13 +375,13 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         barTop.sizeDelta = barBottom.sizeDelta = new Vector2(screenWidth + 40f, BarH);
         barTop.anchoredPosition = new Vector2(0f, 540f + BarH * 0.5f - BarH * bars);
         barBottom.anchoredPosition = new Vector2(0f, -540f - BarH * 0.5f + BarH * bars);
-        introBanner.alpha = text * (calm || t > 1.4f || TopCentre.Lit(t, TopCentre.UrgentHz * 1.5f) ? 1f : 0.1f);
+        introBanner.alpha = text * (calm || t > 1.4f || Lit(t) ? 1f : 0.1f);
         float punch = Mathf.Clamp01((t - 0.45f) / 0.25f);
         introTitle.alpha = text * punch;
         float scale = calm ? 1f : Mathf.Lerp(1.45f, 1f, Mathf.SmoothStep(0f, 1f, punch));
         introTitle.rectTransform.localScale = new Vector3(scale, scale, 1f);
         introLead.alpha = text;
-        introLead.maxVisibleCharacters = calm ? 999 : Mathf.Clamp((int)((t - 1.0f) / TopCentre.TypeS), 0, 999);
+        introLead.maxVisibleCharacters = calm ? 999 : Mathf.Clamp((int)((t - 1.0f) / TypeS), 0, 999);
         introTier.alpha = text * Mathf.Clamp01((t - 1.7f) / 0.3f);
         AvQuadBuffer b = introLines.Buffer;
         b.Clear();
@@ -509,38 +498,42 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     {
         if (TopCentre.LineUp && now - introducedAt < CardS) introducedAt += Time.unscaledDeltaTime;
         float t = now - introducedAt;
-        float enter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / TopCentre.EnterS));
-        float exit = Mathf.Clamp01((t - CardS) / TopCentre.ExitS);
-        bool cardUp = t >= 0f && exit < 1f && !TopCentre.LineUp;
-        AvBind.Active(card, cardUp);
-        TopCentre.CardUp = cardUp;
-        if (!cardUp) return;
-        cardGroup.alpha = enter * (1f - exit);
+        float enter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / EnterS));
+        float exit = Mathf.Clamp01((t - CardS) / ExitS);
+        if (t < 0f || exit >= 1f || TopCentre.LineUp) { HideCard(); return; }
+        card.Show(enter * (1f - exit));
+
+        HudPlan plan = HudGlass.Plan;
+        float k = plan.LaneK, x = plan.Lane.MidX - CardW * 0.5f * k, y = plan.Lane.MidY - CardH * 0.5f * k;
+        TopCentre.Card = new ZoneRect(x - screenWidth * 0.5f, y - HudGlass.Height * 0.5f, CardW * k, CardH * k);
         bool calm = AvMotion.ReducedMotion;
-        header.alpha = calm || TopCentre.Lit(t, TopCentre.UrgentHz) || t >= TopCentre.OnsetS ? 1f : 0.15f;
-        callsign.maxVisibleCharacters = calm ? 999 : Mathf.Clamp((int)(t / TopCentre.TypeS), 0, 999);
-        float portraitW = portrait.enabled ? PortraitSize + PortraitGap : 0f;
-        float row1 = headerW + TopCentre.WordGap + callsignW + (skillW > 0f ? TopCentre.CallGap + skillW : 0f);
-        float content = portraitW + Mathf.Max(row1, lineW);
-        if (content > stickyContent) stickyContent = content;
-        float w = TopCentre.BoxWidth(stickyContent), h = TopCentre.CardHeight;
-        float x = HudBus.TryGetScreenBox(out float l, out float tp, out float r, out float b)
-            ? TopCentre.LaneShift(Screen.width, Screen.height, w, TopCentre.LineTop - TopCentre.Lift, h, l, tp, r, b) : 0f;
-        card.anchoredPosition = new Vector2(x, 540f - TopCentre.LineTop - h * 0.5f + TopCentre.Lift);
-        card.sizeDelta = new Vector2(w, h);
-        float left = -w * 0.5f + TopCentre.Pad, textLeft = left + portraitW, right = w * 0.5f - TopCentre.Pad;
-        float row1Y = h * 0.5f - TopCentre.RowTop - TopCentre.RowHeight * 0.5f, row2Y = row1Y - TopCentre.RowHeight * 0.5f - 2f - HudType.BodyRow * 0.5f;
-        if (portrait.enabled) portrait.rectTransform.anchoredPosition = new Vector2(left + PortraitSize * 0.5f, 0f);
-        Place(header.rectTransform, textLeft, row1Y, headerW + 8f, TopCentre.LabelPt * 1.5f);
-        Place(callsign.rectTransform, textLeft + headerW + TopCentre.WordGap, row1Y, callsignW + 8f, TopCentre.NamePt * 1.5f);
-        Place(skillText.rectTransform, right, row1Y, skillW + 8f, TopCentre.LabelPt * 1.5f);
-        Place(lineText.rectTransform, textLeft, row2Y, right - textLeft, TopCentre.DetailPt * 1.5f);
+        card.Place(x, y, k);
+        card.Begin();
+        card.Glass(0f, 0f, CardW, CardH, 14f, 1.2f, ScopeTone.Amber);
+        float left = Pad, right = CardW - Pad;
+        if (portrait.isActiveAndEnabled)
+        {
+            card.Put(portrait, 8f, 8f, PortraitSize, PortraitSize, Color.white);
+            left += PortraitSize + Pad;
+        }
+        left += card.Text(Header, left, 22f, GlassType.Label, ScopeTone.Amber, HudAlign.Left, calm || Lit(t) ? 1f : 0.4f) + Pad;
+        float skillAt = right - (skill.Length > 0 ? card.Text(skill, right, 22f, GlassType.Label, ScopeTone.Ink, HudAlign.Right) + Pad : 0f);
+        int typed = calm ? callsign.Length : Mathf.Clamp((int)(t / TypeS), 0, callsign.Length);
+        card.Fit(callsign.AsSpan(0, typed), left, 22f, skillAt - left, GlassType.Value, ScopeTone.Hi);
+        left = portrait.isActiveAndEnabled ? PortraitSize + 2f * Pad : Pad;
+        card.Fit(line, left, 52f, right - left, GlassType.Body);
+        card.End();
     }
 
-    private static void Place(RectTransform rect, float x, float y, float w, float h)
+    private const string Header = "ENEMY ACE";
+
+    // Three blinks in the first second, then steady.
+    private static bool Lit(float t) => t < 0f || t >= 1f || t * 3f % 1f < 0.62f;
+
+    private void HideCard()
     {
-        var p = new Vector2(x, y); if (rect.anchoredPosition != p) rect.anchoredPosition = p;
-        var s = new Vector2(w, h); if (rect.sizeDelta != s) rect.sizeDelta = s;
+        if (card != null && card.Alive) card.Show(0f);
+        TopCentre.Card = default;
     }
 
     private void Track()
@@ -557,17 +550,22 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         if (key != distanceKey)
         {
             distanceKey = key;
-            distance = new string(scratch, 0, AvUnitTable.DistanceReading(scratch, 0, metres, units)).ToUpperInvariant();
+            distanceLen = AvUnitTable.DistanceReading(scratch, 0, metres, units);
+            for (int i = 0; i < distanceLen; i++)
+            {
+                char ch = scratch[i];
+                if (ch >= 'a' && ch <= 'z') scratch[i] = (char)(ch - 32);
+            }
+            distance = new string(scratch, 0, distanceLen);
         }
         WriteLine(true);
         aceUnit = ace; aceHandle = handle; aceMetres = metres;
-        if (!inLayer || !HudLayer.Enabled) Paint(cam, default, false);
     }
 
     private void OnPaint(HudView view)
     {
-        if (!inLayer || !HudLayer.Enabled || !aceHave || !view.Valid || aceUnit == null || root == null || !root.gameObject.activeSelf || !(lastK > 0.01f) || !InCockpitView()) return;
-        Paint(view.Cam, view, true);
+        if (!aceHave || !view.Valid || aceUnit == null || root == null || !root.gameObject.activeSelf || !InCockpitView()) return;
+        PaintMarker(view);
     }
 
     private void WriteLine(bool known)
@@ -575,27 +573,18 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         int key = known ? distanceKey : -1;
         if (key == lineKey) return;
         lineKey = key;
-        string text = AceHuntHudCopy.Line(flight, known ? distance : null);
-        AvBind.Text(lineText, text);
-        lineW = text.Length > 0 ? lineText.GetPreferredValues(text).x : 0f;
+        line = AceHuntHudCopy.Line(flight, known ? distance : null) ?? "";
     }
 
-    private void Paint(Camera cam, HudView view, bool layer)
+    private void PaintMarker(in HudView view)
     {
         if (aceUnit == null) return;
         Vector3 world = aceUnit.transform.position;
         string handle = aceHandle;
         bool close = aceMetres <= CloseM;
-        float hw = screenWidth * 0.5f, hh = 540f, margin = 60f, x, y;
-        bool front;
-        if (layer) { front = view.Project(world, out Vector2 c); x = c.x / lastK; y = c.y / lastK; }
-        else
-        {
-            float k = 1080f / Mathf.Max(1f, Screen.height);
-            Vector3 s = cam.WorldToScreenPoint(world);
-            front = cam.transform.InverseTransformPoint(world).z > 0f;
-            x = (s.x - Screen.width * 0.5f) * k; y = (s.y - Screen.height * 0.5f) * k;
-        }
+        float hw = screenWidth * 0.5f, hh = 540f, margin = 60f;
+        bool front = view.Project(world, out Vector2 at);
+        float x = at.x, y = at.y;
         bool onScreen = front && Mathf.Abs(x) < hw - margin && Mathf.Abs(y) < hh - margin;
         AvBind.Active(marker, onScreen);
         if (!onScreen) return;
@@ -607,8 +596,8 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         AvQuadBuffer b = markerLines.Buffer;
         b.Clear();
         float r = AvMotion.ReducedMotion ? 16f : 16f * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 2f * Mathf.PI));
-        AvStrokes.Diamond(b, x, y, r, TopCentre.Stroke, white);
-        AvStrokes.Diamond(b, x, y, r + 6f, TopCentre.Stroke, white.WithAlpha(close ? HudInk.LineMid : HudInk.LineLow));
+        AvStrokes.Diamond(b, x, y, r, GlassType.Line, white);
+        AvStrokes.Diamond(b, x, y, r + 6f, GlassType.Line, white.WithAlpha(close ? HudInk.LineMid : HudInk.LineLow));
         RectTransform label = markerLabel.rectTransform;
         label.pivot = new Vector2(0f, 0.5f);
         label.anchoredPosition = new Vector2(x + r + 14f, y);
@@ -621,7 +610,20 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         int key = distanceKey + shownHuntId * 7919;
         if (key == markerKey) return;
         markerKey = key;
-        AvBind.Text(markerLabel, "ACE  " + (handle ?? "").ToUpperInvariant() + "  " + distance);
+        string raw = handle ?? "";
+        if (!string.Equals(raw, lastRawHandle, StringComparison.Ordinal))
+        {
+            lastRawHandle = raw;
+            lastUpperHandle = raw.ToUpperInvariant();
+        }
+        using (var sb = ZString.CreateStringBuilder())
+        {
+            sb.Append("ACE  ");
+            sb.Append(lastUpperHandle);
+            sb.Append("  ");
+            if (distanceLen > 0) sb.Append(scratch, 0, distanceLen);
+            AvZString.Set(markerLabel, sb.AsArraySegment(), ref markerHash);
+        }
     }
 
     private static RectTransform Holder(RectTransform parent, string name, float x, float y, float w, float h)
@@ -633,40 +635,15 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
         return rect;
     }
 
-    private TMP_Text Label(RectTransform parent, string text, float size, HudStep step, Tone tone, bool rightAligned, bool bold = false)
-    {
-        TextMeshProUGUI label = HudText.Make(parent, "Label", font, fontMaterial, rightAligned ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, size, TextOverflowModes.Ellipsis);
-        RectTransform rect = label.rectTransform;
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(rightAligned ? 1f : 0f, 0.5f);
-        rect.sizeDelta = new Vector2(size * 12f, size * 1.5f);
-        label.text = AvStyleHost.Wording(text); label.richText = false; label.characterSpacing = HudType.Tracking(step);
-        if (HudType.Bold(step, bold)) label.fontStyle |= FontStyles.Bold;
-        Tint(label, tone);
-        return label;
-    }
-
     private TMP_Text MarkerLabel(RectTransform parent)
     {
-        TextMeshProUGUI label = HudText.Make(parent, "Label", font, fontMaterial, TextAlignmentOptions.MidlineLeft, TopCentre.LabelPt, TextOverflowModes.Ellipsis);
+        TextMeshProUGUI label = HudText.Make(parent, "Label", font, fontMaterial, TextAlignmentOptions.MidlineLeft, GlassType.Label, TextOverflowModes.Ellipsis);
         RectTransform rect = label.rectTransform;
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero; rect.sizeDelta = new Vector2(320f, TopCentre.LabelPt * 1.5f);
+        rect.anchoredPosition = Vector2.zero; rect.sizeDelta = new Vector2(420f, GlassType.Label * 1.5f);
         label.richText = false; label.characterSpacing = HudType.Tracking(HudStep.Label);
         label.fontStyle |= FontStyles.Bold;
         return label;
-    }
-
-    private static Image ImageBox(RectTransform parent, float x, float y, float size)
-    {
-        var go = new GameObject("Image", typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(parent, false);
-        var image = go.AddComponent<Image>();
-        image.preserveAspect = true; image.raycastTarget = false;
-        RectTransform rect = image.rectTransform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(x, y); rect.sizeDelta = new Vector2(size, size);
-        return image;
     }
 
     private void Tint(Graphic graphic, Tone tone) => tinted.Add(new Tinted { Graphic = graphic, Tone = tone });
@@ -686,14 +663,19 @@ internal sealed class AceHuntHud : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        HideCard();
+        card?.Destroy();
+        card = null;
+        portrait = null;
         if (root != null) Destroy(root.gameObject);
-        root = card = marker = intro = barTop = barBottom = stamp = null;
+        root = marker = intro = barTop = barBottom = stamp = null;
         huntUp = false; huntWing = stampWingName = lastStampStatus = null; stampAt = introAt = -99f;
         introBannerHalf = stampHeadHalf = stampWingHalf = 0f;
-        canvasRoot = null; tinted.Clear(); portraitKey = null; shownHuntId = -1;
+        tinted.Clear(); portraitKey = null; shownHuntId = -1;
         distanceKey = markerKey = lineKey = int.MinValue;
-        TopCentre.CardUp = false; aceHave = false; aceUnit = null; shown = false;
-        introducedAt = 0f; nextRefresh = 0f; stickyContent = 0f;
+        distanceLen = 0; markerHash = 0UL; lastRawHandle = null; lastUpperHandle = "";
+        aceHave = false; aceUnit = null; shown = false;
+        introducedAt = 0f; nextRefresh = 0f;
     }
 
     private void OnDestroy() => ResetForScene();

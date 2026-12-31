@@ -1,0 +1,26 @@
+K4os.Compression.LZ4 by Milosz Krajewski (MIT License; see LICENSE.txt).
+https://github.com/MiloszKrajewski/K4os.Compression.LZ4
+Source commit: a1cea9ce498cc38fd95944421ef6aa778c57595f (2026-12-10T21:58:04Z)
+
+Source paths adapted:
+- src/K4os.Compression.LZ4/Engine/LL.types.cs
+- src/K4os.Compression.LZ4/Engine/LL.tools.cs
+- src/K4os.Compression.LZ4/Engine/x64/LL64.tools.cs
+- src/K4os.Compression.LZ4/Engine/x64/LL64.fast.cs
+- src/K4os.Compression.LZ4/Engine/x64/LL64.dec.cs
+- src/K4os.Compression.LZ4/Internal/Mem.cs
+- src/K4os.Compression.LZ4/Internal/x64/Mem64.cs
+- src/K4os.Compression.LZ4/LZ4Codec.cs
+
+Boscali Summer adaptations (src/Core/Assets/ThirdParty/K4osLz4/Lz4BlockCodec.cs):
+- Consolidated the fast LZ4 block encoder (no-dict byU16/byU32) and safe block
+  decoder (LZ4_decompress_safe) into a single self-contained pure-C# file with
+  zero external NuGet or Unity dependencies (netstandard2.1 + net8.0).
+- Replaced System.Runtime.CompilerServices.Unsafe, BitOperations, and
+  CallerArgumentExpression usages with standard unsafe pointer operations,
+  Buffer.MemoryCopy, and the upstream DeBruijn trailing-zero table.
+- Replaced unmanaged CloneArray lookup tables with managed static readonly
+  arrays to avoid process-lifetime HGlobal allocations.
+- Added a uint32 overflow guard in LZ4_readVLE and negative-size guards in
+  MaximumOutputSize/Encode/Decode.
+- Omitted HC compression and streaming/dictionary APIs not needed by FastCodec.

@@ -54,12 +54,27 @@ internal static class MfdChromeLay
         frame.Paint(fill, rim);
     }
 
-    public static void PaintSurface(AvFrame frame, float alpha = 0.96f)
+    public static void PaintTacticalBar(AvFrame frame, bool accentTop = true)
     {
         if (frame == null) return;
-        Color fill = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert).WithAlpha(alpha);
+        frame.Radius = 0f;
+        frame.Stroke = 1f;
+        frame.Bracket = 0f;
+        frame.Shadow = 0f;
+        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
+        Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
+        Color fill = Color.Lerp(sunken, ground, 0.35f).WithAlpha(0.94f);
         Color rim = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
+        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         frame.Paint(fill, rim);
+        frame.SetTopSpecular(accentTop ? select.WithAlpha(0.55f) : rim);
+    }
+
+    public static void PaintSurface(AvFrame frame)
+    {
+        if (frame == null) return;
+        Color fill = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+        frame.Paint(fill, Color.clear);
     }
 
     public static string TwoDigits(int value)

@@ -180,7 +180,7 @@ internal sealed class UnitControlSettings
             onPrompt: false);
 
         ToggleDeployKey = s.Key("ToggleDeployKey", KeyCode.K,
-            "Deploy or stow vehicle outriggers/masts, or deploy assault-carrier cargo. Also responds to vanilla Gear.",
+            "Deploy or stow vehicle outriggers/masts, deploy assault-carrier cargo, or dive and surface a submarine. Also responds to vanilla Gear.",
             MfdStrings.Options.UnitControlToggleDeployKey,
             MfdStrings.Options.UnitControlToggleDeployKeyTip,
             onPrompt: false);

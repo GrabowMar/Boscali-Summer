@@ -45,6 +45,7 @@ internal static class Cb43Visuals
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Cb43Domain.BundleName);
         AssetStore.ReleaseBundle(Cb43Domain.BundleName, true);
         airframePrefab = null;
         loaded = false;
@@ -69,11 +70,14 @@ internal static class Cb43Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        return AirframeInternals.FindBundleTexture(bundleTextures, name);
+        return AirframeInternals.LoadBundleTexture(Cb43Domain.BundleName, MaxBundleBytes, bundleTextures, name);
     }
 
-    private static Material FindBundleMaterial(string name) =>
-        !string.IsNullOrEmpty(name) && bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
+    private static Material FindBundleMaterial(string name)
+    {
+        EnsureLoaded();
+        return AirframeInternals.LoadBundleMaterial(Cb43Domain.BundleName, MaxBundleBytes, bundleMaterials, bundleTextures, name);
+    }
 
     internal static Sprite LoadMapIcon()
     {
@@ -101,44 +105,16 @@ internal static class Cb43Visuals
 
     private static void EnsureLoaded()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Cb43Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Cb43Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
+        airframePrefab = AirframeInternals.LoadBundlePrefab(
+            Cb43Domain.BundleName, MaxBundleBytes, Cb43Domain.AirframePrefabName, bundleTextures, bundleMaterials);
+        if (airframePrefab == null)
         {
-            Debug.LogWarning("[CB43] cb43-petrel.bundle is not present in AssetStore.");
+            Debug.LogWarning("[CB43] cb43-petrel.bundle is not present or missing prefab '" + Cb43Domain.AirframePrefabName + "'.");
             return;
         }
-
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            if (go == null) continue;
-            AssetStore.UseGameShaders(go);
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || r.sharedMaterials == null) continue;
-                for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
-            }
-            if (string.Equals(go.name, Cb43Domain.AirframePrefabName, StringComparison.Ordinal))
-                airframePrefab = go;
-        }
-        foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
-            if (tex != null && !bundleTextures.ContainsKey(tex.name)) bundleTextures[tex.name] = tex;
-        foreach (Material mat in bundle.LoadAllAssets<Material>())
-        {
-            if (mat == null) continue;
-            AssetStore.UseGameShader(mat);
-            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
-            if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
-        }
-
-        if (airframePrefab == null) airframePrefab = bundle.LoadAsset<GameObject>(Cb43Domain.AirframePrefabName);
-        if (airframePrefab != null) AssetStore.UseGameShaders(airframePrefab);
-
-        Debug.Log("[CB43] Bundle loaded: airframe=" + (airframePrefab != null) +
-                  ", textures=" + bundleTextures.Count +
-                  ", materials=" + bundleMaterials.Count);
+        Debug.Log("[CB43] Bundle loaded: airframe=True, textures=" + bundleTextures.Count + ", materials=" + bundleMaterials.Count);
     }
 
     internal static Dictionary<string, Transform> InstallModel(Aircraft aircraft)

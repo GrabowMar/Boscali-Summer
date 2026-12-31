@@ -409,8 +409,8 @@ internal static class SkyArchetypes
     {
         new GenusRow(LowGenus.Humilis,        1,  550f,  40f, 24f, 0.96f, 0.70f, 0.00f,    0f, 0.00f,  450f, 3200f, 250f, 13, 0.36f, 2.0f, 4.0f, 1.30f),
         new GenusRow(LowGenus.Mediocris,      2, 1500f,  50f, 38f, 1.06f, 0.78f, 0.00f,    0f, 0.00f,  450f, 3200f, 300f,  9, 0.50f, 3.0f, 6.0f, 1.30f),
-        new GenusRow(LowGenus.Congestus,      4, 4600f,  60f, 54f, 1.30f, 0.84f, 0.00f,    0f, 0.00f,  450f, 2900f, 300f, 12, 0.64f, 3.5f, 6.0f, 1.45f),
-        new GenusRow(LowGenus.Cumulonimbus,   3, 2200f,  65f, 62f, 1.40f, 0.78f, 0.90f,    0f, 0.00f,  400f, 2600f, 350f, 20, 0.65f, 3.0f, 5.3f, 1.00f),
+        new GenusRow(LowGenus.Congestus,      3, 3500f,  60f, 54f, 1.30f, 0.84f, 0.00f,    0f, 0.00f,  450f, 2900f, 300f, 12, 0.64f, 3.5f, 6.0f, 1.45f),
+        new GenusRow(LowGenus.Cumulonimbus,   5, 2000f,  65f, 62f, 1.40f, 0.78f, 0.90f,    0f, 0.00f,  400f, 2600f, 350f, 20, 0.65f, 3.0f, 5.3f, 1.00f),
         new GenusRow(LowGenus.Stratocumulus,  4,  850f, 110f, 55f, 0.62f, 0.55f, 0.00f,  900f, 0.30f,  400f, 2600f, 300f),
         new GenusRow(LowGenus.ScLid,          3,  600f, 140f, 40f, 0.42f, 0.42f, 0.00f,  650f, 0.45f,  350f, 2400f, 250f),
         new GenusRow(LowGenus.Stratus,        4,  500f, 170f, 22f, 0.10f, 0.10f, 0.00f,  500f, 0.95f,  250f, 1000f, 150f),

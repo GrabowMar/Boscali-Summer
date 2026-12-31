@@ -31,7 +31,7 @@ internal static class ExternalStores
         if (s == null) return n;
         foreach (Weapon w in s.Weapons)
             if (w != null && (w is MountedMissile || w is MissileLauncher) && w.GetAmmoTotal() > 0 && IsExternal(w.mount) &&
-                (w.hardpoint?.bayDoors == null || w.hardpoint.bayDoors.Length == 0)) n++;
+                (w.hardpoint == null || w.hardpoint.bayDoors == null || w.hardpoint.bayDoors.Length == 0)) n++;
         return n;
     }
 
@@ -48,13 +48,24 @@ internal static class ExternalStores
 
     internal static JettisonRequest Read(NetworkReader reader) => new JettisonRequest { Protocol = reader.ReadByte() };
 
+    internal static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        throttle.Remove(NetChannels.PeerKey(peer));
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+            throttle.Remove(PlayerIdentity.Of(player));
+    }
+
+    internal static void Clear() => throttle.Clear();
+
     internal static void Receive(INetworkPlayer sender, JettisonRequest message)
     {
-        if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion || !NetChannels.TryResolveSender(sender, out Player player)) return;
         Aircraft a = player.Aircraft;
-        if (a == null || a.disabled || a.radarAlt < AirborneRadarAlt ||
-            !throttle.Allow(PlayerIdentity.Of(player), Time.unscaledTime, 1f)) return;
+        if (a == null || a.Owner != sender || a.disabled || a.radarAlt < AirborneRadarAlt) return;
+        float now = Time.unscaledTime;
+        throttle.Prune(now);
+        if (!throttle.Allow(NetChannels.SenderKey(sender, player), now, 1f)) return;
         Drop(a);
     }
 

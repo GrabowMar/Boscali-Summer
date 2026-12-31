@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 using BoscaliSummer.Features.Command.Domain;
 
 namespace BoscaliSummer.Features.Command.Presentation;
@@ -134,10 +135,12 @@ internal static partial class MfdTerrainRelief
     // gets that placement's transform back, skipping projection, stems and plates (about a microsecond against five).
     private static bool Unchanged(UnitMapIcon icon, Transform symbol)
     {
-        if (!poseExact || !iconFixes.TryGetValue(icon, out IconFix fix) || fix.Epoch != placeEpoch ||
-            fix.KeyPosition != icon.globalPosition || fix.KeyColor != icon.iconImage.color ||
-            fix.KeySelected != selectedSet.Contains(icon) || fix.KeyScale != symbol.localScale ||
-            fix.KeyRotation != symbol.localRotation || fix.KeyShown != icon.iconImage.isActiveAndEnabled) return false;
+        if (!poseExact || !iconFixes.TryGetValue(icon, out IconFix fix) || fix.Epoch != placeEpoch) return false;
+        Image image = icon.iconImage;
+        bool selected = selectedSet.Count > 0 && selectedSet.Contains(icon);
+        if (fix.KeyPosition != icon.globalPosition || fix.KeyColor != image.color ||
+            fix.KeySelected != selected || fix.KeyScale != symbol.localScale ||
+            fix.KeyRotation != symbol.localRotation || fix.KeyShown != image.isActiveAndEnabled) return false;
         symbol.localPosition = fix.OutPosition;
         symbol.localScale = fix.OutScale;
         symbol.localRotation = fix.OutRotation;
@@ -146,14 +149,15 @@ internal static partial class MfdTerrainRelief
 
     private static void Remember(UnitMapIcon icon, IconFix fix, Transform symbol, Quaternion nativeRotation)
     {
+        Image image = icon.iconImage;
         fix.Epoch = poseExact ? placeEpoch : -1;
         fix.LookEpoch = lookEpoch;
         fix.KeyPosition = icon.globalPosition;
         fix.KeyScale = fix.NativeScale;
         fix.KeyRotation = nativeRotation;
-        fix.KeyShown = icon.iconImage.isActiveAndEnabled;
-        fix.KeySelected = selectedSet.Contains(icon);
-        fix.KeyColor = icon.iconImage.color;
+        fix.KeyShown = image.isActiveAndEnabled;
+        fix.KeySelected = selectedSet.Count > 0 && selectedSet.Contains(icon);
+        fix.KeyColor = image.color;
         fix.OutPosition = symbol.localPosition;
         fix.OutScale = symbol.localScale;
         fix.OutRotation = symbol.localRotation;

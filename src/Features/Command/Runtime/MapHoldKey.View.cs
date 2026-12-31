@@ -22,6 +22,8 @@ internal sealed partial class MapHoldKey
         public Vector3 Position, Scale, PictureScale, PicturePosition;
         public Quaternion Rotation, PictureRotation;
         public Color BackColor, PictureColor;
+        public RectMask2D[] Masks;
+        public Vector2Int[] Softness;
     }
 
     private Held held;
@@ -59,6 +61,9 @@ internal sealed partial class MapHoldKey
         frame.anchoredPosition3D = Vector3.zero;
         frame.localScale = Vector3.one;
         frame.localRotation = Quaternion.identity;
+        // The game's own mask fades the map's edge, also at the screen's edge; a graphic heeds only the mask nearest to it.
+        held.Masks = map.mapImage.GetComponentsInParent<RectMask2D>(true);
+        held.Softness = System.Array.ConvertAll(held.Masks, m => m.softness);
         map.gameObject.SetActive(true);
     }
 
@@ -67,6 +72,8 @@ internal sealed partial class MapHoldKey
     {
         if (!held.Taken) return;
         held.Taken = false;
+        for (int i = 0; i < held.Masks.Length; i++)
+            if (held.Masks[i] != null) held.Masks[i].softness = held.Softness[i];
         Image pictureImage = held.PictureImage;
         held.PictureImage = null;
         if (map == null || map.mapImage == null || map.mapBackground == null) return;
@@ -121,7 +128,7 @@ internal sealed partial class MapHoldKey
         bool choosing = Choosing(map);
         ShowOverlays = ActiveOverlays;
         ShowAirfields = ShowOverlays || choosing;
-        screen.Layout(settings.QuickMapSize.Value);
+        screen.Layout(cachedQuickMapSize, Hunted(aircraft));
         Arrange(map);
         Aim(map, aircraft);
         SampleField(aircraft);
@@ -142,9 +149,11 @@ internal sealed partial class MapHoldKey
 
     private void Arrange(DynamicMap map)
     {
-        Vector2 outer = screen.Size, inner = outer - Vector2.one * 20f;
-        if (map.mapRectTransform.sizeDelta != inner) map.mapRectTransform.sizeDelta = inner;
+        Vector2 outer = screen.Size;
+        if (map.mapRectTransform.sizeDelta != outer) map.mapRectTransform.sizeDelta = outer;
         if (map.backgroundRectTransform.sizeDelta != outer) map.backgroundRectTransform.sizeDelta = outer;
+        foreach (RectMask2D mask in held.Masks)
+            if (mask != null && mask.softness != screen.Softness) mask.softness = screen.Softness;
         if (!map.gameObject.activeSelf) // the game hid it (a view switch, the aircraft gone): what it was no longer counts
         {
             held.Stale = true;
@@ -153,12 +162,12 @@ internal sealed partial class MapHoldKey
         if (!map.mapBackground.enabled) map.mapBackground.enabled = true;
 
         // The setting runs 20..90 %. The terrain picture carries the map, the backing under it only dims; symbols stay
-        // solid. The game blends in linear space, where low alphas look far more see-through than they sound: at the
-        // default the two hide about 90 % of the world, at the old .82 each they hid 97 %.
-        float solid = Mathf.InverseLerp(.2f, .9f, settings.QuickMapOpacity.Value);
+        // solid. The game blends in linear space, where low alphas look far more see-through than they sound: below
+        // this, sunlit clouds wash the map out.
+        float solid = Mathf.InverseLerp(.2f, .9f, cachedQuickMapOpacity);
         float terrain = Mathf.Lerp(.55f, .95f, solid);
-        Color back = map.backgroundMaximized;
-        back.a = Mathf.Lerp(.3f, .8f, solid);
+        // Dark glass and not the game's grey, which turns milky over a bright sky.
+        var back = new Color(.004f, .02f, .01f, Mathf.Lerp(.45f, .9f, solid));
         if (map.mapBackground.color != back) map.mapBackground.color = back;
         Image image = held.PictureImage;
         if (image != null)
@@ -201,8 +210,12 @@ internal sealed partial class MapHoldKey
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         if (map.viewIndicator == null || cameras == null) return;
         Vector3 eye = cameras.transform.position.ToGlobalPosition().AsVector3() * map.mapDisplayFactor;
-        map.viewIndicator.transform.localPosition = new Vector3(eye.x, eye.z, 0f);
-        map.viewIndicator.transform.eulerAngles = new Vector3(0f, 0f, view.Rotation - cameras.transform.eulerAngles.y);
+        Vector3 indicatorPos = new Vector3(eye.x, eye.z, 0f);
+        if (map.viewIndicator.transform.localPosition != indicatorPos)
+            map.viewIndicator.transform.localPosition = indicatorPos;
+        float indicatorZ = view.Rotation - cameras.transform.eulerAngles.y;
+        if (Mathf.Abs(Mathf.DeltaAngle(map.viewIndicator.transform.eulerAngles.z, indicatorZ)) > 0.05f)
+            map.viewIndicator.transform.eulerAngles = new Vector3(0f, 0f, indicatorZ);
     }
 
     private static void RefreshIcons(DynamicMap map)
@@ -255,7 +268,8 @@ internal sealed partial class MapHoldKey
             }
         }
         GridLabels grid = map.gridLabels;
-        if (grid != null && grid.listHorizontal != null && grid.listVertical != null)
+        // With a missile in the air the HUD is back, and its top row stands where the letters do.
+        if (!Hunted(aircraft) && grid != null && grid.listHorizontal != null && grid.listVertical != null)
         {
             Vector2 first = OnSquare(map, -grid.offsetX + 5000f, grid.offsetY - 5000f);
             scene.GridX = first.x;

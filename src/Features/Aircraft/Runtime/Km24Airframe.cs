@@ -86,9 +86,9 @@ internal static class Km24Template
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
         AirframeInternals.GroupLods(aircraft, "Blade_", "RotorBlur_"); // last but for the sound: it replaces every LOD group
-        AirframeSound.Give(aircraft, "ch56");
-        // Five blades at 247 rpm pass 20.6 times a second; the recording has 18.3 beats.
-        shaft.pitch = 1.125f;
+        AirframeSound.Give(aircraft, "km24", rotors: true);
+        // Five blades at 247 rpm pass 20.6 times a second; the recording has 20.1 beats.
+        shaft.pitch = 1.025f;
         Definition = definition;
     }
 
@@ -314,11 +314,14 @@ internal static class Km24Template
         // The game sets the swash plate's lead without asking which way the rotor turns: turned round, it takes the other sign.
         if (shaft.turnDirection != RotorShaft.TurnDirection.clockwise) shaft.phaseLag = -shaft.phaseLag;
         shaft.turnDirection = RotorShaft.TurnDirection.clockwise;
-        shaft.bladeLength = Km24Domain.RotorRadiusM;
+        // The game measures a blade from its hinge, which stands out from the mast: the whole radius would reach into the tail.
+        float hinge = shaft.rotors[0].GetDistanceFromAxis();
+        shaft.bladeLength = Km24Domain.RotorRadiusM - hinge;
+        shaft.flapSpringDown = Km24Domain.DroopSpringNmPerRad;
         shaft.nominalRPM = Km24Domain.RotorRpm;
         shaft.nominalPower = Km24Domain.MainRotorMaxWatts;
         shaft.torqueLimit = Mathf.Max(shaft.torqueLimit, 2f * Km24Domain.MainRotorMaxWatts / (Km24Domain.RotorRpm * Mathf.PI / 30f));
-        shaft.liftNumber *= lift;
+        shaft.liftNumber *= lift * Km24Domain.HingeLift(hinge);
         shaft.yawCollective = 0f;
         shaft.rotorHinges = Array.Empty<RotorShaft.RotorHinge>();
         foreach (SwashRotor blade in shaft.rotors) blade.aircraft = aircraft;
@@ -330,6 +333,9 @@ internal static class Km24Template
         shaft.transform.localScale = Vector3.one;
         shaft.transform.SetPositionAndRotation(head.position, aircraft.transform.rotation * Quaternion.FromToRotation(Vector3.up, mast));
         shaft.hubRotator.localScale = Vector3.one;
+        // The donor's blades hinge below its hub; ours go up to the plane of the model's, as far from the deck as they look.
+        float sunk = shaft.transform.InverseTransformPoint(shaft.rotors[0].hinge.position).y;
+        shaft.transform.position -= shaft.transform.up * sunk;
         head.SetParent(shaft.hubRotator, true);
 
         Downwash wash = aircraft.GetComponentInChildren<Downwash>(true);
@@ -361,12 +367,13 @@ internal static class Km24Template
             {
                 wire.Enabled = true;
                 wire.gLimit = Km24Domain.GLimit;
-                // Pitch and roll keep the donor's tuning at the pace of a heavier machine; the yaw figures are the CH-56's, which pushes
-                // its tail round in the same way.
+                // Pitch and roll keep the donor's tuning at the pace of a heavier machine, the pitch damped a quarter harder and trimmed three
+                // quarters faster for the longer rotor, so that the nose stops where the stick lets go; the yaw figures are the CH-56's,
+                // which pushes its tail round in the same way.
                 Vector3 rate = wire.maxAngularVel, direct = wire.directControlFactor, p = wire.pFactor, d = wire.dFactor;
                 wire.maxAngularVel = new Vector3(Mathf.Min(rate.x, .7f), .7f, Mathf.Min(rate.z, 1f));
-                wire.directControlFactor = new Vector3(direct.x, 3f, direct.z);
-                wire.pFactor = new Vector3(p.x, .8f, p.z);
+                wire.directControlFactor = new Vector3(direct.x * 1.25f, 3f, direct.z);
+                wire.pFactor = new Vector3(p.x * 1.75f, .8f, p.z);
                 wire.dFactor = new Vector3(d.x, .02f, d.z);
                 wire.yawWeathervaneStrength = .45f;
                 wire.yawWeathervaneMinSpeed = 30f;

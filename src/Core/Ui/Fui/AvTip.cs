@@ -11,6 +11,8 @@ internal sealed class AvTip : MonoBehaviour, IPointerEnterHandler, IPointerExitH
 {
     private static AvTipSurface surface;
     internal static bool Enabled = true;
+    /// <summary>Set by the settings bridge, so a switch on a panel also saves the choice.</summary>
+    internal static System.Action<bool> ChangeRequested;
     internal string Message { get; private set; }
     private Graphic passive;
     private bool inside;

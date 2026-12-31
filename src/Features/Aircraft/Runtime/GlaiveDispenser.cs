@@ -54,7 +54,9 @@ internal sealed class GlaiveDispenser : MissileSeeker
             return;
         }
         if (!deployed && age >= .3f) { missile.DeployFins(); deployed = true; }
-        if (age > 1.5f && !missile.IsTangible()) missile.SetTangible(true);
+        // It leaves hardly faster than its aircraft: solid too early, the two collide. 50 m is the game's own infrared missile rule.
+        if (age > 1.5f && !missile.IsTangible() && FastMath.OutOfRange(missile.owner.GlobalPosition(), missile.GlobalPosition(), 50f))
+            missile.SetTangible(true);
 
         if (openedAt < 0f)
         {
@@ -239,6 +241,12 @@ internal sealed class GlaiveMini : MissileSeeker
     }
 }
 
+// A carrier missile that shows itself opening on every player's machine (Glaive canister, Kraken).
+internal interface ICarrierOpening
+{
+    void Open();
+}
+
 // Only the opening cue needs a message. The game's own spawner handles flight, damage and removal.
 [NetworkMessage]
 internal struct GlaiveOpening
@@ -249,7 +257,7 @@ internal struct GlaiveOpening
 
     internal static void Send(Missile missile)
     {
-        missile.GetComponent<GlaiveRig>().Open();
+        missile.GetComponent<ICarrierOpening>().Open();
         if (NetHub.Live != null)
             NetHub.Live.Broadcast(new GlaiveOpening { protocol = ProtocolVersion, carrier = missile.persistentID.Id }, excludeLocalPlayer: true);
     }
@@ -266,10 +274,11 @@ internal struct GlaiveOpening
         return new GlaiveOpening { protocol = version, carrier = version == ProtocolVersion ? r.ReadPackedUInt32() : 0u };
     }
 
-    internal static void Receive(INetworkPlayer _, GlaiveOpening value)
+    internal static void Receive(INetworkPlayer sender, GlaiveOpening value)
     {
-        if (value.protocol != ProtocolVersion || GameAccess.IsServer() || !MissionProfile.AllowsModule("vanguard")) return;
+        if (value.protocol != ProtocolVersion || GameAccess.IsServer() || !MissionProfile.AllowsModule("vanguard") ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (UnitRegistry.TryGetUnit(new PersistentID { Id = value.carrier }, out Unit unit) &&
-            unit != null && unit.TryGetComponent(out GlaiveRig rig)) rig.Open();
+            unit != null && unit.TryGetComponent(out ICarrierOpening rig)) rig.Open();
     }
 }

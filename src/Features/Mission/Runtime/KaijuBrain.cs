@@ -415,7 +415,12 @@ internal sealed class KaijuBrain
         Vector3 from = Local(Pos + Forward * 45f), d = unit.transform.position - from;
         if (!air) d.y = 0f;
         int missiles = 0;
-        foreach (Missile m in Incoming(1200f)) if (m != null) missiles++;
+        List<Missile> incoming = Incoming(1200f);
+        try
+        {
+            for (int i = 0; i < incoming.Count; i++) if (incoming[i] != null) missiles++;
+        }
+        finally { incoming.Clear(); }
         return new KaijuSense
         {
             Distance = d.magnitude, Air = air, Missiles = missiles,
@@ -486,18 +491,25 @@ internal sealed class KaijuBrain
     {
         PersistentID dealer = Dealer();
         List<Missile> near = Incoming(KaijuBeast.Of(KaijuMove.Roar).Reach);
-        for (int i = near.Count - 1; i >= 0; i--) near[i].TakeDamage(0f, 1e6f, 1f, 0f, 0f, dealer);
-        near.Clear();
+        try
+        {
+            for (int i = near.Count - 1; i >= 0; i--)
+                if (near[i] != null) near[i].TakeDamage(0f, 1e6f, 1f, 0f, 0f, dealer);
+        }
+        finally { near.Clear(); }
     }
 
     private void Lance()
     {
         Vector3 from = Body.Mouth, end = Body.Fx.LanceEnd(from, lance, out RaycastHit hit);
         Planes.Clear();
-        Planes.AddRange(UnitRegistry.allAircraft);
-        foreach (Aircraft a in Planes)
-            if (a != null && !a.disabled && !Spared(a) && Segment(a.transform.position, from, end) < 18f) Wound(a, 20f * Power);
-        Planes.Clear();
+        try
+        {
+            Planes.AddRange(UnitRegistry.allAircraft);
+            foreach (Aircraft a in Planes)
+                if (a != null && !a.disabled && !Spared(a) && Segment(a.transform.position, from, end) < 18f) Wound(a, 20f * Power);
+        }
+        finally { Planes.Clear(); }
         if (hit.collider != null) Burn(hit.point, 40f, 30f);
     }
 
@@ -507,17 +519,20 @@ internal sealed class KaijuBrain
         Vector3 mouth = Body.Mouth;
         int n = Physics.OverlapSphereNonAlloc(mouth, 38f, Overlap, ~0, QueryTriggerInteraction.Ignore);
         Unit best = null;
-        float bestSqr = float.PositiveInfinity;
-        for (int i = 0; i < n; i++)
+        try
         {
-            Unit unit = UnitOf(Overlap[i], out _);
-            if (unit == null || Spared(unit)) continue;
-            float sqr = (Overlap[i].ClosestPointOnBounds(mouth) - mouth).sqrMagnitude;
-            if (sqr >= bestSqr) continue;
-            bestSqr = sqr;
-            best = unit;
+            float bestSqr = float.PositiveInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                Unit unit = UnitOf(Overlap[i], out _);
+                if (unit == null || Spared(unit)) continue;
+                float sqr = (Overlap[i].ClosestPointOnBounds(mouth) - mouth).sqrMagnitude;
+                if (sqr >= bestSqr) continue;
+                bestSqr = sqr;
+                best = unit;
+            }
         }
-        Array.Clear(Overlap, 0, n);
+        finally { Array.Clear(Overlap, 0, n); }
         if (best == null) return;
         Wound(best, 1000f);
         bool fuel = best is Building && best.GetComponentInChildren<FuelTank>(true) != null;
@@ -547,14 +562,20 @@ internal sealed class KaijuBrain
         PersistentID dealer = Dealer();
         int n = Physics.OverlapSphereNonAlloc(at, radius, Overlap, ~0, QueryTriggerInteraction.Ignore);
         Seen.Clear();
-        for (int i = 0; i < n; i++)
+        try
         {
-            Unit unit = UnitOf(Overlap[i], out IDamageable damageable);
-            if (unit == null || Spared(unit) || !Seen.Add(damageable)) continue;
-            damageable.TakeDamage(0f, 0f, 1f, 0f, impact * Power, dealer);
+            for (int i = 0; i < n; i++)
+            {
+                Unit unit = UnitOf(Overlap[i], out IDamageable damageable);
+                if (unit == null || Spared(unit) || !Seen.Add(damageable)) continue;
+                damageable.TakeDamage(0f, 0f, 1f, 0f, impact * Power, dealer);
+            }
         }
-        Seen.Clear();
-        Array.Clear(Overlap, 0, n);
+        finally
+        {
+            Seen.Clear();
+            Array.Clear(Overlap, 0, n);
+        }
     }
 
     private void CheckZones()
@@ -602,15 +623,18 @@ internal sealed class KaijuBrain
 
         float k = settings.Toughness.Value * KaijuBeast.HitsOf((KaijuZone)i) / 2.5f;
         go.GetComponentsInChildren(true, Parts);
-        foreach (UnitPart part in Parts)
+        try
         {
-            ArmorProperties armor = part.GetArmorProperties();
-            if (armor == null) continue;
-            armor.pierceTolerance *= k;
-            armor.blastTolerance *= k;
-            armor.fireTolerance *= k;
+            foreach (UnitPart part in Parts)
+            {
+                ArmorProperties armor = part.GetArmorProperties();
+                if (armor == null) continue;
+                armor.pierceTolerance *= k;
+                armor.blastTolerance *= k;
+                armor.fireTolerance *= k;
+            }
         }
-        Parts.Clear();
+        finally { Parts.Clear(); }
         Body.Attach(i, node);
     }
 
@@ -707,14 +731,17 @@ internal sealed class KaijuBrain
             }
         if (best != null) return best;
         int n = Physics.OverlapSphereNonAlloc(origin, maxDist, Overlap, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < n; i++)
+        try
         {
-            Unit u = UnitOf(Overlap[i], out _);
-            if (u == null || u.NetworkHQ == hq || KaijuBody.IsKaijuNode(u)) continue;
-            float sqr = (u.transform.position - origin).sqrMagnitude;
-            if (sqr < bestSqr) { bestSqr = sqr; best = u; }
+            for (int i = 0; i < n; i++)
+            {
+                Unit u = UnitOf(Overlap[i], out _);
+                if (u == null || u.NetworkHQ == hq || KaijuBody.IsKaijuNode(u)) continue;
+                float sqr = (u.transform.position - origin).sqrMagnitude;
+                if (sqr < bestSqr) { bestSqr = sqr; best = u; }
+            }
         }
-        Array.Clear(Overlap, 0, n);
+        finally { Array.Clear(Overlap, 0, n); }
         return best;
     }
 

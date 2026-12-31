@@ -1218,6 +1218,8 @@ internal static class Hx42CoilgunGuidance
 
     private static readonly Dictionary<Unit, Hx42CoilgunController> controllersByUnit = new Dictionary<Unit, Hx42CoilgunController>();
     private static readonly Dictionary<BulletSim.Bullet, BulletTrack> trackedBullets = new Dictionary<BulletSim.Bullet, BulletTrack>(128);
+    internal static int ActiveCount => controllersByUnit.Count + trackedBullets.Count;
+    internal static int TrackedBulletCount => trackedBullets.Count;
     private static readonly Stack<BulletTrack> trackPool = new Stack<BulletTrack>(128);
     private static readonly List<BulletSim.Bullet> staleKeys = new List<BulletSim.Bullet>(32);
     private static float nextPruneTime;

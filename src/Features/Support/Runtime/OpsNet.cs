@@ -371,14 +371,14 @@ internal sealed class OpsNet : ISceneService
 
     internal void ReceiveSnapshot(INetworkPlayer sender, OpsSnapshotMessage msg)
     {
-        if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
+        if (GameAccess.IsServer() || !MissionManager.IsRunning || !MissionProfile.AllowsModule("support") || owner == null) return;
         if (msg.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches, msg.Satellites, msg.OpsWithoutFob, msg.Ledgers);
     }
 
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
     {
-        if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
+        if (!GameAccess.IsServer() || !MissionManager.IsRunning || !MissionProfile.AllowsModule("support") || owner == null) return;
         if (msg.Protocol != ProtocolVersion || !NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
 
         float now = Time.unscaledTime;
@@ -431,7 +431,7 @@ internal sealed class OpsNet : ISceneService
 
     internal void ReceiveBaseOrder(INetworkPlayer sender, OpsBaseOrderMessage msg)
     {
-        if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
+        if (!GameAccess.IsServer() || !MissionManager.IsRunning || !MissionProfile.AllowsModule("support") || owner == null) return;
         if (msg.Protocol != ProtocolVersion || !NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
 
         float now = Time.unscaledTime;
@@ -463,7 +463,7 @@ internal sealed class OpsNet : ISceneService
 
     internal void ReceiveCallReply(INetworkPlayer sender, OpsCallReplyMessage reply)
     {
-        if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
+        if (GameAccess.IsServer() || !MissionManager.IsRunning || !MissionProfile.AllowsModule("support") || owner == null) return;
         if (reply.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteReply(reply.Answer, reply.Accepted, reply.Tone <= (byte)HudTone.Warning ? (HudTone)reply.Tone : HudTone.Caution,
             NetText.Clip(reply.CausalSentence, MaxSentenceLength));

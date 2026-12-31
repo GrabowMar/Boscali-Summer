@@ -167,6 +167,12 @@ internal sealed class CellCache<T> where T : struct
 
     public void Reset() => stamp++;
 
+    public void Release()
+    {
+        stamp++;
+        Array.Clear(chunks, 0, chunks.Length);
+    }
+
     public bool TryGet(int gx, int gz, out T[] items, out int count)
     {
         int slot = Slot(gx, gz);

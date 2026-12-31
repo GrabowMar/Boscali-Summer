@@ -710,7 +710,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         {
             shownReturnKey = key;
             AvText.Set(returnHint, key == KeyCode.None ? "HOLD LEFT ALT TO CLICK" :
-                "HOLD LEFT ALT TO CLICK   /   " + key.ToString().ToUpperInvariant());
+                "HOLD LEFT ALT TO CLICK   /   " + UpperKey(key));
         }
         if (!pointer && returnButton != null) AvBind.Color(returnButton, ReturnFill(false, false));
     }
@@ -755,8 +755,32 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         offScreen.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg);
     }
 
-    private static string KeyName(KeyCode key) => key == KeyCode.Mouse0 ? "LMB" : key == KeyCode.Mouse1 ? "RMB" :
-        key == KeyCode.Mouse2 ? "MMB" : key == KeyCode.None ? "GAME BIND" : key.ToString().ToUpperInvariant();
+    private sealed class KeyCodeComparer : IEqualityComparer<KeyCode>
+    {
+        public static readonly KeyCodeComparer Instance = new KeyCodeComparer();
+        public bool Equals(KeyCode x, KeyCode y) => (int)x == (int)y;
+        public int GetHashCode(KeyCode obj) => (int)obj;
+    }
+
+    private static readonly Dictionary<KeyCode, string> UpperKeyCache = new Dictionary<KeyCode, string>(16, KeyCodeComparer.Instance);
+    private static readonly Dictionary<KeyCode, string> KeyNameCache = new Dictionary<KeyCode, string>(16, KeyCodeComparer.Instance);
+
+    private static string UpperKey(KeyCode key)
+    {
+        if (UpperKeyCache.TryGetValue(key, out string cached)) return cached;
+        string name = key.ToString().ToUpperInvariant();
+        UpperKeyCache[key] = name;
+        return name;
+    }
+
+    private static string KeyName(KeyCode key)
+    {
+        if (KeyNameCache.TryGetValue(key, out string cached)) return cached;
+        string name = key == KeyCode.Mouse0 ? "LMB" : key == KeyCode.Mouse1 ? "RMB" :
+            key == KeyCode.Mouse2 ? "MMB" : key == KeyCode.None ? "GAME BIND" : UpperKey(key);
+        KeyNameCache[key] = name;
+        return name;
+    }
 
     private static void SetNumber(TMP_Text label, ref int previous, float reading, string format, bool force)
     {

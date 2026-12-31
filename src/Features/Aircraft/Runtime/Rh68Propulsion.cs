@@ -120,9 +120,11 @@ internal sealed class Rh68Propulsion : MonoBehaviour
         shaft.nominalRPM = Rh68Specs.RotorRpm;
         shaft.nominalPower = Rh68Specs.RotorKw * 1000f;
         shaft.liftNumber = lift * Rh68Math.LiftScale(DonorLoadKg, donorTip);
+        // The donor's 6 degrees cannot hold the nose down in a climb once the missiles in it are gone.
+        shaft.cyclicTravel = 12f;
         shaft.yawCollective = 0f;                           // with one rotor the pedals must not touch the lift
         shaft.rotorHinges = Array.Empty<RotorShaft.RotorHinge>();
-        shaft.pitch = 1.1f;                                 // 31 blades a second go by
+        shaft.pitch = .975f;                                // 31 blades a second go by, 31.8 in the recording
         foreach (SwashRotor blade in shaft.rotors)
         {
             if (blade == null) continue;
@@ -168,6 +170,10 @@ internal sealed class Rh68Propulsion : MonoBehaviour
                 filter.heloFlyByWire.Enabled = true;
                 filter.heloFlyByWire.gLimit = Rh68Specs.AircraftGLimit;
                 filter.heloFlyByWire.maxAngularVel = new Vector3(1.1f, 1.1f, 1.8f); // pitch, yaw, roll: light, stiff rotor (est.)
+                // The donor is two and a half times as heavy: its gains make this one rock in the hover. Less hold in pitch, more damping.
+                filter.heloFlyByWire.pFactor = new Vector3(4f, .3f, 1.2f);
+                filter.heloFlyByWire.directControlFactor = new Vector3(3.5f, .8f, 3.5f);
+                filter.heloFlyByWire.dFactor = new Vector3(.12f, .03f, .12f);
             }
         }
         AutopilotHelo pilot = aircraft.GetComponentInChildren<AutopilotHelo>(true);

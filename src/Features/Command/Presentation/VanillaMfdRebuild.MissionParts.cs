@@ -22,7 +22,6 @@ internal static partial class VanillaMfdRebuild
         private readonly MfdPlateArt illustration;
         private MfdPlate? boundPlate;
         private bool hasIllustration;
-        private float artAspect = 1f;
         private float lastWidth = -1f, lastTitleHeight, lastMetaHeight, lastSide;
 
         public BriefHeading(RectTransform parent)
@@ -41,7 +40,7 @@ internal static partial class VanillaMfdRebuild
             if (boundPlate != plate)
             {
                 boundPlate = plate;
-                bool available = MfdPlates.Apply(illustration, plate, artAspect);
+                bool available = MfdPlates.Apply(illustration, plate);
                 changed |= available != hasIllustration;
                 hasIllustration = available;
             }
@@ -62,8 +61,8 @@ internal static partial class VanillaMfdRebuild
 
         private float Arrange(float width, bool place)
         {
-            const float inset = 16f;
-            float side = hasIllustration && width >= 216f ? Mathf.Min(150f, width * .32f) : 0f;
+            const float inset = 8f;
+            float side = hasIllustration && width >= 216f ? Mathf.Min(104f, width * .24f) : 0f;
             float textWidth = Mathf.Max(1f, width - 2f * inset - side);
             float titleHeight = AvText.Height(title, textWidth);
             float metaHeight = meta.text.Length == 0 ? 0f : AvText.Height(meta, textWidth);
@@ -79,12 +78,7 @@ internal static partial class VanillaMfdRebuild
                 AvLay.Place(title, inset, y, textWidth, titleHeight);
                 AvLay.Place(meta, inset, y + titleHeight + 5f, textWidth, metaHeight);
                 AvLay.Show(illustration, side > 0f);
-                if (side > 0f)
-                {
-                    AvLay.Place(illustration.rectTransform, width - side, 1f, side - 1f, height - 2f);
-                    artAspect = (side - 1f) / (height - 2f);
-                    illustration.uvRect = MfdPlates.Uv(boundPlate.Value, artAspect);
-                }
+                if (side > 0f) AvLay.Place(illustration.rectTransform, width - side, 1f, side - 1f, height - 2f);
             }
             return height;
         }
@@ -92,7 +86,7 @@ internal static partial class VanillaMfdRebuild
         public override void Restyle()
         {
             AvBind.Color(title, AvInk.Ink);
-            AvBind.Color(meta, GlassKit.Select());
+            AvBind.Color(meta, AvInk.Dim);
             AvBind.Color(illustration, MfdPlates.Tint());
         }
     }
@@ -179,7 +173,7 @@ internal static partial class VanillaMfdRebuild
 
         public override void Restyle()
         {
-            frame.Paint(GlassKit.Sunken(), Color.clear);
+            frame.Paint(Color.clear, Color.clear);
             Color hairline = AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
             AvState leading = AvState.Ready;
             for (int i = 0; i < 3; i++)

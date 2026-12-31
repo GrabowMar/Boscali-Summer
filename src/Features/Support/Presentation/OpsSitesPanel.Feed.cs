@@ -41,7 +41,7 @@ internal sealed partial class OpsSitesPanel
 
     private void ComposeFeed(AvFlow page)
     {
-        feedHeader = page.Add(new OpsBadgeRow(page.Content, leadingIcon: AvIcon.Camera, showBottomRule: false));
+        feedHeader = page.Add(new OpsBadgeRow(page.Content, leadingIcon: AvIcon.Camera, showBottomRule: false) { WordsAtLeast = 320f });
         moveSatButton = feedHeader.AddTrailing(new AvControl.Spec(MfdStrings.OpsPanel.MoveSat, OnMoveSatButton, AvButtonStyle.Default, AvIcon.CurrentLocation));
         linkButton = feedHeader.AddTrailing(new AvControl.Spec(MfdStrings.OpsPanel.LinkOptics, ToggleFeed, AvButtonStyle.Primary, AvIcon.Link));
         feed = page.Add(new SatelliteFeed(page.Content, OnFeedLeftClick, OnFeedRightClick));
@@ -290,6 +290,7 @@ internal sealed partial class OpsSitesPanel
             linked ? AvButtonStyle.Quiet : AvButtonStyle.Primary,
             ready,
             linked ? AvIcon.Unlink : AvIcon.Link);
+        AvTip.Set(linkButton.Rect, linked ? MfdStrings.Tips.UnlinkOptics : MfdStrings.Tips.LinkOptics);
         if (relayout) feedHeader.Owner.RequestRelayout();
 
         if (!linked) return;

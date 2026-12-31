@@ -110,29 +110,25 @@ internal sealed partial class CommsMfdPanel
             styledHoverTeam = hoverTeam;
             styledHoverAll = hoverAll;
 
-            Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-            Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-            Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color ink = AvInk.Ink;
             Color dim = AvInk.Dim;
             Color muted = AvInk.Muted;
-            Color cy = AvInk.Select;
 
-            frame.Paint(s2, Color.clear);
+            frame.Paint(Color.clear, Color.clear);
 
             eyebrow.color = dim;
 
             bool teamOn = !isAll;
-            teamBtn.Paint(teamOn ? s4.WithAlpha(1f) : hoverTeam ? s3 : Color.clear, Color.clear);
-            teamBar.color = teamOn ? cy : Color.clear;
+            AvRowChrome.Flat(teamBtn, teamOn, hoverTeam);
+            teamBar.color = Color.clear;
             teamText.color = teamOn ? ink : dim;
-            teamIcon.color = teamOn ? cy : dim;
+            teamIcon.color = teamOn ? ink : dim;
 
-            allBtn.Paint(isAll ? s4.WithAlpha(1f) : hoverAll && allowAll ? s3 : Color.clear, Color.clear);
-            allBar.color = isAll ? cy : Color.clear;
+            AvRowChrome.Flat(allBtn, isAll, hoverAll && allowAll);
+            allBar.color = Color.clear;
             Color allCol = !allowAll ? muted : isAll ? ink : dim;
             allText.color = allCol;
-            allIcon.color = !allowAll ? muted : isAll ? cy : dim;
+            allIcon.color = !allowAll ? muted : isAll ? ink : dim;
         }
     }
 
@@ -271,17 +267,9 @@ internal sealed partial class CommsMfdPanel
 
         private static void PaintTile(Tile t)
         {
-            Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-            Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-            Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
-            Color fill = t.Pressed ? s2 : t.Hover ? s4.WithAlpha(1f) : s3;
+            Color fill = AvInk.Raised.WithAlpha(t.Pressed ? .75f : t.Hover ? .6f : .3f);
             Color semanticColor = SemanticTint(t);
-            float nextStroke = t.Hover || t.Pressed ? 1f : 0f;
-            bool strokeChanged = !Mathf.Approximately(t.Frame.Stroke, nextStroke);
-            t.Frame.Stroke = nextStroke;
-            Color edge = t.Hover || t.Pressed ? semanticColor.WithAlpha(0.70f) : Color.clear;
-            t.Frame.Paint(fill, edge);
-            if (strokeChanged) t.Frame.SetVerticesDirty();
+            t.Frame.Paint(fill, Color.clear);
             t.Frame.SetBottomBar(t.Hover || t.Pressed ? 3f : 0f, semanticColor);
 
             t.Icon.color = semanticColor.WithAlpha(Mathf.Max(0.90f, semanticColor.a));
@@ -546,7 +534,7 @@ internal sealed partial class CommsMfdPanel
             AvState st = hostSilent ? AvState.Caution : online ? AvState.Ready : AvState.Inert;
             Color dotCol = st == AvState.Inert ? AvInk.Muted : AvInk.State(st);
 
-            frame.Paint(s2, Color.clear);
+            frame.Paint(Color.clear, Color.clear);
             dot.Paint(dotCol, Color.clear);
             headline.color = AvInk.Ink;
             detail.color = AvInk.Dim;

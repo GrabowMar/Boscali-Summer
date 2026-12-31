@@ -28,6 +28,22 @@ internal static partial class MenuGame
     private static int laserSavedMax;
     private static readonly List<Unit> unitScratch = new List<Unit>(16);
     private static readonly List<Missile> missileScratch = new List<Missile>(16);
+    private static readonly Dictionary<int, string> slingStateLabels = new Dictionary<int, string>(8);
+    private static int lastCargoBearing = int.MinValue;
+    private static int lastCargoKmTenths = int.MinValue;
+    private static string lastCargoZoneLeg = string.Empty;
+
+    private static string SlingStateLabel(SlingloadHook.DeployState state)
+    {
+        int key = (int)state;
+        if (!slingStateLabels.TryGetValue(key, out string label))
+        {
+            if (slingStateLabels.Count >= 32) slingStateLabels.Clear();
+            label = MenuText.Upper(state.ToString(), 16);
+            slingStateLabels[key] = label;
+        }
+        return label;
+    }
 
     private static Action Bind(MenuRow row) => BindVanilla(row) ?? BindContracts(row);
 
@@ -163,7 +179,7 @@ internal static partial class MenuGame
         {
             w.HasSlingload = true;
             w.SlingloadDeployed = sling.deployState != SlingloadHook.DeployState.Retracted;
-            w.SlingloadState = MenuText.Upper(sling.deployState.ToString(), 16);
+            w.SlingloadState = SlingStateLabel(sling.deployState);
         }
         for (int i = 0; i < count; i++) w.JettisonStoreCount += ExternalStores.Outside(a.weaponStations[i]);
         w.HasJettisonStores = w.JettisonStoreCount > 0;
@@ -193,8 +209,16 @@ internal static partial class MenuGame
             GlobalPosition self = a.GlobalPosition();
             float dx = point.x - self.x, dz = point.z - self.z;
             float bearing = (Mathf.Atan2(dx, dz) * Mathf.Rad2Deg + 360f) % 360f;
-            w.CargoZoneLeg = bearing.ToString("000", System.Globalization.CultureInfo.InvariantCulture) + " DEG / " +
-                (new Vector2(dx, dz).magnitude / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " KM";
+            int bearingInt = Mathf.RoundToInt(bearing) % 360;
+            int kmTenths = Mathf.RoundToInt(Mathf.Sqrt(dx * dx + dz * dz) * 0.01f);
+            if (bearingInt != lastCargoBearing || kmTenths != lastCargoKmTenths)
+            {
+                lastCargoBearing = bearingInt;
+                lastCargoKmTenths = kmTenths;
+                lastCargoZoneLeg = bearingInt.ToString("000", System.Globalization.CultureInfo.InvariantCulture) + " DEG / " +
+                    (kmTenths * 0.1f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " KM";
+            }
+            w.CargoZoneLeg = lastCargoZoneLeg;
         }
         w.CargoFixAvailable = TryCargoGroundFix(out _, out string fixName);
         w.CargoFixName = fixName;
@@ -212,6 +236,15 @@ internal static partial class MenuGame
             int curMax = ld.GetMaxTargets();
             if (curMax > 0) { laserOwner = ld; laserSavedMax = curMax; }
             w.LaserArmed = curMax > 0;
+        }
+        CountermeasureManager cms = a.countermeasureManager;
+        ChaffDispenser chaff = ActiveService<ChaffDispenser>();
+        w.HasCountermeasures = cms != null && cms.StationCount + (chaff != null && chaff.Fitted ? 1 : 0) > 1;
+        if (w.HasCountermeasures)
+        {
+            Countermeasure chosen = chaff != null ? chaff.SelectedFor(cms) : null;
+            if (chosen == null) cms.TryGetActiveCountermeasure(out chosen);
+            if (chosen != null) w.Countermeasure = chosen.displayName;
         }
         w.HasDrones = AircraftCapabilityState.Drones.Available;
         if (w.HasDrones)
@@ -237,6 +270,10 @@ internal static partial class MenuGame
     {
         if (!TryAircraft(out Aircraft own)) return;
         w.MapAvailable = !DynamicMap.mapMaximized && SceneSingleton<DynamicMap>.i != null;
+        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+        w.CameraFollowing = cam != null && cam.currentState != null && cam.followingUnit == own;
+        if (w.CameraFollowing)
+            w.CameraName = cam.currentState == cam.cockpitState ? "COCKPIT" : cam.currentState == cam.TVState ? "FLY-BY" : "OUTSIDE";
         HudBoard missiles = ActiveService<HudBoard>();
         if (missiles == null) return;
         w.CameraViewsReady = true;
@@ -283,6 +320,10 @@ internal static partial class MenuGame
             case "weapons/slingload": return With(a => { SlingloadHook h = SlingOf(a); if (h != null) h.SetState(); });
             case "weapons/link": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.LinkGuns, a)) a.weaponManager.ToggleGunsLinked(); });
             case "weapons/turret": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.TurretAuto, a) && CombatHUD.i != null) CombatHUD.i.ToggleAutoControl(); });
+            case "defence/cm": return With(a => { if (a.countermeasureManager != null && a.countermeasureManager.StationCount > 0) a.countermeasureManager.NextCountermeasure(); });
+            case "targets/clear": return With(ClearTargets);
+            case "view/switch": return With(SwitchView);
+            case "view/map": return OpenMap;
             case "defence/lights": return With(ToggleAllLights);
             case "defence/laser": return With(ToggleLaser);
             case "view/nvg": return () => { if (GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); };
@@ -309,6 +350,7 @@ internal static partial class MenuGame
             case "weapons/cargo/map": return () => { OpenMap(); AvConsole.Open("MAP", MfdStrings.Rail.Map); };
             case "mods/reset": return ExternalRadialBridge.ResetExternalMenu;
         }
+        if (row.Id.StartsWith("weapons/select/", StringComparison.Ordinal)) return With(a => SelectStation(a, index));
         if (row.Id.StartsWith("mods/ext/", StringComparison.Ordinal)) return With(a => ExternalRadialBridge.TriggerExternal(index, a));
         return null;
     }
@@ -464,6 +506,26 @@ internal static partial class MenuGame
         float timer = BayHeld(doors) ? 0f : BayHold;
         foreach (BayDoor door in doors)
             if (door != null) door.OpenDoor(timer);
+    }
+
+    // The next four do what the game does on its own keys and weapon wheel.
+    private static void SelectStation(Aircraft a, int index)
+    {
+        if (a.weaponStations == null || index < 0 || index >= a.weaponStations.Count) return;
+        a.SetActiveStation((byte)index);
+        if (CombatHUD.i != null) CombatHUD.i.ShowWeaponStation(a.weaponStations[index]);
+    }
+
+    private static void ClearTargets(Aircraft a)
+    {
+        if (CombatHUD.i != null) CombatHUD.i.DeselectAll(true);
+        if (a.targetCam != null) a.targetCam.CancelTarget();
+    }
+
+    private static void SwitchView(Aircraft a)
+    {
+        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+        if (cam != null && cam.currentState != null && cam.followingUnit == a) cam.currentState.ChangeState(cam);
     }
 
     private static void OpenMap()

@@ -363,7 +363,7 @@ internal static class WarGroupCatalog
         var parts = new string[slots.Length];
         for (int i = 0; i < slots.Length; i++)
             parts[i] = $"{slots[i].Count} {FormatReadableVehicleLabel(slots[i].JsonKey, slots[i].Count)}";
-        return string.Join(" · ", parts);
+        return string.Join(" / ", parts);
     }
 
     public static string BuildDefaultGroupName(WarGroupTemplate template, int serialNumber)

@@ -61,6 +61,8 @@ internal static class UnitControlState
         bool IsWeaponChosen(Weapon weapon);
         void ReturnHomeAircraft();
         void ShowBeast(BeastHud beast);
+        UnitOrderProblem OrderProblem(UnitDefinition unit, Airbase at);
+        UnitOrderProblem OrderUnit(UnitDefinition unit, Airbase at);
     }
 
     private static IHandler handler;
@@ -212,6 +214,20 @@ internal static class UnitControlState
         IHandler current = ActiveHandler();
         if (unit == null || current == null) return false;
         return current.RequestPossess(unit);
+    }
+
+    /// <summary>What keeps the local player from buying this vehicle or ship at this airfield now.</summary>
+    public static UnitOrderProblem OrderProblem(UnitDefinition unit, Airbase at)
+    {
+        IHandler current = ActiveHandler();
+        return current == null ? UnitOrderProblem.SwitchedOff : current.OrderProblem(unit, at);
+    }
+
+    /// <summary>Buys it from the local player's own money and puts them in control as soon as it is there.</summary>
+    public static UnitOrderProblem OrderUnit(UnitDefinition unit, Airbase at)
+    {
+        IHandler current = ActiveHandler();
+        return current == null ? UnitOrderProblem.SwitchedOff : current.OrderUnit(unit, at);
     }
 
     public static void ReleaseControl(string reason = null)

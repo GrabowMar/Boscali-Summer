@@ -48,6 +48,20 @@ internal sealed class RadioSettings : IChatterSettings
     // Indexed by (int)ChatterChannel.
     private readonly ConfigEntry<bool>[] channelToggles;
     private readonly ConfigEntry<float>[] channelVolumes;
+    private readonly bool[] cachedToggles;
+    private readonly float[] cachedVolumes;
+    private ChatterLevel cachedLevel;
+    private ChatterDensity cachedDensity;
+    private float cachedVoicePackVolume;
+    private bool cachedEffects;
+    private bool cachedEnabled;
+    private float cachedCrossfadeSeconds;
+    private bool cachedShuffle;
+    private bool cachedRepeatTrack;
+    private float cachedVolume;
+    private bool cachedBroadcastTalk;
+    private bool cachedReceiveMilitary;
+    private float cachedMilitaryVolume;
 
     public RadioSettings(ModuleContext ctx)
     {
@@ -118,7 +132,7 @@ internal sealed class RadioSettings : IChatterSettings
         AlliedFlightsVolume = BindVolume(chatter, "AlliedFlightsVolume", 1f, "allied flight");
         EnemySigintVolume = BindVolume(chatter, "EnemySigintVolume", 0.8f, "enemy SIGINT");
 
-        TrafficDensity = chatter.Entry("TrafficDensity", ChatterDensity.Standard,
+        TrafficDensity = chatter.Entry("TrafficDensity", ChatterDensity.Minimal,
             "How much routine radio traffic airs. Minimal: no ambient chatter, long gaps between status calls. " +
             "Standard: routine calls with medium gaps. Full: everything, short gaps. Combat and emergency calls are not thinned. " +
             "Set from the Radio panel's Military tab.");
@@ -133,6 +147,61 @@ internal sealed class RadioSettings : IChatterSettings
             AwacsVolume, GroundForcesVolume, NavalVolume, CommandVolume,
             TowerVolume, WingmenVolume, AlliedFlightsVolume, EnemySigintVolume
         };
+        cachedToggles = new bool[channelToggles.Length];
+        cachedVolumes = new float[channelVolumes.Length];
+        RefreshHot();
+        Enabled.SettingChanged += OnHotChanged;
+        CrossfadeSeconds.SettingChanged += OnHotChanged;
+        Shuffle.SettingChanged += OnHotChanged;
+        RepeatTrack.SettingChanged += OnHotChanged;
+        Volume.SettingChanged += OnHotChanged;
+        BroadcastTalk.SettingChanged += OnHotChanged;
+        ReceiveMilitary.SettingChanged += OnHotChanged;
+        MilitaryVolume.SettingChanged += OnHotChanged;
+        Level.SettingChanged += OnHotChanged;
+        TrafficDensity.SettingChanged += OnHotChanged;
+        VoicePackVolume.SettingChanged += OnHotChanged;
+        RadioEffects.SettingChanged += OnHotChanged;
+        for (int i = 0; i < channelToggles.Length; i++) channelToggles[i].SettingChanged += OnHotChanged;
+        for (int i = 0; i < channelVolumes.Length; i++) channelVolumes[i].SettingChanged += OnHotChanged;
+    }
+
+    private void OnHotChanged(object sender, System.EventArgs e) => RefreshHot();
+
+    public void Unsubscribe()
+    {
+        Enabled.SettingChanged -= OnHotChanged;
+        CrossfadeSeconds.SettingChanged -= OnHotChanged;
+        Shuffle.SettingChanged -= OnHotChanged;
+        RepeatTrack.SettingChanged -= OnHotChanged;
+        Volume.SettingChanged -= OnHotChanged;
+        BroadcastTalk.SettingChanged -= OnHotChanged;
+        ReceiveMilitary.SettingChanged -= OnHotChanged;
+        MilitaryVolume.SettingChanged -= OnHotChanged;
+        Level.SettingChanged -= OnHotChanged;
+        TrafficDensity.SettingChanged -= OnHotChanged;
+        VoicePackVolume.SettingChanged -= OnHotChanged;
+        RadioEffects.SettingChanged -= OnHotChanged;
+        for (int i = 0; i < channelToggles.Length; i++) channelToggles[i].SettingChanged -= OnHotChanged;
+        for (int i = 0; i < channelVolumes.Length; i++) channelVolumes[i].SettingChanged -= OnHotChanged;
+    }
+
+    private void RefreshHot()
+    {
+        cachedEnabled = Enabled.Value;
+        cachedCrossfadeSeconds = CrossfadeSeconds.Value;
+        cachedShuffle = Shuffle.Value;
+        cachedRepeatTrack = RepeatTrack.Value;
+        cachedVolume = Volume.Value;
+        cachedBroadcastTalk = BroadcastTalk.Value;
+        cachedReceiveMilitary = ReceiveMilitary.Value;
+        cachedMilitaryVolume = MilitaryVolume.Value;
+        cachedLevel = Level.Value;
+        cachedDensity = TrafficDensity.Value;
+        cachedVoicePackVolume = VoicePackVolume.Value;
+        cachedEffects = RadioEffects.Value;
+        for (int i = 0; i < channelToggles.Length; i++) cachedToggles[i] = channelToggles[i].Value;
+        for (int i = 0; i < channelVolumes.Length; i++) cachedVolumes[i] = channelVolumes[i].Value;
     }
 
     private static ConfigEntry<float> BindVolume(
@@ -145,11 +214,19 @@ internal sealed class RadioSettings : IChatterSettings
             "Volume of " + what + " traffic, on top of the military receiver volume.",
             new AcceptableValueRange<float>(0f, 1f));
 
-    public ChatterDensity Density { get => TrafficDensity.Value; set => TrafficDensity.Value = value; }
-    public bool Effects => RadioEffects.Value;
+    public ChatterDensity Density { get => cachedDensity; set => TrafficDensity.Value = value; }
+    public bool Effects => cachedEffects;
+    public bool IsEnabled => cachedEnabled;
+    public float CrossfadeSec => cachedCrossfadeSeconds;
+    public bool IsShuffle => cachedShuffle;
+    public bool IsRepeat => cachedRepeatTrack;
+    public float CachedVolume => cachedVolume;
+    public bool IsBroadcastTalk => cachedBroadcastTalk;
+    public bool IsReceiveMilitary => cachedReceiveMilitary;
+    public float CachedMilitaryVolume => cachedMilitaryVolume;
 
-    public bool Allows(ChatterChannel channel) => (int)channel >= channelToggles.Length || channelToggles[(int)channel].Value;
-    public float VolumeOf(ChatterChannel channel) => (int)channel < channelVolumes.Length ? channelVolumes[(int)channel].Value : 1f;
+    public bool Allows(ChatterChannel channel) => (int)channel >= cachedToggles.Length || cachedToggles[(int)channel];
+    public float VolumeOf(ChatterChannel channel) => (int)channel < cachedVolumes.Length ? cachedVolumes[(int)channel] : 1f;
 
     public void SetEnabled(ChatterChannel channel, bool on)
     {
@@ -161,10 +238,10 @@ internal sealed class RadioSettings : IChatterSettings
         if ((int)channel < channelVolumes.Length) channelVolumes[(int)channel].Value = Mathf.Round(Mathf.Clamp01(value) * 100f) / 100f;
     }
 
-    ChatterLevel IChatterSettings.Radio => Level.Value;
+    ChatterLevel IChatterSettings.Radio => cachedLevel;
     string IChatterSettings.VoicePacks => VoicePacks.Value;
     string IChatterSettings.PackConditions => PackConditions.Value;
-    float IChatterSettings.VoicePackVolume => VoicePackVolume.Value;
+    float IChatterSettings.VoicePackVolume => cachedVoicePackVolume;
     string IChatterSettings.DataRoot => AirframeProfiles.DataRoot;
     bool IChatterSettings.AnswerDown(bool yes) => (yes ? AnswerYes : AnswerNo).Value.IsDown();
     string IChatterSettings.AnswerKey(bool yes) => (yes ? AnswerYes : AnswerNo).Value.ToString().ToUpperInvariant();

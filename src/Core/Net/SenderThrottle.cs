@@ -50,6 +50,7 @@ internal sealed class SenderThrottle
 
     internal bool Allow(ulong id, float now, float interval, bool enforce = true)
     {
+        if (float.IsNaN(now) || float.IsInfinity(now)) return false;
         if (next.TryGetValue(id, out float until) ? enforce && now < until : next.Count >= capacity) return false;
         next[id] = now + interval;
         return true;
@@ -57,7 +58,7 @@ internal sealed class SenderThrottle
 
     internal void Prune(float now, Action<ulong> removed = null)
     {
-        if (now < nextPrune) return;
+        if (now < nextPrune || next.Count == 0) return;
         nextPrune = now + PruneInterval;
         stale.Clear();
         foreach (KeyValuePair<ulong, float> pair in next)

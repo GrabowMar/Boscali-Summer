@@ -8,15 +8,13 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Theater.Domain;
-using BoscaliSummer.Features.Theater.Runtime;
 
 namespace BoscaliSummer.Features.Theater.Presentation;
 
 /// <summary>
 /// Full-screen 2-pane Field Encyclopedia reading room (AvWindow, 1320x840):
-/// top 8-shelf bar, left searchable/sortable recognition index, right wide 3D turntable +
-/// 2-column comparative telemetry bars + role profile + event posters + updated field manuals.
+/// top 7-shelf bar, left searchable/sortable recognition index, right wide 3D turntable +
+/// 2-column comparative telemetry bars + role profile + updated field manuals.
 /// </summary>
 internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
 {
@@ -32,7 +30,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
     private static EncyclopediaWindow active;
 
     private readonly WindowInput input = new WindowInput();
-    private EventsSettings settings;
     private AvWindow window;
     private readonly List<int> filtered = new List<int>(180);
 
@@ -43,7 +40,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
     private AvField searchField;
     private AvControl[] sortBtns = new AvControl[3];
     private AvNote indexHeaderNote, emptyNote, pageNote;
-    private readonly EventListRow[] indexRows = new EventListRow[PageSize];
+    private readonly IndexRow[] indexRows = new IndexRow[PageSize];
     private AvControl prevBtn, nextBtn;
 
     // Right pane: Unit recognition sheet
@@ -54,12 +51,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
     private EncyclopediaSpecGrid specGrid;
     private RoleProfileStrip roleStrip;
     private AvNote unitDimsNote, unitNotesLabel, unitNotesBody;
-
-    // Right pane: Event dossier
-    private AvFlow eventPane;
-    private RectTransform eventPaneRect;
-    private EventDispatchCard eventCard;
-    private AvNote eventMetaNote;
 
     // Right pane: World / Manual doc
     private AvFlow docPane;
@@ -72,9 +63,8 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
     private EncyclopediaSort currentSort = EncyclopediaSort.Default;
     private string query = string.Empty;
 
-    internal void Configure(EventsSettings eventsSettings)
+    internal void Configure()
     {
-        settings = eventsSettings;
         active = this;
     }
 
@@ -97,14 +87,11 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
             active.window.Hide();
     }
 
-    private bool EventsEnabled => settings == null || settings.Enabled.Value;
-
     public void ResetForScene()
     {
         CloseIfOpen();
         input.Force();
         EncyclopediaLibrary.Shared.Clear();
-        EventArt.Clear();
         DisposeWindow();
     }
 
@@ -136,8 +123,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         EncyclopediaLibrary.Shared.EnsureLoaded();
 
         currentShelf = Mathf.Clamp(shelf, 0, EncyclopediaShelf.Count - 1);
-        if (currentShelf == EncyclopediaShelf.Events && !EventsEnabled)
-            currentShelf = EncyclopediaShelf.Aircraft;
         query = initialQuery ?? string.Empty;
         if (searchField != null) searchField.Text = query;
         currentSort = EncyclopediaSort.Default;
@@ -173,7 +158,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         AvFlow body = window.Body;
         float inner = body.Inner;
 
-        // Top 8-shelf bar
+        // Top 7-shelf bar
         var tabSpecs = new AvControl.Spec[EncyclopediaShelf.Count];
         for (int i = 0; i < EncyclopediaShelf.Count; i++)
         {
@@ -186,6 +171,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
             tabs[i].SingleLine();
             tabs[i].Cue = AvUiCue.Navigate;
             shelfTabs[i] = tabs[i];
+            AvTip.Set(tabs[i].Rect, MfdStrings.Encyclopedia.BrowseShelfTip(EncyclopediaShelf.Names[i]));
         }
 
         // Two-pane split container
@@ -213,7 +199,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         for (int i = 0; i < PageSize; i++)
         {
             int slot = i;
-            indexRows[i] = left.Add(new EventListRow(left.Content, "WinIdx" + i, () => PickSlot(slot)));
+            indexRows[i] = left.Add(new IndexRow(left.Content, "WinIdx" + i, () => PickSlot(slot)));
             indexRows[i].SetShown(false);
         }
 
@@ -224,7 +210,7 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         nextBtn = nav.Controls[1];
         pageNote = left.Add(new AvNote(left.Content, AvTextRole.Micro));
 
-        // Right pane: 3 mutually exclusive content flows inside split.RightRoot
+        // Right pane: 2 mutually exclusive content flows inside split.RightRoot
         unitPaneRect = AvLay.Child(split.RightRoot, "UnitPane");
         unitPane = new AvFlow(unitPaneRect, window.Ticker, rightW);
         unitBanner = unitPane.Add(new UnitHeaderBanner(unitPane.Content));
@@ -236,24 +222,18 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         unitNotesLabel.Set(MfdStrings.Encyclopedia.FieldNotes);
         unitNotesBody = unitPane.Add(new AvNote(unitPane.Content, AvTextRole.ProseSmall));
 
-        eventPaneRect = AvLay.Child(split.RightRoot, "EventPane");
-        eventPane = new AvFlow(eventPaneRect, window.Ticker, rightW);
-        eventCard = eventPane.Add(new EventDispatchCard(eventPane.Content, "WideEventCard", plateHeight: 224f));
-        eventMetaNote = eventPane.Add(new AvNote(eventPane.Content, AvTextRole.Micro));
-
         docPaneRect = AvLay.Child(split.RightRoot, "DocPane");
         docPane = new AvFlow(docPaneRect, window.Ticker, rightW);
         docCode = docPane.Add(new AvNote(docPane.Content, AvTextRole.Micro));
         docTitle = docPane.Add(new AvNote(docPane.Content, AvTextRole.Headline));
         docBody = docPane.Add(new AvNote(docPane.Content, AvTextRole.Prose));
 
-        split.BindRightPanes(unitPaneRect, unitPane, eventPaneRect, eventPane, docPaneRect, docPane);
+        split.BindRightPanes(unitPaneRect, unitPane, docPaneRect, docPane);
     }
 
     private void SelectShelf(int shelf)
     {
         if (shelf < 0 || shelf >= EncyclopediaShelf.Count) return;
-        if (shelf == EncyclopediaShelf.Events && !EventsEnabled) return;
         currentShelf = shelf;
         currentPage = 0;
         EncyclopediaLibrary.Shared.Filter(currentShelf, query, currentSort, filtered);
@@ -301,12 +281,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
     private void RefreshContent()
     {
         if (window == null) return;
-        bool evOn = EventsEnabled;
-        if (!evOn && currentShelf == EncyclopediaShelf.Events)
-        {
-            currentShelf = EncyclopediaShelf.Aircraft;
-            currentPage = 0;
-        }
         EncyclopediaLibrary lib = EncyclopediaLibrary.Shared;
         lib.Filter(currentShelf, query, currentSort, filtered);
         if (filtered.Count > 0 && !filtered.Contains(selectedIndex))
@@ -314,13 +288,8 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
 
         for (int i = 0; i < shelfTabs.Length; i++)
         {
-            bool allow = i != EncyclopediaShelf.Events || evOn;
-            shelfTabs[i].Interactable = allow;
-            shelfTabs[i].Latched = allow && i == currentShelf;
-            if (i == EncyclopediaShelf.Events)
-                AvTip.Set(shelfTabs[i].Rect, evOn
-                    ? MfdStrings.Encyclopedia.BrowseShelfTip(EncyclopediaShelf.Names[i])
-                    : MfdStrings.Encyclopedia.EventsDisabledTip);
+            shelfTabs[i].Interactable = true;
+            shelfTabs[i].Latched = i == currentShelf;
         }
 
         bool unitShelf = currentShelf < EncyclopediaShelf.Units;
@@ -340,7 +309,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
             lib.Count(currentShelf).ToString(CultureInfo.InvariantCulture)));
         emptyNote.SetShown(filtered.Count == 0);
 
-        float strength = settings != null ? settings.EffectStrength.Value : 1f;
         for (int i = 0; i < PageSize; i++)
         {
             int fi = start + i;
@@ -354,12 +322,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
             {
                 EncyclopediaUnitRecord u = lib.Unit(currentShelf, itemIdx);
                 indexRows[i].Bind(EncyclopediaShelf.Icons[currentShelf], u.Name, u.Brief, u.Code, AvState.Info, sel);
-            }
-            else if (currentShelf == EncyclopediaShelf.Events)
-            {
-                WarEventDef ev = WarEventCatalog.All[itemIdx];
-                indexRows[i].Bind(EventArt.IconFor(ev.Category), ev.Title, ev.BuildSummary(strength),
-                    WarEventCatalog.TierLabel(ev.Tier), EventArt.AccentFor(ev), sel);
             }
             else
             {
@@ -377,15 +339,12 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
 
         bool hasSel = filtered.Count > 0;
         bool showUnit = hasSel && unitShelf;
-        bool showEvent = hasSel && currentShelf == EncyclopediaShelf.Events;
         bool showDoc = hasSel && currentShelf >= EncyclopediaShelf.World;
 
         unitPaneRect.gameObject.SetActive(showUnit);
-        eventPaneRect.gameObject.SetActive(showEvent);
         docPaneRect.gameObject.SetActive(showDoc);
 
         if (showUnit) BindUnitPane(lib, lib.Unit(currentShelf, selectedIndex));
-        else if (showEvent) BindEventPane(WarEventCatalog.All[Mathf.Clamp(selectedIndex, 0, WarEventCatalog.All.Length - 1)]);
         else if (showDoc) BindDocPane(currentShelf, selectedIndex);
 
         window.Footer.Set(
@@ -424,28 +383,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         unitPane.Relayout();
     }
 
-    private void BindEventPane(WarEventDef ev)
-    {
-        bool pics = settings == null || settings.PicturesEnabled.Value;
-        float strength = settings != null ? settings.EffectStrength.Value : 1f;
-        WarSpineService spine = WarSpineService.Active;
-        WarStateAdapters adapters = spine != null ? spine.Adapters : null;
-        string activeId = WarState.Available && WarState.Snapshot.ActiveWorldEvent.Active ? WarState.Snapshot.ActiveWorldEvent.Id : string.Empty;
-        bool isLive = string.Equals(ev.Id, activeId, StringComparison.OrdinalIgnoreCase);
-        bool seen = adapters != null && adapters.HasEventOccurred(ev.Id);
-
-        eventCard.Bind(
-            ev.PosterId, pics, EventArt.IconFor(ev.Category),
-            WarEventCatalog.TierLabel(ev.Tier) + " · " + WarEventCatalog.CategoryLabel(ev.Category),
-            isLive ? MfdStrings.Encyclopedia.LiveNow : seen ? MfdStrings.Encyclopedia.LoggedThisMission : EventArt.Clock(ev.DurationS),
-            ev.Title,
-            MfdStrings.Encyclopedia.TargetRule(WarEventCatalog.TargetLabel(ev.Target), EventArt.Clock(ev.DurationS)),
-            ev.Briefing, ev.Modifiers, strength, EventArt.AccentFor(ev));
-
-        eventMetaNote.Set(MfdStrings.Encyclopedia.CatalogMeta(ev.Id.ToUpperInvariant(), Mathf.RoundToInt(strength * 100f)));
-        eventPane.Relayout();
-    }
-
     private void BindDocPane(int shelf, int index)
     {
         EncyclopediaDocEntry[] docs = shelf == EncyclopediaShelf.World ? EncyclopediaDocs.World : EncyclopediaDocs.Manual;
@@ -473,8 +410,8 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
         private readonly float leftW, rightW, gap;
         private readonly RectTransform leftRect;
         private readonly Image divider;
-        private RectTransform uRect, eRect, dRect;
-        private AvFlow uFlow, eFlow, dFlow;
+        private RectTransform uRect, dRect;
+        private AvFlow uFlow, dFlow;
 
         public readonly AvFlow Left;
         public readonly RectTransform RightRoot;
@@ -492,17 +429,15 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
             Restyle();
         }
 
-        public void BindRightPanes(RectTransform ur, AvFlow uf, RectTransform er, AvFlow ef, RectTransform dr, AvFlow df)
+        public void BindRightPanes(RectTransform ur, AvFlow uf, RectTransform dr, AvFlow df)
         {
             uRect = ur; uFlow = uf;
-            eRect = er; eFlow = ef;
             dRect = dr; dFlow = df;
         }
 
         private AvFlow ActiveRight()
         {
             if (uRect != null && uRect.gameObject.activeSelf) return uFlow;
-            if (eRect != null && eRect.gameObject.activeSelf) return eFlow;
             if (dRect != null && dRect.gameObject.activeSelf) return dFlow;
             return null;
         }
@@ -525,7 +460,6 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
             float rw = Mathf.Max(200f, s.W - rx);
             AvLay.Place(RightRoot, rx, 0f, rw, s.H);
             if (uRect != null) AvLay.Place(uRect, 0f, 0f, rw, s.H);
-            if (eRect != null) AvLay.Place(eRect, 0f, 0f, rw, s.H);
             if (dRect != null) AvLay.Place(dRect, 0f, 0f, rw, s.H);
         }
 
@@ -661,6 +595,77 @@ internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
                 tracks[i].color = AvInk.Hairline.WithAlpha(0.55f);
                 fills[i].color = AvInk.Key;
             }
+        }
+    }
+
+    private sealed class IndexRow : AvPart
+    {
+        private const float Height = 44f;
+
+        private readonly AvFrame frame;
+        private readonly TMP_Text iconText, titleText, metaText, tagText;
+        private readonly AvHit hit;
+        private bool selected, hover;
+        private AvState accent = AvState.Inert;
+
+        public IndexRow(RectTransform parent, string name, Action onClick)
+        {
+            Rect = AvLay.Child(parent, name);
+            frame = AvFrame.Add(Rect, "Frame", default);
+            frame.Radius = 0f;
+            frame.Stroke = 1f;
+            AvLay.Fill(frame.rectTransform);
+
+            iconText = AvIcons.Make(Rect, AvIcon.Plane, 14f, AvTheme.Dim);
+            titleText = AvText.Make(Rect, "Title", AvTextRole.Label, string.Empty, TextAlignmentOptions.MidlineLeft, false);
+            metaText = AvText.Make(Rect, "Meta", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft, false);
+            tagText = AvText.Make(Rect, "Tag", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight, false);
+            titleText.overflowMode = TextOverflowModes.Ellipsis;
+            metaText.overflowMode = TextOverflowModes.Ellipsis;
+            AvText.Fit(tagText, false);
+
+            hit = AvHit.On(frame);
+            hit.Hover = h => { hover = h; Restyle(); };
+            hit.Click = _ => onClick?.Invoke();
+            hit.Cue = AvUiCue.Press;
+            Restyle();
+        }
+
+        public void Bind(AvIcon icon, string title, string meta, string rightTag, AvState rowAccent, bool isSelected)
+        {
+            AvIcons.Set(iconText, icon, 14f);
+            AvText.Set(titleText, title ?? string.Empty);
+            AvText.Set(metaText, meta ?? string.Empty);
+            AvText.Set(tagText, rightTag ?? string.Empty);
+            if (accent != rowAccent || selected != isSelected)
+            {
+                accent = rowAccent;
+                selected = isSelected;
+                Restyle();
+            }
+        }
+
+        public override float Measure(float width) => Height;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            float tagW = Mathf.Clamp(AvText.Width(tagText) + 6f, 44f, 108f);
+            float textW = Mathf.Max(60f, s.W - 34f - tagW - 12f);
+            AvLay.Place(iconText.rectTransform, 9f, (s.H - 16f) * 0.5f, 16f, 16f);
+            AvLay.Place(titleText.rectTransform, 30f, 1f, textW, 22f);
+            AvLay.Place(metaText.rectTransform, 30f, 22f, textW, 22f);
+            AvLay.Place(tagText.rectTransform, s.W - tagW - 8f, 0f, tagW, s.H);
+        }
+
+        public override void Restyle()
+        {
+            Color acc = accent == AvState.Inert ? AvInk.Dim : AvInk.State(accent);
+            AvRowChrome.Flat(frame, selected, hover);
+            iconText.color = acc;
+            titleText.color = AvInk.Ink;
+            metaText.color = AvInk.Dim;
+            tagText.color = selected ? AvInk.Ink : acc;
         }
     }
 }

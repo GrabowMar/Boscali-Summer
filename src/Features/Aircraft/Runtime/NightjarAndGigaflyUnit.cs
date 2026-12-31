@@ -44,9 +44,12 @@ internal sealed class NightjarAndGigaflyUnit : ExtensionUnit
                 AircraftCapabilityState.OrbitalBoosterFittedProvider = orbitalBooster;
                 AircraftCapabilityState.IsOrbitalSortie = orbitalBooster;
                 AircraftCapabilityState.OwnViewKey = ownView;
+                MenuReturnCleanup.Register("aircraft.nightjar-cloak", NightjarCloakSkin.ReleaseBundle, order: 50);
             },
             () =>
             {
+                MenuReturnCleanup.Unregister("aircraft.nightjar-cloak");
+                NightjarCloakSkin.ReleaseBundle();
                 if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
                 if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
                 if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;

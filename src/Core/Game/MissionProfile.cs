@@ -31,7 +31,15 @@ namespace BoscaliSummer.Core.Game
             ["uh14"] = "aircraft",
             ["fs76"] = "aircraft",
             ["jf45"] = "aircraft",
+            ["kr41"] = "aircraft",
+            ["sf92"] = "aircraft",
+            ["ff12"] = "aircraft",
+            ["fs83"] = "aircraft",
             ["palaglider"] = "aircraft",
+            ["boscalloon"] = "aircraft",
+            ["hc90"] = "aircraft",
+            ["sb91"] = "aircraft",
+            ["kr77"] = "aircraft",
             ["ground"] = "aircraft",
             ["vanguard"] = "aircraft",
             ["tuning"] = "aircraft",
@@ -72,6 +80,7 @@ namespace BoscaliSummer.Core.Game
         private static HashSet<string> requiredDisabled = new HashSet<string>(StringComparer.Ordinal);
         private static HashSet<string> remoteDisabledBattlefield = new HashSet<string>(StringComparer.Ordinal);
         private static bool remoteBattlefieldOverrideActive;
+        private static bool mapsHeld;
 
         public static event Action Changed;
         public static event Action Preparing;
@@ -135,8 +144,18 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        public static bool AllowsModule(string id) =>
+        private static bool SwitchedOn(string id) =>
             WouldAllow(id, remoteDisabledBattlefield, remoteBattlefieldOverrideActive);
+
+        public static bool AllowsModule(string id) => (mapsHeld && id == "world") || SwitchedOn(id);
+
+        /// <summary>Keeps World loaded while the mission is on one of the mod's own maps: World builds them. Its weather and sea still obey the switches.</summary>
+        public static void HoldMaps(bool hold)
+        {
+            if (hold == mapsHeld) return;
+            mapsHeld = hold;
+            if (!SwitchedOn("world")) Changed?.Invoke();
+        }
 
         internal static bool RequiredOff(string id) => requiredDisabled.Contains(id) && !IsRequiredProtected(id);
 
@@ -212,7 +231,7 @@ namespace BoscaliSummer.Core.Game
             for (int i = 0; i < BattlefieldModules.Length; i++)
             {
                 string id = BattlefieldModules[i];
-                if (!AllowsModule(id)) list.Add(id);
+                if (!SwitchedOn(id)) list.Add(id);
             }
             return list.ToArray();
         }
@@ -233,16 +252,16 @@ namespace BoscaliSummer.Core.Game
             for (int i = 0; i < BattlefieldModules.Length; i++)
             {
                 string id = BattlefieldModules[i];
-                if (AllowsModule(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
+                if (SwitchedOn(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
                     return true;
             }
             foreach (string id in remoteDisabledBattlefield)
-                if (AllowsModule(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
+                if (SwitchedOn(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
                     return true;
             if (extraIds != null)
             {
                 foreach (string id in extraIds)
-                    if (IsBattlefield(id) && AllowsModule(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
+                    if (IsBattlefield(id) && SwitchedOn(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
                         return true;
             }
             return false;

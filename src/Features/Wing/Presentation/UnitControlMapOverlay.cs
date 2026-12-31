@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
@@ -50,6 +51,16 @@ namespace BoscaliSummer.Features.Wing.Presentation
         // Vanilla-map Fire Control LMB click tracking (used ONLY when NOAvionics.MapControls is absent)
         private bool fcPointerDown;
         private Vector2 fcPointerDownPos;
+
+        // Dirty-check state for Fire Control vector mesh & fallback button label
+        private bool fcVectorValid;
+        private bool lastFcHasUnit, lastFcHasAim, lastFcInEnvelope;
+        private Vector2 lastFcUnitPt, lastFcAimPt, lastFcRootSize;
+        private float lastFcMaxR, lastFcMinR, lastFcCardLeft, lastFcCardTop;
+        private BallisticStatus lastFcAimStatus = BallisticStatus.None;
+        private bool lastFallbackValid, lastFallbackIsRelease, lastFallbackHasSettings;
+        private KeyCode lastFallbackKey;
+        private string lastFallbackRawLabel;
 
         public void UpdateOverlay(UnitHudSnapshot snapshot, Unit controlledUnit, UnitControlSettings settings)
         {
@@ -128,6 +139,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
             lastStatus = BallisticStatus.None;
             lastTargetLabel = string.Empty;
             fcPointerDown = false;
+            fcVectorValid = false;
+            lastFallbackValid = false;
+            lastFallbackRawLabel = null;
         }
 
         private void EnsureMounted(RectTransform canvasRt)
@@ -191,6 +205,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 }
                 fcHost.SetVisible(false);
                 fcPointerDown = false;
+                fcVectorValid = false;
                 return;
             }
 
@@ -198,8 +213,6 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             FireControlMapSnapshot fc = snapshot.FireControlMap;
             HudTokens tokens = VanillaHudStyle.Tokens;
-            AvQuadBuffer b = fcHost.Vector.Buffer;
-            b.Clear();
 
             Rect rootRect = fcHost.Root.rect;
             Vector2 rootSize = rootRect.size;
@@ -224,27 +237,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 pxPerMeter = (refPt - unitPt).magnitude * 0.001f;
             }
 
-            if (hasUnitPt && pxPerMeter > 1e-4f)
-            {
-                // Max range ring (solid tactical ink)
-                if (fc.MaxRangeMeters > 10f)
-                {
-                    float maxR = fc.MaxRangeMeters * pxPerMeter;
-                    if (maxR >= 4f && maxR <= 6000f)
-                        AvStrokes.Ring(b, unitPt.x, unitPt.y, maxR, RingSegments, 1.8f, tokens.InkRgba.WithAlpha(0.75f));
-                }
-
-                // Min deadzone range ring (dashed caution)
-                if (fc.MinRangeMeters > 10f)
-                {
-                    float minR = fc.MinRangeMeters * pxPerMeter;
-                    if (minR >= 3f && minR <= 4000f)
-                        AvStrokes.DashedRing(b, unitPt.x, unitPt.y, minR, 36, 0.55f, 1.4f, tokens.CautionRgba.WithAlpha(0.72f));
-                }
-
-                // Unit origin marker
-                AvStrokes.Diamond(b, unitPt.x, unitPt.y, 7f, 1.6f, tokens.HiRgba);
-            }
+            float maxR = hasUnitPt && pxPerMeter > 1e-4f && fc.MaxRangeMeters > 10f ? fc.MaxRangeMeters * pxPerMeter : 0f;
+            float minR = hasUnitPt && pxPerMeter > 1e-4f && fc.MinRangeMeters > 10f ? fc.MinRangeMeters * pxPerMeter : 0f;
 
             // Aim point crosshair & trajectory line (locked Fire Mission OR live cursor preview)
             bool hasAimPt = false;
@@ -274,15 +268,6 @@ namespace BoscaliSummer.Features.Wing.Presentation
             bool inEnvelope = displayStatus == BallisticStatus.Ready || displayStatus == BallisticStatus.LeadSolution;
             Rgba aimCol = inEnvelope ? tokens.HiRgba : (displayStatus == BallisticStatus.OutOfRange || displayStatus == BallisticStatus.ElevationLimit ? tokens.CautionRgba : tokens.WarningRgba);
 
-            if (hasAimPt)
-            {
-                if (hasUnitPt)
-                    AvStrokes.DashedLine(b, unitPt.x, unitPt.y, aimPt.x, aimPt.y, 8f, 6f, 1.3f, aimCol.WithAlpha(0.68f));
-
-                AvStrokes.Ring(b, aimPt.x, aimPt.y, 12f, 24, 1.6f, aimCol);
-                AvStrokes.Cross(b, aimPt.x, aimPt.y, 6f, 1.4f, aimCol);
-            }
-
             // Compact Fire Control ballistic readout card anchored top-right safe area of the map
             float cardW = 292f;
             float cardH = 98f;
@@ -290,17 +275,60 @@ namespace BoscaliSummer.Features.Wing.Presentation
             float cardTop = CommandOverlayState.IsCommanderActive ? 116f : 94f;
             float cardVecY = rootSize.y - cardTop - cardH;
 
-            AvStrokes.Fill(b, cardLeft, cardVecY, cardW, cardH, CardFill);
-            AvStrokes.Bracket(b, cardLeft, cardVecY, cardW, cardH, 10f, 1.4f, aimCol.WithAlpha(0.85f));
-            AvStrokes.Fill(b, cardLeft, cardVecY, 3f, cardH, aimCol);
+            bool drawUnit = hasUnitPt && pxPerMeter > 1e-4f;
+            if (!fcVectorValid || lastFcHasUnit != drawUnit || lastFcHasAim != hasAimPt ||
+                lastFcInEnvelope != inEnvelope || lastFcAimStatus != displayStatus ||
+                lastFcUnitPt != unitPt || lastFcAimPt != aimPt || lastFcRootSize != rootSize ||
+                lastFcMaxR != maxR || lastFcMinR != minR || lastFcCardLeft != cardLeft || lastFcCardTop != cardTop)
+            {
+                fcVectorValid = true;
+                lastFcHasUnit = drawUnit;
+                lastFcHasAim = hasAimPt;
+                lastFcInEnvelope = inEnvelope;
+                lastFcAimStatus = displayStatus;
+                lastFcUnitPt = unitPt;
+                lastFcAimPt = aimPt;
+                lastFcRootSize = rootSize;
+                lastFcMaxR = maxR;
+                lastFcMinR = minR;
+                lastFcCardLeft = cardLeft;
+                lastFcCardTop = cardTop;
 
-            fcHost.Vector.Commit();
+                AvQuadBuffer b = fcHost.Vector.Buffer;
+                b.Clear();
 
-            // Place card labels manually (zero LayoutGroup!)
-            AvBind.Place(fcHeaderLabel.rectTransform, cardLeft + 12f, cardTop + 8f, cardW - 22f, 20f);
-            AvBind.Place(fcMetricsLabel.rectTransform, cardLeft + 12f, cardTop + 30f, cardW - 22f, 22f);
-            AvBind.Place(fcStatusLabel.rectTransform, cardLeft + 12f, cardTop + 54f, cardW - 22f, 18f);
-            AvBind.Place(fcHintLabel.rectTransform, cardLeft + 12f, cardTop + 74f, cardW - 22f, 18f);
+                if (drawUnit)
+                {
+                    if (maxR >= 4f && maxR <= 6000f)
+                        AvStrokes.Ring(b, unitPt.x, unitPt.y, maxR, RingSegments, 1.8f, tokens.InkRgba.WithAlpha(0.75f));
+
+                    if (minR >= 3f && minR <= 4000f)
+                        AvStrokes.DashedRing(b, unitPt.x, unitPt.y, minR, 36, 0.55f, 1.4f, tokens.CautionRgba.WithAlpha(0.72f));
+
+                    AvStrokes.Diamond(b, unitPt.x, unitPt.y, 7f, 1.6f, tokens.HiRgba);
+                }
+
+                if (hasAimPt)
+                {
+                    if (hasUnitPt)
+                        AvStrokes.DashedLine(b, unitPt.x, unitPt.y, aimPt.x, aimPt.y, 8f, 6f, 1.3f, aimCol.WithAlpha(0.68f));
+
+                    AvStrokes.Ring(b, aimPt.x, aimPt.y, 12f, 24, 1.6f, aimCol);
+                    AvStrokes.Cross(b, aimPt.x, aimPt.y, 6f, 1.4f, aimCol);
+                }
+
+                AvStrokes.Fill(b, cardLeft, cardVecY, cardW, cardH, CardFill);
+                AvStrokes.Bracket(b, cardLeft, cardVecY, cardW, cardH, 10f, 1.4f, aimCol.WithAlpha(0.85f));
+                AvStrokes.Fill(b, cardLeft, cardVecY, 3f, cardH, aimCol);
+
+                fcHost.Vector.Commit();
+
+                // Place card labels manually (zero LayoutGroup!)
+                AvBind.Place(fcHeaderLabel.rectTransform, cardLeft + 12f, cardTop + 8f, cardW - 22f, 20f);
+                AvBind.Place(fcMetricsLabel.rectTransform, cardLeft + 12f, cardTop + 30f, cardW - 22f, 22f);
+                AvBind.Place(fcStatusLabel.rectTransform, cardLeft + 12f, cardTop + 54f, cardW - 22f, 18f);
+                AvBind.Place(fcHintLabel.rectTransform, cardLeft + 12f, cardTop + 74f, cardW - 22f, 18f);
+            }
 
             int rngBucket = Mathf.RoundToInt(displayRangeMeters * 0.1f);
             int tofDeci = Mathf.RoundToInt(fc.FlightTimeSeconds * 10f);
@@ -395,12 +423,33 @@ namespace BoscaliSummer.Features.Wing.Presentation
             float yTop = Mathf.Max(20f, canvasH - btnH - 28f);
             AvBind.Place(fallbackButton.Rect, 24f, yTop, btnW, btnH);
 
-            string keyTag = settings != null ? " [" + settings.PossessSelectedKey.Value.ToString().ToUpperInvariant() + "]" : string.Empty;
-            string label = !string.IsNullOrEmpty(action.Label)
-                ? action.Label.ToUpperInvariant()
-                : (action.IsRelease ? "RELEASE CONTROL" : "TAKE CONTROL");
-            fallbackButton.Label = label + keyTag;
-            fallbackButton.SetStyle(action.IsRelease ? AvButtonStyle.Danger : AvButtonStyle.Primary);
+            bool hasSettings = settings != null;
+            KeyCode keyCode = hasSettings ? settings.PossessSelectedKey.Value : KeyCode.None;
+            string rawLabel = action.Label ?? string.Empty;
+            if (!lastFallbackValid || lastFallbackIsRelease != action.IsRelease ||
+                lastFallbackHasSettings != hasSettings || lastFallbackKey != keyCode ||
+                !string.Equals(lastFallbackRawLabel, rawLabel, StringComparison.Ordinal))
+            {
+                lastFallbackValid = true;
+                lastFallbackIsRelease = action.IsRelease;
+                lastFallbackHasSettings = hasSettings;
+                lastFallbackKey = keyCode;
+                lastFallbackRawLabel = rawLabel;
+
+                using (var sb = ZString.CreateStringBuilder())
+                {
+                    if (rawLabel.Length > 0) sb.Append(rawLabel.ToUpperInvariant());
+                    else sb.Append(action.IsRelease ? "RELEASE CONTROL" : "TAKE CONTROL");
+                    if (hasSettings)
+                    {
+                        sb.Append(" [");
+                        sb.Append(keyCode.ToString().ToUpperInvariant());
+                        sb.Append(']');
+                    }
+                    fallbackButton.Label = sb.ToString();
+                }
+                fallbackButton.SetStyle(action.IsRelease ? AvButtonStyle.Danger : AvButtonStyle.Primary);
+            }
 
             if (!fallbackRegistered)
             {
@@ -419,6 +468,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (fallbackHost != null) fallbackHost.SetVisible(false);
             fallbackUnit = null;
             fallbackIsRelease = false;
+            lastFallbackValid = false;
         }
 
         private void HandleVanillaFireControlClick(

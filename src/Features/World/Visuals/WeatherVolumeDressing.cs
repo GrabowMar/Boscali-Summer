@@ -4,8 +4,11 @@ using System.Threading;
 using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Effects.PostFx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
+using NuclearOption.Effects.VolumetricClouds;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
@@ -83,9 +86,18 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static byte[] sharedNoise;
     private static byte[] sharedDetailNoise;
     private static byte[] sharedSteerField;
+    // Immutable procedural GPU noise textures cached across scenes (HideAndDontSave) to eliminate 8-12 ms 3D mipmap rebuild spikes.
+    private static Texture3D sharedNoiseTex;
+    private static Texture3D sharedDetailNoiseTex;
+    private static Texture2D sharedSteerFieldTex;
     private static int generatingNoise;
     private static long warmNoiseRetryAt;
     private static Mesh cube;
+
+    // Safe reversible VanillaCloudTuner state (Dawn-Visual-Pack CloudOptics when native clouds are active).
+    private VolumetricCloudSettings tunedVanillaClouds;
+    private float origVanillaForwardPhase, origVanillaMultiScatter, origVanillaSunMult;
+    private Color origVanillaAmbient;
 
     private readonly ManualLogSource logger;
     private readonly CloudVolumeUniforms uniforms = new CloudVolumeUniforms();
@@ -223,17 +235,34 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         Queue(2, () => CloudNoise3D.Generate(NoiseSize, 47));
     }
 
+    internal void SetLightningSheetFlashes(CloudDynamicLight[] flashes, int count) =>
+        dynamicLights.SetSheetFlashes(flashes, count);
+
     internal void Update(LevelInfo level, WeatherField field, Camera camera,
         float missionTime, bool wantHalfResolution, bool temporalUpdate, float nearSteps, float farSteps,
         float flash = 0f, Vector4 flashA = default, Vector4 flashB = default, bool rainVisualsEnabled = true, float fuzz = 0f)
     {
+        ref readonly VisualProfile visualProfile = ref FxBus.Profile;
+        ref readonly VisualLegacyOverrides legacy = ref FxBus.LegacyOverrides;
+        wantHalfResolution = legacy.CloudHalfRes ?? visualProfile.CloudHalfRes;
+        temporalUpdate = legacy.CloudTemporal ?? visualProfile.CloudTemporal;
+        nearSteps = legacy.CloudNearSteps ?? visualProfile.CloudNearSteps;
+        farSteps = legacy.CloudFarSteps ?? visualProfile.CloudFarSteps;
+
         if (Application.isBatchMode || level == null || field == null || !field.IsBuilt || camera == null)
         {
             Hide(level == null ? "no level" : field == null || !field.IsBuilt ? "no weather field" :
                 camera == null ? "no camera" : "batch mode");
+            if (level != null) ApplyVanillaCloudOptics(level, visualProfile.CinematicTier >= 1);
             return;
         }
-        if (!Prepare()) { Hide(failed ? "shader or noise unavailable" : "preparing"); return; }
+        if (!Prepare())
+        {
+            Hide(failed ? "shader or noise unavailable" : "preparing");
+            ApplyVanillaCloudOptics(level, visualProfile.CinematicTier >= 1);
+            return;
+        }
+        RestoreVanillaCloudOptics();
         activeField = field;
         float half = Mathf.Max(80000f, Mathf.Max(field.HalfX, field.HalfZ) + 45000f);
         if (half != mapHalf)
@@ -307,6 +336,43 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             ambient = new Color(ar, ag, ab, ambient.a);
             ground = new Color(gr, gg, gb, ground.a);
         }
+        else if (visualProfile.CinematicTier >= 1)
+        {
+            // Richer dawn/golden-hour/storm volumetric cloud harmony (zero extra passes/VRAM):
+            // deeper cool cobalt-indigo shadow ambient vs crisp warm sunlit tops at golden hour,
+            // and cool brooding slate storm undersides instead of flat muddy grey under overcast.
+            float golden = OvercastLook.GoldenHour(sunHeight);
+            float stormOvercast = 1f - Scalar.SmoothStep(OvercastLook.SunFloor, 0.72f, RainAtmosphere.CurrentSunScale);
+            float ambR = Mathf.Lerp(0.94f, 0.86f, golden * 0.65f);
+            float ambG = Mathf.Lerp(0.97f, 0.93f, golden * 0.45f);
+            float ambB = Mathf.Lerp(1.04f, 1.12f, Mathf.Max(golden * 0.65f, stormOvercast * 0.55f));
+            ambient = new Color(ambient.r * ambR, ambient.g * ambG, ambient.b * ambB, ambient.a);
+            sunColor = new Color(
+                sunColor.r * (1.04f + 0.06f * golden),
+                sunColor.g * (1.03f + 0.02f * golden),
+                sunColor.b * (1.01f - 0.04f * golden),
+                sunColor.a);
+            if (stormOvercast > 0.05f)
+            {
+                ground = new Color(
+                    ground.r * Mathf.Lerp(1f, 0.90f, stormOvercast),
+                    ground.g * Mathf.Lerp(1f, 0.95f, stormOvercast),
+                    ground.b * Mathf.Lerp(1f, 1.08f, stormOvercast),
+                    ground.a);
+            }
+        }
+
+        // Altitude-clearance raymarch step optimization (Dawn-Visual-Pack CloudPerformance concept):
+        // when >= 300 m clear of the active cloud deck, gently relax near raymarch steps (kept >= 24) for extra GPU headroom.
+        float effectiveNearSteps = nearSteps;
+        if (!legacy.CloudNearSteps.HasValue)
+        {
+            Vector2 lowBounds = uniforms.LowBounds;
+            float stepScale = CinematicGradeMath.CloudClearanceStepScale(global.y, lowBounds.x, lowBounds.y);
+            if (stepScale < 0.999f)
+                effectiveNearSteps = Mathf.Max(24f, Mathf.Round(nearSteps * stepScale));
+        }
+
         RainCurtainsEnabled = rainVisualsEnabled && rainMaximum > 0.02f;
         var frame = new CloudFrame
         {
@@ -324,7 +390,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             Flash = flash,
             FlashA = flashA,
             FlashB = flashB,
-            NearSteps = nearSteps,
+            NearSteps = effectiveNearSteps,
             FarSteps = farSteps,
             RainVisualsEnabled = RainCurtainsEnabled,
             DeltaTime = Time.deltaTime,
@@ -348,18 +414,31 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
         SyncCloudBlasts();
         SyncNuclearPlumes();
-        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown,
-            HashCode.Combine(mapUpdates, CloudClearance.GpuRevision));
+        NuclearAtmosphereSnapshot nukeAtmo = NuclearAtmosphereState.Current;
+        int nukeStamp = nukeAtmo.Active
+            ? HashCode.Combine(
+                Mathf.RoundToInt(nukeAtmo.AshOvercast01 * 20f),
+                Mathf.RoundToInt(nukeAtmo.Firestorm01 * 20f),
+                Mathf.RoundToInt(nukeAtmo.Winter01 * 20f),
+                Mathf.RoundToInt(nukeAtmo.Flash01 * 40f),
+                Mathf.RoundToInt(nukeAtmo.StemLightning01 * 20f))
+            : 0;
+        VolumetricMushroomPlume[] livePlumes = NuclearCloudPlumes.Current;
+        int nukeShadowStamp = livePlumes != null && livePlumes.Length > 0
+            ? HashCode.Combine(nukeStamp, Mathf.RoundToInt(livePlumes[0].CapRadius / 250f), Mathf.RoundToInt(livePlumes[0].AnvilRadius / 400f))
+            : nukeStamp;
+        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown);
         else cache.Invalidate();
         pass.Scene = new CloudStillScene
         {
             Sun = sunDirection, SunColor = sunColor, Ambient = ambient, Ground = ground, Fog = frame.Fog,
             Extinction = frame.Extinction, Flash = flash, FlashA = flashA, FlashB = flashB,
             Stamp = HashCode.Combine(
-                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, NuclearCloudPlumes.Version, heroSig, uniforms.FogShown),
+                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, NuclearCloudPlumes.Version, nukeStamp, heroSig, uniforms.FogShown),
                 HashCode.Combine(nearSteps, farSteps, fuzz, RainCurtainsEnabled, dynamicLights.Stamp),
                 uniforms.LowBounds, uniforms.HeroAltitudeBounds),
-            Moving = cache.Drew || NuclearCloudPlumes.HasYoungPlume,
+            Moving = cache.Drew || NuclearCloudPlumes.HasYoungPlume ||
+                (nukeAtmo.Active && (nukeAtmo.PrimarySiteAge < 150f || nukeAtmo.Flash01 > 0.02f || nukeAtmo.StemLightning01 > 0.02f)),
         };
         displayedTape = field.Tape;
         displayedFrame = field.Frame;
@@ -378,7 +457,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
             HideReason = null;
             ReplaceSkyClouds(level);
             shadows.Update(level, material, global.AsVector3(),
-                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, heroSig, uniforms.FogShown));
+                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, nukeShadowStamp, heroSig, uniforms.FogShown));
         }
         else if (!excluded)
         {
@@ -406,7 +485,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
                 nukeD[i] = new Vector4(p.PedestalHeight, p.PedestalRadius, p.RollTurns, p.EmberStrength);
                 nukeE[i] = new Vector4(p.FireballAltAboveGround, p.FireballRadius, p.FireballEmission, p.GlobalAlpha);
                 nukeF[i] = new Vector4(p.WindDirX, p.WindDirZ, p.WaterBurst01, p.BurstHeightM);
-                nukeG[i] = new Vector4(p.FlashPhase, p.IonStrength, p.YieldScale, 0f);
+                nukeG[i] = new Vector4(p.FlashPhase, p.IonStrength, p.YieldScale, p.MeshFireballMask);
             }
             Shader.SetGlobalFloat(NukePlumeCountId, count);
             if (count > 0)
@@ -424,9 +503,12 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         if (count > 0 && NuclearCloudPlumes.HasYoungPlume)
         {
             float youngest = NuclearCloudPlumes.YoungestAgeSeconds;
-            if (youngest >= 0f && youngest < 35f)
+            // Only nudge temporal blend during rapid first-8s fireball expansion (~0.36 max, never slamming 1.0 and
+            // discarding 2x2 subpixel supersampling into chunky 640x360 blocks). CloudResolve handles steady plume rise
+            // via tighter AABB clamping and a 0.26 still-camera floor.
+            if (youngest >= 0f && youngest < 8f)
             {
-                float nukeChange = 0.25f * (1f - Scalar.SmoothStep(8f, 35f, youngest));
+                float nukeChange = 0.09f * (1f - Scalar.SmoothStep(1.5f, 8f, youngest));
                 if (nukeChange > 0.001f)
                 {
                     float currentChange = Shader.GetGlobalFloat(FlashChangeId);
@@ -475,10 +557,10 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         if (bodiesFrame != Time.frameCount)
         {
             bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
-                uniforms.FogShown, activeField, uniforms.HeroStrengths, displayedWeather);
+                uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
             bodiesFrame = Time.frameCount;
         }
-        return Mathf.Clamp01(bodies.Density(x, y, z));
+        return Mathf.Clamp01(bodies.Density(default, x, y, z));
     }
 
     internal WeatherPoint SampleDisplayedWeather(float x, float z)
@@ -512,9 +594,6 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         if (root != null) UnityEngine.Object.Destroy(root);
         if (material != null) UnityEngine.Object.Destroy(material);
         if (compositeMaterial != null) UnityEngine.Object.Destroy(compositeMaterial);
-        if (noise != null) UnityEngine.Object.Destroy(noise);
-        if (detailNoise != null) UnityEngine.Object.Destroy(detailNoise);
-        if (steerField != null) UnityEngine.Object.Destroy(steerField);
         ReleaseMaps();
         shadows.Restore();
         uniforms.Reset();
@@ -522,6 +601,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         renderer = null;
         material = null;
         compositeMaterial = null;
+        // Static procedural noise/detail/steer GPU textures stay cached (HideAndDontSave) across scene reloads.
         noise = null;
         detailNoise = null;
         steerField = null;
@@ -532,6 +612,39 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         halfResolution = false;
         failed = false;
         RestoreSkyClouds();
+        RestoreVanillaCloudOptics();
+    }
+
+    private void ApplyVanillaCloudOptics(LevelInfo level, bool enhanced)
+    {
+        VolumetricCloudSettings vc = level != null && level.useVolumetricClouds ? level.volumetricCloudSettings : null;
+        if (!enhanced || vc == null)
+        {
+            RestoreVanillaCloudOptics();
+            return;
+        }
+        if (tunedVanillaClouds == vc) return;
+        RestoreVanillaCloudOptics();
+        tunedVanillaClouds = vc;
+        origVanillaForwardPhase = vc.phaseForwardAnisotropy;
+        origVanillaMultiScatter = vc.multipleScatteringExtinctionScale;
+        origVanillaSunMult = vc.sunLightMultiplier;
+        origVanillaAmbient = vc.ambientColor;
+        // Richer silver-lining forward scatter & dimensional cumulus depth (reversible on Restore).
+        vc.phaseForwardAnisotropy = Mathf.Clamp(origVanillaForwardPhase + 0.08f, 0f, 0.85f);
+        vc.multipleScatteringExtinctionScale = Mathf.Clamp(origVanillaMultiScatter * 0.90f, 0.05f, 1f);
+        vc.sunLightMultiplier = Mathf.Clamp(origVanillaSunMult * 1.06f, 0.2f, 2.5f);
+        vc.ambientColor = new Color(origVanillaAmbient.r * 0.92f, origVanillaAmbient.g * 0.96f, origVanillaAmbient.b * 1.06f, origVanillaAmbient.a);
+    }
+
+    private void RestoreVanillaCloudOptics()
+    {
+        if (tunedVanillaClouds == null) return;
+        tunedVanillaClouds.phaseForwardAnisotropy = origVanillaForwardPhase;
+        tunedVanillaClouds.multipleScatteringExtinctionScale = origVanillaMultiScatter;
+        tunedVanillaClouds.sunLightMultiplier = origVanillaSunMult;
+        tunedVanillaClouds.ambientColor = origVanillaAmbient;
+        tunedVanillaClouds = null;
     }
 
     private void Hide(string reason)
@@ -646,43 +759,55 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         }
         if (noise == null)
         {
-            WarmNoise();
-            byte[] ready = Volatile.Read(ref sharedNoise);
-            if (ready == null) return false;
-            if (ready.Length != NoiseSize * NoiseSize * NoiseSize * 4)
+            if (sharedNoiseTex != null)
             {
-                failed = true;
-                logger?.LogWarning("[Weather] Volume noise generation failed.");
-                return false;
+                noise = sharedNoiseTex;
+                detailNoise = sharedDetailNoiseTex;
+                steerField = sharedSteerFieldTex;
             }
-            noise = new Texture3D(NoiseSize, NoiseSize, NoiseSize, TextureFormat.RGBA32, true)
+            else
             {
-                name = "Boscali Weather Detail", filterMode = FilterMode.Trilinear,
-                wrapMode = TextureWrapMode.Repeat
-            };
-            noise.SetPixelData(ready, 0);
-            noise.Apply(true, true);
-            byte[] readyDetail = Volatile.Read(ref sharedDetailNoise);
-            if (readyDetail != null && readyDetail.Length == NoiseTexels * 4)
-            {
-                detailNoise = new Texture3D(NoiseSize, NoiseSize, NoiseSize, TextureFormat.RGBA32, true)
+                WarmNoise();
+                byte[] ready = Volatile.Read(ref sharedNoise);
+                if (ready == null) return false;
+                if (ready.Length != NoiseSize * NoiseSize * NoiseSize * 4)
                 {
-                    name = "Boscali Weather Detail Sculpt", filterMode = FilterMode.Trilinear,
-                    wrapMode = TextureWrapMode.Repeat
-                };
-                detailNoise.SetPixelData(readyDetail, 0);
-                detailNoise.Apply(true, true);
-            }
-            byte[] readySteer = Volatile.Read(ref sharedSteerField);
-            if (readySteer != null && readySteer.Length == SteerSize * SteerSize * 4)
-            {
-                steerField = new Texture2D(SteerSize, SteerSize, TextureFormat.RGBA32, true, true)
+                    failed = true;
+                    logger?.LogWarning("[Weather] Volume noise generation failed.");
+                    return false;
+                }
+                sharedNoiseTex = new Texture3D(NoiseSize, NoiseSize, NoiseSize, TextureFormat.RGBA32, true)
                 {
-                    name = "Boscali Atmospheric Steering", filterMode = FilterMode.Trilinear,
-                    wrapMode = TextureWrapMode.Repeat
+                    name = "Boscali Weather Detail", filterMode = FilterMode.Trilinear,
+                    wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave
                 };
-                steerField.SetPixelData(readySteer, 0);
-                steerField.Apply(true, true);
+                sharedNoiseTex.SetPixelData(ready, 0);
+                sharedNoiseTex.Apply(true, true);
+                byte[] readyDetail = Volatile.Read(ref sharedDetailNoise);
+                if (readyDetail != null && readyDetail.Length == NoiseTexels * 4)
+                {
+                    sharedDetailNoiseTex = new Texture3D(NoiseSize, NoiseSize, NoiseSize, TextureFormat.RGBA32, true)
+                    {
+                        name = "Boscali Weather Detail Sculpt", filterMode = FilterMode.Trilinear,
+                        wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave
+                    };
+                    sharedDetailNoiseTex.SetPixelData(readyDetail, 0);
+                    sharedDetailNoiseTex.Apply(true, true);
+                }
+                byte[] readySteer = Volatile.Read(ref sharedSteerField);
+                if (readySteer != null && readySteer.Length == SteerSize * SteerSize * 4)
+                {
+                    sharedSteerFieldTex = new Texture2D(SteerSize, SteerSize, TextureFormat.RGBA32, true, true)
+                    {
+                        name = "Boscali Atmospheric Steering", filterMode = FilterMode.Trilinear,
+                        wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave
+                    };
+                    sharedSteerFieldTex.SetPixelData(readySteer, 0);
+                    sharedSteerFieldTex.Apply(true, true);
+                }
+                noise = sharedNoiseTex;
+                detailNoise = sharedDetailNoiseTex;
+                steerField = sharedSteerFieldTex;
             }
         }
         if (root == null)

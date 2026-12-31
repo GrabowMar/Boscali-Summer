@@ -103,7 +103,7 @@ public class AvPagedStack<T> : AvPart where T : AvPart
                 item.Place(new AvSlot(0f, y, width, h));
             y += h + gap;
         }
-        prev.gameObject.SetActive(Paged); next.gameObject.SetActive(Paged); range.gameObject.SetActive(Paged);
+        AvBind.Active(prev, Paged); AvBind.Active(next, Paged); AvBind.Active(range, Paged);
         if (Paged) PagerHeight(width, y + pagerLead, true);
     }
 

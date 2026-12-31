@@ -25,6 +25,8 @@ internal static class StationFitGate
     {
         if (aircraft == null || aircraft.unitPrefab == null || set == null || store == null || !StationFit.IsVanguard(store.jsonKey))
             return true;
+        WeaponManager wm = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
+        if (wm != null && StationFit.ShootsItsOwnNose(store.jsonKey, aircraft.jsonKey, System.Array.IndexOf(wm.hardpointSets, set))) return false;
         StoreBox? stock = Stock(set, out float heaviest);
         // Manta availability is governed by the heavy-carrier rule in Vanguard2EwWiring.
         if (store.jsonKey != VanguardKeys.MantaMount && !StationFit.MassFits(store.mass, heaviest)) return false;
@@ -37,10 +39,36 @@ internal static class StationFitGate
         return StationFit.ClearsGround(Lowest(root, set, own.Value), Lowest(root, set, stock.Value), Ground(aircraft));
     }
 
+    // Whether the store fits a station that neither a carrier list nor the content pack names for it.
+    internal static bool AutoFits(AircraftDefinition aircraft, HardpointSet set, WeaponMount store)
+    {
+        if (!StationFit.IsVanguard(store.jsonKey) || StationFit.HasOwnRule(store.jsonKey) || store.info == null || store.Cargo || store.Troops)
+            return false;
+        if (set.weaponOptions == null || set.hardpoints == null || set.hardpoints.Count == 0) return false;
+        if (StationFit.NeedsPower(store.jsonKey) &&
+            (!aircraft.unitPrefab.TryGetComponent(out Aircraft prefab) || prefab.GetPowerSupply() == null)) return false;
+        StoreBox? stock = Stock(set, out float heaviest, hungOnly: true), own = Box(store);
+        if (!stock.HasValue || !own.HasValue) return false;
+        bool closed = Enclosed(set);
+        return (!closed || DropsClear(store)) && StationFit.AutoFits(own.Value, store.mass, stock.Value, heaviest, closed, !float.IsNaN(Ground(aircraft))) &&
+            Admits(aircraft, set, store);
+    }
+
+    // Out of a closed bay a store has to fall: a rail, a pod or a gun would fire into the bay wall.
+    private static bool DropsClear(WeaponMount store)
+    {
+        if (store.missileBay) return true;
+        Weapon[] weapons = store.prefab.GetComponentsInChildren<Weapon>(true);
+        foreach (Weapon weapon in weapons)
+            if (!(weapon is MountedMissile round) || GameRefs.AircraftRefs.MountedMissileRailDirectionRef == null ||
+                GameRefs.AircraftRefs.MountedMissileRailDirectionRef(round) != MountedMissile.RailDirection.Down) return false;
+        return weapons.Length > 0;
+    }
+
     internal static bool Blocks(HardpointSet set, Loadout loadout)
     {
         if (set == null || loadout == null || loadout.mounts == null) return false;
-        if (!CarriesSpacedRack(loadout)) return false;
+        if (!CarriesSpacedRack(loadout)) return AutoClashes(set, loadout);
         if (!HadrianStore.TryResolveOwner(set, out AircraftDefinition aircraft, out int self) || aircraft == null || aircraft.unitPrefab == null)
             return false;
         WeaponManager wm = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
@@ -61,6 +89,24 @@ internal static class StationFitGate
                 if (HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], minGap * minGap)) return true;
             }
             if (HungClashes(root, wm.hardpointSets[self], selected, wm.hardpointSets[other], adjacent)) return true;
+        }
+        return AutoClashes(set, loadout);
+    }
+
+    // An automatically fitted store gives way to what hangs beside it, never the other way round; of two such stores the later station gives way.
+    private static bool AutoClashes(HardpointSet set, Loadout loadout)
+    {
+        if (!HadrianStore.TryResolveOwner(set, out AircraftDefinition aircraft, out int self) || aircraft == null || aircraft.unitPrefab == null ||
+            self >= loadout.mounts.Count) return false;
+        WeaponMount selected = loadout.mounts[self].WeaponMount;
+        if (!RuntimeStores.AutoFitted(set, selected)) return false;
+        WeaponManager wm = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
+        if (wm == null || wm.hardpointSets == null || self >= wm.hardpointSets.Length) return false;
+        for (int other = 0; other < loadout.mounts.Count && other < wm.hardpointSets.Length; other++)
+        {
+            WeaponMount adjacent = loadout.mounts[other].WeaponMount;
+            if (other == self || adjacent == null || (other > self && RuntimeStores.AutoFitted(wm.hardpointSets[other], adjacent))) continue;
+            if (HungClashes(aircraft.unitPrefab.transform, wm.hardpointSets[self], selected, wm.hardpointSets[other], adjacent)) return true;
         }
         return false;
     }
@@ -106,7 +152,8 @@ internal static class StationFitGate
         return false;
     }
 
-    private static StoreBox? Stock(HardpointSet set, out float heaviest)
+    // hungOnly: leaves out holds, turrets, radars and the mod's built-in arms (BS_), which say nothing about what a pylon takes.
+    private static StoreBox? Stock(HardpointSet set, out float heaviest, bool hungOnly = false)
     {
         heaviest = 0f;
         StoreBox? envelope = null;
@@ -114,6 +161,7 @@ internal static class StationFitGate
         foreach (WeaponMount m in set.weaponOptions)
         {
             if (m == null || StationFit.IsVanguard(m.jsonKey)) continue;
+            if (hungOnly && (m.Cargo || m.Troops || m.turret || m.radar || (m.jsonKey != null && m.jsonKey.StartsWith("BS_", System.StringComparison.Ordinal)))) continue;
             heaviest = Mathf.Max(heaviest, m.mass);
             StoreBox? box = Box(m);
             if (box.HasValue) envelope = envelope.HasValue ? envelope.Value.Union(box.Value) : box;

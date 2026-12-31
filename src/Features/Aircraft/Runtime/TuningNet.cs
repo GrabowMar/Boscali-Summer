@@ -81,9 +81,10 @@ internal static class TuningNet
         if (net != null) net.Broadcast(m);
     }
 
-    internal static void FromHost(INetworkPlayer _, TuningKitMessage m)
+    internal static void FromHost(INetworkPlayer sender, TuningKitMessage m)
     {
-        if (GameAccess.IsServer() || m.Protocol != Version) return;
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule(AircraftTuning.ModuleId) ||
+            !NetHub.IsCurrentServerPeer(sender) || m.Protocol != Version) return;
         var id = new PersistentID { Id = m.Unit };
         // The pilot's own aircraft already wears the whole kit; re-applying only these three would strip the rest.
         if (id.TryGetUnit(out Unit unit) && unit is Aircraft aircraft && !aircraft.LocalSim) Fit(aircraft, m.Flags);

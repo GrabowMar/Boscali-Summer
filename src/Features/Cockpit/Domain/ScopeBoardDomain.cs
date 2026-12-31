@@ -4,253 +4,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
-internal struct BoardRect
-{
-    public float X, Y, W, H;
-
-    public BoardRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; }
-
-    public readonly float Right => X + W;
-    public readonly float Bottom => Y + H;
-    public readonly bool Present => W > 0f && H > 0f;
-}
-
-internal struct BoardBlocks
-{
-    public BoardLayout Layout;
-
-    public bool Hero, Exp;
-
-    public bool StoresHidden, Strip;
-
-    public bool Sys, Info;
-
-    public float RwrH, FiresH, WingH;
-
-    public bool WingSide;
-
-    public readonly float SlotH(int i) => i == 0 ? RwrH : i == 1 ? FiresH : i == 2 ? WingH : 0f;
-
-    public int GaugeLines;
-}
-
-internal struct BoardGeometry
-{
-    public float Width, Height;
-
-    public BoardRect Wpn, Cm, Sys, Info, Gauges, Strip;
-
-    public BoardRect Bar0, Bar1;
-
-    public float FrameLeft0, FrameLeft1;
-
-    public BoardRect Slot0, Slot1, Slot2, Page;
-
-    public const int BlockCount = 8;
-
-    public readonly BoardRect Slot(int i) => i == 0 ? Slot0 : i == 1 ? Slot1 : i == 2 ? Slot2 : default;
-
-    public void SetSlot(int i, BoardRect r)
-    {
-        if (i == 0) Slot0 = r;
-        else if (i == 1) Slot1 = r;
-        else if (i == 2) Slot2 = r;
-    }
-
-    public readonly BoardRect Block(int i)
-    {
-        switch (i)
-        {
-            case 0: return Wpn;
-            case 1: return Cm;
-            case 2: return Sys;
-            case 3: return Slot0;
-            case 4: return Gauges;
-            case 5: return Slot2;
-            case 6: return Info;
-            case 7: return Slot1;
-            default: return default;
-        }
-    }
-}
-
-/// <summary>
-/// Dimensions and placement of the Tac Board: weapon, countermeasure, systems and info blocks, the scope page column below,
-/// gauges, and the Wide and Stack layouts.
-/// </summary>
-internal static class ScopeLayout
-{
-    public const float Margin = HudZones.Margin, MinScale = 0.85f;
-
-    public const float CloudAlpha = 0.60f, CloudFeather = 200f, CloudWobble = 0.12f, CloudWarp = 18f, CloudCell = 4f;
-    public const float BandAlpha = 0.55f, BandHeight = 130f, BandRamp = 280f, BandFadeTop = 60f;
-
-    public const float BarH = 96f, ShelfY = 9f, RuleY = 19f, R1 = 35f, R2 = 59f, R3 = 82f;
-    public const float CellGap = 14f, StackLineGap = 10f;
-
-    public const float WideW = 944f, WingW = 440f;
-    public const float WpnX = 0f, WpnW = 280f, CmX = 294f, CmW = 196f, SysX = 504f, SysW = 226f, InfoX = 744f, InfoW = 200f;
-
-    public const float Fold = SysX;
-
-    public const float StackX = 4f, StackInnerW = 440f, StackWpnW = 250f, StackCmX = 264f, StackCmW = 176f;
-
-    public static float CmWOf(bool stack) => stack ? StackCmW : CmW;
-
-    public const float PageGap = HudZones.Gutter;
-
-    public const float GaugeLine1 = 12f, GaugeLine2 = 30f, GaugePitch = 18f, GaugeSpace = 16f;
-
-    public const float Full = 290f;
-    public const float Head = 28f, HeadCompact = 22f, Strip = 26f, ShelfRow = 18f;
-    public const float WipeSeconds = 0.18f;
-
-    public const int MaxSlots = 3, SlotRwr = 0, SlotFires = 1, SlotWing = 2;
-
-    public const float RwrClear = ShelfRow, ShotH = 160f, WingH = 168f, StripH = 36f;
-
-    // The page column under the board: from the Default top bar, otherwise from under the game's weapon panel.
-    public static float SpineH => (HudZones.SpineBottom - (HudLooks.Default ? HudZones.Margin : 152f)) / 0.85f;
-
-    public const float AirframeW = 190f, AirframeStackW = 140f, AirframeH = 198f;
-
-    public static BoardRect AirframeSlot(in BoardGeometry geo, bool stack)
-    {
-        if (stack) return new BoardRect(StackX - CellGap - AirframeStackW, 0f, AirframeStackW, AirframeH);
-        float sysLeft = geo.Sys.Present ? geo.Sys.X : geo.Width - WingW;
-        bool wingBeside = geo.Slot2.Present && geo.Slot2.X < sysLeft;
-        float y = wingBeside ? BarH + PageGap + WingH + PageGap : BarH + PageGap;
-        return new BoardRect(sysLeft - CellGap - AirframeW, y, AirframeW, AirframeH);
-    }
-
-    public static float BarLinesH(bool stack) => stack ? BarH * 2f + StackLineGap : BarH;
-
-    public static float RwrHeight(bool open) => open ? Full : 0f;
-
-    public static float FiresHeight(ScopePage host) => host == ScopePage.Strike ? Full : ShotH;
-
-    public static bool WingFits(float barH, float rwrH, float firesH, float gaugesH = 0f) =>
-        barH + PageGap + (rwrH > 0f ? rwrH + PageGap : 0f) + (firesH > 0f ? firesH + PageGap : 0f) + WingH + (gaugesH > 0f ? PageGap + gaugesH : 0f) <= SpineH;
-
-    public static bool UseSideWing(bool stack, bool storesHidden, float rwrH, float firesH, float wingH, float gaugesH = 0f) =>
-        !stack && !storesHidden && wingH > 0f && !WingFits(BarLinesH(false), rwrH, firesH, gaugesH);
-
-    public static BoardGeometry Compute(in BoardBlocks b)
-    {
-        bool stack = b.Layout == BoardLayout.Stack;
-        bool hero = b.Hero && !b.StoresHidden, exp = b.Exp && !b.StoresHidden, sys = b.Sys, info = b.Info;
-        float inset = stack ? StackX : 0f;
-        float headW = stack ? StackInnerW : b.StoresHidden ? WingW : WideW;
-        var g = new BoardGeometry { Width = inset * 2f + headW };
-        float spineX = g.Width - inset - WingW;
-        if (stack)
-        {
-            float lineB = BarH + StackLineGap;
-            if (hero) g.Wpn = new BoardRect(StackX + WpnX, 0f, StackWpnW, BarH);
-            if (exp) g.Cm = new BoardRect(StackX + StackCmX, 0f, StackCmW, BarH);
-            if (sys) g.Sys = new BoardRect(StackX + SysX - Fold, lineB, SysW, BarH);
-            if (info) g.Info = new BoardRect(StackX + InfoX - Fold, lineB, InfoW, BarH);
-            if (hero || exp) { g.Bar0 = new BoardRect(StackX, 0f, StackInnerW, BarH); g.FrameLeft0 = hero ? g.Wpn.X : g.Cm.X; }
-            if (sys || info) { g.Bar1 = new BoardRect(StackX, lineB, StackInnerW, BarH); g.FrameLeft1 = sys ? g.Sys.X : g.Info.X; }
-        }
-        else
-        {
-            float shift = g.Width - WideW;
-            if (hero) g.Wpn = new BoardRect(WpnX, 0f, WpnW, BarH);
-            if (exp) g.Cm = new BoardRect(CmX, 0f, CmW, BarH);
-            if (sys) g.Sys = new BoardRect(SysX + shift, 0f, SysW, BarH);
-            if (info) g.Info = new BoardRect(InfoX + shift, 0f, InfoW, BarH);
-            if (hero || exp || sys || info)
-            {
-                g.Bar0 = new BoardRect(0f, 0f, g.Width, BarH);
-                g.FrameLeft0 = hero ? g.Wpn.X : exp ? g.Cm.X : sys ? g.Sys.X : g.Info.X;
-            }
-        }
-        if (b.Strip) g.Strip = new BoardRect(inset, 0f, headW, StripH);
-        float y = g.Bar1.Present ? g.Bar1.Bottom + PageGap : g.Bar0.Present ? g.Bar0.Bottom + PageGap : g.Strip.Present ? g.Strip.Bottom + PageGap : 0f;
-        bool sideWing = b.WingSide && !stack && !b.StoresHidden && b.WingH > 0f;
-        float sideY = g.Bar0.Present ? g.Bar0.Bottom + PageGap : 0f;
-        for (int i = 0; i < MaxSlots; i++)
-        {
-            float h = b.SlotH(i);
-            if (h <= 0f) continue;
-            if (i == SlotWing && sideWing)
-            {
-                g.SetSlot(i, new BoardRect(SysX - CellGap - WingW, sideY, WingW, h));
-                continue;
-            }
-            g.SetSlot(i, new BoardRect(spineX, y, WingW, h));
-            y += h + PageGap;
-        }
-        float px0 = float.MaxValue, py0 = float.MaxValue, px1 = float.MinValue, py1 = float.MinValue;
-        for (int i = 0; i < MaxSlots; i++)
-        {
-            BoardRect s = g.Slot(i);
-            if (!s.Present) continue;
-            if (s.X < px0) px0 = s.X;
-            if (s.Y < py0) py0 = s.Y;
-            if (s.Right > px1) px1 = s.Right;
-            if (s.Bottom > py1) py1 = s.Bottom;
-        }
-        if (px0 < px1) g.Page = new BoardRect(px0, py0, px1 - px0, py1 - py0);
-        if (b.GaugeLines > 0) g.Gauges = new BoardRect(spineX, y, WingW, b.GaugeLines > 1 ? GaugeLine2 : GaugeLine1);
-
-        if (g.Strip.Bottom > g.Height) g.Height = g.Strip.Bottom;
-        for (int i = 0; i < BoardGeometry.BlockCount; i++)
-        {
-            BoardRect r = g.Block(i);
-            if (r.Present && r.Bottom > g.Height) g.Height = r.Bottom;
-        }
-        return g;
-    }
-
-    public static void Anchor(float screenW, float screenH, float baseUnit, float unit, float offsetX, float offsetY, float boxW, float boxH, out float fromRight, out float fromTop)
-    {
-        fromRight = Math.Min((Margin + offsetX) * baseUnit, Math.Max(0f, screenW - boxW * unit));
-        fromTop = Math.Min((Margin + offsetY) * baseUnit, Math.Max(0f, screenH - boxH * unit));
-    }
-
-    public static float FitUnit(float requested, float pixel, float screenW, float screenH, float boxW, float boxH) =>
-        boxW <= 0f || boxH <= 0f ? requested : Math.Max(pixel * 0.1f, Math.Min(requested, Math.Min((screenW - pixel * 2f) / boxW, (screenH - pixel * 2f) / boxH)));
-
-    public static RectF Box(float screenW, float screenH, float fromRight, float fromTop, float boxW, float boxH) =>
-        new RectF(screenW * 0.5f - fromRight - boxW * 0.5f, screenH * 0.5f - fromTop - boxH * 0.5f, boxW, boxH);
-
-    public static float Lift(bool compact) => (compact ? HeadCompact : Head) - ShelfRow;
-
-    public static float Body(float pageH, bool strip) => pageH + Lift(false) - (strip ? Strip : 0f);
-
-    public static float SafeTop(bool compact) => (compact ? HeadCompact : Head) + 2f;
-}
-
-internal static class ScopePick
-{
-    public const float RwrHoldS = 6f;
-
-    public static bool RwrOpen(int missiles, float sinceLockS) => missiles > 0 || sinceLockS <= RwrHoldS;
-
-    /// <summary>Default: the RWR page opens for a missile or whenever the threat page has something to show.</summary>
-    public static bool RwrOpen(ushort liveMask, bool missileInbound) => missileInbound || CuePriority.Has(liveMask, ScopePage.Threat);
-
-    public static bool Fires(ushort liveMask, out ScopePage host)
-    {
-        if (CuePriority.Has(liveMask, ScopePage.Shot)) host = ScopePage.Shot;
-        else if (CuePriority.Has(liveMask, ScopePage.Strike)) host = ScopePage.Strike;
-        else { host = ScopePage.Threat; return false; }
-        return true;
-    }
-
-    public static bool Route(ushort liveMask, out ScopePage face)
-    {
-        if (CuePriority.Has(liveMask, ScopePage.Approach)) face = ScopePage.Approach;
-        else if (CuePriority.Has(liveMask, ScopePage.Dock)) face = ScopePage.Dock;
-        else if (CuePriority.Has(liveMask, ScopePage.Cargo)) face = ScopePage.Cargo;
-        else if (CuePriority.Has(liveMask, ScopePage.Objective)) face = ScopePage.Objective;
-        else { face = ScopePage.Threat; return false; }
-        return true;
-    }
-}
-
 internal readonly struct ScopePalette
 {
     // Dark green-black backing tones matching the visor shade, not navy.
@@ -288,10 +41,6 @@ internal readonly struct ScopePalette
     }
 }
 
-/// <summary>
-/// Builds scope page text without allocating: cached numbers and percentages, name plus distance, elapsed time and speed
-/// units, in one shared buffer the next call overwrites.
-/// </summary>
 internal static class ScopeStr
 {
     public const int IntCache = 10000;
@@ -386,13 +135,13 @@ internal static class ScopeStr
             while (a < b && char.IsWhiteSpace(name[a])) a++;
             while (b > a && char.IsWhiteSpace(name[b - 1])) b--;
             bool cut = b - a > room;
-            n = cut ? room - 1 : b - a;
+            n = cut ? room - 2 : b - a;
             for (int i = 0; i < n; i++) Scratch[i] = char.ToUpperInvariant(name[a + i]);
-            if (cut) Scratch[n++] = '…';
+            // The HUD font has no ellipsis.
+            if (cut) Scratch[n++] = Scratch[n++] = '.';
         }
         if (n > 0) Scratch[n++] = ' ';
         Array.Copy(Scratch, 100, Scratch, n, dist);
-        for (int i = n; i < n + dist; i++) Scratch[i] = char.ToUpperInvariant(Scratch[i]);
         return new ReadOnlySpan<char>(Scratch, 0, n + dist);
     }
 
@@ -415,181 +164,9 @@ internal static class ScopeStr
     }
 }
 
-internal sealed class ScopeTransition
-{
-    private int key = int.MinValue;
-    private float from, to, at = float.NegativeInfinity;
-
-    public float Height { get; private set; }
-
-    public float Wipe { get; private set; } = 1f;
-
-    public bool Running => Wipe < 1f || Math.Abs(Height - to) > 0.01f;
-
-    public void Update(int pageKey, float targetHeight, float now, bool resizeInPlace = false)
-    {
-        if (pageKey != key)
-        {
-            from = key == int.MinValue ? targetHeight : Height;
-            to = targetHeight;
-            at = key == int.MinValue ? float.NegativeInfinity : now;
-            key = pageKey;
-        }
-        else if (targetHeight != to)
-        {
-            // A row-count change must not restart the page entrance wipe.
-            if (resizeInPlace) from = to = targetHeight;
-            else { from = Height; to = targetHeight; at = now; }
-        }
-        float p = at == float.NegativeInfinity ? 1f : Math.Max(0f, Math.Min(1f, (now - at) / ScopeLayout.WipeSeconds));
-        Wipe = p;
-        float e = p * p * (3f - 2f * p);
-        Height = (float)Math.Round(from + (to - from) * e);
-    }
-
-    public void Reset()
-    {
-        key = int.MinValue;
-        Wipe = 1f;
-        Height = to = from = 0f;
-        at = float.NegativeInfinity;
-    }
-}
-
-internal static class ShadeField
-{
-    public const float Reach = ScopeLayout.CloudFeather * (1f + ScopeLayout.CloudWobble) + 2f * ScopeLayout.CloudWarp;
-
-    public static BoardRect Area(in BoardGeometry geo)
-    {
-        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
-        for (int i = 0; i < BoardGeometry.BlockCount; i++)
-        {
-            BoardRect r = geo.Block(i);
-            if (!r.Present) continue;
-            x0 = Math.Min(x0, r.X);
-            y0 = Math.Min(y0, r.Y);
-            x1 = Math.Max(x1, r.Right);
-            y1 = Math.Max(y1, r.Bottom);
-        }
-        if (x0 > x1) return default;
-        const float cell = ScopeLayout.CloudCell;
-        x0 = MathF.Floor((x0 - Reach) / cell) * cell;
-        y0 = MathF.Floor((y0 - Reach) / cell) * cell;
-        x1 = MathF.Ceiling((x1 + Reach) / cell) * cell;
-        y1 = MathF.Ceiling((y1 + Reach) / cell) * cell;
-        return new BoardRect(x0, y0, x1 - x0, y1 - y0);
-    }
-}
-
-internal enum InkFill : byte { Draw, Drop, Chip }
-
-internal enum InkBox : byte { Draw, Nothing, Brackets }
-
-internal static class PageInk
-{
-    public const float DotAdvance = 0.45f, DotShift = 0.07f;
-
-    private static bool Dark(ScopeTone t) => t == ScopeTone.Bg || t == ScopeTone.Plate;
-
-    public static InkFill Fill(float w, float h, ScopeTone tone, float alpha)
-    {
-        if (Dark(tone)) return InkFill.Drop;
-        if (alpha <= 0.45f && w >= 40f && h >= 40f) return InkFill.Drop;
-        return alpha > 0.85f && w >= 14f && h >= 12f ? InkFill.Chip : InkFill.Draw;
-    }
-
-    public static bool Poly(ScopeTone tone, float alpha) => !Dark(tone) && alpha > 0.45f;
-
-    public static InkBox Box(float w, float h, ScopeTone tone, ScopeTone fill, float fillAlpha, bool chamfered, out float arm, out bool chip)
-    {
-        arm = 0f;
-        chip = false;
-        if (w < 14f || h < 12f) return InkBox.Draw;
-        bool filled = fillAlpha > 0f, solid = filled && !Dark(fill), card = filled && !solid && w >= 60f && h >= 20f, big = w >= 120f && h >= 60f;
-        bool cell = !filled && w >= 40f && w <= 120f && h >= 16f && h <= 32f && !chamfered;
-        if (!(solid || card || big || cell)) return InkBox.Draw;
-        chip = solid;
-        if (!solid && (tone == ScopeTone.Dim || tone == ScopeTone.Faint)) return InkBox.Nothing;
-        arm = big ? 10f : card ? 7f : cell ? 4f : 6f;
-        return InkBox.Brackets;
-    }
-
-    public static void Text(ref ScopeTone tone, ref bool bold, ref float alpha, float size, bool digits, bool onChip, ScopeTone chipTone)
-    {
-        if (Dark(tone))
-        {
-            tone = onChip ? chipTone : ScopeTone.Hi;
-            bold = true;
-        }
-        if ((tone == ScopeTone.Dim || tone == ScopeTone.Faint) && (bold || size > 12f || digits)) { tone = ScopeTone.Ink; alpha = 1f; }
-        if (tone == ScopeTone.Amber || tone == ScopeTone.Red) bold = true;
-    }
-
-    public static bool HasDigit(ReadOnlySpan<char> s)
-    {
-        foreach (char c in s) if ((uint)(c - '0') <= 9u) return true;
-        return false;
-    }
-
-    public static bool IsDecimal(ReadOnlySpan<char> s, int i) => s[i] == '.' && i > 0 && i + 1 < s.Length && (uint)(s[i - 1] - '0') <= 9u && (uint)(s[i + 1] - '0') <= 9u;
-
-    public static int Decimals(ReadOnlySpan<char> s)
-    {
-        int n = 0;
-        for (int i = 1; i + 1 < s.Length; i++) if (IsDecimal(s, i)) n++;
-        return n;
-    }
-}
-
-/// <summary>
-/// Packs the small gauges under the Tac Board (G-load, autopilot mode, radio) into at most two lines and merges in gauges
-/// that other extensions registered.
-/// </summary>
 internal static class GaugeRow
 {
     public const int Slots = 4;
-
-    public const float GlyphW = 22f, WordGap = 6f, SubGap = 8f;
-
-    public static float Width(float label, float value, float sub) =>
-        GlyphW + (float)Math.Ceiling(label) + WordGap + (float)Math.Ceiling(value) + (sub > 0f ? SubGap + (float)Math.Ceiling(sub) : 0f);
-
-    public static int Pack(ReadOnlySpan<float> widths, Span<float> x, Span<int> row)
-    {
-        int rows = widths.Length == 0 ? 0 : 1;
-        float at = 0f;
-        for (int i = 0; i < widths.Length; i++)
-        {
-            if (at > 0f && at + ScopeLayout.GaugeSpace + widths[i] > ScopeLayout.WingW) { rows++; at = 0f; }
-            if (at > 0f) at += ScopeLayout.GaugeSpace;
-            x[i] = at;
-            row[i] = rows - 1;
-            at += widths[i];
-        }
-        return rows;
-    }
-
-    public static int Lines(ReadOnlySpan<float> widths)
-    {
-        Span<float> x = stackalloc float[widths.Length];
-        Span<int> row = stackalloc int[widths.Length];
-        return Pack(widths, x, row);
-    }
-
-    public static int Lay(float[] label, float[] value, float[] sub, int count, float[] widths, out bool subs)
-    {
-        int lines = 0;
-        subs = true;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            subs = pass == 0;
-            for (int i = 0; i < count; i++) widths[i] = Width(label[i], value[i], subs ? sub[i] : 0f);
-            lines = Lines(new ReadOnlySpan<float>(widths, 0, count));
-            if (lines <= 2) break;
-        }
-        return Math.Min(lines, 2);
-    }
 
     public static int Merge(GaugeSpec[] page, int pageCount, GaugeSpec[] registered, int registeredCount, GaugeSpec[] into)
     {
@@ -627,7 +204,7 @@ internal static class CornerLayout
 {
     public const float MapInsetX = 4f, MapInsetTop = 6f, MapInsetBottom = 12f, MapArm = 18f;
 
-    public const float NorthTick = 8f, NorthGap = 3f, NorthClear = 8f;
+    public const float NorthTick = 10f, NorthGap = 4f, NorthClear = 8f;
 
     public static CornerFurniture Map(float l, float t, float r, float b, float screenBottom, float k)
     {
@@ -676,17 +253,6 @@ internal static class CornerLayout
         }
         return n;
     }
-}
-
-internal static class RouteLayout
-{
-    public const float W = 281f, H = 133f, RowH = 24f, RowsTop = 26f, DialTop = 20f, Dial = 109f, Gap = 12f, BarY = 123f;
-
-    public static BoardRect Row(int i) => new BoardRect(0f, RowsTop + i * RowH, W, RowH);
-
-    public static BoardRect DialBox() => new BoardRect(0f, DialTop, Dial, Dial);
-
-    public static BoardRect RowBesideDial(int i) => new BoardRect(Dial + Gap, RowsTop + i * RowH, W - Dial - Gap, RowH);
 }
 
 internal sealed class LampChange

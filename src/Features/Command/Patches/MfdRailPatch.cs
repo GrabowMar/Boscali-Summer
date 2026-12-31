@@ -139,7 +139,6 @@ internal static class MfdRailPatch
             MfdPanelDock.DockModScreens(MfdPanelInstaller.ResolveMfd());
             ReLayoutForActiveScreen(MfdSinglePanelPatch.ActiveScreen);
             MfdPanelDock.FitToPage();
-            MfdPanelDock.SyncGlass();
         }
     }
 

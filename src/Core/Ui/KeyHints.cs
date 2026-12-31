@@ -21,7 +21,7 @@ internal readonly struct FirstStep
 /// Features are read through Core: their key rows on the settings board and their Core.State bindings.</summary>
 internal sealed class KeyHints : MonoBehaviour, ISceneService
 {
-    private const float TickSeconds = 0.5f, NamesSeconds = 5f, RowPt = NativeType.Body, RowStep = 22f;
+    private const float TickSeconds = 0.5f, NamesSeconds = 5f;
     private const string RadialAction = "Radial Menu", MapAction = "Map";
     private const int Menu = 0, QuickMap = 1, Map = 2, Panel = 3, Wingman = 4, Autopilot = 5, Support = 6, Mark = 7, TakeControl = 8;
 
@@ -35,20 +35,18 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     private SettingsRegistry registry;
     private ClientSettingsBoard board;
     private ConfigEntry<KeyHintMode> mode;
-    private ConfigEntry<float> flownSaved;
     private ConfigEntry<int> done;
     private ConfigEntry<KeyCode> dismiss;
 
     private readonly List<KeyHint> candidates = new List<KeyHint>(12), rows = new List<KeyHint>(KeyHintRules.MaxRows);
+    private Aircraft flownIn;
     private float flown, nextTick, lastTick, nextNames;
     private bool unsaved;
     private KeyCode menuKey, supportKey;
     private bool padMenu, flying, visible, gameHud;
 
-    private RectTransform panel;
-    private CanvasGroup group;
-    private TextMeshProUGUI head, keys, texts;
-    private string drawnKeys, drawnTexts;
+    private GlassPen pen;
+    private float drawnTop, drawnQuiet;
 
     internal void Configure(SettingsRegistry settings, ClientSettingsBoard clientBoard)
     {
@@ -56,22 +54,19 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         registry = settings;
         board = clientBoard;
         mode = settings.File.Bind("KeyHints", "Mode", KeyHintMode.Auto,
-            "Key list on the flight HUD. Auto shows it for your first ten minutes of flying, On always, Off never.");
-        flownSaved = settings.File.Bind("KeyHints", "FlownSeconds", 0f,
-            "Seconds flown with the Auto key hints so far. Set to 0 to see them again.");
+            "Key list on the flight HUD. Auto shows it on the ground and hides it after liftoff, On always, Off never.");
         done = settings.File.Bind("KeyHints", "StepsDone", 0, "First steps of the HELP page already done (bit mask).");
         dismiss = settings.File.Bind("Keys", "KeyHintsDismissKey", KeyCode.F11,
             "Press while the HUD key list shows to turn it off. None disables the key.");
         clientBoard.AddKey(MfdStrings.Shell.HideKeyHintsLabel, MfdStrings.Shell.HideKeyHintsHelp, dismiss, false);
-        flown = flownSaved.Value;
         AvFocusNav.DeviceChanged += OnDeviceChanged;
-        clientBoard.Add(new ClientSettingChoice("FLIGHT AIDS", MfdStrings.Shell.KeyHintsChoiceLabel,
+        clientBoard.Add(new ClientSettingChoice<KeyHintMode>("FLIGHT AIDS", MfdStrings.Shell.KeyHintsChoiceLabel,
             MfdStrings.Shell.KeyHintsChoiceHelp,
             mode, new[] { MfdStrings.Shell.KeyHintsModeAuto, MfdStrings.Shell.KeyHintsModeOn, MfdStrings.Shell.KeyHintsModeOff }, null, tab: SettingsTab.Hud));
     }
 
     internal KeyHintMode Mode { get => mode.Value; set { mode.Value = value; nextTick = 0f; } }
-    internal float Flown { get => flown; set { flown = value; flownSaved.Value = value; nextTick = 0f; } }
+    internal float Flown { get => flown; set { flown = value; nextTick = 0f; } }
     internal bool Visible => visible;
     internal IReadOnlyList<KeyHint> Rows => rows;
     internal bool Wanted => KeyHintRules.Alpha(mode.Value, flown) > 0f;
@@ -95,7 +90,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     {
         AvFocusNav.DeviceChanged -= OnDeviceChanged;
         Save();
-        if (panel != null) Destroy(panel.gameObject);
+        LeftColumn.Set(LeftBlock.Keys, 0f);
+        pen?.Destroy();
         if (Live == this) Live = null;
     }
 
@@ -112,9 +108,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     private void Save()
     {
-        if (flownSaved == null) return;
-        if (flownSaved.Value != flown) Keep(flownSaved, flown);
-        if (unsaved) flownSaved.ConfigFile.Save();
+        if (unsaved) done.ConfigFile.Save();
         unsaved = false;
     }
 
@@ -129,10 +123,13 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             Tick(Mathf.Clamp(now - lastTick, 0f, 1f));
             lastTick = now;
         }
-        bool show = panel != null && flying && !gameHud && rows.Count > 0 && Wanted && CockpitOverlayGate.Open() &&
-            !MapTool.QuickMapActive && !UnitControlState.IsPossessing;
-        if (panel != null && panel.gameObject.activeSelf != show) panel.gameObject.SetActive(show);
+        bool show = flying && !gameHud && rows.Count > 0 && Wanted && CockpitOverlayGate.Open() && (mode.Value == KeyHintMode.On || HudFocus.Quiet >= 1f) &&
+            !TopCentre.WarningUp && !MapTool.QuickMapActive && !UnitControlState.IsPossessing && GlassPen.Ready(ref pen, HudLayer.Static, "Keys");
         visible = show;
+        if (pen == null || !pen.Alive) return;
+        pen.Show(show ? KeyHintRules.Alpha(mode.Value, flown) * LeftColumn.BootAlpha : 0f);
+        if (!show) LeftColumn.Set(LeftBlock.Keys, 0f);
+        else if (LeftColumn.Top(LeftBlock.Keys) != drawnTop || HudFocus.Quiet != drawnQuiet) Draw();
     }
 
     // Key taps are too short for the slow tick. Only steps still open and a shown list are watched.
@@ -147,7 +144,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     private void Tick(float elapsed)
     {
-        flying = !Application.isBatchMode && GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
+        Aircraft aircraft = null;
+        flying = !Application.isBatchMode && GameManager.GetLocalAircraft(out aircraft) && aircraft != null && !aircraft.disabled;
         gameHud = TacBoardState.Look == 0; // MOD HUD set to GAME: nothing of the mod's on the glass
         // Looking all the bindings up makes 60 KB of garbage, so not on every tick.
         bool names = Time.unscaledTime >= nextNames;
@@ -159,13 +157,13 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             padMenu = menuKey == KeyCode.None && PadMenu() != null;
         }
 
-        if (flying && !GameplayUI.GameIsPaused && flown < KeyHintRules.AutoSeconds)
-        {
-            flown = Mathf.Min(KeyHintRules.AutoSeconds, flown + elapsed);
-        }
+        // Every aircraft starts anew; once it has flown the list stays away, also after a landing.
+        if (flying && flownIn != aircraft) { flownIn = aircraft; flown = 0f; }
+        if (flying && !GameplayUI.GameIsPaused && aircraft.radarAlt > KeyHintRules.LiftoffM) flown = Mathf.Min(KeyHintRules.AutoSeconds, flown + elapsed);
         if (GameplayUI.GameIsPaused) Save();
         WatchState();
-        if (flying && Wanted && HudLayer.Ensure()) Draw(names);
+        if (flying && Wanted && names) Candidates();
+        if (flying && Wanted && HudLayer.Ensure()) drawnTop = float.NaN;
     }
 
     private void WatchState()
@@ -250,15 +248,16 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     {
         bool cockpit = CockpitState.Autopilot.Available;
         candidates.Clear();
-        candidates.Add(new KeyHint(MenuName(), MfdStrings.Shell.KeyHintModMenu));
-        candidates.Add(new KeyHint(Game(MapAction), MfdStrings.Shell.KeyHintMapPanels));
-        candidates.Add(new KeyHint(ModName("MiscMenuKey"), MfdStrings.Shell.KeyHintHelp));
-        candidates.Add(new KeyHint(ModName("MapHoldKey"), MfdStrings.Shell.KeyHintQuickMap));
-        candidates.Add(new KeyHint(WingName(), MfdStrings.Shell.KeyHintWingOrders));
-        candidates.Add(new KeyHint(WingRosterState.WingOrders.Available ? Shortcut("CallWingman") : null, MfdStrings.Shell.KeyHintCallWingman));
-        candidates.Add(new KeyHint(cockpit ? Shortcut("AutopilotLevel") : null, MfdStrings.Shell.KeyHintAutopilotLevel));
-        candidates.Add(new KeyHint(ModName("CallKey"), MfdStrings.Shell.KeyHintCallSupport));
-        candidates.Add(new KeyHint(ModName("MarkCameraKey"), MfdStrings.Shell.KeyHintMarkPoint));
+        candidates.Add(new KeyHint(MenuName(), MfdStrings.Shell.KeyHintModMenu, AvIcon.ListDetails));
+        candidates.Add(new KeyHint(Game(MapAction), MfdStrings.Shell.KeyHintMapPanels, AvIcon.Map2));
+        candidates.Add(new KeyHint(ModName("MiscMenuKey"), MfdStrings.Shell.KeyHintHelp, AvIcon.QuestionMark));
+        candidates.Add(new KeyHint(ModName("FocusKey"), MfdStrings.Shell.KeyHintFocus, AvIcon.Focus2));
+        candidates.Add(new KeyHint(ModName("MapHoldKey"), MfdStrings.Shell.KeyHintQuickMap, AvIcon.Search));
+        candidates.Add(new KeyHint(WingName(), MfdStrings.Shell.KeyHintWingOrders, AvIcon.Formation));
+        candidates.Add(new KeyHint(WingRosterState.WingOrders.Available ? Shortcut("CallWingman") : null, MfdStrings.Shell.KeyHintCallWingman, AvIcon.Plus));
+        candidates.Add(new KeyHint(cockpit ? Shortcut("AutopilotLevel") : null, MfdStrings.Shell.KeyHintAutopilotLevel, AvIcon.Joystick));
+        candidates.Add(new KeyHint(ModName("CallKey"), MfdStrings.Shell.KeyHintCallSupport, AvIcon.CallDown));
+        candidates.Add(new KeyHint(ModName("MarkCameraKey"), MfdStrings.Shell.KeyHintMarkPoint, AvIcon.MapPin));
         KeyHintRules.Select(candidates, rows);
     }
 
@@ -297,69 +296,34 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     // ---- HUD ----
 
-    private void Draw(bool names)
+    private void Draw()
     {
-        if (!VanillaHudStyle.TryHudFont(out TMP_FontAsset font, out Material material)) return;
-        if (panel == null) Build(font, material);
-
-        Vector2 canvas = ((RectTransform)HudLayer.HudCanvas.transform).rect.size;
-        ZoneRect zone = HudZones.Of(HudZone.Keys, canvas.x, canvas.y);
-        panel.anchoredPosition = new Vector2(zone.X, -zone.Y);
-        panel.localScale = Vector3.one * (canvas.y / HudZones.RefHeight);
-        group.alpha = KeyHintRules.Alpha(mode.Value, flown);
-
-        Color ink = VanillaHudStyle.Colours.AllClear;
-        head.color = keys.color = texts.color = ink;
-        if (!names && drawnKeys != null) return;
-
-        Candidates();
-        var keyText = new System.Text.StringBuilder(128);
-        var actionText = new System.Text.StringBuilder(192);
-        foreach (KeyHint row in rows)
+        HudPlan plan = HudGlass.Plan;
+        float top = drawnTop = LeftColumn.Top(LeftBlock.Keys), k = plan.LeftK;
+        drawnQuiet = HudFocus.Quiet;
+        string hide = dismiss.Value == KeyCode.None ? null : KeyBindControl.Name(dismiss.Value);
+        int all = rows.Count + (hide != null ? 1 : 0), fit;
+        // Rows move closer before one is given up, and all end above the game's missile text over the map.
+        float room = (HudZones.KeysBottom - top) / k, row = Mathf.Clamp(room / Mathf.Max(1, all), HudZones.MinKeyRow, HudZones.KeyRow), y = row * 0.5f;
+        fit = Mathf.Clamp((int)(room / row + 0.01f), 0, all);
+        pen.Place(plan.Left, top, k);
+        pen.Begin();
+        pen.Quiet = drawnQuiet;
+        int longest = hide?.Length ?? 0;
+        foreach (KeyHint hint in rows) longest = Mathf.Max(longest, hint.Key.Length);
+        float column = Mathf.Max(24f, pen.Width(longest, GlassType.Label) + 10f);
+        for (int i = 0; i < fit; i++, y += row)
         {
-            keyText.Append(row.Key).Append('\n');
-            actionText.Append(row.Text).Append('\n');
+            // The row that hides the list is the last one to go.
+            bool last = hide != null && i == fit - 1;
+            // The key on a line, then what it is for as a sign and a word.
+            pen.Line(12f, y + row * 0.5f - 2f, 12f + column, y + row * 0.5f - 2f, ScopeTone.Ink, 0.7f, GlassType.Thin);
+            pen.Text(last ? hide : rows[i].Key, 12f + column * 0.5f, y, GlassType.Label, ScopeTone.Hi, HudAlign.Center);
+            pen.Icon(last ? AvIcon.EyeOff : rows[i].Icon, column + 32f, y, 18f, ScopeTone.Ink);
+            pen.Text(last ? MfdStrings.Shell.KeyHintsHideRow : rows[i].Text, column + 50f, y, GlassType.Label, ScopeTone.Ink);
         }
-        if (dismiss.Value != KeyCode.None)
-        {
-            keyText.Append(KeyBindControl.Name(dismiss.Value));
-            actionText.Append(MfdStrings.Shell.KeyHintsHideRow);
-        }
-
-        string nextKeys = keyText.ToString().TrimEnd(), nextTexts = actionText.ToString().TrimEnd();
-        if (nextKeys == drawnKeys && nextTexts == drawnTexts) return;
-        drawnKeys = keys.text = nextKeys;
-        drawnTexts = texts.text = nextTexts;
-
-        // The longest key sets the second column.
-        float column = Mathf.Ceil(keys.GetPreferredValues(nextKeys).x) + 14f;
-        texts.rectTransform.anchoredPosition = new Vector2(column, -RowStep);
-    }
-
-    private void Build(TMP_FontAsset font, Material material)
-    {
-        var go = new GameObject("BoscaliKeyHints", typeof(RectTransform), typeof(CanvasGroup));
-        panel = (RectTransform)go.transform;
-        panel.SetParent(HudLayer.Static, false);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
-        group = go.GetComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
-        head = Line("Head", font, material, NativeType.Label, 0f);
-        head.text = MfdStrings.Shell.KeysHeader;
-        head.fontStyle = FontStyles.Bold;
-        keys = Line("Keys", font, material, RowPt, RowStep);
-        keys.fontStyle = FontStyles.Bold;
-        texts = Line("Texts", font, material, RowPt, RowStep);
-        drawnKeys = drawnTexts = null;
-    }
-
-    private TextMeshProUGUI Line(string name, TMP_FontAsset font, Material material, float size, float top)
-    {
-        TextMeshProUGUI text = HudText.Make(panel, name, font, material, TextAlignmentOptions.TopLeft, size);
-        RectTransform rect = text.rectTransform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -top);
-        rect.sizeDelta = new Vector2(420f, 20f);
-        return text;
+        pen.Rail(0f, 0f, fit * row);
+        pen.End();
+        LeftColumn.Set(LeftBlock.Keys, fit > 0 ? top + fit * row * k : 0f);
     }
 }

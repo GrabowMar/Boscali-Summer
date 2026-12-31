@@ -15,6 +15,8 @@ internal sealed class Uh14Systems : MonoBehaviour, ICockpitGlassFeed
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private RotorShaft shown;
+    [SerializeField] private RotorShaft[] shafts;
+    [SerializeField] private float builtCollectiveMin;
     [SerializeField] private AeroPart deck, mast, boom, fin, tailHub;
     [SerializeField] private Transform swashLower, swashUpper, rotorHead, tailRotor;
     [SerializeField] private Vector3 swashLowerRest, swashUpperRest;
@@ -50,10 +52,12 @@ internal sealed class Uh14Systems : MonoBehaviour, ICockpitGlassFeed
     internal float Temp => temp;
 
     internal void Bind(Aircraft owner, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes,
-        RotorShaft rotor, LandingGear[] legs)
+        RotorShaft[] rotors, LandingGear[] legs)
     {
         aircraft = owner;
-        shown = rotor;
+        shafts = rotors;
+        shown = rotors[0];
+        builtCollectiveMin = shown.collectiveMin;
         gear = legs;
         deck = parts["Fuselage_Engine"];
         mast = parts["Rotor_Mast"];
@@ -151,6 +155,8 @@ internal sealed class Uh14Systems : MonoBehaviour, ICockpitGlassFeed
         if (aircraft.radarAlt < 1f) inputs.brake = 1f;
 
         float ratio = RotorRatio;
+        if (aircraft.Ignition)
+            foreach (RotorShaft shaft in shafts) shaft.collectiveMin = Uh14Domain.DroopCollectiveMin(builtCollectiveMin, shaft.GetRPMRatio());
         bool tail = !boom.IsDetached() && !fin.IsDetached() && !tailHub.IsDetached();
         if (tail)
         {

@@ -139,20 +139,24 @@ internal static class BulletHitMarkPatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.BulletTrajectoryTrace;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
+    private static void Prefix(bool ___impacted, out bool __state)
+    {
+        if (BuildingDamageService.Active == null) { __state = true; return; }
+        __state = ___impacted;
+    }
 
     private static void Postfix(bool __state, bool ___impacted, GlobalPosition ___position, WeaponInfo info, Unit owner)
     {
+        if (__state || !___impacted || info == null) return;
+        BuildingDamageService active = BuildingDamageService.Active;
+        if (active == null) return;
         try
         {
-            if (!__state && ___impacted && info != null && BuildingDamageService.Active != null)
-            {
-                if (info.blastDamage >= 5f || info.pierceDamage >= 60f)
-                    BuildingDamageService.Active.ShellImpact(___position, info.blastDamage, info.pierceDamage,
-                        owner != null ? owner.persistentID : PersistentID.None);
-                else
-                    BuildingDamageService.Active.Gun(___position);
-            }
+            if (info.blastDamage >= 5f || info.pierceDamage >= 60f)
+                active.ShellImpact(___position, info.blastDamage, info.pierceDamage,
+                    owner != null ? owner.persistentID : PersistentID.None);
+            else
+                active.Gun(___position);
         }
         catch (Exception e)
         {

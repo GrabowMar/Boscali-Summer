@@ -412,7 +412,7 @@ namespace UnityEngine
     {
         public static bool isBatchMode { get; set; }
         public static string version => "test";
-        public static string unityVersion => "2022.3";
+        public static string unityVersion => "6000.3.28f1";
         public static string dataPath => AppContext.BaseDirectory;
     }
 

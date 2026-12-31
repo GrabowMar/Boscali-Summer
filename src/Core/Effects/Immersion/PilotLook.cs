@@ -1,26 +1,21 @@
-using System;
 using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
-// Which suit a pilot wears. Meridian's four people share one suit and differ in its paint. Decided from what every PC already
-// knows about the aircraft, so joined players see the same without a message.
+// The player's own pick in the settings; the numbers after Auto follow PilotLook.
+internal enum PilotModel { Auto, Bdf, Pala, Meridian }
+
+// Which pilot sits there: one model per side. Every PC knows the side, so joined players see the same without a message.
+// Only the player's own pick (Pick) stays on his own PC.
 internal static class PilotLook
 {
-    internal const int Bdf = 0, Pala = 1, Ronin = 2, Widow = 3, Pickle = 4, Second = 5, Count = 6;
+    internal const int Bdf = 0, Pala = 1, Meridian = 2, Count = 3;
 
-    internal static int Of(string faction, int seat, string unit, bool player, uint id)
-    {
-        if (faction == SideNames.Pala) return Pala;
-        if (faction != SideNames.Pmc) return Bdf;
-        if (seat > 0) return Second;
-        if (player) return Ronin;
-        if (unit != null && unit.StartsWith("widow", StringComparison.OrdinalIgnoreCase)) return Widow;
-        if (unit != null && unit.StartsWith("pickle", StringComparison.OrdinalIgnoreCase)) return Pickle;
-        return id % 2 == 0 ? Widow : Pickle;
-    }
+    internal static int Of(string faction) => faction == SideNames.Pala ? Pala : faction == SideNames.Pmc ? Meridian : Bdf;
 
-    internal static string Mesh(int look) => look == Bdf ? "" : look == Pala ? "-pala" : "-meridian";
-    internal static string Maps(int look) => look == Bdf ? "" : look == Pala ? "_pala" : "_meridian";
-    internal static string Paint(int look) => Maps(look) + (look == Widow ? "_widow" : look == Pickle ? "_pickle" : look == Second ? "_second" : "");
+    internal static int Pick(PilotModel model, int look) => model == PilotModel.Auto ? look : (int)model - 1;
+
+    private static readonly string[] Names = { "", "pala", "meridian" };
+    internal static string Mesh(int look) => look == Bdf ? "" : "-" + Names[look];
+    internal static string Maps(int look) => look == Bdf ? "" : "_" + Names[look];
 }

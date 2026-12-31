@@ -176,7 +176,7 @@ internal sealed class GroundKolos : GroundTemplate
         GameObject clone = GroundGrafts.Clone(build, donor, build.Prefab.transform, name);
         if (!GroundGrafts.Find(clone, out turret, out launcher)) return;
         clone.transform.SetLocalPositionAndRotation(at, Quaternion.identity);
-        GroundGrafts.SetCells(build, clone, turret, launcher, rounds, intervalS, reloadS, 0.3f, parts);
+        GroundGrafts.SetCells(build.Vehicle, clone, turret, launcher, rounds, intervalS, reloadS, 0.3f, parts);
     }
 
     private void BindCells(GroundBuild build)
@@ -211,7 +211,7 @@ internal sealed class GroundKolos : GroundTemplate
         if (!GroundGrafts.Find(clone, out Turret turret, out Gun gun)) return;
         clone.transform.SetLocalPositionAndRotation(ring != null ? Vector3.zero : corner.At, Quaternion.identity);
         FiringCone keepOut = GroundGrafts.Exclude(root, "kolos_" + corner.Node + "_excl", corner.At, corner.KeepOutYaw, 0f, corner.KeepOutHalf);
-        GroundGrafts.SetGun(build, turret, gun, new GroundMount
+        GroundGrafts.SetGun(build.Vehicle, turret, gun, new GroundMount
         {
             Detectors = mounts.Eyes, Parts = parts, Cones = new[] { keepOut },
             TraverseRate = 120f, ElevationRate = 100f, MinElevation = -8f, MaxElevation = 85f,
@@ -242,7 +242,7 @@ internal sealed class GroundKolos : GroundTemplate
         GameObject clone = GroundGrafts.Clone(build, GroundDonor.Laser, build.Prefab.transform, "kolos_laser");
         if (!GroundGrafts.Find(clone, out mounts.Beam, out mounts.Laser)) return;
         clone.transform.SetLocalPositionAndRotation(new Vector3(1.50f, 8.40f, 4.00f), Quaternion.identity);
-        GroundGrafts.SetLaser(build, mounts.Beam, mounts.Laser, new GroundMount
+        GroundGrafts.SetLaser(build.Vehicle, mounts.Beam, mounts.Laser, new GroundMount
         {
             Detectors = mounts.Eyes, Parts = parts,
             TraverseRate = 150f, ElevationRate = 120f, MinElevation = -5f, MaxElevation = 88f,

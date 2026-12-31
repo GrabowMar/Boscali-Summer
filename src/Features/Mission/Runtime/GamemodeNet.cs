@@ -194,7 +194,7 @@ internal sealed class GamemodeNet
         }
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated || NetHub.Live == null) return;
+        if (!NetHub.CanSendToServer(client) || NetHub.Live == null) return;
         requestedClient = client;
         requestedPeer = client.Player;
         requestedHq = player != null ? player.HQ : null;
@@ -211,7 +211,7 @@ internal sealed class GamemodeNet
         if (runtime == null || !GameAccess.IsServer() || query.Protocol != ProtocolVersion ||
             query.Mode == GameModeKind.None || query.Mode != GamemodeRuntime.Kind || sender == null ||
             !sender.IsAuthenticated || !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
-            !replies.Allow(PlayerIdentity.Of(player), Time.unscaledTime, 0.75f)) return;
+            !replies.Allow(NetChannels.SenderKey(sender, player), Time.unscaledTime, 0.75f)) return;
 
         for (int i = lateJoin.Count - 1; i >= 0; i--)
             if (ReferenceEquals(lateJoin[i].Peer, sender)) lateJoin.RemoveAt(i);
@@ -226,14 +226,14 @@ internal sealed class GamemodeNet
 
     internal void ReceiveReply(INetworkPlayer sender, GamemodeReply reply)
     {
+        if (runtime == null || GameAccess.IsServer() || reply.Protocol != ProtocolVersion || reply.Mission == 0 ||
+            reply.Status.Mode == GameModeKind.None || reply.Status.Mode != GamemodeRuntime.Kind ||
+            !ReferenceEquals(observedMission, MissionManager.CurrentMission) || !NetHub.IsCurrentServerPeer(sender))
+            return;
         NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
         NetworkClient client = networkManager != null ? networkManager.Client : null;
+        if (client == null) return;
         GameManager.GetLocalPlayer<Player>(out Player player);
-        if (runtime == null || GameAccess.IsServer() || !ReferenceEquals(observedMission, MissionManager.CurrentMission) ||
-            reply.Protocol != ProtocolVersion || reply.Mission == 0 || reply.Status.Mode == GameModeKind.None ||
-            reply.Status.Mode != GamemodeRuntime.Kind || client == null || !client.Active || !client.IsConnected ||
-            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player))
-            return;
 
         bool push = reply.Scene == 0 && reply.Token == 0;
         if (!push)

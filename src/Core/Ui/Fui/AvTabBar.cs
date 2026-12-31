@@ -6,13 +6,13 @@ using BoscaliSummer.Core.Ui.Pure;
 namespace BoscaliSummer.Core.Ui;
 
 /// <summary>
-/// Draws the tab buttons under a panel header, wraps them into rows when labels need room, can hide single tabs and slides
+/// Draws the tab buttons under a panel header, puts the signs above the words and then wraps into rows when labels need room, can hide single tabs and slides
 /// the underline to the one picked.
 /// </summary>
 public sealed class AvTabBar : AvPart
 {
-    public const int MaxPerRow = 6;
-    public const float TabHeight = 34f;
+    public const int MaxPerRow = 6, MaxStacked = 8;
+    public const float TabHeight = 44f;
     private readonly AvControl[] tabs;
     private readonly bool[] hidden;
     private readonly Image bottomRule;
@@ -78,10 +78,20 @@ public sealed class AvTabBar : AvPart
         get { int n = 0; foreach (bool h in hidden) if (!h) n++; return n; }
     }
 
-    private int Rows(float width)
+    private int Rows(float width) => Rows(width, out _);
+
+    // One row with the signs above the words beats two rows with them beside.
+    private int Rows(float width, out bool stack)
+    {
+        int beside = RowsFor(width, false), above = beside > 1 ? RowsFor(width, true) : beside;
+        stack = above < beside;
+        return stack ? above : beside;
+    }
+
+    private int RowsFor(float width, bool stack)
     {
         int count = Visible;
-        for (int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)MaxPerRow)); rows < count; rows++)
+        for (int rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)(stack ? MaxStacked : MaxPerRow))); rows < count; rows++)
         {
             int perRow = (count + rows - 1) / rows, v = 0;
             if ((count + perRow - 1) / perRow != rows) continue;
@@ -92,7 +102,7 @@ public sealed class AvTabBar : AvPart
                 if (hidden[i]) continue;
                 if (v % perRow == 0) used = 0f;
                 else used += 4f;
-                used += Mathf.Max(48f, tabs[i].PreferredWidth);
+                used += Mathf.Max(48f, tabs[i].TabWidth(stack));
                 if (used > width) { fits = false; break; }
                 v++;
             }
@@ -115,7 +125,8 @@ public sealed class AvTabBar : AvPart
         AvLay.Place(bottomRule.rectTransform, 0f, s.H - 1f, s.W, 1f);
         int count = Visible;
         if (count == 0) return;
-        int rows = Rows(s.W), perRow = (count + rows - 1) / rows;
+        int rows = Rows(s.W, out bool stack), perRow = (count + rows - 1) / rows;
+        foreach (AvControl t in tabs) t.Stacked = stack;
         for (int row = 0, v = 0; row < rows; row++)
         {
             int inRow = Mathf.Min(perRow, count - row * perRow);
@@ -124,7 +135,7 @@ public sealed class AvTabBar : AvPart
             for (int n = 0; n < inRow; v++)
             {
                 if (hidden[v]) continue;
-                float preferred = Mathf.Max(48f, tabs[v].PreferredWidth);
+                float preferred = Mathf.Max(48f, tabs[v].TabWidth(stack));
                 widest = Mathf.Max(widest, preferred);
                 total += preferred;
                 n++;
@@ -135,7 +146,7 @@ public sealed class AvTabBar : AvPart
             for (int i = start; i < end; i++)
             {
                 if (hidden[i]) continue;
-                float share = widest * inRow <= avail ? avail / inRow : Mathf.Max(48f, tabs[i].PreferredWidth) + spare;
+                float share = widest * inRow <= avail ? avail / inRow : Mathf.Max(48f, tabs[i].TabWidth(stack)) + spare;
                 float w = i == end - 1 ? Mathf.Max(0f, s.W - x) : Mathf.Floor(share);
                 AvLay.Place(tabs[i].Rect, x, row * (TabHeight + 2f), w, TabHeight);
                 spots[i] = new Vector3(x, row * (TabHeight + 2f), w);
@@ -151,7 +162,7 @@ public sealed class AvTabBar : AvPart
         {
             Image bar = AvLay.Solid(Rect, "Glide", Color.clear);
             bar.raycastTarget = false;
-            AvLay.Nest((RectTransform)bar.transform, false);
+            AvLay.Nest((RectTransform)bar.transform, false, tmpChannels: false);
             glide = bar.gameObject.AddComponent<AvTabGlide>();
             glide.Bar = bar;
         }
@@ -191,7 +202,7 @@ internal sealed class AvTabGlide : MonoBehaviour
         if (t >= 1f) Stop();
     }
 
-    private void OnDisable() { if (Bar != null) Bar.enabled = false; }
+    private void OnDisable() { t = 1f; enabled = false; if (Bar != null) Bar.enabled = false; }
 
     private void Stop() { t = 1f; Bar.enabled = false; enabled = false; }
 

@@ -145,7 +145,7 @@ internal sealed class HangarPresets
                 result.Set(Decode(fields[1]), slot, new HangarPreset
                 {
                     Name = Decode(fields[3]), Fuel = fuel, Livery = Decode(fields[5]),
-                    Variant = Decode(fields[6]), Parts = Unpack(fields[7]), Stations = Unpack(fields[8]),
+                    Variant = Decode(fields[6]), Parts = TuningRules.TrimToBudget(Unpack(fields[7])), Stations = Unpack(fields[8]),
                 });
             }
             catch (FormatException) { continue; }

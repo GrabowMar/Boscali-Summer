@@ -32,7 +32,7 @@ public static class AirfieldLook
     public const float ChosenRadius = 16f;
     /// <summary>A click this near the middle of a disc picks it.</summary>
     public const float Reach = 22f;
-    public const float LabelHeight = 18f;
+    public const float LabelHeight = 20f;
     private const int Segments = 20;
     private const float Soft = .8f;
 

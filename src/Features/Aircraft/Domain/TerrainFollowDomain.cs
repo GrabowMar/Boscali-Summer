@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
@@ -11,6 +12,6 @@ internal static class TerrainFollowDomain
         float wanted = Math.Max(-6f, Math.Min(26f, (targetAglM - Math.Min(aglM, aheadClearanceM)) * 0.4f)); // a steeper dive cannot be pulled out of in time
         float accel = Math.Max(-4f, Math.Min(20f, (wanted - climbMs) * 1.2f));
         float up = Math.Max(0.5f, upright);
-        return (1f + accel / 9.81f) / up - up;
+        return (Scalar.Pull + accel) / Scalar.G / up - up * (Scalar.Pull / Scalar.G);
     }
 }

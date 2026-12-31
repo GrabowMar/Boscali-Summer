@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using BepInEx.Configuration;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Avionics;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects.Dlss;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -41,6 +45,7 @@ internal sealed partial class SettingsMfdPanel
         ("TERRAIN", AvIcon.Eye),
         ("FLIGHT AIDS", AvIcon.FlightPath),
         ("COMMS", AvIcon.Message2),
+        ("MOUSE AIM", AvIcon.Crosshair),
         ("CONTROLLER", AvIcon.Gamepad),
         ("COCKPIT MENU", AvIcon.Dpad),
         ("COLOUR GRADE", AvIcon.AdjustmentsHorizontal),
@@ -65,6 +70,9 @@ internal sealed partial class SettingsMfdPanel
         ("OTHER MODS", AvIcon.Link),
         ("RENDERING", AvIcon.Activity),
         ("DLSS & UPSCALING", AvIcon.Bolt),
+        ("FRAME BUDGET", AvIcon.Gauge),
+        ("BASE GAME", AvIcon.Settings),
+        ("FAR UNITS", AvIcon.Radar2),
         ("WORLD", AvIcon.World),
     };
 
@@ -120,55 +128,215 @@ internal sealed partial class SettingsMfdPanel
     private void BuildHudPage(AvFlow flow, int page)
     {
         AvTabs tabs = AvTabs.Segmented(flow, new[] { MfdStrings.Settings.Board, MfdStrings.Settings.Visor, MfdStrings.Settings.FlightAids, MfdStrings.Settings.Controls });
+        string[] tips = { MfdStrings.Tips.SetBoard, MfdStrings.Tips.SetVisor, MfdStrings.Tips.SetAids, MfdStrings.Tips.SetControls };
+        for (int i = 0; i < tips.Length; i++) AvTip.Set(tabs.SegmentedBar.Options[i].Rect, tips[i]);
 
         BuildTacBoardRows(tabs.Page(0), tabs.Page(1), page);
         BuildBoardRows(tabs.Page(1), page, SettingsTab.Hud, section => section == "TERRAIN");
-        BuildBoardRows(tabs.Page(2), page, SettingsTab.Hud, section => section != "TERRAIN" && section != "CONTROLLER" && section != "COCKPIT MENU");
-        BuildBoardRows(tabs.Page(3), page, SettingsTab.Hud, section => section == "CONTROLLER" || section == "COCKPIT MENU");
+        BuildBoardRows(tabs.Page(2), page, SettingsTab.Hud, section => section != "TERRAIN" && section != "MOUSE AIM" && section != "CONTROLLER" && section != "COCKPIT MENU");
+        BuildBoardRows(tabs.Page(3), page, SettingsTab.Hud, section => section == "MOUSE AIM" || section == "CONTROLLER" || section == "COCKPIT MENU");
         BuildKeyRows(tabs.Page(3), page);
     }
 
     private void BuildVisualsPage(AvFlow flow, int page)
     {
+        ConfigEntry<VisualTier> visualEntry = null;
+        bool hasVisualSlider = registry != null &&
+            registry.TryGet("Effects", "VisualQuality", out visualEntry);
         bool hasVisuals = HasAnyVisibleRows(SettingsTab.Visuals);
         bool hasCompat = HasAnyVisibleRows(SettingsTab.Compat);
-        if (!hasVisuals && !hasCompat)
+        if (!hasVisualSlider && !hasVisuals && !hasCompat)
         {
             flow.Section(AvIcon.Eye, MfdStrings.Settings.Visuals, MfdStrings.Settings.Unavailable);
             flow.Add(new AvNote(flow.Content) { MinHeight = 18f }).Set(MfdStrings.Settings.NothingInstalledForThisPage);
             return;
         }
-        if (hasVisuals)
+        if (hasVisualSlider)
         {
+            flow.Section(AvIcon.Eye, MfdStrings.SettingsUi.VisualQualitySection);
+            var visualRow = flow.Add(new SetRingRow(flow.Content));
+            const int maxTier = VisualProfile.VisualTierCount - 1;
+            Ring(flow, visualRow, page, MfdStrings.Settings.VisualQuality,
+                () => MfdStrings.Settings.VisualTierLabel((int)visualEntry.Value),
+                () => (int)visualEntry.Value / (float)maxTier,
+                norm => visualEntry.Value = VisualProfile.ClampVisual(Mathf.RoundToInt(norm * maxTier)),
+                d => visualEntry.Value = VisualProfile.ClampVisual((int)visualEntry.Value + d),
+                MfdStrings.SettingsUi.TipVisualQuality);
+
+            var summaryNote = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall));
+            var adaptiveNote = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
+            int lastSel = -1, lastEff = -1;
+            void RefreshVisualSummary()
+            {
+                int sel = (int)visualEntry.Value;
+                int eff = (int)FxBus.EffectiveVisualTier;
+                if (sel == lastSel && eff == lastEff) return;
+                lastSel = sel;
+                lastEff = eff;
+                summaryNote.Set(MfdStrings.SettingsUi.VisualSummary(sel), AvState.Info);
+                if (eff != sel)
+                    adaptiveNote.Set(MfdStrings.SettingsUi.AdaptiveActiveVisualNote(MfdStrings.Settings.VisualTierLabel(eff)), AvState.Caution);
+                else
+                    adaptiveNote.Set("", AvState.Inert);
+                adaptiveNote.SetShown(eff != sel);
+            }
+            RefreshVisualSummary();
+            flow.Ticker.Add(page, AvTickRate.Slow, RefreshVisualSummary);
+        }
+        if (hasVisuals)
             BuildBoardRows(flow, page, SettingsTab.Visuals, collapsible: true);
-            BoardResetButton(flow, SettingsTab.Visuals, MfdStrings.SettingsUi.ResetGroupVisuals);
+        if (hasVisualSlider || hasVisuals)
+        {
+            BoardResetButton(flow, SettingsTab.Visuals, MfdStrings.SettingsUi.ResetGroupVisuals,
+                hasVisualSlider ? () => visualEntry.Value = VisualProfile.DefaultVisual : (Action)null);
         }
         if (hasCompat) BuildBoardRows(flow, page, SettingsTab.Compat, collapsible: true);
     }
 
     private void BuildPerformancePage(AvFlow flow, int page)
     {
-        if (clientBoard != null)
+        var telemetryNote = flow.Add(new AvNote(flow.Content, AvTextRole.DataSmall) { MinHeight = 18f });
+        AvTip.Set(telemetryNote.Rect, MfdStrings.SettingsUi.PerfTelemetryTip);
+        var telemetrySampler = new PerfTelemetrySampler();
+        PerfTelemetrySnapshot lastTelemetry = default;
+        bool hasTelemetry = false;
+        void RefreshTelemetry()
         {
-            flow.Section(AvIcon.Gauge, MfdStrings.Settings.VisualPresets);
-            AvSegmented strip = null;
-            strip = flow.Add(AvSegmented.Strip(flow.Content, ClientPreset.Names, () =>
+            telemetrySampler.Sample(out PerfTelemetrySnapshot snap);
+            if (hasTelemetry && snap.RoughlyEquals(in lastTelemetry)) return;
+            lastTelemetry = snap;
+            hasTelemetry = true;
+            var sb = ZString.CreateStringBuilder(notNested: true);
+            try
             {
-                for (int i = 0; i < ClientPreset.Names.Length; i++) if (clientBoard.MatchesPreset(i)) return i;
-                return -1;
-            }, i =>
+                AppendTelemetry(
+                    ref sb,
+                    in snap,
+                    MfdStrings.SettingsUi.PerfTelemetryCpu,
+                    MfdStrings.SettingsUi.PerfTelemetryGpu,
+                    MfdStrings.SettingsUi.PerfTelemetryVram,
+                    MfdStrings.SettingsUi.PerfTelemetryLow,
+                    MfdStrings.SettingsUi.PerfTelemetryMs,
+                    MfdStrings.SettingsUi.PerfTelemetryGb,
+                    MfdStrings.SettingsUi.PerfTelemetryPctEnd,
+                    MfdStrings.SettingsUi.PerfTelemetryFps);
+                telemetryNote.Set(ref sb, snap.IsVramHigh ? AvState.Caution : AvState.Info);
+            }
+            finally
             {
-                clientBoard.ApplyPreset(i);
-                Echo(MfdStrings.Settings.Preset(ClientPreset.Names[i]));
-                Changed();
-                flow.Ticker.TickNow();
-            }));
-            AvTip.Set(strip.Rect, MfdStrings.SettingsUi.TipApplyPreset);
-            flow.Ticker.Add(page, AvTickRate.Slow, strip.Refresh);
+                sb.Dispose();
+            }
+        }
+        RefreshTelemetry();
+        flow.Ticker.Add(page, AvTickRate.Slow, RefreshTelemetry);
+
+        static void AppendTelemetry(
+            ref Utf16ValueStringBuilder sb,
+            in PerfTelemetrySnapshot snap,
+            string cpuLabel,
+            string gpuLabel,
+            string vramLabel,
+            string lowLabel,
+            string msUnit,
+            string gbMid,
+            string pctEnd,
+            string fpsUnit)
+        {
+            sb.Append(cpuLabel);
+            AppendTenthsOrDash(ref sb, snap.CpuMs);
+            sb.Append(msUnit);
+
+            sb.Append(gpuLabel);
+            AppendTenthsOrDash(ref sb, snap.GpuMs);
+            sb.Append(msUnit);
+
+            if (snap.HasVram)
+            {
+                sb.Append(vramLabel);
+                AppendTenths(ref sb, snap.VramUsedBytes / PerfTelemetryFormat.BytesPerGiB);
+                sb.Append('/');
+                AppendTenths(ref sb, snap.VramBudgetBytes / PerfTelemetryFormat.BytesPerGiB);
+                sb.Append(gbMid);
+                sb.Append((ulong)System.Math.Max(0, snap.VramPercent));
+                sb.Append(pctEnd);
+            }
+
+            sb.Append(lowLabel);
+            AppendWholeOrDash(ref sb, snap.Low1Fps);
+            sb.Append(fpsUnit);
+        }
+
+        static void AppendTenthsOrDash(ref Utf16ValueStringBuilder sb, double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0.0)
+            {
+                sb.Append("--");
+                return;
+            }
+            AppendTenths(ref sb, value);
+        }
+
+        static void AppendTenths(ref Utf16ValueStringBuilder sb, double value)
+        {
+            long scaled = (long)System.Math.Round(System.Math.Max(0.0, value) * 10.0, MidpointRounding.AwayFromZero);
+            sb.Append((ulong)(scaled / 10L));
+            sb.Append('.');
+            sb.Append((char)('0' + (scaled % 10L)));
+        }
+
+        static void AppendWholeOrDash(ref Utf16ValueStringBuilder sb, double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0.0)
+            {
+                sb.Append("--");
+                return;
+            }
+            long whole = (long)System.Math.Round(value, MidpointRounding.AwayFromZero);
+            sb.Append((ulong)System.Math.Max(0L, whole));
+        }
+
+        ConfigEntry<OptimizationTier> optEntry = null;
+        bool hasOptSlider = registry != null &&
+            registry.TryGet("Performance", "OptimizationLevel", out optEntry);
+        if (hasOptSlider)
+        {
+            flow.Section(AvIcon.Gauge, MfdStrings.SettingsUi.CpuOptimizationsSection);
+            var optRow = flow.Add(new SetRingRow(flow.Content));
+            const int maxOpt = VisualProfile.OptimizationTierCount - 1;
+            Ring(flow, optRow, page, MfdStrings.Settings.CpuOptimizations,
+                () => MfdStrings.Settings.OptTierLabel((int)optEntry.Value),
+                () => (int)optEntry.Value / (float)maxOpt,
+                norm => optEntry.Value = VisualProfile.ClampOptimization(Mathf.RoundToInt(norm * maxOpt)),
+                d => optEntry.Value = VisualProfile.ClampOptimization((int)optEntry.Value + d),
+                MfdStrings.SettingsUi.TipCpuOptimizations);
+
+            var optSummaryNote = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall));
+            var optAdaptiveNote = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
+            int lastSel = -1, lastEff = -1;
+            void RefreshOptSummary()
+            {
+                int sel = (int)optEntry.Value;
+                int eff = (int)FxBus.EffectiveOptTier;
+                if (sel == lastSel && eff == lastEff) return;
+                lastSel = sel;
+                lastEff = eff;
+                optSummaryNote.Set(MfdStrings.SettingsUi.OptSummary(sel), AvState.Info);
+                if (eff != sel)
+                    optAdaptiveNote.Set(MfdStrings.SettingsUi.AdaptiveActiveOptNote(MfdStrings.Settings.OptTierLabel(eff)), AvState.Caution);
+                else
+                    optAdaptiveNote.Set("", AvState.Inert);
+                optAdaptiveNote.SetShown(eff != sel);
+            }
+            RefreshOptSummary();
+            flow.Ticker.Add(page, AvTickRate.Slow, RefreshOptSummary);
         }
 
         BuildBoardRows(flow, page, SettingsTab.Performance);
-        if (HasAnyVisibleRows(SettingsTab.Performance)) BoardResetButton(flow, SettingsTab.Performance, MfdStrings.SettingsUi.ResetGroupPerformance);
+        if (hasOptSlider || HasAnyVisibleRows(SettingsTab.Performance))
+        {
+            BoardResetButton(flow, SettingsTab.Performance, MfdStrings.SettingsUi.ResetGroupPerformance,
+                hasOptSlider ? () => optEntry.Value = VisualProfile.DefaultOptimization : (Action)null);
+        }
         BuildMaintenance(flow, page);
     }
 
@@ -388,6 +556,7 @@ internal sealed partial class SettingsMfdPanel
         AvControl saveButton = null;
         AvNote status = null;
         AvNote feedback = null;
+        AvEmpty none = null;
         string[] keys = Array.Empty<string>();
         SaveScrollList list = null;
         string lastBlocked = null;
@@ -427,13 +596,13 @@ internal sealed partial class SettingsMfdPanel
             }
             if (status != null)
             {
-                status.Set(blocked ?? (keys.Length == 0 ? MfdStrings.SettingsUi.NoBattleSavesYet : ""),
-                    blocked != null ? AvState.Caution : AvState.Inert);
+                status.Set(blocked ?? "", AvState.Caution);
                 status.SetShown(status.Text.Length != 0);
             }
             if (feedback != null) feedback.SetShown(feedback.Text.Length != 0);
             if (autoButton != null) autoButton.Label = AutosaveLabel();
             list?.SetItems(keys, savesArmed, blocked);
+            none?.SetShown(keys.Length == 0);
         }
 
         void PollSaves()
@@ -499,6 +668,8 @@ internal sealed partial class SettingsMfdPanel
         status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 
         list = flow.Add(new SaveScrollList(flow.Content, flow.Ticker, LoadKey, DeleteKey));
+        none = flow.Add(new AvEmpty(flow.Content, AvIcon.DeviceFloppy, MfdPlate.Board,
+            MfdStrings.SettingsUi.NoBattleSavesYet, MfdStrings.SettingsUi.NoBattleSavesHint));
 
         RefreshSaves();
         flow.Ticker.Add(page, AvTickRate.Slow, PollSaves);
@@ -908,12 +1079,14 @@ internal sealed partial class SettingsMfdPanel
         return (char.ToUpperInvariant(section[0]) + section.Substring(1).ToLowerInvariant()).Replace(" fx", " FX");
     }
 
-    private void BoardResetButton(AvFlow flow, SettingsTab tab, string name)
+    private void BoardResetButton(AvFlow flow, SettingsTab tab, string name, Action extraReset = null)
     {
         AvControl reset = flow.Buttons(new AvControl.Spec(MfdStrings.Settings.Reset(name.ToLowerInvariant()), () =>
         {
-            if (clientBoard != null)
-                BatchSave(() =>
+            BatchSave(() =>
+            {
+                extraReset?.Invoke();
+                if (clientBoard != null)
                 {
                     foreach (ClientSetting row in clientBoard.Rows)
                     {
@@ -921,7 +1094,8 @@ internal sealed partial class SettingsMfdPanel
                         row.Reset();
                         row.Changed?.Invoke();
                     }
-                });
+                }
+            });
             Echo(MfdStrings.Settings.OptionsResetToDefaults(name));
             Changed();
             flow.Ticker.TickNow();
@@ -948,6 +1122,7 @@ internal sealed partial class SettingsMfdPanel
             ui.Language.Value = languages[i].Code;
             Echo(MfdStrings.SettingsUi.LanguagePicked(languages[i].Name));
         }));
+        AvTip.Set(strip.Rect, MfdStrings.Tips.Language);
         flow.Ticker.Add(page, AvTickRate.Slow, strip.Refresh);
         flow.Add(new AvNote(flow.Content)).Set(MfdStrings.SettingsUi.LanguageNote);
         AvControl template = flow.Buttons(new AvControl.Spec(MfdStrings.SettingsUi.LanguageTemplate, () =>

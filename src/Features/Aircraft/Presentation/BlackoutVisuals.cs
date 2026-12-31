@@ -51,8 +51,7 @@ internal sealed class BlackoutVisuals : MonoBehaviour
         fx.BuildParticles(radius);
         Active[id] = fx;
 
-        AudioClip clip = SfxClips.Get("emp-crack");
-        if (clip != null) AudioSource.PlayClipAtPoint(clip, go.transform.position, 0.75f);
+        AudioKit.PlayAt("emp-crack", go.transform.position, 60f, 5000f, .75f);
 
         if (HudBus.Bound && GameManager.GetLocalAircraft(out Aircraft local) && local != null && !local.disabled)
         {

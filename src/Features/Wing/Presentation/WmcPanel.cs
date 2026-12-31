@@ -66,7 +66,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
 
     public void Activate()
     {
-        Reset();
+        if (Screen == null && (Root != null || Failed)) Reset();
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map != null) { map.onMapChanged -= overlay.Dirty; map.onMapChanged += overlay.Dirty; }
     }
@@ -155,7 +155,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
     private void SeatBand()
     {
         if (Console == null || band == null) return;
-        float h = band.Measure(AvTokens.PanelWidth - 2f * AvGridTokens.Pad);
+        float h = band.Measure(AvTokens.PanelWidth - 2f * AvGridTokens.Side);
         if (Mathf.Abs(h - bandHeight) < 0.5f) return;
         bandHeight = h; Console.Relayout();
     }
@@ -165,7 +165,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         headerTelemetry = AvText.Make(console.Root, "Telemetry", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(headerTelemetry, false);
         headerTelemetry.overflowMode = TextOverflowModes.Ellipsis;
-        const float telemetryX = 124f, telemetryH = 20f, cameraW = 102f;
+        const float telemetryX = 168f, telemetryH = 20f, cameraW = 102f;
         AvLay.Place(headerTelemetry.rectTransform, telemetryX, (AvConsole.HeaderH - telemetryH) * .5f,
             AvTokens.PanelWidth - telemetryX - cameraW - 20f, telemetryH);
         headerTelemetry.color = AvInk.Dim;

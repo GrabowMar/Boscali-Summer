@@ -12,10 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
-/// <summary>
-/// Keeps the game's HUD and small map switched on while you look at your own aircraft or missile from outside, and tells
-/// whether you are viewing your own aircraft that way.
-/// </summary>
 internal sealed class ExternalHudEnabler
 {
 
@@ -100,15 +96,14 @@ internal sealed class ExternalHudEnabler
     }
 }
 
-/// <summary>Hides the game's top-right weapon, countermeasure and capacitor boxes while the mod's stores strip shows the same information.</summary>
 internal sealed class NativeCorner
 {
 
     private CanvasGroup plate, weapon, countermeasures, capacitor;
-    private Transform panel, board;
+    private Transform panel;
     private int boxes;
 
-    public void Find(CombatHUD hud, Transform topRightPanel, Transform board)
+    public void Find(CombatHUD hud, Transform topRightPanel)
     {
         Dispose();
         panel = topRightPanel;
@@ -119,7 +114,6 @@ internal sealed class NativeCorner
         capacitor = Own(charge != null ? charge.gameObject : null, true);
         boxes = (weapon != null ? 1 : 0) + (countermeasures != null ? 1 : 0) + (capacitor != null ? 1 : 0);
         plate = Own(topRightPanel != null ? topRightPanel.gameObject : null, false);
-        this.board = board;
     }
 
     private static CanvasGroup Own(GameObject target, bool ignoreParent)
@@ -138,8 +132,8 @@ internal sealed class NativeCorner
         Set(countermeasures, hideCountermeasures);
         Set(capacitor, hideCapacitor);
 
-        // Drop the game's plate only while it backs nothing but its three boxes and the board.
-        bool alone = panel != null && board != null && panel.childCount == boxes + 1;
+        // Drop the game's plate only while it backs nothing but its three boxes.
+        bool alone = panel != null && panel.childCount == boxes;
         Set(plate, alone && (hideWeapon || hideCountermeasures || hideCapacitor));
     }
 
@@ -164,18 +158,17 @@ internal sealed class NativeCorner
         Drop(ref capacitor);
         Drop(ref plate);
         panel = null;
-        board = null;
         boxes = 0;
     }
 
     private static void Drop(ref CanvasGroup group)
     {
-        if (group != null) UnityEngine.Object.Destroy(group);
+        // At once: a panel takes a new group in the same frame when the pilot changes to a drone, and it can hold only one.
+        if (group != null) UnityEngine.Object.DestroyImmediate(group);
         group = null;
     }
 }
 
-/// <summary>Finds the game's action, reserve, funds and score message boxes and hides each one while the HUD board's cue log shows it instead.</summary>
 internal sealed class NativeCues
 {
 
@@ -298,299 +291,69 @@ internal sealed class NativeCues
     }
 }
 
-/// <summary>
-/// Measures the game's curved fuel and throttle gauges so the mod can draw its own arcs in the same place, and hides the
-/// originals meanwhile.
-/// </summary>
-internal sealed class NativeFlightArcs
+/// <summary>What the game's own overlays on the glass show right now, so the mod's world marks add to them and repeat nothing.</summary>
+internal static class GameOverlays
 {
-
-    internal struct Arc
-    {
-        public float X, Y, Radius, AxisDeg;
-    }
-
-    // Keep the game refreshing its own labels. Taking over a whole gauge also covers new
-    // TMP submeshes and bars rebuilt after a theme change.
-    private sealed class Gauge<T> where T : Component
-    {
-        private readonly List<T> candidates = new List<T>(2);
-        private FlightHud owner;
-        private T app;
-        private CanvasGroup group;
-        private bool added;
-        private float originalAlpha, retryAt;
-        public bool Hidden { get; private set; }
-
-        public T Find(FlightHud hud)
-        {
-            if (owner == hud && app != null && app.gameObject.activeInHierarchy) return app;
-            if (owner != hud || app != null) Dispose();
-            if (hud == null || Time.unscaledTime < retryAt) return null;
-            owner = hud;
-            retryAt = Time.unscaledTime + 0.25f;
-            hud.GetComponentsInChildren(false, candidates);
-            if (candidates.Count > 0) app = candidates[0];
-            candidates.Clear();
-            return app;
-        }
-
-        public void Hide(bool hide)
-        {
-            if (!hide || app == null)
-            {
-                if (Hidden && group != null && group.alpha == 0f) group.alpha = originalAlpha;
-                Hidden = false;
-                return;
-            }
-            if (group == null)
-            {
-                group = app.GetComponent<CanvasGroup>();
-                added = group == null;
-                if (added) group = app.gameObject.AddComponent<CanvasGroup>();
-                Hidden = false;
-            }
-            if (!Hidden || group.alpha != 0f)
-            {
-                originalAlpha = group.alpha;
-                group.alpha = 0f;
-            }
-            Hidden = true;
-        }
-
-        public void Dispose()
-        {
-            Hide(false);
-            if (added && group != null) UnityEngine.Object.Destroy(group);
-            group = null;
-            app = null;
-            owner = null;
-            retryAt = 0f;
-            added = false;
-        }
-    }
-
-    private readonly Gauge<FuelGauge> fuelGauge = new Gauge<FuelGauge>();
-    private readonly Gauge<ThrottleGauge> throttleGauge = new Gauge<ThrottleGauge>();
-    public bool FuelHidden => fuelGauge.Hidden;
-    public bool ThrottleHidden => throttleGauge.Hidden;
-
-    public bool MeasureFuel(RectTransform canvasRoot, out Arc arc)
-    {
-        arc = default;
-        FuelGauge fuel = fuelGauge.Find(SceneSingleton<FlightHud>.i);
-        return fuel != null && fuel.fuelReadingPivot != null && Up(fuel.fuelArc) &&
-            Circle(canvasRoot, fuel.fuelReadingPivot, fuel.fuelArc, FlightArcs.FuelNativeHalfDeg, out arc);
-    }
-
-    public bool MeasureThrottle(RectTransform canvasRoot, out Arc arc, out float detent, out string throttleText)
-    {
-        arc = default;
-        detent = float.NaN;
-        throttleText = null;
-        ThrottleGauge throttle = throttleGauge.Find(SceneSingleton<FlightHud>.i);
-        if (throttle == null || throttle.throttleReadingPivot == null || !Up(throttle.throttleArc) ||
-            !Circle(canvasRoot, throttle.throttleReadingPivot, throttle.throttleArc, FlightArcs.ThrottleNativeHalfDeg, out arc)) return false;
-        Transform boundary = throttle.throttleBoundaryPivot;
-        if (boundary != null && throttle.afterburner) detent = FlightArcs.DetentFraction(boundary.localEulerAngles.z);
-        TextMeshProUGUI reading = throttle.throttleReading;
-        throttleText = reading != null ? reading.text : null;
-        return true;
-    }
-
-    private static bool Up(Image image) =>
-        image != null && image.isActiveAndEnabled && image.canvas != null && image.canvas.isActiveAndEnabled;
-
-    private static bool Circle(RectTransform canvasRoot, Transform pivot, Image arc, float nativeHalfDeg, out Arc circle)
-    {
-        circle = default;
-        RectTransform rect = arc.rectTransform;
-        Vector3 centre = canvasRoot.InverseTransformPoint(pivot.position);
-        Vector3 middle = canvasRoot.InverseTransformPoint(rect.TransformPoint(rect.rect.center));
-        float dx = middle.x - centre.x, dy = middle.y - centre.y, distance = Mathf.Sqrt(dx * dx + dy * dy);
-        if (!(distance > 60f && distance < 1500f)) return false;
-        circle = new Arc { X = centre.x, Y = centre.y, Radius = FlightArcs.RadiusFromRect(distance, nativeHalfDeg), AxisDeg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg };
-        return true;
-    }
-
-    public void TakeOver(bool fuel, bool throttle)
-    {
-        fuelGauge.Hide(fuel);
-        throttleGauge.Hide(throttle);
-    }
-
-    public void Dispose()
-    {
-        fuelGauge.Dispose();
-        throttleGauge.Dispose();
-    }
-}
-
-/// <summary>
-/// Hides the game's speed, altitude, heading, G, Mach, fuel and throttle readouts while you watch your aircraft (where the
-/// mod draws its own) or your missile from outside.
-/// </summary>
-internal sealed class NativeFlightNumberHider
-{
-    private const int Capacity = 96;
-
-    private struct Hidden
-    {
-        public CanvasGroup Group;
-        public float OriginalAlpha;
-        public bool Added;
-    }
-
-    private readonly List<Hidden> hidden = new List<Hidden>(Capacity);
-    private readonly List<HUDApp> flightApps = new List<HUDApp>(24);
-
-    private bool active;
-    private bool capacityWarned;
-    private DiscoveryGate gate;
-
-    public void Tick(bool wantActive, Aircraft aircraft)
-    {
-        if (!wantActive || aircraft == null)
-        {
-            if (active) Restore();
-            active = false;
-            return;
-        }
-
-        HUDAppManager appManager = SceneSingleton<HUDAppManager>.i;
-        if (gate.Needs(aircraft.GetInstanceID(), appManager != null ? appManager.GetInstanceID() : 0)) Discover();
-
-        active = true;
-        for (int i = 0; i < hidden.Count; i++)
-        {
-            CanvasGroup group = hidden[i].Group;
-            if (group != null && group.alpha != 0f) group.alpha = 0f;
-        }
-    }
-
-    private void Discover()
-    {
-        hidden.RemoveAll(h => h.Group == null);
-        FlightHud hud = SceneSingleton<FlightHud>.i;
-        if (hud != null)
-        {
-            Hide(hud.compass);
-            Hide(hud.pitchCompassCenter);
-
-            hud.GetComponentsInChildren(true, flightApps);
-            foreach (HUDApp app in flightApps)
-            {
-                if (app is SpeedGauge speed)
-                {
-                    Hide(speed.airspeedDisplay);
-                    Hide(speed.border);
-                }
-                else if (app is AoADisplay aoa)
-                {
-                    Hide(aoa.AoAText);
-                }
-                else if (app is Altitude || app is Climbrate || app is Bearing ||
-                    app is MachIndicator || app is GIndicators || app is FuelGauge || app is ThrottleGauge)
-                {
-                    Hide(app.gameObject);
-                }
-            }
-            flightApps.Clear();
-        }
-
-        HeadMountedDisplay hmd = SceneSingleton<HeadMountedDisplay>.i;
-        if (hmd != null)
-        {
-            Hide(hmd.speed);
-            Hide(hmd.altitude);
-            Hide(hmd.bearing);
-            Hide(hmd.horizon);
-        }
-    }
-
-    private void Hide(Component part)
-    {
-        if (part != null) Hide(part.gameObject);
-    }
-
-    private void Hide(GameObject target)
-    {
-        if (target == null) return;
-        if (hidden.Count >= Capacity)
-        {
-            if (!capacityWarned) Plugin.Logger?.LogWarning("[Hud] NativeFlightNumberHider is full (" + Capacity + "); some native numbers will stay visible in third person.");
-            capacityWarned = true;
-            return;
-        }
-        for (int i = 0; i < hidden.Count; i++)
-            if (hidden[i].Group != null && hidden[i].Group.gameObject == target) return;
-
-        CanvasGroup group = target.GetComponent<CanvasGroup>();
-        bool added = group == null;
-        if (added) group = target.AddComponent<CanvasGroup>();
-        hidden.Add(new Hidden { Group = group, OriginalAlpha = group.alpha, Added = added });
-        group.alpha = 0f;
-    }
-
-    public void Restore()
-    {
-        for (int i = 0; i < hidden.Count; i++)
-            if (hidden[i].Group != null) hidden[i].Group.alpha = hidden[i].OriginalAlpha;
-    }
-
-    public void Dispose()
-    {
-        Restore();
-        for (int i = 0; i < hidden.Count; i++)
-            if (hidden[i].Added && hidden[i].Group != null) UnityEngine.Object.Destroy(hidden[i].Group);
-        hidden.Clear();
-        flightApps.Clear();
-        gate.Reset();
-        capacityWarned = false;
-        active = false;
-    }
-}
-
-// Game 0.35 draws its own helmet actions text and AR overlays (objectives, airbases, inbound missiles) on the glass.
-// While the board's cue log and the AR layer's beacons and missile cues are on, only the mod's draw, so nothing shows twice.
-internal static class PhysicalHudEdges
-{
+    private static readonly Vector3[] corners = new Vector3[4];
     private static PhysicalHUDRoot root;
-    private static GameObject objectives, threats;
+    private static PhysicalObjectiveOverlay objectives;
+    private static PhysicalAirbaseOverlay airbase;
 
-    // Read by the airbase overlay's postfix: its LateUpdate also sends the taxi and landing clearances, so only its drawing goes.
-    public static bool HideAirbase { get; private set; }
-
-    public static void Tick(bool cues, bool beacons, bool missiles, bool booting = false)
+    private static bool Find()
     {
-        HideAirbase = beacons;
         PhysicalHUDRoot now = SceneSingleton<PhysicalHUDRoot>.i;
-        if (now == null) return;
-        if (!ReferenceEquals(now, root)) Find(now);
-        if (now.aircraftActions != null) Show(now.aircraftActions.gameObject, !cues);
-        // The game's start-up keeps its overlays off until its unfold ends: hiding is fine then, switching them back on is not.
-        if (objectives != null && !(booting && !beacons)) Show(objectives, !beacons);
-        if (threats != null && !(booting && !missiles)) Show(threats, !missiles);
-    }
-
-    public static void Restore() => Tick(false, false, false);
-
-    private static void Find(PhysicalHUDRoot hud)
-    {
-        root = hud;
-        objectives = threats = null;
-        if (hud.overlays == null) return;
-        foreach (GameObject overlay in hud.overlays)
+        if (now == null) return false;
+        if (ReferenceEquals(now, root)) return true;
+        root = now;
+        objectives = null;
+        airbase = null;
+        if (now.overlays == null) return true;
+        foreach (GameObject overlay in now.overlays)
         {
             if (overlay == null) continue;
-            if (overlay.GetComponentInChildren<PhysicalObjectiveOverlay>(true) != null) objectives = overlay;
-            else if (overlay.GetComponentInChildren<PhysicalThreatDisplayOverlay>(true) != null) threats = overlay;
+            if (objectives == null) objectives = overlay.GetComponentInChildren<PhysicalObjectiveOverlay>(true);
+            if (airbase == null) airbase = overlay.GetComponentInChildren<PhysicalAirbaseOverlay>(true);
         }
+        return true;
     }
 
-    private static void Show(GameObject go, bool on)
+    /// <summary>The game already marks a mission goal at this place.</summary>
+    public static bool MarksObjective(float x, float z)
     {
-        if (go.activeSelf != on) go.SetActive(on);
+        if (!Find() || objectives == null || !objectives.isActiveAndEnabled) return false;
+        for (int i = 0; i < objectives.resultCache.Count; i++)
+        {
+            GlobalPosition at = objectives.resultCache[i].Position;
+            if (ArHmdDomain.IsWithinDedupDistance(x, z, at.x, at.z)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The game writes this base's name on it.</summary>
+    public static bool Names(Airbase field) =>
+        Find() && airbase != null && airbase.isActiveAndEnabled && airbase.nearestAirbase == field && airbase.runwayLabel != null && airbase.runwayLabel.gameObject.activeSelf;
+
+    /// <summary>The tower has cleared a landing, so the game outlines the runway.</summary>
+    public static bool DrawsRunway => Find() && airbase != null && airbase.isActiveAndEnabled && airbase.landing && airbase.runwayUsage.HasValue;
+
+    /// <summary>The rank popup over the compass, in pixels from the middle of the view with y down, or empty.</summary>
+    public static ZoneRect RankBox(in HudView view)
+    {
+        KillDisplay kills = SceneSingleton<KillDisplay>.i;
+        Image box = kills != null ? kills.rankBackground : null;
+        if (box == null || !box.isActiveAndEnabled) return default;
+        box.rectTransform.GetWorldCorners(corners);
+        Canvas canvas = box.canvas;
+        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+        Vector2 low = view.FromScreen(RectTransformUtility.WorldToScreenPoint(cam, corners[0])), high = view.FromScreen(RectTransformUtility.WorldToScreenPoint(cam, corners[2]));
+        return new ZoneRect(low.x, -high.y, high.x - low.x, high.y - low.y);
+    }
+
+    public static void Reset()
+    {
+        root = null;
+        objectives = null;
+        airbase = null;
     }
 }
 
@@ -621,10 +384,6 @@ internal static class NativeRefs
     }
 }
 
-/// <summary>
-/// Finds the game's kill feed and chat box and the small map, and hides their backgrounds or text while the mod's event log
-/// and map frame are drawn there.
-/// </summary>
 internal sealed class NativeScreenCorners
 {
 
@@ -658,22 +417,26 @@ internal sealed class NativeScreenCorners
 
     public bool MapUp => mapPlate != null && mapPlate.gameObject.activeInHierarchy;
 
-    public RectTransform FeedBox => feedBox;
-
-    public float FeedBottomPx()
-    {
-        if (!FeedUp) return 0f;
-        Canvas canvas = darkener.canvas;
-        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
-        feedBox.GetWorldCorners(worldCorners);
-        float low = float.PositiveInfinity;
-        for (int i = 0; i < 4; i++)
-            low = Mathf.Min(low, cam == null ? worldCorners[i].y : RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]).y);
-        return Mathf.Max(0f, Screen.height - low);
-    }
+    /// <summary>The game's message bar and its map, in pixels at 1080p from the top left corner of the view; empty while they are not up.</summary>
+    public ZoneRect Feed => FeedUp ? Box(feedBox, darkener.canvas) : default;
+    public ZoneRect Map => MapUp ? Box(mapPlate, mapPlate.GetComponentInParent<Canvas>()) : default;
 
     private readonly Vector3[] worldCorners = new Vector3[4];
-    public RectTransform MapPlate => mapPlate;
+
+    private ZoneRect Box(RectTransform rect, Canvas canvas)
+    {
+        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+        rect.GetWorldCorners(worldCorners);
+        Vector2 low = new Vector2(float.PositiveInfinity, float.PositiveInfinity), high = -low;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 at = RectTransformUtility.WorldToScreenPoint(cam, worldCorners[i]);
+            low = Vector2.Min(low, at);
+            high = Vector2.Max(high, at);
+        }
+        float k = HudZones.RefHeight / Mathf.Max(1, Screen.height);
+        return new ZoneRect(low.x * k, (Screen.height - high.y) * k, (high.x - low.x) * k, (high.y - low.y) * k);
+    }
 
     public float MapTurnDeg => mapImage != null ? mapImage.eulerAngles.z : float.NaN;
 
@@ -792,6 +555,41 @@ internal sealed class NativeScreenCorners
         }
     }
 
+    private DynamicMap widened;
+
+    /// <summary>Gives the game's small map the lower left corner, wider than high and without a margin. The large map keeps its own size.</summary>
+    public void WidenMap(bool want, float left, float width, float height)
+    {
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (widened != null && widened != map) widened = null;
+        if (map == null || DynamicMap.mapMaximized || map.mapRectTransform == null || map.backgroundRectTransform == null) return;
+        if (!want)
+        {
+            if (widened == null) return;
+            widened = null;
+            map.mapRectTransform.sizeDelta = Vector2.one * map.mapScaleMinimized;
+            map.backgroundRectTransform.sizeDelta = map.mapRectTransform.sizeDelta + new Vector2(20f, 20f);
+            map.transform.localPosition = Vector3.zero;
+            return;
+        }
+        Canvas canvas = map.GetComponentInParent<Canvas>();
+        // Measured, not taken from the canvas: the game may hang its flat panels at any scale.
+        RectTransform back = map.backgroundRectTransform;
+        ZoneRect now = Box(back, canvas);
+        float own = back.rect.width, unit = own > 0f ? now.W / own : 0f;
+        // The game parks its panels far off the screen until the start-up is over; a map moved there would be lost afterwards.
+        if (!(unit > 0.0001f) || Mathf.Abs(now.X) > 2f * HudGlass.Plan.Width) return;
+        Vector2 size = new Vector2(width, height) / unit;
+        if ((back.sizeDelta - size).sqrMagnitude > 0.01f || (map.mapRectTransform.sizeDelta - size).sqrMagnitude > 0.01f)
+        {
+            map.mapRectTransform.sizeDelta = back.sizeDelta = size;
+            now = Box(back, canvas);
+        }
+        Vector3 off = new Vector3(left - now.X, now.Bottom - HudZones.RefHeight, 0f);
+        if (off.sqrMagnitude > 0.25f) map.transform.localPosition += off / unit;
+        widened = map;
+    }
+
     private Image mapPanel;
     private float mapPanelAlpha = 1f;
     private bool mapHidden;
@@ -821,6 +619,7 @@ internal sealed class NativeScreenCorners
     public void Dispose()
     {
         ReleaseTexts();
+        WidenMap(false, 0f, 0f, 0f);
         HideMapPlate(false);
         mapPanel = null;
         if (plate != null) { plate.alpha = 1f; UnityEngine.Object.Destroy(plate); }
@@ -833,10 +632,6 @@ internal sealed class NativeScreenCorners
     }
 }
 
-/// <summary>
-/// Moves the game's aircraft damage schematic into the HUD board, scales and recolours it, hides its failure flags, and
-/// puts it all back afterwards.
-/// </summary>
 internal sealed class NativeStatusDisplay : IDisposable
 {
     private struct FailureEntry
@@ -866,6 +661,8 @@ internal sealed class NativeStatusDisplay : IDisposable
     private RectTransform cachedSlot, cachedBg;
     private float cachedFitW, cachedFitH, cachedBgW, cachedBgH;
     private Bounds cachedBounds;
+    private ScopePalette tint;
+    private bool tintDamaged;
     private bool hasBounds;
 
     public bool Sync(RectTransform slot, in ScopePalette pal, bool damaged)
@@ -923,8 +720,27 @@ internal sealed class NativeStatusDisplay : IDisposable
 
         // Only Default hosts the schematic in the board, and its pane flags the failures itself.
         SyncFailures();
-        TintSchematic(bg, pal, damaged);
+        tint = pal;
+        tintDamaged = damaged;
+        Retint();
         return true;
+    }
+
+    /// <summary>A part of the picture is marked as hit.</summary>
+    public bool Marked
+    {
+        get
+        {
+            if (display == null || display.statusDisplays == null) return false;
+            foreach (PartStatusDisplay part in display.statusDisplays) if (part != null && part.displayCondition < 0.95f) return true;
+            return false;
+        }
+    }
+
+    /// <summary>The game fades and whitens its picture every frame after a spawn or a hit, so ours goes on after it.</summary>
+    public void Retint()
+    {
+        if (display != null && rect != null) TintSchematic(display.aircraftBackground, tint, tintDamaged);
     }
 
     public void Release()
@@ -1148,63 +964,6 @@ internal sealed class NativeStatusDisplay : IDisposable
     }
 }
 
-/// <summary>V3: where the game's damage schematic stands in its native corner, so the mod's cam cards keep off it.</summary>
-internal static class NativeSchematic
-{
-    private static StatusDisplay seen;
-    private static Transform seenAnchor;
-    private static float nextScanAt;
-    private static readonly Vector3[] corners = new Vector3[4];
-
-    public static void Reset()
-    {
-        seen = null;
-        seenAnchor = null;
-        nextScanAt = 0f;
-    }
-
-    /// <summary>The silhouette plus any lit failure flag, in <paramref name="space"/> units (centre origin, y up); default when absent or hosted by the Default board.</summary>
-    public static RectF Box(RectTransform space)
-    {
-        FlightHud fh = SceneSingleton<FlightHud>.i;
-        Transform anchor = fh != null ? fh.statusAnchor : null;
-        if (anchor == null || space == null) return default;
-        if (seen == null || !seen.transform.IsChildOf(anchor))
-        {
-            float now = Time.unscaledTime;
-            if (seenAnchor != anchor || now >= nextScanAt)
-            {
-                seenAnchor = anchor;
-                nextScanAt = now + 0.25f;
-                seen = anchor.GetComponentInChildren<StatusDisplay>(false);
-            }
-        }
-        if (seen == null || !seen.isActiveAndEnabled) return default;
-        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
-        Image bg = seen.aircraftBackground;
-        Grow(space, bg != null ? bg.rectTransform : seen.transform as RectTransform, ref x0, ref y0, ref x1, ref y1);
-        List<GameObject> flags = seen.failureIndicators;
-        if (flags != null)
-            for (int i = 0; i < flags.Count; i++)
-                if (flags[i] != null && flags[i].activeInHierarchy) Grow(space, flags[i].transform as RectTransform, ref x0, ref y0, ref x1, ref y1);
-        if (!(x1 > x0) || !(y1 > y0)) return default;
-        Vector2 c = space.rect.center;
-        return new RectF((x0 + x1) * 0.5f - c.x, (y0 + y1) * 0.5f - c.y, x1 - x0, y1 - y0);
-    }
-
-    private static void Grow(RectTransform space, RectTransform part, ref float x0, ref float y0, ref float x1, ref float y1)
-    {
-        if (part == null) return;
-        part.GetWorldCorners(corners);
-        for (int k = 0; k < 4; k++)
-        {
-            Vector3 p = space.InverseTransformPoint(corners[k]);
-            x0 = Math.Min(x0, p.x); x1 = Math.Max(x1, p.x);
-            y0 = Math.Min(y0, p.y); y1 = Math.Max(y1, p.y);
-        }
-    }
-}
-
 internal static class TargetCamLook
 {
     public static void SetOverlay(TargetCam cam, bool shown)
@@ -1213,5 +972,26 @@ internal static class TargetCamLook
         TargetScreenUI ui = cam.targetScreenUI;
         Canvas canvas = ui != null ? ui.displayCanvas : null;
         if (canvas != null && canvas.enabled != shown) canvas.enabled = shown;
+    }
+
+    private static PhysicalHUDAppManager manager;
+    private static PhysicalTargetScreen screen;
+
+    /// <summary>The game's own target picture on the glass. It gives way to the card, and without a picture its crossed empty frame stays away.</summary>
+    public static void SetScreen(bool shown)
+    {
+        PhysicalHUDAppManager now = SceneSingleton<PhysicalHUDAppManager>.i;
+        if (now != manager)
+        {
+            manager = now;
+            screen = now != null ? now.GetComponentInChildren<PhysicalTargetScreen>(true) : null;
+            if (screen != null)
+            {
+                foreach (MeshRenderer line in screen.placeholderLines)
+                    if (line != null) line.enabled = false;
+                screen.placeholderLines = Array.Empty<MeshRenderer>();
+            }
+        }
+        if (screen != null && screen.gameObject.activeSelf != shown) screen.gameObject.SetActive(shown);
     }
 }

@@ -4,217 +4,328 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.State;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Core.Effects.PostFx;
 
-internal readonly struct CinematicAtmosphere
-{
-    internal readonly bool Valid;
-    internal readonly float SunHeight, CloudShade, Precipitation, Altitude;
-
-    internal CinematicAtmosphere(float sunHeight, float cloudShade, float precipitation, float altitude)
-    {
-        Valid = true;
-        SunHeight = Finite(sunHeight, 1f, -1f, 1f);
-        CloudShade = Finite(cloudShade, 0f, 0f, 1f);
-        Precipitation = Finite(precipitation, 0f, 0f, 1f);
-        Altitude = Finite(altitude, 0f, 0f, 200000f);
-    }
-
-    private static float Finite(float value, float fallback, float min, float max) =>
-        float.IsNaN(value) || float.IsInfinity(value) ? fallback : Mathf.Clamp(value, min, max);
-}
-
 /// <summary>
-/// Applies the cinematic colour grade: split toning, bloom, vignette and film grain that follow sun height, cloud, rain and
-/// altitude; removed while night vision is on.
+/// Single unified URP Global Volume owning both the filmic ACES cinematic colour grade (split toning, SMH, LGG,
+/// curves, bloom budgeting, GLOC-safe vignette, optional fine grain, dynamic flight cues) and optional user display
+/// offsets. Persists across night-vision toggles via <c>volume.enabled = false</c> (zero GC/GPU TextureCurve churn).
 /// </summary>
 internal sealed class CinematicPost
 {
-    private static readonly Vector4 NeutralWheel = new Vector4(1f, 1f, 1f, 0f);
+    private const float VolumePriority = 0.80f;
     private static readonly float[] LumSatTimes = { 0f, 0.25f, 0.60f, 0.85f, 1f };
     private static readonly float[] SatSatTimes = { 0f, 0.45f, 0.78f, 1f };
+    private const float LumaR = 0.2126f, LumaG = 0.7152f, LumaB = 0.0722f;
 
     private readonly float[] lumSatValues = new float[5];
     private readonly float[] satSatValues = new float[4];
+
     private GameObject holder;
     private Volume nativeVolume, volume;
     private VolumeProfile profile;
+
+    private Tonemapping tonemapping;
     private SplitToning tone;
     private ShadowsMidtonesHighlights ranges;
     private LiftGammaGain lgg;
+    private ColorAdjustments adjustments;
+    private WhiteBalance balance;
+    private ChannelMixer mixer;
     private ColorCurves curves;
     private TextureCurve lumVsSat, satVsSat;
     private Bloom bloom;
     private Vignette vignette;
     private FilmGrain grain;
-    private float curveAmount = -1f, curveOvercast = -1f;
 
-    internal void Apply(CinematicSettings settings, LevelInfo level, Transform parent,
-        CinematicAtmosphere atmosphere = default)
+    private Volume cachedCameraVolume;
+    private Vignette cachedGlocVignette;
+    private VolumeProfile cachedNativeProfile;
+    private Bloom cachedNativeBloom;
+    private Vignette cachedNativeVignette;
+    private FilmGrain cachedNativeGrain;
+
+    private float curveAmount = -1f, curveOvercast = -1f;
+    private bool displayActive;
+
+    internal bool IsActive => volume != null && volume.isActiveAndEnabled;
+    internal bool DisplayActive => displayActive && IsActive;
+
+    /// <summary>Temporarily hides the unified Volume (e.g. while night vision is active) without destroying GPU curves.</summary>
+    internal void SetSuspended(bool suspended)
     {
-        float strength = settings != null && settings.Enabled.Value ? Unit(settings.Strength.Value) : 0f;
+        if (volume != null && volume.enabled == suspended)
+            volume.enabled = !suspended;
+    }
+
+    internal void Apply(
+        in VisualProfile visualProfile,
+        bool? legacyCinematicOverride,
+        LevelInfo level,
+        Transform parent,
+        in CinematicAtmosphere atmosphere,
+        in CinematicFlightCues cues,
+        in CinematicDisplayOffsets display,
+        bool nightVision)
+    {
         Volume native = level != null ? level.PostProcessing : null;
-        bool goggles = GameAccess.TryGetNightVisionState(out bool selected, out bool active) && (selected || active);
-        if (strength <= 0f || native == null || !native.isActiveAndEnabled || native.weight <= 0f || goggles)
+        if (nightVision || native == null || !native.isActiveAndEnabled || native.weight <= 0f)
         {
-            Release();
+            SetSuspended(true);
+            displayActive = false;
             return;
         }
+
+        RefreshNativeCache(native);
+        float nativeBloomInt = cachedNativeBloom != null && cachedNativeBloom.active ? cachedNativeBloom.intensity.value : 0f;
+        float nativeBloomThr = cachedNativeBloom != null ? cachedNativeBloom.threshold.value : 0.9f;
+        float nativeBloomScat = cachedNativeBloom != null ? cachedNativeBloom.scatter.value : 0.65f;
+        bool nativeBloomOn = cachedNativeBloom != null && cachedNativeBloom.active;
+        float nativeEv = Exposure();
+        float nativeLevelVig = cachedNativeVignette != null && cachedNativeVignette.active ? cachedNativeVignette.intensity.value : 0f;
+        float nativeLevelVigSmooth = cachedNativeVignette != null ? cachedNativeVignette.smoothness.value : 0.35f;
+        float nativeGlocVig = ReadGlocVignette();
+        float nativeGrain = cachedNativeGrain != null && cachedNativeGrain.active ? cachedNativeGrain.intensity.value : 0f;
+
+        // Yield smoothly to the SA-74N nuclear aftermath volume so the grade never double-stacks with the flash, firestorm or
+        // winter look.
+        NuclearAtmosphereSnapshot nuke = NuclearAtmosphereState.Current;
+        float nukeYield = nuke.Active
+            ? Mathf.Clamp01(Mathf.Max(nuke.AshDark01, Mathf.Max(nuke.Firestorm01, nuke.Flash01)))
+            : 0f;
+
+        CinematicGradeFrame frame = CinematicGradeMath.Evaluate(
+            in visualProfile,
+            legacyCinematicOverride,
+            in atmosphere,
+            in cues,
+            in display,
+            nativeBloomInt, nativeBloomThr, nativeBloomScat, nativeBloomOn,
+            nativeEv,
+            nativeLevelVig, nativeLevelVigSmooth, nativeGlocVig,
+            nativeGrain,
+            nukeYield);
+
+        displayActive = display.Enabled;
+        if (!frame.VolumeEnabled)
+        {
+            SetSuspended(true);
+            return;
+        }
+
         if (nativeVolume != native || holder == null || profile == null || volume == null)
         {
             Release();
             Ensure(native, parent);
         }
+        if (!volume.enabled) volume.enabled = true;
 
-        float overcast = 0f, night = 0f, goldenAir = 0f;
-        if (atmosphere.Valid)
+        ApplyFrame(in frame, nativeEv);
+    }
+
+    private void ApplyFrame(in CinematicGradeFrame f, float nativeEv)
+    {
+        // 1. Filmic ACES Tonemapping
+        tonemapping.active = f.ApplyAcesTonemapping;
+        if (f.ApplyAcesTonemapping)
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+        // 2. Split Toning + SMH + Lift/Gamma/Gain
+        tone.active = f.ApplyGrade;
+        ranges.active = f.ApplyGrade;
+        lgg.active = f.ApplyGrade;
+        if (f.ApplyGrade)
         {
-            overcast = Mathf.Clamp01(Mathf.Max(atmosphere.CloudShade, atmosphere.Precipitation * 0.85f));
-            night = 1f - SmoothStep(-0.12f, 0f, atmosphere.SunHeight);
-            float golden = SmoothStep(-0.05f, 0.08f, atmosphere.SunHeight) *
-                (1f - SmoothStep(0.14f, 0.34f, atmosphere.SunHeight)) * (1f - overcast * 0.65f);
-            float lowAir = 1f - SmoothStep(1500f, 6000f, Mathf.Max(0f, atmosphere.Altitude));
-            goldenAir = golden * lowAir;
+            tone.shadows.Override(new Color(f.ShadowR, f.ShadowG, f.ShadowB));
+            tone.highlights.Override(new Color(f.HighlightR, f.HighlightG, f.HighlightB));
+            tone.balance.Override(f.SplitBalance);
+
+            ranges.shadows.Override(new Vector4(f.SmhShadowR, f.SmhShadowG, f.SmhShadowB, f.SmhShadowW));
+            ranges.midtones.Override(new Vector4(1f, 1f, 1f, f.SmhMidW));
+            ranges.highlights.Override(new Vector4(1f, 1f, 1f, f.SmhHighW));
+            ranges.shadowsStart.Override(0f);
+            ranges.shadowsEnd.Override(0.32f);
+            ranges.highlightsStart.Override(0.54f);
+            ranges.highlightsEnd.Override(1f);
+
+            lgg.lift.overrideState = false;
+            lgg.gamma.Override(new Vector4(1f, 1f, 1f, f.GammaW));
+            lgg.gain.Override(new Vector4(f.GainR, f.GainG, f.GainB, f.GainW));
         }
 
-        Color shadowClear = new Color(0.455f, 0.482f, 0.518f);
-        Color shadowMoody = new Color(0.435f, 0.468f, 0.512f);
-        tone.shadows.Override(Color.Lerp(Color.grey, Color.Lerp(shadowClear, shadowMoody, Mathf.Max(overcast, night)), strength));
-
-        Color hiDay = new Color(0.515f, 0.506f, 0.492f);
-        Color hiGold = new Color(0.56f, 0.505f, 0.435f);
-        Color hiCool = new Color(0.49f, 0.504f, 0.522f);
-        Color hiTarget = Color.Lerp(hiDay, hiCool, Mathf.Clamp01(Mathf.Max(night, overcast * 0.65f)));
-        hiTarget = Color.Lerp(hiTarget, hiGold, goldenAir);
-        tone.highlights.Override(Color.Lerp(Color.grey, hiTarget, strength));
-        tone.balance.Override((-8f + 18f * goldenAir - 6f * overcast) * strength);
-
-        float shadowLift = Mathf.Lerp(-0.11f, -0.05f, night);
-        float midShift = -0.015f;
-        float hiShift = 0.03f + 0.02f * goldenAir;
-        Vector4 shadowTarget = new Vector4(0.985f, 0.992f, 1.004f, shadowLift);
-        ranges.shadows.Override(Vector4.Lerp(NeutralWheel, shadowTarget, strength));
-        ranges.midtones.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, midShift), strength));
-        ranges.highlights.Override(Vector4.Lerp(NeutralWheel, new Vector4(1f, 1f, 1f, hiShift), strength));
-        ranges.shadowsStart.Override(0f);
-        ranges.shadowsEnd.Override(0.32f);
-        ranges.highlightsStart.Override(0.55f);
-        ranges.highlightsEnd.Override(1f);
-
-        lgg.active = true;
-        lgg.lift.overrideState = false;
-        Vector4 gammaTarget = new Vector4(1f, 1f, 1f, -0.012f * (1f - night * 0.6f));
-        Vector4 gainTarget = new Vector4(
-            1f + 0.035f * goldenAir,
-            1f + 0.01f * goldenAir,
-            1f - 0.025f * goldenAir,
-            0.01f * goldenAir);
-        lgg.gamma.Override(Vector4.Lerp(NeutralWheel, gammaTarget, strength));
-        lgg.gain.Override(Vector4.Lerp(NeutralWheel, gainTarget, strength));
-
-        curves.active = true;
-        UpdateCurves(strength, overcast);
-
-        const float bloomGain = 0.85f;
-        float targetScatter = 0.78f + 0.04f * goldenAir;
-        Color bloomTint = Color.Lerp(Color.white, new Color(1f, 0.93f, 0.82f), goldenAir * 0.75f * strength);
-
-        VolumeProfile source = native.HasInstantiatedProfile() ? native.profile : native.sharedProfile;
-        Bloom nativeBloom = null;
-        Vignette nativeVignette = null;
-        FilmGrain nativeGrain = null;
-        if (source != null)
+        // 3. ColorAdjustments (contrast + impulse-only postExposure; NEVER overrides saturation so GLOC works!)
+        bool needAdj = f.OverrideContrast || f.OverridePostExposure;
+        adjustments.active = needAdj;
+        if (needAdj)
         {
-            source.TryGet(out nativeBloom);
-            source.TryGet(out nativeVignette);
-            source.TryGet(out nativeGrain);
+            if (f.OverrideContrast) adjustments.contrast.Override(f.Contrast);
+            else adjustments.contrast.overrideState = false;
+
+            if (f.OverridePostExposure) adjustments.postExposure.Override(Mathf.Clamp(nativeEv + f.PostExposureDelta, -12f, 12f));
+            else adjustments.postExposure.overrideState = false;
+
+            adjustments.saturation.overrideState = false;
+            adjustments.colorFilter.overrideState = false;
+            adjustments.hueShift.overrideState = false;
         }
 
-        float glow = Unit(settings.Bloom.Value) * strength;
-        bloom.active = glow > 0f;
-        float exposure = bloom.active ? Exposure() : 0f;
-        if (bloom.active)
+        // 4. WhiteBalance (atmosphere + optional display warmth)
+        balance.active = f.OverrideWhiteBalance;
+        if (f.OverrideWhiteBalance)
         {
-            float original = nativeBloom != null && nativeBloom.active ? nativeBloom.intensity.value : 0f;
-            float nightDamp = Mathf.Lerp(1f, 0.25f, Mathf.InverseLerp(1.2f, 2.5f, original));
-            bloom.intensity.Override(original + bloomGain * glow * nightDamp);
-
-            float threshold = Mathf.LinearToGammaSpace(1.2f * Mathf.Pow(2f, -exposure));
-            bloom.threshold.Override(Mathf.Max(threshold, nativeBloom != null ? nativeBloom.threshold.value : 0f));
-            bloom.scatter.Override(Mathf.Lerp(nativeBloom != null ? nativeBloom.scatter.value : 0.7f, targetScatter, strength));
-            bloom.tint.Override(bloomTint);
-            bloom.highQualityFiltering.Override(true);
+            balance.temperature.Override(f.Temperature);
+            balance.tint.Override(f.Tint);
         }
 
-        float vig = (settings.Vignette != null ? Unit(settings.Vignette.Value) : 0.45f) * strength;
-        vignette.active = vig > 0f;
-        if (vignette.active)
+        // 5. ChannelMixer (saturation without clobbering GLOC ColorAdjustments.saturation)
+        mixer.active = f.OverrideSaturationMixer;
+        if (f.OverrideSaturationMixer)
         {
-            float edge = nativeVignette != null && nativeVignette.active ? nativeVignette.intensity.value : 0f;
-            vignette.intensity.Override(Mathf.Clamp01(edge + 0.24f * vig));
-            vignette.smoothness.Override(Mathf.Lerp(nativeVignette != null ? nativeVignette.smoothness.value : 0.2f, 0.52f, vig));
+            float s = f.SaturationScale;
+            float grey = (1f - s) * 100f;
+            float own = s * 100f;
+            mixer.redOutRedIn.Override(LumaR * grey + own);
+            mixer.redOutGreenIn.Override(LumaG * grey);
+            mixer.redOutBlueIn.Override(LumaB * grey);
+            mixer.greenOutRedIn.Override(LumaR * grey);
+            mixer.greenOutGreenIn.Override(LumaG * grey + own);
+            mixer.greenOutBlueIn.Override(LumaB * grey);
+            mixer.blueOutRedIn.Override(LumaR * grey);
+            mixer.blueOutGreenIn.Override(LumaG * grey);
+            mixer.blueOutBlueIn.Override(LumaB * grey + own);
+        }
+
+        // 6. ColorCurves (dirty-checked; High/Ultra/Cinematic tiers only)
+        curves.active = f.UseColorCurves;
+        if (f.UseColorCurves)
+            UpdateCurves(f.CurveAmount, f.CurveOvercast);
+
+        // 7. Bloom (GPU iteration/downscale/HQ clamp at ALL tiers, plus filmic look when grade enabled)
+        bloom.active = f.OverrideBloom;
+        if (f.OverrideBloom)
+        {
+            bloom.maxIterations.Override(f.BloomMaxIterations);
+            bloom.highQualityFiltering.Override(f.BloomHighQuality);
+            bloom.downscale.Override(f.BloomDownscaleQuarter ? BloomDownscaleMode.Quarter : BloomDownscaleMode.Half);
+            if (f.OverrideBloomLook)
+            {
+                bloom.intensity.Override(f.BloomIntensity);
+                bloom.threshold.Override(f.BloomThreshold);
+                bloom.scatter.Override(f.BloomScatter);
+                bloom.tint.Override(new Color(f.BloomTintR, f.BloomTintG, f.BloomTintB, 1f));
+            }
+            else
+            {
+                bloom.intensity.overrideState = false;
+                bloom.threshold.overrideState = false;
+                bloom.scatter.overrideState = false;
+                bloom.tint.overrideState = false;
+            }
+        }
+
+        // 8. Vignette (GLOC-safe & non-crushing)
+        vignette.active = f.OverrideVignette;
+        if (f.OverrideVignette)
+        {
+            vignette.intensity.Override(f.VignetteIntensity);
+            vignette.smoothness.Override(f.VignetteSmoothness);
+            vignette.color.Override(new Color(f.VignetteColorR, f.VignetteColorG, f.VignetteColorB, 1f));
             vignette.rounded.Override(false);
         }
 
-        float grn = (settings.Grain != null ? Unit(settings.Grain.Value) : 0.35f) * strength;
-        grain.active = grn > 0f;
-        if (grain.active)
+        // 9. Film Grain (Cinematic tier only, ultra-fine)
+        grain.active = f.OverrideGrain;
+        if (f.OverrideGrain)
         {
-            float noise = nativeGrain != null && nativeGrain.active ? nativeGrain.intensity.value : 0f;
-            grain.intensity.Override(Mathf.Clamp01(noise + 0.10f * grn));
-            grain.response.Override(0.75f);
+            grain.intensity.Override(f.GrainIntensity);
+            grain.response.Override(f.GrainResponse);
         }
+    }
+
+    private void RefreshNativeCache(Volume native)
+    {
+        VolumeProfile source = native.HasInstantiatedProfile() ? native.profile : native.sharedProfile;
+        if (ReferenceEquals(source, cachedNativeProfile)) return;
+        cachedNativeProfile = source;
+        cachedNativeBloom = null;
+        cachedNativeVignette = null;
+        cachedNativeGrain = null;
+        if (source != null)
+        {
+            source.TryGet(out cachedNativeBloom);
+            source.TryGet(out cachedNativeVignette);
+            source.TryGet(out cachedNativeGrain);
+        }
+    }
+
+    private float ReadGlocVignette()
+    {
+        CameraStateManager cams = SceneSingleton<CameraStateManager>.i;
+        if (cams == null) return 0f;
+        Volume camVol = cams.GetPostProcessVolume();
+        if (camVol == null || !camVol.isActiveAndEnabled) return 0f;
+        if (camVol != cachedCameraVolume)
+        {
+            cachedCameraVolume = camVol;
+            cachedGlocVignette = null;
+            VolumeProfile p = camVol.HasInstantiatedProfile() ? camVol.profile : camVol.sharedProfile;
+            if (p != null) p.TryGet(out cachedGlocVignette);
+        }
+        return cachedGlocVignette != null && cachedGlocVignette.active ? cachedGlocVignette.intensity.value : 0f;
     }
 
     private void Ensure(Volume native, Transform parent)
     {
         nativeVolume = native;
         holder = new GameObject("BoscaliSummer.Cinematic") { hideFlags = HideFlags.DontSave };
-        holder.transform.SetParent(parent, false);
+        if (parent != null) holder.transform.SetParent(parent, false);
         holder.layer = native.gameObject.layer;
+
         profile = ScriptableObject.CreateInstance<VolumeProfile>();
         profile.hideFlags = HideFlags.DontSave;
+
+        tonemapping = profile.Add<Tonemapping>();
         tone = profile.Add<SplitToning>();
         ranges = profile.Add<ShadowsMidtonesHighlights>();
         lgg = profile.Add<LiftGammaGain>();
+        adjustments = profile.Add<ColorAdjustments>();
+        balance = profile.Add<WhiteBalance>();
+        mixer = profile.Add<ChannelMixer>();
         curves = profile.Add<ColorCurves>();
-        lumVsSat = CreateCurve(LumSatTimes);
-        satVsSat = CreateCurve(SatSatTimes);
-        curves.lumVsSat.Override(lumVsSat);
-        curves.satVsSat.Override(satVsSat);
+        curves.active = false;
         curveAmount = curveOvercast = -1f;
+
         bloom = profile.Add<Bloom>();
         vignette = profile.Add<Vignette>();
         grain = profile.Add<FilmGrain>();
-
         grain.type.Override(FilmGrainLookup.Custom);
         grain.texture.Override(FeedCamera.Noise());
+
         volume = holder.AddComponent<Volume>();
         volume.isGlobal = true;
-        volume.priority = 0.8f;
+        volume.priority = VolumePriority;
         volume.sharedProfile = profile;
     }
 
     private void UpdateCurves(float amount, float overcast)
     {
-        if (lumVsSat == null || satVsSat == null) return;
+        // Lazily allocate GPU TextureCurves only when a High/Ultra/Cinematic tier actually requests ColorCurves.
+        if (lumVsSat == null || satVsSat == null)
+        {
+            lumVsSat = CreateCurve(LumSatTimes);
+            satVsSat = CreateCurve(SatSatTimes);
+            curves.lumVsSat.Override(lumVsSat);
+            curves.satVsSat.Override(satVsSat);
+            curveAmount = curveOvercast = -1f;
+        }
         if (Mathf.Abs(amount - curveAmount) < 0.004f && Mathf.Abs(overcast - curveOvercast) < 0.004f) return;
 
-        if (amount != curveAmount)
-        {
-            lumSatValues[0] = Mathf.Lerp(0.5f, 0.34f, amount);
-            lumSatValues[1] = Mathf.Lerp(0.5f, 0.48f, amount);
-            lumSatValues[2] = Mathf.Lerp(0.5f, 0.49f, amount);
-            lumSatValues[3] = Mathf.Lerp(0.5f, 0.44f, amount);
-            lumSatValues[4] = Mathf.Lerp(0.5f, 0.32f, amount);
-            SetKeys(lumVsSat, LumSatTimes, lumSatValues);
-        }
-        satSatValues[0] = 0.5f;
-        satSatValues[1] = Mathf.Lerp(0.5f, 0.485f - 0.025f * overcast, amount);
-        satSatValues[2] = Mathf.Lerp(0.5f, 0.43f - 0.04f * overcast, amount);
-        satSatValues[3] = Mathf.Lerp(0.5f, 0.38f - 0.04f * overcast, amount);
+        bool amountChanged = Mathf.Abs(amount - curveAmount) >= 0.004f;
+        CinematicGradeMath.EvaluateCurveKnots(amount, overcast, amountChanged ? lumSatValues : null, satSatValues);
+        if (amountChanged) SetKeys(lumVsSat, LumSatTimes, lumSatValues);
         SetKeys(satVsSat, SatSatTimes, satSatValues);
         curveAmount = amount;
         curveOvercast = overcast;
@@ -234,9 +345,6 @@ internal sealed class CinematicPost
         curve.SetDirty();
     }
 
-    private static float SmoothStep(float edge0, float edge1, float x) =>
-        BoscaliSummer.Core.Math.Scalar.SmoothStep(edge0, edge1, x);
-
     internal static float Exposure()
     {
         try
@@ -250,8 +358,10 @@ internal sealed class CinematicPost
 
     internal void Describe(IDictionary<string, object> state)
     {
-        state["cinematic"] = volume != null && volume.isActiveAndEnabled;
-        state["cinematicBloom"] = bloom != null && bloom.active ? bloom.intensity.value : 0f;
+        state["cinematic"] = IsActive && tone != null && tone.active;
+        state["cinematicBloom"] = IsActive && bloom != null && bloom.active && bloom.intensity.overrideState
+            ? bloom.intensity.value : 0f;
+        state["cinematicAces"] = IsActive && tonemapping != null && tonemapping.active;
     }
 
     internal void Release()
@@ -274,15 +384,24 @@ internal sealed class CinematicPost
         holder = null;
         nativeVolume = volume = null;
         profile = null;
+        tonemapping = null;
         tone = null;
         ranges = null;
         lgg = null;
+        adjustments = null;
+        balance = null;
+        mixer = null;
         curves = null;
         bloom = null;
         vignette = null;
         grain = null;
+        cachedCameraVolume = null;
+        cachedGlocVignette = null;
+        cachedNativeProfile = null;
+        cachedNativeBloom = null;
+        cachedNativeVignette = null;
+        cachedNativeGrain = null;
         curveAmount = curveOvercast = -1f;
+        displayActive = false;
     }
-
-    private static float Unit(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : Mathf.Clamp01(value);
 }

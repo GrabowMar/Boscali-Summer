@@ -179,8 +179,9 @@ internal static class ViperProfile
     public const float FireRateRpm = 1200f;
     public const float FireIntervalS = 60f / FireRateRpm;
     public const float MuzzleVelocityMs = 1050f;
-    public const float PierceDamage = 34f;
-    public const float BlastDamage = 2.5f;
+    // The game's own 20 mm round. A blast is kg of TNT and reaches twenty times its cube root: 2.5 blew up the aircraft that fired it.
+    public const float PierceDamage = 400f;
+    public const float BlastDamage = .015f;
     public const string ExcludedAircraft = "BS_Megaplane";
 
     public static bool IsCarrierAllowed(string aircraftJsonKey) =>

@@ -15,10 +15,10 @@ using BoscaliSummer.Features.Radio.Domain;
 namespace BoscaliSummer.Features.Radio.Runtime;
 
 // Voice packs: indexed off the main thread once per selection, clips loaded lazily (up to 8 requests in flight) and kept
-// across scenes. Word banks and the clips of the most urgent events pre-warm; everything else loads on first Raise.
+// across scenes. The clips of the most urgent events pre-warm; everything else loads on first Raise.
 internal sealed class ChatterVoices
 {
-    private const int MaxPacks = 8, MaxClipsPerPack = 1024, MaxInFlight = 8, PrewarmEvents = 64;
+    private const int MaxPacks = 8, MaxClipsPerPack = 1024, MaxInFlight = 8;
     private const byte Idle = 0, Queued = 1, Loaded = 2, Failed = 3;
 
     private const string BuiltInPrefix = "BoscaliSummer.ChatterVoices.";
@@ -54,6 +54,7 @@ internal sealed class ChatterVoices
     private readonly List<Pack> packs = new List<Pack>();
     // Speakers are reused on respawn and network changes. A cached miss on one
     // net must never mute a later speaker on another.
+    private int mission;
     private readonly Dictionary<(string, ChatterNet, string, string), Pack> assigned =
         new Dictionary<(string, ChatterNet, string, string), Pack>();
     private readonly List<Pack> scratch = new List<Pack>();
@@ -262,6 +263,7 @@ internal sealed class ChatterVoices
         assigned.Clear();
         decodedBytes = 0;
         active = false;
+        warmed = false;
         selection = null;
     }
 
@@ -396,7 +398,6 @@ internal sealed class ChatterVoices
             preparation = null;
             preparationCancellation.Dispose();
             preparationCancellation = null;
-            Prewarm();
         }
         for (int i = loads.Count - 1; i >= 0; i--)
             if (loads[i].Request.isDone) { Finish(loads[i]); loads.RemoveAt(i); }
@@ -419,20 +420,6 @@ internal sealed class ChatterVoices
         if (!warmed && active && !Loading) warmed = true;
     }
 
-    // shortcut: "frequent" is approximated by priority (Emergency/Tactical first); upgrade with real air counts if the warm set misses.
-    private void Prewarm()
-    {
-        foreach (Pack pack in packs)
-            foreach (KeyValuePair<string, List<int>> entry in pack.Exact)
-                if (entry.Key.StartsWith("word:", StringComparison.Ordinal))
-                    foreach (int file in entry.Value) Request(pack, file);
-        if (library == null) return;
-        var events = new List<ChatterEventDef>(library.Events.Values);
-        events.Sort((a, b) => b.Priority != a.Priority ? b.Priority.CompareTo(a.Priority) : string.CompareOrdinal(a.Id, b.Id));
-        for (int i = 0; i < events.Count && i < PrewarmEvents; i++)
-            foreach (Pack pack in packs) Want(pack, events[i]);
-    }
-
     // Starts loading the clips a speaker may need for this event; called on Raise.
     public void Want(ChatterSpeaker speaker, string evt)
     {
@@ -443,13 +430,7 @@ internal sealed class ChatterVoices
 
     private void Want(Pack pack, ChatterEventDef def)
     {
-        foreach (ChatterLineDef line in def.Lines)
-        {
-            Request(pack, pack.Exact, ChatterVoiceKeys.Line(line.Id));
-            if (line.Segments != null)
-                foreach (ChatterSegment segment in line.Segments)
-                    if (segment.Key != null) Request(pack, pack.Exact, ChatterVoiceKeys.Line(segment.Key));
-        }
+        foreach (ChatterLineDef line in def.Lines) Request(pack, pack.Exact, ChatterVoiceKeys.Line(line.Id));
         Request(pack, pack.Exact, def.Id);
         Request(pack, pack.Fallback, def.Id);
     }
@@ -534,50 +515,25 @@ internal sealed class ChatterVoices
         }
     }
 
-    // Fills clips with what the line speaks, in order. False while a clip it needs is still loading (the caller waits
-    // up to ChatterService.ClipWaitSeconds, then airs what it has). Segments are fragment keys "<hash>" (required) and
-    // ChatterSpeech.WordPrefix + "<w1> <w2>" tokens, skipped whole when the voice lacks any of the words.
-    public bool Resolve(in ChatterAired line, List<AudioClip> clips)
+    // The recording this line plays, or null for subtitle only. False while its clip is still loading: the caller waits
+    // up to ChatterService.ClipWaitSeconds, then airs without it.
+    public bool Resolve(in ChatterAired line, out AudioClip clip)
     {
-        clips.Clear();
+        clip = null;
         if (line.Scripted || packs.Count == 0 || string.IsNullOrEmpty(line.SpeakerId)) return true;
         Pack pack = PackFor(line.SpeakerId, line.Net, line.Character, line.Persona);
         if (pack == null) return true;
-        bool waiting = false, spoken = false, whole = true;
-        if (line.Segments != null)
-            foreach (string key in line.Segments)
-            {
-                spoken = true;
-                if (key.StartsWith(ChatterSpeech.WordPrefix, StringComparison.Ordinal))
-                {
-                    Words(pack, key.Substring(ChatterSpeech.WordPrefix.Length), clips, ref waiting);
-                    continue;
-                }
-                AudioClip fragment = Take(pack, pack.Exact, ChatterVoiceKeys.Line(key), ref waiting);
-                if (fragment == null) { whole = false; break; }
-                clips.Add(fragment);
-            }
-        if (!spoken || !whole)
-        {
-            clips.Clear();
-            AudioClip clip = Take(pack, pack.Exact, ChatterVoiceKeys.Line(line.LineId ?? ""), ref waiting);
-            if (clip == null) clip = Take(pack, pack.Exact, line.Event, ref waiting);
-            if (clip == null) clip = Take(pack, pack.Fallback, line.Event, ref waiting);
-            if (clip != null) clips.Add(clip);
-        }
+        bool waiting = false;
+        clip = Take(pack, pack.Exact, ChatterVoiceKeys.Line(line.LineId ?? ""), ref waiting);
+        if (clip == null) clip = Take(pack, pack.Exact, line.Event, ref waiting);
+        if (clip == null) clip = Take(pack, pack.Fallback, line.Event, ref waiting);
         return !waiting;
     }
 
-    private void Words(Pack pack, string words, List<AudioClip> clips, ref bool waiting)
+    public void NewMission(int seed)
     {
-        int start = clips.Count;
-        foreach (string w in words.Split(' '))
-        {
-            if (w.Length == 0) continue;
-            AudioClip word = Take(pack, pack.Exact, ChatterVoiceKeys.Word(w), ref waiting);
-            if (word == null) { clips.RemoveRange(start, clips.Count - start); return; }
-            clips.Add(word);
-        }
+        mission = seed;
+        assigned.Clear();
     }
 
     public static float Pan(string speakerId) => ((Deterministic.HashString(speakerId ?? "") & 0xFF) / 255f - 0.5f) * 0.2f;
@@ -600,7 +556,7 @@ internal sealed class ChatterVoices
             foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Contains(persona)) scratch.Add(p);
         if (scratch.Count == 0)
             foreach (Pack p in packs) if (p.Net == net && p.Character == null && p.Personas.Count == 0) scratch.Add(p);
-        pack = scratch.Count == 0 ? null : scratch[(int)(Deterministic.HashString(speakerId) % (uint)scratch.Count)];
+        pack = scratch.Count == 0 ? null : scratch[ChatterVoiceKeys.Pick(speakerId, speakerNet, mission, scratch.Count)];
         scratch.Clear();
         if (assigned.Count >= 256) assigned.Clear();
         assigned[identity] = pack;
@@ -624,8 +580,7 @@ internal sealed class ChatterVoices
             Request(pack, file);
             if (pack.State[file] == Queued && decodedBytes < MaxDecodedBytes) queued = true;
         }
-        // Only wait if no usable take exists for this key. Preserve any
-        // outstanding wait for a different segment of the same transmission.
+        // Only wait if no usable take exists for this key.
         waiting |= queued;
         return null;
     }

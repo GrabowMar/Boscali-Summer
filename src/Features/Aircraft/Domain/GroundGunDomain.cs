@@ -57,6 +57,27 @@ internal static class GroundGuns
         AntiSurface = 0.55f, AntiAir = 0.65f, AntiMissile = 0.25f, MaxTargetSpeedMs = 480f,
         RoundKg = 6.1f, RoundCost = 0.004f, ImpulseNs = 3100f, TracerSize = 1f, LifeS = 12f,
     };
+
+    public static readonly GroundGun Od14Auto30 = new GroundGun
+    {
+        Key = "WI_BS_OD14_Auto30", Name = "Twin 30mm Heavy Autocannon", ShortName = "30MM x2",
+        Description = "Twin-barrel 30 mm pop-up bastion autocannon: 480 rounds at 300 rpm for beachhead defense and C-UAS.",
+        VelocityMs = 835f, RangeM = 2800f, RateRpm = 300f, Rounds = 480, SpreadMs = 1.8f, Drag = 0.34f,
+        Pierce = 42f, Blast = 3.8f, ArmorTier = 2.0f,
+        AntiSurface = 0.55f, AntiAir = 0.65f, AntiMissile = 0.25f, MaxTargetSpeedMs = 380f,
+        RoundKg = 0.242f, RoundCost = 0.0008f, ImpulseNs = 195f, TracerSize = 0.72f, LifeS = 6.8f,
+    };
+
+    public static readonly GroundGun Ex3Auto20 = new GroundGun
+    {
+        Key = "WI_BS_EX3_Auto20", Name = "20mm Rotary Autocannon", ShortName = "20MM",
+        Description = "Compact 20x102 mm revolver autocannon: 500 linked rounds at 1200 rpm for nimble exo-mech fire support.",
+        VelocityMs = 1010f, RangeM = 2500f, RateRpm = 1200f, Rounds = 500, SpreadMs = 1.6f, Drag = 0.36f,
+        Pierce = 34f, Blast = 1.8f, ArmorTier = 1.6f,
+        // Kept under 0.35 against missiles so unit control waits for the player's LMB trigger.
+        AntiSurface = 0.45f, AntiAir = 0.50f, AntiMissile = 0.20f, MaxTargetSpeedMs = 360f,
+        RoundKg = 0.26f, RoundCost = 0.0005f, ImpulseNs = 137.5f, TracerSize = 0.65f, LifeS = 4.6f,
+    };
 }
 
 // The destroyer's railgun on one of our mounts, in the game's own terms: a slug that flies flat and fast.

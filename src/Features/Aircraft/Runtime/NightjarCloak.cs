@@ -172,9 +172,10 @@ internal static class NightjarCloakNet
         };
     }
 
-    internal static void Receive(INetworkPlayer _, NightjarCloakState message)
+    internal static void Receive(INetworkPlayer sender, NightjarCloakState message)
     {
-        if (!MissionProfile.AllowsModule("nightjar") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("nightjar") || message.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender) || !float.IsFinite(message.Charge)) return;
         if (UnitRegistry.TryGetUnit(new PersistentID { Id = message.Owner }, out Unit unit) && unit is Aircraft owner &&
             owner.TryGetComponent(out NightjarCloak cloak))
             cloak.Mirror(message.Engaged, message.Charge);

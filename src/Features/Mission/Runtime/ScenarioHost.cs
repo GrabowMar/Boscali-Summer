@@ -9,6 +9,7 @@ using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Mission.Domain;
 using BoscaliSummer.Features.Mission.Presentation;
@@ -27,6 +28,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     private readonly List<KeyValuePair<TriggerKind, string>> early = new List<KeyValuePair<TriggerKind, string>>();
     private ScenarioLibrary library;
     private ConfigEntry<float> textSpeed;
+    private float textSpeedValue = 1f;
     private ManualLogSource log;
     private ScenarioStageView view;
     private ScenarioRunner runner;
@@ -41,7 +43,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     private AudioClip musicClip;
 
     private readonly Dictionary<string, AudioClip> voiceClips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
-    private AudioSource radio;
+    private RadioBus radio;
 
     private int voiceRound;
     private CancellationTokenSource voiceLifetime, musicLoad;
@@ -90,13 +92,19 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
 
     internal void Configure(ScenarioLibrary scripts, Func<NuclearOption.SavedMission.Mission, ScenarioDef> resolve, ConfigEntry<float> speedEntry, ManualLogSource logger)
     {
+        if (textSpeed != null) textSpeed.SettingChanged -= OnTextSpeedChanged;
         scriptOf = resolve;
         library = scripts;
         textSpeed = speedEntry;
+        textSpeedValue = textSpeed != null ? textSpeed.Value : 1f;
+        if (textSpeed != null) textSpeed.SettingChanged += OnTextSpeedChanged;
         log = logger;
         MissionProfile.Preparing += Listen;
         Active = this;
     }
+
+    private void OnTextSpeedChanged(object sender, EventArgs e) =>
+        textSpeedValue = textSpeed != null ? textSpeed.Value : 1f;
 
     private void Listen()
     {
@@ -125,6 +133,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         NuclearOption.SavedMission.Mission mission = MissionManager.IsRunning ? MissionManager.CurrentMission : null;
         if (!ReferenceEquals(mission, bound)) Bind(mission);
         if (runner == null) return;
+        radio?.Tick(Time.unscaledDeltaTime);
 
         float now = Time.time;
         if (!started)
@@ -150,7 +159,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             else if ((Input.GetKeyDown(KeyCode.N) && !MapTool.QuickMapOwnsInput) ||
                 Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Answered(false);
         }
-        runner.TextSpeed = textSpeed != null ? textSpeed.Value : 1f;
+        runner.TextSpeed = textSpeedValue;
         runner.Tick(now - startedAt);
 
         if (!script.GameMusic) QuietGameMusic();
@@ -238,7 +247,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         view = null;
         StopMusic();
         ReleaseGameMusic();
-        if (radio != null) { radio.Stop(); radio.clip = null; }
+        radio?.Stop();
         foreach (AudioClip clip in voiceClips.Values)
             if (clip != null) Destroy(clip);
         voiceClips.Clear();
@@ -466,7 +475,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         if (missile == spared) return Time.time < sparedUntil;
         if (runner == null || script == null || script.Luck <= 0 || !GameAccess.IsServer()) return false;
         if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft own, allowEjected: true) || own.rb == null) return false;
-        if (missile.targetID != own.persistentID || !missile.IsArmed()) return false;
+        if (missile.targetID != own.persistentID || !missile.IsArmed() || missile.rb == null) return false;
         if ((missile.transform.position - own.transform.position).sqrMagnitude > LuckRange * LuckRange) return false;
         if (!runner.SpendLuck())
         {
@@ -651,7 +660,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         bool inComms = !Waiting && ChatterBus.Active && ChatterBus.Scripted(in line);
         if (inComms) view.HideDialogue();
         else view.Say(cast.Callsign, cast.Role, Tint(net), text, seconds);
-        if (clip != null) Transmit(clip);
+        if (clip != null) Transmit(ChatterChannels.Of(net, null, "scenario"), clip);
         if (inComms) return seconds;
         if (clip == null && GameAssets.i != null && GameAssets.i.radioStatic != null) SoundManager.PlayInterfaceOneShot(GameAssets.i.radioStatic);
 
@@ -659,25 +668,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         return seconds;
     }
 
-    private void Transmit(AudioClip clip)
+    private void Transmit(ChatterChannel channel, AudioClip clip)
     {
-        if (radio == null)
-        {
-            var holder = new GameObject("ScenarioRadio");
-            holder.transform.SetParent(transform, false);
-            radio = holder.AddComponent<AudioSource>();
-            radio.playOnAwake = false;
-            radio.spatialBlend = 0f;
-            radio.priority = 0;
-            holder.AddComponent<AudioHighPassFilter>().cutoffFrequency = 320f;
-            holder.AddComponent<AudioLowPassFilter>().cutoffFrequency = 3800f;
-            holder.AddComponent<AudioDistortionFilter>().distortionLevel = 0.32f;
-        }
-        if (GameAssets.i != null && GameAssets.i.radioStatic != null) SoundManager.PlayInterfaceOneShot(GameAssets.i.radioStatic);
-        radio.Stop();
-        radio.clip = clip;
-        radio.volume = 1f;
-        radio.PlayDelayed(0.15f);
+        radio ??= new RadioBus(transform);
+        radio.Transmit(channel, clip, 0f, true, 0f, 0f);
     }
 
     public void Card(string title, string text, float seconds) => view.Card(title, text, seconds);
@@ -825,9 +819,11 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         MissionManager.onObjectiveStarted.RemoveListener(this);
         MissionManager.onObjectiveComplete.RemoveListener(this);
         Unbind();
+        if (textSpeed != null) textSpeed.SettingChanged -= OnTextSpeedChanged;
         scriptOf = null;
         library = null;
         textSpeed = null;
+        textSpeedValue = 1f;
         log = null;
     }
 }

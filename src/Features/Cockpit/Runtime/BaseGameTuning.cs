@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Scripting;
 using BoscaliSummer.Core.Effects.Dlss;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
@@ -18,15 +20,55 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 
     private bool lodApplied;
     private float lodOriginal = 1f;
+    private float lodCap = ClientTuningMath.LodBiasCap;
     private bool shadowApplied;
     private float shadowOriginal;
     private float shadowCap = ClientTuningMath.ShadowDistanceCapMeters;
 
     private UniversalRenderPipelineAsset shadowAsset;
+    private UniversalRenderPipelineAsset cascadeAsset;
+    private int cascadeOriginal;
+    private int cascadeCap;
+    private UniversalRenderPipelineAsset addLightAsset;
+    private int addLightOriginal;
+    private UniversalRenderPipelineAsset addLightsCountAsset;
+    private int addLightsCountOriginal;
+    private FxQualityOverride fxQualityCurrent = FxQualityOverride.Game;
+    private FxQualityOverride lastLoggedFxQuality = FxQualityOverride.Game;
+    private bool softParticlesApplied, softParticlesOriginal;
+    private bool realtimeProbesApplied, realtimeProbesOriginal;
+    private bool skinWeightsApplied;
+    private SkinWeights skinWeightsOriginal;
     private bool scaleApplied;
     private float scaleOriginal = 1f;
     private UniversalRenderPipelineAsset scaleAsset;
     private float scaleCap = ClientTuningMath.RenderScaleCap;
+    private UniversalRenderPipelineAsset upscalerAsset;
+    private UpscalingFilterSelection upscalerOriginal;
+    private UpscalerFilterCap upscalerWanted;
+    private bool upscalerApplied;
+    private bool stpChecked;
+    private bool stpSupported;
+    private bool particleBudgetApplied;
+    private int particleBudgetOriginal;
+    private bool bgPrioritySaved;
+    private ThreadPriority bgPriorityOriginal;
+    private bool bgPriorityFlight;
+    private bool gcSliceSaved;
+    private ulong gcSliceOriginal;
+    private bool bgCapEnabled = true;
+    private const float CapHoldIntervalSeconds = 1f;
+    private bool focusHooked;
+    private bool memoryHooked;
+    private bool pendingUnloadUnused;
+    private bool lowMemoryLogged;
+    private bool hasLastMemoryUsage;
+    private ApplicationMemoryUsage lastMemoryUsage;
+    private int lastResetFrame = -1;
+    private float nextCapHoldAt;
+    private static bool loggedCapabilities;
+    private static bool asyncUploadTuned;
+    private static bool audioVoicesConfigured;
     private UniversalRenderPipelineAsset msaaAsset;
     private int msaaOriginal = 1, msaaCap;
     private bool tracesApplied;
@@ -66,21 +108,67 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         settings = config;
         subscribedConfig = config?.LodBiasFloor?.ConfigFile;
         if (subscribedConfig != null) subscribedConfig.SettingChanged += OnSettingChanged;
+        if (!focusHooked)
+        {
+            Application.focusChanged += OnFocusChanged;
+            focusHooked = true;
+        }
+        if (!memoryHooked)
+        {
+            Application.lowMemory += OnLowMemory;
+            Application.memoryUsageChanged += OnMemoryUsageChanged;
+            memoryHooked = true;
+        }
+        ApplyGcTimeSlice();
+        ApplyAsyncUploadTuningOnce();
+        LogCapabilitiesOnce();
+        FxBus.ProfileChanged -= OnProfileChanged;
+        FxBus.ProfileChanged += OnProfileChanged;
         dirty = true;
         ResetForScene();
     }
 
     public void ResetForScene()
     {
+        int frame = Time.frameCount;
+        if (lastResetFrame == frame && !dirty) return;
+        lastResetFrame = frame;
+
         RestoreAll();
+        if (ClientTuningMath.ShouldTrimUnusedAssets(pendingUnloadUnused, inMission: false))
+        {
+            pendingUnloadUnused = false;
+            lowMemoryLogged = false;
+            try { Resources.UnloadUnusedAssets(); }
+            catch (Exception error) { ModLog.WarnOnce("Performance.UnloadUnused", error); }
+        }
         dirty = false;
+        nextCapHoldAt = 0f;
         ApplyWanted();
+        ApplyBackgroundInterval(Application.isFocused);
         EnsureAudioVirtualVoices();
+    }
+
+    private static void ApplyAsyncUploadTuningOnce()
+    {
+        if (asyncUploadTuned || Application.isBatchMode || GameManager.IsHeadless) return;
+        asyncUploadTuned = true;
+        try
+        {
+            if (QualitySettings.asyncUploadBufferSize < 64)
+                QualitySettings.asyncUploadBufferSize = 64;
+            if (!QualitySettings.asyncUploadPersistentBuffer)
+                QualitySettings.asyncUploadPersistentBuffer = true;
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.AsyncUpload", error);
+        }
     }
 
     private void EnsureAudioVirtualVoices()
     {
-        if (Application.isBatchMode || GameManager.IsHeadless) return;
+        if (audioVoicesConfigured || Application.isBatchMode || GameManager.IsHeadless) return;
         try
         {
             AudioConfiguration cfg = AudioSettings.GetConfiguration();
@@ -92,25 +180,187 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 AudioConfiguration after = AudioSettings.GetConfiguration();
                 Plugin.Logger?.LogInfo($"Audio: scene voice config virtual {prev} -> {after.numVirtualVoices} (real={after.numRealVoices}).");
             }
+            audioVoicesConfigured = true;
         }
         catch (Exception error)
         {
+            audioVoicesConfigured = true;
             ModLog.WarnOnce("Performance.AudioConfig", error);
         }
     }
 
-    private void OnDisable() => RestoreAll();
+    private void OnDisable()
+    {
+        lastResetFrame = -1;
+        RestoreAll();
+    }
 
     private void OnDestroy()
     {
+        lastResetFrame = -1;
         if (subscribedConfig != null)
         {
             subscribedConfig.SettingChanged -= OnSettingChanged;
             subscribedConfig = null;
         }
+        if (focusHooked)
+        {
+            Application.focusChanged -= OnFocusChanged;
+            focusHooked = false;
+        }
+        if (memoryHooked)
+        {
+            Application.lowMemory -= OnLowMemory;
+            Application.memoryUsageChanged -= OnMemoryUsageChanged;
+            memoryHooked = false;
+        }
+        RestoreGcTimeSlice();
+        RestoreBackgroundPriority();
+        FxBus.ProfileChanged -= OnProfileChanged;
         if (ReferenceEquals(activeInstance, this)) activeInstance = null;
         RestoreAll();
     }
+
+    private void OnFocusChanged(bool focused) => ApplyBackgroundInterval(focused);
+
+    private void OnLowMemory()
+    {
+        pendingUnloadUnused = true;
+        if (lowMemoryLogged) return;
+        lowMemoryLogged = true;
+        LogMemoryPressure("lowMemory");
+    }
+
+    private void OnMemoryUsageChanged(in ApplicationMemoryUsageChange change)
+    {
+        ApplicationMemoryUsage usage = change.memoryUsage;
+        if (usage >= ApplicationMemoryUsage.High)
+            pendingUnloadUnused = true;
+        else
+            lowMemoryLogged = false;
+
+        if (hasLastMemoryUsage && usage == lastMemoryUsage) return;
+        hasLastMemoryUsage = true;
+        lastMemoryUsage = usage;
+        LogMemoryPressure("usage=" + usage);
+    }
+
+    private static void LogMemoryPressure(string trigger)
+    {
+        try
+        {
+            ulong texMb = Texture.currentTextureMemory / (1024UL * 1024UL);
+            if (GpuVramProbe.TryQuery(out ulong usedBytes, out ulong budgetBytes) && budgetBytes > 0UL)
+            {
+                ulong usedMb = usedBytes / (1024UL * 1024UL);
+                ulong budgetMb = budgetBytes / (1024UL * 1024UL);
+                ulong pct = (usedBytes * 100UL) / budgetBytes;
+                Plugin.Logger?.LogWarning(
+                    $"Performance: memory pressure ({trigger}) vram={usedMb}/{budgetMb} MB ({pct}%), texMem={texMb} MB.");
+            }
+            else
+            {
+                Plugin.Logger?.LogWarning(
+                    $"Performance: memory pressure ({trigger}) texMem={texMb} MB.");
+            }
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.MemoryPressureLog", error);
+        }
+    }
+
+    private void ApplyBackgroundInterval(bool focused)
+    {
+        if (Application.isBatchMode || GameManager.IsHeadless) return;
+        int target = ClientTuningMath.PlanBackgroundFrameInterval(Usable && bgCapEnabled, focused);
+        if (OnDemandRendering.renderFrameInterval != target)
+            OnDemandRendering.renderFrameInterval = target;
+    }
+
+    private void ApplyGcTimeSlice()
+    {
+        try
+        {
+            if (!GarbageCollector.isIncremental) return;
+            if (!gcSliceSaved)
+            {
+                gcSliceOriginal = GarbageCollector.incrementalTimeSliceNanoseconds;
+                gcSliceSaved = true;
+            }
+            if (GarbageCollector.incrementalTimeSliceNanoseconds != ClientTuningMath.IncrementalGcSliceNs)
+                GarbageCollector.incrementalTimeSliceNanoseconds = ClientTuningMath.IncrementalGcSliceNs;
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.GcSlice", error);
+        }
+    }
+
+    private void RestoreGcTimeSlice()
+    {
+        if (!gcSliceSaved) return;
+        gcSliceSaved = false;
+        try { GarbageCollector.incrementalTimeSliceNanoseconds = gcSliceOriginal; }
+        catch (Exception error) { ModLog.WarnOnce("Performance.GcSliceRestore", error); }
+    }
+
+    private void SyncBackgroundPriority()
+    {
+        bool inFlight = MissionManager.IsRunning;
+        if (inFlight == bgPriorityFlight && bgPrioritySaved) return;
+        bgPriorityFlight = inFlight;
+        try
+        {
+            if (!bgPrioritySaved)
+            {
+                bgPriorityOriginal = Application.backgroundLoadingPriority;
+                bgPrioritySaved = true;
+            }
+            ThreadPriority target = inFlight ? ThreadPriority.Low : bgPriorityOriginal;
+            if (Application.backgroundLoadingPriority != target)
+                Application.backgroundLoadingPriority = target;
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.BgLoadPriority", error);
+        }
+    }
+
+    private void RestoreBackgroundPriority()
+    {
+        if (!bgPrioritySaved) return;
+        bgPrioritySaved = false;
+        bgPriorityFlight = false;
+        try { Application.backgroundLoadingPriority = bgPriorityOriginal; }
+        catch (Exception error) { ModLog.WarnOnce("Performance.BgLoadPriorityRestore", error); }
+    }
+
+    private static void LogCapabilitiesOnce()
+    {
+        if (loggedCapabilities) return;
+        loggedCapabilities = true;
+        try
+        {
+            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            string hdr = urp != null ? urp.hdrColorBufferPrecision.ToString() : "none";
+            Plugin.Logger?.LogInfo(
+                $"Performance caps: streamingTex={Texture.streamingTextureCount}, nonStreamingTex={Texture.nonStreamingTextureCount}, " +
+                $"texMemMB={Texture.currentTextureMemory / (1024 * 1024)}, nonStreamMemMB={Texture.nonStreamingTextureMemory / (1024 * 1024)}, " +
+                $"incrementalGC={GarbageCollector.isIncremental}, hdr={hdr}, parallelPSO={SystemInfo.supportsParallelPSOCreation}, stp={IsStpSupported()}, reflex={ReflexNative.DiagnosticState}");
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.CapabilitiesLog", error);
+        }
+    }
+
+    private static bool IsStpSupported()
+    {
+        try { return SystemInfo.supportsComputeShaders && STP.IsSupported(); }
+        catch (Exception) { return false; }
+    }
+    private void OnProfileChanged() => dirty = true;
 
     private void OnSettingChanged(object sender, BepInEx.Configuration.SettingChangedEventArgs args)
     {
@@ -122,15 +372,27 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {
         if (!Usable) return;
         audioCuller.Tick();
+        SyncBackgroundPriority();
         bool dlssActive = DlssService.IsSrActive;
         if (dlssActive != lastDlssActive)
         {
             lastDlssActive = dlssActive;
             dirty = true;
         }
-        if (!dirty) return;
-        dirty = false;
-        ApplyWanted();
+        if (dirty)
+        {
+            dirty = false;
+            ApplyWanted();
+            nextCapHoldAt = Time.unscaledTime + CapHoldIntervalSeconds;
+            return;
+        }
+        float now = Time.unscaledTime;
+        if (now >= nextCapHoldAt)
+        {
+            nextCapHoldAt = now + CapHoldIntervalSeconds;
+            HoldShadowCap();
+            if (!dlssActive) HoldScaleCap();
+        }
     }
 
     private bool Usable =>
@@ -142,22 +404,53 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         bool usable = Usable;
         bool dlssActive = DlssService.IsSrActive;
         lastDlssActive = dlssActive;
-        SyncLod(usable && settings.LodBiasFloor.Value);
+        bgCapEnabled = settings.BackgroundFpsCap == null || settings.BackgroundFpsCap.Value;
+        ApplyBackgroundInterval(Application.isFocused);
+        SyncFxQuality(usable && settings.FxQuality != null ? settings.FxQuality.Value : FxQualityOverride.Game);
+        ref readonly VisualProfile profile = ref FxBus.Profile;
 
-        float wantCap = settings.NoShadows.Value ? 0f : ClientTuningMath.ShadowDistanceCapMeters;
-        if (shadowApplied && wantCap != shadowCap) SyncShadow(false);
-        shadowCap = wantCap;
-        SyncShadow(usable && (settings.ShadowDistanceCap.Value || settings.NoShadows.Value));
-        HoldShadowCap();
+        float wantLodCap = profile.LodBiasCap > 0f
+            ? profile.LodBiasCap
+            : (settings.LodBiasFloor.Value ? ClientTuningMath.LodBiasCap : 0f);
+        if (lodApplied && wantLodCap != lodCap) SyncLod(false, lodCap);
+        SyncLod(usable && wantLodCap > 0f, wantLodCap > 0f ? wantLodCap : ClientTuningMath.LodBiasCap);
+
+        float wantShadowCap = -1f;
+        if (settings.NoShadows.Value) wantShadowCap = 0f;
+        else if (profile.ShadowDistanceCapM > 0f) wantShadowCap = profile.ShadowDistanceCapM;
+        else if (settings.ShadowDistanceCap.Value) wantShadowCap = ClientTuningMath.ShadowDistanceCapMeters;
+
+        bool wantShadow = usable && wantShadowCap >= 0f;
+        if (shadowApplied && (!wantShadow || wantShadowCap != shadowCap)) SyncShadow(false);
+        if (wantShadow)
+        {
+            shadowCap = wantShadowCap;
+            SyncShadow(true);
+            HoldShadowCap();
+        }
+        int wantCascades = usable && settings.ShadowCascades != null ? (int)settings.ShadowCascades.Value : 0;
+        SyncShadowCascades(wantCascades);
+        SyncAdditionalLightShadows(wantShadow || wantCascades > 0);
+        SyncAdditionalLightsCount(usable && (settings.NoShadows.Value || wantCascades == (int)ShadowCascadeCap.One));
         SyncScale(usable && !dlssActive && settings.RenderScaleCap.Value);
         if (!dlssActive) HoldScaleCap();
+        UpscalerFilterCap wantUpscaler = usable && !dlssActive && settings.RenderScaleCap.Value && settings.UpscalerFilter != null
+            ? settings.UpscalerFilter.Value : UpscalerFilterCap.Auto;
+        SyncUpscalingFilter(wantUpscaler);
         SyncMsaa(usable && !dlssActive ? (int)settings.AntiAliasingCap.Value : 0);
         if (dlssActive) DlssService.Live?.EnsureMsaaDisabledIfActive();
-        SyncDetail(usable && settings.DetailCap.Value);
+
+        bool wantNoGrass = usable && (profile.DisableGrass || settings.DetailCap.Value);
+        float wantTreeCap = !usable ? 0f
+            : settings.DetailCap.Value ? DetailTreeCap
+            : (profile.TreeRangeCap > 0f ? profile.TreeRangeCap : 0f);
+        SyncDetail(wantNoGrass, wantTreeCap);
+        SyncDetailQualityExtras(usable && settings.DetailCap.Value);
+        SyncParticleRaycastBudget(usable && settings.DetailCap.Value);
         SyncLogTraces(usable && settings.QuietUnityLogs.Value);
     }
 
-    private void SyncLod(bool want)
+    private void SyncLod(bool want, float cap = ClientTuningMath.LodBiasCap)
     {
         if (!want && !lodApplied) return;
         try
@@ -165,10 +458,11 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             float current = QualitySettings.lodBias;
             if (want)
             {
-                float capped = ClientTuningMath.PlanLodBias(current, true);
+                float capped = ClientTuningMath.PlanLodBias(current, true, cap);
                 if (!(capped < current)) return;
                 QualitySettings.lodBias = capped;
                 lodOriginal = current;
+                lodCap = cap;
                 if (!lodApplied)
                     Plugin.Logger?.LogInfo("Performance: LOD bias cap on (game " +
                         current.ToString("F2") + " -> " + capped.ToString("F2") + ").");
@@ -176,7 +470,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             }
             else
             {
-                float restored = ClientTuningMath.RestoreLodBias(lodOriginal, current);
+                float restored = ClientTuningMath.RestoreLodBias(lodOriginal, current, lodCap);
                 if (restored != current) QualitySettings.lodBias = restored;
                 lodApplied = false;
                 Plugin.Logger?.LogInfo("Performance: LOD bias restored to " + restored.ToString("F2") + ".");
@@ -229,6 +523,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         if (!ReferenceEquals(GraphicsSettings.currentRenderPipeline, shadowAsset))
         {
             SyncShadow(false);
+            dirty = true;
             return;
         }
         float current = shadowAsset.shadowDistance;
@@ -291,6 +586,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         if (!ReferenceEquals(GraphicsSettings.currentRenderPipeline, scaleAsset))
         {
             SyncScale(false);
+            dirty = true;
             return;
         }
         float current = scaleAsset.renderScale;
@@ -327,30 +623,70 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     private const float DetailTreeCap = 0.5f;
     private NuclearOption.Effects.DetailSettings detailOwner;
     private bool grassOriginal;
+    private bool grassModified;
     private float treeOriginal;
+    private float appliedTreeCap;
 
-    private void SyncDetail(bool want)
+    private void SyncDetail(bool disableGrass, float treeCap)
     {
-        if (!want && detailOwner == null) return;
+        bool wantAny = disableGrass || treeCap > 0f;
+        if (!wantAny && detailOwner == null) return;
         NuclearOption.Effects.DetailSettings detail = PlayerSettings.DetailSettings;
-        if (detailOwner != null && (!want || !ReferenceEquals(detail, detailOwner)))
+        if (detailOwner != null && (!wantAny || !ReferenceEquals(detail, detailOwner)))
         {
-            if (!detailOwner._grassEnabled) detailOwner._grassEnabled = grassOriginal;
-            if (detailOwner._treeRangeMultiplier == DetailTreeCap) detailOwner._treeRangeMultiplier = treeOriginal;
+            if (grassModified && !detailOwner._grassEnabled) detailOwner._grassEnabled = grassOriginal;
+            if (appliedTreeCap > 0f && Mathf.Approximately(detailOwner._treeRangeMultiplier, appliedTreeCap))
+                detailOwner._treeRangeMultiplier = treeOriginal;
             detailOwner = null;
+            grassModified = false;
+            appliedTreeCap = 0f;
             Plugin.Logger?.LogInfo("Performance: detail cap off (grass " + grassOriginal + ", trees x" + treeOriginal.ToString("F2") + ").");
         }
-        if (!want || detail == null) return;
+        if (!wantAny || detail == null) return;
         if (detailOwner == null)
         {
             detailOwner = detail;
             grassOriginal = detail._grassEnabled;
             treeOriginal = detail._treeRangeMultiplier;
-            Plugin.Logger?.LogInfo("Performance: detail cap on (grass off, trees x" + treeOriginal.ToString("F2") + " -> x" + DetailTreeCap.ToString("F2") + ").");
         }
-        if (detail._grassEnabled) { grassOriginal = true; detail._grassEnabled = false; }
-        float trees = detail._treeRangeMultiplier;
-        if (trees > DetailTreeCap) { treeOriginal = trees; detail._treeRangeMultiplier = DetailTreeCap; }
+
+        if (disableGrass)
+        {
+            if (detail._grassEnabled)
+            {
+                grassOriginal = true;
+                detail._grassEnabled = false;
+                grassModified = true;
+            }
+        }
+        else if (grassModified)
+        {
+            if (!detail._grassEnabled) detail._grassEnabled = grassOriginal;
+            grassModified = false;
+        }
+
+        if (treeCap > 0f)
+        {
+            if (appliedTreeCap > 0f && !Mathf.Approximately(appliedTreeCap, treeCap))
+            {
+                if (Mathf.Approximately(detail._treeRangeMultiplier, appliedTreeCap))
+                    detail._treeRangeMultiplier = treeOriginal;
+                appliedTreeCap = 0f;
+            }
+            float trees = detail._treeRangeMultiplier;
+            if (trees > treeCap)
+            {
+                treeOriginal = trees;
+                detail._treeRangeMultiplier = treeCap;
+                appliedTreeCap = treeCap;
+            }
+        }
+        else if (appliedTreeCap > 0f)
+        {
+            if (Mathf.Approximately(detail._treeRangeMultiplier, appliedTreeCap))
+                detail._treeRangeMultiplier = treeOriginal;
+            appliedTreeCap = 0f;
+        }
     }
 
     private void SyncLogTraces(bool want)
@@ -374,15 +710,215 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         }
     }
 
+    private void SyncShadowCascades(int cap)
+    {
+        var asset = cap > 0 ? GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset : null;
+        if (cascadeAsset != null && (cap != cascadeCap || !ReferenceEquals(asset, cascadeAsset)))
+        {
+            cascadeAsset.shadowCascadeCount = ClientTuningMath.RestoreShadowCascades(cascadeOriginal, cascadeAsset.shadowCascadeCount, cascadeCap);
+            cascadeAsset = null;
+            cascadeCap = 0;
+        }
+        if (cap <= 0 || asset == null) return;
+        int current = asset.shadowCascadeCount;
+        if (cascadeAsset != null)
+        {
+            if (current > cap) { cascadeOriginal = current; asset.shadowCascadeCount = cap; }
+            return;
+        }
+        int planned = ClientTuningMath.PlanShadowCascades(current, cap);
+        if (planned >= current) return;
+        cascadeAsset = asset;
+        cascadeOriginal = current;
+        cascadeCap = cap;
+        asset.shadowCascadeCount = planned;
+    }
+
+    private void SyncAdditionalLightShadows(bool want)
+    {
+        var asset = want ? GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset : null;
+        if (addLightAsset != null && (!want || !ReferenceEquals(asset, addLightAsset)))
+        {
+            addLightAsset.additionalLightsShadowmapResolution =
+                ClientTuningMath.RestoreAdditionalLightShadowRes(addLightOriginal, addLightAsset.additionalLightsShadowmapResolution);
+            addLightAsset = null;
+        }
+        if (!want || asset == null) return;
+        int current = asset.additionalLightsShadowmapResolution;
+        int planned = ClientTuningMath.PlanAdditionalLightShadowRes(current, true);
+        if (planned >= current) return;
+        addLightAsset = asset;
+        addLightOriginal = current;
+        asset.additionalLightsShadowmapResolution = planned;
+    }
+
+    private void SyncAdditionalLightsCount(bool want)
+    {
+        var asset = want ? GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset : null;
+        if (addLightsCountAsset != null && (!want || !ReferenceEquals(asset, addLightsCountAsset)))
+        {
+            addLightsCountAsset.maxAdditionalLightsCount =
+                ClientTuningMath.RestoreAdditionalLightsCount(addLightsCountOriginal, addLightsCountAsset.maxAdditionalLightsCount);
+            addLightsCountAsset = null;
+        }
+        if (!want || asset == null) return;
+        int current = asset.maxAdditionalLightsCount;
+        if (addLightsCountAsset != null)
+        {
+            if (current > ClientTuningMath.AdditionalLightsCountCap)
+            {
+                addLightsCountOriginal = current;
+                asset.maxAdditionalLightsCount = ClientTuningMath.AdditionalLightsCountCap;
+            }
+            return;
+        }
+        int planned = ClientTuningMath.PlanAdditionalLightsCount(current, true);
+        if (planned >= current) return;
+        addLightsCountAsset = asset;
+        addLightsCountOriginal = current;
+        asset.maxAdditionalLightsCount = planned;
+    }
+
+    private void SyncFxQuality(FxQualityOverride want)
+    {
+        if (want == fxQualityCurrent) return;
+        fxQualityCurrent = want;
+        FxQuality? mapped = want switch
+        {
+            FxQualityOverride.High => FxQuality.High,
+            FxQualityOverride.Medium => FxQuality.Medium,
+            FxQualityOverride.Low => FxQuality.Low,
+            _ => null,
+        };
+        FxBus.SetUserQuality(mapped);
+        if (want != lastLoggedFxQuality)
+        {
+            lastLoggedFxQuality = want;
+            Plugin.Logger?.LogInfo("Performance: FX budget -> " + want + ".");
+        }
+    }
+
+    private void SyncDetailQualityExtras(bool want)
+    {
+        try
+        {
+            if (want)
+            {
+                if (!softParticlesApplied && QualitySettings.softParticles)
+                {
+                    softParticlesOriginal = true;
+                    QualitySettings.softParticles = false;
+                    softParticlesApplied = true;
+                }
+                if (!realtimeProbesApplied && QualitySettings.realtimeReflectionProbes)
+                {
+                    realtimeProbesOriginal = true;
+                    QualitySettings.realtimeReflectionProbes = false;
+                    realtimeProbesApplied = true;
+                }
+                if (!skinWeightsApplied && (int)QualitySettings.skinWeights > (int)SkinWeights.TwoBones)
+                {
+                    skinWeightsOriginal = QualitySettings.skinWeights;
+                    QualitySettings.skinWeights = SkinWeights.TwoBones;
+                    skinWeightsApplied = true;
+                }
+            }
+            else
+            {
+                if (softParticlesApplied)
+                {
+                    softParticlesApplied = false;
+                    if (!QualitySettings.softParticles) QualitySettings.softParticles = softParticlesOriginal;
+                }
+                if (realtimeProbesApplied)
+                {
+                    realtimeProbesApplied = false;
+                    if (!QualitySettings.realtimeReflectionProbes) QualitySettings.realtimeReflectionProbes = realtimeProbesOriginal;
+                }
+                if (skinWeightsApplied)
+                {
+                    skinWeightsApplied = false;
+                    if (QualitySettings.skinWeights == SkinWeights.TwoBones) QualitySettings.skinWeights = skinWeightsOriginal;
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.DetailQualityExtras", error);
+        }
+    }
+
+    private void SyncUpscalingFilter(UpscalerFilterCap wanted)
+    {
+        bool want = wanted != UpscalerFilterCap.Auto;
+        var asset = want ? GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset : null;
+        if (upscalerApplied && (!want || wanted != upscalerWanted || upscalerAsset == null || !ReferenceEquals(asset, upscalerAsset)))
+        {
+            upscalerApplied = false;
+            if (upscalerAsset != null)
+            {
+                upscalerAsset.upscalingFilter = upscalerOriginal;
+                upscalerAsset = null;
+            }
+        }
+        if (!want || asset == null || upscalerApplied) return;
+        if (!stpChecked)
+        {
+            stpChecked = true;
+            stpSupported = IsStpSupported();
+        }
+        upscalerOriginal = asset.upscalingFilter;
+        upscalerWanted = wanted;
+        upscalerAsset = asset;
+        asset.upscalingFilter = (UpscalingFilterSelection)ClientTuningMath.PlanUpscalerFilter((int)upscalerOriginal, wanted, stpSupported);
+        upscalerApplied = true;
+    }
+
+    private void SyncParticleRaycastBudget(bool want)
+    {
+        if (want == particleBudgetApplied) return;
+        try
+        {
+            if (want)
+            {
+                int current = QualitySettings.particleRaycastBudget;
+                int planned = ClientTuningMath.PlanParticleRaycastBudget(current, true);
+                if (planned >= current) return;
+                particleBudgetOriginal = current;
+                QualitySettings.particleRaycastBudget = planned;
+                particleBudgetApplied = true;
+            }
+            else
+            {
+                particleBudgetApplied = false;
+                QualitySettings.particleRaycastBudget =
+                    ClientTuningMath.RestoreParticleRaycastBudget(particleBudgetOriginal, QualitySettings.particleRaycastBudget);
+            }
+        }
+        catch (Exception error)
+        {
+            ModLog.WarnOnce("Performance.ParticleBudget", error);
+        }
+    }
+
     private void RestoreAll()
     {
         audioCuller.Reset();
-        SyncLod(false);
+        SyncFxQuality(FxQualityOverride.Game);
+        SyncLod(false, lodCap);
         SyncShadow(false);
+        SyncShadowCascades(0);
+        SyncAdditionalLightShadows(false);
+        SyncAdditionalLightsCount(false);
         SyncScale(false);
+        SyncUpscalingFilter(UpscalerFilterCap.Auto);
         SyncMsaa(0);
-        SyncDetail(false);
+        SyncDetail(false, 0f);
+        SyncDetailQualityExtras(false);
+        SyncParticleRaycastBudget(false);
         SyncLogTraces(false);
+        if (OnDemandRendering.renderFrameInterval != 1)
+            OnDemandRendering.renderFrameInterval = 1;
     }
 
     private sealed class DistantAudioCuller
@@ -414,6 +950,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         private readonly List<int> pruneIds = new List<int>(16);
         private readonly List<AudioSource> scratchSources = new List<AudioSource>(16);
         private int pruneAt = PruneFrom;
+        private int silentPruneAt = PruneFrom;
         private int cursor;
         private int camFrame = -1;
         private bool hasCam;
@@ -439,6 +976,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             pruneIds.Clear();
             scratchSources.Clear();
             pruneAt = PruneFrom;
+            silentPruneAt = PruneFrom;
             cursor = 0;
             camFrame = -1;
             hasCam = false;
@@ -548,18 +1086,24 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 
             int total = units.Count;
             int checks = Math.Min(total, Math.Max(ChecksPerFrame, total / MaxRoundFrames));
+            float now = Time.unscaledTime;
 
             for (int i = 0; i < checks; i++)
             {
                 if (cursor >= total) cursor = 0;
                 Unit unit = units[cursor++];
-                if (unit != null) EvaluateUnit(unit);
+                if (unit != null) EvaluateUnit(unit, now);
             }
 
             if (tracked.Count >= pruneAt)
             {
                 PruneDeadEntries();
                 pruneAt = Math.Max(PruneFrom, tracked.Count * 2);
+            }
+            if (silentUntil.Count >= silentPruneAt)
+            {
+                PruneExpiredSilent(now);
+                silentPruneAt = Math.Max(PruneFrom, silentUntil.Count * 2);
             }
         }
 
@@ -649,7 +1193,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             entry.IsCulled = false;
         }
 
-        private void EvaluateUnit(Unit unit)
+        private void EvaluateUnit(Unit unit, float now)
         {
             if (unit.disabled || unit is Missile) return;
             bool isAircraft = unit is Aircraft;
@@ -672,7 +1216,6 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             if (!tracked.TryGetValue(id, out Entry entry))
             {
                 if (distSq < cullDist * cullDist) return;
-                float now = Time.unscaledTime;
                 if (silentUntil.TryGetValue(id, out float until) && now < until) return;
                 entry = GetOrCreateEntry(unit);
                 if (entry == null)
@@ -762,6 +1305,16 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                     if (pool.Count < 256) pool.Push(entry);
                 }
             }
+        }
+
+        private void PruneExpiredSilent(float now)
+        {
+            pruneIds.Clear();
+            foreach (KeyValuePair<int, float> kvp in silentUntil)
+                if (now >= kvp.Value) pruneIds.Add(kvp.Key);
+            for (int i = 0; i < pruneIds.Count; i++)
+                silentUntil.Remove(pruneIds[i]);
+            pruneIds.Clear();
         }
     }
 }

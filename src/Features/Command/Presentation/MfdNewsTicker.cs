@@ -1,3 +1,4 @@
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -36,6 +37,10 @@ internal static class MfdNewsTicker
     private static RectTransform contentB;
     private static TMP_Text labelA;
     private static TMP_Text labelB;
+    private static ulong labelAHash;
+    private static ulong labelBHash;
+    private static Material labelAMat;
+    private static Material labelBMat;
     private static TMP_Text badgeLabel;
     private static TMP_Text badgeIcon;
     private static Image alertRail;
@@ -43,7 +48,31 @@ internal static class MfdNewsTicker
     private static int lastStyleGen = -1;
     private static bool lastEnabled = true;
 
-    internal static bool IsEnabled => (settings ?? CommandSettings.Current)?.NewsTickerEnabled?.Value ?? true;
+    private static CommandSettings cachedPrefSource;
+    private static bool cachedTickerEnabled = true;
+    private static float cachedTickerSpeed = DefaultSpeed;
+    private static float nextPrefPoll;
+
+    private static void PollPrefs()
+    {
+        CommandSettings cur = settings ?? CommandSettings.Current;
+        float now = Time.unscaledTime;
+        if (ReferenceEquals(cur, cachedPrefSource) && now < nextPrefPoll) return;
+        cachedPrefSource = cur;
+        nextPrefPoll = now + 0.5f;
+        cachedTickerEnabled = cur == null || cur.NewsTickerEnabled == null || cur.NewsTickerEnabled.Value;
+        float speed = cur != null && cur.NewsTickerSpeed != null ? cur.NewsTickerSpeed.Value : DefaultSpeed;
+        cachedTickerSpeed = speed > 0f ? speed : DefaultSpeed;
+    }
+
+    internal static bool IsEnabled
+    {
+        get
+        {
+            PollPrefs();
+            return cachedTickerEnabled;
+        }
+    }
 
     private static readonly MfdNewsFeed feed = new MfdNewsFeed();
     private static readonly TacticalTheaterState theaterState = new TacticalTheaterState();
@@ -150,9 +179,8 @@ internal static class MfdNewsTicker
         {
             if (!held)
             {
-                float speed = settings != null ? settings.NewsTickerSpeed.Value : DefaultSpeed;
-                if (speed <= 0f) speed = DefaultSpeed;
-                xOffset -= speed * dt;
+                PollPrefs();
+                xOffset -= cachedTickerSpeed * dt;
             }
         }
         else if (held || viewport == null) pageClock = 0f;
@@ -196,6 +224,7 @@ internal static class MfdNewsTicker
             subscribedToLog = false;
         }
 
+        DestroyOwnedMaterials();
         if (root != null)
         {
             MapUiPointer.Unregister(root);
@@ -213,6 +242,8 @@ internal static class MfdNewsTicker
         contentB = null;
         labelA = null;
         labelB = null;
+        labelAHash = 0UL;
+        labelBHash = 0UL;
         badgeLabel = null;
         badgeIcon = null;
         alertRail = null;
@@ -235,6 +266,8 @@ internal static class MfdNewsTicker
         feed.Clear();
         lastFiled = null;
         nextTheaterRead = 0f;
+        cachedPrefSource = null;
+        nextPrefPoll = 0f;
     }
 
     private static Rect ResolveArea(MfdLayout.Columns columns) => columns.Status;
@@ -281,6 +314,7 @@ internal static class MfdNewsTicker
     {
         builtSize = size;
 
+        DestroyOwnedMaterials();
         for (int i = root.childCount - 1; i >= 0; i--)
             UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
 
@@ -292,7 +326,7 @@ internal static class MfdNewsTicker
         backing = AvFrame.Add(chrome, "Backing", default);
         backing.Radius = 0f;
         backing.Stroke = 1f;
-        backing.Bracket = 6f;
+        backing.Bracket = 0f;
         backing.Shade = 0.04f;
         backing.Shadow = 0f;
         backing.raycastTarget = true;
@@ -353,12 +387,12 @@ internal static class MfdNewsTicker
         contentA.anchoredPosition = Vector2.zero;
 
         labelA = AvText.Make(contentA, "MarqueeTextA", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(labelA, false);
+        labelA.enableAutoSizing = false;
         labelA.raycastTarget = false;
         MfdChromeLay.Place(labelA.rectTransform, new Rect(0f, 0f, 4000f, size.y));
         labelA.textWrappingMode = TextWrappingModes.NoWrap;
         labelA.overflowMode = TextOverflowModes.Overflow;
-        FadeAtClip(labelA);
+        FadeAtClip(labelA, ref labelAMat);
 
         var goB = new GameObject("MarqueeTextB", typeof(RectTransform));
         contentB = goB.GetComponent<RectTransform>();
@@ -368,12 +402,12 @@ internal static class MfdNewsTicker
         contentB.anchoredPosition = Vector2.zero;
 
         labelB = AvText.Make(contentB, "MarqueeTextB", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Fit(labelB, false);
+        labelB.enableAutoSizing = false;
         labelB.raycastTarget = false;
         MfdChromeLay.Place(labelB.rectTransform, new Rect(0f, 0f, 4000f, size.y));
         labelB.textWrappingMode = TextWrappingModes.NoWrap;
         labelB.overflowMode = TextOverflowModes.Overflow;
-        FadeAtClip(labelB);
+        FadeAtClip(labelB, ref labelBMat);
 
         leftFade = AvEdgeFade.Add(viewport, "FadeLeft", AvFadeEdge.Left);
         MfdChromeLay.Place(leftFade.rectTransform, new Rect(0f, 0f, 26f, size.y));
@@ -384,6 +418,9 @@ internal static class MfdNewsTicker
         xOffset = 0f;
         lastWrittenX = float.NaN;
         lastWrittenCycle = float.NaN;
+        labelAHash = 0UL;
+        labelBHash = 0UL;
+        textWidth = 0f;
         RefreshMarqueeText();
     }
 
@@ -392,11 +429,11 @@ internal static class MfdNewsTicker
         lastStyleGen = AvStyleHost.FuiGeneration;
         if (backing != null)
         {
-            MfdChromeLay.PaintSurface(backing);
-            backing.SetBracket(6f, AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.42f));
-            backing.SetTopSpecular(AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(0.07f));
+            MfdChromeLay.PaintTacticalBar(backing, accentTop: false);
         }
-        Color fadeBg = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
+        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
+        Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
+        Color fadeBg = Color.Lerp(sunken, ground, 0.35f).WithAlpha(0.94f);
         if (leftFade != null) leftFade.Paint(fadeBg);
         if (rightFade != null) rightFade.Paint(fadeBg);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
@@ -412,15 +449,38 @@ internal static class MfdNewsTicker
     }
 
     // TMP fades glyphs at the viewport's clip rect itself; RectMask2D.softness never reaches the game's TMP shader.
-    private static void FadeAtClip(TMP_Text label) => label.fontMaterial.SetFloat(ShaderUtilities.ID_MaskSoftnessX, 28f);
+    private static void FadeAtClip(TMP_Text label, ref Material owned)
+    {
+        if (owned != null) UnityEngine.Object.Destroy(owned);
+        owned = label.fontMaterial;
+        owned.SetFloat(ShaderUtilities.ID_MaskSoftnessX, 28f);
+    }
+
+    private static void DestroyOwnedMaterials()
+    {
+        if (labelAMat != null) { UnityEngine.Object.Destroy(labelAMat); labelAMat = null; }
+        if (labelBMat != null) { UnityEngine.Object.Destroy(labelBMat); labelBMat = null; }
+    }
 
     private static void RefreshMarqueeText()
     {
         if (labelA == null || labelB == null) return;
 
         currentMarqueeString = feed.BuildMarqueeText(6);
-        labelA.text = currentMarqueeString;
-        labelB.text = currentMarqueeString;
+        bool changedA;
+        bool changedB;
+        var sb = ZString.CreateStringBuilder();
+        try
+        {
+            sb.Append(currentMarqueeString);
+            changedA = AvZString.Set(labelA, ref sb, ref labelAHash);
+            changedB = AvZString.Set(labelB, ref sb, ref labelBHash);
+        }
+        finally
+        {
+            sb.Dispose();
+        }
+        if (!changedA && !changedB && textWidth > 0f) return;
 
         labelA.ForceMeshUpdate();
         textWidth = labelA.preferredWidth;

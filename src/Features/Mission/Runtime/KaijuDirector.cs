@@ -41,19 +41,30 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
     private KaijuBody remote;
     private byte gen;
     private float nextSend;
+    private bool kaijuEnabled = true;
+    private bool profileAllowsKaiju = true;
 
     public KaijuBrain Brain => brain;
     public KaijuBody Body => brain != null ? brain.Body : remote;
-    public bool IsActive => settings != null && settings.Enabled.Value &&
-        (SpookBosses.Settings == null || SpookBosses.Settings.Enabled.Value) &&
-        MissionProfile.AllowsModule("kaiju") && MissionProfile.AllowsModule("spooktober");
+    public bool IsActive => settings != null && kaijuEnabled &&
+        SpookBosses.Enabled && profileAllowsKaiju;
     public bool Dead => Body != null && Body.Move == KaijuMove.Death;
     public int Generation => Body != null ? Body.Gen : -1;
     public event Action Defeated;
 
     public void Configure(KaijuConfig kaijuSettings)
     {
+        if (settings != null)
+        {
+            if (settings.Enabled != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
+            settings.Defeated -= OnDefeated;
+        }
+        MissionProfile.Changed -= OnProfileChanged;
         settings = kaijuSettings;
+        kaijuEnabled = settings.Enabled == null || settings.Enabled.Value;
+        RefreshProfile();
+        if (settings.Enabled != null) settings.Enabled.SettingChanged += OnEnabledChanged;
+        MissionProfile.Changed += OnProfileChanged;
         settings.Summon = Summon;
         settings.Dismiss = Dismiss;
         settings.Defeated += OnDefeated;
@@ -61,17 +72,29 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
         Instance = this;
     }
 
+    private void OnEnabledChanged(object sender, EventArgs e) =>
+        kaijuEnabled = settings == null || settings.Enabled == null || settings.Enabled.Value;
+
+    private void OnProfileChanged() => RefreshProfile();
+
+    private void RefreshProfile() =>
+        profileAllowsKaiju = MissionProfile.AllowsModule("kaiju") && MissionProfile.AllowsModule("spooktober");
+
     private void OnDefeated() => Defeated?.Invoke();
 
     public void Dispose()
     {
         ResetForScene();
+        MissionProfile.Changed -= OnProfileChanged;
         if (settings != null)
         {
+            if (settings.Enabled != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
             settings.Defeated -= OnDefeated;
             settings.Summon = settings.Dismiss = null;
             settings = null;
         }
+        kaijuEnabled = true;
+        profileAllowsKaiju = true;
         Defeated = null;
         KaijuBody.SpotScaleSetting = null;
         KaijuAssets.Release();
@@ -87,6 +110,7 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
             brain = null;
         }
         ClearReplica();
+        KaijuNet.ClearThrottles();
         nextSend = 0f;
     }
 
@@ -104,7 +128,6 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
             if (brain != null) Dismiss();
             return;
         }
-        KaijuAssets.EnsureRegistered();
         if (brain == null) return;
         if (!GameAccess.IsServer() || !MissionManager.IsRunning)
         {
@@ -157,6 +180,7 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
 
     internal string SummonReady()
     {
+        KaijuAssets.EnsureRegistered();
         Transform eye = SummonEye();
         if (eye == null) return "No aircraft or camera to summon in front of.";
         Vector3 forward = eye.forward;
@@ -217,6 +241,7 @@ internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
             return;
         }
         if (!IsActive) return;
+        KaijuAssets.EnsureRegistered();
         var at = new GlobalPosition(s.X, s.Y, s.Z);
         var move = (KaijuMove)s.Move;
         if (remote == null || remote.Gen != s.Gen)

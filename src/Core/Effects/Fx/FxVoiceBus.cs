@@ -17,9 +17,10 @@ internal static class FxVoiceBus
     private static readonly HashSet<string> ambienceBeds = new HashSet<string>();
     private static readonly List<float> shotExpiry = new List<float>(MaxShotSlots);
 
-    // Keep fixed weather ambience beds outside the scaled loop cap so Low/Medium voice limits cannot starve them.
+    // Keep fixed weather and nuclear aftermath ambience beds outside the scaled loop cap so Low/Medium voice limits cannot starve them.
     private static bool IsAmbienceBed(string effectId) =>
-        effectId == "weather-ocean" || effectId == "weather-wind";
+        effectId == "weather-ocean" || effectId == "weather-wind"
+        || effectId == "sa74-aftermath" || effectId == "sa74-firestorm" || effectId == "sa74-geiger-sat";
 
     public static bool TryStartLoop(string effectId)
     {

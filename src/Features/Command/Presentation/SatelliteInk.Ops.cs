@@ -451,6 +451,13 @@ internal sealed partial class SatelliteInk
                     AddOpsCallout(p + new Vector2(12f, 10f) * pixel, "ROD · " + OpsClock(rem), SatelliteOverlay.Gold);
                 }
             }
+            else if (s.ActiveAction == WarOpsActionId.DropPod)
+            {
+                Color32 podInk = coming ? SatelliteOverlay.Gold : ink;
+                Pulse(p, age, podInk);
+                Arrow(p, Vector2.down, podInk);
+                AddOpsCallout(p + new Vector2(12f, 10f) * pixel, "POD · " + left, podInk);
+            }
             else if (s.Family == WarOpsFamily.Space)
             {
                 float aoeM = s.ActiveAction == WarOpsActionId.MoverTracking ? 12000f : (s.Mode == 1 ? 18000f : 9000f);
@@ -703,7 +710,12 @@ internal sealed partial class SatelliteInk
                 }
                 else
                 {
-                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "Impact ready" : "In footprint · instant";
+                    note = (WarOpsActionId)p.ActionId switch
+                    {
+                        WarOpsActionId.TungstenRod => "Impact ready",
+                        WarOpsActionId.DropPod => "Lands within 800 m",
+                        _ => "In footprint · instant",
+                    };
                 }
             }
         }

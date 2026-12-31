@@ -37,7 +37,7 @@ internal static class SkywellCargo
     // Lookup only: cargo loads name their units by key, so the pallet takes no network index.
     internal static void Register(Encyclopedia e)
     {
-        if (e == null) return;
+        if (!ContentPack.Present || e == null) return;
         if (Definition == null) Definition = Build(e);
         if (Definition != null) Encyclopedia.Lookup[UnitKey] = Definition;
     }

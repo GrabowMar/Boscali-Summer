@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO.Compression;
 using System.IO;
 using System;
 using UnityEngine.Rendering;
@@ -104,9 +103,9 @@ internal sealed class NightjarCockpit : MonoBehaviour
         equipment.joysticks[0].transform = stick;
         equipment.throttles[0].transform = throttle;
 
-        using Stream bytes = AssetStore.Open("BoscaliSummer.Nightjar.Cockpit");
-        if (bytes == null) throw new InvalidDataException("Missing the Nightjar pressure cell.");
-        using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
+        byte[] data = AssetStore.Bytes("BoscaliSummer.Nightjar.Cockpit", 64 * 1024 * 1024);
+        if (data == null) throw new InvalidDataException("Missing the Nightjar pressure cell.");
+        using var reader = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length));
         uint cockpitMagic = reader.ReadUInt32();
         bool quantizedCockpit = cockpitMagic == 0x32434A4E; // "NJC2"
         if (!quantizedCockpit && cockpitMagic != 0x31434A4E) throw new InvalidDataException("Unknown Nightjar pressure cell format.");
@@ -135,6 +134,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
 
         headliner = NightjarHeadroom.EmptyGrid();
         int sections = reader.ReadInt32();
+        var pendingUpload = new List<Mesh>(sections);
         for (int i = 0; i < sections; i++)
         {
             string part = reader.ReadString();
@@ -173,6 +173,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
             }
             var mesh = new Mesh { name = "Nightjar cockpit " + part, vertices = vertices, normals = normals, uv = uv, triangles = indices };
             ownedMeshes.Add(mesh);
+            if (AirframeMeshPolicy.ShouldUploadNightjarCockpitPart(part)) pendingUpload.Add(mesh);
             mesh.RecalculateBounds();
             if (material.IsKeywordEnabled("_NORMALMAP")) mesh.RecalculateTangents();
             MeshRenderer renderer = Render(part, mesh, material, layer);
@@ -208,6 +209,11 @@ internal sealed class NightjarCockpit : MonoBehaviour
         VerticalSpeedNeedle = MountNeedle("StandbyNeedle", "DialVsiFace", "Nightjar VSI spindle", out verticalAxis);
         ReserveNeedle = MountNeedle("ReserveNeedle", "DialReserveFace", "Nightjar reserve spindle", out reserveAxis);
         BusNeedle = MountNeedle("BusNeedle", "DialBusFace", "Nightjar voltmeter spindle", out busAxis);
+        for (int i = 0; i < pendingUpload.Count; i++)
+        {
+            Mesh mesh = pendingUpload[i];
+            if (mesh != null && mesh.isReadable) mesh.UploadMeshData(true);
+        }
         if (MainDisplay == null || MainFlightDisplay == null || PortDisplay == null || StarboardDisplay == null)
             throw new InvalidDataException("Nightjar pressure cell has an incomplete instrument panel.");
         for (int i = 0; i < headliner.Length; i++)
@@ -361,6 +367,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
         if (hasColors) segment.colors = colors;
         segment.triangles = triangles;
         segment.RecalculateBounds();
+        segment.UploadMeshData(true);
         return segment;
     }
 

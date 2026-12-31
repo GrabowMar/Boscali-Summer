@@ -17,7 +17,7 @@ internal sealed class HelpMiscTab : IMiscTab
     public AvIcon Icon(int tab) => AvIcon.QuestionMark;
     public string Label(int tab) => MfdStrings.Shell.HelpTabLabel;
     public string Title(int tab) => MfdStrings.Shell.HelpTabLabel;
-    public string Help(int tab) => "";
+    public string Help(int tab) => MfdStrings.Tips.HelpTab;
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console)
     {
@@ -25,6 +25,7 @@ internal sealed class HelpMiscTab : IMiscTab
         var rows = new AvRow[MaxSteps];
         for (int i = 0; i < MaxSteps; i++) rows[i] = flow.Add(new AvRow(flow.Content));
         AvControl toggle = flow.Buttons(new AvControl.Spec(MfdStrings.Shell.HelpKeyHintsButton, () => hints.Mode = (KeyHintMode)(((int)hints.Mode + 1) % 3))).Controls[0];
+        AvTip.Set(toggle.Rect, MfdStrings.Tips.KeyHints);
 
         void Paint()
         {

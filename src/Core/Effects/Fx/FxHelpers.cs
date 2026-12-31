@@ -49,7 +49,7 @@ internal static class RenderCacheMaintenance
         int cleared = 0;
         try
         {
-            Func<List<VolumeStack>> readCache = GameRefs.UrpRefs.ReadCachedVolumeStacks;
+            var readCache = GameRefs.UrpRefs.CameraDataCachedVolumeStacksRef;
             var defaultStackRef = GameRefs.UrpRefs.VolumeManagerDefaultStackRef;
             if (readCache == null || defaultStackRef == null)
             {

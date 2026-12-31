@@ -44,12 +44,23 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
     private CommsSettings settings;
     private CommsNet net;
     private ManualLogSource logger;
+    private bool enabledSetting;
+    private bool allowAllChannel;
+    private bool allowDrawing;
+    private bool hudNotices;
+    private bool pingSound;
+    private KeyCode drawHoldKey;
+    private int pingSeconds;
+    private int stickerSeconds;
+    private int drawingSeconds;
+    private bool moduleAllowed;
+    private bool subscribedProfile;
 
     public bool BlocksBoxSelection => CommsInput.Typing() ||
         CommsInput.GestureActive ||
         (CommsInput.DrawHoldKey != KeyCode.None && Input.GetKey(CommsInput.DrawHoldKey));
 
-    public bool CanQuickCall => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("comms");
+    public bool CanQuickCall => settings != null && enabledSetting && moduleAllowed;
 
     public bool PanelOpen;
 
@@ -114,10 +125,78 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     public void Configure(CommsSettings config, CommsNet transport, ManualLogSource log)
     {
+        UnsubscribeSettings();
         settings = config;
         net = transport;
         logger = log;
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged += OnSettingsChanged;
+            settings.AllowAllChannel.SettingChanged += OnSettingsChanged;
+            settings.AllowDrawing.SettingChanged += OnSettingsChanged;
+            settings.HudNotices.SettingChanged += OnSettingsChanged;
+            settings.PingSound.SettingChanged += OnSettingsChanged;
+            settings.DrawHoldKey.SettingChanged += OnSettingsChanged;
+            settings.PingSeconds.SettingChanged += OnSettingsChanged;
+            settings.StickerSeconds.SettingChanged += OnSettingsChanged;
+            settings.DrawingSeconds.SettingChanged += OnSettingsChanged;
+        }
+        if (!subscribedProfile)
+        {
+            MissionProfile.Changed += OnMissionProfileChanged;
+            subscribedProfile = true;
+        }
+        RefreshCachedSettings();
+        RefreshModuleAllowed();
     }
+
+    private void OnSettingsChanged(object sender, System.EventArgs e) => RefreshCachedSettings();
+    private void OnMissionProfileChanged() => RefreshModuleAllowed();
+
+    private void RefreshModuleAllowed() => moduleAllowed = MissionProfile.AllowsModule("comms");
+
+    private void RefreshCachedSettings()
+    {
+        if (settings == null)
+        {
+            enabledSetting = allowAllChannel = allowDrawing = hudNotices = pingSound = false;
+            drawHoldKey = KeyCode.None;
+            pingSeconds = stickerSeconds = drawingSeconds = 0;
+            return;
+        }
+        enabledSetting = settings.Enabled.Value;
+        allowAllChannel = settings.AllowAllChannel.Value;
+        allowDrawing = settings.AllowDrawing.Value;
+        hudNotices = settings.HudNotices.Value;
+        pingSound = settings.PingSound.Value;
+        drawHoldKey = settings.DrawHoldKey.Value;
+        pingSeconds = settings.PingSeconds.Value;
+        stickerSeconds = settings.StickerSeconds.Value;
+        drawingSeconds = settings.DrawingSeconds.Value;
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged -= OnSettingsChanged;
+            settings.AllowAllChannel.SettingChanged -= OnSettingsChanged;
+            settings.AllowDrawing.SettingChanged -= OnSettingsChanged;
+            settings.HudNotices.SettingChanged -= OnSettingsChanged;
+            settings.PingSound.SettingChanged -= OnSettingsChanged;
+            settings.DrawHoldKey.SettingChanged -= OnSettingsChanged;
+            settings.PingSeconds.SettingChanged -= OnSettingsChanged;
+            settings.StickerSeconds.SettingChanged -= OnSettingsChanged;
+            settings.DrawingSeconds.SettingChanged -= OnSettingsChanged;
+        }
+        if (subscribedProfile)
+        {
+            MissionProfile.Changed -= OnMissionProfileChanged;
+            subscribedProfile = false;
+        }
+    }
+
+    private void OnDestroy() => UnsubscribeSettings();
 
     public void ResetForScene()
     {
@@ -144,6 +223,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     public void Teardown()
     {
+        UnsubscribeSettings();
         MapPicker.Disarm(PickerOwner);
         CommsInput.Reset();
         CommsInput.DrawHoldKey = KeyCode.None;
@@ -166,7 +246,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
         if (!wasClientActive && clientActive) OnTransportChanged();
         wasClientActive = clientActive;
 
-        if (!settings.Enabled.Value || !MissionProfile.AllowsModule("comms"))
+        if (!enabledSetting || !moduleAllowed)
         {
             if (wasEnabled) ResetForScene();
             wasEnabled = false;
@@ -178,7 +258,6 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
         float now = Time.unscaledTime;
         if (server)
         {
-            authority.Rules = ReadRules();
             outbox.Clear();
             authority.Tick(now);
             Dispatch();
@@ -220,7 +299,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     public bool Submit(CommsIntent intent)
     {
-        if (settings == null || !settings.Enabled.Value || !MissionProfile.AllowsModule("comms")) return false;
+        if (settings == null || !enabledSetting || !moduleAllowed) return false;
         float now = Time.unscaledTime;
 
         bool cockpit = intent.Op == CommsOp.Place || intent.Op == CommsOp.Call;
@@ -241,7 +320,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     public void HandleRemote(Player player, CommsIntent intent)
     {
-        if (settings == null || !settings.Enabled.Value || !MissionProfile.AllowsModule("comms") || player == null) return;
+        if (settings == null || !enabledSetting || !moduleAllowed || player == null) return;
         authority.Rules = ReadRules();
         outbox.Clear();
         authority.Handle(Sender(player, moderator: false), intent, Time.unscaledTime, outbox);
@@ -250,7 +329,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     public void ApplyRemote(CommsEnvelope envelope)
     {
-        if (settings == null || !settings.Enabled.Value || !MissionProfile.AllowsModule("comms")) return;
+        if (settings == null || !enabledSetting || !moduleAllowed) return;
         float now = Time.unscaledTime;
         Heard(envelope, now);
         client.Apply(envelope, now);
@@ -300,11 +379,11 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     private CommsRules ReadRules() => new CommsRules
     {
-        PingSeconds = settings.PingSeconds.Value,
-        StickerSeconds = settings.StickerSeconds.Value,
-        DrawingSeconds = settings.DrawingSeconds.Value,
-        AllowAllChannel = settings.AllowAllChannel.Value,
-        AllowDrawing = settings.AllowDrawing.Value,
+        PingSeconds = pingSeconds,
+        StickerSeconds = stickerSeconds,
+        DrawingSeconds = drawingSeconds,
+        AllowAllChannel = allowAllChannel,
+        AllowDrawing = allowDrawing,
     };
 
     private void UpdateIdentity(float now)
@@ -337,10 +416,18 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
             syncWanted = true;
             nextSync = Mathf.Max(now, lastSyncSent + SyncGapSeconds);
         }
+        bool host = GameAccess.IsServer();
+        if (!host && NetHub.ServerSilent)
+        {
+            awaitingSnapshot = false;
+            syncWanted = true;
+            HostSilent = true;
+            nextSync = now + SyncRetrySeconds;
+            return;
+        }
         if (!syncWanted || now < nextSync) return;
         nextSync = now + SyncRetrySeconds;
 
-        bool host = GameAccess.IsServer();
         if (!host && (net == null || !net.ClientActive)) return;
 
         lastSyncSent = now;
@@ -366,7 +453,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
         if (arrivals.Count == 0) return;
 
         bool sound = false;
-        bool notices = settings.HudNotices.Value;
+        bool notices = hudNotices;
         bool fromAircraft = GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true);
         GlobalPosition self = fromAircraft ? aircraft.transform.position.ToGlobalPosition() : default;
         for (int i = 0; i < arrivals.Count; i++)
@@ -381,7 +468,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
             }
             sound |= arrival.Sound;
         }
-        if (sound && settings.PingSound.Value && now >= nextSound)
+        if (sound && pingSound && now >= nextSound)
         {
             nextSound = now + SoundGapSeconds;
             AvUiSound.Play(AvUiCue.Press);
@@ -402,8 +489,8 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
     {
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         bool mapOpen = map != null && map.mapImage != null && DynamicMap.mapMaximized;
-        bool allowDraw = settings != null && settings.AllowDrawing.Value;
-        CommsInput.DrawHoldKey = mapOpen && allowDraw ? settings.DrawHoldKey.Value : KeyCode.None;
+        bool allowDraw = settings != null && allowDrawing;
+        CommsInput.DrawHoldKey = mapOpen && allowDraw ? drawHoldKey : KeyCode.None;
         if (!mapOpen)
         {
             CancelGesture();
@@ -436,7 +523,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
             return;
         }
 
-        KeyCode hold = settings.DrawHoldKey.Value;
+        KeyCode hold = drawHoldKey;
         if (Input.GetMouseButtonDown(0) && !IsDrawTool(Tool) && hold != KeyCode.None && Input.GetKey(hold) && !PickerHeldByOther() &&
             TryCursor(map, out float hx, out float hz))
         {
@@ -468,7 +555,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     private void BeginGesture(CommsTool tool, float x, float z)
     {
-        if (tool != CommsTool.Measure && !settings.AllowDrawing.Value)
+        if (tool != CommsTool.Measure && !allowDrawing)
         {
             client.SetNotice("DRAWING IS OFF ON THIS SERVER", true, Time.unscaledTime, hud: true);
             return;
@@ -649,7 +736,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
             MapPicker.Disarm(PickerOwner);
             return;
         }
-        if (tool != CommsTool.Measure && IsDrawTool(tool) && settings != null && !settings.AllowDrawing.Value)
+        if (tool != CommsTool.Measure && IsDrawTool(tool) && settings != null && !allowDrawing)
         {
             client.SetNotice("DRAWING IS OFF ON THIS SERVER", true, Time.unscaledTime);
             return;
@@ -720,7 +807,7 @@ internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 
     public void ToggleChannel()
     {
-        if (Channel == CommsChannel.Team && !settings.AllowAllChannel.Value)
+        if (Channel == CommsChannel.Team && !allowAllChannel)
         {
             client.SetNotice("THE HOST HAS THE ALL CHANNEL OFF", true, Time.unscaledTime);
             return;

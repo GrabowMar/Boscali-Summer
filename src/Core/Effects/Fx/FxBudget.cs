@@ -34,6 +34,13 @@ internal readonly struct FxBudget
         return System.Math.Max(1, (int)System.Math.Round(full * scale));
     }
 
+    public static float CompensateSize(float baseSize, float countScale)
+    {
+        if (baseSize <= 0f || countScale >= 0.99f) return baseSize;
+        float clamped = countScale < 0.25f ? 0.25f : countScale;
+        return baseSize / (float)System.Math.Sqrt(clamped);
+    }
+
     public static int ColourBits(UnityEngine.RenderTextureFormat format)
     {
         switch (format)

@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -78,6 +79,16 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
 
     private void Awake()
     {
+        if (body != null && body.sharedMesh == null)
+        {
+            int side = TryGetComponent(out PalagliderLiverySwapper livery) ? livery.Current : 0;
+            PalagliderVisuals.Outfit outfit = PalagliderVisuals.EnsurePilot(side);
+            if (outfit != null && outfit.Pilot != null)
+            {
+                body.sharedMesh = outfit.Pilot;
+                body.sharedMaterial = outfit.Suit;
+            }
+        }
         Wear();
     }
 
@@ -93,7 +104,7 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
         body.bones[PilotSkeleton.Head].localScale = Vector3.zero; // this one flies in our own helmet, not in the jet pilot's
     }
 
-    internal bool HasPilot => body != null;
+    internal bool HasPilot => body != null && body.sharedMesh != null;
     internal bool Inside => inside;
 
     // The flight computer's own values (PalagliderGlass): speed through the air, and whether the engine turns.
@@ -161,7 +172,7 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
         if (!seen) { seen = true; lastVelocity = v; }
         float share = 1f - Mathf.Exp(-dt / .18f);
         push = Vector3.Lerp(push, Vector3.ClampMagnitude((v - lastVelocity) / dt, 25f), share);
-        weight = Vector3.Lerp(weight, transform.InverseTransformDirection(push + Vector3.up * 9.81f), share);
+        weight = Vector3.Lerp(weight, transform.InverseTransformDirection(push + Vector3.up * Scalar.Pull), share);
         lastVelocity = v;
         float ahead = Vector3.Dot(push, transform.forward);
         PalagliderMotion.Swing(ref back, ref backRate, Mathf.Clamp(ahead * .035f, -.10f, .10f) * flight.Wing, 2.6f, .35f, dt);
@@ -260,7 +271,7 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
             handles[k].SetLocalPositionAndRotation(knot, Quaternion.LookRotation(Vector3.Cross(cord, Vector3.Cross(right ? Vector3.left : Vector3.right, cord)), cord));
             cords[k].SetPosition(0, pulley);
             cords[k].SetPosition(1, knot);
-            if (body == null) continue;
+            if (body == null || skeleton == null) continue;
 
             int arm = UpperArm + 3 * k;
             Vector3 shoulder = seat + Torso * skeleton.Rest[arm], fingers = PalagliderMotion.Fingers(shoulder, fist);
@@ -282,7 +293,7 @@ internal sealed class PalagliderRig : MonoBehaviour, ICockpitGlassFeed
     {
         look = Mathf.MoveTowards(look, Mathf.Clamp((flight.Right - flight.Left) * 70f, -35f, 35f), dt * 60f);
         head.localRotation = Quaternion.Euler(8f, look, 0f);
-        if (body == null) return;
+        if (body == null || skeleton == null) return;
         skeleton.Trunk(seat, Torso);
         float loose = Mathf.SmoothStep(0f, 1f, dropped * 2.5f);
         for (int k = 0; k < 2; k++)

@@ -92,10 +92,11 @@ internal static class Uc48Template
         FitSensorsAndLights(aircraft, parts, nodes, nose);
         TuneAutopilot(aircraft, nose);
         Uc48Weapons.Fit(encyclopedia, aircraft, parameters, nodes);
-        Uc48Cockpit.Fit(encyclopedia, aircraft, parameters, parts, nodes, props);
+        Uc48Cockpit.Fit(aircraft, parameters, parts, nodes, props);
         Uc48Visuals.Paint(aircraft, donor.aircraftParameters, parameters);
         flight.Bind(aircraft, parts, nodes, nose, props);
 
+        AirframeSound.Give(aircraft, "uc48");
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "Wing_Outer_L", new Vector3(.02f, .5f, .1f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "Wing_Outer_R", new Vector3(.98f, .5f, .1f));

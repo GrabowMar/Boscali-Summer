@@ -23,7 +23,7 @@ public sealed class AvSegmented : AvPart
         Rect = AvLay.Child(parent, "Segmented " + labelText);
         get = getter;
         well = AvFrame.Add(Rect, "Well", default);
-        well.Radius = 0f; well.Stroke = 1f; well.Bracket = 0f; well.Recessed = true;
+        well.Radius = 0f; well.Stroke = 0f; well.Bracket = 0f; well.Shade = 0f;
         label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
         options = new AvControl[choices.Length];
         for (int i = 0; i < choices.Length; i++)
@@ -120,7 +120,8 @@ public sealed class AvSegmented : AvPart
 
     public override void Restyle()
     {
-        well.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), AvInk.Hairline.WithAlpha(.45f));
+        well.Paint(Color.clear, Color.clear);
+        well.SetBottomBar(1f, AvInk.Hairline.WithAlpha(.45f));
         AvBind.Color(label, AvStyleHost.FuiInk("row-name", AvTheme.Dim));
         foreach (AvControl o in options) o.Restyle();
     }

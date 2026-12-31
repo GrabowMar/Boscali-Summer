@@ -15,6 +15,13 @@ internal static class GamemodeRules
     public const int HeavyweightIntermissionSeconds = 60;
     public const int WarBoxEscalationScale = 4;
 
+    public static int HeavyweightDestinationIndex(double remainingSeconds, int destinationCount)
+    {
+        if (destinationCount <= 0 || double.IsNaN(remainingSeconds) || double.IsInfinity(remainingSeconds)) return 0;
+        double clamped = System.Math.Max(0.0, System.Math.Min(HeavyweightLegSeconds, remainingSeconds));
+        return (int)((HeavyweightLegSeconds - clamped) / 300.0) % destinationCount;
+    }
+
     public static string Marker(GameModeKind mode) => mode switch
     {
         GameModeKind.WarBox => "[BoscaliGamemode:warbox]",

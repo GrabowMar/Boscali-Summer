@@ -16,7 +16,6 @@ namespace BoscaliSummer.Features.Command.Presentation;
 internal static class MfdPanelDock
 {
     public const string DockName = "NOAvionics.PanelDock";
-    private const string GlassName = "NOAvionics.PanelGlass";
 
     private sealed class Docked
     {
@@ -56,7 +55,6 @@ internal static class MfdPanelDock
     }
 
     private static RectTransform dock;
-    private static AvFrame glass;
     internal static RectTransform Root => dock;
 
     internal static AvConsole ActiveConsole()
@@ -80,7 +78,6 @@ internal static class MfdPanelDock
     private static readonly List<ConsoleSize> consoleSizes = new List<ConsoleSize>();
     private static float fullHeight, dockWidth;
     private static float maxPageScale = 1f;
-    private static int lastGlassGen = -1;
 
     public static RectTransform Ensure(Canvas canvas, MfdLayout.Columns columns)
     {
@@ -89,7 +86,6 @@ internal static class MfdPanelDock
         if (columns.Panel.width <= 0f || columns.Panel.height <= 0f)
         {
             if (dock != null) AvBind.Active(dock, false);
-            SyncGlass();
             MfdFieldLog.Ensure(canvas, columns);
             return dock;
         }
@@ -126,7 +122,6 @@ internal static class MfdPanelDock
         ClipPage(dock);
 
         AvBind.SiblingLast(dock);
-        EnsureGlass(canvas);
         MfdFieldLog.Ensure(canvas, columns);
 
         return dock;
@@ -378,7 +373,6 @@ internal static class MfdPanelDock
         for (int i = 0; i < docked.Count; i++)
             if (docked[i].Screen != null && docked[i].Screen.isActive)
                 AlignToBottom(docked[i].Screen, docked[i].Screen.transform.parent as RectTransform);
-        if (glass != null) glass.rectTransform.sizeDelta = dock.sizeDelta;
     }
 
     public static bool ContainsScreenPoint(Vector2 screenPoint) =>
@@ -397,43 +391,6 @@ internal static class MfdPanelDock
     private static void ClipPage(RectTransform target)
     {
         if (target.GetComponent<RectMask2D>() == null) target.gameObject.AddComponent<RectMask2D>();
-    }
-
-    // The hairline sits above the page so it stays visible over native screens.
-    private static void EnsureGlass(Canvas canvas)
-    {
-        if (glass == null || glass.transform.parent != canvas.transform)
-        {
-            if (glass != null) Object.Destroy(glass.gameObject);
-            glass = AvFrame.Add((RectTransform)canvas.transform, GlassName, default);
-            glass.Radius = 0f;
-            glass.Stroke = 1f;
-            glass.Bracket = 0f;
-            glass.Shadow = 0f;
-            glass.Fill = false;
-            glass.raycastTarget = false;
-            lastGlassGen = -1;
-        }
-        RectTransform rt = glass.rectTransform;
-        rt.anchorMin = rt.anchorMax = dock.anchorMin;
-        rt.pivot = dock.pivot;
-        rt.anchoredPosition = dock.anchoredPosition;
-        rt.sizeDelta = dock.sizeDelta;
-        rt.localScale = Vector3.one;
-        rt.SetAsLastSibling();
-        SyncGlass();
-    }
-
-    internal static void SyncGlass()
-    {
-        if (glass == null) return;
-        bool on = dock != null && dock.gameObject.activeInHierarchy && dock.rect.width > 1f && PageOpen();
-        if (glass.gameObject.activeSelf != on) glass.gameObject.SetActive(on);
-        if (on && lastGlassGen != AvStyleHost.FuiGeneration)
-        {
-            lastGlassGen = AvStyleHost.FuiGeneration;
-            glass.Paint(Color.clear, AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
-        }
     }
 
     private static bool PageOpen()
@@ -478,7 +435,6 @@ internal static class MfdPanelDock
         FitConsoles(screen);
         FitToPage();
         AlignToBottom(screen, slot);
-        SyncGlass();
     }
 
     public static void DockModScreens(VirtualMFD mfd)
@@ -549,7 +505,6 @@ internal static class MfdPanelDock
             // open reparented whole page trees (~30 ms per close, 80-130 ms frames after each open).
             VanillaMfdRebuild.Restore();
             AvBind.Active(dock, false);
-            if (glass != null) glass.gameObject.SetActive(false);
             return;
         }
 
@@ -571,9 +526,6 @@ internal static class MfdPanelDock
         for (int i = 0; i < docked.Count; i++) docked[i].Restore();
         docked.Clear();
         MfdPresentation.Restore();
-
-        if (glass != null) Object.Destroy(glass.gameObject);
-        glass = null;
 
         for (int i = 0; i < slots.Count; i++)
             if (slots[i] != null) Object.Destroy(slots[i].gameObject);

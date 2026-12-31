@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 
 /// <summary>
 /// Decides whether the local player's speedbrake is out, from its key, a HOTAS button, both gamepad triggers or the
-/// autopilot; with the setting on, idle throttle does not open it.
+/// autopilot; with the setting on, idle throttle does not open it. With nothing bound the stock airbrake stays.
 /// </summary>
 internal static class SpeedbrakeInput
 {
@@ -48,10 +48,15 @@ internal static class SpeedbrakeInput
     private static ConfigEntry<bool> qolEnabled;
     private static ConfigEntry<KeyCode> speedbrakeKey;
     private static ConfigEntry<string> hotasConfig;
+    private static bool separateVal;
+    private static bool qolVal;
+    private static bool activeEnabled;
+    private static KeyCode keyVal;
 
-    private static string hotasText;
     private static bool hotasParsed;
     private static HotasButtonBinding hotasButton;
+
+    internal static bool IsActive => activeEnabled;
 
     private static StickTriggers[] cachedSticks;
     private static int cachedFrame = int.MinValue;
@@ -72,16 +77,31 @@ internal static class SpeedbrakeInput
         qolEnabled = settings.Enabled;
         speedbrakeKey = settings.SpeedbrakeKey;
         hotasConfig = settings.SpeedbrakeHotas;
+        if (separateSpeedbrake != null) separateSpeedbrake.SettingChanged += OnSettingsChanged;
+        if (qolEnabled != null) qolEnabled.SettingChanged += OnSettingsChanged;
+        if (speedbrakeKey != null) speedbrakeKey.SettingChanged += OnSettingsChanged;
+        if (hotasConfig != null) hotasConfig.SettingChanged += OnHotasChanged;
+        MissionProfile.Changed += RefreshActive;
+        RefreshSettings();
+        RefreshHotas();
     }
 
     internal static void Reset()
     {
         RestoreLeaked();
+        if (separateSpeedbrake != null) separateSpeedbrake.SettingChanged -= OnSettingsChanged;
+        if (qolEnabled != null) qolEnabled.SettingChanged -= OnSettingsChanged;
+        if (speedbrakeKey != null) speedbrakeKey.SettingChanged -= OnSettingsChanged;
+        if (hotasConfig != null) hotasConfig.SettingChanged -= OnHotasChanged;
+        MissionProfile.Changed -= RefreshActive;
         separateSpeedbrake = null;
         qolEnabled = null;
         speedbrakeKey = null;
         hotasConfig = null;
-        hotasText = null;
+        separateVal = false;
+        qolVal = false;
+        activeEnabled = false;
+        keyVal = KeyCode.None;
         hotasParsed = false;
         hotasButton = default;
         cachedSticks = null;
@@ -93,15 +113,35 @@ internal static class SpeedbrakeInput
         reverseProbeActive = false;
     }
 
+    private static void OnSettingsChanged(object sender, EventArgs e) => RefreshSettings();
+    private static void OnHotasChanged(object sender, EventArgs e) => RefreshHotas();
+
+    private static void RefreshSettings()
+    {
+        separateVal = separateSpeedbrake != null && separateSpeedbrake.Value;
+        qolVal = qolEnabled != null && qolEnabled.Value;
+        keyVal = speedbrakeKey != null ? speedbrakeKey.Value : KeyCode.None;
+        RefreshActive();
+    }
+
+    private static void RefreshActive() =>
+        activeEnabled = separateVal && qolVal && MissionProfile.AllowsModule("qol");
+
+    private static void RefreshHotas()
+    {
+        string text = hotasConfig != null ? (hotasConfig.Value ?? string.Empty) : string.Empty;
+        hotasParsed = HotasButtonBinding.TryParse(text, out hotasButton);
+        if (!hotasParsed && !string.IsNullOrWhiteSpace(text))
+            ModLog.WarnOnce("Speedbrake.Hotas", "SpeedbrakeHotas = \"" + text + "\" is not <device>:<button>; ignored");
+    }
+
     internal static bool Managed(Aircraft aircraft)
     {
-        if (separateSpeedbrake == null || !separateSpeedbrake.Value) return false;
-        if (qolEnabled == null || !qolEnabled.Value) return false;
-        if (!MissionProfile.AllowsModule("qol")) return false;
+        if (!activeEnabled) return false;
         bool local = aircraft != null && !aircraft.disabled &&
             aircraft.cockpit != null && !aircraft.cockpit.IsDetached() &&
             GameManager.IsLocalAircraft(aircraft);
-        return SpeedbrakeRules.Managed(true, true, true, local);
+        return SpeedbrakeRules.Managed(true, true, true, local, local && CanHold());
     }
 
     private static bool AutopilotRequests(Aircraft aircraft)
@@ -169,23 +209,36 @@ internal static class SpeedbrakeInput
             (SceneSingleton<RadialMenuMain>.i != null && RadialMenuMain.IsInUse()))
             return false;
 
-        KeyCode key = speedbrakeKey != null ? speedbrakeKey.Value : KeyCode.None;
+        KeyCode key = keyVal;
         if (key != KeyCode.None && Input.GetKey(key)) return true;
         if (HotasHeld()) return true;
         return BothTriggersHeld();
     }
 
+    // Without any control to hold it, taking the airbrake off the throttle would leave the pilot with no airbrake at all.
+    private static bool CanHold()
+    {
+        if (speedbrakeKey != null && speedbrakeKey.Value != KeyCode.None) return true;
+        if (hotasParsed) return true;
+        if (!Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return false;
+        var sticks = Rewired.ReInput.controllers.Joysticks;
+        if (sticks == null || sticks.Count == 0) return false;
+        EnsureTriggerCache(sticks);
+        for (int i = 0; i < cachedSticks.Length; i++)
+        {
+            bool left = false, right = false;
+            foreach (TriggerBinding t in cachedSticks[i].Triggers)
+            {
+                left |= t.Side == SpeedbrakeTrigger.Left;
+                right |= t.Side == SpeedbrakeTrigger.Right;
+            }
+            if (left && right) return true;
+        }
+        return false;
+    }
+
     private static bool HotasHeld()
     {
-        if (hotasConfig == null) return false;
-        string text = hotasConfig.Value ?? string.Empty;
-        if (!string.Equals(text, hotasText, StringComparison.Ordinal))
-        {
-            hotasText = text;
-            hotasParsed = HotasButtonBinding.TryParse(text, out hotasButton);
-            if (!hotasParsed && !string.IsNullOrWhiteSpace(text))
-                ModLog.WarnOnce("Speedbrake.Hotas", "SpeedbrakeHotas = \"" + text + "\" is not <device>:<button>; ignored");
-        }
         if (!hotasParsed || !Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return false;
         var sticks = Rewired.ReInput.controllers.Joysticks;
         if (sticks == null) return false;

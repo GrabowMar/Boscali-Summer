@@ -197,8 +197,32 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.At86", Model = "BoscaliSummer.Ground.At86.model", PrefabHash = 0x42534745, // 'BSGE'
     };
 
+    public static readonly GroundSpec Od14 = new GroundSpec
+    {
+        Id = "od14", JsonKey = "BS_OD14Redoubt", DonorKey = "AFV8_IFV", UnitName = "OD-14 Redoubt", Code = "OD-14",
+        Description = "Colossal 78-tonne orbital invasion bastion and beachhead citadel. Descends under hypersonic plasma, grid fins, " +
+            "speedbrakes and eight canted retro thrusters, absorbs touchdown on crush-core outriggers, then unpacks a twin 30 mm turret, " +
+            "4-cell ATGM box, 8-cell VLS SAM deck, 3D phased-array radar, two combat UGVs, four Fenrir scouts and three infantry nests.",
+        LengthM = 15.3f, WidthM = 15.3f, HeightM = 16.8f, RadiusM = 10.8f, MassKg = 78000f, Value = 28.0f, ArmorTier = 4.5f,
+        RoadKph = 0f, OffroadKph = 0f, Acceleration = 0f, RideHeightM = 4.20f,
+        Cockpit = GroundCockpits.Remote, Seat = GroundSeat.At(GroundCockpits.SensorNode), Gun = GroundGuns.Od14Auto30,
+        ArtPrefix = "BoscaliSummer.Ground.Od14", Model = "BoscaliSummer.Ground.Od14.model", PrefabHash = 0x42534747, // 'BSGG'
+    };
+
+    public static readonly GroundSpec Ex3 = new GroundSpec
+    {
+        Id = "ex3", JsonKey = "BS_EX3Rys", DonorKey = "AFV8_IFV", UnitName = "EX-3 Rys", Code = "EX-3",
+        Description = "Compact 6.4 t jump-jet exo-mech: slab armour with 3+3 ERA bricks, a four-lens EO/IR head, a 20 mm autocannon in the " +
+            "right forearm, six 70 mm micro-missiles at the rear right and a deflector emitter on the left arm. It leaps, dashes, " +
+            "flies short hops on its jets, strafes in a hover and slams down on its target.",
+        LengthM = 2.69f, WidthM = 2.60f, HeightM = 4.04f, MassKg = 6400f, Value = 4.2f, ArmorTier = 2.5f,
+        RoadKph = 105f, OffroadKph = 88f, Acceleration = 2.2f, RideHeightM = 2.05f,
+        Cockpit = GroundCockpits.Ex3Cab, Gun = GroundGuns.Ex3Auto20,
+        ArtPrefix = "BoscaliSummer.Ground.Ex3", Model = "BoscaliSummer.Ground.Ex3.model", PrefabHash = 0x42534758, // 'BSGX'
+    };
+
     // Registration order = network index order, identical on host and clients: new vehicles go to the end.
-    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2, Tk79, Bv72, Kr375, At86 };
+    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2, Tk79, Bv72, Kr375, At86, Od14, Ex3 };
 }
 
 // Stock GroundVehicleJob suspension: one ray from the unit root along its down axis finds radarAlt (root height above

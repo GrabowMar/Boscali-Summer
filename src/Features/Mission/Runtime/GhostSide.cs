@@ -41,7 +41,7 @@ internal static class GhostSide
 
 internal static class HellSide
 {
-    internal const string Key = "HELL";
+    internal const string Key = "FOLD";
 
     internal static readonly SpookSide Side = new SpookSide(Key, HellArmy.MapInk);
 

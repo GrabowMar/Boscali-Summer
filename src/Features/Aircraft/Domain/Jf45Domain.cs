@@ -65,13 +65,13 @@ internal static class Jf45Domain
 
     public const float FinCant = 60f; // of the fins' own lift against the aircraft's up, degrees
 
-    public static readonly PartSpec[] Parts = Expand();
+    public static readonly PartSpec[] Parts = Expand(Layout);
 
-    private static PartSpec[] Expand()
+    internal static PartSpec[] Expand(PartSpec[] layout)
     {
-        bool Paired(string name) => name != null && Array.Exists(Layout, p => p.Name == name && p.X != 0f);
+        bool Paired(string name) => name != null && Array.Exists(layout, p => p.Name == name && p.X != 0f);
         var all = new List<PartSpec>();
-        foreach (PartSpec p in Layout)
+        foreach (PartSpec p in layout)
         {
             if (p.X == 0f) { all.Add(p); continue; }
             foreach (float side in new[] { 1f, -1f })
@@ -155,11 +155,11 @@ internal static class Jf45Domain
     public const float DoorDeg = 95f, SlotDoorDeg = 92f, BayDoorDeg = 95f, BayDoorSpeed = 1.6f, LauncherDrop = .18f;
     public const float CanopyDeg = 66f, ChuteDoorDeg = 105f, LadderFoldDeg = 153.93f, LadderSlide = .72f;
 
-    /// <summary>Nose wheel lock that keeps a turn under 0.35 g.</summary>
+    /// <summary>Nose wheel lock that keeps a turn under 0.5 g.</summary>
     public static float NoseSteerLock(float speed)
     {
         float v = Math.Max(Math.Abs(speed), .1f);
-        return Clamp((float)(Math.Atan(.35 * 9.81 * Wheelbase / (v * v)) * 180.0 / Math.PI), 1.5f, 50f);
+        return Clamp((float)(Math.Atan(.5 * 9.81 * Wheelbase / (v * v)) * 180.0 / Math.PI), 1.5f, 50f);
     }
 
     /// <summary>The ladder folds up first and then slides together: angle share and slide share at <paramref name="stowed"/> 0 to 1.</summary>

@@ -10,6 +10,8 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 /// </summary>
 internal sealed class AutopilotLandController : ISceneService
 {
+    internal static AutopilotLandController Active { get; private set; }
+
     private readonly LandingSession session = new LandingSession();
     private AutopilotSettings settings;
     private bool inputSettled;
@@ -21,11 +23,17 @@ internal sealed class AutopilotLandController : ISceneService
 
     public void Teardown()
     {
+        if (ReferenceEquals(Active, this)) Active = null;
         ResetForScene();
         settings = null;
     }
 
-    public void Configure(AutopilotSettings config) => settings = config;
+    public void Configure(AutopilotSettings config)
+    {
+        settings = config;
+        if (config != null) Active = this;
+        else if (ReferenceEquals(Active, this)) Active = null;
+    }
 
     public bool IsEngagedOn(Aircraft candidate) => session.IsEngagedOn(candidate);
 

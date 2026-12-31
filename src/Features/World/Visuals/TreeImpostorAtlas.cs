@@ -1,19 +1,30 @@
 using System;
+using System.Collections.Generic;
 using BoscaliSummer.Features.World.Domain;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
 /// <summary>A tree clump's mesh photographed from the upper half sphere (TreeImpostorViews), and the card material that
-/// shows those pictures. Baked at run time from what the game has loaded; nothing of it is stored.</summary>
+/// shows those pictures. Shared across renderers with identical (mesh, material) to save 11 MB VRAM per duplicate.</summary>
 internal sealed class TreeImpostorAtlas
 {
-    private const int Cell = 128, Size = Cell * TreeImpostorViews.Grid;
+    private readonly struct CacheKey : IEquatable<CacheKey>
+    {
+        internal readonly int MeshId;
+        internal readonly int MaterialId;
+        internal CacheKey(Mesh mesh, Material material) { MeshId = mesh.GetInstanceID(); MaterialId = material.GetInstanceID(); }
+        public bool Equals(CacheKey other) => MeshId == other.MeshId && MaterialId == other.MaterialId;
+        public override bool Equals(object obj) => obj is CacheKey other && Equals(other);
+        public override int GetHashCode() => MeshId * 397 ^ MaterialId;
+    }
+
     private const float Pad = 1.04f; // as TreeImpostor.shader
-    // The game tree material's own values, which the card shader repeats.
+    // The game tree material's own values, which the card and swaying mesh shaders repeat.
     private static readonly string[] Colours = { "_ColorLush", "_ColorAltitude", "_BlastColor" };
     private static readonly int[] ColourIds = { Shader.PropertyToID("_ColorLush"), Shader.PropertyToID("_ColorAltitude"), Shader.PropertyToID("_BlastColor") };
     private static readonly int[] VectorIds = { Shader.PropertyToID("_ValueVariation"), Shader.PropertyToID("_HueVariation"), Shader.PropertyToID("_ScaleMinMax") };
@@ -22,6 +33,7 @@ internal sealed class TreeImpostorAtlas
     private static readonly int CenterId = Shader.PropertyToID("_Center");
     private static readonly int ExtentsId = Shader.PropertyToID("_Extents");
     private static readonly int SingleId = Shader.PropertyToID("_Single");
+    private static readonly int TreeHeightId = Shader.PropertyToID("_TreeHeight");
     private static readonly int BakeCenterId = Shader.PropertyToID("_BakeCenter");
     private static readonly int BakeDirId = Shader.PropertyToID("_BakeDir");
     private static readonly int BakeRightId = Shader.PropertyToID("_BakeRight");
@@ -30,13 +42,66 @@ internal sealed class TreeImpostorAtlas
     private static readonly int BakeCellId = Shader.PropertyToID("_BakeCell");
     private static readonly int AlbedoId = Shader.PropertyToID("_Albedo");
 
+    private static readonly Dictionary<CacheKey, TreeImpostorAtlas> sharedCache = new Dictionary<CacheKey, TreeImpostorAtlas>(8);
+
+    private readonly CacheKey cacheKey;
+    private readonly bool cached;
     private readonly Mesh mesh;
     private readonly Material bake;
     private RenderTexture albedo, surface;
+    private int bakedCell;
+    private int refCount = 1;
+    private bool disposed;
 
     /// <summary>The cards within the shadows' reach, and those beyond it.</summary>
     internal readonly Material Card, Far;
     internal float Height => mesh.bounds.size.y;
+
+    /// <summary>Acquires a reference-counted atlas shared by all TreeRenderers using the same (mesh, material).</summary>
+    internal static TreeImpostorAtlas Acquire(Mesh mesh, Material tree, Shader card, Shader baker, out bool reused)
+    {
+        var key = new CacheKey(mesh, tree);
+        if (sharedCache.TryGetValue(key, out TreeImpostorAtlas existing) && !existing.disposed && existing.mesh != null)
+        {
+            existing.refCount++;
+            reused = true;
+            return existing;
+        }
+        reused = false;
+        var created = new TreeImpostorAtlas(mesh, tree, card, baker, key, cached: true);
+        sharedCache[key] = created;
+        return created;
+    }
+
+    /// <summary>Creates a cloned swaying-mesh material copying the game's tree material properties without mutating stock material.</summary>
+    internal static Material CreateNearMaterial(Mesh mesh, Material tree, Shader treeMeshShader)
+    {
+        if (mesh == null || tree == null || treeMeshShader == null || !treeMeshShader.isSupported) return null;
+        var mat = new Material(treeMeshShader) { name = "BoscaliTreeMesh", hideFlags = HideFlags.HideAndDontSave };
+        Texture baseMap = tree.HasProperty(ShaderIds.BaseMap) ? tree.GetTexture(ShaderIds.BaseMap) : null;
+        Texture bumpMap = tree.HasProperty(ShaderIds.BumpMap) ? tree.GetTexture(ShaderIds.BumpMap) : null;
+        if (baseMap != null) mat.SetTexture(ShaderIds.BaseMap, baseMap);
+        mat.SetTexture(ShaderIds.BumpMap, bumpMap != null ? bumpMap : Texture2D.normalTexture);
+        if (tree.HasProperty(ShaderIds.BaseColor))
+            mat.SetVector(ShaderIds.BaseColor, Shaded(tree, ShaderIds.BaseColor, "_BaseColor"));
+        if (tree.HasProperty(CutoffId))
+            mat.SetFloat(CutoffId, tree.GetFloat(CutoffId));
+        for (int i = 0; i < ColourIds.Length; i++) mat.SetVector(ColourIds[i], Shaded(tree, ColourIds[i], Colours[i]));
+        for (int i = 0; i < VectorIds.Length; i++) mat.SetVector(VectorIds[i], tree.GetVector(VectorIds[i]));
+        for (int i = 0; i < FloatIds.Length; i++)
+            if (tree.HasProperty(FloatIds[i])) mat.SetFloat(FloatIds[i], tree.GetFloat(FloatIds[i]));
+        Bounds b = mesh.bounds;
+        mat.SetVector(TreeHeightId, new Vector4(b.min.y, Mathf.Max(b.size.y, 1f), 0f, 0f));
+        return mat;
+    }
+
+    internal static void ClearCache()
+    {
+        if (sharedCache.Count == 0) return;
+        var snapshot = new List<TreeImpostorAtlas>(sharedCache.Values);
+        sharedCache.Clear();
+        for (int i = 0; i < snapshot.Count; i++) snapshot[i].DestroyOwned();
+    }
 
     /// <summary>Whether this material is the game's tree material, whose look the card shader reproduces.</summary>
     internal static bool Fits(Material tree)
@@ -47,8 +112,15 @@ internal sealed class TreeImpostorAtlas
     }
 
     internal TreeImpostorAtlas(Mesh mesh, Material tree, Shader card, Shader baker)
+        : this(mesh, tree, card, baker, default, cached: false)
+    {
+    }
+
+    private TreeImpostorAtlas(Mesh mesh, Material tree, Shader card, Shader baker, CacheKey key, bool cached)
     {
         this.mesh = mesh;
+        cacheKey = key;
+        this.cached = cached;
         Card = new Material(card) { name = "BoscaliTreeImpostor" };
         for (int i = 0; i < ColourIds.Length; i++) Card.SetVector(ColourIds[i], Shaded(tree, ColourIds[i], Colours[i]));
         for (int i = 0; i < VectorIds.Length; i++) Card.SetVector(VectorIds[i], tree.GetVector(VectorIds[i]));
@@ -83,21 +155,25 @@ internal sealed class TreeImpostorAtlas
         return (flags & ShaderPropertyFlags.HDR) != 0 ? value : value.linear;
     }
 
-    /// <summary>Render textures can be lost with the graphics device (alt-tab); the pictures are made again then.</summary>
+    /// <summary>Render textures can be lost with the graphics device (alt-tab) or resized on FAST/Default switch.</summary>
     internal void Refresh()
     {
-        if (!albedo.IsCreated() || !surface.IsCreated()) Bake();
+        int cell = TreeImpostorViews.AtlasCellSize(FxBus.Scales.RenderTargets);
+        if (bakedCell != cell || albedo == null || surface == null || !albedo.IsCreated() || !surface.IsCreated()) Bake();
     }
 
     private void Bake()
     {
+        int cell = TreeImpostorViews.AtlasCellSize(FxBus.Scales.RenderTargets);
+        int size = cell * TreeImpostorViews.Grid;
+        bakedCell = cell;
         Drop(ref albedo);
         Drop(ref surface);
-        albedo = Keep(RenderTextureReadWrite.sRGB, "BoscaliTreeColour");
-        surface = Keep(RenderTextureReadWrite.Linear, "BoscaliTreeSurface");
+        albedo = Keep(size, RenderTextureReadWrite.sRGB, "BoscaliTreeColour");
+        surface = Keep(size, RenderTextureReadWrite.Linear, "BoscaliTreeSurface");
         // One sample a texel, not smoothed down: the card stays as grainy as the game's leaves drawn one sample a pixel.
-        RenderTexture drawn = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-        RenderTexture drawnSurface = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+        RenderTexture drawn = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        RenderTexture drawnSurface = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
         var cmd = new CommandBuffer { name = "BoscaliTreeImpostorBake" };
         try
         {
@@ -132,19 +208,18 @@ internal sealed class TreeImpostorAtlas
             RenderTexture.ReleaseTemporary(drawn);
             RenderTexture.ReleaseTemporary(drawnSurface);
         }
-        foreach (Material material in new[] { Card, Far })
-        {
-            material.SetTexture(AlbedoId, albedo);
-            material.SetTexture(ShaderIds.Surface, surface);
-        }
+        Card.SetTexture(AlbedoId, albedo);
+        Card.SetTexture(ShaderIds.Surface, surface);
+        Far.SetTexture(AlbedoId, albedo);
+        Far.SetTexture(ShaderIds.Surface, surface);
     }
 
     private static float Reach(Vector3 axis, Vector3 extents) =>
         (Math.Abs(axis.x) * extents.x + Math.Abs(axis.y) * extents.y + Math.Abs(axis.z) * extents.z) * Pad;
 
-    private static RenderTexture Keep(RenderTextureReadWrite space, string name)
+    private static RenderTexture Keep(int size, RenderTextureReadWrite space, string name)
     {
-        var texture = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGB32, space)
+        var texture = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32, space)
         {
             name = name, useMipMap = true, autoGenerateMips = false,
             filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
@@ -163,6 +238,19 @@ internal sealed class TreeImpostorAtlas
 
     internal void Dispose()
     {
+        if (disposed) return;
+        if (cached)
+        {
+            if (--refCount > 0) return;
+            sharedCache.Remove(cacheKey);
+        }
+        DestroyOwned();
+    }
+
+    private void DestroyOwned()
+    {
+        if (disposed) return;
+        disposed = true;
         Drop(ref albedo);
         Drop(ref surface);
         Object.Destroy(Card);

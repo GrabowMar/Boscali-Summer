@@ -59,20 +59,20 @@ The optional advanced arsenal bundle inside **Aircraft**—strategic weapons, dr
 *Avoid:* assuming **Vanguard** assets are always available.
 
 ### Theater
-The living battlefield **Extension** governing the fight for **Zones** and their **Objectives**, naval tasking, trenches, combat balance tuning, AI behavior adjustments, and urban sieges, anchored by the **War Spine**.
+The living battlefield **Extension** governing the fight for **Zones** grouped into **Strategic Sectors**, naval tasking, trenches, combat balance tuning, AI behavior adjustments, and urban sieges, anchored by the **War Spine**.
 *Avoid:* using **Theater** to mean only the **War Spine**; **Theater** encompasses all six battlefield slices.
 
 ### War Spine
-The strategic campaign layer within **Theater** that tracks faction war pools, economies, production allocations, focus choices, generals, battle groups, air doctrines, and battle contracts.
+The strategic campaign layer within **Theater** that partitions any map into contiguous **Strategic Sectors**, tracks faction war pools, economies, resources (`Fuel`, `Munitions`, `Components`, `Nuclear`), production allocations, generals, army groups, supply convoys, and pilot sortie contracts.
 *Avoid:* conflating the **War Spine** with **Command**, which is the player-facing map and order interface.
 
-### Objective
-A **Zone** as one side sees it: one to hold against a neighboring enemy, or one it can take next, with the orders, the commander and the battle groups that belong to it.
-*Avoid:* treating an **Objective** as shared; the two sides each have their own for the same **Zone**.
+### Strategic Sector
+A contiguous cluster of **Zones** grouped dynamically by `WarSectorPartitioner` (8-14 sectors on standard maps) with a unified archetype bonus, derived cash/manpower/resource yields, physical plant sites, supply links, and RTS Army Group orders (`Garrison`, `Attack`, `Reserve`).
+*Avoid:* confusing a **Strategic Sector** with a single raw **Zone** or an individual airbase building.
 
 ### Zone
-A discrete strategic territory or base node on the **Theater** map with faction ownership, garrison strength, fortification state, and supply links.
-*Avoid:* confusing a strategic **Zone** with a grid sector or an individual airbase building.
+A discrete territory or base node (`Airbase`, `Factory`, `Port`, `Town`, `OpsSite`) inside a **Strategic Sector** with faction ownership, garrison strength, fortification state, and road supply links.
+*Avoid:* confusing a **Zone** with a map grid square or an individual airbase building.
 
 ### Support (OPS)
 The off-map and theater-level operational support **Extension** covering four capability families—Fires, Space, Cyber, and Special Operations—funded by operational points and optional **Wing** authorizations across a **State Port** to the **War Spine**.

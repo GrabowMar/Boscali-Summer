@@ -19,12 +19,13 @@ public enum SettingsTab : byte
 
 internal static class ClientPreset
 {
-    public static readonly string[] Names = { "QUALITY", "BALANCED", "FAST" };
+    public static readonly string[] Names = { "QUALITY", "NORMAL", "FAST" };
     public static readonly bool?[] Light = { true, true, false };
     public static readonly bool?[] Heavy = { true, false, false };
     public static readonly bool?[] Saver = { false, true, true };
     public static readonly bool?[] LastResort = { false, false, true };
-    public static readonly bool?[] OffOnQualityBalanced = { false, false, null };
+    public static readonly bool?[] OffOnQualityNormal = { false, false, false };
+    public static readonly bool?[] OffOnQualityBalanced = OffOnQualityNormal;
 }
 
 internal abstract class ClientSetting
@@ -97,6 +98,7 @@ internal sealed class ClientSettingLevel : ClientSetting
 {
     private readonly ConfigEntry<float> entry;
     private readonly Func<float, string> text;
+    private readonly float?[] presets;
 
     internal ClientSettingLevel(
         string section,
@@ -109,11 +111,13 @@ internal sealed class ClientSettingLevel : ClientSetting
         Func<float, string> text,
         ClientSettingToggle requires,
         SettingsTab tab = SettingsTab.Visuals,
-        string ringGroup = null)
+        string ringGroup = null,
+        float?[] presets = null)
         : base(section, label, help, entry, requires, tab, ringGroup)
     {
         this.entry = entry;
         this.text = text ?? (v => Mathf.RoundToInt(v * 100f).ToString(CultureInfo.InvariantCulture) + "%");
+        this.presets = presets;
         Min = min;
         Max = max;
         Step = step;
@@ -122,6 +126,7 @@ internal sealed class ClientSettingLevel : ClientSetting
     public float Min { get; }
     public float Max { get; }
     public float Step { get; }
+    public float?[] Presets => presets;
     public float Level01 => Max > Min ? Mathf.Clamp01((entry.Value - Min) / (Max - Min)) : 0f;
     public string Text => text(entry.Value);
     public void Nudge(int d)
@@ -137,35 +142,100 @@ internal sealed class ClientSettingLevel : ClientSetting
         entry.Value = next;
         Changed?.Invoke();
     }
+
+    internal bool MatchesPreset(int preset)
+    {
+        if (presets == null || (uint)preset >= (uint)presets.Length || !presets[preset].HasValue) return true;
+        float target = Mathf.Clamp(presets[preset].Value, Min, Max);
+        return System.Math.Abs(entry.Value - target) <= 1e-4f;
+    }
+
+    internal void ApplyPreset(int preset)
+    {
+        if (presets == null || (uint)preset >= (uint)presets.Length || !presets[preset].HasValue) return;
+        float target = Mathf.Clamp(presets[preset].Value, Min, Max);
+        if (System.Math.Abs(entry.Value - target) <= 1e-4f) return;
+        entry.Value = target;
+        Changed?.Invoke();
+    }
 }
 
-internal sealed class ClientSettingChoice : ClientSetting
+internal abstract class ClientSettingChoice : ClientSetting
 {
-    private readonly Array values;
-
-    internal ClientSettingChoice(
+    protected ClientSettingChoice(
         string section,
         string label,
         string help,
         ConfigEntryBase entry,
         string[] names,
         ClientSettingToggle requires,
-        object[] presets = null,
-        Array values = null,
         SettingsTab tab = SettingsTab.Visuals)
         : base(section, label, help, entry, requires, tab)
     {
-        this.values = values ?? Enum.GetValues(entry.SettingType);
         Names = names;
-        Presets = presets;
     }
 
     public string[] Names { get; }
-    public object[] Presets { get; }
-    public int Index => Array.IndexOf(values, Entry.BoxedValue);
-    public void Select(int i)
+    public abstract int Index { get; }
+    public abstract void Select(int i);
+    internal abstract bool MatchesPreset(int preset);
+    internal abstract void ApplyPreset(int preset);
+}
+
+internal sealed class ClientSettingChoice<TEnum> : ClientSettingChoice where TEnum : struct, Enum
+{
+    private readonly ConfigEntry<TEnum> entry;
+    private readonly TEnum[] values;
+    private readonly TEnum?[] presets;
+
+    internal ClientSettingChoice(
+        string section,
+        string label,
+        string help,
+        ConfigEntry<TEnum> entry,
+        string[] names,
+        ClientSettingToggle requires,
+        TEnum?[] presets = null,
+        TEnum[] values = null,
+        SettingsTab tab = SettingsTab.Visuals)
+        : base(section, label, help, entry, names, requires, tab)
     {
-        Entry.BoxedValue = values.GetValue(i);
+        this.entry = entry;
+        this.values = values ?? (TEnum[])Enum.GetValues(typeof(TEnum));
+        this.presets = presets;
+    }
+
+    public override int Index
+    {
+        get
+        {
+            TEnum cur = entry.Value;
+            EqualityComparer<TEnum> cmp = EqualityComparer<TEnum>.Default;
+            for (int i = 0; i < values.Length; i++)
+                if (cmp.Equals(values[i], cur)) return i;
+            return -1;
+        }
+    }
+
+    public override void Select(int i)
+    {
+        if ((uint)i >= (uint)values.Length) return;
+        entry.Value = values[i];
+        Changed?.Invoke();
+    }
+
+    internal override bool MatchesPreset(int preset)
+    {
+        if (presets == null || (uint)preset >= (uint)presets.Length || !presets[preset].HasValue) return true;
+        return EqualityComparer<TEnum>.Default.Equals(entry.Value, presets[preset].Value);
+    }
+
+    internal override void ApplyPreset(int preset)
+    {
+        if (presets == null || (uint)preset >= (uint)presets.Length || !presets[preset].HasValue) return;
+        TEnum target = presets[preset].Value;
+        if (EqualityComparer<TEnum>.Default.Equals(entry.Value, target)) return;
+        entry.Value = target;
         Changed?.Invoke();
     }
 }
@@ -229,15 +299,15 @@ internal sealed class ClientSettingsBoard
         if (file != null) file.SaveOnConfigSet = false;
         try
         {
-            foreach (ClientSetting row in rows)
+            for (int i = 0; i < rows.Count; i++)
             {
-                if (row is ClientSettingToggle t && t.Presets != null && t.Presets[preset].HasValue && t.Value != t.Presets[preset].Value)
+                ClientSetting row = rows[i];
+                if (row is ClientSettingToggle t && t.Presets != null && (uint)preset < (uint)t.Presets.Length && t.Presets[preset].HasValue && t.Value != t.Presets[preset].Value)
                     t.Set(t.Presets[preset].Value);
-                else if (row is ClientSettingChoice c && c.Presets != null && c.Presets[preset] != null && !Equals(c.Entry.BoxedValue, c.Presets[preset]))
-                {
-                    c.Entry.BoxedValue = c.Presets[preset];
-                    c.Changed?.Invoke();
-                }
+                else if (row is ClientSettingLevel l)
+                    l.ApplyPreset(preset);
+                else if (row is ClientSettingChoice c)
+                    c.ApplyPreset(preset);
             }
         }
         finally
@@ -249,10 +319,12 @@ internal sealed class ClientSettingsBoard
 
     public bool MatchesPreset(int preset)
     {
-        foreach (ClientSetting row in rows)
+        for (int i = 0; i < rows.Count; i++)
         {
-            if (row is ClientSettingToggle t && t.Presets != null && t.Presets[preset].HasValue && t.Value != t.Presets[preset].Value) return false;
-            if (row is ClientSettingChoice c && c.Presets != null && c.Presets[preset] != null && !Equals(c.Entry.BoxedValue, c.Presets[preset])) return false;
+            ClientSetting row = rows[i];
+            if (row is ClientSettingToggle t && t.Presets != null && (uint)preset < (uint)t.Presets.Length && t.Presets[preset].HasValue && t.Value != t.Presets[preset].Value) return false;
+            if (row is ClientSettingLevel l && !l.MatchesPreset(preset)) return false;
+            if (row is ClientSettingChoice c && !c.MatchesPreset(preset)) return false;
         }
         return true;
     }

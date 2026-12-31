@@ -71,11 +71,13 @@ internal static class Qv7Template
         FitSensors(encyclopedia, aircraft, parts, nodes);
         Qv7Weapons.Fit(encyclopedia, aircraft, parameters, parts, nodes);
         SeatBrain(aircraft, parts["Fuselage_Nose"], nodes, turbine);
+        TuneFlyByWire(aircraft);
         prefab.AddComponent<Qv7Flight>().Bind(aircraft, parts, nodes, turbine, exhaust);
         prefab.AddComponent<Qv7Systems>().Bind(aircraft, parts["Fuselage_Tail"].transform, nodes, turbine, feet);
         Qv7Visuals.Paint(aircraft, parameters, nodes);
         if (!GameManager.IsHeadless) Qv7Visuals.Pictures(aircraft, parameters);
 
+        AirframeSound.Give(aircraft, "qv7", rotors: true);
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeDamage.Standard(aircraft, "Fuselage_Tail", "PodUp_R", "PodUp_L", "PodLow_R", "PodLow_L");
         AirframeHitboxes.Wire(aircraft);
@@ -83,7 +85,7 @@ internal static class Qv7Template
 
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
-        AirframeInternals.GroupLods(aircraft, "PropBlades"); // last: it replaces every LOD group
+        AirframeInternals.GroupLods(aircraft); // last: it replaces every LOD group. Far off the blades are not drawn
         Definition = definition;
     }
 
@@ -123,6 +125,15 @@ internal static class Qv7Template
         return d;
     }
 
+    // In flight the game's fly-by-wire steers it, with the donor's gains. A g demand the small wings cannot meet winds the pitch up past
+    // where it can stay (the donor asks for 12 g), and the donor's soft roll hold (.2) lets it swing on after the stick is let go.
+    private static void TuneFlyByWire(Aircraft aircraft)
+    {
+        ControlsFilter.FlyByWire wire = aircraft.GetComponentInChildren<ControlsFilter>(true).flyByWire;
+        wire.gLimitPositive = Qv7Domain.FlyByWireG;
+        wire.rollTightness = 1f;
+    }
+
     // ---- parts ----
 
     private static Dictionary<string, AeroPart> BuildParts(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -151,6 +162,7 @@ internal static class Qv7Template
         DestroyAll<ControlSurface>(aircraft);
         DestroyAll<HighLiftDevice>(aircraft);
         DestroyAll<Airbrake>(aircraft);
+        DestroyAll<FoldingWing>(aircraft);
 
         var parts = new Dictionary<string, AeroPart>(StringComparer.Ordinal);
         foreach (Cb43Domain.PartSpec spec in Qv7Domain.ExteriorParts)
@@ -171,7 +183,7 @@ internal static class Qv7Template
             part.mass = part.baseMass = spec.MassKg;
             part.hitPoints = 100f;
             part.integrityThreshold = -50f;
-            part.structuralThreshold = part == body ? 0f : spec.Critical ? 10f : elevon ? 28f : 18f;
+            part.structuralThreshold = 0f; // as on the stock aircraft: a part stays on as long as it has hit points
             part.impactDamage = stock.impactDamage;
             part.hitSound = stock.hitSound;
             part.damageEffects = stock.damageEffects;
@@ -183,7 +195,9 @@ internal static class Qv7Template
 
             int corner = Array.FindIndex(Qv7Domain.Corners, c => spec.Name.EndsWith(c, StringComparison.Ordinal));
             Quaternion frame = elevon || pylon ? PylonFrame(root, corner) : root.rotation;
-            FitAero(part, stock, pylon ? Qv7Domain.PylonWingArea : elevon ? Qv7Domain.ElevonWingArea : part == body ? Qv7Domain.BodyWingArea : 0f,
+            bool forebody = spec.Name == "Fuselage_Nose";
+            FitAero(part, forebody ? body : stock, pylon ? Qv7Domain.PylonWingArea : elevon ? Qv7Domain.ElevonWingArea
+                    : part == body ? Qv7Domain.BodyWingArea : forebody ? Qv7Domain.NoseWingArea : 0f,
                 part == body ? .16f : pylon ? .05f : elevon ? .01f : .06f);
             if (elevon) FitElevon(part, art, frame, corner);
             else
@@ -530,7 +544,7 @@ internal static class Qv7Template
         aircraft.groundEquipment = Array.Empty<GameObject>();
     }
 
-    private static NavLights.NavLight Lamp(Transform at, UnitPart part, Color colour)
+    internal static NavLights.NavLight Lamp(Transform at, UnitPart part, Color colour)
     {
         var glow = new GameObject(at.name + "_Glow") { layer = at.gameObject.layer };
         glow.transform.SetParent(at, false);

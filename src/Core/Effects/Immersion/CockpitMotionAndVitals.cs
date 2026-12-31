@@ -172,8 +172,9 @@ internal sealed class HeadMotion
             rateDeg = Vector3.zero;
         }
 
+        Transform frame = rb.transform;
         Vector3 velocity = rb.linearVelocity;
-        GlobalPosition global = rb.transform.GlobalPosition();
+        GlobalPosition global = frame.GlobalPosition();
         Vector3 position = new Vector3(global.x, global.y, global.z);
         if (!primed)
         {
@@ -187,7 +188,6 @@ internal sealed class HeadMotion
         Vector3 accel = (velocity - lastVelocity) / dt;
         lastVelocity = velocity;
 
-        Transform frame = rb.transform;
         Vector3 specific = frame.InverseTransformDirection(accel - Physics.gravity) / 9.81f;
         if (relocated || specific.magnitude > 100f || float.IsNaN(specific.sqrMagnitude))
         {
@@ -273,7 +273,8 @@ internal sealed class PilotVitals
             checkAt = Time.unscaledTime + 2f;
             critical = Crippled();
         }
-        var s = new PilotVitalsSample { G = pilot != null ? pilot.gForce : 1f, Hits = hits, Blast = blast, Critical = critical };
+        var s = new PilotVitalsSample { G = pilot != null ? pilot.gForce : 1f, Hits = hits, Blast = blast, Critical = critical,
+            Injury = pilot != null ? Mathf.Clamp01(1f - pilot.hitPoints / 100f) : 0f };
         if (gloc != null)
         {
             s.HasVanilla = true;

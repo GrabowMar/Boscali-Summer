@@ -1,6 +1,8 @@
+using System;
 using NuclearOption.MissionEditorScripts;
 using NuclearOption.UI;
 using UnityEngine;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Patches;
@@ -31,6 +33,11 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
     private readonly WindowInput input = new WindowInput();
 
     private CommandSettings settings;
+    private KeyCode cachedMapHoldKey = KeyCode.V;
+    private float cachedQuickMapSize = 0.95f;
+    private float cachedQuickMapOpacity = 0.58f;
+    private bool cachedQuickMapOverlays = true;
+    private bool settingsHooked;
     private DynamicMap shown;
     private float zoom, openedAt, waitingSince, nextStatus, nextCue; // zoom 0: not opened yet
     private string cueWhat, cueLabel;
@@ -46,7 +53,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
     internal bool Active => shown != null;
     internal float ActiveZoom => view.Zoom;
     internal bool ActiveNorthUp => view.NorthUp;
-    internal bool ActiveOverlays => OverlaysOverride ?? settings?.QuickMapOverlays.Value ?? true;
+    internal bool ActiveOverlays => OverlaysOverride ?? cachedQuickMapOverlays;
     internal Vector2 LastSizePx => shown != null ? screen.Size * screen.Scale : Vector2.zero;
     internal float LastRingStepMetres => overlay.LastRingStepMetres;
     internal QuickMapView View => view;
@@ -69,8 +76,42 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
 
     public void Configure(CommandSettings config)
     {
+        UnhookSettings();
         settings = config;
+        HookSettings();
         Live = this;
+    }
+
+    private void HookSettings()
+    {
+        if (settings == null || settingsHooked) return;
+        settingsHooked = true;
+        RefreshCachedSettings();
+        if (settings.MapHoldKey != null) settings.MapHoldKey.SettingChanged += OnSettingChanged;
+        if (settings.QuickMapSize != null) settings.QuickMapSize.SettingChanged += OnSettingChanged;
+        if (settings.QuickMapOpacity != null) settings.QuickMapOpacity.SettingChanged += OnSettingChanged;
+        if (settings.QuickMapOverlays != null) settings.QuickMapOverlays.SettingChanged += OnSettingChanged;
+    }
+
+    private void UnhookSettings()
+    {
+        if (!settingsHooked || settings == null) { settingsHooked = false; return; }
+        settingsHooked = false;
+        if (settings.MapHoldKey != null) settings.MapHoldKey.SettingChanged -= OnSettingChanged;
+        if (settings.QuickMapSize != null) settings.QuickMapSize.SettingChanged -= OnSettingChanged;
+        if (settings.QuickMapOpacity != null) settings.QuickMapOpacity.SettingChanged -= OnSettingChanged;
+        if (settings.QuickMapOverlays != null) settings.QuickMapOverlays.SettingChanged -= OnSettingChanged;
+    }
+
+    private void OnSettingChanged(object sender, EventArgs args) => RefreshCachedSettings();
+
+    private void RefreshCachedSettings()
+    {
+        if (settings == null) return;
+        cachedMapHoldKey = settings.MapHoldKey != null ? settings.MapHoldKey.Value : KeyCode.None;
+        cachedQuickMapSize = settings.QuickMapSize != null ? settings.QuickMapSize.Value : 0.95f;
+        cachedQuickMapOpacity = settings.QuickMapOpacity != null ? settings.QuickMapOpacity.Value : 0.58f;
+        cachedQuickMapOverlays = settings.QuickMapOverlays == null || settings.QuickMapOverlays.Value;
     }
 
     private void LateUpdate()
@@ -100,7 +141,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
             else if (!HoldOverride.Value && shown != null) Close();
             return;
         }
-        KeyCode key = settings.MapHoldKey.Value;
+        KeyCode key = cachedMapHoldKey;
         if (key == KeyCode.None) return;
         if (Input.GetKeyDown(key) && !InputFieldChecker.InsideInputField && !MapTool.Typing())
         {
@@ -134,6 +175,9 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         GameManager.GetLocalAircraft(out Aircraft aircraft) && !aircraft.disabled && !OnFootState.Walking &&
         !GameManager.GetLocalPilotDismounted(out _) ? aircraft : null;
 
+    private static bool Hunted(Aircraft aircraft) =>
+        aircraft != null && aircraft.GetMissileWarningSystem() is MissileWarning warning && warning != null && warning.IsWarning();
+
     /// <summary>Whether a click on an airfield picks where you spawn. The wing patches the game's test true while a
     /// wingman recovers, so what the game's own click asks is asked too.</summary>
     private static bool Choosing(DynamicMap map)
@@ -157,7 +201,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         KeyCode key = settings.MapHoldKey.Value;
         screen.Ensure(map.gameObject.scene, Actions(), key == KeyCode.None ? "" : key.ToString());
         screen.Show(settings.Ui.AvionicsReducedMotion.Value);
-        screen.Layout(settings.QuickMapSize.Value); // the map's size decides the opening zoom
+        screen.Layout(settings.QuickMapSize.Value, Hunted(Flown())); // the map's size decides the opening zoom
         Take(map);
         input.Take();
         view.Open(ZoomOverride ?? OpenZoom(map), NorthUpOverride ?? settings.QuickMapNorthUp.Value);
@@ -167,7 +211,9 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         ForgetNearestField();
         Frame(map);
         if (shown == null) return false;
+        overlay.Dress();
         RefreshIcons(map);
+        VisorSound.Play(VisorClip.MapOpen);
         return true;
     }
 
@@ -182,7 +228,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         return span.x > 0f && span.y > 0f ? Mathf.Min(screen.Size.x / span.x, screen.Size.y / span.y) : 0f;
     }
 
-    // In flight 81.92 km of ground around you fill the wide window (then the zoom you left it at). Without an aircraft
+    // In flight 81.92 km of ground around you fill a 16:9 window, a wider one shows more (then the zoom you left it at). Without an aircraft
     // the whole map shows, which is what picking where to start needs.
     private float OpenZoom(DynamicMap map)
     {
@@ -190,7 +236,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         if (Flown() == null) return whole > 0f ? whole : QuickMapMath.DefaultZoom;
         if (zoom > 0f) return zoom;
         float across = map.mapDimension * map.mapDisplayFactor * map.mapBackground.transform.localScale.x;
-        return across > 0f ? Mathf.Max(QuickMapMath.DefaultZoom, screen.Size.x / across) : QuickMapMath.DefaultZoom;
+        return across > 0f ? Mathf.Max(QuickMapMath.DefaultZoom, Mathf.Min(screen.Size.x, screen.Size.y * 1.8f) / across) : QuickMapMath.DefaultZoom;
     }
 
     private QuickMapActions Actions() => actions ??= new QuickMapActions
@@ -215,10 +261,13 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         MapTool.QuickMapActive = false;
         ShowOverlays = ShowAirfields = false;
         pressed = dragging = false;
+        lastHoverScanPos = new Vector2(-1e6f, -1e6f);
+        nextHoverScan = 0f;
         airfields.Hide();
         screen.Hide();
         input.GiveBack();
         Give(map);
+        if (Flown() != null) VisorSound.Play(VisorClip.MapClose);
         if (backToBigMap && map != null && !DynamicMap.mapMaximized && CanShow(map) && Flown() == null)
             map.Maximize();
         backToBigMap = false;
@@ -252,6 +301,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        UnhookSettings();
         if (Live == this) Live = null;
         ResetForScene();
     }
@@ -260,7 +310,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
     {
         if (this == null || !isActiveAndEnabled || settings == null) return false;
         if (shown != null) return true;
-        KeyCode key = settings.MapHoldKey.Value;
+        KeyCode key = cachedMapHoldKey;
         return key != KeyCode.None && Input.GetKey(key) && CanShow(SceneSingleton<DynamicMap>.i);
     }
 }

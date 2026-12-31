@@ -13,24 +13,29 @@ internal static class PalagliderPhysicsPatch
 {
     private static bool Prefix(Aircraft __instance)
     {
-        if (!PalagliderTemplate.Is(__instance)) return true;
+        if (!PalagliderTemplate.Is(__instance) && !BoscalloonTemplate.Is(__instance)) return true;
         try
         {
             __instance.simplePhysics = true;
             if (__instance.TryGetComponent(out PalagliderFlight flight)) flight.SetMass();
+            if (__instance.TryGetComponent(out BoscalloonFlight balloon)) balloon.SetMass();
         }
         catch (Exception e) { PatchGuard.Report(nameof(PalagliderPhysicsPatch), e); }
         return false;
     }
 }
 
-// Whoever jumps off leaves the game's ejection seat behind. There is none on a paramotor.
+// Whoever jumps off leaves the game's ejection seat behind. There is none on a paramotor or in a basket.
 [HarmonyPatch(typeof(EjectionSeat), nameof(EjectionSeat.BailOut))]
 internal static class PalagliderSeatPatch
 {
     private static void Postfix(EjectionSeat __instance)
     {
-        try { if (PalagliderTemplate.Is(__instance.GetComponentInParent<Aircraft>())) UnityEngine.Object.Destroy(__instance.gameObject); }
+        try
+        {
+            Aircraft left = __instance.GetComponentInParent<Aircraft>();
+            if (PalagliderTemplate.Is(left) || BoscalloonTemplate.Is(left)) UnityEngine.Object.Destroy(__instance.gameObject);
+        }
         catch (Exception e) { PatchGuard.Report(nameof(PalagliderSeatPatch), e); }
     }
 }

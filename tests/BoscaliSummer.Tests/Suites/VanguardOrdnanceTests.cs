@@ -18,6 +18,7 @@ internal static class VanguardOrdnanceTests
                 "VG_Blackout", "VG_Glaive2D", "VG_Kestrel", "VG_Apogee", "VG_BaitChute", "VG_Sa74N",
                 "VG_Hadrian", "VG_Veil", "VG_DropTank", "VG_Skyweb", "VG_FenrirAT",
                 "VG_Remora", "VG_Manta", "VG_HawcX", "VG_Orca", "VG_Tecton", "VG_Tempest",
+                "VG_Kraken", "VG_KrakenDart",
             };
             TestRunner.Assert(validKeys.Count == VanguardWarheadFxPolicy.KnownKeys.Length, "known key list covers all rules");
             foreach (string key in validKeys)
@@ -136,5 +137,109 @@ internal static class VanguardOrdnanceTests
             TestRunner.Assert(VeilProfile.SegmentIntersectsSphere(new UnityEngine.Vector3(0f, 0f, 470f), new UnityEngine.Vector3(0f, 0f, 1200f), center, VeilProfile.CloudRadiusM),
                 "target inside cloud is obscured");
         });
+
+        TestRunner.Run("Kraken opens once armed and close enough, and shares its eight darts out", () =>
+        {
+            TestRunner.Assert(!KrakenProfile.CanOpen(1.4f, 500f), "too young to open");
+            TestRunner.Assert(!KrakenProfile.CanOpen(20f, 2201f), "too far to open");
+            TestRunner.Assert(KrakenProfile.CanOpen(1.5f, 2200f), "opens at the limits");
+
+            TestRunner.Assert(KrakenProfile.Share(0, 0) == -1, "no contact, no target");
+            TestRunner.Assert(Shares(1) == "00000000", "a lone target takes all eight");
+            TestRunner.Assert(Shares(2) == "00011111", "two targets: three and five");
+            TestRunner.Assert(Shares(4) == "00012312", "the rest go round the others");
+            TestRunner.Assert(Shares(KrakenProfile.MaxTargets) == "00012345", "a full list gives every other target one dart");
+
+            TestRunner.Assert(KrakenProfile.Rank(399f, false) < KrakenProfile.Rank(1f, true), "buildings come after vehicles and ships");
+            TestRunner.Assert(KrakenProfile.Rank(10f, true) < KrakenProfile.Rank(20f, true), "nearest building first");
+
+            var angles = new HashSet<float>();
+            for (int i = 0; i < KrakenProfile.DartCount; i++) angles.Add(KrakenProfile.RingAngleDeg(i) % 360f);
+            TestRunner.Assert(angles.Count == KrakenProfile.DartCount, "every dart has its own place in the ring");
+            TestRunner.AssertNear(KrakenProfile.BlastYield, 40f, 0.01f, "the closed missile carries the darts' charge as well as its own");
+        });
+
+        TestRunner.Run("Every Vanguard prefab hash is unique and listed, and the Kraken has no Vanguard role", () =>
+        {
+            TestRunner.Assert(new HashSet<int>(VanguardPrefabHashes.All).Count == VanguardPrefabHashes.All.Length, "no hash is used twice");
+            TestRunner.Assert(Array.IndexOf(VanguardPrefabHashes.All, VanguardPrefabHashes.Kraken) >= 0 &&
+                Array.IndexOf(VanguardPrefabHashes.All, VanguardPrefabHashes.KrakenDart) >= 0, "both Kraken hashes are listed");
+            TestRunner.Assert(VanguardKeys.RoleOf(VanguardKeys.Kraken) == VanguardRole.None &&
+                VanguardKeys.RoleOf(VanguardKeys.KrakenDart) == VanguardRole.None, "the stock seeker flies the carrier");
+        });
+
+        TestRunner.Run("Cathode beam reaches further in thin air", () =>
+        {
+            const float sea = 1.225f;
+            TestRunner.AssertNear(2500f, CathodeProfile.ReachM(sea, sea), 1f, "sea level");
+            TestRunner.AssertNear(3500f, CathodeProfile.ReachM(0.736f, sea), 150f, "5 km up");
+            TestRunner.AssertNear(5500f, CathodeProfile.ReachM(0.4135f, sea), 250f, "10 km up");
+            TestRunner.AssertNear(CathodeProfile.MaxReachM, CathodeProfile.ReachM(0.05f, sea), 0.1f, "capped in near vacuum");
+            TestRunner.AssertNear(CathodeProfile.MaxReachM, CathodeProfile.ReachM(0f, sea), 0.1f, "no air at all does not divide by zero");
+            TestRunner.AssertNear(0.7f, CathodeProfile.MeanDensity(0.7f, 0.7f, 0.7f), 0.0001f, "level shot keeps its density");
+            TestRunner.Assert(CathodeProfile.MeanDensity(0.4f, 0.7f, 1.2f) > 0.4f && CathodeProfile.MeanDensity(0.4f, 0.7f, 1.2f) < 1.2f,
+                "a dive lies between the two ends");
+
+            UnityEngine.Vector3 axis = UnityEngine.Vector3.forward;
+            UnityEngine.Vector3 near = new UnityEngine.Vector3((float)Math.Sin(7d * Math.PI / 180d), 0f, (float)Math.Cos(7d * Math.PI / 180d));
+            UnityEngine.Vector3 wide = new UnityEngine.Vector3((float)Math.Sin(40d * Math.PI / 180d), 0f, (float)Math.Cos(40d * Math.PI / 180d));
+            TestRunner.AssertNear(0f, UnityEngine.Vector3.Angle(near, CathodeProfile.Steer(axis, near * 900f)), 0.1f, "bends onto a target inside the cone");
+            TestRunner.AssertNear(CathodeProfile.SteerDeg, UnityEngine.Vector3.Angle(axis, CathodeProfile.Steer(axis, wide)), 0.1f, "stops at the magnet limit");
+        });
+
+        TestRunner.Run("Cathode cycle bores, bursts, recharges and lets go early", () =>
+        {
+            const float dt = 0.02f;
+            var cycle = new CathodeCycle();
+            TestRunner.Assert(cycle.Step(false, dt, 1f) == 0 && cycle.Phase == CathodePhase.Ready, "idle without the trigger");
+
+            cycle.Step(true, dt, 1f);
+            for (int i = 0; i < 20; i++) cycle.Step(true, dt, 1f);
+            TestRunner.Assert(cycle.Phase == CathodePhase.Boring && cycle.Progress > 0.4f, "holding bores the channel");
+            cycle.Step(false, dt, 1f);
+            TestRunner.Assert(cycle.Phase == CathodePhase.Ready, "letting go early aborts without a recharge");
+
+            float Until(CathodePhase phase, bool trigger, float power, out int pulses)
+            {
+                float t = 0f;
+                pulses = 0;
+                while (cycle.Phase != phase && t < 60f) { pulses += cycle.Step(trigger, dt, power); t += dt; }
+                return t;
+            }
+            TestRunner.AssertNear(CathodeProfile.BoreSeconds, Until(CathodePhase.Burst, true, 1f, out int early), 0.06f, "bore time");
+            TestRunner.Assert(early == 0, "no burst pulse while boring");
+            TestRunner.AssertNear(CathodeProfile.BurstSeconds, Until(CathodePhase.Recharge, false, 1f, out int fired), 0.06f, "a started burst finishes without the trigger");
+            TestRunner.Assert(fired == CathodeProfile.Pulses, "burst fires every pulse, got " + fired);
+            float powered = Until(CathodePhase.Ready, true, 1f, out _);
+            TestRunner.AssertNear(CathodeProfile.RechargeSeconds, powered, 0.06f, "full power recharge");
+            Until(CathodePhase.Recharge, true, 1f, out _);
+            TestRunner.Assert(Until(CathodePhase.Ready, false, 0f, out _) > powered * 2f, "without aircraft power it still recharges, slowly");
+        });
+
+        TestRunner.Run("Cathode damage falls with depth and distance", () =>
+        {
+            float muzzle = CathodeProfile.DamageShare(0f, 2500f, 0f);
+            TestRunner.AssertNear(1f, muzzle, 0.001f, "full pulse at the muzzle");
+            TestRunner.Assert(CathodeProfile.DamageShare(0f, 2500f, 1f) < muzzle
+                && CathodeProfile.DamageShare(0f, 2500f, 4f) < CathodeProfile.DamageShare(0f, 2500f, 1f), "deeper parts take less");
+            TestRunner.Assert(CathodeProfile.DamageShare(0f, 2500f, 1f) > 0.5f, "the part behind the skin still takes most of it");
+            TestRunner.Assert(CathodeProfile.DamageShare(2000f, 2500f, 0f) < CathodeProfile.DamageShare(500f, 2500f, 0f), "spreads with distance");
+            TestRunner.AssertNear(0f, CathodeProfile.DamageShare(2500f, 2500f, 0f), 0.0001f, "nothing past the reach");
+            TestRunner.Assert(CathodeProfile.PulseGlow(0f, false) > CathodeProfile.PulseGlow(0.19f, false), "each pulse fades");
+            TestRunner.AssertNear(CathodeProfile.PulseGlow(0f, true), CathodeProfile.PulseGlow(0.13f, true), 0.0001f, "no flicker with reduced flashes");
+        });
+
+        TestRunner.Run("Hawc runs level under its carrier before it climbs", () =>
+        {
+            TestRunner.AssertNear(5000f, GlideProfile.Plan(0.5f, 200000f, 5000f).Altitude, 0.1f, "level at first");
+            TestRunner.AssertNear(GlideProfile.Ceiling, GlideProfile.Plan(GlideProfile.ClearTime, 200000f, 5000f).Altitude, 0.1f, "then up");
+        });
+    }
+
+    private static string Shares(int contacts)
+    {
+        string shares = "";
+        for (int i = 0; i < KrakenProfile.DartCount; i++) shares += KrakenProfile.Share(i, contacts);
+        return shares;
     }
 }

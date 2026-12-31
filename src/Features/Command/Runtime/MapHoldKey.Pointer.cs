@@ -16,10 +16,12 @@ internal sealed partial class MapHoldKey
         public float Wheel;
     }
 
-    private Vector2 pressAt, lastPointer;
+    private Vector2 pressAt, lastPointer, lastHoverScanPos = new Vector2(-1e6f, -1e6f);
     private Vector2? hoverAt;
     private MapIcon hovered;
-    private float nextHoverText;
+    private UnitMapIcon cachedHoverUnit;
+    private AirbaseMapIcon cachedHoverField;
+    private float nextHoverText, nextHoverScan;
     private bool pressed, dragging, overWindow;
 
     /// <summary>Where the pointer is, instead of the mouse (tests).</summary>
@@ -89,7 +91,27 @@ internal sealed partial class MapHoldKey
     {
         UnitMapIcon unit = null;
         AirbaseMapIcon field = null;
-        if (hoverAt.HasValue) Under(map, hoverAt.Value, out unit, out field);
+        if (hoverAt.HasValue)
+        {
+            Vector2 pos = hoverAt.Value;
+            float now = Time.unscaledTime;
+            if ((pos - lastHoverScanPos).sqrMagnitude >= 4f || now >= nextHoverScan)
+            {
+                lastHoverScanPos = pos;
+                nextHoverScan = now + 0.1f;
+                Under(map, pos, out cachedHoverUnit, out cachedHoverField);
+            }
+            unit = cachedHoverUnit != null && cachedHoverUnit.unit != null && !cachedHoverUnit.unit.disabled &&
+                   cachedHoverUnit.iconImage != null && cachedHoverUnit.iconImage.isActiveAndEnabled ? cachedHoverUnit : null;
+            field = unit == null && cachedHoverField != null && cachedHoverField.airbase != null ? cachedHoverField : null;
+        }
+        else
+        {
+            cachedHoverUnit = null;
+            cachedHoverField = null;
+            lastHoverScanPos = new Vector2(-1e6f, -1e6f);
+            nextHoverScan = 0f;
+        }
         MapIcon icon = unit != null ? (MapIcon)unit : field;
         if (icon == null)
         {
@@ -153,6 +175,7 @@ internal sealed partial class MapHoldKey
         }
         nextStatus = 0f;
         nextHoverText = 0f;
+        nextHoverScan = 0f;
     }
 
     internal void ClearTargets()

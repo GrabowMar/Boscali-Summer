@@ -19,7 +19,8 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal static class MegaplaneBayTemplate
     {
         internal static readonly string[] Slots = { "F", "A" }, SternSlots = { "S1", "S2" };
-        private static readonly Regex Hidden = new Regex("gear|wheel|strut|lg_|tyre|tire|damage|destroy|broken|debris|pilot|ladder|chock", RegexOptions.IgnoreCase);
+        private static readonly Regex Hidden = new Regex("gear|wheel|strut|lg_|tyre|tire|damage|destroy|broken|debris|pilot|ladder|chock", RegexOptions.IgnoreCase),
+            HiddenOnDeck = new Regex("damage|destroy|broken|debris|pilot|ladder|chock", RegexOptions.IgnoreCase);
 
         // Parasite fighters the trapezes are fitted for (FS-12 Revoker, FS-20 Vortex); the loadout picks one per sortie.
         private static readonly string[] FighterKeys = { "Fighter1", "SmallFighter1" };
@@ -59,15 +60,17 @@ internal static class MegaplaneBayTemplate
             aircraft.gameObject.AddComponent<MegaplaneBay>();
         }
 
-        private static bool Shown(Transform t, Transform root)
+        private static bool Shown(Transform t, Transform root, Regex hidden)
         {
             for (; t != null; t = t == root ? null : t.parent)
-                if (!t.gameObject.activeSelf || Hidden.IsMatch(t.name)) return false;
+                if (!t.gameObject.activeSelf || hidden.IsMatch(t.name)) return false;
             return true;
         }
 
-        private static void Visual(GameObject prefab, Transform slot, string key)
+        // Hangs the copy by its top with the gear hidden, or with `onWheels` stands it on its gear.
+        internal static Transform Visual(GameObject prefab, Transform slot, string key, bool onWheels = false)
         {
+            Regex hidden = onWheels ? HiddenOnDeck : Hidden;
             LODGroup[] rawGroups = prefab.GetComponentsInChildren<LODGroup>(true);
             var groups = new List<(LODGroup Source, LOD[] Levels)>(rawGroups.Length);
             var top = new HashSet<Renderer>();
@@ -109,7 +112,7 @@ internal static class MegaplaneBayTemplate
             foreach (MeshRenderer r in prefab.GetComponentsInChildren<MeshRenderer>(true))
             {
                 MeshFilter mf = r.GetComponent<MeshFilter>();
-                if (excluded.Contains(r) || !r.enabled || mf == null || mf.sharedMesh == null || !Shown(r.transform, prefab.transform)) continue;
+                if (excluded.Contains(r) || !r.enabled || mf == null || mf.sharedMesh == null || !Shown(r.transform, prefab.transform, hidden)) continue;
                 if (draw) meshes.Add(r, mf.sharedMesh);
                 if (lower.Contains(r) && !top.Contains(r)) continue;
                 Matrix4x4 m = toRoot * r.transform.localToWorldMatrix;
@@ -121,9 +124,10 @@ internal static class MegaplaneBayTemplate
                     if (!any) { bounds = new Bounds(p, Vector3.zero); any = true; } else bounds.Encapsulate(p);
                 }
             }
-            root.localPosition = -new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+            root.localPosition = -new Vector3(bounds.center.x, onWheels ? bounds.min.y : bounds.max.y, bounds.center.z);
             // Dedicated servers need the same hook offset for launch and recovery.
-            if (draw) CopyLods(prefab.transform, root, toRoot, groups, meshes, copies, excluded);
+            if (draw) CopyLods(prefab.transform, root, toRoot, groups, meshes, copies, excluded, hidden);
+            return root;
         }
 
         private static MeshRenderer CopyRenderer(Renderer source, Mesh mesh, Transform parent, Matrix4x4 pose)
@@ -140,7 +144,7 @@ internal static class MegaplaneBayTemplate
 
         private static void CopyLods(Transform prefab, Transform visual, Matrix4x4 toRoot,
             List<(LODGroup Source, LOD[] Levels)> groups, Dictionary<Renderer, Mesh> meshes,
-            Dictionary<Renderer, MeshRenderer> copies, HashSet<Renderer> excluded)
+            Dictionary<Renderer, MeshRenderer> copies, HashSet<Renderer> excluded, Regex hidden)
         {
             var seenInAnyGroup = new HashSet<Renderer>();
             var shared = new HashSet<Renderer>();
@@ -163,7 +167,7 @@ internal static class MegaplaneBayTemplate
             var keptLevel = new List<Renderer>();
             foreach (var (source, levels) in groups)
             {
-                if (!source.enabled || levels.Length < 2 || !Shown(source.transform, prefab)) continue;
+                if (!source.enabled || levels.Length < 2 || !Shown(source.transform, prefab, hidden)) continue;
                 var keep = new Renderer[levels.Length][];
                 bool valid = true;
                 for (int l = 0; l < levels.Length; l++)
@@ -177,7 +181,7 @@ internal static class MegaplaneBayTemplate
                         {
                             Renderer r = lr[rIdx];
                             if (r is MeshRenderer && r != null && r.enabled && !excluded.Contains(r) &&
-                                Shown(r.transform, prefab) && seenInLevel.Add(r))
+                                Shown(r.transform, prefab, hidden) && seenInLevel.Add(r))
                                 keptLevel.Add(r);
                         }
                     }
@@ -226,7 +230,7 @@ internal static class MegaplaneBayTemplate
     /// The Groza's parasite fighter bay in flight: state of each berth, doors and trapeze arms, and on the host launching,
     /// docking and rearming the fighters and picking their loadout.
     /// </summary>
-    internal sealed class MegaplaneBay : MonoBehaviour
+    internal sealed class MegaplaneBay : MonoBehaviour, ICarrierBay
     {
         // Berths 0 and 1 are the belly cells with their trapezes, 2 and 3 hang in the stern bay and go by the air deck.
         internal const int Cells = 2, Count = 4;
@@ -612,6 +616,19 @@ internal static class MegaplaneBayTemplate
 
         internal bool CanDockAircraft(Aircraft fighter) => FindDockSlot(fighter) >= 0;
 
+        bool ICarrierBay.TryReadBay(out CarrierBayStatus status)
+        {
+            status = default;
+            if (!TryGetComponent(out MegaplaneBayOperations operations)) return false;
+            status = MegaplaneBayControls.Read(this, operations);
+            return true;
+        }
+
+        void ICarrierBay.RequestBay(CarrierBayAction action) => MegaplaneBayControls.Request(carrier, action);
+        int ICarrierBay.OpenDockSlots() => OpenDockSlots();
+        bool ICarrierBay.CanDockAircraft(Aircraft fighter) => CanDockAircraft(fighter);
+        bool ICarrierBay.DockAircraft(Aircraft fighter) => DockFighter(fighter, returnToWing: true);
+
         internal bool DockFighter(Aircraft fighter, bool returnToWing = true)
         {
             int slot = FindDockSlot(fighter);
@@ -815,7 +832,7 @@ internal static class MegaplaneBayTemplate
 
         // Courier-inspired parasite fighter loadout selection: honours the Carrier Groza's selected Fighter Fit
         // (Standard / CAP / Strike) and falls back cleanly to hardpoint defaults when a fighter lacks StandardLoadouts.
-        private static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, MegaplaneFighterKit kit, out float fuel)
+        internal static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, MegaplaneFighterKit kit, out float fuel)
         {
             fuel = 1f;
             StandardLoadout[] options = def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null;
@@ -903,7 +920,7 @@ internal static class MegaplaneBayTemplate
             return result;
         }
 
-        private static LiveryKey SelectFighterLivery(AircraftDefinition def, FactionHQ hq)
+        internal static LiveryKey SelectFighterLivery(AircraftDefinition def, FactionHQ hq)
         {
             if (def == null || def.aircraftParameters == null || hq == null || hq.faction == null) return default;
             try
@@ -1213,7 +1230,7 @@ internal static class MegaplaneBayTemplate
             }
             if (pilot == null) return false;
             previous = pilot.currentState;
-            datalink = new DatalinkPilot(launch);
+            datalink = new DatalinkPilot(launch ? "Groza departure" : "Groza recovery");
             pilot.SwitchState(datalink);
             if (pilot.currentState != datalink) return false;
             guiding = true;
@@ -1239,15 +1256,15 @@ internal static class MegaplaneBayTemplate
             if (pilot != null && !pilot.dead && pilot.currentState == datalink) pilot.SwitchState(previous);
         }
 
-        private static async UniTask ComplexNextFrame(Aircraft fighter)
+        internal static async UniTask ComplexNextFrame(Aircraft fighter)
         {
             await UniTask.NextFrame();
             if (CanGuide(fighter) && fighter.simplePhysics) fighter.SetComplexPhysics();
         }
 
-        private sealed class DatalinkPilot : PilotBaseState
+        internal sealed class DatalinkPilot : PilotBaseState
         {
-            public DatalinkPilot(bool launch) => stateDisplayName = launch ? "Groza departure" : "Groza recovery";
+            public DatalinkPilot(string name) => stateDisplayName = name;
 
             public override void EnterState(Pilot owner)
             {

@@ -94,7 +94,8 @@ internal sealed class ModuleContext
                 if (entry == null) return;
                 Registry.RegisterSwitchEntry(entry);
                 OnTeardown(() => Registry.UnregisterSwitchEntry(entry));
-            });
+            },
+            OnTeardown);
 
     public T AddComponent<T>() where T : MonoBehaviour
     {
@@ -382,6 +383,15 @@ internal sealed class ModuleContext
     public void OnTeardown(Action action)
     {
         if (action != null) teardown.Add(action);
+    }
+
+    /// <summary>Set while the whole mod is being disposed, as opposed to a module being switched off for one mission.</summary>
+    internal static bool ShuttingDown;
+
+    /// <summary>Teardown for what the game registers only once, at start: it must outlive a mission that switches the module off.</summary>
+    public void OnShutdown(Action action)
+    {
+        if (action != null) OnTeardown(() => { if (ShuttingDown) action(); });
     }
 
     internal void Rollback()

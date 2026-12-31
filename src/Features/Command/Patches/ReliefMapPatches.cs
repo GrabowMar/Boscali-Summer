@@ -160,7 +160,10 @@ internal static class MfdReliefUnitIconPatch
     {
         try
         {
+            if (!MfdTerrainRelief.IsDrawing && !MapTool.QuickMapActive && !DynamicMap.mapMaximized && clusteredHidden.Count == 0)
+                return true;
             RefreshClusterState();
+            if (!clusterActive && clusteredHidden.Count == 0) return true;
             if (__instance == null || __instance.iconImage == null || __instance.unit == null)
                 return true;
 
@@ -183,7 +186,7 @@ internal static class MfdReliefUnitIconPatch
                 return false;
             }
 
-            if (clusteredHidden.Remove(__instance))
+            if (clusteredHidden.Count > 0 && clusteredHidden.Remove(__instance))
             {
                 __instance.iconImage.enabled = true;
                 __instance.iconImage.raycastTarget = true;
@@ -204,14 +207,17 @@ internal static class MfdReliefUnitIconPatch
         try
         {
             if (__instance == null) return;
+            bool drawingRelief = MfdTerrainRelief.IsDrawing;
+            bool quickMap = MapTool.QuickMapActive;
+            if (!drawingRelief && !quickMap && !DynamicMap.mapMaximized && clusteredHidden.Count == 0) return;
             // The V map's square is much larger than the minimap these icons are sized for. The game has just set
             // the scale afresh, so this cannot compound; a skipped update leaves it alone.
-            if (__runOriginal && MapTool.QuickMapActive && __instance.iconImage != null)
+            if (__runOriginal && quickMap && __instance.iconImage != null)
                 __instance.iconImage.transform.localScale *= QuickMapIconGrowth;
-            if (__instance.iconImage != null && !__instance.iconImage.enabled && clusteredHidden.Contains(__instance))
+            if (clusteredHidden.Count > 0 && __instance.iconImage != null && !__instance.iconImage.enabled && clusteredHidden.Contains(__instance))
                 return;
-            MapSymbology.Apply(__instance, MfdTerrainRelief.IsDrawing);
-            MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
+            MapSymbology.Apply(__instance, drawingRelief);
+            if (drawingRelief) MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
         }
         catch (Exception e)
         {
@@ -247,7 +253,7 @@ internal static class MfdReliefAirbaseIconPatch
             {
                 if (__instance.iconImage != null && !__instance.iconImage.enabled) __instance.iconImage.enabled = true;
             }
-            MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
+            if (MfdTerrainRelief.IsDrawing) MfdTerrainRelief.ProjectIcon(__instance, mapDisplayFactor);
         }
         catch (Exception e)
         {
@@ -264,7 +270,7 @@ internal static class MfdReliefObjectivePatch
     {
         try
         {
-            if (__instance == null) return;
+            if (__instance == null || (!MfdTerrainRelief.IsDrawing && !MapTool.QuickMapActive)) return;
             MfdTerrainRelief.HaloObjective(__instance);
             MfdTerrainRelief.ProjectMarker(__instance.transform,
                 SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.mapDisplayFactor : 0f);

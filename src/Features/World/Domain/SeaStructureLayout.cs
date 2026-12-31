@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Text;
 using BoscaliSummer.Core.Assets;
 using UnityEngine;
@@ -171,7 +170,7 @@ internal sealed class SeaLayout
         byte version = bytes[4];
         if (version != 2 && version != 3) throw new InvalidDataException("unsupported .seamodel version " + version);
         using Stream body = version == 3
-            ? (Stream)new GZipStream(new MemoryStream(bytes, 5, bytes.Length - 5, false), CompressionMode.Decompress)
+            ? FastCodec.OpenCompressedReadStream(bytes, 5, bytes.Length - 5)
             : new MemoryStream(bytes, 5, bytes.Length - 5, false);
         using var r = new BinaryReader(body);
         var layout = new SeaLayout { Kind = (SeaKind)r.ReadByte(), Key = Text(r), UnitName = Text(r) };

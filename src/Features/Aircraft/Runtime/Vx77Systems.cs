@@ -99,7 +99,15 @@ internal sealed class Vx77Systems : MonoBehaviour
         float command = Mathf.Lerp(HoverCommand, 1f, tilt.tiltAtSpeed.Evaluate(speed));
         tilt.tiltCorrectionPosition = aircraft.GetInputs().customAxis1 = command;
         foreach (TiltWingController.RotatorInput joint in tilt.rotatingJoints)
+        {
+            // The game takes the pod to stand at this angle already, so turn the pod too: else it stays upright for good after an air start.
             joint.currentAngle = Mathf.Lerp(Vx77Domain.TiltMinDeg, Vx77Domain.TiltMaxDeg, command);
+            Quaternion before = joint.anchor.rotation;
+            joint.anchor.localEulerAngles = new Vector3(0f, 0f, joint.currentAngle);
+            Transform pod = joint.part.transform;
+            Quaternion turn = joint.anchor.rotation * Quaternion.Inverse(before);
+            pod.SetPositionAndRotation(joint.anchor.position + turn * (pod.position - joint.anchor.position), turn * pod.rotation);
+        }
     }
 
     private bool BaysOpen()
@@ -199,7 +207,7 @@ internal sealed class Vx77Systems : MonoBehaviour
         foreach (Transform fan in fans) fan.localRotation = Quaternion.Euler(0f, 0f, spin);
     }
 
-    private static void Follow(Turret turret, Transform yaw, Transform pitch, float share, float sense = 1f)
+    internal static void Follow(Turret turret, Transform yaw, Transform pitch, float share, float sense = 1f)
     {
         if (turret == null) return;
         float turn = Mathf.DeltaAngle(0f, turret.transform.localEulerAngles.y);

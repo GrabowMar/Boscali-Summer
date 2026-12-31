@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Ui;
 
@@ -13,8 +14,14 @@ internal static partial class MfdStrings
 
         public static string PageAircraft = "Aircraft";
         public static string PageAircraftHelp = "Pick and compare aircraft";
+        public static string PageGround = "Ground";
+        public static string PageGroundHelp = "Buy a ground vehicle or take one over";
+        public static string PageNaval = "Naval";
+        public static string PageNavalHelp = "Buy a ship or take one over";
         public static string PageWeapons = "Weapons";
         public static string PageWeaponsHelp = "Arm one station at a time";
+        public static string PageCargo = "Cargo";
+        public static string PageCargoHelp = "Load vehicles and supplies into the hold";
         public static string PageLivery = "Livery";
         public static string PageLiveryHelp = "Pick a livery from pictures";
         public static string PageTuning = "Tuning";
@@ -27,7 +34,7 @@ internal static partial class MfdStrings
         public static string SettingLoadoutToolsTitle = "New aircraft screen";
         public static string SettingLoadoutToolsHelp = "Pick aircraft, weapons, liveries, setups, tuning and airfields in one screen. Off brings back the game's own menu and keeps your setups.";
         public static string SettingAoaOverrideTitle = "AOA paddle override";
-        public static string SettingAoaOverrideHelp = "Hold in flight to engage FCS Paddle Override when the AOA Limiter & Paddle tuning part is fitted (also toggleable in the C flight menu).";
+        public static string SettingAoaOverrideHelp = "Hold in flight to engage FCS Paddle Override when the AoA override paddle switch is fitted (also toggleable in the C flight menu).";
 
         // ---- Rail, header & global controls ----
 
@@ -60,7 +67,7 @@ internal static partial class MfdStrings
 
         public static string LastSetupRestored = "Your last setup is back on";
         public static string ChangeApplyFailed = "Could not apply this change. Check the current setup.";
-        public static string StatusOverweight = "Above maximum takeoff weight. You can still try.";
+        public static string StatusOverweight = "Overweight. You can still try.";
         public static string StatusReady = "Ready to fly";
         public static string StatusAcquireToFly = "Purchase or requisition it to fly";
         public static string StatusStoresUnaffordable = "The stores cost more than you have";
@@ -217,6 +224,8 @@ internal static partial class MfdStrings
         public static string AtThisAirfield = "At this airfield";
         public static string NotAtThisAirfield = "Not at this airfield";
         public static string NoAircraftMatch = "No aircraft matches the search and the role.";
+        public static string NoAircraftStarred = "No starred aircraft. Right-click a card to star it.";
+        public static string NoAircraftOwned = "You own no aircraft yet.";
         public static string ShowAllAircraft = "Show all aircraft";
         public static string NoneOfAirfieldsHasIt = "None of your airfields has it";
         public static string AccessOnLoan = "On loan to you";
@@ -265,14 +274,16 @@ internal static partial class MfdStrings
         public static string SortLabel2 = "Fastest first";
         public static string SortLabel3 = "Largest payload first";
         public static string SortLabel4 = "Hardest to see first";
+        public static string SortLabel5 = "By name, A to Z";
         public static string SortLabelOther = "Cheapest first";
-        // Ordinal matches HangarAircraftPage.Sort: 0=Price, 1=Rank, 2=Speed, 3=Payload, 4=Stealth.
+        // Ordinal matches HangarAircraftPage.Sort: 0=Price, 1=Rank, 2=Speed, 3=Payload, 4=Stealth, 5=Name.
         public static string SortLabel(int sortOrdinal) => sortOrdinal switch
         {
             1 => SortLabel1,
             2 => SortLabel2,
             3 => SortLabel3,
             4 => SortLabel4,
+            5 => SortLabel5,
             _ => SortLabelOther,
         };
 
@@ -291,7 +302,6 @@ internal static partial class MfdStrings
             { "Standard", "Air to air", "Strike" };
 
         public static string EmptyStation = "Empty station";
-        public static string NothingOnStation = "Nothing on this station";
         public static string SearchStoresPlaceholder = "Search stores...";
         public static string StoreFilterAll = "All";
         public static readonly string[] StoreFilterShortLabels =
@@ -334,6 +344,77 @@ internal static partial class MfdStrings
             F(CargoRoomDescriptionText, weightText);
         public static string StoreUnavailableRankText = "Needs rank {0}";
         public static string StoreUnavailableRank(int rank) => F(StoreUnavailableRankText, rank);
+
+        // ---- Ground and naval pages ----
+
+        public static readonly string[] UnitModeLabels = { "Buy new", "On the map" };
+        public static string SearchUnitsPlaceholder = "Search units...";
+        public static string UnitBuy = "Buy and take over";
+        public static string UnitBuyForText = "Buy and take over  {0}";
+        public static string UnitBuyFor(string price) => F(UnitBuyForText, price);
+        public static string UnitTakeOver = "Take over";
+        public static string UnitPickOne = "Pick a unit from the list";
+        public static string UnitFundsText = "You have {0}";
+        public static string UnitFunds(string money) => F(UnitFundsText, money);
+        public static string UnitAwayText = "{0} from here";
+        public static string UnitAway(string distance) => F(UnitAwayText, distance);
+        public static string UnitArrivesOnLand = "Arrives at the vehicle depot";
+        public static string UnitArrivesInField = "Too long for the depot. Arrives on open ground nearby.";
+        public static string UnitArrivesAtSea = "Arrives on the nearest open water";
+        public static string UnitNoneToBuy = "Nothing to buy matches";
+        public static string UnitNoneOnMap = "No friendly unit matches";
+        public static string UnitProblemNotHere = "Cannot be bought here";
+        public static string UnitProblemSwitchedOff = "Switched off by the host or in the settings";
+        public static string UnitProblemNoDepot = "No vehicle depot here";
+        public static string UnitProblemDepotBusy = "The depot is busy. Try again in a moment.";
+        public static string UnitProblemNoFunds = "Not enough money";
+        public static string UnitProblemNoWater = "No open water near this airfield";
+        public static string UnitProblemNoRoom = "No room for it near this airfield";
+        public static string UnitProblem(UnitOrderProblem problem) => problem switch
+        {
+            UnitOrderProblem.SwitchedOff => UnitProblemSwitchedOff,
+            UnitOrderProblem.NoDepot => UnitProblemNoDepot,
+            UnitOrderProblem.DepotBusy => UnitProblemDepotBusy,
+            UnitOrderProblem.NoFunds => UnitProblemNoFunds,
+            UnitOrderProblem.NoWater => UnitProblemNoWater,
+            UnitOrderProblem.NoRoom => UnitProblemNoRoom,
+            _ => UnitProblemNotHere,
+        };
+
+        // ---- Cargo page ----
+
+        public static string CargoWeightText = "{0} of {1}";
+        public static string CargoWeight(string loaded, string limit) => F(CargoWeightText, loaded, limit);
+        public static string CargoAboardText = "{0} {0:load|loads}";
+        public static string CargoAboard(int count) => F(CargoAboardText, count);
+        public static string CargoRamp = "Ramp";
+        public static string CargoNose = "Nose";
+        public static string CargoPlanHint = "Pick a load in the hold to move or remove it";
+        public static string CargoPlanEmpty = "The hold is empty. Pick what to load below.";
+        public static string CargoFitHold = "No cargo hold is fitted. Pick one below.";
+        public static string CargoDropsText = "{0}: drops {1} of {2}";
+        public static string CargoDrops(string unitName, int place, int total) => F(CargoDropsText, unitName, place, total);
+        public static string CargoStaysText = "{0}: stays aboard";
+        public static string CargoStays(string unitName) => F(CargoStaysText, unitName);
+        public static string CargoSooner = "Drop sooner";
+        public static string CargoLater = "Drop later";
+        public static string CargoOrderTip = "The load nearest the ramp drops first. The hold is packed again, so other loads may move too.";
+        public static string CargoRemove = "Remove";
+        public static string CargoEmptyHold = "Empty the hold";
+        public static string SearchCargoPlaceholder = "Search cargo...";
+        public static readonly string[] CargoShelfLabels =
+            { "All", "Supplies", "Light", "Armor", "Artillery", "Air defense" };
+        public static string CargoNothingMatches = "Nothing here fits this search";
+        public static string CargoAirdrop = "Airdrop";
+        public static string CargoLeftText = "{0} left";
+        public static string CargoLeft(int count) => F(CargoLeftText, count);
+        public static string CargoNoDepot = "No vehicle depot here";
+        public static string CargoNoneLeft = "None left";
+        public static string CargoTooHeavy = "Too heavy for the weight left";
+        public static string CargoNoFloor = "Not enough floor space";
+        public static string CargoHoldFull = "The hold takes no more loads";
+        public static string CargoNoOtherPlace = "No other place in the drop order";
+        public static string CargoNoRepack = "The other loads do not fit this way. Nothing was changed.";
 
         // ---- Store summaries ----
 
@@ -537,17 +618,17 @@ internal static partial class MfdStrings
             _ => fallback,
         };
 
-        public static string TuningPartNameHpt = "High-pressure turbine";
-        public static string TuningPartNameRhi = "Reheat injectors";
-        public static string TuningPartNameLfs = "Lean fuel schedule";
-        public static string TuningPartNameGlm = "Relaxed G-limiter";
-        public static string TuningPartNameRru = "Roll-rate unlock";
-        public static string TuningPartNameCfc = "Conformal fuel cells";
-        public static string TuningPartNameAoa = "AoA limiter & paddle";
-        public static string TuningPartNameSpg = "Quick-spool FADEC";
-        public static string TuningPartNameCgs = "Anti-G pressure suit";
-        public static string TuningPartNameRam = "RAM surface coating";
-        public static string TuningPartNameCap = "High-density capacitor";
+        public static string TuningPartNameHpt = "Single-crystal turbine blades";
+        public static string TuningPartNameRhi = "Afterburner spray bars";
+        public static string TuningPartNameLfs = "Economy fuel schedule";
+        public static string TuningPartNameGlm = "Raised FBW G limit";
+        public static string TuningPartNameRru = "High-rate aileron actuators";
+        public static string TuningPartNameCfc = "Conformal fuel tanks";
+        public static string TuningPartNameAoa = "AoA override paddle switch";
+        public static string TuningPartNameSpg = "Fast-spool FADEC schedule";
+        public static string TuningPartNameCgs = "Full-coverage anti-G suit";
+        public static string TuningPartNameRam = "Radar-absorbent coating";
+        public static string TuningPartNameCap = "High-output generator";
         public static string TuningPartName(string id, string fallback) => id switch
         {
             "HPT" => TuningPartNameHpt,
@@ -568,13 +649,13 @@ internal static partial class MfdStrings
         public static string TuningPartDescriptionRhi = "High-flow spraybars boost afterburner thrust +15% at +5% fuel burn.";
         public static string TuningPartDescriptionLfs = "FADEC cruise trim cuts fuel consumption 15% for longer endurance at -3% thrust.";
         public static string TuningPartDescriptionGlm = "Recalibrates FBW load-factor stops +15% for tighter high-speed turns; watch pilot G-LOC.";
-        public static string TuningPartDescriptionRru = "Opens aileron and flaperon rate demand +20% for snappier defensive breaks and reversals.";
+        public static string TuningPartDescriptionRru = "Faster aileron and flaperon actuators raise the roll rate +20% for snappier defensive breaks and reversals.";
         public static string TuningPartDescriptionCfc = "Low-drag saddle tanks expand internal fuel capacity +20% without using weapon stations.";
         public static string TuningPartDescriptionAoa = "Raises carefree alpha ceiling +24% and unlocks FCS Paddle Override for post-stall maneuvering.";
         public static string TuningPartDescriptionSpg = "Aggressive compressor scheduling speeds throttle spool +35% for go-arounds and dogfights.";
         public static string TuningPartDescriptionCgs = "Full-coverage pneumatic G-suit raises sustained G-LOC floor +20% and speeds stamina recovery.";
         public static string TuningPartDescriptionRam = "Ferrite-composite skin treatment cuts base airframe RCS 30% with added weight and fuel burn.";
-        public static string TuningPartDescriptionCap = "Solid-state power bus expands EW/radar capacitance and alternator recharge rate +35%.";
+        public static string TuningPartDescriptionCap = "A stronger generator and power bus give radar and EW +35% stored power and recharge rate.";
         public static string TuningPartDescription(string id, string fallback) => id switch
         {
             "HPT" => TuningPartDescriptionHpt,
@@ -649,5 +730,112 @@ internal static partial class MfdStrings
             5 => Ch56PodSubtitle5,
             _ => fallback,
         };
+
+        // ---- The close look: the walk, the X-ray and the armour view ----
+
+        public static string WalkAround = "Walk around";
+        public static string WalkAroundTip = "Step out and look at the aircraft on foot";
+        public static string WalkNoRoom = "There is no room to stand next to this aircraft.";
+        public static string WalkKeys = "WASD walk  ·  Shift run  ·  C crouch  ·  X change view  ·  Esc back";
+        public static string WalkKeysXray = "WASD walk  ·  X change view  ·  1 to 6 one system  ·  Wheel change gun  ·  Esc back";
+        public static string WalkKeysArmour = "WASD walk  ·  X change view  ·  Wheel change gun  ·  Esc back";
+
+        public static string ViewName0 = "Skin";
+        public static string ViewName1 = "X-ray";
+        public static string ViewName2 = "Armour";
+        // Ordinal matches HangarView.
+        public static string ViewName(int view) => view switch { 0 => ViewName0, 1 => ViewName1, _ => ViewName2 };
+        public static string ViewTip0 = "The aircraft as it flies";
+        public static string ViewTip1 = "See what is under the skin. Point at a part to see what a hit does to it.";
+        public static string ViewTip2 = "Colours show how many hits each part takes from the chosen gun";
+        public static string ViewTip(int view) => view switch { 0 => ViewTip0, 1 => ViewTip1, _ => ViewTip2 };
+
+        public static string SystemName0 = "Engines";
+        public static string SystemName1 = "Fuel";
+        public static string SystemName2 = "Crew";
+        public static string SystemName3 = "Weapons";
+        public static string SystemName4 = "Sensors";
+        public static string SystemName5 = "Defence";
+        // Ordinal matches HangarSystem.
+        public static string SystemName(int system) => system switch
+        {
+            0 => SystemName0, 1 => SystemName1, 2 => SystemName2, 3 => SystemName3, 4 => SystemName4, _ => SystemName5,
+        };
+
+        public static string HitsStep0 = "1 or 2 hits";
+        public static string HitsStep1 = "3 to 5 hits";
+        public static string HitsStep2 = "6 to 15 hits";
+        public static string HitsStep3 = "16 hits or more";
+        public static string HitsStep4 = "Not hurt by this gun";
+        // Ordinal matches HangarHit.Step.
+        public static string HitsStep(int step) => step switch { 0 => HitsStep0, 1 => HitsStep1, 2 => HitsStep2, 3 => HitsStep3, _ => HitsStep4 };
+        public static string RoundWeakerTip = "Try a weaker gun";
+        public static string RoundStrongerTip = "Try a stronger gun";
+
+        public static string ModuleEngine = "Jet engine";
+        public static string ModuleTurbine = "Turbine";
+        public static string ModuleRotorGear = "Rotor gear";
+        public static string ModuleFanGear = "Propeller gear";
+        public static string ModuleTank = "Fuel tank";
+        public static string ModulePilot = "Pilot";
+        public static string ModuleCrew = "Crew member";
+        public static string ModuleRadar = "Radar";
+        public static string ModuleSensor = "Sensor";
+        public static string ModuleLaser = "Laser pointer";
+        public static string ModulePower = "Power supply";
+
+        public static string FactThrustText = "{0} kN of thrust";
+        public static string FactThrust(float kilonewtons) => F(FactThrustText, kilonewtons.ToString("0"));
+        public static string FactRoundsText = "{0} {0:round|rounds}";
+        public static string FactRounds(int rounds) => F(FactRoundsText, rounds);
+        public static string FactRangeText = "Sees up to {0}";
+        public static string FactRange(string distance) => F(FactRangeText, distance);
+        public static string FactLeftText = "{0} on board";
+        public static string FactLeft(int count) => F(FactLeftText, count);
+        public static string FactArmourText = "Armour {0}";
+        public static string FactArmour(float armour) => F(FactArmourText, armour.ToString("0.#"));
+
+        public static string FateLeaksText = "Leaks after {0} {0:hit|hits}";
+        public static string FateLeaks(int hits) => F(FateLeaksText, hits);
+        public static string FateKilledText = "Killed by {0} {0:hit|hits}";
+        public static string FateKilled(int hits) => F(FateKilledText, hits);
+        public static string FateWreckedText = "Destroyed by {0} {0:hit|hits}";
+        public static string FateWrecked(int hits) => F(FateWreckedText, hits);
+        public static string FateDownText = "{0} {0:hit|hits} here {0:brings|bring} the aircraft down";
+        public static string FateDown(int hits) => F(FateDownText, hits);
+        public static string FateBreaksText = "Breaks off after {0} {0:hit|hits}";
+        public static string FateBreaks(int hits) => F(FateBreaksText, hits);
+        public static string FateLostText = "Lost with the part it is on after {0} {0:hit|hits}";
+        public static string FateLost(int hits) => F(FateLostText, hits);
+        public static string FateNothing = "This gun does not hurt it";
+        public static string FateShielded = "Shielded: this gun does not get through to it";
+        public static string HitsBehindText = "The round goes on into: {0}";
+        public static string HitsBehind(string names) => F(HitsBehindText, names);
+
+        public static string PartPlace0 = "Fuselage";
+        public static string PartPlace1 = "Nose";
+        public static string PartPlace2 = "Cockpit";
+        public static string PartPlace3 = "Middle fuselage";
+        public static string PartPlace4 = "Rear fuselage";
+        public static string PartPlace5 = "Engine bay";
+        public static string PartPlace6 = "Wing";
+        public static string PartPlace7 = "Wing tip";
+        public static string PartPlace8 = "Aileron";
+        public static string PartPlace9 = "Flap";
+        public static string PartPlace10 = "Tail fin";
+        public static string PartPlace11 = "Rudder";
+        public static string PartPlace12 = "Tailplane";
+        public static string PartPlace13 = "Rotor";
+        public static string PartPlace14 = "Landing gear";
+        // Ordinal matches HangarPlace.
+        public static string Place(int place) => place switch
+        {
+            1 => PartPlace1, 2 => PartPlace2, 3 => PartPlace3, 4 => PartPlace4, 5 => PartPlace5, 6 => PartPlace6, 7 => PartPlace7, 8 => PartPlace8,
+            9 => PartPlace9, 10 => PartPlace10, 11 => PartPlace11, 12 => PartPlace12, 13 => PartPlace13, 14 => PartPlace14, _ => PartPlace0,
+        };
+        public static string PlaceLeftText = "{0}, left";
+        public static string PlaceLeft(string place) => F(PlaceLeftText, place);
+        public static string PlaceRightText = "{0}, right";
+        public static string PlaceRight(string place) => F(PlaceRightText, place);
     }
 }

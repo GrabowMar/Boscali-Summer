@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
@@ -46,6 +47,7 @@ internal static class SkylarkTemplate
     internal static void Register(Encyclopedia encyclopedia)
     {
         if (building || failed || encyclopedia == null || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
+        if (!ContentPack.Present || !AssetStore.Has(SkylarkMaterials.InternalsBundle)) return;
         if (Encyclopedia.Lookup.ContainsKey(Key)) return;
         building = true;
         try
@@ -173,6 +175,7 @@ internal static class SkylarkTemplate
         AirframeHitboxes.Balance(aircraft);
         AirframeInternals.GroupLods(aircraft);
         AirframeSound.Give(aircraft, "skylark", rotors: true);
+        SkylarkAirframeMeshes.FinalizeMeshes(go.transform);
         var absentList = new List<string>();
         for (int i = 0; i < Optional.Length; i++)
             if (!nodes.ContainsKey(Optional[i])) absentList.Add(Optional[i]);
@@ -427,7 +430,8 @@ internal static class SkylarkTemplate
         fbw.gLimitPositive = 7.5f;
         fbw.cornerSpeed = 95f;
         fbw.maxRollSpeed = 210f;
-        fbw.maxRollAngularVel = 7f;
+        fbw.maxRollAngularVel = 4.5f;
+        fbw.rollTightness = 1.2f; // the donor's .2 starts a roll late and lets it run on
         fbw.maxPitchAngularVel = 2.1f;
         fbw.yawTightness = 1.8f;
         ControlsFilter.AutoHover hover = filter.autoHover;
@@ -725,51 +729,18 @@ internal static class SkylarkGeometry
     }
 }
 
-internal sealed class SkylarkCollisionFilter : MonoBehaviour
+/// <summary>The shared filter, but pieces that come off collide with the rest again.</summary>
+internal sealed class SkylarkCollisionFilter : AirframeInternalCollisionFilter
 {
     private static WaitForSeconds _waitForSeconds1 = new WaitForSeconds(1f);
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Collider[] colliders;
-    [SerializeField] private UnitPart[] owners;
     private UnitPart[] uniqueOwners;
     private Coroutine restoreContacts;
 
-    internal void Configure(Aircraft source)
+    protected override void Awake()
     {
-        aircraft = source;
-        colliders = source.GetComponentsInChildren<Collider>(true);
-        owners = new UnitPart[colliders.Length];
-        for (int i = 0; i < colliders.Length; i++)
-            owners[i] = colliders[i].GetComponentInParent<UnitPart>(true);
-    }
-
-    private void Awake()
-    {
-        aircraft.onInitialize += IgnoreInternalContacts;
-        var seen = new HashSet<UnitPart>();
-        var unique = new List<UnitPart>();
-        if (owners != null)
-        {
-            for (int i = 0; i < owners.Length; i++)
-            {
-                UnitPart part = owners[i];
-                if (part != null && seen.Add(part))
-                {
-                    unique.Add(part);
-                    part.OnDetach += Detached;
-                }
-            }
-        }
-        uniqueOwners = unique.ToArray();
-    }
-
-    private void IgnoreInternalContacts()
-    {
-        if (colliders == null || owners == null) return;
-        for (int i = 0; i < colliders.Length; i++)
-            for (int j = i + 1; j < colliders.Length; j++)
-                if (colliders[i] != null && colliders[j] != null && colliders[i].enabled && colliders[j].enabled && owners[i] != owners[j])
-                    Physics.IgnoreCollision(colliders[i], colliders[j]);
+        base.Awake();
+        uniqueOwners = GetComponentsInChildren<UnitPart>(true);
+        foreach (UnitPart part in uniqueOwners) part.OnDetach += Detached;
     }
 
     private void Detached(UnitPart part)
@@ -782,20 +753,21 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
     {
         yield return _waitForSeconds1;
         restoreContacts = null;
-        Refresh();
+        IgnoreInternalContacts();
     }
 
     // Contacts on between separate pieces, off inside each still-attached assembly. Also run after a collider changes shape.
-    internal void Refresh()
+    public override void IgnoreInternalContacts()
     {
-        if (colliders == null || owners == null) return;
-        var assemblies = new UnitPart[owners.Length];
-        for (int i = 0; i < owners.Length; i++) assemblies[i] = AssemblyRoot(owners[i]);
-        for (int i = 0; i < colliders.Length; i++)
-            if (colliders[i] != null && colliders[i].enabled && owners[i] != null)
-                for (int j = i + 1; j < colliders.Length; j++)
-                    if (colliders[j] != null && colliders[j].enabled && owners[j] != null && owners[i] != owners[j])
-                        Physics.IgnoreCollision(colliders[i], colliders[j], assemblies[i] == assemblies[j]);
+        CollectColliders();
+        var owners = new UnitPart[scratch.Count];
+        var assemblies = new UnitPart[scratch.Count];
+        for (int i = 0; i < owners.Length; i++) assemblies[i] = AssemblyRoot(owners[i] = scratch[i].GetComponentInParent<UnitPart>(true));
+        for (int i = 0; i < owners.Length; i++)
+            if (scratch[i].enabled && owners[i] != null)
+                for (int j = i + 1; j < owners.Length; j++)
+                    if (scratch[j].enabled && owners[j] != null && owners[i] != owners[j])
+                        Physics.IgnoreCollision(scratch[i], scratch[j], assemblies[i] == assemblies[j]);
     }
 
     private static UnitPart AssemblyRoot(UnitPart part)
@@ -811,9 +783,9 @@ internal sealed class SkylarkCollisionFilter : MonoBehaviour
         return null;
     }
 
-    private void OnDestroy()
+    protected override void OnDestroy()
     {
-        if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
+        base.OnDestroy();
         if (uniqueOwners != null)
             for (int i = 0; i < uniqueOwners.Length; i++)
                 if (uniqueOwners[i] != null) uniqueOwners[i].OnDetach -= Detached;

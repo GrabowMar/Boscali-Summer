@@ -125,6 +125,9 @@ internal sealed class CockpitGlassSpec
     /// </summary>
     public bool BootInAir;
 
+    /// <summary>It has no legs and never lands: no gear on its pages, no alert about it.</summary>
+    public bool NoGear;
+
     public CockpitGlassSpec(string key, string designation, string name, int accent, CockpitOutline outline, string[] selfTest,
         CockpitGlassScreen[] screens, Func<GlassPage[]> special = null)
     {
@@ -147,7 +150,7 @@ internal sealed class CockpitGlassSpec
     }
 }
 
-internal enum GlassGear : byte { Down, Up, Moving }
+internal enum GlassGear : byte { Down, Up, Moving, None }
 
 internal struct GlassEngine { public float Rpm, Thrust; public bool Failed; }
 

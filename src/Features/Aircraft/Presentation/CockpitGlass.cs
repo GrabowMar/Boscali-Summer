@@ -425,7 +425,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         d.LoadLimit = AircraftReadout.GLimit(aircraft);
         ControlInputs input = aircraft.GetInputs();
         d.Throttle = input != null ? Mathf.Clamp01(input.throttle) : 0f;
-        d.Gear = aircraft.gearState == LandingGear.GearState.LockedExtended ? GlassGear.Down
+        d.Gear = spec.NoGear ? GlassGear.None : aircraft.gearState == LandingGear.GearState.LockedExtended ? GlassGear.Down
             : aircraft.gearState == LandingGear.GearState.LockedRetracted ? GlassGear.Up : GlassGear.Moving;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         d.MissionTime = level != null ? Mathf.Repeat(level.NetworktimeOfDay, 24f) * 3600f : float.NaN;

@@ -1,6 +1,7 @@
 BOSCALI SUMMER - THIRD-PARTY NOTICES
 ==================================
-Boscali Summer's own code is covered by the separate MIT LICENSE. The notices
+Boscali Summer's own code and assets are licensed under CC BY-NC 4.0 (see LICENSE
+and NOTICE), which does not apply to the items below. The notices
 below retain the copyright, licence texts and attribution supplied with its
 third-party components; those components keep their respective terms.
 
@@ -34,6 +35,15 @@ Included components:
   and DLSS Frame Generation support; see the full notice and license below.
   Bundled NVIDIA NGX DLLs (nvngx_dlss.dll, nvngx_dlssg.dll) remain under the
   NVIDIA RTX SDKs license. User-supplied nvngx_dlssnr.dll is not redistributed.
+- ZString by Cysharp, Inc. (MIT) provides the minimal pure-C#
+  ArrayPool<char>-backed Utf16ValueStringBuilder used for zero-allocation UI
+  formatting; see the full notice and license below.
+- K4os.Compression.LZ4 by Milosz Krajewski (MIT) provides the self-contained
+  pure-C# LZ4 block encoder and safe decoder wrapped by FastCodec; see the full
+  notice and license below.
+- StbVorbisSharp (Public Domain / Unlicense; port of Sean Barrett's
+  stb_vorbis.c v1.22) provides the pure-C# in-memory Ogg Vorbis audio decoder;
+  see the full notice and license below.
 
 Map relief credit: parts of the ground of some maps are derived from the Copernicus
 DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
@@ -1295,3 +1305,173 @@ THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+======================================================================
+AvionicsUi/ThirdParty/ZString/NOTICE.txt
+======================================================================
+ZString by Cysharp, Inc. (MIT; see LICENSE.txt).
+https://github.com/Cysharp/ZString
+Source tag: 2.6.0
+Source commit: 3156134075b89a162fe95350a2e92a4c85ccca59
+Source path: src/ZString/Utf16ValueStringBuilder.cs
+Adapted in src/Core/Ui/ThirdParty/ZString/ZString.cs: minimal netstandard2.1 pure-C#
+ArrayPool<char>-backed Utf16ValueStringBuilder and ZString.CreateStringBuilder() helper,
+with CultureInfo.InvariantCulture TryFormat overloads and thread-static non-nested scratch buffer.
+Removes external NuGet dependencies (System.Runtime.CompilerServices.Unsafe), format-string parsers,
+UTF-8 builders, and async/interpolated-handler helpers.
+This is a source adaptation, not a bundled installation of the complete ZString package.
+
+======================================================================
+AvionicsUi/ThirdParty/ZString/LICENSE.txt
+======================================================================
+MIT License
+
+Copyright (c) 2020 Cysharp, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+======================================================================
+Assets/ThirdParty/K4osLz4/NOTICE.txt
+======================================================================
+K4os.Compression.LZ4 by Milosz Krajewski (MIT License; see LICENSE.txt).
+https://github.com/MiloszKrajewski/K4os.Compression.LZ4
+Source commit: a1cea9ce498cc38fd95944421ef6aa778c57595f (2026-12-10T21:58:04Z)
+
+Source paths adapted:
+- src/K4os.Compression.LZ4/Engine/LL.types.cs
+- src/K4os.Compression.LZ4/Engine/LL.tools.cs
+- src/K4os.Compression.LZ4/Engine/x64/LL64.tools.cs
+- src/K4os.Compression.LZ4/Engine/x64/LL64.fast.cs
+- src/K4os.Compression.LZ4/Engine/x64/LL64.dec.cs
+- src/K4os.Compression.LZ4/Internal/Mem.cs
+- src/K4os.Compression.LZ4/Internal/x64/Mem64.cs
+- src/K4os.Compression.LZ4/LZ4Codec.cs
+
+Boscali Summer adaptations (src/Core/Assets/ThirdParty/K4osLz4/Lz4BlockCodec.cs):
+- Consolidated the fast LZ4 block encoder (no-dict byU16/byU32) and safe block
+  decoder (LZ4_decompress_safe) into a single self-contained pure-C# file with
+  zero external NuGet or Unity dependencies (netstandard2.1 + net8.0).
+- Replaced System.Runtime.CompilerServices.Unsafe, BitOperations, and
+  CallerArgumentExpression usages with standard unsafe pointer operations,
+  Buffer.MemoryCopy, and the upstream DeBruijn trailing-zero table.
+- Replaced unmanaged CloneArray lookup tables with managed static readonly
+  arrays to avoid process-lifetime HGlobal allocations.
+- Added a uint32 overflow guard in LZ4_readVLE and negative-size guards in
+  MaximumOutputSize/Encode/Decode.
+- Omitted HC compression and streaming/dictionary APIs not needed by FastCodec.
+
+======================================================================
+Assets/ThirdParty/K4osLz4/LICENSE.txt
+======================================================================
+MIT License
+
+Copyright (c) 2017 Milosz Krajewski
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+======================================================================
+src/Core/Effects/ThirdParty/StbVorbisSharp/NOTICE.txt
+======================================================================
+StbVorbisSharp (Public Domain; see LICENSE.txt).
+https://github.com/StbSharp/StbVorbisSharp
+Source commit: b3f4c59b0dc9c941477cd29aba013a59c21789ff
+Upstream version: 1.22.4 (C# Hebron port of stb_vorbis.c v1.22 by Sean Barrett)
+
+Vendored source files (pure C#, netstandard2.1, zero external NuGet or native dependencies):
+- StbVorbis.cs
+- StbVorbis.Generated.cs
+- Hebron.Runtime/ArrayBuffer.cs
+- Hebron.Runtime/ArrayBuffer2D.cs
+- Hebron.Runtime/CRuntime.cs
+- Hebron.Runtime/MemoryStats.cs
+- Hebron.Runtime/Utility.cs
+
+Excluded upstream files:
+- Vorbis.cs (unused MonoGame-oriented wrapper)
+
+Local modifications:
+- Added `#pragma warning disable` header on all vendored files so EnableNETAnalyzers stays warning-free.
+- Changed `StbVorbis` class visibility from `public` to `internal` (matching upstream STBSHARP_INTERNAL guidance).
+- Initialized `crc_table` once in a thread-safe `static StbVorbis()` constructor and removed the redundant per-open `crc32_init()` write in `StbVorbis.Generated.cs` `start_decoder` so concurrent background decodes never race on `crc_table`.
+- In `Hebron.Runtime/CRuntime.cs`: qualified `System.Math.*`, used `Buffer.MemoryCopy` in `memcpy`, and rejected negative/zero or >256 MiB allocations in `malloc`/`realloc` by returning `null` so malformed streams cannot trigger integer overflow or unbounded native allocations.
+
+======================================================================
+src/Core/Effects/ThirdParty/StbVorbisSharp/LICENSE.txt
+======================================================================
+StbVorbisSharp - Public Domain
+https://github.com/StbSharp/StbVorbisSharp
+
+Ported from Sean Barrett's stb_vorbis.c v1.22 (http://nothings.org/stb_vorbis/),
+dual-licensed under the Unlicense (Public Domain) and the MIT License below.
+
+------------------------------------------------------------------------------
+ALTERNATIVE A - MIT License
+Copyright (c) 2017 Sean Barrett
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+------------------------------------------------------------------------------
+ALTERNATIVE B - Public Domain (www.unlicense.org)
+This is free and unencumbered software released into the public domain.
+Anyone is free to copy, modify, publish, use, compile, sell, or distribute this
+software, either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
+In jurisdictions that recognize copyright laws, the author or authors of this
+software dedicate any and all copyright interest in the software to the public
+domain. We make this dedication for the benefit of the public at large and to
+the detriment of our heirs and successors. We intend this dedication to be an
+overt act of relinquishment in perpetuity of all present and future rights to
+this software under copyright law.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

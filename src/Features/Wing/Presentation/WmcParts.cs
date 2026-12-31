@@ -96,10 +96,11 @@ internal sealed class WmcSubPages : AvPart
         return controls;
     }
 
-    public static WmcSubPages AddTabbed(AvFlow flow, string[] labels, AvIcon[] icons)
+    public static WmcSubPages AddTabbed(AvFlow flow, string[] labels, AvIcon[] icons, string[] tips)
     {
         var pages = new WmcSubPages(flow, labels.Length);
         pages.tabs = Tabs(flow, labels, icons, pages.Show);
+        for (int i = 0; i < tips.Length; i++) AvTip.Set(pages.tabs[i].Rect, tips[i]);
         flow.Add(pages); pages.Show(0);
         return pages;
     }
@@ -425,7 +426,7 @@ internal sealed class WmcStripBlock : AvPart
     private void Paint(Strip s)
     {
         Color tagColor = WmcState.Color(AvStates.Class(s.TagState));
-        s.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        AvRowChrome.Flat(s.Frame);
         AvBind.Color(s.Rail, s.State == AvState.Inert ? Color.clear : tagColor);
         if (s.HasIcon) AvBind.Color(s.Icon, tagColor);
         AvBind.Color(s.Tag, tagColor); AvBind.Color(s.Main, AvInk.Ink); AvBind.Color(s.Sub, AvInk.Dim);

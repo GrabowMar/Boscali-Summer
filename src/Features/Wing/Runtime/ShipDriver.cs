@@ -189,7 +189,7 @@ internal sealed class ShipDriver
         {
             ShipInputs inputs = s.Ship.GetInputs();
             if (inputs != null)
-                inputs.steering = 0f;
+                inputs.steering = inputs.throttle = 0f;
         }
     }
 

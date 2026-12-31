@@ -393,3 +393,143 @@ internal sealed class TrainHelm
         push = curve = turned = 0f;
     }
 }
+
+/// <summary>
+/// Pure-domain hysteresis lock and spline guidance keeping an AT-86 armoured train centered on permanent map rails
+/// and suppressing its pop-up track panels while riding real tracks.
+/// </summary>
+internal sealed class TrainRailLock
+{
+    public const float SnapEnterM = 4.5f;
+    public const float SnapExitM = 7.5f;
+    public const float EnterHeadingDeg = 35f;
+    public const float ExitHeadingDeg = 55f;
+    public const float FullSnapM = 1.5f;
+
+    private const float BlendRatePerS = 2.5f;
+    private const float HeadingGainPerM = 0.14f;     // critically damped with LateralGainPerM2 (zeta = 1.0)
+    private const float LateralGainPerM2 = 0.0049f;  // natural spatial frequency 0.07 rad/m (~14 m settling)
+    private const float MaxSteerCurvature = 1f / TrainHelm.RadiusM;
+    private const float ElevatedAuthority = 0.95f;
+    private const float GroundAuthority = 0.85f;
+    private const float OverrideAuthority = 0.35f;
+    private const float HandsFreeWheelThreshold = 0.05f;
+    private const float OverrideWheelThreshold = 0.75f;
+    private const float OverrideDiffThreshold = 0.85f;
+    private const float EaseMinMs = 4f;
+    private const float DegPerRad = 180f / MathF.PI;
+
+    private static readonly float EnterMinCos = MathF.Cos(EnterHeadingDeg * (MathF.PI / 180f));
+    private static readonly float ExitMinCos = MathF.Cos(ExitHeadingDeg * (MathF.PI / 180f));
+
+    public bool Locked { get; private set; }
+    public float SnapBlend { get; private set; }
+    public MapRailSample Current { get; private set; }
+    public bool SuppressTrackBed => Locked;
+    public bool IsBlending => Locked ? SnapBlend < 0.999f : SnapBlend > 0.001f;
+    public float SearchRadiusM => Locked ? SnapExitM : SnapEnterM;
+
+    public void Reset()
+    {
+        Locked = false;
+        SnapBlend = 0f;
+        Current = default;
+    }
+
+    /// <summary>
+    /// Updates rail-lock hysteresis from the nearest permanent rail sample (if any) and returns the smoothly snapped
+    /// railhead position and forward direction for <see cref="TrainWay"/>.
+    /// </summary>
+    public Vec3 Update(Vec3 globalPos, Vec3 forward, bool hasSample, in MapRailSample sample, float dt, bool immediate, out Vec3 snappedForward)
+    {
+        Vec3 fwdH = forward.Horizontal;
+        float fwdLen = fwdH.Length;
+        Vec3 fwdUnit = fwdLen > 1e-4f ? fwdH / fwdLen : Vec3.Forward;
+
+        bool valid = false;
+        if (hasSample)
+        {
+            float maxDist = Locked ? SnapExitM : SnapEnterM;
+            float minCos = Locked ? ExitMinCos : EnterMinCos;
+            Vec3 tanH = sample.Forward.Horizontal;
+            float tanLen = tanH.Length;
+            if (tanLen > 1e-4f)
+            {
+                float cos = MathF.Abs(Vec3.Dot(fwdUnit, tanH / tanLen));
+                valid = sample.DistanceM <= maxDist && cos >= minCos;
+            }
+        }
+
+        if (valid)
+        {
+            Locked = true;
+            Current = sample;
+            float targetBlend = sample.DistanceM <= FullSnapM
+                ? 1f
+                : Math.Clamp(1f - (sample.DistanceM - FullSnapM) / (SnapExitM - FullSnapM) * 0.65f, 0.25f, 1f);
+            SnapBlend = immediate ? targetBlend : MoveTowards(SnapBlend, targetBlend, MathF.Max(dt, 0f) * BlendRatePerS);
+        }
+        else
+        {
+            Locked = false;
+            Current = default;
+            SnapBlend = immediate ? 0f : MoveTowards(SnapBlend, 0f, MathF.Max(dt, 0f) * BlendRatePerS);
+        }
+
+        if (!valid || SnapBlend <= 1e-4f)
+        {
+            snappedForward = forward;
+            return globalPos;
+        }
+
+        Vec3 blendedPos = Vec3.Lerp(globalPos, sample.Position, SnapBlend);
+        Vec3 blendedFwd = Vec3.Lerp(forward, sample.Forward, SnapBlend).Normalized;
+        snappedForward = blendedFwd.Length > 1e-4f ? blendedFwd : forward;
+        return blendedPos;
+    }
+
+    /// <summary>
+    /// Computes steering wheel input in [-1, 1] blending driver intent with critically damped permanent-rail guidance.
+    /// </summary>
+    public static float GuideWheel(float driverWheel, float speedMs, Vec3 forward, in MapRailSample sample, float limitDegPerS)
+    {
+        float absSpeed = MathF.Abs(speedMs);
+        float maxDegPerM = limitDegPerS / MathF.Max(absSpeed, EaseMinMs);
+        if (maxDegPerM <= 1e-4f) return Math.Clamp(driverWheel, -1f, 1f);
+
+        float trackHeading = TrainWay.Heading(sample.Forward);
+        float trainHeading = TrainWay.Heading(forward);
+        float headingErrRad = TrainWay.Wrap(trackHeading - trainHeading);
+
+        float desiredCurvature = Math.Clamp(
+            sample.Curvature + HeadingGainPerM * headingErrRad - LateralGainPerM2 * sample.LateralM,
+            -MaxSteerCurvature,
+            MaxSteerCurvature);
+        float guideWheel = Math.Clamp(desiredCurvature * DegPerRad / maxDegPerM, -1f, 1f);
+
+        float clampedDriver = Math.Clamp(driverWheel, -1f, 1f);
+        float authority;
+        if (MathF.Abs(clampedDriver) < HandsFreeWheelThreshold)
+        {
+            authority = 1f;
+        }
+        else if (sample.Elevated)
+        {
+            authority = ElevatedAuthority;
+        }
+        else if (MathF.Abs(clampedDriver) >= OverrideWheelThreshold &&
+                 MathF.Abs(clampedDriver - guideWheel) >= OverrideDiffThreshold)
+        {
+            authority = OverrideAuthority;
+        }
+        else
+        {
+            authority = GroundAuthority;
+        }
+
+        return Math.Clamp(guideWheel * authority + clampedDriver * (1f - authority), -1f, 1f);
+    }
+
+    private static float MoveTowards(float current, float target, float maxDelta) =>
+        current < target ? MathF.Min(current + maxDelta, target) : MathF.Max(current - maxDelta, target);
+}

@@ -45,6 +45,12 @@ internal struct ThreatEmitter
     public bool Held;
 }
 
+internal static class HudCurtain
+{
+    /// <summary>The quick map takes the whole view, so the HUD steps aside for it. An incoming missile always brings the HUD back over the map.</summary>
+    public static bool Hides(bool focus, bool quickMap, bool missile, bool possessing) => !possessing && (quickMap ? !missile : focus);
+}
+
 internal struct ThreatScope
 {
     public int MissileCount;
@@ -73,10 +79,6 @@ internal enum ThreatCue : byte
     Flare,
 }
 
-/// <summary>
-/// Rules for the threat scope (RWR page) about missiles and radars aimed at you: most urgent missile, beam side, flare,
-/// chaff or beam cue, emitter ranking and short name tags.
-/// </summary>
 internal static class ThreatMath
 {
     public const float RingSeconds = 20f, RingCap = 22f;
@@ -95,6 +97,28 @@ internal static class ThreatMath
     {
         float d = Scalar.Wrap360(deg);
         return d > 180f ? d - 360f : d;
+    }
+
+    /// <summary>True while a straight line between two points, measured from the middle of a dial, stays outside its rim.</summary>
+    public static bool ClearOfDial(float x0, float y0, float x1, float y1, float r)
+    {
+        float dx = x1 - x0, dy = y1 - y0, length = dx * dx + dy * dy;
+        float t = length > 0f ? Math.Max(0f, Math.Min(1f, -(x0 * dx + y0 * dy) / length)) : 0f, x = x0 + t * dx, y = y0 + t * dy;
+        return x * x + y * y >= r * r;
+    }
+
+    /// <summary>
+    /// Where a line from a point outside a dial has to touch its rim to reach a bearing the short way round, and how far it then follows the rim.
+    /// Seen from the middle of the dial, x right and y down.
+    /// </summary>
+    public static float Touch(float x, float y, float r, float bearingDeg, out float along)
+    {
+        const float deg = 180f / (float)Math.PI;
+        float from = (float)Math.Atan2(x, -y) * deg, lean = (float)Math.Acos(Math.Min(1.0, r / Math.Sqrt(x * x + y * y))) * deg;
+        float left = Norm180(bearingDeg - from + lean), right = Norm180(bearingDeg - from - lean);
+        bool turnsRight = Math.Abs(right) < Math.Abs(left);
+        along = turnsRight ? right : left;
+        return turnsRight ? from + lean : from - lean;
     }
 
     public static float RingFrac(float ttiS)
@@ -128,7 +152,7 @@ internal static class ThreatMath
         return best;
     }
 
-    private static bool Sooner(in ThreatMissile a, in ThreatMissile b)
+    public static bool Sooner(in ThreatMissile a, in ThreatMissile b)
     {
         bool ka = !float.IsNaN(a.TtiS), kb = !float.IsNaN(b.TtiS);
         if (ka != kb) return ka;
@@ -328,10 +352,6 @@ internal readonly struct PlanFrame
     }
 }
 
-/// <summary>
-/// Rules for the scope page about your own missiles and bombs in flight: phase (BOOST, MID, ACTIVE, TERM, SPLASH), time to
-/// go, bomb fall time, leading shot and lost target.
-/// </summary>
 internal static class ShotMath
 {
     public const float TerminalRangeM = 2500f;
@@ -339,7 +359,6 @@ internal static class ShotMath
     public const float BoostMaxS = 4f;
 
     public const float ResultS = 4.2f;
-    public const float Gravity = 9.81f;
 
     public const float MinClosureMps = 15f;
 
@@ -371,7 +390,7 @@ internal static class ShotMath
     public static float FallTime(float heightM, float climbMps)
     {
         if (heightM <= 0f) return 0f;
-        return (climbMps + (float)Math.Sqrt(climbMps * climbMps + 2f * Gravity * heightM)) / Gravity;
+        return (climbMps + (float)Math.Sqrt(climbMps * climbMps + 2f * Scalar.Pull * heightM)) / Scalar.Pull;
     }
 
     public static int Lead(ShotMissile[] shots, int count)

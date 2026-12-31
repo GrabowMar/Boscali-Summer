@@ -216,10 +216,10 @@ internal sealed class Concealed
     private readonly List<Renderer> taken = new List<Renderer>();
     private readonly HashSet<Transform> done = new HashSet<Transform>();
 
-    internal void Hide(Transform root, Transform except, Func<Renderer, bool> keep = null)
+    internal void Hide(Transform root, Transform except, Func<Renderer, bool> keep = null, bool inactive = false)
     {
         if (root == null || !done.Add(root)) return;
-        root.GetComponentsInChildren(false, scan);
+        root.GetComponentsInChildren(inactive, scan);
         foreach (Renderer part in scan)
         {
             if (part == null || part.forceRenderingOff || (except != null && part.transform.IsChildOf(except)) || (keep != null && keep(part))) continue;

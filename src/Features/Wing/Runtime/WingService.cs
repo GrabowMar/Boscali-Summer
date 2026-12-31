@@ -192,6 +192,12 @@ internal sealed partial class WingService : IWingService
         return ok;
     }
 
+    public void ReleaseToDatalink(Aircraft fighter)
+    {
+        WingMember m = MemberOf(fighter);
+        if (m != null) Release(m, "docking");
+    }
+
     private WingMember AdoptMember(Aircraft a, Func<WingMember, GroundPilot> ground, WingPilot pilot = null)
     {
         Pilot gamePilot = AircraftReadout.PrimaryPilot(a);

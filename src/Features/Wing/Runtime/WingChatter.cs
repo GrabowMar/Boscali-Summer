@@ -173,24 +173,10 @@ internal sealed class WingChatter : IWingService
         if (evt == null) return;
         WingMember speaker = MemberOf(wing, e.Member);
         if (speaker == null) return;
-        if ((WingCues.Launch(evt) || evt == WingCues.Rolling || evt == WingCues.Airborne) && !ReferenceEquals(speaker, MemberOf(wing, int.MinValue))) return;
-        bool said;
-        if (evt == WingCues.Joker)
-            said = Raise(speaker, evt, null, ("n", Math.Max(1, (int)Math.Ceiling(speaker.Bingo.SecondsToBingo / 60f)).ToString(CultureInfo.InvariantCulture)));
-        else if (evt == WingCues.AirframeLost || evt == WingCues.Ejected)
-            said = Raise(speaker, evt, evt + ":" + e.Member, ("n", (e.Member + 2).ToString(CultureInfo.InvariantCulture)));
-        else if (evt == WingCues.Maneuvering) said = Raise(speaker, evt, null, ("detail", ManeuverWords(speaker.Brain.Reaction.Kind)));
-        else said = Raise(speaker, evt);
-
-        if (evt == WingCues.Rolling && !said) TowerCall(speaker, "tower.wingrolling");
-        else if (evt == WingCues.Down) TowerCall(speaker, "tower.wingdown");
-    }
-
-    private void TowerCall(WingMember m, string evt)
-    {
-        if (!ChatterBus.Active || m.Aircraft == null) return;
-        ChatterSpeaker tower = ChatterBus.NearTower(m.Aircraft.transform.position);
-        if (tower != null) ChatterBus.Raise(evt, tower, evt + ":" + m.Id.ToString(CultureInfo.InvariantCulture), ("who", SpeakerFor(m).Callsign));
+        if (evt == WingCues.Airborne && !ReferenceEquals(speaker, MemberOf(wing, int.MinValue))) return;
+        if (evt == WingCues.AirframeLost || evt == WingCues.Ejected)
+            Raise(speaker, evt, evt + ":" + e.Member, ("n", (e.Member + 2).ToString(CultureInfo.InvariantCulture)));
+        else Raise(speaker, evt);
     }
 
     private static string EventOf(in WingEvent e)
@@ -198,8 +184,6 @@ internal sealed class WingChatter : IWingService
         switch (e.Kind)
         {
             case WingEventKind.BehaviourChanged:
-                if (e.To == BehaviourId.React) return WingCues.Maneuvering;
-                if (e.From == BehaviourId.React && e.Reason == TransitionReason.ManeuverDone) return WingCues.ManeuverDone;
                 if (e.Reason == TransitionReason.MissileInbound) return WingCues.Panic;
                 if (e.Reason == TransitionReason.MissileClear) return WingCues.DefensiveClear;
                 return null;
@@ -207,43 +191,25 @@ internal sealed class WingChatter : IWingService
             case WingEventKind.Disengaged:
                 switch (e.Reason)
                 {
-                    case TransitionReason.Winchester:
-                        return WingSettings.Instance.AfterWinchester.Value == WinchesterAction.Rejoin ? WingCues.OutOfAmmo : WingCues.Winchester;
+                    case TransitionReason.Winchester: return WingCues.Winchester;
                     case TransitionReason.Outnumbered: return WingCues.FallingBack;
-                    case TransitionReason.Leash:
-                    case TransitionReason.NoTarget:
-                    case TransitionReason.Commanded: return WingCues.Rejoining;
                     default: return null;
                 }
             case WingEventKind.Joker: return WingCues.Joker;
             case WingEventKind.Bingo: return WingCues.Bingo;
-            case WingEventKind.FallingBehind: return WingCues.FallingBehind;
             case WingEventKind.GcasActivated: return WingCues.PullUp;
             case WingEventKind.CollisionEmergency: return WingCues.BreakOff;
             case WingEventKind.AnchorLost: return WingCues.EscortLost;
-            case WingEventKind.Taxiing: return WingCues.Taxiing;
-            case WingEventKind.HoldingShort: return WingCues.HoldingShort;
-            case WingEventKind.LiningUp: return WingCues.LiningUp;
-            case WingEventKind.Rolling: return WingCues.Rolling;
             case WingEventKind.Airborne: return WingCues.Airborne;
-            case WingEventKind.Landed: return WingCues.Down;
-            case WingEventKind.LandingFailed: return WingCues.GoAround;
             case WingEventKind.TaskStarted: return WingCues.Copy;
-            case WingEventKind.TaskCompleted: return WingCues.TaskDone;
             case WingEventKind.TaskFailed: return WingCues.Unable;
             case WingEventKind.MemberLost:
                 return e.Reason == TransitionReason.Killed ? WingCues.AirframeLost : e.Reason == TransitionReason.Ejected ? WingCues.Ejected : null;
             case WingEventKind.Damaged: return WingCues.Damaged;
-            case WingEventKind.Winchester: return WingCues.OutOfAmmo;
+            case WingEventKind.Winchester: return WingCues.Winchester;
             default: return null;
         }
     }
-
-    private static string ManeuverWords(ReactionKind kind) =>
-        kind == ReactionKind.BreakLeft ? "break left"
-        : kind == ReactionKind.BreakRight ? "break right"
-        : kind == ReactionKind.PullUp ? "pull up"
-        : kind == ReactionKind.Split ? "split" : "maneuver";
 
     public void Shot(WingMember m, bool air, bool infrared, bool antiRadar, string targetType)
     {

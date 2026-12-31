@@ -33,7 +33,7 @@ internal static class PauseMenuSaves
             Build(menu.restartButton);
         }
         saveButton.SetActive(show);
-        if (show && saveLabel != null) saveLabel.text = MfdStrings.Shell.SaveBattle;
+        if (show && saveLabel != null) AvBind.Text(saveLabel, MfdStrings.Shell.SaveBattle);
     }
 
     // The game's own Restart button, copied above it, so it looks and sounds like the rest of the menu.
@@ -57,7 +57,7 @@ internal static class PauseMenuSaves
     private static void Save()
     {
         bool ok = BattleSaves.Save(out string _);
-        if (saveLabel != null) saveLabel.text = ok ? MfdStrings.Shell.BattleSaved : MfdStrings.Shell.SaveFailed;
+        if (saveLabel != null) AvBind.Text(saveLabel, ok ? MfdStrings.Shell.BattleSaved : MfdStrings.Shell.SaveFailed);
         if (ok) Forget();
         AvUiSound.Play(ok ? AvUiCue.Confirm : AvUiCue.Caution);
     }

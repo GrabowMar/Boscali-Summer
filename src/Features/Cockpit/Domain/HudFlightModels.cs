@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
 
@@ -38,7 +39,7 @@ internal static class HudLamps
 
     public const int Fuel = 0, Dmg = 1, Ace = 2, Gear = 3, Rdr = 4, Nvg = 5, Hovr = 6, FaOff = 7;
 
-    public const float AceCaution = 0.75f;
+    private static readonly string[] HeatLegends = { "HEAT", "HEAT1", "HEAT2", "HEAT3", "HEAT4", "HEAT5" }; // five letters: the width of a lamp column
 
     public const int NvgMaxLegend = 5;
 
@@ -55,7 +56,7 @@ internal static class HudLamps
             State = tone == ScopeTone.Red ? LampState.Warning : tone == ScopeTone.Amber ? LampState.Caution : LampState.Dark,
             Flash = h == SystemsHeadline.Fire,
         };
-        lamps[Ace] = AceLamp(s.Heat, s.AcesInbound);
+        lamps[Ace] = HeatLamp(s.Heat, s.AcesInbound);
         lamps[Gear] = new Lamp
         {
             Legend = "GEAR", Present = s.Gear != GearLamp.Unknown,
@@ -73,11 +74,15 @@ internal static class HudLamps
 
     public static void Slot(int i, float w, out float x, out int row) { x = (i % 4) * (w / 4f); row = i / 4; }
 
-    public static Lamp AceLamp(float heat, bool hunting) => new Lamp
+    public static Lamp HeatLamp(float heat, bool hunting)
     {
-        Legend = "ACE", Present = !float.IsNaN(heat),
-        State = !float.IsNaN(heat) && (heat >= AceCaution || hunting) ? LampState.Caution : LampState.Dark,
-    };
+        int level = HeatLevels.LevelFor(heat, 0);
+        return new Lamp
+        {
+            Legend = HeatLegends[level], Present = !float.IsNaN(heat),
+            State = hunting || level >= 3 ? LampState.Caution : level > 0 ? LampState.On : LampState.Dark,
+        };
+    }
 
     public static bool Drawn(LampState state, bool changed, bool showDark) => showDark || changed || state != LampState.Dark;
 
@@ -85,29 +90,6 @@ internal static class HudLamps
         new Lamp { Legend = legend, Present = on.HasValue, State = on == true ? lit : LampState.Dark };
 }
 
-internal static class LampLine
-{
-    public const float Marker = 0f, SlotGap = 10f, PackedGap = 14f, MinGap = 4f;
-
-    public static float Width(int letters) => Marker + (float)Math.Ceiling(letters * 7.8f * HudType.BoardBoost);
-
-    public static float PlaceRight(ReadOnlySpan<float> widths, float right, bool slots, Span<float> xs)
-    {
-        if (widths.Length == 0) return right;
-        float sum = 0f, gap = slots ? SlotGap : PackedGap;
-        foreach (float w in widths) sum += w;
-        int gaps = widths.Length - 1;
-        if (gaps > 0 && sum + gaps * gap > right) gap = Math.Max(MinGap, (right - sum) / gaps);
-        float x = right - sum - gaps * gap, left = x;
-        for (int i = 0; i < widths.Length; i++) { xs[i] = x; x += widths[i] + gap; }
-        return left;
-    }
-}
-
-/// <summary>
-/// Estimates fuel endurance from a smoothed burn rate and raises JOKER, then BINGO, when the fuel left nears what the
-/// flight to the nearest field needs plus a reserve.
-/// </summary>
 internal sealed class FuelEndurance
 {
     public const float RateTau = 60f, ReserveFraction = 0.1f, ClearMargin = 0.05f, MinSpeed = 50f, JokerMargin = 0.15f;
@@ -191,12 +173,6 @@ internal struct FuelState
     public bool HasNeed;
     public float Need;
     public HudTone Tone;
-}
-
-internal static class FuelText
-{
-    public static string Legend(bool bingo, bool joker, HudTone tone) =>
-        bingo ? "BINGO" : joker ? "JOKER" : tone != HudTone.Info ? "LOW" : "FUEL";
 }
 
 [Flags]

@@ -53,6 +53,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private const float HaloRampSeconds = 2.5f;
     private static readonly RaycastHit[] DeckHitScratch = new RaycastHit[16];
+    private static readonly List<Renderer> RendererScratch = new List<Renderer>(16);
 
     private const int MaxActiveWarAssaults = 12;
     private const float WarAssaultCruiseMps = 55f;
@@ -112,7 +113,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private readonly List<WarAssaultMission> warAssaults = new List<WarAssaultMission>(MaxActiveWarAssaults);
     private readonly Queue<PendingWarAssaultSpawn> pendingWarAssaultSpawns = new Queue<PendingWarAssaultSpawn>(12);
-    private Encyclopedia cachedWarEncyclopedia;
+    private Encyclopedia cachedWarHeliEncyclopedia;
+    private Encyclopedia cachedWarGunshipEncyclopedia;
     private AircraftDefinition cachedWarHeliDef;
     private AircraftDefinition cachedWarGunshipDef;
     private int warAssaultSerial;
@@ -172,7 +174,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         }
         warAssaults.Clear();
         pendingWarAssaultSpawns.Clear();
-        cachedWarEncyclopedia = null;
+        cachedWarHeliEncyclopedia = null;
+        cachedWarGunshipEncyclopedia = null;
         cachedWarHeliDef = null;
         cachedWarGunshipDef = null;
         warAssaultSerial = 0;
@@ -214,7 +217,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     /// Spawns transport #0 synchronously and queues remaining transports + flanking close-escort
     /// attack gunships to drain 1 ship per Update() frame so 4-6 ship waves never hitch a frame.
     /// Transports physically fly to the LZ, insert troops/encampment, and RTB; spawned aircraft are
-    /// reported to TheaterAirDirector so they are tracked and flown as one WarAirPackage.
+    /// reported to the caller via spawnedTransportsOut/spawnedEscortsOut/onDelayedSpawn.
     /// </summary>
     internal bool TryLaunchEscortedWarAirAssault(
         FactionHQ hq,
@@ -621,10 +624,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         Encyclopedia enc = Encyclopedia.i;
         if (enc == null || enc.aircraft == null) return null;
-        if (ReferenceEquals(enc, cachedWarEncyclopedia) && cachedWarHeliDef != null)
+        if (ReferenceEquals(enc, cachedWarHeliEncyclopedia) && cachedWarHeliDef != null)
             return cachedWarHeliDef;
 
-        cachedWarEncyclopedia = enc;
+        cachedWarHeliEncyclopedia = enc;
         cachedWarHeliDef = null;
 
         // Exact UtilityHelo1 key first, then Ibis/VTOL key fallback.
@@ -669,10 +672,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         Encyclopedia enc = Encyclopedia.i;
         if (enc == null || enc.aircraft == null) return null;
-        if (ReferenceEquals(enc, cachedWarEncyclopedia) && cachedWarGunshipDef != null)
+        if (ReferenceEquals(enc, cachedWarGunshipEncyclopedia) && cachedWarGunshipDef != null)
             return cachedWarGunshipDef;
 
-        cachedWarEncyclopedia = enc;
+        cachedWarGunshipEncyclopedia = enc;
         cachedWarGunshipDef = null;
 
         for (int k = 0; k < WarGunshipKeys.Length; k++)
@@ -841,7 +844,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             if (aircraft == null || aircraft.autopilot == null) return;
             RunCountermeasures();
 
-            Vector3 to = Goal - aircraft.GlobalPosition();
+            GlobalPosition selfPos = aircraft.GlobalPosition();
+            Vector3 to = Goal - selfPos;
             to.y = 0f;
             float dist = to.magnitude;
             AircraftParameters parms = aircraft.GetAircraftParameters();
@@ -871,7 +875,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
             hoverHeight = dist > 25f ? 20f : Mathf.Max(2f, hoverHeight - 2f * Time.fixedDeltaTime);
             Vector3 facing = dist > 50f
-                ? Goal - aircraft.GlobalPosition()
+                ? Goal - selfPos
                 : (aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform.forward : aircraft.transform.forward);
             aircraft.autopilot.Hover(Goal, hoverHeight, facing);
 
@@ -967,7 +971,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private void DeployHalo(Aircraft aircraft, MountedTroops troops, WeaponStation station, int aboard, Unit target, GlobalPosition aimpoint)
     {
-        int dropCount = TroopDeploymentMath.ComputeDropSize(aboard, Mathf.Clamp(urban.TroopsPerDeploy.Value, 2, HaloGlidePlan.MaxJumpers));
+        int desired = urban != null ? urban.TroopsPerDeploy.Value : TroopDeploymentMath.DefaultSquadSize;
+        int dropCount = TroopDeploymentMath.ComputeDropSize(aboard, Mathf.Clamp(desired, 2, HaloGlidePlan.MaxJumpers));
         Vector3 velocity = aircraft.rb != null ? aircraft.rb.linearVelocity : aircraft.transform.forward * 60f;
 
         Vector3 exit = ComputeCargoDropExitPosition(aircraft, dropCount) + velocity * HaloRampSeconds;
@@ -1203,7 +1208,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     public bool CanExfil(Aircraft aircraft)
     {
         if (aircraft == null || aircraft.disabled || aircraft.rb == null) return false;
-        if (!IsIbisAircraft(aircraft) || aircraft.rb.linearVelocity.magnitude >= ExfilMaxSpeed || Bench(aircraft) == null)
+        if (!IsIbisAircraft(aircraft) || aircraft.rb.linearVelocity.sqrMagnitude >= ExfilMaxSpeed * ExfilMaxSpeed || Bench(aircraft) == null)
             return false;
         Vector3 origin = aircraft.transform.position;
         if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, FastRopePlan.RappelMaxHeight + 10f,
@@ -1371,10 +1376,17 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private IEnumerator ResolveRappelCamps(Aircraft aircraft, Vector3 position, FactionHQ owner, Airbase airbase)
     {
-        InfantryEncampmentBuilder.PruneFallenSites();
-        bool placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
-        yield return null;
-        rappelWaves--;
+        bool placed = false;
+        try
+        {
+            InfantryEncampmentBuilder.PruneFallenSites();
+            placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
+            yield return null;
+        }
+        finally
+        {
+            rappelWaves = Math.Max(0, rappelWaves - 1);
+        }
         NotifyResolved(aircraft, placed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
             placed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");
         Plugin.Logger.LogInfo(placed
@@ -1400,10 +1412,20 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         StartCoroutine(ResolveLater(delay, outcome));
     }
 
+    private static readonly WaitForSeconds CachedDelayStep = new WaitForSeconds(0.1f);
+
     private IEnumerator ResolveLater(float delay, Action outcome)
     {
-        yield return new WaitForSeconds(delay);
-        pendingDrops--;
+        try
+        {
+            float endAt = Time.time + delay;
+            while (Time.time < endAt)
+                yield return CachedDelayStep;
+        }
+        finally
+        {
+            pendingDrops = Math.Max(0, pendingDrops - 1);
+        }
         outcome();
     }
 
@@ -1441,8 +1463,11 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (troops.ammo == 0 || applied > 0)
         {
             bool hide = troops.ammo == 0;
-            foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
-                renderer.forceRenderingOff = hide;
+            RendererScratch.Clear();
+            troops.GetComponentsInChildren(true, RendererScratch);
+            for (int i = 0; i < RendererScratch.Count; i++)
+                RendererScratch[i].forceRenderingOff = hide;
+            RendererScratch.Clear();
         }
         if (station != null) station.AccountAmmo();
     }
@@ -1451,8 +1476,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     internal static void RefillOnRearm(Unit unit)
     {
         // The game rearms on the ground only; an airborne rearm (SKYWELL) must not board troops.
-        if (!(unit is Aircraft aircraft) || aircraft.radarAlt > 1f) return;
+        if (!(unit is Aircraft aircraft) || aircraft.radarAlt > 1f || aircraft.weaponStations == null) return;
         foreach (WeaponStation station in aircraft.weaponStations)
+        {
+            if (station == null || station.Weapons == null) continue;
             foreach (Weapon weapon in station.Weapons)
             {
                 if (!(weapon is MountedTroops troops) || troops == null || !troops.IsAttached()) continue;
@@ -1462,6 +1489,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 RefillTroops(aircraft, troops, (int)full.captureStrength - troops.ammo);
                 station.Updated();
             }
+        }
     }
 
     private static Vector3 ComputeCargoDropExitPosition(Aircraft aircraft, int dropCount)
@@ -1478,13 +1506,13 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         }
         else
         {
-            BayDoor[] bayDoors = AircraftParts.Find<BayDoor>(aircraft).ToArray();
-            if (bayDoors != null && bayDoors.Length > 0)
+            List<BayDoor> bayDoors = AircraftParts.Find<BayDoor>(aircraft);
+            if (bayDoors != null && bayDoors.Count > 0)
             {
                 float best = float.MaxValue;
                 Vector3 aircraftPos = aircraft.transform.position;
                 Vector3 forward = aircraft.transform.forward;
-                for (int i = 0; i < bayDoors.Length; i++)
+                for (int i = 0; i < bayDoors.Count; i++)
                 {
                     if (bayDoors[i] == null) continue;
                     Transform candidate = bayDoors[i].transform;
@@ -1541,6 +1569,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private static Airbase FindNearestAirbase(Vector3 pos, FactionHQ owner)
     {
+        if (FactionRegistry.airbaseLookup == null) return null;
         Airbase best = null;
         float bestDistSq = float.MaxValue;
         foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
@@ -1557,7 +1586,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         return best;
     }
 
-    private static BayDoor[] ResolveCargoDoors(Aircraft aircraft, MountedTroops troops)
+    private static IReadOnlyList<BayDoor> ResolveCargoDoors(Aircraft aircraft, MountedTroops troops)
     {
         if (troops != null)
         {
@@ -1566,10 +1595,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 return hardpoint.bayDoors;
         }
 
-        return aircraft != null ? AircraftParts.Find<BayDoor>(aircraft).ToArray() : null;
+        return aircraft != null ? AircraftParts.Find<BayDoor>(aircraft) : null;
     }
 
-    private static bool BeginCargoAccess(Aircraft aircraft, BayDoor[] doors)
+    private static bool BeginCargoAccess(Aircraft aircraft, IReadOnlyList<BayDoor> doors)
     {
         if (aircraft == null) return false;
 
@@ -1579,7 +1608,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
         if (doors != null)
         {
-            for (int i = 0; i < doors.Length; i++)
+            for (int i = 0; i < doors.Count; i++)
             {
                 BayDoor door = doors[i];
                 if (door == null || ReferenceEquals(door, ramp)) continue;

@@ -32,5 +32,12 @@ internal sealed class TrenchesUnit : ExtensionUnit
         ctx.AddNetMessage<TrenchStateMessage>(TrenchNet.WriteState, TrenchNet.ReadState, onClient: trenchNet.ReceiveState);
         ctx.AddNetMessage<TrenchLineRemovedMessage>(TrenchNet.WriteRemoved, TrenchNet.ReadRemoved, onClient: trenchNet.ReceiveRemoved);
         ctx.BindPeerAuth(trenchNet.OnServerAuthenticated);
+        ctx.BindState(
+            () => MenuReturnCleanup.Register("theater.trenches", TrenchKitAssets.Release, order: 50),
+            () =>
+            {
+                MenuReturnCleanup.Unregister("theater.trenches");
+                TrenchKitAssets.Release();
+            });
     }
 }

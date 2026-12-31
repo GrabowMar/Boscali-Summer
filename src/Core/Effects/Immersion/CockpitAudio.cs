@@ -14,6 +14,7 @@ internal sealed class AirframeAudio
     private bool clipLoaded;
     private bool clipsReady;
     private bool routed;
+    private bool silent = true;
     private Vector3 lastForce = Vector3.up;
     private bool primed;
     private float cooldown;
@@ -43,6 +44,7 @@ internal sealed class AirframeAudio
         lastForce = forceG;
 
         if (!enabled || !cockpitView) { Silence(); return; }
+        silent = false;
         if (!routed) return;
         if (!clipsReady && !TryLoadClip()) return;
         if (cooldown > 0f || masterVolume <= 0.01f || creakSource.isPlaying) return;
@@ -69,15 +71,17 @@ internal sealed class AirframeAudio
 
     public void Silence()
     {
+        if (silent) return;
+        silent = true;
         primed = false;
         cooldown = 0f;
-        routed = false;
-        if (creakSource != null) creakSource.Stop();
+        if (creakSource != null && creakSource.isPlaying) creakSource.Stop();
     }
 
     public void Release()
     {
         Silence();
+        routed = false;
         if (creakSource != null) { UnityEngine.Object.Destroy(creakSource); creakSource = null; }
         creakClip = null;
         clipsReady = clipLoaded = false;
@@ -134,6 +138,7 @@ internal sealed class CanopyWindAudio
     private bool clipsReady;
     private bool routed;
     private bool isLoopActive;
+    private bool silent = true;
     internal bool IsPlaying => windSource != null && windSource.isPlaying;
     internal float Volume => windSource != null ? windSource.volume : 0f;
     internal float Pan => windSource != null ? windSource.panStereo : 0f;
@@ -175,6 +180,7 @@ internal sealed class CanopyWindAudio
 
         if (targetVolume > 0.01f)
         {
+            silent = false;
             if (!isLoopActive && FxVoiceBus.TryStartLoop(VoiceId))
             {
                 isLoopActive = true;
@@ -205,15 +211,16 @@ internal sealed class CanopyWindAudio
 
     public void Silence()
     {
+        if (silent && !isLoopActive) return;
+        silent = true;
         if (isLoopActive)
         {
             FxVoiceBus.EndLoop(VoiceId);
             isLoopActive = false;
         }
-        routed = false;
         if (windSource != null)
         {
-            windSource.Stop();
+            if (windSource.isPlaying) windSource.Stop();
             windSource.volume = 0f;
             windSource.panStereo = 0f;
         }
@@ -222,6 +229,7 @@ internal sealed class CanopyWindAudio
     public void Release()
     {
         Silence();
+        routed = false;
         if (windRoot != null) { UnityEngine.Object.Destroy(windRoot); windRoot = null; }
         windSource = null;
         windClip = null;

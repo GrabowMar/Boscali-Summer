@@ -16,7 +16,6 @@ public sealed class AvStatRow : AvPart
     private sealed class StatCell
     {
         public RectTransform Rect;
-        public AvFrame Frame;
         public Image Rail;
         public TMP_Text Key, Value, Unit;
         public AvGaugeGraphic Gauge;
@@ -36,9 +35,6 @@ public sealed class AvStatRow : AvPart
         for (int i = 0; i < n; i++)
         {
             var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + (keys[i] ?? "")) };
-            c.Frame = AvFrame.Add(c.Rect, "Frame", default);
-            c.Frame.Radius = 0f; c.Frame.Stroke = 0f; c.Frame.Bracket = 0f;
-            AvLay.Fill(c.Frame.rectTransform);
             c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, keys[i] ?? "");
             c.Value = AvText.Make(c.Rect, "Value", AvTextRole.Display, "");
@@ -126,11 +122,14 @@ public sealed class AvStatRow : AvPart
         }
         else
         {
-            AvLay.Place(c.Key.rectTransform, PadX, PadY, innerW, 14f);
-            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, 26f);
-            c.Unit.alignment = TextAlignmentOptions.MidlineLeft;
+            float unitW = Mathf.Min(innerW, AvText.Width(c.Unit) + 2f);
+            var line = AvFlowMath.PlaceMetric(innerW, AvText.Width(c.Key), unitW, AvText.Width(c.Value));
+            bool onKey = line.UnitOnTop, onValue = !onKey && line.UnitByValue, stacked = !onKey && !onValue;
+            AvLay.Place(c.Key.rectTransform, PadX, 5f, onKey ? innerW - unitW - 5f : innerW, 16f);
+            AvLay.Place(c.Value.rectTransform, PadX, 20f, onValue ? innerW - unitW - 5f : innerW, stacked ? 21f : 30f);
+            c.Unit.alignment = stacked ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
             c.Unit.gameObject.SetActive(true);
-            AvLay.Place(c.Unit.rectTransform, PadX, s.H - 22f, innerW, 16f);
+            AvLay.Place(c.Unit.rectTransform, stacked ? PadX : PadX + innerW - unitW, onKey ? 5f : stacked ? 40f : 28f, stacked ? innerW : unitW, 16f);
         }
     }
 
@@ -141,16 +140,8 @@ public sealed class AvStatRow : AvPart
 
     private static void RestyleCell(StatCell c)
     {
-        AvStyle m = AvStyleHost.FuiStyle("metric");
-        Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        if (edge.a <= 0.01f) edge = AvInk.Hairline.WithAlpha(0.45f);
-        c.Frame.Stroke = 1f;
-        c.Frame.Shade = 0.03f;
-        c.Frame.Recessed = true;
-        c.Frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.04f));
-        c.Frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
         Color stateInk = AvInk.State(c.State);
-        c.Rail.color = c.State == AvState.Caution || c.State == AvState.Danger || c.State == AvState.Ready
+        c.Rail.color = c.State == AvState.Caution || c.State == AvState.Danger
             ? stateInk
             : Color.clear;
         c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);

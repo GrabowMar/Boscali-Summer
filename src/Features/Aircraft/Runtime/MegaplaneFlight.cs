@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Collections.Generic;
 using System;
 using UnityEngine;
@@ -74,7 +75,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float heading = Mathf.Atan2(track.x, track.z) * Mathf.Rad2Deg +
             Mathf.Atan2(Mathf.Clamp(side / 8f, -30f, 30f), speed) * Mathf.Rad2Deg;
         float turn = Mathf.DeltaAngle(flight.heading, heading) * 0.45f;
-        float turnFromBank = 9.81f * Mathf.Tan(flight.bank * Mathf.Deg2Rad) * Mathf.Rad2Deg / Mathf.Max(speed, 30f);
+        float turnFromBank = Scalar.Pull * Mathf.Tan(flight.bank * Mathf.Deg2Rad) * Mathf.Rad2Deg / Mathf.Max(speed, 30f);
         ControlInputs input = tanker.GetInputs();
         input.throttle = Mathf.InverseLerp(MinSpeed, MaxSpeed, desired + EnergyTrade * climb);
         input.pitch = -climb / MaxClimb;
@@ -84,6 +85,10 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         tanker.FilterInputs();
         return true;
     }
+
+    private void OnEnable() => MegaplaneTemplate.LiveCount++;
+
+    private void OnDisable() => MegaplaneTemplate.LiveCount = Mathf.Max(0, MegaplaneTemplate.LiveCount - 1);
 
     private void Awake()
     {
@@ -221,7 +226,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float rate = RollRate * rollAuth;
         rollRate = Mathf.MoveTowards(rollRate, Mathf.Clamp((targetBank - bank) * 1.2f, -rate, rate), RollAccel * dt);
         bank += rollRate * dt;
-        float turn = 9.81f * Mathf.Tan(bank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg;
+        float turn = Scalar.Pull * Mathf.Tan(bank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg;
         turn += (input.yaw * RudderRate * yawAuth + asymThrust * 2.5f + (1f - yawAuth) * 2f * Sway(53f)) * Mathf.Clamp01(flatSpeed / 60f);
         if (damage != null) turn += damage.ForebodyYaw * Mathf.Clamp01(flatSpeed * flatSpeed / 14400f);
 
@@ -252,6 +257,8 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float porpoise = (1f - pitchAuth) * 7f * Mathf.Sin(Time.time * 2f * Mathf.PI * .07f);
         float slip = (1f - yawAuth) * 9f * Sway(71f) + asymThrust * 4f;
         float pitch = -Mathf.Asin(Mathf.Clamp(v.y / Mathf.Max(v.magnitude, 1f), -1f, 1f)) * Mathf.Rad2Deg - Mathf.Lerp(1f, 5f, slow) + porpoise;
+        // Nose up on its wheels it pressed its tail booms into the runway and was thrown off it: they need the height first.
+        if (aircraft.NetworkgearDeployed) pitch = Mathf.Max(pitch, -1f - .7f * aircraft.radarAlt);
         if (rolling) Steer(0f, heading, 0f, AttitudeKp, AttitudeKd);
         else Steer(pitch - noseLift * AssistPitch + Sway(0f) * .3f, heading + slip, bank + Sway(7f) * .6f, AttitudeKp, AttitudeKd);
     }
@@ -268,7 +275,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float side = Mathf.Abs(wingL - wingR) > .02f ? (wingL < wingR ? -1f : 1f) : (aircraft.NetId & 1) == 0 ? 1f : -1f;
         bank = Mathf.MoveTowards(bank, side * Mathf.Min(Mathf.Lerp(55f, 135f, asym), 5f + crash * (2f + 10f * asym)), RollRate * (1f + asym) * dt);
         float turnBank = Mathf.Clamp(bank, -80f, 80f);
-        heading = Mathf.Repeat(heading + Mathf.Clamp(9.81f * Mathf.Tan(turnBank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg, -3f, 3f) * dt, 360f);
+        heading = Mathf.Repeat(heading + Mathf.Clamp(Scalar.Pull * Mathf.Tan(turnBank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg, -3f, 3f) * dt, 360f);
         float pitch = Mathf.Lerp(0f, 25f + 35f * asym, crash / Mathf.Lerp(20f, 10f, asym)) + Sway(13f) * 6f;
         float slack = Mathf.Lerp(1f, .4f, crash / 15f);
         Steer(pitch, heading, bank, AttitudeKp * .6f * slack, AttitudeKd * .8f * slack);
@@ -521,6 +528,11 @@ internal static class MegaplaneHangars
 {
     internal const float AirStartHeight = 1500f;
     internal const float NearViewClip = .2f;
+
+    /// <summary>Speed of an aircraft too big for any hangar, which starts in the air instead; 0 for all others.</summary>
+    internal static float AirStartMs(AircraftDefinition d) => d == null ? 0f
+        : d.jsonKey == MegaplaneTemplate.Key ? (MegaplaneFlight.MinSpeed + MegaplaneFlight.MaxSpeed) * .5f
+        : d.jsonKey == Ff12Domain.JsonKey ? Ff12Domain.StartMs : 0f;
 
     internal static void Include(Hangar hangar)
     {

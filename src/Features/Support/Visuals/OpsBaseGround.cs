@@ -41,6 +41,8 @@ internal static class OpsBaseGround
     private static readonly float[] HeightScratch = new float[GridVertCount];
     private static readonly bool[] ValidScratch = new bool[GridVertCount];
     private static readonly bool[] NextValidScratch = new bool[GridVertCount];
+    private static readonly RaycastRequest[] RayRequestScratch = new RaycastRequest[GridVertCount];
+    private static readonly RaycastHit[] RayHitScratch = new RaycastHit[GridVertCount];
     private static readonly int[] GridTris = BuildGridTriangles();
 
     internal sealed class Surface
@@ -134,8 +136,7 @@ internal static class OpsBaseGround
                 s.Cx = 0.5f * (minX + maxX);
                 s.Cz = 0.5f * (minZ + maxZ);
                 if (s.NextMesh != null) UnityEngine.Object.Destroy(s.NextMesh);
-                // shortcut: samples the whole grid in one frame; batch it with RaycastCommand if a growing patch still hitches.
-                s.NextMesh = BuildDrapedGrid(w, terrain, s.Cx, s.Cz, s.HalfSpan, originGlobal);
+                s.NextMesh = BuildDrapedGrid(w, s.Cx, s.Cz, s.HalfSpan, originGlobal);
             }
 
             int seed = w.Seed;
@@ -207,7 +208,6 @@ internal static class OpsBaseGround
 
     private static Mesh BuildDrapedGrid(
         OpsBaseWire w,
-        OpsTerrain terrain,
         float cx,
         float cz,
         float halfSpan,
@@ -219,30 +219,73 @@ internal static class OpsBaseGround
         float sinH = MathF.Sin(rad);
 
         bool anyInvalid = false;
-        for (int iz = 0; iz <= GridN; iz++)
+        bool hasAssets = GameAssets.i != null;
+        if (hasAssets)
         {
-            float v = iz / (float)GridN;
-            float bz = cz - halfSpan + iz * step;
-            for (int ix = 0; ix <= GridN; ix++)
+            for (int iz = 0; iz <= GridN; iz++)
             {
-                float u = ix / (float)GridN;
-                float bx = cx - halfSpan + ix * step;
-                int idx = iz * GridStride + ix;
-                UvScratch[idx] = new Vector2(u, v);
-
-                if (terrain.TryExactSurfaceHeight(bx, bz, out float gy))
+                float v = iz / (float)GridN;
+                float bz = cz - halfSpan + iz * step;
+                int row = iz * GridStride;
+                for (int ix = 0; ix <= GridN; ix++)
                 {
-                    HeightScratch[idx] = gy;
-                    ValidScratch[idx] = true;
+                    float u = ix / (float)GridN;
+                    float bx = cx - halfSpan + ix * step;
+                    int idx = row + ix;
+                    UvScratch[idx] = new Vector2(u, v);
+                    float wx = w.X + bx * cosH + bz * sinH;
+                    float wz = w.Z - bx * sinH + bz * cosH;
+                    Vector3 origin = new GlobalPosition(wx, 0f, wz).ToLocalPosition() + Vector3.up * 10000f;
+                    RayRequestScratch[idx] = new RaycastRequest(
+                        origin, Vector3.down, 20000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.UseGlobal, false);
+                }
+            }
+
+            BatchRaycastService.ExecuteBatch(RayRequestScratch, RayHitScratch);
+
+            var terrainMat = GameAssets.i.terrainMaterial;
+            Collider lastHit = null;
+            bool lastHitIsTerrain = false;
+            for (int i = 0; i < GridVertCount; i++)
+            {
+                Collider col = RayHitScratch[i].collider;
+                if (!ReferenceEquals(col, lastHit))
+                {
+                    lastHit = col;
+                    lastHitIsTerrain = col != null && col.sharedMaterial == terrainMat && col.name != "surface";
+                }
+                if (lastHitIsTerrain)
+                {
+                    HeightScratch[i] = RayHitScratch[i].point.ToGlobalPosition().y;
+                    ValidScratch[i] = true;
                 }
                 else
                 {
-                    HeightScratch[idx] = originGlobal.y;
-                    ValidScratch[idx] = false;
+                    HeightScratch[i] = originGlobal.y;
+                    ValidScratch[i] = false;
                     anyInvalid = true;
                 }
-                NextValidScratch[idx] = false;
+                NextValidScratch[i] = false;
             }
+            Array.Clear(RayHitScratch, 0, GridVertCount);
+        }
+        else
+        {
+            for (int iz = 0; iz <= GridN; iz++)
+            {
+                float v = iz / (float)GridN;
+                int row = iz * GridStride;
+                for (int ix = 0; ix <= GridN; ix++)
+                {
+                    float u = ix / (float)GridN;
+                    int idx = row + ix;
+                    UvScratch[idx] = new Vector2(u, v);
+                    HeightScratch[idx] = originGlobal.y;
+                    ValidScratch[idx] = false;
+                    NextValidScratch[idx] = false;
+                }
+            }
+            anyInvalid = true;
         }
 
         // Smoothly relax any missed/non-terrain border vertices from valid terrain neighbors: zero cliff spikes or sea drops.

@@ -38,6 +38,11 @@ internal sealed class ControlTiles
     private byte[] pixelRim;
 
     public int Count => town.Length;
+    public int Columns => columns;
+    public int Rows => rows;
+    public int TownCount => towns.Length;
+    public (float X, float Z) TownPos(int index) => (towns[index].X, towns[index].Z);
+    public bool IsLandPoint(float x, float z) => isLand == null || isLand(x, z);
 
     public ControlTiles(float worldX, float worldZ, ControlTown[] towns, Func<float, float, bool> isLand)
     {
@@ -227,7 +232,7 @@ internal sealed class ControlZones
     private static readonly float[] Firm = { 0.24f, 0.63f, 1f };
     private const int Grips = 16, Rims = 64;
     private const byte Far = byte.MaxValue;
-    private static readonly Color32 Ours = new Color32(40, 150, 255, 255), Theirs = new Color32(255, 70, 54, 255);
+    private static readonly Color32 Ours = new Color32(44, 158, 255, 255), Theirs = new Color32(255, 68, 58, 255);
 
     public readonly ControlTiles Tiles;
     public readonly ControlTown[] Towns;
@@ -330,6 +335,9 @@ internal sealed class ControlZones
         for (int i = 0; i < pixels.Length; i++) pixels[i] = table[looks[tile[i]] * Rims + rim[i]];
     }
 
+    internal Color32[] BuildHexLookup(float strength, bool satellite) => Table(strength, satellite);
+    internal byte LookAt(int tileIndex) => tileIndex >= 0 && tileIndex < looks.Length ? looks[tileIndex] : (byte)0;
+
     private Color32[] Table(float strength, bool satellite)
     {
         var table = new Color32[(1 + 2 * Firm.Length * Grips) * Rims];
@@ -338,16 +346,18 @@ internal sealed class ControlZones
         {
             int kind = (look - 1) / Grips;
             bool foe = kind >= Firm.Length;
-            float grip = (look - 1) % Grips / (Grips - 1f), edge = 1f - Firm[kind % Firm.Length], size = 0.34f + 0.58f * grip;
+            int near = kind % Firm.Length;
+            bool frontline = near == 0;
+            float grip = (look - 1) % Grips / (Grips - 1f), edge = 1f - Firm[near], size = 0.34f + 0.58f * grip;
             float fill = (satellite ? 0.13f + 0.17f * grip + 0.10f * edge : 0.05f + 0.10f * grip + 0.05f * edge) * strength;
-            float line = (satellite ? 0.12f + 0.12f * grip + 0.14f * edge : 0.10f + 0.14f * grip + 0.12f * edge) * strength;
+            float line = (satellite ? 0.14f + 0.12f * grip + 0.15f * edge : 0.12f + 0.14f * grip + 0.13f * edge) * strength * (frontline ? 1.35f : 1f);
             Color32 ink = foe ? Theirs : Ours;
             for (int rim = 0; rim < ControlTiles.Water; rim++)
             {
                 float at = (rim + 0.5f) / ControlTiles.Water, inside = (size - at) * half;
                 float body = System.Math.Clamp(inside + 0.5f, 0f, 1f);
                 if (foe) body *= 1f - System.Math.Clamp((size * 0.62f - at) * half + 0.5f, 0f, 1f);
-                float a = fill * body + line * System.Math.Clamp(1.2f - MathF.Abs(inside - 1f), 0f, 1f);
+                float a = fill * body + line * System.Math.Clamp(1.3f - MathF.Abs(inside - 1f), 0f, 1f);
                 table[look * Rims + rim] = new Color32(ink.r, ink.g, ink.b, (byte)(System.Math.Min(a, 1f) * 255f));
             }
         }

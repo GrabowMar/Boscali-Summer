@@ -1,116 +1,55 @@
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 
-internal enum ArtKind : byte { None, Mask, Additive }
-
+/// <summary>The game's weapon pictures as clean white masks, so they take the HUD's own colour and no black box darkens the glass.</summary>
 internal static class StoreIcons
 {
-    private struct Entry
-    {
-        public Sprite Sprite;
-        public ArtBounds Ink;
-    }
-
     private sealed class Baked
     {
         public Texture2D Texture;
         public ArtBounds Ink;
     }
 
-    private static readonly List<Entry> entries = new List<Entry>(80);
+    private static readonly List<Sprite> sprites = new List<Sprite>(80);
     private static readonly Dictionary<Sprite, int> ids = new Dictionary<Sprite, int>(80);
     private static readonly StoreMaskCache<Baked> masks = new StoreMaskCache<Baked>();
-
     private static readonly HashSet<int> failed = new HashSet<int>();
-
-    private static readonly int[] queue = new int[8];
-    private static int queued;
-
-    public static Material Material;
 
     public static int Id(Sprite sprite)
     {
         if (sprite == null) return 0;
         if (ids.TryGetValue(sprite, out int id)) return id;
-        if (!StoreArtBounds.TryGet(sprite.name, out ArtBounds ink)) ink = ArtBounds.Whole;
-        entries.Add(new Entry { Sprite = sprite, Ink = ink });
-        id = entries.Count;
-        ids[sprite] = id;
-        return id;
+        sprites.Add(sprite);
+        return ids[sprite] = sprites.Count;
     }
 
-    private static Sprite SpriteOf(int id) => id > 0 && id <= entries.Count ? entries[id - 1].Sprite : null;
-
-    public static Sprite Get(int id)
+    /// <summary>The mask of a picture and the part of it that has ink; it is made on first use.</summary>
+    public static bool TryGet(int id, out Texture2D mask, out ArtBounds ink)
     {
-        Sprite sprite = SpriteOf(id);
-        return sprite != null && !sprite.packed && sprite.texture != null ? sprite : null;
-    }
-
-    public static ArtKind Pick(int id, out ArtBounds ink, out float width, out float height)
-    {
+        mask = null;
         ink = ArtBounds.Whole;
-        width = height = 0f;
-        Sprite sprite = SpriteOf(id);
-        if (sprite == null || sprite.texture == null) return ArtKind.None;
+        Sprite sprite = id > 0 && id <= sprites.Count ? sprites[id - 1] : null;
+        if (sprite == null || sprite.texture == null) return false;
         int key = sprite.GetInstanceID();
-        if (masks.TryGet(key, out Baked baked))
+        if (!masks.TryGet(key, out Baked baked))
         {
-            ink = baked.Ink;
-            width = baked.Texture.width;
-            height = baked.Texture.height;
-            return ArtKind.Mask;
-        }
-        if (!failed.Contains(key))
-        {
-            Queue(id);
-            return ArtKind.None;
-        }
-        sprite = Get(id);
-        if (sprite == null || Material == null) return ArtKind.None;
-        ink = entries[id - 1].Ink;
-        width = sprite.rect.width;
-        height = sprite.rect.height;
-        return ArtKind.Additive;
-    }
-
-    public static Texture2D MaskOf(int id)
-    {
-        Sprite sprite = SpriteOf(id);
-        return sprite != null && masks.TryGet(sprite.GetInstanceID(), out Baked baked) ? baked.Texture : null;
-    }
-
-    private static void Queue(int id)
-    {
-        for (int i = 0; i < queued; i++) if (queue[i] == id) return;
-        if (queued < queue.Length) queue[queued++] = id;
-    }
-
-    public static void Bake()
-    {
-        while (queued > 0)
-        {
-            int id = queue[0];
-            Array.Copy(queue, 1, queue, 0, --queued);
-            Sprite sprite = SpriteOf(id);
-            if (sprite == null || sprite.texture == null) continue;
-            int key = sprite.GetInstanceID();
-            if (failed.Contains(key) || masks.TryGet(key, out _)) continue;
-            Baked baked = null;
-            try { baked = BakeOne(sprite); }
+            if (failed.Contains(key)) return false;
+            try { baked = Bake(sprite); }
             catch (Exception e) { PatchGuard.Report("Hud.StoreMask", e); }
-            if (baked == null) failed.Add(key);
-            else Release(masks.Add(key, baked));
-            return;
+            if (baked == null) { failed.Add(key); return false; }
+            Release(masks.Add(key, baked));
         }
+        mask = baked.Texture;
+        ink = baked.Ink;
+        return true;
     }
 
-    private static Baked BakeOne(Sprite sprite)
+    private static Baked Bake(Sprite sprite)
     {
         Texture source = sprite.texture;
         Rect part = sprite.packed ? sprite.textureRect : sprite.rect;
@@ -130,7 +69,7 @@ internal static class StoreIcons
             byte[] pixels = texture.GetRawTextureData();
             if (!StoreMask.Convert(pixels, w, h, out ArtBounds ink)) return null;
             texture.LoadRawTextureData(pixels);
-            texture.Apply(false, false);
+            texture.Apply(false, true);
             ok = true;
             return new Baked { Texture = texture, Ink = ink };
         }
@@ -144,29 +83,14 @@ internal static class StoreIcons
 
     private static void Release(Baked baked)
     {
-        if (baked == null || baked.Texture == null) return;
-        if (Application.isPlaying) UnityEngine.Object.Destroy(baked.Texture);
-        else UnityEngine.Object.DestroyImmediate(baked.Texture);
+        if (baked != null && baked.Texture != null) UnityEngine.Object.Destroy(baked.Texture);
     }
 
     public static void Clear()
     {
         masks.Clear(Release);
         failed.Clear();
-        entries.Clear();
+        sprites.Clear();
         ids.Clear();
-        Material = null;
-        queued = 0;
     }
-}
-
-internal readonly struct ArtSlot
-{
-    public readonly int Icon;
-    public readonly ArtPlace Place;
-    public readonly ScopeTone Tone;
-    public readonly float Alpha;
-    public readonly bool Mask;
-
-    public ArtSlot(int icon, in ArtPlace place, ScopeTone tone, float alpha, bool mask) { Icon = icon; Place = place; Tone = tone; Alpha = alpha; Mask = mask; }
 }

@@ -198,7 +198,9 @@ internal static class CommsText
 
     public static int Bearing(float fromX, float fromZ, float toX, float toZ)
     {
+        if (!float.IsFinite(fromX) || !float.IsFinite(fromZ) || !float.IsFinite(toX) || !float.IsFinite(toZ)) return 0;
         double degrees = Math.Atan2(toX - fromX, toZ - fromZ) * 180.0 / Math.PI;
+        if (double.IsNaN(degrees) || double.IsInfinity(degrees)) return 0;
         int rounded = (int)Math.Round(degrees);
         return ((rounded % 360) + 360) % 360;
     }

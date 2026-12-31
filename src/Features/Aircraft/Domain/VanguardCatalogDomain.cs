@@ -45,11 +45,14 @@ internal static class VanguardPrefabHashes
     public const int Veil = 0x5647564C;       // VGVL
     public const int Tempest = 0x5647544D;    // VGTM
     public const int Skyweb = 0x56475357;     // VGSW
+    public const int Kraken = 0x56474B52;     // VGKR
+    public const int KrakenDart = 0x56474B44; // VGKD
 
     public static readonly int[] All =
     {
         BaitChute, Blackout, Wasp, WaspEr, Hornet, Crockett, Tecton,
         Hadrian, Fenrir, FenrirAt, DropTank, Veil, Tempest, Skyweb,
+        Kraken, KrakenDart,
     };
 }
 
@@ -144,6 +147,16 @@ internal static class VanguardKeys
     public const string TempestInfo = "WI_VG_Tempest";
     public const string ViperInfo = "WI_VG_Viper";
     public const string SkywebInfo = "WI_VG_Skyweb";
+    // XPB-7 Cathode particle-beam pod
+    public const string CathodeMount = "VG_Cathode_Pod";
+    public const string CathodeInfo = "WI_VG_Cathode";
+
+    // AGM-166 Kraken: the carrier missile, its darts, the mount and both WeaponInfo names
+    public const string Kraken = "VG_Kraken";
+    public const string KrakenDart = "VG_KrakenDart";
+    public const string KrakenMount = "VG_Kraken_Single";
+    public const string KrakenInfo = "WI_VG_Kraken";
+    public const string KrakenDartInfo = "WI_VG_KrakenDart";
 
     public static bool IsSteerable(VanguardRole role) =>
         role == VanguardRole.Decoy || role == VanguardRole.Drone || role == VanguardRole.Glider ||
@@ -212,6 +225,8 @@ internal static class VanguardPrices
             case VanguardKeys.Veil: return 0.025f;
             case VanguardKeys.Tempest: return 0.65f;
             case VanguardKeys.Skyweb: return 0.05f;
+            case VanguardKeys.Kraken: return 0.55f;
+            case VanguardKeys.KrakenDart: return 0.03f;
             default: return 0f;
         }
     }

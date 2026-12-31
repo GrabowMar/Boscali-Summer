@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Net;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -16,8 +18,27 @@ internal static class AirframeInternals
 {
     internal const string Structure = "_Struct", Sill = "_Sill", Far = "_LOD", Shape = "_Collider";
     internal const string NativeSkinShader = "Shader Graphs/AircraftSkin";
+    private const int MaxBundleBytes = 256 * 1024 * 1024;
+
+    private sealed class LazyMapSlot
+    {
+        internal Material Material;
+        internal int PropertyId;
+        internal string BundleName;
+        internal string AssetName;
+        internal Texture Fallback;
+        internal TextureWrapMode? WrapMode;
+        internal bool Bound;
+    }
 
     private static readonly Dictionary<string, Material> stock = new Dictionary<string, Material>(StringComparer.Ordinal);
+    private static readonly HashSet<string> openedInternalsBundles = new HashSet<string>(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Dictionary<string, List<string>>> bundleAssetIndex =
+        new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.Ordinal);
+    private static readonly Dictionary<Material, List<LazyMapSlot>> lazySlotsByMaterial = new Dictionary<Material, List<LazyMapSlot>>();
+    private static readonly Dictionary<string, List<LazyMapSlot>> lazySlotsByBundle =
+        new Dictionary<string, List<LazyMapSlot>>(StringComparer.Ordinal);
+    private static readonly HashSet<Texture2D> trackedInternalsMaps = new HashSet<Texture2D>();
     private static readonly int[] BundleTexturePropertyIds =
     {
         ShaderIds.BaseMap, ShaderIds.MainTex, ShaderIds.BumpMap, ShaderIds.MetallicGlossMap,
@@ -32,7 +53,8 @@ internal static class AirframeInternals
     /// <param name="turned">For art that looks forward in its own frame. Imported art looks backwards there, and so do the bundle's meshes.</param>
     internal static void Install(string bundle, string skinPrefix, Transform art, Dictionary<string, Transform> nodes, bool turned = false)
     {
-        AssetBundle pack = AssetStore.Bundle(bundle);
+        if (!string.IsNullOrEmpty(bundle)) openedInternalsBundles.Add(bundle);
+        AssetBundle pack = AssetStore.Bundle(bundle, MaxBundleBytes);
         GameObject prefab = pack != null ? pack.LoadAsset<GameObject>("Internals") : null;
         if (prefab == null) throw new InvalidOperationException(bundle + " is missing, and with it everything this aircraft can be hit on.");
         foreach (string name in new List<string>(nodes.Keys))
@@ -72,8 +94,296 @@ internal static class AirframeInternals
     /// </summary>
     internal static Texture2D Map(string bundle, string name)
     {
-        AssetBundle pack = AssetStore.Bundle(bundle);
-        return pack != null ? pack.LoadAsset<Texture2D>(name) : null;
+        if (string.IsNullOrEmpty(bundle) || string.IsNullOrEmpty(name)) return null;
+        openedInternalsBundles.Add(bundle);
+        AssetBundle pack = AssetStore.Bundle(bundle, MaxBundleBytes);
+        if (pack == null) return null;
+        Texture2D tex = LoadAssetFromBundle<Texture2D>(bundle, pack, name, isMaterial: false);
+        if (tex != null) trackedInternalsMaps.Add(tex);
+        return tex;
+    }
+
+    internal static bool HasBundleAsset(string bundleName, string assetName)
+    {
+        if (string.IsNullOrEmpty(bundleName) || string.IsNullOrEmpty(assetName)) return false;
+        openedInternalsBundles.Add(bundleName);
+        AssetBundle pack = AssetStore.Bundle(bundleName, MaxBundleBytes);
+        if (pack == null) return false;
+        if (pack.Contains(assetName)) return true;
+        string stem = StripPng(assetName);
+        return GetBundleAssetIndex(bundleName, pack).ContainsKey(stem);
+    }
+
+    /// <summary>
+    /// Records an internals texture slot on a template material without decompressing the Texture2D at boot.
+    /// Live instances call <see cref="EnsureMaterialMapsBound"/> before cloning; Menu return restores <paramref name="fallback"/>
+    /// before calling <see cref="Resources.UnloadAsset"/> so no live material ever points at an evicted texture.
+    /// </summary>
+    internal static bool BindLazyMap(
+        Material material,
+        int propertyId,
+        string bundleName,
+        string assetName,
+        Texture fallback = null,
+        TextureWrapMode? wrapMode = null)
+    {
+        if (material == null) return false;
+        if (string.IsNullOrEmpty(bundleName) || string.IsNullOrEmpty(assetName) || !HasBundleAsset(bundleName, assetName))
+        {
+            if (fallback != null) material.SetTexture(propertyId, fallback);
+            return false;
+        }
+        material.SetTexture(propertyId, fallback);
+        var slot = new LazyMapSlot
+        {
+            Material = material,
+            PropertyId = propertyId,
+            BundleName = bundleName,
+            AssetName = assetName,
+            Fallback = fallback,
+            WrapMode = wrapMode,
+            Bound = false,
+        };
+        if (!lazySlotsByMaterial.TryGetValue(material, out List<LazyMapSlot> byMat))
+            lazySlotsByMaterial[material] = byMat = new List<LazyMapSlot>(2);
+        for (int i = byMat.Count - 1; i >= 0; i--)
+            if (byMat[i].PropertyId == propertyId) byMat.RemoveAt(i);
+        byMat.Add(slot);
+
+        if (!lazySlotsByBundle.TryGetValue(bundleName, out List<LazyMapSlot> byBundle))
+            lazySlotsByBundle[bundleName] = byBundle = new List<LazyMapSlot>(4);
+        byBundle.Add(slot);
+        return true;
+    }
+
+    internal static bool HasLazyMap(Material material, int propertyId)
+    {
+        if (material == null || !lazySlotsByMaterial.TryGetValue(material, out List<LazyMapSlot> slots)) return false;
+        for (int i = 0; i < slots.Count; i++)
+            if (slots[i].PropertyId == propertyId) return true;
+        return false;
+    }
+
+    internal static void EnsureMaterialMapsBound(Material material)
+    {
+        if (material == null || !lazySlotsByMaterial.TryGetValue(material, out List<LazyMapSlot> slots)) return;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            LazyMapSlot slot = slots[i];
+            if (!slot.Bound) BindSlot(slot);
+        }
+    }
+
+    internal static void EnsureBundleMapsBound(string bundleName)
+    {
+        if (string.IsNullOrEmpty(bundleName) || !lazySlotsByBundle.TryGetValue(bundleName, out List<LazyMapSlot> slots)) return;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            LazyMapSlot slot = slots[i];
+            if (!slot.Bound && slot.Material != null) BindSlot(slot);
+        }
+    }
+
+    private static void BindSlot(LazyMapSlot slot)
+    {
+        Texture2D tex = Map(slot.BundleName, slot.AssetName);
+        if (tex != null && slot.WrapMode.HasValue) tex.wrapMode = slot.WrapMode.Value;
+        slot.Material.SetTexture(slot.PropertyId, tex != null ? (Texture)tex : slot.Fallback);
+        slot.Bound = true;
+    }
+
+    /// <summary>
+    /// Menu-return cleanup (order 40): nulls/restores fallback on every bound internals material slot BEFORE calling
+    /// <see cref="Resources.UnloadAsset"/> on each tracked internals Texture2D (leaving live mesh AssetBundles intact).
+    /// </summary>
+    internal static void ReleaseLoadedMaps()
+    {
+        List<Material> deadMaterials = null;
+        foreach (KeyValuePair<Material, List<LazyMapSlot>> kv in lazySlotsByMaterial)
+        {
+            Material mat = kv.Key;
+            List<LazyMapSlot> slots = kv.Value;
+            if (mat == null)
+            {
+                if (deadMaterials == null) deadMaterials = new List<Material>();
+                deadMaterials.Add(mat);
+                for (int i = 0; i < slots.Count; i++) slots[i].Bound = false;
+                continue;
+            }
+            for (int i = 0; i < slots.Count; i++)
+            {
+                LazyMapSlot slot = slots[i];
+                mat.SetTexture(slot.PropertyId, slot.Fallback);
+                slot.Bound = false;
+            }
+        }
+        if (deadMaterials != null)
+        {
+            for (int i = 0; i < deadMaterials.Count; i++) lazySlotsByMaterial.Remove(deadMaterials[i]);
+            foreach (List<LazyMapSlot> bundleSlots in lazySlotsByBundle.Values)
+                bundleSlots.RemoveAll(s => s.Material == null);
+        }
+        foreach (Texture2D tex in trackedInternalsMaps)
+            if (tex != null) Resources.UnloadAsset(tex);
+        trackedInternalsMaps.Clear();
+    }
+
+    /// <summary>Shutdown-only cleanup: evicts internals maps and unloads all tracked *.internals.bundle handles.</summary>
+    internal static void ReleaseAllInternalsBundles()
+    {
+        ReleaseLoadedMaps();
+        lazySlotsByMaterial.Clear();
+        lazySlotsByBundle.Clear();
+        foreach (string bundleName in openedInternalsBundles)
+        {
+            bundleAssetIndex.Remove(bundleName);
+            AssetStore.ReleaseBundle(bundleName, true);
+        }
+        openedInternalsBundles.Clear();
+        bundleAssetIndex.Clear();
+        stock.Clear();
+    }
+
+    internal static void ClearBundleAssetIndex(string bundleResource)
+    {
+        if (!string.IsNullOrEmpty(bundleResource)) bundleAssetIndex.Remove(bundleResource);
+    }
+
+    internal static GameObject LoadBundlePrefab(
+        string bundleResource,
+        int maxBytes,
+        string prefabName,
+        Dictionary<string, Texture2D> texCache = null,
+        Dictionary<string, Material> matCache = null,
+        Action<GameObject> rebindShaders = null)
+    {
+        if (string.IsNullOrEmpty(bundleResource) || string.IsNullOrEmpty(prefabName)) return null;
+        AssetBundle bundle = OpenAssetBundle(bundleResource, maxBytes);
+        if (bundle == null) return null;
+        GameObject go = LoadAssetFromBundle<GameObject>(bundleResource, bundle, prefabName, isMaterial: false);
+        if (go == null) return null;
+        if (rebindShaders != null) rebindShaders(go);
+        else AssetStore.UseGameShaders(go);
+        if (texCache != null || matCache != null) IndexPrefabAssets(go, texCache, matCache);
+        return go;
+    }
+
+    internal static void IndexPrefabAssets(GameObject go, Dictionary<string, Texture2D> texCache, Dictionary<string, Material> matCache)
+    {
+        if (go == null) return;
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null) continue;
+            Material[] mats = r.sharedMaterials;
+            if (mats == null) continue;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material mat = mats[i];
+                if (mat == null) continue;
+                if (matCache != null && !matCache.ContainsKey(mat.name)) matCache[mat.name] = mat;
+                if (texCache != null) IndexMaterialTextures(mat, texCache);
+            }
+        }
+    }
+
+    internal static Texture2D LoadBundleTexture(
+        string bundleResource,
+        int maxBytes,
+        Dictionary<string, Texture2D> cache,
+        string name)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        if (cache != null && cache.TryGetValue(name, out Texture2D cached)) return cached;
+        string stem = StripPng(name);
+        if (cache != null && !string.Equals(stem, name, StringComparison.Ordinal) && cache.TryGetValue(stem, out cached))
+            return cached;
+        AssetBundle bundle = OpenAssetBundle(bundleResource, maxBytes);
+        Texture2D tex = bundle != null ? LoadAssetFromBundle<Texture2D>(bundleResource, bundle, name, isMaterial: false) : null;
+        if (cache != null)
+        {
+            cache[name] = tex;
+            if (!string.Equals(stem, name, StringComparison.Ordinal)) cache[stem] = tex;
+        }
+        return tex;
+    }
+
+    internal static Material LoadBundleMaterial(
+        string bundleResource,
+        int maxBytes,
+        Dictionary<string, Material> matCache,
+        Dictionary<string, Texture2D> texCache,
+        string name,
+        Action<Material> rebindShader = null)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        if (matCache != null && matCache.TryGetValue(name, out Material cached)) return cached;
+        AssetBundle bundle = OpenAssetBundle(bundleResource, maxBytes);
+        Material mat = bundle != null ? LoadAssetFromBundle<Material>(bundleResource, bundle, name, isMaterial: true) : null;
+        if (mat != null)
+        {
+            if (rebindShader != null) rebindShader(mat);
+            else AssetStore.UseGameShader(mat);
+            if (texCache != null) IndexMaterialTextures(mat, texCache);
+        }
+        if (matCache != null) matCache[name] = mat;
+        return mat;
+    }
+
+    private static AssetBundle OpenAssetBundle(string bundleResource, int maxBytes) =>
+        maxBytes > 0 ? AssetStore.Bundle(bundleResource, maxBytes) : AssetStore.Bundle(bundleResource);
+
+    private static string StripPng(string name) =>
+        name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
+
+    private static Dictionary<string, List<string>> GetBundleAssetIndex(string bundleResource, AssetBundle bundle)
+    {
+        if (bundleAssetIndex.TryGetValue(bundleResource, out Dictionary<string, List<string>> index)) return index;
+        index = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        string[] paths = bundle.GetAllAssetNames();
+        if (paths != null)
+        {
+            for (int i = 0; i < paths.Length; i++)
+            {
+                string path = paths[i];
+                if (string.IsNullOrEmpty(path)) continue;
+                string stem = Path.GetFileNameWithoutExtension(path);
+                if (string.IsNullOrEmpty(stem)) continue;
+                if (!index.TryGetValue(stem, out List<string> list))
+                    index[stem] = list = new List<string>(1);
+                list.Add(path);
+            }
+        }
+        bundleAssetIndex[bundleResource] = index;
+        return index;
+    }
+
+    private static T LoadAssetFromBundle<T>(string bundleResource, AssetBundle bundle, string name, bool isMaterial) where T : Object
+    {
+        string stem = StripPng(name);
+        Dictionary<string, List<string>> index = GetBundleAssetIndex(bundleResource, bundle);
+        if (index.TryGetValue(stem, out List<string> candidates))
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    string path = candidates[i];
+                    bool preferred = isMaterial
+                        ? path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase)
+                        : typeof(T) == typeof(GameObject)
+                            ? path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase)
+                            : !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) &&
+                              !path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) &&
+                              !path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase);
+                    if ((pass == 0) != preferred) continue;
+                    T asset = bundle.LoadAsset<T>(path);
+                    if (asset != null) return asset;
+                }
+            }
+        }
+        T direct = bundle.LoadAsset<T>(name);
+        if (direct != null) return direct;
+        return !string.Equals(stem, name, StringComparison.Ordinal) ? bundle.LoadAsset<T>(stem) : null;
     }
 
     /// <summary>
@@ -296,8 +606,6 @@ internal static class AirframeInternals
         Texture normalTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_Normal", authoredSkin, ShaderIds.BumpMap);
         Texture metalTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_Metallic", authoredSkin, ShaderIds.MetallicGlossMap);
         Texture aoTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_AO", authoredSkin, ShaderIds.OcclusionMap);
-        Texture scars = !string.IsNullOrEmpty(internalsBundle) ? Map(internalsBundle, "Damage") : null;
-        Texture dmgNorm = !string.IsNullOrEmpty(internalsBundle) ? Map(internalsBundle, "NormalDmg") : null;
 
         if (!string.IsNullOrEmpty(logTag) && (baseTex == null || normalTex == null || metalTex == null || aoTex == null))
         {
@@ -345,8 +653,11 @@ internal static class AirframeInternals
                 if (normalTex != null) mat.SetTexture(ShaderIds.Normal, normalTex);
                 if (metalTex != null) mat.SetTexture(ShaderIds.Metallic, metalTex);
                 if (aoTex != null) mat.SetTexture(ShaderIds.AO, aoTex);
-                if (scars != null) mat.SetTexture(ShaderIds.BasecolorDmg, scars);
-                if (dmgNorm != null) mat.SetTexture(ShaderIds.NormalDmg, dmgNorm);
+                if (!string.IsNullOrEmpty(internalsBundle))
+                {
+                    BindLazyMap(mat, ShaderIds.BasecolorDmg, internalsBundle, "Damage");
+                    BindLazyMap(mat, ShaderIds.NormalDmg, internalsBundle, "NormalDmg");
+                }
                 ResetSkinScalars(mat, bumpScale);
             }
             else if (tex != null && mat.HasProperty(ShaderIds.BaseMap))
@@ -358,6 +669,76 @@ internal static class AirframeInternals
             liveryMaterials[i] = mat;
         }
     }
+
+    /// <summary>
+    /// Assigns a shared livery material to <paramref name="slot"/> when undamaged; when damaged (&lt; 100 HP),
+    /// matches vanilla <c>UnitPart.ApplyDamage</c> on slot 0 or clones only <paramref name="slot"/> with tracked cleanup.
+    /// </summary>
+    internal static void ApplyPaintSlot(Renderer renderer, int slot, Material paint, float hitPoints)
+    {
+        if (renderer == null || paint == null) return;
+        EnsureMaterialMapsBound(paint);
+        Material[] all = renderer.sharedMaterials;
+        if (slot < 0 || slot >= all.Length) return;
+
+        if (hitPoints >= 100f)
+        {
+            all[slot] = paint;
+            renderer.sharedMaterials = all;
+            if (renderer.TryGetComponent(out AirframeSlotMaterialTracker tracker)) tracker.Release(slot);
+            return;
+        }
+
+        if (slot == 0)
+        {
+            all[0] = paint;
+            renderer.sharedMaterials = all;
+            renderer.material.SetFloat(ShaderIds.HitPoints, hitPoints);
+            return;
+        }
+
+        var clone = new Material(paint);
+        clone.SetFloat(ShaderIds.HitPoints, hitPoints);
+        all[slot] = clone;
+        renderer.sharedMaterials = all;
+        AirframeSlotMaterialTracker.Track(renderer, slot, clone);
+    }
+}
+
+/// <summary>Tracks cloned per-slot livery materials created for damaged multi-material renderers and destroys them on release/destroy.</summary>
+internal sealed class AirframeSlotMaterialTracker : MonoBehaviour
+{
+    private readonly Dictionary<int, Material> owned = new Dictionary<int, Material>();
+
+    internal static void Track(Renderer renderer, int slot, Material material)
+    {
+        if (!renderer.TryGetComponent(out AirframeSlotMaterialTracker tracker))
+            tracker = renderer.gameObject.AddComponent<AirframeSlotMaterialTracker>();
+        tracker.Set(slot, material);
+    }
+
+    internal void Set(int slot, Material material)
+    {
+        if (owned.TryGetValue(slot, out Material previous) && previous != null && previous != material)
+            Destroy(previous);
+        owned[slot] = material;
+    }
+
+    internal void Release(int slot)
+    {
+        if (owned.TryGetValue(slot, out Material previous))
+        {
+            owned.Remove(slot);
+            if (previous != null) Destroy(previous);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        foreach (Material m in owned.Values)
+            if (m != null) Destroy(m);
+        owned.Clear();
+    }
 }
 
 /// <summary>
@@ -365,7 +746,7 @@ internal static class AirframeInternals
 /// skin once it is holed or a joint is torn. An undamaged aircraft draws none of it and runs no update.
 /// </summary>
 [DefaultExecutionOrder(100)]
-internal sealed class AirframeSkin : MonoBehaviour
+internal sealed class AirframeSkin : MonoBehaviour, ICustomDamageSkin
 {
     private const float HolesBelow = 97f;      // the skin shader opens nothing above 96 hp
 
@@ -425,10 +806,18 @@ internal sealed class AirframeSkin : MonoBehaviour
         part.damageMaterial = Scorch();
         for (int i = 0; i < skins.Length; i++)
         {
-            Material[] mine = skins[i].materials;      // instances the renderer owns, so the game's own .material finds the same one
-            owned.AddRange(mine);
-            painted.Add(mine[slots[i]]);
-            if (!IsFar(skins[i])) scarred.Add(mine[slots[i]]);
+            Renderer r = skins[i];
+            if (r == null) continue;
+            Material[] shared = r.sharedMaterials;
+            int slot = slots[i];
+            if (slot < 0 || slot >= shared.Length || shared[slot] == null) continue;
+            AirframeInternals.EnsureMaterialMapsBound(shared[slot]);
+            Material clone = new Material(shared[slot]);
+            shared[slot] = clone;
+            r.sharedMaterials = shared;
+            owned.Add(clone);
+            painted.Add(clone);
+            if (!IsFar(r)) scarred.Add(clone);
         }
         part.onApplyDamage += _ => enabled = true;
         part.OnDetach += Tear;
@@ -459,6 +848,11 @@ internal sealed class AirframeSkin : MonoBehaviour
         torn.Add(broken);
         shown = -1f;
         enabled = true;
+    }
+
+    public void SyncDamageSkin()
+    {
+        if (part != null) Follow();
     }
 
     // The game writes _HitPoints to a renderer's first material only, and not at all on repair.

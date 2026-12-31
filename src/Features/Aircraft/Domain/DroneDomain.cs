@@ -327,6 +327,19 @@ internal static partial class RemoraArcher
 
     public const float RecoverSpeed = 165f, RecoveredSpeed = 215f;
 
+    // A drone thrown off a ship is slow and just above the sea: below this height it regains its speed in a climb, so steep that its engine alone holds it up.
+    public const float ClimbOutHeight = 150f, ClimbOut = 1.2f;
+
+    // Round a ship or vehicle, which it cannot fly in formation with, it circles.
+    public const float WatchRadius = 1200f, WatchHeight = 300f, WatchSpeed = 220f;
+
+    // From a drone this far from its ship to the point it steers for.
+    public static Vector3 Watch(Vector3 radial, Vector3 forward)
+    {
+        const float scale = GlaiveProfile.OrbitRadius / WatchRadius;
+        return GlaiveProfile.OrbitOffset(radial * scale, forward) / scale;
+    }
+
     public static RemoraPhase Decide(bool hasTarget, int left, bool designated, bool cueSpent, bool ramMode = false, bool gunReady = false)
     {
         if (!hasTarget) return RemoraPhase.Escort;

@@ -887,3 +887,10 @@ internal sealed class OceanWakeTrail
         if (validCount == 0 && !track.Seen) track.Id = 0;
     }
 }
+
+/// <summary>Gates ocean replacement off non-playable states (MainMenu, Encyclopedia, loading/waiting) to avoid double-attach.</summary>
+internal static class OceanAttachPolicy
+{
+    internal static bool CanAttach(bool isEncyclopedia, bool isMenu, bool isUninitialized, bool isServerWaiting) =>
+        !isEncyclopedia && !isMenu && !isUninitialized && !isServerWaiting;
+}

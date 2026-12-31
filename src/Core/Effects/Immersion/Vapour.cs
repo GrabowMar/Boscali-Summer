@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
@@ -30,13 +31,22 @@ internal sealed class Vapour
     private const float MinEmit = 0.03f;
     private const float CabinFadeMeters = 1.2f;
 
-    private static readonly float[] ConeT = { 0.06f, 0.22f, 0.42f, 0.64f, 0.86f, 0.98f };
+    private static readonly float[] ConeT = { 0.04f, 0.16f, 0.34f, 0.58f, 0.82f, 0.98f };
+    private static readonly float[] ConeRadiusScale = BuildConeRadiusScale();
     private static readonly System.Comparison<Candidate> CandidateOrder = CompareCandidates;
+
+    private static float[] BuildConeRadiusScale()
+    {
+        var scales = new float[ConeT.Length];
+        for (int i = 0; i < ConeT.Length; i++) scales[i] = (float)System.Math.Pow(ConeT[i], 0.9);
+        return scales;
+    }
 
     private enum TrailKind : byte
     {
         Tip = 0,
         Sheet = 1,
+        Lex = 2,
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -69,6 +79,7 @@ internal sealed class Vapour
     private struct LoadState
     {
         public Vector3 PrevVelocity;
+        public float PrevVelTime;
         public float Load;
         public int Seen;
         public bool HasPrev;
@@ -84,6 +95,7 @@ internal sealed class Vapour
         public float Cone;
         public float Tip;
         public float Sheet;
+        public float Lex;
         public float Score;
     }
 
@@ -93,6 +105,9 @@ internal sealed class Vapour
         public int Start;
         public int Count;
         public GlobalPosition Last;
+        public GlobalPosition LiveHead;
+        public float LiveHeadStrength;
+        public bool HasLiveHead;
         public float LastBirth;
         public float LastU;
         public float Phase;
@@ -102,6 +117,7 @@ internal sealed class Vapour
         public int Seen;
         public bool Fresh = true;
         public bool Active;
+        public bool IsFocus;
     }
 
     private sealed class Craft
@@ -116,6 +132,7 @@ internal sealed class Vapour
         public float ConeNow;
         public float TipNow;
         public float SheetNow;
+        public float LexNow;
         public bool AnchorsReady;
     }
 
@@ -129,7 +146,7 @@ internal sealed class Vapour
     private readonly List<VaporTrail> detached = new List<VaporTrail>(16);
     private readonly Stack<VaporTrail> trailPool = new Stack<VaporTrail>(24);
     private readonly Stack<Craft> craftPool = new Stack<Craft>(12);
-    private readonly Evaluated[] eval = new Evaluated[NodeRingCapacity];
+    private readonly Evaluated[] eval = new Evaluated[NodeRingCapacity + 1];
     private readonly Plane[] frustumPlanes = new Plane[6];
 
     private Material material;
@@ -148,6 +165,8 @@ internal sealed class Vapour
     private int activeCrafts;
     private int packedVertexCount;
     private int packedIndexCount;
+    private int zeroVertFrames;
+    private byte lastZeroReason;
     private float qualityScale = 1f;
     private int nodeCapacity = NodeRingCapacity;
     private float lastBuildTime = -100f;
@@ -175,21 +194,25 @@ internal sealed class Vapour
         if (boundDatum != null && boundDatum != datum) Reset();
         frame++;
         if (now < lastBuildTime) lastBuildTime = -100f;
-        qualityScale = Mathf.Clamp(FxBus.Scales.Particles, 0.5f, 1f);
-        int budget = VapourMath.TrackedBudget(qualityScale);
-        int cap = VapourMath.NodeCapacity(qualityScale);
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        byte tier = vp.VapourTier;
+        bool activeEnabled = enabled && tier >= 1 && vp.VapourMaxCraft > 0;
+        qualityScale = Mathf.Clamp(vp.ParticleScale, 0.5f, 1f);
+        int budget = activeEnabled ? Mathf.Min(12, vp.VapourMaxCraft) : 0;
+        int cap = activeEnabled ? Mathf.Clamp(vp.VapourMaxNodes, 16, NodeRingCapacity) : 48;
+        float farInterval = vp.VapourRateHz > 1f ? Mathf.Max(FarRebuildInterval, 1f / (vp.VapourRateHz * 0.65f)) : FarRebuildInterval;
         nodeCapacity = cap;
         eyeLocalWorld = eye.transform.position;
         eyeGlobal = eyeLocalWorld.ToGlobalPosition();
         eyeDatumLocal = datum.InverseTransformPoint(eyeLocalWorld);
         bool nearGeometry = false;
 
-        if (enabled)
+        if (activeEnabled)
         {
-            CollectCandidates(humidity01, dt);
+            CollectCandidates(humidity01, dt, now, tier);
             if (candidates.Count > budget) candidates.Sort(CandidateOrder);
             int take = candidates.Count < budget ? candidates.Count : budget;
-            for (int i = 0; i < take; i++) StepCraft(candidates[i], dt, now, level, ref nearGeometry);
+            for (int i = 0; i < take; i++) StepCraft(candidates[i], dt, now, level, tier, ref nearGeometry);
         }
 
         PeakCone = 0f;
@@ -212,13 +235,14 @@ internal sealed class Vapour
                 craft.ConeNow = VapourMath.Onset(craft.ConeNow, 0f, dt, 0.06f, 0.25f);
                 craft.TipNow = VapourMath.Onset(craft.TipNow, 0f, dt, 0.12f, 0.28f);
                 craft.SheetNow = VapourMath.Onset(craft.SheetNow, 0f, dt, 0.10f, 0.22f);
+                craft.LexNow = VapourMath.Onset(craft.LexNow, 0f, dt, 0.09f, 0.20f);
             }
             if (craft.Plane == null || (!seen && frame - craft.Seen > 600))
             {
                 craftGone.Add(pair);
                 continue;
             }
-            if ((craft.ConeNow > 0.015f || craft.TipNow > 0.015f || craft.SheetNow > 0.015f) &&
+            if ((craft.ConeNow > 0.015f || craft.TipNow > 0.015f || craft.SheetNow > 0.015f || craft.LexNow > 0.015f) &&
                 (craft.Plane.transform.position - eyeLocalWorld).sqrMagnitude < nearSq)
                 nearGeometry = true;
         }
@@ -275,7 +299,7 @@ internal sealed class Vapour
         if (!hasGeometry)
         {
             foreach (VaporTrail trail in trails.Values)
-                if (trail.Count >= 2) { hasGeometry = true; break; }
+                if (HasRenderableNodes(trail)) { hasGeometry = true; break; }
         }
         if (!hasGeometry)
         {
@@ -284,15 +308,46 @@ internal sealed class Vapour
         }
         if (!hasGeometry)
         {
+            lastZeroReason = 3;
             DisableRenderer();
             lastBuildTime = now;
+            CheckZeroVertexDiagnostic(trails.Count, false, nearGeometry);
             return;
         }
-        if (!nearGeometry && now - lastBuildTime < FarRebuildInterval) return;
+        if (!nearGeometry && now - lastBuildTime < farInterval)
+        {
+            lastZeroReason = 4;
+            CheckZeroVertexDiagnostic(trails.Count, true, nearGeometry);
+            return;
+        }
         Build(eye, datum, light, now, level);
+        CheckZeroVertexDiagnostic(trails.Count, true, nearGeometry);
     }
 
-    private void CollectCandidates(float humidity01, float dt)
+    private void CheckZeroVertexDiagnostic(int trailCount, bool hasGeometry, bool nearGeometry)
+    {
+        if (packedVertexCount > 0 || activeCrafts <= 0 || PeakTip < MinEmit)
+        {
+            zeroVertFrames = 0;
+            return;
+        }
+        if (++zeroVertFrames != 15) return;
+        int maxNodes = 0;
+        float maxLiveGapSq = 0f;
+        foreach (VaporTrail t in trails.Values)
+        {
+            if (t.Count > maxNodes) maxNodes = t.Count;
+            if (t.HasLiveHead)
+            {
+                float g2 = (t.LiveHead - t.Last).sqrMagnitude;
+                if (g2 > maxLiveGapSq) maxLiveGapSq = g2;
+            }
+        }
+        ModLog.WarnOnce("vapour-zero-verts",
+            $"Vapour diagnostic: active={activeCrafts} peakTip={PeakTip:0.000} trails={trailCount} maxNodes={maxNodes} liveGapSq={maxLiveGapSq:0.00} hasGeo={hasGeometry} near={nearGeometry} reason={lastZeroReason} mat={(material != null ? material.shader.name : "null")} root={(root != null)}");
+    }
+
+    private void CollectCandidates(float humidity01, float dt, float now, byte tier)
     {
         candidates.Clear();
         List<Aircraft> all = UnitRegistry.allAircraft;
@@ -305,24 +360,30 @@ internal sealed class Vapour
             float distSq = (at - eyeLocalWorld).sqrMagnitude;
             if (distSq > VapourMath.Reach * VapourMath.Reach) continue;
             float altitude = at.GlobalY();
-            float gate = VapourMath.CondensationGate(humidity01, altitude);
+            // Maritime/coastal baseline floor keeps clear-day high-G vapor & Mach cones visible without altering VapourMath.CondensationGate.
+            float effectiveHumidity = SurfaceWakeMath.EffectiveVapourHumidity(humidity01, altitude);
+            float gate = VapourMath.CondensationGate(effectiveHumidity, altitude);
             if (gate <= 0.005f) continue;
             float speed = plane.speed;
             float sound = LevelInfo.GetSpeedOfSound(altitude);
             float mach = sound > 1f ? speed / sound : 0f;
             float cone = VapourMath.ConeStrength(mach) * gate;
             int planeId = plane.GetInstanceID();
-            float load = LoadFactor(plane, planeId, dt);
+            float load = LoadFactor(plane, planeId, dt, now);
             float tip = VapourMath.TipStrength(load, speed) * gate;
             float alpha = AircraftReadout.AngleOfAttack(plane);
-            float sheet = VapourMath.SheetStrength(load, alpha, speed) * gate;
+            float sheet = tier >= 2 ? VapourMath.SheetStrength(load, alpha, speed) * gate : 0f;
+            float lexByLoad = VapourMath.TipStrength(load * 0.92f, speed) * 0.72f * gate;
+            float lexBySheet = VapourMath.SheetStrength(load * 1.25f, alpha * 1.35f, speed) * gate;
+            float lex = tier >= 2 ? (lexByLoad > lexBySheet ? lexByLoad : lexBySheet) : 0f;
             float strongest = cone;
             if (tip > strongest) strongest = tip;
             if (sheet > strongest) strongest = sheet;
+            if (lex > strongest) strongest = lex;
             if (strongest < 0.015f) continue;
             float distance = Mathf.Sqrt(distSq);
             crafts.TryGetValue(planeId, out Craft existing);
-            bool active = existing != null && existing.Seen >= frame - 2 && (existing.ConeNow + existing.TipNow + existing.SheetNow) > 0.03f;
+            bool active = existing != null && existing.Seen >= frame - 2 && (existing.ConeNow + existing.TipNow + existing.SheetNow + existing.LexNow) > 0.03f;
             candidates.Add(new Candidate
             {
                 Plane = plane,
@@ -333,39 +394,66 @@ internal sealed class Vapour
                 Cone = cone,
                 Tip = tip,
                 Sheet = sheet,
+                Lex = lex,
                 Score = VapourMath.SelectionScore(strongest, distance, active),
             });
         }
     }
 
-    // Load factor from replicated velocity change, so remote-sim and pilot-less aircraft condense like local ones.
-    private float LoadFactor(Aircraft plane, int id, float dt)
+    // Physics-synced load factor: local aircraft read exact FixedUpdate accel (avoiding >60 FPS velocity aliasing),
+    // while remote/AI aircraft differentiate only when replicated/physics linearVelocity actually steps.
+    private float LoadFactor(Aircraft plane, int id, float dt, float now)
     {
         Vector3 up = plane.transform.up;
         Rigidbody rb = plane.rb;
-        float fallback = up.y;
-        if (!loadStates.TryGetValue(id, out LoadState state)) state = new LoadState { Load = fallback };
+        float weight = up.y * (Scalar.Pull / Scalar.G);
+        float fallback = weight;
+        if (!loadStates.TryGetValue(id, out LoadState state)) state = new LoadState { Load = fallback, PrevVelTime = now };
         float load = state.Load;
-        if (rb != null && dt > 0.0005f)
+        bool sampled = false;
+        if (plane.LocalSim)
+        {
+            float direct = AircraftReadout.LoadFactor(plane);
+            if (!float.IsNaN(direct) && !float.IsInfinity(direct))
+            {
+                load = direct;
+                sampled = true;
+            }
+        }
+        if (!sampled && rb != null)
         {
             Vector3 velocity = rb.linearVelocity;
-            // Only finite-difference across consecutive frames; re-entering range after a gap must not divide stale velocity by dt.
             if (state.HasPrev && state.Seen == frame - 1)
             {
-                Vector3 accel = (velocity - state.PrevVelocity) * (1f / (dt * 9.81f));
-                load = Vector3.Dot(accel, up) + up.y;
+                Vector3 dv = velocity - state.PrevVelocity;
+                float elapsed = now - state.PrevVelTime;
+                if (dv.sqrMagnitude > 1e-8f && elapsed > 0.002f && elapsed < 0.25f)
+                {
+                    Vector3 accel = dv * (1f / (elapsed * 9.81f));
+                    load = Vector3.Dot(accel, up) + weight;
+                    state.PrevVelocity = velocity;
+                    state.PrevVelTime = now;
+                }
+                else if (elapsed >= 0.06f)
+                {
+                    // Sustained straight flight with genuinely constant velocity decays cleanly back to 1G/bank-cosine.
+                    load = fallback;
+                    state.PrevVelocity = velocity;
+                    state.PrevVelTime = now;
+                }
             }
             else
             {
                 Pilot pilot = plane.LocalSim && plane.pilots != null && plane.pilots.Length > 0 ? plane.pilots[0] : null;
-                load = pilot != null ? pilot.gForce + up.y : fallback;
+                load = pilot != null ? pilot.gForce + weight : fallback;
+                state.PrevVelocity = velocity;
+                state.PrevVelTime = now;
             }
-            state.PrevVelocity = velocity;
             state.HasPrev = true;
         }
-        else if (plane.LocalSim && plane.pilots != null && plane.pilots.Length > 0 && plane.pilots[0] != null)
+        else if (!sampled && plane.LocalSim && plane.pilots != null && plane.pilots.Length > 0 && plane.pilots[0] != null)
         {
-            load = plane.pilots[0].gForce + up.y;
+            load = plane.pilots[0].gForce + weight;
         }
         if (float.IsNaN(load) || float.IsInfinity(load)) load = 1f;
         state.Load = VapourMath.SmoothLoad(state.Load, VapourMath.Clamp(load, -2f, 15f), dt);
@@ -387,7 +475,7 @@ internal sealed class Vapour
         return score != 0 ? score : a.Id.CompareTo(b.Id);
     }
 
-    private void StepCraft(Candidate candidate, float dt, float now, LevelInfo level, ref bool nearGeometry)
+    private void StepCraft(Candidate candidate, float dt, float now, LevelInfo level, byte tier, ref bool nearGeometry)
     {
         Aircraft plane = candidate.Plane;
         if (!crafts.TryGetValue(candidate.Id, out Craft craft) || craft.Plane != plane)
@@ -415,8 +503,9 @@ internal sealed class Vapour
         craft.ConeNow = VapourMath.Onset(craft.ConeNow, candidate.Cone, dt, 0.06f, 0.10f);
         craft.TipNow = VapourMath.Onset(craft.TipNow, candidate.Tip, dt, 0.12f, 0.22f);
         craft.SheetNow = VapourMath.Onset(craft.SheetNow, candidate.Sheet, dt, 0.10f, 0.18f);
+        craft.LexNow = VapourMath.Onset(craft.LexNow, candidate.Lex, dt, 0.09f, 0.16f);
         if (candidate.Distance < NearRebuildMeters) nearGeometry = true;
-        if (craft.TipNow < MinEmit && craft.SheetNow < MinEmit) return;
+        if (craft.TipNow < MinEmit && craft.SheetNow < MinEmit && craft.LexNow < MinEmit) return;
         if (!craft.AnchorsReady)
         {
             // One wing search a frame: aircraft that start to condense together begin their trails a frame apart.
@@ -426,20 +515,22 @@ internal sealed class Vapour
             FindTips(plane, craft);
         }
         int id = candidate.Id;
-        if (craft.TipNow >= MinEmit)
+        Transform t = plane.transform;
+        bool isFocus = ReferenceEquals(plane, FxFrame.FollowingUnit) || GameManager.IsLocalAircraft(plane);
+        bool wantTip = craft.TipNow >= MinEmit, wantSheet = craft.SheetNow >= MinEmit, wantLex = tier >= 2 && craft.LexNow >= MinEmit;
+        for (int i = 0; i < 2; i++)
         {
-            for (int i = 0; i < 2; i++)
+            Vector3 tip = TipAt(plane, t, craft, i);
+            if (wantTip)
+                EmitTrail(TrailKey(id, i), TrailKind.Tip, craft.Phase + i * 1.13f, craft, tip, craft.TipNow, now, level, candidate.Distance, isFocus);
+            if (wantSheet)
             {
-                Vector3 at = TipAt(plane, craft, i);
-                EmitTrail(TrailKey(id, i), TrailKind.Tip, craft.Phase + i * 1.13f, craft, at, craft.TipNow, now, level, candidate.Distance);
+                Vector3 sheet = SheetAt(t, craft, i, tip);
+                EmitTrail(TrailKey(id, 2 + i), TrailKind.Sheet, craft.Phase + 2.4f + i * 1.13f, craft, sheet, craft.SheetNow, now, level, candidate.Distance, isFocus);
             }
-        }
-        if (craft.SheetNow >= MinEmit)
-        {
-            for (int i = 0; i < 2; i++)
+            if (wantLex)
             {
-                Vector3 at = SheetAt(plane, craft, i);
-                EmitTrail(TrailKey(id, 2 + i), TrailKind.Sheet, craft.Phase + 2.4f + i * 1.13f, craft, at, craft.SheetNow, now, level, candidate.Distance);
+                EmitTrail(TrailKey(id, 4 + i), TrailKind.Lex, craft.Phase + 4.1f + i * 1.13f, craft, LexAt(plane, craft, i), craft.LexNow, now, level, candidate.Distance, isFocus);
             }
         }
     }
@@ -455,26 +546,34 @@ internal sealed class Vapour
         return (hash & 0xFFFFu) * (6.2831853f / 65536f);
     }
 
-    private static Vector3 TipAt(Aircraft plane, Craft craft, int index)
+    private static Vector3 TipAt(Aircraft plane, Transform t, Craft craft, int index)
     {
-        Transform t = plane.transform;
         Transform part = craft.TipPart[index];
         if (part != null && AircraftParts.OwnerOf(part) == plane) return part.TransformPoint(craft.TipLocal[index]);
         float half = craft.Span * 0.5f;
         return t.position + t.right * ((index == 0 ? -1f : 1f) * half * 0.97f) - t.forward * 1.5f;
     }
 
-    private static Vector3 SheetAt(Aircraft plane, Craft craft, int index)
+    private static Vector3 SheetAt(Transform t, Craft craft, int index, Vector3 tip)
     {
-        Transform t = plane.transform;
-        Vector3 tip = TipAt(plane, craft, index);
         float side = index == 0 ? -1f : 1f;
         float half = craft.Span * 0.5f;
         return tip - t.right * (side * half * 0.46f) + t.up * (half * 0.035f) + t.forward * (craft.Length * 0.04f);
     }
 
+    // High-AoA LEX / wing-root strake vortex anchored inboard along the forward fuselage chine.
+    private static Vector3 LexAt(Aircraft plane, Craft craft, int index)
+    {
+        Transform t = plane.transform;
+        float side = index == 0 ? -1f : 1f;
+        return t.position
+            + t.right * (side * Mathf.Clamp(craft.Span * 0.12f, 0.85f, 3.2f))
+            + t.up * Mathf.Clamp(craft.Span * 0.045f, 0.25f, 1.1f)
+            + t.forward * (craft.Length * 0.12f);
+    }
+
     private void EmitTrail(long key, TrailKind kind, float phase, Craft craft, Vector3 localAt, float strength,
-        float now, LevelInfo level, float distance)
+        float now, LevelInfo level, float distance, bool isFocus)
     {
         if (!trails.TryGetValue(key, out VaporTrail trail))
         {
@@ -483,9 +582,14 @@ internal sealed class Vapour
         }
         trail.Seen = frame;
         trail.Span = craft.Span;
+        trail.IsFocus = isFocus;
         float life = kind == TrailKind.Tip ? VapourMath.TipLifetime(craft.Span) : VapourMath.SheetLifetime;
         trail.Life = life;
         GlobalPosition global = localAt.ToGlobalPosition();
+        // Keep the moving wingtip/strake head pinned to the airframe every frame so high-FPS trails never detach.
+        trail.LiveHead = global;
+        trail.LiveHeadStrength = strength;
+        trail.HasLiveHead = true;
         float spacing = VapourMath.NodeSpacing(craft.Span, distance, qualityScale);
         float nodeU = 0f;
         if (!trail.Fresh)
@@ -499,6 +603,7 @@ internal sealed class Vapour
                 {
                     // Detach the existing trail so it finishes fading out naturally instead of popping in one frame.
                     trail.Active = false;
+                    trail.HasLiveHead = false;
                     if (detached.Count >= MaxDetachedTrails)
                     {
                         RecycleTrail(detached[0]);
@@ -508,7 +613,11 @@ internal sealed class Vapour
                     trail = AcquireTrail(kind, phase);
                     trail.Seen = frame;
                     trail.Span = craft.Span;
+                    trail.IsFocus = isFocus;
                     trail.Life = life;
+                    trail.LiveHead = global;
+                    trail.LiveHeadStrength = strength;
+                    trail.HasLiveHead = true;
                     trails[key] = trail;
                 }
                 else
@@ -564,7 +673,7 @@ internal sealed class Vapour
 
     private void Build(Camera eye, Transform datum, float light, float now, LevelInfo level)
     {
-        if (!EnsureRoot(datum)) return;
+        if (!EnsureRoot(datum)) { lastZeroReason = 5; return; }
         orthographicCamera = eye.orthographic;
         float fov = eye.fieldOfView;
         if (!(fov > 1f) || fov >= 170f) fov = 60f;
@@ -593,6 +702,8 @@ internal sealed class Vapour
         }
 
         GeometryUtility.CalculateFrustumPlanes(eye, frustumPlanes);
+        Matrix4x4 datumWorld = datum.localToWorldMatrix;
+        Matrix4x4 datumInv = datum.worldToLocalMatrix;
         packedVertexCount = 0;
         packedIndexCount = 0;
         Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
@@ -603,31 +714,33 @@ internal sealed class Vapour
         {
             if (craft.ConeNow <= 0.015f) continue;
             if (cones >= MaxConeCrafts) break;
-            if (PackCone(craft, datum, now, ref min, ref max)) cones++;
+            if (PackCone(craft, datum, in datumWorld, in datumInv, now, ref min, ref max)) cones++;
         }
         for (int pass = 0; pass < 2; pass++)
         {
             bool activePass = pass == 0;
             foreach (VaporTrail trail in trails.Values)
             {
-                if (trail.Active != activePass || trail.Count < 2) continue;
-                PackTrail(trail, datum, now, ref min, ref max);
+                if (trail.Active != activePass || !HasRenderableNodes(trail)) continue;
+                PackTrail(trail, in datumWorld, in datumInv, now, ref min, ref max);
             }
             if (!activePass)
             {
                 for (int i = 0; i < detached.Count; i++)
                 {
-                    if (detached[i].Count >= 2) PackTrail(detached[i], datum, now, ref min, ref max);
+                    if (detached[i].Count >= 2) PackTrail(detached[i], in datumWorld, in datumInv, now, ref min, ref max);
                 }
             }
         }
 
         if (packedVertexCount == 0 || packedIndexCount == 0)
         {
+            if (lastZeroReason == 0) lastZeroReason = 6;
             DisableRenderer();
             lastBuildTime = now;
             return;
         }
+        lastZeroReason = 0;
         var bounds = new Bounds();
         bounds.SetMinMax(min, max);
         MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
@@ -646,7 +759,7 @@ internal sealed class Vapour
         lastBuildTime = now;
     }
 
-    private bool PackCone(Craft craft, Transform datum, float now, ref Vector3 min, ref Vector3 max)
+    private bool PackCone(Craft craft, Transform datum, in Matrix4x4 datumWorld, in Matrix4x4 datumInv, float now, ref Vector3 min, ref Vector3 max)
     {
         Aircraft plane = craft.Plane;
         if (plane == null) return false;
@@ -659,7 +772,7 @@ internal sealed class Vapour
         Vector3 right = datum.InverseTransformDirection(t.right);
         Vector3 up = datum.InverseTransformDirection(t.up);
         Vector3 forward = datum.InverseTransformDirection(t.forward);
-        Vector3 center = datum.InverseTransformPoint(t.position);
+        Vector3 center = datumInv.MultiplyPoint3x4(t.position);
         Vector3 apexCenter = center + forward * (length * 0.10f);
         Vector3 baseCenter = center - forward * (length * 0.38f);
         float camDist = (center - eyeDatumLocal).magnitude;
@@ -667,17 +780,18 @@ internal sealed class Vapour
         if (clear <= 0.01f) return false;
         float bound = baseRadius + length * 0.55f;
         var pad = new Vector3(bound, bound, bound);
-        Bounds worldBounds = DatumBounds(datum, center - pad, center + pad);
+        Bounds worldBounds = DatumBounds(in datumWorld, center - pad, center + pad);
         if (!GeometryUtility.TestPlanesAABB(frustumPlanes, worldBounds)) return false;
 
         int baseVertex = packedVertexCount;
-        float coneAlpha = 0.30f * craft.ConeNow * clear;
+        // Crisper Prandtl-Glauert transonic condensation disc: sharp forward shock face tapering smoothly aft.
+        float coneAlpha = 0.44f * craft.ConeNow * clear;
         for (int ring = 0; ring < ConeRings; ring++)
         {
             float tr = ConeT[ring];
-            float ringRadius = baseRadius * (float)System.Math.Pow(tr, 0.9);
+            float ringRadius = baseRadius * ConeRadiusScale[ring];
             Vector3 ringCenter = apexCenter + (baseCenter - apexCenter) * tr;
-            float axialFade = VapourMath.Smooth01(tr / 0.20f) * (1f - VapourMath.Smooth01((tr - 0.78f) / 0.22f));
+            float axialFade = VapourMath.Smooth01(tr / 0.14f) * (1f - VapourMath.Smooth01((tr - 0.72f) / 0.28f));
             for (int seg = 0; seg <= ConeSegments; seg++)
             {
                 float angle = (seg == ConeSegments ? 0f : seg) * (6.2831853f / ConeSegments);
@@ -732,18 +846,27 @@ internal sealed class Vapour
         return true;
     }
 
-    private void PackTrail(VaporTrail trail, Transform datum, float now, ref Vector3 min, ref Vector3 max)
+    private static bool HasRenderableNodes(VaporTrail trail)
     {
-        int keep = trail.Count;
-        if (keep > nodeCapacity) keep = nodeCapacity;
+        if (trail.Count >= 2) return true;
+        return trail.Active && trail.Count == 1 && trail.HasLiveHead && (trail.LiveHead - trail.Last).sqrMagnitude > 0.04f;
+    }
+
+    private void PackTrail(VaporTrail trail, in Matrix4x4 datumWorld, in Matrix4x4 datumInv, float now, ref Vector3 min, ref Vector3 max)
+    {
+        int committed = trail.Count;
+        if (committed > nodeCapacity) committed = nodeCapacity;
+        bool appendLive = trail.Active && trail.HasLiveHead && committed > 0 && (trail.LiveHead - trail.Last).sqrMagnitude > 0.04f;
+        int keep = committed + (appendLive ? 1 : 0);
+        if (keep < 2) return;
         int neededVertices = keep * VertsPerNode;
         int neededIndices = (keep - 1) * IndicesPerSegment;
         if (!VapourMath.FitsBuffer(packedVertexCount, neededVertices, packedIndexCount, neededIndices)) return;
-        int first = (trail.Start + (trail.Count - keep)) % NodeRingCapacity;
-        Vector3 localMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        Vector3 localMax = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        bool tip = trail.Kind == TrailKind.Tip;
-        for (int i = 0; i < keep; i++)
+        int first = (trail.Start + (trail.Count - committed)) % NodeRingCapacity;
+        Vector3 worldMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        Vector3 worldMax = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+        bool tip = trail.Kind == TrailKind.Tip || trail.Kind == TrailKind.Lex;
+        for (int i = 0; i < committed; i++)
         {
             Node node = trail.Nodes[(first + i) % NodeRingCapacity];
             float age = now - node.BirthTime;
@@ -753,7 +876,8 @@ internal sealed class Vapour
             float sink = VapourMath.VortexSink(age, trail.Span) * (tip ? 1f : 0.25f);
             Vector3 drift = node.Wind * age + new Vector3(wx, wy - sink, wz);
             GlobalPosition current = node.Birth + drift;
-            Vector3 local = datum.InverseTransformPoint(current.ToLocalPosition());
+            Vector3 worldPos = current.ToLocalPosition();
+            Vector3 local = datumInv.MultiplyPoint3x4(worldPos);
             eval[i] = new Evaluated
             {
                 Pos = local,
@@ -762,17 +886,45 @@ internal sealed class Vapour
                 U = node.U,
                 BirthTime = node.BirthTime,
             };
-            if (local.x < localMin.x) localMin.x = local.x;
-            if (local.y < localMin.y) localMin.y = local.y;
-            if (local.z < localMin.z) localMin.z = local.z;
-            if (local.x > localMax.x) localMax.x = local.x;
-            if (local.y > localMax.y) localMax.y = local.y;
-            if (local.z > localMax.z) localMax.z = local.z;
+            if (worldPos.x < worldMin.x) worldMin.x = worldPos.x;
+            if (worldPos.y < worldMin.y) worldMin.y = worldPos.y;
+            if (worldPos.z < worldMin.z) worldMin.z = worldPos.z;
+            if (worldPos.x > worldMax.x) worldMax.x = worldPos.x;
+            if (worldPos.y > worldMax.y) worldMax.y = worldPos.y;
+            if (worldPos.z > worldMax.z) worldMax.z = worldPos.z;
         }
-        float pad = (tip ? VapourMath.TipVeilWidth(trail.Span, 1f) : VapourMath.SheetVeilWidth(1f)) * 0.65f + 1.5f;
+        if (appendLive)
+        {
+            float headGap = (trail.LiveHead - trail.Last).magnitude;
+            Vector3 headWorld = trail.LiveHead.ToLocalPosition();
+            Vector3 headLocal = datumInv.MultiplyPoint3x4(headWorld);
+            // Tiny non-zero age keeps the moving wingtip head smoothly anchored without hitting TipDensity(0)==0.
+            float headAge01 = trail.Life > 0f ? Mathf.Clamp(0.014f / trail.Life, 0.008f, 0.03f) : 0.012f;
+            eval[committed] = new Evaluated
+            {
+                Pos = headLocal,
+                Age01 = headAge01,
+                Strength = trail.LiveHeadStrength,
+                U = trail.LastU + headGap / TileMeters,
+                BirthTime = now,
+            };
+            if (headWorld.x < worldMin.x) worldMin.x = headWorld.x;
+            if (headWorld.y < worldMin.y) worldMin.y = headWorld.y;
+            if (headWorld.z < worldMin.z) worldMin.z = headWorld.z;
+            if (headWorld.x > worldMax.x) worldMax.x = headWorld.x;
+            if (headWorld.y > worldMax.y) worldMax.y = headWorld.y;
+            if (headWorld.z > worldMax.z) worldMax.z = headWorld.z;
+        }
+        float pad = (tip ? VapourMath.TipVeilWidth(trail.Span, 1f) : VapourMath.SheetVeilWidth(1f)) * 0.65f + 2.5f;
         var padVector = new Vector3(pad, pad, pad);
-        Bounds worldBounds = DatumBounds(datum, localMin - padVector, localMax + padVector);
-        if (!GeometryUtility.TestPlanesAABB(frustumPlanes, worldBounds)) return;
+        var worldBounds = new Bounds();
+        worldBounds.SetMinMax(worldMin - padVector, worldMax + padVector);
+        if (!trail.IsFocus && worldBounds.SqrDistance(eyeLocalWorld) > 450f * 450f &&
+            !GeometryUtility.TestPlanesAABB(frustumPlanes, worldBounds))
+        {
+            lastZeroReason = 7;
+            return;
+        }
 
         Vector3 lastTangent = Vector3.forward;
         Vector3 lastSide = Vector3.zero;
@@ -812,18 +964,21 @@ internal sealed class Vapour
     {
         int baseVertex = packedVertexCount;
         bool tip = kind == TrailKind.Tip;
-        float baseAlpha = tip ? (veil ? 0.28f : 0.60f) : (veil ? 0.30f : 0.22f);
+        bool lex = kind == TrailKind.Lex;
+        float baseAlpha = tip ? (veil ? 0.42f : 0.82f) : lex ? (veil ? 0.36f : 0.66f) : (veil ? 0.36f : 0.28f);
         float vStart = veil ? 0.03f : 0.53f;
         float uOffset = veil ? 0.31f : 0f;
         for (int i = 0; i < keep; i++)
         {
             ref Evaluated node = ref eval[i];
             float u = node.Age01;
-            float density = (tip ? VapourMath.TipDensity(u) : VapourMath.SheetDensity(u)) *
+            float density = ((tip || lex) ? VapourMath.TipDensity(u) : VapourMath.SheetDensity(u)) *
                 node.Strength * VapourMath.HeadTipFade(i, keep, headFade) * VapourMath.TailFade(i, keep);
             float width = tip
                 ? (veil ? VapourMath.TipVeilWidth(span, u) : VapourMath.TipCoreWidth(span, u))
-                : (veil ? VapourMath.SheetVeilWidth(u) : VapourMath.SheetCoreWidth(u));
+                : lex
+                    ? (veil ? VapourMath.TipVeilWidth(span, u) * 0.85f : VapourMath.TipCoreWidth(span, u) * 0.80f)
+                    : (veil ? VapourMath.SheetVeilWidth(u) : VapourMath.SheetCoreWidth(u));
             float dist = (node.Pos - eyeDatumLocal).magnitude;
             float pixelWorld = orthographicCamera ? 0f : pixelWorldScale * dist;
             float visibleWidth = VapourMath.MinWidth(width, pixelWorld, 1.0f, out float widthAlpha);
@@ -949,7 +1104,7 @@ internal sealed class Vapour
         return (byte)(Mathf.Clamp01(value) * 255f + 0.5f);
     }
 
-    private static Bounds DatumBounds(Transform datum, Vector3 localMin, Vector3 localMax)
+    private static Bounds DatumBounds(in Matrix4x4 datumWorld, Vector3 localMin, Vector3 localMax)
     {
         Vector3 worldMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         Vector3 worldMax = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
@@ -959,7 +1114,7 @@ internal sealed class Vapour
                 (i & 1) == 0 ? localMin.x : localMax.x,
                 (i & 2) == 0 ? localMin.y : localMax.y,
                 (i & 4) == 0 ? localMin.z : localMax.z);
-            Vector3 world = datum.TransformPoint(corner);
+            Vector3 world = datumWorld.MultiplyPoint3x4(corner);
             if (world.x < worldMin.x) worldMin.x = world.x;
             if (world.y < worldMin.y) worldMin.y = world.y;
             if (world.z < worldMin.z) worldMin.z = world.z;
@@ -1012,10 +1167,15 @@ internal sealed class Vapour
     private bool EnsureMaterial()
     {
         if (material != null) return true;
-        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        Shader shader = Shader.Find("CloudAware/Particles/Unlit");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
         if (shader == null) shader = Shader.Find("Sprites/Default");
-        if (shader == null || !shader.isSupported) return false;
+        if (!MaterialPool.IsUsable(shader))
+        {
+            ModLog.WarnOnce("vapour-shader", "Vapour: no supported transparent particle shader found; aerodynamic vapour is off.");
+            return false;
+        }
         if (texture == null) texture = BuildTexture();
         material = new Material(shader)
         {
@@ -1133,6 +1293,9 @@ internal sealed class Vapour
         trail.Start = 0;
         trail.Count = 0;
         trail.Last = default;
+        trail.LiveHead = default;
+        trail.LiveHeadStrength = 0f;
+        trail.HasLiveHead = false;
         trail.LastBirth = 0f;
         trail.LastU = 0f;
         trail.Phase = 0f;
@@ -1142,6 +1305,7 @@ internal sealed class Vapour
         trail.Seen = 0;
         trail.Fresh = true;
         trail.Active = false;
+        trail.IsFocus = false;
     }
 
     private static void ResetCraft(Craft craft)
@@ -1158,6 +1322,7 @@ internal sealed class Vapour
         craft.ConeNow = 0f;
         craft.TipNow = 0f;
         craft.SheetNow = 0f;
+        craft.LexNow = 0f;
         craft.AnchorsReady = false;
     }
 
@@ -1189,6 +1354,8 @@ internal sealed class Vapour
         PeakTip = 0f;
         packedVertexCount = 0;
         packedIndexCount = 0;
+        zeroVertFrames = 0;
+        lastZeroReason = 0;
         lastBuildTime = -100f;
     }
 

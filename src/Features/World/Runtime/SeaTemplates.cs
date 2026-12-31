@@ -43,6 +43,7 @@ internal static class SeaArt
         mesh.SetTriangles(data.Triangles, 0);
         mesh.RecalculateTangents();
         mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
         return mesh;
     }
 }
@@ -53,7 +54,7 @@ internal static class SeaArt
 /// </summary>
 internal static class SeaTemplates
 {
-    private static readonly int[] Hashes = { 0x42535231, 0x42534631 };
+    private static readonly int[] Hashes = { 0x42535231, ModularBaseCatalogDomain.SeaFortPrefabHash };
 
     private static readonly GameObject[] Templates = new GameObject[2];
     private static readonly string[] DonorKeys = new string[2];
@@ -84,6 +85,7 @@ internal static class SeaTemplates
     internal static void EnsureDefinitions(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
+        if (!AssetStore.Has("BoscaliSummer.Sea.sea.bundle")) return;
         if (!tried) Build(encyclopedia);
         SeaFacility.RegisterDefinitions(encyclopedia, Templates);
     }

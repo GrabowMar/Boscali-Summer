@@ -133,8 +133,8 @@ internal sealed class AttackClaims
                 if (made[s] < made[set]) set = s;
             count[set] = 0;
         }
-        foreach (uint id in ids)
-            if (count[set] < MaxMembers) members[set, count[set]++] = id;
+        for (int i = 0; i < ids.Count; i++)
+            if (count[set] < MaxMembers) members[set, count[set]++] = ids[i];
         made[set] = ++clock;
         return set;
     }
@@ -142,7 +142,7 @@ internal sealed class AttackClaims
     public void Release(IReadOnlyList<uint> ids)
     {
         if (ids == null) return;
-        foreach (uint id in ids) Release(id);
+        for (int i = 0; i < ids.Count; i++) Release(ids[i]);
     }
 
     public void Release(uint id)

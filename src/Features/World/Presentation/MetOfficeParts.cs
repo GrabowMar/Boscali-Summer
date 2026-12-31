@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
@@ -201,6 +202,8 @@ internal sealed class MetSkyBody : EnvPart
     private DirtyKey skyKey;
     private string lastSkyName, lastMetar;
     private readonly string[] lastLayerLabel = new string[3];
+    private ulong codeHash, wordHash, coverHash, headHash;
+    private readonly ulong[] layerBaseHash = new ulong[3], layerDetailHash = new ulong[3];
 
     public MetSkyBody(RectTransform parent) : base(parent, "Sky now", null)
     {
@@ -210,10 +213,10 @@ internal sealed class MetSkyBody : EnvPart
         word = Txt("Word", AvTextRole.Title, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         cover = Txt("Cover", AvTextRole.DataStrong, TextAlignmentOptions.MidlineRight, "ink");
         whole = Txt("Whole", AvTextRole.Micro, TextAlignmentOptions.MidlineRight, "ink-muted");
-        whole.text = MfdStrings.Weather.WholeSky;
+        AvBind.Text(whole, MfdStrings.Weather.WholeSky);
         head = Txt("Head", AvTextRole.Label, TextAlignmentOptions.MidlineLeft, "ink-dim", false, true);
         metarKey = Txt("MetarKey", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "info");
-        metarKey.text = MfdStrings.Weather.OverYou;
+        AvBind.Text(metarKey, MfdStrings.Weather.OverYou);
         metarText = Txt("Metar", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         for (int i = 0; i < 3; i++)
         {
@@ -244,21 +247,75 @@ internal sealed class MetSkyBody : EnvPart
         lastMetar = m.Metar;
         RegimeSnapshot regime = RegimeSnapshot.FromType(m.Class);
         state = m.Captured ? WeatherEnvView.RegimeState(m.Class) : AvState.Inert;
-        AvText.Set(code, m.Captured ? AvStates.Glyph(state) + regime.Code : "—");
-        AvText.Set(word, m.Captured ? regime.Name.ToUpperInvariant() : MfdStrings.Weather.NoSkyYet);
-        AvText.Set(cover, m.Captured ? MfdStrings.Weather.CoverOver(MetOfficeText.Cover(m.Cover)) : "");
-        AvText.Set(head, !m.Captured ? MetOfficeRules.Waiting : MetOfficeText.SkyHead(m.SkyNumber, m.SkyName.ToUpperInvariant()) + (m.PinnedSky >= 0 ? " · SET BY HOST" : " · MISSION WEATHER"));
-        AvText.Set(metarText, m.Metar.Length > 0 ? m.Metar : "—");
-        glyph.SetKind(m.Class);
-        for (int i = 0; i < 3; i++)
+        var sb = ZString.CreateStringBuilder();
+        try
         {
-            MetLayer l = m.Layers[i];
-            lastLayerLabel[i] = l.Label;
-            layerCover[i] = l.Present ? Mathf.Clamp01(l.Cover) : 0f;
-            AvText.Set(layerKey[i], string.IsNullOrEmpty(l.Label) ? LayerNames[i] : l.Label);
-            AvText.Set(layerBase[i], l.Present ? MetOfficeText.BaseKm(l.BaseMetres) : "—");
-            string oktas = l.Present ? WeatherMetar.Oktas(l.Cover) : "";
-            AvText.Set(layerDetail[i], l.Present ? (oktas.Length > 0 ? oktas : "CLR") + " " + MetOfficeText.Cover(l.Cover) : m.Captured ? MfdStrings.Weather.ClearUpper : "");
+            if (m.Captured)
+            {
+                sb.Append(AvStates.Glyph(state));
+                sb.Append(regime.Code);
+            }
+            else sb.Append('\u2014');
+            AvZString.SetAndClear(code, ref sb, ref codeHash);
+
+            if (m.Captured) WeatherZText.AppendUpper(ref sb, regime.Name);
+            else sb.Append(MfdStrings.Weather.NoSkyYet);
+            AvZString.SetAndClear(word, ref sb, ref wordHash);
+
+            if (m.Captured) WeatherZText.AppendTemplatePercentWhole(ref sb, MfdStrings.Weather.CoverOverText, "{0} cover", m.Cover);
+            AvZString.SetAndClear(cover, ref sb, ref coverHash);
+
+            if (!m.Captured)
+            {
+                sb.Append(MetOfficeRules.Waiting);
+            }
+            else
+            {
+                if (m.SkyNumber > 0)
+                {
+                    sb.Append('#');
+                    sb.Append(m.SkyNumber);
+                    sb.Append(' ');
+                }
+                WeatherZText.AppendUpper(ref sb, m.SkyName);
+                sb.Append(m.PinnedSky >= 0 ? " · SET BY HOST" : " · MISSION WEATHER");
+            }
+            AvZString.SetAndClear(head, ref sb, ref headHash);
+
+            AvText.Set(metarText, m.Metar.Length > 0 ? m.Metar : "—");
+            glyph.SetKind(m.Class);
+            for (int i = 0; i < 3; i++)
+            {
+                MetLayer l = m.Layers[i];
+                lastLayerLabel[i] = l.Label;
+                layerCover[i] = l.Present ? Mathf.Clamp01(l.Cover) : 0f;
+                AvText.Set(layerKey[i], string.IsNullOrEmpty(l.Label) ? LayerNames[i] : l.Label);
+
+                if (l.Present)
+                {
+                    WeatherZText.AppendFixed(ref sb, l.BaseMetres / 1000f, 1);
+                    sb.Append(" KM");
+                }
+                else sb.Append('\u2014');
+                AvZString.SetAndClear(layerBase[i], ref sb, ref layerBaseHash[i]);
+
+                if (l.Present)
+                {
+                    string oktas = WeatherMetar.Oktas(l.Cover);
+                    sb.Append(oktas.Length > 0 ? oktas : "CLR");
+                    sb.Append(' ');
+                    WeatherZText.AppendPercentWhole(ref sb, l.Cover);
+                }
+                else if (m.Captured)
+                {
+                    sb.Append(MfdStrings.Weather.ClearUpper);
+                }
+                AvZString.SetAndClear(layerDetail[i], ref sb, ref layerDetailHash[i]);
+            }
+        }
+        finally
+        {
+            sb.Dispose();
         }
         Tint();
         Redraw();
@@ -329,13 +386,15 @@ internal sealed class MetWindBody : EnvPart
     private int fronts, stormRowAt, shownStorms, stormCount, windFrom;
     private bool blowing;
     private DirtyKey key;
+    private ulong windTextHash;
+    private readonly ulong[] whereHash = new ulong[Rows], topHash = new ulong[Rows];
 
     public MetWindBody(RectTransform parent) : base(parent, "Wind and storms", null)
     {
         MakeArt(Paint, 420);
         windText = Txt("Wind", AvTextRole.DataStrong, TextAlignmentOptions.MidlineLeft, "ink", false, true);
         north = Txt("North", AvTextRole.Micro, TextAlignmentOptions.Center, "ink");
-        north.text = "N";
+        AvBind.Text(north, "N");
         for (int r = 0; r < Rows; r++)
         {
             word[r] = Txt("Word" + r, AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft, "ink", false, true);
@@ -355,38 +414,76 @@ internal sealed class MetWindBody : EnvPart
         for (int i = 0; i < m.StormCount && i < Dots; i++) h = HashCode.Combine(h, AvBindMath.QuantizeInt(m.Storms[i].DistKm), AvBindMath.QuantizeInt(m.Storms[i].BearingDeg));
         if (!key.Changed(h)) return;
 
-        AvText.Set(windText, m.Captured ? MetOfficeText.WindStrip(m.WindFromDeg, m.WindMps) : "");
         windFrom = m.WindFromDeg;
         blowing = m.Captured && m.WindMps >= 0.3f;
         fronts = Mathf.Min(n, Rows - 1);
-        for (int r = 0; r < fronts; r++)
-        {
-            MetFront f = m.Fronts[order[r]];
-            MetChartMath.Nearest(m.CamX, m.CamZ, f, out float d, out float bearing);
-            kind[r] = f.Kind;
-            Row(r, MetOfficeText.FrontWord(f.Kind), "", MfdStrings.Weather.Km(AvNum.Fixed(d, 0), WeatherWords.Cardinal(bearing)));
-        }
         stormRowAt = Mathf.Max(1, fronts);
-        if (fronts == 0) Row(0, m.Captured ? MfdStrings.Weather.NoFrontNear : "", "", "");
         stormCount = m.Captured ? Mathf.Min(m.StormCount, Dots) : 0;
         Array.Copy(m.Storms, storms, stormCount);
         shownStorms = Mathf.Min(stormCount, Rows - stormRowAt);
-        for (int r = stormRowAt; r < Rows; r++)
+
+        var sb = ZString.CreateStringBuilder();
+        try
         {
-            int i = r - stormRowAt;
-            if (i < shownStorms)
-                Row(r, MfdStrings.Weather.StormRow, MfdStrings.Weather.Km(AvNum.Fixed(storms[i].DistKm, 0), WeatherWords.Cardinal(storms[i].BearingDeg)),
-                    MfdStrings.Weather.TopKm(MetOfficeText.BaseKm(storms[i].TopMetres)));
-            else Row(r, i == 0 && m.Captured ? MfdStrings.Weather.NoStormNear : "", "", "");
+            if (m.Captured)
+            {
+                if (!(m.WindMps >= 0.3f) || float.IsInfinity(m.WindMps))
+                {
+                    sb.Append("WIND CALM");
+                }
+                else
+                {
+                    sb.Append("WIND ");
+                    sb.Append(m.WindFromDeg, "000");
+                    sb.Append("° · ");
+                    WeatherZText.AppendFixed(ref sb, m.WindMps, 0);
+                    sb.Append(" M/S ");
+                    WeatherZText.AppendFixed(ref sb, m.WindMps * 1.943844f, 0);
+                    sb.Append(" KT");
+                }
+            }
+            AvZString.SetAndClear(windText, ref sb, ref windTextHash);
+
+            for (int r = 0; r < fronts; r++)
+            {
+                MetFront f = m.Fronts[order[r]];
+                MetChartMath.Nearest(m.CamX, m.CamZ, f, out float d, out float bearing);
+                kind[r] = f.Kind;
+                AvText.Set(word[r], MetOfficeText.FrontWord(f.Kind));
+                AvZString.SetAndClear(where[r], ref sb, ref whereHash[r]);
+                WeatherZText.AppendKmCardinal(ref sb, MfdStrings.Weather.KmText, d, WeatherWords.Cardinal(bearing));
+                AvZString.SetAndClear(top[r], ref sb, ref topHash[r]);
+            }
+            if (fronts == 0)
+            {
+                AvText.Set(word[0], m.Captured ? MfdStrings.Weather.NoFrontNear : "");
+                AvZString.SetAndClear(where[0], ref sb, ref whereHash[0]);
+                AvZString.SetAndClear(top[0], ref sb, ref topHash[0]);
+            }
+            for (int r = stormRowAt; r < Rows; r++)
+            {
+                int i = r - stormRowAt;
+                if (i < shownStorms)
+                {
+                    AvText.Set(word[r], MfdStrings.Weather.StormRow);
+                    WeatherZText.AppendKmCardinal(ref sb, MfdStrings.Weather.KmText, storms[i].DistKm, WeatherWords.Cardinal(storms[i].BearingDeg));
+                    AvZString.SetAndClear(where[r], ref sb, ref whereHash[r]);
+                    WeatherZText.AppendTemplateBaseKm(ref sb, MfdStrings.Weather.TopKmText, "Top {0}", storms[i].TopMetres);
+                    AvZString.SetAndClear(top[r], ref sb, ref topHash[r]);
+                }
+                else
+                {
+                    AvText.Set(word[r], i == 0 && m.Captured ? MfdStrings.Weather.NoStormNear : "");
+                    AvZString.SetAndClear(where[r], ref sb, ref whereHash[r]);
+                    AvZString.SetAndClear(top[r], ref sb, ref topHash[r]);
+                }
+            }
+        }
+        finally
+        {
+            sb.Dispose();
         }
         Redraw();
-    }
-
-    private void Row(int r, string what, string at, string high)
-    {
-        AvText.Set(word[r], what);
-        AvText.Set(where[r], at);
-        AvText.Set(top[r], high);
     }
 
     protected override void Layout(float w, float h)
@@ -489,6 +586,8 @@ internal sealed class MetStripBody : EnvPart
     private readonly string[] lastBlockCode = new string[MetOfficeModel.MaxBlocks];
     private readonly string[] lastBlockName = new string[MetOfficeModel.MaxBlocks];
     private readonly string[] lastMarkLabel = new string[MetOfficeModel.MaxMarks];
+    private ulong metaHash;
+    private readonly ulong[] blockLabelHash = new ulong[MetOfficeModel.MaxBlocks];
 
     public MetStripBody(RectTransform parent) : base(parent, "Wind strip", null)
     {
@@ -500,12 +599,12 @@ internal sealed class MetStripBody : EnvPart
             int km = AxisAt[i];
             axisLabel[i] = Txt("Axis" + i, AvTextRole.Micro, TextAlignmentOptions.Center, km == 0 ? "key" : "ink-muted");
             if (i == 0) axisLabel[i].alignment = TextAlignmentOptions.MidlineLeft; else if (i == AxisAt.Length - 1) axisLabel[i].alignment = TextAlignmentOptions.MidlineRight;
-            axisLabel[i].text = km == 0 ? MfdStrings.Weather.You : i == 0 ? MfdStrings.Weather.Value150KmDownwind : i == AxisAt.Length - 1 ? MfdStrings.Weather.Upwind150Km : MfdStrings.Weather.KmFormat(Math.Abs(km));
+            AvBind.Text(axisLabel[i], km == 0 ? MfdStrings.Weather.You : i == 0 ? MfdStrings.Weather.Value150KmDownwind : i == AxisAt.Length - 1 ? MfdStrings.Weather.Upwind150Km : MfdStrings.Weather.KmFormat(Math.Abs(km)));
         }
         for (int i = 0; i < heightLabel.Length; i++)
         {
             heightLabel[i] = Txt("Height" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineRight, "ink-muted");
-            heightLabel[i].text = i == 2 ? MfdStrings.Weather.KmFormat(10) : i == 1 ? "5" : "0";
+            AvBind.Text(heightLabel[i], i == 2 ? MfdStrings.Weather.KmFormat(10) : i == 1 ? "5" : "0");
         }
         meta = Txt("Meta", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft, "ink-dim", false, true);
         Restyle();
@@ -553,7 +652,20 @@ internal sealed class MetStripBody : EnvPart
         }
         for (int i = 0; i < markLabel.Length; i++)
             AvText.Set(markLabel[i], i < markCount ? marks[i].Label ?? "" : "");
-        AvText.Set(meta, !m.Captured ? "" : m.PinnedSky >= 0 ? MfdStrings.Weather.SkySetByTheHostOneSky : MfdStrings.Weather.Pattern(m.StoryName.ToUpperInvariant()));
+        var sb = ZString.CreateStringBuilder();
+        try
+        {
+            if (m.Captured)
+            {
+                if (m.PinnedSky >= 0) sb.Append(MfdStrings.Weather.SkySetByTheHostOneSky);
+                else WeatherZText.AppendTemplateUpper(ref sb, MfdStrings.Weather.PatternText, "Pattern · {0}", m.StoryName);
+            }
+            AvZString.SetAndClear(meta, ref sb, ref metaHash);
+        }
+        finally
+        {
+            sb.Dispose();
+        }
         Arrange();
         Redraw();
     }
@@ -574,15 +686,33 @@ internal sealed class MetStripBody : EnvPart
     {
         float w = PlacedW;
         if (w <= 0f) return;
-        for (int i = 0; i < blockLabel.Length; i++)
+        var sb = ZString.CreateStringBuilder();
+        try
         {
-            MetBlock b = i < blockCount ? blocks[i] : default;
-            float x0 = X(b.FromKm, w), bw = X(b.ToKm, w) - x0;
-            bool on = i < blockCount && bw >= 30f;
-            AvBind.Active(blockLabel[i], on);
-            if (!on) continue;
-            AvText.Set(blockLabel[i], bw >= NamedBlock && !string.IsNullOrEmpty(b.Name) ? b.Name + " · " + b.Code : b.Code ?? "");
-            AvBind.Place(blockLabel[i].rectTransform, x0, BlockY, bw, BlockH);
+            for (int i = 0; i < blockLabel.Length; i++)
+            {
+                MetBlock b = i < blockCount ? blocks[i] : default;
+                float x0 = X(b.FromKm, w), bw = X(b.ToKm, w) - x0;
+                bool on = i < blockCount && bw >= 30f;
+                AvBind.Active(blockLabel[i], on);
+                if (!on) continue;
+                if (bw >= NamedBlock && !string.IsNullOrEmpty(b.Name))
+                {
+                    sb.Append(b.Name);
+                    sb.Append(" · ");
+                    sb.Append(b.Code);
+                }
+                else
+                {
+                    sb.Append(b.Code);
+                }
+                AvZString.SetAndClear(blockLabel[i], ref sb, ref blockLabelHash[i]);
+                AvBind.Place(blockLabel[i].rectTransform, x0, BlockY, bw, BlockH);
+            }
+        }
+        finally
+        {
+            sb.Dispose();
         }
         for (int i = 0; i < markLabel.Length; i++)
         {

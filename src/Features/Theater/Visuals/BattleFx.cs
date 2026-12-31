@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -88,9 +89,9 @@ internal sealed class BattleFx
     private readonly List<Rpg> rpgs = new List<Rpg>(MaxRpgs);
     private readonly List<Flare> flares = new List<Flare>(MaxFlares);
 
-    private readonly QuadBatch streakBatch = new QuadBatch("BoscaliSummer.WarzoneStreakFx", MaxTracers + MaxSparks);
-    private readonly QuadBatch glowBatch = new QuadBatch("BoscaliSummer.WarzoneGlowFx", MaxFlashes + MaxRpgs + MaxFlares);
-    private readonly QuadBatch smokeBatch = new QuadBatch("BoscaliSummer.WarzoneSmokeFx", MaxPuffs);
+    private readonly QuadBatch streakBatch = new QuadBatch("BoscaliSummer.WarzoneStreakFx", MaxTracers + MaxSparks, withLighting: false);
+    private readonly QuadBatch glowBatch = new QuadBatch("BoscaliSummer.WarzoneGlowFx", MaxFlashes + MaxRpgs + MaxFlares, withLighting: false);
+    private readonly QuadBatch smokeBatch = new QuadBatch("BoscaliSummer.WarzoneSmokeFx", MaxPuffs, withLighting: true);
 
     private Texture2D streakTex;
     private Material streakMat;
@@ -240,14 +241,18 @@ internal sealed class BattleFx
     public void TickAndDraw(float dt, float now, Camera cam, Vector3 originShift, int quadCap, float fxRangeSq)
     {
         ActiveQuads = 0;
+        if (flashes.Count == 0 && tracers.Count == 0 && sparks.Count == 0 &&
+            puffs.Count == 0 && rpgs.Count == 0 && flares.Count == 0)
+            return;
         if (cam == null || quadCap <= 0) return;
         EnsureMaterials();
         if (glowMat == null && smokeMat == null && streakMat == null) return;
 
-        Vector3 camLocal = cam.transform.position;
+        Transform camTf = cam.transform;
+        Vector3 camLocal = camTf.position;
         Vector3 camGlobal = camLocal - originShift;
-        Vector3 camRight = cam.transform.right;
-        Vector3 camUp = cam.transform.up;
+        Vector3 camRight = camTf.right;
+        Vector3 camUp = camTf.up;
 
         // Update RPGs and emit dense smoke trail + impact explosion.
         for (int i = rpgs.Count - 1; i >= 0; i--)
@@ -258,7 +263,7 @@ internal sealed class BattleFx
             {
                 if ((r.Target - camGlobal).sqrMagnitude <= fxRangeSq)
                     EmitExplosion(r.Target, 1.15f);
-                rpgs.RemoveAt(i);
+                SwapRemoveAt(rpgs, i);
                 continue;
             }
             float u = age / r.TravelSeconds;
@@ -278,10 +283,10 @@ internal sealed class BattleFx
             Spark sp = sparks[i];
             if (now - sp.Born >= sp.Life)
             {
-                sparks.RemoveAt(i);
+                SwapRemoveAt(sparks, i);
                 continue;
             }
-            sp.Vel.y -= 9.81f * dt;
+            sp.Vel.y -= Scalar.Pull * dt;
             sp.Global += sp.Vel * dt;
             sparks[i] = sp;
         }
@@ -293,7 +298,7 @@ internal sealed class BattleFx
             float age = now - p.Born;
             if (age >= p.Life)
             {
-                puffs.RemoveAt(i);
+                SwapRemoveAt(puffs, i);
                 continue;
             }
             p.Global += p.Vel * dt;
@@ -302,7 +307,7 @@ internal sealed class BattleFx
 
         // Expire flashes, tracers, flares.
         for (int i = flashes.Count - 1; i >= 0; i--)
-            if (now - flashes[i].Born >= flashes[i].Life) flashes.RemoveAt(i);
+            if (now - flashes[i].Born >= flashes[i].Life) SwapRemoveAt(flashes, i);
 
         for (int i = tracers.Count - 1; i >= 0; i--)
         {
@@ -328,7 +333,7 @@ internal sealed class BattleFx
                         }
                     }
                 }
-                tracers.RemoveAt(i);
+                SwapRemoveAt(tracers, i);
             }
         }
 
@@ -338,7 +343,7 @@ internal sealed class BattleFx
             float age = now - f.Born;
             if (age >= f.Life)
             {
-                flares.RemoveAt(i);
+                SwapRemoveAt(flares, i);
                 continue;
             }
             f.Global.y -= 1.5f * dt;
@@ -555,6 +560,13 @@ internal sealed class BattleFx
         return tex;
     }
 
+    private static void SwapRemoveAt<T>(List<T> list, int index)
+    {
+        int last = list.Count - 1;
+        if (index != last) list[index] = list[last];
+        list.RemoveAt(last);
+    }
+
     private float Next01()
     {
         rng ^= rng << 13;
@@ -566,37 +578,65 @@ internal sealed class BattleFx
     private sealed class QuadBatch
     {
         public readonly Mesh Mesh;
-        private readonly List<Vector3> verts;
-        private readonly List<Vector2> uvs;
-        private readonly List<Vector3> normals;
-        private readonly List<Vector4> tangents;
-        private readonly List<Color32> colors;
-        private readonly List<int> tris;
+        private const MeshUpdateFlags DynamicUpdateFlags =
+            MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds;
+
+        private readonly Vector3[] verts;
+        private readonly Vector3[] normals;
+        private readonly Vector4[] tangents;
+        private readonly Color32[] colors;
         private readonly int maxQuads;
+        private readonly bool needsLighting;
+        private int lastUploadedQuads;
 
         public int Quads { get; private set; }
 
-        public QuadBatch(string name, int quadCapacity)
+        public QuadBatch(string name, int quadCapacity, bool withLighting = true)
         {
             maxQuads = quadCapacity;
-            verts = new List<Vector3>(quadCapacity * 4);
-            uvs = new List<Vector2>(quadCapacity * 4);
-            normals = new List<Vector3>(quadCapacity * 4);
-            tangents = new List<Vector4>(quadCapacity * 4);
-            colors = new List<Color32>(quadCapacity * 4);
-            tris = new List<int>(quadCapacity * 6);
+            needsLighting = withLighting;
+            int vertCount = quadCapacity * 4;
+            int triCount = quadCapacity * 6;
+            verts = new Vector3[vertCount];
+            normals = withLighting ? new Vector3[vertCount] : null;
+            tangents = withLighting ? new Vector4[vertCount] : null;
+            colors = new Color32[vertCount];
+
+            var uvs = new Vector2[vertCount];
+            var tris = new int[triCount];
+            for (int q = 0; q < quadCapacity; q++)
+            {
+                int vb = q * 4;
+                uvs[vb] = new Vector2(0f, 0f);
+                uvs[vb + 1] = new Vector2(1f, 0f);
+                uvs[vb + 2] = new Vector2(1f, 1f);
+                uvs[vb + 3] = new Vector2(0f, 1f);
+
+                int tb = q * 6;
+                tris[tb] = vb;
+                tris[tb + 1] = vb + 1;
+                tris[tb + 2] = vb + 2;
+                tris[tb + 3] = vb;
+                tris[tb + 4] = vb + 2;
+                tris[tb + 5] = vb + 3;
+            }
+
             Mesh = new Mesh { name = name };
             Mesh.MarkDynamic();
+            Mesh.SetVertices(verts, 0, vertCount, DynamicUpdateFlags);
+            Mesh.SetUVs(0, uvs, 0, vertCount, DynamicUpdateFlags);
+            if (withLighting)
+            {
+                Mesh.SetNormals(normals, 0, vertCount, DynamicUpdateFlags);
+                Mesh.SetTangents(tangents, 0, vertCount, DynamicUpdateFlags);
+            }
+            Mesh.SetColors(colors, 0, vertCount, DynamicUpdateFlags);
+            Mesh.SetIndices(tris, MeshTopology.Triangles, 0, calculateBounds: false);
+            Mesh.SetSubMesh(0, new SubMeshDescriptor(0, 0), DynamicUpdateFlags);
         }
 
         public void Clear()
         {
-            verts.Clear();
-            uvs.Clear();
-            normals.Clear();
-            tangents.Clear();
-            colors.Clear();
-            tris.Clear();
             Quads = 0;
         }
 
@@ -606,59 +646,61 @@ internal sealed class BattleFx
             float h = size * 0.5f;
             Vector3 rx = right * h;
             Vector3 uy = up * h;
-            verts.Add(center - rx - uy);
-            verts.Add(center + rx - uy);
-            verts.Add(center + rx + uy);
-            verts.Add(center - rx + uy);
+            int b = Quads * 4;
+            verts[b] = center - rx - uy;
+            verts[b + 1] = center + rx - uy;
+            verts[b + 2] = center + rx + uy;
+            verts[b + 3] = center - rx + uy;
             // Facing the camera, tangent along the quad's u (w -1 makes the bitangent its v), as particle quads stream them.
-            AddTail(color, Vector3.Cross(up, right), new Vector4(right.x, right.y, right.z, -1f));
+            AddTail(b, color, Vector3.Cross(up, right), new Vector4(right.x, right.y, right.z, -1f));
         }
 
         public void AddRibbon(Vector3 tail, Vector3 head, Vector3 halfSide, Color color)
         {
             if (Quads >= maxQuads) return;
+            int b = Quads * 4;
             // Tail at u=0, Head at u=1 so streak texture puts bright hot tip at head.
-            verts.Add(tail - halfSide);
-            verts.Add(head - halfSide);
-            verts.Add(head + halfSide);
-            verts.Add(tail + halfSide);
-            AddTail(color, Vector3.zero, Vector4.zero);
+            verts[b] = tail - halfSide;
+            verts[b + 1] = head - halfSide;
+            verts[b + 2] = head + halfSide;
+            verts[b + 3] = tail + halfSide;
+            AddTail(b, color, Vector3.zero, Vector4.zero);
         }
 
-        private void AddTail(Color color, Vector3 normal, Vector4 tangent)
+        private void AddTail(int b, Color color, Vector3 normal, Vector4 tangent)
         {
-            int b = verts.Count - 4;
             Color32 c = color;
-            for (int i = 0; i < 4; i++)
+            colors[b] = colors[b + 1] = colors[b + 2] = colors[b + 3] = c;
+            if (needsLighting)
             {
-                normals.Add(normal);
-                tangents.Add(tangent);
+                normals[b] = normals[b + 1] = normals[b + 2] = normals[b + 3] = normal;
+                tangents[b] = tangents[b + 1] = tangents[b + 2] = tangents[b + 3] = tangent;
             }
-            uvs.Add(new Vector2(0f, 0f));
-            uvs.Add(new Vector2(1f, 0f));
-            uvs.Add(new Vector2(1f, 1f));
-            uvs.Add(new Vector2(0f, 1f));
-            colors.Add(c); colors.Add(c); colors.Add(c); colors.Add(c);
-            tris.Add(b); tris.Add(b + 1); tris.Add(b + 2);
-            tris.Add(b); tris.Add(b + 2); tris.Add(b + 3);
             Quads++;
         }
 
         public void Flush(Vector3 camLocal)
         {
-            Mesh.Clear(false);
-            Mesh.SetVertices(verts);
-            Mesh.SetUVs(0, uvs);
-            Mesh.SetNormals(normals);
-            Mesh.SetTangents(tangents);
-            Mesh.SetColors(colors);
-            Mesh.SetTriangles(tris, 0, false);
+            int vertCount = verts.Length;
+            Mesh.SetVertices(verts, 0, vertCount, DynamicUpdateFlags);
+            Mesh.SetColors(colors, 0, vertCount, DynamicUpdateFlags);
+            if (needsLighting)
+            {
+                Mesh.SetNormals(normals, 0, vertCount, DynamicUpdateFlags);
+                Mesh.SetTangents(tangents, 0, vertCount, DynamicUpdateFlags);
+            }
+            if (Quads != lastUploadedQuads)
+            {
+                Mesh.SetSubMesh(0, new SubMeshDescriptor(0, Quads * 6), DynamicUpdateFlags);
+                lastUploadedQuads = Quads;
+            }
             Mesh.bounds = new Bounds(camLocal, Vector3.one * 20000f);
         }
 
         public void Release()
         {
             Clear();
+            lastUploadedQuads = 0;
             if (Mesh != null) UnityEngine.Object.Destroy(Mesh);
         }
     }

@@ -114,7 +114,7 @@ internal static class Sv78Net
 
     internal static void Request(Aircraft aircraft, byte action, byte value)
     {
-        if (aircraft == null) return;
+        if (aircraft == null || !MissionProfile.AllowsModule(Sv78Template.Subsystem)) return;
         if (GameAccess.IsServer()) Apply(aircraft, action, value);
         else if (NetHub.Live != null)
             NetHub.Live.SendToServer(new Sv78Intent { Protocol = ProtocolVersion, Action = action, Value = value });

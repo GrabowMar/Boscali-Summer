@@ -456,7 +456,13 @@ internal sealed class KaijuFx : IDisposable
         line.numCapVertices = 6;
         line.shadowCastingMode = ShadowCastingMode.Off;
         line.receiveShadows = false;
-        var m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null)
+        {
+            line.enabled = false;
+            return line;
+        }
+        var m = new Material(shader);
         m.SetFloat(ShaderIds.Surface, 1f);
         m.SetFloat(ShaderIds.Blend, 2f);
         m.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.One);
@@ -494,7 +500,13 @@ internal sealed class KaijuFx : IDisposable
             if (s.View != null) UnityEngine.Object.Destroy(s.View.gameObject);
         shells.Clear();
         if (carcass != null) UnityEngine.Object.Destroy(carcass.gameObject);
-        foreach (Material m in materials) UnityEngine.Object.Destroy(m);
-        if (beamTexture != null) UnityEngine.Object.Destroy(beamTexture);
+        foreach (Material m in materials)
+            if (m != null) UnityEngine.Object.Destroy(m);
+        materials.Clear();
+        if (beamTexture != null)
+        {
+            UnityEngine.Object.Destroy(beamTexture);
+            beamTexture = null;
+        }
     }
 }

@@ -11,7 +11,7 @@ internal static class LogLine
 {
 
     private static readonly string[] DangerWords =
-        { "destroyed", "demolished", "shot down", "downed", "sunk", "sank", "crashed", "killed", "levelled", "leveled", "wrecked", "nuclear", "mia" };
+        { "destroyed", "demolished", "shot down", "downed", "sunk", "sank", "crashed", "killed", "levelled", "leveled", "wrecked", "nuclear", "mia", "defend," };
     private static readonly string[] ReadyWords =
         { "captured", "secured", "recaptured", "landed", "repaired", "resupplied", "defended", "escaped", "recovered", "rescued", "deployed", "complete" };
     private static readonly string[] CautionWords =
@@ -24,6 +24,9 @@ internal static class LogLine
         if (Has(text, ReadyWords)) return AvState.Ready;
         return Has(text, CautionWords) ? AvState.Caution : AvState.Inert;
     }
+
+    /// <summary>A wingman's or the AWACS's call that something is shooting at the player.</summary>
+    public static bool Threat(string text) => !string.IsNullOrEmpty(text) && text.IndexOf("defend,", StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static bool Has(string line, string[] words)
     {

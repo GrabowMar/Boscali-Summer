@@ -355,6 +355,12 @@ internal sealed class MfdPanelInstaller
     private static VirtualMFD sharedMfd;
     private static float nextScan;
 
+    internal static void ClearSharedMfd()
+    {
+        sharedMfd = null;
+        nextScan = 0f;
+    }
+
     internal static VirtualMFD ResolveMfd(Canvas canvas = null)
     {
         if (sharedMfd != null) return sharedMfd;

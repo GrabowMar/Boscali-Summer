@@ -15,7 +15,6 @@ namespace BoscaliSummer.Features.World.Runtime;
 // shortcut: only the host lives aboard, joining players get the game's own menus; widen it when walkers are networked.
 internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneService
 {
-    private const string MapId = "clausenine";
     private const float TickSeconds = .2f, LossSeconds = 4.5f, MapShutSeconds = 3f, SettleSeconds = 2f, RefusalSeconds = 3f;
     private const float Reach = 3.2f, BesideSeat = 2.2f, BerthTaken = 8f, Never = -1000f;
     private const float Step = .25f;    // her stairs rise by .2 m, and her doors are low
@@ -39,6 +38,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
     private readonly List<Transform> berths = new List<Transform>();
     private Ship ship;
     private Transform rooms;        // the Aboard prefab of the map's bundle, standing where she lies
+    private ClauseNineRooms life;
     private ClauseNineFittings fittings;
     private ClauseNineTow tow;
     private Vector3 launch;         // where a Cricket has room to take off
@@ -46,7 +46,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
     private float refusedUntil;
     private Aircraft leaving;
     private bool flown;
-    private float nextTick, lostAt = Never, walkSince = Never;
+    private float nextTick, lostAt = Never, walkSince = Never, mapShutUntil = Never;
     private Vector3 feet;           // where the pilot last stood and looked, seen from the ship
     private float yaw;
     private int serial;
@@ -66,13 +66,14 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
         berths.Clear();
         ship = null;
         rooms = null;
+        life = null;
         fittings = null;
         tow = null;
         leaving = null;
         flown = false;
         nextTick = 0f;
         refusedUntil = 0f;
-        lostAt = walkSince = Never;
+        lostAt = walkSince = mapShutUntil = Never;
     }
 
     private static void Forget(Parked p)
@@ -86,13 +87,13 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
         if (leaving != null) ClimbOut();
         if (!MissionManager.IsRunning) return;
         float now = Time.time;
-        // The game opens its map just after the start.
-        if (DynamicMap.mapMaximized && now - walkSince < MapShutSeconds) SceneSingleton<DynamicMap>.i.Minimize();
+        // The game opens its map just after the start; later on the pilot does.
+        if (DynamicMap.mapMaximized && now < mapShutUntil) SceneSingleton<DynamicMap>.i.Minimize();
         if (now < nextTick) return;
         nextTick = now + TickSeconds;
         if (!GameAccess.IsServer()) return;
         MapEntry map = MapCatalog.Loaded();
-        if (map == null || map.Manifest.id != MapId || (ship == null && !Moor(map))) return;
+        if (map == null || map.Manifest.id != ClauseNineLayout.Map || (ship == null && !Moor(map))) return;
         Tend();
         if (GameManager.GetLocalPlayer(out Player player)) Keep(player);
     }
@@ -118,16 +119,13 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
             ship = spawner.SpawnShip(type.unitPrefab, new GlobalPosition(0f, type.spawnOffset.y, 0f), Quaternion.identity, side, "Clause Nine", 1f, true);
         }
         ship.rb.isKinematic = true;     // at anchor: her rooms stand in the scene, not on her
+        foreach (ParticleSystemRenderer foam in ship.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            if (foam.name.StartsWith("wakefoam") || foam.name.StartsWith("bowFoam") || foam.name.StartsWith("bowSpray")) foam.enabled = false;     // she makes no way, and it would drift through the rooms below her waterline
         rooms = Instantiate(prefab, ship.transform.position, ship.transform.rotation).transform;
         AssetStore.UseGameShaders(rooms.gameObject);
         ClauseNineStock.Place(rooms.Find("stock"));
         OpenUp();
-        tow = rooms.gameObject.AddComponent<ClauseNineTow>();
-        fittings = rooms.gameObject.AddComponent<ClauseNineFittings>();
-        fittings.Fit(this, ship);
-        ClauseNineLight light = rooms.gameObject.AddComponent<ClauseNineLight>();
-        light.Fit(rooms.Find("rooms"), fittings.Platform, ship.transform.Find("clause-nine/ramp_1"));
-        light.Hide(rooms.Find("props"), rooms.Find("stock"));
+        Furnish(map);
         Physics.SyncTransforms();
 
         launch = rooms.Find("marks/berth_COIN_c").localPosition;
@@ -138,6 +136,32 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
         if (parked.Count == 0) Restock();
         Debug.Log("[ClauseNine] at anchor under " + (ship.NetworkHQ != null ? ship.NetworkHQ.faction.factionName : "no flag") + ", " + parked.Count + " aircraft ready");
         return true;
+    }
+
+    // What runs aboard, each part after those it asks for something.
+    private void Furnish(MapEntry map)
+    {
+        GameObject on = rooms.gameObject;
+        life = on.AddComponent<ClauseNineRooms>();
+        life.Aboard = this;
+        life.Ship = ship;
+        life.View = on.AddComponent<ClauseNineView>();
+        life.Sound = on.AddComponent<ClauseNineSound>();
+        life.Machines = on.AddComponent<ClauseNineMachines>();
+        life.Screens = on.AddComponent<ClauseNineScreens>();
+        life.Fittings = fittings = on.AddComponent<ClauseNineFittings>();
+        tow = on.AddComponent<ClauseNineTow>();
+        life.View.Fit(life, map.Bundle);
+        life.Sound.Fit(life);
+        fittings.Fit(life);
+        life.Light = ClauseNineLight.Over(rooms, fittings.Platform, ship.transform.Find("clause-nine/ramp_1"));
+        foreach (Transform spot in rooms.Find("stock")) life.Light.Welcome(spot, new List<Renderer>(spot.GetComponentsInChildren<MeshRenderer>(true)));
+        tow.Fit(life);
+        life.Machines.Fit(life);
+        life.Screens.Fit(life);
+        on.AddComponent<ClauseNineShops>().Fit(life);
+        on.AddComponent<ClauseNineHome>().Fit(life);
+        on.AddComponent<ClauseNinePastimes>().Fit(life);
     }
 
     // Her own hull is painted shut and her collision shapes fill it; the ones the map brings leave room for the rooms.
@@ -252,8 +276,18 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
             if (p.Dressed && p.Aircraft != null && Near(At(p.Aircraft), Lift, 6f)) p.Aircraft.rb.MovePosition(p.Aircraft.rb.position + Vector3.up * by);
     }
 
-    // The pilot has let time pass: a blink, and on from the same place.
-    internal void WalkOn() => Walk(feet, yaw);
+    // For the screens on her bridge: who stands on deck, and who is up.
+    internal void Flights(List<(string Name, string State, float Fuel)> list)
+    {
+        foreach (Aircraft aircraft in UnitRegistry.allAircraft)
+        {
+            if (aircraft == null || aircraft.disabled) continue;
+            Vector3 at = At(aircraft);
+            bool aboard = Aboard(at);
+            if (!aboard && aircraft.NetworkHQ != ship.NetworkHQ) continue;
+            list.Add((aircraft.definition.unitName, tow.Load == aircraft ? "ON THE TUG" : !aboard ? "IN THE AIR" : at.y < DeckLevel ? "HANGAR" : aircraft.speed > 3f ? "MOVING" : "ON DECK", aircraft.GetFuelLevel()));
+        }
+    }
 
     // The game shuts the canopy of an aircraft that has just appeared, so the parked look waits for that.
     private void Tend()
@@ -276,6 +310,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
                 p.Aircraft.ShowGroundEquipment();
                 p.Aircraft.rb.isKinematic = true;
                 foreach (Pilot pilot in p.Aircraft.pilots) pilot.TogglePilotVisibility(false);
+                life.Light.Welcome(p.Aircraft.transform, AircraftParts.Find<Renderer>(p.Aircraft).FindAll(r => r is MeshRenderer or SkinnedMeshRenderer));
             }
         }
         fittings.ReserveLift(onLift);
@@ -295,8 +330,12 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         if (OnFootState.Walking)
         {
-            Vector3 at = OnFootState.Feet;
-            if (at.y < Datum.LocalSeaY) Walk(feet, yaw);    // over the side
+            Vector3 at = OnFootState.Feet, drawn = life.Drawn(at);
+            if (ClauseNineLayout.Overboard(drawn.x, drawn.y, drawn.z))
+            {
+                life.Sound.Play("clause-splash", at, 1f, 8f);
+                Walk(feet, yaw);
+            }
             else if (Physics.Raycast(at + Vector3.up * .3f, Vector3.down, .8f, PhysicsLayers.StaticsMask | PhysicsLayers.ShipsMask))
             {
                 feet = rooms.InverseTransformPoint(at);
@@ -329,6 +368,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneServi
         if (!OnFootState.Begin(new OnFootStart(rooms.TransformPoint(at), rooms.eulerAngles.y + heading, null, null, null, ship, Step))) return;
         feet = at;
         yaw = heading;
+        if (walkSince == Never) mapShutUntil = Time.time + MapShutSeconds;
         walkSince = Time.time;
     }
 

@@ -47,7 +47,6 @@ internal sealed class UnitControlUnit : ExtensionUnit
         typeof(UnitControlPlayerShowMapPatch),
         typeof(UnitControlCameraFollowGuardPatch),
         typeof(UnitControlCameraShakePatch),
-        typeof(UnitControlHudMarkerOcclusionPatch),
         typeof(UnitControlUnitDebugFollowPatch),
         typeof(UnitControlUnitDebugUpdatePatch),
     };
@@ -66,6 +65,7 @@ internal sealed class UnitControlUnit : ExtensionUnit
             resetOrder: 58);
         unitControl.Configure(unitControlSettings, unitControlNet);
         unitControlNet.Configure(unitControl, ctx);
+        PlayerOrderWatch.Install(ctx);
         UnitControlPresenter unitControlPresenter = null;
         if (!Application.isBatchMode)
         {

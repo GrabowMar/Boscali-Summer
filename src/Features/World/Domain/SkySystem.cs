@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.World.Domain;
 internal readonly struct SkySystem
 {
     // Vela is really half a degree wide and the yard far less. The moon is drawn as big as people remember it, the yard just big enough to know its shape.
-    internal const float VelaRadius = 1.8f, YardRadius = 1.5f;
+    internal const float VelaRadius = 1.8f, YardRadius = 0.5f;
     private const float YardOrbit = 2.6f, YardLowest = 15f;
     internal const string OnVela = "vela", AtCrown = "crown";       // a map's "space": it lies above Savra's air
 
@@ -49,11 +49,11 @@ internal readonly struct SkySystem
     // On the south rim of Vela. Savra hangs upside down over the north; the sun stands still, low in the west, and so do the stars.
     private static SkySystem Rim(float hour)
     {
-        Vector3 savra = Bearing(4f, 13f), sun = Bearing(281f, 9f);
+        Vector3 savra = Bearing(4f, 16f), sun = Bearing(281f, 9f);
         Vector3 down = (savra * savra.y - Vector3.up).normalized, right = Vector3.Cross(Vector3.up, savra).normalized;
         const float lean = 17f * Mathf.Deg2Rad, open = 8.5f * Mathf.Deg2Rad;
         Vector3 pole = ((down * Mathf.Cos(lean) + right * Mathf.Sin(lean)) * Mathf.Cos(open) - savra * Mathf.Sin(open)).normalized;
-        return new SkySystem(pole, savra * -9.57f, 95f + hour * 15f, sun, new Vector3(0.52f, 0.42f, 0.74f).normalized, Vector3.down, 0f, Vector3.down, 0f, 38f, 12f);
+        return new SkySystem(pole, savra * -5.4f, 95f + hour * 15f, sun, new Vector3(0.52f, 0.42f, 0.74f).normalized, Vector3.down, 0f, Vector3.down, 0f, 38f, 12f);
     }
 
     // Beside the elevator's cable at 6.61 radii, Savra due south along it. Up is the sky's north, leaning 9 degrees so that the ring opens.

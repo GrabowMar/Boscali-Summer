@@ -30,6 +30,7 @@ internal sealed class FuelDepotSmokePool
         public float[] SourceIntensity;
         public float[] SourceDelay;
         public ParticleSystem.MinMaxGradient[] BaseColors;
+        public ParticleSystem.MinMaxGradient[][] ProfileColors;
         public ParticleSystem.MinMaxGradient[] ActiveColors;
         public int ActiveSourceCount;
         public SmokeProfile Profile;
@@ -73,12 +74,14 @@ internal sealed class FuelDepotSmokePool
         public void SetPhase(float ageSeconds, float remainingFraction, Vector3 wind)
         {
             if (Systems == null || BaseRates == null) return;
-            if (Root != null && Deck != null)
-                BehindDeck = Deck.Sync(Systems, Root.transform.position, BehindDeck);
+            Transform rootTransform = Root != null ? (RootTransform != null ? RootTransform : Root.transform) : null;
+            if (rootTransform != null && Deck != null)
+                BehindDeck = Deck.Sync(Systems, Renderers, rootTransform.position, BehindDeck);
+            float now = Time.timeSinceLevelLoad;
             float fade = Smooth01(remainingFraction / 0.055f);
             float flameSupport = Mathf.Lerp(0.58f, 1f, Smooth01(remainingFraction / 0.22f));
             float pulse = 0.78f + Mathf.PerlinNoise(PulseSeed,
-                Time.timeSinceLevelLoad * 0.085f) * 0.28f;
+                now * 0.085f) * 0.28f;
             float clusterT = Profile == SmokeProfile.Forest
                 ? Mathf.Clamp01((ForestClusterScale - 1f) / 2f)
                 : 0f;
@@ -123,24 +126,25 @@ internal sealed class FuelDepotSmokePool
                     continue;
                 ParticleSystem.EmissionModule emission = system.emission;
 
-                if (BaseRates[i] > 0f)
+                bool silenced = BaseRates[i] <= 0f || sourceIndex >= effectiveSources || (distantPrimaryOnly && sourceIndex > 0);
+                float rate = 0f;
+                if (!silenced)
                 {
-                    bool silenced = sourceIndex >= effectiveSources || (distantPrimaryOnly && sourceIndex > 0);
-                    if (silenced)
-                    {
-                        emission.rateOverTimeMultiplier = 0f;
-                    }
-                    else
-                    {
-                        float sourceGrowth = Smooth01(
-                            (ageSeconds - StartLag - SourceDelay[sourceIndex]) /
-                            Mathf.Max(GrowthSeconds, 1f));
-                        float sourcePulse = 0.82f + Mathf.PerlinNoise(
-                            PulseSeed + sourceIndex * 3.17f,
-                            Time.timeSinceLevelLoad * 0.11f) * 0.26f;
-                        emission.rateOverTimeMultiplier = BaseRates[i] * baseIntensity *
-                            sourceGrowth * SourceIntensity[sourceIndex] * sourcePulse * smokeLod * FxBus.Scales.Particles;
-                    }
+                    float sourceGrowth = Smooth01(
+                        (ageSeconds - StartLag - SourceDelay[sourceIndex]) /
+                        Mathf.Max(GrowthSeconds, 1f));
+                    float sourcePulse = 0.82f + Mathf.PerlinNoise(
+                        PulseSeed + sourceIndex * 3.17f,
+                        now * 0.11f) * 0.26f;
+                    rate = BaseRates[i] * baseIntensity *
+                        sourceGrowth * SourceIntensity[sourceIndex] * sourcePulse * smokeLod * FxBus.Profile.ParticleScale;
+                }
+                if (BaseRates[i] > 0f) emission.rateOverTimeMultiplier = rate;
+                bool active = !silenced && rate > 0f;
+                if (!active && !refresh && !windChanged)
+                {
+                    if (system.particleCount == 0 && system.isPlaying) system.Pause(false);
+                    continue;
                 }
 
                 ParticleSystem.VelocityOverLifetimeModule velocity = system.velocityOverLifetime;
@@ -180,7 +184,14 @@ internal sealed class FuelDepotSmokePool
                         (Profile == SmokeProfile.Forest ? Mathf.Lerp(1f, 1.35f, clusterT) : 1f));
                     force.z = new ParticleSystem.MinMaxCurve(0f);
                 }
-                if (!system.isPlaying) system.Play(true);
+                if (active)
+                {
+                    if (!Sleeping && !system.isPlaying) system.Play(false);
+                }
+                else if (system.particleCount == 0 && system.isPlaying)
+                {
+                    system.Pause(false);
+                }
             }
             constantsApplied = true;
             if (windChanged) appliedWind = wind;
@@ -266,9 +277,12 @@ internal sealed class FuelDepotSmokePool
             if (visuals[i].Root != null) UnityEngine.Object.Destroy(visuals[i].Root);
         visuals.Clear();
         deck.Clear();
-        template = null;
-        nextResolveAttempt = 0f;
-        warnedUnavailable = false;
+        if (template == null || template.Prefab == null)
+        {
+            template = null;
+            nextResolveAttempt = 0f;
+            warnedUnavailable = false;
+        }
     }
 
     private bool TryResolveTemplate()
@@ -302,6 +316,7 @@ internal sealed class FuelDepotSmokePool
         int bestScore = int.MinValue;
         GameObject bestPrefab = null;
         ParticleSystem bestSystem = null;
+        ParticleSystem[] bestSystems = null;
         foreach (GameObject candidate in candidates)
         {
             if (candidate == null) continue;
@@ -313,10 +328,11 @@ internal sealed class FuelDepotSmokePool
                 bestScore = score;
                 bestPrefab = candidate;
                 bestSystem = systems[i];
+                bestSystems = systems;
             }
         }
 
-        if (bestPrefab == null || bestSystem == null)
+        if (bestPrefab == null || bestSystem == null || bestSystems == null)
         {
             if (!warnedUnavailable)
             {
@@ -328,7 +344,6 @@ internal sealed class FuelDepotSmokePool
         }
 
         var resolved = new Template { Prefab = bestPrefab };
-        ParticleSystem[] bestSystems = bestPrefab.GetComponentsInChildren<ParticleSystem>(true);
         for (int i = 0; i < bestSystems.Length; i++)
         {
             string descriptor = DescribeLayer(bestPrefab.transform, bestSystems[i]);
@@ -359,15 +374,23 @@ internal sealed class FuelDepotSmokePool
             if (key.Equals("FuelContainer2x1", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("Fuel Depot", StringComparison.OrdinalIgnoreCase))
                 return definition;
-            string combined = (key + " " + name).ToLowerInvariant();
-            if (combined.Contains("fuel") &&
-                (combined.Contains("depot") || combined.Contains("container") || combined.Contains("silo")))
+            if ((ContainsIgnoreCase(key, "fuel") || ContainsIgnoreCase(name, "fuel")) &&
+                (ContainsIgnoreCase(key, "depot") || ContainsIgnoreCase(key, "container") || ContainsIgnoreCase(key, "silo") ||
+                 ContainsIgnoreCase(name, "depot") || ContainsIgnoreCase(name, "container") || ContainsIgnoreCase(name, "silo")))
                 fallback = definition;
         }
         return fallback;
     }
 
     private const int MaximumSmokeSources = 3;
+
+    private readonly List<AudioSource> audioScratch = new List<AudioSource>(4);
+    private readonly List<Light> lightScratch = new List<Light>(4);
+    private readonly List<Collider> colliderScratch = new List<Collider>(8);
+    private readonly List<Rigidbody> rigidbodyScratch = new List<Rigidbody>(4);
+    private readonly List<Renderer> rendererScratch = new List<Renderer>(8);
+    private readonly List<MonoBehaviour> behaviourScratch = new List<MonoBehaviour>(8);
+    private readonly List<ParticleSystem> systemScratch = new List<ParticleSystem>(16);
 
     private Visual CreateVisual()
     {
@@ -378,6 +401,7 @@ internal sealed class FuelDepotSmokePool
         root.SetActive(false);
 
         var retained = new List<ParticleSystem>(template.SmokePaths.Count * MaximumSmokeSources);
+        var retainedRenderers = new List<ParticleSystemRenderer>(retained.Capacity);
         var rates = new List<float>(retained.Capacity);
         var velocityXMin = new List<float>(retained.Capacity);
         var velocityXMax = new List<float>(retained.Capacity);
@@ -392,7 +416,7 @@ internal sealed class FuelDepotSmokePool
             GameObject clone = UnityEngine.Object.Instantiate(template.Prefab, root.transform, false);
             clone.name = "FuelDepotSmokeSource" + source;
             sourceRoots[source] = clone.transform;
-            PrepareSmokeSource(clone, source, retained, rates,
+            PrepareSmokeSource(clone, source, retained, retainedRenderers, rates,
                 velocityXMin, velocityXMax, velocityZMin, velocityZMax, baseColors, sourceIndices);
             clone.SetActive(false);
         }
@@ -402,18 +426,26 @@ internal sealed class FuelDepotSmokePool
             UnityEngine.Object.Destroy(root);
             return null;
         }
+        ParticleSystem.MinMaxGradient[] baseArr = baseColors.ToArray();
+        var profileColors = new ParticleSystem.MinMaxGradient[3][];
+        profileColors[(int)SmokeProfile.Building] = PrecomputeProfileColors(baseArr, SmokeProfile.Building);
+        profileColors[(int)SmokeProfile.Forest] = PrecomputeProfileColors(baseArr, SmokeProfile.Forest);
+        profileColors[(int)SmokeProfile.Ruin] = PrecomputeProfileColors(baseArr, SmokeProfile.Ruin);
         return new Visual
         {
             Root = root,
+            RootTransform = root.transform,
             Systems = retained.ToArray(),
+            Renderers = retainedRenderers.ToArray(),
             Deck = deck,
             BaseRates = rates.ToArray(),
             BaseVelocityXMin = velocityXMin.ToArray(),
             BaseVelocityXMax = velocityXMax.ToArray(),
             BaseVelocityZMin = velocityZMin.ToArray(),
             BaseVelocityZMax = velocityZMax.ToArray(),
-            BaseColors = baseColors.ToArray(),
-            ActiveColors = new ParticleSystem.MinMaxGradient[retained.Count],
+            BaseColors = baseArr,
+            ProfileColors = profileColors,
+            ActiveColors = profileColors[(int)SmokeProfile.Building],
             SourceRoots = sourceRoots,
             SourceIndices = sourceIndices.ToArray(),
             SourceIntensity = new float[MaximumSmokeSources],
@@ -421,58 +453,96 @@ internal sealed class FuelDepotSmokePool
         };
     }
 
+    private static ParticleSystem.MinMaxGradient[] PrecomputeProfileColors(
+        ParticleSystem.MinMaxGradient[] baseColors, SmokeProfile profile)
+    {
+        bool forest = profile == SmokeProfile.Forest;
+        bool ruin = profile == SmokeProfile.Ruin;
+        Color tint = forest
+            ? new Color(0.75f, 0.71f, 0.64f)
+            : ruin ? new Color(0.52f, 0.49f, 0.43f) : new Color(0.15f, 0.145f, 0.14f);
+        float tintAmount = forest ? 0.60f : ruin ? 0.60f : 0.18f;
+        var tinted = new ParticleSystem.MinMaxGradient[baseColors.Length];
+        for (int i = 0; i < baseColors.Length; i++)
+            tinted[i] = Tint(baseColors[i], tint, tintAmount);
+        return tinted;
+    }
+
     private void PrepareSmokeSource(
         GameObject root, int sourceIndex,
-        List<ParticleSystem> retained, List<float> rates,
+        List<ParticleSystem> retained, List<ParticleSystemRenderer> retainedRenderers, List<float> rates,
         List<float> velocityXMin, List<float> velocityXMax,
         List<float> velocityZMin, List<float> velocityZMax,
         List<ParticleSystem.MinMaxGradient> baseColors, List<int> sourceIndices)
     {
-        AudioSource[] audio = root.GetComponentsInChildren<AudioSource>(true);
-        for (int i = 0; i < audio.Length; i++)
+        audioScratch.Clear();
+        root.GetComponentsInChildren(true, audioScratch);
+        for (int i = 0; i < audioScratch.Count; i++)
         {
-            audio[i].Stop();
-            audio[i].enabled = false;
-            UnityEngine.Object.Destroy(audio[i]);
+            AudioSource source = audioScratch[i];
+            source.Stop();
+            source.enabled = false;
+            UnityEngine.Object.Destroy(source);
         }
-        Light[] lights = root.GetComponentsInChildren<Light>(true);
-        for (int i = 0; i < lights.Length; i++)
-        {
-            lights[i].enabled = false;
+        audioScratch.Clear();
 
-            if (lights[i].TryGetComponent(out UnityEngine.Rendering.Universal.UniversalAdditionalLightData urpData))
+        lightScratch.Clear();
+        root.GetComponentsInChildren(true, lightScratch);
+        for (int i = 0; i < lightScratch.Count; i++)
+        {
+            Light light = lightScratch[i];
+            light.enabled = false;
+            if (light.TryGetComponent(out UnityEngine.Rendering.Universal.UniversalAdditionalLightData urpData))
                 UnityEngine.Object.DestroyImmediate(urpData);
-            UnityEngine.Object.Destroy(lights[i]);
+            UnityEngine.Object.Destroy(light);
         }
-        Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
-        for (int i = 0; i < colliders.Length; i++)
+        lightScratch.Clear();
+
+        colliderScratch.Clear();
+        root.GetComponentsInChildren(true, colliderScratch);
+        for (int i = 0; i < colliderScratch.Count; i++)
         {
-            colliders[i].enabled = false;
-            UnityEngine.Object.Destroy(colliders[i]);
+            Collider collider = colliderScratch[i];
+            collider.enabled = false;
+            UnityEngine.Object.Destroy(collider);
         }
-        Rigidbody[] rigidbodies = root.GetComponentsInChildren<Rigidbody>(true);
-        for (int i = 0; i < rigidbodies.Length; i++)
+        colliderScratch.Clear();
+
+        rigidbodyScratch.Clear();
+        root.GetComponentsInChildren(true, rigidbodyScratch);
+        for (int i = 0; i < rigidbodyScratch.Count; i++)
         {
-            rigidbodies[i].detectCollisions = false;
-            rigidbodies[i].isKinematic = true;
-            UnityEngine.Object.Destroy(rigidbodies[i]);
+            Rigidbody body = rigidbodyScratch[i];
+            body.detectCollisions = false;
+            body.isKinematic = true;
+            UnityEngine.Object.Destroy(body);
         }
-        Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
-        for (int i = 0; i < renderers.Length; i++)
-            if (!(renderers[i] is ParticleSystemRenderer))
+        rigidbodyScratch.Clear();
+
+        rendererScratch.Clear();
+        root.GetComponentsInChildren(true, rendererScratch);
+        for (int i = 0; i < rendererScratch.Count; i++)
+        {
+            Renderer r = rendererScratch[i];
+            if (!(r is ParticleSystemRenderer))
             {
-                renderers[i].enabled = false;
-                UnityEngine.Object.Destroy(renderers[i]);
+                r.enabled = false;
+                UnityEngine.Object.Destroy(r);
             }
+        }
+        rendererScratch.Clear();
 
-        MonoBehaviour[] behaviours = root.GetComponentsInChildren<MonoBehaviour>(true);
-        for (int i = 0; i < behaviours.Length; i++)
-            if (behaviours[i] != null) UnityEngine.Object.Destroy(behaviours[i]);
+        behaviourScratch.Clear();
+        root.GetComponentsInChildren(true, behaviourScratch);
+        for (int i = 0; i < behaviourScratch.Count; i++)
+            if (behaviourScratch[i] != null) UnityEngine.Object.Destroy(behaviourScratch[i]);
+        behaviourScratch.Clear();
 
-        ParticleSystem[] systems = root.GetComponentsInChildren<ParticleSystem>(true);
-        for (int i = 0; i < systems.Length; i++)
+        systemScratch.Clear();
+        root.GetComponentsInChildren(true, systemScratch);
+        for (int i = 0; i < systemScratch.Count; i++)
         {
-            ParticleSystem system = systems[i];
+            ParticleSystem system = systemScratch[i];
             string path = GetPath(root.transform, system.transform);
             bool keep = template.SmokePaths.Contains(path);
             ParticleSystem.EmissionModule emission = system.emission;
@@ -497,13 +567,15 @@ internal sealed class FuelDepotSmokePool
             main.customSimulationSpace = Datum.origin;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
             main.maxParticles = Mathf.Min(main.maxParticles, 72);
-            if (system.TryGetComponent<ParticleSystemRenderer>(out var sysRenderer))
+            ParticleSystemRenderer sysRenderer;
+            if (system.TryGetComponent<ParticleSystemRenderer>(out sysRenderer))
             {
                 sysRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 sysRenderer.receiveShadows = false;
             }
             emission.enabled = true;
             retained.Add(system);
+            retainedRenderers.Add(sysRenderer);
             rates.Add(emission.rateOverTimeMultiplier);
             baseColors.Add(main.startColor);
             sourceIndices.Add(sourceIndex);
@@ -514,6 +586,7 @@ internal sealed class FuelDepotSmokePool
             velocityZMax.Add(velocity.z.constantMax);
             system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
+        systemScratch.Clear();
     }
 
     private static void Activate(
@@ -551,13 +624,9 @@ internal sealed class FuelDepotSmokePool
         visual.Yaw = a * 360f;
         visual.PulseSeed = b * 17.3f + c * 31.7f;
 
-        Color tint = forest
-            ? new Color(0.75f, 0.71f, 0.64f)
-            : ruin ? new Color(0.52f, 0.49f, 0.43f) : new Color(0.15f, 0.145f, 0.14f);
-        float tintAmount = forest ? 0.60f : ruin ? 0.60f : 0.18f;
-        if (visual.ActiveColors != null && visual.BaseColors != null)
-            for (int i = 0; i < visual.ActiveColors.Length && i < visual.BaseColors.Length; i++)
-                visual.ActiveColors[i] = Tint(visual.BaseColors[i], tint, tintAmount);
+        int profileIdx = (int)profile;
+        if (visual.ProfileColors != null && profileIdx >= 0 && profileIdx < visual.ProfileColors.Length)
+            visual.ActiveColors = visual.ProfileColors[profileIdx];
 
         visual.Root.SetActive(true);
         visual.SetPosition(position);
@@ -664,14 +733,17 @@ internal sealed class FuelDepotSmokePool
         string descriptor = Describe(prefabRoot, system);
         bool explicitSmoke = IsExplicitSmoke(descriptor);
         int score = explicitSmoke ? 1200 : 0;
-        if (descriptor.Contains("fuel")) score += 120;
-        if (descriptor.Contains("dark") || descriptor.Contains("black") || descriptor.Contains("soot")) score += 180;
-        if (descriptor.Contains("fireball") || descriptor.Contains("flash") ||
-            descriptor.Contains("spark") || descriptor.Contains("debris") ||
-            descriptor.Contains("fragment") || descriptor.Contains("shrapnel")) score -= 1400;
-        if (descriptor.Contains("explosion") && !explicitSmoke) score -= 1000;
-        if ((descriptor.Contains("fire") || descriptor.Contains("flame")) &&
-            !explicitSmoke) score -= 700;
+        if (ContainsIgnoreCase(descriptor, "fuel")) score += 120;
+        if (ContainsIgnoreCase(descriptor, "dark") || ContainsIgnoreCase(descriptor, "black") || ContainsIgnoreCase(descriptor, "soot")) score += 180;
+        if (descriptor.Contains("fireball", StringComparison.OrdinalIgnoreCase) ||
+            descriptor.Contains("flash", StringComparison.OrdinalIgnoreCase) ||
+            descriptor.Contains("spark", StringComparison.OrdinalIgnoreCase) ||
+            descriptor.Contains("debris", StringComparison.OrdinalIgnoreCase) ||
+            descriptor.Contains("fragment", StringComparison.OrdinalIgnoreCase) ||
+            descriptor.Contains("shrapnel", StringComparison.OrdinalIgnoreCase)) score -= 1400;
+        if (descriptor.Contains("explosion", StringComparison.OrdinalIgnoreCase) && !explicitSmoke) score -= 1000;
+        if ((descriptor.Contains("fire", StringComparison.OrdinalIgnoreCase) ||
+             descriptor.Contains("flame", StringComparison.OrdinalIgnoreCase)) && !explicitSmoke) score -= 700;
 
         ParticleSystem.MainModule main = system.main;
         score += Mathf.RoundToInt(Mathf.Min(main.startLifetime.constantMax, 40f) * 8f);
@@ -684,7 +756,7 @@ internal sealed class FuelDepotSmokePool
 
     private static string Describe(Transform root, ParticleSystem system)
     {
-        return (root.name + "/" + DescribeLayer(root, system)).ToLowerInvariant();
+        return root.name + "/" + DescribeLayer(root, system);
     }
 
     private static string DescribeLayer(Transform root, ParticleSystem system)
@@ -692,19 +764,27 @@ internal sealed class FuelDepotSmokePool
         string material = string.Empty;
         ParticleSystemRenderer renderer = system.GetComponent<ParticleSystemRenderer>();
         if (renderer != null && renderer.sharedMaterial != null) material = renderer.sharedMaterial.name;
-        return (GetPath(root, system.transform) + "/" + material).ToLowerInvariant();
+        return GetPath(root, system.transform) + "/" + material;
     }
+
+    private static bool ContainsIgnoreCase(string value, string needle) =>
+        !string.IsNullOrEmpty(value) && value.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static bool IsExplicitSmoke(string descriptor)
     {
-        return descriptor.Contains("smoke") || descriptor.Contains("soot") || descriptor.Contains("plume");
+        return ContainsIgnoreCase(descriptor, "smoke") ||
+            ContainsIgnoreCase(descriptor, "soot") ||
+            ContainsIgnoreCase(descriptor, "plume");
     }
 
     private static bool IsTransientExplosionLayer(string descriptor)
     {
-        return descriptor.Contains("fireball") || descriptor.Contains("flash") ||
-            descriptor.Contains("spark") || descriptor.Contains("debris") ||
-            descriptor.Contains("fragment") || descriptor.Contains("shrapnel");
+        return ContainsIgnoreCase(descriptor, "fireball") ||
+            ContainsIgnoreCase(descriptor, "flash") ||
+            ContainsIgnoreCase(descriptor, "spark") ||
+            ContainsIgnoreCase(descriptor, "debris") ||
+            ContainsIgnoreCase(descriptor, "fragment") ||
+            ContainsIgnoreCase(descriptor, "shrapnel");
     }
 
     private static string GetPath(Transform root, Transform target)
@@ -718,6 +798,6 @@ internal sealed class FuelDepotSmokePool
             current = current.parent;
         }
         names.Reverse();
-        return string.Join("/", names.ToArray());
+        return string.Join("/", names);
     }
 }

@@ -12,7 +12,24 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 /// </summary>
 internal sealed partial class AresHost
 {
-    private const int MaxBatches = 256;
+    private const int MaxBatches = 256, MaxRecent = 6;
+
+    public readonly struct RecentPick
+    {
+        public readonly AresKind Kind;
+        public readonly int Index;
+        public readonly string Name;
+
+        public RecentPick(AresKind kind, int index, string name)
+        {
+            Kind = kind;
+            Index = index;
+            Name = name;
+        }
+    }
+
+    public static readonly string[] FormationLabels = { "Line", "Wedge", "Col", "Vee", "Ring" };
+    public static readonly string[] SpacingLabels = { "Tight", "Std", "Wide" };
 
     private readonly struct AllEntry
     {
@@ -34,14 +51,48 @@ internal sealed partial class AresHost
     public bool AllKinds { get; set; }
     public AresKind Kind { get; set; } = AresKind.Ground;
     public int Item { get; set; }
-    public int Count { get => count; set => count = Mathf.Clamp(value, 1, 8); }
-    public float Altitude { get => altitude; set => altitude = Mathf.Clamp(value, 300f, 9000f); }
+    public int Count { get => count; set => count = Mathf.Clamp(value, 1, 12); }
+    public float Altitude { get => altitude; set => altitude = Mathf.Clamp(value, 300f, 12000f); }
+    public AresFormation Formation { get; set; } = AresFormation.Line;
+    public int SpacingPreset { get; set; } = 1;
+    public bool SpawnParked { get; set; }
+    public float SpawnSkill { get => spawnSkill; set => spawnSkill = Mathf.Clamp(value, 0.1f, 1f); }
+    public bool SpawnInvulnerable { get; set; }
     private int count = 1;
     private float altitude = 1500f;
+    private float spawnSkill = 0.75f;
 
     private readonly Dictionary<AresKind, List<UnitDefinition>> catalogs = new Dictionary<AresKind, List<UnitDefinition>>();
     private List<AllEntry> allCatalog;
     private readonly List<List<Unit>> batches = new List<List<Unit>>();
+    private readonly List<RecentPick> recentPicks = new List<RecentPick>(MaxRecent);
+
+    public int RecentCount => recentPicks.Count;
+
+    public RecentPick RecentAt(int i) => i >= 0 && i < recentPicks.Count ? recentPicks[i] : default;
+
+    public string ArmRecent(int i)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        if (i < 0 || i >= recentPicks.Count) return Say("No recent pick.");
+        RecentPick pick = recentPicks[i];
+        AllKinds = false;
+        Kind = pick.Kind;
+        Item = pick.Index;
+        if (Item < 0 || Item >= ItemCount) return Say("That unit is no longer available.");
+        return EnsureArmedPlace();
+    }
+
+    private void RecordRecent(AresKind kind, int index, string name)
+    {
+        for (int i = recentPicks.Count - 1; i >= 0; i--)
+        {
+            if (recentPicks[i].Kind == kind && recentPicks[i].Index == index)
+                recentPicks.RemoveAt(i);
+        }
+        recentPicks.Insert(0, new RecentPick(kind, index, name));
+        if (recentPicks.Count > MaxRecent) recentPicks.RemoveAt(recentPicks.Count - 1);
+    }
 
     public int Spawned
     {
@@ -137,7 +188,7 @@ internal sealed partial class AresHost
         return index >= 0 && index < list.Count ? list[index].jsonKey ?? "" : "";
     }
 
-    public bool Placing => Armed && PickLabel == "PLACE";
+    public bool Placing => Armed && PickLabel == PickPlace;
     private float confirmClearUntil;
     public bool ConfirmingClear => Time.unscaledTime < confirmClearUntil;
 
@@ -146,7 +197,7 @@ internal sealed partial class AresHost
         if (!Host(out string refusal)) return Say(refusal);
         if (Item < 0 || Item >= ItemCount) return Say("Select a unit or kit first.");
         if (SideHq(Side) == null) return Say("Select an available side.");
-        return Arm("PLACE", ItemName(Item) + " · Right-click to place, right-drag to face. Esc stops placement.",
+        return Arm(PickPlace, ItemName(Item) + " · Right-click to place, right-drag to face. Esc stops placement.",
             true, (at, heading) => PlaceAt(at, heading));
     }
 
@@ -184,11 +235,14 @@ internal sealed partial class AresHost
                 problem = SpawnOne(spawner, definition, at + slots[i], heading, hq, batch) ?? problem;
             }
             if (missing > 0) problem = missing + (missing == 1 ? " kit member is" : " kit members are") + " not in this game build.";
+            if (batch.Count > 0) RecordRecent(targetKind, targetItem, kit.Name);
             return Finish(batch, kit.Name, problem);
         }
         UnitDefinition chosen = Catalog(targetKind)[targetItem];
         foreach (Vector3 slot in slots) problem = SpawnOne(spawner, chosen, at + slot, heading, hq, batch) ?? problem;
-        return Finish(batch, (chosen.unitName ?? "unit").ToUpperInvariant() + (count > 1 ? " x" + count : ""), problem);
+        string unitLabel = (chosen.unitName ?? chosen.jsonKey ?? "unit").ToUpperInvariant();
+        if (batch.Count > 0) RecordRecent(targetKind, targetItem, unitLabel);
+        return Finish(batch, unitLabel + (count > 1 ? " x" + count : ""), problem);
     }
 
     private bool Chosen(out AresKind kind, out int item)
@@ -214,7 +268,7 @@ internal sealed partial class AresHost
         {
             float right, forward;
             if (kind == AresKind.Kit) { right = AresMath.Kits[item].Members[i].X; forward = AresMath.Kits[item].Members[i].Z; }
-            else AresMath.Slot(i, count, AresMath.Spacing(kind), out right, out forward);
+            else AresMath.Slot(i, count, AresMath.Spacing(kind) * AresMath.SpacingScale(SpacingPreset), Formation, out right, out forward);
             AresMath.Rotate(right, forward, heading, out float x, out float z);
             into.Add(new Vector3(x, 0f, z));
         }
@@ -233,21 +287,18 @@ internal sealed partial class AresHost
         confirmClearUntil = 0f;
         foreach (Unit unit in batch) TrackForLocal(unit);
         batches.Add(batch);
-        if (batches.Count > MaxBatches) batches.RemoveAt(0);
+        if (batches.Count <= MaxBatches) return;
+        batches.RemoveAt(0);
+        foreach (Edit edit in edits) edit.Batches--;
     }
 
     private UnitDefinition ResolveKitMember(AresKitMember member, bool naval)
     {
-        if (naval)
-        {
-            List<UnitDefinition> ships = Catalog(AresKind.Naval);
-            int.TryParse(member.Key.TrimStart('#'), out int index);
-            return ships.Count == 0 ? null : ships[Mathf.Clamp(index, 0, ships.Count - 1) % ships.Count];
-        }
-        foreach (AresKind kind in new[] { AresKind.Ground, AresKind.Structure })
+        AresKind[] kinds = naval ? new[] { AresKind.Naval } : new[] { AresKind.Ground, AresKind.Structure };
+        foreach (AresKind kind in kinds)
             foreach (UnitDefinition definition in Catalog(kind))
                 if (string.Equals(definition.jsonKey, member.Key, StringComparison.OrdinalIgnoreCase)) return definition;
-        foreach (AresKind kind in new[] { AresKind.Ground, AresKind.Structure })
+        foreach (AresKind kind in kinds)
             foreach (UnitDefinition definition in Catalog(kind))
                 if (Holds(definition.jsonKey, member.Keyword) || Holds(definition.unitName, member.Keyword)) return definition;
         return null;
@@ -256,7 +307,7 @@ internal sealed partial class AresHost
     private static bool Holds(string text, string keyword) =>
         !string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(keyword) && text.Contains(keyword, StringComparison.OrdinalIgnoreCase);
 
-    private string SpawnOne(Spawner spawner, UnitDefinition definition, GlobalPosition at, float heading, FactionHQ hq, List<Unit> into, float height = 0f)
+    private string SpawnOne(Spawner spawner, UnitDefinition definition, GlobalPosition at, float heading, FactionHQ hq, List<Unit> into, Copied? copy = null)
     {
         Vector3 ground = Ground(at, out bool water);
         Quaternion rotation = Quaternion.Euler(0f, heading, 0f);
@@ -265,8 +316,12 @@ internal sealed partial class AresHost
         switch (definition)
         {
             case AircraftDefinition aircraft:
-                float y = Mathf.Max(ground.y + (height > 0f ? height : altitude), Datum.LocalSeaY + 150f);
-                unit = SpawnAircraft(spawner, aircraft, new Vector3(ground.x, y, ground.z), rotation, hq, name, null);
+                bool parked = copy.HasValue ? copy.Value.Parked : SpawnParked;
+                if (parked && water) return "a parked aircraft needs land";
+                float y = parked ? ground.y + definition.spawnOffset.y
+                    : Mathf.Max(ground.y + (copy.HasValue ? copy.Value.Height : altitude), Datum.LocalSeaY + 150f);
+                unit = SpawnAircraft(spawner, aircraft, new Vector3(ground.x, y, ground.z), rotation, hq, name, null,
+                    parked ? Vector3.zero : (Vector3?)null, copy?.Loadout);
                 break;
             case ShipDefinition _:
                 if (!water) return "ships need open water";
@@ -288,6 +343,12 @@ internal sealed partial class AresHost
                 return "that kind cannot be spawned";
         }
         if (unit == null) return "the game refused the spawn";
+        if (copy.HasValue)
+        {
+            if (copy.Value.Skill >= 0f) PutSkill(unit, copy.Value.Skill);
+        }
+        else PutSkill(unit, spawnSkill);
+        if (SpawnInvulnerable) AresCheats.SetInvulnerable(unit, true);
         into.Add(unit);
         return null;
     }
@@ -304,7 +365,8 @@ internal sealed partial class AresHost
         Vector3 speed = velocity ?? rotation * Vector3.forward * MissionUnitOps.CruiseSpeed(definition);
         Aircraft aircraft = spawner.SpawnAircraft(player, definition.unitPrefab, loadout, fuel, default, position.ToGlobalPosition(), rotation,
             speed, null, hq, name, 0.75f, 0.75f);
-        if (aircraft != null && player == null) MissionUnitOps.WakeAi(aircraft);
+        // Without speed it stands on the ground: the game's own taxi state is the right one there.
+        if (aircraft != null && player == null && speed != Vector3.zero) MissionUnitOps.WakeAi(aircraft);
         return aircraft;
     }
 
@@ -313,8 +375,17 @@ internal sealed partial class AresHost
         if (!Host(out string refusal)) return Say(refusal);
         confirmClearUntil = 0f;
         // A whole batch can have disappeared while the host was away from the map.
-        while (batches.Count > 0)
+        while (batches.Count > 0 || edits.Count > 0)
         {
+            if (edits.Count > 0 && edits[edits.Count - 1].Batches >= batches.Count)
+            {
+                Edit edit = edits[edits.Count - 1];
+                edits.RemoveAt(edits.Count - 1);
+                string problem = null;
+                int back = Revert(edit, ref problem);
+                if (back == 0 && problem == null) continue;   // everything it touched is gone since
+                return Say(Tally(back, edit.Moved.Count > 0 ? "MOVED BACK" : "RESTORED", problem));
+            }
             List<Unit> last = batches[batches.Count - 1];
             batches.RemoveAt(batches.Count - 1);
             int n = 0;
@@ -342,6 +413,7 @@ internal sealed partial class AresHost
             foreach (Unit unit in batch)
                 if (unit != null) { Remove(unit); n++; }
         batches.Clear();
+        edits.Clear();
         return Say("Cleared " + n + (n == 1 ? " ARES unit." : " ARES units."));
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using Mirage;
@@ -212,7 +213,7 @@ internal sealed class SessionNet : MonoBehaviour
                 Protocol = ProtocolVersion,
                 Version = Plugin.PluginVersion,
                 Maps = MapBuilds.Catalog(),
-                Content = ContentPack.Signature,
+                Content = NetworkCatalogue.Signature,
             });
         }
         catch (Exception error) { ModLog.WarnOnce("SessionNet.Hello", error); }
@@ -345,10 +346,15 @@ internal sealed class SessionNet : MonoBehaviour
         catch (Exception ex) { ModLog.WarnOnce("SessionNet.NetworkOrNull", ex); return null; }
     }
 
-    private static ulong PeerKey(INetworkPlayer sender) =>
-        sender.TryGetPlayer<Player>(out Player player) && player != null
-            ? PlayerIdentity.Of(player)
-            : (0x4000000000000000UL | unchecked((uint)sender.GetHashCode()));
+    private static ulong PeerKey(INetworkPlayer sender)
+    {
+        if (sender.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None) return id;
+        }
+        return 0x4000000000000000UL | unchecked((uint)RuntimeHelpers.GetHashCode(sender));
+    }
 
     internal void ReceiveHello(INetworkPlayer sender, SessionHello hello)
     {
@@ -380,7 +386,7 @@ internal sealed class SessionNet : MonoBehaviour
         peerMaps[sender] = hello.Maps ?? "";
         peerVersions[sender] = hello.Version ?? "";
         string hosted = MapBuilds.Hosted();
-        if (hello.Content != ContentPack.Signature)
+        if (hello.Content != NetworkCatalogue.Signature)
         {
             bool pending = turnedAway.TryGetValue(sender, out var warning);
             turnedAway[sender] = (pending ? warning.Due : now + TurnAwayDelay, true);
@@ -726,8 +732,8 @@ internal sealed class SessionNet : MonoBehaviour
         w.WriteByte((byte)count);
         for (int i = 0; i < count; i++)
         {
-            w.WriteString(v.Keys[i]);
-            w.WriteString(v.Values[i]);
+            w.WriteString(v.Keys[i] ?? "");
+            w.WriteString(v.Values[i] ?? "");
         }
     }
 
@@ -746,8 +752,8 @@ internal sealed class SessionNet : MonoBehaviour
         var values = new string[count];
         for (int i = 0; i < count; i++)
         {
-            keys[i] = r.ReadString();
-            values[i] = r.ReadString();
+            keys[i] = NetText.Clip(r.ReadString(), HostValueChunks.MaximumKeyLength + 1);
+            values[i] = NetText.Clip(r.ReadString(), HostValueChunks.MaximumValueLength + 1);
         }
         message.Keys = keys;
         message.Values = values;

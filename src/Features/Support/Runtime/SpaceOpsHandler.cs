@@ -68,6 +68,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     }
 
     internal static SpaceOpsHandler Active { get; private set; }
+    internal static void ClearStaticRefs() => Active = null;
 
     private readonly Dictionary<byte, SatRuntime> satRuntimes = new Dictionary<byte, SatRuntime>(4);
     private readonly List<ActiveSweep> activeSweeps = new List<ActiveSweep>(8);
@@ -176,6 +177,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             WarOpsActionId.MoverTracking => ExecuteSweep(ctx, moversOnly: true, out causalSentence),
             WarOpsActionId.AsatLaunch => ExecuteAsatLaunch(ctx, out causalSentence),
             WarOpsActionId.TungstenRod => BeginDrop(ctx, out causalSentence),
+            WarOpsActionId.DropPod => BeginPodDrop(ctx, out causalSentence),
             _ => false,
         };
     }
@@ -358,14 +360,28 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 
     private bool BeginDrop(in OpsActionContext ctx, out string sentence)
     {
-        if (IsSpaceDenied(ctx.Side, ctx.GameTime))
-        {
-            sentence = "Space denied · orbital weapons offline";
-            return false;
-        }
         if (ops.IsInFriendlySafeZone(ctx.Side, ctx.TargetX, ctx.TargetZ))
         {
             sentence = "Blocked · too close to friendly airbase or FOB";
+            return false;
+        }
+        if (!CanDropFromOrbit(ctx, out sentence)) return false;
+        // The pad owns the paid action, leaving the imager free to track during the drop.
+        ctx.Site.Stage = 1;
+        ctx.Site.EffectAt = ctx.GameTime + OpsOrders.DropSeconds;
+        ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
+        hasFallingDrop = true;
+        ops.WarnFobUnder(new GlobalPosition(ctx.TargetX, 0f, ctx.TargetZ), ctx.Side, OpsOrders.DropSeconds, OpsOrbit.RodBlastM + 145f);
+        string rodLabel = ctx.Def.Mode == 1 ? "Starfall 3-rod salvo" : "Tungsten Rod";
+        sentence = $"{rodLabel} released · impact in {OpsOrders.DropSeconds:0}s";
+        return true;
+    }
+
+    private bool CanDropFromOrbit(in OpsActionContext ctx, out string sentence)
+    {
+        if (IsSpaceDenied(ctx.Side, ctx.GameTime))
+        {
+            sentence = "Space denied · orbital weapons offline";
             return false;
         }
         SatRuntime rt = GetOrCreateRuntime(ctx.Side);
@@ -380,15 +396,49 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             sentence = "Target outside 30 km satellite footprint · reposition satellite first";
             return false;
         }
-        // The pad owns the paid action, leaving the imager free to track during the drop.
-        ctx.Site.Stage = 1;
-        ctx.Site.EffectAt = ctx.GameTime + OpsOrders.DropSeconds;
-        ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
-        hasFallingDrop = true;
-        ops.WarnFobUnder(new GlobalPosition(ctx.TargetX, 0f, ctx.TargetZ), ctx.Side, OpsOrders.DropSeconds, OpsOrbit.RodBlastM + 145f);
-        string rodLabel = ctx.Def.Mode == 1 ? "Starfall 3-rod salvo" : "Tungsten Rod";
-        sentence = $"{rodLabel} released · impact in {OpsOrders.DropSeconds:0}s";
+        sentence = string.Empty;
         return true;
+    }
+
+    private bool BeginPodDrop(in OpsActionContext ctx, out string sentence)
+    {
+        if (!CanDropFromOrbit(ctx, out sentence)) return false;
+        if (!TryFindPodSpot(ctx.TargetX, ctx.TargetZ, out GlobalPosition spot))
+        {
+            sentence = "No open, level ground for a pod within 800 m";
+            return false;
+        }
+        float fallS = Sa74ControlState.DropOrbitalPod(spot, new GlobalPosition(ctx.Site.X, 0f, ctx.Site.Z), ctx.OwnerHq);
+        if (fallS <= 0f)
+        {
+            sentence = "No drop pod available";
+            return false;
+        }
+        ctx.Site.ActiveTargetX = spot.x;
+        ctx.Site.ActiveTargetZ = spot.z;
+        ctx.Site.EffectAt = ctx.GameTime + fallS;
+        ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
+        ops.WarnFobUnder(spot, ctx.Side, fallS);
+        OpsService.ApplyDefaultZoneEffect(ctx, fallS);
+        sentence = $"Drop pod released · touchdown in {MathF.Ceiling(fallS):0}s";
+        return true;
+    }
+
+    /// <summary>The aim point, or the nearest room round it: a sector's marker mostly stands in a town.</summary>
+    private static bool TryFindPodSpot(float x, float z, out GlobalPosition spot)
+    {
+        const float HalfM = 14f, MaxStepM = 2.5f, RingStepM = 100f;
+        for (int i = 0; i <= 8 * 12; i++)
+        {
+            float radius = (i + 11) / 12 * RingStepM, angle = i * (MathF.PI / 6f);
+            var at = new GlobalPosition(x + MathF.Sin(angle) * radius, 0f, z + MathF.Cos(angle) * radius);
+            if (!PathfindingAgent.RaycastTerrain(at, out RaycastHit hit) ||
+                !GroundPlacement.OpenGround(hit.point, HalfM, MaxStepM, HalfM, out Vector3 ground)) continue;
+            spot = ground.ToGlobalPosition();
+            return true;
+        }
+        spot = default;
+        return false;
     }
 
     private void TickDrops(float gameTime)
@@ -439,11 +489,11 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             {
                 float zdx = pad.ActiveTargetX - zone.X, zdz = pad.ActiveTargetZ - zone.Z;
                 float zReach = MathF.Max(zone.RadiusM, 6000f);
-                if (zdx * zdx + zdz * zdz <= zReach * zReach)
+                if (zdx * zdx + zdz * zdz <= zReach * zReach &&
+                    OpsDefinitions.TryGetAction(pad.ActiveAction, out OpsActionDef stock))
                 {
                     zoneAffected = true;
                     zoneName = zone.Name;
-                    OpsDefinitions.TryGetAction(pad.ActiveAction, out OpsActionDef stock);
                     OpsActionDef def = OpsOrders.Configure(stock, pad.Mode);
                     void Apply(WarEffectTargetKind kind, int id, string stat, WarEffectOp op, float factor)
                     {

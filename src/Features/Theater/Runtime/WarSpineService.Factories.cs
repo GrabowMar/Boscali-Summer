@@ -28,6 +28,7 @@ internal sealed partial class WarSpineService
     private readonly Dictionary<string, float> factoryIntervals = new(StringComparer.Ordinal);
     private bool factoryIntervalsCached;
     private readonly Dictionary<byte, (int Intact, int Damaged)> factoryCountScratch = new(8);
+    private readonly Dictionary<(byte Side, int SectorId), SectorFactoryCount> factoryBySectorScratch = new(32);
     private readonly Dictionary<byte, List<UnitDefinition>[]> unlockedBySide = new(4);
     private readonly Dictionary<byte, float> nextCatalogScanAtBySide = new(4);
     private readonly StringBuilder breakdownSb = new StringBuilder(128);
@@ -66,6 +67,7 @@ internal sealed partial class WarSpineService
         factoryIntervals.Clear();
         factoryIntervalsCached = false;
         factoryCountScratch.Clear();
+        factoryBySectorScratch.Clear();
         unlockedBySide.Clear();
         nextCatalogScanAtBySide.Clear();
         groupDeficitScratch.Clear();
@@ -85,6 +87,7 @@ internal sealed partial class WarSpineService
         nextStrayAdoptAt = 0f;
         loadGroupRebindUntil = 0f;
         groupVehicleSerial = 1;
+        stockScaledFor = null;
         hasProductionGate = null;
     }
 
@@ -900,7 +903,7 @@ internal sealed partial class WarSpineService
     {
         pos = default;
         facing = Quaternion.identity;
-        if (!float.IsFinite(centerX) || !float.IsFinite(centerZ)) return false;
+        if (Datum.origin == null || !float.IsFinite(centerX) || !float.IsFinite(centerZ)) return false;
 
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         float anchorX = centerX;
@@ -1027,6 +1030,12 @@ internal sealed partial class WarSpineService
 
             factoryCountScratch.TryGetValue(side, out var counts);
             WarCategoryProduction.CountFactories(prod, counts.Intact, counts.Damaged, CountSideFactoryZones(side));
+            WarEconomyModel.ClearSideSectorFactories(model, side);
+            foreach (KeyValuePair<(byte Side, int SectorId), SectorFactoryCount> kv in factoryBySectorScratch)
+            {
+                if (kv.Key.Side == side)
+                    WarEconomyModel.SetSideSectorFactories(model, side, kv.Key.SectorId, kv.Value.Intact, kv.Value.Damaged);
+            }
 
             List<UnitDefinition>[] buckets;
             if (!nextCatalogScanAtBySide.TryGetValue(side, out float dueAt) || now >= dueAt || !unlockedBySide.ContainsKey(side))
@@ -1187,25 +1196,57 @@ internal sealed partial class WarSpineService
     private void CountSceneFactoriesBySide(IReadOnlyList<Unit> sharedUnits)
     {
         factoryCountScratch.Clear();
+        factoryBySectorScratch.Clear();
         IReadOnlyList<Unit> all = sharedUnits ?? UnitRegistry.allUnits;
         if (all == null) return;
 
         for (int i = 0; i < all.Count; i++)
         {
             if (all[i] is not Building building || building == null || building.NetworkHQ == null) continue;
-            if (WarPlantService.IsPlant(building) || !building.TryGetComponent(out Factory factory) || factory == null) continue;
+            if (WarPlantService.IsPlant(building) || WarFortressService.IsFortress(building) || !building.TryGetComponent(out Factory factory) || factory == null) continue;
             if (factory.factoryType == Factory.FactoryType.Nukes) continue;
 
             byte side = sideMap.SideOf(building.NetworkHQ);
             if (side == 0) continue;
 
+            bool damaged = building.disabled || !factory.isActiveAndEnabled;
             factoryCountScratch.TryGetValue(side, out var entry);
-            if (building.disabled || !factory.isActiveAndEnabled)
-                entry.Damaged++;
-            else
-                entry.Intact++;
+            if (damaged) entry.Damaged++;
+            else entry.Intact++;
             factoryCountScratch[side] = entry;
+
+            GlobalPosition pos = building.GlobalPosition();
+            int sectorId = FindFactorySectorId(side, pos.x, pos.z);
+            if (sectorId > 0)
+            {
+                var key = (side, sectorId);
+                factoryBySectorScratch.TryGetValue(key, out SectorFactoryCount secEntry);
+                if (damaged) secEntry.Damaged++;
+                else secEntry.Intact++;
+                factoryBySectorScratch[key] = secEntry;
+            }
         }
+    }
+
+    private int FindFactorySectorId(byte side, float x, float z)
+    {
+        int zoneId = FindNearestFriendlyZoneId(side, x, z);
+        if (zoneId > 0 && model.TryGetSectorOfZone(zoneId, out Sector zoneSector) && zoneSector != null && zoneSector.Id > 0)
+        {
+            if (zoneSector.Owner == side) return zoneSector.Id;
+        }
+        int bestOwned = 0;
+        float bestD2 = float.MaxValue;
+        for (int i = 0; i < model.Sectors.Count; i++)
+        {
+            Sector s = model.Sectors[i];
+            if (s == null || s.Owner != side) continue;
+            float dx = s.CenterX - x, dz = s.CenterZ - z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; bestOwned = s.Id; }
+        }
+        if (bestOwned > 0) return bestOwned;
+        return zoneId > 0 ? model.GetSectorIdOfZone(zoneId) : 0;
     }
 
     private int CountSideFactoryZones(byte side)

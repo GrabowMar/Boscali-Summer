@@ -6,6 +6,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -14,8 +15,8 @@ using BoscaliSummer.Features.Wing.Domain;
 namespace BoscaliSummer.Features.Wing.Runtime;
 
 /// <summary>
-/// Enemy ace hunts and player pilot careers: kills raise HEAT, enough HEAT launches an ace wing after that player, and a
-/// dead pilot may be replaced; the host decides.
+/// Enemy ace hunts and player pilot careers: kills and being seen raise HEAT, HEAT draws enemy fire and then ace wings,
+/// and a dead pilot may be replaced; the host decides.
 /// </summary>
 internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState.ISquadRosterView
 {
@@ -32,9 +33,9 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         public bool Restored; // a battle-save career no player object has claimed yet
         public float SeatedAt = -1f; // mission time of the war's first flight
         public uint Event;
-        public string Notice = "Kills raise enemy HEAT.", Speaker = "SQUAD", Chatter = "";
-        public float NextSpawnAttempt;
-        public bool HeatWarned;
+        public string Notice = "Kills and being seen raise enemy HEAT.", Speaker = "SQUAD", Chatter = "";
+        public float NextSpawnAttempt, NextReport, ReportedUntil;
+        public int Level;
     }
 
     private sealed class Hunt
@@ -66,6 +67,10 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
     private readonly List<Hunt> hunts = new List<Hunt>(AceCareer.MaximumHistory);
     private readonly HashSet<Player> connected = new HashSet<Player>();
     private WingSettings settings;
+    private bool cachedEnemyAceHunts;
+    private PilotLifeMode cachedPilotLives;
+    private float cachedHeatThreshold = 100f;
+    private float cachedHuntCooldown = 60f;
     private SquadNet network;
     private object missionIdentity;
     private float nextTick, lastTime;
@@ -204,17 +209,54 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
 
     internal void Configure(WingSettings config, SquadNet transport)
     {
+        UnhookSettings();
         settings = config;
+        if (settings != null)
+        {
+            settings.EnemyAceHunts.SettingChanged += OnSettingsChanged;
+            settings.PilotLives.SettingChanged += OnSettingsChanged;
+            settings.HeatThreshold.SettingChanged += OnSettingsChanged;
+            settings.HuntCooldown.SettingChanged += OnSettingsChanged;
+        }
+        RefreshSettingsCache();
         network = transport;
         SquadRuntime.Active = this;
         // The local pilot too: a joined player's machine holds no careers.
         WingPilotRoster.PlayerTaken = callsign => PlayerCallsign(callsign, null) || string.Equals(pilot.Callsign, callsign, StringComparison.OrdinalIgnoreCase);
     }
 
+    private void OnSettingsChanged(object sender, EventArgs e) => RefreshSettingsCache();
+
+    private void RefreshSettingsCache()
+    {
+        if (settings == null)
+        {
+            cachedEnemyAceHunts = false;
+            cachedPilotLives = PilotLifeMode.Respawning;
+            cachedHeatThreshold = 100f;
+            cachedHuntCooldown = 60f;
+            return;
+        }
+        cachedEnemyAceHunts = settings.EnemyAceHunts.Value;
+        cachedPilotLives = settings.PilotLives.Value;
+        cachedHeatThreshold = settings.HeatThreshold.Value;
+        cachedHuntCooldown = settings.HuntCooldown.Value;
+    }
+
+    private void UnhookSettings()
+    {
+        if (settings == null) return;
+        settings.EnemyAceHunts.SettingChanged -= OnSettingsChanged;
+        settings.PilotLives.SettingChanged -= OnSettingsChanged;
+        settings.HeatThreshold.SettingChanged -= OnSettingsChanged;
+        settings.HuntCooldown.SettingChanged -= OnSettingsChanged;
+    }
+
     public void ResetForScene()
     {
         for (int i = 0; i < hunts.Count; i++) Release(hunts[i], true);
         hunts.Clear(); careers.Clear(); connected.Clear(); survivingRivals.Clear(); missionIdentity = null;
+        HeatFocus.Clear();
         nextTick = lastTime = 0; sequence = 0; lastEvent = 0;
         localIdentity = 0; localBonus = localOrigin = 0;
         war = pilotWar = flownGeneration = flownSorties = flownKills = creditedSorties = creditedKills = 0;
@@ -228,6 +270,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
 
     internal void ReleaseInstance()
     {
+        UnhookSettings();
         ResetForScene();
         if (!ReferenceEquals(SquadRuntime.Active, this)) return;
         SquadRuntime.Active = null;
@@ -242,7 +285,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
         if (!MissionManager.IsRunning || mission == null || !ReferenceEquals(missionIdentity, MissionManager.CurrentMission))
             return "Wait for a running mission.";
-        if (!settings.EnemyAceHunts.Value) return "Enable Squad / EnemyAceHunts first.";
+        if (!settings.HeatSystem.Value || !cachedEnemyAceHunts) return "Enable Squad / HeatSystem and EnemyAceHunts first.";
         if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null || !Flyable(player.Aircraft))
             return "Enter an aircraft with a living pilot first.";
         FactionHQ enemy = null;
@@ -268,7 +311,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         TickCareer(career, mission.MissionTime, allowSpawn: false);
         if (career.Rules.Hunting || career.Rules.ReplacementPending) return "Wait for the current pilot/hunt transition.";
         career.ProvokedHq = enemy;
-        bool spawned = Spawn(career, player.Aircraft, Time.unscaledTime, tier);
+        bool spawned = Spawn(career, player.Aircraft, Time.unscaledTime, HeatLevels.AceWing, tier);
         if (spawned) Apply(Snapshot(player), PlayerIdentity.Of(player));
         return spawned ? "Spawned tier " + tier + " adversary wing." : "Wing Command rejected adversary spawn.";
     }
@@ -334,6 +377,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         if (GameAccess.IsServer())
         {
             GatherPlayers();
+            HeatFocus.Clear();
             for (int i = 0; i < hunts.Count; i++) TickHunt(hunts[i], now);
             foreach (Career career in careers.Values) TickCareer(career, now);
         }
@@ -502,7 +546,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         if (career.SeatId.IsValid && !career.SeatDeathObserved && WingSquad.SurvivorStatus(career.SeatId) == 3)
         {
             career.SeatDeathObserved = true;
-            career.Rules.RecordDeath(career.SeatInstanceId, settings.PilotLives.Value == PilotLifeMode.OneLife);
+            career.Rules.RecordDeath(career.SeatInstanceId, cachedPilotLives == PilotLifeMode.OneLife);
         }
         if (seat != null && seat != career.Seat)
         {
@@ -524,24 +568,64 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         // A joined player's pick may land just after a quick first spawn; from then on the pilot stays.
         if (career.SeatedAt >= 0f && now - career.SeatedAt > PickGraceSeconds) career.Flown = true;
         if (career.Hq != player.HQ) { career.Hq = player.HQ; career.ProvokedHq = null; }
-        float threshold = career.Rules.Threshold(settings.HeatThreshold.Value);
-        if (career.Rules.Heat < threshold) career.Rules.Cool(now, threshold);
-        float heat01 = career.Rules.Heat / threshold;
-        if (heat01 < 0.5f) career.HeatWarned = false;
-        else if (!career.HeatWarned && heat01 >= 0.75f && !career.Rules.Hunting && settings.EnemyAceHunts.Value && MissionProfile.AllowsModule("squad"))
-        {
-            career.HeatWarned = true;
-            Notice(career, "HEAT 75%. Enemy command has your signature. An ace wing is close to launching.", "INTEL",
-                "Your kills are getting noticed on the other side. Expect someone with a name to come looking.");
-        }
-        if (!allowSpawn || !settings.EnemyAceHunts.Value || !MissionProfile.AllowsModule("squad") || career.Rules.Hunting ||
-            !Flyable(aircraft) || !Hostile(career.ProvokedHq, player.HQ) || now < career.NextSpawnAttempt ||
-            career.Rules.Heat < threshold) return;
-        int owned = 0;
+        if (!HeatOn) return;
+        float threshold = career.Rules.Threshold(cachedHeatThreshold);
+        TickHeat(career, aircraft, now, threshold);
+        if (!allowSpawn || !cachedEnemyAceHunts || !Flyable(aircraft) || !Hostile(career.ProvokedHq, player.HQ) ||
+            now < career.NextSpawnAttempt) return;
+        int due = career.Rules.WingDue(now, threshold), owned = 0;
+        if (due == 0) return;
         for (int i = 0; i < hunts.Count; i++) if (hunts[i].Aircraft != null) owned++;
         if (owned >= AceCareer.MaximumWings) return;
         career.NextSpawnAttempt = now + 15f;
-        Spawn(career, aircraft, now);
+        Spawn(career, aircraft, now, due);
+    }
+
+    private bool HeatOn => settings.HeatSystem.Value && MissionProfile.AllowsModule("squad");
+
+    private void TickHeat(Career career, Aircraft aircraft, float now, float threshold)
+    {
+        FactionHQ seenBy = null;
+        if (Flyable(aircraft))
+        {
+            seenBy = SeenBy(aircraft);
+            if (seenBy != null && now >= career.ReportedUntil)
+            {
+                if (!Hostile(career.ProvokedHq, aircraft.NetworkHQ)) career.ProvokedHq = seenBy;
+                career.Rules.Spotted(now, threshold, AceCareer.SizeFactor(aircraft.definition.mass));
+            }
+        }
+        career.Rules.Cool(now, threshold);
+        int before = career.Level;
+        career.Level = HeatLevels.LevelFor(career.Rules.Heat / threshold, before);
+        if (career.Level > before && career.Level >= 2)
+            Notice(career, "HEAT " + career.Level + ". " + HeatNotices[career.Level - 2], "INTEL",
+                career.Level == 3 ? "They know your aircraft now. Break contact for a while or expect company." : "");
+        if (!Flyable(aircraft)) return;
+        HeatFocus.Set(aircraft.persistentID, HeatLevels.Focus(career.Level));
+        if (career.Level < HeatLevels.AcePair || now < career.NextReport || !Hostile(career.ProvokedHq, aircraft.NetworkHQ)) return;
+        career.NextReport = now + (career.Level == HeatLevels.AceWing ? 15f : 30f);
+        if (seenBy != null) return;
+        // Their own report must not count as a sighting, or heat could never cool: a sighting is fresh for 4 s.
+        career.ReportedUntil = now + 6f;
+        career.ProvokedHq.RpcUpdateTrackingInfo(aircraft.persistentID);
+    }
+
+    private static readonly string[] HeatNotices =
+    {
+        "Enemy crews pick you out first.",
+        "Every enemy gunner wants you.",
+        "Enemy command calls out your position. Aces may come.",
+        "They send everything they have after you.",
+    };
+
+    // The enemy side with fresh sight of this aircraft, by radar or eye. One lookup per side and second.
+    private static FactionHQ SeenBy(Aircraft aircraft)
+    {
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+            if (Hostile(hq, aircraft.NetworkHQ) && hq.trackingDatabase.TryGetValue(aircraft.persistentID, out TrackingInfo track) && track.Observed())
+                return hq;
+        return null;
     }
 
     internal void RecordDamage(Unit victim, PersistentID dealer, float amount)
@@ -578,7 +662,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
             Hunt hunt = hunts[i];
             if (hunt.Aircraft != null && hunt.Aircraft.Length > 0 && hunt.Aircraft[0] == victim) hunt.KillReported = true;
         }
-        if (GameAccess.IsServer() && MissionManager.IsRunning && settings.EnemyAceHunts.Value && !(victim is Missile)) AddKillHeat(victim);
+        if (GameAccess.IsServer() && MissionManager.IsRunning && HeatOn && !(victim is Missile)) AddKillHeat(victim);
     }
 
     private void AddKillHeat(Unit victim)
@@ -598,8 +682,10 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
             Player player = source.player;
             if (!connected.Contains(player) || !Hostile(victimHq, player.HQ) || source.GetHQ() != player.HQ || !Flyable(player.Aircraft)) continue;
             Career career = GetCareer(player);
-            if (career != null && career.Rules.AddHeat(worth * entry.Value / total, now, career.Rules.Threshold(settings.HeatThreshold.Value)))
-                career.ProvokedHq = victimHq;
+            if (career == null) continue;
+            career.Rules.AddHeat(worth * entry.Value / total, now, career.Rules.Threshold(cachedHeatThreshold),
+                AceCareer.SizeFactor(player.Aircraft.definition.mass));
+            career.ProvokedHq = victimHq;
         }
     }
 
@@ -608,7 +694,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         if (!MissionProfile.AllowsModule("squad") || !GameAccess.IsServer() || seat == null || !seat.dead) return;
         Career career = GetCareer(player);
         if (career == null || (ReferenceEquals(career.Seat, seat) && career.SeatDeathObserved) ||
-            !career.Rules.RecordDeath(seat.GetInstanceID(), settings.PilotLives.Value == PilotLifeMode.OneLife)) return;
+            !career.Rules.RecordDeath(seat.GetInstanceID(), cachedPilotLives == PilotLifeMode.OneLife)) return;
         if (ReferenceEquals(career.Seat, seat)) career.SeatDeathObserved = true;
     }
 
@@ -656,7 +742,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         return true;
     }
 
-    private bool Spawn(Career career, Aircraft target, float now, int debugTier = 0)
+    private bool Spawn(Career career, Aircraft target, float now, int level, int debugTier = 0)
     {
         RivalRecord chosenRival = null;
         rivalCandidates.Clear();
@@ -671,7 +757,9 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         int id = ++sequence;
         int seed = chosenRival != null ? chosenRival.Seed : UnityEngine.Random.Range(1, int.MaxValue);
         int returns = chosenRival != null ? chosenRival.Returns + 1 : 0;
-        int tier = AceCareer.SpawnTier(career.Rules.Tier, chosenRival?.Tier ?? 0, debugTier);
+        int careerTier = level == HeatLevels.AcePair ? Math.Max(1, career.Rules.Tier - 1) : career.Rules.Tier;
+        int tier = AceCareer.SpawnTier(careerTier, chosenRival?.Tier ?? 0, debugTier);
+        int size = debugTier != 0 ? AceCareer.WingSize(tier) : AceCareer.WingSize(tier, level);
         if (!WingRosterState.TryCreatePilot(seed, out string name, out string callsign, out _, out _)) return false;
         // An ace never flies under a player's callsign.
         for (int attempt = 0; chosenRival == null && attempt < 16 && PlayerCallsign(callsign, null); attempt++)
@@ -685,8 +773,8 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
             validIngress = !IsTooCloseToFriendlies(career.Player != null ? career.Player.HQ : null, ingressX, ingressZ, 15000f);
         if (!validIngress && !TryCalculateEnemyIngress(target, career.ProvokedHq, out ingressX, out ingressZ)) return false;
 
-        Aircraft[] aircraft = WingSquad.SpawnWingAt(target, career.ProvokedHq, seed, tier, AceCareer.WingSize(tier), callsign, ingressX, ingressZ);
-        if (aircraft == null || aircraft.Length != AceCareer.WingSize(tier))
+        Aircraft[] aircraft = WingSquad.SpawnWingAt(target, career.ProvokedHq, seed, tier, size, callsign, ingressX, ingressZ);
+        if (aircraft == null || aircraft.Length != size)
         { if (aircraft != null) WingSquad.ReleaseWing(aircraft, true); return false; }
 
         if (chosenRival != null)
@@ -710,7 +798,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
             Began = now, NextChatter = now + 35f, Alive = aircraft.Length, SpawnedCount = aircraft.Length,
             Outcome = HuntOutcome.Hunting, DebugSpawn = debugTier != 0,
         };
-        hunts.Add(hunt); career.Rules.Begin();
+        hunts.Add(hunt); career.Rules.Begin(level);
         Notice(career, hunt.Symbol + " " + hunt.Wing + " / " + callsign + ". HUNT ACTIVE. Tier " + tier + ", " + aircraft.Length + " aircraft.",
             callsign, returns > 0 ? "Same aircraft signature. We finish the intercept this time. Stay together." : "Priority aircraft assigned. Flight, maintain pursuit. Do not split the formation.");
         WingLog.Logger?.LogInfo("[Squad] Ace hunt spawned: " + hunt.Wing + ", tier " + tier + ", members " + aircraft.Length + ".");
@@ -737,7 +825,7 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         }
         if (hunt.Outcome == HuntOutcome.Hunting)
         {
-            if (!settings.EnemyAceHunts.Value || !Flyable(hunt.Target) || hunt.Owner.Player == null ||
+            if (!HeatOn || !cachedEnemyAceHunts || !Flyable(hunt.Target) || hunt.Owner.Player == null ||
                 !connected.Contains(hunt.Owner.Player) || hunt.Owner.Player.Aircraft != hunt.Target ||
                 !Hostile(hunt.EnemyHq, hunt.Owner.Player.HQ))
             {
@@ -770,7 +858,9 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
                 Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + " ace ejected. MIA, may return stronger.",
                     hunt.Callsign, "Punching out. We are not finished.");
             }
-            int rIdx = survivingRivals.FindIndex(r => r.Seed == hunt.Seed);
+            int rIdx = -1;
+            for (int r = 0; r < survivingRivals.Count; r++)
+                if (survivingRivals[r].Seed == hunt.Seed) { rIdx = r; break; }
             if (rIdx >= 0) { survivingRivals[rIdx].Returns = hunt.Returns; survivingRivals[rIdx].Tier = hunt.Tier; survivingRivals[rIdx].AceId = hunt.AceId; }
             else if (survivingRivals.Count < 16)
             {
@@ -783,7 +873,11 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
             }
         }
         else if (hunt.KillReported && !Survived(hunt.AceId))
-            survivingRivals.RemoveAll(r => r.Seed == hunt.Seed || r.AceId == hunt.AceId);
+        {
+            for (int r = survivingRivals.Count - 1; r >= 0; r--)
+                if (survivingRivals[r].Seed == hunt.Seed || survivingRivals[r].AceId == hunt.AceId)
+                    survivingRivals.RemoveAt(r);
+        }
 
         if ((hunt.Alive == 0 && hunt.Outcome != HuntOutcome.Hunting && now - hunt.Ended >= 30f) || now - hunt.Began >= AceCareer.LifetimeSeconds)
         { Release(hunt, true); hunt.Aircraft = null; }
@@ -792,7 +886,9 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
     private void End(Hunt hunt, HuntOutcome outcome, float now, bool credit)
     {
         hunt.Outcome = outcome; hunt.Ended = now;
-        hunt.Owner.Rules.Finish(now, settings.HuntCooldown.Value, credit);
+        // With a second wing still on the player, the hunt goes on.
+        if (hunts.Exists(h => h.Owner == hunt.Owner && h.Outcome == HuntOutcome.Hunting)) { if (credit) hunt.Owner.Rules.CreditVictory(); }
+        else hunt.Owner.Rules.Finish(now, cachedHuntCooldown, credit);
         Release(hunt, false);
     }
 
@@ -819,15 +915,15 @@ internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState
         result.Pilot = new PilotView(career.Name, career.Callsign,
             career.Rules.ReplacementPending ? "KIA, successor on next sortie" : seat == null ? "Awaiting aircraft" :
             seat.dead ? "KIA, respawn available" : seat.ejected ? "EJECTED" : "ACTIVE",
-            settings.PilotLives.Value == PilotLifeMode.Respawning, career.Rules.Deaths, career.Rules.Generation, career.Background,
+            cachedPilotLives == PilotLifeMode.Respawning, career.Rules.Deaths, career.Rules.Generation, career.Background,
             career.Persona);
         result.War = war;
         result.Hunt = career.Rules.Hunting;
-        result.Heat = !settings.EnemyAceHunts.Value ? SquadSnapshot.NoHeat
-            : (byte)Mathf.Clamp(Mathf.FloorToInt(100f * career.Rules.Heat / career.Rules.Threshold(settings.HeatThreshold.Value)), 0, 100);
+        result.Heat = !HeatOn ? SquadSnapshot.NoHeat
+            : (byte)Mathf.Clamp(Mathf.FloorToInt(100f * career.Rules.Heat / career.Rules.Threshold(cachedHeatThreshold)), 0, 100);
         result.Bonus = career.Rules.BonusPoints;
         result.Origin = career.Rules.ScoreOrigin;
-        result.Status = !settings.EnemyAceHunts.Value ? "Enemy ace hunts disabled by host." : career.Notice;
+        result.Status = HeatOn ? career.Notice : "Enemy heat is off.";
         result.Event = career.Event; result.Speaker = career.Speaker; result.Chatter = career.Chatter;
         rows.Clear();
         for (int pass = 0; pass < 2; pass++)

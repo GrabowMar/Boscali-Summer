@@ -85,7 +85,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
 
     private readonly Dictionary<int, SlotState> slots = new Dictionary<int, SlotState>(256);
     private readonly Stack<SlotState> slotPool = new Stack<SlotState>(128);
-    private readonly Dictionary<int, bool> supportCache = new Dictionary<int, bool>(256);
+    private readonly Dictionary<string, bool> supportCache = new Dictionary<string, bool>(64, StringComparer.Ordinal);
     /// <summary>Ground height per cell; NaN where no vehicle can stand.</summary>
     private readonly Dictionary<long, float> groundCache = new Dictionary<long, float>(1024);
     private readonly List<List<(float X, float Z)>> bridges = new List<List<(float X, float Z)>>(16);
@@ -102,6 +102,12 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     private readonly List<int> clusteredUnitIdsScratch = new List<int>(512);
     private readonly HashSet<int> seenGroupIds = new HashSet<int>(64);
     private readonly HashSet<int> seenDispatchUnits = new HashSet<int>(256);
+    private readonly SlotState[] batchSlots = new SlotState[RaycastsPerFrameCap];
+    private readonly Footing[] batchDesiredFooting = new Footing[RaycastsPerFrameCap];
+    private readonly float[] batchDesiredY = new float[RaycastsPerFrameCap];
+    private readonly RaycastRequest[] groundRequests = new RaycastRequest[RaycastsPerFrameCap];
+    private readonly RaycastHit[] groundHits = new RaycastHit[RaycastsPerFrameCap];
+    private readonly long[] groundReqKeys = new long[RaycastsPerFrameCap];
 
     private static int rtsInstalled = -1;
     private Func<bool> tacticsEnabled;
@@ -116,8 +122,24 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     internal int MaxRaycastsPerFrameObserved { get; private set; }
     internal float MaxSteerTickMs { get; private set; }
 
-    internal bool SteeringEnabled =>
-        GameAccess.IsServer() && !HasRtsCommander() && (tacticsEnabled == null || tacticsEnabled());
+    private bool cachedTacticsEnabled = true;
+    private float nextTacticsRefreshAt;
+
+    internal bool SteeringEnabled
+    {
+        get
+        {
+            if (!GameAccess.IsServer() || HasRtsCommander()) return false;
+            if (tacticsEnabled == null) return true;
+            float now = Time.unscaledTime;
+            if (now >= nextTacticsRefreshAt)
+            {
+                nextTacticsRefreshAt = now + 0.5f;
+                cachedTacticsEnabled = tacticsEnabled();
+            }
+            return cachedTacticsEnabled;
+        }
+    }
 
     private void Awake() => Active = this;
 
@@ -125,6 +147,8 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     {
         spine = owner;
         tacticsEnabled = allowTactics;
+        cachedTacticsEnabled = true;
+        nextTacticsRefreshAt = 0f;
     }
 
     public void ResetForScene()
@@ -139,6 +163,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         groundCache.Clear();
         dirtyQueue.Clear();
         dirtyQueued.Clear();
+        Array.Clear(batchSlots, 0, batchSlots.Length);
         pruneIds.Clear();
         seenIds.Clear();
 
@@ -164,6 +189,10 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         lastFrameRaycasts = 0;
         MaxRaycastsPerFrameObserved = 0;
         MaxSteerTickMs = 0f;
+        bridges.Clear();
+        bridgesOf = null;
+        cachedTacticsEnabled = true;
+        nextTacticsRefreshAt = 0f;
     }
 
     private void OnDestroy()
@@ -230,7 +259,17 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         if (passModel != null)
             SteerGroups(Mathf.CeilToInt(passGroups.Count * Mathf.Min(1f, Time.deltaTime / PassSeconds)));
 
-        while (lastFrameRaycasts < RaycastsPerFrameCap && dirtyQueue.Count > 0)
+        if (dirtyQueue.Count > 0) ResolveDirtyQueueGroundBatch();
+
+        if (lastFrameRaycasts > MaxRaycastsPerFrameObserved)
+            MaxRaycastsPerFrameObserved = lastFrameRaycasts;
+    }
+
+    private void ResolveDirtyQueueGroundBatch()
+    {
+        int pendingCount = 0;
+        int reqCount = 0;
+        while (pendingCount < RaycastsPerFrameCap && reqCount < RaycastsPerFrameCap && dirtyQueue.Count > 0)
         {
             int unitId = dirtyQueue.Dequeue();
             dirtyQueued.Remove(unitId);
@@ -238,17 +277,90 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
             if (!slots.TryGetValue(unitId, out SlotState slot) || !slot.NeedsRaycast) continue;
             if (slot.Vehicle == null || slot.Vehicle.disabled) continue;
 
-            float x = slot.DesiredX, z = slot.DesiredZ;
-            if (CheckGround(x, z, out float y) == Footing.Bad &&
-                CheckGround(slot.FallbackX, slot.FallbackZ, out float fallbackY) == Footing.Firm)
+            batchSlots[pendingCount++] = slot;
+            QueueUncachedGroundProbe(slot.DesiredX, slot.DesiredZ, ref reqCount);
+        }
+
+        if (pendingCount == 0) return;
+        ExecuteGroundProbes(reqCount);
+
+        int fbReqCount = 0;
+        for (int i = 0; i < pendingCount; i++)
+        {
+            SlotState slot = batchSlots[i];
+            Footing desired = ResolveGroundNoRay(slot.DesiredX, slot.DesiredZ, out float dy);
+            batchDesiredFooting[i] = desired;
+            batchDesiredY[i] = dy;
+            if (desired == Footing.Bad && lastFrameRaycasts + fbReqCount < RaycastsPerFrameCap)
+                QueueUncachedGroundProbe(slot.FallbackX, slot.FallbackZ, ref fbReqCount);
+        }
+        ExecuteGroundProbes(fbReqCount);
+
+        for (int i = 0; i < pendingCount; i++)
+        {
+            SlotState slot = batchSlots[i];
+            batchSlots[i] = null;
+            float x = slot.DesiredX, z = slot.DesiredZ, y = batchDesiredY[i];
+            if (batchDesiredFooting[i] == Footing.Bad &&
+                ResolveGroundNoRay(slot.FallbackX, slot.FallbackZ, out float fallbackY) == Footing.Firm)
                 (x, y, z) = (slot.FallbackX, fallbackY, slot.FallbackZ);
             slot.Destination = new GlobalPosition(x, y, z);
             slot.HasDestination = true;
             slot.NeedsRaycast = false;
         }
+    }
 
-        if (lastFrameRaycasts > MaxRaycastsPerFrameObserved)
-            MaxRaycastsPerFrameObserved = lastFrameRaycasts;
+    private static long GroundCacheKey(float x, float z) =>
+        ((long)(int)MathF.Round(x / GroundCacheCellM) << 32) | (uint)(int)MathF.Round(z / GroundCacheCellM);
+
+    private void QueueUncachedGroundProbe(float x, float z, ref int reqCount)
+    {
+        if (reqCount >= RaycastsPerFrameCap || Datum.origin == null || !float.IsFinite(x) || !float.IsFinite(z) || MetresToBridge(x, z) < OnBridgeM)
+            return;
+        long key = GroundCacheKey(x, z);
+        if (groundCache.ContainsKey(key)) return;
+        for (int i = 0; i < reqCount; i++)
+            if (groundReqKeys[i] == key) return;
+
+        // Matches PathfindingAgent.RaycastTerrain(GlobalPosition, out RaycastHit) verbatim.
+        Vector3 origin = new GlobalPosition(x, 0f, z).ToLocalPosition() + Vector3.up * 10000f;
+        groundReqKeys[reqCount] = key;
+        groundRequests[reqCount] = new RaycastRequest(
+            origin, Vector3.down, 20000f, (int)PhysicsLayers.StaticsMask, QueryTriggerInteraction.UseGlobal);
+        reqCount++;
+    }
+
+    private void ExecuteGroundProbes(int reqCount)
+    {
+        if (reqCount <= 0) return;
+        int hitCount = BatchRaycastService.ExecuteBatch(groundRequests.AsSpan(0, reqCount), groundHits.AsSpan(0, reqCount));
+        lastFrameRaycasts += reqCount;
+        if (groundCache.Count + reqCount > MaxGroundCacheEntries) groundCache.Clear();
+        for (int i = 0; i < reqCount; i++)
+        {
+            float y = float.NaN;
+            if (i < hitCount)
+            {
+                RaycastHit hit = groundHits[i];
+                if (hit.collider != null && hit.point.y >= Datum.LocalSeaY && hit.normal.y >= 0.55f)
+                    y = hit.point.ToGlobalPosition().y;
+            }
+            groundCache[groundReqKeys[i]] = y;
+        }
+    }
+
+    private Footing ResolveGroundNoRay(float x, float z, out float y)
+    {
+        y = 0f;
+        if (!float.IsFinite(x) || !float.IsFinite(z) || MetresToBridge(x, z) < OnBridgeM) return Footing.Bad;
+        if (!groundCache.TryGetValue(GroundCacheKey(x, z), out y))
+        {
+            y = 0f;
+            return Footing.Unknown;
+        }
+        if (!float.IsNaN(y)) return Footing.Firm;
+        y = 0f;
+        return Footing.Bad;
     }
 
     private void EnsureSlot(int unitId, GroundVehicle vehicle)
@@ -399,13 +511,15 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     {
         float atk = model.EvaluateStat(WarEffectTargetKind.Side, group.Side, "attack_power", 1f, out _);
         float def = model.EvaluateStat(WarEffectTargetKind.Side, group.Side, "defense", 1f, out _);
-        if (group.TargetZoneId > 0)
+        atk *= model.EvaluateStat(WarEffectTargetKind.Group, group.Id, "attack_power", 1f, out _);
+        def *= model.EvaluateStat(WarEffectTargetKind.Group, group.Id, "defense", 1f, out _);
+        if (group.AssignedSectorId > 0)
         {
-            int objective = WarObjectiveKey.Of(group.Side, group.TargetZoneId);
-            atk *= model.EvaluateStat(WarEffectTargetKind.Objective, objective, "attack_power", 1f, out _);
-            def *= model.EvaluateStat(WarEffectTargetKind.Objective, objective, "defense", 1f, out _);
-            def *= model.EvaluateStat(WarEffectTargetKind.Zone, group.TargetZoneId, "defense", 1f, out _);
+            atk *= model.EvaluateStat(WarEffectTargetKind.Sector, group.AssignedSectorId, "attack_power", 1f, out _);
+            def *= model.EvaluateStat(WarEffectTargetKind.Sector, group.AssignedSectorId, "defense", 1f, out _);
         }
+        if (group.TargetZoneId > 0)
+            def *= model.EvaluateStat(WarEffectTargetKind.Zone, group.TargetZoneId, "defense", 1f, out _);
 
         float weight = group.GoesIn || group.Stance == WarGroupStance.Aggressive ? atk
             : group.Mission == WarGroupMission.Garrison || group.Stance == WarGroupStance.Defensive ? def
@@ -510,7 +624,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     {
         y = 0f;
         if (!float.IsFinite(x) || !float.IsFinite(z) || MetresToBridge(x, z) < OnBridgeM) return Footing.Bad;
-        long key = ((long)(int)MathF.Round(x / GroundCacheCellM) << 32) | (uint)(int)MathF.Round(z / GroundCacheCellM);
+        long key = GroundCacheKey(x, z);
         if (!groundCache.TryGetValue(key, out y))
         {
             if (lastFrameRaycasts >= RaycastsPerFrameCap) return Footing.Unknown;
@@ -553,8 +667,11 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
             bridgesOf = network;
             bridges.Clear();
             for (int i = 0; network?.roads != null && i < network.roads.Count; i++)
-                if (network.roads[i].IsBridge() && network.roads[i].points.Count > 1)
-                    bridges.Add(network.roads[i].points.ConvertAll(p => (p.x, p.z)));
+            {
+                Road r = network.roads[i];
+                if (r != null && r.IsBridge() && r.points != null && r.points.Count > 1)
+                    bridges.Add(r.points.ConvertAll(p => (p.x, p.z)));
+            }
         }
         float nearest = float.PositiveInfinity;
         for (int i = 0; i < bridges.Count; i++)
@@ -568,7 +685,7 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
     private static bool TryRaycastTerrain(float x, float z, out GlobalPosition ground)
     {
         ground = default;
-        if (!float.IsFinite(x) || !float.IsFinite(z)) return false;
+        if (Datum.origin == null || !float.IsFinite(x) || !float.IsFinite(z)) return false;
         if (!PathfindingAgent.RaycastTerrain(new GlobalPosition(x, 0f, z), out RaycastHit hit)) return false;
         if (hit.point.y < Datum.LocalSeaY || hit.normal.y < 0.55f) return false;
         ground = hit.point.ToGlobalPosition();
@@ -587,17 +704,21 @@ internal sealed partial class WarRegimentSteerer : MonoBehaviour, ISceneService
         !UnitControlState.IsUnitPossessed(vehicle.persistentID);
 
     private bool IsEligible(GroundVehicle vehicle) =>
-        IsMotionEligible(vehicle) && !IsSupport(vehicle.GetInstanceID(), vehicle);
+        IsMotionEligible(vehicle) && !IsSupport(vehicle);
 
-    private bool IsSupport(int unitId, GroundVehicle vehicle)
+    private bool IsSupport(GroundVehicle vehicle)
     {
-        if (supportCache.TryGetValue(unitId, out bool support)) return support;
+        string key = vehicle.definition != null ? vehicle.definition.jsonKey : null;
+        if (!string.IsNullOrEmpty(key) && supportCache.TryGetValue(key, out bool support)) return support;
         support = vehicle.GetComponentInChildren<MobileArtilleryAI>(true) != null ||
             vehicle.GetComponentInChildren<RearmVehicleAI>(true) != null ||
             vehicle.GetComponentInChildren<Rearmer>(true) != null ||
             vehicle.GetComponentInChildren<Repairer>(true) != null;
-        if (supportCache.Count >= MaxTrackedUnits * 2) supportCache.Clear();
-        supportCache[unitId] = support;
+        if (!string.IsNullOrEmpty(key))
+        {
+            if (supportCache.Count >= 512) supportCache.Clear();
+            supportCache[key] = support;
+        }
         return support;
     }
 }

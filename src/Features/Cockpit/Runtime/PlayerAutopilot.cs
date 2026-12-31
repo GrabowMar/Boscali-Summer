@@ -19,6 +19,8 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 /// </summary>
 internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
 {
+    internal static PlayerAutopilot Active { get; private set; }
+
     public static float Aggression = 0.3f;
     public static float NavSpeedMargin = 1.3f;
 
@@ -36,6 +38,7 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
     private float navFloor = float.NaN, navFloorAt = float.NegativeInfinity;
 
     private AutopilotSettings settings;
+    private bool enabledSetting;
     private ConfigEntry<KeyboardShortcut>[] keys;
     private AutopilotLandController land;
     private ManualLogSource log;
@@ -49,21 +52,53 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
 
     public void Configure(AutopilotSettings config, AutopilotLandController landing, ManualLogSource logger)
     {
+        UnsubscribeSettings();
         settings = config;
+        if (settings != null && settings.Enabled != null)
+            settings.Enabled.SettingChanged += OnEnabledChanged;
+        enabledSetting = settings != null && settings.Enabled != null && settings.Enabled.Value;
         keys = config?.HoldKeys;
         land = landing;
         log = logger;
+        if (isActiveAndEnabled && config != null) Active = this;
+        else if (ReferenceEquals(Active, this)) Active = null;
+    }
+
+    private void OnEnable()
+    {
+        if (settings != null) Active = this;
+    }
+
+    private void OnDisable()
+    {
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
+
+    private void OnEnabledChanged(object sender, EventArgs e) =>
+        enabledSetting = settings != null && settings.Enabled != null && settings.Enabled.Value;
+
+    private void UnsubscribeSettings()
+    {
+        if (settings != null && settings.Enabled != null)
+            settings.Enabled.SettingChanged -= OnEnabledChanged;
+        enabledSetting = false;
     }
 
     private void OnDestroy()
     {
+        if (ReferenceEquals(Active, this)) Active = null;
+        UnsubscribeSettings();
         UnregisterGauges();
         Unbind();
+        settings = null;
+        keys = null;
+        land = null;
+        log = null;
     }
 
     public void ResetForScene() => Unbind();
 
-    private bool Enabled => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("autopilot");
+    private bool Enabled => enabledSetting && MissionProfile.AllowsModule("autopilot");
 
     private void Update()
     {

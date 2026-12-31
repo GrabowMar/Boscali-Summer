@@ -35,13 +35,14 @@ internal sealed class PilotReflection
         {
             Release(); boundRig = rig;
             localCenter = rig.Frame.InverseTransformPoint(rig.Head.position - rig.Frame.up * .35f);
+            boundRig.SetReflectionActive(true);
         }
         int surfaceCount = WeatherState.ResolveCanopyGlass(cockpit, eye.transform.position, renderCamera.cullingMask, surfaces);
         GeometryUtility.CalculateFrustumPlanes(renderCamera, frustum);
         bool paneVisible = false;
         for (int i = 0; i < surfaceCount; i++) if (Visible(surfaces[i], renderCamera)) { paneVisible = true; break; }
         if (!paneVisible) { contentValid = false; return; }
-        int size = FxBus.EffectiveQuality == FxQuality.Low ? 128 : 256;
+        int size = FxBus.Profile.Visual <= VisualTier.Low ? 128 : 256;
         if (target != null && target.width != size) DropTarget();
         if (!EnsureTarget(size)) return;
 
@@ -148,6 +149,7 @@ internal sealed class PilotReflection
 
     internal void Release()
     {
+        if (boundRig != null) boundRig.SetReflectionActive(false);
         DropTarget();
         if (glass != null) Object.Destroy(glass);
         glass = null; glassStrength = -1f;

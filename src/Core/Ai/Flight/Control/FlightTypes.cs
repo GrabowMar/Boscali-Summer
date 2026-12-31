@@ -61,7 +61,7 @@ internal struct AircraftState
         {
             float v = Vel.Length;
             if (v < 1f) return Vel.Y;
-            return v * Vec3.Dot(Acc, Vel / v) / Scalar.G + Vel.Y;
+            return v * Vec3.Dot(Acc, Vel / v) / Scalar.Pull + Vel.Y;
         }
     }
 }

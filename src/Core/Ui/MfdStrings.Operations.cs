@@ -20,6 +20,7 @@ internal static partial class MfdStrings
         public static string Abort = "Abort";
         public static string AbortThisFactionSAcceptedJobThe = "Abort this faction's accepted job? The host applies its failure consequence. No money or XP.";
         public static string Accept = "Accept";
+        public static string Arm = "Arm";
         public static string AcceptToTakeThisWorkForThe = "Accept to take this work for the faction.";
         public static string AcceptanceIsSharedHudSelectionBelongsTo = "Acceptance is shared. HUD selection belongs to this pilot.";
         public static string ActiveOnYourHud = "Active · on your HUD";
@@ -301,9 +302,6 @@ internal static partial class MfdStrings
         public static string Steady = "Steady";
         public static string Weary = "Weary";
         public static string Crisis = "Crisis";
-        public static string TotalWar = "Total war";
-        public static string Fortress = "Fortress";
-        public static string ShadowWar = "Shadow war";
         public static string Zones = "Zones";
         public static string Airbases = "Airbases";
         public static string Aircraft = "Aircraft";

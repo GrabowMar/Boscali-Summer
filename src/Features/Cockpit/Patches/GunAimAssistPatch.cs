@@ -23,9 +23,49 @@ internal static class GunAimAssistPatch
     private const float MaxStickBias = 0.06f;
     private const float MaxSolutionAge = 0.2f;
 
-    internal static ConfigEntry<bool> Setting { private get; set; }
-    internal static ConfigEntry<bool> QolEnabled { private get; set; }
-    internal static ConfigEntry<bool> Allowed { private get; set; }
+    private static ConfigEntry<bool> settingEntry;
+    private static ConfigEntry<bool> qolEnabledEntry;
+    private static ConfigEntry<bool> allowedEntry;
+    private static bool settingEnabled;
+    private static bool qolEnabled = true;
+    private static bool allowedEnabled = true;
+
+    internal static void BindSettings(
+        ConfigEntry<bool> setting,
+        ConfigEntry<bool> qolEnabledSetting,
+        ConfigEntry<bool> allowedSetting)
+    {
+        ClearSettings();
+        settingEntry = setting;
+        qolEnabledEntry = qolEnabledSetting;
+        allowedEntry = allowedSetting;
+        if (settingEntry != null) settingEntry.SettingChanged += OnSettingsChanged;
+        if (qolEnabledEntry != null) qolEnabledEntry.SettingChanged += OnSettingsChanged;
+        if (allowedEntry != null) allowedEntry.SettingChanged += OnSettingsChanged;
+        RefreshSettings();
+    }
+
+    internal static void ClearSettings()
+    {
+        if (settingEntry != null) settingEntry.SettingChanged -= OnSettingsChanged;
+        if (qolEnabledEntry != null) qolEnabledEntry.SettingChanged -= OnSettingsChanged;
+        if (allowedEntry != null) allowedEntry.SettingChanged -= OnSettingsChanged;
+        settingEntry = null;
+        qolEnabledEntry = null;
+        allowedEntry = null;
+        settingEnabled = false;
+        qolEnabled = true;
+        allowedEnabled = true;
+    }
+
+    private static void OnSettingsChanged(object sender, EventArgs e) => RefreshSettings();
+
+    private static void RefreshSettings()
+    {
+        settingEnabled = settingEntry != null && settingEntry.Value;
+        qolEnabled = qolEnabledEntry == null || qolEnabledEntry.Value;
+        allowedEnabled = allowedEntry == null || allowedEntry.Value;
+    }
 
     private static MethodBase TargetMethod() =>
         GameRefs.TheaterAndAiRefs.PilotPlayerStatePlayerAxisControls;
@@ -37,8 +77,7 @@ internal static class GunAimAssistPatch
     [HarmonyPriority(Priority.Low)]
     private static void Postfix(PilotPlayerState __instance)
     {
-        if (Setting == null || !Setting.Value || (QolEnabled != null && !QolEnabled.Value) || (Allowed != null && !Allowed.Value) ||
-            !MissionProfile.AllowsModule("qol"))
+        if (!settingEnabled || !qolEnabled || !allowedEnabled || !MissionProfile.AllowsModule("qol"))
             return;
         try
         {
@@ -121,7 +160,7 @@ internal static class GunAimAssistPatch
                 targetVel,
                 out BallisticArcSolution arc,
                 shooterVel: shooterVel,
-                gravity: BallisticComputer.DefaultGravity * Mathf.Max(info.gravMult, 0f),
+                gravity: Scalar.Pull * Mathf.Max(info.gravMult, 0f),
                 dragCoef: Mathf.Max(info.dragCoef, 0f)))
             return false;
         direction = arc.AimDirection.ToUnity();

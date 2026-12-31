@@ -88,7 +88,7 @@ internal static class AuthorizationCatalog
     {
         Clearance(0, AuthLane.Space, 1, "RECON PASS", "GROUND STATION", "OPTICAL: task a satellite sweep that reveals everything in its circle (ORBITAL SCAN).", "Satellite"),
         Clearance(1, AuthLane.Space, 2, "SAT CAMERA", "TRACKING ARRAY", "Hold the camera on a target and follow it as it moves (GMTI TRACK).", "Camera"),
-        Clearance(2, AuthLane.Space, 3, "OVERWATCH", "LAUNCH COMPLEX", "Drop a tungsten rod anywhere in the satellite's footprint, or launch an ASAT.", "Eye"),
+        Clearance(2, AuthLane.Space, 3, "OVERWATCH", "LAUNCH COMPLEX", "Drop a tungsten rod or a troop pod anywhere in the satellite's footprint, or launch an ASAT.", "Eye"),
         Mastery(3, AuthLane.Space, 4, "STARFALL", AuthEffectKind.Cooldown, 0.20f, "Unlock Starfall to disrupt supply links on impact.", "Burst"),
         Mastery(4, AuthLane.Space, 5, "ORBITAL ROD", AuthEffectKind.Duration, 0.30f, "Heavy rods also freeze hostile battle group readiness.", "Bomb"),
         Mastery(5, AuthLane.Space, 6, "4TH MODULE SLOT", AuthEffectKind.Slot, 1f, string.Empty, "Settings"),

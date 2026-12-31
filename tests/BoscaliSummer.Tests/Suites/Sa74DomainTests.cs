@@ -159,8 +159,8 @@ internal static class Sa74DomainTests
 
             Sa74CloudSample airMid = Sa74CloudKinematics.Evaluate(50f, 74000f, 4000f);
             Sa74CloudSample airLate = Sa74CloudKinematics.Evaluate(240f, 74000f, 4000f);
-            TestRunner.Assert(airMid.StemBaseGap < 50f && airLate.StemBaseGap > 200f,
-                $"Airburst stem connects early then lifts late (mid={airMid.StemBaseGap}, late={airLate.StemBaseGap})");
+            TestRunner.Assert(airMid.StemBaseGap < 50f && airLate.StemBaseGap < 50f,
+                $"Airburst stem connects early and stays on the ground (mid={airMid.StemBaseGap}, late={airLate.StemBaseGap})");
         });
 
         TestRunner.Run("Sa74CraterMath excavation, central rebound, seabed and high-airburst preservation", () =>
@@ -644,6 +644,69 @@ internal static class Sa74DomainTests
             TestRunner.Assert(peak > 0.9f && peak <= 1f, $"Active expanding ring peaks near 1 (got {peak})");
             TestRunner.AssertEqual(0f, Sa74ShockWaveMath.ShockRingAlpha(20000f, 20000f, 2f, 20f), "Ring fades to 0 at maxRadius");
             TestRunner.AssertEqual(0f, Sa74ShockWaveMath.ShockRingAlpha(5000f, 20000f, 20f, 20f), "Ring fades to 0 at fadeSeconds");
+        });
+
+        TestRunner.Run("Sa74Flash blackbody temperature, chromaticity, prompt minimum, and mesh crossfade mask", () =>
+        {
+            float tMin74 = Sa74Flash.PromptMinimumSeconds(74000f);
+            float tPeak74 = Sa74Flash.ThermalPeakSeconds(74000f);
+            float tMin15 = Sa74Flash.PromptMinimumSeconds(15000f);
+            TestRunner.Assert(tMin74 > 0.7f && tMin74 < 1.3f && tMin74 < tPeak74 * 0.36f, $"74 Mt prompt minimum ~1 s (got {tMin74})");
+            TestRunner.Assert(tMin15 < tMin74, "Lower yield reaches prompt minimum earlier");
+            TestRunner.AssertFinite(Sa74Flash.PromptMinimumSeconds(float.NaN), "Non-finite yield prompt minimum finite");
+
+            float temp0 = Sa74Flash.FireballTemperatureK(0f, 74000f);
+            float tempDip = Sa74Flash.FireballTemperatureK(tMin74, 74000f);
+            float tempPeak2 = Sa74Flash.FireballTemperatureK(tPeak74, 74000f);
+            float tempLate = Sa74Flash.FireballTemperatureK(180f, 74000f);
+            TestRunner.Assert(Math.Abs(temp0 - 9000f) < 1f, $"Actinic prompt peak ~9000 K (got {temp0})");
+            TestRunner.Assert(Math.Abs(tempDip - 2800f) < 50f, $"Shock-opaque dip ~2800 K (got {tempDip})");
+            TestRunner.Assert(Math.Abs(tempPeak2 - 7600f) < 50f, $"Peak 2 reheat ~7600 K (got {tempPeak2})");
+            TestRunner.Assert(tempLate >= 1190f && tempLate <= 1300f, $"Late ember tail approaches ~1200 K (got {tempLate})");
+            TestRunner.AssertEqual(0f, Sa74Flash.FireballTemperatureK(-1f, 74000f), "Negative age temperature is 0");
+            TestRunner.AssertEqual(0f, Sa74Flash.FireballTemperatureK(float.NaN, 74000f), "NaN age temperature is 0");
+
+            Vec3 actinic = Sa74Flash.BlackbodyRgb(9000f);
+            Vec3 peak2 = Sa74Flash.BlackbodyRgb(6800f);
+            Vec3 ember = Sa74Flash.BlackbodyRgb(1200f);
+            TestRunner.Assert(actinic.Z > actinic.X && actinic.Z > 0.95f, $"9000 K actinic is blue-white (got {actinic})");
+            TestRunner.Assert(peak2.X >= 0.95f && peak2.Y >= 0.90f && peak2.Z >= 0.80f, $"6800 K is blazing warm-white (got {peak2})");
+            TestRunner.Assert(ember.X >= 0.95f && ember.Y < 0.20f && ember.Z < 0.05f, $"1200 K is deep ember red (got {ember})");
+            TestRunner.AssertFinite(Sa74Flash.BlackbodyRgb(float.NaN).X, "NaN kelvin returns finite RGB");
+
+            TestRunner.AssertEqual(1f, Sa74Flash.MeshFireballMask(1.0f, 74000f), "Hero mesh owns early fireball");
+            float midMask = Sa74Flash.MeshFireballMask(5.0f, 74000f);
+            TestRunner.Assert(midMask > 0.1f && midMask < 0.9f, $"Crossfade active at 5 s (got {midMask})");
+            TestRunner.AssertEqual(0f, Sa74Flash.MeshFireballMask(7.0f, 74000f), "Mesh fully dissolved by 7 s");
+            TestRunner.AssertEqual(0f, Sa74Flash.MeshFireballMask(-1f, 74000f), "Negative age mesh mask is 0");
+        });
+
+        TestRunner.Run("Sa74BlastShape PositivePhaseDurationSeconds, early anvil overhang, Wilson clearing, and StemLightningPulse", () =>
+        {
+            // Bombcalc anchor: 100 kt surface @ 1.6 mi -> ~1.70 s positive-phase duration.
+            float pos100 = Sa74BlastShape.PositivePhaseDurationSeconds(1.6f * 1609.344f, 100f);
+            TestRunner.Assert(Math.Abs(pos100 - 1.70f) <= 0.15f, $"100 kt @ 1.6 mi positive duration ~1.70 s (got {pos100})");
+            float pos74Near = Sa74BlastShape.PositivePhaseDurationSeconds(5000f, 74000f);
+            float pos74Far = Sa74BlastShape.PositivePhaseDurationSeconds(45000f, 74000f);
+            float pos15Far = Sa74BlastShape.PositivePhaseDurationSeconds(45000f, 15000f);
+            TestRunner.Assert(pos74Far > pos74Near && pos74Far > pos15Far, "Positive phase increases with distance and yield");
+            TestRunner.Assert(Sa74BlastShape.PositivePhaseDurationSeconds(float.NaN, float.NaN) >= 0.25f, "Non-finite positive duration finite and positive");
+
+            Sa74CloudSample twoMin = Sa74CloudKinematics.Evaluate(120f, 74000f, 0f);
+            TestRunner.Assert(twoMin.AnvilRadius > twoMin.CapRadius * 1.35f, $"Stratospheric anvil boldly overhangs cap at 2 min ({twoMin.AnvilRadius} vs {twoMin.CapRadius})");
+            TestRunner.Assert(twoMin.StemRadius >= 4800f, $"Stem is an imposing thick trunk by 2 min (got {twoMin.StemRadius})");
+            TestRunner.AssertEqual(0f, Sa74CloudKinematics.Evaluate(11f, 74000f, 4000f).WilsonAlpha, "Wilson dome clears before 11 s at 74 Mt");
+
+            TestRunner.AssertEqual(0f, Sa74CloudKinematics.StemLightningPulse(5f, 1u), "No stem lightning before 16 s");
+            TestRunner.AssertEqual(0f, Sa74CloudKinematics.StemLightningPulse(300f, 1u), "No stem lightning after 280 s");
+            float maxBolt = 0f;
+            for (float t = 18f; t <= 160f; t += 0.05f)
+            {
+                float p = Sa74CloudKinematics.StemLightningPulse(t, 1u);
+                TestRunner.Assert(p >= 0f && p <= 1f && float.IsFinite(p), $"Stem lightning pulse in 0..1 at t={t}");
+                if (p > maxBolt) maxBolt = p;
+            }
+            TestRunner.Assert(maxBolt > 0.5f, $"Dirty-thunderstorm stem lightning fires crisp pulses (peak {maxBolt})");
         });
 
         TestRunner.EndSuite();

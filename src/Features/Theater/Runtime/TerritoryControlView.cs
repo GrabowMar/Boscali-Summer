@@ -29,6 +29,9 @@ internal sealed class TerritoryControlView : ISceneService, TheaterState.ITerrit
     private readonly List<ControlTown> towns = new List<ControlTown>(64);
     private ControlTiles tiles;
 
+    /// <summary>Zone-indexed hex tiles shared with <see cref="BoscaliSummer.Core.Ai.Strategic.SectorBorders"/>.</summary>
+    internal ControlTiles CurrentTiles => tiles;
+
     internal void Bind() => Active = this;
 
     internal void Unbind()

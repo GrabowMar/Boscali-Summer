@@ -17,8 +17,10 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class GigaflyVisuals
 {
     private const string Resource = "BoscaliSummer.Gigafly.gigafly.bundle";
+    private const string Chitin = "Gigafly_Chitin";
     private const int MaxBytes = 256 * 1024 * 1024;
     private static GameObject body, bottle;
+    private static Material bdf, pala;
     private static bool loaded;
 
     internal static GameObject Bottle { get { Load(); return bottle; } }
@@ -35,13 +37,14 @@ internal static class GigaflyVisuals
         }
         // Keep the bundle's authored monochrome PBR materials on the game's native URP/Lit shader:
         // Boscali/Giga lacked a DepthOnly pass (letting clouds draw over the airframe) and stripped normal/metallic detail.
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            AssetStore.UseGameShaders(go);
-            VerifyMaterialBindings(go);
-            if (go.name == "BS_Gigafly") body = go;
-            else if (go.name == "SoyBottle") bottle = go;
-        }
+        body = bundle.LoadAsset<GameObject>("BS_Gigafly");
+        if (body != null) { AssetStore.UseGameShaders(body); VerifyMaterialBindings(body); }
+        bottle = bundle.LoadAsset<GameObject>("SoyBottle");
+        if (bottle != null) { AssetStore.UseGameShaders(bottle); VerifyMaterialBindings(bottle); }
+        bdf = bundle.LoadAsset<Material>(Chitin);
+        if (bdf != null) AssetStore.UseGameShader(bdf);
+        pala = bundle.LoadAsset<Material>(Chitin + "_PALA");
+        if (pala != null) AssetStore.UseGameShader(pala);
         Debug.Log("[Gigafly] gigafly.bundle: body " + (body != null) + ", bottle " + (bottle != null) + " (native URP/Lit)");
     }
 
@@ -163,7 +166,23 @@ internal static class GigaflyVisuals
             definition.height = bounds.max.y - Mathf.Min(bounds.min.y, -definition.spawnOffset.y);
         }
         GigaflyWings.Install(root, nodes);
+        aircraft.gameObject.AddComponent<GigaflyLiverySwapper>();
         return nodes;
+    }
+
+    internal static void Dress(GameObject fly, int side)
+    {
+        Material wear = side == 1 ? pala : bdf;
+        if (wear == null) return;
+        foreach (Renderer r in fly.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] all = r.sharedMaterials;
+            int at = Array.FindIndex(all, m => m != null && m.name.StartsWith(Chitin, StringComparison.Ordinal));
+            if (at < 0) continue;
+            for (int i = at; i < all.Length; i++)
+                if (all[i] != null && all[i].name.StartsWith(Chitin, StringComparison.Ordinal)) all[i] = wear;
+            r.sharedMaterials = all;
+        }
     }
 
     // Aircraft-space bounds of the full-detail skin; also sorts renderers into LOD0 and *_LOD.
@@ -224,6 +243,7 @@ internal static class GigaflyVisuals
     {
         AssetStore.ReleaseBundle(Resource, true);
         body = bottle = null;
+        bdf = pala = null;
         loaded = false;
     }
 }
@@ -386,4 +406,12 @@ internal sealed class GigaflyWings : MonoBehaviour
             wing.RotateAround(hinge.position, axis, side * angle);
         }
     }
+}
+
+/// <summary>The fly's chitin in the colours of its side: it has no skin shader, so the material changes.</summary>
+internal sealed class GigaflyLiverySwapper : AirframeLiverySwapper<int>
+{
+    protected override int ResolveKind(string factionName, string liveryName) => Fs83Visuals.ResolveLiveryIndex(factionName, null);
+    protected override Texture2D ResolveTexture(int kind) => null;
+    protected override void OnFallbackPaint(int kind) => GigaflyVisuals.Dress(gameObject, kind);
 }

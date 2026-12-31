@@ -1,12 +1,129 @@
 # Changelog
 
-## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
+## 0.2.21 — Dynamic Strategic Sectors, Round-2 Aircraft Packs & Showcase Refresh
+
+- **Dynamic Strategic Sectors (STR):** the strategic war map now organizes the fight into 10–20 sectors anchored on land airfields and spawned Fortresses, with a contested hex grid, cleaner threat shading, hover radar coverage, SAM rings off by default, clearer icons across zoom levels, compact unit cards and context cards, and smoother zooming and orbiting.
+- **Round-2 aircraft models and crunched asset packs:** 28 aircraft packs and the shared map pack are rebuilt with updated round-2 models and crunched textures for compact streamed loading.
+- **Updated README showcase:** refreshed `README.md` with the nine aircraft catalogue cards, new naval, void invasion, weather and strategic map visuals, and `0.2.21` download links.
+- **New licence:** Boscali Summer's own code and assets are now under [CC BY-NC 4.0](LICENSE) instead of MIT. Reuse them for non-commercial projects, with visible credit; the [notice](NOTICE) has a line to copy. Earlier versions keep the licence they came with.
+
+### OPS
+
+- **New Space mission: pod drop.** An OD-14 Redoubt troop pod falls from orbit on the point you mark, in the satellite's footprint, and unloads two combat UGVs, four scouts and three infantry nests. It needs OVERWATCH and a launch complex and costs 90 OP. Without open, level ground at the mark it takes the nearest within 800 m.
+- **Fixed:** players who joined a server saw a falling OD-14 hang in the sky. They now see the whole fall, also when they join in the middle of it.
+
+### Settings and maps
+
+- **Quieter by default:** new installs start with DLSS off and radio traffic on **Minimal**. Settings you already have stay as they are.
+- **Fuzzball** is on Tassara and Kaizen only.
+- **Varunda** is marked [WIP].
+- **Two files now:** the mod is `BoscaliSummer.dll` and `BoscaliSummer.bsa`. Put both in the same folder; without the second one the aircraft, maps and sounds are missing.
+- **Smaller maps:** the relief texture of the eight largest maps is half as wide, which saves about 200 MB.
+- **Fixed:** most of the mod's aircraft were missing until a restart once you had played Fuzzball or Heavyweight, and those modes could not load the mod's own maps.
+
+### The void invasion
+
+- **New bodies for its two units:** the Null Strider is now a three-legged walker and the Rift Shard a living arrowhead. Both are made of dark rocks that hang together on violet sinew round a beating heart.
+- **They come apart as you shoot them:** hits tear rocks off, and the rocks bounce and roll where they fall.
+- **They open up to attack:** the heart lies bare then, and hits on it count double.
+- **They go out with a bang:** the sinews pull everything in, the heart bursts and the rocks fly. Stay clear, or let it catch the next one.
+- **The void is remade in the same stuff:** islands of broken rock tied with sinew, rings of stones to fly through, slate haze over a violet deep, and light that comes from the black hole. The rocks and pylons outside match.
+- **Anchors have a heart you can hit:** it hangs glowing in a claw of rock, and shots at it now count. Before, they flew straight through.
+- **Pulses are fair:** a rock covers you only when it stands between you and the pulse, and the height the warning gives is the one on your altimeter, in your units. Before, it was 384 m too low.
+- **Smoother in and out:** the sky changes gradually, the way out ends in its flash instead of a hard cut, and no pulse warning follows you home.
+- **Fixed:** Rift Shards could fly out of the void for good, leftovers of an invasion could survive into the next mission, clouds were painted over the void's rocks, and anchor names on the map lay under their markers.
+
+### Fathom submarine
+
+- **Fires on the move:** when you have the helm, a missile leaves as soon as its hatch is open, at any speed and also on the way up or down. Before, she had to be all but stopped, and nothing said so.
+- **Surface and submerge:** new in the unit menu, and on the key for the landing gear. She stays up until you send her down or leave her.
+- **More on the HUD:** her depth stands under the speed, and a line says when a hatch is opening, when you fire without a target, and why she comes up by herself.
+- **Outside view goes down with her:** once she is under, the camera follows her below the waves instead of showing empty sea.
+- **Darker deep water:** on the mod's own maps the sea under you falls away into near black, thick with drifting silt, and shafts of sunlight hang in it. The sea floor fades into the same dark.
+
+### New ship
+
+- **Caret class drone carrier** — a small fast ship on four slender pods, for the mission editor and ARES. The first stretch of her catapult is a lift: it sinks to the bay, a feeder car sets a folded **Q-4D Hammerhead** from the turntable on it, and it comes up ready to fire. Six are aboard, armed for the aircraft, ship or vehicle they are sent after. When they have nothing left to do they fly home, and an arm at the stern catches them and sends them back below. She fires twelve **Orca** torpedoes from drums behind her flank doors; three **Comma** drone boats carry six more. They are boats of their own: they run at 37 knots to within four kilometres of an enemy ship, fire, and come home for more. She lets a single one down with the hoist in her stern bay, kneels and rolls all three down her ramps when the target needs it, and lifts each one back aboard. A gun, eight missile cells and a pop-up box of **Glaive** swarms protect her. Helicopters can land and rearm on the ring aft.
+
+### Radio chatter
+
+- **New script:** every radio line is rewritten. Each wingman now talks like one particular person, and Skywatch, tower, soldiers and command sound less like a manual.
+- **Much less of it:** routine calls about taxiing, forming up, finished tasks and the like are gone, and the rest leave longer pauses.
+- **Voice recordings temporarily removed:** built-in spoken chatter clips have been cleared for re-recording; lines air with subtitles and radio effects, and custom voice packs still work.
+- **Nobody reads numbers any more:** the voices that pieced bearings and runways together word by word are gone. Every line is one whole recording, and the numbers stay in the subtitle.
+- **One radio sound for every voice:** chatter and mission dialogue run through the same radio, with a tighter band, levelled voices, grit and signal flutter that differ by channel. Pilots in a dying aircraft break up as they talk.
+### New ship
+
+- **Citadel class arsenal ship** — a new ship for the mission editor and ARES: 288 launch cells in a low hull, 96 for air defence and 192 for cruise missiles. A railgun, four close-in guns and two short range launchers cover her, and helicopters can land aft. She turns slowly, so give her escorts.
+
+### Hangar
+
+- **Walk around your aircraft:** press **Walk around** in the hangar to step out on foot and look at it from close by. **Esc** takes you back.
+- **X-ray:** see through the skin to the engines, fuel, crew, weapons, sensors and defences. Click a system to see it alone.
+- **Armour:** each part is coloured by how many hits it takes from a gun you choose. Point at a part in either view to see what a hit does to it and what lies behind it.
+
+### Enemy heat
+
+- **Heat now matters all the time.** It has five levels, shown on the HUD as **HEAT1** to **HEAT5**. Kills raise it. So does being seen by enemy radar or crews, slowly and up to a limit. Bigger aircraft heat up faster. Stay out of sight and it cools.
+- **The hotter you are, the more they want you.** From heat 2, enemy pilots, gunners, SAMs and ships pick you over other targets. From heat 4, enemy command also calls out your position now and then.
+- **Ace wings come in two steps:** a pair at heat 4 and a full wing at heat 5. Heat no longer drops to zero when they launch, and surviving a hunt takes most of it away.
+- **Switches for the host**, in **Settings**: **Enemy heat** turns all of it off, **Enemy ace hunts** only the wings.
+
+### ARES
+
+- **Undo takes back more:** Undo and **Ctrl+Z** now also take back moves and deletes, one step at a time, not only placements.
+- **Time stop is safe:** stopped aircraft keep their pilots and fly on at the speed they had. Parked, taxiing and landing aircraft carry on with what they were doing, and units placed while time stands still wait too.
+- **Copies are true copies:** a copied unit keeps its skill and an aircraft its loadout. A copy of a parked aircraft stands on the ground instead of appearing in the air.
+- **Naval group** is now a destroyer leading two frigates.
+- **Ignite forest fire, Teleport me and Launch ICBM** show when they are armed, and a second press cancels them.
+- Placing units from very high up finds the ground again.
+### Handling and loadouts
+
+- **Your aircraft no longer hurts itself:** its own parts, doors and stores do not strike each other any more, on every aircraft of the mod. The XF-72 Nightjar used to shed its wings at the start with a heavy load.
+- **Guns and lasers wait while your own aircraft is in the way:** a turret or a gun pod holds its fire until the line is clear, instead of shooting its own wing or nose. A wide burst no longer strays into the aircraft that fires it.
+- **SC-70 Hailstorm:** fires from its barrel again. Its shells used to start inside the aircraft and blow it up.
+- **TU-23 Viper:** its rounds hit like any other 20 mm. They pierced next to nothing and burst like a small bomb, which could destroy the aircraft that fired them.
+- **HGV-20 Hawc:** falls clear and runs ahead before it climbs. It used to climb straight back into the aircraft that dropped it.
+- **A-19 Brawler:** its centre station no longer offers the SC-70 Hailstorm and the RG-12 Lance; from there they could only shoot into its own cockpit.
+- **More Vanguard weapons to choose from:** every hardpoint now offers each Vanguard weapon that fits it, on every aircraft. Closed bays take only those that drop out. One that would touch the store beside it cannot be picked. AI pilots choose as before.
+- **RH-68 Sparrowhawk:** no longer tips onto its nose with a full load of missiles, or onto its back in a climb without them, and stays still in the hover.
+- **HX-42 Lingfeng:** keeps its wings when you cut the throttle at high speed; its wingtip airbrakes pulled 58 times too hard. They also turn it less violently.
+- **UC-48 Bustard:** answers a pull on the stick in cruise.
+- **CH-56 Condor:** the guns, lasers and rockets on its stub wings fire again; its own front legs and rotor arms used to stand in their way.
+- **KM-24 Kaiman:** its rotor blades no longer strike its own tail and intakes in hard manoeuvres. The nose answers the stick a little sooner and stops where you let go.
+- **UH-14 Heron:** full collective no longer runs the rotor down and drops it into a dive, and the skids no longer break while it stands or lifts off.
+- **QV-7 Lancehead:** holds its height in turns instead of sinking all the way to the ground, and stops rolling when you let go of the stick.
+- **FS-76 Black Kite:** no longer drags its tail on the runway, shakes after a fast roll or breaks its nose wheel in a firm landing. It smokes and burns when its engines are hit, and costs less to draw from far away. Close to the ground with the wheels down its nose stops at about 10 degrees.
+- **FS-76 Black Kite and VS-4 Skylark:** stop rolling sooner when you let go of the stick.
+- **VX-77 Stargazer:** keeps flying when it starts in the air; its engine pods used to stay upright.
+- **Tighter turns on the ground:** the FS-76 Black Kite, FS-9B Lawin, JF-45 Lanner, KR-41 Koshchei-II and UC-48 Bustard need a fifth less room to turn while taxiing.
+
+### Clause Nine, all of her
+
+- **The whole ship is open.** Down the stair past the hangar are the tween deck with machine, engine and avionics shops, the engine room on three levels, the control room, the shaft tunnel and the steering gear, and aft of them **The Counter**, the crew's bar with a stage and a cinema. Forward are the bosun's store, the chain locker and the mooring deck. The house has its galley, cabins, snug, wash room, wireless cabin and the owners' flat.
+- **Machinery that works.** Start generators, pumps and the main engine in the order she wants, or open the breaker and stand in the dark. The screens aboard and the read-out beside each machine show what runs, how fast and how hot. Heave in the anchor chain, turn the rudder, and work the lathe, the drill, the welder, the robot arm and the engine on its test stand.
+- **At home aboard.** 119 seats to sit on, beds to sleep in until nightfall or morning, curry to cook, tomatoes, fish and sausages, a shower, a washer, darts, table tennis, a hoop, an arcade machine, a film, a telescope, a guitar, drums and a synth, things to read all over the ship, and a cat.
+- **Something to look at.** Five kilometres to the west lies the beach where she was rebuilt, with half-broken ships, a light, buoys and fishing boats.
+- **Fixed on foot:** a door waits until you are out of its way, steps sound like the floor you are on (steel, wood or lino), the map no longer shuts by itself after a flight or a night's sleep, and the tow robot drives round what stands on deck.
+- **Only the rooms you can see are drawn**, and there is no sea in those below the waterline.
 
 ### Languages
 
 - **Panels, map and settings in seven languages:** English, German, French, Polish, Brazilian Portuguese, Russian and Simplified Chinese, under **Settings → This Pilot → Panels → Language**. The translations are first drafts and have not been checked by native speakers. The HUD, cockpit screens, radio chatter and credits stay English.
 - **Your own language or corrections:** save a template from the same page, translate it, and put it in `BepInEx/config/BoscaliSummer/lang`.
 - **Calmer wording:** panel labels, buttons and settings use normal sentence case instead of capitals.
+- **Hover help everywhere:** every button, tile, list row and switch on the panels now explains itself when you point at it, in all seven languages. A switch at the bottom of the sidebar turns it on and off.
+
+### Pilots
+
+- **Meridian has its own pilot:** a worn olive suit mended with tan canvas, a rust-red scarf, an old life vest and an older helmet with a hand-painted white band, with the Dagger and company patches. Seen in the cockpit, from outside and on foot.
+- **Pick your pilot:** the **Pilot model** setting puts you in the BDF, PALA or Meridian suit, or leaves it to your side. It changes at once, and only you see it.
+
+### Cockpit menu (C)
+
+- **Nothing happens until you click:** resting on an entry or letting go of the menu key no longer opens or runs it. With the mouse you click. With a gamepad or HOTAS you aim and press the menu button, and anything else bound to that button stays off while the menu is open.
+- **The game's own controls are in it:** **Switch view** and **Open map** under VIEW, **Select weapon** under PAYLOAD, **Clear targets** under TARGETS and **Next countermeasure** under SYSTEMS.
+- **The engine switch moved** from SYSTEMS to FLIGHT, beside gear, flight assist and eject.
 
 ### Controller
 
@@ -24,6 +141,44 @@
 - **Heat:** attacks heat it up. Cold, it is slow with a hard shell. Molten, it hits hardest but its ribs open. At full heat it has to stop and vent, and water cools it.
 - **Eleven places to hit:** broken plates take a leg, the jaws or the back launchers away. Hit the core through the open ribs to kill it.
 - Everyone in a session needs the same version of the mod: the kaiju's messages changed.
+### Steering ships, vehicles and AI planes
+
+- **Fixed:** enemies and friends are marked in the view again while you steer a ship or ground unit. The game drew those marks only for aircraft.
+- **Fixed:** the event log in the corner stays the mod's own while you steer a unit, instead of the game's old box.
+- **Fixed:** the cockpit screen of an AI plane you take over works. It was black before.
+
+### Ground and naval units on the aircraft screen
+
+- **Ground and Naval pages:** buy a vehicle or ship with your own money and take control as soon as it arrives, or take over a friendly one already on the map. Vehicles come from the airfield's vehicle depot, very long ones arrive on open ground nearby, and ships on the nearest open water. A unit you cannot have says why.
+- **Units you leave go back to their own AI:** what you deployed is stowed again, a radar you switched off comes back on, and a ship no longer keeps your throttle setting. A vehicle that was on hold before you took it stays on hold.
+- **Vehicles you sent somewhere rejoin the war** after two minutes there, or four if they got stuck on the way. Use HOLD to keep one in place.
+- **Deep water warning** while you drive, before the vehicle floods.
+- **Clearer outside view among trees:** the camera rises and cuts away more leaves.
+
+### Cargo page
+
+- **Cargo has its own page on the aircraft screen:** aircraft that can fit a cargo hold get a **Cargo** button on the left. It shows the hold from above with every load in its place, and a list you can search and filter. A load that does not go in now says why: weight, floor space, stock or no vehicle depot.
+- **Take out a single load** instead of emptying the hold: pick it and press **Remove**, or right-click it.
+- **Choose what drops first:** the number on each load is its place in the drop order, and **Drop sooner** and **Drop later** change it.
+
+### Less scrolling on the aircraft screen
+
+- **Weapons fit on far fewer screens:** smaller cards in one list, sorted by what they are for. The card on top keeps the figures, and the description now shows when you hold the pointer on a weapon.
+- **Fewer clicks between stations:** the weapon filter stays on when the next station has such weapons too, every station starts at the top of its list, and **Empty station** always stands beside the search. Clicking a loaded cargo hold opens its cargo page.
+- **Aircraft and cargo lists are more compact** too, so more of them shows at once.
+
+### Tuning and airbrake
+
+- **Five tuning points:** every aircraft now has 5 points instead of 8. Saved setups that cost more keep their first parts up to 5 points, and the ready-made kits are smaller to match.
+- **Real names for tuning parts:** for example **Single-crystal turbine blades**, **High-rate aileron actuators** and **High-output generator**. What they do and cost is unchanged.
+- **The separate speedbrake is on by default, for existing players too:** hold both controller triggers, a key or a HOTAS button to open the airbrake at any throttle, so you can brake into a turn with the engine still pushing. Until one of these is available, the airbrake still opens at zero throttle as in the base game. Set the key under **SET > THIS PILOT > HUD > KEYS**.
+
+### Sound
+
+- **Ten more aircraft have engine sounds of their own:** FS-9, FS-76, JF-45, VX-77, UH-14, QV-7, UC-48, KM-24, RH-68 and the drones. Until now they sounded like the base game aircraft they are built on.
+- **Vanguard weapons have their own sounds:** launches, motors in flight, the Lance and Hailstorm guns, the Sunspear laser, the Torch, Tempest and Tecton, the Veil decoy and the Skyweb net.
+- **Aircraft sound alive around you:** in the cockpit you hear the electronics and pumps come on, hydraulics working with the stick, or the gearbox in a helicopter. Taxiing brings the wheels, the joints in the concrete and squealing brakes; outside, the auxiliary power unit runs until the engines take over. Gear, touchdowns and weapon bay doors are new too, with separate sets for fighters, heavy aircraft and helicopters. This covers every mod aircraft with engine sounds of its own.
+- The RH-68's nose cells are no longer silent when they fire.
 
 ### New map: Kairun Sound
 
@@ -31,6 +186,10 @@
 
 ### Weather and sea
 
+- **Tornadoes:** the strongest storms can put one down. It grows out of the cloud, tears up dust on land or spray at sea, wanders for ten minutes or so and thins out to a rope. Every player sees the same one. It shakes the cockpit and bends the trees near it, but it does not push your aircraft.
+- **Rain on the canopy at speed:** the glass no longer fills with dark ridges in heavy rain. Drops still run back, and you can see out between them.
+- **Sea foam** is torn and full of holes instead of flat white patches.
+- **Lightning:** a bolt with fewer branches than the one before no longer shows the old bolt again.
 - **Maps bring their own weather:** a map can name a weather story and a seed, so its storm stands in the same place every time you load it. If you fixed the weather seed in the settings, yours still wins. **AUTO** on the weather page returns to the map's own story.
 - **Storm seas:** in a gale the waves are higher, longer and steeper, crests break and leave trails of torn foam, spray streams off them down the wind, and big seas turn to surf where the water gets shallow. The waves now run 4 km out instead of 1 km, and a near crest hides what lies behind it.
 - **Better water in every weather:** small waves no longer cross in a regular grid, and the sea no longer mirrors dark bars along the horizon.
@@ -38,12 +197,17 @@
 - **High clouds like drawn-out hair:** cirrus has fine strands that thin out toward their ends, instead of flat shapes with hard edges.
 - **Fog banks in drifts:** a fog bank has soft, torn rims and gaps to look through, and fades in and out evenly.
 - **Wet ground:** soaked land is clearly darker, puddles no longer stand in rows, and wet slopes no longer show bright triangles in the sun.
+- **Upside-down effects:** lights, spray, sea foam, smoke and wet ground were drawn upside down while the wet ground was on. They are the right way up again, and the sea and clouds no longer vanish with them.
+- **Clouds with DLSS:** the clouds no longer smear themselves or shiver under DLSS, and DLSS is told how they move when you fly past them.
+- **Cloud settings are back** on the visuals page of **SET**: quality, half resolution, temporal blending, near and far detail. **Auto** follows the visual quality slider; anything else you pick stays after a restart.
 - **Rain on the canopy reacts to how you fly:** drops sit still on parked glass, break loose large to small in the take-off run and streak back until the glass is nearly clean. Hard turns, braking and flying inverted push the water the way the G pulls.
+- **Rocket launch trails:** the smoke of a satellite launch or an SA-74N fades in about half a minute instead of hanging for four. It has no gap or ball where the stages part, and clouds in front now cover it.
 - **Rain over the sea:** heavy rain no longer lays a flat grey sheet over the water with a dark circle around you. Mist on hills stays as it was.
 
 ### Removed
 
 - **Santa anomaly:** the sleigh chase and the North Pole battle are gone from the <kbd>F7</kbd> page. The other four anomalies are unchanged.
+- **The Tassara Job:** the story mission is gone from the mission menu. It will be remade from scratch for the new maps and story. The Tassara map stays, and so do your own scenario files.
 
 ### AI pilots
 
@@ -51,7 +215,7 @@
 
 ### Radio
 
-- **Heat Radio (98.1 FM):** a station that follows your heat. It stays off the air until the enemy notices you, then builds through five levels as heat rises and peaks while an ace wing hunts you. Lose the heat and the track ends on its beat. Five tracks, a new one for every chase; **Prev track** and **Next track** change it by hand. Between chases you hear the game's own music.
+- **Static on the three broadcast stations:** Boscali Republic Radio, PALA State Radio and Base Broadcast lost their songs, adverts and news and play static until a better line-up is ready. Songs in the station's own music folder still play there.
 
 ### Weather
 
@@ -71,15 +235,31 @@
 - **An AI general that plays the odds:** it picks a town, gathers its groups in front of it, attacks when the odds are good, calls in a reserve and breaks off when they turn. It leaves a town alone for a while after a failed attack, rests worn groups in a safe town, and keeps running every town and group you gave no order for while you hold the seat.
 - **STR:** pick a town in the list or on the map to attack it, defend it, withdraw, leave it alone or make it the main effort. Every town says in a few words what happens there or what its attack is waiting for, and an attack order shows the road, the odds and the time before you give it. Battle groups you send stay with the attack until you call it off, and artillery, air defence and trucks among them follow behind the tanks. Towns that share a name say which part of the map they lie in. Drawing your own front lines is gone, and so are the front line layer and the settings for the size and refresh time of the old map grid.
 
+### Switching units
+
+- **Satellite view between units:** switching to another unit now tilts up over the one you leave, steps up to a satellite picture of the map, glides across and steps down onto the new one, with height, scale, north and a bracket on the target. Units close together get one short camera move instead.
+- The satellite sees through clouds and rain, and the switch no longer makes the game move the whole world every frame.
+- Your aircraft holds itself while you switch to another aircraft, and losing the old unit on the way no longer cancels the switch.
+- The small map no longer flashes white when the display comes back.
+
 ### Ground vehicles
 
+- **Fixed:** watching a missile while you drive a vehicle no longer freezes the picture for good when it hits. The view goes back to your vehicle.
+- **Fixed:** a vehicle you drive moves smoothly. It used to judder on screen, and tugged at its brakes five times a second when you let go of the throttle, reversed or drove at part throttle.
 - **Take the crew's seat:** a ground vehicle you control now has an inside. The view key goes from the outside view to the seat, then to the sight. Drivers look out through their windscreen, commanders through the hatches of a turret that turns under them, the pilot of the Zubr over its instruments, and whoever steers a robot sits at a console. Screens show speed, heading, weapon, range, hull, threats and where the turret points; the wheel, sticks and gear lever move with your controls. Roll the wheel in to go on into the sight and out to come back to the seat. The game's own tanks, carriers, trucks and light trucks have one too.
 - **Light on the machine:** one inside per class of vehicle, shared by all of that class, with a cab of its own only for trucks and cars. It is loaded when you first look, drawn only while you sit in it and gone when you leave; no other vehicle ever has one.
 - **Three militia vehicles** for the mission editor and ARES. **TK-79 Sirocco**: a plated pickup with a 14.5 mm machine gun on its bed, fast and thin-skinned. **BV-72 Jackal**: a low tracked fighting vehicle whose 30 mm gun reaches 72 degrees up and whose two-cell missile box rises out of the turret roof. **KR-375 Barge**: a six-wheeled truck with twin 23 mm guns and two anti-aircraft missiles; it fires on the move, and once it stops it drops its sides, stands on its legs and can shoot below the horizon too.
 - **AT-86 Bulwark,** an armoured train of five cars, 85 m long, also for the mission editor and ARES. It needs no railway: its track rises out of the ground ahead of it and sinks away behind it, and it steers like a train, in wide curves. In front a 57 mm gun with anti-aircraft missiles, then a 155 mm railgun that turns all round, the locomotive with a radar on a mast and a laser, a silo of 24 launch cells under two doors, and at the tail a 30 mm gun with more missiles. Every car can be shot out by itself and falls silent, and so can the mast with the radar; the train is lost with its first car or its locomotive.
 - **QP-4 Karakurt and MW-9 Zubr stand on the real ground:** their feet no longer sink into rubble or hover beside a kerb. The Karakurt walks anew: one leg after the other when slow, a trot, a sprint, legs drawn in over a crest. Other players now see both of them walk properly too.
+- **EX-3 Rys rebuilt:** a new body of cut armour plates with paint to match, and a new cab with a clear view and four displays. It walks, runs and lands on its feet without sliding, no longer takes off by itself over bumps or up a slope, stays upright in every leap and after a hard landing, and turns in the air to where you look. A parked one no longer jumps on its own. Its gun and missiles move with its body, and other players see its legs move too. Hold **Space** after a leap and the jets take over near the top. A quick tap of any of its keys now always counts.
 - **Kolos:** warning receivers and anti-radiation missiles now find its radar, and its two rear 30 mm guns rest facing astern.
 - **All seven older vehicles have new models and paint.** LDC-8 Roj and the shelters of both command posts are built from scratch. RK-6 Lasica has a layered turret, hoods and lamps; MW-9 Zubr a new body, weapon pods and feet; QP-4 Karakurt layered armour, a new turret and a new rocket box; the Kolos skirts, a new bridge and slimmer gun mounts; DLV-2 Sokolnik a new cab and launch box.
+
+### New missile: AGM-166 Kraken
+
+- **One missile, eight hits:** about 2 km from its target the Kraken throws off its side panels and releases eight small guided darts. Three go for your target, the others for enemy vehicles, ships and buildings close by. If your target is alone, all eight go for it.
+- **Fly it like the heavy air-to-ground missile:** lock a ground target and fire from at least 1.5 km. The HUD tells you when it splits. Most aircraft that carry the game's heavy missile, anti-radiation missile or 500 kg bomb can take it, and AI pilots use it too.
+- Everyone in a session needs the same version of the mod.
 
 ### Cockpit displays
 
@@ -93,6 +273,14 @@
   skins, BDF and PALA, with the marks of the two sides. The factory paint is gone; whoever wore it flies in BDF.
 
 - **CB-43 Petrel, a new aircraft under the old name:** a 72 m heavy with a fixed crescent wing and four engines in the wing roots, for three trades. **Bomber:** three bays with two racks each, so every bay carries twice what it did. **Airlifter:** a 15 m hold with a ramp takes up to 62 t of vehicles, pallets or paratroops while the forward bays stay armed. **Tanker:** its Skywell hands out 40 t of fuel instead of 8 t. It has a new flight deck for two with an overhead panel and three crew stations behind, room for 150 t of its own fuel, and one livery for each side. It needs the largest hangar and more runway than before. Wing sweep and afterburners are gone; water injection helps at full throttle.
+
+### New experimental weapon: XPB-7 Cathode
+
+- **A particle-beam pod:** a hand-built accelerator on a pylon that throws electrons at the target. Hold the trigger: for most of a second it eats a channel through the air, then the burst goes down it. Let go early and nothing happens. After a shot it charges again for about four seconds, longer when shot after shot has drained the aircraft's capacitor. A Stormcell pod helps there.
+- **Armour hardly helps against it.** The beam goes through several parts in a row and knocks out electronics for a few seconds, and it burns missiles out of the air. It bends up to ten degrees towards your target, so you point the aircraft roughly.
+- **Climb for reach:** thick air stops it at about 2.5 km near the sea. At 5 km up it reaches 3.5 km, at 10 km up more than 5 km. The weapon sight shows the reach you have now.
+- **The catch:** every burst blinds your own radar for a moment.
+- It goes where jammer, flare, laser and anti-radar pods go. AI pilots do not pick it. Everyone in a session needs the same version of the mod.
 
 ### CH-56 Condor, the same crane finished
 
@@ -110,7 +298,16 @@
 
 - **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has a sealed capsule with small, sharp screens and a new surround view.
 
+### New spacecraft
+
+- **SF-92 Dagger** — a space fighter, the first of two aircraft for maps without air, which now offer nothing else. The throttle sets the speed and the ship follows its nose; the auto hover key switches to drift, where nothing stops it but its own engines. Six interceptors or two torpedoes ride in bays in its shoulders, with a gun beside them. It takes off and lands on its legs: put them out and hold the brake to be let down.
+- **FF-12 Lance** — a 110 m space frigate you fly from a cupola on its back. A coilgun runs through half its length and hits whatever the bow points at, two turrets shoot for themselves, two lasers burn what you pick, and 24 cells in its flanks hold torpedoes and interceptors. It needs half a minute for half a circle, starts in flight and never lands.
+
 ### New aircraft
+
+- **KR-41 Koshchei-II** — a single-engine stealth fighter for air combat, rank 3. Up to four long-range missiles ride in the belly bay and four short-range ones behind doors under the cockpit, with a 27 mm gun in the port shoulder. Inside it carries nothing against the ground. Four pylons take more, but every loaded pair, and every open bay, makes it easier to see on radar. An air brake opens on its back when you shut the throttle. BDF and PALA aircraft each wear their own paint. The model was contributed by GryphusOne. Players only for now: AI pilots and factions do not use it.
+
+- **FS-83 Starling** — a light fighter of the Valen Federation that breaks into three or five aircraft. Pick its SD-83 drones in the loadout: two on top, two on edge at the wing tips, or both. Joined, the whole formation is one aircraft: the drones' engines follow your throttle, reheat and all, their flaps follow your stick, and one pull of the trigger fires a missile from every aircraft that has one. With the wheels down their wings stand folded, so you can taxi; with the wheels up they swing out and lock. Hold **B** for half a second and all of them break off in the same instant, and fight beside you as your wing. Hold it again in steady flight above 1,000 m between 400 and 750 km/h, and two come home to the wing tips; hold it once more to wave them off. Small lights over the cockpit's one wide display show which drones are aboard, and blink while one closes in. Drones aboard are weight: the fighter pulls 9 g alone, 6 g with one pair and 5 g with two. Its own bay holds four missiles or bombs.
 
 - **JF-45 Lanner** — a twin-engine militia fighter-bomber for short, rough strips. Two missiles ride in a closed belly bay, six pylons and two tip rails take the rest, and a 27 mm gun sits in the port shoulder. Foreplanes and a brake chute shorten the landing: brake with the throttle shut. Clean it is hard to see on radar; every loaded pair of pylons makes it much easier. Its main display shows flight, engines, systems or stores beside the map. BDF aircraft wear temperate camouflage, PALA aircraft desert camouflage. Players only for now: AI pilots and factions do not use it.
 
@@ -124,6 +321,15 @@
 - **Rebuilt outside:** cast undercarriage legs with torque links and spoked wheels, smooth pressure windows, exhausts with real lips, petals and heat colours, rocket chambers in the Apogee pack.
 - **Lamps:** the lights on the nose leg shine, and two red beacons blink on spine and belly; they go dark with the camouflage on.
 - **Cockpit:** no more daylight through the roof and round the windows.
+
+### Boscalloon
+
+- **New: a hot-air balloon.** Roll clear of roofs, open the throttle and the envelope fills in twelve seconds. A third of throttle stays level, more climbs, less sinks;
+  the stick drives a fan on the basket, roll or yaw turns it, the brake opens the vent. Unarmed, players only.
+- **Two liveries:** the mark of the BDF or of PALA as tall as a house on front and back, BOSCALLOON round the belly, and that side's own pilot in the basket.
+- **The cloth takes real damage:** every round leaves a hole where it goes in and one where it comes out, a blast tears the side it went off on, and big tears run on to the
+  next tape. Hot air escapes through all of them, faster near the crown, so the burner works harder until it can no longer keep up. You see the sky through the holes.
+- **Flight computer** on the basket's rim: height, climb, heat in the crown, gas, and square metres of cloth lost.
 
 ### Palaglider
 
@@ -239,7 +445,7 @@
 - **FS-76 Black Kite:** stronger landing gear, and it is no longer offered on carriers.
 - **Stores and damage pictures:** they now show which stations are loaded or spent and which parts are hit on several of the mod's aircraft.
 - **Drones flown by link** keep their spotting, laser, flares and jamming, and the screen tells you which key brings you back.
-- **Glaive:** fired with nothing marked, it now opens ahead of you instead of being lost.
+- **Glaive:** fired with nothing marked, it now opens ahead of you instead of being lost. It also no longer bumps into your own aircraft right after launch, which could send it off course.
 - **Skylark:** switching from drone to plane mode no longer throws the nose up.
 - **Groza:** with the throttle closed on the ground it brakes to a stop, and AI carrier Grozas launch their small fighters.
 - **Palaglider:** gunfire and blasts can bring it down now, and it no longer drops flares or chaff.
@@ -394,7 +600,6 @@
 - **QoL — separate speedbrake:** enable **SEPARATE SPEEDBRAKE** under **SET > THIS PILOT > HUD > FLIGHT AIDS** to hold the real speedbrake/split surfaces with **SPEEDBRAKE KEY**, the **QoL > SpeedbrakeHotas** button, or both controller triggers while keeping the throttle wherever it is; throttle 0 no longer opens the speedbrake when enabled.
 - **New pilots:** Boscali and Primeva each have their own pilot, with a closed full-face helmet and a sleek flight suit in their side's look. You see yours in the cockpit, and everyone's through the canopy and after an ejection.
 - HUD warnings stay clear of the compass, and **Mission Control** is smaller, calmer and quieter.
-- Nine new instrumental radio songs.
 
 ### Fixes
 

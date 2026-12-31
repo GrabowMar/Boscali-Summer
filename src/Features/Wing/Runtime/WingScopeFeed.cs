@@ -152,6 +152,7 @@ internal sealed class WingScopeFeed : IWingService
             row.State = states[i];
             Vec3 pos = m.Aircraft.GlobalPosition().ToVec3();
             Relative(pos - at, fwd, right, out row.X, out row.Y);
+            row.Up = pos.Y - at.Y;
             row.HeadingDeg = Heading(m.Aircraft.transform.forward.ToVec3(), fwd, right);
 
             row.HasSlot = false;
@@ -220,6 +221,7 @@ internal sealed class WingScopeFeed : IWingService
             row.Damaged = (flags & SnapshotFlags.Damaged) != 0;
             Vec3 pos = aircraft.GlobalPosition().ToVec3();
             Relative(pos - at, fwd, right, out row.X, out row.Y);
+            row.Up = pos.Y - at.Y;
             row.HeadingDeg = Heading(aircraft.transform.forward.ToVec3(), fwd, right);
             row.SlotErrM = StationMath.Error(s.Err10);
             row.Fuel = WingRows.Fraction(s.Fuel);

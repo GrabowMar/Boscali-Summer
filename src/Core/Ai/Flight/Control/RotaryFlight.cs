@@ -28,7 +28,10 @@ internal sealed class RotaryController
     public float CollectiveCeiling => ceiling;
     public float Trim => integrator;
 
-    public static float TrimMax(AirframeProfile p) => System.Math.Max((1f + TrimRange) * p.HoverCollective, TrimCeiling);
+    public static float TrimMax(AirframeProfile p) => System.Math.Max((1f + TrimRange) * Hover(p), TrimCeiling);
+
+    // The airframe's hover throttle is for one g.
+    private static float Hover(AirframeProfile p) => p.HoverCollective * (Scalar.Pull / Scalar.G);
 
     public ControlOutput Step(in GuidanceCommand g, in AircraftState s, AirframeProfile p, float dt)
     {
@@ -42,13 +45,13 @@ internal sealed class RotaryController
         Vec3 right = Vec3.Cross(Vec3.Up, fwd);
         float aF = Vec3.Dot(g.Accel, fwd), aR = Vec3.Dot(g.Accel, right);
         float half = 0.5f * p.MaxTiltDeg, noseDownLimit = tiltScale * p.MaxTiltDeg;
-        float k = dt / TrimTau * Scalar.Rad2Deg / Scalar.G;
+        float k = dt / TrimTau * Scalar.Rad2Deg / Scalar.Pull;
         float trimStep = (aF - Vec3.Dot(s.Acc, fwd)) * k;
 
         if (!(tiltScale < 1f && trimStep > 0f)) trimF = Scalar.Clamp(trimF + trimStep, -half, half);
         trimR = Scalar.Clamp(trimR + (aR - Vec3.Dot(s.Acc, right)) * k, -half, half);
-        float pitch = -((float)System.Math.Atan(aF / Scalar.G) * Scalar.Rad2Deg + trimF);
-        float roll = (float)System.Math.Atan(aR / Scalar.G) * Scalar.Rad2Deg + trimR;
+        float pitch = -((float)System.Math.Atan(aF / Scalar.Pull) * Scalar.Rad2Deg + trimF);
+        float roll = (float)System.Math.Atan(aR / Scalar.Pull) * Scalar.Rad2Deg + trimR;
         float tilt = (float)System.Math.Sqrt(pitch * pitch + roll * roll);
         if (tilt > p.MaxTiltDeg)
         {
@@ -81,11 +84,11 @@ internal sealed class RotaryController
 
         float error = g.VelCmd.Y - s.Vel.Y;
         float cos = Scalar.Clamp(s.Up.Y, 0.7f, 1f);
-        float raw = integrator * (Scalar.G + g.Accel.Y) / (Scalar.G * cos);
+        float raw = integrator * (Scalar.Pull + g.Accel.Y) / (Scalar.Pull * cos);
         float trimMax = TrimMax(p);
         bool atCeiling = raw >= ceiling - 1e-3f;
         if (!(atCeiling && error > 0f) && !(raw <= 0f && error < 0f))
-            integrator = Scalar.Clamp(integrator + CollectiveKi * error * dt, (1f - TrimRange) * p.HoverCollective, trimMax);
+            integrator = Scalar.Clamp(integrator + CollectiveKi * error * dt, (1f - TrimRange) * Hover(p), trimMax);
         bool atLimit = atCeiling || integrator >= trimMax - 1e-4f;
         if (atLimit && error > VerticalShortfall) tiltScale = System.Math.Max(MinTiltScale, tiltScale - TiltYieldRate * dt);
         else if (!atLimit) tiltScale = System.Math.Min(1f, tiltScale + TiltRecoverRate * dt);
@@ -110,7 +113,7 @@ internal sealed class RotaryController
     {
         Seed(p);
         collective = Scalar.Clamp01(applied.Throttle);
-        integrator = Scalar.Clamp(collective * Scalar.Clamp(s.Up.Y, 0.7f, 1f), (1f - TrimRange) * p.HoverCollective, TrimMax(p));
+        integrator = Scalar.Clamp(collective * Scalar.Clamp(s.Up.Y, 0.7f, 1f), (1f - TrimRange) * Hover(p), TrimMax(p));
         trimF = trimR = 0f;
         pitchTarget = s.PitchDeg;
         rollTarget = s.BankDeg;
@@ -129,8 +132,8 @@ internal sealed class RotaryController
             Roll.Reset(p.RollRateMaxDps);
             Yaw.Reset(p.YawRateMaxDps);
         }
-        if (float.IsNaN(integrator)) integrator = p.HoverCollective;
-        if (float.IsNaN(collective)) collective = p.HoverCollective;
+        if (float.IsNaN(integrator)) integrator = Hover(p);
+        if (float.IsNaN(collective)) collective = Hover(p);
     }
 }
 

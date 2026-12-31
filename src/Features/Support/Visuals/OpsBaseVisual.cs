@@ -123,16 +123,11 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        StopAllCoroutines();
         foreach (Dressed d in bases.Values) d.DisposeAll();
         bases.Clear();
         animating.Clear();
         failedUntil = 0f;
-
-        // Load the kit behind the mission's loading screen: the first base would stall a frame on it.
-        OpsService svc = OpsService.Active;
-        if (isActiveAndEnabled && !GameManager.IsHeadless && svc != null && svc.IsEnabled &&
-            GameManager.gameState is GameState.SinglePlayer or GameState.Multiplayer)
-            SpaceBundleCache.EnsureLoaded();
     }
 
     private void OnDestroy()
@@ -465,9 +460,11 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         if (Datum.origin != null) ParticleFx.Spawn("fx-fuel-fireball", at.ToLocalPosition() + Vector3.up * 0.5f, Quaternion.identity, scale, Datum.origin);
     }
 
+    private static readonly WaitForSeconds CookoffWait = new WaitForSeconds(OpsService.CookoffDelayS);
+
     private static IEnumerator Cookoff(GlobalPosition at)
     {
-        yield return new WaitForSeconds(OpsService.CookoffDelayS);
+        yield return CookoffWait;
         Fireball(at, 1.55f);
     }
 
@@ -478,7 +475,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             if (d.Plumes.Count > 0) { anyPlumes = true; break; }
         if (!anyPlumes) return;
 
-        Camera cam = Camera.main;
+        Camera cam = WorldEffectCamera.Main;
         if (cam == null) return;
         Vector3 eye = cam.transform.position;
         foreach (Dressed d in bases.Values)

@@ -25,6 +25,7 @@ internal static class Fathom
     internal static void EnsureDefinitions(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
+        if (!AssetStore.Has("BoscaliSummer.Ship.fathom.bundle")) return;
         if (!tried)
         {
             tried = true;

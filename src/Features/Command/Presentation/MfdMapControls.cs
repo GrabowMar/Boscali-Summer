@@ -25,9 +25,11 @@ internal static class MfdMapControls
     internal const float RowHeight = 28f, RowPitch = 32f;
 
     private const float Inset = 12f;
-    private const float SelectHeight = 36f;
+    private const float SelectHeight = 34f;
     private const float IconBtnW = 28f;
-    private const float IconBtnH = 26f;
+    private const float IconBtnH = 24f;
+    private const float ChipModeW = 48f;
+    private const float ChipSideW = 72f;
     private const float IconGap = 3f;
     private const float MenuWidth = 152f;
     private const float MenuRowH = 32f;
@@ -133,7 +135,6 @@ internal static class MfdMapControls
         Reset();
         var layer = (RectTransform)canvas.transform;
         root = AvLay.Child(layer, Name);
-        AvLay.Nest(root, false);
         ticker = root.gameObject.AddComponent<AvTicker>();
 
         // Inactive slots so legacy MapSelectionDeck / MfdMapOrbitControls dock silently without drawing duplicate cards.
@@ -159,10 +160,10 @@ internal static class MfdMapControls
         AvControl c = AvControl.Make(parent, new AvControl.Spec(label, onClick, AvButtonStyle.Quiet, icon));
         c.SingleLine();
         c.SetLabelRole(AvTextRole.Prose);
-        c.SetRadius(2f);
+        c.SetRadius(0f);
         c.Bracket = 0f;
         c.Flat = true;
-        c.SetGlyphSize(16f);
+        c.SetGlyphSize(15f);
         c.SetIcon(icon);
         return c;
     }
@@ -174,28 +175,30 @@ internal static class MfdMapControls
         selectRoot.anchorMin = selectRoot.anchorMax = new Vector2(0.5f, 0.5f);
         selectRoot.pivot = new Vector2(0f, 0f);
 
-        selectPlate = MfdChromeLay.SmokedGlass(selectRoot, "Plate");
+        selectPlate = MfdChromeLay.SmokedGlass(selectRoot, "Plate", 0f);
         AvLay.Fill(selectPlate.rectTransform);
         selectPlate.raycastTarget = true;
 
         selectIcon = AvIcons.Make(selectRoot, AvIcon.Crosshair, 14f, Color.white);
         selectIcon.raycastTarget = false;
 
-        clickToggle = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleClickMode, AvButtonStyle.Quiet, AvIcon.Plus));
+        clickToggle = AvControl.Make(selectRoot, new AvControl.Spec(MfdStrings.Chrome.ChipAdd, ToggleClickMode, AvButtonStyle.Quiet));
+        clickToggle.SingleLine();
+        clickToggle.SetLabelRole(AvTextRole.Micro);
         clickToggle.SetRadius(0f);
         clickToggle.Bracket = 0f;
         clickToggle.Flat = true;
-        clickToggle.SetGlyphSize(15f);
-        clickToggle.SetIcon(AvIcon.Plus);
 
-        dragToggle = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleDragMode, AvButtonStyle.Quiet, AvIcon.ChartArrows));
+        dragToggle = AvControl.Make(selectRoot, new AvControl.Spec(MfdStrings.Chrome.ChipPan, ToggleDragMode, AvButtonStyle.Quiet));
+        dragToggle.SingleLine();
+        dragToggle.SetLabelRole(AvTextRole.Micro);
         dragToggle.SetRadius(0f);
         dragToggle.Bracket = 0f;
         dragToggle.Flat = true;
-        dragToggle.SetGlyphSize(15f);
-        dragToggle.SetIcon(AvIcon.ChartArrows);
 
-        boxDrop = AvControl.Make(selectRoot, new AvControl.Spec("", ToggleSelectMenu, AvButtonStyle.Quiet, AvIcon.ChevronDown));
+        boxDrop = AvControl.Make(selectRoot, new AvControl.Spec(MfdStrings.Chrome.ChipAll, ToggleSelectMenu, AvButtonStyle.Quiet, AvIcon.ChevronDown));
+        boxDrop.SingleLine();
+        boxDrop.SetLabelRole(AvTextRole.Micro);
         boxDrop.SetRadius(0f);
         boxDrop.Bracket = 0f;
         boxDrop.Flat = true;
@@ -205,21 +208,21 @@ internal static class MfdMapControls
             RectTransform chev = boxDrop.Glyph.rectTransform;
             chev.anchorMin = chev.anchorMax = chev.pivot = new Vector2(1f, 0.5f);
             chev.sizeDelta = new Vector2(12f, 12f);
-            chev.anchoredPosition = new Vector2(-4f, 0f);
+            chev.anchoredPosition = new Vector2(-3f, 0f);
         }
-        boxSideIcon = AvIcons.Make(boxDrop.Rect, AvIcon.UsersGroup, 13.5f, Color.white);
+        boxSideIcon = AvIcons.Make(boxDrop.Rect, AvIcon.UsersGroup, 13f, Color.white);
         boxSideIcon.raycastTarget = false;
         RectTransform sideRt = boxSideIcon.rectTransform;
         sideRt.anchorMin = sideRt.anchorMax = sideRt.pivot = new Vector2(0f, 0.5f);
-        sideRt.sizeDelta = new Vector2(14f, 14f);
-        sideRt.anchoredPosition = new Vector2(6f, 0f);
+        sideRt.sizeDelta = new Vector2(13f, 13f);
+        sideRt.anchoredPosition = new Vector2(5f, 0f);
 
         selectSep1 = AvLay.Solid(selectRoot, "Sep1", Color.clear);
         selectSep1.raycastTarget = false;
 
         trackCountIcon = AvIcons.Make(selectRoot, AvIcon.Target, 12f, Color.white);
         trackCountIcon.raycastTarget = false;
-        trackCountText = AvText.Make(selectRoot, "TrackCount", AvTextRole.DataStrong, "0", TextAlignmentOptions.MidlineLeft);
+        trackCountText = AvText.Make(selectRoot, "TrackCount", AvTextRole.Micro, "0 " + MfdStrings.Chrome.ChipSel, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(trackCountText, false);
         trackCountText.raycastTarget = false;
 
@@ -234,12 +237,12 @@ internal static class MfdMapControls
         selectSep3.raycastTarget = false;
         selectSep3.gameObject.SetActive(false);
 
-        controlBtn = AvControl.Make(selectRoot, new AvControl.Spec(MfdStrings.Chrome.TakeControl, InvokeSelectedUnitControl, AvButtonStyle.Primary, AvIcon.Pilot));
+        controlBtn = AvControl.Make(selectRoot, new AvControl.Spec(MfdStrings.Chrome.TakeControlUpper, InvokeSelectedUnitControl, AvButtonStyle.Primary, AvIcon.Pilot));
         controlBtn.SingleLine();
-        controlBtn.SetLabelRole(AvTextRole.DataStrong);
-        controlBtn.SetRadius(2f);
+        controlBtn.SetLabelRole(AvTextRole.Micro);
+        controlBtn.SetRadius(0f);
         controlBtn.Bracket = 0f;
-        controlBtn.SetGlyphSize(14f);
+        controlBtn.SetGlyphSize(13f);
         controlBtn.gameObject.SetActive(false);
 
         AvTip.Set(clickToggle.Rect, MfdStrings.Chrome.TipClickAdds);
@@ -338,9 +341,9 @@ internal static class MfdMapControls
         MfdChromeLay.Place(selectIcon.rectTransform, new Rect(x, -(SelectHeight - 14f) * 0.5f, 14f, 14f));
         x += 19f;
 
-        x = PlaceIconBtn(clickToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(dragToggle, x, cy, IconBtnW);
-        x = PlaceIconBtn(boxDrop, x, cy, 38f);
+        x = PlaceIconBtn(clickToggle, x, cy, ChipModeW);
+        x = PlaceIconBtn(dragToggle, x, cy, ChipModeW);
+        x = PlaceIconBtn(boxDrop, x, cy, ChipSideW);
 
         MfdChromeLay.Place(selectSep1.rectTransform, new Rect(x + 2f, -(SelectHeight - 18f) * 0.5f, 1f, 18f));
         x += 8f;
@@ -348,8 +351,8 @@ internal static class MfdMapControls
         bool anySelected = lastTrackCount > 0;
         MfdChromeLay.Place(trackCountIcon.rectTransform, new Rect(x, -(SelectHeight - 12f) * 0.5f, 12f, 12f));
         x += 15f;
-        float countW = Mathf.Max(14f, Mathf.Ceil(AvText.Width(trackCountText)) + 4f);
-        MfdChromeLay.Place(trackCountText.rectTransform, new Rect(x, 0f, countW, SelectHeight));
+        float countW = Mathf.Max(34f, Mathf.Ceil(AvText.Width(trackCountText)) + 4f);
+        MfdChromeLay.Place(trackCountText.rectTransform, new Rect(x, -(SelectHeight - 22f) * 0.5f, countW, 22f));
         x += countW + 4f;
 
         selectSep2.gameObject.SetActive(anySelected);
@@ -411,8 +414,6 @@ internal static class MfdMapControls
         float available = Mathf.Max(40f, map.width - 2f * Inset);
         float w = Mathf.Clamp(AvText.Width(promptText) + 44f, Mathf.Min(200f, available), available);
         float top = Inset;
-        if (StrMapToolbar.Visible)
-            top = Mathf.Max(top, StrMapToolbar.BottomOffsetFromTop + 8f);
         float x = map.x + map.width * .5f;
         float rightRoom = !satelliteChrome ? ReliefMapHud.ViewWidth + Inset + 8f : Inset;
         if (!satelliteChrome && x + w * .5f > map.x + map.width - rightRoom)
@@ -559,8 +560,8 @@ internal static class MfdMapControls
         UnitControlKind controlKind = controlAvail ? controlAction.Kind : UnitControlKind.None;
         string controlLabel = controlAvail
             ? (string.IsNullOrEmpty(controlAction.Label)
-                ? (controlRelease ? MfdStrings.Chrome.Release : MfdStrings.Chrome.TakeControl)
-                : controlAction.Label)
+                ? (controlRelease ? MfdStrings.Chrome.ReleaseUpper : MfdStrings.Chrome.TakeControlUpper)
+                : controlAction.Label.ToUpperInvariant())
             : "";
 
         bool changed = total != lastTrackCount || adds != lastAdds || boxes != lastBoxes || side != lastBoxSide ||
@@ -580,22 +581,23 @@ internal static class MfdMapControls
         lastControlLabel = controlLabel;
         controlTargetUnit = controlAvail ? singleUnit : null;
 
-        clickToggle.SetIcon(adds ? AvIcon.Plus : AvIcon.Target);
+        clickToggle.Label = adds ? MfdStrings.Chrome.ChipAdd : MfdStrings.Chrome.ChipOne;
         clickToggle.Latched = adds;
-        dragToggle.SetIcon(boxes ? AvIcon.Maximize : AvIcon.ChartArrows);
+        dragToggle.Label = boxes ? MfdStrings.Chrome.ChipBox : MfdStrings.Chrome.ChipPan;
         dragToggle.Latched = boxes;
         if (boxSideIcon != null)
         {
-            AvIcons.Set(boxSideIcon, side == MapBoxSide.Hostile ? AvIcon.Hostile : side == MapBoxSide.Friendly ? AvIcon.Shield : AvIcon.UsersGroup, 13.5f);
+            AvIcons.Set(boxSideIcon, side == MapBoxSide.Hostile ? AvIcon.Hostile : side == MapBoxSide.Friendly ? AvIcon.Shield : AvIcon.UsersGroup, 13f);
             UpdateBoxIconColor(side);
         }
         if (boxDrop != null)
         {
+            boxDrop.Label = side == MapBoxSide.Hostile ? MfdStrings.Chrome.ChipFoe : side == MapBoxSide.Friendly ? MfdStrings.Chrome.ChipOwn : MfdStrings.Chrome.ChipAll;
             string sideText = side == MapBoxSide.Hostile ? MfdStrings.Map.BoxHostile : side == MapBoxSide.Friendly ? MfdStrings.Map.BoxOwn : MfdStrings.Map.BoxAll;
             AvTip.Set(boxDrop.Rect, MfdStrings.Chrome.TipBoxSide(sideText));
         }
 
-        AvText.Set(trackCountText, AvNum.Fixed(total, 0));
+        AvText.Set(trackCountText, AvNum.Fixed(total, 0) + " " + MfdStrings.Chrome.ChipSel);
         Color countColor = total > 0
             ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
             : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
@@ -641,13 +643,13 @@ internal static class MfdMapControls
     private static void Restyle()
     {
         lastStyleGen = AvStyleHost.FuiGeneration;
-        MfdChromeLay.PaintSmoked(selectPlate);
-        MfdChromeLay.PaintSmoked(selectMenuPlate, solid: true);
+        MfdChromeLay.PaintTacticalBar(selectPlate, accentTop: true);
+        MfdChromeLay.PaintTacticalBar(selectMenuPlate, accentTop: true);
         if (promptPlate != null)
         {
             Color caution = AvStyleHost.FuiColor("caution", AvTheme.Warning);
             Color bg = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(0.94f);
-            promptPlate.Paint(bg, AvInk.Hairline);
+            promptPlate.Paint(bg, Color.clear);
             promptPlate.SetLeftBar(3f, caution);
             if (promptIcon != null) promptIcon.color = caution;
             if (promptText != null) promptText.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
@@ -687,12 +689,9 @@ internal static class MfdMapControls
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        Color hoverFill = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
 
-        opt.Frame.Paint(opt.Active ? Color.Lerp(hoverFill, select, opt.Hover ? .18f : .10f)
-            : opt.Hover ? hoverFill : Color.clear, Color.clear);
-        opt.Frame.SetLeftBar(opt.Active ? 3f : 0f, select);
-        opt.Label.color = opt.Active ? select : opt.Hover ? ink : dim;
+        AvRowChrome.Flat(opt.Frame, opt.Active, opt.Hover);
+        opt.Label.color = opt.Active || opt.Hover ? ink : dim;
         opt.Check.gameObject.SetActive(opt.Active);
         opt.Check.color = select;
     }

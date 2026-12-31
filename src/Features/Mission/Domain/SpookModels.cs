@@ -71,7 +71,7 @@ internal sealed class SpookProgress
 
 internal static class SpookMenu
 {
-    public const string HellTitle = "HELL'S ARMY";
+    public const string HellTitle = "THE APERTURE";
 
     public static bool Known(SpookBoss boss) => (byte)boss <= (byte)SpookBoss.Gigafly;
 
@@ -80,17 +80,19 @@ internal static class SpookMenu
 
 internal static class SpookText
 {
-    private const string Blocks = "##%:";
+    private const string Blocks = "#%/:";
 
+    // Corrupts only alphabetic letters so digits, counts, distances and percentages stay crisp and legible (>=4.5:1).
     public static string Glitch(string text, int seed, float amount)
     {
-        if (string.IsNullOrEmpty(text)) return "";
+        if (string.IsNullOrEmpty(text) || amount <= 0.001f) return text ?? "";
+        float clamped = amount > 0.45f ? 0.45f : amount;
         var sb = new StringBuilder(text.Length);
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
             uint h = Hash(seed, i);
-            bool swap = char.IsLetter(c) && (h % 1000u) / 1000f < amount;
+            bool swap = char.IsLetter(c) && (h % 1000u) / 1000f < clamped;
             sb.Append(swap ? Blocks[(int)((h / 1000u) % (uint)Blocks.Length)] : c);
         }
         return sb.ToString();

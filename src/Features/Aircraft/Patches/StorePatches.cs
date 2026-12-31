@@ -177,7 +177,7 @@ internal static class AegisIndicatorPatch
         {
             if (__instance == null || PlayerSettings.hudWeapons != 1 || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
             Countermeasure active = AircraftReadout.ActiveCountermeasure(___aircraft);
-            if (!Read(___aircraft, active, out string label, out string amount, out Color color))
+            if (!ReadCached(__instance, ___aircraft, active, out string label, out string amount, out Color color, out _))
             {
                 if (active != null && (___counterName.text == AegisIntercept.DisplayName ||
                     ___counterName.text == AlexScreenProfile.DisplayName ||
@@ -186,13 +186,14 @@ internal static class AegisIndicatorPatch
             }
 
             if (!__instance.gameObject.activeSelf) __instance.gameObject.SetActive(true);
-            ___counterImage.enabled = active.displayImage != null;
-            ___counterImage.sprite = active.displayImage;
-            ___counterImage.color = color;
-            ___counterName.text = label;
-            ___counterName.color = color;
-            ___counterAmmo.text = amount;
-            ___counterAmmo.color = color;
+            bool hasSprite = active.displayImage != null;
+            if (___counterImage.enabled != hasSprite) ___counterImage.enabled = hasSprite;
+            if (___counterImage.sprite != active.displayImage) ___counterImage.sprite = active.displayImage;
+            if (___counterImage.color != color) ___counterImage.color = color;
+            if (!string.Equals(___counterName.text, label, StringComparison.Ordinal)) ___counterName.text = label;
+            if (___counterName.color != color) ___counterName.color = color;
+            if (!string.Equals(___counterAmmo.text, amount, StringComparison.Ordinal)) ___counterAmmo.text = amount;
+            if (___counterAmmo.color != color) ___counterAmmo.color = color;
             return false;
         }
         catch (Exception error)
@@ -202,29 +203,115 @@ internal static class AegisIndicatorPatch
         }
     }
 
+    private sealed class CachedReadout
+    {
+        public string DisplayName;
+        public string OnLabel;
+        public string OffLabel;
+        public int Value = int.MinValue;
+        public bool Engaged;
+        public bool Activity;
+        public string Label;
+        public string Amount;
+        public Color Color;
+    }
+
+    private const int CachedAmountMax = 100;
+    private static readonly string[] IntStrings = BuildAmountStrings(false);
+    private static readonly string[] PctStrings = BuildAmountStrings(true);
+    private static readonly Dictionary<int, CachedReadout> readouts = new Dictionary<int, CachedReadout>(16);
+    private static LevelInfo readoutsLevel;
+
+    internal static void ResetCache()
+    {
+        readouts.Clear();
+        readoutsLevel = null;
+    }
+
+    private static string[] BuildAmountStrings(bool percent)
+    {
+        var table = new string[CachedAmountMax + 1];
+        for (int i = 0; i < table.Length; i++) table[i] = percent ? i + "%" : i.ToString();
+        return table;
+    }
+
+    private static string FormatAmount(int value, bool percent) =>
+        (uint)value <= CachedAmountMax
+            ? (percent ? PctStrings[value] : IntStrings[value])
+            : (percent ? value + "%" : value.ToString());
+
     /// <summary>What the mod's own countermeasures show. The game calls everything but flares a jammer and shows the battery.</summary>
-    internal static bool Read(Aircraft aircraft, Countermeasure active, out string label, out string amount, out Color color)
+    internal static bool Read(Aircraft aircraft, Countermeasure active, out string label, out string amount, out Color color) =>
+        ReadCached(null, aircraft, active, out label, out amount, out color, out _);
+
+    internal static bool ReadCached(object key, Aircraft aircraft, Countermeasure active,
+        out string label, out string amount, out Color color, out bool changed)
     {
         label = amount = null;
         color = Color.green;
+        changed = true;
+        bool activity = false;
+        bool engaged = false;
+        int value;
         if (active is ICountermeasureActivity system)
         {
             PowerSupply supply = aircraft.GetPowerSupply();
             float charge = supply != null ? Mathf.Clamp01(supply.GetCharge()) : 0f;
-            label = active.displayName + (system.Engaged ? " ON" : " OFF");
-            amount = Mathf.RoundToInt(charge * 100f) + "%";
+            activity = true;
+            engaged = system.Engaged;
+            value = Mathf.RoundToInt(charge * 100f);
             if (charge < .01f) color = Color.red;
+        }
+        else if (active is AlexCountermeasure) value = AlexService.TotalAmmo(aircraft);
+        else if (active is VeilCountermeasure) value = VeilPodService.TotalAmmo(aircraft);
+        else if (active is AegisCountermeasure) value = AegisTrigger.TotalAmmo(aircraft);
+        else if (active is ChaffEjector) value = active.ammo;
+        else return false;
+
+        if (!activity && value <= 0) color = Color.grey;
+        string displayName = active.displayName;
+        if (key is UnityEngine.Object keyObj)
+        {
+            LevelInfo currentLevel = NetworkSceneSingleton<LevelInfo>.i;
+            if (!ReferenceEquals(currentLevel, readoutsLevel))
+            {
+                readouts.Clear();
+                readoutsLevel = currentLevel;
+            }
+            int keyId = keyObj.GetInstanceID();
+            if (!readouts.TryGetValue(keyId, out CachedReadout cached))
+            {
+                if (readouts.Count >= 128) readouts.Clear();
+                cached = new CachedReadout();
+                readouts[keyId] = cached;
+            }
+            bool sameName = string.Equals(cached.DisplayName, displayName, StringComparison.Ordinal);
+            if (sameName && cached.Value == value && cached.Activity == activity &&
+                cached.Engaged == engaged && cached.Color == color)
+            {
+                label = cached.Label;
+                amount = cached.Amount;
+                changed = false;
+                return true;
+            }
+            if (!sameName)
+            {
+                cached.DisplayName = displayName;
+                cached.OnLabel = null;
+                cached.OffLabel = null;
+            }
+            cached.Value = value;
+            cached.Activity = activity;
+            cached.Engaged = engaged;
+            cached.Color = color;
+            cached.Label = label = !activity ? displayName
+                : engaged ? (cached.OnLabel ?? (cached.OnLabel = displayName + " ON"))
+                : (cached.OffLabel ?? (cached.OffLabel = displayName + " OFF"));
+            cached.Amount = amount = FormatAmount(value, activity);
             return true;
         }
-        int ammo;
-        if (active is AlexCountermeasure) ammo = AlexService.TotalAmmo(aircraft);
-        else if (active is VeilCountermeasure) ammo = VeilPodService.TotalAmmo(aircraft);
-        else if (active is AegisCountermeasure) ammo = AegisTrigger.TotalAmmo(aircraft);
-        else if (active is ChaffEjector) ammo = active.ammo;
-        else return false;
-        label = active.displayName;
-        amount = ammo.ToString();
-        if (ammo <= 0) color = Color.grey;
+        label = activity ? displayName + (engaged ? " ON" : " OFF") : displayName;
+        amount = FormatAmount(value, activity);
         return true;
     }
 }
@@ -232,12 +319,18 @@ internal static class AegisIndicatorPatch
 [HarmonyPatch(typeof(PhysicalCounterMeasureIndicator), nameof(PhysicalCounterMeasureIndicator.Refresh))]
 internal static class Countermeasure3dPatch
 {
-    private static void Postfix(Aircraft ___aircraft, MeshRenderer ___counterImage, TextMeshPro ___counterName, TextMeshPro ___counterAmmo)
+    private static void Postfix(PhysicalCounterMeasureIndicator __instance, Aircraft ___aircraft, MeshRenderer ___counterImage, TextMeshPro ___counterName, TextMeshPro ___counterAmmo)
     {
         try
         {
             if (___counterName == null || !___counterName.enabled || ___counterAmmo == null ||
-                !AegisIndicatorPatch.Read(___aircraft, AircraftReadout.ActiveCountermeasure(___aircraft), out string label, out string amount, out Color color)) return;
+                !AegisIndicatorPatch.ReadCached(__instance, ___aircraft, AircraftReadout.ActiveCountermeasure(___aircraft),
+                    out string label, out string amount, out Color color, out bool changed)) return;
+            if (!changed &&
+                string.Equals(___counterName.text, label, StringComparison.Ordinal) &&
+                string.Equals(___counterAmmo.text, amount, StringComparison.Ordinal) &&
+                ___counterName.color == color &&
+                ___counterAmmo.color == color) return;
             ___counterName.text = label;
             ___counterName.color = color;
             ___counterAmmo.text = amount;
@@ -303,10 +396,10 @@ internal static class AegisFinsPatch
 [HarmonyPatch(typeof(WeaponChecker), nameof(WeaponChecker.PreferNukesFilter))]
 internal static class AiLoadoutFilterPatch
 {
-    private static void Postfix(List<WeaponMount> listToFilter)
+    private static void Postfix(HardpointSet hardpointSet, List<WeaponMount> listToFilter)
     {
         if (!MissionProfile.AllowsModule("vanguard")) return;
-        try { listToFilter?.RemoveAll(RuntimeStores.AiSkips); }
+        try { listToFilter?.RemoveAll(m => RuntimeStores.AiSkips(m) || RuntimeStores.AutoFitted(hardpointSet, m)); }
         catch (Exception error) { PatchGuard.Report("Vanguard.AiLoadoutFilter", error); }
     }
 }

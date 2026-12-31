@@ -22,7 +22,6 @@ internal sealed class JobCard : AvPart
     private MfdPlate? boundPlate;
     private bool hasIllustration;
     private int artTheme = -1;
-    private float artAspect = 1f;
     private readonly Image headHit, rule, actionRule;
     private bool statusHasClock;
     private readonly TMP_Text iconBadgeGlyph, kindTag, title, money, disclosure, line, actionStatusIcon, actionStatus, next, detail;
@@ -65,7 +64,6 @@ internal sealed class JobCard : AvPart
         iconBadgeFrame.raycastTarget = false;
         iconBadgeGlyph = AvIcons.Make(Rect, AvIcon.Crosshair, 15f, Color.white);
         illustration = AvLay.Child(Rect, "Mission illustration").gameObject.AddComponent<MfdPlateArt>();
-        illustration.FadeRight = true;
         illustration.raycastTarget = false;
 
         kindTag = AvText.Make(Rect, "Kind", AvTextRole.Label, MfdStrings.Mission.Contract);
@@ -126,7 +124,7 @@ internal sealed class JobCard : AvPart
             if (boundPlate != plate)
             {
                 boundPlate = plate;
-                bool available = MfdPlates.Apply(illustration, plate, artAspect);
+                bool available = MfdPlates.Apply(illustration, plate);
                 artTheme = -1;
                 layoutChanged |= available != hasIllustration;
                 hasIllustration = available;
@@ -165,7 +163,7 @@ internal sealed class JobCard : AvPart
         {
             string actLabel = PrettyButton(job.Act);
             act.Label = actLabel;
-            act.SetIcon(string.Equals(actLabel, "Arm", StringComparison.Ordinal) ? AvIcon.Target : AvIcon.Check);
+            act.SetIcon(string.Equals(actLabel, MfdStrings.Mission.Arm, StringComparison.Ordinal) ? AvIcon.Target : AvIcon.Check);
             act.Interactable = job.ActLive;
         }
         release.gameObject.SetActive(job.Mine);
@@ -313,16 +311,7 @@ internal sealed class JobCard : AvPart
         if (place) AvLay.Place(line, besideImage ? contentX : Pad, y, lineW, lineHeight);
         y = Mathf.Max(Pad + badgeSide + 4f, y + (lineHeight > 0f ? lineHeight + 6f : 0f));
         if (place && showIllustration)
-        {
-            float artW = contentX + 6f;
-            AvLay.Place(illustration.rectTransform, 1f, 1f, artW, y - 1f);
-            float aspect = artW / (y - 1f);
-            if (!Mathf.Approximately(artAspect, aspect))
-            {
-                artAspect = aspect;
-                illustration.uvRect = MfdPlates.Uv(boundPlate.Value, aspect);
-            }
-        }
+            AvLay.Place(illustration.rectTransform, Pad, Pad, contentX - Pad - 8f, y - 2f * Pad);
 
         if (inlineStepCount > 0)
         {
@@ -421,11 +410,8 @@ internal sealed class JobCard : AvPart
         if (Rect == null) return;
         Color picked = VanillaMfdRebuild.GlassKit.Picked();
         Color kindColor = KindColor(missionKind);
-        Color border = Expanded ? VanillaMfdRebuild.GlassKit.Select().WithAlpha(0.75f)
-            : hovered && Expandable ? VanillaMfdRebuild.GlassKit.Frame()
-            : row.Mine ? picked.WithAlpha(0.28f) : Color.clear;
+        AvRowChrome.Flat(frame, Expanded, hovered && Expandable);
         frame.SetLeftBar(row.Mine ? 2f : 0f, picked);
-        frame.Paint(Expanded ? VanillaMfdRebuild.GlassKit.Raised() : VanillaMfdRebuild.GlassKit.Card(), border);
         if (artTheme != AvStyleHost.FuiGeneration)
         {
             artTheme = AvStyleHost.FuiGeneration;
@@ -501,7 +487,7 @@ internal sealed class JobCard : AvPart
         if (string.IsNullOrWhiteSpace(label)) return "Accept";
         string trimmed = label.Trim();
         if (trimmed.Equals("ACCEPT", StringComparison.OrdinalIgnoreCase)) return "Accept";
-        if (trimmed.Equals("ARM", StringComparison.OrdinalIgnoreCase)) return "Arm";
+        if (trimmed.Equals("ARM", StringComparison.OrdinalIgnoreCase)) return MfdStrings.Mission.Arm;
         return char.ToUpperInvariant(trimmed[0]) + (trimmed.Length > 1 ? trimmed.Substring(1).ToLowerInvariant() : "");
     }
 

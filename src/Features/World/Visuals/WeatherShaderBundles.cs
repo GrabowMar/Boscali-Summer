@@ -25,7 +25,7 @@ internal static class CanopyShaderBundle
     private static Texture2D cloudPhaseMask, cloudCirrus;
     private static Shader sunShaftsShader;
     private static Shader sunDiscShader;
-    private static Shader skyGlowShader;
+    private static Shader skyGlowShader, tornadoShader;
     private static Shader oceanShader;
     private static bool attempted;
     private static bool prewarmed;
@@ -72,6 +72,18 @@ internal static class CanopyShaderBundle
         prewarmed = false;
     }
 
+    // Drops weather cloud textures and bundle header on Main Menu return while keeping Contrails' persistent shader material valid.
+    internal static void ReleaseForMenu()
+    {
+        if (cloudPhaseMask != null) Resources.UnloadAsset(cloudPhaseMask);
+        if (cloudCirrus != null) Resources.UnloadAsset(cloudCirrus);
+        ClearLoadedAssets();
+        bundle = null;
+        attempted = false;
+        prewarmed = false;
+        AssetStore.ReleaseBundle(ResourceName, false);
+    }
+
     private static void ReleaseBundleSafe(string key)
     {
         try
@@ -90,7 +102,7 @@ internal static class CanopyShaderBundle
         shader != null || terrainShader != null || terrainSnowShader != null ||
         updateShader != null || flightCloudShader != null || flightCloudCompositeShader != null ||
         cloudPhaseMask != null || cloudCirrus != null || sunShaftsShader != null || sunDiscShader != null ||
-        skyGlowShader != null || oceanShader != null;
+        skyGlowShader != null || tornadoShader != null || oceanShader != null;
 
     // Clears stale or partially loaded references so a retry cannot return assets from a released bundle.
     private static void ClearLoadedAssets()
@@ -105,6 +117,7 @@ internal static class CanopyShaderBundle
         sunShaftsShader = null;
         sunDiscShader = null;
         skyGlowShader = null;
+        tornadoShader = null;
         oceanShader = null;
     }
 
@@ -159,6 +172,7 @@ internal static class CanopyShaderBundle
     internal static Shader GetSunShaftsShader() { GetShader(); return sunShaftsShader; }
     internal static Shader GetSunDiscShader() { GetShader(); return sunDiscShader; }
     internal static Shader GetSkyGlowShader() { GetShader(); return skyGlowShader; }
+    internal static Shader GetTornadoShader() { GetShader(); return tornadoShader; }
 
     internal static Shader GetOceanShader()
     {
@@ -195,6 +209,7 @@ internal static class CanopyShaderBundle
                     if (sunShaftsShader == null && candidate.name == "Boscali/SunShafts") sunShaftsShader = candidate;
                     if (sunDiscShader == null && candidate.name == "Boscali/SunDisc") sunDiscShader = candidate;
                     if (skyGlowShader == null && candidate.name == "Boscali/SkyGlow") skyGlowShader = candidate;
+                    if (tornadoShader == null && candidate.name == "Boscali/Tornado") tornadoShader = candidate;
                     if (oceanShader == null && candidate.name == "Boscali/Ocean") oceanShader = candidate;
                 }
             }
@@ -230,6 +245,13 @@ internal static class SurfaceShaderBundle
         ReleaseFailedBundle("SurfaceShaderBundle.ResetFailed");
         ocean = null;
         attempted = false;
+    }
+
+    internal static void Release()
+    {
+        ocean = null;
+        attempted = false;
+        AssetStore.ReleaseBundle(Resource, true);
     }
 
     private static void ReleaseFailedBundle(string key)

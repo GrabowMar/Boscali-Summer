@@ -1,3 +1,4 @@
+using System;
 using BoscaliSummer.Core.Ui;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -6,16 +7,32 @@ namespace BoscaliSummer.Core.Effects.Fire;
 
 /// <summary>
 /// The host's Fires settings (ignition, intensity, maximum fire sites, burnt-out buildings collapse) and the ignition
-/// chances, burn time and spread interval derived from them.
+/// chances, burn time and spread interval derived from them. Cached via SettingChanged so bullet/explosion hot paths
+/// avoid per-impact ConfigEntry.Value lookups.
 /// </summary>
 internal sealed class FireAndDestructionSettings
 {
     public const int MaximumFireSites = 32;
 
+    private bool cachedFiresEnabled;
+    private float cachedFireIntensity;
+    private int cachedActiveFireLimit;
+    private bool cachedDemolishUnoccupied;
+
     public ConfigEntry<bool> FiresEnabled { get; }
     public ConfigEntry<float> FireIntensity { get; }
     public ConfigEntry<int> ActiveFireLimit { get; }
     public ConfigEntry<bool> DemolishUnoccupiedBuildings { get; }
+
+    private bool firesEnabledCached;
+    private int activeFireLimitCached;
+    private bool demolishUnoccupiedCached;
+    private float bulletIgnitionChanceCached;
+    private float explosiveIgnitionChanceCached;
+    private float vehicleExplosionIgnitionChanceCached;
+    private float fireLifetimeCached;
+    private float fireMergeRadiusCached;
+    private float fireSpreadIntervalCached;
 
     public FireAndDestructionSettings(ModuleContext ctx)
     {
@@ -52,17 +69,48 @@ internal sealed class FireAndDestructionSettings
             MfdStrings.Settings.BurnDownShells,
             MfdStrings.Options.FireAndDestructionDemolishUnoccupiedBuildingsTip,
             HostSettingsPage.Effects, tableSection: "FIRE AND DESTRUCTION");
+
+        FiresEnabled.SettingChanged += OnSettingChanged;
+        FireIntensity.SettingChanged += OnSettingChanged;
+        ActiveFireLimit.SettingChanged += OnSettingChanged;
+        DemolishUnoccupiedBuildings.SettingChanged += OnSettingChanged;
+        SyncCache();
     }
 
-    public float BulletIgnitionChance => 0.0025f * (0.65f + 0.35f * FireIntensity.Value);
-    public float ExplosiveIgnitionChance => 0.06f * (0.65f + 0.35f * FireIntensity.Value);
-    public float VehicleExplosionIgnitionChance => ExplosiveIgnitionChance * 0.72f;
-    public int MaxActiveFires => ActiveFireLimit.Value;
-    public float FireLifetime => 90f * (0.82f + 0.18f * FireIntensity.Value);
-    public float FireMergeRadius => 72f * (0.88f + 0.12f * FireIntensity.Value);
+    internal void Unsubscribe()
+    {
+        FiresEnabled.SettingChanged -= OnSettingChanged;
+        FireIntensity.SettingChanged -= OnSettingChanged;
+        ActiveFireLimit.SettingChanged -= OnSettingChanged;
+        DemolishUnoccupiedBuildings.SettingChanged -= OnSettingChanged;
+    }
+
+    private void OnSettingChanged(object sender, System.EventArgs e) => SyncCache();
+
+    private void SyncCache()
+    {
+        firesEnabledCached = FiresEnabled.Value;
+        float intensity = FireIntensity.Value;
+        activeFireLimitCached = ActiveFireLimit.Value;
+        demolishUnoccupiedCached = DemolishUnoccupiedBuildings.Value;
+        bulletIgnitionChanceCached = 0.0025f * (0.65f + 0.35f * intensity);
+        explosiveIgnitionChanceCached = 0.06f * (0.65f + 0.35f * intensity);
+        vehicleExplosionIgnitionChanceCached = explosiveIgnitionChanceCached * 0.72f;
+        fireLifetimeCached = 90f * (0.82f + 0.18f * intensity);
+        fireMergeRadiusCached = 72f * (0.88f + 0.12f * intensity);
+        fireSpreadIntervalCached = 11f / (0.88f + 0.12f * intensity);
+    }
+
+    public float BulletIgnitionChance => bulletIgnitionChanceCached;
+    public float ExplosiveIgnitionChance => explosiveIgnitionChanceCached;
+    public float VehicleExplosionIgnitionChance => vehicleExplosionIgnitionChanceCached;
+    public int MaxActiveFires => activeFireLimitCached;
+    public float FireLifetime => fireLifetimeCached;
+    public float FireMergeRadius => fireMergeRadiusCached;
     public float FireCellCooldown => 8f;
     public float ForestCellSize => 32f;
-    public bool FireSpreadEnabled => FiresEnabled.Value;
-    public float FireSpreadInterval => 11f / (0.88f + 0.12f * FireIntensity.Value);
+    public bool FireSpreadEnabled => firesEnabledCached;
+    public bool DemolishUnoccupied => demolishUnoccupiedCached;
+    public float FireSpreadInterval => fireSpreadIntervalCached;
     public int FireSpreadGenerations => 4;
 }

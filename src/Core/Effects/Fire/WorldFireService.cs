@@ -69,12 +69,14 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
     private readonly Dictionary<long, float> cellCooldowns = new Dictionary<long, float>();
     private readonly Dictionary<int, float> vehicleCooldowns = new Dictionary<int, float>();
     private readonly List<long> expiredCooldownCells = new List<long>(128);
+    private readonly List<int> expiredVehicleCooldowns = new List<int>(32);
     private readonly Collider[] colliderBuffer = new Collider[256];
     private readonly RaycastHit[] roofHitBuffer = new RaycastHit[24];
     private readonly Dictionary<long, float> forestCooldowns = new Dictionary<long, float>(256);
 
     private ForestIndex forestIndex => ForestIndex.Shared;
     private float nextTick;
+    private float nextCooldownPrune;
     private int impactSequence;
     private int spreadBudget;
     private int spreadCursor;
@@ -103,7 +105,10 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
         scheduledCookoffs.Clear();
         cellCooldowns.Clear();
         vehicleCooldowns.Clear();
+        expiredCooldownCells.Clear();
+        expiredVehicleCooldowns.Clear();
         forestCooldowns.Clear();
+        nextCooldownPrune = 0f;
         spreadCursor = 0;
         fires.Clear();
         TerrainProbeCache.Clear();
@@ -113,7 +118,7 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
 
     public void SubmitImpact(GlobalPosition position, bool explosive, int salt)
     {
-        if (Fire == null || !Fire.FiresEnabled.Value || !MissionProfile.AllowsModule("fire-and-destruction") ||
+        if (Fire == null || !Fire.FireSpreadEnabled || !MissionProfile.AllowsModule("fire-and-destruction") ||
             !GameAccess.IsServer() || impacts.Count >= MaximumImpacts) return;
         impacts.Enqueue(new ImpactEvent
         {
@@ -125,7 +130,7 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
 
     public bool Ignite(GlobalPosition at)
     {
-        if (Fire == null || !Fire.FiresEnabled.Value || !MissionProfile.AllowsModule("fire-and-destruction") ||
+        if (Fire == null || !Fire.FireSpreadEnabled || !MissionProfile.AllowsModule("fire-and-destruction") ||
             !GameAccess.IsServer() || fires.Count >= Fire.MaxActiveFires) return false;
         Vector3 local = at.ToLocalPosition();
         var origin = new Vector3(local.x, Mathf.Max(local.y, Datum.LocalSeaY) + 3000f, local.z);
@@ -141,11 +146,19 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
 
     internal void SubmitVehicleExplosion(GlobalPosition position, int instanceId)
     {
-        if (Fire == null || !Fire.FiresEnabled.Value || !MissionProfile.AllowsModule("fire-and-destruction") ||
+        if (Fire == null || !Fire.FireSpreadEnabled || !MissionProfile.AllowsModule("fire-and-destruction") ||
             !GameAccess.IsServer() || vehicleExplosions.Count >= 32) return;
         float now = Time.timeSinceLevelLoad;
         if (vehicleCooldowns.TryGetValue(instanceId, out float retryAt) && now < retryAt) return;
-        if (vehicleCooldowns.Count >= 128) vehicleCooldowns.Clear();
+        if (vehicleCooldowns.Count >= 128)
+        {
+            expiredVehicleCooldowns.Clear();
+            foreach (KeyValuePair<int, float> entry in vehicleCooldowns)
+                if (entry.Value <= now) expiredVehicleCooldowns.Add(entry.Key);
+            for (int i = 0; i < expiredVehicleCooldowns.Count; i++)
+                vehicleCooldowns.Remove(expiredVehicleCooldowns[i]);
+            if (vehicleCooldowns.Count >= 128) return;
+        }
         vehicleCooldowns[instanceId] = now + 8f;
         vehicleExplosions.Enqueue(new VehicleExplosionEvent { Position = position, InstanceId = instanceId, Generation = 0 });
         ScheduleFollowUps(position, instanceId, now);
@@ -425,7 +438,7 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
         fires.Add(site);
         if (forest)
         {
-            site.Cell = FireFrontCell.FromKey(FireFrontCell.Locate(position.x, position.z));
+            site.Cell = FireFrontCell.FromKey(forestKey);
             forestCooldowns[forestKey] = site.Expires + Fire.FireLifetime;
         }
         Announce(position, Fire.FireLifetime, forest);
@@ -533,7 +546,8 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
 
     private void PruneCellCooldowns(float now)
     {
-        if (cellCooldowns.Count < 256) return;
+        if (cellCooldowns.Count < 256 || now < nextCooldownPrune) return;
+        nextCooldownPrune = now + 5f;
         expiredCooldownCells.Clear();
         foreach (KeyValuePair<long, float> entry in cellCooldowns)
             if (entry.Value <= now) expiredCooldownCells.Add(entry.Key);
@@ -589,7 +603,7 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
 
     private void DemolishBurnedBuilding(FireSite site)
     {
-        if (Fire == null || !Fire.DemolishUnoccupiedBuildings.Value || !GameAccess.IsServer()) return;
+        if (Fire == null || !Fire.DemolishUnoccupied || !GameAccess.IsServer()) return;
 
         Vector2 ruinExtents = BuildingFootprint.HalfExtents(
             site.BurningBuilding, site.BurningMapBuilding);

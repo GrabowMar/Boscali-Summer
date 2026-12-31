@@ -10,45 +10,46 @@ internal static class RadialMenuDeclutterTests
     {
         TestRunner.BeginSuite("Radial Menu Declutter");
 
-        TestRunner.Run("Default ring has 6 symmetric categories without OPS, GENERAL, or VIEW", () =>
+        TestRunner.Run("The dial always has the same eight areas, one for each point of the compass", () =>
         {
-            var w = new MenuWorld();
-            MenuModel model = MenuCatalog.Build(w);
-            TestRunner.AssertEqual(6, model.Categories.Count, "6 base ring slots");
-            string[] expectedIds = { "weapons", "targets", "defence", "wing", "comms", "flight" };
-            string[] expectedKeys = { "1", "2", "3", "4", "5", "6" };
-            for (int i = 0; i < expectedIds.Length; i++)
+            string[] ids = { "weapons", "targets", "sensors", "defence", "wing", "view", "comms", "flight" };
+            var busy = new MenuWorld { MissileViewActive = true, Missiles = 2, MissileCurrent = "AGM-48", ExternalMenuSwapped = true };
+            foreach (MenuWorld w in new[] { new MenuWorld(), busy })
             {
-                TestRunner.AssertEqual(expectedIds[i], model.Categories[i].Id, $"slot {i} id");
-                TestRunner.AssertEqual(expectedKeys[i], model.Categories[i].Key, $"slot {i} key");
-                TestRunner.AssertEqual(30f + i * 60f, model.Categories[i].Angle, $"slot {i} angle");
+                MenuModel model = MenuCatalog.Build(w);
+                TestRunner.AssertEqual(8, model.Categories.Count, "eight areas");
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    TestRunner.AssertEqual(ids[i], model.Categories[i].Id, $"area {i} id");
+                    TestRunner.AssertEqual((i + 1).ToString(), model.Categories[i].Key, $"area {i} key");
+                    TestRunner.AssertEqual(45f * i, model.Categories[i].Angle, $"area {i} angle");
+                }
             }
-            TestRunner.Assert(model.Category("support") == null, "OPS removed");
-            TestRunner.Assert(model.Category("general") == null, "GENERAL removed");
-            TestRunner.Assert(model.Category("view") == null, "VIEW removed in normal flight");
+            TestRunner.Assert(MenuRow.Find(MenuCatalog.Build(busy).Category("defence").Rows, "mods") != null, "the actions of other mods are kept in SYSTEMS");
         });
 
-        TestRunner.Run("VIEW slot appears only during active missile view", () =>
+        TestRunner.Run("The list of other mods takes new actions while it is open", () =>
         {
-            var w = new MenuWorld { MissileViewActive = true, Missiles = 2, MissileCurrent = "AGM-48" };
-            MenuModel model = MenuCatalog.Build(w);
-            TestRunner.AssertEqual(7, model.Categories.Count, "6 base + missile view");
-            MenuCategory view = model.Category("view");
-            TestRunner.Assert(view != null && view.Available, "VIEW present in missile POV");
-            TestRunner.AssertEqual("7", view.Key, "VIEW key");
-            TestRunner.AssertEqual(3, view.Rows.Count, "Back + Next + Prev missile");
-            TestRunner.AssertEqual("view/mslexit", view.Rows[0].Id, "exit row");
+            var w = new MenuWorld { ExternalMenuSwapped = true };
+            MenuModel open = MenuCatalog.Build(w);
+            w.ExternalActions.Add(new WorldExternalAction { Index = 3, Label = "Smoke", State = "" });
+            open.Reconcile(MenuCatalog.Build(w));
+            TestRunner.AssertEqual(2, MenuRow.Find(open.Category("defence").Rows, "mods").Children.Count, "new action and the way back");
         });
 
-        TestRunner.Run("FLIGHT carries one VIEWS row of camera presets, greyed with their reasons", () =>
+        TestRunner.Run("VIEW holds the missile camera first, the camera presets and the display switches", () =>
         {
-            var w = new MenuWorld { CameraViewsReady = true, CameraView = CameraViewKind.Tail };
-            MenuRow views = MenuCatalog.Build(w).Category("flight").Rows.Find(r => r.Id == "flight/views");
-            TestRunner.AssertEqual(7, views.Children.Count, "seven presets");
-            TestRunner.AssertEqual("TAIL VIEW", views.Face.State, "the row names the view that is up");
-            TestRunner.AssertEqual("NO TARGET", views.Children.Find(r => r.Id == "view/cam/enemy").Blocked, "enemy needs a target");
-            TestRunner.AssertEqual("NOTHING IN FLIGHT", views.Children.Find(r => r.Id == "view/cam/weapon").Blocked, "weapon needs a release");
-            TestRunner.Assert(!views.Children.Find(r => r.Id == "view/cam/tail").IsBlocked, "the view that is up can be left");
+            var w = new MenuWorld { CameraViewsReady = true, CameraView = CameraViewKind.Tail, TerrainAvailable = true, KeyHintsAvailable = true };
+            MenuCategory view = MenuCatalog.Build(w).Category("view");
+            TestRunner.AssertEqual(9, view.Rows.Count, "seven presets, grid and key hints");
+            TestRunner.AssertEqual("TAIL", view.Badge, "the wedge names the view that is up");
+            TestRunner.AssertEqual("NO TARGET", MenuRow.Find(view.Rows, "view/cam/enemy").Blocked, "enemy needs a target");
+            TestRunner.AssertEqual("NOTHING IN FLIGHT", MenuRow.Find(view.Rows, "view/cam/weapon").Blocked, "weapon needs a release");
+            TestRunner.Assert(!MenuRow.Find(view.Rows, "view/cam/tail").IsBlocked, "the view that is up can be left");
+            w.MissileViewActive = true; w.Missiles = 2; w.MissileCurrent = "AGM-48";
+            view = MenuCatalog.Build(w).Category("view");
+            TestRunner.AssertEqual("view/mslexit", view.Rows[0].Id, "the way out of the missile camera is first");
+            TestRunner.AssertEqual(12, view.Rows.Count, "back, next and previous missile on top");
         });
 
         TestRunner.Run("PAYLOAD declutter: unified DRONES menu, Launch-only Fighter Bay, no Pit rows", () =>
@@ -94,7 +95,7 @@ internal static class RadialMenuDeclutterTests
             TestRunner.Assert(MenuRow.Find(payload.Rows, "support/pit/priority") == null, "rearm priority removed");
         });
 
-        TestRunner.Run("SYSTEMS declutter: unified LIGHTS toggle, TERRAIN GRID moved here, no countermeasures", () =>
+        TestRunner.Run("SENSORS and SYSTEMS: one LIGHTS toggle, countermeasure switch, bay doors with the payload", () =>
         {
             var w = new MenuWorld
             {
@@ -124,11 +125,14 @@ internal static class RadialMenuDeclutterTests
             MenuModel model = MenuCatalog.Build(w);
             MenuCategory sys = model.Category("defence");
             TestRunner.Assert(sys != null, "systems exists");
-            TestRunner.Assert(MenuRow.Find(sys.Rows, "hud/grid") != null, "terrain grid moved to SYSTEMS");
+            MenuCategory sensors = model.Category("sensors");
+            foreach (string id in new[] { "defence/radar", "defence/laser", "view/nvg", "view/nvg-gain" })
+                TestRunner.Assert(MenuRow.Find(sensors.Rows, id) != null, id + " is a sensor");
+            TestRunner.Assert(MenuRow.Find(model.Category("view").Rows, "hud/grid") != null, "terrain grid is a view");
 
             MenuRow lights = MenuRow.Find(sys.Rows, "defence/lights");
             TestRunner.Assert(lights != null && lights.IsOn, "unified lights toggle is ON when landing light is on");
-            TestRunner.AssertEqual("LIGHTS OFF", lights.Label, "shows LIGHTS OFF when lit");
+            TestRunner.Assert(lights.Label == "LIGHTS" && lights.State == "LIGHTS: ON", "names the switch and says that it is on");
             TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/nav") == null, "nav removed");
             TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/light") == null, "landing light removed");
             TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/cockpit-light") == null, "cabin light removed");
@@ -137,8 +141,8 @@ internal static class RadialMenuDeclutterTests
             TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/jammer") == null, "dead jammer removed");
             TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/flares") == null, "flares removed");
             TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/chaff") == null, "chaff removed");
-            TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/cm") == null, "cm cycle removed");
-            TestRunner.Assert(MenuRow.Find(sys.Rows, "weapons/bay") != null, "bay doors kept");
+            TestRunner.Assert(MenuRow.Find(sys.Rows, "defence/cm")?.State == "ACTIVE: FLARES", "countermeasure switch names the active one");
+            TestRunner.Assert(MenuRow.Find(model.Category("weapons").Rows, "weapons/bay") != null, "bay doors kept");
         });
 
         TestRunner.Run("WING declutter: no dispatch/rtb/dope/orbit/buddy/spacing, adds RECALL TO BAY", () =>
@@ -226,7 +230,7 @@ internal static class RadialMenuDeclutterTests
             TestRunner.AssertEqual("STOP RADIO", audioPlaying.Children[0].Label, "switches to STOP RADIO when playing");
         });
 
-        TestRunner.Run("FLIGHT removes AUTOPILOT submenu while keeping aircraft controls and emergency rows", () =>
+        TestRunner.Run("FLIGHT keeps the flying controls, the engine and EJECT", () =>
         {
             var w = new MenuWorld
             {
@@ -244,8 +248,57 @@ internal static class RadialMenuDeclutterTests
             TestRunner.Assert(MenuRow.Find(flight.Rows, "flight/gear") != null, "gear kept");
             TestRunner.Assert(MenuRow.Find(flight.Rows, "flight/autoland") != null, "autoland kept");
             TestRunner.Assert(MenuRow.Find(flight.Rows, "flight/assist") != null, "flight assist kept");
-            TestRunner.Assert(MenuRow.Find(flight.Rows, "flight/engine") != null, "engine kept");
-            TestRunner.Assert(MenuRow.Find(flight.Rows, "flight/eject") != null, "eject kept");
+            TestRunner.AssertEqual("flight/engine", flight.Rows[^2].Id, "engine next to last");
+            TestRunner.Assert(flight.Rows[^2].NeedsHold, "no engine stop in the air by one slip");
+            TestRunner.AssertEqual("flight/eject", flight.Rows[^1].Id, "eject last");
+            w.Ignition = false;
+            TestRunner.AssertEqual("ENG OFF", MenuCatalog.Build(w).Category("flight").Badge, "the wedge warns of a stopped engine");
+        });
+
+        TestRunner.Run("What the game has on its own keys and weapon wheel: weapon, targets, view and map", () =>
+        {
+            var w = new MenuWorld { Targets = 2, CameraFollowing = true, CameraName = "OUTSIDE", MapAvailable = true, ActiveStation = 1 };
+            w.Stations.Add(new WorldStation { Name = "GUN", Ammo = 500 });
+            MenuModel model = MenuCatalog.Build(w);
+            TestRunner.Assert(MenuRow.Find(model.Category("weapons").Rows, "weapons/select") == null, "one weapon needs no choice");
+            w.Stations.Add(new WorldStation { Name = "AAM", Ammo = 0 });
+            model = MenuCatalog.Build(w);
+            MenuRow select = MenuRow.Find(model.Category("weapons").Rows, "weapons/select");
+            TestRunner.AssertEqual(2, select.Children.Count, "every station");
+            TestRunner.Assert(select.Children[1].Selected && !select.Children[0].Selected, "the active one is marked");
+            TestRunner.AssertEqual(1, select.Children[1].Index, "a row carries its station");
+            TestRunner.AssertEqual("targets/clear", model.Category("targets").Rows[^1].Id, "clear targets");
+            MenuCategory view = model.Category("view");
+            TestRunner.AssertEqual("view/switch", view.Rows[0].Id, "switch view first");
+            TestRunner.AssertEqual("VIEW: OUTSIDE", view.Rows[0].State, "names the view that is up");
+            TestRunner.AssertEqual("view/map", view.Rows[1].Id, "map second");
+            w.MissileViewActive = true;
+            TestRunner.Assert(MenuRow.Find(MenuCatalog.Build(w).Category("view").Rows, "view/switch") == null, "the missile camera has its own way back");
+        });
+
+        TestRunner.Run("Even the aircraft with most switches fills no area past what its list shows at once", () =>
+        {
+            foreach (MenuWorld w in new[]
+            {
+                new MenuWorld { Airborne = true, Gear = GearPhase.Up, HasAutoland = true, HasAssist = true, HasAoaLimiter = true, Ignition = true, CanEject = true, Rh68Active = true },
+                new MenuWorld { Airborne = true, Gear = GearPhase.Up, HasAutoland = true, HasAssist = true, HasAoaLimiter = true, Ignition = true, CanEject = true, Sv78Active = true },
+                new MenuWorld { Airborne = true, Gear = GearPhase.Up, HasAutoland = true, HasAssist = true, HasAoaLimiter = true, Ignition = true, CanEject = true, Cb43Active = true },
+            })
+            {
+                MenuModel model = MenuCatalog.Build(w);
+                var seen = new HashSet<string>();
+                foreach (MenuCategory c in model.Categories)
+                {
+                    TestRunner.Assert(c.Rows.Count <= MenuLayout.Slots - 1, c.Id + " holds " + c.Rows.Count + " rows");
+                    string group = null;
+                    var groups = new HashSet<string>();
+                    foreach (MenuRow r in c.Rows)
+                    {
+                        TestRunner.Assert(seen.Add(r.Id), r.Id + " stands twice");
+                        if (r.Group != group) TestRunner.Assert(groups.Add(group = r.Group), c.Id + ": the heading " + group + " stands twice");
+                    }
+                }
+            }
         });
     }
 }

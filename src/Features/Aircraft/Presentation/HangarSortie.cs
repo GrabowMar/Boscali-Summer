@@ -19,7 +19,7 @@ internal sealed class HangarSortie
     internal const float RightReserve = 340f;
     internal const float Width = RightReserve;
     private const float MaxBarWidth = 1440f, WideThreshold = 1020f;
-    private const float WideHeight = 72f, CompactHeight = 112f;
+    private const float WideHeight = 78f, CompactHeight = 112f;
 
     // Follows the pointer from the press on, also outside the bar.
     private sealed class Slide : MonoBehaviour, IPointerDownHandler, IDragHandler, IScrollHandler, IPointerEnterHandler, IPointerExitHandler
@@ -45,7 +45,7 @@ internal sealed class HangarSortie
 
     private sealed class StatCell
     {
-        public readonly AvFrame Frame;
+        private readonly RectTransform rect;
         public readonly TMP_Text Key;
         public readonly TMP_Text Value;
         public AvState State;
@@ -53,23 +53,18 @@ internal sealed class HangarSortie
 
         public StatCell(RectTransform parent, string label)
         {
-            Frame = AvFrame.Add(parent, "Stat_" + label, default);
-            Frame.Radius = 0f;
-            Frame.Stroke = 1f;
-            Frame.Recessed = true;
-            Frame.Shade = 0f;
-            Frame.raycastTarget = false;
-            Key = AvText.Make(Frame.rectTransform, "Key", AvTextRole.Micro, label, TextAlignmentOptions.MidlineLeft);
+            rect = AvLay.Child(parent, "Stat_" + label);
+            Key = AvText.Make(rect, "Key", AvTextRole.Micro, label, TextAlignmentOptions.MidlineLeft);
             Key.raycastTarget = false;
             AvText.Fit(Key, false);
-            Value = AvText.Make(Frame.rectTransform, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineLeft);
+            Value = AvText.Make(rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineLeft);
             Value.raycastTarget = false;
             AvText.Fit(Value, false);
         }
 
         public void Place(float x, float y, float w, float h)
         {
-            AvLay.Place(Frame.rectTransform, x, y, w, h);
+            AvLay.Place(rect, x, y, w, h);
             float inner = Mathf.Max(20f, w - 12f);
             float keyY = h >= 50f ? 6f : 4f;
             float valY = h >= 50f ? 22f : 18f;
@@ -85,26 +80,16 @@ internal sealed class HangarSortie
         {
             RawValue = text ?? "";
             State = state;
-            float inner = Mathf.Max(20f, Frame.rectTransform.rect.width - 12f);
-            if (Frame.rectTransform.rect.width > 1f) HangarCard.FitClip(Value, RawValue, inner);
+            float inner = Mathf.Max(20f, rect.rect.width - 12f);
+            if (rect.rect.width > 1f) HangarCard.FitClip(Value, RawValue, inner);
             else AvText.Set(Value, RawValue);
             Restyle();
         }
 
         public void Restyle()
         {
-            Color edge = State == AvState.Danger ? AvInk.State(AvState.Danger).WithAlpha(0.75f) : AvInk.Hairline.WithAlpha(0.45f);
-            Color bar = State == AvState.Danger ? AvInk.State(AvState.Danger)
-                : State == AvState.Ready ? AvInk.State(AvState.Ready)
-                : State == AvState.Caution ? AvInk.State(AvState.Caution)
-                : Color.clear;
-            Frame.Paint(AvInk.Ground.WithAlpha(0.42f), edge);
-            Frame.SetLeftBar(bar.a > 0f ? 2f : 0f, bar);
-            Frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.03f));
-            Key.color = AvInk.Muted;
-            Value.color = State == AvState.Danger ? AvInk.State(AvState.Danger)
-                : State == AvState.Caution ? AvInk.State(AvState.Caution)
-                : AvInk.Ink;
+            Key.color = AvInk.Dim;
+            Value.color = State is AvState.Danger or AvState.Caution or AvState.Ready ? AvInk.State(State) : AvInk.Ink;
         }
     }
 
@@ -119,7 +104,7 @@ internal sealed class HangarSortie
     private readonly TMP_Text weightLbl, weightVal, fuelGlyph, fuelLbl, fuelVal;
     private readonly Image weightTrack, weightFill, fuelTrack, fuelFill, fuelThumb, fuelHit;
     private readonly Image[] fuelTicks = new Image[3];
-    private readonly Image div1, div2, div3, divH;
+    private readonly Image div1, div2, div3, divH, topRule;
     private readonly AvControl buy, request, sell, fly;
 
     private float barLeft, barWidth, barHeight = WideHeight;
@@ -149,12 +134,9 @@ internal sealed class HangarSortie
         this.menu = menu;
 
         holder = AvLay.Child(screen.Root, "Sortie");
-        barFrame = AvFrame.Add(holder, "BarFrame", default);
-        barFrame.Radius = 0f;
-        barFrame.Stroke = 1f;
-        barFrame.Shade = 0.045f;
-        barFrame.raycastTarget = true;
-        AvLay.Fill(barFrame.rectTransform);
+        barFrame = HangarScreen.Pane(holder, "BarFrame");
+        topRule = AvLay.Solid(holder, "TopRule", Color.clear);
+        topRule.raycastTarget = false;
 
         title = AvText.Make(holder, "Title", AvTextRole.Title);
         title.raycastTarget = false;
@@ -240,6 +222,7 @@ internal sealed class HangarSortie
         request.SetLabelRole(AvTextRole.Label);
         request.SetLabelInsets(4f, 0f, 4f, 0f);
         sell = screen.Control(holder, new AvControl.Spec(MfdStrings.Hangar.Sell, () => Deal(menu.aircraftInventoryMenu.sellButton), AvButtonStyle.Default));
+        sell.Flat = true;
         sell.SingleLine();
         sell.SetLabelRole(AvTextRole.Label);
         sell.SetLabelInsets(4f, 0f, 4f, 0f);
@@ -278,6 +261,9 @@ internal sealed class HangarSortie
         barHeight = compact ? CompactHeight : WideHeight;
         AvLay.Place(holder, barLeft, HangarScreen.Bottom - barHeight, barWidth, barHeight);
 
+        // On a very wide screen the glass still runs from the panel to the edge.
+        AvLay.Place(barFrame.rectTransform, deckLeft - barLeft, 0f, span, barHeight);
+        AvLay.Place(topRule.rectTransform, deckLeft - barLeft, 0f, span, 1f);
         if (!compact) PlaceWide();
         else PlaceCompact();
         PlaceIdentityTexts();
@@ -306,7 +292,7 @@ internal sealed class HangarSortie
         float cellGap = 4f;
         float cellW = (telW - cellGap * 2f) / 3f;
         for (int i = 0; i < stats.Length; i++)
-            stats[i].Place(x + i * (cellW + cellGap), 9f, cellW, 54f);
+            stats[i].Place(x + i * (cellW + cellGap), 12f, cellW, 54f);
         x += telW;
 
         AvLay.Show(div2, true);
@@ -314,7 +300,7 @@ internal sealed class HangarSortie
         x += gap;
 
         meterX = x;
-        PlaceMeters(yWeight: 7f, hWeightTrack: 5f, yFuel: 36f, hFuelTrack: 6f, fuelHitTop: 44f, fuelHitH: 24f);
+        PlaceMeters(yWeight: 10f, hWeightTrack: 5f, yFuel: 40f, hFuelTrack: 6f, fuelHitTop: 48f, fuelHitH: 24f);
         x += meterW;
 
         AvLay.Show(div3, true);
@@ -322,13 +308,13 @@ internal sealed class HangarSortie
         x += gap;
 
         dealX = x;
-        dealY = 9f;
+        dealY = 12f;
         dealW = dealWLocal;
         dealH = 54f;
         x += dealWLocal + gap;
 
         AvLay.Show(divH, false);
-        AvLay.Place(fly.Rect, x, 9f, flyW, 54f);
+        AvLay.Place(fly.Rect, x, 10f, flyW, 58f);
     }
 
     private void PlaceCompact()
@@ -399,14 +385,14 @@ internal sealed class HangarSortie
     private void PlaceIdentityTexts()
     {
         if (idW <= 1f) return;
-        float topY = compact ? 8f : 10f;
+        float topY = compact ? 8f : 12f;
         float chipW = Mathf.Clamp(chip.PreferredWidth, 48f, Mathf.Min(92f, idW * 0.44f));
         chip.Place(new AvSlot(idX + idW - chipW, topY + 1f, chipW, 20f));
         float titleW = Mathf.Max(40f, idW - chipW - 8f);
         AvLay.Place(title, idX, topY, titleW, 22f);
         if (cachedTitle.Length > 0) HangarCard.FitClip(title, cachedTitle, titleW);
 
-        float stY = compact ? 33f : 39f;
+        float stY = compact ? 33f : 42f;
         AvLay.Place(statusIcon.rectTransform, idX, stY + 4f, 13f, 13f);
         float stW = Mathf.Max(40f, idW - 18f);
         AvLay.Place(statusText, idX + 18f, stY, stW, 21f);
@@ -456,16 +442,8 @@ internal sealed class HangarSortie
 
     private void Restyle()
     {
-        AvStyle c = AvStyleHost.FuiStyle("console");
-        float a = Mathf.Clamp(AvConsoleLook.Opacity * 0.96f, 0.40f, 0.98f);
-        Color back = AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert).WithAlpha(a);
-        Color edge = AvStyleHost.Resolve(c.Border, AvTheme.Frame);
-        Color bar = AvInk.State(cachedStatusState == AvState.Info ? AvState.Ready : cachedStatusState);
-        if (cachedStatusState == AvState.Info) bar = AvInk.Select;
-        barFrame.Paint(back, edge);
-        barFrame.SetLeftBar(3f, bar);
-        barFrame.SetBracket(6f, AvInk.Select.WithAlpha(0.45f));
-        barFrame.SetTopSpecular(AvInk.Ink.WithAlpha(0.09f));
+        HangarScreen.PaintPane(barFrame);
+        topRule.color = AvInk.Hairline;
 
         title.color = AvInk.Ink;
         Color stColor = cachedStatusState == AvState.Danger ? AvInk.State(AvState.Danger)
@@ -475,7 +453,7 @@ internal sealed class HangarSortie
         statusIcon.color = stColor;
         statusText.color = cachedStatusState == AvState.Ready ? AvInk.Dim : stColor;
 
-        Color divCol = AvInk.Hairline.WithAlpha(0.55f);
+        Color divCol = AvInk.Hairline.WithAlpha(0.34f);
         div1.color = div2.color = div3.color = divH.color = divCol;
         for (int i = 0; i < stats.Length; i++) stats[i].Restyle();
         RestyleMeters();
@@ -487,7 +465,7 @@ internal sealed class HangarSortie
 
     private void RestyleMeters()
     {
-        weightLbl.color = AvInk.Muted;
+        weightLbl.color = AvInk.Dim;
         weightVal.color = overweightState ? AvInk.State(AvState.Danger) : AvInk.Ink;
         weightTrack.color = AvInk.Frame.WithAlpha(0.52f);
         weightFill.color = overweightState ? AvInk.State(AvState.Danger) : AvInk.State(AvState.Ready);
@@ -496,7 +474,7 @@ internal sealed class HangarSortie
         fuelFocusFrame.Stroke = fuelFocused ? 1f : 0f;
         fuelFocusFrame.Paint(Color.clear, fuelFocused ? AvInk.Select.WithAlpha(0.75f) : Color.clear);
         fuelGlyph.color = hot ? AvInk.Select : AvInk.Dim;
-        fuelLbl.color = hot ? AvInk.Ink : AvInk.Muted;
+        fuelLbl.color = hot ? AvInk.Ink : AvInk.Dim;
         fuelVal.color = AvInk.Ink;
         fuelTrack.color = AvInk.Frame.WithAlpha(0.62f);
         fuelFill.color = AvInk.Select;
@@ -521,12 +499,19 @@ internal sealed class HangarSortie
 
         bool overweight = menu.overWeight.enabled, unpaid = menu.loadoutUnaffordable.enabled;
         string twrLbl = menu.TWRLabel.text, twrTxt = menu.TWR.text, rcsTxt = menu.RCS.text, lvTxt = menu.loadoutValue.text;
+        // A rotor or propeller aircraft has kW/kg here. The unit goes to the label, the number needs the room.
+        int unit = twrTxt.IndexOfAny(new[] { 'k', 'h' });
+        if (unit > 0)
+        {
+            twrLbl += " " + twrTxt.Substring(unit);
+            twrTxt = twrTxt.Substring(0, unit);
+        }
         if (!hasSortieSnap || twrLbl != cachedTwrLabel) { cachedTwrLabel = twrLbl; stats[0].SetKey(twrLbl); }
         if (!hasSortieSnap || twrTxt != cachedTwr || overweight != cachedOverweight)
         {
             cachedTwr = twrTxt;
             AvState twrState = overweight ? AvState.Danger : AvState.Info;
-            if (!overweight && float.TryParse(twrTxt, NumberStyles.Float, CultureInfo.InvariantCulture, out float twrVal))
+            if (!overweight && unit < 0 && float.TryParse(twrTxt, NumberStyles.Float, CultureInfo.InvariantCulture, out float twrVal))
                 twrState = twrVal >= 1.0f ? AvState.Ready : twrVal < 0.7f ? AvState.Danger : AvState.Caution;
             stats[0].SetValue(twrTxt, twrState);
         }

@@ -14,6 +14,7 @@ internal static class AirframeSound
     /// <param name="rotors">Rotors or lift fans make most of the noise, so they and not the turbine are what is heard all round.</param>
     internal static void Give(Aircraft aircraft, string id, bool rotors = false)
     {
+        AirframeFoley.Install(aircraft, id);
         AudioClip whine = SfxClips.Get(id + "-whine"), roar = SfxClips.Get(id + "-roar"), far = SfxClips.Get(id + "-far");
         AudioClip cabin = SfxClips.Get(id + "-cabin"), spool = SfxClips.Get(id + "-spool");
         if (whine == null || roar == null || far == null || cabin == null || spool == null) return; // the donor's set, whole
@@ -49,6 +50,12 @@ internal static class AirframeSound
         }
         foreach (TurbineEngine engine in aircraft.GetComponentsInChildren<TurbineEngine>(true))
             Play(engine.GetComponent<AudioSource>(), whine);
+        foreach (ConstantSpeedProp prop in aircraft.GetComponentsInChildren<ConstantSpeedProp>(true))
+        {
+            prop.interiorSound = cabin;
+            prop.exteriorSound = roar;
+            Play(prop.propAudio, roar);
+        }
         foreach (RotorShaft shaft in aircraft.GetComponentsInChildren<RotorShaft>(true))
         {
             shaft.interiorSound = cabin;

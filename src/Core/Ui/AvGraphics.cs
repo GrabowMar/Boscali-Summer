@@ -414,6 +414,12 @@ public sealed class AvGaugeGraphic : MaskableGraphic
     public Color Track = new Color(1f, 1f, 1f, 0.15f), FillColor = Color.white, FillEnd = Color.white;
     private float value;
 
+    protected override void Awake()
+    {
+        base.Awake();
+        raycastTarget = false;
+    }
+
     public float Value
     {
         get => value;

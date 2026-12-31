@@ -14,6 +14,7 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal static class MegaplaneTemplate
 {
     internal const string Key = "BS_Megaplane";
+    internal static int LiveCount;
     internal static bool Is(Unit unit) => unit != null && unit.definition != null && unit.definition.jsonKey == Key;
 
     // Bumped when the prefab's networked shape changes (damageable parts, hardpoint sets): old and new peers never pair up.
@@ -29,6 +30,7 @@ internal static class MegaplaneTemplate
     internal static void Register(Encyclopedia encyclopedia)
     {
         if (building || failed || encyclopedia == null || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
+        if (!AssetStore.Has("BoscaliSummer.Megaplane.megaplane.bundle")) return;
         if (Encyclopedia.Lookup.ContainsKey(Key)) return;
         building = true;
         try

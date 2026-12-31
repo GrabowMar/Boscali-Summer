@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
-using BoscaliSummer.Core.Ai.Chatter;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.World.Domain;
 
@@ -17,11 +16,9 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
     public static ModularBaseService Active { get; private set; }
 
     public static bool ShouldRetireLegacySeaFortSpawns =>
-        Active != null && Active.settings != null &&
-        Active.settings.Enabled.Value && Active.settings.ReplaceSeaFortSpawns.Value;
+        Active != null && Active.cachedEnabled && Active.cachedReplaceSeaFortSpawns;
 
-    public bool OverlayEnabled =>
-        settings != null && settings.Enabled.Value && settings.ShowMapOverlay.Value;
+    public bool OverlayEnabled => cachedEnabled && cachedShowMapOverlay;
 
     private readonly struct PendingSpawn
     {
@@ -53,6 +50,9 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
     private readonly Queue<PendingSpawn> missionInitQueue = new Queue<PendingSpawn>(16);
     private readonly List<ModularBaseView> snapshotCache = new List<ModularBaseView>(16);
     private ModularBaseSettings settings;
+    private bool cachedEnabled, cachedReplaceSeaFortSpawns, cachedShowMapOverlay, cachedVanillaFallback;
+    private bool settingsSubscribed;
+    private ClientObjectManager lastRegisteredObjects;
     private bool missionInitialized;
     private bool subscribed;
     private bool snapshotDirty = true;
@@ -61,7 +61,48 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
 
     public int Count => ModularBaseLibrary.RuntimeSet.Count;
 
-    public void Configure(ModularBaseSettings value) => settings = value;
+    public void Configure(ModularBaseSettings value)
+    {
+        UnsubscribeSettings();
+        settings = value;
+        RefreshCachedSettings();
+        SubscribeSettings();
+    }
+
+    private void RefreshCachedSettings()
+    {
+        if (settings == null)
+        {
+            cachedEnabled = cachedReplaceSeaFortSpawns = cachedShowMapOverlay = cachedVanillaFallback = false;
+            return;
+        }
+        cachedEnabled = settings.Enabled.Value;
+        cachedReplaceSeaFortSpawns = settings.ReplaceSeaFortSpawns.Value;
+        cachedShowMapOverlay = settings.ShowMapOverlay.Value;
+        cachedVanillaFallback = settings.VanillaFallback.Value;
+    }
+
+    private void OnSettingChanged(object sender, EventArgs args) => RefreshCachedSettings();
+
+    private void SubscribeSettings()
+    {
+        if (settingsSubscribed || settings == null) return;
+        settings.Enabled.SettingChanged += OnSettingChanged;
+        settings.ReplaceSeaFortSpawns.SettingChanged += OnSettingChanged;
+        settings.ShowMapOverlay.SettingChanged += OnSettingChanged;
+        settings.VanillaFallback.SettingChanged += OnSettingChanged;
+        settingsSubscribed = true;
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (!settingsSubscribed || settings == null) return;
+        settings.Enabled.SettingChanged -= OnSettingChanged;
+        settings.ReplaceSeaFortSpawns.SettingChanged -= OnSettingChanged;
+        settings.ShowMapOverlay.SettingChanged -= OnSettingChanged;
+        settings.VanillaFallback.SettingChanged -= OnSettingChanged;
+        settingsSubscribed = false;
+    }
 
     private void Awake()
     {
@@ -72,14 +113,17 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
     private void OnDestroy()
     {
         UnsubscribeEvents();
+        UnsubscribeSettings();
         if (ReferenceEquals(Active, this)) Active = null;
         settings = null;
+        RefreshCachedSettings();
     }
 
     public void ResetForScene()
     {
         missionInitQueue.Clear();
         snapshotCache.Clear();
+        lastRegisteredObjects = null;
         missionInitialized = false;
         snapshotDirty = true;
         repairAccum = 0f;
@@ -89,8 +133,15 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
 
     void ITickRunner.Tick(float dt)
     {
-        ModularBaseTemplates.EnsureRegistered();
-        if (settings == null || !settings.Enabled.Value || !MissionManager.IsRunning)
+        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+        ClientObjectManager objects = manager != null ? manager.ClientObjectManager : null;
+        if (objects != null && !ReferenceEquals(objects, lastRegisteredObjects))
+        {
+            ModularBaseTemplates.EnsureRegistered();
+            if (GameAccess.EncyclopediaOrNull != null)
+                lastRegisteredObjects = objects;
+        }
+        if (!cachedEnabled || !MissionManager.IsRunning)
             return;
 
         if (GameAccess.IsServer())
@@ -202,7 +253,7 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
             return;
         }
 
-        if (!settings.VanillaFallback.Value || FactionRegistry.airbaseLookup == null) return;
+        if (!cachedVanillaFallback || FactionRegistry.airbaseLookup == null) return;
         var airbases = new List<(string Name, byte Side, float X, float Z)>();
         foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
         {
@@ -307,12 +358,6 @@ internal sealed class ModularBaseService : MonoBehaviour, ITickRunner, ISceneSer
         string detail = "T" + (int)evt.Tier + " " + ModularBaseCatalogDomain.GeoName(evt.Geography).ToUpperInvariant() +
             " · +" + evt.StrategicValue;
         HudBus.Notice("bases", HudTone.Warning, headline, detail);
-        if (ChatterBus.Active)
-        {
-            ChatterSpeaker speaker = ChatterBus.Station(ChatterNet.Command, "HQ");
-            if (speaker != null)
-                ChatterBus.Say(speaker, "mb-kill-" + evt.BaseId, headline + ". " + detail, ChatterPriority.Tactical);
-        }
     }
 
     private void OnRepairExhausted(BaseRepairExhaustedEvent evt)

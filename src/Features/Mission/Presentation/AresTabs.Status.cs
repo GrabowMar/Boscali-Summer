@@ -15,6 +15,7 @@ internal sealed partial class AresTabs
     private static readonly (string Name, Func<AresTabs, bool> Enabled)[] Aids =
     {
         (MfdStrings.Extras.GodMode, _ => AresCheats.God),
+        (MfdStrings.Ares.FriendlyGod, _ => AresCheats.FriendlyGod),
         (MfdStrings.Extras.InfiniteFuel, _ => AresCheats.Fuel),
         (MfdStrings.Extras.InfiniteAmmo, _ => AresCheats.Ammo),
         (MfdStrings.Extras.InfiniteFlares, _ => AresCheats.Flares),

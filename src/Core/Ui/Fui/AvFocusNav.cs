@@ -12,7 +12,6 @@ public sealed class AvFocusScope
     public RectTransform Root;
     public bool Modal;
     public string Context;
-    public AvHit InitialFocus;
     public Action OnPrevPage;
     public Action OnNextPage;
     public Action OnPrevSubTab;
@@ -290,13 +289,24 @@ public static class AvFocusNav
         if (focused != null && hits.Contains(focused)) return;
         AvHit pick = scope.LastFocused != null && hits.Contains(scope.LastFocused) ? scope.LastFocused
             : scope.LastRect.W > 0f ? NearestTo(scope)
-            : scope.InitialFocus != null && hits.Contains(scope.InitialFocus) ? scope.InitialFocus
-            : hits[0];
+            : MainTask(hits, scope.Root);
         SetFocused(pick);
         scope.LastFocused = pick;
         scope.LastRect = MeasureInRoot(pick.transform as RectTransform, scope.Root);
         focusTipAt = Time.unscaledTime + FocusTipDelay;
         focusTipShown = false;
+    }
+
+    // A page opens on its main action, the one filled button, else on the first control under its header.
+    private static AvHit MainTask(List<AvHit> hits, Transform root)
+    {
+        foreach (AvHit hit in hits)
+            if (hit.GetComponentInParent<AvControl>() is { IsPrimary: true }) return hit;
+        Transform body = root != null ? root.Find("Body") : null;
+        if (body != null)
+            foreach (AvHit hit in hits)
+                if (hit.transform.IsChildOf(body)) return hit;
+        return hits[0];
     }
 
     private static AvHit NearestTo(AvFocusScope scope)
@@ -451,14 +461,14 @@ public static class AvFocusNav
             var rt = (RectTransform)host.transform;
             rt.SetParent(canvasRoot, false);
             AvLay.Fill(rt);
-            Canvas layer = AvLay.Nest(rt, false);
+            Canvas layer = AvLay.Nest(rt, false, tmpChannels: false);
             layer.overrideSorting = true;
             layer.sortingOrder = Mathf.Min(32766, layer.rootCanvas.sortingOrder + 2);
 
             box = AvLay.Child(rt, "Box");
             frame = AvFrame.Add(box, "Brackets", default);
             frame.Fill = false;
-            frame.Stroke = 2f;
+            frame.Stroke = 3f;
             frame.Shade = 0f;
             frame.raycastTarget = false;
             AvLay.Fill(frame.rectTransform);
@@ -494,14 +504,11 @@ public static class AvFocusNav
                     Mathf.Lerp(curRect.width, dst.width, k),
                     Mathf.Lerp(curRect.height, dst.height, k));
             }
-            host.SetActive(true);
+            if (!host.activeSelf) host.SetActive(true);
             Rect rootBounds = CanvasRoot.rect;
             AvLay.Place(box, curRect.x - rootBounds.xMin, rootBounds.yMax - (curRect.y + curRect.height), curRect.width, curRect.height);
 
-            float pulse = AvMotion.ReducedMotion ? 1f : 0.78f + 0.22f * Mathf.Sin(now * 4.8f);
-            Color select = AvInk.Select;
-            frame.SetBracket(10f, select.WithAlpha(pulse));
-            frame.Paint(Color.clear, select.WithAlpha(0.45f * pulse));
+            frame.Paint(Color.clear, AvInk.Ink);
         }
 
         public void Hide()

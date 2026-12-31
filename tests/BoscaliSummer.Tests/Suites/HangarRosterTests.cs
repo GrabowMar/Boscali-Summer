@@ -107,8 +107,8 @@ internal static class HangarRosterTests
                 List<string> ids = TuningKits.For(i, _ => true);
                 TestRunner.AssertEqual(ids.Count, TuningRules.Sanitize(ids).Count, TuningKits.All[i].Name + " fits whole");
             }
-            List<string> glider = TuningKits.For(0, part => part.Id != TuningCatalog.AoaPartId);
-            TestRunner.Assert(!glider.Contains(TuningCatalog.AoaPartId) && glider.Count == 3, "part without effect left out");
+            List<string> glider = TuningKits.For(0, part => part.Id != "CGS");
+            TestRunner.Assert(!glider.Contains("CGS") && glider.Count == 2, "part without effect left out");
             TestRunner.Assert(TuningKits.Same(new[] { "GLM", "RRU" }, new[] { "RRU", "GLM" }), "order does not matter");
             TestRunner.Assert(!TuningKits.Same(new[] { "GLM" }, new[] { "GLM", "RRU" }), "extra part");
         });

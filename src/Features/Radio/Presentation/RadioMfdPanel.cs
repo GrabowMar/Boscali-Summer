@@ -43,7 +43,7 @@ internal sealed class RadioMfdPanel : MfdPage
     private readonly RadioStationRow[] stationRows = new RadioStationRow[PresetRows];
     private AvRow nowRow;
     private AvHazardBar deckBar;
-    private RadioEmptyCard emptyCard;
+    private AvEmpty emptyCard;
     private AvAlert commsOffAlert;
     private AvButtons libraryActions;
     private AvTable<DeckTrackRow> trackTable;
@@ -302,10 +302,10 @@ internal sealed class RadioMfdPanel : MfdPage
             new RadioStripItem(MfdStrings.Radio.Shuffle, () => { if (manager != null) manager.DeckToggleShuffle(); }, AvButtonStyle.Toggle, AvIcon.Refresh, 1f),
             new RadioStripItem(MfdStrings.Radio.Repeat, () => { if (manager != null) manager.DeckToggleRepeat(); }, AvButtonStyle.Toggle, AvIcon.History, 1f)));
 
-        emptyCard = p.Add(new RadioEmptyCard(p.Content));
+        emptyCard = p.Add(new AvEmpty(p.Content, AvIcon.Music, MfdPlate.Radio));
         libraryActions = p.Add(new AvButtons(p.Content, new[]
         {
-            new AvControl.Spec(MfdStrings.Radio.OpenFolder, () => { if (manager != null) manager.OpenLibraryFolder(); }, AvButtonStyle.Primary, AvIcon.Folder),
+            new AvControl.Spec(MfdStrings.Radio.OpenFolder, () => { if (manager != null) manager.OpenLibraryFolder(); }, AvButtonStyle.Default, AvIcon.Folder),
             new AvControl.Spec(MfdStrings.Radio.Rescan, () => { if (manager != null) manager.Rescan(); }, AvButtonStyle.Default, AvIcon.Refresh)
         }));
         AvTip.Set(libraryActions.Controls[0].Rect, MfdStrings.Radio.OpenFolderTip);
@@ -591,8 +591,7 @@ internal sealed class RadioMfdPanel : MfdPage
         string.Equals(name, BuiltInStationRules.RepublicName, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, BuiltInStationRules.StateName, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, BuiltInStationRules.BaseName, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, BuiltInStationRules.BasegameName, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, BuiltInStationRules.HeatName, StringComparison.OrdinalIgnoreCase);
+        string.Equals(name, BuiltInStationRules.BasegameName, StringComparison.OrdinalIgnoreCase);
 
     private void UpdateHeaderChip()
     {

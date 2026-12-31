@@ -24,7 +24,6 @@ internal static class WaypointCue
         n = AvNumFormat.Write(buffer, n, leg, 0);
         buffer[n++] = ' ';
         n = AvUnitTable.DistanceReading(buffer, n, metres, units);
-        for (int i = 0; i < n; i++) buffer[i] = char.ToUpperInvariant(buffer[i]);
         if (seconds < 0) return n;
         n = AvNumFormat.Append(buffer, n, "  ");
         n = AvNumFormat.Write(buffer, n, seconds / 60, 0);
@@ -35,9 +34,9 @@ internal static class WaypointCue
     internal static int FormatSteerpoint(char[] buffer, string tag, float metres, AvUnits units)
     {
         int n = AvNumFormat.Append(buffer, 0, tag);
+        for (int i = 0; i < n; i++) buffer[i] = char.ToUpperInvariant(buffer[i]);
         n = AvNumFormat.Append(buffer, n, " ");
         n = AvUnitTable.DistanceReading(buffer, n, metres, units);
-        for (int i = 0; i < n; i++) buffer[i] = char.ToUpperInvariant(buffer[i]);
         return n;
     }
 
@@ -45,6 +44,6 @@ internal static class WaypointCue
     {
         int n = AvNumFormat.Append(buffer, 0, "TTI ");
         n = AvNumFormat.Write(buffer, n, Math.Max(0, seconds), 0);
-        return AvNumFormat.Append(buffer, n, "S");
+        return AvNumFormat.Append(buffer, n, "s");
     }
 }

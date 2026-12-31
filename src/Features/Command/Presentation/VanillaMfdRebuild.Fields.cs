@@ -62,6 +62,9 @@ internal static partial class VanillaMfdRebuild
                     align: TextAlignmentOptions.MidlineRight, state: r => r.Ink),
             }));
             fieldTable.RowClicked += PickField;
+            string[] filterTips = { MfdStrings.Tips.FieldAll, MfdStrings.Tips.FieldReady, MfdStrings.Tips.FieldRunway, MfdStrings.Tips.FieldPad, MfdStrings.Tips.FieldDeck };
+            for (int i = 0; i < filterTips.Length; i++) AvTip.Set(fieldTabs.Options[i].Rect, filterTips[i]);
+            AvTip.Set(fieldTable.Rect, MfdStrings.Tips.FieldRow);
             fieldDetail = page.Add(new AvNote(page.Content, AvTextRole.Prose) { CollapseEmpty = true });
             AvButtons buttons = page.Buttons(
                 new AvControl.Spec(MfdStrings.Chrome.BtnLocate, () => FocusField(true), AvButtonStyle.Default, AvIcon.Focus2),
@@ -70,6 +73,8 @@ internal static partial class VanillaMfdRebuild
             fieldFocus = buttons.Controls[0];
             fieldPin = buttons.Controls[1];
             fieldEnter = buttons.Controls[2];
+            AvTip.Set(fieldFocus.Rect, MfdStrings.Tips.FieldLocate);
+            AvTip.Set(fieldEnter.Rect, MfdStrings.Tips.FieldHangar);
             fieldFocus.Interactable = fieldPin.Interactable = fieldEnter.Interactable = false;
         }
 
@@ -183,7 +188,7 @@ internal static partial class VanillaMfdRebuild
 
         // Why OPEN HANGAR is greyed out, when the page does not already show it.
         private static string EnterTip(DynamicMap map, FieldRow row) =>
-            row != null && AirfieldLook.Usable(row.Use) && !AirfieldState.Picking(map) ? MfdStrings.Chrome.NotWhileFlying : "";
+            row != null && AirfieldLook.Usable(row.Use) && !AirfieldState.Picking(map) ? MfdStrings.Chrome.NotWhileFlying : MfdStrings.Tips.FieldHangar;
 
         private void ShowField(DynamicMap map, FieldRow row)
         {

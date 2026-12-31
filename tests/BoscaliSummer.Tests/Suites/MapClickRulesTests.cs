@@ -38,13 +38,12 @@ internal static class MapClickRulesTests
                 "Shift+RMB over empty ground keeps Native waypoint queueing");
         });
 
-        TestRunner.Run("MapClickRules.RightClick: priority order Tool > StrOrder > Wing > Native > Card", () =>
+        TestRunner.Run("MapClickRules.RightClick: priority order Tool > Wing > Native > Card", () =>
         {
-            TestRunner.AssertEqual(MapRightClick.Tool, MapClickRules.RightClick(true, true, true, true), "Tool highest priority");
-            TestRunner.AssertEqual(MapRightClick.StrOrder, MapClickRules.RightClick(false, true, true, true), "StrOrder over Wing/Native");
-            TestRunner.AssertEqual(MapRightClick.Wing, MapClickRules.RightClick(false, false, true, true), "Wing over Native");
-            TestRunner.AssertEqual(MapRightClick.Native, MapClickRules.RightClick(false, false, false, true), "Native when empty ground selected");
-            TestRunner.AssertEqual(MapRightClick.Card, MapClickRules.RightClick(false, false, false, false), "Card when hovering unit or unselected");
+            TestRunner.AssertEqual(MapRightClick.Tool, MapClickRules.RightClick(true, true, true), "Tool highest priority");
+            TestRunner.AssertEqual(MapRightClick.Wing, MapClickRules.RightClick(false, true, true), "Wing over Native");
+            TestRunner.AssertEqual(MapRightClick.Native, MapClickRules.RightClick(false, false, true), "Native when empty ground selected");
+            TestRunner.AssertEqual(MapRightClick.Card, MapClickRules.RightClick(false, false, false), "Card when hovering unit or unselected");
         });
 
         TestRunner.Run("MapClickRules.PreferSelectedPick: wins stacked near-ties without stealing separated icons", () =>

@@ -34,7 +34,10 @@ internal sealed class SamCoverOverlay : TacticalMapLayerBase, ISceneService
     protected override bool AllowInReliefProjection => true;
     protected override int MaxCallouts => 0;
     protected override int VectorCapacity => 8192;
-    protected override int DataRevision => unchecked(ThreatPictureService.Active.AirDefenceRevision(observer) * 397 ^ observer);
+    protected override int DataRevision =>
+        ThreatPictureService.Active != null
+            ? unchecked(ThreatPictureService.Active.AirDefenceRevision(observer) * 397 ^ observer)
+            : 0;
 
     public void Configure(CommandSettings config) => settings = config;
 

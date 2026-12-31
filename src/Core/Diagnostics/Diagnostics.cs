@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 
@@ -121,12 +122,31 @@ internal sealed class IssueCounts
 internal static class ModLog
 {
     private static readonly IssueCounts warnings = new IssueCounts();
+    private static readonly FieldInfo ManualLogEventField =
+        typeof(ManualLogSource).GetField("LogEvent", BindingFlags.Instance | BindingFlags.NonPublic);
 
     public static ManualLogSource For(ManualLogSource root, string tag)
     {
         var source = new ManualLogSource(root.SourceName + "/" + tag);
-        source.LogEvent += (_, e) => root.Log(e.Level, LogTag.Format(tag, e.Data?.ToString()));
+        source.LogEvent += (_, e) =>
+        {
+            if (e == null || !HasListeners(root)) return;
+            string message = e.Data as string ?? e.Data?.ToString();
+            root.Log(e.Level, LogTag.Format(tag, message));
+        };
         return source;
+    }
+
+    private static bool HasListeners(ManualLogSource root)
+    {
+        if (root == null) return false;
+        if (ManualLogEventField == null) return true;
+        var handlers = ManualLogEventField.GetValue(root) as EventHandler<LogEventArgs>;
+        if (handlers == null) return false;
+        ICollection<ILogListener> listeners = BepInEx.Logging.Logger.Listeners;
+        if (listeners != null && listeners.Count > 0) return true;
+        // When global BepInEx listeners are absent, still forward to direct subscribers (e.g. unit tests).
+        return handlers.Target != null || handlers.Method.DeclaringType != typeof(BepInEx.Logging.Logger);
     }
 
     public static void WarnOnce(string key, Exception ex)

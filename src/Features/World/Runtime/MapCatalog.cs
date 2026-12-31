@@ -65,11 +65,26 @@ internal static class MapCatalog
     internal const string Prefix = "BoscaliSummer.Maps.";
     private const string Sidecar = ".map.json";
     private const long MaxBundleBytes = 1076L * 1024 * 1024;
+    private const long CompanionMaxBytes = 192L * 1024 * 1024;
     private const int MaxSidecarBytes = 32 * 1024 * 1024;   // a map.json with city-block plot meshes runs past 4 MiB (ashkara 4.4)
+    private static readonly string[] CompanionParts = { ".built.bundle", ".caves.bundle", ".vault.bundle", ".aloft.bundle" };
     private static List<MapEntry> entries;
+    private static int entriesRevision = -1;
     internal static BepInEx.Logging.ManualLogSource Log;
 
-    public static IReadOnlyList<MapEntry> All => entries ?? (entries = Scan());
+    public static IReadOnlyList<MapEntry> All
+    {
+        get
+        {
+            int rev = AssetStore.MountRevision;
+            if (entries == null || entriesRevision != rev)
+            {
+                entriesRevision = rev;
+                entries = Scan();
+            }
+            return entries;
+        }
+    }
 
     // Mono's Process.WorkingSet64 reads 0 in the game: ask Windows.
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -139,7 +154,7 @@ internal static class MapCatalog
             {
                 CloseOthers(entry);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                if (Load(entry)) entry.Template = await BuildWithDonor(entry, progress);
+                if (await LoadAsync(entry)) entry.Template = await BuildWithDonor(entry, progress);
                 Log?.LogInfo("[Maps] " + entry.Manifest.displayName + " opened and built in " + clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
                     " s; working set " + WorkingSetMiB() + " MiB.");
                 if (entry.Template == null)
@@ -253,10 +268,10 @@ internal static class MapCatalog
 
     public static void CloseUnused() => CloseOthers(null);
 
-    // The bundle is opened in place inside its .bsa container (path + offset): no copy, and never LoadFromStream, which
-    // reads lazily from Unity's native threads with one shared position and corrupted D3D12 texture uploads (2026-11-28/29
-    // crash dumps). bundleHash stays the multiplayer identity from the sidecar; it is not recomputed here.
-    private static bool Load(MapEntry entry)
+    // The bundle is opened in place inside its .bsa container (path + offset): zero-copy for CodecStore, or off-thread
+    // materialized for compressed legacy packs, and never LoadFromStream (which crashes D3D12 texture uploads).
+    // bundleHash stays the multiplayer identity from the sidecar; it is not recomputed here.
+    private static async UniTask<bool> LoadAsync(MapEntry entry)
     {
         if (entry.Bundle != null) return true;
         MapManifest manifest = entry.Manifest;
@@ -265,11 +280,35 @@ internal static class MapCatalog
         string problem = size <= 0 || size > MaxBundleBytes ? "the bundle is missing or too large"
             : manifest.bundleBytes > 0 && size != manifest.bundleBytes ? "the bundle is " + size + " bytes, the sidecar says " + manifest.bundleBytes
             : null;
-        if (problem == null && (entry.Bundle = AssetStore.OpenBundle(name, MaxBundleBytes)) == null) problem = "Unity could not open the bundle";
+        if (problem == null)
+        {
+            await AssetStore.WaitPendingUnloadAsync(name);
+            (string path, ulong offset) = await AssetStore.MaterializeBundleAsync(name, MaxBundleBytes);
+            if (string.IsNullOrEmpty(path))
+            {
+                problem = "Unity could not materialize the bundle";
+            }
+            else
+            {
+                AssetBundleCreateRequest request = AssetBundle.LoadFromFileAsync(path, 0, offset);
+                if (request != null)
+                {
+                    await request.ToUniTask();
+                    entry.Bundle = request.assetBundle;
+                }
+                if (entry.Bundle == null) problem = "Unity could not open the bundle";
+            }
+        }
         if (problem != null)
         {
             Plugin.Logger?.LogError("[Maps] " + manifest.displayName + " cannot be loaded: " + problem + ".");
             return false;
+        }
+        for (int i = 0; i < CompanionParts.Length; i++)
+        {
+            string partName = Prefix + manifest.id + CompanionParts[i];
+            if (AssetStore.Has(partName))
+                await AssetStore.MaterializeBundleAsync(partName, CompanionMaxBytes);
         }
         var chart = entry.Bundle.LoadAsset<Sprite>("bs_" + manifest.id + "_map");
         if (chart == null) chart = ChartSprite(entry);
@@ -295,9 +334,11 @@ internal static class MapCatalog
         entry.GroundMaterial = null;
         entry.GroundTextures.Clear();
         MapForestCache.Remove(entry.Bundle);
-        if (entry.Bundle != null) entry.Bundle.Unload(true);
+        if (entry.Bundle != null)
+            AssetStore.UnloadBundleAsync(entry.Bundle, Prefix + entry.Manifest.id + ".bsmap", true);
         entry.Bundle = null;
-        foreach (string part in new[] { ".built.bundle", ".caves.bundle", ".vault.bundle" }) AssetStore.ReleaseBundle(Prefix + entry.Manifest.id + part);
+        for (int i = 0; i < CompanionParts.Length; i++)
+            AssetStore.ReleaseBundle(Prefix + entry.Manifest.id + CompanionParts[i]);
         Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " closed.");
     }
 

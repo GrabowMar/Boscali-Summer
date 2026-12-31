@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using NuclearOption.Networking;
 using UnityEngine;
 
@@ -49,6 +50,7 @@ internal sealed class Ch56PodController : MonoBehaviour
     private float remoteFarpSupplyFrac = 1f;
     private int remoteEwDronesLeft = Ch56EwHiveMath.DroneTubeCount;
     private float rampAnim01;
+    private DoorCue rampCue;
     private float lockAnim01;
     private int lastObservedCargoAmmo;
     private float cargoExitScanUntil;
@@ -370,6 +372,7 @@ internal sealed class Ch56PodController : MonoBehaviour
             activeUnitCargo != null && activeUnitCargo.GetAmmoLoaded() > 0;
         float targetRamp = (rampOrDoorsOpen || bayDoorWantsOpen || hangarCargoPreviewOpen) ? 1f : 0f;
         rampAnim01 = Mathf.MoveTowards(rampAnim01, targetRamp, dt * 0.65f);
+        AirframeFoley.Door(aircraft, rampCue.Step(rampAnim01));
         ApplyRampAndDoorPose();
 
         // Detect live UnitCargo deploys and grant freshly spawned containers/vehicles a brief aft exit collision corridor.

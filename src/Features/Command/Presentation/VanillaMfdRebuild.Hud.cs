@@ -85,6 +85,8 @@ internal static partial class VanillaMfdRebuild
             AvTip.Set(vbar.Controls[1].Rect, MfdStrings.Chrome.HudTipAirDef);
             AvTip.Set(vbar.Controls[2].Rect, MfdStrings.Chrome.HudTipArmor);
             vehClear = vbar.Controls[3];
+            AvTip.Set(vehAll.Rect, MfdStrings.Tips.HudAll);
+            AvTip.Set(vehClear.Rect, MfdStrings.Tips.HudClear);
             vehPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(false, i), page.RequestRelayout)));
 
             buildingSection = Track(page.Section(AvIcon.BuildingBank, MfdStrings.Display.StructureTypes, ""));
@@ -97,6 +99,8 @@ internal static partial class VanillaMfdRebuild
             AvTip.Set(bbar.Controls[1].Rect, MfdStrings.Chrome.HudTipStrike);
             AvTip.Set(bbar.Controls[2].Rect, MfdStrings.Chrome.HudTipMilitary);
             bldClear = bbar.Controls[3];
+            AvTip.Set(bldAll.Rect, MfdStrings.Tips.HudAll);
+            AvTip.Set(bldClear.Rect, MfdStrings.Tips.HudClear);
             bldPills = Track(page.Add(new PillToggleStrip(page.Content, i => ToggleType(true, i), page.RequestRelayout)));
         }
 
@@ -356,6 +360,7 @@ internal static partial class VanillaMfdRebuild
                     int idx = i;
                     RectTransform r = AvLay.Child(Rect, "Pill " + i);
                     AvFrame f = AvFrame.Add(r, "Frame", default);
+                    AvTip.Set(f.rectTransform, MfdStrings.Tips.HudType);
                     f.Radius = 0f; f.Stroke = 1f; f.Bracket = 0f;
                     AvLay.Fill(f.rectTransform);
                     TMP_Text icon = AvIcons.Make(r, AvIcon.Circle, IconSize, AvInk.Muted);
@@ -466,7 +471,7 @@ internal static partial class VanillaMfdRebuild
             }
 
             private void PaintPill(PillItem item) =>
-                GlassKit.Toggle(item.Frame, item.Label, item.Icon, item.Lit, item.Hovered, interactable, rail: false);
+                GlassKit.Toggle(item.Frame, item.Label, item.Icon, item.Lit, item.Hovered, interactable);
 
             public override void Restyle()
             {

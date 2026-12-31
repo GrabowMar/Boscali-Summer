@@ -327,33 +327,33 @@ public sealed class AvTable<TRow> : AvPart
             Color edge = focused ? AvInk.Select : Color.clear;
             frame.Stroke = edge.a > 0f ? 1f : 0f;
             frame.Paint(fill, edge);
-            bottomRule.color = AvInk.Hairline.WithAlpha(.34f);
+            AvBind.Color(bottomRule, AvInk.Hairline.WithAlpha(.34f));
             Color stateColor = AvInk.State(state);
-            rail.color = selected
+            AvBind.Color(rail, selected
                 ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
-                : state == AvState.Caution || state == AvState.Danger || state == AvState.Ready ? stateColor : Color.clear;
+                : state == AvState.Caution || state == AvState.Danger || state == AvState.Ready ? stateColor : Color.clear);
 
             for (int i = 0; i < cells.Length; i++)
             {
                 if (owner.columns[i].State != null && itemIndex >= 0)
                 {
                     AvState cellState = owner.columns[i].State(rowData);
-                    cells[i].color = AvStyleHost.FuiInk("row-value", cellState, AvTheme.TextPrimary);
+                    AvBind.Color(cells[i], AvStyleHost.FuiInk("row-value", cellState, AvTheme.TextPrimary));
                 }
                 else
                 {
-                    cells[i].color = selected && i == 0
+                    AvBind.Color(cells[i], selected && i == 0
                         ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
                         : i == 0
                             ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary)
-                            : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+                            : AvStyleHost.FuiInk("row-sub", AvTheme.Dim));
                 }
             }
 
             if (badgeFrame != null && badgeText != null)
             {
                 badgeFrame.Paint(stateColor.WithAlpha(.07f), Color.clear);
-                badgeText.color = stateColor;
+                AvBind.Color(badgeText, stateColor);
             }
         }
     }

@@ -35,6 +35,29 @@ internal static class HudBootTests
             TestRunner.AssertNear(1f, HudBootRules.RevealOfScale(1f), Tol, "rest scale is unfolded");
         });
 
+        TestRunner.Run("A block draws itself on after the unfold has reached it, and is whole without a start-up", () =>
+        {
+            var t = new HudBootTimeline();
+            t.Update(0f, true, 7, All, false, false, false, NoGame());
+            TestRunner.AssertNear(0f, t.Drawn(HudBootPart.Cues, 0f), Tol, "nothing drawn during the lead");
+            float reached = HudBootRules.SweepLeadS + HudBootRules.UnfoldS;
+            t.Update(reached, true, 7, All, false, false, false, NoGame());
+            TestRunner.AssertNear(HudBootRules.Ease(0.5f), t.Drawn(HudBootPart.Cues, reached + HudBootRules.DrawS * 0.5f), Tol, "half way through its time");
+            TestRunner.AssertNear(1f, t.Drawn(HudBootPart.Cues, reached + HudBootRules.DrawS), Tol, "whole at the end");
+            t.Update(reached, false, 7, All, false, false, false, NoGame());
+            TestRunner.AssertNear(1f, t.Drawn(HudBootPart.Airframe, reached), Tol, "whole at once with the start-up off");
+        });
+
+        TestRunner.Run("Weapon switching passes over empty stations", () =>
+        {
+            bool[] spent = { false, true, true, false };
+            TestRunner.Assert(StoresMath.Next(spent, 0, 1) == 3 && StoresMath.Next(spent, 3, 1) == 0, "forward");
+            TestRunner.Assert(StoresMath.Next(spent, 0, -1) == 3 && StoresMath.Next(spent, 3, -1) == 0, "backward");
+            TestRunner.Assert(StoresMath.Next(new[] { true, false, true }, 1, 1) == 1, "the only loaded one stays");
+            TestRunner.Assert(StoresMath.Next(new[] { true, true, true }, 2, 1) == 0 && StoresMath.Next(new[] { true, true, true }, 0, -1) == 2, "all empty: one on, as in the game");
+            TestRunner.Assert(!StoresMath.Empty(0, 0) && StoresMath.Empty(0, 2), "a laser counts no rounds and is never empty");
+        });
+
         TestRunner.Run("Air start sweeps the blocks on clockwise, one after another", () =>
         {
             var t = new HudBootTimeline();

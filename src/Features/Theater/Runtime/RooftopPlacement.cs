@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
@@ -37,6 +38,14 @@ internal static class RooftopPlacement
     private static readonly System.Collections.Generic.List<Collider> scratchExisting = new System.Collections.Generic.List<Collider>(16);
     private static readonly System.Collections.Generic.List<GameObject> scratchTemporary = new System.Collections.Generic.List<GameObject>(8);
     private static readonly Vector3[] scratchFootprint = new Vector3[9];
+    private const int MaxCandidates = 49;
+    private const int FootprintPoints = 9;
+    private static readonly Vector3[] candCenters = new Vector3[MaxCandidates];
+    private static readonly float[] candHighs = new float[MaxCandidates];
+    private static readonly float[] candDistances = new float[MaxCandidates];
+    private static readonly RaycastRequest[] obsRequests = new RaycastRequest[MaxCandidates * FootprintPoints];
+    private static readonly RaycastHit[] obsHits = new RaycastHit[MaxCandidates * FootprintPoints];
+    private static readonly float[] tempRayDist = new float[FootprintPoints];
 
     internal static bool TryPlace(GameObject shell, Bounds bounds, BuildingDefinition definition,
         out Vector3 position, out Quaternion rotation, out Vector4 roofExtents)
@@ -109,39 +118,84 @@ internal static class RooftopPlacement
             for (int fz = -1; fz <= 1; fz++)
                 for (int fx = -1; fx <= 1; fx++)
                     scratchFootprint[(fz + 1) * 3 + fx + 1] = rotation * new Vector3(fx * halfX, 0f, fz * halfZ);
-            for (int candidate = 0; candidate < 49; candidate++)
+            int surviving = 0;
+            int totalObsRays = 0;
+            float probeDepth = bounds.size.y + 6f;
+            for (int candidate = 0; candidate < MaxCandidates; candidate++)
             {
                 int gx = candidate % 7 - 3, gz = candidate / 7 - 3;
                 Vector3 center = new Vector3(bounds.center.x + gx * bounds.extents.x * 0.26f,
                     bounds.max.y + 3f, bounds.center.z + gz * bounds.extents.z * 0.26f);
                 float low = float.MaxValue, high = float.MinValue;
                 bool valid = true;
-                for (int z = -1; z <= 1 && valid; z++)
-                    for (int x = -1; x <= 1; x++)
-                    {
-                        var ray = new Ray(center + scratchFootprint[(z + 1) * 3 + x + 1], Vector3.down);
-                        bool found = false;
-                        RaycastHit top = default;
-                        foreach (Collider probe in probes)
-                            if (probe.Raycast(ray, out RaycastHit hit, bounds.size.y + 6f) &&
-                                (!found || hit.point.y > top.point.y)) { top = hit; found = true; }
-                        if (!found || top.normal.y < 0.985f || top.point.y < bounds.center.y ||
-                            top.point.y <= Datum.LocalSeaY + 1f)
-                        { valid = false; break; }
+                for (int fp = 0; fp < FootprintPoints; fp++)
+                {
+                    var ray = new Ray(center + scratchFootprint[fp], Vector3.down);
+                    bool found = false;
+                    RaycastHit top = default;
+                    for (int p = 0; p < probes.Count; p++)
+                        if (probes[p].Raycast(ray, out RaycastHit hit, probeDepth) &&
+                            (!found || hit.point.y > top.point.y)) { top = hit; found = true; }
+                    if (!found || top.normal.y < 0.985f || top.point.y < bounds.center.y ||
+                        top.point.y <= Datum.LocalSeaY + 1f)
+                    { valid = false; break; }
+                    tempRayDist[fp] = top.distance - 0.05f;
+                    low = Mathf.Min(low, top.point.y);
+                    high = Mathf.Max(high, top.point.y);
+                }
+                if (!valid || high - low > 0.25f) continue;
 
-                        if (Physics.Raycast(ray, out RaycastHit obstruction, top.distance - 0.05f,
-                            PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) &&
-                            !(obstruction.transform == shell.transform || obstruction.transform.IsChildOf(shell.transform)))
-                        { valid = false; break; }
-                        low = Mathf.Min(low, top.point.y);
-                        high = Mathf.Max(high, top.point.y);
+                candCenters[surviving] = center;
+                candHighs[surviving] = high;
+                candDistances[surviving] = gx * gx + gz * gz;
+                int rayBase = surviving * FootprintPoints;
+                for (int fp = 0; fp < FootprintPoints; fp++)
+                {
+                    obsRequests[rayBase + fp] = new RaycastRequest(
+                        center + scratchFootprint[fp], Vector3.down, tempRayDist[fp],
+                        (int)PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+                }
+                surviving++;
+                totalObsRays += FootprintPoints;
+            }
+
+            if (totalObsRays > 0)
+            {
+                int hitCount = BatchRaycastService.ExecuteBatch(
+                    obsRequests.AsSpan(0, totalObsRays), obsHits.AsSpan(0, totalObsRays));
+                try
+                {
+                    Transform shellTransform = shell.transform;
+                    for (int c = 0; c < surviving; c++)
+                    {
+                        float high = candHighs[c];
+                        float distance = candDistances[c];
+                        if (high < bestHeight || (Mathf.Abs(high - bestHeight) < 0.01f && distance >= bestDistance))
+                            continue;
+
+                        bool clear = true;
+                        int rayBase = c * FootprintPoints;
+                        for (int fp = 0; fp < FootprintPoints; fp++)
+                        {
+                            int idx = rayBase + fp;
+                            if (idx >= hitCount) continue;
+                            RaycastHit obstruction = obsHits[idx];
+                            if (obstruction.collider != null &&
+                                !(obstruction.transform == shellTransform || obstruction.transform.IsChildOf(shellTransform)))
+                            { clear = false; break; }
+                        }
+                        if (!clear) continue;
+
+                        bestHeight = high;
+                        bestDistance = distance;
+                        Vector3 center = candCenters[c];
+                        position = new Vector3(center.x, high + 0.03f, center.z);
                     }
-                float distance = gx * gx + gz * gz;
-                if (!valid || high - low > 0.25f || high < bestHeight ||
-                    (Mathf.Abs(high - bestHeight) < 0.01f && distance >= bestDistance)) continue;
-                bestHeight = high;
-                bestDistance = distance;
-                position = new Vector3(center.x, high + 0.03f, center.z);
+                }
+                finally
+                {
+                    Array.Clear(obsHits, 0, totalObsRays);
+                }
             }
             if (bestHeight <= float.MinValue) return false;
             roofExtents = MeasureRoofExtents(probes, position, rotation);

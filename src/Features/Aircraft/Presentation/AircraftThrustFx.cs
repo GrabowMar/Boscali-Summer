@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Airframes.Domain;
 using Object = UnityEngine.Object;
 
@@ -26,6 +27,7 @@ public struct AircraftThrustEmitterSpec
     public Renderer ExternalAfterburnerRenderer;
     public bool DriveExternalGlowOnly;
     public bool DriveExternalAfterburnerOnly;
+    public bool NoTurbulence; // the scrolling shell has a hard outline against a black sky
 
     public static AircraftThrustEmitterSpec Create(
         Transform anchor,
@@ -96,18 +98,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
     private const string MatKeyWash = "BoscaliSummer.ThrustFx.Wash";
     private const string MatKeyShimmer = "BoscaliSummer.ThrustFx.Shimmer";
 
-    private static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
-    private static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
-    private static readonly int BrightnessId = Shader.PropertyToID("_Brightness");
-    private static readonly int TemperatureId = Shader.PropertyToID("_Temperature");
-    private static readonly int SoftParticlesId = Shader.PropertyToID("_SoftParticlesEnabled");
-    private static readonly int SoftFarId = Shader.PropertyToID("_SoftParticlesFarFadeDistance");
-    private static readonly int SoftNearId = Shader.PropertyToID("_SoftParticlesNearFadeDistance");
-    private static readonly int DistortionEnabledId = Shader.PropertyToID("_DistortionEnabled");
-    private static readonly int DistortionStrengthId = Shader.PropertyToID("_DistortionStrength");
-    private static readonly int DistortionScaledId = Shader.PropertyToID("_DistortionStrengthScaled");
-    private static readonly int DistortionBlendId = Shader.PropertyToID("_DistortionBlend");
-    private static readonly int QueueOffsetId = Shader.PropertyToID("_QueueOffset");
+    private const float DistantNoiseCullM = 1800f;
 
     private static bool assetsInitialized;
     private static bool assetsHaveDistortion;
@@ -182,6 +173,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
     private bool autoSampleThrottle;
     private float globalSuppression = 1f;
     private bool forceShutdown;
+    private bool distanceCulled;
 
     public int EmitterCount => rigs.Length;
 
@@ -319,6 +311,31 @@ public sealed class AircraftThrustFx : MonoBehaviour
     {
         if (rigs.Length == 0 || Application.isBatchMode || GameManager.IsHeadless) return;
 
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        bool isFocus = aircraft != null &&
+            (GameManager.IsLocalAircraft(aircraft) || ReferenceEquals(aircraft, FxFrame.FollowingUnit));
+        float distSq = FxFrame.SqrDistanceToCamera(transform.position);
+        float maxRangeM = vp.EnginePlumeRangeM > 0f
+            ? vp.EnginePlumeRangeM
+            : (vp.VanillaParticleCullM > 0f ? vp.VanillaParticleCullM : 4000f);
+
+        if (!isFocus && maxRangeM > 0f && distSq > maxRangeM * maxRangeM)
+        {
+            if (!distanceCulled)
+            {
+                distanceCulled = true;
+                HideAllRigs();
+            }
+            return;
+        }
+        distanceCulled = false;
+
+        bool allowNoise = isFocus
+            ? vp.EnginePlumeTier >= 1
+            : (vp.EnginePlumeTier >= 2 && distSq <= DistantNoiseCullM * DistantNoiseCullM);
+        bool allowShimmer = vp.HeatHazeCullM > 0f && vp.EnginePlumeTier >= 2 &&
+            distSq <= vp.HeatHazeCullM * vp.HeatHazeCullM;
+
         float dt = Time.deltaTime;
         float now = Time.time;
         bool dead = forceShutdown || (aircraft != null && aircraft.disabled);
@@ -366,7 +383,26 @@ public sealed class AircraftThrustFx : MonoBehaviour
             }
 
             rig.State.Step(rig.Profile, in input, dt, now, rig.Seed, out AircraftThrustOutput o);
-            ApplyRigOutput(rig, in o, dt);
+            ApplyRigOutput(rig, in o, dt, allowNoise, allowShimmer);
+        }
+    }
+
+    private void HideAllRigs()
+    {
+        for (int i = 0; i < rigs.Length; i++)
+        {
+            EmitterRig rig = rigs[i];
+            if (rig.CoreRenderer != null && rig.CoreShown) { rig.CoreRenderer.enabled = false; rig.CoreShown = false; }
+            if (rig.OuterRenderer != null && rig.OuterShown) { rig.OuterRenderer.enabled = false; rig.OuterShown = false; }
+            if (rig.NoiseRenderer != null && rig.NoiseShown) { rig.NoiseRenderer.enabled = false; rig.NoiseShown = false; }
+            if (rig.GlowRenderer != null && rig.GlowShown) { rig.GlowRenderer.enabled = false; rig.GlowShown = false; }
+            if (rig.WashRenderer != null && rig.WashShown) { rig.WashRenderer.enabled = false; rig.WashShown = false; }
+            if (rig.ShimmerRenderer != null && rig.ShimmerShown) { rig.ShimmerRenderer.enabled = false; rig.ShimmerShown = false; }
+            if (rig.ExternalAbRenderer != null && rig.ExternalAbHasNative && rig.ExternalAbShown)
+            {
+                rig.ExternalAbRenderer.enabled = false;
+                rig.ExternalAbShown = false;
+            }
         }
     }
 
@@ -380,7 +416,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
         return AircraftThrustDomain.ComputeIsaAirDensity(alt);
     }
 
-    private static void ApplyRigOutput(EmitterRig rig, in AircraftThrustOutput o, float dt)
+    private static void ApplyRigOutput(EmitterRig rig, in AircraftThrustOutput o, float dt, bool allowNoise, bool allowShimmer)
     {
         float s = rig.Scale;
 
@@ -423,7 +459,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
         // 3. Seamless UV-scrolling turbulence shell (phase accumulated smoothly via dt).
         if (rig.NoiseRenderer != null)
         {
-            bool showNoise = o.OuterVisible && o.OuterAlpha > 0.03f;
+            bool showNoise = allowNoise && o.OuterVisible && o.OuterAlpha > 0.03f;
             if (showNoise != rig.NoiseShown)
             {
                 rig.NoiseRenderer.enabled = showNoise;
@@ -436,8 +472,8 @@ public sealed class AircraftThrustFx : MonoBehaviour
                 Vector4 st = new Vector4(1.4f, 1.0f, -o.ScrollOffset, 0f);
                 rig.NoiseBlock.SetColor(ShaderIds.BaseColor, c);
                 rig.NoiseBlock.SetColor(ShaderIds.Color, c);
-                rig.NoiseBlock.SetVector(BaseMapStId, st);
-                rig.NoiseBlock.SetVector(MainTexStId, st);
+                rig.NoiseBlock.SetVector(ShaderIds.BaseMapSt, st);
+                rig.NoiseBlock.SetVector(ShaderIds.MainTexSt, st);
                 rig.NoiseRenderer.SetPropertyBlock(rig.NoiseBlock);
             }
         }
@@ -488,12 +524,13 @@ public sealed class AircraftThrustFx : MonoBehaviour
         // 6. Depth-safe heat shimmer refraction pass (behind additive flame, queue offset -25).
         if (rig.ShimmerRenderer != null)
         {
-            if (o.ShimmerVisible != rig.ShimmerShown)
+            bool showShimmer = allowShimmer && o.ShimmerVisible;
+            if (showShimmer != rig.ShimmerShown)
             {
-                rig.ShimmerRenderer.enabled = o.ShimmerVisible;
-                rig.ShimmerShown = o.ShimmerVisible;
+                rig.ShimmerRenderer.enabled = showShimmer;
+                rig.ShimmerShown = showShimmer;
             }
-            if (o.ShimmerVisible)
+            if (showShimmer)
             {
                 float sr = o.ShimmerScale * s;
                 float sl = Mathf.Max(0.4f, o.OuterLength * 0.92f) * s;
@@ -501,7 +538,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
                 Color c = new Color(1f, 1f, 1f, o.ShimmerAlpha);
                 Vector4 st = new Vector4(1.0f, 1.0f, -o.ScrollOffset * 0.65f, 0f);
                 rig.ShimmerBlock.SetColor(ShaderIds.BaseColor, c);
-                rig.ShimmerBlock.SetVector(BaseMapStId, st);
+                rig.ShimmerBlock.SetVector(ShaderIds.BaseMapSt, st);
                 rig.ShimmerRenderer.SetPropertyBlock(rig.ShimmerBlock);
             }
         }
@@ -533,8 +570,8 @@ public sealed class AircraftThrustFx : MonoBehaviour
             if (showAb)
             {
                 rig.ExternalAbRenderer.GetPropertyBlock(rig.ExternalAbBlock);
-                rig.ExternalAbBlock.SetFloat(BrightnessId, o.NativeBrightness * 140f);
-                rig.ExternalAbBlock.SetFloat(TemperatureId, o.Temperature);
+                rig.ExternalAbBlock.SetFloat(ShaderIds.Brightness, o.NativeBrightness * 140f);
+                rig.ExternalAbBlock.SetFloat(ShaderIds.Temperature, o.Temperature);
                 rig.ExternalAbRenderer.SetPropertyBlock(rig.ExternalAbBlock);
             }
         }
@@ -593,7 +630,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
                 rig.ExternalAbRenderer = spec.ExternalAfterburnerRenderer;
                 rig.ExternalAbBlock = new MaterialPropertyBlock();
                 Material shared = spec.ExternalAfterburnerRenderer.sharedMaterial;
-                rig.ExternalAbHasNative = shared != null && shared.HasProperty(BrightnessId) && shared.HasProperty(TemperatureId);
+                rig.ExternalAbHasNative = shared != null && shared.HasProperty(ShaderIds.Brightness) && shared.HasProperty(ShaderIds.Temperature);
                 if (rig.ExternalAbHasNative)
                     spec.ExternalAfterburnerRenderer.enabled = false;
                 rig.ExternalAbShown = spec.ExternalAfterburnerRenderer.enabled;
@@ -608,7 +645,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
             if (buildPlume && !skipProceduralPlume && spec.Profile.UseOuterPlume && matOuter != null && meshOuter != null)
                 rig.OuterRenderer = CreatePart(root, "Outer", meshOuter, matOuter, layer, out rig.OuterTransform, out rig.OuterBlock);
 
-            if (buildPlume && !skipProceduralPlume && spec.Profile.UseOuterPlume && matNoise != null && meshNoiseTube != null)
+            if (buildPlume && !skipProceduralPlume && spec.Profile.UseOuterPlume && !spec.NoTurbulence && matNoise != null && meshNoiseTube != null)
                 rig.NoiseRenderer = CreatePart(root, "Noise", meshNoiseTube, matNoise, layer, out rig.NoiseTransform, out rig.NoiseBlock);
 
             if (buildPlume && spec.Profile.UseNozzleGlow && spec.ExternalGlowRenderer == null && matGlow != null && meshDisc != null)
@@ -638,6 +675,7 @@ public sealed class AircraftThrustFx : MonoBehaviour
                 Object.Destroy(rig.Root.gameObject);
         }
         rigs = Array.Empty<EmitterRig>();
+        distanceCulled = false;
     }
 
     private static MeshRenderer CreatePart(
@@ -670,6 +708,17 @@ public sealed class AircraftThrustFx : MonoBehaviour
 
         block = new MaterialPropertyBlock();
         return renderer;
+    }
+
+    /// <summary>The flame of this effect for a machine that is no aircraft: meshes one unit long that blow along -Z.</summary>
+    internal static bool TryGetPlume(out Mesh core, out Material coreMaterial, out Mesh outer, out Material outerMaterial)
+    {
+        EnsureAssets();
+        core = meshCore;
+        coreMaterial = matCore;
+        outer = meshOuter;
+        outerMaterial = matOuter;
+        return core != null && coreMaterial != null && outer != null && outerMaterial != null;
     }
 
     private static void EnsureAssets()
@@ -724,10 +773,10 @@ public sealed class AircraftThrustFx : MonoBehaviour
         SetFloat(m, ShaderIds.DstBlendAlpha, (float)BlendMode.One);
         SetFloat(m, ShaderIds.ZWrite, 0f);
         SetFloat(m, ShaderIds.Cull, (float)CullMode.Off);
-        SetFloat(m, SoftParticlesId, 1f);
-        SetFloat(m, SoftFarId, 1.0f);
-        SetFloat(m, SoftNearId, 0.0f);
-        SetFloat(m, QueueOffsetId, queueOffset);
+        SetFloat(m, ShaderIds.SoftParticlesEnabled, 1f);
+        SetFloat(m, ShaderIds.SoftParticlesFarFadeDistance, 1.0f);
+        SetFloat(m, ShaderIds.SoftParticlesNearFadeDistance, 0.0f);
+        SetFloat(m, ShaderIds.QueueOffset, queueOffset);
         m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         m.EnableKeyword("_ALPHABLEND_ON");
         m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
@@ -754,11 +803,11 @@ public sealed class AircraftThrustFx : MonoBehaviour
         SetFloat(m, ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
         SetFloat(m, ShaderIds.ZWrite, 0f);
         SetFloat(m, ShaderIds.Cull, (float)CullMode.Off);
-        SetFloat(m, DistortionEnabledId, 1f);
-        SetFloat(m, DistortionStrengthId, 1.3f);
-        SetFloat(m, DistortionScaledId, 0.11f);
-        SetFloat(m, DistortionBlendId, 1.0f);
-        SetFloat(m, QueueOffsetId, -25f);
+        SetFloat(m, ShaderIds.DistortionEnabled, 1f);
+        SetFloat(m, ShaderIds.DistortionStrength, 1.3f);
+        SetFloat(m, ShaderIds.DistortionStrengthScaled, 0.11f);
+        SetFloat(m, ShaderIds.DistortionBlend, 1.0f);
+        SetFloat(m, ShaderIds.QueueOffset, -25f);
         m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         m.EnableKeyword("_DISTORTION_ON");
         if (alphaMask != null && m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, alphaMask);

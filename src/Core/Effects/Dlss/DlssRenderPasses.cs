@@ -62,7 +62,8 @@ internal static class DlssPassHelpers
         TextureHandle topLeftSrc,
         TextureHandle dest,
         string passName,
-        float sharpness = 0f)
+        float sharpness = 0f,
+        bool preventCull = false)
     {
         using IRasterRenderGraphBuilder builder = renderGraph.AddRasterRenderPass<BlitData>(passName, out BlitData data);
         data.Source = topLeftSrc;
@@ -72,7 +73,7 @@ internal static class DlssPassHelpers
         data.Sharpness = sharpness;
         builder.UseTexture(topLeftSrc, AccessFlags.Read);
         builder.SetRenderAttachment(dest, 0, AccessFlags.WriteAll);
-        builder.AllowPassCulling(false);
+        if (preventCull) builder.AllowPassCulling(false);
         builder.SetRenderFunc(static (BlitData d, RasterGraphContext ctx) =>
         {
             d.Mpb.Clear();
@@ -574,7 +575,9 @@ internal sealed class DlssFgValidateAndSubmitPass : ScriptableRenderPass
     {
         this.service = service;
         renderPassEvent = (RenderPassEvent)((int)RenderPassEvent.BeforeRenderingPostProcessing + 1);
-        requiresIntermediateTexture = true;
+        requiresIntermediateTexture =
+            service.DebugOverlay == DlssDebugOverlay.FgMotionError ||
+            service.DebugOverlay == DlssDebugOverlay.FgMotionCompare;
         ConfigureInput(ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Motion);
     }
 
@@ -678,7 +681,8 @@ internal sealed class DlssFgValidateAndSubmitPass : ScriptableRenderPass
             if (useLastUpscaled && cameraData.resolveFinalTarget && resources.activeColorTexture.IsValid())
             {
                 DlssPassHelpers.BlitFromTopLeft(
-                    renderGraph, service, flipMpb, debugDest, resources.activeColorTexture, "Boscali DLSS-G Debug Flip");
+                    renderGraph, service, flipMpb, debugDest, resources.activeColorTexture,
+                    "Boscali DLSS-G Debug Flip", preventCull: true);
             }
         }
 

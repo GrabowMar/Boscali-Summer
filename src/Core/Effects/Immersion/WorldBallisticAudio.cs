@@ -15,6 +15,7 @@ internal sealed class NearMissCrack
     private const float MinGap = .07f, SpeedOfSound = 340f;
     private static float lastAt = -1f;
     private readonly AudioSource[] voices = new AudioSource[3];
+    private readonly Transform[] voiceTransforms = new Transform[3];
     private static readonly string[] Clips = { "near-crack-0", "near-crack-1" };
     private int next;
     private bool routed;
@@ -35,6 +36,7 @@ internal sealed class NearMissCrack
             s.maxDistance = 200f;
             s.dopplerLevel = 0f;
             voices[i] = s;
+            voiceTransforms[i] = go.transform;
         }
     }
 
@@ -60,6 +62,7 @@ internal sealed class NearMissCrack
         AudioClip clip = SfxClips.Get(Clips[Random.Range(0, Clips.Length)]);
         if (clip == null || !FxVoiceBus.TryOneShot(clip.length)) return;
         AudioSource s = voices[next];
+        Transform t = voiceTransforms[next];
         next = (next + 1) % voices.Length;
         if (s == null) return;
         if (!routed)
@@ -69,7 +72,7 @@ internal sealed class NearMissCrack
         }
 
         float heavy = massPerRound > 0f ? Mathf.InverseLerp(Mathf.Log(.01f), Mathf.Log(1f), Mathf.Log(massPerRound)) : .4f;
-        s.transform.position = at;
+        t.position = at;
         s.pitch = Mathf.Lerp(1.15f, .7f, heavy) * Random.Range(.92f, 1.08f);
         s.PlayOneShot(clip, Mathf.Lerp(.6f, 1f, heavy));
         Played++;
@@ -77,7 +80,7 @@ internal sealed class NearMissCrack
             SceneSingleton<CameraStateManager>.i.ShakeCamera(Mathf.Clamp01(1f - miss / Radius) * .6f, 0f);
     }
 
-    internal void Reset() => next = 0;
+    internal void Reset() { next = 0; lastAt = -1f; }
 
     internal void Release()
     {
@@ -95,10 +98,21 @@ internal sealed class MissileBoom
     private const float Reach = 1500f, AircraftReach = 3500f, ScanEvery = .5f;
     private const int MaxTracked = 48;
 
-    private readonly Dictionary<Unit, bool> inside = new Dictionary<Unit, bool>();
+    private sealed class TrackedUnit
+    {
+        public Transform Transform;
+        public Rigidbody Body;
+        public bool IsAircraft;
+        public bool Inside;
+        public bool Heard;
+    }
+
+    private readonly Dictionary<Unit, TrackedUnit> tracked = new Dictionary<Unit, TrackedUnit>(MaxTracked);
+    private readonly Stack<TrackedUnit> pool = new Stack<TrackedUnit>(MaxTracked);
     private readonly HashSet<Unit> heard = new HashSet<Unit>();
-    private readonly List<Unit> drop = new List<Unit>();
+    private readonly List<Unit> drop = new List<Unit>(16);
     private readonly AudioSource[] voices = new AudioSource[2];
+    private readonly Transform[] voiceTransforms = new Transform[2];
     private int nextVoice;
     private bool routed;
     private float nextScan, lastBoom = -10f;
@@ -116,52 +130,86 @@ internal sealed class MissileBoom
     internal void Tick(Vector3 listener, bool enabled, Transform host)
     {
         if (!enabled) { Reset(); return; }
-        if (Time.unscaledTime >= nextScan)
+        float nowTime = Time.unscaledTime;
+        if (nowTime >= nextScan)
         {
-            nextScan = Time.unscaledTime + ScanEvery;
+            nextScan = nowTime + ScanEvery;
             drop.Clear();
-            foreach (Unit u in inside.Keys)
+            foreach (KeyValuePair<Unit, TrackedUnit> kv in tracked)
             {
-                float reach = u is Aircraft ? AircraftReach : Reach;
-                if (u == null || u.disabled || (u.transform.position - listener).sqrMagnitude > reach * reach) drop.Add(u);
+                Unit u = kv.Key;
+                TrackedUnit entry = kv.Value;
+                float reach = entry.IsAircraft ? AircraftReach : Reach;
+                if (u == null || u.disabled || entry.Transform == null || (entry.Transform.position - listener).sqrMagnitude > reach * reach)
+                    drop.Add(u);
             }
-            foreach (Unit u in drop) { inside.Remove(u); heard.Remove(u); }
-            heard.RemoveWhere(u => u == null);
+            for (int i = 0; i < drop.Count; i++)
+            {
+                Unit u = drop[i];
+                if (tracked.TryGetValue(u, out TrackedUnit entry))
+                {
+                    tracked.Remove(u);
+                    Recycle(entry);
+                }
+                heard.Remove(u);
+            }
+            drop.Clear();
+            foreach (Unit u in heard)
+                if (u == null) drop.Add(u);
+            for (int i = 0; i < drop.Count; i++) heard.Remove(drop[i]);
             List<Unit> units = UnitRegistry.allUnits;
-            for (int i = 0; units != null && i < units.Count && inside.Count < MaxTracked; i++)
+            for (int i = 0; units != null && i < units.Count && tracked.Count < MaxTracked; i++)
             {
                 Unit u = units[i];
-                if (u == null || u.disabled || inside.ContainsKey(u) || heard.Contains(u)) continue;
+                if (u == null || u.disabled || tracked.ContainsKey(u) || heard.Contains(u)) continue;
                 bool isAircraft = u is Aircraft;
                 if (!isAircraft && !(u is Missile)) continue;
                 if (isAircraft && GameManager.IsLocalAircraft(u)) continue;
                 float reach = isAircraft ? AircraftReach : Reach;
-                if ((u.transform.position - listener).sqrMagnitude < reach * reach)
-                    inside[u] = false;
+                Transform t = u.transform;
+                if ((t.position - listener).sqrMagnitude < reach * reach)
+                {
+                    TrackedUnit entry = pool.Count > 0 ? pool.Pop() : new TrackedUnit();
+                    entry.Transform = t;
+                    entry.Body = u is Missile m ? m.rb : ((Aircraft)u).rb;
+                    entry.IsAircraft = isAircraft;
+                    entry.Inside = false;
+                    entry.Heard = false;
+                    tracked[u] = entry;
+                }
             }
         }
-        drop.Clear();
-        foreach (var kv in inside)
+        foreach (KeyValuePair<Unit, TrackedUnit> kv in tracked)
         {
+            TrackedUnit entry = kv.Value;
+            if (entry.Heard) continue;
             Unit u = kv.Key;
-            if (u == null || u.disabled || heard.Contains(u)) continue;
-            Rigidbody rb = u is Missile m ? m.rb : u is Aircraft a ? a.rb : null;
-            if (rb == null) continue;
-            Vector3 at = u.transform.position;
-            bool now = InsideCone(listener - at, rb.linearVelocity, LevelInfo.GetSpeedOfSound(at.GlobalY()));
-            if (now && !kv.Value)
+            if (u == null || u.disabled || entry.Body == null || entry.Transform == null) continue;
+            Vector3 at = entry.Transform.position;
+            bool now = InsideCone(listener - at, entry.Body.linearVelocity, LevelInfo.GetSpeedOfSound(at.GlobalY()));
+            if (now && !entry.Inside)
             {
-                if (Time.unscaledTime - lastBoom <= .2f) continue;
-                if (Play(listener, at, u is Aircraft, host))
+                if (nowTime - lastBoom <= .2f) continue;
+                if (Play(listener, at, entry.IsAircraft, host))
                 {
+                    entry.Heard = true;
                     heard.Add(u);
-                    lastBoom = Time.unscaledTime;
+                    lastBoom = nowTime;
                 }
                 else continue;
             }
-            if (now != kv.Value) drop.Add(u);
+            entry.Inside = now;
         }
-        foreach (Unit u in drop) if (inside.TryGetValue(u, out bool value)) inside[u] = !value;
+    }
+
+    private void Recycle(TrackedUnit entry)
+    {
+        entry.Transform = null;
+        entry.Body = null;
+        entry.IsAircraft = false;
+        entry.Inside = false;
+        entry.Heard = false;
+        pool.Push(entry);
     }
 
     private bool Play(Vector3 listener, Vector3 sourcePos, bool isAircraft, Transform host)
@@ -171,23 +219,25 @@ internal sealed class MissileBoom
         float pitch = isAircraft ? .85f : 1.3f;
         float reach = isAircraft ? AircraftReach : Reach;
         if (!FxVoiceBus.TryOneShot(clip.length / pitch)) return false;
-        AudioSource s = AcquireVoice(host);
+        AudioSource s = AcquireVoice(host, out Transform t);
         if (s == null) return false;
         float distance = Vector3.Distance(listener, sourcePos);
-        s.transform.position = listener + (sourcePos - listener) * Mathf.Min(1f, 60f / Mathf.Max(1f, distance));
+        t.position = listener + (sourcePos - listener) * Mathf.Min(1f, 60f / Mathf.Max(1f, distance));
         s.pitch = pitch;
         s.PlayOneShot(clip, isAircraft ? Mathf.Lerp(1f, .30f, distance / reach) : Mathf.Lerp(.7f, .25f, distance / reach));
         Played++;
         return true;
     }
 
-    private AudioSource AcquireVoice(Transform host)
+    private AudioSource AcquireVoice(Transform host, out Transform voiceTransform)
     {
         AudioSource voice = voices[nextVoice];
+        voiceTransform = voiceTransforms[nextVoice];
         if (voice == null)
         {
             var go = new GameObject("BoscaliMissileBoom" + nextVoice) { hideFlags = HideFlags.DontSave };
-            go.transform.SetParent(host, false);
+            voiceTransform = go.transform;
+            voiceTransform.SetParent(host, false);
             voice = go.AddComponent<AudioSource>();
             voice.playOnAwake = false;
             voice.spatialBlend = 1f;
@@ -195,6 +245,7 @@ internal sealed class MissileBoom
             voice.minDistance = 40f;
             voice.maxDistance = 400f;
             voices[nextVoice] = voice;
+            voiceTransforms[nextVoice] = voiceTransform;
             routed = false;
         }
         nextVoice = (nextVoice + 1) % voices.Length;
@@ -212,8 +263,10 @@ internal sealed class MissileBoom
 
     internal void Reset()
     {
-        inside.Clear();
+        foreach (KeyValuePair<Unit, TrackedUnit> kv in tracked) Recycle(kv.Value);
+        tracked.Clear();
         heard.Clear();
+        drop.Clear();
         routed = false;
     }
 
@@ -224,6 +277,7 @@ internal sealed class MissileBoom
         {
             if (voices[i] != null) Object.Destroy(voices[i].gameObject);
             voices[i] = null;
+            voiceTransforms[i] = null;
         }
     }
 }

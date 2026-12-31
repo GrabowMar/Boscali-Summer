@@ -141,7 +141,7 @@ internal sealed partial class WarRegimentSteerer
 
     private readonly List<BattleGroup> passGroups = new List<BattleGroup>(64);
     private readonly Dictionary<int, GroupState> groupStates = new Dictionary<int, GroupState>(64);
-    private readonly Dictionary<string, VehicleClass> classByKey = new Dictionary<string, VehicleClass>(64);
+    private readonly Dictionary<string, VehicleClass> classByKey = new Dictionary<string, VehicleClass>(64, StringComparer.Ordinal);
     private WarModel passModel;
     private int passIndex;
     private bool passChanged;
@@ -329,6 +329,7 @@ internal sealed partial class WarRegimentSteerer
 
         float lag = 0f;
         int marching = 0;
+        column.Refresh(now);
         for (int i = 0; i < alive; i++)
         {
             Member m = members[i];
@@ -354,8 +355,10 @@ internal sealed partial class WarRegimentSteerer
         column.PaceKmh = GroupMarch.WaitForTail(pace, marching > 0 ? lag / marching : 0f);
 
         // Report.
-        float faceX = st.Arrived ? st.Order.FaceX : deployed ? column.HeadingX : leader.Vehicle.transform.forward.x;
-        float faceZ = st.Arrived ? st.Order.FaceZ : deployed ? column.HeadingZ : leader.Vehicle.transform.forward.z;
+        float faceX, faceZ;
+        if (st.Arrived) (faceX, faceZ) = (st.Order.FaceX, st.Order.FaceZ);
+        else if (deployed) (faceX, faceZ) = (column.HeadingX, column.HeadingZ);
+        else { Vector3 leadFwd = leader.Vehicle.transform.forward; (faceX, faceZ) = (leadFwd.x, leadFwd.z); }
         float heading = MathF.Atan2(faceX, faceZ) * (180f / MathF.PI);
         passChanged |= MathF.Abs(group.X - centerX) > 20f || MathF.Abs(group.Z - centerZ) > 20f ||
             group.AliveCount != alive || group.IsSettledHold != settled;
@@ -687,7 +690,6 @@ internal sealed partial class WarRegimentSteerer
         out WarPoint place, out float behind)
     {
         ColumnTrail trail = st.Column.Trail;
-        st.Column.Refresh(now);
         GroundVehicle gv = m.Vehicle;
         float columnM = ColumnPlace(st.Members, m) * GroupMarch.SpacingM;
         bool onTrail = trail.TryProject(m.X, m.Z, out float along, out float off);
@@ -953,7 +955,7 @@ internal sealed partial class WarRegimentSteerer
         if (!onRoad || !WarAttackRules.IsCombat(group.Template)) return RearOrder(model, group, leader, x, z);
 
         float at = RoadGeometry.HoldM(road.LengthM);
-        if (group.TargetZoneId == theirs.Id && WarOrders.IsUnderWay(model, group.Side, theirs.Id))
+        if (group.TargetZoneId == theirs.Id && group.SectorOrder == WarSectorOrderKind.Attack)
         {
             // Whoever is further up the road does not turn back to form up.
             (Zone a, Zone b) = road.ZoneA == ours.Id ? (ours, theirs) : (theirs, ours);
@@ -995,16 +997,7 @@ internal sealed partial class WarRegimentSteerer
         return order;
     }
 
-    private static bool WaitsForSupply(WarModel model, BattleGroup group)
-    {
-        for (int i = 0; i < model.Offensives.Count; i++)
-        {
-            Offensive off = model.Offensives[i];
-            if (off.Side == group.Side && off.Phase == WarOffensivePhase.Attack && off.Wait == WarAttackWait.Supply &&
-                WarGeneralAi.GetCurrentTargetZoneId(model, off) == group.TargetZoneId) return true;
-        }
-        return false;
-    }
+    private static bool WaitsForSupply(WarModel model, BattleGroup group) => false;
 
     /// <summary>Whoever holds a town spreads round it, or stays at the posts the mission gave them; reserves park around it.</summary>
     private static GroupOrder RearOrder(WarModel model, BattleGroup group, Member leader, float x, float z)
@@ -1055,8 +1048,7 @@ internal sealed partial class WarRegimentSteerer
     {
         ours = theirs = null;
         if (!model.TryGetLink(group.RoadId, out road) || !model.LeadsAcross(group.RoadId, group.Side)) return false;
-        model.TryGetZone(road.ZoneA, out ours);
-        model.TryGetZone(road.ZoneB, out theirs);
+        if (!model.TryGetZone(road.ZoneA, out ours) || !model.TryGetZone(road.ZoneB, out theirs)) return false;
         if (ours.Owner != group.Side) (ours, theirs) = (theirs, ours);
         return true;
     }

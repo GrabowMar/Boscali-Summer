@@ -65,6 +65,8 @@ internal static class Uh14Domain
     public const float SkidTravelM = .16f;
     public const float SkidHalfTrackM = 1.34f;
     public const float SkidArmM = .89f; // hinge to skid
+    // Outboard of the skid's hit shape: that swings up and out with its leg, and a ray under it reads the skid itself as ground and breaks.
+    public const float SkidContactHalfM = 1.52f;
     public const float SkidContactFrontM = 1.75f; // ahead of the origin
     public const float SkidContactRearM = -.90f;
     public const float SkidSpringN = 160000f; // per contact: sinks 5 cm under the empty weight and reaches the stop at 2.6 g
@@ -165,6 +167,10 @@ internal static class Uh14Domain
         float r = Clamp(rpmRatio, 0f, 1.1f);
         return TailRotorMaxN * Clamp(yaw, -1f, 1f) * r * r * Clamp(health, 0f, 1f);
     }
+
+    // The collective's low end while the rotor is slow: the blades take less pitch until the engine has caught the rotor again. With the
+    // lever held at the top the drag would otherwise run it down and leave it there.
+    public static float DroopCollectiveMin(float builtMin, float rpmRatio) => builtMin - Clamp((.97f - rpmRatio) * 4f, 0f, .6f);
 
     // Without its tail rotor the hull turns against the main rotor, which goes round counter-clockwise from above: nose to starboard.
     public static float LostTailTorque(float powerW, float rpmRatio)

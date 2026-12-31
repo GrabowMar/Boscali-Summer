@@ -73,9 +73,9 @@ internal static class CombatFogPatch
 {
     private static void Postfix(TrackingInfo __instance, ref GlobalPosition __result)
     {
-        if (CombatScope.FogBypass) return;
+        if (!CombatAdjustService.AnyFog || CombatScope.FogBypass) return;
         CombatAdjustService s = CombatAdjustService.Active;
-        if (s == null || !s.FogOn) return;
+        if (s == null) return;
         try { __result += s.FogOffset(__instance); }
         catch (Exception e) { PatchGuard.Report("CombatAdjust.Fog", e); }
     }
@@ -84,15 +84,16 @@ internal static class CombatFogPatch
 [HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.IsTargetPositionAccurate))]
 internal static class CombatAccuracyScopePatch
 {
-    private static void Prefix(out bool __state)
+    private static void Prefix(out (bool active, bool prev) __state)
     {
-        __state = CombatScope.FogBypass;
+        if (!CombatAdjustService.AnyFog) { __state = default; return; }
+        __state = (true, CombatScope.FogBypass);
         CombatScope.FogBypass = true;
     }
 
-    private static Exception Finalizer(Exception __exception, bool __state)
+    private static Exception Finalizer(Exception __exception, (bool active, bool prev) __state)
     {
-        CombatScope.FogBypass = __state;
+        if (__state.active) CombatScope.FogBypass = __state.prev;
         return __exception;
     }
 }
@@ -207,6 +208,6 @@ internal static class MissileWaterImpactPatch
 
     private static void SetWaterVelocity(Rigidbody body, Vector3 velocity)
     {
-        if (!body.isKinematic) body.linearVelocity = velocity;
+        if (body != null && !body.isKinematic) body.linearVelocity = velocity;
     }
 }

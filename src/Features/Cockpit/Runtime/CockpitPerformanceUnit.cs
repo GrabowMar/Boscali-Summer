@@ -21,6 +21,16 @@ internal sealed class CockpitPerformanceUnit : ExtensionUnit
         typeof(AudioSourcePlayGuardPatch),
         typeof(UnitAudioSpawnCullPatch),
         typeof(UnitAudioInitWakePatch),
+        typeof(ParticleEmitCullPatch),
+        typeof(HudUnitMarkerCadencePatch),
+        typeof(MinimapIconCadencePatch),
+        typeof(CameraUnitDetailScalePatch),
+        typeof(ShipWakeCullPatch),
+        typeof(DamageParticlesLightBudgetPatch),
+        typeof(LightAnimationBudgetPatch),
+        typeof(ShockwaveMaterialCapturePatch),
+        typeof(ShockwaveMaterialLeakFixPatch),
+        typeof(NavLightSharedMaterialFixPatch),
     };
 
     public override void Install(ModuleContext ctx)
@@ -29,7 +39,11 @@ internal sealed class CockpitPerformanceUnit : ExtensionUnit
 
         PerformanceMonitor monitor = ctx.AddRunner(new PerformanceMonitor(), TickMask.Frame, subsystem: "performance", resetOrder: 90);
         monitor.Configure(settings);
-        ctx.BindState(null, monitor.ResetForScene);
+        ctx.BindState(null, () =>
+        {
+            monitor.ResetForScene();
+            monitor.Unsubscribe();
+        });
 
         BaseGameTuning tuning = ctx.AddSceneService<BaseGameTuning>(91);
         tuning.Configure(settings);

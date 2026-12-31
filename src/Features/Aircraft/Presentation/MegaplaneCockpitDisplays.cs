@@ -7,6 +7,7 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -352,6 +353,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     [SerializeField] private TextMeshPro[] podLenses;
     [SerializeField] private AeroPart[] pods;
     private readonly int[] last = new int[Fields.Length];
+    private readonly ulong[] readoutHashes = new ulong[Fields.Length];
     private readonly int[] podStates = new int[8];
     private PlayerSettings.UnitSystem shownUnits;
     private readonly string[] podLabels = { "1", "2", "3", "4", "1", "2", "3", "4" };
@@ -450,7 +452,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
         {
             Color readoutInk = palette.Accent.WithAlpha(Mathf.Clamp01(gain));
             for (int i = 0; i < readouts.Length; i++)
-                if (readouts[i] != null) readouts[i].color = readoutInk;
+                AvBind.Color(readouts[i], readoutInk);
 
             if (shownUnits != PlayerSettings.unitSystem)
             {
@@ -466,7 +468,10 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
         else if (powered)
         {
             for (int i = 0; i < readouts.Length; i++)
-                if (readouts[i] != null) readouts[i].text = string.Empty;
+            {
+                if (readouts[i] != null) readouts[i].SetCharArray(Array.Empty<char>(), 0, 0);
+                readoutHashes[i] = 0UL;
+            }
             for (int i = 0; i < podLenses.Length; i++)
                 if (podLenses[i] != null) podLenses[i].text = string.Empty;
         }
@@ -490,7 +495,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
             if (ledOn)
             {
                 Color c = state == 0 ? palette.Danger : state == 1 ? palette.Caution : palette.Ready;
-                lens.color = c.WithAlpha(Mathf.Clamp01(gain));
+                AvBind.Color(lens, c.WithAlpha(Mathf.Clamp01(gain)));
             }
         }
     }
@@ -499,10 +504,20 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     {
         if (powered && sample == last[index]) return;
         last[index] = sample;
-        readouts[index].text = index == 0 ? UnitConverter.SpeedReading(sample / 3.6f)
-            : index == 1 ? sample.ToString("000", CultureInfo.InvariantCulture) + "°"
-            : index == 2 ? UnitConverter.AltitudeReading(sample)
-            : UnitConverter.ClimbRateReading(sample / 10f);
+        TextMeshPro target = readouts[index];
+        if (target == null) return;
+        using (var sb = ZString.CreateStringBuilder())
+        {
+            if (index == 0) sb.Append(UnitConverter.SpeedReading(sample / 3.6f));
+            else if (index == 1)
+            {
+                sb.Append(sample, "000");
+                sb.Append('°');
+            }
+            else if (index == 2) sb.Append(UnitConverter.AltitudeReading(sample));
+            else sb.Append(UnitConverter.ClimbRateReading(sample / 10f));
+            AvZString.Set(target, sb.AsArraySegment(), ref readoutHashes[index]);
+        }
     }
 }
 

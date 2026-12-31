@@ -29,7 +29,7 @@ public sealed class AvControl : MonoBehaviour
     private float customGlyphSize;
     private float explicitBracket;
     private float lastSeatedWidth = -1f;
-    private bool hover, focused, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, seatDirty;
+    private bool hover, focused, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, shut, stacked, seatDirty;
     private Color? accent;
     private AvUiCue cue = AvUiCue.Press;
     private ControlMotion motion;
@@ -66,9 +66,9 @@ public sealed class AvControl : MonoBehaviour
         AvLay.Fill(c.frame.rectTransform);
         c.rail = AvLay.Solid(root, "Rail", Color.clear);
         c.rail.rectTransform.anchorMin = new Vector2(0f, 0f); c.rail.rectTransform.anchorMax = new Vector2(1f, 0f);
-        c.rail.rectTransform.pivot = new Vector2(0.5f, 0f); c.rail.rectTransform.sizeDelta = new Vector2(0f, 2f);
+        c.rail.rectTransform.pivot = new Vector2(0.5f, 0f); c.rail.rectTransform.sizeDelta = new Vector2(0f, 3f);
         c.rail.rectTransform.anchoredPosition = Vector2.zero;
-        float iconSz = isTab ? 14f : AvGridTokens.IconInline;
+        float iconSz = isTab ? 18f : AvGridTokens.IconInline;
         if (spec.Icon != AvIcon.None)
         {
             c.currentIcon = spec.Icon;
@@ -82,10 +82,11 @@ public sealed class AvControl : MonoBehaviour
             g.anchoredPosition = c.iconOnly ? Vector2.zero : c.iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
         }
         c.text = AvText.Make(root, "Label", AvTextRole.Label, spec.Label, TextAlignmentOptions.Center);
-        AvText.Fit(c.text, !isTab);
+        if (isTab) AvText.Size(c.text, TabSize);
+        AvText.Clip(c.text, !isTab);
         AvLay.Fill(c.text.rectTransform);
         bool hasInlineIcon = c.glyph != null && !c.iconOnly;
-        float iconInset = isTab ? 23f : 25f;
+        float iconInset = isTab ? 27f : 25f;
         c.SetLabelInsets(hasInlineIcon && !c.iconRight ? iconInset : 10f, 0f, hasInlineIcon && c.iconRight ? iconInset : 10f, 0f);
         c.groupGlyph = hasInlineIcon && !c.iconRight;
         c.SeatGlyph();
@@ -137,6 +138,7 @@ public sealed class AvControl : MonoBehaviour
         frame.SetVerticesDirty();
     }
 
+    internal bool IsPrimary => classes.Contains("primary");
     public bool Latched { get => latched; set { if (latched == value) return; latched = value; Restyle(); } }
     public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
     public bool Interactable { get => interactable; set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); } }
@@ -246,7 +248,7 @@ public sealed class AvControl : MonoBehaviour
     private void PlaceGlyph()
     {
         float w = Rect.rect.width;
-        if (glyph == null || text == null || w <= 1f) return;
+        if (glyph == null || text == null || stacked || w <= 1f) return;
         lastSeatedWidth = w;
         RectTransform t = text.rectTransform;
         float centre = (t.offsetMin.x + w + t.offsetMax.x) * 0.5f;
@@ -261,6 +263,33 @@ public sealed class AvControl : MonoBehaviour
 
     // Flat: no outline box; the lit state is a faint face with a rail underneath (map toolbar toggles).
     public bool Flat { get => flat; set { if (flat == value) return; flat = value; Restyle(); } }
+
+    /// <summary>Can still be opened to read about, but not used yet: no plate and faint ink until pointed at.</summary>
+    public bool Shut { get => shut; set { if (shut == value) return; shut = value; Restyle(); } }
+
+    /// <summary>Puts the sign of a tab above its word instead of beside it.</summary>
+    internal bool Stacked
+    {
+        get => stacked;
+        set
+        {
+            if (stacked == value || glyph == null) return;
+            stacked = value;
+            groupGlyph = !value;
+            AvText.Size(text, value ? StackedSize : TabSize);
+            hasCachedW = false;
+            RectTransform g = glyph.rectTransform;
+            g.anchorMin = g.anchorMax = g.pivot = value ? new Vector2(.5f, 1f) : new Vector2(0f, .5f);
+            g.anchoredPosition = value ? new Vector2(0f, -5f) : new Vector2(8f, 0f);
+            SetLabelInsets(value ? 2f : 27f, value ? 20f : 0f, value ? 2f : 10f, value ? 3f : 0f);
+            SeatGlyph();
+        }
+    }
+
+    internal const float TabSize = 17f, StackedSize = 15f;
+    // The width this tab needs with its sign beside the word, or above it, whichever way it is drawn now.
+    internal float TabWidth(bool stack) =>
+        AvText.Width(text) / text.fontSize * (stack ? StackedSize : TabSize) + (stack ? 6f : glyph != null ? 37f : 20f);
 
     public Color? Accent { get => accent; set { if (accent == value) return; accent = value; Restyle(); } }
     public float Bracket { get => explicitBracket; set { explicitBracket = value; if (frame == null) return; float next = Mathf.Max(explicitBracket, focused && interactable ? 4f : 0f); if (frame.Bracket == next) return; frame.Bracket = next; frame.SetVerticesDirty(); } }
@@ -291,7 +320,7 @@ public sealed class AvControl : MonoBehaviour
 
     public void SingleLine()
     {
-        AvText.Fit(text, false);
+        AvText.Clip(text, false);
         hasCachedW = false;
     }
 
@@ -299,7 +328,7 @@ public sealed class AvControl : MonoBehaviour
     {
         bool wrap = text.textWrappingMode == TextWrappingModes.Normal;
         AvType.Apply(text, role);
-        AvText.Fit(text, wrap);
+        AvText.Clip(text, wrap);
         hasCachedW = false;
         Restyle();
         SeatGlyph();
@@ -377,41 +406,42 @@ public sealed class AvControl : MonoBehaviour
         if (accent.HasValue && interactable && !classes.Contains("danger"))
         {
             Color a = accent.Value;
-            if (classes.Contains("primary")) { back = pressed ? Color.Lerp(a, Color.black, 0.16f) : hover ? Color.Lerp(a, Color.white, 0.25f) : a; edge = Color.clear; ink = AvStyleHost.FuiColor("ground", AvTheme.Ground); railInk = a; }
-            else if (latched || armed || pressed) { back = a.WithAlpha(pressed ? 0.32f : hover ? 0.22f : 0.18f); edge = a; ink = Color.Lerp(Color.white, a, 0.25f); railInk = a; }
-            else if (hover) { back = a.WithAlpha(0.1f); edge = a.WithAlpha(0.8f); ink = Color.white; }
-            else edge = a.WithAlpha(0.35f);
+            if (classes.Contains("primary")) { back = pressed ? Color.Lerp(a, Color.black, 0.16f) : hover ? Color.Lerp(a, Color.white, 0.25f) : a; ink = AvStyleHost.FuiColor("ground", AvTheme.Ground); railInk = a; }
+            else if (latched || armed || pressed) { back = a.WithAlpha(pressed ? 0.32f : hover ? 0.22f : 0.18f); ink = Color.white; railInk = armed ? a : AvInk.Ink; }
+            else if (hover) { back = a.WithAlpha(0.1f); ink = Color.white; railInk = a; }
+            else railInk = a.WithAlpha(0.45f);
+            edge = Color.clear;
         }
         bool isTab = baseClass == "tab" || classes == "tab";
         // Shut tabs sit flat on the bar so the strip reads as one rule with one open face, not three boxes.
         if (isTab && !latched && !armed && !pressed && !hover) back = back.WithAlpha(0f);
         if (flat)
         {
-            Color lit = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            Color lit = AvInk.Ink;
             edge = Color.clear;
             // The game blends UI in linear space, so a cyan wash reads about 2x brighter than its alpha suggests.
-            back = interactable && pressed ? Color.white.WithAlpha(0.07f) : latched ? lit.WithAlpha(0.07f) : interactable && hover ? Color.white.WithAlpha(0.03f) : Color.clear;
+            back = interactable && pressed ? Color.white.WithAlpha(0.07f) : latched ? lit.WithAlpha(0.04f) : interactable && hover ? Color.white.WithAlpha(0.03f) : Color.clear;
             if (latched && interactable) ink = Color.Lerp(Color.white, lit, 0.2f);
             railInk = latched ? lit : Color.clear;
+        }
+        if (shut && interactable && !latched && !hover && !pressed && !focused)
+        {
+            back = edge = Color.clear;
+            railInk = Color.clear;
+            ink = AvInk.Muted;
         }
         if (iconOnly && interactable && !accent.HasValue && (latched || armed))
         {
             Color selectInk = AvStyleHost.FuiColor("select", AvTheme.Accent);
             back = Color.Lerp(back, selectInk, hover ? 0.24f : 0.16f);
-            edge = Color.Lerp(edge, selectInk, 0.72f);
-            ink = Color.Lerp(Color.white, selectInk, 0.28f);
+            ink = Color.white;
         }
         bool primary = classes.Contains("primary");
         bool tabOrSegment = isTab || baseClass == "seg-option";
-        // One bevel identifies a primary key. Selection uses the same underline on every strip.
-        float cut = primary && !flat && !iconOnly ? 5f : 0f;
-        if (frame.TacticalCut != cut) { frame.TacticalCut = cut; frame.SetVerticesDirty(); }
         if (tabOrSegment && interactable && latched && hover && !pressed)
             back = Color.Lerp(back, ink, .08f);
-        float nextShade = tabOrSegment || flat ? 0f : .07f;
+        const float nextShade = 0f;
         if (!Mathf.Approximately(frame.Shade, nextShade)) { frame.Shade = nextShade; frame.SetVerticesDirty(); }
-        frame.SetTopSpecular(!flat && !tabOrSegment && interactable && !pressed && back.a > .75f
-            ? AvInk.Ink.WithAlpha(primary ? .20f : .045f) : Color.clear);
         float nextStroke = edge.a > 0f ? 1f : 0f;
         if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
         if (focused && interactable && !pressed)

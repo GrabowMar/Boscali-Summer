@@ -153,7 +153,8 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
             return;
         }
 
-        if (fires.Count >= MaximumFireSites) return;
+        int siteCap = Mathf.Clamp(FxBus.Profile.FireSiteCap, 8, MaximumFireSites);
+        if (fires.Count >= siteCap) return;
         var site = new FireSite
         {
             Position = position,
@@ -200,8 +201,21 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
         if (burnMarks) FlushBurnMarks();
         if (pendingTreeClears.Count > 0) FlushTreeClears();
 
+        bool allowLights = !FxBus.Profile.ReducedFlashes && FxBus.Profile.FireLightCap > 0;
         for (int i = 0; i < litVisuals.Length; i++)
-            if (litVisuals[i] != null && litVisuals[i].Active && !litVisuals[i].Sleeping) litVisuals[i].SetLight(true);
+        {
+            FireVisualPool.Visual v = litVisuals[i];
+            if (v == null) continue;
+            if (!allowLights)
+            {
+                v.SetLight(false);
+                litVisuals[i] = null;
+            }
+            else if (v.Active && !v.Sleeping)
+            {
+                v.SetLight(true);
+            }
+        }
 
         if (Time.unscaledTime >= nextTick)
         {
@@ -300,11 +314,23 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
         float distA = float.MaxValue, distB = float.MaxValue, distC = float.MaxValue;
         int smokeAcquireBudget = 1;
 
-        const float FireCullDistanceSq = 12500f * 12500f;
-        const float FireWakeDistanceSq = 11500f * 11500f;
-        const float FlameCullDistanceSq = 5500f * 5500f;
-        const float FlameWakeDistanceSq = 4800f * 4800f;
-        const float LightDistanceSq = 1200f * 1200f;
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        int lightCap = vp.ReducedFlashes ? 0 : Mathf.Clamp(vp.FireLightCap, 0, litVisuals.Length);
+        float optCullFactor = vp.Optimization >= OptimizationTier.MaxFps ? 0.55f
+            : vp.Optimization == OptimizationTier.Aggressive ? 0.72f
+            : vp.Optimization == OptimizationTier.Balanced ? 0.88f : 1.0f;
+        float fireCullM = 12500f * optCullFactor;
+        float fireWakeM = 11500f * optCullFactor;
+        float flameCullM = 5500f * optCullFactor;
+        float flameWakeM = 4800f * optCullFactor;
+        float lightCullM = vp.FxLightCullM > 0f ? Mathf.Min(1200f, vp.FxLightCullM) : 1200f;
+
+        float fireCullDistanceSq = fireCullM * fireCullM;
+        float fireWakeDistanceSq = fireWakeM * fireWakeM;
+        float flameCullDistanceSq = flameCullM * flameCullM;
+        float flameWakeDistanceSq = flameWakeM * flameWakeM;
+        float lightDistanceSq = lightCullM * lightCullM;
+        Vector3 camFwd = camera != null ? camera.transform.forward : Vector3.forward;
 
         for (int i = fires.Count - 1; i >= 0; i--)
         {
@@ -325,14 +351,14 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
                 QueueCellTreeClear(site);
             }
 
-            float distToCamSq = camera != null
-                ? (camPos - site.Position.ToLocalPosition()).sqrMagnitude
-                : 0f;
+            Vector3 localPos = site.Position.ToLocalPosition();
+            Vector3 toSite = localPos - camPos;
+            float distToCamSq = camera != null ? toSite.sqrMagnitude : 0f;
 
             bool flameSleep = camera != null && distToCamSq >
-                (site.Visual?.Sleeping == true ? FlameWakeDistanceSq : FlameCullDistanceSq);
+                (site.Visual?.Sleeping == true ? flameWakeDistanceSq : flameCullDistanceSq);
             bool shouldSleep = camera != null && distToCamSq >
-                (site.BuildingSmoke?.Sleeping == true ? FireWakeDistanceSq : FireCullDistanceSq);
+                (site.BuildingSmoke?.Sleeping == true ? fireWakeDistanceSq : fireCullDistanceSq);
 
             site.Visual?.SetSleeping(flameSleep);
             site.BuildingSmoke?.SetSleeping(shouldSleep);
@@ -343,7 +369,7 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
 
             if (!flameSleep && site.Visual != null)
             {
-                site.Visual.SetPosition(site.Position);
+                site.Visual.SetLocalPosition(localPos);
                 site.Visual.SetClusterScale(site.ClusterScale);
                 site.Visual.CameraDistance = distMeters;
                 site.Visual.LodScale = Mathf.Lerp(1f, 0.28f, Mathf.InverseLerp(500f, 4500f, distMeters));
@@ -356,7 +382,8 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
             {
                 if (site.BuildingSmoke != null)
                 {
-                    site.BuildingSmoke.SetPosition(site.Forest ? site.SmokePosition : site.Position);
+                    if (site.Forest) site.BuildingSmoke.SetPosition(site.SmokePosition);
+                    else site.BuildingSmoke.SetLocalPosition(localPos);
                     site.BuildingSmoke.SetForestClusterScale(site.ClusterScale);
                     site.BuildingSmoke.CameraDistance = distMeters;
                     site.BuildingSmoke.SetPhase(
@@ -369,8 +396,7 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
             {
                 if (!site.Forest && site.BurningBuilding == null && site.BurningMapBuilding == null)
                 {
-                    Vector3 local = site.Position.ToLocalPosition();
-                    BuildingFootprint.FindBuildings(local, colliderBuffer, out site.BurningBuilding, out site.BurningMapBuilding);
+                    BuildingFootprint.FindBuildings(localPos, colliderBuffer, out site.BurningBuilding, out site.BurningMapBuilding);
                 }
                 bool buildingFire = site.BurningBuilding != null || site.BurningMapBuilding != null;
                 if (site.BuildingSmoke == null && !GameManager.IsHeadless && smokeAcquireBudget > 0 && !shouldSleep)
@@ -385,12 +411,14 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
                             : FuelDepotSmokePool.SmokeProfile.Building);
                     if (site.BuildingSmoke != null) smokeAcquireBudget--;
                     if (buildingFire && site.BuildingSmoke != null)
-                        ParticleFx.Spawn("fx-fuel-fireball", site.Position.ToLocalPosition(), Quaternion.identity, Mathf.Clamp(halfExtents.magnitude / 30f, 0.5f, 2.5f));
+                        ParticleFx.Spawn("fx-fuel-fireball", localPos, Quaternion.identity, Mathf.Clamp(halfExtents.magnitude / 30f, 0.5f, 2.5f));
                     site.BuildingSmoke?.SetForestClusterScale(site.ClusterScale);
                 }
                 site.NextSmoke = site.BuildingSmoke == null ? now + 2.4f : float.MaxValue;
             }
-            if (camera == null || site.Visual == null || flameSleep || distToCamSq >= LightDistanceSq || !site.Visual.HasExposedEdges) continue;
+            if (lightCap <= 0 || camera == null || site.Visual == null || flameSleep || distToCamSq >= lightDistanceSq || !site.Visual.HasExposedEdges) continue;
+            // Frustum-cull distant fire point lights behind the camera so URP lights go to visible fires.
+            if (distToCamSq > 120f * 120f && Vector3.Dot(toSite, camFwd) < 0f) continue;
             float d = distToCamSq;
             if (d < distA)
             {
@@ -406,11 +434,13 @@ internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IClient
             else if (d < distC) { distC = d; nearestC = site.Visual; }
         }
 
-        litVisuals[0] = nearestA; litVisuals[1] = nearestB; litVisuals[2] = nearestC;
+        litVisuals[0] = lightCap >= 1 && nearestA != null && FxFrame.TryClaimPointLight(distA, priority: false) ? nearestA : null;
+        litVisuals[1] = lightCap >= 2 && nearestB != null && FxFrame.TryClaimPointLight(distB, priority: false) ? nearestB : null;
+        litVisuals[2] = lightCap >= 3 && nearestC != null && FxFrame.TryClaimPointLight(distC, priority: false) ? nearestC : null;
         for (int i = 0; i < fires.Count; i++)
         {
             FireVisualPool.Visual visual = fires[i].Visual;
-            visual?.SetLight(visual == litVisuals[0] || visual == litVisuals[1] || visual == litVisuals[2]);
+            visual?.SetLight(visual != null && (visual == litVisuals[0] || visual == litVisuals[1] || visual == litVisuals[2]));
         }
         if (topologyDirty) RefreshForestTopology();
     }

@@ -76,11 +76,12 @@ internal static class Uh14Template
         LandingGear[] gear = FitSkids(aircraft, parts);
         FitSensors(encyclopedia, aircraft, parts, nodes);
         Uh14Systems systems = prefab.AddComponent<Uh14Systems>();
-        systems.Bind(aircraft, parts, nodes, shafts[0], gear);
+        systems.Bind(aircraft, parts, nodes, shafts, gear);
         Uh14Weapons.Fit(encyclopedia, aircraft, parameters, nodes);
         Uh14Cockpit.Fit(aircraft, parameters, parts, nodes, engine);
         Uh14Visuals.Paint(aircraft, parameters, nodes);
 
+        AirframeSound.Give(aircraft, "uh14", rotors: true);
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeHitboxes.Wire(aircraft);
         prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
@@ -334,6 +335,7 @@ internal static class Uh14Template
             shaft.transmission = aircraft.GetComponentInChildren<Transmission>(true);
             shaft.bladeLength = Uh14Domain.RotorRadiusM;
             shaft.nominalRPM = Uh14Domain.RotorRpm;
+            shaft.pitch = 1.12f; // three blades pass 15.2 times a second; the recording has 13.5 beats
             shaft.nominalPower = Uh14Domain.GearboxPowerW * .5f;
             shaft.liftNumber = lift;
             shaft.yawCollective = 0f;
@@ -345,6 +347,9 @@ internal static class Uh14Template
             shaft.transform.localScale = Vector3.one;
             shaft.transform.SetPositionAndRotation(hub.position, root.rotation * Quaternion.Euler(Uh14Domain.RotorTiltDeg, 0f, 0f));
         }
+        // A narrower blade drags less as it lifts less: with the donor's drag the rotor takes more power than the engine has, and runs down.
+        shown.dragBase *= Uh14Domain.LiftScale;
+        shown.dragExponent *= Uh14Domain.LiftScale;
         // Both halves alike, or the pair would pull to one side.
         felt.collectiveTravel = shown.collectiveTravel;
         felt.collectiveMin = shown.collectiveMin;
@@ -427,7 +432,7 @@ internal static class Uh14Template
             AeroPart host = parts["Fuselage_Cabin"];
             LandingGear leg = legs[i];
             leg.name = "Skid_" + (front ? "Front" : "Rear") + (side < 0f ? "_L" : "_R");
-            Vector3 axle = root.TransformPoint(new Vector3(side * Uh14Domain.SkidHalfTrackM,
+            Vector3 axle = root.TransformPoint(new Vector3(side * Uh14Domain.SkidContactHalfM,
                 radius - Uh14Domain.SpawnOffsetY, front ? Uh14Domain.SkidContactFrontM : Uh14Domain.SkidContactRearM));
             foreach (Animator old in leg.GetComponentsInChildren<Animator>(true)) old.enabled = false;
             foreach (Collider old in leg.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(old);

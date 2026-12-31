@@ -1,6 +1,6 @@
 namespace BoscaliSummer.Core.Ai.Chatter;
 
-// How one channel's radio sounds: band, grit, a static bed while keyed, and its key-up/squelch family.
+// How one channel's radio sounds on the shared bus: band, grit, a static bed while keyed, and its key-up/squelch family.
 internal readonly struct ChatterBusProfile
 {
     public readonly float HighPassHz, LowPassHz, Distortion, HissLevel;
@@ -34,4 +34,10 @@ internal readonly struct ChatterBusProfile
     };
 
     public static ChatterBusProfile For(ChatterChannel channel) => Table[(int)channel];
+
+    // How badly the speaker's own radio is failing (0 to 1): last words come from a burning aircraft or a sinking ship.
+    public static float Strain(string evt) =>
+        evt == null ? 0f
+        : evt.EndsWith(".lastwords", System.StringComparison.Ordinal) || evt == "command.shiplost" ? 1f
+        : evt == "wing.damaged" || evt == "command.carrierevac" ? 0.6f : 0f;
 }

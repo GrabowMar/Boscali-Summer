@@ -42,6 +42,11 @@
     <Compile Include="../../src/Core/Util/Bytes.cs" Link="Util/Bytes.cs" />
     <Compile Include="../../src/Core/Util/TextClean.cs" Link="Util/TextClean.cs" />
     <Compile Include="../../src/Core/Util/JsonHelp.cs" Link="Util/JsonHelp.cs" />
+    <Compile Include="../../src/Core/Effects/Fx/VisualQualityProfile.cs" Link="Effects/Fx/VisualQualityProfile.cs" />
+    <Compile Include="../../src/Core/Effects/PostFx/CinematicGradeMath.cs" Link="Effects/PostFx/CinematicGradeMath.cs" />
+    <Compile Include="../../src/Core/Effects/Immersion/FlareVfxMath.cs" Link="Effects/Immersion/FlareVfxMath.cs" />
+    <Compile Include="../../src/Core/Effects/Immersion/EngineVfxMath.cs" Link="Effects/Immersion/EngineVfxMath.cs" />
+    <Compile Include="../../src/Core/Effects/Immersion/SurfaceWakeMath.cs" Link="Effects/Immersion/SurfaceWakeMath.cs" />
 
     <!-- Tier 1B: Pure UI Stylesheet, Palette, Vector Strokes, Layout Math, Formatting & Picking -->
     <Compile Include="../../src/Core/Ui/Pure/*.cs" LinkBase="Ui/Pure" />
@@ -62,14 +67,21 @@
     <Compile Include="../../src/Core/Ai/Tactical/*.cs" LinkBase="Ai/Tactical" />
     <Compile Include="../../src/Core/Ai/Strategic/AirDefenceRings.cs" Link="Ai/Strategic/AirDefenceRings.cs" />
     <Compile Include="../../src/Core/Ai/Strategic/ControlZones.cs" Link="Ai/Strategic/ControlZones.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/SectorBorders.cs" Link="Ai/Strategic/SectorBorders.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/ThreatPictureIntel.cs" Link="Ai/Strategic/ThreatPictureIntel.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/ThreatMap.cs" Link="Ai/Strategic/ThreatMap.cs" />
+    <Compile Include="../../src/Core/Ai/Strategic/SectorControlCache.cs" Link="Ai/Strategic/SectorControlCache.cs" />
+    <Compile Include="../../src/Core/State/WarSectorTypes.cs" Link="State/WarSectorTypes.cs" />
     <Compile Include="../../src/Core/Ai/Strategic/ThreatPictureModels.cs" Link="Ai/Strategic/ThreatPictureModels.cs" />
     <Compile Include="../../src/Core/Ai/Chatter/ChatterBusProfile.cs" Link="Ai/Chatter/ChatterBusProfile.cs" />
     <Compile Include="../../src/Core/Ai/Chatter/ChatterDirector.cs" Link="Ai/Chatter/ChatterDirector.cs" />
     <Compile Include="../../src/Core/Ai/Chatter/ChatterScript.cs" Link="Ai/Chatter/ChatterScript.cs" />
-    <Compile Include="../../src/Core/Ai/Chatter/ChatterSpeech.cs" Link="Ai/Chatter/ChatterSpeech.cs" />
     <Compile Include="../../src/Core/Ai/Chatter/ChatterTypes.cs" Link="Ai/Chatter/ChatterTypes.cs" />
+    <Compile Include="../../src/Core/Ai/Chatter/RadioVoiceChain.cs" Link="Ai/Chatter/RadioVoiceChain.cs" />
 
     <!-- Tier 2A: FUI Widget Toolkit -->
+    <Compile Include="../../src/Core/Ui/ThirdParty/ZString/ZString.cs" Link="Ui/ThirdParty/ZString/ZString.cs" />
+    <Compile Include="../../src/Core/Ui/AvZString.cs" Link="Ui/AvZString.cs" />
     <Compile Include="../../src/Core/Ui/Fui/*.cs" LinkBase="Ui/Fui" />
 
     <!-- Tier 2B: Reusable Canvas, Vector, Theme, Typography, Audio Synth, HUD & Tactical Map Layer Primitives -->

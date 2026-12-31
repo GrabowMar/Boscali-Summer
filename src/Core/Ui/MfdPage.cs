@@ -231,9 +231,16 @@ internal sealed class MfdPageHost : BoscaliSummer.Core.Lifecycle.ITickRunner, IS
     private const float IdleIntervalSeconds = 0.5f;
     private bool wasMapActive;
     private float nextIdleTick;
+    private int cachedSceneHandle = int.MinValue;
+    private bool cachedSceneAllowed;
 
     public void Tick(float dt)
     {
+        if (!CanAutoInstall())
+        {
+            wasMapActive = false;
+            return;
+        }
         if (!ShouldTickActive())
         {
             if (SceneSingleton<DynamicMap>.i == null) return;
@@ -243,6 +250,19 @@ internal sealed class MfdPageHost : BoscaliSummer.Core.Lifecycle.ITickRunner, IS
         }
         AvConsole.ParkHidden();
         MfdPages.Tick();
+    }
+
+    private bool CanAutoInstall()
+    {
+        GameState state = GameManager.gameState;
+        if (state != GameState.SinglePlayer && state != GameState.Multiplayer) return false;
+        UnityEngine.SceneManagement.Scene scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (scene.handle != cachedSceneHandle)
+        {
+            cachedSceneHandle = scene.handle;
+            cachedSceneAllowed = BezelRegistry.CanAutoInstall(scene.name, isPlayableState: true);
+        }
+        return cachedSceneAllowed;
     }
 
     private bool ShouldTickActive()
@@ -257,7 +277,10 @@ internal sealed class MfdPageHost : BoscaliSummer.Core.Lifecycle.ITickRunner, IS
     {
         wasMapActive = false;
         nextIdleTick = 0f;
+        cachedSceneHandle = int.MinValue;
+        cachedSceneAllowed = false;
         MfdPages.ResetAll();
+        BoscaliSummer.Core.Game.MfdPanelInstaller.ClearSharedMfd();
         HudLayer.ResetScene();
         AvLabelPool.ClearCache();
     }
@@ -266,7 +289,10 @@ internal sealed class MfdPageHost : BoscaliSummer.Core.Lifecycle.ITickRunner, IS
     {
         wasMapActive = false;
         nextIdleTick = 0f;
+        cachedSceneHandle = int.MinValue;
+        cachedSceneAllowed = false;
         MfdPages.ResetAll();
+        BoscaliSummer.Core.Game.MfdPanelInstaller.ClearSharedMfd();
         HudLayer.Teardown();
         AvConsole.ClearRegistry();
         AvLabelPool.ClearCache();

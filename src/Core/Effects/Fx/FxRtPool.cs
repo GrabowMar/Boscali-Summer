@@ -20,6 +20,7 @@ internal static class FxRtPool
     private static readonly Dictionary<RenderTexture, long> owned =
         new Dictionary<RenderTexture, long>(MaxEntries);
     private static readonly HashSet<RenderTexture> sky = new HashSet<RenderTexture>();
+    private static readonly List<RenderTexture> deadScratch = new List<RenderTexture>(8);
     private static long usedBytes, skyBytes;
 
     public static long SkyBytes => skyBytes;
@@ -30,6 +31,8 @@ internal static class FxRtPool
         long bytes = FxBudget.RtBytes(target.width, target.height,
             FxBudget.ColourBits(target.format), target.depth);
         if (owned.ContainsKey(target)) return true;
+        if (owned.Count >= MaxEntries || (skyTarget ? skyBytes + bytes > SkyCapBytes : usedBytes + bytes > CapBytes))
+            PruneDead();
         if (owned.Count >= MaxEntries) return false;
         if (skyTarget)
         {
@@ -71,12 +74,44 @@ internal static class FxRtPool
         state["fxRtCount"] = owned.Count;
     }
 
+    internal static void PruneDead()
+    {
+        if (owned.Count == 0) return;
+        deadScratch.Clear();
+        foreach (RenderTexture target in owned.Keys)
+            if (target == null) deadScratch.Add(target);
+        for (int i = 0; i < deadScratch.Count; i++)
+        {
+            RenderTexture dead = deadScratch[i];
+            if (!owned.TryGetValue(dead, out long bytes)) continue;
+            owned.Remove(dead);
+            if (sky.Remove(dead))
+            {
+                skyBytes -= bytes;
+                if (skyBytes < 0) skyBytes = 0;
+            }
+            else
+            {
+                usedBytes -= bytes;
+                if (usedBytes < 0) usedBytes = 0;
+            }
+        }
+        deadScratch.Clear();
+    }
+
     internal static void ReleaseAll()
     {
         foreach (RenderTexture target in owned.Keys)
-            if (target != null) UnityEngine.Object.Destroy(target);
+        {
+            if (target != null)
+            {
+                target.Release();
+                UnityEngine.Object.Destroy(target);
+            }
+        }
         owned.Clear();
         sky.Clear();
+        deadScratch.Clear();
         usedBytes = 0;
         skyBytes = 0;
     }

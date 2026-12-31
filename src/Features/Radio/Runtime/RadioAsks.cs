@@ -15,6 +15,7 @@ internal sealed class RadioAsks
     private readonly HashSet<int> known = new HashSet<int>(), active = new HashSet<int>(), seen = new HashSet<int>();
     private readonly Dictionary<string, bool> ready = new Dictionary<string, bool>(StringComparer.Ordinal);
     private readonly HashSet<string> listed = new HashSet<string>(StringComparer.Ordinal);
+    private readonly List<string> gone = new List<string>();
     private bool contractsBaseline, perksBaseline, couldStrike = true;
     private float lastContract = float.NegativeInfinity, lastPerk = float.NegativeInfinity, lastDrones = float.NegativeInfinity;
     private int selectWhenActive;
@@ -109,9 +110,10 @@ internal sealed class RadioAsks
 
         if (ready.Count > listed.Count)
         {
-            var gone = new List<string>();
+            gone.Clear();
             foreach (string label in ready.Keys) if (!listed.Contains(label)) gone.Add(label);
-            foreach (string label in gone) ready.Remove(label);
+            for (int i = 0; i < gone.Count; i++) ready.Remove(gone[i]);
+            gone.Clear();
         }
         perksBaseline = true;
         if (candidate == null || !airborne || radio.Now - lastPerk < PerkGap) return;

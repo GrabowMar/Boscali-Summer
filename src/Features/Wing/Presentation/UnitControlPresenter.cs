@@ -9,8 +9,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
 {
     /// <summary>
     /// Presentation coordinator for direct ground/naval/emplacement/aircraft unit possession.
-    /// Owns the vanilla-integrated <see cref="UnitControlCameraState"/> (with GTA VI-inspired
-    /// aerial unit-switch transitions), procedural <see cref="UnitSwitchAudio"/>, ultra-vanilla
+    /// Owns the vanilla-integrated <see cref="UnitControlCameraState"/> (with its
+    /// satellite unit switch), procedural <see cref="UnitSwitchAudio"/>, ultra-vanilla
     /// <see cref="UnitControlHud"/>, and tactical map <see cref="UnitControlMapOverlay"/>.
     /// </summary>
     [DefaultExecutionOrder(60)]
@@ -154,7 +154,6 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 cam,
                 fromUnit,
                 toUnit,
-                fromTacticalMap,
                 targetCallsign,
                 targetKind,
                 () =>
@@ -303,6 +302,17 @@ namespace BoscaliSummer.Features.Wing.Presentation
             return true;
         }
 
+        public bool HasCamera(CameraStateManager cam) => cameraState != null && cam.currentState == cameraState;
+
+        /// <summary>From another view back to the driven unit's own, as it was left.</summary>
+        public bool ReturnToUnit(CameraStateManager cam, Unit unit)
+        {
+            if (cameraState == null || cameraState.ControlledUnit != unit) return false;
+            cam.SetFollowingUnit(unit);
+            cam.SwitchState(cameraState);
+            return true;
+        }
+
         public bool TryGetAimQuery(
             out Vector3 rayOrigin,
             out Vector3 rayDirection,
@@ -350,7 +360,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             {
                 if (now.Ammo < shotAmmo && !weapon.energy && cameraState != null)
                     cameraState.Kick(weapon.missile ? 0.35f : UnitCameraFraming.ShotKick(weapon.massPerRound, weapon.muzzleVelocity), ownGun: true);
-                if (shotLoad < 0.99f && now.Reload01 >= 0.99f && time - shotLoadingSince > 1.5f) VisorSound.Play(VisorClip.Ok);
+                if (shotLoad < 0.99f && now.Reload01 >= 0.99f && time - shotLoadingSince > 1.5f) VisorSound.Play(VisorClip.Ready);
             }
             if (now.Reload01 < 0.99f && (shotLoad >= 0.99f || slot != shotSlot)) shotLoadingSince = time;
             shotUnit = s.UnitPersistentId;
@@ -381,7 +391,10 @@ namespace BoscaliSummer.Features.Wing.Presentation
             // Safety guard: if another system forced CameraStateManager out of our state mid-transition, clear flag cleanly.
             CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
             if (cameraState.IsTransitioning && cam != null && cam.currentState != cameraState)
-                cameraState.CancelTransition(invokeCallback: true);
+            {
+                if (cameraState.CanResume(cam) && !UnitControlState.GameMaster) cam.SwitchState(cameraState);
+                else cameraState.CancelTransition(invokeCallback: true);
+            }
 
             if (hud != null)
             {
@@ -470,7 +483,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             onComplete?.Invoke();
         }
 
-        private static SurfaceUnitKind ResolveUnitKind(Unit unit)
+        internal static SurfaceUnitKind ResolveUnitKind(Unit unit)
         {
             if (unit == null) return SurfaceUnitKind.None;
             if (unit is Aircraft) return SurfaceUnitKind.Aircraft;

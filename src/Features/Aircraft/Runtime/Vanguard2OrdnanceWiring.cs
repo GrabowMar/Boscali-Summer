@@ -28,17 +28,21 @@ internal static class Vanguard2OrdnanceWiring
         typeof(VeilOpticalCheckPatch),
         typeof(VeilIrLockCheckPatch),
         typeof(VeilHangarInfoPatch),
+        typeof(CathodeGlassSightPatch),
     };
 
     internal static void RegisterStores(ModuleContext ctx)
     {
         // Deterministic registration order (identical on host and clients):
-        // Watchtower2 -> Wasp -> Hornet -> Hailstorm -> Crockett -> Tecton -> DropTank -> Veil -> Tempest -> Viper -> Skyweb.
+        // Watchtower2 -> Wasp -> Hornet -> Hailstorm -> Crockett -> Tecton -> DropTank -> Veil -> Tempest -> Viper -> Skyweb
+        // -> Kraken -> Cathode.
         Watchtower2Store.Register(ctx);
         WaspHornetStore.Register();
         HailstormStore.Register();
         CrockettTectonStore.Register(ctx);
         UtilitiesWildcardsStore.Register(ctx);
+        KrakenStore.Register();
+        CathodeStore.Register();
     }
 
     internal static void RegisterNet(ModuleContext ctx)
@@ -66,12 +70,14 @@ internal static class Vanguard2OrdnanceWiring
         HailstormStore.Reset();
         WaspHornetStore.Reset();
         UtilitiesWildcardsStore.Reset();
+        KrakenStore.Reset();
         TectonAttenuationService.RestoreAll();
         TectonRuntime.Clear();
         VeilPodService.Clear();
         VeilCloudRegistry.Clear();
         TempestRuntime.Clear();
         SkywebRuntime.Clear();
+        CathodeView.ReleaseShared();
     }
 
     internal static void EnsurePrefabs(bool byGame)
@@ -79,6 +85,7 @@ internal static class Vanguard2OrdnanceWiring
         WaspHornetStore.EnsureRegistered(byGame);
         CrockettTectonStore.EnsureRegistered(byGame);
         UtilitiesWildcardsStore.EnsureRegistered(byGame);
+        KrakenStore.EnsureRegistered(byGame);
     }
 
     internal static void AttachMissile(Missile missile)
@@ -160,5 +167,6 @@ internal static class Vanguard2OrdnanceWiring
         WaspHornetStore.ApplyLabels(encyclopedia, allWeaponInfos);
         CrockettTectonStore.ApplyLabels(encyclopedia, allWeaponInfos);
         UtilitiesWildcardsStore.ApplyLabels(encyclopedia, allWeaponInfos);
+        KrakenStore.ApplyLabels();
     }
 }

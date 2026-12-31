@@ -13,9 +13,9 @@ namespace BoscaliSummer.Core.Ui;
 /// </summary>
 public sealed class AvSection : AvPart
 {
-    private const float TopPad = 6f, Line = 22f, ChevronW = 14f;
+    private const float TopPad = 18f, Line = 24f, ChevronW = 14f, IconSize = 20f, TitleX = 28f;
     private readonly TMP_Text icon, title, caption;
-    private readonly Image rule, ruleAccent;
+    private readonly Image rule;
     private AvFrame hitBack;
     private TMP_Text chevron;
     private Action<bool> onToggle;
@@ -28,7 +28,7 @@ public sealed class AvSection : AvPart
     public AvSection(RectTransform parent, AvIcon glyph, string titleText, string captionText = null)
     {
         Rect = AvLay.Child(parent, "Section " + titleText);
-        icon = AvIcons.Make(Rect, glyph, 16f, Color.white);
+        icon = AvIcons.Make(Rect, glyph, IconSize, Color.white);
         icon.raycastTarget = false;
         title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
         title.raycastTarget = false;
@@ -38,9 +38,6 @@ public sealed class AvSection : AvPart
         rule = AvLay.Solid(Rect, "Rule", Color.clear);
         rule.raycastTarget = false;
         rule.enabled = false;
-        ruleAccent = AvLay.Solid(Rect, "RuleAccent", Color.clear);
-        ruleAccent.raycastTarget = false;
-        ruleAccent.enabled = false;
         Restyle();
     }
 
@@ -99,13 +96,13 @@ public sealed class AvSection : AvPart
     {
         float padX = collapsible ? 6f : 0f;
         float rightReserve = collapsible ? ChevronW + 10f + padX : 0f;
-        float inner = Mathf.Max(1f, width - 26f - padX - rightReserve), titleW = AvText.Width(title);
+        float inner = Mathf.Max(1f, width - TitleX - 2f - padX - rightReserve), titleW = AvText.Width(title);
         captionW = AvText.Width(caption);
         title.textWrappingMode = titleW > inner || title.text.Contains('\n') ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         titleH = title.textWrappingMode == TextWrappingModes.Normal ? Mathf.Max(Line, AvText.Height(title, inner) + 4f) : Line;
-        twoLines = caption.text.Length > 0 && (titleH > Line || caption.text.Contains('\n') || 26f + padX + titleW + 16f + captionW + rightReserve > width);
+        twoLines = caption.text.Length > 0 && (titleH > Line || caption.text.Contains('\n') || TitleX + 2f + padX + titleW + 16f + captionW + rightReserve > width);
         caption.textWrappingMode = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
-        captionH = twoLines ? Mathf.Max(Line, AvText.Height(caption, Mathf.Max(1f, width - 26f - padX)) + 4f) : Line;
+        captionH = twoLines ? Mathf.Max(Line, AvText.Height(caption, Mathf.Max(1f, width - TitleX - 2f - padX)) + 4f) : Line;
         return TopPad + titleH + (twoLines ? captionH : 0f) + (collapsible ? 4f : 0f);
     }
 
@@ -118,8 +115,8 @@ public sealed class AvSection : AvPart
         float rightEdge = collapsible ? slot.W - ChevronW - 10f - padX : slot.W - 2f;
         if (hitBack != null) AvLay.Place(hitBack.rectTransform, 0f, TopPad - 2f, slot.W, slot.H - TopPad + 2f);
         if (chevron != null) AvLay.Place(chevron.rectTransform, slot.W - ChevronW - padX - 2f, rowY + (Line - ChevronW) * 0.5f, ChevronW, ChevronW);
-        AvLay.Place(icon.rectTransform, 1f + padX, rowY + 3f, 16f, 16f);
-        float titleX = 24f + padX;
+        AvLay.Place(icon.rectTransform, 1f + padX, rowY + (Line - IconSize) * .5f, IconSize, IconSize);
+        float titleX = TitleX + padX;
         float titleW = rightEdge - titleX - (!twoLines && caption.text.Length > 0 ? captionW + 14f : 0f);
         AvLay.Place(title.rectTransform, titleX, rowY, Mathf.Max(0f, titleW), titleH);
         title.alignment = titleH > Line ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
@@ -131,23 +128,7 @@ public sealed class AvSection : AvPart
         if (collapsible)
         {
             rule.enabled = collapsed && !hover;
-            ruleAccent.enabled = false;
             AvLay.Place(rule.rectTransform, padX, slot.H - 1f, Mathf.Max(0f, slot.W - 2f * padX), 1f);
-        }
-        else
-        {
-            float ruleStart = titleX + AvText.Width(title) + 10f;
-            float ruleEnd = caption.text.Length > 0 ? rightEdge - captionW - 10f : rightEdge;
-            float gap = ruleEnd - ruleStart;
-            bool showRule = !twoLines && titleH <= Line && gap >= 28f;
-            rule.enabled = showRule;
-            ruleAccent.enabled = showRule;
-            if (showRule)
-            {
-                float accentW = Mathf.Min(18f, gap * 0.25f);
-                AvLay.Place(ruleAccent.rectTransform, ruleStart, rowY + Line * 0.5f, accentW, 1f);
-                AvLay.Place(rule.rectTransform, ruleStart + accentW, rowY + Line * 0.5f, gap - accentW, 1f);
-            }
         }
     }
 
@@ -156,18 +137,13 @@ public sealed class AvSection : AvPart
         AvBind.Color(title, hover && collapsible ? AvInk.Select : AvStyleHost.FuiInk("section-title", AvTheme.TextPrimary));
         AvBind.Color(icon, hover && collapsible ? AvInk.Select : AvStyleHost.FuiInk("section-icon", AvTheme.Dim));
         AvBind.Color(caption, AvStyleHost.FuiInk("section-caption", AvTheme.Dim));
-        AvBind.Color(rule, AvInk.Hairline.WithAlpha(collapsible ? .38f : .48f));
-        AvBind.Color(ruleAccent, AvInk.Select.WithAlpha(.65f));
+        AvBind.Color(rule, AvInk.Hairline.WithAlpha(.38f));
         if (hitBack != null)
         {
-            Color fill = hover ? AvInk.Surface.WithAlpha(.75f)
-                : !collapsed ? AvInk.Surface.WithAlpha(.55f)
-                : Color.clear;
             hitBack.Stroke = 0f;
-            hitBack.SetLeftBar(!collapsed ? 2f : 0f, AvInk.Select);
-            hitBack.Paint(fill, Color.clear);
+            hitBack.Paint(hover ? AvInk.Surface.WithAlpha(.75f) : Color.clear, Color.clear);
             rule.enabled = collapsed && !hover;
         }
-        if (chevron != null) AvBind.Color(chevron, hover || !collapsed ? AvInk.Select : AvInk.Dim);
+        if (chevron != null) AvBind.Color(chevron, hover ? AvInk.Ink : AvInk.Dim);
     }
 }

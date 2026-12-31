@@ -14,22 +14,41 @@ internal static class PilotOutfit
     private static readonly List<SkinnedMeshRenderer> dressed = new List<SkinnedMeshRenderer>(16);
     private static Mesh nativeMesh;
     private static Material nativeMaterial;
+    private static PilotModel own;
 
     internal static int LookOf(Pilot pilot)
     {
         Aircraft aircraft = pilot != null ? pilot.aircraft : null;
-        return aircraft == null ? PilotLook.Bdf : LookOf(aircraft.NetworkHQ, aircraft, Array.IndexOf(aircraft.pilots, pilot), aircraft.Player != null);
+        if (aircraft == null) return PilotLook.Bdf;
+        int look = LookOf(aircraft.NetworkHQ);
+        return GameManager.IsLocalAircraft(aircraft) && Array.IndexOf(aircraft.pilots, pilot) == 0 ? PilotLook.Pick(own, look) : look;
     }
 
     internal static int LookOf(PilotDismounted pilot)
     {
-        UnitRegistry.TryGetUnit((PersistentID?)pilot.NetworkparentUnit, out Aircraft left);
-        return LookOf(pilot.NetworkHQ, left, pilot.NetworkpilotNumber.Index, pilot.Networkplayer != null);
+        int look = LookOf(pilot.NetworkHQ);
+        return pilot.NetworkpilotNumber.Index == 0 && pilot.Networkplayer != null && pilot.Networkplayer.IsLocalPlayer ? PilotLook.Pick(own, look) : look;
     }
 
-    private static int LookOf(FactionHQ hq, Aircraft aircraft, int seat, bool player) =>
-        PilotLook.Of(hq != null && hq.faction != null ? hq.faction.factionName : null, seat,
-            aircraft != null ? aircraft.UniqueName : null, player, aircraft != null ? aircraft.persistentID.Id : 0);
+    private static int LookOf(FactionHQ hq) => PilotLook.Of(hq != null && hq.faction != null ? hq.faction.factionName : null);
+
+    // The setting changed: the player's seated body changes at once, one already out of the plane keeps what it wears.
+    internal static void Choose(PilotModel model)
+    {
+        own = model;
+        if (nativeMesh == null || !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.pilots == null || aircraft.pilots.Length == 0) return;
+        Pilot pilot = aircraft.pilots[0];
+        int look = LookOf(pilot);
+        PilotAssets.Suit suit = pilot != null ? PilotAssets.Outside(look) : null;
+        if (suit == null) return;
+        PilotAssets.OnFoot(look);
+        foreach (SkinnedMeshRenderer body in dressed)
+        {
+            if (body == null || !body.transform.IsChildOf(pilot.transform)) continue;
+            body.sharedMesh = suit.Mesh;
+            body.sharedMaterial = Dyed(look, suit);
+        }
+    }
 
     internal static void Dress(Component pilot, int look)
     {
@@ -47,7 +66,12 @@ internal static class PilotOutfit
             body.sharedMesh = suit.Mesh;
             body.sharedMaterial = Dyed(look, suit);
             TrackDressed(body);
-            if (pilot is PilotDismounted dismounted) dismounted.gameObject.AddComponent<PilotOnFoot>().Init(dismounted, body, look);
+            if (pilot is PilotDismounted dismounted)
+            {
+                if (!dismounted.TryGetComponent(out PilotOnFoot onFoot))
+                    onFoot = dismounted.gameObject.AddComponent<PilotOnFoot>();
+                onFoot.Init(dismounted, body, look);
+            }
         }
         bodies.Clear();
     }

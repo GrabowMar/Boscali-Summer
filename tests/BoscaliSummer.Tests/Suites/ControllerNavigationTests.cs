@@ -104,11 +104,11 @@ internal static class ControllerNavigationTests
             TestRunner.AssertEqual(-1, AvNavMath.PickBestNeighbor(grid[8], grid, 8, 1, 0), "no neighbor right of bottom-right");
         });
 
-        TestRunner.Run("AvIconTable contains 132 unique non-zero glyphs including all v3/v5 icons", () =>
+        TestRunner.Run("AvIconTable contains 137 unique non-zero glyphs including all v3/v5 icons", () =>
         {
             var values = (AvIcon[])Enum.GetValues(typeof(AvIcon));
-            TestRunner.AssertEqual(133, values.Length, "None + 132 icons");
-            TestRunner.AssertEqual(132, AvIconTable.Count, "AvIconTable.Count matches 132 glyphs");
+            TestRunner.AssertEqual(138, values.Length, "None + 137 icons");
+            TestRunner.AssertEqual(137, AvIconTable.Count, "AvIconTable.Count matches 137 glyphs");
 
             var seen = new HashSet<char>();
             foreach (AvIcon icon in values)

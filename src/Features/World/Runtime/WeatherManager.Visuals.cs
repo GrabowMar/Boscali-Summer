@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Visuals;
@@ -12,6 +13,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed partial class WeatherManager
 {
     private static readonly int CloudHazeId = Shader.PropertyToID("_CloudHaze");
+    private readonly CloudDynamicLight[] lightningSheetScratch = new CloudDynamicLight[2];
 
 #if !PUBLIC_RELEASE
     // Let the performance scenario measure an identical frame without the cloud pass.
@@ -21,10 +23,21 @@ internal sealed partial class WeatherManager
     private void LateUpdate()
     {
         // The mod's clouds are the only clouds: 0.35's volumetric clouds and morning fog stay off while the mod's weather runs,
-        // and the player's own graphics setting comes back when it doesn't. Local only, and a no-op when unchanged.
-        if (LevelInfo.i != null) LevelInfo.i.SetCloudRenderingMode(VanillaCloudsWanted());
+        // and the player's own graphics setting comes back when it doesn't. Local only, and dirty-gated to avoid redundant calls.
+        LevelInfo level = LevelInfo.i;
+        if (level != null)
+        {
+            bool wantVanilla = VanillaCloudsWanted();
+            int wantBit = wantVanilla ? 1 : 0;
+            if (!ReferenceEquals(level, lastCloudModeLevel) || lastVanillaClouds != wantBit)
+            {
+                level.SetCloudRenderingMode(wantVanilla);
+                lastCloudModeLevel = level;
+                lastVanillaClouds = wantBit;
+            }
+        }
         bool hasMissionClock = MissionTimeSource.TryNow(out float weatherTime);
-        bool liveWeather = !Application.isBatchMode && LevelInfo.i != null && Running && hasMissionClock;
+        bool liveWeather = !Application.isBatchMode && level != null && Running && hasMissionClock;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Camera view = cameras != null ? cameras.mainCamera : null;
         Camera renderView = WorldEffectCamera.Main;
@@ -40,14 +53,29 @@ internal sealed partial class WeatherManager
                 localRainIntensity = Mathf.Clamp01(localWeather.RainRate / 20f);
             }
         }
-        float atmosHaze = liveWeather ? settings.AtmosphericHaze.Value : 0f;
-        Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
+        ref readonly VisualProfile profile = ref FxBus.Profile;
+        ref readonly VisualLegacyOverrides overrides = ref FxBus.LegacyOverrides;
+        float atmosHaze = liveWeather ? profile.AtmosphericHaze : 0f;
+        if (!(Mathf.Abs(lastCloudHaze - atmosHaze) <= 1e-6f))
+        {
+            Shader.SetGlobalFloat(CloudHazeId, atmosHaze);
+            lastCloudHaze = atmosHaze;
+        }
 
-        if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }
+        // Drive GPU wind & aircraft downwash sway across all near/mid forest trees and custom map trees.
+        if (!Application.isBatchMode && level != null)
+        {
+            Vector3 wind = liveWeather ? currentWind : level.windVelocity;
+            float gust = liveWeather ? Mathf.Max(0f, localWeather.Gust) + 35f * tornado.Wind01 : 0f;
+            float turb = liveWeather ? Mathf.Clamp01(localWeather.Turbulence) : Mathf.Clamp01(level.windTurbulence);
+            TreeWindField.Tick(wind, gust, turb, Time.deltaTime);
+        }
+
+        if (liveWeather) { UpdateRainSystems(weatherTime, in profile); sunDisc.Tick(level, renderView, viewTransmission); }
         else { environmentSnapshot = default; WeatherState.StormFlash = Vector4.zero; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }
         if (!Application.isBatchMode && IsEnabled) heatHaze.Update(Time.unscaledTime);
         else heatHaze.Restore();
-        sunShafts.Tick(LevelInfo.i, renderView, liveWeather && settings.SunShaftsEnabled.Value, viewTransmission, atmosHaze);
+        sunShafts.Tick(level, renderView, liveWeather && profile.SunShaftsEnabled && !MapSky.Owns, viewTransmission, atmosHaze);
         bool wantClouds = liveWeather;
 #if !PUBLIC_RELEASE
         wantClouds &= !SuppressCloudsForProbe;
@@ -56,19 +84,34 @@ internal sealed partial class WeatherManager
         {
             float cloudFlash = lightning.FlashNow;
             Vector4 cloudFlashA = lightning.FlashA, cloudFlashB = lightning.FlashB;
-            if (!settings.ReducedFlashes.Value && WeatherState.TryGetNuclearFlash(Time.time, out Vector4 nukeFlash))
+            if (!profile.ReducedFlashes && WeatherState.TryGetNuclearFlash(Time.time, out Vector4 nukeFlash))
             {
                 if (nukeFlash.w > cloudFlashA.w) { cloudFlashB = cloudFlashA; cloudFlashA = nukeFlash; }
                 else if (nukeFlash.w > cloudFlashB.w) cloudFlashB = nukeFlash;
                 cloudFlash = Mathf.Max(cloudFlash, nukeFlash.w);
             }
+            NuclearAtmosphereSnapshot nukeAtmo = NuclearAtmosphereState.Current;
+            if (!profile.ReducedFlashes && nukeAtmo.Active && nukeAtmo.StemLightning01 > 0.01f)
+            {
+                Vector3 gPos = nukeAtmo.PrimarySiteGlobalPos;
+                float stemMidY = gPos.y + Mathf.Clamp(3500f * nukeAtmo.PrimaryYieldScale, 2000f, 8000f);
+                Vector4 stemFlash = new Vector4(gPos.x, stemMidY, gPos.z, nukeAtmo.StemLightning01);
+                if (stemFlash.w > cloudFlashA.w) { cloudFlashB = cloudFlashA; cloudFlashA = stemFlash; }
+                else if (stemFlash.w > cloudFlashB.w) cloudFlashB = stemFlash;
+                cloudFlash = Mathf.Max(cloudFlash, stemFlash.w);
+            }
             flightClouds ??= new WeatherVolumeDressing(logger);
+            flightClouds.SetLightningSheetFlashes(lightningSheetScratch,
+                lightning.FillSheetLights(lightningSheetScratch, lightningSheetScratch.Length));
+            bool cloudHalf = overrides.CloudHalfRes ?? profile.CloudHalfRes;
+            bool cloudTemporal = overrides.CloudTemporal ?? profile.CloudTemporal;
+            float cloudNearSteps = overrides.CloudNearSteps ?? profile.CloudNearSteps;
+            float cloudFarSteps = overrides.CloudFarSteps ?? profile.CloudFarSteps;
             flightClouds.Update(LevelInfo.i, Field, renderView,
-                weatherTime, settings.CloudHalfResolution.Value,
-                settings.CloudTemporalUpdate.Value, settings.CloudSteps.Value, settings.CloudFarSteps.Value,
+                weatherTime, cloudHalf, cloudTemporal, cloudNearSteps, cloudFarSteps,
                 cloudFlash, cloudFlashA, cloudFlashB,
-                RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f), settings.CloudFuzz.Value);
-            if (flightClouds.Active)
+                profile.RainVisualsEnabled && (!forcedRainIntensity.HasValue || forcedRainIntensity.Value > .001f), cachedCloudFuzz);
+            if (flightClouds.Active || WeatherState.SeesThrough)
             {
                 if (clouds.Applied) clouds.Restore();
                 clouds.SetNativeHidden(LevelInfo.i, true);
@@ -87,17 +130,17 @@ internal sealed partial class WeatherManager
         }
         float skyHeight = renderView != null ? renderView.transform.position.GlobalY() : 0f;
         float skyHaze = OvercastLook.SkyHaze(localWeather.VisibilityKm, atmosHaze, skyHeight);
-        skyAtmosphere.Tick(LevelInfo.i, renderView, WeatherState.Airless || (wantClouds && flightClouds != null && flightClouds.Active),
+        skyAtmosphere.Tick(LevelInfo.i, renderView, !MapSky.Owns && (WeatherState.Airless || (wantClouds && flightClouds != null && flightClouds.Active)),
             skyHaze, atmosphere.LastNightLight, cloudShade, Mathf.Max(cloudShade, localRainIntensity), flightClouds != null && flightClouds.HalfResolution);
 
         LevelInfo terrainLevel = LevelInfo.i;
         float groundRain = EffectiveRainIntensity();
-        if (liveWeather && settings.TerrainSnowEnabled.Value && Field != null)
+        if (liveWeather && profile.TerrainSnowEnabled && Field != null)
             terrainRain.Update(terrainLevel.LoadedMapSettings != null ? terrainLevel.LoadedMapSettings.transform : null,
                 groundRain, localWeather.Temperature, seaAltitudeM - heightAboveGround, Time.deltaTime);
         else terrainRain.Reset();
         bool mapped = Field != null && flightClouds != null;
-        rainScreen.TickGround(renderView, liveWeather && settings.TerrainRainEnabled.Value && skyHeight > 0f, new RainScreen.GroundInput
+        rainScreen.TickGround(renderView, liveWeather && profile.TerrainWetEnabled && skyHeight > 0f, new RainScreen.GroundInput
         {
             Rain = groundRain,
             Forced = forcedRainIntensity,
@@ -112,6 +155,9 @@ internal sealed partial class WeatherManager
             SunColor = terrainSunColor,
             Horizon = RenderSettings.fogColor * Mathf.Clamp(lightLevel, 0.15f, 1f),
             Followed = cameras != null ? cameras.followingUnit as Aircraft : null,
+            TerrainLookTier = profile.TerrainLookTier,
+            MapHasRain = mapped && flightClouds.RainCurtainsEnabled,
+            CustomGpuTerrain = MapCatalog.Loaded() != null,
         });
         if (!liveWeather) atmosphere.Restore();
         PublishEnvironment(cameras, view, weatherTime, liveWeather);
@@ -140,7 +186,7 @@ internal sealed partial class WeatherManager
             viewTransmission, cloudShade, viewSnow);
     }
 
-    private void UpdateRainSystems(float missionTime)
+    private void UpdateRainSystems(float missionTime, in VisualProfile profile)
     {
         float rainIntensity;
 
@@ -170,7 +216,7 @@ internal sealed partial class WeatherManager
         float shadeTarget = Field != null ? OvercastLook.Shade(localWeather.SkyCover, cloudPosition.y, localWeather.NativeDeckTop) : 0f;
         cloudShade = Mathf.MoveTowards(cloudShade, shadeTarget, Time.deltaTime * 0.1f);
         bool underwaterView = currentCam.transform.position.y < Datum.LocalSeaY;
-        bool hazeEnabled = settings == null || settings.RainAtmosphereEnabled.Value;
+        bool hazeEnabled = settings == null || cachedRainAtmosphere;
         FlightWeatherAirMass airMass = FlightWeatherAirMass.Evaluate(airPoint,
             cloudPosition.y, viewDensity, forcedRainIntensity);
         viewTemperature = airPoint.Temperature - Mathf.Max(0f, cloudPosition.y) * 0.0065f;
@@ -178,7 +224,7 @@ internal sealed partial class WeatherManager
 
         float snow = WeatherClimate.SnowNow(viewTemperature);
         viewSnow = snow;
-        rainIntensity = airMass.Rain;
+        rainIntensity = WeatherState.SeesThrough ? 0f : airMass.Rain;
         if (!forcedRainIntensity.HasValue && rainIntensity > 0.001f)
         {
             CloudClearanceSphere[] blasts = CloudClearance.Current;
@@ -188,7 +234,7 @@ internal sealed partial class WeatherManager
         rainIntensity = Mathf.Clamp01(rainIntensity * RainVisualMath.GustFactor(missionTime, missionSeed));
         float incomingRain = rainIntensity;
         cloudMoisture = Mathf.MoveTowards(cloudMoisture, airMass.CloudMoisture, Time.deltaTime * 0.65f);
-        float visualIntensity = RainVisualsEnabled ? rainIntensity : 0f;
+        float visualIntensity = profile.RainVisualsEnabled ? rainIntensity : 0f;
 
         Aircraft localAircraft = cameras.followingUnit as Aircraft;
         if (localAircraft == null && (!GameManager.GetLocalAircraft(out localAircraft) || localAircraft == null))
@@ -255,24 +301,25 @@ internal sealed partial class WeatherManager
         float glassMoisture = Mathf.Max(liquidRain, viewCondensation);
 
         float viewHeight = currentCam.transform.position.GlobalY();
-        float atmosHaze = settings != null ? settings.AtmosphericHaze.Value : 0f;
+        float atmosHaze = profile.AtmosphericHaze;
         if (hazeEnabled)
-            atmosphere.Apply(RainVisualsEnabled
+            atmosphere.Apply(profile.RainVisualsEnabled
                 ? rainIntensity : 0f, underwaterView, cloudShade, LevelInfo.i != null ? LevelInfo.i.sun : null,
                 LevelInfo.i != null && LevelInfo.i.moon != null ? LevelInfo.i.moon.intensity : 0f,
-                DarkNightsEnabled, viewHeight, WeatherClimate.Local != null ? WeatherClimate.Local.hazeScale : 1f, atmosHaze, snow);
+                profile.DarkNightsEnabled, viewHeight, WeatherClimate.Local != null ? WeatherClimate.Local.hazeScale : 1f, atmosHaze, snow);
         else atmosphere.Restore();
 
         HighAltitudeSky.Publish(viewHeight);
         UpdateLighting();
 
         bool nuclear = NuclearAftermath.Active;
-        bool skyPhenomena = settings.SkyPhenomenaEnabled.Value && !nuclear;
+        bool skyPhenomena = profile.SkyPhenomenaEnabled && !nuclear;
         lightning.Phenomena = skyPhenomena ? phenomena : null;
         if (skyPhenomena)
         {
             uint skySeed = unchecked((uint)missionSeed);
-            float auroraNight = WeatherMath.Hash01(skySeed, 77, 1) < 0.2f ? 0.4f + 0.45f * WeatherMath.Hash01(skySeed, 78, 1) : 0f;
+            // A map's own sky draws its own northern lights.
+            float auroraNight = !MapSky.Owns && WeatherMath.Hash01(skySeed, 77, 1) < 0.2f ? 0.4f + 0.45f * WeatherMath.Hash01(skySeed, 78, 1) : 0f;
             float sunUp = LevelInfo.i != null && LevelInfo.i.sun != null ? -LevelInfo.i.sun.transform.forward.y : 1f;
             Light nightMoon = LevelInfo.i != null ? LevelInfo.i.moon : null;
             float moonlight = nightMoon != null && nightMoon.isActiveAndEnabled && -nightMoon.transform.forward.y > 0f ? nightMoon.intensity : 0f;
@@ -280,8 +327,8 @@ internal sealed partial class WeatherManager
         }
         else phenomena.Reset();
 
-        bool bolts = settings.LightningEnabled.Value && !nuclear;
-        bool thunder = settings.RainAudioEnabled.Value && !nuclear;
+        bool bolts = profile.LightningEnabled && !nuclear;
+        bool thunder = cachedRainAudio && !nuclear;
 
         if (nuclear)
         {
@@ -295,55 +342,53 @@ internal sealed partial class WeatherManager
         {
             lightningSuspended = false;
             lightning.Tick(Field, missionTime, cloudPosition, currentCam,
-                settings.ReducedFlashes.Value || !bolts, thunder, isCockpit);
+                profile.ReducedFlashes || !bolts, thunder, isCockpit);
         }
         else
         {
             lightningSuspended = false;
             lightning.Reset();
         }
-        WeatherState.StormFlash = !settings.ReducedFlashes.Value && bolts ? lightning.FlashA : Vector4.zero;
+        WeatherState.StormFlash = !profile.ReducedFlashes && bolts ? lightning.FlashA : Vector4.zero;
 
-        float cloudMist = RainVisualsEnabled ? cloudMoisture * rainExposure : 0f;
+        if (skyPhenomena && WeatherClimate.Storms(WeatherClimate.Id(WeatherClimate.Local)))
+        {
+            tornado.Tick(Field, missionTime, currentCam, currentWind, sunDirection, terrainSunColor * (1f - 0.85f * cloudShade), WeatherState.StormFlash, viewPrecipitation);
+            if (isCockpit && tornado.Wind01 > 0.01f)
+                cameras.cockpitState.AddShake(tornado.Wind01 * 9f * Time.deltaTime, tornado.Wind01 * 6f * Time.deltaTime);
+        }
+        else tornado.ReleaseFx();
+
+        // Evaluate water splash onto the cockpit canopy BEFORE the early-out so clear-weather sea skim,
+        // hovering rotor/VTOL wash over lakes/ocean, and nearby water impacts wake canopy droplets immediately.
+        float waterSplash = canopy.SampleWaterSplash(localAircraft, glassCamera, isCockpit, profile.CanopyTier, Time.deltaTime);
+
+        float cloudMist = profile.RainVisualsEnabled ? cloudMoisture * rainExposure : 0f;
         float horizontalWindSpeed = new Vector2(currentWind.x, currentWind.z).magnitude;
-        float gustSpeed = Mathf.Max(0f, localWeather.Gust);
-        bool wantWeatherAudio = settings.RainAudioEnabled.Value && !underwaterView &&
+        // Its roar is the storm wind the mod already has, driven as hard as it goes.
+        float gustSpeed = Mathf.Max(0f, localWeather.Gust) + 40f * tornado.Wind01;
+        bool wantWeatherAudio = cachedRainAudio && !underwaterView &&
             (incomingRain > 0.015f || (isCockpit && cloudMoisture > 0.02f) ||
              horizontalWindSpeed + gustSpeed * 0.65f > 3.2f ||
              (overWater && seaAltitudeM >= -1.5f && seaAltitudeM < 480f));
-        bool wantSystems = visualIntensity > 0.02f || canopyWetness > 0.001f || cloudMist > 0.02f ||
-            (RainVisualsEnabled && settings.CanopyRainEnabled.Value && glassMoisture > 0.001f) ||
+        bool coldFrostLikely = isCockpit && profile.CanopyTier >= 1 && viewTemperature < -5f && (viewHeight > 4500f || viewDensity > 0.04f);
+        bool wantSystems = visualIntensity > 0.02f || canopy.HasWater || waterSplash > 0.001f || cloudMist > 0.02f ||
+            viewDensity > 0.05f || coldFrostLikely ||
+            (profile.RainVisualsEnabled && profile.CanopyRainEnabled && glassMoisture > 0.001f) ||
             wantWeatherAudio;
         if (rainRoot == null && !wantSystems) return;
         if (rainRoot == null) EnsureRainSystems();
 
-        int aircraftId = localAircraft != null ? localAircraft.gameObject.GetInstanceID() : 0;
-        if (aircraftId != canopyAircraftId)
-        {
-            canopyAircraftId = aircraftId;
-            canopySurfaces = null;
-            canopyWetness = 0f;
-            CanopyGlassResolver.ResetForScene();
-            canopyShader.Detach();
-            canopyShaderLogged = false;
-        }
-
-        if (isCockpit && localAircraft != null)
-            canopySurfaces = CanopyGlassResolver.Resolve(cockpitRoot, glassCamera.transform.position, glassCamera.cullingMask);
-        bool hasGlass = canopySurfaces != null && canopySurfaces.Count > 0;
-        bool canopyEnabled = settings != null && RainVisualsEnabled && settings.CanopyRainEnabled.Value;
-        bool shaderRequested = canopyEnabled && settings.CanopyShaderEnabled.Value && hasGlass;
-        canopyWetness = canopyEnabled && hasGlass
-            ? CanopyShaderParams.Wetness(canopyWetness, glassMoisture, ias / 250f, Time.deltaTime) : 0f;
-
+        float canopyFlash = WaterSplashMath.CanopyFlashGlint(lightning.FlashNow, profile.ReducedFlashes);
         if (rainEmitter != null)
         {
             rainEmitter.SetTint(RenderSettings.fogColor);
             rainEmitter.UpdateRain(isCockpit ? airVel : Vector3.zero, currentWind, visualIntensity, currentCam,
-                settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow, rainScreen.VeilOn);
+                1f, 1f, lightLevel, cloudMist, snow, rainScreen.VeilOn,
+                viewDensity, profile.CanopyTier, isCockpit, sunColor, canopyFlash);
             Color fog = RenderSettings.fogColor;
             RainSkyMath.StreakColor(fog.r, fog.g, fog.b, lightLevel, out float r, out float g, out float b);
-            rainScreen.TickVeil(WorldEffectCamera.Main, Mathf.Clamp01(visualIntensity * (1f - snow) * settings.RainDensity.Value), rainEmitter.Apparent, new Color(r, g, b));
+            rainScreen.TickVeil(WorldEffectCamera.Main, Mathf.Clamp01(visualIntensity * (1f - snow)), rainEmitter.Apparent, new Color(r, g, b));
         }
 
         if (rainSound != null)
@@ -368,39 +413,39 @@ internal sealed partial class WeatherManager
                 Exposure01 = rainExposure,
                 TimeSeconds = Time.unscaledTime,
             };
-            rainSound.UpdateAudio(in ambienceInput, settings.RainAudioEnabled.Value && !underwaterView);
+            rainSound.UpdateAudio(in ambienceInput, cachedRainAudio && !underwaterView);
         }
 
-        Vector3 glassAirflow = currentWind - airVel;
-        float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);
-        bool canopyDry = canopyWetness <= 0.001f && canopyShader.SnowCover <= 0.001f;
-        canopyDryTime = canopyDry ? canopyDryTime + Time.deltaTime : 0f;
-        bool cockpitShader = isCockpit && shaderRequested;
-        if (!shaderRequested || canopyDryTime > 5f) canopyShader.ClearWater();
-        else if (cockpitShader)
-            canopyShader.UpdateSim(canopySurfaces, liquidRain, speedNorm,
-                glassAirflow, -(localAircraft.accel + Vector3.up), localAircraft.transform.up, Time.deltaTime, viewCondensation,
-                CanopyShaderParams.Evaporation(viewTemperature, viewDewpoint));
-        bool shaderDrawn = false;
-        if (!shaderRequested) canopyShader.Detach();
-        else if (cockpitShader)
-            canopyShader.SetColdMoisture(viewTemperature, glassMoisture, Time.deltaTime, rainIntensity * snow);
-        if (cockpitShader)
+        canopy.Tick(new CanopyWaterController.FrameInput
         {
-            canopyShader.SetLighting(sunDirection, sunColor, RenderSettings.fogColor, sceneRefraction);
-            canopyScene.Arm(glassCamera);
-            canopyShader.SetScene(canopyScene.Ready(glassCamera) ? canopyScene.Texture : null);
-
-            shaderDrawn = canopyShader.Draw(canopySurfaces, glassCamera,
-                canopyDryTime <= 5f ? Mathf.Max(canopyWetness, 0.0011f) : canopyWetness, lightLevel);
-
-            if (shaderDrawn && !canopyShaderLogged) LogCanopyShaderOnce("Canopy rain active on " + canopySurfaces.Count + " glass submeshes; native materials preserved.");
-        }
-        if (!shaderDrawn) canopyScene.Park();
-        if (shaderDrawn && canopyDrawnFrames < int.MaxValue) canopyDrawnFrames++;
-        if (canopyDrops != null)
-            canopyDrops.UpdateDrops(hasGlass ? canopySurfaces[0] : default,
-                isCockpit && !shaderDrawn ? canopyWetness : 0f);
+            IsCockpit = isCockpit,
+            ShaderAllowed = settings == null || cachedCanopyShader,
+            PipelineOpaqueTexture = sceneRefraction,
+            CanopyTier = profile.CanopyTier,
+            Aircraft = localAircraft,
+            CockpitRoot = cockpitRoot,
+            GlassCamera = glassCamera,
+            AircraftVelocity = airVel,
+            WorldWind = currentWind,
+            AirspeedMps = ias,
+            LiquidRain = liquidRain,
+            RainSnow = rainIntensity * snow,
+            Condensation = viewCondensation,
+            CloudDensity = viewDensity,
+            Sunlight = viewTransmission,
+            AltitudeM = viewHeight,
+            TemperatureC = viewTemperature,
+            DewpointC = viewDewpoint,
+            SunDirection = sunDirection,
+            SunColor = sunColor,
+            FogColor = RenderSettings.fogColor,
+            FlashColor = canopyFlash > 0.005f ? new Color(0.68f, 0.82f, 1.0f, canopyFlash) : Color.clear,
+            LightLevel = lightLevel,
+            DeltaTime = Time.deltaTime,
+            FallbackDrops = canopyDrops,
+            LogOnce = LogCanopyInfo,
+        });
+        SyncCanopyProbeFields();
     }
 
     internal static bool HasShelter(RaycastHit[] hits, int count, Transform aircraftRoot, Transform cockpitRoot)

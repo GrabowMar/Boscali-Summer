@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Game;
@@ -29,6 +30,7 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
 
     private readonly List<OpsQuote> quotes = new List<OpsQuote>(5), radioQuotes = new List<OpsQuote>(5);
     private ConfigEntry<KeyCode> key;
+    private KeyCode cachedKey;
     private Aim aim, radioAim;
     private OpsQuote radioQuote;
     private int shown;
@@ -38,7 +40,17 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
 
     public void Configure(ConfigEntry<KeyCode> callKey)
     {
+        if (key != null) key.SettingChanged -= OnKeyChanged;
         key = callKey;
+        cachedKey = key != null ? key.Value : KeyCode.None;
+        if (key != null) key.SettingChanged += OnKeyChanged;
+    }
+
+    private void OnKeyChanged(object sender, EventArgs e) => cachedKey = key != null ? key.Value : KeyCode.None;
+
+    private void OnDestroy()
+    {
+        if (key != null) key.SettingChanged -= OnKeyChanged;
     }
 
     internal ISupportFrontPort CreatePort() => new SupportFrontPortAdapter(this);
@@ -65,7 +77,7 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
 
     internal void TickInput()
     {
-        KeyCode code = key != null ? key.Value : KeyCode.None;
+        KeyCode code = cachedKey;
         if (code == KeyCode.None) return;
         if (Input.GetKeyDown(code)) Press();
         else if (float.IsNaN(downAt)) return;
@@ -105,11 +117,12 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
 
     private void Show()
     {
+        if ((uint)shown >= (uint)quotes.Count) return;
         offerUntil = Time.unscaledTime + OfferSeconds;
         OpsQuote q = quotes[shown];
         // The key, the mission and its price first: the game's own line is cut after 27 characters.
         Report(q.Ready
-            ? "HOLD " + key.Value.ToString().ToUpperInvariant() + " · " + q.Label + " · " + OpsEconomy.FormatOp(q.Cost) + " · " + aim.Name.ToUpperInvariant()
+            ? "HOLD " + cachedKey.ToString().ToUpperInvariant() + " · " + q.Label + " · " + OpsEconomy.FormatOp(q.Cost) + " · " + aim.Name.ToUpperInvariant()
             : "OPS · " + q.Label + " · " + q.Reason.ToUpperInvariant(), q.Ready ? AvUiCue.Navigate : AvUiCue.Caution);
     }
 
@@ -117,7 +130,7 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
     {
         downAt = float.NaN;
         offerUntil = 0f;
-        if (quotes[shown].Ready) Send(aim, quotes[shown]);
+        if ((uint)shown < (uint)quotes.Count && quotes[shown].Ready) Send(aim, quotes[shown]);
     }
 
     private static bool Send(in Aim at, in OpsQuote quote)
@@ -201,7 +214,7 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
         if (OpsService.Active == null || !TryAircraft(out Aircraft me) || !TryTarget(me, out Aim at)) return 0;
         OpsService.Active.Quote(OpsCall.Missions(at.Kind), at.X, at.Z, radioQuotes);
         int best = OpsCall.Next(radioQuotes, -1);
-        if (radioQuotes.Count == 0 || !radioQuotes[best].Ready) return 0;
+        if ((uint)best >= (uint)radioQuotes.Count || !radioQuotes[best].Ready) return 0;
         radioAim = at;
         radioQuote = radioQuotes[best];
         radioLabel = radioQuote.Label + " on " + at.Name;

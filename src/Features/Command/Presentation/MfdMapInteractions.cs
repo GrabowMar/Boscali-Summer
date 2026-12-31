@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -28,6 +29,10 @@ internal static class MfdMapInteractions
     private static readonly List<Unit> candidates = new List<Unit>(MaximumSelected);
     private static readonly List<MapMenuAction> actions = new List<MapMenuAction>(16);
     private static readonly List<MapMenuRow> rows = new List<MapMenuRow>(12), wingRows = new List<MapMenuRow>(4);
+    private static readonly List<MapContextActionItem> visualFooter = new List<MapContextActionItem>(3);
+    private static readonly MapContextCardVisual reusableCard = new MapContextCardVisual();
+    private static readonly List<MapMenuAction> extraCmdActions = new List<MapMenuAction>(6);
+    private static MapIcon lastFlatTooltipIcon;
 
     private static RectTransform box;
 
@@ -49,7 +54,6 @@ internal static class MfdMapInteractions
     private static Vector2 fireControlStart;
     private static int fireControlConsumedFrame = -1;
     private static bool rightPress;
-    private static bool rightStrOrder;
     private static Vector2 rightStart;
     private static bool clearPress;
     private static float flatClickTime = -1f;
@@ -69,11 +73,15 @@ internal static class MfdMapInteractions
 
     internal static MapRightClick RightRule(DynamicMap map) => MapClickRules.RightClick(
         MapPicker.IsBusy || UnitControlState.IsFireControlMapActive,
-        StrCommanderController.TakesRightClick(map),
         WingRosterState.MapMenu.TakesRightClick,
-        NativeCommands(map));
+        NativeCommands(map, checkContact: true, overContactKnown: false));
 
-    private static bool NativeCommands(DynamicMap map)
+    internal static MapRightClick RightRule(DynamicMap map, bool overContact) => MapClickRules.RightClick(
+        MapPicker.IsBusy || UnitControlState.IsFireControlMapActive,
+        WingRosterState.MapMenu.TakesRightClick,
+        NativeCommands(map, checkContact: false, overContactKnown: overContact));
+
+    private static bool NativeCommands(DynamicMap map, bool checkContact, bool overContactKnown)
     {
         if (map == null || map.selectedIcons == null || map.selectedIcons.Count == 0)
             return false;
@@ -86,7 +94,7 @@ internal static class MfdMapInteractions
         // Keep empty-ground RMB (and Shift+RMB queued waypoints) 100% vanilla, while letting RMB on any unit
         // icon open MapContextCard so unit control and track actions remain accessible regardless of selection.
         bool shiftHeld = ShiftHeld();
-        bool overContact = !shiftHeld && ContactAt(map, Input.mousePosition) != null;
+        bool overContact = !shiftHeld && (checkContact ? ContactAt(map, Input.mousePosition) != null : overContactKnown);
         return MapClickRules.NativeCommandApplies(
             GameManager.gameState == GameState.Editor,
             hasFriendlyCommandable,
@@ -105,7 +113,7 @@ internal static class MfdMapInteractions
     }
 
     internal static bool BlockIconClick() => DynamicMap.mapMaximized &&
-        (StrCommanderController.BlocksUnitClick() || fireControlConsumedFrame == Time.frameCount || EndsRegion());
+        (fireControlConsumedFrame == Time.frameCount || EndsRegion());
 
     // The release that ends a box or a circle is no click, even back at the point where it began.
     internal static bool EndsRegion() => SelectionArea.BlockClick ||
@@ -207,6 +215,7 @@ internal static class MfdMapInteractions
         MapSelectionDeck.Tick(map);
         MfdFieldLog.Tick(map);
         MfdMapControls.SyncMap(map);
+        SyncFlatTooltip(map);
         if (!MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out GlobalPosition pointer)) cursor = pointer;
         TickMarkTool(map);
 
@@ -214,7 +223,6 @@ internal static class MfdMapInteractions
         {
             HideMenu();
             rightPress = false;
-            rightStrOrder = false;
             CancelBox();
             if (MapTool.CancelPressed())
             {
@@ -252,7 +260,6 @@ internal static class MfdMapInteractions
         {
             HideMenu();
             rightPress = false;
-            rightStrOrder = false;
         }
         if (BoxBlocked()) CancelBox();
         if (MapTool.CancelPressed())
@@ -262,7 +269,6 @@ internal static class MfdMapInteractions
             CancelBox();
             HideMenu();
             rightPress = false;
-            rightStrOrder = false;
             return;
         }
 
@@ -273,41 +279,38 @@ internal static class MfdMapInteractions
             rightStart = Input.mousePosition;
 
             MapRightClick rule = RightRule(map);
-            bool overMap = !onMenu && !StrCommanderController.IsOverUiChrome(rightStart) &&
+            bool overMap = !onMenu && !SectorMapController.IsOverUiChrome(rightStart) &&
                 MapUiPointer.Contains(map.mapBackground.rectTransform, rightStart);
-            rightStrOrder = overMap && rule == MapRightClick.StrOrder;
             rightPress = overMap && rule == MapRightClick.Card && !MapUiPointer.OverControls();
         }
         if (Input.GetMouseButtonUp(1))
         {
             GlobalPosition point = default;
-            if (rightStrOrder)
+            bool open = rightPress && !MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
+                MapTool.IsClick(rightStart, Input.mousePosition) &&
+                !MapUiPointer.OverControls();
+            rightPress = false;
+            if (open)
             {
-                rightStrOrder = false;
-                rightPress = false;
-                if (!MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
-                    MapTool.IsClick(rightStart, Input.mousePosition))
-                    StrCommanderController.HandleRightClick(rightStart);
-            }
-            else
-            {
-                bool open = rightPress && !MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
-                    MapTool.IsClick(rightStart, Input.mousePosition) &&
-                    !MapUiPointer.OverControls();
-                rightPress = false;
+                Vector2 click = Input.mousePosition;
+                if (!map.TryGetCursorCoordinates(out point))
+                {
+                    UnitMapIcon fallback = ContactAt(map, click);
+                    if (fallback == null) fallback = ContactAt(map, rightStart);
+                    if (fallback != null && fallback.unit != null && !fallback.unit.disabled)
+                        point = fallback.unit.GlobalPosition();
+                    else
+                        open = false;
+                }
                 if (open)
                 {
-                    Vector2 click = Input.mousePosition;
-                    if (!map.TryGetCursorCoordinates(out point))
+                    if (ControlHeld() && AirbaseAt(map, click) == null)
                     {
-                        UnitMapIcon fallback = ContactAt(map, click);
-                        if (fallback == null) fallback = ContactAt(map, rightStart);
-                        if (fallback != null && fallback.unit != null && !fallback.unit.disabled)
-                            point = fallback.unit.GlobalPosition();
-                        else
-                            open = false;
+                        UnitMapIcon rmbContact = ContactAt(map, click);
+                        if ((rmbContact == null || IsFortressUnit(rmbContact)) && SectorMapController.TryQuickDispatch(map, point))
+                            return;
                     }
-                    if (open) ShowMenuAt(map, point, click, rightStart);
+                    ShowMenuAt(map, point, click, rightStart);
                 }
             }
         }
@@ -322,7 +325,7 @@ internal static class MfdMapInteractions
                 !MapTool.Typing() && map.TryGetCursorCoordinates(out _);
             boxDragged = false;
             boxStart = Input.mousePosition;
-            clearPress = StrCommanderController.CommanderUiActive && !ControlHeld() && !ShiftHeld() && !closesCard &&
+            clearPress = WarState.Available && !ControlHeld() && !ShiftHeld() && !closesCard &&
                 !MapPicker.IsBusy && !BoxBlocked() && !MapUiPointer.OverControls() && !MapTool.Typing() &&
                 map.TryGetCursorCoordinates(out _) && !OverMark(map, boxStart);
             if (!boxPress && !MfdTerrainRelief.IsDrawing && !BoxBlocked() && !MapUiPointer.OverControls() &&
@@ -336,8 +339,11 @@ internal static class MfdMapInteractions
                 {
                     flatClickTime = -1f;
                     doubleClick = true;
-                    MapFocus.To(dblGround.x, dblGround.z, true);
-                    Echo(MfdStrings.Map.AreaFramed);
+                    if (!SectorMapController.HasSectorAt(map, clickPos))
+                    {
+                        MapFocus.To(dblGround.x, dblGround.z, true);
+                        Echo(MfdStrings.Map.AreaFramed);
+                    }
                 }
                 else if (!overIcon)
                 {
@@ -359,7 +365,16 @@ internal static class MfdMapInteractions
         if (clearPress && Input.GetMouseButtonUp(0))
         {
             clearPress = false;
-            if (MapTool.IsClick(boxStart, Input.mousePosition) && !EndsRegion()) StrCommanderController.ClearSelection();
+            if (MapTool.IsClick(boxStart, Input.mousePosition) && !EndsRegion())
+            {
+                if (!SectorMapController.TryHandleLeftClick(map, Input.mousePosition, ShiftHeld(), doubleClick))
+                    SectorMapController.ClearSelection();
+            }
+        }
+        else if (Input.GetMouseButtonUp(0) && !boxDragged && !EndsRegion() && !MapPicker.IsBusy &&
+                 !MapUiPointer.OverControls() && !MapTool.Typing() && MapTool.IsClick(boxStart, Input.mousePosition))
+        {
+            SectorMapController.TryHandleLeftClick(map, Input.mousePosition, ShiftHeld(), doubleClick);
         }
         if (!MfdTerrainRelief.IsDrawing || SelectionArea.Tracking) MapCursorCue.Tick(map);
         else MapCursorCue.Hide();
@@ -388,12 +403,11 @@ internal static class MfdMapInteractions
 
     private static bool OverMark(DynamicMap map, Vector2 screen) =>
         ContactAt(map, screen) != null || AirbaseAt(map, screen) != null ||
-        StrMapHitLayer.HoveredKind != StrMapHitKind.None ||
-        CommandOverlayState.ActiveStrTool != StrMapTool.None;
+        SectorMapController.HasHitAt(map, screen);
 
     internal static void SelectRegion(DynamicMap map, Rect region, MapBoxMode mode, SelectionGesture? area = null)
     {
-        if (StrCommanderController.SelectGroups(mode, region, area)) return;
+        if (SectorMapController.SelectGroupsInRegion(map, mode, region, area)) return;
         candidates.Clear();
         if (map.mapIcons == null) return;
         GameManager.GetLocalAircraft(out Aircraft localAircraft);
@@ -538,8 +552,30 @@ internal static class MfdMapInteractions
             Add(MfdStrings.Map.OpenDronesPanel, AvIcon.Drone, () => DroneMfdPanel.OpenTrack(droneTrack));
         }
 
-        StrMapHitLayer.TryPickAt(click, out StrMapHitKind strHitKind, out int strHitId);
-        MapContextCard.CollectCommandActions(ground.x, ground.z, strHitKind == StrMapHitKind.Group ? strHitId : 0, actions, Closing);
+        visualFooter.Clear();
+        Color footTone = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
+        int hitGroupId = SectorMapController.HoverGroup(map, click);
+        bool fortressHit = IsFortressUnit(contact);
+        if ((contact == null || fortressHit) && airbase == null && droneIndex < 0 && (hitGroupId <= 0 || fortressHit))
+        {
+            visualFooter.Add(new MapContextActionItem(MfdStrings.Chrome.MapCenterShort, AvIcon.CurrentLocation, footTone, false, Closing(() => Focus(ground, false))));
+            visualFooter.Add(new MapContextActionItem(MfdStrings.Chrome.MapZoomShort, AvIcon.Maximize, footTone, false, Closing(() => Focus(ground, true))));
+            if (ZoneOffered)
+                visualFooter.Add(new MapContextActionItem(MfdStrings.Chrome.MapLzShort, AvIcon.Parachute, footTone, false, Closing(() => SetLandingZone(ground))));
+            if (SectorMapController.TryBuildVisualSectorCard(map, ground, visualFooter, HideMenu, out MapContextCardVisual visual))
+            {
+                MapContextCard.ShowVisual(parent, click, visual);
+                return;
+            }
+        }
+
+        if (hitGroupId <= 0 || contact != null || airbase != null || droneIndex >= 0)
+        {
+            BuildVisualCard(map, parent, ground, click, contact, airbase, droneTrack, droneIndex, nearby, selected, hasWing, hitGroupId);
+            return;
+        }
+
+        MapContextCard.CollectCommandActions(ground.x, ground.z, hitGroupId, actions, Closing);
 
         group = MfdStrings.Chrome.GroupMap;
         if (droneIndex >= 0) Add(MfdStrings.Map.Frame, AvIcon.Focus2, () =>
@@ -568,33 +604,7 @@ internal static class MfdMapInteractions
 
         Color tone = MapContextRead.Fill(map, ground, mark, rows);
         string title, kind;
-        if (droneIndex >= 0)
-        {
-            title = AircraftCapabilityState.Drones.Name(droneIndex);
-            kind = AircraftCapabilityState.Drones.Owns(droneIndex) ? MfdStrings.Chrome.KindOwnDrone : MfdStrings.Chrome.KindTeamDrone;
-            tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-            rows.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyStatus, Value = AircraftCapabilityState.Drones.State(droneIndex), Tone = tone });
-        }
-        else if (contact != null)
-        {
-            title = FirstLine(contact.GetInfoText());
-            FactionMode side = DynamicMap.GetFactionMode(contact.unit.NetworkHQ, false);
-            kind = side == FactionMode.Enemy ? MfdStrings.Chrome.KindHostileTrack : side == FactionMode.Friendly ? MfdStrings.Chrome.KindOwnTrack : MfdStrings.Chrome.KindTrack;
-            tone = side == FactionMode.Enemy ? AvStyleHost.FuiColor("danger", AvTheme.Alert)
-                : side == FactionMode.Friendly ? AvStyleHost.FuiColor("friendly", AvTheme.Friendly) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
-            if (contact.unit != null)
-            {
-                string possessor = UnitControlState.GetPossessorName(contact.unit.persistentID);
-                if (!string.IsNullOrEmpty(possessor))
-                    rows.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyCtrl, Value = possessor.ToUpperInvariant(), Tone = AvStyleHost.FuiColor("select", AvTheme.Accent) });
-            }
-        }
-        else if (airbase != null)
-        {
-            title = FirstLine(airbase.GetInfoText());
-            kind = MfdStrings.Chrome.KindAirbase;
-        }
-        else if (TryPopulateStrReadout(strHitKind, strHitId, rows, out string strTitle, out string strKind, out Color strTone))
+        if (SectorMapController.TryPopulateReadout(map, click, ground.x, ground.z, rows, out string strTitle, out string strKind, out Color strTone, out _))
         {
             title = strTitle;
             kind = strKind;
@@ -606,169 +616,430 @@ internal static class MfdMapInteractions
             kind = TakeRow(MfdStrings.Chrome.CtxKeyFix) ?? "";
         }
 
-        if (contact != null || airbase != null)
-            TryAppendStrCompactRow(strHitKind, strHitId, rows);
-
         rows.InsertRange(0, wingRows);
         MapContextCard.Show(parent, click, title, kind, tone, rows, actions);
     }
 
-    private static bool TryPopulateStrReadout(
-        StrMapHitKind hitKind,
-        int hitId,
-        List<MapMenuRow> dest,
-        out string head,
-        out string sub,
-        out Color tone)
+    private static void SyncFlatTooltip(DynamicMap map)
     {
-        head = null;
-        sub = null;
-        tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-        if (hitKind == StrMapHitKind.None || hitId <= 0 || !WarState.Available)
-            return false;
+        if (MfdTerrainRelief.IsDrawing || MapContextCard.Visible || BoxDragging != MapBoxMode.None || MapUiPointer.OverControls())
+        {
+            if (lastFlatTooltipIcon != null)
+            {
+                lastFlatTooltipIcon = null;
+                map.HideTooltip();
+            }
+            return;
+        }
 
-        WarSnapshotView snap = WarState.ViewerSnapshot;
+        MapIcon hovered = MapCursor.HoveredContact;
+        if (hovered == null) hovered = MapCursor.HoveredAirbase;
+        if (hovered == lastFlatTooltipIcon) return;
+        lastFlatTooltipIcon = hovered;
+        if (hovered != null) map.DisplayTooltip(hovered);
+        else map.HideTooltip();
+    }
+
+    private static void BuildVisualCard(
+        DynamicMap map,
+        RectTransform parent,
+        GlobalPosition ground,
+        Vector2 click,
+        UnitMapIcon contact,
+        AirbaseMapIcon airbase,
+        Unit droneTrack,
+        int droneIndex,
+        int nearby,
+        int selected,
+        bool hasWing,
+        int hitGroupId)
+    {
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color friendly = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        Color hostile = AvStyleHost.FuiColor("danger", AvTheme.Alert);
         Color caution = AvStyleHost.FuiColor("caution", AvTheme.Warning);
+        Color ready = AvStyleHost.FuiColor("ready", AvTheme.Accent);
+        Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color muted = AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
 
-        switch (hitKind)
+        bool spectator = !GameManager.GetLocalAircraft(out Aircraft flown) || flown == null || flown.disabled;
+        FactionHQ hq = map != null ? map.HQ : null;
+        reusableCard.Clear();
+        reusableCard.BarValue01 = 1f;
+
+        if (contact != null || droneIndex >= 0)
         {
-            case StrMapHitKind.Group:
-                if (snap.Groups != null)
+            Unit unit = contact != null ? contact.unit : droneTrack;
+            bool hasLiveUnit = unit != null && !unit.disabled;
+            FactionMode side = hasLiveUnit ? DynamicMap.GetFactionMode(unit.NetworkHQ, false) : FactionMode.Friendly;
+            bool ownOrAccurate = !hasLiveUnit || hq == null || unit.NetworkHQ == hq || hq.IsTargetPositionAccurate(unit, 150f);
+            Color tone = side == FactionMode.Enemy ? hostile : side == FactionMode.Friendly ? friendly : muted;
+
+            reusableCard.AnchorIcon = droneIndex >= 0 ? AvIcon.Drone : ClassIconForUnit(unit);
+            reusableCard.Title = droneIndex >= 0
+                ? AircraftCapabilityState.Drones.Name(droneIndex).ToUpperInvariant()
+                : FirstLine(contact.GetInfoText()).ToUpperInvariant();
+            reusableCard.Tone = tone;
+            reusableCard.BarColor = tone;
+
+            string possessor = hasLiveUnit ? UnitControlState.GetPossessorName(unit.persistentID) : string.Empty;
+            if (!string.IsNullOrEmpty(possessor))
+            {
+                reusableCard.StatusPill = MfdStrings.Chrome.CtxKeyCtrl + ":" + possessor.ToUpperInvariant();
+                reusableCard.StatusPillColor = ready;
+            }
+            else if (droneIndex >= 0)
+            {
+                reusableCard.StatusPill = AircraftCapabilityState.Drones.State(droneIndex).ToUpperInvariant();
+                reusableCard.StatusPillColor = friendly;
+            }
+            else
+            {
+                reusableCard.StatusPill = side == FactionMode.Enemy ? MfdStrings.Chrome.ChipFoe
+                    : side == FactionMode.Friendly ? MfdStrings.Chrome.ChipOwn
+                    : MfdStrings.Chrome.KindTrack.ToUpperInvariant();
+                reusableCard.StatusPillColor = tone;
+            }
+
+            string sideLabel = droneIndex >= 0
+                ? (AircraftCapabilityState.Drones.Owns(droneIndex) ? MfdStrings.Chrome.KindOwnDrone : MfdStrings.Chrome.KindTeamDrone)
+                : (side == FactionMode.Enemy ? MfdStrings.Chrome.KindHostileTrack
+                    : side == FactionMode.Friendly ? MfdStrings.Chrome.KindOwnTrack
+                    : MfdStrings.Chrome.KindTrack);
+            reusableCard.Subline = BuildDistSubline(sideLabel.ToUpperInvariant(), ground, flown, spectator, out int etaSec);
+
+            // Up to 5 crisp non-zero icon chips (single row so card stays <= 240px).
+            if (hasLiveUnit)
+            {
+                if (ownOrAccurate && Mathf.Abs(unit.speed) > 1f)
+                    AddChip(reusableCard, AvIcon.Gauge, Mathf.RoundToInt(Mathf.Abs(unit.speed) * 3.6f).ToString(CultureInfo.InvariantCulture) + " KMH", ink);
+                if (ownOrAccurate && unit is Aircraft && unit.GlobalPosition().y > 5f)
+                    AddChip(reusableCard, AvIcon.ArrowUp, Mathf.RoundToInt(unit.GlobalPosition().y).ToString(CultureInfo.InvariantCulture) + " M", ink);
+                float radarM = ThreatMapOverlay.GetSensorRange(unit);
+                if (radarM >= 1000f)
+                    AddChip(reusableCard, AvIcon.RadarDish, MfdStrings.Chrome.ChipRadar + " " + Mathf.RoundToInt(radarM * 0.001f).ToString(CultureInfo.InvariantCulture) + "KM", friendly);
+                float aaM = ThreatMapOverlay.GetAaWeaponRange(unit);
+                if (aaM >= 1000f)
+                    AddChip(reusableCard, AvIcon.Sam, MfdStrings.Chrome.ChipAa + " " + Mathf.RoundToInt(aaM * 0.001f).ToString(CultureInfo.InvariantCulture) + "KM", hostile);
+            }
+            if (etaSec >= 0 && reusableCard.Chips.Count < 5)
+                AddChip(reusableCard, AvIcon.Clock, MfdChromeLay.TwoDigits(etaSec / 60) + ":" + MfdChromeLay.TwoDigits(etaSec % 60), ink);
+            if (nearby > 1 && reusableCard.Chips.Count < 5)
+                AddChip(reusableCard, AvIcon.Stack2, nearby.ToString(CultureInfo.InvariantCulture), picked);
+            if (reusableCard.Chips.Count == 0 && selected > 0)
+                AddChip(reusableCard, AvIcon.Target, selected.ToString(CultureInfo.InvariantCulture) + " " + MfdStrings.Chrome.ChipSel, picked);
+
+            // Hero CTA priority: (1) Take/Release Control, (2) Open Drone, (3) Select Only / Drop.
+            bool controlIsHero = false;
+            bool droneIsHero = false;
+            if (hasLiveUnit && UnitControlState.TryGetMapAction(unit, out UnitControlAction controlAction) && controlAction.Available)
+            {
+                controlIsHero = true;
+                Unit ctrlTarget = unit;
+                bool isRelease = controlAction.IsRelease;
+                string ctrlLabel = string.IsNullOrEmpty(controlAction.Label)
+                    ? (isRelease ? MfdStrings.Chrome.ReleaseUpper : MfdStrings.Chrome.TakeControlUpper)
+                    : controlAction.Label.ToUpperInvariant();
+                reusableCard.HasHero = true;
+                reusableCard.Hero = new MapContextActionItem(ctrlLabel, IconForControl(controlAction),
+                    isRelease ? hostile : ready, true,
+                    Closing(() => InvokeUnitControl(ctrlTarget, isRelease, "map-menu")));
+            }
+            else if (droneIndex >= 0)
+            {
+                droneIsHero = true;
+                Unit dTarget = droneTrack;
+                reusableCard.HasHero = true;
+                reusableCard.Hero = new MapContextActionItem(MfdStrings.Chrome.OpenDrone, AvIcon.Drone, ready, true,
+                    Closing(() => DroneMfdPanel.OpenTrack(dTarget)));
+            }
+            else if (hasLiveUnit)
+            {
+                bool held = selected > 0 && IsSelected(map, unit);
+                Unit selTarget = unit;
+                reusableCard.HasHero = true;
+                reusableCard.Hero = new MapContextActionItem(
+                    held ? MfdStrings.Map.DropFromSelection : MfdStrings.Map.SelectOnlyThis,
+                    held ? AvIcon.Minus : AvIcon.Target, held ? caution : ready, true,
+                    Closing(() => SelectTrack(map, selTarget, held)));
+            }
+
+            // Secondary grid (max 6).
+            if (hasLiveUnit)
+            {
+                bool held = selected > 0 && IsSelected(map, unit);
+                Unit selTarget = unit;
+                if (controlIsHero || droneIsHero)
+                    AddSecondary(reusableCard, MfdStrings.Map.SelectOnlyThis, AvIcon.Target, friendly, () => SelectTrack(map, selTarget, false));
+                else
+                    AddSecondary(reusableCard, held ? MfdStrings.Map.DropFromSelection : MfdStrings.Map.AddToSelection,
+                        held ? AvIcon.Minus : AvIcon.Plus, friendly, () => SelectTrack(map, selTarget, true));
+
+                int same = CountVisibleType(map, unit);
+                if (same > 1)
+                    AddSecondary(reusableCard, MfdStrings.Chrome.ChipSame + " (" + same.ToString(CultureInfo.InvariantCulture) + ")", AvIcon.Filter, friendly, () => SelectVisibleType(map, selTarget));
+            }
+            if (nearby > 1)
+                AddSecondary(reusableCard, MfdStrings.Map.TheStackHere(nearby), AvIcon.Stack2, friendly, () => SelectNearby(map, click));
+            if (droneIndex >= 0 && !droneIsHero)
+            {
+                Unit dTarget = droneTrack;
+                AddSecondary(reusableCard, MfdStrings.Chrome.OpenDrone, AvIcon.Drone, picked, () => DroneMfdPanel.OpenTrack(dTarget));
+            }
+            if (hasWing)
+                AppendWingSecondary(reusableCard, unit, ground, friendly, 3);
+            AppendExternalCommandSecondary(reusableCard, ground.x, ground.z, hitGroupId, picked);
+            if (selected > 0 && reusableCard.Secondary.Count < 6)
+                AddSecondary(reusableCard, MfdStrings.Chrome.ChipClear + " (" + selected.ToString(CultureInfo.InvariantCulture) + ")", AvIcon.Trash, muted, () =>
                 {
-                    for (int i = 0; i < snap.Groups.Length; i++)
-                    {
-                        WarGroupView g = snap.Groups[i];
-                        if (g.Id != hitId) continue;
-                        head = g.Name;
-                        sub = MfdStrings.Chrome.KindBattleGroup(StrGeneralSeatModel.GroupTemplateLabel(g.Template));
-                        tone = friendly;
-                        int rdy = Mathf.RoundToInt(Mathf.Clamp01(g.Readiness) * 100f);
+                    ClearSelection(map);
+                    Echo(MfdStrings.Map.SelectionCleared);
+                });
 
-                        dest.Insert(0, new MapMenuRow
-                        {
-                            Key = MfdStrings.Chrome.CtxKeyGroup,
-                            Value = MfdStrings.Chrome.GroupReadout(g.AliveCount, g.MaxCount, StrGeneralSeatModel.GroupTask(in snap, in g)),
-                            Tone = friendly,
-                        });
-                        dest.Insert(1, new MapMenuRow
-                        {
-                            Key = MfdStrings.Chrome.CtxKeyReadiness,
-                            Value = MfdStrings.Chrome.ReadinessReadout(rdy, StrGeneralSeatModel.GroupStanceShort(g.Stance)),
-                            Tone = rdy < 50 ? caution : ink,
-                        });
-                        return true;
-                    }
-                }
-                return false;
-
-            case StrMapHitKind.AirPackage:
-                if (snap.AirPackages != null)
-                {
-                    for (int i = 0; i < snap.AirPackages.Length; i++)
-                    {
-                        WarAirPackageView p = snap.AirPackages[i];
-                        if (p.Id != hitId) continue;
-                        head = p.Callsign;
-                        sub = MfdStrings.Chrome.KindAirPackage(StrGeneralSeatModel.AirPackageKindLabel(p.Kind));
-                        tone = select;
-                        string tgt = p.TargetZoneId > 0
-                            ? StrGeneralSeatModel.ZoneName(in snap, p.TargetZoneId)
-                            : MfdStrings.Chrome.TheaterWord;
-                        dest.Insert(0, new MapMenuRow
-                        {
-                            Key = MfdStrings.Chrome.CtxKeyFlight,
-                            Value = MfdStrings.Chrome.FlightReadout(p.AliveCount, p.PlannedCount, StrGeneralSeatModel.AirPhaseLabel(p.Phase)),
-                            Tone = select,
-                        });
-                        dest.Insert(1, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyTasking, Value = tgt, Tone = ink });
-                        return true;
-                    }
-                }
-                return false;
-
-            case StrMapHitKind.Zone:
-                if (!snap.TryGetObjective(WarState.LocalSide, hitId, out WarObjectiveView o)) return false;
-                tone = StrUiKit.ObjectiveColor(WarObjectiveStatus.Read(in snap, in o, out string state));
-                head = StrGeneralSeatModel.ZoneName(in snap, hitId);
-                sub = state;
-                dest.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyForces, Value = StrGeneralSeatModel.Forces(in o), Tone = tone });
-                return true;
-
-            case StrMapHitKind.General:
-                if (snap.Generals != null)
-                {
-                    for (int i = 0; i < snap.Generals.Length; i++)
-                    {
-                        WarGeneralView g = snap.Generals[i];
-                        if (g.Id != hitId) continue;
-                        head = g.Name;
-                        sub = MfdStrings.Chrome.KindCommandOfficer;
-                        tone = AvStyleHost.FuiColor("picked", AvTheme.Picked);
-                        dest.Insert(0, new MapMenuRow
-                        {
-                            Key = MfdStrings.Chrome.CtxKeyPost,
-                            Value = StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g),
-                            Tone = tone,
-                        });
-                        dest.Insert(1, new MapMenuRow
-                        {
-                            Key = MfdStrings.Chrome.CtxKeyStatus,
-                            Value = StrGeneralSeatModel.GeneralStatusLabel(in g),
-                            Tone = ink,
-                        });
-                        return true;
-                    }
-                }
-                return false;
-
-            default:
-                return false;
+            // Footer (Frame | Go To | LZ).
+            if (droneIndex >= 0)
+            {
+                Unit dTarget = droneTrack;
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.ChipFrame, AvIcon.Focus2, muted, false,
+                    Closing(() => { if (!MapFocus.ToAirTrack(dTarget, true)) Focus(ground, true); })));
+            }
+            else
+            {
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.ChipFrame, AvIcon.Focus2, muted, false,
+                    Closing(() => Focus(ground, true))));
+            }
+            if (spectator)
+            {
+                Unit goTo = hasLiveUnit ? unit : null;
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Map.GoToUnit, AvIcon.Camera, muted, false,
+                    Closing(() => GoTo(goTo, ground))));
+            }
+            if (ZoneOffered)
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.MapLzShort, AvIcon.Parachute, muted, false,
+                    Closing(() => SetLandingZone(ground))));
         }
+        else if (airbase != null)
+        {
+            Airbase ab = airbase.airbase;
+            FactionMode side = ab != null ? DynamicMap.GetFactionMode(ab.CurrentHQ, false) : FactionMode.Spectator;
+            Color tone = side == FactionMode.Enemy ? hostile : side == FactionMode.Friendly ? friendly : muted;
+
+            reusableCard.AnchorIcon = AvIcon.Runway;
+            reusableCard.Title = FirstLine(airbase.GetInfoText()).ToUpperInvariant();
+            reusableCard.Tone = tone;
+            reusableCard.BarColor = tone;
+            reusableCard.StatusPill = side == FactionMode.Enemy ? MfdStrings.Chrome.ChipFoe
+                : side == FactionMode.Friendly ? MfdStrings.Chrome.ChipOwn
+                : MfdStrings.Chrome.KindAirbase.ToUpperInvariant();
+            reusableCard.StatusPillColor = tone;
+            reusableCard.Subline = BuildDistSubline(MfdStrings.Chrome.KindAirbase.ToUpperInvariant(), ground, flown, spectator, out _);
+
+            if (ab != null)
+            {
+                int rwys = ab.runways != null ? ab.runways.Length : 0;
+                int pads = ab.verticalLandingPoints != null ? ab.verticalLandingPoints.Length : 0;
+                if (rwys > 0 || pads > 0)
+                    AddChip(reusableCard, AvIcon.Runway, rwys.ToString(CultureInfo.InvariantCulture) + "R/" + pads.ToString(CultureInfo.InvariantCulture) + "P", ink);
+                if (hq != null && ab.CurrentHQ == hq)
+                {
+                    AirfieldUse use = AirfieldState.Use(ab, hq);
+                    string useTag = use == AirfieldUse.Open ? MfdStrings.Chrome.FilterReady.ToUpperInvariant()
+                        : use == AirfieldUse.OutOfAction ? MfdStrings.Chrome.NoDataShort.ToUpperInvariant()
+                        : use.ToString().ToUpperInvariant();
+                    AddChip(reusableCard, AvIcon.BuildingFactory, useTag, use == AirfieldUse.Open ? ready : caution);
+                }
+                if (ThreatPictureService.Active != null && hq != null &&
+                    ThreatPictureService.Active.IsReady(hq.GetInstanceID()) &&
+                    ThreatPictureService.Active.TryGetCoverage(hq.GetInstanceID(), ground.x, ground.z, 1000f, out _, out int rings) && rings > 0)
+                    AddChip(reusableCard, AvIcon.Sam, rings.ToString(CultureInfo.InvariantCulture), hostile);
+            }
+
+            AirbaseMapIcon target = airbase;
+            reusableCard.HasHero = true;
+            reusableCard.Hero = new MapContextActionItem(MfdStrings.Chrome.SelectBaseShort, AvIcon.Runway, ready, true, Closing(() =>
+            {
+                ClearSelection(map);
+                if (target != null && target.airbase != null) map.SelectIcon(target.airbase);
+            }));
+
+            if (selected > 0)
+                AddSecondary(reusableCard, MfdStrings.Chrome.ChipClear + " (" + selected.ToString(CultureInfo.InvariantCulture) + ")", AvIcon.Trash, muted, () =>
+                {
+                    ClearSelection(map);
+                    Echo(MfdStrings.Map.SelectionCleared);
+                });
+
+            reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.ChipFrame, AvIcon.Focus2, muted, false,
+                Closing(() => Focus(ground, true))));
+            if (spectator)
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Map.GoToPlace, AvIcon.Camera, muted, false,
+                    Closing(() => GoTo(null, ground))));
+            if (ZoneOffered)
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.MapLzShort, AvIcon.Parachute, muted, false,
+                    Closing(() => SetLandingZone(ground))));
+        }
+        else
+        {
+            Color tone = MapContextRead.Fill(map, ground, mark, rows);
+            string fix = TakeRow(MfdStrings.Chrome.CtxKeyFix) ?? MfdStrings.Chrome.NoDataShort;
+            string elev = TakeRow(MfdStrings.Chrome.CtxKeyTerrain);
+            string hold = TakeRow(MfdStrings.Chrome.CtxKeyGround) ?? MfdStrings.Chrome.HoldUnclaimed;
+
+            reusableCard.AnchorIcon = AvIcon.Crosshair;
+            reusableCard.Title = MfdStrings.Chrome.GroundFixUpper;
+            reusableCard.Subline = string.IsNullOrEmpty(elev) ? fix : fix + " | " + elev;
+            reusableCard.Tone = tone;
+            reusableCard.BarColor = tone;
+            reusableCard.StatusPill = hold.Length > 10 ? hold.Substring(0, 10).ToUpperInvariant() : hold.ToUpperInvariant();
+            reusableCard.StatusPillColor = tone;
+
+            string fromYou = TakeRow(MfdStrings.Chrome.CtxKeyFromYou);
+            if (!string.IsNullOrEmpty(fromYou)) AddChip(reusableCard, AvIcon.MapPin, fromYou, ink);
+            string etaText = TakeRow(MfdStrings.Chrome.CtxKeyEta);
+            if (!string.IsNullOrEmpty(etaText))
+            {
+                int sp = etaText.IndexOf(' ');
+                AddChip(reusableCard, AvIcon.Clock, sp > 0 ? etaText.Substring(0, sp) : etaText, ink);
+            }
+            string airDef = TakeRow(MfdStrings.Chrome.CtxKeyAirDef);
+            if (!string.IsNullOrEmpty(airDef) && airDef != MfdStrings.Chrome.NoDataDash && !airDef.StartsWith("None", StringComparison.OrdinalIgnoreCase))
+                AddChip(reusableCard, AvIcon.Sam, MfdStrings.Chrome.ChipAa, hostile);
+            string enemy = TakeRow(MfdStrings.Chrome.CtxKeyEnemy);
+            if (!string.IsNullOrEmpty(enemy))
+                AddChip(reusableCard, AvIcon.AlertTriangle, MfdStrings.Chrome.ChipFoe, hostile);
+            string urban = TakeRow(MfdStrings.Chrome.CtxKeyUrban);
+            if (!string.IsNullOrEmpty(urban) && reusableCard.Chips.Count < 5)
+                AddChip(reusableCard, AvIcon.Building, MfdStrings.Chrome.CtxKeyUrban.ToUpperInvariant(), caution);
+
+            // Hero: top Wingman order -> Set LZ -> Go To -> Zoom.
+            int wingSkipped = 0;
+            if (hasWing)
+            {
+                FillWing(null, ground);
+                if (actions.Count > 0 && actions[0].Invoke != null)
+                {
+                    MapMenuAction topWing = actions[0];
+                    wingSkipped = 1;
+                    reusableCard.HasHero = true;
+                    reusableCard.Hero = new MapContextActionItem(topWing.Label, topWing.Icon, friendly, true, topWing.Invoke);
+                }
+            }
+            if (!reusableCard.HasHero && ZoneOffered)
+            {
+                reusableCard.HasHero = true;
+                reusableCard.Hero = new MapContextActionItem(TryZone(out _) ? MfdStrings.Map.MoveLz : MfdStrings.Map.LandingZone,
+                    AvIcon.Parachute, ready, true, Closing(() => SetLandingZone(ground)));
+            }
+            else if (!reusableCard.HasHero && spectator)
+            {
+                reusableCard.HasHero = true;
+                reusableCard.Hero = new MapContextActionItem(MfdStrings.Map.GoToPlace, AvIcon.Camera, ready, true,
+                    Closing(() => GoTo(null, ground)));
+            }
+            else if (!reusableCard.HasHero)
+            {
+                reusableCard.HasHero = true;
+                reusableCard.Hero = new MapContextActionItem(MfdStrings.Map.ZoomIn, AvIcon.Maximize, ready, true,
+                    Closing(() => Focus(ground, true)));
+            }
+
+            for (int i = wingSkipped; i < actions.Count && reusableCard.Secondary.Count < 4; i++)
+            {
+                MapMenuAction wa = actions[i];
+                if (string.IsNullOrEmpty(wa.Label) || wa.Invoke == null) continue;
+                reusableCard.Secondary.Add(new MapContextActionItem(wa.Label, wa.Icon, friendly, false, wa.Invoke));
+            }
+            AppendExternalCommandSecondary(reusableCard, ground.x, ground.z, 0, picked);
+            if (nearby > 0 && reusableCard.Secondary.Count < 6)
+                AddSecondary(reusableCard, MfdStrings.Map.NearbyTracks(nearby), AvIcon.Stack2, friendly, () => SelectNearby(map, click));
+            if (selected > 0 && reusableCard.Secondary.Count < 6)
+                AddSecondary(reusableCard, MfdStrings.Chrome.ChipClear + " (" + selected.ToString(CultureInfo.InvariantCulture) + ")", AvIcon.Trash, muted, () =>
+                {
+                    ClearSelection(map);
+                    Echo(MfdStrings.Map.SelectionCleared);
+                });
+
+            reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.MapCenterShort, AvIcon.CurrentLocation, muted, false,
+                Closing(() => Focus(ground, false))));
+            reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.MapZoomShort, AvIcon.Maximize, muted, false,
+                Closing(() => Focus(ground, true))));
+            if (ZoneOffered)
+                reusableCard.Footer.Add(new MapContextActionItem(MfdStrings.Chrome.MapLzShort, AvIcon.Parachute, muted, false,
+                    Closing(() => SetLandingZone(ground))));
+        }
+
+        MapContextCard.ShowVisual(parent, click, reusableCard);
     }
 
-    private static void TryAppendStrCompactRow(StrMapHitKind hitKind, int hitId, List<MapMenuRow> dest)
+    private static void AddChip(MapContextCardVisual card, AvIcon icon, string text, Color color)
     {
-        if (hitId <= 0 || !WarState.Available) return;
-        WarSnapshotView snap = WarState.ViewerSnapshot;
-        if (hitKind == StrMapHitKind.Group && snap.Groups != null)
+        if (card.Chips.Count >= 5 || string.IsNullOrEmpty(text)) return;
+        card.Chips.Add(new MapContextChip(icon, text, color));
+    }
+
+    private static void AddSecondary(MapContextCardVisual card, string label, AvIcon icon, Color tint, Action invoke)
+    {
+        if (card.Secondary.Count >= 6 || string.IsNullOrEmpty(label) || invoke == null) return;
+        card.Secondary.Add(new MapContextActionItem(label, icon, tint, false, Closing(invoke)));
+    }
+
+    private static void AppendWingSecondary(MapContextCardVisual card, Unit clicked, GlobalPosition ground, Color tint, int maxAdd)
+    {
+        if (!WingRosterState.MapMenu.Available || card.Secondary.Count >= 6) return;
+        actions.Clear();
+        wingRows.Clear();
+        FillWing(clicked, ground);
+        int added = 0;
+        for (int i = 0; i < actions.Count && added < maxAdd && card.Secondary.Count < 6; i++)
         {
-            for (int i = 0; i < snap.Groups.Length; i++)
-            {
-                WarGroupView g = snap.Groups[i];
-                if (g.Id != hitId) continue;
-                dest.Insert(0, new MapMenuRow
-                {
-                    Key = MfdStrings.Chrome.CtxKeyGroup,
-                    Value = MfdStrings.Chrome.CompactGroup(g.Name.ToUpperInvariant(), g.AliveCount, g.MaxCount),
-                    Tone = AvStyleHost.FuiColor("friendly", AvTheme.Friendly),
-                });
-                return;
-            }
-        }
-        else if (hitKind == StrMapHitKind.AirPackage && snap.AirPackages != null)
-        {
-            for (int i = 0; i < snap.AirPackages.Length; i++)
-            {
-                WarAirPackageView p = snap.AirPackages[i];
-                if (p.Id != hitId) continue;
-                dest.Insert(0, new MapMenuRow
-                {
-                    Key = MfdStrings.Chrome.CtxKeyAirPkg,
-                    Value = MfdStrings.Chrome.CompactAirPkg(p.Callsign.ToUpperInvariant(), StrGeneralSeatModel.AirPackageKindShort(p.Kind), StrGeneralSeatModel.AirPhaseLabel(p.Phase)),
-                    Tone = AvStyleHost.FuiColor("select", AvTheme.Accent),
-                });
-                return;
-            }
-        }
-        else if (hitKind == StrMapHitKind.Zone && snap.TryGetObjective(WarState.LocalSide, hitId, out WarObjectiveView o))
-        {
-            Color tone = StrUiKit.ObjectiveColor(WarObjectiveStatus.Read(in snap, in o, out string state));
-            dest.Insert(0, new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyObjective, Value = state, Tone = tone });
+            MapMenuAction wa = actions[i];
+            if (string.IsNullOrEmpty(wa.Label) || wa.Invoke == null) continue;
+            card.Secondary.Add(new MapContextActionItem(wa.Label, wa.Icon, tint, false, wa.Invoke));
+            added++;
         }
     }
+
+    private static void AppendExternalCommandSecondary(MapContextCardVisual card, float x, float z, int groupId, Color tint)
+    {
+        if (card.Secondary.Count >= 6) return;
+        extraCmdActions.Clear();
+        MapContextCard.CollectCommandActions(x, z, groupId, extraCmdActions, Closing);
+        for (int i = 0; i < extraCmdActions.Count && card.Secondary.Count < 6; i++)
+        {
+            MapMenuAction a = extraCmdActions[i];
+            if (string.IsNullOrEmpty(a.Label) || a.Invoke == null) continue;
+            card.Secondary.Add(new MapContextActionItem(a.Label, a.Icon, tint, false, a.Invoke));
+        }
+    }
+
+    private static string BuildDistSubline(string prefix, GlobalPosition ground, Aircraft flown, bool spectator, out int etaSec)
+    {
+        etaSec = -1;
+        if (spectator || flown == null) return prefix;
+        GlobalPosition own = flown.GlobalPosition();
+        float distM = MapFix.Range(own.x, own.z, ground.x, ground.z);
+        etaSec = MapFix.EtaSeconds(distM, flown.speed);
+        string kmText = AvNum.Fixed(distM * 0.001f, 0) + " KM";
+        return prefix + " - " + kmText;
+    }
+
+    private static AvIcon ClassIconForUnit(Unit unit)
+    {
+        if (unit == null) return AvIcon.Crosshair;
+        if (unit is Ship) return AvIcon.Ship;
+        if (unit is Aircraft ac)
+            return ac.definition != null && ac.definition.aircraftParameters != null && ac.definition.aircraftParameters.takeoffSpeed < 5f
+                ? AvIcon.Helicopter
+                : AvIcon.Plane;
+        if (unit.radar is Radar) return AvIcon.RadarDish;
+        if (ThreatMapOverlay.GetAaWeaponRange(unit) >= 1000f) return AvIcon.Sam;
+        if (unit is GroundVehicle) return AvIcon.Tank;
+        return AvIcon.Crosshair;
+    }
+
+    private static bool IsFortressUnit(UnitMapIcon icon) =>
+        icon != null && icon.unit != null && !string.IsNullOrEmpty(icon.unit.UniqueName) &&
+        icon.unit.UniqueName.StartsWith("BoscaliSummer:Fortress:", StringComparison.Ordinal);
 
     private static void Add(string label, AvIcon icon, Action invoke, bool half = false) =>
         actions.Add(new MapMenuAction { Label = label, Group = group, Icon = icon, Invoke = Closing(invoke), Half = half });
@@ -927,7 +1198,8 @@ internal static class MfdMapInteractions
             markGlyph.sizeDelta = new Vector2(26f, 26f);
         }
         AvBind.Active(markGlyph, true);
-        markGlyph.localPosition = new Vector3(local.x, local.y, 0f);
+        Vector3 markPos = new Vector3(local.x, local.y, 0f);
+        if (markGlyph.localPosition != markPos) markGlyph.localPosition = markPos;
     }
 
     // The comms layer draws the zone when it is on the map; otherwise the zone would leave no mark at all.
@@ -957,7 +1229,8 @@ internal static class MfdMapInteractions
             zoneGlyph.sizeDelta = new Vector2(26f, 26f);
         }
         AvBind.Active(zoneGlyph, true);
-        zoneGlyph.localPosition = new Vector3(local.x, local.y, 0f);
+        Vector3 zonePos = new Vector3(local.x, local.y, 0f);
+        if (zoneGlyph.localPosition != zonePos) zoneGlyph.localPosition = zonePos;
     }
 
     private static bool FlatPoint(GlobalPosition world, float factor, out Vector2 point)
@@ -995,7 +1268,8 @@ internal static class MfdMapInteractions
             banner.SetAsLastSibling();
         }
 
-        banner.anchoredPosition = new Vector2(Mathf.Max(8f, (viewport.rect.width - BannerWidth) * .5f), 14f + BannerHeight);
+        Vector2 nextBannerPos = new Vector2(Mathf.Max(8f, (viewport.rect.width - BannerWidth) * .5f), 14f + BannerHeight);
+        if (banner.anchoredPosition != nextBannerPos) banner.anchoredPosition = nextBannerPos;
         if (prompt == bannerPrompt) return;
         bannerPrompt = prompt;
         AvText.Set(bannerWhat, prompt);
@@ -1190,7 +1464,31 @@ internal static class MfdMapInteractions
         return nearest;
     }
 
+    private static int contactCacheFrame = -1;
+    private static DynamicMap contactCacheMap;
+    private static Vector2 contactCacheScreen;
+    private static UnitMapIcon contactCacheResult;
+
     private static UnitMapIcon ContactAt(DynamicMap map, Vector2 screen)
+    {
+        if (map == null) return null;
+        int frame = Time.frameCount;
+        if (frame == contactCacheFrame && ReferenceEquals(map, contactCacheMap) &&
+            (screen - contactCacheScreen).sqrMagnitude <= 0.25f)
+        {
+            if (ReferenceEquals(contactCacheResult, null) ||
+                (contactCacheResult != null && contactCacheResult.unit != null && !contactCacheResult.unit.disabled))
+                return contactCacheResult;
+        }
+        UnitMapIcon found = FindContactAt(map, screen);
+        contactCacheFrame = frame;
+        contactCacheMap = map;
+        contactCacheScreen = screen;
+        contactCacheResult = found;
+        return found;
+    }
+
+    private static UnitMapIcon FindContactAt(DynamicMap map, Vector2 screen)
     {
         if (MfdTerrainRelief.IsDrawing)
         {
@@ -1210,7 +1508,10 @@ internal static class MfdMapInteractions
         {
             // Distance first: Pickable runs the vanilla exclusion filters, worth paying only for icons under the cursor.
             if (!(map.mapIcons[i] is UnitMapIcon icon) || icon.iconImage == null) continue;
-            float distance = (RectTransformUtility.WorldToScreenPoint(eye, icon.iconImage.transform.position) - screen).sqrMagnitude;
+            Vector3 iconPos = icon.iconImage.transform.position;
+            Vector2 pt = eye == null ? new Vector2(iconPos.x, iconPos.y) : RectTransformUtility.WorldToScreenPoint(eye, iconPos);
+            float dx = pt.x - screen.x, dy = pt.y - screen.y;
+            float distance = dx * dx + dy * dy;
             if (distance >= best || !Pickable(icon, localAircraft, out _)) continue;
             best = distance;
             nearest = icon;
@@ -1435,9 +1736,7 @@ internal static class MfdMapInteractions
     }
 
     private static bool BoxBlocked() => CommsState.BlocksBoxSelection ||
-        UnitControlState.IsFireControlMapActive ||
-        (StrCommanderController.CommanderUiActive && StrCommanderController.LocalCanCommand &&
-         CommandOverlayState.ActiveStrTool != StrMapTool.None);
+        UnitControlState.IsFireControlMapActive;
 
     internal static void Echo(string value)
     {
@@ -1494,10 +1793,13 @@ internal static class MfdMapInteractions
         if (zoneGlyph != null) Object.Destroy(zoneGlyph.gameObject);
         zoneGlyph = null;
         cachedIconCanvas = null;
+        contactCacheFrame = -1;
+        contactCacheMap = null;
+        contactCacheResult = null;
+        lastFlatTooltipIcon = null;
         rows.Clear();
         wingRows.Clear();
         rightPress = false;
-        rightStrOrder = false;
         clearPress = false;
         fireControlPress = false;
         fireControlButton = -1;

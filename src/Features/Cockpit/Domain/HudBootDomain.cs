@@ -15,8 +15,10 @@ internal static class HudBootRules
     public const float UnfoldS = 0.2f;
     public const float PulseHalfS = 0.075f;
     public const float PulseLow = 0.25f;
-    public const float SweepLeadS = 0.2f;
-    public const float SweepStaggerS = 0.12f;
+    public const float SweepLeadS = 0.1f;
+    public const float SweepStaggerS = 0.1f;
+    /// <summary>A block goes on drawing its lines and words after the unfold has reached it.</summary>
+    public const float DrawS = 0.55f;
     // A cancelled game unfold leaves its loading screen up; past this the mod stops following it.
     public const float GameLimitS = 30f;
 
@@ -47,7 +49,7 @@ internal static class HudBootRules
 internal sealed class HudBootTimeline
 {
     private readonly float[] reveal = new float[HudBootRules.Parts];
-    private readonly float[] landedAt = new float[HudBootRules.Parts];
+    private readonly float[] landedAt = new float[HudBootRules.Parts], startedAt = new float[HudBootRules.Parts];
     private int aircraft, present;
     private float sweepFrom;
 
@@ -125,6 +127,13 @@ internal sealed class HudBootTimeline
         return landedAt[i] > float.NegativeInfinity ? HudBootRules.Pulse(now - landedAt[i]) : reveal[i];
     }
 
+    /// <summary>How much of a block has drawn itself: every line, ring and word grows from nothing to its full length.</summary>
+    public float Drawn(HudBootPart part, float now)
+    {
+        int i = (int)part;
+        return !Has(i) ? 1f : startedAt[i] > float.NegativeInfinity ? HudBootRules.Ease((now - startedAt[i]) / HudBootRules.DrawS) : reveal[i];
+    }
+
     /// <summary>The board flies out with its first block, as each of the game's apps grows out of the HUD centre.</summary>
     public float BoardReveal()
     {
@@ -145,6 +154,7 @@ internal sealed class HudBootTimeline
 
     private void Advance(int i, float value, float now)
     {
+        if (Has(i) && value > 0f && float.IsNegativeInfinity(startedAt[i])) startedAt[i] = now;
         if (Has(i) && reveal[i] < 1f && value >= 1f)
         {
             landedAt[i] = now;
@@ -165,7 +175,7 @@ internal sealed class HudBootTimeline
         for (int i = 0; i < HudBootRules.Parts; i++)
         {
             reveal[i] = 0f;
-            landedAt[i] = float.NegativeInfinity;
+            landedAt[i] = startedAt[i] = float.NegativeInfinity;
         }
     }
 
@@ -175,7 +185,7 @@ internal sealed class HudBootTimeline
         for (int i = 0; i < HudBootRules.Parts; i++)
         {
             reveal[i] = 1f;
-            landedAt[i] = float.NegativeInfinity;
+            landedAt[i] = startedAt[i] = float.NegativeInfinity;
         }
     }
 }

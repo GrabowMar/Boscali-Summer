@@ -2,122 +2,188 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.SavedMission;
 using UnityEngine;
-using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
-using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Mission.Domain;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
 /// <summary>
-/// The Hell caldera behind the rift: builds its ground, sky, anchors and guards in a far map corner, moves the pilot in,
-/// and collapses once all three anchors are destroyed.
+/// "The Fold" — procedural seeded extradimensional pocket placed far off-map via <see cref="PocketWarp.FarPocket"/>,
+/// built from <see cref="FoldLayout"/> and <see cref="FoldMeshKit"/> with GPU-instanced architecture, 3 tiered Resonant
+/// Anchors with pale-gold beacon beams and snapping horizon tethers, sawtooth 4-beat escalation (10 s Threshold Dread ->
+/// Anchor 1 Spatial Shift -> Anchor 2 Anomaly Pulses -> Anchor 3 4 s Reality Unravel), and smooth boundary lensing.
 /// </summary>
 internal static class HellDimension
 {
-    private const float CollapseSeconds = 3.5f;
+    private static readonly int SkyFractureId = Shader.PropertyToID("_Fracture");
     private static readonly int SkyIntensityId = Shader.PropertyToID("_Intensity");
-    private static readonly int SkyLightningId = Shader.PropertyToID("_Lightning");
-    private const float LavaIntensity = 1.65f;
-    private static readonly int GroundLavaIntensityId = Shader.PropertyToID("_LavaIntensity");
-    private static readonly int NoiseScaleId = Shader.PropertyToID("_NoiseScale");
-    private static readonly int CharColorId = Shader.PropertyToID("_CharColor");
-    private static readonly int BasaltColorId = Shader.PropertyToID("_BasaltColor");
-    private static readonly int LavaColorId = Shader.PropertyToID("_LavaColor");
-    private static readonly int FogColorId = Shader.PropertyToID("_FogColor");
-    private static readonly int FogDensityId = Shader.PropertyToID("_FogDensity");
-    private static readonly int ZenithColorId = Shader.PropertyToID("_ZenithColor");
-    private static readonly int HorizonColorId = Shader.PropertyToID("_HorizonColor");
-    private static readonly int EmberColorId = Shader.PropertyToID("_EmberColor");
-    private static readonly string[] GuardKeys = { "MBT1", "Linebreaker_IFV", "SPAAG1", "AFV8_SAM" };
-    private static readonly string[] InterceptorHints = { "Vortex", "Revoker", "Ifrit" };
+    private static readonly int SkyPhaseId = Shader.PropertyToID("_Phase");
+    private static readonly int[] AnchorLightIds =
+    {
+        Shader.PropertyToID("_FoldAnchorLight0"),
+        Shader.PropertyToID("_FoldAnchorLight1"),
+        Shader.PropertyToID("_FoldAnchorLight2"),
+    };
 
-    private static readonly List<Unit> anchors = new List<Unit>(), guards = new List<Unit>();
-    private static readonly List<Vector3> anchorLocals = new List<Vector3>();
-    private static readonly List<GameObject> beacons = new List<GameObject>();
+    private static readonly List<Unit> anchors = new List<Unit>(HellRules.Anchors);
+    private static readonly List<Unit> guards = new List<Unit>(16);
+    private const float AnchorHeartRadius = 26f;
+    private static readonly List<GameObject> monumentRoots = new List<GameObject>(HellRules.Anchors);
+    private static readonly List<Transform> anchorFinTransforms = new List<Transform>(HellRules.Anchors);
+    private static readonly List<Transform> anchorCoreTransforms = new List<Transform>(HellRules.Anchors);
+    private static readonly List<Transform> anchorShardTransforms = new List<Transform>(HellRules.Anchors);
+    private static readonly List<GameObject> tetherObjects = new List<GameObject>(HellRules.Anchors);
+    private static readonly List<LineRenderer> tetherLines = new List<LineRenderer>(HellRules.Anchors);
+    private static readonly Vector3[] FoldTetherScratch = new Vector3[12];
+    private static AnimationCurve foldTetherWidth;
 
-    private static GameObject root, sky;
-    private static Mesh groundMesh, skyMesh;
-    private static Material groundMaterial, skyMaterial;
+    private static GameObject root, sky, ambientDustGo;
+    private static Mesh skyMesh;
+    private static Material skyMaterial;
+    private static Gradient ambientDustGrad;
     private static HellGrowth.Handle growth;
+    private static FoldLayoutData layout;
+    private static ulong activeSeed;
+    private static int activeResonanceTier = 3;
+
     private static Aircraft traveller;
+    private static GlobalPosition pocketCenterGlobal;
     private static GlobalPosition returnAt;
     private static Quaternion returnHeading;
+
+    private static float dreadEndAt;
+    private static bool patrolsSpawned;
     private static float nextFeed, nextWarning;
-    private static float collapseEnd, nextCollapsePulse;
+    private static float unravelEndAt, unravelStartAt, nextUnravelPulse;
     private static int announcedBroken;
+
+    // Anomaly Pulse state (activates after Anchor 2 shatters).
+    private static float nextPulseAt, pulseTelegraphEndAt, pulseActiveEndAt;
+    private static bool pulseTelegraphing, pulseActive, playerShieldedLastPulse;
+    private static float anomalyDisturbance01;
+    private static Vector3 skyLook;     // fracture, brightness, speed of the disc
+    private static float skyPhase;
+    private static float boundaryLensing01;
+    private static Gradient shatterCyanGrad, shatterGoldGrad;
 
     internal static bool Inside { get; private set; }
     internal static bool Built => root != null;
-    internal static GlobalPosition Center => root != null ? root.transform.position.ToGlobalPosition() : default;
-    internal static bool Collapsing => collapseEnd > 0f;
+    internal static GlobalPosition Center => root != null ? root.transform.position.ToGlobalPosition() : pocketCenterGlobal;
+    internal static bool Collapsing => unravelEndAt > 0f;
+    internal static float Unravel01 => unravelEndAt > 0f
+        ? Mathf.Clamp01((Time.time - unravelStartAt) / HellRules.RealityUnravelSeconds)
+        : 0f;
+
+    internal static FoldLayoutData Layout => layout;
+    internal static ulong Seed => activeSeed;
+    internal static string ArchetypeName => layout != null ? layout.Archetype.ToString() : "";
+    internal static int ResonanceTier => activeResonanceTier;
+    internal static float BoundaryLensing01 => boundaryLensing01;
+    internal static bool AnomalyTelegraphActive => pulseTelegraphing;
+    internal static bool AnomalyPulseActive => pulseActive;
+    internal static bool PlayerShieldedLastPulse => playerShieldedLastPulse;
+    internal static float SpatialShift01 => growth != null ? growth.SpatialShift01 : 0f;
+    internal static int InstanceCount => growth != null ? growth.TotalInstances : 0;
+    internal static int InstanceDrawCalls => HellGrowth.LastDrawCalls;
+    internal static int HiddenCloudRenderers => PocketWarp.HiddenCloudRenderers;
+    internal static int Broken { get; private set; }
+    internal static int Remaining => Built ? HellRules.Anchors - Broken : 0;
+    internal static IReadOnlyList<Unit> Anchors => anchors;
+    internal static IReadOnlyList<Unit> Guards => guards;
+    internal static bool IsSurface(Collider collider) => root != null && collider != null && collider.transform.IsChildOf(root.transform);
 
     internal static bool ContainsCamera(Camera camera)
     {
         if (!Inside || root == null || camera == null) return false;
         Vector3 at = root.transform.InverseTransformPoint(camera.transform.position);
-        float radius = HellRules.DimensionRadius + 500f;
-        return at.y > -500f && at.y < HellRules.DimensionCeiling && at.x * at.x + at.z * at.z < radius * radius;
+        float radius = HellRules.DimensionRadius + 1200f;
+        return at.y > HellRules.DimensionFloor - 400f && at.y < HellRules.DimensionCeiling + 600f &&
+               at.x * at.x + at.z * at.z < radius * radius;
     }
 
-    internal static int HiddenCloudRenderers => PocketWarp.HiddenCloudRenderers;
-    internal static int Broken { get; private set; }
-    internal static int Remaining => Built ? HellRules.Anchors - Broken : 0;
-    internal static IReadOnlyList<Unit> Anchors => anchors;
-    internal static bool IsSurface(Collider collider) => root != null && collider != null && collider.transform.IsChildOf(root.transform);
-
-    internal static bool Enter(HellPortal gate)
+    internal static bool Enter(HellPortal gate, int resonanceTier, ulong? seedOverride = null)
     {
         float now = Time.time;
         if (Inside || gate == null || !gate.Alive) return false;
         if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) return false;
 
         traveller = host;
+        activeResonanceTier = Mathf.Clamp(resonanceTier, 1, 3);
         Vector3 gatePos = gate.Root.transform.position;
         Vector3 gateFwd = MissionUnitOps.Flat(gate.Root.transform.forward);
-        returnAt = (gatePos + gateFwd * 750f + Vector3.up * 600f).ToGlobalPosition();
+        returnAt = (gate.GroundAnchor + gateFwd * 850f + Vector3.up * 650f).ToGlobalPosition();
         returnHeading = Quaternion.LookRotation(gateFwd, Vector3.up);
+
+        GlobalPosition gateGlobal = gatePos.ToGlobalPosition();
+        ulong derivedSeed = seedOverride ?? DeriveSeed(gateGlobal, HellGate.OpenedAt);
+
         try
         {
-            Build(gatePos);
-            SetPropFog(true);
+            Build(gatePos, derivedSeed);
             if (sky != null) sky.SetActive(true);
             Inside = true;
+            dreadEndAt = now + HellRules.ThresholdDreadSeconds;
+            patrolsSpawned = false;
             nextWarning = now + 45f;
             nextFeed = 0f;
-            PocketWarp.Conceal(root.transform);
+            boundaryLensing01 = 0f;
+            anomalyDisturbance01 = 0f;
+            pulseTelegraphing = pulseActive = false;
+            nextPulseAt = pulseTelegraphEndAt = pulseActiveEndAt = 0f;
 
+            PocketWarp.Conceal(root.transform);
             PlaceAtEntry(host);
-            FallenAce.Announce("THE RIFT HAS SEALED · BREAK ALL THREE ANCHORS TO ESCAPE");
-            SpookAudio.Play(SpookAudio.Gate, 1f);
+            HellAtmosphere.TriggerCrossingImpulse(1f);
+            FoldAudio.PlayCrossing(0.95f);
+
+            FallenAce.Announce("THE APERTURE HAS SEALED · SHATTER ALL THREE RESONANT ANCHORS");
+            Plugin.Logger.LogInfo("[Spooktober] Entered The Fold: seed=" + activeSeed +
+                " archetype=" + ArchetypeName + " tier=" + activeResonanceTier +
+                " pocket=(" + pocketCenterGlobal.x.ToString("0") + "," + pocketCenterGlobal.y.ToString("0") + "," + pocketCenterGlobal.z.ToString("0") + ")");
             return true;
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError("[Spooktober] Hell dimension entry: " + e);
+            Plugin.Logger.LogError("[Spooktober] Fold entry failed: " + e);
             Clear(true);
-            FallenAce.Announce("THE RIFT REJECTED YOU");
+            FallenAce.Announce("THE APERTURE REJECTED YOU");
             return false;
         }
     }
 
-    internal static void Frame(float now)
+    internal static void Frame(float now, float dt)
     {
         if (!Built) return;
 
+        // 1. Submit GPU-instanced Fold architecture, rotate Resonant Anchor monuments & publish warm gold Anchor bounce lights.
+        growth?.Render(now, dt);
+        AnimateMonuments(now);
+        UpdateAnchorLightGlobals();
+
+        // 2. Track anchor survival, shatter beacons & snap connected horizon tethers.
         Broken = 0;
         for (int i = 0; i < anchors.Count; i++)
         {
             bool alive = anchors[i] != null && !anchors[i].disabled;
             if (!alive) Broken++;
-            if (i < beacons.Count && beacons[i] != null && beacons[i].activeSelf != alive)
+            if (i < monumentRoots.Count && monumentRoots[i] != null && monumentRoots[i].activeSelf != alive)
             {
-                beacons[i].SetActive(alive);
-                if (!alive) BurstAt(beacons[i].transform.position);
+                monumentRoots[i].SetActive(alive);
+                if (!alive)
+                {
+                    SpawnPhaseBurst(monumentRoots[i].transform.position + Vector3.up * FoldLayout.AnchorCoreHeightOffset, gold: true);
+                    FoldAudio.PlayShatter(1f);
+                }
             }
         }
+        SyncTethers();
+        EaseSky(dt);
 
         if (Broken > announcedBroken)
         {
@@ -125,67 +191,262 @@ internal static class HellDimension
             OnAnchorEscalation(now, Broken);
         }
 
-        if (collapseEnd > 0f)
+        // 3. Beat 0 -> Beat 1 transition: spawn ambient Rift Shard patrol ONLY after the 10 s Threshold Dread beat.
+        if (!patrolsSpawned && Inside && now >= dreadEndAt)
         {
-            if (now >= collapseEnd)
+            patrolsSpawned = true;
+            int patrolCount = HellRules.InteriorPatrolShards(activeResonanceTier);
+            if (patrolCount > 0)
             {
-                collapseEnd = 0f;
-                HellGate.Close(true);
-                return;
-            }
-            if (now >= nextCollapsePulse)
-            {
-                nextCollapsePulse = now + 0.7f;
-                Camera cam = WorldEffectCamera.Main;
-                Vector3 focus = cam != null ? cam.transform.position : root.transform.position;
-                WorldEffectCamera.Shake(focus, 40000f, 1.8f);
-                BurstAt(focus + Vector3.down * 40f);
+                SpawnRiftShards(patrolCount);
+                FallenAce.Announce(patrolCount == 1
+                    ? "RIFT SHARD CONTACT · RESONANCE TIER " + activeResonanceTier
+                    : patrolCount + " RIFT SHARDS INTERCEPTING · RESONANCE TIER " + activeResonanceTier);
             }
         }
 
-        // The seal belongs to the encounter. Keep it through ejection and the gap
-        // between seats, then bring the replacement aircraft into the same battle.
-        if (!Inside || !GameAccess.TryGetLiveLocalAircraft(out Aircraft current, allowEjected: true)) return;
+        // 4. Beat 3: 4 s Reality Unravel countdown -> clean exit & overworld Aperture implosion.
+        float unravel01 = 0f;
+        if (unravelEndAt > 0f)
+        {
+            unravel01 = Mathf.Clamp01((now - unravelStartAt) / HellRules.RealityUnravelSeconds);
+            growth?.SetUnravel(unravel01);
+            SpookAssets.SetInteriorUnravel(unravel01);
+
+            if (now >= unravelEndAt)
+            {
+                unravelEndAt = 0f;
+                HellAtmosphere.TriggerCrossingImpulse(1f);
+                FoldAudio.PlayCrossing(1f);
+                HellGate.Close(true);
+                return;
+            }
+            if (now >= nextUnravelPulse)
+            {
+                nextUnravelPulse = now + 0.85f;
+                Camera cam = WorldEffectCamera.Main;
+                Vector3 focus = cam != null ? cam.transform.position : root.transform.position;
+                WorldEffectCamera.Shake(focus, 40000f, 1.35f);
+                SpawnPhaseBurst(focus + Vector3.down * 35f, gold: true);
+                FoldAudio.PlayShatter(0.75f);
+            }
+        }
+
+        // Drive adaptive sub-bass/harmonic Fold drone smoothly.
+        FoldAudio.UpdateDrone(Inside, Broken, unravel01, dt);
+
+        // Keep atmospheric dust motes drifting softly around the pilot camera inside The Fold.
+        if (Inside && ambientDustGo != null)
+        {
+            Camera cam = WorldEffectCamera.Main;
+            if (cam != null) ambientDustGo.transform.position = cam.transform.position;
+        }
+
+        // Keep seal through ejection/respawn until all 3 anchors fall.
+        if (!Inside || !GameAccess.TryGetLiveLocalAircraft(out Aircraft current, allowEjected: true))
+        {
+            // No pulse without a pilot: the next one is counted afresh when they are back.
+            pulseTelegraphing = pulseActive = false;
+            nextPulseAt = anomalyDisturbance01 = 0f;
+            HellAtmosphere.SetFoldEffects(0f, 0f, unravel01);
+            return;
+        }
         if (current != traveller)
         {
             traveller = current;
             PlaceAtEntry(current);
-            FallenAce.Announce("THE RIFT STILL HOLDS · " + Remaining + " ANCHORS REMAIN");
+            FallenAce.Announce("THE FOLD STILL HOLDS · " + Remaining + " ANCHORS REMAIN");
         }
 
+        // Feed radar tracking inside The Fold.
         if (now >= nextFeed)
         {
             nextFeed = now + 1f;
             GameManager.GetLocalHQ(out FactionHQ mine);
             for (int i = 0; i < anchors.Count; i++) MissionUnitOps.FeedTracking(mine, anchors[i]);
-            for (int i = 0; i < guards.Count; i++) MissionUnitOps.FeedTracking(mine, guards[i]);
+            for (int i = 0; i < guards.Count; i++)
+            {
+                MissionUnitOps.FeedTracking(mine, guards[i]);
+                if (guards[i] is Aircraft shard && !shard.disabled) FoldBack(shard);
+            }
             MissionUnitOps.FeedTracking(HellSide.Side.HQ, traveller);
         }
 
         Vector3 local = root.transform.InverseTransformPoint(traveller.transform.position);
-        if (HellRules.TryFold(local.x, local.y, local.z, out var folded))
+
+        // 5. Beat 2+: Telegraphed radial Anomaly Pulses (shieldable by monolith cover or altitude >= 1850 m).
+        UpdateAnomalyPulse(now, dt, local);
+
+        // 6. Smooth non-Euclidean boundary lensing onset (r > 0.82 * R) and antipodal fold.
+        boundaryLensing01 = HellRules.BoundaryDistortion(local.x, local.y, local.z);
+        HellAtmosphere.SetFoldEffects(boundaryLensing01, anomalyDisturbance01, unravel01);
+
+        if (FoldBack(traveller))
         {
-            Vector3 to = new Vector3(folded.X, folded.Y, folded.Z);
-            Vector3 inward = new Vector3(-to.x, 0f, -to.z);
-            Quaternion heading = Quaternion.LookRotation(inward.sqrMagnitude > 1f ? inward : Vector3.forward, Vector3.up);
-            PocketWarp.Move(traveller, root.transform.TransformPoint(to), heading);
-            SpookAudio.Play(SpookAudio.Gate, .75f);
-            FallenAce.Announce("THE SKY FOLDS BACK · " + Remaining + " ANCHORS REMAIN");
+            HellAtmosphere.TriggerCrossingImpulse(0.72f);
+            FoldAudio.PlayCrossing(0.75f);
+            FallenAce.Announce("SPACE FOLDS BACK · " + Remaining + " ANCHORS REMAIN");
             nextWarning = now + 45f;
             return;
         }
 
-        if (now >= nextWarning)
+        if (now >= nextWarning && unravelEndAt <= 0f)
         {
             nextWarning = now + 45f;
-            FallenAce.Announce("HELL · " + Remaining + " RIFT ANCHORS REMAIN");
+            FallenAce.Announce("THE FOLD · " + Remaining + " RESONANT ANCHORS REMAIN");
+        }
+    }
+
+    /// <summary>Puts an aircraft that crossed the rim back in on the far side.</summary>
+    private static bool FoldBack(Aircraft aircraft)
+    {
+        Vector3 local = root.transform.InverseTransformPoint(aircraft.transform.position);
+        if (!HellRules.TryFold(local.x, local.y, local.z, out Vec3 folded)) return false;
+        Vector3 to = ToUnity(folded), inward = new Vector3(-to.x, 0f, -to.z);
+        Quaternion heading = Quaternion.LookRotation(inward.sqrMagnitude > 1f ? inward : Vector3.forward, Vector3.up);
+        PocketWarp.Move(aircraft, root.transform.TransformPoint(to), heading);
+        return true;
+    }
+
+    private static void UpdateAnomalyPulse(float now, float dt, Vector3 playerLocal)
+    {
+        if (Broken < 2 || unravelEndAt > 0f)
+        {
+            pulseTelegraphing = pulseActive = false;
+            anomalyDisturbance01 = Mathf.MoveTowards(anomalyDisturbance01, 0f, dt * 1.5f);
+            return;
+        }
+
+        if (nextPulseAt <= 0f)
+            nextPulseAt = now + HellRules.AnomalyPulseInterval(activeResonanceTier) * 0.55f;
+
+        if (!pulseTelegraphing && !pulseActive && now >= nextPulseAt)
+        {
+            pulseTelegraphing = true;
+            pulseTelegraphEndAt = now + HellRules.AnomalyPulseTelegraphSeconds;
+            FoldAudio.PlayPulseCharge(0.75f);
+            // One tone for the whole sequence, so each line takes the place of the last. A Warning would stand for 20 s.
+            HudBus.Notice("spook", HudTone.Caution, "ANOMALY PULSE CHARGING", "GET BEHIND A FLOATING ROCK OR CLIMB ABOVE " + UnitConverter.AltitudeReading(HellRules.AnomalyPulseShownAltitude));
+        }
+        else if (pulseTelegraphing && now >= pulseTelegraphEndAt)
+        {
+            pulseTelegraphing = false;
+            pulseActive = true;
+            pulseActiveEndAt = now + HellRules.AnomalyPulseDurationSeconds;
+            nextPulseAt = now + HellRules.AnomalyPulseInterval(activeResonanceTier);
+
+            Vector3 pulseOrigin = FindLiveAnchorLocal();
+            bool shielded = growth != null ? growth.IsShieldedFromPulse(playerLocal, pulseOrigin) : playerLocal.y >= HellRules.AnomalyPulseSafeAltitude;
+            playerShieldedLastPulse = shielded;
+
+            if (shielded)
+            {
+                anomalyDisturbance01 = 0.14f;
+                HudBus.Notice("spook", HudTone.Caution, "ANOMALY PULSE DEFLECTED", playerLocal.y >= HellRules.AnomalyPulseSafeAltitude ? "YOU WERE ABOVE IT" : "THE ROCK TOOK IT");
+            }
+            else
+            {
+                anomalyDisturbance01 = 1f;
+                FoldAudio.PlayPulseImpact(0.9f);
+                WorldEffectCamera.Shake(traveller.transform.position, 25000f, 1.15f);
+                HudBus.Notice("spook", HudTone.Caution,
+                    SpookText.Glitch("ANOMALY PULSE IMPACT · AVIONICS DISTORTED", (int)(now * 10f), 0.22f));
+            }
+        }
+        else if (pulseActive && now >= pulseActiveEndAt)
+        {
+            pulseActive = false;
+        }
+
+        float targetDisturb = pulseActive
+            ? (playerShieldedLastPulse ? 0.10f : 0.95f)
+            : pulseTelegraphing ? 0.24f : 0f;
+        anomalyDisturbance01 = Mathf.MoveTowards(anomalyDisturbance01, targetDisturb, dt * 1.4f);
+    }
+
+    private static Vector3 FindLiveAnchorLocal()
+    {
+        if (layout == null) return Vector3.zero;
+        for (int i = 0; i < anchors.Count && i < layout.Anchors.Length; i++)
+        {
+            if (anchors[i] != null && !anchors[i].disabled)
+                return ToUnity(layout.Anchors[i].Position);
+        }
+        return Vector3.zero;
+    }
+
+    private static void AnimateMonuments(float now)
+    {
+        for (int i = 0; i < anchorFinTransforms.Count; i++)
+        {
+            Transform fins = anchorFinTransforms[i];
+            if (fins != null)
+            {
+                fins.localRotation = Quaternion.Euler(0f, (now * (5.5f + Broken * 3.5f) + i * 60f) % 360f, 0f);
+            }
+        }
+        for (int i = 0; i < anchorCoreTransforms.Count; i++)
+        {
+            Transform core = anchorCoreTransforms[i];
+            if (core != null)
+            {
+                float phase = layout != null && i < layout.Anchors.Length ? layout.Anchors[i].HeartPulsePhase : i * 2.1f;
+                Vector3 p = core.localPosition;
+                p.y = FoldLayout.AnchorCoreHeightOffset + Mathf.Sin(now * 0.85f + phase) * 2.8f;
+                core.localPosition = p;
+                core.localRotation = Quaternion.Euler(0f, (-now * (7.5f + Broken * 4f) + i * 45f) % 360f, 0f);
+            }
+        }
+        for (int i = 0; i < anchorShardTransforms.Count; i++)
+        {
+            Transform shards = anchorShardTransforms[i];
+            if (shards != null)
+                shards.localRotation = Quaternion.Euler(Mathf.Sin(now * 0.45f + i) * 6f, (now * (14f + Broken * 6f) + i * 90f) % 360f, 0f);
+        }
+        // Subtle gentle undulation along tapered pale-gold horizon tethers linking live Resonant Anchors.
+        if (layout != null)
+        {
+            FoldTether[] tethers = layout.Tethers;
+            for (int i = 0; i < tetherLines.Count && i < tethers.Length; i++)
+            {
+                LineRenderer lr = tetherLines[i];
+                if (lr == null || !lr.gameObject.activeSelf) continue;
+                FoldTether t = tethers[i];
+                lr.widthMultiplier = 0.88f + 0.14f * Mathf.Sin(now * 1.6f + t.WrithePhase);
+            }
+        }
+    }
+
+    private static void SyncTethers()
+    {
+        if (layout == null) return;
+        FoldTether[] tethers = layout.Tethers;
+        for (int i = 0; i < tetherObjects.Count && i < tethers.Length; i++)
+        {
+            GameObject go = tetherObjects[i];
+            if (go == null) continue;
+            FoldTether t = tethers[i];
+            bool aAlive = t.FromAnchor < anchors.Count && anchors[t.FromAnchor] != null && !anchors[t.FromAnchor].disabled;
+            bool bAlive = t.ToAnchor < anchors.Count && anchors[t.ToAnchor] != null && !anchors[t.ToAnchor].disabled;
+            bool active = aAlive && bAlive;
+            if (go.activeSelf != active)
+            {
+                go.SetActive(active);
+                if (!active)
+                {
+                    Vector3 mid = root.transform.TransformPoint((ToUnity(t.Start) + ToUnity(t.End)) * 0.5f);
+                    SpawnPhaseBurst(mid, gold: true);
+                }
+            }
         }
     }
 
     private static void PlaceAtEntry(Aircraft aircraft)
     {
-        Vector3 entryLocal = new Vector3(-850f, 760f, -HellRules.DimensionRadius * .56f);
-        Quaternion entryHeading = Quaternion.LookRotation(new Vector3(.18f, 0f, 1f), Vector3.up);
+        Vector3 entryLocal = layout != null ? ToUnity(layout.EntryPoint) : new Vector3(0f, 820f, -HellRules.DimensionRadius * 0.59f);
+        Vector3 entryFwd = layout != null ? ToUnity(layout.EntryForward) : Vector3.forward;
+        if (entryFwd.sqrMagnitude < 1e-4f) entryFwd = Vector3.forward;
+        Quaternion entryHeading = Quaternion.LookRotation(entryFwd.normalized, Vector3.up);
         PocketWarp.Move(aircraft, root.transform.TransformPoint(entryLocal), entryHeading);
     }
 
@@ -194,171 +455,359 @@ internal static class HellDimension
         Vector3 focus = traveller != null ? traveller.transform.position : root.transform.position;
         if (brokenCount == 1)
         {
-            SpawnInterceptors(1);
-            WorldEffectCamera.Shake(focus, 30000f, 1.2f);
-            FallenAce.Announce("RIFT ANCHOR SHATTERED · HELLFIRE INTERCEPTOR INBOUND · 2 REMAIN");
+            growth?.TriggerSpatialShift();
+            SpawnRiftShards(HellRules.AnchorEscalationShards(1));
+            WorldEffectCamera.Shake(focus, 35000f, 1.15f);
+            FallenAce.Announce("RESONANT ANCHOR SHATTERED · SPATIAL SHIFT DETECTED · 2 ANCHORS REMAIN");
         }
         else if (brokenCount == 2)
         {
-            SpawnInterceptors(2);
-            WorldEffectCamera.Shake(focus, 30000f, 1.6f);
-            SetCalderaPulse(1.35f, 1.8f, 2.4f);
-            FallenAce.Announce("SECOND ANCHOR BROKEN · CALDERA DESTABILIZING · 1 REMAINS");
+            SpawnRiftShards(HellRules.AnchorEscalationShards(2));
+            nextPulseAt = now + 7.5f;
+            WorldEffectCamera.Shake(focus, 35000f, 1.45f);
+            FallenAce.Announce("SECOND ANCHOR SHATTERED · ANOMALY PULSES IMMINENT · 1 REMAINS");
         }
-        else if (HellRules.DimensionWon(brokenCount) && collapseEnd <= 0f)
+        else if (HellRules.DimensionWon(brokenCount) && unravelEndAt <= 0f)
         {
-            collapseEnd = now + CollapseSeconds;
-            nextCollapsePulse = now;
-            SetCalderaPulse(1.9f, 3.0f, 3.6f);
-            FallenAce.Announce("ALL RIFT ANCHORS DESTROYED · CALDERA COLLAPSING");
+            unravelStartAt = now;
+            unravelEndAt = now + HellRules.RealityUnravelSeconds;
+            nextUnravelPulse = now;
+            pulseTelegraphing = pulseActive = false;
+            HudBus.Notice("spook", HudTone.Caution, "ALL ANCHORS SHATTERED", "HOLD ON");
+            FallenAce.Announce("ALL ANCHORS SHATTERED · REALITY UNRAVELING");
         }
     }
 
-    private static void SetCalderaPulse(float skyIntensity, float lightning, float lavaIntensity)
+    // The sky follows the fight: calmer with every anchor standing, brighter as a pulse gathers and as the place breaks.
+    private static void EaseSky(float dt)
     {
-        if (skyMaterial != null)
-        {
-            if (skyMaterial.HasProperty(SkyIntensityId)) skyMaterial.SetFloat(SkyIntensityId, skyIntensity);
-            if (skyMaterial.HasProperty(SkyLightningId)) skyMaterial.SetFloat(SkyLightningId, lightning);
-        }
-        if (groundMaterial != null && groundMaterial.HasProperty(GroundLavaIntensityId))
-            groundMaterial.SetFloat(GroundLavaIntensityId, lavaIntensity);
+        Vector3 want = Collapsing ? new Vector3(1f, 1.85f, 1.6f)
+            : pulseTelegraphing ? new Vector3(0.84f, 1.38f, 1.25f)
+            : Broken >= 2 ? new Vector3(0.74f, 1.25f, 0.95f)
+            : Broken == 1 ? new Vector3(0.42f, 1.15f, 0.72f)
+            : new Vector3(0.14f, 1f, 0.45f);
+        dt = Mathf.Clamp(dt, 0f, 0.1f);
+        skyLook = Vector3.Lerp(skyLook, want, 1f - Mathf.Exp(-2.2f * dt));
+        skyPhase = (skyPhase + dt * skyLook.z) % 4096f;
+        ApplySky();
     }
 
-    private static void Build(Vector3 gateWorld)
+    private static void ApplySky()
     {
-        root = new GameObject("Hell Dimension");
+        if (skyMaterial == null) return;
+        if (skyMaterial.HasProperty(SkyFractureId)) skyMaterial.SetFloat(SkyFractureId, Mathf.Clamp01(skyLook.x));
+        if (skyMaterial.HasProperty(SkyIntensityId)) skyMaterial.SetFloat(SkyIntensityId, skyLook.y);
+        if (skyMaterial.HasProperty(SkyPhaseId)) skyMaterial.SetFloat(SkyPhaseId, skyPhase);
+    }
+
+    private static void Build(Vector3 gateWorld, ulong seed)
+    {
+        activeSeed = seed;
+        layout = FoldLayout.Generate(seed, HellRules.DimensionRadius);
+
+        root = new GameObject("Fold Dimension");
         if (Datum.origin != null) root.transform.SetParent(Datum.origin, false);
-
-        root.transform.position = PocketWarp.FarCorner(gateWorld, HellRules.DimensionRadius, 140f, 1800f);
+        root.transform.position = PocketWarp.FarPocket(gateWorld, HellRules.DimensionRadius, out pocketCenterGlobal);
 
         Broken = announcedBroken = 0;
-        collapseEnd = nextCollapsePulse = 0f;
+        unravelStartAt = unravelEndAt = nextUnravelPulse = 0f;
+        SpookAssets.SetInteriorUnravel(0f);
 
-        groundMaterial = SpookAssets.GroundMaterial();
-        if (groundMaterial == null) throw new InvalidOperationException("Hell ground surface is unavailable");
-        if (groundMaterial.HasProperty(GroundLavaIntensityId)) groundMaterial.SetFloat(GroundLavaIntensityId, LavaIntensity);
-
-        // Lift the ash through the crimson grade without turning the lava into white bands.
-        Tint(groundMaterial, CharColorId, new Color(.11f, .095f, .135f));
-        Tint(groundMaterial, BasaltColorId, new Color(.32f, .29f, .34f));
-        Tint(groundMaterial, LavaColorId, new Color(1f, .245f, .036f));
-        Tint(groundMaterial, FogColorId, new Color(.45f, .125f, .115f));
-        if (groundMaterial.HasProperty(NoiseScaleId)) groundMaterial.SetFloat(NoiseScaleId, .026f);
-        BuildGround();
-        Physics.SyncTransforms();
+        // 1. Build sky dome + 2 colossal volumetric abyssal mist decks + GPU-instanced Fold geometry + 3 Anchor Pad colliders.
         BuildSky();
+        BuildAbyssalMistDecks();
+        BuildAmbientDust();
+        growth = HellGrowth.CreateFold(root.transform, layout);
+        Physics.SyncTransforms();
 
-        VehicleDefinition anchorDef = FindVehicle("SPAAG1", "AFV8_SAM", "MBT1");
-        if (anchorDef == null) throw new InvalidOperationException("No native damageable anchor prefab");
+        // 2. Spawn 3 lockable Resonant Anchor units on distinct altitude tiers + monumental visual rigs + horizon tethers.
+        VehicleDefinition anchorDef = FindVehicle(HellRules.AnchorDonorKeys);
+        if (anchorDef == null) throw new InvalidOperationException("No native damageable anchor donor");
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        if (spawner == null || HellSide.Side.HQ == null) throw new InvalidOperationException("No server spawner or HELL HQ");
+        if (spawner == null || HellSide.Side.HQ == null) throw new InvalidOperationException("No server spawner or FOLD HQ");
 
-        anchorLocals.Clear();
-        float anchorR = HellRules.DimensionRadius * 0.42f;
-        for (int i = 0; i < HellRules.Anchors; i++)
+        int guardCountPerAnchor = HellRules.InteriorGuardStriders(activeResonanceTier);
+        VehicleDefinition striderDef = FindVehicle(HellRules.GroundDonorKeys);
+
+        for (int i = 0; i < layout.Anchors.Length; i++)
         {
-            float angle = (i * 120f + 30f) * Mathf.Deg2Rad;
-            Vector3 anchorLocal = new Vector3(Mathf.Cos(angle) * anchorR, 0f, Mathf.Sin(angle) * anchorR);
-            anchorLocals.Add(anchorLocal);
+            FoldAnchorSite site = layout.Anchors[i];
+            Vector3 anchorLocal = ToUnity(site.Position);
+            Vector3 anchorWorld = root.transform.TransformPoint(anchorLocal) + Vector3.up * 2f;
 
-            Vector3 at = Surface(root.transform.TransformPoint(anchorLocal)) + Vector3.up;
-            Unit anchor = spawner.SpawnVehicle(anchorDef.unitPrefab, at.ToGlobalPosition(), Quaternion.Euler(0f, i * 120f, 0f),
-                Vector3.zero, HellSide.Side.HQ, "HELL:RIFT-ANCHOR:" + (i + 1), 1f, true, null);
-            if (anchor == null) throw new InvalidOperationException("Anchor " + i + " failed to spawn");
+            Unit anchor = spawner.SpawnVehicle(anchorDef.unitPrefab, anchorWorld.ToGlobalPosition(),
+                Quaternion.Euler(0f, i * 120f, 0f), Vector3.zero, HellSide.Side.HQ,
+                "FOLD:ANCHOR:" + (i + 1), 1f, true, null);
+            if (anchor == null) throw new InvalidOperationException("Resonant Anchor " + i + " failed to spawn");
+
             anchors.Add(anchor);
             // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
-            anchor.unitName = "RIFT ANCHOR " + (i + 1);
-            if (anchor is GroundVehicle vehicle) vehicle.SetHoldPosition(true);
-            HellArmy.Enlist(anchor);
-            beacons.Add(BuildAnchorCrown(at, i));
-            SpawnAnchorPerimeter(spawner, at, i);
+            anchor.unitName = "RESONANT ANCHOR " + (i + 1);
+            if (anchor is GroundVehicle gv) gv.SetHoldPosition(true);
+            HellArmy.HideStockVisuals(anchor);
+
+            BuildAnchorMonument(anchorLocal, i, anchors[i]);
+            SpawnAnchorGuards(spawner, striderDef, anchorLocal, site.PadRadius, i, guardCountPerAnchor);
         }
 
+        BuildHorizonTethers();
+        UpdateAnchorLightGlobals();
         Physics.SyncTransforms();
-        growth = HellGrowth.CreateHell(root.transform, 666, HellRules.DimensionRadius, anchorLocals);
     }
 
-    private static void SpawnAnchorPerimeter(Spawner spawner, Vector3 centerWorld, int anchorIndex)
+    private static void UpdateAnchorLightGlobals()
     {
-        for (int j = 0; j < 3; j++)
+        for (int i = 0; i < AnchorLightIds.Length; i++)
         {
-            string key = GuardKeys[(anchorIndex + j) % GuardKeys.Length];
-            VehicleDefinition def = FindVehicle(key, "MBT1", "SPAAG1");
-            if (def == null) continue;
-            float angle = (anchorIndex * 120f + j * 120f + 15f) * Mathf.Deg2Rad;
+            bool alive = i < anchors.Count && anchors[i] != null && !anchors[i].disabled
+                && i < monumentRoots.Count && monumentRoots[i] != null;
+            if (alive)
+            {
+                Vector3 pos = monumentRoots[i].transform.position + Vector3.up * FoldLayout.AnchorCoreHeightOffset;
+                Shader.SetGlobalVector(AnchorLightIds[i], new Vector4(pos.x, pos.y, pos.z, 1f));
+            }
+            else
+            {
+                Shader.SetGlobalVector(AnchorLightIds[i], Vector4.zero);
+            }
+        }
+    }
+
+    private static void ClearAnchorLightGlobals()
+    {
+        for (int i = 0; i < AnchorLightIds.Length; i++)
+            Shader.SetGlobalVector(AnchorLightIds[i], Vector4.zero);
+    }
+
+    private static void BuildAnchorMonument(Vector3 anchorLocal, int index, Unit carrier)
+    {
+        var mon = new GameObject("Resonant Anchor Monument " + (index + 1));
+        mon.transform.SetParent(root.transform, false);
+        mon.transform.localPosition = anchorLocal;
+        monumentRoots.Add(mon);
+
+        Material[] mats = SpookAssets.FoldSurfaceMaterials;
+        AnchorPiece(mon, "AnchorBase", FoldMeshKit.AnchorBase, new Vector3(58f, 34f, 58f), 6f, mats[0]);
+        Transform heart = AnchorPiece(mon, "AnchorHeart", FoldMeshKit.AnchorHeart, new Vector3(44f, 52f, 44f), FoldLayout.AnchorCoreHeightOffset, mats[0], mats[2]);
+        anchorCoreTransforms.Add(heart);
+        anchorFinTransforms.Add(AnchorPiece(mon, "AnchorClaw", FoldMeshKit.AnchorClaw, new Vector3(54f, 58f, 54f), FoldLayout.AnchorCoreHeightOffset, mats[0]));
+        anchorShardTransforms.Add(AnchorPiece(mon, "AnchorStones", FoldMeshKit.AnchorStones, new Vector3(54f, 56f, 54f), FoldLayout.AnchorCoreHeightOffset, mats[0]));
+
+        // The heart is what a pilot aims at, high above the vehicle that takes the damage.
+        FoldShells.MakeHide(carrier, mon.transform, Vector3.up * FoldLayout.AnchorCoreHeightOffset, AnchorHeartRadius);
+        if (Application.isBatchMode) return;
+
+        // FoldSurface lights itself from _FoldAnchorLight; this one is for aircraft and vehicles.
+        var lightGo = new GameObject("AnchorHeartLight");
+        lightGo.transform.SetParent(mon.transform, false);
+        lightGo.transform.localPosition = new Vector3(0f, FoldLayout.AnchorCoreHeightOffset, 0f);
+        Light pt = lightGo.AddComponent<Light>();
+        pt.type = LightType.Point;
+        pt.color = new Color(1.00f, 0.86f, 0.56f, 1f);
+        pt.range = 280f;
+        pt.intensity = 28.0f;
+        pt.shadows = LightShadows.None;
+        pt.renderMode = LightRenderMode.ForcePixel;
+
+        Material beamMat = SpookAssets.AnchorBeamMaterial();
+        if (beamMat == null) return;
+        var beam = new GameObject("AnchorBeam");
+        beam.transform.SetParent(mon.transform, false);
+        LineRenderer lr = beam.AddComponent<LineRenderer>();
+        lr.useWorldSpace = false;
+        lr.positionCount = 2;
+        lr.SetPosition(0, new Vector3(0f, FoldLayout.AnchorCoreHeightOffset, 0f));
+        lr.SetPosition(1, new Vector3(0f, 4200f, 0f));
+        lr.sharedMaterial = beamMat;
+        lr.startWidth = 16f;
+        lr.endWidth = 34f;
+        lr.startColor = Color.white;
+        lr.endColor = new Color(1f, 1f, 1f, 0f);
+        lr.shadowCastingMode = ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+    }
+
+    private static Transform AnchorPiece(GameObject monument, string name, Mesh mesh, Vector3 scale, float height, params Material[] materials)
+    {
+        var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.transform.SetParent(monument.transform, false);
+        go.transform.localPosition = new Vector3(0f, height, 0f);
+        go.transform.localScale = scale;
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer mr = go.GetComponent<MeshRenderer>();
+        mr.sharedMaterials = materials;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        return go.transform;
+    }
+
+    private static void BuildAbyssalMistDecks()
+    {
+        if (root == null || Application.isBatchMode) return;
+        Mesh disc = FoldMeshKit.MistDisc;
+        if (disc == null) return;
+        CreateMistDeck("FoldAbyssMistLow", -110f, 10000f, SpookAssets.FoldMistDeckMaterial(deepDeck: true), disc);
+        CreateMistDeck("FoldAbyssMistMid", 20f, 10000f, SpookAssets.FoldMistDeckMaterial(deepDeck: false), disc);
+    }
+
+    private static void CreateMistDeck(string name, float localY, float radius, Material mat, Mesh mesh)
+    {
+        if (mat == null) return;
+        var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.transform.SetParent(root.transform, false);
+        go.transform.localPosition = new Vector3(0f, localY, 0f);
+        go.transform.localScale = new Vector3(radius, 1f, radius);
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer mr = go.GetComponent<MeshRenderer>();
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+    }
+
+    private static void BuildAmbientDust()
+    {
+        if (root == null || Application.isBatchMode) return;
+        try
+        {
+            if (ambientDustGrad == null)
+            {
+                ambientDustGrad = new Gradient();
+                ambientDustGrad.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color(0.68f, 0.84f, 0.98f), 0f),
+                        new GradientColorKey(new Color(0.45f, 0.54f, 0.76f), 0.6f),
+                        new GradientColorKey(new Color(0.22f, 0.28f, 0.44f), 1f)
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(0f, 0f),
+                        new GradientAlphaKey(0.28f, 0.25f),
+                        new GradientAlphaKey(0f, 1f)
+                    });
+            }
+            ParticleSystem ps = RadGhostLook.NewEmbers("FoldAmbientDust", root.transform, 1f, 64, ambientDustGrad);
+            ps.gameObject.SetActive(false);
+            ParticleSystem.MainModule main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4.0f, 7.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.35f);
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 220f;
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.rateOverTime = 14f * FxBus.Scales.Particles;
+            ps.gameObject.SetActive(true);
+            ps.Play();
+            ambientDustGo = ps.gameObject;
+        }
+        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Fold ambient dust: " + e.Message); }
+    }
+
+    private static void BuildHorizonTethers()
+    {
+        Material beamMat = SpookAssets.HorizonTetherMaterial();
+        if (beamMat == null || layout == null) return;
+
+        foldTetherWidth ??= new AnimationCurve(
+            new Keyframe(0.00f, 0.35f),
+            new Keyframe(0.50f, 1.00f),
+            new Keyframe(1.00f, 0.35f));
+
+        for (int i = 0; i < layout.Tethers.Length; i++)
+        {
+            FoldTether t = layout.Tethers[i];
+            Vector3 from = ToUnity(t.Start);
+            Vector3 to = ToUnity(t.End);
+            if ((to - from).sqrMagnitude < 100f) continue;
+
+            var go = new GameObject("HorizonTether_" + i);
+            go.transform.SetParent(root.transform, false);
+            LineRenderer lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.positionCount = FoldTetherScratch.Length;
+            lr.sharedMaterial = beamMat;
+            lr.widthCurve = foldTetherWidth;
+            lr.widthMultiplier = 3.2f;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+
+            float sag = Mathf.Clamp(t.SagAmplitude, 18f, 65f);
+            Vector3 ctrl = (from + to) * 0.5f + Vector3.down * sag;
+            for (int s = 0; s < FoldTetherScratch.Length; s++)
+            {
+                float u = s / (float)(FoldTetherScratch.Length - 1);
+                float inv = 1f - u;
+                FoldTetherScratch[s] = inv * inv * from + 2f * inv * u * ctrl + u * u * to;
+            }
+            lr.SetPositions(FoldTetherScratch);
+            tetherObjects.Add(go);
+            tetherLines.Add(lr);
+        }
+    }
+
+    private static void SpawnAnchorGuards(Spawner spawner, VehicleDefinition striderDef, Vector3 anchorLocal, float padRadius, int anchorIndex, int count)
+    {
+        if (striderDef == null || count <= 0) return;
+        float ringR = Mathf.Clamp(padRadius * 0.56f, 95f, 170f);
+        for (int j = 0; j < count; j++)
+        {
+            float angle = (anchorIndex * 120f + j * (360f / count) + 25f) * Mathf.Deg2Rad;
             Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-            Vector3 guardAt = Surface(centerWorld + outward * 185f) + Vector3.up;
+            Vector3 guardLocal = anchorLocal + outward * ringR + Vector3.up * 2.5f;
+            Vector3 guardWorld = root.transform.TransformPoint(guardLocal);
             Quaternion facing = Quaternion.LookRotation(outward, Vector3.up);
-            Unit guard = spawner.SpawnVehicle(def.unitPrefab, guardAt.ToGlobalPosition(), facing,
-                Vector3.zero, HellSide.Side.HQ, "HELL:ANCHOR-GUARD:" + anchorIndex + ":" + j, 1f, true, null);
+            Unit guard = spawner.SpawnVehicle(striderDef.unitPrefab, guardWorld.ToGlobalPosition(), facing,
+                Vector3.zero, HellSide.Side.HQ, "FOLD:STRIDER:" + anchorIndex + ":" + j, 1f, true, null);
             if (guard == null) continue;
+            guard.unitName = HellRules.GroundUnitName;
             guards.Add(guard);
             if (guard is GroundVehicle held) held.SetHoldPosition(true);
             HellArmy.Enlist(guard);
         }
-
-        Mesh arch = SpookAssets.Mesh("hell_arch");
-        Mesh spire = SpookAssets.Mesh("hell_spire_a");
-        for (int k = 0; k < 4; k++)
-        {
-            Mesh prop = (k & 1) == 0 ? arch : spire;
-            if (prop == null) continue;
-            float angle = (anchorIndex * 120f + k * 90f + 45f) * Mathf.Deg2Rad;
-            Vector3 pos = Surface(centerWorld + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 245f);
-            Bounds b = prop.bounds;
-            float height = (k & 1) == 0 ? 34f : 42f;
-            float scale = height / Mathf.Max(0.1f, b.size.y);
-            Quaternion rot = Quaternion.Euler(0f, angle * Mathf.Rad2Deg + 90f, 0f);
-            Vector3 offset = rot * new Vector3(-b.center.x * scale, -b.min.y * scale - 1.5f, -b.center.z * scale);
-
-            var go = new GameObject((k & 1) == 0 ? "AnchorArch" : "AnchorSpire", typeof(MeshFilter), typeof(MeshRenderer));
-            go.transform.SetParent(root.transform, true);
-            go.transform.SetPositionAndRotation(pos + offset, rot);
-            go.transform.localScale = Vector3.one * scale;
-            go.GetComponent<MeshFilter>().sharedMesh = prop;
-            MeshRenderer r = go.GetComponent<MeshRenderer>();
-            r.sharedMaterials = prop.subMeshCount <= 2 ? SpookAssets.MatterMaterials2 : SpookAssets.MatterMaterials;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            r.receiveShadows = true;
-        }
     }
 
-    private static void SpawnInterceptors(int count)
+    private static void SpawnRiftShards(int count)
     {
+        if (count <= 0) return;
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        FactionHQ hell = HellSide.Side.HQ;
-        if (spawner == null || hell == null || root == null) return;
-        AircraftDefinition flyer = FindInterceptor();
+        FactionHQ foldHq = HellSide.Side.HQ;
+        if (spawner == null || foldHq == null || root == null) return;
+        AircraftDefinition flyer = HellGate.FindAirDonor();
         if (flyer == null) return;
 
-        MissionUnitOps.DefaultLoadout(flyer, out Loadout loadout, out _);
+        Loadout loadout = HellGate.BuildWvrLoadout(flyer);
         float speed = MissionUnitOps.CruiseSpeed(flyer);
         for (int i = 0; i < count; i++)
         {
-            float angle = (Time.time * 47f + i * 180f) * Mathf.Deg2Rad;
-            Vector3 localAt = new Vector3(Mathf.Cos(angle) * (HellRules.DimensionRadius * 0.55f), 1100f,
-                Mathf.Sin(angle) * (HellRules.DimensionRadius * 0.55f));
+            float angle = (Time.time * 47f + i * (360f / count)) * Mathf.Deg2Rad;
+            Vector3 localAt = new Vector3(
+                Mathf.Cos(angle) * (HellRules.DimensionRadius * 0.52f),
+                1150f + i * 180f,
+                Mathf.Sin(angle) * (HellRules.DimensionRadius * 0.52f));
             Vector3 worldAt = root.transform.TransformPoint(localAt);
             Vector3 toward = MissionUnitOps.Flat(root.transform.position - worldAt);
             Quaternion facing = Quaternion.LookRotation(toward, Vector3.up);
             try
             {
                 Aircraft jet = spawner.SpawnAircraft(null, flyer.unitPrefab, loadout, 1f, default,
-                    worldAt.ToGlobalPosition(), facing, toward * speed, null, hell,
-                    "HELL:INTERCEPTOR:" + Time.frameCount + ":" + i, 1f, 1f);
+                    worldAt.ToGlobalPosition(), facing, toward * speed, null, foldHq,
+                    "FOLD:SHARD:" + Time.frameCount + ":" + i, 1f, 1f);
                 if (jet == null) continue;
+                jet.unitName = HellRules.AirUnitName;
                 MissionUnitOps.WakeAi(jet);
                 guards.Add(jet);
                 HellArmy.Enlist(jet);
             }
-            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Hell interceptor spawn: " + e.Message); }
+            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Fold Rift Shard spawn: " + e.Message); }
         }
     }
 
-    private static VehicleDefinition FindVehicle(params string[] keys)
+    private static VehicleDefinition FindVehicle(string[] keys)
     {
-        if (Encyclopedia.i == null || Encyclopedia.i.vehicles == null) return null;
+        if (Encyclopedia.i == null || Encyclopedia.i.vehicles == null || keys == null) return null;
         for (int k = 0; k < keys.Length; k++)
         {
             string key = keys[k];
@@ -369,250 +818,37 @@ internal static class HellDimension
         return null;
     }
 
-    private static AircraftDefinition FindInterceptor()
-    {
-        if (Encyclopedia.i == null || Encyclopedia.i.aircraft == null) return null;
-        AircraftDefinition fallback = null;
-        for (int h = 0; h < InterceptorHints.Length; h++)
-        {
-            string hint = InterceptorHints[h];
-            foreach (AircraftDefinition def in Encyclopedia.i.aircraft)
-            {
-                if (def == null || def.unitPrefab == null || def.unitName == null) continue;
-                if (def.unitName.Contains(hint, StringComparison.OrdinalIgnoreCase)) return def;
-                if (fallback == null && def.aircraftParameters != null && def.aircraftParameters.takeoffSpeed > 20f)
-                    fallback = def;
-            }
-        }
-        return fallback;
-    }
-
-    private static GameObject BuildAnchorCrown(Vector3 at, int index)
-    {
-        var beacon = new GameObject("Rift Anchor Crown " + (index + 1));
-        beacon.transform.SetParent(root.transform, true);
-        beacon.transform.position = at;
-
-        Mesh anchorMesh = SpookAssets.Mesh("hell_anchor");
-        if (anchorMesh != null)
-        {
-            var pylon = new GameObject("AnchorPylon", typeof(MeshFilter), typeof(MeshRenderer));
-            pylon.transform.SetParent(beacon.transform, false);
-            Bounds b = anchorMesh.bounds;
-            float scale = 94f / Mathf.Max(0.1f, b.size.y);
-            pylon.transform.localScale = Vector3.one * scale;
-            pylon.transform.localPosition = new Vector3(-b.center.x * scale, -b.min.y * scale - 1.5f, -b.center.z * scale);
-            pylon.GetComponent<MeshFilter>().sharedMesh = anchorMesh;
-            MeshRenderer r = pylon.GetComponent<MeshRenderer>();
-            r.sharedMaterials = anchorMesh.subMeshCount <= 2 ? SpookAssets.MatterMaterials2 : SpookAssets.MatterMaterials;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            r.receiveShadows = true;
-        }
-
-        ParticleSystem flame = RadGhostLook.NewEmbers("HellAnchorColumn", beacon.transform, 10f, 320, RadGhostLook.FireColour);
-        flame.gameObject.SetActive(false);
-        flame.transform.localPosition = Vector3.up * 74f;
-        flame.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-        ParticleSystem.MainModule main = flame.main;
-        main.startLifetime = 4.5f;
-        main.startSpeed = new ParticleSystem.MinMaxCurve(40f, 80f);
-        main.startSize = new ParticleSystem.MinMaxCurve(9f, 18f);
-        ParticleSystem.ShapeModule shape = flame.shape;
-        shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 6f;
-        shape.radius = 12f;
-        ParticleSystem.EmissionModule emission = flame.emission;
-        emission.rateOverTime = 24f * FxBus.Scales.Particles;
-        flame.gameObject.SetActive(true);
-        flame.Play();
-        return beacon;
-    }
-
-    private static void Tint(Material material, int propertyId, Color color)
-    {
-        if (material.HasProperty(propertyId)) material.SetColor(propertyId, color);
-    }
-
-    private static void BuildGround()
-    {
-        // Resolve both banks of the narrowest channel at the anchors, still one 16-bit mesh.
-        const int slices = 264, rings = 96;
-        float R = HellRules.DimensionRadius;
-        var vertices = new Vector3[1 + slices * rings];
-        var uv = new Vector2[vertices.Length];
-        var colors = new Color[vertices.Length];
-        var triangles = new List<int>(slices * rings * 6);
-
-        Vector3 centerWorld = root.transform.position;
-        vertices[0] = new Vector3(0f, -14f, 0f);
-        uv[0] = new Vector2(centerWorld.x, centerWorld.z);
-        colors[0] = new Color(.76f, .25f, 0f, 1f);
-
-        float anchorR = 0.42f * R;
-
-        var directions = new Vector2[HellRules.Anchors];
-        for (int k = 0; k < directions.Length; k++)
-        {
-            float azimuth = (k * 120f + 30f) * Mathf.Deg2Rad;
-            directions[k] = new Vector2(Mathf.Cos(azimuth), Mathf.Sin(azimuth));
-        }
-
-        for (int r = 1; r <= rings; r++)
-        {
-            float rFrac = r / (float)rings;
-            float radius = R * rFrac;
-            for (int s = 0; s < slices; s++)
-            {
-                float angle = s * Mathf.PI * 2f / slices;
-                float x = Mathf.Cos(angle) * radius;
-                float z = Mathf.Sin(angle) * radius;
-                int i = 1 + (r - 1) * slices + s;
-
-                float ridge = 1f - Mathf.Abs(Mathf.PerlinNoise(x * 0.00045f + 8f, z * 0.00045f + 17f) * 2f - 1f);
-                float detail = Mathf.PerlinNoise(x * 0.0014f + 41f, z * 0.0014f + 53f);
-                float crags = Mathf.Clamp01(1f - Mathf.Abs(detail * 2f - 1f));
-                float basinH = Mathf.Pow(ridge, 5f) * (92f + 95f * detail) + crags * crags * 37f;
-
-                float rim = SmoothRange(.68f + .1f * ridge, 1f, rFrac);
-                float rimNoise = Mathf.PerlinNoise(x * .00053f + 31.4f, z * .00053f + 19.2f);
-                float rimH = rim * (380f + 880f * rimNoise + 380f * Mathf.Pow(crags, 6f));
-
-                float plateau = 0f, channel = 0f;
-                for (int k = 0; k < directions.Length; k++)
-                {
-                    Vector2 dir = directions[k];
-                    float along = x * dir.x + z * dir.y;
-                    if (along < 0f || along > anchorR + 360f) continue;
-                    // Keep the cross-stream coordinate signed. Folding it mirrors a bend
-                    // into two parallel channels and erases bends on the other bank.
-                    float across = z * dir.x - x * dir.y;
-                    float end = along - anchorR;
-                    float distance = Mathf.Sqrt(end * end + across * across);
-                    plateau = Mathf.Max(plateau, 1f - SmoothRange(180f, 350f, distance));
-
-                    float phase = k * 2.1f;
-                    float sweep = Mathf.Sin(along * .0026f + phase) * 295f
-                        + Mathf.Sin(along * .0068f - phase) * 85f;
-                    float bend = sweep * SmoothRange(0f, 650f, along) * SmoothRange(0f, 730f, -end);
-                    float width = 145f + 145f * detail;
-                    float bank = 1f - SmoothRange(width * .29f, width, Mathf.Abs(across - bend));
-                    channel = Mathf.Max(channel, bank * SmoothRange(0f, 210f, -end));
-                }
-
-                float pool = 1f - SmoothRange(320f, 510f + detail * 320f, radius);
-                float river = Mathf.Max(channel, pool);
-                float south = z - HellRules.SouthShelfZ;
-                float terrace = 1f - SmoothRange(210f, 420f, Mathf.Sqrt(x * x + south * south));
-
-                // Broken volcanic cones on the basin shoulders. Their spillways and
-                // crater lakes use the same height field and material as the rivers.
-                float height = Mathf.Lerp(basinH, -14f, river) + rimH;
-                float spill = 0f;
-                Volcano(x - .38f * R, z - .48f * R, 1390f, 760f, detail, ref height, ref spill);
-                Volcano(x + .47f * R, z - .18f * R, 1180f, 540f, detail, ref height, ref spill);
-                Volcano(x - .5f * R, z + .28f * R, 1030f, 465f, detail, ref height, ref spill);
-
-                // Fractured vents in the outer slopes share the river shader, keeping
-                // the distant glow in the same draw call and off the approach terrace.
-                float fracture = Mathf.Abs(ridge - .56f + .18f * (detail - .5f));
-                float veins = (1f - SmoothRange(.045f, .17f, fracture)) * SmoothRange(.39f, .65f, rFrac)
-                    * (1f - SmoothRange(.87f, .99f, rFrac)) * SmoothRange(.18f, .52f, detail);
-
-                // Flatten the landing sites last and keep the pedestals cool.
-                height = Mathf.Lerp(Mathf.Lerp(height, 32f, plateau), 46f, terrace);
-                float magmaMask = Mathf.Max(river * (.58f + .35f * detail), Mathf.Max(spill, veins * .69f))
-                    * (1f - plateau) * (1f - terrace);
-
-                vertices[i] = new Vector3(x, height, z);
-                uv[i] = new Vector2(centerWorld.x + x, centerWorld.z + z);
-                float ridgeHighlight = Mathf.Clamp01(Mathf.Pow(ridge, 3f) * 0.85f + plateau * 0.5f);
-                float rimAsh = Mathf.Clamp01(Mathf.InverseLerp(0.68f, 0.98f, rFrac));
-                colors[i] = new Color(magmaMask, ridgeHighlight, rimAsh, 1f);
-
-                int next = 1 + (r - 1) * slices + (s + 1) % slices;
-                if (r == 1) { triangles.Add(0); triangles.Add(next); triangles.Add(i); }
-                else
-                {
-                    int prev = i - slices, prevNext = next - slices;
-                    triangles.Add(prev); triangles.Add(next); triangles.Add(i);
-                    triangles.Add(prev); triangles.Add(prevNext); triangles.Add(next);
-                }
-            }
-        }
-
-        groundMesh = new Mesh { name = "Hell Caldera Crust" };
-        groundMesh.vertices = vertices;
-        groundMesh.uv = uv;
-        groundMesh.colors = colors;
-        groundMesh.SetTriangles(triangles, 0);
-        groundMesh.RecalculateNormals();
-        groundMesh.RecalculateBounds();
-
-        var floor = new GameObject("Lava Crust", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
-        floor.layer = PhysicsLayers.Statics;
-        floor.transform.SetParent(root.transform, false);
-        floor.GetComponent<MeshFilter>().sharedMesh = groundMesh;
-        MeshCollider col = floor.GetComponent<MeshCollider>();
-        col.sharedMesh = groundMesh;
-        col.sharedMaterial = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
-        MeshRenderer floorRenderer = floor.GetComponent<MeshRenderer>();
-        floorRenderer.sharedMaterial = groundMaterial;
-        floorRenderer.shadowCastingMode = ShadowCastingMode.Off;
-        floorRenderer.receiveShadows = false;
-    }
-
-    private static void Volcano(float x, float z, float radius, float summit, float detail, ref float height, ref float spill)
-    {
-        float distanceSq = x * x + z * z;
-        if (distanceSq >= radius * radius) return;
-        float r = Mathf.Sqrt(distanceSq) / radius;
-        float slope = 1f - SmoothRange(.2f, 1f, r);
-        float lake = 1f - SmoothRange(.12f, .28f, r);
-        float angle = Mathf.Atan2(z, x);
-        float gully = Mathf.Abs(Mathf.Sin(angle * 3f + detail * 1.65f + r));
-        float flow = 1f - SmoothRange(.08f, .52f, gully);
-        float peak = summit * (.82f + .4f * detail - .16f * flow);
-        height = Mathf.Lerp(height, Mathf.Lerp(peak, summit * .73f, lake), slope);
-        spill = Mathf.Max(spill, Mathf.Max(lake, flow * (1f - SmoothRange(.66f, .96f, r))) * .87f);
-    }
-
-    private static float SmoothRange(float edge0, float edge1, float x) =>
-        Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(edge0, edge1, x));
-
     private static void BuildSky()
     {
         sky = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         Object.Destroy(sky.GetComponent<Collider>());
-        sky.name = "Hell Dimension Firmament";
+        sky.name = "Fold Astral Firmament";
         sky.transform.SetParent(root.transform, false);
-        sky.transform.localPosition = Vector3.up * 800f;
-        sky.transform.localScale = (HellRules.DimensionRadius + 6000f) * 2f * Vector3.one;
+        sky.transform.localPosition = Vector3.up * 600f;
+        sky.transform.localScale = (HellRules.DimensionRadius + 6500f) * 2f * Vector3.one;
 
         MeshFilter filter = sky.GetComponent<MeshFilter>();
         skyMesh = Object.Instantiate(filter.sharedMesh);
-        skyMesh.name = "Hell Inward Firmament";
+        skyMesh.name = "Fold Inward Firmament";
         int[] triangles = skyMesh.triangles;
         for (int i = 0; i < triangles.Length; i += 3)
             (triangles[i], triangles[i + 1]) = (triangles[i + 1], triangles[i]);
         skyMesh.triangles = triangles;
         skyMesh.RecalculateNormals();
+        skyMesh.UploadMeshData(true); // static visual sphere only (collider destroyed above, never read on CPU)
         filter.sharedMesh = skyMesh;
 
-        Shader shader = SpookAssets.HellSky;
+        Shader shader = SpookAssets.FoldSky;
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Unlit/Color");
-        if (shader == null) shader = SpookAssets.Hellfire;
 
-        skyMaterial = new Material(shader) { name = "Hell Caldera Sky" };
-        var color = new Color(.14f, .022f, .016f, 1f);
-        if (skyMaterial.HasProperty(ShaderIds.BaseColor)) skyMaterial.SetColor(ShaderIds.BaseColor, color);
-        if (skyMaterial.HasProperty(ShaderIds.Color)) skyMaterial.SetColor(ShaderIds.Color, color);
-        if (skyMaterial.HasProperty(SkyIntensityId)) skyMaterial.SetFloat(SkyIntensityId, 1f);
-        if (skyMaterial.HasProperty(SkyLightningId)) skyMaterial.SetFloat(SkyLightningId, 1f);
-        Tint(skyMaterial, ZenithColorId, new Color(.14f, .085f, .19f));
-        Tint(skyMaterial, HorizonColorId, new Color(.78f, .275f, .105f));
-        Tint(skyMaterial, EmberColorId, new Color(1f, .56f, .16f));
-        skyMaterial.renderQueue = 2450;
+        skyMaterial = new Material(shader) { name = "Fold Astral Sky" };
+        var fallbackColor = new Color(0.06f, 0.08f, 0.13f, 1f);
+        if (skyMaterial.HasProperty(ShaderIds.BaseColor)) skyMaterial.SetColor(ShaderIds.BaseColor, fallbackColor);
+        if (skyMaterial.HasProperty(ShaderIds.Color)) skyMaterial.SetColor(ShaderIds.Color, fallbackColor);
+        skyLook = new Vector3(0.14f, 1f, 0.45f);
+        ApplySky();
+        skyMaterial.renderQueue = 1010;
 
         MeshRenderer renderer = sky.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = skyMaterial;
@@ -621,15 +857,32 @@ internal static class HellDimension
         sky.SetActive(false);
     }
 
-    private static Vector3 Surface(Vector3 at)
+    internal static void SpawnPhaseBurst(Vector3 worldPos, bool gold = false)
     {
-        Vector3 origin = new Vector3(at.x, root != null ? root.transform.position.y + 2000f : at.y + 1500f, at.z);
-        for (int i = 0; i < 8 && Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 4500f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore); i++)
+        if (Datum.origin == null || Application.isBatchMode) return;
+        try
         {
-            if (IsSurface(hit.collider)) return hit.point;
-            origin = hit.point + Vector3.down * 0.05f;
+            Gradient grad = gold ? ShatterGoldGradient : ShatterCyanGradient;
+            ParticleSystem ps = RadGhostLook.NewEmbers(gold ? "FoldAnchorShatter" : "FoldPhaseShatter",
+                Datum.origin, gold ? 2.4f : 1.3f, gold ? 120 : 80, grad);
+            ps.gameObject.SetActive(false);
+            ps.transform.position = worldPos;
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 2.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(gold ? 18f : 8f, gold ? 58f : 26f);
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = gold ? 14f : 5f;
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Max(6, Mathf.RoundToInt((gold ? 96f : 56f) * FxBus.Scales.Particles))) });
+            ps.gameObject.SetActive(true);
+            ps.Play();
+            Object.Destroy(ps.gameObject, 2.8f);
         }
-        return at;
+        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Fold phase burst: " + e.Message); }
     }
 
     internal static void Clear(bool returnPilot)
@@ -637,29 +890,41 @@ internal static class HellDimension
         if (returnPilot && Inside && traveller != null && !traveller.disabled &&
             GameManager.GetLocalAircraft(out Aircraft current) && current == traveller)
             PocketWarp.Move(traveller, returnAt.ToLocalPosition(), returnHeading);
+
         Inside = false;
+        ClearAnchorLightGlobals();
+        FoldAudio.StopDroneImmediate();
+        HellAtmosphere.SetFoldEffects(0f, 0f, 0f);
+        SpookAssets.SetInteriorUnravel(0f);
         PocketWarp.Reveal();
         traveller = null;
-        SetPropFog(false);
+
         if (root != null) root.SetActive(false);
-        if (groundMaterial != null && groundMaterial.HasProperty(GroundLavaIntensityId))
-            groundMaterial.SetFloat(GroundLavaIntensityId, LavaIntensity);
 
         DestroyUnits(anchors);
         DestroyUnits(guards);
-        anchorLocals.Clear();
-        beacons.Clear();
+        monumentRoots.Clear();
+        anchorFinTransforms.Clear();
+        anchorCoreTransforms.Clear();
+        anchorShardTransforms.Clear();
+        tetherObjects.Clear();
+        tetherLines.Clear();
+        ambientDustGo = null;
         growth?.Dispose();
         growth = null;
+        layout = null;
+
         if (root != null) Object.Destroy(root);
-        if (groundMesh != null) Object.Destroy(groundMesh);
         if (skyMesh != null) Object.Destroy(skyMesh);
         if (skyMaterial != null) Object.Destroy(skyMaterial);
         root = sky = null;
-        groundMesh = skyMesh = null;
+        skyMesh = null;
         skyMaterial = null;
-        groundMaterial = null;
-        nextFeed = nextWarning = collapseEnd = nextCollapsePulse = 0f;
+        nextFeed = nextWarning = unravelStartAt = unravelEndAt = nextUnravelPulse = 0f;
+        nextPulseAt = pulseTelegraphEndAt = pulseActiveEndAt = 0f;
+        pulseTelegraphing = pulseActive = playerShieldedLastPulse = false;
+        anomalyDisturbance01 = boundaryLensing01 = 0f;
+        patrolsSpawned = false;
     }
 
     private static void DestroyUnits(List<Unit> units)
@@ -672,36 +937,44 @@ internal static class HellDimension
             if (unit != null && unit.Identity != null && unit.Identity.NetId != 0)
             {
                 try { if (som != null) som.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
-                catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Hell unit cleanup: " + e.Message); }
+                catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Fold unit cleanup: " + e.Message); }
             }
         }
         units.Clear();
-    }
-
-    private static void SetPropFog(bool inside)
-    {
-        // The gate and the spires share these materials. Match the floor's haze in
-        // the caldera, then return to scene fog when the pilot leaves.
-        if (groundMaterial == null || !groundMaterial.HasProperty(FogDensityId)) return;
-        float density = inside ? groundMaterial.GetFloat(FogDensityId) : 0f;
-        Color fog = groundMaterial.GetColor(FogColorId);
-        foreach (Material prop in SpookAssets.MatterMaterials)
-        {
-            if (prop == null || !prop.HasProperty(FogDensityId)) continue;
-            prop.SetFloat(FogDensityId, density);
-            prop.SetColor(FogColorId, fog);
-        }
-    }
-
-    private static void BurstAt(Vector3 at)
-    {
-        try { RadGhostLook.Burst(at, fire: true); }
-        catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] Hell caldera burst: " + e.Message); }
     }
 
     internal static void Reset()
     {
         Clear(false);
         Broken = announcedBroken = 0;
+    }
+
+    private static ulong DeriveSeed(GlobalPosition gateGlobal, float openedAt)
+    {
+        unchecked
+        {
+            ulong x = (ulong)(long)Mathf.RoundToInt(gateGlobal.x);
+            ulong z = (ulong)(long)Mathf.RoundToInt(gateGlobal.z);
+            ulong t = (ulong)(long)Mathf.RoundToInt(openedAt * 10f);
+            ulong s = 0xF01D5EED12345678UL ^ (x * 0x9E3779B97F4A7C15UL) ^ (z * 0xBF58476D1CE4E5B9UL) ^ (t * 0x94D049BB133111EBUL);
+            return s != 0UL ? s : 0xF01D000000000666UL;
+        }
+    }
+
+    private static Vector3 ToUnity(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
+
+    private static Gradient ShatterCyanGradient => shatterCyanGrad ??= MakeBurstGradient(
+        new Color(0.76f, 0.93f, 1.00f), new Color(0.36f, 0.56f, 0.80f));
+
+    private static Gradient ShatterGoldGradient => shatterGoldGrad ??= MakeBurstGradient(
+        new Color(1.22f, 1.12f, 0.80f), new Color(0.56f, 0.82f, 0.96f));
+
+    private static Gradient MakeBurstGradient(Color start, Color mid)
+    {
+        var g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(start, 0f), new GradientColorKey(mid, 0.45f), new GradientColorKey(mid * 0.25f, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.95f, 0.08f), new GradientAlphaKey(0f, 1f) });
+        return g;
     }
 }

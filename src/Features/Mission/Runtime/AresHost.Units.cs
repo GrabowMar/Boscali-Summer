@@ -18,6 +18,8 @@ internal sealed partial class AresHost
     {
         public Rigidbody[] Bodies;
         public bool[] Kinematic;
+        public Vector3[] Velocity, Spin;        // in the body's own directions, so an aircraft turned meanwhile flies on forwards
+        public PilotBaseState[] Pilots;
         public bool Held, HeldByPlayer;
     }
 
@@ -200,7 +202,9 @@ internal sealed partial class AresHost
 
     private static IEnumerator RefuelSoon(Aircraft aircraft)
     {
-        yield return new WaitForSecondsRealtime(0.3f);
+        // Avoid static WaitForSecondsRealtime reuse: it is a stateful CustomYieldInstruction unsafe across concurrent coroutines.
+        float until = Time.realtimeSinceStartup + 0.3f;
+        while (Time.realtimeSinceStartup < until) yield return null;
         if (aircraft != null && !aircraft.disabled) aircraft.Refuel(aircraft);
     }
 
@@ -210,16 +214,27 @@ internal sealed partial class AresHost
         var state = new Frozen();
         if (unit is Aircraft aircraft)
         {
-            if (aircraft.pilots != null)
-                foreach (Pilot pilot in aircraft.pilots)
-                    if (pilot != null) pilot.SwitchState(null);
+            state.Pilots = new PilotBaseState[aircraft.pilots != null ? aircraft.pilots.Length : 0];
+            for (int i = 0; i < state.Pilots.Length; i++)
+            {
+                Pilot pilot = aircraft.pilots[i];
+                if (pilot == null) continue;
+                state.Pilots[i] = pilot.currentState;
+                pilot.SwitchState(null);
+            }
             state.Bodies = Bodies(aircraft);
             state.Kinematic = new bool[state.Bodies.Length];
+            state.Velocity = new Vector3[state.Bodies.Length];
+            state.Spin = new Vector3[state.Bodies.Length];
             for (int i = 0; i < state.Bodies.Length; i++)
             {
-                state.Kinematic[i] = state.Bodies[i].isKinematic;
-                state.Bodies[i].isKinematic = true;
+                Rigidbody body = state.Bodies[i];
+                state.Kinematic[i] = body.isKinematic;
+                state.Velocity[i] = Quaternion.Inverse(body.rotation) * body.linearVelocity;
+                state.Spin[i] = Quaternion.Inverse(body.rotation) * body.angularVelocity;
+                body.isKinematic = true;
             }
+            ForgetVelocity(aircraft);   // else the game reads the stop as a crash of a thousand g and kills the pilot
         }
         else if (unit is GroundVehicle vehicle)
         {
@@ -246,8 +261,21 @@ internal sealed partial class AresHost
         {
             if (state.Bodies != null)
                 for (int i = 0; i < state.Bodies.Length; i++)
-                    if (state.Bodies[i] != null) state.Bodies[i].isKinematic = state.Kinematic[i];
-            if (!aircraft.disabled && aircraft.Player == null) MissionUnitOps.WakeAi(aircraft);
+                {
+                    Rigidbody body = state.Bodies[i];
+                    if (body == null) continue;
+                    body.isKinematic = state.Kinematic[i];
+                    if (body.isKinematic) continue;
+                    body.linearVelocity = body.rotation * state.Velocity[i];
+                    body.angularVelocity = body.rotation * state.Spin[i];
+                }
+            if (aircraft.disabled || aircraft.Player != null) return true;
+            // Back to what it was doing: a parked or landing aircraft must not wake up in the middle of a dogfight.
+            for (int i = 0; i < state.Pilots.Length; i++)
+                if (aircraft.pilots[i] != null && state.Pilots[i] != null) aircraft.pilots[i].SwitchState(state.Pilots[i]);
+            if (!taskings.ContainsKey(aircraft) || !Airborne(aircraft)) return true;
+            MissionUnitOps.WakeAi(aircraft);
+            Rethink(aircraft);
         }
         else
         {
@@ -292,14 +320,7 @@ internal sealed partial class AresHost
                 if (!rb.transform.IsChildOf(root)) rb.transform.SetPositionAndRotation(p, q);
             }
             root.SetPositionAndRotation(to, spin * root.rotation);
-            aircraft.velocityPrev = Vector3.zero;
-            if (aircraft.pilots != null)
-                foreach (Pilot pilot in aircraft.pilots)
-                    if (pilot != null) pilot.velocityPrev = Vector3.zero;
-            MissionUnitOps.ResetPrevVelocity(aircraft.gameObject);
-            if (aircraft.partLookup != null)
-                foreach (UnitPart part in aircraft.partLookup)
-                    if (part != null && !part.transform.IsChildOf(root)) MissionUnitOps.ResetPrevVelocity(part.gameObject);
+            ForgetVelocity(aircraft);
             if (GameManager.IsLocalAircraft(aircraft) && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.CheckOriginShift();
             return;
         }
@@ -316,6 +337,19 @@ internal sealed partial class AresHost
         vehicle.anchored = false;
         vehicle.resetStationary = true;
         vehicle.NetworknetworkStationary = false;
+    }
+
+    // The game takes a change of speed from one physics step to the next for an impact, unless the last speed was zero.
+    private static void ForgetVelocity(Aircraft aircraft)
+    {
+        aircraft.velocityPrev = Vector3.zero;
+        if (aircraft.pilots != null)
+            foreach (Pilot pilot in aircraft.pilots)
+                if (pilot != null) pilot.velocityPrev = Vector3.zero;
+        MissionUnitOps.ResetPrevVelocity(aircraft.gameObject);
+        if (aircraft.partLookup != null)
+            foreach (UnitPart part in aircraft.partLookup)
+                if (part != null && !part.transform.IsChildOf(aircraft.transform)) MissionUnitOps.ResetPrevVelocity(part.gameObject);
     }
 
     private static Rigidbody[] Bodies(Aircraft aircraft)

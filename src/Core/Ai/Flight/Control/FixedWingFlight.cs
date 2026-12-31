@@ -123,7 +123,7 @@ internal sealed class FixedWingController
     {
         float v = System.Math.Max(30f, s.Tas);
         float gamma = s.GammaDeg * Scalar.Deg2Rad, bank = s.BankDeg * Scalar.Deg2Rad;
-        float gravity = (float)(System.Math.Cos(gamma) * System.Math.Cos(bank));
+        float gravity = (float)(System.Math.Cos(gamma) * System.Math.Cos(bank)) * (Scalar.Pull / Scalar.G);
         float qRatio = s.Qbar / (0.5f * Isa.SeaLevelDensity * System.Math.Max(1f, p.CornerSpeed * p.CornerSpeed));
         float lowSpeedGain = Scalar.Clamp(qRatio, 0.3f, 1f);
         return (nz - gravity) * System.Math.Max(v, 0.75f * p.CornerSpeed) / (v * p.GLimit * lowSpeedGain);

@@ -30,6 +30,7 @@ internal sealed class UrbanBattleDirector : MonoBehaviour, ISceneService, IClien
         public bool Contested, HasNearestArmor;
         public float ControlBalance = 1f, Heat, LastLossAt = -60f, LastBlastAt = -60f;
         public float NextRpgAt, NextMortarAt, NextTacticalSmokeAt, NextFlareAt, NextHudNoticeAt;
+        public float CamDistSq;
         public BattleStage Stage;
         public readonly List<Building> Nests = new List<Building>(8);
         public readonly HashSet<int> KnownNests = new HashSet<int>();
@@ -213,15 +214,20 @@ internal sealed class UrbanBattleDirector : MonoBehaviour, ISceneService, IClien
         }
     }
 
+    private static readonly System.Comparison<ZoneState> CompareZonesByCamDist =
+        (a, b) => a.CamDistSq.CompareTo(b.CamDistSq);
+
     private void SelectActiveZones(Vector3 camGlobal, float zoom)
     {
         float actSq = UrbanFxPlan.ZoneActivateRange * zoom; actSq *= actSq;
         float relSq = UrbanFxPlan.ZoneReleaseRange * zoom; relSq *= relSq;
         for (int i = activeZones.Count - 1; i >= 0; i--)
             if (HorizontalDistSq(activeZones[i].CenterGlobal, camGlobal) > relSq) activeZones.RemoveAt(i);
-        zones.Sort((a, b) => HorizontalDistSq(a.CenterGlobal, camGlobal).CompareTo(HorizontalDistSq(b.CenterGlobal, camGlobal)));
+        for (int i = 0; i < zones.Count; i++)
+            zones[i].CamDistSq = HorizontalDistSq(zones[i].CenterGlobal, camGlobal);
+        zones.Sort(CompareZonesByCamDist);
         for (int i = 0; i < zones.Count && activeZones.Count < UrbanFxPlan.MaxActiveZones; i++)
-            if (!activeZones.Contains(zones[i]) && HorizontalDistSq(zones[i].CenterGlobal, camGlobal) <= actSq) activeZones.Add(zones[i]);
+            if (!activeZones.Contains(zones[i]) && zones[i].CamDistSq <= actSq) activeZones.Add(zones[i]);
     }
 
     private void StepHeatAndFx(float now, Vector3 camGlobal, float zoom, Vector3 originShift)

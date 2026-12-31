@@ -160,7 +160,7 @@ internal sealed class DroneRailNet : ITickRunner, ISceneService, DroneRailState.
 
     internal static void ReceiveState(INetworkPlayer sender, DroneLauncherSync message)
     {
-        if (GameAccess.IsServer() || (sender != null && !NetHub.IsCurrentServerPeer(sender)) ||
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule(GroundSpecs.Subsystem) || !NetHub.IsCurrentServerPeer(sender) ||
             message.Protocol != ProtocolVersion || message.Load >= DroneRail.LoadCount || message.Launched >= DroneRail.LoadCount ||
             message.Slot >= DroneRail.Rounds((RailLoad)message.Launched) || message.Left > DroneRail.Rounds((RailLoad)message.Load) ||
             !UnitRegistry.TryGetUnit(new PersistentID { Id = message.Truck }, out Unit unit))

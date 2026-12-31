@@ -169,16 +169,13 @@ internal static class GroupLifecycleTests
             TestRunner.AssertEqual(6, GroupLifecycle.NeediestTown(model, Us).Id, "8 against 10");
             ordered.PendingSpawns = 4;
             TestRunner.AssertEqual(4, GroupLifecycle.NeediestTown(model, Us).Id, "vehicles on order count");
-            model.RequireObjective(Us, 4).Directive = new WarDirective { Intent = WarIntent.Withdraw };
-            TestRunner.AssertEqual(6, GroupLifecycle.NeediestTown(model, Us).Id, "nobody new for a town that is given up");
-
+            // With per-town Withdraw directives removed, town 4 stays eligible unless its sector order changes.
             model.TryGetZone(4, out Zone east);
             model.TryGetZone(6, out Zone north);
             TestRunner.AssertEqual(3, GroupLifecycle.RearOf(model, east).Id, "one town back on the road");
             TestRunner.AssertEqual(2, GroupLifecycle.RearOf(model, north).Id, "one town back");
             model.SetZoneOwner(3, Them);
             Add(model, Group(3, 9, 12, town: 2));
-            model.RequireObjective(Us, 4).Directive = default;
             TestRunner.AssertEqual(4, GroupLifecycle.NeediestTown(model, Us).Id, "10 for two roads are fewer than 9 for one");
             TestRunner.AssertEqual(4, GroupLifecycle.RearOf(model, east).Id, "no town behind it");
 

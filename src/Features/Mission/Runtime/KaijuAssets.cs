@@ -17,6 +17,7 @@ internal static class KaijuAssets
     private static ClientObjectManager registeredWith;
     private static NetworkIdentity[] nodeRegBuffer;
 
+    public static bool Present => AssetStore.Has(Resource);
     public static GameObject Body => Load() ? body : null;
     public static GameObject Shell => Load() ? shell : null;
     public static string Poses => Load() ? poses : null;

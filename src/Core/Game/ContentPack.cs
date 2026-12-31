@@ -23,6 +23,7 @@ internal static class ContentPack
     private static ContentManifest manifest;
     // In encyclopedia append order.
     private static readonly List<INetworkDefinition> entries = new List<INetworkDefinition>();
+    private static readonly HashSet<INetworkDefinition> entrySet = new HashSet<INetworkDefinition>();
     private static readonly Dictionary<string, Type> types = new Dictionary<string, Type>(StringComparer.Ordinal);
     private static readonly HashSet<Object> normalized = new HashSet<Object>();
     private static readonly HashSet<string> absentAircraft = new HashSet<string>(StringComparer.Ordinal);
@@ -50,7 +51,7 @@ internal static class ContentPack
     // Encyclopedia.AfterLoad postfix: appends the pack's definitions after everything already indexed.
     internal static void Register(Encyclopedia encyclopedia, Action<List<INetworkDefinition>> adapt)
     {
-        if (encyclopedia == null || Encyclopedia.Lookup == null || Encyclopedia.WeaponLookup == null ||
+        if (!Present || encyclopedia == null || Encyclopedia.Lookup == null || Encyclopedia.WeaponLookup == null ||
             encyclopedia.IndexLookup == null || Bundle == null) return;
         if (!prepared)
         {
@@ -74,11 +75,20 @@ internal static class ContentPack
     // first and Register appends them again in the same order.
     internal static void Unlist(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || entries.Count == 0) return;
-        encyclopedia.missiles.RemoveAll(d => entries.Contains(d));
-        encyclopedia.vehicles.RemoveAll(d => entries.Contains(d));
-        encyclopedia.ships.RemoveAll(d => entries.Contains(d));
-        encyclopedia.weaponMounts.RemoveAll(m => entries.Contains(m));
+        if (encyclopedia == null || entrySet.Count == 0) return;
+        RemoveListed(encyclopedia.missiles, entrySet);
+        RemoveListed(encyclopedia.vehicles, entrySet);
+        RemoveListed(encyclopedia.ships, entrySet);
+        RemoveListed(encyclopedia.weaponMounts, entrySet);
+    }
+
+    private static void RemoveListed<T>(List<T> list, HashSet<INetworkDefinition> listed) where T : INetworkDefinition
+    {
+        if (list == null) return;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (listed.Contains(list[i])) list.RemoveAt(i);
+        }
     }
 
     // Offers the pack's weapons on aircraft prefabs. Runs after the airframe templates have cloned their donors.
@@ -125,6 +135,7 @@ internal static class ContentPack
 
     private static void Open()
     {
+        if (!Present) return;
         opened = true;
         try
         {
@@ -214,6 +225,9 @@ internal static class ContentPack
         try { adapt(entries); }
         catch (Exception error) { ModLog.WarnOnce("ContentPack.Adapt", error); }
         entries.Sort((a, b) => ContentManifest.Order(Key(a), a.GetType().FullName, Key(b), b.GetType().FullName));
+        entrySet.Clear();
+        for (int i = 0; i < entries.Count; i++)
+            entrySet.Add(entries[i]);
 
         // Vanilla order: a mount reads its missile's cached mass.
         foreach (INetworkDefinition entry in entries)
@@ -329,57 +343,24 @@ internal static class ContentPack
         return applied;
     }
 
-    // Single native-heap pass across all needed game asset types; case-insensitive name, root objects only, first match wins.
+    // Per-type native-heap pass across needed game asset types (never typeof(Object)); case-insensitive name, root objects only, first match wins.
     private static void ScanAll(List<Type> neededTypes, Dictionary<Type, Dictionary<string, Object>> game)
     {
-        if (neededTypes.Count == 0) return;
-        if (neededTypes.Count == 1)
+        for (int i = 0; i < neededTypes.Count; i++)
         {
-            Type single = neededTypes[0];
-            Dictionary<string, Object> byName = game[single];
-            foreach (Object candidate in Resources.FindObjectsOfTypeAll(single))
+            Type needed = neededTypes[i];
+            if (needed == null) continue;
+            Dictionary<string, Object> byName = game[needed];
+            Object[] found = Resources.FindObjectsOfTypeAll(needed);
+            if (found == null) continue;
+            for (int j = 0; j < found.Length; j++)
             {
+                Object candidate = found[j];
                 if (candidate == null || (candidate is GameObject node && node.transform.parent != null)) continue;
                 string name = candidate.name;
                 if (!byName.ContainsKey(name)) byName.Add(name, candidate);
             }
-            return;
         }
-
-        var bucketsByRuntimeType = new Dictionary<Type, Dictionary<string, Object>[]>(64);
-        foreach (Object candidate in Resources.FindObjectsOfTypeAll(typeof(Object)))
-        {
-            if (candidate == null || (candidate is GameObject node && node.transform.parent != null)) continue;
-            Type runtimeType = candidate.GetType();
-            if (!bucketsByRuntimeType.TryGetValue(runtimeType, out Dictionary<string, Object>[] buckets))
-            {
-                buckets = ResolveBuckets(runtimeType, neededTypes, game);
-                bucketsByRuntimeType[runtimeType] = buckets;
-            }
-            if (buckets.Length == 0) continue;
-            string name = candidate.name;
-            for (int b = 0; b < buckets.Length; b++)
-            {
-                Dictionary<string, Object> byName = buckets[b];
-                if (!byName.ContainsKey(name)) byName.Add(name, candidate);
-            }
-        }
-    }
-
-    private static Dictionary<string, Object>[] ResolveBuckets(
-        Type runtimeType,
-        List<Type> neededTypes,
-        Dictionary<Type, Dictionary<string, Object>> game)
-    {
-        List<Dictionary<string, Object>> matched = null;
-        for (int i = 0; i < neededTypes.Count; i++)
-        {
-            Type needed = neededTypes[i];
-            if (!needed.IsAssignableFrom(runtimeType)) continue;
-            matched ??= new List<Dictionary<string, Object>>(2);
-            matched.Add(game[needed]);
-        }
-        return matched != null ? matched.ToArray() : Array.Empty<Dictionary<string, Object>>();
     }
 
     private static Type TypeOf(string name)

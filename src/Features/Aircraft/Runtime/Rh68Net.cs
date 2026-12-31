@@ -97,7 +97,7 @@ internal static class Rh68Net
 
     internal static void Request(Aircraft aircraft, byte action, byte value)
     {
-        if (aircraft == null) return;
+        if (aircraft == null || !MissionProfile.AllowsModule(Rh68Specs.Subsystem)) return;
         if (GameAccess.IsServer())
         {
             Apply(aircraft, action, value);

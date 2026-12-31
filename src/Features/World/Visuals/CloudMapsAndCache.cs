@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
@@ -18,12 +20,8 @@ internal sealed class CloudMaps
     internal const int EnvelopeSize = 128;
     internal const float VolumeTop = 16000f;
     internal const float BaseRange = 4096f;
-    // How far the lumps and billows stand over the height a cloud is given.
-    internal const float BillowRise = 900f;
-    // The tallest heap over its field's depth: about one in seven shoots up (CLOUD_SHOOT in FlightCloud.shader).
-    internal const float Shoot = 1.75f;
-    // The least cover written where cumuli can form: small ones stray over the gaps between the groups there and nowhere else.
-    private const float StrayCover = 0.018f;
+    // How far the lumps, billows, and pileus caps stand over the height a cloud is given (columnTop + 750 + 600 in FlightCloud.shader).
+    internal const float BillowRise = 1350f;
 
     internal readonly byte[] Near = new byte[NearSize * NearSize * 4];
     internal readonly byte[] NearProfiles = new byte[NearSize * NearSize * 4];
@@ -36,79 +34,184 @@ internal sealed class CloudMaps
     internal float Top;
     internal int Revision;
 
-    internal static CloudMaps Build(WeatherKey key, float time, float halfX, float halfZ, float hour,
-        float nearHalf, float farHalf, TapeFixture fixture = null)
+    private sealed class WorkerSlot
     {
-        var snapshot = new WeatherField();
-        snapshot.Build(key, time, halfX, halfZ, hour, moving: key.Dynamic);
-        if (fixture != null) snapshot.UseFixtureTape(fixture.Sampler, fixture.Frame);
-        var result = new CloudMaps();
-        Fill(snapshot, nearHalf, NearSize, result.Near, result.NearProfiles, result);
-        Fill(snapshot, farHalf, FarSize, result.Far, result.FarProfiles, result, areaMean: true);
-        BuildEnvelope(result.Near, result.NearProfiles, result.Envelope, CloudHeights.Tropopause(key.Climate));
-        return result;
+        public readonly WeatherField Field = new WeatherField(256, 128);
+        public int BuildGen;
     }
 
-    private static void Fill(WeatherField snapshot, float half, int size, byte[] pixels, byte[] profiles,
-        CloudMaps result, bool areaMean = false)
+    private sealed class WorkerPool
     {
-        float third = 2f * half / size / 3f, anvilTop = CloudHeights.Tropopause(snapshot.Key.Climate);
-        for (int z = 0; z < size; z++)
-        for (int x = 0; x < size; x++)
+        public readonly ThreadLocal<WorkerSlot> Slots = new ThreadLocal<WorkerSlot>(() => new WorkerSlot(), trackAllValues: true);
+        public int ActiveBuilds;
+        public bool Retired;
+        private int disposed;
+
+        public void DisposeSlots()
         {
-            float worldX = ((x + 0.5f) / size * 2f - 1f) * half;
-            float worldZ = ((z + 0.5f) / size * 2f - 1f) * half;
-            WeatherPoint p = snapshot.Sample(worldX, worldZ);
-            if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p);
-
-            float visualTop = Math.Max(Math.Max(p.LowTop, p.DeckTop), p.StormField > 0f ? p.StormTop : 0f);
-            float background = Math.Max(p.BackgroundCover, StrayCover * Math.Min(1f, snapshot.RowAt(worldX, worldZ).CumulusLevel));
-            if (p.StormField > 0f || background > 0f || p.CellShape > 0f)
-            {
-                float heap = Shoot * Math.Min(visualTop - p.CloudBase, 1.15f * (p.DeckTop - p.CloudBase));
-                result.Top = Math.Max(result.Top, Math.Max(visualTop, p.CloudBase + heap) + BillowRise);
-            }
-            if (p.AnvilField > 0f) result.Top = Math.Max(result.Top, anvilTop + BillowRise);
-            int i = (z * size + x) * 4;
-
-            pixels[i + 1] = Byte(p.AnvilField);
-            pixels[i + 3] = Byte(visualTop / VolumeTop);
-            pixels[i] = Byte(background);
-            pixels[i + 2] = Byte(p.CellShape);
-            profiles[i] = Byte(p.StormField);
-            Word(p.CloudBase / BaseRange, out profiles[i + 2], out profiles[i + 1]);
-            profiles[i + 3] = Byte(p.RainRate / 100f);
-            result.RainMaximum = Math.Max(result.RainMaximum, profiles[i + 3] / 255f);
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            foreach (WorkerSlot slot in Slots.Values) slot?.Field.ReleaseCache();
+            Slots.Dispose();
         }
     }
 
-    private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre)
+    private struct FillLocal
+    {
+        public WeatherField Field;
+        public float MaxTop;
+        public float MaxRain;
+    }
+
+    private static readonly object poolGate = new object();
+    private static WorkerPool activePool;
+    private static int buildSerial;
+
+    private static WorkerPool AcquirePool()
+    {
+        lock (poolGate)
+        {
+            activePool ??= new WorkerPool();
+            activePool.ActiveBuilds++;
+            return activePool;
+        }
+    }
+
+    private static void ReturnPool(WorkerPool pool)
+    {
+        bool dispose;
+        lock (poolGate)
+        {
+            pool.ActiveBuilds--;
+            dispose = pool.Retired && pool.ActiveBuilds == 0;
+        }
+        if (dispose) pool.DisposeSlots();
+    }
+
+    internal static void ReleasePool()
+    {
+        WorkerPool old;
+        bool dispose = false;
+        lock (poolGate)
+        {
+            old = activePool;
+            activePool = null;
+            if (old != null)
+            {
+                old.Retired = true;
+                dispose = old.ActiveBuilds == 0;
+            }
+        }
+        if (dispose) old.DisposeSlots();
+    }
+
+    internal static CloudMaps Build(WeatherKey key, float time, float halfX, float halfZ, float hour,
+        float nearHalf, float farHalf, TapeFixture fixture = null)
+    {
+        // Warm the locked tape cache once before fanning out so cold workers do not duplicate WeatherTape.Generate.
+        if (fixture == null) WeatherTape.For(key);
+        int buildGen = Interlocked.Increment(ref buildSerial);
+        if (buildGen == 0) buildGen = Interlocked.Increment(ref buildSerial);
+
+        WorkerPool pool = AcquirePool();
+        try
+        {
+            var result = new CloudMaps();
+            Fill(pool, buildGen, key, time, halfX, halfZ, hour, fixture, nearHalf, NearSize, result.Near, result.NearProfiles, result);
+            Fill(pool, buildGen, key, time, halfX, halfZ, hour, fixture, farHalf, FarSize, result.Far, result.FarProfiles, result, areaMean: true);
+            BuildEnvelope(result.Near, result.NearProfiles, result.Envelope);
+            return result;
+        }
+        finally
+        {
+            ReturnPool(pool);
+        }
+    }
+
+    private static void Fill(WorkerPool pool, int buildGen, WeatherKey key, float time, float halfX, float halfZ, float hour,
+        TapeFixture fixture, float half, int size, byte[] pixels, byte[] profiles,
+        CloudMaps result, bool areaMean = false)
+    {
+        float third = 2f * half / size / 3f;
+        var mergeLock = new object();
+        Parallel.For(
+            0,
+            size,
+            () =>
+            {
+                WorkerSlot slot = pool.Slots.Value;
+                if (slot.BuildGen != buildGen)
+                {
+                    slot.Field.Build(key, time, halfX, halfZ, hour, moving: key.Dynamic);
+                    if (fixture != null) slot.Field.UseFixtureTape(fixture.Sampler, fixture.Frame);
+                    slot.BuildGen = buildGen;
+                }
+                return new FillLocal { Field = slot.Field };
+            },
+            (z, _, local) =>
+            {
+                WeatherField snapshot = local.Field;
+                float worldZ = ((z + 0.5f) / size * 2f - 1f) * half;
+                int rowOffset = z * size * 4;
+                for (int x = 0; x < size; x++)
+                {
+                    float worldX = ((x + 0.5f) / size * 2f - 1f) * half;
+                    WeatherPoint p = snapshot.Sample(worldX, worldZ);
+                    float snow = SnowAt(p);
+                    if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p, ref snow);
+
+                    float visualTop = Math.Max(p.LowTop, p.DeckTop) + p.BaseVariation;
+                    if (p.BackgroundCover > 0f || p.CellShape > 0f)
+                    {
+                        float maxTop = Math.Max(visualTop + BillowRise, p.DeckTop * 1.22f + 600f);
+                        if (maxTop > local.MaxTop) local.MaxTop = maxTop;
+                    }
+                    int i = rowOffset + x * 4;
+
+                    Word(visualTop / VolumeTop, out pixels[i + 3], out pixels[i + 1]);
+                    pixels[i] = Byte(p.BackgroundCover);
+                    pixels[i + 2] = Byte(p.CellShape);
+                    profiles[i] = Byte(snow);
+                    Word(p.CloudBase / BaseRange, out profiles[i + 2], out profiles[i + 1]);
+                    profiles[i + 3] = Byte(p.RainRate / 100f);
+                    float rainByte = profiles[i + 3] / 255f;
+                    if (rainByte > local.MaxRain) local.MaxRain = rainByte;
+                }
+                return local;
+            },
+            local =>
+            {
+                lock (mergeLock)
+                {
+                    if (local.MaxTop > result.Top) result.Top = local.MaxTop;
+                    if (local.MaxRain > result.RainMaximum) result.RainMaximum = local.MaxRain;
+                }
+            });
+    }
+
+    private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre, ref float snow)
     {
         WeatherPoint mean = centre;
-        float background = centre.BackgroundCover, shape = centre.CellShape, storm = centre.StormField, anvil = centre.AnvilField;
+        float background = centre.BackgroundCover, shape = centre.CellShape;
         for (int k = 0; k < 9; k++)
         {
             if (k == 4) continue;
             WeatherPoint s = snapshot.Sample(x + (k % 3 - 1) * third, z + (k / 3 - 1) * third);
-            background += s.BackgroundCover; shape += s.CellShape; storm += s.StormField; anvil += s.AnvilField;
-            if (s.StormField > 0f) mean.StormTop = Math.Max(mean.StormTop, s.StormTop);
+            background += s.BackgroundCover; shape += s.CellShape;
             mean.LowTop = Math.Max(mean.LowTop, s.LowTop);
             mean.DeckTop = Math.Max(mean.DeckTop, s.DeckTop);
             mean.RainRate = Math.Max(mean.RainRate, s.RainRate);
             mean.LowCover = Math.Max(mean.LowCover, s.LowCover);
+            snow = Math.Max(snow, SnowAt(s));
         }
         mean.BackgroundCover = background / 9f;
         mean.CellShape = shape / 9f;
-        mean.StormField = storm / 9f;
-        mean.AnvilField = anvil / 9f;
         return mean;
     }
 
-    private static void BuildEnvelope(byte[] near, byte[] profiles, byte[] envelope, float anvilTop)
+    private static void BuildEnvelope(byte[] near, byte[] profiles, byte[] envelope)
     {
-        // A heap or a tower stands on the texel of its own middle, up to a body's width from where it is drawn.
-        const int reach = 6;
-        int scale = NearSize / EnvelopeSize, anvilCrown = (int)(anvilTop / VolumeTop * 255f) + 12;
+        const int reach = 3;
+        int scale = NearSize / EnvelopeSize;
         for (int z = 0; z < EnvelopeSize; z++)
         for (int x = 0; x < EnvelopeSize; x++)
         {
@@ -119,15 +222,12 @@ internal sealed class CloudMaps
             for (int xx = x0; xx <= x1; xx++)
             {
                 int i = (zz * NearSize + xx) * 4;
-                byte c = Math.Max(Math.Max(near[i], near[i + 2]), Math.Max(profiles[i], near[i + 1]));
+                byte c = Math.Max(near[i], near[i + 2]);
                 if (c > cover) cover = c;
 
-                // The shader allows another 800 m. A storm's height is already the storm's own; a heap's may be shot past.
-                int crown = near[i + 3] + 6, foot = BaseToMapUnits(profiles[i + 2]);
-                if (profiles[i] == 0) crown += (int)((Shoot - 1f) * Math.Max(0, near[i + 3] - foot));
-                if (near[i + 1] > 0) crown = Math.Max(crown, anvilCrown);
+                int crown = near[i + 3] + 6;
                 top = (byte)Math.Max(top, Math.Min(255, crown));
-                bottom = (byte)Math.Min(bottom, foot);
+                bottom = Math.Min(bottom, BaseToMapUnits(profiles[i + 2]));
             }
             int o = (z * EnvelopeSize + x) * 4;
             envelope[o] = cover;
@@ -136,6 +236,8 @@ internal sealed class CloudMaps
             envelope[o + 3] = 255;
         }
     }
+
+    private static float SnowAt(in WeatherPoint p) => WeatherClimate.Snow(p.Temperature);
 
     private static byte BaseToMapUnits(byte b) => (byte)(b * BaseRange / VolumeTop);
     private static byte Byte(float v) => (byte)(Math.Max(0f, Math.Min(1f, v)) * 255f + 0.5f);
@@ -166,7 +268,7 @@ internal sealed class CloudCache : IDisposable
     private static readonly int SpanId = Shader.PropertyToID("_CloudCacheSpan");
     private static readonly int CentreId = Shader.PropertyToID("_CloudCacheCentre");
     private static readonly int CacheYId = Shader.PropertyToID("_CloudCacheY");
-    private static readonly int BakeId = Shader.PropertyToID("_CacheBake"), KeepId = Shader.PropertyToID("_CacheKeep");
+    private static readonly int BakeId = Shader.PropertyToID("_CacheBake");
     private static readonly int BillowId = Shader.PropertyToID("_CloudBillowTex"), BillowSliceId = Shader.PropertyToID("_BillowSlice");
 
     private static readonly int ClearId = Shader.PropertyToID("_CloudClear"), ClearLayersId = Shader.PropertyToID("_CloudClearLayers");
@@ -180,12 +282,6 @@ internal sealed class CloudCache : IDisposable
     private readonly bool[] weatherPending = new bool[Volumes];
     private readonly bool[][] shapeZeroed = new bool[Volumes][], lightZeroed = new bool[Volumes][];
     private readonly bool[] shapeDrawn = new bool[Volumes], sweepDone = new bool[Volumes];
-    // The clouds hold still, so a re-bake after a move draws only what a slice does not already hold: where each shape slice was last
-    // drawn, and when it was last drawn whole. Every RefreshSeconds it is drawn whole, for whatever the content stamp misses.
-    private const float RefreshSeconds = 10f;
-    private readonly Vector2[][] sliceAt = new Vector2[Volumes][];
-    private readonly float[][] sliceWhole = new float[Volumes][]; // negative infinity: nothing held
-    private int lastContent;
     private RenderTexture billows, clearMap, clearA, clearB;
     private CommandBuffer cmd;
     private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
@@ -193,6 +289,7 @@ internal sealed class CloudCache : IDisposable
     private int lastBlastRev = -1;
     private Material passOwner;
     private int shapePass = -1, lightPass = -1, billowPass = -1, clearPass = -1;
+    private int allocatedStartLevel = -1;
     private float nextAllocateAttempt;
     private bool valid;
 
@@ -219,7 +316,7 @@ internal sealed class CloudCache : IDisposable
     }
 
     internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild, Vector3 sunDirection,
-        float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, float fog, int maps)
+        float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, float fog)
     {
         Drew = false;
         if (march == null) return;
@@ -315,14 +412,6 @@ internal sealed class CloudCache : IDisposable
             }
         }
 
-        // What the shape is made of beside the weather map: a change in it, or in the weather, leaves no slice worth keeping.
-        int content = HashCode.Combine(maps, Mathf.RoundToInt(fog * 100f), Mathf.RoundToInt(minY * 0.1f), Mathf.RoundToInt(maxY * 0.1f));
-        if (whole || weatherChanged || content != lastContent)
-        {
-            lastContent = content;
-            for (int c = 0; c < Volumes; c++) Array.Fill(sliceWhole[c], float.NegativeInfinity);
-        }
-
         valid = true;
         lastBakeCentre = cameraGlobal;
         if (whole || sunTurned) lastSunDir = sunDirection;
@@ -356,7 +445,7 @@ internal sealed class CloudCache : IDisposable
                     if (SliceOverlaps(s, depth, minY, maxY))
                     {
                         shapeZeroed[c][s] = false;
-                        shapeNext[c] = ShapeSlice(march, c, s);
+                        shapeNext[c] = Slice(march, shapePass, shape[c], Spans[c], s);
                         shapeOwed[c]--;
                         bakesLeft--;
                         anyRecorded = shapeDrawn[c] = true;
@@ -367,7 +456,6 @@ internal sealed class CloudCache : IDisposable
                         {
                             if (clearsLeft <= 0) break;
                             ClearSlice(shape[c], s);
-                            sliceWhole[c][s] = float.NegativeInfinity;
                             shapeZeroed[c][s] = true;
                             clearsLeft--;
                             anyRecorded = shapeDrawn[c] = true;
@@ -455,17 +543,6 @@ internal sealed class CloudCache : IDisposable
         cmd.ClearRenderTarget(false, true, Color.clear);
     }
 
-    // Skips the texels the slice already holds for the same place (two texels short of the old edge).
-    private int ShapeSlice(Material march, int c, int s)
-    {
-        float now = Time.unscaledTime;
-        bool keep = now - sliceWhole[c][s] < RefreshSeconds;
-        cmd.SetGlobalVector(KeepId, new Vector4(sliceAt[c][s].x, sliceAt[c][s].y, keep ? Spans[c] * (0.5f - 2f / Across) : 0f, 0f));
-        if (!keep) sliceWhole[c][s] = now;
-        sliceAt[c][s] = new Vector2(centre.x, centre.z);
-        return Slice(march, shapePass, shape[c], Spans[c], s);
-    }
-
     private int Slice(Material march, int pass, RenderTexture target, float span, int slice)
     {
         cmd.SetRenderTarget(target, 0, CubemapFace.Unknown, slice);
@@ -476,16 +553,17 @@ internal sealed class CloudCache : IDisposable
 
     private bool Ensure()
     {
-        if (shape[0] != null && shape[0].IsCreated() && light[Volumes - 1] != null && light[Volumes - 1].IsCreated()) return true;
-        if (Time.unscaledTime < nextAllocateAttempt) return false;
+        int startLevel = CloudCacheBudget.StartLevel(FxBus.Scales.RenderTargets);
+        bool levelMatches = allocatedStartLevel == startLevel;
+        if (levelMatches && shape[0] != null && shape[0].IsCreated() && light[Volumes - 1] != null && light[Volumes - 1].IsCreated()) return true;
+        if (levelMatches && Time.unscaledTime < nextAllocateAttempt) return false;
         ReleaseVolumes();
         if (!SystemInfo.supports3DRenderTextures || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RG16)) return false;
-        // Allocate full resolution first; if any 3D volume fails (VRAM pressure or a driver limit), retry at half then quarter
-        // slice depth so clouds keep rendering instead of silently losing the cache (and with it the march's density).
-        for (int level = 0; level < 3; level++)
+        // Start at full slice depth on Default and half depth on reduced/FAST RT budgets; if any 3D volume fails
+        // (VRAM pressure or a driver limit), retry further reduced so clouds keep rendering instead of silently dropping out.
+        for (int level = startLevel; level < 3; level++)
         {
-            if (level > 0) ReleaseVolumes();
-            cmd = new CommandBuffer { name = "Boscali Cloud Cache" };
+            if (level > startLevel) ReleaseVolumes();
             bool ok = true;
             long bytes = (long)BillowSize * BillowSize * BillowSize * 4 * 8 / 7;
             int[] depths = new int[Volumes];
@@ -504,9 +582,6 @@ internal sealed class CloudCache : IDisposable
             {
                 slices[c] = depths[c];
                 shapeZeroed[c] = new bool[depths[c]];
-                sliceAt[c] = new Vector2[depths[c]];
-                sliceWhole[c] = new float[depths[c]];
-                Array.Fill(sliceWhole[c], float.NegativeInfinity);
                 lightZeroed[c] = new bool[light[c].volumeDepth];
                 Shader.SetGlobalTexture(ShapeIds[c], shape[c]);
                 Shader.SetGlobalTexture(LightIds[c], light[c]);
@@ -517,7 +592,9 @@ internal sealed class CloudCache : IDisposable
             Shader.SetGlobalTexture(ClearId, clearMap);
             Shader.SetGlobalVector(ClearLayersId, clearMap == null ? Vector4.zero : new Vector4(CloudClearMap.Layers(depths[0]),
                 CloudClearMap.Layers(depths[1]), CloudClearMap.Layers(depths[2]), CloudClearMap.Layers(depths[3])));
+            cmd = new CommandBuffer { name = "Boscali Cloud Cache" };
             VramBytes = bytes;
+            allocatedStartLevel = startLevel;
             nextAllocateAttempt = 0f;
             return true;
         }
@@ -593,6 +670,7 @@ internal sealed class CloudCache : IDisposable
         }
         if (cmd != null) { cmd.Release(); cmd = null; }
         VramBytes = 0;
+        allocatedStartLevel = -1;
         valid = false;
     }
 
@@ -613,6 +691,7 @@ internal sealed class CloudCache : IDisposable
         FreeClear();
         if (cmd != null) { cmd.Release(); cmd = null; }
         VramBytes = 0;
+        allocatedStartLevel = -1;
         nextAllocateAttempt = 0f;
         passOwner = null;
         shapePass = lightPass = billowPass = clearPass = -1;

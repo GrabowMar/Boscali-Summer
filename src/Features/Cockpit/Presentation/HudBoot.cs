@@ -31,6 +31,7 @@ internal sealed class HudBoot
     private PhysicalLoadingScreen loading;
     private Aircraft joinedFor;
     private float clock, joinedAt;
+    private int steps;
 
     public bool SymbologyUp => timeline.SymbologyUp;
 
@@ -47,7 +48,18 @@ internal sealed class HudBoot
             gameReveal[i] = running && proxies[i] != null ? HudBootRules.RevealOfScale(proxies[i].transform.localScale.x) : -1f;
         timeline.Update(clock, options.Boot, aircraft != null ? aircraft.GetInstanceID() : 0, Present(options),
             !running && GameHoldsHud(), running, Time.time < VisorEvents.EmpUntil, gameReveal);
-        if (timeline.Landed != 0) VisorSound.Play(VisorClip.Tick);
+        Sound(aircraft);
+    }
+
+    // Each block that lands is one step up the scale, the last one the chord they make.
+    private void Sound(Aircraft aircraft)
+    {
+        if (aircraft == null || timeline.Mode == HudBootMode.Dark) steps = 0;
+        else if (timeline.Landed != 0) VisorSound.Play(VisorClip.Boot, Mathf.Min(steps++, HudBootRules.Parts - 1));
+        // The chord's own clip waits for the last step.
+        if (steps == 0 || timeline.Mode != HudBootMode.Live) return;
+        steps = 0;
+        VisorSound.Play(VisorClip.Online);
     }
 
     public BoardLook Look()
@@ -59,7 +71,12 @@ internal sealed class HudBoot
         look.Page = look.Wing = timeline.Alpha(HudBootPart.Scope, clock);
         look.Airframe = timeline.Alpha(HudBootPart.Airframe, clock);
         look.CueFly = timeline.Reveal(HudBootPart.Cues);
-        look.Fly = timeline.BoardReveal();
+        if (AvMotion.ReducedMotion) return look;
+        look.CueDraw = timeline.Drawn(HudBootPart.Cues, clock);
+        look.StoresDraw = timeline.Drawn(HudBootPart.Stores, clock);
+        look.ShellDraw = timeline.Drawn(HudBootPart.Systems, clock);
+        look.PageDraw = timeline.Drawn(HudBootPart.Scope, clock);
+        look.AirframeDraw = timeline.Drawn(HudBootPart.Airframe, clock);
         return look;
     }
 
@@ -155,17 +172,32 @@ internal sealed class HudBoot
 
     private static Vector3 ScreenPoint(HudBootPart part, float depth)
     {
-        float w = Screen.width, h = Screen.height;
-        ZoneRect r;
-        switch (part)
+        HudPlan plan = HudGlass.Plan;
+        ZoneRect r = part switch
         {
-            case HudBootPart.Cues: r = HudZones.Of(HudZone.Cue, w, h); break;
-            case HudBootPart.Stores: r = HudZones.Of(HudZone.BoardTop, w, h); break;
-            case HudBootPart.Airframe: r = HudZones.Of(HudZone.Feeds, w, h); break;
-            default: r = HudZones.Of(HudZone.BoardSpine, w, h); break;
-        }
-        // The lamps head the spine; the scope pages fill it.
-        float down = part == HudBootPart.Systems ? 0.15f : 0.5f;
-        return new Vector3(r.X + r.W * 0.5f, h - (r.Y + r.H * down), depth);
+            HudBootPart.Cues => plan.Log,
+            HudBootPart.Stores => new ZoneRect(plan.Bar.X, plan.Bar.Y, plan.Bar.W * 0.5f, plan.Bar.H),
+            HudBootPart.Systems => new ZoneRect(plan.Bar.MidX, plan.Bar.Y, plan.Bar.W * 0.5f, plan.Bar.H),
+            HudBootPart.Airframe => plan.Airframe(false),
+            _ => new ZoneRect(plan.Column.X, plan.Column.Y, plan.Column.W, HudZones.ThreatH * plan.ColumnK),
+        };
+        float px = Screen.height / HudGlass.Height;
+        return new Vector3(r.MidX * px, Screen.height - r.MidY * px, depth);
     }
+}
+
+/// <summary>Brightness of the blocks while the instruments start up, and how far each group has unfolded.</summary>
+internal struct BoardLook
+{
+    public float Stores, Shell, Page, Wing, Airframe, Cue, All;
+
+    /// <summary>How far the start-up of the left column and the compass marks has come (1 = done).</summary>
+    public float CueFly;
+
+    /// <summary>How much of its lines and words each group has drawn (1 = all).</summary>
+    public float CueDraw, StoresDraw, ShellDraw, PageDraw, AirframeDraw;
+
+    public bool Drawing => CueDraw < 1f || StoresDraw < 1f || ShellDraw < 1f || PageDraw < 1f || AirframeDraw < 1f;
+
+    public static BoardLook Rest => new BoardLook { Stores = 1f, Shell = 1f, Page = 1f, Wing = 1f, Airframe = 1f, Cue = 1f, All = 1f, CueFly = 1f, CueDraw = 1f, StoresDraw = 1f, ShellDraw = 1f, PageDraw = 1f, AirframeDraw = 1f };
 }

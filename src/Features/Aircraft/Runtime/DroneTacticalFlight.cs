@@ -129,6 +129,14 @@ internal sealed partial class VanguardFlight
             _ => false,
         };
         if (engaged) return;
+        if (!(launcher is Aircraft))
+        {
+            GlobalPosition centre = launcher.GlobalPosition(), watch = pos + RemoraArcher.Watch(pos - centre, missile.transform.forward);
+            watch.y = Mathf.Max(centre.y + RemoraArcher.WatchHeight + 60f * slot, pos.y - missile.radarAlt + DispersedTerrainClearance);
+            missile.SetThrottle(Mathf.Clamp(0.55f + (RemoraArcher.WatchSpeed - missile.speed) / 100f, 0f, RemoraArcher.Boost));
+            missile.SetAimpoint(watch, Vector3.zero);
+            return;
+        }
         Transform lt = launcher.transform;
         GlobalPosition slotPos = launcher.GlobalPosition() +
             FormationSlot.World(Vector3.zero, lt.forward, lt.right, lt.up, slot, manta, launcher.definition != null ? launcher.definition.width : 0f);
@@ -350,7 +358,7 @@ internal sealed partial class VanguardFlight
         if (!recovering) return false;
         Vector3 track = Vector3.ProjectOnPlane(missile.rb.linearVelocity.sqrMagnitude > 1f ? missile.rb.linearVelocity : missile.transform.forward, Vector3.up).normalized;
         missile.SetThrottle(RemoraArcher.Boost);
-        missile.SetAimpoint(pos + track * 2000f + Vector3.down * (missile.radarAlt > 400f ? 300f : 0f), Vector3.zero);
+        missile.SetAimpoint(pos + track * 2000f + Vector3.down * (missile.radarAlt > 400f ? 300f : missile.radarAlt < RemoraArcher.ClimbOutHeight ? -2000f * RemoraArcher.ClimbOut : 0f), Vector3.zero);
         return true;
     }
 

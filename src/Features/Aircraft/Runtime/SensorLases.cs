@@ -25,6 +25,7 @@ internal static class SensorLases
     private const byte Version = 1;
     private const int MaxTargets = 8;
     private static readonly Dictionary<uint, uint[]> sent = new Dictionary<uint, uint[]>();
+    private static readonly List<uint> publishScratch = new List<uint>(MaxTargets);
     private static readonly Dictionary<uint, (FactionHQ Hq, List<Unit> Units)> mirrors =
         new Dictionary<uint, (FactionHQ Hq, List<Unit> Units)>();
 
@@ -32,8 +33,10 @@ internal static class SensorLases
     {
         w.WriteByte(m.Protocol);
         w.WritePackedUInt32(m.Source);
-        w.WriteByte((byte)m.Targets.Length);
-        foreach (uint target in m.Targets) w.WritePackedUInt32(target);
+        uint[] targets = m.Targets;
+        int count = targets != null ? System.Math.Min(targets.Length, MaxTargets) : 0;
+        w.WriteByte((byte)count);
+        for (int i = 0; i < count; i++) w.WritePackedUInt32(targets[i]);
     }
 
     public static SensorLaseState Read(NetworkReader r)
@@ -56,15 +59,49 @@ internal static class SensorLases
     internal static void Publish(uint source, IEnumerable<Unit> targets)
     {
         if (!GameAccess.IsServer()) return;
-        var ids = new List<uint>(MaxTargets);
-        if (targets != null)
+        publishScratch.Clear();
+        if (targets is IList<Unit> list)
+        {
+            for (int i = 0; i < list.Count && publishScratch.Count < MaxTargets; i++)
+            {
+                Unit unit = list[i];
+                if (unit != null && !unit.disabled) publishScratch.Add(unit.persistentID.Id);
+            }
+        }
+        else if (targets != null)
+        {
             foreach (Unit unit in targets)
-                if (unit != null && !unit.disabled && ids.Count < MaxTargets) ids.Add(unit.persistentID.Id);
-        uint[] marked = ids.ToArray();
-        if (marked.Length > 0) sent[source] = marked;
-        else if (!sent.Remove(source)) return;
+                if (unit != null && !unit.disabled && publishScratch.Count < MaxTargets) publishScratch.Add(unit.persistentID.Id);
+        }
+
+        uint[] marked;
+        if (publishScratch.Count > 0)
+        {
+            if (sent.TryGetValue(source, out uint[] existing) && SameIds(existing, publishScratch))
+            {
+                marked = existing;
+            }
+            else
+            {
+                marked = publishScratch.ToArray();
+                sent[source] = marked;
+            }
+        }
+        else
+        {
+            if (!sent.Remove(source)) return;
+            marked = System.Array.Empty<uint>();
+        }
         NetHub net = NetHub.Live;
         if (net != null) net.Broadcast(new SensorLaseState { Protocol = Version, Source = source, Targets = marked });
+    }
+
+    private static bool SameIds(uint[] existing, List<uint> current)
+    {
+        if (existing == null || existing.Length != current.Count) return false;
+        for (int i = 0; i < existing.Length; i++)
+            if (existing[i] != current[i]) return false;
+        return true;
     }
 
     internal static void Replay(INetworkPlayer player)
@@ -75,9 +112,9 @@ internal static class SensorLases
             net.SendTo(player, new SensorLaseState { Protocol = Version, Source = pair.Key, Targets = pair.Value });
     }
 
-    internal static void Receive(INetworkPlayer _, SensorLaseState m)
+    internal static void Receive(INetworkPlayer sender, SensorLaseState m)
     {
-        if (GameAccess.IsServer() || m.Protocol != Version) return;
+        if (GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender) || m.Protocol != Version || m.Targets == null) return;
         Release(m.Source);
         var id = new PersistentID { Id = m.Source };
         if (m.Targets.Length == 0 || !id.TryGetUnit(out Unit source) || source.NetworkHQ == null) return;

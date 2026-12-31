@@ -70,7 +70,10 @@ internal static class Fs76Tests
             TestRunner.Assert(Fs76Domain.FinsWanted(false, false, false, 250f, 1f), "hard turn");
             TestRunner.Assert(Fs76Domain.FinsWanted(true, false, false, 148f, 60f), "no flutter between the two speeds, raised");
             TestRunner.Assert(!Fs76Domain.FinsWanted(false, false, false, 148f, 60f), "no flutter between the two speeds, flat");
-            TestRunner.Assert(Fs76Domain.HardTurn(3f * G / 250f, 250f) && !Fs76Domain.HardTurn(1f * G / 250f, 250f), "a flat pull must be able to raise them");
+            TestRunner.Assert(Fs76Domain.HardTurn(3f * G / 250f, 0f, 250f) && !Fs76Domain.HardTurn(1f * G / 250f, 0f, 250f), "a flat pull must be able to raise them");
+            TestRunner.Assert(!Fs76Domain.HardTurn(3f * G / 250f, 2.5f, 250f), "a fast roll is no hard turn");
+            TestRunner.AssertNear(-1f, Fs76Domain.TailGuard(-1f, 0f, .1f), 1e-6f, "flat on the runway the pilot may pull");
+            TestRunner.AssertNear(0f, Fs76Domain.TailGuard(-1f, Fs76Domain.NoseUpMost, 1f), 1e-6f, "no more pull at the tail's limit");
         });
         TestRunner.Run("Radar size and load limit follow the pose", () =>
         {

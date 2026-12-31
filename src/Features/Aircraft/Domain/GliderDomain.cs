@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Globalization;
 using UnityEngine;
 
@@ -28,6 +29,8 @@ internal static class GlideProfile
     public const float WeaveAmplitude = 2500f;
     public const float WeavePeriod = 23f;
     public const float BoostTime = 22f;
+    // It falls clear and runs ahead of its carrier before it climbs: the bay it leaves is above it.
+    public const float ClearTime = 3f;
     public const float ApexWindow = 6f;
 
     public const float PlasmaSpeed = 2000f;
@@ -40,7 +43,7 @@ internal static class GlideProfile
     public static GlidePlan Plan(float time, float groundRange, float altitude, float seed = 0f, bool terminal = false)
     {
         if (terminal || groundRange < TerminalRange(altitude)) return new GlidePlan(GlidePhase.Terminal, 0f, 0f);
-        if (time < BoostTime) return new GlidePlan(GlidePhase.Boost, Ceiling, 0f);
+        if (time < BoostTime) return new GlidePlan(GlidePhase.Boost, time < ClearTime ? altitude : Ceiling, 0f);
         float t = time - BoostTime;
 
         float skip = t < Skips * SkipPeriod ? SkipAmplitude * Mathf.Sin(2f * Mathf.PI * t / SkipPeriod) : 0f;
@@ -125,7 +128,7 @@ internal static class HamilcarProfile
 
     public const float SlideDistance = TouchSpeed * TouchSpeed / (2f * SlideDecel);
     public const float SlideSeconds = TouchSpeed / SlideDecel;
-    public const float Gravity = 9.81f, DropGain = 0.8f, MinSpeedCap = 35f;
+    public const float DropGain = 0.8f, MinSpeedCap = 35f;
     public const float LostHeight = 60f;
     public const float TouchSlack = 0.15f;
     public const float StopSpeed = 0.2f;
@@ -172,7 +175,7 @@ internal static class HamilcarProfile
     }
 
     public static float SpeedCap(float releaseSpeed, float dropped) =>
-        Mathf.Max(MinSpeedCap, Mathf.Sqrt(releaseSpeed * releaseSpeed + 2f * Gravity * DropGain * Mathf.Max(0f, dropped)));
+        Mathf.Max(MinSpeedCap, Mathf.Sqrt(releaseSpeed * releaseSpeed + 2f * Scalar.Pull * DropGain * Mathf.Max(0f, dropped)));
 
     public static float PhaseSpeed(HamilcarPhase phase, float distToTouchdown)
     {
@@ -349,7 +352,7 @@ internal static class HadrianProfile
     public const float LostHeight = 45f;
     public const float MaxSlopeCos = 0.82f; // <= ~35 deg terrain slope (vertical leg drop needs no runway)
 
-    public const float Gravity = 9.81f, DropGain = 0.8f, MinSpeedCap = 30f;
+    public const float DropGain = 0.8f, MinSpeedCap = 30f;
     public const float ArrestDecel = 14f, FloorSink = 6f;
 
     private const int Rings = (int)(RingMax / RingStep + 0.5f);
@@ -395,7 +398,7 @@ internal static class HadrianProfile
     }
 
     public static float SpeedCap(float releaseSpeed, float dropped) =>
-        Mathf.Max(MinSpeedCap, Mathf.Sqrt(releaseSpeed * releaseSpeed + 2f * Gravity * DropGain * Mathf.Max(0f, dropped)));
+        Mathf.Max(MinSpeedCap, Mathf.Sqrt(releaseSpeed * releaseSpeed + 2f * Scalar.Pull * DropGain * Mathf.Max(0f, dropped)));
 
     public static float PhaseSpeed(HadrianPhase phase, float distToDrop, float phaseAge = 0f)
     {

@@ -15,9 +15,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
     /// </summary>
     internal sealed class UnitMinimap
     {
-        public const float Side = 240f;
-
-        private const float SelfX = Side * 0.5f, SelfY = Side * 0.38f, Cover = Side * 1.65f;
+        // As wide and high as the aircraft's map; Side is what the span of ground is spread over, Cover fills the frame at any turn.
+        private const float Wide = 440f, High = 310f, Side = High, SelfX = Wide * 0.5f, SelfY = High * 0.38f, Cover = 590f;
         private const float GroundSpan = 6000f, NavalSpan = 24000f, GatherInterval = 0.25f;
 
         private struct Contact
@@ -40,10 +39,13 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             RectTransform frame = AvLay.Child(parent, "Minimap");
             frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.zero;
-            frame.anchoredPosition = new Vector2(HudZones.Margin, HudZones.Margin);
-            frame.sizeDelta = new Vector2(Side, Side);
+            frame.anchoredPosition = Vector2.zero;
+            frame.sizeDelta = new Vector2(Wide, High);
             AvLay.Nest(frame, false);
             frame.gameObject.AddComponent<RectMask2D>();
+
+            AvLay.Solid(frame, "Ground", new Color(0f, 0.03f, 0.015f, 0.72f)).raycastTarget = false;
+            AvLay.Fill((RectTransform)frame.GetChild(0));
 
             picture = AvLay.Child(frame, "Picture");
             picture.anchorMin = picture.anchorMax = Vector2.zero;
@@ -52,6 +54,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             picture.sizeDelta = new Vector2(Cover, Cover);
             image = picture.gameObject.AddComponent<RawImage>();
             image.raycastTarget = false;
+            image.enabled = false; // white until it has a picture
 
             ink = AvVector.CreateHud(frame, "Contacts", 512);
             north = new UnitHudTag(frame, "North", font, material, TextAlignmentOptions.Center, labelSize, bold: true);
@@ -76,8 +79,12 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
             float ring = Side / 3f;
             AvStrokes.DashedRing(q, SelfX, SelfY, ring, 40, 0.5f, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineLow));
-            Ray(q, halfFovDeg, Side, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineLow));
-            Ray(q, -halfFovDeg, Side, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineLow));
+            Ray(q, halfFovDeg, Wide, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineLow));
+            Ray(q, -halfFovDeg, Wide, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineLow));
+
+            // The edge that the map shares with the view.
+            AvStrokes.Line(q, 0f, High - 1f, Wide, High - 1f, HudStroke.Standard, t.InkRgba);
+            AvStrokes.Line(q, Wide - 1f, 0f, Wide - 1f, High, HudStroke.Standard, t.InkRgba);
 
             float cos = Mathf.Cos(yaw * Mathf.Deg2Rad), sin = Mathf.Sin(yaw * Mathf.Deg2Rad);
             for (int i = 0; i < count; i++)
@@ -103,12 +110,11 @@ namespace BoscaliSummer.Features.Wing.Presentation
             ink.Commit();
 
             float northRad = yaw * Mathf.Deg2Rad;
-            north.At(SelfX - Mathf.Sin(northRad) * (ring + 10f) - 12f, Side - SelfY - Mathf.Cos(northRad) * (ring + 10f), 24f);
+            north.At(SelfX - Mathf.Sin(northRad) * (ring + 10f) - 12f, High - SelfY - Mathf.Cos(northRad) * (ring + 10f), 24f);
             north.Set("N", t.Ink);
             int n = AvUnitTable.DistanceReading(chars, 0, span / 3f, units);
-            for (int i = 0; i < n; i++) chars[i] = char.ToUpperInvariant(chars[i]);
             // Inside the ring's right edge: outside it the label would cross the frame.
-            range.At(SelfX + ring - 66f, Side - SelfY, 60f);
+            range.At(SelfX + ring - 66f, High - SelfY, 60f);
             range.Set(chars, n, t.Dim);
         }
 
@@ -121,7 +127,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 image.enabled = sprite != null;
                 if (sprite == null) return;
                 image.texture = sprite.texture;
-                image.color = NuclearOption.UIStyleSystem.ThemeManager.Active.ColorTheme.MapBackground;
+                Color ground = NuclearOption.UIStyleSystem.ThemeManager.Active.ColorTheme.MapBackground;
+                // Close to the ground the picture is mostly noise: it stays behind the marks.
+                image.color = new Color(ground.r * 0.5f, ground.g * 0.5f, ground.b * 0.5f, ground.a);
                 // The picture is line art on black; the game's own map material adds it, so the black vanishes as in its minimap.
                 DynamicMap game = SceneSingleton<DynamicMap>.i;
                 Image gameImage = game != null && game.mapImage != null ? game.mapImage.GetComponent<Image>() : null;

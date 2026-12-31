@@ -5,7 +5,7 @@ using BoscaliSummer.Features.World.Domain;
 namespace BoscaliSummer.Features.World.Visuals;
 
 // How deep in cloud a point is, for the few questions the CPU asks (does cloud hide a jet from a seeker). FlightCloud.shader draws the clouds; this is
-// its twin with smooth outlines.
+// its CPU twin with smooth outlines.
 internal readonly struct CloudBodies
 {
     private readonly byte[] noise;
@@ -13,82 +13,336 @@ internal readonly struct CloudBodies
     private readonly TapeSampler tape;
     private readonly TapeFrame frame;
     private readonly SkyParams constantSky;
-    private readonly float windX, windZ, fog, tropopause;
+    private readonly CloudGenus constantGenus;
+    private readonly float windX, windZ;
+    private readonly float fog;
     private readonly WeatherField field;
     private readonly float[] shownHeroes;
-    private readonly Func<float, float, WeatherPoint> weather;
+    private readonly bool nearDetail;
+    private readonly Func<float, float, WeatherPoint> weatherSampler;
+    private readonly float eyeX, eyeZ, eyeRadius, eyeStrength;
     private readonly CloudClearanceSphere[] clearances;
 
-    public CloudBodies(byte[] noise, int size, TapeSampler tape, TapeFrame frame, float prevailingHeading, float fog,
-        WeatherField field, float[] shownHeroes, Func<float, float, WeatherPoint> weather)
+    public CloudBodies(byte[] noise, int size, in SkyParams sky, float prevailingHeading = 0f,
+        float fog = 0f, WeatherField field = null, float[] shownHeroes = null, bool nearDetail = false,
+        Func<float, float, WeatherPoint> weatherSampler = null)
+        : this(noise, size, TapeSampler.Constant(sky), new TapeFrame(0f, 0f), prevailingHeading, fog, field, shownHeroes,
+            nearDetail, weatherSampler)
     {
+    }
+
+    public CloudBodies(byte[] noise, int size, TapeSampler tape, TapeFrame frame, float prevailingHeading = 0f,
+        float fog = 0f, WeatherField field = null, float[] shownHeroes = null,
+        bool nearDetail = false, Func<float, float, WeatherPoint> weatherSampler = null)
+    {
+        this.weatherSampler = weatherSampler;
+        clearances = CloudClearance.Current;
+        this.shownHeroes = shownHeroes;
+        this.nearDetail = nearDetail;
+        this.fog = fog;
         this.noise = noise;
         this.size = size;
         this.tape = tape;
         this.frame = frame;
-        this.fog = fog;
-        this.field = field;
-        this.shownHeroes = shownHeroes;
-        this.weather = weather;
-        clearances = CloudClearance.Current;
         constantSky = tape.IsConstant ? tape.At(0f) : default;
-        tropopause = CloudHeights.Tropopause(field.Key.Climate);
+        constantGenus = tape.IsConstant ? CloudShape.Resolve(constantSky) : default;
+        this.field = field;
+        eyeX = eyeZ = eyeRadius = eyeStrength = 0f;
+        for (int i = 0; field != null && i < field.SuperstructureCount; i++)
+        {
+            Superstructure s = field.SuperstructureAt(i);
+            if (s.Kind != SuperstructureKind.StormEye) continue;
+            eyeX = s.X; eyeZ = s.Z; eyeRadius = s.Size;
+            eyeStrength = shownHeroes != null && i < shownHeroes.Length ? shownHeroes[i] : s.Strength;
+        }
         WeatherMath.HeadingToVector(prevailingHeading, out windX, out windZ);
     }
 
-    public float Density(float x, float y, float z)
+    public float Density(WeatherPoint p, float x, float y, float z) => Density(p, x, y, z, out _);
+
+    public float Density(WeatherPoint p, float x, float y, float z, out float localLightingHeight)
     {
         float keep = CloudClearance.Keep(clearances, x, y, z);
-        if (keep <= 0.001f) return 0f;
-        float eyeKeep = 1f, set = SetPieces(x, y, z, ref eyeKeep);
-        float cloud = Math.Max(Low(x, y, z), MidLayer(x, y, z)) * eyeKeep;
-        return keep * Math.Max(Math.Max(cloud, set), FogBank(x, y, z));
+        if (keep <= .001f) { localLightingHeight = 0f; return 0f; }
+        return DensityBody(p, x, y, z, out localLightingHeight) * keep;
     }
 
-    private float Low(float x, float y, float z)
+    private float DensityBody(WeatherPoint p, float x, float y, float z, out float localLightingHeight)
     {
+        localLightingHeight = 0f;
+
         frame.NoiseXZ(x, z, NoiseXform.Low, out float nx, out float nz);
-        float broadR = Sample(nx / 24000f, nz / 24000f, 0.37f, 0), broadG = Sample(nx / 24000f, nz / 24000f, 0.37f, 1);
-        float warpedX = x + (broadR - 0.5f) * 2800f, warpedZ = z + (broadG - 0.5f) * 2800f;
-        WeatherPoint p = weather(warpedX, warpedZ);
-        SkyParams row = RowAt(warpedX, warpedZ);
-        float room = Math.Max(280f, p.LowTop - p.CloudBase), depth = HeapMath.Depth(row);
-        float ceiling = p.CloudBase + Math.Max(CloudMaps.Shoot * depth, p.StormField > 0f ? room : 0f) + CloudMaps.BillowRise;
-        float anvil = HeapMath.Anvil(p.AnvilField, y, tropopause);
-        float up = y - p.CloudBase - (broadR - 0.5f) * row.BaseWobble;
-        if (up <= 0f || y > ceiling) return anvil;
+        float broadR = Sample(nx / 24000f, nz / 24000f, 0.37f, 0);
+        float broadG = Sample(nx / 24000f, nz / 24000f, 0.37f, 1);
 
-        float smooth = Scalar.Clamp01(row.DeckSmooth), sheetBlend = WeatherMath.Smoothstep(0.45f, 0.85f, smooth), inside = -1e4f;
-        if (sheetBlend < 0.999f) inside = HeapMath.Heaps(weather, row, frame, windX, windZ, x, z, up, (broadG - 0.5f) * 4f) - 600f * sheetBlend;
-        float tall = WeatherMath.Smoothstep(600f, 2200f, room - depth);
-        if (tall > 0f && p.StormField > 0.40f)
-            inside = Math.Max(inside, HeapMath.StormTower(p.StormField, up, room, WeatherMath.Smoothstep(0.75f, 0.92f, p.LowTop / tropopause)) - 800f * (1f - tall));
-        float shape = WeatherMath.Smoothstep(0f, 150f, inside);
-        if (sheetBlend > 0.001f && up < Math.Min(room, depth / 1.15f))
-            shape = Math.Max(shape, sheetBlend * SlabMath.CoverMask(Scalar.Lerp(0.72f, 0.92f, smooth), Scalar.Clamp01(Math.Max(p.BackgroundCover, p.CellShape) * 1.2f)));
-        return Math.Max(shape, anvil);
+        float warpedX = x + (broadR - 0.5f) * 2800f, warpedZ = z + (broadG - 0.5f) * 2800f;
+        SkyParams sky = RowAt(warpedX, warpedZ);
+        CloudGenus genus = tape.IsConstant ? constantGenus : CloudShape.Resolve(sky);
+
+        if (nearDetail && (field != null || weatherSampler != null))
+            p = weatherSampler != null ? weatherSampler(warpedX, warpedZ) : field.Sample(warpedX, warpedZ);
+        float heroes = Heroes(x, y, z, out float heroHeight);
+        float eyeKeep = CloudShape.EyeCloudKeep(x, y, z, eyeX, eyeZ, eyeRadius, eyeStrength);
+        float middle = MidLayer(x, y, z) * eyeKeep, fogDensity = FogBank(x, y, z);
+        float mid = Math.Max(middle, fogDensity);
+        float midHeight = middle >= fogDensity
+            ? CloudShape.LightingHeight(y, sky.Mid.Base, sky.Mid.Top)
+            : CloudShape.LightingHeight(y, -30f, 330f);
+        float background = Math.Max(mid, heroes);
+        localLightingHeight = background > 0f ? heroes >= mid ? heroHeight : midHeight : 0f;
+        float layer = p.BackgroundCover, cell = p.CellShape;
+        if (Math.Max(layer, cell) < 0.025f) return background;
+        float smooth = Scalar.Clamp01(sky.DeckSmooth);
+        float baseY = p.CloudBase;
+
+        float lowTop = p.LowTop > 0f ? p.LowTop : p.CloudTop;
+        float topY = Math.Max(baseY + Math.Max(280f, Math.Max(genus.PuffDepth, sky.DeckDepth) + genus.BaseWobble * 0.5f), lowTop);
+        float columnTop = Scalar.Lerp(Math.Min(topY, CloudShape.TowerCap(baseY, genus, sky.DeckDepth)), topY, genus.TowerBlend);
+        columnTop = Math.Max(columnTop, baseY + 280f);
+        float lowest = baseY;
+        float highest = Math.Max(columnTop, baseY + Math.Max(genus.PuffDepth, sky.DeckDepth) + genus.BaseWobble * 0.5f);
+        if (y < lowest - 700f || y > highest + 600f) return background;
+
+        float localAnvil = CloudShape.LocalAnvil(columnTop - baseY, genus.Anvil);
+        float localTowerBlend = WeatherMath.Smoothstep(0.18f, 0.60f, localAnvil);
+
+        float wx = x + (broadR - 0.5f) * 1400f, wz = z + (broadG - 0.5f) * 1400f;
+
+        float streets = Scalar.Clamp01(sky.Streets);
+        float sx = wx, sz = wz;
+        if (streets > 0f)
+        {
+            float along = wx * frame.UX + wz * frame.UZ, compress = StreetMath.Compress(streets);
+            sx -= frame.UX * along * compress;
+            sz -= frame.UZ * along * compress;
+        }
+        frame.NoiseXZ(sx, sz, NoiseXform.Low, out float bnx, out float bnz);
+        if (!genus.Sheet) WarpLobes(ref bnx, ref bnz, genus.LobeRung, streets);
+        float bodies = genus.Sheet ? 0.72f : BodiesLadder(bnx, y, bnz, genus.LobeRung, localTowerBlend);
+        if (!genus.Sheet && streets > 0f)
+            bodies = StreetMath.Body(bodies, streets, StreetMath.Rows(-wx * frame.UZ + wz * frame.UX,
+                frame.Noise.StreetSpacing, frame.Noise.StreetPhase, (broadG - 0.5f) * 4f));
+        float puffBody = genus.Sheet ? 0.72f : Scalar.Lerp(bodies, 0.72f, genus.SheetBlend);
+        float relief = Scalar.Lerp(0.52f, 1f, WeatherMath.Smoothstep(0.2f, 0.85f, puffBody));
+        columnTop = Scalar.Lerp(baseY + (columnTop - baseY) * relief, columnTop,
+            Math.Max(genus.SheetBlend, localTowerBlend));
+
+        float layerShape = 0f;
+        float layerHeight = 0f;
+        if (layer > 0.02f)
+        {
+            float deckBody = Scalar.Lerp(puffBody, 0.72f + 0.28f * puffBody, smooth);
+            float mask = SlabMath.CoverMask(deckBody, Scalar.Clamp01(layer * 1.2f));
+            float thick = Math.Max(280f, Scalar.Lerp(genus.PuffDepth, Math.Max(genus.PuffDepth, sky.DeckDepth), genus.SheetBlend));
+            thick *= Scalar.Lerp(0.75f + 0.10f * genus.SheetBlend, 1f, broadR);
+            thick *= Scalar.Lerp(relief, 1f, genus.SheetBlend);
+            float layerBase = baseY + (puffBody - 0.5f) * Scalar.Lerp(genus.BaseWobble, genus.BaseWobble * 0.3f, smooth);
+            float hl = (y - layerBase) / Math.Max(1f, thick);
+            layerHeight = Scalar.Clamp01(hl);
+            float deckAnvil = CloudShape.LocalAnvil(thick, genus.Anvil) * (1f - smooth);
+            float prof = CloudShape.Profile(hl, CloudShape.LocalDome(Scalar.Lerp(genus.Dome, genus.Dome * 0.25f, smooth), deckAnvil), deckAnvil);
+            float gate = CloudShape.BaseGate(y, layerBase, Scalar.Lerp(genus.BaseSharp, genus.BaseSharp * 2.2f, smooth));
+            layerShape = CloudShape.Mass(mask, prof, hl) * gate;
+        }
+
+        float h = Scalar.Clamp01((y - baseY) / Math.Max(1f, columnTop - baseY));
+        float foot = CloudShape.Footprint(h, localAnvil);
+        float wide = (float)Math.Pow(Scalar.Clamp01(cell), 1f / Math.Max(1f, foot * foot));
+        float need = 0.18f + Scalar.Lerp(0.46f, 0.30f, localTowerBlend) * h * h;
+        float inside = WeatherMath.Smoothstep(need - 0.24f, need + 0.24f, wide);
+        float carved = Scalar.Lerp(SlabMath.CoverMask(puffBody, Scalar.Clamp01(0.45f + 0.35f * cell)),
+            Scalar.Lerp(0.55f + 0.45f * puffBody, 1f, genus.SheetBlend), Math.Max(genus.SheetBlend, localTowerBlend));
+        float tower = inside * CloudShape.Mass(carved, CloudShape.Profile(h, CloudShape.LocalDome(genus.Dome, localAnvil), localAnvil), h) *
+            CloudShape.BaseGate(y, baseY, genus.BaseSharp) *
+            WeatherMath.Smoothstep(0.04f, 0.20f, wide);
+
+        float detail = 0.5f;
+        if (nearDetail)
+        {
+            float edge = Scalar.Clamp01(1f - Math.Abs(Math.Max(layerShape, tower) - 0.42f) * 2.4f);
+
+            Ladder.Split(genus.LobeRung, out float edgeRung, out float edgeW);
+            float sheet = genus.SheetBlend;
+            float billow = Math.Max(genus.Billow, 0.45f);
+            if (edge > 0.08f)
+            {
+                float d0 = 0f;
+                if (edgeW < 0.98f) d0 = EdgeDetail(nx, y, nz, Ladder.EdgeScale(Ladder.LobeMetres(edgeRung)), edge, sheet);
+                detail = d0;
+                if (edgeW > 0.02f)
+                    detail = Scalar.Lerp(d0, EdgeDetail(nx, y, nz, Ladder.EdgeScale(Ladder.LobeMetres(edgeRung + 1f)), edge, sheet),
+                        edgeW < 0.98f ? edgeW : 1f);
+            }
+
+            float erode = Math.Max(0f, 0.80f - detail) * billow * edge * Scalar.Lerp(0.75f, 0.55f, sheet);
+            float keep = Math.Max(0.05f, 1f - erode);
+            layerShape = Scalar.Clamp01((layerShape - erode) / keep); tower = Scalar.Clamp01((tower - erode) / keep);
+
+            if (edge > 0.2f)
+            {
+                float micro = (1f - Sample(nx / 520f + 0.53f, nz / 520f + 0.53f, y / 460f + 0.37f, 2)) * 0.30f * billow * edge * (1f - 0.5f * sheet);
+                layerShape = Scalar.Clamp01((layerShape - micro) / (1f - micro)); tower = Scalar.Clamp01((tower - micro) / (1f - micro));
+            }
+            float crisp = (1f - 0.6f * sheet) * 0.65f * edge;
+            layerShape = Scalar.Lerp(layerShape, Scalar.Clamp01((layerShape - 0.08f) * 1.6f), crisp);
+            tower = Scalar.Lerp(tower, Scalar.Clamp01((tower - 0.08f) * 1.6f), crisp);
+
+            float hard = 1f - 0.6f * sheet;
+            layerShape = Scalar.Lerp(layerShape, Scalar.Clamp01((layerShape - 0.10f) / 0.25f), hard);
+            tower = Scalar.Lerp(tower, Scalar.Clamp01((tower - 0.10f) / 0.25f), hard);
+        }
+
+        if (nearDetail && genus.SheetBlend < 0.6f && localAnvil < 0.55f)
+        {
+            float above = y - columnTop;
+            float capBand = WeatherMath.Smoothstep(70f, 210f, above) * (1f - WeatherMath.Smoothstep(320f, 640f, above));
+            float capWidth = WeatherMath.Smoothstep(0.34f, 0.60f, wide) * (1f - WeatherMath.Smoothstep(0.80f, 0.97f, wide));
+            float pileus = 0.18f * (1f - genus.SheetBlend) * capBand * capWidth * WeatherMath.Smoothstep(0.20f, 0.50f, cell);
+            tower = Math.Max(tower, pileus * (1f - WeatherMath.Smoothstep(0.30f, 0.70f, localAnvil)));
+        }
+        if (nearDetail && localAnvil > 0.35f && genus.SheetBlend < 0.6f)
+        {
+            float anvilBase = columnTop - Scalar.Lerp(500f, 1600f, localAnvil);
+            float below = anvilBase - y;
+            float band = WeatherMath.Smoothstep(-80f, 160f, below) * (1f - WeatherMath.Smoothstep(420f, 900f, below));
+            float pouch = WeatherMath.Smoothstep(0.42f, 0.78f, detail);
+            float spread = WeatherMath.Smoothstep(0.15f, 0.40f, wide) * (1f - WeatherMath.Smoothstep(0.78f, 0.98f, wide));
+            tower = Math.Max(tower, 0.26f * localAnvil * band * spread * pouch * WeatherMath.Smoothstep(0.30f, 0.65f, broadR));
+        }
+        float layerDensity = Scalar.Clamp01((layerShape - 0.12f) / 0.70f) * WeatherMath.Smoothstep(0.02f, 0.10f, layer);
+
+        float rain = Math.Max(p.RainRate / 100f, layer * genus.SheetBlend * 0.55f), scud = 0f;
+        if (rain > 0.02f && y < lowest + 140f && y > lowest - 220f)
+        {
+            float fragment = Sample(nx / 2400f + 0.29f, nz / 2400f + 0.29f, y / 500f + 0.61f, 0);
+            float band = WeatherMath.Smoothstep(lowest - 220f, lowest - 20f, y) * (1f - WeatherMath.Smoothstep(lowest + 40f, lowest + 140f, y));
+            scud = WeatherMath.Smoothstep(0.60f, 0.88f, fragment + Math.Min(rain, 0.4f) * 0.15f) * band * WeatherMath.Smoothstep(0.10f, 0.35f, rain);
+        }
+        float density = heroes;
+        localLightingHeight = heroHeight;
+        if (layerDensity * 0.55f * eyeKeep > density) { density = layerDensity * 0.55f * eyeKeep; localLightingHeight = layerHeight; }
+        if (tower * 0.85f * eyeKeep > density) { density = tower * 0.85f * eyeKeep; localLightingHeight = h; }
+        if (scud * 0.22f * eyeKeep > density)
+        {
+            density = scud * 0.22f * eyeKeep;
+            localLightingHeight = CloudShape.LightingHeight(y, lowest - 220f, lowest + 140f);
+        }
+        if (nearDetail && density > 0.03f && density < 0.98f)
+        {
+            float cavity = Sample(nx / 900f + 0.71f, nz / 900f + 0.71f, y / 760f + 0.29f, 1);
+            float keep = 1f - 0.7f * Scalar.SmoothStep(0.25f, 0.6f, density);
+            density = Scalar.Clamp01(density - (cavity - 0.48f) * 1.1f * keep);
+        }
+        if (mid > density) { density = mid; localLightingHeight = midHeight; }
+        if (density <= 0f) localLightingHeight = 0f;
+        return density;
     }
 
-    // The towers of a squall line and of a supercell are storms of the weather map.
-    // shortcut: the shelf cloud and the rotating base under them are left out, upgrade when something flies low enough to hide there.
-    private float SetPieces(float x, float y, float z, ref float eyeKeep)
+    private float Heroes(float x, float y, float z, out float localLightingHeight)
     {
-        float most = 0f;
-        for (int i = 0; i < field.SuperstructureCount; i++)
+        localLightingHeight = 0f;
+        if (field == null || y < 0f) return 0f;
+        float hero = 0f;
+        int count = field.SuperstructureCount;
+        for (int i = 0; i < count; i++)
         {
             Superstructure s = field.SuperstructureAt(i);
-            if (i < shownHeroes.Length) s.Strength = shownHeroes[i];
-            if (s.Kind == SuperstructureKind.StormEye)
-            {
-                eyeKeep = CloudShape.EyeCloudKeep(x, y, z, s.X, s.Z, s.Size, s.Strength);
-                most = Math.Max(most, EyeEnvelope(s, x, y, z));
-            }
-            else if (s.Kind == SuperstructureKind.Lenticulars) most = Math.Max(most, LensEnvelope(s, x, y, z));
+            if (shownHeroes != null && i < shownHeroes.Length) s.Strength = shownHeroes[i];
+            if (s.Strength <= 0.001f || y > s.Top + 1600f) continue;
+
+            HeroReach(s, out float cx, out float cz, out float radius);
+            float dx = x - cx, dz = z - cz;
+            if (dx * dx + dz * dz > radius * radius) continue;
+            float height;
+            float h = s.Kind == SuperstructureKind.ShelfLine ? ShelfEnvelope(s, x, y, z, out height)
+                : s.Kind == SuperstructureKind.Supercell ? CellEnvelope(s, x, y, z, out height)
+                : s.Kind == SuperstructureKind.StormEye ? EyeEnvelope(s, x, y, z, out height)
+                : LensEnvelope(s, x, y, z, out height);
+            if (h > hero) { hero = h; localLightingHeight = height; }
         }
-        return most;
+        return hero;
     }
 
-    private static float EyeEnvelope(Superstructure s, float x, float y, float z)
+    private static void HeroReach(Superstructure s, out float cx, out float cz, out float radius)
+    {
+        float dirX = (float)Math.Cos(s.Heading), dirZ = (float)Math.Sin(s.Heading);
+        if (s.Kind == SuperstructureKind.ShelfLine)
+        {
+            float lengthHalf = s.Size + 9000f, depthHalf = (s.Extent + 17000f) * 0.5f;
+            float off = 10000f - depthHalf;
+            cx = s.X + dirZ * off;
+            cz = s.Z - dirX * off;
+            radius = (float)Math.Sqrt(lengthHalf * lengthHalf + depthHalf * depthHalf);
+        }
+        else if (s.Kind == SuperstructureKind.Supercell)
+        {
+            cx = s.X;
+            cz = s.Z;
+            radius = Math.Max(s.Extent * 3.3f, s.Size * 1.4f + 4000f) + 1000f;
+        }
+        else if (s.Kind == SuperstructureKind.StormEye)
+        {
+            cx = s.X;
+            cz = s.Z;
+            radius = s.Size + s.Extent * 4f;
+        }
+        else
+        {
+            float lengthHalf = s.Extent + 1.5f * s.Size;
+            cx = s.X + dirX * s.Extent;
+            cz = s.Z + dirZ * s.Extent;
+            radius = (float)Math.Sqrt(lengthHalf * lengthHalf + 4.41f * s.Size * s.Size);
+        }
+    }
+
+    private static float ShelfEnvelope(Superstructure s, float x, float y, float z, out float height)
+    {
+        height = 0f;
+        float alongX = (float)Math.Cos(s.Heading), alongZ = (float)Math.Sin(s.Heading);
+        float dx = x - s.X, dz = z - s.Z;
+        float u = dx * alongX + dz * alongZ, v = dx * alongZ - dz * alongX;
+        float taper = 1f - WeatherMath.Smoothstep(s.Size * 0.55f, s.Size + 7000f, Math.Abs(u));
+        if (taper <= 0f) return 0f;
+        float mass = WeatherMath.Envelope(v, -s.Extent - 5000f, -s.Extent * 0.55f, -700f, 500f) *
+            WeatherMath.Envelope(y, 1250f, 1600f, s.Top - 1200f, s.Top + 300f) * 0.85f;
+        float topV = 3850f - 2980f * Scalar.Clamp01(v / 7000f);
+        float shelf = WeatherMath.Envelope(v, -400f, 0f, 6400f, 7000f) *
+            WeatherMath.Smoothstep(410f, 540f, y) * (1f - WeatherMath.Smoothstep(topV - 350f, topV, y)) * 0.72f;
+        height = shelf > mass ? CloudShape.LightingHeight(y, 450f, topV)
+            : CloudShape.LightingHeight(y, 1250f, s.Top + 300f);
+        return Math.Max(mass, shelf) * taper * s.Strength;
+    }
+
+    private static float CellEnvelope(Superstructure s, float x, float y, float z, out float height)
+    {
+        float dirX = (float)Math.Cos(s.Heading), dirZ = (float)Math.Sin(s.Heading);
+        float h = Scalar.Clamp01(y / s.Top);
+        float lean = h * 1800f;
+        float dx = x - s.X - dirX * lean, dz = z - s.Z - dirZ * lean;
+        float dome = (float)Math.Sqrt(Scalar.Clamp01(1f - (float)Math.Pow(Math.Max(0f, h - 0.72f) / 0.36f, 2f)));
+        float radius = s.Size * (0.82f + 0.65f * WeatherMath.Smoothstep(0.35f, 0.82f, h)) * dome;
+        float tower = (1f - WeatherMath.Smoothstep(radius * 0.7f, radius * 1.1f + 1f,
+                (float)Math.Sqrt(dx * dx + dz * dz))) *
+            WeatherMath.Smoothstep(1100f, 1450f, y) * 0.9f;
+        // The anvil streams downwind as a widening fan, short upwind (the shader's Supercell, without its noise).
+        float ax = x - s.X, az = z - s.Z;
+        float along = ax * dirX + az * dirZ, across = -ax * dirZ + az * dirX;
+        float back = s.Extent * 0.45f + s.Size * 0.6f, front = s.Extent * 2.5f;
+        float t = Scalar.Clamp01((along + back) / (back + front));
+        float halfWidth = s.Extent * (0.45f + 0.55f * WeatherMath.Smoothstep(0f, 0.55f, t)) + s.Size * 0.4f;
+        float ea = along / (along < 0f ? back : front), eb = across / halfWidth;
+        float e = (float)Math.Sqrt(ea * ea + eb * eb);
+        float anvilTop = s.Top + 110f - 700f * t * t;
+        float anvilBase = anvilTop - Scalar.Lerp(1700f, 320f, WeatherMath.Smoothstep(0.1f, 0.85f, t)) *
+            Scalar.Lerp(1f, 0.55f, WeatherMath.Smoothstep(0.6f, 1f, e));
+        float anvil = (1f - WeatherMath.Smoothstep(0.56f, 0.94f, e)) *
+            WeatherMath.Envelope(y, anvilBase - 70f, anvilBase + 280f, anvilTop - 340f, anvilTop + 140f) * 0.38f * Scalar.Lerp(1f, 0.5f, t);
+        height = anvil > tower ? CloudShape.LightingHeight(y, anvilBase, anvilTop)
+            : CloudShape.LightingHeight(y, 1100f, s.Top * 1.08f);
+        return Math.Max(tower, anvil) * s.Strength;
+    }
+
+    private static float EyeEnvelope(Superstructure s, float x, float y, float z, out float height)
     {
         float dx = x - s.X, dz = z - s.Z;
         float r = (float)Math.Sqrt(dx * dx + dz * dz);
@@ -103,10 +357,13 @@ internal readonly struct CloudBodies
             WeatherMath.Envelope(y, 500f, 700f, 1300f, 1800f) * 0.6f;
         float bands = WeatherMath.Envelope(r, eye + wall, eye + wall * 1.4f, eye + wall * 2.5f, eye + wall * 4f) *
             WeatherMath.Envelope(y, 400f, 900f, 5000f, 8500f) * 0.4f;
+        height = floorM > Math.Max(wallM, bands) ? CloudShape.LightingHeight(y, 500f, 1800f)
+            : wallM >= bands ? CloudShape.LightingHeight(y, 300f, crown)
+            : CloudShape.LightingHeight(y, 400f, 8500f);
         return Math.Max(wallM, Math.Max(floorM, bands)) * s.Strength;
     }
 
-    private static float LensEnvelope(Superstructure s, float x, float y, float z)
+    private static float LensEnvelope(Superstructure s, float x, float y, float z, out float height)
     {
         float dirX = (float)Math.Cos(s.Heading), dirZ = (float)Math.Sin(s.Heading);
         float dx = x - s.X, dz = z - s.Z;
@@ -116,6 +373,7 @@ internal readonly struct CloudBodies
         float alongM = WeatherMath.Envelope(along, -s.Size * 1.5f - 1000f, -s.Size * 1.5f + 1000f,
             s.Extent * 2f + s.Size * 1.5f - 1000f, s.Extent * 2f + s.Size * 1.5f + 1000f);
         float yM = WeatherMath.Envelope(y, s.Top - 400f, s.Top, s.Top + 1400f, s.Top + 1800f);
+        height = CloudShape.LightingHeight(y, s.Top - 400f, s.Top + 1800f);
         return acrossM * alongM * yM * 0.7f * s.Strength;
     }
 
@@ -127,6 +385,51 @@ internal readonly struct CloudBodies
         SmoothNoise.Vec2(nx / 4200f + broad - 0.5f, nz / 4200f + bend - 0.5f, SmoothNoise.SaltBend, out float drift, out _);
         float h = (y + 30f) / 360f;
         return fog * 0.55f * Scalar.Clamp01(4f * h * (1f - h) * 1.3f) * WeatherMath.Smoothstep(0.32f, 0.62f, 0.62f * broad + 0.38f * drift);
+    }
+
+    private float BodiesRaw(float nx, float y, float nz, float scale)
+    {
+        float period = scale * 4f;
+        float a = Sample(nx / period, nz / period, y / (period * 0.9f), 2);
+        float broadPeriod = period / SlabMath.LobeBroadFreq;
+        float mrx = nx * SlabMath.LobeBroadCos - nz * SlabMath.LobeBroadSin;
+        float mrz = nx * SlabMath.LobeBroadSin + nz * SlabMath.LobeBroadCos;
+        float m = Sample(mrx / broadPeriod + SlabMath.LobeBroadOffX, mrz / broadPeriod + SlabMath.LobeBroadOffZ, y / (broadPeriod * 0.9f), 2);
+        float bnx = nz / (period * 2.73f) + 0.37f, bnz = -nx / (period * 2.73f) + 0.37f, bw = y / (period * 2.1f);
+        float b = Sample(bnx, bnz, bw, 0);
+
+        float fine = WeatherMath.Smoothstep(0.46f, 0.60f, b);
+        if (fine > 0f)
+        {
+            float rnx = nx * 0.8f + nz * 0.6f, rnz = nz * 0.8f - nx * 0.6f, pf = period * SlabMath.LobeSmall;
+            a = Ladder.Mix(a, Sample(rnx / pf + 0.29f, rnz / pf + 0.17f, y / (period * 0.9f), 2), fine);
+        }
+
+        a *= SlabMath.LobeKeep(Sample(bnx, bnz, bw, 2), Sample(bnx, bnz, bw, 1));
+        float c = Sample(nx / (period * 0.29f) + 0.17f, nz / (period * 0.29f) + 0.61f, y / (period * 0.24f), 2);
+        return a * SlabMath.LobeWeightA + m * SlabMath.LobeWeightBroad + b * SlabMath.LobeWeightB + c * SlabMath.LobeWeightC;
+    }
+
+    internal void WarpLobes(ref float nx, ref float nz, float rung, float streets)
+    {
+        float amp = Math.Min(Ladder.LobeMetres(rung) * SlabMath.LobeWarp, SlabMath.LobeWarpMax) * (1f - streets);
+        SmoothNoise.Vec2(nx / SlabMath.LobeWarpCell + 0.23f, nz / SlabMath.LobeWarpCell + 0.41f, SmoothNoise.SaltLobeA, out float a, out float b);
+        SmoothNoise.Vec2(nx / SlabMath.LobeWarpCell2 + 0.61f, nz / SlabMath.LobeWarpCell2 + 0.17f, SmoothNoise.SaltLobeB, out float c, out float d);
+        float wnx = nx + ((a - 0.5f) + (c - 0.5f) * SlabMath.LobeWarp2) * amp;
+        float wnz = nz + ((b - 0.5f) + (d - 0.5f) * SlabMath.LobeWarp2) * amp;
+        nx = wnx; nz = wnz;
+    }
+
+    private static float RemapBodies(float raw) => Scalar.Clamp01((raw - 0.22f) * 2.5f);
+
+    public float BodiesLadder(float nx, float y, float nz, float rungIndex, float localTowerBlend = 0f)
+    {
+        y *= SlabMath.LobeStand(localTowerBlend);
+        Ladder.Split(rungIndex, out float r0, out float w);
+        float raw0 = 0f, raw1 = 0f;
+        if (w < 0.98f) raw0 = BodiesRaw(nx, y, nz, Ladder.LobeMetres(r0));
+        if (w > 0.02f) raw1 = BodiesRaw(nx, y, nz, Ladder.LobeMetres(r0 + 1f));
+        return RemapBodies(Ladder.Mix(raw0, raw1, w));
     }
 
     public float Slab2D(in SkyLayer row, float x, float y, float z, int layer = 0) => Slab2D(row, x, y, z, layer, out _, out _);
@@ -261,6 +564,21 @@ internal readonly struct CloudBodies
 
     private SkyParams RowAt(float x, float z) => tape.IsConstant ? constantSky : tape.At(frame.S(x, z));
 
+    private float EdgeDetail(float nx, float y, float nz, float k, float edge, float sheetBlend)
+    {
+        float s = sheetBlend * 0.35f;
+        nx += y * 0.35f;
+        float detail = Scalar.Lerp(Sample(nx / (1250f * k), nz / (1250f * k), y / (1250f * k), 2),
+                Sample(nx / (1250f * k), nz / (1250f * k), y / (1250f * k), 0), s) * 0.72f +
+            Scalar.Lerp(Sample(nx / (1250f * k) * 3.1f + 0.21f, nz / (1250f * k) * 3.1f + 0.21f, y / (1250f * k) * 3.1f + 0.21f, 2),
+                Sample(nx / (1250f * k) * 3.1f + 0.21f, nz / (1250f * k) * 3.1f + 0.21f, y / (1250f * k) * 3.1f + 0.21f, 1), s) * 0.28f;
+
+        detail = detail * 0.75f + Sample(nx / (1250f * k), nz / (1250f * k), y / (1250f * k), 3) * 0.25f;
+        if (edge > 0.35f)
+            detail = detail * 0.65f + Sample(nx / (340f * k) + 0.19f, nz / (340f * k) + 0.19f, y / (300f * k) + 0.83f, 1) * 0.35f;
+        return detail;
+    }
+
     public float MidLayer(float x, float y, float z)
     {
         SkyLayer row = RowAt(x, z).Mid;
@@ -278,14 +596,12 @@ internal readonly struct CloudBodies
         int a = (z0 * mapSize + x0) * 4, b = (z0 * mapSize + x1) * 4;
         int c = (z1 * mapSize + x0) * 4, d = (z1 * mapSize + x1) * 4;
         float tx = x - x0, tz = z - z0;
-        float lowTop = MapChannel(structure, a, b, c, d, 3, tx, tz) * CloudMaps.VolumeTop;
+        float lowTop = Word(structure, a, b, c, d, 3, 1, tx, tz) * CloudMaps.VolumeTop;
         float cloudBase = Word(profiles, a, b, c, d, 2, 1, tx, tz) * CloudMaps.BaseRange;
         return new WeatherPoint
         {
             BackgroundCover = MapChannel(structure, a, b, c, d, 0, tx, tz),
             CellShape = MapChannel(structure, a, b, c, d, 2, tx, tz),
-            StormField = MapChannel(profiles, a, b, c, d, 0, tx, tz),
-            AnvilField = MapChannel(structure, a, b, c, d, 1, tx, tz),
             LowTop = lowTop,
             CloudTop = Math.Max(lowTop, cloudBase),
             CloudBase = cloudBase,
@@ -304,8 +620,6 @@ internal readonly struct CloudBodies
     {
         BackgroundCover = Scalar.Lerp(a.BackgroundCover, b.BackgroundCover, weight),
         CellShape = Scalar.Lerp(a.CellShape, b.CellShape, weight),
-        StormField = Scalar.Lerp(a.StormField, b.StormField, weight),
-        AnvilField = Scalar.Lerp(a.AnvilField, b.AnvilField, weight),
         LowTop = Scalar.Lerp(a.LowTop, b.LowTop, weight),
         CloudTop = Scalar.Lerp(a.CloudTop, b.CloudTop, weight),
         CloudBase = Scalar.Lerp(a.CloudBase, b.CloudBase, weight),

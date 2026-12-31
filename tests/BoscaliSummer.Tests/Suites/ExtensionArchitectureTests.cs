@@ -328,30 +328,22 @@ internal static class ExtensionArchitectureTests
         public WarOrderResult TakeSeat() => new WarOrderResult(true, "Seat taken");
         public WarOrderResult ReleaseSeat() => new WarOrderResult(true, "Seat released");
         public WarOrderResult AppointSeat(ulong playerId) => new WarOrderResult(true, "Appointed");
-        public WarOrderResult SetSeatLocked(bool locked) => new WarOrderResult(true, locked ? "Locked" : "Unlocked");
-        public WarOrderPreview PreviewOrder(WarOrder order) =>
-            new WarOrderPreview(true, WarVerbKind.Directive, 2, default, WarAggressiveness.Balanced, 1.5f, 30f, "Hold line");
-        public WarOrderResult SubmitOrder(WarOrder order) => new WarOrderResult(true, "Order accepted");
+        public WarOrderResult LockSeat(bool locked) => new WarOrderResult(true, locked ? "Locked" : "Unlocked");
+        public void RequestResync() { }
+        public bool TryGetSector(int sectorId, out WarSectorView sector) { sector = default; return false; }
+        public bool TryGetSectorOfZone(int zoneId, out WarSectorView sector) { sector = default; return false; }
         public WarStockpileUnitView[] ReadStockpile(byte side) => Array.Empty<WarStockpileUnitView>();
         public WarGeneralView[] ReadGenerals(byte side) => Array.Empty<WarGeneralView>();
-        public WarIntelFowView ReadIntelFow(byte side) => WarIntelFowView.Empty;
         public WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) => new WarOrderResult(true, "Assigned");
-        public WarOrderResult FortifyZone(int zoneId) => new WarOrderResult(true, "Fortified");
+        public WarOrderResult FortifySector(int sectorId) => new WarOrderResult(true, "Fortified");
         public WarGroupTemplateStatusView[] ReadGroupTemplates(byte side) => Array.Empty<WarGroupTemplateStatusView>();
-        public WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy) => new WarOrderResult(true, "Group deployed");
-        public WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance) => new WarOrderResult(true, "Groups commanded");
-        public WarAirDoctrineView ReadAirDoctrine(byte side) => new WarAirDoctrineView(side, WarAirPriority.AirSuperiority, WarFormationSize.Pair2);
-        public WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetZoneId, int baseZoneId, WarFormationSize size) => new WarOrderResult(true, "Launched");
-        public WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size) => new WarOrderResult(true, "Air doctrine set");
+        public WarOrderResult DeployGroupInSector(WarGroupTemplate template, int sectorId, bool allowEmergencyBuy) => new WarOrderResult(true, "Group deployed");
+        public WarOrderResult CommandGroupsToSector(int[] groupIds, int sectorId, WarSectorOrderKind order, WarGroupStance? stance) => new WarOrderResult(true, "Groups commanded");
         public WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset) => new WarOrderResult(true, "Economy preset");
+        public WarOrderResult AdjustProduction(byte side, string productKey, int delta) => new WarOrderResult(true, "Production adjusted");
         public WarCategoryProductionView ReadCategoryProduction(byte side) => default;
-        public WarOrderResult AdjustCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) => new WarOrderResult(true, "Adjusted");
+        public WarOrderResult SetCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) => new WarOrderResult(true, "Adjusted");
         public WarEconomyTelemetryView ReadEconomyTelemetry(byte side) => default;
-        public WarFocusTreeView ReadFocusTree(byte side) => default;
-        public WarOrderResult StartFocus(byte side, int focusId) => new WarOrderResult(true, "Focus started");
-        public float GetMorale(byte side) => 82f;
-        public WarDoctrine GetDoctrine(byte side) => WarDoctrine.Fortress;
-        public WarOrderResult SetDoctrine(byte side, WarDoctrine doctrine) => new WarOrderResult(true, "Doctrine updated");
         public float GetOpsCostFactor(byte side) => 0.9f;
         public WarOrderResult AcceptContract(int contractId) => new WarOrderResult(true, "Contract accepted");
         public WarOrderResult CancelContract(int contractId) => new WarOrderResult(true, "Contract cancelled");
@@ -811,13 +803,12 @@ internal static class ExtensionArchitectureTests
                 TestRunner.Assert(WarState.TryGetOpsPoints(1, 7UL, out WarOpsOpView opView) && opView.Balance == 50f, "WarState TryGetOpsPoints routed");
                 TestRunner.Assert(WarState.TrySpendPool(1, 20f) && WarState.RemoveEffectsBySource("ops") == 3, "WarState OpsHost routed");
 
-                // Unbind() clears CommandSlot + OpsHostSlot + preview/causal ONLY (preserves OpsSlot).
-                WarState.SetActivePreview(cmd.PreviewOrder(default));
+                // Unbind() clears CommandSlot + OpsHostSlot + causal ONLY (preserves OpsSlot).
                 WarState.RecordCausalFeedback("Before unbind", 10f);
                 WarState.Unbind();
                 TestRunner.Assert(!WarState.CommandSlot.Available, "Unbind clears CommandSlot");
                 TestRunner.Assert(!WarState.OpsHostSlot.Available, "Unbind clears OpsHostSlot");
-                TestRunner.Assert(!WarState.ActivePreview.Valid && WarState.LastCausalSentence == string.Empty, "Unbind clears preview and causal state");
+                TestRunner.Assert(WarState.LastCausalSentence == string.Empty, "Unbind clears causal state");
                 TestRunner.Assert(WarState.OpsSlot.Available && WarState.OpsRevision == 17, "Unbind preserves OpsSlot");
 
                 // Rebind Command + OpsHost, then UnbindOps() clears OpsSlot ONLY.
@@ -828,13 +819,12 @@ internal static class ExtensionArchitectureTests
                 TestRunner.Assert(WarState.CommandSlot.Available && WarState.Available, "UnbindOps preserves CommandSlot");
                 TestRunner.Assert(WarState.OpsHostSlot.Available && WarState.TrySpendPool(1, 10f), "UnbindOps preserves OpsHostSlot");
 
-                // ResetForScene() preserves all 3 ports while clearing preview/causal and calling cmd.ResetScene().
+                // ResetForScene() preserves all 3 ports while clearing causal and calling cmd.ResetScene().
                 WarState.BindOpsPort(ops);
-                WarState.SetActivePreview(cmd.PreviewOrder(default));
                 WarState.RecordCausalFeedback("Scene causal", 50f);
                 WarState.ResetForScene();
                 TestRunner.AssertEqual(1, cmd.ResetSceneCount, "ResetForScene invokes IWarCommandPort.ResetScene");
-                TestRunner.Assert(!WarState.ActivePreview.Valid && WarState.LastCausalSentence == string.Empty, "ResetForScene clears preview and causal state");
+                TestRunner.Assert(WarState.LastCausalSentence == string.Empty, "ResetForScene clears causal state");
                 TestRunner.Assert(WarState.CommandSlot.Available && WarState.OpsSlot.Available && WarState.OpsHostSlot.Available,
                     "ResetForScene preserves all 3 ports");
 
@@ -1260,6 +1250,7 @@ internal static class ExtensionArchitectureTests
             Sa74ControlState.BindOrbitalLaunch((site, downrange, side) => side == 1 ? 42.5f : 0f);
             var payloadDummy = new GameObject("Sa74Payload");
             Sa74ControlState.BindOrbitalPayload((side, parent) => payloadDummy);
+            Sa74ControlState.OrbitalDropSlot.Bind((target, from, owner) => 11.4f);
             Sa74ControlState.SceneryBlastCleared += (_, __) => sceneryBlastCalls++;
 
             TestRunner.Assert(Sa74ControlState.Available && Sa74ControlState.Sa74Slot.Available, "Sa74Slot available");
@@ -1273,6 +1264,7 @@ internal static class ExtensionArchitectureTests
             TestRunner.AssertEqual(1, sa74.ClearAftermathCalls, "ClearAftermath routed");
             TestRunner.AssertNear(42.5f, Sa74ControlState.LaunchOrbital(default, default, 1), 1e-4f, "LaunchOrbital routed");
             TestRunner.Assert(ReferenceEquals(payloadDummy, Sa74ControlState.BuildOrbitalPayload(1, null)), "BuildOrbitalPayload routed");
+            TestRunner.AssertNear(11.4f, Sa74ControlState.DropOrbitalPod(default, default, null), 1e-4f, "DropOrbitalPod routed");
             Sa74ControlState.NotifySceneryBlast(Vector3.zero, 500f);
             TestRunner.AssertEqual(1, sceneryBlastCalls, "SceneryBlastCleared event fired");
 
@@ -1289,8 +1281,9 @@ internal static class ExtensionArchitectureTests
 
             Sa74ControlState.ClearBindings();
             TestRunner.Assert(!Sa74ControlState.Sa74Slot.Available && !Sa74ControlState.OrbitalLaunchSlot.Available &&
-                !Sa74ControlState.OrbitalPayloadSlot.Available,
-                "Sa74ControlState.ClearBindings clears all 3 slots");
+                !Sa74ControlState.OrbitalPayloadSlot.Available && !Sa74ControlState.OrbitalDropSlot.Available,
+                "Sa74ControlState.ClearBindings clears all 4 slots");
+            TestRunner.AssertEqual(0f, Sa74ControlState.DropOrbitalPod(default, default, null), "no pod without the Aircraft feature");
             TestRunner.Assert(Sa74ControlState.BuildOrbitalPayload(1, null) == null, "BuildOrbitalPayload returns null after ClearBindings");
             Sa74ControlState.NotifySceneryBlast(Vector3.zero, 500f);
             TestRunner.AssertEqual(1, sceneryBlastCalls, "SceneryBlastCleared cleared by ClearBindings");

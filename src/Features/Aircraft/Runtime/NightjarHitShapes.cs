@@ -137,7 +137,7 @@ internal sealed class NightjarHitShapes : MonoBehaviour
             body.ResetCenterOfMass();
             body.ResetInertiaTensor();
         }
-        if (TryGetComponent(out SkylarkCollisionFilter filter)) filter.Refresh();
+        if (TryGetComponent(out SkylarkCollisionFilter filter)) filter.IgnoreInternalContacts();
     }
 
     // Unity rescales an automatic inertia tensor when the mass changes, but not a set one; see NightjarMassPatch.

@@ -252,8 +252,38 @@ internal static class AircraftPossessionBridge
         }
     }
 
+    // In flight the parts of a plane are no children of it, so its cockpit is found by its owner.
+    private static global::Cockpit[] CockpitsOf(Aircraft aircraft) =>
+        Array.FindAll(UnityEngine.Object.FindObjectsByType<global::Cockpit>(FindObjectsInactive.Include, FindObjectsSortMode.None), c => c.aircraft == aircraft);
+
+    // The game builds the cockpit screen only for the plane the player spawns in, so a plane the AI flew has a black one.
+    private static void InstallCockpitScreen(Aircraft target)
+    {
+        foreach (global::Cockpit cockpit in CockpitsOf(target))
+        {
+            if (cockpit.tacScreen != null || cockpit.tacScreenUIPrefab == null) continue;
+            cockpit.Cockpit_OnAircraftInitialize();
+            if (cockpit.tacScreen == null) continue;
+            // Its engines run already: the screen's start-up would wait for the throttle and switch the ignition.
+            foreach (BootHandler boot in cockpit.tacScreen.GetComponentsInChildren<BootHandler>(true)) boot.enabled = false;
+        }
+    }
+
+    private static void RemoveCockpitScreen(Aircraft oldAc)
+    {
+        foreach (global::Cockpit cockpit in CockpitsOf(oldAc))
+        {
+            if (cockpit.tacScreen == null) continue;
+            oldAc.onDisableUnit -= cockpit.Cockpit_OnAircraftDisable;
+            UnityEngine.Object.Destroy(cockpit.tacScreen.gameObject);
+            cockpit.tacScreen = null;
+            cockpit.enabled = false;
+        }
+    }
+
     private static void InstallLocalAircraftUi(Aircraft target, FlightHud flightHud)
     {
+        InstallCockpitScreen(target);
         AircraftParameters parms = target.GetAircraftParameters();
         if (parms == null) return;
 
@@ -309,6 +339,7 @@ internal static class AircraftPossessionBridge
     private static void TeardownAircraftLocalUi(Aircraft oldAc)
     {
         if (oldAc == null) return;
+        RemoveCockpitScreen(oldAc);
 
         // Unsubscribe StatusDisplay.StatusDisplay_OnDisable before Destroy (vanilla never unsubscribes!)
         if (oldAc.statusDisplay != null)

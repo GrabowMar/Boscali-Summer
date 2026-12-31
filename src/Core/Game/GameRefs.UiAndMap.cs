@@ -5,10 +5,6 @@ using TMPro;
 
 namespace BoscaliSummer.Core.Game;
 
-/// <summary>
-/// The part of the private game member lookups for the combat HUD, countermeasure readout, damage status display, map
-/// icons, map grid labels and map camera jump.
-/// </summary>
 internal static partial class GameRefs
 {
     internal static class UiRefs
@@ -27,15 +23,6 @@ internal static partial class GameRefs
 
         public static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> CombatHudCountermeasureAmmoRef =
             Reflect.FieldRef<CombatHUD, TextMeshProUGUI>(CombatHudCountermeasureAmmo);
-
-        public static readonly MethodInfo CombatHudTargetSelect = Reflect.TryMethod(
-            typeof(CombatHUD), "TargetSelect", new[] { typeof(bool) });
-
-        public static readonly FieldInfo CombatHudDrawUnitMarkers = Reflect.Field(
-            typeof(CombatHUD), "_drawUnitMarkers");
-
-        public static readonly AccessTools.FieldRef<CombatHUD, bool> CombatHudDrawUnitMarkersRef =
-            Reflect.FieldRef<CombatHUD, bool>(CombatHudDrawUnitMarkers);
 
         public static readonly MethodInfo StatusDisplayInitialize = Reflect.TryMethod(
             typeof(StatusDisplay), nameof(StatusDisplay.Initialize), new[] { typeof(Aircraft) });

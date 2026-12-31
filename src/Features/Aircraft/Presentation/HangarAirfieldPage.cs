@@ -30,7 +30,7 @@ internal sealed class HangarAirfieldPage : HangarPage
     private readonly List<HangarCard> usable = new();
     private HangarCards grid;
     private AvSection title;
-    private AvNote empty;
+    private AvEmpty empty;
     private Theatre theatre;
     private Airbase pointed;
     private float next;
@@ -42,7 +42,6 @@ internal sealed class HangarAirfieldPage : HangarPage
         private const float MapHeight = 340f, Hit = AirfieldLook.Reach * 2f;
         private readonly HangarAirfieldPage page;
         private readonly RectTransform frame;
-        private readonly AvFrame bezel;
         private readonly RawImage picture;
         private readonly AvVector ink;
         private readonly AirfieldMarks marks;
@@ -59,12 +58,6 @@ internal sealed class HangarAirfieldPage : HangarPage
             picture = MapPicture(frame, true);
             ink = AvVector.Create(frame, "Airfields", AirfieldMarks.Room);
             marks = new AirfieldMarks(ink.rectTransform);
-            bezel = AvFrame.Add(frame, "Bezel", default);
-            bezel.Fill = false;
-            bezel.Radius = 0f;
-            bezel.Stroke = 1f;
-            bezel.raycastTarget = false;
-            AvLay.Fill(bezel.rectTransform);
             name = AvText.Make(Rect, "Name", AvTextRole.Title);
             AvText.Fit(name, false);
             facts = AvText.Make(Rect, "Facts", AvTextRole.Prose);
@@ -165,8 +158,6 @@ internal sealed class HangarAirfieldPage : HangarPage
 
         public override void Restyle()
         {
-            bezel.Paint(Color.clear, AvInk.Hairline.WithAlpha(.75f));
-            bezel.SetBracket(10f, AvInk.Select.WithAlpha(.70f));
             if (page.airfields.Count > 0) Lay();
         }
     }
@@ -198,10 +189,7 @@ internal sealed class HangarAirfieldPage : HangarPage
                 AvText.Fit(text, false);
                 text.overflowMode = TextOverflowModes.Ellipsis;
             }
-            hereBadge = AvFrame.Add(Rect, "HereBadge", default);
-            hereBadge.Radius = 2f;
-            hereBadge.Stroke = 1f;
-            hereBadge.Bracket = 0f;
+            hereBadge = Badge(Rect, "HereBadge");
             hereText = AvText.Make(hereBadge.rectTransform, "Label", AvTextRole.Micro, MfdStrings.Hangar.AirfieldHereBadge, TextAlignmentOptions.Center);
             AvText.Fit(hereText, false);
             AvLay.Fill(hereText.rectTransform);
@@ -256,7 +244,7 @@ internal sealed class HangarAirfieldPage : HangarPage
             base.Place(slot);
             float x = Frame + 22f, width = slot.W - x - 10f;
             float badgeW = Mathf.Clamp(AvText.Width(hereText) + 12f, 48f, 68f);
-            AvLay.Place(name, x, 6f, here ? Mathf.Max(40f, width - badgeW - 10f) : width, 22f);
+            AvLay.Place(name, x, 4f, here ? Mathf.Max(40f, width - badgeW - 10f) : width, 25f);
             AvLay.Place(hereBadge.rectTransform, slot.W - 12f - badgeW, 6f, badgeW, 18f);
             AvLay.Place(status, x, 29f, width, 18f);
             AvLay.Place(facts, x, 48f, width, 18f);
@@ -267,8 +255,7 @@ internal sealed class HangarAirfieldPage : HangarPage
             name.color = ink;
             status.color = !Available ? dim : AvInk.State(has ? AvState.Ready : AvState.Caution);
             facts.color = dim;
-            hereBadge.Paint(AvInk.Select.WithAlpha(.16f), AvInk.Select.WithAlpha(.72f));
-            hereText.color = AvInk.Select;
+            PaintBadge(hereBadge, hereText, ink);
         }
     }
 
@@ -279,8 +266,7 @@ internal sealed class HangarAirfieldPage : HangarPage
         theatre = new Theatre(Console.Root, this);
         Console.HeaderBand(theatre);
         title = Flow.Section(AvIcon.Runway, MfdStrings.Hangar.YourAirfields);
-        empty = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
-        empty.Set(MfdStrings.Hangar.NoFriendlyAirfields);
+        empty = Flow.Add(new AvEmpty(Flow.Content, AvIcon.Runway, MfdPlate.Airfield, MfdStrings.Hangar.NoFriendlyAirfields));
         grid = Flow.Add(new HangarCards(Flow.Content, 1, 76f));
         Console.Ticker.Add(0, AvTickRate.Slow, () => { if (Time.unscaledTime >= next) Refresh(); });
     }

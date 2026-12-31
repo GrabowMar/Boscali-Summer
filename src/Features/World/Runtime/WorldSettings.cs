@@ -1,3 +1,5 @@
+using System;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -5,7 +7,8 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
-internal enum WeatherQuality { Low, Medium, High, Ultra, Custom }
+// Auto: the clouds follow the Visual quality slider.
+internal enum WeatherQuality { Low, Medium, High, Ultra, Custom, Auto }
 
 internal sealed class SeaStructureSettings
 {
@@ -27,8 +30,8 @@ internal sealed class SeaStructureSettings
 }
 
 /// <summary>
-/// The Weather section of the config: seed, clearest and stormiest sky, wind and turbulence for the host, local switches
-/// for rain, sky, sea and clouds, and the cloud quality tiers.
+/// The Weather section of the config: host climate rules, accessibility/audio switches, and legacy client visual keys
+/// driven by the unified Visual Quality slider ([Effects] VisualQuality) while keeping SimHooks overrides working.
 /// </summary>
 internal sealed class WeatherSettings
 {
@@ -37,7 +40,6 @@ internal sealed class WeatherSettings
         (48f, 16f, true, true),
         (72f, 20f, true, true),
         (96f, 32f, true, true),
-        // Temporal was off here while it meant "redraw a quarter of the pixels a frame". It is the grain filter now: off is only softer.
         (96f, 64f, true, true),
     };
 
@@ -115,50 +117,33 @@ internal sealed class WeatherSettings
             MfdStrings.Options.WorldTurbulenceMultiplierTip,
             v => $"{v:F1}x", HostSettingsPage.Effects);
 
-        RainVisualsEnabled = weather.ClientToggle("RainVisualsEnabled", true,
-            "Switch for local rain-streak particles, canopy rain and rain haze. " +
-            "Terrain wetness has a separate switch. Applies without restarting.",
-            MfdStrings.Settings.RainFx,
-            MfdStrings.Options.WorldRainVisualsEnabledTip,
-            out ClientSettingToggle rain, SettingsTab.Visuals, "RAIN");
+        // Visual quality keys collapsed into [Effects] VisualQuality slider; kept bound for SimHooks & ConfigKeyTripwireTests.
+        RainVisualsEnabled = weather.Entry("RainVisualsEnabled", true,
+            "Legacy rain FX switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        CanopyRainEnabled = weather.ClientToggle("CanopyRainEnabled", true,
-            "Enable rain droplets on the local aircraft's canopy glass (falls back silently when no canopy glass is found).",
-            MfdStrings.Settings.CanopyDroplets,
-            MfdStrings.Options.WorldCanopyRainEnabledTip,
-            SettingsTab.Visuals, "RAIN", ClientPreset.Light, rain);
+        CanopyRainEnabled = weather.Entry("CanopyRainEnabled", true,
+            "Legacy canopy droplets switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
         CanopyShaderEnabled = weather.Entry("CanopyShaderEnabled", true,
             "Draw rain and airflow runoff on automatically discovered nearby glass submeshes, " +
             "preserving original glass materials. Requires CanopyRainEnabled. Residual drops dry with airspeed. " +
             "Fallback particles require readable glass geometry; otherwise canopy effects stay off.");
 
-        TerrainRainEnabled = weather.ClientToggle("WetGroundEnabled", true,
-            "Rain soaks the ground where it falls: dark soil, puddles that reflect the sky, splashes near the camera, drying in about three minutes. " +
-            "Also gives dry ground a fine relief. One pass over the screen, at the same cost on every map. Client-local; applies now.",
-            MfdStrings.Settings.TerrainWetPass,
-            "Dark wet ground, puddles and splashes where it rains, and a finer relief on dry ground. Applies now.",
-            SettingsTab.Visuals, "RAIN", ClientPreset.Light);
+        TerrainRainEnabled = weather.Entry("WetGroundEnabled", true,
+            "Legacy terrain wetness & relief switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        TerrainSnowEnabled = weather.ClientToggle("TerrainSnowEnabled", true,
-            "On the game's own maps, moves their built-in snow with the weather: it builds up in snowfall and melts above freezing. " +
-            "The mod's maps keep their painted ice. Independent of WetGroundEnabled; adds no draw passes. Client-local; applies now.",
-            MfdStrings.Settings.TerrainSnow,
-            MfdStrings.Options.WorldTerrainSnowEnabledTip,
-            SettingsTab.Visuals, "RAIN");
+        TerrainSnowEnabled = weather.Entry("TerrainSnowEnabled", true,
+            "Legacy dynamic snow switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        RainDensity = weather.ClientLevel("RainDensity", 1.0f,
-            "Density multiplier for falling rain streaks. The 2500-particle budget stays fixed.",
-            0.25f, 2.0f, 0.25f,
-            MfdStrings.Settings.RainDensity,
-            MfdStrings.Options.WorldRainDensityTip,
-            SettingsTab.Visuals, "RAIN", requires: rain);
+        RainDensity = weather.Entry("RainDensity", 1.0f,
+            "Legacy rain density multiplier (driven by [Effects] VisualQuality; kept for config compatibility).",
+            new AcceptableValueRange<float>(0.25f, 2.0f));
 
         RainAudioEnabled = weather.ClientToggle("RainAudioEnabled", true,
             "Client-local weather and environment ambience: rain rush, canopy patter, storm/ramp wind, ocean surf and distance-staged thunder through the game's effects mixer. Applies now.",
             MfdStrings.Settings.RainSound,
             MfdStrings.Options.WorldRainAudioEnabledTip,
-            SettingsTab.Visuals, "RAIN");
+            SettingsTab.Visuals, "AUDIO");
 
         RainAtmosphereEnabled = weather.Entry("RainAtmosphereEnabled", true,
             "Thicken and grey the haze and dim ambient light under local rain. Layered on the " +
@@ -168,16 +153,16 @@ internal sealed class WeatherSettings
             "Suppress visible storm bolts and cloud flashes while independently enabled storm audio remains available.",
             MfdStrings.Settings.ReducedFlashes,
             MfdStrings.Options.WorldReducedFlashesTip,
-            SettingsTab.Visuals, "SKY");
+            SettingsTab.Visuals, "IMMERSION");
 
-        Quality = weather.ClientChoice("Quality", WeatherQuality.Medium,
-            "Cloud quality tier. Sets CloudSteps, CloudFarSteps, CloudHalfResolution and CloudTemporalUpdate together. " +
-            "Changing any of those by hand shows Custom. Applies now.",
+        Quality = weather.ClientChoice("Quality", WeatherQuality.Auto,
+            "Cloud quality tier. Auto follows [Effects] VisualQuality, and moving that slider sets Auto again. The others set " +
+            "CloudSteps, CloudFarSteps, CloudHalfResolution and CloudTemporalUpdate together; changing one of those by hand shows Custom. Applies now.",
             MfdStrings.Settings.CloudQuality,
             MfdStrings.Options.WorldQualityTip,
-            new[] { MfdStrings.Settings.Low, MfdStrings.Settings.Medium, MfdStrings.Settings.High, MfdStrings.Settings.Ultra, MfdStrings.Settings.Custom },
-            SettingsTab.Visuals, "CLOUDS", null,
-            new WeatherQuality?[] { WeatherQuality.High, WeatherQuality.Medium, WeatherQuality.Low });
+            new[] { MfdStrings.SettingsUi.Auto, MfdStrings.Settings.Low, MfdStrings.Settings.Medium, MfdStrings.Settings.High, MfdStrings.Settings.Ultra, MfdStrings.Settings.Custom },
+            SettingsTab.Visuals, "CLOUDS",
+            values: new[] { WeatherQuality.Auto, WeatherQuality.Low, WeatherQuality.Medium, WeatherQuality.High, WeatherQuality.Ultra, WeatherQuality.Custom });
 
         CloudHalfResolution = weather.ClientToggle("CloudHalfResolution", true,
             "March the volumetric clouds at half resolution and upsample them along scene depth " +
@@ -193,7 +178,8 @@ internal sealed class WeatherSettings
             MfdStrings.Options.WorldCloudTemporalUpdateTip,
             SettingsTab.Visuals, "CLOUDS", null, halfRes);
 
-        CloudSteps = weather.ClientLevel("CloudSteps", 72f,
+        // The defaults of the four rows are what the slider's default gives, so a page reset ends on Auto.
+        CloudSteps = weather.ClientLevel("CloudSteps", 64f,
             "Ray-march detail. CloudSteps and CloudFarSteps together set how short the steps " +
             "through cloud are. More steps sharpen the cloud; fewer soften it and cost less. Applies now.",
             24f, 96f, 8f,
@@ -208,61 +194,30 @@ internal sealed class WeatherSettings
             MfdStrings.Options.WorldCloudFarStepsTip,
             SettingsTab.Visuals, "CLOUDS", v => v.ToString("0"));
 
-        SunShaftsEnabled = weather.ClientToggle("SunShaftsEnabled", true,
-            "Beams of light around the sun, cut by clouds, terrain and aircraft. " +
-            "A quarter-resolution pass, drawn only while the sun is in or near the view; applies now.",
-            MfdStrings.Settings.SunShafts,
-            MfdStrings.Options.WorldSunShaftsEnabledTip,
-            SettingsTab.Visuals, "SKY", ClientPreset.Light);
+        SunShaftsEnabled = weather.Entry("SunShaftsEnabled", true,
+            "Legacy sun shafts switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        AtmosphericHaze = weather.ClientLevel("AtmosphericHaze", 0.45f,
-            "Low-altitude aerial mist, depth haze and warm golden-hour horizon scatter (0 = native haze). " +
-            "Thins with altitude and boosts dawn/dusk sun shafts. Client-local; applies now.",
-            0f, 1f, 0.1f,
-            MfdStrings.Settings.AtmosHaze,
-            MfdStrings.Options.WorldAtmosphericHazeTip,
-            SettingsTab.Visuals, "SKY");
+        AtmosphericHaze = weather.Entry("AtmosphericHaze", 0.45f,
+            "Legacy atmospheric haze strength (driven by [Effects] VisualQuality; kept for config compatibility).",
+            new AcceptableValueRange<float>(0f, 1f));
 
-        SkyPhenomenaEnabled = weather.ClientToggle("SkyPhenomenaEnabled", true,
-            "Aurora curtains on clear nights, and red sprites and blue jets above distant night storms. " +
-            "Two small particle systems, built only at night; applies now.",
-            MfdStrings.Settings.AuroraSprites,
-            MfdStrings.Options.WorldSkyPhenomenaEnabledTip,
-            SettingsTab.Visuals, "SKY", ClientPreset.Light);
+        SkyPhenomenaEnabled = weather.Entry("SkyPhenomenaEnabled", true,
+            "Legacy aurora & sprites switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        LightningEnabled = weather.ClientToggle("LightningEnabled", true,
-            "Spatial storm lightning and delayed thunder. Client-local presentation; no aircraft physics changes.",
-            MfdStrings.Settings.Lightning,
-            MfdStrings.Options.WorldLightningEnabledTip,
-            SettingsTab.Visuals, "SKY", ClientPreset.Light);
+        LightningEnabled = weather.Entry("LightningEnabled", true,
+            "Legacy storm lightning switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        DarkNightsEnabled = weather.ClientToggle("DarkNightsEnabled", true,
-            "Darker nights: ambient light, haze and the sky dome dim to about a third under a new moon " +
-            "(two fifths under a full one) and turn moonlit blue-grey, so stars and lights stand out. " +
-            "Depends on RainAtmosphereEnabled; client-local; applies now.",
-            MfdStrings.Settings.DarkNights,
-            MfdStrings.Options.WorldDarkNightsEnabledTip,
-            SettingsTab.Visuals, "SKY");
+        DarkNightsEnabled = weather.Entry("DarkNightsEnabled", true,
+            "Legacy darker nights switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        OceanWavesEnabled = weather.ClientToggle("OceanWavesEnabled", true,
-            "Waves on the game's sea that follow the wind and build under storms: swell, whitecaps, gale streaks and surf. " +
-            "Off restores the game's own water. Client-local; applies now.",
-            MfdStrings.Settings.OceanWaves,
-            MfdStrings.Options.WorldOceanWavesEnabledTip,
-            out ClientSettingToggle oceanWaves, SettingsTab.Visuals, "SEA", ClientPreset.Light);
+        OceanWavesEnabled = weather.Entry("OceanWavesEnabled", true,
+            "Legacy ocean waves switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        SeaSprayEnabled = weather.ClientToggle("SeaSprayEnabled", true,
-            "Spray thrown up behind aircraft flying low and fast over water. Client-local; applies now.",
-            MfdStrings.Settings.SeaSpray,
-            MfdStrings.Options.WorldSeaSprayEnabledTip,
-            SettingsTab.Visuals, "SEA", ClientPreset.Light);
+        SeaSprayEnabled = weather.Entry("SeaSprayEnabled", true,
+            "Legacy sea spray switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        OceanInteractionsEnabled = weather.ClientToggle("OceanInteractionsEnabled", true,
-            "Surface wakes behind moving ships and smoother aircraft downwash on the custom ocean. " +
-            "Reuses four interaction slots; client-local and cosmetic. Requires OceanWavesEnabled; applies now.",
-            MfdStrings.Settings.SurfaceWakes,
-            MfdStrings.Options.WorldOceanInteractionsEnabledTip,
-            SettingsTab.Visuals, "SEA", ClientPreset.Light, oceanWaves);
+        OceanInteractionsEnabled = weather.Entry("OceanInteractionsEnabled", true,
+            "Legacy ocean wakes & downwash switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
         ConsoleKey = weather.Entry("ConsoleKey", KeyCode.O,
             "Opens the weather console. The host can set and hold states, force storm set-pieces " +
@@ -276,27 +231,75 @@ internal sealed class WeatherSettings
             "feathered edges and thin sunlit strands around every cloud. Costs next to nothing. Client-local; applies now.",
             new AcceptableValueRange<float>(0f, 1f));
 
-        Quality.SettingChanged += (_, __) => ApplyQuality();
-        CloudSteps.SettingChanged += (_, __) => SyncQuality();
-        CloudFarSteps.SettingChanged += (_, __) => SyncQuality();
-        CloudHalfResolution.SettingChanged += (_, __) => SyncQuality();
-        CloudTemporalUpdate.SettingChanged += (_, __) => SyncQuality();
+        FxBus.SetReducedFlashes(ReducedFlashes.Value);
+        EventHandler onReducedFlashes = (_, __) => FxBus.SetReducedFlashes(ReducedFlashes.Value);
+        EventHandler onQuality = (_, __) => ApplyQuality();
+        EventHandler onCloudParams = (_, __) => SyncQuality();
+
+        ReducedFlashes.SettingChanged += onReducedFlashes;
+        Quality.SettingChanged += onQuality;
+        CloudSteps.SettingChanged += onCloudParams;
+        CloudFarSteps.SettingChanged += onCloudParams;
+        CloudHalfResolution.SettingChanged += onCloudParams;
+        CloudTemporalUpdate.SettingChanged += onCloudParams;
+        FxBus.ProfileChanged += FollowSlider;
+        if (Quality.Value == WeatherQuality.Custom) SyncQuality();
+        else ApplyQuality();
+
+        weather.OnTeardown(() =>
+        {
+            ReducedFlashes.SettingChanged -= onReducedFlashes;
+            Quality.SettingChanged -= onQuality;
+            CloudSteps.SettingChanged -= onCloudParams;
+            CloudFarSteps.SettingChanged -= onCloudParams;
+            CloudHalfResolution.SettingChanged -= onCloudParams;
+            CloudTemporalUpdate.SettingChanged -= onCloudParams;
+            FxBus.ProfileChanged -= FollowSlider;
+        });
     }
 
     private void ApplyQuality()
     {
+        if (Quality.Value == WeatherQuality.Auto)
+        {
+            FxBus.SetLegacyCloudOverride(null, null, null, null);
+            FollowSlider();
+            return;
+        }
         int i = (int)Quality.Value;
         if (i >= QualityTiers.Length) return;
+        SetRows(QualityTiers[i].Near, QualityTiers[i].Far, QualityTiers[i].Half, QualityTiers[i].Temporal);
+        FxBus.SetLegacyCloudOverride(CloudSteps.Value, CloudFarSteps.Value, CloudHalfResolution.Value, CloudTemporalUpdate.Value);
+    }
+
+    // Moving the Visual quality slider clears the override: the clouds are its again, and the rows show what it gives.
+    private void FollowSlider()
+    {
+        if (applyingQuality || FxBus.LegacyOverrides.CloudNearSteps.HasValue) return;
+        if (Quality.Value != WeatherQuality.Auto)
+        {
+            Quality.Value = WeatherQuality.Auto; // comes back here through ApplyQuality
+            return;
+        }
+        // The chosen tier, not the live profile: that one steps down and up with the frame rate.
+        VisualProfile chosen = VisualProfile.For(FxBus.SelectedVisualTier, VisualProfile.DefaultOptimization);
+        SetRows(chosen.CloudNearSteps, chosen.CloudFarSteps, chosen.CloudHalfRes, chosen.CloudTemporal);
+    }
+
+    private void SetRows(float near, float far, bool half, bool temporal)
+    {
+        if (Mathf.Approximately(CloudSteps.Value, near) && Mathf.Approximately(CloudFarSteps.Value, far) &&
+            CloudHalfResolution.Value == half && CloudTemporalUpdate.Value == temporal) return;
         applyingQuality = true;
         ConfigFile file = Quality.ConfigFile;
         bool save = file.SaveOnConfigSet;
         file.SaveOnConfigSet = false;
         try
         {
-            CloudSteps.Value = QualityTiers[i].Near;
-            CloudFarSteps.Value = QualityTiers[i].Far;
-            CloudHalfResolution.Value = QualityTiers[i].Half;
-            CloudTemporalUpdate.Value = QualityTiers[i].Temporal;
+            CloudSteps.Value = near;
+            CloudFarSteps.Value = far;
+            CloudHalfResolution.Value = half;
+            CloudTemporalUpdate.Value = temporal;
         }
         finally
         {
@@ -312,6 +315,7 @@ internal sealed class WeatherSettings
         int match = System.Array.FindIndex(QualityTiers, t => Mathf.Approximately(t.Near, CloudSteps.Value) &&
             Mathf.Approximately(t.Far, CloudFarSteps.Value) && t.Half == CloudHalfResolution.Value &&
             t.Temporal == CloudTemporalUpdate.Value);
+        FxBus.SetLegacyCloudOverride(CloudSteps.Value, CloudFarSteps.Value, CloudHalfResolution.Value, CloudTemporalUpdate.Value);
         Quality.Value = match < 0 ? WeatherQuality.Custom : (WeatherQuality)match;
     }
 }

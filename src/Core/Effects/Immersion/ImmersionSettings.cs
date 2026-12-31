@@ -1,11 +1,13 @@
+using System;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
 /// <summary>
-/// The player's switches for cockpit immersion and world effects in the Immersion config section: head motion, glare,
-/// visor, pilot body, cockpit audio, contrails, night lights.
+/// Cockpit motion, audio, and accessibility switches in the Immersion config section, plus legacy visual keys driven by
+/// the unified Visual Quality slider ([Effects] VisualQuality).
 /// </summary>
 internal sealed class ImmersionSettings
 {
@@ -26,6 +28,7 @@ internal sealed class ImmersionSettings
     public ConfigEntry<bool> PilotBreathingEnabled { get; }
     public ConfigEntry<bool> HelmetVisorEnabled { get; }
     public ConfigEntry<bool> PilotBodyEnabled { get; }
+    public ConfigEntry<PilotModel> PilotModel { get; }
     public ConfigEntry<bool> PilotControlMotionEnabled { get; }
     public ConfigEntry<bool> PilotReflectionEnabled { get; }
     public ConfigEntry<int> KneeboardCard { get; }
@@ -44,19 +47,19 @@ internal sealed class ImmersionSettings
     public ImmersionSettings(ModuleContext ctx)
     {
         SettingsSection s = ctx.Settings("Immersion");
-        const string Motion = "COCKPIT MOTION", Look = "COCKPIT VISUALS", Sound = "AUDIO", World = "WORLD FX";
+        const string Motion = "COCKPIT MOTION", Look = "COCKPIT VISUALS", Sound = "AUDIO", Accessibility = "IMMERSION";
 
         Enabled = s.ClientToggle("Enabled", true,
             "Master switch for cockpit immersion: head motion, camera vibrations, sun glare, and audio effects.",
             MfdStrings.Settings.ImmersionMaster,
             MfdStrings.Options.ImmersionEnabledTip,
-            out ClientSettingToggle master, SettingsTab.Visuals, "IMMERSION");
+            out ClientSettingToggle master, SettingsTab.Visuals, Accessibility);
 
         ComfortMotionEnabled = s.ClientToggle("ComfortMotionEnabled", false,
             "Reduce all added cockpit rotation to 25% and remove idle head breathing. Native camera motion is unchanged.",
             MfdStrings.Settings.ComfortMotion,
             MfdStrings.Options.ImmersionComfortMotionEnabledTip,
-            SettingsTab.Visuals, "IMMERSION", null, master);
+            SettingsTab.Visuals, Accessibility, null, master);
 
         HeadMotionEnabled = s.ClientToggle("HeadMotionEnabled", true,
             "Cockpit view: rotational head inertia under G-load, roll lead, yaw lead, and breathing motion.",
@@ -92,47 +95,37 @@ internal sealed class ImmersionSettings
             0f, 2f, .1f, MfdStrings.Settings.ShakeStrength, MfdStrings.Options.ImmersionShakeStrengthTip,
             SettingsTab.Visuals, Motion, requires: master);
 
-        SunGlareEnabled = s.ClientToggle("SunGlareEnabled", true,
-            "Glare and fine rays around the sun as the eye sees them, dimmer and redder at low sun, hidden by terrain, buildings, clouds and your own airframe.",
-            MfdStrings.Settings.SunGlare,
-            MfdStrings.Options.ImmersionSunGlareEnabledTip,
-            SettingsTab.Visuals, Look, ClientPreset.Light, master);
+        // Visual toggles collapsed into [Effects] VisualQuality slider; kept bound in .cfg for SimHooks & tripwire safety.
+        SunGlareEnabled = s.Entry("SunGlareEnabled", true,
+            "Legacy sun glare switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        MfdGlowEnabled = s.ClientToggle("MfdGlowEnabled", true,
-            "Cockpit view: MFD glass night boost so instruments glow at dusk and night.",
-            MfdStrings.Settings.MfdNightGlow,
-            MfdStrings.Options.ImmersionMfdGlowEnabledTip,
-            SettingsTab.Visuals, Look, ClientPreset.Light, master);
+        MfdGlowEnabled = s.Entry("MfdGlowEnabled", true,
+            "Legacy MFD night glow switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        HelmetVisorEnabled = s.ClientToggle("HelmetVisorEnabled", true,
-            "Cockpit view: near-future helmet-mounted display with a curved visor, electrochromic sun tint, scratches lit by the sun, breath fog when breathing hard and visor reflections.",
-            MfdStrings.Settings.HelmetVisor,
-            MfdStrings.Options.ImmersionHelmetVisorEnabledTip,
-            SettingsTab.Visuals, Look, ClientPreset.Light, master);
+        HelmetVisorEnabled = s.Entry("HelmetVisorEnabled", true,
+            "Legacy helmet visor switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
         ArTunnelEnabled = s.ClientToggle("ArTunnelEnabled", true,
-            "On final in the cockpit view, the helmet draws green frames on the 3 degree glide path to the runway end ahead. Needs AirfieldLightsEnabled.",
+            "On final in the cockpit view, the helmet draws green frames on the 3 degree glide path to the runway end ahead.",
             MfdStrings.Settings.ArApproachTunnel,
             MfdStrings.Options.ImmersionArTunnelEnabledTip,
-            SettingsTab.Visuals, Look, null, master, () => AirfieldLightsEnabled.Value ? null : "Turn on AIRFIELD LIGHTS first.");
+            SettingsTab.Hud, "FLIGHT AIDS", null, master);
 
-        SurfaceImmersionEnabled = s.ClientToggle("SurfaceImmersionEnabled", true,
-            "Cockpit view: subtle damage darkening on verified opaque cockpit material slots. Weather handles glass rain and cold moisture.",
-            MfdStrings.Settings.DamageSurfaces,
-            MfdStrings.Options.ImmersionSurfaceImmersionEnabledTip,
-            SettingsTab.Visuals, Look, ClientPreset.Light, master);
+        SurfaceImmersionEnabled = s.Entry("SurfaceImmersionEnabled", true,
+            "Legacy cockpit damage surface switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        PilotBodyEnabled = s.ClientToggle("PilotBodyEnabled", true,
-            "Show your cockpit pilot's flight suit, arms, legs and strapped kneeboard in first person. Local presentation only.",
-            MfdStrings.Settings.PilotBody,
-            MfdStrings.Options.ImmersionPilotBodyEnabledTip,
-            SettingsTab.Visuals, Look, ClientPreset.Light, master);
+        PilotBodyEnabled = s.Entry("PilotBodyEnabled", true,
+            "Legacy cockpit pilot body switch (driven by [Effects] VisualQuality; kept for config & SimHooks compatibility).");
 
-        PilotReflectionEnabled = s.ClientToggle("PilotReflectionEnabled", false,
-            "Faint pilot and helmet reflection on verified windscreen glass. Pilot-only 128/256 pixel capture capped at 10 Hz; works independently of body visibility.",
-            MfdStrings.Settings.PilotReflection,
-            MfdStrings.Options.ImmersionPilotReflectionEnabledTip,
-            SettingsTab.Visuals, Look, ClientPreset.Heavy, master);
+        PilotModel = s.ClientChoice("PilotModel", Immersion.PilotModel.Auto,
+            "Which pilot model you wear, in the cockpit, seen from outside and on foot: Auto follows your side. Other players see the side's own.",
+            MfdStrings.Settings.PilotModel,
+            MfdStrings.Options.ImmersionPilotModelTip,
+            new[] { MfdStrings.Settings.PilotModelAuto, "BDF", "PALA", "Meridian" },
+            SettingsTab.Visuals, Look);
+
+        PilotReflectionEnabled = s.Entry("PilotReflectionEnabled", false,
+            "Legacy pilot windscreen reflection switch (driven by [Effects] VisualQuality; kept for config & SimHooks compatibility).");
 
         KneeboardCard = s.Entry("KneeboardCard", 0,
             "Cockpit kneeboard card: 0 writes the mission card, 1 and up pick a picture card. Choose it in SQD, then STUDIO.");
@@ -181,41 +174,23 @@ internal sealed class ImmersionSettings
             MfdStrings.Options.ImmersionCockpitMuffleEnabledTip,
             SettingsTab.Visuals, Sound, null, master);
 
-        ContrailsEnabled = s.ClientToggle("ContrailsEnabled", true,
-            "Jet engines leave long white contrails above about 7.5 km, spreading and drifting with the wind.",
-            MfdStrings.Settings.Contrails,
-            MfdStrings.Options.ImmersionContrailsEnabledTip,
-            SettingsTab.Visuals, World, ClientPreset.Light, master);
+        ContrailsEnabled = s.Entry("ContrailsEnabled", true,
+            "Legacy contrails switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        DustWakeEnabled = s.ClientToggle("DustWakeEnabled", true,
-            "Aircraft flying low over land kick up dust wakes, touchdown tire smoke and wet-runway spray. Weather's sea spray covers water.",
-            MfdStrings.Settings.DustRunwayWake,
-            MfdStrings.Options.ImmersionDustWakeEnabledTip,
-            SettingsTab.Visuals, World, ClientPreset.Light, master);
+        DustWakeEnabled = s.Entry("DustWakeEnabled", true,
+            "Legacy dust wake switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        AirfieldLightsEnabled = s.ClientToggle("AirfieldLightsEnabled", true,
-            "Night airfield lighting: runway and taxiway edges, threshold bars, approach lights with a sequenced flasher, PAPI and the tower beacon.",
-            MfdStrings.Settings.AirfieldLights,
-            MfdStrings.Options.ImmersionAirfieldLightsEnabledTip,
-            SettingsTab.Visuals, World, ClientPreset.Light, master);
+        AirfieldLightsEnabled = s.Entry("AirfieldLightsEnabled", true,
+            "Legacy airfield lights switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        CityLightsEnabled = s.ClientToggle("CityLightsEnabled", true,
-            "Night city lights: lit windows and sodium street lamps on map buildings, fading in at dusk; a destroyed building goes dark.",
-            MfdStrings.Settings.CityLights,
-            MfdStrings.Options.ImmersionCityLightsEnabledTip,
-            SettingsTab.Visuals, World, ClientPreset.Light, master);
+        CityLightsEnabled = s.Entry("CityLightsEnabled", true,
+            "Legacy city lights switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        VapourEnabled = s.ClientToggle("VapourEnabled", true,
-            "In humid air: a transonic vapour cone near Mach 1, wingtip vapour ribbons and over-wing condensation sheets in hard turns.",
-            MfdStrings.Settings.Vapour,
-            MfdStrings.Options.ImmersionVapourEnabledTip,
-            SettingsTab.Visuals, World, ClientPreset.Light, master);
+        VapourEnabled = s.Entry("VapourEnabled", true,
+            "Legacy aerodynamic vapour switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
-        SkyOpticsEnabled = s.ClientToggle("SkyOpticsEnabled", true,
-            "Halo and sundogs under thin cloud, rainbows opposite the sun in showers, a glory round your shadow above a cloud deck, and meteors on clear nights.",
-            MfdStrings.Settings.SkyOptics,
-            MfdStrings.Options.ImmersionSkyOpticsEnabledTip,
-            SettingsTab.Visuals, "SKY", ClientPreset.Light, master);
+        SkyOpticsEnabled = s.Entry("SkyOpticsEnabled", true,
+            "Legacy sky optics switch (driven by [Effects] VisualQuality; kept for config compatibility).");
 
         MissileBoomEnabled = s.ClientToggle("MissileBoomEnabled", true,
             "A supersonic missile passing close by cracks with a sonic boom as its shock cone sweeps over the camera.",
@@ -227,6 +202,16 @@ internal sealed class ImmersionSettings
             "Parked AI aircraft switch their navigation lights off and leave the cockpit empty until they start up.",
             MfdStrings.Settings.QuietParkedAi,
             MfdStrings.Options.ImmersionParkedAircraftEnabledTip,
-            SettingsTab.Visuals, World, null, master);
+            SettingsTab.Visuals, Accessibility, null, master);
+
+        EventHandler onPilotBodyChanged = (_, __) => FxBus.SetLegacyPilotBodyOverride(PilotBodyEnabled.Value);
+        EventHandler onPilotReflChanged = (_, __) => FxBus.SetLegacyPilotReflectionOverride(PilotReflectionEnabled.Value);
+        PilotBodyEnabled.SettingChanged += onPilotBodyChanged;
+        PilotReflectionEnabled.SettingChanged += onPilotReflChanged;
+        ctx.OnTeardown(() =>
+        {
+            PilotBodyEnabled.SettingChanged -= onPilotBodyChanged;
+            PilotReflectionEnabled.SettingChanged -= onPilotReflChanged;
+        });
     }
 }

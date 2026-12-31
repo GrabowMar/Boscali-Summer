@@ -110,7 +110,7 @@ internal static class TrackingGuidance
         Vec3 v = s.Vel / speed;
         float along = Vec3.Dot(accel, v);
         Vec3 normal = accel - v * along;
-        float normalMax = System.Math.Max(0f, System.Math.Min(p.GLimit, p.LiftLimitedG(s.Eas)) - 1f) * Scalar.G;
+        float normalMax = System.Math.Max(0f, System.Math.Min(p.GLimit, p.LiftLimitedG(s.Eas)) * Scalar.G - Scalar.Pull);
         float magnitude = normal.Length;
         if (magnitude > normalMax) normal *= normalMax / magnitude;
         along = Scalar.Clamp(along, -(airbrake ? p.AirbrakeDecel : p.BrakeDecel), p.ThrustAccelMax);
@@ -135,7 +135,7 @@ internal static class AccelMapping
         if (speed < 1f) return result;
 
         Vec3 v = velocity / speed;
-        Vec3 total = cmd.Accel + Vec3.Up * Scalar.G;
+        Vec3 total = cmd.Accel + Vec3.Up * Scalar.Pull;
         Vec3 lift = total - v * Vec3.Dot(total, v);
         result.Nz = lift.Length / Scalar.G;
 
@@ -149,7 +149,7 @@ internal static class AccelMapping
             if (result.Nz >= MinLiftForBank)
                 result.BankDeg = (float)System.Math.Atan2(lateral, vertical) * Scalar.Rad2Deg;
         }
-        result.EnergyRate = speed * Vec3.Dot(cmd.Accel, v) / Scalar.G + cmd.VelCmd.Y;
+        result.EnergyRate = speed * Vec3.Dot(cmd.Accel, v) / Scalar.Pull + cmd.VelCmd.Y;
         return result;
     }
 }

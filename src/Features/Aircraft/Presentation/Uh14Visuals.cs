@@ -32,25 +32,19 @@ internal static class Uh14Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Uh14Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Uh14Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
-        {
-            Debug.LogWarning("[UH14] " + Uh14Domain.BundleName + " is not in the asset store.");
-            return;
-        }
-        model = bundle.LoadAsset<GameObject>(Uh14Domain.AirframePrefabName);
-        if (model != null) AssetStore.UseGameShaders(model);
-        foreach (Material material in bundle.LoadAllAssets<Material>())
-        {
-            AssetStore.UseGameShader(material);
-            materials[material.name] = material;
-        }
+        model = AirframeInternals.LoadBundlePrefab(Uh14Domain.BundleName, MaxBundleBytes, Uh14Domain.AirframePrefabName, null, materials);
+        if (model == null)
+            Debug.LogWarning("[UH14] " + Uh14Domain.BundleName + " is not in the asset store or missing prefab '" + Uh14Domain.AirframePrefabName + "'.");
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Uh14Domain.BundleName, MaxBundleBytes, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Uh14Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         materials.Clear();
@@ -108,10 +102,8 @@ internal static class Uh14Visuals
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
-        Material art = materials[SkinName], pala = materials[SkinName + "_PALA"];
+        Material art = LoadMaterial(SkinName), pala = LoadMaterial(SkinName + "_PALA");
         Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
-        Texture2D scars = AirframeInternals.Map(Uh14Domain.InternalsBundleName, "Damage");
-        Texture2D dents = AirframeInternals.Map(Uh14Domain.InternalsBundleName, "NormalDmg");
         paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)pala.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
@@ -121,8 +113,8 @@ internal static class Uh14Visuals
         paint.SetTexture(ShaderIds.Normal, normal);
         paint.SetTexture(ShaderIds.Metallic, metal);
         paint.SetTexture(ShaderIds.AO, occlusion);
-        if (scars != null) paint.SetTexture(ShaderIds.BasecolorDmg, scars);
-        if (dents != null) paint.SetTexture(ShaderIds.NormalDmg, dents);
+        AirframeInternals.BindLazyMap(paint, ShaderIds.BasecolorDmg, Uh14Domain.InternalsBundleName, "Damage");
+        AirframeInternals.BindLazyMap(paint, ShaderIds.NormalDmg, Uh14Domain.InternalsBundleName, "NormalDmg");
         for (int i = 0; i < skins.Count; i++)
         {
             Material[] all = skins[i].sharedMaterials;

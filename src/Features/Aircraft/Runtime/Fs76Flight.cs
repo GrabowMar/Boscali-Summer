@@ -153,8 +153,8 @@ internal sealed class Fs76Flight : MonoBehaviour
         if (!aircraft.networked) { inputs.customAxis1 = 0f; return; } // on show in the hangar
         if (!aircraft.LocalSim) return;
         float speed = aircraft.speed;
-        float pitchRate = aircraft.transform.InverseTransformDirection(aircraft.CockpitRB().angularVelocity).x;
-        sinceHardTurn = Fs76Domain.HardTurn(pitchRate, speed) ? 0f : sinceHardTurn + dt;
+        Vector3 rates = aircraft.transform.InverseTransformDirection(aircraft.CockpitRB().angularVelocity);
+        sinceHardTurn = Fs76Domain.HardTurn(rates.x, rates.z, speed) ? 0f : sinceHardTurn + dt;
         bool gearDown = aircraft.gearState != LandingGear.GearState.LockedRetracted && aircraft.gearState != LandingGear.GearState.Retracting;
         raised = Fs76Domain.FinsWanted(raised, aircraft.radarAlt < .5f, gearDown, speed, sinceHardTurn);
 

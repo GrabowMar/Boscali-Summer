@@ -18,7 +18,7 @@ internal static class FiresMissileStartPatch
 
     private static void Postfix(Missile __instance)
     {
-        if (__instance == null) return;
+        if (__instance == null || FiresOpsHandler.Active == null) return;
         try
         {
             string unique = __instance.UniqueName;
@@ -45,7 +45,7 @@ internal static class FiresMissileRpcDetonatePatch
     [HarmonyAfter("com.marci.boscalisummer.module.fire-and-destruction", "com.marci.boscalisummer.module.effects")]
     private static bool Prefix(Missile __instance, Unit relativeUnit, Vector3 pos, ref bool armed)
     {
-        if (__instance == null) return true;
+        if (__instance == null || FiresOpsHandler.Active == null) return true;
         try
         {
             string unique = __instance.UniqueName;
@@ -81,7 +81,7 @@ internal static class FiresMissileAuthorityPatch
     private static void Prefix(Missile __instance, out byte __state)
     {
         __state = 0;
-        if (__instance == null || __instance.disabled || !GameAccess.IsServer()) return;
+        if (FiresOpsHandler.Active == null || __instance == null || __instance.disabled || !GameAccess.IsServer()) return;
         string unique = __instance.UniqueName;
         if (string.IsNullOrEmpty(unique)) return;
         if (unique.StartsWith(FiresOpsHandler.RodPrefix, StringComparison.Ordinal)) __state = 1;

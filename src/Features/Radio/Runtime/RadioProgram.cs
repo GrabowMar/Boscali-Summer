@@ -82,7 +82,7 @@ internal sealed class RadioProgram : IDisposable
     public void SetVolume(float value)
     {
         volume = Mathf.Clamp01(value);
-        if (pendingCoroutine == null && currentSource != null)
+        if (State != Transport.Stopped && pendingCoroutine == null && currentSource != null)
             currentSource.volume = Level(currentGain);
     }
 
@@ -117,7 +117,7 @@ internal sealed class RadioProgram : IDisposable
         }
     }
 
-    public bool PlayClip(AudioClip clip, bool owned, float startTime, bool paused)
+    public bool PlayClip(AudioClip clip, bool owned, float startTime, bool paused, bool loop = false)
     {
         if (clip == null || !Prepare())
         {
@@ -128,7 +128,7 @@ internal sealed class RadioProgram : IDisposable
 
         CancelPendingLoad();
         State = Transport.Loading;
-        StartIncomingClip(clip, owned, startTime, paused);
+        StartIncomingClip(clip, owned, startTime, paused, loop);
         return true;
     }
 
@@ -233,7 +233,7 @@ internal sealed class RadioProgram : IDisposable
         }
     }
 
-    private void StartIncomingClip(AudioClip clip, bool owned, float startTime, bool paused)
+    private void StartIncomingClip(AudioClip clip, bool owned, float startTime, bool paused, bool loop = false)
     {
         incomingClip = clip;
         incomingClipOwned = owned;
@@ -241,7 +241,7 @@ internal sealed class RadioProgram : IDisposable
         incomingSource.clip = clip;
         incomingSource.time = startTime <= 0f ? 0f :
             Mathf.Clamp(startTime, 0f, Math.Max(0f, clip.length - 0.05f));
-        incomingSource.loop = false;
+        incomingSource.loop = loop;
         incomingSource.volume = 0f;
         incomingSource.Play();
         if (paused) incomingSource.Pause();

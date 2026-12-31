@@ -228,8 +228,9 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
             glow[i] = lamp.AddComponent<Light>();
             glow[i].type = LightType.Point;
             glow[i].range = 6f;
-            glow[i].shadows = LightShadows.Hard; // or it shines through the box onto the ground
+            glow[i].shadows = LightShadows.None;
             glow[i].intensity = 0f;
+            glow[i].enabled = false;
         }
         if (GameManager.GetLocalPlayer(out Player local) && local != null && local.Identity != null && local.Identity.NetId == player && Drone != null &&
             age < DroneRail.Fire)
@@ -365,11 +366,28 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
             lamps[i].SetPropertyBlock(lampLook);
         }
         if (glow == null) return;
+        bool inView = view != null;
+        bool near = inView;
+        if (!near)
+        {
+            CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
+            Transform camTf = camMgr != null && camMgr.mainCamera != null ? camMgr.mainCamera.transform
+                : (Camera.main != null ? Camera.main.transform : null);
+            near = camTf != null && (camTf.position - box.position).sqrMagnitude < 10000f;
+        }
+        LightShadows shadowMode = inView ? LightShadows.Hard : LightShadows.None;
         for (int i = 0; i < glow.Length; i++)
         {
             if (glow[i] == null) continue;
-            glow[i].color = colour;
-            glow[i].intensity = lit * glow.Length > i * lamps.Length ? 2.5f * lit / lamps.Length : 0f;
+            float inten = lit * glow.Length > i * lamps.Length ? 2.5f * lit / lamps.Length : 0f;
+            bool on = inten > 0.001f && near;
+            if (glow[i].enabled != on) glow[i].enabled = on;
+            if (on)
+            {
+                glow[i].color = colour;
+                glow[i].intensity = inten;
+                if (glow[i].shadows != shadowMode) glow[i].shadows = shadowMode;
+            }
         }
     }
 

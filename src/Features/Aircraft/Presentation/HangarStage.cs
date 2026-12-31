@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 // The aircraft itself. Drag turns it, the wheel zooms, and the camera looks slightly aside so that the aircraft stands
 // in the free part of the screen. Lines run from a station's tile to its pylons.
-internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
+internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler, IPointerEnterHandler, IPointerExitHandler
 {
     private const float DegreesPerUnit = .28f, HeightPerUnit = .0022f, Settle = 5f;
     // The aircraft stands a little above the middle, clear of the station tiles. In a free part narrower than Room
@@ -40,6 +40,11 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
     private readonly System.Collections.Generic.List<Vector2> lastPylons = new(8);
     private readonly System.Collections.Generic.List<Vector2> curPylons = new(8);
     private int lastColorHash;
+
+    // The pointer is over the aircraft's part of the screen and not over a panel.
+    internal bool Pointed { get; private set; }
+    internal Vector3 Middle => middle;
+    internal Vector3 Size => size;
 
     public static HangarStage Create(HangarScreen screen, AircraftSelectionMenu menu)
     {
@@ -104,6 +109,12 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
         size = box.size;
     }
 
+    // The game's own view into a cargo hold, for the holds that have one. Null looks at the aircraft again.
+    internal static void LookInside(WeaponSelector station)
+    {
+        if (View != null) View.SetOverrideView(station != null ? station.hardpointSet.hardpoints[0].editorCameraPoint : null);
+    }
+
     // The angles at which the aircraft begins and ends across the view, by its nose, its tail and its wing tips.
     private bool Outline(Transform eye, out float low, out float high)
     {
@@ -139,6 +150,9 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
         View.fixedTarget = !turning;
         View.target = turning ? subject : own;
     }
+
+    public void OnPointerEnter(PointerEventData e) => Pointed = true;
+    public void OnPointerExit(PointerEventData e) => Pointed = false;
 
     public void OnDrag(PointerEventData e)
     {
@@ -180,6 +194,11 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
     internal static void AfterCamera(CameraStateManager cam)
     {
         if (live == null || !live.screen.Shown || cam == null || cam.mainCamera == null || cam.selectionState == null) return;
+        if (live.screen.Inspect.Walk.On)
+        {
+            live.screen.Inspect.Walk.Eyes(cam);
+            return;
+        }
         live.Turn(cam);
         live.Draw(cam.mainCamera);
     }
@@ -218,7 +237,8 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
 
     private void Draw(Camera eye)
     {
-        WeaponSelector station = screen.Stations.Marked;
+        // From inside a hold there are no pylons to point at.
+        WeaponSelector station = View != null && View.overrideView != null ? null : screen.Stations.Marked;
         AvQuadBuffer q = lines.Buffer;
         if (station == null || station.hardpointSet == null)
         {

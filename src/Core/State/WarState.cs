@@ -20,8 +20,6 @@ internal static partial class WarState
 
     private static LegacyCommandOverlay legacyCommand;
 
-    private static WarOrderPreview activePreview;
-    private static int previewRevision;
     private static string lastCausalSentence = string.Empty;
     private static float lastCausalTime = -1f;
 
@@ -39,25 +37,9 @@ internal static partial class WarState
         return cmd != null && cmd.IsClusteredGroundUnit(persistentId);
     }
 
-    public static WarOrderPreview ActivePreview => activePreview;
-    public static int PreviewRevision => previewRevision;
     public static string LastCausalSentence => lastCausalSentence;
-
-    public static WarWorldEventView ActiveWorldEvent => Snapshot.ActiveWorldEvent;
+    public static float LastCausalTime => lastCausalTime;
     public static IReadOnlyList<WarContractView> Contracts => Snapshot.Contracts;
-    public static IReadOnlyList<WarBattleFlareView> BattleFlares => Snapshot.BattleFlares;
-
-    public static bool TryGetLatestFlare(out WarBattleFlareView flare)
-    {
-        IReadOnlyList<WarBattleFlareView> list = BattleFlares;
-        if (list != null && list.Count > 0)
-        {
-            flare = list[list.Count - 1];
-            return true;
-        }
-        flare = default;
-        return false;
-    }
 
     public static bool TryGetZone(int zoneId, out WarZoneView zone)
     {
@@ -67,25 +49,28 @@ internal static partial class WarState
         return false;
     }
 
+    public static bool TryGetSector(int sectorId, out WarSectorView sector)
+    {
+        IWarCommandPort cmd = CommandSlot.Current;
+        if (cmd != null) return cmd.TryGetSector(sectorId, out sector);
+        sector = default;
+        return false;
+    }
+
+    public static bool TryGetSectorOfZone(int zoneId, out WarSectorView sector)
+    {
+        IWarCommandPort cmd = CommandSlot.Current;
+        if (cmd != null) return cmd.TryGetSectorOfZone(zoneId, out sector);
+        sector = default;
+        return false;
+    }
+
     public static bool TryGetPool(byte side, out WarPoolView pool)
     {
         IWarCommandPort cmd = CommandSlot.Current;
         if (cmd != null) return cmd.TryGetPool(side, out pool);
         pool = default;
         return false;
-    }
-
-    public static void SetActivePreview(WarOrderPreview preview)
-    {
-        activePreview = preview;
-        previewRevision++;
-    }
-
-    public static void ClearActivePreview()
-    {
-        if (!activePreview.Valid && string.IsNullOrEmpty(activePreview.SummaryLine)) return;
-        activePreview = default;
-        previewRevision++;
     }
 
     public static void RecordCausalFeedback(string sentence, float atGameTime)
@@ -143,10 +128,8 @@ internal static partial class WarState
         return legacyCommand;
     }
 
-    private static void ResetPreviewAndCausal()
+    private static void ResetCausal()
     {
-        activePreview = default;
-        previewRevision++;
         lastCausalSentence = string.Empty;
         lastCausalTime = -1f;
     }
@@ -156,13 +139,13 @@ internal static partial class WarState
     {
         legacyCommand = null;
         CommandSlot.Unbind();
-        ResetPreviewAndCausal();
+        ResetCausal();
         UnbindWarOpsHost();
     }
 
     public static void ResetForScene()
     {
-        ResetPreviewAndCausal();
+        ResetCausal();
         IWarCommandPort cmd = CommandSlot.Current;
         if (cmd != null) cmd.ResetScene();
     }
@@ -176,6 +159,8 @@ internal static partial class WarState
 
     private sealed class LegacyCommandOverlay : IWarCommandPort
     {
+        private static readonly WarOrderResult Inactive = new WarOrderResult(false, "War Spine not active");
+
         public Func<bool> available;
         public Func<int> revision;
         public Func<int> topologyRevision;
@@ -193,13 +178,7 @@ internal static partial class WarState
         public Func<WarOrderResult> takeSeat;
         public Func<WarOrderResult> releaseSeat;
         public Func<ulong, WarOrderResult> appointSeat;
-        public Func<bool, WarOrderResult> setSeatLocked;
-        public Func<WarOrder, WarOrderPreview> previewOrder;
-        public Func<WarOrder, WarOrderResult> submitOrder;
-
-        public Func<byte, float> getMorale;
-        public Func<byte, WarDoctrine> getDoctrine;
-        public Func<byte, WarDoctrine, WarOrderResult> setDoctrine;
+        public Func<bool, WarOrderResult> lockSeat;
         public Func<byte, float> getOpsCostFactor;
         public Func<int, WarOrderResult> acceptContract;
         public Func<int, WarOrderResult> cancelContract;
@@ -221,6 +200,12 @@ internal static partial class WarState
             return false;
         }
 
+        public bool TryGetSector(int sectorId, out WarSectorView sector) =>
+            Snapshot.TryGetSector(sectorId, out sector);
+
+        public bool TryGetSectorOfZone(int zoneId, out WarSectorView sector) =>
+            Snapshot.TryGetSectorOfZone(zoneId, out sector);
+
         public bool TryGetPool(byte side, out WarPoolView pool)
         {
             if (tryGetPool != null) return tryGetPool(side, out pool);
@@ -230,39 +215,27 @@ internal static partial class WarState
 
         public byte LocalSide => localSide != null ? localSide() : (byte)0;
         public WarSeatView GetSeat(byte side) => getSeat != null ? getSeat(side) : new WarSeatView(side, false, string.Empty, 0UL, false, false);
-        public WarOrderResult TakeSeat() => takeSeat != null ? takeSeat() : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult ReleaseSeat() => releaseSeat != null ? releaseSeat() : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult AppointSeat(ulong playerId) => appointSeat != null ? appointSeat(playerId) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult SetSeatLocked(bool locked) => setSeatLocked != null ? setSeatLocked(locked) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderPreview PreviewOrder(WarOrder order) => previewOrder != null ? previewOrder(order) : default;
-        public WarOrderResult SubmitOrder(WarOrder order) => submitOrder != null ? submitOrder(order) : new WarOrderResult(false, "War Spine not active");
+        public WarOrderResult TakeSeat() => takeSeat != null ? takeSeat() : Inactive;
+        public WarOrderResult ReleaseSeat() => releaseSeat != null ? releaseSeat() : Inactive;
+        public WarOrderResult AppointSeat(ulong playerId) => appointSeat != null ? appointSeat(playerId) : Inactive;
+        public WarOrderResult LockSeat(bool locked) => lockSeat != null ? lockSeat(locked) : Inactive;
 
-        // Nothing binds these through the shim: tests that need them bind a port of their own.
-        private static readonly WarOrderResult Inactive = new WarOrderResult(false, "War Spine not active");
         public WarStockpileUnitView[] ReadStockpile(byte side) => Array.Empty<WarStockpileUnitView>();
         public WarGeneralView[] ReadGenerals(byte side) => Array.Empty<WarGeneralView>();
-        public WarIntelFowView ReadIntelFow(byte side) => WarIntelFowView.Empty;
-        public WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) => Inactive;
-        public WarOrderResult FortifyZone(int zoneId) => Inactive;
         public WarGroupTemplateStatusView[] ReadGroupTemplates(byte side) => Array.Empty<WarGroupTemplateStatusView>();
-        public WarOrderResult DeployGroup(WarGroupTemplate template, int spawnZoneId, int objectiveZoneId, bool allowEmergencyBuy) => Inactive;
-        public WarOrderResult CommandGroups(int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance) => Inactive;
-        public WarAirDoctrineView ReadAirDoctrine(byte side) => new WarAirDoctrineView(side, WarAirPriority.Balanced, WarFormationSize.Flight4);
-        public WarOrderResult LaunchAirPackage(WarAirPackageKind kind, int targetZoneId, int baseZoneId, WarFormationSize size) => Inactive;
-        public WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size) => Inactive;
-        public WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset) => Inactive;
         public WarCategoryProductionView ReadCategoryProduction(byte side) => default;
-        public WarOrderResult AdjustCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) => Inactive;
         public WarEconomyTelemetryView ReadEconomyTelemetry(byte side) => default;
-        public WarFocusTreeView ReadFocusTree(byte side) => default;
-        public WarOrderResult StartFocus(byte side, int focusId) => Inactive;
-
-        public float GetMorale(byte side) => getMorale != null ? getMorale(side) : 50f;
-        public WarDoctrine GetDoctrine(byte side) => getDoctrine != null ? getDoctrine(side) : WarDoctrine.None;
-        public WarOrderResult SetDoctrine(byte side, WarDoctrine doctrine) =>
-            setDoctrine != null ? setDoctrine(side, doctrine) : new WarOrderResult(false, "War Spine not active");
         public float GetOpsCostFactor(byte side) => getOpsCostFactor != null ? getOpsCostFactor(side) : 1f;
-        public WarOrderResult AcceptContract(int contractId) => acceptContract != null ? acceptContract(contractId) : new WarOrderResult(false, "War Spine not active");
-        public WarOrderResult CancelContract(int contractId) => cancelContract != null ? cancelContract(contractId) : new WarOrderResult(false, "War Spine not active");
+
+        public WarOrderResult DeployGroupInSector(WarGroupTemplate template, int sectorId, bool allowEmergencyBuy) => Inactive;
+        public WarOrderResult CommandGroupsToSector(int[] groupIds, int sectorId, WarSectorOrderKind order, WarGroupStance? stance) => Inactive;
+        public WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId) => Inactive;
+        public WarOrderResult FortifySector(int sectorId) => Inactive;
+        public WarOrderResult AcceptContract(int contractId) => acceptContract != null ? acceptContract(contractId) : Inactive;
+        public WarOrderResult CancelContract(int contractId) => cancelContract != null ? cancelContract(contractId) : Inactive;
+        public WarOrderResult AdjustProduction(byte side, string outputKey, int delta) => Inactive;
+        public WarOrderResult SetCategoryAllocation(byte side, WarProductionCategory category, int deltaPoints) => Inactive;
+        public WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset) => Inactive;
+        public void RequestResync() { }
     }
 }

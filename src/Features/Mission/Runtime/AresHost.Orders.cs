@@ -102,7 +102,7 @@ internal sealed partial class AresHost
         task.Sent = null;
         if (!(unit is Aircraft aircraft)) return;
         task.Height = Mathf.Max(Agl(aircraft), Hovers(aircraft) ? 40f : 200f);
-        if (!Airborne(aircraft) || aircraft.pilots == null || aircraft.pilots.Length == 0) return;
+        if (AresCheats.TimeStop || !Airborne(aircraft) || aircraft.pilots == null || aircraft.pilots.Length == 0) return;
         MissionUnitOps.WakeAi(aircraft);
         Rethink(aircraft);
     }
@@ -130,7 +130,8 @@ internal sealed partial class AresHost
     {
         if (!taskings.ContainsKey(unit)) return "no orders to cancel";
         Forget(unit);
-        Stay(unit, false);
+        if (frozen.TryGetValue(unit, out Frozen state)) state.Held = false;
+        else Stay(unit, false);
         return null;
     });
 
@@ -178,7 +179,8 @@ internal sealed partial class AresHost
 
     private void TickOrders()
     {
-        if (taskings.Count == 0 || Time.time < nextOrderTick) return;
+        // Orders given while time stands still wait until it runs again.
+        if (taskings.Count == 0 || AresCheats.TimeStop || Time.time < nextOrderTick) return;
         nextOrderTick = Time.time + 0.5f;
         ordered.Clear();
         ordered.AddRange(taskings.Keys);

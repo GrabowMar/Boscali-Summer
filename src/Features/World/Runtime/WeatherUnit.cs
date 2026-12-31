@@ -22,6 +22,8 @@ internal sealed class WeatherUnit : ExtensionUnit
         typeof(RainRadarPatch),
         typeof(SkyReflectionPatch),
         typeof(MoonPlacePatch),
+        typeof(MissileWaterSplashPatch),
+        typeof(UnitPartWaterSplashPatch),
     };
 
     public override void Install(ModuleContext ctx)
@@ -50,12 +52,26 @@ internal sealed class WeatherUnit : ExtensionUnit
             ctx.AddMfdPage(new WeatherMfdPanel(weatherSettings, weather));
 
         ctx.BindState(
-            () => WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value,
             () =>
             {
+                WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value;
+                MenuReturnCleanup.Register("world.weather", () =>
+                {
+                    ocean.ReleaseFx();
+                    if (weather != null) weather.ReleaseMenuBundles();
+                }, order: 50);
+            },
+            () =>
+            {
+                MenuReturnCleanup.Unregister("world.weather");
                 WeatherState.ClearBindings();
                 CanopyGlassResolver.ResetForScene();
-                HighAltitudeSky.Clear();
+                WaterSplashRing.Clear();
+                TreeWindField.Clear();
+                HighAltitudeSky.Release();
+                AtmosphereSky.ReleaseBundles();
+                CanopyShaderBundle.ReleaseForMenu();
+                SurfaceShaderBundle.Release();
                 WeatherClimate.Local = null;
             });
         ctx.BindPort<WeatherState.EnvironmentReader>(WeatherState.EnvironmentSlot, weather.TryGet);

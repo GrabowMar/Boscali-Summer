@@ -15,7 +15,7 @@ internal static class SfxClips
     private const string Prefix = "BoscaliSummer.Sfx.";
     private const string BundleName = "BoscaliSummer.Sfx.sfx.bundle";
     private const int MaxBundleBytes = 32 * 1024 * 1024;
-    internal const int MaxFileBytes = 2 * 1024 * 1024, MaxCachedClips = 256;
+    internal const int MaxFileBytes = 2 * 1024 * 1024, MaxCachedClips = 512;
     internal const long MaxDecodedBytes = 64L * 1024 * 1024;
     internal const int MaxClipSeconds = 30;
 
@@ -37,6 +37,7 @@ internal static class SfxClips
     private static readonly Dictionary<string, Cached> clips = new Dictionary<string, Cached>(StringComparer.Ordinal);
     private static Dictionary<string, string> resources;
     private static Dictionary<string, string> bundleResources;
+    private static int lastMountRevision = -1;
     private static long decodedBytes;
     private static int decodes, failed, rejected;
 
@@ -47,7 +48,11 @@ internal static class SfxClips
     {
         get
         {
-            if (resources != null) return resources;
+            int mountRev = AssetStore.MountRevision;
+            if (resources != null && lastMountRevision == mountRev) return resources;
+            bool hadPrevious = resources != null;
+            lastMountRevision = mountRev;
+            if (hadPrevious) EvictFailedClips();
             resources = new Dictionary<string, string>(StringComparer.Ordinal);
             bundleResources = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -186,8 +191,23 @@ internal static class SfxClips
         clips.Clear();
         resources = null;
         bundleResources = null;
+        lastMountRevision = -1;
         decodedBytes = 0;
         decodes = failed = rejected = 0;
+    }
+
+    private static void EvictFailedClips()
+    {
+        if (clips.Count == 0) return;
+        List<string> remove = null;
+        foreach (KeyValuePair<string, Cached> pair in clips)
+        {
+            if (!ReferenceEquals(pair.Value.Clip, null)) continue;
+            if (remove == null) remove = new List<string>();
+            remove.Add(pair.Key);
+        }
+        if (remove == null) return;
+        for (int i = 0; i < remove.Count; i++) clips.Remove(remove[i]);
     }
 
     private static bool ValidId(string id)

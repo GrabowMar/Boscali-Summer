@@ -197,7 +197,7 @@ internal static class Ch56SwashRotorCheckCollisionsPatch
     {
         try
         {
-            if (__instance == null || IbisDonor.RotorRpm(__instance.aircraft) <= 0f) return true;
+            if (__instance == null || IbisDonor.RotorRpm(__instance.aircraft) <= 0f && __instance.aircraft?.definition?.jsonKey != Km24Domain.JsonKey) return true;
             Transform span = __instance.span;
             if (span == null) { __result = false; return false; }
 
@@ -209,7 +209,7 @@ internal static class Ch56SwashRotorCheckCollisionsPatch
             if (Datum.WaterPlane().Raycast(new Ray(span.position, span.forward), out float enter) && enter > 0f && enter < len)
                 return true;
 
-            // Tandem Rotor_Fwd (+1.67 m, +6.20 m) sweeps over dorsal hull colliders, and the UH-14's over its engine deck; Physics.IgnoreCollision does not
+            // Tandem Rotor_Fwd (+1.67 m, +6.20 m) sweeps over dorsal hull colliders, the UH-14's over its engine deck and the KM-24's, flapping, over its intakes; Physics.IgnoreCollision does not
             // filter Physics.Linecast, so ignore own-aircraft colliders here while preserving real terrain/obstacle strikes.
             int count = Physics.RaycastNonAlloc(span.position, span.forward, BladeHits, len, BladeLayerMask);
             for (int i = 0; i < count; i++)

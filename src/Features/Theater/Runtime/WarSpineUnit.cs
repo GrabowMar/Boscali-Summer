@@ -6,8 +6,8 @@ using BoscaliSummer.Features.Theater.Presentation;
 namespace BoscaliSummer.Features.Theater.Runtime;
 
 /// <summary>
-/// Installs the living war: its services, war net messages, save entry, ports, HUD feedback, front map layer, event banner
-/// and encyclopedia; needs the territory and naval unit.
+/// Installs the living war: its services, war net messages, save entry, ports and encyclopedia; needs the territory and
+/// naval unit.
 /// </summary>
 internal sealed class WarSpineUnit : ExtensionUnit
 {
@@ -20,38 +20,33 @@ internal sealed class WarSpineUnit : ExtensionUnit
         typeof(MissionPositionAdvancePriorityPatch),
         typeof(MissionPositionDeliveryPriorityPatch),
         typeof(GroundFrontDepotPatch),
-        typeof(AirPackageTargetPatch),
-        typeof(AirMissionStationPatch),
-        typeof(WarAirDeployPatch),
     };
 
     public override void Install(ModuleContext ctx)
     {
-        var eventsSettings = new EventsSettings(ctx);
-        var airFormationSettings = new AirFormationSettings(ctx);
         ctx.Services.TryGet(out TheaterOpsSettings theaterOpsSettings);
 
         WarNet warNet = ctx.AddRunner(new WarNet(), TickMask.None, NetRole.Any, resetOrder: 69);
         WarRegimentSteerer warSteerer = ctx.AddSceneService<WarRegimentSteerer>(61);
         WarSpineService warSpine = ctx.AddSceneService<WarSpineService>(60);
-        TheaterAirDirector airDirector = ctx.AddSceneService<TheaterAirDirector>(62);
-        airDirector.Configure(airFormationSettings, ctx.Logger);
         warSteerer.Configure(
             warSpine,
             () => theaterOpsSettings != null && theaterOpsSettings.FrontlineTacticsEnabled.Value && WarSpineService.Living);
-        warSpine.Configure(warNet, warSteerer, ctx.Logger, eventsSettings);
-        warSpine.SetAirDirector(airDirector);
+        warSpine.Configure(warNet, warSteerer, ctx.Logger);
         warNet.Configure(warSpine);
         WarPlantService warPlants = ctx.AddRunner(new WarPlantService(), TickMask.None, NetRole.Any, resetOrder: 70);
         warPlants.Configure(warSpine, ctx.Logger);
         warSpine.SetPlantService(warPlants);
         ctx.Every(WarPlantService.PollS, warPlants.Poll, NetRole.Any, unscaled: false, label: "WarPlants");
+        WarFortressService warFortresses = ctx.AddRunner(new WarFortressService(), TickMask.None, NetRole.Any, resetOrder: 71);
+        warFortresses.Configure(warSpine, ctx.Logger);
+        warSpine.SetFortressService(warFortresses);
+        ctx.Every(WarFortressService.PollS, warFortresses.Poll, NetRole.Any, unscaled: false, label: "WarFortresses");
         ctx.AddNetMessage<WarGraphMessage>(WarNet.WriteGraph, WarNet.ReadGraph, onClient: warNet.ReceiveGraph);
         ctx.AddNetMessage<WarSnapshotMessage>(WarNet.WriteSnapshot, WarNet.ReadSnapshot, onClient: warNet.ReceiveSnapshot);
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);
         ctx.AddNetMessage<WarOrderMessage>(WarNet.WriteOrder, WarNet.ReadOrder, onServer: warNet.ReceiveOrder);
         ctx.AddNetMessage<WarOrderReplyMessage>(WarNet.WriteOrderReply, WarNet.ReadOrderReply, onClient: warNet.ReceiveOrderReply);
-        ctx.AddNetMessage<WarNoticeMessage>(WarNet.WriteNotice, WarNet.ReadNotice, onClient: warNet.ReceiveNotice);
         ctx.Every(1.0f, warNet.PollClientSide, NetRole.Client, label: "WarNet.ClientSide");
         ctx.BindPeerDisconnect(warNet.OnPeerDisconnected);
         ctx.BindState(
@@ -71,15 +66,14 @@ internal sealed class WarSpineUnit : ExtensionUnit
         ctx.BindState(BattleSaves.Register("war", warSpine.CaptureSaveStub, warSpine.RestoreSaveStub));
         if (!Application.isBatchMode)
         {
-            WarHudFeedbackRunner warHud = ctx.AddRunner(new WarHudFeedbackRunner(), TickMask.None, NetRole.Any, resetOrder: 68);
-            ctx.Every(WarHudFeedbackRunner.IntervalSeconds, warHud.Tick, NetRole.Any, label: "WarHudFeedback");
-            ctx.BindState(null, warHud.ReleaseZoneChip);
-            ctx.AddSceneService<WarMapLayer>(68);
-            ctx.AddRunner(new EventsAlertBanner(), TickMask.Frame, NetRole.Any, "events", resetOrder: 75).Configure(eventsSettings);
+            WarHudChipRunner warChip = ctx.AddRunner(new WarHudChipRunner(), TickMask.None, NetRole.Any, resetOrder: 68);
+            ctx.Every(0.10f, warChip.Tick, NetRole.Any, unscaled: true, label: "WarHudChip");
+            ctx.BindState(null, warChip.ResetForScene);
+            ctx.AddSceneService<WarSectorMapLayer>(68);
             EncyclopediaWindow encyclopedia = ctx.AddRunner(new EncyclopediaWindow(), TickMask.Frame, NetRole.Any, resetOrder: 76);
-            encyclopedia.Configure(eventsSettings);
+            encyclopedia.Configure();
             ctx.BindState(null, encyclopedia.Unbind);
-            ctx.AddMfdPage(new EncyclopediaMfdPanel(eventsSettings));
+            ctx.AddMfdPage(new EncyclopediaMfdPanel());
         }
 
         ctx.BindPort<IWarCommandPort>(WarState.CommandSlot, warSpine);
@@ -94,12 +88,10 @@ internal sealed class WarSpineUnit : ExtensionUnit
             },
             () =>
             {
-                if (airDirector != null) airDirector.TeardownReset();
                 if (warSpine != null) warSpine.TeardownReset();
                 WarResources.ClearPlants();
                 SecondaryObjectivesState.Unbind();
                 JobBoardState.UnregisterSource("operations");
-                PoliticsWire.Clear();
             });
     }
 

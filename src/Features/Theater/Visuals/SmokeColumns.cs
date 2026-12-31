@@ -19,11 +19,17 @@ internal sealed class SmokeColumns
         public ParticleSystem Ps;
         public ParticleSystemRenderer Renderer;
         public int NestId;
+        public bool Active;
+        public int LastStage;
+        public float LastRate;
+        public Transform LastOrigin;
+        public Vector3 LastLocalPos;
     }
 
     private readonly Column[] pool = new Column[MaxColumns];
+    private readonly int[] matchSlots = new int[MaxColumns];
     private Material smokeMat;
-    private readonly HashSet<int> usedSlots = new HashSet<int>(MaxColumns);
+    private bool anyActive;
 
     public void SyncPositions(List<Vector3> globalAnchors, List<int> stages, List<int> keys, Vector3 originShift)
     {
@@ -36,56 +42,78 @@ internal sealed class SmokeColumns
         EnsureMaterial();
         if (smokeMat == null) return;
 
-        usedSlots.Clear();
+        uint usedMask = 0u;
         int count = Mathf.Min(MaxColumns, globalAnchors.Count);
         float scale = FxBus.Scales.Particles;
 
         for (int i = 0; i < count; i++)
         {
-            int id = keys[i];
-            int slot = FindColumnFor(id);
+            int slot = FindColumnFor(keys[i]);
+            matchSlots[i] = slot;
             if (slot >= 0)
             {
-                usedSlots.Add(slot);
+                usedMask |= 1u << slot;
                 UpdateColumnPos(pool[slot], globalAnchors[i] + originShift, stages[i], scale);
+                anyActive = true;
             }
         }
 
         for (int i = 0; i < count; i++)
         {
-            int id = keys[i];
-            if (FindColumnFor(id) >= 0) continue;
-            int slot = FindFreeSlot();
+            if (matchSlots[i] >= 0) continue;
+            int slot = FindFreeSlot(usedMask);
             if (slot < 0) break;
-            usedSlots.Add(slot);
+            usedMask |= 1u << slot;
             Column col = EnsureColumn(slot);
-            col.NestId = id;
+            col.NestId = keys[i];
             UpdateColumnPos(col, globalAnchors[i] + originShift, stages[i], scale);
+            anyActive = true;
         }
 
         for (int s = 0; s < MaxColumns; s++)
         {
-            if (!usedSlots.Contains(s) && pool[s] != null && pool[s].Ps != null)
+            Column col = pool[s];
+            if (col == null || (usedMask & (1u << s)) != 0u) continue;
+            if (col.Active || col.NestId != 0)
             {
-                pool[s].NestId = 0;
-                var emission = pool[s].Ps.emission;
-                emission.enabled = false;
+                col.NestId = 0;
+                col.Active = false;
+                col.LastStage = 0;
+                col.LastRate = -1f;
+                col.LastOrigin = null;
+                if (col.Ps != null)
+                {
+                    var emission = col.Ps.emission;
+                    emission.enabled = false;
+                }
             }
+            if (!col.Active && col.Ps != null && col.Ps.isPlaying && col.Ps.particleCount == 0)
+                col.Ps.Pause(true);
         }
     }
 
     public void StopAll()
     {
+        if (!anyActive) return;
         for (int i = 0; i < MaxColumns; i++)
         {
-            if (pool[i] != null && pool[i].Ps != null)
+            Column col = pool[i];
+            if (col != null)
             {
-                pool[i].NestId = 0;
-                var emission = pool[i].Ps.emission;
-                emission.enabled = false;
-                pool[i].Ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                col.NestId = 0;
+                col.Active = false;
+                col.LastStage = 0;
+                col.LastRate = -1f;
+                col.LastOrigin = null;
+                if (col.Ps != null)
+                {
+                    var emission = col.Ps.emission;
+                    emission.enabled = false;
+                    col.Ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
             }
         }
+        anyActive = false;
     }
 
     public void Release()
@@ -98,6 +126,7 @@ internal sealed class SmokeColumns
                 pool[i] = null;
             }
         }
+        anyActive = false;
         smokeMat = null;
     }
 
@@ -108,10 +137,10 @@ internal sealed class SmokeColumns
         return -1;
     }
 
-    private int FindFreeSlot()
+    private static int FindFreeSlot(uint usedMask)
     {
         for (int i = 0; i < MaxColumns; i++)
-            if (!usedSlots.Contains(i)) return i;
+            if ((usedMask & (1u << i)) == 0u) return i;
         return -1;
     }
 
@@ -139,6 +168,7 @@ internal sealed class SmokeColumns
         main.maxParticles = 140;
         main.simulationSpace = ParticleSystemSimulationSpace.Custom;
         main.customSimulationSpace = Datum.origin;
+        main.cullingMode = ParticleSystemCullingMode.Pause;
 
         var emission = ps.emission;
         emission.enabled = false;
@@ -180,7 +210,7 @@ internal sealed class SmokeColumns
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
         }
 
-        var c = new Column { Go = go, Ps = ps, Renderer = renderer };
+        var c = new Column { Go = go, Ps = ps, Renderer = renderer, LastRate = -1f };
         pool[slot] = c;
         return c;
     }
@@ -188,19 +218,37 @@ internal sealed class SmokeColumns
     private static void UpdateColumnPos(Column col, Vector3 localPos, int stage, float scale)
     {
         if (col == null || col.Go == null || col.Ps == null) return;
-        col.Go.transform.position = localPos;
-        var main = col.Ps.main;
-        if (main.customSimulationSpace != Datum.origin && Datum.origin != null)
-            main.customSimulationSpace = Datum.origin;
+        if (!col.Active || (col.LastLocalPos - localPos).sqrMagnitude > 1e-4f)
+        {
+            col.Go.transform.position = localPos;
+            col.LastLocalPos = localPos;
+        }
 
-        bool heavy = stage >= 2;
-        main.startColor = heavy
-            ? new Color(0.07f, 0.06f, 0.06f, 0.88f)
-            : new Color(0.22f, 0.21f, 0.20f, 0.68f);
+        int stageBucket = stage >= 2 ? 2 : 1;
+        Transform origin = Datum.origin;
+        if (!col.Active || col.LastStage != stageBucket || !ReferenceEquals(col.LastOrigin, origin))
+        {
+            var main = col.Ps.main;
+            if (origin != null && main.customSimulationSpace != origin)
+                main.customSimulationSpace = origin;
+            col.LastOrigin = origin;
+            if (!col.Active || col.LastStage != stageBucket)
+            {
+                main.startColor = stageBucket == 2
+                    ? new Color(0.07f, 0.06f, 0.06f, 0.88f)
+                    : new Color(0.22f, 0.21f, 0.20f, 0.68f);
+                col.LastStage = stageBucket;
+            }
+        }
 
-        var emission = col.Ps.emission;
-        emission.enabled = true;
-        emission.rateOverTime = (heavy ? 7.5f : 4.5f) * Mathf.Max(0.25f, scale);
+        float rate = (stageBucket == 2 ? 7.5f : 4.5f) * Mathf.Max(0.25f, scale);
+        if (!col.Active || !Mathf.Approximately(col.LastRate, rate))
+        {
+            var emission = col.Ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = rate;
+            col.LastRate = rate;
+        }
 
         if (!col.Ps.isPlaying)
         {
@@ -208,6 +256,7 @@ internal sealed class SmokeColumns
             col.Ps.Simulate(10f, true, true);
             col.Ps.Play();
         }
+        col.Active = true;
     }
 
     private void EnsureMaterial()

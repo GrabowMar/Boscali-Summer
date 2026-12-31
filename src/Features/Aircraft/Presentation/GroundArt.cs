@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
@@ -53,8 +53,23 @@ internal static class GroundArt
 
     private const float RoomShare = 0.3f, RoomGloss = 0.2f; // how much of the sun and the sky an interior takes, as a colour; its sheen
 
+    private sealed class DeferredSkin
+    {
+        internal string ArtPrefix;
+        internal string Key;
+        internal Material Material;
+        internal Material CharredMaterial;
+        internal Color FallbackBaseColor;
+        internal Texture2D FlatMask;
+        internal bool Loaded;
+    }
+
     // The vehicles' own, for as long as their prefabs live.
     private static readonly GroundArtSet vehicles = new GroundArtSet();
+    private static readonly Dictionary<string, List<DeferredSkin>> deferredByPrefix = new Dictionary<string, List<DeferredSkin>>(StringComparer.Ordinal);
+    private static readonly Dictionary<Material, DeferredSkin> deferredByMaterial = new Dictionary<Material, DeferredSkin>();
+    private static readonly HashSet<string> loadedPrefixes = new HashSet<string>(StringComparer.Ordinal);
+    private static readonly HashSet<string> deferredTextureKeys = new HashSet<string>(StringComparer.Ordinal);
 
     // The model's anchor under the vehicle root (the caller places it at y = -ride height), or null when the model is
     // not shipped or unreadable: the template then keeps the donor's visuals.
@@ -66,7 +81,13 @@ internal static class GroundArt
         anchor.transform.SetParent(vehicle.transform, false);
         try
         {
-            Read(spec.Model, spec.ArtPrefix, data, vehicle, anchor.transform, vehicles);
+            Read(spec.Model, spec.ArtPrefix, data, vehicle, anchor.transform, vehicles, deferTextures: true);
+            if (!string.IsNullOrEmpty(spec.ArtPrefix) && deferredByPrefix.ContainsKey(spec.ArtPrefix))
+            {
+                if (!vehicle.gameObject.TryGetComponent(out LazyGroundTextureBinder binder))
+                    binder = vehicle.gameObject.AddComponent<LazyGroundTextureBinder>();
+                binder.Configure(spec.ArtPrefix);
+            }
             return anchor;
         }
         catch (Exception e)
@@ -114,12 +135,13 @@ internal static class GroundArt
         anchor.transform.SetParent(vehicle.transform, false);
         try
         {
-            Read(art + ".model", art, data, vehicle, anchor.transform, vehicles);
+            Read(art + ".model", art, data, vehicle, anchor.transform, vehicles, uploadVisualMeshes: false);
             MeshRenderer panel = anchor.GetComponentInChildren<MeshRenderer>(true);
             if (panel == null) throw new InvalidDataException(art + " has no mesh");
             Mesh straight = panel.GetComponent<MeshFilter>().sharedMesh;
             var bent = new Mesh[2 * TrainWay.MostBent + 1];
             for (int i = 0; i < bent.Length; i++) bent[i] = i == TrainWay.MostBent ? straight : Bent(straight, i - TrainWay.MostBent);
+            if (straight != null && straight.isReadable) straight.UploadMeshData(true);
             material = panel.sharedMaterial;
             return bent;
         }
@@ -149,16 +171,95 @@ internal static class GroundArt
         mesh.normals = normals;
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
+        mesh.UploadMeshData(true);
         return mesh;
     }
 
-    internal static void Release() => vehicles.Release();
-
-    private static void Read(string model, string art, byte[] data, GroundVehicle vehicle, Transform anchor, GroundArtSet set)
+    internal static void Release()
     {
-        Stream stream = new MemoryStream(data, false);
-        if (data.Length > 2 && data[0] == 0x1f && data[1] == 0x8b) stream = new GZipStream(stream, CompressionMode.Decompress);
-        using var input = new BinaryReader(stream);
+        deferredByPrefix.Clear();
+        deferredByMaterial.Clear();
+        loadedPrefixes.Clear();
+        deferredTextureKeys.Clear();
+        vehicles.Release();
+    }
+
+    internal static void EnsureTexturesForPrefab(GameObject unitPrefab)
+    {
+        if (unitPrefab != null && unitPrefab.TryGetComponent(out LazyGroundTextureBinder binder))
+            binder.EnsureBound();
+    }
+
+    // Loads and binds the deferred BSC3 textures for one vehicle art prefix (both live and .charred materials).
+    internal static void EnsureTextures(string artPrefix)
+    {
+        if (string.IsNullOrEmpty(artPrefix) || loadedPrefixes.Contains(artPrefix)) return;
+        if (!deferredByPrefix.TryGetValue(artPrefix, out List<DeferredSkin> skins)) return;
+        loadedPrefixes.Add(artPrefix);
+        for (int i = 0; i < skins.Count; i++)
+        {
+            DeferredSkin skin = skins[i];
+            if (skin.Material == null) continue;
+            Texture2D baseMap = Texture(skin.Key + "_b", false, vehicles, trackDeferred: true);
+            Texture2D normalMap = Texture(skin.Key + "_n", true, vehicles, trackDeferred: true);
+            Texture2D maskMap = Texture(skin.Key + "_m", true, vehicles, trackDeferred: true);
+            Color liveTint = baseMap != null ? Color.white : skin.FallbackBaseColor;
+            ApplySkinMaps(skin.Material, baseMap, normalMap, maskMap, skin.FlatMask, liveTint);
+            if (skin.CharredMaterial != null)
+                ApplySkinMaps(skin.CharredMaterial, baseMap, normalMap, maskMap, skin.FlatMask, ScaleRgb(liveTint, CharredShade));
+            skin.Loaded = true;
+        }
+    }
+
+    // Evicts ONLY deferred vehicle BSC3 textures on Menu return, restoring fallback maps and colors on both live
+    // and .charred template materials so TrackPanels, Solid flat masks, and BuildInterior stay untouched.
+    internal static void ReleaseTextures()
+    {
+        if (loadedPrefixes.Count == 0 && deferredTextureKeys.Count == 0) return;
+        foreach (List<DeferredSkin> skins in deferredByPrefix.Values)
+        {
+            for (int i = 0; i < skins.Count; i++)
+            {
+                DeferredSkin skin = skins[i];
+                if (skin.Material != null)
+                    ApplySkinMaps(skin.Material, null, null, null, skin.FlatMask, skin.FallbackBaseColor);
+                if (skin.CharredMaterial != null)
+                    ApplySkinMaps(skin.CharredMaterial, null, null, null, skin.FlatMask, ScaleRgb(skin.FallbackBaseColor, CharredShade));
+                skin.Loaded = false;
+            }
+        }
+        var doomed = new HashSet<Object>();
+        foreach (string texKey in deferredTextureKeys)
+        {
+            if (vehicles.Textures.TryGetValue(texKey, out Texture2D tex))
+            {
+                vehicles.Textures.Remove(texKey);
+                if (tex != null)
+                {
+                    doomed.Add(tex);
+                    Object.Destroy(tex);
+                }
+            }
+        }
+        if (doomed.Count > 0) vehicles.Owned.RemoveAll(o => o == null || doomed.Contains(o));
+        deferredTextureKeys.Clear();
+        loadedPrefixes.Clear();
+    }
+
+    private static void ApplySkinMaps(Material mat, Texture2D baseMap, Texture2D normalMap, Texture2D maskMap, Texture2D flatMask, Color baseColor)
+    {
+        mat.SetTexture(ShaderIds.BaseMap, baseMap != null ? baseMap : Texture2D.whiteTexture);
+        mat.SetColor(ShaderIds.BaseColor, baseColor);
+        mat.SetTexture(ShaderIds.BumpMap, normalMap != null ? normalMap : Texture2D.normalTexture);
+        mat.SetTexture(MetallicGlossMapId, maskMap != null ? maskMap : flatMask);
+    }
+
+    private static Color ScaleRgb(Color tint, float factor) =>
+        new Color(tint.r * factor, tint.g * factor, tint.b * factor, tint.a);
+
+    private static void Read(string model, string art, byte[] data, GroundVehicle vehicle, Transform anchor, GroundArtSet set, bool uploadVisualMeshes = true, bool deferTextures = false)
+    {
+        using var input = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length, MaxModelBytes));
         if (input.ReadInt32() != Magic || input.ReadInt32() != 2) throw new InvalidDataException(model + " is not a BSMP v2 model");
 
         Material skin = DonorSkin(vehicle);
@@ -171,7 +272,7 @@ internal static class GroundArt
             float metallic = input.ReadSingle(), smoothness = input.ReadSingle();
             input.ReadSingle(); // alpha
             input.ReadBoolean(); // tiled
-            palette[i] = name == "track" && track != null ? track : MaterialFor(art + "." + name, name, linear, metallic, smoothness, skin, set);
+            palette[i] = name == "track" && track != null ? track : MaterialFor(art, art + "." + name, name, linear, metallic, smoothness, skin, set, deferTextures);
         }
 
         int layer = anchor.gameObject.layer;
@@ -217,19 +318,21 @@ internal static class GroundArt
             }
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
+            // col_* proxies only give GroundBinding.ReplaceColliders their bounds; keep them readable and never draw them.
+            bool isColliderProxy = go.name.StartsWith("col_", StringComparison.Ordinal);
+            if (uploadVisualMeshes && !isColliderProxy) mesh.UploadMeshData(true);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            // col_* proxies only give GroundBinding.ReplaceColliders their bounds; they are never drawn.
-            if (!go.name.StartsWith("col_", StringComparison.Ordinal)) go.AddComponent<MeshRenderer>().sharedMaterials = used;
+            if (!isColliderProxy) go.AddComponent<MeshRenderer>().sharedMaterials = used;
         }
     }
 
-    private static Material MaterialFor(string key, string name, Color linear, float metallic, float smoothness, Material skin, GroundArtSet set)
+    private static Material MaterialFor(string artPrefix, string key, string name, Color linear, float metallic, float smoothness, Material skin, GroundArtSet set, bool deferTextures)
     {
         if (set.Materials.TryGetValue(key, out Material cached) && cached != null) return cached;
         Material material;
         if (name != "body" && name != "body2") material = Plain(key, linear, metallic, smoothness, skin);
         else if (set.Interior) material = Room(key, linear, skin, set);
-        else material = Skin(key, linear, metallic, smoothness, skin, set);
+        else material = Skin(artPrefix, key, linear, metallic, smoothness, skin, set, deferTextures);
         if (name == "emit")
         {
             material.EnableKeyword("_EMISSION");
@@ -242,25 +345,53 @@ internal static class GroundArt
 
     // The donor skin keeps its shader keywords (so its compiled variant is used); only the maps change. A missing map
     // becomes a neutral one: white base tinted by the BSMP colour, flat normal, BSMP metallic/smoothness.
-    private static Material Skin(string key, Color linear, float metallic, float smoothness, Material skin, GroundArtSet set)
+    private static Material Skin(string artPrefix, string key, Color linear, float metallic, float smoothness, Material skin, GroundArtSet set, bool deferTextures)
     {
         Material m = skin != null ? new Material(skin) : new Material(Shader.Find(LitShader));
         m.name = key;
-        Texture2D baseMap = Texture(key + "_b", false, set);
-        Texture2D normalMap = Texture(key + "_n", true, set);
-        Texture2D maskMap = Texture(key + "_m", true, set);
+        Color fallbackColor = linear.gamma;
+        Texture2D flatMask = null;
+        Texture2D baseMap = null;
+        Texture2D normalMap = null;
+        Texture2D maskMap = null;
+        if (deferTextures && ReferenceEquals(set, vehicles))
+        {
+            flatMask = Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness), set);
+        }
+        else
+        {
+            baseMap = Texture(key + "_b", false, set);
+            normalMap = Texture(key + "_n", true, set);
+            maskMap = Texture(key + "_m", true, set);
+            if (maskMap == null) flatMask = Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness), set);
+        }
         m.SetTexture(ShaderIds.BaseMap, baseMap != null ? baseMap : Texture2D.whiteTexture);
-        m.SetColor(ShaderIds.BaseColor, baseMap != null ? Color.white : linear.gamma);
+        m.SetColor(ShaderIds.BaseColor, baseMap != null ? Color.white : fallbackColor);
         m.SetTexture(ShaderIds.BumpMap, normalMap != null ? normalMap : Texture2D.normalTexture);
         m.SetFloat(ShaderIds.BumpScale, 1f);
         m.EnableKeyword("_NORMALMAP");
-        m.SetTexture(MetallicGlossMapId, maskMap != null ? maskMap : Solid(key + "_m.flat", new Color(metallic, 0f, 0f, smoothness), set));
+        m.SetTexture(MetallicGlossMapId, maskMap != null ? maskMap : flatMask);
         m.SetFloat(ShaderIds.Smoothness, 1f);
         m.SetFloat(ShaderIds.SmoothnessTextureChannel, 0f);
         m.EnableKeyword("_METALLICSPECGLOSSMAP");
         m.SetTexture(OcclusionMapId, Texture2D.whiteTexture); // AO is baked into _b
         m.SetTexture(ShaderIds.EmissionMap, null);
         m.SetColor(ShaderIds.EmissionColor, Color.black);
+        if (deferTextures && ReferenceEquals(set, vehicles) && !string.IsNullOrEmpty(artPrefix))
+        {
+            var deferred = new DeferredSkin
+            {
+                ArtPrefix = artPrefix,
+                Key = key,
+                Material = m,
+                FallbackBaseColor = fallbackColor,
+                FlatMask = flatMask,
+            };
+            if (!deferredByPrefix.TryGetValue(artPrefix, out List<DeferredSkin> list))
+                deferredByPrefix[artPrefix] = list = new List<DeferredSkin>(2);
+            list.Add(deferred);
+            deferredByMaterial[m] = deferred;
+        }
         return m;
     }
 
@@ -295,6 +426,8 @@ internal static class GroundArt
         m.SetColor(ShaderIds.EmissionColor, Color.black);
         vehicles.Owned.Add(m);
         vehicles.Materials[key] = m;
+        if (deferredByMaterial.TryGetValue(source, out DeferredSkin deferred))
+            deferred.CharredMaterial = m;
         return m;
     }
 
@@ -340,7 +473,7 @@ internal static class GroundArt
 
     // Our own decode (AssetStore.Texture hands out non-readable textures, which cannot be compressed), cached by name,
     // misses included.
-    private static Texture2D Texture(string logicalName, bool linear, GroundArtSet set)
+    private static Texture2D Texture(string logicalName, bool linear, GroundArtSet set, bool trackDeferred = false)
     {
         if (set.Textures.TryGetValue(logicalName, out Texture2D cached)) return cached;
         Texture2D texture = null;
@@ -374,6 +507,7 @@ internal static class GroundArt
             }
         }
         set.Textures[logicalName] = texture;
+        if (trackDeferred) deferredTextureKeys.Add(logicalName);
         return texture;
     }
 
@@ -389,4 +523,21 @@ internal static class GroundArt
         set.Textures[name] = texture;
         return texture;
     }
+}
+
+// Binds a ground vehicle's deferred BSC3 skin textures on first live spawn or Encyclopedia/Hangar preview.
+internal sealed class LazyGroundTextureBinder : MonoBehaviour
+{
+    [SerializeField] private string artPrefix;
+
+    internal void Configure(string prefix) => artPrefix = prefix;
+
+    internal void EnsureBound()
+    {
+        if (!string.IsNullOrEmpty(artPrefix)) GroundArt.EnsureTextures(artPrefix);
+    }
+
+    private void Awake() => EnsureBound();
+
+    private void OnEnable() => EnsureBound();
 }

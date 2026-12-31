@@ -26,10 +26,10 @@ internal readonly struct HangarTiles
 internal readonly struct HangarDockLayout
 {
     public const float Gap = 6f;
-    public const float SingleRowTileHeight = 56f, MultiRowTileHeight = 50f;
+    public const float SingleRowTileHeight = 60f, MultiRowTileHeight = 50f;
     public const float ScrollbarGutter = 14f;
     public const int MaxVisibleRows = 2;
-    private const float Narrowest = 132f, Widest = 260f;
+    private const float Narrowest = 132f, Widest = 330f;
 
     public readonly int Columns, TotalRows, VisibleRows;
     public readonly float TileWidth, TileHeight, BarWidth, ContentWidth;

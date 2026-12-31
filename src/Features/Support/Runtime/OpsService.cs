@@ -94,6 +94,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     private readonly IOpsFamilyHandler[] handlers = new IOpsFamilyHandler[4];
 
     private ConfigEntry<bool> enabledEntry, bypassEntry;
+    private bool enabledCached = true, bypassCached;
     private OpsNet net;
     private ManualLogSource logger;
     private MissionManager boundMissionManager;
@@ -110,7 +111,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     private bool dirtyFlag;
 
     private bool freeCast;
-    private bool IsBypassActive => freeCast || (bypassEntry != null && bypassEntry.Value);
+    private bool IsBypassActive => freeCast || bypassCached;
 
     internal int OpsRevision => opsRevision;
     internal int BlockedDetections { get; private set; }
@@ -128,7 +129,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     internal float JamRangeFactor => ActiveJamCount > 0 ? OpsDefinitions.JamRadarRangeFactor : 1f;
     internal int SitesSpawnedCount { get; private set; }
     internal int SitesDestroyedCount { get; private set; }
-    internal bool IsEnabled => enabledEntry == null || enabledEntry.Value;
+    internal bool IsEnabled => enabledCached;
     internal ManualLogSource Logger => logger;
     internal IReadOnlyList<OpsSiteRecord> DomainSites => domainSites;
 
@@ -141,11 +142,25 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
 
     internal void Configure(ConfigEntry<bool> entry, OpsNet opsNet, ManualLogSource log, ConfigEntry<bool> bypass = null)
     {
+        UnhookSettings();
         enabledEntry = entry;
         bypassEntry = bypass;
+        enabledCached = enabledEntry == null || enabledEntry.Value;
+        bypassCached = bypassEntry != null && bypassEntry.Value;
+        if (enabledEntry != null) enabledEntry.SettingChanged += OnEnabledChanged;
+        if (bypassEntry != null) bypassEntry.SettingChanged += OnBypassChanged;
         net = opsNet;
         logger = log;
         BindState();
+    }
+
+    private void OnEnabledChanged(object sender, EventArgs e) => enabledCached = enabledEntry == null || enabledEntry.Value;
+    private void OnBypassChanged(object sender, EventArgs e) => bypassCached = bypassEntry != null && bypassEntry.Value;
+
+    private void UnhookSettings()
+    {
+        if (enabledEntry != null) enabledEntry.SettingChanged -= OnEnabledChanged;
+        if (bypassEntry != null) bypassEntry.SettingChanged -= OnBypassChanged;
     }
 
     /// <summary>
@@ -156,7 +171,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     internal OpsAuthority ResolveAuthority(ulong owner)
     {
         if (owner == PlayerIdentity.None) return OpsAuthority.Cleared;
-        if (bypassEntry != null && bypassEntry.Value) return OpsAuthority.Maximum;
+        if (bypassCached) return OpsAuthority.Maximum;
         OpsAuthority grades = !ProgressionState.Available ? OpsAuthority.Open : OpsAuthority.Of(
             ProgressionState.GetAuthorizationGrade(owner, AuthLane.Space),
             ProgressionState.GetAuthorizationGrade(owner, AuthLane.Cyber),
@@ -219,7 +234,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         pendingCookoffs.Clear();
         perkMasks.Clear();
         killTallies.Clear();
-        clientLases.Clear();
+        ClearClientLases();
+        OpsTerrain.ClearCache();
         BaseBenefitState.Changed(false);
         nextBaseId = 1;
         truckSerial = 0;
@@ -247,6 +263,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
     {
         BuildingDamageService.ExplosiveImpact -= OnExplosiveImpact;
         MissionManager.onObjectiveComplete.RemoveListener(this);
+        UnhookSettings();
         boundMissionManager = null;
         objectiveListenerBound = false;
         // Unity may deliver OnDestroy after a replacement service has bound its callbacks.
@@ -254,6 +271,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         ResetForScene();
         CyberOpsHandler.ClearStaticRefs();
         SofOpsHandler.ClearStaticRefs();
+        SpaceOpsHandler.ClearStaticRefs();
+        FiresOpsHandler.ClearStaticRefs();
         if (ReferenceEquals(WarState.OpsSlot.Current, this))
             WarState.UnbindOps();
         SupportFrontState.BindOpsWithoutFob(null);
@@ -282,6 +301,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         baseViews.Clear();
         baseViewsRevision = -1;
         RefreshRemoteBenefits();
+        ClearClientLases();
         SupportFrontState.SyncOpsWithoutFob(false);
         SupportFrontState.ClearAimPreview();
         opsRevision++;
@@ -360,6 +380,17 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
             if (clientLases[i].Hq != null) clientLases[i].Hq.UpdateLasedState(unit, false);
             clientLases.RemoveAt(i);
         }
+    }
+
+    private void ClearClientLases()
+    {
+        for (int i = clientLases.Count - 1; i >= 0; i--)
+        {
+            (FactionHQ hq, Unit unit) = clientLases[i];
+            if (!ReferenceEquals(unit, null)) unit.onDisableUnit -= ReleaseClientLase;
+            if (hq != null && !ReferenceEquals(unit, null)) hq.UpdateLasedState(unit, false);
+        }
+        clientLases.Clear();
     }
 
     /// <summary>The unit a call names, when the side may act on it: a live enemy on its picture, not in the air, inside the aimed area.</summary>
@@ -966,11 +997,11 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOps
         OpsAuthority authority = fob != null ? fob.Authority : ResolveAuthority(owner);
         if (!noFob && !authority.Clears(def))
             return new WarOpsResult(false, $"{def.Label} unavailable. {authority.LockReason(def)}");
-        if (actionId == WarOpsActionId.TungstenRod)
+        if (actionId is WarOpsActionId.TungstenRod or WarOpsActionId.DropPod)
         {
             if (isAi)
                 return new WarOpsResult(false, "Manual release only");
-            if (IsInFriendlySafeZone(side, tx, tz))
+            if (actionId == WarOpsActionId.TungstenRod && IsInFriendlySafeZone(side, tx, tz))
                 return new WarOpsResult(false, "Blocked · too close to friendly airbase or FOB");
             bool hasSat = (unitId > 0 && TryGetSite(unitId, out OpsSiteRecord sat, out _) &&
                 sat.Kind == WarOpsSiteKind.Satellite && sat.Side == side && sat.Alive) ||

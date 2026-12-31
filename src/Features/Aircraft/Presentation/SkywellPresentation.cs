@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Collections.Generic;
 using System;
 using UnityEngine;
@@ -1491,7 +1492,7 @@ internal sealed partial class SkywellVisuals
             Vel = vel,
             BankDeg = Mathf.Atan2(Vector3.Dot(Vector3.Cross(right, horizon), fwd), Vector3.Dot(right, horizon)) * Mathf.Rad2Deg,
             RollRateDeg = -t.InverseTransformDirection(rb.angularVelocity).z * Mathf.Rad2Deg,
-            Nz = Vector3.Dot(st.Acc, up) / 9.81f + up.y,
+            Nz = Vector3.Dot(st.Acc, up) / 9.81f + up.y * (Scalar.Pull / Scalar.G),
             Dt = dt,
         };
         ControlInputs inputs = rx.GetInputs();

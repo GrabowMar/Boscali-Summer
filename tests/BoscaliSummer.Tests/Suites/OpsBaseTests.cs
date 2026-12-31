@@ -59,7 +59,7 @@ internal static class OpsBaseTests
                 OpsActionDef a = all[i];
                 OpsModuleDef m = OpsDoctrine.Def(OpsDoctrine.UnlockOf(a));
                 TestRunner.Assert(m.Family == a.Family && m.Level == a.MinTier, $"{a.ActionId} unlocks at {m.Module}");
-                if (a.ActionId == WarOpsActionId.TungstenRod)
+                if (a.ActionId is WarOpsActionId.TungstenRod or WarOpsActionId.DropPod)
                     TestRunner.AssertEqual(OpsModule.LaunchComplex, m.Module, "extra action shares the launch complex");
                 else
                     TestRunner.Assert(unlocks.Add(m.Module), $"unique module for {a.ActionId}");

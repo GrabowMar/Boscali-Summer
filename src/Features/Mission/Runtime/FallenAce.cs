@@ -462,36 +462,43 @@ internal static class FallenAce
         Transform root = ace.transform;
         Vector3 from = root.position;
         bodies.Clear();
-        ace.GetComponentsInChildren(false, bodies);
-        if (ace.partLookup != null)
-            foreach (UnitPart part in ace.partLookup)
-                if (part != null && !part.IsDetached() && part.rb != null && !bodies.Contains(part.rb)) bodies.Add(part.rb);
-
         bodyPoses.Clear();
-        foreach (Rigidbody rb in bodies)
-            bodyPoses.Add((to + turn * (rb.position - from), turn * rb.rotation,
-                flightVelocity ?? turn * rb.linearVelocity, flightVelocity.HasValue ? Vector3.zero : turn * rb.angularVelocity));
-        root.SetPositionAndRotation(to, turn * root.rotation);
-        for (int i = 0; i < bodies.Count; i++)
+        try
         {
-            Rigidbody rb = bodies[i];
-            var pose = bodyPoses[i];
-            rb.position = pose.Position;
-            rb.rotation = pose.Rotation;
-            rb.linearVelocity = pose.Velocity;
-            rb.angularVelocity = pose.Spin;
-            rb.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
+            ace.GetComponentsInChildren(false, bodies);
+            if (ace.partLookup != null)
+                foreach (UnitPart part in ace.partLookup)
+                    if (part != null && !part.IsDetached() && part.rb != null && !bodies.Contains(part.rb)) bodies.Add(part.rb);
+
+            foreach (Rigidbody rb in bodies)
+                bodyPoses.Add((to + turn * (rb.position - from), turn * rb.rotation,
+                    flightVelocity ?? turn * rb.linearVelocity, flightVelocity.HasValue ? Vector3.zero : turn * rb.angularVelocity));
+            root.SetPositionAndRotation(to, turn * root.rotation);
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                Rigidbody rb = bodies[i];
+                if (rb == null) continue;
+                var pose = bodyPoses[i];
+                rb.position = pose.Position;
+                rb.rotation = pose.Rotation;
+                rb.linearVelocity = pose.Velocity;
+                rb.angularVelocity = pose.Spin;
+                rb.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
+            }
+            ace.velocityPrev = Vector3.zero;
+            if (ace.pilots != null)
+                foreach (Pilot pilot in ace.pilots)
+                    if (pilot != null) pilot.velocityPrev = Vector3.zero;
+            MissionUnitOps.ResetPrevVelocity(ace.gameObject);
+            if (ace.partLookup != null)
+                foreach (UnitPart part in ace.partLookup)
+                    if (part != null && !part.transform.IsChildOf(root)) MissionUnitOps.ResetPrevVelocity(part.gameObject);
         }
-        ace.velocityPrev = Vector3.zero;
-        if (ace.pilots != null)
-            foreach (Pilot pilot in ace.pilots)
-                if (pilot != null) pilot.velocityPrev = Vector3.zero;
-        MissionUnitOps.ResetPrevVelocity(ace.gameObject);
-        if (ace.partLookup != null)
-            foreach (UnitPart part in ace.partLookup)
-                if (part != null && !part.transform.IsChildOf(root)) MissionUnitOps.ResetPrevVelocity(part.gameObject);
-        bodies.Clear();
-        bodyPoses.Clear();
+        finally
+        {
+            bodies.Clear();
+            bodyPoses.Clear();
+        }
         if (GameManager.IsLocalAircraft(ace) && FloatingOrigin.Instance != null) FloatingOrigin.Instance.OriginShift(ace.transform.position);
     }
 
@@ -503,7 +510,7 @@ internal static class FallenAce
         Scale(armor, Rules.Tuning.DamageScale, ref pierce, ref blast, ref fire, ref impact);
         float net = Net(armor, pierce, blast, amount, fire, impact);
         if (!(net > 0f)) return true;
-        if (critical && part.hitPoints - net <= 0f && !part.parentUnit.disabled) return !Lethal("a vital hit on " + part.name);
+        if (critical && part.hitPoints - net <= 0f && part.parentUnit != null && !part.parentUnit.disabled) return !Lethal("a vital hit on " + part.name);
         LastHitAt = Time.time;
         int partCount = part.parentUnit != null && part.parentUnit.partLookup != null ? part.parentUnit.partLookup.Count : 0;
         float weight = Mathf.Max(4f, partCount * 0.25f);

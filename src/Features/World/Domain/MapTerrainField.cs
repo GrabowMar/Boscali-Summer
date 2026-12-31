@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Threading.Tasks;
+using BoscaliSummer.Core.Assets;
 
 namespace BoscaliSummer.Features.World.Domain;
 /// <summary>
@@ -179,56 +180,64 @@ public sealed class TerrainField
     }
 }
 
-/// <summary>Lossless codec for the GPU terrain's R16 heightfield (magic BSHG v1): 2D-average predictor + zigzag +
-/// hi/lo byte split + raw Deflate. Shared by runtime and map baker.</summary>
+/// <summary>Lossless codec for the GPU terrain's R16 heightfield (magic BSHG v1/v2):
+/// v1 uses 2D-average predictor; v2 uses clamped 2D planar predictor (L + U - UL).
+/// Both apply zigzag + hi/lo byte split + raw Deflate (or LZ4).</summary>
 public static class MapHeightCodec
 {
     public const uint Magic = 0x47485342u; // "BSHG"
     public const ushort Version = 1;
+    public const ushort VersionPlanar = 2;
     public const int HeaderBytes = 16;
 
     public static bool IsCompressed(byte[] bytes) =>
         bytes != null && bytes.Length >= HeaderBytes && ReadUInt32(bytes, 0) == Magic;
 
-    public static byte[] EncodeR16(ushort[] samples, int res)
+    private static int Predict(ushort[] samples, int res, int x, int y, int idx, ushort version)
+    {
+        if (x == 0) return y == 0 ? 0 : samples[idx - res];
+        if (y == 0) return samples[idx - 1];
+        int left = samples[idx - 1];
+        int up = samples[idx - res];
+        if (version == VersionPlanar)
+        {
+            int p = left + up - samples[idx - res - 1];
+            return p < 0 ? 0 : p > 65535 ? 65535 : p;
+        }
+        return (left + up) >> 1;
+    }
+
+    public static byte[] EncodeR16(ushort[] samples, int res) => EncodeR16WithVersion(samples, res, Version);
+
+    public static byte[] EncodeR16Planar(ushort[] samples, int res) => EncodeR16WithVersion(samples, res, VersionPlanar);
+
+    private static byte[] EncodeR16WithVersion(ushort[] samples, int res, ushort version)
     {
         if (samples == null || res < 2 || samples.Length != res * res)
             throw new ArgumentException("samples must be res x res");
         int n = res * res;
-        var hi = new byte[n];
-        var lo = new byte[n];
+        var raw = new byte[n * 2];
         for (int y = 0; y < res; y++)
         {
             int row = y * res;
             for (int x = 0; x < res; x++)
             {
                 int i = row + x;
-                int pred = x == 0
-                    ? (y == 0 ? 0 : samples[i - res])
-                    : (y == 0 ? samples[i - 1] : (samples[i - 1] + samples[i - res]) >> 1);
+                int pred = Predict(samples, res, x, y, i, version);
                 int diff = unchecked((short)(samples[i] - pred));
                 ushort zz = (ushort)((diff << 1) ^ (diff >> 15));
-                hi[i] = (byte)(zz >> 8);
-                lo[i] = (byte)(zz & 0xFF);
+                raw[i] = (byte)(zz >> 8);
+                raw[n + i] = (byte)(zz & 0xFF);
             }
         }
-        byte[] deflated;
-        using (var ms = new MemoryStream(n / 2))
-        {
-            using (var ds = new DeflateStream(ms, CompressionLevel.Optimal, true))
-            {
-                ds.Write(hi, 0, n);
-                ds.Write(lo, 0, n);
-            }
-            deflated = ms.ToArray();
-        }
-        var output = new byte[HeaderBytes + deflated.Length];
+        byte[] compressed = FastCodec.EncodeLz4(raw);
+        var output = new byte[HeaderBytes + compressed.Length];
         WriteUInt32(output, 0, Magic);
-        WriteUInt16(output, 4, Version);
+        WriteUInt16(output, 4, version);
         WriteUInt16(output, 6, 0);
         WriteInt32(output, 8, res);
-        WriteInt32(output, 12, deflated.Length);
-        Buffer.BlockCopy(deflated, 0, output, HeaderBytes, deflated.Length);
+        WriteInt32(output, 12, compressed.Length);
+        Buffer.BlockCopy(compressed, 0, output, HeaderBytes, compressed.Length);
         return output;
     }
 
@@ -238,11 +247,29 @@ public static class MapHeightCodec
         ushort version = ReadUInt16(bytes, 4);
         res = ReadInt32(bytes, 8);
         int payload = ReadInt32(bytes, 12);
-        if (version != Version || res < 2 || res > 16384 || payload <= 0 || HeaderBytes + payload > bytes.Length)
+        if ((version != Version && version != VersionPlanar) || res < 2 || res > 16384 || payload <= 0 || HeaderBytes + payload > bytes.Length)
             throw new InvalidDataException("invalid BSHG height header");
         int n = res * res;
-        var hi = new byte[n];
         var samples = new ushort[n];
+        ReadOnlySpan<byte> payloadSpan = bytes.AsSpan(HeaderBytes, payload);
+        if (FastCodec.IsLz4(payloadSpan))
+        {
+            int expected = n * 2;
+            if (!FastCodec.TryDecodeLz4(payloadSpan, expected, out byte[] raw) || raw.Length != expected)
+                throw new InvalidDataException("invalid BSHG LZ4 payload");
+            for (int y = 0, idx = 0; y < res; y++)
+            {
+                for (int x = 0; x < res; x++, idx++)
+                {
+                    int pred = Predict(samples, res, x, y, idx, version);
+                    uint zz = ((uint)raw[idx] << 8) | raw[n + idx];
+                    short diff = unchecked((short)((zz >> 1) ^ (uint)-(int)(zz & 1u)));
+                    samples[idx] = unchecked((ushort)(pred + diff));
+                }
+            }
+            return samples;
+        }
+        var hi = new byte[n];
         using (var ms = new MemoryStream(bytes, HeaderBytes, payload, false))
         using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
         {
@@ -257,9 +284,7 @@ public static class MapHeightCodec
                 {
                     int x = idx % res;
                     int y = idx / res;
-                    int pred = x == 0
-                        ? (y == 0 ? 0 : samples[idx - res])
-                        : (y == 0 ? samples[idx - 1] : (samples[idx - 1] + samples[idx - res]) >> 1);
+                    int pred = Predict(samples, res, x, y, idx, version);
                     uint zz = ((uint)hi[idx] << 8) | loChunk[k];
                     short diff = unchecked((short)((zz >> 1) ^ (uint)-(int)(zz & 1u)));
                     samples[idx] = unchecked((ushort)(pred + diff));
@@ -305,22 +330,19 @@ public static class MapHeightCodec
 
     internal static void WriteInt32(byte[] b, int o, int v) => WriteUInt32(b, o, unchecked((uint)v));
 
-    internal static void WriteSingle(byte[] b, int o, float v)
-    {
-        byte[] raw = BitConverter.GetBytes(v);
-        b[o] = raw[0];
-        b[o + 1] = raw[1];
-        b[o + 2] = raw[2];
-        b[o + 3] = raw[3];
-    }
+    internal static void WriteSingle(byte[] b, int o, float v) =>
+        WriteUInt32(b, o, unchecked((uint)BitConverter.SingleToInt32Bits(v)));
 }
 
-/// <summary>Compact native-forest position codec (magic BSF1 v1): omits Y (reconstructed from TerrainField.Height - sink),
-/// quantizes XZ to 12.5 cm, sorts in 16 m strip bands, delta + zigzag + 4-lane byte split + raw Deflate.</summary>
+/// <summary>Compact forest/plant position codec (magic BSF1 v1/v2):
+/// v1 omits Y (reconstructed from TerrainField.Height - sink), quantizes XZ to 12.5 cm, sorts in 16 m strip bands,
+/// delta + zigzag + 4-lane byte split + raw Deflate (or LZ4).
+/// v2 stores full 3D XYZ quantized to `scale` (default 12.5 cm), 12 byte-split delta+zigzag planes (dx0..3, dy0..3, dz0..3).</summary>
 public static class MapForestCodec
 {
     public const uint Magic = 0x31465342u; // "BSF1"
     public const ushort Version = 1;
+    public const ushort Version3D = 2;
     public const int HeaderBytes = 20;
     public const float DefaultScale = 0.125f;
 
@@ -332,7 +354,8 @@ public static class MapForestCodec
         if (bytes == null) return 0;
         if (IsCompressed(bytes))
         {
-            if (MapHeightCodec.ReadUInt16(bytes, 4) != Version) return 0;
+            ushort ver = MapHeightCodec.ReadUInt16(bytes, 4);
+            if (ver != Version && ver != Version3D) return 0;
             int n = MapHeightCodec.ReadInt32(bytes, 8);
             return n >= 0 ? n : 0;
         }
@@ -373,44 +396,115 @@ public static class MapForestCodec
             planes[count * 6 + i] = (byte)(uz >> 16);
             planes[count * 7 + i] = (byte)(uz >> 24);
         }
-        byte[] deflated;
-        using (var ms = new MemoryStream(Math.Max(64, count * 3)))
-        {
-            using (var ds = new DeflateStream(ms, CompressionLevel.Optimal, true))
-                ds.Write(planes, 0, planes.Length);
-            deflated = ms.ToArray();
-        }
-        var output = new byte[HeaderBytes + deflated.Length];
+        byte[] compressed = FastCodec.EncodeLz4(planes);
+        var output = new byte[HeaderBytes + compressed.Length];
         MapHeightCodec.WriteUInt32(output, 0, Magic);
         MapHeightCodec.WriteUInt16(output, 4, Version);
         MapHeightCodec.WriteUInt16(output, 6, 0);
         MapHeightCodec.WriteInt32(output, 8, count);
         MapHeightCodec.WriteSingle(output, 12, sink);
         MapHeightCodec.WriteSingle(output, 16, scale);
-        Buffer.BlockCopy(deflated, 0, output, HeaderBytes, deflated.Length);
+        Buffer.BlockCopy(compressed, 0, output, HeaderBytes, compressed.Length);
         return output;
+    }
+
+    public static byte[] EncodePositions3D(float[] xyz, int count, float scale = DefaultScale)
+    {
+        if (count < 0 || (count > 0 && (xyz == null || xyz.Length < count * 3)) || !(scale > 0f))
+            throw new ArgumentException("invalid 3D plant positions");
+        var pts = new (int qx, int qy, int qz)[count];
+        double inv = 1.0 / scale;
+        for (int i = 0; i < count; i++)
+            pts[i] = (
+                (int)Math.Round(xyz[i * 3] * inv),
+                (int)Math.Round(xyz[i * 3 + 1] * inv),
+                (int)Math.Round(xyz[i * 3 + 2] * inv));
+        Array.Sort(pts, (a, b) =>
+        {
+            int bandA = a.qz >> 7, bandB = b.qz >> 7;
+            if (bandA != bandB) return bandA.CompareTo(bandB);
+            if (a.qx != b.qx) return a.qx.CompareTo(b.qx);
+            int cz = a.qz.CompareTo(b.qz);
+            return cz != 0 ? cz : a.qy.CompareTo(b.qy);
+        });
+        var planes = new byte[count * 12];
+        int prevX = 0, prevY = 0, prevZ = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int dx = pts[i].qx - prevX;
+            int dy = pts[i].qy - prevY;
+            int dz = pts[i].qz - prevZ;
+            prevX = pts[i].qx;
+            prevY = pts[i].qy;
+            prevZ = pts[i].qz;
+            uint ux = unchecked((uint)((dx << 1) ^ (dx >> 31)));
+            uint uy = unchecked((uint)((dy << 1) ^ (dy >> 31)));
+            uint uz = unchecked((uint)((dz << 1) ^ (dz >> 31)));
+            planes[i] = (byte)ux;
+            planes[count + i] = (byte)(ux >> 8);
+            planes[count * 2 + i] = (byte)(ux >> 16);
+            planes[count * 3 + i] = (byte)(ux >> 24);
+            planes[count * 4 + i] = (byte)uy;
+            planes[count * 5 + i] = (byte)(uy >> 8);
+            planes[count * 6 + i] = (byte)(uy >> 16);
+            planes[count * 7 + i] = (byte)(uy >> 24);
+            planes[count * 8 + i] = (byte)uz;
+            planes[count * 9 + i] = (byte)(uz >> 8);
+            planes[count * 10 + i] = (byte)(uz >> 16);
+            planes[count * 11 + i] = (byte)(uz >> 24);
+        }
+        byte[] compressed = FastCodec.EncodeLz4(planes);
+        var output = new byte[HeaderBytes + compressed.Length];
+        MapHeightCodec.WriteUInt32(output, 0, Magic);
+        MapHeightCodec.WriteUInt16(output, 4, Version3D);
+        MapHeightCodec.WriteUInt16(output, 6, 0);
+        MapHeightCodec.WriteInt32(output, 8, count);
+        MapHeightCodec.WriteSingle(output, 12, 0f);
+        MapHeightCodec.WriteSingle(output, 16, scale);
+        Buffer.BlockCopy(compressed, 0, output, HeaderBytes, compressed.Length);
+        return output;
+    }
+
+    private static byte[] DecodePlanes(byte[] bytes, out ushort version, out int count, out float sink, out float scale)
+    {
+        if (!IsCompressed(bytes)) throw new InvalidDataException("not a BSF1 forest asset");
+        version = MapHeightCodec.ReadUInt16(bytes, 4);
+        count = MapHeightCodec.ReadInt32(bytes, 8);
+        sink = MapHeightCodec.ReadSingle(bytes, 12);
+        scale = MapHeightCodec.ReadSingle(bytes, 16);
+        if ((version != Version && version != Version3D) || count < 0 || count > 16_000_000 || !(scale > 0f))
+            throw new InvalidDataException("invalid BSF1 forest header");
+        if (count == 0) return Array.Empty<byte>();
+        int expected = checked(count * (version == Version3D ? 12 : 8));
+        byte[] planes;
+        ReadOnlySpan<byte> payloadSpan = bytes.AsSpan(HeaderBytes, bytes.Length - HeaderBytes);
+        if (FastCodec.IsLz4(payloadSpan))
+        {
+            if (!FastCodec.TryDecodeLz4(payloadSpan, expected, out planes) || planes.Length != expected)
+                throw new InvalidDataException("invalid BSF1 LZ4 payload");
+        }
+        else
+        {
+            planes = new byte[expected];
+            using var ms = new MemoryStream(bytes, HeaderBytes, bytes.Length - HeaderBytes, false);
+            using var ds = new DeflateStream(ms, CompressionMode.Decompress);
+            MapHeightCodec.ReadExact(ds, planes, 0, planes.Length);
+        }
+        return planes;
     }
 
     public static float[] DecodeXZ(byte[] bytes, out int count, out float sink)
     {
-        if (!IsCompressed(bytes)) throw new InvalidDataException("not a BSF1 forest asset");
-        ushort version = MapHeightCodec.ReadUInt16(bytes, 4);
-        count = MapHeightCodec.ReadInt32(bytes, 8);
-        sink = MapHeightCodec.ReadSingle(bytes, 12);
-        float scale = MapHeightCodec.ReadSingle(bytes, 16);
-        if (version != Version || count < 0 || count > 16_000_000 || !(scale > 0f))
-            throw new InvalidDataException("invalid BSF1 forest header");
+        byte[] planes = DecodePlanes(bytes, out ushort version, out count, out sink, out float scale);
         if (count == 0) return Array.Empty<float>();
-        var planes = new byte[count * 8];
-        using (var ms = new MemoryStream(bytes, HeaderBytes, bytes.Length - HeaderBytes, false))
-        using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
-            MapHeightCodec.ReadExact(ds, planes, 0, planes.Length);
+        int zOff = version == Version3D ? count * 8 : count * 4;
+        if (version == Version3D) sink = 0f;
         var xz = new float[count * 2];
         int qx = 0, qz = 0;
         for (int i = 0; i < count; i++)
         {
             uint ux = (uint)(planes[i] | (planes[count + i] << 8) | (planes[count * 2 + i] << 16) | (planes[count * 3 + i] << 24));
-            uint uz = (uint)(planes[count * 4 + i] | (planes[count * 5 + i] << 8) | (planes[count * 6 + i] << 16) | (planes[count * 7 + i] << 24));
+            uint uz = (uint)(planes[zOff + i] | (planes[zOff + count + i] << 8) | (planes[zOff + count * 2 + i] << 16) | (planes[zOff + count * 3 + i] << 24));
             qx += unchecked((int)((ux >> 1) ^ (uint)-(int)(ux & 1u)));
             qz += unchecked((int)((uz >> 1) ^ (uint)-(int)(uz & 1u)));
             xz[i * 2] = qx * scale;
@@ -421,11 +515,34 @@ public static class MapForestCodec
 
     public static float[] DecodeXYZ(byte[] bytes, TerrainField field, out int count)
     {
-        float[] xz = DecodeXZ(bytes, out count, out float sink);
+        byte[] planes = DecodePlanes(bytes, out ushort version, out count, out float sink, out float scale);
+        if (count == 0) return Array.Empty<float>();
         var xyz = new float[count * 3];
+        if (version == Version3D)
+        {
+            int qx = 0, qy = 0, qz = 0;
+            for (int i = 0; i < count; i++)
+            {
+                uint ux = (uint)(planes[i] | (planes[count + i] << 8) | (planes[count * 2 + i] << 16) | (planes[count * 3 + i] << 24));
+                uint uy = (uint)(planes[count * 4 + i] | (planes[count * 5 + i] << 8) | (planes[count * 6 + i] << 16) | (planes[count * 7 + i] << 24));
+                uint uz = (uint)(planes[count * 8 + i] | (planes[count * 9 + i] << 8) | (planes[count * 10 + i] << 16) | (planes[count * 11 + i] << 24));
+                qx += unchecked((int)((ux >> 1) ^ (uint)-(int)(ux & 1u)));
+                qy += unchecked((int)((uy >> 1) ^ (uint)-(int)(uy & 1u)));
+                qz += unchecked((int)((uz >> 1) ^ (uint)-(int)(uz & 1u)));
+                xyz[i * 3] = qx * scale;
+                xyz[i * 3 + 1] = qy * scale;
+                xyz[i * 3 + 2] = qz * scale;
+            }
+            return xyz;
+        }
+        int qx1 = 0, qz1 = 0;
         for (int i = 0; i < count; i++)
         {
-            float x = xz[i * 2], z = xz[i * 2 + 1];
+            uint ux = (uint)(planes[i] | (planes[count + i] << 8) | (planes[count * 2 + i] << 16) | (planes[count * 3 + i] << 24));
+            uint uz = (uint)(planes[count * 4 + i] | (planes[count * 5 + i] << 8) | (planes[count * 6 + i] << 16) | (planes[count * 7 + i] << 24));
+            qx1 += unchecked((int)((ux >> 1) ^ (uint)-(int)(ux & 1u)));
+            qz1 += unchecked((int)((uz >> 1) ^ (uint)-(int)(uz & 1u)));
+            float x = qx1 * scale, z = qz1 * scale;
             xyz[i * 3] = x;
             xyz[i * 3 + 1] = (field != null ? field.Height(x, z) : 0f) - sink;
             xyz[i * 3 + 2] = z;
@@ -524,32 +641,28 @@ public static class MapSceneryCodec
         }
         var uHeader = new byte[4];
         MapHeightCodec.WriteInt32(uHeader, 0, uCount);
-        byte[] deflated;
-        using (var ms = new MemoryStream(Math.Max(64, count * 6)))
-        {
-            using (var ds = new DeflateStream(ms, CompressionLevel.Optimal, true))
-            {
-                ds.Write(uHeader, 0, 4);
-                ds.Write(kind, 0, count);
-                ds.Write(variant, 0, count);
-                ds.Write(yawLo, 0, count);
-                ds.Write(yawHi, 0, count);
-                ds.Write(scaleLo, 0, count);
-                ds.Write(scaleHi, 0, count);
-                ds.Write(seatedMask, 0, seatedMask.Length);
-                ds.Write(yPlanes, 0, yPlanes.Length);
-                ds.Write(dxPlanes, 0, dxPlanes.Length);
-                ds.Write(dzPlanes, 0, dzPlanes.Length);
-            }
-            deflated = ms.ToArray();
-        }
-        var output = new byte[HeaderBytes + deflated.Length];
+        int rawLength = 4 + count * 14 + seatedMask.Length + yPlanes.Length;
+        var raw = new byte[rawLength];
+        int pos = 0;
+        Buffer.BlockCopy(uHeader, 0, raw, pos, 4); pos += 4;
+        Buffer.BlockCopy(kind, 0, raw, pos, count); pos += count;
+        Buffer.BlockCopy(variant, 0, raw, pos, count); pos += count;
+        Buffer.BlockCopy(yawLo, 0, raw, pos, count); pos += count;
+        Buffer.BlockCopy(yawHi, 0, raw, pos, count); pos += count;
+        Buffer.BlockCopy(scaleLo, 0, raw, pos, count); pos += count;
+        Buffer.BlockCopy(scaleHi, 0, raw, pos, count); pos += count;
+        Buffer.BlockCopy(seatedMask, 0, raw, pos, seatedMask.Length); pos += seatedMask.Length;
+        Buffer.BlockCopy(yPlanes, 0, raw, pos, yPlanes.Length); pos += yPlanes.Length;
+        Buffer.BlockCopy(dxPlanes, 0, raw, pos, dxPlanes.Length); pos += dxPlanes.Length;
+        Buffer.BlockCopy(dzPlanes, 0, raw, pos, dzPlanes.Length);
+        byte[] compressed = FastCodec.EncodeLz4(raw);
+        var output = new byte[HeaderBytes + compressed.Length];
         MapHeightCodec.WriteUInt32(output, 0, Magic);
         MapHeightCodec.WriteUInt16(output, 4, Version);
         MapHeightCodec.WriteUInt16(output, 6, 0);
         MapHeightCodec.WriteInt32(output, 8, count);
         MapHeightCodec.WriteSingle(output, 12, xzStep);
-        Buffer.BlockCopy(deflated, 0, output, HeaderBytes, deflated.Length);
+        Buffer.BlockCopy(compressed, 0, output, HeaderBytes, compressed.Length);
         return output;
     }
 
@@ -582,9 +695,33 @@ public static class MapSceneryCodec
         var dxPlanes = new byte[count * 4];
         var dzPlanes = new byte[count * 4];
         int uCount;
-        using (var ms = new MemoryStream(bytes, HeaderBytes, bytes.Length - HeaderBytes, false))
-        using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
+        ReadOnlySpan<byte> payloadSpan = bytes.AsSpan(HeaderBytes, bytes.Length - HeaderBytes);
+        if (FastCodec.IsLz4(payloadSpan))
         {
+            int maxRaw = 4 + checked(count * 14) + seatedMask.Length + checked(count * 4);
+            if (!FastCodec.TryDecodeLz4(payloadSpan, maxRaw, out byte[] raw) || raw.Length < 4)
+                throw new InvalidDataException("invalid BSS1 LZ4 payload");
+            uCount = MapHeightCodec.ReadInt32(raw, 0);
+            if (uCount < 0 || uCount > count) throw new InvalidDataException("invalid BSS1 unseated count");
+            int exactRaw = 4 + count * 14 + seatedMask.Length + uCount * 4;
+            if (raw.Length != exactRaw) throw new InvalidDataException("invalid BSS1 LZ4 payload length");
+            int pos = 4;
+            Buffer.BlockCopy(raw, pos, kind, 0, count); pos += count;
+            Buffer.BlockCopy(raw, pos, variant, 0, count); pos += count;
+            Buffer.BlockCopy(raw, pos, yawLo, 0, count); pos += count;
+            Buffer.BlockCopy(raw, pos, yawHi, 0, count); pos += count;
+            Buffer.BlockCopy(raw, pos, scaleLo, 0, count); pos += count;
+            Buffer.BlockCopy(raw, pos, scaleHi, 0, count); pos += count;
+            Buffer.BlockCopy(raw, pos, seatedMask, 0, seatedMask.Length); pos += seatedMask.Length;
+            yPlanes = new byte[uCount * 4];
+            Buffer.BlockCopy(raw, pos, yPlanes, 0, yPlanes.Length); pos += yPlanes.Length;
+            Buffer.BlockCopy(raw, pos, dxPlanes, 0, dxPlanes.Length); pos += dxPlanes.Length;
+            Buffer.BlockCopy(raw, pos, dzPlanes, 0, dzPlanes.Length);
+        }
+        else
+        {
+            using var ms = new MemoryStream(bytes, HeaderBytes, bytes.Length - HeaderBytes, false);
+            using var ds = new DeflateStream(ms, CompressionMode.Decompress);
             MapHeightCodec.ReadExact(ds, uHeader, 0, 4);
             uCount = MapHeightCodec.ReadInt32(uHeader, 0);
             if (uCount < 0 || uCount > count) throw new InvalidDataException("invalid BSS1 unseated count");

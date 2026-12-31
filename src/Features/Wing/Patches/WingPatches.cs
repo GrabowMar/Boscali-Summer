@@ -160,7 +160,6 @@ internal static class AircraftEngineMapPatch
     {
         try
         {
-            if (!MissionProfile.AllowsModule("progression") || (WingSettings.Instance != null && !WingSettings.Instance.ProgressionEnabled.Value)) return;
             ProgressionManager manager = ProgressionRuntime.Active;
             if (manager == null || !manager.HasTunes || __instance == null) return;
             float limit = PlaneEngineMap.ThrottleCeiling(manager.TuneFor(__instance));
@@ -357,6 +356,7 @@ internal static class WingLuckPatch
     {
         try
         {
+            if (!WingSurvivalPerks.AnyActive) return;
             if (PilotTierState.Any || MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad"))
                 WingSurvivalPerks.BiasGuidance(__instance, ref aimPoint);
         }
@@ -368,9 +368,11 @@ internal static class WingLuckPatch
 internal static class WingFlareReflexPatch
 {
     [HarmonyPrefix]
-    internal static void Prefix(FlareEjector __instance, ref float ___ejectionInterval, out float? __state)
+    internal static void Prefix(FlareEjector __instance, ref float ___ejectionInterval, out (bool Saved, float Value) __state)
     {
-        __state = ___ejectionInterval;
+        __state = default;
+        if (!WingSurvivalPerks.AnyActive) return;
+        __state = (true, ___ejectionInterval);
         try
         {
             if (__instance != null && (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")) &&
@@ -380,16 +382,21 @@ internal static class WingFlareReflexPatch
     }
 
     [HarmonyFinalizer]
-    internal static void Finalizer(ref float ___ejectionInterval, float? __state) { if (__state.HasValue) ___ejectionInterval = __state.Value; }
+    internal static void Finalizer(ref float ___ejectionInterval, (bool Saved, float Value) __state)
+    {
+        if (__state.Saved) ___ejectionInterval = __state.Value;
+    }
 }
 
 [HarmonyPatch(typeof(RadarJammer), nameof(RadarJammer.Fire))]
 internal static class WingEcmSpecialistPatch
 {
     [HarmonyPrefix]
-    internal static void Prefix(RadarJammer __instance, ref float ___jammingIntensity, out float? __state)
+    internal static void Prefix(RadarJammer __instance, ref float ___jammingIntensity, out (bool Saved, float Value) __state)
     {
-        __state = ___jammingIntensity;
+        __state = default;
+        if (!WingSurvivalPerks.AnyActive) return;
+        __state = (true, ___jammingIntensity);
         try
         {
             if (__instance != null && (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")) &&
@@ -399,7 +406,10 @@ internal static class WingEcmSpecialistPatch
     }
 
     [HarmonyFinalizer]
-    internal static void Finalizer(ref float ___jammingIntensity, float? __state) { if (__state.HasValue) ___jammingIntensity = __state.Value; }
+    internal static void Finalizer(ref float ___jammingIntensity, (bool Saved, float Value) __state)
+    {
+        if (__state.Saved) ___jammingIntensity = __state.Value;
+    }
 }
 
 [HarmonyPatch]
@@ -412,23 +422,14 @@ internal static class WingKillMessagePatch
     {
         try
         {
-            if (MissionProfile.AllowsModule("wing")) WingKillCredit.Credit(killerID, killedID);
+            if (MissionProfile.AllowsModule("wing"))
+            {
+                WingKillCredit.Credit(killerID, killedID);
+                WingPilotRoster.RecordKiller(killedID, killerID);
+            }
             if (MissionProfile.AllowsModule("squad")) WingKillCredit.CreditPlayer(killerID, killedID);
         }
         catch (Exception e) { PatchGuard.Report("Wing.KillMessage", e); }
-    }
-}
-
-[HarmonyPatch]
-internal static class WingPilotKillerPatch
-{
-    private static bool Prepare() => TargetMethod() != null;
-    private static MethodBase TargetMethod() => NativeRpc.KillMessage();
-    [HarmonyPrefix]
-    private static void Prefix(PersistentID killerID, PersistentID killedID)
-    {
-        try { if (MissionProfile.AllowsModule("wing")) WingPilotRoster.RecordKiller(killedID, killerID); }
-        catch (Exception e) { PatchGuard.Report("Wing.PilotKiller", e); }
     }
 }
 
@@ -491,6 +492,17 @@ internal static class WingTakeoverCanopyPatch
     {
         if (__state) WingTakeoverPatches.ExitLossSuppression();
         return __exception;
+    }
+}
+
+/// <summary>The one place aircraft, turrets, SAMs and ships score a target: hot players score higher.</summary>
+[HarmonyPatch(typeof(CombatAI), nameof(CombatAI.AnalyzeTarget))]
+internal static class HeatFocusPatch
+{
+    private static void Postfix(TrackingInfo trackingInfo, ref OpportunityThreat __result)
+    {
+        float scale = HeatFocus.ScaleFor(trackingInfo);
+        if (scale != 1f && __result.opportunity > 0f) __result = new OpportunityThreat(__result.opportunity * scale, __result.threat);
     }
 }
 

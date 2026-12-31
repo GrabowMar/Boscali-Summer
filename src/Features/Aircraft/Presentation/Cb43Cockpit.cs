@@ -440,7 +440,7 @@ internal sealed class Cb43CockpitController : MonoBehaviour
                 if (shownSecond != -2)
                 {
                     shownSecond = -2;
-                    clockReadout.text = string.Empty;
+                    clockReadout.SetText(string.Empty);
                 }
             }
             else
@@ -449,7 +449,8 @@ internal sealed class Cb43CockpitController : MonoBehaviour
                 if (second != shownSecond)
                 {
                     shownSecond = second;
-                    clockReadout.text = second < 0 ? string.Empty : $"{second / 3600:00}:{second / 60 % 60:00}:{second % 60:00}";
+                    if (second < 0) clockReadout.SetText(string.Empty);
+                    else clockReadout.SetText("{0:00}:{1:00}:{2:00}", second / 3600, second / 60 % 60, second % 60);
                 }
             }
         }

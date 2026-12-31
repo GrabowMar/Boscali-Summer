@@ -50,11 +50,13 @@ internal sealed class HangarPageEntry
     public readonly AvIcon Icon;
     public readonly int Order;
     public readonly Func<IHangarPage> Create;
+    // Asked for every aircraft that is picked. Null for a page that every aircraft has.
+    public readonly Func<bool> Offered;
 
     // Pages are sorted by order. The built-in ones are ten apart to leave room between them.
-    public HangarPageEntry(string id, int order, AvIcon icon, string label, string help, Func<IHangarPage> create)
+    public HangarPageEntry(string id, int order, AvIcon icon, string label, string help, Func<IHangarPage> create, Func<bool> offered = null)
     {
-        Id = id; Order = order; Icon = icon; Label = label; Help = help; Create = create;
+        Id = id; Order = order; Icon = icon; Label = label; Help = help; Create = create; Offered = offered;
     }
 }
 

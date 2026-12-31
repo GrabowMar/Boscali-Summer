@@ -22,32 +22,6 @@ internal enum WarObjectiveTask : byte
     Seize = 2,
 }
 
-internal enum WarAggressiveness : byte
-{
-    Careful = 0,
-    Balanced = 1,
-    Rush = 2,
-}
-
-internal enum WarOffensivePhase : byte
-{
-    BuildUp = 0,
-    Attack = 1,
-    Exhausted = 2,
-    Cooldown = 3,
-}
-
-/// <summary>Why an operation has not crossed its start line yet, or stands still in its attack.</summary>
-internal enum WarAttackWait : byte
-{
-    None = 0,
-    Assembling = 1,
-    Odds = 2,
-    Readiness = 3,
-    Supply = 4,
-    CommanderLost = 6,
-}
-
 internal enum WarEffectTargetKind : byte
 {
     Side = 0,
@@ -57,7 +31,7 @@ internal enum WarEffectTargetKind : byte
     Objective = 3,
     Group = 4,
     Unit = 5,
-    AirPackage = 6,
+    Sector = 7,
 }
 
 internal enum WarEffectOp : byte
@@ -65,14 +39,6 @@ internal enum WarEffectOp : byte
     Multiply = 0,
     Add = 1,
     Freeze = 2,
-}
-
-internal enum WarDoctrine : byte
-{
-    None = 0,
-    TotalWar = 1,
-    Fortress = 2,
-    ShadowWar = 3,
 }
 
 internal enum WarCommanderTrait : byte
@@ -95,6 +61,7 @@ internal enum WarContractKind : byte
     Cas = 6,
     SiegeSupport = 7,
     VipStrike = 8,
+    PlantStrike = 9,
 }
 
 internal enum WarGroupTemplate : byte
@@ -135,41 +102,23 @@ internal enum WarGroupActivity : byte
     Withdraw = 5,
 }
 
-internal enum WarAirPackageKind : byte
+internal enum WarOffensivePhase : byte
 {
-    CapSweep = 0,
-    CasStrike = 1,
-    Sead = 2,
-    EscortedStrike = 3,
-    HeloAttack = 4,
-    HeloGunshipEscort = 5,
-    HeloAirAssault = 6,
+    BuildUp = 0,
+    Attack = 1,
+    Exhausted = 2,
+    Cooldown = 3,
 }
 
-internal enum WarAirPhase : byte
+/// <summary>Why an operation has not crossed its start line yet, or stands still in its attack.</summary>
+internal enum WarAttackWait : byte
 {
-    Launching = 0,
-    Ingress = 1,
-    OnStation = 2,
-    Engaging = 3,
-    Rejoining = 4,
-    Rtb = 5,
-}
-
-internal enum WarAirPriority : byte
-{
-    Balanced = 0,
-    AirSuperiority = 1,
-    CloseAirSupport = 2,
-    Sead = 3,
-    AirAssault = 4,
-}
-
-internal enum WarFormationSize : byte
-{
-    Pair2 = 2,
-    Flight4 = 4,
-    Package6 = 6,
+    None = 0,
+    Assembling = 1,
+    Odds = 2,
+    Readiness = 3,
+    Supply = 4,
+    CommanderLost = 6,
 }
 
 internal enum WarEconomyPreset : byte
@@ -177,16 +126,15 @@ internal enum WarEconomyPreset : byte
     Balanced = 0,
     ArmorSurge = 1,
     AirBlitz = 2,
-    Fortress = 3,
+    Defense = 3,
 }
 
 internal enum WarGeneralAttachmentKind : byte
 {
     Unassigned = 0,
-    Objective = 1,
-    Factory = 2,
-    City = 3,
-    TheaterHq = 4,
+    Sector = 1,
+    Group = 2,
+    TheaterHq = 3,
 }
 
 internal enum WarGeneralStatus : byte
@@ -229,6 +177,7 @@ internal readonly struct WarZoneView
     public readonly float Strength;
     public readonly float Supply;
     public readonly float CaptureHoldSeconds;
+    public readonly int SectorId;
 
     public WarZoneView(
         int id,
@@ -241,7 +190,8 @@ internal readonly struct WarZoneView
         byte candidateOwner,
         float strength,
         float supply,
-        float captureHoldSeconds)
+        float captureHoldSeconds,
+        int sectorId = 0)
     {
         Id = id;
         Name = name ?? string.Empty;
@@ -254,6 +204,7 @@ internal readonly struct WarZoneView
         Strength = strength;
         Supply = supply;
         CaptureHoldSeconds = captureHoldSeconds;
+        SectorId = sectorId;
     }
 }
 
@@ -298,14 +249,13 @@ internal readonly struct WarLinkView
     }
 }
 
-/// <summary>One side's business with one town. The place is the town's; side and town name it for the whole war.</summary>
+/// <summary>Retained empty-defaulted compatibility view for non-STR readers until Wave 2 switches them to sectors.</summary>
 internal readonly struct WarObjectiveView
 {
     public readonly int ZoneId;
     public readonly byte Side;
     public readonly WarObjectiveTask Task;
-    public readonly WarDirective Directive;
-    public readonly WarAggressiveness Aggressiveness;
+    public readonly WarIntent Intent;
     public readonly string PlanSentence;
     public readonly int GroupCount;
     public readonly int UnitCount;
@@ -314,9 +264,7 @@ internal readonly struct WarObjectiveView
     public readonly WarCommanderTrait CommanderTrait;
     public readonly float FrozenUntilGameTime;
     public readonly float Entrench01;
-    /// <summary>Strength on the way to or at the town, and what we know of the enemy's there.</summary>
     public readonly float OwnPower, EnemyPower;
-    /// <summary>Known enemy strength can fall on our town, or it is changing hands.</summary>
     public readonly bool Pressed;
 
     public bool Exists => ZoneId > 0;
@@ -325,8 +273,7 @@ internal readonly struct WarObjectiveView
         int zoneId,
         byte side,
         WarObjectiveTask task,
-        WarDirective directive = default,
-        WarAggressiveness aggressiveness = WarAggressiveness.Balanced,
+        WarIntent intent = WarIntent.Auto,
         string planSentence = "",
         int groupCount = 0,
         int unitCount = 0,
@@ -342,8 +289,7 @@ internal readonly struct WarObjectiveView
         ZoneId = zoneId;
         Side = side;
         Task = task;
-        Directive = directive;
-        Aggressiveness = aggressiveness;
+        Intent = intent;
         PlanSentence = planSentence ?? string.Empty;
         GroupCount = groupCount;
         UnitCount = unitCount;
@@ -391,6 +337,8 @@ internal readonly struct WarGroupView
     public readonly WarGroupActivity Activity;
     public readonly float DestX;
     public readonly float DestZ;
+    public readonly int AssignedSectorId;
+    public readonly WarSectorOrderKind SectorOrder;
     public bool HasDestination => DestX != 0f || DestZ != 0f;
 
     public bool IsSpottedBy(byte viewerSide)
@@ -420,7 +368,9 @@ internal readonly struct WarGroupView
         int[] unitIds = null,
         WarGroupActivity activity = WarGroupActivity.Hold,
         float destX = 0f,
-        float destZ = 0f)
+        float destZ = 0f,
+        int assignedSectorId = 0,
+        WarSectorOrderKind sectorOrder = WarSectorOrderKind.Garrison)
     {
         Id = id;
         Side = side;
@@ -443,6 +393,8 @@ internal readonly struct WarGroupView
         Activity = activity;
         DestX = destX;
         DestZ = destZ;
+        AssignedSectorId = assignedSectorId;
+        SectorOrder = sectorOrder;
     }
 }
 
@@ -475,109 +427,6 @@ internal readonly struct WarGroupTemplateStatusView
         CompositionSummary = compositionSummary ?? string.Empty;
         MissingSummary = missingSummary ?? string.Empty;
         UnitCount = unitCount;
-    }
-}
-
-internal readonly struct WarAirPackageView
-{
-    public readonly int Id;
-    public readonly byte Side;
-    public readonly string Callsign;
-    public readonly WarAirPackageKind Kind;
-    public readonly WarAirPhase Phase;
-    public readonly string FormationId;
-    public readonly bool IsRotary;
-    public readonly int TargetZoneId;
-    public readonly int BaseZoneId;
-    public readonly int AliveCount;
-    public readonly int PlannedCount;
-    public readonly float X;
-    public readonly float Z;
-    public readonly float HeadingDeg;
-    public readonly float TargetX;
-    public readonly float TargetZ;
-    public readonly int LeaderUnitId;
-    public readonly bool PlayerOrdered;
-    public readonly byte SpottedByMask;
-
-    public bool IsSpottedBy(byte viewerSide)
-    {
-        if (viewerSide == 0 || viewerSide == Side) return true;
-        return viewerSide <= 8 && (SpottedByMask & (1 << (viewerSide - 1))) != 0;
-    }
-
-    public WarAirPackageView(
-        int id,
-        byte side,
-        string callsign,
-        WarAirPackageKind kind,
-        WarAirPhase phase,
-        string formationId,
-        bool isRotary,
-        int targetZoneId,
-        int baseZoneId,
-        int aliveCount,
-        int plannedCount,
-        float x,
-        float z,
-        float headingDeg = 0f,
-        float targetX = 0f,
-        float targetZ = 0f,
-        int leaderUnitId = 0,
-        bool playerOrdered = false,
-        byte spottedByMask = 0)
-    {
-        Id = id;
-        Side = side;
-        Callsign = callsign ?? string.Empty;
-        Kind = kind;
-        Phase = phase;
-        FormationId = formationId ?? string.Empty;
-        IsRotary = isRotary;
-        TargetZoneId = targetZoneId;
-        BaseZoneId = baseZoneId;
-        AliveCount = aliveCount;
-        PlannedCount = plannedCount;
-        X = x;
-        Z = z;
-        HeadingDeg = headingDeg;
-        TargetX = targetX;
-        TargetZ = targetZ;
-        LeaderUnitId = leaderUnitId;
-        PlayerOrdered = playerOrdered;
-        SpottedByMask = spottedByMask;
-    }
-}
-
-internal readonly struct WarAirDoctrineView
-{
-    public readonly byte Side;
-    public readonly WarAirPriority Priority;
-    public readonly WarFormationSize FormationSize;
-    public readonly int ActivePackages;
-    public readonly int ActiveAircraft;
-    public readonly int MaxAircraft;
-    public readonly int ReadyAirframesFixed;
-    public readonly int ReadyAirframesRotary;
-
-    public WarAirDoctrineView(
-        byte side,
-        WarAirPriority priority,
-        WarFormationSize formationSize,
-        int activePackages = 0,
-        int activeAircraft = 0,
-        int maxAircraft = 16,
-        int readyAirframesFixed = 0,
-        int readyAirframesRotary = 0)
-    {
-        Side = side;
-        Priority = priority;
-        FormationSize = formationSize;
-        ActivePackages = activePackages;
-        ActiveAircraft = activeAircraft;
-        MaxAircraft = maxAircraft;
-        ReadyAirframesFixed = readyAirframesFixed;
-        ReadyAirframesRotary = readyAirframesRotary;
     }
 }
 
@@ -666,122 +515,6 @@ internal readonly struct WarGeneralView
         TransitEtaS = transitEtaS;
         PhysicalUnitId = physicalUnitId;
         SpottedByEnemy = spottedByEnemy;
-    }
-}
-
-internal readonly struct WarReconZoneView
-{
-    public readonly int ZoneId;
-    public readonly int EstimatedUnitsMin;
-    public readonly int EstimatedUnitsMax;
-    public readonly float LastObservedGameTime;
-    public readonly float Confidence01;
-    public readonly byte TrenchStage;
-    public readonly byte UrbanTier;
-    public readonly int IntactNests;
-    public readonly int InitialNests;
-
-    public WarReconZoneView(
-        int zoneId,
-        int estimatedUnitsMin,
-        int estimatedUnitsMax,
-        float lastObservedGameTime,
-        float confidence01,
-        byte trenchStage = 0,
-        byte urbanTier = 0,
-        int intactNests = 0,
-        int initialNests = 0)
-    {
-        ZoneId = zoneId;
-        EstimatedUnitsMin = estimatedUnitsMin;
-        EstimatedUnitsMax = estimatedUnitsMax;
-        LastObservedGameTime = lastObservedGameTime;
-        Confidence01 = confidence01;
-        TrenchStage = trenchStage;
-        UrbanTier = urbanTier;
-        IntactNests = intactNests;
-        InitialNests = initialNests;
-    }
-}
-
-internal readonly struct WarSpottedGeneralView
-{
-    public readonly int GeneralId;
-    public readonly byte Side;
-    public readonly string Name;
-    public readonly float X;
-    public readonly float Z;
-    public readonly float LastSeenGameTime;
-    public readonly bool InTransit;
-
-    public WarSpottedGeneralView(
-        int generalId,
-        byte side,
-        string name,
-        float x,
-        float z,
-        float lastSeenGameTime,
-        bool inTransit)
-    {
-        GeneralId = generalId;
-        Side = side;
-        Name = name ?? string.Empty;
-        X = x;
-        Z = z;
-        LastSeenGameTime = lastSeenGameTime;
-        InTransit = inTransit;
-    }
-}
-
-internal readonly struct WarTheaterAssetsIntelView
-{
-    public readonly int NavalPatrols;
-    public readonly int NavalScreens;
-    public readonly int FriendlyAirSorties;
-    public readonly int EnemyAirSpotted;
-    public readonly int ActiveTrenchLines;
-    public readonly int ActiveUrbanSieges;
-
-    public WarTheaterAssetsIntelView(
-        int navalPatrols,
-        int navalScreens,
-        int friendlyAirSorties,
-        int enemyAirSpotted,
-        int activeTrenchLines,
-        int activeUrbanSieges)
-    {
-        NavalPatrols = navalPatrols;
-        NavalScreens = navalScreens;
-        FriendlyAirSorties = friendlyAirSorties;
-        EnemyAirSpotted = enemyAirSpotted;
-        ActiveTrenchLines = activeTrenchLines;
-        ActiveUrbanSieges = activeUrbanSieges;
-    }
-}
-
-internal readonly struct WarIntelFowView
-{
-    public static readonly WarIntelFowView Empty = new WarIntelFowView(
-        0,
-        Array.Empty<WarReconZoneView>(),
-        Array.Empty<WarSpottedGeneralView>(),
-        default);
-
-    public readonly byte ViewerSide;
-    public readonly WarReconZoneView[] ReconZones;
-    public readonly WarSpottedGeneralView[] SpottedGenerals;
-    public readonly WarTheaterAssetsIntelView AssetsIntel;
-
-    public WarIntelFowView(
-        byte viewerSide,
-        WarReconZoneView[] reconZones,
-        WarSpottedGeneralView[] spottedGenerals,
-        WarTheaterAssetsIntelView assetsIntel)
-    {
-        ViewerSide = viewerSide;
-        ReconZones = reconZones ?? Array.Empty<WarReconZoneView>();
-        SpottedGenerals = spottedGenerals ?? Array.Empty<WarSpottedGeneralView>();
-        AssetsIntel = assetsIntel;
     }
 }
 
@@ -908,35 +641,8 @@ internal readonly struct WarEffectView
     }
 }
 
-internal enum WarVerbKind : byte
-{
-    Directive = 0,
-    Aggressiveness = 1,
-}
-
-/// <summary>The order for one town. Auto leaves it to the staff; on a town that is not ours, Hold means: leave it alone.</summary>
+/// <summary>Retained for compatibility with non-STR readers (WorldMarks) until switched to sectors.</summary>
 internal enum WarIntent : byte { Auto = 0, Hold = 1, Withdraw = 2, Secure = 4 }
-internal enum WarPriority : byte { Normal, Main, Economy }
-internal enum WarSupport : byte { Auto, Opening, Manual }
-
-internal struct WarDirective
-{
-    public WarIntent Intent;
-    public WarPriority Priority;
-    public WarSupport Support;
-    public bool AirAssault;
-
-    public readonly bool IsValid =>
-        Intent is WarIntent.Auto or WarIntent.Hold or WarIntent.Withdraw or WarIntent.Secure &&
-        Priority <= WarPriority.Economy && Support <= WarSupport.Manual && (!AirAssault || Intent == WarIntent.Secure);
-
-    public readonly bool AllowsOffensive => Intent is WarIntent.Auto or WarIntent.Secure;
-
-    /// <summary>Nobody gave this town an order.</summary>
-    public readonly bool IsDefault => Intent == WarIntent.Auto && Priority == WarPriority.Normal && Support == WarSupport.Auto;
-
-    public readonly int PriorityRank => Priority == WarPriority.Main ? 0 : Priority == WarPriority.Economy ? 2 : 1;
-}
 
 internal enum WarSeatMode : byte
 {
@@ -986,18 +692,6 @@ internal readonly struct WarSeatView
     }
 }
 
-internal struct WarOrder
-{
-    public WarDirective Directive;
-    public byte Side;
-    public WarVerbKind Verb;
-    /// <summary>The town the order is about.</summary>
-    public int ZoneId;
-    public WarAggressiveness Aggressiveness;
-    /// <summary>Battle groups to send to <see cref="ZoneId"/> with this order; null = leave them where they are.</summary>
-    public int[] GroupIds;
-}
-
 internal readonly struct WarContractView
 {
     public readonly int Id;
@@ -1017,6 +711,7 @@ internal readonly struct WarContractView
     public readonly WarContractStatus Status;
     public readonly string AcceptedByName;
     public readonly ulong AcceptedByPlayerId;
+    public readonly int SectorId;
 
     public WarContractView(
         int id,
@@ -1035,7 +730,8 @@ internal readonly struct WarContractView
         float expiresAt,
         WarContractStatus status,
         string acceptedByName,
-        ulong acceptedByPlayerId = 0)
+        ulong acceptedByPlayerId = 0,
+        int sectorId = 0)
     {
         Id = id;
         Side = side;
@@ -1054,91 +750,7 @@ internal readonly struct WarContractView
         Status = status;
         AcceptedByName = acceptedByName ?? string.Empty;
         AcceptedByPlayerId = acceptedByPlayerId;
-    }
-}
-
-internal readonly struct WarWorldEventView
-{
-    public readonly string Id;
-    public readonly string Title;
-    public readonly string Summary;
-    public readonly string PosterId;
-    public readonly byte TargetSide;
-    public readonly float StartedAt;
-    public readonly float EndsAt;
-
-    public bool Active => !string.IsNullOrEmpty(Id);
-
-    public WarWorldEventView(
-        string id,
-        string title,
-        string summary,
-        string posterId,
-        byte targetSide,
-        float startedAt,
-        float endsAt)
-    {
-        Id = id ?? string.Empty;
-        Title = title ?? string.Empty;
-        Summary = summary ?? string.Empty;
-        PosterId = posterId ?? string.Empty;
-        TargetSide = targetSide;
-        StartedAt = startedAt;
-        EndsAt = endsAt;
-    }
-}
-
-internal readonly struct WarBattleFlareView
-{
-    public readonly float X;
-    public readonly float Z;
-    public readonly int ZoneId;
-    public readonly byte Side;
-    public readonly float UntilGameTime;
-
-    public WarBattleFlareView(float x, float z, int zoneId, byte side, float untilGameTime)
-    {
-        X = x;
-        Z = z;
-        ZoneId = zoneId;
-        Side = side;
-        UntilGameTime = untilGameTime;
-    }
-}
-
-internal readonly struct WarOrderPreview
-{
-    public readonly bool Valid;
-    public readonly WarVerbKind Verb;
-    public readonly int ZoneId;
-    public readonly WarDirective Directive;
-    public readonly WarAggressiveness Aggressiveness;
-    public readonly float OddsRatio;
-    public readonly float EtaSeconds;
-    public readonly string SummaryLine;
-    /// <summary>An attack's towns, the ordered one last.</summary>
-    public readonly int[] PathZoneIds;
-
-    public WarOrderPreview(
-        bool valid,
-        WarVerbKind verb,
-        int zoneId,
-        WarDirective directive,
-        WarAggressiveness aggressiveness,
-        float oddsRatio,
-        float etaSeconds,
-        string summaryLine,
-        int[] pathZoneIds = null)
-    {
-        Valid = valid;
-        Verb = verb;
-        ZoneId = zoneId;
-        Directive = directive;
-        Aggressiveness = aggressiveness;
-        OddsRatio = oddsRatio;
-        EtaSeconds = etaSeconds;
-        SummaryLine = summaryLine ?? string.Empty;
-        PathZoneIds = pathZoneIds ?? Array.Empty<int>();
+        SectorId = sectorId;
     }
 }
 
@@ -1187,6 +799,7 @@ internal enum WarOpsActionId : byte
     Sabotage = 10,
     WatchPost = 11,
     TungstenRod = 12,
+    DropPod = 13,
 }
 
 internal readonly struct WarOpsSiteView
@@ -1453,7 +1066,7 @@ internal struct WarEffectSpec
 
 internal readonly struct WarSnapshotView
 {
-    public static readonly WarSnapshotView Empty = new WarSnapshotView(0, 0, 0, 0f, null, null, null);
+    public static readonly WarSnapshotView Empty = new WarSnapshotView(0, 0, 0, 0f, null, null);
 
     public readonly int Revision;
     public readonly int TopologyRevision;
@@ -1461,20 +1074,21 @@ internal readonly struct WarSnapshotView
     public readonly float GameTime;
     public readonly IReadOnlyList<WarZoneView> Zones;
     public readonly IReadOnlyList<WarLinkView> Links;
-    /// <summary>Towns somebody has to hold or take, both sides; a viewer's snapshot has only their own side's.</summary>
-    public readonly IReadOnlyList<WarObjectiveView> Objectives;
-    public readonly IReadOnlyList<WarOffensiveView> Offensives;
+    public readonly IReadOnlyList<WarSectorView> Sectors;
+    public readonly IReadOnlyList<WarSectorLinkView> SectorLinks;
+    public readonly IReadOnlyList<WarSectorBorderEdge> SectorBorders;
     public readonly IReadOnlyList<WarEffectView> Effects;
     public readonly IReadOnlyList<WarContractView> Contracts;
-    public readonly IReadOnlyList<WarBattleFlareView> BattleFlares;
-    public readonly WarWorldEventView ActiveWorldEvent;
     public readonly WarGroupView[] Groups;
-    public readonly WarAirPackageView[] AirPackages;
-    public readonly WarAirDoctrineView[] AirDoctrines;
     public readonly WarGeneralView[] Generals;
-    public readonly WarReconZoneView[] ReconZones;
-    public readonly WarSpottedGeneralView[] SpottedGenerals;
-    public readonly WarTheaterAssetsIntelView AssetsIntel;
+    public readonly IReadOnlyList<WarOpsSiteView> OpsSites;
+    public readonly WarEconomyTelemetryView Economy;
+    public readonly WarCategoryProductionView Category;
+    public readonly IReadOnlyList<WarPlantView> Plants;
+    public readonly IReadOnlyList<WarSeatView> Seats;
+    // Retained empty-defaulted for non-STR readers (OpsPlanner, SpaceOpsHandler, WorldMarks) until Wave 2/3 switches them to Sectors.
+    public readonly IReadOnlyList<WarObjectiveView> Objectives;
+    public readonly IReadOnlyList<WarOffensiveView> Offensives;
 
     public WarSnapshotView(
         int revision,
@@ -1483,19 +1097,20 @@ internal readonly struct WarSnapshotView
         float gameTime,
         IReadOnlyList<WarZoneView> zones,
         IReadOnlyList<WarLinkView> links,
-        IReadOnlyList<WarObjectiveView> objectives,
-        IReadOnlyList<WarOffensiveView> offensives = null,
+        IReadOnlyList<WarSectorView> sectors = null,
+        IReadOnlyList<WarSectorLinkView> sectorLinks = null,
+        IReadOnlyList<WarSectorBorderEdge> sectorBorders = null,
         IReadOnlyList<WarEffectView> effects = null,
         IReadOnlyList<WarContractView> contracts = null,
-        IReadOnlyList<WarBattleFlareView> battleFlares = null,
-        WarWorldEventView activeWorldEvent = default,
         WarGroupView[] groups = null,
-        WarAirPackageView[] airPackages = null,
-        WarAirDoctrineView[] airDoctrines = null,
         WarGeneralView[] generals = null,
-        WarReconZoneView[] reconZones = null,
-        WarSpottedGeneralView[] spottedGenerals = null,
-        WarTheaterAssetsIntelView assetsIntel = default)
+        IReadOnlyList<WarOpsSiteView> opsSites = null,
+        WarEconomyTelemetryView economy = default,
+        WarCategoryProductionView category = default,
+        IReadOnlyList<WarPlantView> plants = null,
+        IReadOnlyList<WarSeatView> seats = null,
+        IReadOnlyList<WarObjectiveView> objectives = null,
+        IReadOnlyList<WarOffensiveView> offensives = null)
     {
         Revision = revision;
         TopologyRevision = topologyRevision;
@@ -1503,30 +1118,52 @@ internal readonly struct WarSnapshotView
         GameTime = gameTime;
         Zones = zones ?? Array.Empty<WarZoneView>();
         Links = links ?? Array.Empty<WarLinkView>();
-        Objectives = objectives ?? Array.Empty<WarObjectiveView>();
-        Offensives = offensives ?? Array.Empty<WarOffensiveView>();
+        Sectors = sectors ?? Array.Empty<WarSectorView>();
+        SectorLinks = sectorLinks ?? Array.Empty<WarSectorLinkView>();
+        SectorBorders = sectorBorders ?? Array.Empty<WarSectorBorderEdge>();
         Effects = effects ?? Array.Empty<WarEffectView>();
         Contracts = contracts ?? Array.Empty<WarContractView>();
-        BattleFlares = battleFlares ?? Array.Empty<WarBattleFlareView>();
-        ActiveWorldEvent = activeWorldEvent;
         Groups = groups ?? Array.Empty<WarGroupView>();
-        AirPackages = airPackages ?? Array.Empty<WarAirPackageView>();
-        AirDoctrines = airDoctrines ?? Array.Empty<WarAirDoctrineView>();
         Generals = generals ?? Array.Empty<WarGeneralView>();
-        ReconZones = reconZones ?? Array.Empty<WarReconZoneView>();
-        SpottedGenerals = spottedGenerals ?? Array.Empty<WarSpottedGeneralView>();
-        AssetsIntel = assetsIntel;
+        OpsSites = opsSites ?? Array.Empty<WarOpsSiteView>();
+        Economy = economy;
+        Category = category;
+        Plants = plants ?? Array.Empty<WarPlantView>();
+        Seats = seats ?? Array.Empty<WarSeatView>();
+        Objectives = objectives ?? Array.Empty<WarObjectiveView>();
+        Offensives = offensives ?? Array.Empty<WarOffensiveView>();
     }
 
-    /// <summary>Default with <see cref="WarObjectiveView.Exists"/> false when the side has no business there.</summary>
-    public bool TryGetObjective(byte side, int zoneId, out WarObjectiveView objective)
+    public bool TryGetSector(int sectorId, out WarSectorView sector)
     {
-        for (int i = 0; zoneId > 0 && i < Objectives.Count; i++)
+        if (sectorId > 0 && Sectors != null)
         {
-            objective = Objectives[i];
-            if (objective.ZoneId == zoneId && objective.Side == side) return true;
+            for (int i = 0; i < Sectors.Count; i++)
+            {
+                sector = Sectors[i];
+                if (sector.Id == sectorId) return true;
+            }
         }
-        objective = default;
+        sector = default;
+        return false;
+    }
+
+    public bool TryGetSectorOfZone(int zoneId, out WarSectorView sector)
+    {
+        if (zoneId > 0 && Sectors != null)
+        {
+            for (int i = 0; i < Sectors.Count; i++)
+            {
+                WarSectorView s = Sectors[i];
+                int[] zids = s.ZoneIds;
+                if (zids == null) continue;
+                for (int j = 0; j < zids.Length; j++)
+                {
+                    if (zids[j] == zoneId) { sector = s; return true; }
+                }
+            }
+        }
+        sector = default;
         return false;
     }
 }
@@ -1610,33 +1247,5 @@ internal struct WarEconomyTelemetryView
     public float[] FundsHistory;
     public float[] IndustryHistory;
     public float[] ManpowerHistory;
-}
-
-internal enum WarFocusStatus : byte
-{
-    Locked = 0,
-    Available = 1,
-    Active = 2,
-    Completed = 3,
-    MutuallyExcluded = 4,
-}
-
-/// <summary>One focus. Nodes sharing a lane and tier are an either-or pick; a tier opens once the tier above it is done.</summary>
-internal struct WarFocusNodeView
-{
-    public int Id;
-    public byte Lane, Tier;
-    public int DurationSec;
-    public string Title, Lore, Effects;
-    public WarFocusStatus Status;
-}
-
-internal struct WarFocusTreeView
-{
-    public byte Side;
-    public int ActiveFocusId;
-    public float ActiveProgress01;
-    public float RemainingSeconds;
-    public WarFocusNodeView[] Nodes;
 }
 

@@ -6,6 +6,7 @@ using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Effects.PostFx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Util;
@@ -64,29 +65,29 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private float radiationGrainBase;
     private Light flashLight;
     private Light capBounceLight;
+    private Light craterBounceLight;
     private bool capLightRegistered;
-    private float flashExposure, winterBlend, falloutBlend, darkBlend, fireBlend, nightBlend;
+    internal float falloutBlend;
+    private float flashExposure, winterBlend, darkBlend, fireBlend, nightBlend;
     private Color beforeFogColor, writtenFogColor, beforeSunColor, writtenSunColor;
+    private Color beforeAmbientSky, writtenAmbientSky, beforeAmbientEquator, writtenAmbientEquator, beforeAmbientGround, writtenAmbientGround;
     private float radiationStrength, beforeFog, writtenFog, beforeAmbient, writtenAmbient, beforeSun, writtenSun;
     private static readonly int NukeSunId = Shader.PropertyToID("_NukeSun");
     private static readonly int NukeAirId = Shader.PropertyToID("_NukeAir");
+    private static readonly int NukeAtmoId = Shader.PropertyToID("_NukeAtmo");
+    private static readonly int NukeSite0Id = Shader.PropertyToID("_NukeSite0");
     private Light hazeSun;
     private bool hazeApplied;
     private Material beforeSkybox, falloutSkybox;
     private static readonly string[] SkyColours = { "_SkyColor", "_SkyColorAzimuth", "_SkyColorBright", "_SkyColorHorizon" };
     private readonly Color[] beforeSkyColours = new Color[SkyColours.Length];
-    private Sa74LookSample look;
-    private AudioSource geiger;
-    private AudioClip crackle;
-
-    private AudioSource wasteland;
-    private float wastelandLevel;
+    private Sa74AtmosphereSample atmo;
     private LevelInfo winterLevel;
     private float beforeConditions, beforeCloudHeight;
     private bool winterCaptured;
 
     // At night the scene is already dark: most of the ash darkening is eased off so it stays playable without NVG.
-    internal float AtmosphereExposure => -(darkBlend * 0.68f + fireBlend * .24f * (1f - darkBlend)) * (1f - .75f * nightBlend);
+    internal float AtmosphereExposure => atmo.ExposureOffsetEv;
 
     private void Awake() => Instance = this;
     internal static bool Active => Sites.Count != 0;
@@ -370,8 +371,13 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         volume.priority = .9f;
         volume.sharedProfile = profile;
         bloom = profile.Add<Bloom>();
-        bloom.threshold.Override(0.95f); bloom.scatter.Override(.76f);
-        if (RenderSettings.skybox != null)
+        bloom.threshold.Override(1.10f); bloom.scatter.Override(.76f);
+        bloom.tint.Override(Color.white);
+        bloom.highQualityFiltering.Override(true);
+        // Only clone the vanilla skybox when Boscali/AtmosphereSky is NOT active; AtmosphereSky reads NuclearAtmosphereState
+        // directly to drive physical 360-degree volcanic dust, flash scatter, and firestorm horizon glow without shader conflicts.
+        if (RenderSettings.skybox != null &&
+            (RenderSettings.skybox.shader == null || RenderSettings.skybox.shader.name != "Boscali/AtmosphereSky"))
         {
             beforeSkybox = RenderSettings.skybox;
             falloutSkybox = new Material(beforeSkybox) { name = "SA-74N native ash sky" };
@@ -392,8 +398,15 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         capBounceLight.color = new Color(1f, .91f, .72f); capBounceLight.intensity = 0f;
         capBounceLight.range = 120000f; capBounceLight.enabled = false;
         capLightRegistered = false;
+        // Dedicated non-ExposureController-registered Point light so glowing crater/firestorm embers light low aircraft and
+        // nearby terrain with warm pulsing underglow without triggering native auto-exposure crush.
+        var craterLightObject = new GameObject("SA-74N crater ember light");
+        craterLightObject.transform.SetParent(dressing.transform, false);
+        craterBounceLight = craterLightObject.AddComponent<Light>();
+        craterBounceLight.type = LightType.Point; craterBounceLight.shadows = LightShadows.None;
+        craterBounceLight.color = new Color(1f, 0.34f, 0.10f); craterBounceLight.intensity = 0f;
+        craterBounceLight.range = 24000f; craterBounceLight.enabled = false;
         ashFall = new Sa74AshFall();
-        CreateGeiger();
     }
 
     private void UpdateAsh(Camera camera, LevelInfo level, float intensity, float localFire, Light sun)
@@ -424,6 +437,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (Mathf.Approximately(RenderSettings.fogDensity, writtenFog)) RenderSettings.fogDensity = beforeFog;
         if (SameColor(RenderSettings.fogColor, writtenFogColor)) RenderSettings.fogColor = beforeFogColor;
         if (Mathf.Approximately(RenderSettings.ambientIntensity, writtenAmbient)) RenderSettings.ambientIntensity = beforeAmbient;
+        if (SameColor(RenderSettings.ambientSkyColor, writtenAmbientSky)) RenderSettings.ambientSkyColor = beforeAmbientSky;
+        if (SameColor(RenderSettings.ambientEquatorColor, writtenAmbientEquator)) RenderSettings.ambientEquatorColor = beforeAmbientEquator;
+        if (SameColor(RenderSettings.ambientGroundColor, writtenAmbientGround)) RenderSettings.ambientGroundColor = beforeAmbientGround;
         if (hazeSun != null && Mathf.Approximately(hazeSun.intensity, writtenSun)) hazeSun.intensity = beforeSun;
         if (hazeSun != null && SameColor(hazeSun.color, writtenSunColor)) hazeSun.color = beforeSunColor;
         hazeSun = null;
@@ -433,22 +449,28 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private static bool SameColor(Color a, Color b) => ((Vector4)a - (Vector4)b).sqrMagnitude < 1e-10f;
     private static float Luminance(Color c) => c.r * .2126f + c.g * .7152f + c.b * .0722f;
 
-    private static void PublishAftermathLight(Vector4 sun, Vector4 air)
+    private static void PublishAftermathLight(Vector4 sun, Vector4 air, Vector4 nukeAtmo, Vector4 nukeSite0)
     {
         Shader.SetGlobalVector(NukeSunId, sun);
         Shader.SetGlobalVector(NukeAirId, air);
+        Shader.SetGlobalVector(NukeAtmoId, nukeAtmo);
+        Shader.SetGlobalVector(NukeSite0Id, nukeSite0);
     }
 
-    private void AftermathHaze(LevelInfo level)
+    private void AftermathHaze(LevelInfo level, Vector3 primaryGlobal, float primaryGroundGlobalY, float primaryYieldScale,
+        float primaryEmberGlow, float earlySunYield, float earlyAmbientYield, float earlyFireballDrive)
     {
         beforeFog = RenderSettings.fogDensity;
         if (beforeFog > .02f)
         {
-            PublishAftermathLight(Vector4.zero, Vector4.zero);
+            PublishAftermathLight(Vector4.zero, Vector4.zero, Vector4.zero, Vector4.zero);
             return;
         }
         beforeFogColor = RenderSettings.fogColor;
         beforeAmbient = RenderSettings.ambientIntensity;
+        beforeAmbientSky = RenderSettings.ambientSkyColor;
+        beforeAmbientEquator = RenderSettings.ambientEquatorColor;
+        beforeAmbientGround = RenderSettings.ambientGroundColor;
         hazeSun = level != null ? level.sun : null;
         if (hazeSun != null)
         {
@@ -456,36 +478,77 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             beforeSunColor = hazeSun.color;
         }
 
-        // Thick, but never a hard fog stripe at the horizon: the density heads for a ceiling rather than multiplying a clear map's
-        // near-zero fog into nothing.
-        float thick = Mathf.Clamp01((look.FogScale - 1f) / 2.5f);
-        writtenFog = Mathf.Max(beforeFog, Mathf.Max(beforeFog * look.FogScale, Mathf.Lerp(beforeFog, .0001f, thick)));
+        // Altitude-layered apocalyptic nuclear haze across the battlefield, capped so already-humid/cloudy maps never
+        // multiply into an opaque soup wall hiding the glowing trinitite crater from 1.2-2.2 km away.
+        writtenFog = Sa74AtmosphereModel.CappedAftermathFogDensity(beforeFog, atmo.FogScale, atmo.FogFloorDensity);
         RenderSettings.fogDensity = writtenFog;
-        // Weather's clouds read fogColor and the sun before this runs (order 100 < 2000), so the plume is given the same change by
-        // hand (_NukeAir, _NukeSun) and the world's fog stays near theirs: far clouds must not seam against the terrain at the
-        // horizon. The red dusk lives mostly in the light, the grade and the sky tint.
+
+        // Luminance-aware target fog tint so daytime moves cleanly into bruised copper / cold slate while night stays dark
+        // (with a dim crimson firestorm horizon floor when fires rage at night).
         float fogLuminance = Luminance(beforeFogColor);
-        Color slateFog = new Color(fogLuminance * .48f, fogLuminance * .46f, fogLuminance * .48f, beforeFogColor.a);
-        Color warmFog = new Color(fogLuminance * .60f, fogLuminance * .46f, fogLuminance * .38f, beforeFogColor.a);
-        writtenFogColor = Color.Lerp(beforeFogColor, Color.Lerp(slateFog, warmFog, look.FogWarmth), look.FogBlend);
+        float dayScale = Mathf.Clamp(fogLuminance / 0.62f, 0.12f, 1.25f);
+        float fireNightFloor = atmo.Firestorm01 * 0.24f;
+        Color targetFog = new Color(
+            atmo.FogR * Mathf.Max(dayScale, fireNightFloor * 1.30f),
+            atmo.FogG * Mathf.Max(dayScale, fireNightFloor * 0.70f),
+            atmo.FogB * Mathf.Max(dayScale, fireNightFloor * 0.45f),
+            beforeFogColor.a);
+        writtenFogColor = Color.Lerp(beforeFogColor, targetFog, atmo.FogBlend);
         RenderSettings.fogColor = writtenFogColor;
-        writtenAmbient = beforeAmbient * look.AmbientScale;
+
+        // Trilight ambient tinting: during T+0..20s step down ambient cleanly with cool shadow contrast so hillsides facing
+        // away from the blazing fireball fall into dramatic silhouette; later grade into firestorm dusk & cold nuclear winter.
+        float combinedAmbientScale = atmo.AmbientScale * earlyAmbientYield;
+        writtenAmbient = beforeAmbient * combinedAmbientScale;
         RenderSettings.ambientIntensity = writtenAmbient;
+        float skyLum = Mathf.Clamp(Luminance(beforeAmbientSky) / 0.50f, 0.14f, 1.35f);
+        float eqLum = Mathf.Clamp(Luminance(beforeAmbientEquator) / 0.48f, 0.14f, 1.35f);
+        float gndLum = Mathf.Clamp(Luminance(beforeAmbientGround) / 0.28f, 0.14f, 1.35f);
+        float fireEqFloor = atmo.Firestorm01 * 0.28f;
+        Color targetSky = new Color(atmo.AmbientSkyR * skyLum, atmo.AmbientSkyG * skyLum, atmo.AmbientSkyB * skyLum, beforeAmbientSky.a);
+        Color targetEq = new Color(
+            atmo.AmbientEquatorR * Mathf.Max(eqLum, fireEqFloor * 1.20f),
+            atmo.AmbientEquatorG * Mathf.Max(eqLum, fireEqFloor * 0.65f),
+            atmo.AmbientEquatorB * Mathf.Max(eqLum, fireEqFloor * 0.40f),
+            beforeAmbientEquator.a);
+        Color targetGnd = new Color(
+            atmo.AmbientGroundR * Mathf.Max(gndLum, fireEqFloor * 1.10f),
+            atmo.AmbientGroundG * Mathf.Max(gndLum, fireEqFloor * 0.55f),
+            atmo.AmbientGroundB * Mathf.Max(gndLum, fireEqFloor * 0.35f),
+            beforeAmbientGround.a);
+        Color earlyShadowSky = new Color(beforeAmbientSky.r * 0.52f, beforeAmbientSky.g * 0.64f, beforeAmbientSky.b * 0.88f, beforeAmbientSky.a);
+        Color earlyShadowEq = new Color(beforeAmbientEquator.r * 0.56f, beforeAmbientEquator.g * 0.64f, beforeAmbientEquator.b * 0.78f, beforeAmbientEquator.a);
+        Color earlyShadowGnd = new Color(beforeAmbientGround.r * 0.46f, beforeAmbientGround.g * 0.50f, beforeAmbientGround.b * 0.60f, beforeAmbientGround.a);
+        float earlyMix = Mathf.Clamp01(earlyFireballDrive * (1f - atmo.AmbientTintBlend) * (1f - 0.65f * nightBlend));
+        writtenAmbientSky = Color.Lerp(Color.Lerp(beforeAmbientSky, earlyShadowSky, earlyMix), targetSky, atmo.AmbientTintBlend);
+        writtenAmbientEquator = Color.Lerp(Color.Lerp(beforeAmbientEquator, earlyShadowEq, earlyMix), targetEq, atmo.AmbientTintBlend);
+        writtenAmbientGround = Color.Lerp(Color.Lerp(beforeAmbientGround, earlyShadowGnd, earlyMix), targetGnd, atmo.AmbientTintBlend);
+        RenderSettings.ambientSkyColor = writtenAmbientSky;
+        RenderSettings.ambientEquatorColor = writtenAmbientEquator;
+        RenderSettings.ambientGroundColor = writtenAmbientGround;
+
         Vector4 sunLight = Vector4.zero;
         if (hazeSun != null)
         {
-            writtenSun = beforeSun * look.SunDim;
+            writtenSun = beforeSun * atmo.SunDim * earlySunYield;
             hazeSun.intensity = writtenSun;
-            writtenSunColor = new Color(beforeSunColor.r, beforeSunColor.g * look.SunTintG, beforeSunColor.b * look.SunTintB, beforeSunColor.a);
+            writtenSunColor = new Color(
+                beforeSunColor.r * atmo.SunTintR,
+                beforeSunColor.g * atmo.SunTintG,
+                beforeSunColor.b * atmo.SunTintB,
+                beforeSunColor.a);
             hazeSun.color = writtenSunColor;
-            sunLight = new Vector4(look.SunDim, look.SunDim * look.SunTintG, look.SunDim * look.SunTintB, look.AmbientScale);
+            // Publish aftermath sun/ambient state to cloud shaders without folding the temporary early-fireball terrain sun yield into high clouds.
+            sunLight = new Vector4(atmo.SunDim * atmo.SunTintR, atmo.SunDim * atmo.SunTintG, atmo.SunDim * atmo.SunTintB, atmo.AmbientScale);
         }
         Vector4 airLight = new Vector4(
             Mathf.Clamp(writtenFog / Mathf.Max(beforeFog, 1e-6f), 1f, 8f),
             Mathf.Clamp(writtenFogColor.r / Mathf.Max(beforeFogColor.r, 1e-3f), .2f, 3f),
             Mathf.Clamp(writtenFogColor.g / Mathf.Max(beforeFogColor.g, 1e-3f), .2f, 3f),
             Mathf.Clamp(writtenFogColor.b / Mathf.Max(beforeFogColor.b, 1e-3f), .2f, 3f));
-        PublishAftermathLight(sunLight, airLight);
+        Vector4 nukeAtmo = new Vector4(atmo.AshOvercast01, atmo.Firestorm01, atmo.Winter01, primaryEmberGlow);
+        Vector4 nukeSite0 = new Vector4(primaryGlobal.x, primaryGroundGlobalY, primaryGlobal.z, primaryYieldScale);
+        PublishAftermathLight(sunLight, airLight, nukeAtmo, nukeSite0);
         hazeApplied = true;
         if (falloutSkybox != null && RenderSettings.skybox == falloutSkybox)
             for (int i = 0; i < SkyColours.Length; i++)
@@ -508,49 +571,43 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             }
     }
 
-    private void CreateGeiger()
-    {
-        crackle = SfxClips.Get("sa74-geiger");
-        if (crackle != null)
-        {
-            geiger = dressing.AddComponent<AudioSource>();
-            geiger.clip = crackle; geiger.loop = true; geiger.playOnAwake = false; geiger.spatialBlend = 0f;
-            geiger.volume = 0f; geiger.priority = 96;
-        }
-        AudioClip bed = SfxClips.Get("sa74-aftermath");
-        if (bed != null)
-        {
-            wasteland = dressing.AddComponent<AudioSource>();
-            wasteland.clip = bed; wasteland.loop = true; wasteland.playOnAwake = false; wasteland.spatialBlend = 0f;
-            wasteland.volume = 0f; wasteland.priority = 100;
-        }
-    }
-
     private void LateUpdate()
     {
         if (!Active) return;
         if (!Application.isBatchMode) Sa74PowerCut.Tick();
         CaptureWinter();
-        Winter(NetworkSceneSingleton<LevelInfo>.i);
+        LevelInfo levelNow = NetworkSceneSingleton<LevelInfo>.i;
+        Winter(levelNow);
         if (Application.isBatchMode) return;
         EnsureDressing();
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Camera camera = cameras != null ? cameras.mainCamera : null;
         if (camera == null) camera = Camera.main;
-        bool nv = GameAccess.TryGetNightVisionState(out _, out bool night) && night;
+        bool nv = GameAccess.TryGetNightVisionState(out bool nvSelected, out bool nvActive) && (nvSelected || nvActive);
         if (volume != null) volume.enabled = !nv;
         bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
 
+        Light sunNow = levelNow != null ? levelNow.sun : null;
+        nightBlend = sunNow != null ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.08f, .15f, -sunNow.transform.forward.y)) : 0f;
         Vector3 observerGlobal = camera != null ? camera.transform.position.ToGlobalPosition().AsVector3() : Vector3.zero;
+        float cameraAltM = Mathf.Max(0f, observerGlobal.y);
+
         float illumination = 0f, ember = 0f, actinicMix = 0f, maxPlume = 0f;
+        float earlyFireballDrive = 0f, earlySunYield = 1f, earlyAmbientYield = 1f;
         float localFall = 0f, localFire = 0f, oldest = 0f;
+        float maxFlash01 = 0f, maxThermal01 = 0f, maxIon01 = 0f;
         Vector3 source = Vector3.zero, emberSource = Vector3.zero;
         Site bestFlashSite = null;
         float bestFlashPulse = 0f;
         float bestFlashAge = 0f;
+        float bestLightAge = 0f, bestLightYield = DefaultYieldKilotons;
         float bestThermalStop = 0f;
         Site bestBounceSite = null;
         float bestBounceScore = 0f, bestBounceAge = 0f, bestBouncePulse = 0f, bestBounceIon = 0f, bestBounceEmber = 0f;
+        Site primarySite = Sites[Sites.Count - 1];
+        float primaryScore = -1f;
+        float dominantAtmoScore = -1f;
+        Sa74AtmosphereSample dominantAtmo = default;
         float shockRadius = ShockRadius;
         radiationStrength = 0f;
         flashExposure = fireBlend = 0f;
@@ -562,16 +619,36 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             float decay = Mathf.Clamp(Sa74ExposureMath.FalloutDoseRateFactorFromSeconds(age), 0.015f, 2f);
             oldest = Mathf.Max(oldest, age);
             float pulse = Sa74Flash.DoubleFlash(age, site.YieldKilotons);
+            float thermal = Sa74Flash.ThermalPulse(age, site.YieldKilotons);
             float ion = Sa74Flash.IonHalo(age);
+            maxFlash01 = Mathf.Max(maxFlash01, pulse);
+            maxThermal01 = Mathf.Max(maxThermal01, Mathf.Clamp01(thermal / 0.88f));
+            maxIon01 = Mathf.Max(maxIon01, ion);
+
+            Sa74AtmosphereSample siteAtmo = Sa74AtmosphereModel.Evaluate(age, site.YieldKilotons, nightBlend, cameraAltM, site.IsWaterBurst, site.BurstHeightM);
+            float atmoScore = siteAtmo.AshDark01 + siteAtmo.Firestorm01 * 0.85f;
+            if (atmoScore > dominantAtmoScore)
+            {
+                dominantAtmoScore = atmoScore;
+                dominantAtmo = siteAtmo;
+            }
+            float pScore = Mathf.Max(pulse * 2.5f, Mathf.Max(siteAtmo.Firestorm01 * 1.4f, 0.25f / (1f + age * 0.005f)));
+            if (pScore > primaryScore)
+            {
+                primaryScore = pScore;
+                primarySite = site;
+            }
+
             if (pulse > bestFlashPulse && age < 25f)
             {
                 bestFlashPulse = pulse;
                 bestFlashSite = site;
                 bestFlashAge = age;
             }
-            float bounceEmber = Sa74CloudKinematics.Evaluate(age, site.YieldKilotons, site.BurstHeightM).EmberStrength * 0.25f;
+            Sa74CloudSample siteKin = Sa74CloudKinematics.Evaluate(age, site.YieldKilotons, site.BurstHeightM);
+            float bounceEmber = siteKin.EmberStrength * 0.25f;
             float bounceScore = Mathf.Max(pulse, bounceEmber);
-            if (age < 180f && bounceScore > bestBounceScore)
+            if (age < 120f && bounceScore > bestBounceScore)
             {
                 bestBounceScore = bounceScore;
                 bestBounceSite = site;
@@ -580,30 +657,44 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
                 bestBounceIon = ion;
                 bestBounceEmber = bounceEmber;
             }
-            float fire = Sa74Flash.Firestorm(age);
+            float fire = siteAtmo.Firestorm01;
             fireBlend = Mathf.Max(fireBlend, fire);
             if (camera == null) continue;
 
-            Vector3 from = site.Position.ToLocalPosition() + Vector3.up * 500f;
-            Vector3 toward = from - camera.transform.position;
+            Vector3 siteLocal = site.Position.ToLocalPosition();
+            float siteGroundY = siteLocal.y - site.GroundClearance;
+            float siteFireballAlt = Mathf.Max(350f, Mathf.Max(site.BurstHeightM, siteKin.CapAltitude * 0.65f));
+            Vector3 fireballOrigin = new Vector3(siteLocal.x, siteGroundY + siteFireballAlt, siteLocal.z);
+            Vector3 fireOrigin = new Vector3(siteLocal.x, siteGroundY + 350f, siteLocal.z);
+            Vector3 toward = fireballOrigin - camera.transform.position;
             float distance = toward.magnitude;
             float proximity = Mathf.Clamp01(1f - distance / shockRadius);
             radiationStrength = Mathf.Max(radiationStrength, proximity * proximity * decay);
+            Sa74AtmosphereModel.EarlyFireballContrast(age, site.YieldKilotons, distance, nightBlend, reducedFlashes,
+                out float fbDrive, out float fbSunYield, out float fbAmbYield);
+            if (fbDrive > earlyFireballDrive)
+            {
+                earlyFireballDrive = fbDrive;
+                earlySunYield = fbSunYield;
+                earlyAmbientYield = fbAmbYield;
+            }
             float range = Sa74Flash.Range(distance);
-            float light = pulse * range;
+            float light = Mathf.Max(pulse * range, fbDrive * 0.92f);
             if (light > illumination)
             {
                 illumination = light;
-                source = from;
+                source = fireballOrigin;
                 actinicMix = ion;
+                bestLightAge = age;
+                bestLightYield = site.YieldKilotons;
             }
 
             // The burning ground lights the underside of the ash from the site's direction.
-            float glow = fire * Sa74Flash.Range(distance * .4f) * .35f;
-            if (glow > ember) { ember = glow; emberSource = from; }
+            float glow = fire * Sa74Flash.Range(distance * .4f) * .45f;
+            if (glow > ember) { ember = glow; emberSource = fireOrigin; }
             float viewDot = Vector3.Dot(camera.transform.forward, toward / Mathf.Max(distance, 1f));
             flashExposure = Mathf.Max(flashExposure, Sa74Flash.ExposureStops(age, site.YieldKilotons, distance, viewDot));
-            float thermalStopPulse = Mathf.Clamp01(Sa74Flash.ThermalPulse(age, site.YieldKilotons) / 0.88f);
+            float thermalStopPulse = Mathf.Clamp01(thermal / 0.88f);
             if (thermalStopPulse > 0.01f)
             {
                 float facingWeight = Mathf.SmoothStep(-0.15f, 0.65f, viewDot);
@@ -631,58 +722,91 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             flashExposure = Mathf.Min(flashExposure * 0.16f, 0.5f);
             illumination *= 0.28f;
             actinicMix = 0f;
+            maxIon01 = 0f;
         }
         float veil = Mathf.Clamp01(flashExposure / 6f); // 1 = display pegged white
 
-        winterBlend = WinterStrength();
+        atmo = dominantAtmo;
+        winterBlend = Mathf.Max(WinterStrength(), atmo.Winter01);
         falloutBlend = Sa74Flash.Fallout(oldest);
-        darkBlend = Mathf.Max(.55f * falloutBlend, winterBlend);
-        wastelandLevel = Mathf.Max(Mathf.SmoothStep(0f, 1f, (oldest - 12f) / 40f), darkBlend);
+        darkBlend = Mathf.Max(atmo.AshDark01, winterBlend);
+        fireBlend = Mathf.Max(fireBlend, atmo.Firestorm01);
+
+        float primaryAge = Mathf.Max(0f, Time.time - primarySite.Started);
+        float primaryYieldKt = primarySite.YieldKilotons;
+        float primaryYieldScale = Sa74BlastShape.YieldScale(primaryYieldKt);
+        Sa74CloudSample primaryKin = Sa74CloudKinematics.Evaluate(primaryAge, primaryYieldKt, primarySite.BurstHeightM);
+        Vector3 primaryLocalPos = primarySite.Position.ToLocalPosition();
+        float primaryGroundLocalY = primaryLocalPos.y - primarySite.GroundClearance;
+        Vector3 primaryGlobalPos = primarySite.Position.AsVector3();
+        float primaryGroundGlobalY = primaryGlobalPos.y - primarySite.GroundClearance;
+        float primaryEmberGlow = primarySite.IsWaterBurst ? 0f : Sa74Firestorm.EmberGlow(primaryAge);
+
+        float fireballTempK = Sa74Flash.FireballTemperatureK(primaryAge, primaryYieldKt);
+        Vec3 fireballBb = Sa74Flash.BlackbodyRgb(fireballTempK);
+        Color primaryFireballColor = new Color(fireballBb.X, fireballBb.Y, fireballBb.Z, 1f);
+
+        float stemLightning01 = 0f;
+        if (!reducedFlashes)
+        {
+            VolumetricMushroomPlume[] plumes = NuclearCloudPlumes.Current;
+            for (int i = 0; i < plumes.Length; i++)
+                stemLightning01 = Mathf.Max(stemLightning01, plumes[i].StemLightning01);
+            stemLightning01 = Mathf.Max(stemLightning01, Sa74CloudKinematics.StemLightningPulse(primaryAge, primarySite.Id));
+        }
 
         float combinedRadiation = Mathf.Clamp01(Mathf.Max(radiationStrength, maxPlume * 0.95f));
+        float fireFlicker = Sa74AtmosphereModel.FirestormFlicker(Time.time, reducedFlashes);
 
-        LevelInfo levelNow = NetworkSceneSingleton<LevelInfo>.i;
-        Light sunNow = levelNow != null ? levelNow.sun : null;
-        nightBlend = sunNow != null ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.08f, .15f, -sunNow.transform.forward.y)) : 0f;
-        look = Sa74Look.Evaluate(darkBlend, fireBlend, nightBlend);
-        AftermathHaze(levelNow);
+        AftermathHaze(levelNow, primaryGlobalPos, primaryGroundGlobalY, primaryYieldScale, primaryEmberGlow,
+            earlySunYield, earlyAmbientYield, earlyFireballDrive);
         UpdateAsh(camera, levelNow, localFall, localFire, sunNow);
         terrain.UpdateScars();
 
         if (grade != null)
         {
-            // Prompt white-out on peak 1, then cinematic iris stop-down during the blinding thermal pulse so the sky
-            // darkens like real high-speed nuclear footage while the fiery fireball and Wilson condensation dome blaze.
+            // Prompt white-out on peak 1, then exposure-aware iris stop-down during Peak 2 so sky darkens dramatically
+            // into rich cobalt-indigo around the blinding fireball while avoiding double exposure crush alongside ExposureController.
             float promptDazzle = bestFlashSite != null ? Sa74Flash.Dazzle(bestFlashAge) : 0f;
             float promptBoost = Mathf.Min(flashExposure, reducedFlashes ? 0.5f : 6.2f) * promptDazzle;
-            float irisStop = -3.35f * bestThermalStop * (1f - 0.75f * nightBlend) * (reducedFlashes ? 0.35f : 1f);
+            float irisStop = Sa74AtmosphereModel.BalancedIrisStopEv(bestThermalStop, nightBlend, CinematicPost.Exposure(), reducedFlashes);
             float displayFlash = promptBoost + irisStop * (1f - promptDazzle);
             float totalExposure = displayFlash + AtmosphereExposure;
             if (Mathf.Abs(totalExposure) > 0.005f) grade.postExposure.Override(totalExposure);
             else grade.postExposure.overrideState = false;
 
-            // Grey-brown ash winter with balanced warm firestorm dusk so anvil whites, blue lightning & embers keep contrast.
-            // The fire's cast stays light: a grade has no distance falloff, so a strong one turns the far haze and horizon tan
-            // (2026-12-09); the plume's glow and the flash/ember lights carry the fire's warmth.
-            Color filter = Color.Lerp(Color.white, new Color(.85f, .82f, .78f), darkBlend);
-            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .76f, .55f), fireBlend * .18f));
-            grade.contrast.Override(look.Contrast + 14f * bestThermalStop * (1f - 0.6f * nightBlend));
-            grade.saturation.Override(look.Saturation);
-            balance.temperature.Override(look.Temperature); balance.tint.Override(-6f * darkBlend);
-            // A split tone for the cinema of it: shadows go cold and blue-grey, highlights amber. Held light on the highlights: the
-            // brightest thing in the frame is the horizon haze, and a warm cast there turns it tan.
-            split.shadows.Override(Color.Lerp(Color.grey, new Color(.40f, .54f, .84f), look.ShadowCool));
-            split.highlights.Override(Color.Lerp(Color.grey, new Color(1f, .72f, .42f), look.HighlightWarm * .55f));
-            split.balance.Override(look.SplitBalance);
+            // Keep color filter restrained so sky/haze preserve depth and hue separation rather than going muddy tan/grey.
+            Color filter = Color.Lerp(Color.white, new Color(.88f, .87f, .86f), darkBlend);
+            grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .80f, .60f), fireBlend * .16f));
+            grade.contrast.Override(atmo.Contrast + (14f * bestThermalStop + 8f * earlyFireballDrive * (1f - bestThermalStop)) * (1f - 0.6f * nightBlend));
+            grade.saturation.Override(atmo.Saturation);
+            balance.temperature.Override(atmo.Temperature);
+            balance.tint.Override(atmo.Tint);
+            // Split tone: cool steel-indigo shadows + restrained warm ember highlights keep aircraft & embers distinct.
+            float coolShadows = Mathf.Max(atmo.ShadowCool, earlyFireballDrive * 0.42f * (1f - 0.65f * nightBlend));
+            split.shadows.Override(Color.Lerp(Color.grey, new Color(.36f, .50f, .82f), coolShadows));
+            split.highlights.Override(Color.Lerp(Color.grey, new Color(1f, .68f, .36f), atmo.HighlightWarm * .62f));
+            split.balance.Override(atmo.SplitBalance);
 
             radiationGrainBase = .05f * combinedRadiation;
-            radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
-            radiationVignette.intensity.Override((.14f * darkBlend + .06f * fireBlend) * (1f - .5f * nightBlend) + .08f * combinedRadiation);
-            bloom.active = illumination > .008f || veil > .01f || bestThermalStop > 0.02f;
-            float bloomAmount = Mathf.Min(illumination * 1.40f + veil * 2.8f + bestThermalStop * 0.95f, 4.2f);
+            radiationGrain.intensity.Override(radiationGrainBase + atmo.GrainIntensity);
+            radiationVignette.intensity.Override(atmo.VignetteIntensity + .08f * combinedRadiation);
+
+            // Keep Peak 2 bloom tightly thresholded so only blazing HDR fireball plasma blooms, never veiling clean sky or terrain in milky haze.
+            float flashBloom = Mathf.Min(illumination * 0.85f + promptDazzle * veil * 2.5f + bestThermalStop * 0.42f, 2.8f);
+            float bloomAmount = Mathf.Max(flashBloom, atmo.BloomIntensity);
             if (reducedFlashes) bloomAmount = Mathf.Min(bloomAmount, 0.70f);
-            bloom.intensity.Override(bloomAmount);
-            bloom.scatter.Override(Mathf.Lerp(.68f, .88f, Mathf.Max(veil, bestThermalStop * 0.65f)));
+            bloom.active = bloomAmount > 0.01f;
+            if (bloom.active)
+            {
+                bloom.intensity.Override(bloomAmount);
+                float earlyThresh = Mathf.Lerp(1.32f, 0.92f, Mathf.Clamp01(promptDazzle));
+                float activeThresh = Mathf.Lerp(atmo.BloomThreshold, earlyThresh, Mathf.Clamp01(Mathf.Max(bestThermalStop, earlyFireballDrive)));
+                bloom.threshold.Override(activeThresh);
+                bloom.scatter.Override(Mathf.Lerp(.70f, .86f, Mathf.Max(promptDazzle * veil, atmo.Firestorm01 * 0.40f)));
+                Color warmBloom = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.44f), atmo.BloomWarmth * 0.65f);
+                bloom.tint.Override(Color.Lerp(warmBloom, new Color(0.84f, 0.93f, 1f), Mathf.Clamp01(actinicMix)));
+            }
         }
 
         if (flashLight != null)
@@ -690,14 +814,32 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             bool flash = illumination > .008f, glowing = !flash && ember > .008f;
             Vector3 lightSource = flash ? source : emberSource;
             flashLight.enabled = flash || glowing;
-            flashLight.intensity = flash ? Mathf.Min(illumination * 2.0f + veil * 2.4f, 6.0f) : Mathf.Min(ember * 1.8f, 2.2f);
-            // Peak 1: actinic blue-white -> Peak 2: warm white-gold -> firestorm crimson-orange underglow.
-            Color actinic = new Color(0.74f, 0.90f, 1.0f);
-            Color warmGold = new Color(1.0f, 0.91f, 0.72f);
-            Color emberGlow = new Color(1.0f, 0.38f, 0.14f);
-            flashLight.color = flash ? Color.Lerp(warmGold, actinic, Mathf.Clamp01(actinicMix * 1.4f)) : emberGlow;
+            flashLight.intensity = flash
+                ? Mathf.Min(illumination * 3.6f + veil * 2.0f, 6.2f)
+                : Mathf.Min(ember * 1.9f * fireFlicker, 2.3f);
+            if (flash)
+            {
+                Vec3 flashBb = Sa74Flash.BlackbodyRgb(Sa74Flash.FireballTemperatureK(bestLightAge, bestLightYield));
+                Color bbColor = new Color(flashBb.X, flashBb.Y, flashBb.Z);
+                Color actinic = new Color(0.74f, 0.90f, 1.0f);
+                flashLight.color = Color.Lerp(bbColor, actinic, Mathf.Clamp01(actinicMix * 1.3f));
+            }
+            else
+            {
+                flashLight.color = new Color(1.0f, 0.36f, 0.12f);
+            }
             if (camera != null && (flash || glowing) && (camera.transform.position - lightSource).sqrMagnitude > .001f)
-                flashLight.transform.rotation = Quaternion.LookRotation(camera.transform.position - lightSource);
+            {
+                // Always rake downward across hills from the upper fireball hemisphere (never upward from underground when the
+                // camera is higher than ground zero), so blast-facing hillsides blaze while away-facing ridges drop into silhouette.
+                Vector3 toCam = camera.transform.position - lightSource;
+                Vector3 horiz = new Vector3(toCam.x, 0f, toCam.z);
+                float hLen = horiz.magnitude;
+                Vector3 rakeDir = hLen > 1f
+                    ? (horiz / hLen) * 0.95f + Vector3.down * Mathf.Clamp(-toCam.y / Mathf.Max(hLen, 1f), 0.16f, 0.44f)
+                    : Vector3.down;
+                flashLight.transform.rotation = Quaternion.LookRotation(rakeDir.normalized);
+            }
         }
 
         if (capBounceLight != null)
@@ -720,10 +862,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
                 capBounceLight.range = Mathf.Clamp(80000f * bScale, 80000f, 160000f);
                 float peakIntensity = Mathf.Clamp(3.5e9f * bScale * bScale, 6e7f, 6.0e9f);
                 capBounceLight.intensity = peakIntensity * Mathf.Clamp01(bestBounceScore);
+                Vec3 bBb = Sa74Flash.BlackbodyRgb(Sa74Flash.FireballTemperatureK(bestBounceAge, bestBounceSite.YieldKilotons));
+                Color bWarm = new Color(bBb.X, bBb.Y, bBb.Z);
                 Color bActinic = new Color(0.76f, 0.90f, 1.0f);
-                Color bGold = new Color(1.0f, 0.90f, 0.68f);
-                Color bEmber = new Color(1.0f, 0.48f, 0.18f);
-                Color bWarm = bestBouncePulse >= bestBounceEmber ? bGold : Color.Lerp(bEmber, bGold, Mathf.Clamp01(bestBouncePulse / Mathf.Max(bestBounceEmber, 1e-4f)));
                 capBounceLight.color = Color.Lerp(bWarm, bActinic, Mathf.Clamp01(bestBounceIon * 1.4f));
                 capBounceLight.enabled = true;
             }
@@ -734,30 +875,56 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             }
         }
 
-        if (geiger != null)
+        if (craterBounceLight != null)
         {
-            if (SoundManager.i != null) geiger.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-            float targetVol = combinedRadiation > .015f ? .015f + .30f * combinedRadiation : 0f;
-            geiger.volume = targetVol;
-            geiger.pitch = .90f + .45f * combinedRadiation;
-            if (targetVol > .001f)
+            bool activeCraterLight = !primarySite.IsWaterBurst && atmo.CraterBounceStrength > 0.01f;
+            if (activeCraterLight)
             {
-                if (!geiger.isPlaying && geiger.outputAudioMixerGroup != null && FxVoiceBus.TryStartLoop("sa74-geiger")) geiger.Play();
+                craterBounceLight.transform.position = new Vector3(primaryLocalPos.x, primaryGroundLocalY + 350f, primaryLocalPos.z);
+                craterBounceLight.range = Mathf.Clamp(26000f * primaryYieldScale, 14000f, 34000f);
+                craterBounceLight.intensity = 1.8e7f * primaryYieldScale * atmo.CraterBounceStrength * fireFlicker;
+                craterBounceLight.color = new Color(1.0f, Mathf.Lerp(0.36f, 0.22f, atmo.Winter01), 0.08f);
+                craterBounceLight.enabled = true;
             }
-            else if (geiger.isPlaying) { geiger.Stop(); FxVoiceBus.EndLoop("sa74-geiger"); }
+            else
+            {
+                craterBounceLight.intensity = 0f;
+                craterBounceLight.enabled = false;
+            }
         }
 
-        if (wasteland != null)
-        {
-            if (SoundManager.i != null) wasteland.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-            float targetVol = wastelandLevel > .02f ? .34f * wastelandLevel : 0f;
-            wasteland.volume = targetVol;
-            if (targetVol > .001f)
-            {
-                if (!wasteland.isPlaying && wasteland.outputAudioMixerGroup != null && FxVoiceBus.TryStartLoop("sa74-aftermath")) wasteland.Play();
-            }
-            else if (wasteland.isPlaying) { wasteland.Stop(); FxVoiceBus.EndLoop("sa74-aftermath"); }
-        }
+        NuclearAtmosphereState.Publish(new NuclearAtmosphereSnapshot(
+            active: true,
+            flash01: reducedFlashes ? Mathf.Min(maxFlash01 * 0.25f, 0.25f) : maxFlash01,
+            thermal01: maxThermal01,
+            ion01: maxIon01,
+            firestorm01: fireBlend,
+            ashDark01: darkBlend,
+            winter01: winterBlend,
+            night01: nightBlend,
+            radiationStrength: combinedRadiation,
+            localFallout: localFall,
+            blackout01: Sa74PowerCut.Blackout01,
+            fireballTempK: fireballTempK,
+            primarySiteLocalPos: new Vector3(primaryLocalPos.x, primaryGroundLocalY, primaryLocalPos.z),
+            primarySiteGlobalPos: new Vector3(primaryGlobalPos.x, primaryGroundGlobalY, primaryGlobalPos.z),
+            primaryFireballAltM: Mathf.Max(350f, Mathf.Max(primarySite.BurstHeightM, primaryKin.CapAltitude * 0.65f)),
+            primaryFireballRadiusM: primaryKin.FireballRadius,
+            primarySiteAge: primaryAge,
+            primaryYieldKt: primaryYieldKt,
+            primaryYieldScale: primaryYieldScale,
+            primaryIsWaterBurst: primarySite.IsWaterBurst,
+            stemLightning01: stemLightning01,
+            primaryFireballColor: primaryFireballColor,
+            sunDim: atmo.SunDim,
+            sunTint: new Color(atmo.SunTintR, atmo.SunTintG, atmo.SunTintB, 1f),
+            ambientScale: atmo.AmbientScale,
+            fogDensity: writtenFog,
+            fogColor: writtenFogColor,
+            horizonGlowColor: new Color(atmo.HorizonGlowR, atmo.HorizonGlowG, atmo.HorizonGlowB, 1f),
+            horizonGlowStrength: atmo.HorizonGlowStrength * fireFlicker,
+            ashOvercast01: atmo.AshOvercast01,
+            craterEmberGlow: primaryEmberGlow));
     }
 
     public void ResetForScene() { Clear(); unchecked { Epoch++; } }
@@ -769,11 +936,12 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         Sa74PowerCut.Reset();
         RadioAftermath.Reset();
         NuclearAftermath.Reset();
+        NuclearAtmosphereState.Clear();
         Sa74NativeGround.Reset();
         terrain.Clear();
         if (winterCaptured && winterLevel != null) { winterLevel.conditions = beforeConditions; winterLevel.cloudHeight = beforeCloudHeight; }
         RestoreHaze();
-        PublishAftermathLight(Vector4.zero, Vector4.zero);
+        PublishAftermathLight(Vector4.zero, Vector4.zero, Vector4.zero, Vector4.zero);
         if (falloutSkybox != null)
         {
             if (RenderSettings.skybox == falloutSkybox) RenderSettings.skybox = beforeSkybox;
@@ -790,9 +958,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (ashFall != null) ashFall.Dispose();
         ashFall = null;
         if (profile != null) { foreach (VolumeComponent component in profile.components) UnityEngine.Object.Destroy(component); UnityEngine.Object.Destroy(profile); }
-        FxVoiceBus.EndLoop("sa74-geiger"); FxVoiceBus.EndLoop("sa74-aftermath");
-        dressing = null; profile = null; volume = null; grade = null; balance = null; split = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null; capBounceLight = null; capLightRegistered = false;
-        geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
+        dressing = null; profile = null; volume = null; grade = null; balance = null; split = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null; capBounceLight = null; craterBounceLight = null; capLightRegistered = false;
+        atmo = default;
         flashExposure = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
         Sites.Clear(); Events = 0;
         nextId = 0;
@@ -802,7 +969,12 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
 }
 
-internal sealed class Sa74BlastTag : MonoBehaviour { }
+internal sealed class Sa74BlastTag : MonoBehaviour
+{
+    internal static int ActiveCount;
+    private void Awake() => ActiveCount++;
+    private void OnDestroy() => ActiveCount = Mathf.Max(0, ActiveCount - 1);
+}
 
 internal sealed class Sa74NativeFlare : MonoBehaviour
 {
@@ -1331,6 +1503,15 @@ internal sealed class Sa74FalloutTerrain
         entry.Material.SetFloat(PropAge, age);
         entry.Material.SetFloat(PropEmberGlow, ember);
         entry.Material.SetFloat(PropOpacity, opacity);
+        if (!entry.Water)
+        {
+            // Cool trinitite crater embers smoothly from searing molten gold-orange into vivid glowing magma crimson.
+            float coolT = Scalar.SmoothStep(45f, 480f, age);
+            entry.Material.SetColor(PropEmberColor, new Color(
+                Mathf.Lerp(6.2f, 4.0f, coolT),
+                Mathf.Lerp(2.00f, 0.68f, coolT),
+                Mathf.Lerp(0.30f, 0.08f, coolT), 1f));
+        }
     }
 
     private static void RefreshHeightMap(MeshRenderer renderer)

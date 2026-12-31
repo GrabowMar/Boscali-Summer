@@ -24,10 +24,14 @@ internal sealed partial class AresHost
         { WarOpsActionId.TungstenRod, WarOpsActionId.Barrage, WarOpsActionId.PrecisionStrike, WarOpsActionId.SmokeEmp };
 
     private const int LineRounds = 6, BarrageRounds = 8, CarpetCols = 3, CarpetRows = 4;
-    private const float LineSpan = 300f, BarrageRadius = 250f, CarpetColStep = 70f, CarpetRowStep = 90f, LevelRadius = 200f;
+    private const float LineSpan = 300f, BarrageRadius = 250f, CarpetColStep = 70f, CarpetRowStep = 90f, LevelRadius = 200f, AreaToolRadius = 250f;
 
     // How far round the click the armed tool reaches; 0 = the point itself.
-    internal float ToolRadius => PickLabel == "LEVEL" ? LevelRadius : PickLabel == "STRIKE" && Pattern == 2 ? BarrageRadius : 0f;
+    internal float ToolRadius =>
+        PickLabel == PickLevel ? LevelRadius :
+        PickLabel == PickStrike && Pattern == 2 ? BarrageRadius :
+        PickLabel == PickRepairArea || PickLabel == PickRearmArea || PickLabel == PickDestroyArea || PickLabel == PickDeleteArea ? AreaToolRadius :
+        0f;
 
     private List<MissileDefinition> munitions;
     private int munition, strikes;
@@ -80,7 +84,7 @@ internal sealed partial class AresHost
     }
 
     public string ArmStrike() =>
-        Arm("STRIKE", "STRIKE " + MunitionName + " (" + Patterns[Mathf.Clamp(Pattern, 0, Patterns.Length - 1)] + "). Right-click the target.",
+        Arm(PickStrike, "STRIKE " + MunitionName + " (" + Patterns[Mathf.Clamp(Pattern, 0, Patterns.Length - 1)] + "). Right-click the target.",
             false, (at, heading) => StrikeAt(at));
 
     public string StrikeAt(GlobalPosition at)
@@ -112,7 +116,7 @@ internal sealed partial class AresHost
             default:
             {
                 AresDropProfile drop = ResolveDropProfile(definition);
-                return Say(Round(spawner, definition, hq, target + Vector3.up * drop.SpawnHeightM, Vector3.down * drop.DownwardSpeedMps, target, seed, drop)
+                return Say(Round(spawner, definition, hq, target + Vector3.up * drop.SpawnHeightM, Vector3.down * drop.DownwardSpeedMps, target, seed * 31, drop)
                     ? "SPLASH: " + MunitionName + " falling from " + (drop.SpawnHeightM * 0.001f).ToString("0.0") + " km." : "The game refused the round.");
             }
         }
@@ -191,6 +195,9 @@ internal sealed partial class AresHost
     }
 
     public float Hour => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.NetworktimeOfDay : 12f;
+    public float Weather01 => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.conditions : 0f;
+    public float WindSpeedMps => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.windSpeed : 0f;
+    public float CloudHeightM => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.cloudHeight : 1800f;
 
     public string SetHour(float hour)
     {
@@ -200,6 +207,37 @@ internal sealed partial class AresHost
         float h = ((hour % 24f) + 24f) % 24f;
         level.SetTimeOfDay(h);
         return Say("TIME: " + AresMath.Hour(h) + ".");
+    }
+
+    public string SetWeather(float condition)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        if (level == null) return Say("No level weather.");
+        float clamped = Mathf.Clamp01(condition);
+        level.SetWeather(clamped, 1.5f);
+        level.UpdateSkybox(true);
+        return Say("WEATHER: " + Mathf.RoundToInt(clamped * 100f) + "%.");
+    }
+
+    public string SetWindSpeed(float speedMps)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        if (level == null) return Say("No level weather.");
+        float clamped = Mathf.Clamp(speedMps, 0f, 35f);
+        level.SetWindSpeed(clamped, 1.5f);
+        return Say("WIND: " + Mathf.RoundToInt(clamped) + " m/s.");
+    }
+
+    public string SetCloudHeight(float heightM)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        if (level == null) return Say("No level weather.");
+        float clamped = Mathf.Clamp(heightM, 600f, 6500f);
+        level.SetCloudHeight(clamped, 1.5f);
+        return Say("CLOUDS: " + Mathf.RoundToInt(clamped) + " m.");
     }
 
     public static readonly float[] Speeds = { 0.25f, 0.5f, 1f, 2f, 4f };
@@ -216,7 +254,7 @@ internal sealed partial class AresHost
     }
 
     public string ArmCast() =>
-        Arm("CAST", "CAST " + OpsNames[OpsAction] + " FREE. Right-click the target.", false, (at, heading) => CastAt(at));
+        Arm(PickCast, "CAST " + OpsNames[OpsAction] + " FREE. Right-click the target.", false, (at, heading) => CastAt(at));
 
     public string CastAt(GlobalPosition at)
     {
@@ -225,7 +263,7 @@ internal sealed partial class AresHost
         return Say(OpsNames[OpsAction] + ": " + SupportFrontState.CastHandler(SideHq(Side), OpsIds[OpsAction], at));
     }
 
-    public string ArmFire() => Arm("FIRE", "FIRE. Right-click where it should burn.", false, (at, heading) => FireAt(at));
+    public string ArmFire() => Arm(PickFire, "FIRE. Right-click where it should burn.", false, (at, heading) => FireAt(at));
 
     public string FireAt(GlobalPosition at)
     {
@@ -240,11 +278,93 @@ internal sealed partial class AresHost
         return Say(lit > 0 ? "FIRE: " + lit + (lit == 1 ? " site" : " sites") + " burning." : "Nothing caught: water, fires off or the fire limit.");
     }
 
-    public string ArmLevel() => Arm("LEVEL", "LEVEL. Right-click the centre. Every building within 200 m falls.", false, (at, heading) => LevelAt(at));
+    public string ArmLevel() => Arm(PickLevel, "LEVEL. Right-click the centre. Every building within 200 m falls.", false, (at, heading) => LevelAt(at));
 
     private readonly Collider[] levelColliders = new Collider[512];
     private readonly HashSet<MapBuilding> levelBuildings = new HashSet<MapBuilding>();
     private readonly List<Unit> levelUnits = new List<Unit>(128);
+    private readonly List<Unit> areaTargets = new List<Unit>(64);
+
+    private void CollectAreaUnits(GlobalPosition at, float radius, List<Unit> into, bool skipFlown, bool skipMapBuildings)
+    {
+        into.Clear();
+        levelUnits.Clear();
+        try
+        {
+            Vector3 centre = Ground(at, out _);
+            float r2 = radius * radius;
+            levelUnits.AddRange(UnitRegistry.allUnits);
+            for (int i = 0; i < levelUnits.Count; i++)
+            {
+                Unit unit = levelUnits[i];
+                if (unit == null || unit.disabled || unit is Missile) continue;
+                if (skipFlown && Flown(unit)) continue;
+                if (skipMapBuildings && PartOfMap(unit)) continue;
+                if ((unit.transform.position - centre).sqrMagnitude <= r2) into.Add(unit);
+            }
+        }
+        finally { levelUnits.Clear(); }
+    }
+
+    public string ArmRepairArea() =>
+        Arm(PickRepairArea, "REPAIR AREA. Right-click the centre. Repairs units within 250 m.", false, (at, heading) => RepairAreaAt(at));
+
+    public string RepairAreaAt(GlobalPosition at)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        try
+        {
+            CollectAreaUnits(at, AreaToolRadius, areaTargets, skipFlown: false, skipMapBuildings: false);
+            if (areaTargets.Count == 0) return Say("No units within 250 m.");
+            return Repair(areaTargets);
+        }
+        finally { areaTargets.Clear(); }
+    }
+
+    public string ArmRearmArea() =>
+        Arm(PickRearmArea, "REARM AREA. Right-click the centre. Rearms and refuels units within 250 m.", false, (at, heading) => RearmAreaAt(at));
+
+    public string RearmAreaAt(GlobalPosition at)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        try
+        {
+            CollectAreaUnits(at, AreaToolRadius, areaTargets, skipFlown: false, skipMapBuildings: false);
+            if (areaTargets.Count == 0) return Say("No units within 250 m.");
+            return Rearm(areaTargets);
+        }
+        finally { areaTargets.Clear(); }
+    }
+
+    public string ArmDestroyArea() =>
+        Arm(PickDestroyArea, "DESTROY AREA. Right-click the centre. Destroys units within 250 m.", false, (at, heading) => DestroyAreaAt(at));
+
+    public string DestroyAreaAt(GlobalPosition at)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        try
+        {
+            CollectAreaUnits(at, AreaToolRadius, areaTargets, skipFlown: true, skipMapBuildings: false);
+            if (areaTargets.Count == 0) return Say("No units within 250 m.");
+            return Destroy(areaTargets);
+        }
+        finally { areaTargets.Clear(); }
+    }
+
+    public string ArmDeleteArea() =>
+        Arm(PickDeleteArea, "DELETE AREA. Right-click the centre. Deletes non-map units within 250 m.", false, (at, heading) => DeleteAreaAt(at));
+
+    public string DeleteAreaAt(GlobalPosition at)
+    {
+        if (!Host(out string refusal)) return Say(refusal);
+        try
+        {
+            CollectAreaUnits(at, AreaToolRadius, areaTargets, skipFlown: true, skipMapBuildings: true);
+            if (areaTargets.Count == 0) return Say("No deletable units within 250 m.");
+            return Delete(areaTargets);
+        }
+        finally { areaTargets.Clear(); }
+    }
 
     public string LevelAt(GlobalPosition at)
     {
@@ -254,38 +374,48 @@ internal sealed partial class AresHost
         int fallen = 0;
         levelBuildings.Clear();
         int hits = Physics.OverlapSphereNonAlloc(centre, LevelRadius, levelColliders, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < hits; i++)
+        try
         {
-            Collider col = levelColliders[i];
-            if (col == null) continue;
-            MapBuilding building = col.GetComponentInParent<MapBuilding>();
-            if (building == null || !levelBuildings.Add(building)) continue;
-            if ((building.transform.position - centre).sqrMagnitude > r2) continue;
-            try
+            for (int i = 0; i < hits; i++)
             {
-                building.TakeDamage(0f, 0f, 1f, 0f, 100000f, default);
-                fallen++;
-            }
-            catch (Exception error) { log?.LogWarning("[Ares] level: " + error.Message); }
-        }
-        levelBuildings.Clear();
-        levelUnits.Clear();
-        levelUnits.AddRange(UnitRegistry.allUnits);
-        for (int i = 0; i < levelUnits.Count; i++)
-        {
-            if (levelUnits[i] is Building building && !building.disabled && (building.transform.position - centre).sqrMagnitude <= r2)
-            {
-                building.DisableUnit();
-                fallen++;
+                Collider col = levelColliders[i];
+                if (col == null) continue;
+                MapBuilding building = col.GetComponentInParent<MapBuilding>();
+                if (building == null || !levelBuildings.Add(building)) continue;
+                if ((building.transform.position - centre).sqrMagnitude > r2) continue;
+                try
+                {
+                    building.TakeDamage(0f, 0f, 1f, 0f, 100000f, default);
+                    fallen++;
+                }
+                catch (Exception error) { log?.LogWarning("[Ares] level: " + error.Message); }
             }
         }
+        finally
+        {
+            levelBuildings.Clear();
+            Array.Clear(levelColliders, 0, hits);
+        }
         levelUnits.Clear();
+        try
+        {
+            levelUnits.AddRange(UnitRegistry.allUnits);
+            for (int i = 0; i < levelUnits.Count; i++)
+            {
+                if (levelUnits[i] is Building building && !building.disabled && (building.transform.position - centre).sqrMagnitude <= r2)
+                {
+                    building.DisableUnit();
+                    fallen++;
+                }
+            }
+        }
+        finally { levelUnits.Clear(); }
         return Say(fallen > 0 ? "LEVELLED: " + fallen + (fallen == 1 ? " building." : " buildings.") : "No buildings within 200 m.");
     }
 
     // shortcut: SA-74N triggered from ARES cheats panel; move behind dedicated strategic call-in mechanic when implemented.
     public string ArmSa74Launch() =>
-        Arm("SA74 LAUNCH", "SA-74N FLASHBACK (" + Sa74ModeNames[Mathf.Clamp(Sa74ModeIndex, 0, 2)] + "). Right-click ground zero.",
+        Arm(PickSa74, "SA-74N FLASHBACK (" + Sa74ModeNames[Mathf.Clamp(Sa74ModeIndex, 0, 2)] + "). Right-click ground zero.",
             false, (at, heading) => LaunchSa74At(at));
 
     public string LaunchSa74At(GlobalPosition at)
@@ -336,6 +466,7 @@ internal sealed class AresAirburstFuse : MonoBehaviour
         if (missile.rb != null && missile.rb.linearVelocity.y < -5f && missile.radarAlt <= airburstHeightM)
         {
             triggered = true;
+            enabled = false;
             if (!missile.IsArmed()) missile.Arm();
             missile.Detonate(missile.rb.linearVelocity, hitArmor: false, hitTerrain: false);
         }

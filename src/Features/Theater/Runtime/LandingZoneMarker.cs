@@ -40,7 +40,7 @@ internal sealed class LandingZoneMarker
         label.textWrappingMode = TextWrappingModes.NoWrap;
         label.richText = false;
         label.raycastTarget = false;
-        label.fontSize = hud ? 16f : 13f;
+        label.fontSize = hud ? 18f : 13f;
         if (hud && VanillaHudStyle.TryCockpit(out VanillaHudStyle.CockpitStyle style))
         {
             label.font = style.Font;

@@ -137,7 +137,7 @@ internal sealed class RadioStripPart : AvPart
         {
             float fw = Mathf.Max(0f, items[i].FixedWidth);
             float w = fw > 0f ? 0f : Mathf.Max(0.1f, items[i].Weight);
-            entries[i] = new Entry(AvControl.Make(Rect, items[i].Spec), w, items[i].NewGroup, fw);
+            entries[i] = new Entry(AvControl.Make(Rect, items[i].Spec, items[i].Spec.Style == AvButtonStyle.Toggle ? "control switch" : "control"), w, items[i].NewGroup, fw);
         }
     }
 
@@ -297,8 +297,7 @@ internal sealed class RadioOnAirPart : AvPart
         styledGen = gen;
         styledFxRev = fxRev;
 
-        Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-        back.Paint(s2, Color.clear);
+        back.Paint(Color.clear, Color.clear);
 
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
         badgeFrame.Paint(Color.Lerp(ground, tint, 0.24f).WithAlpha(1f), Color.clear);
@@ -645,13 +644,11 @@ internal sealed class RadioStationRow : AvPart
         styledTuned = tuned;
         styledHover = hover;
 
-        Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-        Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
         Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground);
-        Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color picked = AvInk.Ink;
 
-        back.Paint(tuned || hover ? s3 : s2, Color.clear);
-        bar.color = tuned ? picked : Color.clear;
+        AvRowChrome.Flat(back, tuned, hover);
+        bar.color = Color.clear;
 
         Color badgeBg = Color.Lerp(ground, tint, 0.25f).WithAlpha(1f);
         badgeFrame.Paint(badgeBg, Color.clear);
@@ -663,82 +660,5 @@ internal sealed class RadioStationRow : AvPart
         freqText.color = tuned ? AvInk.Select : AvInk.Ink;
         divider.color = AvInk.Hairline;
         divider.enabled = hasDivider;
-    }
-}
-
-/// <summary>
-/// The notice on the Radio page's Music tab when no local music is found, asking for MP3, OGG or WAV files and a rescan, or
-/// when the chosen folder has no tracks.
-/// </summary>
-internal sealed class RadioEmptyCard : AvPart
-{
-    private const float PadX = 12f, PadY = 10f, IconSize = 18f, TextGap = 10f;
-    private readonly AvFrame frame;
-    private readonly TMP_Text icon, title, body;
-    private string shownTitle, shownBody;
-    private int styledGen = -1;
-
-    public RadioEmptyCard(RectTransform parent)
-    {
-        Rect = AvLay.Child(parent, "MusicEmptyCard");
-        frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
-        frame.Radius = 0f;
-        AvLay.Fill(frame.rectTransform);
-        icon = AvIcons.Make(Rect, AvIcon.Music, IconSize, Color.white);
-        title = AvText.Make(Rect, "Title", AvTextRole.Head, string.Empty, TextAlignmentOptions.TopLeft, true);
-        body = AvText.Make(Rect, "Body", AvTextRole.ProseSmall, string.Empty, TextAlignmentOptions.TopLeft, true);
-        Rect.gameObject.SetActive(false);
-        Restyle();
-    }
-
-    public void Set(string titleText, string bodyText)
-    {
-        string nextTitle = titleText ?? string.Empty;
-        string nextBody = bodyText ?? string.Empty;
-        if (string.Equals(shownTitle, nextTitle, StringComparison.Ordinal) &&
-            string.Equals(shownBody, nextBody, StringComparison.Ordinal))
-            return;
-        shownTitle = nextTitle;
-        shownBody = nextBody;
-        AvBind.Text(title, nextTitle);
-        AvBind.Text(body, nextBody);
-        Changed();
-    }
-
-    private static float TextWidth(float width) => Mathf.Max(60f, width - (PadX + IconSize + TextGap) - PadX);
-
-    public override float Measure(float width)
-    {
-        if (!Rect.gameObject.activeSelf) return 0f;
-        float tw = TextWidth(width);
-        float th = AvText.Height(title, tw) + (body.text.Length > 0 ? 3f + AvText.Height(body, tw) : 0f);
-        return Mathf.Max(50f, PadY + th + PadY);
-    }
-
-    public override void Place(AvSlot s)
-    {
-        base.Place(s);
-        float tx = PadX + IconSize + TextGap;
-        float tw = TextWidth(s.W);
-        float th = AvText.Height(title, tw);
-        float bh = body.text.Length > 0 ? AvText.Height(body, tw) : 0f;
-        float total = th + (bh > 0f ? 3f + bh : 0f);
-        float top = Mathf.Max(PadY, (s.H - total) * 0.5f);
-        AvLay.Place(icon.rectTransform, PadX, (s.H - IconSize) * 0.5f, IconSize, IconSize);
-        AvLay.Place(title.rectTransform, tx, top, tw, th);
-        if (bh > 0f) AvLay.Place(body.rectTransform, tx, top + th + 3f, tw, bh);
-    }
-
-    public override void Restyle()
-    {
-        int gen = AvStyleHost.FuiGeneration;
-        if (gen == styledGen) return;
-        styledGen = gen;
-        Color info = AvInk.State(AvState.Info);
-        frame.Paint(AvInk.Surface, Color.clear);
-        frame.SetLeftBar(2f, info);
-        icon.color = info;
-        title.color = AvInk.Ink;
-        body.color = AvInk.Dim;
     }
 }

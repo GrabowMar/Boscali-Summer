@@ -17,10 +17,9 @@ internal static class UiPureTests
     {
         TestRunner.BeginSuite("12. Core.Ui.Pure (Palette, StyleSheet, Layout, BindMath)");
 
-        TestRunner.Run("key hints: Auto ends after ten minutes of flying, On and Off ignore the time", () =>
+        TestRunner.Run("key hints: Auto ends some seconds after liftoff, On and Off ignore the time", () =>
         {
             float limit = KeyHintRules.AutoSeconds;
-            TestRunner.Assert(limit == 600f);
             TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Auto, 0f) == 1f);
             TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Auto, limit - KeyHintRules.FadeSeconds / 2f) == 0.5f);
             TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Auto, limit) == 0f);
@@ -28,6 +27,15 @@ internal static class UiPureTests
             TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Off, 0f) == 0f);
             TestRunner.Assert(KeyHintRules.Toggle(KeyHintMode.Auto, 0f) == KeyHintMode.Off);
             TestRunner.Assert(KeyHintRules.Toggle(KeyHintMode.Auto, limit) == KeyHintMode.On);
+        });
+
+        TestRunner.Run("radio card: a bearing call leaves the words and becomes figures", () =>
+        {
+            string words = Core.Ai.Chatter.ChatterPlace.Take("Bandit, BRA 045, 22 kilometres, 3000 metres, hot. MiG.", out int bearing, out string place);
+            TestRunner.Assert(words == "Bandit. MiG." && bearing == 45 && place == "045  22km  3000m  hot", words + "|" + place);
+            Core.Ai.Chatter.ChatterPlace.Take("BRA 310, 12, 20 thousand", out bearing, out place);
+            TestRunner.Assert(bearing == 310 && place == "310  12nm  20k ft", place);
+            TestRunner.Assert(Core.Ai.Chatter.ChatterPlace.Take("Good hit.", out _, out place) == "Good hit." && place == null);
         });
 
         TestRunner.Run("key hints: rows without a key drop out, the rest keep their order, at most eight", () =>

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO.Compression;
 using System.IO;
 using System;
 using UnityEngine.Rendering;
@@ -7,6 +6,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using Object = UnityEngine.Object;
@@ -18,6 +18,8 @@ internal static class NightjarVisuals
     // shortcut: the refit mesh (NightjarGear_ rig) ships beside the old one so main's code keeps loading
     // BoscaliSummer.Nightjar.Mesh; once this branch is merged, give the refit that name and drop the old file.
     private const string Resource = "BoscaliSummer.Nightjar.MeshRefit";
+
+    internal static bool HasPack => AssetStore.Has(Resource);
 
     // The native skin and its LODs are hidden individually. Keep the donor's
     // pilots and effects. The authored undercarriage carries its own braces and lamps.
@@ -33,16 +35,16 @@ internal static class NightjarVisuals
     }
 
     // Code and packs reach a computer at different times. Empty when this pack can be read, else why not.
-    internal static string PackProblem()
+    internal static string PackProblem(out byte[] data)
     {
-        using Stream bytes = AssetStore.Open(Resource);
-        if (bytes == null) return "its mesh is missing.";
-        using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
+        data = AssetStore.Bytes(Resource, 64 * 1024 * 1024);
+        if (data == null) return "its mesh is missing.";
+        using var reader = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length));
         string problem = NightjarSkins.MeshProblem(reader.ReadUInt32());
-        if (problem.Length > 0) return problem;
+        if (problem.Length > 0) { data = null; return problem; }
         foreach (string sheet in new[] { NightjarSkins.HullSheet(NightjarSkinKind.Bdf), NightjarSkins.HullSheet(NightjarSkinKind.Pala),
                      NightjarSkins.FinSheet(NightjarSkinKind.Bdf), NightjarSkins.FinSheet(NightjarSkinKind.Pala), "nightjar-metal" })
-            if (NightjarCoating.LoadFromBundle(sheet) == null) return "its sheet " + sheet + " is missing.";
+            if (NightjarCoating.LoadFromBundle(sheet) == null) { data = null; return "its sheet " + sheet + " is missing."; }
         return string.Empty;
     }
 
@@ -51,7 +53,7 @@ internal static class NightjarVisuals
         if (prefab != null && prefab.TryGetComponent(out NightjarVisualAssets assets)) assets.Release();
     }
 
-    internal static Bounds Install(Aircraft aircraft)
+    internal static Bounds Install(Aircraft aircraft, byte[] meshData = null)
     {
         Transform root = aircraft.transform;
         var nodes = new Dictionary<string, Transform>();
@@ -92,9 +94,9 @@ internal static class NightjarVisuals
         var damage = new List<NightjarDamage.Panel>();
         var assets = root.gameObject.AddComponent<NightjarVisualAssets>();
         var meshes = new List<Mesh>();
-        using Stream bytes = AssetStore.Open(Resource);
-        if (bytes == null) throw new InvalidDataException("Missing Nightjar flight mesh.");
-        using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
+        byte[] data = meshData ?? AssetStore.Bytes(Resource, 64 * 1024 * 1024);
+        if (data == null) throw new InvalidDataException("Missing Nightjar flight mesh.");
+        using var reader = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length));
         if (reader.ReadUInt32() != NightjarSkins.MeshMagic) throw new InvalidDataException("Unknown Nightjar mesh format.");
         int outletCount = reader.ReadInt32();
         var legs = new Dictionary<string, (Vector3 Position, Vector3 Scale)>();
@@ -489,7 +491,7 @@ internal static class NightjarCoating
 
     internal static Texture2D LoadFromBundle(string assetName)
     {
-        AssetBundle bundle = AssetStore.Bundle(TexturesBundle, 64 * 1024 * 1024);
+        AssetBundle bundle = AssetStore.Bundle(TexturesBundle, 256 * 1024 * 1024);
         if (bundle == null) return null;
         Texture2D texture = bundle.LoadAsset<Texture2D>("assets/textures/" + assetName + ".png");
         if (texture == null) texture = bundle.LoadAsset<Texture2D>(assetName);
@@ -1149,7 +1151,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
             return;
         }
         // Limit cornering to about 0.5 g (as on the KR-37) on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.
-        gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(4.9f * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
+        gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(0.5f * Scalar.Pull * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
     }
 
     private void LateUpdate()

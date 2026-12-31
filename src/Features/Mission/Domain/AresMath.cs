@@ -5,6 +5,12 @@ namespace BoscaliSummer.Features.Mission.Domain;
 
 internal enum AresKind { Air, Ground, Naval, Structure, Kit }
 
+internal enum AresFormation { Line = 0, Wedge = 1, Column = 2, Vee = 3, Circle = 4 }
+
+internal enum AresIconMode { All = 0, Tactical = 1, Minimal = 2 }
+
+internal enum AresUnitSort { Side = 0, Distance = 1, Name = 2 }
+
 internal readonly struct AresKitMember
 {
     public AresKitMember(string key, string keyword, float x, float z)
@@ -69,19 +75,105 @@ internal static class AresMath
             new AresKitMember("RadarContainer1", "container", 0f, -8f),
             new AresKitMember("AFV8_IFV", "ifv", -22f, -32f),
             new AresKitMember("AFV8_IFV", "ifv", 22f, -32f)),
-        new AresKit("NAVAL GROUP", "Three warships in a wedge.", true,
-            new AresKitMember("#0", "", 0f, 0f),
-            new AresKitMember("#1", "", -420f, -320f),
-            new AresKitMember("#2", "", 420f, -320f))
+        new AresKit("ARTILLERY BATTERY", "Two HLT-MArt howitzers, ammo truck and radar.", false,
+            new AresKitMember("HLT-MArt", "art", -24f, 0f),
+            new AresKitMember("HLT-MArt", "art", 24f, 0f),
+            new AresKitMember("HLT-M", "munition", 0f, -34f),
+            new AresKitMember("HLT-R", "radar", 0f, -60f)),
+        new AresKit("LOGISTICS CONVOY", "Fuel, ammo and flatbed trucks with APC escort.", false,
+            new AresKitMember("AFV8_APC", "apc", 0f, 24f),
+            new AresKitMember("Truck2-FT", "fuel", 0f, 0f),
+            new AresKitMember("Truck2-M", "munition", 0f, -24f),
+            new AresKitMember("Truck2-L", "truck", 0f, -48f)),
+        new AresKit("SHORAD SCREEN", "Two SPAAGs, mobile SAM and radar.", false,
+            new AresKitMember("SPAAG1", "spaag", -30f, 15f),
+            new AresKitMember("SPAAG1", "spaag", 30f, 15f),
+            new AresKitMember("AFV8_SAM", "sam", 0f, -18f),
+            new AresKitMember("RadarSAM1", "radar", 0f, -48f)),
+        new AresKit("AMPHIBIOUS ASSAULT", "Corvette, two landing craft and frigate escort.", true,
+            new AresKitMember("Corvette1", "corvette", 0f, 0f),
+            new AresKitMember("LandingCraft1", "landing", -180f, -220f),
+            new AresKitMember("LandingCraft1", "landing", 180f, -220f),
+            new AresKitMember("Frigate1", "frigate", 0f, -420f)),
+        new AresKit("NAVAL GROUP", "A destroyer leading two frigates.", true,
+            new AresKitMember("Destroyer1", "destroyer", 0f, 0f),
+            new AresKitMember("Frigate1", "frigate", -420f, -320f),
+            new AresKitMember("Frigate1", "frigate", 420f, -320f))
     };
 
-    public static void Slot(int index, int count, float spacing, out float right, out float forward)
+    public static readonly float[] TimePresets = { 6f, 12f, 18.5f, 23f };
+    public static readonly float[] WeatherPresets = { 0f, 0.35f, 0.68f, 1f };
+    private static readonly string[] Cardinals = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+
+    public static void Slot(int index, int count, float spacing, out float right, out float forward) =>
+        Slot(index, count, spacing, AresFormation.Line, out right, out forward);
+
+    public static void Slot(int index, int count, float spacing, AresFormation formation, out float right, out float forward)
     {
-        int perRow = System.Math.Clamp(count, 1, 4);
-        int row = index / perRow, inRow = index % perRow;
-        int rowCount = System.Math.Min(perRow, count - row * perRow);
-        right = (inRow - (rowCount - 1) * 0.5f) * spacing;
-        forward = -row * spacing;
+        int total = System.Math.Max(1, count);
+        int idx = System.Math.Max(0, index);
+        switch (formation)
+        {
+            case AresFormation.Column:
+                right = 0f;
+                forward = -idx * spacing;
+                return;
+            case AresFormation.Wedge:
+                if (idx == 0) { right = 0f; forward = 0f; return; }
+                int wRank = (idx + 1) / 2;
+                right = (idx % 2 == 1 ? -1f : 1f) * wRank * spacing;
+                forward = -wRank * spacing;
+                return;
+            case AresFormation.Vee:
+                if (idx == 0) { right = 0f; forward = 0f; return; }
+                int vRank = (idx + 1) / 2;
+                right = (idx % 2 == 1 ? -1f : 1f) * vRank * spacing;
+                forward = vRank * spacing;
+                return;
+            case AresFormation.Circle:
+                if (total <= 1) { right = 0f; forward = 0f; return; }
+                double radius = total == 2 ? spacing * 0.5 : spacing / (2.0 * System.Math.Sin(System.Math.PI / total));
+                double angle = idx * (2.0 * System.Math.PI / total);
+                right = (float)(System.Math.Sin(angle) * radius);
+                forward = (float)(System.Math.Cos(angle) * radius);
+                return;
+            default:
+                int perRow = System.Math.Clamp(total, 1, 4);
+                int row = idx / perRow, inRow = idx % perRow;
+                int rowCount = System.Math.Min(perRow, total - row * perRow);
+                right = (inRow - (rowCount - 1) * 0.5f) * spacing;
+                forward = -row * spacing;
+                return;
+        }
+    }
+
+    public static float SpacingScale(int spacingPreset) => spacingPreset switch
+    {
+        0 => 0.6f,
+        2 => 1.8f,
+        _ => 1f,
+    };
+
+    public static int NearestPreset(float value, float[] presets)
+    {
+        if (presets == null || presets.Length == 0 || !Scalar.IsFinite(value)) return 0;
+        int best = 0;
+        float bestDiff = System.Math.Abs(value - presets[0]);
+        for (int i = 1; i < presets.Length; i++)
+        {
+            float diff = System.Math.Abs(value - presets[i]);
+            if (diff < bestDiff) { bestDiff = diff; best = i; }
+        }
+        return best;
+    }
+
+    public static string CompassText(float yawDeg)
+    {
+        if (!Scalar.IsFinite(yawDeg)) return "000° N";
+        float wrapped = ((yawDeg % 360f) + 360f) % 360f;
+        int deg = (int)System.Math.Round(wrapped) % 360;
+        int sector = ((int)System.Math.Round(wrapped / 45f)) & 7;
+        return deg.ToString("000") + "° " + Cardinals[sector];
     }
 
     public static void Rotate(float right, float forward, float headingDeg, out float x, out float z)
@@ -100,7 +192,10 @@ internal static class AresMath
     }
 
     // Metres a second for the live editor's camera: slow among units, quick from high up.
-    public static float CameraSpeed(float height, bool fast) => System.Math.Clamp(height, 20f, 3000f) * (fast ? 4f : 1f);
+    public static float CameraSpeed(float height, bool fast) => CameraSpeed(height, fast, 1f);
+
+    public static float CameraSpeed(float height, bool fast, float multiplier) =>
+        System.Math.Clamp(height, 20f, 3000f) * (fast ? 4f : 1f) * (Scalar.IsFinite(multiplier) && multiplier > 0f ? multiplier : 1f);
 
     // Metres between units placed or sent together.
     public static float Spacing(AresKind kind) => kind switch
@@ -142,9 +237,8 @@ internal static class AresMath
         {
             float arm = Scalar.IsFinite(bombArmDelay) && bombArmDelay > 0f ? bombArmDelay : 0f;
             const float dropSpeed = 10f;
-            const float gravity = 9.81f;
             float fallSeconds = arm + 4.5f;
-            float neededDrop = dropSpeed * fallSeconds + 0.5f * gravity * fallSeconds * fallSeconds;
+            float neededDrop = dropSpeed * fallSeconds + 0.5f * Scalar.Pull * fallSeconds * fallSeconds;
             float spawnHeight = System.Math.Max(1800f, bombAltitudeFuseHeight + neededDrop + 350f);
             return new AresDropProfile(spawnHeight, dropSpeed, preArm: false, customAirburstHeightM: 0f);
         }

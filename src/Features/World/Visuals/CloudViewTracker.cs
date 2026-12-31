@@ -23,6 +23,9 @@ internal sealed class CloudViewTracker
 
     internal CloudHistoryReason Reason { get; private set; } = CloudHistoryReason.NoPrevious;
 
+    // Last frame's view belongs to this one, whether or not the clouds blend with it: a cloud's movement on screen is known.
+    internal bool MotionKnown { get; private set; }
+
     internal void Reset()
     {
         has = false;
@@ -31,6 +34,7 @@ internal sealed class CloudViewTracker
         generation = -1;
         frame = int.MinValue;
         Reason = CloudHistoryReason.NoPrevious;
+        MotionKnown = false;
     }
 
     // viewProjection is last frame's projection times its rotation-only view, delta how far the camera has moved since. A second
@@ -59,10 +63,14 @@ internal sealed class CloudViewTracker
             Close(offAxisNow.z, offAxis.z) && Close(offAxisNow.w, offAxis.w);
         delta = has ? renderedGlobal - position : Vector3.zero;
         viewProjection = has ? previousViewProjection : Matrix4x4.identity;
-        var change = new CloudViewChange(temporal, has, sameCamera, sameTarget, generation == targetsGeneration,
-            frameCount - frame, delta.magnitude, has ? Quaternion.Angle(turned, rotation) : 0f,
-            has ? Mathf.Abs(view.fieldOfView - fov) : 0f, !has || sameProjection);
-        Reason = CloudHistoryGate.Evaluate(change);
+        bool had = has;
+        int frameGap = frameCount - frame;
+        float travel = delta.magnitude, turn = has ? Quaternion.Angle(turned, rotation) : 0f,
+            fovChange = has ? Mathf.Abs(view.fieldOfView - fov) : 0f;
+        CloudViewChange Change(bool enabled) => new CloudViewChange(enabled, had, sameCamera, sameTarget, generation == targetsGeneration,
+            frameGap, travel, turn, fovChange, !had || sameProjection);
+        Reason = CloudHistoryGate.Evaluate(Change(temporal));
+        MotionKnown = CloudHistoryGate.Evaluate(Change(true)) == CloudHistoryReason.Reusable;
 
         Matrix4x4 rotationOnly = viewMatrix;
         rotationOnly.SetColumn(3, new Vector4(0f, 0f, 0f, 1f));

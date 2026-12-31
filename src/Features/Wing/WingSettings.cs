@@ -92,6 +92,7 @@ internal sealed class WingSettings
 
     // Squad & Aces
     public ConfigEntry<PilotLifeMode> PilotLives { get; }
+    public ConfigEntry<bool> HeatSystem { get; }
     public ConfigEntry<bool> EnemyAceHunts { get; }
     public ConfigEntry<float> HeatThreshold { get; }
     public ConfigEntry<float> HuntCooldown { get; }
@@ -229,12 +230,16 @@ internal sealed class WingSettings
             "Pilot career mode (host authoritative). Respawning retains generated pilot and perks; OneLife retires a confirmed dead pilot.",
             MfdStrings.Settings.PilotLives, MfdStrings.Options.WingPilotLivesTip,
             HostSettingsPage.Settings, tableSection: "SQUAD AND ACES");
+        HeatSystem = squad.HostToggle(3, "HeatSystem", true,
+            "Kills and being seen by the enemy raise a player's heat; heat draws enemy fire and, with EnemyAceHunts on, ace wings. Host authoritative.",
+            MfdStrings.Settings.HeatSystem, MfdStrings.Options.WingHeatSystemTip,
+            HostSettingsPage.Settings, tableSection: "SQUAD AND ACES");
         EnemyAceHunts = squad.HostToggle(2, "EnemyAceHunts", true,
-            "Enemy aces lead escalating wings that hunt a player once enemy heat is full. Host authoritative.",
+            "Enemy aces hunt a player: a pair at heat 4, a full wing at heat 5. Needs HeatSystem. Host authoritative.",
             MfdStrings.Settings.EnemyAceHunts, MfdStrings.Options.WingEnemyAceHuntsTip,
             HostSettingsPage.Settings, tableSection: "SQUAD AND ACES");
         HeatThreshold = squad.HostOnly("HeatThreshold", 24f,
-            "Enemy HEAT needed before an ace wing is sent after a player.",
+            "Enemy HEAT that fills the bar (heat 5). Higher makes every heat level slower to reach.",
             new AcceptableValueRange<float>(4f, 200f));
         HuntCooldown = squad.HostOnly("HuntCooldown", 180f,
             "Quiet period after a hunt ends.",

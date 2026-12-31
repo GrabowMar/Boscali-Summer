@@ -89,8 +89,7 @@ internal static unsafe class DlssNativeLoader
             return;
         }
 
-        string stamp = SanitizeStamp(AssetStore.Stamp);
-        if (string.IsNullOrEmpty(stamp)) stamp = "dev";
+        string stamp = ComputePackStamp();
         string targetDir = Path.Combine(Paths.CachePath, "BoscaliSummer", CacheSubfolder, stamp);
         string pluginDir = Path.GetDirectoryName(typeof(DlssNativeLoader).Assembly.Location) ?? string.Empty;
         string configDir = Paths.ConfigPath;
@@ -256,6 +255,14 @@ internal static unsafe class DlssNativeLoader
         unpackFinished = true;
     }
 
+    private static string ResolveLogicalName(string dllName)
+    {
+        string bare = "BoscaliSummer.Dlss." + dllName;
+        if (AssetStore.Has(bare)) return bare;
+        string gz = bare + ".gz";
+        return AssetStore.Has(gz) ? gz : null;
+    }
+
     private static bool UnpackNativeBinaries(string targetDir, out string error)
     {
         error = string.Empty;
@@ -265,10 +272,10 @@ internal static unsafe class DlssNativeLoader
             for (int i = 0; i < PackedDlls.Length; i++)
             {
                 string dllName = PackedDlls[i];
-                string logicalName = "BoscaliSummer.Dlss." + dllName + ".gz";
-                if (!AssetStore.Has(logicalName))
+                string logicalName = ResolveLogicalName(dllName);
+                if (logicalName == null)
                 {
-                    error = $"Missing packed DLSS asset: {logicalName}";
+                    error = $"Missing packed DLSS asset: BoscaliSummer.Dlss.{dllName}[.gz]";
                     return false;
                 }
 
@@ -276,22 +283,16 @@ internal static unsafe class DlssNativeLoader
                 if (File.Exists(outPath) && new FileInfo(outPath).Length > 1024)
                     continue;
 
-                byte[] compressed = AssetStore.Bytes(logicalName, 64 * 1024 * 1024);
-                if (compressed == null || compressed.Length == 0)
+                string tmpPath = outPath + ".tmp";
+                if (!AssetStore.ExtractToFile(logicalName, tmpPath, verifySha256: true))
                 {
-                    error = $"Failed to read packed DLSS asset: {logicalName}";
+                    TryDeleteTemp(tmpPath);
+                    error = $"Failed to extract packed DLSS asset: {logicalName}";
                     return false;
                 }
 
-                string tmpPath = outPath + ".tmp";
-                using (var ms = new MemoryStream(compressed, writable: false))
-                using (var gz = new GZipStream(ms, CompressionMode.Decompress))
-                using (var fs = File.Create(tmpPath))
-                {
-                    gz.CopyTo(fs);
-                }
-                if (File.Exists(outPath)) File.Delete(outPath);
-                File.Move(tmpPath, outPath);
+                if (!FinalizeExtractedDll(tmpPath, outPath, out error))
+                    return false;
             }
             return true;
         }
@@ -299,6 +300,89 @@ internal static unsafe class DlssNativeLoader
         {
             error = $"Failed to unpack DLSS native DLLs: {ex.Message}";
             return false;
+        }
+    }
+
+    // Detects raw PE ("MZ") vs GZip (1F 8B) by header magic and streams gunzip directly to disk without LOH buffers.
+    internal static bool FinalizeExtractedDll(string tmpPath, string outPath, out string error)
+    {
+        error = string.Empty;
+        string rawTmpPath = null;
+        try
+        {
+            byte b0, b1;
+            using (FileStream probe = File.OpenRead(tmpPath))
+            {
+                if (probe.Length < 2)
+                {
+                    error = "Extracted DLSS binary is truncated.";
+                    TryDeleteTemp(tmpPath);
+                    return false;
+                }
+                b0 = (byte)probe.ReadByte();
+                b1 = (byte)probe.ReadByte();
+            }
+
+            if (b0 == 0x4D && b1 == 0x5A)
+            {
+                ReplaceFile(tmpPath, outPath);
+                return true;
+            }
+
+            if (b0 == 0x1F && b1 == 0x8B)
+            {
+                rawTmpPath = outPath + ".raw.tmp";
+                using (FileStream src = File.OpenRead(tmpPath))
+                using (var gz = new GZipStream(src, CompressionMode.Decompress))
+                using (FileStream dst = File.Create(rawTmpPath))
+                {
+                    gz.CopyTo(dst);
+                }
+                TryDeleteTemp(tmpPath);
+
+                using (FileStream check = File.OpenRead(rawTmpPath))
+                {
+                    if (check.Length < 2 || check.ReadByte() != 0x4D || check.ReadByte() != 0x5A)
+                    {
+                        error = "Decompressed DLSS binary is not a valid PE image.";
+                        TryDeleteTemp(rawTmpPath);
+                        return false;
+                    }
+                }
+
+                ReplaceFile(rawTmpPath, outPath);
+                return true;
+            }
+
+            TryDeleteTemp(tmpPath);
+            error = $"Unrecognized DLSS payload header (0x{b0:X2} 0x{b1:X2}).";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            TryDeleteTemp(tmpPath);
+            if (rawTmpPath != null) TryDeleteTemp(rawTmpPath);
+            error = $"Failed to finalize DLSS binary: {ex.Message}";
+            return false;
+        }
+    }
+
+    private static void ReplaceFile(string srcPath, string dstPath)
+    {
+        if (File.Exists(dstPath)) File.Delete(dstPath);
+        File.Move(srcPath, dstPath);
+    }
+
+    private static void TryDeleteTemp(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            ModLog.WarnOnce("DlssNativeLoader.CleanupTemp", ex);
         }
     }
 
@@ -461,17 +545,52 @@ internal static unsafe class DlssNativeLoader
         return -1;
     }
 
-    private static string SanitizeStamp(string stamp)
+    private static string ComputePackStamp()
     {
-        if (string.IsNullOrEmpty(stamp)) return string.Empty;
-        var sb = new StringBuilder(System.Math.Min(stamp.Length, 16));
-        for (int i = 0; i < stamp.Length && sb.Length < 16; i++)
+        return ComputeStamp(AssetStore.Stamp, dllName =>
         {
-            char c = stamp[i];
-            if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))
-                sb.Append(c);
+            string bare = "BoscaliSummer.Dlss." + dllName;
+            if (AssetStore.TryGetSha256(bare, out byte[] sha)) return sha;
+            return AssetStore.TryGetSha256(bare + ".gz", out sha) ? sha : null;
+        });
+    }
+
+    // Hashes the 5 DLSS entries' SHA-256 digests so updating unrelated packs never invalidates the DLSS cache,
+    // while updating a satellite DLSS pack always rotates the cache folder.
+    internal static string ComputeStamp(string fallbackStamp, Func<string, byte[]> shaLookup)
+    {
+        const ulong offsetBasis = 14695981039346656037UL;
+        const ulong prime = 1099511628211UL;
+        ulong hash = offsetBasis;
+        int matched = 0;
+
+        if (shaLookup != null)
+        {
+            for (int i = 0; i < PackedDlls.Length; i++)
+            {
+                byte[] sha = shaLookup(PackedDlls[i]);
+                if (sha == null || sha.Length == 0) continue;
+                matched++;
+                hash ^= (byte)i;
+                hash *= prime;
+                for (int j = 0; j < sha.Length; j++)
+                {
+                    hash ^= sha[j];
+                    hash *= prime;
+                }
+            }
         }
-        return sb.ToString();
+
+        if (matched > 0) return hash.ToString("x16");
+        if (string.IsNullOrEmpty(fallbackStamp)) return "dev";
+
+        byte[] utf8 = Encoding.UTF8.GetBytes(fallbackStamp);
+        for (int i = 0; i < utf8.Length; i++)
+        {
+            hash ^= utf8[i];
+            hash *= prime;
+        }
+        return hash.ToString("x16");
     }
 
     private static void SetStatus(DlssNativeStatus status, string detail)

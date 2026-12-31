@@ -188,9 +188,10 @@ internal static class WatchtowerNet
         NetHub.Live.SendTo(peer, BuildState(aircraftId, facActive, channelCap, lasedIds));
     }
 
-    internal static void ReceiveState(INetworkPlayer _, WatchtowerFacState msg)
+    internal static void ReceiveState(INetworkPlayer sender, WatchtowerFacState msg)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (msg.AircraftId == 0u || msg.ChannelCap > WatchtowerDomain.MaxChannels || msg.LasedCount > WatchtowerDomain.MaxChannels) return;
         Watchtower2Service.ApplyClientState(msg);
     }
@@ -307,9 +308,10 @@ internal static class VeilNet
         }, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, VeilCloudSync msg)
+    internal static void Receive(INetworkPlayer sender, VeilCloudSync msg)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (msg.CloudId == 0u) return;
         if (msg.Active)
         {
@@ -378,9 +380,10 @@ internal static class TempestNet
         }, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, TempestStageEvent msg)
+    internal static void Receive(INetworkPlayer sender, TempestStageEvent msg)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (msg.Stage > StageIgnite || !IsFinite(msg.Position) || !float.IsFinite(msg.Radius) || msg.Radius <= 0f || msg.Radius > 300f) return;
         TempestCloudFx.Play(msg.Stage, new GlobalPosition(msg.Position.x, msg.Position.y, msg.Position.z), msg.Radius);
     }
@@ -432,9 +435,10 @@ internal static class TectonNet
         }, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, TectonImpactEvent msg)
+    internal static void Receive(INetworkPlayer sender, TectonImpactEvent msg)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || msg.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (msg.Stage > StageBlast || !IsFinite(msg.Position) || !IsFinite(msg.Normal) || !float.IsFinite(msg.DelayS) || msg.DelayS < 0f || msg.DelayS > 10f) return;
         Vector3 safeNormal = msg.Normal.sqrMagnitude > 1e-4f ? msg.Normal.normalized : Vector3.up;
         TectonBoreholeFx.Play(msg.Stage, new GlobalPosition(msg.Position.x, msg.Position.y, msg.Position.z), safeNormal, msg.DelayS);

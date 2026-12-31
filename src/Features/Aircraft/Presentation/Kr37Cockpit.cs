@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -534,6 +535,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
     private float backlight = -1f;
     private bool dark = true;
     private int shownSecond = -1;
+    private ulong clockHash;
 
     internal static void Install(
         Aircraft aircraft,
@@ -636,7 +638,11 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
         {
             if (dark) return;
             SetBacklight(standby, 0f);
-            if (clockReadout != null) clockReadout.text = string.Empty;
+            if (clockReadout != null)
+            {
+                clockReadout.SetCharArray(Array.Empty<char>(), 0, 0);
+                clockHash = 0UL;
+            }
             shownSecond = -1;
             dark = true;
             return;
@@ -662,12 +668,28 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
 
         if (clockReadout == null || Time.unscaledTime < nextClock) return;
         nextClock = Time.unscaledTime + .12f;
-        clockReadout.color = clockInk;
+        AvBind.Color(clockReadout, clockInk);
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         int second = level != null ? Mathf.FloorToInt(Mathf.Repeat(level.NetworktimeOfDay, 24f) * 3600f) % 86400 : -1;
         if (second == shownSecond) return;
         shownSecond = second;
-        clockReadout.text = second < 0 ? string.Empty : $"{second / 3600:00}:{second / 60 % 60:00}:{second % 60:00}";
+        if (second < 0)
+        {
+            clockReadout.SetCharArray(Array.Empty<char>(), 0, 0);
+            clockHash = 0UL;
+        }
+        else
+        {
+            using (var sb = ZString.CreateStringBuilder())
+            {
+                sb.Append(second / 3600, "00");
+                sb.Append(':');
+                sb.Append(second / 60 % 60, "00");
+                sb.Append(':');
+                sb.Append(second % 60, "00");
+                AvZString.Set(clockReadout, sb.AsArraySegment(), ref clockHash);
+            }
+        }
     }
 
     private static TextMeshPro CreateClockText(string name, Transform parent, float scale, int layer)

@@ -216,7 +216,7 @@ internal static class FuzzballFlight
     /// <summary>A bot with nothing to shoot turns to the nearest enemy (or the middle) instead of flying home.</summary>
     internal static bool Hunt(AIPilotCombatModes ai)
     {
-        if (!Active || ai.currentTarget != null && !ai.currentTarget.disabled && ai.currentWeaponInfo != null) return false;
+        if (!Active || ai == null || ai.aircraft == null || ai.currentTarget != null && !ai.currentTarget.disabled && ai.currentWeaponInfo != null) return false;
         Aircraft aircraft = ai.aircraft;
         NearestEnemy(aircraft.NetworkHQ, aircraft.transform.position, out Aircraft enemy);
         if (enemy != null) ai.destination = enemy.GlobalPosition();
@@ -291,7 +291,7 @@ internal static class FuzzballFlight
         var definition = plane.definition as AircraftDefinition;
         GlobalPosition position = plane.GlobalPosition();
         Quaternion rotation = plane.transform.rotation;
-        Vector3 velocity = plane.rb.linearVelocity;
+        Vector3 velocity = plane.rb != null ? plane.rb.linearVelocity : plane.transform.forward * Speed;
         bots.RemoveAt(best);
         Concede(plane);
         spawner.ServerObjectManager.Destroy(plane.gameObject);
@@ -361,7 +361,7 @@ internal static class FuzzballFlight
         float distance = -1f;
         for (int i = 0; i < bots.Count; i++)
         {
-            if (bots[i].Team != team) continue;
+            if (bots[i].Team != team || bots[i].Aircraft == null) continue;
             float d = NearestEnemy(hq, bots[i].Aircraft.transform.position, out _);
             if (d <= distance) continue;
             farthest = i;

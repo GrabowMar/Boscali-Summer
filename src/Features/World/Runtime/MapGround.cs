@@ -148,7 +148,7 @@ internal static class MapGround
         }
 
         // All of the game's tiles or none: their alpha weighs the covers, which a map skin's does not.
-        string missing = FindMissingDonorTile(donor);
+        string missing = manifest.aloft != null ? "soil of another world" : FindMissingDonorTile(donor);   // no green Earth grass there
         entry.GroundNative = missing == null;
         foreach ((string name, _, int albedoId, int normalId, string skin) in Tiles)
         {
@@ -402,6 +402,12 @@ internal static class MapGround
             // What grows on the fallen rock under the windows of a map's caves: with heights of its own, since the ground lies far above.
             AssetBundle caves = MapCaves.Rock(entry.Manifest.id);
             if (caves != null) AddForest(caves.LoadAsset<TextAsset>("trees"), first.AltitudeRange, lush, NativePrefix + "TreeClump1");
+            // What grows on the floating islands: clumps of the map's own, each kind twice, a full mesh close by and a plain one further out.
+            AssetBundle aloft = entry.Manifest.aloft != null ? MapAloft.Bundle(entry.Manifest.id) : null;
+            if (aloft != null)
+                foreach (TextAsset places in aloft.LoadAllAssets<TextAsset>())
+                    for (int level = 0; level < 2; level++)
+                        AddPlants(places, aloft.LoadAsset<Mesh>(places.name + "_" + level), aloft.LoadAsset<Material>(level == 1 && places.name.EndsWith("fern", StringComparison.Ordinal) ? "PlantsLow" : "Plants" + level), lush);
         }
         foreach (TreeRenderer spare in donors)
             if (spare != null && !kept.Contains(spare)) Object.Destroy(spare);
@@ -410,6 +416,48 @@ internal static class MapGround
         visibleSlots = visible;
         allSlots = source;
         return planted;
+
+        void AddPlants(TextAsset places, Mesh mesh, Material material, Texture2D lush)
+        {
+            byte[] data = places.bytes;
+            bool compressed = MapForestCodec.IsCompressed(data);
+            int count = compressed ? MapForestCodec.Count(data) : data.Length / ForestVisibilityBudget.PositionBytes;
+            if (count == 0 || (!compressed && data.Length % ForestVisibilityBudget.PositionBytes != 0) || mesh == null || material == null || !material.shader.isSupported)
+            {
+                Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + ": the plants " + places.name + " cannot be drawn.");
+                return;
+            }
+            float share = material.GetFloat(PlainShare), range = share > 0f ? PlantsFar * share : PlantsNear;
+            TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
+            tree.mesh = mesh;
+            tree.material = material;
+            tree.viewRadius = range;
+            tree.meshRadius = PlantsRadius;
+            tree.PositionData = places;
+            if (lush != null) tree.LushMap = lush;
+            float reach = range * DetailSettings.TreeRangeMultiplierMax + PlantsRadius + 1f;
+            int capacity;
+            if (compressed)
+            {
+                float[] xz = MapForestCodec.DecodeXZ(data, out int decodedCount, out _);
+                capacity = ForestVisibilityBudget.VisibleCapacityXZ(xz, decodedCount, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
+            }
+            else
+            {
+                capacity = ForestVisibilityBudget.VisibleCapacity(data, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
+            }
+            Keep(tree, count, capacity);
+        }
+
+        void Keep(TreeRenderer tree, int count, int capacity)
+        {
+            int slots = Mathf.Max(1024, count);
+            tree.VisibleBufferSizePercent = Mathf.Min(1f, (capacity + 1f) / slots);
+            visible += Mathf.Max(1024, Mathf.CeilToInt(slots * tree.VisibleBufferSizePercent));
+            source += slots;
+            planted += count;
+            kept.Add(tree);
+        }
 
         void AddForest(TextAsset positions, MinMax altitude, Texture2D lush, string meshName)
         {
@@ -459,15 +507,14 @@ internal static class MapGround
             {
                 capacity = ForestVisibilityBudget.VisibleCapacity(data, entry.Manifest.sizeX, entry.Manifest.sizeY, reach);
             }
-            int sourceSlots = Mathf.Max(1024, count);
-            tree.VisibleBufferSizePercent = Mathf.Min(1f, (capacity + 1f) / sourceSlots);
-            visible += Mathf.Max(1024, Mathf.CeilToInt(sourceSlots * tree.VisibleBufferSizePercent));
-            source += sourceSlots;
-            planted += count;
-            kept.Add(tree);
+            Keep(tree, count, capacity);
         }
     }
 
+    // As flora.py of the kit: a clump of the islands takes its plain mesh at the first distance and ends at the second.
+    private static readonly int PlainShare = Shader.PropertyToID("_Far");   // of a plant material: 0 the full mesh, else how far the plain one goes
+    internal const float PlantsNear = 900f, PlantsFar = 8000f;
+    private const float PlantsRadius = 150f;
     private const string NativePrefix = "native:";
     private const float NativeViewRadius = 4000f, NativeMeshRadius = 100f, NativeAltitudeLow = 200f, NativeAltitudeHigh = 1200f,
         NativeAltIntensity = .3f, NativeLushIntensity = .8f;

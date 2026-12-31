@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Cysharp.Threading.Tasks;
@@ -12,6 +13,7 @@ internal sealed class AegisService : MonoBehaviour, ISceneService
 {
     public void ResetForScene()
     {
+        BoscaliSummer.Features.Airframes.Patches.AegisIndicatorPatch.ResetCache();
         VanguardRegistry.Clear();
         VanguardFlight.HawcxGlowing.Clear();
         VanguardFlight.ResetHamilcar();
@@ -787,7 +789,8 @@ internal sealed class LanceService : MonoBehaviour, ISceneService
         Aircraft aircraft = pod.Aircraft;
         Volley.Clear();
         foreach (Weapon weapon in station.Weapons)
-            if (weapon is Gun g && g.IsAttached() && !g.Safety && g.bulletsLoaded > 0 && Pods.TryGetValue(g, out LancePod member)) Volley.Add(member);
+            if (weapon is Gun g && g.IsAttached() && !g.Safety && g.bulletsLoaded > 0 && Pods.TryGetValue(g, out LancePod member) &&
+                AircraftParts.InTheWay(g) == null) Volley.Add(member);
         int count = Volley.Count;
         if (count == 0)
         {
@@ -1166,6 +1169,8 @@ internal sealed class LanceEngineDraw : MonoBehaviour, ISceneService
 
     private readonly Dictionary<Aircraft, float> draw = new Dictionary<Aircraft, float>();
     private readonly List<Aircraft> ended = new List<Aircraft>();
+
+    public static bool HasActive => Throttle.Count > 0;
 
     public static float ThrottleFactor(TurbineEngine engine) => Throttle.TryGetValue(engine, out float factor) ? factor : 1f;
 

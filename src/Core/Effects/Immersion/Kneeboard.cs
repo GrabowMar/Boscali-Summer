@@ -4,6 +4,7 @@ using System.Diagnostics;
 using TMPro;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -91,7 +92,7 @@ internal sealed class KneeboardGallery
 internal sealed class Kneeboard
 {
     private const int Size = 512;
-    private const float ThighAlong = .62f, ThighLift = .09501f, ThighPitch = 7f;
+    private const float ThighAlong = .62f, ThighLift = .10193f, ThighPitch = 5f;
 
     private static readonly Color Paper = new Color(.4f, .39f, .34f), Ink = new Color(.02f, .022f, .02f);
     private static readonly Color PaperTint = new Color(.8f, .78f, .7f);
@@ -160,19 +161,6 @@ internal sealed class Kneeboard
         {
             material = BodyMaterial(shader, "Boscali.Kneeboard", PaperTint, .05f);
             hardware = BodyMaterial(shader, "Boscali.KneeboardBoard", Color.white, .22f);
-            hardwarePalette = new Texture2D(8, 1, TextureFormat.RGBA32, false)
-                { name = "Boscali.KneeboardHardware", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            hardwarePalette.SetPixels(new[] {
-                new Color(.075f, .085f, .073f),
-                new Color(.035f, .041f, .035f),
-                new Color(.27f, .29f, .27f),
-                new Color(.46f, .44f, .37f),
-                new Color(.28f, .19f, .07f),
-                new Color(.10f, .11f, .095f),
-                new Color(.018f, .021f, .018f),
-                new Color(.36f, .34f, .25f) });
-            hardwarePalette.Apply(false, true);
-            hardware.SetTexture(ShaderIds.BaseMap, hardwarePalette);
             if (PilotAssets.GetKneeboardTextures(out Texture2D albedo, out Texture2D normalMap, out Texture2D mask))
             {
                 hardware.SetTexture(ShaderIds.BaseMap, albedo);
@@ -180,6 +168,22 @@ internal sealed class Kneeboard
                 hardware.SetTexture(ShaderIds.MaskMap, mask);
                 hardware.SetFloat(ShaderIds.HasNormalMap, 1f);
                 hardware.SetFloat(ShaderIds.OwnedMaps, 1f);
+            }
+            else
+            {
+                hardwarePalette = new Texture2D(8, 1, TextureFormat.RGBA32, false)
+                    { name = "Boscali.KneeboardHardware", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                hardwarePalette.SetPixels(new[] {
+                    new Color(.075f, .085f, .073f),
+                    new Color(.035f, .041f, .035f),
+                    new Color(.27f, .29f, .27f),
+                    new Color(.46f, .44f, .37f),
+                    new Color(.28f, .19f, .07f),
+                    new Color(.10f, .11f, .095f),
+                    new Color(.018f, .021f, .018f),
+                    new Color(.36f, .34f, .25f) });
+                hardwarePalette.Apply(false, true);
+                hardware.SetTexture(ShaderIds.BaseMap, hardwarePalette);
             }
         }
         renderer.sharedMaterials = new[] { material, hardware };
@@ -234,8 +238,8 @@ internal sealed class Kneeboard
             uvs.Add(mapped ? new Vector2(0, 0) : new Vector2(left, .04f)); uvs.Add(mapped ? new Vector2(1, 0) : new Vector2(right, .04f));
             uvs.Add(mapped ? new Vector2(1, 1) : new Vector2(right, .96f)); uvs.Add(mapped ? new Vector2(0, 1) : new Vector2(left, .96f));
             bool flip = Vector3.Dot(Vector3.Cross(b - a, c - a), n) < 0f;
-            if (flip) into.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
-            else into.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+            if (flip) { into.Add(i); into.Add(i + 2); into.Add(i + 1); into.Add(i); into.Add(i + 3); into.Add(i + 2); }
+            else { into.Add(i); into.Add(i + 1); into.Add(i + 2); into.Add(i); into.Add(i + 2); into.Add(i + 3); }
         }
         void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector3 n, int swatch)
         {
@@ -301,23 +305,23 @@ internal sealed class Kneeboard
         }
 
         float[] contactX = { -.055f, -.040f, -.020f, 0, .020f, .040f, .055f };
-        // Both tables fit the suits of both sides: tools/pilots/kneeboard.py in the kit prints them.
+        // Both tables fit all three suits: tools/pilots/kneeboard.py in the kit prints them.
         float[,] skin = rightThigh ? new float[,] {
-            { .03571f, .02463f, .01481f, .00995f, .00958f, .01518f, .02334f },
-            { .03551f, .02326f, .01268f, .00675f, .00793f, .01500f, .02303f },
-            { .03455f, .02169f, .01294f, .00600f, .00715f, .01426f, .02318f },
-            { .03349f, .02124f, .01338f, .00560f, .00757f, .01718f, .02513f },
-            { .03342f, .02201f, .01315f, .00601f, .00834f, .01654f, .02644f },
-            { .03540f, .02225f, .01313f, .00667f, .00957f, .01764f, .02824f },
-            { .03866f, .02336f, .01392f, .01009f, .01014f, .01879f, .02916f }
+            { .03196f, .02216f, .01461f, .00996f, .00904f, .01182f, .01840f },
+            { .03236f, .02236f, .01271f, .00803f, .00791f, .01222f, .01831f },
+            { .03298f, .02199f, .01287f, .00598f, .00758f, .01417f, .02181f },
+            { .03325f, .02223f, .01331f, .00631f, .00766f, .01462f, .02293f },
+            { .03334f, .02198f, .01460f, .00686f, .00920f, .01585f, .02373f },
+            { .03443f, .02375f, .01575f, .00780f, .01027f, .01661f, .02622f },
+            { .03635f, .02554f, .01715f, .00910f, .01208f, .01877f, .02770f }
         } : new float[,] {
-            { .02338f, .01534f, .00970f, .00901f, .01414f, .02440f, .03583f },
-            { .02389f, .01544f, .00817f, .00669f, .01286f, .02213f, .03431f },
-            { .02357f, .01461f, .00783f, .00580f, .01337f, .02080f, .03397f },
-            { .02546f, .01741f, .00793f, .00563f, .01312f, .02175f, .03470f },
-            { .02746f, .01676f, .00860f, .00605f, .01285f, .02142f, .03551f },
-            { .02866f, .01861f, .01037f, .00679f, .01318f, .02150f, .03548f },
-            { .02968f, .01923f, .01038f, .01015f, .01419f, .02271f, .03583f }
+            { .01869f, .01224f, .00885f, .00877f, .01302f, .02277f, .03141f },
+            { .01890f, .01244f, .00733f, .00609f, .01205f, .02195f, .03256f },
+            { .02212f, .01408f, .00782f, .00554f, .01321f, .02004f, .03277f },
+            { .02346f, .01497f, .00772f, .00581f, .01411f, .02041f, .03322f },
+            { .02432f, .01596f, .00872f, .00690f, .01487f, .02195f, .03388f },
+            { .02681f, .01706f, .01002f, .00785f, .01603f, .02300f, .03410f },
+            { .02788f, .01895f, .01212f, .00946f, .01677f, .02565f, .03579f }
         };
         float Saddle(float x, float y)
         {
@@ -345,39 +349,39 @@ internal sealed class Kneeboard
         }
 
         float[] wrap = rightThigh ? new[] {
-            .00005f, .00576f, .01848f, .00670f, .03633f, .01177f, .05279f, .02030f,
-            .06750f, .03158f, .07978f, .04543f, .08819f, .06191f, .09280f, .07953f,
-            .09354f, .09807f, .09407f, .11660f, .09052f, .13482f, .08390f, .15211f,
-            .07514f, .16836f, .06139f, .18082f, .04653f, .19167f, .02993f, .19998f,
-            .01147f, .20163f, -.00702f, .20313f, -.02495f, .19931f, -.04147f, .19107f,
-            -.05482f, .17851f, -.06684f, .16437f, -.07636f, .14886f, -.08152f, .13104f,
-            -.08291f, .11255f, -.08261f, .09401f, -.07885f, .07589f, -.07234f, .05852f,
-            -.06252f, .04285f, -.04974f, .02945f, -.03442f, .01907f, -.01772f, .01097f,
-            -.00001f, .00593f, .01610f, .00784f, .03178f, .01210f, .04568f, .02043f,
-            .05764f, .03144f, .06902f, .04304f, .07611f, .05749f, .08237f, .07249f,
-            .08566f, .08797f, .08383f, .10410f, .07818f, .11933f, .07210f, .13441f,
-            .06399f, .14840f, .05347f, .16078f, .03916f, .16849f, .02479f, .17597f,
-            .00854f, .17613f, -.00726f, .17406f, -.02217f, .16758f, -.03707f, .16109f,
-            -.05198f, .15461f, -.06287f, .14269f, -.06822f, .12746f, -.07274f, .11186f,
-            -.07529f, .09587f, -.07470f, .07963f, -.07166f, .06371f, -.06578f, .04867f,
-            -.05651f, .03533f, -.04463f, .02449f, -.03062f, .01635f, -.01553f, .01042f,
+            .00007f, .00540f, .01937f, .00727f, .03835f, .01093f, .05627f, .01819f,
+            .07156f, .03005f, .08545f, .04346f, .09352f, .06086f, .09982f, .07921f,
+            .10105f, .09838f, .09789f, .11750f, .09326f, .13632f, .08791f, .15497f,
+            .07887f, .17183f, .06483f, .18522f, .04962f, .19697f, .03166f, .20432f,
+            .01295f, .20941f, -.00624f, .20852f, -.02484f, .20384f, -.04256f, .19594f,
+            -.05865f, .18568f, -.07038f, .17024f, -.07986f, .15347f, -.08589f, .13503f,
+            -.08745f, .11578f, -.08640f, .09642f, -.08350f, .07723f, -.07616f, .05931f,
+            -.06604f, .04282f, -.05222f, .02937f, -.03594f, .01880f, -.01841f, .01083f,
+            .00001f, .00864f, .01723f, .01022f, .03420f, .01393f, .04999f, .02091f,
+            .06361f, .03156f, .07497f, .04459f, .08382f, .05949f, .09006f, .07566f,
+            .09119f, .09282f, .08996f, .11009f, .08463f, .12659f, .07755f, .14246f,
+            .06965f, .15783f, .05524f, .16754f, .04021f, .17623f, .02480f, .18411f,
+            .00765f, .18689f, -.00943f, .18871f, -.02600f, .18345f, -.04256f, .17820f,
+            -.05475f, .16591f, -.06677f, .15336f, -.07409f, .13781f, -.07909f, .12116f,
+            -.08164f, .10413f, -.08125f, .08677f, -.07748f, .06987f, -.07074f, .05399f,
+            -.06041f, .04002f, -.04780f, .02830f, -.03284f, .01964f, -.01652f, .01369f,
         } : new[] {
-            .00006f, .00581f, .01764f, .01130f, .03449f, .01902f, .05014f, .02852f,
-            .06282f, .04204f, .07217f, .05804f, .07815f, .07547f, .08236f, .09352f,
-            .08244f, .11199f, .08002f, .13038f, .07642f, .14849f, .06741f, .16429f,
-            .05532f, .17835f, .04004f, .18850f, .02372f, .19728f, .00623f, .20227f,
-            -.01228f, .20197f, -.03042f, .19937f, -.04702f, .19117f, -.06300f, .18177f,
-            -.07455f, .16730f, -.08313f, .15112f, -.08941f, .13368f, -.09401f, .11580f,
-            -.09382f, .09730f, -.09320f, .07877f, -.08937f, .06096f, -.07993f, .04514f,
-            -.06750f, .03146f, -.05255f, .02051f, -.03611f, .01201f, -.01831f, .00693f,
-            -.00003f, .00681f, .01561f, .01099f, .03095f, .01647f, .04470f, .02498f,
-            .05680f, .03587f, .06530f, .04968f, .07219f, .06446f, .07527f, .08038f,
-            .07500f, .09667f, .07336f, .11280f, .06881f, .12836f, .06075f, .14253f,
-            .05040f, .15491f, .03857f, .16612f, .02397f, .17201f, .00800f, .17523f,
-            -.00806f, .17767f, -.02393f, .17534f, -.03912f, .16944f, -.05293f, .16101f,
-            -.06348f, .14881f, -.07250f, .13524f, -.07889f, .12050f, -.08291f, .10470f,
-            -.08506f, .08863f, -.08240f, .07285f, -.07692f, .05750f, -.06941f, .04320f,
-            -.05806f, .03150f, -.04580f, .02093f, -.03172f, .01281f, -.01625f, .00786f,
+            -.00008f, .00518f, .01829f, .01055f, .03606f, .01840f, .05245f, .02828f,
+            .06543f, .04274f, .07636f, .05873f, .08320f, .07691f, .08699f, .09584f,
+            .08675f, .11527f, .08491f, .13458f, .07983f, .15307f, .07002f, .16983f,
+            .05829f, .18524f, .04336f, .19753f, .02556f, .20477f, .00682f, .20950f,
+            -.01244f, .20752f, -.03161f, .20428f, -.04934f, .19695f, -.06584f, .18670f,
+            -.07906f, .17263f, -.08759f, .15528f, -.09345f, .13675f, -.09836f, .11802f,
+            -.10076f, .09873f, -.10003f, .07941f, -.09330f, .06118f, -.08552f, .04354f,
+            -.07167f, .03007f, -.05633f, .01818f, -.03826f, .01114f, -.01947f, .00639f,
+            -.00002f, .00867f, .01681f, .01286f, .03317f, .01904f, .04800f, .02798f,
+            .06102f, .03960f, .07086f, .05388f, .07831f, .06968f, .08103f, .08690f,
+            .08177f, .10437f, .07892f, .12160f, .07280f, .13790f, .06561f, .15385f,
+            .05536f, .16797f, .04207f, .17910f, .02603f, .18543f, .00908f, .18975f,
+            -.00816f, .18868f, -.02547f, .18622f, -.04103f, .17942f, -.05517f, .16914f,
+            -.06847f, .15785f, -.07856f, .14382f, -.08466f, .12743f, -.09077f, .11105f,
+            -.09170f, .09367f, -.08998f, .07629f, -.08422f, .05984f, -.07601f, .04456f,
+            -.06409f, .03179f, -.04963f, .02196f, -.03429f, .01391f, -.01736f, .00953f,
         };
 
         for (int band = -1; band <= 1; band += 2)
@@ -488,6 +492,7 @@ internal sealed class Kneeboard
         built.SetVertices(vertices); built.SetNormals(normals); built.SetUVs(0, uvs);
         built.SetTriangles(card, 0); built.SetTriangles(board, 1);
         built.RecalculateTangents(); built.RecalculateBounds();
+        built.UploadMeshData(true);
         return built;
     }
 
@@ -508,7 +513,7 @@ internal sealed class Kneeboard
         if (cardInk != null) Object.Destroy(cardInk);
         cardInk = null;
         hardware = null;
-        if (card != null) { card.Release(); Object.Destroy(card); }
+        if (card != null) { FxRtPool.Disown(card); card.Release(); Object.Destroy(card); }
         if (plain != null) Object.Destroy(plain);
         if (hardwarePalette != null) Object.Destroy(hardwarePalette);
         material = null; card = null; plain = null; hardwarePalette = null; aircraft = null; cardValid = false;
@@ -551,9 +556,11 @@ internal sealed class Kneeboard
         if (font == null) return false;
         if (card == null)
         {
-            card = new RenderTexture(Size, Size, 16, RenderTextureFormat.ARGB32)
-                { name = "Boscali.KneeboardCard", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
-            card.Create();
+            var candidate = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGB32)
+                { name = "Boscali.KneeboardCard", hideFlags = HideFlags.HideAndDontSave, useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            if (!FxRtPool.Own(candidate)) { Object.Destroy(candidate); return false; }
+            if (!candidate.Create()) { FxRtPool.Disown(candidate); Object.Destroy(candidate); return false; }
+            card = candidate;
         }
         GameObject holder = null;
         RenderTexture previous = RenderTexture.active;

@@ -6,8 +6,6 @@ using System.Text;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
-internal enum MenuMode : byte { Hold, Latched }
-
 internal enum MenuDevice : byte { Mouse, Key, Pad }
 
 internal enum PressSource : byte { None, Lmb, Enter, Space, Pad, Digit }
@@ -59,6 +57,33 @@ internal static class MenuText
         return upper.Length <= max ? upper : upper.Substring(0, max - 1) + "\u2026";
     }
 
+    // Short names that stay in capitals; a word with a digit in it, like AGM-48, does too.
+    private static readonly HashSet<string> Acronyms = new HashSet<string>
+    {
+        "ACS", "AESA", "AGM", "AAM", "AI", "AN", "AOA", "ASM", "AWACS", "BDF", "BKSP", "CCA", "CRZ", "DIRCM", "DRFM", "DVEPS", "DZ", "EMCON", "ESC", "EV", "EW",
+        "FOB", "HQ", "HUD", "LO", "MFD", "MSL", "NOE", "NVG", "PALA", "POV", "RCS", "RMB", "ROE", "RPM", "RTB", "RWR", "SAM", "SEAD", "TFR", "UAV", "VLS", "VTOL", "XVS",
+    };
+
+    /// <summary>Words given in capitals as a sentence: a line of capitals is slow to read. Text that already has small letters stays.</summary>
+    public static string Sentence(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        foreach (char c in text) if (char.IsLower(c)) return text;
+        char[] all = text.ToCharArray();
+        bool first = true;
+        for (int i = 0; i < all.Length;)
+        {
+            if (!char.IsLetterOrDigit(all[i])) { i++; continue; }
+            int from = i;
+            bool digit = false;
+            for (; i < all.Length && (char.IsLetterOrDigit(all[i]) || all[i] is '-' or '/' or '.' && i + 1 < all.Length && char.IsLetterOrDigit(all[i + 1])); i++) digit |= char.IsDigit(all[i]);
+            if (!digit && !Acronyms.Contains(new string(all, from, i - from)))
+                for (int k = first ? from + 1 : from; k < i; k++) all[k] = char.ToLowerInvariant(all[k]);
+            first = false;
+        }
+        return new string(all);
+    }
+
     public static string FirstWord(string text, int max)
     {
         string upper = Upper(text, 64);
@@ -99,49 +124,27 @@ internal static class MenuText
 /// </summary>
 internal static class MenuHint
 {
-    public static string BackGlyph(MenuDevice d) => d == MenuDevice.Mouse ? "RMB" : d == MenuDevice.Pad ? "STICK" : "BKSP";
+    public static string BackGlyph(MenuController c) => c.Device == MenuDevice.Mouse ? "RMB" : c.Device == MenuDevice.Pad ? c.PadBackName : "BKSP";
 
-    public static string DockFooter(MenuController c, out bool warn, out bool danger)
+    /// <summary>What the reading in the middle says about the row aimed at.</summary>
+    public static string About(MenuController c, out bool warn, out bool danger)
     {
-        warn = false;
-        danger = false;
+        warn = danger = false;
         MenuRow row = c.FocusedRow;
-        if (c.Hold != null)
-        {
-            danger = true;
-            return "HOLDING " + c.Hold.Row.Label + " \u00b7 RELEASE TO ARM";
-        }
-        if (c.Refusal != null)
-        {
-            warn = true;
-            return c.Refusal;
-        }
-        if (row != null)
-        {
-            if (row == MenuRow.BackRow) return "BACK TO " + (c.Category != null ? c.Category.Label : "");
-            if (row.IsBlocked) { warn = true; return row.BlockedText; }
-            if (c.IsDangerArmed(row))
-            {
-                danger = true;
-                return "ARMED \u00b7 CLICK OR PRESS AGAIN NOW TO " + row.Label;
-            }
-            if (row.NeedsHold)
-            {
-                warn = true;
-                return "CLICK TWICE OR HOLD 0.45S \u00b7 " + row.Desc;
-            }
-            return row.Desc;
-        }
-        int n = Math.Min(c.Items.Count, c.Cap);
-        string num = n > 1 ? "1\u2013" + n : n == 1 ? "1" : "";
-        if (c.Device == MenuDevice.Pad)
-            return (c.PadSteps ? "HAT STEP \u00b7 HAT UP" : "HOLD STICK") + " \u00b7 RUN \u00b7 CANCEL BACK";
-        if (c.Device == MenuDevice.Key)
-            return (num.Length > 0 ? "\u2191\u2193 ROW \u00b7 " + num + " \u00b7 " : "") + "\u2190\u2192 RING \u00b7 BKSP BACK";
-        return (num.Length > 0 ? "CLICK OR " + num + " \u00b7 " : "CLICK \u00b7 ") + "RMB BACK \u00b7 ESC CLOSE";
+        if (c.Refusal != null) { warn = true; return c.Refusal; }
+        if (row == null || row == MenuRow.BackRow) return "";
+        if (row.IsBlocked) { warn = true; return row.BlockedText; }
+        if (c.Hold != null && c.Hold.Row == row) { danger = true; return "KEEP HOLDING"; }
+        if (c.IsDangerArmed(row)) { danger = true; return "ARMED \u00b7 PRESS AGAIN"; }
+        if (row.NeedsHold) { warn = true; return "HOLD OR PRESS TWICE"; }
+        return !string.IsNullOrEmpty(row.Desc) ? row.Desc : row.State;
     }
 
-    public static string Crumb(MenuController c) => c.Sub != null ? c.Category.Crumb : "";
+    /// <summary>How to choose, for the hand on the menu right now.</summary>
+    public static string Help(MenuController c) =>
+        c.Device == MenuDevice.Pad ? (c.Steps ? "HAT \u00b7 " : "AIM \u00b7 ") + c.PadRunName
+        : c.Device == MenuDevice.Key ? "ARROWS \u00b7 ENTER" : "CLICK";
+
     public static string Title(MenuController c) => c.Sub != null ? c.Sub.Label : c.Category.Label;
 
     public static string Context(MenuController c)
@@ -153,37 +156,6 @@ internal static class MenuHint
         int dot = cat.Context.LastIndexOf(" \u00b7 ", StringComparison.Ordinal);
         return dot >= 0 ? cat.Context.Substring(dot + 3) : cat.Context;
     }
-}
-
-internal static class MenuLeader
-{
-    public const int MaxPoints = 6;
-
-    public static int Compute(MenuLayout l, int cat, MenuCategory c, DockLayout dock, float[] pts)
-    {
-        float t = l.T, rho = l.Rho;
-        int side = MenuLayout.DockSide(c);
-        float x = l.DiscX[cat], y = l.DiscY[cat];
-        MenuRect plate = l.Plate(cat, c.Badge);
-        float yAtt = Math.Max(dock.Rect.T + 6f * t, Math.Min(dock.Rect.B - 6f * t, y));
-        float xe = side > 0 ? dock.Rect.L : dock.Rect.R;
-        float xp = side > 0 ? plate.R : plate.L;
-        float exitY = Math.Max(y - plate.H / 2f + 4f * t, Math.Min(y + plate.H / 2f - 4f * t, yAtt));
-        float dy = Math.Abs(yAtt - exitY), stub = 16f * rho;
-        int n = 0;
-        n = Add(pts, n, l.Cx, l.Cy);
-        n = Add(pts, n, x, y);
-        n = Add(pts, n, xp, exitY);
-        if (dy > 0.5f)
-        {
-            float x1 = xp + side * stub, x2 = xe - side * stub, dxj = Math.Min(dy, Math.Max(0f, Math.Abs(x2 - x1)));
-            n = Add(pts, n, x1, exitY);
-            n = Add(pts, n, x1 + side * dxj, yAtt);
-        }
-        return Add(pts, n, xe, yAtt);
-    }
-
-    private static int Add(float[] pts, int n, float x, float y) { pts[n * 2] = x; pts[n * 2 + 1] = y; return n + 1; }
 }
 
 internal static class MenuReadoutFit
@@ -271,5 +243,7 @@ internal static class MenuIcons
         }
         foreach (KeyValuePair<string, List<IconPoly>> e in lists)
             Table[e.Key] = e.Value.ToArray();
+        // A jet with a chevron behind it: the packed picture was a plain "i".
+        Table["clear-six"] = new[] { new IconPoly(IconOp.Closed, new[] { 12f, 2f, 17.5f, 13f, 12f, 10.5f, 6.5f, 13f }), new IconPoly(IconOp.Open, new[] { 6.5f, 21f, 12f, 16.5f, 17.5f, 21f }) };
     }
 }

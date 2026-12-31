@@ -19,6 +19,10 @@ internal enum UnitControlNetAction : byte
     ClearFireControlTarget = 6,
     TriggerCountermeasure = 7,
     SetFireControlArc = 8,
+    /// <summary>Buy a unit: UnitId is the airfield's network id, TargetId the definition's place in the encyclopedia.</summary>
+    OrderUnit = 9,
+    /// <summary>A submarine: TargetId 1 takes her up, 0 lets her dive.</summary>
+    Dive = 10,
 }
 
 internal enum UnitControlStateMsgKind : byte
@@ -33,6 +37,8 @@ internal enum UnitControlStateMsgKind : byte
     Hit = 5,
     /// <summary>The requester's unit was hit; PlayerId is the bearing it came from, in degrees.</summary>
     HitFrom = 6,
+    /// <summary>The requester's bought unit is there; or, with UnitId 0, Reason is the <see cref="BoscaliSummer.Core.State.UnitOrderProblem"/>.</summary>
+    UnitDelivered = 7,
 }
 
 [NetworkMessage]
@@ -331,13 +337,13 @@ internal sealed class UnitControlNet
 
     private void OnServerRequest(INetworkPlayer sender, UnitControlRequestMsg msg)
     {
-        if (!GameAccess.IsServer() || service == null) return;
+        if (!MissionProfile.AllowsModule("unit-control") || !GameAccess.IsServer() || service == null) return;
         if (sender == null || !sender.IsConnected || !sender.IsAuthenticated) return;
         if (msg.Protocol != ProtocolVersion) return;
         if (!float.IsFinite(msg.PosX) || !float.IsFinite(msg.PosY) || !float.IsFinite(msg.PosZ)) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
-        ulong senderId = PlayerIdentity.Of(player);
+        ulong senderId = NetChannels.SenderKey(sender, player);
         // The pilot's game has already applied these, so a dropped one leaves host and pilot apart.
         var action = (UnitControlNetAction)msg.Action;
         bool applied = action == UnitControlNetAction.Release || action == UnitControlNetAction.SetFireControlTarget ||
@@ -354,7 +360,7 @@ internal sealed class UnitControlNet
 
     private void OnServerInput(INetworkPlayer sender, UnitControlInputMsg msg)
     {
-        if (!GameAccess.IsServer() || service == null) return;
+        if (!MissionProfile.AllowsModule("unit-control") || !GameAccess.IsServer() || service == null) return;
         if (sender == null || !sender.IsConnected || !sender.IsAuthenticated) return;
         if (msg.Protocol != ProtocolVersion) return;
         // A NaN from the joiner would stick in the turret's traverse and elevation, even after they let go.
@@ -363,7 +369,7 @@ internal sealed class UnitControlNet
             !float.IsFinite(msg.AimPointX) || !float.IsFinite(msg.AimPointY) || !float.IsFinite(msg.AimPointZ)) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
-        ulong senderId = PlayerIdentity.Of(player);
+        ulong senderId = NetChannels.SenderKey(sender, player);
         // A cruise press travels in this one packet only, so the spacing rule must not drop it.
         if (!inputThrottle.Allow(senderId, Time.unscaledTime, InputThrottleSeconds, enforce: (msg.Flags & FlagCruiseToggle) == 0))
             return;
@@ -401,6 +407,7 @@ internal sealed class UnitControlNet
     private void OnClientState(INetworkPlayer sender, UnitControlStateMsg msg)
     {
         if (service == null || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("unit-control") && msg.Kind != (byte)UnitControlStateMsgKind.ResetAll) return;
         if (msg.Protocol != ProtocolVersion) return;
         if (!NetHub.IsCurrentServerPeer(sender)) return;
 

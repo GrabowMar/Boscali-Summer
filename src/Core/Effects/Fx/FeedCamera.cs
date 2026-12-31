@@ -43,11 +43,44 @@ internal sealed class FeedCamera
 
     private static readonly HashSet<Camera> Lenses = new HashSet<Camera>();
     private static readonly HashSet<Camera> FogOffLenses = new HashSet<Camera>();
-    private static bool fogHooked, savedFog, fogDisabledForLens;
+    private static readonly HashSet<Camera> FogDisabledBy = new HashSet<Camera>();
+    private static readonly List<Camera> CameraPruneScratch = new List<Camera>(8);
+    private static bool fogHooked, savedFog;
     private static readonly HashSet<UniversalAdditionalCameraData> KnownCameraData = new HashSet<UniversalAdditionalCameraData>();
     private static readonly List<UniversalAdditionalCameraData> PruneScratch = new List<UniversalAdditionalCameraData>();
 
     internal static bool IsLens(Camera camera) => Lenses.Contains(camera);
+
+    private static readonly Predicate<Camera> DeadLens = lens => lens == null;
+
+    internal static void PruneDead()
+    {
+        if (Lenses.Count > 0)
+        {
+            CameraPruneScratch.Clear();
+            foreach (Camera lens in Lenses)
+                if (lens == null) CameraPruneScratch.Add(lens);
+            for (int i = 0; i < CameraPruneScratch.Count; i++) Lenses.Remove(CameraPruneScratch[i]);
+            CameraPruneScratch.Clear();
+        }
+        if (FogOffLenses.Count > 0)
+        {
+            CameraPruneScratch.Clear();
+            foreach (Camera lens in FogOffLenses)
+                if (lens == null) CameraPruneScratch.Add(lens);
+            for (int i = 0; i < CameraPruneScratch.Count; i++) FogOffLenses.Remove(CameraPruneScratch[i]);
+            CameraPruneScratch.Clear();
+        }
+        if (KnownCameraData.Count > 0)
+        {
+            PruneScratch.Clear();
+            foreach (UniversalAdditionalCameraData known in KnownCameraData)
+                if (known == null) PruneScratch.Add(known);
+            for (int i = 0; i < PruneScratch.Count; i++) KnownCameraData.Remove(PruneScratch[i]);
+            PruneScratch.Clear();
+        }
+        if (FogDisabledBy.Count > 0 && FogDisabledBy.RemoveWhere(DeadLens) > 0 && FogDisabledBy.Count == 0) RenderSettings.fog = savedFog;
+    }
 
     internal static void TrackCameraData(UniversalAdditionalCameraData data)
     {
@@ -72,8 +105,13 @@ internal sealed class FeedCamera
             RenderPipelineManager.beginCameraRendering -= OnBeginLensRender;
             RenderPipelineManager.endCameraRendering -= OnEndLensRender;
             fogHooked = false;
-            if (fogDisabledForLens) { RenderSettings.fog = savedFog; fogDisabledForLens = false; }
+            if (FogDisabledBy.Count > 0)
+            {
+                RenderSettings.fog = savedFog;
+                FogDisabledBy.Clear();
+            }
         }
+        CameraPruneScratch.Clear();
         KnownCameraData.Clear();
         PruneScratch.Clear();
         if (noise != null)
@@ -174,16 +212,16 @@ internal sealed class FeedCamera
     private static void OnBeginLensRender(ScriptableRenderContext ctx, Camera c)
     {
         if (FogOffLenses.Count == 0 || c == null || !FogOffLenses.Contains(c)) return;
-        savedFog = RenderSettings.fog;
+        if (FogDisabledBy.Add(c) && FogDisabledBy.Count == 1)
+            savedFog = RenderSettings.fog;
         RenderSettings.fog = false;
-        fogDisabledForLens = true;
     }
 
     private static void OnEndLensRender(ScriptableRenderContext ctx, Camera c)
     {
-        if (!fogDisabledForLens) return;
-        RenderSettings.fog = savedFog;
-        fogDisabledForLens = false;
+        if (FogDisabledBy.Count == 0 || c == null) return;
+        if (FogDisabledBy.Remove(c) && FogDisabledBy.Count == 0)
+            RenderSettings.fog = savedFog;
     }
 
     public void Idle()
@@ -272,6 +310,8 @@ internal sealed class FeedCamera
         {
             Lenses.Remove(cam);
             FogOffLenses.Remove(cam);
+            if (FogDisabledBy.Remove(cam) && FogDisabledBy.Count == 0)
+                RenderSettings.fog = savedFog;
         }
         if (cam != null)
         {
@@ -329,7 +369,12 @@ internal sealed class FeedCamera
         if (noise != null) return noise;
         const int size = 128;
 
-        noise = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { name = "BoscaliSummer.Grain", wrapMode = TextureWrapMode.Repeat };
+        noise = new Texture2D(size, size, TextureFormat.RGBA32, false, true)
+        {
+            name = "BoscaliSummer.Grain",
+            wrapMode = TextureWrapMode.Repeat,
+            hideFlags = HideFlags.HideAndDontSave
+        };
         var bytes = new byte[size * size * 4];
         var rng = new System.Random(1);
         rng.NextBytes(bytes);

@@ -25,7 +25,7 @@ internal static partial class VanillaMfdRebuild
             AvStyleHost.FuiColor("surface-sunken", AvInk.Ground);
 
         public static Color Card() =>
-            AvStyleHost.FuiColor("surface", AvInk.Surface);
+            AvStyleHost.FuiColor("surface", AvInk.Surface).WithAlpha(0f);
 
         public static Color Raised() =>
             AvStyleHost.FuiColor("surface-raised", AvInk.Raised);
@@ -45,25 +45,26 @@ internal static partial class VanillaMfdRebuild
         public static Color Select() =>
             AvStyleHost.FuiColor("select", AvInk.Select);
 
-        // The narrow edge is a second cue for selected layers when the theme is monochrome.
-        // A checkbox already has a shape change, so it only needs the tonal change.
+        // A switch that is on lights up on a soft plate. The white underline is kept for the one choice of several.
         public static void Toggle(AvFrame frame, TMP_Text title, TMP_Text glyph, bool on, bool hovered,
-            bool enabled, TMP_Text status = null, bool rail = true)
+            bool enabled, TMP_Text status = null)
         {
-            Color select = Select();
-            Color fill = hovered && enabled ? Raised() : Card();
-            if (on) fill = Color.Lerp(fill, select, hovered && enabled ? .17f : .09f);
-            if (!enabled) fill = fill.WithAlpha(.55f);
+            bool lit = hovered && enabled;
+            Color fill = Raised().WithAlpha(on ? lit ? 1f : .75f : lit ? .45f : 0f);
+            if (!enabled) fill = fill.WithAlpha(fill.a * .5f);
             frame.Paint(fill, Color.clear);
-            frame.SetLeftBar(rail && on ? 3f : 0f, enabled ? select : select.WithAlpha(.55f));
 
             Color baseBack = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
             Rgba background = Color.Lerp(baseBack, fill, fill.a).ToRgba();
             Color labelInk = AvTheme.Unity(AvThemes.Lift((on || hovered ? AvInk.Ink : AvInk.Dim).ToRgba(), background));
-            Color stateInk = AvTheme.Unity(AvThemes.Lift((on ? select : AvInk.Dim).ToRgba(), background));
+            Color stateInk = AvTheme.Unity(AvThemes.Lift((on ? AvInk.Ink : AvInk.Dim).ToRgba(), background));
             title.color = enabled ? labelInk : labelInk.WithAlpha(.6f);
             glyph.color = enabled ? stateInk : stateInk.WithAlpha(.6f);
             if (status != null) status.color = glyph.color;
+            if (!enabled) return;
+            // On: the sign takes the theme's colour. Off: the whole switch steps back.
+            if (on) glyph.color = Select();
+            else if (!hovered) title.color = glyph.color = AvInk.Dim.WithAlpha(.5f);
         }
 
         public static string FormatGridFix(DynamicMap map, GlobalPosition pos)
@@ -355,8 +356,8 @@ internal static partial class VanillaMfdRebuild
             Color bg;
             if (activeAccent)
             {
-                ink = GlassKit.Select();
-                bg = ink.WithAlpha(hover && interactable ? 0.22f : 0.14f);
+                ink = AvInk.Ink;
+                bg = GlassKit.Select().WithAlpha(hover && interactable ? 0.22f : 0.14f);
             }
             else if (state == AvState.Inert)
             {
@@ -397,23 +398,23 @@ internal static partial class VanillaMfdRebuild
         new TaxonomyEntry("FRIENDLY", AvIcon.Shield),
         new TaxonomyEntry("ENEMY", AvIcon.Skull),
         new TaxonomyEntry("AIRCRAFT", AvIcon.Plane),
-        new TaxonomyEntry("MISSILES", AvIcon.ArrowUpRight),
-        new TaxonomyEntry("GROUND", AvIcon.ChartArrows, alias: "VEHICLES"),
+        new TaxonomyEntry("MISSILES", AvIcon.Missile),
+        new TaxonomyEntry("GROUND", AvIcon.Tank, alias: "VEHICLES"),
         new TaxonomyEntry("BUILDINGS", AvIcon.BuildingBank),
-        new TaxonomyEntry("SHIPS", AvIcon.Flag),
+        new TaxonomyEntry("SHIPS", AvIcon.Ship),
     };
 
     private static readonly TaxonomyEntry[] VehicleSpecs =
     {
-        new TaxonomyEntry("TRUCK", AvIcon.Stack2),
-        new TaxonomyEntry("UGV", AvIcon.CurrentLocation),
-        new TaxonomyEntry("LCV", AvIcon.Eye),
-        new TaxonomyEntry("AFV", AvIcon.Shield),
-        new TaxonomyEntry("MBT", AvIcon.ShieldLock),
-        new TaxonomyEntry("ART", AvIcon.Target),
-        new TaxonomyEntry("AAA", AvIcon.Bolt),
-        new TaxonomyEntry("IR SAM", AvIcon.Flame),
-        new TaxonomyEntry("R SAM", AvIcon.Antenna),
+        new TaxonomyEntry("TRUCK", AvIcon.Truck),
+        new TaxonomyEntry("UGV", AvIcon.Ugv),
+        new TaxonomyEntry("LCV", AvIcon.Jeep),
+        new TaxonomyEntry("AFV", AvIcon.Apc),
+        new TaxonomyEntry("MBT", AvIcon.Tank),
+        new TaxonomyEntry("ART", AvIcon.Howitzer),
+        new TaxonomyEntry("AAA", AvIcon.AaGun),
+        new TaxonomyEntry("IR SAM", AvIcon.Sam),
+        new TaxonomyEntry("R SAM", AvIcon.RadarDish),
         new TaxonomyEntry("RADAR", AvIcon.Radar2, alias: "RDR"),
     };
 

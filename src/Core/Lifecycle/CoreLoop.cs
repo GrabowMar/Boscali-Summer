@@ -18,6 +18,7 @@ internal readonly struct CoreLoopJobSnapshot
     public readonly double TotalMs;
     public readonly double MaxMs;
     public readonly int Faults;
+    public readonly double EmaMs;
 
     public CoreLoopJobSnapshot(
         string moduleId,
@@ -30,7 +31,8 @@ internal readonly struct CoreLoopJobSnapshot
         long calls,
         double totalMs,
         double maxMs,
-        int faults)
+        int faults,
+        double emaMs = 0.0)
     {
         ModuleId = moduleId;
         Subsystem = subsystem;
@@ -43,6 +45,7 @@ internal readonly struct CoreLoopJobSnapshot
         TotalMs = totalMs;
         MaxMs = maxMs;
         Faults = faults;
+        EmaMs = emaMs;
     }
 }
 
@@ -67,6 +70,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         public long Calls;
         public long TotalTicks;
         public long MaxTicks;
+        public double EmaTicks;
         public int Faults;
         public bool FaultLogged;
         public ITickRunner FrameRunner;
@@ -76,9 +80,15 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         public Action<float> DeltaTick;
     }
 
+    private const double EmaAlpha = 0.1;
+
     private readonly List<Job> jobs = new List<Job>(32);
-    private Job[] schedule = Array.Empty<Job>();
+    private Job[] frameJobs = Array.Empty<Job>();
+    private Job[] lateJobs = Array.Empty<Job>();
+    private Job[] fixedJobs = Array.Empty<Job>();
     private bool dirty;
+    private bool isServerCached;
+    private bool cachedIsServer;
     private bool subscribedProfile;
     private float lastUnscaledTime = -1f;
     private float lastScaledTime = -1f;
@@ -110,6 +120,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         lastUnscaledTime = -1f;
         lastScaledTime = -1f;
         lastFrameDt = 0f;
+        isServerCached = false;
         for (int i = 0; i < jobs.Count; i++)
         {
             Job job = jobs[i];
@@ -128,23 +139,45 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         for (int i = 0; i < count; i++)
         {
             Job job = jobs[i];
-            result[i] = new CoreLoopJobSnapshot(
-                job.ModuleId,
-                job.Subsystem,
-                job.ReportKey,
-                job.Mask,
-                job.Role,
-                job.Interval,
-                job.Allowed,
-                job.Calls,
-                job.TotalTicks * ticksToMs,
-                job.MaxTicks * ticksToMs,
-                job.Faults);
+            result[i] = BuildSnapshot(job, ticksToMs);
             if (resetStats)
                 ResetJobStats(job, resetFaultLogged: false);
         }
         return result;
     }
+
+    internal void SnapshotJobs(List<CoreLoopJobSnapshot> dest, bool resetStats = false)
+    {
+        if (dest == null) throw new ArgumentNullException(nameof(dest));
+        dest.Clear();
+        int count = jobs.Count;
+        if (count == 0) return;
+
+        double ticksToMs = 1000.0 / Stopwatch.Frequency;
+        if (dest.Capacity < count) dest.Capacity = count;
+        for (int i = 0; i < count; i++)
+        {
+            Job job = jobs[i];
+            dest.Add(BuildSnapshot(job, ticksToMs));
+            if (resetStats)
+                ResetJobStats(job, resetFaultLogged: false);
+        }
+    }
+
+    private static CoreLoopJobSnapshot BuildSnapshot(Job job, double ticksToMs) =>
+        new CoreLoopJobSnapshot(
+            job.ModuleId,
+            job.Subsystem,
+            job.ReportKey,
+            job.Mask,
+            job.Role,
+            job.Interval,
+            job.Allowed,
+            job.Calls,
+            job.TotalTicks * ticksToMs,
+            job.MaxTicks * ticksToMs,
+            job.Faults,
+            job.EmaTicks * ticksToMs);
 
     private void Update()
     {
@@ -167,15 +200,17 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
 
     internal void StepUpdate(float dt, float unscaledNow, float scaledNow)
     {
-        Job[] active = GetSchedule();
+        EnsureSchedules();
+        if (jobs.Count == 0) return;
+        bool isServer = RefreshIsServer();
+        Job[] active = frameJobs;
         if (active.Length == 0) return;
-        bool isServer = IsServerSafe();
         bool profile = ProfileTicks;
 
         for (int i = 0; i < active.Length; i++)
         {
             Job job = active[i];
-            if (job.Retired || !job.Allowed || (job.Mask & TickMask.Frame) == 0 || !MatchesRole(job.Role, isServer))
+            if (job.Retired || !job.Allowed || !MatchesRole(job.Role, isServer))
                 continue;
 
             if (job.Interval > 0f)
@@ -191,15 +226,16 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
 
     internal void StepLateUpdate(float dt)
     {
-        Job[] active = GetSchedule();
+        EnsureSchedules();
+        Job[] active = lateJobs;
         if (active.Length == 0) return;
-        bool isServer = IsServerSafe();
+        bool isServer = isServerCached ? cachedIsServer : RefreshIsServer();
         bool profile = ProfileTicks;
 
         for (int i = 0; i < active.Length; i++)
         {
             Job job = active[i];
-            if (job.Retired || !job.Allowed || (job.Mask & TickMask.Late) == 0 || !MatchesRole(job.Role, isServer))
+            if (job.Retired || !job.Allowed || !MatchesRole(job.Role, isServer))
                 continue;
 
             RunFrameJob(job, dt, profile, TickPhase.LateUpdate);
@@ -208,15 +244,16 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
 
     internal void StepFixedUpdate(float fixedDt)
     {
-        Job[] active = GetSchedule();
+        EnsureSchedules();
+        Job[] active = fixedJobs;
         if (active.Length == 0) return;
-        bool isServer = IsServerSafe();
+        bool isServer = isServerCached ? cachedIsServer : RefreshIsServer();
         bool profile = ProfileTicks;
 
         for (int i = 0; i < active.Length; i++)
         {
             Job job = active[i];
-            if (job.Retired || !job.Allowed || (job.Mask & TickMask.Physics) == 0 || !MatchesRole(job.Role, isServer))
+            if (job.Retired || !job.Allowed || !MatchesRole(job.Role, isServer))
                 continue;
 
             RunFrameJob(job, fixedDt, profile, TickPhase.FixedUpdate);
@@ -272,6 +309,9 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         job.Calls++;
         job.TotalTicks += elapsed;
         if (elapsed > job.MaxTicks) job.MaxTicks = elapsed;
+        job.EmaTicks = job.Calls == 1
+            ? elapsed
+            : job.EmaTicks + (elapsed - job.EmaTicks) * EmaAlpha;
     }
 
     private static void ResetJobStats(Job job, bool resetFaultLogged)
@@ -279,6 +319,7 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         job.Calls = 0;
         job.TotalTicks = 0;
         job.MaxTicks = 0;
+        job.EmaTicks = 0.0;
         job.Faults = 0;
         if (resetFaultLogged) job.FaultLogged = false;
     }
@@ -407,8 +448,11 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
     {
         for (int i = 0; i < jobs.Count; i++) jobs[i].Retired = true;
         jobs.Clear();
-        schedule = Array.Empty<Job>();
+        frameJobs = Array.Empty<Job>();
+        lateJobs = Array.Empty<Job>();
+        fixedJobs = Array.Empty<Job>();
         dirty = false;
+        isServerCached = false;
     }
 
     private Action AddJob(Job job)
@@ -423,21 +467,60 @@ internal sealed class CoreLoop : MonoBehaviour, ISceneService
         };
     }
 
-    private Job[] GetSchedule()
+    private void EnsureSchedules()
     {
-        if (!dirty) return schedule;
+        if (!dirty) return;
         dirty = false;
-        schedule = jobs.Count == 0 ? Array.Empty<Job>() : jobs.ToArray();
-        return schedule;
+        isServerCached = false;
+
+        int frameCount = 0;
+        int lateCount = 0;
+        int fixedCount = 0;
+        for (int i = 0; i < jobs.Count; i++)
+        {
+            Job job = jobs[i];
+            if (job.Retired || !job.Allowed) continue;
+            if ((job.Mask & TickMask.Frame) != 0) frameCount++;
+            if ((job.Mask & TickMask.Late) != 0) lateCount++;
+            if ((job.Mask & TickMask.Physics) != 0) fixedCount++;
+        }
+
+        frameJobs = frameCount == 0 ? Array.Empty<Job>() : new Job[frameCount];
+        lateJobs = lateCount == 0 ? Array.Empty<Job>() : new Job[lateCount];
+        fixedJobs = fixedCount == 0 ? Array.Empty<Job>() : new Job[fixedCount];
+
+        int fi = 0, li = 0, pi = 0;
+        for (int i = 0; i < jobs.Count; i++)
+        {
+            Job job = jobs[i];
+            if (job.Retired || !job.Allowed) continue;
+            if ((job.Mask & TickMask.Frame) != 0) frameJobs[fi++] = job;
+            if ((job.Mask & TickMask.Late) != 0) lateJobs[li++] = job;
+            if ((job.Mask & TickMask.Physics) != 0) fixedJobs[pi++] = job;
+        }
+    }
+
+    private bool RefreshIsServer()
+    {
+        cachedIsServer = IsServerSafe();
+        isServerCached = true;
+        return cachedIsServer;
     }
 
     private void RefreshSubsystemGates()
     {
+        bool changed = false;
         for (int i = 0; i < jobs.Count; i++)
         {
             Job job = jobs[i];
-            job.Allowed = IsSubsystemAllowed(job.Subsystem);
+            bool allowed = IsSubsystemAllowed(job.Subsystem);
+            if (job.Allowed != allowed)
+            {
+                job.Allowed = allowed;
+                changed = true;
+            }
         }
+        if (changed) dirty = true;
     }
 
     private void EnsureProfileSubscription()

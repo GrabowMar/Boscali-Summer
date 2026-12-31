@@ -66,15 +66,16 @@ internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
 }
 
 /// <summary>
-/// Supplies the HUD gauges for Lance railgun charge and rounds, for drones set to STRIKE or SCREEN, and for Sunspear laser
-/// or Stormcell pod power.
+/// Supplies the HUD gauges for Lance railgun charge and rounds, for drones set to STRIKE or SCREEN, for Sunspear laser or
+/// Stormcell pod power, and for the Cathode beam's charge and reach.
 /// </summary>
 internal sealed class VanguardScopeGauges
 {
     private readonly DroneLinkService drones;
     private readonly string[] percents = new string[101], lanceRounds = new string[100];
     private int droneKey = -1;
-    private string droneSub;
+    private string droneSub, cathodeSub;
+    private int cathodeKey = -1;
 
     public VanguardScopeGauges(DroneLinkService drones) { this.drones = drones; }
 
@@ -83,6 +84,7 @@ internal sealed class VanguardScopeGauges
         ScopeBus.RegisterGauge("lance", ReadLance);
         ScopeBus.RegisterGauge("remora", ReadRemora);
         ScopeBus.RegisterGauge("vanguard-power", ReadPower);
+        ScopeBus.RegisterGauge("cathode", ReadCathode);
     }
 
     public void Unregister()
@@ -90,6 +92,7 @@ internal sealed class VanguardScopeGauges
         ScopeBus.UnregisterGauge("lance", ReadLance);
         ScopeBus.UnregisterGauge("remora", ReadRemora);
         ScopeBus.UnregisterGauge("vanguard-power", ReadPower);
+        ScopeBus.UnregisterGauge("cathode", ReadCathode);
     }
 
     private static bool Local(out Aircraft me) => GameManager.GetLocalAircraft(out me) && me != null && !me.disabled;
@@ -147,6 +150,25 @@ internal sealed class VanguardScopeGauges
             Id = "vanguard-power", Label = sunspear ? "SUNSPEAR" : "STORMCELL", Kind = GaugeKind.Arc,
             Value = charge, Text = Percent(charge), Sub = pods == 0 ? "AIRFRAME PWR" : "BOOSTED RESERVE",
             Tone = charge < 0.25f ? ScopeTone.Amber : ScopeTone.Ink, Rank = sunspear ? 65 : 45
+        };
+        return true;
+    }
+
+    private bool ReadCathode(out GaugeSpec gauge)
+    {
+        gauge = default;
+        if (!MissionProfile.AllowsModule("vanguard") || !Local(out Aircraft me)) return false;
+        CathodePod pod = CathodePod.Selected(me);
+        if (pod == null) return false;
+        int hectometres = Mathf.RoundToInt(pod.ReachM * 0.01f);
+        if (hectometres != cathodeKey) { cathodeKey = hectometres; cathodeSub = "REACH " + UnitConverter.DistanceReading(hectometres * 100f); }
+        bool ready = pod.Phase == CathodePhase.Ready, recharging = pod.Phase == CathodePhase.Recharge;
+        float value = pod.Phase == CathodePhase.Boring || recharging ? pod.Progress : 1f;
+        gauge = new GaugeSpec
+        {
+            Id = "cathode", Label = "CATHODE", Kind = GaugeKind.Arc, Value = value,
+            Text = ready ? "READY" : recharging ? Percent(value) : pod.Phase == CathodePhase.Boring ? "BORE" : "BEAM",
+            Sub = cathodeSub, Tone = recharging ? ScopeTone.Dim : ScopeTone.Ink, Ready = ready, Rank = 62
         };
         return true;
     }
@@ -418,7 +440,14 @@ internal sealed class TorchFx : MonoBehaviour
             main.playOnAwake = false;
         }
         foreach (Light lamp in bottle.GetComponentsInChildren<Light>(true)) lamp.enabled = false;
-        foreach (AudioSource source in bottle.GetComponentsInChildren<AudioSource>(true)) source.playOnAwake = false;
+        AudioClip burn = SfxClips.Get("vg-torch-loop");
+        foreach (AudioSource source in bottle.GetComponentsInChildren<AudioSource>(true))
+        {
+            source.playOnAwake = false;
+            if (burn == null) continue;
+            source.clip = burn;
+            source.loop = true;
+        }
         foreach (TrailEmitter trail in bottle.GetComponentsInChildren<TrailEmitter>(true)) trail.enabled = false;
     }
 
@@ -450,6 +479,8 @@ internal sealed class TorchFx : MonoBehaviour
         foreach (ParticleSystem system in smoke) system.Play();
         foreach (Light lamp in lamps) lamp.enabled = true;
         foreach (AudioSource source in sound) source.Play();
+        AudioClip bang = SfxClips.Get("vg-torch-ignite");
+        if (sound.Length > 0 && bang != null) sound[0].PlayOneShot(bang);
         foreach (TrailEmitter trail in trails)
         {
             trail.emitLifetime = TorchProfile.BurnSeconds + 5f;

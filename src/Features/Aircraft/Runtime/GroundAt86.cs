@@ -126,7 +126,7 @@ internal sealed class GroundAt86 : GroundTemplate
         if (sight != null) eyes.Add(sight);
         if (radar != null) eyes.Add(radar);
         GroundArms.SetGun(turret, gun, Spec.Gun);
-        GroundGrafts.SetGun(build, turret, gun, new GroundMount
+        GroundGrafts.SetGun(build.Vehicle, turret, gun, new GroundMount
         {
             Detectors = eyes, Parts = new[] { part, car },
             TraverseRate = 90f, TraverseRange = 170f, ElevationRate = 54f, MinElevation = -7f, MaxElevation = 78f,
@@ -162,7 +162,7 @@ internal sealed class GroundAt86 : GroundTemplate
         if (!GroundGrafts.Find(clone, out Turret turret, out Laser laser) || hinge == null) return;
         UnitPart part = GroundGrafts.AddPart(turret.gameObject, build.Vehicle, armor, 900f);
         FiringCone mast = GroundGrafts.Exclude(car.transform, "at86_laser_excl", car.transform.InverseTransformPoint(hinge.position), 0f, 15f, 26f);
-        GroundGrafts.SetLaser(build, turret, laser, new GroundMount
+        GroundGrafts.SetLaser(build.Vehicle, turret, laser, new GroundMount
         {
             Detectors = eyes, Parts = new[] { part, car }, Cones = new[] { mast },
             TraverseRate = 150f, ElevationRate = 93f, MinElevation = -5f, MaxElevation = 88f,
@@ -188,7 +188,7 @@ internal sealed class GroundAt86 : GroundTemplate
         GameObject clone = cells.Count > 0 ? GroundGrafts.Clone(build, donor, car.transform, name) : null;
         if (!GroundGrafts.Find(clone, out Turret turret, out MissileLauncher launcher)) return;
         clone.transform.localPosition = new Vector3(0f, SiloEyeM, 0f);
-        GroundGrafts.SetCells(build, clone, turret, launcher, cells.Count, intervalS, reloadS, GroundSilo.LockS, new[] { car });
+        GroundGrafts.SetCells(build.Vehicle, clone, turret, launcher, cells.Count, intervalS, reloadS, GroundSilo.LockS, new[] { car });
         launcher.transform.position = clone.transform.position;
         GroundGrafts.StandCells(launcher, cells);
         if (silo != null) silo.Watch(turret, launcher);
@@ -216,7 +216,7 @@ internal sealed class GroundAt86 : GroundTemplate
         var own = new List<TargetDetector>(eyes.Count + 1);
         if (sight != null) own.Add(sight);
         own.AddRange(eyes);
-        GroundGrafts.SetGun(build, turret, gun, new GroundMount
+        GroundGrafts.SetGun(build.Vehicle, turret, gun, new GroundMount
         {
             Detectors = own, Parts = new[] { part, car },
             TraverseRate = 120f, ElevationRate = 77f, MinElevation = -10f, MaxElevation = 82f,

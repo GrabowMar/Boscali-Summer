@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
 using UnityEngine;
@@ -52,7 +53,7 @@ internal static class VtolLandingAimPatch
         {
             Vector3 line = landing.runwayUsage.GetDirection(), along = new Vector3(line.x, 0f, line.z).normalized, right = Vector3.Cross(Vector3.up, along);
             float toGo = Vector3.Dot(left, along), side = -Vector3.Dot(left, right), off = Mathf.Abs(side);
-            float circle = Mathf.Max(heading.sqrMagnitude, 8000f) / (9.81f * Mathf.Tan(bank * Mathf.Deg2Rad));
+            float circle = Mathf.Max(heading.sqrMagnitude, 8000f) / (Scalar.Pull * Mathf.Tan(bank * Mathf.Deg2Rad));
             float room = off * 1.2f + 1500f;
             // Out beside the runway's line until there is room, round, and in along it. The way it flies already decides in between.
             bool inbound = toGo > (Vector3.Dot(heading, along) > 0f ? room : Mathf.Max(FinalLength, room) + 2f * circle);

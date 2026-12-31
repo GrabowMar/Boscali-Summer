@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
@@ -38,8 +39,11 @@ internal static class SettingsTests
     {
         TestRunner.BeginSuite("2. SettingsRegistry, SettingsSection & SettingsMaintenance");
 
-        TestRunner.Run("The HX42 config section is titled HX-42", () =>
-            TestRunner.AssertEqual("HX-42", BoscaliSummer.Core.Ui.MfdStrings.SectionCaption("HX42"), "caption"));
+        TestRunner.Run("The HX42 and FS83 config sections are titled HX-42 and FS-83", () =>
+        {
+            TestRunner.AssertEqual("HX-42", BoscaliSummer.Core.Ui.MfdStrings.SectionCaption("HX42"), "caption");
+            TestRunner.AssertEqual("FS-83", BoscaliSummer.Core.Ui.MfdStrings.SectionCaption("FS83"), "caption");
+        });
 
         TestRunner.Run("SettingsSection binds Entry, Toggle, Switch, Client*, Host* and TryGet<T>", () =>
         {
@@ -344,6 +348,95 @@ internal static class SettingsTests
             {
                 CleanupConfig(path);
             }
+        });
+
+        TestRunner.Run("ClientPreset names, ClientSettingLevel presets, and FxBus userQuality/adaptiveCap precedence hold", () =>
+        {
+            TestRunner.AssertEqual(3, ClientPreset.Names.Length, "ClientPreset.Names length");
+            TestRunner.AssertEqual("QUALITY", ClientPreset.Names[0], "preset 0");
+            TestRunner.AssertEqual("NORMAL", ClientPreset.Names[1], "preset 1");
+            TestRunner.AssertEqual("FAST", ClientPreset.Names[2], "preset 2");
+            TestRunner.Assert(ReferenceEquals(ClientPreset.OffOnQualityBalanced, ClientPreset.OffOnQualityNormal), "OffOnQualityBalanced aliases OffOnQualityNormal");
+            TestRunner.AssertEqual(3, ClientPreset.OffOnQualityNormal.Length, "OffOnQualityNormal length");
+            TestRunner.Assert(ClientPreset.OffOnQualityNormal[0] == false && ClientPreset.OffOnQualityNormal[1] == false && ClientPreset.OffOnQualityNormal[2] == false,
+                "OffOnQualityNormal values");
+
+            string path = TempConfigPath();
+            try
+            {
+                var config = new ConfigFile(path, true);
+                var clientBoard = new ClientSettingsBoard();
+                var registry = new SettingsRegistry(config);
+                SettingsSection sec = registry.Section("PresetLevels");
+
+                ConfigEntry<float> haze = sec.ClientLevel("Haze", 0.45f, "haze", 0f, 1f, 0.05f, "Haze", "help",
+                    presets: new float?[] { 0.65f, 0.45f, 0f });
+                ConfigEntry<float> scale = sec.ClientLevel("Scale", 1.0f, "scale", 0.5f, 1.0f, 0.05f, "Scale", "help",
+                    presets: new float?[] { null, null, 0.75f });
+
+                TestRunner.Assert(clientBoard.MatchesPreset(1), "defaults match NORMAL");
+                TestRunner.Assert(!clientBoard.MatchesPreset(0), "defaults do not match QUALITY");
+                TestRunner.Assert(!clientBoard.MatchesPreset(2), "defaults do not match FAST");
+
+                clientBoard.ApplyPreset(0);
+                TestRunner.AssertNear(0.65f, haze.Value, 1e-4f, "QUALITY sets Haze 0.65");
+                TestRunner.AssertNear(1.0f, scale.Value, 1e-4f, "QUALITY null wildcard preserves Scale");
+                TestRunner.Assert(clientBoard.MatchesPreset(0), "board matches QUALITY after ApplyPreset(0)");
+
+                clientBoard.ApplyPreset(2);
+                TestRunner.AssertNear(0f, haze.Value, 1e-4f, "FAST sets Haze 0.0");
+                TestRunner.AssertNear(0.75f, scale.Value, 1e-4f, "FAST sets Scale 0.75");
+                TestRunner.Assert(clientBoard.MatchesPreset(2), "board matches FAST after ApplyPreset(2)");
+
+                clientBoard.ApplyPreset(1);
+                TestRunner.AssertNear(0.45f, haze.Value, 1e-4f, "NORMAL restores Haze 0.45");
+                TestRunner.AssertNear(0.75f, scale.Value, 1e-4f, "NORMAL null wildcard leaves Scale untouched");
+                TestRunner.Assert(clientBoard.MatchesPreset(1), "board matches NORMAL after ApplyPreset(1)");
+
+                haze.Value = 0.45005f;
+                TestRunner.Assert(clientBoard.MatchesPreset(1), "MatchesPreset tolerates <= 1e-4f");
+                haze.Value = 0.50f;
+                TestRunner.Assert(!clientBoard.MatchesPreset(1), "MatchesPreset detects drift > 1e-4f");
+            }
+            finally
+            {
+                CleanupConfig(path);
+            }
+
+            try
+            {
+                FxBus.Shutdown();
+                FxBus.Quality = FxQuality.Medium;
+                TestRunner.AssertEqual(FxQuality.Medium, FxBus.EffectiveQuality, "Game quality followed when userQuality is null");
+
+                FxBus.SetUserQuality(FxQuality.High);
+                TestRunner.AssertEqual(FxQuality.High, FxBus.EffectiveQuality, "userQuality overrides game quality upward");
+
+                FxBus.SetAdaptiveCap(FxQuality.Low);
+                TestRunner.AssertEqual(FxQuality.Low, FxBus.EffectiveQuality, "adaptiveCap caps below userQuality");
+
+                FxBus.SetUserQuality(FxQuality.Low);
+                FxBus.SetAdaptiveCap(FxQuality.Medium);
+                TestRunner.AssertEqual(FxQuality.Low, FxBus.EffectiveQuality, "adaptiveCap never raises above userQuality");
+
+                FxBus.SetAdaptiveCap(null);
+                FxBus.SetUserQuality(null);
+                TestRunner.AssertEqual(FxQuality.Medium, FxBus.EffectiveQuality, "clearing userQuality returns to game quality");
+
+                FxBus.SetUserQuality(FxQuality.Low);
+                FxBus.Shutdown();
+                TestRunner.AssertEqual(FxQuality.High, FxBus.EffectiveQuality, "Shutdown clears userQuality");
+            }
+            finally
+            {
+                FxBus.Shutdown();
+            }
+
+            string fxBusSrc = File.ReadAllText(TestRepo.Path("src", "Core", "Effects", "Fx", "FxBus.cs"));
+            TestRunner.Assert(fxBusSrc.Contains("internal static void SetUserQuality(FxQuality? quality) => userQuality = quality;", StringComparison.Ordinal), "FxBus exposes SetUserQuality");
+            TestRunner.Assert(fxBusSrc.Contains("FxQuality selected = userQuality ?? (hasExplicitTiers", StringComparison.Ordinal), "FxBus EffectiveQuality resolves userQuality ?? Quality");
+            TestRunner.Assert(fxBusSrc.Contains("state[\"fxUserQuality\"]", StringComparison.Ordinal), "FxBus Describe reports fxUserQuality");
+            TestRunner.Assert(fxBusSrc.Contains("userQuality = null;", StringComparison.Ordinal), "FxBus Shutdown resets userQuality");
         });
 
         TestRunner.EndSuite();

@@ -31,7 +31,7 @@ internal static class PlayerSpawnPriorityPatch
                 return;
 
             Airbase airbase = __instance.parentAirbase;
-            if (airbase == null || airbase.disabled) return;
+            if (airbase == null || airbase.disabled || airbase.hangars == null) return;
             foreach (Hangar other in airbase.hangars)
                 if (other != null && other != __instance && other.CanSpawnAircraft(definition))
                     return;

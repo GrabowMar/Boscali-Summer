@@ -46,7 +46,7 @@ internal static class SmokeCloudVisual
         main.maxParticles = puffs + 16;
 
         main.simulationSpace = ParticleSystemSimulationSpace.Local;
-        main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
+        main.cullingMode = ParticleSystemCullingMode.Pause;
 
         var emission = particles.emission;
         emission.rateOverTime = 16f / Mathf.Max(1f, main.duration);

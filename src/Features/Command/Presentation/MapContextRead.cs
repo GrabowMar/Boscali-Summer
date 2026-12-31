@@ -91,11 +91,6 @@ internal static class MapContextRead
         else rows.Add(new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyAirDef, Value = MfdStrings.Chrome.NoDataDash, Tone = muted });
 
         if (!picture.TryGetAreaIntel(observer, ground.x, ground.z, ReconRadius, out AreaIntel intel)) return tone;
-        rows.Add(intel.Scouted
-            ? new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyRecon, Value = MfdStrings.Chrome.ReconEyesOn(TheaterReadout.Age(intel.LastObservedAgeSeconds)), Tone = ready }
-            : float.IsNaN(intel.LastObservedAgeSeconds)
-                ? new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyRecon, Value = MfdStrings.Chrome.ReconNeverObserved, Tone = muted }
-                : new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyRecon, Value = MfdStrings.Chrome.ReconLastSeen(TheaterReadout.Age(intel.LastObservedAgeSeconds)), Tone = ink });
         if (intel.Power > 0f)
             rows.Add(new MapMenuRow { Key = MfdStrings.Chrome.CtxKeyEnemy, Value = MfdStrings.Chrome.EnemyGroundForce + (intel.AntiTank > 0f ? MfdStrings.Chrome.EnemyTagAt : "") +
                 (intel.AirDefence > 0f ? MfdStrings.Chrome.EnemyTagAd : "") + (intel.Artillery > 0f ? MfdStrings.Chrome.EnemyTagArty : ""), Tone = danger });

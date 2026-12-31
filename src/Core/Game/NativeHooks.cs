@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Cysharp.Threading.Tasks;
 using BoscaliSummer.Core.Diagnostics;
@@ -29,18 +30,42 @@ internal static class MapLoadPatch
 [HarmonyPatch]
 internal static class UnitReportKilledPatch
 {
-    internal static event Action<Unit> AfterReport;
+    private static readonly List<Action<Unit>> afterReportList = new List<Action<Unit>>();
+    private static Action<Unit>[] afterReportSnapshot = Array.Empty<Action<Unit>>();
+
+    internal static event Action<Unit> AfterReport
+    {
+        add
+        {
+            if (value == null) return;
+            lock (afterReportList)
+            {
+                afterReportList.Add(value);
+                afterReportSnapshot = afterReportList.ToArray();
+            }
+        }
+        remove
+        {
+            if (value == null) return;
+            lock (afterReportList)
+            {
+                if (afterReportList.Remove(value))
+                    afterReportSnapshot = afterReportList.Count == 0 ? Array.Empty<Action<Unit>>() : afterReportList.ToArray();
+            }
+        }
+    }
 
     private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitReportKilled;
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Postfix(Unit __instance)
     {
-        if (AfterReport == null) return;
+        Action<Unit>[] listeners = afterReportSnapshot;
+        if (listeners.Length == 0) return;
         // One listener's fault must not cost the others the kill, or the game the rest of its own handling.
-        foreach (Action<Unit> listener in AfterReport.GetInvocationList())
+        for (int i = 0; i < listeners.Length; i++)
         {
-            try { listener(__instance); }
+            try { listeners[i](__instance); }
             catch (Exception e) { PatchGuard.Report("Core.UnitReportKilled", e); }
         }
     }

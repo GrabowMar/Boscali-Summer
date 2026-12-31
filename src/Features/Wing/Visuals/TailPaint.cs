@@ -367,7 +367,7 @@ internal sealed class TailPaint : ISceneService
     }
 
     private static bool Wears(Material material) =>
-        material != null && material.shader != null && material.shader.FindPropertyIndex("_Livery") >= 0;
+        material != null && material.shader != null && material.HasProperty(LiveryId);
 
     private Texture ArtFor(Marking marking)
     {
@@ -386,9 +386,10 @@ internal sealed class TailPaint : ISceneService
             arts.Add(new Art { Marking = marking, Drawing = Task.Run(() => EmblemRenderer.PaintPixels(design, finish)) });
             return null;
         }
+        if (art.Texture != null) { art.Idle = 0; return art.Texture; }
+        if (art.Drawing == null || !art.Drawing.IsCompleted) { art.Idle = 0; return null; }
+        if (art.Drawing.Status != TaskStatus.RanToCompletion) { arts.Remove(art); return null; }
         art.Idle = 0;
-        if (art.Texture != null) return art.Texture;
-        if (art.Drawing == null || !art.Drawing.IsCompleted || art.Drawing.Status != TaskStatus.RanToCompletion) return null;
         art.Texture = EmblemRenderer.PaintTexture(art.Drawing.Result);
         art.Drawing = null;
         return art.Texture;

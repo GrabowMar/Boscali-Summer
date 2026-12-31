@@ -154,6 +154,10 @@ internal static class OpsDefinitions
             WarOpsActionId.TungstenRod, WarOpsFamily.Space, WarOpsSiteKind.LaunchPad,
             "TUNGSTEN ROD", 85f, 35f, 120f, 1000000f,
             "strength", WarEffectOp.Add, -0.35f, "orbital_rod", "Kinetic rod strike in footprint", minTier: 3),
+        new OpsActionDef(
+            WarOpsActionId.DropPod, WarOpsFamily.Space, WarOpsSiteKind.LaunchPad,
+            "POD DROP", 90f, 90f, 240f, 1000000f,
+            "attack_odds", WarEffectOp.Multiply, 1.25f, "pod_beachhead", "Troop pod lands behind the lines", minTier: 3),
     };
 
     public static IReadOnlyList<OpsActionDef> AllActions => Actions;

@@ -5,7 +5,7 @@ using BoscaliSummer.Features.Wing.Domain;
 namespace BoscaliSummer.Features.Wing.Presentation
 {
     /// <summary>
-    /// Procedural in-memory tactical audio cues for the GTA VI-inspired stepped aerial unit-switch camera.
+    /// Procedural in-memory tactical audio cues for the cuts of the unit switch.
     /// Generates subtle low-frequency sub-thumps and crisp optical shutter transients with zero external assets.
     /// </summary>
     internal sealed class UnitSwitchAudio
@@ -21,8 +21,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             Transform host,
             SwitchTransitionPhase phase,
             int beatIndex,
-            int totalBeats,
-            bool fromTacticalMap)
+            int totalBeats)
         {
             if (host == null) return;
             EnsureInitialized(host);
@@ -41,12 +40,8 @@ namespace BoscaliSummer.Features.Wing.Presentation
             }
             else
             {
-                int safeTotal = Math.Max(totalBeats, 1);
-                float descentStep = fromTacticalMap
-                    ? Mathf.Clamp01(beatIndex / (float)Math.Max(safeTotal - 1, 1))
-                    : Mathf.Clamp01((beatIndex - Math.Max(safeTotal - 3, 0)) / 2f);
-                pitch = Mathf.Lerp(1.10f, 0.90f, descentStep);
-                volume = fromTacticalMap ? 0.30f : 0.32f;
+                pitch = Mathf.Lerp(1.10f, 0.90f, Mathf.Clamp01((beatIndex - Math.Max(totalBeats - 3, 0)) / 2f));
+                volume = 0.32f;
             }
 
             RefreshMixerRouting();

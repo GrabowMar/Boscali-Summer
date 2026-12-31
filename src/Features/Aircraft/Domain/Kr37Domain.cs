@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
@@ -279,9 +280,10 @@ internal static class Kr37Domain
             blockReason = "MACH > 0.85";
             return false;
         }
-        if (!isHovering && (gLoad < DorsalMinLaunchG || gLoad > DorsalMaxLaunchG))
+        float least = DorsalMinLaunchG * (Scalar.Pull / Scalar.G);   // a low-gravity map's level flight must pass
+        if (!isHovering && (gLoad < least || gLoad > DorsalMaxLaunchG))
         {
-            blockReason = gLoad < DorsalMinLaunchG ? "G-LOAD < 0.3G" : "G-LOAD > 1.2G";
+            blockReason = gLoad < least ? "G-LOAD < " + least.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) + "G" : "G-LOAD > 1.2G";
             return false;
         }
         blockReason = null;
@@ -319,7 +321,7 @@ internal static class Kr37Domain
     public const float NoseSteerMaxDeg = 50f;
     public static float NoseSteerLockDeg(float groundSpeed, float maxLockDeg) =>
         Math.Min(maxLockDeg,
-            (float)(Math.Atan2(0.38 * 9.81 * GearWheelbaseM, groundSpeed * groundSpeed) * (180.0 / Math.PI)));
+            (float)(Math.Atan2(0.38 * Scalar.Pull * GearWheelbaseM, groundSpeed * groundSpeed) * (180.0 / Math.PI)));
 
     // Both tail rollers normally clear the runway. A light initial rate lets the pilot rotate
     // through first contact. The bump stop takes up the remaining clearance below the boom.

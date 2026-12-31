@@ -28,6 +28,7 @@ internal sealed class PilotOnFoot : MonoBehaviour
     // Each PC decides from its own copy of the pilot, so joined players see the same without a message.
     private void LateUpdate()
     {
+        if (pilot == null) { Destroy(this); return; }
         if (!standing)
         {
             if (pilot.NetworkseatDetachedNetwork || pilot.animationState == PilotDismounted.PilotState.dead) Stand();

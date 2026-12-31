@@ -96,7 +96,7 @@ internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
         status = new MissionDashboardStatus
         {
             Name = kind == GameModeKind.WarBox ? "WARBOX" : kind == GameModeKind.Fuzzball ? "FUZZBALL" : "HEAVYWEIGHT",
-            Phase = phase, Ready = ready, HasScores = ready && competitive, HasTimer = ready && competitive,
+            Phase = phase, Ready = ready, HasScores = ready && competitive, HasTimer = ready && competitive, OwnScoreboard = kind == GameModeKind.Fuzzball,
             RemainingSeconds = ready ? report.Remaining : 0f,
             Score0 = ready ? report.Score0 : 0, Score1 = ready ? report.Score1 : 0,
             Objective = ready && kind == GameModeKind.Heavyweight && report.Phase == GamemodePhase.Running
@@ -235,9 +235,13 @@ internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
 
     private int Team(FactionHQ hq) => hq == null ? -1 : hq == teams[0] ? 0 : hq == teams[1] ? 1 : -1;
     private static string Field(Airbase airbase) => airbase != null ? airbase.SavedAirbase?.UniqueName ?? "" : "";
-    private static bool Near(Unit unit, Airbase airbase, float radius) => unit != null && airbase != null && airbase.center != null &&
-        Vector2.Distance(new Vector2(unit.transform.position.x, unit.transform.position.z),
-            new Vector2(airbase.center.position.x, airbase.center.position.z)) <= radius;
+    private static bool Near(Unit unit, Airbase airbase, float radius)
+    {
+        if (unit == null || airbase == null || airbase.center == null) return false;
+        float dx = unit.transform.position.x - airbase.center.position.x;
+        float dz = unit.transform.position.z - airbase.center.position.z;
+        return dx * dx + dz * dz <= radius * radius;
+    }
 
     private void StartRound(float now)
     {
@@ -324,7 +328,7 @@ internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
             if (pair.Key == null || pair.Key.disabled || pair.Value.Pilot == null ||
                 pair.Key.Player != pair.Value.Pilot || Team(pair.Value.Pilot.HQ) != pair.Value.Team) deadLoads.Add(pair.Key);
         foreach (Aircraft aircraft in deadLoads) loads.Remove(aircraft);
-        Airbase activeDestination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - match.RemainingSeconds) / 300) % destinations.Length];
+        Airbase activeDestination = destinations[GamemodeRules.HeavyweightDestinationIndex(match.RemainingSeconds, destinations.Length)];
         foreach (Aircraft aircraft in UnitRegistry.allAircraft)
         {
             if (loads.Count >= 256) break;
@@ -438,7 +442,7 @@ internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
             "Load container cargo at the source field. Fly to the assigned field and release it on the ground; 1 point per delivered crate. Interceptors score by denying deliveries.";
         if (Kind == GameModeKind.Heavyweight)
         {
-            Airbase destination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - System.Math.Min(GamemodeRules.HeavyweightLegSeconds, match.RemainingSeconds)) / 300) % 2];
+            Airbase destination = destinations[GamemodeRules.HeavyweightDestinationIndex(match.RemainingSeconds, destinations.Length)];
             if (player != null && player.Aircraft != null && loads.TryGetValue(player.Aircraft, out Load load))
             {
                 destination = load.Destination;
@@ -466,12 +470,17 @@ internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
     {
         if (Application.isBatchMode || Time.unscaledTime < nextHudRefresh) return;
         nextHudRefresh = Time.unscaledTime + 0.25f;
+        if (!MissionManager.IsRunning || !HudBus.Bound || Kind == GameModeKind.None || Kind == GameModeKind.Fuzzball)
+        {
+            if (Kind == GameModeKind.None || !MissionManager.IsRunning) lastHudNotice = null;
+            return;
+        }
         if (!TryRead(out MissionDashboardStatus state))
         {
             lastHudNotice = null;
             return;
         }
-        if (!state.Ready || !HudBus.Bound || Kind == GameModeKind.Fuzzball) return;   // Fuzzball has its own scoreboard
+        if (!state.Ready) return;
         string score = state.HasScores ? "BDF " + state.Score0 + " : " + state.Score1 + " PALA" : state.Detail;
         string detail = score + (state.HasScores && !string.IsNullOrEmpty(state.Detail) ? " / " + state.Detail : "") +
             (string.IsNullOrEmpty(state.Route) ? "" : " / " + state.Route);

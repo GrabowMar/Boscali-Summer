@@ -54,25 +54,11 @@ internal static class WarAttackRules
     }
 
     /// <summary>Odds to go with; a general who has to wait for them asks for a little less every minute.</summary>
-    public static float NeededOdds(WarAggressiveness tempo, float waitedS)
-    {
-        (float start, float least) = tempo switch
-        {
-            WarAggressiveness.Careful => (1.8f, 1f),
-            WarAggressiveness.Rush => (1.05f, 0.8f),
-            _ => (1.35f, 0.9f),
-        };
-        return MathF.Max(least, start - waitedS / 600f);
-    }
+    public static float NeededOdds(float waitedS) => MathF.Max(0.90f, 1.35f - waitedS / 600f);
 
-    public static float LeastOdds(WarAggressiveness tempo) => NeededOdds(tempo, float.MaxValue);
+    public static float LeastOdds() => 0.90f;
 
-    public static float NeededReadiness(WarAggressiveness tempo) => tempo switch
-    {
-        WarAggressiveness.Careful => 0.75f,
-        WarAggressiveness.Rush => 0.35f,
-        _ => 0.55f,
-    };
+    public static float NeededReadiness() => 0.55f;
 
     /// <summary>What still keeps an attack that may run from crossing its start line; None = it goes.</summary>
     public static WarAttackWait Gate(

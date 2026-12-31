@@ -61,6 +61,7 @@ internal sealed class CoreShellHost : IDisposable
     private UiSettingsBridge uiBridge;
     private SettingsMfdPanel settingsPanel;
     private MiscMfdPanel miscPanel;
+    private MissionPrompt missionPrompt;
     private bool panelsReleased;
     private bool disposed;
 
@@ -128,12 +129,20 @@ internal sealed class CoreShellHost : IDisposable
             coreLoop.RegisterRunner("core", autosave, TickMask.Frame);
 
             ModuleMetadata[] systems = offered ?? Array.Empty<ModuleMetadata>();
-            MissionPrompt prompt = runtimeRoot.AddComponent<MissionPrompt>();
-            prompt.Offered = systems;
+            missionPrompt = runtimeRoot.AddComponent<MissionPrompt>();
+            missionPrompt.Offered = systems;
             settingsPanel.Systems = systems;
-            prompt.Board = clientSettings;
+            missionPrompt.Board = clientSettings;
         }
         return ReleasePanels;
+    }
+
+    public void UpdateOffered(ModuleMetadata[] offered)
+    {
+        if (disposed) return;
+        ModuleMetadata[] systems = offered ?? Array.Empty<ModuleMetadata>();
+        if (missionPrompt != null) missionPrompt.Offered = systems;
+        if (settingsPanel != null) settingsPanel.Systems = systems;
     }
 
     public void ResetPanels()

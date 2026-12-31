@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO.Compression;
 using System.IO;
 using System;
 using UnityEngine.Rendering.Universal;
@@ -372,8 +371,7 @@ internal static class Sa74Model
     {
         byte[] lodData = AssetStore.Bytes(LodResource, 16 * 1024 * 1024);
         if (lodData == null) return null;
-        using var bytes = new MemoryStream(lodData, writable: false);
-        using var reader = new BinaryReader(new GZipStream(bytes, CompressionMode.Decompress));
+        using var reader = new BinaryReader(FastCodec.OpenCompressedReadStream(lodData, 0, lodData.Length));
         if (reader.ReadUInt32() != LodMagic || reader.ReadInt32() != 1 || reader.ReadInt32() != LodHeights.Length - 1)
             return null;
         var levels = new LodMesh[LodHeights.Length - 1][];
@@ -887,13 +885,11 @@ internal sealed class Sa74IcbmFlight
 
         EnsureSharedVfx(out _, out _);
         BuildPlumeRenderers();
-        if (Mode == Sa74LaunchMode.Orbital)
-        {
+        if (Mode == Sa74LaunchMode.Orbital || Mode == Sa74LaunchMode.FullArc)
             launchFx = new Sa74LaunchFx(LaunchId);
-        }
-        else
+        if (Mode != Sa74LaunchMode.Orbital)
         {
-            BuildSmokeTrail();
+            if (launchFx == null) BuildSmokeTrail();
             BuildReentryTrail();
         }
 
@@ -1083,8 +1079,8 @@ internal sealed class Sa74IcbmFlight
         var main = reentryTrail.main;
         main.playOnAwake = false;
         main.loop = true;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
-        main.startSize = new ParticleSystem.MinMaxCurve(3.2f, 8.5f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(7.0f, 18.0f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(18f, 48f);
         main.startColor = new Color(1.8f, 1.15f, 0.55f, 0.92f);
         main.maxParticles = 240;
@@ -1124,7 +1120,7 @@ internal sealed class Sa74IcbmFlight
         mr.sharedMaterial = glow;
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         mr.receiveShadows = false;
-        mr.maxParticleSize = 0.22f;
+        mr.maxParticleSize = 0.38f;
         reentryTrail.Play();
     }
 
@@ -1159,7 +1155,8 @@ internal sealed class Sa74IcbmFlight
             TickSeparations(localPos, fwd, now);
             TickPlumes(localPos, fwd);
             TickDebris(dt);
-            if (Mode == Sa74LaunchMode.Orbital) TickLaunch(dt);
+            if (Mode == Sa74LaunchMode.Orbital) TickDeploy();
+            if (launchFx != null) TickLaunch(dt);
         }
 
         if (!Application.isBatchMode)
@@ -1185,7 +1182,6 @@ internal sealed class Sa74IcbmFlight
 
     private void TickLaunch(float dt)
     {
-        TickDeploy();
         if (launchFx == null) return;
         Transform nozzle = !sep1Done ? nozzle1 : !sep2Done ? nozzle2 : nozzle3;
         Vector3 nozzlePos = nozzle != null ? nozzle.position : root.transform.position;
@@ -1255,7 +1251,7 @@ internal sealed class Sa74IcbmFlight
                 debris.RemoveAt(i);
                 continue;
             }
-            piece.Velocity.y -= 9.81f * dt;
+            piece.Velocity.y -= Scalar.Pull * dt;
             piece.Go.transform.position += piece.Velocity * dt;
             piece.Go.transform.Rotate(piece.Spin * (dt * Mathf.Rad2Deg), Space.Self);
         }
@@ -1274,8 +1270,8 @@ internal sealed class Sa74IcbmFlight
         float fanWidth = 4.2f + exp * 18f;
         UpdatePlume(plume2, mpbVacuum, hasPlasmaShader, s2Active, thrust * 2.4f, exp, new Vector3(fanWidth, fanWidth, 20f + exp * 16f));
         UpdatePlume(plume3, mpbVacuum, hasPlasmaShader, s3Active, thrust * 1.4f, exp, new Vector3(2.2f + exp * 4f, 2.2f + exp * 4f, 8f));
-        UpdatePlume(reentryFx, mpbReentry, hasPlasmaShader, rvActive, Sample.PlasmaHeat01 * 4.2f, 0f,
-            new Vector3(1.85f, 1.85f, 11.5f + Sample.PlasmaHeat01 * 12f));
+        UpdatePlume(reentryFx, mpbReentry, hasPlasmaShader, rvActive, Sample.PlasmaHeat01 * 4.8f, 0f,
+            new Vector3(4.6f, 4.6f, 26f + Sample.PlasmaHeat01 * 28f));
 
         if (smokeTrail != null && !sep1Done)
             smokeEmission.rateOverTimeMultiplier = (Sample.Phase == Sa74IcbmPhase.ColdLaunch && thrust < 0.05f ? 0.35f : thrust) * FxBus.Scales.Particles;
@@ -1435,13 +1431,12 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
         {
             Sa74Fallout.Site site = Sa74Fallout.Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
-            float radius = Sa74Fallout.FrontRadius(age, site.YieldKilotons);
-            float strength = Mathf.Lerp(0.92f, 0.62f, Scalar.SmoothStep(12000f, 45000f, radius));
-            float edge = Mathf.Max(2200f, radius * 0.30f);
+            float frontRadius = Sa74Fallout.FrontRadius(age, site.YieldKilotons);
+            Sa74ClearanceCurve.Evaluate(age, site.YieldKilotons, frontRadius, out float radius, out float strength, out float edge);
             Vector3 global = site.Position.AsVector3();
             centers[count] = new Vector4(global.x, global.y, global.z, radius);
             shapes[count] = new Vector4(strength, edge, 0f, 0f);
-            unchecked { stamp = stamp * 31 + (int)site.Id; stamp = stamp * 31 + (int)(radius / 10f); stamp = stamp * 31 + (int)(strength * 100f); }
+            unchecked { stamp = stamp * 31 + (int)site.Id; stamp = stamp * 31 + (int)(radius / 10f); stamp = stamp * 31 + (int)(strength * 100f); stamp = stamp * 31 + (int)(edge / 50f); }
             unchecked { shadowStamp = shadowStamp * 31 + (int)site.Id; shadowStamp = shadowStamp * 31 + (int)(radius / 1000f); shadowStamp = shadowStamp * 31 + (int)(strength * 20f); }
             count++;
         }
@@ -1620,28 +1615,116 @@ internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
 }
 
 /// <summary>
-/// Blacks out the map after an SA-74N: keeps building, airbase and runway lights switched off on each player's screen, and
-/// turns them back on when the fallout is cleared.
+/// Blacks out the map after an SA-74N: pulses prompt EMP flicker near ground zero, cascades substation failures behind the
+/// shock front, keeps building, airbase and runway lights dead afterwards, and restores them cleanly when cleared.
 /// </summary>
 internal static class Sa74PowerCut
 {
-    private static readonly List<Renderer> renderers = new List<Renderer>();
-    private static readonly List<Light> lamps = new List<Light>();
+    private readonly struct LightEntry
+    {
+        internal readonly Renderer Renderer;
+        internal readonly Light Lamp;
+        internal readonly float GlobalX;
+        internal readonly float GlobalZ;
+        internal readonly int Seed;
+
+        internal LightEntry(Renderer renderer, float gx, float gz, int seed)
+        {
+            Renderer = renderer; Lamp = null; GlobalX = gx; GlobalZ = gz; Seed = seed;
+        }
+
+        internal LightEntry(Light lamp, float gx, float gz, int seed)
+        {
+            Renderer = null; Lamp = lamp; GlobalX = gx; GlobalZ = gz; Seed = seed;
+        }
+    }
+
+    private static readonly List<LightEntry> renderers = new List<LightEntry>();
+    private static readonly List<LightEntry> lamps = new List<LightEntry>();
+    private static readonly List<Renderer> scratchRenderers = new List<Renderer>();
+    private static readonly List<Light> scratchLamps = new List<Light>();
+    private static readonly HashSet<Renderer> trackedRenderers = new HashSet<Renderer>();
+    private static readonly HashSet<Light> trackedLamps = new HashSet<Light>();
     private static readonly HashSet<Renderer> cutRenderers = new HashSet<Renderer>();
     private static readonly HashSet<Light> cutLamps = new HashSet<Light>();
     private static float next = float.NegativeInfinity;
-    private static bool listed;
+    private static float nextScan = float.NegativeInfinity;
     private static int buildingRenderers;
+
+    internal static float Blackout01 { get; private set; }
 
     internal static void Tick()
     {
-        if (Time.unscaledTime < next) return;
-        next = Time.unscaledTime + 2f;
-        if (!listed) List();
+        if (Sa74Fallout.Sites.Count == 0) { Blackout01 = 0f; return; }
+        float nowUnscaled = Time.unscaledTime;
+        if (nowUnscaled < next) return;
+
+        float now = Time.time;
+        float oldestAge = 0f, maxYieldScale = 1f;
+        bool activeTransition = false;
+        for (int i = 0; i < Sa74Fallout.Sites.Count; i++)
+        {
+            Sa74Fallout.Site s = Sa74Fallout.Sites[i];
+            float age = Mathf.Max(0f, now - s.Started);
+            oldestAge = Mathf.Max(oldestAge, age);
+            maxYieldScale = Mathf.Max(maxYieldScale, Sa74BlastShape.YieldScale(s.YieldKilotons));
+            if (age < 36f) activeTransition = true;
+        }
+        Blackout01 = Sa74BlackoutModel.GridDeadness01(oldestAge, maxYieldScale);
+
+        if (nowUnscaled >= nextScan)
+        {
+            ScanLights();
+            nextScan = nowUnscaled + 2.5f;
+        }
+        next = nowUnscaled + (activeTransition ? 0.08f : 2.5f);
+
+        bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
         for (int i = 0; i < renderers.Count; i++)
-            if (renderers[i] != null && renderers[i].enabled) { renderers[i].enabled = false; cutRenderers.Add(renderers[i]); }
+        {
+            LightEntry e = renderers[i];
+            Renderer r = e.Renderer;
+            if (r == null) continue;
+            bool lit = activeTransition && IsEntryLit(e.GlobalX, e.GlobalZ, e.Seed, now, reducedFlashes);
+            if (!lit)
+            {
+                if (r.enabled) { r.enabled = false; cutRenderers.Add(r); }
+            }
+            else if (cutRenderers.Contains(r) && !r.enabled)
+            {
+                r.enabled = true;
+            }
+        }
         for (int i = 0; i < lamps.Count; i++)
-            if (lamps[i] != null && lamps[i].enabled) { lamps[i].enabled = false; cutLamps.Add(lamps[i]); }
+        {
+            LightEntry e = lamps[i];
+            Light l = e.Lamp;
+            if (l == null) continue;
+            bool lit = activeTransition && IsEntryLit(e.GlobalX, e.GlobalZ, e.Seed, now, reducedFlashes);
+            if (!lit)
+            {
+                if (l.enabled) { l.enabled = false; cutLamps.Add(l); }
+            }
+            else if (cutLamps.Contains(l) && !l.enabled)
+            {
+                l.enabled = true;
+            }
+        }
+    }
+
+    private static bool IsEntryLit(float gx, float gz, int seed, float now, bool reducedFlashes)
+    {
+        for (int i = 0; i < Sa74Fallout.Sites.Count; i++)
+        {
+            Sa74Fallout.Site s = Sa74Fallout.Sites[i];
+            float age = Mathf.Max(0f, now - s.Started);
+            float dx = gx - s.Position.x, dz = gz - s.Position.z;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+            float front = Sa74Fallout.FrontRadius(age, s.YieldKilotons);
+            float yScale = Sa74BlastShape.YieldScale(s.YieldKilotons);
+            if (!Sa74BlackoutModel.IsGridLit(dist, front, age, yScale, seed, reducedFlashes)) return false;
+        }
+        return true;
     }
 
     internal static void Reset()
@@ -1649,43 +1732,82 @@ internal static class Sa74PowerCut
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         bool night = level == null || !level.isDayLight;
         for (int i = 0; i < renderers.Count; i++)
-            if (renderers[i] != null && cutRenderers.Contains(renderers[i]) && (night || i >= buildingRenderers)) renderers[i].enabled = true;
+        {
+            Renderer r = renderers[i].Renderer;
+            if (r != null && cutRenderers.Contains(r) && (night || i >= buildingRenderers)) r.enabled = true;
+        }
         if (night) foreach (Light l in cutLamps) if (l != null) l.enabled = true;
         buildingRenderers = 0;
+        Blackout01 = 0f;
+        trackedRenderers.Clear();
+        trackedLamps.Clear();
         cutRenderers.Clear();
         cutLamps.Clear();
         renderers.Clear();
         lamps.Clear();
-        listed = false;
         next = float.NegativeInfinity;
+        nextScan = float.NegativeInfinity;
     }
 
-    private static void List()
+    private static void ScanLights()
     {
-        listed = true;
+        bool initial = renderers.Count == 0 && lamps.Count == 0;
         List<Unit> units = UnitRegistry.allUnits;
         for (int i = 0; i < units.Count; i++)
         {
             if (units[i] is not Building building || building == null) continue;
             foreach (BuildingLights b in building.GetComponentsInChildren<BuildingLights>(true))
             {
-                if (b.renderers is Renderer[] r) renderers.AddRange(r);
-                if (b.lights is Light[] l) lamps.AddRange(l);
+                if (b.renderers is Renderer[] r) AddRenderers(r);
+                if (b.lights is Light[] l) AddLamps(l);
             }
         }
-        Sa74Destruction.CollectBuildingLights(renderers, lamps);
+        scratchRenderers.Clear();
+        scratchLamps.Clear();
+        Sa74Destruction.CollectBuildingLights(scratchRenderers, scratchLamps);
+        for (int i = 0; i < scratchRenderers.Count; i++) AddRenderer(scratchRenderers[i]);
+        for (int i = 0; i < scratchLamps.Count; i++) AddLamp(scratchLamps[i]);
+        scratchRenderers.Clear();
+        scratchLamps.Clear();
+
         foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
         {
             if (a == null) continue;
             foreach (BuildingLights b in a.GetComponentsInChildren<BuildingLights>(true))
             {
-                if (b.renderers is Renderer[] r) renderers.AddRange(r);
-                if (b.lights is Light[] l) lamps.AddRange(l);
+                if (b.renderers is Renderer[] r) AddRenderers(r);
+                if (b.lights is Light[] l) AddLamps(l);
             }
         }
-        buildingRenderers = renderers.Count;
+        if (initial) buildingRenderers = renderers.Count;
         foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
-            if (a != null && a.runwayLights is Renderer[] r) renderers.AddRange(r);
+            if (a != null && a.runwayLights is Renderer[] r) AddRenderers(r);
+    }
+
+    private static void AddRenderers(Renderer[] list)
+    {
+        for (int i = 0; i < list.Length; i++) AddRenderer(list[i]);
+    }
+
+    private static void AddLamps(Light[] list)
+    {
+        for (int i = 0; i < list.Length; i++) AddLamp(list[i]);
+    }
+
+    private static void AddRenderer(Renderer r)
+    {
+        if (r == null || !trackedRenderers.Add(r)) return;
+        GlobalPosition gp = Datum.origin != null ? r.transform.GlobalPosition() : new GlobalPosition(r.transform.position);
+        int seed = unchecked((int)Deterministic.Hash((int)(gp.x * 0.25f), (int)(gp.z * 0.25f), 0x4C54, 1));
+        renderers.Add(new LightEntry(r, gp.x, gp.z, seed));
+    }
+
+    private static void AddLamp(Light l)
+    {
+        if (l == null || !trackedLamps.Add(l)) return;
+        GlobalPosition gp = Datum.origin != null ? l.transform.GlobalPosition() : new GlobalPosition(l.transform.position);
+        int seed = unchecked((int)Deterministic.Hash((int)(gp.x * 0.25f), (int)(gp.z * 0.25f), 0x4C54, 2));
+        lamps.Add(new LightEntry(l, gp.x, gp.z, seed));
     }
 }
 

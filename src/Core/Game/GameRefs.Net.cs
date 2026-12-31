@@ -54,17 +54,11 @@ internal static partial class GameRefs
         public static readonly AccessTools.FieldRef<List<VolumeStack>> CameraDataCachedVolumeStacksRef =
             StaticFieldRef<List<VolumeStack>>(CameraDataCachedVolumeStacks);
 
-        public static readonly Func<List<VolumeStack>> ReadCachedVolumeStacks =
-            CompileStaticFieldGetter<List<VolumeStack>>(CameraDataCachedVolumeStacks);
-
         public static readonly FieldInfo VolumeManagerDefaultStack = typeof(VolumeManager).GetField(
             "m_DefaultStack", BindingFlags.Instance | BindingFlags.NonPublic);
 
         public static readonly AccessTools.FieldRef<VolumeManager, VolumeStack> VolumeManagerDefaultStackRef =
             Reflect.FieldRef<VolumeManager, VolumeStack>(VolumeManagerDefaultStack);
-
-        public static readonly Func<object, VolumeStack> ReadVolumeManagerDefaultStack =
-            CompileObjectFieldGetter<VolumeStack>(typeof(VolumeManager), VolumeManagerDefaultStack);
 
         public static readonly MethodInfo CameraDataGetOrCreateVolumeStack = Reflect.TryMethod(
             typeof(UniversalAdditionalCameraData), "GetOrCreateVolumeStack");

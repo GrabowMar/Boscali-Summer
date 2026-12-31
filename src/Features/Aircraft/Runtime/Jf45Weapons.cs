@@ -105,18 +105,18 @@ internal static class Jf45Weapons
     }
 
     // The game turns a bay door about its own forward axis.
-    private static BayDoor Door(Transform root, AeroPart body, Transform art, float angle)
+    internal static BayDoor Door(Transform root, AeroPart body, Transform art, float angle, float speed = Jf45Domain.BayDoorSpeed)
     {
         Transform pivot = Fs76Template.Pivot(art.name + "_Pivot", body.transform, art.position, root.rotation);
         art.SetParent(pivot, true);
         BayDoor door = pivot.gameObject.AddComponent<BayDoor>();
         door.hingeAngle = angle;
-        door.openSpeed = door.closeSpeed = Jf45Domain.BayDoorSpeed;
+        door.openSpeed = door.closeSpeed = speed;
         return door;
     }
 
     // Where the gun's mount has to stand so that its muzzle comes out of the port in the model.
-    private static Vector3 Breech(Transform root, Vector3 port, List<WeaponMount> options)
+    internal static Vector3 Breech(Transform root, Vector3 port, List<WeaponMount> options)
     {
         GameObject mount = options.Count > 1 ? options[1].prefab : null;
         Gun gun = mount != null ? mount.GetComponentInChildren<Gun>(true) : null;

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO.Compression;
 using System.IO;
 using System;
 using UnityEngine.Rendering;
@@ -308,6 +307,7 @@ internal static class SkylarkDucts
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
+        mesh.UploadMeshData(true);
         return mesh;
     }
 }
@@ -433,6 +433,7 @@ internal static class SkylarkAirframeMeshes
 
     internal static readonly Dictionary<Transform, Mesh> OriginalMeshes = new Dictionary<Transform, Mesh>();
     private static readonly Dictionary<string, Mesh> Extras = new Dictionary<string, Mesh>(StringComparer.Ordinal);
+    private static readonly List<Mesh> UploadCandidates = new List<Mesh>(128);
     private static bool loggedMissing;
 
     /// <summary>
@@ -452,7 +453,37 @@ internal static class SkylarkAirframeMeshes
         return go.transform;
     }
 
-    internal static void ClearOriginalMeshes() => OriginalMeshes.Clear();
+    internal static void ClearOriginalMeshes()
+    {
+        OriginalMeshes.Clear();
+    }
+
+    /// <summary>
+    /// Marks non-collider, non-glazing T0 procedural meshes GPU-only after template refit (including
+    /// <see cref="SkylarkCockpit"/> mesh reads) has finished.
+    /// </summary>
+    internal static void FinalizeMeshes(Transform root)
+    {
+        if (UploadCandidates.Count == 0) return;
+        HashSet<Mesh> colliderMeshes = null;
+        if (root != null)
+        {
+            foreach (MeshCollider collider in root.GetComponentsInChildren<MeshCollider>(true))
+            {
+                if (collider == null || collider.sharedMesh == null) continue;
+                colliderMeshes ??= new HashSet<Mesh>();
+                colliderMeshes.Add(collider.sharedMesh);
+            }
+        }
+        for (int i = 0; i < UploadCandidates.Count; i++)
+        {
+            Mesh mesh = UploadCandidates[i];
+            if (mesh == null || !mesh.isReadable) continue;
+            if (colliderMeshes != null && colliderMeshes.Contains(mesh)) continue;
+            mesh.UploadMeshData(true);
+        }
+        UploadCandidates.Clear();
+    }
 
     private static Vector3[] ReadVector3Array(BinaryReader reader, int count)
     {
@@ -468,16 +499,51 @@ internal static class SkylarkAirframeMeshes
         return values;
     }
 
+    private static void SkipBytes(BinaryReader reader, long count, byte[] scratch)
+    {
+        if (count <= 0) return;
+        Stream stream = reader.BaseStream;
+        if (stream.CanSeek)
+        {
+            stream.Seek(count, SeekOrigin.Current);
+            return;
+        }
+        long remaining = count;
+        while (remaining > 0)
+        {
+            int chunk = (int)Math.Min(remaining, scratch.Length);
+            int read = stream.Read(scratch, 0, chunk);
+            if (read <= 0) throw new EndOfStreamException();
+            remaining -= read;
+        }
+    }
+
+    private static void SkipDeltaIndices(BinaryReader reader, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            int shift = 0;
+            while (true)
+            {
+                byte b = reader.ReadByte();
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+                if (shift >= 35) throw new InvalidDataException("Corrupt index varint");
+            }
+        }
+    }
+
     internal static void Apply(Transform model, Dictionary<string, Transform> nodes)
     {
         if (GameManager.IsHeadless || model == null || nodes == null) return;
 
         OriginalMeshes.Clear();
         Extras.Clear();
+        UploadCandidates.Clear();
         try
         {
-            using Stream stream = AssetStore.Open(ResourceName);
-            if (stream == null)
+            byte[] data = AssetStore.Bytes(ResourceName, 64 * 1024 * 1024);
+            if (data == null)
             {
                 if (!loggedMissing)
                 {
@@ -500,7 +566,7 @@ internal static class SkylarkAirframeMeshes
                 list.Add(filter);
             }
 
-            using var reader = new BinaryReader(new GZipStream(stream, CompressionMode.Decompress));
+            using var reader = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length));
             uint magic = reader.ReadUInt32();
             int version = reader.ReadInt32();
             bool quantized = magic == MagicV2 && version == FormatVersionV2;
@@ -509,10 +575,35 @@ internal static class SkylarkAirframeMeshes
             int count = reader.ReadInt32();
 
             int applied = 0;
+            byte[] skipScratch = null;
             for (int i = 0; i < count; i++)
             {
                 string meshName = reader.ReadString();
                 byte tier = reader.ReadByte();
+                if (tier != 0)
+                {
+                    skipScratch ??= new byte[512];
+                    if (quantized)
+                    {
+                        int skipVerts = reader.ReadInt32();
+                        int skipUvs = reader.ReadByte();
+                        int skipIndices = reader.ReadInt32();
+                        // 6 floats (min/span) + u16*3 pos + sbyte*2 oct normals + u16*2*uvChannels half UVs
+                        long fixedBytes = 24L + (8L + 4L * skipUvs) * skipVerts;
+                        SkipBytes(reader, fixedBytes, skipScratch);
+                        SkipDeltaIndices(reader, skipIndices);
+                    }
+                    else
+                    {
+                        int skipVerts = reader.ReadInt32();
+                        SkipBytes(reader, 24L * skipVerts, skipScratch); // Vector3 positions + normals
+                        int skipUvs = reader.ReadInt32();
+                        SkipBytes(reader, 8L * skipUvs * skipVerts, skipScratch); // Vector2 UVs
+                        int skipIndices = reader.ReadInt32();
+                        SkipBytes(reader, 4L * skipIndices, skipScratch);
+                    }
+                    continue;
+                }
                 int vertexCount;
                 Vector3[] positions;
                 Vector3[] normals;
@@ -560,7 +651,6 @@ internal static class SkylarkAirframeMeshes
                         indices[k] = reader.ReadInt32();
                 }
 
-                if (tier != 0) continue;
                 byMeshName.TryGetValue(meshName, out List<MeshFilter> targets);
 
                 var mesh = new Mesh
@@ -576,6 +666,8 @@ internal static class SkylarkAirframeMeshes
                 mesh.SetTriangles(indices, 0);
                 mesh.RecalculateBounds();
                 mesh.RecalculateTangents();
+                if (AirframeMeshPolicy.ShouldUploadSkylarkMesh(meshName))
+                    UploadCandidates.Add(mesh);
 
                 if (targets == null)
                 {
@@ -598,6 +690,7 @@ internal static class SkylarkAirframeMeshes
         {
             OriginalMeshes.Clear();
             Extras.Clear();
+            UploadCandidates.Clear();
             string msg = "[Skylark] Airframe mesh override failed; keeping prefab meshes: " + ex;
             if (AircraftModule.Log != null) AircraftModule.Log.LogWarning(msg);
             else Debug.LogWarning(msg);

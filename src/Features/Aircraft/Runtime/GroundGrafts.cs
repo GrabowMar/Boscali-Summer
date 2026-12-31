@@ -26,6 +26,7 @@ internal readonly struct GroundDonor
         SamCells = new GroundDonor("Frigate1", "VLS_midship/SAMLauncherMidship"),
         Radar = new GroundDonor("Frigate1", "frigate1_hull_F/frigate1_radar/frigate1_antenna"),
         StrikeCells = new GroundDonor("Corvette1", "bow1/missileStation2"),
+        SamMount = new GroundDonor("Destroyer1", "Hull_CF/SAM_mount_F"),
         Laser = new GroundDonor("SmallCarrier1", "smallCarrier1_hull_R/smallCarrier1_hull_RL/smallCarrier1_hull_RRL/laser_turret"),
         IfvTurret = new GroundDonor("AFV8_IFV", "turret"),
         IfvLauncher = new GroundDonor("AFV8_IFV", "turret/missileLauncher");
@@ -84,14 +85,17 @@ internal static class GroundGrafts
     // ---- copies and parts ----
 
     // A copy of the node, square to its new parent and at its origin.
-    internal static GameObject Clone(GroundBuild build, GroundDonor donor, Transform parent, string name)
+    internal static GameObject Clone(GroundBuild build, GroundDonor donor, Transform parent, string name) =>
+        Clone(build.Spec.UnitName, donor, parent, name);
+
+    internal static GameObject Clone(string unitName, GroundDonor donor, Transform parent, string name)
     {
         Transform source = Encyclopedia.Lookup.TryGetValue(donor.Key, out UnitDefinition def) && def != null && def.unitPrefab != null
             ? def.unitPrefab.transform.Find(donor.Path) : null;
         if (source == null)
         {
-            ModLog.WarnOnce("ground.graft." + build.Spec.Id + "." + name,
-                build.Spec.UnitName + ": stock part " + donor.Key + "/" + donor.Path + " not found; it does without");
+            ModLog.WarnOnce("graft." + unitName + "." + name,
+                unitName + ": stock part " + donor.Key + "/" + donor.Path + " not found; it does without");
             return null;
         }
         GameObject clone = Object.Instantiate(source.gameObject, parent, false);
@@ -164,9 +168,9 @@ internal static class GroundGrafts
 
     // ---- turrets ----
 
-    internal static void Wire(GroundBuild build, Turret turret, Weapon weapon, WeaponInfo info, GroundMount mount)
+    internal static void Wire(Unit owner, Turret turret, Weapon weapon, WeaponInfo info, GroundMount mount)
     {
-        turret.attachedUnit = build.Vehicle;
+        turret.attachedUnit = owner;
         turret.aircraft = null;
         turret.fireControl = null;
         turret.targetAcquisitionMode = mount.Detectors != null
@@ -188,7 +192,7 @@ internal static class GroundGrafts
         turret.manual = false;
         turret.stowed = false;
 
-        WeaponStation station = Station(build, weapon, info);
+        WeaponStation station = Station(owner, weapon, info);
         turret.weaponStations = new[] { station };
         turret.currentWeaponStation = station;
     }
@@ -202,13 +206,13 @@ internal static class GroundGrafts
         ParticleSystem smoke = launcher.launchParticles; // a launcher copied by itself may still have the donor's
         if (smoke != null && !smoke.transform.IsChildOf(build.Prefab.transform))
             launcher.launchParticles = Object.Instantiate(smoke, launcher.transform, false);
-        var stations = new List<WeaponStation>(turret.weaponStations) { Station(build, launcher, launcher.info) };
+        var stations = new List<WeaponStation>(turret.weaponStations) { Station(build.Vehicle, launcher, launcher.info) };
         turret.weaponStations = stations.ToArray();
     }
 
-    private static WeaponStation Station(GroundBuild build, Weapon weapon, WeaponInfo info)
+    private static WeaponStation Station(Unit owner, Weapon weapon, WeaponInfo info)
     {
-        var station = new WeaponStation(build.Vehicle, false, false, false, false)
+        var station = new WeaponStation(owner, false, false, false, false)
         {
             WeaponInfo = info,
             Ammo = weapon.ammo,
@@ -231,20 +235,20 @@ internal static class GroundGrafts
     // ---- weapons ----
 
     // A gun as the donor has it.
-    internal static void SetGun(GroundBuild build, Turret turret, Gun gun, GroundMount mount)
+    internal static void SetGun(Unit owner, Turret turret, Gun gun, GroundMount mount)
     {
-        gun.attachedUnit = build.Vehicle;
-        gun.velocityInherit = build.Prefab.GetComponent<Rigidbody>();
+        gun.attachedUnit = owner;
+        gun.velocityInherit = owner.GetComponent<Rigidbody>();
         gun.recoilTravel = 0f;
         gun.Rearmable = true;
-        Wire(build, turret, gun, gun.info, mount);
+        Wire(owner, turret, gun, gun.info, mount);
     }
 
     // The destroyer's railgun with a weapon info, magazine and rate of its own. It fires flat, on what it sees.
     internal static void SetRailgun(GroundBuild build, Turret turret, Gun gun, GroundRailgun rail, GroundMount mount)
     {
         GroundArms.SetRailgun(gun, rail);
-        SetGun(build, turret, gun, mount);
+        SetGun(build.Vehicle, turret, gun, mount);
         if (turret.aimSolver == null) return;
         turret.aimSolver.artillery = false;
         turret.aimSolver.allowHighTrajectory = false;
@@ -252,10 +256,10 @@ internal static class GroundGrafts
     }
 
     // A bank of a ship's launch cells. Its missiles leave upwards, from our cells once StandCells has bound them.
-    internal static void SetCells(GroundBuild build, GameObject clone, Turret turret, MissileLauncher launcher, int rounds,
+    internal static void SetCells(Unit owner, GameObject clone, Turret turret, MissileLauncher launcher, int rounds,
         float intervalS, float reloadS, float lockS, UnitPart[] parts)
     {
-        launcher.attachedUnit = build.Vehicle;
+        launcher.attachedUnit = owner;
         launcher.Rearmable = true;
         launcher.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
         if (launcher.launchParticles != null)
@@ -269,7 +273,7 @@ internal static class GroundGrafts
         fallback.transform.SetParent(clone.transform, false);
         fallback.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(-90f, 0f, 0f));
         GroundBinding.SetCells(launcher, new[] { fallback.transform });
-        Wire(build, turret, launcher, launcher.info, new GroundMount { Parts = parts, Unaimed = true, LockS = lockS, AssessS = 1.5f });
+        Wire(owner, turret, launcher, launcher.info, new GroundMount { Parts = parts, Unaimed = true, LockS = lockS, AssessS = 1.5f });
     }
 
     // Our cell nodes for such a bank, turned upwards.
@@ -283,13 +287,13 @@ internal static class GroundGrafts
     // attachedUnit directly with vehicularPowerSupply=true mirrors vanilla SmallCarrier1, and GroundLaserGuard disables
     // beamRenderer on unit death. Laser inherits Weapon.GetFullAmmo()=1 and never spends ammo, so ammo=1 keeps WeaponStation
     // Ammo/FullAmmo at 1/1 instead of 1000/1.
-    internal static void SetLaser(GroundBuild build, Turret turret, Laser laser, GroundMount mount)
+    internal static void SetLaser(Unit owner, Turret turret, Laser laser, GroundMount mount)
     {
-        laser.attachedUnit = build.Vehicle;
+        laser.attachedUnit = owner;
         laser.vehicularPowerSupply = true;
         laser.ammo = 1;
         laser.gameObject.AddComponent<GroundLaserGuard>().Configure(laser);
-        Wire(build, turret, laser, laser.info, mount);
+        Wire(owner, turret, laser, laser.info, mount);
     }
 
     // The beam, its direction and its glow leave our muzzle node (+Z), once the laser itself is bound.

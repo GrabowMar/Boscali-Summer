@@ -80,9 +80,13 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
     private readonly Dictionary<Unit, CachedUnit> renderers = new Dictionary<Unit, CachedUnit>(MaxCachedUnits);
     private readonly List<(float Distance, Unit Unit, float Heat)> candidates = new List<(float, Unit, float)>(64);
     private readonly List<NvgPass.HotRenderer> foundScratch = new List<NvgPass.HotRenderer>(16);
+    private readonly List<Renderer> rendererScratch = new List<Renderer>(16);
     private readonly List<Unit> pruneScratch = new List<Unit>(32);
+    private readonly List<Material> materialScratch = new List<Material>(4);
     private readonly HashSet<Renderer> seen = new HashSet<Renderer>();
     private EffectsSettings settings;
+    private NvgLook lookCached = NvgLook.Vanilla;
+    private bool overlayTouched;
     private Transform hostParent;
     private NvgPass pass;
     private readonly NvgOverlay overlay = new NvgOverlay();
@@ -106,29 +110,47 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
     public void Configure(EffectsSettings config, Transform parent = null)
     {
         Live = this;
+        if (settings != null) settings.NightVisionLook.SettingChanged -= OnLookChanged;
         settings = config;
+        if (settings != null)
+        {
+            settings.NightVisionLook.SettingChanged += OnLookChanged;
+            lookCached = settings.NightVisionLook.Value;
+        }
+        else lookCached = NvgLook.Vanilla;
         hostParent = parent;
     }
+
+    private void OnLookChanged(object sender, EventArgs e) =>
+        lookCached = settings != null ? settings.NightVisionLook.Value : NvgLook.Vanilla;
 
     public void ResetForScene()
     {
         Release();
-        overlay.Release();
+        if (overlayTouched) { overlay.Release(); overlayTouched = false; }
         renderers.Clear();
         candidates.Clear();
         foundScratch.Clear();
+        rendererScratch.Clear();
         pruneScratch.Clear();
+        materialScratch.Clear();
         seen.Clear();
     }
 
     public void Dispose()
     {
+        if (settings != null) settings.NightVisionLook.SettingChanged -= OnLookChanged;
+        settings = null;
+        lookCached = NvgLook.Vanilla;
         Release();
         overlay.Release();
+        overlayTouched = false;
         renderers.Clear();
         candidates.Clear();
         foundScratch.Clear();
+        rendererScratch.Clear();
         pruneScratch.Clear();
+        materialScratch.Clear();
         seen.Clear();
         pass?.Dispose();
         pass = null;
@@ -142,7 +164,8 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
 
     public void Tick(float dt)
     {
-        NvgLook look = settings != null ? settings.NightVisionLook.Value : NvgLook.Vanilla;
+        NvgLook look = lookCached;
+        if (look == NvgLook.Vanilla && volume == null && !overlayTouched) return;
         bool goggles = GameAccess.TryGetNightVisionState(out _, out bool on) && on;
 
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
@@ -151,8 +174,16 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
             ? WeatherState.NuclearRadiation01(world.transform.GlobalPosition().AsVector3(), Time.time) : 0f;
         bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
 
-        if (look != NvgLook.Vanilla) overlay.Tick(goggles, hostParent, radiation, reducedFlashes);
-        else overlay.Release();
+        if (look != NvgLook.Vanilla)
+        {
+            overlayTouched = true;
+            overlay.Tick(goggles, hostParent, radiation, reducedFlashes);
+        }
+        else if (overlayTouched)
+        {
+            overlay.Release();
+            overlayTouched = false;
+        }
         if (look == NvgLook.Vanilla || !goggles ||
             !GameAccess.TryGetNightVisionRig(out Volume rig, out float min, out float max))
         {
@@ -267,21 +298,23 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
     {
         NightVisionLink.OwnsGain = NightVisionLink.Gating = false;
         pass?.Rest();
-        if (volume == null) return;
-        if (color != null)
+        if (volume != null)
         {
-            color.colorFilter.value = savedFilter;
-            color.saturation.value = savedSaturation;
-            color.postExposure.value = savedExposure;
+            if (color != null)
+            {
+                color.colorFilter.value = savedFilter;
+                color.saturation.value = savedSaturation;
+                color.postExposure.value = savedExposure;
+            }
+            if (bloom != null)
+            {
+                bloom.threshold.value = savedThreshold;
+                bloom.intensity.value = savedBloom;
+                bloom.scatter.value = savedScatter;
+            }
+            if (grain != null) grain.intensity.value = savedGrain;
+            if (vignette != null) vignette.intensity.value = savedVignette;
         }
-        if (bloom != null)
-        {
-            bloom.threshold.value = savedThreshold;
-            bloom.intensity.value = savedBloom;
-            bloom.scatter.value = savedScatter;
-        }
-        if (grain != null) grain.intensity.value = savedGrain;
-        if (vignette != null) vignette.intensity.value = savedVignette;
         volume = null;
         color = null; bloom = null; grain = null; vignette = null;
     }
@@ -292,6 +325,7 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
         candidates.Clear();
         GameManager.GetLocalAircraft(out Aircraft own);
         List<Unit> units = UnitRegistry.allUnits;
+        if (units == null) return;
         for (int i = 0; i < units.Count; i++)
         {
             Unit unit = units[i];
@@ -327,9 +361,25 @@ internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisp
 
     private void Collect(Component root, List<NvgPass.HotRenderer> found)
     {
-        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        rendererScratch.Clear();
+        root.GetComponentsInChildren(true, rendererScratch);
+        for (int i = 0; i < rendererScratch.Count; i++)
+        {
+            Renderer renderer = rendererScratch[i];
             if ((renderer is MeshRenderer || renderer is SkinnedMeshRenderer) && seen.Add(renderer))
-                found.Add(new NvgPass.HotRenderer { Renderer = renderer, Submeshes = renderer.sharedMaterials.Length, Size = renderer.bounds.extents.magnitude });
+            {
+                materialScratch.Clear();
+                renderer.GetSharedMaterials(materialScratch);
+                found.Add(new NvgPass.HotRenderer
+                {
+                    Renderer = renderer,
+                    Submeshes = materialScratch.Count,
+                    Size = renderer.bounds.extents.magnitude
+                });
+            }
+        }
+        rendererScratch.Clear();
+        materialScratch.Clear();
     }
 
     private NvgPass.HotRenderer[] RenderersOf(Unit unit)

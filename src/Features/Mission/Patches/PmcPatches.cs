@@ -124,9 +124,9 @@ internal static class PmcPatches
     internal static class HqFromFactionPatch
     {
         [HarmonyPrefix]
-        private static bool Before(object[] __args, ref FactionHQ __result)
+        private static bool Before(Faction faction, ref FactionHQ __result)
         {
-            ExtraSide side = ExtraSides.Of(__args[0] as Faction);
+            ExtraSide side = ExtraSides.Of(faction);
             if (side == null) return true;
             __result = side.Hq;
             return false;
@@ -147,14 +147,14 @@ internal static class PmcPatches
     internal static class HqUpdatePatch
     {
         [HarmonyPrefix]
-        private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null || __instance.aircraftThreatTracker != null;
+        private static bool Before(FactionHQ __instance) => !ExtraSides.AnyHq || ExtraSides.Of(__instance) == null || __instance.aircraftThreatTracker != null;
     }
 
     [HarmonyPatch(typeof(FactionHQ), "SetupAirbaseFactions")]
     internal static class SetupAirbaseFactionsPatch
     {
         [HarmonyPrefix]
-        private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null || !GameAccess.IsServer();
+        private static bool Before(FactionHQ __instance) => !ExtraSides.AnyHq || ExtraSides.Of(__instance) == null || !GameAccess.IsServer();
     }
 
     // Each connection registers its prefabs anew; a joined player then builds the extra HQs the host spawns.
@@ -233,7 +233,7 @@ internal static class PmcPatches
     internal static class RequestRearmPatch
     {
         [HarmonyPrefix]
-        private static bool Before(Unit __instance) => ExtraSides.Of(__instance.NetworkHQ) == null;
+        private static bool Before(Unit __instance) => !ExtraSides.AnyHq || __instance == null || ExtraSides.Of(__instance.NetworkHQ) == null;
     }
 
     [HarmonyPatch]
@@ -247,14 +247,14 @@ internal static class PmcPatches
         }
 
         [HarmonyPrefix]
-        private static bool Before(Rearmer __instance) => __instance == null || __instance.attachedUnit == null || ExtraSides.Of(__instance.attachedUnit.NetworkHQ) == null;
+        private static bool Before(Rearmer __instance) => !ExtraSides.AnyHq || __instance == null || __instance.attachedUnit == null || ExtraSides.Of(__instance.attachedUnit.NetworkHQ) == null;
     }
 
     [HarmonyPatch(typeof(MissionStatsTracker), "MunitionCost")]
     internal static class MunitionCostPatch
     {
         [HarmonyPrefix]
-        private static bool Before(Unit unit) => unit == null || !ExtraSides.Holds(unit.GetInstanceID());
+        private static bool Before(Unit unit) => !ExtraSides.AnyHq || unit == null || !ExtraSides.Holds(unit.GetInstanceID());
     }
 
     [HarmonyPatch(typeof(DynamicMap), "GenerateMap")]
@@ -263,11 +263,11 @@ internal static class PmcPatches
         [HarmonyPostfix]
         private static void After(DynamicMap __instance, FactionHQ HQ)
         {
-            if (HQ == null) return;
+            if (!ExtraSides.AnyHq || HQ == null) return;
             try
             {
                 foreach (ExtraSide side in ExtraSides.All)
-                    if (side.Hq != null)
+                    if (side.Hq != null && side.UnitPids.Count > 0)
                         foreach (PersistentID id in side.UnitPids)
                             if (HQ == side.Hq || HQ.trackingDatabase.ContainsKey(id)) __instance.AddIcon(id);
             }
@@ -281,9 +281,12 @@ internal static class PmcPatches
         [HarmonyPostfix]
         private static void After(SavedUnit __instance, Unit unit)
         {
-            if (unit == null) return;
-            foreach (ExtraSide side in ExtraSides.All)
+            if (!ExtraSides.AnyHq || unit == null) return;
+            for (int i = 0; i < ExtraSides.All.Length; i++)
+            {
+                ExtraSide side = ExtraSides.All[i];
                 if (side.Hq != null && (side.Owns(unit.NetworkHQ) || side.UnitIds.Contains(unit.GetInstanceID()))) __instance.faction = side.Key;
+            }
         }
     }
 
@@ -339,9 +342,7 @@ internal static class PmcPatches
         [HarmonyPostfix]
         private static void After(Radar __instance)
         {
-            bool any = false;
-            foreach (ExtraSide side in ExtraSides.All) any |= side.Hq != null;
-            if (!any) return;
+            if (!ExtraSides.AnyHq || __instance == null) return;
             try
             {
                 Unit own = __instance.GetAttachedUnit();
@@ -349,9 +350,10 @@ internal static class PmcPatches
                 if (own == null || scanner == null) return;
                 GlobalPosition at = scanner.GlobalPosition();
                 float range = __instance.RadarParameters.maxRange * 2f, cone = __instance.radarCone;
-                foreach (ExtraSide side in ExtraSides.All)
+                for (int i = 0; i < ExtraSides.All.Length; i++)
                 {
-                    if (side.Hq == null || side.Hq == own.NetworkHQ || AtPeace(own.NetworkHQ, side.Hq)) continue;
+                    ExtraSide side = ExtraSides.All[i];
+                    if (side.Hq == null || side.UnitPids.Count == 0 || side.Hq == own.NetworkHQ || AtPeace(own.NetworkHQ, side.Hq)) continue;
                     foreach (PersistentID id in side.UnitPids)
                         if (UnitRegistry.TryGetUnit(id, out Unit unit) && unit is IRadarReturn radarReturn && FastMath.InRange(unit.GlobalPosition(), at, range) &&
                             (!(cone > 0f) || !(UnityEngine.Vector3.Angle(unit.transform.position - scanner.position, scanner.forward) > cone)))

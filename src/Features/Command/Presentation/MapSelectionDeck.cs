@@ -1,3 +1,4 @@
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Features.Command;
@@ -19,7 +20,11 @@ internal static class MapSelectionDeck
     private static RectTransform root, body, viewSlot, chromeLayer;
     private static AvFrame back;
     private static TMP_Text count, split, clickKey, dragKey, sideKey;
+    private static ulong countHash, splitHash;
     private static AvFooter line;
+    private static bool hasCachedLine;
+    private static long lastLineX, lastLineZ, lastLineElev;
+    private static string lastLineLeg, lastLineText = "";
     private static AvControl frameButton, typeButton, clearButton, controlButton, fold;
     private static readonly AvControl[] click = new AvControl[2], drag = new AvControl[2], side = new AvControl[3];
     private static float nextRead, modesBottom, contentWidth = -1f;
@@ -144,16 +149,40 @@ internal static class MapSelectionDeck
         lastPossessor = possessor;
         controlTarget = controlAvail ? singleUnit : null;
 
-        count.text = MfdStrings.Map.Tracks(total);
-        count.color = total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
-        int other = total - hostile - own;
-        string splitText = total == 0 ? MfdStrings.Map.NothingSelected
-            : Tinted(MfdStrings.Map.Hostile(hostile), AvStyleHost.FuiColor("danger", AvTheme.Alert)) + "  ·  " +
-              Tinted(MfdStrings.Map.Own(own), AvStyleHost.FuiColor("friendly", AvTheme.Friendly)) +
-              (other > 0 ? "  ·  " + MfdStrings.Map.Other(other) : "");
-        if (!string.IsNullOrEmpty(possessor))
-            splitText += "  ·  " + Tinted(MfdStrings.Map.ControlledBy(possessor), AvStyleHost.FuiColor("select", AvTheme.Accent));
-        split.text = splitText;
+        var sb = ZString.CreateStringBuilder();
+        try
+        {
+            AppendTemplateInt(ref sb, MfdStrings.Map.TracksText, total);
+            AvZString.SetAndClear(count, ref sb, ref countHash);
+            AvBind.Color(count, total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim));
+
+            int other = total - hostile - own;
+            if (total == 0)
+            {
+                sb.Append(MfdStrings.Map.NothingSelected);
+            }
+            else
+            {
+                AppendTintedInt(ref sb, MfdStrings.Map.HostileText, hostile, AvStyleHost.FuiColor("danger", AvTheme.Alert));
+                sb.Append("  ·  ");
+                AppendTintedInt(ref sb, MfdStrings.Map.OwnText, own, AvStyleHost.FuiColor("friendly", AvTheme.Friendly));
+                if (other > 0)
+                {
+                    sb.Append("  ·  ");
+                    AppendTemplateInt(ref sb, MfdStrings.Map.OtherText, other);
+                }
+            }
+            if (!string.IsNullOrEmpty(possessor))
+            {
+                sb.Append("  ·  ");
+                AppendTintedString(ref sb, MfdStrings.Map.ControlledByText, possessor, AvStyleHost.FuiColor("select", AvTheme.Accent));
+            }
+            AvZString.SetAndClear(split, ref sb, ref splitHash);
+        }
+        finally
+        {
+            sb.Dispose();
+        }
 
         frameButton.Interactable = typeButton.Interactable = clearButton.Interactable = total > 0;
         clearButton.Label = total > 0 ? MfdStrings.Map.Clear(AvNum.Fixed(total, 0)) : MfdStrings.Map.ClearUpper;
@@ -206,7 +235,123 @@ internal static class MapSelectionDeck
         MfdChromeLay.Place(clearButton.Rect, new Rect(Pad + 2f * (third + Gap), y, third, RowH));
     }
 
-    private static string Tinted(string text, Color color) => "<color=#" + ColorUtility.ToHtmlStringRGB(color) + ">" + text + "</color>";
+    private const string HexDigits = "0123456789ABCDEF";
+
+    private static void AppendHexByte(ref Utf16ValueStringBuilder sb, float channel)
+    {
+        int v = Mathf.Clamp(Mathf.RoundToInt(channel * 255f), 0, 255);
+        sb.Append(HexDigits[v >> 4]);
+        sb.Append(HexDigits[v & 0xF]);
+    }
+
+    private static void AppendTintedInt(ref Utf16ValueStringBuilder sb, string template, int value, Color color)
+    {
+        sb.Append("<color=#");
+        AppendHexByte(ref sb, color.r);
+        AppendHexByte(ref sb, color.g);
+        AppendHexByte(ref sb, color.b);
+        sb.Append('>');
+        AppendTemplateInt(ref sb, template, value);
+        sb.Append("</color>");
+    }
+
+    private static void AppendTintedString(ref Utf16ValueStringBuilder sb, string template, string value, Color color)
+    {
+        sb.Append("<color=#");
+        AppendHexByte(ref sb, color.r);
+        AppendHexByte(ref sb, color.g);
+        AppendHexByte(ref sb, color.b);
+        sb.Append('>');
+        if (!string.IsNullOrEmpty(template))
+        {
+            int slot = template.IndexOf("{0}", System.StringComparison.Ordinal);
+            if (slot >= 0)
+            {
+                sb.Append(template, 0, slot);
+                sb.Append(value);
+                sb.Append(template, slot + 3, template.Length - (slot + 3));
+            }
+            else sb.Append(template);
+        }
+        sb.Append("</color>");
+    }
+
+    private static void AppendTemplateInt(ref Utf16ValueStringBuilder sb, string template, int value)
+    {
+        if (string.IsNullOrEmpty(template)) return;
+        for (int i = 0; i < template.Length; i++)
+        {
+            if (template[i] == '{' && i + 2 < template.Length && template[i + 1] == '0' &&
+                (template[i + 2] == '}' || template[i + 2] == ':'))
+            {
+                int end = template.IndexOf('}', i);
+                if (end > 0)
+                {
+                    if (template[i + 2] == '}')
+                    {
+                        sb.Append(value);
+                    }
+                    else
+                    {
+                        int from = i + 3;
+                        int form = MfdStrings.PluralForm(MfdStrings.Language, value);
+                        while (form > 0)
+                        {
+                            int bar = template.IndexOf('|', from, end - from);
+                            if (bar < 0) break;
+                            from = bar + 1;
+                            form--;
+                        }
+                        int stop = template.IndexOf('|', from, end - from);
+                        int len = (stop < 0 ? end : stop) - from;
+                        if (len > 0) sb.Append(template, from, len);
+                    }
+                    i = end;
+                    continue;
+                }
+            }
+            sb.Append(template[i]);
+        }
+    }
+
+    private static long CanonicalScaled(double value, double scale)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value)) return long.MinValue;
+        double scaled = System.Math.Round(System.Math.Abs(value) * scale, System.MidpointRounding.AwayFromZero);
+        if (scaled > 9e14) scaled = 9e14;
+        long total = (long)scaled;
+        return total != 0 && value < 0.0 ? -total : total;
+    }
+
+    private static void AppendFixed(ref Utf16ValueStringBuilder sb, double value, int decimals, bool plusSign)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            sb.Append("--");
+            return;
+        }
+        int d = decimals < 0 ? 0 : decimals > 3 ? 3 : decimals;
+        double scale = 1.0;
+        long divisor = 1;
+        for (int i = 0; i < d; i++) { scale *= 10.0; divisor *= 10; }
+        double scaled = System.Math.Round(System.Math.Abs(value) * scale, System.MidpointRounding.AwayFromZero);
+        if (scaled > 9e14) scaled = 9e14;
+        long total = (long)scaled;
+        if (total != 0)
+        {
+            if (value < 0.0) sb.Append('-');
+            else if (plusSign) sb.Append('+');
+        }
+        long whole = total / divisor;
+        long frac = total % divisor;
+        sb.Append(whole);
+        if (d > 0)
+        {
+            sb.Append('.');
+            for (long p = divisor / 10; p >= 1; p /= 10)
+                sb.Append((char)('0' + ((frac / p) % 10)));
+        }
+    }
 
     private static void Choices()
     {
@@ -231,8 +376,46 @@ internal static class MapSelectionDeck
         if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.TryInspectCursor(out GlobalPosition point, out float elevation))
         {
             string leg = MfdMapInteractions.FromMark(point);
-            return "X " + AvNum.Signed(point.x / 1000f, 1) + "  Z " + AvNum.Signed(point.z / 1000f, 1) +
-                " KM  ·  " + (leg != null ? "MARK " + leg : "TERRAIN ~" + AvNum.Fixed(elevation, 0) + " M");
+            double xKm = point.x / 1000f;
+            double zKm = point.z / 1000f;
+            long qx = CanonicalScaled(xKm, 10.0);
+            long qz = CanonicalScaled(zKm, 10.0);
+            long qe = leg == null ? CanonicalScaled(elevation, 1.0) : 0L;
+            if (hasCachedLine && qx == lastLineX && qz == lastLineZ && qe == lastLineElev &&
+                string.Equals(leg, lastLineLeg, System.StringComparison.Ordinal))
+                return lastLineText;
+
+            hasCachedLine = true;
+            lastLineX = qx;
+            lastLineZ = qz;
+            lastLineElev = qe;
+            lastLineLeg = leg;
+            var sb = ZString.CreateStringBuilder();
+            try
+            {
+                sb.Append("X ");
+                AppendFixed(ref sb, xKm, 1, plusSign: true);
+                sb.Append("  Z ");
+                AppendFixed(ref sb, zKm, 1, plusSign: true);
+                sb.Append(" KM  ·  ");
+                if (leg != null)
+                {
+                    sb.Append("MARK ");
+                    sb.Append(leg);
+                }
+                else
+                {
+                    sb.Append("TERRAIN ~");
+                    AppendFixed(ref sb, elevation, 0, plusSign: false);
+                    sb.Append(" M");
+                }
+                lastLineText = sb.ToString();
+            }
+            finally
+            {
+                sb.Dispose();
+            }
+            return lastLineText;
         }
         return "";
     }
@@ -436,7 +619,11 @@ internal static class MapSelectionDeck
         root = body = viewSlot = null;
         back = null;
         count = split = clickKey = dragKey = sideKey = null;
+        countHash = splitHash = 0UL;
         line = null;
+        hasCachedLine = false;
+        lastLineLeg = null;
+        lastLineText = "";
         frameButton = typeButton = clearButton = controlButton = fold = null;
         controlTarget = null;
         lastControlAvail = lastControlRelease = false;

@@ -1,58 +1,34 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Runtime;
 
 /// <summary>
-/// Runtime wingman lobotomy mode for aircraft managed by TheaterAirDirector.
+/// Runtime wingman lobotomy mode for AI aircraft tracked by UnitLobotomy.
 /// </summary>
 internal enum AirWingmanMode : byte
 {
     None              = 0,
-    /// <summary>In formation, flown by its <see cref="AirFlight"/> instead of the game's AI.</summary>
+    /// <summary>Transit/follow state with expensive periodic AI scans suppressed.</summary>
     LobotomizedFollow = 2,
-    /// <summary>The game's combat AI flies it, against the target its flight gave it.</summary>
+    /// <summary>The game's combat AI flies it, against an assigned target if set.</summary>
     Engaging          = 3,
     /// <summary>Going home on its own, short of fuel.</summary>
     Rtb               = 4,
 }
 
-/// <summary>What a live aircraft of a WarAirPackage is doing, on the server.</summary>
+/// <summary>What a live tracked AI aircraft is doing, on the server.</summary>
 internal struct AirUnitLobotomyEntry
 {
     public AirWingmanMode Mode;
-    public AirFlight Flight;
     public PersistentID AssignedTargetId;
     public float WakeUntilTime;
 }
 
 /// <summary>
-/// Runtime seam implemented by TheaterAirDirector and consumed by WarSpineService.
-/// Lives in Runtime/War so Domain/War/WarAirTypes.cs stays pure C# for offline unit tests.
-/// </summary>
-internal interface IWarAirDirector
-{
-    void Tick(WarModel model, float gameTime, WarSideMap sideMap, IReadOnlyList<Unit> liveUnits);
-    WarOrderResult TryLaunchPackage(
-        WarModel model,
-        WarSideMap sideMap,
-        byte side,
-        WarAirPackageKind kind,
-        int targetZoneId,
-        int baseZoneId,
-        WarFormationSize size,
-        bool playerOrdered);
-    WarOrderResult SetDoctrine(WarModel model, byte side, WarAirPriority priority, WarFormationSize size);
-    WarAirDoctrineView ReadDoctrineView(WarModel model, WarSideMap sideMap, byte side);
-    void CountSideAirTelemetry(byte side, out int friendlySorties, out int enemySpotted);
-    void ResetForScene();
-}
-
-/// <summary>
-/// Zero-alloc static lookup table populated by TheaterAirDirector and read O(1) by
-/// AirLobotomyPatches and AirMissionStationPatch. Cleared on scene reset and teardown.
+/// Zero-alloc static lookup table read O(1) by AirLobotomyPatches and GroundLobotomyPatches.
+/// Cleared on scene reset and teardown.
 /// </summary>
 internal static class AirLobotomyBridge
 {

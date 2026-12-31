@@ -16,8 +16,9 @@ internal sealed class TierPilot
     public bool Evading;
     public EvadeOrder Order;
     public float HeightBefore;
-    /// <summary>The height last worked out while going down for a missile.</summary>
+    /// <summary>The height last worked out while going down for a missile, and when it may be refreshed.</summary>
     public float? LowHeight;
+    public float NextLowHeightAt;
     public GlobalPosition Home;
 
     public Missile Threat;
@@ -47,6 +48,7 @@ internal static class PilotTierState
     private static readonly Dictionary<PersistentID, TierPilot> pilots = new Dictionary<PersistentID, TierPilot>(64);
     private static readonly List<PersistentID> gone = new List<PersistentID>(64);
     private static float nextCheck;
+    private static int nextPruneAt = PruneAt;
     private static bool everyone;
 
     public static bool Any => pilots.Count > 0;
@@ -77,6 +79,7 @@ internal static class PilotTierState
         pilots.Clear();
         gone.Clear();
         nextCheck = 0f;
+        nextPruneAt = PruneAt;
         everyone = false;
     }
 
@@ -85,7 +88,7 @@ internal static class PilotTierState
     private static TierPilot Entry(PersistentID id)
     {
         if (pilots.TryGetValue(id, out TierPilot p)) return p;
-        if (pilots.Count >= PruneAt) Prune();
+        if (pilots.Count >= nextPruneAt) Prune();
         return pilots[id] = new TierPilot();
     }
 
@@ -94,7 +97,8 @@ internal static class PilotTierState
         gone.Clear();
         foreach (PersistentID id in pilots.Keys)
             if (!UnitRegistry.TryGetUnit(id, out Unit unit) || unit == null || unit.disabled) gone.Add(id);
-        foreach (PersistentID id in gone) pilots.Remove(id);
+        for (int i = 0; i < gone.Count; i++) pilots.Remove(gone[i]);
+        nextPruneAt = System.Math.Max(PruneAt, pilots.Count + 64);
     }
 
     private static bool Everyone()

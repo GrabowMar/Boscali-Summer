@@ -1,3 +1,5 @@
+using System.Text;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ui.Pure;
@@ -13,6 +15,9 @@ public sealed class AvNote : AvPart
     private readonly TMP_Text text;
     private readonly bool emphasize;
     private AvState state = AvState.Inert;
+    private char[] textBuffer;
+    private ulong lastCharsHash;
+    private bool hasChars;
 
     public float MinHeight;
     public bool CollapseEmpty;
@@ -34,18 +39,73 @@ public sealed class AvNote : AvPart
         set => Set(value);
     }
 
-    public Color Color { set => text.color = value; }
+    public Color Color { set => AvBind.Color(text, value); }
 
     public void Set(string body) => Set(body, AvState.Inert);
 
     public void Set(string body, AvState tint)
     {
-        if (AvText.Set(text, body)) Changed();
+        bool wasCharArray = lastCharsHash != 0UL;
+        lastCharsHash = 0UL;
+        hasChars = false;
+        if (wasCharArray && text != null)
+        {
+            string v = AvStyleHost.Wording(body ?? "");
+            if (string.Equals(text.text, v, System.StringComparison.Ordinal))
+                text.text = v.Length == 0 ? " " : string.Empty;
+            text.text = v;
+            Changed();
+        }
+        else if (AvText.Set(text, body))
+        {
+            Changed();
+        }
         if (tint != state) { state = tint; Restyle(); }
     }
 
-    public override float Measure(float width) =>
-        CollapseEmpty && text.text.Length == 0 ? 0f : Mathf.Max(MinHeight, AvText.Height(text, width));
+    public void Set(ref Utf16ValueStringBuilder body, AvState tint)
+    {
+        hasChars = body.Length > 0;
+        if (AvZString.Set(text, ref body, ref lastCharsHash)) Changed();
+        if (tint != state) { state = tint; Restyle(); }
+    }
+
+    public void Set(StringBuilder body, AvState tint)
+    {
+        if (body != null && text != null)
+        {
+            int len = body.Length;
+            hasChars = len > 0;
+            if (len == 0)
+            {
+                textBuffer ??= System.Array.Empty<char>();
+            }
+            else
+            {
+                if (textBuffer == null || textBuffer.Length < len) textBuffer = new char[System.Math.Max(96, len)];
+                body.CopyTo(0, textBuffer, 0, len);
+            }
+            ulong hash = AvBindMath.HashChars(textBuffer, len);
+            if (hash == 0UL) hash = 1UL;
+            if (lastCharsHash != hash)
+            {
+                lastCharsHash = hash;
+                text.SetCharArray(textBuffer, 0, len);
+                Changed();
+            }
+        }
+        if (tint != state) { state = tint; Restyle(); }
+    }
+
+    public override float Measure(float width)
+    {
+        bool charMode = lastCharsHash != 0UL;
+        if (CollapseEmpty && (charMode ? !hasChars : text.text.Length == 0)) return 0f;
+        float h = charMode
+            ? (text == null ? 0f : Mathf.Ceil(text.GetPreferredValues(Mathf.Max(1f, width), 0f).y))
+            : AvText.Height(text, width);
+        return Mathf.Max(MinHeight, h);
+    }
 
     public override void Place(AvSlot s)
     {

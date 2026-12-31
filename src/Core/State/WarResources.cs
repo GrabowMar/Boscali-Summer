@@ -3,7 +3,13 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
-internal enum WarResource : byte { Oil, Metals, RareEarths, Uranium }
+internal enum WarResource : byte
+{
+    Fuel = 0,
+    Munitions = 1,
+    Components = 2,
+    Nuclear = 3,
+}
 
 /// <summary>A resource plant as every peer sees it: the stock building the host spawned for that resource.</summary>
 internal struct WarPlantView
@@ -13,7 +19,7 @@ internal struct WarPlantView
     public float X, Z;
 }
 
-/// <summary>The oil, metals, rare earths and uranium plants on the map, and how much each yields to the side holding its zone while the plant stands.</summary>
+/// <summary>The fuel, munitions, components and nuclear plants on the map, and how much each yields to the side holding its zone while the plant stands.</summary>
 internal static class WarResources
 {
     internal const int Count = 4;
@@ -24,25 +30,33 @@ internal static class WarResources
 
     internal static string Label(WarResource kind) => kind switch
     {
-        WarResource.Oil => "Oil",
-        WarResource.Metals => "Metals",
-        WarResource.RareEarths => "Rare earths",
-        _ => "Uranium",
+        WarResource.Fuel => "Fuel",
+        WarResource.Munitions => "Munitions",
+        WarResource.Components => "Components",
+        _ => "Nuclear",
+    };
+
+    internal static string ShortTag(WarResource kind) => kind switch
+    {
+        WarResource.Fuel => "FUEL",
+        WarResource.Munitions => "MUN",
+        WarResource.Components => "CMP",
+        _ => "NUC",
     };
 
     internal static string PlantName(WarResource kind) => kind switch
     {
-        WarResource.Oil => "Oil Refinery",
-        WarResource.Metals => "Metal Works",
-        WarResource.RareEarths => "Rare Earth Plant",
-        _ => "Uranium Enrichment Plant",
+        WarResource.Fuel => "Fuel Refinery",
+        WarResource.Munitions => "Munitions Depot",
+        WarResource.Components => "Components Plant",
+        _ => "Nuclear Complex",
     };
 
     internal static int Yield(WarResource kind) => kind switch
     {
-        WarResource.Oil => 12,
-        WarResource.Metals => 10,
-        WarResource.RareEarths => 6,
+        WarResource.Fuel => 12,
+        WarResource.Munitions => 10,
+        WarResource.Components => 6,
         _ => 4,
     };
 

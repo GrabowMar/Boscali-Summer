@@ -14,13 +14,15 @@ internal sealed class Uc48Flight : MonoBehaviour
     private const float LiftTurnsPerSecond = 40f, DoorSeconds = 2f, StockDiscRadius = 1.262f;
     // Flap lift sits behind the quarter chord. Less, and full forward stick no longer levels off; more, and the nose comes up late at take-off.
     private const float BlownLiftAft = .22f;
+    // Flaps up, level flight would take half the back stick and leave the elevator nothing to pull with.
+    private const float TailTrimDeg = 6f;
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Uc48Rig rig;
     [SerializeField] private LandingGear nose;
     [SerializeField] private AeroPart[] inner, outer, nacelles; // left, right
     [SerializeField] private ConstantSpeedProp[] props;
-    [SerializeField] private Transform[] ailerons, elevators, linkUp, linkLow, balls; // left, right
+    [SerializeField] private Transform[] ailerons, elevators, tailplanes, linkUp, linkLow, balls; // left, right
     [SerializeField] private Transform rudder, centre;
     [SerializeField] private Renderer[] liftBlades, liftDiscs, farBlades;
 
@@ -52,6 +54,7 @@ internal sealed class Uc48Flight : MonoBehaviour
         nacelles = Pair("Nacelle");
         ailerons = Array.ConvertAll(Pair("Flap_Out"), p => p.liftNormal);
         elevators = Array.ConvertAll(Pair("Elevator"), p => p.liftNormal);
+        tailplanes = Array.ConvertAll(Pair("Tailplane"), p => p.liftNormal);
         rudder = parts["Rudder"].liftNormal;
         linkUp = Nodes("MainLinkUp");
         linkLow = Nodes("MainLinkLow");
@@ -131,8 +134,9 @@ internal sealed class Uc48Flight : MonoBehaviour
     {
         if (aircraft.rb == null) return;
         ControlInputs inputs = aircraft.GetInputs();
-        Vector3 wind = aircraft.GetWindVelocity();
-        airspeed = aircraft.LocalSim ? (aircraft.rb.linearVelocity - wind).magnitude : aircraft.speed;
+        bool localSim = aircraft.LocalSim;
+        Vector3 wind = localSim ? aircraft.GetWindVelocity() : Vector3.zero;
+        airspeed = localSim ? (aircraft.rb.linearVelocity - wind).magnitude : aircraft.speed;
         bool grounded = Grounded, working = aircraft.Ignition && !aircraft.disabled;
         float dt = Time.fixedDeltaTime;
 
@@ -146,6 +150,7 @@ internal sealed class Uc48Flight : MonoBehaviour
             parkedBlend = grounded ? 1f : 0f;
         }
         Flap = Mathf.MoveTowards(Flap, flapTarget, dt / Uc48Domain.FlapSeconds);
+        foreach (Transform t in tailplanes) if (t != null) t.localRotation = Quaternion.Euler(TailTrimDeg * (1f - Flap), 0f, 0f);
         unfold = Mathf.MoveTowards(unfold, awake || spin > 0f ? 1f : 0f, dt / Uc48Domain.UnfoldSeconds);
         spin = Mathf.MoveTowards(spin, awake && unfold >= 1f ? 1f : 0f, dt / Uc48Domain.SpoolSeconds);
         parkedBlend = Mathf.MoveTowards(parkedBlend, grounded && aircraft.speed < 2f ? 1f : 0f, dt);
@@ -153,7 +158,7 @@ internal sealed class Uc48Flight : MonoBehaviour
         for (int i = 0; i < 2; i++)
             spoiler[i] = Mathf.MoveTowards(spoiler[i], Uc48Domain.SpoilerTarget(i == 0 ? -1 : 1, inputs.roll, Flap, dump), 4f * dt);
 
-        if (!aircraft.LocalSim) return;
+        if (!localSim) return;
         if (nose != null) nose.steeringLock = grounded ? Uc48Domain.NoseSteerLock(aircraft.speed) : 0f;
         float density = aircraft.airDensity, reverse = Uc48Domain.ReverseThrust(grounded, inputs.throttle, inputs.brake, aircraft.speed);
         float lift = Uc48Domain.LiftPropsPerSide * Uc48Domain.LiftPropThrust(airspeed) * spin * density / 1.225f;
@@ -173,7 +178,8 @@ internal sealed class Uc48Flight : MonoBehaviour
     // Lift and drag that the flaps and the wash add to one wing panel.
     private void Blow(AeroPart part, float area, float thrust, float share, Vector3 wind, float density)
     {
-        if (part == null || part.IsDetached() || part.rb == null) return;
+        // ExtraLift and ExtraDrag are both zero when flaps are fully retracted.
+        if (Flap <= 0f || part == null || part.IsDetached() || part.rb == null) return;
         Transform t = part.transform;
         Vector3 v = t.InverseTransformDirection(part.rb.GetPointVelocity(t.position) - wind);
         if (v.z < 1f) return;

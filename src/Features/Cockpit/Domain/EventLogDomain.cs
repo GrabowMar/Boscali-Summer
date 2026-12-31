@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using System.Text;
 using System;
+using Cysharp.Text;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
@@ -100,6 +100,7 @@ internal static class EventParser
             string n = Name(s.Text);
             s.Own = n.Length > 0 && (n == a || n == b);
             line.Own |= s.Own;
+            if (s.Own && n == a) You(spans, i, ref s, ownPlayer.Trim());
             spans[i] = s;
         }
         line.Truncated = Fit(spans, maxChars);
@@ -108,60 +109,80 @@ internal static class EventParser
         return line;
     }
 
+    // Shorter than any player name and found at once.
+    private static void You(List<EventSpan> spans, int i, ref EventSpan s, string name)
+    {
+        int at = s.Text.IndexOf(name, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return;
+        s.Text = s.Text.Substring(0, at) + "You" + s.Text.Substring(at + name.Length);
+        if (i + 1 >= spans.Count || !spans[i + 1].Text.StartsWith(" was ", StringComparison.OrdinalIgnoreCase)) return;
+        EventSpan verb = spans[i + 1];
+        verb.Text = " were " + verb.Text.Substring(5);
+        spans[i + 1] = verb;
+    }
+
     private static List<EventSpan> Runs(string s)
     {
         var runs = new List<EventSpan>();
-        var text = new StringBuilder();
         var open = new List<int>();
-        int rgb = -1, i = 0;
-        void Flush()
+        var text = ZString.CreateStringBuilder();
+        try
         {
-            if (text.Length == 0) return;
-            if (runs.Count > 0 && runs[runs.Count - 1].Rgb == rgb)
+            int rgb = -1, i = 0;
+            while (i < s.Length)
             {
-                EventSpan last = runs[runs.Count - 1];
-                last.Text += text.ToString();
-                runs[runs.Count - 1] = last;
-            }
-            else runs.Add(new EventSpan { Text = text.ToString(), Rgb = rgb });
-            text.Clear();
-        }
-        while (i < s.Length)
-        {
-            char c = s[i];
-            if (c == '<')
-            {
-                if (i + 1 < s.Length && s[i + 1] == '<') { text.Append('<'); i++; continue; }
-                int close = s.IndexOf('>', i + 1);
-                if (close > i + 1 && IsTag(s, i + 1, close))
+                char c = s[i];
+                if (c == '<')
                 {
-                    int at = i + 1, nameEnd = at;
-                    if (s[nameEnd] == '/') nameEnd++;
-                    while (nameEnd < close && s[nameEnd] != '=' && s[nameEnd] != ' ') nameEnd++;
-                    string name = s.Substring(at, nameEnd - at).ToLowerInvariant();
-                    string value = nameEnd < close && s[nameEnd] == '=' ? s.Substring(nameEnd + 1, close - nameEnd - 1).Trim().Trim('"', '\'') : null;
-                    if (name == "color" || name[0] == '#')
+                    if (i + 1 < s.Length && s[i + 1] == '<') { text.Append('<'); i++; continue; }
+                    int close = s.IndexOf('>', i + 1);
+                    if (close > i + 1 && IsTag(s, i + 1, close))
                     {
-                        Flush();
-                        int parsed = Color(name[0] == '#' ? name : value);
-                        open.Add(parsed >= 0 ? parsed : rgb);
-                        rgb = open[open.Count - 1];
+                        int at = i + 1, nameEnd = at;
+                        if (s[nameEnd] == '/') nameEnd++;
+                        while (nameEnd < close && s[nameEnd] != '=' && s[nameEnd] != ' ') nameEnd++;
+                        string name = s.Substring(at, nameEnd - at).ToLowerInvariant();
+                        string value = nameEnd < close && s[nameEnd] == '=' ? s.Substring(nameEnd + 1, close - nameEnd - 1).Trim().Trim('"', '\'') : null;
+                        if (name == "color" || name[0] == '#')
+                        {
+                            FlushRun(runs, ref text, rgb);
+                            int parsed = Color(name[0] == '#' ? name : value);
+                            open.Add(parsed >= 0 ? parsed : rgb);
+                            rgb = open[open.Count - 1];
+                        }
+                        else if (name == "/color")
+                        {
+                            FlushRun(runs, ref text, rgb);
+                            if (open.Count > 0) open.RemoveAt(open.Count - 1);
+                            rgb = open.Count > 0 ? open[open.Count - 1] : -1;
+                        }
+                        i = close + 1;
+                        continue;
                     }
-                    else if (name == "/color")
-                    {
-                        Flush();
-                        if (open.Count > 0) open.RemoveAt(open.Count - 1);
-                        rgb = open.Count > 0 ? open[open.Count - 1] : -1;
-                    }
-                    i = close + 1;
-                    continue;
                 }
+                text.Append(c < ' ' ? ' ' : c);
+                i++;
             }
-            text.Append(c < ' ' ? ' ' : c);
-            i++;
+            FlushRun(runs, ref text, rgb);
+            return runs;
         }
-        Flush();
-        return runs;
+        finally
+        {
+            text.Dispose();
+        }
+    }
+
+    private static void FlushRun(List<EventSpan> runs, ref Utf16ValueStringBuilder text, int rgb)
+    {
+        if (text.Length == 0) return;
+        if (runs.Count > 0 && runs[runs.Count - 1].Rgb == rgb)
+        {
+            EventSpan last = runs[runs.Count - 1];
+            last.Text += text.ToString();
+            runs[runs.Count - 1] = last;
+        }
+        else runs.Add(new EventSpan { Text = text.ToString(), Rgb = rgb });
+        text.Clear();
     }
 
     private static bool IsTag(string s, int from, int close)
@@ -202,19 +223,24 @@ internal static class EventParser
     private static void Normalise(List<EventSpan> spans)
     {
         bool space = true;
-        for (int i = 0; i < spans.Count; i++)
+        using (var sb = ZString.CreateStringBuilder())
         {
-            EventSpan s = spans[i];
-            var sb = new StringBuilder(s.Text.Length);
-            foreach (char c in s.Text.ToUpperInvariant())
+            for (int i = 0; i < spans.Count; i++)
             {
-                bool white = char.IsWhiteSpace(c);
-                if (white && space) continue;
-                sb.Append(white ? ' ' : c);
-                space = white;
+                EventSpan s = spans[i];
+                sb.Clear();
+                string src = s.Text;
+                for (int j = 0; j < src.Length; j++)
+                {
+                    char c = src[j];
+                    bool white = char.IsWhiteSpace(c);
+                    if (white && space) continue;
+                    sb.Append(white ? ' ' : c);
+                    space = white;
+                }
+                s.Text = sb.Length == 0 ? "" : sb.ToString();
+                spans[i] = s;
             }
-            s.Text = sb.ToString();
-            spans[i] = s;
         }
         for (int i = spans.Count - 1; i >= 0; i--)
         {
@@ -224,20 +250,34 @@ internal static class EventParser
             spans[i] = s;
             break;
         }
-        spans.RemoveAll(s => s.Text.Length == 0);
+        for (int i = spans.Count - 1; i >= 0; i--)
+            if (spans[i].Text.Length == 0) spans.RemoveAt(i);
     }
 
     private static int SpeakerLength(List<EventSpan> spans)
     {
-        var sb = new StringBuilder();
-        foreach (EventSpan s in spans) sb.Append(s.Text);
-        string p = sb.ToString();
-        int colon = p.IndexOf(':');
-        if (colon < 1 || colon + 1 > SpeakerMax) return 0;
-        if (colon + 1 < p.Length && p[colon + 1] != ' ') return 0;
-        int words = 1;
-        for (int i = 0; i < colon; i++) if (p[i] == ' ') words++;
-        return words <= 4 ? colon + 1 : 0;
+        int pos = 0, words = 1, colon = -1;
+        for (int i = 0; i < spans.Count; i++)
+        {
+            string t = spans[i].Text;
+            for (int j = 0; j < t.Length; j++)
+            {
+                char c = t[j];
+                if (colon >= 0)
+                    return c == ' ' && words <= 4 ? colon + 1 : 0;
+                if (c == ':')
+                {
+                    if (pos < 1 || pos + 1 > SpeakerMax) return 0;
+                    colon = pos;
+                }
+                else if (c == ' ')
+                {
+                    words++;
+                }
+                pos++;
+            }
+        }
+        return colon >= 1 && words <= 4 ? colon + 1 : 0;
     }
 
     private static void SplitAt(List<EventSpan> spans, int at)
@@ -261,19 +301,23 @@ internal static class EventParser
 
     private static EventClass Verb(List<EventSpan> spans)
     {
-        var plain = new StringBuilder();
-        var all = new StringBuilder();
-        foreach (EventSpan s in spans)
+        using (var plain = ZString.CreateStringBuilder())
+        using (var all = ZString.CreateStringBuilder())
         {
-            all.Append(s.Text);
-            if (s.Rgb < 0) plain.Append(s.Text);
+            for (int i = 0; i < spans.Count; i++)
+            {
+                EventSpan s = spans[i];
+                all.Append(s.Text);
+                if (s.Rgb < 0) plain.Append(s.Text);
+            }
+            ReadOnlySpan<char> plainSpan = plain.AsSpan();
+            bool letters = false;
+            for (int i = 0; i < plainSpan.Length; i++) if (char.IsLetter(plainSpan[i])) { letters = true; break; }
+            return Verb(letters ? plainSpan : all.AsSpan());
         }
-        bool letters = false;
-        for (int i = 0; i < plain.Length; i++) if (char.IsLetter(plain[i])) { letters = true; break; }
-        return Verb((letters ? plain : all).ToString());
     }
 
-    private static EventClass Verb(string upper)
+    private static EventClass Verb(ReadOnlySpan<char> upper)
     {
         int i = 0, n = upper.Length;
         while (i < n)
@@ -283,18 +327,18 @@ internal static class EventParser
             while (j < n && char.IsLetter(upper[j])) j++;
             if (j > i)
             {
-                switch (upper.Substring(i, j - i))
+                ReadOnlySpan<char> word = upper.Slice(i, j - i);
+                if (word.Equals("INTERCEPTED".AsSpan(), StringComparison.OrdinalIgnoreCase)) return EventClass.Intcp;
+                if (word.Equals("DESTROYED".AsSpan(), StringComparison.OrdinalIgnoreCase) || word.Equals("KILLED".AsSpan(), StringComparison.OrdinalIgnoreCase) || word.Equals("SANK".AsSpan(), StringComparison.OrdinalIgnoreCase)) return EventClass.Kill;
+                if (word.Equals("SHOT".AsSpan(), StringComparison.OrdinalIgnoreCase))
                 {
-                    case "INTERCEPTED": return EventClass.Intcp;
-                    case "DESTROYED": case "KILLED": case "SANK": return EventClass.Kill;
-                    case "SHOT":
-                        if (string.CompareOrdinal(upper, j, " DOWN", 0, 5) == 0 && (j + 5 >= n || !char.IsLetter(upper[j + 5]))) return EventClass.Kill;
-                        break;
-                    case "DEMOLISHED": case "COLLAPSED": return EventClass.Demo;
-                    case "CRASHED": return EventClass.Crash;
-                    case "CAPTURED": return EventClass.Capt;
-                    case "JOINED": case "LEFT": case "DISCONNECTED": return EventClass.Net;
+                    if (j + 5 <= n && upper.Slice(j, 5).Equals(" DOWN".AsSpan(), StringComparison.OrdinalIgnoreCase) && (j + 5 >= n || !char.IsLetter(upper[j + 5])))
+                        return EventClass.Kill;
                 }
+                else if (word.Equals("DEMOLISHED".AsSpan(), StringComparison.OrdinalIgnoreCase) || word.Equals("COLLAPSED".AsSpan(), StringComparison.OrdinalIgnoreCase)) return EventClass.Demo;
+                else if (word.Equals("CRASHED".AsSpan(), StringComparison.OrdinalIgnoreCase)) return EventClass.Crash;
+                else if (word.Equals("CAPTURED".AsSpan(), StringComparison.OrdinalIgnoreCase)) return EventClass.Capt;
+                else if (word.Equals("JOINED".AsSpan(), StringComparison.OrdinalIgnoreCase) || word.Equals("LEFT".AsSpan(), StringComparison.OrdinalIgnoreCase) || word.Equals("DISCONNECTED".AsSpan(), StringComparison.OrdinalIgnoreCase)) return EventClass.Net;
             }
             i = j;
         }
@@ -311,7 +355,7 @@ internal static class EventParser
 
     private static bool IsVerb(string s)
     {
-        string t = s.Trim();
+        ReadOnlySpan<char> t = s.AsSpan().Trim();
         return t.Length > 0 && t.Length <= 12 && Verb(t) != EventClass.Info;
     }
 
@@ -392,13 +436,18 @@ internal sealed class EventRow
 
     public bool Alive(float now) => now < RemoveAt;
 
+    /// <summary>When it leaves the screen: the game keeps its lines much longer than it takes to read one.</summary>
+    public float Ends => Math.Min(RemoveAt, Arrival + (Line.Own || Line.Class == EventClass.Comm ? EventLog.OwnSeconds : EventLog.OtherSeconds));
+
+    public bool Seen(float now) => now < Ends;
+
     public float Wipe(float now) => Math.Min(1f, Math.Max(0f, (now - Arrival) / EventLog.WipeSeconds));
 
     public bool Bright(float now) => now - Arrival < EventLog.BrightSeconds;
 
     public float Alpha(float now)
     {
-        float left = RemoveAt - now, fade = Math.Min(EventLog.FadeSeconds, (RemoveAt - Arrival) * 0.5f);
+        float left = Ends - now, fade = Math.Min(EventLog.FadeSeconds, (Ends - Arrival) * 0.5f);
         return left <= 0f ? 0f : left >= fade || fade <= 0f ? 1f : left / fade;
     }
 }
@@ -411,8 +460,8 @@ internal sealed class EventLog
 {
     public const int Capacity = 6;
 
-    public const int ShownRows = 4;
-    public const float WipeSeconds = 0.18f, BrightSeconds = 1.5f, FadeSeconds = 1f, FallbackSeconds = 12f;
+    public const int ShownRows = 3;
+    public const float WipeSeconds = 0.18f, BrightSeconds = 1.5f, FadeSeconds = 1f, FallbackSeconds = 12f, OwnSeconds = 12f, OtherSeconds = 8f;
 
     public const int WipeSteps = 12, FadeSteps = 10;
 
@@ -484,10 +533,10 @@ internal sealed class EventLog
     public int Select(float now, BoardDeclutter level, EventRow[] into, int hidden = 0)
     {
         int total = 0;
-        for (int i = 0; i < count; i++) if (ring[i].Alive(now) && Shows(level, ring[i], hidden)) total++;
+        for (int i = 0; i < count; i++) if (ring[i].Seen(now) && Shows(level, ring[i], hidden)) total++;
         int skip = Math.Max(0, total - Math.Min(into.Length, ShownRows)), seen = 0, n = 0;
         for (int i = 0; i < count && n < into.Length; i++)
-            if (ring[i].Alive(now) && Shows(level, ring[i], hidden) && seen++ >= skip) into[n++] = ring[i];
+            if (ring[i].Seen(now) && Shows(level, ring[i], hidden) && seen++ >= skip) into[n++] = ring[i];
         return n;
     }
 
@@ -499,7 +548,7 @@ internal sealed class EventLog
             for (int i = 0; i < count; i++)
             {
                 EventRow r = ring[i];
-                if (!r.Alive(now) || !Shows(level, r, hidden)) continue;
+                if (!r.Seen(now) || !Shows(level, r, hidden)) continue;
                 h = h * 31 + r.Serial;
                 h = h * 31 + (int)(r.Wipe(now) * WipeSteps);
                 h = h * 31 + (int)(r.Alpha(now) * FadeSteps);
@@ -521,45 +570,15 @@ internal sealed class EventLog
         if (!float.IsFinite(seconds) || seconds < 0f) return "--:--";
         long s = (long)Math.Floor(seconds);
         long m = s / 60;
-        return (m < 10 ? "0" : "") + m + ":" + (s % 60 < 10 ? "0" : "") + s % 60;
-    }
-}
-
-internal struct EventLogPlan
-{
-    public float Left, Top, Width, Height, StampX, ClassX, LineX, FirstRowY;
-    public int Rows;
-
-    public bool Furniture;
-
-    public readonly bool Present => Rows > 0;
-    public readonly float RowY(int i) => FirstRowY + EventLogLayout.Pitch * i;
-}
-
-internal static class EventLogLayout
-{
-    public const float Advance = 7.8f, LineAdvance = 9.1f;
-    public const float Pitch = 20f, Margin = 12f, TopGap = 12f, MinWidth = 280f, WidthStep = 40f, RowOffset = 8f, Indent = 12f, LeanIndent = 12f, RightPad = 8f;
-    public const int StampChars = 6, ClassChars = 5;
-
-    public static int LineChars(float maxWidth, bool furniture = true)
-    {
-        float lead = furniture ? Indent + (StampChars + 1 + ClassChars + 2) * Advance : LeanIndent + (ClassChars + 2) * Advance;
-        return Math.Max(16, (int)((maxWidth - lead - RightPad) / LineAdvance));
-    }
-
-    public static EventLogPlan Plan(float boxLeft, float boxTop, int rows, int widestChars, BoardDeclutter level, float maxWidth)
-    {
-        if (rows <= 0) return default;
-        bool furniture = level == BoardDeclutter.Full;
-        var p = new EventLogPlan { Left = boxLeft + Margin, Top = boxTop + TopGap, Rows = Math.Min(rows, EventLog.ShownRows), Furniture = furniture };
-        p.StampX = p.Left + Indent;
-        p.ClassX = furniture ? p.StampX + (StampChars + 1) * Advance : p.Left + LeanIndent;
-        p.LineX = p.ClassX + (ClassChars + 2) * Advance;
-        float need = p.LineX - p.Left + widestChars * LineAdvance + RightPad;
-        p.Width = Math.Min(maxWidth, Math.Max(MinWidth, MathF.Ceiling(need / WidthStep) * WidthStep));
-        p.FirstRowY = p.Top + RowOffset;
-        p.Height = p.FirstRowY - p.Top + Pitch * (p.Rows - 1) + RowOffset;
-        return p;
+        long sec = s % 60;
+        using (var sb = ZString.CreateStringBuilder())
+        {
+            if (m < 10) sb.Append('0');
+            sb.Append(m);
+            sb.Append(':');
+            if (sec < 10) sb.Append('0');
+            sb.Append(sec);
+            return sb.ToString();
+        }
     }
 }

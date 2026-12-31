@@ -658,9 +658,12 @@ internal sealed partial class WingService
             WingEvent e = Events[i];
             if (e.Kind >= WingEventKind.TaskStarted && e.Kind <= WingEventKind.WaypointReached)
             {
-                string task = string.Format(CultureInfo.InvariantCulture, "[Wing] t={0:0.0} task {1} {2} ({3})", e.Time, e.Task, e.Kind, e.Reason);
-                if (e.Kind == WingEventKind.TaskFailed) WingLog.Logger?.LogInfo(task);
-                else WingLog.Verbose(task);
+                if (e.Kind == WingEventKind.TaskFailed || WingSettings.Instance.VerboseLogging.Value)
+                {
+                    string task = string.Format(CultureInfo.InvariantCulture, "[Wing] t={0:0.0} task {1} {2} ({3})", e.Time, e.Task, e.Kind, e.Reason);
+                    if (e.Kind == WingEventKind.TaskFailed) WingLog.Logger?.LogInfo(task);
+                    else WingLog.Verbose(task);
+                }
                 continue;
             }
             bool notable = e.Kind == WingEventKind.MemberLost || e.Kind == WingEventKind.DepartureAborted || e.Kind == WingEventKind.LandingFailed;

@@ -308,7 +308,10 @@ namespace BoscaliSummer.Core.Ui
         {
             if (window == null) return;
             applyingProfile = true;
-            try { BoscaliMission.Confirm(mission, off, keepForMission, neverAsk); }
+            var offeredIds = new List<string>(Offered.Length);
+            for (int i = 0; i < Offered.Length; i++)
+                if (Offered[i] != null) offeredIds.Add(Offered[i].Id);
+            try { BoscaliMission.Confirm(mission, off, keepForMission, neverAsk, offeredIds); }
             finally { applyingProfile = false; }
             initialOff.Clear();
             initialOff.UnionWith(off);

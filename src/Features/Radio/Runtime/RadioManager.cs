@@ -11,8 +11,8 @@ using BoscaliSummer.Features.Radio.Domain;
 namespace BoscaliSummer.Features.Radio.Runtime;
 
 /// <summary>
-/// Runs station music and the player's own music deck: tuning, next track, adverts between songs, silencing the game's
-/// soundtrack, and static after an SA-74N nuclear strike.
+/// Runs station music and the player's own music deck: tuning, next track, adverts between songs, static on a station without
+/// songs, silencing the game's soundtrack, and static after an SA-74N nuclear strike.
 /// </summary>
 internal sealed class RadioManager : MonoBehaviour, ISceneService
 {
@@ -51,7 +51,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     private RadioStation[] stations = Array.Empty<RadioStation>();
     private string libraryPath;
     private RadioProgram receiver, deck;
-    private HeatRadio heat;
     private string status = "Choose a station", programText = string.Empty;
     private int selectedChannel, selectedTrack, stationRevision;
     private RadioDial tunedDial = RadioDial.Fm(88500);
@@ -80,27 +79,21 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     public int ChannelCount => stations.Length;
     public bool HasChannels => ChannelCount > 0;
-    public bool BroadcastEnabled => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("radio");
+    public bool BroadcastEnabled => settings != null && settings.IsEnabled && MissionProfile.AllowsModule("radio");
     public int SelectedChannel => selectedChannel;
     public int StationRevision => stationRevision;
-    public string Status => RadioAftermath.Active ? "SA-74N · SIGNAL LOST" : HeatTuned ? HeatStatus : status;
+    public string Status => RadioAftermath.Active ? "SA-74N · SIGNAL LOST" : status;
     public string CurrentProgram => RadioAftermath.Active ? "COMMUNICATIONS BLACKOUT" : programText;
-    public bool IsEngaged => gameMusicTuned || HeatTuned || (receiver != null && receiver.Engaged);
+    public bool IsEngaged => gameMusicTuned || (receiver != null && receiver.Engaged);
     // The radio or deck is holding the game's music; 0.35's dynamic layers and map zones read this through the music patches.
     internal static bool HoldsVanilla => Active != null && Active.vanillaHeld;
-    public bool IsPaused => HeatTuned ? heat.Paused : receiver != null && receiver.IsPaused;
-    private bool HeatTuned => heat != null && heat.Tuned;
-    private string HeatStatus => heat.Failed ? "Heat music could not be loaded"
-        : heat.Paused ? "Station paused"
-        : heat.Level > 0 ? "Heat · " + HeatMusic.Name(heat.Level)
-        : float.IsNaN(WingRosterState.Heat) ? "Enemy ace hunts are off · No heat to follow"
-        : "No heat · Game music until they notice you";
+    public bool IsPaused => receiver != null && receiver.IsPaused;
     public RadioDial TunedDial => tunedDial;
-    public float VolumeLevel => settings?.Volume.Value ?? 1f;
-    public float Progress => HeatTuned ? heat.Level / (float)HeatMusic.Levels : receiver?.Progress ?? 0f;
+    public float VolumeLevel => settings?.CachedVolume ?? 1f;
+    public float Progress => OnStatic ? 0f : receiver?.Progress ?? 0f;
     public string CurrentChannelName => CurrentChannel()?.Name ?? "NO STATION";
     public string CurrentChannelCode => CurrentChannel()?.Code ?? "--";
-    public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : gameMusicTuned ? "GAME MUSIC" : HeatTuned && !heat.Playing && !heat.Paused ? "STANDBY" : CurrentTrack()?.Title ?? "NO TRACK";
+    public string CurrentTrackTitle => RadioAftermath.Active ? "STATIC / NO BROADCAST" : gameMusicTuned ? "GAME MUSIC" : CurrentTrack()?.Title ?? (OnStatic ? "STATIC" : "NO TRACK");
     public Color CurrentChannelColor => GetChannelColor(selectedChannel);
     public bool IsPlaylistStation => BuiltInStationRules.IsPlaylist(CurrentStationId);
     public int StationTrackCount => CurrentChannel()?.Tracks.Length ?? 0;
@@ -108,17 +101,21 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public bool CanChangeTrack => BroadcastEnabled && !NuclearBlackout && IsPlaylistStation && StationTrackCount > 1;
     public bool IsTalking => !RadioAftermath.Active && segmentTrack != null;
     public string ShowLine => CurrentProgram;
-    public bool Shuffle => settings != null && settings.Shuffle.Value;
-    public bool RepeatTrack => settings != null && settings.RepeatTrack.Value;
-    public bool ReceiveMilitary => settings == null || settings.ReceiveMilitary.Value;
+    public bool Shuffle => settings != null && settings.IsShuffle;
+    public bool RepeatTrack => settings != null && settings.IsRepeat;
+    public bool ReceiveMilitary => settings == null || settings.IsReceiveMilitary;
     public bool NuclearBlackout => RadioAftermath.Active;
-    public float MilitaryVolume => settings?.MilitaryVolume.Value ?? 0.9f;
+    public float MilitaryVolume => settings?.CachedMilitaryVolume ?? 0.9f;
 
     public void ToggleMilitary()
     {
         if (settings != null) settings.ReceiveMilitary.Value = !ReceiveMilitary;
     }
-    public void NudgeMilitaryVolume(float delta) => settings.MilitaryVolume.Value = Mathf.Clamp01(MilitaryVolume + delta);
+    public void NudgeMilitaryVolume(float delta)
+    {
+        if (settings == null || delta == 0f) return;
+        settings.MilitaryVolume.Value = Mathf.Clamp01(MilitaryVolume + delta);
+    }
     public string GetChannelCode(int index) => index >= 0 && index < ChannelCount ? stations[index].Code : "--";
     public string GetChannelName(int index) => index >= 0 && index < ChannelCount ? stations[index].Name : string.Empty;
     public RadioDial GetChannelDial(int index) => index >= 0 && index < ChannelCount ? stations[index].Dial : RadioDial.Fm(88500);
@@ -129,14 +126,10 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         int count = stations[index].Tracks.Length;
         switch (stations[index].Id)
         {
-            case BuiltInStationRules.AgrapolId: return "BDF · Republic music / ads / news";
-            case BuiltInStationRules.MarisId: return "State broadcast · music / ads / news";
-            case BuiltInStationRules.BaseId: return "Mercenary group station · open to every faction";
             case BuiltInStationRules.BasegameId: return "Nuclear Option soundtrack · follows the fight";
-            case BuiltInStationRules.HeatId: return "Chase music · rises with your heat";
             case BuiltInStationRules.CustomId: return count == 0 ? "Add songs on the Music tab, then rescan"
                 : "Imported music · " + count + (count == 1 ? " track" : " tracks");
-            default: return "Local music · " + count + (count == 1 ? " track" : " tracks");
+            default: return count == 0 ? "Static / no broadcast" : "Local music · " + count + (count == 1 ? " track" : " tracks");
         }
     }
 
@@ -149,7 +142,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             case BuiltInStationRules.MarisId: return new Color(0.89f, 0.41f, 0.41f);
             case BuiltInStationRules.BaseId: return new Color(0.62f, 0.80f, 0.88f);
             case BuiltInStationRules.BasegameId: return new Color(0.54f, 0.73f, 1f);
-            case BuiltInStationRules.HeatId: return new Color(1f, 0.55f, 0.20f);
             case BuiltInStationRules.CustomId: return new Color(0.42f, 0.93f, 0.75f);
             default: return new Color(0.45f, 0.95f, 0.55f);
         }
@@ -204,7 +196,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         libraryPath = ModFolders.UserContent("Music", log);
         receiver = new RadioProgram(this, gameObject, "BoscaliRadio", log);
         deck = new RadioProgram(this, gameObject, "BoscaliDeck", log);
-        heat = new HeatRadio(gameObject, log);
         receiver.SetCrossfade(settings.CrossfadeSeconds.Value);
         deck.SetCrossfade(DeckCrossfadeSeconds);
         configured = true;
@@ -314,7 +305,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             Kind = GaugeKind.Bars,
             Value = 1f,
             Text = CurrentChannelName,
-            Sub = IsTalking ? "BROADCAST" : "MUSIC",
+            Sub = IsTalking ? "BROADCAST" : OnStatic ? "STATIC" : "MUSIC",
             Tone = ScopeTone.Ink,
             Rank = 50
         };
@@ -330,7 +321,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         aftermathTrackOn = aftermathTrackServed = false;
         receiver?.Stop();
         deck?.Stop();
-        heat?.Stop();
         status = "Choose a station";
         deckStatus = "Deck stopped";
         nextDeckAdvanceAt = 0f;
@@ -374,32 +364,17 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             cursors.Clear();
         }
         UpdateAftermathTrack(blackout);
-        if (settings.Enabled.Value && !blackout)
+        if (settings.IsEnabled && !blackout)
         {
             ProgramTick();
             AdvanceReceiverIfDue();
             AdvanceDeckIfDue();
         }
-        else if (!settings.Enabled.Value && (receiver.Engaged || deck.Engaged || gameMusicTuned || heat.Tuned || retryReceiverAt > 0f)) StopAll();
+        else if (!settings.IsEnabled && (receiver.Engaged || deck.Engaged || gameMusicTuned || retryReceiverAt > 0f)) StopAll();
         receiver.SetVolume(Volume);
         deck.SetVolume(Volume);
-        TickHeat(blackout);
         UpdateAftermathStatic();
         SyncVanillaHold();
-    }
-
-    private void TickHeat(bool blackout)
-    {
-        if (!heat.Tuned) return;
-        float volume = blackout ? 0f : Volume * AudioMixerVolume.GetPref(AudioMixerVolume.Master) * AudioMixerVolume.GetPref(AudioMixerVolume.Music);
-        if (heat.Tick(WingRosterState.Heat, WingRosterState.HuntActive, volume))
-        {
-            selectedTrack = BuiltInStationRules.Step(selectedTrack, StationTrackCount, 1);
-            heat.Tune(selectedTrack, false);
-        }
-        // Between chases the game keeps its own music.
-        if (heat.Playing || heat.Paused) hold.EngageReceiver();
-        else hold.ReleaseReceiver();
     }
 
     private void OnDestroy()
@@ -415,9 +390,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         hold.Reset();
         receiver?.Dispose();
         deck?.Dispose();
-        heat?.Dispose();
         receiver = deck = null;
-        heat = null;
         if (vanillaHeld) { vanillaHeld = false; ReleaseVanillaHold(); }
         ClearBreak();
         cursors.Clear();
@@ -442,13 +415,29 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private void UpdateAftermathStatic()
     {
-        float station = BroadcastEnabled && (receiver.Engaged && !receiver.IsPaused || heat.Tuned && !heat.Paused || deck.Engaged && !deck.IsPaused)
+        if (!RadioAftermath.Active)
+        {
+            aftermathPhase = 0;
+            if (aftermathStatic != null && (aftermathStatic.isPlaying || aftermathStatic.volume > 0f))
+            {
+                aftermathStatic.Stop();
+                aftermathStatic.volume = 0f;
+            }
+            return;
+        }
+        float station = BroadcastEnabled && (receiver.Engaged && !receiver.IsPaused || deck.Engaged && !deck.IsPaused)
             ? Volume * AudioMixerVolume.GetPref(AudioMixerVolume.Music) : 0f;
-        float wanted = RadioAftermath.Active ? Mathf.Max(station, ReceiveMilitary ? MilitaryVolume * .45f : 0f) : 0f;
+        float wanted = Mathf.Max(station, ReceiveMilitary ? MilitaryVolume * .45f : 0f);
         bool silent = RadioAftermath.Silent(Time.time);
 
-        if (silent) wanted *= .32f + .26f * Mathf.Sin(Time.time * .19f) + .10f * Mathf.Sin(Time.time * .53f + 1.3f);
-        if (!RadioAftermath.Active) aftermathPhase = 0;
+        if (silent)
+        {
+            float elapsedSilent = Mathf.Max(0f, Time.time - (RadioAftermath.StartedAt + RadioAftermath.PanicSeconds));
+            float slow = 0.5f + 0.5f * Mathf.Sin(elapsedSilent * 0.13f + 0.4f);
+            float mid = 0.5f + 0.5f * Mathf.Sin(elapsedSilent * 0.37f + 1.9f);
+            float shimmer = 0.5f + 0.5f * Mathf.Sin(elapsedSilent * 1.11f + 0.7f);
+            wanted *= Mathf.Clamp(0.20f + 0.34f * slow + 0.16f * mid + 0.08f * shimmer, 0.20f, 0.78f);
+        }
         if (wanted <= 0f)
         {
             if (aftermathStatic != null) { aftermathStatic.Stop(); aftermathStatic.volume = 0f; }
@@ -471,15 +460,18 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         if (phase != aftermathPhase)
         {
             float into = Time.time - RadioAftermath.StartedAt;
-            if (phase == 1 && into < 2f) Cue("emp-crack", 1f);
-            if (phase == 2 && into < RadioAftermath.PanicSeconds + 2f) Cue("emp-grid-die", 1f);
+            if (phase == 1 && into < 2f) Cue("emp-crack", 0.72f);
+            if (phase == 2 && into < RadioAftermath.PanicSeconds + 2f) Cue("emp-grid-die", 0.80f);
             aftermathPhase = phase;
-            aftermathGhostAt = Time.time + 35f;
+            aftermathGhostAt = Time.time + 26f;
         }
         if (silent && Time.time >= aftermathGhostAt)
         {
-            Cue("emp-crack", .3f);
-            aftermathGhostAt = Time.time + 45f + 40f * Mathf.Abs(Mathf.Sin(Time.time * 12.9898f));
+            float h = Mathf.Abs(Mathf.Sin(Time.time * 12.9898f));
+            // Alternate faint ionospheric crackles and broken carrier squelch tails during dead air.
+            string ghostClip = h < 0.48f ? "emp-crack" : (h < 0.74f ? "radio-tail-0" : "radio-tail-2");
+            Cue(ghostClip, h < 0.48f ? 0.24f : 0.20f);
+            aftermathGhostAt = Time.time + 28f + 36f * Mathf.Abs(Mathf.Sin(Time.time * 78.233f));
         }
     }
 
@@ -487,8 +479,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     {
         AudioClip clip = SfxClips.Get(clipName);
         float level = ReceiveMilitary ? MilitaryVolume : Volume;
-        if (clip != null && aftermathStatic != null && level > 0f)
-            aftermathStatic.PlayOneShot(clip, gain * Mathf.Clamp01(level) / Mathf.Max(.05f, aftermathStatic.volume));
+        if (clip == null || aftermathStatic == null || level <= 0f) return;
+        // PlayOneShot multiplies by source.volume; clamp compensation strictly so quiet static never boosts into clipping.
+        float target = Mathf.Clamp01(gain) * Mathf.Clamp01(level);
+        float scale = Mathf.Clamp(target / Mathf.Max(0.25f, aftermathStatic.volume), 0f, 1.0f);
+        aftermathStatic.PlayOneShot(clip, scale);
     }
 
     // The one broadcast that survives a strike: it airs once over the static bed, then the station is static only.
@@ -514,7 +509,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             }
             return;
         }
-        if (aftermathTrackServed || !settings.Enabled.Value || !receiver.Engaged || receiver.IsPaused || deck.Engaged) return;
+        if (aftermathTrackServed || !settings.IsEnabled || !receiver.Engaged || receiver.IsPaused || deck.Engaged) return;
         aftermathTrackServed = true;
         if (!BuiltInStationRules.IsBroadcast(CurrentStationId) || Time.time - RadioAftermath.StartedAt > AftermathTrackWindow) return;
 
@@ -544,7 +539,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     {
         if (!BroadcastEnabled || index < 0 || index >= ChannelCount) return;
         if (index != selectedChannel) SelectChannelInternal(index);
-        if (!receiver.Engaged && !heat.Tuned) PlayOnTune();
+        if (!receiver.Engaged) PlayOnTune();
     }
 
     public void SeekStation(int direction)
@@ -554,7 +549,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         for (int i = 0; i < ChannelCount; i++)
         {
             index = BuiltInStationRules.Step(index, ChannelCount, direction);
-            if (stations[index].Tracks.Length == 0 && stations[index].Id != BuiltInStationRules.BasegameId) continue;
+            if (stations[index].Tracks.Length == 0 && stations[index].Id == BuiltInStationRules.CustomId) continue;
             SelectChannel(index);
             return;
         }
@@ -573,8 +568,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     public void TogglePlayback()
     {
         if (!BroadcastEnabled) return;
-        if (heat.Tuned) heat.SetPaused(!heat.Paused);
-        else if (receiver.IsPlaying) { receiver.Pause(); status = "Station paused"; }
+        if (receiver.IsPlaying) { receiver.Pause(); status = "Station paused"; }
         else if (receiver.IsPaused) { deck.Stop(); receiver.Resume(); pauseRequested = false; status = "On air"; }
         else if (!receiver.Engaged) PlayOnTune();
     }
@@ -585,7 +579,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         ResetReceiverAdvance();
         aftermathTrackOn = false;
         receiver?.Stop();
-        heat?.Stop();
         hold.ReleaseReceiver();
         status = "Station off";
         SyncVanillaHold();
@@ -705,7 +698,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         if (!BroadcastEnabled) return;
         int count = DeckTrackCount;
         if (count == 0) return;
-        int next = settings.Shuffle.Value && count > 1
+        int next = settings.IsShuffle && count > 1
             ? ShuffleIndex(count, DeckTrackIndex)
             : (DeckTrackIndex + 1) % count;
         DeckPlay(next);
@@ -775,8 +768,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         AddBroadcast(BuiltInStationRules.BaseId, "BB", BuiltInStationRules.BaseName);
         // No tracks: tuning it hands the music back to the game (see PlayCurrent).
         AddPreset(BuiltInStationRules.BasegameId, "BG", BuiltInStationRules.BasegameName, null, Array.Empty<RadioStationTrack>());
-        AddPreset(BuiltInStationRules.HeatId, "HT", BuiltInStationRules.HeatName, null,
-            Array.ConvertAll(HeatMusic.Tracks, track => RadioStationTrack.Local(new RadioTrack(track.Title, null, ".ogg"))));
 
         // Reserve dedicated broadcast replacements for their station. The rest of the
         // library plays in scan order, including files directly in the Music folder.
@@ -794,7 +785,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             if (result.Count >= RadioLibrary.MaximumChannels) break;
             if (folder.IsLibraryRoot || BuiltInStationRules.IsBroadcastFolder(folder.Name) ||
                 string.Equals(folder.Name, BuiltInStationRules.BasegameName, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(folder.Name, BuiltInStationRules.HeatName, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(folder.Name, BuiltInStationRules.CustomName, StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(new RadioStation(
                 "user-" + folder.Name.ToLowerInvariant(), StationCode(folder.Name),
@@ -845,10 +835,16 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             SyncVanillaHold();
             return;
         }
-        if (CurrentStationId == BuiltInStationRules.HeatId)
+        if (OnStatic)
         {
             deck.Stop();
-            heat.Tune(selectedTrack, paused);
+            pauseRequested = paused;
+            receiver.SetCrossfade(0.06f);
+            receiverErrorRevision = receiver.ErrorRevision;
+            if (!receiver.PlayClip(SfxClips.Get("nuclear-radio-static"), false, 0f, paused, loop: true)) { ReceiverTrackFailed(); return; }
+            hold.EngageReceiver();
+            status = "Static";
+            SyncVanillaHold();
             return;
         }
         RadioStationTrack track = CurrentTrack();
@@ -861,7 +857,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         }
         deck.Stop();
         pauseRequested = paused;
-        receiver.SetCrossfade(segmentTrack == null ? settings.CrossfadeSeconds.Value : 0.06f);
+        receiver.SetCrossfade(segmentTrack == null ? settings.CrossfadeSec : 0.06f);
         string path = track.BroadcastFile != null ? RadioBroadcastSegments.Unpack(track.BroadcastFile) : track.LocalPath;
         receiverErrorRevision = receiver.ErrorRevision;
         bool started = path != null && receiver.PlayFile(path, track.Extension, track.Title, startTime, paused);
@@ -913,7 +909,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         }
     }
 
-    private float Volume => settings?.Volume.Value ?? 1f;
+    private float Volume => settings?.CachedVolume ?? 1f;
     private RadioStation CurrentChannel() => ChannelCount == 0 ? null : stations[Mathf.Clamp(selectedChannel, 0, ChannelCount - 1)];
 
     private RadioStationTrack CurrentTrack()
@@ -940,7 +936,11 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         }
         segmentTrack = null;
 
-        if (StationTrackCount == 0) return;
+        if (StationTrackCount == 0)
+        {
+            if (OnStatic) PlayCurrent(paused: paused);
+            return;
+        }
         selectedTrack = BuiltInStationRules.Step(selectedTrack, StationTrackCount, 1);
         PlayCurrent(paused: paused);
     }
@@ -951,7 +951,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         ResetReceiverAdvance();
         ClearBreak();
         breakIndex = 0;
-        if (CurrentStationId == BuiltInStationRules.HeatId) selectedTrack = UnityEngine.Random.Range(0, StationTrackCount);
         if (!ResumeStation()) PlayCurrent();
     }
 
@@ -1002,7 +1001,6 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             SaveCursor();
             receiver.Stop();
         }
-        heat.Stop();
         selectedChannel = index;
         selectedTrack = 0;
         tunedDial = stations[index].Dial;
@@ -1016,15 +1014,17 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
     {
         if (Time.unscaledTime < nextProgramRefresh) return;
         nextProgramRefresh = Time.unscaledTime + 20f;
-        programText = RadioProgramming.ProgramName(CurrentStationId, DateTime.Now);
+        programText = OnStatic ? string.Empty : RadioProgramming.ProgramName(CurrentStationId, DateTime.Now);
     }
 
-    private bool BroadcastBreaks => BuiltInStationRules.IsBroadcast(CurrentStationId) && settings.BroadcastTalk.Value;
+    private bool BroadcastBreaks => BuiltInStationRules.IsBroadcast(CurrentStationId) && settings.IsBroadcastTalk;
+    // A broadcast station with no songs, bundled or the player's own, is static.
+    private bool OnStatic => StationTrackCount == 0 && BuiltInStationRules.IsBroadcast(CurrentStationId);
     private string CurrentStationId => CurrentChannel()?.Id ?? string.Empty;
 
     private void AdvanceDeck()
     {
-        if (settings.RepeatTrack.Value) DeckPlay(DeckTrackIndex);
+        if (settings.IsRepeat) DeckPlay(DeckTrackIndex);
         else DeckNext();
     }
 
@@ -1053,7 +1053,7 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
         if (!finished && deckCrossfadeClipGen == clipGen)
         {
-            if (settings.RepeatTrack.Value || deckCrossfadeFailures >= Math.Min(Math.Max(1, DeckTrackCount), 3))
+            if (settings.IsRepeat || deckCrossfadeFailures >= Math.Min(Math.Max(1, DeckTrackCount), 3))
                 return;
         }
 

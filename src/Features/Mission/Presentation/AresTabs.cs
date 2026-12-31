@@ -31,6 +31,10 @@ internal sealed partial class AresTabs : IMiscTab
         MfdStrings.Ares.HelpCheats
     };
 
+    private static readonly string[] OpsBrief = { MfdStrings.Tips.OpsRod, MfdStrings.Tips.OpsBarrage, MfdStrings.Tips.OpsPrecision, MfdStrings.Tips.OpsEmp };
+    private static readonly string[] Sa74ModeBrief = { MfdStrings.Tips.Sa74Arc, MfdStrings.Tips.Sa74Terminal, MfdStrings.Tips.Sa74Instant };
+    private static readonly string[] Sa74BurstBrief = { MfdStrings.Tips.Sa74High, MfdStrings.Tips.Sa74Low, MfdStrings.Tips.Sa74Ground };
+
     private static readonly string[] PatternBrief =
     {
         MfdStrings.Ares.PatternSingle,
@@ -111,6 +115,11 @@ internal sealed partial class AresTabs : IMiscTab
     private AvControl.Spec Button(string label, Action press, AvIcon icon, AvButtonStyle style = AvButtonStyle.Default) =>
         new AvControl.Spec(label, AsHost(press), style, icon);
 
+    private static void TipEach(AvSegmented strip, string[] tips)
+    {
+        for (int i = 0; i < tips.Length; i++) AvTip.Set(strip.Options[i].Rect, tips[i]);
+    }
+
     private void PickButton(AvConsole console, AvFlow flow, int page, AvControl control, string pick, AvButtonStyle idleStyle = AvButtonStyle.Default)
     {
         AvTip.Set(control.Rect, Helps[1]);
@@ -165,6 +174,25 @@ internal sealed partial class AresTabs : IMiscTab
         }));
         AvTip.Set(searchBar.Rect, MfdStrings.Ares.SearchTip);
 
+        AvSection recentHead = flow.Section(AvIcon.History, MfdStrings.Ares.Recent);
+        AvButtonGrid recentGrid = flow.Add(new AvButtonGrid(flow.Content, 2, 24f, AvGridTokens.Gap));
+        var recentBtns = new AvControl[4];
+        for (int i = 0; i < recentBtns.Length; i++)
+        {
+            int slot = i;
+            AvControl btn = recentGrid.Add(Button("", () =>
+            {
+                host.ArmRecent(slot);
+                refresh?.Invoke(true);
+            }, AvIcon.History, AvButtonStyle.Default));
+            btn.SingleLine();
+            btn.Rect.sizeDelta = Vector2.zero;
+            btn.gameObject.SetActive(false);
+            recentBtns[i] = btn;
+        }
+        recentHead.SetShown(false);
+        recentGrid.SetShown(false);
+
         AvSection listSection = flow.Section(AvIcon.ListDetails, MfdStrings.Ares.Catalog);
         AresScrollCatalog catalog = flow.Add(new AresScrollCatalog(flow.Content, 8, AsHost<int>(idx =>
         {
@@ -174,25 +202,52 @@ internal sealed partial class AresTabs : IMiscTab
         })));
 
         var count = new AvStepper(flow.Content, MfdStrings.Extras.Count, () => host.SelectedKind == AresKind.Kit ? MfdStrings.Ares.OneKit : host.Count.ToString(),
-            AsHost(() => host.Count--), AsHost(() => host.Count++));
-        var altitude = new AvStepper(flow.Content, MfdStrings.Extras.AltAir, () => host.SelectedKind == AresKind.Air ? Mathf.RoundToInt(host.Altitude) + " m" : "—",
-            AsHost(() => host.Altitude -= host.Altitude > 3000f ? 1000f : 300f), AsHost(() => host.Altitude += host.Altitude >= 3000f ? 1000f : 300f));
+            AsHost(() => host.Count--), AsHost(() => host.Count++)) { ValueMax = 66f };
+        var altitude = new AvStepper(flow.Content, MfdStrings.Extras.AltAir, () =>
+            host.SelectedKind != AresKind.Air ? "—" : host.SpawnParked ? MfdStrings.Ares.Parked : Mathf.RoundToInt(host.Altitude) + " m",
+            AsHost(() => host.Altitude -= host.Altitude > 3000f ? 1000f : 300f),
+            AsHost(() => host.Altitude += host.Altitude >= 3000f ? 1000f : 300f)) { ValueMax = 72f };
         flow.Row(count, altitude);
         AvTip.Set(count.Rect, MfdStrings.Ares.CountTip);
         AvTip.Set(altitude.Rect, MfdStrings.Ares.AltitudeTip);
+
+        AvSegmented formation = flow.Add(new AvSegmented(flow.Content, MfdStrings.Ares.Formation, AresHost.FormationLabels,
+            () => (int)host.Formation, AsHost<int>(v => host.Formation = (AresFormation)v)));
+        AvTip.Set(formation.Rect, MfdStrings.Ares.Formation);
+
+        AvSegmented spacing = flow.Add(new AvSegmented(flow.Content, MfdStrings.Ares.Spacing, AresHost.SpacingLabels,
+            () => host.SpacingPreset, AsHost<int>(v => host.SpacingPreset = v)));
+        AvTip.Set(spacing.Rect, MfdStrings.Ares.Spacing);
+
+        AvStepper spawnSkill = flow.Add(new AvStepper(flow.Content, MfdStrings.Ares.SpawnSkill,
+            () => Mathf.RoundToInt(Mathf.Clamp(host.SpawnSkill, 0.25f, 1f) * 100f) + "%",
+            AsHost(() => host.SpawnSkill = Mathf.Clamp(Mathf.Round(host.SpawnSkill * 4f - 1f) * 0.25f, 0.25f, 1f)),
+            AsHost(() => host.SpawnSkill = Mathf.Clamp(Mathf.Round(host.SpawnSkill * 4f + 1f) * 0.25f, 0.25f, 1f))));
+        AvTip.Set(spawnSkill.Rect, MfdStrings.Ares.SpawnSkill);
+
+        AvCellGrid spawnOpts = flow.Grid(2);
+        AvCell airModeCell = spawnOpts.Toggle(MfdStrings.Ares.Parked, MfdStrings.Ares.AirMode,
+            () => host.SpawnParked, AsHost<bool>(v => host.SpawnParked = v));
+        AvTip.Set(airModeCell.Rect, MfdStrings.Ares.Airborne + " / " + MfdStrings.Ares.Parked);
+        AvCell spawnInvulnCell = spawnOpts.Toggle(MfdStrings.Ares.SpawnInvuln, "",
+            () => host.SpawnInvulnerable, AsHost<bool>(v => host.SpawnInvulnerable = v));
+        AvTip.Set(spawnInvulnCell.Rect, MfdStrings.Ares.RepairInvulnerable);
 
         AvButtons actions = flow.Buttons(
             Button(MfdStrings.Extras.PlaceOnMap, () => host.TogglePlace(), AvIcon.MapPin, AvButtonStyle.Primary),
             Button(MfdStrings.Extras.Undo, () => host.Undo(), AvIcon.ArrowBackUp, AvButtonStyle.Default),
             Button(MfdStrings.Extras.ClearAll, () => host.RequestClear(), AvIcon.Trash, AvButtonStyle.Danger));
+        actions.MinHeight = 34f;
         AvTip.Set(actions.Controls[0].Rect, Helps[0]);
         AvTip.Set(actions.Controls[1].Rect, MfdStrings.Ares.UndoTip);
         AvTip.Set(actions.Controls[2].Rect, MfdStrings.Ares.ClearAllTip);
         AvNote tally = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
 
-        int shownCategory = -1, shownSpawned = -1, shownSide = -1, shownItem = -1, shownFiltered = -1;
+        int shownCategory = -1, shownSpawned = -1, shownSide = -1, shownItem = -1, shownFiltered = -1, shownRecentCount = -1;
         bool shownReady = false, shownPlacing = false;
         string shownQuery = null;
+        string[] shownRecentNames = new string[4];
+        AresKind[] shownRecentKinds = new AresKind[4];
 
         void Refresh(bool resetScroll)
         {
@@ -202,6 +257,49 @@ internal sealed partial class AresTabs : IMiscTab
             kind.Refresh();
             for (int i = 0; i < AresHost.SideLabels.Length; i++)
                 side.Options[i].Interactable = AresHost.SideHq(i) != null;
+
+            int recentCount = Mathf.Min(recentBtns.Length, host.RecentCount);
+            bool recentChanged = recentCount != shownRecentCount;
+            if (!recentChanged)
+            {
+                for (int i = 0; i < recentCount; i++)
+                {
+                    AresHost.RecentPick pick = host.RecentAt(i);
+                    if (pick.Name != shownRecentNames[i] || pick.Kind != shownRecentKinds[i])
+                    {
+                        recentChanged = true;
+                        break;
+                    }
+                }
+            }
+            if (recentChanged)
+            {
+                shownRecentCount = recentCount;
+                bool showRecent = recentCount > 0;
+                recentHead.SetShown(showRecent);
+                recentGrid.SetShown(showRecent);
+                for (int i = 0; i < recentBtns.Length; i++)
+                {
+                    bool active = i < recentCount;
+                    AvControl btn = recentBtns[i];
+                    btn.gameObject.SetActive(active);
+                    if (!active)
+                    {
+                        shownRecentNames[i] = null;
+                        continue;
+                    }
+                    AresHost.RecentPick pick = host.RecentAt(i);
+                    shownRecentNames[i] = pick.Name;
+                    shownRecentKinds[i] = pick.Kind;
+                    btn.SetIcon(KindIcon(pick.Kind));
+                    btn.Label = pick.Name;
+                    AvTip.Set(btn.Rect, pick.Name + "\n" + MfdStrings.Ares.RecentTip);
+                }
+                // Height stays equal for 1 vs 2 (or 3 vs 4) active buttons, so MarkChanged alone skips Place().
+                recentGrid.Changed();
+                if (flow.Width > 0f) flow.Relayout();
+                else flow.RequestRelayout();
+            }
 
             int category = host.AllKinds ? 0 : (int)host.Kind + 1;
             bool placing = host.Placing;
@@ -222,10 +320,23 @@ internal sealed partial class AresTabs : IMiscTab
             AresKind activeKind = host.SelectedKind;
             count.Refresh();
             altitude.Refresh();
-            count.Minus.Interactable = activeKind != AresKind.Kit && host.Count > 1;
-            count.Plus.Interactable = activeKind != AresKind.Kit && host.Count < 8;
-            altitude.Minus.Interactable = activeKind == AresKind.Air && host.Altitude > 300f;
-            altitude.Plus.Interactable = activeKind == AresKind.Air && host.Altitude < 9000f;
+            formation.Refresh();
+            spacing.Refresh();
+            spawnSkill.Refresh();
+            airModeCell.Refresh();
+            spawnInvulnCell.Refresh();
+
+            bool isAir = activeKind == AresKind.Air;
+            bool isKit = activeKind == AresKind.Kit;
+            count.Minus.Interactable = !isKit && host.Count > 1;
+            count.Plus.Interactable = !isKit && host.Count < 12;
+            altitude.Minus.Interactable = isAir && !host.SpawnParked && host.Altitude > 300f;
+            altitude.Plus.Interactable = isAir && !host.SpawnParked && host.Altitude < 12000f;
+            spawnSkill.Minus.Interactable = host.SpawnSkill > 0.251f;
+            spawnSkill.Plus.Interactable = host.SpawnSkill < 0.999f;
+            airModeCell.Interactable = isAir;
+            for (int i = 0; i < formation.Options.Length; i++) formation.Options[i].Interactable = !isKit;
+            for (int i = 0; i < spacing.Options.Length; i++) spacing.Options[i].Interactable = !isKit;
 
             bool ready = side.Options[host.Side].Interactable && host.Item >= 0 && host.Item < host.ItemCount;
             int spawned = host.Spawned;
@@ -234,7 +345,8 @@ internal sealed partial class AresTabs : IMiscTab
             actions.Controls[0].Armed = placing;
             actions.Controls[0].Accent = placing ? AvInk.State(AvState.Caution) : (Color?)null;
             actions.Controls[0].Label = placing ? MfdStrings.Extras.StopPlacing : MfdStrings.Extras.PlaceOnMap;
-            actions.Controls[1].Interactable = actions.Controls[2].Interactable = spawned > 0;
+            actions.Controls[1].Interactable = host.CanUndo;
+            actions.Controls[2].Interactable = spawned > 0;
             actions.Controls[2].Armed = host.ConfirmingClear;
             actions.Controls[2].Label = host.ConfirmingClear ? MfdStrings.Ares.ConfirmClear : MfdStrings.Extras.ClearAll;
 
@@ -264,7 +376,7 @@ internal sealed partial class AresTabs : IMiscTab
     private void BuildPowers(int page, AvFlow flow, AvConsole console)
     {
         AvSection strikeHead = flow.Section(AvIcon.Bolt, MfdStrings.Extras.Strike, MfdStrings.Extras.ForTheSpawnSide);
-        var strikeCard = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner, brackets: false));
+        var strikeCard = flow.Add(new AvCard(flow.Content, flow.Ticker, flow.Inner));
         strikeCard.SetHighlight(Color.clear);
         AvFlow sf = strikeCard.Flow;
 
@@ -272,14 +384,14 @@ internal sealed partial class AresTabs : IMiscTab
         Action syncStrike = () =>
         {
             if (munitionGrid == null) return;
-            bool armed = host.Armed && host.PickLabel == "STRIKE";
+            bool armed = host.Armed && host.PickLabel == AresHost.PickStrike;
             munitionGrid.Bind(host.MunitionCount, host.Munition, host.MunitionNameAt, host.MunitionKeyAt, armed);
         };
 
         munitionGrid = sf.Add(new AresMunitionGrid(sf.Content, 152f, AsHost<int>(idx =>
         {
             host.Munition = idx;
-            if (host.Armed && host.PickLabel == "STRIKE") host.ArmStrike();
+            if (host.Armed && host.PickLabel == AresHost.PickStrike) host.ArmStrike();
             syncStrike();
         })));
 
@@ -287,19 +399,19 @@ internal sealed partial class AresTabs : IMiscTab
             AsHost<int>(v =>
             {
                 host.Pattern = v;
-                if (host.Armed && host.PickLabel == "STRIKE") host.ArmStrike();
+                if (host.Armed && host.PickLabel == AresHost.PickStrike) host.ArmStrike();
             })));
         for (int i = 0; i < pattern.Options.Length && i < PatternBrief.Length; i++)
             AvTip.Set(pattern.Options[i].Rect, PatternBrief[i]);
 
-        AvButtons strike = sf.Buttons(Button(MfdStrings.Ares.Strike, Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
+        AvButtons strike = sf.Buttons(Button(MfdStrings.Ares.Strike, Pick(AresHost.PickStrike, host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
         strike.MinHeight = 36f;
-        PickButton(console, flow, page, strike.Controls[0], "STRIKE", AvButtonStyle.Primary);
+        PickButton(console, flow, page, strike.Controls[0], AresHost.PickStrike, AvButtonStyle.Primary);
 
         bool prevArmed = false;
         flow.Ticker.Add(page, AvTickRate.Fast, () =>
         {
-            bool armed = host.Armed && host.PickLabel == "STRIKE";
+            bool armed = host.Armed && host.PickLabel == AresHost.PickStrike;
             if (armed == prevArmed) return;
             prevArmed = armed;
             strikeHead.SetCaption(armed ? MfdStrings.Extras.ArmedEscCancels : MfdStrings.Extras.ForTheSpawnSide);
@@ -308,43 +420,85 @@ internal sealed partial class AresTabs : IMiscTab
             syncStrike();
         });
 
-        flow.Section(AvIcon.Flame, MfdStrings.Ares.MapPowers, MfdStrings.Extras.AtAClick);
-        AvButtons ground = flow.Buttons(
-            Button(MfdStrings.Ares.IgniteFire, Pick("Fire", host.ArmFire), AvIcon.Flame),
-            Button(MfdStrings.Ares.LevelRadius, Pick("LEVEL", host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
-        ground.MinHeight = 36f;
-        PickButton(console, flow, page, ground.Controls[0], "Fire", AvButtonStyle.Default);
-        PickButton(console, flow, page, ground.Controls[1], "LEVEL", AvButtonStyle.Danger);
+        flow.Section(AvIcon.Modules, MfdStrings.Ares.Modules, MfdStrings.Extras.AtAClick);
+        AvButtonGrid modules = flow.Add(new AvButtonGrid(flow.Content, 2, 34f, AvGridTokens.Gap));
+        AvControl modFire = modules.Add(Button(MfdStrings.Ares.IgniteFire, Pick(AresHost.PickFire, host.ArmFire), AvIcon.Flame));
+        AvControl modLevel = modules.Add(Button(MfdStrings.Ares.LevelRadius, Pick(AresHost.PickLevel, host.ArmLevel), AvIcon.Building, AvButtonStyle.Danger));
+        AvControl modRepair = modules.Add(Button(MfdStrings.Ares.RepairArea, Pick(AresHost.PickRepairArea, host.ArmRepairArea), AvIcon.Wrench));
+        AvControl modRearm = modules.Add(Button(MfdStrings.Ares.RearmArea, Pick(AresHost.PickRearmArea, host.ArmRearmArea), AvIcon.Bolt));
+        AvControl modDestroy = modules.Add(Button(MfdStrings.Ares.DestroyArea, Pick(AresHost.PickDestroyArea, host.ArmDestroyArea), AvIcon.Skull, AvButtonStyle.Danger));
+        AvControl modDelete = modules.Add(Button(MfdStrings.Ares.DeleteArea, Pick(AresHost.PickDeleteArea, host.ArmDeleteArea), AvIcon.Trash, AvButtonStyle.Danger));
+        PickButton(console, flow, page, modFire, AresHost.PickFire, AvButtonStyle.Default);
+        PickButton(console, flow, page, modLevel, AresHost.PickLevel, AvButtonStyle.Danger);
+        PickButton(console, flow, page, modRepair, AresHost.PickRepairArea, AvButtonStyle.Default);
+        PickButton(console, flow, page, modRearm, AresHost.PickRearmArea, AvButtonStyle.Default);
+        PickButton(console, flow, page, modDestroy, AresHost.PickDestroyArea, AvButtonStyle.Danger);
+        PickButton(console, flow, page, modDelete, AresHost.PickDeleteArea, AvButtonStyle.Danger);
 
         AvSection opsHead = flow.Section(AvIcon.CallDown, MfdStrings.Extras.Ops);
         AvSegmented ops = flow.Add(AvSegmented.Strip(flow.Content, AresHost.OpsNames, () => host.OpsAction,
             AsHost<int>(v =>
             {
                 host.OpsAction = v;
-                if (host.Armed && host.PickLabel == "CAST") host.ArmCast();
+                if (host.Armed && host.PickLabel == AresHost.PickCast) host.ArmCast();
             })));
-        AvButtons cast = flow.Buttons(Button(MfdStrings.Ares.CastOps, Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
+        TipEach(ops, OpsBrief);
+        AvButtons cast = flow.Buttons(Button(MfdStrings.Ares.CastOps, Pick(AresHost.PickCast, host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
         cast.MinHeight = 36f;
-        PickButton(console, flow, page, cast.Controls[0], "CAST", AvButtonStyle.Primary);
+        PickButton(console, flow, page, cast.Controls[0], AresHost.PickCast, AvButtonStyle.Primary);
 
-        flow.Section(AvIcon.Clock, MfdStrings.Extras.Time, MfdStrings.Extras.Host);
-        var hour = new AvStepper(flow.Content, MfdStrings.Extras.Hour, () => AresMath.Hour(host.Hour),
-            AsHost(() => host.SetHour(host.Hour - 1f)), AsHost(() => host.SetHour(host.Hour + 1f)));
+        flow.Section(AvIcon.Cloud, MfdStrings.Ares.Environment, MfdStrings.Extras.Host);
+        AvStepper hour = null;
+        string[] timeLabels = { MfdStrings.Ares.TimeDawn, MfdStrings.Ares.TimeNoon, MfdStrings.Ares.TimeDusk, MfdStrings.Ares.TimeNight };
+        AvSegmented timePresets = flow.Add(AvSegmented.Strip(flow.Content, timeLabels,
+            () => AresMath.NearestPreset(host.Hour, AresMath.TimePresets),
+            AsHost<int>(v => { host.SetHour(AresMath.TimePresets[v]); hour?.Refresh(); })));
+        AvTip.Set(timePresets.Rect, MfdStrings.Tips.Hour);
+
+        hour = new AvStepper(flow.Content, MfdStrings.Extras.Hour, () => AresMath.Hour(host.Hour),
+            AsHost(() => { host.SetHour(host.Hour - 1f); timePresets.Refresh(); }),
+            AsHost(() => { host.SetHour(host.Hour + 1f); timePresets.Refresh(); })) { ValueMax = 66f };
         var speed = new AvStepper(flow.Content, MfdStrings.Extras.SpeedSp,
             () => GameManager.gameState != GameState.SinglePlayer ? MfdStrings.Extras.SoloOnlyLabel :
                 AresCheats.BulletTime ? "x0.35" : "x" + AresHost.Speeds[host.SpeedIndex].ToString("0.##"),
-            AsHost(() => host.SetSpeed(host.SpeedIndex - 1)), AsHost(() => host.SetSpeed(host.SpeedIndex + 1)));
+            AsHost(() => host.SetSpeed(host.SpeedIndex - 1)), AsHost(() => host.SetSpeed(host.SpeedIndex + 1))) { ValueMax = 66f };
+        AvTip.Set(hour.Rect, MfdStrings.Tips.Hour);
+        AvTip.Set(speed.Rect, MfdStrings.Tips.GameSpeed);
         flow.Row(hour, speed);
+
+        string[] weatherLabels = { MfdStrings.Ares.WeatherClear, MfdStrings.Ares.WeatherScattered, MfdStrings.Ares.WeatherOvercast, MfdStrings.Ares.WeatherStorm };
+        AvSegmented weatherPresets = flow.Add(AvSegmented.Strip(flow.Content, weatherLabels,
+            () => AresMath.NearestPreset(host.Weather01, AresMath.WeatherPresets),
+            AsHost<int>(v => host.SetWeather(AresMath.WeatherPresets[v]))));
+        AvTip.Set(weatherPresets.Rect, MfdStrings.Ares.Weather);
+
+        var wind = new AvStepper(flow.Content, MfdStrings.Ares.Wind, () => Mathf.RoundToInt(host.WindSpeedMps) + " m/s",
+            AsHost(() => host.SetWindSpeed(host.WindSpeedMps - 5f)),
+            AsHost(() => host.SetWindSpeed(host.WindSpeedMps + 5f))) { ValueMax = 62f };
+        var clouds = new AvStepper(flow.Content, MfdStrings.Ares.CloudCeiling, () => Mathf.RoundToInt(host.CloudHeightM) + " m",
+            AsHost(() => host.SetCloudHeight(host.CloudHeightM - 400f)),
+            AsHost(() => host.SetCloudHeight(host.CloudHeightM + 400f))) { ValueMax = 66f };
+        AvTip.Set(wind.Rect, MfdStrings.Overlays.WeatherWindTip);
+        AvTip.Set(clouds.Rect, MfdStrings.Overlays.WeatherCategoryTip);
+        flow.Row(wind, clouds);
 
         void Refresh()
         {
             bool solo = GameManager.gameState == GameState.SinglePlayer;
             syncStrike();
             pattern.Refresh();
+            timePresets.Refresh();
             hour.Refresh();
             speed.Refresh();
             speed.Minus.Interactable = solo && host.SpeedIndex > 0;
             speed.Plus.Interactable = solo && host.SpeedIndex < AresHost.Speeds.Length - 1;
+            weatherPresets.Refresh();
+            wind.Refresh();
+            clouds.Refresh();
+            wind.Minus.Interactable = host.WindSpeedMps > 0.1f;
+            wind.Plus.Interactable = host.WindSpeedMps < 34.9f;
+            clouds.Minus.Interactable = host.CloudHeightM > 601f;
+            clouds.Plus.Interactable = host.CloudHeightM < 6499f;
             ops.Refresh();
             bool available = SupportFrontState.CastHandler != null;
             opsHead.SetCaption(available ? MfdStrings.Extras.ForTheSpawnSide : MfdStrings.Extras.ModuleOffline);
@@ -357,6 +511,14 @@ internal sealed partial class AresTabs : IMiscTab
 
     private void BuildCheats(int page, AvFlow flow, AvConsole console)
     {
+        flow.Section(AvIcon.Star, MfdStrings.Ares.Presets, MfdStrings.Extras.TestingAids);
+        AvButtons presets = flow.Buttons(
+            Button(MfdStrings.Ares.PilotPack, () => host.EnablePilotPack(), AvIcon.Shield, AvButtonStyle.Primary),
+            Button(MfdStrings.Ares.ClearCheats, () => host.DisableAllCheats(), AvIcon.Eraser, AvButtonStyle.Danger));
+        presets.MinHeight = 32f;
+        AvTip.Set(presets.Controls[0].Rect, MfdStrings.Ares.PilotAndAircraft);
+        AvTip.Set(presets.Controls[1].Rect, MfdStrings.Ares.ClearCheats);
+
         flow.Section(AvIcon.Pilot, MfdStrings.Ares.PilotAndAircraft, MfdStrings.Extras.YourAircraft);
         AvCellGrid pilot = flow.Grid(2);
         Toggle(flow, pilot, page, MfdStrings.Extras.GodMode, MfdStrings.Ares.RepairInvulnerable, () => AresCheats.God, v => host.SetGodMode(v));
@@ -379,6 +541,7 @@ internal sealed partial class AresTabs : IMiscTab
         Toggle(flow, world, page, MfdStrings.Extras.TimeStop, MfdStrings.Ares.FreezeOtherUnits, () => AresCheats.TimeStop, v => host.SetTimeStop(v));
         AvCell bulletTime = Toggle(flow, world, page, MfdStrings.Extras.BulletTime, MfdStrings.Ares.Speed35Pct,
             () => AresCheats.BulletTime, v => { if (GameManager.gameState == GameState.SinglePlayer) host.SetBulletTime(v); });
+        Toggle(flow, world, page, MfdStrings.Ares.FriendlyGod, MfdStrings.Ares.FriendlyGodSub, () => AresCheats.FriendlyGod, v => host.SetFriendlyGod(v));
         void RefreshBulletTime()
         {
             bool solo = GameManager.gameState == GameState.SinglePlayer;
@@ -390,11 +553,14 @@ internal sealed partial class AresTabs : IMiscTab
 
         flow.Section(AvIcon.Star, MfdStrings.Ares.UtilityActions, MfdStrings.Extras.TestingAids);
         AvButtonGrid quick = flow.Add(new AvButtonGrid(flow.Content, 2, 34f, AvGridTokens.Gap));
-        quick.Add(Button(MfdStrings.Ares.RepairAndRearm, () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary));
-        quick.Add(Button(MfdStrings.Ares.AddCredit1000, () => host.AddCredit(), AvIcon.Coins));
-        AvControl teleport = quick.Add(Button(MfdStrings.Ares.TeleportMe, Pick("Teleport me", host.ArmTeleportMe), AvIcon.ArrowUpRight));
-        PickButton(console, flow, page, teleport, "Teleport me", AvButtonStyle.Default);
-        quick.Add(Button(MfdStrings.Ares.BecomeGigachad, () => host.PlayAsGigachad(), AvIcon.Plane));
+        AvTip.Set(quick.Add(Button(MfdStrings.Ares.RepairAndRearm, () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary)).Rect, MfdStrings.Tips.FixMe);
+        AvTip.Set(quick.Add(Button(MfdStrings.Ares.AddCredit1000, () => host.AddCredit(), AvIcon.Coins)).Rect, MfdStrings.Tips.Credit);
+        AvTip.Set(quick.Add(Button(MfdStrings.Ares.AddCredit10k, () => host.AddCreditAmount(10000f), AvIcon.Coins)).Rect, MfdStrings.Tips.Credit);
+        AvControl teleport = quick.Add(Button(MfdStrings.Ares.TeleportMe, Pick(AresHost.PickTeleport, host.ArmTeleportMe), AvIcon.ArrowUpRight));
+        PickButton(console, flow, page, teleport, AresHost.PickTeleport, AvButtonStyle.Default);
+        AvTip.Set(quick.Add(Button(MfdStrings.Ares.ClearMissiles, () => host.ClearHostileMissiles(), AvIcon.Missile)).Rect, MfdStrings.Ares.ClearMissiles);
+        AvTip.Set(quick.Add(Button(MfdStrings.Ares.HealFriendly, () => host.HealAllFriendly(), AvIcon.Heart)).Rect, MfdStrings.Ares.HealFriendly);
+        AvTip.Set(quick.Add(Button(MfdStrings.Ares.BecomeGigachad, () => host.PlayAsGigachad(), AvIcon.Plane), span: 2).Rect, MfdStrings.Tips.Gigachad);
 
         BuildHuntingWing(page, flow);
         BuildSa74Section(page, flow, console);
@@ -412,11 +578,15 @@ internal sealed partial class AresTabs : IMiscTab
         var tierRow = new AvRow(flow.Content);
         AvControl minus = tierRow.AddTrailing(Button("", () => tier.Value = Mathf.Max(1, tier.Value - 1), AvIcon.Minus, AvButtonStyle.Default));
         AvControl plus = tierRow.AddTrailing(Button("", () => tier.Value = Mathf.Min(5, tier.Value + 1), AvIcon.Plus, AvButtonStyle.Default));
+        AvTip.Set(minus.Rect, MfdStrings.Tips.WingLower);
+        AvTip.Set(plus.Rect, MfdStrings.Tips.WingRaise);
         flow.Add(tierRow);
         var result = new AvNote(flow.Content, "");
         AvButtons actions = flow.Buttons(
-            Button(MfdStrings.Extras.SpawnWing, () => result.Set(WingRosterState.SpawnDebugWing?.Invoke(tier.Value) ?? "", AvState.Info), AvIcon.Skull, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.SpawnWing, () => result.Set(WingRosterState.SpawnDebugWing?.Invoke(tier.Value) ?? "", AvState.Info), AvIcon.Skull),
             Button(MfdStrings.Extras.ClearMine, () => result.Set(WingRosterState.ClearDebugWings?.Invoke() ?? "", AvState.Info), AvIcon.Trash, AvButtonStyle.Danger));
+        AvTip.Set(actions.Controls[0].Rect, MfdStrings.Tips.WingSpawn);
+        AvTip.Set(actions.Controls[1].Rect, MfdStrings.Tips.WingClear);
         flow.Add(result);
         void Refresh()
         {
@@ -439,10 +609,15 @@ internal sealed partial class AresTabs : IMiscTab
         AvSegmented burst = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74BurstNames, () => host.Sa74BurstIndex, AsHost<int>(v => host.Sa74BurstIndex = v)));
         AvSegmented yield = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Sa74YieldNames, () => host.Sa74YieldIndex, AsHost<int>(v => host.Sa74YieldIndex = v)));
         AvButtons actions = flow.Buttons(
-            Button(MfdStrings.Extras.LaunchIcbm, Pick("SA74 launch", host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
+            Button(MfdStrings.Extras.LaunchIcbm, Pick(AresHost.PickSa74, host.ArmSa74Launch), AvIcon.Target, AvButtonStyle.Primary),
             Button(MfdStrings.Extras.Abort, () => host.AbortSa74(), AvIcon.X, AvButtonStyle.Danger),
             Button(MfdStrings.Extras.ClearFallout, () => host.ClearSa74(), AvIcon.Trash, AvButtonStyle.Quiet));
-        PickButton(console, flow, page, actions.Controls[0], "SA74 launch", AvButtonStyle.Primary);
+        PickButton(console, flow, page, actions.Controls[0], AresHost.PickSa74, AvButtonStyle.Primary);
+        TipEach(mode, Sa74ModeBrief);
+        TipEach(burst, Sa74BurstBrief);
+        AvTip.Set(yield.Rect, MfdStrings.Tips.Sa74Yield);
+        AvTip.Set(actions.Controls[1].Rect, MfdStrings.Tips.Sa74Abort);
+        AvTip.Set(actions.Controls[2].Rect, MfdStrings.Tips.Sa74Clear);
         AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 14f });
 
         void Refresh()
@@ -535,6 +710,29 @@ internal sealed partial class AresTabs : IMiscTab
         }
     }
 
+    private sealed class AresWheelPager : MonoBehaviour, IScrollHandler
+    {
+        public Func<bool> CanPage;
+        public Action<int> Step;
+
+        public void OnScroll(PointerEventData eventData)
+        {
+            if (eventData == null) return;
+            if (CanPage != null && CanPage())
+            {
+                float dy = eventData.scrollDelta.y;
+                if (Mathf.Abs(dy) >= 0.01f)
+                {
+                    Step?.Invoke(dy < 0f ? 1 : -1);
+                    return;
+                }
+            }
+            Transform parent = transform.parent;
+            if (parent != null)
+                ExecuteEvents.ExecuteHierarchy(parent.gameObject, eventData, ExecuteEvents.scrollHandler);
+        }
+    }
+
     internal sealed class AresScrollCatalog : AvPart
     {
         private const float RowH = 28f, PagerH = 28f, PagerGap = 4f, PagerBtnW = 68f;
@@ -554,7 +752,7 @@ internal sealed partial class AresTabs : IMiscTab
 
         private int PageSize => rows.Length;
 
-        public AresScrollCatalog(RectTransform parent, int pageSize, Action<int> onPick)
+        public AresScrollCatalog(RectTransform parent, int pageSize, Action<int> onPick, Action<int> onRightPick = null)
         {
             Rect = AvLay.Child(parent, "ScrollCatalog");
             box = AvFrame.Add(Rect, "Box", default);
@@ -565,7 +763,11 @@ internal sealed partial class AresTabs : IMiscTab
 
             rows = new CatalogRow[pageSize];
             for (int i = 0; i < pageSize; i++)
-                rows[i] = new CatalogRow(Rect, onPick);
+                rows[i] = new CatalogRow(Rect, onPick, onRightPick);
+
+            AresWheelPager wheel = Rect.gameObject.AddComponent<AresWheelPager>();
+            wheel.CanPage = () => filtered.Count > PageSize;
+            wheel.Step = delta => SetPage(pageIndex + delta);
 
             emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center, true);
             emptyText.raycastTarget = false;
@@ -575,6 +777,8 @@ internal sealed partial class AresTabs : IMiscTab
             prevBtn.SingleLine();
             nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Ares.Next, () => SetPage(pageIndex + 1), AvButtonStyle.Default, AvIcon.ChevronRight, iconRight: true));
             nextBtn.SingleLine();
+            AvTip.Set(prevBtn.Rect, MfdStrings.Tips.PrevPage);
+            AvTip.Set(nextBtn.Rect, MfdStrings.Tips.NextPage);
             pageLabel = AvText.Make(Rect, "PageLabel", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
             pageLabel.raycastTarget = false;
             AvText.Fit(pageLabel, false);
@@ -650,7 +854,7 @@ internal sealed partial class AresTabs : IMiscTab
                 string name = lastNameFn != null ? lastNameFn(itemIdx) : "";
                 string detail = lastDetailFn != null ? lastDetailFn(itemIdx) : "";
                 bool isSel = lastSelectedFn(itemIdx);
-                rows[i].Bind(itemIdx, KindIcon(kind), name, detail, isSel, isSel && lastPlacing, i < visible - 1);
+                rows[i].Bind(itemIdx, KindIcon(kind), name, detail, kind == AresKind.Kit ? detail : MfdStrings.Ares.HelpSpawn, isSel, isSel && lastPlacing, i < visible - 1);
             }
 
             bool showPager = filtered.Count > PageSize;
@@ -717,7 +921,7 @@ internal sealed partial class AresTabs : IMiscTab
 
         public override void Restyle()
         {
-            box.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), AvInk.Hairline.WithAlpha(.40f));
+            box.Paint(Color.clear, Color.clear);
             AvBind.Color(emptyText, AvInk.Dim);
             AvBind.Color(pageLabel, AvInk.Dim);
             prevBtn.Restyle();
@@ -737,7 +941,7 @@ internal sealed partial class AresTabs : IMiscTab
             private int styledGen = -1;
             private bool styledSelected, styledArmed, styledHover;
 
-            public CatalogRow(RectTransform parent, Action<int> onPick)
+            public CatalogRow(RectTransform parent, Action<int> onPick, Action<int> onRightPick)
             {
                 Rect = AvLay.Child(parent, "UnitRow");
                 back = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
@@ -754,18 +958,23 @@ internal sealed partial class AresTabs : IMiscTab
 
                 AvHit hit = AvHit.On(back);
                 hit.Hover = h => { hover = h; Restyle(); };
-                hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && itemIndex >= 0) onPick?.Invoke(itemIndex); };
+                hit.Click = e =>
+                {
+                    if (itemIndex < 0) return;
+                    if (e.button == PointerEventData.InputButton.Left) onPick?.Invoke(itemIndex);
+                    else if (e.button == PointerEventData.InputButton.Right && onRightPick != null) onRightPick(itemIndex);
+                };
                 Restyle();
             }
 
-            public void Bind(int index, AvIcon icon, string name, string detail, bool isSelected, bool isArmedPlacing, bool showDivider)
+            public void Bind(int index, AvIcon icon, string name, string detail, string help, bool isSelected, bool isArmedPlacing, bool showDivider)
             {
                 itemIndex = index;
                 AvIcons.Set(unitIcon, icon, IconSize);
                 AvBind.Text(nameText, name);
                 string tag = isArmedPlacing ? MfdStrings.Ares.Armed : (detail == name ? "" : detail);
                 AvBind.Text(tagText, tag);
-                AvTip.Set(Rect, detail == name ? null : detail);
+                AvTip.Set(Rect, help);
                 selected = isSelected;
                 armedPlacing = isArmedPlacing;
                 hasDivider = showDivider;
@@ -808,9 +1017,7 @@ internal sealed partial class AresTabs : IMiscTab
                 styledHover = hover;
 
                 Color accent = armedPlacing ? AvInk.State(AvState.Caution) : AvInk.Select;
-                back.SetLeftBar(selected ? 3f : 0f, accent);
-                back.Paint(selected ? Color.Lerp(AvInk.Raised, accent, hover ? .22f : .12f)
-                    : hover ? AvInk.Raised : AvInk.Surface, Color.clear);
+                AvRowChrome.Flat(back, selected, hover);
                 checkIcon.color = accent;
                 unitIcon.color = selected ? accent : AvInk.Dim;
                 nameText.color = AvInk.Ink;
@@ -823,7 +1030,7 @@ internal sealed partial class AresTabs : IMiscTab
 
     private sealed class AresMunitionGrid : AvPart
     {
-        private const int PageSize = 10;
+        private const int PageSize = 12;
         private const float Pad = 4f, Gap = 4f, TileH = 34f, PagerH = 26f, PagerGap = 4f, PagerBtnW = 68f;
         private readonly AvFrame box;
         private readonly TMP_Text pageLabel;
@@ -846,10 +1053,16 @@ internal sealed partial class AresTabs : IMiscTab
             for (int i = 0; i < PageSize; i++)
                 tiles[i] = new MunitionTile(Rect, onPick);
 
+            AresWheelPager wheel = Rect.gameObject.AddComponent<AresWheelPager>();
+            wheel.CanPage = () => totalCount > PageSize;
+            wheel.Step = delta => SetPage(pageIndex + delta);
+
             prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Ares.Prev, () => SetPage(pageIndex - 1), AvButtonStyle.Default, AvIcon.ChevronLeft));
             prevBtn.SingleLine();
             nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Ares.Next, () => SetPage(pageIndex + 1), AvButtonStyle.Default, AvIcon.ChevronRight, iconRight: true));
             nextBtn.SingleLine();
+            AvTip.Set(prevBtn.Rect, MfdStrings.Tips.PrevPage);
+            AvTip.Set(nextBtn.Rect, MfdStrings.Tips.NextPage);
             pageLabel = AvText.Make(Rect, "PageLabel", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
             pageLabel.raycastTarget = false;
             AvText.Fit(pageLabel, false);
@@ -965,7 +1178,7 @@ internal sealed partial class AresTabs : IMiscTab
 
         public override void Restyle()
         {
-            box.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), Color.clear);
+            box.Paint(Color.clear, Color.clear);
             AvBind.Color(pageLabel, AvInk.Dim);
             prevBtn.Restyle();
             nextBtn.Restyle();
@@ -1022,7 +1235,7 @@ internal sealed partial class AresTabs : IMiscTab
                 if (boundKey != key)
                 {
                     boundKey = key;
-                    AvTip.Set(Rect, string.IsNullOrEmpty(key) ? name : name + " (" + key + ")");
+                    AvTip.Set(Rect, name + "\n" + MfdStrings.Ares.HelpPowers);
                 }
                 selected = isSelected;
                 armed = isArmed;
@@ -1053,14 +1266,7 @@ internal sealed partial class AresTabs : IMiscTab
                 styledHasIcon = hasIcon;
 
                 Color accent = armed ? AvInk.State(AvState.Caution) : AvInk.Select;
-                Color fill = selected
-                    ? Color.Lerp(AvInk.Raised, accent, hover ? .22f : .14f)
-                    : hover ? AvInk.Raised : AvInk.Surface;
-                float nextStroke = selected || hover ? 1f : 0f;
-                if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
-                Color border = selected ? accent : hover ? AvInk.Select.WithAlpha(.55f) : Color.clear;
-                frame.SetLeftBar(selected ? 3f : 0f, accent);
-                frame.Paint(fill, border);
+                AvRowChrome.Flat(frame, selected, hover);
                 if (hasIcon) AvBind.Color(icon, selected ? accent : AvInk.Dim);
                 AvBind.Color(label, selected ? AvInk.Ink : AvInk.Dim);
             }

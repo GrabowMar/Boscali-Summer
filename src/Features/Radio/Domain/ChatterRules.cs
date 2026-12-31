@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Ai.Chatter;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Radio.Domain;
 
 /// <summary>
-/// Maps the file name of a recorded voice clip to the radio events, lines or single words it can speak, WSO Yappinator
+/// Maps the file name of a recorded voice clip to the radio events or lines it can speak, WSO Yappinator
 /// names such as firefox2 included.
 /// </summary>
 internal static class ChatterVoiceKeys
@@ -16,7 +17,7 @@ internal static class ChatterVoiceKeys
         { "firearm", new[] { "wing.magnum" } }, { "fireagm", new[] { "wing.rifle" } },
         { "killgeneric", new[] { "wing.splash" } }, { "killaircraft", new[] { "wing.splash" } },
         { "rwron", new[] { "wing.panic" } }, { "rwroff", new[] { "wing.defensiveclear" } },
-        { "fuellow", new[] { "wing.joker", "wing.bingo" } }, { "touchdown", new[] { "wing.down" } },
+        { "fuellow", new[] { "wing.joker", "wing.bingo" } },
         { "spawn", new[] { "wing.airborne" } }, { "takedamage", new[] { "wing.damaged" } }, { "eject", new[] { "wing.ejected" } },
         { "airbornerejoining", new[] { "wing.airborne" } }, { "unableorder", new[] { "wing.unable" } },
     };
@@ -28,19 +29,17 @@ internal static class ChatterVoiceKeys
 
     public static string Line(string lineId) => "id:" + lineId;
 
-    public static string Word(string word) => "word:" + word;
+    // Which of the matching voices a speaker gets. Pilots and airfields always sound the same; the one-of-a-kind stations
+    // (Skywatch, ground, ships) change with the mission.
+    public static int Pick(string speakerId, ChatterNet net, int mission, int count)
+    {
+        bool station = net == ChatterNet.Awacs || net == ChatterNet.Command;
+        return (int)(Deterministic.HashString(station ? speakerId + mission : speakerId) % (uint)count);
+    }
 
     public static void Of(string fileName, string net, Func<string, bool> known, List<string> exact, List<string> fallback)
     {
         if (string.IsNullOrEmpty(fileName)) return;
-        // Word bank: word-<word>[-take-<n>] speaks one spoken token word ("word-o'clock", "word-four").
-        if (fileName.StartsWith("word-", StringComparison.OrdinalIgnoreCase) && fileName.Length > 5)
-        {
-            int take = fileName.IndexOf("-take-", StringComparison.OrdinalIgnoreCase);
-            string word = fileName.Substring(5, (take > 5 ? take : fileName.Length) - 5).ToLowerInvariant();
-            if (word.Length > 0) Add(exact, Word(word));
-            return;
-        }
         int start = -1;
         for (int i = 0; i <= fileName.Length; i++)
         {

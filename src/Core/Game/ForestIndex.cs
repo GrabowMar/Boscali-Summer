@@ -34,10 +34,22 @@ namespace BoscaliSummer.Core.Game
             public int Count;
         }
 
-        private readonly Dictionary<long, CellSpan> occupied = new Dictionary<long, CellSpan>();
-        private Vector2[] points = Array.Empty<Vector2>();
+        private struct TreePoint
+        {
+            public float X;
+            public float Y;
+            public float Z;
 
-        private float[] heights = Array.Empty<float>();
+            public TreePoint(float x, float y, float z)
+            {
+                X = x;
+                Y = y;
+                Z = z;
+            }
+        }
+
+        private readonly Dictionary<long, CellSpan> occupied = new Dictionary<long, CellSpan>();
+        private TreePoint[] points = Array.Empty<TreePoint>();
         private float cellSize;
 
         public bool Ready { get; private set; }
@@ -61,7 +73,7 @@ namespace BoscaliSummer.Core.Game
         {
             ForestIndex idx = Shared;
             int sceneKey = SceneKey();
-            if (sharedScene == sceneKey && (idx.Ready && idx.PositionCount > 0 || sharedBuilding))
+            if (sharedScene == sceneKey && (idx.Ready || sharedBuilding))
             {
                 while (sharedBuilding && sharedScene == sceneKey) yield return null;
                 yield break;
@@ -83,7 +95,7 @@ namespace BoscaliSummer.Core.Game
             Ready = false;
             PositionCount = 0;
             occupied.Clear();
-            points = Array.Empty<Vector2>();
+            points = Array.Empty<TreePoint>();
             cellSize = System.Math.Max(8f, requestedCellSize);
 
             var seen = new HashSet<TreeRenderer>();
@@ -127,8 +139,7 @@ namespace BoscaliSummer.Core.Game
                 yield break;
             }
 
-            points = new Vector2[totalCount];
-            heights = new float[totalCount];
+            points = new TreePoint[totalCount];
             long[] keys = new long[totalCount];
             int writeIdx = 0;
             int sinceYield = 0;
@@ -139,11 +150,11 @@ namespace BoscaliSummer.Core.Game
                 for (int offset = 0; offset + 11 < data.Length; offset += 12)
                 {
                     float x = BitConverter.ToSingle(data, offset);
+                    float y = BitConverter.ToSingle(data, offset + 4);
                     float z = BitConverter.ToSingle(data, offset + 8);
                     long key = Deterministic.CellKey(x, z, cellSize);
                     keys[writeIdx] = key;
-                    points[writeIdx] = new Vector2(x, z);
-                    heights[writeIdx] = BitConverter.ToSingle(data, offset + 4);
+                    points[writeIdx] = new TreePoint(x, y, z);
                     writeIdx++;
 
                     if (++sinceYield >= 200000)
@@ -169,7 +180,7 @@ namespace BoscaliSummer.Core.Game
             Ready = false;
             PositionCount = 0;
             occupied.Clear();
-            points = Array.Empty<Vector2>();
+            points = Array.Empty<TreePoint>();
             cellSize = System.Math.Max(8f, requestedCellSize);
 
             if (pointList == null || pointList.Count == 0)
@@ -179,15 +190,14 @@ namespace BoscaliSummer.Core.Game
             }
 
             int totalCount = pointList.Count;
-            points = new Vector2[totalCount];
-            heights = new float[totalCount];
+            points = new TreePoint[totalCount];
             long[] keys = new long[totalCount];
 
             for (int i = 0; i < totalCount; i++)
             {
                 Vector2 pt = pointList[i];
                 keys[i] = Deterministic.CellKey(pt.x, pt.y, cellSize);
-                points[i] = pt;
+                points[i] = new TreePoint(pt.x, 0f, pt.y);
             }
 
             IndexSortedKeys(keys, totalCount);
@@ -204,9 +214,8 @@ namespace BoscaliSummer.Core.Game
                 return;
             }
 
-            long[] heightKeys = (long[])keys.Clone();
+            // Single paired sort keeps (X, Z) and tree height Y coupled on tied cell keys without cloning keys.
             Array.Sort(keys, points, 0, count);
-            Array.Sort(heightKeys, heights, 0, count);
 
             int spanStart = 0;
             while (spanStart < count)
@@ -243,8 +252,8 @@ namespace BoscaliSummer.Core.Game
                 int end = span.Offset + span.Count;
                 for (int i = span.Offset; i < end; i++)
                 {
-                    float dx = points[i].x - px;
-                    float dz = points[i].y - pz;
+                    float dx = points[i].X - px;
+                    float dz = points[i].Z - pz;
                     if (dx * dx + dz * dz <= hitRadiusSq) return true;
                 }
             }
@@ -263,10 +272,10 @@ namespace BoscaliSummer.Core.Game
                 if (!occupied.TryGetValue(((long)x << 32) ^ (uint)z, out CellSpan span)) continue;
                 for (int i = span.Offset, end = span.Offset + span.Count; i < end; i++)
                 {
-                    float dx = points[i].x - px, dz = points[i].y - pz;
+                    float dx = points[i].X - px, dz = points[i].Z - pz;
                     if (dx * dx + dz * dz > radiusSq) continue;
                     if (written >= max) return written;
-                    xyz[written * 3] = points[i].x; xyz[written * 3 + 1] = heights[i]; xyz[written * 3 + 2] = points[i].y;
+                    xyz[written * 3] = points[i].X; xyz[written * 3 + 1] = points[i].Y; xyz[written * 3 + 2] = points[i].Z;
                     written++;
                 }
             }

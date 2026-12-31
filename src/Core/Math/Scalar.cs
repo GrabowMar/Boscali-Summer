@@ -3,7 +3,8 @@ namespace BoscaliSummer.Core.Math;
 /// <summary>Float maths without Unity: clamp, lerp, smoothstep, flat distance, angle wrapping to 180 or 360 degrees, and eight-point compass names.</summary>
 internal static class Scalar
 {
-    public const float G = 9.81f;
+    public const float G = 9.81f;                 // the unit g: load factors, limits, instruments
+    public static float Pull = G;                 // the local pull, m/s^2: WorldGravity keeps it with Physics.gravity
     public const float Deg2Rad = (float)(System.Math.PI / 180.0);
     public const float Rad2Deg = (float)(180.0 / System.Math.PI);
 
@@ -77,7 +78,7 @@ internal static class FlightLoad
     public const float AoaMinSpeed = 10f;
 
     public static float Factor(float ax, float ay, float az, float upX, float upY, float upZ) =>
-        ax * upX + (ay + 1f) * upY + az * upZ;
+        ax * upX + (ay + Scalar.Pull / Scalar.G) * upY + az * upZ;
 
     public static float AngleOfAttackDeg(float velocityUp, float velocityForward) =>
         -(float)(System.Math.Atan2(velocityUp, velocityForward) * 180.0 / System.Math.PI);

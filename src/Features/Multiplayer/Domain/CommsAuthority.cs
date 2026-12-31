@@ -380,7 +380,11 @@ internal sealed class TokenBucket
         return true;
     }
 
-    public void Clear() => buckets.Clear();
+    public void Clear()
+    {
+        buckets.Clear();
+        nextPrune = 0f;
+    }
 
     private void Prune(float now)
     {

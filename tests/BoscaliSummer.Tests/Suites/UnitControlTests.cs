@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Wing.Domain;
 
@@ -20,6 +21,7 @@ internal static class UnitControlTests
         RunLeaseAndKillCreditTests();
         RunSwitchTransitionTests();
         RunOnFootTests();
+        RunEx3HudMathTests();
 
         TestRunner.EndSuite();
     }
@@ -168,6 +170,10 @@ internal static class UnitControlTests
                     TestRunner.Assert(items[i] != items[j], "no entry twice");
             TestRunner.AssertEqual(UnitMenuItem.Leave, items[5], "leave stays in the lower half");
 
+            full.CanDive = true;
+            n = UnitMenu.Build(full, hasNextUnit: true, items);
+            TestRunner.Assert(n == UnitMenu.MaxItems && Array.IndexOf(items, UnitMenuItem.Dive) >= 0, "a submarine can dive and surface from the menu");
+
             TestRunner.AssertEqual(-1, UnitMenu.Pick(0.2f, 0.1f, 8, 0.35f), "a small nudge picks nothing");
             TestRunner.AssertEqual(0, UnitMenu.Pick(-0.05f, 1f, 8, 0.35f), "just left of the top is still the top");
             TestRunner.AssertEqual(2, UnitMenu.Pick(1f, 0f, 8, 0.35f), "right");
@@ -186,6 +192,8 @@ internal static class UnitControlTests
             TestRunner.Assert(rkDist >= 9.5f && rkDist <= 12.5f, $"RK-6 orbit distance {rkDist:0.##}m");
             TestRunner.Assert(rkPivot >= 2.2f && rkPivot <= 2.8f, $"RK-6 pivot {rkPivot:0.##}m: about a metre over the 1.5 m roof");
             TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, rkL, rkH), "IFV has no bridge view");
+            TestRunner.Assert(UnitCameraFraming.ClearOfSea(-3f, 0f, 3f) == 1.15f && UnitCameraFraming.ClearOfSea(20f, 0f, 3f) == 20f, "over the waves with a ship");
+            TestRunner.Assert(UnitCameraFraming.ClearOfSea(6f, 0f, -19.5f) == -2f && UnitCameraFraming.ClearOfSea(-15f, 0f, -19.5f) == -15f, "under them with a dived submarine");
 
             // 2. MW-9 Zubr biped walker (4.8 x 4.6 x 6.6, ride 3.20, maxRadius 4.29): view looks cleanly over casemate head
             UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 4.29f, 4.8f, 4.6f, 6.6f,
@@ -500,6 +508,23 @@ internal static class UnitControlTests
             for (int i = 0; i < 10; i++)
                 o = GroundDriveMath.Step(ref state, cfg, 0f, 0f, false, false, 0f, 1f, 0f, true, 0.02f);
             TestRunner.AssertNear(1f, o.Brake, 1e-4f, "near a stop the brake holds it, also on a slope");
+        });
+
+        TestRunner.Run("GroundDriveMath: the game's own brake rule changes nothing, and the push stays as asked", () =>
+        {
+            foreach (float throttle in new[] { -0.65f, 0f, 0.3f, 1f })
+            foreach (float brake in new[] { 0f, 0.04f, 0.6f })
+            foreach (float speed in new[] { -6f, 0f, 3f, 18f })
+            {
+                (float t, float a) = GroundDriveMath.JobPedals(throttle, brake, speed, 1.5f);
+                TestRunner.AssertNear(brake, 1f - MathF.Abs(t), 1e-5f, "1 - |throttle| is the brake asked for");
+                TestRunner.AssertNear(Push(throttle, 1.5f, speed), Push(t, a, speed), 1e-3f, $"push at throttle {throttle}, brake {brake}, {speed} m/s");
+            }
+            TestRunner.AssertNear(0f, GroundDriveMath.JobPedals(0f, 1f, 0f, 1.5f).Throttle, 0f, "full brake leaves the throttle shut, or it never parks");
+
+            // GroundVehicleJob_Math1 and Math2: engineOutput and what is made of it.
+            static float Push(float t, float a, float speed) =>
+                Math.Clamp(t * a * 40f / MathF.Max(MathF.Abs(speed), 1f), -a * 5f, a * 5f);
         });
 
         TestRunner.Run("GroundDriveMath: Cruise control latch, step up/down & handbrake/reverse cancel", () =>
@@ -1457,215 +1482,91 @@ internal static class UnitControlTests
         });
     }
 
+    private static readonly Vec3 SwitchFrom = new Vec3(120f, 15f, 240f);
+
+    private static SwitchView ViewOf(Vec3 anchor, float yaw) => new SwitchView(anchor, 3f, 18f, yaw, -12f, 60f, 6f);
+
     private static void RunSwitchTransitionTests()
     {
-        TestRunner.Run("SwitchTransitionMath: Mode selection & adaptive apex altitude [180, 3200]m clamping", () =>
+        const float dt = 1f / 60f;
+
+        TestRunner.Run("SwitchTransitionMath: the way fits the distance", () =>
         {
-            // Mode selection
-            TestRunner.AssertEqual(SwitchTransitionMode.MapDropIn, SwitchTransitionMath.SelectMode(true, 10f), "map + 10m -> MapDropIn");
-            TestRunner.AssertEqual(SwitchTransitionMode.MapDropIn, SwitchTransitionMath.SelectMode(true, 8000f), "map + 8km -> MapDropIn");
-            TestRunner.AssertEqual(SwitchTransitionMode.ShortHop, SwitchTransitionMath.SelectMode(false, 0f), "0m -> ShortHop");
-            TestRunner.AssertEqual(SwitchTransitionMode.ShortHop, SwitchTransitionMath.SelectMode(false, 149.9f), "149.9m -> ShortHop");
-            TestRunner.AssertEqual(SwitchTransitionMode.UnitToUnitSwoop, SwitchTransitionMath.SelectMode(false, 150f), "150m -> UnitToUnitSwoop");
-            TestRunner.AssertEqual(SwitchTransitionMode.UnitToUnitSwoop, SwitchTransitionMath.SelectMode(false, 5000f), "5km -> UnitToUnitSwoop");
-
-            // Adaptive apex clamps cleanly to [180, 3200] m for UnitToUnitSwoop
-            float lowApex = SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.UnitToUnitSwoop, 150f);
-            float midApex = SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.UnitToUnitSwoop, 2000f);
-            float hiApex = SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.UnitToUnitSwoop, 25000f);
-            TestRunner.AssertNear(SwitchTransitionMath.MinApexAltitudeMeters, lowApex, 1e-4f, "min swoop apex = 180m");
-            TestRunner.AssertNear(900f, midApex, 1e-4f, "mid swoop apex = 2000 * 0.45 = 900m");
-            TestRunner.AssertNear(SwitchTransitionMath.MaxApexAltitudeMeters, hiApex, 1e-4f, "max swoop apex = 3200m");
-
-            // MapDropIn clamps to [450, 3200] m
-            TestRunner.AssertNear(450f, SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.MapDropIn, 100f, 200f), 1e-4f,
-                "MapDropIn min altitude = 450m");
-            TestRunner.AssertNear(3200f, SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.MapDropIn, 100f, 9000f), 1e-4f,
-                "MapDropIn max altitude = 3200m");
-
-            // ShortHop clamps to [24, 85] m
-            TestRunner.AssertNear(24f, SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.ShortHop, 10f), 1e-4f, "ShortHop min apex = 24m");
-            TestRunner.AssertNear(85f, SwitchTransitionMath.ComputeApexAltitude(SwitchTransitionMode.ShortHop, 400f), 1e-4f, "ShortHop max apex = 85m");
+            TestRunner.AssertEqual(SwitchTransitionMode.ShortHop, SwitchTransitionMath.Begin(true, 80f, 6f, 6f).Mode, "80 m is a hop");
+            TestRunner.AssertEqual(SwitchTransitionMode.Satellite, SwitchTransitionMath.Begin(true, 150f, 6f, 6f).Mode, "150 m goes overhead");
+            TestRunner.AssertEqual(SwitchTransitionMode.DropIn, SwitchTransitionMath.Begin(false, 80f, 6f, 6f).Mode, "nothing to rise from drops in");
+            TestRunner.AssertNear(SwitchTransitionMath.MinApexMeters, SwitchTransitionMath.Begin(true, 200f, 6f, 6f).ApexHeight, 1e-3f, "near apex");
+            TestRunner.AssertNear(SwitchTransitionMath.MaxApexMeters, SwitchTransitionMath.Begin(true, 90000f, 6f, 6f).ApexHeight, 1e-3f, "far apex");
+            SwitchTransitionState near = SwitchTransitionMath.Begin(true, 200f, 6f, 6f), far = SwitchTransitionMath.Begin(true, 30000f, 6f, 6f);
+            TestRunner.Assert(near.Steps < far.Steps && far.Steps == 3, "a far switch takes more steps");
+            TestRunner.Assert(near.TotalSeconds < far.TotalSeconds && far.TotalSeconds < 7f, "and longer, under 7 s");
+            TestRunner.AssertEqual(200f, SwitchTransitionMath.RoundLength(499f), "scale bar 200");
+            TestRunner.AssertEqual(5000f, SwitchTransitionMath.RoundLength(9999f), "scale bar 5000");
         });
 
-        TestRunner.Run("SwitchTransitionMath: Stepped beat events, monotonic BeatIndex, phases & HudRevealAlpha ramp", () =>
+        foreach (float metres in new[] { 60f, 300f, 4000f, 30000f })
+        foreach (bool rises in new[] { true, false })
+            TestRunner.Run($"SwitchTransitionMath: {metres} m, rises {rises}: smooth between cuts, centred, ends on the new unit", () =>
+            {
+                SwitchView from = ViewOf(SwitchFrom, 350f), to = ViewOf(SwitchFrom + new Vec3(metres * 0.8f, 40f, metres * 0.6f), 140f);
+                SwitchTransitionState state = SwitchTransitionMath.Begin(rises, metres, 6f, 6f);
+                int expected = state.Mode == SwitchTransitionMode.ShortHop ? 0 : state.Steps * (rises ? 2 : 1) + (rises ? 0 : 1);
+                int cuts = 0, phase = 0, releases = 0;
+                bool mayMove = true;
+                SwitchTransitionSample last = default, now = default;
+                for (int frame = 0; frame < 600 && !now.Completed; frame++)
+                {
+                    now = SwitchTransitionMath.Step(ref state, dt, from, to);
+                    TestRunner.Assert((int)now.Phase >= phase, "phases only go forward");
+                    phase = (int)now.Phase;
+                    if (now.Cut) cuts++;
+                    if (now.OriginMayMove && !mayMove)
+                    {
+                        releases++;
+                        TestRunner.Assert(now.Cut, "the origin moves under a cut");
+                    }
+                    mayMove = now.OriginMayMove;
+                    if (frame > 0 && !now.Cut)
+                    {
+                        float step = (now.CameraPosition - last.CameraPosition).Length, turn = MathF.Abs(Scalar.Wrap180(now.YawDeg - last.YawDeg));
+                        TestRunner.Assert(step < metres * 0.045f + now.ViewDistance * 0.13f + 1f, $"frame {frame} ({now.Phase}) jumps {step} m");
+                        TestRunner.Assert(turn < 8f && MathF.Abs(now.PitchDeg - last.PitchDeg) < 5f, $"frame {frame} ({now.Phase}) snaps round");
+                    }
+                    if (now.Phase != SwitchTransitionPhase.Glide && state.Mode != SwitchTransitionMode.ShortHop && !now.Completed)
+                    {
+                        SwitchView unit = now.Phase == SwitchTransitionPhase.Ascent ? from : to;
+                        float pitch = now.PitchDeg * (MathF.PI / 180f);
+                        Vec3 ahead = Vec3.FromHeading(now.YawDeg, MathF.Cos(pitch)) + Vec3.Up * MathF.Sin(pitch);
+                        Vec3 seen = now.CameraPosition + ahead * now.ViewDistance;
+                        TestRunner.Assert((seen - unit.Anchor - Vec3.Up * unit.FocusHeight).Length < 0.05f + now.ViewDistance * 1e-4f, $"frame {frame} loses the unit");
+                    }
+                    last = now;
+                }
+                TestRunner.Assert(now.Completed && !state.IsRunning, "completes");
+                TestRunner.AssertEqual(expected, cuts, "every step cuts once");
+                TestRunner.AssertEqual(expected == 0 ? 0 : 1, releases, "the origin is let go once");
+                TestRunner.AssertNear(0f, now.Overhead01, 1e-6f, "satellite look is gone");
+                TestRunner.AssertNear(1f, now.HudReveal01, 1e-6f, "HUD is back");
+                TestRunner.AssertNear(140f, now.YawDeg, 1e-3f, "looks the new unit's way");
+                TestRunner.AssertNear(18f, (now.CameraPosition - to.Anchor - Vec3.Up * 3f).Length, 1e-2f, "from the new unit's distance");
+            });
+
+        TestRunner.Run("SwitchTransitionMath: a slow frame or a moved world origin changes nothing", () =>
         {
-            Vec3 srcAnchor = new Vec3(0f, 20f, 0f);
-            Vec3 tgtAnchor = new Vec3(3000f, 35f, 1500f);
-            Vec3 srcOff = new Vec3(0f, 6f, -15f);
-            Vec3 tgtOff = new Vec3(0f, 8f, -18f);
-            float dist = (tgtAnchor - srcAnchor).Horizontal.Length; // ~3354m >= 1200m -> 3 ascent + 3 descent = 6 beats
-
-            SwitchTransitionState state = SwitchTransitionMath.Begin(fromTacticalMap: false, horizontalDistanceMeters: dist);
-            TestRunner.AssertEqual(SwitchTransitionMode.UnitToUnitSwoop, state.Mode, "long switch selects UnitToUnitSwoop");
-            TestRunner.AssertEqual(3, state.AscentBeats, "3 ascent beats >= 1200m");
-            TestRunner.AssertEqual(3, state.DescentBeats, "3 descent beats");
-            TestRunner.AssertEqual(6, state.TotalBeats, "6 total beats");
-
-            var triggeredBeats = new List<int>();
-            bool sawAscent = false, sawGlide = false, sawDescent = false;
-            float prevHudAlpha = 0f;
-            int prevPhaseOrder = 0;
-            SwitchTransitionSample last = default;
-
-            const float dt = 1f / 60f;
-            for (int frame = 0; frame < 300; frame++)
+            Vec3 shift = new Vec3(5000f, 0f, -3000f), aim = SwitchFrom + new Vec3(2500f, 25f, 1600f);
+            SwitchTransitionState a = SwitchTransitionMath.Begin(true, 2970f, 6f, 6f), b = a, slow = a;
+            for (int frame = 0; frame < 600 && a.IsRunning; frame++)
             {
-                last = SwitchTransitionMath.Step(ref state, dt, srcAnchor, tgtAnchor, srcOff, tgtOff,
-                    sourceYawDeg: 10f, sourcePitchDeg: -12f, targetYawDeg: 190f, targetPitchDeg: -15f);
-
-                int phaseOrder = (int)last.Phase;
-                TestRunner.Assert(phaseOrder >= prevPhaseOrder, "transition phases progress monotonically");
-                prevPhaseOrder = phaseOrder;
-
-                if (last.Phase == SwitchTransitionPhase.Ascent) sawAscent = true;
-                else if (last.Phase == SwitchTransitionPhase.Glide)
-                {
-                    sawGlide = true;
-                    TestRunner.AssertEqual(-1, last.BeatIndex, "Glide has BeatIndex == -1");
-                    TestRunner.Assert(!last.StepBeatTriggered, "Glide never triggers a step beat");
-                }
-                else if (last.Phase == SwitchTransitionPhase.Descent) sawDescent = true;
-
-                if (last.StepBeatTriggered)
-                    triggeredBeats.Add(last.BeatIndex);
-
-                TestRunner.Assert(last.HudRevealAlpha >= prevHudAlpha - 1e-6f, "HudRevealAlpha ramps monotonically");
-                prevHudAlpha = last.HudRevealAlpha;
-
-                if (last.Completed)
-                    break;
+                Vec3 by = frame >= 10 ? shift : Vec3.Zero;
+                SwitchTransitionSample one = SwitchTransitionMath.Step(ref a, dt, ViewOf(SwitchFrom, 25f), ViewOf(aim, 140f));
+                SwitchTransitionSample two = SwitchTransitionMath.Step(ref b, dt, ViewOf(SwitchFrom + by, 25f), ViewOf(aim + by, 140f));
+                TestRunner.Assert((two.CameraPosition - one.CameraPosition - by).Length < 5e-3f, $"frame {frame} follows the origin");
+                TestRunner.AssertEqual(one.Cut, two.Cut, $"frame {frame} cuts alike");
             }
-
-            TestRunner.Assert(sawAscent && sawGlide && sawDescent, "visited Ascent, Glide and Descent phases");
-            TestRunner.Assert(last.Completed, "reached Completed == true");
-            TestRunner.AssertEqual(SwitchTransitionPhase.Complete, last.Phase, "ended in Complete phase");
-            TestRunner.Assert(!state.Active, "state deactivated on completion");
-            TestRunner.AssertNear(1f, last.HudRevealAlpha, 1e-6f, "HudRevealAlpha == 1.0 at touchdown");
-            TestRunner.AssertNear(0f, last.TransitOverlayAlpha, 1e-6f, "TransitOverlayAlpha == 0.0 at touchdown");
-            TestRunner.AssertNear(0f, last.RemainingDistanceMeters, 1e-4f, "RemainingDistance == 0 at touchdown");
-            TestRunner.Assert((last.CameraPosition - (tgtAnchor + tgtOff)).Length < 1e-4f, "landed on target camera pose");
-
-            // Exact monotonic beat sequence [0, 1, 2, 3, 4, 5] with zero duplicates
-            TestRunner.AssertEqual(6, triggeredBeats.Count, "emitted all 6 stepped beats");
-            for (int b = 0; b < 6; b++)
-                TestRunner.AssertEqual(b, triggeredBeats[b], $"beat sequence[{b}]");
-
-            // MapDropIn emits 3 descent beats [0, 1, 2] and completes cleanly
-            SwitchTransitionState mapState = SwitchTransitionMath.Begin(fromTacticalMap: true, horizontalDistanceMeters: 5000f, mapOverviewAltitudeMeters: 1400f);
-            var mapBeats = new List<int>();
-            SwitchTransitionSample mapLast = default;
-            for (int frame = 0; frame < 200; frame++)
-            {
-                mapLast = SwitchTransitionMath.Step(ref mapState, dt, srcAnchor, tgtAnchor, srcOff, tgtOff, 0f, -80f, 45f, -15f);
-                if (mapLast.StepBeatTriggered) mapBeats.Add(mapLast.BeatIndex);
-                if (mapLast.Completed) break;
-            }
-            TestRunner.Assert(mapLast.Completed, "MapDropIn completes");
-            TestRunner.AssertNear(1f, mapLast.HudRevealAlpha, 1e-6f, "MapDropIn HudRevealAlpha == 1");
-            TestRunner.AssertEqual(3, mapBeats.Count, "MapDropIn emits 3 beats");
-            for (int b = 0; b < 3; b++) TestRunner.AssertEqual(b, mapBeats[b], $"map beat[{b}]");
-
-            // ShortHop emits 1 beat [0] and completes cleanly
-            SwitchTransitionState hopState = SwitchTransitionMath.Begin(fromTacticalMap: false, horizontalDistanceMeters: 80f);
-            var hopBeats = new List<int>();
-            SwitchTransitionSample hopLast = default;
-            for (int frame = 0; frame < 100; frame++)
-            {
-                hopLast = SwitchTransitionMath.Step(ref hopState, dt, srcAnchor, srcAnchor + new Vec3(80f, 0f, 0f), srcOff, tgtOff, 0f, -10f, 20f, -10f);
-                if (hopLast.StepBeatTriggered) hopBeats.Add(hopLast.BeatIndex);
-                if (hopLast.Completed) break;
-            }
-            TestRunner.Assert(hopLast.Completed, "ShortHop completes");
-            TestRunner.AssertNear(1f, hopLast.HudRevealAlpha, 1e-6f, "ShortHop HudRevealAlpha == 1");
-            TestRunner.AssertEqual(1, hopBeats.Count, "ShortHop emits 1 beat");
-            TestRunner.AssertEqual(0, hopBeats[0], "ShortHop beat index 0");
-
-            // EvaluateSteppedCurve monotonicity
-            float prevVal = -1f;
-            for (int i = 0; i <= 100; i++)
-            {
-                SwitchTransitionMath.EvaluateSteppedCurve(i / 100f, 3, out float val, out _, out _);
-                TestRunner.Assert(val >= prevVal - 1e-6f, "EvaluateSteppedCurve is monotonic");
-                prevVal = val;
-            }
-            TestRunner.AssertNear(1f, prevVal, 1e-6f, "EvaluateSteppedCurve ends at 1.0");
-        });
-
-        TestRunner.Run("SwitchTransitionMath: Floating-origin safety under mid-flight (+5000, 0, -3000) Datum rebase", () =>
-        {
-            Vec3 srcA = new Vec3(120f, 15f, 240f);
-            Vec3 tgtA = new Vec3(2620f, 40f, 1840f);
-            Vec3 rebase = new Vec3(5000f, 0f, -3000f);
-            Vec3 srcOff = new Vec3(-4f, 7f, -16f);
-            Vec3 tgtOff = new Vec3(2f, 9f, -14f);
-            float dist = (tgtA - srcA).Horizontal.Length;
-
-            SwitchTransitionState stateA = SwitchTransitionMath.Begin(false, dist);
-            SwitchTransitionState stateB = SwitchTransitionMath.Begin(false, dist);
-
-            const float dt = 1f / 60f;
-            bool testedAscent = false, testedGlide = false, testedDescent = false;
-
-            for (int frame = 0; frame < 300; frame++)
-            {
-                // Apply Datum origin shift mid-flight from frame 10 onward (covers Ascent, Glide, Descent, and Touchdown)
-                Vec3 activeShift = frame >= 10 ? rebase : Vec3.Zero;
-
-                SwitchTransitionSample sampleA = SwitchTransitionMath.Step(
-                    ref stateA, dt, srcA, tgtA, srcOff, tgtOff, 25f, -10f, 140f, -14f);
-                SwitchTransitionSample sampleB = SwitchTransitionMath.Step(
-                    ref stateB, dt, srcA + activeShift, tgtA + activeShift, srcOff, tgtOff, 25f, -10f, 140f, -14f);
-
-                if (frame >= 10)
-                {
-                    if (sampleA.Phase == SwitchTransitionPhase.Ascent) testedAscent = true;
-                    if (sampleA.Phase == SwitchTransitionPhase.Glide) testedGlide = true;
-                    if (sampleA.Phase == SwitchTransitionPhase.Descent) testedDescent = true;
-                }
-
-                // OffsetFromTarget must be invariant to floating-origin shifts (zero jitter; allow only IEEE-754 float32 rounding <= 1e-3m)
-                Vec3 offsetDiff = sampleB.OffsetFromTarget - sampleA.OffsetFromTarget;
-                TestRunner.Assert(offsetDiff.Length < 1e-3f,
-                    $"frame {frame} ({sampleA.Phase}): OffsetFromTarget drifted by {offsetDiff.Length:E3}m across Datum rebase");
-                TestRunner.AssertEqual(sampleA.OffsetFromTarget.Y, sampleB.OffsetFromTarget.Y,
-                    $"frame {frame}: Y offset bit-identical under XZ rebase");
-
-                // World CameraPosition shifts by exact rebase vector
-                Vec3 camShiftErr = (sampleB.CameraPosition - sampleA.CameraPosition) - activeShift;
-                TestRunner.Assert(camShiftErr.Length < 1e-3f,
-                    $"frame {frame}: CameraPosition rebase mismatch {camShiftErr.Length:E3}m");
-
-                TestRunner.AssertEqual(sampleA.Phase, sampleB.Phase, $"frame {frame} phase identical");
-                TestRunner.AssertEqual(sampleA.BeatIndex, sampleB.BeatIndex, $"frame {frame} beat index identical");
-                TestRunner.AssertNear(sampleA.YawDeg, sampleB.YawDeg, 1e-5f, $"frame {frame} yaw identical");
-                TestRunner.AssertNear(sampleA.PitchDeg, sampleB.PitchDeg, 1e-5f, $"frame {frame} pitch identical");
-                TestRunner.AssertNear(sampleA.HudRevealAlpha, sampleB.HudRevealAlpha, 1e-6f, $"frame {frame} HUD alpha identical");
-
-                if (sampleA.Completed)
-                {
-                    TestRunner.Assert(sampleB.Completed, "both runs complete on same frame");
-                    // At touchdown OffsetFromTarget == targetCameraOffset bit-identically
-                    TestRunner.AssertEqual(sampleA.OffsetFromTarget, sampleB.OffsetFromTarget, "touchdown OffsetFromTarget bit-identical");
-                    break;
-                }
-            }
-
-            TestRunner.Assert(testedAscent && testedGlide && testedDescent,
-                "verified floating-origin rebase across Ascent, Glide, and Descent");
-
-            // Also verify bit-exact invariance when shifting during MapDropIn (depends purely on currentTargetAnchor + blendedOffset)
-            SwitchTransitionState mapA = SwitchTransitionMath.Begin(true, 4000f, mapOverviewAltitudeMeters: 1200f);
-            SwitchTransitionState mapB = SwitchTransitionMath.Begin(true, 4000f, mapOverviewAltitudeMeters: 1200f);
-            for (int frame = 0; frame < 80; frame++)
-            {
-                Vec3 shift = frame >= 5 ? rebase : Vec3.Zero;
-                SwitchTransitionSample mA = SwitchTransitionMath.Step(ref mapA, dt, srcA, tgtA, srcOff, tgtOff, 0f, -82f, 60f, -12f);
-                SwitchTransitionSample mB = SwitchTransitionMath.Step(ref mapB, dt, srcA + shift, tgtA + shift, srcOff, tgtOff, 0f, -82f, 60f, -12f);
-                TestRunner.Assert((mB.OffsetFromTarget - mA.OffsetFromTarget).Length < 1e-3f,
-                    $"MapDropIn frame {frame} floating-origin invariant");
-                if (mA.Completed) break;
-            }
+            int cuts = 0;
+            for (int frame = 0; frame < 200 && slow.IsRunning; frame++)
+                if (SwitchTransitionMath.Step(ref slow, 5f, ViewOf(SwitchFrom, 25f), ViewOf(aim, 140f)).Cut) cuts++;
+            TestRunner.AssertEqual(slow.Steps * 2, cuts, "a stall skips no step");
         });
     }
 
@@ -1709,6 +1610,17 @@ internal static class UnitControlTests
 
     private static void RunOnFootTests()
     {
+        TestRunner.Run("ViewLossRules: a camera on a lost missile lets go and goes back to the driven unit", () =>
+        {
+            TestRunner.Assert(ViewLossRules.Decide(unitView: false, onWreck: false, driving: true, gameMaster: false) == ViewLoss.Return, "watching a missile while driving");
+            TestRunner.Assert(ViewLossRules.Decide(unitView: true, onWreck: false, driving: true, gameMaster: false) == ViewLoss.Keep, "the unit's own view stays");
+            TestRunner.Assert(ViewLossRules.Decide(unitView: true, onWreck: true, driving: false, gameMaster: false) == ViewLoss.Keep, "the view on the wreck stays");
+            foreach (bool onWreck in new[] { false, true })
+            foreach (bool driving in new[] { false, true })
+            foreach (bool gameMaster in new[] { false, true })
+                TestRunner.Assert(ViewLossRules.Decide(false, onWreck, driving, gameMaster) != ViewLoss.Keep, "another view never holds on to what is lost");
+        });
+
         TestRunner.Run("OnFootMotion: accelerates to the wished speed, brakes on the ground, coasts in the air", () =>
         {
             float vx = 0f, vz = 0f;
@@ -1792,6 +1704,64 @@ internal static class UnitControlTests
             TestRunner.AssertEqual(OnFootSurface.Concrete, OnFootMotion.Surface("Runway_01"), "whatever people have built elsewhere is hard");
             TestRunner.AssertEqual(OnFootSurface.Dirt, OnFootMotion.Surface("Terrain_12", true), "open ground");
             TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface("snowfield", true), "snow on open ground");
+        });
+    }
+
+    private static void RunEx3HudMathTests()
+    {
+        TestRunner.Run("Ex3HudMath: mode labels, caution flags, overheat override, dash pips & deflector cues", () =>
+        {
+            TestRunner.AssertEqual("WALK", Ex3HudMath.ModeLabel(Ex3FlightMode.Walk, false, out bool c), "walk");
+            TestRunner.Assert(!c, "walk no caution");
+            TestRunner.AssertEqual("JUMP", Ex3HudMath.ModeLabel(Ex3FlightMode.Jump, false, out c), "jump");
+            TestRunner.AssertEqual("HOVER", Ex3HudMath.ModeLabel(Ex3FlightMode.Hover, false, out c), "hover");
+            TestRunner.AssertEqual("JET", Ex3HudMath.ModeLabel(Ex3FlightMode.Cruise, false, out c), "cruise displays JET");
+            TestRunner.AssertEqual("DASH", Ex3HudMath.ModeLabel(Ex3FlightMode.Dash, false, out c), "dash");
+            TestRunner.AssertEqual("SLIDE", Ex3HudMath.ModeLabel(Ex3FlightMode.Slide, false, out c), "slide");
+            TestRunner.AssertEqual("SLAM", Ex3HudMath.ModeLabel(Ex3FlightMode.Slam, false, out c), "slam");
+            TestRunner.Assert(c, "slam caution");
+            TestRunner.AssertEqual("HOT", Ex3HudMath.ModeLabel(Ex3FlightMode.Cruise, true, out c), "overheated overrides cruise");
+            TestRunner.Assert(c, "overheated caution");
+            TestRunner.AssertEqual("HOT", Ex3HudMath.ModeLabel(Ex3FlightMode.Overheated, false, out c), "overheated enum");
+            TestRunner.Assert(c, "overheated enum caution");
+
+            TestRunner.Assert(Ex3HudMath.IsFuelLow(0.20f) && !Ex3HudMath.IsFuelLow(0.25f), "fuel low threshold");
+            TestRunner.Assert(Ex3HudMath.IsHeatHigh(0.72f, false) && !Ex3HudMath.IsHeatHigh(0.71f, false), "heat high threshold");
+            TestRunner.Assert(Ex3HudMath.IsHeatHigh(0.10f, true), "overheated forces high heat");
+
+            TestRunner.AssertNear(1f, Ex3HudMath.DashPipFill(0, 2, 1f), 1e-5f, "2/2 pip 0 full");
+            TestRunner.AssertNear(1f, Ex3HudMath.DashPipFill(1, 2, 1f), 1e-5f, "2/2 pip 1 full");
+            TestRunner.AssertNear(1f, Ex3HudMath.DashPipFill(0, 1, 0.4f), 1e-5f, "1/2 pip 0 full");
+            TestRunner.AssertNear(0.4f, Ex3HudMath.DashPipFill(1, 1, 0.4f), 1e-5f, "1/2 pip 1 recharging");
+            TestRunner.AssertNear(0.75f, Ex3HudMath.DashPipFill(0, 0, 0.75f), 1e-5f, "0/2 pip 0 recharging");
+            TestRunner.AssertNear(0f, Ex3HudMath.DashPipFill(1, 0, 0.75f), 1e-5f, "0/2 pip 1 empty");
+
+            TestRunner.AssertEqual("DEFLECT RDY", Ex3HudMath.DeflectState(false, 1f, out bool rdy, out bool dc, out int pct), "deflect ready");
+            TestRunner.Assert(rdy && !dc && pct == 100, "deflect ready flags");
+            TestRunner.AssertEqual("DEFLECT ON", Ex3HudMath.DeflectState(true, 0.2f, out rdy, out dc, out pct), "deflect active");
+            TestRunner.Assert(!rdy && dc, "deflect active flags");
+            TestRunner.AssertEqual("DEFLECT ", Ex3HudMath.DeflectState(false, 0.75f, out rdy, out dc, out pct), "deflect charging");
+            TestRunner.Assert(!rdy && !dc && pct == 75, "deflect 75% ready");
+
+            TestRunner.AssertNear(0f, Ex3HudMath.ClampFovKick(float.NaN), 1e-5f, "NaN FOV kick clamped to 0");
+            TestRunner.AssertNear(18f, Ex3HudMath.ClampFovKick(40f), 1e-5f, "extreme FOV kick clamped");
+            TestRunner.AssertNear(0f, Ex3HudMath.PivotLiftOffset(true, 0f), 1e-5f, "grounded default pivot offset 0");
+            TestRunner.AssertNear(Ex3HudMath.DefaultAirbornePivotLiftM, Ex3HudMath.PivotLiftOffset(false, 0f), 1e-5f, "airborne gentle pivot lift");
+            TestRunner.AssertNear(-0.55f, Ex3HudMath.PivotLiftOffset(true, -0.55f), 1e-5f, "explicit crouch/slide pivot offset respected");
+
+            TestRunner.Assert(Ex3HudMath.ControlHint.Contains("SPACE JUMP/FLY") &&
+                              Ex3HudMath.ControlHint.Contains("LMB GUN") &&
+                              !Ex3HudMath.ControlHint.Contains(" C "),
+                "EX-3 control hint matches conflict-free binds");
+
+            TestRunner.Assert(Ex3HudMath.ShouldCullCockpitExterior(1f, UnitCockpitRide.Commander),
+                "1:1 commander exo-cockpit (Ex3Cab) culls enclosing exterior shell");
+            TestRunner.Assert(!Ex3HudMath.ShouldCullCockpitExterior(0.45f, UnitCockpitRide.Commander),
+                "shared scaled commander bunker (Tank/IFV/Mech) keeps exterior untouched");
+            TestRunner.Assert(!Ex3HudMath.ShouldCullCockpitExterior(1f, UnitCockpitRide.Driver),
+                "1:1 truck driver cab keeps transparent exterior cab glass untouched");
+            TestRunner.Assert(!Ex3HudMath.ShouldCullCockpitExterior(0.30f, UnitCockpitRide.Operator),
+                "remote operator console keeps exterior untouched");
         });
     }
 }

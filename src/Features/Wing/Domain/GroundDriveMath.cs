@@ -321,6 +321,20 @@ internal static class GroundDriveMath
     }
 
     /// <summary>
+    /// The throttle and engine strength to hand to the game's job so that it pushes and brakes as asked on every step. On every
+    /// 12th step the job sets the brake to 1 - |throttle| by itself, felt as a stab five times a second: so the throttle stands
+    /// for the released brake here, and the engine strength makes up the push <c>GroundVehicleJob_Math2</c> works out.
+    /// </summary>
+    public static (float Throttle, float Acceleration) JobPedals(float throttle, float brake, float speedMps, float acceleration)
+    {
+        float released = 1f - Scalar.Clamp01(brake);
+        if (released <= 0f) return (0f, acceleration);
+        float gear = 40f / MathF.Max(MathF.Abs(speedMps), 1f);
+        float push = acceleration * MathF.Min(MathF.Abs(throttle) * gear, 5f);
+        return (throttle < 0f ? -released : released, push / MathF.Min(released * gear, 5f));
+    }
+
+    /// <summary>
     /// Detects overturned/rolled vehicles and computes a smooth world-space righting torque
     /// to roll them upright without violent snaps.
     /// </summary>

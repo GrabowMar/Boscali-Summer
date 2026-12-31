@@ -56,7 +56,8 @@ internal static class MfdMapDeck
 
         if (trayBaseImage != null)
         {
-            trayBaseImage.color = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(mapTrayOpacity);
+            float effectiveTrayOpacity = Mathf.Max(mapTrayOpacity, 0.72f);
+            trayBaseImage.color = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(effectiveTrayOpacity);
         }
 
         var dynamicMap = SceneSingleton<DynamicMap>.i;
@@ -89,7 +90,7 @@ internal static class MfdMapDeck
                     nativeBackground = dynamicMap.mapBackground;
                     nativeBackgroundColor = nativeBackground.color;
                 }
-                dynamicMap.mapBackground.color = Color.white.WithAlpha(0.68f);
+                dynamicMap.mapBackground.color = Color.white.WithAlpha(0.92f);
             }
         }
     }

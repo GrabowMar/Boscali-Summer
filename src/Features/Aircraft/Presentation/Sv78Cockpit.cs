@@ -658,9 +658,15 @@ internal static class Sv78StatusDisplay
 
 internal sealed class Sv78TacticalVector : AirframeTacticalVectorBase
 {
+    internal static int ActiveCount;
+
     private Sv78Propulsion propulsion;
     private Sv78FlightRequestMode shownMode = (Sv78FlightRequestMode)255;
     private int shownTilt = -1;
+
+    private void OnEnable() => ActiveCount++;
+
+    private void OnDisable() => ActiveCount = Mathf.Max(0, ActiveCount - 1);
 
     internal static void Install(GameObject display)
     {

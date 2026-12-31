@@ -58,8 +58,6 @@ internal static class SelectionArea
             CommsState.BlocksBoxSelection || InputFieldChecker.InsideInputField || MapTool.Typing() ||
             MapTool.QuickMapOwnsInput || MapTool.QuickMapActive || MapPicker.IsBusy ||
             UnitControlState.IsFireControlMapActive ||
-            CommandOverlayState.ActiveStrTool != StrMapTool.None ||
-            StrMapHitLayer.OverCounter ||
             MfdMapInteractions.ShiftHeld() || MfdMapInteractions.ControlHeld() ||
             Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
             Input.GetMouseButton(1) || Input.GetMouseButtonUp(1) || Input.GetMouseButton(2) ||

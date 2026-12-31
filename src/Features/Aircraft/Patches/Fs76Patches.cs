@@ -40,3 +40,28 @@ internal static class Fs76BayLaunchPatch
         if (__state >= 0f) __instance.railDelay = __state;
     }
 }
+
+/// <summary>The wide tail sits low: a full pull on the runway, as the game's pilot makes it, would drag it along.</summary>
+[HarmonyPatch]
+internal static class Fs76TailGuardPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterFlyByWireFilter;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(ControlsFilter.FlyByWire __instance, Aircraft aircraft, ControlInputs inputs)
+    {
+        try
+        {
+            if (!Fs76Template.Is(aircraft) || !aircraft.gearDeployed || aircraft.radarAlt > 10f) return;
+            float nose = Mathf.Asin(Mathf.Clamp(aircraft.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+            inputs.pitch = Fs76Domain.TailGuard(inputs.pitch, nose, __instance.maxPitchAngularVel);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Fs76TailGuardPatch), e);
+        }
+    }
+}

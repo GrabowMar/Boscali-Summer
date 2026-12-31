@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects.Immersion;
+using BoscaliSummer.Core.Effects.PostFx;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Effects;
@@ -38,7 +39,10 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
     private Vector3 lastAnglesDeg;
     private float cachedMach, cachedTurbulence, cachedGust;
     private int cockpitFrames;
-    private bool wasActive, enabledCached;
+    private bool wasActive, cockpitCleared, enabledCached;
+    private bool headOnCached, extraOnCached, machOnCached, comfortCached;
+    private float headStrengthCached = 1f, shakeStrengthCached = 1f;
+    private bool airframeAudioOnCached, windAudioOnCached, breathingOnCached, voiceWarningsOnCached;
 
     public string EffectId => "immersion";
 
@@ -49,22 +53,76 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
 
     public void Configure(ImmersionSettings value)
     {
-        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
+        BindSettings(settings, subscribe: false);
         settings = value;
-        if (settings != null)
-        {
-            settings.Enabled.SettingChanged += OnEnabledChanged;
-            enabledCached = settings.Enabled.Value;
-        }
-        else
-        {
-            enabledCached = false;
-        }
+        BindSettings(settings, subscribe: true);
+        if (settings != null) PilotOutfit.Choose(settings.PilotModel.Value);
+        SyncSettingsCache();
         if (settings != null && KneeboardGallery == null)
         {
             KneeboardGallery = new KneeboardGallery(settings, OnKneeboardChanged);
         }
         if (CockpitPilot.Live != null) CockpitPilot.Live.Configure(settings, KneeboardGallery);
+    }
+
+    private void BindSettings(ImmersionSettings value, bool subscribe)
+    {
+        if (value == null) return;
+        if (subscribe)
+        {
+            value.Enabled.SettingChanged += OnSettingChanged;
+            value.HeadMotionEnabled.SettingChanged += OnSettingChanged;
+            value.ExtraShakeEnabled.SettingChanged += OnSettingChanged;
+            value.MachBuffetEnabled.SettingChanged += OnSettingChanged;
+            value.HeadMotionStrength.SettingChanged += OnSettingChanged;
+            value.ComfortMotionEnabled.SettingChanged += OnSettingChanged;
+            value.ShakeStrength.SettingChanged += OnSettingChanged;
+            value.AirframeAudioEnabled.SettingChanged += OnSettingChanged;
+            value.WindAudioEnabled.SettingChanged += OnSettingChanged;
+            value.PilotBreathingEnabled.SettingChanged += OnSettingChanged;
+            value.VoiceWarningsEnabled.SettingChanged += OnSettingChanged;
+            value.PilotModel.SettingChanged += OnPilotModelChanged;
+        }
+        else
+        {
+            value.Enabled.SettingChanged -= OnSettingChanged;
+            value.HeadMotionEnabled.SettingChanged -= OnSettingChanged;
+            value.ExtraShakeEnabled.SettingChanged -= OnSettingChanged;
+            value.MachBuffetEnabled.SettingChanged -= OnSettingChanged;
+            value.HeadMotionStrength.SettingChanged -= OnSettingChanged;
+            value.ComfortMotionEnabled.SettingChanged -= OnSettingChanged;
+            value.ShakeStrength.SettingChanged -= OnSettingChanged;
+            value.AirframeAudioEnabled.SettingChanged -= OnSettingChanged;
+            value.WindAudioEnabled.SettingChanged -= OnSettingChanged;
+            value.PilotBreathingEnabled.SettingChanged -= OnSettingChanged;
+            value.VoiceWarningsEnabled.SettingChanged -= OnSettingChanged;
+            value.PilotModel.SettingChanged -= OnPilotModelChanged;
+        }
+    }
+
+    private void OnSettingChanged(object sender, EventArgs e) => SyncSettingsCache();
+
+    private void SyncSettingsCache()
+    {
+        if (settings == null)
+        {
+            enabledCached = false;
+            headOnCached = extraOnCached = machOnCached = comfortCached = false;
+            headStrengthCached = shakeStrengthCached = 0f;
+            airframeAudioOnCached = windAudioOnCached = breathingOnCached = voiceWarningsOnCached = false;
+            return;
+        }
+        enabledCached = settings.Enabled.Value;
+        headOnCached = settings.HeadMotionEnabled.Value;
+        extraOnCached = settings.ExtraShakeEnabled.Value;
+        machOnCached = settings.MachBuffetEnabled.Value;
+        headStrengthCached = settings.HeadMotionStrength.Value;
+        comfortCached = settings.ComfortMotionEnabled.Value;
+        shakeStrengthCached = settings.ShakeStrength.Value;
+        airframeAudioOnCached = settings.AirframeAudioEnabled.Value;
+        windAudioOnCached = settings.WindAudioEnabled.Value;
+        breathingOnCached = settings.PilotBreathingEnabled.Value;
+        voiceWarningsOnCached = settings.VoiceWarningsEnabled.Value;
     }
 
     private sealed class KneeboardPortAdapter : IKneeboardPort
@@ -81,8 +139,12 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         public Sprite Preview(int index) => KneeboardGallery != null ? KneeboardGallery.Preview(index) : null;
     }
 
-    private void OnEnabledChanged(object sender, EventArgs e) =>
-        enabledCached = settings != null && settings.Enabled.Value;
+    private void OnPilotModelChanged(object sender, EventArgs e)
+    {
+        if (settings == null) return;
+        PilotOutfit.Choose(settings.PilotModel.Value);
+        CockpitPilot.Live?.ResetForScene();    // binds again, in the new suit, on its next tick
+    }
 
     private static void OnKneeboardChanged()
     {
@@ -104,9 +166,12 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
 
     public void Dispose()
     {
-        if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
+        BindSettings(settings, subscribe: false);
+        settings = null;
+        SyncSettingsCache();
         if (KneeboardGallery != null) { KneeboardGallery.Release(); KneeboardGallery = null; }
         ReleaseFx();
+        SunGlare.ReleaseData();
         airframeAudio.Release();
         windAudio.Release();
         breathingAudio.Release();
@@ -123,7 +188,6 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         headMotion.Reset();
         shake.Release();
         sunGlare.Release();
-        SunGlare.ReleaseData();
         mfdGlow.Release();
         surfaces.Reset();
         vitals.Reset();
@@ -131,6 +195,7 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         visor.Release();
         lights.Release();
         ExplosionFlash.Reset();
+        PilotEyes.Rest();
         airframeAudio.Silence();
         windAudio.Silence();
         breathingAudio.Silence(true);
@@ -140,13 +205,17 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         cachedMach = cachedTurbulence = cachedGust = 0f;
         lastAnglesDeg = Vector3.zero;
         wasActive = false;
+        cockpitCleared = false;
     }
+
+    /// <summary>The pilot's eyes show the wound, so the game's red picture is not needed.</summary>
+    internal static bool ShowsWounds => Live != null && Live.enabledCached && PilotEyes.Ready;
 
     internal static void OnGunShot(Gun gun)
     {
         if (Live == null) return;
         Live.shake.OnShot(gun);
-        bool reduced = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+        bool reduced = FxBus.Profile.ReducedFlashes || (WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes());
         if (!reduced && gun != null && gun.info != null)
             ExplosionFlash.ReportGun(gun.transform.position, gun.info.massPerRound * gun.info.muzzleVelocity);
     }
@@ -158,16 +227,16 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         {
             lights.Kick(.6f);
         }
-        if (settings != null && settings.Enabled.Value) foley.Hit(pierce, blast);
+        if (enabledCached) foley.Hit(pierce, blast);
     }
 
     internal void ApplyCameraOffset(CameraStateManager cam)
     {
-        if (cam == null || cam.mainCamera == null || settings == null || !settings.Enabled.Value) return;
+        if (cam == null || cam.mainCamera == null || !enabledCached) return;
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
-        bool headOn = settings.HeadMotionEnabled.Value;
-        bool extraOn = settings.ExtraShakeEnabled.Value;
-        bool machOn = settings.MachBuffetEnabled.Value;
+        bool headOn = headOnCached;
+        bool extraOn = extraOnCached;
+        bool machOn = machOnCached;
 
         if (!headOn)
         {
@@ -176,15 +245,15 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         }
         else
         {
-            headMotion.Step(dt, settings.HeadMotionStrength.Value, true, physiology.Exertion01, physiology.ChestLift01,
-                settings.ComfortMotionEnabled.Value);
+            headMotion.Step(dt, headStrengthCached, true, physiology.Exertion01, physiology.ChestLift01,
+                comfortCached);
         }
 
         shake.Tick(FollowingUnit as Aircraft, IsCockpitActive, extraOn, machOn,
-            settings.ShakeStrength.Value, cachedMach, cachedTurbulence, cachedGust, dt);
+            shakeStrengthCached, cachedMach, cachedTurbulence, cachedGust, dt);
 
         var (cp, cy, cr) = ImmersionMath.ComposeMotion(shake.AnglesDeg.x, shake.AnglesDeg.y, shake.AnglesDeg.z,
-            settings.ShakeStrength.Value, settings.ComfortMotionEnabled.Value);
+            shakeStrengthCached, comfortCached);
         Vector3 composedShake = new Vector3(cp, cy, cr);
         Quaternion composedOffset = headMotion.Offset * Quaternion.Euler(composedShake);
         lastAnglesDeg = headMotion.AnglesDeg + composedShake;
@@ -241,67 +310,99 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
             lastAnglesDeg = Vector3.zero;
         }
 
+        ref readonly VisualProfile vp = ref FxBus.Profile;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         float ambient = level != null ? level.GetAmbientLight() : 1f;
-        float sunHeight = level != null && level.sun != null ? -level.sun.transform.forward.y : 1f;
+        bool hasSun = level != null && level.sun != null;
+        Vector3 toSun = hasSun ? -level.sun.transform.forward : Vector3.up;
+        float sunHeight = toSun.y;
         Camera eye = cam != null ? cam.mainCamera : null;
-        bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
+        bool reducedFlashes = vp.ReducedFlashes || (WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes());
+        bool sunGlareOn = vp.SunGlareTier >= 1 && !reducedFlashes;
         Vector4 stormFlash = WeatherState.StormFlash;
 
-        lights.Tick(aircraft, eye, sunHeight, cockpit, dt, stormFlash, reducedFlashes);
-
         bool weather = WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather;
-        float moisture = weather ? snap.Precipitation01 : 0f;
-        cachedTurbulence = weather ? snap.Turbulence01 : 0f;
-        cachedGust = weather ? snap.GustMps : 0f;
         float transmission = weather ? snap.DirectLightTransmission01 : 1f;
-        float airspeed = aircraft != null ? aircraft.speed : 0f;
         float altitude = aircraft != null ? aircraft.GlobalPosition().y : 0f;
-        float soundSpeed = ImmersionMath.SpeedOfSound(altitude);
-        cachedMach = soundSpeed > 1f ? airspeed / soundSpeed : 0f;
-        float slip01 = aircraft != null && aircraft.rb != null
-            ? Mathf.Clamp(Vector3.Dot(aircraft.rb.linearVelocity, aircraft.transform.right) / Mathf.Max(airspeed, 15f) * 3f, -1f, 1f) : 0f;
 
         PilotVitalsSample sample = cockpit ? vitals.Read(aircraft) : default;
         PilotCue cues = cockpit ? physiology.Step(sample, dt) : PilotCue.None;
         if (cockpit) vitals.ConsumeHits();
+        if (cockpit) PilotEyes.Set(physiology.Tunnel01, physiology.Daze01, physiology.Beat01, reducedFlashes || comfortCached);
+        else PilotEyes.Rest();
 
         if (CockpitPilot.Live != null)
             CockpitPilot.Live.Tick(aircraft, eye, cockpit, headMotion.ForceG, physiology.ChestLift01, ambient);
 
-        if (cockpit)
+        if (cockpit || !cockpitCleared)
         {
-            airframeAudio.TryRoute();
-            windAudio.TryRoute();
-            breathingAudio.TryRoute();
+            if (cockpit)
+            {
+                cockpitCleared = false;
+                float moisture = weather ? snap.Precipitation01 : 0f;
+                float cloudDensity = weather ? snap.CloudDensity01 : 0f;
+                float cloudShade = weather ? snap.CloudShade01 : (level != null && eye != null ? Mathf.Clamp01(level.GetCloudOcclusion(eye.transform.position)) : 0f);
+                float overcastGloom = CockpitAtmosphereMath.OvercastGloom(cloudShade, moisture, cloudDensity);
+                cachedTurbulence = weather ? snap.Turbulence01 : 0f;
+                cachedGust = weather ? snap.GustMps : 0f;
+                float airspeed = aircraft.speed;
+                float soundSpeed = ImmersionMath.SpeedOfSound(altitude);
+                cachedMach = soundSpeed > 1f ? airspeed / soundSpeed : 0f;
+                float slip01 = aircraft.rb != null
+                    ? Mathf.Clamp(Vector3.Dot(aircraft.rb.linearVelocity, aircraft.transform.right) / Mathf.Max(airspeed, 15f) * 3f, -1f, 1f) : 0f;
+
+                float rawSunFacing = eye != null && hasSun ? Mathf.Clamp01(Vector3.Dot(eye.transform.forward, toSun)) : 0f;
+                ControlInputs ctrl = aircraft.disabled ? null : aircraft.GetInputs();
+                float afterburner01 = ctrl != null ? Mathf.Clamp01((ctrl.throttle - 0.85f) / 0.15f) : 0f;
+                lights.Tick(aircraft, eye, sunHeight, true, dt, stormFlash, reducedFlashes,
+                    ambient, cloudDensity, cloudShade, moisture, transmission, rawSunFacing, toSun, afterburner01);
+
+                airframeAudio.TryRoute();
+                windAudio.TryRoute();
+                breathingAudio.TryRoute();
+                airframeAudio.Tick(headMotion.ForceG, dt, true, 1f, airframeAudioOnCached);
+                windAudio.Tick(airspeed, cachedGust, true, windAudioOnCached, udt, moisture, altitude,
+                    slip01, cachedTurbulence);
+                breathingAudio.Tick(cues, physiology, breathingOnCached);
+                foley.Tick(physiology.LoadG, dt, true);
+
+                mfdGlow.Tick(aircraft, true, ambient, vp.MfdGlowEnabled, overcastGloom, cloudDensity);
+                surfaces.Tick(aircraft, true, vp.SurfaceImmersionEnabled);
+
+                Vector3 sunViewport = new Vector3(.5f, .5f, 0f);
+                float sunFacing = rawSunFacing;
+                if (eye != null && hasSun)
+                {
+                    Transform eyeTransform = eye.transform;
+                    if (sunGlareOn) sunFacing *= sunGlare.DirectSun;
+                    sunViewport = eye.WorldToViewportPoint(eyeTransform.position + toSun * 100f);
+                }
+                float temp = weather ? snap.TemperatureC : 15f - .0065f * Mathf.Max(0f, altitude);
+                visor.Tick(cues, physiology, sunGlare.Visibility, ambient, temp, weather,
+                    vp.HelmetVisorEnabled, dt, sunViewport, sunFacing,
+                    cloudDensity, moisture, cloudShade, transmission, altitude, airspeed);
+            }
+            else
+            {
+                cockpitCleared = true;
+                lights.Tick(aircraft, eye, sunHeight, false, dt, stormFlash, reducedFlashes);
+                if (CockpitPilot.Live != null)
+                    CockpitPilot.Live.Tick(aircraft, eye, false, headMotion.ForceG, physiology.ChestLift01, ambient);
+                airframeAudio.Tick(headMotion.ForceG, dt, false, 1f, airframeAudioOnCached);
+                windAudio.Tick(0f, 0f, false, windAudioOnCached, udt, 0f, altitude, 0f, 0f);
+                breathingAudio.Tick(PilotCue.None, physiology, false);
+                mfdGlow.Tick(aircraft, false, ambient, vp.MfdGlowEnabled);
+                surfaces.Tick(aircraft, false, vp.SurfaceImmersionEnabled);
+                visor.Tick(PilotCue.None, physiology, 0f, ambient, 15f, false, false, dt, new Vector3(.5f, .5f, 0f), 0f);
+            }
         }
-        airframeAudio.Tick(headMotion.ForceG, dt, cockpit, 1f, settings.AirframeAudioEnabled.Value);
-        windAudio.Tick(airspeed, cachedGust, cockpit, settings.WindAudioEnabled.Value, udt, moisture, altitude,
-            slip01, cachedTurbulence);
-        breathingAudio.Tick(cues, physiology, cockpit && settings.PilotBreathingEnabled.Value);
-        foley.Tick(physiology.LoadG, dt, cockpit);
 
         Aircraft own = null;
         GameManager.GetLocalAircraft(out own);
-        warnings.Tick(own, settings.VoiceWarningsEnabled.Value, settings.Enabled.Value, cockpit);
+        warnings.Tick(own, voiceWarningsOnCached, enabledCached, cockpit);
 
         Camera cockpitCam = cam != null && cam.cockpitCamRender != null && cam.cockpitCamRender.enabled ? cam.cockpitCamRender : null;
-        sunGlare.Tick(level, eye, settings.SunGlareEnabled.Value, udt, transmission, cockpitCam);
-        mfdGlow.Tick(aircraft, cockpit, ambient, settings.MfdGlowEnabled.Value);
-        surfaces.Tick(aircraft, cockpit, settings.SurfaceImmersionEnabled.Value);
-
-        Vector3 sunViewport = new Vector3(.5f, .5f, 0f);
-        float sunFacing = 0f;
-        if (eye != null && level != null && level.sun != null)
-        {
-            Vector3 toSun = -level.sun.transform.forward;
-            sunFacing = Mathf.Clamp01(Vector3.Dot(eye.transform.forward, toSun));
-            if (settings.SunGlareEnabled.Value) sunFacing *= sunGlare.DirectSun;
-            sunViewport = eye.WorldToViewportPoint(eye.transform.position + toSun * 100f);
-        }
-        float temp = weather ? snap.TemperatureC : 15f - .0065f * Mathf.Max(0f, altitude);
-        visor.Tick(cues, physiology, sunGlare.Visibility, ambient, temp, weather,
-            cockpit && settings.HelmetVisorEnabled.Value, dt, sunViewport, sunFacing);
+        sunGlare.Tick(level, eye, sunGlareOn, udt, transmission, cockpitCam);
     }
 
     public void DescribeFx(IDictionary<string, object> state)
@@ -317,6 +418,7 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         state["immersionGlareWorldFresh"] = sunGlare.WorldDepthFresh;
         state["immersionGlareCockpitFresh"] = sunGlare.CockpitDepthFresh;
         state["immersionVisorSunLit"] = visor.SunLit;
+        state["immersionVisorAtmosMist"] = visor.AtmosMist;
         state["immersionMfdPanels"] = mfdGlow.PanelCount;
         state["immersionMfdBoost"] = mfdGlow.Boost;
         state["immersionCreaks"] = airframeAudio.Creaks;
@@ -332,5 +434,6 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         state["immersionSurfaces"] = surfaces.SurfaceCount;
         state["immersionVisorVisible"] = visor.Visible;
         state["immersionCockpitLight"] = lights.Intensity;
+        state["immersionCockpitScatter"] = lights.ScatterIntensity;
     }
 }

@@ -32,25 +32,19 @@ internal static class Jf45Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Jf45Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Jf45Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
-        {
-            Debug.LogWarning("[JF45] " + Jf45Domain.BundleName + " is not in the asset store.");
-            return;
-        }
-        model = bundle.LoadAsset<GameObject>(Jf45Domain.JsonKey);
-        if (model != null) AssetStore.UseGameShaders(model);
-        foreach (Material material in bundle.LoadAllAssets<Material>())
-        {
-            AssetStore.UseGameShader(material);
-            materials[material.name] = material;
-        }
+        model = AirframeInternals.LoadBundlePrefab(Jf45Domain.BundleName, MaxBundleBytes, Jf45Domain.JsonKey, null, materials);
+        if (model == null)
+            Debug.LogWarning("[JF45] " + Jf45Domain.BundleName + " is not in the asset store or missing prefab '" + Jf45Domain.JsonKey + "'.");
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Jf45Domain.BundleName, MaxBundleBytes, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Jf45Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         materials.Clear();
@@ -107,10 +101,8 @@ internal static class Jf45Visuals
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
-        Material art = materials[SkinName], pala = materials[SkinName + "_PALA"];
+        Material art = LoadMaterial(SkinName), pala = LoadMaterial(SkinName + "_PALA");
         Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
-        Texture2D scars = AirframeInternals.Map(Jf45Domain.InternalsBundleName, "Damage");
-        Texture2D dents = AirframeInternals.Map(Jf45Domain.InternalsBundleName, "NormalDmg");
         paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)pala.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
@@ -120,8 +112,8 @@ internal static class Jf45Visuals
         paint.SetTexture(ShaderIds.Normal, normal);
         paint.SetTexture(ShaderIds.Metallic, metal);
         paint.SetTexture(ShaderIds.AO, occlusion);
-        if (scars != null) paint.SetTexture(ShaderIds.BasecolorDmg, scars);
-        if (dents != null) paint.SetTexture(ShaderIds.NormalDmg, dents);
+        AirframeInternals.BindLazyMap(paint, ShaderIds.BasecolorDmg, Jf45Domain.InternalsBundleName, "Damage");
+        AirframeInternals.BindLazyMap(paint, ShaderIds.NormalDmg, Jf45Domain.InternalsBundleName, "NormalDmg");
         for (int i = 0; i < skins.Count; i++)
         {
             Material[] all = skins[i].sharedMaterials;

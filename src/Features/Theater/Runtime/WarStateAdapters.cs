@@ -11,8 +11,8 @@ using BoscaliSummer.Features.Theater.Domain;
 namespace BoscaliSummer.Features.Theater.Runtime;
 
 /// <summary>
-/// Translates the war model for other extensions: enemy generals spotted for strikes, commander cards, world events,
-/// contracts on the job board, morale and the count of bases held.
+/// Translates the sector war model for other extensions: spotted generals for strikes, commander cards,
+/// sortie contracts on the job board, neutral ops-cost stub, and sector/airbase census.
 /// </summary>
 internal sealed class WarStateAdapters :
     TheaterState.IHighCommandHandler,
@@ -23,14 +23,8 @@ internal sealed class WarStateAdapters :
     private readonly List<CommanderView> commanders = new List<CommanderView>(16);
     private readonly List<CommanderLogLine> commandLog = new List<CommanderLogLine>(8);
     private readonly List<SecondaryObjectiveView> objectives = new List<SecondaryObjectiveView>(16);
-    private readonly List<WarEventHistoryEntry> eventHistory = new List<WarEventHistoryEntry>(16);
-    private readonly HashSet<string> seenEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private int cachedCmdRevision = -1, cachedObjRevision = -1, selectedForHud;
-    private string lastEventKey = string.Empty, lastActionResult = string.Empty;
-    private ActiveEventView cachedEvent;
-    private WarEventHistoryEntry? activeHistoryCandidate;
-
-    internal bool HasEventOccurred(string id) => !string.IsNullOrEmpty(id) && seenEventIds.Contains(id);
+    private string lastActionResult = string.Empty;
 
     public WarStateAdapters(WarSpineService owner) => spine = owner;
 
@@ -48,35 +42,24 @@ internal sealed class WarStateAdapters :
         byte mySide = spine.SideOf(attacker);
         float maxSq = maxMetres > 0f ? maxMetres * maxMetres : float.MaxValue, bestD2 = float.MaxValue;
 
-        // Strictly Fog-of-War gated: only spotted enemy generals can be tasked as strike posts.
         IReadOnlyList<WarGeneral> generals = spine.Model.Generals;
-        if (generals.Count > 0)
+        for (int i = 0; i < generals.Count; i++)
         {
-            for (int i = 0; i < generals.Count; i++)
-            {
-                WarGeneral g = generals[i];
-                if (g.Side == 0 || g.Side == mySide || !g.IsAlive || !g.IsSpottedBy(mySide)) continue;
-                if (skip != null && skip(g.Id)) continue;
-                float dx = g.X - nearX, dz = g.Z - nearZ, d2 = dx * dx + dz * dz;
-                if (d2 > maxSq || d2 >= bestD2) continue;
-                bestD2 = d2;
-                string zoneName = spine.Model.TryGetZone(g.AttachmentTargetId, out Zone gz) && !string.IsNullOrEmpty(gz.Name)
-                    ? gz.Name
-                    : (g.IsInTransit ? "In Transit" : "Command Post");
-                target = new CommandPostTarget(
-                    g.Id,
-                    g.AttachmentKind == WarGeneralAttachmentKind.Objective ? spine.TryGetGeneralUnit(g.Id) : null,
-                    g.X, 0f, g.Z,
-                    g.RankTitle,
-                    g.Name,
-                    g.Trait.ToString(),
-                    zoneName,
-                    1800);
-            }
-            return target.Id != 0;
+            WarGeneral g = generals[i];
+            if (g.Side == 0 || g.Side == mySide || !g.IsAlive || !g.IsSpottedBy(mySide)) continue;
+            if (skip != null && skip(g.Id)) continue;
+            float dx = g.X - nearX, dz = g.Z - nearZ, d2 = dx * dx + dz * dz;
+            if (d2 > maxSq || d2 >= bestD2) continue;
+            bestD2 = d2;
+            string postName = g.AttachmentKind == WarGeneralAttachmentKind.Sector && spine.Model.TryGetSector(g.AttachmentTargetId, out Sector sec)
+                ? sec.Name
+                : (g.IsInTransit ? "In Transit" : "Command Post");
+            target = new CommandPostTarget(
+                g.Id,
+                g.AttachmentKind == WarGeneralAttachmentKind.Sector ? spine.TryGetGeneralUnit(g.Id) : null,
+                g.X, 0f, g.Z, g.RankTitle, g.Name, g.Trait.ToString(), postName, 1800);
         }
-
-        return false;
+        return target.Id != 0;
     }
 
     private IReadOnlyList<CommanderView> GetCommanders()
@@ -89,100 +72,35 @@ internal sealed class WarStateAdapters :
         byte localSide = WarState.LocalSide;
 
         IReadOnlyList<WarGeneral> generals = spine.Model.Generals;
-        if (generals.Count > 0)
+        for (int i = 0; i < generals.Count; i++)
         {
-            for (int i = 0; i < generals.Count; i++)
+            WarGeneral g = generals[i];
+            bool friendly = localSide != 0 && g.Side == localSide;
+            if (!friendly && localSide != 0 && !g.IsSpottedBy(localSide)) continue;
+            string post = g.AttachmentKind switch
             {
-                WarGeneral g = generals[i];
-                bool friendly = localSide != 0 && g.Side == localSide;
-                if (!friendly && localSide != 0 && !g.IsSpottedBy(localSide))
-                    continue;
-                string post = g.AttachmentKind switch
-                {
-                    WarGeneralAttachmentKind.TheaterHq => "THEATER HQ",
-                    WarGeneralAttachmentKind.Objective => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone oz) ? oz.Name : "IN THE FIELD",
-                    WarGeneralAttachmentKind.Factory => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone fz) ? $"FACTORY {fz.Name}" : "FACTORY",
-                    WarGeneralAttachmentKind.City => spine.Model.TryGetZone(g.AttachmentTargetId, out Zone cz) ? $"CITY {cz.Name}" : "CITY",
-                    _ => "RESERVE",
-                };
-                string statusLine = g.Status switch
-                {
-                    WarGeneralStatus.Kia => "KIA, PERMANENTLY LOST",
-                    WarGeneralStatus.InTransitRoad => $"IN TRANSIT (ROAD · {WarGeneralAi.FormatEta(g.TransitEtaS)})",
-                    WarGeneralStatus.InTransitAir => $"IN TRANSIT (AIR · {WarGeneralAi.FormatEta(g.TransitEtaS)})",
-                    _ => g.AttachmentKind == WarGeneralAttachmentKind.Unassigned ? "READY IN RESERVE" : $"COMMANDING {post}",
-                };
-                commanders.Add(new CommanderView(
-                    g.Id, 1, friendly, !g.IsAlive,
-                    g.Name, g.RankTitle, post, post,
-                    g.BonusSummary, statusLine, g.Id, null, 0f, g.X, g.Z, 1800, !g.IsAlive));
-            }
-            return commanders;
+                WarGeneralAttachmentKind.TheaterHq => "THEATER HQ",
+                WarGeneralAttachmentKind.Sector => spine.Model.TryGetSector(g.AttachmentTargetId, out Sector sec) ? sec.Name : "SECTOR",
+                WarGeneralAttachmentKind.Group => spine.Model.FindGroup(g.AttachmentTargetId)?.Name ?? "ARMY GROUP",
+                _ => "RESERVE",
+            };
+            string statusLine = g.Status switch
+            {
+                WarGeneralStatus.Kia => "KIA, PERMANENTLY LOST",
+                WarGeneralStatus.InTransitRoad => $"IN TRANSIT (ROAD / {Mathf.CeilToInt(g.TransitEtaS)}s)",
+                WarGeneralStatus.InTransitAir => $"IN TRANSIT (AIR / {Mathf.CeilToInt(g.TransitEtaS)}s)",
+                _ => g.AttachmentKind == WarGeneralAttachmentKind.Unassigned ? "READY IN RESERVE" : $"COMMANDING {post}",
+            };
+            commanders.Add(new CommanderView(
+                g.Id, 1, friendly, !g.IsAlive, g.Name, g.RankTitle, post, post,
+                g.BonusSummary, statusLine, g.Id, null, 0f, g.X, g.Z, 1800, !g.IsAlive));
         }
-
         return commanders;
     }
 
     public event Action<ActiveEventView> EventStarted;
     bool TheaterState.IActiveEventsHandler.Available => WarState.Available;
-    ActiveEventView TheaterState.IActiveEventsHandler.Current => GetCurrentEventView();
-
-    internal void NotifyEventTick()
-    {
-        ActiveEventView view = GetCurrentEventView();
-        string key = view != null ? $"{view.Id}:{view.StartedAtMissionTime:0.0}" : string.Empty;
-        if (!string.Equals(key, lastEventKey, StringComparison.Ordinal))
-        {
-            if (activeHistoryCandidate.HasValue)
-            {
-                RecordHistory(activeHistoryCandidate.Value);
-                activeHistoryCandidate = null;
-            }
-            lastEventKey = key;
-            if (view != null)
-            {
-                WarWorldEvent raw = spine.Model.ActiveWorldEvent;
-                WarEventDef def = WarEventCatalog.Find(raw.Id);
-                activeHistoryCandidate = new WarEventHistoryEntry(
-                    raw.Id,
-                    raw.Title,
-                    raw.Summary,
-                    raw.PosterId,
-                    raw.TargetSide,
-                    raw.StartedAt,
-                    raw.EndsAt,
-                    def != null ? def.Tier : WarEventTier.Medium,
-                    def != null ? def.Category : WarEventCategory.Economic);
-                seenEventIds.Add(raw.Id);
-                        EventStarted?.Invoke(view);
-            }
-        }
-    }
-
-    private void RecordHistory(WarEventHistoryEntry entry)
-    {
-        int cap = spine.EventSettings != null ? Math.Clamp(spine.EventSettings.HistoryLength.Value, 0, 16) : 16;
-        if (cap <= 0) return;
-        eventHistory.Insert(0, entry);
-        while (eventHistory.Count > cap) eventHistory.RemoveAt(eventHistory.Count - 1);
-    }
-
-    private ActiveEventView GetCurrentEventView()
-    {
-        WarWorldEvent ev = spine.Model.ActiveWorldEvent;
-        if (ev == null || string.IsNullOrEmpty(ev.Id)) { cachedEvent = null; return null; }
-        if (cachedEvent != null && string.Equals(cachedEvent.Id, ev.Id, StringComparison.Ordinal) &&
-            MathF.Abs(cachedEvent.StartedAtMissionTime - ev.StartedAt) < 0.1f) return cachedEvent;
-        WarEventDef def = WarEventCatalog.Find(ev.Id);
-        string category = def != null ? WarEventCatalog.CategoryLabel(def.Category) : "STRATEGIC";
-        string tier = def != null ? WarEventCatalog.TierLabel(def.Tier) : "WORLD";
-        bool isSuper = def != null && def.Tier == WarEventTier.Super;
-        string flavor = def != null && !string.IsNullOrEmpty(def.Briefing) ? def.Briefing : ev.Summary;
-        string target = spine.SideDisplayName(ev.TargetSide);
-        cachedEvent = new ActiveEventView(ev.Id, ev.Title, flavor, category, tier, target, isSuper,
-            ev.PosterId, ev.Summary, Array.Empty<ActiveEventStep>(), ev.StartedAt, ev.EndsAt);
-        return cachedEvent;
-    }
+    ActiveEventView TheaterState.IActiveEventsHandler.Current => null;
 
     float TheaterState.IActiveEventsHandler.SupportCostMultiplierFor(ulong playerId)
     {
@@ -191,13 +109,7 @@ internal sealed class WarStateAdapters :
     }
 
     float TheaterState.IActiveEventsHandler.SupportCooldownMultiplierFor(ulong playerId) => 1f;
-
-    bool TheaterState.IActiveEventsHandler.AffectsFaction(string factionName)
-    {
-        WarWorldEvent ev = spine.Model.ActiveWorldEvent;
-        if (ev == null || string.IsNullOrEmpty(ev.Id)) return false;
-        return ev.TargetSide == 0 || SideByName(factionName) == ev.TargetSide;
-    }
+    bool TheaterState.IActiveEventsHandler.AffectsFaction(string factionName) => false;
 
     string TheaterState.IActiveEventsHandler.PriceSummaryForFaction(string factionName)
     {
@@ -207,7 +119,7 @@ internal sealed class WarStateAdapters :
     }
 
     IReadOnlyList<SecondaryObjectiveView> SecondaryObjectivesState.IView.Objectives => GetObjectives();
-    string SecondaryObjectivesState.IView.Status => WarState.Available ? "Contracts driven by War Spine" : "Waiting for theater";
+    string SecondaryObjectivesState.IView.Status => WarState.Available ? "Contracts driven by sectors" : "Waiting for theater";
     int SecondaryObjectivesState.IView.ActiveLimit => 2;
     bool SecondaryObjectivesState.IView.IsFresh => WarState.Available;
     float SecondaryObjectivesState.IView.SnapshotAgeSeconds => WarState.Available ? 0f : float.MaxValue;
@@ -251,7 +163,7 @@ internal sealed class WarStateAdapters :
             {
                 WarContractKind.Sead => ObjectiveFamily.Electronic,
                 WarContractKind.ConvoyEscort or WarContractKind.ConvoyInterdict => ObjectiveFamily.Logistics,
-                WarContractKind.StrikeHq or WarContractKind.HuntOps or WarContractKind.Cas or WarContractKind.SiegeSupport or WarContractKind.VipStrike => ObjectiveFamily.Strike,
+                WarContractKind.StrikeHq or WarContractKind.HuntOps or WarContractKind.Cas or WarContractKind.SiegeSupport or WarContractKind.VipStrike or WarContractKind.PlantStrike => ObjectiveFamily.Strike,
                 _ => ObjectiveFamily.AirCover,
             };
             var tasking = new ObjectiveTasking(fam, ObjectiveAsset.Site, ObjectiveContact.Known, 0f,
@@ -304,37 +216,10 @@ internal sealed class WarStateAdapters :
 
     private void ReleaseJob(int id) { if (selectedForHud == id) selectedForHud = 0; }
 
-    public bool TryGetMorale(int factionId, out float morale)
-    {
-        morale = 50f;
-        byte side = SideForId(factionId);
-        if (side == 0) return false;
-        morale = spine.Model.GetMorale(side);
-        return true;
-    }
-
-    public bool TryGetContractMultiplier(int factionId, out float multiplier)
-    {
-        multiplier = 1f;
-        if (!TryGetMorale(factionId, out float morale)) return false;
-        multiplier = WarTheaterRules.ContractMultiplier(morale);
-        return true;
-    }
-
-    public bool TryGetShownMorale(int factionId, out float morale, out float contractMultiplier)
-    {
-        contractMultiplier = 1f;
-        if (!TryGetMorale(factionId, out morale)) return false;
-        contractMultiplier = WarTheaterRules.ContractMultiplier(morale);
-        return true;
-    }
-
-    public void AwardMorale(int factionId, float delta)
-    {
-        if (!GameAccess.IsServer()) return;
-        byte side = SideForId(factionId);
-        if (side != 0) WarTheaterRules.AdjustMorale(spine.Model, side, delta);
-    }
+    public bool TryGetMorale(int factionId, out float morale) { morale = 50f; return false; }
+    public bool TryGetContractMultiplier(int factionId, out float multiplier) { multiplier = 1f; return false; }
+    public bool TryGetShownMorale(int factionId, out float morale, out float contractMultiplier) { morale = 50f; contractMultiplier = 1f; return false; }
+    public void AwardMorale(int factionId, float delta) { }
 
     public bool TryMeasureCensus(FactionHQ hq, out TheaterCensus census)
     {
@@ -343,29 +228,29 @@ internal sealed class WarStateAdapters :
         byte side = spine.SideOf(hq);
         if (side == 0) return false;
         int ownBases = 0, enemyBases = 0, neutralBases = 0, ownSectors = 0, enemySectors = 0;
+        bool anyContested = false;
         IReadOnlyList<Zone> zones = spine.Model.Zones;
         for (int i = 0; i < zones.Count; i++)
         {
             Zone z = zones[i];
-            if (z.Kind == WarZoneKind.Airbase)
-            {
-                if (z.Owner == 0) neutralBases++;
-                else if (z.Owner == side) ownBases++;
-                else enemyBases++;
-            }
-            if (z.Owner == side) ownSectors++;
-            else if (z.Owner != 0) enemySectors++;
+            if (z.Kind != WarZoneKind.Airbase) continue;
+            if (z.Owner == 0) neutralBases++;
+            else if (z.Owner == side) ownBases++;
+            else enemyBases++;
+        }
+        IReadOnlyList<Sector> sectors = spine.Model.Sectors;
+        for (int i = 0; i < sectors.Count; i++)
+        {
+            Sector s = sectors[i];
+            if (s.Owner == side) ownSectors++;
+            else if (s.Owner != 0) enemySectors++;
+            if (s.IsContested) anyContested = true;
         }
         census.Known = true;
         census.BasesFriendly = (short)ownBases; census.BasesHostile = (short)enemyBases; census.BasesNeutral = (short)neutralBases;
         census.SectorsFriendly = (short)ownSectors; census.SectorsHostile = (short)enemySectors;
-        bool activeAir = spine.Model.AirPackages.Count > 0;
-        // A spent or resting attack stays on the books for minutes; it is no ground contact.
-        bool activeOps = false;
-        for (int i = 0; i < spine.Model.Offensives.Count; i++)
-            activeOps |= spine.Model.Offensives[i].Phase is WarOffensivePhase.BuildUp or WarOffensivePhase.Attack;
-        census.Threat = (byte)(activeOps ? 2 : activeAir ? 3 : 4);
-        census.ThreatWhy = activeOps ? TheaterThreatWhy.GroundContact : TheaterThreatWhy.Nominal;
+        census.Threat = (byte)(anyContested ? 2 : 4);
+        census.ThreatWhy = anyContested ? TheaterThreatWhy.GroundContact : TheaterThreatWhy.Nominal;
         return true;
     }
 
@@ -378,19 +263,13 @@ internal sealed class WarStateAdapters :
 
     public void Reset()
     {
-        EventStarted = null; commanders.Clear(); commandLog.Clear(); objectives.Clear();
-        eventHistory.Clear(); seenEventIds.Clear(); activeHistoryCandidate = null;
-        cachedCmdRevision = cachedObjRevision = -1; lastEventKey = lastActionResult = string.Empty;
-        cachedEvent = null; selectedForHud = 0;
-    }
-
-    private byte SideForId(int factionId)
-    {
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs != null)
-            foreach (FactionHQ hq in hqs)
-                if (hq != null && hq.GetInstanceID() == factionId) return spine.SideOf(hq);
-        return 0;
+        EventStarted = null;
+        commanders.Clear();
+        commandLog.Clear();
+        objectives.Clear();
+        cachedCmdRevision = cachedObjRevision = -1;
+        lastActionResult = string.Empty;
+        selectedForHud = 0;
     }
 
     private byte SideByName(string name)

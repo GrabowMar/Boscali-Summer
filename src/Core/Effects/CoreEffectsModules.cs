@@ -43,6 +43,7 @@ internal static class CoreEffectsModules
         public override void Install(ModuleContext ctx)
         {
             var settings = new FireAndDestructionSettings(ctx);
+            ctx.OnTeardown(settings.Unsubscribe);
             WorldFireService fire = ctx.AddSceneService<WorldFireService>(25);
             fire.Configure(settings, ctx.Registry.Diagnostics);
             var ruins = new RuinLedger();
@@ -131,6 +132,7 @@ internal static class CoreEffectsModules
             typeof(CockpitHeadResetPatch),
             typeof(GunShotShakePatch),
             typeof(PlayerHitPatch),
+            typeof(HurtPicturePatch),
             typeof(RadarToneCapturePatch),
             typeof(RadarToneSwapPatch),
             typeof(ThreatListAlertExemptPatch),
@@ -148,17 +150,25 @@ internal static class CoreEffectsModules
             typeof(ParkedLeavePatch),
             typeof(ParkedNavLightPatch),
             typeof(NuclearShockwavePatch),
+            typeof(IrFlareLaunchPatch),
+            typeof(IrFlareEmitPatch),
+            typeof(SpecialFlareLaunchPatch),
+            typeof(SpecialFlareEmitPatch),
+            typeof(JetAfterburnerMpbPatch),
+            typeof(JetNozzleHeatHazeCullPatch),
+            typeof(ConstantSpeedPropPerfPatch),
+            typeof(PropFanPerfPatch),
+            typeof(VanillaVaporSuppressPatch),
+            typeof(PrefabImpactCheckoutPatch),
+            typeof(PrefabImpactFxPatch),
+            typeof(TracerCrispnessPatch),
         };
 
         public override void Install(ModuleContext ctx)
         {
             ctx.BindState(
                 SunGlare.Prewarm,
-                () =>
-                {
-                    SoftTones.Master = null;
-                    SoftTones.Soft = null;
-                });
+                SoftTones.Release);
             var settings = new ImmersionSettings(ctx);
 
             var immersion = new CockpitImmersionService(ctx.RuntimeRoot);

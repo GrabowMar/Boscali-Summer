@@ -1,3 +1,4 @@
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ui.Pure;
@@ -34,6 +35,14 @@ public static class AvText
         t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
     }
 
+    public static void Clip(TMP_Text t, bool wrap)
+    {
+        if (t == null) return;
+        if (t.enableAutoSizing) t.enableAutoSizing = false;
+        t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+        t.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
     public static void Size(TMP_Text t, float size)
     {
         if (t == null) return;
@@ -54,6 +63,9 @@ public static class AvText
         t.text = v;
         return true;
     }
+
+    public static bool Set(TMP_Text t, ref Utf16ValueStringBuilder sb, ref ulong lastHash) =>
+        AvZString.Set(t, ref sb, ref lastHash);
 
     private sealed class Measured
     {

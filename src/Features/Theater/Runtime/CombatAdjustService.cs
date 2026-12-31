@@ -24,6 +24,7 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         public Vector3 Offset;
     }
 
+    public static bool AnyFog { get; private set; }
     public static CombatAdjustService Active { get; private set; }
 
     private readonly MissileBook book = new MissileBook();
@@ -32,14 +33,18 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
     private readonly ShipDecoys decoys = new ShipDecoys();
     private readonly Emcon emcon = new Emcon();
     private readonly Dictionary<uint, FogCacheEntry> fogCache = new Dictionary<uint, FogCacheEntry>(256);
-    private float nextFast, nextSlow, nextExpiry, nextConfig, lastNow;
+    private float nextFast, nextSlow, nextExpiry, lastNow;
 
     private bool wasEnabled;
+    private bool subscribed;
     private bool cachedEnabled, cachedLinkOn, cachedFogOn, cachedExpiryOn, cachedFaultsOn;
     private bool cachedSmokeOn, cachedDecoysOn, cachedEmconOn;
     private float cachedFogScale = 1f;
     private float cachedLinkCloseRangeM = 3000f;
     private float cachedLinkChance = 0.25f;
+    private float cachedTrackExpirySeconds = 180f;
+    private float cachedMissileFailChance = 0.08f;
+    private float cachedCountermeasureScale = 1.5f;
 
     public CombatAdjustSettings Settings { get; private set; }
     public bool ExternalCombat { get; private set; }
@@ -53,18 +58,75 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
 
     public void Configure(CombatAdjustSettings settings, bool external)
     {
+        bool wasSub = subscribed;
+        if (wasSub) UnsubscribeSettings();
         Settings = settings;
         ExternalCombat = external;
+        if (wasSub) SubscribeSettings();
         RefreshCachedConfig();
         wasEnabled = cachedEnabled;
     }
 
-    internal void Bind() => Active = this;
+    internal void Bind()
+    {
+        Active = this;
+        SubscribeSettings();
+        RefreshCachedConfig();
+        AnyFog = cachedFogOn;
+    }
 
     internal void Unbind()
     {
+        UnsubscribeSettings();
         ResetForScene();
-        if (Active == this) Active = null;
+        if (Active == this)
+        {
+            Active = null;
+            AnyFog = false;
+        }
+    }
+
+    private void OnSettingChanged(object sender, EventArgs e) => RefreshCachedConfig();
+    private void OnProfileChanged() => RefreshCachedConfig();
+
+    private void SubscribeSettings()
+    {
+        if (subscribed) return;
+        subscribed = true;
+        MissionProfile.Changed += OnProfileChanged;
+        if (Settings == null) return;
+        Settings.Enabled.SettingChanged += OnSettingChanged;
+        Settings.LinkDiscipline.SettingChanged += OnSettingChanged;
+        Settings.LinkChance.SettingChanged += OnSettingChanged;
+        Settings.LinkCloseRangeKm.SettingChanged += OnSettingChanged;
+        Settings.TrackFog.SettingChanged += OnSettingChanged;
+        Settings.FogScale.SettingChanged += OnSettingChanged;
+        Settings.TrackExpirySeconds.SettingChanged += OnSettingChanged;
+        Settings.MissileFailChance.SettingChanged += OnSettingChanged;
+        Settings.CountermeasureScale.SettingChanged += OnSettingChanged;
+        Settings.ArmourSmoke.SettingChanged += OnSettingChanged;
+        Settings.ShipDecoys.SettingChanged += OnSettingChanged;
+        Settings.SamEmcon.SettingChanged += OnSettingChanged;
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (!subscribed) return;
+        subscribed = false;
+        MissionProfile.Changed -= OnProfileChanged;
+        if (Settings == null) return;
+        Settings.Enabled.SettingChanged -= OnSettingChanged;
+        Settings.LinkDiscipline.SettingChanged -= OnSettingChanged;
+        Settings.LinkChance.SettingChanged -= OnSettingChanged;
+        Settings.LinkCloseRangeKm.SettingChanged -= OnSettingChanged;
+        Settings.TrackFog.SettingChanged -= OnSettingChanged;
+        Settings.FogScale.SettingChanged -= OnSettingChanged;
+        Settings.TrackExpirySeconds.SettingChanged -= OnSettingChanged;
+        Settings.MissileFailChance.SettingChanged -= OnSettingChanged;
+        Settings.CountermeasureScale.SettingChanged -= OnSettingChanged;
+        Settings.ArmourSmoke.SettingChanged -= OnSettingChanged;
+        Settings.ShipDecoys.SettingChanged -= OnSettingChanged;
+        Settings.SamEmcon.SettingChanged -= OnSettingChanged;
     }
 
     public void ResetForScene()
@@ -74,7 +136,7 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         smoke.Clear();
         decoys.Clear();
         fogCache.Clear();
-        nextFast = nextSlow = nextExpiry = nextConfig = lastNow = 0f;
+        nextFast = nextSlow = nextExpiry = lastNow = 0f;
         RefreshCachedConfig();
     }
 
@@ -84,6 +146,7 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         {
             cachedEnabled = cachedLinkOn = cachedFogOn = cachedExpiryOn = cachedFaultsOn = false;
             cachedSmokeOn = cachedDecoysOn = cachedEmconOn = false;
+            if (Active == this) AnyFog = false;
             return;
         }
         bool enabled = Settings.Enabled.Value && MissionProfile.AllowsModule("combat");
@@ -91,7 +154,8 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         cachedEnabled = enabled;
         cachedLinkOn = own && Settings.LinkDiscipline.Value;
         cachedFogOn = own && Settings.TrackFog.Value;
-        cachedExpiryOn = own && Settings.TrackExpirySeconds.Value > 0f;
+        cachedTrackExpirySeconds = Settings.TrackExpirySeconds.Value;
+        cachedExpiryOn = own && cachedTrackExpirySeconds > 0f;
         cachedFaultsOn = own;
         cachedSmokeOn = enabled && Settings.ArmourSmoke.Value;
         cachedDecoysOn = enabled && Settings.ShipDecoys.Value;
@@ -104,6 +168,9 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         }
         cachedLinkCloseRangeM = Settings.LinkCloseRangeKm.Value * 1000f;
         cachedLinkChance = Settings.LinkChance.Value;
+        cachedMissileFailChance = Settings.MissileFailChance.Value;
+        cachedCountermeasureScale = Settings.CountermeasureScale.Value;
+        if (Active == this) AnyFog = cachedFogOn;
     }
 
     public void Tick(float deltaTime)
@@ -112,12 +179,6 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         float now = Time.timeSinceLevelLoad;
         if (now < lastNow) ResetForScene();
         lastNow = now;
-
-        if (now >= nextConfig)
-        {
-            nextConfig = now + 1f;
-            RefreshCachedConfig();
-        }
 
         if (!cachedEnabled)
         {
@@ -149,7 +210,7 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         if (cachedExpiryOn && now >= nextExpiry)
         {
             nextExpiry = now + 5f;
-            try { expiry.Sweep(now, Settings.TrackExpirySeconds.Value, book); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Expiry", e); }
+            try { expiry.Sweep(now, cachedTrackExpirySeconds, book); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Expiry", e); }
         }
     }
 
@@ -220,7 +281,7 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
         MissileBook.Entry e = book.Add(missile);
         if (e == null || e.Kind == SeekerKind.None || e.Kind == SeekerKind.Shell) return;
         uint id = MissileBook.Id(missile);
-        switch (MissileFaults.Roll(id, Settings.MissileFailChance.Value, e.Fusable))
+        switch (MissileFaults.Roll(id, cachedMissileFailChance, e.Fusable))
         {
             case Fault.DudFuse:
                 e.Dud = true;
@@ -231,7 +292,7 @@ internal sealed class CombatAdjustService : ITickRunner, ISceneService
                 e.FailDirection = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 break;
         }
-        float scale = Settings.CountermeasureScale.Value;
+        float scale = cachedCountermeasureScale;
         if (scale <= 1f) return;
         MissileSeeker seeker = MissileBook.SeekerOf(missile);
         if (seeker is IRSeeker ir) { ir.flareRejectionBase /= scale; ir.flareRejectionExtra /= scale; }

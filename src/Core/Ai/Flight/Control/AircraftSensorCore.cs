@@ -58,7 +58,7 @@ internal sealed class AircraftSensorCore
             R = r.AngularVelocity.Y * Scalar.Rad2Deg,
             Tas = tas,
             Qbar = 0.5f * r.AirDensity * tas * tas,
-            Nz = Vec3.Dot(acc, r.Up) / Scalar.G + r.Up.Y,
+            Nz = Vec3.Dot(acc, r.Up) / Scalar.G + r.Up.Y * (Scalar.Pull / Scalar.G),
             RadarAlt = r.RadarAlt,
             Throttle = r.Throttle,
             RotorRpm = r.RotorRpm,

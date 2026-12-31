@@ -111,6 +111,23 @@ internal static class CustomFactionKit
             FactionRegistry.factionLookup.Remove(key);
         FactionRegistry.HQLookup.Remove(faction);
     }
+
+    internal static void DestroyAsset(Faction faction)
+    {
+        if (faction == null) return;
+        Sprite colorLogo = faction.factionColorLogo;
+        Sprite grayLogo = faction.factionGrayscaleLogo;
+        Texture2D colorTex = colorLogo != null ? colorLogo.texture : null;
+        Texture2D grayTex = grayLogo != null ? grayLogo.texture : null;
+        faction.factionColorLogo = null;
+        faction.factionHeaderSprite = null;
+        faction.factionGrayscaleLogo = null;
+        if (grayLogo != null && grayLogo != colorLogo) UnityEngine.Object.Destroy(grayLogo);
+        if (colorLogo != null) UnityEngine.Object.Destroy(colorLogo);
+        if (grayTex != null && grayTex != colorTex) UnityEngine.Object.Destroy(grayTex);
+        if (colorTex != null) UnityEngine.Object.Destroy(colorTex);
+        UnityEngine.Object.Destroy(faction);
+    }
 }
 
 /// <summary>
@@ -143,6 +160,7 @@ internal sealed class ExtraSide
         Hq = null;
         UnitIds.Clear();
         UnitPids.Clear();
+        ExtraSides.RefreshAnyHq();
     }
 
     internal FactionHQ Ensure()
@@ -185,6 +203,7 @@ internal sealed class ExtraSide
             }
             if (MissionManager.CurrentMission != null) MissionManager.CurrentMission.EnsureFactionExists(Faction, out _);
             Hq = hq;
+            ExtraSides.RefreshAnyHq();
             log?.LogInfo(Key == SideNames.Pmc ? "[Pmc] HQ made." : "[Pmc] " + Key + " HQ made.");
         }
         catch (Exception e)
@@ -216,8 +235,22 @@ internal static class ExtraSides
 {
     internal static ExtraSide Pmc, Pirates;
     internal static ExtraSide[] All = Array.Empty<ExtraSide>();
+    internal static bool AnyHq { get; private set; }
     internal static ServerObjectManager Som;
     internal static ManualLogSource Log;
+
+    internal static void RefreshAnyHq()
+    {
+        for (int i = 0; i < All.Length; i++)
+        {
+            if (All[i].Hq != null)
+            {
+                AnyHq = true;
+                return;
+            }
+        }
+        AnyHq = false;
+    }
 
     internal static void Install(ConfigEntry<string> tag, ConfigEntry<string> displayName, ConfigEntry<string> color, ManualLogSource log)
     {
@@ -236,9 +269,11 @@ internal static class ExtraSides
         foreach (ExtraSide side in All)
         {
             side.Forget();
+            CustomFactionKit.DestroyAsset(side.Faction);
             side.Faction = null;
         }
         All = Array.Empty<ExtraSide>();
+        AnyHq = false;
         Pmc = null;
         Pirates = null;
         Som = null;
@@ -247,27 +282,33 @@ internal static class ExtraSides
 
     internal static ExtraSide Of(FactionHQ hq)
     {
-        if (hq == null) return null;
-        foreach (ExtraSide side in All) if (side.Owns(hq)) return side;
+        if (!AnyHq || hq == null) return null;
+        for (int i = 0; i < All.Length; i++)
+            if (All[i].Owns(hq)) return All[i];
         return null;
     }
 
     internal static ExtraSide Of(Faction faction)
     {
-        if (faction == null) return null;
-        foreach (ExtraSide side in All) if (side.Faction == faction) return side;
+        if (All.Length == 0 || faction == null) return null;
+        for (int i = 0; i < All.Length; i++)
+            if (All[i].Faction == faction) return All[i];
         return null;
     }
 
     internal static ExtraSide Named(string name)
     {
-        foreach (ExtraSide side in All) if (side.Faction != null && side.Key == name) return side;
+        if (All.Length == 0 || name == null) return null;
+        for (int i = 0; i < All.Length; i++)
+            if (All[i].Faction != null && All[i].Key == name) return All[i];
         return null;
     }
 
     internal static bool Holds(int unitInstanceId)
     {
-        foreach (ExtraSide side in All) if (side.UnitIds.Contains(unitInstanceId)) return true;
+        if (!AnyHq) return false;
+        for (int i = 0; i < All.Length; i++)
+            if (All[i].UnitIds.Contains(unitInstanceId)) return true;
         return false;
     }
 
@@ -281,7 +322,7 @@ internal static class ExtraSides
     }
 
     private static bool ReadFloat(string part, out float value) =>
-        float.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        float.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && float.IsFinite(value);
 
     private static Faction Build(string key, string tag, string displayName, Color color)
     {

@@ -149,7 +149,7 @@ internal sealed class CommsNet
         NetworkClient client;
         try { client = ClientOf(GameAccess.NetworkManagerOrNull); }
         catch (Exception ex) { ModLog.WarnOnce("CommsNet.SendUpClient", ex); return false; }
-        if (net == null || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
+        if (net == null || !NetHub.CanSendToServer(client))
             return false;
         net.SendToServer(new CommsUpMessage
         {
@@ -207,8 +207,8 @@ internal sealed class CommsNet
 
     internal void ReceiveUp(INetworkPlayer sender, CommsUpMessage message)
     {
-        if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion || sender == null ||
-            !sender.IsAuthenticated || !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null)
+        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("comms") || message.Protocol != ProtocolVersion ||
+            !NetChannels.TryResolveSender(sender, out Player player))
             return;
 
         ulong id = PlayerIdentity.Of(player);
@@ -242,13 +242,8 @@ internal sealed class CommsNet
 
     internal void ReceiveDown(INetworkPlayer sender, CommsDownMessage message)
     {
-        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            sender == null || !sender.IsAuthenticated || !sender.IsConnected)
-            return;
-        NetworkClient client;
-        try { client = ClientOf(GameAccess.NetworkManagerOrNull); }
-        catch (Exception ex) { ModLog.WarnOnce("CommsNet.ReceiveDownClient", ex); return; }
-        if (client == null || !client.Active || !client.IsConnected || !ReferenceEquals(sender, client.Player))
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("comms") || message.Protocol != ProtocolVersion ||
+            !NetHub.IsCurrentServerPeer(sender))
             return;
         if (service != null)
             service.ApplyRemote(new CommsEnvelope
@@ -388,8 +383,13 @@ internal static class CommsWire
         int count = points == null ? 0 : System.Math.Min(points.Length & ~1, StrokeCodec.MaxPoints * 2);
         w.WritePackedInt32(count);
         if (count == 0) return;
-        int[] deltas = StrokeCodec.ToDeltas(points);
-        for (int i = 0; i < count; i++) w.WritePackedInt32(deltas[i]);
+        w.WritePackedInt32(points[0]);
+        w.WritePackedInt32(points[1]);
+        for (int i = 2; i < count; i += 2)
+        {
+            w.WritePackedInt32(points[i] - points[i - 2]);
+            w.WritePackedInt32(points[i + 1] - points[i - 1]);
+        }
     }
 
     private static bool ReadPoints(NetworkReader r, out int[] points)
@@ -398,9 +398,15 @@ internal static class CommsWire
         int count = r.ReadPackedInt32();
         if (count < 0 || count > StrokeCodec.MaxPoints * 2 || (count & 1) != 0) return false;
         if (count == 0) return true;
-        var deltas = new int[count];
-        for (int i = 0; i < count; i++) deltas[i] = r.ReadPackedInt32();
-        points = StrokeCodec.FromDeltas(deltas);
+        var decoded = new int[count];
+        decoded[0] = r.ReadPackedInt32();
+        decoded[1] = r.ReadPackedInt32();
+        for (int i = 2; i < count; i += 2)
+        {
+            decoded[i] = unchecked(decoded[i - 2] + r.ReadPackedInt32());
+            decoded[i + 1] = unchecked(decoded[i - 1] + r.ReadPackedInt32());
+        }
+        points = decoded;
         return true;
     }
 

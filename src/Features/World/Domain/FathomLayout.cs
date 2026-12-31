@@ -50,6 +50,9 @@ internal static class FathomLayout
     // Is she beyond saving? whole: what is left of her buoyancy, 1 when no room has flooded; upright: up against the sky, 1 on an even keel.
     internal static bool Lost(float whole, float depth, float upright) => whole < Under * 0.95f || depth > CrushDepth || upright < 0.7f;
 
+    // May a missile leave now? At any speed and on the way up or down, but not from so deep that it would not reach the air, nor from a hull that lies over.
+    internal static bool CanLaunch(float depth, float upright) => depth < LaunchDepth + 2f && upright > 0.95f;
+
     // The tubes are emptied from forward: which cell the next missile leaves from, and which still hold one.
     internal static int NextCell(int cells, int loaded) => cells - loaded;
     internal static bool Loaded(int cell, int cells, int loaded) => cell >= cells - loaded;

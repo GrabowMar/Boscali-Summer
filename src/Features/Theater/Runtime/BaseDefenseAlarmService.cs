@@ -26,6 +26,11 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
     private readonly BaseAlarmMemory alarms = new BaseAlarmMemory();
     private bool hasApproachSummary;
     private UrbanZoneSummary approachSummary;
+    private int lastTickerMode;
+    private string lastTickerBaseName;
+    private int lastTickerIntact = -1;
+    private int lastTickerFloorPct = -1;
+    private int lastTickerDefTenths = -1;
 
     public string ActiveAlertTicker { get; private set; } = string.Empty;
     public bool IsBaseUnderAttack { get; private set; }
@@ -85,6 +90,11 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
         IsBaseUnderAttack = false;
         hasApproachSummary = false;
         approachSummary = default;
+        lastTickerMode = 0;
+        lastTickerBaseName = null;
+        lastTickerIntact = -1;
+        lastTickerFloorPct = -1;
+        lastTickerDefTenths = -1;
         alarms.Reset();
     }
 
@@ -145,7 +155,7 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
     private static string MapName(Airbase field) => MfdAirbaseFormatter.Format(field).ToUpperInvariant();
 
     // Siege events carry the airfield's internal name.
-    private static string MapName(string key) => key != null && FactionRegistry.airbaseLookup.TryGetValue(key, out Airbase field)
+    private static string MapName(string key) => key != null && FactionRegistry.airbaseLookup != null && FactionRegistry.airbaseLookup.TryGetValue(key, out Airbase field)
         ? MapName(field) : MfdAirbaseFormatter.FormatRaw(key).ToUpperInvariant();
 
     internal void Poll()
@@ -163,6 +173,7 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
         if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft local, allowEjected: true) || local.NetworkHQ == null)
         {
             ActiveAlertTicker = string.Empty;
+            lastTickerMode = 0;
             IsBaseUnderAttack = false;
             hasApproachSummary = false;
             return;
@@ -171,6 +182,7 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
         if (FactionRegistry.airbaseLookup.Count == 0)
         {
             ActiveAlertTicker = string.Empty;
+            lastTickerMode = 0;
             IsBaseUnderAttack = false;
             hasApproachSummary = false;
             return;
@@ -239,7 +251,6 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
             if (d.sqrMagnitude > bestStrongpointSq) continue;
             int tier = ZoneGarrisonManager.TierFor(airbase);
             int nests = ZoneGarrisonManager.IntactNestsFor(airbase);
-            if (tier < 1 && nests < 1) continue;
             if (nests < 1) continue;
             bestStrongpointSq = d.sqrMagnitude;
             strongpointBase = airbase;
@@ -259,20 +270,43 @@ internal sealed class BaseDefenseAlarmService : TheaterState.IUrbanSiegeHandler,
         if (threatenedBase != null)
         {
             string baseName = MapName(threatenedBase);
-            ActiveAlertTicker = $"[BASE ALERT // {baseName} UNDER INGRESS THREAT · SCRAMBLE SQUADRON]";
+            if (lastTickerMode != 1 || !string.Equals(lastTickerBaseName, baseName, StringComparison.Ordinal))
+            {
+                lastTickerMode = 1;
+                lastTickerBaseName = baseName;
+                ActiveAlertTicker = $"[BASE ALERT // {baseName} UNDER INGRESS THREAT · SCRAMBLE SQUADRON]";
+            }
             IsBaseUnderAttack = true;
             return;
         }
 
         if (hasApproachSummary)
         {
-            string hold = approachSummary.IntactStrongpoints == 1 ? "NEST HOLDS" : "NESTS HOLD";
-            ActiveAlertTicker = $"[STRONGPOINTS // {approachSummary.AirbaseName} GARRISONED · {approachSummary.IntactStrongpoints} {hold} {approachSummary.SiegeFloor * 100f:0}% · DEF x{approachSummary.DefenseMultiplier:0.#}]";
+            int floorPct = Mathf.RoundToInt(approachSummary.SiegeFloor * 100f);
+            int defTenths = Mathf.RoundToInt(approachSummary.DefenseMultiplier * 10f);
+            if (lastTickerMode != 2 ||
+                !string.Equals(lastTickerBaseName, approachSummary.AirbaseName, StringComparison.Ordinal) ||
+                lastTickerIntact != approachSummary.IntactStrongpoints ||
+                lastTickerFloorPct != floorPct ||
+                lastTickerDefTenths != defTenths)
+            {
+                lastTickerMode = 2;
+                lastTickerBaseName = approachSummary.AirbaseName;
+                lastTickerIntact = approachSummary.IntactStrongpoints;
+                lastTickerFloorPct = floorPct;
+                lastTickerDefTenths = defTenths;
+                string hold = approachSummary.IntactStrongpoints == 1 ? "NEST HOLDS" : "NESTS HOLD";
+                ActiveAlertTicker = $"[STRONGPOINTS // {approachSummary.AirbaseName} GARRISONED · {approachSummary.IntactStrongpoints} {hold} {approachSummary.SiegeFloor * 100f:0}% · DEF x{approachSummary.DefenseMultiplier:0.#}]";
+            }
             IsBaseUnderAttack = false;
         }
         else
         {
-            ActiveAlertTicker = string.Empty;
+            if (lastTickerMode != 0)
+            {
+                lastTickerMode = 0;
+                ActiveAlertTicker = string.Empty;
+            }
             IsBaseUnderAttack = false;
         }
     }

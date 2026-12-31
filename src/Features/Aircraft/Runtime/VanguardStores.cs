@@ -38,6 +38,7 @@ internal static class RuntimeStores
     private static readonly HashSet<WeaponMount> AiSkipped = new HashSet<WeaponMount>();
     private static readonly Dictionary<string, WeaponMount> Built = new Dictionary<string, WeaponMount>();
     private static readonly List<Placement> PlacedList = new List<Placement>();
+    private static readonly HashSet<(string Aircraft, int Set, WeaponMount Store)> AutoPlaced = new HashSet<(string, int, WeaponMount)>();
     private static GameObject holder;
     private static int next, placedFor;
 
@@ -152,6 +153,7 @@ internal static class RuntimeStores
             placedFor = e.aircraft.Count;
             int added = 0;
             foreach (StoreRecipe built in Recipes) if (Built.TryGetValue(built.Key, out WeaponMount store)) added += Place(e, built, store);
+            added += PlaceFitting(e);
             if (added == 0) return;
             Adopt();
             return;
@@ -248,6 +250,38 @@ internal static class RuntimeStores
         return count;
     }
 
+    // Offers every Vanguard store on every station it fits, in the encyclopedia's own order, so that all machines agree.
+    private static int PlaceFitting(Encyclopedia e)
+    {
+        int count = 0;
+        foreach (AircraftDefinition aircraft in e.aircraft)
+        {
+            WeaponManager manager = aircraft != null && aircraft.unitPrefab != null ? aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true) : null;
+            if (manager == null || manager.hardpointSets == null) continue;
+            for (int i = 0; i < manager.hardpointSets.Length; i++)
+            {
+                HardpointSet set = manager.hardpointSets[i];
+                if (set == null) continue;
+                foreach (WeaponMount mount in e.weaponMounts)
+                {
+                    if (mount == null || !StationFit.IsVanguard(mount.jsonKey) || (set.weaponOptions != null && set.weaponOptions.Contains(mount)) ||
+                        !StationFitGate.AutoFits(aircraft, set, mount)) continue;
+                    set.weaponOptions.Add(mount);
+                    AutoPlaced.Add((aircraft.jsonKey, i, mount));
+                    PlacedList.Add(new Placement { Store = mount.jsonKey, Aircraft = aircraft.jsonKey, Set = i });
+                    count++;
+                }
+            }
+        }
+        Debug.Log("[Vanguard] automatic fitting added " + count + " offers");
+        return count;
+    }
+
+    // The AI draws each station's store at random: what was fitted automatically is for players, or it would crowd out the AI's own arms.
+    public static bool AutoFitted(HardpointSet set, WeaponMount mount) =>
+        mount != null && StationFit.IsVanguard(mount.jsonKey) &&
+        HadrianStore.TryResolveOwner(set, out AircraftDefinition aircraft, out int index) && AutoPlaced.Contains((aircraft.jsonKey, index, mount));
+
     public static void Adopt()
     {
         foreach (Aircraft aircraft in UnitRegistry.allAircraft) Adopt(aircraft);
@@ -313,6 +347,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
         WeaponInfo[] allWeaponInfos = VanguardLabels.CollectWeaponInfos(encyclopedia);
         labelledSettled = RuntimeStores.Settled;
         VanguardLabels.Apply(encyclopedia, allWeaponInfos);
+        VanguardSound.Apply(encyclopedia);
         labelledMounts = encyclopedia.weaponMounts.Count;
         labelledAircraft = encyclopedia.aircraft.Count;
         foreach (MissileDefinition def in encyclopedia.missiles)
@@ -425,6 +460,7 @@ internal static class VanguardLabels
         ["WI_VG_Sunspear"] = new Label("HEL-60 Sunspear", "LASER 60KW", "Sunspear"),
         [VanguardKeys.StormcellInfo] = new Label("PCU-9 Stormcell", "STORMCELL", "Stormcell",
             "Ram-air turbine auxiliary power pod. Doubles onboard capacitor capacity (up to +300) and increases recharge rate by 50% to sustain directed-energy weapons, railguns, and jammers."),
+        [VanguardKeys.CathodeInfo] = new Label(CathodeProfile.Name, CathodeProfile.ShortName, "Cathode", CathodeProfile.Description),
     };
 
     private static readonly Regex Count = new Regex(@" x\d+$");
@@ -514,12 +550,16 @@ internal static class StoreArt
     public const string Hailstorm = "Hailstorm", WaspPod = "WaspPod", Wasp = "Wasp", HornetPod = "HornetPod", Hornet = "Hornet";
     public const string Crockett = "Crockett", Tecton = "Tecton", Hadrian = "Hadrian", Fenrir = "Fenrir";
     public const string Albatross = "Albatross", Veil = "Veil", Tempest = "Tempest", Viper = "Viper", Skyweb = "Skyweb";
+    public const string Kraken = "Kraken", KrakenDart = "KrakenDart";
+    public const string Cathode = "Cathode";
     private const string Resource = "BoscaliSummer.Vanguard.vanguard-stores.bundle";
     private static readonly string[] Names = { Torch, Sunspear, Stormcell, Watchtower, Manta, Apogee };
     private static readonly string[] OptionalV2Names =
     {
         Remora, Saker, Blackout, BaitChute, Hailstorm, WaspPod, Wasp, HornetPod, Hornet,
         Crockett, Tecton, Hadrian, Fenrir, Albatross, Veil, Tempest, Viper, Skyweb,
+        Kraken, KrakenDart,
+        Cathode,
     };
     private static Dictionary<string, GameObject> prefabs;
 

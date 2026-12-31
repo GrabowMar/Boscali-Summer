@@ -1,3 +1,4 @@
+using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -7,6 +8,22 @@ internal static class DroneInventoryTests
     public static void Run()
     {
         TestRunner.BeginSuite("Vanguard drone inventory");
+
+        TestRunner.Run("A Remora with no target circles its ship, near enough to be called home", () =>
+        {
+            foreach (float start in new[] { 20f, 1200f, 5000f })
+            {
+                Vector3 at = new Vector3(0f, 0f, start), way = Vector3.forward;
+                const float step = RemoraArcher.WatchSpeed * 0.1f;
+                for (int i = 0; i < 1500; i++)
+                {
+                    Vector3 to = RemoraArcher.Watch(at, way).normalized;
+                    way = (way + (to - way) * 0.1f).normalized; // it turns slower than it wishes to
+                    at += way * step;
+                    if (i > 900) TestRunner.Assert(at.magnitude > 800f && at.magnitude < 1450f, "from " + start + " m it is " + at.magnitude + " m away");
+                }
+            }
+        });
 
         TestRunner.Run("Remora uses both external slots before either reserve", () =>
         {

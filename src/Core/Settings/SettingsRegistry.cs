@@ -55,7 +55,7 @@ internal sealed class CoreSettings
         {
             Dictionary<string, string> map = JsonConvert.DeserializeObject<Dictionary<string, string>>(remembered);
             if (map == null || map.Count == 0) return remembered;
-            var next = new Dictionary<string, string>(map.Count);
+            var next = new Dictionary<string, string>(map.Count, StringComparer.Ordinal);
             foreach (KeyValuePair<string, string> kv in map)
                 next[kv.Key] = MissionProfile.Format(new HashSet<string>(MissionProfile.Parse(kv.Value), StringComparer.Ordinal) { "theater" });
             return JsonConvert.SerializeObject(next);
@@ -70,6 +70,8 @@ internal sealed class SettingsRegistry
     private static readonly ConfigDefinition[] RetiredConfigKeys =
     {
         new ConfigDefinition("Weather", "TerrainRainEnabled"), // off by default; WetGroundEnabled starts on for everyone
+        new ConfigDefinition("QoL", "SeparateSpeedbrake"), // off by default; OwnSpeedbrakeControl starts on for everyone
+        new ConfigDefinition("KeyHints", "FlownSeconds"), // Auto now hides at liftoff instead of after 10 min
         new ConfigDefinition("Avionics", "FxTier"),
         new ConfigDefinition("Avionics", "FrostedGlass"),
         new ConfigDefinition("Avionics", "PanelOrders"),
@@ -95,6 +97,20 @@ internal sealed class SettingsRegistry
         new ConfigDefinition("Command", "GridRefreshInterval"),
         new ConfigDefinition("Spooktober", "ChristmasBestRound"),
         new ConfigDefinition("Spooktober", "ChristmasWon"),
+        new ConfigDefinition("Events", "Enabled"),
+        new ConfigDefinition("Events", "SuperEventsEnabled"),
+        new ConfigDefinition("Events", "EffectStrength"),
+        new ConfigDefinition("Events", "RotationGapMinSeconds"),
+        new ConfigDefinition("Events", "RotationGapMaxSeconds"),
+        new ConfigDefinition("Events", "HistoryLength"),
+        new ConfigDefinition("Events", "AlertsEnabled"),
+        new ConfigDefinition("Events", "PicturesEnabled"),
+        new ConfigDefinition("Events", "AlertSeconds"),
+        new ConfigDefinition("AirFormations", "Enabled"),
+        new ConfigDefinition("AirFormations", "MaxAiAircraftPerSide"),
+        new ConfigDefinition("AirFormations", "MaxActivePackagesPerSide"),
+        new ConfigDefinition("AirFormations", "AutoSortieIntervalSeconds"),
+        new ConfigDefinition("AirFormations", "AllowAirborneIngressSpawn"),
     };
 
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();

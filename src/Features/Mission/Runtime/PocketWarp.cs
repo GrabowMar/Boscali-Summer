@@ -1,93 +1,66 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
-// The warp into Hell's Army's dimension: a pocket in the theatre's far corner, the overworld and its clouds
-// hidden while the pilot is inside, and the pilot moved in and out.
+/// <summary>
+/// Places The Fold pocket far off-map via <see cref="HellRules.PickFarPocket"/> (223+ km rim-to-map clearance, snapped
+/// to FloatingOrigin's 64 m grid at GlobalY = +384 m above infinite sea), hides only the camera-following sea/water,
+/// clouds, and active terrains in O(1) without scanning overworld map renderers, and moves the pilot seamlessly.
+/// </summary>
 internal static class PocketWarp
 {
-    private static readonly Dictionary<Renderer, bool> concealedClouds = new Dictionary<Renderer, bool>();
-    private static readonly Dictionary<Renderer, bool> concealedOverworld = new Dictionary<Renderer, bool>();
-    private static readonly List<(Terrain Terrain, bool Heightmap, bool Trees)> concealedTerrains = new List<(Terrain, bool, bool)>();
-    private static readonly List<Renderer> rendererScan = new List<Renderer>();
-    private static readonly List<(float x, float z)> airbaseScratch = new List<(float x, float z)>();
+    private static readonly Dictionary<Renderer, bool> concealedClouds = new Dictionary<Renderer, bool>(16);
+    private static readonly Dictionary<Renderer, bool> concealedWater = new Dictionary<Renderer, bool>(16);
+    private static readonly List<(Terrain Terrain, bool Heightmap, bool Trees)> concealedTerrains = new List<(Terrain, bool, bool)>(8);
+    private static readonly List<Renderer> rendererScan = new List<Renderer>(32);
     private static Transform kept;
 
     internal static int HiddenCloudRenderers => concealedClouds.Count;
+    internal static int HiddenWaterRenderers => concealedWater.Count;
 
-    // Local position of the corner farthest from `awayFrom` and the airbases, lifted clear of the terrain under a pocket of this radius.
-    internal static Vector3 FarCorner(Vector3 awayFrom, float radius, float clearance, float ceiling)
+    /// <summary>
+    /// Computes the local-space origin of The Fold pocket far outside playable map bounds in the opposite quadrant
+    /// from the overworld Aperture. Needs zero terrain raycasts because GlobalY = 384 m clears the infinite sea everywhere.
+    /// </summary>
+    internal static Vector3 FarPocket(Vector3 awayFromLocal, float radius, out GlobalPosition globalCenter)
     {
         TheaterFrame.Invalidate();
         Vector2 span = TheaterFrame.Resolve();
-        airbaseScratch.Clear();
-        if (FactionRegistry.airbaseLookup != null)
-        {
-            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
-            {
-                if (ab != null && ab.center != null)
-                {
-                    GlobalPosition gp = ab.center.position.ToGlobalPosition();
-                    airbaseScratch.Add((gp.x, gp.z));
-                }
-            }
-        }
-        GlobalPosition away = awayFrom.ToGlobalPosition();
-        HellRules.PickFarCorner(span.x, span.y, away.x, away.z, airbaseScratch, radius, out float cx, out float cz);
-
-        Vector3 corner = new GlobalPosition(cx, 0f, cz).ToLocalPosition();
-        float top = ProbeMaxTerrain(corner, radius);
-        corner.y = Mathf.Clamp(Mathf.Max(Datum.LocalSeaY + 120f, top + clearance), Datum.LocalSeaY + 120f, Datum.LocalSeaY + ceiling);
-        return corner;
+        GlobalPosition away = awayFromLocal.ToGlobalPosition();
+        HellRules.PickFarPocket(span.x, span.y, away.x, away.z, radius, out float cx, out float cy, out float cz);
+        globalCenter = new GlobalPosition(cx, cy, cz);
+        return globalCenter.ToLocalPosition();
     }
 
-    private static float ProbeMaxTerrain(Vector3 centerLocal, float radius)
-    {
-        float maxY = Datum.LocalSeaY;
-        ProbePoint(centerLocal, ref maxY);
-        float rInner = radius * 0.42f;
-        float rOuter = radius * 0.80f;
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * (Mathf.PI * 0.25f) + 30f * Mathf.Deg2Rad;
-            float cos = Mathf.Cos(a), sin = Mathf.Sin(a);
-            ProbePoint(centerLocal + new Vector3(cos * rInner, 0f, sin * rInner), ref maxY);
-            ProbePoint(centerLocal + new Vector3(cos * rOuter, 0f, sin * rOuter), ref maxY);
-        }
-        return maxY;
-
-        static void ProbePoint(Vector3 probe, ref float highest)
-        {
-            Vector3 from = new Vector3(probe.x, Datum.LocalSeaY + 9000f, probe.z);
-            if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 18000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                if (hit.point.y > highest) highest = hit.point.y;
-        }
-    }
-
-    // Hides the native clouds, map, sea and terrain; renderers under `keep` (the pocket itself) stay visible.
+    /// <summary>
+    /// Hides the native clouds, camera-following ocean/water plane, and active terrain heightmaps/trees. Overworld
+    /// map buildings/props live &gt;223 km away beyond the far clip plane, so no expensive LoadedMapSettings scan is needed.
+    /// </summary>
     internal static void Conceal(Transform keep)
     {
         kept = keep;
         HideClouds();
-        HideOverworld();
+        HideWaterAndTerrain();
     }
 
     internal static void Reveal()
     {
         RestoreClouds();
-        RestoreOverworld();
+        RestoreWaterAndTerrain();
         kept = null;
     }
 
-    // Keeps the pilot's speed (within the airframe's range) and turns the attitude onto the new heading.
+    /// <summary>Preserves airspeed within the airframe's safe envelope and turns attitude onto the target heading.</summary>
     internal static void Move(Aircraft aircraft, Vector3 at, Quaternion heading)
     {
+        if (aircraft == null) return;
         Transform attitude = aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform : aircraft.transform;
         AircraftParameters parameters = aircraft.GetAircraftParameters();
-        float maximum = parameters != null && parameters.maxSpeed > 0f ? Mathf.Clamp(parameters.maxSpeed * .8f, 60f, 300f) : 300f;
+        float maximum = parameters != null && parameters.maxSpeed > 0f ? Mathf.Clamp(parameters.maxSpeed * 0.8f, 60f, 300f) : 300f;
         float speed = Mathf.Clamp(aircraft.rb != null ? aircraft.rb.linearVelocity.magnitude : 0f, Mathf.Min(180f, maximum), maximum);
         FallenAce.Relocate(aircraft, at, heading * Quaternion.Inverse(attitude.rotation), heading * Vector3.forward * speed);
         Physics.SyncTransforms();
@@ -101,26 +74,11 @@ internal static class PocketWarp
         if (level != null) level.SetCloudRenderingMode(false);
         CloudLayer layer = level != null ? level.cloudLayer : null;
         if (layer == null) return;
-        HideFrom(layer.gameObject);
-        HideRenderer(layer.cloudRenderer);
-        if (layer.cloudSystem != null) HideFrom(layer.cloudSystem.gameObject);
-        if (layer.distantCloudSystem != null) HideFrom(layer.distantCloudSystem.gameObject);
-        if (layer.flyThroughSystem != null) HideFrom(layer.flyThroughSystem.gameObject);
-
-        static void HideFrom(GameObject go)
-        {
-            rendererScan.Clear();
-            go.GetComponentsInChildren(true, rendererScan);
-            for (int i = 0; i < rendererScan.Count; i++) HideRenderer(rendererScan[i]);
-            rendererScan.Clear();
-        }
-
-        static void HideRenderer(Renderer renderer)
-        {
-            if (renderer == null) return;
-            if (!concealedClouds.ContainsKey(renderer)) concealedClouds.Add(renderer, renderer.forceRenderingOff);
-            renderer.forceRenderingOff = true;
-        }
+        HideInto(layer.gameObject, concealedClouds);
+        HideRenderer(layer.cloudRenderer, concealedClouds);
+        if (layer.cloudSystem != null) HideInto(layer.cloudSystem.gameObject, concealedClouds);
+        if (layer.distantCloudSystem != null) HideInto(layer.distantCloudSystem.gameObject, concealedClouds);
+        if (layer.flyThroughSystem != null) HideInto(layer.flyThroughSystem.gameObject, concealedClouds);
     }
 
     private static void RestoreClouds()
@@ -131,16 +89,15 @@ internal static class PocketWarp
         concealedClouds.Clear();
     }
 
-    private static void HideOverworld()
+    private static void HideWaterAndTerrain()
     {
-        if (concealedOverworld.Count == 0)
+        if (concealedWater.Count == 0)
         {
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             if (level != null)
             {
-                if (level.LoadedMapSettings != null) HideFrom(level.LoadedMapSettings.gameObject);
-                if (level.ocean != null) HideFrom(level.ocean);
-                if (level.waterPlane != null) HideFrom(level.waterPlane.gameObject);
+                if (level.ocean != null) HideInto(level.ocean, concealedWater);
+                if (level.waterPlane != null) HideInto(level.waterPlane.gameObject, concealedWater);
             }
         }
         if (concealedTerrains.Count == 0)
@@ -158,27 +115,13 @@ internal static class PocketWarp
                 }
             }
         }
-
-        static void HideFrom(GameObject go)
-        {
-            rendererScan.Clear();
-            go.GetComponentsInChildren(true, rendererScan);
-            for (int i = 0; i < rendererScan.Count; i++)
-            {
-                Renderer r = rendererScan[i];
-                if (r == null || (kept != null && r.transform.IsChildOf(kept))) continue;
-                if (!concealedOverworld.ContainsKey(r)) concealedOverworld.Add(r, r.forceRenderingOff);
-                r.forceRenderingOff = true;
-            }
-            rendererScan.Clear();
-        }
     }
 
-    private static void RestoreOverworld()
+    private static void RestoreWaterAndTerrain()
     {
-        foreach (KeyValuePair<Renderer, bool> pair in concealedOverworld)
+        foreach (KeyValuePair<Renderer, bool> pair in concealedWater)
             if (pair.Key != null) pair.Key.forceRenderingOff = pair.Value;
-        concealedOverworld.Clear();
+        concealedWater.Clear();
         for (int i = 0; i < concealedTerrains.Count; i++)
         {
             (Terrain t, bool heightmap, bool trees) = concealedTerrains[i];
@@ -187,5 +130,21 @@ internal static class PocketWarp
             t.drawTreesAndFoliage = trees;
         }
         concealedTerrains.Clear();
+    }
+
+    private static void HideInto(GameObject go, Dictionary<Renderer, bool> bucket)
+    {
+        if (go == null) return;
+        rendererScan.Clear();
+        go.GetComponentsInChildren(true, rendererScan);
+        for (int i = 0; i < rendererScan.Count; i++) HideRenderer(rendererScan[i], bucket);
+        rendererScan.Clear();
+    }
+
+    private static void HideRenderer(Renderer renderer, Dictionary<Renderer, bool> bucket)
+    {
+        if (renderer == null || (kept != null && renderer.transform.IsChildOf(kept))) return;
+        if (!bucket.ContainsKey(renderer)) bucket.Add(renderer, renderer.forceRenderingOff);
+        renderer.forceRenderingOff = true;
     }
 }

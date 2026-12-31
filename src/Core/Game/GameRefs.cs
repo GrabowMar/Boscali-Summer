@@ -27,23 +27,6 @@ internal static partial class GameRefs
         }
     }
 
-    private static Func<TField> CompileStaticFieldGetter<TField>(FieldInfo field)
-    {
-        if (field == null || !field.IsStatic || !typeof(TField).IsAssignableFrom(field.FieldType)) return null;
-        try
-        {
-            Expression access = Expression.Field(null, field);
-            if (field.FieldType != typeof(TField)) access = Expression.Convert(access, typeof(TField));
-            return Expression.Lambda<Func<TField>>(access).Compile();
-        }
-        catch (Exception ex)
-        {
-            string owner = field.DeclaringType != null ? field.DeclaringType.Name : "?";
-            ModLog.WarnOnce("GameRefs.StaticGetter:" + owner + "." + field.Name, ex);
-            return null;
-        }
-    }
-
     private static Func<object, TField> CompileObjectFieldGetter<TField>(Type declaringType, FieldInfo field)
     {
         if (declaringType == null || field == null || field.IsStatic || !typeof(TField).IsAssignableFrom(field.FieldType))
@@ -121,10 +104,8 @@ internal static partial class GameRefs
         {
             Check(UrpRefs.CameraDataCachedVolumeStacks, "UniversalAdditionalCameraData.s_CachedVolumeStacks", missing);
             Check(UrpRefs.CameraDataCachedVolumeStacksRef, "UniversalAdditionalCameraData.s_CachedVolumeStacks(ref)", missing);
-            Check(UrpRefs.ReadCachedVolumeStacks, "UniversalAdditionalCameraData.s_CachedVolumeStacks(getter)", missing);
             Check(UrpRefs.VolumeManagerDefaultStack, "VolumeManager.m_DefaultStack", missing);
             Check(UrpRefs.VolumeManagerDefaultStackRef, "VolumeManager.m_DefaultStack(ref)", missing);
-            Check(UrpRefs.ReadVolumeManagerDefaultStack, "VolumeManager.m_DefaultStack(getter)", missing);
             Check(UrpRefs.CameraDataGetOrCreateVolumeStack, "UniversalAdditionalCameraData.GetOrCreateVolumeStack", missing);
         }
 
@@ -650,9 +631,6 @@ internal static partial class GameRefs
         Check(UiRefs.CombatHudCountermeasureNameRef, "CombatHUD.countermeasureName(ref)", missing);
         CheckFieldType(UiRefs.CombatHudCountermeasureAmmo, typeof(TextMeshProUGUI), "CombatHUD.countermeasureAmmo", missing);
         Check(UiRefs.CombatHudCountermeasureAmmoRef, "CombatHUD.countermeasureAmmo(ref)", missing);
-        Check(UiRefs.CombatHudTargetSelect, "CombatHUD.TargetSelect", missing);
-        CheckFieldType(UiRefs.CombatHudDrawUnitMarkers, typeof(bool), "CombatHUD._drawUnitMarkers", missing);
-        Check(UiRefs.CombatHudDrawUnitMarkersRef, "CombatHUD._drawUnitMarkers(ref)", missing);
         Check(UiRefs.StatusDisplayInitialize, "StatusDisplay.Initialize", missing);
         Check(UiRefs.StatusDisplayOnReportDamage, "StatusDisplay.StatusDisplay_OnReportDamage", missing);
         Check(UiRefs.MapIconUpdateColor, "MapIcon.UpdateColor", missing);
@@ -745,6 +723,7 @@ internal static partial class GameRefs
 
         Check(EditorRefs.EditorCursorType, "EditorCursor", missing);
         Check(EditorRefs.EditorCursorSetUnitColor, "EditorCursor.SetUnitColor", missing);
+        VfxRefs.Validate(missing);
 
         if (missing.Count > 0)
             ModLog.WarnOnce("GameRefs.Missing",

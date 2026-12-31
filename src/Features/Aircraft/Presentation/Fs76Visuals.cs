@@ -34,24 +34,25 @@ internal static class Fs76Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Fs76Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Fs76Domain.BundleName);
+        AssetBundle bundle = AssetStore.Bundle(Fs76Domain.BundleName, 256 * 1024 * 1024);
         if (bundle == null)
         {
             Debug.LogWarning("[FS76] " + Fs76Domain.BundleName + " is not in the asset store.");
             return;
         }
-        model = bundle.LoadAsset<GameObject>(Fs76Domain.JsonKey);
-        if (model != null) AssetStore.UseGameShaders(model);
+        model = AirframeInternals.LoadBundlePrefab(Fs76Domain.BundleName, 0, Fs76Domain.JsonKey, textures, materials);
         TextAsset rig = bundle.LoadAsset<TextAsset>(Fs76Domain.RigAssetName);
         RigTable = rig != null ? rig.text : null;
-        foreach (Texture2D texture in bundle.LoadAllAssets<Texture2D>()) textures[texture.name] = texture;
-        foreach (Material material in bundle.LoadAllAssets<Material>()) materials[material.name] = material;
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Fs76Domain.BundleName, 0, materials, textures, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Fs76Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         textures.Clear();
@@ -90,8 +91,8 @@ internal static class Fs76Visuals
         if (stock == null) throw new InvalidOperationException("FS-76 found no aircraft skin on the donor.");
         paints = Array.ConvertAll(Liveries, livery =>
         {
-            Material art = materials[livery.material];
-            Material wreck = materials[livery.material.Replace(SkinName, SkinName + "Dmg")];
+            Material art = LoadMaterial(livery.material);
+            Material wreck = LoadMaterial(livery.material.Replace(SkinName, SkinName + "Dmg"));
             var paint = new Material(stock) { name = livery.material, hideFlags = HideFlags.DontUnloadUnusedAsset };
             made.Add(paint);
             AirframeInternals.ResetSkinScalars(paint);
@@ -132,7 +133,7 @@ internal static class Fs76Visuals
     /// <summary>The canopy as its pilot sees it: the gold film is a mirror only from outside.</summary>
     internal static Material InnerGlass()
     {
-        var clear = new Material(materials["FS76_Glass"]) { name = "FS76_GlassInside", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        var clear = new Material(LoadMaterial("FS76_Glass")) { name = "FS76_GlassInside", hideFlags = HideFlags.DontUnloadUnusedAsset };
         clear.SetColor(ShaderIds.BaseColor, new Color(.30f, .22f, .10f, .10f));
         clear.SetFloat(ShaderIds.Metallic, 0f);
         made.Add(clear);
@@ -166,11 +167,9 @@ internal static class Fs76Visuals
         // The game lists an engine's own renderer without saying which material is skin: nothing to paint there.
         for (int i = 0; i < Mathf.Min(skin.renderers.Count, skin.indices.Length); i++)
         {
-            if (skin.renderers[i] == null) continue;
-            Material[] all = skin.renderers[i].sharedMaterials;
-            all[skin.indices[i]] = paints[livery];
-            skin.renderers[i].sharedMaterials = all;
-            if (part.hitPoints < 100f) skin.renderers[i].materials[skin.indices[i]].SetFloat(ShaderIds.HitPoints, part.hitPoints);
+            Renderer renderer = skin.renderers[i];
+            if (renderer == null) continue;
+            AirframeInternals.ApplyPaintSlot(renderer, skin.indices[i], paints[livery], part.hitPoints);
         }
     }
 
@@ -186,7 +185,8 @@ internal static class Fs76Visuals
     /// <summary>Outline of one part in the frame of the airframe diagram, white on clear.</summary>
     internal static Sprite PartPicture(string part)
     {
-        if (!textures.TryGetValue("FS76_Status_" + part, out Texture2D texture)) return null;
+        Texture2D texture = AirframeInternals.LoadBundleTexture(Fs76Domain.BundleName, 0, textures, "FS76_Status_" + part);
+        if (texture == null) return null;
         var sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(.5f, .5f), 100f);
         sprite.name = texture.name;
         sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;

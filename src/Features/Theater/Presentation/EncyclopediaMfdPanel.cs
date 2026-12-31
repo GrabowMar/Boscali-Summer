@@ -6,20 +6,18 @@ using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater.Presentation;
 
 /// <summary>
-/// Lean docked Encyclopedia MFD quick-index (ENC) on the AUX rail: fast live search, 8 shelves
-/// (EVN shelf gated on EventsSettings.Enabled), compact selected summary card, and 1-click FULL VIEW
-/// launcher into the wide 2-pane Field Encyclopedia window (which owns the single lazy 3D turntable rig).
+/// Lean docked Encyclopedia MFD quick-index (ENC) on the AUX rail: fast live search, 7 shelves,
+/// compact selected summary card, and 1-click FULL VIEW launcher into the wide 2-pane Field
+/// Encyclopedia window (which owns the single lazy 3D turntable rig).
 /// </summary>
 internal sealed class EncyclopediaMfdPanel : MfdPage
 {
     private const int IndexPageSize = 6;
 
-    private readonly EventsSettings settings;
     private readonly List<int> filtered = new List<int>(180);
 
     private readonly AvControl[] shelfButtons = new AvControl[EncyclopediaShelf.Count];
@@ -43,18 +41,15 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     private int indexPage;
     private string query = string.Empty;
     private bool dirty = true;
-    private bool lastEventsEnabled = true;
 
-    public EncyclopediaMfdPanel(EventsSettings eventsSettings)
+    public EncyclopediaMfdPanel()
         : base(MfdSlots.Encyclopedia, MfdStrings.Encyclopedia.Title, "BoscaliEncyclopedia.Screen", false, MfdMount.Host | MfdMount.Wrap)
     {
-        settings = eventsSettings;
         Rail = new MfdRailInfo(MfdStrings.Encyclopedia.Title, AvIcon.Codex, MfdRailGroup.Aux, 0);
     }
 
     public override bool Enabled => true;
     protected override float RefreshInterval => 1.0f;
-    private bool EventsEnabled => settings == null || settings.Enabled.Value;
 
     protected override void Clear()
     {
@@ -81,11 +76,15 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         AvFlow p = console.Page(0);
 
         var rowA = new AvControl.Spec[4];
-        var rowB = new AvControl.Spec[4];
+        var rowB = new AvControl.Spec[EncyclopediaShelf.Count - 4];
         for (int i = 0; i < 4; i++)
         {
-            int sA = i, sB = i + 4;
+            int sA = i;
             rowA[i] = new AvControl.Spec(EncyclopediaShelf.ShortNames[sA], () => SelectShelf(sA), AvButtonStyle.Default, EncyclopediaShelf.Icons[sA]);
+        }
+        for (int i = 0; i < rowB.Length; i++)
+        {
+            int sB = i + 4;
             rowB[i] = new AvControl.Spec(EncyclopediaShelf.ShortNames[sB], () => SelectShelf(sB), AvButtonStyle.Default, EncyclopediaShelf.Icons[sB]);
         }
         AvControl[] ctrlsA = p.Buttons(rowA).Controls;
@@ -93,8 +92,11 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         for (int i = 0; i < 4; i++)
         {
             ctrlsA[i].SingleLine(); ctrlsA[i].Cue = AvUiCue.Navigate; shelfButtons[i] = ctrlsA[i];
-            ctrlsB[i].SingleLine(); ctrlsB[i].Cue = AvUiCue.Navigate; shelfButtons[i + 4] = ctrlsB[i];
             AvTip.Set(ctrlsA[i].Rect, MfdStrings.Encyclopedia.BrowseShelfTip(EncyclopediaShelf.Names[i]));
+        }
+        for (int i = 0; i < ctrlsB.Length; i++)
+        {
+            ctrlsB[i].SingleLine(); ctrlsB[i].Cue = AvUiCue.Navigate; shelfButtons[i + 4] = ctrlsB[i];
             AvTip.Set(ctrlsB[i].Rect, MfdStrings.Encyclopedia.BrowseShelfTip(EncyclopediaShelf.Names[i + 4]));
         }
 
@@ -103,14 +105,15 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         clearSearchRow.Controls[0].SingleLine();
         clearSearchRow.SetShown(false);
 
-        summaryCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner, null, false));
+        summaryCard = p.Add(new AvCard(p.Content, Console.Ticker, p.Inner));
         summaryHeaderRow = summaryCard.Flow.Add(new AvRow(summaryCard.Flow.Content));
         summarySubNote = summaryCard.Flow.Add(new AvNote(summaryCard.Flow.Content, AvTextRole.Micro));
         summaryBodyNote = summaryCard.Flow.Add(new AvNote(summaryCard.Flow.Content, AvTextRole.ProseSmall));
         AvButtons openRow = summaryCard.Flow.Buttons(
-            new AvControl.Spec(MfdStrings.Encyclopedia.OpenTurntable, OpenFullWindow, AvButtonStyle.Primary, AvIcon.Maximize));
+            new AvControl.Spec(MfdStrings.Encyclopedia.OpenTurntable, OpenFullWindow, AvButtonStyle.Default, AvIcon.Maximize));
         openFullBtn = openRow.Controls[0];
         openFullBtn.SingleLine();
+        AvTip.Set(openFullBtn.Rect, MfdStrings.Encyclopedia.FullViewTip);
         openFullBtn.Cue = AvUiCue.Open;
 
         indexSection = p.Section(AvIcon.ListDetails, MfdStrings.Encyclopedia.Index, MfdStrings.Encyclopedia.ZeroEntries);
@@ -122,6 +125,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         {
             int slot = i;
             indexRows[i] = p.Add(new IndexRow(p.Content, "IndexRow" + i, () => PickIndexSlot(slot)));
+            AvTip.Set(indexRows[i].Rect, MfdStrings.Tips.OpenEntry);
             indexRows[i].SetShown(false);
         }
 
@@ -133,7 +137,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         AvTip.Set(prevBtn.Rect, MfdStrings.EncyclopediaPanel.PrevPageTip);
         AvTip.Set(nextBtn.Rect, MfdStrings.EncyclopediaPanel.NextPageTip);
 
-        lastEventsEnabled = EventsEnabled;
         dirty = true;
     }
 
@@ -142,12 +145,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         if (Console == null) return;
         EncyclopediaLibrary lib = EncyclopediaLibrary.Shared;
         lib.EnsureLoaded();
-        bool evOn = EventsEnabled;
-        if (evOn != lastEventsEnabled)
-        {
-            lastEventsEnabled = evOn;
-            dirty = true;
-        }
         if (!dirty && (filtered.Count > 0 || lib.Loaded)) return;
         dirty = false;
         RebuildView();
@@ -156,7 +153,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     private void SelectShelf(int shelf)
     {
         if (shelf < 0 || shelf >= EncyclopediaShelf.Count) return;
-        if (shelf == EncyclopediaShelf.Events && !EventsEnabled) return;
         currentShelf = shelf;
         indexPage = 0;
         RebuildView(resetSelection: true);
@@ -199,14 +195,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
 
     private void RebuildView(bool resetSelection = false)
     {
-        bool evOn = EventsEnabled;
-        if (!evOn && currentShelf == EncyclopediaShelf.Events)
-        {
-            currentShelf = EncyclopediaShelf.Aircraft;
-            indexPage = 0;
-            resetSelection = true;
-        }
-
         EncyclopediaLibrary lib = EncyclopediaLibrary.Shared;
         lib.Filter(currentShelf, query, EncyclopediaSort.Default, filtered);
         if (resetSelection)
@@ -217,13 +205,8 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         for (int i = 0; i < shelfButtons.Length; i++)
         {
             if (shelfButtons[i] == null) continue;
-            bool allow = i != EncyclopediaShelf.Events || evOn;
-            shelfButtons[i].Interactable = allow;
-            shelfButtons[i].Latched = allow && i == currentShelf;
-            if (i == EncyclopediaShelf.Events)
-                AvTip.Set(shelfButtons[i].Rect, evOn
-                    ? MfdStrings.Encyclopedia.BrowseShelfTip(EncyclopediaShelf.Names[i])
-                    : MfdStrings.Encyclopedia.EventsDisabledTip);
+            shelfButtons[i].Interactable = true;
+            shelfButtons[i].Latched = i == currentShelf;
         }
 
         bool hasQuery = !string.IsNullOrEmpty(query.Trim());
@@ -231,12 +214,10 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
 
         bool hasSelection = filtered.Count > 0;
         bool isUnit = hasSelection && currentShelf < EncyclopediaShelf.Units;
-        bool isEvent = hasSelection && currentShelf == EncyclopediaShelf.Events;
         bool isDoc = hasSelection && currentShelf >= EncyclopediaShelf.World;
 
         summaryCard.SetShown(hasSelection);
         if (isUnit) BindUnitSummary(lib.Unit(currentShelf, selectedIndex));
-        else if (isEvent) BindEventSummary(WarEventCatalog.All[Mathf.Clamp(selectedIndex, 0, WarEventCatalog.All.Length - 1)]);
         else if (isDoc) BindDocSummary(currentShelf, selectedIndex);
 
         int totalPages = Mathf.Max(1, (filtered.Count + IndexPageSize - 1) / IndexPageSize);
@@ -251,7 +232,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
             : MfdStrings.EncyclopediaPanel.IndexHeader(EncyclopediaShelf.Names[currentShelf], countStr));
         emptySearchNote.SetShown(!hasSelection);
 
-        float strength = settings != null ? settings.EffectStrength.Value : 1f;
         for (int i = 0; i < IndexPageSize; i++)
         {
             int fi = start + i;
@@ -266,12 +246,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
                 EncyclopediaUnitRecord u = lib.Unit(currentShelf, itemIdx);
                 string meta = !string.IsNullOrEmpty(u.Brief) ? u.Brief : EncyclopediaLibrary.RoleName(u.Role);
                 indexRows[i].Bind(u.Name, meta, u.Code, AvState.Info, isSel);
-            }
-            else if (currentShelf == EncyclopediaShelf.Events)
-            {
-                WarEventDef ev = WarEventCatalog.All[itemIdx];
-                indexRows[i].Bind(ev.Title, ev.BuildSummary(strength),
-                    WarEventCatalog.TierLabel(ev.Tier), EventArt.AccentFor(ev), isSel);
             }
             else
             {
@@ -312,17 +286,6 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         openFullBtn.Label = MfdStrings.Encyclopedia.OpenTurntable;
     }
 
-    private void BindEventSummary(WarEventDef ev)
-    {
-        float strength = settings != null ? settings.EffectStrength.Value : 1f;
-        summaryHeaderRow.Set(ev.Title, WarEventCatalog.TierLabel(ev.Tier) + " · " + WarEventCatalog.CategoryLabel(ev.Category),
-            EventArt.Clock(ev.DurationS), EventArt.AccentFor(ev));
-        summarySubNote.Set(MfdStrings.Encyclopedia.TargetShort(WarEventCatalog.TargetLabel(ev.Target)) + " · " + ev.BuildSummary(strength));
-        summaryBodyNote.SetShown(!string.IsNullOrEmpty(ev.Briefing));
-        if (!string.IsNullOrEmpty(ev.Briefing)) summaryBodyNote.Set(ev.Briefing);
-        openFullBtn.Label = MfdStrings.Encyclopedia.OpenDossier;
-    }
-
     private void BindDocSummary(int shelf, int index)
     {
         EncyclopediaDocEntry[] docs = shelf == EncyclopediaShelf.World ? EncyclopediaDocs.World : EncyclopediaDocs.Manual;
@@ -359,7 +322,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
 
     private sealed class IndexRow : AvPart
     {
-        private const float Height = 40f;
+        private const float Height = 46f;
         private readonly AvFrame frame;
         private readonly TMP_Text titleText, metaText, tagText;
         private bool selected, hover;
@@ -407,25 +370,18 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
             base.Place(s);
             float tagW = Mathf.Clamp(AvText.Width(tagText) + 6f, 44f, 108f);
             float textW = Mathf.Max(60f, s.W - 11f - tagW - 14f);
-            AvLay.Place(titleText.rectTransform, 11f, 3f, textW, 18f);
-            AvLay.Place(metaText.rectTransform, 11f, 20f, textW, 18f);
+            AvLay.Place(titleText.rectTransform, 11f, 3f, textW, 22f);
+            AvLay.Place(metaText.rectTransform, 11f, 23f, textW, 20f);
             AvLay.Place(tagText.rectTransform, s.W - tagW - 10f, 0f, tagW, s.H);
         }
 
         public override void Restyle()
         {
             Color acc = accent == AvState.Inert ? AvInk.Dim : AvInk.State(accent);
-            Color back = selected ? AvInk.Select.WithAlpha(0.18f) : hover ? AvInk.Raised : AvInk.Surface;
-            float nextStroke = selected || hover ? 1f : 0f;
-            bool strokeChanged = !Mathf.Approximately(frame.Stroke, nextStroke);
-            frame.Stroke = nextStroke;
-            Color border = selected ? AvInk.Select : hover ? AvInk.Frame : Color.clear;
-            frame.Paint(back, border);
-            if (strokeChanged) frame.SetVerticesDirty();
-            frame.SetLeftBar(selected ? 2.5f : 0f, selected ? AvInk.Select : Color.clear);
+            AvRowChrome.Flat(frame, selected, hover);
             titleText.color = AvInk.Ink;
             metaText.color = AvInk.Dim;
-            tagText.color = selected ? AvInk.Select : acc;
+            tagText.color = selected ? AvInk.Ink : acc;
         }
     }
 }

@@ -72,6 +72,12 @@ internal static class TrenchKitAssets
         loaded = false;
     }
 
+    public static void Release()
+    {
+        ResetForScene();
+        AssetStore.ReleaseBundle(BundleName, true);
+    }
+
     public static bool EnsureLoaded()
     {
         if (loaded) return true;

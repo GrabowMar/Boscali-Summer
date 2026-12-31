@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Collections.Generic;
 using System;
 using UnityEngine;
@@ -21,7 +22,7 @@ internal static class GunLay
         double x = loss * range, rate = loss * speed;
         double t = x < 1e-6 ? range / speed : (Math.Exp(x) - 1d) / rate;
         time = (float)t;
-        fall = (float)(9.81d * gravity * (x < 1e-6 ? .5d * t * t : (Math.Exp(2d * x) - 1d - 2d * x) / (4d * rate * rate)));
+        fall = (float)((double)Scalar.Pull * gravity * (x < 1e-6 ? .5d * t * t : (Math.Exp(2d * x) - 1d - 2d * x) / (4d * rate * rate)));
     }
 
     // Where a round is after `range` metres, seen from the muzzle of a gun on a moving carrier.
@@ -144,4 +145,26 @@ internal sealed class SkylarkHinge
         Amount = Mathf.Clamp01(target);
         node.SetLocalPositionAndRotation(restPosition + slide * Amount, Quaternion.AngleAxis(angle * Amount, axis) * rest);
     }
+}
+
+/// <summary>
+/// Decides which procedural airframe and cockpit meshes are safe to mark GPU-only after template refit finishes,
+/// preserving glass panes for rain drops and display quads measured on first cockpit entry or taxi.
+/// </summary>
+internal static class AirframeMeshPolicy
+{
+    internal static bool ShouldUploadSkylarkMesh(string meshName) =>
+        !string.IsNullOrEmpty(meshName) &&
+        !string.Equals(meshName, "Canopy_Int", StringComparison.Ordinal) &&
+        !string.Equals(meshName, "Canopy", StringComparison.Ordinal) &&
+        !string.Equals(meshName, "Canopy_InternalView", StringComparison.Ordinal);
+
+    internal static bool ShouldUploadNightjarCockpitPart(string partName) =>
+        !string.IsNullOrEmpty(partName) &&
+        !string.Equals(partName, "MainDisplay", StringComparison.Ordinal) &&
+        !string.Equals(partName, "MainFlightDisplay", StringComparison.Ordinal) &&
+        !string.Equals(partName, "PortDisplay", StringComparison.Ordinal) &&
+        !string.Equals(partName, "StarboardDisplay", StringComparison.Ordinal) &&
+        !string.Equals(partName, "PortGlazing", StringComparison.Ordinal) &&
+        !string.Equals(partName, "StarboardGlazing", StringComparison.Ordinal);
 }

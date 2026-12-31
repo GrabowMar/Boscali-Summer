@@ -55,6 +55,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
     private readonly CloudReducedTargets targets = new CloudReducedTargets();
     private readonly CloudViewTracker tracker = new CloudViewTracker();
     private Material march, composite, marchPassOwner, compositePassOwner;
+    private readonly CloudMotionPass motion = new CloudMotionPass();
     private int marchPass = -1, resolvePass = -1;
     private Camera camera;
     private Renderer volume;
@@ -178,6 +179,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             return;
         }
         data.scriptableRenderer.EnqueuePass(this);
+        data.scriptableRenderer.EnqueuePass(motion);
     }
 
     public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -188,7 +190,9 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         screenTarget = cameraData.cameraTargetDescriptor;
         projectionNow = cameraData.GetProjectionMatrix();
         // The rendered projection carries URP's temporal jitter, and UniversalCameraData.GetProjectionMatrixNoJitter is internal
-        // in this URP build; Camera.nonJitteredProjectionMatrix keeps the history gate and reprojection jitter-free.
+        // in this URP build. The march, the image and its history all use Camera.nonJitteredProjectionMatrix: with the jitter in
+        // the rays but not in the reprojection the history slid off the new rays every frame, and a kept picture shook under
+        // DLSS. The composite puts the jitter back (CloudJitter.ScreenShift).
         Camera viewCamera = cameraData.camera;
         projectionStableNow = viewCamera != null ? viewCamera.nonJitteredProjectionMatrix : cameraData.GetProjectionMatrix();
         UnsafeFxPass.Record(renderGraph, frameData, "Boscali Clouds", this);
@@ -215,8 +219,8 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         failures = 0;
 
         cmd.DisableScissorRect();
-        Matrix4x4 view = camera.worldToCameraMatrix, projection = projectionNow;
-        Vector3 global = applyView != null ? applyView(camera, view, projection, cmd) : Vector3.zero;
+        Matrix4x4 view = camera.worldToCameraMatrix;
+        Vector3 global = applyView != null ? applyView(camera, view, projectionStableNow, cmd) : Vector3.zero;
         CloudHistoryReason reason = tracker.Step(camera, global, view, projectionStableNow, targets.Generation, temporal,
             Time.frameCount, out Matrix4x4 previousViewProjection, out Vector3 delta);
         if (historyFrame != Time.frameCount)
@@ -236,9 +240,12 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             CameraDelta = delta,
             JitterPhase = Still ? 0f : CloudJitter.Phase(rays, temporal),
             MarchShift = new Vector2(shiftX, shiftY),
+            ScreenShift = new Vector2(CloudJitter.ScreenShift(projectionStableNow.m02, projectionNow.m02),
+                CloudJitter.ScreenShift(projectionStableNow.m12, projectionNow.m12)),
             Still = Still,
         };
         targets.Record(cmd, march, marchPass, composite, resolvePass, inputs);
+        motion.Drawn(composite, tracker.MotionKnown && !rebuildNext);
 
         cmd.SetRenderTarget(color, depth);
         cmd.SetViewport(new Rect(0f, 0f, screen.width, screen.height));
@@ -286,6 +293,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         volume = null;
         applyView = null;
         march = composite = marchPassOwner = compositePassOwner = null;
+        motion.Drawn(null, false);
         marchPass = resolvePass = -1;
         Unsupported = false;
         targets.Dispose();

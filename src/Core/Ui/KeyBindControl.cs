@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using TMPro;
 using UnityEngine;
@@ -13,6 +14,15 @@ namespace BoscaliSummer.Core.Ui;
 internal sealed class KeyBindControl : MonoBehaviour
 {
     private static KeyCode[] keyboard;
+    private static readonly string[] Digits = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+    private static readonly Dictionary<KeyCode, string> keyNameCache = new Dictionary<KeyCode, string>(64, KeyCodeComparer.Instance);
+
+    private sealed class KeyCodeComparer : IEqualityComparer<KeyCode>
+    {
+        public static readonly KeyCodeComparer Instance = new KeyCodeComparer();
+        public bool Equals(KeyCode x, KeyCode y) => (int)x == (int)y;
+        public int GetHashCode(KeyCode obj) => (int)obj;
+    }
     private ConfigEntry<KeyCode> entry;
     private KeyBindingReview review;
     private AvButtons row;
@@ -63,7 +73,7 @@ internal sealed class KeyBindControl : MonoBehaviour
     public static string Name(KeyCode key)
     {
         if (key == KeyCode.None) return MfdStrings.Console.None;
-        if (key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9) return ((int)(key - KeyCode.Alpha0)).ToString();
+        if (key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9) return Digits[(int)(key - KeyCode.Alpha0)];
         if (key == KeyCode.Mouse0) return MfdStrings.Chrome.KeyLmb;
         if (key == KeyCode.Mouse1) return MfdStrings.Chrome.KeyRmb;
         if (key == KeyCode.Mouse2) return MfdStrings.Chrome.KeyMmb;
@@ -75,7 +85,10 @@ internal sealed class KeyBindControl : MonoBehaviour
             int offset = (int)(key - KeyCode.Joystick1Button0);
             return MfdStrings.Chrome.KeyJoyButton(offset / 20 + 1, offset % 20 + 1);
         }
-        return key.ToString().ToUpperInvariant();
+        if (keyNameCache.TryGetValue(key, out string cached)) return cached;
+        string upper = key.ToString().ToUpperInvariant();
+        keyNameCache[key] = upper;
+        return upper;
     }
 
     internal void SetShown(bool shown, bool showShared = false)

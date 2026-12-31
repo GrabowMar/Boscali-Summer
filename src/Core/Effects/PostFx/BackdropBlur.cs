@@ -42,7 +42,7 @@ internal sealed class BackdropBlur : ScriptableRenderPass, ICommandBufferPass
     }
 
     // The camera whose picture reaches the screen: the last live overlay on the main camera (the cockpit), else itself.
-    private static Camera LastOnScreen()
+    internal static Camera LastOnScreen()
     {
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Camera main = cameras != null ? cameras.mainCamera : null;

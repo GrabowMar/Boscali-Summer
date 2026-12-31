@@ -20,7 +20,7 @@ internal sealed class FlightNets
     // WingChatter sets this director condition while a wingman flies: the wing then owns the missile calls,
     // through its "clear your six?" question, as long as that question can actually be asked.
     private const string WingAirborne = "wingairborne", WingSix = "wingask.six";
-    private const float BanditRange = 60000f, BanditGap = 22f, EnemyGap = 9f, MissileGap = 6f, ThreatSeconds = 4f, ClearGap = 30f;
+    private const float BanditRange = 60000f, BanditGap = 45f, EnemyGap = 9f, MissileGap = 6f;
     private const float PictureRange = 80000f, GroupRadius = 8000f, PictureSeconds = 240f, PictureIdle = 30f, FriendlyRange = 15000f, AlliedRange = 10000f,
         AlliedChance = 0.25f, EnemyRange = 15000f, ShipRange = 40000f, EnemyBaseRange = 60000f, ThanksRange = 3000f, AlliedGap = 8f;
 
@@ -46,10 +46,10 @@ internal sealed class FlightNets
     private MissileWarning warning;
     private ChatterSpeaker tower, skywatch;
     private bool checkedIn, wasAirborne, grounded = true, alarm;
-    private float lastEnemy = float.NegativeInfinity, lastMissile = float.NegativeInfinity, threatSince = float.NaN, lastClear = float.NegativeInfinity;
+    private float lastEnemy = float.NegativeInfinity, lastMissile = float.NegativeInfinity;
     private int captureSerial;
     private float gearSince = float.NaN, lastGear = float.NegativeInfinity;
-    private int fuelCalled;
+    private bool fuelCalled;
 
     public FlightNets(ChatterService radio, ChatterQuestions asked)
     {
@@ -70,13 +70,13 @@ internal sealed class FlightNets
         called.Clear();
         nextPicture = Time.time + PictureSeconds / 2f;
         pictureGroups = 0;
-        lastAllied = lastBandit = lastClear = float.NegativeInfinity;
+        lastAllied = lastBandit = float.NegativeInfinity;
         tower = skywatch = null;
         checkedIn = wasAirborne = alarm = false;
         grounded = true;
         lastEnemy = lastMissile = lastGear = float.NegativeInfinity;
-        gearSince = threatSince = float.NaN;
-        fuelCalled = 0;
+        gearSince = float.NaN;
+        fuelCalled = false;
         captureSerial = 0;
     }
 
@@ -96,12 +96,6 @@ internal sealed class FlightNets
         TickGround();
         TickBandits();
         TickPicture();
-        if (!float.IsNaN(threatSince) && (warning == null || warning.knownMissiles == null || warning.knownMissiles.Count == 0))
-        {
-            if (Time.time - threatSince > ThreatSeconds && Time.time - lastClear >= ClearGap && !WingCalls() && chatter.Raise("awacs.missileclear", Skywatch))
-                lastClear = Time.time;
-            threatSince = float.NaN;
-        }
         bool underAttack = TheaterState.IsBaseUnderAttack;
         if (underAttack && !alarm && NearTower(me.transform.position) != null) chatter.Raise("tower.alarm", tower);
         alarm = underAttack;
@@ -141,9 +135,9 @@ internal sealed class FlightNets
         me = player;
         warning = player != null ? player.GetComponent<MissileWarning>() : null;
         // A respawn can replace the aircraft without a scene change or a landing.
-        gearSince = threatSince = float.NaN;
+        gearSince = float.NaN;
         lastGear = float.NegativeInfinity;
-        fuelCalled = 0;
+        fuelCalled = false;
         checkedIn = wasAirborne = alarm = false;
         tower = null;
         if (player == null) return;
@@ -156,7 +150,7 @@ internal sealed class FlightNets
         if (grounded && player.speed < 5f && NearTower(player.transform.position) != null) chatter.Raise("tower.startup", tower);
     }
 
-    public ChatterSpeaker NearTower(Vector3 at)
+    private ChatterSpeaker NearTower(Vector3 at)
     {
         if (me == null || me.NetworkHQ == null || !me.NetworkHQ.AnyNearAirbase(at, out Airbase airbase) || airbase == null) return null;
         string name = airbase.SavedAirbase != null && !string.IsNullOrEmpty(airbase.SavedAirbase.DisplayName) ? airbase.SavedAirbase.DisplayName : "FIELD";
@@ -182,7 +176,7 @@ internal sealed class FlightNets
             grounded = true;
             if (wasAirborne && NearTower(me.transform.position) != null) chatter.Raise("tower.welcome", tower);
             wasAirborne = false;
-            fuelCalled = 0;
+            fuelCalled = false;
         }
         // The local aircraft stays set on the wreck after death; no fuel or gear calls to a dead pilot.
         if (!grounded && !me.disabled) Remind(alt);
@@ -196,10 +190,9 @@ internal sealed class FlightNets
             else if (Time.time - gearSince > 20f && Time.time - lastGear > 120f && chatter.Raise("awacs.gear", Skywatch)) lastGear = Time.time;
         }
         else gearSince = float.NaN;
-        if (fuelCalled >= 2) return;
-        float fuel = me.GetFuelLevel();
-        if (fuel < 0.10f) { fuelCalled = 2; chatter.Raise("awacs.fuelcritical", Skywatch, null, ("n", Percent(fuel))); }
-        else if (fuel < 0.25f && fuelCalled < 1) { fuelCalled = 1; chatter.Raise("awacs.fuel", Skywatch, null, ("n", Percent(fuel))); }
+        if (fuelCalled || me.GetFuelLevel() >= 0.10f) return;
+        fuelCalled = true;
+        chatter.Raise("awacs.fuelcritical", Skywatch);
     }
 
     private ChatterSpeaker Skywatch => skywatch ?? (skywatch = chatter.Station(ChatterNet.Awacs, Awacs));
@@ -213,8 +206,6 @@ internal sealed class FlightNets
     // One voice per threat: an airborne wingman on an open wing channel makes the missile calls instead.
     private bool WingCalls() => chatter.Director.Conditions.Contains(WingAirborne) && Allows(ChatterChannel.Wing) &&
         (questions.Holds(WingSix) || questions.CanAsk(chatter.Now, WingSix));
-
-    private static string Percent(float fuel) => Mathf.Max(1, Mathf.RoundToInt(fuel * 100f)).ToString(CultureInfo.InvariantCulture);
 
     private static string RunwayDigits(string name) =>
         name.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase) ? name.Substring(7).Trim() : name.Trim();
@@ -334,7 +325,6 @@ internal sealed class FlightNets
         {
             Missile missile = e.missile;
             if (missile == null || me == null) return;
-            if (float.IsNaN(threatSince)) threatSince = Time.time;
             if (!WingCalls() && Time.time - lastMissile >= MissileGap)
             {
                 lastMissile = Time.time;

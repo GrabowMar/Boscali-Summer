@@ -102,9 +102,10 @@ internal sealed class KaijuBody : MonoBehaviour
         foreach (SkinnedMeshRenderer r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
             order = r.bones;
-            if (skin == null) skin = new Material(r.sharedMaterial);
-            r.sharedMaterial = skin;
-            string part = r.name.Substring(0, r.name.Length - 5);   // without _LOD0
+            if (skin == null && r.sharedMaterial != null) skin = new Material(r.sharedMaterial);
+            if (skin != null) r.sharedMaterial = skin;
+            string part = r.name.Length > 5 && r.name.EndsWith("_LOD0", StringComparison.Ordinal)
+                ? r.name.Substring(0, r.name.Length - 5) : r.name;
             if (part == "Underskin")
             {
                 r.enabled = false;
@@ -227,8 +228,11 @@ internal sealed class KaijuBody : MonoBehaviour
         Lift = keep;
 
         flash = Mathf.MoveTowards(flash, 0f, dt * 1.5f);
-        skin.SetFloat(HeatId, Mathf.Lerp(0.12f, 1.15f, shownHeat / 100f));
-        skin.SetFloat(FlashId, flash);
+        if (skin != null)
+        {
+            skin.SetFloat(HeatId, Mathf.Lerp(0.12f, 1.15f, shownHeat / 100f));
+            skin.SetFloat(FlashId, flash);
+        }
         PinNodes();
         Fx.Update(dt, shownHeat);
     }

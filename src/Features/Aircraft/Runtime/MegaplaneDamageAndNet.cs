@@ -526,6 +526,10 @@ internal sealed class MegaplaneDebris : MonoBehaviour
     private Vector3 center, size, faces;
     private float born;
 
+    private void OnEnable() => MegaplaneTemplate.LiveCount++;
+
+    private void OnDisable() => MegaplaneTemplate.LiveCount = Mathf.Max(0, MegaplaneTemplate.LiveCount - 1);
+
     private void FixedUpdate()
     {
         if (body == null)
@@ -602,9 +606,12 @@ internal struct MegaplaneDamageSeed
         w.WritePackedUInt32(value.Unit);
         w.WritePackedUInt32(value.Spawn);
         w.WriteUInt32(value.Layout);
-        w.WriteUInt16((ushort)value.Changes.Length);
-        foreach (var change in value.Changes)
+        Part[] changes = value.Changes;
+        int count = changes != null ? System.Math.Min(changes.Length, 256) : 0;
+        w.WriteUInt16((ushort)count);
+        for (int i = 0; i < count; i++)
         {
+            Part change = changes[i];
             w.WriteByte(change.Id);
             w.WriteSingle(change.Health);
             w.WriteByte((byte)(change.Detached ? 1 : 0));
@@ -1030,9 +1037,10 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal static void ReceiveState(INetworkPlayer _, MegaplaneStateMessage message)
+    internal static void ReceiveState(INetworkPlayer sender, MegaplaneStateMessage message)
     {
-        if (GameAccess.IsServer() || message.Protocol != MegaplaneWire.ProtocolVersion) return;
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("megaplane") ||
+            !NetHub.IsCurrentServerPeer(sender) || message.Protocol != MegaplaneWire.ProtocolVersion) return;
         var unit = new PersistentID { Id = message.Unit };
         if (!unit.TryGetUnit(out Unit u) || !(u is Aircraft carrier)) return;
         for (int slot = 0; slot < MegaplaneBay.Count; slot++)
@@ -1051,9 +1059,10 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             fcRail.RemoteRailMode(message.Value);
     }
 
-    internal static void ReceiveDamage(INetworkPlayer _, MegaplaneDamageSeed message)
+    internal static void ReceiveDamage(INetworkPlayer sender, MegaplaneDamageSeed message)
     {
-        if (GameAccess.IsServer() || message.Protocol != MegaplaneWire.ProtocolVersion) return;
+        if (GameAccess.IsServer() || !MissionProfile.AllowsModule("megaplane") ||
+            !NetHub.IsCurrentServerPeer(sender) || message.Protocol != MegaplaneWire.ProtocolVersion) return;
         var id = new PersistentID { Id = message.Unit };
         if (!id.TryGetUnit(out Unit unit) || !(unit is Aircraft carrier) || carrier.NetId != message.Spawn) return;
         if (carrier.TryGetComponent<MegaplaneDamage>(out var damage)) damage.Restore(message);
@@ -1126,7 +1135,6 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         NetworkServer server = manager != null ? manager.Server : null;
         if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
             !player.IsAuthenticated || !player.IsConnected || NetHub.Live == null) return;
-        if (Instance != null) Instance.nextRefresh = Mathf.Min(Instance.nextRefresh, Time.unscaledTime + 1.5f);
         for (int i = 0; i < bays.Count; i++)
         {
             MegaplaneBay bay = bays[i];
@@ -1190,7 +1198,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         {
             if (bay == null || bay.Carrier == null || !bay.Carrier.persistentID.IsValid) continue;
             if (bay.TryGetComponent(out MegaplaneBayOperations operations)) operations.Publish(bay, refresh);
-            if (!refresh || Array.TrueForAll(bay.State, state => state == 0)) continue;
+            if (!refresh || AllZero(bay.State)) continue;
             uint unit = bay.Carrier.persistentID.Id;
             for (int slot = 0; slot < MegaplaneBay.Count; slot++) Broadcast(unit, MegaplaneWire.StateIndex(slot), (byte)bay.State[slot]);
         }
@@ -1205,5 +1213,13 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             if (fc.FireMode != GrozaFireMode.AllThreats) Broadcast(fc.UnitId, MegaplaneWire.FireModeIndex, (byte)fc.FireMode);
             if (fc.RailMode != GrozaRailMode.Auto) Broadcast(fc.UnitId, MegaplaneWire.RailModeIndex, (byte)fc.RailMode);
         }
+    }
+
+    private static bool AllZero(int[] values)
+    {
+        if (values == null) return true;
+        for (int i = 0; i < values.Length; i++)
+            if (values[i] != 0) return false;
+        return true;
     }
 }

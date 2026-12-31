@@ -25,6 +25,7 @@ internal static class ClauseNine
     internal static void EnsureDefinitions(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
+        if (!AssetStore.Has("BoscaliSummer.Ship.clause-nine.bundle")) return;
         if (!tried)
         {
             tried = true;

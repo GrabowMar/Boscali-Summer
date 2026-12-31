@@ -29,6 +29,8 @@ internal static class StationFit
     public const float BaySlackM = 0.3f;
     public const float OverlapM = 0.25f;
     public const float WideClashM = 0.04f;
+    public const float AutoSlackM = 0.15f;
+    public const float AutoSideM = 0.25f, AutoLowM = 0.35f, AutoLongM = 0.5f;
 
     public static bool IsVanguard(string jsonKey) => jsonKey != null && jsonKey.StartsWith("VG_", StringComparison.Ordinal);
 
@@ -54,6 +56,33 @@ internal static class StationFit
         store.MinX >= stock.MinX - BaySlackM && store.MaxX <= stock.MaxX + BaySlackM &&
         store.MinZ >= stock.MinZ - BaySlackM && store.MaxZ <= stock.MaxZ + BaySlackM &&
         store.MinY >= stock.MinY - BaySlackM;
+
+    /// <summary>Stores whose carriers are chosen by a rule of their own, or that fill a cargo hold: never fitted automatically.</summary>
+    public static bool HasOwnRule(string jsonKey) =>
+        jsonKey.StartsWith("VG_Remora", StringComparison.Ordinal) || jsonKey.StartsWith("VG_Manta", StringComparison.Ordinal) ||
+        jsonKey.StartsWith("VG_Kestrel", StringComparison.Ordinal) || jsonKey.StartsWith("VG_Skywell", StringComparison.Ordinal) ||
+        jsonKey.StartsWith("VG_Hamilcar", StringComparison.Ordinal) || jsonKey == "VG_Hadrian_Pallet";
+
+    /// <summary>The Brawler's centre pylon (1; 0 is its built-in cannon) hangs behind the deeper nose: a gun there could only shoot into the cockpit.</summary>
+    public static bool ShootsItsOwnNose(string jsonKey, string aircraftKey, int setIndex) =>
+        aircraftKey == "CAS1" && setIndex == 1 && jsonKey is "VG_Lance_Pod" or VanguardMountMetadata.HailstormKey;
+
+    /// <summary>Stores that run on the aircraft's electrical supply.</summary>
+    public static bool NeedsPower(string jsonKey) => jsonKey is "VG_Sunspear" or "VG_Stormcell" or "VG_Watchtower" or "VG_Lance_Pod";
+
+    /// <summary>
+    /// Whether a store may be offered on a station that no carrier list names: within the weight the carrier lists allow, and
+    /// inside the space the stock stores take up. An open pylon has some room to spare along and beside them, and below them too
+    /// where the height above the runway is known; the wing above it and a closed bay have next to none.
+    /// </summary>
+    public static bool AutoFits(StoreBox store, float storeMass, StoreBox stock, float heaviestStock, bool closedBay, bool groundKnown)
+    {
+        float side = closedBay ? AutoSlackM : AutoSideM, along = closedBay ? AutoSlackM : AutoLongM, low = closedBay || !groundKnown ? AutoSlackM : AutoLowM;
+        return heaviestStock > 0f && MassFits(storeMass, heaviestStock) &&
+            store.MinX >= stock.MinX - side && store.MaxX <= stock.MaxX + side &&
+            store.MinY >= stock.MinY - low && store.MaxY <= stock.MaxY + AutoSlackM &&
+            store.MinZ >= stock.MinZ - along && store.MaxZ <= stock.MaxZ + along;
+    }
 
     /// <summary>Two boxes in one frame overlap when they share more than <see cref="OverlapM"/> on every axis.</summary>
     public static bool Overlaps(StoreBox a, StoreBox b) =>

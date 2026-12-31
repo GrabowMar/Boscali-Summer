@@ -11,7 +11,7 @@ namespace BoscaliSummer.Core.Ui;
 /// </summary>
 public static class AvType
 {
-    private static readonly Dictionary<AvFace, TMP_FontAsset> Faces = new Dictionary<AvFace, TMP_FontAsset>(5);
+    private static readonly TMP_FontAsset[] Faces = new TMP_FontAsset[5];
     private static TMP_FontAsset vanilla;
     private static bool fallbacksLinked;
 
@@ -30,9 +30,19 @@ public static class AvType
 
     public static TMP_FontAsset Face(AvFace face)
     {
-        if (Faces.TryGetValue(face, out TMP_FontAsset f) && f != null) return f;
-        f = AvBundle.Font(AvTypeScale.AssetName(face));
-        if (f != null) { Faces[face] = f; LinkFallbacks(); return f; }
+        int idx = (int)face;
+        if ((uint)idx < (uint)Faces.Length)
+        {
+            TMP_FontAsset cached = Faces[idx];
+            if (cached != null) return cached;
+        }
+        TMP_FontAsset f = AvBundle.Font(AvTypeScale.AssetName(face));
+        if (f != null)
+        {
+            if ((uint)idx < (uint)Faces.Length) Faces[idx] = f;
+            LinkFallbacks();
+            return f;
+        }
         return VanillaFallback;
     }
 

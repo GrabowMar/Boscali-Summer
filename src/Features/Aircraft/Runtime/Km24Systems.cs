@@ -152,8 +152,22 @@ internal sealed class Km24Systems : MonoBehaviour
 
     // ---- flight ----
 
+    // The game takes the disc from the blade's length, which here stops at the hinge: a smaller disc washes down harder.
+    private void Start()
+    {
+        if (shaft != null) shaft.rotorDiskArea = Mathf.PI * Km24Domain.RotorRadiusM * Km24Domain.RotorRadiusM;
+    }
+
     private void FixedUpdate()
     {
+        // The droop stop: in a hard recovery with the lever down the air pushes the game's blades into the intakes.
+        if (shaft != null && shaft.rotors != null)
+            foreach (SwashRotor blade in shaft.rotors)
+            {
+                if (blade == null || blade.flapAngle >= -Km24Domain.DroopStopRad) continue;
+                blade.flapAngle = -Km24Domain.DroopStopRad;
+                blade.flapAngularVelocity = Mathf.Max(0f, blade.flapAngularVelocity);
+            }
         if (aircraft == null || !aircraft.LocalSim || shaft == null || tail == null || tail.rb == null || tail.IsDetached()) return;
         float torque = shaft.detached ? 0f : Mathf.Abs(shaft.GetTorque());
         float health = Mathf.InverseLerp(-20f, 50f, tail.hitPoints);

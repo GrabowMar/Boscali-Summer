@@ -26,7 +26,9 @@ internal sealed partial class OpsService
     internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4, OrderReinforce = 5, OrderRepositionSat = 6, OrderDroneTruck = 7;
     internal const byte ModuleEnRoute = 0, ModuleStanding = 1, ModuleLost = 2, ModuleOut = 3;
     private const int MaxBasesPerSide = 16;
-    private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f, AiFoundRetryS = 300f;
+    private const float BaseSpacingM = 1500f, BaseSpacingSq = BaseSpacingM * BaseSpacingM;
+    private const float AirbaseClearM = 2500f, AirbaseClearSq = AirbaseClearM * AirbaseClearM;
+    private const float AiGrowEveryS = 20f, AiFoundRetryS = 300f;
     private const float SortieOutM = 260f, SortieLingerS = 90f, LeaveDespawnM = 500f;
     private const float BastionRepairIntervalS = 15f, BastionRepairHp = 6f;
     // Off-road pace assumed for ETAs, and how long past one a truck may take before it is placed at its spot.
@@ -145,6 +147,13 @@ internal sealed partial class OpsService
     private readonly List<ServerBase> serverBases = new List<ServerBase>(8);
     private readonly List<OpsBaseWire> baseCache = new List<OpsBaseWire>(8);
     private readonly List<OpsPlot> plotScratch = new List<OpsPlot>(20);
+    private readonly List<OpsPlot> bestPlotsScratch = new List<OpsPlot>(20);
+    private readonly Dictionary<int, BatchedOpsGround> surveyedScratch = new Dictionary<int, BatchedOpsGround>(16);
+    private readonly Stack<BatchedOpsGround> groundPool = new Stack<BatchedOpsGround>(16);
+    private readonly List<long> probeKeysScratch = new List<long>(256);
+    private readonly HashSet<long> probeSeenScratch = new HashSet<long>();
+    private RaycastRequest[] rayRequestScratch = new RaycastRequest[256];
+    private RaycastHit[] rayHitScratch = new RaycastHit[256];
     private readonly List<BaseModule> moduleScratch = new List<BaseModule>(20);
     private readonly List<OpsDefenseSlot> defenseSlotScratch = new List<OpsDefenseSlot>(16);
     private readonly List<OpsWorkSlot> workSlotScratch = new List<OpsWorkSlot>(OpsBaseLayout.WorkSlotCount);
@@ -452,16 +461,25 @@ internal sealed partial class OpsService
         int seed = (int)(owner * 2654435761UL ^ (ulong)id * 40503UL);
         // Ground with room to grow to the true max 16-module roster first; cramped ground only when none is near.
         // The three tries share their survey, so they look round one centre: with none given, a spot behind the front.
-        var surveyed = new Dictionary<int, OpsTerrain>();
-        var centre = new GlobalPosition(x, 0f, z);
-        int first = 0;
-        GlobalPosition? attack = OpsPlanner.TryResolveTargetZone(WarState.Snapshot, side, ref first, out float ax, out float az, out _)
-            ? new GlobalPosition(ax, 0f, az) : (GlobalPosition?)null;
-        if (x == 0f && z == 0f && !OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out centre, out _, out _, attack) ||
-            !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.MaxBase, surveyed, out float bx, out float bz, out float heading, out int zoneId) &&
-            !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.FullBase, surveyed, out bx, out bz, out heading, out zoneId) &&
-            !TrySiteBase(side, centre.x, centre.z, seed, null, CommandPostOnly, surveyed, out bx, out bz, out heading, out zoneId))
-            return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there. Pick flat, open ground in your territory", out sentence);
+        ResetSurveyed();
+        float bx, bz, heading;
+        int zoneId;
+        try
+        {
+            var centre = new GlobalPosition(x, 0f, z);
+            int first = 0;
+            GlobalPosition? attack = OpsPlanner.TryResolveTargetZone(WarState.Snapshot, side, ref first, out float ax, out float az, out _)
+                ? new GlobalPosition(ax, 0f, az) : (GlobalPosition?)null;
+            if (x == 0f && z == 0f && !OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out centre, out _, out _, attack) ||
+                !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.MaxBase, surveyedScratch, out bx, out bz, out heading, out zoneId) &&
+                !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.FullBase, surveyedScratch, out bx, out bz, out heading, out zoneId) &&
+                !TrySiteBase(side, centre.x, centre.z, seed, null, CommandPostOnly, surveyedScratch, out bx, out bz, out heading, out zoneId))
+                return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there. Pick flat, open ground in your territory", out sentence);
+        }
+        finally
+        {
+            ResetSurveyed();
+        }
 
         nextBaseId++;
         var b = new ServerBase
@@ -569,7 +587,19 @@ internal sealed partial class OpsService
         var modules = new OpsModule[b.Modules.Count];
         for (int i = 0; i < modules.Length; i++) modules[i] = b.Modules[i].Module;
         // Validate siting and layout for the whole base before debiting Money.
-        if (!TrySiteBase(b.Side, x, z, seed, b, modules, new Dictionary<int, OpsTerrain>(), out float bx, out float bz, out float heading, out int zoneId))
+        ResetSurveyed();
+        bool sited;
+        float bx, bz, heading;
+        int zoneId;
+        try
+        {
+            sited = TrySiteBase(b.Side, x, z, seed, b, modules, surveyedScratch, out bx, out bz, out heading, out zoneId);
+        }
+        finally
+        {
+            ResetSurveyed();
+        }
+        if (!sited)
             return Fail("No open ground for the whole FOB there", out sentence);
         if (!TryDebitFobFunds(b.Side, b.Owner, OpsEconomy.RelocateCost, founding: false, out string fundsFail))
             return Fail(fundsFail, out sentence);
@@ -749,6 +779,209 @@ internal sealed partial class OpsService
     // ---------------------------------------------------------------- siting
 
     private static readonly OpsModule[] CommandPostOnly = { OpsModule.CommandPost };
+    private static readonly float[] SiteRadii = { 0f, 160f, 320f, 520f, 800f, 1150f };
+    private static readonly float[] SiteHeadingOffsets = { 0f, 45f, -45f };
+
+    // Ground oracle mirroring OpsTerrain's exact 2 m cell quantization and buildability rules, with a record-then-batch
+    // path so TrySiteBase resolves uncached probes via BatchRaycastService.ExecuteBatch instead of serial Physics.Raycast.
+    private sealed class BatchedOpsGround : IOpsGround
+    {
+        private const float MinNormalY = 0.94f, TreeClearM = 8f, CellSizeM = 2f;
+
+        private readonly struct Sample
+        {
+            public readonly float GlobalY;
+            public readonly bool Buildable;
+
+            public Sample(float globalY, bool buildable)
+            {
+                GlobalY = globalY;
+                Buildable = buildable;
+            }
+        }
+
+        private float ox, oz, c, s;
+        private readonly Dictionary<long, Sample> cache = new Dictionary<long, Sample>(256);
+        private bool recording;
+        private List<long> recordKeys;
+        private HashSet<long> recordSeen;
+
+        public void Reset(float originX, float originZ, float headingDeg)
+        {
+            ox = originX;
+            oz = originZ;
+            float r = headingDeg * Mathf.Deg2Rad;
+            c = MathF.Cos(r);
+            s = MathF.Sin(r);
+            cache.Clear();
+            recording = false;
+            recordKeys = null;
+            recordSeen = null;
+        }
+
+        public void BeginRecord(List<long> keys, HashSet<long> seen)
+        {
+            keys.Clear();
+            seen.Clear();
+            recordKeys = keys;
+            recordSeen = seen;
+            recording = true;
+        }
+
+        public void EndRecord()
+        {
+            recording = false;
+            recordKeys = null;
+            recordSeen = null;
+        }
+
+        public bool TryHeight(float x, float z, out float y)
+        {
+            int gx = (int)MathF.Round(x / CellSizeM);
+            int gz = (int)MathF.Round(z / CellSizeM);
+            long key = ((long)gx << 32) ^ (uint)gz;
+            if (cache.TryGetValue(key, out Sample cached))
+            {
+                y = cached.Buildable ? cached.GlobalY : 0f;
+                return cached.Buildable;
+            }
+
+            if (GameAssets.i == null)
+            {
+                y = 0f;
+                return false;
+            }
+
+            float sx = gx * CellSizeM, sz = gz * CellSizeM;
+            float wx = ox + sx * c + sz * s, wz = oz - sx * s + sz * c;
+            if (ForestIndex.Shared.ContainsWithin(wx, wz, TreeClearM))
+            {
+                cache[key] = default;
+                y = 0f;
+                return false;
+            }
+
+            if (recording)
+            {
+                if (recordSeen.Add(key)) recordKeys.Add(key);
+                y = 0f;
+                return true;
+            }
+
+            if (!PathfindingAgent.RaycastTerrain(new GlobalPosition(wx, 0f, wz), out RaycastHit hit) ||
+                hit.collider == null ||
+                hit.collider.sharedMaterial != GameAssets.i.terrainMaterial ||
+                hit.collider.name == "surface")
+            {
+                cache[key] = default;
+                y = 0f;
+                return false;
+            }
+
+            float globalY = hit.point.ToGlobalPosition().y;
+            bool buildable = hit.normal.y >= MinNormalY && hit.point.y > Datum.LocalSeaY + 1f;
+            cache[key] = new Sample(globalY, buildable);
+            y = buildable ? globalY : 0f;
+            return buildable;
+        }
+
+        public void ResolveBatch(List<long> keys, ref RaycastRequest[] requests, ref RaycastHit[] hits)
+        {
+            int count = keys.Count;
+            if (count == 0 || GameAssets.i == null) return;
+
+            if (requests.Length < count)
+            {
+                int cap = Math.Max(count, requests.Length * 2);
+                requests = new RaycastRequest[cap];
+                hits = new RaycastHit[cap];
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                long key = keys[i];
+                int gx = (int)(key >> 32);
+                int gz = (int)key;
+                float sx = gx * CellSizeM, sz = gz * CellSizeM;
+                float wx = ox + sx * c + sz * s, wz = oz - sx * s + sz * c;
+                Vector3 origin = new GlobalPosition(wx, 0f, wz).ToLocalPosition() + Vector3.up * 10000f;
+                requests[i] = new RaycastRequest(
+                    origin, Vector3.down, 20000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.UseGlobal, false);
+            }
+
+            BatchRaycastService.ExecuteBatch(new ReadOnlySpan<RaycastRequest>(requests, 0, count), new Span<RaycastHit>(hits, 0, count));
+
+            var terrainMat = GameAssets.i.terrainMaterial;
+            float seaMinY = Datum.LocalSeaY + 1f;
+            Collider lastHit = null;
+            bool lastHitIsTerrain = false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = hits[i].collider;
+                if (!ReferenceEquals(col, lastHit))
+                {
+                    lastHit = col;
+                    lastHitIsTerrain = col != null && col.sharedMaterial == terrainMat && col.name != "surface";
+                }
+                if (!lastHitIsTerrain)
+                {
+                    cache[keys[i]] = default;
+                    continue;
+                }
+                float globalY = hits[i].point.ToGlobalPosition().y;
+                bool buildable = hits[i].normal.y >= MinNormalY && hits[i].point.y > seaMinY;
+                cache[keys[i]] = new Sample(globalY, buildable);
+            }
+            Array.Clear(hits, 0, count);
+        }
+    }
+
+    private BatchedOpsGround RentGround(float px, float pz, float hdg)
+    {
+        BatchedOpsGround ground = groundPool.Count > 0 ? groundPool.Pop() : new BatchedOpsGround();
+        ground.Reset(px, pz, hdg);
+        return ground;
+    }
+
+    private void ResetSurveyed()
+    {
+        foreach (KeyValuePair<int, BatchedOpsGround> pair in surveyedScratch)
+        {
+            if (groundPool.Count < 24) groundPool.Push(pair.Value);
+        }
+        surveyedScratch.Clear();
+        probeKeysScratch.Clear();
+        probeSeenScratch.Clear();
+    }
+
+    private void PrefetchFounding(BatchedOpsGround terrain, int seed)
+    {
+        terrain.BeginRecord(probeKeysScratch, probeSeenScratch);
+        try
+        {
+            OpsBaseLayout.FoundingFits(terrain, seed, out _);
+        }
+        finally
+        {
+            terrain.EndRecord();
+        }
+        terrain.ResolveBatch(probeKeysScratch, ref rayRequestScratch, ref rayHitScratch);
+    }
+
+    private void PrefetchPlanAndScore(BatchedOpsGround terrain, IReadOnlyList<OpsModule> modules, int seed)
+    {
+        terrain.BeginRecord(probeKeysScratch, probeSeenScratch);
+        try
+        {
+            if (OpsBaseLayout.PlanAll(terrain, modules, seed, plotScratch))
+                OpsBaseLayout.ScorePlots(terrain, plotScratch, out _);
+        }
+        finally
+        {
+            terrain.EndRecord();
+        }
+        terrain.ResolveBatch(probeKeysScratch, ref rayRequestScratch, ref rayHitScratch);
+    }
 
     /// <summary>
     /// Finds open ground for a base near (<paramref name="cx"/>, <paramref name="cz"/>): own, quiet territory clear of
@@ -756,31 +989,33 @@ internal sealed partial class OpsService
     /// which leaves the plan in <c>plotScratch</c>, one plot per module.
     /// </summary>
     private bool TrySiteBase(byte side, float cx, float cz, int seed, ServerBase self, IReadOnlyList<OpsModule> modules,
-        Dictionary<int, OpsTerrain> surveyed, out float x, out float z, out float heading, out int zoneId)
+        Dictionary<int, BatchedOpsGround> surveyed, out float x, out float z, out float heading, out int zoneId)
     {
         x = z = heading = 0f;
         zoneId = 0;
         IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
         if (zones == null || zones.Count == 0) return false;
-        float[] radii = { 0f, 160f, 320f, 520f, 800f, 1150f };
-        float[] headingOffsets = { 0f, 45f, -45f };
-        var bestPlots = new List<OpsPlot>(modules.Count);
+        bestPlotsScratch.Clear();
         float bestScore = float.MaxValue;
         int validFound = 0;
-        for (int r = 0; r < radii.Length && validFound < 6; r++)
+        for (int r = 0; r < SiteRadii.Length && validFound < 6; r++)
         {
             int steps = r == 0 ? 1 : 12;
             for (int k = 0; k < steps && validFound < 6; k++)
             {
                 float a = k * (MathF.PI * 2f / steps) + r * 0.37f;
-                float px = cx + MathF.Sin(a) * radii[r], pz = cz + MathF.Cos(a) * radii[r];
+                float px = cx + MathF.Sin(a) * SiteRadii[r], pz = cz + MathF.Cos(a) * SiteRadii[r];
                 if (!OwnQuietGround(zones, side, px, pz, out int zone, out float toFront)) continue;
                 if (NearOtherBase(self, px, pz)) continue;
-                for (int ho = 0; ho < headingOffsets.Length; ho++)
+                for (int ho = 0; ho < SiteHeadingOffsets.Length; ho++)
                 {
-                    float hdg = toFront + headingOffsets[ho];
-                    int spot = (r * 12 + k) * headingOffsets.Length + ho;
-                    if (!surveyed.TryGetValue(spot, out OpsTerrain terrain)) surveyed[spot] = terrain = new OpsTerrain(px, pz, hdg);
+                    float hdg = toFront + SiteHeadingOffsets[ho];
+                    int spot = (r * 12 + k) * SiteHeadingOffsets.Length + ho;
+                    if (!surveyed.TryGetValue(spot, out BatchedOpsGround terrain))
+                        surveyed[spot] = terrain = RentGround(px, pz, hdg);
+                    PrefetchFounding(terrain, seed);
+                    if (!OpsBaseLayout.FoundingFits(terrain, seed, out _)) continue;
+                    PrefetchPlanAndScore(terrain, modules, seed);
                     if (!OpsBaseLayout.PlanAll(terrain, modules, seed, plotScratch)) continue;
                     float rawScore = OpsBaseLayout.ScorePlots(terrain, plotScratch, out _);
                     if (!float.IsFinite(rawScore) || rawScore >= float.MaxValue) continue;
@@ -788,8 +1023,8 @@ internal sealed partial class OpsService
                     if (score < bestScore)
                     {
                         bestScore = score;
-                        bestPlots.Clear();
-                        bestPlots.AddRange(plotScratch);
+                        bestPlotsScratch.Clear();
+                        bestPlotsScratch.AddRange(plotScratch);
                         x = px;
                         z = pz;
                         heading = hdg;
@@ -801,9 +1036,9 @@ internal sealed partial class OpsService
             }
             if (r == 0 && validFound > 0) break; // the spot that was asked for will do
         }
-        if (validFound == 0 || bestPlots.Count == 0) return false;
+        if (validFound == 0 || bestPlotsScratch.Count == 0) return false;
         plotScratch.Clear();
-        plotScratch.AddRange(bestPlots);
+        plotScratch.AddRange(bestPlotsScratch);
         return true;
     }
 
@@ -818,7 +1053,7 @@ internal sealed partial class OpsService
         {
             WarZoneView zv = zones[i];
             float dx = zv.X - x, dz = zv.Z - z, d = dx * dx + dz * dz;
-            if (zv.Kind == WarZoneKind.Airbase && d < AirbaseClearM * AirbaseClearM) return false;
+            if (zv.Kind == WarZoneKind.Airbase && d < AirbaseClearSq) return false;
             if (d < best) { best = d; nearest = zv; }
             if (zv.Owner != 0 && zv.Owner != side && d < enemy) { enemy = d; ex = zv.X; ez = zv.Z; }
         }
@@ -835,7 +1070,7 @@ internal sealed partial class OpsService
             ServerBase o = serverBases[i];
             if (ReferenceEquals(o, self)) continue;
             float dx = o.X - x, dz = o.Z - z;
-            if (dx * dx + dz * dz < BaseSpacingM * BaseSpacingM) return true;
+            if (dx * dx + dz * dz < BaseSpacingSq) return true;
         }
         return false;
     }
@@ -1870,6 +2105,7 @@ internal sealed partial class OpsService
         IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
         if (zones == null) return false;
         int doneMask = 0;
+        bool surveyedThisTick = false;
         for (int i = 0; i < zones.Count; i++)
         {
             byte side = zones[i].Owner;
@@ -1880,9 +2116,11 @@ internal sealed partial class OpsService
             ServerBase b = FindBase(side, PlayerIdentity.None);
             if (b == null)
             {
+                if (surveyedThisTick) continue;
                 if (aiFoundRetryAt.TryGetValue(side, out float retryAt) && now < retryAt) continue;
                 if (IsBypassActive || OpsEconomy.CanAiSpendFunds(hq.factionFunds, OpsEconomy.FoundCost))
                 {
+                    surveyedThisTick = true;
                     if (TryFoundBase(side, PlayerIdentity.None, "AI COMMAND", 0f, 0f, out _)) changed = true;
                     // A failed site survey is costly; refusals while the forest index still loads are not held against the side.
                     else if (ForestIndex.SharedCurrent || Time.timeSinceLevelLoad >= 30f) aiFoundRetryAt[side] = now + AiFoundRetryS;
@@ -1894,7 +2132,17 @@ internal sealed partial class OpsService
             if (OpsPlanner.EnemyHeld(zones, side, b.X, b.Z))
             {
                 // A truck out on a mission or driving home still counts: only one not yet built does not.
-                if (!b.Modules.Exists(m => m.State != ModuleLost && (m.State != ModuleEnRoute || m.ReturnAt > 0f))) { AbandonAiBase(b); changed = true; }
+                bool anyStandingOrReturning = false;
+                for (int m = 0; m < b.Modules.Count; m++)
+                {
+                    BaseModule bm = b.Modules[m];
+                    if (bm.State != ModuleLost && (bm.State != ModuleEnRoute || bm.ReturnAt > 0f))
+                    {
+                        anyStandingOrReturning = true;
+                        break;
+                    }
+                }
+                if (!anyStandingOrReturning) { AbandonAiBase(b); changed = true; }
                 continue;
             }
             bool busy = false;
@@ -1914,7 +2162,11 @@ internal sealed partial class OpsService
                 if (TryReinforceDefenses(b, out _)) { changed = true; continue; }
             }
             if (!OwnQuietGround(zones, side, b.X, b.Z, out _, out _)) continue; // no rebuilding under a fight
-            if (FollowFront(b, now)) { changed = true; continue; }
+            if (!surveyedThisTick)
+            {
+                if (FollowFront(b, now, out bool didSurvey)) { changed = true; continue; }
+                if (didSurvey) surveyedThisTick = true;
+            }
             OpsModule next;
             if (lost != null) next = lost.Module;
             else
@@ -1948,10 +2200,13 @@ internal sealed partial class OpsService
     private static float AwayFrom(ServerBase b, GlobalPosition? attack, float x, float z) =>
         attack is { } a ? Dist(new GlobalPosition(x, 0f, z), a) : OpsPlanner.FrontDistanceM(WarState.Snapshot.Zones, b.Side, x, z);
 
-    private bool FollowFront(ServerBase b, float now)
+    private bool FollowFront(ServerBase b, float now, out bool didSurvey)
     {
-        if (!WantsToMove(b, now, out float away, out GlobalPosition? attack) ||
-            b.Modules.Exists(m => m.Sortie != null || m.State == ModuleOut)) return false; // its trucks come home first
+        didSurvey = false;
+        if (!WantsToMove(b, now, out float away, out GlobalPosition? attack)) return false;
+        for (int m = 0; m < b.Modules.Count; m++)
+            if (b.Modules[m].Sortie != null || b.Modules[m].State == ModuleOut) return false; // its trucks come home first
+        didSurvey = true;
         aiFoundRetryAt[b.Side] = now + AiFoundRetryS;
         return OpsPlacement.TryPlace(domainSites, b.Side, WarOpsSiteKind.Artillery, 0, out GlobalPosition to, out _, out _, attack) &&
             AwayFrom(b, attack, to.x, to.z) < away - LongMoveM && TryRelocateBase(b, to.x, to.z, out _);

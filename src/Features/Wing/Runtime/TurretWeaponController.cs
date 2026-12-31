@@ -17,6 +17,7 @@ internal sealed class TurretWeaponController
     {
         public Unit Unit;
         public Radar OnboardRadar;
+        public bool OrigRadarActive;
         public readonly List<WeaponGroup> Groups = new List<WeaponGroup>(8);
         public readonly Dictionary<int, Turret> TurretByStation = new Dictionary<int, Turret>(16);
         public readonly Dictionary<Turret, bool> OrigTurretManual = new Dictionary<Turret, bool>(8);
@@ -79,6 +80,8 @@ internal sealed class TurretWeaponController
             OnboardRadar = unit.GetComponentInChildren<Radar>(true),
             UnselectedStance = initialStance,
         };
+
+        st.OrigRadarActive = st.OnboardRadar == null || st.OnboardRadar.activated;
 
         Turret[] turrets = unit.GetComponentsInChildren<Turret>(true);
         if (turrets != null)
@@ -172,6 +175,9 @@ internal sealed class TurretWeaponController
 
         // Stop any continuous-fire stations immediately
         StopAllContinuousFiring(st);
+
+        // A radar left on standby would keep the unit blind for good.
+        if (st.OnboardRadar != null) st.OnboardRadar.activated = st.OrigRadarActive;
 
         // Restore original turret manual flags & weapon safeties cleanly
         for (int i = 0; i < st.AllTurrets.Count; i++)
@@ -455,7 +461,7 @@ internal sealed class TurretWeaponController
     /// </summary>
     public bool ShouldSuppressTurretFixedUpdate(Turret turret, bool autonomousPdEnabled)
     {
-        if (turret == null) return false;
+        if (states.Count == 0 || turret == null) return false;
         Unit owner = turret.attachedUnit;
         if (owner == null || !owner.persistentID.IsValid) return false;
         if (!states.TryGetValue(owner.persistentID.Id, out UnitCombatState st)) return false;
@@ -489,7 +495,7 @@ internal sealed class TurretWeaponController
     /// </summary>
     public bool ShouldSuppressFireControl(FireControl fc, bool autonomousPdEnabled)
     {
-        if (fc == null) return false;
+        if (states.Count == 0 || fc == null) return false;
         Unit owner = GameRefs.UnitControlRefs.FireControlAttachedUnitRef != null
             ? GameRefs.UnitControlRefs.FireControlAttachedUnitRef(fc)
             : fc.GetComponentInParent<Unit>();
@@ -541,7 +547,7 @@ internal sealed class TurretWeaponController
     /// </summary>
     public bool ShouldAllowWeaponStationFire(WeaponStation station, Unit owner, Unit target, bool autonomousPdEnabled)
     {
-        if (internalStationFire || station == null || owner == null || !owner.persistentID.IsValid)
+        if (states.Count == 0 || internalStationFire || station == null || owner == null || !owner.persistentID.IsValid)
             return true;
 
         if (!states.TryGetValue(owner.persistentID.Id, out UnitCombatState st))
@@ -699,7 +705,7 @@ internal sealed class TurretWeaponController
                 new Vec3(targetPointWorld.x, targetPointWorld.y, targetPointWorld.z),
                 new Vec3(targetVelWorld.x, targetVelWorld.y, targetVelWorld.z),
                 in env,
-                BallisticSolver.DefaultGravity * MathF.Max(leadStation.WeaponInfo.gravMult, 0f),
+                Scalar.Pull * MathF.Max(leadStation.WeaponInfo.gravMult, 0f),
                 MathF.Max(leadStation.WeaponInfo.dragCoef, 0f),
                 preferHighArc: usingFireControl && st.FireControlHighArc,
                 allowArcFallback: !usingFireControl,
@@ -1085,7 +1091,7 @@ internal sealed class TurretWeaponController
                     float maxE = t != null && maxRef != null ? maxRef(t) : 75f;
                     IndirectRangeBand band = BallisticSolver.ComputeIndirectRangeBand(
                         ws.WeaponInfo.muzzleVelocity, minE, maxE,
-                        BallisticSolver.DefaultGravity * MathF.Max(ws.WeaponInfo.gravMult, 0.01f),
+                        Scalar.Pull * MathF.Max(ws.WeaponInfo.gravMult, 0.01f),
                         ws.WeaponInfo.targetRequirements.minRange,
                         ws.WeaponInfo.targetRequirements.maxRange,
                         preferHighArc: st.FireControlHighArc);
@@ -1226,7 +1232,7 @@ internal sealed class TurretWeaponController
                 new Vec3(targetPointWorld.x, targetPointWorld.y, targetPointWorld.z),
                 new Vec3(targetVelWorld.x, targetVelWorld.y, targetVelWorld.z),
                 in env,
-                BallisticSolver.DefaultGravity * MathF.Max(info.gravMult, 0f),
+                Scalar.Pull * MathF.Max(info.gravMult, 0f),
                 MathF.Max(info.dragCoef, 0f),
                 preferHighArc: usingFireControl && fireControlHighArc,
                 allowArcFallback: !usingFireControl,
@@ -1596,7 +1602,7 @@ internal sealed class TurretWeaponController
         Vec3 aim = st.LastSolution.LeadPoint;
         float flat = new Vector2(aim.X - muzzle.x, aim.Z - muzzle.z).magnitude;
         if (!BallisticSolver.TryPointAtDistance(new Vec3(muzzle.x, muzzle.y, muzzle.z), new Vec3(boreDir.x, boreDir.y, boreDir.z),
-                info.muzzleVelocity, OwnVelocity(unit), flat, BallisticSolver.DefaultGravity * MathF.Max(info.gravMult, 0f),
+                info.muzzleVelocity, OwnVelocity(unit), flat, Scalar.Pull * MathF.Max(info.gravMult, 0f),
                 MathF.Max(info.dragCoef, 0f), out Vec3 p))
             return false;
         point = new Vector3(p.X, p.Y, p.Z);

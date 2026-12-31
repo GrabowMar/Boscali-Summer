@@ -75,9 +75,11 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         copies.Clear();
         ForgetOrders();
         batches.Clear();
+        edits.Clear();
         catalogs.Clear();
         allCatalog = null;
         munitions = null;
+        recentPicks.Clear();
         ResetCheats();
     }
 
@@ -106,6 +108,11 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     {
         if (AresCheats.Boost && CanUse) FixedCheats();
     }
+
+    // The tool a button arms and the one it shows as armed are compared by these names; players never read them translated.
+    internal const string PickPlace = "PLACE", PickStrike = "STRIKE", PickFire = "FIRE", PickLevel = "LEVEL", PickCast = "CAST",
+        PickTeleport = "TELEPORT ME", PickSa74 = "SA74 LAUNCH",
+        PickRepairArea = "REPAIR AREA", PickRearmArea = "REARM AREA", PickDestroyArea = "DESTROY AREA", PickDeleteArea = "DELETE AREA";
 
     private Action<GlobalPosition, float> onPick;
     private bool pickRepeat, pickDown;
@@ -216,7 +223,7 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     {
         Vector3 local = at.ToLocalPosition();
         var origin = new Vector3(local.x, Mathf.Max(local.y, Datum.LocalSeaY) + 9000f, local.z);
-        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 18000f, PhysicsLayers.StaticsMask) && hit.point.y > Datum.LocalSeaY + 0.5f)
+        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, origin.y - Datum.LocalSeaY, PhysicsLayers.StaticsMask) && hit.point.y > Datum.LocalSeaY + 0.5f)
         {
             water = false;
             return hit.point;

@@ -130,7 +130,11 @@ internal static partial class MfdTerrainRelief
         if (!IsDrawing || marker == null || mapDisplayFactor <= 0f ||
             owner == null || owner.mapImage == null) return;
         Vector3 native = marker.localPosition;
-        Vector3 fix = new Vector3(native.x / mapDisplayFactor, native.y / mapDisplayFactor, native.z);
+        StoreAndPlaceMarker(marker, new Vector3(native.x / mapDisplayFactor, native.y / mapDisplayFactor, native.z));
+    }
+
+    private static void StoreAndPlaceMarker(Transform marker, Vector3 fix)
+    {
         if (markerFixes.ContainsKey(marker) || markerFixes.Count < 256) markerFixes[marker] = fix;
         PlaceProjectedMarker(marker, fix);
     }
@@ -169,14 +173,18 @@ internal static partial class MfdTerrainRelief
             MapWaypoint w = list[i];
             if (w.vector == null || !WaypointLocal(image, rect, layer, fixes[i], out Vector2 at)) continue;
             Transform vector = w.vector.transform;
-            vector.localPosition = new Vector3(at.x, at.y, vector.localPosition.z);
-            vector.localEulerAngles = new Vector3(0f, 0f, -Mathf.Atan2(at.x - previous.x, at.y - previous.y) * Mathf.Rad2Deg + 180f);
-            vector.localScale = new Vector3(4f * inverse, (at - previous).magnitude, 4f * inverse);
-            float z = vector.localPosition.z;
+            Vector3 nextPos = new Vector3(at.x, at.y, vector.localPosition.z);
+            if (vector.localPosition != nextPos) vector.localPosition = nextPos;
+            Vector3 nextEuler = new Vector3(0f, 0f, -Mathf.Atan2(at.x - previous.x, at.y - previous.y) * Mathf.Rad2Deg + 180f);
+            if (vector.localEulerAngles != nextEuler) vector.localEulerAngles = nextEuler;
+            Vector3 nextScale = new Vector3(4f * inverse, (at - previous).magnitude, 4f * inverse);
+            if (vector.localScale != nextScale) vector.localScale = nextScale;
+            float z = nextPos.z;
             if (w.marker != null)
             {
                 z = w.marker.transform.localPosition.z;
-                w.marker.transform.localPosition = new Vector3(at.x, at.y, z);
+                Vector3 markerPos = new Vector3(at.x, at.y, z);
+                if (w.marker.transform.localPosition != markerPos) w.marker.transform.localPosition = markerPos;
             }
 
             w.previousWaypoint = new Vector3(previous.x, previous.y, z);
@@ -204,6 +212,13 @@ internal static partial class MfdTerrainRelief
         foreach (Transform marker in staleMarkers) markerFixes.Remove(marker);
     }
 
+    private static bool lastCamIndicatorValid;
+    private static int lastCamIndicatorRev = -1;
+    private static Transform lastCamIndicatorMarker;
+    private static float lastCamIndicatorFactor;
+    private static GlobalPosition lastCamIndicatorPos;
+    private static float lastCamIndicatorYaw;
+
     private static void ProjectCameraIndicator()
     {
         Transform marker = owner != null && owner.viewIndicator != null ? owner.viewIndicator.transform : null;
@@ -213,10 +228,24 @@ internal static partial class MfdTerrainRelief
         if (image == null) return;
 
         GlobalPosition position = main.transform.GlobalPosition();
-        marker.localPosition = new Vector3(position.x * owner.mapDisplayFactor,
-            position.z * owner.mapDisplayFactor, marker.localPosition.z);
-        ProjectMarker(marker, owner.mapDisplayFactor);
-        float heading = main.transform.eulerAngles.y * Mathf.Deg2Rad;
+        float yaw = main.transform.eulerAngles.y;
+        float factor = owner.mapDisplayFactor;
+        if (lastCamIndicatorValid && lastCamIndicatorRev == viewRevision &&
+            ReferenceEquals(marker, lastCamIndicatorMarker) &&
+            factor == lastCamIndicatorFactor &&
+            Mathf.Abs(Mathf.DeltaAngle(yaw, lastCamIndicatorYaw)) < 0.1f &&
+            (position.x - lastCamIndicatorPos.x) * (position.x - lastCamIndicatorPos.x) +
+            (position.z - lastCamIndicatorPos.z) * (position.z - lastCamIndicatorPos.z) < 0.25f)
+            return;
+        lastCamIndicatorValid = true;
+        lastCamIndicatorRev = viewRevision;
+        lastCamIndicatorMarker = marker;
+        lastCamIndicatorFactor = factor;
+        lastCamIndicatorPos = position;
+        lastCamIndicatorYaw = yaw;
+
+        StoreAndPlaceMarker(marker, new Vector3(position.x, position.z, marker.localPosition.z));
+        float heading = yaw * Mathf.Deg2Rad;
         Rect rect = image.rect;
         if (TryProject(position.x, position.z, rect, out Vector2 point) &&
             TryProject(position.x + Mathf.Sin(heading) * 1000f,

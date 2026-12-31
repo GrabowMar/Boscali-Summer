@@ -114,6 +114,10 @@ internal static class HailstormStore
         Transform anchorMuzzle = gun.muzzles != null && gun.muzzles.Length > 0 && gun.muzzles[0] != null
             ? gun.muzzles[0]
             : gun.transform;
+        Transform muzzleParent = anchorMuzzle.parent != null ? anchorMuzzle.parent : gun.transform;
+        // Only the place comes from the art: its joints keep Blender's axes under a hundredfold scale.
+        Vector3 basePos = anchorMuzzle.position;
+        Quaternion baseRot = anchorMuzzle.rotation;
 
         GameObject art = StoreArt.Replace(root.transform, StoreArt.Hailstorm, f => f.GetComponent<ParticleSystemRenderer>() != null);
         if (art != null && StoreArt.Bounds(root.transform, art.transform, out Bounds hung))
@@ -132,19 +136,16 @@ internal static class HailstormStore
         if (art != null)
         {
             Transform artMuzzle = StoreArt.Joint(art.transform, "Muzzle");
-            if (artMuzzle != null) anchorMuzzle = artMuzzle;
+            if (artMuzzle != null) basePos = artMuzzle.position;
         }
 
-        Transform muzzleParent = anchorMuzzle.parent != null ? anchorMuzzle.parent : gun.transform;
-        Vector3 basePos = anchorMuzzle.position;
-        Quaternion baseRot = anchorMuzzle.rotation;
         var muzzles = new Transform[HailstormProfile.MuzzleCount];
         for (int i = 0; i < HailstormProfile.MuzzleCount; i++)
         {
             var go = new GameObject("HailstormMuzzle_" + i);
             go.transform.SetParent(muzzleParent, false);
             go.transform.SetPositionAndRotation(
-                basePos + anchorMuzzle.TransformVector(HailstormProfile.MuzzleRingOffset(i)),
+                basePos + baseRot * HailstormProfile.MuzzleRingOffset(i),
                 baseRot);
             muzzles[i] = go.transform;
         }

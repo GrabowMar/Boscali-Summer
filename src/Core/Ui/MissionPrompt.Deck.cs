@@ -127,7 +127,9 @@ namespace BoscaliSummer.Core.Ui
                 Row(4, MfdStrings.Mission.SitrepRoute, live ? state.Route : "");
                 int rows = 0;
                 for (int i = 0; i < values.Length; i++) if (values[i].text.Length > 0) rows = i + 1;
-                sitrepRule.rectTransform.sizeDelta = new Vector2(1f, Mathf.Max(0f, rows * 23f - 6f));
+                float ruleH = Mathf.Max(0f, rows * 23f - 6f);
+                if (!Mathf.Approximately(sitrepRule.rectTransform.sizeDelta.y, ruleH))
+                    sitrepRule.rectTransform.sizeDelta = new Vector2(1f, ruleH);
             }
 
             private void Row(int i, string label, string value)

@@ -16,6 +16,7 @@ internal struct CloudResolveInputs
     public Vector3 CameraDelta;
     public float JitterPhase;
     public Vector2 MarchShift;
+    public Vector2 ScreenShift; // how far a temporal upscaler moved the screen this frame (CloudJitter.ScreenShift); the image stays put
     public bool Still; // nothing the picture depends on changed: keep it (CloudStillGate)
 }
 
@@ -37,6 +38,7 @@ internal sealed class CloudReducedTargets : IDisposable
     private static readonly int FreshInfoId = Shader.PropertyToID("_CloudFreshInfo");
     private static readonly int HistoryId = Shader.PropertyToID("_CloudHistoryTex");
     private static readonly int HistoryInfoId = Shader.PropertyToID("_CloudHistoryInfo");
+    private static readonly int ScreenShiftId = Shader.PropertyToID("_CloudScreenShift");
     private static readonly int ResolveId = Shader.PropertyToID("_CloudResolve");
     private static readonly int PreviousViewProjectionId = Shader.PropertyToID("_CloudPrevViewProj");
     private static readonly int CameraDeltaId = Shader.PropertyToID("_CloudCamDelta");
@@ -136,6 +138,7 @@ internal sealed class CloudReducedTargets : IDisposable
         cmd.SetGlobalFloat(StillId, inputs.Still ? 1f : 0f);
         cmd.SetGlobalFloat(JitterId, inputs.JitterPhase);
         cmd.SetGlobalVector(MarchShiftId, inputs.MarchShift);
+        cmd.SetGlobalVector(ScreenShiftId, inputs.ScreenShift);
         cmd.SetGlobalTexture(CoverId, resolved);
         cmd.SetGlobalTexture(LayerDepthId, resolvedInfo);
         cmd.SetGlobalFloat(CoverFrameId, 1f);

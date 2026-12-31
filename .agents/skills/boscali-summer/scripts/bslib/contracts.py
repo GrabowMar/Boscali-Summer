@@ -19,8 +19,8 @@ from .rules import per_edit, whole_repo
 HELD = {
     "NetHub": "Awake Update OnDestroy", "SceneLifecycle": "OnEnable OnDisable", "CoreEffectsModules": "ImmersionCoreModule", "AssetStore": "index",
     "AvConsole": "pageNames", "AvFooter": "text", "MiscWindow": "console", "MissionPrompt": "window deck systemsPage systemsTab",
-    "MfdMapInteractions": "ShowMenu", "ShadeField": "",
-    "SessionNet": "peers PushChanges", "AceRadialMenuUi": "OnApplicationFocus StillValid", "AceRadialInputSource": "Sample", "ShotPage": "Edges", "ShotScopeFeed": "Read",
+    "MfdMapInteractions": "ShowMenu",
+    "SessionNet": "peers PushChanges", "AceRadialMenuUi": "OnApplicationFocus StillValid", "AceRadialInputSource": "Sample", "ShotScopeFeed": "Read",
     "SelectionArea": "Commit Sample Tick", "MapHoldKey": "LateUpdate",
     "LogisticsMapOverlay": "Active IsKnownTransport SiteCount SupplyLinkCount TruckCount VisibleSiteCount",
     "SkylarkFlightMode": "FixedUpdate CaptureCommand Set", "SkylarkGear": "LateUpdate", "SkylarkWeapons": "Refit", "SkylarkCoilsDryPatch": "Refused", "SkylarkHangars": "IsCompatible",

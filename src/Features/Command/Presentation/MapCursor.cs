@@ -14,6 +14,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 internal static class MapCursor
 {
     private const float HoverRefresh = .1f;
+    private const float HoverMoveCooldown = .05f;
 
     private static Vector2 leftDown;
     private static bool leftOnMap;
@@ -21,6 +22,31 @@ internal static class MapCursor
     private static AirbaseMapIcon hoverBase;
     private static Vector2 hoverAt = new Vector2(-1f, -1f);
     private static float hoverUntil;
+    private static float hoverNextMoveAt;
+    private static bool cachedCursorOn = true;
+    private static float nextPrefPoll;
+    private static bool prefHooked;
+
+    private static void EnsurePrefHook()
+    {
+        if (prefHooked) return;
+        prefHooked = true;
+        CommandOverlayState.AppearanceChanged += InvalidatePrefCache;
+    }
+
+    private static void InvalidatePrefCache() => nextPrefPoll = 0f;
+
+    private static bool CursorEnabled()
+    {
+        EnsurePrefHook();
+        float now = Time.unscaledTime;
+        if (now >= nextPrefPoll)
+        {
+            nextPrefPoll = now + 0.5f;
+            cachedCursorOn = CommandSettings.Current?.MapCursor?.Value != false;
+        }
+        return cachedCursorOn;
+    }
 
     internal static UnitMapIcon HoveredContact => hover != null && hover.unit != null && !hover.unit.disabled ? hover : null;
     internal static AirbaseMapIcon HoveredAirbase => hoverBase != null && hoverBase.airbase != null ? hoverBase : null;
@@ -29,7 +55,7 @@ internal static class MapCursor
 
     internal static void Tick()
     {
-        bool on = CommandSettings.Current?.MapCursor?.Value != false;
+        bool on = CursorEnabled();
         ModCursor.Base = on ? CursorShape.Arrow : CursorShape.None;
         if (MapUiPointer.WindowHoldsMouse())
         {
@@ -50,6 +76,11 @@ internal static class MapCursor
         hoverBase = null;
         leftOnMap = false;
         OverMap = false;
+        hoverUntil = 0f;
+        hoverNextMoveAt = 0f;
+        CommandOverlayState.AppearanceChanged -= InvalidatePrefCache;
+        prefHooked = false;
+        nextPrefPoll = 0f;
         CurrentShape = CursorShape.Arrow;
         ModCursor.Restore();
     }
@@ -93,19 +124,21 @@ internal static class MapCursor
         UnitMapIcon contact = HoveredContact;
         if (contact != null) return map.selectedIcons != null && map.selectedIcons.Contains(contact) ? CursorShape.Drop : CursorShape.Select;
         if (HoveredAirbase != null) return CursorShape.Select;
-        MapRightClick right = MfdMapInteractions.RightRule(map);
-        bool sends = right == MapRightClick.StrOrder && CommandOverlayState.ActiveStrTool == StrMapTool.None;
-        return sends || right == MapRightClick.Wing || right == MapRightClick.Native ? CursorShape.Move : CursorShape.Ground;
+        MapRightClick right = MfdMapInteractions.RightRule(map, overContact: false);
+        return right == MapRightClick.Wing || right == MapRightClick.Native ? CursorShape.Move : CursorShape.Ground;
     }
 
     private static void RefreshHover(DynamicMap map, Vector2 mouse)
     {
-        if ((mouse - hoverAt).sqrMagnitude > 1f || Time.unscaledTime >= hoverUntil)
+        float now = Time.unscaledTime;
+        bool moved = (mouse - hoverAt).sqrMagnitude > 1f;
+        if ((moved && now >= hoverNextMoveAt) || now >= hoverUntil)
         {
             hover = MfdMapInteractions.HoverContact(map, mouse);
             hoverBase = hover == null ? MfdMapInteractions.HoverAirbase(map, mouse) : null;
             hoverAt = mouse;
-            hoverUntil = Time.unscaledTime + HoverRefresh;
+            hoverUntil = now + HoverRefresh;
+            hoverNextMoveAt = now + HoverMoveCooldown;
         }
     }
 }

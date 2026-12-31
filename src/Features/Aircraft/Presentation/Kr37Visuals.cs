@@ -44,6 +44,7 @@ internal static class Kr37Visuals
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Kr37Domain.BundleName);
         AssetStore.ReleaseBundle(Kr37Domain.BundleName, true);
         airframePrefab = null;
         krd9Prefab = null;
@@ -60,15 +61,21 @@ internal static class Kr37Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        return AirframeInternals.FindBundleTexture(bundleTextures, name);
+        return AirframeInternals.LoadBundleTexture(Kr37Domain.BundleName, MaxBundleBytes, bundleTextures, name);
     }
 
-    private static Material FindBundleMaterial(string name) =>
-        !string.IsNullOrEmpty(name) && bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
+    private static Material FindBundleMaterial(string name)
+    {
+        EnsureLoaded();
+        return AirframeInternals.LoadBundleMaterial(Kr37Domain.BundleName, MaxBundleBytes, bundleMaterials, bundleTextures, name);
+    }
 
     internal static GameObject LoadKrd9Prefab()
     {
         EnsureLoaded();
+        if (krd9Prefab == null && AssetStore.Has(Kr37Domain.BundleName))
+            krd9Prefab = AirframeInternals.LoadBundlePrefab(
+                Kr37Domain.BundleName, MaxBundleBytes, Kr37Domain.Krd9PrefabName, bundleTextures, bundleMaterials);
         return krd9Prefab;
     }
 
@@ -111,47 +118,16 @@ internal static class Kr37Visuals
 
     private static void EnsureLoaded()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Kr37Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Kr37Domain.BundleName, MaxBundleBytes);
-        if (bundle == null)
+        airframePrefab = AirframeInternals.LoadBundlePrefab(
+            Kr37Domain.BundleName, MaxBundleBytes, Kr37Domain.AirframePrefabName, bundleTextures, bundleMaterials);
+        if (airframePrefab == null)
         {
-            Debug.LogWarning("[KR37] kr37-rosomakha.bundle is not present in AssetStore.");
+            Debug.LogWarning("[KR37] kr37-rosomakha.bundle is not present or missing prefab '" + Kr37Domain.AirframePrefabName + "'.");
             return;
         }
-
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            if (go == null) continue;
-            AssetStore.UseGameShaders(go);
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || r.sharedMaterials == null) continue;
-                for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
-            }
-            if (string.Equals(go.name, Kr37Domain.AirframePrefabName, StringComparison.Ordinal)) airframePrefab = go;
-            else if (string.Equals(go.name, Kr37Domain.Krd9PrefabName, StringComparison.Ordinal)) krd9Prefab = go;
-        }
-        foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
-            if (tex != null && !bundleTextures.ContainsKey(tex.name)) bundleTextures[tex.name] = tex;
-        foreach (Material mat in bundle.LoadAllAssets<Material>())
-        {
-            if (mat == null) continue;
-            AssetStore.UseGameShader(mat);
-            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
-            if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
-        }
-
-        if (airframePrefab == null) airframePrefab = bundle.LoadAsset<GameObject>(Kr37Domain.AirframePrefabName);
-        if (airframePrefab != null) AssetStore.UseGameShaders(airframePrefab);
-        if (krd9Prefab == null) krd9Prefab = bundle.LoadAsset<GameObject>(Kr37Domain.Krd9PrefabName);
-        if (krd9Prefab != null) AssetStore.UseGameShaders(krd9Prefab);
-
-        Debug.Log("[KR37] Bundle loaded: airframe=" + (airframePrefab != null) +
-                  ", krd9=" + (krd9Prefab != null) +
-                  ", textures=" + bundleTextures.Count +
-                  ", materials=" + bundleMaterials.Count);
+        Debug.Log("[KR37] Bundle loaded: airframe=True, textures=" + bundleTextures.Count + ", materials=" + bundleMaterials.Count);
     }
 
     internal static Dictionary<string, Transform> InstallModel(Aircraft aircraft)

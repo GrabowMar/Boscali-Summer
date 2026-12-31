@@ -10,6 +10,7 @@ namespace BoscaliSummer
     internal sealed class Plugin
     {
         public const string PluginGuid = "com.marci.boscalisummer";
+        public const string PluginVersion = "0.2.21";
         internal static ManualLogSource Logger { get; set; } = new ManualLogSource("BoscaliSummer.Tests");
     }
 }
@@ -52,7 +53,14 @@ namespace BoscaliSummer.Core.Effects
 
     internal static class AssetStore
     {
-        public static void ReleaseAll() { }
+        internal static readonly List<string> MountedOverlays = new List<string>();
+        internal static bool MountOverlay(string assemblyPath, Action<string> warning = null)
+        {
+            if (string.IsNullOrEmpty(assemblyPath)) return false;
+            MountedOverlays.Add(assemblyPath);
+            return true;
+        }
+        public static void ReleaseAll() => MountedOverlays.Clear();
     }
 }
 
@@ -64,9 +72,29 @@ namespace BoscaliSummer.Core.Effects.Fx
         void ReleaseFx();
     }
 
+    internal enum FxQuality
+    {
+        Low,
+        Medium,
+        High
+    }
+
     internal static class FxBus
     {
         public static readonly List<IClientEffect> Registered = new List<IClientEffect>();
+        private static FxQuality? userQuality;
+        private static FxQuality? adaptiveCap;
+        public static FxQuality Quality { get; set; } = FxQuality.High;
+        public static FxQuality EffectiveQuality
+        {
+            get
+            {
+                FxQuality baseQuality = userQuality ?? Quality;
+                return adaptiveCap.HasValue && adaptiveCap.Value < baseQuality ? adaptiveCap.Value : baseQuality;
+            }
+        }
+        internal static void SetUserQuality(FxQuality? quality) => userQuality = quality;
+        internal static void SetAdaptiveCap(FxQuality? quality) => adaptiveCap = quality;
         public static bool Register(IClientEffect effect)
         {
             if (effect == null) return false;
@@ -74,7 +102,14 @@ namespace BoscaliSummer.Core.Effects.Fx
             return true;
         }
         public static void Unregister(IClientEffect effect) => Registered.Remove(effect);
-        public static int Shutdown() { Registered.Clear(); return 0; }
+        public static int Shutdown()
+        {
+            Registered.Clear();
+            userQuality = null;
+            adaptiveCap = null;
+            Quality = FxQuality.High;
+            return 0;
+        }
     }
 
     internal static class FxVoiceBus
@@ -218,6 +253,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
 namespace BoscaliSummer.Core.Ui
 {
     using BoscaliSummer.Core.Contracts;
+
+    internal static class AvMotion
+    {
+        public static bool ReducedMotion => false;
+    }
 
     internal sealed class MfdScreenStub
     {

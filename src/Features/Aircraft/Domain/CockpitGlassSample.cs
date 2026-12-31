@@ -16,9 +16,9 @@ internal static class CockpitGlassSample
         d.Speed = state == 2 ? 640f : 192f; d.Mach = state == 2 ? 1.93f : 0.58f; d.Altitude = state == 2 ? 14875f : 2140f; d.Height = state == 1 ? 48f : state == 2 ? 14820f : 1865f;
         d.Climb = state == 1 ? -21.4f : state == 2 ? 188f : 6.2f; d.Alpha = 5.4f; d.Load = state == 1 ? 8.6f : 1.2f; d.Throttle = 0.82f;
         d.Fuel = state == 1 ? 0.06f : state == 2 ? 1f : 0.68f; d.Endurance = state == 1 ? 310f : state == 2 ? 11520f : 2874f; d.MissionTime = 14f * 3600f + 27f * 60f + 9f;
-        d.Gear = state == 1 ? GlassGear.Moving : GlassGear.Up;
+        d.Gear = spec.NoGear ? GlassGear.None : state == 1 ? GlassGear.Moving : GlassGear.Up;
         d.Imperial = state == 2;
-        int n = spec.Key == "BS_UH14Heron" ? 1 : spec.Key == "BS_CB43Petrel" ? 4 : spec.Key == "BS_Skylark" ? 4 : spec.Key == "BS_Megaplane" ? 8 : 2;
+        int n = spec.Key == "BS_UH14Heron" || spec.Key == "BS_KR77Krechet" ? 1 : spec.Key == "BS_CB43Petrel" || spec.Key == "BS_SB91Needletail" ? 4 : spec.Key == "BS_Skylark" ? 4 : spec.Key == "BS_Megaplane" || spec.Key == "BS_HC90Albatross" ? 8 : spec.Key == Ff12Domain.JsonKey ? 7 : 2;
         d.EngineCount = n;
         for (int i = 0; i < n; i++) d.Engines[i] = new GlassEngine { Rpm = state == 2 ? 1f : 0.88f, Thrust = state == 2 ? 1f : 0.74f + 0.02f * i };
         if (state == 1) d.Engines[n - 1] = new GlassEngine { Rpm = 0.03f, Thrust = 0f, Failed = true };

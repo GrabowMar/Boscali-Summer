@@ -15,7 +15,7 @@ internal enum PilotLifeMode { Respawning, OneLife }
 internal enum HuntOutcome { Hunting, Defeated, TargetLost, Expired }
 
 /// <summary>
-/// One player's squad career kept by the host: heat from kills that triggers an enemy ace hunt, ace tier, bonus points,
+/// One player's squad career kept by the host: heat from kills and from being seen, the ace wings it calls, ace tier, bonus points,
 /// deaths and the replacement pilot.
 /// </summary>
 internal sealed class AceCareer
@@ -23,7 +23,9 @@ internal sealed class AceCareer
     private readonly HashSet<int> recordedDeaths = new HashSet<int>();
     private readonly Queue<int> deathOrder = new Queue<int>(16);
     public const int MaximumPlayers = 64, MaximumWings = 4, MaximumHistory = 32, MaximumBonus = 20;
-    public const float GraceSeconds = 180f, LifetimeSeconds = 900f, CoolDelay = 60f, CoolSeconds = 480f, MaxShare = 0.4f;
+    public const float GraceSeconds = 180f, LifetimeSeconds = 900f, CoolDelay = 45f, CoolSeconds = 360f, MaxShare = 0.4f;
+    // Being seen fills the bar this slowly, and only up to this share, both times the aircraft's size.
+    public const float SpottedSeconds = 240f, SpottedShare = 0.35f, HeatLeftAfterHunt = 0.4f;
 
     public int Generation { get; private set; }
     public int Deaths { get; private set; }
@@ -34,6 +36,7 @@ internal sealed class AceCareer
     private float heatAt = float.NegativeInfinity, cooledAt;
     public float ReadyAt { get; private set; } = GraceSeconds;
     public bool Hunting { get; private set; }
+    private int answered; // the heat level the last ace wing was sent at
     public bool ReplacementPending { get; private set; }
     public int Tier => Math.Min(5, 1 + Defeats);
 
@@ -54,13 +57,26 @@ internal sealed class AceCareer
 
     public float Threshold(float initial) => initial * Math.Min(5f, 1f + Defeats * 0.35f);
 
-    public bool AddHeat(float amount, float now, float threshold)
+    /// <summary>How much a bigger aircraft stands out: 1 for a 15 t fighter, 0.75 to 2.</summary>
+    public static float SizeFactor(float massKg) =>
+        massKg > 0f && float.IsFinite(massKg) ? Math.Max(0.75f, Math.Min(2f, (float)Math.Sqrt(massKg / 15000f))) : 1f;
+
+    public bool AddHeat(float amount, float now, float threshold, float size = 1f)
     {
         if (!float.IsFinite(amount) || !float.IsFinite(now) || !float.IsFinite(threshold) || threshold <= 0f || amount <= 0f ||
-            Hunting || ReplacementPending || now < ReadyAt) return false;
-        Heat = Math.Min(threshold, Heat + Math.Min(amount, threshold * MaxShare));
+            ReplacementPending) return false;
+        Heat = Math.Min(threshold, Heat + Math.Min(amount * size, threshold * MaxShare));
         heatAt = now;
         return Heat >= threshold;
+    }
+
+    /// <summary>Call before <see cref="Cool"/> while an enemy sees the aircraft: a slow rise up to a limit, and no cooling.</summary>
+    public void Spotted(float now, float threshold, float size)
+    {
+        if (!float.IsFinite(now) || !float.IsFinite(threshold) || threshold <= 0f || ReplacementPending) return;
+        float seconds = Math.Max(0f, Math.Min(2f, now - cooledAt)), limit = threshold * SpottedShare * size;
+        if (Heat < limit) Heat = Math.Min(limit, Heat + threshold * size * seconds / SpottedSeconds);
+        heatAt = now;
     }
 
     public void Cool(float now, float threshold)
@@ -72,13 +88,22 @@ internal sealed class AceCareer
         Heat = Math.Max(0f, Heat - threshold * (now - from) / CoolSeconds);
     }
 
-    public void Begin() { Hunting = true; Heat = 0f; }
+    /// <summary>The heat level an ace wing is due at now (a pair at 4, the full wing at 5), or 0. Each level sends one per hunt.</summary>
+    public int WingDue(float now, float threshold)
+    {
+        if (ReplacementPending || !(threshold > 0f) || !(now >= ReadyAt)) return 0;
+        int level = HeatLevels.LevelFor(Heat / threshold, 0);
+        return level >= HeatLevels.AcePair && level > answered ? level : 0;
+    }
+
+    public void Begin(int level = HeatLevels.AceWing) { Hunting = true; answered = level; }
 
     public void Finish(float now, float cooldown, bool credited)
     {
         if (!Hunting) return;
         Hunting = false;
-        Heat = 0f;
+        answered = 0;
+        Heat *= HeatLeftAfterHunt;
         ReadyAt = now + cooldown;
         if (credited) CreditVictory();
     }
@@ -92,6 +117,7 @@ internal sealed class AceCareer
     public void PilotDied(bool oneLife)
     {
         Deaths = Math.Min(10000, Deaths + 1);
+        Heat = 0f;
         ReplacementPending |= oneLife;
     }
 
@@ -116,6 +142,9 @@ internal sealed class AceCareer
         ReplacementPending = false;
         return true;
     }
+
+    /// <summary>Heat 4 sends a pair one tier down; heat 5 the full wing and one more.</summary>
+    public static int WingSize(int tier, int level) => level == HeatLevels.AcePair ? 2 : Math.Min(4, WingSize(tier) + 1);
 
     public static int WingSize(int tier) => tier >= 5 ? 4 : tier >= 3 ? 3 : 2;
 
@@ -1365,32 +1394,26 @@ internal readonly struct WingCue
 
 internal static class WingCues
 {
-    public const string Copy = "wing.copy", Unable = "wing.unable", TaskDone = "wing.taskdone",
-        Taxiing = "wing.taxiing", HoldingShort = "wing.holdingshort", LiningUp = "wing.liningup", Rolling = "wing.rolling",
-        Airborne = "wing.airborne", Down = "wing.down", GoAround = "wing.goaround",
+    public const string Copy = "wing.copy", Unable = "wing.unable", Airborne = "wing.airborne",
         Engaging = "wing.engaging", Fox2 = "wing.fox2", Fox3 = "wing.fox3", Magnum = "wing.magnum", Rifle = "wing.rifle", Splash = "wing.splash",
         Bandit = "wing.bandit", Contact = "wing.contact", BogeyDope = "wing.bogeydope", Clean = "wing.clean",
         Panic = "wing.panic", DefensiveClear = "wing.defensiveclear", PullUp = "wing.pullup", BreakOff = "wing.breakoff",
-        Maneuvering = "wing.maneuvering", ManeuverDone = "wing.maneuverdone", FallingBack = "wing.fallingback", Rejoining = "wing.rejoining",
-        Winchester = "wing.winchester", OutOfAmmo = "wing.outofammo", Joker = "wing.joker", Bingo = "wing.bingo", FallingBehind = "wing.fallingbehind",
+        FallingBack = "wing.fallingback", Winchester = "wing.winchester", Joker = "wing.joker", Bingo = "wing.bingo",
         Damaged = "wing.damaged", AirframeLost = "wing.airframelost", Ejected = "wing.ejected", EscortLost = "wing.escortlost";
 
-    private const ChatterPriority Amb = ChatterPriority.Ambient, Sta = ChatterPriority.Status, Tac = ChatterPriority.Tactical, Emg = ChatterPriority.Emergency;
+    private const ChatterPriority Sta = ChatterPriority.Status, Tac = ChatterPriority.Tactical, Emg = ChatterPriority.Emergency;
 
     public static readonly WingCue[] All =
     {
-        new WingCue(Copy, Sta, wingWide: true), new WingCue(Unable, Sta, wingWide: true), new WingCue(TaskDone, Sta, wingWide: true),
-        new WingCue(Taxiing, Amb), new WingCue(HoldingShort, Amb), new WingCue(LiningUp, Amb), new WingCue(Rolling, Sta),
-        new WingCue(Airborne, Sta), new WingCue(Down, Amb), new WingCue(GoAround, Sta),
+        new WingCue(Copy, Sta, wingWide: true), new WingCue(Unable, Sta, wingWide: true),
+        new WingCue(Airborne, Sta),
         new WingCue(Engaging, Tac, wingWide: true),
         new WingCue(Fox2, Tac, false, false, "target"), new WingCue(Fox3, Tac, false, false, "target"),
         new WingCue(Magnum, Tac, false, false, "target"), new WingCue(Rifle, Tac, false, false, "target"), new WingCue(Splash, Tac, false, false, "target"),
         new WingCue(Bandit, Tac, false, true, "bra", "type"), new WingCue(Contact, Sta, false, true, "bra", "type"),
         new WingCue(BogeyDope, Tac, false, true, "bra", "type"), new WingCue(Clean, Tac),
         new WingCue(Panic, Emg), new WingCue(DefensiveClear, Tac), new WingCue(PullUp, Emg), new WingCue(BreakOff, Emg),
-        new WingCue(Maneuvering, Tac, true, true, "detail"), new WingCue(ManeuverDone, Sta),
-        new WingCue(FallingBack, Tac, wingWide: true), new WingCue(Rejoining, Sta, wingWide: true),
-        new WingCue(Winchester, Sta), new WingCue(OutOfAmmo, Sta), new WingCue(Joker, Sta, false, true, "n"), new WingCue(Bingo, Sta), new WingCue(FallingBehind, Sta),
+        new WingCue(FallingBack, Tac, wingWide: true), new WingCue(Winchester, Sta), new WingCue(Joker, Sta), new WingCue(Bingo, Sta),
         new WingCue(Damaged, Tac), new WingCue(AirframeLost, Tac, false, true, "n"), new WingCue(Ejected, Emg, false, true, "n"), new WingCue(EscortLost, Tac, wingWide: true),
     };
 
@@ -1400,6 +1423,5 @@ internal static class WingCues
         return false;
     }
 
-    public static bool Launch(string evt) => evt == Taxiing || evt == HoldingShort || evt == LiningUp;
     public static string Shot(bool air, bool infrared, bool antiRadar) => air ? (infrared ? Fox2 : Fox3) : antiRadar ? Magnum : Rifle;
 }

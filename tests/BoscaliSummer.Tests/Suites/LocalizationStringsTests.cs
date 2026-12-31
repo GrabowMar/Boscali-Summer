@@ -154,11 +154,12 @@ internal static class LocalizationStringsTests
             {
                 ["Attack {0} with {1}"] = "Mit {1} auf {0}", ["Next leg"] = "Nächster Abschnitt", ["Ammo {0}"] = "Munition {1}",
                 ["{0} {0:track|tracks} left"] = "noch {0} {0:Kontakt|Kontakte}", ["Radar"] = "Radar an", ["dug in"] = "eingegraben",
+                ["· Traced {0}%"] = "· Spur {0}%", ["Tanks"] = "Panzer",
             };
             try
             {
                 int used = MfdStrings.Apply("de", fields, texts, warnings.Add);
-                TestRunner.AssertEqual(7, used, "wordings used");
+                TestRunner.AssertEqual(9, used, "wordings used");
                 TestRunner.AssertEqual(1, warnings.Count, "a value the English text does not have is refused");
                 TestRunner.AssertEqual("Weiter", MfdStrings.Console.Next, "field");
                 TestRunner.AssertEqual("Prev", MfdStrings.Console.Prev, "a field without a translation stays English");
@@ -168,6 +169,8 @@ internal static class LocalizationStringsTests
                 TestRunner.AssertEqual("noch 1 Kontakt", MfdStrings.Show("1 track left"), "one");
                 TestRunner.AssertEqual("noch 5 Kontakte", MfdStrings.Show("5 tracks left"), "many");
                 TestRunner.AssertEqual("Eingegraben · 40%".ToLowerInvariant(), MfdStrings.Show("dug in · 40%"), "parts of a line");
+                TestRunner.AssertEqual("5 Panzer · Spur 40%", MfdStrings.Show("5 Tanks · Traced 40%"), "a counted word, and a key written with its dot");
+                TestRunner.AssertEqual("+12% Panzer\n-3 Panzer", MfdStrings.Show("+12% Tanks\n-3 Tanks"), "a bonus or a loss");
                 TestRunner.AssertEqual("Ammo 12", MfdStrings.Show("Ammo 12"), "a refused text stays English");
                 TestRunner.AssertEqual("anything else", MfdStrings.Show("anything else"), "unknown text");
             }
@@ -381,8 +384,8 @@ internal static class LocalizationStringsTests
         {
             "MfdRail*.cs", "MfdFieldLog.cs", "MfdMapControls.cs", "MfdMapInteractions.cs",
             "MfdNewsTicker*.cs", "MapContext*.cs", "SatelliteConsole*.cs", "VanillaMfdRebuild*.cs",
-            "DroneMfdPanel.cs", "StrMfdPanel*.cs", "StrCardBanner.cs", "StrUiKit.cs", "StrPill.cs",
-            "FactionEconomyView.cs", "FactionFocusTreeView.cs", "JobCard.cs", "QuickMapScreen.cs", "ReliefMapHud.cs",
+            "DroneMfdPanel.cs", "StrMfdPanel*.cs",
+            "FactionEconomyView.cs", "JobCard.cs", "QuickMapScreen.cs", "ReliefMapHud.cs",
         })
             AddGlob(files, cmd, pattern);
 

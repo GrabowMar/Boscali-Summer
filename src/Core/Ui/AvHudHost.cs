@@ -26,7 +26,7 @@ public sealed class AvHudHost
 
     public float ScaleFactor { get; private set; }
 
-    public static AvHudHost Create(string name, Transform parent, int sortingOrder)
+    public static AvHudHost Create(string name, Transform parent, int sortingOrder, bool tmpChannels = true)
     {
         var root = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
         root.transform.SetParent(parent, worldPositionStays: false);
@@ -34,25 +34,25 @@ public sealed class AvHudHost
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = sortingOrder;
-        return Build(root, canvas);
+        return Build(root, canvas, tmpChannels);
     }
 
-    public static AvHudHost Nested(RectTransform parent, string name)
+    public static AvHudHost Nested(RectTransform parent, string name, bool tmpChannels = true)
     {
         var root = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
         var rt = (RectTransform)root.transform;
         rt.SetParent(parent, worldPositionStays: false);
+        root.layer = parent.gameObject.layer;
         Stretch(rt);
         var canvas = root.GetComponent<Canvas>();
         canvas.overrideSorting = false;
-        return Build(root, canvas);
+        return Build(root, canvas, tmpChannels);
     }
 
-    private static AvHudHost Build(GameObject root, Canvas canvas)
+    private static AvHudHost Build(GameObject root, Canvas canvas, bool tmpChannels)
     {
-        canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
-        Canvas rootCanvas = canvas.rootCanvas;
-        if (rootCanvas != null) rootCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+        if (tmpChannels)
+            canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
 
         var group = root.GetComponent<CanvasGroup>();
         group.blocksRaycasts = false;
@@ -65,23 +65,25 @@ public sealed class AvHudHost
             Root = root,
             Canvas = canvas,
             Group = group,
-            Static = CreateLayer(rootRt, "Static"),
-            Data = CreateLayer(rootRt, "Data"),
-            Motion = CreateLayer(rootRt, "Motion"),
-            Alerts = CreateLayer(rootRt, "Alerts"),
+            Static = CreateLayer(rootRt, "Static", tmpChannels),
+            Data = CreateLayer(rootRt, "Data", tmpChannels),
+            Motion = CreateLayer(rootRt, "Motion", tmpChannels),
+            Alerts = CreateLayer(rootRt, "Alerts", tmpChannels),
         };
     }
 
-    private static RectTransform CreateLayer(RectTransform parent, string name)
+    private static RectTransform CreateLayer(RectTransform parent, string name, bool tmpChannels = true)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
         var rt = (RectTransform)go.transform;
         rt.SetParent(parent, worldPositionStays: false);
+        go.layer = parent.gameObject.layer;
         Stretch(rt);
 
         var canvas = go.GetComponent<Canvas>();
         canvas.overrideSorting = false;
-        canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+        if (tmpChannels)
+            canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         return rt;
     }
 
@@ -114,6 +116,9 @@ public sealed class AvHudHost
         Canvas.scaleFactor = scale;
         return true;
     }
+
+    /// <summary>Makes one canvas unit one pixel at 1080p on every screen, like on the 3D HUD.</summary>
+    public void RefreshLikeGlass() => Refresh(Screen.height / 1080f / Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
 
     public void SetVisible(bool visible)
     {

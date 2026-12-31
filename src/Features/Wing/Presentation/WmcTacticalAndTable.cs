@@ -37,7 +37,7 @@ internal sealed class WmcTactical : IWmcPage
     private readonly Alert[] alerts = new Alert[AlertList.Max];
     private string alertText, callBlocker, reactWhy;
     private WmcArmedAlert armedAlert;
-    private AvCard noWingCard;
+    private AvEmpty noWingCard;
     private WmcCommandCard card;
     private WmcQueueLane queue;
     private AvButtons skywell;
@@ -139,22 +139,7 @@ internal sealed class WmcTactical : IWmcPage
         armedAlert.Rect.gameObject.SetActive(false);
         skywell = f.Buttons(new AvControl.Spec(MfdStrings.Overlays.WingSkywellResupply, PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
         skywell.SetShown(false);
-        noWingCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, brackets: true));
-        noWingCard.SetHighlight(AvInk.Hairline.WithAlpha(0.65f), AvInk.Select.WithAlpha(0.85f));
-        MfdPlateArt wingArt = AvLay.Child(noWingCard.Rect, "WingPlate").gameObject.AddComponent<MfdPlateArt>();
-        if (MfdPlates.Apply(wingArt, MfdPlate.Flight))
-        {
-            wingArt.color = MfdPlates.Tint(background: true).WithAlpha(0.35f);
-            wingArt.rectTransform.anchorMin = new Vector2(1f, 0f);
-            wingArt.rectTransform.anchorMax = new Vector2(1f, 1f);
-            wingArt.rectTransform.pivot = new Vector2(1f, 0.5f);
-            wingArt.rectTransform.sizeDelta = new Vector2(96f, -4f);
-            wingArt.rectTransform.anchoredPosition = new Vector2(-2f, 0f);
-        }
-        AvNote emptyNote = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.Head));
-        emptyNote.Set(MfdStrings.Wing.WmcNoWingTitle);
-        AvNote emptyHint = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.ProseSmall));
-        emptyHint.Set(MfdStrings.Wing.WmcNoWingHint);
+        noWingCard = f.Add(new AvEmpty(f.Content, AvIcon.Formation, MfdPlate.Flight, MfdStrings.Wing.WmcNoWingTitle, MfdStrings.Wing.WmcNoWingHint));
         BuildGrid(f);
     }
 
@@ -1404,7 +1389,7 @@ internal sealed class WmcQueueLane : AvPart
 
     public override void Restyle()
     {
-        frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), AvInk.Hairline.WithAlpha(0.45f));
+        AvRowChrome.Flat(frame);
         title.color = AvInk.Ink;
         foreach (TMP_Text t in lines) t.color = AvInk.Dim;
         Run.Restyle(); Clear.Restyle();
@@ -1500,11 +1485,8 @@ internal sealed class WmcRequisitionCard : AvPart
 
     public override void Restyle()
     {
-
-        frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), AvInk.Hairline.WithAlpha(0.45f));
-
-        silhouetteWell.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), Color.clear);
-        silhouetteWell.SetBracket(5f, AvInk.Dim.WithAlpha(.52f));
+        AvRowChrome.Flat(frame);
+        silhouetteWell.Paint(Color.clear, Color.clear);
         AvBind.Color(title, AvInk.Ink); AvBind.Color(icon, Color.Lerp(AvInk.Ink, AvInk.Select, .38f)); AvBind.Color(detail, AvInk.Dim); Call.Restyle(); Supply.Restyle();
     }
 }

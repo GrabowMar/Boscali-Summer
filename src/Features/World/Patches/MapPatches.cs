@@ -36,6 +36,18 @@ internal static class MapLoaderListPatch
     }
 }
 
+// A map with its own sky lays its lights over the level's right after LevelInfo writes them; before the North Pole's night, which wins.
+[HarmonyPatch(typeof(LevelInfo), "UpdateVisuals")]
+internal static class MapSkyLightPatch
+{
+    [HarmonyPriority(Priority.High)]
+    private static void Postfix(LevelInfo __instance)
+    {
+        try { MapSky.Light(__instance); }
+        catch (Exception e) { PatchGuard.Report("Maps.SkyLight", e); }
+    }
+}
+
 [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
 internal static class MapGroundPatch
 {
@@ -502,13 +514,36 @@ internal static class MapScatterLoadPatch
     }
 }
 
+internal static class MapCaveGuard
+{
+    private static MapEntry cachedEntry;
+    private static bool cachedHasCaves;
+
+    internal static bool HasCaves()
+    {
+        MapEntry entry = MapCatalog.Loaded();
+        if (!ReferenceEquals(entry, cachedEntry))
+        {
+            cachedEntry = entry;
+            cachedHasCaves = entry != null && entry.Manifest != null &&
+                entry.Manifest.caves != null && entry.Manifest.caves.nodes != null &&
+                entry.Manifest.caves.nodes.Length > 0;
+        }
+        return cachedHasCaves;
+    }
+}
+
 // Deep in a cave no tree and no grass shows, but for those on the fallen rock under a window. Blasts wait their turn.
 [HarmonyPatch(typeof(DetailRenderer), "LateUpdate")]
 internal static class CaveForestPatch
 {
     private static bool Prefix()
     {
-        try { return !CaveView.Buried(WorldEffectCamera.Main, CaveSight.Trees); }
+        try
+        {
+            if (!MapCaveGuard.HasCaves()) return true;
+            return !CaveView.Buried(WorldEffectCamera.Main, CaveSight.Trees);
+        }
         catch (Exception e)
         {
             PatchGuard.Report("Maps.CaveForest", e);
@@ -525,7 +560,7 @@ internal static class CaveBoresightPatch
     {
         try
         {
-            if (__instance == null || __instance.aircraft == null) return;
+            if (__instance == null || __instance.aircraft == null || !MapCaveGuard.HasCaves()) return;
             CaveRoutes caves = CaveFlight.Routes();
             if (caves == null) return;
             Vec3 at = __instance.aircraft.GlobalPosition().ToVec3();
@@ -543,7 +578,7 @@ internal static class CaveWindowPatch
     {
         try
         {
-            if (__instance == null || __instance.aircraft == null) return;
+            if (__instance == null || __instance.aircraft == null || !MapCaveGuard.HasCaves()) return;
             CaveRoutes caves = CaveFlight.Routes();
             if (caves == null || !caves.Lid(__result.x, __result.z, 0f, out float rim) || __result.y >= rim + altitudeTarget) return;
             __result.y = rim + altitudeTarget;
@@ -642,6 +677,16 @@ internal static class SpaceLightPatch
         __instance.timeOfDay = __state;
         try { SpaceSky.Here.Light(__instance); }
         catch (Exception e) { PatchGuard.Report("Maps.SpaceLight", e); }
+    }
+}
+
+// The eyes open in the moon's black shadows, and are dazzled on the way out: the game's exposure, night vision and target camera all go by this.
+[HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.GetAmbientLight))]
+internal static class SpaceEyesPatch
+{
+    private static void Postfix(ref float __result)
+    {
+        if (SpaceSky.Here != null) __result = SpaceSky.Here.Seen(__result);
     }
 }
 

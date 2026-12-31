@@ -25,6 +25,14 @@ internal static class GroundGlidePolicy
     public static float IntervalSeconds(float metersToPlayer) =>
         metersToPlayer > DeepMeters ? DeepIntervalS : NearIntervalS;
 
+    /// <summary>Returns a finite, strictly positive velocity-integration step for fixed physics updates.</summary>
+    public static float SafeStepInterval(float targetInterval, float fixedDt)
+    {
+        float floor = float.IsFinite(fixedDt) && fixedDt > 0.001f ? fixedDt : 0.02f;
+        float interval = float.IsFinite(targetInterval) ? targetInterval : NearIntervalS;
+        return MathF.Max(interval, floor);
+    }
+
     /// <summary>
     /// Speed the vehicle should be driving at. The game slows for a bend from 120 km/h at 20 degrees to
     /// 30 km/h at 45, and <paramref name="stopInMeters"/> (negative = not stopping) brakes for the last point.

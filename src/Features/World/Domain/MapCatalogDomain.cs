@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using Newtonsoft.Json;
 
@@ -65,7 +66,11 @@ internal sealed class MapManifest
     public Water[] water = Array.Empty<Water>();
     public Lane[] lanes = Array.Empty<Lane>();
     public Way[] roads = Array.Empty<Way>();
+    public Rail[] rails = Array.Empty<Rail>();
     public CaveInfo caves;
+    public float gravity = 1f;                            // in g; MapGravity
+    public Sky sky;                                       // the map's own sky: MapSky
+    public Aloft aloft;                                   // what hangs over the map, in a bundle of its own: MapAloft
     public View[] views = Array.Empty<View>();
     public Stats stats = new Stats();
 
@@ -89,6 +94,20 @@ internal sealed class MapManifest
     /// base mission's wind; without a speed it keeps its own, times windScale. haze, air: MapAir.</summary>
     [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f, windSpeed, windHeading, haze = 1f; public float[] air; }
     [Serializable] internal sealed class Grass { public float density = 1f, bushes = 1f; public float[][] tints; }   // bushes: the share that stands in the grass
+
+    /// <summary>map.json <c>sky</c>: spark and moon the mission-clock hours at which the far star and the moon stand highest, aurora its
+    /// strength 0..1, haze and hazeHeight the metres to 1/e along the ground and upwards, hazeLevel the floor's map height.</summary>
+    [Serializable]
+    internal sealed class Sky
+    {
+        public float spark = 20.5f, moon = 16.5f, aurora = .7f, haze = 42000f, hazeHeight = 15000f, hazeLevel, bright = 1f;
+        public float[] sun = { 1f, .8f, .55f };           // tint of the sunlight
+    }
+
+    /// <summary>hash: the first 16 hex digits of the aloft bundle's SHA-256, or absent.</summary>
+    [Serializable] internal sealed class Aloft { public string hash; public Gas gas; }
+    /// <summary>The gas sea: its surface in map metres, the metres to 1/e below it, the factor on its waves.</summary>
+    [Serializable] internal sealed class Gas { public float level, thick = 75f, swell = 1f; }
 
     [Serializable]
     internal sealed class Forest
@@ -161,6 +180,41 @@ internal sealed class MapManifest
 
     [Serializable] internal sealed class Lane { public float[] points = Array.Empty<float>(); }
     [Serializable] internal sealed class Way { public string kind = ""; public float[] points = Array.Empty<float>(); }
+    /// <summary>A railway station stop along a permanent map rail line.</summary>
+    [Serializable]
+    internal sealed class RailStation
+    {
+        public string name = "";
+        public float x, y, z, yaw;
+    }
+    /// <summary>A bridge or viaduct span on a permanent map rail line.</summary>
+    [Serializable]
+    internal sealed class RailBridge
+    {
+        public float x, y, z, heading, length, width;
+    }
+    /// <summary>A level road-rail grade crossing along a permanent map rail line.</summary>
+    [Serializable]
+    internal sealed class RailCrossing
+    {
+        public float x, y, z, yaw;
+    }
+    /// <summary>A permanent baked railway polyline in map.json: flat [x0, y0, z0, ...] bed coordinates, gauge, loop/elevated flags and stations.</summary>
+    [Serializable]
+    internal sealed class Rail
+    {
+        public const float StandardGauge = 1.435f;
+
+        public string name = "", kind = "rail";
+        [JsonProperty("class")]
+        public string @class = "";
+        public float gauge = StandardGauge, width = 3.4f;
+        public bool loop, elevated;
+        public float[] points = Array.Empty<float>();
+        public RailBridge[] bridges = Array.Empty<RailBridge>();
+        public RailStation[] stations = Array.Empty<RailStation>();
+        public RailCrossing[] crossings = Array.Empty<RailCrossing>();
+    }
     [Serializable] internal sealed class View { public string name = ""; public float x, y, z, heading, pitch; }
 
     [Serializable]
@@ -233,11 +287,11 @@ internal sealed class MapManifest
         public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer) => throw new NotSupportedException();
     }
 
-    /// <summary>A map of nothing but water: no land, so no airfields either.</summary>
-    [JsonIgnore] public bool OpenSea => strips != null && strips.Length == 0 && stats != null && stats.landPercent <= 0f && terrain == null;
+    /// <summary>A map of water, at most with an island for the view (under 1 % land, no terrain of the game's): no airfields either.</summary>
+    [JsonIgnore] public bool OpenSea => strips != null && strips.Length == 0 && stats != null && stats.landPercent < 1f && terrain == null;
 
-    /// <summary>What a menu shows. Missions, airfields and server lists go by displayName, so they keep working when the tag goes.</summary>
-    [JsonIgnore] public string MenuName => wip ? displayName + " [WIP]" : displayName;
+    /// <summary>What a menu shows: every map is marked unfinished for now, whatever its <see cref="wip"/> says. Missions, airfields and server lists go by displayName, so they keep working when the tag goes.</summary>
+    [JsonIgnore] public string MenuName => displayName + " [WIP]";
 
     public string Problem()
     {
@@ -274,8 +328,27 @@ internal sealed class MapManifest
         double most = MaxTreesPer82Km * (double)sizeX * sizeY / ((double)SupportedSize * SupportedSize);
         if (native && most < MaxNativeTrees) most = MaxNativeTrees;
         if (trees > most) return "the forests hold " + trees + " trees; the limit is " + (long)most;
+        // Written as "not inside", so that a NaN fails too.
+        if (!(gravity >= .05f && gravity <= 2f)) return "gravity is " + gravity + " g; it must be 0.05 to 2";
+        if (sky != null)
+        {
+            if (!(sky.spark >= 0f && sky.spark <= 24f)) return "sky.spark is " + sky.spark + "; it must be an hour from 0 to 24";
+            if (!(sky.moon >= 0f && sky.moon <= 24f)) return "sky.moon is " + sky.moon + "; it must be an hour from 0 to 24";
+            if (!(sky.aurora >= 0f && sky.aurora <= 1f)) return "sky.aurora is " + sky.aurora + "; it must be 0 to 1";
+            if (!(Positive(sky.haze) && Positive(sky.hazeHeight) && Positive(sky.bright))) return "sky.haze, sky.hazeHeight and sky.bright must be above zero";
+            if (!float.IsFinite(sky.hazeLevel)) return "sky.hazeLevel must be a finite number";
+            if (sky.sun == null || sky.sun.Length != 3 || !sky.sun.All(c => c >= 0f && c <= 4f)) return "sky.sun needs 3 numbers from 0 to 4";
+        }
+        if (aloft != null && sky == null) return "aloft needs sky: its shaders read the sky's values";
+        if (aloft?.hash != null && !(aloft.hash.Length == 16 && aloft.hash.All(Uri.IsHexDigit))) return "aloft.hash must be 16 hex digits";
+        Gas air = aloft?.gas;
+        if (air != null && !Positive(air.thick)) return "aloft.gas.thick must be above zero";
+        if (air != null && !(float.IsFinite(air.level) && float.IsFinite(air.swell) && air.swell >= 0f))
+            return "aloft.gas needs a finite level and a swell of zero or more";
         return null;
     }
+
+    private static bool Positive(float value) => value > 0f && float.IsFinite(value);
 
     /// <summary>A square of 40960, 81920, 102400 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
     public static bool SizeSupported(float x, float y) =>

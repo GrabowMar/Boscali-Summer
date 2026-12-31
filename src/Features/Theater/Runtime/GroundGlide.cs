@@ -24,6 +24,7 @@ internal static class GroundGlide
     private const float WadeDepthM = 1.5f;
     private const float OtherLevelM = 8f;
     private const float RoadPointM = 20f; // the game's own radius for a road point that is reached
+    private const int MaxStepsPerFixedTick = 16;
 
     // Vehicle jobs never write a negative stationaryTime, so it marks a glider inside the job struct itself:
     // the per-step loops can skip gliders without a lookup.
@@ -50,6 +51,7 @@ internal static class GroundGlide
 
     private static readonly List<Glider> gliders = new List<Glider>(512);
     private static readonly Stack<Glider> pool = new Stack<Glider>(256);
+    private static int stepCursor;
 
     internal static int Count => gliders.Count;
 
@@ -61,7 +63,7 @@ internal static class GroundGlide
     /// <summary>Called for every live vehicle by the 4 Hz unit scan.</summary>
     internal static void TryEnter(GroundVehicle gv, float now)
     {
-        if (!gv.enabled || !gv.JobFields.IsCreated || gv.pathfinder == null) return;
+        if (!gv.JobFields.IsCreated || !gv.enabled || gv.pathfinder == null) return;
         ref GroundVehicleFields f = ref gv.JobFields.Ref();
         if (!f.monoBehaviourEnabled || IsGliding(in f) || !f.mobile || f.disabled) return;
         // No ground under it and yet at rest: wedged in a ditch or half under a road. Gliding lifts it out.
@@ -72,15 +74,16 @@ internal static class GroundGlide
         if (gv.IsSlung() || UnitLobotomyRuntime.IsPossessedFast(gv.persistentID)) return;
         Rigidbody rb = gv.rb;
         if (rb == null || rb.isKinematic || gv.transform.up.y < 0.7f) return;
-        if (UnitLobotomyRuntime.MinDistanceToPlayerMeters(gv.GlobalPosition()) <
-            UnitLobotomyRuntime.GroundFarLodMeters * GroundGlidePolicy.EnterFraction)
+        GlobalPosition pos = gv.GlobalPosition();
+        float enterM = UnitLobotomyRuntime.GroundFarLodMeters * GroundGlidePolicy.EnterFraction;
+        if (UnitLobotomyRuntime.MinDistanceSqToPlayer(pos) < enterM * enterM)
             return;
 
         Glider g = pool.Count > 0 ? pool.Pop() : new Glider();
         g.Vehicle = gv;
         g.Interpolation = rb.interpolation;
         g.ExcludeLayers = rb.excludeLayers;
-        g.From = gv.GlobalPosition();
+        g.From = pos;
         g.LastAt = now;
         // Spread first updates over one interval so a whole column does not land on one frame.
         g.NextAt = now + (gv.GetInstanceID() & 15) * (GroundGlidePolicy.NearIntervalS / 16f);
@@ -101,21 +104,30 @@ internal static class GroundGlide
         f.stationary = false;
     }
 
-    internal static void Tick(float now)
+    internal static void Tick(float now, float fixedDt = 0.02f)
     {
-        for (int i = gliders.Count - 1; i >= 0; i--)
+        int count = gliders.Count;
+        if (count == 0) { stepCursor = 0; return; }
+        int stepped = 0;
+        int checkedCount = 0;
+        if (stepCursor >= count) stepCursor = count - 1;
+        while (checkedCount < count && stepped < MaxStepsPerFixedTick && gliders.Count > 0)
         {
-            Glider g = gliders[i];
+            if (stepCursor < 0 || stepCursor >= gliders.Count) stepCursor = gliders.Count - 1;
+            int idx = stepCursor--;
+            checkedCount++;
+            Glider g = gliders[idx];
             if (now < g.NextAt) continue;
+            stepped++;
             bool keep;
-            try { keep = Step(g, now); }
+            try { keep = Step(g, now, fixedDt); }
             catch (Exception ex)
             {
                 ModLog.WarnOnce("GroundGlide.Step", ex);
                 Restore(g);
                 keep = false;
             }
-            if (!keep) RemoveAt(i);
+            if (!keep) RemoveAt(idx);
         }
     }
 
@@ -137,6 +149,7 @@ internal static class GroundGlide
             Restore(gliders[i]);
             RemoveAt(i);
         }
+        stepCursor = 0;
     }
 
     private static void RemoveAt(int index)
@@ -149,17 +162,27 @@ internal static class GroundGlide
         if (pool.Count < 512) pool.Push(g);
     }
 
-    private static bool Step(Glider g, float now)
+    private static bool Step(Glider g, float now, float fixedDt)
     {
         GroundVehicle gv = g.Vehicle;
         if (gv == null || !gv.JobFields.IsCreated) return false;
         ref GroundVehicleFields f = ref gv.JobFields.Ref();
+        if (!IsGliding(in f) || gv.disabled || UnitLobotomyRuntime.IsPossessedFast(gv.persistentID) ||
+            !gv.enabled || gv.IsSlung())
+        {
+            Restore(g);
+            return false;
+        }
         Rigidbody rb = gv.rb;
+        if (rb == null || rb.isKinematic)
+        {
+            Restore(g);
+            return false;
+        }
         GlobalPosition pos = gv.GlobalPosition();
-        float playerMeters = UnitLobotomyRuntime.MinDistanceToPlayerMeters(pos);
-        if (!IsGliding(in f) || gv.disabled || !gv.enabled || rb.isKinematic || gv.IsSlung() ||
-            playerMeters < UnitLobotomyRuntime.GroundFarLodMeters * GroundGlidePolicy.ExitFraction ||
-            UnitLobotomyRuntime.IsPossessedFast(gv.persistentID))
+        float exitM = UnitLobotomyRuntime.GroundFarLodMeters * GroundGlidePolicy.ExitFraction;
+        float playerDistSq = UnitLobotomyRuntime.MinDistanceSqToPlayer(pos);
+        if (playerDistSq < exitM * exitM)
         {
             Restore(g);
             return false;
@@ -168,12 +191,11 @@ internal static class GroundGlide
         float dt = Mathf.Clamp(now - g.LastAt, 0f, 1f);
         float moved = Mathf.Abs(pos.x - g.From.x) + Mathf.Abs(pos.z - g.From.z);
         bool held = g.Speed * dt > 0.6f && moved < g.Speed * dt * 0.3f;
-        float interval = GroundGlidePolicy.IntervalSeconds(playerMeters);
+        float interval = GroundGlidePolicy.SafeStepInterval(
+            GroundGlidePolicy.IntervalSeconds(Mathf.Sqrt(playerDistSq)), fixedDt);
         g.LastAt = now;
         g.From = pos;
-        interval += Time.smoothDeltaTime * 0.5f; // the next step lands on the first frame past NextAt
-        // Counted from this glider's own slot, not from this frame: gliders stepped on one frame would stay
-        // together for good, until a few frames carried them all.
+        // Counted from this glider's own slot, not from this frame: gliders stepped on one tick stay staggered.
         g.NextAt = now + interval - Mathf.Repeat(now - g.NextAt, interval);
 
         if (g.BlockedSince > 0f && FastMath.OutOfRange(pos, g.BlockedAt, FreeAfterM)) g.BlockedSince = 0f;
@@ -257,15 +279,23 @@ internal static class GroundGlide
             return true;
         }
 
-        g.Paved = ground.collider.sharedMaterial != GameAssets.i.terrainMaterial;
+        g.Paved = ground.collider != null && GameAssets.i != null && ground.collider.sharedMaterial != GameAssets.i.terrainMaterial;
         rb.linearVelocity = (surface + ground.normal * rideHeight - here) / interval;
         Vector3 along = Vector3.ProjectOnPlane(new Vector3(headingX, 0f, headingZ), ground.normal);
-        (Quaternion.LookRotation(along, ground.normal) * Quaternion.Inverse(rb.rotation))
-            .ToAngleAxis(out float degrees, out Vector3 axis);
-        if (degrees > 180f) degrees -= 360f;
-        rb.angularVelocity = Mathf.Abs(degrees) > 0.05f && float.IsFinite(axis.x)
-            ? axis * (degrees * Mathf.Deg2Rad / interval)
-            : Vector3.zero;
+        if (along.sqrMagnitude > 1e-6f)
+        {
+            (Quaternion.LookRotation(along, ground.normal) * Quaternion.Inverse(rb.rotation))
+                .ToAngleAxis(out float degrees, out Vector3 axis);
+            if (degrees > 180f) degrees -= 360f;
+            rb.angularVelocity = Mathf.Abs(degrees) > 0.05f && float.IsFinite(degrees) &&
+                float.IsFinite(axis.x) && float.IsFinite(axis.y) && float.IsFinite(axis.z)
+                ? axis * (degrees * Mathf.Deg2Rad / interval)
+                : Vector3.zero;
+        }
+        else
+        {
+            rb.angularVelocity = Vector3.zero;
+        }
         gv.speed = g.Speed;
         gv.radarAlt = 0f;
         if (!g.Paved && GameManager.ShowEffects) gv.ContactDustParticles(ground.point);
@@ -287,6 +317,7 @@ internal static class GroundGlide
         GroundVehicle gv = g.Vehicle;
         if (gv == null || !gv.JobFields.IsCreated) return;
         Rigidbody rb = gv.rb;
+        if (rb == null) return;
         rb.useGravity = true;
         rb.excludeLayers = g.ExcludeLayers;
         rb.interpolation = g.Interpolation;

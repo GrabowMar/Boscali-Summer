@@ -205,10 +205,13 @@ internal sealed class WmcBehaviour : IWmcPage
         barPart.MinHeight = 28f;
         AvControl[] bar = barPart.Controls;
         saveButton = bar[0]; updateButton = bar[1]; deleteButton = bar[2];
+        AvTip.Set(plates.Rect, MfdStrings.Tips.ProfileSlot); AvTip.Set(saveButton.Rect, MfdStrings.Tips.ProfileSave);
+        AvTip.Set(updateButton.Rect, MfdStrings.Tips.ProfileUpdate); AvTip.Set(deleteButton.Rect, MfdStrings.Tips.ProfileDelete);
         nameField = profiles.Add(new WmcNameField(profiles.Content, MfdStrings.Wing.Name, MaxNameChars, CommitName, "The profile's name. Enter keeps it (16 characters at most)."));
         nameField.SetShown(false);
         var keys = new[] { "W+1", "W+2", "W+3", "W+4", "W+5", "W+6" };
         keyRow = profiles.Add(new WmcTuneRow(profiles.Content, MfdStrings.Wing.WingKey, keys, PickKey));
+        AvTip.Set(keyRow.Rect, MfdStrings.Tips.ProfileKey);
 
         tuneSection = tuning.Section(AvIcon.AdjustmentsHorizontal, MfdStrings.Wing.EngagementTune, "");
         foreach (RowSpec spec in TuneSpecs) Add(spec);
@@ -547,14 +550,8 @@ internal sealed class WmcStanceSlots : AvPart
 
     private void Style(Slot s)
     {
-        Color key = AvInk.Dim, picked = AvInk.Select;
-        Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        s.Chrome.Frame.Stroke = s.On || s.Hover ? 1f : 0f;
-        s.Chrome.PaintCustom(
-            s.On ? s3 : s.Hover ? Color.Lerp(s2, s3, 0.7f) : s2,
-            s.On ? picked : s.Hover ? AvInk.Frame : Color.clear,
-            s.On ? picked : Color.clear);
-        s.Hint.color = s.On ? picked : key;
+        AvRowChrome.Flat(s.Chrome.Frame, s.On, s.Hover);
+        s.Hint.color = s.On ? AvInk.Ink : AvInk.Dim;
         s.Name.color = s.Filled ? AvInk.Ink : AvInk.Muted;
         s.Detail.color = AvInk.Dim;
     }
@@ -564,7 +561,7 @@ internal sealed class WmcStanceSlots : AvPart
 
 internal sealed class WmcTuneRow : AvPart
 {
-    private const float RowH = 26f, LabelW = 88f, WellPad = 2f;
+    private const float RowH = 32f, LabelW = 88f, WellPad = 2f;
     private readonly AvFrame well;
     private readonly TMP_Text label;
     private readonly AvControl[] options;
@@ -612,7 +609,7 @@ internal sealed class WmcTuneRow : AvPart
 
     public override void Restyle()
     {
-        well.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), Color.clear);
+        well.Paint(Color.clear, Color.clear);
         label.color = edited ? AvInk.State(AvState.Caution) : AvInk.Dim;
         foreach (AvControl o in options) o.Restyle();
     }
@@ -665,7 +662,8 @@ internal sealed class WmcSupply : IWmcPage
     public void Build(AvFlow pageFlow, AvTicker pageTicker, int index)
     {
         flow = pageFlow; BuildPin(flow); BuildInbound(); BuildAdopt();
-        sections = WmcSubPages.AddTabbed(flow, new[] { MfdStrings.Wing.Airframes, MfdStrings.Wing.CrewBase, MfdStrings.Wing.Equipment }, new[] { AvIcon.Plane, AvIcon.UsersGroup, AvIcon.Stack2 });
+        sections = WmcSubPages.AddTabbed(flow, new[] { MfdStrings.Wing.Airframes, MfdStrings.Wing.CrewBase, MfdStrings.Wing.Equipment }, new[] { AvIcon.Plane, AvIcon.UsersGroup, AvIcon.Stack2 },
+            new[] { MfdStrings.Tips.SupplyAirframes, MfdStrings.Tips.SupplyCrew, MfdStrings.Tips.SupplyEquipment });
         BuildAirframe(sections.Flow(Airframes)); BuildPilot(sections.Flow(CrewAndBase)); BuildBase(sections.Flow(CrewAndBase));
         BuildFit(sections.Flow(Equipment)); loadout.BuildEditor(sections.Flow(Equipment));
     }
@@ -699,6 +697,7 @@ internal sealed class WmcSupply : IWmcPage
     {
         dispatch = f.Add(new WmcDispatchCard(f.Content, SupplyWords.Requisition(0f), Requisition));
         requisition = dispatch.Button;
+        AvTip.Set(requisition.Rect, MfdStrings.Overlays.WingCallTip);
     }
 
     private void RefreshPin()
@@ -831,6 +830,7 @@ internal sealed class WmcSupply : IWmcPage
         var fuel = new string[SupplyWords.FuelSteps.Length]; for (int i = 0; i < fuel.Length; i++) fuel[i] = SupplyWords.FuelSteps[i] + " %";
         fuelRow = f.Add(new WmcTuneRow(f.Content, MfdStrings.Wing.Fuel, fuel, SetFuel, AvIcon.Gauge));
         editButton = f.Buttons(new AvControl.Spec(MfdStrings.Wing.EditLoadout, EditFit, AvButtonStyle.Default, AvIcon.Stack2)).Controls[0];
+        AvTip.Set(fitRow.Rect, MfdStrings.Tips.Stores); AvTip.Set(fuelRow.Rect, MfdStrings.Tips.Fuel); AvTip.Set(editButton.Rect, MfdStrings.Tips.EditLoadout);
     }
 
     private void RefreshFit()
@@ -864,6 +864,7 @@ internal sealed class WmcSupply : IWmcPage
     {
         baseHead = f.Section(AvIcon.BuildingBank, MfdStrings.Wing.LaunchBase);
         modeRow = f.Add(new WmcTuneRow(f.Content, MfdStrings.Wing.LaunchFrom, new[] { MfdStrings.Wing.Nearest, MfdStrings.Wing.AnyField }, i => SetMode(i == 0 ? LaunchMode.Nearest : LaunchMode.Any), AvIcon.Runway));
+        AvTip.Set(modeRow.Rect, MfdStrings.Tips.LaunchFrom);
         baseList = f.Add(new WmcStripBlock(f.Content, "Airfields", BezelLayout.BaseRows, TurnBases, (row, k) => ToggleBase(row), new AvControl.Spec(MfdStrings.Wing.On, null, AvButtonStyle.Default)));
         baseEmpty = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
     }
@@ -1361,7 +1362,7 @@ internal sealed class WmcBuildCard : AvPart
     {
         Color railColor = WmcState.Color(railState);
 
-        chrome.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        AvRowChrome.Flat(chrome.Frame);
 
         AvBind.Color(chrome.Rail, railColor); AvBind.Color(title, AvInk.Ink);
         AvBind.Color(chain, AvInk.Dim);
@@ -1473,13 +1474,8 @@ internal sealed class WmcAirGrid : AvPart
 
     private void Paint(Tile t)
     {
-        Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        Color picked = AvInk.Select;
-        t.Chrome.Frame.Stroke = t.Selected || (t.Hover && t.Enabled) ? 1f : 0f;
-        t.Chrome.PaintCustom(
-            t.Selected ? s3 : t.Hover && t.Enabled ? Color.Lerp(s2, s3, 0.7f) : s2,
-            t.Selected ? picked : t.Hover && t.Enabled ? AvInk.Frame : Color.clear,
-            t.Selected ? picked : t.State == AvState.Caution || t.State == AvState.Danger ? AvInk.State(t.State) : Color.clear);
+        AvRowChrome.Flat(t.Chrome.Frame, t.Selected, t.Hover && t.Enabled);
+        t.Chrome.Rail.color = (t.State == AvState.Caution || t.State == AvState.Danger) ? AvInk.State(t.State) : Color.clear;
         if (t.RoleFull.Length > 0)
         {
             Color rc = t.Enabled ? t.RoleColor : AvInk.Muted;
@@ -1489,7 +1485,7 @@ internal sealed class WmcAirGrid : AvPart
         AvBind.Color(t.Code, !t.Enabled ? AvInk.Muted : AvInk.Ink); AvBind.Color(t.Name, AvInk.Dim); AvBind.Color(t.Foot, AvInk.Ink);
         AvBind.Color(t.Status, t.Level.Length == 0 ? AvInk.Dim :
             t.Selected || t.Hover ? AvInk.State(t.Level == "bad" ? AvState.Danger : AvState.Caution) : AvInk.Dim);
-        AvBind.Color(t.Icon, t.Selected ? picked : t.Enabled ? AvInk.Ink : AvInk.Dim);
+        AvBind.Color(t.Icon, t.Enabled ? AvInk.Ink : AvInk.Dim);
     }
 
     public override void Restyle() { foreach (Tile t in tiles) if (t != null) Paint(t); if (emptyText != null) emptyText.color = AvInk.Dim; }
@@ -1559,7 +1555,7 @@ internal sealed class WmcPilotCard : AvPart
 /// </summary>
 internal sealed class WmcDispatchCard : AvPart
 {
-    private const float Pad = 8f, ChipW = 96f, TopH = 20f, ButtonH = 26f;
+    private const float Pad = 8f, ChipW = 96f, TopH = 20f, ButtonH = 40f;
     private readonly AvRowChrome chrome;
     private readonly Image icon;
     private readonly AvChip chip;
@@ -1593,21 +1589,20 @@ internal sealed class WmcDispatchCard : AvPart
 
     private float LineW(float w) => Mathf.Max(1f, w - 2f * Pad - 4f);
     private float LineH(float w) => line.text.Length > 0 ? AvText.Height(line, LineW(w)) + 4f : 0f;
-    private float ButtonW(float w) => Mathf.Min(w * 0.5f, Mathf.Max(150f, Mathf.Max(44f, (Button.Label ?? "").Length * 7.2f + 14f) + 8f));
-    private float MetaW(float w) => Mathf.Max(1f, LineW(w) - ButtonW(w) - 8f);
-    private float RowC(float w) => Mathf.Max(ButtonH, AvText.Height(meta, MetaW(w)));
+    private float MetaH(float w) => meta.text.Length > 0 ? AvText.Height(meta, LineW(w)) + 2f : 0f;
+    private float BlockerH(float w) => blocker.text.Length > 0 ? AvText.Height(blocker, LineW(w)) + 2f : 0f;
 
     public override float Measure(float w) =>
-        Pad + TopH + 4f + LineH(w) + RowC(w) + (blocker.text.Length > 0 ? 2f + AvText.Height(blocker, LineW(w)) : 0f) + Pad;
+        Pad + TopH + 4f + LineH(w) + MetaH(w) + BlockerH(w) + 6f + ButtonH + Pad;
 
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; chrome.Place(s.H, railWidth: 3f);
         chip.Place(new AvSlot(Pad, Pad + 1f, ChipW, AvGridTokens.ChipStrip)); AvBind.Place(icon.rectTransform, s.W - Pad - 20f, Pad, 20f, 20f); Fit();
         float y = Pad + TopH + 4f; AvBind.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), AvText.Height(line, LineW(s.W))); y += LineH(s.W);
-        float rc = RowC(s.W), bw = ButtonW(s.W); AvBind.Place(meta.rectTransform, Pad + 4f, y, MetaW(s.W), rc);
-        AvBind.Place(Button.Rect, s.W - Pad - bw, y + (rc - ButtonH) * 0.5f, bw, ButtonH); y += rc;
-        AvBind.Place(blocker.rectTransform, Pad + 4f, y + 2f, LineW(s.W), AvText.Height(blocker, LineW(s.W)));
+        AvBind.Place(meta.rectTransform, Pad + 4f, y, LineW(s.W), MetaH(s.W)); y += MetaH(s.W);
+        AvBind.Place(blocker.rectTransform, Pad + 4f, y, LineW(s.W), BlockerH(s.W)); y += BlockerH(s.W);
+        AvBind.Place(Button.Rect, Pad, y + 6f, Mathf.Max(1f, s.W - 2f * Pad), ButtonH);
     }
 
     private void Fit() { float w = width > 0f ? width : 400f; AvBind.Text(title, titleFull); AvBind.Place(title.rectTransform, Pad + ChipW + 8f, Pad, Mathf.Max(0f, w - Pad - ChipW - 8f - Pad - (icon.enabled ? 26f : 0f)), TopH); }
@@ -1616,7 +1611,7 @@ internal sealed class WmcDispatchCard : AvPart
     {
         Color railColor = state == AvState.Inert ? Color.clear : WmcState.Color(AvStates.Class(state));
 
-        chrome.Frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+        AvRowChrome.Flat(chrome.Frame);
 
         AvBind.Color(chrome.Rail, railColor); AvBind.Color(title, AvInk.Ink); AvBind.Color(line, AvInk.Dim); AvBind.Color(meta, AvInk.Dim);
         AvBind.Color(blocker, blockerLevel == "info" || blockerLevel == "warn" ? AvInk.State(AvState.Caution) :

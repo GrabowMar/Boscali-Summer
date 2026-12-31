@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Collections.Generic;
 using System;
 using UnityEngine;
@@ -268,7 +269,7 @@ internal sealed class SkylarkDrive : MonoBehaviour
             if (local) SkylarkControl.Say("ENGINE LOST. BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%");
         }
         if (!local || Time.time < born + 3f) return;
-        ThrustToWeight = SkylarkTemplate.MaxThrust /(aircraft.GetMass() * 9.81f);
+        ThrustToWeight = SkylarkTemplate.MaxThrust /(aircraft.GetMass() * Scalar.Pull);
         Heavy = ThrustToWeight < HeavyRatio;
         if (Heavy && !heavyTold && aircraft.radarAlt < 2f)
         {
@@ -920,6 +921,7 @@ internal static class SkylarkNet
 
     internal static void Request(Aircraft aircraft, byte action, byte value)
     {
+        if (aircraft == null || !MissionProfile.AllowsModule("skylark")) return;
         if (GameAccess.IsServer()) Apply(aircraft, action, value);
         else if (NetHub.Live != null) NetHub.Live.SendToServer(new SkylarkIntent { Protocol = ProtocolVersion, Action = action, Value = value });
     }

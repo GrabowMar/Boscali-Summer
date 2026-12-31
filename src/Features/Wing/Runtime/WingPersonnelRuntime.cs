@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Cysharp.Text;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using TMPro;
@@ -992,11 +993,21 @@ internal static class WingSurvivalPerks
     private sealed class MissileRolls { public readonly Dictionary<object, Vector3> Offsets = new Dictionary<object, Vector3>(); }
     private static ConditionalWeakTable<Missile, MissileRolls> rolls = new ConditionalWeakTable<Missile, MissileRolls>();
     private static readonly Dictionary<Aircraft, WingPilot> aces = new Dictionary<Aircraft, WingPilot>();
+    private static readonly List<Aircraft> staleAces = new List<Aircraft>(8);
     private static readonly PilotPerk[] acePerks = { PilotPerk.Toughness, PilotPerk.Countermeasures, PilotPerk.NotchExpert, PilotPerk.Ghost };
 
     internal static void RegisterAce(Aircraft aircraft, int tier)
     {
-        if (aircraft == null || !aircraft.IsServer || aces.Count >= 16) return;
+        if (aircraft == null || !aircraft.IsServer) return;
+        if (aces.Count >= 16 && !aces.ContainsKey(aircraft))
+        {
+            staleAces.Clear();
+            foreach (KeyValuePair<Aircraft, WingPilot> kv in aces)
+                if (kv.Key == null || kv.Key.disabled) staleAces.Add(kv.Key);
+            for (int i = 0; i < staleAces.Count; i++) aces.Remove(staleAces[i]);
+            staleAces.Clear();
+            if (aces.Count >= 16) return;
+        }
         var pilot = new WingPilot();
         for (int i = 0; i < Math.Min(Math.Max(tier, 1), acePerks.Length); i++) pilot.Perks.Add(acePerks[i]);
         aces[aircraft] = pilot;
@@ -1076,9 +1087,11 @@ internal static class WingSurvivalPerks
         impact = PilotPerks.PilotDamage(impact, tough);
     }
 
+    internal static bool AnyActive => aces.Count != 0 || WingPilotRoster.AnyAssigned || BaseBenefitState.AnyPerks || PilotTierState.Any;
+
     internal static void BiasGuidance(Missile missile, ref GlobalPosition aimPoint)
     {
-        if (aces.Count == 0 && !WingPilotRoster.AnyAssigned && !BaseBenefitState.AnyPerks && !PilotTierState.Any) return;
+        if (!AnyActive) return;
         if (missile == null || !missile.IsServer || !missile.LocalSim || missile.disabled ||
             !UnitRegistry.TryGetUnit(missile.targetID, out Unit target) || !(target is Aircraft aircraft) ||
             aircraft.disabled) return;
@@ -1330,6 +1343,8 @@ internal static class PilotPortrait
         var source = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false);
         RenderTexture rt = null;
         Texture2D target = null;
+        RenderTexture was = RenderTexture.active;
+        bool activeSet = false;
         try
         {
             if (image == null || !ImageConversion.LoadImage(source, image, markNonReadable: false)) return null;
@@ -1339,15 +1354,20 @@ internal static class PilotPortrait
             rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             source.filterMode = FilterMode.Bilinear;
             Graphics.Blit(source, rt, new Vector2(scaleX, scaleY), new Vector2(offsetX, offsetY));
-            RenderTexture was = RenderTexture.active;
             RenderTexture.active = rt;
+            activeSet = true;
             target = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false);
             target.ReadPixels(new Rect(0, 0, w, h), 0, 0);
             target.Apply(false);
-            RenderTexture.active = was;
             return ImageConversion.EncodeToPNG(target);
         }
-        finally { if (rt != null) RenderTexture.ReleaseTemporary(rt); DestroyObject(source); DestroyObject(target); }
+        finally
+        {
+            if (activeSet) RenderTexture.active = was;
+            if (rt != null) RenderTexture.ReleaseTemporary(rt);
+            DestroyObject(source);
+            DestroyObject(target);
+        }
     }
 
     public static byte[] SelectionPng(PortraitSelection selection)
@@ -1538,7 +1558,10 @@ internal static class WingTakeover
         public TMP_Text Key, Callsign, Type, Meta;
         public Image FuelTrack, FuelFill;
         public WingMember Bound;
+        public ulong MetaHash;
     }
+
+    private static readonly string[] CardKeys = { "1", "2", "3", "4", "5", "6", "7", "8" };
 
     private static void Build()
     {
@@ -1646,19 +1669,47 @@ internal static class WingTakeover
             card.Bound = member;
             if (!card.Root.activeSelf) card.Root.SetActive(true);
             Aircraft aircraft = member.Aircraft;
-            card.Key.text = (i + 1).ToString();
-            card.Callsign.text = Callsign(member);
-            card.Type.text = BoscaliSummer.Core.Util.TextClean.Clip(TypeName(member), 22);
+            AvBind.Text(card.Key, CardKeys[i]);
+            AvBind.Text(card.Callsign, Callsign(member));
+            AvBind.Text(card.Type, BoscaliSummer.Core.Util.TextClean.Clip(TypeName(member), 22));
             float fuelLevel = aircraft != null ? aircraft.GetFuelLevel() : 0f;
             int stores = aircraft != null ? Mathf.RoundToInt(WingService.AmmoFraction(aircraft) * 100f) : 0;
             float range = aircraft != null ? Mathf.Sqrt(FastMath.SquareDistance(aircraft.GlobalPosition(), lossPosition)) : 0f;
-            card.Meta.text = TakeoverRules.Meta(fuelLevel, stores, UnitConverter.DistanceReading(range));
+            var sb = ZString.CreateStringBuilder();
+            try
+            {
+                sb.Append("FUEL ");
+                sb.Append((int)Math.Round(fuelLevel * 100f));
+                sb.Append("%     STORES ");
+                sb.Append(stores);
+                sb.Append("%     RANGE ");
+                AppendDistanceReading(ref sb, range);
+                AvZString.Set(card.Meta, ref sb, ref card.MetaHash);
+            }
+            finally
+            {
+                sb.Dispose();
+            }
             bool low = fuelLevel <= LowFuel;
             RectTransform fill = card.FuelFill.rectTransform;
             float trackWidth = card.FuelTrack.rectTransform.sizeDelta.x;
             fill.sizeDelta = new Vector2(trackWidth * Mathf.Clamp01(fuelLevel), fill.sizeDelta.y);
             card.FuelFill.color = low ? AvTheme.Warning : AvTheme.Friendly;
         }
+    }
+
+    private static void AppendDistanceReading(ref Utf16ValueStringBuilder sb, float distance)
+    {
+        if (PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric)
+        {
+            if (distance > 10000f) { sb.Append(distance * 0.001f, "F0"); sb.Append("km"); }
+            else if (distance > 1000f) { sb.Append(distance * 0.001f, "F1"); sb.Append("km"); }
+            else { sb.Append(distance, "F0"); sb.Append("m"); }
+            return;
+        }
+        float yd = distance * 1.09361f;
+        if (yd < 1000f) { sb.Append(yd, "F0"); sb.Append("yd"); }
+        else { sb.Append(distance * 0.000539957f, "F1"); sb.Append("nm"); }
     }
 
     private static string TypeName(WingMember member)

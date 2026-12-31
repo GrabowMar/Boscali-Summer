@@ -47,16 +47,54 @@ internal static class MapSymbology
     private static float layerScale = 1f;
     private static float nextSweep;
 
-    internal static bool Enabled => DynamicMap.mapMaximized && !MfdTerrainRelief.IsDrawing &&
-        CommandSettings.Current?.MapSymbology?.Value == true;
+    private static CommandSettings cachedSettings;
+    private static bool cachedSymbologyPref;
+    private static int prefFrame = -1;
+    private static float nextPrefPoll;
+    private static bool prefHooked;
+
+    private static void EnsurePrefHook()
+    {
+        if (prefHooked) return;
+        prefHooked = true;
+        CommandOverlayState.AppearanceChanged += InvalidatePrefCache;
+    }
+
+    private static void InvalidatePrefCache()
+    {
+        prefFrame = -1;
+        nextPrefPoll = 0f;
+    }
+
+    private static bool SymbologyPrefEnabled()
+    {
+        int frame = Time.frameCount;
+        if (frame == prefFrame) return cachedSymbologyPref;
+        prefFrame = frame;
+        EnsurePrefHook();
+        CommandSettings cur = CommandSettings.Current;
+        float now = Time.unscaledTime;
+        if (!ReferenceEquals(cur, cachedSettings) || now >= nextPrefPoll)
+        {
+            cachedSettings = cur;
+            nextPrefPoll = now + 0.5f;
+            cachedSymbologyPref = cur != null && cur.MapSymbology != null && cur.MapSymbology.Value;
+        }
+        return cachedSymbologyPref;
+    }
+
+    internal static bool Enabled => DynamicMap.mapMaximized && !MfdTerrainRelief.IsDrawing && SymbologyPrefEnabled();
 
     internal static void Apply(UnitMapIcon icon, bool relief)
     {
         if (icon == null) return;
-        if (!Enabled) { Release(icon); return; }
+        if (relief || !DynamicMap.mapMaximized || !SymbologyPrefEnabled())
+        {
+            if (symbols.Count > 0) Release(icon);
+            return;
+        }
         Symbol symbol = Prepare(icon);
         if (symbol == NotApplicable) return;
-        if (relief) return;
         Fit(icon, InSelection(icon, SceneSingleton<DynamicMap>.i), out _);
         Sync(icon);
     }
@@ -110,7 +148,7 @@ internal static class MapSymbology
         if (icon == null || !symbols.TryGetValue(icon, out Symbol symbol) || symbol == NotApplicable ||
             symbol.Plate == null) return;
         Image image = icon.iconImage;
-        bool show = Enabled && image != null && image.enabled && icon.gameObject.activeInHierarchy;
+        bool show = image != null && image.enabled && icon.gameObject.activeInHierarchy && Enabled;
         if (symbol.Plate.enabled != show) symbol.Plate.enabled = show;
         if (symbol.Plate.raycastTarget != show) symbol.Plate.raycastTarget = show;
         if (!show)
@@ -145,8 +183,7 @@ internal static class MapSymbology
                 sizeChanged = true;
             }
         }
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        bool selected = symbol.IsSelected || InSelection(icon, map);
+        bool selected = symbol.IsSelected || (icon.isSelected && InSelection(icon, SceneSingleton<DynamicMap>.i));
         if (symbol.Halo != null && symbol.Halo.enabled != selected) symbol.Halo.enabled = selected;
         if (symbol.HeadingTick != null && symbol.TickRect != null)
         {
@@ -313,7 +350,12 @@ internal static class MapSymbology
         go.transform.SetParent(map.iconLayer.transform, false);
         go.transform.SetAsFirstSibling();
         layer = go.GetComponent<RectTransform>();
-        AvLay.Nest(layer, interactive: true);
+        // Image + AvFrame only (no TMP): avoid AvLay.Nest so TexCoord1|2 is not OR'd onto DynamicMap's iconLayer root canvas.
+        if (!layer.TryGetComponent<Canvas>(out Canvas sub)) sub = layer.gameObject.AddComponent<Canvas>();
+        sub.overrideSorting = false;
+        sub.pixelPerfect = false;
+        sub.additionalShaderChannels = AdditionalCanvasShaderChannels.None;
+        if (layer.GetComponent<GraphicRaycaster>() == null) layer.gameObject.AddComponent<GraphicRaycaster>();
         layer.anchorMin = layer.anchorMax = new Vector2(.5f, .5f);
         layer.sizeDelta = Vector2.zero;
         layer.localScale = Vector3.one;
@@ -358,5 +400,10 @@ internal static class MapSymbology
         layer = null;
         layerScale = 1f;
         nextSweep = 0f;
+        CommandOverlayState.AppearanceChanged -= InvalidatePrefCache;
+        prefHooked = false;
+        cachedSettings = null;
+        prefFrame = -1;
+        nextPrefPoll = 0f;
     }
 }

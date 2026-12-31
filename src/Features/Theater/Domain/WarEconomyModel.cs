@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain;
 
 /// <summary>
-/// One side's economy figures: funds, income, GDP, manpower, casualties, oil and metal balances, starting values, and the
-/// sampled history behind the graphs.
+/// One side's economy figures: funds, income, GDP, manpower, casualties, Fuel/Munitions/Components/Nuclear balances,
+/// per-sector factory counts, ordered modifier stack, and sampled sparkline history.
 /// </summary>
 internal sealed class WarSideEconomyState
 {
@@ -26,7 +27,12 @@ internal sealed class WarSideEconomyState
     public float ManpowerReplenishPerMin;
     public float NextHistorySampleAt;
 
-    public readonly WarResourceBalanceView[] Resources = new WarResourceBalanceView[4];
+    public bool HasSectorData;
+    public readonly SectorModifierStack Modifiers = new SectorModifierStack();
+    public readonly Dictionary<int, SectorFactoryCount> FactoryBySector = new Dictionary<int, SectorFactoryCount>(16);
+    public readonly List<SectorEconomyOutput> SectorOutputs = new List<SectorEconomyOutput>(16);
+
+    public readonly WarResourceBalanceView[] Resources = new WarResourceBalanceView[WarResources.Count];
     public readonly float[] GdpHistory = new float[HistoryCapacity];
     public readonly float[] FundsHistory = new float[HistoryCapacity];
     public readonly float[] IndustryHistory = new float[HistoryCapacity];
@@ -57,7 +63,7 @@ internal sealed class WarSideEconomyState
         ManpowerReplenishPerMin = 120f;
         NextHistorySampleAt = SampleIntervalSeconds;
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < WarResources.Count; i++)
         {
             Resources[i] = new WarResourceBalanceView
             {
@@ -99,8 +105,9 @@ internal sealed class WarSideEconomyState
 }
 
 /// <summary>
-/// Economy step for one side: GDP, treasury income, manpower replacements and resource supply against demand, from towns,
-/// factories, plants and production points held.
+/// Economy step for one side: GDP, treasury income, manpower replacements, and Fuel/Munitions/Components/Nuclear
+/// balance derived directly from owned Sectors, physical resource plants, and the ordered SectorModifierStack.
+/// Zero doctrine, morale, focus, or world-event multipliers.
 /// </summary>
 internal static class WarEconomyModel
 {
@@ -120,6 +127,43 @@ internal static class WarEconomyModel
         st.Economy.ManpowerCasualties += casualties;
     }
 
+    public static void ClearSideSectorFactories(WarModel model, byte side)
+    {
+        if (model == null || side == 0) return;
+        model.GetOrCreateSideState(side).Economy.FactoryBySector.Clear();
+    }
+
+    public static void SetSideSectorFactories(WarModel model, byte side, int sectorId, int intact, int damaged)
+    {
+        if (model == null || side == 0 || sectorId <= 0) return;
+        WarSideEconomyState econ = model.GetOrCreateSideState(side).Economy;
+        econ.FactoryBySector[sectorId] = new SectorFactoryCount
+        {
+            Intact = Math.Max(0, intact),
+            Damaged = Math.Max(0, damaged),
+        };
+    }
+
+    /// <summary>Called by the sector layer to supply sector economy outputs owned by <paramref name="side"/>.
+    /// Neutral and hostile sectors are ignored if passed so preview yields never feed friendly income.</summary>
+    public static void SetSideSectorOutputs(WarModel model, byte side, IReadOnlyList<SectorEconomyOutput> ownedOutputs)
+    {
+        if (model == null || side == 0) return;
+        WarSideEconomyState econ = model.GetOrCreateSideState(side).Economy;
+        econ.SectorOutputs.Clear();
+        if (ownedOutputs != null)
+        {
+            for (int i = 0; i < ownedOutputs.Count; i++)
+            {
+                SectorEconomyOutput s = ownedOutputs[i];
+                if (s.Owner != 0 && s.Owner != side) continue;
+                econ.SectorOutputs.Add(s);
+            }
+        }
+        econ.HasSectorData = econ.SectorOutputs.Count > 0;
+        SectorEconomyModel.RebuildSideModifiers(econ.Modifiers, econ.SectorOutputs, model, side);
+    }
+
     /// <summary>The part of gross income that reaches the treasury, by the share of points on Economy.</summary>
     public static float TreasuryShare(float economyShare) => 0.35f + 0.65f * economyShare;
 
@@ -132,25 +176,64 @@ internal static class WarEconomyModel
         WarSideCategoryState prod = st.Production;
         if (!econ.Initialized) econ.InitializeDefaults(side);
 
-        float incomeMult = model.SideStat(side, "income");
+        // Rebuild ordered modifier stack from owned sectors + surviving general traits.
+        SectorEconomyModel.RebuildSideModifiers(econ.Modifiers, econ.HasSectorData ? econ.SectorOutputs : null, model, side);
 
-        int towns = 0, airbases = 0, ports = 0, factories = 0, opsSites = 0;
+        float incomeMult = econ.Modifiers.Evaluate(SectorEconomyModel.StatIncome, 1f);
+        float resYieldGlobal = econ.Modifiers.Evaluate(SectorEconomyModel.StatResourceYield, 1f);
+        float replacementsMult = econ.Modifiers.Evaluate(SectorEconomyModel.StatManpowerReplenish, 1f);
+
+        int towns = 0, airbases = 0, ports = 0, factoryZones = 0, opsSites = 0;
+        int sectorFuel = 0, sectorMun = 0, sectorCmp = 0, sectorNuc = 0;
+        int sectorGdpSum = 0, sectorMpSum = 0;
+        bool hasNonOpsZone = false;
+
         for (int i = 0; i < model.Zones.Count; i++)
         {
             Zone z = model.Zones[i];
             if (z.Owner != side) continue;
+            if (z.Kind != WarZoneKind.OpsSite) hasNonOpsZone = true;
             switch (z.Kind)
             {
                 case WarZoneKind.Airbase: airbases++; break;
-                case WarZoneKind.Factory: factories++; break;
+                case WarZoneKind.Factory: factoryZones++; break;
                 case WarZoneKind.Port: ports++; break;
                 case WarZoneKind.OpsSite: opsSites++; break;
                 default: towns++; break;
             }
         }
 
-        if (prod.IntactFactories == 0 && factories > 0)
-            prod.IntactFactories = factories;
+        if (econ.HasSectorData)
+        {
+            for (int i = 0; i < econ.SectorOutputs.Count; i++)
+            {
+                SectorEconomyOutput s = econ.SectorOutputs[i];
+                if (s.Owner != 0 && s.Owner != side) continue;
+                sectorFuel += s.Fuel;
+                sectorMun += s.Munitions;
+                sectorCmp += s.Components;
+                sectorNuc += s.Nuclear;
+                sectorGdpSum += s.GdpMillions;
+                sectorMpSum += s.ManpowerPerMin;
+            }
+        }
+        else
+        {
+            byte standingMask = 0;
+            for (int r = 0; r < WarResources.Count; r++)
+            {
+                WarPlantView plant = WarResources.Plants[r];
+                if (plant.Standing && model.TryGetZone(plant.ZoneId, out Zone z) && z.Owner == side)
+                    standingMask |= (byte)(1 << r);
+            }
+            SectorEconomyModel.ComputeBaseResources(towns, airbases, factoryZones, ports, opsSites, standingMask,
+                out sectorFuel, out sectorMun, out sectorCmp, out sectorNuc);
+            sectorGdpSum = towns * 45 + ports * 55 + airbases * 65 + prod.IntactFactories * 85 + opsSites * 25;
+            sectorMpSum = towns * 22 + airbases * 12 + ports * 10;
+        }
+
+        if (prod.IntactFactories == 0 && factoryZones > 0)
+            prod.IntactFactories = factoryZones;
 
         int totalPts = Math.Max(1, prod.TotalPoints());
         float econShare = prod.Points[(int)WarProductionCategory.Economy] / (float)totalPts;
@@ -161,10 +244,8 @@ internal static class WarEconomyModel
         float samShare = prod.Points[(int)WarProductionCategory.SamSupport] / (float)totalPts;
 
         float effCapacity = MathF.Max(0f, prod.IntactFactories + prod.SyntheticCapacity);
-        float targetGdp = 140f + towns * 45f + ports * 55f + airbases * 65f +
-                          prod.IntactFactories * 85f + prod.SyntheticCapacity * 70f + opsSites * 25f;
-        float gdpGrowthPct = (0.4f + econShare * 6.5f) * incomeMult -
-                             (prod.DamagedFactories * 0.35f);
+        float targetGdp = 140f + sectorGdpSum + prod.SyntheticCapacity * 70f;
+        float gdpGrowthPct = (0.4f + econShare * 6.5f) * incomeMult - (prod.DamagedFactories * 0.35f);
         econ.GdpGrowthPctPerMin = gdpGrowthPct;
         if (dt > 0f)
         {
@@ -173,29 +254,36 @@ internal static class WarEconomyModel
             econ.GdpMillions = Math.Clamp(econ.GdpMillions + drift + growth, 60f, 9999f);
         }
 
-        // The staff's plans are finalized later in this tick. Building a view here would
-        // cache partial state on the host for the rest of the same revision.
-        float yieldMult = 1f + (resShare * 2.0f) + (model.SideStat(side, "resource_yield") - 1f);
         float synthBonusBase = prod.SyntheticCapacity * (0.9f + resShare * 1.5f);
         float activeArmamentScale = MathF.Max(1f, effCapacity * 2.4f);
 
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < WarResources.Count; r++)
         {
             WarResource kind = (WarResource)r;
             float demandFloat = kind switch
             {
-                WarResource.Oil => activeArmamentScale * (0.7f + lightShare + heavyShare + armorShare * 0.8f + samShare * 0.5f),
-                WarResource.Metals => activeArmamentScale * (lightShare * 1.2f + heavyShare * 1.5f + armorShare * 1.5f + samShare * 0.8f + 0.2f),
-                WarResource.RareEarths => activeArmamentScale * (heavyShare * 0.9f + samShare * 1.7f + 0.15f),
-                _ => activeArmamentScale * (armorShare * 0.6f + heavyShare * 0.4f + samShare * 0.2f + 0.1f),
+                WarResource.Fuel => activeArmamentScale * (0.7f + lightShare + heavyShare + armorShare * 0.8f + samShare * 0.5f),
+                WarResource.Munitions => activeArmamentScale * (lightShare * 0.6f + heavyShare * 0.8f + armorShare * 1.4f + samShare * 1.2f + 0.2f),
+                WarResource.Components => activeArmamentScale * (lightShare * 1.2f + heavyShare * 1.5f + armorShare * 0.6f + samShare * 1.7f + 0.15f),
+                _ => activeArmamentScale * (heavyShare * 0.4f + armorShare * 0.6f + samShare * 0.2f + 0.1f),
             };
             int demand = Math.Max(1, (int)MathF.Round(demandFloat));
-            // Imports cover three quarters of demand, so a lost plant slows production but never stops it.
-            int imports = towns + airbases + factories + ports > 0 ? (demand * 3 + 3) / 4 : 0;
-            WarPlantView plant = WarResources.Plants[r];
-            int baseSupply = imports;
-            if (side != 0 && plant.Standing && model.TryGetZone(plant.ZoneId, out Zone zone) && zone.Owner == side)
-                baseSupply += WarResources.Yield(kind);
+
+            // 50% strategic reserve import floor prevents soft-locks while making lost plants hurt.
+            int imports = hasNonOpsZone
+                ? (int)MathF.Ceiling(demand * SectorEconomyModel.StrategicReserveImportFraction)
+                : 0;
+            int sectorBase = kind switch
+            {
+                WarResource.Fuel => sectorFuel,
+                WarResource.Munitions => sectorMun,
+                WarResource.Components => sectorCmp,
+                _ => sectorNuc,
+            };
+            int baseSupply = imports + sectorBase;
+            float yieldMult = econ.Modifiers.Evaluate(SectorEconomyModel.ResourceYieldStat(kind), 1f) +
+                              (resYieldGlobal - 1f) + (resShare * 2.0f);
+            yieldMult = Math.Clamp(yieldMult, 0.25f, 3.00f);
             int synthBonus = Math.Max(0, (int)MathF.Round(baseSupply * (yieldMult - 1f) + synthBonusBase));
             int totalSupply = baseSupply + synthBonus;
             float efficiency = Math.Clamp((float)totalSupply / demand, 0.25f, 1.25f);
@@ -213,7 +301,7 @@ internal static class WarEconomyModel
 
         WarCategoryProduction.RecomputeDerivedMetrics(model, side);
 
-        // Cashflow ($K/min): GDP tax + Economy investment vs fielded units & industrial upkeep.
+        // Cashflow ($K/min): GDP tax + Economy investment vs fielded Army Groups.
         int fieldedUnits = 0;
         for (int i = 0; i < model.Groups.Count; i++)
         {
@@ -221,22 +309,9 @@ internal static class WarEconomyModel
             if (g.Side == side && g.AliveCount > 0)
                 fieldedUnits += g.AliveCount;
         }
-        for (int i = 0; i < model.AirPackages.Count; i++)
-        {
-            WarAirPackage pkg = model.AirPackages[i];
-            if (pkg.Side == side && pkg.AliveCount > 0)
-                fieldedUnits += pkg.AliveCount * 2;
-        }
-
-        int activeOffs = 0;
-        for (int i = 0; i < model.Offensives.Count; i++)
-            if (model.Offensives[i].Side == side &&
-                (model.Offensives[i].Phase == WarOffensivePhase.BuildUp || model.Offensives[i].Phase == WarOffensivePhase.Attack))
-                activeOffs++;
 
         float baseIncome = (econ.GdpMillions * 0.08f + effCapacity * 14f) * (0.65f + econShare * 1.6f) * incomeMult;
-        float upkeep = fieldedUnits * 0.65f + effCapacity * 4.5f + activeOffs * 12f;
-        // Publish what the treasury is really paid. Upkeep is never charged, so none is shown.
+        float upkeep = fieldedUnits * 0.65f + effCapacity * 4.5f;
         econ.BudgetMarginPerMin = MathF.Max(0f, baseIncome) - MathF.Max(0f, upkeep);
         econ.IncomePerMin = MathF.Max(0f, baseIncome) * TreasuryShare(econShare);
         econ.UpkeepPerMin = 0f;
@@ -245,7 +320,7 @@ internal static class WarEconomyModel
         // Manpower ledger
         int regFielded = fieldedUnits * 18 + (towns + airbases + ports) * 140;
         econ.ManpowerFielded = regFielded;
-        econ.ManpowerReplenishPerMin = (45f + towns * 22f + airbases * 12f) * model.SideStat(side, "replacements");
+        econ.ManpowerReplenishPerMin = (45f + sectorMpSum) * replacementsMult;
         if (dt > 0f)
         {
             econ.ManpowerTotal += (int)MathF.Round(econ.ManpowerReplenishPerMin * (dt / 60f));
@@ -285,8 +360,8 @@ internal static class WarEconomyModel
             TickSide(model, side, 0f, advanceFundsLocally: false);
         }
 
-        var resources = new WarResourceBalanceView[4];
-        Array.Copy(econ.Resources, resources, 4);
+        var resources = new WarResourceBalanceView[WarResources.Count];
+        Array.Copy(econ.Resources, resources, WarResources.Count);
 
         return new WarEconomyTelemetryView
         {

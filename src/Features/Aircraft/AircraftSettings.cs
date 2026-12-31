@@ -125,6 +125,21 @@ internal sealed class Hx42Settings
     internal static Hx42Settings Current;
 }
 
+internal sealed class Fs83Settings
+{
+    public ConfigEntry<KeyCode> DroneKey { get; }
+
+    public Fs83Settings(SettingsSection section) =>
+        DroneKey = section.Key(
+            "DroneKey", KeyCode.B,
+            "Hold for half a second while piloting the FS-83 Starling: the drones aboard leave, or those away come home, or those coming home are waved off.",
+            MfdStrings.Options.AircraftDroneKey,
+            MfdStrings.Options.AircraftDroneKeyTip,
+            onPrompt: false);
+
+    internal static Fs83Settings Current;
+}
+
 internal sealed class Ch56Settings
 {
     public ConfigEntry<int> DefaultPod { get; }

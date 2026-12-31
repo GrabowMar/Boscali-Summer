@@ -296,8 +296,6 @@ internal static class MfdMapFooter
             if (background != null)
             {
                 MfdChromeLay.PaintSurface(background);
-                background.SetBracket(6f, AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.42f));
-                background.SetTopSpecular(AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(0.07f));
             }
             if (restyle && chrome != null && chromeSize.x > 0f && chromeSize.y > 0f)
             {
@@ -460,8 +458,6 @@ internal static class MfdMapFooter
         background.Shadow = 0f;
         background.raycastTarget = false;
         MfdChromeLay.PaintSurface(background);
-        background.SetBracket(6f, AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.42f));
-        background.SetTopSpecular(AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(0.07f));
         MapUiPointer.Register(footer);
 
         chrome = FindOrCreateLayer(footer, ChromeName);

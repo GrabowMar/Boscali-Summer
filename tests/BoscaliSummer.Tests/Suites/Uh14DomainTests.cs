@@ -62,6 +62,8 @@ internal static class Uh14DomainTests
             TestRunner.Assert(torque > 27000f && torque < 28500f, $"power over speed: {torque} Nm");
             TestRunner.Assert(full * Uh14Domain.TailArmM > torque * 1.5f, "the tail rotor holds the hull with a good third to spare");
             TestRunner.AssertEqual(0f, Uh14Domain.LostTailTorque(1e6f, 0f), "a standing rotor pulls at nothing");
+            TestRunner.AssertEqual(-.1f, Uh14Domain.DroopCollectiveMin(-.1f, 1f), "the lever is the pilot's while the rotor turns at speed");
+            TestRunner.Assert(Uh14Domain.DroopCollectiveMin(-.1f, .85f) < -.5f && Math.Abs(Uh14Domain.DroopCollectiveMin(-.1f, 0f) + .7f) < 1e-4f, "a slow rotor takes less pitch");
         });
 
         TestRunner.Run("doors stand open in slow flight, shut for the dash, and wait for the guns", () =>

@@ -26,7 +26,6 @@ internal sealed class WingCommandUnit : ExtensionUnit
         typeof(WingFlareReflexPatch),
         typeof(WingKillMessagePatch),
         typeof(WingLuckPatch),
-        typeof(WingPilotKillerPatch),
         typeof(SurvivorCapturePatch),
         typeof(SurvivorDisabledPatch),
         typeof(SurvivorSpawnPatch),
@@ -112,6 +111,7 @@ internal sealed class WingCommandUnit : ExtensionUnit
 
             ordersLease.Set(wingOn ? radialOrders : null);
             WingRosterState.AutoAdoptFighter = wingOn ? wing.AdoptBayFighter : null;
+            WingRosterState.ReleaseFighter = wingOn ? wing.ReleaseToDatalink : null;
             extendedOrdersLease.Set(wingOn ? extendedOrders : null);
             mapMenuLease.Set(wingOn ? mapMenu : null);
             if (!wingOn) WingRosterState.ResetForScene();

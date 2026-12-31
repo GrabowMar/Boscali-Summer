@@ -45,8 +45,8 @@ internal sealed partial class OpsSitesPanel
             Rect = AvLay.Child(parent, "FobCompoundDiagram");
             frame = AvFrame.Add(Rect, "Frame", default);
             frame.Radius = 0f;
-            frame.Stroke = 1f;
-            frame.Bracket = 6f;
+            frame.Stroke = 0f;
+            frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
 
             vector = AvVector.Create(Rect, "Schematic", 512);
@@ -104,9 +104,7 @@ internal sealed partial class OpsSitesPanel
 
         public override void Restyle()
         {
-            Color bg = AvStyleHost.FuiColor("surface-sunken", AvInk.Ground);
-            Color edge = hover ? AvInk.Select.WithAlpha(0.75f) : AvInk.Hairline;
-            frame.Paint(bg, edge);
+            frame.Paint(hover ? AvInk.Raised.WithAlpha(.45f) : Color.clear, Color.clear);
             headerTag.color = AvInk.Dim;
             frontTag.color = currentBase != null ? AvInk.Select : AvInk.Dim;
             footerTag.color = AvInk.Dim;
@@ -304,9 +302,10 @@ internal sealed partial class OpsSitesPanel
     /// </summary>
     private sealed class FobHeroOverview : AvPart
     {
-        private const float DiagramSize = 114f, ColGap = 10f, TelemetryH = 24f, BtnH = 26f;
+        private const float DiagramSize = 132f, ColGap = 12f, TelemetryH = 24f, BtnH = 34f;
 
         private readonly FobCompoundDiagram diagram;
+        private readonly MfdPlateArt camp;
         private readonly TMP_Text icon, title, sub, pillText;
         private readonly AvFrame pill;
         private readonly AvFrame[] statFrames = new AvFrame[3];
@@ -322,6 +321,8 @@ internal sealed partial class OpsSitesPanel
         {
             Rect = AvLay.Child(parent, "FobHeroOverview");
             diagram = new FobCompoundDiagram(Rect, panel.FocusBase);
+            camp = AvLay.Child(Rect, "Camp").gameObject.AddComponent<MfdPlateArt>();
+            MfdPlates.Apply(camp, MfdPlate.Camp);
 
             icon = AvIcons.Make(Rect, AvIcon.Flag, 15f, Color.white);
             title = AvText.Make(Rect, "Title", AvTextRole.Head, string.Empty, TextAlignmentOptions.TopLeft, false);
@@ -418,7 +419,7 @@ internal sealed partial class OpsSitesPanel
                     : c.NoFob || canFound ? OpsPanelText.PlacementHint(c.NoFob)
                     : MfdStrings.Operations.NeedFundsToFound(foundText, OpsEconomy.FormatMoney(c.FundsM));
                 SetHeader(MfdStrings.Operations.NoFobDeployed, hint, placing ? foundText : "", canFound ? AvState.Info : AvState.Caution);
-                panel.baseCard.SetHighlight(Color.clear, AvInk.State(canFound ? AvState.Info : AvState.Caution));
+                panel.baseCard.SetHighlight(null, null);
                 panel.fobSection.SetCaption(placing ? MfdStrings.Operations.Placing : c.NoFob ? MfdStrings.OpsPanel.Optional : "");
                 return;
             }
@@ -521,19 +522,23 @@ internal sealed partial class OpsSitesPanel
 
         private void SetHeader(string t, string s, string badge, AvState st)
         {
-            AvText.Set(title, t ?? string.Empty);
-            AvText.Set(sub, s ?? string.Empty);
+            bool changed = AvText.Set(title, t ?? string.Empty);
+            changed |= AvText.Set(sub, s ?? string.Empty);
             string b = badge ?? string.Empty;
             bool hasBadge = b.Length > 0;
-            AvText.Set(pillText, b);
-            pill.gameObject.SetActive(hasBadge);
-            pillText.gameObject.SetActive(hasBadge);
+            changed |= AvText.Set(pillText, b);
+            if (pill.gameObject.activeSelf != hasBadge)
+            {
+                pill.gameObject.SetActive(hasBadge);
+                pillText.gameObject.SetActive(hasBadge);
+                changed = true;
+            }
             if (headerState != st)
             {
                 headerState = st;
                 PaintHeader();
             }
-            if (lastSlot.W > 0f) Place(lastSlot);
+            if (changed && lastSlot.W > 0f) Place(lastSlot);
         }
 
         private void SetStat(int idx, string text, AvState st, string tip)
@@ -553,10 +558,15 @@ internal sealed partial class OpsSitesPanel
         {
             base.Place(s);
             lastSlot = s;
+            // Before a base stands there is no plan to draw, so a drawing of a camp keeps its place.
+            bool showCamp = !showDeployedLayout && AvConsoleLook.Art && camp.texture != null;
             float diagW = Mathf.Min(DiagramSize, s.W * 0.30f);
-            diagram.Place(new AvSlot(0f, 0f, diagW, s.H));
+            camp.enabled = showCamp;
+            AvLay.Place(camp.rectTransform, 0f, 0f, diagW, s.H);
+            AvBind.Active(diagram.Rect, showDeployedLayout);
+            if (showDeployedLayout) diagram.Place(new AvSlot(0f, 0f, diagW, s.H));
 
-            float rx = diagW + ColGap;
+            float rx = showDeployedLayout || showCamp ? diagW + ColGap : 0f;
             float rw = Mathf.Max(80f, s.W - rx);
 
             float pillW = pillText.text.Length > 0 ? Mathf.Clamp(AvText.Width(pillText) + 14f, 38f, 84f) : 0f;
@@ -600,6 +610,7 @@ internal sealed partial class OpsSitesPanel
         public override void Restyle()
         {
             diagram.Restyle();
+            camp.color = MfdPlates.Tint();
             PaintHeader();
             for (int i = 0; i < 3; i++) PaintStat(i);
             focusBtn.Restyle();
@@ -622,9 +633,7 @@ internal sealed partial class OpsSitesPanel
         {
             AvState st = statStates[idx];
             Color col = st == AvState.Inert ? AvInk.Dim : AvInk.State(st);
-            Color bg = st == AvState.Inert ? AvStyleHost.FuiColor("surface-sunken", AvInk.Ground) : col.WithAlpha(0.11f);
-            statFrames[idx].Paint(bg, Color.clear);
-            statFrames[idx].SetLeftBar(2f, st == AvState.Inert ? AvInk.Hairline : col);
+            statFrames[idx].Paint(Color.clear, Color.clear);
             statIcons[idx].color = col;
             statTexts[idx].color = st == AvState.Inert ? AvInk.Dim : AvInk.Ink;
         }
@@ -634,7 +643,7 @@ internal sealed partial class OpsSitesPanel
     // OPS & Wing Branches (Space, Cyber, SOF, Fires, Skill; share branch slots). Only the detail row dispatches trucks.
     private sealed class GrowthBoard : AvPart
     {
-        private const float RowHeight = 28f, Gap = 3f, BandHeaderH = 18f, BandGap = 7f;
+        private const float RowHeight = 38f, Gap = 3f, StepGap = 16f, SignSize = 20f, BandHeaderH = 24f, BandGap = 14f;
         // Visual display order maps indices of the 8 row groups cleanly into the two zones.
         private static readonly int[] VisualOrder = { TabFob, TabFortify, TabSecurity, TabSpace, TabCyber, TabSof, TabFires, TabSkill };
         private const int DefenseRowCount = 3;
@@ -647,8 +656,9 @@ internal sealed partial class OpsSitesPanel
         private readonly TMP_Text bandDefenseLabel, bandBranchLabel, bandBranchSlots;
         private readonly UnityEngine.UI.Image bandDefenseRule, bandBranchRule;
         private readonly TMP_Text[] icons = new TMP_Text[RowGroups], labels = new TMP_Text[RowGroups];
-        private readonly UnityEngine.UI.Image[] tracks = new UnityEngine.UI.Image[RowGroups];
         private readonly AvControl[,] cells = new AvControl[RowGroups, Levels];
+        // A line from each level to the next: the levels of a branch are built one after the other.
+        private readonly UnityEngine.UI.Image[,] links = new UnityEngine.UI.Image[RowGroups, Levels - 1];
         private readonly AvState[,] states = new AvState[RowGroups, Levels];
         private readonly AvIcon[,] symbols = new AvIcon[RowGroups, Levels];
         private int selectedTab = TabFob, selectedLevel = 1;
@@ -665,7 +675,7 @@ internal sealed partial class OpsSitesPanel
             bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, MfdStrings.OpsPanel.BandDefenseHeader, TextAlignmentOptions.MidlineLeft);
             bandDefenseRule = AvLay.Solid(Rect, "BandDefRule", Color.clear);
             bandBranchLabel = AvText.Make(Rect, "BandOps", AvTextRole.Label, MfdStrings.OpsPanel.BandBranchHeader, TextAlignmentOptions.MidlineLeft);
-            bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+            bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight);
             bandBranchRule = AvLay.Solid(Rect, "BandOpsRule", Color.clear);
             AvTip.Set(bandBranchSlots.rectTransform, MfdStrings.OpsPanel.BandBranchSlotsTip);
             AvText.Fit(bandDefenseLabel, false);
@@ -674,10 +684,10 @@ internal sealed partial class OpsSitesPanel
 
             for (int t = 0; t < RowGroups; t++)
             {
-                tracks[t] = AvLay.Solid(Rect, "BranchTrack", Color.clear);
-                icons[t] = AvIcons.Make(Rect, TabIcon(t), 14f, AvInk.Dim);
+                icons[t] = AvIcons.Make(Rect, TabIcon(t), SignSize, AvInk.Dim);
                 labels[t] = AvText.Make(Rect, "Line", AvTextRole.Head, Lines[t]);
                 AvText.Fit(labels[t], false);
+                for (int i = 0; i < Levels - 1; i++) links[t, i] = AvLay.Solid(Rect, "Step", Color.clear);
                 for (int i = 0; i < Levels; i++)
                 {
                     int tab = t, level = i + 1;
@@ -785,8 +795,10 @@ internal sealed partial class OpsSitesPanel
                         symbols[tab, i] = symbol;
                         cell.SetIcon(symbol);
                     }
-                    cell.Flat = state == AvState.Inert;
+                    cell.Glyph.enabled = symbol != AvIcon.Lock;
+                    cell.Shut = cell.Flat = state == AvState.Inert;
                     states[tab, i] = state;
+                    if (i > 0) links[tab, i - 1].color = StepInk(tab, i);
                     cell.Latched = selectedTab == tab && selectedLevel == i + 1;
                     cell.Accent = Accent(tab, i);
                 }
@@ -801,8 +813,8 @@ internal sealed partial class OpsSitesPanel
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            float left = Mathf.Clamp(s.W * 0.22f, 84f, 108f);
-            float w = AvFlowMath.ColumnWidth(s.W - left, Levels, Gap);
+            float left = Mathf.Clamp(s.W * 0.24f, 90f, 118f);
+            float w = AvFlowMath.ColumnWidth(s.W - left, Levels, StepGap);
 
             float y = 0f;
             AvLay.Place(bandDefenseLabel.rectTransform, 2f, y, s.W - 4f, BandHeaderH - 2f);
@@ -820,11 +832,12 @@ internal sealed partial class OpsSitesPanel
                     y += BandHeaderH + 2f;
                 }
                 int t = VisualOrder[vi];
-                AvBind.Place(tracks[t].rectTransform, left, y, s.W - left, RowHeight);
-                AvLay.Place(icons[t].rectTransform, 4f, y + (RowHeight - 14f) * 0.5f, 14f, 14f);
-                AvLay.Place(labels[t].rectTransform, 23f, y, left - 27f, RowHeight);
+                AvLay.Place(icons[t].rectTransform, 4f, y + (RowHeight - SignSize) * 0.5f, SignSize, SignSize);
+                AvLay.Place(labels[t].rectTransform, 31f, y, left - 33f, RowHeight);
                 for (int i = 0; i < Levels; i++)
-                    AvLay.Place(cells[t, i].Rect, left + i * (w + Gap), y, w, RowHeight);
+                    AvLay.Place(cells[t, i].Rect, left + i * (w + StepGap), y, w, RowHeight);
+                for (int i = 0; i < Levels - 1; i++)
+                    AvLay.Place(links[t, i].rectTransform, left + (i + 1) * (w + StepGap) - StepGap + 2f, y + RowHeight * .5f - 1f, StepGap - 4f, 2f);
                 y += RowHeight + Gap;
             }
         }
@@ -832,10 +845,12 @@ internal sealed partial class OpsSitesPanel
         private Color Accent(int tab, int i) => cells[tab, i].Latched ? AvInk.Select :
             states[tab, i] == AvState.Inert ? AvInk.Muted : AvInk.State(states[tab, i]);
 
+        private Color StepInk(int tab, int i) =>
+            states[tab, i] == AvState.Inert ? AvInk.Hairline.WithAlpha(.7f) : AvInk.State(states[tab, i]);
+
         private void StyleBranch(int tab)
         {
-            AvBind.Color(tracks[tab], AvStyleHost.FuiColor("surface-sunken", AvInk.Ground));
-            AvBind.Color(labels[tab], tab == selectedTab ? AvInk.Select : AvInk.Ink);
+            AvBind.Color(labels[tab], tab == selectedTab ? AvInk.Ink : AvInk.Dim);
             AvBind.Color(icons[tab], tab == selectedTab ? AvInk.Select : AvInk.Dim);
         }
 
@@ -856,6 +871,7 @@ internal sealed partial class OpsSitesPanel
                 {
                     cells[t, i].Accent = Accent(t, i);
                     cells[t, i].Restyle();
+                    if (i > 0) links[t, i - 1].color = StepInk(t, i);
                 }
             }
         }
@@ -988,8 +1004,7 @@ internal sealed partial class OpsSitesPanel
         public override void Restyle()
         {
             Color st = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
-            frame.Paint(AvStyleHost.FuiColor("surface-sunken", AvInk.Ground), Color.clear);
-            frame.SetLeftBar(2f, st);
+            AvRowChrome.Flat(frame);
             icon.color = st;
             summary.color = state == AvState.Inert ? AvInk.Dim : AvInk.Ink;
             trackBtn.Restyle();

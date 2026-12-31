@@ -1,31 +1,35 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fire;
 using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
 /// <summary>
 /// SA-74K satellite launch: silo ejection puff, ground billow, a sun-lit exhaust column that drifts on sheared
-/// winds for minutes, flame glow and a nozzle light at night, and the high-altitude plume bloom. Visual only;
-/// it outlives its flight so the column still hangs in the sky after orbit insertion.
+/// winds and fades within about half a minute, flame glow and a nozzle light at night, and the high-altitude plume
+/// bloom. Visual only; it outlives its flight so the last puffs can fade out.
 /// </summary>
 internal sealed class Sa74LaunchFx
 {
-    private const float EarthRadiusM = 6371000f, ColumnLifeMaxS = 240f, ColumnTopM = 90000f;
-    private const float UpperTrailM = 40000f, NearPullM = 25000f, DriftMarginM = 30000f;
+    private const float EarthRadiusM = 6371000f, ColumnLifeMaxS = 32f, ColumnTopM = 90000f;
+    private const float UpperTrailM = 40000f, CloudTopM = 12000f, NearPullM = 25000f, DriftMarginM = 30000f;
     private static readonly List<GameObject> fading = new List<GameObject>(4);
     private static readonly List<Sa74LaunchFx> live = new List<Sa74LaunchFx>(4);
+    private static readonly CloudDeckSorting deckSorting = new CloudDeckSorting();
     private static bool cameraHooked;
 
     private readonly GameObject host;
-    private readonly ParticleSystem column, upper, ground, flame, bloom;
-    private Reach columnReach, upperReach, bloomReach;
+    private readonly ParticleSystem column, middle, high, upper, ground, flame, bloom, sparks;
+    // Drawn before or after the clouds by which side of the cloud base (or, above CloudTopM, of all cloud) the camera is on.
+    private readonly ParticleSystem[] underDeck, overDeck, overClouds, atFlame;
+    private Reach columnReach, middleReach, highReach, upperReach, bloomReach;
     private readonly Light nozzleLight;
     private readonly float windTurn;
     private ParticleSystem.EmitParams emit;
     private Vector3 lastNozzle;
-    private bool hasLast, ejected;
+    private bool hasLast, ejected, ignited, flameOverDeck, underBehind, overBehind, cloudsBehind, flameBehind;
     private float columnDue, groundDue, flameDue, bloomDue, sunElevationDeg = 45f, darkness;
 
     public Sa74LaunchFx(uint launchId)
@@ -38,6 +42,8 @@ internal sealed class Sa74LaunchFx
         ParticleSystem.MinMaxCurve smokeGrow = Grow(0.55f, 0.06f, 1f, 0.5f, 2.2f, 3f);
         Gradient smokeFade = Fade(new Color(1f, 1f, 1f), new Color(0.84f, 0.85f, 0.88f), 0.015f, 0.4f, 0.7f);
         column = MakeSystem("ExhaustColumn", SmokeFx.Puff, 2000, 0.3f, true, smokeGrow, smokeFade);
+        middle = MakeSystem("MiddleColumn", SmokeFx.Puff, 1000, 0.3f, true, smokeGrow, smokeFade);
+        high = MakeSystem("HighColumn", SmokeFx.Puff, 2000, 0.3f, true, smokeGrow, smokeFade);
         // The trail above 40 km gets its own system, so it can be drawn nearer than the far plane on its own.
         upper = MakeSystem("UpperColumn", SmokeFx.Puff, 800, 0.3f, true, smokeGrow, smokeFade);
         ground = MakeSystem("GroundBillow", SmokeFx.Puff, 420, 0.35f, true, Grow(0.6f, 0.2f, 1.6f, 0.6f, 2.5f, 3.2f),
@@ -46,6 +52,17 @@ internal sealed class Sa74LaunchFx
             Fade(new Color(1f, 0.9f, 0.75f), new Color(1f, 0.45f, 0.2f), 0.05f, 0.35f, 0.7f));
         bloom = MakeSystem("PlumeBloom", GlowFx.Glow, 120, 0.6f, false, Grow(0.4f, 0.25f, 1f, 0.6f, 1.8f, 2.4f),
             Fade(new Color(1f, 1f, 1f), new Color(0.7f, 0.8f, 1f), 0.12f, 0.45f, 0.6f));
+        sparks = MakeSystem("IgnitionSparks", GlowFx.Glow, 140, 0.12f, false, Grow(0.9f, 0.2f, 1.0f, 0.6f, 0.55f, 0.1f),
+            Fade(new Color(1f, 0.96f, 0.82f), new Color(1f, 0.36f, 0.08f), 0.04f, 0.45f, 0.8f));
+        if (sparks != null)
+        {
+            ParticleSystem.MainModule sparkMain = sparks.main;
+            sparkMain.gravityModifier = 1.6f;
+            ParticleSystemRenderer sparkRnd = sparks.GetComponent<ParticleSystemRenderer>();
+            sparkRnd.renderMode = ParticleSystemRenderMode.Stretch;
+            sparkRnd.velocityScale = 0.065f;
+            sparkRnd.lengthScale = 2.6f;
+        }
         if (ground != null)
         {
             ParticleSystem.LimitVelocityOverLifetimeModule limit = ground.limitVelocityOverLifetime;
@@ -53,6 +70,10 @@ internal sealed class Sa74LaunchFx
             limit.limit = 4.5f;
             limit.dampen = 0.06f;
         }
+        underDeck = new[] { column, ground, sparks };
+        overDeck = new[] { middle };
+        overClouds = new[] { high, upper, bloom };
+        atFlame = new[] { flame };
 
         var lightGo = new GameObject("NozzleLight");
         lightGo.transform.SetParent(host.transform, false);
@@ -83,12 +104,18 @@ internal sealed class Sa74LaunchFx
 
         if (thrust01 > 0.05f)
         {
-            if (aglM < 900f) Billow(host.transform.InverseTransformPoint(pad), aglM, thrust01, dt, scale);
+            Vector3 localPad = host.transform.InverseTransformPoint(pad);
+            if (!ignited && aglM < 180f)
+            {
+                ignited = true;
+                IgnitionSparkBurst(localPad, scale);
+            }
+            if (aglM < 900f) Billow(localPad, aglM, thrust01, dt, scale);
             Column(here, altM, scale);
-            Flame(here, velocity, altM, aglM, host.transform.InverseTransformPoint(pad), thrust01, dt, scale);
+            Flame(here, velocity, altM, aglM, localPad, thrust01, dt, scale);
             if (altM > 24000f) Bloom(here, velocity, altM, thrust01 * expansion01, dt, scale);
         }
-        else hasLast = false;
+        // lastNozzle stays put through a staging pause, so the trail closes the gap when the next stage lights.
 
         bool lit = thrust01 > 0.05f && darkness > 0.05f && aglM < 6000f;
         if (nozzleLight.enabled != lit) nozzleLight.enabled = lit;
@@ -98,20 +125,11 @@ internal sealed class Sa74LaunchFx
         nozzleLight.intensity = 22000f * thrust01 * darkness * Random.Range(0.85f, 1.1f);
     }
 
-    /// <summary>Hot-staging puff where a spent stage lets go.</summary>
+    /// <summary>Hot-staging flash where a spent stage lets go.</summary>
     public void Burst(Vector3 world, float altM)
     {
-        ParticleSystem trail = altM < UpperTrailM ? column : upper;
-        if (host == null || trail == null || altM > ColumnTopM) return;
+        if (host == null || flame == null || altM > ColumnTopM) return;
         Vector3 p = host.transform.InverseTransformPoint(world);
-        float size = ColumnSize(altM) * 1.4f;
-        Color tint = SmokeTint(altM);
-        tint.a = 0.75f;
-        int n = Mathf.CeilToInt(20f * Mathf.Max(0.25f, FxBus.Scales.Particles));
-        for (int i = 0; i < n; i++)
-            Emit(trail, p + Random.insideUnitSphere * (size * 0.3f), Wind(altM) + Random.insideUnitSphere * 4f,
-                size * Random.Range(0.7f, 1.3f), Random.Range(70f, 140f), tint);
-        if (flame == null) return;
         for (int i = 0; i < 8; i++)
             Emit(flame, p + Random.insideUnitSphere * 12f, Vector3.zero, Random.Range(50f, 110f), Random.Range(0.25f, 0.6f),
                 new Color(1f, 0.85f, 0.6f, 0.8f));
@@ -132,6 +150,13 @@ internal sealed class Sa74LaunchFx
         for (int i = 0; i < fading.Count; i++)
             if (fading[i] != null) Object.Destroy(fading[i]);
         fading.Clear();
+        live.Clear();
+        deckSorting.Clear();
+        if (cameraHooked)
+        {
+            RenderPipelineManager.beginCameraRendering -= DrawFarNearer;
+            cameraHooked = false;
+        }
     }
 
     // The game camera draws only 80 km out, so from the launch area the upper trail and bloom would drop out of sight.
@@ -148,10 +173,33 @@ internal sealed class Sa74LaunchFx
             Sa74LaunchFx fx = live[i];
             if (fx.host == null) { live.RemoveAt(i); continue; }
             Transform host = fx.host.transform;
+            if (main) fx.SortAgainstClouds();
             Place(fx.column, fx.columnReach, host, eye, main ? range : 0f);
+            Place(fx.middle, fx.middleReach, host, eye, main ? range : 0f);
+            Place(fx.high, fx.highReach, host, eye, main ? range : 0f);
             Place(fx.upper, fx.upperReach, host, eye, main ? range : 0f);
             Place(fx.bloom, fx.bloomReach, host, eye, main ? range : 0f);
         }
+        if (live.Count == 0 && cameraHooked)
+        {
+            RenderPipelineManager.beginCameraRendering -= DrawFarNearer;
+            cameraHooked = false;
+        }
+    }
+
+    private static float DeckHeight()
+    {
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        return level != null ? level.cloudHeight : 0f;
+    }
+
+    private void SortAgainstClouds()
+    {
+        Vector3 under = Vector3.down * 1e6f, over = Vector3.up * 1e6f;
+        underBehind = deckSorting.Sync(underDeck, null, under, underBehind);
+        overBehind = deckSorting.Sync(overDeck, null, over, overBehind);
+        cloudsBehind = deckSorting.Sync(overClouds, null, over, cloudsBehind, CloudTopM);
+        flameBehind = deckSorting.Sync(atFlame, null, flameOverDeck ? over : under, flameBehind);
     }
 
     private static void Place(ParticleSystem ps, Reach reach, Transform host, Vector3 eye, float range)
@@ -185,7 +233,7 @@ internal sealed class Sa74LaunchFx
         {
             Vector2 d = Random.insideUnitCircle;
             Emit(ground, pad + new Vector3(d.x * 3f, Random.Range(1f, 14f), d.y * 3f),
-                new Vector3(d.x * 10f, Random.Range(8f, 28f), d.y * 10f), Random.Range(14f, 30f), Random.Range(30f, 55f), c);
+                new Vector3(d.x * 10f, Random.Range(8f, 28f), d.y * 10f), Random.Range(14f, 30f), Random.Range(14f, 24f), c);
         }
     }
 
@@ -204,13 +252,13 @@ internal sealed class Sa74LaunchFx
             var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
             float speed = Random.Range(25f, 80f) * press;
             Emit(ground, pad + d * Random.Range(5f, 25f) + Vector3.up * Random.Range(2f, 10f),
-                d * speed + Vector3.up * Random.Range(2f, 12f), Random.Range(24f, 55f), Random.Range(55f, 95f), c);
+                d * speed + Vector3.up * Random.Range(2f, 12f), Random.Range(24f, 55f), Random.Range(18f, ColumnLifeMaxS), c);
         }
     }
 
     private void Column(Vector3 here, float altM, float scale)
     {
-        ParticleSystem trail = altM < UpperTrailM ? column : upper;
+        ParticleSystem trail = altM >= UpperTrailM ? upper : altM >= CloudTopM ? high : altM >= DeckHeight() ? middle : column;
         if (trail == null || altM > ColumnTopM) { hasLast = false; return; }
         if (!hasLast) { lastNozzle = here; hasLast = true; return; }
         Vector3 step = here - lastNozzle;
@@ -227,7 +275,7 @@ internal sealed class Sa74LaunchFx
         for (int i = 0; i < n; i++)
         {
             Vector3 p = lastNozzle + step * ((i + Random.value) / n) + Random.insideUnitSphere * (size * 0.15f);
-            Emit(trail, p, wind + Random.insideUnitSphere * 1.5f, size * Random.Range(0.8f, 1.25f), Random.Range(150f, ColumnLifeMaxS), tint);
+            Emit(trail, p, wind + Random.insideUnitSphere * 1.5f, size * Random.Range(0.8f, 1.25f), Random.Range(20f, ColumnLifeMaxS), tint);
         }
         lastNozzle = here;
     }
@@ -235,6 +283,7 @@ internal sealed class Sa74LaunchFx
     private void Flame(Vector3 here, Vector3 velocity, float altM, float aglM, Vector3 pad, float thrust, float dt, float scale)
     {
         if (flame == null || altM > 40000f) return;
+        flameOverDeck = altM >= DeckHeight();
         flameDue += 28f * scale * dt;
         int n = (int)flameDue;
         flameDue -= n;
@@ -246,15 +295,31 @@ internal sealed class Sa74LaunchFx
             Emit(flame, here + back * (Random.Range(4f, 30f) * grow) + Random.insideUnitSphere * 4f,
                 velocity * 0.1f + Random.insideUnitSphere * 5f, Random.Range(16f, 34f) * grow, Random.Range(0.5f, 1.2f), hot);
 
-        // At night the burning exhaust lights its own ground cloud.
-        float under = aglM < 350f ? (1f - aglM / 350f) * darkness * thrust : 0f;
+        // At night and dusk the burning exhaust lights its own ground cloud strongly.
+        float under = aglM < 420f ? (1f - aglM / 420f) * (0.28f + 0.72f * darkness) * thrust : 0f;
         if (under < 0.02f) return;
-        var glow = new Color(1f, 0.55f, 0.25f, 0.4f * under);
+        var glow = new Color(1f, 0.56f, 0.22f, 0.48f * under);
         for (int i = 0; i < n; i++)
         {
-            float a = Random.value * 6.2832f, r = Random.Range(0f, 60f);
-            Emit(flame, pad + new Vector3(Mathf.Cos(a) * r, Random.Range(3f, 25f), Mathf.Sin(a) * r), Vector3.zero,
-                Random.Range(40f, 90f), Random.Range(1f, 2.2f), glow);
+            float a = Random.value * 6.2832f, r = Random.Range(0f, 65f);
+            Emit(flame, pad + new Vector3(Mathf.Cos(a) * r, Random.Range(3f, 28f), Mathf.Sin(a) * r), Vector3.zero,
+                Random.Range(42f, 98f), Random.Range(1f, 2.2f), glow);
+        }
+    }
+
+    // Incandescent slag/debris spark shower blasted out of the silo flame trench on main-engine ignition.
+    private void IgnitionSparkBurst(Vector3 pad, float scale)
+    {
+        if (sparks == null) return;
+        int n = Mathf.Clamp(Mathf.CeilToInt(55f * scale), 18, 120);
+        var sparkCol = new Color(1f, 0.84f, 0.48f, 0.95f);
+        for (int i = 0; i < n; i++)
+        {
+            float a = Random.value * 6.2832f;
+            float horiz = Random.Range(32f, 115f);
+            Vector3 vel = new Vector3(Mathf.Cos(a) * horiz, Random.Range(16f, 68f), Mathf.Sin(a) * horiz);
+            Emit(sparks, pad + new Vector3(Mathf.Cos(a) * Random.Range(2f, 10f), Random.Range(2f, 12f), Mathf.Sin(a) * Random.Range(2f, 10f)),
+                vel, Random.Range(1.4f, 3.6f), Random.Range(0.9f, 2.3f), sparkCol);
         }
     }
 
@@ -284,6 +349,8 @@ internal sealed class Sa74LaunchFx
         emit.rotation = Random.Range(0f, 360f);
         ps.Emit(emit, 1);
         if (ps == column) columnReach.Add(local);
+        else if (ps == middle) middleReach.Add(local);
+        else if (ps == high) highReach.Add(local);
         else if (ps == upper) upperReach.Add(local);
         else if (ps == bloom) bloomReach.Add(local);
     }

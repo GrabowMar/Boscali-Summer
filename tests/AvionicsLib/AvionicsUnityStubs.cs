@@ -493,8 +493,16 @@ namespace UnityEngine
         public bool isActiveAndEnabled => enabled && gameObject != null && gameObject.activeInHierarchy;
     }
 
+    public class Coroutine { }
+
+    public class WaitForSecondsRealtime
+    {
+        public WaitForSecondsRealtime(float seconds) { }
+    }
+
     public class MonoBehaviour : Behaviour
     {
+        public Coroutine StartCoroutine(System.Collections.IEnumerator routine) => null;
     }
 
     public class Transform : Component, IEnumerable<Transform>

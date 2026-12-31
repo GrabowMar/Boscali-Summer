@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
@@ -381,7 +382,7 @@ internal static class Cb43Domain
         float v = Math.Max(0f, groundSpeedMs);
         if (v <= 5f) return maxDeg;
         // Keep lateral acceleration <= 0.45 g on this wheelbase.
-        double tanMax = (0.45 * 9.81 * wheelbaseM) / (v * v);
+        double tanMax = (0.45 * Scalar.Pull * wheelbaseM) / (v * v);
         double deg = Math.Atan(tanMax) * (180.0 / Math.PI);
         return (float)Math.Max(4.0, Math.Min(maxDeg, deg));
     }

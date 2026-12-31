@@ -90,11 +90,12 @@ internal sealed class FuzzballHud : ITickRunner, ISceneService, System.IDisposab
         else if (callout != null && Time.unscaledTime < calloutUntil) { text = callout; ink = Gold; }
         else if (left > GamemodeRules.FuzzballSeconds - GoalSeconds)
             text = "FIRST TO " + GamemodeRules.FuzzballKillTarget + " KILLS   -   SHOOT DOWN EVERY ENEMY";
-        linePlate.gameObject.SetActive(text != null);
-        line.gameObject.SetActive(text != null);
-        if (text == null) return;
+        bool showLine = text != null;
+        if (linePlate.gameObject.activeSelf != showLine) linePlate.gameObject.SetActive(showLine);
+        if (line.gameObject.activeSelf != showLine) line.gameObject.SetActive(showLine);
+        if (!showLine) return;
         AvText.Set(line, text);
-        line.color = ink;
+        AvBind.Color(line, ink);
     }
 
     // What the status does not say: a new plane under you, a kill of your own, and leaving the arena.
@@ -102,7 +103,7 @@ internal sealed class FuzzballHud : ITickRunner, ISceneService, System.IDisposab
     {
         if (local != null && !ReferenceEquals(local, plane))
         {
-            if (plane != null) Say("NOW FLYING " + local.definition.unitName.ToUpperInvariant());
+            if (plane != null && local.definition != null && local.definition.unitName != null) Say("NOW FLYING " + local.definition.unitName.ToUpperInvariant());
             plane = local;
         }
         if (status.Kills > kills) Say(status.Streak > 1 ? "SPLASH!   " + status.Streak + " IN A ROW" : "SPLASH!");
@@ -138,7 +139,7 @@ internal sealed class FuzzballHud : ITickRunner, ISceneService, System.IDisposab
     {
         Vector2 canvas = new Vector2(Screen.width, Screen.height) / layer.ScaleFactor;
         float x = (canvas.x - Width) * 0.5f;
-        float lineY = canvas.y - TopCentre.LineTop + 6f, scoreY = lineY + LineHeight + 4f;
+        float lineY = canvas.y * (1f - HudGlass.Plan.Lane.Y / HudGlass.Height) + 2f, scoreY = lineY + LineHeight + 4f;
         AvHudHost.Place(plate, x, scoreY, Width, ScoreHeight);
         AvHudHost.Place(score.rectTransform, x, scoreY, Width, ScoreHeight);
         AvHudHost.Place(linePlate, x, lineY, Width, LineHeight);

@@ -114,7 +114,7 @@ public sealed class AvKeyHeader : AvPart
         icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.Dim);
         caption.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
         rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline);
-        cap.color = AvStyleHost.FuiColor("select", AvTheme.Accent);
+        cap.color = Color.clear;
         foreach (AvControl b in buttons) b.Restyle();
     }
 }

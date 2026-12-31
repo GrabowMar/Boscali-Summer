@@ -116,7 +116,7 @@ internal sealed class KaijuDrive : ITickRunner, ISceneService, System.IDisposabl
         if (!open)
         {
             Keyboard(false);
-            if (key != null && key.Value.IsDown() && !InputFieldChecker.InsideInputField && !MapTool.Typing() && Beast != null)
+            if (key != null && Beast != null && !InputFieldChecker.InsideInputField && !MapTool.Typing() && key.Value.IsDown())
             {
                 string refused = Open();
                 if (refused != null) HudBus.Notice("spook", HudTone.Caution, "KAIJU", refused);
@@ -129,9 +129,10 @@ internal sealed class KaijuDrive : ITickRunner, ISceneService, System.IDisposabl
         bool mine = body != null && me != null && body.Gen == gen && body.Driver == KaijuDirector.IdOf(me);
         confirmed |= mine;
         // A joined player's screen opens at once; the host's answer takes a moment.
-        bool waiting = !confirmed && Time.unscaledTime - openedAt < AnswerWithin;
-        if (cam == null || body == null || !mine && !waiting || NuclearOption.UI.LeaderboardMenu.IsOpen() || !KaijuDirector.Instance.IsActive ||
-            Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace) || key.Value.IsDown())
+        bool waiting = me != null && !confirmed && Time.unscaledTime - openedAt < AnswerWithin;
+        if (cam == null || body == null || me == null || !mine && !waiting || NuclearOption.UI.LeaderboardMenu.IsOpen() ||
+            KaijuDirector.Instance == null || !KaijuDirector.Instance.IsActive ||
+            Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace) || (key != null && key.Value.IsDown()))
         {
             Shut(returnCamera: true);
             return;
@@ -216,7 +217,7 @@ internal sealed class KaijuDrive : ITickRunner, ISceneService, System.IDisposabl
             ownsKeyboard = true;
         }
         // A key still down when the game gets its keyboard back counts as pressed.
-        else if (ownsKeyboard && !Input.GetKey(KeyCode.Escape) && !Input.GetKey(KeyCode.Backspace) && !Input.GetKey(key.Value.MainKey))
+        else if (ownsKeyboard && !Input.GetKey(KeyCode.Escape) && !Input.GetKey(KeyCode.Backspace) && (key == null || !Input.GetKey(key.Value.MainKey)))
         {
             ownsKeyboard = false;
             AvInput.KeyboardGuard.Release();

@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
@@ -625,7 +626,7 @@ internal sealed class Hx42Propulsion : MonoBehaviour
         bool autoHerbstRequest = !explicitHerbst && EvaluateLocalHerbstRequest(inputs, airborne);
 
         // Aircraft.accel is already normalized in G units ((dv/dt) / 9.81f); adding Vector3.up yields true proper G.
-        Vector3 properAccelG = aircraft.accel + Vector3.up;
+        Vector3 properAccelG = aircraft.accel + Vector3.up * (Scalar.Pull / Scalar.G);
         float bodyG = aircraft.rb != null ? Vector3.Dot(properAccelG, aircraft.transform.up) : 1f;
         float windG = bodyG;
         Vector3 windLiftDir = aircraft.transform.up;

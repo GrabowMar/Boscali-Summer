@@ -58,7 +58,7 @@ internal static class FallenAceEjectionPatch
     private static bool Prefix(Aircraft __instance)
     {
         Aircraft ace = FallenAce.Current;
-        if (ReferenceEquals(ace, null) || __instance != ace || !ace.IsServer) return true;
+        if (ReferenceEquals(ace, null) || ace == null || __instance != ace || !ace.IsServer) return true;
         try { return !FallenAce.SkipEjection(ace); }
         catch (Exception e) { PatchGuard.Report("Spooktober.AceEjection", e); }
         return true;
@@ -138,6 +138,7 @@ internal static class HellMapColourPatch
 {
     private static void Postfix(UnitMapIcon __instance, ref Color __result, bool ___isSelected)
     {
+        if (__instance == null) return;
         try
         {
             if (HellArmy.IsHell(__instance.unit))
@@ -152,6 +153,7 @@ internal static class HellAirbaseMapColourPatch
 {
     private static void Postfix(AirbaseMapIcon __instance, ref Color __result, bool ___isSelected)
     {
+        if (!HellSide.Side.Made || __instance == null) return;
         try
         {
             if (__instance.airbase != null && HellSide.Side.Owns(__instance.airbase.CurrentHQ))

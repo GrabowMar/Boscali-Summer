@@ -103,12 +103,13 @@ internal sealed class BuildingDebrisRenderer
     internal int ActiveDebris => debrisActiveCount;
     internal int ActiveGlows => glowQuadCount;
     internal bool HasGlowCapacity => glowQuadCount < glowCap;
+    internal bool HasAnyActive => rubbleActiveCount > 0 || debrisActiveCount > 0 || transientGlowCount > 0 || ActiveLights > 0;
     internal int ActiveLights { get; private set; }
     internal int LastDrawCalls { get; private set; }
 
     private static bool IsFinite(Vector3 v) => Scalar.IsFinite(v.x) && Scalar.IsFinite(v.y) && Scalar.IsFinite(v.z);
 
-    internal bool IsWarmed => initialized;
+    internal bool IsWarmed => initialized && moundMesh != null && slabMesh != null && girderMesh != null && glowMesh != null;
 
     internal void WarmAssets()
     {
@@ -248,7 +249,7 @@ internal sealed class BuildingDebrisRenderer
                     p.Active = false;
                     continue;
                 }
-                p.Velocity.y -= 14.5f * dt;
+                p.Velocity.y -= 14.5f * (Scalar.Pull / Scalar.G) * dt;
                 p.GlobalPos += p.Velocity * dt;
                 if (p.GlobalPos.y <= p.GroundGlobalY)
                 {
@@ -394,17 +395,21 @@ internal sealed class BuildingDebrisRenderer
     internal void DrawAndApplyLights(Camera cam, BuildingFxBudget budget)
     {
         LastDrawCalls = 0;
-        ActiveLights = 0;
         if (GameManager.IsHeadless || Datum.origin == null || cam == null)
         {
-            DisableAllLights();
+            if (ActiveLights > 0) DisableAllLights();
             return;
         }
+        if (rubbleActiveCount == 0 && debrisActiveCount == 0 && transientGlowCount == 0 && glowQuadCount == 0 && lightCount == 0)
+        {
+            if (ActiveLights > 0) DisableAllLights();
+            return;
+        }
+        ActiveLights = 0;
         EnsureAssets();
 
         Vector3 originShift = Datum.origin.position;
         Vector3 camPos = cam.transform.position;
-        GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
 
         float rubbleCullSq = budget.RubbleCullMetres * budget.RubbleCullMetres;
         int rubbleCap = Mathf.Min(MaxRubbleSlots, budget.RubblePieces);
@@ -416,6 +421,7 @@ internal sealed class BuildingDebrisRenderer
 
         if (canInstance && rubbleActiveCount > 0)
         {
+            GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
             for (int i = 0; i < rubbleCap; i++)
             {
                 ref RubblePiece p = ref rubble[i];
@@ -509,7 +515,8 @@ internal sealed class BuildingDebrisRenderer
 
     private void ApplyLights()
     {
-        if (lightMax <= 0 || lightCount == 0)
+        int cap = System.Math.Min(lightMax, FxBus.Profile.FireLightCap);
+        if (cap <= 0 || lightCount == 0)
         {
             DisableAllLights();
             return;
@@ -517,25 +524,27 @@ internal sealed class BuildingDebrisRenderer
         EnsureLightPool();
         if (lightRoot == null) return;
         float now = Time.timeSinceLevelLoad;
+        ActiveLights = 0;
         for (int i = 0; i < MaxLights; i++)
         {
             Light l = lights[i];
             if (l == null) continue;
-            if (i < lightCount)
+            if (i < lightCount && ActiveLights < cap)
             {
                 ref LightCandidate c = ref lightCandidates[i];
-                float flicker = 0.78f + 0.22f * Mathf.PerlinNoise(i * 11.3f, now * 6.5f);
-                l.transform.position = c.LocalPos;
-                l.color = c.Color;
-                l.range = c.Range;
-                l.intensity = c.Intensity * flicker;
-                l.enabled = true;
-                ActiveLights++;
+                if (FxFrame.TryClaimPointLight(c.LocalPos))
+                {
+                    float flicker = 0.78f + 0.22f * Mathf.PerlinNoise(i * 11.3f, now * 6.5f);
+                    l.transform.position = c.LocalPos;
+                    l.color = c.Color;
+                    l.range = c.Range;
+                    l.intensity = c.Intensity * flicker;
+                    l.enabled = true;
+                    ActiveLights++;
+                    continue;
+                }
             }
-            else
-            {
-                l.enabled = false;
-            }
+            l.enabled = false;
         }
     }
 
@@ -605,41 +614,47 @@ internal sealed class BuildingDebrisRenderer
 
     private void EnsureAssets()
     {
-        if (initialized) return;
+        if (initialized && moundMesh != null && slabMesh != null && girderMesh != null && glowMesh != null) return;
         initialized = true;
 
         Shader lit = Shader.Find("Universal Render Pipeline/Lit");
         if (lit == null) lit = Shader.Find("Standard");
 
-        rubbleTex = BuildConcreteTexture("BoscaliSummer.RubbleMoundTex", 0.30f, 0.27f, 0.24f, true);
-        slabTex = BuildConcreteTexture("BoscaliSummer.RubbleSlabTex", 0.48f, 0.44f, 0.39f, false);
+        if (rubbleTex == null) rubbleTex = BuildConcreteTexture("BoscaliSummer.RubbleMoundTex", 0.30f, 0.27f, 0.24f, true);
+        if (slabTex == null) slabTex = BuildConcreteTexture("BoscaliSummer.RubbleSlabTex", 0.48f, 0.44f, 0.39f, false);
 
         if (lit != null)
         {
-            moundMat = MakeLitMaterial("BoscaliSummer.RubbleMoundMat", lit, new Color(0.85f, 0.82f, 0.78f, 1f), rubbleTex, 0f, 0.06f);
-            slabMat = MakeLitMaterial("BoscaliSummer.RubbleSlabMat", lit, new Color(0.92f, 0.89f, 0.84f, 1f), slabTex, 0f, 0.10f);
-            girderMat = MakeLitMaterial("BoscaliSummer.RubbleGirderMat", lit, new Color(0.20f, 0.17f, 0.15f, 1f), null, 0.42f, 0.22f);
+            if (moundMat == null) moundMat = MakeLitMaterial("BoscaliSummer.RubbleMoundMat", lit, new Color(0.85f, 0.82f, 0.78f, 1f), rubbleTex, 0f, 0.06f);
+            if (slabMat == null) slabMat = MakeLitMaterial("BoscaliSummer.RubbleSlabMat", lit, new Color(0.92f, 0.89f, 0.84f, 1f), slabTex, 0f, 0.10f);
+            if (girderMat == null) girderMat = MakeLitMaterial("BoscaliSummer.RubbleGirderMat", lit, new Color(0.20f, 0.17f, 0.15f, 1f), null, 0.42f, 0.22f);
         }
 
         if (GlowFx.Glow != null)
         {
-            fireGlowTex = BuildFireGlowTexture();
-            glowMat = new Material(GlowFx.Glow)
+            if (fireGlowTex == null) fireGlowTex = BuildFireGlowTexture();
+            if (glowMat == null)
             {
-                name = "BoscaliSummer.BuildingFireGlow",
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            if (glowMat.HasProperty(ShaderIds.BaseMap)) glowMat.SetTexture(ShaderIds.BaseMap, fireGlowTex);
-            if (glowMat.HasProperty(ShaderIds.MainTex)) glowMat.SetTexture(ShaderIds.MainTex, fireGlowTex);
-            if (glowMat.HasProperty(ShaderIds.BaseColor)) glowMat.SetColor(ShaderIds.BaseColor, new Color(1.75f, 1.75f, 1.75f, 1f));
-            if (glowMat.HasProperty(ShaderIds.Color)) glowMat.SetColor(ShaderIds.Color, new Color(1.75f, 1.75f, 1.75f, 1f));
+                glowMat = new Material(GlowFx.Glow)
+                {
+                    name = "BoscaliSummer.BuildingFireGlow",
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                if (glowMat.HasProperty(ShaderIds.BaseMap)) glowMat.SetTexture(ShaderIds.BaseMap, fireGlowTex);
+                if (glowMat.HasProperty(ShaderIds.MainTex)) glowMat.SetTexture(ShaderIds.MainTex, fireGlowTex);
+                if (glowMat.HasProperty(ShaderIds.BaseColor)) glowMat.SetColor(ShaderIds.BaseColor, new Color(1.75f, 1.75f, 1.75f, 1f));
+                if (glowMat.HasProperty(ShaderIds.Color)) glowMat.SetColor(ShaderIds.Color, new Color(1.75f, 1.75f, 1.75f, 1f));
+            }
         }
 
-        moundMesh = BuildMoundMesh();
-        slabMesh = BuildSlabMesh();
-        girderMesh = BuildGirderMesh();
-        glowMesh = new Mesh { name = "BoscaliSummer.BuildingGlowBatch" };
-        glowMesh.MarkDynamic();
+        if (moundMesh == null) moundMesh = BuildMoundMesh();
+        if (slabMesh == null) slabMesh = BuildSlabMesh();
+        if (girderMesh == null) girderMesh = BuildGirderMesh();
+        if (glowMesh == null)
+        {
+            glowMesh = new Mesh { name = "BoscaliSummer.BuildingGlowBatch", hideFlags = HideFlags.HideAndDontSave };
+            glowMesh.MarkDynamic();
+        }
     }
 
     private static Material MakeLitMaterial(string name, Shader shader, Color tint, Texture2D tex, float metallic, float smoothness)
@@ -846,7 +861,7 @@ internal sealed class BuildingDebrisRenderer
             fu.Add(srcUvs[idx]);
             ft.Add(i);
         }
-        var mesh = new Mesh { name = name };
+        var mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
         mesh.SetVertices(fv);
         mesh.SetUVs(0, fu);
         mesh.SetTriangles(ft, 0);

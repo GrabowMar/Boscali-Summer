@@ -15,8 +15,8 @@ namespace BoscaliSummer.Features.Command.Presentation;
 /// </summary>
 internal static class MapCursorCue
 {
-    private const float PillHeight = 20f;
-    private const float RulerLabelHeight = 18f;
+    private const float PillHeight = 22f;
+    private const float RulerLabelHeight = 22f;
 
     private static RectTransform host;
     private static AvVector vector;
@@ -214,24 +214,17 @@ internal static class MapCursorCue
         if (dragging != MapBoxMode.None)
         {
             tone = dragging == MapBoxMode.Drop ? warn : accent;
-            int groups = StrCommanderController.GroupsInBox(dragging, MfdMapInteractions.CurrentBoxScreenRect);
-            if (groups > 0)
-                return (dragging == MapBoxMode.Drop ? "-" : StrCommanderController.BoxAdds ? "+" : "") + MfdStrings.Map.BoxGroups(groups);
             int n = MfdMapInteractions.PreviewBoxCount(map, MfdMapInteractions.CurrentBoxScreenRect, dragging);
             return dragging == MapBoxMode.Drop ? MfdStrings.Map.BoxDrop(n) : MfdStrings.Map.BoxAdd(n);
         }
-        if (ReliefNavigator.Turning)
-        {
-            int yaw = Mathf.RoundToInt(MfdTerrainRelief.Yaw);
-            string hdg = (yaw > 0 ? "+" : yaw < 0 ? "-" : "") + AvNum.Fixed(Mathf.Abs(yaw), 0).PadLeft(3, '0');
-            return MfdStrings.Map.Orbit(hdg, MfdChromeLay.TwoDigits(Mathf.RoundToInt(MfdTerrainRelief.Pitch)));
-        }
+        if (ReliefNavigator.Grabbing || ReliefNavigator.Turning) return null;
         if (!MapCursor.OverMap) return null;
         if (MapPicker.IsBusy)
         {
             tone = warn;
             string prompt = MapPicker.Prompt ?? MfdStrings.Map.ArmedTool;
-            int dot = prompt.IndexOf('·');
+            int dot = prompt.IndexOf('\u00b7');
+            if (dot < 0) dot = prompt.IndexOf(" - ", System.StringComparison.Ordinal);
             string shortVerb = dot > 0 ? prompt.Substring(0, dot).Trim() : prompt;
             if (shortVerb.Length > 20) shortVerb = shortVerb.Substring(0, 20);
             return MfdStrings.Map.RightPlaces(MfdStrings.Show(shortVerb));
@@ -245,19 +238,33 @@ internal static class MapCursorCue
             return box == MapBoxMode.Drop ? "Drag: box drop" : "Drag: box add";
         }
 
-        MapRightClick right = MfdMapInteractions.RightRule(map);
-        if (right == MapRightClick.StrOrder) return null; // the readout at the town says it
+        MapRightClick right = MfdMapInteractions.RightRule(map, MapCursor.HoveredContact != null);
         UnitMapIcon contact = MapCursor.HoveredContact;
         if (contact != null)
         {
             bool selected = map.selectedIcons != null && map.selectedIcons.Contains(contact);
             bool adds = CommandSettings.Current?.MapClickAdds?.Value != false ||
                 MfdMapInteractions.ShiftHeld() || MfdMapInteractions.ControlHeld();
-            if (selected && adds) { tone = warn; return "LMB: drop · RMB: menu"; }
-            return adds ? "LMB: add · RMB: menu" : "LMB: select · RMB: menu";
+            if (selected && adds) { tone = warn; return "LMB: drop - RMB: menu"; }
+            return adds ? "LMB: add - RMB: menu" : "LMB: select - RMB: menu";
         }
         AirbaseMapIcon airfield = MapCursor.HoveredAirbase;
         if (airfield != null) return AirfieldPill(map, airfield.airbase, warn, ref tone);
+        if (SectorMapController.TryGetHoveredGroupSummary(out string grpName, out int grpAlive, out int grpMax))
+        {
+            tone = friendly;
+            return grpName + " (" + grpAlive.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + grpMax.ToString(System.Globalization.CultureInfo.InvariantCulture) + ") - LMB select";
+        }
+        if (SectorMapController.TryGetHoveredSectorSummary(out _, out string secName, out int secCash, out bool secOurs, out bool hasGroups))
+        {
+            if (hasGroups)
+            {
+                tone = secOurs ? friendly : warn;
+                return "RMB: menu - " + (secOurs ? MfdStrings.StrPanel.CtrlQuickGarrison : MfdStrings.StrPanel.CtrlQuickAttack) + " " + secName;
+            }
+            tone = secOurs ? friendly : accent;
+            return secName + " (+$" + secCash.ToString(System.Globalization.CultureInfo.InvariantCulture) + "M) - " + MfdStrings.Chrome.CtxHintSelect;
+        }
         if (right == MapRightClick.Wing) { tone = friendly; return "RMB: move wing"; }
         if (right == MapRightClick.Native) { tone = friendly; return "RMB: waypoint"; }
         return null;
@@ -265,15 +272,15 @@ internal static class MapCursorCue
 
     private static string AirfieldPill(DynamicMap map, Airbase field, Color warn, ref Color tone)
     {
-        if (!AirfieldState.Picking(map)) return "LMB: select · RMB: menu";
+        if (!AirfieldState.Picking(map)) return "LMB: select - RMB: menu";
         AirfieldUse use = AirfieldState.Use(field, map.HQ);
-        if (AirfieldLook.Usable(use)) return "LMB: fly from here · RMB: menu";
+        if (AirfieldLook.Usable(use)) return "LMB: fly from here - RMB: menu";
         tone = warn;
         return use switch
         {
-            AirfieldUse.NoAircraft => "No aircraft here · RMB: menu",
-            AirfieldUse.NoHangars => "No hangars left · RMB: menu",
-            _ => "Out of action · RMB: menu"
+            AirfieldUse.NoAircraft => "No aircraft here - RMB: menu",
+            AirfieldUse.NoHangars => "No hangars left - RMB: menu",
+            _ => "Out of action - RMB: menu"
         };
     }
 
@@ -320,7 +327,7 @@ internal static class MapCursorCue
         {
             lastText = value;
             AvText.Set(text, value);
-            w = Mathf.Clamp(Mathf.Ceil(AvText.Width(text)) + 14f, 44f, 220f);
+            w = Mathf.Clamp(Mathf.Ceil(AvText.Width(text)) + 14f, 44f, 310f);
             Vector2 nextSize = new Vector2(w, height);
             if (rect.sizeDelta != nextSize) rect.sizeDelta = nextSize;
             // The frame already stretches to its parent. A second size delta doubles

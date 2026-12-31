@@ -23,6 +23,7 @@ internal static class MapBuilder
 
     internal static void DestroyHolder()
     {
+        MapRailHolder.ClearAll();
         MapGround.ClearCachedStockMaterials();
         if (holder != null)
         {
@@ -56,6 +57,8 @@ internal static class MapBuilder
 
             var settings = root.AddComponent<MapSettings>();
             Fill(settings, entry, donor);
+            MapRailNetwork rails = MapRailNetwork.FromManifest(manifest);
+            MapRailHolder.Attach(root, manifest.prefabName, rails);
             if (entry.Manifest.terrain != null) GpuTerrain(root.transform, entry);
             int chunks = MarkTerrain(root.transform.Find("Terrain"), entry.Manifest.terrain != null);
             MapGround.Dress(root.transform.Find("Terrain"), entry, vanilla);
@@ -93,7 +96,11 @@ internal static class MapBuilder
             MapAir.Attach(root, manifest.mission);
             SpaceSky.Attach(root, manifest.space);
             MapCaves.Attach(root.transform, manifest.id);
-            MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
+            ClauseNineLight.Attach(root.transform, manifest.id);
+            MapGravity.Attach(root, manifest.gravity);
+            MapAloft.Attach(root.transform, manifest);
+            MapSky.Attach(root, manifest);
+            MapTowns.DressRoads(root.transform.Find("Roads"), vanilla, manifest.space);
             MapTowns.DressPlots(root.transform.Find("Plots"), vanilla);
             MapSharedTextures.BindPlotMaterials(root.transform, entry);
             int scenery = MapScenery.Place(root.transform, entry);
@@ -101,7 +108,8 @@ internal static class MapBuilder
             MapGround.CarrySystems(root.transform, vanilla);
             Plugin.Logger?.LogInfo("[Maps] Built " + manifest.displayName + ": " + chunks + " terrain tiles, " + strips +
                 " airstrips, " + (settings.SeaLanes != null ? settings.SeaLanes.RoadNetwork.roads.Count : 0) + " sea lane legs, " + scenery + " scenery items, " + buildings + " of them the game's buildings" +
-                (lakes > 0 ? ", " + lakes + " lakes" : ""));
+                (lakes > 0 ? ", " + lakes + " lakes" : "") +
+                (rails.HasRails ? ", " + rails.LineCount + " rail lines (" + rails.TotalKm.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " km)" : ""));
             return settings;
         }
         catch (Exception error)
@@ -179,7 +187,7 @@ internal static class MapBuilder
         settings.ReflectionProbePoint = probe.transform;
         settings.factionMusic = donor.factionMusic;
         settings.SeaLanes = SeaLanes(m);
-        settings.RoadNetwork = Roads(m, settings.transform.Find("Roads"));
+        settings.RoadNetwork = Roads(m, settings.transform.Find("Roads"), settings.transform.Find("Rails"));
         entry.Owned.Add(settings.RoadNetwork);
         entry.Owned.Add(settings.SeaLanes);
     }
@@ -201,22 +209,16 @@ internal static class MapBuilder
         return asset;
     }
 
-    private static RoadNetworkSO Roads(MapManifest manifest, Transform baked)
+    private static RoadNetworkSO Roads(MapManifest manifest, Transform baked, Transform bakedRails)
     {
         var asset = ScriptableObject.CreateInstance<RoadNetworkSO>();
         asset.hideFlags = HideFlags.DontUnloadUnusedAsset;
         asset.RoadNetwork = new RoadNetwork();
-        // The bake's bridge_N decks under Roads, in map metres; a deck's mesh reaches length/2 along its local z.
+        // The bake's bridge_N decks under Roads and Rails, in map metres; a deck's mesh reaches length/2 along its local z.
         var bridges = new List<(Vector2 At, float Reach)>();
-        if (baked != null)
-        {
-            foreach (Transform deck in baked)
-            {
-                var filter = deck.name.StartsWith("bridge_", StringComparison.Ordinal) ? deck.GetComponent<MeshFilter>() : null;
-                Mesh mesh = filter != null ? filter.sharedMesh : null;
-                if (mesh != null) bridges.Add((new Vector2(deck.localPosition.x, deck.localPosition.z), mesh.bounds.extents.z));
-            }
-        }
+        var railBridges = new List<(Vector2 At, float Reach)>();
+        CollectBridges(baked, bridges);
+        CollectBridges(bakedRails, railBridges);
         foreach (MapManifest.Way way in manifest.roads ?? Array.Empty<MapManifest.Way>())
             for (int i = 0; way != null && way.points != null && i + 5 < way.points.Length; i += 3)
             {
@@ -224,14 +226,74 @@ internal static class MapBuilder
                 road.AddPoint(new GlobalPosition(way.points[i], way.points[i + 1], way.points[i + 2]));
                 road.AddPoint(new GlobalPosition(way.points[i + 3], way.points[i + 4], way.points[i + 5]));
                 var middle = new Vector2(way.points[i] + way.points[i + 3], way.points[i + 2] + way.points[i + 5]) * .5f;
-                bool isBridge = false;
-                for (int b = 0; b < bridges.Count; b++)
-                    if (Vector2.Distance(bridges[b].At, middle) <= bridges[b].Reach) { isBridge = true; break; }
+                road.SetBridge(HitsBridge(bridges, middle));
+                road.CalcLength();
+                asset.RoadNetwork.roads.Add(road);
+            }
+        // Permanent railways join the game's road network so vehicle pathfinding and AI commanders can route armoured trains
+        // along ground lines and across elevated viaducts (e.g. Kaizen's Freight Line).
+        foreach (MapManifest.Rail rail in manifest.rails ?? Array.Empty<MapManifest.Rail>())
+        {
+            if (rail == null || rail.points == null || rail.points.Length < 6) continue;
+            int count = rail.points.Length / 3;
+            int segCount = rail.loop ? count : count - 1;
+            for (int s = 0; s < segCount; s++)
+            {
+                int a = s * 3;
+                int b = ((s + 1) % count) * 3;
+                float ax = rail.points[a], ay = rail.points[a + 1], az = rail.points[a + 2];
+                float bx = rail.points[b], by = rail.points[b + 1], bz = rail.points[b + 2];
+                if (!float.IsFinite(ax + ay + az + bx + by + bz)) continue;
+                float hdx = bx - ax, hdz = bz - az;
+                if (hdx * hdx + hdz * hdz < 0.0025f) continue;
+                var road = new Road();
+                road.AddPoint(new GlobalPosition(ax, ay, az));
+                road.AddPoint(new GlobalPosition(bx, by, bz));
+                var middle = new Vector2(ax + bx, az + bz) * .5f;
+                bool isBridge = rail.elevated || IsRailBridge(rail, railBridges, bridges, middle);
                 road.SetBridge(isBridge);
                 road.CalcLength();
                 asset.RoadNetwork.roads.Add(road);
             }
+        }
         return asset;
+    }
+
+    private static void CollectBridges(Transform baked, List<(Vector2 At, float Reach)> dest)
+    {
+        if (baked == null) return;
+        foreach (Transform deck in baked)
+        {
+            var filter = deck.name.StartsWith("bridge_", StringComparison.Ordinal) ? deck.GetComponent<MeshFilter>() : null;
+            Mesh mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh != null) dest.Add((new Vector2(deck.localPosition.x, deck.localPosition.z), mesh.bounds.extents.z));
+        }
+    }
+
+    private static bool HitsBridge(List<(Vector2 At, float Reach)> bridges, Vector2 middle)
+    {
+        for (int b = 0; b < bridges.Count; b++)
+            if (Vector2.Distance(bridges[b].At, middle) <= bridges[b].Reach) return true;
+        return false;
+    }
+
+    private static bool IsRailBridge(
+        MapManifest.Rail rail,
+        List<(Vector2 At, float Reach)> railBridges,
+        List<(Vector2 At, float Reach)> roadBridges,
+        Vector2 middle)
+    {
+        if (rail.bridges != null)
+        {
+            for (int b = 0; b < rail.bridges.Length; b++)
+            {
+                MapManifest.RailBridge span = rail.bridges[b];
+                if (span == null) continue;
+                float reach = Mathf.Max(span.length * 0.5f + 10f, 10f);
+                if (Vector2.Distance(new Vector2(span.x, span.z), middle) <= reach) return true;
+            }
+        }
+        return HitsBridge(railBridges, middle) || HitsBridge(roadBridges, middle);
     }
 
     private static void GpuTerrain(Transform root, MapEntry entry)
@@ -466,5 +528,60 @@ internal sealed class MapNetworkObjects : MonoBehaviour
         if (registered == null) return;
         for (int i = 0; i < Objects.Length; i++) registered.UnregisterSpawnHandler(Hash(i));
         registered = null;
+    }
+}
+
+/// <summary>Activates a custom map's permanent railway index on the live map instance and clears it cleanly on unload.</summary>
+internal sealed class MapRailHolder : MonoBehaviour
+{
+    private static readonly Dictionary<string, MapRailNetwork> templates = new Dictionary<string, MapRailNetwork>(StringComparer.Ordinal);
+    private static PortLease<IMapRailPort> lease;
+    private static MapRailHolder active;
+
+    public string mapKey = "";  // public: the map stands as a template first, and only serialized fields copy to the live map
+    private MapRailNetwork bound;
+
+    internal static void BindLease(PortLease<IMapRailPort> portLease)
+    {
+        lease = portLease;
+        if (lease != null && active != null && active.bound != null)
+            lease.Set(active.bound);
+    }
+
+    internal static void Attach(GameObject root, string key, MapRailNetwork network)
+    {
+        if (root == null || string.IsNullOrEmpty(key) || network == null || !network.HasRails) return;
+        templates[key] = network;
+        root.AddComponent<MapRailHolder>().mapKey = key;
+    }
+
+    internal static void ClearAll()
+    {
+        active = null;
+        MapRailNetwork.Active = null;
+        lease?.Clear();
+        templates.Clear();
+    }
+
+    private void OnEnable()
+    {
+        if (string.IsNullOrEmpty(mapKey) || !templates.TryGetValue(mapKey, out MapRailNetwork network)) return;
+        bound = network;
+        active = this;
+        MapRailNetwork.Active = network;
+        lease?.Set(network);
+    }
+
+    private void OnDisable() => Release();
+
+    private void OnDestroy() => Release();
+
+    private void Release()
+    {
+        if (active != this) return;
+        active = null;
+        if (ReferenceEquals(MapRailNetwork.Active, bound)) MapRailNetwork.Active = null;
+        lease?.Clear();
+        bound = null;
     }
 }

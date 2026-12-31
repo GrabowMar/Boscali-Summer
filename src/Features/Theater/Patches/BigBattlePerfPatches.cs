@@ -28,9 +28,10 @@ internal static class CaptureScaledTimePatch
         try
         {
             if (__instance == null) return true;
-            if (GameManager.gameState == GameState.Editor ||
-                NetworkManagerNuclearOption.i == null ||
-                !NetworkManagerNuclearOption.i.Server.Active ||
+            if (GameManager.gameState == GameState.Editor)
+                return false;
+            NetworkManagerNuclearOption network = NetworkManagerNuclearOption.i;
+            if (network == null || !network.Server.Active ||
                 __instance.target == null ||
                 __instance.target.gridSquares == null)
             {
@@ -101,14 +102,16 @@ internal static class TurretEngagedRescanThrottlePatch
             Unit owner = __instance.attachedUnit;
             if (owner != null)
             {
-                if (UnitLobotomyRuntime.IsPossessedFast(owner.persistentID))
+                PersistentID ownerId = owner.persistentID;
+                if (UnitLobotomyRuntime.IsPossessedFast(ownerId))
                     return true;
-                if (owner.NetworkHQ != null && currentTarget.NetworkHQ == owner.NetworkHQ)
+                FactionHQ ownerHq = owner.NetworkHQ;
+                if (ownerHq != null && currentTarget.NetworkHQ == ownerHq)
                     return true;
 
                 // Never delay HoldFire transitions on Battle Group units.
                 if (GroundControlBridge.HasAnyControl &&
-                    GroundControlBridge.TryGetControl(owner.persistentID, out GroundUnitControlEntry ctrl) &&
+                    GroundControlBridge.TryGetControl(ownerId, out GroundUnitControlEntry ctrl) &&
                     ctrl.GroupStance == WarGroupStance.HoldFire)
                 {
                     return true;
@@ -174,13 +177,16 @@ internal static class TurretConeScanThrottlePatch
                 return true;
 
             Unit owner = __instance.attachedUnit;
-            if (owner == null || owner.disabled || UnitLobotomyRuntime.IsPossessedFast(owner.persistentID))
+            if (owner == null || owner.disabled)
+                return true;
+            PersistentID ownerId = owner.persistentID;
+            if (UnitLobotomyRuntime.IsPossessedFast(ownerId))
                 return true;
 
             bool isFollower = false;
             bool isFar = false;
             if (GroundControlBridge.HasAnyControl &&
-                GroundControlBridge.TryGetControl(owner.persistentID, out GroundUnitControlEntry ctrl))
+                GroundControlBridge.TryGetControl(ownerId, out GroundUnitControlEntry ctrl))
             {
                 if (ctrl.GroupStance == WarGroupStance.HoldFire)
                     return false;
@@ -206,8 +212,9 @@ internal static class TurretConeScanThrottlePatch
                 return false;
 
             Unit current = __instance.target;
+            FactionHQ ownerHq = owner.NetworkHQ;
             bool engaged = current != null && !current.disabled &&
-                           (owner.NetworkHQ == null || current.NetworkHQ != owner.NetworkHQ);
+                           (ownerHq == null || current.NetworkHQ != ownerHq);
 
             float interval = isFar
                 ? FarIntervalS
@@ -260,12 +267,17 @@ internal static class TurretOutOfReachPatch
         Turret turret)
     {
         // With no faction the game's own call throws, before anything is touched.
-        if (!lineOfSight || hq == null) return hq.GetTargetsWithinCone(list, from, cones, lineOfSight);
+        if (hq == null) return list;
+        if (!lineOfSight) return hq.GetTargetsWithinCone(list, from, cones, lineOfSight);
         try
         {
             list.Clear();
             GlobalPosition origin = from.GlobalPosition();
-            Vector3 seat = turret.transform.position;
+            bool hasSeat = false;
+            Vector3 seat = default;
+            WeaponStation[] stations = null;
+            bool hasFromPos = false;
+            Vector3 fromPos = default;
             foreach (KeyValuePair<PersistentID, TrackingInfo> item in hq.trackingDatabase)
             {
                 TrackingInfo info = item.Value;
@@ -273,9 +285,22 @@ internal static class TurretOutOfReachPatch
                 if (!FiringConeChecker.VectorWithinFiringCones(cones, position - origin, out _) || !info.TryGetUnit(out Unit unit) ||
                     !hq.IsTargetPositionAccurate(unit, 10f)) continue;
                 // An aircraft and a dismounted pilot read the ray's hit later, so their ray is still cast.
-                if (unit is not Aircraft && unit is not PilotDismounted &&
-                    OutOfReach(turret.weaponStations, unit.transform.position - seat)) continue;
-                if (unit.LineOfSight(from.position, 1000f)) list.Add(unit);
+                if (unit is not Aircraft && unit is not PilotDismounted)
+                {
+                    if (!hasSeat)
+                    {
+                        hasSeat = true;
+                        seat = turret.transform.position;
+                        stations = turret.weaponStations;
+                    }
+                    if (OutOfReach(stations, unit.transform.position - seat)) continue;
+                }
+                if (!hasFromPos)
+                {
+                    hasFromPos = true;
+                    fromPos = from.position;
+                }
+                if (unit.LineOfSight(fromPos, 1000f)) list.Add(unit);
             }
             return list;
         }
@@ -286,12 +311,25 @@ internal static class TurretOutOfReachPatch
         }
     }
 
+    private const float ReachRatioSq = 0.7f * 0.7f;
+
     // The range test of Turret.AssessTargetPriority, which passes over a station before looking at anything else.
     private static bool OutOfReach(WeaponStation[] stations, Vector3 to)
     {
-        float distance = to.magnitude;
-        foreach (WeaponStation station in stations)
-            if (!(station.WeaponInfo.targetRequirements.maxRange / distance < 0.7f)) return false;
+        if (stations == null) return true;
+        float distSq = to.sqrMagnitude;
+        if (!(distSq > 0f)) return false;
+        float thresholdSq = distSq * ReachRatioSq;
+        for (int i = 0; i < stations.Length; i++)
+        {
+            WeaponStation station = stations[i];
+            if (station == null) continue;
+            WeaponInfo info = station.WeaponInfo;
+            if (info == null) continue;
+            float maxRange = info.targetRequirements.maxRange;
+            if (float.IsNaN(maxRange) || (maxRange >= 0f && maxRange * maxRange >= thresholdSq))
+                return false;
+        }
         return true;
     }
 }

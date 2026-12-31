@@ -3,6 +3,8 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
@@ -10,10 +12,10 @@ namespace BoscaliSummer.Features.World.Visuals;
 // tells how deep in cloud the camera is and how much sun reaches it, two or three frames late.
 internal sealed class WeatherCloudShadows
 {
-    private const int Size = 1024, Strips = 4;
-    private const float Span = 96000f, RecentreDistance = 4000f, TurnDegrees = 0.25f, CutDistance = 1200f;
+    private const float Span = 96000f, RecentreDistance = 4000f, CutDistance = 1200f;
     // How long after a cut or a change of the weather the cache may still be filling up.
-    private const float SettleSeconds = 2.5f;
+    private const float SettleSeconds = 1.8f;
+    private const float ProbeIntervalSeconds = 1f / 12f;
 
     private static readonly int CentreId = Shader.PropertyToID("_ShadeCentre"), RightId = Shader.PropertyToID("_ShadeRight");
     private static readonly int UpId = Shader.PropertyToID("_ShadeUp"), LightId = Shader.PropertyToID("_ShadeLight");
@@ -22,12 +24,12 @@ internal sealed class WeatherCloudShadows
     private RenderTexture shown, drawing, probe;
     private CommandBuffer cmd;
     private Material owner;
-    private int pass = -1, strip = -1, stamp, generation, asked;
+    private int pass = -1, strip = -1, stamp, generation, asked, activeSize;
     private LevelInfo level;
     private LightState sun, moon;
     private Vector3 centre, nextCentre, lastEye;
     private Quaternion basis = Quaternion.identity, nextBasis;
-    private float settledAt;
+    private float settledAt, nextProbeAt, clearSince = -1f;
     private bool ready, reading;
 
     internal WeatherCloudShadows() => onRead = OnRead;
@@ -46,6 +48,31 @@ internal sealed class WeatherCloudShadows
             Hide();
             return;
         }
+        byte tier = FxBus.Profile.CloudShadowTier;
+        if (tier == 0)
+        {
+            Restore();
+            return;
+        }
+        WeatherManager live = WeatherManager.Live;
+        if (live != null && live.IsClearSkyForShadows)
+        {
+            Hide();
+            if (shown != null || drawing != null)
+            {
+                if (clearSince < 0f) clearSince = Time.unscaledTime;
+                else if (Time.unscaledTime - clearSince > 8f)
+                {
+                    Free(ref shown);
+                    Free(ref drawing);
+                    activeSize = 0;
+                    clearSince = -1f;
+                }
+            }
+            return;
+        }
+        clearSince = -1f;
+
         if (level != current)
         {
             Hide();
@@ -55,7 +82,18 @@ internal sealed class WeatherCloudShadows
         }
         if (!ReferenceEquals(owner, march)) { owner = march; pass = march.FindPass("CloudShade"); }
         Light light = WeatherLighting.Source(current);
-        if (light == null || pass < 0 || !Ensure()) return;
+        int targetSize = tier == 1 ? 512 : 1024;
+        int targetStrips = tier == 1 ? 8 : tier == 2 ? 6 : 4;
+        float turnDegrees = tier == 1 ? 0.60f : tier == 2 ? 0.35f : 0.25f;
+        if (activeSize != targetSize)
+        {
+            Free(ref shown);
+            Free(ref drawing);
+            activeSize = targetSize;
+            ready = false;
+            strip = -1;
+        }
+        if (light == null || pass < 0 || !Ensure(targetSize)) return;
 
         if (content != stamp || (eye - lastEye).sqrMagnitude > CutDistance * CutDistance) settledAt = Time.unscaledTime + SettleSeconds;
         stamp = content;
@@ -63,7 +101,7 @@ internal sealed class WeatherCloudShadows
         Quaternion turn = light == current.sun ? Upright(light.transform.forward) : light.transform.rotation;
         Vector3 toLight = -light.transform.forward, scale = light.transform.lossyScale * Span;
         float dx = eye.x - centre.x, dz = eye.z - centre.z;
-        if (strip < 0 && (!ready || Time.unscaledTime < settledAt || Quaternion.Angle(turn, basis) > TurnDegrees ||
+        if (strip < 0 && (!ready || Time.unscaledTime < settledAt || Quaternion.Angle(turn, basis) > turnDegrees ||
             dx * dx + dz * dz > RecentreDistance * RecentreDistance))
         {
             strip = 0;
@@ -71,24 +109,30 @@ internal sealed class WeatherCloudShadows
             nextBasis = turn;
         }
 
-        cmd.Clear();
+        bool read = !reading && SystemInfo.supportsAsyncGPUReadback && Time.unscaledTime >= nextProbeAt;
         bool done = false;
-        if (strip >= 0)
+        if (strip >= 0 || read)
         {
-            // A strip a frame, but the first cookie whole: there is no older one to show meanwhile.
-            int rows = ready ? Size / Strips : Size;
-            Aim(nextCentre, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.06f, 0.20f, toLight.y)),
-                nextBasis * Vector3.right * scale.x, nextBasis * Vector3.up * scale.y, toLight);
-            Draw(drawing, new Rect(0f, strip * rows, Size, rows));
-            done = ++strip * rows >= Size;
+            cmd.Clear();
+            if (strip >= 0)
+            {
+                // Always slice across strips (never a synchronous full-1024 frame stall on cuts or startup).
+                int rows = Mathf.Max(1, (targetSize + targetStrips - 1) / targetStrips);
+                int y0 = strip * rows;
+                int drawRows = Mathf.Min(rows, targetSize - y0);
+                Aim(nextCentre, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.06f, 0.20f, toLight.y)),
+                    nextBasis * Vector3.right * scale.x, nextBasis * Vector3.up * scale.y, toLight, targetSize);
+                Draw(drawing, new Rect(0f, y0, targetSize, drawRows));
+                done = ++strip * rows >= targetSize;
+            }
+            if (read)
+            {
+                nextProbeAt = Time.unscaledTime + ProbeIntervalSeconds;
+                Aim(eye, -1f, Vector3.zero, Vector3.zero, toLight, targetSize);
+                Draw(probe, new Rect(0f, 0f, 2f, 1f));
+            }
+            Graphics.ExecuteCommandBuffer(cmd);
         }
-        bool read = !reading && SystemInfo.supportsAsyncGPUReadback;
-        if (read)
-        {
-            Aim(eye, -1f, Vector3.zero, Vector3.zero, toLight);
-            Draw(probe, new Rect(0f, 0f, 2f, 1f));
-        }
-        Graphics.ExecuteCommandBuffer(cmd);
         if (done)
         {
             (shown, drawing) = (drawing, shown);
@@ -138,6 +182,9 @@ internal sealed class WeatherCloudShadows
         Free(ref shown);
         Free(ref drawing);
         Free(ref probe);
+        activeSize = 0;
+        clearSince = -1f;
+        nextProbeAt = 0f;
         cmd?.Release();
         cmd = null;
     }
@@ -155,10 +202,10 @@ internal sealed class WeatherCloudShadows
         Sunlight = pixels[1].r / 255f;
     }
 
-    private void Aim(Vector3 from, float strength, Vector3 right, Vector3 up, Vector3 toLight)
+    private void Aim(Vector3 from, float strength, Vector3 right, Vector3 up, Vector3 toLight, int size)
     {
         cmd.SetGlobalVector(CentreId, new Vector4(from.x, from.y, from.z, strength));
-        cmd.SetGlobalVector(RightId, new Vector4(right.x, right.y, right.z, 1f / Size));
+        cmd.SetGlobalVector(RightId, new Vector4(right.x, right.y, right.z, 1f / size));
         cmd.SetGlobalVector(UpId, up);
         cmd.SetGlobalVector(LightId, toLight);
     }
@@ -177,10 +224,10 @@ internal sealed class WeatherCloudShadows
         data.lightCookieSize = new Vector2(Span, Span);
     }
 
-    private bool Ensure()
+    private bool Ensure(int size)
     {
         cmd ??= new CommandBuffer { name = "Boscali Cloud Shadows" };
-        return Ensure(ref shown, Size, Size, GraphicsFormat.R8_UNorm) && Ensure(ref drawing, Size, Size, GraphicsFormat.R8_UNorm) &&
+        return Ensure(ref shown, size, size, GraphicsFormat.R8_UNorm) && Ensure(ref drawing, size, size, GraphicsFormat.R8_UNorm) &&
             Ensure(ref probe, 2, 1, GraphicsFormat.R8G8B8A8_UNorm);
     }
 

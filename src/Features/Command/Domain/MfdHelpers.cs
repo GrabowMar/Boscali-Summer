@@ -225,11 +225,11 @@ internal static class MfdSecondaryObjectives
         switch (reason)
         {
             case BoardEmptyReason.Unavailable:
-                return "CONTRACT BOARD UNAVAILABLE";
+                return "Contract board unavailable";
             case BoardEmptyReason.LinkLost:
-                return "WAITING FOR THE HOST BOARD";
+                return "Waiting for the host board";
             default:
-                return "NO JOBS ON THE BOARD";
+                return "No jobs on the board";
         }
     }
 }

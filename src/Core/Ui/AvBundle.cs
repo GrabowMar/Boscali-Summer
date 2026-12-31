@@ -92,13 +92,13 @@ public static class AvBundle
         }
     }
 
-    private static void LoadIcons(Action<string> log)
+    private static void LoadIcons(Action<string> log, Shader sdf)
     {
         if (iconBundle != null) return;
         try
         {
             iconBundle = BundleProvider != null ? BundleProvider(IconResourceName, MaxBytes) : null;
-            RegisterIconBundle(iconBundle, log);
+            RegisterIconBundle(iconBundle, log, sdf);
         }
         catch (Exception e)
         {
@@ -109,20 +109,21 @@ public static class AvBundle
     private static void RegisterUiBundle(AssetBundle uiBundle, Action<string> log)
     {
         Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
+        // Load newer icon face first so we never rebuild and leak uiBundle's superseded NOA Icons SDF material.
+        LoadIcons(log, sdf);
         foreach (TMP_FontAsset f in uiBundle.LoadAllAssets<TMP_FontAsset>())
-            if (f != null && Usable(f, sdf, log)) Fonts[f.name] = f;
+        {
+            if (f == null || Fonts.ContainsKey(f.name) || !Usable(f, sdf, log)) continue;
+            if (sdf != null && f.material != null) f.material.shader = sdf;
+            Fonts[f.name] = f;
+        }
         foreach (Shader s in uiBundle.LoadAllAssets<Shader>())
             if (s != null && s.isSupported) Shaders[s.name] = s;
             else if (s != null) log?.Invoke("UI shader unsupported on this GPU: " + s.name);
         noise = uiBundle.LoadAsset<Texture2D>("noise64");
 
-        if (sdf != null)
-            foreach (TMP_FontAsset f in Fonts.Values)
-                if (f.material != null) f.material.shader = sdf;
-
         Available = Fonts.Count > 0 || Shaders.Count > 0;
         log?.Invoke("avionics-ui.bundle loaded: " + Fonts.Count + " fonts, " + Shaders.Count + " shaders");
-        LoadIcons(log);
     }
 
     private static void RegisterFxBundle(AssetBundle fx, Action<string> log)
@@ -135,13 +136,12 @@ public static class AvBundle
         log?.Invoke("avionics-fx.bundle loaded: " + count + " shaders");
     }
 
-    private static void RegisterIconBundle(AssetBundle icons, Action<string> log)
+    private static void RegisterIconBundle(AssetBundle icons, Action<string> log, Shader sdf)
     {
         if (icons == null) { log?.Invoke("avionics-icons.bundle failed to load; the older icon face stays in use"); return; }
-        Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
         foreach (TMP_FontAsset f in icons.LoadAllAssets<TMP_FontAsset>())
         {
-            if (f == null || !Usable(f, sdf, log)) continue;
+            if (f == null || Fonts.ContainsKey(f.name) || !Usable(f, sdf, log)) continue;
             if (sdf != null && f.material != null) f.material.shader = sdf;
             Fonts[f.name] = f;
         }

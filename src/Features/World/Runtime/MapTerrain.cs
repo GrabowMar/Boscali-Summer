@@ -27,7 +27,7 @@ internal sealed class MapTerrain : MonoBehaviour
         SeaId = Shader.PropertyToID("_BS_Sea"), SkyId = Shader.PropertyToID("_BS_Sky"),
         ProbeInId = Shader.PropertyToID("_ProbeIn"), ProbeOutId = Shader.PropertyToID("_ProbeOut"), ProbeCountId = Shader.PropertyToID("_ProbeCount"),
         HasIceId = Shader.PropertyToID("_BS_HasIce"), NativeId = Shader.PropertyToID("_BS_Native"), DetailScaleId = Shader.PropertyToID("_BS_DetailScale"),
-        ClimateId = Shader.PropertyToID("_BS_Climate"), HolesId = Shader.PropertyToID("_BS_Holes"), HoleCountId = Shader.PropertyToID("_BS_HoleCount"),
+        AirlessId = Shader.PropertyToID("_BS_Airless"), ClimateId = Shader.PropertyToID("_BS_Climate"), HolesId = Shader.PropertyToID("_BS_Holes"), HoleCountId = Shader.PropertyToID("_BS_HoleCount"),
         HalfId = Shader.PropertyToID("_BS_Half"), FarColourId = Shader.PropertyToID("_BS_FarColour"), FarNormalId = Shader.PropertyToID("_BS_FarNormal");
     private static AssetBundle bundle;
     private static Shader shader, seaShader, marginShader;
@@ -105,6 +105,15 @@ internal sealed class MapTerrain : MonoBehaviour
                 loadProblem = "TerrainCull.compute lacks a kernel";
         }
         return loadProblem;
+    }
+
+    internal static void Close()
+    {
+        if (bundle != null) AssetStore.UnloadBundle(bundle, MapCatalog.Prefix + BundleFile, true);
+        bundle = null;
+        shader = seaShader = marginShader = null;
+        kernels = null;
+        loadProblem = null;
     }
 
     private static bool HasAllKernels(ComputeShader cs)
@@ -340,10 +349,12 @@ internal sealed class MapTerrain : MonoBehaviour
             macroTex.filterMode = FilterMode.Trilinear;
             macroTex.anisoLevel = 8;
         }
-        material.SetFloat(HasIceId, MacroHasIceAlpha(macroTex) ? 1f : 0f);
+        bool airless = !string.IsNullOrEmpty(ownerEntry.Manifest.space);   // the picture's alpha is then no ice but the land's shadows, and the painted colour is meant as it is
+        material.SetFloat(AirlessId, airless ? 1f : 0f);
+        material.SetFloat(HasIceId, !airless && MacroHasIceAlpha(macroTex) ? 1f : 0f);
         material.SetFloat(NativeId, ownerEntry.GroundNative ? 1f : 0f);
         if (ownerEntry.Manifest.detailScale > 0f) material.SetFloat(DetailScaleId, ownerEntry.Manifest.detailScale);
-        string biome = ownerEntry.Manifest.biome;
+        string biome = airless ? null : ownerEntry.Manifest.biome;
         ownerEntry.GroundTextures.TryGetValue("_BS_MacroNormal", out Texture macroNormal);
         // The terrain masks span a whole map. They need a clamped anisotropic sampler
         // so their detail survives grazing angles without wrapping a coastline.
@@ -383,6 +394,7 @@ internal sealed class MapTerrain : MonoBehaviour
         margin.SetVector(HalfId, new Vector4(sizeX * .5f, sizeZ * .5f));
         margin.SetTexture(FarColourId, colour);
         margin.SetTexture(FarNormalId, normal);
+        margin.SetFloat(AirlessId, material.GetFloat(AirlessId));
         foreach (Renderer part in horizon.GetComponentsInChildren<Renderer>(true))
         {
             part.sharedMaterial = margin;

@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using System;
 using System.Globalization;
@@ -5,56 +6,6 @@ using BepInEx.Configuration;
 using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater;
-
-internal sealed class EventsSettings
-{
-    public ConfigEntry<bool> Enabled { get; }
-    public ConfigEntry<int> RotationGapMinSeconds { get; }
-    public ConfigEntry<int> RotationGapMaxSeconds { get; }
-    public ConfigEntry<float> EffectStrength { get; }
-    public ConfigEntry<int> HistoryLength { get; }
-    public ConfigEntry<bool> SuperEventsEnabled { get; }
-    public ConfigEntry<bool> AlertsEnabled { get; }
-    public ConfigEntry<bool> PicturesEnabled { get; }
-    public ConfigEntry<int> AlertSeconds { get; }
-
-    public EventsSettings(ModuleContext ctx)
-    {
-        SettingsSection s = ctx.Settings("Events");
-        Enabled = s.Switch("Enabled", true,
-            "Run the rotating world-event director: one curated event at a time with its real gameplay modifier, shown on FAC, then Politics. On the host this stops rotation; on a client it hides the panel and alert only, because the host's events still price support for that player.");
-        SuperEventsEnabled = s.HostToggle(1, "SuperEventsEnabled", true,
-            "Let the director start scripted superevents. These are rare, faction-targeted interventions that change a faction's funds, supply and support prices. Host-authoritative. Off leaves minor and medium events only.",
-            MfdStrings.Settings.Superevents,
-            MfdStrings.Options.TheaterSuperEventsEnabledTip,
-            tableSection: "WORLD EVENTS");
-        EffectStrength = s.HostNumber(2, "EffectStrength", 1f, 0f, 2f, 0.05f,
-            "Scales every event modifier without editing the catalog. 1.0 is the shipped balance, 0.5 halves each effect, 0 makes events flavor only, 2.0 doubles each effect. Host-authoritative. On a server, only the host's value applies.",
-            MfdStrings.Settings.EffectStrength,
-            MfdStrings.Options.TheaterEffectStrengthTip,
-            v => UnityEngine.Mathf.RoundToInt(v * 100f) + "%",
-            tableSection: "WORLD EVENTS");
-        RotationGapMinSeconds = s.HostOnly("RotationGapMinSeconds", 90,
-            "Shortest calm period between events.",
-            new AcceptableValueRange<int>(10, 900));
-        RotationGapMaxSeconds = s.HostOnly("RotationGapMaxSeconds", 240,
-            "Longest calm period between events.",
-            new AcceptableValueRange<int>(10, 1800));
-        HistoryLength = s.Entry("HistoryLength", 16,
-            "How many finished events the theater keeps this mission.",
-            new AcceptableValueRange<int>(0, 16));
-        AlertsEnabled = s.Toggle("AlertsEnabled", true,
-            "Show the superevent alert banner when one begins. Client-local, so each player sets it for themselves.");
-        PicturesEnabled = s.ClientToggle("PicturesEnabled", true,
-            "Show event artwork. OFF replaces pictures in event cards, archive dossiers and superevent alerts with a generic event symbol. Client-local; applies now without changing event effects.",
-            MfdStrings.Settings.EventPictures,
-            MfdStrings.Options.TheaterPicturesEnabledTip,
-            SettingsTab.Visuals, "MISSIONS");
-        AlertSeconds = s.Entry("AlertSeconds", 24,
-            "How long a superevent alert stays on screen before it dismisses itself.",
-            new AcceptableValueRange<int>(8, 60));
-    }
-}
 
 internal sealed class TrenchesSettings
 {
@@ -279,13 +230,11 @@ internal sealed class UrbanCombatSettings
             MfdStrings.Options.TheaterInfantryPerInsertionTip,
             tableSection: "URBAN COMBAT");
 
-        WarzoneVisuals = wz.ClientChoice("Visuals", UrbanWarzoneLevel.High,
-            "Tracers, muzzle flashes, ground impacts, smoke columns and flares around contested cities. Capped by overall FX quality.",
-            MfdStrings.Settings.UrbanBattles,
-            MfdStrings.Options.TheaterVisualsTip,
-            new[] { MfdStrings.Settings.Off, MfdStrings.Settings.Low, MfdStrings.Settings.Medium, MfdStrings.Settings.High },
-            SettingsTab.Visuals, "WORLD FX",
-            values: new[] { UrbanWarzoneLevel.Off, UrbanWarzoneLevel.Low, UrbanWarzoneLevel.Medium, UrbanWarzoneLevel.High });
+        WarzoneVisuals = wz.Entry("Visuals", UrbanWarzoneLevel.High,
+            "Legacy urban warzone visuals level (driven by [Effects] VisualQuality; kept for SimHooks compatibility).");
+        EventHandler onWarzoneChanged = (_, __) => FxBus.SetLegacyWarzoneOverride((byte)WarzoneVisuals.Value);
+        WarzoneVisuals.SettingChanged += onWarzoneChanged;
+        ctx.OnTeardown(() => WarzoneVisuals.SettingChanged -= onWarzoneChanged);
         WarzoneAudio = wz.ClientToggle("Audio", true,
             "Distant small-arms crackle and firefight ambience for the nearest hot urban zones.",
             MfdStrings.Settings.BattleAudio,
@@ -334,32 +283,5 @@ internal sealed class UnitLobotomySettings
         AirComplexPhysicsExitM = s.HostOnly("AirComplexPhysicsExitM", 3000f,
             "Distance from players/camera (meters) beyond which non-player AI aircraft revert from complex physics back to simplePhysics.",
             new AcceptableValueRange<float>(500f, 22000f));
-    }
-}
-
-internal sealed class AirFormationSettings
-{
-    public ConfigEntry<bool> Enabled { get; }
-    public ConfigEntry<int> MaxAiAircraftPerSide { get; }
-    public ConfigEntry<int> MaxActivePackagesPerSide { get; }
-    public ConfigEntry<float> AutoSortieIntervalSeconds { get; }
-    public ConfigEntry<bool> AllowAirborneIngressSpawn { get; }
-
-    public AirFormationSettings(ModuleContext ctx)
-    {
-        SettingsSection s = ctx.Settings("AirFormations");
-        Enabled = s.Switch("Enabled", true,
-            "Enable TheaterAirDirector to launch and task cohesive 2/4/6-ship fixed-wing and helicopter formations automatically and from STR AIR & OPS.");
-        MaxAiAircraftPerSide = s.HostOnly("MaxAiAircraftPerSide", 16,
-            "Maximum simultaneous AI aircraft per faction managed in Theater air packages.",
-            new AcceptableValueRange<int>(4, 32));
-        MaxActivePackagesPerSide = s.HostOnly("MaxActivePackagesPerSide", 5,
-            "Maximum concurrent multi-ship air/helicopter packages per faction.",
-            new AcceptableValueRange<int>(1, 10));
-        AutoSortieIntervalSeconds = s.HostOnly("AutoSortieIntervalSeconds", 22f,
-            "Seconds between automatic Theater AI air/helicopter formation package launches per faction.",
-            new AcceptableValueRange<float>(15f, 180f));
-        AllowAirborneIngressSpawn = s.HostOnly("AllowAirborneIngressSpawn", true,
-            "Allow airborne formation ingress spawns via AirStart when airbase hangars or runways are full or damaged.");
     }
 }

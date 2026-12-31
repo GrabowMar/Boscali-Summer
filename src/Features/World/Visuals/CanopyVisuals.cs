@@ -280,6 +280,7 @@ internal sealed class CanopyDropletSim
 
     private static readonly int FlowTilesId = Shader.PropertyToID("_FlowTiles");
     private static readonly int RainId = Shader.PropertyToID("_Rain");
+    private static readonly int SplashId = Shader.PropertyToID("_Splash");
     private static readonly int SpeedId = Shader.PropertyToID("_SpeedN");
     private static readonly int ShearId = Shader.PropertyToID("_Shear");
     private static readonly int CondensationId = Shader.PropertyToID("_Condensation");
@@ -305,12 +306,14 @@ internal sealed class CanopyDropletSim
 
     internal bool Update(Material updateMaterial, IReadOnlyList<CanopySurface> surfaces,
         Vector2[] flowsTiles, float rain, float speedNorm, float shear, float dt,
-        float condensation = 0f, float evaporation = 1f, float snow = 0f, float melt = 0f)
+        float condensation = 0f, float evaporation = 1f, float snow = 0f, float melt = 0f,
+        float splash = 0f, int maxSubsteps = MaxSubsteps)
     {
         if (updateMaterial == null || surfaces == null) return false;
         updateMaterial.SetFloat(SnowId, Mathf.Clamp01(snow));
         updateMaterial.SetFloat(MeltId, Mathf.Max(0f, melt));
         updateMaterial.SetFloat(ShearId, Mathf.Clamp01(shear));
+        updateMaterial.SetFloat(SplashId, Mathf.Clamp01(splash));
 
         int activePanes = 0;
         float fastest = 0f;
@@ -325,7 +328,7 @@ internal sealed class CanopyDropletSim
         if (activePanes == 0 || pendingTime + 0.000001f < (fastest > FastFlowTiles ? FastStepSeconds : StepSeconds)) return false;
         float step = Mathf.Min(pendingTime, 0.05f);
         pendingTime -= step;
-        int subs = Mathf.Clamp(Mathf.CeilToInt(fastest * step * StateSize / MaxTexelsPerBlit), 1, MaxSubsteps);
+        int subs = Mathf.Clamp(Mathf.CeilToInt(fastest * step * StateSize / MaxTexelsPerBlit), 1, Mathf.Clamp(maxSubsteps, 1, MaxSubsteps));
         int subCap = Mathf.Max(1, MaxBlitsPerStep / activePanes);
         if (subs > subCap) subs = subCap;
         float sub = step / subs;
@@ -401,8 +404,8 @@ internal sealed class CanopyDropletSim
 
     private static void ReleaseTargets(Pane pane)
     {
-        if (pane.Read != null) { FxRtPool.Disown(pane.Read); UnityEngine.Object.Destroy(pane.Read); pane.Read = null; }
-        if (pane.Write != null) { FxRtPool.Disown(pane.Write); UnityEngine.Object.Destroy(pane.Write); pane.Write = null; }
+        if (pane.Read != null) { FxRtPool.Disown(pane.Read); pane.Read.Release(); UnityEngine.Object.Destroy(pane.Read); pane.Read = null; }
+        if (pane.Write != null) { FxRtPool.Disown(pane.Write); pane.Write.Release(); UnityEngine.Object.Destroy(pane.Write); pane.Write = null; }
     }
 
     private static void EnsureTargets(Pane pane)
@@ -422,8 +425,8 @@ internal sealed class CanopyDropletSim
             autoGenerateMips = false,
             hideFlags = HideFlags.HideAndDontSave
         };
-        if (!target.Create()) { UnityEngine.Object.Destroy(target); return null; }
-        if (!FxRtPool.Own(target)) { UnityEngine.Object.Destroy(target); return null; }
+        if (!target.Create()) { target.Release(); UnityEngine.Object.Destroy(target); return null; }
+        if (!FxRtPool.Own(target)) { target.Release(); UnityEngine.Object.Destroy(target); return null; }
         Graphics.SetRenderTarget(target);
         GL.Clear(false, true, Color.clear);
         Graphics.SetRenderTarget(null);
@@ -494,7 +497,7 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass
             filterMode = FilterMode.Trilinear,
             hideFlags = HideFlags.HideAndDontSave,
         };
-        if (!FxRtPool.Own(created)) { UnityEngine.Object.Destroy(created); return false; }
+        if (!FxRtPool.Own(created)) { created.Release(); UnityEngine.Object.Destroy(created); return false; }
         target = created;
         return true;
     }
@@ -503,6 +506,7 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass
     {
         if (target == null) return;
         FxRtPool.Disown(target);
+        target.Release();
         UnityEngine.Object.Destroy(target);
         target = null;
     }
@@ -512,8 +516,9 @@ internal sealed class CanopySceneCopy : ScriptableRenderPass, ICommandBufferPass
         if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
         hooked = false;
         if (target == null) return;
+        float holdSeconds = FxBus.Scales.RenderTargets < CloudCacheBudget.FullScaleThreshold ? 1f : 5f;
         if (parkedAt < 0f) parkedAt = Time.unscaledTime;
-        else if (Time.unscaledTime - parkedAt > 5f) Dispose();
+        else if (Time.unscaledTime - parkedAt > holdSeconds) Dispose();
     }
 
     public void Dispose()
@@ -544,6 +549,8 @@ internal sealed class CanopyShaderDressing : IClientEffect
     private static readonly int PaneBoundsId = Shader.PropertyToID("_PaneBounds");
     private static readonly int SceneTexId = Shader.PropertyToID("_SceneTex");
     private static readonly int SnowId = Shader.PropertyToID("_Snow");
+    private static readonly int CloudMistId = Shader.PropertyToID("_CloudMist");
+    private static readonly int FlashColorId = Shader.PropertyToID("_FlashColor");
 
     private const float PatternDensity = 3f;
     // Tiles per second of runoff: per G the water feels, and per m/s of slipstream.
@@ -558,9 +565,10 @@ internal sealed class CanopyShaderDressing : IClientEffect
     private Vector3 sunDirection = Vector3.zero;
     private Color sunColor = Color.black;
     private Color fogColor = new Color(0.55f, 0.6f, 0.68f, 1f);
+    private Color flashColor = Color.clear;
     private bool refract;
     private Texture scene;
-    private float recentLiquid, frost, snowfall, snowCover, melt;
+    private float recentLiquid, frost, snowfall, snowCover, melt, lastSplash, cloudMist;
 
     public string EffectId => "canopy";
 
@@ -575,43 +583,53 @@ internal sealed class CanopyShaderDressing : IClientEffect
         state["fx.canopy.panes"] = sim.PaneCount;
         state["fx.canopy.materials"] = (material != null ? 1 : 0) + (updateMaterial != null ? 1 : 0);
         state["fx.canopy.frost"] = frost;
+        state["fx.canopy.splash"] = lastSplash;
+        state["fx.canopy.cloudMist"] = cloudMist;
     }
 
-    internal void SetLighting(Vector3 sunDirWorld, Color sun, Color fog, bool sceneRefraction)
+    internal void SetLighting(Vector3 sunDirWorld, Color sun, Color fog, bool sceneRefraction, Color flash = default)
     {
         sunDirection = sunDirWorld;
         sunColor = sun;
         fogColor = fog;
+        flashColor = flash;
         refract = sceneRefraction;
     }
 
     internal void SetScene(Texture sceneTexture) => scene = sceneTexture;
 
-    internal void SetColdMoisture(float temperatureC, float deposition, float dt, float snowfall = 0f)
+    internal void SetColdMoisture(float temperatureC, float deposition, float dt, float snowfall = 0f,
+        float cloudCondensation = 0f, float altitudeM = 0f)
     {
         float step = Mathf.Clamp(dt, 0f, 0.1f);
+        cloudMist = Mathf.Clamp01(cloudCondensation);
         recentLiquid = Mathf.Max(Mathf.Clamp01(deposition), Mathf.MoveTowards(recentLiquid, 0f, step / 90f));
         float snowFrost = Mathf.Lerp(0.35f, 0.6f, Mathf.Clamp01(-temperatureC / 5f));
-        float target = Mathf.Max(AtmosphericSurfaceMath.ColdTarget(temperatureC, recentLiquid), snowFrost * Mathf.Clamp01(snowfall * 2.5f));
-        frost = Mathf.MoveTowards(frost, target, step / (target > frost ? 45f : 90f));
+        float coldTarget = WaterSplashMath.CloudPerimeterFrostTarget(temperatureC, cloudMist, altitudeM, recentLiquid);
+        float target = Mathf.Max(coldTarget, snowFrost * Mathf.Clamp01(snowfall * 2.5f));
+        frost = Mathf.MoveTowards(frost, target, step / (target > frost ? 24f : 55f));
         this.snowfall = Mathf.Clamp01(snowfall);
         snowCover = Mathf.MoveTowards(snowCover, this.snowfall, step / (this.snowfall > snowCover ? 2f : 20f));
         melt = CanopyShaderParams.SnowMelt(temperatureC);
     }
 
     internal float SnowCover => snowCover;
+    internal float FrostCover => frost;
 
     internal void UpdateSim(IReadOnlyList<CanopySurface> surfaces, float rain,
-        float speedNorm, Vector3 slipWorld, Vector3 apparentG, Vector3 aircraftUp, float dt, float condensation = 0f, float evaporation = 1f)
+        float speedNorm, Vector3 slipWorld, float dt, float condensation = 0f, float evaporation = 1f,
+        float splash = 0f, Vector3? apparentGravityWorld = null, int maxSubsteps = 3, Vector3? aircraftUp = null)
     {
+        lastSplash = Mathf.Clamp01(splash);
         if (surfaces == null || surfaces.Count == 0 ||
-            (rain <= 0.001f && condensation <= 0.001f && snowfall <= 0.001f && sim.PaneCount == 0)) return;
+            (rain <= 0.001f && lastSplash <= 0.001f && condensation <= 0.001f && snowfall <= 0.001f && sim.PaneCount == 0)) return;
         if (updateMaterial == null)
         {
             Shader updateShader = CanopyShaderBundle.GetUpdateShader();
             if (updateShader == null || !updateShader.isSupported) return;
             updateMaterial = new Material(updateShader) { name = "BoscaliCanopyDroplets", hideFlags = HideFlags.HideAndDontSave };
         }
+        Vector3 gravWorld = apparentGravityWorld ?? Vector3.down;
         int count = Mathf.Min(surfaces.Count, flowsTiles.Length);
         for (int i = 0; i < count; i++)
         {
@@ -619,20 +637,20 @@ internal sealed class CanopyShaderDressing : IClientEffect
             if (surface.Renderer == null || surface.Mesh == null) { flowsTiles[i] = Vector2.zero; continue; }
             Transform glass = surface.Renderer.transform;
             int axis = MapAxis(surface.Mesh);
-            Vector3 flowObj = glass.InverseTransformDirection(apparentG * RunoffPerG + slipWorld * RunoffPerAirspeed);
-            flowsTiles[i] = ProjectFlow(flowObj, axis) + RakeClimb(flowObj, glass.InverseTransformDirection(aircraftUp), surface.Mesh.bounds.size, axis);
+            Vector3 flowObj = glass.InverseTransformDirection(gravWorld * RunoffPerG + slipWorld * RunoffPerAirspeed);
+            flowsTiles[i] = ProjectFlow(flowObj, axis) + RakeClimb(flowObj, glass.InverseTransformDirection(aircraftUp ?? Vector3.up), surface.Mesh.bounds.size, axis);
         }
         using (FxBus.Time("canopy"))
         {
             sim.Update(updateMaterial, surfaces, flowsTiles,
-                rain, speedNorm, CanopyShaderParams.Shear(slipWorld.magnitude, apparentG.magnitude), dt, condensation, evaporation, snowfall, melt);
+                rain, speedNorm, CanopyShaderParams.Shear(slipWorld.magnitude, gravWorld.magnitude), dt, condensation, evaporation, snowfall, melt, lastSplash, maxSubsteps);
         }
     }
 
     internal bool Draw(IReadOnlyList<CanopySurface> surfaces, Camera camera, float wetness, float lightLevel)
     {
         if (camera == null || surfaces == null || surfaces.Count == 0) return false;
-        if (wetness <= 0.001f && frost <= 0.001f && snowCover <= 0.001f) { sim.Release(); return false; }
+        if (wetness <= 0.001f && frost <= 0.001f && snowCover <= 0.001f && cloudMist <= 0.001f) { sim.Release(); return false; }
         if (material == null)
         {
             Shader shader = CanopyShaderBundle.GetShader();
@@ -644,6 +662,8 @@ internal sealed class CanopyShaderDressing : IClientEffect
         properties.SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
         properties.SetColor(ShaderIds.SunColor, sunColor);
         properties.SetColor(FogColorId, fogColor);
+        properties.SetFloat(CloudMistId, cloudMist);
+        properties.SetColor(FlashColorId, flashColor);
         bool refracting = refract && scene != null;
         properties.SetFloat(RefractId, refracting ? 1f : 0f);
         if (refracting) properties.SetTexture(SceneTexId, scene);
@@ -660,7 +680,7 @@ internal sealed class CanopyShaderDressing : IClientEffect
                 (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0) continue;
             int key = CanopyDropletSim.KeyFor(renderer.GetInstanceID(), surface.Submesh);
             RenderTexture state = sim.StateFor(key);
-            if (state == null && frost <= 0.001f) continue;
+            if (state == null && frost <= 0.001f && cloudMist <= 0.001f) continue;
             Vector2 salt = sim.SaltFor(key);
             properties.SetTexture(DropTexId, state != null ? (Texture)state : Texture2D.blackTexture);
             properties.SetVector(SaltId, new Vector4(salt.x, salt.y, 0f, 0f));
@@ -710,8 +730,228 @@ internal sealed class CanopyShaderDressing : IClientEffect
         material = null;
         if (updateMaterial != null) UnityEngine.Object.Destroy(updateMaterial);
         updateMaterial = null;
-        recentLiquid = frost = snowfall = snowCover = melt = 0f;
+        recentLiquid = frost = snowfall = snowCover = melt = lastSplash = cloudMist = 0f;
+        flashColor = Color.clear;
     }
 
     internal void ClearWater() => sim.Release();
+}
+
+/// <summary>
+/// Deep controller unifying cockpit canopy wetness from rain, cloud moisture, low-altitude sea/lake skim spray, hovering
+/// rotor/VTOL downwash over water, and nearby ordnance/crash water splashes — including tier-gated scene refraction,
+/// substep budgets, high-G streak acceleration, and fallback particle drops.
+/// </summary>
+internal sealed class CanopyWaterController
+{
+    internal struct FrameInput
+    {
+        internal bool IsCockpit;
+        internal bool ShaderAllowed;
+        internal bool PipelineOpaqueTexture;
+        internal byte CanopyTier;
+        internal Aircraft Aircraft;
+        internal Transform CockpitRoot;
+        internal Camera GlassCamera;
+        internal Vector3 AircraftVelocity;
+        internal Vector3 WorldWind;
+        internal float AirspeedMps;
+        internal float LiquidRain;
+        internal float RainSnow;
+        internal float Condensation;
+        internal float CloudDensity;
+        internal float Sunlight;
+        internal float AltitudeM;
+        internal float TemperatureC;
+        internal float DewpointC;
+        internal Vector3 SunDirection;
+        internal Color SunColor;
+        internal Color FogColor;
+        internal Color FlashColor;
+        internal float LightLevel;
+        internal float DeltaTime;
+        internal CanopyDropletEmitter FallbackDrops;
+        internal Action<string> LogOnce;
+    }
+
+    internal readonly CanopyShaderDressing ShaderDressing = new CanopyShaderDressing();
+    private readonly CanopySceneCopy sceneCopy = new CanopySceneCopy();
+    private IReadOnlyList<CanopySurface> surfaces;
+    private int aircraftId;
+    private float wetness;
+    private float cloudExposure;
+    private float dryTime;
+    private float impactPulse;
+    private Vector3 prevVelocity;
+    private Vector3 smoothAccel;
+    private bool hasPrevVelocity;
+    private bool loggedActive;
+
+    internal IReadOnlyList<CanopySurface> Surfaces => surfaces;
+    internal float Wetness => wetness;
+    internal float SplashDrive { get; private set; }
+    internal float CloudCondensation => cloudExposure;
+    internal int DrawnFrames { get; private set; }
+    internal bool HasWater => wetness > 0.001f || impactPulse > 0.001f || SplashDrive > 0.001f || cloudExposure > 0.001f || ShaderDressing.FrostCover > 0.001f;
+
+    /// <summary>Evaluates clear-weather water splash sources before ticking so WeatherManager wakes the canopy system.</summary>
+    internal float SampleWaterSplash(Aircraft aircraft, Camera glassCamera, bool isCockpit, byte canopyTier, float dt)
+    {
+        impactPulse = WaterSplashMath.DecaySplashPulse(impactPulse, dt);
+        if (!isCockpit || canopyTier == 0 || aircraft == null || glassCamera == null)
+        {
+            SplashDrive = 0f;
+            return 0f;
+        }
+        Vector3 eyePos = glassCamera.transform.position;
+        Vector3 craftPos = aircraft.transform.position;
+        float spawnOffsetY = aircraft.definition != null ? aircraft.definition.spawnOffset.y : 0f;
+        float waterHeight = WaterManager.GetHeightAboveWater(craftPos, 45f + spawnOffsetY);
+        float eyeWaterHeight = WaterManager.GetHeightAboveWater(eyePos, 240f);
+        float impulse = BoscaliSummer.Features.World.Patches.WaterSplashRing.ConsumeCanopyImpulse(eyePos, eyeWaterHeight);
+        if (impulse > impactPulse) impactPulse = impulse;
+
+        bool overWater = WaterSplashMath.IsOverOpenWater(waterHeight, spawnOffsetY, aircraft.radarAlt, 42f, out float bellyHeight);
+        bool poweredAirborne = !aircraft.disabled && aircraft.radarAlt > 0.35f;
+        SplashDrive = WaterSplashMath.CanopySplashDrive(
+            Mathf.Max(0f, bellyHeight), aircraft.speed, aircraft.maxRadius, poweredAirborne, overWater, impactPulse);
+        return SplashDrive;
+    }
+
+    internal void InjectSplash(float impulse01)
+    {
+        if (impulse01 > impactPulse) impactPulse = Mathf.Clamp01(impulse01);
+    }
+
+    internal void Tick(in FrameInput input)
+    {
+        int id = input.Aircraft != null ? input.Aircraft.gameObject.GetInstanceID() : 0;
+        if (id != aircraftId)
+        {
+            aircraftId = id;
+            surfaces = null;
+            wetness = 0f;
+            cloudExposure = 0f;
+            dryTime = 0f;
+            impactPulse = 0f;
+            hasPrevVelocity = false;
+            smoothAccel = Vector3.zero;
+            CanopyGlassResolver.ResetForScene();
+            ShaderDressing.Detach();
+            loggedActive = false;
+        }
+
+        if (input.IsCockpit && input.Aircraft != null && input.GlassCamera != null)
+            surfaces = CanopyGlassResolver.Resolve(input.CockpitRoot, input.GlassCamera.transform.position, input.GlassCamera.cullingMask);
+
+        bool hasGlass = surfaces != null && surfaces.Count > 0;
+        bool enabled = input.CanopyTier >= 1;
+        bool shaderRequested = enabled && input.ShaderAllowed && hasGlass;
+
+        cloudExposure = enabled && hasGlass
+            ? WaterSplashMath.AdvanceCloudCondensation(cloudExposure, input.CloudDensity, input.AirspeedMps, input.Sunlight, input.DeltaTime)
+            : 0f;
+        float activeCondensation = Mathf.Max(input.Condensation, cloudExposure);
+        float combinedMoisture = Mathf.Max(Mathf.Max(input.LiquidRain, activeCondensation), SplashDrive);
+        wetness = enabled && hasGlass
+            ? CanopyShaderParams.Wetness(wetness, combinedMoisture, input.AirspeedMps / 250f, input.DeltaTime)
+            : 0f;
+        if (enabled && hasGlass && SplashDrive > 0.04f)
+            wetness = Mathf.Max(wetness, Mathf.Clamp01(SplashDrive * 0.96f));
+        if (enabled && hasGlass && cloudExposure > 0.04f)
+            wetness = Mathf.Max(wetness, Mathf.Clamp01(cloudExposure * 0.85f));
+
+        Vector3 apparentGravity = Vector3.down;
+        if (input.IsCockpit && input.DeltaTime > 0.0005f)
+        {
+            if (hasPrevVelocity)
+            {
+                Vector3 rawAccel = (input.AircraftVelocity - prevVelocity) / input.DeltaTime;
+                if (rawAccel.sqrMagnitude > 3600f) rawAccel = Vector3.zero; // ignore teleport / respawn
+                float alpha = 1f - Mathf.Exp(-input.DeltaTime * 7f);
+                smoothAccel = Vector3.Lerp(smoothAccel, rawAccel, alpha);
+            }
+            prevVelocity = input.AircraftVelocity;
+            hasPrevVelocity = true;
+            WaterSplashMath.ApparentGravity(smoothAccel.x, smoothAccel.y, smoothAccel.z, input.CanopyTier >= 3,
+                out float gx, out float gy, out float gz);
+            apparentGravity = new Vector3(gx, gy, gz);
+        }
+        else
+        {
+            hasPrevVelocity = false;
+            smoothAccel = Vector3.zero;
+        }
+
+        Vector3 glassAirflow = input.WorldWind - input.AircraftVelocity;
+        float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);
+        bool canopyDry = wetness <= 0.001f && ShaderDressing.SnowCover <= 0.001f && SplashDrive <= 0.001f &&
+            cloudExposure <= 0.001f && ShaderDressing.FrostCover <= 0.001f;
+        dryTime = canopyDry ? dryTime + input.DeltaTime : 0f;
+        bool cockpitShader = input.IsCockpit && shaderRequested;
+
+        if (!shaderRequested || dryTime > 5f) ShaderDressing.ClearWater();
+        else if (cockpitShader)
+        {
+            ShaderDressing.UpdateSim(surfaces, input.LiquidRain, speedNorm,
+                glassAirflow, input.DeltaTime, activeCondensation,
+                CanopyShaderParams.Evaporation(input.TemperatureC, input.DewpointC),
+                SplashDrive, apparentGravity, WaterSplashMath.CanopySubstepCap(input.CanopyTier), input.Aircraft.transform.up);
+        }
+
+        bool shaderDrawn = false;
+        if (!shaderRequested) ShaderDressing.Detach();
+        else if (cockpitShader)
+            ShaderDressing.SetColdMoisture(input.TemperatureC, combinedMoisture, input.DeltaTime, input.RainSnow,
+                cloudExposure, input.AltitudeM);
+
+        bool useRefract = WaterSplashMath.UseSceneRefraction(input.CanopyTier, input.PipelineOpaqueTexture);
+        if (cockpitShader && input.GlassCamera != null)
+        {
+            ShaderDressing.SetLighting(input.SunDirection, input.SunColor, input.FogColor, useRefract, input.FlashColor);
+            if (useRefract)
+            {
+                sceneCopy.Arm(input.GlassCamera);
+                ShaderDressing.SetScene(sceneCopy.Ready(input.GlassCamera) ? sceneCopy.Texture : null);
+            }
+            else
+            {
+                sceneCopy.Dispose();
+                ShaderDressing.SetScene(null);
+            }
+
+            shaderDrawn = ShaderDressing.Draw(surfaces, input.GlassCamera,
+                dryTime <= 5f ? Mathf.Max(wetness, 0.0011f) : wetness, input.LightLevel);
+
+            if (shaderDrawn && !loggedActive)
+            {
+                loggedActive = true;
+                input.LogOnce?.Invoke("Canopy droplets active on " + surfaces.Count + " glass submeshes (tier " + input.CanopyTier + ", refract " + useRefract + ").");
+            }
+        }
+        if (!shaderDrawn) sceneCopy.Park();
+        if (shaderDrawn && DrawnFrames < int.MaxValue) DrawnFrames++;
+        if (input.FallbackDrops != null)
+            input.FallbackDrops.UpdateDrops(hasGlass ? surfaces[0] : default,
+                input.IsCockpit && !shaderDrawn ? wetness : 0f);
+    }
+
+    internal void TeardownActive()
+    {
+        ShaderDressing.Detach();
+        sceneCopy.Dispose();
+        wetness = cloudExposure = dryTime = impactPulse = SplashDrive = 0f;
+        hasPrevVelocity = false;
+        smoothAccel = Vector3.zero;
+    }
+
+    internal void ResetForScene()
+    {
+        TeardownActive();
+        CanopyGlassResolver.ResetForScene();
+        surfaces = null;
+        aircraftId = 0;
+        loggedActive = false;
+        DrawnFrames = 0;
+    }
 }

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System;
-using System.Globalization;
+using Cysharp.Text;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine;
@@ -205,6 +205,7 @@ internal static class SkylarkCockpit
         if (canopyFrame)
         {
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             filter.sharedMesh = mesh;
             return;
         }
@@ -216,6 +217,7 @@ internal static class SkylarkCockpit
             mesh.SetTriangles(kept, s);
         }
         mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
         filter.sharedMesh = mesh;
         var riders = new List<Transform>(3);
         foreach (string rName in new[] { "Tacscreen", "MissileWarning", "MissileWarning_Lamp" })
@@ -262,6 +264,7 @@ internal static class SkylarkCockpit
             }
         }
         mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
         filter.sharedMesh = mesh;
         visual.rotation = aircraft.rotation;
         visual.localScale = Vector3.one;
@@ -1676,6 +1679,8 @@ internal static class SkylarkStatusDisplay
 
 internal sealed class SkylarkTacticalVector : MonoBehaviour
 {
+    internal static int ActiveCount;
+
     [SerializeField] private TextMeshProUGUI label;
     [SerializeField] private TextMeshProUGUI motion;
     private Aircraft aircraft;
@@ -1685,6 +1690,11 @@ internal sealed class SkylarkTacticalVector : MonoBehaviour
     private string caption;
     private float nextMotion;
     private int first = int.MinValue, second = int.MinValue;
+    private ulong motionHash;
+
+    private void OnEnable() => ActiveCount++;
+
+    private void OnDisable() => ActiveCount = Mathf.Max(0, ActiveCount - 1);
 
     internal static void Install(GameObject display)
     {
@@ -1747,7 +1757,7 @@ internal sealed class SkylarkTacticalVector : MonoBehaviour
         Rigidbody body = aircraft.CockpitRB();
         if (!aircraft.Ignition || aircraft.disabled || body == null)
         {
-            if (motion.text.Length > 0) motion.text = string.Empty;
+            AvZString.Set(motion, default(ArraySegment<char>), ref motionHash);
             first = int.MinValue;
             return;
         }
@@ -1764,7 +1774,26 @@ internal sealed class SkylarkTacticalVector : MonoBehaviour
             if (first == longitudinal && second == lateral) return;
             first = longitudinal;
             second = lateral;
-            motion.text = Drift(first, "FWD", "AFT") + "\n" + Drift(second, "RGT", "LFT");
+            using (var sb = ZString.CreateStringBuilder())
+            {
+                int absLong = Mathf.Abs(first);
+                int longWhole = absLong / 10;
+                sb.Append(first < 0 ? "AFT " : "FWD ");
+                if (longWhole < 10) sb.Append(' ');
+                sb.Append(longWhole);
+                sb.Append('.');
+                sb.Append(absLong % 10);
+                sb.Append(" M/S\n");
+                int absLat = Mathf.Abs(second);
+                int latWhole = absLat / 10;
+                sb.Append(second < 0 ? "LFT " : "RGT ");
+                if (latWhole < 10) sb.Append(' ');
+                sb.Append(latWhole);
+                sb.Append('.');
+                sb.Append(absLat % 10);
+                sb.Append(" M/S");
+                AvZString.Set(motion, sb.AsArraySegment(), ref motionHash);
+            }
         }
         else
         {
@@ -1774,11 +1803,21 @@ internal sealed class SkylarkTacticalVector : MonoBehaviour
             if (first == kmh && second == track) return;
             first = kmh;
             second = track;
-            motion.text = "GS  " + kmh.ToString().PadLeft(3) + " KM/H\nTRK " + (track < 0 ? "---" : track.ToString("000") + "°");
+            using (var sb = ZString.CreateStringBuilder())
+            {
+                sb.Append("GS  ");
+                if (kmh >= 0 && kmh < 10) sb.Append("  ");
+                else if (kmh >= 10 && kmh < 100) sb.Append(' ');
+                sb.Append(kmh);
+                sb.Append(" KM/H\nTRK ");
+                if (track < 0) sb.Append("---");
+                else
+                {
+                    sb.Append(track, "000");
+                    sb.Append('°');
+                }
+                AvZString.Set(motion, sb.AsArraySegment(), ref motionHash);
+            }
         }
     }
-
-    private static string Drift(int tenths, string positive, string negative) => (tenths < 0 ? negative : positive)
-        + " " + (Mathf.Abs(tenths) * .1f).ToString("0.0", CultureInfo.InvariantCulture).PadLeft(4) + " M/S";
-
 }

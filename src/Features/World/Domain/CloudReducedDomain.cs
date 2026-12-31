@@ -158,6 +158,14 @@ internal static class CloudJitter
         int step = frame & (Cycle - 1);
         return (step == 0 || step == 3 ? -0.25f : 0.25f, step == 0 || step == 2 ? -0.25f : 0.25f);
     }
+
+    // How far a temporal upscaler (DLSS, STP, TAA) moved this frame's picture along one axis, as a share of the screen: the
+    // difference it made to that axis' off-centre term of a perspective projection (m02 across, m12 up).
+    public static float ScreenShift(float steadyOffCentre, float renderedOffCentre)
+    {
+        float shift = 0.5f * (steadyOffCentre - renderedOffCentre);
+        return Scalar.IsFinite(shift) ? shift : 0f;
+    }
 }
 
 // How much of a new frame goes into the blend. Right after a reset the history holds one look at a texel, then two: weighting each
@@ -302,4 +310,16 @@ internal static class CloudCacheAltitude
         sLo = SliceY(v0, yMin, ySpan, power) - 250f;
         sHi = SliceY(v1, yMin, ySpan, power) + 250f;
     }
+}
+
+/// <summary>
+/// Chooses the starting slice-depth reduction level for the 3D cloud cache from the active RT budget scale.
+/// Default (scale >= 0.99) keeps full depth (level 0); reduced/FAST budgets start at half depth (level 1).
+/// </summary>
+internal static class CloudCacheBudget
+{
+    public const float FullScaleThreshold = 0.99f;
+
+    public static int StartLevel(float renderTargetScale) =>
+        Scalar.IsFinite(renderTargetScale) && renderTargetScale < FullScaleThreshold ? 1 : 0;
 }

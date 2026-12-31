@@ -24,6 +24,9 @@ internal static class MegaplaneGuns
     internal static WeaponInfo Perun { get; private set; }
     internal static WeaponInfo Zarnitsa { get; private set; }
     internal static WeaponInfo Coil { get; private set; }
+    // Aircraft whose automatic turrets hang on battery mounts and share the fire, safety and network patches.
+    internal static bool AnyLive => MegaplaneTemplate.LiveCount > 0 || Hc90Template.LiveCount > 0;
+    internal static bool Carries(Unit unit) => MegaplaneTemplate.Is(unit) || Hc90Template.Is(unit as Aircraft);
     internal static bool IsBattery(WeaponInfo info) => info != null && (info == Coil || info == Bastion || info == Perun || info == Zarnitsa);
     // VLS missile types a silo pair can be loaded with (outfit kind, missile, rounds per cell), forward default first.
     internal static List<(string Kind, WeaponInfo Info, int Rounds)> SiloKinds { get; } = new List<(string, WeaponInfo, int)>();
@@ -772,6 +775,7 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
     private Weapon[] localWeapons;
 
     internal Turret Turret => turret;
+    internal string PartName => part != null ? part.name : string.Empty;
     // Capture the donor's own barrels before its station is merged with other turrets.
     // Each refit can then restore a previously unloaded sibling battery.
     internal Weapon[] LocalWeapons(WeaponStation station)

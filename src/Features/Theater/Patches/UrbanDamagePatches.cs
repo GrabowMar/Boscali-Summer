@@ -14,19 +14,6 @@ internal static class ShellDamagePatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingTakeDamage;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Postfix(MapBuilding __instance)
-    {
-        if (__instance == null || !GameAccess.IsServer()) return;
-        ZoneGarrisonManager.NoteShellDamage(__instance);
-    }
-}
-
-[HarmonyPatch]
-internal static class StrongpointClientGuardPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.NativeCore.MapBuildingTakeDamage;
-    private static bool Prepare() => TargetMethod() != null;
-
     private static bool Prefix(MapBuilding __instance)
     {
         if (GameAccess.IsServer()) return true;
@@ -39,6 +26,12 @@ internal static class StrongpointClientGuardPatch
             PatchGuard.Report("Garrisons.StrongpointClientGuard", e);
             return true;
         }
+    }
+
+    private static void Postfix(MapBuilding __instance)
+    {
+        if (__instance == null || !GameAccess.IsServer()) return;
+        ZoneGarrisonManager.NoteShellDamage(__instance);
     }
 }
 
@@ -53,14 +46,21 @@ internal static class JoinedGunfirePatch
     private static bool Prepare() => TargetMethod() != null;
 
     private static void Prefix(bool ___impacted, Vector3 ___velocity, GlobalPosition ___position, Transform muzzle,
-        out (bool impacted, Vector3 from, float speedSq) __state) =>
-        __state = (___impacted, muzzle != null ? muzzle.position : ___position.ToLocalPosition(), ___velocity.sqrMagnitude);
+        Unit owner, bool visualOnly, out (bool impacted, Vector3 from, float speedSq) __state)
+    {
+        if (!visualOnly || ___impacted || !GameAccess.IsServer() || owner == null || !owner.remoteSim)
+        {
+            __state = (true, default, 0f);
+            return;
+        }
+        __state = (false, muzzle != null ? muzzle.position : ___position.ToLocalPosition(), ___velocity.sqrMagnitude);
+    }
 
     private static void Postfix((bool impacted, Vector3 from, float speedSq) __state, bool ___impacted,
         GlobalPosition ___position, WeaponInfo info, Unit owner, bool visualOnly)
     {
-        if (!visualOnly || __state.impacted || !___impacted || info == null || owner == null || !owner.remoteSim ||
-            !GameAccess.IsServer()) return;
+        if (!visualOnly || __state.impacted || !___impacted || !GameAccess.IsServer() || info == null ||
+            owner == null || !owner.remoteSim) return;
         try
         {
             Vector3 at = ___position.ToLocalPosition();

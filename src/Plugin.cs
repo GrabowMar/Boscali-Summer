@@ -14,10 +14,14 @@ namespace BoscaliSummer;
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.marci.boscalisummer";
+#if BOSCALI_CORE
+    public const string PluginName = "Boscali Summer - Core";
+#else
     public const string PluginName = "Boscali Summer";
+#endif
     // BepInEx 5 parses a numeric System.Version. The UI and lobby handshake use the full release label.
-    internal const string LoaderVersion = "0.3.0.1";
-    public const string PluginVersion = "0.3.0.1";
+    internal const string LoaderVersion = "0.2.21";
+    public const string PluginVersion = "0.2.21";
 
     internal static new ManualLogSource Logger { get; private set; }
     internal static SettingsRegistry Settings { get; private set; }
@@ -86,21 +90,40 @@ public sealed class Plugin : BaseUnityPlugin
         // Before anything is built: labels are read once, when a panel or a settings row is made.
         BoscaliSummer.Core.Avionics.AvionicsLanguage.Load(Settings.Ui.Language.Value);
 
+        BoscaliSummer.Core.Effects.AssetStore.SetBundleCacheDirectory(
+            System.IO.Path.Combine(Paths.CachePath, "BoscaliSummer", "bsa-bundles"));
         if (BoscaliSummer.Core.Effects.AssetStore.Mount() == 0)
-            Logger.LogError("no mod assets found in BoscaliSummer.dll or adjacent assets/ folder - re-download BoscaliSummer.dll");
+        {
+            string dllName = System.IO.Path.GetFileName(typeof(Plugin).Assembly.Location);
+            if (string.IsNullOrEmpty(dllName)) dllName = "BoscaliSummer.dll";
+            Logger.LogError($"no mod assets found in {dllName}, adjacent BoscaliSummer.bsa, or assets/ folder - re-download {PluginName}");
+        }
         BoscaliSummer.Core.Avionics.AvionicsBootstrap.Configure(Paths.ConfigPath, Logger.LogInfo, Logger.LogWarning);
 
         // BepInEx rewrites the whole settings file for every setting a module registers, some 400 times: save once, after them.
         bool saveOnSet = Config.SaveOnConfigSet;
         Config.SaveOnConfigSet = false;
+#if BOSCALI_CORE
+        try { mod = BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose, deferReport: true); }
+#else
         try { mod = BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose); }
+#endif
         finally { Config.SaveOnConfigSet = saveOnSet; }
         Config.Save();
+        BoscaliCore.Bind(mod, Logger);
         Logger.LogInfo($"{PluginName} {PluginVersion} loaded in {bootClock.ElapsedMilliseconds} ms. All world changes remain host authoritative.");
+    }
+
+    private void Start()
+    {
+#if BOSCALI_CORE
+        mod?.FinalizeModularStartup();
+#endif
     }
 
     private void OnDestroy()
     {
+        BoscaliCore.Unbind(mod);
         mod?.Dispose();
         mod = null;
     }

@@ -16,11 +16,10 @@ namespace BoscaliSummer.Features.Theater.Runtime;
 /// Server-side runtime coordinator for unit lobotomy settings, 4 Hz zero-alloc player/camera
 /// observer positions, immediate UnitControl wake hooks, and live telemetry counters.
 /// </summary>
-internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
+internal sealed class UnitLobotomyRuntime : ITickRunner, IFixedTickRunner, ISceneService
 {
     private const int MaxObservers = 64;
     private const float ObserverRefreshIntervalS = 0.25f;
-    private const float SettingsRefreshIntervalS = 0.50f;
 
     public static UnitLobotomyRuntime Active { get; private set; }
 
@@ -30,9 +29,11 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
     private static bool cachedGroundSleepEnabled = true;
     private static bool cachedGroundGlideEnabled = true;
     private static float cachedGroundFarLodMeters = 3500f;
+    private static float cachedGroundFarLodMetersSq = 3500f * 3500f;
     private static int cachedTurretThrottleMinUnits = 80;
     private static bool cachedAirWingmanEnabled = true;
     private static float cachedAirComplexEnterM = 2000f;
+    private static float cachedAirComplexEnterMSq = 2000f * 2000f;
     private static float cachedAirComplexExitM = 3000f;
 
     // 4 Hz cached network/possession flags so 60 Hz FixedUpdate patches avoid UnityEngine.Object P/Invoke.
@@ -44,13 +45,14 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
 
     private static readonly Vector3[] observers = new Vector3[MaxObservers];
     private static int observerCount;
+    private readonly List<GroundVehicle> glideCandidates = new List<GroundVehicle>(64);
 
     private static int aStarCalls;
     private static float aStarMaxMs;
 
     private UnitLobotomySettings settings;
+    private bool settingsSubscribed;
     private float nextObserverRefresh;
-    private float nextSettingsRefresh;
     private float lastNow;
     private int simplePhysicsAiAircraftCount;
     private int sleepingGroundUnitsCount;
@@ -61,9 +63,11 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
     public static bool GroundSettledSleep => cachedEnabled && cachedGroundSleepEnabled;
     private static bool GroundGlideEnabled => GroundSettledSleep && cachedGroundGlideEnabled && cachedIsServer;
     public static float GroundFarLodMeters => cachedGroundFarLodMeters;
+    internal static float GroundFarLodMetersSq => cachedGroundFarLodMetersSq;
     public static int TurretThrottleMinUnits => cachedTurretThrottleMinUnits;
     public static bool AirWingmanEnabled => cachedEnabled && cachedAirWingmanEnabled;
     public static float AirComplexPhysicsEnterM => cachedAirComplexEnterM;
+    internal static float AirComplexPhysicsEnterMSq => cachedAirComplexEnterMSq;
     public static float AirComplexPhysicsExitM => cachedAirComplexExitM;
     public static bool IsServerCached => cachedIsServer;
     public static bool IsHostCached => cachedIsHost;
@@ -85,7 +89,10 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
 
     internal void Configure(UnitLobotomySettings lobotomySettings)
     {
+        bool wasSub = settingsSubscribed;
+        if (wasSub) UnsubscribeSettings();
         settings = lobotomySettings;
+        if (wasSub) SubscribeSettings();
         RefreshCachedSettings();
     }
 
@@ -94,6 +101,8 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
         if (Active != null && Active != this)
             ModLog.WarnOnce("UnitLobotomyRuntime.Duplicate", "Duplicate UnitLobotomyRuntime Bind; replacing Active.");
         Active = this;
+        SubscribeSettings();
+        RefreshCachedSettings();
         RoadPathfinderPatch.OnSearchTimed = RecordAStarCall;
         RoadPathfinderPatch.DryGapBridgingEnabled = AStarEnabled;
         UnitControlState.LocalPossessionEntered += OnLocalPossessionEntered;
@@ -102,6 +111,7 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
 
     internal void Unbind()
     {
+        UnsubscribeSettings();
         UnitControlState.LocalPossessionEntered -= OnLocalPossessionEntered;
         if (RoadPathfinderPatch.OnSearchTimed == RecordAStarCall)
             RoadPathfinderPatch.OnSearchTimed = null;
@@ -114,17 +124,56 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
         if (ReferenceEquals(Active, this)) Active = null;
     }
 
+    private void OnSettingChanged(object sender, EventArgs e) => RefreshCachedSettings();
+    private void OnProfileChanged() => RefreshCachedSettings();
+
+    private void SubscribeSettings()
+    {
+        if (settingsSubscribed) return;
+        settingsSubscribed = true;
+        MissionProfile.Changed += OnProfileChanged;
+        if (settings == null) return;
+        if (settings.Enabled != null) settings.Enabled.SettingChanged += OnSettingChanged;
+        if (settings.AStarRoadPathfinder != null) settings.AStarRoadPathfinder.SettingChanged += OnSettingChanged;
+        if (settings.GroundFollowerLobotomy != null) settings.GroundFollowerLobotomy.SettingChanged += OnSettingChanged;
+        if (settings.GroundSettledSleep != null) settings.GroundSettledSleep.SettingChanged += OnSettingChanged;
+        if (settings.GroundFarGlide != null) settings.GroundFarGlide.SettingChanged += OnSettingChanged;
+        if (settings.GroundFarLodMeters != null) settings.GroundFarLodMeters.SettingChanged += OnSettingChanged;
+        if (settings.TurretThrottleMinUnits != null) settings.TurretThrottleMinUnits.SettingChanged += OnSettingChanged;
+        if (settings.AirWingmanLobotomy != null) settings.AirWingmanLobotomy.SettingChanged += OnSettingChanged;
+        if (settings.AirComplexPhysicsEnterM != null) settings.AirComplexPhysicsEnterM.SettingChanged += OnSettingChanged;
+        if (settings.AirComplexPhysicsExitM != null) settings.AirComplexPhysicsExitM.SettingChanged += OnSettingChanged;
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (!settingsSubscribed) return;
+        settingsSubscribed = false;
+        MissionProfile.Changed -= OnProfileChanged;
+        if (settings == null) return;
+        if (settings.Enabled != null) settings.Enabled.SettingChanged -= OnSettingChanged;
+        if (settings.AStarRoadPathfinder != null) settings.AStarRoadPathfinder.SettingChanged -= OnSettingChanged;
+        if (settings.GroundFollowerLobotomy != null) settings.GroundFollowerLobotomy.SettingChanged -= OnSettingChanged;
+        if (settings.GroundSettledSleep != null) settings.GroundSettledSleep.SettingChanged -= OnSettingChanged;
+        if (settings.GroundFarGlide != null) settings.GroundFarGlide.SettingChanged -= OnSettingChanged;
+        if (settings.GroundFarLodMeters != null) settings.GroundFarLodMeters.SettingChanged -= OnSettingChanged;
+        if (settings.TurretThrottleMinUnits != null) settings.TurretThrottleMinUnits.SettingChanged -= OnSettingChanged;
+        if (settings.AirWingmanLobotomy != null) settings.AirWingmanLobotomy.SettingChanged -= OnSettingChanged;
+        if (settings.AirComplexPhysicsEnterM != null) settings.AirComplexPhysicsEnterM.SettingChanged -= OnSettingChanged;
+        if (settings.AirComplexPhysicsExitM != null) settings.AirComplexPhysicsExitM.SettingChanged -= OnSettingChanged;
+    }
+
     public void ResetForScene()
     {
         observerCount = 0;
         nextObserverRefresh = 0f;
-        nextSettingsRefresh = 0f;
         lastNow = 0f;
         simplePhysicsAiAircraftCount = 0;
         sleepingGroundUnitsCount = 0;
         aStarCalls = 0;
         aStarMaxMs = 0f;
         cachedRemotePossessedIds.Clear();
+        glideCandidates.Clear();
         GroundGlide.ReleaseAll();
         RoadPathfinderPatch.ResetCache();
         GroundLobotomyState.Reset();
@@ -141,21 +190,32 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
             ResetForScene();
         lastNow = now;
 
-        if (now >= nextSettingsRefresh)
-        {
-            nextSettingsRefresh = now + SettingsRefreshIntervalS;
-            RefreshCachedSettings();
-        }
-
         if (now >= nextObserverRefresh)
         {
             nextObserverRefresh = now + ObserverRefreshIntervalS;
             RefreshObserversAndTelemetry();
         }
+    }
 
-        if (GroundGlide.Count == 0) return;
-        if (GroundGlideEnabled) GroundGlide.Tick(now);
-        else GroundGlide.ReleaseAll();
+    public void FixedTick(float fixedDt)
+    {
+        if (!GroundGlideEnabled)
+        {
+            glideCandidates.Clear();
+            if (GroundGlide.Count > 0) GroundGlide.ReleaseAll();
+            return;
+        }
+        float now = Time.timeSinceLevelLoad;
+        if (glideCandidates.Count > 0)
+        {
+            for (int i = 0; i < glideCandidates.Count; i++)
+            {
+                GroundVehicle gv = glideCandidates[i];
+                if (gv != null && !gv.disabled) GroundGlide.TryEnter(gv, now);
+            }
+            glideCandidates.Clear();
+        }
+        if (GroundGlide.Count > 0) GroundGlide.Tick(now, fixedDt);
     }
 
     private void RefreshCachedSettings()
@@ -170,6 +230,7 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
         cachedGroundFarLodMeters = settings.GroundFarLodMeters != null
             ? Mathf.Clamp(settings.GroundFarLodMeters.Value, 1500f, 15000f)
             : 3500f;
+        cachedGroundFarLodMetersSq = cachedGroundFarLodMeters * cachedGroundFarLodMeters;
         cachedTurretThrottleMinUnits = settings.TurretThrottleMinUnits != null
             ? Mathf.Clamp(settings.TurretThrottleMinUnits.Value, 40, 400)
             : 80;
@@ -177,6 +238,7 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
         cachedAirComplexEnterM = settings.AirComplexPhysicsEnterM != null
             ? Mathf.Clamp(settings.AirComplexPhysicsEnterM.Value, 0f, 15000f)
             : 2000f;
+        cachedAirComplexEnterMSq = cachedAirComplexEnterM * cachedAirComplexEnterM;
         cachedAirComplexExitM = settings.AirComplexPhysicsExitM != null
             ? Mathf.Max(cachedAirComplexEnterM + 250f, Mathf.Clamp(settings.AirComplexPhysicsExitM.Value, 500f, 22000f))
             : 3000f;
@@ -256,6 +318,7 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
         bool checkRemoteLeases = cachedIsServer && cachedIsMultiplayer;
         bool countSleeping = cachedIsServer && cachedEnabled && cachedGroundSleepEnabled;
         bool glide = GroundGlideEnabled;
+        glideCandidates.Clear();
         if (countSleeping || checkRemoteLeases)
         {
             List<Unit> allUnits = UnitRegistry.allUnits;
@@ -266,13 +329,13 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
                     Unit u = allUnits[i];
                     if (u == null || u.disabled) continue;
 
-                    if (countSleeping && u is GroundVehicle gv && gv.enabled && gv.JobFields.IsCreated)
+                    if (countSleeping && u is GroundVehicle gv && gv.JobFields.IsCreated && gv.enabled)
                     {
                         if (!gv.JobFields.Ref().monoBehaviourEnabled)
                         {
                             if (!GroundGlide.IsGliding(gv)) sleeping++;
                         }
-                        else if (glide) GroundGlide.TryEnter(gv, lastNow);
+                        else if (glide) glideCandidates.Add(gv);
                     }
 
                     if (checkRemoteLeases && u.persistentID.IsValid && u.persistentID != cachedLocalPossessedId &&
@@ -339,14 +402,18 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
             aStarMaxMs = elapsedMs;
     }
 
-    internal static float MinDistanceToPlayerMeters(GlobalPosition pos)
+    internal static float MinDistanceSqToPlayer(GlobalPosition pos)
     {
         int n = observerCount;
         if (n <= 0)
         {
             CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
             if (cam == null || cam.transform == null) return 0f;
-            return FastMath.Distance(cam.transform.GlobalPosition(), pos);
+            Vector3 cp = cam.transform.GlobalPosition().AsVector3();
+            float cdx = cp.x - pos.x;
+            float cdy = cp.y - pos.y;
+            float cdz = cp.z - pos.z;
+            return cdx * cdx + cdy * cdy + cdz * cdz;
         }
 
         float px = pos.x;
@@ -362,12 +429,12 @@ internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
             float sq = dx * dx + dy * dy + dz * dz;
             if (sq < bestSq) bestSq = sq;
         }
-        return bestSq < float.MaxValue ? Mathf.Sqrt(bestSq) : 0f;
+        return bestSq < float.MaxValue ? bestSq : 0f;
     }
 
-    internal static bool IsGroundFarLod(GlobalPosition pos)
-    {
-        float dist = MinDistanceToPlayerMeters(pos);
-        return dist >= cachedGroundFarLodMeters;
-    }
+    internal static float MinDistanceToPlayerMeters(GlobalPosition pos) =>
+        Mathf.Sqrt(MinDistanceSqToPlayer(pos));
+
+    internal static bool IsGroundFarLod(GlobalPosition pos) =>
+        MinDistanceSqToPlayer(pos) >= cachedGroundFarLodMetersSq;
 }

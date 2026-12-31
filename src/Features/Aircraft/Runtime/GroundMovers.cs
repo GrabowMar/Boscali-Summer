@@ -53,6 +53,7 @@ internal sealed class GroundRams : MonoBehaviour
 {
     [SerializeField] private Transform[] cylinders, rods;
     [SerializeField] private Vector3[] cylinderAxes, rodAxes; // towards the other pin at rest, in the half's own parent
+    private Vector3[] lastSpans;
 
     // Nodes `<name>_barrel` and `<name>_rod`.
     internal static void Attach(GroundBuild build, params string[] names)
@@ -87,12 +88,21 @@ internal sealed class GroundRams : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (cylinders == null || cylinders.Length == 0) return;
+        CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
+        Transform camTf = camMgr != null && camMgr.mainCamera != null ? camMgr.mainCamera.transform
+            : (Camera.main != null ? Camera.main.transform : null);
+        if (camTf != null && (camTf.position - transform.position).sqrMagnitude > 160000f) return;
+
+        if (lastSpans == null || lastSpans.Length != cylinders.Length) lastSpans = new Vector3[cylinders.Length];
         for (int i = 0; i < cylinders.Length; i++)
         {
             Transform cylinder = cylinders[i], rod = rods[i];
             if (cylinder == null || rod == null) continue;
             Vector3 span = rod.position - cylinder.position;
             if (span.sqrMagnitude < 1e-6f) continue;
+            if ((span - lastSpans[i]).sqrMagnitude < 1e-6f) continue;
+            lastSpans[i] = span;
             cylinder.localRotation = Quaternion.FromToRotation(cylinderAxes[i], cylinder.parent.InverseTransformDirection(span));
             rod.localRotation = Quaternion.FromToRotation(rodAxes[i], rod.parent.InverseTransformDirection(-span));
         }

@@ -42,6 +42,7 @@ internal sealed class GroundTrain : MonoBehaviour
 
     private readonly TrainWay way = new TrainWay();
     private readonly TrainHelm helm = new TrainHelm();
+    private readonly TrainRailLock railLock = new TrainRailLock();
     private readonly TrainStand[] stands = new TrainStand[TrainCar.All.Length];
     private Func<Vec3, float> railHeight;
     private GlobalPosition anchor;                        // the way is recorded from here: the world's origin moves
@@ -85,6 +86,7 @@ internal sealed class GroundTrain : MonoBehaviour
     {
         All.Remove(this);
         helm.LetGo();
+        railLock.Reset();
         if (bed != null) bed.Hide();
     }
 
@@ -101,29 +103,33 @@ internal sealed class GroundTrain : MonoBehaviour
         if (!apart) KeepApart();
         frame = anchor.ToLocalPosition();
         Vector3 local = transform.position - transform.up * railBelow - frame, forward = transform.forward;
-        bool moved = true;
-        if (way.Laid == 0 || (local - lastAt).sqrMagnitude > TrainWay.JumpM * TrainWay.JumpM)
+        bool jumped = way.Laid == 0 || (local - lastAt).sqrMagnitude > TrainWay.JumpM * TrainWay.JumpM;
+        bool moved = jumped || (local - lastAt).sqrMagnitude > 1e-8f || (forward - lastAhead).sqrMagnitude > 1e-10f || railLock.IsBlending;
+        if (jumped)
         {
+            railLock.Reset();
             anchor = (local + frame).ToGlobalPosition();
             frame = anchor.ToLocalPosition();
-            Take(Vector3.zero, forward);
+            local = Vector3.zero;
+            EvaluateRail(local, forward, Time.deltaTime, immediate: true, out Vec3 railAt, out Vec3 railAhead);
+            Take(local, forward, railAt, railAhead);
             way.Lay(at, ahead, railHeight ??= RailHeight);
         }
-        else if ((local - lastAt).sqrMagnitude > 1e-8f || (forward - lastAhead).sqrMagnitude > 1e-10f)
+        else if (moved)
         {
-            Take(local, forward);
+            EvaluateRail(local, forward, Time.deltaTime, immediate: OnShow, out Vec3 railAt, out Vec3 railAhead);
+            Take(local, forward, railAt, railAhead);
             way.Lags = !vehicle.LocalSim; // elsewhere its heading is smoothed
             if (OnShow) way.Lay(at, ahead, railHeight);
             else way.Step(at, ahead, railHeight);
         }
-        else moved = false;
 
         if (moved)
         {
             way.Stand(stands);
             for (int i = 0; i < cars.Length; i++)
                 cars[i].SetPositionAndRotation(frame + stands[i].Middle.ToUnity(), Quaternion.LookRotation(stands[i].Forward.ToUnity(), Vector3.up));
-            if (!GameManager.IsHeadless) PoseGear();
+            if (!GameManager.IsHeadless && (Shows(head) || Shows(tail)) && NearCamera(600f)) PoseGear();
         }
         if (gone) return;
         if (vehicle.disabled && !Shows(head) && !Shows(tail))
@@ -138,15 +144,40 @@ internal sealed class GroundTrain : MonoBehaviour
 
     private static bool Shows(Renderer car) => car != null && car.enabled && car.gameObject.activeInHierarchy;
 
+    private bool NearCamera(float maxDistance)
+    {
+        CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
+        Transform camTf = camMgr != null && camMgr.mainCamera != null ? camMgr.mainCamera.transform
+            : (Camera.main != null ? Camera.main.transform : null);
+        return camTf == null || (camTf.position - transform.position).sqrMagnitude <= maxDistance * maxDistance;
+    }
+
     // Where it is put down by hand or turned on a stand it has not come from anywhere.
     private static bool OnShow => GameManager.gameState == GameState.Editor || GameManager.gameState == GameState.Encyclopedia;
 
-    private void Take(Vector3 local, Vector3 forward)
+    private void EvaluateRail(Vector3 rawLocal, Vector3 rawForward, float dt, bool immediate, out Vec3 railAt, out Vec3 railAhead)
+    {
+        Vec3 localVec = rawLocal.ToVec3();
+        Vec3 fwdVec = rawForward.ToVec3();
+        if (!MapRailState.HasRails)
+        {
+            if (railLock.Locked || railLock.SnapBlend > 0f) railLock.Reset();
+            railAt = localVec;
+            railAhead = fwdVec;
+            return;
+        }
+        var globalPos = new Vec3(anchor.x + localVec.X, anchor.y + localVec.Y, anchor.z + localVec.Z);
+        bool hasSample = MapRailState.TrySample(globalPos, fwdVec, railLock.SearchRadiusM, out MapRailSample sample);
+        Vec3 snappedGlobal = railLock.Update(globalPos, fwdVec, hasSample, in sample, dt, immediate, out railAhead);
+        railAt = new Vec3(snappedGlobal.X - anchor.x, snappedGlobal.Y - anchor.y, snappedGlobal.Z - anchor.z);
+    }
+
+    private void Take(Vector3 local, Vector3 forward, Vec3 railAt, Vec3 railAhead)
     {
         lastAt = local;
         lastAhead = forward;
-        at = local.ToVec3();
-        ahead = forward.ToVec3();
+        at = railAt;
+        ahead = railAhead;
     }
 
     internal uint Id => vehicle.persistentID.Id;
@@ -171,9 +202,15 @@ internal sealed class GroundTrain : MonoBehaviour
         if (way.Retrace(places, ahead, railHeight)) lastAhead = Vector3.zero; // the cars stand elsewhere now
     }
 
-    // How high our rails would lie at this place: on the ground there, or level where there is none.
+    // How high our rails would lie at this place: on a permanent map rail, on the ground there, or level where there is none.
     private float RailHeight(Vec3 place)
     {
+        if (MapRailState.HasRails)
+        {
+            var global = new Vec3(anchor.x + place.X, anchor.y + place.Y, anchor.z + place.Z);
+            if (MapRailState.TryHeight(global, TrainRailLock.SnapExitM, out float railheadY))
+                return railheadY - anchor.y;
+        }
         Vector3 from = frame + place.ToUnity() + Vector3.up * RayUpM;
         return Physics.Raycast(from, Vector3.down, out RaycastHit hit, RayUpM + RayDownM, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)
             ? hit.point.y - frame.y + RailM : place.Y;
@@ -201,6 +238,11 @@ internal sealed class GroundTrain : MonoBehaviour
 
     private void LayTrack(bool moved)
     {
+        if (railLock.SuppressTrackBed)
+        {
+            if (bed != null && !bed.Hidden) bed.Hide();
+            return;
+        }
         if (bed == null)
         {
             if (panels == null || panels.Length == 0 || GameManager.IsHeadless || Datum.origin == null) return;
@@ -253,7 +295,15 @@ internal sealed class GroundTrain : MonoBehaviour
         }
         Vector3 spin = body.angularVelocity;
         float speed = Vector3.Dot(body.linearVelocity, transform.forward);
-        float rate = helm.Hold(wheel, speed, at, ahead, way, Time.fixedDeltaTime);
+        float steer = wheel;
+        if (railLock.Locked && MapRailState.HasRails && speed >= -0.2f)
+        {
+            GlobalPosition gp = (transform.position - transform.up * railBelow).ToGlobalPosition();
+            Vec3 fwd = transform.forward.ToVec3();
+            if (MapRailState.TrySample(new Vec3(gp.x, gp.y, gp.z), fwd, TrainRailLock.SnapExitM, out MapRailSample railSample))
+                steer = TrainRailLock.GuideWheel(wheel, speed, fwd, in railSample, helm.LimitDegPerS(speed));
+        }
+        float rate = helm.Hold(steer, speed, at, ahead, way, Time.fixedDeltaTime);
         spin.y = helm.Before(rate, spin.y * Mathf.Rad2Deg) * Mathf.Deg2Rad;
         body.angularVelocity = spin;
     }

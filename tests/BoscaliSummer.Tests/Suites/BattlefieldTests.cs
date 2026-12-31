@@ -269,6 +269,7 @@ internal static class BattlefieldTests
         TestRunner.Run("one order reaches every selected group and changes only what it says", () =>
         {
             WarModel model = TwoTowns(out _);
+            int sector1 = model.GetSectorIdOfZone(1);
             var cmd = new WarCommandController();
             TestRunner.Assert(cmd.TakeSeat(1, 1UL, "Cmdr", null, isHost: true).Accepted, "take seat");
             for (int id = 1; id <= 3; id++)
@@ -276,16 +277,16 @@ internal static class BattlefieldTests
             model.FindGroup(1).Stance = WarGroupStance.Aggressive;
 
             var told = new List<int>();
-            WarOrderResult r = cmd.CommandGroups(model, 1, 1UL, true, new[] { 1, 2, 3 }, WarGroupMission.Garrison, 1, null, told.Add);
+            WarOrderResult r = cmd.CommandGroupsToSector(model, 1, 1UL, true, new[] { 1, 2, 3 }, sector1, WarSectorOrderKind.Garrison, null, told.Add);
             TestRunner.Assert(r.Accepted && told.Count == 2, "own groups take it, the enemy's does not");
             TestRunner.AssertEqual(WarGroupStance.Aggressive, model.FindGroup(1).Stance, "stance is left alone");
-            TestRunner.AssertEqual(WarGroupMission.Garrison, model.FindGroup(2).Mission, "mission is set");
+            TestRunner.AssertEqual(WarSectorOrderKind.Garrison, model.FindGroup(2).SectorOrder, "sector order is set");
 
-            r = cmd.CommandGroups(model, 1, 1UL, true, new[] { 1, 2 }, null, 0, WarGroupStance.HoldFire);
+            r = cmd.CommandGroupsToSector(model, 1, 1UL, true, new[] { 1, 2 }, sector1, WarSectorOrderKind.Reserve, WarGroupStance.HoldFire);
             TestRunner.Assert(r.Accepted, "stance order accepted");
-            TestRunner.AssertEqual(WarGroupMission.Garrison, model.FindGroup(1).Mission, "mission is left alone");
+            TestRunner.AssertEqual(WarSectorOrderKind.Reserve, model.FindGroup(1).SectorOrder, "reserve order is set");
             TestRunner.AssertEqual(WarGroupStance.HoldFire, model.FindGroup(2).Stance, "stance is set");
-            TestRunner.Assert(!cmd.CommandGroups(model, 1, 1UL, true, Array.Empty<int>(), null, 0, null).Accepted, "nobody selected");
+            TestRunner.Assert(!cmd.CommandGroupsToSector(model, 1, 1UL, true, Array.Empty<int>(), sector1, WarSectorOrderKind.Garrison, null).Accepted, "nobody selected");
         });
 
         TestRunner.Run("route requests wait in line, one per vehicle, a few per frame", () =>

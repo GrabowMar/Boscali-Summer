@@ -3,16 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
-public enum StrMapTool : byte
-{
-    None = 0,
-    Attack = 1,
-    Defend = 2,
-    AirPackage = 3,
-    DeployGroup = 4,
-    AssignGeneral = 5,
-}
-
 public readonly struct MapContextActionSpec
 {
     public readonly string Label;
@@ -159,6 +149,7 @@ internal static class CommandOverlayState
     public static event Action WarLayersChanged;
     public static event Action CommanderModeChanged;
     public static event Action StrSelectionChanged;
+    public static event Action StrHoverChanged;
     public static event Action<float, float, byte> OrderPingRequested;
 
     public static void NotifyAppearanceChanged() => AppearanceChanged?.Invoke();
@@ -168,18 +159,17 @@ internal static class CommandOverlayState
     public static bool WarLayerEnabled { get; private set; } = true;
     public static bool WarLayerOperation { get; private set; } = true;
     public static bool WarLayerSorties { get; private set; } = true;
-    /// <summary>The town the STR panel and the war map talk about; 0 = none.</summary>
+    /// <summary>The sector the STR panel and the war map talk about; 0 = none.</summary>
+    public static int SelectedSectorId { get; private set; }
+    /// <summary>The sector currently hovered on the tactical map; 0 = none.</summary>
+    public static int HoveredSectorId { get; private set; }
+    /// <summary>The army group currently hovered on the tactical map; 0 = none.</summary>
+    public static int HoveredGroupId { get; private set; }
+    /// <summary>The zone selected in map/ops views; 0 = none.</summary>
     public static int SelectedZoneId { get; private set; }
     public static bool CommanderMode { get; private set; }
     public static bool IsCommanderActive => CommanderMode;
-    public static StrMapTool ActiveStrTool { get; private set; }
-    public static int PendingGeneralId { get; private set; }
-    public static WarAirPackageKind PendingAirPackageKind { get; private set; }
-    public static WarGroupTemplate PendingGroupTemplate { get; private set; }
-    public static bool PendingGroupEmergencyBuy { get; private set; }
     public static bool ClusterUnitIcons { get; private set; } = true;
-    public static int SelectedAirPackageId { get; private set; }
-    public static event Action<int> StrZonePicked;
     internal static bool ProductionVisible { get; set; }
     internal static bool IndustryVisible { get; set; }
     internal static bool ResourcesVisible { get; set; } = true;
@@ -198,64 +188,40 @@ internal static class CommandOverlayState
 
     private static readonly List<ContextContributorEntry> contextContributors = new List<ContextContributorEntry>(8);
 
-    public static void PickStrZone(int zoneId)
-    {
-        if (IsCommanderActive && zoneId > 0) StrZonePicked?.Invoke(zoneId);
-    }
-
     public static void SetCommanderMode(bool active)
     {
-        bool toolCleared = !active && (ActiveStrTool != StrMapTool.None || PendingGeneralId != 0 || SelectedAirPackageId != 0 || selectedGroupIds.Count > 0);
-        if (CommanderMode == active && !toolCleared) return;
+        bool cleared = !active && selectedGroupIds.Count > 0;
+        if (CommanderMode == active && !cleared) return;
         CommanderMode = active;
         if (!active)
-        {
-            ActiveStrTool = StrMapTool.None;
-            PendingGeneralId = 0;
-            PendingGroupEmergencyBuy = false;
-            SelectedAirPackageId = 0;
             selectedGroupIds.Clear();
-        }
         CommanderModeChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
 
-    public static void SetActiveStrTool(StrMapTool tool)
+    public static void SetSelectedSector(int sectorId)
     {
-        if (ActiveStrTool == tool) return;
-        ActiveStrTool = tool;
-        CommanderModeChanged?.Invoke();
-        WarLayersChanged?.Invoke();
-    }
-
-    public static void SetPendingGeneralId(int generalId)
-    {
-        if (PendingGeneralId == generalId) return;
-        PendingGeneralId = generalId;
-        CommanderModeChanged?.Invoke();
-    }
-
-    public static void SetPendingAirPackageKind(WarAirPackageKind kind)
-    {
-        if (PendingAirPackageKind == kind) return;
-        PendingAirPackageKind = kind;
-        CommanderModeChanged?.Invoke();
-    }
-
-    public static void SetPendingGroupDeploy(WarGroupTemplate template, bool emergencyBuy)
-    {
-        if (PendingGroupTemplate == template && PendingGroupEmergencyBuy == emergencyBuy) return;
-        PendingGroupTemplate = template;
-        PendingGroupEmergencyBuy = emergencyBuy;
-        CommanderModeChanged?.Invoke();
-    }
-
-    public static void SetSelectedAirPackage(int packageId)
-    {
-        if (SelectedAirPackageId == packageId) return;
-        SelectedAirPackageId = packageId > 0 ? packageId : 0;
+        int next = sectorId > 0 ? sectorId : 0;
+        if (SelectedSectorId == next) return;
+        SelectedSectorId = next;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
+    }
+
+    public static void SetHoveredSector(int id)
+    {
+        int next = id > 0 ? id : 0;
+        if (HoveredSectorId == next) return;
+        HoveredSectorId = next;
+        StrHoverChanged?.Invoke();
+    }
+
+    public static void SetHoveredGroup(int id)
+    {
+        int next = id > 0 ? id : 0;
+        if (HoveredGroupId == next) return;
+        HoveredGroupId = next;
+        StrHoverChanged?.Invoke();
     }
 
     public static bool IsGroupSelected(int groupId)
@@ -276,7 +242,6 @@ internal static class CommandOverlayState
         if (selectedGroupIds.Count == 1 && selectedGroupIds[0] == groupId) return;
         selectedGroupIds.Clear();
         selectedGroupIds.Add(groupId);
-        SelectedAirPackageId = 0;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
@@ -313,7 +278,6 @@ internal static class CommandOverlayState
             if (id <= 0 || IsGroupSelected(id)) continue;
             selectedGroupIds.Add(id);
         }
-        SelectedAirPackageId = 0;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
@@ -332,7 +296,6 @@ internal static class CommandOverlayState
             }
         }
         selectedGroupIds.Add(groupId);
-        SelectedAirPackageId = 0;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
@@ -538,18 +501,13 @@ internal static class CommandOverlayState
         public static void Bind(ITacticalLogPort port) => TacticalLogSlot.Bind(port);
 
         public static void Unbind() => TacticalLogSlot.Unbind();
+        internal static void ClearEvents() => GameLine = null;
     }
 
     public static void ResetForScene()
     {
         CommanderMode = ProductionVisible = IndustryVisible = AvionicsTakeControlVisible = false;
-        ActiveStrTool = StrMapTool.None;
-        PendingGeneralId = 0;
-        PendingAirPackageKind = WarAirPackageKind.CapSweep;
-        PendingGroupTemplate = WarGroupTemplate.Armor;
-        PendingGroupEmergencyBuy = false;
         ClusterUnitIcons = true;
-        SelectedAirPackageId = 0;
         selectedGroupIds.Clear();
         ResourcesVisible = true;
         ResourceFilter = null;
@@ -557,6 +515,9 @@ internal static class CommandOverlayState
         WarLayerEnabled = true;
         WarLayerOperation = true;
         WarLayerSorties = true;
+        SelectedSectorId = 0;
+        HoveredSectorId = 0;
+        HoveredGroupId = 0;
         SelectedZoneId = 0;
         MapProjection.ClearHosts();
     }
@@ -564,19 +525,13 @@ internal static class CommandOverlayState
     public static void ClearBindings()
     {
         CommanderMode = ProductionVisible = IndustryVisible = AvionicsTakeControlVisible = false;
-        ActiveStrTool = StrMapTool.None;
-        PendingGeneralId = 0;
-        PendingAirPackageKind = WarAirPackageKind.CapSweep;
-        PendingGroupTemplate = WarGroupTemplate.Armor;
-        PendingGroupEmergencyBuy = false;
         ClusterUnitIcons = true;
-        SelectedAirPackageId = 0;
         selectedGroupIds.Clear();
         ResourcesVisible = true;
         ResourceFilter = null;
-        StrZonePicked = null;
         CommanderModeChanged = null;
         StrSelectionChanged = null;
+        StrHoverChanged = null;
         OrderPingRequested = null;
         contextContributors.Clear();
         SupportMapMode.Clear();
@@ -587,10 +542,14 @@ internal static class CommandOverlayState
         WarLayerEnabled = true;
         WarLayerOperation = true;
         WarLayerSorties = true;
+        SelectedSectorId = 0;
+        HoveredSectorId = 0;
+        HoveredGroupId = 0;
         SelectedZoneId = 0;
         GetTerrainGhost = null;
         SetTerrainGhost = null;
         MapProjection.Unbind();
         TacticalLog.Unbind();
+        TacticalLog.ClearEvents();
     }
 }

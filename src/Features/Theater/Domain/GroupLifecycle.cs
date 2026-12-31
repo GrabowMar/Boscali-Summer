@@ -173,19 +173,19 @@ internal static class GroupLifecycle
         return next;
     }
 
-    /// <summary>The town a side has to hold with the fewest vehicles for each road that leads out of its ground.</summary>
+    /// <summary>The owned frontline town with the fewest vehicles for each road that leads out of its ground.</summary>
     public static Zone NeediestTown(WarModel model, byte side)
     {
         Zone neediest = null;
         float least = float.MaxValue;
-        for (int i = 0; i < model.Objectives.Count; i++)
+        for (int i = 0; i < model.Zones.Count; i++)
         {
-            WarObjective o = model.Objectives[i];
-            if (o.Side != side || o.Task != WarObjectiveTask.Hold || o.Directive.Intent == WarIntent.Withdraw ||
-                !model.TryGetZone(o.ZoneId, out Zone town)) continue;
+            Zone town = model.Zones[i];
+            if (town.Owner != side) continue;
             int roads = 0;
             for (int l = 0; l < town.LinkIds.Length; l++)
                 if (model.LeadsAcross(town.LinkIds[l], side)) roads++;
+            if (roads == 0 && !town.IsBeingTaken) continue;
             model.GroupsAt(side, town.Id, out int vehicles);
             float share = (float)vehicles / Math.Max(1, roads);
             if (share >= least) continue;

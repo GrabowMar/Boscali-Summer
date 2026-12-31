@@ -9,15 +9,21 @@ internal static class PilotLookTests
     {
         TestRunner.BeginSuite("Pilot Look");
 
-        TestRunner.Run("every side and Meridian pilot gets the right suit", () =>
+        TestRunner.Run("every side gets its own pilot", () =>
         {
-            TestRunner.Assert(PilotLook.Of(SideNames.Pala, 1, "widow", true, 1) == PilotLook.Pala, "PALA");
-            TestRunner.Assert(PilotLook.Of(SideNames.Bdf, 1, "widow", true, 1) == PilotLook.Bdf, "BDF");
-            TestRunner.Assert(PilotLook.Of(SideNames.Pirates, 0, null, false, 1) == PilotLook.Bdf && PilotLook.Of(null, 0, null, false, 0) == PilotLook.Bdf, "others");
-            TestRunner.Assert(PilotLook.Of(SideNames.Pmc, 0, "x", true, 4) == PilotLook.Ronin, "the player");
-            TestRunner.Assert(PilotLook.Of(SideNames.Pmc, 1, "widow", true, 4) == PilotLook.Second, "the second seat");
-            TestRunner.Assert(PilotLook.Of(SideNames.Pmc, 0, "widow", false, 5) == PilotLook.Widow && PilotLook.Of(SideNames.Pmc, 0, "Pickle-2", false, 4) == PilotLook.Pickle, "by name");
-            TestRunner.Assert(PilotLook.Of(SideNames.Pmc, 0, null, false, 4) != PilotLook.Of(SideNames.Pmc, 0, null, false, 5), "unnamed wingmen differ");
+            TestRunner.Assert(PilotLook.Of(SideNames.Bdf) == PilotLook.Bdf && PilotLook.Of(SideNames.Pala) == PilotLook.Pala && PilotLook.Of(SideNames.Pmc) == PilotLook.Meridian, "sides");
+            TestRunner.Assert(PilotLook.Of(SideNames.Pirates) == PilotLook.Bdf && PilotLook.Of(null) == PilotLook.Bdf, "others");
+        });
+
+        TestRunner.Run("the player's pick maps onto the looks and every look has its own files", () =>
+        {
+            TestRunner.Assert(PilotLook.Pick(PilotModel.Auto, PilotLook.Pala) == PilotLook.Pala, "Auto keeps the side's");
+            for (int look = 0; look < PilotLook.Count; look++)
+            {
+                TestRunner.Assert(PilotLook.Pick((PilotModel)(look + 1), PilotLook.Pala) == look, "pick " + look);
+                TestRunner.Assert(((PilotModel)(look + 1)).ToString().ToLowerInvariant() == (look == 0 ? "bdf" : PilotLook.Mesh(look).Substring(1)), "file name " + look);
+            }
+            TestRunner.Assert(System.Enum.GetValues(typeof(PilotModel)).Length == PilotLook.Count + 1, "a setting for every look");
         });
     }
 }

@@ -20,6 +20,7 @@ internal static class ModuleGraphTests
         private readonly string[] dependencies;
         public int InstallCount { get; private set; }
         public int RollbackCount { get; private set; }
+        public int ShutdownCount { get; private set; }
 
         public MockFeatureModule(string id, string displayName, string[] dependencies = null)
         {
@@ -36,6 +37,7 @@ internal static class ModuleGraphTests
         {
             InstallCount++;
             ctx.OnTeardown(() => RollbackCount++);
+            ctx.OnShutdown(() => ShutdownCount++);
         }
     }
 
@@ -384,8 +386,11 @@ internal static class ModuleGraphTests
 
                 MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "wing" });
                 TestRunner.Assert(MissionProfile.HasRemoteBattlefieldOverrides, "override active prior to Dispose");
+                TestRunner.AssertEqual(0, wingMod.ShutdownCount + worldMod.ShutdownCount, "switching a module off for a mission keeps what the game registers once");
                 mod.Dispose();
                 mod = null;
+                TestRunner.AssertEqual(1, supportMod.ShutdownCount, "Dispose releases it");
+                TestRunner.Assert(!ModuleContext.ShuttingDown, "the shutdown mark does not outlive Dispose");
                 TestRunner.Assert(!MissionProfile.HasRemoteBattlefieldOverrides, "BoscaliMod.Dispose clears remote overrides");
                 TestRunner.AssertEqual("", MissionProfile.DisabledList, "BoscaliMod.Dispose clears local DisabledList");
             }
@@ -424,6 +429,22 @@ internal static class ModuleGraphTests
                 string[] syncedBf = MissionProfile.GetDisabledBattlefieldModules();
                 TestRunner.Assert(!syncedBf.Contains("mission"), "host battlefield mask keeps mission enabled for clients during arcade gamemodes");
                 TestRunner.AssertEqual(6, syncedBf.Length, "all 6 other battlefield modules disabled in host mask");
+
+                // World builds the mod's own maps, so a mission on one keeps it whatever the mode or the player switched off.
+                int changes = 0;
+                Action count = () => changes++;
+                MissionProfile.Changed += count;
+                try
+                {
+                    MissionProfile.HoldMaps(true);
+                    TestRunner.Assert(MissionProfile.AllowsModule("world"), "own map keeps World in an arcade mode");
+                    TestRunner.Assert(!MissionProfile.AllowsModule("weather") && !MissionProfile.AllowsModule("sea"), "weather and sea stay off");
+                    TestRunner.AssertEqual(6, MissionProfile.GetDisabledBattlefieldModules().Length, "host mask unchanged by the hold");
+                    MissionProfile.HoldMaps(false);
+                    TestRunner.Assert(!MissionProfile.AllowsModule("world"), "World is off again on a stock map");
+                    TestRunner.AssertEqual(2, changes, "modules reload when the hold starts and ends");
+                }
+                finally { MissionProfile.Changed -= count; MissionProfile.HoldMaps(false); }
 
                 // Player-level SetDisabled still honors disabling mission explicitly.
                 MissionProfile.SetRequiredDisabled(null);

@@ -63,11 +63,14 @@ internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffe
     private readonly List<MeshFilter> handles = new List<MeshFilter>(8);
     private float nextResolveAt, retryAt;
     private bool warned, active, pendingLight;
+    private bool enabledCached, pilotControlMotionOnCached, comfortOnCached;
     private float latestAmbient = 1f, latestChestLift = .5f;
     private Vector3 latestForce = Vector3.up;
 
     internal static CockpitPilot Live { get; private set; }
-    internal bool BodyActive => active && rig.Valid && settings != null && settings.PilotBodyEnabled.Value;
+    private static bool ProfilePilotBodyEnabled => FxBus.LegacyOverrides.PilotBodyEnabled ?? FxBus.Profile.PilotBodyEnabled;
+    private static bool ProfilePilotReflectionEnabled => FxBus.LegacyOverrides.PilotReflectionEnabled ?? FxBus.Profile.PilotReflectionEnabled;
+    internal bool BodyActive => active && rig.Valid && enabledCached && ProfilePilotBodyEnabled;
     public string EffectId => "cockpit-pilot";
 
     public CockpitPilot() => Live = this;
@@ -75,8 +78,42 @@ internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffe
     internal void Configure(ImmersionSettings value, KneeboardGallery gallery)
     {
         Live = this;
+        BindSettings(settings, subscribe: false);
         settings = value;
+        BindSettings(settings, subscribe: true);
+        SyncSettingsCache();
         kneeboard.Gallery = gallery;
+    }
+
+    private void BindSettings(ImmersionSettings value, bool subscribe)
+    {
+        if (value == null) return;
+        if (subscribe)
+        {
+            value.Enabled.SettingChanged += OnSettingChanged;
+            value.PilotControlMotionEnabled.SettingChanged += OnSettingChanged;
+            value.ComfortMotionEnabled.SettingChanged += OnSettingChanged;
+        }
+        else
+        {
+            value.Enabled.SettingChanged -= OnSettingChanged;
+            value.PilotControlMotionEnabled.SettingChanged -= OnSettingChanged;
+            value.ComfortMotionEnabled.SettingChanged -= OnSettingChanged;
+        }
+    }
+
+    private void OnSettingChanged(object sender, System.EventArgs e) => SyncSettingsCache();
+
+    private void SyncSettingsCache()
+    {
+        if (settings == null)
+        {
+            enabledCached = pilotControlMotionOnCached = comfortOnCached = false;
+            return;
+        }
+        enabledCached = settings.Enabled.Value;
+        pilotControlMotionOnCached = settings.PilotControlMotionEnabled.Value;
+        comfortOnCached = settings.ComfortMotionEnabled.Value;
     }
 
     internal void MarkKneeboardDirty() => kneeboard.MarkDirty();
@@ -95,6 +132,9 @@ internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffe
 
     public void Dispose()
     {
+        BindSettings(settings, subscribe: false);
+        settings = null;
+        SyncSettingsCache();
         ReleaseFx();
         if (ReferenceEquals(Live, this)) Live = null;
     }
@@ -102,8 +142,8 @@ internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffe
     internal void Tick(Aircraft aircraft, Camera camera, bool cockpitView, Vector3 forceG, float chestLift01, float ambient)
     {
         latestAmbient = ambient; latestForce = forceG; latestChestLift = chestLift01;
-        bool wantBody = settings != null && settings.Enabled.Value && settings.PilotBodyEnabled.Value;
-        bool wantReflect = settings != null && settings.Enabled.Value && settings.PilotReflectionEnabled.Value;
+        bool wantBody = enabledCached && ProfilePilotBodyEnabled;
+        bool wantReflect = enabledCached && ProfilePilotReflectionEnabled;
         active = cockpitView && aircraft != null && !aircraft.disabled && camera != null && (wantBody || wantReflect);
         if (!active)
         {
@@ -149,11 +189,11 @@ internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffe
         kneeboard.Tick();
         float yaw = inputs != null ? inputs.yaw : 0f;
         Quaternion look = Quaternion.Inverse(cockpit.rotation) * eye.transform.rotation;
-        bool motion = settings != null && settings.PilotControlMotionEnabled.Value;
-        bool comfort = settings != null && settings.ComfortMotionEnabled.Value;
+        bool motion = pilotControlMotionOnCached;
+        bool comfort = comfortOnCached;
         rig.Pose(yaw, latestForce, latestChestLift, look, Time.deltaTime, motion, comfort);
         if (pendingLight) { rig.SetLight(latestAmbient); pendingLight = false; }
-        bool reflect = settings != null && settings.PilotReflectionEnabled.Value;
+        bool reflect = enabledCached && ProfilePilotReflectionEnabled;
         reflection.Tick(rig, cockpit, eye, CockpitCamera(cameras, eye), latestAmbient, reflect);
     }
 

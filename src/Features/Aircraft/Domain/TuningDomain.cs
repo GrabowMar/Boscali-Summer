@@ -82,8 +82,8 @@ internal sealed class TuningPart
 /// </summary>
 internal static class TuningCatalog
 {
-    // Ace Combat style: every airframe shares an 8-point engineering budget; parts cost 1-3 points.
-    public const int Budget = 8;
+    // Ace Combat style: every airframe shares a 5-point engineering budget; parts cost 1-3 points.
+    public const int Budget = 5;
     public const int ChannelCount = 11;
     public const string AoaPartId = "AOA";
 
@@ -91,38 +91,38 @@ internal static class TuningCatalog
     // configs, player presets, and automated hangar probes.
     public static readonly TuningPart[] Parts =
     {
-        new TuningPart("HPT", "HIGH-PRESSURE TURBINE", TuningSlot.Engine, 3,
+        new TuningPart("HPT", "Single-crystal turbine blades", TuningSlot.Engine, 3,
             "Single-crystal turbine blades raise core pressure ratio for +8% dry thrust at +12% fuel burn.",
             new[] { TuningChannel.Thrust, TuningChannel.FuelBurn }, new[] { 1.08f, 1.12f }),
-        new TuningPart("RHI", "REHEAT INJECTORS", TuningSlot.Engine, 2,
+        new TuningPart("RHI", "Afterburner spray bars", TuningSlot.Engine, 2,
             "High-flow spraybars boost afterburner thrust +15% at +5% fuel burn.",
             new[] { TuningChannel.Reheat, TuningChannel.FuelBurn }, new[] { 1.15f, 1.05f }),
-        new TuningPart("LFS", "LEAN FUEL SCHEDULE", TuningSlot.Engine, 1,
+        new TuningPart("LFS", "Economy fuel schedule", TuningSlot.Engine, 1,
             "FADEC cruise trim cuts fuel consumption 15% for longer endurance at -3% thrust.",
             new[] { TuningChannel.FuelBurn, TuningChannel.Thrust }, new[] { 0.85f, 0.97f }),
-        new TuningPart("GLM", "RELAXED G-LIMITER", TuningSlot.FlightControl, 2,
+        new TuningPart("GLM", "Raised FBW G limit", TuningSlot.FlightControl, 2,
             "Recalibrates FBW load-factor stops +15% for tighter high-speed turns; watch pilot G-LOC.",
             new[] { TuningChannel.GLimit }, new[] { 1.15f }),
-        new TuningPart("RRU", "ROLL-RATE UNLOCK", TuningSlot.FlightControl, 2,
-            "Opens aileron and flaperon rate demand +20% for snappier defensive breaks and reversals.",
+        new TuningPart("RRU", "High-rate aileron actuators", TuningSlot.FlightControl, 2,
+            "Faster aileron and flaperon actuators raise the roll rate +20% for snappier defensive breaks and reversals.",
             new[] { TuningChannel.RollRate }, new[] { 1.2f }),
-        new TuningPart("CFC", "CONFORMAL FUEL CELLS", TuningSlot.Airframe, 2,
+        new TuningPart("CFC", "Conformal fuel tanks", TuningSlot.Airframe, 2,
             "Low-drag saddle tanks expand internal fuel capacity +20% without using weapon stations.",
             new[] { TuningChannel.FuelCapacity }, new[] { 1.2f }),
-        new TuningPart(AoaPartId, "AOA LIMITER & PADDLE", TuningSlot.FlightControl, 3,
+        new TuningPart(AoaPartId, "AoA override paddle switch", TuningSlot.FlightControl, 3,
             "Raises carefree alpha ceiling +24% and unlocks FCS Paddle Override for post-stall maneuvering.",
             new[] { TuningChannel.AoaLimiter }, new[] { AoaLimiterDomain.CarefreeMultiplier }),
-        new TuningPart("SPG", "QUICK-SPOOL FADEC", TuningSlot.Engine, 2,
+        new TuningPart("SPG", "Fast-spool FADEC schedule", TuningSlot.Engine, 2,
             "Aggressive compressor scheduling speeds throttle spool +35% for go-arounds and dogfights.",
             new[] { TuningChannel.SpoolRate, TuningChannel.FuelBurn }, new[] { 1.35f, 1.04f }),
-        new TuningPart("CGS", "ANTI-G PRESSURE SUIT", TuningSlot.FlightControl, 1,
+        new TuningPart("CGS", "Full-coverage anti-G suit", TuningSlot.FlightControl, 1,
             "Full-coverage pneumatic G-suit raises sustained G-LOC floor +20% and speeds stamina recovery.",
             new[] { TuningChannel.GTolerance }, new[] { 1.20f }),
-        new TuningPart("RAM", "RAM SURFACE COATING", TuningSlot.Airframe, 3,
+        new TuningPart("RAM", "Radar-absorbent coating", TuningSlot.Airframe, 3,
             "Ferrite-composite skin treatment cuts base airframe RCS 30% with added weight and fuel burn.",
             new[] { TuningChannel.Rcs, TuningChannel.FuelBurn }, new[] { 0.70f, 1.05f }),
-        new TuningPart("CAP", "HIGH-DENSITY CAPACITOR", TuningSlot.Airframe, 2,
-            "Solid-state power bus expands EW/radar capacitance and alternator recharge rate +35%.",
+        new TuningPart("CAP", "High-output generator", TuningSlot.Airframe, 2,
+            "A stronger generator and power bus give radar and EW +35% stored power and recharge rate.",
             new[] { TuningChannel.PowerCap }, new[] { 1.35f }),
     };
 
@@ -170,10 +170,10 @@ internal static class TuningKits
 {
     public static readonly (string Name, string[] Parts)[] All =
     {
-        ("Dogfight", new[] { "GLM", "RRU", "CGS", TuningCatalog.AoaPartId }),
-        ("Speed", new[] { "HPT", "RHI", "SPG", "CGS" }),
+        ("Dogfight", new[] { "GLM", "RRU", "CGS" }),
+        ("Speed", new[] { "HPT", "RHI" }),
         ("Range", new[] { "LFS", "CFC" }),
-        ("Stealth", new[] { "RAM", "CFC", "CAP", "LFS" }),
+        ("Stealth", new[] { "RAM", "CFC" }),
     };
 
     public static List<string> For(int kit, Func<TuningPart, bool> applies)
@@ -243,6 +243,19 @@ internal static class TuningRules
             cost += part.Cost;
         }
         return kept;
+    }
+
+    // Drops only what is past the budget. Unknown ids stay, so the hangar can still say that a saved part is gone.
+    public static string[] TrimToBudget(string[] ids)
+    {
+        int cost = 0;
+        return Array.FindAll(ids, id =>
+        {
+            int next = cost + (TuningCatalog.Find(id)?.Cost ?? 0);
+            if (next > TuningCatalog.Budget) return false;
+            cost = next;
+            return true;
+        });
     }
 
     // Persisted as "jsonKey=HPT+GLM;jsonKey2=CFC". Aircraft keys never contain '=', ';' or '+'.

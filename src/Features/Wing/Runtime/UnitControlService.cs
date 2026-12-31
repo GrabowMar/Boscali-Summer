@@ -6,6 +6,8 @@ using NuclearOption.Networking;
 using Rewired;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
 
@@ -16,7 +18,7 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 /// Implements <see cref="UnitControlState.IHandler"/>, coordinates <see cref="GroundVehicleDriver"/>,
 /// <see cref="ShipDriver"/>, <see cref="EmplacementDriver"/>, <see cref="AircraftPossessionBridge"/>,
 /// <see cref="TurretWeaponController"/>, <see cref="HomeAircraftHoldController"/>, <see cref="KillCreditTracker"/>,
-/// <see cref="UnitControlNet"/>, and drives <see cref="UnitControlPresenter"/> (including the GTA VI aerial transition).
+/// <see cref="UnitControlNet"/>, and drives <see cref="UnitControlPresenter"/> (including the satellite unit switch).
 /// </summary>
 internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRunner, BoscaliSummer.Core.Lifecycle.IFixedTickRunner, ISceneService, UnitControlState.IHandler
 {
@@ -59,8 +61,13 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
     private bool localHandbrakeHeld;
     private bool localCruiseToggle;
     private float localCruiseStep;
+    private uint ex3InputSeq;
     private uint lockedTargetId;
     private float statusBannerUntil;
+    private float nextWaterLook;
+    private bool deepWaterAhead;
+    private uint deliveredId;
+    private float deliveredUntil;
     private float menuOpenedAt, packHeldFor, nextAutoPack;
     private bool menuKeyDown, triggerHeldBack;
     private Unit nextUnit;
@@ -80,6 +87,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
     private float hitDirectionBearingDeg;
     private float nextPruneTime;
     private bool exiting, gameMasterHold;
+    private bool enabledCached, autonomousPdCached = true, ballisticLeadCached = true;
 
     // Local session existence tracked independently of unit.disabled so dead/destroyed teardown ALWAYS runs!
     private bool HasLocalSession => localControlledId != 0u || localControlledKind != UnitControlKind.None || localControlledUnit != null;
@@ -89,7 +97,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
     internal bool IsExiting => exiting;
 
     // UnitControlState.IHandler properties
-    public bool Available => settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("unit-control");
+    public bool Available => settings != null && enabledCached && MissionProfile.AllowsModule("unit-control");
 
     public bool IsPossessing => localControlledUnit != null && !localControlledUnit.disabled;
 
@@ -114,17 +122,40 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
     public string ControlledName => IsPossessing ? (localControlledUnit.unitName ?? string.Empty) : string.Empty;
 
-    public bool AutonomousPointDefenseEnabled => settings == null || settings.AutonomousPointDefense.Value;
-
-    public bool DimOccludedGroundMarkersEnabled => settings != null && settings.DimOccludedGroundMarkers.Value;
+    public bool AutonomousPointDefenseEnabled => autonomousPdCached;
 
     public void Configure(UnitControlSettings cfg, UnitControlNet netService)
     {
+        UnhookSettings();
         settings = cfg;
+        RefreshCachedSettings();
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged += OnHotSettingChanged;
+            settings.AutonomousPointDefense.SettingChanged += OnHotSettingChanged;
+            settings.BallisticLeadAssist.SettingChanged += OnHotSettingChanged;
+        }
         net = netService;
         Instance = this;
         UnitControlState.Bind(this);
         OnFootState.Bind(OnFoot);
+    }
+
+    private void OnHotSettingChanged(object sender, EventArgs e) => RefreshCachedSettings();
+
+    private void RefreshCachedSettings()
+    {
+        enabledCached = settings != null && settings.Enabled.Value;
+        autonomousPdCached = settings == null || settings.AutonomousPointDefense.Value;
+        ballisticLeadCached = settings == null || settings.BallisticLeadAssist.Value;
+    }
+
+    private void UnhookSettings()
+    {
+        if (settings == null) return;
+        settings.Enabled.SettingChanged -= OnHotSettingChanged;
+        settings.AutonomousPointDefense.SettingChanged -= OnHotSettingChanged;
+        settings.BallisticLeadAssist.SettingChanged -= OnHotSettingChanged;
     }
 
     public void Teardown()
@@ -134,8 +165,11 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         OnFootState.Unbind(OnFoot);
         UnitControlState.Unbind();
         HomeAircraft.Reset();
+        UnhookSettings();
         if (ReferenceEquals(Instance, this)) Instance = null;
         settings = null;
+        enabledCached = false;
+        autonomousPdCached = ballisticLeadCached = true;
         net = null;
     }
 
@@ -238,6 +272,48 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         return BeginSurfacePossession(unit, kind, localPlayer);
     }
 
+    public UnitOrderProblem OrderProblem(UnitDefinition unit, Airbase at)
+    {
+        if (!GameAccess.IsServer() && (net == null || !net.CanSendClientRequests())) return UnitOrderProblem.SwitchedOff;
+        return GameManager.GetLocalPlayer<NuclearOption.Networking.Player>(out NuclearOption.Networking.Player player)
+            ? UnitDelivery.Check(unit, at, player, settings) : UnitOrderProblem.NotHere;
+    }
+
+    public UnitOrderProblem OrderUnit(UnitDefinition unit, Airbase at)
+    {
+        UnitOrderProblem problem = OrderProblem(unit, at);
+        if (problem != UnitOrderProblem.None) return problem;
+        if (GameAccess.IsServer())
+        {
+            GameManager.GetLocalPlayer<NuclearOption.Networking.Player>(out NuclearOption.Networking.Player player);
+            problem = UnitDelivery.Buy(unit, at, player, settings, out Unit bought);
+            if (problem == UnitOrderProblem.None) Await(bought.persistentID.Id);
+            return problem;
+        }
+        int? index = ((INetworkDefinition)unit).LookupIndex;
+        if (!index.HasValue) return UnitOrderProblem.NotHere;
+        net.SendRequest(UnitControlNetAction.OrderUnit, at.NetId, default, (uint)index.Value);
+        return problem;
+    }
+
+    private void Await(uint unitId)
+    {
+        deliveredId = unitId;
+        deliveredUntil = Time.unscaledTime + 15f;
+    }
+
+    // A bought unit reaches a joined player's game a moment after the word that it is there.
+    private void TakeDelivery(float now)
+    {
+        if (deliveredId == 0u) return;
+        if (UnitRegistry.TryGetUnit(new PersistentID { Id = deliveredId }, out Unit unit) && unit != null)
+        {
+            deliveredId = 0u;
+            RequestPossess(unit);
+        }
+        else if (now >= deliveredUntil) deliveredId = 0u;
+    }
+
     public void ReleaseControl(string reason = null)
     {
         if (exiting) return;
@@ -278,6 +354,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
             // Release server lease / send client release message
             if (releasingId != 0u)
             {
+                Ex3ControlState.OnRelease(releasingId);
                 if (GameAccess.IsServer())
                 {
                     if (GameManager.GetLocalPlayer<NuclearOption.Networking.Player>(out NuclearOption.Networking.Player localPlayer) && localPlayer != null)
@@ -297,6 +374,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
             localControlledKind = UnitControlKind.None;
             localControlledId = 0u;
             localLeaseConfirmed = false;
+            ex3InputSeq = 0u;
             cachedStorageUnit = null;
             cachedUnitStorage = null;
             lockedTargetId = 0u;
@@ -437,7 +515,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Possession entry flows (with GTA VI aerial switch transition)
+    // Possession entry flows (with the satellite unit switch)
     // ──────────────────────────────────────────────────────────────────────────
 
     private bool BeginAircraftPossession(Aircraft target, NuclearOption.Networking.Player localPlayer)
@@ -463,6 +541,9 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         if (presenter != null && settings != null && settings.SwitchTransitionAnimation.Value)
         {
             pendingTransitionTarget = target;
+            // Nobody flies the old aircraft while the camera is on its way.
+            if (settings.HoldOwnAircraftOnPossess.Value && localPlayer.Aircraft != null && !HomeAircraft.IsActive)
+                HomeAircraft.Begin(localPlayer.Aircraft);
             presenter.BeginTransition(
                 fromUnit,
                 target,
@@ -472,6 +553,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 onTouchdown: () =>
                 {
                     pendingTransitionTarget = null;
+                    HomeAircraft.End();
                     if (target != null && !target.disabled &&
                         GameManager.GetLocalPlayer<NuclearOption.Networking.Player>(out NuclearOption.Networking.Player p) && p != null)
                     {
@@ -484,6 +566,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 onCancelled: () =>
                 {
                     pendingTransitionTarget = null;
+                    HomeAircraft.End();
                 });
             return true;
         }
@@ -512,6 +595,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         {
             UnsubscribeUnitLifecycle(localControlledUnit);
             uint prevId = localControlledId;
+            Ex3ControlState.OnRelease(prevId);
             if (GameAccess.IsServer())
             {
                 ReleaseServerLease(prevId, PlayerIdOf(localPlayer));
@@ -568,10 +652,12 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         localControlledUnit = unit;
         localControlledKind = kind;
         localControlledId = unitId;
+        ex3InputSeq = 0u;
         lockedTargetId = 0u;
         localInput = default;
         localInput.TurretStance = InitialStance();
         SubscribeUnitLifecycle(unit);
+        if (!GameAccess.IsServer() && Ex3ControlState.IsEx3(unitId)) Ex3ControlState.OnPossess(unitId);
         if (onFoot) OnFoot.Board(unit);
 
         Transform opticMount = Weapons.GetPreferredOpticMount(unitId);
@@ -660,6 +746,8 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
         float now = Time.unscaledTime;
 
+        TakeDelivery(now);
+
         // Server maintenance: deadman timeouts, kill-credit 15s grace tail, dead-unit pruning
         if (GameAccess.IsServer() && now >= nextPruneTime)
         {
@@ -732,7 +820,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
         float now = Time.timeSinceLevelLoad;
         float dt = fixedDt;
-        bool lead = settings == null || settings.BallisticLeadAssist.Value;
+        bool lead = ballisticLeadCached;
         bool pd = AutonomousPointDefenseEnabled;
 
         if (!GameAccess.IsServer())
@@ -789,6 +877,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
         Rewired.Player rw = GameManager.playerInput;
         UnitControlPresenter presenter = UnitControlPresenter.Instance;
+        bool isEx3 = Ex3ControlState.IsEx3(localControlledId);
 
         // Fire Control Map toggle (B) works even while map is open!
         if (!blocked && !transitioning && settings != null && Input.GetKeyDown(settings.ToggleFireControlMapKey.Value))
@@ -804,6 +893,11 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
             localHandbrakeHeld = false;
             menuKeyDown = false;
             if (presenter != null) presenter.Menu.Cancel();
+            if (isEx3)
+            {
+                Ex3AbilityInput clearEx3 = new Ex3AbilityInput { Seq = ++ex3InputSeq };
+                Ex3ControlState.SubmitInput(localControlledId, in clearEx3);
+            }
             PushLocalInputToDrivers();
             return;
         }
@@ -841,9 +935,9 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         if (radarPressed)
             HandleRadarEmconAction();
 
-        // Countermeasures (vanilla Countermeasures)
+        // Countermeasures (vanilla Countermeasures; intercepted as EX-3 Active Deflector Pulse)
         bool cmPressed = !mapOpen && rw != null && rw.GetButtonDown("Countermeasures");
-        if (cmPressed)
+        if (cmPressed && !isEx3)
             HandleCountermeasureAction(now);
 
         // Weapon group selection (1-9, 0 = release manual turrets, vanilla Next/Previous Weapon)
@@ -899,8 +993,8 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         }
 
         // Space is the game's Fire; the brake is the game's Brake.
-        localHandbrakeHeld = !mapOpen && rw != null && rw.GetButton("Brake");
-        localCruiseToggle = !mapOpen && rw != null && rw.GetButtonDown("Toggle Engine");
+        localHandbrakeHeld = !mapOpen && !isEx3 && rw != null && rw.GetButton("Brake");
+        localCruiseToggle = !mapOpen && !isEx3 && rw != null && rw.GetButtonDown("Toggle Engine");
         localCruiseStep = 0f;
 
         // Aim ray & world point query from UnitControlPresenter
@@ -944,10 +1038,55 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 ClearTargets();
         }
 
-        // Fire trigger (vanilla Fire button or LMB when cursor hidden and map closed)
-        bool trigger = (rw != null && rw.GetButton("Fire")) || Input.GetMouseButton(0);
+        // Fire trigger (EX-3 suppresses Rewired "Fire" because it defaults to Space, keeping LMB-only firing)
+        bool trigger = isEx3
+            ? Input.GetMouseButton(0)
+            : ((rw != null && rw.GetButton("Fire")) || Input.GetMouseButton(0));
         if (!trigger) triggerHeldBack = false;
         bool fireHeld = trigger && !triggerHeldBack && !mapOpen && !Cursor.visible;
+
+        if (isEx3)
+        {
+            bool allowEx3Input = !mapOpen && (presenter == null || !presenter.Menu.IsOpen);
+            Ex3ActionFlags ex3Flags = Ex3ActionFlags.None;
+            if (allowEx3Input)
+            {
+                if (Input.GetKey(KeyCode.Space)) ex3Flags |= Ex3ActionFlags.JumpHeld; // not BoostHeld: that lights the jets at once
+                if (Input.GetKeyDown(KeyCode.Space)) ex3Flags |= Ex3ActionFlags.JumpPressed;
+                if (Input.GetKeyDown(KeyCode.LeftShift)) ex3Flags |= Ex3ActionFlags.DashPressed;
+                if (Input.GetKey(KeyCode.LeftControl)) ex3Flags |= Ex3ActionFlags.CrouchHeld;
+                if (Input.GetKeyDown(KeyCode.LeftControl)) ex3Flags |= Ex3ActionFlags.SlamPressed;
+                if (Input.GetKeyDown(KeyCode.Q)) ex3Flags |= Ex3ActionFlags.HoverTogglePressed;
+                if (Input.GetKeyDown(KeyCode.X)) ex3Flags |= Ex3ActionFlags.CruiseTogglePressed;
+                if (cmPressed || Input.GetKeyDown(KeyCode.F)) ex3Flags |= Ex3ActionFlags.DeflectorPressed;
+            }
+
+            float lookYaw = 0f;
+            float lookPitch = 0f;
+            if (presenter != null)
+            {
+                presenter.UpdateCameraTelemetry(out UnitCameraTelemetry camTel);
+                lookYaw = camTel.CameraYawDeg;
+                lookPitch = camTel.CameraPitchDeg;
+            }
+            else if (aimDir.sqrMagnitude > 1e-5f)
+            {
+                lookYaw = Scalar.Wrap360(Mathf.Atan2(aimDir.x, aimDir.z) * Mathf.Rad2Deg);
+                lookPitch = Mathf.Asin(Mathf.Clamp(aimDir.y, -1f, 1f)) * Mathf.Rad2Deg;
+            }
+
+            Ex3AbilityInput ex3Input = new Ex3AbilityInput
+            {
+                MoveForward = allowEx3Input ? throttle : 0f,
+                MoveRight = allowEx3Input ? steer : 0f,
+                LookYawDeg = lookYaw,
+                LookPitchDeg = lookPitch,
+                AimDir = new Vec3(aimDir.x, aimDir.y, aimDir.z),
+                Flags = ex3Flags,
+                Seq = ++ex3InputSeq,
+            };
+            Ex3ControlState.SubmitInput(localControlledId, in ex3Input);
+        }
 
         localInput.Throttle = throttle;
         localInput.Steer = steer;
@@ -1023,6 +1162,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 RequestPossess(nextUnit);
                 break;
             case UnitMenuItem.Deploy:
+            case UnitMenuItem.Dive:
             case UnitMenuItem.Cargo: HandleDeployOrCargoAction(); break;
             case UnitMenuItem.Radar: HandleRadarEmconAction(); break;
             case UnitMenuItem.FireMap: ToggleFireControlMap(); break;
@@ -1150,6 +1290,15 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
         if (now < statusBannerUntil && !string.IsNullOrEmpty(statusBannerText))
             hudSnapshot.StatusBanner = statusBannerText;
+        if (SubmarineState.Read(localControlledUnit, out SubmarineReading boat))
+        {
+            hudSnapshot.CanDive = true;
+            hudSnapshot.IsDived = boat.Dived;
+            hudSnapshot.GoesUp = boat.GoesUp;
+            hudSnapshot.KeelDepthMeters = boat.KeelDepth;
+            if (string.IsNullOrEmpty(hudSnapshot.StatusBanner) && boat.Notice != null) hudSnapshot.StatusBanner = boat.Notice;
+        }
+        if (DeepWaterAhead(now)) hudSnapshot.StatusBanner = "DEEP WATER AHEAD";
 
         hudSnapshot.HomeAircraft = HomeAircraft.Status;
         hudSnapshot.HomeAircraftLabel = UnitHudSnapshot.FormatHomeAircraftLabel(hudSnapshot.HomeAircraft);
@@ -1215,6 +1364,13 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
     private void HandleDeployOrCargoAction()
     {
         if (localControlledId == 0u) return;
+
+        if (SubmarineState.Read(localControlledUnit, out SubmarineReading boat))
+        {
+            if (GameAccess.IsServer()) ShowStatusBanner(SubmarineState.Order(localControlledUnit, !boat.GoesUp), 2.2f);
+            else if (net != null) net.SendRequest(UnitControlNetAction.Dive, localControlledId, default, boat.GoesUp ? 0u : 1u);
+            return;
+        }
 
         if (localControlledKind == UnitControlKind.Ship)
         {
@@ -1413,6 +1569,8 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 if (TryAcquireServerLease(unit, player, exemptFromDeadman: false, out _))
                 {
                     remoteHolders[msg.UnitId] = sender;
+                    if (Ex3ControlState.IsEx3(msg.UnitId))
+                        Ex3ControlState.SetControllerPeer(msg.UnitId, NetChannels.PeerKey(sender));
                     if (net != null)
                     {
                         net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.LeaseGranted, msg.UnitId, playerId, playerName,
@@ -1424,6 +1582,19 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 {
                     if (net != null) net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.LeaseDenied, msg.UnitId, playerId, playerName, (byte)LeaseResult.DeniedAlreadyPossessed);
                 }
+                break;
+            }
+            case UnitControlNetAction.OrderUnit:
+            {
+                List<INetworkDefinition> book = Encyclopedia.i != null ? Encyclopedia.i.IndexLookup : null;
+                UnitDefinition wanted = book != null && msg.TargetId < (uint)book.Count ? book[(int)msg.TargetId] as UnitDefinition : null;
+                Airbase at = null;
+                foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+                    if (airbase != null && msg.UnitId != 0u && airbase.NetId == msg.UnitId) at = airbase;
+                UnitOrderProblem problem = UnitDelivery.Buy(wanted, at, player, settings, out Unit bought);
+                if (net != null)
+                    net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.UnitDelivered,
+                        problem == UnitOrderProblem.None ? bought.persistentID.Id : 0u, playerId, string.Empty, (byte)problem);
                 break;
             }
             case UnitControlNetAction.Release:
@@ -1457,6 +1628,13 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                     Ships.TryDeployCargo(msg.UnitId, out string status);
                     Answer(sender, msg.UnitId, status);
                 }
+                break;
+            }
+            case UnitControlNetAction.Dive:
+            {
+                if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId &&
+                    UnitRegistry.TryGetUnit(new PersistentID { Id = msg.UnitId }, out Unit boat))
+                    Answer(sender, msg.UnitId, SubmarineState.Order(boat, msg.TargetId != 0u));
                 break;
             }
             case UnitControlNetAction.SetFireControlTarget:
@@ -1567,6 +1745,12 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
                 if (!string.IsNullOrEmpty(msg.PlayerName)) ShowStatusBanner(msg.PlayerName, 2.0f);
                 break;
 
+            case UnitControlStateMsgKind.UnitDelivered:
+                if (msg.UnitId != 0u) Await(msg.UnitId);
+                else HudBus.Notice("unit-control", HudTone.Caution, "UNIT NOT DELIVERED",
+                    MfdStrings.Hangar.UnitProblem((UnitOrderProblem)msg.Reason));
+                break;
+
             case UnitControlStateMsgKind.LeaseReleased:
                 remoteMirrorPossessors.Remove(msg.UnitId);
                 if (msg.UnitId == localControlledId)
@@ -1654,6 +1838,8 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         }
 
         Weapons.Attach(unit, InitialStance());
+        if (Ex3ControlState.IsEx3(unit.persistentID.Id))
+            Ex3ControlState.OnPossess(unit.persistentID.Id);
         KillCredit.Begin(unit, player, playerId);
         return true;
     }
@@ -1672,6 +1858,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
     private void TearDownServerDriversForUnit(uint unitId, int playerId, float now)
     {
+        Ex3ControlState.OnRelease(unitId);
         serverRemoteInputs.Remove(unitId);
         remoteHolders.Remove(unitId);
         Ground.End(unitId);
@@ -1759,6 +1946,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         hitmarkerTimer = 0f;
         hitDirectionTimer = 0f;
         lockedTargetId = 0u;
+        deliveredId = 0u;
     }
 
     private bool EvaluateEligibility(Unit unit, out UnitControlKind kind, out string reason)
@@ -1812,7 +2000,7 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
     private bool IsUnitKindAllowedBySettings(UnitControlKind kind)
     {
-        if (settings == null || !settings.Enabled.Value) return false;
+        if (settings == null || !enabledCached) return false;
         return kind switch
         {
             UnitControlKind.GroundVehicle => settings.AllowGroundVehicles.Value,
@@ -1849,6 +2037,31 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
 
     private TurretAiStance InitialStance() =>
         settings != null ? (TurretAiStance)(byte)settings.UnselectedTurretMode.Value : TurretAiStance.Defense;
+
+    // Looks along the way the vehicle rolls, forwards or backwards, five times a second. A bridge or a ford is no danger.
+    private bool DeepWaterAhead(float now)
+    {
+        if (!(localControlledUnit is GroundVehicle v) || v == null || v.rb == null) return deepWaterAhead = false;
+        if (now < nextWaterLook) return deepWaterAhead;
+        nextWaterLook = now + 0.2f;
+        deepWaterAhead = false;
+        Vector3 roll = v.rb.linearVelocity;
+        roll.y = 0f;
+        float speed = roll.magnitude;
+        if (speed < 1f) return false;
+        roll /= speed;
+        float ahead = DeepWaterRules.LookAhead(speed, v.definition != null ? v.definition.length * 0.5f : 4f);
+        for (int i = 0; i < DeepWaterRules.Samples; i++)
+        {
+            Vector3 from = v.transform.position + roll * DeepWaterRules.SampleAt(i, ahead) + Vector3.up * 6f;
+            if (Physics.Raycast(from, Vector3.down, out RaycastHit bed, 60f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) &&
+                !WaterManager.IsUnderWaterBy(bed.point, DeepWaterRules.WarnDepth)) continue;
+            // No ground within reach is a cliff over land, and water over the sea.
+            if (bed.collider == null && !WaterManager.IsUnderWaterBy(from + Vector3.down * 60f, DeepWaterRules.WarnDepth)) continue;
+            return deepWaterAhead = true;
+        }
+        return false;
+    }
 
     private void ShowStatusBanner(string text, float durationSeconds)
     {

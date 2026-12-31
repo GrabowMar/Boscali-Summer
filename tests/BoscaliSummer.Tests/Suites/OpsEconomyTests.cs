@@ -300,6 +300,7 @@ internal static class OpsEconomyTests
                 [WarOpsActionId.MoverTracking] = 22f,
                 [WarOpsActionId.AsatLaunch] = 40f,
                 [WarOpsActionId.TungstenRod] = 85f,
+                [WarOpsActionId.DropPod] = 90f,
                 [WarOpsActionId.JamRadar] = 18f,
                 [WarOpsActionId.CommsBlackout] = 26f,
                 [WarOpsActionId.AdNetDown] = 38f,
@@ -324,15 +325,15 @@ internal static class OpsEconomyTests
             };
 
             IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
-            TestRunner.AssertEqual(13, all.Count, "all 13 OPS abilities present");
+            TestRunner.AssertEqual(14, all.Count, "all 14 OPS abilities present");
             for (int i = 0; i < all.Count; i++)
             {
                 OpsActionDef def = all[i];
                 TestRunner.Assert(def.Cost >= 1f && def.Cost == MathF.Floor(def.Cost), $"{def.ActionId} has positive integer OP cost ({def.Cost})");
                 TestRunner.AssertNear(expectedBase[def.ActionId], def.Cost, 1e-5f, $"{def.ActionId} base OP cost");
-                if (def.ActionId == WarOpsActionId.AsatLaunch)
+                if (def.ActionId is WarOpsActionId.AsatLaunch or WarOpsActionId.DropPod)
                 {
-                    TestRunner.Assert(!OpsOrders.Valid(def.ActionId, 1), "AsatLaunch has no M1 override");
+                    TestRunner.Assert(!OpsOrders.Valid(def.ActionId, 1), $"{def.ActionId} has no M1 override");
                 }
                 else
                 {
@@ -353,6 +354,8 @@ internal static class OpsEconomyTests
             TestRunner.Assert(OpsDefinitions.TryGetAction(WarOpsActionId.TungstenRod, out OpsActionDef rod), "TungstenRod defined");
             TestRunner.Assert(rod.Cost < OpsEconomy.OpCap((byte)0), $"TungstenRod ({rod.Cost}) fits under base OpCap(0) ({OpsEconomy.OpCap((byte)0)})");
             TestRunner.Assert(rod.Cost < OpsEconomy.OpCap((byte)1), $"TungstenRod ({rod.Cost}) fits under Core L1 OpCap(1) ({OpsEconomy.OpCap((byte)1)})");
+
+            TestRunner.Assert(OpsDefinitions.TryGetAction(WarOpsActionId.DropPod, out OpsActionDef pod) && pod.Cost < OpsEconomy.OpCap((byte)0), "a pod fits under the base OpCap(0)");
 
             // EffectiveOpCost floors at 0.50x, caps at 3.0x, rounds to integer >= 1.
             TestRunner.AssertNear(0.50f, OpsEconomy.MinCostFactor, 1e-5f, "MinCostFactor == 0.50");

@@ -168,7 +168,7 @@ internal static class MapAirfields
             hangars[i].spawnTransform = pad.point;
             hangars[i].waitForOpenBeforeSpawn = false;
             hangars[i].availableAircraft = Encyclopedia.i.aircraft
-                .Where(a => a != null && a.aircraftParameters != null && a.aircraftParameters.verticalLanding && Mathf.Max(a.length, a.width) * .5f < pad.size)
+                .Where(a => a != null && !Core.Game.AirframeHookRegistry.IsSwitchedOff(a.jsonKey) && a.aircraftParameters != null && a.aircraftParameters.verticalLanding && Mathf.Max(a.length, a.width) * .5f < pad.size)
                 .OrderBy(a => a.jsonKey, StringComparer.Ordinal).ToArray();
         }
         Airbase.VerticalLandingPoint[] free = pads.Where(pad => hangars.All(hangar => hangar.spawnTransform != pad.point)).ToArray();

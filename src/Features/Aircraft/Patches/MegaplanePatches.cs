@@ -33,7 +33,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         private static bool Prefix(Aircraft __instance)
         {
-            if (!MegaplaneTemplate.Is(__instance)) return !MegaplaneCapture.FlyingCapture(__instance);
+            if (!MegaplaneTemplate.Is(__instance)) return !MegaplaneCapture.FlyingCapture(__instance) && !Fs83Drones.Guides(__instance);
             __instance.simplePhysics = true;
             Rigidbody rb = __instance.GetComponent<Rigidbody>();
             rb.mass = __instance.definition.mass;
@@ -55,7 +55,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         {
             try
             {
-                if (__instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return true;
+                if (MegaplaneTemplate.LiveCount == 0 || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return true;
                 __result = false;
                 return false;
             }
@@ -80,7 +80,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             __state = false;
             try
             {
-                if (!___simplePhysics || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return;
+                if (MegaplaneTemplate.LiveCount == 0 || !___simplePhysics || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return;
                 ___simplePhysics = false;
                 __state = true;
             }
@@ -107,7 +107,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             __state = false;
             try
             {
-                if (!___simplePhysics || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return;
+                if (MegaplaneTemplate.LiveCount == 0 || !___simplePhysics || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return;
                 ___simplePhysics = false;
                 __state = true;
             }
@@ -140,7 +140,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             __state = default;
             try
             {
-                if (__4 == null || !__4.TryGetComponent(out MegaplaneHitbox hitbox) || hitbox.Owner == null) return true;
+                if (MegaplaneTemplate.LiveCount == 0 || __4 == null || !__4.TryGetComponent(out MegaplaneHitbox hitbox) || hitbox.Owner == null) return true;
                 Vector3 center = __4 is MeshCollider mc && mc.sharedMesh != null
                     ? __4.transform.TransformPoint(mc.sharedMesh.bounds.center)
                     : __4.bounds.center;
@@ -197,6 +197,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         private static void Postfix(UnitPart __instance)
         {
+            if (MegaplaneTemplate.LiveCount == 0) return;
             Unit unit = __instance.parentUnit;
             Rigidbody body = __instance.rb;
             if (unit == null || body == null || !MegaplaneTemplate.Is(unit)) return;
@@ -209,7 +210,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     internal static class MegaplaneSelfHitPatch
     {
         // The host scores battery rounds itself (MegaplaneBatteryBulletPatch); a client only draws its hit marker.
-        private static bool Prefix(Unit __instance, Unit hitUnit, WeaponInfo weaponInfo) => !MegaplaneTemplate.Is(__instance) ||
+        private static bool Prefix(Unit __instance, Unit hitUnit, WeaponInfo weaponInfo) => !MegaplaneGuns.AnyLive || !MegaplaneGuns.Carries(__instance) ||
             hitUnit != __instance && (__instance.IsServer || !MegaplaneGuns.IsBattery(weaponInfo));
     }
 
@@ -296,8 +297,9 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         // Positional: the two Fire methods name their parameters differently.
         private static bool Prefix(Weapon __instance, Unit __0, Unit __1, WeaponStation __3)
         {
+            if (!MegaplaneGuns.AnyLive) return true;
             Unit firingUnit = __0, target = __1;
-            if (!MegaplaneTemplate.Is(firingUnit)) return true;
+            if (!MegaplaneGuns.Carries(firingUnit)) return true;
             try
             {
                 MegaplaneBatteryMount mount = __instance.GetComponentInParent<MegaplaneBatteryMount>();
@@ -314,7 +316,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
                 // Hull masking sets Safety in MegaplaneBatterySafetyPatch. The game's Gun.Fire honours it, its Laser.Fire does not.
                 if (__instance is Laser)
-                    return !(firingUnit.LocalSim && __instance.Safety) && firingUnit.TryGetComponent(out MegaplaneBellyGun belly) && !belly.Drained;
+                    return !(firingUnit.LocalSim && __instance.Safety) &&
+                           (!MegaplaneTemplate.Is(firingUnit) || firingUnit.TryGetComponent(out MegaplaneBellyGun belly) && !belly.Drained);
                 return !(__3.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target)));
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryGunFire", e); return false; }
@@ -339,9 +342,9 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Postfix(Turret __instance)
         {
-            if (__instance.firesWithoutAiming) return;
+            if (!MegaplaneGuns.AnyLive || __instance.firesWithoutAiming) return;
             Unit owner = __instance.GetAttachedUnit();
-            if (!MegaplaneTemplate.Is(owner) || !owner.LocalSim) return;
+            if (!MegaplaneGuns.Carries(owner) || !owner.LocalSim) return;
             try
             {
                 Weapon[] barrels = MegaplaneBatteryMount.BarrelsOf(__instance);
@@ -367,7 +370,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Prefix(Gun __instance)
         {
-            if (!MegaplaneTemplate.Is(__instance.attachedUnit)) return;
+            if (!MegaplaneGuns.AnyLive || !MegaplaneGuns.Carries(__instance.attachedUnit)) return;
             // Template-time AttachToUnit saw rb == null, so rounds left without the aircraft's speed while the aim solver
             // assumed they had it: every shot landed ~130 m/s x flight time behind the target.
             if (__instance.velocityInherit == null) __instance.velocityInherit = __instance.attachedUnit.rb;
@@ -397,7 +400,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static bool Prefix(WeaponStation __instance, Unit owner)
         {
-            if (!MegaplaneTemplate.Is(owner) || __instance.Weapons == null || __instance.Weapons.Count < 2 ||
+            if (MegaplaneTemplate.LiveCount == 0 || !MegaplaneTemplate.Is(owner) || __instance.Weapons == null || __instance.Weapons.Count < 2 ||
                 !MegaplaneGuns.IsBattery(__instance.WeaponInfo)) return true;
             try
             {
@@ -426,7 +429,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Prefix(Turret __instance, ref Vector3 __0)
         {
-            if (!MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            if (MegaplaneTemplate.LiveCount == 0 || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
             try
             {
                 if (__0 != Vector3.zero && __instance.GetWeapon() is Weapon weapon && MegaplaneGuns.IsBattery(weapon.info) &&
@@ -443,6 +446,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         private static void Postfix(Turret __instance, ref Vector3 __result)
         {
+            if (MegaplaneTemplate.LiveCount == 0) return;
             Unit owner = __instance.GetAttachedUnit();
             if (!MegaplaneTemplate.Is(owner) || __instance.targetRange <= 1f || !(__instance.GetWeapon() is Weapon weapon) || !MegaplaneGuns.IsBattery(weapon.info)) return;
             Transform barrel = __instance.elevationTransform;
@@ -458,9 +462,10 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         private static bool Prefix(AimSolver __instance, ref float __0, ref Vector3 __result)
         {
+            if (!MegaplaneGuns.AnyLive) return true;
             WeaponInfo info = __instance.weaponInfo;
             Unit target = __instance.currentTarget, owner = __instance.attachedUnit;
-            if (!MegaplaneGuns.IsBattery(info) || target == null || owner == null) return true;
+            if (target == null || owner == null || !MegaplaneGuns.IsBattery(info) && !(info != null && info.gun && Hc90Template.Is(owner as Aircraft))) return true;
             // Like every gun of the game: at where the side last saw it, and not at all when it lost it.
             if (target.disabled || owner.NetworkHQ == null || !owner.NetworkHQ.TryGetKnownPosition(target, out GlobalPosition known))
             {
@@ -493,13 +498,14 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Prefix(AimSolver ___aimSolver, out Unit __state)
         {
-            __state = ___aimSolver != null ? ___aimSolver.currentTarget : null;
+            __state = MegaplaneGuns.AnyLive && ___aimSolver != null ? ___aimSolver.currentTarget : null;
         }
 
         private static void Postfix(Turret __instance, AimSolver ___aimSolver, bool ___manual, ref float ___timeOnTarget, Unit __state)
         {
+            if (!MegaplaneGuns.AnyLive) return;
             Unit owner = __instance.GetAttachedUnit();
-            if (!MegaplaneTemplate.Is(owner) || owner.disabled) return;
+            if (!MegaplaneGuns.Carries(owner) || owner.disabled) return;
             try
             {
                 Weapon[] barrels = MegaplaneBatteryMount.BarrelsOf(__instance);
@@ -530,29 +536,57 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationLaunchMount;
         private static bool Prepare() => TargetMethod() != null;
 
-        private static bool Prefix(WeaponStation __instance, Unit owner, Unit target, GlobalPosition aimpoint, bool __runOriginal)
+        private static bool Prefix(
+            WeaponStation __instance,
+            Unit owner,
+            Unit target,
+            GlobalPosition aimpoint,
+            bool __runOriginal,
+            out (bool Track, int Ammo, float LastFired) __state)
         {
-            if (!(owner is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft) || !MegaplaneSiloBattery.IsSilo(__instance)) return true;
-            if (!__runOriginal) return false;
+            __state = default;
+            if (MegaplaneGuns.AnyLive &&
+                owner is Aircraft siloAircraft &&
+                MegaplaneGuns.Carries(siloAircraft) &&
+                MegaplaneSiloBattery.IsSilo(__instance))
+            {
+                if (!__runOriginal) return false;
+                try
+                {
+                    bool replay = !siloAircraft.IsServer && !siloAircraft.LocalSim;
+                    if (!MegaplaneSiloBattery.CanLaunch(siloAircraft, target, __instance, replay)) return false;
+                    int count = __instance.Weapons.Count;
+                    int next = Mathf.Max(__instance.weaponIndex, 0) % count;
+                    for (int step = 0; step < count; step++)
+                    {
+                        int index = (next + step) % count;
+                        if (!(__instance.Weapons[index] is MissileLauncher launcher) || launcher == null ||
+                            !MegaplaneSiloBattery.CanUse(siloAircraft, target, __instance, launcher)) continue;
+                        launcher.Fire(siloAircraft, target, siloAircraft.rb.linearVelocity, __instance, aimpoint);
+                        if (MegaplaneAutoAim.AutoFiringTurret == null)
+                            MegaplaneTargetCycle.OnStoreLaunched(siloAircraft, __instance);
+                        break;
+                    }
+                }
+                catch (Exception e) { PatchGuard.Report("Megaplane.SiloSelection", e); }
+                return false;
+            }
+
+            if (__runOriginal && MegaplaneTargetCycle.Enabled && MegaplaneAutoAim.AutoFiringTurret == null &&
+                __instance != null && !__instance.Cargo && owner is Aircraft localAircraft && GameManager.IsLocalAircraft(localAircraft))
+                __state = (true, __instance.Ammo, __instance.LastFiredTime);
+            return true;
+        }
+
+        private static void Postfix(WeaponStation __instance, Unit owner, (bool Track, int Ammo, float LastFired) __state)
+        {
+            if (!__state.Track || __instance == null || !(owner is Aircraft aircraft)) return;
             try
             {
-                bool replay = !aircraft.IsServer && !aircraft.LocalSim;
-                if (!MegaplaneSiloBattery.CanLaunch(aircraft, target, __instance, replay)) return false;
-                int count = __instance.Weapons.Count;
-                int next = Mathf.Max(__instance.weaponIndex, 0) % count;
-                for (int step = 0; step < count; step++)
-                {
-                    int index = (next + step) % count;
-                    if (!(__instance.Weapons[index] is MissileLauncher launcher) || launcher == null ||
-                        !MegaplaneSiloBattery.CanUse(aircraft, target, __instance, launcher)) continue;
-                    launcher.Fire(aircraft, target, aircraft.rb.linearVelocity, __instance, aimpoint);
-                    if (MegaplaneAutoAim.AutoFiringTurret == null)
-                        MegaplaneTargetCycle.OnStoreLaunched(aircraft, __instance);
-                    break;
-                }
+                if (__instance.Ammo < __state.Ammo || __instance.LastFiredTime > __state.LastFired)
+                    MegaplaneTargetCycle.OnStoreLaunched(aircraft, __instance);
             }
-            catch (Exception e) { PatchGuard.Report("Megaplane.SiloSelection", e); }
-            return false;
+            catch (Exception e) { PatchGuard.Report("Megaplane.TargetCycleLaunch", e); }
         }
     }
 
@@ -567,7 +601,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             out (int LauncherAmmo, int StationAmmo)? __state)
         {
             __state = null;
-            if (!(owner is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft) || !MegaplaneSiloBattery.IsSilo(weaponStation)) return true;
+            if (!MegaplaneGuns.AnyLive || !(owner is Aircraft aircraft) || !MegaplaneGuns.Carries(aircraft) || !MegaplaneSiloBattery.IsSilo(weaponStation)) return true;
             try
             {
                 bool replay = !aircraft.IsServer && !aircraft.LocalSim;
@@ -611,7 +645,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         }
     }
 
-// BOTE AircraftSelectionMenuPatches.SpawnPreview: the Groza does not fit on an airbase's selection pad, so it is
+// BOTE AircraftSelectionMenuPatches.SpawnPreview: the Groza and the Lance do not fit on an airbase's selection pad, so they are
     // previewed on a temporary pad far from the base, and the camera is brought back for the next aircraft.
     [HarmonyPatch]
     internal static class MegaplanePreviewPatch
@@ -632,7 +666,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
                 if (airbase == null) return;
                 int index = __instance.selectionIndex;
                 AircraftDefinition selected = index >= 0 && index < __instance.aircraftSelection.Count ? __instance.aircraftSelection[index] : null;
-                if (selected == null || selected.jsonKey != MegaplaneTemplate.Key)
+                if (MegaplaneHangars.AirStartMs(selected) <= 0f)
                 {
                     if (displaced && SceneSingleton<CameraStateManager>.i != null)
                         SceneSingleton<CameraStateManager>.i.FocusAirbase(airbase, false);
@@ -696,7 +730,8 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private static bool Prefix(Hangar __instance, NuclearOption.Networking.Player player, AircraftDefinition definition, Loadout loadout, float fuelLevel,
             LiveryKey livery, Transform ___spawnTransform, ref GameObject ___spawnedObject, bool __runOriginal)
         {
-            if (!__runOriginal || definition == null || definition.jsonKey != MegaplaneTemplate.Key) return true;
+            float speed = MegaplaneHangars.AirStartMs(definition);
+            if (!__runOriginal || speed <= 0f) return true;
             MegaplanePreviewPatch.ClearDisplaced();
             Transform at = ___spawnTransform != null ? ___spawnTransform : __instance.transform;
             Vector3 forward = Vector3.ProjectOnPlane(at.forward, Vector3.up);
@@ -706,7 +741,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             spawnGlobal.y = Mathf.Max(spawnGlobal.y, 0f) + MegaplaneHangars.AirStartHeight;
             if (player != null && player.IsLocalPlayer && FloatingOrigin.Instance != null)
                 FloatingOrigin.Instance.OriginShift(spawnGlobal.ToLocalPosition());
-            float speed = (MegaplaneFlight.MinSpeed + MegaplaneFlight.MaxSpeed) * .5f;
             Aircraft aircraft = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(player, definition.unitPrefab, loadout, fuelLevel, livery,
                 spawnGlobal, rotation, rotation * Vector3.forward * speed, null, __instance.attachedUnit.NetworkHQ, null, 1f, .5f);
             if (aircraft == null) return false;
@@ -725,9 +759,9 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Prefix(Gun __instance, ref int ___ticksSinceTriggerPull, ref float ___queuedBullets)
         {
-            if (___ticksSinceTriggerPull > 2 && ___queuedBullets <= 0f) return;
+            if (!MegaplaneGuns.AnyLive || (___ticksSinceTriggerPull > 2 && ___queuedBullets <= 0f)) return;
             Unit owner = __instance.attachedUnit;
-            if (!MegaplaneTemplate.Is(owner) || !owner.LocalSim) return;
+            if (!MegaplaneGuns.Carries(owner) || !owner.LocalSim) return;
             try
             {
                 if (MegaplaneBatteryMount.HullMasked(owner, __instance))
@@ -752,7 +786,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Prefix(Turret __instance, bool __0, List<Unit> ___potentialTargets)
         {
-            Searching = MegaplaneTemplate.Is(__instance.GetAttachedUnit());
+            Searching = MegaplaneGuns.AnyLive && MegaplaneGuns.Carries(__instance.GetAttachedUnit());
             if (!__0 || !Searching) return;
             try { MegaplaneAutoAim.InjectPriorityTargets(__instance, ___potentialTargets); }
             catch (Exception e) { PatchGuard.Report("Megaplane.TurretSearch", e); }
@@ -779,7 +813,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private static bool Prefix(Turret __instance, Unit __0, ref float __1, Unit ___target, bool ___manual, out float __state)
         {
             __state = 0f;
-            if (___manual || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return true;
+            if (!MegaplaneGuns.AnyLive || ___manual || !MegaplaneGuns.Carries(__instance.GetAttachedUnit())) return true;
             try
             {
                 if (!MegaplaneAutoAim.EvaluatePriority(__instance, __0, ___target, out bool outranksCurrent))
@@ -811,7 +845,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         {
             __state = (MegaplaneAutoAim.AutoFiringTurret, null, 0f);
             MegaplaneAutoAim.AutoFiringTurret = null;
-            if (___manual || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            if (!MegaplaneGuns.AnyLive || ___manual || !MegaplaneGuns.Carries(__instance.GetAttachedUnit())) return;
             MegaplaneAutoAim.AutoFiringTurret = __instance;
             // The guns of a merged station share its clock, so one shot held the others back. Each turret reads its own gun's.
             WeaponStation station = __instance.GetWeaponStation();
@@ -843,41 +877,13 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static bool Prefix(Aircraft __instance, byte weaponStationIndex)
         {
-            if (__instance.IsServer || !__instance.HasAuthority || !MegaplaneTemplate.Is(__instance)) return true;
+            if (!MegaplaneGuns.AnyLive || __instance.IsServer || !__instance.HasAuthority || !MegaplaneGuns.Carries(__instance)) return true;
             RpcState state = States.GetOrCreateValue(__instance);
             float now = Time.fixedTime;
             if (state.LastFixedTime.TryGetValue(weaponStationIndex, out float last) && last == now)
                 return false;
             state.LastFixedTime[weaponStationIndex] = now;
             return true;
-        }
-    }
-
-    // Cycle selected HUD targets after firing stores (missiles, bombs, AGMs, rockets) when enabled in the radial menu.
-    [HarmonyPatch]
-    internal static class MegaplaneTargetCycleLaunchPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationLaunchMount;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Prefix(WeaponStation __instance, Unit owner, out (int Ammo, float LastFired)? __state)
-        {
-            __state = null;
-            if (!MegaplaneTargetCycle.Enabled || MegaplaneAutoAim.AutoFiringTurret != null ||
-                __instance == null || __instance.Cargo || !(owner is Aircraft aircraft) || !GameManager.IsLocalAircraft(aircraft))
-                return;
-            __state = (__instance.Ammo, __instance.LastFiredTime);
-        }
-
-        private static void Postfix(WeaponStation __instance, Unit owner, (int Ammo, float LastFired)? __state)
-        {
-            if (!__state.HasValue || __instance == null || !(owner is Aircraft aircraft)) return;
-            try
-            {
-                if (__instance.Ammo < __state.Value.Ammo || __instance.LastFiredTime > __state.Value.LastFired)
-                    MegaplaneTargetCycle.OnStoreLaunched(aircraft, __instance);
-            }
-            catch (Exception e) { PatchGuard.Report("Megaplane.TargetCycleLaunch", e); }
         }
     }
 
@@ -906,7 +912,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
     {
         private static bool Prefix(CarriedUnit __instance, ref UniTask __result)
         {
-            if (!MegaplaneTemplate.Is(__instance.attachedUnit)) return true;
+            if (MegaplaneTemplate.LiveCount == 0 || !MegaplaneTemplate.Is(__instance.attachedUnit)) return true;
             __result = MegaplaneRamp.RollOut(__instance);
             return false;
         }
@@ -921,7 +927,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
 
         private static void Postfix(Unit __result, Unit owner)
         {
-            if (__result == null || !(owner is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft)) return;
+            if (MegaplaneTemplate.LiveCount == 0 || __result == null || !(owner is Aircraft aircraft) || !MegaplaneTemplate.Is(aircraft)) return;
             try { MegaplaneRamp.BeginExitCorridor(aircraft, __result); }
             catch (Exception e) { PatchGuard.Report("Megaplane.CargoCorridor", e); }
         }

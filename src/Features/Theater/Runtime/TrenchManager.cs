@@ -265,6 +265,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         Array.Clear(factionTrace, 0, factionTrace.Length);
         Array.Clear(factionWindow, 0, factionWindow.Length);
         Array.Clear(factionIds, 0, factionIds.Length);
+        Array.Clear(factions, 0, factions.Length);
         Array.Fill(factionLastOrdered, -1);
         Array.Fill(factionExhaustedAt, -1f);
         nextTraceRefresh = 0f;

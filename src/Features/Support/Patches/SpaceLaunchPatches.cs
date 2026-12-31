@@ -35,7 +35,7 @@ internal static class SpaceOrbitalDetonatePatch
     [HarmonyAfter("com.marci.boscalisummer.module.fire-and-destruction", "com.marci.boscalisummer.module.effects")]
     private static bool Prefix(Missile __instance, ref bool armed)
     {
-        if (!SpaceAsatRocket.Is(__instance)) return true;
+        if (SpaceAsatRocket.ActiveCount == 0 || !SpaceAsatRocket.Is(__instance)) return true;
         try
         {
             armed = false;
@@ -54,7 +54,7 @@ internal static class SpaceOrbitalMotionPatch
 
     private static bool Prefix(Missile __instance)
     {
-        if (!SpaceAsatRocket.Is(__instance)) return true;
+        if (SpaceAsatRocket.ActiveCount == 0 || !SpaceAsatRocket.Is(__instance)) return true;
         try { if (__instance.TryGetComponent(out SpaceAsatRocket rocket)) rocket.Drive(__instance); }
         catch (Exception e) { PatchGuard.Report("Support.SpaceOrbitalMotion", e); }
         return false;
@@ -69,6 +69,7 @@ internal static class SpaceOrbitalInterceptPatch
 
     private static void Postfix(Missile __instance, ref float __result)
     {
+        if (SpaceAsatRocket.ActiveCount == 0) return;
         try { if (SpaceAsatRocket.Is(__instance) && __instance.speed > 5f) __result = 1f; }
         catch (Exception e) { PatchGuard.Report("Support.SpaceOrbitalIntercept", e); }
     }
@@ -82,6 +83,7 @@ internal static class SpaceOrbitalDisarmPatch
 
     private static bool Prefix(Missile __instance)
     {
+        if (SpaceAsatRocket.ActiveCount == 0) return true;
         try { return !SpaceAsatRocket.Is(__instance); }
         catch (Exception e) { PatchGuard.Report("Support.SpaceOrbitalDisarm", e); return true; }
     }
@@ -95,6 +97,7 @@ internal static class SpaceOrbitalSnapshotPatch
 
     private static void Postfix(MissileNetworkTransform __instance)
     {
+        if (SpaceAsatRocket.ActiveCount == 0) return;
         try { if (__instance != null && SpaceAsatRocket.Is(__instance.Missile)) SpaceAsatRocket.KeepRemoteUpright(__instance.Missile); }
         catch (Exception e) { PatchGuard.Report("Support.SpaceOrbitalSnapshot", e); }
     }

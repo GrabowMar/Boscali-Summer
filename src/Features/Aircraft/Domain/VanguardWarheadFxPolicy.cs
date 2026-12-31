@@ -89,6 +89,7 @@ internal static class VanguardWarheadFxPolicy
         "VG_Skyweb", "VG_FenrirAT",
         "VG_Remora", "VG_Manta", "VG_HawcX",
         "VG_Orca", "VG_Tecton", "VG_Tempest",
+        "VG_Kraken", "VG_KrakenDart",
     };
 
     public static WarheadFxResolution Resolve(string key, float blastYieldKg, out WarheadFxSpec spec, out string className)
@@ -127,6 +128,8 @@ internal static class VanguardWarheadFxPolicy
                 spec = DropTank; className = DropTankKey; return WarheadFxResolution.Known;
             case "VG_Skyweb":
             case "VG_FenrirAT":
+            case "VG_Kraken":
+            case "VG_KrakenDart":
                 spec = Light; className = LightKey; return WarheadFxResolution.Known;
             case "VG_Remora":
             case "VG_Manta":

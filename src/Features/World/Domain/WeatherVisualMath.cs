@@ -333,6 +333,111 @@ internal static class CloudDynamicLightMath
 
     public static float AirbaseGlowWeight(float sunHeight) =>
         Scalar.IsFinite(sunHeight) ? 1f - WeatherMath.Smoothstep(-0.08f, 0.02f, sunHeight) : 0f;
+
+    // Suppress night airfield skyglow smoothly as the SA-74N power grid blackout collapses airbase lighting.
+    public static float AirbaseGlowWithBlackout(float sunHeight, float blackout01)
+    {
+        float b = Scalar.IsFinite(blackout01) ? Scalar.Clamp01(blackout01) : 0f;
+        return AirbaseGlowWeight(sunHeight) * (1f - b);
+    }
+
+    // Expanded dynamic light radius for nuclear flashes & fireballs so the blast-cleared cloud wall (32-48 km+) ignites.
+    public static float NuclearLightRadius(float fireballRadiusM, float yieldScale, float flash01, float firestorm01)
+    {
+        float y = Scalar.IsFinite(yieldScale) ? Scalar.Clamp(yieldScale, 0.4f, 1.5f) : 1f;
+        float fb = Scalar.IsFinite(fireballRadiusM) ? Math.Max(0f, fireballRadiusM) : 0f;
+        float fl = Scalar.IsFinite(flash01) ? Scalar.Clamp01(flash01) : 0f;
+        float fs = Scalar.IsFinite(firestorm01) ? Scalar.Clamp01(firestorm01) : 0f;
+        float flashReach = Scalar.Lerp(54000f, 92000f, fl) * y;
+        float fireballReach = Scalar.Clamp(fb * 14f, 24000f, 68000f * y);
+        float firestormReach = 48000f * y * fs;
+        return Math.Max(Math.Max(flashReach * fl, fireballReach), firestormReach);
+    }
+
+    // Hue-preserving soft shoulder (peak / (1 + peak / ceiling)) so nearby cumulus clouds catch intense molten-orange or
+    // actinic flash rim bounce without clipping flat pure white and losing internal billowing volume.
+    public static void SoftClampNuclearLight(ref float r, ref float g, ref float b, float ceiling)
+    {
+        if (!Scalar.IsFinite(r) || !Scalar.IsFinite(g) || !Scalar.IsFinite(b) || !Scalar.IsFinite(ceiling) || ceiling <= 0f)
+        {
+            r = g = b = 0f;
+            return;
+        }
+        r = Math.Max(0f, r);
+        g = Math.Max(0f, g);
+        b = Math.Max(0f, b);
+        float peak = Math.Max(r, Math.Max(g, b));
+        if (peak <= 1e-5f) return;
+        float mapped = peak / (1f + peak / ceiling);
+        float scale = mapped / peak;
+        r *= scale;
+        g *= scale;
+        b *= scale;
+    }
+}
+
+/// <summary>
+/// Pure sky-scattering, sun-disc and crepuscular-shaft modulation for nuclear aftermath so AtmosphereSky, SunDisc and
+/// SunShafts shift coherently from blinding flash bounce to bruised amber/ash-violet dusk and cold nuclear winter.
+/// </summary>
+internal static class NuclearSkyMath
+{
+    public static float StratosphericDust(float baseDust, float ashDark01, float firestorm01)
+    {
+        float b = Scalar.IsFinite(baseDust) ? Math.Max(0f, baseDust) : 0.6f;
+        float d = Scalar.IsFinite(ashDark01) ? Scalar.Clamp01(ashDark01) : 0f;
+        float f = Scalar.IsFinite(firestorm01) ? Scalar.Clamp01(firestorm01) : 0f;
+        // SkyAir.hlsl multiplies _SkyAirMix.y by 0.00022 at 20 km; 12..24 creates rich volcanic/nuclear twilight scattering.
+        return b + 16f * d + 10f * f;
+    }
+
+    public static float LowHazeBoost(float baseMist, float ashDark01, float firestorm01)
+    {
+        float m = Scalar.IsFinite(baseMist) ? Math.Max(0f, baseMist) : 1f;
+        float d = Scalar.IsFinite(ashDark01) ? Scalar.Clamp01(ashDark01) : 0f;
+        float f = Scalar.IsFinite(firestorm01) ? Scalar.Clamp01(firestorm01) : 0f;
+        return m + 2.4f * d + 1.6f * f;
+    }
+
+    // Attenuate and redden the visible sun disc through nuclear soot and firestorm smoke.
+    public static void ModulateSunDisc(float ashDark01, float firestorm01, float winter01,
+        ref float r, ref float g, ref float b)
+    {
+        float d = Scalar.IsFinite(ashDark01) ? Scalar.Clamp01(ashDark01) : 0f;
+        float f = Scalar.IsFinite(firestorm01) ? Scalar.Clamp01(firestorm01) : 0f;
+        float w = Scalar.IsFinite(winter01) ? Scalar.Clamp01(winter01) : 0f;
+        float soot = Scalar.Clamp01(Math.Max(d, f * 0.85f));
+        if (soot <= 0.001f) return;
+
+        // Firestorm: blood-orange copper ember disc (~20-35% peak). Mature winter: dim choked smoky disc (~10-18%).
+        float scale = Scalar.Lerp(1f, Scalar.Lerp(0.28f, 0.13f, w), soot);
+        float redBias = Scalar.Clamp01(f * 0.90f + d * 0.45f * (1f - 0.55f * w));
+        r = Math.Max(0f, r * scale * Scalar.Lerp(1f, 1.18f, redBias));
+        g = Math.Max(0f, g * scale * Scalar.Lerp(1f, 0.36f, redBias) * Scalar.Lerp(1f, 0.72f, w));
+        b = Math.Max(0f, b * scale * Scalar.Lerp(1f, 0.10f, redBias) * Scalar.Lerp(1f, 0.58f, w));
+    }
+
+    // Tint and modulate sun shafts for brooding amber-crimson firestorm rays -> muted cold ash rays, suppressing whiteout bloom.
+    public static float ModulateSunShafts(float flash01, float ashDark01, float firestorm01, float winter01,
+        ref float r, ref float g, ref float b)
+    {
+        float fl = Scalar.IsFinite(flash01) ? Scalar.Clamp01(flash01) : 0f;
+        float d = Scalar.IsFinite(ashDark01) ? Scalar.Clamp01(ashDark01) : 0f;
+        float f = Scalar.IsFinite(firestorm01) ? Scalar.Clamp01(firestorm01) : 0f;
+        float w = Scalar.IsFinite(winter01) ? Scalar.Clamp01(winter01) : 0f;
+
+        float flashSuppress = 1f - WeatherMath.Smoothstep(0.08f, 0.45f, fl);
+        float dust = Scalar.Clamp01(Math.Max(d, f));
+        if (dust > 0.001f)
+        {
+            float fireMix = Scalar.Clamp01(f * (1f - 0.55f * w));
+            r *= Scalar.Lerp(1f, Scalar.Lerp(0.75f, 1.15f, fireMix), dust);
+            g *= Scalar.Lerp(1f, Scalar.Lerp(0.65f, 0.46f, fireMix), dust);
+            b *= Scalar.Lerp(1f, Scalar.Lerp(0.62f, 0.20f, fireMix), dust);
+        }
+        float strengthScale = Scalar.Lerp(1f, Scalar.Lerp(0.82f, 0.34f, w), dust) * flashSuppress;
+        return Scalar.Clamp01(strengthScale);
+    }
 }
 
 internal static class AtmosphericSurfaceMath

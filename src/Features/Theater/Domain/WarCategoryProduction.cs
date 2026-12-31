@@ -61,8 +61,8 @@ internal sealed class WarSideCategoryState
 }
 
 /// <summary>
-/// Rules for factory production points: sorts units into fighters, heavy air, armour or SAM, shares points between them,
-/// applies presets and works out industrial efficiency.
+/// Rules for factory production points: sorts units into fighters, heavy air, armor or SAM, shares points between them,
+/// applies presets (Balanced, Armor Surge, Air Blitz, Defense) and evaluates industrial efficiency via SectorModifierStack.
 /// </summary>
 internal static class WarCategoryProduction
 {
@@ -102,14 +102,11 @@ internal static class WarCategoryProduction
                 ContainsAnyIgnoreCase(tags, LightAirTagTokens))
                 return WarProductionCategory.LightAir;
 
-            // High-mass fallback for unknown heavy bombers/transports.
             return massOrCost >= 18000f
                 ? WarProductionCategory.HeavyRotaryAir
                 : WarProductionCategory.LightAir;
         }
 
-        // Ground vehicles: check air-defense / radar / logistics first so AA/SAM variants
-        // on AFV/LCV/HLT/MSV chassis route cleanly into SamSupport.
         if (ContainsAnyIgnoreCase(k, SamSupportTokens) ||
             ContainsAnyIgnoreCase(tags, SamSupportTagTokens) ||
             HasStandaloneAaSuffix(k))
@@ -133,7 +130,7 @@ internal static class WarCategoryProduction
 
     /// <summary>
     /// Selects the next unit key index to produce within a category, prioritizing vehicles currently needed by depleted
-    /// brigades before falling back to round-robin rotation.
+    /// army groups before falling back to round-robin rotation.
     /// </summary>
     public static int PickDeficitBiasedIndex(
         IReadOnlyList<string> candidateKeys,
@@ -212,14 +209,14 @@ internal static class WarCategoryProduction
         {
             WarEconomyPreset.ArmorSurge => ArmorSurgePresetPoints,
             WarEconomyPreset.AirBlitz => AirBlitzPresetPoints,
-            WarEconomyPreset.Fortress => FortressPresetPoints,
+            WarEconomyPreset.Defense => DefensePresetPoints,
             _ => DefaultPoints,
         };
         string label = preset switch
         {
             WarEconomyPreset.ArmorSurge => "Armor Surge",
             WarEconomyPreset.AirBlitz => "Air Blitz",
-            WarEconomyPreset.Fortress => "Fortress",
+            WarEconomyPreset.Defense => "Defense",
             _ => "Balanced",
         };
 
@@ -236,12 +233,9 @@ internal static class WarCategoryProduction
 
     private static readonly int[] ArmorSurgePresetPoints = { 1, 1, 2, 1, 6, 3 };
     private static readonly int[] AirBlitzPresetPoints = { 1, 1, 5, 5, 1, 1 };
-    private static readonly int[] FortressPresetPoints = { 2, 2, 2, 2, 2, 4 };
+    private static readonly int[] DefensePresetPoints = { 2, 2, 2, 2, 2, 4 };
 
-    // A destroyed building leaves the unit list, so the damage is what is missing from the most the side had.
-    // Owned industrial zones keep one line running, so production slows but never stops; a side that never had a
-    // factory building produces from its zones.
-    // shortcut: a captured factory reads as damaged to the side that lost it; count buildings by id if that matters.
+    // A destroyed building leaves the unit list, so damage is what is missing from the most the side had.
     public static void CountFactories(WarSideCategoryState prod, int intact, int damaged, int factoryZones)
     {
         prod.PeakFactories = Math.Max(prod.PeakFactories, intact + damaged);
@@ -264,7 +258,6 @@ internal static class WarCategoryProduction
         float effCapacity = prod.IntactFactories + prod.SyntheticCapacity;
         if (effCapacity <= 0f)
         {
-            // Fallback to zone factory count in pure-domain simulations without Unity Factory components.
             int zoneFactories = CountOwnedFactoryZones(model, side);
             if (zoneFactories > 0)
             {
@@ -273,32 +266,20 @@ internal static class WarCategoryProduction
             }
         }
 
-        float factoryMult = model.SideStat(side, "factory_output");
-        // Also honor any zone-scoped factory_output bonus on owned Factory zones.
-        int ownedFactoryZones = 0;
-        float zoneFactoryMultSum = 0f;
-        for (int i = 0; i < model.Zones.Count; i++)
-        {
-            Zone z = model.Zones[i];
-            if (z.Owner == side && z.Kind == WarZoneKind.Factory)
-            {
-                ownedFactoryZones++;
-                zoneFactoryMultSum += model.EvaluateStat(WarEffectTargetKind.Zone, z.Id, "factory_output", 1f, out _);
-            }
-        }
-        if (ownedFactoryZones > 0)
-            factoryMult *= Math.Clamp(zoneFactoryMultSum / ownedFactoryZones, 0.25f, 3f);
-        prod.ResourceBoostPct = resShare * 200f + (model.SideStat(side, "resource_yield") - 1f) * 100f;
+        float factoryMult = econ.Modifiers.Evaluate(SectorEconomyModel.StatFactoryOutput, 1f);
+        float resMult = econ.Modifiers.Evaluate(SectorEconomyModel.StatResourceYield, 1f);
+        float incomeMult = econ.Modifiers.Evaluate(SectorEconomyModel.StatIncome, 1f);
+        prod.ResourceBoostPct = resShare * 200f + (resMult - 1f) * 100f;
 
         float minResourceEff = 1f;
         if (prod.HasSyncedIndustrialEfficiency && prod.SyncedIndustrialEfficiencyPct > 0f)
         {
             prod.IndustrialEfficiencyPct = prod.SyncedIndustrialEfficiencyPct;
         }
-        else if (econ.Resources != null && econ.Resources.Length == 4)
+        else if (econ.Resources != null && econ.Resources.Length == WarResources.Count)
         {
             float sum = 0f;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < WarResources.Count; i++)
             {
                 float e = econ.Resources[i].Efficiency > 0f ? econ.Resources[i].Efficiency : 1f;
                 sum += e;
@@ -312,18 +293,22 @@ internal static class WarCategoryProduction
             prod.IndustrialEfficiencyPct = Math.Clamp(100f * factoryMult, 25f, 180f);
         }
 
-        // Synthetic capacity growth per minute from Economy allocation
-        prod.EconomyGrowthPerMin = effCapacity * econShare * 0.08f * factoryMult * model.SideStat(side, "income");
+        prod.EconomyGrowthPerMin = effCapacity * econShare * 0.08f * factoryMult * incomeMult;
     }
 
-    public static float CategoryOutputMult(WarModel model, byte side, WarProductionCategory cat) => cat switch
+    public static float CategoryOutputMult(WarModel model, byte side, WarProductionCategory cat)
     {
-        WarProductionCategory.LightAir => model.SideStat(side, "light_air"),
-        WarProductionCategory.HeavyRotaryAir => model.SideStat(side, "heavy_air"),
-        WarProductionCategory.ArmorMech => model.SideStat(side, "armor_output"),
-        WarProductionCategory.SamSupport => model.SideStat(side, "sam_output"),
-        _ => 1f,
-    };
+        if (model == null || side == 0) return 1f;
+        SectorModifierStack mods = model.GetOrCreateSideState(side).Economy.Modifiers;
+        return cat switch
+        {
+            WarProductionCategory.LightAir => mods.Evaluate(SectorEconomyModel.StatLightAir, 1f),
+            WarProductionCategory.HeavyRotaryAir => mods.Evaluate(SectorEconomyModel.StatHeavyAir, 1f),
+            WarProductionCategory.ArmorMech => mods.Evaluate(SectorEconomyModel.StatArmorOutput, 1f),
+            WarProductionCategory.SamSupport => mods.Evaluate(SectorEconomyModel.StatSamOutput, 1f),
+            _ => 1f,
+        };
+    }
 
     public static WarCategoryProductionView BuildView(WarModel model, byte side, bool enabled)
     {
@@ -350,9 +335,8 @@ internal static class WarCategoryProduction
             string breakdown = prod.CategoryBreakdowns[i];
             if (cat == WarProductionCategory.Economy)
             {
-                // What these points add to the treasury's income.
                 float fundsPerMin = econ.IncomePerMin * (1f - WarEconomyModel.TreasuryShare(0f) / WarEconomyModel.TreasuryShare(share));
-                outputSummary = $"+${fundsPerMin:0}K/min · +{prod.EconomyGrowthPerMin:0.00} fac/min";
+                outputSummary = $"+${fundsPerMin:0}K/min | +{prod.EconomyGrowthPerMin:0.00} fac/min";
                 if (string.IsNullOrEmpty(breakdown))
                     breakdown = "Treasury cashflow, GDP growth & synthetic plants";
             }
@@ -360,14 +344,14 @@ internal static class WarCategoryProduction
             {
                 outputSummary = $"+{prod.ResourceBoostPct:0}% yield";
                 if (string.IsNullOrEmpty(breakdown))
-                    breakdown = "Oil, Metals, Rare Earths & Uranium plants";
+                    breakdown = "Fuel, Munitions, Components & Nuclear plants";
             }
             else
             {
                 float catMult = CategoryOutputMult(model, side, cat);
                 float unitsPerMin = effCapacity * share * effMult * catMult * BaseCategoryUnitsPerMin(cat);
                 int stock = prod.CategoryStocks[i];
-                outputSummary = $"{unitsPerMin:0.00}/min · {stock} stock";
+                outputSummary = $"{unitsPerMin:0.00}/min | {stock} stock";
                 if (string.IsNullOrEmpty(breakdown))
                     breakdown = DefaultBreakdown(cat);
             }
@@ -446,7 +430,7 @@ internal static class WarCategoryProduction
     private static readonly string[] HeavyRotaryAirTokens =
     {
         "medusa", "ew-25", "awacs", "darkreach", "sfb-81", "tarantula", "vl-49",
-        "chicane", "sah-46", "ibis", "uh-90", "anvil", "fga-57", "chimera", "mc-260",
+        "chicane", "sah-46", "ibis", "uh-90", "anvil", "fga-57",
         "alkyon", "ab-4", "vagrant", "vt-7", "shearwater", "sv-78", "megaplane", "gigafly",
         "bomber", "helo", "rotary", "tiltwing", "gunship",
     };

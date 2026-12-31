@@ -132,10 +132,12 @@ internal static class BoscaliMission
 
     private static void SelectFor(Mission mission)
     {
+        if (mission == null) return;
+        bool ownMap = mission.MapKey.Path != null && mission.MapKey.Path.StartsWith("bs.", StringComparison.OrdinalIgnoreCase);
+        // Taken before the switches change and let go after, so World is never unloaded in between.
+        if (ownMap) MissionProfile.HoldMaps(true);
         try
         {
-            if (mission == null) return;
-
             FactionPeace.Set(null);
             FactionPeace.Set(ScriptedPeace?.Invoke(mission));
             string[] preset = PresetModulesOff?.Invoke(mission);
@@ -171,12 +173,14 @@ internal static class BoscaliMission
             PendingMission = !sim && !remembered && settings.Core.MissionAskAtStart.Value && name != answered ? name : null;
         }
         catch (Exception e) { PatchGuard.Report("MissionProfile", e); }
+        finally { MissionProfile.HoldMaps(ownMap); }
     }
 
     /// <summary>Drops the question which systems run, for a mission that starts without the menu it is asked in.</summary>
     internal static void DontAsk() => PendingMission = null;
 
-    internal static void Confirm(string mission, IEnumerable<string> disabled, bool rememberMission, bool neverAsk)
+    internal static void Confirm(string mission, IEnumerable<string> disabled, bool rememberMission, bool neverAsk,
+        IEnumerable<string> offered = null)
     {
         var optional = new HashSet<string>(disabled, StringComparer.Ordinal);
         optional.RemoveWhere(MissionProfile.RequiredOff);
@@ -189,8 +193,9 @@ internal static class BoscaliMission
             }
         }
         string prior = Remembered().TryGetValue(mission, out string saved) ? saved : settings.Core.MissionDisabledModules.Value;
+        HashSet<string> offeredSet = offered != null ? new HashSet<string>(offered, StringComparer.Ordinal) : null;
         foreach (string id in MissionProfile.Parse(prior))
-            if (MissionProfile.RequiredOff(id)) optional.Add(id);
+            if (MissionProfile.RequiredOff(id) || (offeredSet != null && !offeredSet.Contains(id))) optional.Add(id);
         string list = MissionProfile.Format(optional);
         if (rememberMission)
         {

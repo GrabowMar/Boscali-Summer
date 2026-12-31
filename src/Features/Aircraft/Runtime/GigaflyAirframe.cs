@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using Object = UnityEngine.Object;
@@ -30,6 +31,7 @@ internal static class GigaflyTemplate
     {
         if (building || encyclopedia == null || encyclopedia.IndexLookup == null || Encyclopedia.Lookup == null ||
             Encyclopedia.WeaponLookup == null || Encyclopedia.Lookup.ContainsKey(Key)) return;
+        if (!AssetStore.Has("BoscaliSummer.Gigafly.gigafly.bundle")) return;
         if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donor) || donor is not AircraftDefinition coin) return;
         building = true;
         try

@@ -62,8 +62,7 @@ internal static partial class VanillaMfdRebuild
 
         private AvSection hudSection, openSection;
         private AvPagedStack<JobCard> hudJobs, openJobs;
-        private AvRow openEmpty;
-        private MfdPlateArt openEmptyArt;
+        private AvEmpty openEmpty;
         private MissionTaskPlot taskPlot;
         private MissionTaskActions taskActions;
         private int openSlipId = -2;
@@ -83,12 +82,13 @@ internal static partial class VanillaMfdRebuild
         private EscalationLadderPart ladder;
         private AvSection checklistSection;
         private AvPagedStack<ChecklistRow> checklist;
-        private AvRow objectivesEmpty;
+        private AvEmpty objectivesEmpty;
 
         private AvSection modeObjectiveSection, modeRouteSection, modeDetailSection;
         private AvCard modeStatusCard, modeObjectiveCard, modeRouteCard, modeDetailCard;
         private AvRow modePhase, modeScore, modeTimer;
-        private AvNote modeObjective, modeRoute, modeDetail, modeEmpty;
+        private AvNote modeObjective, modeRoute, modeDetail;
+        private AvEmpty modeEmpty;
 
         public MissionPresenter(MFDScreen screen) : base(screen, VanillaMfdPanelId.Mis) { }
 
@@ -137,18 +137,7 @@ internal static partial class VanillaMfdRebuild
             openSection = page.Section(AvIcon.ListDetails, MfdStrings.Mission.AvailableJobs, MfdStrings.Mission.Value0Open);
             openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 8f,
                 (parent, slot) => BuildJob(parent), (index, card) => BindJob(hudShown + index, card)));
-            openEmpty = page.Add(new AvRow(page.Content));
-            openEmptyArt = AvLay.Child(openEmpty.Rect, "ContoursArt").gameObject.AddComponent<MfdPlateArt>();
-            if (MfdPlates.Apply(openEmptyArt, MfdPlate.Contours))
-            {
-                openEmptyArt.color = MfdPlates.Tint(background: true).WithAlpha(0.32f);
-                openEmptyArt.rectTransform.anchorMin = new Vector2(1f, 0f);
-                openEmptyArt.rectTransform.anchorMax = new Vector2(1f, 1f);
-                openEmptyArt.rectTransform.pivot = new Vector2(1f, 0.5f);
-                openEmptyArt.rectTransform.sizeDelta = new Vector2(96f, 0f);
-                openEmptyArt.rectTransform.anchoredPosition = new Vector2(-2f, 0f);
-            }
-
+            openEmpty = page.Add(new AvEmpty(page.Content, AvIcon.Bookmark, MfdPlate.Board));
             taskPlot = new MissionTaskPlot(page.Content); AvLay.Show(taskPlot.Rect, false);
             taskActions = new MissionTaskActions(page.Content, RequestRefresh); Console.Ticker.Register(taskActions);
             AvLay.Show(taskActions.Rect, false);
@@ -239,7 +228,7 @@ internal static partial class VanillaMfdRebuild
                 int split = message.IndexOf('\n');
                 string head = split < 0 ? message : message.Substring(0, split);
                 string sub = split < 0 ? MfdStrings.Chrome.MisEmptyHint : message.Substring(split + 1);
-                openEmpty.Set(head, sub, "",
+                openEmpty.Set(head, sub,
                     model.Installed && !secondaryFresh ? AvState.Caution : AvState.Inert);
             }
             openSection.SetCaption(openShown > 0 ? MfdStrings.Mission.Open(openShown) : MfdStrings.Mission.Value0Open);
@@ -271,8 +260,7 @@ internal static partial class VanillaMfdRebuild
             if (!any)
             {
                 checklistSection.SetCaption("");
-                objectivesEmpty.Set(model.HasHq ? MfdStrings.Mission.NoTasksIssued : MfdStrings.Mission.TaskFeedOffline,
-                    "", "", AvState.Inert);
+                objectivesEmpty.Set(model.HasHq ? MfdStrings.Mission.NoTasksIssued : MfdStrings.Mission.TaskFeedOffline, "");
                 checklist.SetCount(0);
                 return;
             }
@@ -301,18 +289,16 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildBriefPage(AvFlow page)
         {
-            var overviewCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
-            overviewCard.SetHighlight(GlassKit.Select().WithAlpha(0.28f), GlassKit.Select());
+            var overviewCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             briefHeading = overviewCard.Flow.Add(new BriefHeading(overviewCard.Flow.Content));
             scoreTile = new AvMetric(page.Content, MfdStrings.Mission.FactionScore);
             taskTile = new AvMetric(page.Content, MfdStrings.Mission.TasksComplete);
             page.Row(scoreTile, taskTile);
             page.Section(AvIcon.Flag, MfdStrings.Mission.LeadObjective);
-            leadCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            leadCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             leadObjective = leadCard.Flow.Add(new AvRow(leadCard.Flow.Content));
             page.Section(AvIcon.Clipboard, MfdStrings.Mission.Briefing);
-            briefCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
-            briefCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.4f), null);
+            briefCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             briefText = briefCard.Flow.Add(new AvNote(briefCard.Flow.Content, AvTextRole.Prose, emphasize: true));
 
             ladderSection = page.Section(AvIcon.ChartLine, MfdStrings.Mission.Escalation);
@@ -325,7 +311,7 @@ internal static partial class VanillaMfdRebuild
             checklistSection = page.Section(AvIcon.ListDetails, MfdStrings.Mission.MissionObjectives);
             checklist = page.Add(new AvPagedStack<ChecklistRow>(page.Content, page.Ticker, ObjectivePageSize, 4f,
                 (parent, slot) => new ChecklistRow(parent), BindObjectiveRow));
-            objectivesEmpty = page.Add(new AvRow(page.Content));
+            objectivesEmpty = page.Add(new AvEmpty(page.Content, AvIcon.ListDetails, MfdPlate.Convoy));
             objectivesEmpty.SetShown(false);
         }
 
@@ -340,13 +326,11 @@ internal static partial class VanillaMfdRebuild
             if (lead >= 0)
             {
                 ObjectiveLine line = model.Objectives[lead];
-                leadCard.SetHighlight(GlassKit.Select().WithAlpha(0.28f), GlassKit.Select());
                 leadObjective.Set(line.Title, line.Kind + "  ·  " + AvNum.Percent(line.Fraction),
                     line.DistanceM >= 0f ? MfdMissionBoard.Distance(line.DistanceM) : "", AvState.Info);
             }
             else
             {
-                leadCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
                 leadObjective.Set(MfdStrings.Mission.NoActiveObjective, "", "", AvState.Inert);
             }
 
@@ -413,30 +397,26 @@ internal static partial class VanillaMfdRebuild
         private void BuildModePage(AvFlow page)
         {
             page.Section(AvIcon.Target, MfdStrings.Mission.MatchStatus);
-            modeStatusCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
+            modeStatusCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             modePhase = modeStatusCard.Flow.Add(new AvRow(modeStatusCard.Flow.Content));
             modeScore = modeStatusCard.Flow.Add(new AvRow(modeStatusCard.Flow.Content));
             modeTimer = modeStatusCard.Flow.Add(new AvRow(modeStatusCard.Flow.Content));
-            modeEmpty = modeStatusCard.Flow.Add(new AvNote(modeStatusCard.Flow.Content, MfdStrings.Mission.ThisMissionUsesItsStandardBriefingAnd));
+            modeEmpty = page.Add(new AvEmpty(page.Content, AvIcon.Target, MfdPlate.Contours, MfdStrings.Mission.ThisMissionUsesItsStandardBriefingAnd));
             modeObjectiveSection = page.Section(AvIcon.Flag, MfdStrings.Mission.MatchObjective);
-            modeObjectiveCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
-            modeObjectiveCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+            modeObjectiveCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             modeObjective = modeObjectiveCard.Flow.Add(new AvNote(modeObjectiveCard.Flow.Content, AvTextRole.Prose, emphasize: true));
             modeRouteSection = page.Section(AvIcon.MapPin, MfdStrings.Mission.Route);
-            modeRouteCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
-            modeRouteCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+            modeRouteCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             modeRoute = modeRouteCard.Flow.Add(new AvNote(modeRouteCard.Flow.Content) { CollapseEmpty = true });
             modeDetailSection = page.Section(AvIcon.Clipboard, MfdStrings.Mission.MatchRules);
-            modeDetailCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, brackets: false));
-            modeDetailCard.SetHighlight(GlassKit.Hairline().WithAlpha(0.35f), null);
+            modeDetailCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
             modeDetail = modeDetailCard.Flow.Add(new AvNote(modeDetailCard.Flow.Content) { CollapseEmpty = true });
         }
 
         private void RenderMode()
         {
             bool has = model.HasModeReport;
-            modeStatusCard.SetHighlight(has ? GlassKit.Select().WithAlpha(0.28f) : GlassKit.Hairline().WithAlpha(0.35f),
-                has ? GlassKit.Select() : null);
+            modeStatusCard.SetShown(has);
             modePhase.SetShown(has);
             modeEmpty.SetShown(!has);
             MissionDashboardStatus report = model.ModeReport;

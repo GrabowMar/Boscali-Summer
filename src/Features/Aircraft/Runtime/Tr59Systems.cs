@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -25,6 +26,7 @@ internal sealed class Tr59Systems : MonoBehaviour
     [SerializeField] private UnitPart nose, hull;
 
     private readonly Tr59BaysState bays = new Tr59BaysState();
+    private DoorCue noseCue, cellCue;
     private readonly float[] spin = new float[6];
     private readonly float[] until = new float[3];
     private bool rotorsBlurred, pushersBlurred;
@@ -170,6 +172,8 @@ internal sealed class Tr59Systems : MonoBehaviour
         Open(noseLid, Tr59Domain.NoseLid, bays.Nose01);
         Open(cellDoors[0], Tr59Domain.CellDoorL, bays.Cells01);
         Open(cellDoors[1], Tr59Domain.CellDoorR, bays.Cells01);
+        AirframeFoley.Door(aircraft, noseCue.Step(bays.Nose01));
+        AirframeFoley.Door(aircraft, cellCue.Step(bays.Cells01));
     }
 
     private static void Open(Transform door, Tr59Domain.HingeSpec hinge, float share)

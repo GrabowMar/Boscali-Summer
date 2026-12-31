@@ -48,7 +48,14 @@ internal static class FiresVisuals
         DestroyList(craters); craterHead = 0; DestroyList(spikes); spikeHead = 0; DestroyList(scorches); scorchHead = 0;
         if (cockpitEmp != null) { UnityEngine.Object.Destroy(cockpitEmp.gameObject); cockpitEmp = null; }
         Drop(ref glowMat); Drop(ref glowTex);
-        rodPenetratorPrefab = null; rodSpikePrefab = null; bundleChecked = false;
+        ClearBundlePrefabs();
+    }
+
+    internal static void ClearBundlePrefabs()
+    {
+        rodPenetratorPrefab = null;
+        rodSpikePrefab = null;
+        bundleChecked = false;
     }
 
     public static void TriggerBatteryFire(Vector3 batteryWorld, Vector3 dir)
@@ -489,10 +496,13 @@ internal sealed class FiresCockpitEmpFx : MonoBehaviour
     private AudioSource staticSource;
     private float endAt;
 
+    private void Awake() { if (Time.time >= endAt) enabled = false; }
+
     public void Trigger(float severity)
     {
         float dur = Mathf.Clamp(3.5f * severity, 2.5f, 4.5f);
         endAt = Mathf.Max(endAt, Time.time + dur);
+        enabled = true;
         VisorEvents.EmpUntil = Mathf.Max(VisorEvents.EmpUntil, endAt);
         CombatHUD hud = SceneSingleton<CombatHUD>.i; if (hud != null) hud.jamAccumulation = Mathf.Max(hud.jamAccumulation, 2.8f * severity);
         CameraStateManager csm = SceneSingleton<CameraStateManager>.i; if (csm != null) csm.ShakeCamera(0.45f * severity, 0.8f * severity);
@@ -505,6 +515,11 @@ internal sealed class FiresCockpitEmpFx : MonoBehaviour
         }
     }
 
-    private void Update() { if (Time.time >= endAt && staticSource != null && staticSource.isPlaying) staticSource.Stop(); }
+    private void Update()
+    {
+        if (Time.time < endAt) return;
+        if (staticSource != null && staticSource.isPlaying) staticSource.Stop();
+        enabled = false;
+    }
     private void OnDisable() { if (staticSource != null && staticSource.isPlaying) staticSource.Stop(); }
 }

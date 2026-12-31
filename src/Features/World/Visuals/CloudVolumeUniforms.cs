@@ -95,7 +95,6 @@ internal sealed class CloudVolumeUniforms
     private static readonly int EyeId = Shader.PropertyToID("_CloudEye");
     private static readonly int HeroAId = Shader.PropertyToID("_HeroA");
     private static readonly int HeroBId = Shader.PropertyToID("_HeroB");
-    private static readonly int AnvilTopId = Shader.PropertyToID("_CloudAnvilTop");
     private static readonly int HeroCountId = Shader.PropertyToID("_HeroCount");
     private static readonly int BoundsId = Shader.PropertyToID("_CloudAltitudeBounds");
     private static readonly int HeroBoundsId = Shader.PropertyToID("_CloudHeroBounds");
@@ -142,8 +141,6 @@ internal sealed class CloudVolumeUniforms
     private readonly Vector4[] heroB = new Vector4[Superstructures.MaxCount];
     private readonly float[] heroShown = new float[Superstructures.MaxCount];
     private readonly Vector2[] heroSite = new Vector2[Superstructures.MaxCount];
-    private readonly float[] heroBase = new float[Superstructures.MaxCount];
-    private bool heroBasesStale = true;
     private float fogShown;
     private float previousFlash;
 
@@ -154,7 +151,7 @@ internal sealed class CloudVolumeUniforms
     internal Vector2 HeroAltitudeBounds { get; private set; }
 
     // The highest the clouds of the maps just taken over reach (CloudMaps.Top).
-    internal void SetMapTop(float top) { mapTop = top; boundsExpiry = 0f; heroBasesStale = true; }
+    internal void SetMapTop(float top) { mapTop = top; boundsExpiry = 0f; }
 
     internal void Reset()
     {
@@ -242,21 +239,15 @@ internal sealed class CloudVolumeUniforms
             if (i >= heroes) { heroA[i] = Vector4.zero; heroB[i] = Vector4.zero; heroShown[i] = 0f; continue; }
             Superstructure s = field.SuperstructureAt(i);
             var site = new Vector2(s.X, s.Z);
-            bool moved = site != heroSite[i];
-            if (moved) { heroSite[i] = site; heroShown[i] = 0f; }
-            bool underStorm = s.Kind == SuperstructureKind.ShelfLine || s.Kind == SuperstructureKind.Supercell;
-            if (underStorm && (moved || heroBasesStale)) heroBase[i] = field.Sample(s.X, s.Z).CloudBase;
+            if (site != heroSite[i]) { heroSite[i] = site; heroShown[i] = 0f; }
             heroShown[i] = Mathf.MoveTowards(heroShown[i], s.Strength, frame.DeltaTime / 20f);
             heroA[i] = new Vector4(s.X, s.Z, s.Heading, (float)s.Kind);
-            heroB[i] = new Vector4(s.Size, underStorm ? heroBase[i] : s.Top, heroShown[i], s.Extent);
+            heroB[i] = new Vector4(s.Size, s.Top, heroShown[i], s.Extent);
             if (s.Kind == SuperstructureKind.StormEye) eye = new Vector4(s.X, s.Z, s.Size, heroShown[i]);
 
             heroBottom = Mathf.Min(heroBottom, 300f);
-            // HeroTop in the shader.
-            heroTop = Mathf.Max(heroTop, s.Kind == SuperstructureKind.ShelfLine ? 3.7f * heroBase[i] : underStorm ? 2.8f * heroBase[i] : s.Top + 1600f);
+            heroTop = Mathf.Max(heroTop, s.Top + 1600f);
         }
-        heroBasesStale = false;
-        material.SetFloat(AnvilTopId, CloudHeights.Tropopause(field.Key.Climate));
 
         fogShown = Mathf.MoveTowards(fogShown, (field.Key.Sets & Superstructures.FogBankSet) != 0 ? 1f : 0f,
             frame.DeltaTime / 20f);

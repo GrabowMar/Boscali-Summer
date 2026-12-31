@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -129,7 +130,10 @@ internal abstract class EnvPart : AvPart
     public override void Restyle()
     {
         if (frame != null)
-            frame.Paint(AvStyleHost.FuiColor(role, AvTheme.Surface), bordered ? AvInk.Hairline.WithAlpha(0.45f) : Color.clear);
+        {
+            frame.Paint(role == "surface-sunken" ? AvStyleHost.FuiColor(role, AvTheme.Ground) : Color.clear, Color.clear);
+            frame.SetBottomBar(bordered ? 1f : 0f, AvInk.Hairline.WithAlpha(0.34f));
+        }
         for (int i = 0; i < tints.Count; i++)
             if (tints[i].Value.Length > 0) tints[i].Key.color = AvStyleHost.FuiColor(tints[i].Value, AvInk.Ink);
         OnRestyle();
@@ -149,13 +153,14 @@ internal sealed class EnvFlightCatCard : EnvPart
     private readonly MfdPlateArt sky;
     private AvState categoryState, hazardState;
     private int shownHazards = -1;
+    private ulong hazardsHash;
 
     public EnvFlightCatCard(RectTransform parent) : base(parent, "FlightCategoryCard")
     {
         sky = AvLay.Child(Rect, "Cloud cover").gameObject.AddComponent<MfdPlateArt>();
         MfdPlates.Apply(sky, MfdPlate.Cloud);
         key = Txt("Key", AvTextRole.Label, TextAlignmentOptions.MidlineLeft, "ink-dim");
-        key.text = MfdStrings.Weather.FlightCategory;
+        AvBind.Text(key, MfdStrings.Weather.FlightCategory);
         category = Txt("Category", AvTextRole.Display, TextAlignmentOptions.MidlineLeft, fit: true);
         ceiling = Txt("Ceiling", AvTextRole.Prose, TextAlignmentOptions.MidlineLeft, wrap: true, fit: true);
         hazards = Txt("Hazards", AvTextRole.ProseSmall, TextAlignmentOptions.MidlineLeft, "ink-dim", true, true);
@@ -171,10 +176,25 @@ internal sealed class EnvFlightCatCard : EnvPart
         if (shownHazards != mask)
         {
             shownHazards = mask;
-            string active = "";
-            for (int i = 0; i < HazardNames.Length; i++)
-                if ((mask & (1 << i)) != 0) active += (active.Length > 0 ? "  ·  " : "") + HazardNames[i];
-            AvText.Set(hazards, mask == 0 ? MfdStrings.Weather.NoActiveHazards : active);
+            using (var sb = ZString.CreateStringBuilder())
+            {
+                if (mask == 0)
+                {
+                    sb.Append(MfdStrings.Weather.NoActiveHazards);
+                }
+                else
+                {
+                    bool any = false;
+                    for (int i = 0; i < HazardNames.Length; i++)
+                    {
+                        if ((mask & (1 << i)) == 0) continue;
+                        if (any) sb.Append("  ·  ");
+                        sb.Append(HazardNames[i]);
+                        any = true;
+                    }
+                }
+                AvZString.Set(hazards, sb.AsArraySegment(), ref hazardsHash);
+            }
             hazardState = lightning ? AvState.Danger : mask == 0 ? AvState.Inert : AvState.Caution;
         }
         ApplyInk();
@@ -186,7 +206,7 @@ internal sealed class EnvFlightCatCard : EnvPart
     {
         float imageW = w >= 390f && AvConsoleLook.Art && sky.texture != null ? h : 0f;
         sky.enabled = imageW > 0f;
-        if (sky.enabled) AvLay.Place(sky.rectTransform, w - imageW, 0f, imageW, h);
+        if (sky.enabled) AvLay.Place(sky.rectTransform, w - imageW, 6f, imageW - 6f, h - 12f);
         float textW = Mathf.Max(40f, w - 2f * Pad - imageW);
         AvLay.Place(key, Pad, 8f, textW, 17f);
         AvLay.Place(category, Pad, 24f, 86f, 38f);
@@ -196,8 +216,8 @@ internal sealed class EnvFlightCatCard : EnvPart
 
     private void ApplyInk()
     {
-        category.color = categoryState == AvState.Inert ? AvInk.Dim : AvInk.State(categoryState);
-        hazards.color = hazardState == AvState.Inert ? AvInk.Dim : AvInk.State(hazardState);
+        AvBind.Color(category, categoryState == AvState.Inert ? AvInk.Dim : AvInk.State(categoryState));
+        AvBind.Color(hazards, hazardState == AvState.Inert ? AvInk.Dim : AvInk.State(hazardState));
     }
 
     protected override void OnRestyle()
@@ -503,6 +523,8 @@ internal sealed class EnvProfile : EnvPart
     private float minAlt, maxAlt;
     private int tickCount;
     private readonly float[] tickAlt = new float[MaxTicks];
+    private ulong topHash, baseHash, camHash;
+    private readonly ulong[] tickHash = new ulong[MaxTicks];
 
     public EnvProfile(RectTransform parent) : base(parent, "CloudProfile", "surface-sunken")
     {
@@ -529,18 +551,38 @@ internal sealed class EnvProfile : EnvPart
         for (float a = Mathf.Ceil(minAlt / tickStep) * tickStep; a <= maxAlt + 0.1f && tickCount < MaxTicks; a += tickStep)
             tickAlt[tickCount++] = a;
 
-        string baseKm = AvNum.Fixed(data.Base / 1000f, 1);
-        string topKm = AvNum.Fixed(data.Top / 1000f, 1);
-        AvText.Set(topLabel, "Top " + topKm + " km");
-        AvText.Set(baseLabel, MfdStrings.Weather.BaseKm(baseKm));
-        AvText.Set(camLabel, data.HasCamera ? MfdStrings.Weather.YouM(AvNum.Fixed(data.CameraAlt, 0)) : "");
-        AvText.Set(empty, data.HasCamera ? "" : MfdStrings.Weather.CameraUnavailable);
-        for (int i = 0; i < MaxTicks; i++)
+        var sb = ZString.CreateStringBuilder();
+        try
         {
-            float km = tickAlt[i] / 1000f;
-            int dec = Mathf.Abs(km - Mathf.Round(km)) < 0.05f ? 0 : 1;
-            AvText.Set(ticks[i], i < tickCount ? AvNum.Fixed(km, dec) + (i == 0 ? " km" : "") : "");
-            AvBind.Active(ticks[i], i < tickCount);
+            sb.Append("Top ");
+            WeatherZText.AppendFixed(ref sb, data.Top / 1000f, 1);
+            sb.Append(" km");
+            AvZString.SetAndClear(topLabel, ref sb, ref topHash);
+
+            WeatherZText.AppendTemplateFixed(ref sb, MfdStrings.Weather.BaseKmText, "Base {0} km", data.Base / 1000f, 1);
+            AvZString.SetAndClear(baseLabel, ref sb, ref baseHash);
+
+            if (data.HasCamera)
+                WeatherZText.AppendTemplateFixed(ref sb, MfdStrings.Weather.YouMText, "You {0} m", data.CameraAlt, 0);
+            AvZString.SetAndClear(camLabel, ref sb, ref camHash);
+
+            AvText.Set(empty, data.HasCamera ? "" : MfdStrings.Weather.CameraUnavailable);
+            for (int i = 0; i < MaxTicks; i++)
+            {
+                if (i < tickCount)
+                {
+                    float km = tickAlt[i] / 1000f;
+                    int dec = Mathf.Abs(km - Mathf.Round(km)) < 0.05f ? 0 : 1;
+                    WeatherZText.AppendFixed(ref sb, km, dec);
+                    if (i == 0) sb.Append(" km");
+                }
+                AvZString.SetAndClear(ticks[i], ref sb, ref tickHash[i]);
+                AvBind.Active(ticks[i], i < tickCount);
+            }
+        }
+        finally
+        {
+            sb.Dispose();
         }
         Tint();
         Redraw();
@@ -625,7 +667,139 @@ internal static class EnvSunCard
         hour = ((hour % 24f) + 24f) % 24f;
         int h = (int)hour;
         int m = Mathf.Min(59, (int)((hour - h) * 60f));
-        return AvNum.Fixed(h, 0).PadLeft(2, '0') + ":" + AvNum.Fixed(m, 0).PadLeft(2, '0');
+        using (var sb = ZString.CreateStringBuilder())
+        {
+            sb.Append(h, "00");
+            sb.Append(':');
+            sb.Append(m, "00");
+            return sb.ToString();
+        }
+    }
+}
+
+internal static class WeatherZText
+{
+    public static void AppendFixed(ref Utf16ValueStringBuilder sb, double value, int decimals)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            sb.Append("--");
+            return;
+        }
+        int d = decimals < 0 ? 0 : decimals > 3 ? 3 : decimals;
+        double scale = 1.0;
+        long divisor = 1;
+        for (int i = 0; i < d; i++) { scale *= 10.0; divisor *= 10; }
+        double scaled = System.Math.Round(System.Math.Abs(value) * scale, MidpointRounding.AwayFromZero);
+        if (scaled > 9e14) scaled = 9e14;
+        long total = (long)scaled;
+        if (total != 0 && value < 0.0) sb.Append('-');
+        long whole = total / divisor;
+        long frac = total % divisor;
+        sb.Append(whole);
+        if (d > 0)
+        {
+            sb.Append('.');
+            for (long p = divisor / 10; p >= 1; p /= 10)
+                sb.Append((char)('0' + ((frac / p) % 10)));
+        }
+    }
+
+    public static void AppendPercentWhole(ref Utf16ValueStringBuilder sb, float ratio)
+    {
+        if (float.IsNaN(ratio) || float.IsInfinity(ratio))
+        {
+            sb.Append('\u2014');
+            return;
+        }
+        float clamped = ratio < 0f ? 0f : ratio > 1f ? 1f : ratio;
+        sb.Append((int)System.Math.Round(clamped * 100f, MidpointRounding.AwayFromZero));
+        sb.Append('%');
+    }
+
+    public static void AppendUpper(ref Utf16ValueStringBuilder sb, string value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        sb.EnsureCapacity(value.Length);
+        for (int i = 0; i < value.Length; i++)
+            sb.Append(char.ToUpperInvariant(value[i]));
+    }
+
+    public static void AppendTemplateFixed(ref Utf16ValueStringBuilder sb, string template, string fallback, double value, int decimals)
+    {
+        string fmt = string.IsNullOrEmpty(template) ? fallback : template;
+        int slot = fmt.IndexOf("{0}", StringComparison.Ordinal);
+        if (slot >= 0)
+        {
+            sb.Append(fmt, 0, slot);
+            AppendFixed(ref sb, value, decimals);
+            sb.Append(fmt, slot + 3, fmt.Length - (slot + 3));
+        }
+        else sb.Append(fmt);
+    }
+
+    public static void AppendTemplatePercentWhole(ref Utf16ValueStringBuilder sb, string template, string fallback, float ratio)
+    {
+        string fmt = string.IsNullOrEmpty(template) ? fallback : template;
+        int slot = fmt.IndexOf("{0}", StringComparison.Ordinal);
+        if (slot >= 0)
+        {
+            sb.Append(fmt, 0, slot);
+            AppendPercentWhole(ref sb, ratio);
+            sb.Append(fmt, slot + 3, fmt.Length - (slot + 3));
+        }
+        else sb.Append(fmt);
+    }
+
+    public static void AppendTemplateBaseKm(ref Utf16ValueStringBuilder sb, string template, string fallback, float metres)
+    {
+        string fmt = string.IsNullOrEmpty(template) ? fallback : template;
+        int slot = fmt.IndexOf("{0}", StringComparison.Ordinal);
+        if (slot >= 0)
+        {
+            sb.Append(fmt, 0, slot);
+            AppendFixed(ref sb, metres / 1000f, 1);
+            sb.Append(" KM");
+            sb.Append(fmt, slot + 3, fmt.Length - (slot + 3));
+        }
+        else sb.Append(fmt);
+    }
+
+    public static void AppendTemplateUpper(ref Utf16ValueStringBuilder sb, string template, string fallback, string value)
+    {
+        string fmt = string.IsNullOrEmpty(template) ? fallback : template;
+        int slot = fmt.IndexOf("{0}", StringComparison.Ordinal);
+        if (slot >= 0)
+        {
+            sb.Append(fmt, 0, slot);
+            AppendUpper(ref sb, value);
+            sb.Append(fmt, slot + 3, fmt.Length - (slot + 3));
+        }
+        else sb.Append(fmt);
+    }
+
+    public static void AppendKmCardinal(ref Utf16ValueStringBuilder sb, string template, float km, string cardinal)
+    {
+        string fmt = string.IsNullOrEmpty(template) ? "{0} KM {1}" : template;
+        for (int i = 0; i < fmt.Length; i++)
+        {
+            if (fmt[i] == '{' && i + 2 < fmt.Length && fmt[i + 2] == '}')
+            {
+                if (fmt[i + 1] == '0')
+                {
+                    AppendFixed(ref sb, km, 0);
+                    i += 2;
+                    continue;
+                }
+                if (fmt[i + 1] == '1')
+                {
+                    sb.Append(cardinal);
+                    i += 2;
+                    continue;
+                }
+            }
+            sb.Append(fmt[i]);
+        }
     }
 }
 
@@ -736,7 +910,9 @@ internal sealed class EnvOutlookStrip : EnvPart
     private readonly AvState[] state;
     private readonly bool[] cellSeen, lastNow, lastShowGlyph, lastSnow;
     private readonly WeatherRegimeType[] lastRegime;
-    private readonly string[] lastTime, lastWord, lastPrecip;
+    private readonly string[] lastTime, lastWord;
+    private readonly int[] lastPrecipPct;
+    private readonly ulong[] precipHash;
 
     public EnvOutlookStrip(RectTransform parent, int cells) : base(parent, "OutlookStrip", null)
     {
@@ -748,7 +924,8 @@ internal sealed class EnvOutlookStrip : EnvPart
         glyph = new WeatherGlyph[cells];
         state = new AvState[cells];
         cellSeen = new bool[cells]; lastNow = new bool[cells]; lastShowGlyph = new bool[cells]; lastSnow = new bool[cells];
-        lastRegime = new WeatherRegimeType[cells]; lastTime = new string[cells]; lastWord = new string[cells]; lastPrecip = new string[cells];
+        lastRegime = new WeatherRegimeType[cells]; lastTime = new string[cells]; lastWord = new string[cells];
+        lastPrecipPct = new int[cells]; precipHash = new ulong[cells];
 
         for (int i = 0; i < cells; i++)
         {
@@ -768,12 +945,14 @@ internal sealed class EnvOutlookStrip : EnvPart
         if (i < 0 || i >= count) return;
         string nextTime = timeText ?? "";
         string nextWord = wordText ?? "";
-        string nextPrecip = AvNum.Percent(Mathf.Clamp01(rainProbability));
+        int nextPrecipPct = float.IsNaN(rainProbability)
+            ? -1
+            : (int)System.Math.Round((double)Mathf.Clamp01(rainProbability) * 100.0, MidpointRounding.AwayFromZero);
         if (cellSeen[i] && lastNow[i] == isNow && lastRegime[i] == regime &&
             state[i] == s && lastShowGlyph[i] == showGlyph && lastSnow[i] == snow &&
+            lastPrecipPct[i] == nextPrecipPct &&
             string.Equals(lastTime[i], nextTime, StringComparison.Ordinal) &&
-            string.Equals(lastWord[i], nextWord, StringComparison.Ordinal) &&
-            string.Equals(lastPrecip[i], nextPrecip, StringComparison.Ordinal))
+            string.Equals(lastWord[i], nextWord, StringComparison.Ordinal))
             return;
 
         cellSeen[i] = true;
@@ -783,11 +962,20 @@ internal sealed class EnvOutlookStrip : EnvPart
         lastSnow[i] = snow;
         lastTime[i] = nextTime;
         lastWord[i] = nextWord;
-        lastPrecip[i] = nextPrecip;
+        lastPrecipPct[i] = nextPrecipPct;
 
         AvText.Set(time[i], nextTime);
         AvText.Set(word[i], nextWord);
-        AvText.Set(precipText[i], nextPrecip);
+        using (var sb = ZString.CreateStringBuilder())
+        {
+            if (nextPrecipPct < 0) sb.Append("--%");
+            else
+            {
+                sb.Append(nextPrecipPct);
+                sb.Append('%');
+            }
+            AvZString.Set(precipText[i], sb.AsArraySegment(), ref precipHash[i]);
+        }
         AvBind.Active(glyph[i].Rect, showGlyph);
         glyph[i].SetKind(regime, snow);
         state[i] = s;
@@ -796,13 +984,10 @@ internal sealed class EnvOutlookStrip : EnvPart
 
     private void Tint(int i)
     {
-        Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-        Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        cards[i].Paint(lastNow[i] ? s3 : s2, Color.clear);
-        cards[i].SetBottomBar(lastNow[i] ? 2f : 0f, AvInk.Select);
-        time[i].color = lastNow[i] ? AvInk.Select : AvInk.Dim;
+        AvRowChrome.Flat(cards[i], lastNow[i]);
+        time[i].color = lastNow[i] ? AvInk.Ink : AvInk.Dim;
         bool alarm = state[i] == AvState.Caution || state[i] == AvState.Danger;
-        Color c = alarm ? AvInk.State(state[i]) : lastNow[i] ? AvInk.Select : AvInk.Dim;
+        Color c = alarm ? AvInk.State(state[i]) : lastNow[i] ? AvInk.Ink : AvInk.Dim;
         glyph[i].SetColor(c);
         word[i].color = alarm ? c : AvInk.Ink;
     }

@@ -96,8 +96,16 @@ internal sealed class SpooktoberUnit : ExtensionUnit
         director.Configure(kaijuCfg);
         ctx.AddRunner(director, TickMask.Frame, resetOrder: 71);
         ctx.OnTeardown(director.Dispose);
+        ctx.OnTeardown(KaijuNet.ClearThrottles);
         ctx.BindPeerAuth(director.OnPeerAuthenticated);
-        ctx.BindState(KaijuAssets.Release);
+        ctx.BindPeerDisconnect(KaijuNet.OnPeerDisconnected);
+        ctx.BindState(
+            () => MenuReturnCleanup.Register("mission.kaiju", KaijuAssets.Release, order: 50),
+            () =>
+            {
+                MenuReturnCleanup.Unregister("mission.kaiju");
+                KaijuAssets.Release();
+            });
         if (!Application.isBatchMode)
         {
             var drive = new KaijuDrive();
@@ -108,7 +116,13 @@ internal sealed class SpooktoberUnit : ExtensionUnit
         ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER, and any player may take control of it there or with the control key.");
 
         ctx.BindState(() => SpookStore.Init(cfg), SpookStore.Reset);
-        ctx.BindState(SpookAssets.Release);
+        ctx.BindState(
+            () => MenuReturnCleanup.Register("mission.spook", SpookAssets.ReleaseForMenu, order: 50),
+            () =>
+            {
+                MenuReturnCleanup.Unregister("mission.spook");
+                SpookAssets.Release();
+            });
         var spookBosses = new SpookBosses();
         spookBosses.Configure(cfg, ctx.Logger);
         ctx.AddRunner(spookBosses, TickMask.Frame, resetOrder: 73);
@@ -134,7 +148,7 @@ internal sealed class SpooktoberUnit : ExtensionUnit
             () => WeatherState.RemoveCameraExclusion(HellDimension.ContainsCamera));
 
         if (!Application.isBatchMode)
-            ctx.AddMiscTab(new SpookMiscTab(() => KaijuDirector.Instance != null && KaijuDirector.Instance.IsActive, GigaflyBoss.Registered));
+            ctx.AddMiscTab(new SpookMiscTab(() => KaijuAssets.Present && KaijuDirector.Instance != null && KaijuDirector.Instance.IsActive, GigaflyBoss.Registered));
 
         void HandleProfileChanged() => OnProfileChanged(ghostWatcher);
         ctx.BindState(

@@ -1,0 +1,22 @@
+StbVorbisSharp (Public Domain; see LICENSE.txt).
+https://github.com/StbSharp/StbVorbisSharp
+Source commit: b3f4c59b0dc9c941477cd29aba013a59c21789ff
+Upstream version: 1.22.4 (C# Hebron port of stb_vorbis.c v1.22 by Sean Barrett)
+
+Vendored source files (pure C#, netstandard2.1, zero external NuGet or native dependencies):
+- StbVorbis.cs
+- StbVorbis.Generated.cs
+- Hebron.Runtime/ArrayBuffer.cs
+- Hebron.Runtime/ArrayBuffer2D.cs
+- Hebron.Runtime/CRuntime.cs
+- Hebron.Runtime/MemoryStats.cs
+- Hebron.Runtime/Utility.cs
+
+Excluded upstream files:
+- Vorbis.cs (unused MonoGame-oriented wrapper)
+
+Local modifications:
+- Added `#pragma warning disable` header on all vendored files so EnableNETAnalyzers stays warning-free.
+- Changed `StbVorbis` class visibility from `public` to `internal` (matching upstream STBSHARP_INTERNAL guidance).
+- Initialized `crc_table` once in a thread-safe `static StbVorbis()` constructor and removed the redundant per-open `crc32_init()` write in `StbVorbis.Generated.cs` `start_decoder` so concurrent background decodes never race on `crc_table`.
+- In `Hebron.Runtime/CRuntime.cs`: qualified `System.Math.*`, used `Buffer.MemoryCopy` in `memcpy`, and rejected negative/zero or >256 MiB allocations in `malloc`/`realloc` by returning `null` so malformed streams cannot trigger integer overflow or unbounded native allocations.

@@ -145,6 +145,7 @@ internal sealed class VanguardArsenalUnit : ExtensionUnit
         ctx.AddSceneService<DroneFlightView>(60);
         ctx.AddSceneService<DroneFlightHud>(60).Configure(droneControls);
         ctx.AddSceneService<DroneAirframeService>(60);
+        ctx.AddSceneService<DroneLinkFrame>(60);
         DroneLinkService drones = ctx.AddSceneService<DroneLinkService>(60);
         drones.Configure(net);
 
@@ -162,9 +163,12 @@ internal sealed class VanguardArsenalUnit : ExtensionUnit
                 UnitControlState.LocalPossessionEntered += onLocalUnitPossession;
                 scopeGauges.Register();
                 AircraftCapabilityState.FlownArt = flownArt;
+                MenuReturnCleanup.Register("aircraft.sa74-vfx", Sa74ThermonuclearVfx.ReleaseVfxBundle, order: 50);
             },
             () =>
             {
+                MenuReturnCleanup.Unregister("aircraft.sa74-vfx");
+                Sa74ThermonuclearVfx.ReleaseVfxBundle();
                 UnitControlState.LocalPossessionEntered -= onLocalUnitPossession;
                 scopeGauges.Unregister();
                 if (AircraftCapabilityState.FlownArt == flownArt) AircraftCapabilityState.FlownArt = null;

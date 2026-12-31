@@ -25,6 +25,28 @@ internal enum SurfaceCameraMode : byte
     Cockpit = 4,
 }
 
+internal enum ViewLoss : byte
+{
+    /// <summary>The camera stays where it is.</summary>
+    Keep,
+    /// <summary>The game lets go of what it followed.</summary>
+    LetGo,
+    /// <summary>The camera lets go and goes back to the driven unit.</summary>
+    Return,
+}
+
+/// <summary>What happens to the camera when the game tells it to follow nothing.</summary>
+internal static class ViewLossRules
+{
+    /// <remarks>
+    /// Only the unit's own view may keep the camera. In the game's views it hangs on the followed unit (a missile, say) and
+    /// would be destroyed along with it.
+    /// </remarks>
+    public static ViewLoss Decide(bool unitView, bool onWreck, bool driving, bool gameMaster) =>
+        unitView ? (onWreck || driving ? ViewLoss.Keep : ViewLoss.LetGo)
+        : driving && !onWreck && !gameMaster ? ViewLoss.Return : ViewLoss.LetGo;
+}
+
 internal enum TurretAiStance : byte
 {
     Defense = 0,
@@ -239,6 +261,10 @@ internal sealed class UnitHudSnapshot
     public int CargoCount;
     public bool CargoDeploying;
     public bool CanLaunchDrone;
+    public bool CanDive;
+    public bool IsDived;
+    public bool GoesUp;
+    public float KeelDepthMeters;
 
     // Camera & ballistics
     public UnitCameraTelemetry Camera;
@@ -329,6 +355,10 @@ internal sealed class UnitHudSnapshot
         CargoCount = 0;
         CargoDeploying = false;
         CanLaunchDrone = false;
+        CanDive = false;
+        IsDived = false;
+        GoesUp = false;
+        KeelDepthMeters = 0f;
 
         Camera = default;
         BallisticStatus = BallisticStatus.None;
@@ -477,6 +507,21 @@ internal static class UnitCameraFraming
             : float.MaxValue;
         return MathF.Min(MathF.Min(boom * 0.6f, boom - halfVehicle), ground * 0.9f);
     }
+
+    /// <summary>The outside view stays over the waves with a ship and goes under them with a submarine, but never sits in the surface.</summary>
+    public static float ClearOfSea(float cameraY, float seaY, float unitY)
+    {
+        float under = Math.Clamp((seaY - unitY - 4f) / 10f, 0f, 1f);
+        under *= under * (3f - 2f * under);
+        float above = Math.Max(cameraY, seaY + 1.15f);
+        return above + (Math.Min(cameraY, seaY - 2f) - above) * under;
+    }
+
+    /// <summary>
+    /// How far the outside view rises over a vehicle in a grove. The higher the lens, the more leaves can be cut before the
+    /// ground goes with them; the vehicle stays in the lower half of the picture.
+    /// </summary>
+    public static float GroveLift(float boom) => MathF.Min(boom * 0.3f, 6f);
 
     /// <summary>The deepest cut from the sight or the binoculars: most of a grove seen from inside.</summary>
     public const float SightCutMetres = 20f;

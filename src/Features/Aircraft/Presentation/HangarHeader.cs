@@ -20,8 +20,7 @@ internal sealed class HangarHeader
 
     private readonly AircraftSelectionMenu menu;
     private readonly RectTransform rect;
-    private readonly Image fill, rule, accentRule, logo, leftSep, rightSep;
-    private readonly AvFrame airfieldBezel;
+    private readonly Image fill, rule, logo;
     private readonly TMP_Text pilot, funds, faction;
     private readonly AvChip rank, escalation;
     private readonly AvControl previous, airfield, next, themeBtn, donate, classic;
@@ -43,12 +42,6 @@ internal sealed class HangarHeader
         AvSurfaceGradient.ApplyHeader(fill);
         rule = AvLay.Solid(rect, "Rule", Color.clear);
         rule.raycastTarget = false;
-        accentRule = AvLay.Solid(rect, "AccentRule", Color.clear);
-        accentRule.raycastTarget = false;
-        leftSep = AvLay.Solid(rect, "LeftSep", Color.clear);
-        leftSep.raycastTarget = false;
-        rightSep = AvLay.Solid(rect, "RightSep", Color.clear);
-        rightSep.raycastTarget = false;
         pilot = AvText.Make(rect, "Pilot", AvTextRole.Title);
         pilot.raycastTarget = false;
         AvText.Fit(pilot, false);
@@ -57,11 +50,6 @@ internal sealed class HangarHeader
         funds.raycastTarget = false;
         AvText.Fit(funds, false);
 
-        airfieldBezel = AvFrame.Add(rect, "AirfieldBezel", default);
-        airfieldBezel.Radius = 0f;
-        airfieldBezel.Stroke = 1f;
-        airfieldBezel.Shade = 0.055f;
-        airfieldBezel.raycastTarget = false;
         previous = screen.Control(rect, new AvControl.Spec("", () => model.StepAirfield(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
         airfield = screen.Control(rect, new AvControl.Spec(MfdStrings.Hangar.PageAirfield, () => screen.Open("airfield"), AvButtonStyle.Quiet, AvIcon.Runway));
         next = screen.Control(rect, new AvControl.Spec("", () => model.StepAirfield(1), AvButtonStyle.Quiet, AvIcon.ChevronRight));
@@ -83,6 +71,7 @@ internal sealed class HangarHeader
         AvTip.Set(donate.Rect, MfdStrings.Hangar.DonateTip);
         classic = screen.Control(rect, new AvControl.Spec(MfdStrings.Hangar.Classic, () => model.SetClassic(true), AvButtonStyle.Quiet));
         AvTip.Set(classic.Rect, MfdStrings.Hangar.ClassicTip);
+        foreach (AvControl quiet in new[] { previous, airfield, next, themeBtn, donate, classic }) quiet.Flat = true;
         ticker.Register(rank);
         ticker.Register(escalation);
         ticker.Register(new AvRestyleHook(Restyle));
@@ -115,18 +104,11 @@ internal sealed class HangarHeader
 
     private void Restyle()
     {
-        float alpha = Mathf.Clamp(AvConsoleLook.Opacity, 0.45f, 0.98f);
-        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceSunken);
-        fill.color = AvStyleHost.FuiFill("header", AvTheme.SurfaceRaised).WithAlpha(alpha);
-        rule.color = AvInk.Frame;
-        accentRule.color = AvInk.Select.WithAlpha(.72f);
-        leftSep.color = rightSep.color = AvInk.Hairline.WithAlpha(.65f);
-        airfieldBezel.Paint(sunken.WithAlpha(Mathf.Clamp(AvConsoleLook.Opacity * 0.78f, 0.35f, 0.92f)), AvInk.Frame.WithAlpha(.70f));
-        airfieldBezel.SetBracket(5f, AvInk.Select.WithAlpha(.50f));
-        airfieldBezel.SetTopSpecular(AvInk.Ink.WithAlpha(.09f));
+        fill.color = HangarScreen.PaneColor;
+        rule.color = AvInk.Hairline;
         AvTip.Set(themeBtn.Rect, MfdStrings.Hangar.ThemeTip(AvThemes.Names[(int)AvStyleHost.Theme]));
         pilot.color = AvInk.Ink;
-        funds.color = AvInk.Select;
+        funds.color = AvInk.Ink;
         faction.color = AvInk.Dim;
     }
 
@@ -136,7 +118,6 @@ internal sealed class HangarHeader
         AvLay.Place(rect, 0f, 0f, w, HangarScreen.Strip);
         AvLay.Fill(fill.rectTransform);
         AvLay.Place(rule.rectTransform, 0f, HangarScreen.Strip - 1f, w, 1f);
-        AvLay.Place(accentRule.rectTransform, 0f, HangarScreen.Strip - 2f, Mathf.Min(180f, w * 0.14f), 2f);
         PlaceTexts();
     }
 
@@ -160,13 +141,12 @@ internal sealed class HangarHeader
         AvLay.Place(funds, 38f + name + chip, 0f, lastFundsW, HangarScreen.Strip);
 
         float leftEnd = 48f + name + chip + lastFundsW;
-        AvLay.Place(leftSep.rectTransform, leftEnd - 6f, 11f, 1f, HangarScreen.Strip - 22f);
         float rightControls = themeX - 10f;
-        AvLay.Place(rightSep.rectTransform, themeX - 5f, 11f, 1f, HangarScreen.Strip - 22f);
         float maxCenterW = Mathf.Max(MinAirfieldWidth, rightControls - leftEnd - escalation.PreferredWidth - 52f);
         float centerW = Mathf.Clamp(AirfieldWidth, MinAirfieldWidth, maxCenterW);
+        // The arrows stand at the name.
+        centerW = Mathf.Clamp(airfield.PreferredWidth + 100f, MinAirfieldWidth, centerW);
         float centerLeft = Mathf.Clamp((width - centerW) * .5f, leftEnd, Mathf.Max(leftEnd, rightControls - escalation.PreferredWidth - 48f - centerW));
-        AvLay.Place(airfieldBezel.rectTransform, centerLeft - 4f, 7f, centerW + 8f, 34f);
         AvLay.Place(previous.Rect, centerLeft, 8f, 36f, 32f);
         AvLay.Place(airfield.Rect, centerLeft + 40f, 8f, centerW - 80f, 32f);
         AvLay.Place(next.Rect, centerLeft + centerW - 36f, 8f, 36f, 32f);
@@ -203,7 +183,7 @@ internal sealed class HangarHeader
             lastAllocation = alloc;
             moved |= AvText.Set(funds, UnitConverter.ValueReading(alloc));
         }
-        if (!hasRefreshed || bName != lastBaseName) { lastBaseName = bName; airfield.Label = bName; }
+        if (!hasRefreshed || bName != lastBaseName) { lastBaseName = bName; airfield.Label = bName; moved = true; }
         if (logo.sprite != menu.factionLogo.sprite) logo.sprite = menu.factionLogo.sprite;
 
         MissionManager mission = NetworkSceneSingleton<MissionManager>.i;

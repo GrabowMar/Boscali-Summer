@@ -79,16 +79,12 @@ internal static class MfdRailCatalog
         return new MfdRailEntry(code, PrettyName(code), NeutralGlyph, MfdRailGroup.Aux, 10);
     }
 
-    public static string GroupName(MfdRailGroup group)
+    /// <summary>The page's own picture, or None for a code that has no page of its own, such as a hangar window.</summary>
+    public static AvIcon GlyphOf(string label)
     {
-        switch (group)
-        {
-            case MfdRailGroup.Sortie: return MfdStrings.Rail.Sortie;
-            case MfdRailGroup.War: return MfdStrings.Rail.War;
-            case MfdRailGroup.Map: return MfdStrings.Rail.MapUpper;
-            case MfdRailGroup.System: return MfdStrings.Rail.System;
-            default: return MfdStrings.Rail.MiscUpper;
-        }
+        // A page with two scopes, such as SET.SERVER, keeps the picture of its rail entry.
+        AvIcon glyph = For(label?.Split('.')[0]).Glyph;
+        return glyph == NeutralGlyph ? AvIcon.None : glyph;
     }
 
     private static string PrettyName(string raw)

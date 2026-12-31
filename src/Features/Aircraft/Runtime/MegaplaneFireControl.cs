@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -75,7 +76,7 @@ internal sealed class MegaplaneFireControl : MonoBehaviour
         int count = Physics.RaycastNonAlloc(eye, way, Seen, Mathf.Max(reach, 1f),
             ~((int)PhysicsLayers.ExclusionZonesMask | (int)PhysicsLayers.MusicAreaMask), QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
-            if (Seen[i].distance < reach && !Seen[i].collider.transform.IsChildOf(aircraft.transform)) reach = Seen[i].distance;
+            if (Seen[i].distance < reach && AircraftParts.OwnerOf(Seen[i].collider) != aircraft) reach = Seen[i].distance;
         return eye + way * reach;
     }
 
@@ -142,7 +143,7 @@ internal static class MegaplaneAutoAim
     internal static bool IsPointDefence(Turret turret)
     {
         WeaponInfo info = turret != null ? turret.GetWeaponStation()?.WeaponInfo : null;
-        return info != null && (info == MegaplaneGuns.Coil || info == MegaplaneGuns.Zarnitsa);
+        return info != null && (info == MegaplaneGuns.Coil || info == MegaplaneGuns.Zarnitsa || Hc90Weapons.IsPointDefence(turret));
     }
 
     internal static bool IsSelectedTarget(Aircraft aircraft, Unit target)
@@ -191,7 +192,7 @@ internal static class MegaplaneAutoAim
         outranksCurrent = false;
         if (turret == null || turret.manual) return true;
         Unit attached = turret.GetAttachedUnit();
-        if (attached is not Aircraft aircraft || !MegaplaneTemplate.Is(aircraft)) return true;
+        if (attached is not Aircraft aircraft || !MegaplaneGuns.Carries(aircraft)) return true;
         WeaponStation station = turret.GetWeaponStation();
         if (station == null || station.WeaponInfo == null || station.Ammo <= 0) return false;
 
@@ -213,6 +214,8 @@ internal static class MegaplaneAutoAim
         float maxRange = station.WeaponInfo.targetRequirements.maxRange;
         if ((target.transform.position - turret.transform.position).sqrMagnitude > maxRange * maxRange)
             return 0;
+
+        if (Hc90Weapons.OwnShipInTheWay(turret, target)) return 0;
 
         bool pointDefence = IsPointDefence(turret);
         bool selected = IsSelectedTarget(aircraft, target);

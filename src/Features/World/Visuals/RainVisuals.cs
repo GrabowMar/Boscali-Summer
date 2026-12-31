@@ -227,11 +227,17 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
     private Material rainMaterial;
     private Texture2D streakTexture;
     private Texture2D flakeTexture;
+    private ParticleSystem wispPs;
+    private ParticleSystemRenderer wispRenderer;
+    private Material wispMaterial;
+    private Texture2D wispTexture;
+    private int appliedWispMax = -1;
     private bool flakes;
     private Camera targetCamera;
     private Transform simulationFrame;
     private Vector3 previousCameraPosition;
     private bool positioned;
+    private int appliedMaxParticles = -1;
     private Color fogTint = new Color(0.62f, 0.66f, 0.72f, 1f);
 
     public string EffectId => "streaks";
@@ -240,11 +246,15 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
     {
         if (ps != null) Destroy(ps);
         ps = null;
+        if (wispPs != null) Destroy(wispPs.gameObject);
+        wispPs = null;
+        wispRenderer = null;
     }
 
     public void DescribeFx(IDictionary<string, object> state)
     {
         state["fx.streaks.alive"] = ps != null ? ps.particleCount : 0;
+        state["fx.cloudWisps.alive"] = wispPs != null ? wispPs.particleCount : 0;
     }
 
     internal bool Playing => ps != null && ps.isPlaying;
@@ -318,14 +328,20 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
     public void UpdateRain(
         Vector3 aircraftVelocity, Vector3 worldWind, float rainIntensity, Camera currentCam,
-        float density = 1f, float gust = 1f, float lightLevel = 1f, float cloudMist = 0f, float snow = 0f, bool veiled = false)
+        float density = 1f, float gust = 1f, float lightLevel = 1f, float cloudMist = 0f, float snow = 0f, bool veiled = false,
+        float cloudDensity = 0f, byte canopyTier = 2, bool isCockpit = false, Color sunColor = default, float flash01 = 0f)
     {
         snow = Mathf.Clamp01(snow);
 
         float mist = Mathf.Clamp01(cloudMist) * 0.55f;
         float mistShare = Mathf.Clamp01((mist - rainIntensity) / 0.15f);
         rainIntensity = Mathf.Max(rainIntensity, mist);
-        if (currentCam != targetCamera) { positioned = false; if (ps != null) ps.Clear(); }
+        if (currentCam != targetCamera)
+        {
+            positioned = false;
+            if (ps != null) ps.Clear();
+            if (wispPs != null) wispPs.Clear();
+        }
         if (currentCam != null) targetCamera = currentCam;
         if (targetCamera == null || ps == null) return;
 
@@ -335,7 +351,11 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         bool snapped = positioned && travel.sqrMagnitude > snapLimit * snapLimit;
         if (positioned && !snapped && travel.sqrMagnitude < 10000f && Time.deltaTime > 0f)
             aircraftVelocity = travel / Time.deltaTime;
-        else if (positioned && Time.deltaTime > 0f) ps.Clear();
+        else if (positioned && Time.deltaTime > 0f)
+        {
+            ps.Clear();
+            if (wispPs != null) wispPs.Clear();
+        }
         simulationFrame.position = position;
         psRenderer.bounds = new Bounds(position, Vector3.one * 120f);
         simulationFrame.rotation = Quaternion.identity;
@@ -351,6 +371,8 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         velocity.x = apparentVelocity.x;
         velocity.y = apparentVelocity.y;
         velocity.z = apparentVelocity.z;
+
+        UpdateCloudWisps(worldWind - aircraftVelocity, cloudDensity, canopyTier, isCockpit, lightLevel, sunColor, flash01, position);
 
         if (rainIntensity <= 0.02f)
         {
@@ -399,8 +421,13 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
 
         var emission = ps.emission;
         float rate = RainVisualMath.EmissionRate(apparentSpeed, rainIntensity, density * Mathf.Lerp(1f, SnowDensity, snow), gust);
-        int budget = Mathf.Max(64, Mathf.RoundToInt(
-            RainVisualMath.MaxParticles * FxBus.Scales.Particles * (veiled && !flakes ? RainVisualMath.VeiledShare : 1f)));
+        int tierMax = FxBus.Profile.RainStreakMax > 0 ? FxBus.Profile.RainStreakMax : RainVisualMath.MaxParticles;
+        if (appliedMaxParticles != tierMax)
+        {
+            main.maxParticles = tierMax;
+            appliedMaxParticles = tierMax;
+        }
+        int budget = Mathf.Max(64, Mathf.RoundToInt(tierMax * (veiled && !flakes ? RainVisualMath.VeiledShare : 1f)));
         emission.rateOverTime = RainVisualMath.ClampRateToBudget(rate, lifetime, budget);
     }
 
@@ -426,9 +453,130 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         noise.quality = ParticleSystemNoiseQuality.Medium;
     }
 
+    private void EnsureCloudWisps()
+    {
+        if (wispPs != null || simulationFrame == null) return;
+        wispTexture = RainStreakMaterial.CreateCloudWispTexture();
+        wispMaterial = RainStreakMaterial.CreateMaterial(wispTexture, additive: false, cameraFade: true);
+        if (wispMaterial == null) return;
+        if (wispMaterial.HasProperty(ShaderIds.CameraNearFadeDistance)) wispMaterial.SetFloat(ShaderIds.CameraNearFadeDistance, 1.4f);
+        if (wispMaterial.HasProperty(ShaderIds.CameraFarFadeDistance)) wispMaterial.SetFloat(ShaderIds.CameraFarFadeDistance, 4.2f);
+        if (wispMaterial.HasProperty(ShaderIds.CameraFadeParams)) wispMaterial.SetVector(ShaderIds.CameraFadeParams, new Vector4(1.4f, 1f / 2.8f, 0f, 0f));
+
+        var go = new GameObject("CloudWispEmitter");
+        go.transform.SetParent(transform.parent, false);
+        wispPs = go.AddComponent<ParticleSystem>();
+        wispPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        wispRenderer = go.GetComponent<ParticleSystemRenderer>();
+        wispRenderer.renderMode = ParticleSystemRenderMode.Stretch;
+        wispRenderer.cameraVelocityScale = 0f;
+        wispRenderer.velocityScale = 0.018f;
+        wispRenderer.lengthScale = 1.6f;
+        wispRenderer.sharedMaterial = wispMaterial;
+        wispRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        wispRenderer.receiveShadows = false;
+        wispRenderer.maxParticleSize = 0.34f;
+
+        var main = wispPs.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.maxParticles = 36;
+        main.simulationSpace = ParticleSystemSimulationSpace.Custom;
+        main.customSimulationSpace = simulationFrame;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.55f, 1.35f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 2f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.36f);
+        main.startColor = new Color(0.90f, 0.94f, 0.98f, 0.16f);
+
+        var vel = wispPs.velocityOverLifetime;
+        vel.enabled = true;
+        vel.space = ParticleSystemSimulationSpace.World;
+
+        // Strictly peripheral hollow ring around the flight path so cloud wisps whip past the canopy flanks
+        // without ever blocking the center HUD or gunsight.
+        var shape = wispPs.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 6.2f;
+        shape.radiusThickness = 0.42f;
+
+        var col = wispPs.colorOverLifetime;
+        col.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(1f, 0.22f),
+                new GradientAlphaKey(0.85f, 0.68f),
+                new GradientAlphaKey(0f, 1f),
+            });
+        col.color = grad;
+
+        var em = wispPs.emission;
+        em.rateOverTime = 0f;
+    }
+
+    private void UpdateCloudWisps(Vector3 airflowVelocity, float cloudDensity, byte canopyTier, bool isCockpit,
+        float lightLevel, Color sunColor, float flash01, Vector3 camPos)
+    {
+        float speed = airflowVelocity.magnitude;
+        float drive = isCockpit ? WaterSplashMath.CloudWispDrive(cloudDensity, speed, canopyTier) : 0f;
+        if (drive <= 0.01f)
+        {
+            if (wispPs != null && wispPs.isPlaying) wispPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            return;
+        }
+        EnsureCloudWisps();
+        if (wispPs == null) return;
+
+        if (!wispPs.isPlaying) wispPs.Play();
+        int cap = canopyTier >= 4 ? 48 : canopyTier == 3 ? 40 : 32;
+        var main = wispPs.main;
+        if (appliedWispMax != cap)
+        {
+            main.maxParticles = cap;
+            appliedWispMax = cap;
+        }
+
+        Vector3 streamDir = airflowVelocity / Mathf.Max(speed, 1f);
+        float leadDist = Mathf.Clamp(14f + speed * 0.14f, 16f, 52f);
+        wispPs.transform.position = camPos - streamDir * leadDist;
+        Vector3 up = Vector3.ProjectOnPlane(targetCamera.transform.up, streamDir);
+        if (up.sqrMagnitude < 0.001f) up = Vector3.ProjectOnPlane(targetCamera.transform.forward, streamDir);
+        wispPs.transform.rotation = Quaternion.LookRotation(streamDir, up);
+        wispRenderer.bounds = new Bounds(camPos, Vector3.one * 120f);
+
+        var vel = wispPs.velocityOverLifetime;
+        vel.x = airflowVelocity.x;
+        vel.y = airflowVelocity.y;
+        vel.z = airflowVelocity.z;
+
+        float life = Mathf.Clamp((leadDist * 1.45f) / Mathf.Max(speed, 25f), 0.14f, 0.42f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.78f, life * 1.15f);
+        wispRenderer.velocityScale = Mathf.Clamp(4.5f / Mathf.Max(speed, 30f), 0.012f, 0.036f);
+
+        float lit = Mathf.Clamp(lightLevel, 0.06f, 1f);
+        float flash = Mathf.Clamp01(flash01);
+        float r = Mathf.Clamp01(Mathf.Lerp(fogTint.r * lit, 0.94f * lit, 0.45f) + sunColor.r * 0.14f + flash * 0.35f);
+        float g = Mathf.Clamp01(Mathf.Lerp(fogTint.g * lit, 0.96f * lit, 0.45f) + sunColor.g * 0.14f + flash * 0.42f);
+        float b = Mathf.Clamp01(Mathf.Lerp(fogTint.b * lit, 1.00f * lit, 0.45f) + sunColor.b * 0.12f + flash * 0.55f);
+        float alpha = Mathf.Lerp(0.06f, 0.21f, drive);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(r, g, b, alpha * 0.65f), new Color(r, g, b, alpha));
+
+        var em = wispPs.emission;
+        em.rateOverTime = Mathf.Min(cap / Mathf.Max(life, 0.12f), Mathf.Lerp(14f, 52f, drive));
+    }
+
     private void OnDestroy()
     {
         FxBus.Unregister(this);
+        if (wispPs != null) Destroy(wispPs.gameObject);
+        if (wispMaterial != null) Destroy(wispMaterial);
+        if (wispTexture != null) Destroy(wispTexture);
         if (simulationFrame != null) Destroy(simulationFrame.gameObject);
         if (rainMaterial != null) Destroy(rainMaterial);
         if (streakTexture != null) Destroy(streakTexture);
@@ -501,6 +649,39 @@ internal static class RainStreakMaterial
         return tex;
     }
 
+    internal static Texture2D CreateCloudWispTexture()
+    {
+        const int width = 32, height = 32;
+        var tex = new Texture2D(width, height, TextureFormat.RGBA32, true)
+        {
+            name = "ProceduralCloudWisp",
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Trilinear,
+        };
+
+        Color32[] pixels = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            float v = (y + 0.5f) / height * 2f - 1f;
+            float along = Mathf.Max(0f, 1f - v * v);
+            for (int x = 0; x < width; x++)
+            {
+                float u = (x + 0.5f) / width * 2f - 1f;
+                float r2 = u * u * 1.15f + v * v * 0.85f;
+                float body = Mathf.Clamp01(1f - r2);
+                float puff = body * body * (3f - 2f * body) * along;
+                // Gentle wispy curl so cloud tendrils feel organic rather than hard ovals.
+                float curl = 0.78f + 0.22f * Mathf.Sin(u * 4.7f + v * 3.1f) * Mathf.Cos(v * 5.3f - u * 2.4f);
+                byte a = (byte)(Mathf.Clamp01(puff * curl) * 255f);
+                pixels[y * width + x] = new Color32(246, 250, 255, a);
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(true, true);
+        return tex;
+    }
+
     internal static Material CreateMaterial(Texture2D tex, bool additive = false, bool cameraFade = true)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -545,7 +726,7 @@ internal sealed class HeatDistortionSorting
     private const float RescanSeconds = 120f;
     private const int MaxMaterials = 16;
 
-    private static readonly List<Material> cachedHeatMaterials = new List<Material>(4);
+    private static readonly List<System.WeakReference<Material>> cachedHeatMaterials = new List<System.WeakReference<Material>>(4);
     private readonly Dictionary<Material, int> originals = new Dictionary<Material, int>();
     private float nextScan;
     private int ladderStep;
@@ -572,7 +753,15 @@ internal sealed class HeatDistortionSorting
         {
             Material material = all[i];
             if (material == null || material.name != MaterialName) continue;
-            if (!cachedHeatMaterials.Contains(material)) cachedHeatMaterials.Add(material);
+            bool known = false;
+            for (int c = cachedHeatMaterials.Count - 1; c >= 0; c--)
+            {
+                if (!cachedHeatMaterials[c].TryGetTarget(out Material existing) || existing == null)
+                    cachedHeatMaterials.RemoveAt(c);
+                else if (ReferenceEquals(existing, material))
+                    known = true;
+            }
+            if (!known) cachedHeatMaterials.Add(new System.WeakReference<Material>(material));
             if (!originals.ContainsKey(material))
             {
                 originals[material] = material.renderQueue;
@@ -587,8 +776,11 @@ internal sealed class HeatDistortionSorting
     {
         for (int i = cachedHeatMaterials.Count - 1; i >= 0; i--)
         {
-            Material material = cachedHeatMaterials[i];
-            if (material == null) { cachedHeatMaterials.RemoveAt(i); continue; }
+            if (!cachedHeatMaterials[i].TryGetTarget(out Material material) || material == null)
+            {
+                cachedHeatMaterials.RemoveAt(i);
+                continue;
+            }
             if (originals.ContainsKey(material) || originals.Count >= MaxMaterials) continue;
             originals[material] = material.renderQueue;
             material.renderQueue = BeforeDeckQueue;

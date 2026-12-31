@@ -27,6 +27,14 @@ public sealed class AvRowChrome
         Rail = withRail ? AvLay.Solid(parent, railName, Color.clear) : null;
     }
 
+    /// <summary>The one look of a list row without a box: a hairline below it, a soft wash and a white underline when picked.</summary>
+    public static void Flat(AvFrame frame, bool on = false, bool hover = false)
+    {
+        frame.Stroke = 0f;
+        frame.Paint(on ? AvInk.Select.WithAlpha(hover ? .11f : .07f) : hover ? AvInk.Raised.WithAlpha(.45f) : Color.clear, Color.clear);
+        frame.SetBottomBar(on ? 2f : 1f, on ? AvInk.Ink : AvInk.Hairline.WithAlpha(.34f));
+    }
+
     public void Place(float height, float railInsetY = 0f, float railWidth = 2f)
     {
         if (Rail != null)
@@ -160,8 +168,7 @@ public sealed class AvKeyValueRow : AvPart
         if (recessed)
         {
             Color railCol = state == AvState.Caution || state == AvState.Danger ? AvInk.State(state) : Color.clear;
-            chrome.Frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.04f));
-            chrome.PaintCustom(AvInk.Ground.WithAlpha(0.45f), AvInk.Hairline.WithAlpha(0.48f), railCol);
+            chrome.PaintCustom(Color.clear, Color.clear, railCol);
             bottomRule.color = Color.clear;
             bottomRule.gameObject.SetActive(false);
         }

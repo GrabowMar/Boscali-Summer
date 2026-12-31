@@ -169,20 +169,8 @@ internal sealed class ActiveEventView
     }
 }
 
-internal static class PoliticsWire
-{
-    public static event Action<string> Posted;
-    public static void Post(string headline)
-    {
-        if (string.IsNullOrEmpty(headline)) return;
-        try { Posted?.Invoke(headline); }
-        catch (Exception ex) { ModLog.WarnOnce("PoliticsWire.Post", ex); }
-    }
-    internal static void Clear() => Posted = null;
-}
-
 /// <summary>
-/// Access to the living battlefield for other features: morale, frontline traces and territory hold, urban siege, base
+/// Access to the living battlefield for other features: frontline traces and territory hold, urban siege, base
 /// fortifying, air assault and high command.
 /// </summary>
 internal static class TheaterState
@@ -275,11 +263,6 @@ internal static class TheaterState
     {
         ITheaterWarPort war = WarSlot.Current;
         if (war != null) return war.TryGetMorale(factionId, out morale);
-        if (WarState.Available && WarState.LocalSide != 0)
-        {
-            morale = WarState.GetMorale(WarState.LocalSide);
-            return true;
-        }
         morale = 0f;
         return false;
     }
@@ -288,12 +271,6 @@ internal static class TheaterState
     {
         ITheaterWarPort war = WarSlot.Current;
         if (war != null) return war.TryGetShownMorale(factionId, out morale, out contractMultiplier);
-        if (WarState.Available && WarState.LocalSide != 0)
-        {
-            morale = WarState.GetMorale(WarState.LocalSide);
-            contractMultiplier = 1f;
-            return true;
-        }
         morale = 0f;
         contractMultiplier = 1f;
         return false;
@@ -400,6 +377,5 @@ internal static class TheaterState
         ZoneUrbanSlot.Unbind();
         TerritorySlot.Unbind();
         AirAssaultSlot.Unbind();
-        PoliticsWire.Clear();
     }
 }

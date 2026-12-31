@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
+using BoscaliSummer.Features.World.Patches;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
@@ -43,6 +45,10 @@ internal sealed class SeaSpray
     private float nextMissileScan, spindriftCarry, bowClock, nextCarryPrune;
     private readonly List<int> staleKeys = new List<int>();
     private readonly HashSet<int> activeCarryIds = new HashSet<int>();
+    private Matrix4x4 datumWorldToLocal = Matrix4x4.identity;
+    private readonly Vector3[] splashPositions = new Vector3[WaterSplashRing.Capacity];
+    private readonly float[] splashScales = new float[WaterSplashRing.Capacity];
+    private int appliedMaxParticles = -1;
     private uint noise = 0x9E3779B9u;
 
     internal readonly Vector4[] Wash = new Vector4[MaxWash];
@@ -61,6 +67,17 @@ internal sealed class SeaSpray
         Strongest = 0f;
         bowClock = (bowClock + dt) % 10000f;
         if (camera == null) return;
+        datumWorldToLocal = Datum.origin != null ? Datum.origin.worldToLocalMatrix : Matrix4x4.identity;
+        ref readonly VisualProfile profile = ref FxBus.Profile;
+        bool wantEmit = emit && profile.SeaSprayEnabled;
+        float cullM = profile.SeaSprayCullM > 0f ? profile.SeaSprayCullM : Reach;
+        int tierMaxParticles = profile.SeaSprayMaxParticles > 0 ? profile.SeaSprayMaxParticles : MaxParticles;
+        if (system != null && appliedMaxParticles != tierMaxParticles)
+        {
+            var main = system.main;
+            main.maxParticles = tierMaxParticles;
+            appliedMaxParticles = tierMaxParticles;
+        }
         Vector3 eye = camera.transform.position;
         Color sceneShade = SceneLightTint(cloudShade);
         Color foam = WakeTint(waveHeight, sceneShade);
@@ -73,27 +90,39 @@ internal sealed class SeaSpray
                 Aircraft plane = aircraft[i];
                 if (plane == null || plane.rb == null) continue;
                 Vector3 at = plane.transform.position;
-                float height = at.y - seaY;
-                if (height < -1f || height > 150f) continue;
-                if ((at - eye).sqrMagnitude > Reach * Reach) continue;
-                if (plane.radarAlt < height - 3f) continue;
+                // Checks both ocean (Datum.LocalSeaY) and inland lakes/floods (WaterBlock), accounting for belly spawnOffset.y.
+                float spawnOffsetY = plane.definition != null ? plane.definition.spawnOffset.y : 0f;
+                float height = WaterManager.GetHeightAboveWater(at, 150f + spawnOffsetY);
+                if (height < -1.5f || height > 150f + spawnOffsetY) continue;
+                if (!FxFrame.IsVisible(at, cullM, out _, checkBehind: true, behindMarginM: 180f)) continue;
+                if (!WaterSplashMath.IsOverOpenWater(height, spawnOffsetY, plane.radarAlt, 150f, out float bellyHeight)) continue;
+                float aglWater = Mathf.Max(0f, bellyHeight);
+                float waterY = at.y - height;
+                bool isSea = Mathf.Abs(waterY - seaY) < 0.75f;
                 float radius = plane.maxRadius, speed = plane.speed;
                 Vector3 velocity = plane.rb.linearVelocity;
                 Vector2 flat = new Vector2(velocity.x, velocity.z);
-                float wash = SeaState.WashIntensity(height, radius);
-                if (wash > 0.01f) AddWash(plane, at, flat, radius, height, speed, wash);
-                float spray = SeaState.SprayIntensity(height, speed, radius);
+                float wash = SeaState.WashIntensity(aglWater, radius);
+                if (isSea && wash > 0.01f) AddWash(plane, at, flat, radius, aglWater, speed, wash);
+                float skim = Mathf.Max(SeaState.SprayIntensity(aglWater, speed, radius), WaterSplashMath.SeaSkimIntensity(aglWater, speed, radius));
+                float hover = WaterSplashMath.HoverDownwashIntensity(aglWater, speed, radius, !plane.disabled && plane.radarAlt > 0.35f);
+                float spray = Mathf.Max(skim, hover);
                 Strongest = Mathf.Max(Strongest, spray);
-                if (emit && spray > 0.01f) Emit(plane, at, flat, velocity, radius, seaY, spray, sceneShade, dt, surface);
-                if (emit && wash > 0.05f && speed > 15f && foam.a > 0.02f) DropWake(plane, at, flat, radius, seaY, wash, speed, foam, dt, surface);
+                if (wantEmit && skim > 0.01f) Emit(plane, at, flat, velocity, radius, waterY, isSea, skim, sceneShade, dt, surface);
+                if (wantEmit && hover > 0.02f) EmitHoverRing(plane, at, radius, waterY, isSea, hover, sceneShade, dt, surface);
+                if (wantEmit && wash > 0.05f && speed > 15f && foam.a > 0.02f) DropWake(plane, at, flat, radius, waterY, isSea, wash, speed, foam, dt, surface);
             }
         }
 
-        if (emit)
+        if (wantEmit)
         {
-            TickSpindrift(eye, seaY, waveHeight, stormIntensity, windVelocity, flashA, flashB, sceneShade, dt, surface);
-            TickShipBowSpray(eye, seaY, waveHeight, stormIntensity, ships, shipCount, sceneShade, dt, surface);
-            TickMissileSpray(eye, seaY, foam, sceneShade, dt, surface);
+            TickImpactSplashes(cullM, seaY, sceneShade, surface);
+            if (profile.SeaSprayTier >= 2)
+            {
+                TickSpindrift(eye, seaY, waveHeight, stormIntensity, windVelocity, flashA, flashB, sceneShade, dt, surface);
+                TickShipBowSpray(eye, seaY, waveHeight, stormIntensity, ships, shipCount, sceneShade, dt, surface);
+                TickMissileSpray(eye, seaY, foam, sceneShade, dt, surface);
+            }
             PruneCarry(aircraft);
         }
         else if (spindriftRoot != null && spindriftRoot.activeSelf && spindrift != null && spindrift.particleCount == 0)
@@ -101,7 +130,7 @@ internal sealed class SeaSpray
             spindriftRoot.SetActive(false);
         }
 
-        if (!emit && root != null && root.activeSelf && system.particleCount == 0 &&
+        if (!wantEmit && root != null && root.activeSelf && system.particleCount == 0 &&
             (wake == null || wake.particleCount == 0) && (spindrift == null || spindrift.particleCount == 0))
             root.SetActive(false);
     }
@@ -125,7 +154,12 @@ internal sealed class SeaSpray
         for (int i = 0; i < aircraft.Count; i++)
         {
             Aircraft plane = aircraft[i];
-            if (plane != null) activeCarryIds.Add(plane.GetInstanceID());
+            if (plane != null)
+            {
+                int id = plane.GetInstanceID();
+                activeCarryIds.Add(id);
+                activeCarryIds.Add(id ^ 0x51A7);
+            }
         }
         PruneOne(carry);
         PruneOne(wakeRun);
@@ -165,7 +199,7 @@ internal sealed class SeaSpray
         if (wake != null && !wake.isPlaying) wake.Play();
     }
 
-    private void Emit(Aircraft plane, Vector3 at, Vector2 flat, Vector3 velocity, float radius, float seaY, float spray, Color shade, float dt,
+    private void Emit(Aircraft plane, Vector3 at, Vector2 flat, Vector3 velocity, float radius, float waterY, bool isSea, float spray, Color shade, float dt,
         ISeaSurfaceSampler surface)
     {
         if (!Ensure()) return;
@@ -173,33 +207,110 @@ internal sealed class SeaSpray
         int id = plane.GetInstanceID();
         carry.TryGetValue(id, out float owed);
         owed += RatePerSecond * spray * dt;
-        int count = Mathf.Min((int)owed, 40);
+        int count = Mathf.Min((int)owed, 44);
         carry[id] = owed - (int)owed;
         if (count <= 0) return;
         Vector3 right = Vector3.Cross(Vector3.up, flat.sqrMagnitude > 1f ? new Vector3(flat.x, 0f, flat.y).normalized : plane.transform.forward);
         // Sample once per emitter/frame: particles span <30 m, avoiding 5–8k double trig calls/frame.
-        float waveY = seaY + SurfaceHeight(surface, at.x, at.z) + 0.4f;
-        Color tint = new Color(shade.r, shade.g, shade.b, 0.6f * spray + 0.15f);
-        Transform datum = Datum.origin;
+        float waveY = waterY + (isSea ? SurfaceHeight(surface, at.x, at.z) : 0f) + 0.45f;
+        Color tint = new Color(shade.r, shade.g, shade.b, Mathf.Clamp01(0.84f * spray + 0.24f));
         for (int n = 0; n < count; n++)
         {
-            float back = Next(0.05f, 0.3f);
-            float side = Next(-0.75f, 0.75f) * radius;
+            // Denser sunlit rooster-tail plume rising directly behind the jet exhaust & wingtips.
+            float back = Next(0.01f, 0.20f);
+            float side = Next(-0.85f, 0.85f) * radius;
             float px = at.x - flat.x * back + right.x * side;
             float pz = at.z - flat.y * back + right.z * side;
             Vector3 point = new Vector3(px, waveY, pz);
-            Vector3 kick = (0.5f + spray) * Next(4f, 10f) * Vector3.up + new Vector3(velocity.x, 0f, velocity.z) * Next(0.04f, 0.14f)
-                + right * Next(-5f, 5f);
+            Vector3 kick = (0.65f + 1.25f * spray) * Next(5.5f, 13.5f) * Vector3.up + new Vector3(velocity.x, 0f, velocity.z) * Next(0.05f, 0.16f)
+                + right * Next(-7.5f, 7.5f);
             system.Emit(new ParticleSystem.EmitParams
             {
-                position = datum.InverseTransformPoint(point),
-                velocity = datum.InverseTransformDirection(kick),
-                startSize = Next(4f, 10f) * (0.7f + 0.6f * spray),
-                startLifetime = Next(1.4f, 2.8f),
+                position = datumWorldToLocal.MultiplyPoint3x4(point),
+                velocity = datumWorldToLocal.MultiplyVector(kick),
+                startSize = Next(5.5f, 12.5f) * (0.80f + 0.65f * spray),
+                startLifetime = Next(1.5f, 3.0f),
                 rotation = Next(0f, 360f),
                 startColor = tint,
                 applyShapeToPosition = false,
             }, 1);
+        }
+    }
+
+    // Radial ring of spray blown outward by hovering helicopters and VTOLs over ocean or inland lakes.
+    private void EmitHoverRing(Aircraft plane, Vector3 at, float radius, float waterY, bool isSea, float hover, Color shade, float dt,
+        ISeaSurfaceSampler surface)
+    {
+        if (!Ensure()) return;
+        ActivateRoot();
+        int id = plane.GetInstanceID() ^ 0x51A7;
+        carry.TryGetValue(id, out float owed);
+        owed += 260f * hover * dt;
+        int count = Mathf.Min((int)owed, 18);
+        carry[id] = owed - (int)owed;
+        if (count <= 0) return;
+        float waveY = waterY + (isSea ? SurfaceHeight(surface, at.x, at.z) : 0f) + 0.3f;
+        float ringR = Mathf.Clamp(radius * 0.72f, 4f, 18f);
+        Color tint = new Color(shade.r, shade.g, shade.b, Mathf.Clamp01(0.58f * hover + 0.18f));
+        Transform datum = Datum.origin;
+        for (int n = 0; n < count; n++)
+        {
+            float ang = Next(0f, Mathf.PI * 2f);
+            float r = ringR * Next(0.45f, 1.15f);
+            float cx = Mathf.Cos(ang), cz = Mathf.Sin(ang);
+            Vector3 point = new Vector3(at.x + cx * r, waveY, at.z + cz * r);
+            float outSpeed = Next(7f, 16f) * (0.6f + 0.6f * hover);
+            Vector3 kick = new Vector3(cx * outSpeed, Next(3.0f, 7.5f) * (0.5f + 0.7f * hover), cz * outSpeed);
+            system.Emit(new ParticleSystem.EmitParams
+            {
+                position = datum.InverseTransformPoint(point),
+                velocity = datum.InverseTransformDirection(kick),
+                startSize = Next(3.2f, 7.8f) * (0.7f + 0.5f * hover),
+                startLifetime = Next(1.2f, 2.3f),
+                rotation = Next(0f, 360f),
+                startColor = tint,
+                applyShapeToPosition = false,
+            }, 1);
+        }
+    }
+
+    private void TickImpactSplashes(float cullM, float seaY, Color shade, ISeaSurfaceSampler surface)
+    {
+        int count = WaterSplashRing.ConsumeForSpray(splashPositions, splashScales, splashPositions.Length);
+        if (count <= 0) return;
+        Transform datum = Datum.origin;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 at = splashPositions[i];
+            if (!FxFrame.IsVisible(at, cullM, out _, checkBehind: false)) continue;
+            if (!Ensure()) return;
+            ActivateRoot();
+            float scale = Mathf.Clamp(Mathf.Pow(Mathf.Max(splashScales[i], 1f), 0.3333f), 1.2f, 14f);
+            bool isSea = Mathf.Abs(at.y - seaY) < 1.5f;
+            float waveY = at.y + (isSea ? SurfaceHeight(surface, at.x, at.z) : 0f) + 0.5f;
+            int puffs = Mathf.Clamp(Mathf.RoundToInt(10f + scale * 3.5f), 12, 48);
+            Color tint = new Color(shade.r, shade.g, shade.b, 0.85f);
+            for (int n = 0; n < puffs; n++)
+            {
+                float ang = Next(0f, Mathf.PI * 2f);
+                float r = Next(0f, scale * 1.4f);
+                bool column = n < puffs / 2;
+                float cx = Mathf.Cos(ang), cz = Mathf.Sin(ang);
+                Vector3 point = new Vector3(at.x + cx * r, waveY, at.z + cz * r);
+                Vector3 kick = column
+                    ? new Vector3(cx * Next(1.5f, 4.5f), Next(12f, 26f) * Mathf.Clamp(scale * 0.45f, 0.8f, 3.2f), cz * Next(1.5f, 4.5f))
+                    : new Vector3(cx * Next(8f, 18f) * Mathf.Clamp(scale * 0.35f, 0.7f, 2.5f), Next(4f, 11f), cz * Next(8f, 18f) * Mathf.Clamp(scale * 0.35f, 0.7f, 2.5f));
+                system.Emit(new ParticleSystem.EmitParams
+                {
+                    position = datum.InverseTransformPoint(point),
+                    velocity = datum.InverseTransformDirection(kick),
+                    startSize = Next(4f, 9f) * Mathf.Clamp(scale * 0.4f, 0.8f, 2.8f),
+                    startLifetime = Next(1.5f, 3.2f),
+                    rotation = Next(0f, 360f),
+                    startColor = tint,
+                    applyShapeToPosition = false,
+                }, 1);
+            }
         }
     }
 
@@ -221,7 +332,7 @@ internal sealed class SeaSpray
         return c;
     }
 
-    private void DropWake(Aircraft plane, Vector3 at, Vector2 flat, float radius, float seaY, float strength, float speed, Color foam, float dt,
+    private void DropWake(Aircraft plane, Vector3 at, Vector2 flat, float radius, float waterY, bool isSea, float strength, float speed, Color foam, float dt,
         ISeaSurfaceSampler surface)
     {
         if (!Ensure() || wake == null) return;
@@ -235,8 +346,7 @@ internal sealed class SeaSpray
         Vector2 heading = flat.sqrMagnitude > 1f ? flat.normalized : new Vector2(plane.transform.forward.x, plane.transform.forward.z).normalized;
         Vector3 right = new Vector3(heading.y, 0f, -heading.x);
         float open = Mathf.Min(speed * 0.04f, 8f), fade = foam.a;
-        float waveY = seaY + SurfaceHeight(surface, at.x, at.z) + 0.3f;
-        Transform datum = Datum.origin;
+        float waveY = waterY + (isSea ? SurfaceHeight(surface, at.x, at.z) : 0f) + 0.3f;
         for (int side = -1; side <= 1; side++)
         {
             float offset = side * radius * 0.35f + Next(-1f, 1f);
@@ -246,8 +356,8 @@ internal sealed class SeaSpray
             foam.a = strength * fade * (side == 0 ? 0.85f : 0.55f) * Next(0.7f, 1f);
             wake.Emit(new ParticleSystem.EmitParams
             {
-                position = datum.InverseTransformPoint(point),
-                velocity = datum.InverseTransformDirection(right * (side * open * Next(0.6f, 1.2f))),
+                position = datumWorldToLocal.MultiplyPoint3x4(point),
+                velocity = datumWorldToLocal.MultiplyVector(right * (side * open * Next(0.6f, 1.2f))),
                 startSize = spacing * Next(1.6f, 2.2f) * (side == 0 ? 1f : 0.8f) + radius * 0.5f,
                 startLifetime = Next(9f, 14f),
                 rotation = Next(0f, 360f),
@@ -292,7 +402,6 @@ internal sealed class SeaSpray
         tint.g = Mathf.Clamp01(tint.g + flashBoost * 0.42f);
         tint.b = Mathf.Clamp01(tint.b + flashBoost * 0.55f);
 
-        Transform datum = Datum.origin;
         for (int n = 0; n < count; n++)
         {
             // Torn off the crests only: of four looks at the water the highest counts, and only if it stands well up.
@@ -313,8 +422,8 @@ internal sealed class SeaSpray
             tint.a = Mathf.Lerp(0.10f, 0.26f, strength) * Next(0.6f, 1f);
             spindrift.Emit(new ParticleSystem.EmitParams
             {
-                position = datum.InverseTransformPoint(point),
-                velocity = datum.InverseTransformDirection(vel),
+                position = datumWorldToLocal.MultiplyPoint3x4(point),
+                velocity = datumWorldToLocal.MultiplyVector(vel),
                 startSize = Next(1.6f, 4.4f) * (0.75f + 0.45f * strength),
                 startLifetime = Next(1.1f, 2.0f),
                 startColor = tint,
@@ -328,7 +437,6 @@ internal sealed class SeaSpray
     {
         if (ships == null || shipCount <= 0 || (waveHeight <= 1.4f && stormIntensity <= 0.2f)) return;
         int emittedShips = 0;
-        Transform datum = Datum.origin;
         for (int i = 0; i < shipCount && emittedShips < 4; i++)
         {
             Ship ship = ships[i];
@@ -369,8 +477,8 @@ internal sealed class SeaSpray
                     + new Vector3(fwd.x, 0f, fwd.y) * (speed * Next(0.25f, 0.55f));
                 system.Emit(new ParticleSystem.EmitParams
                 {
-                    position = datum.InverseTransformPoint(p),
-                    velocity = datum.InverseTransformDirection(kick),
+                    position = datumWorldToLocal.MultiplyPoint3x4(p),
+                    velocity = datumWorldToLocal.MultiplyVector(kick),
                     startSize = Next(3.5f, 7.5f) * (0.7f + 0.5f * bow),
                     startLifetime = Next(1.1f, 2.0f),
                     rotation = Next(0f, 360f),
@@ -390,7 +498,6 @@ internal sealed class SeaSpray
         }
         if (trackedMissileCount <= 0) return;
 
-        Transform datum = Datum.origin;
         for (int i = 0; i < trackedMissileCount; i++)
         {
             Missile m = trackedMissiles[i];
@@ -429,8 +536,8 @@ internal sealed class SeaSpray
                     + new Vector3(dir.x, 0f, dir.y) * (speed * Next(0.03f, 0.08f));
                 system.Emit(new ParticleSystem.EmitParams
                 {
-                    position = datum.InverseTransformPoint(p),
-                    velocity = datum.InverseTransformDirection(kick),
+                    position = datumWorldToLocal.MultiplyPoint3x4(p),
+                    velocity = datumWorldToLocal.MultiplyVector(kick),
                     startSize = Next(2.5f, 5.5f) * (0.7f + 0.5f * spray),
                     startLifetime = Next(0.9f, 1.7f),
                     rotation = Next(0f, 360f),
@@ -450,8 +557,8 @@ internal sealed class SeaSpray
                     wf.a *= spray * 0.7f;
                     wake.Emit(new ParticleSystem.EmitParams
                     {
-                        position = datum.InverseTransformPoint(new Vector3(at.x, seaY + localWaveY + 0.25f, at.z)),
-                        velocity = datum.InverseTransformDirection(right * Next(-1.5f, 1.5f)),
+                        position = datumWorldToLocal.MultiplyPoint3x4(new Vector3(at.x, seaY + localWaveY + 0.25f, at.z)),
+                        velocity = datumWorldToLocal.MultiplyVector(right * Next(-1.5f, 1.5f)),
                         startSize = spacing * Next(0.9f, 1.4f),
                         startLifetime = Next(5f, 8f),
                         rotation = Next(0f, 360f),
@@ -722,9 +829,14 @@ internal sealed class SeaSpray
         return false;
     }
 
+    private static float nextSourceScanAt;
+
     private static void WarmSource()
     {
         if (TryGetCachedSource(out _)) return;
+        float now = Time.unscaledTime;
+        if (now < nextSourceScanAt) return;
+        nextSourceScanAt = now + 15f;
         Material[] all = Resources.FindObjectsOfTypeAll<Material>();
         if (all == null) return;
         for (int i = 0; i < all.Length; i++)
@@ -733,6 +845,7 @@ internal sealed class SeaSpray
             if (candidate != null && candidate.name == "WaterSpray")
             {
                 cachedSpraySource = new System.WeakReference<Material>(candidate);
+                nextSourceScanAt = 0f;
                 return;
             }
         }
@@ -792,6 +905,7 @@ internal sealed class SeaSpray
         // Instance textures only hold references to the static cached Lace/Puff textures (released by ReleaseShared).
         root = null; spindriftRoot = null; system = null; material = null; texture = null;
         wake = null; spindrift = null; wakeMaterial = null; wakeTexture = null;
+        appliedMaxParticles = -1;
     }
 
     internal void Reset()

@@ -23,14 +23,29 @@ internal sealed class RainScreen : IClientEffect
     private static readonly int SkipId = Shader.PropertyToID("_WetSkip"), SkipLowId = Shader.PropertyToID("_WetSkipLow");
     private static readonly int SunId = Shader.PropertyToID("_WetSun"), SunColorId = Shader.PropertyToID("_WetSunColor");
     private static readonly int HorizonId = Shader.PropertyToID("_WetHorizon"), ZenithId = Shader.PropertyToID("_WetZenith"), FogId = Shader.PropertyToID("_WetFog");
+    private static readonly int DepthTexId = Shader.PropertyToID("_CameraDepthTexture");
+    private static readonly int GroundStyleId = Shader.PropertyToID("_GroundStyle");
     private static readonly int StreaksId = Shader.PropertyToID("_VeilStreaks"), AxisId = Shader.PropertyToID("_VeilAxis"), RightId = Shader.PropertyToID("_VeilRight");
     private static readonly int UpId = Shader.PropertyToID("_VeilUp"), ColorId = Shader.PropertyToID("_VeilColor");
+    private static readonly Matrix4x4 UnitOrtho = Matrix4x4.Ortho(0f, 1f, 0f, 1f, -1f, 1f);
 
-    // One blit over the camera's colour.
-    private sealed class Pass : ScriptableRenderPass, ICommandBufferPass
+    // One raster fullscreen quad over the camera's colour (preserves TerrainRain.shader's appdata_img UV/clip contract).
+    private sealed class Pass : ScriptableRenderPass
     {
+        private sealed class PassData
+        {
+            internal Mesh Quad;
+            internal Material Material;
+            internal MaterialPropertyBlock Mpb;
+            internal TextureHandle Depth;
+            internal Matrix4x4 CameraView;
+            internal Matrix4x4 CameraProj;
+            internal int PassIndex;
+        }
+
         private readonly RainScreen owner;
         private readonly string label;
+        private readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock();
         internal readonly string Name;
         internal int Index = -1;
         internal bool On;
@@ -46,25 +61,44 @@ internal sealed class RainScreen : IClientEffect
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
-            if (!On || owner.material == null || frameData.Get<UniversalCameraData>().camera != owner.camera) return;
-            UnsafeFxPass.Record(renderGraph, frameData, label, this);
-        }
+            if (!On || owner.material == null || owner.quad == null || Index < 0) return;
+            UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+            if (cameraData.camera != owner.camera) return;
+            UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+            if (!resources.activeColorTexture.IsValid() || !resources.cameraDepthTexture.IsValid()) return;
 
-        void ICommandBufferPass.Draw(CommandBuffer cmd, RTHandle color, RTHandle depth)
-        {
-            cmd.Blit(Texture2D.blackTexture, color, owner.material, Index);
-            cmd.SetRenderTarget(color, depth);
+            using IRasterRenderGraphBuilder builder = renderGraph.AddRasterRenderPass<PassData>(label, out PassData data);
+            data.Quad = owner.quad;
+            data.Material = owner.material;
+            data.Mpb = mpb;
+            data.Depth = resources.cameraDepthTexture;
+            data.CameraView = cameraData.GetViewMatrix();
+            data.CameraProj = cameraData.GetProjectionMatrix();
+            data.PassIndex = Index;
+            builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
+            builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.ReadWrite);
+            builder.AllowGlobalStateModification(true);
+            builder.SetRenderFunc(static (PassData d, RasterGraphContext ctx) =>
+            {
+                d.Mpb.Clear();
+                d.Mpb.SetTexture(DepthTexId, d.Depth);
+                // Plain matrices: the call turns them into the GPU's own form. Turned twice, the sea drawn next is upside down and gone.
+                ctx.cmd.SetViewProjectionMatrices(Matrix4x4.identity, UnitOrtho);
+                ctx.cmd.DrawMesh(d.Quad, Matrix4x4.identity, d.Material, 0, d.PassIndex, d.Mpb);
+                ctx.cmd.SetViewProjectionMatrices(d.CameraView, d.CameraProj);
+            });
         }
     }
 
     private readonly Pass ground, veil;
     private Material material;
+    private Mesh quad;
     private Texture2D noise, streaks;
     private RenderTexture soak, soakNext;
     private Camera camera;
     private bool hooked, missing;
     private int soakPass = -1;
-    private float soakTime = float.NaN, localWet, shift;
+    private float soakTime = float.NaN, localWet, shift, drySoakSeconds;
     private Vector3 veilRight = Vector3.right;
 
     internal RainScreen()
@@ -81,6 +115,7 @@ internal sealed class RainScreen : IClientEffect
         state["fx.rain-screen.ground"] = ground.On;
         state["fx.rain-screen.veil"] = veil.On;
         state["fx.rain-screen.wetness"] = localWet;
+        state["fx.rain-screen.soakAllocated"] = soak != null;
     }
 
     internal bool GroundOn => ground.On;
@@ -97,16 +132,57 @@ internal sealed class RainScreen : IClientEffect
         internal Vector3 SunDirection;
         internal Color SunColor, Horizon;
         internal global::Aircraft Followed;
+        internal byte TerrainLookTier;
+        internal bool MapHasRain;
+        internal bool CustomGpuTerrain;
     }
 
     internal void TickGround(Camera view, bool enabled, in GroundInput input)
     {
-        ground.On = enabled && view != null && Prepare(view) && ground.Index >= 0 && soakPass >= 0;
-        if (!ground.On) return;
+        byte tier = input.TerrainLookTier;
+        ground.On = enabled && tier >= 1 && view != null && Prepare(view) && ground.Index >= 0 && soakPass >= 0;
+        if (!ground.On)
+        {
+            if (soak != null || soakNext != null)
+            {
+                Free(ref soak);
+                Free(ref soakNext);
+                soakTime = float.NaN;
+                drySoakSeconds = 0f;
+            }
+            return;
+        }
 
         float rain = input.Forced ?? input.Rain;
         localWet = AtmosphericSurfaceMath.AdvanceWetness(localWet, 3f * rain, Time.deltaTime);
-        bool mapped = Soak(input);
+
+        // Skip allocating and 4 Hz blitting the 2 MB WetSoak RT pair whenever the map is completely dry.
+        bool needSoak = input.Forced.HasValue || rain > 0.001f || localWet > 0.001f || input.MapHasRain;
+        bool mapped = false;
+        if (needSoak)
+        {
+            drySoakSeconds = 0f;
+            mapped = Soak(input);
+        }
+        else if (soak != null || soakNext != null)
+        {
+            drySoakSeconds += Time.deltaTime;
+            if (drySoakSeconds > 6f)
+            {
+                Free(ref soak);
+                Free(ref soakNext);
+                soakTime = float.NaN;
+                drySoakSeconds = 0f;
+            }
+        }
+
+        float look = tier == 1 ? 0.55f : tier == 2 ? 0.85f : 1.0f;
+        // Custom GPU maps already apply Boscali/Terrain Haze.hlsl aerial perspective; give vanilla maps fuller distant layering.
+        float aerial = tier <= 1 ? 0f : input.CustomGpuTerrain ? 0.22f : (tier == 2 ? 0.68f : 0.88f);
+        float shore = tier == 1 ? 0.50f : tier == 2 ? 0.85f : 1.0f;
+        float cliff = tier <= 1 ? 0f : tier == 2 ? 0.65f : 1.0f;
+        material.SetVector(GroundStyleId, new Vector4(look, aerial, shore, cliff));
+
         Vector3 eye = view.transform.position;
         GlobalPosition global = view.transform.GlobalPosition();
         material.SetVector(EyeId, new Vector4(global.x, global.y, global.z, mapped ? 1f / input.MapSpan : 0f));
@@ -211,6 +287,7 @@ internal sealed class RainScreen : IClientEffect
             streaks = Picture("Boscali rain streaks", TextureFormat.RG16, RainTextures.Streaks(3));
             material.SetTexture(NoiseId, noise);
             material.SetTexture(StreaksId, streaks);
+            quad = BuildOrthoQuad();
         }
         camera = view;
         if (!hooked)
@@ -219,6 +296,29 @@ internal sealed class RainScreen : IClientEffect
             hooked = true;
         }
         return true;
+    }
+
+    private static Mesh BuildOrthoQuad()
+    {
+        var mesh = new Mesh { name = "Boscali rain quad", hideFlags = HideFlags.HideAndDontSave };
+        mesh.vertices = new[]
+        {
+            new Vector3(0f, 0f, 0f),
+            new Vector3(1f, 0f, 0f),
+            new Vector3(1f, 1f, 0f),
+            new Vector3(0f, 1f, 0f),
+        };
+        mesh.uv = new[]
+        {
+            new Vector2(0f, 0f),
+            new Vector2(1f, 0f),
+            new Vector2(1f, 1f),
+            new Vector2(0f, 1f),
+        };
+        mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+        mesh.bounds = new Bounds(new Vector3(0.5f, 0.5f, 0f), new Vector3(2f, 2f, 2f));
+        mesh.UploadMeshData(true);
+        return mesh;
     }
 
     private static Texture2D Picture(string name, TextureFormat format, byte[] pixels)
@@ -255,11 +355,14 @@ internal sealed class RainScreen : IClientEffect
         Free(ref soak);
         Free(ref soakNext);
         if (material != null) UnityEngine.Object.Destroy(material);
+        if (quad != null) UnityEngine.Object.Destroy(quad);
         if (noise != null) UnityEngine.Object.Destroy(noise);
         if (streaks != null) UnityEngine.Object.Destroy(streaks);
         material = null;
+        quad = null;
         noise = streaks = null;
         soakTime = float.NaN;
         localWet = 0f;
+        drySoakSeconds = 0f;
     }
 }

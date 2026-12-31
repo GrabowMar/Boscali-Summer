@@ -21,8 +21,9 @@ internal struct FieldRepairMessage
         w.WriteByte(v.Protocol);
         w.WritePackedUInt32(v.Unit);
         w.WriteByte(v.Systems ? (byte)1 : (byte)0);
-        w.WriteByte((byte)v.HitPoints.Length); // the game indexes damageables with a byte too
-        foreach (float hitPoints in v.HitPoints) w.WriteSingle(hitPoints);
+        int count = v.HitPoints == null ? 0 : System.Math.Min(v.HitPoints.Length, byte.MaxValue);
+        w.WriteByte((byte)count); // the game indexes damageables with a byte too
+        for (int i = 0; i < count; i++) w.WriteSingle(v.HitPoints[i]);
     }
 
     internal static FieldRepairMessage Read(NetworkReader r)

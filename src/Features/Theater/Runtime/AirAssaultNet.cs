@@ -1,3 +1,4 @@
+using System;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
@@ -106,15 +107,15 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
         {
             ulong id = PlayerIdentity.Of(player);
             if (id != PlayerIdentity.None) throttle.Remove(id);
-            Aircraft ac = player.Aircraft;
-            if (ac != null) throttle.Remove((ulong)ac.persistentID.Id);
         }
     }
 
+    private void OnDestroy() => ResetForScene();
+
     internal void BroadcastExfilDone(Aircraft aircraft, int count)
     {
-        if (aircraft == null) return;
-        if (NetHub.Live != null) NetHub.Live.Broadcast(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)count });
+        if (!GameAccess.IsServer() || aircraft == null || count <= 0) return;
+        if (NetHub.Live != null) NetHub.Live.Broadcast(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)Math.Clamp(count, 0, 255) });
     }
 
     public void RequestExfil()
@@ -126,7 +127,10 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
             Exfil(aircraft);
             return;
         }
-        if (NetHub.Live != null) NetHub.Live.SendToServer(new RopeExfilRequest { Protocol = ProtocolVersion });
+        NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = net != null ? net.Client : null;
+        if (NetHub.Live != null && NetHub.CanSendToServer(client))
+            NetHub.Live.SendToServer(new RopeExfilRequest { Protocol = ProtocolVersion });
     }
 
     private static void Exfil(Aircraft aircraft)
@@ -141,7 +145,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
             X = site.x,
             Y = site.y,
             Z = site.z,
-            Count = (byte)count,
+            Count = (byte)Math.Clamp(count, 0, 255),
             Height = height,
         });
     }
@@ -176,7 +180,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
     internal void ReceiveDone(INetworkPlayer sender, RopeExfilDone message)
     {
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion || message.Count == 0 || message.Count > 32 ||
-            !NetHub.IsCurrentServerPeer(sender)) return;
+            !MissionProfile.AllowsModule("urban-combat") || !NetHub.IsCurrentServerPeer(sender)) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) || !(unit is Aircraft aircraft)) return;
         if (AirAssaultController.Instance != null) AirAssaultController.Instance.RefillFromHost(aircraft, message.Count);
     }

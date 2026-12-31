@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -13,7 +14,7 @@ internal static class Uc48Visuals
     private const string SkinName = "UC48_Skin_", ScarName = "UC48_SkinDmg_";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
     // Names of the liveries and of the bundle's materials. A faction flies the first one that is its own.
-    private static readonly string[] LiveryNames = { "Columbia", "BDF", "PALA", "Halyard" };
+    private static readonly string[] LiveryNames = { "BDF", "PALA" };
 
     private static bool loaded;
     private static GameObject model;
@@ -34,7 +35,7 @@ internal static class Uc48Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Uc48Domain.BundleName)) return;
         loaded = true;
         AssetBundle bundle = AssetStore.Bundle(Uc48Domain.BundleName, MaxBundleBytes);
         if (bundle == null)
@@ -42,19 +43,17 @@ internal static class Uc48Visuals
             Debug.LogWarning("[UC48] " + Uc48Domain.BundleName + " is not in the asset store.");
             return;
         }
-        model = bundle.LoadAsset<GameObject>(Uc48Domain.AirframePrefabName);
-        if (model != null) AssetStore.UseGameShaders(model);
+        model = AirframeInternals.LoadBundlePrefab(Uc48Domain.BundleName, MaxBundleBytes, Uc48Domain.AirframePrefabName, null, materials);
         TextAsset rig = bundle.LoadAsset<TextAsset>(Uc48Domain.RigAssetName);
         Rig = rig != null ? rig.text : null;
-        foreach (Material material in bundle.LoadAllAssets<Material>())
-        {
-            AssetStore.UseGameShader(material);
-            materials[material.name] = material;
-        }
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Uc48Domain.BundleName, MaxBundleBytes, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Uc48Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
         materials.Clear();
@@ -90,7 +89,7 @@ internal static class Uc48Visuals
     {
         Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("UC-48 found no aircraft skin on the donor.");
-        Material clean = materials[SkinName + LiveryNames[0]], scarred = materials[ScarName + LiveryNames[0]];
+        Material clean = LoadMaterial(SkinName + LiveryNames[0]), scarred = LoadMaterial(ScarName + LiveryNames[0]);
         var paint = new Material(stock) { name = SkinName + "Live", hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
         AirframeInternals.ResetSkinScalars(paint);
@@ -126,28 +125,14 @@ internal static class Uc48Visuals
         aircraft.gameObject.AddComponent<Uc48LiverySwapper>();
 
         // The hangar needs a stock livery behind each name; the swapper paints over what it loads.
-        AssetReferenceLiveryData any = stockParameters.liveries[0].assetReference;
-        Faction[] factions = Resources.FindObjectsOfTypeAll<Faction>();
-        parameters.liveries = new List<AircraftParameters.Livery>(LiveryNames.Length);
-        for (int i = 0; i < LiveryNames.Length; i++)
-        {
-            int side = i == 2 ? 2 : i < 2 ? 0 : -1;
-            Faction own = side < 0 ? null : Array.Find(factions, f => f != null && LiveryIndex(f.factionName) == side);
-            parameters.liveries.Add(new AircraftParameters.Livery { name = LiveryNames[i], faction = own, assetReference = any });
-        }
+        parameters.liveries = FactionCatalog.BuildLiveries(stockParameters, (LiveryNames[0], FactionCatalog.Bdf), (LiveryNames[1], FactionCatalog.Pala));
     }
-
-    private static int LiveryIndex(string faction) =>
-        string.IsNullOrEmpty(faction) ? -1
-        : faction.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 || faction.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0 ? 2
-        : faction.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 || faction.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0 ? 0
-        : -1;
 
     internal static Texture Sheet(string liveryName, string faction)
     {
-        int i = liveryName == null ? -1 : Array.IndexOf(LiveryNames, liveryName);
-        if (i < 0) i = Mathf.Max(0, LiveryIndex(faction));
-        return materials.TryGetValue(SkinName + LiveryNames[i], out Material sheet) ? sheet.GetTexture(ShaderIds.BaseMap) : null;
+        int i = Fs83Visuals.ResolveLiveryIndex(faction, liveryName);
+        Material sheet = LoadMaterial(SkinName + LiveryNames[i]);
+        return sheet != null ? sheet.GetTexture(ShaderIds.BaseMap) : null;
     }
 
     internal static Sprite Picture(string asset)

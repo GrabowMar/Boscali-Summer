@@ -217,6 +217,14 @@ internal static class AresEditorPatches
         catch (Exception e) { PatchGuard.Report("Mission.AresEditorPause", e); }
     }
 
+    // CameraStateManager runs at execution order 2 and calls UpdateState + CheckOriginShift after CoreLoop.LateUpdate (order 0).
+    [HarmonyPostfix, HarmonyPatch(typeof(CameraStateManager), "LateUpdate")]
+    private static void AfterCamera(CameraStateManager __instance)
+    {
+        try { AresEditor.OnAfterCameraLateUpdate(__instance); }
+        catch (Exception e) { PatchGuard.Report("Mission.AresAfterCamera", e); }
+    }
+
     private static void Leave()
     {
         try { if (AresEditor.Active != null) AresEditor.Active.Shut(returnCamera: false); }

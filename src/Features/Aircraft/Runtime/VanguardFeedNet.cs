@@ -90,9 +90,10 @@ internal static class AegisNet
         }, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, AegisEvent message)
+    internal static void Receive(INetworkPlayer sender, AegisEvent message)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (message.Cue < (byte)AegisCue.Intercept || message.Cue > (byte)AegisCue.Empty) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.LauncherId }, out Unit unit)) return;
         if (message.Cue == (byte)AegisCue.Intercept && message.PodIndex != NoPod && unit is Aircraft aircraft)
@@ -144,9 +145,10 @@ internal static class AlexNet
             NetHub.Live.Broadcast(new AlexEjection { Protocol = ProtocolVersion, Owner = owner.persistentID.Id, Pod = pod, Cell = cell }, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, AlexEjection message)
+    internal static void Receive(INetworkPlayer sender, AlexEjection message)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (UnitRegistry.TryGetUnit(new PersistentID { Id = message.Owner }, out Unit unit) && unit is Aircraft owner)
             AlexService.Mirror(owner, message.Pod, message.Cell);
     }
@@ -188,9 +190,10 @@ internal static class KestrelNet
         };
     }
 
-    internal static void Receive(INetworkPlayer _, KestrelState state)
+    internal static void Receive(INetworkPlayer sender, KestrelState state)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
             !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
         KestrelDrone drone = KestrelDrone.Attach(missile);
@@ -304,9 +307,10 @@ internal static class MaldxNet
         if (NetHub.Live != null) NetHub.Live.Broadcast(e, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, MaldxEvent e)
+    internal static void Receive(INetworkPlayer sender, MaldxEvent e)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > ModeChanged) return;
+        if (!MissionProfile.AllowsModule("vanguard") || e.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender) || e.Kind > ModeChanged) return;
         byte clampedMode = (byte)Mathf.Clamp((int)e.Mode, 0, (int)BaitDrfmMode.Heavy);
         MaldxService.MirrorClientMode(e.Bait, (BaitDrfmMode)clampedMode, e.Kind == Down);
         Display(e);
@@ -374,10 +378,11 @@ internal static class OrcaNet
         if (NetHub.Live != null) NetHub.Live.Broadcast(notice, excludeLocalPlayer: true);
     }
 
-    internal static void Receive(INetworkPlayer _, OrcaNotice notice)
+    internal static void Receive(INetworkPlayer sender, OrcaNotice notice)
     {
         if (!MissionProfile.AllowsModule("vanguard") || notice.Protocol != ProtocolVersion ||
-            notice.Call > (byte)OrcaCall.Expired || !float.IsFinite(notice.Km) || GameAccess.IsServer()) return;
+            notice.Call > (byte)OrcaCall.Expired || !float.IsFinite(notice.Km) || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         Show(notice);
     }
 

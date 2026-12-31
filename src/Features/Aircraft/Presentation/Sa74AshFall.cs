@@ -37,6 +37,7 @@ internal sealed class Sa74AshFall
     private static readonly int LightId = Shader.PropertyToID("_AshLight");
     private static readonly int DarkId = Shader.PropertyToID("_AshDark");
     private static readonly int FieldId = Shader.PropertyToID("_AshField");
+    private static readonly int CamVelId = Shader.PropertyToID("_AshCamVel");
 
     private GameObject root;
     private MeshRenderer renderer;
@@ -44,6 +45,9 @@ internal sealed class Sa74AshFall
     private Texture2D flakeSheet;
     private Material material;
     private Vector3 drift;
+    private GlobalPosition prevEye;
+    private Vector3 camVelSmoothed;
+    private bool hasPrevEye;
     private bool shaderMissing;
 
     private bool Build()
@@ -74,6 +78,8 @@ internal sealed class Sa74AshFall
 
     internal void Hide()
     {
+        hasPrevEye = false;
+        camVelSmoothed = Vector3.zero;
         if (renderer != null && renderer.enabled) renderer.enabled = false;
     }
 
@@ -85,19 +91,36 @@ internal sealed class Sa74AshFall
         Vector3 tile = new Vector3(Sa74Ash.TileOrigin(eye.x), Sa74Ash.TileOrigin(eye.y), Sa74Ash.TileOrigin(eye.z));
         if (root.transform.localPosition != tile) root.transform.localPosition = tile;
 
+        // Track smoothed camera velocity for subtle canopy-airspeed ash/ember parallax streak (reset on teleports).
+        float dt = Time.deltaTime;
+        if (hasPrevEye && dt > 1e-4f)
+        {
+            Vector3 step = new Vector3(eye.x - prevEye.x, eye.y - prevEye.y, eye.z - prevEye.z);
+            if (step.sqrMagnitude > 500f * 500f)
+                camVelSmoothed = Vector3.zero;
+            else
+            {
+                Vector3 instVel = Vector3.ClampMagnitude(step / dt, 420f);
+                camVelSmoothed = Vector3.Lerp(camVelSmoothed, instVel, 1f - Mathf.Exp(-dt * 8f));
+            }
+        }
+        prevEye = eye;
+        hasPrevEye = true;
+
         // Integrate wind rather than multiplying the current weather by the age of the effect.
-        drift += Vector3.ClampMagnitude(input.Wind, 22f) * Time.deltaTime;
+        drift += Vector3.ClampMagnitude(input.Wind, 22f) * dt;
         drift.x = Mathf.Repeat(drift.x, Sa74Ash.TileSize);
         drift.y = Mathf.Repeat(drift.y, Sa74Ash.TileSize);
         drift.z = Mathf.Repeat(drift.z, Sa74Ash.TileSize);
         float intensity = input.Intensity * Sa74Ash.Gust(Time.time);
-        float light = Mathf.Lerp(.65f, 1.25f, Mathf.Clamp01(input.Light)) + .12f * input.Dark;
+        float light = Mathf.Lerp(.68f, 1.32f, Mathf.Clamp01(input.Light)) + .14f * input.Dark;
         float scatter = Sa74Ash.ForwardGain(Vector3.Dot(camera.transform.forward, input.ToSun), input.SunVisible);
-        Color warm = Color.Lerp(Color.white, new Color(1f, .74f, .54f), input.Fire * .45f);
+        Color warm = Color.Lerp(Color.white, new Color(1f, .76f, .52f), input.Fire * .48f);
         material.SetVector(DriftId, drift);
         material.SetVector(FieldId, new Vector4(Sa74Ash.TileSize, Mathf.Repeat(Time.time, 256f) / 256f, intensity, input.Fire));
-        material.SetVector(LightId, new Color(.86f, .83f, .78f) * warm * (light * scatter));
-        material.SetVector(DarkId, new Color(.32f, .30f, .27f) * warm * (light * (.65f + .35f * scatter)));
+        material.SetVector(LightId, new Color(.88f, .86f, .83f) * warm * (light * scatter));
+        material.SetVector(DarkId, new Color(.18f, .17f, .18f) * warm * (light * (.62f + .38f * scatter)));
+        if (material.HasProperty(CamVelId)) material.SetVector(CamVelId, camVelSmoothed);
     }
 
     internal void Dispose()
@@ -111,6 +134,8 @@ internal sealed class Sa74AshFall
         mesh = null;
         material = null;
         flakeSheet = null;
+        hasPrevEye = false;
+        camVelSmoothed = Vector3.zero;
     }
 
     private static Mesh BuildSeeds(int count)

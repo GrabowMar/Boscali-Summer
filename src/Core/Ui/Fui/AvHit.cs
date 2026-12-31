@@ -49,11 +49,19 @@ public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
         AvTip.Dismiss();
         if (!Interactable) { if (Refuses) AvUiSound.Play(AvUiCue.Caution); return; }
         PointerEventData data = SharedEvent(ref cachedLeftClick, PointerEventData.InputButton.Left);
-        Press?.Invoke(true);
+        if (!pressed) { pressed = true; Press?.Invoke(true); }
         Click?.Invoke(data);
-        Press?.Invoke(false);
+        // A pad or key press has no length of its own: hold the pressed look long enough to be seen.
+        if (isActiveAndEnabled) StartCoroutine(Release());
+        else ClearPointer();
         AvUiSound.Play(Cue);
         AvInput.Deselect(gameObject);
+    }
+
+    private System.Collections.IEnumerator Release()
+    {
+        yield return new WaitForSecondsRealtime(.1f);
+        if (pressed) { pressed = false; Press?.Invoke(false); }
     }
 
     internal void InvokeSecondary()

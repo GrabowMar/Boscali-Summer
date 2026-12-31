@@ -1,5 +1,6 @@
 using System;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Patches;
@@ -9,7 +10,7 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
-/// Installs the hangar's own aircraft screen with its pages (weapons, livery, tuning, setups, airfield), saved setups,
+/// Installs the hangar's own aircraft screen with its pages (ground and naval units, weapons, cargo, livery, tuning, setups, airfield), saved setups,
 /// tuning parts at spawn and the AoA paddle override key.
 /// </summary>
 internal sealed class HangarAndTuningUnit : ExtensionUnit
@@ -23,8 +24,8 @@ internal sealed class HangarAndTuningUnit : ExtensionUnit
         typeof(HiredPaintPatch),
         typeof(HangarPreviewPatch),
         typeof(HangarRefreshPatch),
-        typeof(HangarPickPatch),
         typeof(HangarCameraPatch),
+        typeof(HangarLeavePatch),
         typeof(HangarRecallPatch),
         typeof(TuningSpawnPatch),
         typeof(Hx42GlocPatch),
@@ -52,7 +53,10 @@ internal sealed class HangarAndTuningUnit : ExtensionUnit
             "Aircraft marked with a star in the hangar.");
 
         ctx.AddHangarPage(new HangarPageEntry("aircraft", 10, AvIcon.Plane, MfdStrings.Hangar.PageAircraft, MfdStrings.Hangar.PageAircraftHelp, () => new HangarAircraftPage()));
+        ctx.AddHangarPage(new HangarPageEntry("ground", 12, AvIcon.Tank, MfdStrings.Hangar.PageGround, MfdStrings.Hangar.PageGroundHelp, () => new HangarSurfacePage(false), () => UnitControlState.Available));
+        ctx.AddHangarPage(new HangarPageEntry("naval", 14, AvIcon.Anchor, MfdStrings.Hangar.PageNaval, MfdStrings.Hangar.PageNavalHelp, () => new HangarSurfacePage(true), () => UnitControlState.Available));
         ctx.AddHangarPage(new HangarPageEntry("weapons", 20, AvIcon.Missile, MfdStrings.Hangar.PageWeapons, MfdStrings.Hangar.PageWeaponsHelp, () => new HangarWeaponsPage()));
+        ctx.AddHangarPage(new HangarPageEntry("cargo", 25, AvIcon.Truck, MfdStrings.Hangar.PageCargo, MfdStrings.Hangar.PageCargoHelp, () => new HangarCargoPage(), HangarConsole.TakesCargo));
         ctx.AddHangarPage(new HangarPageEntry("livery", 30, AvIcon.Livery, MfdStrings.Hangar.PageLivery, MfdStrings.Hangar.PageLiveryHelp, () => new HangarLiveryPage()));
         ctx.AddHangarPage(new HangarPageEntry("tuning", 40, AvIcon.Wrench, MfdStrings.Hangar.PageTuning, MfdStrings.Hangar.PageTuningHelp, () => new HangarTuningPage()));
         ctx.AddHangarPage(new HangarPageEntry("setups", 50, AvIcon.Bookmark, MfdStrings.Hangar.PageSetups, MfdStrings.Hangar.PageSetupsHelp, () => new HangarSetupsPage()));
@@ -60,7 +64,7 @@ internal sealed class HangarAndTuningUnit : ExtensionUnit
 
         ConfigEntry<KeyCode> aoaOverrideKey = hangarSettings.Key(
             "AoaOverrideKey", KeyCode.LeftAlt,
-            "Hold while airborne with the AOA Limiter & Paddle tuning part fitted to override the carefree AoA limiter for post-stall maneuvering.",
+            "Hold while airborne with the AoA override paddle switch fitted to override the carefree AoA limiter for post-stall maneuvering.",
             MfdStrings.Hangar.SettingAoaOverrideTitle,
             MfdStrings.Hangar.SettingAoaOverrideHelp);
         AoaLimiterController aoaController = ctx.AddSceneService<AoaLimiterController>(52);

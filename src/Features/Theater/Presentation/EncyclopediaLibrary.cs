@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Theater.Domain;
 
@@ -14,26 +15,27 @@ internal static class EncyclopediaShelf
     public const int Naval = 2;
     public const int Structures = 3;
     public const int Ordnance = 4;
-    public const int Events = 5;
-    public const int World = 6;
-    public const int Manual = 7;
-    public const int Count = 8;
+    public const int World = 5;
+    public const int Manual = 6;
+    public const int Count = 7;
     public const int Units = 5;
 
     public static readonly string[] Names =
     {
-        "Aircraft", "Ground", "Naval", "Structures", "ORDNANCE", "Events", "WORLD", "Manual",
+        MfdStrings.Encyclopedia.ShelfAircraft, MfdStrings.Encyclopedia.ShelfGround, MfdStrings.Encyclopedia.ShelfNaval, MfdStrings.Encyclopedia.ShelfStructures,
+        MfdStrings.Encyclopedia.ShelfWeapons, MfdStrings.Encyclopedia.ShelfWorld, MfdStrings.Encyclopedia.ShelfGuide,
     };
 
     public static readonly string[] ShortNames =
     {
-        "AIR", "Gnd", "NAV", "Bld", "ORD", "EVN", "WORLD", "Guide",
+        MfdStrings.Encyclopedia.ShelfAir, MfdStrings.Encyclopedia.ShelfGround, MfdStrings.Encyclopedia.ShelfNaval, MfdStrings.Encyclopedia.ShelfBuildings,
+        MfdStrings.Encyclopedia.ShelfWeapons, MfdStrings.Encyclopedia.ShelfWorld, MfdStrings.Encyclopedia.ShelfGuide,
     };
 
     public static readonly AvIcon[] Icons =
     {
         AvIcon.Plane, AvIcon.Tank, AvIcon.Ship, AvIcon.BuildingBank,
-        AvIcon.Rocket, AvIcon.Broadcast, AvIcon.World, AvIcon.Bookmark,
+        AvIcon.Rocket, AvIcon.World, AvIcon.Bookmark,
     };
 
     public static IEnumerable<UnitDefinition> Source(int shelf)
@@ -99,7 +101,7 @@ internal enum EncyclopediaSort : byte
 }
 
 /// <summary>
-/// Shared live Encyclopedia catalog covering all 5 Nuclear Option unit shelves + Events + World + Manual.
+/// Shared live Encyclopedia catalog covering all 5 Nuclear Option unit shelves + World + Manual.
 /// Supports shelf-relative bar shares, rankings, live substring filtering, and sorting.
 /// </summary>
 internal sealed class EncyclopediaLibrary
@@ -179,7 +181,6 @@ internal sealed class EncyclopediaLibrary
     public int Count(int shelf) => shelf switch
     {
         >= 0 and < EncyclopediaShelf.Units => cards[shelf].Count,
-        EncyclopediaShelf.Events => WarEventCatalog.All.Length,
         EncyclopediaShelf.World => EncyclopediaDocs.World.Length,
         EncyclopediaShelf.Manual => EncyclopediaDocs.Manual.Length,
         _ => 0,
@@ -246,12 +247,6 @@ internal sealed class EncyclopediaLibrary
             EncyclopediaUnitRecord u = cards[shelf][index];
             return Contains(u.Name, q) || Contains(u.Code, q) || Contains(u.Reported, q) ||
                    Contains(u.Detail, q) || Contains(RoleName(u.Role), q) || Contains(u.Notes, q);
-        }
-        if (shelf == EncyclopediaShelf.Events)
-        {
-            WarEventDef ev = WarEventCatalog.All[index];
-            return Contains(ev.Title, q) || Contains(ev.Id, q) || Contains(ev.Briefing, q) ||
-                   Contains(WarEventCatalog.TierLabel(ev.Tier), q) || Contains(WarEventCatalog.CategoryLabel(ev.Category), q);
         }
         EncyclopediaDocEntry[] docs = shelf == EncyclopediaShelf.World ? EncyclopediaDocs.World : EncyclopediaDocs.Manual;
         EncyclopediaDocEntry d = docs[index];

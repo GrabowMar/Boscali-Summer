@@ -9,7 +9,6 @@ namespace BoscaliSummer.Core.Effects.Dlss;
 
 internal sealed class DlssMipBiasController : IDisposable
 {
-    private const float RefreshIntervalSeconds = 30.0f;
     private const float PostSceneInitialDelaySeconds = 2.0f;
     private const float PostSceneRetryDelaySeconds = 8.0f;
     private const int MaxTrackedTextures = 4096;
@@ -19,7 +18,6 @@ internal sealed class DlssMipBiasController : IDisposable
     private readonly List<int> deadKeys = new List<int>(64);
 
     private float activeBias;
-    private float nextRefresh;
     private int pendingPostSceneScans;
     private float nextPostSceneScan;
 
@@ -37,10 +35,7 @@ internal sealed class DlssMipBiasController : IDisposable
         bool postSceneDue = pendingPostSceneScans > 0 && Time.unscaledTime >= nextPostSceneScan;
 
         if (!changed && !forceScan && !postSceneDue)
-        {
-            if (targetBias >= -0.001f || Time.unscaledTime < nextRefresh)
-                return;
-        }
+            return;
 
         if (targetBias >= -0.001f)
         {
@@ -57,7 +52,6 @@ internal sealed class DlssMipBiasController : IDisposable
         }
 
         activeBias = targetBias;
-        nextRefresh = Time.unscaledTime + RefreshIntervalSeconds;
         ApplyToLoadedWorldTextures(targetBias);
     }
 
@@ -73,14 +67,13 @@ internal sealed class DlssMipBiasController : IDisposable
         tracked.Clear();
         deadKeys.Clear();
         activeBias = 0f;
-        nextRefresh = 0f;
         pendingPostSceneScans = 0;
         nextPostSceneScan = 0f;
     }
 
     public void Dispose() => RestoreAll();
 
-    // Called only on mode/res change, scene catchup (+2s/+10s), or 30s steady-state cadence.
+    // Called only on mode/res change or post-scene catchup (+2s/+10s); never polls on a steady-state timer.
     private void ApplyToLoadedWorldTextures(float bias)
     {
         PruneDead();

@@ -35,8 +35,8 @@ internal static class SpookMenuPage
         },
         new Theme
         {
-            Boss = SpookBoss.HellsArmy, FileLabel = MfdStrings.Extras.HellsArmyFile, Name = SpookMenu.HellTitle, Icon = AvIcon.Flame, Out = "Gate open", Idle = "Sealed",
-            AccentState = AvState.Danger, MultiplayerOk = false
+            Boss = SpookBoss.HellsArmy, FileLabel = MfdStrings.Extras.HellsArmyFile, Name = SpookMenu.HellTitle, Icon = AvIcon.Focus2, Out = "Breach open", Idle = "Dormant",
+            AccentState = AvState.Info, MultiplayerOk = false
         },
         new Theme
         {
@@ -276,16 +276,13 @@ internal static class SpookMenuPage
             if (gen == styledGen) return;
             styledGen = gen;
 
-            Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
-            Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color accent = armed ? AvInk.State(AvState.Danger)
                 : chain == Monsters.Length ? AvInk.State(AvState.Ready)
                 : chain > 0 ? AvInk.Select : AvInk.State(AvState.Info);
 
-            frame.Paint(s2, Color.clear);
-            iconBack.Paint(s0, Color.clear);
-            iconBack.SetBottomBar(2f, accent);
+            frame.Paint(Color.clear, Color.clear);
+            iconBack.Paint(Color.clear, Color.clear);
             icon.color = accent;
             title.color = AvInk.Ink;
 
@@ -353,7 +350,7 @@ internal static class SpookMenuPage
             telemetry = MakeText("Telemetry", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, wrap: true);
             telemetry.enabled = false;
 
-            spawn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.Summon, summon, AvButtonStyle.Primary, theme.Icon));
+            spawn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.Summon, summon, AvButtonStyle.Default, theme.Icon));
             spawn.SingleLine();
             send = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.Banish, banish, AvButtonStyle.Danger, AvIcon.X));
             send.SingleLine();
@@ -467,11 +464,10 @@ internal static class SpookMenuPage
             {
                 styledGen = gen;
                 Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
-                Color s1 = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
                 Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
-                actionBack.Paint(s1, Color.clear);
-                statusBarFrame.Paint(s2, Color.clear);
-                artFrame.Paint(s0, AvInk.Hairline.WithAlpha(.55f));
+                actionBack.Paint(Color.clear, Color.clear);
+                statusBarFrame.Paint(Color.clear, Color.clear);
+                artFrame.Paint(s0, Color.clear);
                 Color badgeInk = theme.MultiplayerOk ? AvInk.State(AvState.Ready) : AvInk.Dim;
                 modeBadgeFrame.Paint(Color.Lerp(s2, badgeInk, .14f), Color.clear);
                 AvBind.Color(modeBadgeText, badgeInk);
@@ -485,16 +481,12 @@ internal static class SpookMenuPage
         private void ApplyStateColors()
         {
             bool out_ = shownActive == theme.Boss;
-            Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
-            Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color accent = AvInk.State(theme.AccentState);
             Color barCol = out_ ? AvInk.State(AvState.Caution) : shownAvailable ? AvInk.Select : AvInk.Muted;
-            statusBarFrame.SetLeftBar(3f, barCol);
             AvBind.Color(status, !out_ && shownAvailable ? AvInk.Ink : barCol);
 
             Color sealCol = shownBeaten ? AvInk.State(AvState.Ready) : AvInk.Muted;
-            sealFrame.Paint(shownBeaten ? Color.Lerp(s2, sealCol, .16f) : s0, Color.clear);
-            sealFrame.SetLeftBar(shownBeaten ? 3f : 2f, sealCol);
+            sealFrame.Paint(shownBeaten ? sealCol.WithAlpha(.07f) : Color.clear, Color.clear);
             AvIcons.Set(sealIcon, shownBeaten ? AvIcon.CircleCheck : AvIcon.Circle, 13f);
             AvBind.Color(sealIcon, shownBeaten ? sealCol : AvInk.Dim);
             AvBind.Color(record, shownBeaten ? sealCol : AvInk.Dim);

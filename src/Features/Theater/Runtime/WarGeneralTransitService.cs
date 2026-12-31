@@ -54,7 +54,9 @@ internal sealed class WarGeneralTransitService
     private readonly Dictionary<int, GeneralUnitRecord> records = new Dictionary<int, GeneralUnitRecord>(16);
     private readonly Dictionary<PersistentID, int> pidToGeneralId = new Dictionary<PersistentID, int>(16);
     private readonly Dictionary<int, int> instanceToGeneralId = new Dictionary<int, int>(16);
+    private int activeHeloCount;
     private Encyclopedia cachedEncyclopedia;
+    private Encyclopedia cachedFallbackEncyclopedia;
     private AircraftDefinition cachedHeloDef;
     private BuildingDefinition cachedFallbackBuildingDef;
 
@@ -71,13 +73,15 @@ internal sealed class WarGeneralTransitService
         records.Clear();
         pidToGeneralId.Clear();
         instanceToGeneralId.Clear();
+        activeHeloCount = 0;
         cachedEncyclopedia = null;
+        cachedFallbackEncyclopedia = null;
         cachedHeloDef = null;
         cachedFallbackBuildingDef = null;
     }
 
     internal bool IsGeneralUnit(Unit unit) =>
-        unit != null &&
+        records.Count > 0 && unit != null &&
         ((unit.persistentID.IsValid && pidToGeneralId.ContainsKey(unit.persistentID)) ||
          instanceToGeneralId.ContainsKey(unit.GetInstanceID()));
 
@@ -130,7 +134,7 @@ internal sealed class WarGeneralTransitService
     /// </summary>
     internal void TickActiveHelos()
     {
-        if (!GameAccess.IsServer() || records.Count == 0) return;
+        if (!GameAccess.IsServer() || activeHeloCount <= 0) return;
         foreach (GeneralUnitRecord rec in records.Values)
         {
             if (rec.IsHelo && rec.HeloFlight != null && rec.PhysicalUnit is Aircraft heli &&
@@ -191,6 +195,25 @@ internal sealed class WarGeneralTransitService
                     if (WarTheaterRules.MarkGeneralKia(model, g.Id))
                         NotifyGeneralKia(model, g);
                     continue;
+                }
+            }
+
+            // Officers attached to a live Army Group trail its position physically via road or airlift.
+            if (g.AttachmentKind == WarGeneralAttachmentKind.Group &&
+                model.TryGetGroup(g.AttachmentTargetId, out BattleGroup grp) && grp.AliveCount > 0)
+            {
+                g.DestX = grp.X;
+                g.DestZ = grp.Z;
+                if (g.Status == WarGeneralStatus.Ready)
+                {
+                    float gdx = g.DestX - g.X, gdz = g.DestZ - g.Z;
+                    if (gdx * gdx + gdz * gdz > 600f * 600f)
+                    {
+                        bool air = RequiresAirTransit(model, g, g.DestX, g.DestZ);
+                        g.Status = air ? WarGeneralStatus.InTransitAir : WarGeneralStatus.InTransitRoad;
+                        g.TransitEtaS = MathF.Max(air ? WarGeneralCatalog.MinAirTransitSeconds : WarGeneralCatalog.MinRoadTransitSeconds,
+                            WarGeneralCatalog.ComputeTransitSeconds(g.X, g.Z, g.DestX, g.DestZ, air));
+                    }
                 }
             }
 
@@ -536,6 +559,7 @@ internal sealed class WarGeneralTransitService
             IsBuildingFallback = isBuilding,
         };
         records[g.Id] = rec;
+        if (rec.IsHelo) activeHeloCount++;
         if (rec.PersistentId.IsValid)
             pidToGeneralId[rec.PersistentId] = g.Id;
         instanceToGeneralId[rec.InstanceId] = g.Id;
@@ -546,6 +570,7 @@ internal sealed class WarGeneralTransitService
     {
         if (!records.TryGetValue(generalId, out GeneralUnitRecord rec)) return;
         records.Remove(generalId);
+        if (rec.IsHelo && activeHeloCount > 0) activeHeloCount--;
         if (rec.PersistentId.IsValid)
         {
             pidToGeneralId.Remove(rec.PersistentId);
@@ -587,24 +612,21 @@ internal sealed class WarGeneralTransitService
                         spotted = true;
                     }
                 }
-                WarReconIntel.SetGeneralSpotted(model, g.Id, enemySide, spotted);
+                bool prev = g.IsSpottedBy(enemySide);
+                g.SetSpottedBy(enemySide, spotted);
+                if (spotted) g.LastSpottedGameTime = model.GameTime;
+                if (spotted != prev) model.MarkCountersDirty();
             }
         }
     }
 
     private static void NotifyGeneralKia(WarModel model, WarGeneral g)
     {
-        if (float.IsFinite(g.X) && float.IsFinite(g.Z))
-            model.EmitBattleFlare(g.X, g.Z, g.AttachmentTargetId, g.Side, 30f);
         bool enemy = WarState.LocalSide != 0 && g.Side != WarState.LocalSide;
-        string lost = $"{g.RankTitle} {g.Name} KIA. Permanently lost!", taken = $"Enemy {g.RankTitle} {g.Name} killed";
-        string msg = enemy ? taken : lost;
+        string msg = enemy
+            ? $"Enemy {g.RankTitle} {g.Name} killed"
+            : $"{g.RankTitle} {g.Name} KIA. Permanently lost!";
         WarState.RecordCausalFeedback(msg, model.GameTime);
-        if (HudBus.Bound)
-            HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Warning, msg, null);
-        byte side = g.Side;
-        WarSpineService.NotifyPeers(s => s == side, HudTone.Warning, lost);
-        WarSpineService.NotifyPeers(s => s != 0 && s != side, HudTone.Ready, taken);
     }
 
     private VehicleDefinition ResolveCommandTruckDef(byte side, bool isPrimeva)
@@ -679,9 +701,10 @@ internal sealed class WarGeneralTransitService
     {
         Encyclopedia enc = Encyclopedia.i;
         if (enc == null || enc.buildings == null) return null;
-        if (ReferenceEquals(enc, cachedEncyclopedia) && cachedFallbackBuildingDef != null)
+        if (ReferenceEquals(enc, cachedFallbackEncyclopedia) && cachedFallbackBuildingDef != null)
             return cachedFallbackBuildingDef;
 
+        cachedFallbackEncyclopedia = enc;
         cachedFallbackBuildingDef = null;
         int count = Math.Min(256, enc.buildings.Count);
         for (int i = 0; i < count; i++)
@@ -734,13 +757,14 @@ internal sealed class WarGeneralTransitService
     private static bool TrySnapDryGround(float x, float z, out GlobalPosition pos)
     {
         pos = default;
-        if (!float.IsFinite(x) || !float.IsFinite(z)) return false;
+        if (Datum.origin == null || !float.IsFinite(x) || !float.IsFinite(z)) return false;
         if (!PathfindingAgent.RaycastTerrain(new GlobalPosition(x, 0f, z), out RaycastHit hit)) return false;
         if (hit.point.y <= Datum.LocalSeaY + 0.5f || hit.normal.y < 0.55f) return false;
         pos = hit.point.ToGlobalPosition();
         return true;
     }
 
+    /// <summary>Expects local-space coordinates (caller must convert via GlobalPosition.ToLocalPosition()).</summary>
     private static Vector3 SnapLocalGround(Vector3 localPos)
     {
         Vector3 probe = new Vector3(localPos.x, Datum.LocalSeaY + 4000f, localPos.z);
@@ -843,7 +867,8 @@ internal sealed class WarGeneralTransitService
         public override void FixedUpdateState(Pilot p)
         {
             if (aircraft == null || aircraft.autopilot == null) return;
-            Vector3 to = Goal - aircraft.GlobalPosition();
+            GlobalPosition selfPos = aircraft.GlobalPosition();
+            Vector3 to = Goal - selfPos;
             to.y = 0f;
             float dist = to.magnitude;
             AircraftParameters parms = aircraft.GetAircraftParameters();
@@ -873,7 +898,7 @@ internal sealed class WarGeneralTransitService
 
             hoverHeight = dist > 25f ? 20f : Mathf.Max(2f, hoverHeight - 2f * Time.fixedDeltaTime);
             Vector3 facing = dist > 50f
-                ? Goal - aircraft.GlobalPosition()
+                ? Goal - selfPos
                 : (aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform.forward : aircraft.transform.forward);
             aircraft.autopilot.Hover(Goal, hoverHeight, facing);
         }

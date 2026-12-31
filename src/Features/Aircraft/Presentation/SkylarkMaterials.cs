@@ -60,12 +60,16 @@ internal static class SkylarkMaterials
             if (!nodes.TryGetValue(name, out Transform part) || !part.TryGetComponent(out Renderer r)) continue;
             if (cockpit == null)
             {
-                Texture2D paint = AirframeInternals.Map(InternalsBundle, "CockpitBase"), mask = AirframeInternals.Map(InternalsBundle, "CockpitMask");
-                if (paint == null || mask == null) { Debug.LogWarning("[Skylark] The cockpit paint is missing from the bundle."); return; }
+                if (!AirframeInternals.HasBundleAsset(InternalsBundle, "CockpitBase") ||
+                    !AirframeInternals.HasBundleAsset(InternalsBundle, "CockpitMask"))
+                {
+                    Debug.LogWarning("[Skylark] The cockpit paint is missing from the bundle.");
+                    return;
+                }
                 cockpit = new Material(r.sharedMaterial) { name = "BS_Skylark_CockpitPaint", hideFlags = HideFlags.DontUnloadUnusedAsset };
-                cockpit.SetTexture(ShaderIds.BaseMap, paint);
-                cockpit.SetTexture(ShaderIds.MetallicGlossMap, mask);      // r metal, a smoothness
-                cockpit.SetTexture(ShaderIds.OcclusionMap, mask);          // g
+                AirframeInternals.BindLazyMap(cockpit, ShaderIds.BaseMap, InternalsBundle, "CockpitBase");
+                AirframeInternals.BindLazyMap(cockpit, ShaderIds.MetallicGlossMap, InternalsBundle, "CockpitMask");      // r metal, a smoothness
+                AirframeInternals.BindLazyMap(cockpit, ShaderIds.OcclusionMap, InternalsBundle, "CockpitMask");          // g
                 cockpit.SetTexture(ShaderIds.BumpMap, null);
                 cockpit.SetTexture(ShaderIds.EmissionMap, null);
                 cockpit.SetColor(ShaderIds.EmissionColor, Color.black);
@@ -88,11 +92,11 @@ internal static class SkylarkMaterials
         }
         if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
         var native = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
-        // The prefab's own sheets stand in where the bundle is missing.
+        // The prefab's own sheets stand in while idle or where the bundle is missing; internals sheets bind lazily on spawn.
         void Set(int slotId, string map, int standId)
         {
-            Texture texture = AirframeInternals.Map(InternalsBundle, map);
-            native.SetTexture(slotId, texture != null ? texture : own.GetTexture(standId));
+            Texture stand = own != null && own.HasProperty(standId) ? own.GetTexture(standId) : null;
+            AirframeInternals.BindLazyMap(native, slotId, InternalsBundle, map, stand);
         }
         Set(ShaderIds.Basecolor, LiverySheets[0], ShaderIds.BaseMap);
         Set(ShaderIds.Livery, LiverySheets[0], ShaderIds.BaseMap);
@@ -109,6 +113,12 @@ internal static class SkylarkMaterials
 /// <summary>Paints the Skylark in the livery the player picked, or in that of the pilot's side.</summary>
 internal sealed class SkylarkLiverySwapper : AirframeLiverySwapper<int>
 {
+    protected override void Awake()
+    {
+        AirframeInternals.EnsureBundleMapsBound(SkylarkMaterials.InternalsBundle);
+        base.Awake();
+    }
+
     protected override int ResolveKind(string factionName, string liveryName) => SkylarkMaterials.ResolveLivery(factionName, liveryName);
     protected override Texture2D ResolveTexture(int kind) => SkylarkMaterials.Sheet(kind);
 }
@@ -194,20 +204,13 @@ internal static class SkylarkMeshKit
     private static Texture2D trim;
     private static bool trimIsFallback;
 
-    private static Texture2D LoadDetailTile(string tile, TextureWrapMode wrap)
-    {
-        Texture2D sheet = GameManager.IsHeadless ? null : AirframeInternals.Map(SkylarkMaterials.InternalsBundle, tile);
-        if (sheet != null) sheet.wrapMode = wrap;
-        return sheet;
-    }
-
     private static Material Textured(Material material, string tile)
     {
-        if (material == null) return null;
-        Texture2D sheet = LoadDetailTile(tile, TextureWrapMode.Repeat);
-        if (sheet == null) return material;
-        material.mainTexture = sheet;
-        if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, sheet);
+        if (material == null || GameManager.IsHeadless) return material;
+        if (!AirframeInternals.HasBundleAsset(SkylarkMaterials.InternalsBundle, tile)) return material;
+        AirframeInternals.BindLazyMap(material, ShaderIds.MainTex, SkylarkMaterials.InternalsBundle, tile, null, TextureWrapMode.Repeat);
+        if (material.HasProperty(BaseMapId))
+            AirframeInternals.BindLazyMap(material, BaseMapId, SkylarkMaterials.InternalsBundle, tile, null, TextureWrapMode.Repeat);
         return material;
     }
 
@@ -216,10 +219,18 @@ internal static class SkylarkMeshKit
     private static Material Trimmed(Material material)
     {
         if (material == null) return null;
-        if (trim == null)
+        if (!GameManager.IsHeadless && AirframeInternals.HasBundleAsset(SkylarkMaterials.InternalsBundle, "CockpitTrim"))
         {
-            trim = LoadDetailTile("CockpitTrim", TextureWrapMode.Clamp);
-            trimIsFallback = false;
+            Color tint = material.color;
+            tint.a = 1f;
+            // Do not bind _NORMALMAP on Trimmed panels: SolidUvs() maps bevels/skirts to (0.5, 0.5) zero-derivative UVs,
+            // where RecalculateTangents yields zero vectors that evaluate to NaN normals and explode URP HDR bloom.
+            material.color = tint;
+            if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, tint);
+            AirframeInternals.BindLazyMap(material, ShaderIds.MainTex, SkylarkMaterials.InternalsBundle, "CockpitTrim", null, TextureWrapMode.Clamp);
+            if (material.HasProperty(BaseMapId))
+                AirframeInternals.BindLazyMap(material, BaseMapId, SkylarkMaterials.InternalsBundle, "CockpitTrim", null, TextureWrapMode.Clamp);
+            return material;
         }
         if (trim == null)
         {
@@ -241,14 +252,12 @@ internal static class SkylarkMeshKit
             trim.Apply(true, true);
         }
         // Only lift tint for the 216/255 procedural fallback; authored BSA trim is already neutral.
-        Color tint = trimIsFallback ? material.color * (255f / 216f) : material.color;
-        tint.a = 1f;
-        // Do not bind _NORMALMAP on Trimmed panels: SolidUvs() maps bevels/skirts to (0.5, 0.5) zero-derivative UVs,
-        // where RecalculateTangents yields zero vectors that evaluate to NaN normals and explode URP HDR bloom.
+        Color fallbackTint = trimIsFallback ? material.color * (255f / 216f) : material.color;
+        fallbackTint.a = 1f;
         material.mainTexture = trim;
         if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, trim);
-        material.color = tint;
-        if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, tint);
+        material.color = fallbackTint;
+        if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, fallbackTint);
         return material;
     }
 

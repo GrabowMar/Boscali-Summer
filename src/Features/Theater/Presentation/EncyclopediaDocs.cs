@@ -15,8 +15,8 @@ internal sealed class EncyclopediaDocEntry
 }
 
 /// <summary>
-/// The written articles of the in-game encyclopedia: World lore on supply, airbases and events, and the Field Manual on
-/// theatre command, economy and operations.
+/// The written articles of the in-game encyclopedia: World lore on supply and airbases, and the Field Manual on
+/// theater command, economy and operations.
 /// </summary>
 internal static class EncyclopediaDocs
 {
@@ -25,7 +25,7 @@ internal static class EncyclopediaDocs
         new EncyclopediaDocEntry(
             "Directorate / 01",
             "The field desk",
-            "A cockpit receives only the last sentence of a longer report. Before a dispatch reaches the wire, a convoy clerk has counted the missing trucks and an airbase has revised its stores. The Field Desk collects those reports. Its live wire tells crews what changed. Its archive lists every aircraft, ground unit, ship, structure, weapon, and theater event."),
+            "A cockpit receives only the last sentence of a longer report. Before a dispatch reaches the wire, a convoy clerk has counted the missing trucks and an airbase has revised its stores. The Field Desk collects those reports and archives every aircraft, ground unit, ship, structure, and weapon."),
 
         new EncyclopediaDocEntry(
             "Directorate / 02",
@@ -35,15 +35,10 @@ internal static class EncyclopediaDocs
         new EncyclopediaDocEntry(
             "Directorate / 03",
             "Airbases",
-            "Airbases hold the repair shops, depots, and ground-route hubs that supply adjacent fronts. Holding a forward strip shifts theater momentum. Losing one forces rear commanders to spend command pool to keep their remaining corridors open."),
+            "Airbases hold the repair shops, depots, and ground-route hubs that supply adjacent sectors. Holding a forward strip shifts sector control. Losing one forces rear commanders to spend command pool to keep their remaining corridors open."),
 
         new EncyclopediaDocEntry(
             "Directorate / 04",
-            "National events",
-            "War bond drives, sanctions, dock strikes, and emergency appropriations change what headquarters can afford before the next factory cycle closes. When theater momentum tilts, national cabinets intervene with Superevents that change pool income, readiness, supply, or OPS cost."),
-
-        new EncyclopediaDocEntry(
-            "Directorate / 05",
             "Space and cyber",
             "Low-orbit reconnaissance satellites pass overhead on fixed orbital windows. Ground stations, EW trucks, and forward operating bases turn theater pool into jamming domes, recon sweeps, and precision fires. These work only while crews keep the sites alive."),
     };
@@ -57,21 +52,16 @@ internal static class EncyclopediaDocs
 
         new EncyclopediaDocEntry(
             "Field manual / 02",
-            "World events & superevents",
-            "One theater event runs at a time and applies supply, pool income, readiness, defense, or OPS cost modifiers across the war model. Minor and Medium events rotate. When theater momentum tilts, the director can escalate to a Superevent, which has larger modifiers and a top-of-screen bulletin. FAC > POLITICS lists the live event and its clock beside every other modifier in force. The event dossiers here cover every event."),
+            "Strategic sectors & army groups",
+            "The map is partitioned into contiguous strategic sectors tied to fuel, munitions, components, nuclear complexes, factories, and supply convoys. STR lists sectors, army groups, and sortie contracts. Select friendly army groups on the map and right-click a sector to garrison, attack, or hold in reserve."),
 
         new EncyclopediaDocEntry(
             "Field manual / 03",
-            "Theater command & doctrine",
-            "STR lists the towns your side has to hold and the ones it can take next. The staff fights for all of them by itself. Pick a town to order an attack, a defense or a withdrawal, to have it left alone, or to make it the main effort; every town without an order stays with the staff. The map shows known enemy ground strength in warm colors, your own in blue, and the reach of known SAM sites as outlines. STR > HQ & INTEL has the national doctrine (Total War, Fortress, or Shadow War) and the balance of forces."),
+            "Faction economy & war effort",
+            "FAC is your national dashboard. Economy tracks war treasury, funds, sector outputs, and airbase stores. War Effort lists live and lost aircraft, vehicles, ships, and structures across the theater."),
 
         new EncyclopediaDocEntry(
             "Field manual / 04",
-            "Faction economy, politics & order of battle",
-            "FAC is your national dashboard. Economy tracks war treasury, funds, and airbase stores. Politics shows national morale, war weariness, every active modifier including the live theater event, and cabinet mandates. Order of Battle lists live and lost aircraft, vehicles, ships, and structures across the theater."),
-
-        new EncyclopediaDocEntry(
-            "Field manual / 05",
             "Operations & forward bases",
             "OPS manages your Forward Operating Base (FOB) and four support types: Space (orbital recon, GMTI, ASAT, Tungsten Rod), Cyber (radar jamming, air defense network disruption), SOF (lasers and sabotage), and Fires (tube and rocket salvos). Deploy a FOB on friendly ground, upgrade branch modules, or toggle sandbox OPS without a FOB in settings."),
     };

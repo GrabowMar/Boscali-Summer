@@ -85,7 +85,7 @@ internal static class Sa74BlastTargetsPatch
     {
         try
         {
-            if (__instance == null || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
+            if (Sa74BlastTag.ActiveCount == 0 || __instance == null || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
             float radius = Sa74Fallout.ShockRadius;
             __state = new StartState { Buffer = ___colliderBuffer, Yield = ___yieldKilotons,
                 Power = Mathf.Pow(___yieldKilotons * 1e6f, .3333f), Radius = radius };
@@ -139,7 +139,7 @@ internal static class Sa74PressureTimingPatch
     {
         try
         {
-            if (__instance == null || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
+            if (Sa74BlastTag.ActiveCount == 0 || __instance == null || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
 
             float yieldKt = ___yieldKilotons > 0f ? ___yieldKilotons : Sa74BlastShape.DefaultYieldKt;
             ___blastPropagation = Sa74BlastShape.FrontRadius(___blastTime + Time.deltaTime, yieldKt, float.MaxValue) - 340f * Time.deltaTime;
@@ -183,7 +183,7 @@ internal static class Sa74NativeBlastAudioPatch
     {
         try
         {
-            if (__instance == null || !Sa74BlastAudio.OwnsNativeAudio || __instance.GetComponentInParent<Sa74BlastTag>() == null) return true;
+            if (Sa74BlastTag.ActiveCount == 0 || __instance == null || !Sa74BlastAudio.OwnsNativeAudio || __instance.GetComponentInParent<Sa74BlastTag>() == null) return true;
             Sa74BlastAudio.OfferNativeClips(___explosionSounds);
             foreach (AudioSource source in __instance.GetComponentsInChildren<AudioSource>(true)) { source.Stop(); source.enabled = false; }
             UnityEngine.Object.Destroy(__instance);

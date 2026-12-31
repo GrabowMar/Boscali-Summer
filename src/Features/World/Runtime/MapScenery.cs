@@ -273,6 +273,7 @@ internal static class MapScenery
         if (part.Pose == Matrix4x4.identity) return part.Mesh;
         var mesh = new Mesh { name = part.Mesh.name + " scenery", indexFormat = part.Mesh.indexFormat };
         mesh.CombineMeshes(new[] { new CombineInstance { mesh = part.Mesh, subMeshIndex = 0, transform = part.Pose } });
+        mesh.UploadMeshData(true);
         entry.Owned.Add(mesh);
         return mesh;
     }

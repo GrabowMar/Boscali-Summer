@@ -11,11 +11,12 @@ internal static class SpeedbrakeTests
 
         TestRunner.Run("Managed requires every flag", () =>
         {
-            TestRunner.Assert(SpeedbrakeRules.Managed(true, true, true, true), "all four flags managed");
-            TestRunner.Assert(!SpeedbrakeRules.Managed(false, true, true, true), "feature disabled");
-            TestRunner.Assert(!SpeedbrakeRules.Managed(true, false, true, true), "qol disabled");
-            TestRunner.Assert(!SpeedbrakeRules.Managed(true, true, false, true), "module disallowed");
-            TestRunner.Assert(!SpeedbrakeRules.Managed(true, true, true, false), "not local aircraft");
+            TestRunner.Assert(SpeedbrakeRules.Managed(true, true, true, true, true), "all four flags managed");
+            TestRunner.Assert(!SpeedbrakeRules.Managed(false, true, true, true, true), "feature disabled");
+            TestRunner.Assert(!SpeedbrakeRules.Managed(true, false, true, true, true), "qol disabled");
+            TestRunner.Assert(!SpeedbrakeRules.Managed(true, true, false, true, true), "module disallowed");
+            TestRunner.Assert(!SpeedbrakeRules.Managed(true, true, true, false, true), "not local aircraft");
+            TestRunner.Assert(!SpeedbrakeRules.Managed(true, true, true, true, false), "nothing bound keeps the stock airbrake");
         });
 
         TestRunner.Run("Deployed follows input/autopilot when managed and throttle when stock", () =>

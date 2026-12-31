@@ -87,17 +87,7 @@ internal static class Vx77Weapons
         chinGun.fireRate = Vx77Domain.ChinRpm;
         Aim(chin, Vx77Domain.ChinArcDeg, 90f, 60f, Vx77Domain.ChinDownDeg, Vx77Domain.ChinUpDeg);
 
-        Gun stockRail = null, naval = null; // whose sounds and muzzle effects a rail shot is made of
-        foreach (ShipDefinition ship in encyclopedia.ships)
-        {
-            if (ship == null || ship.unitPrefab == null) continue;
-            foreach (Gun gun in ship.unitPrefab.GetComponentsInChildren<Gun>(true))
-            {
-                if (gun.info == null) continue;
-                if (stockRail == null && gun.info.name == "Railgun1") stockRail = gun;
-                if (naval == null && gun.info.name == "Gun127mm_Guided_Naval") naval = gun;
-            }
-        }
+        (Gun stockRail, Gun naval) = ShipGuns(encyclopedia);
         WeaponInfo basis = stockRail != null ? stockRail.info : donor.info;
         WeaponInfo railInfo = MegaplaneGuns.Railify(basis, "WI_" + Vx77Domain.RailMountKey, "Belly railgun", "RAIL",
             "A 3.5 kg slug at 2,000 m/s, one every six seconds on all four engines. It fires only with the wheels up and the launcher lowered.",
@@ -132,6 +122,23 @@ internal static class Vx77Weapons
 
         Register(encyclopedia);
         Stations(encyclopedia, manager, parameters, nodes, systems, chinAnchor, railAnchor, tailAnchor);
+    }
+
+    /// <summary>The ships' railgun and 127 mm gun, whose sounds and muzzle effects a rail shot is made of.</summary>
+    internal static (Gun rail, Gun naval) ShipGuns(Encyclopedia encyclopedia)
+    {
+        Gun stockRail = null, naval = null;
+        foreach (ShipDefinition ship in encyclopedia.ships)
+        {
+            if (ship == null || ship.unitPrefab == null) continue;
+            foreach (Gun gun in ship.unitPrefab.GetComponentsInChildren<Gun>(true))
+            {
+                if (gun.info == null) continue;
+                if (stockRail == null && gun.info.name == "Railgun1") stockRail = gun;
+                if (naval == null && gun.info.name == "Gun127mm_Guided_Naval") naval = gun;
+            }
+        }
+        return (stockRail, naval);
     }
 
     private static WeaponInfo LightInfo(WeaponInfo donor, string key, string label, string shortName, float velocity)

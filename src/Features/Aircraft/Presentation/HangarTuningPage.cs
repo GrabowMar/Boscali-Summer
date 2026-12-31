@@ -31,7 +31,7 @@ internal sealed class HangarTuningPage : HangarPage
 
         public Row(RectTransform parent, TuningPart part) : base(parent, part.Id)
         {
-            name = AvText.Make(Rect, "Name", AvTextRole.Head, MfdStrings.Hangar.TuningPartName(part.Id, SentenceCase(part.Name)));
+            name = AvText.Make(Rect, "Name", AvTextRole.Head, MfdStrings.Hangar.TuningPartName(part.Id, part.Name));
             AvText.Fit(name, false);
             name.overflowMode = TextOverflowModes.Ellipsis;
             gain = AvText.Make(Rect, "Gain", AvTextRole.ProseSmall);
@@ -65,13 +65,13 @@ internal sealed class HangarTuningPage : HangarPage
         private void PlaceEffects()
         {
             priceWidth = Mathf.Clamp(AvText.Width(price) + 8f, 74f, Mathf.Min(156f, rowWidth * 0.36f));
-            float bodyW = Mathf.Max(40f, rowWidth - priceWidth - 30f);
-            AvLay.Place(name, 18f, 1f, bodyW, 22f);
-            AvLay.Place(price, rowWidth - priceWidth - 10f, 0f, priceWidth, Rect.rect.height > 0f ? Rect.rect.height : 39f);
+            float bodyW = Mathf.Max(40f, rowWidth - priceWidth - 22f);
+            AvLay.Place(name, 10f, 3f, bodyW, 22f);
+            AvLay.Place(price, rowWidth - priceWidth - 10f, 0f, priceWidth, Rect.rect.height > 0f ? Rect.rect.height : 46f);
             float gainW = Mathf.Min(bodyW, AvText.Width(gain) + 2f);
-            AvLay.Place(gain, 18f, 20f, gainW, 18f);
-            float costX = 18f + (gainW > 2f ? gainW + 14f : 0f);
-            AvLay.Place(cost, costX, 20f, Mathf.Max(0f, 18f + bodyW - costX), 18f);
+            AvLay.Place(gain, 10f, 24f, gainW, 18f);
+            float costX = 10f + (gainW > 2f ? gainW + 14f : 0f);
+            AvLay.Place(cost, costX, 24f, Mathf.Max(0f, 10f + bodyW - costX), 18f);
         }
 
         protected override void Ink(Color ink, Color dim)
@@ -79,7 +79,7 @@ internal sealed class HangarTuningPage : HangarPage
             name.color = ink;
             gain.color = Available ? AvInk.State(AvState.Ready) : dim;
             cost.color = Available ? AvInk.State(AvState.Caution) : dim;
-            price.color = fitted ? AvInk.Select : dim;
+            price.color = fitted ? ink : dim;
         }
     }
 
@@ -87,7 +87,7 @@ internal sealed class HangarTuningPage : HangarPage
 
     private sealed class Inspector : AvPart
     {
-        private const float Pad = 8f;
+        private const float Pad = 0f;
         private readonly AvFrame backdrop;
         private readonly TMP_Text points, left, title, body;
         private readonly Image[] blocks = new Image[TuningCatalog.Budget];
@@ -99,10 +99,6 @@ internal sealed class HangarTuningPage : HangarPage
         {
             Rect = AvLay.Child(parent, "Inspector");
             backdrop = AvFrame.Add(Rect, "Backdrop", default);
-            backdrop.Radius = 0f;
-            backdrop.Stroke = 1f;
-            backdrop.Shade = 0.05f;
-            backdrop.raycastTarget = false;
             AvLay.Fill(backdrop.rectTransform);
             points = AvText.Make(Rect, "Points", AvTextRole.Title);
             AvText.Fit(points, false);
@@ -169,9 +165,7 @@ internal sealed class HangarTuningPage : HangarPage
 
         public override void Restyle()
         {
-            backdrop.Paint(AvInk.Surface.WithAlpha(0.75f), AvInk.Hairline.WithAlpha(0.65f));
-            backdrop.SetBracket(6f, AvInk.Select.WithAlpha(0.50f));
-            backdrop.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
+            AvRowChrome.Flat(backdrop);
             points.color = title.color = AvInk.Ink;
             body.color = AvInk.Dim;
             left.color = blocked ? AvInk.State(AvState.Caution) : AvInk.Dim;
@@ -188,25 +182,17 @@ internal sealed class HangarTuningPage : HangarPage
 
     private sealed class Figures : AvPart
     {
-        private const float Pitch = 20f;
+        private const float Pitch = 22f, Top = 30f;
+        private readonly TMP_Text title;
         private readonly TMP_Text[] names = new TMP_Text[TuningCatalog.ChannelCount], values = new TMP_Text[TuningCatalog.ChannelCount],
             changes = new TMP_Text[TuningCatalog.ChannelCount];
         private readonly int[] better = new int[TuningCatalog.ChannelCount];
-        private readonly AvFrame frame;
-        private readonly Image centerRule;
         private int count;
 
         public Figures(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Figures");
-            frame = AvFrame.Add(Rect, "Back", default);
-            frame.Radius = 0f;
-            frame.Stroke = 1f;
-            frame.Recessed = true;
-            frame.raycastTarget = false;
-            AvLay.Fill(frame.rectTransform);
-            centerRule = AvLay.Solid(Rect, "CenterRule", Color.clear);
-            centerRule.raycastTarget = false;
+            title = AvText.Make(Rect, "Title", AvTextRole.Head, MfdStrings.Hangar.TuningWithParts);
             for (int i = 0; i < names.Length; i++)
             {
                 names[i] = AvText.Make(Rect, "Name", AvTextRole.ProseSmall);
@@ -218,27 +204,27 @@ internal sealed class HangarTuningPage : HangarPage
             }
         }
 
-        public override float Measure(float width) => (count + 1) / 2 * Pitch + 16f;
+        public override float Measure(float width) => Top + (count + 1) / 2 * Pitch + 6f;
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float column = (slot.W - 56f) * .5f;
+            AvLay.Place(title, 0f, 2f, slot.W, 24f);
+            float column = (slot.W - 28f) * .5f;
             float keyW = Mathf.Clamp(column * 0.42f, 64f, 102f);
             float chgW = 40f;
             float valW = Mathf.Max(28f, column - keyW - chgW - 4f);
-            AvLay.Show(centerRule, count > 1);
-            if (count > 1) AvLay.Place(centerRule.rectTransform, 14f + column + 13.5f, 8f, 1f, ((count + 1) / 2) * Pitch);
             for (int i = 0; i < count; i++)
             {
-                float x = 14f + i % 2 * (column + 28f), y = 8f + i / 2 * Pitch;
+                float x = i % 2 * (column + 28f), y = Top + i / 2 * Pitch;
                 AvLay.Place(names[i], x, y, keyW, Pitch);
                 AvLay.Place(values[i], x + keyW + 2f, y, valW, Pitch);
                 AvLay.Place(changes[i], x + column - chgW, y, chgW, Pitch);
             }
         }
 
-        public void Bind(in TuningReadout r)
+        // True when it needs another height.
+        public bool Bind(in TuningReadout r)
         {
             int before = count;
             count = 0;
@@ -261,8 +247,8 @@ internal sealed class HangarTuningPage : HangarPage
                 AvLay.Show(values[i], i < count);
                 AvLay.Show(changes[i], i < count);
             }
-            if (count != before) Changed();
             Restyle();
+            return count != before;
         }
 
         private void Add(in TuningReadout r, TuningChannel channel, string value, float ratio)
@@ -277,9 +263,7 @@ internal sealed class HangarTuningPage : HangarPage
 
         public override void Restyle()
         {
-            frame.Paint(AvInk.Ground.WithAlpha(.45f), AvInk.Hairline.WithAlpha(.55f));
-            frame.SetLeftBar(2f, AvInk.Select.WithAlpha(.65f));
-            centerRule.color = AvInk.Hairline.WithAlpha(0.55f);
+            title.color = AvInk.Ink;
             for (int i = 0; i < count; i++)
             {
                 names[i].color = AvInk.Dim;
@@ -294,7 +278,9 @@ internal sealed class HangarTuningPage : HangarPage
     protected override void Create()
     {
         inspector = new Inspector(Console.Root);
-        Console.HeaderBand(inspector);
+        figures = new Figures(Console.Root);
+        // What the parts change stays in view while they are picked.
+        new HangarHead(Console, new AvPart[] { inspector }, new AvPart[] { figures });
         var names = new string[TuningKits.All.Length + 1];
         names[0] = MfdStrings.Hangar.Stock;
         for (int i = 0; i < TuningKits.All.Length; i++) names[i + 1] = MfdStrings.Hangar.TuningKitName(i, TuningKits.All[i].Name);
@@ -304,14 +290,12 @@ internal sealed class HangarTuningPage : HangarPage
         AddGroup(TuningSlot.Engine, AvIcon.Flame, MfdStrings.Hangar.TuningGroupEngine);
         AddGroup(TuningSlot.FlightControl, AvIcon.AdjustmentsHorizontal, MfdStrings.Hangar.TuningGroupFlightControl);
         AddGroup(TuningSlot.Airframe, AvIcon.Plane, MfdStrings.Hangar.TuningGroupAirframe);
-        Flow.Section(AvIcon.Activity, MfdStrings.Hangar.TuningWithParts);
-        figures = Flow.Add(new Figures(Flow.Content));
     }
 
     private void AddGroup(TuningSlot slot, AvIcon icon, string title)
     {
         Flow.Section(icon, title);
-        HangarCards grid = Flow.Add(new HangarCards(Flow.Content, 1, 39f));
+        HangarCards grid = Flow.Add(new HangarCards(Flow.Content, 1, 46f));
         var group = new List<HangarCard>();
         for (int i = 0; i < rows.Length; i++)
         {
@@ -361,7 +345,7 @@ internal sealed class HangarTuningPage : HangarPage
         kits.Refresh();
         for (int i = 0; i < kits.Options.Length; i++)
             kits.Options[i].Interactable = allowed && (i == 0 || TuningKits.For(i - 1, readout.Affects).Count > 0);
-        figures.Bind(readout);
+        if (figures.Bind(readout)) Console.Relayout();
         Inspect();
     }
 
@@ -382,7 +366,7 @@ internal sealed class HangarTuningPage : HangarPage
         TuningPart part = TuningCatalog.Parts[pointed];
         bool fitted = TuningRules.Contains(ids, part.Id), applies = Model.Readout.Affects(part);
         int after = fitted ? cost - part.Cost : applies ? cost + part.Cost : cost;
-        inspector.Bind(cost, after, after > TuningCatalog.Budget, MfdStrings.Hangar.TuningPartName(part.Id, SentenceCase(part.Name)), Describe(part, applies));
+        inspector.Bind(cost, after, after > TuningCatalog.Budget, MfdStrings.Hangar.TuningPartName(part.Id, part.Name), Describe(part, applies));
     }
 
     private static string Describe(TuningPart part, bool applies)
@@ -394,7 +378,4 @@ internal sealed class HangarTuningPage : HangarPage
     }
 
     private static string NameOf(TuningChannel channel) => MfdStrings.Hangar.TuningChannelName((int)channel);
-
-    private static string SentenceCase(string text) => (text[0] + text.Substring(1).ToLowerInvariant())
-        .Replace("g-limiter", "G-limiter").Replace("Anti-g ", "Anti-G ").Replace("Aoa ", "AoA ").Replace("fadec", "FADEC").Replace("Ram ", "RAM ");
 }

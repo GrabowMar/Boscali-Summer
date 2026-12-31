@@ -308,6 +308,8 @@ internal static class Hx42Domain
     public const float LeFlapMaxDeg = 30f;
     public const float FlaperonMaxDeg = 28f;
     public const float DragRudderMaxSplitDeg = 58f;
+    // The game multiplies this by the opening in degrees: one open rudder pulls 0.44 rho v2, not enough to tear the wing off.
+    public const float DragRudderSplitDrag = .44f / DragRudderMaxSplitDeg;
     public const float TaileronMaxDeg = 34f;
     public const float CantedRudderMaxDeg = 28f;
     public const float CantedRudderAirbrakeToeDeg = 24f;
@@ -900,7 +902,7 @@ internal static class Hx42Domain
         float v = Finite(groundSpeed) ? Math.Max(0f, Math.Abs(groundSpeed)) : 0f;
         float max = Finite(maxLockDeg) ? Math.Max(0f, maxLockDeg) : NoseSteerMaxDeg;
         if (v < 0.5f) return max;
-        return Math.Min(max, (float)(Math.Atan2(0.40 * 9.81 * GearWheelbaseM, v * v) * (180.0 / Math.PI)));
+        return Math.Min(max, (float)(Math.Atan2(0.40 * Scalar.Pull * GearWheelbaseM, v * v) * (180.0 / Math.PI)));
     }
 
     /// <summary>The name of the skin decides, then the faction; whoever is neither flies in the grey of BDF.</summary>

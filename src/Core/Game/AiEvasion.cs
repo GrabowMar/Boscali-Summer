@@ -10,9 +10,14 @@ namespace BoscaliSummer.Core.Game;
 internal static class AiEvasion
 {
     private const float AimMetres = 5000f, HoldSeconds = 1.5f, KeepShare = 0.8f;
-    private const float TurnRoom = 150f, TurnOnTheSpot = 20f;
-    private const int GroundLooks = 3;
+    private const float TurnRoom = 150f, TurnOnTheSpot = 20f, LowHeightCooldown = 0.25f;
+    private const int GroundLooks = 3, MaxCoverCandidates = 16;
     private const float HideBelow = 300f, HideSeconds = 1f, HideReach = 3000f, PlaneTurnDeg = 15f, HeloTurnDeg = 35f;
+    private static readonly RaycastRequest[] coverRequests = new RaycastRequest[MaxCoverCandidates];
+    private static readonly RaycastHit[] coverHits = new RaycastHit[MaxCoverCandidates];
+    private static readonly Vector3[] coverPoints = new Vector3[MaxCoverCandidates];
+    private static readonly float[] coverArrives = new float[MaxCoverCandidates];
+    private static readonly int[] losIndices = new int[MaxCoverCandidates];
 
     /// <summary>One physics step of a plane in the game's combat state; the state still aims and flies at <paramref name="goal"/>.</summary>
     public static void FlyPlane(AIPilotCombatModes ai, TierPilot p, ref GlobalPosition goal)
@@ -118,6 +123,7 @@ internal static class AiEvasion
         if (!p.Evading)
         {
             p.Evading = true;
+            p.NextLowHeightAt = 0f;
             p.Home = destination;
             // Both autopilots only pick a new course every half second or so; start the turn now.
             a.autopilot.lastWaypointTime = 0f;
@@ -141,6 +147,7 @@ internal static class AiEvasion
     {
         if (!p.Evading) return;
         p.Evading = p.Dodging = p.Hiding = false;
+        p.NextLowHeightAt = 0f;
         Counter(a, p.Station, false);
     }
 
@@ -207,6 +214,7 @@ internal static class AiEvasion
         if (ahead.sqrMagnitude < 1f) ahead = a.transform.forward;
         ahead.Normalize();
         float first = p.Order.ImpactSeconds, speed = Mathf.Max(a.speed, 30f), clearance = a.maxRadius + 5f;
+        int groundCount = 0;
         for (int i = -4; i < 4; i++)
         {
             float turn = Mathf.Abs(i) * 45f / turnDeg, fly = p.Order.ImpactSeconds - turn;
@@ -217,13 +225,52 @@ internal static class AiEvasion
                 float metres = Mathf.Min(speed * fly, HideReach) * 0.5f * half, arrive = turn + metres / speed;
                 if (arrive >= first) continue;
                 Vector3 at = own + dir * metres;
-                if (!GroundAt(at, out float ground)) continue;
-                at.y = ground + clearance;
-                if (!Physics.Linecast(eye, at, PhysicsLayers.StaticsMask)) continue;
-                first = arrive;
-                p.Hiding = true;
-                p.HideAt = at.ToGlobalPosition();
+                coverPoints[groundCount] = at;
+                coverArrives[groundCount] = arrive;
+                coverRequests[groundCount] = new RaycastRequest(
+                    at + Vector3.up * HideReach, Vector3.down, HideReach * 2f,
+                    PhysicsLayers.StaticsMask, QueryTriggerInteraction.UseGlobal);
+                groundCount++;
             }
+        }
+        if (groundCount == 0) return;
+
+        BatchRaycastService.ExecuteBatch(
+            System.MemoryExtensions.AsSpan(coverRequests, 0, groundCount),
+            System.MemoryExtensions.AsSpan(coverHits, 0, groundCount));
+
+        int losCount = 0;
+        float seaY = Datum.LocalSeaY;
+        for (int j = 0; j < groundCount; j++)
+        {
+            RaycastHit gHit = coverHits[j];
+            if (gHit.collider == null) continue;
+            Vector3 at = coverPoints[j];
+            at.y = Mathf.Max(gHit.point.y, seaY) + clearance;
+            coverPoints[j] = at;
+            Vector3 toAt = at - eye;
+            float dist = toAt.magnitude;
+            if (dist <= 1e-4f) continue;
+            losIndices[losCount] = j;
+            coverRequests[losCount] = new RaycastRequest(
+                eye, toAt / dist, dist, PhysicsLayers.StaticsMask, QueryTriggerInteraction.UseGlobal);
+            losCount++;
+        }
+        if (losCount == 0) return;
+
+        BatchRaycastService.ExecuteBatch(
+            System.MemoryExtensions.AsSpan(coverRequests, 0, losCount),
+            System.MemoryExtensions.AsSpan(coverHits, 0, losCount));
+
+        for (int k = 0; k < losCount; k++)
+        {
+            if (coverHits[k].collider == null) continue;
+            int j = losIndices[k];
+            float arrive = coverArrives[j];
+            if (arrive >= first) continue;
+            first = arrive;
+            p.Hiding = true;
+            p.HideAt = coverPoints[j].ToGlobalPosition();
         }
     }
 
@@ -286,12 +333,16 @@ internal static class AiEvasion
     /// </summary>
     private static float LowHeight(Aircraft a, TierPilot p, bool followTerrain)
     {
-        if (p.LowHeight is float last && a.autopilot is AutopilotPlane plane &&
-            !(followTerrain && Time.timeSinceLevelLoad - plane.lastTerrainWaypoint > 0.5f) &&
-            Time.timeSinceLevelLoad - plane.terrainWarning.lastCheck < 0.5f)
+        float now = Time.timeSinceLevelLoad;
+        if (p.LowHeight is float last &&
+            (now < p.NextLowHeightAt ||
+             (a.autopilot is AutopilotPlane plane &&
+              !(followTerrain && now - plane.lastTerrainWaypoint > 0.5f) &&
+              now - plane.terrainWarning.lastCheck < 0.5f)))
             return last;
         float height = Descent(a, PilotTiers.Profile(p.Tier));
         p.LowHeight = height;
+        p.NextLowHeightAt = now + LowHeightCooldown;
         return height;
     }
 

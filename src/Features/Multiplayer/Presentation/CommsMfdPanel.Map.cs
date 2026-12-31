@@ -351,13 +351,8 @@ internal sealed partial class CommsMfdPanel
             string state = t.Pressed ? "pressed" : t.Latched ? "latched" : t.Hover ? "hover" : null;
             AvStyle s = AvStyleHost.FuiStyle("control", state);
             Color back = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceRaised);
-            float nextStroke = t.Latched || t.Hover || t.Pressed ? 1f : 0f;
-            bool strokeChanged = !Mathf.Approximately(t.Frame.Stroke, nextStroke);
-            t.Frame.Stroke = nextStroke;
-            Color edge = t.Latched ? AvInk.Select : t.Hover || t.Pressed ? AvInk.Frame : Color.clear;
-            t.Frame.Paint(back, edge);
-            if (strokeChanged) t.Frame.SetVerticesDirty();
-            t.Rail.color = t.Latched ? AvInk.Select : Color.clear;
+            t.Frame.Paint(back, Color.clear);
+            t.Rail.color = t.Latched ? AvInk.Ink : Color.clear;
             t.Label.color = AvStyleHost.Resolve(s.Color, AvTheme.TextPrimary);
             t.Icon.color = ToneIconColor(t.Tone);
         }

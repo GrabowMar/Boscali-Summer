@@ -90,7 +90,7 @@ internal static class Tr59Template
         AirframeLights.Refit(aircraft, nodes, root.InverseTransformPoint(nodes["NavLight_Port"].position),
             root.InverseTransformPoint(nodes["NavLight_Tail"].position), new Vector3(0f, -2.10f, 2.62f), strips: "LampStrips");
         AirframeInternals.GroupLods(aircraft, "Blade_", "Cuff_", "PusherBlades", "RotorBlur_", "PusherBlur"); // last: it replaces every LOD group
-        AirframeSound.Give(aircraft, "rh68", rotors: true);
+        AirframeSound.Give(aircraft, "tr59", rotors: true);
         Definition = definition;
     }
 

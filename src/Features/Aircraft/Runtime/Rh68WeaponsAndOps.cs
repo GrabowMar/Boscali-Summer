@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -307,6 +309,11 @@ internal static class Rh68WeaponStores
         else
         {
             Weapon first = stock[0];
+            if (first is MountedMissile rail && rail.deploySound == null)
+            {
+                rail.deploySound = SfxClips.Get("vg-atgm-launch");
+                rail.deployVolume = .6f;
+            }
             for (int i = 1; i < stock.Length; i++) Object.DestroyImmediate(stock[i].gameObject);
             int across = count == 12 ? 3 : 2, rows = count / across;
             for (int i = 0; i < count; i++)
@@ -358,6 +365,7 @@ internal sealed class Rh68NoseCells : MonoBehaviour
     private float holdUntil, nextLook;
     private int lastCells = -1;
     private float shown = -1f;
+    private DoorCue lidCue;
 
     internal float Open01 { get; private set; }
     internal int Cells { get; private set; } = -1;          // -1: nothing loaded
@@ -414,6 +422,7 @@ internal sealed class Rh68NoseCells : MonoBehaviour
         bool open = whole && (Time.time < holdUntil || (selected && !aircraft.disabled && !aircraft.gearDeployed));
         Open01 = Mathf.MoveTowards(Open01, open ? 1f : whole ? 0f : Open01, Time.deltaTime / Rh68Specs.CellLidSeconds);
         if (Mathf.Approximately(shown, Open01)) return;
+        AirframeFoley.Door(aircraft, lidCue.Step(Open01));
         shown = Open01;
         float turn = Mathf.SmoothStep(0f, Rh68Specs.CellLidOpenDeg, Open01);
         for (int i = 0; i < lids.Length; i++)

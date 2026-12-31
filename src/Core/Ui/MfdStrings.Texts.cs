@@ -21,6 +21,7 @@ internal static partial class MfdStrings
     private const int SeenLimit = 4096;
     private const char OpensWithValue = '\0';
     private static readonly char[] Breaks = { '·', '\n' };
+    private static readonly char[] PartEdge = { ' ', '·' };
     private static readonly Dictionary<string, string> byEnglish = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<char, List<Pattern>> patterns = new Dictionary<char, List<Pattern>>();
     private static readonly Dictionary<string, string> seen = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -53,6 +54,9 @@ internal static partial class MfdStrings
             AddText(WithForm(english, 1), translation);
             return;
         }
+        // Lines are looked up part by part, without the dots between the parts.
+        english = english.Trim(PartEdge);
+        translation = translation.Trim(PartEdge);
         if (Holes(english) == 0) { byEnglish.TryAdd(english, translation); return; }
         Pattern pattern = Compile(english);
         // Without real wording around the values it would match everything.
@@ -101,7 +105,7 @@ internal static partial class MfdStrings
         foreach (char c in text) { letters |= char.IsLetter(c); lower |= char.IsLower(c); }
         if (!letters) return null;
         string found = byEnglish.TryGetValue(text, out string exact) ? exact
-            : Match(char.ToUpperInvariant(text[0]), text) ?? Match(OpensWithValue, text) ?? Parts(text);
+            : Match(char.ToUpperInvariant(text[0]), text) ?? Match(OpensWithValue, text) ?? Parts(text) ?? Counted(text);
         return found == null || lower ? found : found.ToUpperInvariant();
     }
 
@@ -133,6 +137,15 @@ internal static partial class MfdStrings
             at = next + literals[i].Length;
         }
         return true;
+    }
+
+    // "5 Tanks", "+12% income": the number stays, the word is looked up.
+    private static string Counted(string text)
+    {
+        int n = 0;
+        while (n < text.Length && (char.IsDigit(text[n]) || "+-.%".IndexOf(text[n]) >= 0)) n++;
+        return n > 0 && n < text.Length && text[n] == ' ' && byEnglish.TryGetValue(text.Substring(n + 1), out string word)
+            ? text.Substring(0, n + 1) + word : null;
     }
 
     // "DUG IN 13% · NO GROUPS": each part on its own.

@@ -16,9 +16,10 @@ internal sealed class CockpitQolUnit : ExtensionUnit
     public override Type[] PatchTypes => new[]
     {
         typeof(GunAimAssistPatch),
+        typeof(SkipEmptyNextPatch),
+        typeof(SkipEmptyPreviousPatch),
         typeof(SpeedbrakeAirbrakePatch),
         typeof(SpeedbrakeSurfacePatch),
-        typeof(AirbaseOverlayHidePatch),
     };
 
     public override void Install(ModuleContext ctx)
@@ -32,17 +33,15 @@ internal sealed class CockpitQolUnit : ExtensionUnit
             () =>
             {
                 SpeedbrakeInput.Configure(settings);
-                GunAimAssistPatch.Setting = settings.GunAimAssist;
-                GunAimAssistPatch.QolEnabled = settings.Enabled;
-                GunAimAssistPatch.Allowed = settings.AllowGunAimAssist;
+                GunAimAssistPatch.BindSettings(settings.GunAimAssist, settings.Enabled, settings.AllowGunAimAssist);
+                SkipEmpty.Setting = settings.SkipEmptyWeapons;
             },
             () =>
             {
                 markpoint.Teardown();
                 SpeedbrakeInput.Reset();
-                GunAimAssistPatch.Setting = null;
-                GunAimAssistPatch.QolEnabled = null;
-                GunAimAssistPatch.Allowed = null;
+                GunAimAssistPatch.ClearSettings();
+                SkipEmpty.Setting = null;
             });
         ctx.BindPort(CockpitState.MarkpointSlot, markpoint.CreatePort());
     }

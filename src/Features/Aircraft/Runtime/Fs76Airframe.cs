@@ -72,16 +72,19 @@ internal static class Fs76Template
         Fs76Visuals.Paint(aircraft, donor, parameters, parts, nodes);
         flight.Bind(aircraft, parts, nodes);
 
+        AirframeSound.Give(aircraft, "fs76");
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "Wing_L", new Vector3(.02f, .5f, .15f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "Wing_R", new Vector3(.98f, .5f, .15f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "Wing_L", new Vector3(.6f, .9f, .6f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "Wing_R", new Vector3(.4f, .9f, .6f));
+        AirframeDamage.Standard(aircraft, "Fuselage_A"); // the engines are buried in it and have no art of their own
         AirframeHitboxes.Wire(aircraft, balance: false);
         prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
+        AirframeInternals.GroupLods(aircraft); // last: it replaces every LOD group
         Definition = definition;
     }
 
@@ -643,6 +646,8 @@ internal static class Fs76Template
         wire.cornerSpeed = Fs76Domain.CornerSpeed;
         wire.takeoffSpeed = Fs76Domain.TakeoffSpeed - 10f;
         wire.alphaLimiter = 24f;
+        wire.maxRollAngularVel = 6.3f;
+        wire.rollTightness = 1.2f; // the donor's .2 lets this wide body roll on for a second after the stick is let go
         wire.noseGear = nose;
         // This wide body answers a change of pitch twice as late as the donor; with its gains the AI swings around the glide path into the runway.
         aircraft.GetComponentInChildren<Autopilot>(true).forwardFlightController.pitchFlightPID = new PIDFactors(.15f, .02f, .06f);

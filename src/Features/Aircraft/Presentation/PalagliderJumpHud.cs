@@ -1,3 +1,4 @@
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,6 +18,8 @@ internal sealed class PalagliderJumpHud : MonoBehaviour
 
     private TextMeshProUGUI keys, line, call;
     private string openKey = "";
+    private string openCall = "";
+    private ulong lineHash;
     private float shownAt, readAt;
     private bool flying;
 
@@ -37,6 +40,7 @@ internal sealed class PalagliderJumpHud : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         openKey = Key("Eject");
+        openCall = openKey + "   OPEN CANOPY";
         call = Text("Call", AvTextRole.Head, 30f, TextAlignmentOptions.Center, new Vector2(.5f, 0f), new Vector2(0f, 250f));
         line = Text("Line", AvTextRole.Label, 20f, TextAlignmentOptions.Center, new Vector2(.5f, 0f), new Vector2(0f, 92f));
         keys = Text("Keys", AvTextRole.Label, 16f, TextAlignmentOptions.BottomLeft, Vector2.zero, new Vector2(48f, 44f));
@@ -82,8 +86,14 @@ internal sealed class PalagliderJumpHud : MonoBehaviour
         if (Time.unscaledTime >= readAt)
         {
             readAt = Time.unscaledTime + .2f;
-            AvText.Set(line, UnitConverter.AltitudeReading(height) + "     " + UnitConverter.SpeedReading(air));
-            AvText.Set(call, alarm > 0 ? openKey + "   OPEN CANOPY" : flying && height < FlareBelow ? "STICK BACK   FLARE" : "");
+            using (var sb = ZString.CreateStringBuilder())
+            {
+                sb.Append(UnitConverter.AltitudeReading(height));
+                sb.Append("     ");
+                sb.Append(UnitConverter.SpeedReading(air));
+                AvZString.Set(line, sb.AsArraySegment(), ref lineHash);
+            }
+            AvText.Set(call, alarm > 0 ? openCall : flying && height < FlareBelow ? "STICK BACK   FLARE" : "");
         }
         keys.alpha = show ? Mathf.Clamp01((HintSeconds - Time.unscaledTime + shownAt) / 2f) * .7f : 0f;
         line.alpha = show ? .75f : 0f;

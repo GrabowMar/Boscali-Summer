@@ -9,7 +9,7 @@ using BoscaliSummer.Core.Ui.Pure;
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
 // Anything the player can pick on the aircraft screen: a page, an aircraft, a weapon, a livery, an airfield, a setup,
-// a station. They all look and answer the same way.
+// a station. They all look and answer the same way: no box, a hairline below, a soft wash and a white line when picked.
 internal abstract class HangarCard : AvPart
 {
     private readonly AvFrame frame;
@@ -24,10 +24,7 @@ internal abstract class HangarCard : AvPart
     {
         Rect = AvLay.Child(parent, name);
         frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 2f;
-        frame.Stroke = 1f;
-        frame.Bracket = frame.Shadow = 0f;
-        frame.Shade = 0.06f;
+        frame.Stroke = frame.Shade = 0f;
         AvLay.Fill(frame.rectTransform);
         motion = Rect.gameObject.AddComponent<CardMotion>();
         motion.Frame = frame;
@@ -44,12 +41,8 @@ internal abstract class HangarCard : AvPart
         };
     }
 
-    // Quiet cards have no plate until the pointer is on them.
+    // Quiet cards draw no line below; the page rail marks its open page at the side.
     protected virtual bool Quiet => false;
-    // A card that lies on the aircraft picture and not on a panel needs a ground of its own.
-    protected virtual bool Grounded => false;
-    // Optional subtle left bar shown on idle available cards (e.g. owned aircraft).
-    protected virtual Color IdleLeftBar => Color.clear;
 
     public bool Selected
     {
@@ -72,35 +65,13 @@ internal abstract class HangarCard : AvPart
 
     public override void Restyle()
     {
-        Color raised = AvInk.Raised, accent = AvInk.Select;
-        float duration = pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds;
         bool lit = hovered || focused || pressed;
-        if (selected)
-        {
-            Color targetFill = Fill(Color.Lerp(raised, accent, pressed ? .28f : lit ? .18f : .12f));
-            Color targetEdge = focused ? accent : accent.WithAlpha(.52f);
-            motion.SetTarget(targetFill, targetEdge, duration);
-            frame.SetLeftBar(3f, accent);
-            frame.SetBracket(focused ? 5f : 0f, focused ? accent.WithAlpha(.90f) : Color.clear);
-            frame.SetTopSpecular(AvInk.Ink.WithAlpha(.14f));
-        }
-        else
-        {
-            Color baseFill = !available ? raised.WithAlpha(lit ? .46f : .16f)
-                : lit ? raised.WithAlpha(pressed ? 1f : .84f)
-                : Quiet ? Color.clear
-                : raised.WithAlpha(.36f);
-            Color baseEdge = !available ? (focused ? accent.WithAlpha(.65f) : AvInk.Hairline.WithAlpha(lit ? .75f : .45f))
-                : focused ? accent
-                : lit ? AvInk.Select.WithAlpha(pressed ? .6f : .38f)
-                : Quiet ? Color.clear
-                : AvInk.Hairline;
-            motion.SetTarget(Fill(baseFill), baseEdge, duration);
-            Color idleBar = !available ? AvInk.Muted.WithAlpha(.6f) : IdleLeftBar;
-            frame.SetLeftBar(idleBar.a > 0f ? 2f : 0f, idleBar);
-            frame.SetBracket(focused ? 5f : 0f, focused ? accent.WithAlpha(.90f) : Color.clear);
-            frame.SetTopSpecular(Quiet && !lit ? Color.clear : AvInk.Ink.WithAlpha(lit ? .08f : .03f));
-        }
+        Color fill = selected ? AvInk.Select.WithAlpha(pressed ? .16f : lit ? .11f : .07f)
+            : lit ? AvInk.Raised.WithAlpha(!available ? .25f : pressed ? .8f : .45f)
+            : Color.clear;
+        frame.Stroke = focused ? 1f : 0f;
+        motion.SetTarget(fill, focused ? AvInk.Select : Color.clear, pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds);
+        if (!Quiet) frame.SetBottomBar(selected ? 2f : 1f, selected ? AvInk.Ink : AvInk.Hairline.WithAlpha(.34f));
         Ink(!available ? AvInk.Muted : AvInk.Ink, !available ? AvInk.Muted : AvInk.Dim);
     }
 
@@ -162,12 +133,18 @@ internal abstract class HangarCard : AvPart
         }
     }
 
-    private Color Fill(Color fill)
+    // A short word on a small plate: a seeker, a count, "here".
+    protected static AvFrame Badge(RectTransform parent, string name)
     {
-        if (!Grounded) return fill;
-        Color baseGround = Color.Lerp(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvInk.Ground, 0.35f);
-        float alpha = Mathf.Clamp(AvConsoleLook.Opacity * 0.95f, 0.48f, 0.96f);
-        return Color.Lerp(baseGround, fill.WithAlpha(1f), fill.a).WithAlpha(alpha);
+        AvFrame badge = AvFrame.Add(parent, name, default);
+        badge.Stroke = badge.Shade = 0f;
+        return badge;
+    }
+
+    protected static void PaintBadge(AvFrame badge, TMPro.TMP_Text label, Color ink)
+    {
+        badge.Paint(AvInk.Raised.WithAlpha(.8f), Color.clear);
+        label.color = ink;
     }
 
     protected abstract void Ink(Color ink, Color dim);
@@ -202,7 +179,7 @@ internal abstract class HangarCard : AvPart
 // a short one.
 internal sealed class HangarCards : AvPart
 {
-    private const float Gap = 6f;
+    private const float Gap = 12f, RowGap = 4f;
     private readonly List<HangarCard> shown = new();
     private int columns;
     private float height, width;
@@ -241,7 +218,7 @@ internal sealed class HangarCards : AvPart
     public override float Measure(float width)
     {
         int rows = (shown.Count + columns - 1) / columns;
-        return rows == 0 ? 0f : rows * (height + Gap) - Gap;
+        return rows == 0 ? 0f : rows * (height + RowGap) - RowGap;
     }
 
     public override void Place(AvSlot slot)
@@ -256,7 +233,7 @@ internal sealed class HangarCards : AvPart
         if (width <= 0f) return;
         float column = AvFlowMath.ColumnWidth(width, columns, Gap);
         for (int i = 0; i < shown.Count; i++)
-            shown[i].Place(new AvSlot(i % columns * (column + Gap), i / columns * (height + Gap), column, height));
+            shown[i].Place(new AvSlot(i % columns * (column + Gap), i / columns * (height + RowGap), column, height));
         Cull();
     }
 
@@ -274,8 +251,53 @@ internal sealed class HangarCards : AvPart
         float bottom = -Rect.InverseTransformPoint(view.TransformPoint(0f, view.rect.yMin, 0f)).y;
         for (int i = 0; i < shown.Count; i++)
         {
-            float y = i / columns * (height + Gap);
-            shown[i].SetShown(y < bottom && y + height > top);
+            float y = i / columns * (height + RowGap);
+            // One row more on both sides, so that the arrow keys find the next card.
+            shown[i].SetShown(y - height < bottom && y + 2f * height > top);
+        }
+    }
+}
+
+// What stays above a scrolling page: lines of parts, the parts of one line equally wide.
+internal sealed class HangarHead : AvPart
+{
+    private const float Gap = 8f;
+    private readonly AvPart[][] lines;
+
+    public HangarHead(AvConsole console, params AvPart[][] lines)
+    {
+        this.lines = lines;
+        foreach (AvPart[] line in lines)
+            foreach (AvPart part in line) console.Ticker.Register(part);
+        console.HeaderBand(this);
+    }
+
+    private static float Tall(AvPart[] line, float width)
+    {
+        float tall = 0f, column = AvFlowMath.ColumnWidth(width, line.Length, Gap);
+        foreach (AvPart part in line) if (part.Shown) tall = Mathf.Max(tall, part.Measure(column));
+        return tall;
+    }
+
+    public override float Measure(float width)
+    {
+        float sum = 0f;
+        foreach (AvPart[] line in lines)
+        {
+            float tall = Tall(line, width);
+            if (tall > 0f) sum += tall + Gap;
+        }
+        return Mathf.Max(0f, sum - Gap);
+    }
+
+    public override void Place(AvSlot slot)
+    {
+        float y = slot.Y;
+        foreach (AvPart[] line in lines)
+        {
+            float tall = Tall(line, slot.W), column = AvFlowMath.ColumnWidth(slot.W, line.Length, Gap);
+            for (int i = 0; i < line.Length; i++) line[i].Place(new AvSlot(slot.X + i * (column + Gap), y, column, tall));
+            if (tall > 0f) y += tall + Gap;
         }
     }
 }
@@ -288,6 +310,8 @@ internal abstract class HangarPage : IHangarPage
     protected AvFlow Flow;
 
     protected static HangarConsole Model => HangarConsole.Live;
+    protected void ToTop() { if (Scroller != null) Scroller.verticalNormalizedPosition = 1f; }
+    protected AvSmoothScroll Scroller => Flow.Content.GetComponentInParent<AvSmoothScroll>(true);
 
     public void Build(AvConsole console, AircraftSelectionMenu menu)
     {

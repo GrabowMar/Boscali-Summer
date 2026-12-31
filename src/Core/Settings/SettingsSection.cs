@@ -17,6 +17,7 @@ internal sealed class SettingsSection
     private readonly Action<HostSettingsTable> trackHostTable;
     private readonly Action<ConfigEntryBase> trackHostEntry;
     private readonly Action<ConfigEntryBase> trackSwitchEntry;
+    private readonly Action<Action> trackTeardown;
     private readonly Dictionary<(string section, HostSettingsPage page), HostSettingsTable> hostTables =
         new Dictionary<(string, HostSettingsPage), HostSettingsTable>();
 
@@ -29,7 +30,8 @@ internal sealed class SettingsSection
         Action<ClientKeySetting> trackKey = null,
         Action<HostSettingsTable> trackHostTable = null,
         Action<ConfigEntryBase> trackHostEntry = null,
-        Action<ConfigEntryBase> trackSwitchEntry = null)
+        Action<ConfigEntryBase> trackSwitchEntry = null,
+        Action<Action> trackTeardown = null)
     {
         this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
         Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -38,6 +40,12 @@ internal sealed class SettingsSection
         this.trackHostTable = trackHostTable;
         this.trackHostEntry = trackHostEntry;
         this.trackSwitchEntry = trackSwitchEntry;
+        this.trackTeardown = trackTeardown;
+    }
+
+    internal void OnTeardown(Action action)
+    {
+        if (action != null) trackTeardown?.Invoke(action);
     }
 
     public ConfigEntry<T> Entry<T>(string key, T defaultValue, string description, AcceptableValueBase acceptable = null)
@@ -93,10 +101,10 @@ internal sealed class SettingsSection
         SettingsTab tab = SettingsTab.Visuals, string uiSection = null,
         Func<float, string> format = null, ClientSettingToggle requires = null,
         string ringGroup = null, Func<string> gate = null,
-        Func<bool> visible = null)
+        Func<bool> visible = null, float?[] presets = null)
     {
         ConfigEntry<float> entry = Entry(key, defaultValue, configDesc, new AcceptableValueRange<float>(min, max));
-        var row = new ClientSettingLevel(uiSection ?? Name.ToUpperInvariant(), label, help, entry, min, max, step, format, requires, tab, ringGroup);
+        var row = new ClientSettingLevel(uiSection ?? Name.ToUpperInvariant(), label, help, entry, min, max, step, format, requires, tab, ringGroup, presets);
         if (gate != null) row.Gate = gate;
         if (visible != null) row.Visible = visible;
         RegisterClient(row);
@@ -112,8 +120,7 @@ internal sealed class SettingsSection
         Func<bool> visible = null) where TEnum : struct, Enum
     {
         ConfigEntry<TEnum> entry = Entry(key, defaultValue, configDesc);
-        object[] boxedPresets = presets == null ? null : Array.ConvertAll(presets, v => v.HasValue ? (object)v.Value : null);
-        var row = new ClientSettingChoice(uiSection ?? Name.ToUpperInvariant(), label, help, entry, names, requires, boxedPresets, values, tab);
+        var row = new ClientSettingChoice<TEnum>(uiSection ?? Name.ToUpperInvariant(), label, help, entry, names, requires, presets, values, tab);
         if (gate != null) row.Gate = gate;
         if (visible != null) row.Visible = visible;
         RegisterClient(row);

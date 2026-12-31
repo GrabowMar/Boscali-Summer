@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -11,11 +12,10 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class Fs9Visuals
 {
     private const string SkinName = "FS9_Skin";
-    private static readonly (string name, string material)[] Liveries = { ("Militia", SkinName), ("Collector", SkinName + "_Collector"), ("Grey", SkinName + "_Grey") };
+    private static readonly (string name, string material)[] Liveries = { ("BDF", SkinName), ("PALA", SkinName + "_PALA") };
 
     private static bool loaded;
     private static GameObject model;
-    private static readonly Dictionary<string, Texture2D> textures = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Material> materials = new(StringComparer.Ordinal);
     private static readonly List<Object> made = new();
     private static Material[] paints;
@@ -33,27 +33,27 @@ internal static class Fs9Visuals
 
     private static void Load()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(Fs9Domain.BundleName)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(Fs9Domain.BundleName);
+        AssetBundle bundle = AssetStore.Bundle(Fs9Domain.BundleName, 256 * 1024 * 1024);
         if (bundle == null)
         {
             Debug.LogWarning("[FS9] " + Fs9Domain.BundleName + " is not in the asset store.");
             return;
         }
-        model = bundle.LoadAsset<GameObject>(Fs9Domain.JsonKey);
-        if (model != null) AssetStore.UseGameShaders(model);
+        model = AirframeInternals.LoadBundlePrefab(Fs9Domain.BundleName, 0, Fs9Domain.JsonKey, null, materials);
         TextAsset rig = bundle.LoadAsset<TextAsset>(Fs9Domain.RigAssetName);
         RigTable = rig != null ? rig.text : null;
-        foreach (Texture2D texture in bundle.LoadAllAssets<Texture2D>()) textures[texture.name] = texture;
-        foreach (Material material in bundle.LoadAllAssets<Material>()) materials[material.name] = material;
     }
+
+    private static Material LoadMaterial(string name) =>
+        AirframeInternals.LoadBundleMaterial(Fs9Domain.BundleName, 0, materials, null, name);
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(Fs9Domain.BundleName);
         foreach (Object thing in made) Object.Destroy(thing);
         made.Clear();
-        textures.Clear();
         materials.Clear();
         paints = null;
         model = null;
@@ -87,10 +87,10 @@ internal static class Fs9Visuals
     {
         Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("FS-9B found no aircraft skin on the donor.");
-        Material wreck = materials[SkinName + "Dmg"];
+        Material wreck = LoadMaterial(SkinName + "Dmg");
         paints = Array.ConvertAll(Liveries, livery =>
         {
-            Material art = materials[livery.material];
+            Material art = LoadMaterial(livery.material);
             var paint = new Material(stock) { name = livery.material, hideFlags = HideFlags.DontUnloadUnusedAsset };
             made.Add(paint);
             AirframeInternals.ResetSkinScalars(paint);
@@ -124,9 +124,7 @@ internal static class Fs9Visuals
         }
 
         // The hangar needs some stock livery behind each name; PaintPart ignores what it loads.
-        AssetReferenceLiveryData any = donor.aircraftParameters.liveries[0].assetReference;
-        parameters.liveries = new List<AircraftParameters.Livery>(Array.ConvertAll(Liveries,
-            l => new AircraftParameters.Livery { name = l.name, faction = null, assetReference = any }));
+        parameters.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters, (Liveries[0].name, FactionCatalog.Bdf), (Liveries[1].name, FactionCatalog.Pala));
     }
 
     /// <summary>A lamp lens switched off: the model's own lens material glows by itself.</summary>
@@ -151,11 +149,9 @@ internal static class Fs9Visuals
         // The game lists an engine's own renderer without saying which material is skin: nothing to paint there.
         for (int i = 0; i < Mathf.Min(skin.renderers.Count, skin.indices.Length); i++)
         {
-            if (skin.renderers[i] == null) continue;
-            Material[] all = skin.renderers[i].sharedMaterials;
-            all[skin.indices[i]] = paints[livery];
-            skin.renderers[i].sharedMaterials = all;
-            if (part.hitPoints < 100f) skin.renderers[i].materials[skin.indices[i]].SetFloat(ShaderIds.HitPoints, part.hitPoints);
+            Renderer renderer = skin.renderers[i];
+            if (renderer == null) continue;
+            AirframeInternals.ApplyPaintSlot(renderer, skin.indices[i], paints[livery], part.hitPoints);
         }
     }
 

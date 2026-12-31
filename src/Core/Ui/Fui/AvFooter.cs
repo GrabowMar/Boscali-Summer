@@ -34,7 +34,8 @@ public sealed class AvFooter : AvPart
     public float MinHeight { get; set; } = 30f;
     // The clock line under the message. A screen with several consoles shows it once at most.
     public bool Telemetry { get; set; } = true;
-    private float width = AvTokens.PanelWidth, height;
+    // Once a message was shown its strip stays, so the page above does not jump when messages come and go.
+    private float width = AvTokens.PanelWidth, height, kept;
     internal event Action SizeChanged;
 
     public AvFooter(RectTransform parent)
@@ -81,9 +82,10 @@ public sealed class AvFooter : AvPart
     {
         bool hasText = !string.IsNullOrEmpty(text.text);
         bool telemetry = ShowTelemetry(w);
-        if (!hasText && !telemetry) return 0f;
+        if (!hasText && !telemetry && kept <= 0f) return 0f;
         float message = hasText ? AvText.Height(text, MessageWidth(w)) : 0f;
         float messageH = hasText ? Mathf.Clamp(message + 10f, MinHeight, AvGridTokens.Footer) : 0f;
+        messageH = kept = Mathf.Max(kept, messageH);
         return messageH + (telemetry ? StatusHeight : 0f);
     }
 

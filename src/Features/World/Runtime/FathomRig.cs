@@ -1,6 +1,8 @@
+using BoscaliSummer.Core.Math;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -27,9 +29,9 @@ internal sealed class FathomRig : MonoBehaviour
     private Transform[] hatches, rams;
     private Renderer[] closures;
     private float[] open, firedAt;
-    private bool driving, dived, hurt, showing = true;
+    private bool driving, dived, hurt, surface, showing = true;
     private float tanks, target = -FathomLayout.Freeboard, water = Deep, whole = 1f, mastDown, climb, ahead, turn;
-    private int ammo;
+    private int ammo, opening = -1;
     private Vector3 lastPosition;
     private float lastHeading;
 
@@ -38,6 +40,23 @@ internal sealed class FathomRig : MonoBehaviour
     internal float Whole => whole;
     internal bool Dived => dived;
     internal float Open(int cell) => open[cell];
+    internal bool Started => open != null;
+    internal bool GoesUp => driving ? target <= 0f : !dived;
+
+    internal string Notice =>
+        driving && target <= 0f && !surface && dived ? (hurt ? MfdStrings.Submarine.FloodedComingUp : MfdStrings.Submarine.ShallowAhead)
+        : opening >= 0 && open[opening] < 1f ? MfdStrings.Submarine.HatchOpening
+        : Time.timeSinceLevelLoad - tubes.RefusedAt < 2f ? MfdStrings.Submarine.NoTarget : null;
+
+    // The player's order, on the host. It ends when nobody has the helm any more: then she dives by herself again.
+    internal string Order(bool up)
+    {
+        if (!driving || ship.disabled) return string.Empty;
+        surface = up;
+        Look();
+        return up ? MfdStrings.Submarine.Surfacing : target > 0f ? MfdStrings.Submarine.Diving : hurt ? MfdStrings.Submarine.Flooded : MfdStrings.Submarine.TooShallow;
+    }
+
     internal bool Lost => FathomLayout.Lost(whole, Depth, transform.up.y);
 
     private void Start()
@@ -107,7 +126,8 @@ internal sealed class FathomRig : MonoBehaviour
         foreach (ShipPart part in ship.parts) { now += part.displacement; once += part.originalDisplacement; }
         whole = now / once;
         hurt = whole < (hurt ? 0.995f : 0.97f);
-        target = hurt ? -FathomLayout.Freeboard : FathomLayout.Target(water, target > 0f);
+        if (surface && !UnitControlState.IsUnitPossessed(ship.persistentID)) surface = false;
+        target = hurt || surface ? -FathomLayout.Freeboard : FathomLayout.Target(water, target > 0f);
     }
 
     private void FixedUpdate()
@@ -122,10 +142,8 @@ internal sealed class FathomRig : MonoBehaviour
         // Dead, her tanks stay as they are and the water that comes in takes her down. Going up she keeps them until she breaks the surface; hurt she blows them.
         if (!ship.disabled) tanks = Mathf.MoveTowards(tanks, target > 0f || (depth > 0f && !hurt) ? 1f : 0f, dt / TankTime);
         if (screw.enabled && screw.thrust > 0f) screw.thrust = Mathf.Lerp(SurfacedThrust, DivedThrust, tanks);
-        // From launch depth, or lying on top where the sea is too shallow to dive.
         int next = FathomLayout.NextCell(open.Length, tubes.ammo);
-        bool settled = Mathf.Abs(depth - target) < 1.5f && Mathf.Abs(sinking) < 0.3f && rb.linearVelocity.sqrMagnitude < 9f;
-        if (!ship.disabled && tubes.Waiting && settled && next < open.Length && open[next] >= 1f) tubes.Launch(next);
+        if (!ship.disabled && tubes.Waiting && FathomLayout.CanLaunch(depth, transform.up.y) && next < open.Length && open[next] >= 1f) tubes.Launch(next);
         if (tanks <= 0f) return;
 
         float lift = 0f, under = 0f;
@@ -133,11 +151,11 @@ internal sealed class FathomRig : MonoBehaviour
         {
             if (!part.JobFields.IsCreated) continue;
             float wet = part.JobFields.Ref().submergedAmount;
-            lift += Mathf.Lerp(1.2f, 1000f, wet) * 9.81f * part.originalDisplacement; // whole rooms: she cannot trim away the water in a flooded one
+            lift += Mathf.Lerp(1.2f, 1000f, wet) * Scalar.Pull * part.originalDisplacement; // whole rooms: she cannot trim away the water in a flooded one
             under += wet / ship.parts.Count;
         }
         float down = ship.disabled ? 0f : FathomLayout.Trim(depth, target, sinking, under);
-        rb.AddForce(Vector3.down * (tanks * (rb.mass * (down - 9.81f) + lift)));
+        rb.AddForce(Vector3.down * (tanks * (rb.mass * (down - Scalar.Pull) + lift)));
         if (ship.disabled) return;
 
         // The planes hold her level, or a few degrees up or down on the way to another depth.
@@ -205,6 +223,7 @@ internal sealed class FathomRig : MonoBehaviour
         ammo = loaded;
         int next = FathomLayout.NextCell(cells, loaded);
         bool signal = !ship.disabled && (driving ? tubes.Waiting : turret.GetTarget() != null), any = false;
+        opening = signal && next < cells ? next : -1;
         for (int i = 0; i < cells; i++)
         {
             float to = Mathf.MoveTowards(open[i], (signal && i == next) || Time.time - firedAt[i] < 4f ? 1f : 0f, dt / FathomLayout.HatchTime);
@@ -232,17 +251,36 @@ internal sealed class FathomRig : MonoBehaviour
     private static float Lean(Vector2 tip) => Mathf.Atan2(tip.x - RamFootOut, tip.y - RamFootUp) * Mathf.Rad2Deg;
 }
 
+// Her helm, for the player who takes her over.
+internal sealed class FathomHelm : ISubmarinePort
+{
+    private const float KeelUnderOrigin = 10.45f;
+
+    public bool Read(Unit unit, out SubmarineReading reading)
+    {
+        reading = default;
+        if (!unit.TryGetComponent(out FathomRig rig) || !rig.Started) return false;
+        reading = new SubmarineReading { KeelDepth = rig.Depth + KeelUnderOrigin, Dived = rig.Dived, GoesUp = rig.GoesUp, Notice = rig.Notice };
+        return true;
+    }
+
+    public string Order(Unit unit, bool surface) => unit.TryGetComponent(out FathomRig rig) ? rig.Order(surface) : string.Empty;
+}
+
 // Her ten tubes. The game's fire control orders a launch as from any truck; the missile leaves when the rig has the hatch open.
-internal sealed class FathomLauncher : MissileLauncher
+internal class FathomLauncher : MissileLauncher
 {
     private readonly List<(Unit Owner, Unit Target, WeaponStation Station)> orders = new List<(Unit, Unit, WeaponStation)>();
     private readonly PersistentID[] singleTarget = new PersistentID[1];
+    [SerializeField] internal bool aimedByTurret; // the turret picks the targets, and tells the other machines itself
     private PersistentID shown = PersistentID.None;
 
     internal bool Waiting => orders.Count > 0;
+    internal float RefusedAt { get; private set; } = float.NegativeInfinity; // when she was last told to fire at nothing
 
     public override void Fire(Unit owner, Unit target, Vector3 inheritedVelocity, WeaponStation station, GlobalPosition aimpoint)
     {
+        if (target == null) RefusedAt = Time.timeSinceLevelLoad;
         if (target == null || orders.Count >= ammo) return;
         int same = 0;
         foreach (var order in orders) if (order.Target == target) same++;
@@ -256,11 +294,13 @@ internal sealed class FathomLauncher : MissileLauncher
         var (owner, target, station) = orders[0];
         currentCell = cell;
         int before = ammo;
-        if (Valid(target)) base.Fire(owner, target, owner.rb.linearVelocity, station, default);
+        if (Valid(target)) Loose(owner, target, station);
         if (Valid(target) && ammo == before) return; // the last one has just left
         orders.RemoveAt(0);
         Show();
     }
+
+    protected virtual void Loose(Unit owner, Unit target, WeaponStation station) => base.Fire(owner, target, owner.rb.linearVelocity, station, default);
 
     private bool Valid(Unit target) => target != null && !target.disabled && target.NetworkHQ != attachedUnit.NetworkHQ;
 
@@ -268,6 +308,7 @@ internal sealed class FathomLauncher : MissileLauncher
     private void Show()
     {
         while (orders.Count > 0 && !Valid(orders[0].Target)) orders.RemoveAt(0);
+        if (aimedByTurret) return;
         PersistentID next = orders.Count > 0 ? orders[0].Target.persistentID : PersistentID.None;
         if (next == shown) return;
         shown = next;

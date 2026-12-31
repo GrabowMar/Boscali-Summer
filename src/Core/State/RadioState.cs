@@ -59,7 +59,6 @@ internal static class ChatterBus
         bool Scripted(in ChatterAired line);
         void EndScripted();
         ChatterSpeaker Station(ChatterNet net, string callsign);
-        ChatterSpeaker NearTower(Vector3 at);
         void Chime();
         ChatterDirector Director { get; }
         float Now { get; }
@@ -93,6 +92,5 @@ internal static class ChatterBus
     public static bool Scripted(in ChatterAired line) { IHost h = RadioState.RadioSlot.Current; return h != null && h.Scripted(in line); }
     public static void EndScripted() { IHost h = RadioState.RadioSlot.Current; if (h != null) h.EndScripted(); }
     public static ChatterSpeaker Station(ChatterNet net, string callsign) { IHost h = RadioState.RadioSlot.Current; return h != null ? h.Station(net, callsign) : null; }
-    public static ChatterSpeaker NearTower(Vector3 at) { IHost h = RadioState.RadioSlot.Current; return h != null ? h.NearTower(at) : null; }
     public static void Chime() { IHost h = RadioState.RadioSlot.Current; if (h != null) h.Chime(); }
 }

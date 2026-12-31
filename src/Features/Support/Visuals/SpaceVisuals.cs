@@ -32,6 +32,8 @@ internal static class SpaceBundleCache
         }
     }
 
+    private const string SpaceBundleName = "BoscaliSummer.Support.space-models.bundle";
+    private const string OpsBundleName = "BoscaliSummer.Support.ops-compounds.bundle";
     private const int MaxBundleBytes = 32 << 20;
     private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
     private static readonly Dictionary<string, PropMeshInfo> meshCache = new Dictionary<string, PropMeshInfo>(StringComparer.Ordinal);
@@ -42,8 +44,8 @@ internal static class SpaceBundleCache
     {
         if (loaded) return;
         if (Time.unscaledTime < nextRetryAt) return;
-        bool okSpace = Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Sat_Kinetic", "Asat_Ground", "Slv_Fairing");
-        bool okOps = Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
+        bool okSpace = Load(SpaceBundleName, "Sat_Optical", "Sat_Radar", "Sat_Kinetic", "Asat_Ground", "Slv_Fairing");
+        bool okOps = Load(OpsBundleName, OpsBaseVisual.Prefabs);
         if (okSpace && okOps) loaded = true;
         else nextRetryAt = Time.unscaledTime + 5f;
     }
@@ -54,6 +56,14 @@ internal static class SpaceBundleCache
         meshCache.Clear();
         loaded = false;
         nextRetryAt = 0f;
+    }
+
+    internal static void ReleaseBundles()
+    {
+        ResetCache();
+        FiresVisuals.ClearBundlePrefabs();
+        AssetStore.ReleaseBundle(SpaceBundleName, true);
+        AssetStore.ReleaseBundle(OpsBundleName, true);
     }
 
     internal static GameObject Spawn(string prefabName, Transform parent, string instanceName)
@@ -259,7 +269,7 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
 
     private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
     {
-        if (cam == null || cam != MainCamera()) return;
+        if ((orbiters.Count == 0 && flashes.Count == 0) || cam == null || cam != MainCamera()) return;
         Vector3 eye = cam.transform.position;
         for (int i = 0; i < orbiters.Count; i++)
             if (orbiters[i].Root != null && orbiters[i].Root.gameObject.activeSelf) orbiters[i].Root.position = eye + orbiters[i].Direction * DisplayRange;
@@ -543,6 +553,7 @@ internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle
             glintMesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
             glintMesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
             glintMesh.RecalculateBounds();
+            glintMesh.UploadMeshData(true);
         }
         Material mat = GlowFx.Glow;
         if (glintMesh == null || mat == null) return null;
@@ -575,6 +586,8 @@ internal sealed class SpaceAsatRocket : MonoBehaviour
 {
     private const float RocketLength = 10.5f, ClimbHeight = 44000f, Downrange = 12000f;
     private static readonly Quaternion Vertical = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+    private static int activeCount;
+    internal static int ActiveCount => activeCount;
 
     private GlobalPosition origin;
     private Vector3 heading;
@@ -585,6 +598,9 @@ internal sealed class SpaceAsatRocket : MonoBehaviour
     private GameObject model, plume;
     private Renderer[] donorMeshes;
     private IRSource exhaustHeat;
+
+    private void Awake() => activeCount++;
+    private void OnDestroy() { if (activeCount > 0) activeCount--; }
 
     internal static bool Is(Missile rocket) =>
         rocket != null && rocket.UniqueName != null && rocket.UniqueName.StartsWith(SpaceOpsHandler.AsatUniquePrefix, StringComparison.Ordinal);
@@ -670,7 +686,7 @@ internal sealed class SpaceAsatRocket : MonoBehaviour
 
     internal static void KeepRemoteUpright(Missile rocket)
     {
-        if (!Is(rocket) || rocket.IsServer || rocket.rb == null || rocket.rb.linearVelocity.sqrMagnitude > 1f) return;
+        if (activeCount == 0 || !Is(rocket) || rocket.IsServer || rocket.rb == null || rocket.rb.linearVelocity.sqrMagnitude > 1f) return;
         rocket.transform.rotation = Vertical; rocket.rb.MoveRotation(Vertical);
     }
 

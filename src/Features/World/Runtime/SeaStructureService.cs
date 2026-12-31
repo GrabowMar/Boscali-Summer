@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -16,16 +17,37 @@ internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneSe
     public static SeaStructureService Active { get; private set; }
 
     private SeaStructureSettings settings;
+    private bool cachedEnabled, cachedSeaAllowed = true;
     private bool seeded, waitingForPlayer;
     private float runningSince = -1f;
     private int serial;
 
-    public void Configure(SeaStructureSettings value) => settings = value;
+    public void Configure(SeaStructureSettings value)
+    {
+        if (settings != null && settings.Enabled != null)
+            settings.Enabled.SettingChanged -= OnEnabledChanged;
+        MissionProfile.Changed -= OnProfileChanged;
+        settings = value;
+        if (settings != null && settings.Enabled != null)
+        {
+            cachedEnabled = settings.Enabled.Value;
+            settings.Enabled.SettingChanged += OnEnabledChanged;
+        }
+        else cachedEnabled = false;
+        MissionProfile.Changed += OnProfileChanged;
+        OnProfileChanged();
+    }
+
+    private void OnEnabledChanged(object sender, EventArgs args) => cachedEnabled = settings != null && settings.Enabled.Value;
+    private void OnProfileChanged() => cachedSeaAllowed = MissionProfile.AllowsModule("sea");
 
     private void Awake() => Active = this;
 
     private void OnDestroy()
     {
+        if (settings != null && settings.Enabled != null)
+            settings.Enabled.SettingChanged -= OnEnabledChanged;
+        MissionProfile.Changed -= OnProfileChanged;
         if (ReferenceEquals(Active, this)) Active = null;
         settings = null;
     }
@@ -41,7 +63,7 @@ internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneSe
     void ITickRunner.Tick(float dt)
     {
         SeaTemplates.EnsureRegistered();
-        if (seeded || settings == null || !settings.Enabled.Value || !MissionProfile.AllowsModule("sea") ||
+        if (seeded || settings == null || !cachedEnabled || !cachedSeaAllowed ||
             !MissionManager.IsRunning || !GameAccess.IsServer())
         {
             if (!MissionManager.IsRunning) runningSince = -1f;
@@ -105,28 +127,132 @@ internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneSe
         }
     }
 
+    private static readonly List<Vector2> unitPosScratch = new List<Vector2>(256);
+    private static readonly List<Vector3> candidateScratch = new List<Vector3>(128);
+    private static RaycastRequest[] requestScratch = new RaycastRequest[128];
+    private static RaycastHit[] hitScratch = new RaycastHit[128];
+    private static readonly RaycastRequest[] ringRequestScratch = new RaycastRequest[8];
+    private static readonly RaycastHit[] ringHitScratch = new RaycastHit[8];
+
     public static bool FindSite(Vector3 centre, float near, float far, List<Vector3> taken, out Vector3 site)
     {
         float start = UnityEngine.Random.Range(0f, 360f);
-        for (float r = near; r <= far; r += 1500f)
-            for (int b = 0; b < 12; b++)
-            {
-                float a = (start + b * 30f) * Mathf.Deg2Rad;
-                var p = new Vector3(centre.x + Mathf.Sin(a) * r, Datum.LocalSeaY, centre.z + Mathf.Cos(a) * r);
-                // One raycast before the scan of every unit (0.2-0.7 ms): candidates near a base are mostly land.
-                if (!Clear(p, taken) || !OpenWater(p, 12f) || !ClearOfUnits(p)) continue;
-                bool open = true;
-                for (int k = 0; k < 8 && open; k++)
+        SnapshotUnitPositions();
+        candidateScratch.Clear();
+        try
+        {
+            for (float r = near; r <= far; r += 1500f)
+                for (int b = 0; b < 12; b++)
                 {
-                    float ka = k * 45f * Mathf.Deg2Rad;
-                    open = OpenWater(p + new Vector3(Mathf.Sin(ka), 0f, Mathf.Cos(ka)) * 300f, 4f);
+                    float a = (start + b * 30f) * Mathf.Deg2Rad;
+                    var p = new Vector3(centre.x + Mathf.Sin(a) * r, Datum.LocalSeaY, centre.z + Mathf.Cos(a) * r);
+                    if (!Clear(p, taken) || !InMapBounds(p) || !ClearOfUnitsSnapshot(p)) continue;
+                    candidateScratch.Add(p);
                 }
-                if (!open) continue;
-                site = p;
-                return true;
+
+            int total = candidateScratch.Count;
+            if (total == 0) { site = default; return false; }
+
+            EnsureRayScratch(Math.Min(total, BatchRaycastService.MaxBatchSize));
+            float seaY = Datum.LocalSeaY;
+            for (int offset = 0; offset < total; offset += BatchRaycastService.MaxBatchSize)
+            {
+                int batchCount = Math.Min(BatchRaycastService.MaxBatchSize, total - offset);
+                for (int i = 0; i < batchCount; i++)
+                {
+                    Vector3 p = candidateScratch[offset + i];
+                    requestScratch[i] = new RaycastRequest(
+                        new Vector3(p.x, seaY + 6000f, p.z), Vector3.down, 7000f,
+                        PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+                }
+                BatchRaycastService.ExecuteBatch(
+                    new ReadOnlySpan<RaycastRequest>(requestScratch, 0, batchCount),
+                    new Span<RaycastHit>(hitScratch, 0, batchCount));
+
+                for (int i = 0; i < batchCount; i++)
+                {
+                    RaycastHit centerHit = hitScratch[i];
+                    if (centerHit.collider != null && centerHit.point.y > seaY - 12f) continue;
+
+                    Vector3 p = candidateScratch[offset + i];
+                    bool inBounds = true;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float ka = k * 45f * Mathf.Deg2Rad;
+                        Vector3 probe = p + new Vector3(Mathf.Sin(ka), 0f, Mathf.Cos(ka)) * 300f;
+                        if (!InMapBounds(probe)) { inBounds = false; break; }
+                        ringRequestScratch[k] = new RaycastRequest(
+                            new Vector3(probe.x, seaY + 6000f, probe.z), Vector3.down, 7000f,
+                            PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+                    }
+                    if (!inBounds) continue;
+
+                    BatchRaycastService.ExecuteBatch(
+                        new ReadOnlySpan<RaycastRequest>(ringRequestScratch, 0, 8),
+                        new Span<RaycastHit>(ringHitScratch, 0, 8));
+                    bool open = true;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        RaycastHit ringHit = ringHitScratch[k];
+                        if (ringHit.collider != null && ringHit.point.y > seaY - 4f) { open = false; break; }
+                    }
+                    if (!open) continue;
+                    site = p;
+                    return true;
+                }
             }
-        site = default;
-        return false;
+            site = default;
+            return false;
+        }
+        finally
+        {
+            unitPosScratch.Clear();
+            candidateScratch.Clear();
+        }
+    }
+
+    private static void EnsureRayScratch(int needed)
+    {
+        int size = Math.Max(8, needed);
+        if (requestScratch.Length >= size) return;
+        requestScratch = new RaycastRequest[size];
+        hitScratch = new RaycastHit[size];
+    }
+
+    private static void SnapshotUnitPositions()
+    {
+        unitPosScratch.Clear();
+        List<Unit> units = UnitRegistry.allUnits;
+        if (units != null)
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                Unit unit = units[i];
+                if (unit == null) continue;
+                Vector3 pos = unit.transform.position;
+                unitPosScratch.Add(new Vector2(pos.x, pos.z));
+            }
+        }
+        if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && player.Aircraft != null)
+        {
+            Vector3 pos = player.Aircraft.transform.position;
+            unitPosScratch.Add(new Vector2(pos.x, pos.z));
+        }
+        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+        if (cam != null)
+        {
+            Vector3 pos = cam.transform.position;
+            unitPosScratch.Add(new Vector2(pos.x, pos.z));
+        }
+        if (FactionRegistry.airbaseLookup != null)
+        {
+            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
+            {
+                if (airbase == null) continue;
+                Vector3 pos = airbase.transform.position;
+                unitPosScratch.Add(new Vector2(pos.x, pos.z));
+            }
+        }
     }
 
     private static bool Clear(Vector3 p, List<Vector3> taken)
@@ -137,32 +263,16 @@ internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneSe
         return true;
     }
 
-    private static bool ClearOfUnits(Vector3 p)
+    private static bool ClearOfUnitsSnapshot(Vector3 p)
     {
         float minSq = UnitClearance * UnitClearance;
-        List<Unit> units = UnitRegistry.allUnits;
-        for (int i = 0; i < units.Count; i++)
+        for (int i = 0; i < unitPosScratch.Count; i++)
         {
-            Unit unit = units[i];
-            if (unit == null) continue;
-            if (TooClose(p, unit.transform.position, minSq)) return false;
+            Vector2 pos = unitPosScratch[i];
+            float dx = pos.x - p.x, dz = pos.y - p.z;
+            if (dx * dx + dz * dz < minSq) return false;
         }
-
-        if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && player.Aircraft != null &&
-            TooClose(p, player.Aircraft.transform.position, minSq))
-            return false;
-        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        if (cam != null && TooClose(p, cam.transform.position, minSq)) return false;
-        if (FactionRegistry.airbaseLookup != null)
-            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
-                if (airbase != null && TooClose(p, airbase.transform.position, minSq)) return false;
         return true;
-    }
-
-    private static bool TooClose(Vector3 a, Vector3 b, float minSq)
-    {
-        float dx = b.x - a.x, dz = b.z - a.z;
-        return dx * dx + dz * dz < minSq;
     }
 
     private static bool InMapBounds(Vector3 local)
@@ -173,13 +283,6 @@ internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneSe
         if (halfX <= 0f || halfZ <= 0f) return true;
         GlobalPosition global = local.ToGlobalPosition();
         return Mathf.Abs(global.x) <= halfX && Mathf.Abs(global.z) <= halfZ;
-    }
-
-    private static bool OpenWater(Vector3 local, float depth)
-    {
-        if (!InMapBounds(local)) return false;
-        var from = new Vector3(local.x, Datum.LocalSeaY + 6000f, local.z);
-        return !(Physics.Raycast(from, Vector3.down, out RaycastHit hit, 7000f, PhysicsLayers.StaticsMask) && hit.point.y > Datum.LocalSeaY - depth);
     }
 
     public Ship Spawn(SeaKind kind, GlobalPosition at, float heading, FactionHQ hq)

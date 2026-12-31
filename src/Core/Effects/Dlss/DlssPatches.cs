@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Effects.Dlss;
 
@@ -49,7 +50,28 @@ internal static class DlssUrpAccess
     private static readonly Func<UniversalCameraData, bool> IsStpEnabledFn = CreateInstanceBoolFn<UniversalCameraData>("IsSTPEnabled");
     private static readonly Func<ScriptableRenderer, bool> SupportsMotionVectorsFn = CreateInstanceBoolFn<ScriptableRenderer>("SupportsMotionVectors");
 
+    private static readonly AccessTools.FieldRef<UniversalCameraData, int> PixelWidthRef = Reflect.FieldRef<UniversalCameraData, int>(PixelWidthField);
+    private static readonly AccessTools.FieldRef<UniversalCameraData, int> PixelHeightRef = Reflect.FieldRef<UniversalCameraData, int>(PixelHeightField);
+    private static readonly Action<UniversalCameraData> SetFilterLinearFn = CompileFieldAssign(UpscalingFilterField, BoxedFilterLinear);
+    private static readonly Action<UniversalCameraData> SetFilterStpFn = CompileFieldAssign(UpscalingFilterField, BoxedFilterStp);
+    private static readonly Action<UniversalCameraData> SetScalingNoneFn = CompileFieldAssign(ImageScalingModeField, BoxedScalingNone);
+    private static readonly Action<UniversalCameraData> SetScalingUpscalingFn = CompileFieldAssign(ImageScalingModeField, BoxedScalingUpscaling);
+    private static readonly Func<UniversalCameraData, CameraHistoryItem> GetTaaHistoryFn = CompileHistoryGetter(TaaHistoryField);
+    private static readonly Func<UniversalCameraData, CameraHistoryItem> GetStpHistoryFn = CompileHistoryGetter(StpHistoryField);
+    private static readonly Action<UniversalCameraData, CameraHistoryItem> SetTaaHistoryFn = CompileHistorySetter(TaaHistoryField);
+    private static readonly Action<UniversalCameraData, CameraHistoryItem> SetStpHistoryFn = CompileHistorySetter(StpHistoryField);
+    private static readonly MethodInfo BindBoundPropSetterMethod =
+        typeof(DlssUrpAccess).GetMethod(nameof(BindBoundPropSetter), BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly MethodInfo BindOpenPropSetterMethod =
+        typeof(DlssUrpAccess).GetMethod(nameof(BindOpenPropSetter), BindingFlags.Static | BindingFlags.NonPublic);
+
+    private static readonly Action<UniversalResourceData> SetActiveColorCameraFn = CompilePropAssign<UniversalResourceData>(ActiveColorIdProp, BoxedActiveIdCamera);
+    private static readonly Action<UniversalResourceData> SetActiveDepthCameraFn = CompilePropAssign<UniversalResourceData>(ActiveDepthIdProp, BoxedActiveIdCamera);
     private static readonly object BoxedZeroInt = 0;
+    private static readonly Action ResetCurrentColorHandleFn = CompileStaticFieldAssign(CurrentColorHandleField, BoxedZeroInt);
+    private static readonly Func<UniversalRenderer, object> GetCopyDepthPassFn = CompileObjGetter<UniversalRenderer>(CopyDepthPassField);
+    private static readonly Func<UniversalRenderer, object> GetXrCopyDepthPassFn = CompileObjGetter<UniversalRenderer>(XrCopyDepthPassField);
+
     private static readonly object BoxedOneInt = 1;
     private static readonly object BoxedTrue = true;
     private static readonly object BoxedFalse = false;
@@ -58,6 +80,116 @@ internal static class DlssUrpAccess
     private static PropertyInfo copyDepthMsaaProp;
     private static PropertyInfo copyDepthToDepthProp;
     private static FieldInfo copyDepthResolvedField;
+    private static Action<object, int> setCopyDepthMsaaFn;
+    private static Action<object, bool> setCopyDepthToDepthFn;
+    private static Action<object, bool> setCopyDepthResolvedFn;
+
+    private static Action<UniversalCameraData> CompileFieldAssign(FieldInfo field, object constant)
+    {
+        if (field == null || constant == null) return null;
+        if (!field.FieldType.IsEnum || Enum.GetUnderlyingType(field.FieldType) != typeof(int))
+            return null;
+        try
+        {
+            AccessTools.FieldRef<UniversalCameraData, int> refFn =
+                AccessTools.FieldRefAccess<UniversalCameraData, int>(field);
+            int value = Convert.ToInt32(constant);
+            return t => refFn(t) = value;
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.FieldAssign:" + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Action<TTarget> CompilePropAssign<TTarget>(PropertyInfo prop, object constant) where TTarget : class
+    {
+        MethodInfo setter = prop != null ? prop.GetSetMethod(true) : null;
+        if (setter == null || constant == null || BindBoundPropSetterMethod == null) return null;
+        try
+        {
+            return (Action<TTarget>)BindBoundPropSetterMethod
+                .MakeGenericMethod(typeof(TTarget), prop.PropertyType)
+                .Invoke(null, new object[] { setter, constant });
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.PropAssign:" + prop.Name, ex);
+            return null;
+        }
+    }
+
+    private static Action<TTarget> BindBoundPropSetter<TTarget, TVal>(MethodInfo setter, object boxedValue) where TTarget : class
+    {
+        var fn = (Action<TTarget, TVal>)Delegate.CreateDelegate(typeof(Action<TTarget, TVal>), setter);
+        TVal value = (TVal)boxedValue;
+        return t => fn(t, value);
+    }
+
+    private static Action CompileStaticFieldAssign(FieldInfo field, object constant)
+    {
+        if (field == null || constant == null || field.FieldType != typeof(int)) return null;
+        try
+        {
+            AccessTools.FieldRef<int> refFn = AccessTools.StaticFieldRefAccess<int>(field);
+            int value = (int)constant;
+            return () => refFn() = value;
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.StaticFieldAssign:" + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Func<UniversalCameraData, CameraHistoryItem> CompileHistoryGetter(FieldInfo field)
+    {
+        if (field == null || !typeof(CameraHistoryItem).IsAssignableFrom(field.FieldType)) return null;
+        try
+        {
+            AccessTools.FieldRef<UniversalCameraData, CameraHistoryItem> refFn =
+                AccessTools.FieldRefAccess<UniversalCameraData, CameraHistoryItem>(field);
+            return t => refFn(t);
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.HistoryGet:" + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Action<UniversalCameraData, CameraHistoryItem> CompileHistorySetter(FieldInfo field)
+    {
+        if (field == null || !typeof(CameraHistoryItem).IsAssignableFrom(field.FieldType)) return null;
+        try
+        {
+            AccessTools.FieldRef<UniversalCameraData, CameraHistoryItem> refFn =
+                AccessTools.FieldRefAccess<UniversalCameraData, CameraHistoryItem>(field);
+            return (t, v) => refFn(t) = v;
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.HistorySet:" + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Func<TTarget, object> CompileObjGetter<TTarget>(FieldInfo field) where TTarget : class
+    {
+        if (field == null || field.FieldType.IsValueType) return null;
+        try
+        {
+            AccessTools.FieldRef<TTarget, object> refFn =
+                AccessTools.FieldRefAccess<TTarget, object>(field);
+            return t => refFn(t);
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.ObjGet:" + field.Name, ex);
+            return null;
+        }
+    }
 
     private static Func<T, bool> CreateInstanceBoolFn<T>(string methodName) where T : class
     {
@@ -80,36 +212,58 @@ internal static class DlssUrpAccess
             height = cd.camera.pixelHeight;
             return;
         }
-        width = cd != null && PixelWidthField != null ? (int)PixelWidthField.GetValue(cd) : 0;
-        height = cd != null && PixelHeightField != null ? (int)PixelHeightField.GetValue(cd) : 0;
+        if (cd == null) { width = 0; height = 0; return; }
+        width = PixelWidthRef != null ? PixelWidthRef(cd) : (PixelWidthField != null ? (int)PixelWidthField.GetValue(cd) : 0);
+        height = PixelHeightRef != null ? PixelHeightRef(cd) : (PixelHeightField != null ? (int)PixelHeightField.GetValue(cd) : 0);
     }
 
     internal static void SetUpscaling(UniversalCameraData cd, bool enableStp)
     {
         if (cd == null) return;
-        object filter = enableStp ? BoxedFilterStp : BoxedFilterLinear;
-        object mode = enableStp ? BoxedScalingUpscaling : BoxedScalingNone;
-        if (UpscalingFilterField != null && filter != null) UpscalingFilterField.SetValue(cd, filter);
-        if (ImageScalingModeField != null && mode != null) ImageScalingModeField.SetValue(cd, mode);
+        Action<UniversalCameraData> setFilter = enableStp ? SetFilterStpFn : SetFilterLinearFn;
+        if (setFilter != null) setFilter(cd);
+        else if (UpscalingFilterField != null)
+        {
+            object filter = enableStp ? BoxedFilterStp : BoxedFilterLinear;
+            if (filter != null) UpscalingFilterField.SetValue(cd, filter);
+        }
+
+        Action<UniversalCameraData> setScaling = enableStp ? SetScalingUpscalingFn : SetScalingNoneFn;
+        if (setScaling != null) setScaling(cd);
+        else if (ImageScalingModeField != null)
+        {
+            object mode = enableStp ? BoxedScalingUpscaling : BoxedScalingNone;
+            if (mode != null) ImageScalingModeField.SetValue(cd, mode);
+        }
     }
 
-    internal static bool HasTaaHistory(UniversalCameraData cd) =>
-        cd != null && TaaHistoryField != null && TaaHistoryField.GetValue(cd) != null;
+    internal static bool HasTaaHistory(UniversalCameraData cd)
+    {
+        if (cd == null) return false;
+        if (GetTaaHistoryFn != null) return GetTaaHistoryFn(cd) != null;
+        return TaaHistoryField != null && TaaHistoryField.GetValue(cd) != null;
+    }
 
     internal static void ClearTemporalHistory(UniversalCameraData cd)
     {
         if (cd == null) return;
-        TaaHistoryField?.SetValue(cd, null);
-        StpHistoryField?.SetValue(cd, null);
+        if (SetTaaHistoryFn != null) SetTaaHistoryFn(cd, null);
+        else TaaHistoryField?.SetValue(cd, null);
+        if (SetStpHistoryFn != null) SetStpHistoryFn(cd, null);
+        else StpHistoryField?.SetValue(cd, null);
     }
 
     internal static void ResetTemporalHistoryTargets(UniversalCameraData cd)
     {
         if (cd == null) return;
-        if (TaaHistoryField != null && TaaHistoryField.GetValue(cd) is CameraHistoryItem taaItem)
-            taaItem.Reset();
-        if (StpHistoryField != null && StpHistoryField.GetValue(cd) is CameraHistoryItem stpItem)
-            stpItem.Reset();
+        CameraHistoryItem taaItem = GetTaaHistoryFn != null
+            ? GetTaaHistoryFn(cd)
+            : TaaHistoryField?.GetValue(cd) as CameraHistoryItem;
+        if (taaItem != null) taaItem.Reset();
+        CameraHistoryItem stpItem = GetStpHistoryFn != null
+            ? GetStpHistoryFn(cd)
+            : StpHistoryField?.GetValue(cd) as CameraHistoryItem;
+        if (stpItem != null) stpItem.Reset();
     }
 
     internal static bool IsStpEnabled(UniversalCameraData cd) =>
@@ -120,25 +274,32 @@ internal static class DlssUrpAccess
 
     internal static void SetActiveColorCamera(UniversalResourceData resources)
     {
-        if (resources != null && ActiveColorIdProp != null && BoxedActiveIdCamera != null)
+        if (resources == null) return;
+        if (SetActiveColorCameraFn != null) SetActiveColorCameraFn(resources);
+        else if (ActiveColorIdProp != null && BoxedActiveIdCamera != null)
             ActiveColorIdProp.SetValue(resources, BoxedActiveIdCamera);
     }
 
     internal static void SetActiveDepthCamera(UniversalResourceData resources)
     {
-        if (resources != null && ActiveDepthIdProp != null && BoxedActiveIdCamera != null)
+        if (resources == null) return;
+        if (SetActiveDepthCameraFn != null) SetActiveDepthCameraFn(resources);
+        else if (ActiveDepthIdProp != null && BoxedActiveIdCamera != null)
             ActiveDepthIdProp.SetValue(resources, BoxedActiveIdCamera);
     }
 
     internal static void ResetCurrentColorHandle()
     {
-        CurrentColorHandleField?.SetValue(null, BoxedZeroInt);
+        if (ResetCurrentColorHandleFn != null) ResetCurrentColorHandleFn();
+        else CurrentColorHandleField?.SetValue(null, BoxedZeroInt);
     }
 
     internal static void SyncCopyDepthPass(UniversalRenderer renderer, int msaaSamples, bool copyToDepth, bool copyResolvedDepth)
     {
-        if (renderer == null || CopyDepthPassField == null) return;
-        object copyDepthPass = CopyDepthPassField.GetValue(renderer);
+        if (renderer == null) return;
+        object copyDepthPass = GetCopyDepthPassFn != null
+            ? GetCopyDepthPassFn(renderer)
+            : CopyDepthPassField?.GetValue(renderer);
         if (copyDepthPass == null) return;
 
         if (!copyDepthResolved)
@@ -148,15 +309,58 @@ internal static class DlssUrpAccess
             copyDepthMsaaProp = t.GetProperty("MsaaSamples", InstAny);
             copyDepthToDepthProp = t.GetProperty("CopyToDepth", InstAny);
             copyDepthResolvedField = t.GetField("m_CopyResolvedDepth", InstAny);
+            setCopyDepthMsaaFn = CompileObjPropSetter<int>(t, copyDepthMsaaProp);
+            setCopyDepthToDepthFn = CompileObjPropSetter<bool>(t, copyDepthToDepthProp);
+            setCopyDepthResolvedFn = CompileObjFieldSetter<bool>(t, copyDepthResolvedField);
         }
 
-        copyDepthMsaaProp?.SetValue(copyDepthPass, msaaSamples == 1 ? BoxedOneInt : msaaSamples);
-        copyDepthToDepthProp?.SetValue(copyDepthPass, copyToDepth ? BoxedTrue : BoxedFalse);
-        copyDepthResolvedField?.SetValue(copyDepthPass, copyResolvedDepth ? BoxedTrue : BoxedFalse);
+        if (setCopyDepthMsaaFn != null) setCopyDepthMsaaFn(copyDepthPass, msaaSamples);
+        else copyDepthMsaaProp?.SetValue(copyDepthPass, msaaSamples == 1 ? BoxedOneInt : msaaSamples);
+        if (setCopyDepthToDepthFn != null) setCopyDepthToDepthFn(copyDepthPass, copyToDepth);
+        else copyDepthToDepthProp?.SetValue(copyDepthPass, copyToDepth ? BoxedTrue : BoxedFalse);
+        if (setCopyDepthResolvedFn != null) setCopyDepthResolvedFn(copyDepthPass, copyResolvedDepth);
+        else copyDepthResolvedField?.SetValue(copyDepthPass, copyResolvedDepth ? BoxedTrue : BoxedFalse);
 
-        object xrCopyDepthPass = XrCopyDepthPassField?.GetValue(renderer);
+        object xrCopyDepthPass = GetXrCopyDepthPassFn != null
+            ? GetXrCopyDepthPassFn(renderer)
+            : XrCopyDepthPassField?.GetValue(renderer);
         if (xrCopyDepthPass != null)
-            copyDepthResolvedField?.SetValue(xrCopyDepthPass, copyResolvedDepth ? BoxedTrue : BoxedFalse);
+        {
+            if (setCopyDepthResolvedFn != null) setCopyDepthResolvedFn(xrCopyDepthPass, copyResolvedDepth);
+            else copyDepthResolvedField?.SetValue(xrCopyDepthPass, copyResolvedDepth ? BoxedTrue : BoxedFalse);
+        }
+    }
+
+    private static Action<object, TVal> CompileObjPropSetter<TVal>(Type targetType, PropertyInfo prop)
+    {
+        MethodInfo setter = prop != null ? prop.GetSetMethod(true) : null;
+        if (setter == null || targetType == null || prop.PropertyType != typeof(TVal) || BindOpenPropSetterMethod == null)
+            return null;
+        try
+        {
+            return (Action<object, TVal>)BindOpenPropSetterMethod
+                .MakeGenericMethod(targetType, typeof(TVal))
+                .Invoke(null, new object[] { setter });
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("DlssUrpAccess.CopyDepthProp:" + prop.Name, ex);
+            return null;
+        }
+    }
+
+    private static Action<object, TVal> BindOpenPropSetter<TTarget, TVal>(MethodInfo setter) where TTarget : class
+    {
+        var fn = (Action<TTarget, TVal>)Delegate.CreateDelegate(typeof(Action<TTarget, TVal>), setter);
+        return (t, v) => fn((TTarget)t, v);
+    }
+
+    private static Action<object, TVal> CompileObjFieldSetter<TVal>(Type targetType, FieldInfo field)
+    {
+        if (field == null || targetType == null || field.FieldType != typeof(TVal)) return null;
+        AccessTools.FieldRef<object, TVal> refFn = Reflect.FieldRef<TVal>(targetType, field.Name);
+        if (refFn == null) return null;
+        return (t, v) => refFn(t) = v;
     }
 }
 
@@ -356,6 +560,12 @@ internal static class DlssMainTransientColorPatch
 {
     private static readonly FieldInfo FrameDataProp = typeof(ScriptableRenderer).GetField("m_FrameData", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly PropertyInfo FrameDataAccessor = typeof(ScriptableRenderer).GetProperty("frameData", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly Func<ScriptableRenderer, ContextContainer> FrameDataGetterFn =
+        Reflect.OpenDelegate<Func<ScriptableRenderer, ContextContainer>>(FrameDataAccessor != null ? FrameDataAccessor.GetGetMethod(true) : null);
+    private static readonly AccessTools.FieldRef<ScriptableRenderer, ContextContainer> FrameDataRef =
+        FrameDataGetterFn == null && FrameDataProp != null && FrameDataProp.FieldType == typeof(ContextContainer)
+            ? Reflect.FieldRef<ScriptableRenderer, ContextContainer>(FrameDataProp)
+            : null;
 
     private static bool Prefix(
         UniversalRenderer __instance,
@@ -394,6 +604,8 @@ internal static class DlssMainTransientColorPatch
     internal static ContextContainer GetFrameData(ScriptableRenderer renderer)
     {
         if (renderer == null) return null;
+        if (FrameDataGetterFn != null) return FrameDataGetterFn(renderer);
+        if (FrameDataRef != null) return FrameDataRef(renderer);
         if (FrameDataAccessor != null)
             return FrameDataAccessor.GetValue(renderer) as ContextContainer;
         return FrameDataProp != null ? FrameDataProp.GetValue(renderer) as ContextContainer : null;
@@ -405,6 +617,12 @@ internal static class DlssMainTransientDepthPatch
 {
     private static readonly FieldInfo DepthFormatField = typeof(UniversalRenderer).GetField("m_CameraDepthAttachmentFormat", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly PropertyInfo DepthFormatProp = typeof(UniversalRenderer).GetProperty("cameraDepthAttachmentFormat", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly Func<UniversalRenderer, UnityEngine.Experimental.Rendering.GraphicsFormat> DepthFormatGetterFn =
+        Reflect.OpenDelegate<Func<UniversalRenderer, UnityEngine.Experimental.Rendering.GraphicsFormat>>(DepthFormatProp != null ? DepthFormatProp.GetGetMethod(true) : null);
+    private static readonly AccessTools.FieldRef<UniversalRenderer, UnityEngine.Experimental.Rendering.GraphicsFormat> DepthFormatRef =
+        DepthFormatGetterFn == null && DepthFormatField != null && DepthFormatField.FieldType == typeof(UnityEngine.Experimental.Rendering.GraphicsFormat)
+            ? Reflect.FieldRef<UniversalRenderer, UnityEngine.Experimental.Rendering.GraphicsFormat>(DepthFormatField)
+            : null;
 
     private static bool Prefix(
         UniversalRenderer __instance,
@@ -429,7 +647,11 @@ internal static class DlssMainTransientDepthPatch
         desc.autoGenerateMips = false;
         desc.msaaSamples = MSAASamples.None;
         desc.bindTextureMS = false;
-        if (DepthFormatProp != null)
+        if (DepthFormatGetterFn != null)
+            desc.format = DepthFormatGetterFn(__instance);
+        else if (DepthFormatRef != null)
+            desc.format = DepthFormatRef(__instance);
+        else if (DepthFormatProp != null)
             desc.format = (UnityEngine.Experimental.Rendering.GraphicsFormat)DepthFormatProp.GetValue(__instance);
         else if (DepthFormatField != null)
             desc.format = (UnityEngine.Experimental.Rendering.GraphicsFormat)DepthFormatField.GetValue(__instance);

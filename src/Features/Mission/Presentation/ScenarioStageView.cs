@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -39,7 +40,7 @@ internal sealed class ScenarioStageView : MonoBehaviour
     private TextMeshProUGUI clockLabel, clockDigits;
     private float clockEnds = -1f;
     private int lastClockTenths = -1;
-    private readonly char[] clockChars = new char[8];
+    private ulong clockHash;
 
     private RectTransform replyBox;
     private Image replyPlate, replyPeacemakerBar, replyProfiteerBar, replyTimer;
@@ -125,12 +126,12 @@ internal sealed class ScenarioStageView : MonoBehaviour
 
     internal void Say(string who, string whoRole, Color tint, string words, float seconds)
     {
-        callsign.text = who ?? "";
-        callsign.color = tint;
-        role.text = whoRole ?? "";
-        line.text = words ?? "";
+        AvBind.Text(callsign, who ?? "");
+        AvBind.Color(callsign, tint);
+        AvBind.Text(role, whoRole ?? "");
+        AvBind.Text(line, words ?? "");
         line.maxVisibleCharacters = 0;
-        plateAccent.color = tint;
+        AvBind.Color(plateAccent, tint);
         float height = 46f + Mathf.Ceil(line.GetPreferredValues(line.text, PlateWidth - 2f * PlatePad, 0f).y) + 18f;
         dialogue.sizeDelta = new Vector2(PlateWidth, Mathf.Max(96f, height));
         lineFrom = Time.time;
@@ -145,8 +146,8 @@ internal sealed class ScenarioStageView : MonoBehaviour
 
     internal void Card(string title, string words, float seconds)
     {
-        cardTitle.text = title ?? "";
-        cardText.text = words ?? "";
+        AvBind.Text(cardTitle, title ?? "");
+        AvBind.Text(cardText, words ?? "");
 
         cardText.rectTransform.anchoredPosition = new Vector2(0f, string.IsNullOrEmpty(title) ? 0f : -52f);
         cardFrom = Time.time;
@@ -155,7 +156,7 @@ internal sealed class ScenarioStageView : MonoBehaviour
 
     internal void Hint(string words, float seconds)
     {
-        hint.text = words ?? "";
+        AvBind.Text(hint, words ?? "");
         float height = Mathf.Ceil(hint.GetPreferredValues(hint.text, HintWidth - 36f, 0f).y) + 20f;
         hintBox.sizeDelta = new Vector2(HintWidth, Mathf.Max(44f, height));
         hintFrom = Time.time;
@@ -164,9 +165,11 @@ internal sealed class ScenarioStageView : MonoBehaviour
 
     internal void Countdown(string label, float endsAt)
     {
-        if (label == null) { clockEnds = -1f; return; }
+        if (label == null) { clockEnds = -1f; lastClockTenths = -1; clockHash = 0UL; return; }
         BuildCombat();
-        clockLabel.text = label.ToUpperInvariant();
+        AvBind.Text(clockLabel, label.ToUpperInvariant());
+        lastClockTenths = -1;
+        clockHash = 0UL;
         clockEnds = endsAt;
     }
 
@@ -174,7 +177,7 @@ internal sealed class ScenarioStageView : MonoBehaviour
     {
         if (peacemaker == null) { replyUntil = -1f; Paint(); return; }
         BuildReply();
-        replyPrompt.text = prompt ?? "";
+        AvBind.Text(replyPrompt, prompt ?? "");
         replyPeacemaker.text = "[Y]  PEACEMAKER   " + peacemaker;
         replyProfiteer.text = "[N]  PROFITEER   " + profiteer;
         float width = ReplyWidth - 2f * ReplyPad;
@@ -234,9 +237,15 @@ internal sealed class ScenarioStageView : MonoBehaviour
             video.targetTexture = videoTexture;
         }
         RenderTexture was = RenderTexture.active;
-        RenderTexture.active = videoTexture;
-        GL.Clear(false, true, Color.black);
-        RenderTexture.active = was;
+        try
+        {
+            RenderTexture.active = videoTexture;
+            GL.Clear(false, true, Color.black);
+        }
+        finally
+        {
+            RenderTexture.active = was;
+        }
         VideoPlaying = true;
         fade.transform.SetAsLastSibling();
         video.url = path;
@@ -270,6 +279,9 @@ internal sealed class ScenarioStageView : MonoBehaviour
     private void Paint()
     {
         float real = Time.unscaledTime, game = Time.time;
+        if (!VideoPlaying && !CombatShown && !ReplyShown && cardUntil < 0f && lineUntil < 0f && hintUntil < 0f &&
+            real - flash > 0.9f && !canvas.enabled)
+            return;
         float dip = 1f - Mathf.Clamp01((real - flash) / 0.9f);
         float cardAlpha = Window(game, cardFrom, cardUntil, 0.5f);
         float lineAlpha = Window(game, lineFrom, lineUntil, 0.25f);
@@ -316,6 +328,8 @@ internal sealed class ScenarioStageView : MonoBehaviour
         Anchor(clockLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(0f, 20f));
         clockDigits = Text(clockBox, "Digits", AvTextRole.DataStrong, 44f, TextAlignmentOptions.Bottom, false);
         Anchor(clockDigits.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(0f, 52f));
+        lastClockTenths = -1;
+        clockHash = 0UL;
     }
 
     private void PaintCombat(float game, float real)
@@ -338,26 +352,21 @@ internal sealed class ScenarioStageView : MonoBehaviour
                 int mins = tenths / 600;
                 int secs = (tenths / 10) % 60;
                 int rem = tenths % 10;
-                if (mins < 100)
+                using (var sb = ZString.CreateStringBuilder())
                 {
-                    clockChars[0] = (char)('0' + mins / 10);
-                    clockChars[1] = (char)('0' + mins % 10);
-                    clockChars[2] = ':';
-                    clockChars[3] = (char)('0' + secs / 10);
-                    clockChars[4] = (char)('0' + secs % 10);
-                    clockChars[5] = '.';
-                    clockChars[6] = (char)('0' + rem);
-                    clockDigits.SetCharArray(clockChars, 0, 7);
-                }
-                else
-                {
-                    clockDigits.text = mins.ToString("00") + ":" + secs.ToString("00") + "." + rem;
+                    sb.Append(mins, "00");
+                    sb.Append(':');
+                    sb.Append(secs, "00");
+                    sb.Append('.');
+                    sb.Append(rem);
+                    AvZString.Set(clockDigits, sb.AsArraySegment(), ref clockHash);
                 }
             }
         }
         else
         {
             lastClockTenths = -1;
+            clockHash = 0UL;
         }
     }
 

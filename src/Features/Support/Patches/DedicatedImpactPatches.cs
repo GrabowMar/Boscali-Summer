@@ -40,7 +40,8 @@ internal static class DedicatedShellImpactPatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.BulletTrajectoryTrace;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
+    private static void Prefix(bool ___impacted, out bool __state) =>
+        __state = OpsService.Active == null || ___impacted;
 
     private static void Postfix(bool __state, bool ___impacted, GlobalPosition ___position, WeaponInfo info, Unit owner)
     {

@@ -2,55 +2,38 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Object = UnityEngine.Object;
-using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Mission.Domain;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
 /// <summary>
-/// Scatters rock spires, arches, monoliths and smoking vents through the Hell caldera and in a ring around the gate,
-/// keeping the entry path and anchors clear.
+/// Lightweight GPU-instanced Voidspawn Fold architecture and organic motion driver. Builds 3 solid ossuary Anchor Pad
+/// colliders plus 6 <see cref="Graphics.DrawMeshInstanced"/> batches covering scalloped ossuary floating islands with
+/// hanging spine-roots, breathing curved calcified ribcage arches, gently swaying hanging abyssal stalks, and drifting
+/// chitin cover spurs with zero per-frame GC allocations.
 /// </summary>
 internal static class HellGrowth
 {
-    private const int HellPropCount = 140, HellMaxColliders = 18, HellMaxVents = 6;
-    private const int GateRingCount = 14, GateMaxVents = 2;
-    private static readonly string[] MeshKeys = { "hell_spire_a", "hell_spire_b", "hell_arch", "hell_monolith", "hell_vent" };
-    private static Gradient ash;
+    private const int MaxBatch = 1023;
 
     internal static int Count { get; private set; }
     internal static int Forms { get; private set; }
+    internal static int LastDrawCalls { get; private set; }
 
-    internal static Handle CreateHell(Transform parent, int seed, float radius, IReadOnlyList<Vector3> anchorLocals)
+    internal static Handle CreateFold(Transform parent, FoldLayoutData layout)
     {
-        if (parent == null || !float.IsFinite(radius) || radius < 100f) return null;
+        if (parent == null || layout == null) return null;
         var handle = new Handle();
         try
         {
-            handle.BuildHell(parent, seed, radius, anchorLocals);
+            handle.BuildFold(parent, layout);
             return handle;
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogWarning("[Spooktober] Hell interior growth: " + e.Message);
-            handle.Dispose();
-            return null;
-        }
-    }
-
-    internal static Handle CreateGateRing(Transform parent, int seed, Vector3 centerLocal, float innerRadius, float outerRadius)
-    {
-        if (parent == null || !float.IsFinite(outerRadius) || outerRadius < 40f) return null;
-        var handle = new Handle();
-        try
-        {
-            handle.BuildGateRing(parent, seed, centerLocal, innerRadius, outerRadius);
-            return handle;
-        }
-        catch (Exception e)
-        {
-            Plugin.Logger.LogWarning("[Spooktober] Hell gate ring growth: " + e.Message);
+            Plugin.Logger.LogWarning("[Spooktober] Fold architecture build: " + e.Message);
             handle.Dispose();
             return null;
         }
@@ -58,277 +41,414 @@ internal static class HellGrowth
 
     internal sealed class Handle : IDisposable
     {
-        private GameObject root;
-        private readonly List<ParticleSystem> vents = new List<ParticleSystem>();
-        private float nextHaze, hazeRange = 3000f;
+        private readonly struct PlateauInstance
+        {
+            public readonly Vector3 BasePos;
+            public readonly Quaternion BaseRot;
+            public readonly Vector3 Scale;
+            public readonly float ShiftLift;
+            public readonly float ShiftTiltDeg;
+            public readonly float BobPhase;
+            public readonly float BobAmp;
+
+            public PlateauInstance(Vector3 pos, Quaternion rot, Vector3 scale, float lift, float tilt, float phase, float bob)
+            {
+                BasePos = pos;
+                BaseRot = rot;
+                Scale = scale;
+                ShiftLift = lift;
+                ShiftTiltDeg = tilt;
+                BobPhase = phase;
+                BobAmp = bob;
+            }
+        }
+
+        private readonly struct RingInstance
+        {
+            public readonly Vector3 Center;
+            public readonly Quaternion AxisRot;
+            public readonly float Radius;
+            public readonly float SpinRateDeg;
+            public readonly float Phase;
+
+            public RingInstance(Vector3 center, Quaternion axisRot, float radius, float spinRateDeg, float phase)
+            {
+                Center = center;
+                AxisRot = axisRot;
+                Radius = radius;
+                SpinRateDeg = spinRateDeg;
+                Phase = phase;
+            }
+        }
+
+        private readonly struct CeilingInstance
+        {
+            public readonly Vector3 TopPos;
+            public readonly Quaternion Rot;
+            public readonly Vector3 Scale;
+            public readonly float Phase;
+
+            public CeilingInstance(Vector3 topPos, Quaternion rot, Vector3 scale, float phase)
+            {
+                TopPos = topPos;
+                Rot = rot;
+                Scale = scale;
+                Phase = phase;
+            }
+        }
+
+        private readonly struct MonolithInstance
+        {
+            public readonly Vector3 BasePos;
+            public readonly Quaternion BaseRot;
+            public readonly Vector3 Scale;
+            public readonly float BobAmp;
+            public readonly float BobPhase;
+            public readonly float ShiftLift;
+            public readonly float CoverRadius;
+
+            public MonolithInstance(Vector3 pos, Quaternion rot, Vector3 scale, float bobAmp, float bobPhase, float lift, float coverR)
+            {
+                BasePos = pos;
+                BaseRot = rot;
+                Scale = scale;
+                BobAmp = bobAmp;
+                BobPhase = bobPhase;
+                ShiftLift = lift;
+                CoverRadius = coverR;
+            }
+        }
+
+        private Transform ownerRoot;
+        private GameObject anchorPadsRoot;
+        private FoldLayoutData layout;
+
+        private readonly List<PlateauInstance>[] plateauBuckets = { new List<PlateauInstance>(16), new List<PlateauInstance>(16), new List<PlateauInstance>(16) };
+        private readonly Matrix4x4[][] plateauMatrices = new Matrix4x4[3][];
+
+        private RingInstance[] rings = Array.Empty<RingInstance>();
+        private Matrix4x4[] ringMatrices = Array.Empty<Matrix4x4>();
+
+        private CeilingInstance[] ceilings = Array.Empty<CeilingInstance>();
+        private Matrix4x4[] ceilingMatrices = Array.Empty<Matrix4x4>();
+
+        private MonolithInstance[] monoliths = Array.Empty<MonolithInstance>();
+        private Matrix4x4[] monolithMatrices = Array.Empty<Matrix4x4>();
+
+        private float spatialShiftTarget;
+        private float spatialShift;
+        private float unravel;
         private int forms;
         private bool counted, disposed;
 
-        internal void BuildHell(Transform parent, int seed, float radius, IReadOnlyList<Vector3> anchorLocals)
+        internal int TotalInstances => forms;
+        internal float SpatialShift01 => spatialShift;
+        internal int AnchorPadCount { get; private set; }
+
+        private float Shifted => spatialShift * spatialShift * (3f - 2f * spatialShift);
+
+        internal void TriggerSpatialShift() => spatialShiftTarget = 1f;
+
+        internal void SetUnravel(float unravel01) => unravel = Mathf.Clamp01(unravel01);
+
+        internal void BuildFold(Transform parent, FoldLayoutData foldLayout)
         {
-            InitRoot(parent, "Hell caldera props", Vector3.zero);
-            hazeRange = radius;
-            var random = new System.Random(seed);
-            Mesh[] meshes = LoadMeshes();
-            int colliders = 0;
+            ownerRoot = parent;
+            layout = foldLayout;
 
-            for (int attempt = 0; forms < HellPropCount && attempt < HellPropCount * 16; attempt++)
-            {
-                int kind = PickHellKind(forms);
-                Mesh mesh = meshes[kind];
-                if (mesh == null) continue;
-
-                float rFrac = kind == 3
-                    ? Mathf.Lerp(0.56f, 0.88f, Next(random))
-                    : kind == 4
-                        ? Mathf.Lerp(0.14f, 0.60f, Mathf.Sqrt(Next(random)))
-                        : Mathf.Lerp(0.16f, 0.84f, Mathf.Sqrt(Next(random)));
-                float angle = Next(random) * Mathf.PI * 2f;
-                float r = rFrac * radius;
-                Vector3 probe = new Vector3(Mathf.Cos(angle) * r, 0f, Mathf.Sin(angle) * r);
-
-                if (InHellKeepout(probe, anchorLocals, radius)) continue;
-                if (!SampleHellSurface(probe, out Vector3 local)) continue;
-
-                float height = kind switch
-                {
-                    3 => Mathf.Lerp(110f, 315f, Next(random)),
-                    2 => Mathf.Lerp(40f, 92f, Next(random)),
-                    4 => Mathf.Lerp(14f, 28f, Next(random)),
-                    _ => Mathf.Lerp(32f, 145f, Mathf.Pow(Next(random), 0.75f))
-                };
-                bool addCollider = (kind == 0 || kind == 1 || kind == 3) && colliders < HellMaxColliders && height >= 60f &&
-                    !InEntryCorridor(probe, 450f);
-                if (addCollider) colliders++;
-
-                SpawnProp(MeshKeys[kind], mesh, local, height, Next(random) * 360f,
-                    Mathf.Lerp(0.75f, 1.2f, Next(random)), Mathf.Lerp(0.75f, 1.2f, Next(random)), addCollider);
-
-                if (kind == 4 && vents.Count < HellMaxVents)
-                    AddVent(local + Vector3.up * (height * 0.85f), 4.5f, 1.4f);
-
-                forms++;
-                Forms++;
-            }
-
-            if (vents.Count > 0)
-            {
-                var runner = root.AddComponent<VentRunner>();
-                runner.Owner = this;
-            }
-        }
-
-        internal void BuildGateRing(Transform parent, int seed, Vector3 centerLocal, float innerRadius, float outerRadius)
-        {
-            InitRoot(parent, "Hell gate perimeter", centerLocal);
-            hazeRange = 3500f;
-            var random = new System.Random(seed);
-            Mesh[] meshes = LoadMeshes();
-
-            for (int attempt = 0; forms < GateRingCount && attempt < GateRingCount * 16; attempt++)
-            {
-                int kind = forms % 6 == 0 ? 2 : forms % 5 == 0 ? 4 : forms % 2;
-                Mesh mesh = meshes[kind];
-                if (mesh == null) continue;
-
-                float angle = (forms / (float)GateRingCount) * Mathf.PI * 2f + (Next(random) - 0.5f) * 0.35f;
-                float r = Mathf.Lerp(innerRadius, outerRadius, Next(random));
-                Vector3 probe = new Vector3(Mathf.Cos(angle) * r, 0f, Mathf.Sin(angle) * r);
-                Vector3 world = root.transform.TransformPoint(probe);
-
-                if (!HellTerritory.Surface(new Vector3(world.x, world.y + 600f, world.z), out RaycastHit hit, out _)) continue;
-                if (hit.point.y <= Datum.LocalSeaY + 0.5f || hit.normal.y < 0.5f) continue;
-                if (GroundPlacement.ObstructsAirfield(hit.point, 24f)) continue;
-
-                Vector3 local = root.transform.InverseTransformPoint(hit.point);
-                float height = kind == 2 ? Mathf.Lerp(22f, 38f, Next(random))
-                    : kind == 4 ? Mathf.Lerp(10f, 18f, Next(random))
-                    : Mathf.Lerp(14f, 44f, Next(random));
-
-                SpawnProp(MeshKeys[kind], mesh, local, height, Next(random) * 360f,
-                    Mathf.Lerp(0.8f, 1.15f, Next(random)), Mathf.Lerp(0.8f, 1.15f, Next(random)), false);
-
-                if (kind == 4 && vents.Count < GateMaxVents)
-                    AddVent(local + Vector3.up * (height * 0.8f), 2.5f, 1f);
-
-                forms++;
-                Forms++;
-            }
-
-            if (vents.Count > 0)
-            {
-                var runner = root.AddComponent<VentRunner>();
-                runner.Owner = this;
-            }
-        }
-
-        private void InitRoot(Transform parent, string name, Vector3 centerLocal)
-        {
-            root = new GameObject(name);
-            root.transform.SetParent(parent, false);
-            root.transform.localPosition = centerLocal;
+            anchorPadsRoot = new GameObject("Fold Ossuary Anchor Pads");
+            anchorPadsRoot.transform.SetParent(parent, false);
             counted = true;
             Count++;
-        }
 
-        private void SpawnProp(string key, Mesh mesh, Vector3 surfaceLocal, float targetHeight, float yawDeg, float sxMul, float szMul, bool addCollider)
-        {
-            Bounds b = mesh.bounds;
-            float unit = targetHeight / Mathf.Max(0.1f, b.size.y);
-            Vector3 scale = new Vector3(unit * sxMul, unit, unit * szMul);
-            Vector3 offset = Quaternion.Euler(0f, yawDeg, 0f) * new Vector3(-b.center.x * scale.x, -b.min.y * scale.y - 1.5f, -b.center.z * scale.z);
+            Material[] mats = SpookAssets.FoldSurfaceMaterials;
+            Material padMat = mats != null && mats.Length > 0 ? mats[0] : null;
+            PhysicsMaterial terrainPhys = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
 
-            var go = new GameObject(key, typeof(MeshFilter), typeof(MeshRenderer));
-            go.transform.SetParent(root.transform, false);
-            go.transform.localPosition = surfaceLocal + offset;
-            go.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
-            go.transform.localScale = scale;
-
-            go.GetComponent<MeshFilter>().sharedMesh = mesh;
-            MeshRenderer renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterials = mesh.subMeshCount <= 2 ? SpookAssets.MatterMaterials2 : SpookAssets.MatterMaterials;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = true;
-
-            if (addCollider)
+            // 1. Ossuary Islands: Anchor Pads get solid colliders (3 GameObjects); all other islands are GPU-instanced.
+            FoldPlateau[] allPlateaus = foldLayout.Plateaus;
+            int padIndex = 0;
+            for (int i = 0; i < allPlateaus.Length; i++)
             {
-                go.layer = PhysicsLayers.Statics;
-                CapsuleCollider capsule = go.AddComponent<CapsuleCollider>();
-                capsule.direction = 1;
-                capsule.center = b.center;
-                capsule.height = Mathf.Max(0.5f, b.size.y * 0.9f);
-                capsule.radius = Mathf.Max(0.2f, Mathf.Min(b.extents.x, b.extents.z) * 0.72f);
-            }
-        }
+                FoldPlateau p = allPlateaus[i];
+                Vector3 pos = ToUnity(p.Center);
+                Quaternion rot = Quaternion.Euler(p.TiltXDeg, p.YawDeg, p.TiltZDeg);
+                Vector3 scale = new Vector3(p.RadiusX, p.Thickness, p.RadiusZ);
+                int variant = p.Sides == 4 ? 0 : p.Sides == 6 ? 1 : 2;
 
-        private void AddVent(Vector3 localPos, float scale, float speedScale)
-        {
-            Material puff = SmokeFx.Puff;
-            if (puff == null) return;
-            ParticleSystem ps = RadGhostLook.NewEmbers("HellVentPlume", root.transform, scale, 96, Ash);
-            ps.gameObject.SetActive(false);
-            ps.transform.localPosition = localPos;
-            ParticleSystem.MainModule main = ps.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 12f);
-            main.startSize = new ParticleSystem.MinMaxCurve(1.4f * scale, 3.6f * scale);
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = 1.6f * scale;
-            shape.rotation = new Vector3(90f, 0f, 0f);
-            ParticleSystem.VelocityOverLifetimeModule rise = ps.velocityOverLifetime;
-            rise.x = new ParticleSystem.MinMaxCurve(-0.8f * scale, 1.1f * scale);
-            rise.y = new ParticleSystem.MinMaxCurve(3.5f * scale * speedScale, 7.5f * scale * speedScale);
-            rise.z = new ParticleSystem.MinMaxCurve(-0.6f * scale, 0.9f * scale);
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 0f;
-            SmokeFx.Bind(ps.GetComponent<ParticleSystemRenderer>(), puff);
-            ps.gameObject.SetActive(true);
-            ps.Play();
-            vents.Add(ps);
-        }
-
-        internal void RefreshHaze(float now)
-        {
-            if (disposed || root == null || now < nextHaze) return;
-            nextHaze = now + 0.5f;
-            CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
-            Camera camera = camMgr != null ? camMgr.mainCamera : null;
-            float rate = 8f * FxBus.Scales.Particles;
-            float rangeSq = hazeRange * hazeRange;
-            for (int i = 0; i < vents.Count; i++)
-            {
-                ParticleSystem ps = vents[i];
-                if (ps == null) continue;
-                bool near = camera != null && (camera.transform.position - ps.transform.position).sqrMagnitude < rangeSq;
-                ParticleSystem.EmissionModule emission = ps.emission;
-                emission.enabled = near && rate > 0.01f;
-                emission.rateOverTime = near ? rate : 0f;
-            }
-        }
-
-        private bool SampleHellSurface(Vector3 localProbe, out Vector3 surfaceLocal)
-        {
-            surfaceLocal = default;
-            Vector3 world = root.transform.TransformPoint(localProbe);
-            Vector3 from = new Vector3(world.x, root.transform.position.y + 2400f, world.z);
-            if (!Physics.Raycast(from, Vector3.down, out RaycastHit hit, 3600f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                return false;
-            if (!HellDimension.IsSurface(hit.collider) || hit.normal.y < 0.45f) return false;
-            surfaceLocal = root.transform.InverseTransformPoint(hit.point);
-            return true;
-        }
-
-        private static Mesh[] LoadMeshes()
-        {
-            var meshes = new Mesh[MeshKeys.Length];
-            for (int i = 0; i < MeshKeys.Length; i++) meshes[i] = SpookAssets.Mesh(MeshKeys[i]);
-            return meshes;
-        }
-
-        private static int PickHellKind(int index)
-        {
-            int mod = index % 20;
-            if (mod == 0 || mod == 6 || mod == 12 || mod == 17) return 3; // hell_monolith (~20%)
-            if (mod == 3 || mod == 10 || mod == 15) return 2;              // hell_arch (~15%)
-            if (mod == 8 || mod == 18) return 4;                           // hell_vent (~10%)
-            return (index & 1) == 0 ? 0 : 1;                               // hell_spire_a / hell_spire_b (~55%)
-        }
-
-        private static bool InHellKeepout(Vector3 probe, IReadOnlyList<Vector3> anchors, float radius)
-        {
-            if (probe.x * probe.x + probe.z * probe.z < 280f * 280f) return true;
-            float south = probe.z - HellRules.SouthShelfZ;
-            if (probe.x * probe.x + south * south < 420f * 420f) return true;
-            if (InEntryCorridor(probe, 340f)) return true;
-            if (anchors != null)
-            {
-                for (int i = 0; i < anchors.Count; i++)
+                if (p.IsAnchorPad)
                 {
-                    float dx = probe.x - anchors[i].x, dz = probe.z - anchors[i].z;
-                    if (dx * dx + dz * dz < 340f * 340f) return true;
+                    Mesh padMesh = FoldMeshKit.Plateau(padIndex % 3);
+                    var padGo = new GameObject("AnchorPad_" + padIndex, typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+                    padGo.layer = PhysicsLayers.Statics;
+                    padGo.transform.SetParent(anchorPadsRoot.transform, false);
+                    padGo.transform.localPosition = pos;
+                    padGo.transform.localRotation = rot;
+                    padGo.transform.localScale = scale;
+                    padGo.GetComponent<MeshFilter>().sharedMesh = padMesh;
+
+                    MeshRenderer mr = padGo.GetComponent<MeshRenderer>();
+                    if (padMat != null) mr.sharedMaterial = padMat;
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+
+                    MeshCollider mc = padGo.GetComponent<MeshCollider>();
+                    mc.sharedMesh = padMesh;
+                    mc.sharedMaterial = terrainPhys;
+
+                    padIndex++;
+                    AnchorPadCount++;
+                    forms++;
+                }
+                else
+                {
+                    float phase = p.OrganicPhase;
+                    float lift = 48f + p.SpineRootDepth * 60f;
+                    float tilt = ((i & 1) == 0 ? 1f : -1f) * (3.5f + p.LobeIrregularity * 18f);
+                    float bob = p.IsCrossSpan ? 4.2f : 7.0f;
+                    plateauBuckets[variant].Add(new PlateauInstance(pos, rot, scale, lift, tilt, phase, bob));
+                    forms++;
                 }
             }
-            return probe.x * probe.x + probe.z * probe.z > radius * radius * 0.92f;
+
+            for (int v = 0; v < 3; v++)
+                plateauMatrices[v] = new Matrix4x4[Mathf.Min(plateauBuckets[v].Count, MaxBatch)];
+
+            // 2. Colossal curved calcified ribcage fly-through arches.
+            FoldRing[] allRings = foldLayout.Rings;
+            int ringCount = Mathf.Min(allRings.Length, MaxBatch);
+            rings = new RingInstance[ringCount];
+            ringMatrices = new Matrix4x4[ringCount];
+            for (int i = 0; i < ringCount; i++)
+            {
+                FoldRing r = allRings[i];
+                Vector3 axis = ToUnity(r.Axis);
+                if (axis.sqrMagnitude < 1e-4f) axis = Vector3.forward;
+                Quaternion axisRot = Quaternion.LookRotation(axis.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, r.CurveTwistDeg);
+                rings[i] = new RingInstance(ToUnity(r.Center), axisRot, r.OuterRadius, r.SpinRateDeg, r.SwayPhase);
+                forms++;
+            }
+
+            // 3. Hanging tapering abyssal stalks descending from upper indigo nebula.
+            FoldCeilingTower[] allCeilings = foldLayout.CeilingTowers;
+            int ceilCount = Mathf.Min(allCeilings.Length, MaxBatch);
+            ceilings = new CeilingInstance[ceilCount];
+            ceilingMatrices = new Matrix4x4[ceilCount];
+            for (int i = 0; i < ceilCount; i++)
+            {
+                FoldCeilingTower c = allCeilings[i];
+                Vector3 scale = new Vector3(c.HalfWidthX * 2f, c.DropLength, c.HalfWidthZ * 2f);
+                Quaternion rot = Quaternion.Euler(c.StalkCurvature * 24f, c.YawDeg, -c.StalkCurvature * 14f);
+                ceilings[i] = new CeilingInstance(ToUnity(c.TopAnchor), rot, scale, c.SwayPhase);
+                forms++;
+            }
+
+            // 4. Floating calcified chitin cover spurs.
+            FoldMonolith[] allMonoliths = foldLayout.Monoliths;
+            int monoCount = Mathf.Min(allMonoliths.Length, MaxBatch);
+            monoliths = new MonolithInstance[monoCount];
+            monolithMatrices = new Matrix4x4[monoCount];
+            for (int i = 0; i < monoCount; i++)
+            {
+                FoldMonolith m = allMonoliths[i];
+                Vector3 scale = new Vector3(m.HalfExtents.X * 2f, m.HalfExtents.Y * 2f, m.HalfExtents.Z * 2f);
+                Quaternion rot = Quaternion.Euler(m.PitchDeg + m.CurveLean * 28f, m.YawDeg, m.RollDeg);
+                float lift = 68f + (i % 6) * 18f;
+                float coverR = Mathf.Max(HellRules.AnomalyPulseCoverRadius, m.BoundingRadius + 140f);
+                monoliths[i] = new MonolithInstance(ToUnity(m.Center), rot, scale, m.BobAmplitude, m.SwayPhase, lift, coverR);
+                forms++;
+            }
+
+            Forms += forms;
         }
 
-        private static bool InEntryCorridor(Vector3 probe, float halfWidth) =>
-            probe.z >= HellRules.SouthShelfZ - 250f && probe.z <= -900f && Mathf.Abs(probe.x) < halfWidth;
+        /// <summary>Updates organic pelagic sway / Spatial Shift and submits GPU-instanced batches for this frame.</summary>
+        internal void Render(float now, float dt)
+        {
+            if (disposed || ownerRoot == null) return;
+            if (Application.isBatchMode) return;
+
+            spatialShift = Mathf.MoveTowards(spatialShift, spatialShiftTarget, Mathf.Clamp(dt, 0f, 0.1f) * 0.28f);
+            float shiftEased = Shifted;
+            float unravelLift = unravel * unravel;
+
+            Material[] mats = SpookAssets.FoldSurfaceMaterials;
+            if (mats == null || mats.Length < 2 || mats[0] == null) return;
+            Material chitinMat = mats[0];
+            Material veinMat = mats[1] != null ? mats[1] : chitinMat;
+            bool instanced = SystemInfo.supportsInstancing && chitinMat.enableInstancing;
+            Matrix4x4 rootWorld = ownerRoot.localToWorldMatrix;
+
+            int draws = 0;
+
+            // 1. Scalloped ossuary islands (3 variant batches).
+            for (int v = 0; v < 3; v++)
+            {
+                List<PlateauInstance> bucket = plateauBuckets[v];
+                int count = Mathf.Min(bucket.Count, plateauMatrices[v].Length);
+                if (count == 0) continue;
+                Matrix4x4[] arr = plateauMatrices[v];
+                for (int i = 0; i < count; i++)
+                {
+                    PlateauInstance p = bucket[i];
+                    float bob = Mathf.Sin(now * 0.44f + p.BobPhase) * p.BobAmp;
+                    float yOff = bob + shiftEased * p.ShiftLift + unravelLift * (145f + p.ShiftLift);
+                    float gentlePitch = Mathf.Sin(now * 0.31f + p.BobPhase) * 1.1f;
+                    float shiftTilt = p.ShiftTiltDeg * (shiftEased + unravelLift * 2.2f);
+                    Quaternion dynRot = p.BaseRot * Quaternion.Euler(gentlePitch + shiftTilt, unravelLift * 18f, -shiftTilt * 0.6f);
+                    arr[i] = rootWorld * Matrix4x4.TRS(p.BasePos + new Vector3(0f, yOff, 0f), dynRot, p.Scale);
+                }
+                SubmitBatch(FoldMeshKit.Plateau(v), 0, chitinMat, arr, count, instanced, ref draws);
+            }
+
+            // 2. Rings of rock to fly through (submesh 0 rock and sinew, submesh 1 the thread of light round the bore).
+            if (rings.Length > 0)
+            {
+                float spinMult = 1f + shiftEased * 0.55f + unravelLift * 1.25f;
+                for (int i = 0; i < rings.Length; i++)
+                {
+                    RingInstance r = rings[i];
+                    float roll = (now * r.SpinRateDeg * spinMult + r.Phase * 40f) % 360f;
+                    float bob = Mathf.Sin(now * 0.38f + r.Phase) * (2.4f + unravelLift * 30f);
+                    Quaternion rot = r.AxisRot * Quaternion.Euler(0f, 0f, roll);
+                    ringMatrices[i] = rootWorld * Matrix4x4.TRS(r.Center + new Vector3(0f, bob, 0f), rot, Vector3.one * r.Radius);
+                }
+                Mesh ringMesh = FoldMeshKit.GeodesicRing;
+                SubmitBatch(ringMesh, 0, chitinMat, ringMatrices, rings.Length, instanced, ref draws);
+                if (ringMesh.subMeshCount > 1)
+                    SubmitBatch(ringMesh, 1, veinMat, ringMatrices, rings.Length, instanced, ref draws);
+            }
+
+            // 3. Rocks that hang from above, nearly still.
+            if (ceilings.Length > 0)
+            {
+                for (int i = 0; i < ceilings.Length; i++)
+                {
+                    CeilingInstance c = ceilings[i];
+                    float yDrop = -shiftEased * 48f + Mathf.Sin(now * 0.22f + c.Phase) * 4.2f + unravelLift * 220f;
+                    float swayX = Mathf.Sin(now * 0.25f + c.Phase) * 0.6f;
+                    float swayZ = Mathf.Cos(now * 0.21f + c.Phase * 1.3f) * 0.6f;
+                    Quaternion rot = c.Rot * Quaternion.Euler(swayX, 0f, swayZ);
+                    ceilingMatrices[i] = rootWorld * Matrix4x4.TRS(c.TopPos + new Vector3(0f, yDrop, 0f), rot, c.Scale);
+                }
+                SubmitBatch(FoldMeshKit.CeilingMonolith, 0, chitinMat, ceilingMatrices, ceilings.Length, instanced, ref draws);
+            }
+
+            // 4. Floating rocks, the cover from a pulse.
+            if (monoliths.Length > 0)
+            {
+                for (int i = 0; i < monoliths.Length; i++)
+                {
+                    MonolithInstance m = monoliths[i];
+                    float bob = Mathf.Sin(now * (0.42f + shiftEased * 0.25f) + m.BobPhase) * (m.BobAmp * 0.65f);
+                    float yOff = bob + shiftEased * m.ShiftLift + unravelLift * (180f + m.ShiftLift * 1.5f);
+                    Quaternion rot = m.BaseRot * Quaternion.Euler(
+                        Mathf.Sin(now * 0.26f + m.BobPhase) * 2.2f,
+                        (now * (2.5f + shiftEased * 4f) + m.BobPhase * 15f) % 360f,
+                        0f);
+                    monolithMatrices[i] = rootWorld * Matrix4x4.TRS(m.BasePos + new Vector3(0f, yOff, 0f), rot, m.Scale);
+                }
+                SubmitBatch(FoldMeshKit.FloatingSlab, 0, chitinMat, monolithMatrices, monoliths.Length, instanced, ref draws);
+            }
+
+            LastDrawCalls = draws;
+        }
+
+        /// <summary>
+        /// Whether the pilot is safe from a pulse: high enough, behind a floating or hanging rock, or with an island in between.
+        /// Rocks are taken where they stand now, after the shift.
+        /// </summary>
+        internal bool IsShieldedFromPulse(Vector3 playerLocal, Vector3 pulseOriginLocal)
+        {
+            if (playerLocal.y >= HellRules.AnomalyPulseSafeAltitude) return true;
+
+            for (int i = 0; i < monoliths.Length; i++)
+            {
+                MonolithInstance m = monoliths[i];
+                if (HellRules.Covered(ToVec(playerLocal), ToVec(pulseOriginLocal), ToVec(m.BasePos + Vector3.up * (Shifted * m.ShiftLift)), m.CoverRadius)) return true;
+            }
+
+            if (layout != null)
+            {
+                FoldCeilingTower[] towers = layout.CeilingTowers;
+                for (int i = 0; i < towers.Length; i++)
+                {
+                    FoldCeilingTower c = towers[i];
+                    float dx = playerLocal.x - c.TopAnchor.X;
+                    float dz = playerLocal.z - c.TopAnchor.Z;
+                    float r = c.BoundingRadiusXZ + 180f;
+                    if (dx * dx + dz * dz <= r * r && playerLocal.y >= c.BottomY - 220f && playerLocal.y <= c.TopAnchor.Y + 120f
+                        && dx * (c.TopAnchor.X - pulseOriginLocal.x) + dz * (c.TopAnchor.Z - pulseOriginLocal.z) >= 0f)
+                        return true;
+                }
+
+                Vector3 seg = playerLocal - pulseOriginLocal;
+                float segLenSq = seg.sqrMagnitude;
+                if (segLenSq > 100f)
+                {
+                    for (int v = 0; v < plateauBuckets.Length; v++)
+                    for (int i = 0; i < plateauBuckets[v].Count; i++)
+                    {
+                        PlateauInstance p = plateauBuckets[v][i];
+                        Vector3 pc = p.BasePos + new Vector3(0f, Shifted * p.ShiftLift - p.Scale.y * 0.35f, 0f);
+                        float t = Mathf.Clamp01(Vector3.Dot(pc - pulseOriginLocal, seg) / segLenSq);
+                        if (t <= 0.08f || t >= 0.96f) continue;
+                        Vector3 closest = pulseOriginLocal + seg * t;
+                        float dx = closest.x - pc.x;
+                        float dz = closest.z - pc.z;
+                        float dy = closest.y - pc.y;
+                        float rad = Mathf.Max(p.Scale.x, p.Scale.z) * 0.85f;
+                        if (dx * dx + dz * dz <= rad * rad && Mathf.Abs(dy) <= p.Scale.y * 0.75f)
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void SubmitBatch(Mesh mesh, int submesh, Material material, Matrix4x4[] matrices, int count, bool instanced, ref int draws)
+        {
+            if (mesh == null || material == null || count <= 0) return;
+            if (instanced)
+            {
+                Graphics.DrawMeshInstanced(mesh, submesh, material, matrices, count, null, ShadowCastingMode.Off, false, 0);
+                draws++;
+            }
+            else
+            {
+                for (int i = 0; i < count; i++)
+                    Graphics.DrawMesh(mesh, matrices[i], material, 0, null, submesh, null, ShadowCastingMode.Off, false);
+                draws += count;
+            }
+        }
 
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
-            vents.Clear();
-            if (root != null) Object.Destroy(root);
-            root = null;
+            if (anchorPadsRoot != null) Object.Destroy(anchorPadsRoot);
+            anchorPadsRoot = null;
+            ownerRoot = null;
+            layout = null;
+            for (int v = 0; v < 3; v++)
+            {
+                plateauBuckets[v].Clear();
+                plateauMatrices[v] = null;
+            }
+            rings = Array.Empty<RingInstance>();
+            ringMatrices = Array.Empty<Matrix4x4>();
+            ceilings = Array.Empty<CeilingInstance>();
+            ceilingMatrices = Array.Empty<Matrix4x4>();
+            monoliths = Array.Empty<MonolithInstance>();
+            monolithMatrices = Array.Empty<Matrix4x4>();
             Forms -= forms;
             forms = 0;
+            AnchorPadCount = 0;
+            LastDrawCalls = 0;
             if (counted) { Count--; counted = false; }
         }
     }
 
-    private sealed class VentRunner : MonoBehaviour
-    {
-        internal Handle Owner;
-        private void Update() => Owner?.RefreshHaze(Time.time);
-        private void OnDestroy() => Owner?.Dispose();
-    }
-
-    private static float Next(System.Random random) => (float)random.NextDouble();
-
-    private static Gradient Ash
-    {
-        get
-        {
-            if (ash != null) return ash;
-            ash = new Gradient();
-            ash.SetKeys(
-                new[] { new GradientColorKey(new Color(.85f, .34f, .12f), 0f),
-                    new GradientColorKey(new Color(.24f, .20f, .18f), .22f),
-                    new GradientColorKey(new Color(.09f, .085f, .085f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(.65f, .08f),
-                    new GradientAlphaKey(.35f, .55f), new GradientAlphaKey(0f, 1f) });
-            return ash;
-        }
-    }
+    private static Vector3 ToUnity(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
+    private static Vec3 ToVec(Vector3 v) => new Vec3(v.x, v.y, v.z);
 }

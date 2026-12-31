@@ -135,6 +135,12 @@ internal sealed class OpsTerrain : IOpsGround
     private static Collider lastHit;
     private static bool lastHitIsTerrain;
 
+    internal static void ClearCache()
+    {
+        lastHit = null;
+        lastHitIsTerrain = false;
+    }
+
     // Reading a collider's name builds a new string every time, and neighbouring rays nearly always hit the same tile.
     private static bool IsTerrain(Collider collider)
     {

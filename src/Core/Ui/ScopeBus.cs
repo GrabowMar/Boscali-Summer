@@ -5,7 +5,7 @@ using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Ui;
 
-public enum ScopeTone : byte { Ink, Hi, Dim, Faint, Amber, Red, Plate, Bg, White }
+public enum ScopeTone : byte { Ink, Hi, Dim, Faint, Amber, Red, Plate, Bg, White, Friend, Foe }
 
 public enum GaugeKind : byte { Arc, Ring, Bars, Bar, Needle, Mode }
 
@@ -170,7 +170,8 @@ internal struct WingBoardMember
     public int Number;
     public string Name;
     public WingState State;
-    public float X, Y;
+    /// <summary>Metres right, ahead and above of the pilot, seen along his level heading.</summary>
+    public float X, Y, Up;
 
     public float HeadingDeg;
 
@@ -227,10 +228,6 @@ internal struct WingBoardScope
 public delegate bool ScopeProvider<T>(out T data);
 public delegate bool GaugeProvider(out GaugeSpec spec);
 
-/// <summary>
-/// Lets extensions offer live cockpit data (approach, docking, strikes, wing) and small gauges that the TAC BOARD asks for
-/// when it draws, without either side knowing the other.
-/// </summary>
 internal static class ScopeBus
 {
     private static class Slot<T>

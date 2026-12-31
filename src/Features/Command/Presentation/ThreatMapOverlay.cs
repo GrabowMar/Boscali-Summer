@@ -66,21 +66,27 @@ internal sealed class ThreatMapOverlay : ILateTickRunner, ISceneService
         foreach (GameObject zone in nativeZones) if (zone != null) AvBind.Active(zone, visible);
     }
 
-    internal static void DrawSatellite(SatelliteInk target)
+    internal static float GetSensorRange(Unit unit) =>
+        unit != null && !unit.disabled ? SensorRange(unit) : 0f;
+
+    internal static float GetAaWeaponRange(Unit unit) =>
+        unit != null && !unit.disabled ? AaWeaponRange(unit) : 0f;
+
+    internal static void DrawSatellite(SatelliteInk target, bool includeSelected = false)
     {
         if (active == null || active.settings == null || !active.settings.Enabled.Value) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map == null) return;
         var track = SatelliteOverlay.Hovered as UnitMapIcon;
-        if (track == null && map.selectedIcons.Count > 0) track = map.selectedIcons[0] as UnitMapIcon;
+        if (track == null && includeSelected && map.selectedIcons.Count > 0) track = map.selectedIcons[0] as UnitMapIcon;
         Unit unit = track != null ? track.unit : null;
         if (Time.unscaledTime >= active.nextSample || unit != active.lastUnit || map.HQ != active.observer) active.Read(map, unit);
         for (int i = 0; i < active.count; i++)
         {
             Sample s = active.samples[i];
-            target.Range(s.Position, s.Sensor, new Color32(117, 220, 213, 205), false);
-            target.Range(s.Position, s.Weapon, new Color32(241, 187, 127, 188), true);
-            target.Range(s.Position, s.Zone, new Color32(245, 158, 120, 190), true);
+            target.Range(s.Position, s.Sensor, new Color32(72, 232, 245, 225), false);
+            target.Range(s.Position, s.Weapon, new Color32(246, 84, 76, 225), false);
+            target.Range(s.Position, s.Zone, new Color32(245, 130, 72, 200), true);
         }
     }
 
@@ -108,10 +114,23 @@ internal sealed class ThreatMapOverlay : ILateTickRunner, ISceneService
         int id = unit.GetInstanceID();
         if (sensorRangeCache.TryGetValue(id, out float cached)) return cached;
         float best = 0f;
+        if (unit.radar is Radar directRadar && directRadar != null)
+        {
+            float range = directRadar.RadarParameters.maxRange > 0f
+                ? directRadar.RadarParameters.maxRange
+                : directRadar.GetRadarRange();
+            if (float.IsFinite(range) && range > best) best = range;
+        }
         foreach (TargetDetector detector in AircraftParts.Find<TargetDetector>(unit, false))
         {
-            // The radar's own reach: GetRadarRange shrinks under a jam and this is kept for the whole mission.
-            if (detector is Radar radar && radar.RadarParameters.maxRange > best) best = radar.RadarParameters.maxRange;
+            // Prefer radar maxRange so jamming does not shrink the tactical ring.
+            if (detector is Radar radar)
+            {
+                float range = radar.RadarParameters.maxRange > 0f
+                    ? radar.RadarParameters.maxRange
+                    : radar.GetRadarRange();
+                if (float.IsFinite(range) && range > best) best = range;
+            }
             else if (detector.GetVisualRange() > best) best = detector.GetVisualRange();
         }
         float result = float.IsFinite(best) ? best : 0f;
@@ -129,13 +148,19 @@ internal sealed class ThreatMapOverlay : ILateTickRunner, ISceneService
                 : null;
             return info != null ? info.targetRequirements.maxRange : 0f;
         }
+        return AaWeaponRange(unit);
+    }
+
+    private static float AaWeaponRange(Unit unit)
+    {
         float best = 0f;
+        if (unit.weaponStations == null) return best;
         foreach (WeaponStation station in unit.weaponStations)
         {
             WeaponInfo info = station != null ? station.WeaponInfo : null;
             if (info != null && (info.effectiveness.antiAir > 0f || info.effectiveness.antiMissile > 0f))
                 best = Mathf.Max(best, info.targetRequirements.maxRange);
         }
-        return best;
+        return float.IsFinite(best) ? best : 0f;
     }
 }

@@ -76,6 +76,7 @@ internal sealed partial class SqdMfdPanel
         p.Section(AvIcon.UsersGroup, MfdStrings.Squadron.YourPilot, null);
         studioFlyAs = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FliesNext, FliesNextText,
             () => StepFlyAs(-1), () => StepFlyAs(1), valueMax: 160f));
+        AvTip.Set(studioFlyAs.Rect, MfdStrings.Tips.FliesNext);
     }
 
     private void BuildInsigniaSubPage(AvFlow p)
@@ -87,7 +88,7 @@ internal sealed partial class SqdMfdPanel
             Reticle = true,
             Cover = false
         };
-        AvCard squadronCard = new AvCard(p.Content, Console.Ticker, half, null, true);
+        AvCard squadronCard = new AvCard(p.Content, Console.Ticker, half);
         studioSquadronField = squadronCard.Flow.Add(new AvField(squadronCard.Flow.Content, MfdStrings.Squadron.SquadronName, 24,
             value => settings.SquadronName.Value = value ?? string.Empty));
         studioSquadronField.Text = squadronName;
@@ -273,7 +274,7 @@ internal sealed partial class SqdMfdPanel
         skillBoard = p.Add(new SkillBoard(p.Content, Console.Ticker, lanes, SelectSkill), 1f);
         skillRows.AddRange(skillBoard.Rows); skillBranches.AddRange(skillBoard.Branches);
 
-        skillDetailCard = new AvCard(p.Content, Console.Ticker, p.Inner, null, true);
+        skillDetailCard = new AvCard(p.Content, Console.Ticker, p.Inner);
         skillStripTitle = skillDetailCard.Flow.Add(new AvNote(skillDetailCard.Flow.Content, AvTextRole.Head) { MinHeight = 14f, StretchText = true });
         skillStripEffect = skillDetailCard.Flow.Add(new AvNote(skillDetailCard.Flow.Content, AvTextRole.DataStrong) { MinHeight = 14f, StretchText = true });
         skillStripDetail = skillDetailCard.Flow.Add(new AvNote(skillDetailCard.Flow.Content, AvTextRole.ProseSmall) { MinHeight = 18f, StretchText = true });
@@ -355,7 +356,7 @@ internal sealed partial class SqdMfdPanel
             if (selected.Unlocked)
             {
                 Color ready = AvInk.State(AvState.Ready);
-                skillDetailCard?.SetHighlight(Color.clear, ready);
+                skillDetailCard?.SetHighlight(null, null);
                 skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
                 skillStripTitle.Color = ready;
                 skillStripEffect.Set(MfdStrings.Squadron.HeldGrade(grade));
@@ -363,7 +364,7 @@ internal sealed partial class SqdMfdPanel
             }
             else if (!selected.Affordable)
             {
-                skillDetailCard?.SetHighlight(Color.clear, AvInk.Frame);
+                skillDetailCard?.SetHighlight(null, null);
                 skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
                 skillStripTitle.Color = AvInk.Ink;
                 skillStripEffect.Set(MfdStrings.Squadron.LockedReason(BlockReason(selected)));
@@ -372,7 +373,7 @@ internal sealed partial class SqdMfdPanel
             else
             {
                 Color picked = AvInk.Select;
-                skillDetailCard?.SetHighlight(Color.clear, picked);
+                skillDetailCard?.SetHighlight(null, null);
                 skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
                 skillStripTitle.Color = picked;
                 skillStripEffect.Set(grade);
@@ -551,9 +552,9 @@ internal sealed partial class SqdMfdPanel
 
         public override void Restyle()
         {
-            Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
+            Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface), s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color picked = AvInk.Select;
-            Color fill = state == SkillNodeState.Locked ? s0 : state == SkillNodeState.Selected ? s3 : (state == SkillNodeState.Open && hover) ? s3 : s2;
+            Color fill = state == SkillNodeState.Locked ? s2.WithAlpha(.35f) : state == SkillNodeState.Selected ? s3 : (state == SkillNodeState.Open && hover) ? s3 : s2;
             Color accent = state switch
             {
                 SkillNodeState.Held => AvInk.State(AvState.Ready),

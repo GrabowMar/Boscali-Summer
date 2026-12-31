@@ -64,11 +64,18 @@ internal static class MfdFieldLog
         if (entryCache.TryGetValue(entry, out CachedEntry cached)) return cached;
         cached = new CachedEntry
         {
-            Sentence = StrUiKit.Sentence(entry.Text),
+            Sentence = FormatSentence(entry.Text),
             Tone = LogLine.Tone(entry.Text),
         };
         entryCache.Add(entry, cached);
         return cached;
+    }
+
+    private static string FormatSentence(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        string trimmed = text.Trim();
+        return trimmed.Length > 1 ? char.ToUpperInvariant(trimmed[0]) + trimmed.Substring(1) : trimmed.ToUpperInvariant();
     }
 
     private static RowPalette ReadRowPalette() => new RowPalette(
@@ -114,7 +121,8 @@ internal static class MfdFieldLog
     }
 
     private static RectTransform root, headerRoot, collapsedRoot, scrollHost;
-    private static AvFrame back, headerBand, badgePill, segWell, collapsedHitFrame, collapsedBadge;
+    private static Image topRule;
+    private static AvFrame back, badgePill, segWell, collapsedHitFrame, collapsedBadge;
     private static AvEdgeFade bottomFade;
     private static AvScrollView scrollView;
     private static TMP_Text titleIcon, titleLabel, badgeText;
@@ -124,7 +132,7 @@ internal static class MfdFieldLog
     private static readonly List<RowSlot> rows = new List<RowSlot>(MaxRows);
 
     private static bool folded = true;
-    private static bool collapsedHover;
+    private static bool collapsedHover, collapsedThreat;
     private static int filter;
     private static int revision = int.MinValue;
     private static int lastStyleGen = -1;
@@ -228,12 +236,17 @@ internal static class MfdFieldLog
                 AvBind.Color(collapsedIcon, ToneColor(tone));
                 AvText.Set(collapsedStamp, chosen.Stamp);
                 AvText.Set(collapsedMessage, chosenCached.Sentence);
-                AvBind.Color(collapsedMessage, tone != AvState.Inert
+                // Only a shot at the player fills the strip; other news keeps its colour on the sign.
+                collapsedThreat = LogLine.Threat(chosen.Text);
+                PaintCollapsed();
+                AvBind.Color(collapsedMessage, collapsedThreat || tone != AvState.Inert
                     ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary)
                     : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim));
             }
             else
             {
+                collapsedThreat = false;
+                PaintCollapsed();
                 AvIcons.Set(collapsedIcon, AvIcon.ListDetails, 14f);
                 AvBind.Color(collapsedIcon, AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled));
                 AvText.Set(collapsedStamp, MfdStrings.Chrome.EmptyStamp);
@@ -464,6 +477,8 @@ internal static class MfdFieldLog
         return AvIcon.Burst;
     }
 
+    private static bool Urgent(AvState tone) => tone == AvState.Danger || tone == AvState.Caution;
+
     private static Color ToneColor(AvState tone)
     {
         switch (tone)
@@ -490,6 +505,8 @@ internal static class MfdFieldLog
         back.Shadow = 0f;
         back.raycastTarget = true;
         AvLay.Fill(back.rectTransform);
+        topRule = AvLay.Solid(root, "TopRule", Color.clear);
+        topRule.raycastTarget = false;
 
         BuildHeader();
         BuildCollapsed();
@@ -507,10 +524,6 @@ internal static class MfdFieldLog
     private static void BuildHeader()
     {
         headerRoot = AvLay.Child(root, "Header");
-
-        headerBand = AvFrame.Add(headerRoot, "Band", default);
-        headerBand.Stroke = 0f;
-        AvLay.Fill(headerBand.rectTransform);
         titleIcon = AvIcons.Make(headerRoot, AvIcon.Broadcast, 18f, Color.white);
         titleIcon.raycastTarget = false;
 
@@ -621,6 +634,7 @@ internal static class MfdFieldLog
         float h = Height;
         root.sizeDelta = new Vector2(w, h);
         AvLay.Fill(back.rectTransform);
+        MfdChromeLay.Place(topRule.rectTransform, new Rect(14f, 0f, w - 28f, 1f));
 
         headerRoot.gameObject.SetActive(!folded);
         collapsedRoot.gameObject.SetActive(folded);
@@ -677,19 +691,14 @@ internal static class MfdFieldLog
         MfdChromeLay.PaintSurface(back);
         Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(1f);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        back.SetBracket(6f, select.WithAlpha(0.42f));
-        back.SetTopSpecular(ink.WithAlpha(0.07f));
-        Color neutralBadge = select.WithAlpha(.12f);
-        headerBand.Paint(AvInk.Surface, Color.clear);
+        topRule.color = AvInk.Hairline.WithAlpha(.6f);
 
-        if (titleIcon != null) titleIcon.color = select;
+        if (titleIcon != null) titleIcon.color = ink;
         titleLabel.color = ink;
-        badgePill.Paint(neutralBadge, Color.clear);
-        badgeText.color = select;
-        segWell.Stroke = 1f;
-        segWell.Paint(sunken, AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.55f));
+        badgePill.Paint(Color.clear, Color.clear);
+        badgeText.color = dim;
+        segWell.Paint(Color.clear, Color.clear);
         if (bottomFade != null) bottomFade.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert));
         if (scrollView != null) scrollView.Restyle();
 
@@ -698,8 +707,8 @@ internal static class MfdFieldLog
 
         PaintCollapsed();
         collapsedStamp.color = dim;
-        collapsedBadge.Paint(neutralBadge, Color.clear);
-        collapsedBadgeText.color = select;
+        collapsedBadge.Paint(Color.clear, Color.clear);
+        collapsedBadgeText.color = dim;
         if (collapsedFoldBtn != null) collapsedFoldBtn.Restyle();
 
         RowPalette rowPal = ReadRowPalette();
@@ -713,7 +722,11 @@ internal static class MfdFieldLog
     {
         if (collapsedHitFrame == null) return;
         Color hoverFill = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised).WithAlpha(0.4f);
-        collapsedHitFrame.Paint(collapsedHover ? hoverFill : Color.clear, Color.clear);
+        // A deep red under light text: thin dark letters wash out on the bright one.
+        Color fill = collapsedThreat ? Color.Lerp(AvStyleHost.FuiColor("danger", AvTheme.Alert), AvInk.Ground, .5f) : collapsedHover ? hoverFill : Color.clear;
+        collapsedHitFrame.Paint(fill, Color.clear);
+        if (!collapsedThreat) return;
+        collapsedIcon.color = collapsedStamp.color = collapsedBadgeText.color = AvInk.Ink;
     }
 
     private static void PaintRow(RowSlot slot) => PaintRow(slot, ReadRowPalette());
@@ -724,10 +737,9 @@ internal static class MfdFieldLog
         bool toned = slot.Tone != AvState.Inert;
 
         slot.Back.Paint(slot.Hover && slot.HasPlace ? pal.Raised.WithAlpha(0.65f) : Color.clear, Color.clear);
-        slot.Back.SetLeftBar(3f, toned ? toneColor : pal.Hairline);
         AvBind.Color(slot.Stamp, pal.Dim);
         AvBind.Color(slot.Icon, toned ? toneColor : pal.Dim);
-        AvBind.Color(slot.Message, slot.Important || (slot.Hover && slot.HasPlace) ? pal.Ink : pal.Dim);
+        AvBind.Color(slot.Message, Urgent(slot.Tone) ? toneColor : slot.Important || (slot.Hover && slot.HasPlace) ? pal.Ink : pal.Dim);
         AvBind.Color(slot.Locate, slot.Hover ? pal.Select : pal.Dim);
     }
 
@@ -736,15 +748,14 @@ internal static class MfdFieldLog
         if (seg == null) return;
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
-        Color raised = AvStyleHost.FuiColor("inert", AvTheme.SurfaceRaised).WithAlpha(1f);
         Color hoverFill = AvStyleHost.FuiColor("surface", AvTheme.Surface);
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
 
         if (seg.Active)
         {
-            seg.Frame.Paint(Color.Lerp(raised, select, 0.14f), Color.clear);
-            seg.Frame.SetBottomBar(2f, select);
-            seg.Label.color = select;
+            seg.Frame.Paint(select.WithAlpha(0.07f), Color.clear);
+            seg.Frame.SetBottomBar(2f, ink);
+            seg.Label.color = ink;
         }
         else
         {
@@ -801,9 +812,10 @@ internal static class MfdFieldLog
             Object.Destroy(root.gameObject);
         }
         root = headerRoot = collapsedRoot = scrollHost = null;
-        back = headerBand = badgePill = segWell = collapsedHitFrame = collapsedBadge = null;
+        back = badgePill = segWell = collapsedHitFrame = collapsedBadge = null;
         bottomFade = null;
         scrollView = null;
+        topRule = null;
         titleIcon = titleLabel = badgeText = null;
         collapsedIcon = collapsedStamp = collapsedMessage = collapsedBadgeText = null;
         foldBtn = collapsedFoldBtn = null;

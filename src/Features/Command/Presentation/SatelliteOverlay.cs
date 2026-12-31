@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 internal enum SatelliteMode { Tactical, Logistics, Ops }
 
 // All symbols share one canvas mesh. The colour imagery, geographical ink and contacts invalidate independently.
-internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
+internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler
 {
     internal enum Shape : byte { Site, Unknown, Vehicle, Aircraft, Rotor, Ship, Airfield, Missile, Objective, Armor, Truck, Radar, Artillery }
     private struct Contact
@@ -93,6 +93,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private readonly List<AirbaseMapIcon> fieldIcons = new List<AirbaseMapIcon>(32);
     private readonly AvQuadBuffer fieldQuads = new AvQuadBuffer(AirfieldMarks.Room) { Hashing = false };
     private MapIcon hover;
+    private bool testHoverPinned;
     private float nextSample, pixel = 1f, symbolScale = 1f, contactDetail = 1f;
     private float oldestEnemySighting = float.PositiveInfinity;
     internal static MapIcon Hovered => CurrentView ? active.hover : null;
@@ -104,7 +105,11 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     {
         if (active == null || active.transform.parent != image)
         {
-            if (active != null) Destroy(active.gameObject);
+            if (active != null)
+            {
+                if (active.ink != null) Destroy(active.ink.gameObject);
+                Destroy(active.gameObject);
+            }
             if (theaterLayers != null) Destroy(theaterLayers.gameObject);
             RectTransform root = AvLay.Child(image, "NOAvionics.SatelliteContacts");
             AvLay.Fill(root);
@@ -210,6 +215,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     {
         if (active != null)
         {
+            active.testHoverPinned = false;
             active.SetHover(null);
             active.sampled = false;
             active.nextSample = 0f;
@@ -232,6 +238,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     internal static void Hide(bool park)
     {
         if (active == null) return;
+        active.testHoverPinned = false;
         active.SetHover(null);
         active.sampled = false;
         active.meshCapped = false;
@@ -255,6 +262,8 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             active.observer = owner.HQ;
             active.side = side;
         }
+        if (active.hover != null && (ReliefNavigator.Grabbing || ReliefNavigator.Turning || MapContextCard.Visible))
+            active.SetHover(null);
         active.map = owner;
         moved |= observerChanged || !active.sampled;
         active.ink.Refresh(owner, moved);
@@ -378,7 +387,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         }
         if (marks.Count <= 400 && highlighted.Count <= 200) meshCapped = false;
         if (hash != signature) { signature = hash; SetVerticesDirty(); }
-        if (hover != null || (Mode == SatelliteMode.Logistics && !MapUiPointer.OverControls()))
+        if (!testHoverPinned && (hover != null || (Mode == SatelliteMode.Logistics && !MapUiPointer.OverControls())))
             SetHover(Pick(Input.mousePosition, MapUiPointer.UiCamera(map.maximizedMapCanvas)));
     }
 
@@ -620,11 +629,29 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     }
     public void OnPointerEnter(PointerEventData e) => SetHover(Pick(e.position, e.enterEventCamera));
     public void OnPointerExit(PointerEventData e) => SetHover(null);
+    public void OnPointerMove(PointerEventData e)
+    {
+        if (ReliefNavigator.Grabbing || ReliefNavigator.Turning || MapContextCard.Visible)
+        {
+            SetHover(null);
+            return;
+        }
+        SetHover(Pick(e.position, e.enterEventCamera));
+    }
+
+    internal static void SetHoveredForTest(MapIcon icon)
+    {
+        if (active == null) return;
+        active.testHoverPinned = icon != null;
+        active.SetHover(icon);
+    }
+
     private void SetHover(MapIcon next)
     {
         if (hover == next || map == null) return;
         if (hover is AirbaseMapIcon || next is AirbaseMapIcon) nextSample = 0f; // the ring follows at once
         hover = next;
+        if (ink != null) ink.Invalidate();
         if (next != null) map.DisplayTooltip(next);
         else map.HideTooltip();
     }

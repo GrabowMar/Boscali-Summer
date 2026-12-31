@@ -2,12 +2,14 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
 /// <summary>
 /// Draws light phenomena in the sky: halo and sundogs under thin high cloud, rainbows in showers, a glory above a cloud
-/// deck and meteors on clear nights.
+/// deck and meteors on clear nights. Textures and quads are lazily built per phenomenon only when first visible
+/// (zero startup hitch and zero unused VRAM on clear days).
 /// </summary>
 internal sealed class SkyOptics
 {
@@ -19,23 +21,28 @@ internal sealed class SkyOptics
         public Material Mat;
         public MeshRenderer Renderer;
         public float Level;
+        public Color Tint = Color.white;
     }
 
-    // Baked once per session: some 370,000 pixels of maths that never change.
+    // Lazily baked once per session only when each specific phenomenon first activates.
     private static Texture2D haloTex, dogTex, bowTex, gloryTex, meteorTex;
     private Glyph halo, dogLeft, dogRight, bow, glory, meteor;
     private float nextMeteor = 20f, meteorAge = -1f;
     private Vector3 meteorDir, meteorMotion;
 
     internal string Showing =>
-        (halo?.Level > .02f ? "halo " : "") + (dogLeft?.Level > .02f ? "sundogs " : "") + (bow?.Level > .02f ? "rainbow " : "") +
-        (glory?.Level > .02f ? "glory " : "") + (meteorAge >= 0f ? "meteor" : "");
+        (halo != null && halo.Level > .02f ? "halo " : "") +
+        (dogLeft != null && dogLeft.Level > .02f ? "sundogs " : "") +
+        (bow != null && bow.Level > .02f ? "rainbow " : "") +
+        (glory != null && glory.Level > .02f ? "glory " : "") +
+        (meteorAge >= 0f ? "meteor" : "");
 
     internal void Tick(Camera cam, bool enabled, bool haveSky, WeatherViewSample sky, float rainAhead, float cameraAltitude, float lightThrough, float dt, LevelInfo level)
     {
+        byte tier = FxBus.Profile.SkyOpticsTier;
         Light sun = level != null && level.sun != null ? level.sun : RenderSettings.sun;
-        if (!enabled || cam == null || sun == null) { Fade(0f, dt); return; }
-        if (halo == null && !Build()) return;
+        if (!enabled || tier == 0 || cam == null || sun == null) { Fade(0f, dt); return; }
+
         Vector3 eye = cam.cameraToWorldMatrix.MultiplyPoint3x4(Vector3.zero), toSun = -sun.transform.forward;
         float elevation = Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg;
         bool day = elevation > 2f;
@@ -45,30 +52,71 @@ internal sealed class SkyOptics
         float sunlight = baseLight * through;
         float cover = haveSky ? sky.Cover : Mathf.Clamp01(1f - through);
 
-        float ice = haveSky ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4500f, 7000f, sky.CloudBase)) : 0f;
-        float belowIce = haveSky ? Mathf.InverseLerp(sky.CloudBase, sky.CloudBase - 400f, cameraAltitude) : 0f;
-        float thin = day ? Bell(cover, .15f, .45f, .8f) * ice * belowIce * sunlight : 0f;
-        Ease(halo, thin * .32f, dt);
-        Place(halo, eye, toSun, 25f, 1f);
-        float dogs = thin * Mathf.InverseLerp(30f, 8f, elevation);
-        Ease(dogLeft, dogs * .55f, dt);
-        Ease(dogRight, dogs * .55f, dt);
-        Vector3 flat = new Vector3(toSun.x, 0f, toSun.z).normalized;
-        float spread = 22f / Mathf.Max(.35f, Mathf.Cos(elevation * Mathf.Deg2Rad));
-        Vector3 up = Vector3.up * toSun.y;
-        Place(dogLeft, eye, (Quaternion.AngleAxis(-spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, -1f);
-        Place(dogRight, eye, (Quaternion.AngleAxis(spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, 1f);
+        // Tier >= 2 unlocks 22-deg ice halo, sundogs, and cloud-top glory
+        if (tier >= 2)
+        {
+            float ice = haveSky ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4500f, 7000f, sky.CloudBase)) : 0f;
+            float belowIce = haveSky ? Mathf.InverseLerp(sky.CloudBase, sky.CloudBase - 400f, cameraAltitude) : 0f;
+            float thin = day ? Bell(cover, .15f, .45f, .8f) * ice * belowIce * sunlight : 0f;
+            float haloTarget = thin * .32f;
+            if (halo != null || haloTarget > .01f)
+            {
+                if (EnsureHalo())
+                {
+                    Ease(halo, haloTarget, dt);
+                    Place(halo, eye, toSun, 25f, 1f);
+                }
+            }
 
+            float dogs = thin * Mathf.InverseLerp(30f, 8f, elevation);
+            float dogTarget = dogs * .55f;
+            if (dogLeft != null || dogTarget > .01f)
+            {
+                if (EnsureSundogs())
+                {
+                    Ease(dogLeft, dogTarget, dt);
+                    Ease(dogRight, dogTarget, dt);
+                    Vector3 flat = new Vector3(toSun.x, 0f, toSun.z).normalized;
+                    float spread = 22f / Mathf.Max(.35f, Mathf.Cos(elevation * Mathf.Deg2Rad));
+                    Vector3 up = Vector3.up * toSun.y;
+                    Place(dogLeft, eye, (Quaternion.AngleAxis(-spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, -1f);
+                    Place(dogRight, eye, (Quaternion.AngleAxis(spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, 1f);
+                }
+            }
+
+            float above = haveSky ? cameraAltitude - sky.CloudTop : -1f;
+            float glow = haveSky && day && elevation < 60f && cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
+            float gloryLight = baseLight * Mathf.Lerp(through, 1f, Mathf.Clamp01((above - 30f) / 100f));
+            float gloryTarget = glow * .55f * gloryLight;
+            if (glory != null || gloryTarget > .01f)
+            {
+                if (EnsureGlory())
+                {
+                    Ease(glory, gloryTarget, dt);
+                    Place(glory, eye, -toSun, 7f, 1f);
+                }
+            }
+        }
+        else
+        {
+            if (halo != null) Ease(halo, 0f, dt);
+            if (dogLeft != null) Ease(dogLeft, 0f, dt);
+            if (dogRight != null) Ease(dogRight, 0f, dt);
+            if (glory != null) Ease(glory, 0f, dt);
+        }
+
+        // Tier >= 1: rainbows in sunlit showers + clear-night meteors
         float lowAir = Mathf.InverseLerp(12000f, 7000f, cameraAltitude);
         float rainbow = day && elevation < 42f ? Mathf.Clamp01(rainAhead * 4f) * Mathf.InverseLerp(.9f, .55f, cover) * lowAir : 0f;
-        Ease(bow, rainbow * .5f * sunlight, dt);
-        Place(bow, eye, -toSun, 55f, 1f);
-
-        float above = haveSky ? cameraAltitude - sky.CloudTop : -1f;
-        float glow = haveSky && day && elevation < 60f && cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
-        float gloryLight = baseLight * Mathf.Lerp(through, 1f, Mathf.Clamp01((above - 30f) / 100f));
-        Ease(glory, glow * .55f * gloryLight, dt);
-        Place(glory, eye, -toSun, 7f, 1f);
+        float bowTarget = rainbow * .52f * sunlight;
+        if (bow != null || bowTarget > .01f)
+        {
+            if (EnsureRainbow())
+            {
+                Ease(bow, bowTarget, dt);
+                Place(bow, eye, -toSun, 55f, 1f);
+            }
+        }
 
         Meteor(eye, !day && elevation < -10f && cover < .35f && cameraAltitude < 18000f, dt);
     }
@@ -77,23 +125,31 @@ internal sealed class SkyOptics
     {
         if (meteorAge >= 0f)
         {
+            if (!EnsureMeteor()) { meteorAge = -1f; return; }
             meteorAge += dt;
-            const float Life = .7f;
-            float a = meteorAge < .12f ? meteorAge / .12f : Mathf.InverseLerp(Life, .25f, meteorAge);
+            const float Life = .72f;
+            float a = meteorAge < .10f ? meteorAge / .10f : Mathf.InverseLerp(Life, .22f, meteorAge);
             Vector3 dir = (meteorDir + meteorMotion * (meteorAge * .35f)).normalized;
             meteor.Go.transform.SetPositionAndRotation(eye + dir * Range, Quaternion.LookRotation(dir, Vector3.Cross(dir, meteorMotion)));
-            meteor.Go.transform.localScale = new Vector3(Range * .09f, Range * .004f, 1f);
-            SetLevel(meteor, a * .9f);
+            meteor.Go.transform.localScale = new Vector3(Range * .095f, Range * .0042f, 1f);
+            SetLevel(meteor, a * .95f);
             if (meteorAge > Life) { meteorAge = -1f; SetLevel(meteor, 0f); }
             return;
         }
+        if (!clearNight) return;
         nextMeteor -= dt;
-        if (!clearNight || nextMeteor > 0f) return;
+        if (nextMeteor > 0f) return;
         nextMeteor = Random.Range(25f, 70f);
+        if (!EnsureMeteor()) return;
 
         float az = Random.Range(0f, 360f), el = Random.Range(25f, 70f);
         meteorDir = Quaternion.Euler(-el, az, 0f) * Vector3.forward;
         meteorMotion = Vector3.ProjectOnPlane(Quaternion.Euler(0f, Random.Range(-60f, 60f), 0f) * Vector3.down, meteorDir).normalized;
+        // Subtle natural meteor spectral variance (magnesium cyan-white vs sodium warm-amber)
+        float tintRoll = Random.value;
+        meteor.Tint = tintRoll < 0.35f ? new Color(0.82f, 0.98f, 1.0f, 1f)
+            : tintRoll < 0.65f ? new Color(1.0f, 0.96f, 0.88f, 1f)
+            : new Color(1.0f, 0.88f, 0.72f, 1f);
         meteorAge = 0f;
     }
 
@@ -102,23 +158,25 @@ internal sealed class SkyOptics
 
     private static void Ease(Glyph g, float target, float dt)
     {
+        if (g == null) return;
         g.Level = Mathf.MoveTowards(g.Level, target, dt * .25f);
         SetLevel(g, g.Level);
     }
 
     private static void SetLevel(Glyph g, float level)
     {
+        if (g == null) return;
         bool on = level > .01f;
         if (g.Renderer.enabled != on) g.Renderer.enabled = on;
         if (!on) return;
-        var c = new Color(level, level, level, level);
+        var c = new Color(g.Tint.r * level, g.Tint.g * level, g.Tint.b * level, level);
         if (g.Mat.HasProperty(ShaderIds.BaseColor)) g.Mat.SetColor(ShaderIds.BaseColor, c);
         if (g.Mat.HasProperty(ShaderIds.Color)) g.Mat.SetColor(ShaderIds.Color, c);
     }
 
     private static void Place(Glyph g, Vector3 eye, Vector3 dir, float halfAngle, float mirror)
     {
-        if (!g.Renderer.enabled) return;
+        if (g == null || !g.Renderer.enabled) return;
         g.Go.transform.SetPositionAndRotation(eye + dir * Range, Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > .98f ? Vector3.forward : Vector3.up));
         float size = 2f * Range * Mathf.Tan(halfAngle * Mathf.Deg2Rad);
         g.Go.transform.localScale = new Vector3(size * mirror, size, 1f);
@@ -126,43 +184,91 @@ internal sealed class SkyOptics
 
     private void Fade(float target, float dt)
     {
-        if (halo == null) return;
-        Ease(halo, target, dt); Ease(dogLeft, target, dt); Ease(dogRight, target, dt); Ease(bow, target, dt); Ease(glory, target, dt);
+        if (halo != null) Ease(halo, target, dt);
+        if (dogLeft != null) Ease(dogLeft, target, dt);
+        if (dogRight != null) Ease(dogRight, target, dt);
+        if (bow != null) Ease(bow, target, dt);
+        if (glory != null) Ease(glory, target, dt);
         if (meteorAge >= 0f) { meteorAge = -1f; SetLevel(meteor, 0f); }
     }
 
-    private bool Build()
+    private bool EnsureHalo()
     {
+        if (halo != null) return true;
         Material glow = GlowFx.Glow;
         if (glow == null) return false;
-        if (haloTex == null) BakeTextures();
+        if (haloTex == null)
+        {
+            float halo22 = Mathf.Tan(22f * Mathf.Deg2Rad) / .4663f;
+            haloTex = Bake("Halo", 256, (u, v) => Ring(u, v, halo22, .035f, true, .75f));
+        }
         halo = Make(glow, "Halo", haloTex);
-        dogLeft = Make(glow, "SundogL", dogTex);
-        dogRight = Make(glow, "SundogR", dogTex);
-        bow = Make(glow, "Rainbow", bowTex);
-        glory = Make(glow, "Glory", gloryTex);
-        meteor = Make(glow, "Meteor", meteorTex);
         return true;
     }
 
-    private static void BakeTextures()
+    private bool EnsureSundogs()
     {
-        float Tan(float degrees) => Mathf.Tan(degrees * Mathf.Deg2Rad);
-        const float Tan25 = .4663f;
-        float halo22 = Tan(22f) / Tan25, tan55 = Tan(55f);
-        float bow40 = Tan(40f) / tan55, bow42 = Tan(42f) / tan55, bow51 = Tan(51f) / tan55;
-        haloTex = Bake("Halo", 256, (u, v) => Ring(u, v, halo22, .035f, true, .75f));
-        dogTex = Bake("Sundog", 128, Sundog);
-        bowTex = Bake("Rainbow", 512, (u, v) =>
-            Add(Ring(u, v, bow42, .03f, false, .9f), Ring(u, v, bow51, .045f, true, .3f), Inside(u, v, bow40, .07f)));
-        gloryTex = Bake("Glory", 128, (u, v) =>
-            Add(Ring(u, v, .42f, .07f, true, .7f), Ring(u, v, .72f, .07f, true, .45f), Inside(u, v, .2f, .25f)));
-        meteorTex = Bake("Meteor", 64, (u, v) =>
+        if (dogLeft != null) return true;
+        Material glow = GlowFx.Glow;
+        if (glow == null) return false;
+        if (dogTex == null) dogTex = Bake("Sundog", 128, Sundog);
+        dogLeft = Make(glow, "SundogL", dogTex);
+        dogRight = Make(glow, "SundogR", dogTex);
+        return true;
+    }
+
+    private bool EnsureRainbow()
+    {
+        if (bow != null) return true;
+        Material glow = GlowFx.Glow;
+        if (glow == null) return false;
+        if (bowTex == null)
         {
-            float across = Mathf.Exp(-v * v * 30f), along = Mathf.Clamp01((u + 1f) * .5f);
-            float a = across * along * along * (u > .9f ? Mathf.InverseLerp(1f, .9f, u) : 1f);
-            return new Color(1f, .97f, .9f, a);
-        });
+            float tan55 = Mathf.Tan(55f * Mathf.Deg2Rad);
+            float bow40 = Mathf.Tan(40f * Mathf.Deg2Rad) / tan55;
+            float bow42 = Mathf.Tan(42f * Mathf.Deg2Rad) / tan55;
+            float bow51 = Mathf.Tan(51f * Mathf.Deg2Rad) / tan55;
+            bowTex = Bake("Rainbow", 384, (u, v) =>
+            {
+                Color c = Add(Ring(u, v, bow42, .03f, false, .9f), Ring(u, v, bow51, .045f, true, .3f), Inside(u, v, bow40, .07f));
+                // Soften lower horizon cut so rainbow dissolves smoothly into surface mist
+                c.a *= Scalar.SmoothStep(-0.35f, 0.12f, v);
+                return c;
+            });
+        }
+        bow = Make(glow, "Rainbow", bowTex);
+        return true;
+    }
+
+    private bool EnsureGlory()
+    {
+        if (glory != null) return true;
+        Material glow = GlowFx.Glow;
+        if (glow == null) return false;
+        if (gloryTex == null)
+            gloryTex = Bake("Glory", 128, (u, v) =>
+                Add(Ring(u, v, .42f, .07f, true, .7f), Ring(u, v, .72f, .07f, true, .45f), Inside(u, v, .2f, .25f)));
+        glory = Make(glow, "Glory", gloryTex);
+        return true;
+    }
+
+    private bool EnsureMeteor()
+    {
+        if (meteor != null) return true;
+        Material glow = GlowFx.Glow;
+        if (glow == null) return false;
+        if (meteorTex == null)
+        {
+            meteorTex = Bake("Meteor", 64, (u, v) =>
+            {
+                float across = Mathf.Exp(-v * v * 30f), along = Mathf.Clamp01((u + 1f) * .5f);
+                float head = Mathf.Exp(-((u - 0.85f) * (u - 0.85f) * 90f + v * v * 14f)) * 0.65f;
+                float a = Mathf.Clamp01(across * along * along * (u > .9f ? Mathf.InverseLerp(1f, .9f, u) : 1f) + head);
+                return new Color(1f, .98f, .93f, a);
+            });
+        }
+        meteor = Make(glow, "Meteor", meteorTex);
+        return true;
     }
 
     private static Glyph Make(Material glow, string name, Texture2D tex)

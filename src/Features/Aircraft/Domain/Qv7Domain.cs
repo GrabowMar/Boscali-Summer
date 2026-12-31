@@ -37,6 +37,7 @@ internal static class Qv7Domain
     public const float DefaultFuelLevel = 1f;
     public const float MaxSpeedMs = 250f;
     public const float GLimit = 8f;
+    public const float FlyByWireG = 6f; // what full stick asks for: about what the wings give at full speed
     public const float ValueCredits = 38f;
     public const float RadarSize = .06f;
     public const float ArmorTier = 0f;
@@ -184,7 +185,7 @@ internal static class Qv7Domain
 
     public const int RailSet = 0, CentreSet = 1;
     public const float BayLengthM = 3f, BayDepthM = .46f, RailWidthM = .38f, CentreWidthM = .80f;
-    public const float BayDoorSeconds = .7f, BayDoorHoldSec = 3f, BayDoorDeg = 105f;
+    public const float BayDoorSeconds = .5f, BayDoorHoldSec = 3f, BayDoorDeg = 105f;
 
     public static readonly Fs76Domain.Store[] RailStores = { new("AAM3_single_internal", 90f, .23f, .23f, 2.55f) };
     public static readonly Fs76Domain.Store[] CentreStores =
@@ -238,10 +239,10 @@ internal static class Qv7Domain
     public static readonly Cb43Domain.TankSpec[] FuelTanks =
     {
         new Cb43Domain.TankSpec("Fuselage_Center", 700f),
-        new Cb43Domain.TankSpec("Fuselage_Nose", 400f),
+        new Cb43Domain.TankSpec("Fuselage_Tail", 400f), // beside the turbine: little shift as it burns
     };
 
-    public const float PylonWingArea = 3f, ElevonWingArea = .55f, BodyWingArea = 3f;
+    public const float PylonWingArea = 3f, ElevonWingArea = .55f, BodyWingArea = 3f, NoseWingArea = 1.6f; // the chines of the forebody: without their lift the elevons only hold the nose up 6 degrees
     public const float ElevonPitchDeg = 16f, ElevonYawDeg = 12f, ElevonRollDeg = 12f;
 
     // A foot is a wheel that never rolls: a small radius, always braked, a pad for a tyre. The fold belongs to an unseen frame;

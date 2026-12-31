@@ -435,25 +435,21 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             styledHoverP = hoverPilot;
             styledHoverS = hoverServer;
 
-            Color s0 = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground);
-            Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color ink = AvInk.Ink;
             Color dim = AvInk.Dim;
-            Color cy = AvInk.Select;
-            Color selected = Color.Lerp(s3, cy, .12f);
 
-            well.Paint(s0, Color.clear);
+            well.Paint(Color.clear, Color.clear);
 
             bool pilotOn = !serverMode;
-            pilotBtn.Paint(pilotOn ? selected : hoverPilot ? s3 : Color.clear, Color.clear);
-            pilotBar.color = pilotOn ? cy : Color.clear;
+            AvRowChrome.Flat(pilotBtn, pilotOn, hoverPilot);
+            pilotBar.color = Color.clear;
             pilotText.color = pilotOn || hoverPilot ? ink : dim;
-            pilotGlyph.color = pilotOn ? cy : dim;
+            pilotGlyph.color = pilotOn ? ink : dim;
 
-            serverBtn.Paint(serverMode ? selected : hoverServer ? s3 : Color.clear, Color.clear);
-            serverBar.color = serverMode ? cy : Color.clear;
+            AvRowChrome.Flat(serverBtn, serverMode, hoverServer);
+            serverBar.color = Color.clear;
             serverText.color = serverMode || hoverServer ? ink : dim;
-            serverGlyph.color = serverMode ? cy : dim;
+            serverGlyph.color = serverMode ? ink : dim;
         }
     }
 }

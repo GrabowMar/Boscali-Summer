@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 // Scales from 0 hidden -> 1 row (1-8) -> 2 compact rows (9-12) -> capped 2-row scrollable strip (13+ or narrow screens).
 internal sealed class HangarStations
 {
-    private const float ToolWidth = 28f, ToolHeight = 28f, BarGap = 4f, MaxDockWidth = 1440f;
+    private const float ToolWidth = 32f, ToolHeight = 36f, PadX = 12f, PadBottom = 8f, MaxDockWidth = 1440f;
 
     private sealed class Tile : HangarCard
     {
@@ -24,8 +24,6 @@ internal sealed class HangarStations
         private string rawCaption = "", rawName = "", lastCount = "";
         private WeaponMount lastMount;
         private WeaponSelector lastStation;
-
-        protected override bool Grounded => true;
 
         public Tile(RectTransform parent) : base(parent, "Station")
         {
@@ -108,16 +106,16 @@ internal sealed class HangarStations
             float bodyH = Mathf.Max(18f, height - bodyY - (compactRow ? 4f : 5f));
 
             float right = lastCount.Length > 0 ? Mathf.Min(width * 0.42f, AvText.Width(count) + 12f) : 8f;
-            float drawn = width < 175f ? 28f : 44f;
+            float drawn = width < 175f ? 28f : width < 280f ? 44f : 84f;
             AvLay.Place(led.rectTransform, 8f, topY + 6f, 5f, 5f);
             AvLay.Place(indexTag, width - 26f, topY, 18f, topH);
             float capW = Mathf.Max(20f, width - 46f);
             AvLay.Place(caption, 18f, topY, capW, topH);
             HangarCard.FitClip(caption, rawCaption, capW);
 
-            AvLay.Place(picture.rectTransform, 8f, bodyY, drawn, bodyH);
+            HangarIcons.Place(picture, 8f, bodyY, drawn, bodyH);
             AvLay.Place(glyph, 8f, bodyY, 18f, bodyH);
-            float left = lastHasPicture ? drawn + 13f : 30f;
+            float left = lastHasPicture ? drawn + 18f : 30f;
             float nameW = Mathf.Max(20f, width - left - right);
             AvLay.Place(name, left, bodyY, nameW, bodyH);
             HangarCard.FitClip(name, rawName, nameW);
@@ -127,15 +125,14 @@ internal sealed class HangarStations
         protected override void Ink(Color ink, Color dim)
         {
             caption.color = dim;
-            indexTag.color = Selected ? AvInk.Select : AvInk.Muted;
+            indexTag.color = Selected ? ink : AvInk.Muted;
             led.color = blocked ? AvInk.State(AvState.Caution).WithAlpha(0.75f)
-                : Selected ? AvInk.Select
                 : filled ? AvInk.State(AvState.Ready)
                 : AvInk.Hairline;
             name.color = filled ? ink : dim;
             count.color = ink;
             glyph.color = dim;
-            picture.color = Selected ? AvInk.Select : ink;
+            picture.color = ink;
         }
     }
 
@@ -145,7 +142,6 @@ internal sealed class HangarStations
     private readonly AvScrollView scrollView;
     private readonly AvFrame dockBar;
     private readonly TMP_Text dockIcon, dockLabel;
-    private readonly Image dockRule;
     private readonly List<Tile> tiles = new();
     private readonly AvControl collapseBtn, undo, redo, strip;
     private float left, span, bottom, barLeft, barWidth, viewportH, labelMaxW;
@@ -157,7 +153,7 @@ internal sealed class HangarStations
 
     internal float TopEdge => count <= 0 ? bottom + HangarScreen.Edge
         : collapsed ? bottom - ToolHeight
-        : bottom - (ToolHeight + BarGap + viewportH);
+        : bottom - (ToolHeight + viewportH + PadBottom);
 
     public HangarStations(HangarScreen screen, HangarConsole model, AvTicker ticker)
     {
@@ -165,31 +161,25 @@ internal sealed class HangarStations
         this.model = model;
         rect = AvLay.Child(screen.Root, "Stations");
 
-        dockBar = AvFrame.Add(rect, "DockBar", default);
-        dockBar.Radius = 0f;
-        dockBar.Stroke = 1f;
-        dockBar.Shade = 0.045f;
-        dockBar.raycastTarget = true;
+        dockBar = HangarScreen.Pane(rect, "DockBar");
 
-        collapseBtn = screen.Control(dockBar.rectTransform, new AvControl.Spec("", ToggleCollapsed, AvButtonStyle.Quiet, AvIcon.ChevronDown));
+        collapseBtn = screen.Control(rect, new AvControl.Spec("", ToggleCollapsed, AvButtonStyle.Quiet, AvIcon.ChevronDown));
         collapseBtn.SetGlyphSize(13f);
-        collapseBtn.Bracket = 0f;
         AvTip.Set(collapseBtn.Rect, MfdStrings.Hangar.HardpointsCollapseTip);
 
-        dockIcon = AvIcons.Make(dockBar.rectTransform, AvIcon.Crosshair, 13f, Color.white);
+        dockIcon = AvIcons.Make(rect, AvIcon.Crosshair, 18f, Color.white);
         dockIcon.raycastTarget = false;
-        dockLabel = AvText.Make(dockBar.rectTransform, "DockLabel", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
+        dockLabel = AvText.Make(rect, "DockLabel", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
         dockLabel.raycastTarget = false;
         AvText.Fit(dockLabel, false);
-        dockRule = AvLay.Solid(dockBar.rectTransform, "DockRule", Color.clear);
-        dockRule.raycastTarget = false;
 
-        undo = screen.Control(rect, new AvControl.Spec("", () => model.Act(model.Undo), AvButtonStyle.Default, AvIcon.ArrowBackUp));
-        redo = screen.Control(rect, new AvControl.Spec("", () => model.Act(model.Redo), AvButtonStyle.Default, AvIcon.ArrowBackUp));
+        undo = screen.Control(rect, new AvControl.Spec("", () => model.Act(model.Undo), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
+        redo = screen.Control(rect, new AvControl.Spec("", () => model.Act(model.Redo), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
         redo.Glyph.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
-        strip = screen.Control(rect, new AvControl.Spec(MfdStrings.Hangar.EmptyAll, () => model.Act(model.StripAll), AvButtonStyle.Default, AvIcon.Eraser));
+        strip = screen.Control(rect, new AvControl.Spec(MfdStrings.Hangar.EmptyAll, () => model.Act(model.StripAll), AvButtonStyle.Quiet, AvIcon.Eraser));
         strip.SingleLine();
-        strip.SetLabelRole(AvTextRole.Micro);
+        strip.SetLabelRole(AvTextRole.Label);
+        foreach (AvControl tool in new[] { collapseBtn, undo, redo, strip }) tool.Flat = true;
         AvTip.Set(undo.Rect, MfdStrings.Hangar.UndoTip);
         AvTip.Set(redo.Rect, MfdStrings.Hangar.RedoTip);
         AvTip.Set(strip.Rect, MfdStrings.Hangar.EmptyAllTip);
@@ -212,16 +202,9 @@ internal sealed class HangarStations
 
     private void Restyle()
     {
-        AvStyle c = AvStyleHost.FuiStyle("console");
-        float a = Mathf.Clamp(AvConsoleLook.Opacity * 0.94f, 0.38f, 0.97f);
-        Color back = AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert).WithAlpha(a);
-        Color edge = AvStyleHost.Resolve(c.Border, AvTheme.Hairline).WithAlpha(0.75f);
-        dockBar.Paint(back, edge);
-        dockBar.SetLeftBar(2f, AvInk.Select);
-        dockBar.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
+        HangarScreen.PaintPane(dockBar);
         dockIcon.color = AvInk.Select;
-        dockLabel.color = AvInk.Dim;
-        dockRule.color = AvInk.Hairline.WithAlpha(0.55f);
+        dockLabel.color = AvInk.Ink;
         collapseBtn.Restyle();
         scrollView.Restyle();
         foreach (Tile tile in tiles) tile.Restyle();
@@ -232,7 +215,7 @@ internal sealed class HangarStations
         left = deckLeft;
         span = Mathf.Max(0f, deckRight - deckLeft);
         bottom = bottomEdge;
-        barWidth = Mathf.Min(span, MaxDockWidth);
+        barWidth = Mathf.Max(0f, Mathf.Min(span, MaxDockWidth) - 2f * PadX);
         barLeft = left + Mathf.Max(0f, (span - barWidth) * 0.5f);
         Arrange();
     }
@@ -248,38 +231,35 @@ internal sealed class HangarStations
 
         viewportH = layout.VisibleRows * (layout.TileHeight + HangarDockLayout.Gap) - HangarDockLayout.Gap;
         float contentH = layout.TotalRows * (layout.TileHeight + HangarDockLayout.Gap) - HangarDockLayout.Gap;
-        float totalH = collapsed ? ToolHeight : ToolHeight + BarGap + viewportH;
+        float totalH = collapsed ? ToolHeight : ToolHeight + viewportH + PadBottom;
         float topY = bottom - totalH;
-        float offsetX = Mathf.Max(0f, (barWidth - layout.BarWidth) * 0.5f);
 
         AvLay.Place(rect, barLeft, topY, barWidth, totalH);
-        AvLay.Place(dockBar.rectTransform, offsetX, 0f, layout.BarWidth, ToolHeight);
-        AvLay.Place(collapseBtn.Rect, 2f, 2f, 24f, ToolHeight - 4f);
+        AvLay.Place(dockBar.rectTransform, left - barLeft, 0f, span, totalH);
+        AvLay.Place(collapseBtn.Rect, 0f, 3f, 28f, ToolHeight - 6f);
 
-        float stripW = Mathf.Clamp(strip.PreferredWidth + 14f, 96f, Mathf.Max(96f, layout.BarWidth - 2f * (ToolWidth + 4f) - 44f));
+        float stripW = Mathf.Clamp(strip.PreferredWidth + 14f, 96f, Mathf.Max(96f, barWidth - 2f * (ToolWidth + 4f) - 44f));
         float toolsW = stripW + 2f * (ToolWidth + 4f) + 6f;
-        float toolsLeft = offsetX + Mathf.Max(28f, layout.BarWidth - toolsW);
-        float labelStart = 48f;
-        labelMaxW = Mathf.Max(0f, (toolsLeft - offsetX) - labelStart - 10f);
+        float toolsLeft = Mathf.Max(28f, barWidth - toolsW);
+        float labelStart = 60f;
+        labelMaxW = Mathf.Max(0f, toolsLeft - labelStart - 10f);
         bool showDockLabel = labelMaxW >= 72f;
         AvLay.Show(dockIcon, showDockLabel);
         AvLay.Show(dockLabel, showDockLabel);
-        AvLay.Show(dockRule, showDockLabel);
         if (showDockLabel)
         {
-            AvLay.Place(dockIcon, 30f, 7.5f, 13f, 13f);
+            AvLay.Place(dockIcon, 34f, 9f, 18f, 18f);
             AvLay.Place(dockLabel, labelStart, 0f, labelMaxW, ToolHeight);
-            AvLay.Place(dockRule.rectTransform, toolsLeft - offsetX - 5f, 6f, 1f, ToolHeight - 12f);
             if (rawDockLabel.Length > 0) HangarCard.FitClip(dockLabel, rawDockLabel, labelMaxW);
         }
-        AvLay.Place(undo.Rect, toolsLeft + 2f, 2f, ToolWidth, ToolHeight - 4f);
-        AvLay.Place(redo.Rect, toolsLeft + 2f + ToolWidth + 4f, 2f, ToolWidth, ToolHeight - 4f);
-        AvLay.Place(strip.Rect, toolsLeft + 2f + 2f * (ToolWidth + 4f), 2f, stripW, ToolHeight - 4f);
+        AvLay.Place(undo.Rect, toolsLeft + 2f, 3f, ToolWidth, ToolHeight - 6f);
+        AvLay.Place(redo.Rect, toolsLeft + 2f + ToolWidth + 4f, 3f, ToolWidth, ToolHeight - 6f);
+        AvLay.Place(strip.Rect, toolsLeft + 2f + 2f * (ToolWidth + 4f), 3f, stripW, ToolHeight - 6f);
 
         tileHost.gameObject.SetActive(!collapsed);
         if (collapsed) return;
 
-        AvLay.Place(tileHost, offsetX, ToolHeight + BarGap, layout.BarWidth, viewportH);
+        AvLay.Place(tileHost, 0f, ToolHeight, layout.BarWidth, viewportH);
         scrollView.Place(layout.BarWidth, viewportH);
         scrollView.Scroll.vertical = layout.Scrollable;
         scrollView.Scroll.verticalScrollbar = layout.Scrollable ? scrollView.Bar : null;
@@ -315,7 +295,7 @@ internal sealed class HangarStations
     public void Refresh()
     {
         int next = 0, armed = 0;
-        bool stationsOpen = screen.IsOpen("weapons");
+        bool stationsOpen = screen.IsOpen("weapons") || screen.IsOpen("cargo");
         WeaponSelector chosen = model.Station;
         foreach (WeaponSelector station in model.Stations())
         {
@@ -365,10 +345,17 @@ internal sealed class HangarStations
             model.Station = tiles[next].Station;
             if (layout.Scrollable && !collapsed && scrollView.Scroll is AvSmoothScroll smooth)
                 smooth.ScrollToRect(tiles[next].Rect, 6f);
-            if (screen.IsOpen("weapons")) screen.Refresh();
-            else screen.Open("weapons");
+            ShowStation();
             return;
         }
+    }
+
+    // A hold goes to its cargo, except from the weapons page, where the player may want another store in its place.
+    private void ShowStation()
+    {
+        string page = !screen.IsOpen("weapons") && HangarConsole.HoldOf(model.Station) != null ? "cargo" : "weapons";
+        if (screen.IsOpen(page)) screen.Refresh();
+        else screen.Open(page);
     }
 
     private Tile Make()
@@ -379,8 +366,7 @@ internal sealed class HangarStations
             model.Station = tile.Station;
             if (layout.Scrollable && !collapsed && scrollView.Scroll is AvSmoothScroll smooth)
                 smooth.ScrollToRect(tile.Rect, 6f);
-            if (screen.IsOpen("weapons")) screen.Refresh();
-            else screen.Open("weapons");
+            ShowStation();
         };
         tile.RightClicked = () =>
         {

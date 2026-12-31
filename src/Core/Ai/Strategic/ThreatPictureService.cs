@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
@@ -143,17 +145,43 @@ internal static class PreWarSeeder
 /// </summary>
 internal sealed class FactionPicture
 {
+    private sealed class PendingRingBuild
+    {
+        public readonly int Generation;
+        public readonly int Count;
+        public readonly int Dropped;
+        public readonly AirDefenceRing[] Rings;
+        public readonly Exception Error;
+
+        public PendingRingBuild(int generation, int count, int dropped, AirDefenceRing[] rings, Exception error)
+        {
+            Generation = generation;
+            Count = count;
+            Dropped = dropped;
+            Rings = rings;
+            Error = error;
+        }
+    }
+
+    private const int AsyncBuildThreshold = 48;
+
     private readonly KnownHostileTable known = new KnownHostileTable();
     private readonly ObservationGrid grid = new ObservationGrid();
     private readonly LaunchMemory launches = new LaunchMemory();
     private readonly RingSet ringSet = new RingSet();
+    private readonly RingSet workerRingSet = new RingSet();
     private readonly RingInput[] inputs = new RingInput[KnownHostileTable.DefaultCapacity + LaunchMemory.Capacity];
+    private readonly RingInput[] workerInputs = new RingInput[KnownHostileTable.DefaultCapacity + LaunchMemory.Capacity];
     private readonly Action<PersistentID> onDiscover;
     private readonly Action<PersistentID> onForget;
     private readonly UnitProfiles profiles;
 
     private AirDefenceRing[] front = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
     private AirDefenceRing[] back = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
+    private AirDefenceRing[] workerOutput = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
+    private PendingRingBuild completedBuild;
+    private int buildGeneration;
+    private int buildInFlight;
     private string name;
     private int expectedTracking;
     private int signature;
@@ -204,6 +232,8 @@ internal sealed class FactionPicture
             Hq.onDiscoverUnit -= onDiscover;
             Hq.onForgetUnit -= onForget;
         }
+        buildGeneration++;
+        Interlocked.Exchange(ref completedBuild, null);
         Hq = null;
         Id = 0;
         name = null;
@@ -264,6 +294,9 @@ internal sealed class FactionPicture
         if (Hq == null) return;
         try
         {
+            CommitCompletedBuild();
+            if (Ready && Volatile.Read(ref buildInFlight) != 0) return;
+
             Dictionary<PersistentID, TrackingInfo> database = Hq.trackingDatabase;
             if (database != null && KnownHostileFilter.NeedsReseed(expectedTracking, database.Count)) Reseed(level);
 
@@ -322,35 +355,89 @@ internal sealed class FactionPicture
                 };
             }
 
+            if (Ready && n >= AsyncBuildThreshold && Interlocked.CompareExchange(ref buildInFlight, 1, 0) == 0)
+            {
+                try
+                {
+                    Array.Copy(inputs, 0, workerInputs, 0, n);
+                    int gen = buildGeneration;
+                    int workCount = n;
+                    AirDefenceRing[] target = workerOutput;
+                    Task.Run(() => RunWorkerBuild(gen, workCount, target));
+                    return;
+                }
+                catch
+                {
+                    Interlocked.Exchange(ref buildInFlight, 0);
+                    throw;
+                }
+            }
+
             int count = ringSet.Build(inputs, n, back);
-            if (ringSet.Dropped > 0 && !ringsFullLogged)
-            {
-                ringsFullLogged = true;
-                Plugin.Logger?.LogWarning("Intel: " + name + " knows more than " + ThreatPictureLimits.MaximumRings +
-                                   " air-defence rings; gun rings give way first, then IR.");
-            }
-            if (grid.Overflowed && !gridFullLogged)
-            {
-                gridFullLogged = true;
-                Plugin.Logger?.LogWarning("Intel: " + name + " observation grid is full (" + ObservationGrid.DefaultCapacity +
-                                   " cells); ground beyond it reads unscouted.");
-            }
             AirDefenceRing[] swap = front;
             front = back;
             back = swap;
-            RingCount = count;
-            int next = Signature(front, count);
-            if (!Ready || next != signature)
-            {
-                signature = next;
-                Version++;
-            }
-            Ready = true;
+            ApplyRebuiltFront(count, ringSet.Dropped);
         }
         catch (Exception e)
         {
             Fault(e);
         }
+    }
+
+    private void CommitCompletedBuild()
+    {
+        PendingRingBuild done = Interlocked.Exchange(ref completedBuild, null);
+        if (done == null || done.Generation != buildGeneration) return;
+        if (done.Error != null)
+        {
+            Fault(done.Error);
+            return;
+        }
+        AirDefenceRing[] previousFront = front;
+        front = done.Rings;
+        workerOutput = previousFront;
+        ApplyRebuiltFront(done.Count, done.Dropped);
+    }
+
+    private void ApplyRebuiltFront(int count, int dropped)
+    {
+        if (dropped > 0 && !ringsFullLogged)
+        {
+            ringsFullLogged = true;
+            Plugin.Logger?.LogWarning("Intel: " + name + " knows more than " + ThreatPictureLimits.MaximumRings +
+                               " air-defence rings; gun rings give way first, then IR.");
+        }
+        if (grid.Overflowed && !gridFullLogged)
+        {
+            gridFullLogged = true;
+            Plugin.Logger?.LogWarning("Intel: " + name + " observation grid is full (" + ObservationGrid.DefaultCapacity +
+                               " cells); ground beyond it reads unscouted.");
+        }
+        RingCount = count;
+        int next = Signature(front, count);
+        if (!Ready || next != signature)
+        {
+            signature = next;
+            Version++;
+        }
+        Ready = true;
+    }
+
+    private void RunWorkerBuild(int generation, int count, AirDefenceRing[] output)
+    {
+        PendingRingBuild result;
+        try
+        {
+            int built = workerRingSet.Build(workerInputs, count, output);
+            result = new PendingRingBuild(generation, built, workerRingSet.Dropped, output, null);
+        }
+        catch (Exception ex)
+        {
+            result = new PendingRingBuild(generation, 0, 0, output, ex);
+        }
+        Interlocked.Exchange(ref completedBuild, result);
+        Interlocked.Exchange(ref buildInFlight, 0);
     }
 
     private void OnDiscover(PersistentID id)

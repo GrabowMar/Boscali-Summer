@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
@@ -32,6 +33,7 @@ internal static class Rh68Visuals
 
     internal static void Release()
     {
+        AirframeInternals.ClearBundleAssetIndex(BundleResource);
         AssetStore.ReleaseBundle(BundleResource, true);
         bodyPrefab = null;
         loaded = false;
@@ -44,51 +46,27 @@ internal static class Rh68Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        return AirframeInternals.FindBundleTexture(bundleTextures, name);
+        return AirframeInternals.LoadBundleTexture(BundleResource, MaxBundleBytes, bundleTextures, name);
     }
 
     internal static Material FindBundleMaterial(string name)
     {
         EnsureLoaded();
-        if (string.IsNullOrEmpty(name)) return null;
-        return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
+        return AirframeInternals.LoadBundleMaterial(BundleResource, MaxBundleBytes, bundleMaterials, bundleTextures, name);
     }
 
     private static void EnsureLoaded()
     {
-        if (loaded) return;
+        if (loaded || !AssetStore.Has(BundleResource)) return;
         loaded = true;
-        AssetBundle bundle = AssetStore.Bundle(BundleResource, MaxBundleBytes);
-        if (bundle == null)
+        bodyPrefab = AirframeInternals.LoadBundlePrefab(
+            BundleResource, MaxBundleBytes, PrefabAsset, bundleTextures, bundleMaterials);
+        if (bodyPrefab == null)
         {
-            Debug.LogWarning("[RH68] rh68.bundle is not present in AssetStore.");
+            Debug.LogWarning("[RH68] rh68.bundle is not present or missing prefab '" + PrefabAsset + "'.");
             return;
         }
-        foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
-        {
-            if (go == null) continue;
-            AssetStore.UseGameShaders(go);
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || r.sharedMaterials == null) continue;
-                for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
-            }
-            if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal)) bodyPrefab = go;
-        }
-        foreach (Texture2D tex in bundle.LoadAllAssets<Texture2D>())
-            if (tex != null && !bundleTextures.ContainsKey(tex.name)) bundleTextures[tex.name] = tex;
-        foreach (Material mat in bundle.LoadAllAssets<Material>())
-        {
-            if (mat == null) continue;
-            AssetStore.UseGameShader(mat);
-            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
-            if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
-        }
-
-        if (bodyPrefab == null) bodyPrefab = bundle.LoadAsset<GameObject>(PrefabAsset);
-        if (bodyPrefab != null) AssetStore.UseGameShaders(bodyPrefab);
-        if (bodyPrefab != null && !Array.Exists(bodyPrefab.GetComponentsInChildren<Transform>(true), t => t.name == "BS_RH68_RotorHub"))
+        if (!Array.Exists(bodyPrefab.GetComponentsInChildren<Transform>(true), t => t.name == "BS_RH68_RotorHub"))
         {
             Debug.LogWarning("[RH68] rh68.bundle still holds the old tiltrotor, which this version no longer flies: the RH-68 is left out until the bundle is built anew.");
             bodyPrefab = null;
@@ -320,7 +298,7 @@ internal sealed class Rh68GearRig : MonoBehaviour
         if (!nose || !gear.enabled) return;
         float speed = gear.groundSpeed;
         gear.steeringLock = gear.WeightOnWheel(.01f)
-            ? Mathf.Min(MaxSteerDeg, Mathf.Atan2(4.9f * Rh68Specs.WheelbaseM, speed * speed) * Mathf.Rad2Deg) * (1f - Mathf.Clamp01(gear.foldAmount * 5f))
+            ? Mathf.Min(MaxSteerDeg, Mathf.Atan2(.5f * Scalar.Pull * Rh68Specs.WheelbaseM, speed * speed) * Mathf.Rad2Deg) * (1f - Mathf.Clamp01(gear.foldAmount * 5f))
             : 0f;
     }
 

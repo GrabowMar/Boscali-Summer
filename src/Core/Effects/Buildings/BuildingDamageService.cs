@@ -95,8 +95,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
     private readonly DamageDecals decals = new DamageDecals();
     private readonly AudioSource[] voices = new AudioSource[3];
     private BuildingCollapse collapse;
-    private EffectsSettings settings;
-    private int ruinCount, delayedCount, voice, smokeTickCounter;
+    private int ruinCount, delayedCount, voice, smokeTickCounter, woundedCount, burningCount;
     private int salvoFrame = -1, hitsThisFrame, destructsThisFrame, popDustThisFrame, rubbleSpawnsThisFrame, breachFxCount;
     private float nextSmoke, nextNeighborDustAt, nextSecondaryBlastAt, nextAudioQueueAt, smokeRadius = HitEscalation.FarMetres;
     private float lastUpdateMs, lastRenderMs;
@@ -118,7 +117,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
     internal void Configure(EffectsSettings fx)
     {
         Active = this;
-        settings = fx;
+        _ = fx;
     }
 
     private AudioSource Voice()
@@ -159,7 +158,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         System.Array.Clear(records, 0, records.Length);
         recordByOwnerId.Clear();
         System.Array.Clear(clusters, 0, clusters.Length);
-        ruinCount = delayedCount = smokeTickCounter = 0;
+        ruinCount = delayedCount = smokeTickCounter = woundedCount = burningCount = 0;
         salvoFrame = -1;
         hitsThisFrame = destructsThisFrame = popDustThisFrame = rubbleSpawnsThisFrame = breachFxCount = 0;
         collapse.Clear();
@@ -177,7 +176,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         System.Array.Clear(records, 0, records.Length);
         recordByOwnerId.Clear();
         System.Array.Clear(clusters, 0, clusters.Length);
-        ruinCount = delayedCount = smokeTickCounter = 0;
+        ruinCount = delayedCount = smokeTickCounter = woundedCount = burningCount = 0;
         salvoFrame = -1;
         hitsThisFrame = destructsThisFrame = popDustThisFrame = rubbleSpawnsThisFrame = breachFxCount = 0;
         collapse.Clear();
@@ -208,7 +207,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         state["renderMs"] = lastRenderMs;
     }
 
-    private bool Cosmetic => !GameManager.IsHeadless && settings != null && settings.ImpactScorchEnabled.Value;
+    private bool Cosmetic => !GameManager.IsHeadless && FxBus.Profile.ImpactScorchEnabled;
     private bool ParticlesReady => !GameManager.IsHeadless && rig.Ensure(FxBus.Scales.Particles);
     private static BuildingFxBudget Budget => BuildingFxBudget.For(FxBus.Scales.Particles);
     private static float Now => Time.timeSinceLevelLoad;
@@ -437,20 +436,26 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         point = Vector3.zero;
         normal = Vector3.up;
         colliderScratch.Clear();
-        owner.GetComponentsInChildren(false, colliderScratch);
-        bool any = ComputeBoundsFromScratch(ref primary, out bounds);
-        if (any)
+        try
         {
-            if (useRaycast) FindSurfaceFromScratch(origin, bounds, out point, out normal);
-            else
+            owner.GetComponentsInChildren(false, colliderScratch);
+            bool any = ComputeBoundsFromScratch(ref primary, out bounds);
+            if (any)
             {
-                point = bounds.ClosestPoint(origin);
-                Vector3 toOrigin = origin - point;
-                normal = toOrigin.sqrMagnitude > 0.001f ? toOrigin.normalized : Flat(origin - bounds.center, Vector3.up);
+                if (useRaycast) FindSurfaceFromScratch(origin, bounds, out point, out normal);
+                else
+                {
+                    point = bounds.ClosestPoint(origin);
+                    Vector3 toOrigin = origin - point;
+                    normal = toOrigin.sqrMagnitude > 0.001f ? toOrigin.normalized : Flat(origin - bounds.center, Vector3.up);
+                }
             }
+            return any;
         }
-        colliderScratch.Clear();
-        return any;
+        finally
+        {
+            colliderScratch.Clear();
+        }
     }
 
     private bool ComputeBoundsFromScratch(ref Collider primary, out Bounds bounds)
@@ -686,30 +691,33 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         ref Record record = ref records[cluster.Record];
         if (record.Owner == null || record.Owner != cluster.Owner) return;
         colliderScratch.Clear();
-        record.Owner.GetComponentsInChildren(false, colliderScratch);
-        if (!ComputeBoundsFromScratch(ref record.Collider, out Bounds bounds))
-        {
-            colliderScratch.Clear();
-            return;
-        }
-        Vector3 centre = cluster.Center.ToLocalPosition();
+        Vector3 centre;
         Vector3 normal;
-        if (centre.y >= bounds.max.y - 0.6f)
+        try
         {
-            normal = Vector3.up;
-            TryDownwardHitFromScratch(centre, bounds, ref centre, ref normal);
-        }
-        else
-        {
-            normal = Flat(centre - bounds.center, Vector3.up);
-            FindSurfaceFromScratch(centre + normal * 2.5f, bounds, out Vector3 hitPt, out Vector3 hitN);
-            if ((hitPt - centre).sqrMagnitude < 16f)
+            record.Owner.GetComponentsInChildren(false, colliderScratch);
+            if (!ComputeBoundsFromScratch(ref record.Collider, out Bounds bounds)) return;
+            centre = cluster.Center.ToLocalPosition();
+            if (centre.y >= bounds.max.y - 0.6f)
             {
-                centre = hitPt;
-                normal = hitN;
+                normal = Vector3.up;
+                TryDownwardHitFromScratch(centre, bounds, ref centre, ref normal);
+            }
+            else
+            {
+                normal = Flat(centre - bounds.center, Vector3.up);
+                FindSurfaceFromScratch(centre + normal * 2.5f, bounds, out Vector3 hitPt, out Vector3 hitN);
+                if ((hitPt - centre).sqrMagnitude < 16f)
+                {
+                    centre = hitPt;
+                    normal = hitN;
+                }
             }
         }
-        colliderScratch.Clear();
+        finally
+        {
+            colliderScratch.Clear();
+        }
         float pock = Mathf.Clamp(1.1f + 0.18f * cluster.Rounds, 1.1f, 3f);
         decals.Place(true, centre, normal, pock, pock, 0.9f, Random.Range(0f, 360f), 0.1f, record.OwnerId);
         float wear = HitEscalation.GunWear(cluster.Rounds, record.GunWear);
@@ -742,6 +750,8 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         int stage = HitEscalation.Stage(record.Wear);
         if (stage > record.Stage)
         {
+            if (record.Stage < 2 && stage >= 2) woundedCount++;
+            if (record.Stage < 3 && stage >= 3) burningCount++;
             record.Stage = stage;
             if (stage >= 2 && !record.LightsBlackedOut && record.Owner != null)
             {
@@ -751,16 +761,29 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         }
     }
 
+    private void ReleaseRecordCounters(int index)
+    {
+        int stage = records[index].Stage;
+        if (stage >= 2 && woundedCount > 0) woundedCount--;
+        if (stage >= 3 && burningCount > 0) burningCount--;
+    }
+
     private void BlackoutBuildingLights(GameObject owner)
     {
         if (owner == null) return;
         lightScratch.Clear();
-        owner.GetComponentsInChildren(false, lightScratch);
-        for (int i = 0; i < lightScratch.Count; i++)
+        try
         {
-            if (lightScratch[i] != null) lightScratch[i].enabled = false;
+            owner.GetComponentsInChildren(false, lightScratch);
+            for (int i = 0; i < lightScratch.Count; i++)
+            {
+                if (lightScratch[i] != null) lightScratch[i].enabled = false;
+            }
         }
-        lightScratch.Clear();
+        finally
+        {
+            lightScratch.Clear();
+        }
     }
 
     private int FindOrCreate(GameObject owner, MapBuilding map, Building unit)
@@ -779,6 +802,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         }
         int slot = free >= 0 ? free : evict;
         if (records[slot].OwnerId != 0) recordByOwnerId.Remove(records[slot].OwnerId);
+        ReleaseRecordCounters(slot);
         records[slot] = new Record
         {
             Owner = owner,
@@ -802,6 +826,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         if (index < 0 || index >= MaxRecords) return;
         int oldId = records[index].OwnerId;
         if (oldId != 0) recordByOwnerId.Remove(oldId);
+        ReleaseRecordCounters(index);
         records[index] = default;
     }
 
@@ -858,7 +883,8 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
     {
         if (GameManager.IsHeadless) return;
         decals.ReleaseOwner(state.OwnerId);
-        if (state.Record >= 0) ClearRecord(state.Record);
+        if (state.Record >= 0 && state.Record < MaxRecords && records[state.Record].OwnerId == state.OwnerId)
+            ClearRecord(state.Record);
         if (!Cosmetic) return;
         float footprintX = state.Half.x * 2f, footprintZ = state.Half.y * 2f;
         float scar = state.TreeRow ? HitEscalation.TreeRowAshDiameter(footprintX, footprintZ)
@@ -1020,7 +1046,7 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         if (Cosmetic) WarmSceneResources();
         decals.Tick();
         collapse.Tick(budget);
-        debris.Tick(Time.deltaTime);
+        debris.Tick(dt);
         for (int i = 0; i < MaxClusters; i++)
             if (clusters[i].Open && now - clusters[i].Last >= ClusterIdle) Close(ref clusters[i]);
         for (int i = delayedCount - 1; i >= 0; i--)
@@ -1058,6 +1084,11 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
     public void LateTick(float dt)
     {
         if (GameManager.IsHeadless || Datum.origin == null) return;
+        if (ruinCount == 0 && collapse.Active == 0 && !debris.HasAnyActive && (recordByOwnerId.Count == 0 || !AnyBurning()))
+        {
+            lastRenderMs = 0f;
+            return;
+        }
         using (FxBus.Time(EffectId))
         {
             long startStamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1558,17 +1589,9 @@ internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISce
         }
     }
 
-    private bool AnyWounded()
-    {
-        foreach (Record record in records) if (record.Owner != null && record.Stage >= 2) return true;
-        return false;
-    }
+    private bool AnyWounded() => woundedCount > 0;
 
-    private bool AnyBurning()
-    {
-        foreach (Record record in records) if (record.Owner != null && record.Stage >= 3) return true;
-        return false;
-    }
+    private bool AnyBurning() => burningCount > 0;
 
     private static Vector3 Flat(Vector3 v, Vector3 fallback)
     {

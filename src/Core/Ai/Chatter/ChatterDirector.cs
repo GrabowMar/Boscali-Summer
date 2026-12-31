@@ -33,7 +33,6 @@ internal sealed class ChatterDirector
         public ChatterChannel Channel;
         public ChatterPriority Priority;
         public string Key, Event, LineId, Text, Role, Throttle;
-        public string[] Segments;
         public bool Important;
         public float Born;
         public int Exchange;
@@ -79,7 +78,7 @@ internal sealed class ChatterDirector
 
     // Silence a discretionary (Ambient/Status) line needs since the last one.
     public static float GapFor(ChatterDensity density) =>
-        density == ChatterDensity.Minimal ? 25f : density == ChatterDensity.Full ? 3f : 10f;
+        density == ChatterDensity.Minimal ? 45f : density == ChatterDensity.Full ? 6f : 20f;
 
     public void Reset(int seed)
     {
@@ -139,7 +138,7 @@ internal sealed class ChatterDirector
         e.Key = key;
         e.Event = evt;
         e.LineId = line.Id;
-        e.Text = Fill(line.Text, line.Tokens, line.Segments, speaker, facts, out e.Segments);
+        e.Text = Fill(line.Text, line.Tokens, speaker, facts);
         e.Born = now;
         e.Important = important;
         e.Exchange = 0;
@@ -165,7 +164,6 @@ internal sealed class ChatterDirector
         e.Event = "say";
         e.LineId = e.Role = null;
         e.Text = ChatterLibrary.Clean(text);
-        e.Segments = Array.Empty<string>();
         e.Born = now;
         e.Important = false;
         e.Exchange = 0;
@@ -243,7 +241,6 @@ internal sealed class ChatterDirector
     private void Return(Entry e)
     {
         e.Speaker = null;
-        e.Segments = null;
         e.Key = e.Event = e.LineId = e.Text = e.Role = e.Throttle = null;
         pool.Push(e);
     }
@@ -378,7 +375,7 @@ internal sealed class ChatterDirector
         var aired = new ChatterAired
         {
             Time = now, Net = e.Speaker.Net, Channel = e.Channel, Priority = e.Priority, Speaker = e.Speaker.Callsign, SpeakerId = e.Speaker.Id,
-            Event = e.Event, LineId = e.LineId, Text = e.Text, Segments = e.Segments, Seconds = seconds, Cut = cut,
+            Event = e.Event, LineId = e.LineId, Text = e.Text, Seconds = seconds, Cut = cut,
             Persona = e.Speaker.Persona, Character = e.Speaker.Character, Role = e.Role,
         };
         AiredCount++;
@@ -460,9 +457,9 @@ internal sealed class ChatterDirector
         return null;
     }
 
-    // Fills the subtitle and the playback keys from one draw per token, so text and voice agree.
-    private string Fill(string text, string[] tokens, ChatterSegment[] segments, ChatterSpeaker speaker, (string Name, string Value)[] facts, out string[] spoken)
+    private string Fill(string text, string[] tokens, ChatterSpeaker speaker, (string Name, string Value)[] facts)
     {
+        if (tokens.Length == 0) return text;
         values.Clear();
         foreach (string name in tokens)
         {
@@ -477,22 +474,6 @@ internal sealed class ChatterDirector
             values[name] = value;
         }
 
-        spoken = Array.Empty<string>();
-        if (segments != null && segments.Length > 0)
-        {
-            int n = 0;
-            spoken = new string[segments.Length];
-            foreach (ChatterSegment s in segments)
-            {
-                if (s.Token == null) { spoken[n++] = s.Key; continue; }
-                values.TryGetValue(s.Token, out string value);
-                string said = ChatterSpeech.Words(s.Token, value);
-                if (said != null) spoken[n++] = ChatterSpeech.WordPrefix + said;
-            }
-            if (n < spoken.Length) Array.Resize(ref spoken, n);
-        }
-
-        if (tokens.Length == 0) return text;
         words.Clear();
         int from = 0;
         for (int at = text.IndexOf('<'); at >= 0; at = text.IndexOf('<', from))
@@ -563,7 +544,7 @@ internal sealed class ChatterDirector
         e.Key = "x:" + exchange.Id + ":" + exchangeStep;
         e.Event = "exchange." + exchange.Id;
         e.LineId = step.Id;
-        e.Text = Fill(step.Text, step.Tokens ?? Array.Empty<string>(), step.Segments, speaker, null, out e.Segments);
+        e.Text = Fill(step.Text, step.Tokens ?? Array.Empty<string>(), speaker, null);
         e.Role = null;
         e.Born = now;
         e.Important = false;

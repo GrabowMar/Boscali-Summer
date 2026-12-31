@@ -19,6 +19,7 @@ internal sealed class WingSquadAndProgressionUnit : ExtensionUnit
         typeof(SquadDamagePatch),
         typeof(SquadPilotDeathPatch),
         typeof(AircraftEngineMapPatch),
+        typeof(HeatFocusPatch),
     };
 
     public override string UnitId => "wing-squad-progression";

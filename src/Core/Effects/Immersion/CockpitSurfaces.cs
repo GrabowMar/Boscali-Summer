@@ -5,6 +5,29 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 
 internal static class NativeMaterialGuard
 {
+    private static Aircraft cachedAircraft;
+    private static Renderer[] cachedRenderers;
+    private static float cachedAt;
+
+    internal static Renderer[] GetCachedCockpitRenderers(Aircraft aircraft)
+    {
+        if (aircraft == null) return null;
+        float now = Time.unscaledTime;
+        if (ReferenceEquals(cachedAircraft, aircraft) && cachedRenderers != null && now - cachedAt < 0.75f)
+            return cachedRenderers;
+        cachedAircraft = aircraft;
+        cachedRenderers = GameAccess.GetCockpitRenderers(aircraft);
+        cachedAt = now;
+        return cachedRenderers;
+    }
+
+    internal static void ClearCache()
+    {
+        cachedAircraft = null;
+        cachedRenderers = null;
+        cachedAt = 0f;
+    }
+
     internal static bool CanBindRenderer(Aircraft aircraft, Renderer renderer)
     {
         if (aircraft == null || renderer == null) return false;
@@ -40,7 +63,7 @@ internal sealed class MaterialSlotClone
     private readonly List<Material> shared = new List<Material>(8);
     private Material clone;
     private bool synced;
-    private float syncedGain, nextSync;
+    private float syncedGain;
     private Color syncedColour;
 
     internal bool Active => renderer != null && clone != null;
@@ -91,11 +114,11 @@ internal sealed class MaterialSlotClone
             Mathf.Clamp(gain, display ? 1f : 0.88f, display ? 1.15f : 1f);
         Color colour = native.GetColor(colourId);
 
-        float now = Time.unscaledTime;
-        if (!shaderChanged && synced && gain == syncedGain && colour == syncedColour && now < nextSync) return;
-        synced = true; syncedGain = gain; syncedColour = colour; nextSync = now + 0.5f;
+        if (!shaderChanged && synced && gain == syncedGain && colour == syncedColour) return;
+        bool needCopy = shaderChanged || !synced;
+        synced = true; syncedGain = gain; syncedColour = colour;
         if (shaderChanged) clone.shader = native.shader;
-        clone.CopyPropertiesFromMaterial(native);
+        if (needCopy) clone.CopyPropertiesFromMaterial(native);
         clone.SetColor(colourId, new Color(colour.r * gain, colour.g * gain, colour.b * gain, colour.a));
     }
 
@@ -171,12 +194,13 @@ internal sealed class MfdGlow
     public int PanelCount => panels.Count;
     public float Boost { get; private set; } = 1f;
 
-    public void Tick(Aircraft aircraft, bool cockpitView, float ambient01, bool enabled)
+    public void Tick(Aircraft aircraft, bool cockpitView, float ambient01, bool enabled,
+        float overcastGloom01 = 0f, float cloudDensity01 = 0f)
     {
         if (!enabled || !cockpitView || aircraft == null) { Release(); return; }
         if (aircraft != bound) Bind(aircraft);
         else if (bindAttempts > 0 && Time.unscaledTime >= nextBind) BindSlots(aircraft);
-        Boost = panels.Count > 0 ? 1f + 0.15f * (1f - Mathf.Clamp01(ambient01)) : 1f;
+        Boost = panels.Count > 0 ? CockpitAtmosphereMath.MfdGlowBoost(ambient01, overcastGloom01, cloudDensity01) : 1f;
         for (int i = panels.Count - 1; i >= 0; i--)
         {
             panels[i].Apply(Boost);
@@ -190,6 +214,7 @@ internal sealed class MfdGlow
         for (int i = 0; i < panels.Count; i++) panels[i].Restore();
         panels.Clear();
         materials.Clear();
+        NativeMaterialGuard.ClearCache();
         bound = null;
         bindAttempts = 0;
         nextBind = 0f;
@@ -208,7 +233,7 @@ internal sealed class MfdGlow
     {
         bindAttempts--;
         nextBind = Time.unscaledTime + 1f;
-        Renderer[] cockpit = GameAccess.GetCockpitRenderers(aircraft);
+        Renderer[] cockpit = NativeMaterialGuard.GetCachedCockpitRenderers(aircraft);
         if (cockpit == null) return;
         for (int i = 0; i < cockpit.Length && panels.Count < MaxPanels; i++)
         {
@@ -266,6 +291,7 @@ internal sealed class SurfaceImmersion
         RestoreSurfaces();
         candidates.Clear();
         materials.Clear();
+        NativeMaterialGuard.ClearCache();
         bound = null;
         damage = 0f;
         nextSample = 0f;
@@ -324,7 +350,7 @@ internal sealed class SurfaceImmersion
     {
         Reset();
         bound = aircraft;
-        Renderer[] cockpit = GameAccess.GetCockpitRenderers(aircraft);
+        Renderer[] cockpit = NativeMaterialGuard.GetCachedCockpitRenderers(aircraft);
         if (cockpit == null) return;
         for (int i = 0; i < cockpit.Length && candidates.Count < MaxSurfaces; i++)
         {

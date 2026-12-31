@@ -53,7 +53,7 @@ internal static class FenrirVehicleStore
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || Encyclopedia.Lookup == null || failed) return;
+        if (!ContentPack.Present || encyclopedia == null || Encyclopedia.Lookup == null || failed) return;
         try
         {
             if (atgmDefinition == null) BuildAtgm(encyclopedia);

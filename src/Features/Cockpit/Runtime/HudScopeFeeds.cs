@@ -1289,6 +1289,21 @@ internal sealed class StrikeScopeFeed
         return live;
     }
 
+    private static readonly System.Collections.Generic.Dictionary<int, string> SiteKindUpper =
+        new System.Collections.Generic.Dictionary<int, string>(16);
+
+    private static string SiteKindUpperLabel(WarOpsSiteKind kind)
+    {
+        int key = (int)kind;
+        if (!SiteKindUpper.TryGetValue(key, out string label))
+        {
+            if (SiteKindUpper.Count >= 64) SiteKindUpper.Clear();
+            label = kind.ToString().ToUpperInvariant();
+            SiteKindUpper[key] = label;
+        }
+        return label;
+    }
+
     private bool Build(out StrikeScope data)
     {
         data = default;
@@ -1382,7 +1397,7 @@ internal sealed class StrikeScopeFeed
                     : PerkFront.Sof;
                 perks[perkCount++] = new PerkTile
                 {
-                    Name = !string.IsNullOrEmpty(s.ActiveActionLabel) ? s.ActiveActionLabel : s.Kind.ToString().ToUpperInvariant(),
+                    Name = !string.IsNullOrEmpty(s.ActiveActionLabel) ? s.ActiveActionLabel : SiteKindUpperLabel(s.Kind),
                     Front = front,
                     State = active ? PerkPhase.Armed : PerkPhase.Cooling,
                     Cooldown = active ? left : coolLeft,

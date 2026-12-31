@@ -1,4 +1,4 @@
-using System.Globalization;
+using Cysharp.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -41,7 +41,7 @@ internal sealed class QuickMapOverlay
     private readonly TMP_Text[] ringText = new TMP_Text[MaxRings];
     private readonly TMP_Text[] columnText = new TMP_Text[MaxGridLabels];
     private readonly TMP_Text[] rowText = new TMP_Text[MaxGridLabels];
-    private readonly string[] ringNames = new string[MaxRings];
+    private readonly ulong[] ringHash = new ulong[MaxRings];
     private float namedStep = -1f;
     private bool namedImperial;
     private int drawn = int.MinValue;
@@ -61,17 +61,40 @@ internal sealed class QuickMapOverlay
         Centre(centre, Vector2.zero);
         ink = AvVector.Create(centre, "Lines", 900);
         ink.raycastTarget = false;
-        for (int i = 0; i < MaxRings; i++) ringText[i] = Label("Ring" + i, AvTextRole.DataSmall, new Vector2(70f, 18f));
-        for (int i = 0; i < MaxGridLabels; i++)
+        for (int i = 0; i < MaxRings; i++) ringText[i] = Label("Ring" + i, new Vector2(90f, 24f));
+        System.Array.Clear(ringHash, 0, MaxRings);
+        namedStep = -1f;
+        var sb = ZString.CreateStringBuilder();
+        try
         {
-            columnText[i] = Label("Column" + i, AvTextRole.DataStrong, new Vector2(30f, 18f));
-            rowText[i] = Label("Row" + i, AvTextRole.DataStrong, new Vector2(30f, 18f));
-            columnText[i].text = i.ToString(CultureInfo.InvariantCulture);
-            rowText[i].text = ((char)('A' + i)).ToString();
+            for (int i = 0; i < MaxGridLabels; i++)
+            {
+                columnText[i] = Label("Column" + i, new Vector2(40f, 24f));
+                rowText[i] = Label("Row" + i, new Vector2(40f, 24f));
+                ulong colHash = 0UL, rowHash = 0UL;
+                sb.Append(i);
+                AvZString.SetAndClear(columnText[i], ref sb, ref colHash);
+                sb.Append((char)('A' + i));
+                AvZString.SetAndClear(rowText[i], ref sb, ref rowHash);
+            }
+            cueText = Label("Cue", new Vector2(420f, 24f));
+            northText = Label("North", new Vector2(30f, 26f));
+            ulong northHash = 0UL;
+            sb.Append('N');
+            AvZString.SetAndClear(northText, ref sb, ref northHash);
         }
-        cueText = Label("Cue", AvTextRole.Label, new Vector2(260f, 20f));
-        northText = Label("North", AvTextRole.Head, new Vector2(24f, 20f));
-        northText.text = "N";
+        finally
+        {
+            sb.Dispose();
+        }
+        drawn = int.MinValue;
+    }
+
+    /// <summary>The HUD's lettering, asked for at every opening.</summary>
+    internal void Dress()
+    {
+        if (root == null) return;
+        foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true)) QuickMapScreen.Dress(text, GlassType.Label);
         drawn = int.MinValue;
     }
 
@@ -100,16 +123,33 @@ internal sealed class QuickMapOverlay
         AvQuadBuffer b = ink.Buffer;
         b.Clear();
         Vector2 half = s.Size * .5f;
-        Rgba line = AvInk.Ink.ToRgba();
-        Rgba faint = line.WithAlpha(.35f), mid = line.WithAlpha(.65f);
+        Rgba line = Color.white.ToRgba(), mid = line.WithAlpha(.65f), faint = QuickMapScreen.Ink(.6f).ToRgba();
+        // A shade under the row of words, gone before it reaches the middle of the map.
+        Rgba deep = QuickMapScreen.Glass.WithAlpha(.96f), none = QuickMapScreen.Glass.WithAlpha(0f);
+        float foot = s.Foot * .8f - half.y, shade = s.Foot * 3f - half.y;
+        b.Add(-half.x, -half.y, half.x, -half.y, half.x, foot, -half.x, foot, deep, deep, deep, deep);
+        b.Add(-half.x, foot, half.x, foot, half.x, shade, -half.x, shade, deep, deep, none, none);
 
         if (step != namedStep || s.Imperial != namedImperial) // built once per step, not once per redraw
         {
             namedStep = step;
             namedImperial = s.Imperial;
-            for (int i = 0; i < MaxRings; i++)
-                ringNames[i] = Mathf.RoundToInt(step * (i + 1) / (s.Imperial ? 1852f : 1000f))
-                    .ToString(CultureInfo.InvariantCulture) + (s.Imperial ? " NM" : " KM");
+            float divisor = s.Imperial ? 1852f : 1000f;
+            string unit = s.Imperial ? " NM" : " KM";
+            var sb = ZString.CreateStringBuilder();
+            try
+            {
+                for (int i = 0; i < MaxRings; i++)
+                {
+                    sb.Append(Mathf.RoundToInt(step * (i + 1) / divisor));
+                    sb.Append(unit);
+                    AvZString.SetAndClear(ringText[i], ref sb, ref ringHash[i]);
+                }
+            }
+            finally
+            {
+                sb.Dispose();
+            }
         }
 
         for (int i = 0; i < MaxRings; i++)
@@ -119,7 +159,7 @@ internal sealed class QuickMapOverlay
             var at = s.Own + new Vector2(r * .7071f + 4f, r * .7071f + 4f);
             if (on) AvStrokes.DashedRing(b, s.Own.x, s.Own.y, r, Mathf.Clamp((int)(r * .25f), 28, 90), .5f, HudStroke.Hairline, faint);
             on &= Mathf.Abs(at.x) < half.x - 40f && Mathf.Abs(at.y) < half.y - 20f;
-            if (on) Show(ringText[i], at, ringNames[i], AvInk.Dim);
+            if (on) Show(ringText[i], at, null, QuickMapScreen.Ink(.78f));
             else AvBind.Active(ringText[i], false);
         }
 
@@ -139,8 +179,9 @@ internal sealed class QuickMapOverlay
             QuickMapMath.NorthEdgePoint(half.x, half.y, s.Rotation, 24f, out float ex, out float ey, out float inX, out float inY, out float lx, out float ly);
             if (ey < 1f - half.y) { ey += s.Foot; inY += s.Foot; ly += s.Foot; }
             AvStrokes.Line(b, ex, ey, inX, inY, HudStroke.Heavy, line);
-            northText.rectTransform.anchoredPosition = new Vector2(lx, ly);
-            northText.color = AvInk.Ink;
+            var northAt = new Vector2(lx, ly);
+            if (northText.rectTransform.anchoredPosition != northAt) northText.rectTransform.anchoredPosition = northAt;
+            AvBind.Color(northText, Color.white);
         }
 
         DrawCue(s, b, half);
@@ -155,7 +196,7 @@ internal sealed class QuickMapOverlay
         bool off = Mathf.Abs(s.CueAt.x) > limit.x || Mathf.Abs(s.CueAt.y) > limit.y;
         AvBind.Active(cueText, s.Cue != null);
         if (s.Cue == null) return;
-        Rgba hi = AvInk.Select.ToRgba();
+        Rgba hi = Color.white.ToRgba();
         Vector2 at = s.CueAt;
         if (off)
         {
@@ -164,11 +205,14 @@ internal sealed class QuickMapOverlay
         }
         else if (!s.CueCircled) AvStrokes.Diamond(b, at.x, at.y, 8f, HudStroke.Standard, hi);
         float below = s.CueCircled && !off ? 28f : 20f; // clear of the circle and its ring
-        var label = new Vector2(Mathf.Clamp(at.x, 130f - half.x, half.x - 130f), at.y + (at.y > 0f ? -below : below));
-        Show(cueText, label, s.Cue, AvInk.Select);
-        // On a plate like the airfields' names: the field's buildings lie right under it.
-        float wide = cueText.preferredWidth + 10f;
-        AvStrokes.Fill(b, label.x - wide / 2f, label.y - 9f, wide, 18f, AvInk.Ground.ToRgba().WithAlpha(.8f));
+        var label = new Vector2(Mathf.Clamp(at.x, 210f - half.x, half.x - 210f), at.y + (at.y > 0f ? -below : below));
+        Show(cueText, label, s.Cue, Color.white);
+        // The field's buildings lie right under it: a shade that thins out to both sides, not a plate.
+        Rgba deep = QuickMapScreen.Glass.WithAlpha(.8f), none = QuickMapScreen.Glass.WithAlpha(0f);
+        float reach = cueText.preferredWidth * .5f + 36f, core = reach * .6f, low = label.y - 13f, high = label.y + 13f;
+        b.Add(label.x - reach, low, label.x - core, low, label.x - core, high, label.x - reach, high, none, deep, deep, none);
+        b.Add(label.x - core, low, label.x + core, low, label.x + core, high, label.x - core, high, deep, deep, deep, deep);
+        b.Add(label.x + core, low, label.x + reach, low, label.x + reach, high, label.x + core, high, deep, none, none, deep);
     }
 
     private void DrawGrid(in Scene s, Vector2 half)
@@ -181,8 +225,8 @@ internal sealed class QuickMapOverlay
             bool row = on && i < s.Rows && Mathf.Abs(y) < half.y - 14f;
             AvBind.Active(columnText[i], column);
             AvBind.Active(rowText[i], row);
-            if (column) Show(columnText[i], new Vector2(x, half.y - 12f), null, AvInk.Ink);
-            if (row) Show(rowText[i], new Vector2(12f - half.x, y), null, AvInk.Ink);
+            if (column) Show(columnText[i], new Vector2(x, half.y - 16f), null, QuickMapScreen.Ink(.78f));
+            if (row) Show(rowText[i], new Vector2(16f - half.x, y), null, QuickMapScreen.Ink(.78f));
         }
     }
 
@@ -194,6 +238,8 @@ internal sealed class QuickMapOverlay
         cueText = northText = null;
         for (int i = 0; i < MaxRings; i++) ringText[i] = null;
         for (int i = 0; i < MaxGridLabels; i++) columnText[i] = rowText[i] = null;
+        System.Array.Clear(ringHash, 0, MaxRings);
+        namedStep = -1f;
         drawn = int.MinValue;
         LastRingStepMetres = 0f;
     }
@@ -206,9 +252,9 @@ internal sealed class QuickMapOverlay
         AvBind.Color(text, color);
     }
 
-    private TMP_Text Label(string name, AvTextRole role, Vector2 size)
+    private TMP_Text Label(string name, Vector2 size)
     {
-        TMP_Text t = AvText.Make(root, name, role, "", TextAlignmentOptions.Center);
+        TMP_Text t = AvText.Make(root, name, AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
         Centre(t.rectTransform, size);
         t.gameObject.SetActive(false);
         return t;

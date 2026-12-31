@@ -13,6 +13,7 @@ internal static class ModularBaseLibrary
     private static readonly Dictionary<string, GameObject> TilePrefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
     private static readonly HashSet<string> MissingTiles = new HashSet<string>(StringComparer.Ordinal);
     private static Material debrisFallbackMat;
+    private static bool ownsDebrisMat;
 
     public static ModularBaseSoGraph Graph => graph ?? (graph = ModularBaseSoGraph.CreateDefault());
     public static ModularBaseRuntimeSetSO RuntimeSet => Graph.RuntimeSet;
@@ -49,6 +50,7 @@ internal static class ModularBaseLibrary
         {
             AssetStore.UseGameShader(loaded);
             debrisFallbackMat = loaded;
+            ownsDebrisMat = false;
             return loaded;
         }
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -61,6 +63,7 @@ internal static class ModularBaseLibrary
         };
         fallback.SetColor(ShaderIds.BaseColor, new Color(0.24f, 0.22f, 0.20f, 1f));
         debrisFallbackMat = fallback;
+        ownsDebrisMat = true;
         return fallback;
     }
 
@@ -79,6 +82,9 @@ internal static class ModularBaseLibrary
         }
         TilePrefabs.Clear();
         MissingTiles.Clear();
+        if (ownsDebrisMat && debrisFallbackMat != null)
+            UnityEngine.Object.Destroy(debrisFallbackMat);
         debrisFallbackMat = null;
+        ownsDebrisMat = false;
     }
 }

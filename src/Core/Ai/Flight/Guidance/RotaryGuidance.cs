@@ -15,7 +15,7 @@ internal static class RotaryGuidance
     {
         float precision = intent.Precision > 0f ? System.Math.Max(0.5f, intent.Precision) : 1f;
         RefState r = intent.Ref;
-        float tiltAccel = Scalar.G * (float)System.Math.Tan(p.MaxTiltDeg * Scalar.Deg2Rad);
+        float tiltAccel = Scalar.Pull * (float)System.Math.Tan(p.MaxTiltDeg * Scalar.Deg2Rad);
         float cruise = intent.Limits.Max > 0f ? System.Math.Min(p.CruiseSpeed, intent.Limits.Max) : p.CruiseSpeed;
 
         Vec3 e = r.Pos - s.Pos;

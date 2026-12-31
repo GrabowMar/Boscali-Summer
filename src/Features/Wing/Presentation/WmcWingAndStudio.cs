@@ -44,7 +44,7 @@ internal sealed class WmcWing
     public const int SubRoster = 0, SubStudio = 1, SubInsignia = 2;
     private static readonly string[] SubLabels = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio };
     private static readonly AvIcon[] SubIcons = { AvIcon.UsersGroup, AvIcon.Pencil };
-    private static readonly string[] SubLabelsWithInsignia = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio, "Insignia" };
+    private static readonly string[] SubLabelsWithInsignia = { MfdStrings.Wing.Roster, MfdStrings.Wing.Studio, MfdStrings.Squadron.Insignia };
     private static readonly AvIcon[] SubIconsWithInsignia = { AvIcon.UsersGroup, AvIcon.Pencil, AvIcon.Shield };
     private const int PerPage = 6, RowNameChars = 19;
 
@@ -66,6 +66,7 @@ internal sealed class WmcWing
     private WingSquadronHead head;
     private WingPilotList list;
     private WingRosterFoot foot;
+    private AvEmpty empty;
     private AvCard fileCard;
     private WingFileTop fileTop;
     private AvControl releaseButton, assignAir, assignLocal;
@@ -88,6 +89,9 @@ internal sealed class WmcWing
         AvIcon[] icons = hasInsignia ? SubIconsWithInsignia : SubIcons;
         subCount = labels.Length;
         subTabs = WmcSubPages.Tabs(flow, labels, icons, ShowSub);
+        AvTip.Set(subTabs[SubRoster].Rect, MfdStrings.Tips.Roster);
+        AvTip.Set(subTabs[SubStudio].Rect, MfdStrings.Tips.Studio);
+        if (hasInsignia) AvTip.Set(subTabs[SubInsignia].Rect, MfdStrings.Tips.Insignia);
         subTabs[SubStudio].Label = MfdStrings.Wing.PilotUpper + " " + MfdStrings.Wing.Studio;
         subPages = flow.Add(new WmcSubPages(flow, subCount));
         BuildRoster(subPages.Flow(SubRoster));
@@ -168,6 +172,7 @@ internal sealed class WmcWing
     {
         rosterFlow = f; head = f.Add(new WingSquadronHead(f.Content));
         list = f.Add(new WingPilotList(f.Content, PerPage, PressRow));
+        empty = f.Add(new AvEmpty(f.Content, AvIcon.Pilot, MfdPlate.Radio));
         foot = f.Add(new WingRosterFoot(f.Content, TurnPage, Recruit, OpenStudio));
         BuildFile(f);
     }
@@ -185,7 +190,9 @@ internal sealed class WmcWing
         bool none = client || roster.Count == 0; int first = Pages.First(listPage, PerPage);
         head.SetShown(!none);
         int shown = none ? 0 : Mathf.Clamp(roster.Count - first, 0, list.Count);
-        list.Show(shown, none, client ? SquadronWords.ClientWhy : SquadronWords.Empty, "", client ? AvState.Inert : AvState.Info);
+        list.SetShown(!none); empty.SetShown(none);
+        if (none) empty.Set(client ? SquadronWords.ClientWhy : SquadronWords.Empty, client ? "" : SquadronWords.RecruitTip);
+        list.Show(shown, false, "", "", AvState.Inert);
         for (int i = 0; i < shown; i++)
         {
             int at = first + i; WingPilotRow v = list[i]; WingPilot p = roster[at]; bool next = ReferenceEquals(p, upcoming);
@@ -853,7 +860,7 @@ internal sealed class WmcStudio
 
         public void Restyle()
         {
-            back.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+            back.Paint(Color.clear, Color.clear);
             label.color = AvInk.Dim;
             value.color = AvInk.Ink;
             Minus.Restyle();
@@ -1138,11 +1145,7 @@ internal sealed class WingIdCard : AvPart
 
     public override void Restyle()
     {
-        Color picked = AvStyleHost.FuiColor("picked", AvTheme.Picked);
-
-        frame.SetLeftBar(2.5f, picked);
-        frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
-
+        AvRowChrome.Flat(frame);
         portrait.Restyle();
         AvBind.Color(title, AvInk.Ink);
         Color dim = AvInk.Dim; AvBind.Color(number, dim); AvBind.Color(bio, dim);
@@ -1326,7 +1329,6 @@ internal sealed class WingRosterFoot : AvPart
         AvBind.Active(next, pages > 1);
         AvBind.Active(label, pages > 1);
         AvBind.Active(Studio, hasPilot);
-        Recruit.SetStyle(hasPilot ? AvButtonStyle.Default : AvButtonStyle.Primary);
         AvText.Set(label, Pages.Label(page, pages));
         Apply();
         Changed();
@@ -1430,6 +1432,6 @@ internal sealed class WingAssignLine : AvPart
     {
         Color railColor = WmcState.Color(railClass);
 
-        frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear); AvBind.Color(rail, railColor); AvBind.Color(key, WmcState.Color("info")); AvBind.Color(name, AvInk.Ink); AvBind.Color(slot, AvInk.Dim);
+        AvRowChrome.Flat(frame); AvBind.Color(rail, railColor); AvBind.Color(key, WmcState.Color("info")); AvBind.Color(name, AvInk.Ink); AvBind.Color(slot, AvInk.Dim);
     }
 }

@@ -535,7 +535,6 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         if (server == null || !server.Active || peer == null || peer == server.LocalPlayer ||
             !peer.IsAuthenticated || !peer.IsConnected ||
             !peer.TryGetPlayer<Player>(out Player player) || player == null) return;
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
         DroneRoster.Prune();
         IReadOnlyList<DroneRoster.Entry> entries = DroneRoster.LiveEntries;
         for (int i = 0; i < entries.Count; i++)
@@ -569,10 +568,10 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         }
     }
 
-    internal static void ReceiveState(INetworkPlayer _, VanguardDroneState message)
+    internal static void ReceiveState(INetworkPlayer sender, VanguardDroneState message)
     {
         if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer() ||
-            !FindDrone(message.DroneId, out DroneRoster.Entry entry)) return;
+            !NetHub.IsCurrentServerPeer(sender) || !FindDrone(message.DroneId, out DroneRoster.Entry entry)) return;
         entry.Mirror(message.OwnerId, message.PilotId, message.Lease, message.Shared);
     }
 
@@ -780,7 +779,6 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         NetworkServer server = manager != null ? manager.Server : null;
         if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
             !player.IsAuthenticated || !player.IsConnected) return;
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
         foreach (SkywellView view in SkywellBoard.Views.Values) NetHub.Live.SendTo(player, ToState(view));
     }
 
@@ -803,9 +801,10 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         else SkywellService.Toggle(aircraft);
     }
 
-    internal static void ReceiveState(INetworkPlayer _, SkywellState message)
+    internal static void ReceiveState(INetworkPlayer sender, SkywellState message)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         var view = new SkywellView
         {
             Tanker = message.Tanker,
@@ -1008,9 +1007,10 @@ internal sealed class LanceNet : MonoBehaviour, ISceneService
             Broadcast(new LanceFx { Kind = FxCancel, ShooterId = id, Station = intent.Station });
     }
 
-    internal static void ReceiveFx(INetworkPlayer _, LanceFx fx)
+    internal static void ReceiveFx(INetworkPlayer sender, LanceFx fx)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || fx.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
+        if (!MissionProfile.AllowsModule("vanguard") || fx.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender)) return;
         Apply(fx);
     }
 
@@ -1139,13 +1139,13 @@ internal sealed class RemoraNet : MonoBehaviour, ISceneService
         NetworkServer server = manager != null ? manager.Server : null;
         if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
             !player.IsAuthenticated || !player.IsConnected) return;
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
         foreach (RemoraView view in RemoraBoard.Views.Values) NetHub.Live.SendTo(player, ToState(view));
     }
 
-    internal static void Receive(INetworkPlayer _, RemoraState state)
+    internal static void Receive(INetworkPlayer sender, RemoraState state)
     {
         if (!MissionProfile.AllowsModule("vanguard") || state.Protocol != ProtocolVersion || GameAccess.IsServer() ||
+            !NetHub.IsCurrentServerPeer(sender) ||
             state.Phase > (byte)RemoraPhase.Ram ||
             state.Flares > MantaRules.FlareBursts || state.Jams > RemoraArcher.JamBursts) return;
         RemoraBoard.Views[state.Drone] = new RemoraView
@@ -1250,7 +1250,6 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
         NetworkServer server = manager != null ? manager.Server : null;
         if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
             !player.IsAuthenticated || !player.IsConnected) return;
-        if (instance != null) instance.nextSnapshot = Mathf.Min(instance.nextSnapshot, Time.unscaledTime + 1.5f);
         if (dropEpoch != Sa74Fallout.Epoch) { dropId = 0; dropEpoch = Sa74Fallout.Epoch; }
         if (!Sa74Fallout.Active && Sa74IcbmService.ActiveCount == 0)
             NetHub.Live.SendTo(player, new Sa74State { Protocol = ProtocolVersion, Kind = KindSite, Epoch = Sa74Fallout.Epoch });
@@ -1336,9 +1335,10 @@ internal sealed class Sa74Net : MonoBehaviour, ISceneService
 
     internal static void Broadcast(Sa74Fallout.Site site) { if (NetHub.Live != null) NetHub.Live.Broadcast(ToState(site), excludeLocalPlayer: true); }
 
-    internal static void Receive(INetworkPlayer _, Sa74State state)
+    internal static void Receive(INetworkPlayer sender, Sa74State state)
     {
-        if (!MissionProfile.AllowsModule("vanguard") || GameAccess.IsServer() || state.Protocol != ProtocolVersion ||
+        if (!MissionProfile.AllowsModule("vanguard") || GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender) ||
+            state.Protocol != ProtocolVersion ||
             !float.IsFinite(state.Age) || state.Age < 0f || state.Age > 864000f) return;
         if (state.Kind == KindRelease)
         {

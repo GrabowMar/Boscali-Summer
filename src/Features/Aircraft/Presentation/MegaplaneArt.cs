@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using System.IO.Compression;
 using System.IO;
 using System;
 using UnityEngine.Rendering;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Runtime;
 using Object = UnityEngine.Object;
@@ -21,7 +21,7 @@ internal static class MegaplaneArt
     internal static Transform Build(Transform parent) => Instance(parent, "BS_Megaplane");
     internal static Transform BuildWreck(Transform parent) => Instance(parent, "BS_Megaplane_Wreck");
 
-    private static AssetBundle Bundle => AssetStore.Bundle("BoscaliSummer.Megaplane.megaplane.bundle", 128 * 1024 * 1024);
+    private static AssetBundle Bundle => AssetStore.Bundle("BoscaliSummer.Megaplane.megaplane.bundle", 256 * 1024 * 1024);
 
     internal static GameObject Prefab(string name)
     {
@@ -593,12 +593,9 @@ internal sealed class MegaplaneSkywellPod : MonoBehaviour
     // BSMP v2, the stream export_bsmp.write_model writes; node positions are relative to the parent, the root sits on the anchor.
     private static void Load(Transform anchor, int layer, Renderer[] palette)
     {
-        using Stream stream = AssetStore.Open(Resource);
-        if (stream == null) { Debug.LogWarning("[Megaplane] skywell pod art missing: " + Resource); return; }
-        var memory = new MemoryStream();
-        using (var zipped = new GZipStream(stream, CompressionMode.Decompress)) zipped.CopyTo(memory);
-        memory.Position = 0;
-        using var input = new BinaryReader(memory);
+        byte[] data = AssetStore.Bytes(Resource, 64 * 1024 * 1024);
+        if (data == null) { Debug.LogWarning("[Megaplane] skywell pod art missing: " + Resource); return; }
+        using var input = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length));
         if (input.ReadInt32() != 0x504D5342 || input.ReadInt32() != 2) throw new InvalidDataException("Invalid Skywell pod mesh.");
         var known = new Dictionary<string, Material>();
         for (int i = 0; i < palette.Length; i++)

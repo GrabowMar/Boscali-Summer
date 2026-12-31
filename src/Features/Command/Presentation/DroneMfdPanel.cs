@@ -20,7 +20,7 @@ internal sealed class DroneMfdPanel : MfdPage
     private AvSection rosterSection, feedSection, remoteSection;
     private AvMetric[] tiles;
     private DroneRosterPart roster;
-    private AirframeStatusCard airframeCard;
+    private AvEmpty airframeCard;
     private AvNote remoteStatus;
     private ActionBarPart actionBar;
     private AvButtons opticsBar;
@@ -101,7 +101,7 @@ internal sealed class DroneMfdPanel : MfdPage
         rosterSection = page.Section(AvIcon.ListDetails, MfdStrings.Drones.Airborne);
         roster = page.Add(new DroneRosterPart(page.Content, Link, page.RequestRelayout));
         AvTip.Set(roster.Rect, MfdStrings.Drones.RosterTip);
-        airframeCard = page.Add(new AirframeStatusCard(page.Content));
+        airframeCard = page.Add(new AvEmpty(page.Content, AvIcon.Drone, MfdPlate.Drone));
 
         feedSection = page.Section(AvIcon.Camera, MfdStrings.Drones.Sensor);
         feed = page.Add(new FeedPicture(page.Content));
@@ -121,10 +121,10 @@ internal sealed class DroneMfdPanel : MfdPage
         pilot = actionBar.PilotButton;
 
         remoteSection = page.Section(AvIcon.Pilot, MfdStrings.Drones.RemoteFlight);
-        remoteCard = page.Add(new AvCard(page.Content, console.Ticker, page.Inner, brackets: false));
+        remoteCard = page.Add(new AvCard(page.Content, console.Ticker, page.Inner));
         remoteStatus = remoteCard.Flow.Add(new AvNote(remoteCard.Flow.Content));
 
-        shareCard = page.Add(new AvCard(page.Content, console.Ticker, page.Inner, brackets: false));
+        shareCard = page.Add(new AvCard(page.Content, console.Ticker, page.Inner));
         shareRow = shareCard.Flow.Add(new AvRow(shareCard.Flow.Content));
         shareToggle = shareRow.AddTrailing(new AvControl.Spec(MfdStrings.Drones.Private, Share, AvButtonStyle.Toggle, AvIcon.Link));
         shareToggle.SingleLine();
@@ -210,7 +210,9 @@ internal sealed class DroneMfdPanel : MfdPage
         {
             bool showAirframe = !linked && linkable == 0;
             airframeCard.SetShown(showAirframe);
-            if (showAirframe) airframeCard.Set(airframeHasDrones);
+            if (showAirframe)
+                airframeCard.Set(airframeHasDrones ? MfdStrings.Drones.DroneBaysReady : MfdStrings.Drones.NoDroneBays,
+                    airframeHasDrones ? "" : MfdStrings.Drones.NoDroneBaysHint);
         }
 
         feedSection.SetShown(linked);
@@ -309,9 +311,9 @@ internal sealed class DroneMfdPanel : MfdPage
         private readonly Action<int> onPick;
         private readonly Action relayout;
         private int pageIndex, totalCount, visibleCount, colorGen = -1;
-        private Color pickedCol, raisedCol, inkCol, friendlyCol;
+        private Color inkCol, friendlyCol;
 
-        private sealed class RowView : MonoBehaviour, IPointerClickHandler
+        private sealed class RowView : MonoBehaviour
         {
             public AvFrame Back;
             public Image Rule;
@@ -321,12 +323,6 @@ internal sealed class DroneMfdPanel : MfdPage
             public bool Selected, StyledSelected;
             public int StyledIndex = -1;
             public Action<int> Clicked;
-
-            public void OnPointerClick(PointerEventData _)
-            {
-                AvInput.Deselect(gameObject);
-                Clicked?.Invoke(Index);
-            }
         }
 
         public DroneRosterPart(RectTransform parent, Action<int> onPick, Action relayout)
@@ -343,10 +339,12 @@ internal sealed class DroneMfdPanel : MfdPage
                 RectTransform r = AvLay.Child(Rect, "Drone " + i);
                 AvFrame back = AvFrame.Add(r, "Back", default);
                 back.Radius = 0f; back.Stroke = 0f; back.Bracket = 0f;
-                back.raycastTarget = true;
                 AvLay.Fill(back.rectTransform);
                 RowView row = r.gameObject.AddComponent<RowView>();
                 row.Back = back;
+                AvHit hit = AvHit.On(back);
+                hit.Hover = hit.FocusChanged = on => AvRowChrome.Flat(back, row.Selected, on);
+                hit.Click = _ => row.Clicked?.Invoke(row.Index);
                 row.Rule = AvLay.Solid(r, "Rule", AvInk.Hairline);
                 row.Glyph = AvIcons.Make(r, AvIcon.Drone, 15f, AvInk.Friendly);
                 row.Name = AvText.Make(r, "Name", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
@@ -358,9 +356,9 @@ internal sealed class DroneMfdPanel : MfdPage
                 AvLay.Show(r, false);
             }
 
-            prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Drones.Prev, () => Step(-1), AvButtonStyle.Default), "sm");
+            prevBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Drones.Prev, () => Step(-1), AvButtonStyle.Default));
             pageLabel = AvText.Make(Rect, "Page", AvTextRole.Micro, "", TextAlignmentOptions.Center);
-            nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Drones.Next, () => Step(1), AvButtonStyle.Default), "sm");
+            nextBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Drones.Next, () => Step(1), AvButtonStyle.Default));
             AvLay.Show(prevBtn.Rect, false);
             AvLay.Show(pageLabel.rectTransform, false);
             AvLay.Show(nextBtn.Rect, false);
@@ -395,8 +393,6 @@ internal sealed class DroneMfdPanel : MfdPage
             if (gen != colorGen)
             {
                 colorGen = gen;
-                pickedCol = AvStyleHost.FuiColor("picked", AvInk.Select);
-                raisedCol = AvInk.Raised;
                 inkCol = AvStyleHost.FuiInk("ink", AvInk.Ink);
                 friendlyCol = AvStyleHost.FuiColor("info", AvInk.Friendly);
             }
@@ -416,10 +412,9 @@ internal sealed class DroneMfdPanel : MfdPage
                 {
                     row.StyledIndex = idx;
                     row.StyledSelected = sel;
-                    row.Back.Paint(sel ? raisedCol : Color.clear, Color.clear);
-                    row.Back.SetLeftBar(sel ? 3f : 0f, pickedCol);
-                    row.Glyph.color = sel ? pickedCol : friendlyCol;
-                    row.Name.color = sel ? pickedCol : inkCol;
+                    AvRowChrome.Flat(row.Back, sel);
+                    row.Glyph.color = sel ? inkCol : friendlyCol;
+                    row.Name.color = inkCol;
                 }
                 AvText.Set(row.Name, AircraftCapabilityState.Drones.Name(idx));
 
@@ -497,17 +492,14 @@ internal sealed class DroneMfdPanel : MfdPage
             colorGen = AvStyleHost.FuiGeneration;
             inkCol = AvStyleHost.FuiInk("ink", AvInk.Ink);
             Color sub = AvStyleHost.FuiInk("row-sub", AvInk.Dim);
-            pickedCol = AvStyleHost.FuiColor("picked", AvInk.Select);
             friendlyCol = AvStyleHost.FuiColor("info", AvInk.Friendly);
-            raisedCol = AvInk.Raised;
             Color hair = AvInk.Hairline;
             for (int i = 0; i < MaxRosterRows; i++)
             {
                 rows[i].StyledIndex = -1;
-                rows[i].Back.Paint(rows[i].Selected ? raisedCol : Color.clear, Color.clear);
-                rows[i].Back.SetLeftBar(rows[i].Selected ? 3f : 0f, pickedCol);
-                rows[i].Glyph.color = rows[i].Selected ? pickedCol : friendlyCol;
-                rows[i].Name.color = rows[i].Selected ? pickedCol : inkCol;
+                AvRowChrome.Flat(rows[i].Back, rows[i].Selected);
+                rows[i].Glyph.color = rows[i].Selected ? inkCol : friendlyCol;
+                rows[i].Name.color = inkCol;
                 rows[i].Telemetry.color = sub;
                 rows[i].Rule.color = hair;
                 rows[i].Chip.Restyle();
@@ -666,104 +658,4 @@ internal sealed class DroneMfdPanel : MfdPage
             for (int i = 0; i < reticle.Length; i++) reticle[i].color = retCol;
         }
     }
-
-    private sealed class AirframeStatusCard : AvPart
-    {
-        private const float PadX = 16f, PadY = 14f, IconSize = 22f, TextGap = 12f, MinHeight = 56f;
-        private readonly AvFrame frame;
-        private readonly TMP_Text icon, headline, subline;
-        private readonly MfdPlateArt radioArt;
-        private int mode = -1;
-        private int styledGen = -1;
-
-        public AirframeStatusCard(RectTransform parent)
-        {
-            Rect = AvLay.Child(parent, "AirframeStatusCard");
-            frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
-            AvLay.Fill(frame.rectTransform);
-
-            radioArt = AvLay.Child(Rect, "Relay").gameObject.AddComponent<MfdPlateArt>();
-            MfdPlates.Apply(radioArt, MfdPlate.Signals);
-
-            icon = AvIcons.Make(Rect, AvIcon.Drone, IconSize, Color.white);
-            headline = AvText.Make(Rect, "Headline", AvTextRole.Head, MfdStrings.Drones.NoDroneBays, TextAlignmentOptions.TopLeft, wrap: true);
-            headline.raycastTarget = false;
-            subline = AvText.Make(Rect, "Subline", AvTextRole.ProseSmall, MfdStrings.Drones.NoDroneBaysHint, TextAlignmentOptions.TopLeft, wrap: true);
-            subline.raycastTarget = false;
-
-            Restyle();
-        }
-
-        public void Set(bool airframeHasDrones)
-        {
-            int nextMode = airframeHasDrones ? 1 : 0;
-            if (mode == nextMode) return;
-            mode = nextMode;
-
-            if (nextMode == 1)
-            {
-                AvIcons.Set(icon, AvIcon.Drone, IconSize);
-                AvText.Set(headline, MfdStrings.Drones.DroneBaysReady);
-                AvText.Set(subline, "");
-            }
-            else
-            {
-                AvIcons.Set(icon, AvIcon.Drone, IconSize);
-                AvText.Set(headline, MfdStrings.Drones.NoDroneBays);
-                AvText.Set(subline, MfdStrings.Drones.NoDroneBaysHint);
-            }
-            styledGen = -1;
-            Restyle();
-            Changed();
-        }
-
-        private float ArtWidth(float width) => width >= 380f && AvConsoleLook.Art && radioArt.texture != null ? 84f : 0f;
-
-        public override float Measure(float width)
-        {
-            float tx = PadX + IconSize + TextGap;
-            float textW = Mathf.Max(80f, width - tx - PadX - ArtWidth(width));
-            float textH = AvText.Height(headline, textW);
-            bool hasSub = !string.IsNullOrEmpty(subline.text);
-            if (hasSub) textH += 3f + AvText.Height(subline, textW);
-            return Mathf.Max(ArtWidth(width) + 8f, Mathf.Max(MinHeight, textH + 2f * PadY));
-        }
-
-        public override void Place(AvSlot s)
-        {
-            base.Place(s);
-            float tx = PadX + IconSize + TextGap;
-            float artWidth = ArtWidth(s.W);
-            radioArt.enabled = artWidth > 0f;
-            if (radioArt.enabled) AvLay.Place(radioArt.rectTransform, s.W - artWidth, (s.H - artWidth) * .5f, artWidth, artWidth);
-            float textW = Mathf.Max(80f, s.W - tx - PadX - artWidth);
-            float headH = Mathf.Max(18f, AvText.Height(headline, textW));
-            bool hasSub = !string.IsNullOrEmpty(subline.text);
-            float subH = hasSub ? Mathf.Max(14f, AvText.Height(subline, textW)) : 0f;
-            float totalH = headH + (hasSub ? 3f + subH : 0f);
-            float top = Mathf.Max(PadY, (s.H - totalH) * 0.5f);
-            AvLay.Place(icon.rectTransform, PadX, top + (headH - IconSize) * 0.5f, IconSize, IconSize);
-            AvLay.Place(headline.rectTransform, tx, top, textW, headH);
-            AvLay.Show(subline, hasSub);
-            if (hasSub) AvLay.Place(subline.rectTransform, tx, top + headH + 3f, textW, subH);
-        }
-
-        public override void Restyle()
-        {
-            int gen = AvStyleHost.FuiGeneration;
-            if (gen == styledGen) return;
-            styledGen = gen;
-
-            radioArt.color = MfdPlates.Tint(background: true);
-            frame.Paint(mode == 0 ? AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert) : AvInk.Surface, Color.clear);
-            Color iconCol = mode == 1 ? AvInk.State(AvState.Info)
-                : AvInk.Muted;
-            frame.SetLeftBar(2f, iconCol);
-            icon.color = iconCol;
-            headline.color = mode == 0 ? AvInk.Dim : AvStyleHost.FuiInk("ink", AvInk.Ink);
-            subline.color = AvInk.Muted;
-        }
-    }
-
 }

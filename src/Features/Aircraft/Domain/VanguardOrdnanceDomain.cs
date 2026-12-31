@@ -246,3 +246,192 @@ internal static class TectonProfile
 
     public static bool ReadyToDetonate(float buriedElapsedS) => buriedElapsedS >= FuseDelayS;
 }
+
+/// <summary>
+/// Numbers and rules of the AGM-166 Kraken: when the missile opens, how its eight darts leave it, and which target each
+/// dart takes.
+/// </summary>
+internal static class KrakenProfile
+{
+    public const string Name = "AGM-166 Kraken";
+    public const string ShortName = "AGM-166";
+    public const string Description =
+        "Heavy stand-off missile that opens 2.2 km short of its target and releases eight guided darts. Three darts stay on the locked target " +
+        "and the rest spread over other hostile vehicles, ships and buildings within 400 m. The empty missile follows them in.";
+    public const string DartName = "AGM-166 Kraken dart";
+    public const string DartShortName = "KRAKEN DART";
+    public const string DartDescription = "Guided armour-piercing dart released by the AGM-166 Kraken.";
+
+    public const float MassKg = 290f;
+    public const float EmptyRackKg = 40f;
+    public const float LengthM = 3.3f;
+    public const float DiameterM = 0.38f;
+    public const float PierceDamage = 300f;
+    public const float MinRangeM = 1500f;
+
+    // The missile carries the whole load until it opens; afterwards only its own small charge is left.
+    public const float LeftoverBlastYield = 12f;
+    public const float BlastYield = LeftoverBlastYield + DartCount * DartBlastYield;
+
+    public const float MinOpenAgeS = 1.5f;
+    public const float OpenRangeM = 2200f;
+    public const float OpenSeconds = 0.15f;
+    public const float SearchRadiusM = 400f;
+
+    public const int DartCount = 8;
+    public const int DartsPerTick = 2;
+    public const int MainDarts = 3;
+    public const int MaxTargets = 1 + DartCount - MainDarts;
+    public const float RingRadiusM = 0.45f;
+    public const float ConeDeg = 12f;
+    public const float EjectSpeedMs = 15f;
+
+    public const float DartMassKg = 14f;
+    public const float DartFuelKg = 3f;
+    public const float DartThrustN = 6000f;
+    public const float DartBurnS = 1.2f;
+    public const float DartBlastYield = 3.5f;
+    public const float DartPierceDamage = 420f;
+    public const float DartGLimit = 30f;
+    public const float DartTurnRateDegS = 45f;
+    public const float DartLengthM = 1f;
+    public const float DartDiameterM = 0.09f;
+
+    public static bool CanOpen(float ageS, float rangeM) => ageS >= MinOpenAgeS && rangeM <= OpenRangeM;
+
+    // Index of the target this dart takes: the first three go for contact 0, the rest go round the others in turn.
+    public static int Share(int ordinal, int contacts)
+    {
+        if (contacts <= 0) return -1;
+        return contacts == 1 || ordinal < MainDarts ? 0 : 1 + (ordinal - MainDarts) % (contacts - 1);
+    }
+
+    // Sort key for the extra targets: nearest first, with every building after the last vehicle or ship.
+    public static float Rank(float distanceM, bool building) => distanceM + (building ? SearchRadiusM : 0f);
+
+    // Darts leave as opposite pairs, so the ring opens evenly.
+    public static float RingAngleDeg(int ordinal) => ordinal / 2 * 45f + ordinal % 2 * 180f;
+}
+
+internal enum CathodePhase : byte
+{
+    Ready,
+    Boring,
+    Burst,
+    Recharge
+}
+
+/// <summary>
+/// Numbers and rules of the XPB-7 Cathode particle-beam pod: how far the beam carries through the air, how much of it is
+/// left deep inside a target and how bright each pulse is.
+/// </summary>
+internal static class CathodeProfile
+{
+    public const string Name = "XPB-7 Cathode";
+    public const string ShortName = "XPB-7";
+    public const string Description =
+        "Experimental electron beam pod. Hold the trigger: weak pulses bore a channel through the air, then the main burst follows it, " +
+        "goes through armour into the parts behind and knocks out electronics. Thin air carries it further: 2.5 km at sea level, more than 5 km up high. " +
+        "Each burst blinds your own radar for a moment.";
+
+    public const float MassKg = 340f;
+    public const float Cost = 1.2f;
+    public const float SteerDeg = 10f;
+
+    public const float BoreSeconds = 0.8f;
+    public const float BurstSeconds = 0.5f;
+    public const float RechargeSeconds = 4f;
+    public const float RechargePower = 40f;
+    public const float UnpoweredRecharge = 0.35f;
+    public const int Pulses = 5;
+
+    public const float SeaLevelReachM = 2500f;
+    public const float MaxReachM = 7000f;
+    private const float ReachExponent = 0.7f;
+
+    public const float PulseDamage = 40f;
+    public const float MissileDamage = 100000f;
+    public const int MaxParts = 6;
+    private const float StoppingLengthM = 2.5f;
+    private const float SpreadLoss = 0.65f;
+
+    public const float UpsetSeconds = 5f;
+    public const float UpsetJam = 0.85f;
+    public const float UpsetTick = 0.5f;
+    public const float ChargeLeftAfterHit = 0.4f;
+    public const float BlindSeconds = 1.5f;
+
+    // Simpson's rule: air thins out along a curve, so the middle of a steep shot counts most.
+    public static float MeanDensity(float near, float middle, float far) => (near + 4f * middle + far) / 6f;
+
+    public static float ReachM(float meanDensity, float seaLevelDensity) =>
+        meanDensity <= 0f || seaLevelDensity <= 0f
+            ? MaxReachM
+            : Mathf.Min(MaxReachM, SeaLevelReachM * Mathf.Pow(seaLevelDensity / meanDensity, ReachExponent));
+
+    public static Vector3 Steer(Vector3 axis, Vector3 toTarget)
+    {
+        axis = axis.normalized;
+        toTarget = toTarget.normalized;
+        float along = Vector3.Dot(axis, toTarget);
+        if (along >= Mathf.Cos(SteerDeg * Mathf.Deg2Rad)) return toTarget;
+        Vector3 side = (toTarget - axis * along).normalized;
+        return axis * Mathf.Cos(SteerDeg * Mathf.Deg2Rad) + side * Mathf.Sin(SteerDeg * Mathf.Deg2Rad);
+    }
+
+    // The share of a pulse that a part takes: the beam spreads with distance and is used up inside the target.
+    public static float DamageShare(float distanceM, float reachM, float depthM)
+    {
+        if (reachM <= 0f || distanceM >= reachM) return 0f;
+        float spread = distanceM / reachM;
+        return (1f - SpreadLoss * spread * spread) * Mathf.Exp(-Mathf.Max(0f, depthM) / StoppingLengthM);
+    }
+
+    public static float PulseGlow(float burstProgress, bool reducedFlashes) =>
+        reducedFlashes ? 0.5f : Mathf.Exp(-4f * Mathf.Repeat(burstProgress * Pulses, 1f));
+}
+
+/// <summary>
+/// The Cathode's firing cycle: holding the trigger bores the channel, a full bore always fires the burst, and the pod then
+/// recharges before the next shot.
+/// </summary>
+internal struct CathodeCycle
+{
+    public CathodePhase Phase;
+    public float Progress;
+
+    /// <returns>How many burst pulses left the pod in this step.</returns>
+    public int Step(bool trigger, float dt, float power01)
+    {
+        switch (Phase)
+        {
+            case CathodePhase.Ready:
+                if (trigger) Enter(CathodePhase.Boring);
+                return 0;
+            case CathodePhase.Boring:
+                Progress += dt / CathodeProfile.BoreSeconds;
+                if (!trigger) Enter(CathodePhase.Ready);
+                else if (Progress >= 1f) Enter(CathodePhase.Burst);
+                return 0;
+            case CathodePhase.Burst:
+                int before = PulsesBy(Progress);
+                Progress += dt / CathodeProfile.BurstSeconds;
+                int fired = PulsesBy(Progress) - before;
+                if (Progress >= 1f) Enter(CathodePhase.Recharge);
+                return fired;
+            default:
+                Progress += dt / CathodeProfile.RechargeSeconds * Mathf.Lerp(CathodeProfile.UnpoweredRecharge, 1f, power01);
+                if (Progress >= 1f) Enter(CathodePhase.Ready);
+                return 0;
+        }
+    }
+
+    private void Enter(CathodePhase phase)
+    {
+        Phase = phase;
+        Progress = 0f;
+    }
+
+    private static int PulsesBy(float progress) =>
+        progress <= 0f ? 0 : Mathf.Min(CathodeProfile.Pulses, (int)(progress * CathodeProfile.Pulses) + 1);
+}

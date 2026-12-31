@@ -12,42 +12,54 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 internal static class LightPoints
 {
     private static Material glow;
+    private static Texture2D dotTexture;
     private static ParticleSystem.Particle[] buffer = new ParticleSystem.Particle[64];
 
     internal static Material Glow
     {
         get
         {
-            if (glow != null) return glow;
+            if (glow != null && dotTexture != null) return glow;
             Material additive = GlowFx.Glow;
             if (additive == null) return null;
+            if (glow != null) { Object.Destroy(glow); glow = null; }
+            if (dotTexture != null) { Object.Destroy(dotTexture); dotTexture = null; }
             glow = new Material(additive) { name = "BoscaliLightPoint", hideFlags = HideFlags.HideAndDontSave };
             if (glow.HasProperty(ShaderIds.Blend)) glow.SetFloat(ShaderIds.Blend, 2f);
             if (glow.HasProperty(ShaderIds.DstBlend)) glow.SetFloat(ShaderIds.DstBlend, (float)BlendMode.One);
-            const int res = 32;
-            var dot = new Texture2D(res, res, TextureFormat.RGBA32, false)
-                { name = "BoscaliLightPointTex", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            const int res = 64;
+            dotTexture = new Texture2D(res, res, TextureFormat.RGBA32, false)
+                { name = "BoscaliLightPointTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
             var px = new Color32[res * res];
             for (int y = 0; y < res; y++)
                 for (int x = 0; x < res; x++)
                 {
                     float u = (x + .5f) / res * 2f - 1f, v = (y + .5f) / res * 2f - 1f, r2 = u * u + v * v;
-                    float a = Mathf.Clamp01(Mathf.Exp(-r2 * 14f) + .35f * Mathf.Exp(-r2 * 3f) - .02f);
-                    px[y * res + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                    float r = Mathf.Sqrt(r2);
+                    float edge = 1f - Mathf.SmoothStep(0.82f, 1f, r);
+                    // Tack-sharp incandescent bulb center + smooth Mie atmospheric halo.
+                    float core = Mathf.Exp(-r2 * 22f);
+                    float halo = 0.34f * Mathf.Exp(-r * 3.4f);
+                    float a = Mathf.Clamp01((core + halo) * edge);
+                    px[y * res + x] = new Color32(255, 255, 255, (byte)(a * 255f + 0.5f));
                 }
-            dot.SetPixels32(px);
-            dot.Apply(false, true);
-            if (glow.HasProperty(ShaderIds.BaseMap)) glow.SetTexture(ShaderIds.BaseMap, dot);
-            if (glow.HasProperty(ShaderIds.MainTex)) glow.SetTexture(ShaderIds.MainTex, dot);
+            dotTexture.SetPixels32(px);
+            dotTexture.Apply(false, true);
+            if (glow.HasProperty(ShaderIds.BaseMap)) glow.SetTexture(ShaderIds.BaseMap, dotTexture);
+            if (glow.HasProperty(ShaderIds.MainTex)) glow.SetTexture(ShaderIds.MainTex, dotTexture);
             Night(0f);
             return glow;
         }
     }
 
-    internal static void Night(float level)
+    internal static void Night(float level, float imcHaze = 0f)
     {
         if (glow == null) return;
-        var c = new Color(2.6f * level, 2.6f * level, 2.6f * level, Mathf.Clamp01(level));
+        byte haloTier = FxBus.Profile.LightHaloTier;
+        float gain = haloTier == 0 ? 2.4f : haloTier == 1 ? 2.75f : haloTier == 2 ? 3.05f : 3.30f;
+        float hazeLift = haloTier >= 1 ? 1f + 0.25f * Mathf.Clamp01(imcHaze) : 1f;
+        float lum = gain * hazeLift * level;
+        var c = new Color(lum, lum, lum, Mathf.Clamp01(level));
         if (glow.HasProperty(ShaderIds.BaseColor)) glow.SetColor(ShaderIds.BaseColor, c);
         if (glow.HasProperty(ShaderIds.Color)) glow.SetColor(ShaderIds.Color, c);
     }
@@ -130,7 +142,9 @@ internal static class LightPoints
     internal static void Release()
     {
         if (glow != null) Object.Destroy(glow);
+        if (dotTexture != null) Object.Destroy(dotTexture);
         glow = null;
+        dotTexture = null;
     }
 }
 
@@ -148,6 +162,7 @@ internal sealed class CityLights
         public readonly List<MapBuilding> Buildings = new List<MapBuilding>();
         public GameObject Root;
         public ParticleSystemRenderer Renderer;
+        public System.Action MarkDirty;
         public int Lights;
         public bool Dirty;
     }
@@ -160,7 +175,7 @@ internal sealed class CityLights
     private readonly HashSet<Transform> scannedRoots = new HashSet<Transform>();
     private readonly List<Vector3> buildPoints = new List<Vector3>(MaxPerChunk);
     private readonly List<Color32> buildColors = new List<Color32>(MaxPerChunk);
-    private bool indexed;
+    private bool indexed, dayHidden;
     private int indexedScene = -1;
     private int subscribedScene = -1;
     private int live;
@@ -173,15 +188,33 @@ internal sealed class CityLights
         int activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
         if (subscribedScene != activeScene) { UnsubscribeAll(); subscribedScene = activeScene; }
         if (indexed && indexedScene != activeScene) Reset();
-        if (night <= .01f && !indexed) return;
+        bool isNight = night > .01f;
+        if (!isNight)
+        {
+            if (!indexed || dayHidden) return;
+            foreach (Chunk c in chunks.Values)
+            {
+                if (c.Renderer != null && c.Renderer.enabled) c.Renderer.enabled = false;
+            }
+            dayHidden = true;
+            return;
+        }
+        dayHidden = false;
         if (!indexed) Index();
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        int maxLive = vp.CityLightCap > 0 ? Mathf.Min(vp.CityLightCap, MaxLive) : MaxLive;
+        float reach = vp.CityLightReachM > 1000f ? vp.CityLightReachM : Reach;
+        float drop = reach + 6000f;
+        float reachSq = reach * reach;
+        float dropSq = drop * drop;
+
         int budget = BuildsPerTick;
         foreach (Chunk c in chunks.Values)
         {
             float d = (c.Center - eye).sqrMagnitude;
-            if (c.Root != null && (d > Drop * Drop || c.Dirty)) Clear(c);
+            if (c.Root != null && (d > dropSq || c.Dirty || live > maxLive + MaxPerChunk)) Clear(c);
             if (c.Root != null) { if (c.Renderer != null && c.Renderer.enabled != night > .01f) c.Renderer.enabled = night > .01f; continue; }
-            if (night <= .01f || d > Reach * Reach || budget <= 0 || live >= MaxLive) continue;
+            if (night <= .01f || d > reachSq || budget <= 0 || live >= maxLive) continue;
             budget--;
             Build(c);
         }
@@ -210,13 +243,16 @@ internal sealed class CityLights
                 Vector3 p = b.transform.GlobalPosition().AsVector3();
                 long key = ((long)Mathf.FloorToInt(p.x / Cell) << 32) ^ (uint)Mathf.FloorToInt(p.z / Cell);
                 if (!chunks.TryGetValue(key, out Chunk c))
-                    chunks[key] = c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
+                {
+                    c = new Chunk { Center = new Vector3((Mathf.Floor(p.x / Cell) + .5f) * Cell, p.y, (Mathf.Floor(p.z / Cell) + .5f) * Cell) };
+                    c.MarkDirty = () => c.Dirty = true;
+                    chunks[key] = c;
+                }
                 c.Buildings.Add(b);
                 if (subscribedIds.Add(id))
                 {
-                    System.Action handler = () => { if (chunks.TryGetValue(key, out Chunk current)) current.Dirty = true; };
-                    b.onBuildingDestroy += handler;
-                    subscriptions.Add((b, handler));
+                    b.onBuildingDestroy += c.MarkDirty;
+                    subscriptions.Add((b, c.MarkDirty));
                 }
             }
         }
@@ -315,6 +351,7 @@ internal sealed class CityLights
         foreach (Chunk c in chunks.Values) if (c.Root != null) Object.Destroy(c.Root);
         chunks.Clear();
         indexed = false;
+        dayHidden = false;
         indexedScene = -1;
         live = 0;
     }

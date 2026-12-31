@@ -38,6 +38,8 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
     private TrenchesSettings settings;
     private TrenchManager trenchManager;
     private int linesRevision;
+    private bool cachedEnabled;
+    private bool cachedShowOnMap;
 
     protected override string LayerObjectName => "TrenchMapLayer";
     protected override int VectorCapacity => 4096;
@@ -57,10 +59,21 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
 
     public void Configure(TrenchesSettings config, TrenchManager manager)
     {
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged -= HandleSettingsChanged;
+            settings.ShowOnTacticalMap.SettingChanged -= HandleSettingsChanged;
+        }
         if (trenchManager != null)
             trenchManager.OnLinesChanged -= HandleLinesChanged;
         settings = config;
         trenchManager = manager;
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged += HandleSettingsChanged;
+            settings.ShowOnTacticalMap.SettingChanged += HandleSettingsChanged;
+        }
+        RefreshCachedSettings();
         if (trenchManager != null)
             trenchManager.OnLinesChanged += HandleLinesChanged;
         linesRevision++;
@@ -69,9 +82,26 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
 
     protected override void OnDestroy()
     {
+        if (settings != null)
+        {
+            settings.Enabled.SettingChanged -= HandleSettingsChanged;
+            settings.ShowOnTacticalMap.SettingChanged -= HandleSettingsChanged;
+        }
         if (trenchManager != null)
             trenchManager.OnLinesChanged -= HandleLinesChanged;
         base.OnDestroy();
+    }
+
+    private void HandleSettingsChanged(object sender, System.EventArgs e)
+    {
+        RefreshCachedSettings();
+        MarkDirty();
+    }
+
+    private void RefreshCachedSettings()
+    {
+        cachedEnabled = settings != null && settings.Enabled.Value;
+        cachedShowOnMap = settings != null && settings.ShowOnTacticalMap.Value;
     }
 
     private void HandleLinesChanged()
@@ -81,9 +111,8 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
     }
 
     protected override bool ShouldDisplay(in TacticalMapViewport viewport) =>
-        settings != null &&
-        settings.Enabled.Value &&
-        settings.ShowOnTacticalMap.Value &&
+        cachedEnabled &&
+        cachedShowOnMap &&
         MissionProfile.AllowsModule("trenches") &&
         trenchManager != null &&
         trenchManager.DisplayLines.Count > 0 &&
@@ -97,13 +126,14 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
         IReadOnlyList<TrenchLine> lines = trenchManager.DisplayLines;
         float step = Mathf.Max(pixel * StepPixels, Measure(lines, in viewport) / MaximumSegments);
         FactionHQ viewerHq = map.HQ;
+        string viewerHqName = viewerHq != null ? viewerHq.name : null;
 
         for (int i = 0; i < lines.Count; i++)
         {
             TrenchLine line = lines[i];
             if (line == null || line.Curve == null) continue;
 
-            Rgba ink = InkFor(line, viewerHq);
+            Rgba ink = InkFor(line, viewerHq, viewerHqName);
             Rgba rear = ink.WithAlpha(150f / 255f);
 
             Stroke(buf, in viewport, line.Curve, step, pixel, FireHalfWidth, ink);
@@ -119,12 +149,12 @@ internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
         }
     }
 
-    private static Rgba InkFor(TrenchLine line, FactionHQ viewerHq)
+    private static Rgba InkFor(TrenchLine line, FactionHQ viewerHq, string viewerHqName)
     {
         if (line.Overrun && line.DefenderCount <= 0) return NeutralizedInk;
         if (line.Suppressed) return SuppressedInk;
         if (line.OwnerHq != null) return line.OwnerHq == viewerHq ? FriendlyInk : HostileInk;
-        if (viewerHq != null && line.OwnerHash != 0 && line.OwnerHash == TrenchWire.OwnerHashFor(viewerHq.name))
+        if (viewerHqName != null && line.OwnerHash != 0 && line.OwnerHash == TrenchWire.OwnerHashFor(viewerHqName))
             return FriendlyInk;
         return HostileInk;
     }

@@ -8,10 +8,15 @@ internal enum AutopilotCommand : byte { Level, Heading, Altitude, VerticalSpeed,
 
 /// <summary>
 /// Timeline of the radio after an SA-74 nuclear release: emergency call and blocked chatter, then after the burst muted
-/// music, a panic phase and a long radio silence.
+/// music, a staged 48 s panic/relay-collapse phase, and a long radio silence.
 /// </summary>
 internal static class RadioAftermath
 {
+    public const int LaunchWarningStage = 0;
+    public const int FlashReportStage = 1;
+    public const int ShockInboundStage = 2;
+    public const int NetCollapseStage = 3;
+
     public static bool Active { get; private set; }
     public static uint Epoch { get; private set; }
     public static uint Site { get; private set; }
@@ -24,6 +29,9 @@ internal static class RadioAftermath
     public static int EmergencyCalls { get; private set; }
     public static bool Blocking => Active || releaseActive;
     private static bool warning, releaseActive;
+    private static int panicStagesSent;
+
+    private static readonly float[] PanicStageOffsets = { 2.8f, 15.5f, 39.5f };
 
     public static bool Silent(float now) => Active && now >= StartedAt + PanicSeconds && now < SilenceUntil;
 
@@ -58,9 +66,26 @@ internal static class RadioAftermath
             warning = false;
             if ((!Active || now >= SilenceUntil) && now - DroppedAt < 12f)
             {
-                stage = 0;
+                stage = LaunchWarningStage;
                 EmergencyCalls++;
                 return true;
+            }
+        }
+        if (Active && panicStagesSent < PanicStageOffsets.Length)
+        {
+            float elapsed = now - StartedAt;
+            if (elapsed >= 0f && elapsed < PanicSeconds - 2f)
+            {
+                // Skip stages that already elapsed before a late-joiner observed the strike.
+                while (panicStagesSent < PanicStageOffsets.Length && elapsed > PanicStageOffsets[panicStagesSent] + 6f)
+                    panicStagesSent++;
+                if (panicStagesSent < PanicStageOffsets.Length && elapsed >= PanicStageOffsets[panicStagesSent])
+                {
+                    stage = FlashReportStage + panicStagesSent;
+                    panicStagesSent++;
+                    EmergencyCalls++;
+                    return true;
+                }
             }
         }
         return false;
@@ -77,6 +102,10 @@ internal static class RadioAftermath
         Revision++;
         StartedAt = now - age;
         warning = releaseActive = false;
+        // Late-joiners joining mid-panic only hear upcoming stages; those joining after PanicSeconds hear dead air.
+        panicStagesSent = 0;
+        while (panicStagesSent < PanicStageOffsets.Length && age > PanicStageOffsets[panicStagesSent] + 2f)
+            panicStagesSent++;
     }
 
     public static void Reset()
@@ -86,6 +115,7 @@ internal static class RadioAftermath
         StartedAt = DroppedAt = 0f;
         EmergencyCalls = 0;
         warning = releaseActive = false;
+        panicStagesSent = 0;
         Revision++;
     }
 

@@ -95,7 +95,7 @@ internal static class SquadronWords
 {
     public const int SlotChars = 90;
     public const string ClientWhy = "THE HOST KEEPS THE SQUADRON ROSTER";
-    public const string Empty = "NO PILOTS IN SQUADRON";
+    public const string Empty = "No pilots in squadron";
     public const string StudioTip = "Open this pilot in Pilot Studio. Save them for every mission, edit the look and bio.";
     public const string RecruitTip = "Recruit a pilot into the squadron for free. A new pilot starts at 0 XP.";
     public const string AirTip = "Send the nearest helicopter able to pick this pilot up. It is free, and the rescue pays a bounty.";

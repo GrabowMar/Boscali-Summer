@@ -84,6 +84,7 @@ internal static class Vx77Template
         Vx77Visuals.Paint(aircraft, parameters, nodes);
         FitLamps(aircraft, nodes);
 
+        AirframeSound.Give(aircraft, "vx77");
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "Wing_L", new Vector3(0f, .5f, .2f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "Wing_R", new Vector3(1f, .5f, .2f));

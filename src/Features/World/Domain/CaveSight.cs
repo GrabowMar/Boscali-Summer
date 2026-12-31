@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 
 namespace BoscaliSummer.Features.World.Domain;
 
@@ -8,6 +9,8 @@ namespace BoscaliSummer.Features.World.Domain;
 public sealed class CaveSight
 {
     public const int Daylight = 1, Sea = 2, Trees = 4;
+    public const uint CompressedMagic = 0x5A435342u; // "BSCZ"
+    private const int MaxRawBytes = 64 * 1024 * 1024;
     private readonly int nx, ny, nz, cubes, wide;
     private readonly float x0, y0, z0, size;
     private readonly ushort[] index;
@@ -15,8 +18,36 @@ public sealed class CaveSight
     private readonly float[] ways;                                  // an opening: its middle, and the way out of it
     public readonly int Parts, Openings;
 
+    public static byte[] EncodeCompressed(byte[] raw)
+    {
+        if (raw == null) throw new ArgumentNullException(nameof(raw));
+        using var outMs = new MemoryStream();
+        var header = new byte[8];
+        MapHeightCodec.WriteUInt32(header, 0, CompressedMagic);
+        MapHeightCodec.WriteInt32(header, 4, raw.Length);
+        outMs.Write(header, 0, header.Length);
+        using (var ds = new DeflateStream(outMs, CompressionLevel.Optimal, leaveOpen: true))
+            ds.Write(raw, 0, raw.Length);
+        return outMs.ToArray();
+    }
+
+    private static byte[] MaybeDecompress(byte[] data)
+    {
+        if (data == null || data.Length < 8 || MapHeightCodec.ReadUInt32(data, 0) != CompressedMagic)
+            return data;
+        int rawLen = MapHeightCodec.ReadInt32(data, 4);
+        if (rawLen <= 0 || rawLen > MaxRawBytes)
+            throw new InvalidDataException("Invalid BSCZ cave sight length.");
+        var raw = new byte[rawLen];
+        using var ms = new MemoryStream(data, 8, data.Length - 8, false);
+        using var ds = new DeflateStream(ms, CompressionMode.Decompress);
+        MapHeightCodec.ReadExact(ds, raw, 0, rawLen);
+        return raw;
+    }
+
     public CaveSight(byte[] data)
     {
+        data = MaybeDecompress(data);
         using var read = new BinaryReader(new MemoryStream(data));
         nx = read.ReadInt32(); ny = read.ReadInt32(); nz = read.ReadInt32();
         cubes = read.ReadInt32(); Openings = read.ReadInt32(); Parts = read.ReadInt32();

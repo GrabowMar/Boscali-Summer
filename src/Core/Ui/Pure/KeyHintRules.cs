@@ -7,7 +7,8 @@ internal enum KeyHintMode : byte { Auto, On, Off }
 internal readonly struct KeyHint
 {
     public readonly string Key, Text;
-    public KeyHint(string key, string text) { Key = key; Text = text; }
+    public readonly AvIcon Icon;
+    public KeyHint(string key, string text, AvIcon icon = AvIcon.None) { Key = key; Text = text; Icon = icon; }
 }
 
 /// <summary>
@@ -16,10 +17,10 @@ internal readonly struct KeyHint
 /// </summary>
 internal static class KeyHintRules
 {
-    public const float AutoSeconds = 600f, FadeSeconds = 10f;
+    public const float AutoSeconds = 8f, FadeSeconds = 2f, LiftoffM = 12f;
     public const int MaxRows = 8;
 
-    /// <summary>Auto shows the hints for the first ten minutes of flying, fading out over the last seconds.</summary>
+    /// <summary>Auto shows the hints until some seconds after liftoff. Flown counts only the time in the air.</summary>
     public static float Alpha(KeyHintMode mode, float flown) =>
         mode == KeyHintMode.On ? 1f :
         mode == KeyHintMode.Off ? 0f :

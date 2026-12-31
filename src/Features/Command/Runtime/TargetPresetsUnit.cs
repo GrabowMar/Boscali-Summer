@@ -31,6 +31,7 @@ internal sealed class TargetPresetsUnit : ExtensionUnit
             () =>
             {
                 AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
+                AvConsole.KeyIcon = MfdRailCatalog.GlyphOf;
                 AvConsole.PressKey = code => MfdRail.Open(code) || (DynamicMap.mapMaximized && MfdPages.Open(code));
                 TargetPresetRuntime.Configure(settings);
                 MfdMapDeck.Configure(settings);
@@ -40,6 +41,7 @@ internal sealed class TargetPresetsUnit : ExtensionUnit
                 MfdMapDeck.Configure(null);
                 TargetPresetRuntime.Configure(null);
                 AvConsole.KeyName = null;
+                AvConsole.KeyIcon = null;
                 AvConsole.PressKey = null;
             });
 

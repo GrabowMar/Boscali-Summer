@@ -29,10 +29,10 @@ internal static class OpsDomainTests
             TestRunner.Assert(float.IsInfinity(OpsPlanner.FrontDistanceM(new[] { zones[0], zones[2] }, 1, 0f, 0f)), "neutral ground is no front");
         });
 
-        TestRunner.Run("OpsDefinitions enables all 13 WarOpsActionId entries across 4 families and 6 site kinds", () =>
+        TestRunner.Run("OpsDefinitions enables all 14 WarOpsActionId entries across 4 families and 6 site kinds", () =>
         {
             IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;
-            TestRunner.AssertEqual(13, all.Count, "all 13 OPS actions defined");
+            TestRunner.AssertEqual(14, all.Count, "all 14 OPS actions defined");
 
             var seenActions = new HashSet<WarOpsActionId>();
             var seenFamilies = new HashSet<WarOpsFamily>();
@@ -440,7 +440,7 @@ internal static class OpsDomainTests
                 new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
             };
             WarSnapshotView Snap(WarOffensivePhase phase) => new WarSnapshotView(1, 1, 1, 10f, zones, null, null,
-                new[] { new WarOffensiveView(1, 1, phase, 0f, 0f, false, new[] { 2 }) });
+                offensives: new[] { new WarOffensiveView(1, 1, phase, 0f, 0f, false, new[] { 2 }) });
             WarOpsActionId? Plan(OpsSiteRecord[] sites, WarOffensivePhase phase, bool blind, float op = 100f) => OpsPlanner.TryPlanForOffensive(
                 sites, Snap(phase), 1, 2, op, 10f, out WarOpsActionId act, out _, out _, out _, blind: blind) ? act : (WarOpsActionId?)null;
 
@@ -479,7 +479,7 @@ internal static class OpsDomainTests
                 foreach (WarOpsActionId id in missions)
                 {
                     TestRunner.Assert(OpsDefinitions.TryGetAction(id, out OpsActionDef d) && d.Enabled, $"{aim}: {id} can be called");
-                    TestRunner.Assert(id != WarOpsActionId.TungstenRod, $"{aim}: the rod is released from the map only");
+                    TestRunner.Assert(id is not (WarOpsActionId.TungstenRod or WarOpsActionId.DropPod), $"{aim}: rods and pods are released from the map only");
                     TestRunner.Assert(!ship || d.Family != WarOpsFamily.Sof && id != WarOpsActionId.AdNetDown, $"{aim}: {id} does nothing to a ship");
                     TestRunner.Assert(radar || id != WarOpsActionId.JamRadar, $"{aim}: there is no radar to jam");
                 }

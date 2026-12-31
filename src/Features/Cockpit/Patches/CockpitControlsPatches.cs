@@ -17,8 +17,8 @@ internal static class ChaffNextPatch
     {
         try
         {
-            return !(ModuleServices.TryGet(out ChaffDispenser chaff) && chaff != null &&
-                chaff.isActiveAndEnabled && chaff.TakeNext(__instance));
+            ChaffDispenser chaff = ChaffDispenser.Active;
+            return !(chaff != null && chaff.isActiveAndEnabled && chaff.TakeNext(__instance));
         }
         catch (Exception e)
         {
@@ -36,8 +36,8 @@ internal static class ChaffTriggerPatch
     {
         try
         {
-            return !(ModuleServices.TryGet(out ChaffDispenser chaff) && chaff != null &&
-                chaff.isActiveAndEnabled && chaff.TakeTrigger(__instance, active));
+            ChaffDispenser chaff = ChaffDispenser.Active;
+            return !(chaff != null && chaff.isActiveAndEnabled && chaff.TakeTrigger(__instance, active));
         }
         catch (Exception e)
         {
@@ -64,7 +64,8 @@ internal static class ChaffActivePatch
     [HarmonyPostfix]
     private static void Postfix(CountermeasureManager __instance, ref Countermeasure __result)
     {
-        if (!ModuleServices.TryGet(out ChaffDispenser dispenser) || dispenser == null || !dispenser.isActiveAndEnabled) return;
+        ChaffDispenser dispenser = ChaffDispenser.Active;
+        if (dispenser == null || !dispenser.isActiveAndEnabled) return;
         Countermeasure chaff = dispenser.SelectedFor(__instance);
         if (chaff != null) __result = chaff;
     }
@@ -77,7 +78,8 @@ internal static class ChaffActive3dPatch
     [HarmonyPostfix]
     private static void Postfix(CountermeasureManager __instance, ref Countermeasure countermeasure, ref bool __result)
     {
-        if (!ModuleServices.TryGet(out ChaffDispenser dispenser) || dispenser == null || !dispenser.isActiveAndEnabled) return;
+        ChaffDispenser dispenser = ChaffDispenser.Active;
+        if (dispenser == null || !dispenser.isActiveAndEnabled) return;
         Countermeasure chaff = dispenser.SelectedFor(__instance);
         if (chaff == null) return;
         countermeasure = chaff;
@@ -89,7 +91,31 @@ internal static class ChaffActive3dPatch
 [HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.SwitchState))]
 internal static class CinematicViewPatch
 {
-    internal static ConfigEntry<bool> Setting;
+    private static ConfigEntry<bool> setting;
+    private static bool settingValue = true;
+
+    internal static ConfigEntry<bool> Setting
+    {
+        get => setting;
+        set
+        {
+            if (ReferenceEquals(setting, value)) return;
+            if (setting != null) setting.SettingChanged -= OnSettingChanged;
+            setting = value;
+            if (setting != null)
+            {
+                setting.SettingChanged += OnSettingChanged;
+                settingValue = setting.Value;
+            }
+            else
+            {
+                settingValue = true;
+            }
+        }
+    }
+
+    private static void OnSettingChanged(object sender, EventArgs e) =>
+        settingValue = setting == null || setting.Value;
 
     [HarmonyPrefix]
     private static bool Prefix(CameraStateManager __instance, ref CameraBaseState state)
@@ -97,7 +123,7 @@ internal static class CinematicViewPatch
         try
         {
             if (UnitControlState.ShouldSuppressWingviewAndRadial) return true;
-            if (Setting == null || Setting.Value || state != __instance.TVState || __instance.currentState != __instance.orbitState) return true;
+            if (setting == null || settingValue || state != __instance.TVState || __instance.currentState != __instance.orbitState) return true;
             if (__instance.followingUnit == null || __instance.followingUnit.cockpitViewPoint == null) return false;
             state = __instance.cockpitState;
             return true;

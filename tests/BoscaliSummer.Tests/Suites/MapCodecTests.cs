@@ -63,6 +63,93 @@ internal static class MapCodecTests
             TestRunner.AssertEqual(samples.Length, decoded.Length, "decoded length");
             for (int i = 0; i < samples.Length; i++)
                 TestRunner.AssertEqual(samples[i], decoded[i], $"sample mismatch at {i}");
+
+            byte[] encodedV2 = MapHeightCodec.EncodeR16Planar(samples, res);
+            TestRunner.Assert(MapHeightCodec.IsCompressed(encodedV2), "BSHG v2 magic detected");
+            TestRunner.AssertEqual((int)MapHeightCodec.VersionPlanar, (int)BitConverter.ToUInt16(encodedV2, 4), "BSHG v2 version");
+            ushort[] decodedV2 = MapHeightCodec.DecodeR16(encodedV2, out int outResV2);
+            TestRunner.AssertEqual(res, outResV2, "decoded v2 res");
+            for (int i = 0; i < samples.Length; i++)
+                TestRunner.AssertEqual(samples[i], decodedV2[i], $"v2 sample mismatch at {i}");
+
+            // Also verify raw DeflateStream BSHG v2 path (matches Rust bsmap-baker output).
+            int n = res * res;
+            var rawPlanes = new byte[n * 2];
+            for (int y = 0; y < res; y++)
+            for (int x = 0; x < res; x++)
+            {
+                int i = y * res + x;
+                int pred = x == 0 ? (y == 0 ? 0 : samples[i - res])
+                    : y == 0 ? samples[i - 1]
+                    : Math.Clamp(samples[i - 1] + samples[i - res] - samples[i - res - 1], 0, 65535);
+                int diff = unchecked((short)(samples[i] - pred));
+                ushort zz = (ushort)((diff << 1) ^ (diff >> 15));
+                rawPlanes[i] = (byte)(zz >> 8);
+                rawPlanes[n + i] = (byte)(zz & 0xFF);
+            }
+            using var dms = new MemoryStream();
+            using (var ds = new System.IO.Compression.DeflateStream(dms, System.IO.Compression.CompressionLevel.Optimal, true))
+                ds.Write(rawPlanes, 0, rawPlanes.Length);
+            byte[] defPayload = dms.ToArray();
+            var defBshg = new byte[MapHeightCodec.HeaderBytes + defPayload.Length];
+            Buffer.BlockCopy(BitConverter.GetBytes(MapHeightCodec.Magic), 0, defBshg, 0, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(MapHeightCodec.VersionPlanar), 0, defBshg, 4, 2);
+            Buffer.BlockCopy(BitConverter.GetBytes(res), 0, defBshg, 8, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(defPayload.Length), 0, defBshg, 12, 4);
+            Buffer.BlockCopy(defPayload, 0, defBshg, MapHeightCodec.HeaderBytes, defPayload.Length);
+            ushort[] decodedDef = MapHeightCodec.DecodeR16(defBshg, out int outResDef);
+            TestRunner.AssertEqual(res, outResDef, "deflate v2 res");
+            for (int i = 0; i < samples.Length; i++)
+                TestRunner.AssertEqual(samples[i], decodedDef[i], $"deflate v2 mismatch at {i}");
+
+            // Reject invalid BSHG version
+            var bad = (byte[])encodedV2.Clone();
+            bad[4] = 99;
+            bool threw = false;
+            try { MapHeightCodec.DecodeR16(bad, out _); } catch (InvalidDataException) { threw = true; }
+            TestRunner.Assert(threw, "invalid BSHG version rejected");
+        });
+
+        TestRunner.Run("MapForestCodec BSF1 v2 round-trips 3D XYZ within 6.25 cm and exposes XZ capacity", () =>
+        {
+            var xyzIn = new float[] { -500.25f, 4123.5f, 210.75f, 1200.0f, 6800.125f, -340.5f, 0f, 5200.0f, 0f };
+            byte[] packed = MapForestCodec.EncodePositions3D(xyzIn, 3);
+            TestRunner.Assert(MapForestCodec.IsCompressed(packed), "BSF1 v2 magic detected");
+            TestRunner.AssertEqual((int)MapForestCodec.Version3D, (int)BitConverter.ToUInt16(packed, 4), "BSF1 v2 version");
+            TestRunner.AssertEqual(3, MapForestCodec.Count(packed), "3D plant count");
+            float[] decoded = MapForestCodec.DecodeXYZ(packed, null, out int count);
+            TestRunner.AssertEqual(3, count, "decoded 3D count");
+            bool foundMid = false;
+            for (int i = 0; i < count; i++)
+                if (Math.Abs(decoded[i * 3] - 0f) < 0.07f && Math.Abs(decoded[i * 3 + 1] - 5200f) < 0.07f && Math.Abs(decoded[i * 3 + 2] - 0f) < 0.07f)
+                    foundMid = true;
+            TestRunner.Assert(foundMid, "3D Y preserved without TerrainField");
+            float[] xz = MapForestCodec.DecodeXZ(packed, out int xzCount, out float sink);
+            TestRunner.AssertEqual(3, xzCount, "v2 DecodeXZ count");
+            TestRunner.AssertEqual(0f, sink, "v2 DecodeXZ sink");
+            TestRunner.AssertEqual(6, xz.Length, "v2 DecodeXZ len");
+        });
+
+        TestRunner.Run("CaveSight decodes BSCZ Deflate-compressed visibility table identically to raw", () =>
+        {
+            using var ms = new MemoryStream();
+            using var bw = new BinaryWriter(ms);
+            bw.Write(1); bw.Write(1); bw.Write(1); // nx, ny, nz
+            bw.Write(1); bw.Write(1); bw.Write(8); // cubes, openings, parts
+            bw.Write(0f); bw.Write(0f); bw.Write(0f); bw.Write(100f);
+            bw.Write((ushort)1); // index[0] -> cube 0
+            bw.Write((byte)CaveSight.Daylight); bw.Write((byte)128); bw.Write((byte)200);
+            for (int i = 0; i < 6; i++) bw.Write(i == 4 ? 1f : 0f); // opening way
+            bw.Write((byte)0b0000_0101); // cube 0 sees parts 0 and 2
+            bw.Write((byte)0b0000_0010); // opening 0 sees part 1
+            byte[] raw = ms.ToArray();
+            byte[] compressed = CaveSight.EncodeCompressed(raw);
+            var sight = new CaveSight(compressed);
+            TestRunner.AssertEqual(1, sight.Openings, "openings");
+            TestRunner.AssertEqual(8, sight.Parts, "parts");
+            TestRunner.Assert(sight.Has(0, CaveSight.Daylight), "daylight flag");
+            TestRunner.Assert(sight.Sees(0, 0) && sight.Sees(0, 2) && !sight.Sees(0, 1), "cube visibility bits");
+            TestRunner.Assert(sight.SeenThrough(0, 1) && !sight.SeenThrough(0, 0), "opening visibility bits");
         });
 
         TestRunner.Run("MapForestCodec BSF1 round-trips XZ within 6.25 cm and reconstructs Y = Height - sink", () =>
@@ -217,12 +304,12 @@ internal static class MapCodecTests
             TestRunner.Assert(map.Problem()?.StartsWith("base Float") == true, "a pad short of a number");
         });
 
-        TestRunner.Run("an unfinished map says so in menus and keeps its name for missions", () =>
+        TestRunner.Run("every map is marked unfinished in menus and keeps its name for missions", () =>
         {
             MapManifest map = MapManifest.Parse("{\"displayName\":\"Kaizen\",\"wip\":true}");
             TestRunner.AssertEqual("Kaizen [WIP]", map.MenuName, "in a menu");
             TestRunner.AssertEqual("Kaizen", map.displayName, "in a mission");
-            TestRunner.AssertEqual("Kaizen", MapManifest.Parse("{\"displayName\":\"Kaizen\"}").MenuName, "a finished map");
+            TestRunner.AssertEqual("Tassara [WIP]", MapManifest.Parse("{\"displayName\":\"Tassara\"}").MenuName, "without the flag too");
         });
 
         TestRunner.Run("MapManifest.Problem takes no strips only on open sea", () =>
@@ -234,6 +321,7 @@ internal static class MapCodecTests
                 strips = Enumerable.Range(0, strips).Select(_ => new MapManifest.Strip { surface = "paved" }).ToArray(),
             };
             TestRunner.AssertEqual(null, Make(0, 0f).Problem(), "all water, no strips");
+            TestRunner.Assert(Make(0, 0.38f).OpenSea && Make(0, 0.38f).Problem() == null, "an island on the horizon, as Clause Nine's map has");
             TestRunner.Assert(Make(0, 0f).OpenSea && !Make(2, 0f).OpenSea && !Make(0, 12f).OpenSea, "only that is open sea");
             TestRunner.Assert(Make(0, 12f).Problem() != null, "land without strips is a broken bake");
             TestRunner.AssertEqual(null, Make(1, 2.3f).Problem(), "one airport for both sides to fight over");
@@ -353,6 +441,8 @@ internal static class MapCodecTests
                 TestRunner.AssertEqual(0, heap.Count, "cleared");
             }
         });
+
+        AurenaSkyTests.Run();
 
         TestRunner.EndSuite();
     }

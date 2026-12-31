@@ -19,6 +19,12 @@ internal static class AirframeEffects
         if (aircraft.sparksEmitter != null) Show(aircraft.sparksEmitter);
     }
 
+    /// <summary>Takes the donor's vapour off an aircraft that flies where there is no air (call before <see cref="ShowDonorParticles"/>).</summary>
+    internal static void DropVapour(Aircraft aircraft)
+    {
+        foreach (VaporEffect effect in aircraft.GetComponentsInChildren<VaporEffect>(true)) Object.DestroyImmediate(effect);
+    }
+
     /// <summary>
     /// Moves the donor vapour emitter <paramref name="system"/> (wingtipvortex_L, wingVapor_R, vaporCone...) onto the visible
     /// art of the part named <paramref name="hostPart"/>, at <paramref name="t"/> across its root-space bounds per axis (0 min, .5 centre,

@@ -6,11 +6,11 @@ internal enum MapBoxSide { All, Hostile, Friendly }
 
 internal enum MapBoxMode { None, Add, Drop }
 
-internal enum MapRightClick { Tool, StrOrder, Wing, Native, Card }
+internal enum MapRightClick { Tool, Wing, Native, Card }
 
 /// <summary>
 /// Pure rules for the mouse on the big map: whether a drag boxes, adds or drops contacts, and who gets a right click (armed
-/// tool, STR order, wing, stock waypoint or the menu card).
+/// tool, wing, stock waypoint or the menu card).
 /// </summary>
 internal static class MapClickRules
 {
@@ -18,14 +18,13 @@ internal static class MapClickRules
         ctrl ? MapBoxMode.Drop : shift != dragBoxes ? MapBoxMode.Add : MapBoxMode.None;
 
     public static MapRightClick RightClick(bool toolArmed, bool wingTakes, bool nativeCommand) =>
-        RightClick(toolArmed, strOrder: false, wingTakes, nativeCommand);
-
-    public static MapRightClick RightClick(bool toolArmed, bool strOrder, bool wingTakes, bool nativeCommand) =>
         toolArmed ? MapRightClick.Tool
-        : strOrder ? MapRightClick.StrOrder
         : wingTakes ? MapRightClick.Wing
         : nativeCommand ? MapRightClick.Native
         : MapRightClick.Card;
+
+    public static MapRightClick RightClick(bool toolArmed, bool unusedLegacyStr, bool wingTakes, bool nativeCommand) =>
+        RightClick(toolArmed, wingTakes, nativeCommand);
 
     public static bool NativeCommandApplies(bool isEditor, bool hasFriendlyCommandableSelection, bool shiftHeld, bool overContact) =>
         !isEditor && hasFriendlyCommandableSelection && (shiftHeld || !overContact);

@@ -19,10 +19,10 @@ internal static partial class MfdStrings
 
         public static string TipWmc = "Wing orders, formations and assignments.";
         public static string TipSqd = "Pilot records, authorizations and studio.";
-        public static string TipStr = "Theater command, fronts and intel.";
+        public static string TipStr = "Sectors, army groups, and sortie contracts.";
         public static string TipMis = "Available jobs, briefing and objectives.";
         public static string TipOps = "Operations, FOB and support assets.";
-        public static string TipFac = "Faction economy, politics and theater events.";
+        public static string TipFac = "Faction economy, sector output, and war effort.";
         public static string TipCom = "Team calls, map markers and messages.";
         public static string TipMap = "Map tools, layers and airfields.";
         public static string TipTgt = "Contacts, groups and display filters.";
@@ -56,6 +56,29 @@ internal static partial class MfdStrings
         public static string TipSelectSameType = "Select icons of the same type.";
         public static string TipClearSelection = "Clear the current selection.";
         public static string TipTakeControl = "Take direct control of the selected unit, or release active control.";
+        public static string Chip2d = "2D";
+        public static string Chip3d = "3D";
+        public static string ChipAdd = "ADD";
+        public static string ChipOne = "ONE";
+        public static string ChipBox = "BOX";
+        public static string ChipPan = "PAN";
+        public static string ChipAll = "ALL";
+        public static string ChipOwn = "OWN";
+        public static string ChipFoe = "FOE";
+        public static string ChipSel = "SEL";
+        public static string ChipSame = "Same";
+        public static string ChipFrame = "Frame";
+        public static string ChipClear = "Clear";
+        public static string ChipRadar = "Radar";
+        public static string ChipAa = "AA";
+        public static string OpenDrone = "OPEN DRONE";
+        public static string SelectBaseShort = "SELECT BASE";
+        public static string GroundFixUpper = "GROUND FIX";
+        public static string SwitchTo3dRelief = "SWITCH TO 3D RELIEF";
+        public static string SwitchTo2dMap = "SWITCH TO 2D MAP";
+        public static string TakeControlUpper = "TAKE CONTROL";
+        public static string ReleaseUpper = "RELEASE";
+        public static string NoDataShort = "No data";
 
         // Satellite bottom console
         public static string SatTipTactical = "View the terrain, units and control boundaries.";
@@ -69,6 +92,10 @@ internal static partial class MfdStrings
         public static string GroupDrones = "Drones";
         public static string GroupMap = "Map";
         public static string GroupWing = "Wing";
+        public static string MapCenterShort = "Center";
+        public static string MapZoomShort = "Zoom";
+        public static string MapLzShort = "LZ";
+        public static string CtxHintSelect = "LMB select | RMB actions";
 
         public static string CtxKeyGround = "Ground";
         public static string CtxKeyFix = "Fix";
@@ -79,25 +106,20 @@ internal static partial class MfdStrings
         public static string CtxKeyFromLz = "From LZ";
         public static string CtxKeyUrban = "Urban";
         public static string CtxKeyAirDef = "Air def";
-        public static string CtxKeyRecon = "Recon";
         public static string CtxKeyEnemy = "Enemy";
         public static string CtxKeyStatus = "Status";
         public static string CtxKeyCtrl = "CTRL";
         public static string CtxKeyGroup = "Group";
         public static string CtxKeyReadiness = "Readiness";
-        public static string CtxKeyFlight = "Flight";
-        public static string CtxKeyTasking = "Tasking";
         public static string CtxKeyForces = "Forces";
-        public static string CtxKeyObjective = "Objective";
+        public static string CtxKeySector = "Sector";
         public static string CtxKeyPost = "Post";
-        public static string CtxKeyAirPkg = "Air pkg";
-        public static string CtxKeyFront = "Front";
 
         public static string HoldFriendly = "Friendly held";
         public static string HoldHostile = "Hostile held";
-        public static string HoldContested = "Contested  \u00b7  front line";
+        public static string HoldContested = "Contested / front line";
         public static string HoldUnclaimed = "Unclaimed";
-        public static string NoDataDash = "\u2014";
+        public static string NoDataDash = "--";
         public static string FixCoordsKmText = "X {0}  Z {1} KM";
         public static string FixCoordsKm(string xKm, string zKm) => F(FixCoordsKmText, xKm, zKm);
         public static string ElevationMetersText = "~{0} M";
@@ -109,26 +131,21 @@ internal static partial class MfdStrings
         public static string UrbanCity = "City";
         public static string UrbanTown = "Town";
         public static string UrbanZone = "Zone";
-        public static string UrbanSummaryText = "{0} · {1}/{2} SP · floor {3}%";
+        public static string UrbanSummaryText = "{0} / {1}/{2} SP / floor {3}%";
         public static string UrbanSummary(string tier, int intact, int initial, int floorPct) =>
             F(UrbanSummaryText, tier, intact, initial, floorPct);
 
-        public static string AglSuffixText = "  ·  {0} m AGL";
+        public static string AglSuffixText = " / {0} m AGL";
         public static string AglSuffix(string meters) => F(AglSuffixText, meters);
         public static string AirDefRingsText = "{0} {0:Ring|Rings}{1}";
         public static string AirDefRings(int rings, string aglSuffix) =>
             F(AirDefRingsText, rings, aglSuffix);
         public static string AirDefNoneKnownText = "None known{0}";
         public static string AirDefNoneKnown(string aglSuffix) => F(AirDefNoneKnownText, aglSuffix);
-        public static string ReconEyesOnText = "Eyes on  ·  {0} ago";
-        public static string ReconEyesOn(string age) => F(ReconEyesOnText, age);
-        public static string ReconNeverObserved = "Never observed";
-        public static string ReconLastSeenText = "Last seen {0} ago";
-        public static string ReconLastSeen(string age) => F(ReconLastSeenText, age);
         public static string EnemyGroundForce = "Ground force";
-        public static string EnemyTagAt = " \u00b7 AT";
-        public static string EnemyTagAd = " \u00b7 AD";
-        public static string EnemyTagArty = " \u00b7 Arty";
+        public static string EnemyTagAt = " / AT";
+        public static string EnemyTagAd = " / AD";
+        public static string EnemyTagArty = " / Arty";
 
         public static string TracksSelectedText = "{0} {0:Track|Tracks} selected";
         public static string TracksSelected(int count) =>
@@ -143,32 +160,23 @@ internal static partial class MfdStrings
         public static string KindOwnTrack = "Own track";
         public static string KindTrack = "Track";
         public static string KindAirbase = "Airbase";
-        public static string KindBattleGroupText = "Battle group · {0}";
+        public static string KindBattleGroupText = "Army group / {0}";
         public static string KindBattleGroup(string template) => F(KindBattleGroupText, template);
-        public static string KindAirPackageText = "Air package · {0}";
-        public static string KindAirPackage(string kind) => F(KindAirPackageText, kind);
-        public static string KindFrontSectorText = "Front sector · {0}";
-        public static string KindFrontSector(string posture) => F(KindFrontSectorText, posture);
+        public static string KindSectorText = "Sector / {0}";
+        public static string KindSector(string label) => F(KindSectorText, label);
         public static string KindCommandOfficer = "Command officer";
         public static string TheaterWord = "Theater";
-        public static string FrontNumberText = "Front #{0}";
-        public static string FrontNumber(int id) => F(FrontNumberText, id);
         public static string GroupReadout(int alive, int max, string sector) =>
-            alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture) + " \u00b7 " + sector;
+            alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture) + " / " + sector;
         public static string ReadinessReadout(int pct, string stance) =>
-            pct.ToString(CultureInfo.InvariantCulture) + "% \u00b7 " + stance;
-        public static string FlightReadout(int alive, int planned, string phase) =>
-            alive.ToString(CultureInfo.InvariantCulture) + "/" + planned.ToString(CultureInfo.InvariantCulture) + " \u00b7 " + phase;
+            pct.ToString(CultureInfo.InvariantCulture) + "% / " + stance;
         public static string CompactGroup(string name, int alive, int max) =>
-            name + " \u00b7 " + alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture);
-        public static string CompactAirPkg(string callsign, string kind, string phase) =>
-            callsign + " \u00b7 " + kind + " \u00b7 " + phase;
-        public static string CompactFront(string label, string posture) => label + " \u00b7 " + posture;
+            name + " / " + alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture);
 
-        public static string PromptRangeMark = "Range mark \u00b7 right-click the map";
-        public static string PromptLandingZone = "Landing zone \u00b7 right-click the map";
-        public static string PromptCopyFix = "Copy fix \u00b7 right-click the map";
-        public static string LegKmText = "{0}° / {1} KM";
+        public static string PromptRangeMark = "Range mark / right-click the map";
+        public static string PromptLandingZone = "Landing zone / right-click the map";
+        public static string PromptCopyFix = "Copy fix / right-click the map";
+        public static string LegKmText = "{0} deg / {1} KM";
         public static string LegKm(string bearingPadded, string km) => F(LegKmText, bearingPadded, km);
 
         // Vanilla rebuild: Fields (Flight Line)
@@ -192,7 +200,7 @@ internal static partial class MfdStrings
         public static string FacilityRunway = "Runway";
         public static string FacilityPads = "Pads";
         public static string FacilityStrip = "Strip";
-        public static string FieldsSummaryText = "{0} ready  ·  {1} airfields";
+        public static string FieldsSummaryText = "{0} ready / {1} airfields";
         public static string FieldsSummary(int ready, int total) =>
             F(FieldsSummaryText, ready, total);
         public static string WaitingFriendlyAirfields = "Waiting for friendly airfields";
@@ -201,10 +209,10 @@ internal static partial class MfdStrings
         public static string TipUseNearestField = "Use the nearest field again.";
         public static string TipEnableQuickMapOverlays = "Enable Quick Map overlays to pin a return field.";
         public static string TipPinReturnField = "Keep this return field on Quick Map instead of the nearest one.";
-        public static string QuickMapRtbText = "Quick map  ·  RTB {0}";
+        public static string QuickMapRtbText = "Quick map / RTB {0}";
         public static string QuickMapRtb(string name) => F(QuickMapRtbText, name);
-        public static string FieldSummaryDetail(string name, string fix) => name + "  \u00b7  " + fix;
-        public static string FieldFacilitiesDetailText = "\n{0} {0:Runway|Runways}  ·  {1} {1:Pad|Pads}  ·  {2} of {3} hangars free";
+        public static string FieldSummaryDetail(string name, string fix) => name + " / " + fix;
+        public static string FieldFacilitiesDetailText = "\n{0} {0:Runway|Runways} / {1} {1:Pad|Pads} / {2} of {3} hangars free";
         public static string FieldFacilitiesDetail(int runways, int pads, int vacant, int open) =>
             F(FieldFacilitiesDetailText, runways, pads, vacant, open);
         public static string PinnedOnQuickMap = "Pinned on Quick Map";
@@ -262,11 +270,9 @@ internal static partial class MfdStrings
         public static string ScorePair(string score0, string score1) => score0 + " : " + score1;
 
         // Vanilla rebuild: Faction
-        public static string FacTabEconomy = "Economy";
-        public static string FacTabPolitics = "Politics";
-        public static string FacTabWarEffort = "War effort";
-        public static string FacTipEconomy = "Inspect GDP, treasury cashflow, industrial base, manpower and donations.";
-        public static string FacTipPolitics = "Review morale, active modifiers, the live theater event and the national focus tree.";
+        public static string FacTabEconomy = "ECONOMY";
+        public static string FacTabWarEffort = "WAR EFFORT";
+        public static string FacTipEconomy = "Inspect GDP, treasury cashflow, sector output, resources, manpower, and donations.";
         public static string FacTipWarEffort = "Compare active units and losses by type.";
         public static string DonateCooldownWaitText = "Not donated: the next one is possible in {0} s.";
         public static string DonateCooldownWait(int seconds) =>
@@ -276,11 +282,11 @@ internal static partial class MfdStrings
             F(DonateSuccessText, amount);
         public static string FactionScoreLineText = "{0}score {1}";
         public static string FactionScoreLine(string extendedUpper, string score) =>
-            F(FactionScoreLineText, string.IsNullOrEmpty(extendedUpper) ? "" : extendedUpper + "  \u00b7  ", score);
+            F(FactionScoreLineText, string.IsNullOrEmpty(extendedUpper) ? "" : extendedUpper + " / ", score);
         public static string KpiAlive = "Alive";
         public static string KpiUnits = "Units";
         public static string KpiCrew = "Crew";
-        public static string ClassLiveCountText = "{0}\n{1} live";
+        public static string ClassLiveCountText = "{0} {1}";
         public static string ClassLiveCount(string label, string count) => F(ClassLiveCountText, label, count);
         public static string StatsUnavailableUpper = "Statistics unavailable";
         public static string AirbaseCountText = "{0} airbases";
@@ -289,7 +295,7 @@ internal static partial class MfdStrings
         public static string PlayerCount(int count) => F(PlayerCountText, count);
         public static string NoActiveAirbases = "No active airbases";
         public static string NoActivePlayers = "No active players";
-        public static string PlayerSublineText = "{0}  ·  score {1}";
+        public static string PlayerSublineText = "{0} / score {1}";
         public static string PlayerSubline(string craftUpper, string score) => F(PlayerSublineText, craftUpper, score);
 
         // Vanilla rebuild: Target
@@ -313,7 +319,7 @@ internal static partial class MfdStrings
         public static string TgtFilterIrSam = "Heat-seeking air defence missiles";
         public static string TgtFilterRSam = "Radar-guided air defence missiles";
         public static string TgtFilterRadar = "Radar vehicles";
-        public static string TgtChipTipText = "{0} · Click to toggle, right-click to isolate.";
+        public static string TgtChipTipText = "{0} / Click to toggle, right-click to isolate.";
         public static string TgtChipTip(string label) => F(TgtChipTipText, label);
         public static string TgtShortFrd = "Frd";
         public static string TgtShortHost = "Host";

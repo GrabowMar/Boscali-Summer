@@ -74,6 +74,7 @@ internal static class GroundCockpits
     public static readonly GroundCockpit Bridge = new GroundCockpit("CockpitsBridge", "BRIDGE", UnitCockpitRide.Commander, SharedScale, YokeDeg);
     public static readonly GroundCockpit Remote = new GroundCockpit("CockpitsRemote", "OPERATOR", UnitCockpitRide.Operator, ConsoleScale, YokeDeg);
     public static readonly GroundCockpit LightTruck = new GroundCockpit("CockpitsLcv", "DRIVER", UnitCockpitRide.Driver, SharedScale, WheelDeg);
+    public static readonly GroundCockpit Ex3Cab = new GroundCockpit("Ex3Cab", "PILOT", UnitCockpitRide.Commander, 1f, YokeDeg);
 
     public static readonly GroundCockpit HltCab = Cab("CpHltCab");
     public static readonly GroundCockpit MsvCab = Cab("CpMsvCab");

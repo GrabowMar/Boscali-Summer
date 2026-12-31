@@ -8,8 +8,8 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
-/// Installs the HX-42 Lingfeng and CB-43 Petrel jets: HX-42 settings, coilgun and fly-by-wire patches, network messages for
-/// both, and the port to the CB-43's systems.
+/// Installs the HX-42 Lingfeng, CB-43 Petrel and FS-83 Starling jets: settings, HX-42 coilgun and fly-by-wire patches, their network
+/// messages, and the port to the CB-43's systems.
 /// </summary>
 internal sealed class JetAirframesUnit : ExtensionUnit
 {
@@ -46,6 +46,12 @@ internal sealed class JetAirframesUnit : ExtensionUnit
         // CB-43 Petrel
         Cb43Net.Register(ctx, 85);
         ctx.BindPort(AircraftCapabilityState.Cb43Slot, new Cb43CapabilityAdapter());
+
+        // FS-83 Starling
+        ctx.BindState(
+            () => Fs83Settings.Current = new Fs83Settings(ctx.Settings("FS83")),
+            () => Fs83Settings.Current = null);
+        Fs83Net.Register(ctx, 86);
     }
 
     private sealed class Cb43CapabilityAdapter : ICb43CapabilityPort

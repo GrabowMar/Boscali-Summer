@@ -13,7 +13,7 @@ internal static class TuningDomainTests
 
         TestRunner.Run("Catalog parts are well formed, preserve legacy indices 0..5, and stay safe to persist", () =>
         {
-            TestRunner.AssertEqual(8, TuningCatalog.Budget, "budget");
+            TestRunner.AssertEqual(5, TuningCatalog.Budget, "budget");
             TestRunner.AssertEqual(11, TuningCatalog.Parts.Length, "part count");
             TestRunner.AssertEqual(11, TuningCatalog.ChannelCount, "channel count");
 
@@ -60,21 +60,21 @@ internal static class TuningDomainTests
 
         TestRunner.Run("Sanitize drops unknown, repeated and over-budget parts, keeping order", () =>
         {
-            // GLM(2) + HPT(3) = 5; RHI(2) = 7; AOA(3) would make 10 (dropped); LFS(1) = 8; CFC(2) would make 10 (dropped).
+            // GLM(2); HPT(3) = 5; everything after that is past the budget.
             List<string> kept = TuningRules.Sanitize(new[] { " GLM", "XXX", "HPT", "GLM", "RHI", "AOA", null, "LFS", "CFC" });
-            TestRunner.AssertEqual("GLM+HPT+RHI+LFS", string.Join("+", kept), "kept");
-            TestRunner.AssertEqual(8, TuningRules.Cost(kept), "cost");
-            // Explicit legacy budget=6 override still trims cleanly.
+            TestRunner.AssertEqual("GLM+HPT", string.Join("+", kept), "kept");
+            TestRunner.AssertEqual(5, TuningRules.Cost(kept), "cost");
+            // An explicit budget still trims cleanly.
             List<string> legacy = TuningRules.Sanitize(new[] { " GLM", "XXX", "HPT", "GLM", "RHI", null, "LFS", "CFC" }, budget: 6);
-            TestRunner.AssertEqual("GLM+HPT+LFS", string.Join("+", legacy), "legacy budget 6");
+            TestRunner.AssertEqual("GLM+HPT+LFS", string.Join("+", legacy), "budget 6");
             TestRunner.AssertEqual(0, TuningRules.Sanitize(null).Count, "null");
         });
 
-        TestRunner.Run("CanEquip respects the 8-point budget and lets fitted parts be removed", () =>
+        TestRunner.Run("CanEquip respects the 5-point budget and lets fitted parts be removed", () =>
         {
-            var ids = new List<string> { "HPT", "AOA", "CGS" }; // 3 + 3 + 1 = 7 of 8 points
+            var ids = new List<string> { "AOA", "CGS" }; // 3 + 1 = 4 of 5 points
             TestRunner.Assert(TuningRules.CanEquip(ids, "LFS"), "LFS fits the last point");
-            TestRunner.Assert(!TuningRules.CanEquip(ids, "GLM"), "GLM would overspend (9 > 8)");
+            TestRunner.Assert(!TuningRules.CanEquip(ids, "GLM"), "GLM would overspend (6 > 5)");
             TestRunner.Assert(TuningRules.CanEquip(ids, "AOA"), "fitted part stays toggleable");
             TestRunner.Assert(!TuningRules.CanEquip(ids, "XXX"), "unknown part");
             TestRunner.Assert(TuningRules.CanEquip(null, "HPT"), "empty setup");
@@ -84,7 +84,7 @@ internal static class TuningDomainTests
 
         TestRunner.Run("Multipliers stack per channel across legacy and new parts and default to stock", () =>
         {
-            var ids = new List<string> { "HPT", "LFS", "SPG", "CGS" }; // 3 + 1 + 2 + 1 = 7 pts
+            var ids = new List<string> { "HPT", "LFS", "SPG", "CGS" };
             TestRunner.AssertNear(1.08f * 0.97f, TuningRules.Multiplier(ids, TuningChannel.Thrust), 1e-5f, "thrust");
             TestRunner.AssertNear(1.12f * 0.85f * 1.04f, TuningRules.Multiplier(ids, TuningChannel.FuelBurn), 1e-5f, "burn");
             TestRunner.AssertNear(1.35f, TuningRules.Multiplier(ids, TuningChannel.SpoolRate), 1e-5f, "spool");
@@ -92,21 +92,24 @@ internal static class TuningDomainTests
             TestRunner.AssertNear(1f, TuningRules.Multiplier(ids, TuningChannel.GLimit), 0f, "untouched channel");
             TestRunner.AssertNear(1f, TuningRules.Multiplier(null, TuningChannel.Thrust), 0f, "no parts");
 
-            var stealthEw = new List<string> { "RAM", "CAP", "AOA" }; // 3 + 2 + 3 = 8 pts
+            var stealthEw = new List<string> { "RAM", "CAP", "AOA" };
             TestRunner.AssertNear(0.70f, TuningRules.Multiplier(stealthEw, TuningChannel.Rcs), 1e-5f, "rcs");
             TestRunner.AssertNear(1.35f, TuningRules.Multiplier(stealthEw, TuningChannel.PowerCap), 1e-5f, "power cap");
             TestRunner.AssertNear(1.24f, TuningRules.Multiplier(stealthEw, TuningChannel.AoaLimiter), 1e-5f, "aoa");
         });
 
-        TestRunner.Run("Setups round-trip legacy 6-pt and new 8-pt config strings and reject bad entries", () =>
+        TestRunner.Run("Setups round-trip, setups from bigger budgets are trimmed, and bad entries are rejected", () =>
         {
             Dictionary<string, List<string>> map =
                 TuningRules.Parse("f18=HPT+GLM; cricket = CFC;legacyEng=HPT+RHI+LFS;legacyAir=GLM+RRU+CFC;bad;=HPT;junk=XXX;heavy=HPT+AOA+RAM");
             TestRunner.AssertEqual(5, map.Count, "entries");
             TestRunner.AssertEqual("CFC", string.Join("+", map["cricket"]), "trimmed key");
-            TestRunner.AssertEqual("HPT+RHI+LFS", string.Join("+", map["legacyEng"]), "legacy 6pt engine setup preserved");
-            TestRunner.AssertEqual("GLM+RRU+CFC", string.Join("+", map["legacyAir"]), "legacy 6pt airframe setup preserved");
-            TestRunner.AssertEqual("HPT+AOA", string.Join("+", map["heavy"]), "over 8pt budget trimmed (3+3+3=9 -> 3+3=6)");
+            TestRunner.AssertEqual("HPT+RHI", string.Join("+", map["legacyEng"]), "6 pt engine setup trimmed");
+            TestRunner.AssertEqual("GLM+RRU", string.Join("+", map["legacyAir"]), "6 pt airframe setup trimmed");
+            TestRunner.AssertEqual("HPT", string.Join("+", map["heavy"]), "9 pt setup trimmed");
+            var book = new HangarPresets();
+            book.Set("f18", 0, new HangarPreset { Parts = new[] { "HPT", "XXX", "RHI", "LFS" } });
+            TestRunner.AssertEqual("HPT+XXX+RHI", string.Join("+", HangarPresets.Parse(book.Format()).Get("f18", 0).Parts), "saved setup trimmed, unknown part kept to be reported");
             string text = TuningRules.Format(map);
             TestRunner.AssertEqual(text, TuningRules.Format(TuningRules.Parse(text)), "round trip");
             map["a=b"] = new List<string> { "LFS" };

@@ -163,7 +163,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
 
     internal static bool IsSamLaunchBlocked(Unit owner)
     {
-        if (owner == null || owner.disabled || owner.NetworkHQ == null || staticOps == null) return false;
+        if (activeAdNetDown.Count == 0 || owner == null || owner.disabled || owner.NetworkHQ == null || staticOps == null) return false;
         if (owner is Aircraft || owner is Missile) return false;
 
         bool isSam = false;
@@ -182,7 +182,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
 
     internal static bool IsTrackShareBlocked(Unit detector)
     {
-        if (detector == null || detector.disabled || detector.NetworkHQ == null || staticOps == null) return false;
+        if (activeBlackouts.Count == 0 || detector == null || detector.disabled || detector.NetworkHQ == null || staticOps == null) return false;
         // A pilot keeps their own radar picture: the blackout takes what others would have sent them.
         if (detector is Missile || detector is Aircraft aircraft && aircraft.Player != null) return false;
 

@@ -25,181 +25,6 @@ internal readonly struct RectF
     public RectF WithCenter(float x, float y) => new RectF(x, y, Width, Height);
 }
 
-/// <summary>
-/// Places the third-person speed, altitude and heading boxes clear of your aircraft and the Tac Board, and the target and
-/// missile camera cards, which also show in cockpit view.
-/// </summary>
-internal static class ThirdPersonHudLayout
-{
-    public const float BoxWidth = 120f, BoxHeight = 56f;
-    public const float HdgWidth = 100f, HdgHeight = 32f;
-    public const float BarWidth = 6f, BarHeight = 56f, BarGap = 5f;
-
-    public const float BoxOffsetXFraction = 0.17f;
-    public const float HdgOffsetYFraction = 0.30f;
-
-    public const float FrameWidthFraction = 0.32f;
-    public const float FrameHeightFraction = 0.30f;
-
-    public const float GuardMargin = 6f;
-    public const float SafeMargin = 24f;
-
-    public const float NativeTextSize = 40f, MinScale = 0.75f, MaxScale = 1.6f;
-
-    public static float TextScale(float hudTextSize) =>
-        float.IsNaN(hudTextSize) || hudTextSize <= 0f ? 1f : Math.Max(MinScale, Math.Min(MaxScale, hudTextSize / NativeTextSize));
-
-    public const float TargetCardWidth = 264f;
-
-    public const float CardGap = 16f;
-    public const float TargetCardAspect = 16f / 9f;
-    public const float TargetCardHeaderHeight = 18f;
-
-    public static RectF AircraftFrame(float width, float height)
-    {
-        float h = FrameHeightFraction * height;
-        float centerY = -height * 0.5f + h * 0.5f;
-        return new RectF(0f, centerY, FrameWidthFraction * width, h);
-    }
-
-    private const float BarClear = BarGap + BarWidth;
-
-    // The native nozzle sits just outside the central flight instruments. Cap the rail
-    // relative to viewport height so a wide screen or large text can't push it underneath.
-    private static float BoxOffset(float width, float height) =>
-        Math.Min(BoxOffsetXFraction * width, Math.Max(BoxWidth, height / 3f - BoxWidth * 0.5f - BarClear));
-
-    public static RectF SpeedBox(float width, float height, RectF board = default) => SideBox(-1f, width, height, board);
-
-    public static RectF AltitudeBox(float width, float height, RectF board = default) => SideBox(1f, width, height, board);
-
-    // The pair shares the lower of its two dodged heights, so the board pushing one box down never staggers SPD against ALT.
-    private static RectF SideBox(float side, float width, float height, RectF board)
-    {
-        RectF own = Dodged(side, width, height, board), other = Dodged(-side, width, height, board);
-        return own.WithCenter(own.CenterX, Math.Min(own.CenterY, other.CenterY));
-    }
-
-    private static RectF Dodged(float side, float width, float height, RectF board) =>
-        KeepClear(KeepClearOf(new RectF(side * BoxOffset(width, height), 0f, BoxWidth, BoxHeight), board, GuardMargin + BarClear), AircraftFrame(width, height));
-
-    public static RectF HeadingBox(float width, float height, RectF board = default) =>
-        KeepClear(KeepClearOf(new RectF(0f, HdgOffsetYFraction * height, HdgWidth, HdgHeight), board, GuardMargin), AircraftFrame(width, height));
-
-    public const float BarLabelDrop = 21f, BarLabelHalfWidth = 46f;
-
-    public static RectF AltitudeBlock(float width, float height, RectF board = default)
-    {
-        RectF box = AltitudeBox(width, height, board);
-        float right = SideBar(box, outwardIsLeft: false).CenterX + BarLabelHalfWidth, bottom = box.Bottom - BarLabelDrop;
-        return new RectF((box.Left + right) * 0.5f, (box.Top + bottom) * 0.5f, right - box.Left, box.Top - bottom);
-    }
-
-    public static RectF SideBar(RectF box, bool outwardIsLeft)
-    {
-        float x = outwardIsLeft ? box.Left - BarGap - BarWidth * 0.5f : box.Right + BarGap + BarWidth * 0.5f;
-        return new RectF(x, box.CenterY, BarWidth, BarHeight);
-    }
-
-    public const float CardHeight = TargetCardHeaderHeight + TargetCardWidth / TargetCardAspect;
-
-    private static float RightColumnX(float width) => width * 0.5f - HudZones.Margin - TargetCardWidth * 0.5f;
-
-    private static float FloorY(float height) => -height * 0.5f + SafeMargin;
-
-    private static bool InRightColumn(RectF card, float rightCx) =>
-        card.Height > 0f && Math.Abs(card.CenterX - rightCx) < TargetCardWidth * 0.5f;
-
-    public static RectF TargetCard(float width, float height, bool visible, RectF uav = default, RectF board = default, RectF keepOff = default)
-    {
-        if (!visible) return new RectF(RightColumnX(width), FloorY(height), TargetCardWidth, 0f);
-        return PlaceCornerCard(width, height, uav, default, board, keepOff);
-    }
-
-    public static RectF MissileCard(float width, float height, RectF uav = default, RectF board = default, RectF keepOff = default, RectF target = default) =>
-        PlaceCornerCard(width, height, uav, target, board, keepOff);
-
-    private static RectF PlaceCornerCard(float width, float height, RectF first, RectF second, RectF board, RectF keepOff)
-    {
-        float rightCx = RightColumnX(width), floor = FloorY(height);
-        float minCx = -width * 0.5f + HudZones.Margin + TargetCardWidth * 0.5f;
-        RectF paddedBoard = board.Width > 0f && board.Height > 0f
-            ? new RectF(board.CenterX, board.CenterY, board.Width + 2f * GuardMargin, board.Height + 2f * GuardMargin)
-            : default;
-
-        bool firstRight = InRightColumn(first, rightCx), secondRight = InRightColumn(second, rightCx);
-        int rightCount = (firstRight ? 1 : 0) + (secondRight ? 1 : 0);
-
-        if (rightCount <= 1)
-        {
-            float bottom = rightCount == 0
-                ? floor
-                : Math.Max((firstRight ? first.Top : second.Top) + CardGap, floor);
-            RectF primary = new RectF(rightCx, bottom + CardHeight * 0.5f, TargetCardWidth, CardHeight);
-            if ((paddedBoard.Width <= 0f || !Overlaps(primary, paddedBoard)) &&
-                (keepOff.Height <= 0f || !Overlaps(primary, keepOff)) &&
-                (first.Height <= 0f || !Overlaps(primary, first)) &&
-                (second.Height <= 0f || !Overlaps(primary, second)))
-                return primary;
-        }
-
-        float cx = rightCx;
-        if (firstRight) cx = Math.Min(cx, first.Left - CardGap - TargetCardWidth * 0.5f);
-        if (secondRight) cx = Math.Min(cx, second.Left - CardGap - TargetCardWidth * 0.5f);
-        float stepBottom = firstRight ? Math.Max(first.Bottom, floor) : secondRight ? Math.Max(second.Bottom, floor) : floor;
-
-        RectF card = default;
-        for (int step = 0; step < 4; step++)
-        {
-            cx = Math.Max(minCx, cx);
-            card = new RectF(cx, stepBottom + CardHeight * 0.5f, TargetCardWidth, CardHeight);
-            if (cx <= minCx + 0.01f) break;
-            if (paddedBoard.Width > 0f && Overlaps(card, paddedBoard))
-            {
-                cx = Math.Min(cx - CardGap - TargetCardWidth, board.Left - CardGap - TargetCardWidth * 0.5f);
-                continue;
-            }
-            if (first.Height > 0f && Overlaps(card, first))
-            {
-                cx = first.Left - CardGap - TargetCardWidth * 0.5f;
-                continue;
-            }
-            if (second.Height > 0f && Overlaps(card, second))
-            {
-                cx = second.Left - CardGap - TargetCardWidth * 0.5f;
-                continue;
-            }
-            break;
-        }
-        if (keepOff.Height > 0f && Overlaps(card, keepOff))
-            card = card.WithCenter(card.CenterX, keepOff.Bottom - GuardMargin - CardHeight * 0.5f);
-        return card;
-    }
-
-    internal static bool Overlaps(RectF a, RectF b) =>
-        a.Left < b.Right && a.Right > b.Left && a.Bottom < b.Top && a.Top > b.Bottom;
-
-    public static RectF KeepClear(RectF r, RectF frame)
-    {
-        if (!Overlaps(r, frame)) return r;
-        float clearY = frame.Top + GuardMargin + r.Height * 0.5f;
-        return r.WithCenter(r.CenterX, clearY);
-    }
-
-    public static RectF KeepClearOf(RectF r, RectF board, float margin)
-    {
-        if (board.Width <= 0f || board.Height <= 0f) return r;
-        float left = board.Left - margin, right = board.Right + margin, top = board.Top + margin, bottom = board.Bottom - margin;
-        if (!(r.Left < right && r.Right > left && r.Bottom < top && r.Top > bottom)) return r;
-        float toLeft = r.Right - left, toRight = right - r.Left, down = r.Top - bottom, up = top - r.Bottom;
-        float best = Math.Min(Math.Min(toLeft, toRight), Math.Min(down, up));
-        if (best == down) return r.WithCenter(r.CenterX, r.CenterY - down);
-        if (best == toLeft) return r.WithCenter(r.CenterX - toLeft, r.CenterY);
-        if (best == toRight) return r.WithCenter(r.CenterX + toRight, r.CenterY);
-        return r.WithCenter(r.CenterX, r.CenterY + up);
-    }
-}
-
 internal enum TerrainCue { None, Low, PullUp }
 
 internal static class HudCues
@@ -288,15 +113,11 @@ internal static class TapeLayout
 
     public const float CentreClear = 48f;
 
-    public const float CharW = 7.8f, LabelPad = 4f, LabelGap = 12f;
+    public const float CharW = 9.35f, LabelPad = 4f, LabelGap = 12f;
 
     public static float LabelWidth(int chars) => chars * CharW + LabelPad;
 }
 
-/// <summary>
-/// Picks the most urgent bearing marks for the compass heading tape and shifts or drops labels that would overlap; marks
-/// beyond the tape are pinned to its ends.
-/// </summary>
 internal sealed class TapeMarkSet
 {
     private const int Capacity = 24;
@@ -395,58 +216,6 @@ internal sealed class TapeMarkSet
     }
 }
 
-internal static class FlightArcs
-{
-    public const int Segments = 22;
-    public const float SpanDeg = 29f, HalfSpanDeg = SpanDeg * 0.5f;
-
-    public const float FuelNativeHalfDeg = 14f, ThrottleNativeHalfDeg = 13f;
-
-    public const float ThrottleNativeSweepDeg = 26f;
-
-    public const float LitWidth = 1.85f, UnlitWidth = 1f, Feather = 0.65f, UnlitAlpha = 0.60f, StepDeg = 1f;
-
-    public static float At(float fraction, bool reversed)
-    {
-        float f = fraction < 0f ? 0f : fraction > 1f ? 1f : fraction;
-        float a = -HalfSpanDeg + SpanDeg * f;
-        return reversed ? -a : a;
-    }
-
-    public static float RadiusFromRect(float distance, float nativeHalfDeg) =>
-        distance / ((1f + (float)Math.Cos(nativeHalfDeg * Math.PI / 180.0)) * 0.5f);
-
-    public static float DetentFraction(float pivotDeg)
-    {
-        float z = ((pivotDeg % 360f) + 540f) % 360f - 180f;
-        float f = (z + ThrottleNativeSweepDeg * 0.5f) / ThrottleNativeSweepDeg;
-        return f > 0.01f && f < 0.995f ? f : float.NaN;
-    }
-
-    public static int Quant(float fraction) => float.IsNaN(fraction) ? -1 : (int)Math.Round(Math.Max(0f, Math.Min(1f, fraction)) * Segments * 2f);
-
-    public static int Percent(float fraction) => float.IsNaN(fraction) ? 0 : (int)Math.Round(Math.Max(0f, Math.Min(1f, fraction)) * 100f);
-
-    // Named regions have aircraft-specific meanings and percentages. Use raw input only
-    // while the native reading is empty, e.g. on the first frame after changing seats.
-    public static ReadOnlySpan<char> ThrottleText(string reading, int percent, char[] scratch) =>
-        string.IsNullOrWhiteSpace(reading) ? scratch.AsSpan(0, PercentText(scratch, 0, percent)) : reading.AsSpan();
-
-    public static int PercentText(char[] to, int start, int percent)
-    {
-        int n = start;
-        if (percent >= 100) { to[n++] = '1'; to[n++] = '0'; to[n++] = '0'; }
-        else if (percent >= 10) { to[n++] = (char)('0' + percent / 10); to[n++] = (char)('0' + percent % 10); }
-        else to[n++] = (char)('0' + Math.Max(0, percent));
-        to[n++] = '%';
-        return n;
-    }
-}
-
-/// <summary>
-/// Pure maths for the smoothed third-person chase camera: blends nose and flight path, leads turns, sets follow distance,
-/// eases round terrain and recentres after a look around.
-/// </summary>
 internal static class WingviewMath
 {
     public const float VelocityWeight = 0.6f;

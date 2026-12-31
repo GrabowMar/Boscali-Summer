@@ -39,6 +39,7 @@ internal sealed class RadioModule : BoscaliExtension
         if (ctx == null) throw new ArgumentNullException(nameof(ctx));
 
         var settings = new RadioSettings(ctx);
+        ctx.BindState(null, settings.Unsubscribe);
 
         PortLease<IRadioRemotePort> remoteLease = ctx.BindPortLease(RadioState.RemoteSlot);
         PortLease<IRadioExtendedPort> extendedLease = ctx.BindPortLease(RadioState.ExtendedSlot);

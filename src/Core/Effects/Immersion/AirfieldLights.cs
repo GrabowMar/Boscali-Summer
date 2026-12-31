@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
@@ -11,7 +13,16 @@ internal sealed class AirfieldLights
 {
     private const float Reach = 18000f, Drop = 22000f, EdgeStep = 60f, TaxiStep = 45f, BarSpacing = 30f;
     private const int MaxFields = 3, Barrettes = 15, MaxTaxiLights = 1500;
+    private const int BatchProbeChunk = 256;
     private static readonly RaycastHit[] GroundHits = new RaycastHit[32];
+    private static readonly List<Vector3> ProbeLocals = new List<Vector3>(BatchProbeChunk);
+    private static readonly List<Vector3> ProbeWorlds = new List<Vector3>(BatchProbeChunk);
+    private static readonly List<bool> ProbeOk = new List<bool>(BatchProbeChunk);
+    private static readonly List<Vector3> ProbeGrounded = new List<Vector3>(BatchProbeChunk);
+    private static RaycastRequest[] BatchRequests = new RaycastRequest[BatchProbeChunk];
+    private static RaycastHit[] BatchHits = new RaycastHit[BatchProbeChunk];
+    private static readonly List<Vector3> BeaconPts = new List<Vector3>(1);
+    private static readonly List<Color32> BeaconCols = new List<Color32>(1);
 
     private static readonly Color32 Steady = new Color32(150, 140, 120, 255);
     private static readonly Color32 White = new Color32(255, 240, 210, 255), Blue = new Color32(25, 70, 190, 255),
@@ -69,11 +80,16 @@ internal sealed class AirfieldLights
             if (f.Shown != show)
             {
                 f.Shown = show;
-                foreach (ParticleSystemRenderer r in f.Renderers) if (r != null) r.enabled = show;
-                foreach (Strip s in f.Strips) { s.A.BarState = s.A.Lit = s.A.PapiMask = s.B.BarState = s.B.Lit = s.B.PapiMask = -2; }
+                for (int rIdx = 0; f.Renderers != null && rIdx < f.Renderers.Length; rIdx++)
+                    if (f.Renderers[rIdx] != null) f.Renderers[rIdx].enabled = show;
+                for (int sIdx = 0; sIdx < f.Strips.Count; sIdx++)
+                {
+                    Strip s = f.Strips[sIdx];
+                    s.A.BarState = s.A.Lit = s.A.PapiMask = s.B.BarState = s.B.Lit = s.B.PapiMask = -2;
+                }
             }
             if (!show) continue;
-            foreach (Strip s in f.Strips) Step(s, eye, time);
+            for (int sIdx = 0; sIdx < f.Strips.Count; sIdx++) Step(f.Strips[sIdx], eye, time);
             Beacon(f, time);
         }
     }
@@ -84,10 +100,11 @@ internal sealed class AirfieldLights
         {
             Field f = fields[i];
             if (f.Root != null && f.Base != null && !f.Base.disabled && (f.Center - eye).sqrMagnitude < Drop * Drop) continue;
-            if (f.Root != null) Object.Destroy(f.Root);
+            if (f.Root != null) UnityEngine.Object.Destroy(f.Root);
             fields.RemoveAt(i);
         }
-        if (fields.Count >= MaxFields || FactionRegistry.airbaseLookup == null) return;
+        int maxFields = Fx.FxBus.Profile.LightHaloTier >= 2 ? 4 : Fx.FxBus.Profile.LightHaloTier == 0 ? 2 : MaxFields;
+        if (fields.Count >= maxFields || FactionRegistry.airbaseLookup == null) return;
         Airbase best = null;
         float bestD = Reach * Reach;
         foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
@@ -142,12 +159,16 @@ internal sealed class AirfieldLights
             }
             Taxiways(a, f.Center, pts, cols);
             LightPoints.Build(root, "Edges", pts, cols, 1.6f, .0022f, .007f);
-            f.Beacon = LightPoints.Build(root, "Beacon", new List<Vector3> { BeaconPoint(a) - f.Center }, new List<Color32> { Off }, 6f, .0045f, .014f);
+            BeaconPts.Clear();
+            BeaconCols.Clear();
+            BeaconPts.Add(BeaconPoint(a) - f.Center);
+            BeaconCols.Add(Off);
+            f.Beacon = LightPoints.Build(root, "Beacon", BeaconPts, BeaconCols, 6f, .0045f, .014f);
             f.Renderers = f.Root.GetComponentsInChildren<ParticleSystemRenderer>(true);
         }
         catch
         {
-            Object.Destroy(f.Root);
+            UnityEngine.Object.Destroy(f.Root);
             throw;
         }
         return f;
@@ -160,11 +181,43 @@ internal sealed class AirfieldLights
         var cols = new List<Color32>();
         Vector3 local = threshold - center;
 
+        ProbeLocals.Clear();
+        for (float x = -half - 8f; x <= half + 8f; x += 3f)
+        {
+            Vector3 candidate = local + outward * 2f + side * x;
+            if (Mathf.Abs(x) > half + 1f) ProbeLocals.Add(candidate);
+        }
+        int barProbeEnd = ProbeLocals.Count;
+
+        for (int i = 1; i <= Barrettes; i++)
+        {
+            Vector3 c = local + outward * (i * BarSpacing);
+            for (int k = -2; k <= 2; k++) ProbeLocals.Add(c + side * k);
+            if (i == 10)
+                for (int k = 3; k <= 15; k += 2)
+                {
+                    ProbeLocals.Add(c + side * k);
+                    ProbeLocals.Add(c - side * k);
+                }
+        }
+        Vector3 left = Vector3.Cross(-outward, Vector3.up);
+        Vector3 papiLocal = local - outward * Mathf.Min(300f, length * .25f) + left * (half + 15f);
+        int papiAnchorProbe = ProbeLocals.Count;
+        ProbeLocals.Add(papiLocal);
+        for (int i = 0; i < 4; i++) ProbeLocals.Add(papiLocal + left * (i * 9f));
+
+        ResolveGroundBatch(center);
+
+        int barProbe = 0;
         for (float x = -half - 8f; x <= half + 8f; x += 3f)
         {
             Vector3 candidate = local + outward * 2f + side * x;
             if (Mathf.Abs(x) <= half + 1f) Add(pts, cols, candidate + Vector3.up * .5f, Green);
-            else if (TryGround(center, candidate, .45f, out Vector3 grounded)) Add(pts, cols, grounded, Green);
+            else
+            {
+                if (ProbeOk[barProbe]) Add(pts, cols, ProbeGrounded[barProbe] + Vector3.up * .45f, Green);
+                barProbe++;
+            }
         }
         end.Bar = LightPoints.Build(root, "Threshold", pts, cols, 1.6f, .0024f, .007f);
         end.BarColors = cols.ToArray();
@@ -173,20 +226,26 @@ internal sealed class AirfieldLights
         var rabbitPts = new List<Vector3>(Barrettes);
         var rabbitCols = new List<Color32>(Barrettes);
         var rabbitStations = new List<int>(Barrettes);
+        int probeIdx = barProbeEnd;
         for (int i = 1; i <= Barrettes; i++)
         {
-            Vector3 c = local + outward * (i * BarSpacing);
             for (int k = -2; k <= 2; k++)
-                if (TryGround(center, c + side * k, .45f, out Vector3 g))
+            {
+                if (ProbeOk[probeIdx])
                 {
+                    Vector3 g = ProbeGrounded[probeIdx] + Vector3.up * .45f;
                     Add(pts, cols, g, Steady);
                     if (k == 0) { rabbitPts.Add(g + Vector3.up * .15f); rabbitCols.Add(Off); rabbitStations.Add(i - 1); }
                 }
+                probeIdx++;
+            }
             if (i == 10)
                 for (int k = 3; k <= 15; k += 2)
                 {
-                    if (TryGround(center, c + side * k, .45f, out Vector3 gl)) Add(pts, cols, gl, Steady);
-                    if (TryGround(center, c - side * k, .45f, out Vector3 gr)) Add(pts, cols, gr, Steady);
+                    if (ProbeOk[probeIdx]) Add(pts, cols, ProbeGrounded[probeIdx] + Vector3.up * .45f, Steady);
+                    probeIdx++;
+                    if (ProbeOk[probeIdx]) Add(pts, cols, ProbeGrounded[probeIdx] + Vector3.up * .45f, Steady);
+                    probeIdx++;
                 }
         }
         end.Approach = LightPoints.Build(root, "Approach", pts, cols, 1f, .0015f, .004f);
@@ -197,16 +256,68 @@ internal sealed class AirfieldLights
         end.RabbitColors = rabbitCols.ToArray();
         end.RabbitStations = rabbitStations.ToArray();
 
-        Vector3 left = Vector3.Cross(-outward, Vector3.up);
-        Vector3 papiLocal = local - outward * Mathf.Min(300f, length * .25f) + left * (half + 15f);
-        end.PapiAt = (TryGround(center, papiLocal, .6f, out Vector3 papiBase) ? papiBase : papiLocal + Vector3.up * .8f) + center;
+        end.PapiAt = (ProbeOk[papiAnchorProbe] ? ProbeGrounded[papiAnchorProbe] + Vector3.up * .6f : papiLocal + Vector3.up * .8f) + center;
         pts.Clear(); cols.Clear();
         for (int i = 0; i < 4; i++)
-            if (TryGround(center, papiLocal + left * (i * 9f), .6f, out Vector3 box)) Add(pts, cols, box, Off);
+        {
+            int idx = papiAnchorProbe + 1 + i;
+            if (ProbeOk[idx]) Add(pts, cols, ProbeGrounded[idx] + Vector3.up * .6f, Off);
+        }
         end.PapiCount = pts.Count;
         end.Papi = LightPoints.Build(root, "PAPI", pts, cols, 2.4f, .003f, .009f);
         end.PapiRenderer = end.Papi != null ? end.Papi.GetComponent<ParticleSystemRenderer>() : null;
         return end;
+    }
+
+    private static void ResolveGroundBatch(Vector3 center)
+    {
+        int n = ProbeLocals.Count;
+        ProbeWorlds.Clear();
+        ProbeOk.Clear();
+        ProbeGrounded.Clear();
+        if (n == 0) return;
+
+        if (BatchRequests.Length < n)
+        {
+            int next = BatchRequests.Length;
+            while (next < n) next <<= 1;
+            BatchRequests = new RaycastRequest[next];
+            BatchHits = new RaycastHit[next];
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 global = center + ProbeLocals[i];
+            Vector3 world = new GlobalPosition(global.x, global.y, global.z).ToLocalPosition();
+            ProbeWorlds.Add(world);
+            BatchRequests[i] = new RaycastRequest(
+                world + Vector3.up * 120f, Vector3.down, 300f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+        }
+
+        BatchRaycastService.ExecuteBatch(BatchRequests.AsSpan(0, n), BatchHits.AsSpan(0, n));
+
+        float seaFloor = Datum.LocalSeaY + .1f;
+        for (int i = 0; i < n; i++)
+        {
+            RaycastHit hit = BatchHits[i];
+            Collider col = hit.collider;
+            if (col == null)
+            {
+                ProbeOk.Add(false);
+                ProbeGrounded.Add(default);
+                continue;
+            }
+            Vector3 world = ProbeWorlds[i];
+            if (hit.normal.y >= .65f && hit.point.y > seaFloor && IsGroundSurface(col) && Mathf.Abs(hit.point.y - world.y) <= 2f)
+            {
+                ProbeOk.Add(true);
+                ProbeGrounded.Add(hit.point.ToGlobalPosition().AsVector3() - center);
+                continue;
+            }
+            bool ok = TryGround(center, ProbeLocals[i], 0f, out Vector3 fallback);
+            ProbeOk.Add(ok);
+            ProbeGrounded.Add(fallback);
+        }
     }
 
     private static bool TryGround(Vector3 center, Vector3 localPoint, float lift, out Vector3 grounded)
@@ -255,7 +366,9 @@ internal sealed class AirfieldLights
         var network = a.GetTaxiNetwork();
         if (network == null || network.roads == null) return;
         float limit = a.GetRadius() + 300f;
+        float limitSq = limit * limit;
         int count = 0;
+        ProbeLocals.Clear();
         foreach (var road in network.roads)
         {
             if (road == null || road.points == null) continue;
@@ -264,16 +377,35 @@ internal sealed class AirfieldLights
                 Vector3 p0 = road.points[i - 1].AsVector3() - center, p1 = road.points[i].AsVector3() - center;
                 Vector3 d = p1 - p0;
                 float len = d.magnitude;
-                if (len < 1f || len > 1500f || ((p0 + p1) * .5f).sqrMagnitude > limit * limit) continue;
+                if (len < 1f || len > 1500f || ((p0 + p1) * .5f).sqrMagnitude > limitSq) continue;
                 Vector3 side = Vector3.Cross(Vector3.up, d / len).normalized * 7f;
                 for (float t = 0f; t < len && count < MaxTaxiLights; t += TaxiStep)
                 {
                     Vector3 p = p0 + d * (t / len);
-                    if (TryGround(center, p + side, .3f, out Vector3 gl)) { Add(pts, cols, gl, Blue); count++; }
-                    if (count < MaxTaxiLights && TryGround(center, p - side, .3f, out Vector3 gr)) { Add(pts, cols, gr, Blue); count++; }
+                    ProbeLocals.Add(p + side);
+                    ProbeLocals.Add(p - side);
+                    if (ProbeLocals.Count >= BatchProbeChunk)
+                    {
+                        FlushTaxiProbes(center, pts, cols, ref count);
+                        if (count >= MaxTaxiLights) return;
+                    }
                 }
             }
         }
+        if (ProbeLocals.Count > 0 && count < MaxTaxiLights)
+            FlushTaxiProbes(center, pts, cols, ref count);
+    }
+
+    private static void FlushTaxiProbes(Vector3 center, List<Vector3> pts, List<Color32> cols, ref int count)
+    {
+        ResolveGroundBatch(center);
+        for (int i = 0; i < ProbeOk.Count && count < MaxTaxiLights; i++)
+        {
+            if (!ProbeOk[i]) continue;
+            Add(pts, cols, ProbeGrounded[i] + Vector3.up * .3f, Blue);
+            count++;
+        }
+        ProbeLocals.Clear();
     }
 
     private static Vector3 BeaconPoint(Airbase a)
@@ -355,7 +487,7 @@ internal sealed class AirfieldLights
 
     internal void Reset()
     {
-        foreach (Field f in fields) if (f.Root != null) Object.Destroy(f.Root);
+        foreach (Field f in fields) if (f.Root != null) UnityEngine.Object.Destroy(f.Root);
         fields.Clear();
         nextScan = 0f;
         wasLit = false;

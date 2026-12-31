@@ -11,15 +11,25 @@ namespace BoscaliSummer.Core.Game
         private const int Keep = 6;
 
         private ConfigEntry<int> minutes;
+        private int configuredMinutes;
         private Mission mission;
         private int interval;
         private float due;
 
-        internal void Configure(ConfigEntry<int> every) => minutes = every;
+        internal void Configure(ConfigEntry<int> every)
+        {
+            if (minutes != null) minutes.SettingChanged -= OnMinutesChanged;
+            minutes = every;
+            if (minutes != null) minutes.SettingChanged += OnMinutesChanged;
+            configuredMinutes = minutes != null ? minutes.Value : 0;
+        }
+
+        private void OnMinutesChanged(object sender, System.EventArgs e) =>
+            configuredMinutes = minutes != null ? minutes.Value : 0;
 
         public void Tick(float dt)
         {
-            int every = minutes?.Value ?? 0;
+            int every = configuredMinutes;
             // A decided battle is not saved: flying on after victory or defeat would push the useful autosaves out.
             Mission running = every > 0 && BattleSaves.Blocked == null && GameManager.gameResolution == GameResolution.Ongoing
                 ? MissionManager.CurrentMission : null;

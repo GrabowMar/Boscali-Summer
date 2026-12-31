@@ -20,6 +20,17 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
 
     private readonly DlssMipBiasController mipBias = new DlssMipBiasController();
     private EffectsSettings settings;
+    private DlssMode cachedMode = DlssMode.Off;
+    private DlssModelPreset cachedPreset = DlssModelPreset.TransformerK;
+    private float cachedSharpness;
+    private bool cachedMipBias;
+    private bool cachedNrEnabled;
+    private DlssNrStyleMode cachedNrStyle = DlssNrStyleMode.Default;
+    private float cachedNrIntensity = 0.75f;
+    private float cachedNrLocalTone = 1f;
+    private float cachedNrLocalStructure = 1f;
+    private bool cachedFgEnabled;
+    private ReflexMode cachedReflexMode = ReflexMode.Off;
     private Material srPrepareMaterial;
     private Material nrPrepareMaterial;
     private Material fgPrepareMaterial;
@@ -66,7 +77,7 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
     internal static bool ShowNrToggle =>
         DlssNativeLoader.IsReady && DlssNativeLoader.IsDlssNrAvailable;
     internal static bool ShowNrSubSettings =>
-        ShowNrToggle && Live != null && Live.settings != null && Live.settings.DlssNrEnabled.Value;
+        ShowNrToggle && Live != null && Live.cachedNrEnabled;
     internal static bool ShowFgToggle =>
         DlssNativeLoader.IsReady && DlssNativeLoader.IsFrameGenAvailable && DlssNativeLoader.IsSwapChainProxyActive;
 
@@ -94,32 +105,30 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
     internal bool LastSrReset { get; private set; }
     internal DlssDebugOverlay DebugOverlay { get; set; } = DlssDebugOverlay.Off;
 
-    internal DlssMode Mode => settings != null ? settings.DlssMode.Value : DlssMode.Off;
-    internal DlssModelPreset Preset => settings != null ? settings.DlssModelPreset.Value : DlssModelPreset.TransformerK;
-    internal float Sharpness => settings != null ? Mathf.Clamp01(settings.DlssSharpness.Value) : 0f;
-    internal bool MipBiasEnabled => settings != null && settings.DlssMipBias.Value;
-    internal DlssNrStyleMode NrStyle => settings != null ? settings.DlssNrStyle.Value : DlssNrStyleMode.Default;
-    internal float NrIntensity => settings != null ? Mathf.Clamp01(settings.DlssNrIntensity.Value) : 0.75f;
-    internal float NrLocalTone => settings != null ? Mathf.Clamp01(settings.DlssNrLocalTone.Value) : 1f;
-    internal float NrLocalStructure => settings != null ? Mathf.Clamp01(settings.DlssNrLocalStructure.Value) : 1f;
+    internal DlssMode Mode => cachedMode;
+    internal DlssModelPreset Preset => cachedPreset;
+    internal float Sharpness => cachedSharpness;
+    internal bool MipBiasEnabled => cachedMipBias;
+    internal DlssNrStyleMode NrStyle => cachedNrStyle;
+    internal float NrIntensity => cachedNrIntensity;
+    internal float NrLocalTone => cachedNrLocalTone;
+    internal float NrLocalStructure => cachedNrLocalStructure;
+    internal ReflexMode ReflexMode => cachedReflexMode;
 
     internal bool ShouldRunSr =>
-        settings != null &&
-        settings.DlssMode.Value != DlssMode.Off &&
+        cachedMode != DlssMode.Off &&
         DlssNativeLoader.IsReady &&
         DlssNativeLoader.IsDlssAvailable &&
         srPrepareMaterial != null;
 
     internal bool ShouldRunNr =>
-        settings != null &&
-        settings.DlssNrEnabled.Value &&
+        cachedNrEnabled &&
         DlssNativeLoader.IsReady &&
         DlssNativeLoader.IsDlssNrAvailable &&
         nrPrepareMaterial != null;
 
     internal bool ShouldRunFg =>
-        settings != null &&
-        settings.DlssFgEnabled.Value &&
+        cachedFgEnabled &&
         DlssNativeLoader.IsReady &&
         DlssNativeLoader.IsFrameGenAvailable &&
         DlssNativeLoader.IsSwapChainProxyActive &&
@@ -127,8 +136,76 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
 
     internal void Configure(EffectsSettings value)
     {
+        BindSettings(settings, subscribe: false);
         settings = value;
+        BindSettings(settings, subscribe: true);
+        SyncSettingsCache();
         Live = this;
+    }
+
+    private void BindSettings(EffectsSettings value, bool subscribe)
+    {
+        if (value == null) return;
+        if (subscribe)
+        {
+            value.DlssMode.SettingChanged += OnSettingChanged;
+            value.DlssModelPreset.SettingChanged += OnSettingChanged;
+            value.DlssSharpness.SettingChanged += OnSettingChanged;
+            value.DlssMipBias.SettingChanged += OnSettingChanged;
+            value.DlssNrEnabled.SettingChanged += OnSettingChanged;
+            value.DlssNrStyle.SettingChanged += OnSettingChanged;
+            value.DlssNrIntensity.SettingChanged += OnSettingChanged;
+            value.DlssNrLocalTone.SettingChanged += OnSettingChanged;
+            value.DlssNrLocalStructure.SettingChanged += OnSettingChanged;
+            value.DlssFgEnabled.SettingChanged += OnSettingChanged;
+            value.ReflexMode.SettingChanged += OnSettingChanged;
+        }
+        else
+        {
+            value.DlssMode.SettingChanged -= OnSettingChanged;
+            value.DlssModelPreset.SettingChanged -= OnSettingChanged;
+            value.DlssSharpness.SettingChanged -= OnSettingChanged;
+            value.DlssMipBias.SettingChanged -= OnSettingChanged;
+            value.DlssNrEnabled.SettingChanged -= OnSettingChanged;
+            value.DlssNrStyle.SettingChanged -= OnSettingChanged;
+            value.DlssNrIntensity.SettingChanged -= OnSettingChanged;
+            value.DlssNrLocalTone.SettingChanged -= OnSettingChanged;
+            value.DlssNrLocalStructure.SettingChanged -= OnSettingChanged;
+            value.DlssFgEnabled.SettingChanged -= OnSettingChanged;
+            value.ReflexMode.SettingChanged -= OnSettingChanged;
+        }
+    }
+
+    private void OnSettingChanged(object sender, EventArgs e) => SyncSettingsCache();
+
+    private void SyncSettingsCache()
+    {
+        if (settings == null)
+        {
+            cachedMode = DlssMode.Off;
+            cachedPreset = DlssModelPreset.TransformerK;
+            cachedSharpness = 0f;
+            cachedMipBias = false;
+            cachedNrEnabled = false;
+            cachedNrStyle = DlssNrStyleMode.Default;
+            cachedNrIntensity = 0.75f;
+            cachedNrLocalTone = 1f;
+            cachedNrLocalStructure = 1f;
+            cachedFgEnabled = false;
+            cachedReflexMode = ReflexMode.Off;
+            return;
+        }
+        cachedMode = settings.DlssMode.Value;
+        cachedPreset = settings.DlssModelPreset.Value;
+        cachedSharpness = Mathf.Clamp01(settings.DlssSharpness.Value);
+        cachedMipBias = settings.DlssMipBias.Value;
+        cachedNrEnabled = settings.DlssNrEnabled.Value;
+        cachedNrStyle = settings.DlssNrStyle.Value;
+        cachedNrIntensity = Mathf.Clamp01(settings.DlssNrIntensity.Value);
+        cachedNrLocalTone = Mathf.Clamp01(settings.DlssNrLocalTone.Value);
+        cachedNrLocalStructure = Mathf.Clamp01(settings.DlssNrLocalStructure.Value);
+        cachedFgEnabled = settings.DlssFgEnabled.Value;
+        cachedReflexMode = settings.ReflexMode.Value;
     }
 
     internal static string GetModeGate()
@@ -156,6 +233,16 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
         {
             stateCode = 0;
             return $"Ready (D3D12 / RTX) \u00b7 Off \u00b7 {MfdStrings.SettingsUi.DlssAttribution}";
+        }
+        if (DlssNativeLoader.Status == DlssNativeStatus.NotInitialized)
+        {
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12)
+            {
+                stateCode = 2;
+                return $"Requires Direct3D 12 (-force-d3d12 in Steam Launch Options) \u00b7 {MfdStrings.SettingsUi.DlssAttribution}";
+            }
+            stateCode = 0;
+            return $"Off (loads when enabled) \u00b7 {MfdStrings.SettingsUi.DlssAttribution}";
         }
         if (DlssNativeLoader.Status == DlssNativeStatus.Initializing)
         {
@@ -197,14 +284,25 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
     {
         if (settings == null) return;
 
-        // Probe hardware capabilities & unpack native DLLs asynchronously on startup (even when Mode == Off).
-        DlssNativeLoader.BeginPreload();
-        DlssNativeLoader.PollLoad();
+        // Run Reflex independently of Dlss.Mode so users can enable low latency without triggering DlssNativeLoader.
+        ReflexNative.ApplyAndSleep(cachedReflexMode, ShouldRunFg);
 
-        bool wantsAny = settings.DlssMode.Value != DlssMode.Off ||
-                        settings.DlssNrEnabled.Value ||
-                        settings.DlssFgEnabled.Value ||
+        bool wantsAny = cachedMode != DlssMode.Off ||
+                        cachedNrEnabled ||
+                        cachedFgEnabled ||
                         DebugOverlay != DlssDebugOverlay.Off;
+
+        // Defer native DLL unpacking / UnityRHI / NGX init until a DLSS feature is enabled
+        // (avoids the transient boot VRAM spike measured in #122 even with Mode=Off).
+        if (wantsAny)
+        {
+            DlssNativeLoader.BeginPreload();
+            DlssNativeLoader.PollLoad();
+        }
+        else if (DlssNativeLoader.Status == DlssNativeStatus.Initializing)
+        {
+            DlssNativeLoader.PollLoad();
+        }
 
         if (wantsAny && !shadersAttempted && DlssNativeLoader.IsReady)
         {
@@ -704,6 +802,8 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
         state["dlss.nrActive"] = ShouldRunNr;
         state["dlss.fgAvailable"] = DlssNativeLoader.IsFrameGenAvailable;
         state["dlss.fgProxy"] = DlssNativeLoader.IsSwapChainProxyActive;
+        state["dlss.reflexMode"] = ReflexMode.ToString();
+        state["dlss.reflexState"] = ReflexNative.DiagnosticState;
         if (DlssNativeLoader.IsReady)
         {
             state["dlss.events"] = UnityRhiBridge.UnityRhiGetCommandStreamEventCount();
@@ -750,10 +850,16 @@ internal sealed class DlssService : ITickRunner, ISceneService, IClientEffect, I
 
     public void Dispose()
     {
+        BindSettings(settings, subscribe: false);
+        settings = null;
+        SyncSettingsCache();
         ReleaseFx();
+        ReflexNative.Shutdown();
         if (srPrepareMaterial != null) { CoreUtils.Destroy(srPrepareMaterial); srPrepareMaterial = null; }
         if (nrPrepareMaterial != null) { CoreUtils.Destroy(nrPrepareMaterial); nrPrepareMaterial = null; }
         if (fgPrepareMaterial != null) { CoreUtils.Destroy(fgPrepareMaterial); fgPrepareMaterial = null; }
+        AssetStore.ReleaseBundle(BundleName, true);
+        shadersAttempted = false;
         if (ReferenceEquals(Live, this)) Live = null;
     }
 }

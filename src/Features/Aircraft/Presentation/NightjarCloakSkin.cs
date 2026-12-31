@@ -33,6 +33,8 @@ internal sealed class NightjarCloakSkin : MonoBehaviour
     internal float CloakProgress => progress;
     internal bool IsEngaged => target > 0.5f;
 
+    internal static void ReleaseBundle() => AssetStore.ReleaseBundle(Bundle, true);
+
     internal static void Install(GameObject root, Aircraft aircraft, Renderer[] hull, Bounds bounds)
     {
         var skin = root.AddComponent<NightjarCloakSkin>();

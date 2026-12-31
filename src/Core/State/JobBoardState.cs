@@ -42,9 +42,8 @@ internal static class JobBoardState
     }
 
     private static readonly List<Source> sources = new List<Source>(4);
-    private static readonly List<Func<FactionHQ, IReadOnlyList<JobRow>>> providers = new List<Func<FactionHQ, IReadOnlyList<JobRow>>>(4);
 
-    public static bool HasSources => sources.Count > 0 || providers.Count > 0;
+    public static bool HasSources => sources.Count > 0;
 
     public static void RegisterSource(Source source)
     {
@@ -84,6 +83,5 @@ internal static class JobBoardState
     public static void ClearBindings()
     {
         sources.Clear();
-        providers.Clear();
     }
 }

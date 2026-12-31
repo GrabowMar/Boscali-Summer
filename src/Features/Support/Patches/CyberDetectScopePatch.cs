@@ -20,19 +20,20 @@ internal static class CyberDetectScopePatch
 {
     private static bool Prepare() => GameRefs.NativeCore.TargetDetectorDetectTarget != null;
 
-    private static bool Prefix(TargetDetector __instance, Unit target, out Unit __state)
+    private static bool Prefix(TargetDetector __instance, Unit target, out (bool Saved, Unit Prev) __state)
     {
-        __state = null;
+        __state = default;
         if (CyberOpsHandler.HasActiveBlackouts && GameAccess.IsServer())
         {
-            __state = CyberShareContext.DetectingUnit;
+            Unit prev = CyberShareContext.DetectingUnit;
+            __state = (true, prev);
             try
             {
                 CyberShareContext.DetectingUnit = __instance != null ? __instance.GetAttachedUnit() : null;
             }
             catch (Exception e)
             {
-                CyberShareContext.DetectingUnit = __state;
+                CyberShareContext.DetectingUnit = prev;
                 PatchGuard.Report("Support.CyberDetectScopeSet", e);
             }
         }
@@ -50,10 +51,10 @@ internal static class CyberDetectScopePatch
         }
     }
 
-    private static Exception Finalizer(Exception __exception, Unit __state)
+    private static Exception Finalizer(Exception __exception, (bool Saved, Unit Prev) __state)
     {
-        if (CyberOpsHandler.HasActiveBlackouts && GameAccess.IsServer())
-            CyberShareContext.DetectingUnit = __state;
+        if (__state.Saved)
+            CyberShareContext.DetectingUnit = __state.Prev;
         return __exception;
     }
 }

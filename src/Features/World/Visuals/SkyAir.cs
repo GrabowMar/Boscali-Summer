@@ -7,11 +7,12 @@ namespace BoscaliSummer.Features.World.Visuals;
 /// <summary>
 /// Savra's air as three small pictures (Boscali/SkyAir): the light that gets through it, the light it throws back and forth, and what it
 /// shows in every direction. The sky, the haze over land and sea and the planet below a high camera all take their colours from them.
-/// They are drawn again only when something they show has changed. A fourth, tiny one comes back from the card: the haze's colours.
+/// Redraws are throttled by altitude-aware hysteresis and tier cadence so climbs/descents never re-march 256x160 LUTs every frame.
 /// </summary>
 internal sealed class SkyAir
 {
-    private const float Step = 0.004f;      // a change this small, as a share, does not show
+    private const float Step = 0.004f;
+    private const float MixStep = 0.012f;
     private const int Through = 0, Bounce = 1, View = 2, Haze = 3, HazeTurns = 32, HazeUps = 8;
     private static readonly int MixId = Shader.PropertyToID("_SkyAirMix");
     private static readonly int EyeId = Shader.PropertyToID("_SkyAirEye");
@@ -32,13 +33,17 @@ internal sealed class SkyAir
 
     private readonly RenderTexture[] pictures = new RenderTexture[Sizes.Length];
     private readonly Vector3[] ways = new Vector3[HazeTurns * HazeUps], hazes = new Vector3[HazeTurns * HazeUps];
+    private readonly System.Action<AsyncGPUReadbackRequest> onHaze;
     private RenderTexture hazePicture;
     private Material material;
     private Light shown;
     private Vector3 darkest;
     private bool drawn, unread, asked, known;
+    private float nextRedrawTime;
 
-    internal void Draw(Shader shader, in Light now)
+    internal SkyAir() => onHaze = OnHaze;
+
+    internal void Draw(Shader shader, in Light now, float maxHz = 12f, float altHysteresisM = 25f)
     {
         if (material == null) material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         bool lost = !drawn;
@@ -55,13 +60,25 @@ internal sealed class SkyAir
             }
             if (!picture.IsCreated()) { picture.Create(); lost = true; }
         }
-        bool air = lost || Differ(now.Mix, shown.Mix);
-        if (air || Differ(now.Eye, shown.Eye) || Differ(now.Sun, shown.Sun) || Differ(now.Moon, shown.Moon) ||
-            Differ(now.Amber, shown.Amber) || Differ(now.Sea, shown.Sea)) Redraw(in now, air);
+
+        bool airChanged = lost || DifferMix(now.Mix, shown.Mix);
+        bool urgent = airChanged || BigJump(in now, in shown);
+        float nowTime = Time.unscaledTime;
+        bool cadenceReady = urgent || nowTime >= nextRedrawTime;
+
+        if (cadenceReady && (airChanged || DifferEye(now.Eye, shown.Eye, altHysteresisM) ||
+            DifferSun(now.Sun, shown.Sun) || DifferSun(now.Moon, shown.Moon) ||
+            DifferSun(now.Amber, shown.Amber) || DifferSea(now.Sea, shown.Sea, altHysteresisM)))
+        {
+            Redraw(in now, airChanged);
+            float interval = maxHz > 0.5f ? 1f / maxHz : 0.25f;
+            nextRedrawTime = nowTime + interval;
+        }
+
         if (!unread || asked) return;
         unread = false;
         asked = true;
-        AsyncGPUReadback.Request(hazePicture, 0, OnHaze);
+        AsyncGPUReadback.Request(hazePicture, 0, onHaze);
     }
 
     private void Redraw(in Light now, bool air)
@@ -121,13 +138,47 @@ internal sealed class SkyAir
         return true;
     }
 
-    // By the largest number in it: a sun of light 24 and a direction of length 1 are judged each by its own size.
-    private static bool Differ(Vector4 a, Vector4 b)
+    private static bool BigJump(in Light a, in Light b)
+    {
+        // Immediate redraw on teleport (> 800 m alt jump) or sudden sun snap (> ~2 deg)
+        if (Mathf.Abs(a.Eye.x - b.Eye.x) > 0.8f) return true;
+        Vector3 sunGap = new Vector3(a.Sun.x - b.Sun.x, a.Sun.y - b.Sun.y, a.Sun.z - b.Sun.z);
+        return sunGap.sqrMagnitude > 0.0012f;
+    }
+
+    private static bool DifferMix(Vector4 a, Vector4 b)
+    {
+        Vector4 gap = a - b;
+        return Mathf.Abs(gap.x) > MixStep * Mathf.Max(1f, Mathf.Abs(b.x)) ||
+               Mathf.Abs(gap.y) > MixStep ||
+               Mathf.Abs(gap.z) > MixStep;
+    }
+
+    // Eye = (shownKm, high, dipRad, nightGlow): use altitude-aware hysteresis instead of 40 cm hair-trigger!
+    private static bool DifferEye(Vector4 a, Vector4 b, float altHysteresisM)
+    {
+        float altTolKm = Mathf.Max(altHysteresisM, Mathf.Abs(b.x) * 15f) * 0.001f;
+        return Mathf.Abs(a.x - b.x) > altTolKm ||
+               Mathf.Abs(a.y - b.y) > 0.008f ||
+               Mathf.Abs(a.z - b.z) > 0.0015f ||
+               Mathf.Abs(a.w - b.w) > 0.006f;
+    }
+
+    // Sea = (r, g, b, trueHeightKm)
+    private static bool DifferSea(Vector4 a, Vector4 b, float altHysteresisM)
+    {
+        float altTolKm = Mathf.Max(altHysteresisM, Mathf.Abs(b.w) * 15f) * 0.001f;
+        return Mathf.Abs(a.x - b.x) > 0.008f ||
+               Mathf.Abs(a.y - b.y) > 0.008f ||
+               Mathf.Abs(a.z - b.z) > 0.008f ||
+               Mathf.Abs(a.w - b.w) > altTolKm;
+    }
+
+    private static bool DifferSun(Vector4 a, Vector4 b)
     {
         Vector4 gap = a - b;
         float place = Mathf.Max(Mathf.Abs(gap.x), Mathf.Max(Mathf.Abs(gap.y), Mathf.Abs(gap.z)));
-        float size = Mathf.Max(Mathf.Abs(b.x), Mathf.Max(Mathf.Abs(b.y), Mathf.Abs(b.z)));
-        return place > Step * 0.1f * size + 1e-6f || Mathf.Abs(gap.w) > Step * Mathf.Abs(b.w) + 1e-6f;
+        return place > 0.0012f || Mathf.Abs(gap.w) > Step * Mathf.Abs(b.w) + 0.003f;
     }
 
     internal void Release()
@@ -144,5 +195,6 @@ internal sealed class SkyAir
         if (material != null) Object.Destroy(material);
         material = null;
         drawn = unread = known = false;
+        nextRedrawTime = 0f;
     }
 }

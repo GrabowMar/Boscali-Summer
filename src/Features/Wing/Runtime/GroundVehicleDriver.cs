@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NuclearOption.Jobs;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
@@ -33,8 +35,19 @@ internal sealed class GroundVehicleDriver
         public bool HandbrakeHeld;
         public bool PendingCruiseToggle;
         public float PendingCruiseStep;
+        public bool HasOrigSuspensionTravel;
+        public float OrigSuspensionTravel;
         public MobileArtilleryAI ArtilleryAi;
         public float ArtilleryPausedAt;
+        public bool ArtilleryWasRearming;
+        public bool OrigDeployed;
+    }
+
+    private struct PendingRestore
+    {
+        public bool Mobile;
+        public bool HasSuspension;
+        public float SuspensionTravel;
     }
 
     private struct PendingArtilleryRestart
@@ -45,7 +58,7 @@ internal sealed class GroundVehicleDriver
     }
 
     private readonly Dictionary<uint, Session> sessions = new Dictionary<uint, Session>(16);
-    private readonly Dictionary<uint, bool> pendingMobileRestores = new Dictionary<uint, bool>(8);
+    private readonly Dictionary<uint, PendingRestore> pendingMobileRestores = new Dictionary<uint, PendingRestore>(8);
     private readonly List<PendingArtilleryRestart> pendingArtilleryRestarts = new List<PendingArtilleryRestart>(4);
     private readonly List<uint> scratchDead = new List<uint>(8);
     private bool internalVehicleCall;
@@ -110,7 +123,7 @@ internal sealed class GroundVehicleDriver
             ? GameRefs.GroundPathingRefs.GroundVehicleWheelsRef(vehicle)
             : null;
         string key = vehicle.definition != null ? vehicle.definition.jsonKey : null;
-        bool isWalker = key == "BS_MW9Zubr" || key == "BS_QP4Karakurt";
+        bool isWalker = key == "BS_MW9Zubr" || key == "BS_QP4Karakurt" || key == "BS_EX3Rys";
         bool pivotCapable = isTracked || isWalker || wheels == null || wheels.Length == 0;
 
         Array deployables = GameRefs.GroundRefs.VehicleDeployablePartsGetter != null
@@ -135,6 +148,7 @@ internal sealed class GroundVehicleDriver
             HasDeployableParts = hasDeployables,
             DeployedByPlayer = !origMobile || (hasFunctionalDeployables && vehicle.NetworknetworkStationary && origAnchored),
         };
+        session.OrigDeployed = session.DeployedByPlayer;
         session.DriveState.Reset();
 
         // Pause MobileArtilleryAI cleanly if present (MonoBehaviour.enabled=false does NOT stop running UniTasks!)
@@ -146,6 +160,8 @@ internal sealed class GroundVehicleDriver
             {
                 try
                 {
+                    session.ArtilleryWasRearming =
+                        GameRefs.UnitControlRefs.MobileArtilleryCurrentState.GetValue(artyAi)?.ToString() == "Rearm";
                     GameRefs.UnitControlRefs.MobileArtilleryCurrentState.SetValue(artyAi, PausedArtilleryState);
                 }
                 catch (Exception ex)
@@ -247,17 +263,30 @@ internal sealed class GroundVehicleDriver
                 {
                     ref GroundVehicleFields fields = ref v.JobFields.Ref();
                     fields.mobile = s.OrigMobile;
+                    RestoreAcceleration(ref fields, v);
+                    if (s.HasOrigSuspensionTravel)
+                        fields.suspensionTravel = s.OrigSuspensionTravel;
                     fields.inputs.throttle = 0f;
                     fields.inputs.steering = 0f;
                     fields.inputs.brake = 1f;
                 }
                 else
                 {
-                    pendingMobileRestores[unitId] = s.OrigMobile;
+                    pendingMobileRestores[unitId] = new PendingRestore
+                    {
+                        Mobile = s.OrigMobile,
+                        HasSuspension = s.HasOrigSuspensionTravel,
+                        SuspensionTravel = s.OrigSuspensionTravel,
+                    };
                 }
 
+                // What the player deployed is stowed again: an anchored vehicle would never move for the AI.
+                bool anchored = !s.OrigMobile || (s.OrigDeployed && s.DeployedByPlayer);
+                if (s.DeployedByPlayer && !anchored) ApplyDeployStateServer(v, false);
                 if (GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null)
-                    GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(v) = !s.OrigMobile || s.DeployedByPlayer;
+                    GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(v) = anchored;
+                if (!anchored && GameRefs.UnitControlRefs.GroundVehicleResetStationaryRef != null)
+                    GameRefs.UnitControlRefs.GroundVehicleResetStationaryRef(v) = true;
                 if (GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef != null)
                     GameRefs.UnitControlRefs.GroundVehicleCommandedDestinationRef(v) = false;
                 if (GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectivesRef != null)
@@ -272,8 +301,15 @@ internal sealed class GroundVehicleDriver
                 // A vehicle that was told to stay, stays where the player leaves it.
                 if (s.OrigHoldPosition) v.SetHoldPosition(true, s.OrigHoldByPlayer);
 
+                // The game's rearm loop ignores the pause and goes on to search for targets itself: a restart would double it.
+                if (s.ArtilleryWasRearming)
+                {
+                    FieldInfo state = GameRefs.UnitControlRefs.MobileArtilleryCurrentState;
+                    if (Equals(state.GetValue(s.ArtilleryAi), PausedArtilleryState))
+                        state.SetValue(s.ArtilleryAi, Enum.Parse(GameRefs.UnitControlRefs.MobileArtilleryAiStateType, "Rearm"));
+                }
                 // Restart MobileArtilleryAI only after its max 10s wait expires so we never duplicate running UniTasks
-                if (s.ArtilleryAi != null && GameRefs.UnitControlRefs.MobileArtilleryTargetSearchFn != null)
+                else if (s.ArtilleryAi != null && GameRefs.UnitControlRefs.MobileArtilleryTargetSearchFn != null)
                 {
                     float restartAt = s.ArtilleryPausedAt + 10.5f;
                     if (Time.unscaledTime >= restartAt)
@@ -309,13 +345,16 @@ internal sealed class GroundVehicleDriver
             return;
 
         uint rawId = vehicle.persistentID.Id;
-        if (pendingMobileRestores.TryGetValue(rawId, out bool restoreMobile))
+        if (pendingMobileRestores.TryGetValue(rawId, out PendingRestore restore))
         {
             pendingMobileRestores.Remove(rawId);
             if (!vehicle.disabled && vehicle.JobFields.IsCreated && !sessions.ContainsKey(rawId))
             {
                 ref GroundVehicleFields restoreFields = ref vehicle.JobFields.Ref();
-                restoreFields.mobile = restoreMobile;
+                restoreFields.mobile = restore.Mobile;
+                RestoreAcceleration(ref restoreFields, vehicle);
+                if (restore.HasSuspension)
+                    restoreFields.suspensionTravel = restore.SuspensionTravel;
                 restoreFields.inputs.throttle = 0f;
                 restoreFields.inputs.steering = 0f;
                 restoreFields.inputs.brake = 1f;
@@ -328,16 +367,54 @@ internal sealed class GroundVehicleDriver
         if (vehicle.disabled || !vehicle.JobFields.IsCreated)
             return;
 
+        // The game stops smoothing a vehicle between physics steps once it parks, and never starts again: it would judder on screen.
+        if (vehicle.rb != null && !vehicle.rb.isKinematic && vehicle.rb.interpolation == RigidbodyInterpolation.None)
+            vehicle.rb.interpolation = RigidbodyInterpolation.Interpolate;
+
         ref GroundVehicleFields fields = ref vehicle.JobFields.Ref();
+        if (!s.HasOrigSuspensionTravel)
+        {
+            s.OrigSuspensionTravel = fields.suspensionTravel;
+            s.HasOrigSuspensionTravel = true;
+        }
 
         // Suppress Math1.Inputs() AI completely while keeping suspension, dust, wheel/track visuals & flood kill 100% vanilla!
         fields.mobile = false;
 
+        if (Ex3ControlState.TryGetDriveOverride(rawId, out Ex3DriveOverride ex3Ov))
+        {
+            fields.suspensionTravel = ex3Ov.ClearSuspensionRay ? 0f : s.OrigSuspensionTravel;
+
+            if (ex3Ov.ForceWake && vehicle.rb != null && vehicle.rb.isKinematic)
+                PrepareForDriving(vehicle);
+
+            if (ex3Ov.SuppressStationarySleep)
+            {
+                fields.stationaryTime = 0f;
+                fields.stationary = false;
+                if (GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null)
+                    GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(vehicle) = false;
+            }
+
+            if (ex3Ov.SuppressGroundDrive)
+            {
+                WritePedals(ref fields, vehicle, 0f, 0f, 0f);
+                fields.inputs.steering = 0f;
+                s.LastOutput = new GroundDriveOutput(0f, 0f, 0f, false, false, false, 0f);
+                s.PendingCruiseToggle = false;
+                s.PendingCruiseStep = 0f;
+                return;
+            }
+        }
+        else
+        {
+            fields.suspensionTravel = s.OrigSuspensionTravel;
+        }
+
         if (!s.OrigMobile || s.DeployedByPlayer)
         {
-            fields.inputs.throttle = 0f;
+            WritePedals(ref fields, vehicle, 0f, 1f, 0f);
             fields.inputs.steering = 0f;
-            fields.inputs.brake = 1f;
             s.LastOutput = new GroundDriveOutput(0f, 1f, 0f, false, false, false, 0f);
             s.PendingCruiseToggle = false;
             s.PendingCruiseStep = 0f;
@@ -375,8 +452,7 @@ internal sealed class GroundVehicleDriver
             PrepareForDriving(vehicle);
 
         // Write verified 0.35 Burst scale: throttle [-1, 1], brake [0, 1], steering [-0.5, +0.5] (+ = right)
-        fields.inputs.throttle = output.Throttle;
-        fields.inputs.brake = output.Brake;
+        WritePedals(ref fields, vehicle, output.Throttle, output.Brake, forwardSpeed);
         fields.inputs.steering = output.Steering;
 
         if (output.WantsStationaryReset)
@@ -388,6 +464,21 @@ internal sealed class GroundVehicleDriver
         }
     }
 
+    private static void WritePedals(ref GroundVehicleFields fields, GroundVehicle vehicle, float throttle, float brake, float forwardSpeed)
+    {
+        fields.inputs.throttle = throttle;
+        fields.inputs.brake = brake;
+        if (GameRefs.GroundRefs.VehicleAccelerationRef == null) return;
+        (fields.inputs.throttle, fields.acceleration) =
+            GroundDriveMath.JobPedals(throttle, brake, forwardSpeed, GameRefs.GroundRefs.VehicleAccelerationRef(vehicle));
+    }
+
+    private static void RestoreAcceleration(ref GroundVehicleFields fields, GroundVehicle vehicle)
+    {
+        if (GameRefs.GroundRefs.VehicleAccelerationRef != null)
+            fields.acceleration = GameRefs.GroundRefs.VehicleAccelerationRef(vehicle);
+    }
+
     /// <summary>
     /// Called from <c>GroundVehicle.ApplyJobFields</c> postfix to apply smooth upright righting torque if overturned.
     /// </summary>
@@ -397,6 +488,9 @@ internal sealed class GroundVehicleDriver
             return;
 
         if (!sessions.TryGetValue(vehicle.persistentID.Id, out Session s) || !s.OrigMobile || s.DeployedByPlayer)
+            return;
+
+        if (Ex3ControlState.TryGetDriveOverride(vehicle.persistentID.Id, out Ex3DriveOverride ex3Ov) && ex3Ov.SkipUprightTorque)
             return;
 
         Vector3 up = vehicle.transform.up;

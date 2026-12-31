@@ -127,8 +127,6 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         {
             ulong id = PlayerIdentity.Of(player);
             if (id != PlayerIdentity.None) throttle.Remove(id);
-            Aircraft ac = player.Aircraft;
-            if (ac != null) throttle.Remove((ulong)ac.persistentID.Id);
         }
     }
 

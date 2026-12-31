@@ -24,6 +24,19 @@ internal static class TreeLodPatch
         }
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(TreeRenderer.Render))]
+    private static bool RenderPrefix(TreeRenderer __instance, DetailRenderer.RendererOffsets argHelper)
+    {
+        try { return !TreeLod.DrawNear(__instance, argHelper); }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Trees.DrawNear", e);
+            TreeLod.Disable(__instance);
+            return true;
+        }
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(nameof(TreeRenderer.Render))]
     private static void RenderPostfix(TreeRenderer __instance)

@@ -28,6 +28,8 @@ internal static class ConfigMenu
 
     private static readonly string[][] Menu =
     {
+        new[] { MfdStrings.Shell.ConfigCatGeneral, "Effects", "VisualQuality", MfdStrings.Settings.VisualQuality },
+        new[] { MfdStrings.Shell.ConfigCatGeneral, "Performance", "OptimizationLevel", MfdStrings.Settings.CpuOptimizations },
         new[] { MfdStrings.Shell.ConfigCatGeneral, "Mission", "AskAtStart", MfdStrings.Shell.ConfigDispAskAtStart },
         new[] { MfdStrings.Shell.ConfigCatGeneral, "Command", "Enabled", MfdStrings.Shell.ConfigDispCommandEnabled },
         new[] { MfdStrings.Shell.ConfigCatGeneral, "Meta", "ExpertSettings", MfdStrings.Shell.ConfigDispExpertSettings },

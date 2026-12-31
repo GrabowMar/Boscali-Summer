@@ -682,6 +682,8 @@ internal sealed class WingHudPanel : IWingService
     private Image background, rail;
     private AvVector chrome;
     private int chromeKey, ladderVersion = -1, shownMembers, look = -1;
+    private string lastTitleName, lastTitlePattern, lastTitleText;
+    private int lastTitleSpacing = -1, lastTitleInSlot = -1, lastTitleCount = -1;
     private TMP_Text title, autopilot;
     private readonly MemberSlot[] slots = new MemberSlot[FormationCatalog.MaxSlots];
     private readonly ChipSlot[] chipSlots = new ChipSlot[AckFeed.MaxChips];
@@ -846,9 +848,30 @@ internal sealed class WingHudPanel : IWingService
             s.Bar.Value = Mathf.Max(Mathf.Clamp01(error / BarFullM), 0.04f);
         }
         FormationSelection sel = wing?.Selection;
-        changed |= AvBind.Text(title, n > 0 && sel != null
-            ? $"{sel.Current.Name.ToUpperInvariant()}  {sel.Spacing.ToString().ToUpperInvariant()}  {wing.Doctrine.PatternName}  {inSlot}/{n} SLOT"
-            : "AUTOPILOT");
+        string titleText;
+        if (n > 0 && sel != null)
+        {
+            string fName = sel.Current.Name;
+            int spacing = (int)sel.Spacing;
+            string pattern = wing.Doctrine.PatternName;
+            if (lastTitleCount != n || lastTitleInSlot != inSlot || lastTitleSpacing != spacing ||
+                !string.Equals(lastTitleName, fName, StringComparison.Ordinal) ||
+                !string.Equals(lastTitlePattern, pattern, StringComparison.Ordinal))
+            {
+                lastTitleCount = n;
+                lastTitleInSlot = inSlot;
+                lastTitleSpacing = spacing;
+                lastTitleName = fName;
+                lastTitlePattern = pattern;
+                lastTitleText = $"{fName.ToUpperInvariant()}  {sel.Spacing.ToString().ToUpperInvariant()}  {pattern}  {inSlot}/{n} SLOT";
+            }
+            titleText = lastTitleText;
+        }
+        else
+        {
+            titleText = "AUTOPILOT";
+        }
+        changed |= AvBind.Text(title, titleText);
         changed |= AvBind.Text(autopilot, CockpitState.Autopilot.Available ? CockpitState.Autopilot.Status : "");
         Color lit = worst == 2 ? Danger : worst == 1 ? Caution : Ink;
         AvBind.Color(rail, lit); AvBind.Color(title, Ink); AvBind.Color(autopilot, Ink);
@@ -944,6 +967,8 @@ internal sealed class WingHudPanel : IWingService
         if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         root = null; chrome = null; chromeKey = 0; canvas = null; canvasOwner = null; hudCanvas = null;
         background = rail = null; title = autopilot = null;
+        lastTitleCount = lastTitleInSlot = lastTitleSpacing = -1;
+        lastTitleName = lastTitlePattern = lastTitleText = null;
         Array.Clear(slots, 0, slots.Length);
         Array.Clear(chipSlots, 0, chipSlots.Length);
         Array.Clear(ladder, 0, ladder.Length);
@@ -1098,7 +1123,7 @@ internal sealed class WingHmdMarkers : IWingService
                 PlaceTag(memberLabels[shownMembers++], local + new Vector2(14f, 8f), MemberNumbers[m.Number - 1], allClear);
             }
 
-            if (WingSettings.Instance.MapMarkers.Value == HighlightMode.WingAndTargets && buf != null)
+            if (WingSettings.Instance != null && WingSettings.Instance.MapMarkers.Value == HighlightMode.WingAndTargets && buf != null)
             {
                 Rgba hostile = VanillaHudStyle.Tokens.HostileRgba;
                 drawnTargets.Clear();
@@ -1235,7 +1260,7 @@ internal static class WingMapTint
         bool wmc = panel != null && panel.Visible;
         bool isPlayer = SceneSingleton<CombatHUD>.i != null && ReferenceEquals(SceneSingleton<CombatHUD>.i.aircraft, icon.unit);
         icon.iconImage.raycastTarget = MapSelectionPolicy.IconReceivesPointer(isPlayer, icon.isSelected, role == WingMarkers.Role.Member, wmc);
-        HighlightMode mode = WingSettings.Instance.MapMarkers.Value;
+        HighlightMode mode = WingSettings.Instance != null ? WingSettings.Instance.MapMarkers.Value : HighlightMode.Off;
         bool selected = wmc && role == WingMarkers.Role.Member && icon.unit is Aircraft a && panel.Context.Selection.Contains(a.persistentID.Id);
         WingMapPresentation p = WingMapPresentation.Resolve(role == WingMarkers.Role.Member, role == WingMarkers.Role.Target,
             mode != HighlightMode.Off, mode == HighlightMode.WingAndTargets, wmc, selected, role == WingMarkers.Role.Downed);
@@ -1405,7 +1430,7 @@ internal static class WingMarkerBadge
         }
 
         int projRev = WmcMapProjection.Revision;
-        bool anyRing = false;
+        bool anyRing = false, named = DynamicMap.mapMaximized || MapTool.QuickMapActive || WmcPanel.Instance != null && WmcPanel.Instance.Visible;
         deadHosts.Clear();
 
         foreach (KeyValuePair<Image, Slots> kv in slots)
@@ -1423,6 +1448,8 @@ internal static class WingMarkerBadge
 
             bool needLayer = slot.CommandBrackets || !string.IsNullOrEmpty(slot.StatusText);
             if (needLayer && slot.Layer != null) AvBind.Active(slot.Layer, true);
+            // On the small map the wing flies too close together for its names; the wing block has them.
+            AvBind.Active(slot.Status, !string.IsNullOrEmpty(slot.StatusText) && (named || slot.Outline == WingMapPresentation.OutlineKind.Downed));
 
             Canvas canvas = host.canvas != null ? host.canvas.rootCanvas : null;
             Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
@@ -1662,6 +1689,7 @@ internal static class WingMarkers
     private static readonly List<Mark> marks = new List<Mark>(), previous = new List<Mark>();
     private static readonly List<Unit> downed = new List<Unit>();
     private static readonly string[,] badges = new string[ElementRoster.MaxElements, 40];
+    private static readonly byte[] stanceAxes = new byte[Stance.AxisCount];
     private static float nextPoll;
 
     public static void Reset()
@@ -1679,7 +1707,7 @@ internal static class WingMarkers
         if (Time.unscaledTime < nextPoll) return;
         nextPoll = Time.unscaledTime + 0.25f;
         previous.Clear(); previous.AddRange(marks); marks.Clear();
-        HighlightMode mode = WingSettings.Instance.MapMarkers.Value;
+        HighlightMode mode = WingSettings.Instance != null ? WingSettings.Instance.MapMarkers.Value : HighlightMode.Off;
         if (w != null)
         {
             if (mode != HighlightMode.Off)
@@ -1705,7 +1733,8 @@ internal static class WingMarkers
     {
         int element = w.ElementOf(m);
         char stance = '\0';
-        Stance st = WmcStanceActions.Matching(StanceDoctrine.Axes(w.DoctrineFor(m)));
+        StanceDoctrine.FillAxes(w.DoctrineFor(m), stanceAxes);
+        Stance st = WmcStanceActions.Matching(stanceAxes);
         if (st != null && !string.IsNullOrEmpty(st.Name)) stance = char.ToUpperInvariant(st.Name[0]);
         bool low = m.Bingo.Bingo || m.Bingo.Joker, sar = m.RescueTarget != null;
         int mask = BadgeGlyphs.Mask(stance, low, m.Damage.Damaged, sar);
@@ -1732,7 +1761,8 @@ internal static class WingMarkers
 
     public static Role RoleOf(Unit unit, out int element, out int number)
     {
-        int i = unit != null ? IndexOf(unit) : -1;
+        if (marks.Count == 0 || unit == null) { element = 0; number = 0; return Role.None; }
+        int i = IndexOf(unit);
         element = i >= 0 ? marks[i].Element : 0;
         number = i >= 0 ? marks[i].Number : 0;
         return i >= 0 ? marks[i].Role : Role.None;

@@ -98,7 +98,6 @@ internal static class MiscConsoleBuilder
         for (int i = 0; i < entries.Count; i++) tabItems[i] = (entries[i].Icon, entries[i].Label);
 
         AvConsole c = AvConsole.Build(host, id, MfdStrings.Extras.Title, System.Math.Max(1, entries.Count), AvTokens.PanelWidth, height);
-        c.SetEyebrow(MfdStrings.Extras.MiscUpper);
 
         if (entries.Count > 1)
         {
@@ -115,11 +114,8 @@ internal static class MiscConsoleBuilder
             flow.Section(AvIcon.Stack2, MfdStrings.Extras.Title, MfdStrings.Extras.NoPagesAvailable);
             flow.Add(new AvNote(flow.Content, MfdStrings.Extras.NoExtraToolsOrIncidentFilesAre));
         }
-        else
-        {
-            c.PageChanged += page => c.SetTitle(entries[page].Title);
-            c.SetTitle(entries[0].Title);
-        }
+        // The tabs name the page, so the panel keeps its own name.
+        else c.SetTitle(MfdStrings.Extras.MiscUpper);
 
         if (finish) c.Finish();
         return c;

@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Math;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
@@ -460,13 +461,21 @@ internal static class MegaplaneStores
         return copy;
     }
 
+    private static readonly int[] MantaSets = { Outboard, OutboardAft };
+    private static AircraftDefinition completedDef;
+    private static WeaponMount completedManta;
+    private static int completedWantCount = -1;
+
     internal static void CompletePreset(AircraftDefinition definition, WeaponManager live = null)
     {
         if (definition == null || definition.unitPrefab == null || Encyclopedia.WeaponLookup == null ||
             !Encyclopedia.WeaponLookup.TryGetValue(Manta, out WeaponMount manta) || manta == null) return;
+        if (live == null && ReferenceEquals(completedDef, definition) && ReferenceEquals(completedManta, manta) &&
+            completedWantCount == wantsManta.Count) return;
         HardpointSet[] template = definition.unitPrefab.GetComponentInChildren<WeaponManager>(true).hardpointSets;
-        foreach (int set in new[] { Outboard, OutboardAft })
+        for (int i = 0; i < MantaSets.Length; i++)
         {
+            int set = MantaSets[i];
             if (template.Length <= set || template[set].hardpoints.Count == 0) continue;
             if (!template[set].weaponOptions.Contains(manta)) template[set].weaponOptions.Insert(1, manta);
             if (live != null && live.hardpointSets.Length > set && !live.hardpointSets[set].weaponOptions.Contains(manta))
@@ -474,6 +483,9 @@ internal static class MegaplaneStores
         }
         foreach ((Loadout preset, int set) in wantsManta)
             if (set < preset.mounts.Count && template.Length > set && template[set].hardpoints.Count > 0) preset.mounts[set] = Loadout.Mount.FromWeaponMountSafe(manta);
+        completedDef = definition;
+        completedManta = manta;
+        completedWantCount = wantsManta.Count;
     }
 
     // One of the authored presets that this airbase and faction can arm, or null. Vanilla AI picks a random
@@ -657,7 +669,7 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         float Floor(float z) => -Mathf.Min(drop, slope * Mathf.Max(0f, hinge - z));
         while (!cancel.IsCancellationRequested && t.localPosition.z > lip)
         {
-            speed = ground ? Mathf.Min(speed + 2f * Time.deltaTime, 4f) : speed + 9.81f * Time.deltaTime;
+            speed = ground ? Mathf.Min(speed + 2f * Time.deltaTime, 4f) : speed + Scalar.Pull * Time.deltaTime;
             if (ground) own.holdUntil = Time.time + 3f;
             float z = t.localPosition.z - speed * Time.deltaTime, front = Floor(z + half), rear = Floor(z - half);
             t.localPosition = new Vector3(lane.x, lane.y + (front + rear) * .5f, z);

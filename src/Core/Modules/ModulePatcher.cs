@@ -37,9 +37,17 @@ internal readonly struct ModulePatchEntry
 /// </summary>
 internal static class ModulePatcher
 {
+    private static readonly Dictionary<Type, bool> batchModeOnlyCache = new Dictionary<Type, bool>();
+
     public static void ValidateOwnership(IReadOnlyList<FeatureModule> modules)
     {
-        var claimedPatchTypes = new HashSet<Type>();
+        int totalPatchTypes = 0;
+        for (int i = 0; i < modules.Count; i++)
+        {
+            Type[] types = modules[i].PatchTypes;
+            if (types != null) totalPatchTypes += types.Length;
+        }
+        var claimedPatchTypes = new HashSet<Type>(totalPatchTypes);
         for (int moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
         {
             FeatureModule module = modules[moduleIndex];
@@ -57,15 +65,25 @@ internal static class ModulePatcher
         }
     }
 
-    internal static bool IsBatchModeOnly(Type patchType) =>
-        patchType != null && Attribute.IsDefined(patchType, typeof(DedicatedServerOnlyPatchAttribute), inherit: false);
+    internal static bool IsBatchModeOnly(Type patchType)
+    {
+        if (patchType == null) return false;
+        lock (batchModeOnlyCache)
+        {
+            if (batchModeOnlyCache.TryGetValue(patchType, out bool cached)) return cached;
+            bool defined = Attribute.IsDefined(patchType, typeof(DedicatedServerOnlyPatchAttribute), inherit: false);
+            batchModeOnlyCache[patchType] = defined;
+            return defined;
+        }
+    }
 
     internal static bool ShouldApply(Type patchType, bool isBatchMode) =>
         patchType != null && (isBatchMode || !IsBatchModeOnly(patchType));
 
     public static int Apply(FeatureModule module, Harmony harmony, ManualLogSource logger)
     {
-        Type[] patchTypes = module.PatchTypes ?? Array.Empty<Type>();
+        Type[] patchTypes = module.PatchTypes;
+        if (patchTypes == null || patchTypes.Length == 0) return 0;
         bool isBatchMode = Application.isBatchMode;
         int failed = 0;
         for (int i = 0; i < patchTypes.Length; i++)
@@ -100,16 +118,38 @@ internal static class ModulePatcher
     // One pass over the patches: Harmony.GetPatchedMethods looks every method up again for each owner it is asked for.
     public static void ReportLanded(IReadOnlyList<ModulePatchEntry> loaded, ManualLogSource logger)
     {
-        var landed = new Dictionary<string, HashSet<Type>>(StringComparer.Ordinal);
+        var landed = new Dictionary<string, HashSet<Type>>(loaded.Count, StringComparer.Ordinal);
+        int totalPatchTypes = 0;
         for (int i = 0; i < loaded.Count; i++)
-            landed[loaded[i].Harmony.Id] = new HashSet<Type>();
-        var names = new List<string>();
+        {
+            int count = loaded[i].Module.PatchTypes?.Length ?? 0;
+            totalPatchTypes += count;
+            landed[loaded[i].Harmony.Id] = new HashSet<Type>(count);
+        }
+        var names = new List<string>(totalPatchTypes);
         foreach (MethodBase method in Harmony.GetAllPatchedMethods())
         {
             Patches info = Harmony.GetPatchInfo(method);
             if (info == null) continue;
-            foreach (string owner in info.Owners)
-                if (landed.ContainsKey(owner)) names.Add(method.DeclaringType?.Name + "." + method.Name);
+            string methodName = null;
+            if (info.Owners is IList<string> ownerList)
+            {
+                for (int o = 0; o < ownerList.Count; o++)
+                {
+                    if (!landed.ContainsKey(ownerList[o])) continue;
+                    methodName ??= method.DeclaringType?.Name + "." + method.Name;
+                    names.Add(methodName);
+                }
+            }
+            else if (info.Owners != null)
+            {
+                foreach (string owner in info.Owners)
+                {
+                    if (!landed.ContainsKey(owner)) continue;
+                    methodName ??= method.DeclaringType?.Name + "." + method.Name;
+                    names.Add(methodName);
+                }
+            }
             Note(info.Prefixes, landed);
             Note(info.Postfixes, landed);
             Note(info.Transpilers, landed);
@@ -117,7 +157,7 @@ internal static class ModulePatcher
         }
         names.Sort(StringComparer.Ordinal);
         logger.LogInfo("Harmony patched " + names.Count + " method(s): " +
-            string.Join(", ", names.ToArray()));
+            string.Join(", ", names));
 
         bool isBatchMode = Application.isBatchMode;
         var idle = new List<string>();
@@ -125,20 +165,36 @@ internal static class ModulePatcher
         {
             ModulePatchEntry entry = loaded[i];
             HashSet<Type> types = landed[entry.Harmony.Id];
-            Type[] patchTypes = entry.Module.PatchTypes ?? Array.Empty<Type>();
+            Type[] patchTypes = entry.Module.PatchTypes;
+            if (patchTypes == null) continue;
             for (int p = 0; p < patchTypes.Length; p++)
                 if (ShouldApply(patchTypes[p], isBatchMode) && !types.Contains(patchTypes[p]))
                     idle.Add(entry.Metadata.Id + ":" + patchTypes[p].Name);
         }
         if (idle.Count > 0)
             logger.LogInfo(idle.Count + " patch class(es) applied nothing (setting off, or the game no longer has the target): " +
-                string.Join(", ", idle.ToArray()));
+                string.Join(", ", idle));
     }
 
     private static void Note(IEnumerable<Patch> patches, Dictionary<string, HashSet<Type>> landed)
     {
+        if (patches == null) return;
+        if (patches is IList<Patch> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                Patch patch = list[i];
+                Type declaring = patch.PatchMethod?.DeclaringType;
+                if (declaring != null && landed.TryGetValue(patch.owner, out HashSet<Type> types))
+                    types.Add(declaring);
+            }
+            return;
+        }
         foreach (Patch patch in patches)
-            if (patch.PatchMethod?.DeclaringType != null && landed.TryGetValue(patch.owner, out HashSet<Type> types))
-                types.Add(patch.PatchMethod.DeclaringType);
+        {
+            Type declaring = patch.PatchMethod?.DeclaringType;
+            if (declaring != null && landed.TryGetValue(patch.owner, out HashSet<Type> types))
+                types.Add(declaring);
+        }
     }
 }

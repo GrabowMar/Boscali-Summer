@@ -171,12 +171,12 @@ internal static class Fs9Domain
     public static readonly GearSpec MainGear = new(.39f, .22f, .42f, .11f, 380000f, 60000f, .40f, .035f);
     public const float GearSeconds = 6f, MainFold = 122.04f, NoseFold = 86.05f, OleoTwist = 30f;
 
-    /// <summary>Nose wheel lock that keeps a turn under 0.35 g.</summary>
+    /// <summary>Nose wheel lock that keeps a turn under 0.5 g.</summary>
     public static float NoseSteerLock(float speed)
     {
         const float wheelbase = 7.05f;
         float v = Math.Max(Math.Abs(speed), .1f);
-        return Clamp((float)(Math.Atan(.35 * 9.81 * wheelbase / (v * v)) * 180.0 / Math.PI), 1.5f, 45f);
+        return Clamp((float)(Math.Atan(.5 * 9.81 * wheelbase / (v * v)) * 180.0 / Math.PI), 1.5f, 45f);
     }
 
     // ---- stores ----

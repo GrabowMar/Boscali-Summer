@@ -310,6 +310,7 @@ internal static partial class MfdStrings
 
     internal static class Squadron
     {
+        public static string Insignia = "Insignia";
         public static string SavedPilot = "Saved pilot";
         public static string RecordPending = "Record pending";
         public static string NoSquadron = "No squadron";

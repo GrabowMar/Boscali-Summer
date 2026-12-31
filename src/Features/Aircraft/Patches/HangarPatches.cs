@@ -21,12 +21,20 @@ internal static class HangarMenuPatch
     }
 }
 
-// Fits the tuning parts to every new preview so the native T/W readout and the TUNING page show tuned numbers.
+// First on Prefix because the Groza's preview pad depends on which aircraft is about to spawn;
+// Postfix fits the tuning parts to every new preview so the native T/W readout and the TUNING page show tuned numbers.
 [HarmonyPatch]
 internal static class HangarPreviewPatch
 {
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSelectionMenuSpawnPreview;
     private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPriority(Priority.First)]
+    private static void Prefix(AircraftSelectionMenu __instance)
+    {
+        try { HangarConsole.PickPreview(__instance); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Pick", e); }
+    }
 
     private static void Postfix(AircraftSelectionMenu __instance)
     {
@@ -48,21 +56,6 @@ internal static class HangarRefreshPatch
     private static void Finalizer() => HangarConsole.EndRefresh();
 }
 
-// First, because the Groza's preview pad depends on which aircraft is about to spawn.
-[HarmonyPatch]
-internal static class HangarPickPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSelectionMenuSpawnPreview;
-    private static bool Prepare() => TargetMethod() != null;
-
-    [HarmonyPriority(Priority.First)]
-    private static void Prefix(AircraftSelectionMenu __instance)
-    {
-        try { HangarConsole.PickPreview(__instance); }
-        catch (Exception e) { PatchGuard.Report("Hangar.Pick", e); }
-    }
-}
-
 // Keeps the aircraft in the free part of the new screen, and turns it with the mouse.
 [HarmonyPatch(typeof(CameraSelectionState), nameof(CameraSelectionState.UpdateState))]
 internal static class HangarCameraPatch
@@ -77,6 +70,17 @@ internal static class HangarCameraPatch
     {
         try { HangarStage.AfterCamera(cam); }
         catch (Exception e) { PatchGuard.Report("Hangar.Camera", e); }
+    }
+}
+
+// Escape on the walk round the aircraft leads back to the aircraft screen, not out of the menu.
+[HarmonyPatch(typeof(AircraftSelectionMenu), nameof(AircraftSelectionMenu.ReturnToMap))]
+internal static class HangarLeavePatch
+{
+    private static bool Prefix(AircraftSelectionMenu __instance)
+    {
+        try { return !HangarConsole.KeepsOpen(__instance); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Leave", e); return true; }
     }
 }
 

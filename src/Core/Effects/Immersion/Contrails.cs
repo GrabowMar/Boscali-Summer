@@ -24,6 +24,8 @@ internal sealed class Contrails
     private const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
         MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
+    private const float ExhaustCoolingSetbackM = 16.0f;
+
     private static readonly int NowId = Shader.PropertyToID("_Now");
     private static readonly int WindId = Shader.PropertyToID("_WindOffset");
     private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
@@ -135,7 +137,7 @@ internal sealed class Contrails
 
         emitting = 0;
         liveSegments = 0;
-        float interval = ContrailMath.EmitInterval(Mathf.Clamp(FxBus.Scales.Particles, 0.5f, 1f));
+        float interval = ContrailMath.EmitInterval(Mathf.Clamp(FxBus.Profile.ParticleScale, 0.5f, 1f));
         for (int i = 0; i < MaxSlots; i++)
         {
             Slot slot = slots[i];
@@ -151,10 +153,13 @@ internal sealed class Contrails
     {
         List<Aircraft> aircraft = UnitRegistry.allAircraft;
         if (aircraft == null) return;
-        float quality = Mathf.Clamp(FxBus.Scales.Particles, 0.5f, 1f);
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        if (vp.ContrailTier == 0 || vp.ContrailSlots <= 0) return;
+        float quality = Mathf.Clamp(vp.ParticleScale, 0.5f, 1f);
         float interval = ContrailMath.EmitInterval(quality);
-        int budget = ContrailMath.SlotBudget(quality);
-        float reachSq = ContrailMath.Reach * ContrailMath.Reach;
+        int budget = Mathf.Min(MaxSlots, vp.ContrailSlots);
+        float reach = vp.ContrailReachM > 1000f ? vp.ContrailReachM : ContrailMath.Reach;
+        float reachSq = reach * reach;
         float seaY = Datum.LocalSeaY;
         GameManager.GetLocalAircraft(out Aircraft local);
         for (int i = 0; i < aircraft.Count; i++)
@@ -210,12 +215,15 @@ internal sealed class Contrails
     {
         Slot slot = slots[index];
         Rigidbody body = plane.rb;
-        Vector3 velocity = body != null ? body.linearVelocity : plane.transform.forward * plane.speed;
-        Vector3 dir = velocity.sqrMagnitude > 1f ? velocity.normalized : plane.transform.forward;
-        Vector3 lat = Vector3.ProjectOnPlane(plane.transform.right, dir);
+        Transform frame = plane.transform;
+        Vector3 velocity = body != null ? body.linearVelocity : frame.forward * plane.speed;
+        Vector3 dir = velocity.sqrMagnitude > 1f ? velocity.normalized : frame.forward;
+        Vector3 lat = Vector3.ProjectOnPlane(frame.right, dir);
         lat = lat.sqrMagnitude > 1e-6f ? lat.normalized : Vector3.Cross(Vector3.up, dir).normalized;
         float span = ContrailMath.NormalizeSpan(plane.definition != null ? plane.definition.width : 0f, plane.maxRadius);
-        Vector3 at = AirMass(exhaust.ToGlobalPosition().AsVector3());
+        // Exhaust cools and condenses roughly one fuselage length behind the nozzle lip, preventing dark-lip clipping.
+        Vector3 cooledExhaust = exhaust - dir * ExhaustCoolingSetbackM;
+        Vector3 at = AirMass(cooledExhaust.ToGlobalPosition().AsVector3());
         var point = new Point
         {
             Position = at,
@@ -248,7 +256,12 @@ internal sealed class Contrails
         Slot slot = slots[index];
         if (!slot.HasPoint || !Engines(plane, nozzles, out Vector3 exhaust, out _, out _)) { ClearHead(index); return; }
         Point head = slot.Last;
-        head.Position = AirMass(exhaust.ToGlobalPosition().AsVector3());
+        Rigidbody body = plane.rb;
+        Vector3 velocity = body != null ? body.linearVelocity : plane.transform.forward * plane.speed;
+        Vector3 liveDir = velocity.sqrMagnitude > 1f ? velocity.normalized : plane.transform.forward;
+        Vector3 cooledExhaust = exhaust - liveDir * ExhaustCoolingSetbackM;
+        head.Position = AirMass(cooledExhaust.ToGlobalPosition().AsVector3());
+        head.Direction = liveDir;
         float gap = (head.Position - slot.Last.Position).magnitude;
         if (ContrailMath.IsBreak(t - slot.Last.Time, gap, plane.speed, interval)) { ClearHead(index); return; }
         head.Time = t;
@@ -363,6 +376,8 @@ internal sealed class Contrails
         rpm = 0f;
         int running = 0;
         Transform frame = plane.transform;
+        Vector3 framePos = frame.position;
+        Vector3 frameRight = frame.right;
         for (int j = 0; j < jets.Length; j++)
         {
             JetNozzle nozzle = jets[j];
@@ -370,7 +385,7 @@ internal sealed class Contrails
             Transform outlet = nozzle.thrustTransform != null ? nozzle.thrustTransform : nozzle.transform;
             Vector3 at = outlet.position;
             exhaust += at;
-            engineHalf += Mathf.Abs(Vector3.Dot(at - frame.position, frame.right));
+            engineHalf += Mathf.Abs(Vector3.Dot(at - framePos, frameRight));
             rpm += Mathf.Clamp01(nozzle.rpmRatio);
             running++;
         }
@@ -439,7 +454,8 @@ internal sealed class Contrails
         material.SetVector(SunDirId, sunDir);
         material.SetColor(ShaderIds.SunColor, sunColor);
         material.SetColor(ShaderIds.Ambient, ambient);
-        material.SetVector(FadeId, new Vector4(ContrailMath.FarFadeStart, ContrailMath.Reach, 0f, 0f));
+        float reach = FxBus.Profile.ContrailReachM > 1000f ? FxBus.Profile.ContrailReachM : ContrailMath.Reach;
+        material.SetVector(FadeId, new Vector4(reach * 0.72f, reach, 0f, 0f));
     }
 
     private bool EnsureMesh(Transform datum)
@@ -568,7 +584,20 @@ internal sealed class Contrails
         ResetRoot();
         for (int i = 0; i < MaxSlots; i++)
         {
-            slots[i] = new Slot();
+            Slot slot = slots[i];
+            slot.Owner = 0;
+            slot.Own = false;
+            slot.HasPoint = false;
+            slot.Last = default;
+            slot.Head = 0;
+            slot.Written = 0;
+            slot.Seen = 0;
+            slot.LastEmit = -100f;
+            slot.LiveUntil = 0f;
+            slot.Seed = 0f;
+            slot.Strength = 0f;
+            slot.Speed = 0f;
+            slot.Score = 0f;
             epochs[i] = 0f;
         }
         if (material != null) material.SetFloatArray(EpochId, epochs);

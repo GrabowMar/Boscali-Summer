@@ -30,46 +30,30 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
     }
 
     /// <summary>
-    /// State machine of the radial action wheel: turns keys, mouse, stick and hat input into opening, focus, submenus, danger
-    /// rows run by a hold or second press, and commands; no game types.
+    /// One ring for everything. It holds the areas; opening one puts its actions on the same ring, ten fixed places clockwise from the top.
+    /// Mouse, stick, hat, arrows and wheel aim at a place; a click or a press uses it. Resting on a place or letting go never does. A number key does both.
     /// </summary>
     internal sealed class MenuController
     {
-        public const float HoldSec = 0.18f, DangerSec = 0.45f, ArmDangerSec = 3.0f, FlashSec = 0.15f, ToastSec = 1.2f, DenySec = 0.18f, ArmSec = 0.05f;
-        public const float NearPx = 14f, SwitchRestSec = 0.12f, AimRestSec = 0.03f, EdgeRepeatSec = 0.14f;
+        public const float DangerSec = 0.8f, ArmDangerSec = 3.0f, FlashSec = 0.15f, ToastSec = 1.2f, DenySec = 0.18f;
+        /// <summary>A hand resting on the mouse does not take over from the keys, nor aim at once on a ring that has just changed.</summary>
+        public const float NearPx = 14f;
+        public const float StickDeadzone = 0.25f, StickPick = 0.5f, StickQuietSec = 0.12f;
 
-        public const float SlowPxPerSec = 240f;
-        public const float StickDeadzone = 0.25f, StickPick = 0.5f, StickQuietSec = 0.12f, DwellSec = 0.4f;
-
-        private enum Owner : byte { None, Key, Pointer }
-        private enum ExecSource : byte { Key, Release, Lmb, Hold }
-        private enum HitType : byte { None, Category, Row, More, Dock }
-
-        private struct Hit { public HitType Type; public int Index; public int Dir; }
+        /// <summary>What a place holds when it is not a row.</summary>
+        public const int SlotEmpty = -1, SlotBack = -2, SlotMore = -3;
+        private const int BackAt = MenuLayout.Slots - 1, MoreAt = MenuLayout.Slots - 2;
 
         private readonly MenuModel model;
         private readonly MenuRecall recall;
-        private readonly DockLayout dock = new DockLayout();
-        private MenuLayout layout;
-
-        private bool cDown, prevC, moved, focusFromPointer, aimed;
-        private float cTime, focusTime, lastPtrTime, slowSince, edgeTime, flashUntil, unaimedSince;
-        private Owner owner;
-        private float ownX, ownY, lastRealX, lastRealY;
-        private int hover = -1;
-        private MenuDevice dockDevice;
-        private string refusal;
-
-        private string spent;
-        private float refusalUntil, armedDangerUntil, holdLostAt;
-
         private readonly Stack<MenuRow> subStack = new Stack<MenuRow>(4);
         private readonly List<string> subPathScratch = new List<string>(4);
-        private bool stickRows, stickWait;
+        private MenuLayout layout;
 
-        private bool padRan;
-        private int wheelPage, dwellKey = -1;
-        private float stickQuietUntil, dwellSince;
+        private bool prevC, still, stickWait;
+        private float flashUntil, stillX, stillY, refusalUntil, armedDangerUntil, holdLostAt, stickQuietUntil;
+        private int page;
+        private string refusal;
 
         public MenuController(MenuModel model, MenuLayout layout, MenuRecall recall = null)
         {
@@ -79,79 +63,61 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
 
         public List<MenuCommand> Commands { get; }
         public bool Open { get; private set; }
-        public MenuMode Mode { get; private set; }
 
-        public bool Pending { get; private set; }
+        /// <summary>The area aimed at, or open.</summary>
         public int Cat { get; private set; } = -1;
+        /// <summary>The ring holds the actions of the area.</summary>
+        public bool Entered { get; private set; }
         public MenuRow Sub => subStack.Count > 0 ? subStack.Peek() : null;
 
-        public int Focus { get; private set; } = -1;
-        public bool DockFocus { get; private set; }
-        public int Offset { get; private set; }
+        /// <summary>The place aimed at among the actions, or -1.</summary>
+        public int Aim { get; private set; } = -1;
+        public int AimedAt => Entered && Aim >= 0 ? Slot(Aim) : SlotEmpty;
+        /// <summary>The row aimed at, -2 for the way back, else -1.</summary>
+        public int Focus => AimedAt is var at && at == SlotMore ? -1 : at;
+
         public float PtrX { get; private set; }
         public float PtrY { get; private set; }
-        public bool Locked { get; private set; }
         public MenuDevice Device { get; private set; }
+        /// <summary>Aimed step by step, with a hat, the arrows or the wheel, so there is always something in hand.</summary>
+        public bool Steps { get; private set; }
         public MenuHold Hold { get; private set; }
         public string ArmedDangerId { get; private set; }
         public bool IsDangerArmed(MenuRow row) => row != null && ArmedDangerId == row.Id && Now < armedDangerUntil;
         public string FlashId { get; private set; }
         public MenuToast Toast;
         public float DenyUntil { get; private set; }
-        public int Edge { get; private set; }
 
         public string OpenKeyName { get; set; } = "C";
 
-        public DockLayout Dock => dock;
+        /// <summary>What the player's own stick or gamepad calls the menu button and the cancel button.</summary>
+        public string PadRunName { get; set; } = "BUTTON";
+        public string PadBackName { get; set; } = "CANCEL";
+
         public MenuModel Model => model;
         public float Now { get; private set; }
-        public bool FocusFromPointer => focusFromPointer;
-        public int HoverCategory => hover;
 
         public bool Showing => Toast.Text != null && Now < Toast.Until;
         public bool Denying => Now < DenyUntil;
 
         public string Refusal => Now < refusalUntil ? refusal : null;
         public MenuCategory Category => Cat >= 0 ? model.Categories[Cat] : null;
-        public bool DigitsSelectRows => Open && Category != null && Category.Available && Items.Count > 0;
-        private bool HoldLike => Mode == MenuMode.Hold && (cDown || Pending);
 
-        public List<MenuRow> Items
-        {
-            get
-            {
-                MenuCategory c = Category;
-                if (c == null) return Empty;
-                return Sub != null ? Sub.Children : c.Rows;
-            }
-        }
+        public List<MenuRow> Items => Sub != null ? Sub.Children : Category != null ? Category.Rows : Empty;
 
         private static readonly List<MenuRow> Empty = new List<MenuRow>(0);
 
-        public MenuRow FocusedRow
+        public MenuRow FocusedRow => !Open ? null : Focus is var f && f == SlotBack ? MenuRow.BackRow : f >= 0 ? Items[f] : null;
+
+        /// <summary>The row used last in this area, if it can be used now.</summary>
+        public int Predicted
         {
             get
             {
-                if (!Open || Cat < 0) return null;
-                if (Focus == -2) return Sub != null ? MenuRow.BackRow : null;
-                List<MenuRow> items = Items;
-                return Focus >= 0 && Focus < items.Count ? items[Focus] : null;
+                string last = Sub == null && Category != null ? recall.RowIn(Category.Id) : null;
+                return last == null ? -1 : Category.Rows.FindIndex(r => r.Id == last && !r.IsBlocked);
             }
         }
-
-        public int Cap => layout.Cap(Items, Sub != null);
-
-        public bool Armed
-        {
-            get
-            {
-                MenuRow row = FocusedRow;
-                if (row == null || row.Kind == MenuKind.Danger || row.NeedsHold || row.IsBlocked || row.Id == spent) return false;
-                return focusFromPointer ? Now - focusTime >= ArmSec : owner == Owner.Key;
-            }
-        }
-
-        public int Predicted { get; private set; } = -1;
 
         public MenuCategory Recalled
         {
@@ -162,13 +128,51 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
             }
         }
 
+        // ---- places ----
+
+        // Nine rows fit beside "Back". Of a longer list each page holds eight, and what is pinned (EJECT) keeps its place on every one.
+        private bool Paged => Items.Count > MoreAt + 1;
+        private int Pinned => Math.Min(MenuLayout.PinnedTail(Items), MoreAt - 1);
+        private int PerPage => MoreAt - Pinned;
+        public int Pages => Paged ? (Items.Count - Pinned + PerPage - 1) / PerPage : 1;
+        public int Page => page;
+
+        public int Slot(int slot)
+        {
+            if (slot == BackAt) return SlotBack;
+            int n = Items.Count;
+            if (!Paged) return slot >= 0 && slot < n ? slot : SlotEmpty;
+            if (slot == MoreAt) return SlotMore;
+            int per = PerPage, pinned = Pinned;
+            if (slot >= per) return n - pinned + slot - per;
+            int i = page * per + slot;
+            return i < n - pinned ? i : SlotEmpty;
+        }
+
+        private void AimAt(int slot) => Aim = slot >= 0 && Slot(slot) == SlotEmpty ? -1 : slot;
+
+        /// <summary>Aims at a row, on whatever page it stands.</summary>
+        public void AimAtRow(int row)
+        {
+            int n = Items.Count;
+            row = Math.Max(0, Math.Min(row, n - 1));
+            if (n == 0) { AimAt(-1); return; }
+            bool pinned = Paged && row >= n - Pinned;
+            if (Paged && !pinned) page = row / PerPage;
+            AimAt(!Paged ? row : pinned ? PerPage + row - (n - Pinned) : row % PerPage);
+        }
+
+        // ---- refresh ----
+
         public void SetLayout(MenuLayout l) { layout = l; Resync(); }
 
         public void Resync()
         {
             if (!Open || Cat < 0) return;
             ReconcileSubStack();
-            if (DockFocus && Focus >= 0) EnsureVisible(); else RefreshDock();
+            page = Math.Min(page, Math.Max(0, Pages - 1));
+            if (Entered && !Category.Available) { Entered = false; Aim = -1; }
+            if (Aim >= 0 && Slot(Aim) == SlotEmpty) Aim = -1;
         }
 
         private void ReconcileSubStack()
@@ -187,376 +191,175 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
                 list = match.Children;
             }
             subPathScratch.Clear();
-            if (Focus >= list.Count)
-                Focus = list.Count > 0 ? list.Count - 1 : -1;
         }
 
         public void Cancel() { if (Open) CloseMenu(); }
 
+        // ---- input ----
+
         public void Step(in MenuInput inp)
         {
             Now = inp.Time;
-            lastRealX = inp.PointerX; lastRealY = inp.PointerY;
+            PtrX = inp.PointerX; PtrY = inp.PointerY;
             Commands.Clear();
             if (Open && inp.Esc) CloseMenu();
 
-            bool down = inp.CHeld && !prevC, up = !inp.CHeld && prevC;
+            bool down = inp.CHeld && !prevC;
             prevC = inp.CHeld;
-            if (down) { Device = inp.FromPad ? MenuDevice.Pad : MenuDevice.Key; KeyC(true, inp); }
-            else if (up) { if (inp.FromPad) Device = MenuDevice.Pad; KeyC(false, inp); }
+            if (down) { SetDevice(inp); KeyDown(inp); }
 
             if (Open)
             {
                 if (inp.Digit >= 0) { SetDevice(inp); PressNumber(inp.Digit); }
-                if (inp.FromPad && (inp.Left || inp.Right || inp.Up || inp.Down)) HatStep(inp.Right ? 1 : inp.Left ? -1 : 0, inp.Down ? 1 : inp.Up ? -1 : 0);
-                else
-                {
-                    if (inp.Left) { SetDevice(inp); Rotate(-1); }
-                    if (inp.Right) { SetDevice(inp); Rotate(1); }
-                    if (inp.Up) { SetDevice(inp); MoveFocus(-1); }
-                    if (inp.Down) { SetDevice(inp); MoveFocus(1); }
-                }
-                if (inp.Press) { SetDevice(inp); HatPress(inp.PressSource, inp.Digit); }
-                if (inp.Back) { SetDevice(inp); Back(false); }
-                if (inp.PadBack) { Device = MenuDevice.Pad; Back(false); if (Open && Wheel) AimSlot(-1); }
-                if (inp.Wheel != 0) Scroll(inp.Wheel);
-                if (inp.Rmb) { Device = MenuDevice.Mouse; Back(true); }
-                if (inp.DeltaX != 0f || inp.DeltaY != 0f || inp.PointerMoved) PointerMove(inp);
-                if (inp.Lmb) Click(inp);
-                if (inp.StickX * inp.StickX + inp.StickY * inp.StickY > StickDeadzone * StickDeadzone) Stick(inp); else StickRest();
+                if (inp.Left || inp.Right || inp.Up || inp.Down) { SetDevice(inp); StepBy(inp.Right ? 1 : inp.Left ? -1 : 0, inp.Down ? 1 : inp.Up ? -1 : 0); }
+                if (inp.Press) { SetDevice(inp); Press(inp.PressSource, inp.Digit); }
+                if (inp.Back || inp.PadBack) { Device = inp.PadBack || inp.FromPad ? MenuDevice.Pad : MenuDevice.Key; Back(); }
+                if (inp.Wheel != 0) { Device = MenuDevice.Mouse; StepBy(Math.Sign(inp.Wheel), 0); }
+                if (inp.Rmb) { Device = MenuDevice.Mouse; Steps = false; Back(); }
+                if (Open && (inp.DeltaX != 0f || inp.DeltaY != 0f || inp.PointerMoved)) PointerMove();
+                if (Open && inp.Lmb) Click();
+                if (inp.StickX * inp.StickX + inp.StickY * inp.StickY > StickDeadzone * StickDeadzone) Stick(inp); else stickWait = false;
                 CheckHoldSource(inp);
-                if (Open && Cat >= 0 && Device != dockDevice) RefreshDock();
             }
             Update(inp.Time);
         }
 
         private void SetDevice(in MenuInput inp) => Device = inp.FromPad ? MenuDevice.Pad : MenuDevice.Key;
 
-        private void OpenMenu(MenuMode mode)
+        // With the keys there is always something in hand; a pointer or a stick aims for itself.
+        private bool InHand => Steps || Device == MenuDevice.Key;
+
+        // The pointer counts again once it has clearly moved from here.
+        private void Hush() { still = true; stillX = PtrX; stillY = PtrY; }
+
+        private bool Resting()
         {
-            Open = true; Mode = mode; Pending = false; Cat = -1; subStack.Clear(); Focus = -1; DockFocus = false; Offset = 0;
-            Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; owner = Owner.None; moved = false; hover = -1; Edge = 0; DenyUntil = 0f; Locked = false;
-            stickRows = false; stickWait = false; stickQuietUntil = 0f; wheelPage = 0; WheelAim = -1; PadSteps = false; dwellKey = -1; padRan = false;
+            float dx = PtrX - stillX, dy = PtrY - stillY;
+            return still && dx * dx + dy * dy < NearPx * NearPx;
+        }
+
+        private void OpenMenu()
+        {
+            Reset();
+            Open = true; Steps = false; DenyUntil = 0f; stickWait = false; stickQuietUntil = 0f;
             Toast = default;
-            Recentre();
+            Hush();
         }
 
         private void CloseMenu()
         {
             bool was = Open;
-            Open = false; Pending = false; cDown = false; Cat = -1; subStack.Clear(); Focus = -1; DockFocus = false; Offset = 0;
-            Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Locked = false; hover = -1; Edge = 0;
+            Reset();
+            Open = false;
             if (was) Commands.Add(new MenuCommand(MenuCommandKind.Close));
         }
 
-        private void Recentre()
+        private void Reset()
         {
-            PtrX = layout.Cx; PtrY = layout.Cy; Locked = false;
-            if (owner == Owner.Key) { ownX = PtrX; ownY = PtrY; }
+            Cat = -1; Entered = false; subStack.Clear(); Aim = -1; page = 0;
+            Disarm();
         }
 
-        private void KeyOwns() { owner = Owner.Key; ownX = PtrX; ownY = PtrY; }
+        private void Disarm() { Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; }
 
-        private bool PointerOwns()
+        private void Arm(MenuRow row)
         {
-            if (owner != Owner.Key) return true;
-            float dx = PtrX - ownX, dy = PtrY - ownY;
-            if (Math.Sqrt(dx * dx + dy * dy) < NearPx) return false;
-            owner = Owner.Pointer;
-            return true;
+            ArmedDangerId = row.Id; armedDangerUntil = Now + ArmDangerSec;
+            Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
         }
 
-        private void KeyC(bool isDown, in MenuInput inp)
+        private void KeyDown(in MenuInput inp)
         {
-            if (isDown)
+            if (!Open)
             {
-                if (!Open)
-                {
-                    if (!inp.CanOpen) return;
-                    OpenMenu(MenuMode.Hold);
-                    cDown = true; Pending = true; cTime = Now;
-                    return;
-                }
-
-                MenuRow armedRow = DockFocus ? FocusedRow : null;
-                if (!inp.FromPad && armedRow != null && IsDangerArmed(armedRow) && !armedRow.IsBlocked)
-                {
-                    ArmedDangerId = null; armedDangerUntil = 0f;
-                    Exec(armedRow, ExecSource.Key);
-                    return;
-                }
-                if (!(inp.FromPad && Cat >= 0 && DockFocus)) CloseMenu();
+                if (inp.CanOpen) OpenMenu();
                 return;
             }
-            if (!cDown) return;
-            cDown = false;
-            if (!Open) return;
-            Pending = false;
-            if (Mode != MenuMode.Hold) return;
-
-            if (Device == MenuDevice.Pad) PadRelease();
-            else if (!moved && Cat < 0) Latch(inp);
-            else ReleaseExec();
+            // The button of a stick chooses while something is aimed at; otherwise it closes, as the key does.
+            if (!inp.FromPad || (Entered ? Aim < 0 : Cat < 0)) CloseMenu();
         }
 
-        private void PadRelease()
-        {
-            MenuRow row = DockFocus ? FocusedRow : null;
-            if (padRan && (row == null || row.Id == spent)) { padRan = false; LatchInPlace(); return; }
-            if (row == null || row == MenuRow.BackRow || row.IsBlocked) { CloseMenu(); return; }
-            if (row.NeedsHold || row.Kind == MenuKind.Danger)
-            {
-                ArmedDangerId = row.Id; armedDangerUntil = Now + ArmDangerSec;
-                LatchInPlace();
-                return;
-            }
-            Exec(row, ExecSource.Release);
-        }
-
-        private void Latch(in MenuInput inp)
-        {
-            Mode = MenuMode.Latched; Locked = false;
-            LatchCursor(inp.PointerX, inp.PointerY);
-            LatchedHover();
-            RefreshDock();
-        }
-
-        private void LatchInPlace()
-        {
-            Mode = MenuMode.Latched; cDown = false; Locked = false;
-            LatchCursor(lastRealX, lastRealY);
-            RefreshDock();
-        }
-
-        private void LatchCursor(float x, float y)
-        {
-            if (x >= 0f && y >= 0f && x <= layout.W && y <= layout.H) { PtrX = x; PtrY = y; }
-            else { PtrX = layout.Cx; PtrY = layout.Cy; }
-        }
-
-        private void SetFocus(int i, bool fromPointer)
-        {
-            if (i != Focus) { focusTime = Now; spent = null; }
-            Focus = i; focusFromPointer = fromPointer;
-        }
+        // ---- ways ----
 
         private void SetCat(int i)
         {
             if (i == Cat) return;
-            Cat = i; subStack.Clear(); Focus = -1; DockFocus = false; Offset = 0; Hold = null; ArmedDangerId = null; armedDangerUntil = 0f; Edge = 0; hover = -1; refusalUntil = 0f;
-            stickRows = false; WheelAim = -1;
-            RefreshDock();
+            Cat = i; Entered = false; subStack.Clear(); Aim = -1; page = 0; refusalUntil = 0f;
+            Disarm();
         }
 
-        private void RefreshDock()
+        /// <summary>Puts the actions of the area aimed at on the ring.</summary>
+        private void Enter()
         {
-            if (!Open || Cat < 0) return;
-            MenuCategory c = Category;
-            bool empty = !c.Available;
-            bool footer = !empty;
-            layout.FillDock(dock, Items, Sub != null, Offset, footer, MenuLayout.DockSide(c), empty);
-            Offset = dock.Offset; dockDevice = Device;
-            Predicted = -1;
-            string last = Sub == null && !empty ? recall.RowIn(c.Id) : null;
-            for (int i = 0; last != null && i < c.Rows.Count; i++)
-                if (c.Rows[i].Id == last) { if (!c.Rows[i].IsBlocked) Predicted = i; break; }
+            if (Cat < 0) return;
+            if (!Category.Available || Category.Rows.Count == 0) { Deny(); return; }
+            Entered = true; page = 0;
+            Changed(Math.Max(0, Predicted));
         }
 
-        private int FirstFocus() => Predicted >= 0 ? Predicted : Offset;
-
-        private void ClampOffset()
+        // The ring holds something else now: nothing is aimed at by the direction that led here.
+        private void Changed(int row)
         {
-            int n = Items.Count, cap = Cap;
-            Offset = Math.Max(0, Math.Min(Offset, Math.Max(0, n - cap)));
+            Hold = null; stickWait = true; stickQuietUntil = Now + StickQuietSec;
+            Hush();
+            if (InHand && Entered) AimAtRow(row); else AimAt(-1);
         }
 
-        private void EnsureVisible()
+        private void Back()
         {
-            ClampOffset();
-            int cap = Cap;
-            if (Focus >= 0)
-            {
-                if (Focus < Offset) Offset = Focus;
-                else if (Focus >= Offset + cap) Offset = Focus - cap + 1;
-            }
-            ClampOffset();
-            RefreshDock();
-        }
-
-        private bool CanScroll(int d) => d < 0 ? Offset > 0 : Offset + Cap < Items.Count;
-
-        private bool ScrollBy(int d)
-        {
-            int n = Items.Count, cap = Cap;
-            if (n <= cap) return false;
-            int o = Math.Max(0, Math.Min(Offset + d, n - cap));
-            if (o != Offset)
-            {
-                Offset = o;
-                if (Focus >= 0)
-                {
-                    if (Focus < o) SetFocus(o, focusFromPointer);
-                    else if (Focus >= o + cap) SetFocus(o + cap - 1, focusFromPointer);
-                }
-                RefreshDock();
-            }
-            return true;
-        }
-
-        public const int SlotEmpty = -1, SlotBack = -2, SlotMore = -3;
-
-        private int WheelSlots => layout != null && layout.Count > 2 ? layout.Count : 8;
-        private int WheelBackSlot => WheelSlots - 1;
-        private int WheelMoreSlot => WheelSlots - 2;
-        private int WheelPageRows => Math.Max(1, WheelSlots - 2);
-
-        public bool Wheel => Open && Device == MenuDevice.Pad && stickRows && Cat >= 0 && Category.Available && Items.Count > 0;
-
-        public int WheelAim { get; private set; } = -1;
-
-        public bool PadSteps { get; private set; }
-
-        public float Dwell => dwellKey < 0 || dwellKey != DwellTarget() ? 0f : Math.Clamp((Now - dwellSince) / DwellSec, 0f, 1f);
-
-        private int DwellTarget()
-        {
-            if (!Open || Device != MenuDevice.Pad || PadSteps || stickWait) return -1;
-            if (!Wheel) return Cat >= 0 && !stickRows && Category.Available && Items.Count > 0 ? Cat : -1;
-            int w = WheelAim >= 0 ? WheelSlot(WheelAim) : SlotEmpty;
-            bool way = w == SlotBack || w == SlotMore || (w >= 0 && DwellRuns(Items[w]));
-            return way ? 100 + WheelAim : -1;
-        }
-
-        private static bool DwellRuns(MenuRow r) => !r.IsBlocked && !r.NeedsHold && r.Kind != MenuKind.Danger;
-
-        public int WheelSlot(int slot)
-        {
-            if (slot == WheelBackSlot) return SlotBack;
-            int n = Items.Count;
-            if (n <= WheelMoreSlot + 1) return slot < n ? slot : SlotEmpty;
-            if (slot == WheelMoreSlot) return SlotMore;
-            int i = wheelPage * WheelPageRows + slot;
-            return i < n ? i : SlotEmpty;
-        }
-
-        private void EnterWheel()
-        {
-            stickRows = true; wheelPage = 0; stickQuietUntil = Now + StickQuietSec;
-            AimSlot(-1);
-        }
-
-        private void AimSlot(int slot)
-        {
-            int w = slot >= 0 ? WheelSlot(slot) : SlotEmpty;
-            WheelAim = w == SlotEmpty ? -1 : slot;
-            if (w >= 0) { DockFocus = true; SetFocus(w, false); }
-            else if (w == SlotBack && Sub != null) { DockFocus = true; SetFocus(-2, false); }
-            else { DockFocus = false; SetFocus(-1, false); }
-        }
-
-        private bool EnterAimed()
-        {
-            int w = WheelAim >= 0 ? WheelSlot(WheelAim) : SlotEmpty;
-            if (w == SlotBack) { Back(false); AimSlot(-1); }
-            else if (w == SlotMore) { wheelPage = (wheelPage + 1) % ((Items.Count + WheelPageRows - 1) / WheelPageRows); AimSlot(-1); }
-            else if (w >= 0 && Items[w].Kind == MenuKind.Submenu && !Items[w].IsBlocked) Drill(Items[w]);
-            else if (w >= 0 && (Items[w].NeedsHold || Items[w].Kind == MenuKind.Danger) && !Items[w].IsBlocked)
-            {
-                MenuRow dangerRow = Items[w];
-                if (IsDangerArmed(dangerRow)) { ArmedDangerId = null; armedDangerUntil = 0f; Exec(dangerRow, ExecSource.Hold); padRan = true; }
-                else { ArmedDangerId = dangerRow.Id; armedDangerUntil = Now + ArmDangerSec; Commands.Add(new MenuCommand(MenuCommandKind.Pulse)); }
-            }
-            else if (w >= 0 && DwellRuns(Items[w])) { Exec(Items[w], ExecSource.Hold); padRan = true; }
-            else return false;
-            stickQuietUntil = Now + StickQuietSec;
-            return true;
-        }
-
-        private void HatStep(int dx, int dy)
-        {
-            Device = MenuDevice.Pad; PadSteps = true; KeyOwns(); moved = true; Hold = null;
-            if (!Wheel)
-            {
-                if (dx != 0) Rotate(dx);
-                else if (dy > 0) Back(false);
-                else if (Cat >= 0 && Category.Available && Items.Count > 0) { EnterWheel(); AimSlot(Predicted >= 0 && Predicted < WheelPageRows ? Predicted : 0); }
-                return;
-            }
-            if (dx != 0)
-            {
-                int slot = WheelAim;
-                for (int k = 0; k < WheelSlots; k++)
-                {
-                    slot = ((slot < 0 ? (dx > 0 ? -1 : 0) : slot) + dx + WheelSlots) % WheelSlots;
-                    if (WheelSlot(slot) != SlotEmpty) break;
-                }
-                AimSlot(slot);
-            }
-            else if (dy < 0) EnterAimed();
-            else { Back(false); if (Wheel) AimSlot(-1); }
-        }
-
-        private void Back(bool fromPointer)
-        {
-            if (!fromPointer) KeyOwns();
-            Hold = null; ArmedDangerId = null; armedDangerUntil = 0f;
+            Disarm();
             if (subStack.Count > 0)
             {
                 MenuRow parent = subStack.Pop();
-                List<MenuRow> parentItems = subStack.Count > 0 ? subStack.Peek().Children : Category.Rows;
-                SetFocus(Math.Max(0, parentItems.IndexOf(parent)), false);
-                DockFocus = true; Offset = 0;
-                RefreshDock(); EnsureVisible();
-                Commands.Add(new MenuCommand(MenuCommandKind.Back));
+                page = 0;
+                Changed(Items.IndexOf(parent));
             }
-            else if (Cat >= 0)
+            else if (Entered)
             {
-                Cat = -1; Focus = -1; DockFocus = false; Offset = 0; Edge = 0; hover = -1;
-                stickRows = false; WheelAim = -1; stickWait = true;
-
-                if (Mode == MenuMode.Hold && Device != MenuDevice.Pad) Mode = MenuMode.Latched;
-                Commands.Add(new MenuCommand(MenuCommandKind.Back));
+                Entered = false;
+                if (!InHand) Cat = -1;
+                Changed(0);
             }
-            else CloseMenu();
+            else { CloseMenu(); return; }
+            Commands.Add(new MenuCommand(MenuCommandKind.Back));
         }
 
-        private void Drill(MenuRow row)
+        private void Turn()
         {
-            if (row.Children == null) return;
-            Hold = null; subStack.Push(row); DockFocus = true; Offset = 0; Edge = 0;
-            owner = Owner.None;
-            if (Wheel)
-            {
-                // A submenu starts on its first page, with no child armed by the parent's direction.
-                wheelPage = 0;
-                AimSlot(-1);
-                stickWait = true;
-                RefreshDock();
-                return;
-            }
-            int sel = row.Children.FindIndex(c => c.Selected);
-            SetFocus(sel >= 0 ? sel : 0, false);
-            RefreshDock(); EnsureVisible();
+            page = (page + 1) % Pages;
+            int slot = Device == MenuDevice.Mouse && !Steps ? Aim : -1;
+            Changed(page * PerPage);
+            if (slot >= 0) AimAt(slot);
         }
 
-        private void Exec(MenuRow row, ExecSource src)
+        private void Use(PressSource source, int digit)
         {
-            if (row == MenuRow.BackRow)
-            {
-                Back(src == ExecSource.Release || src == ExecSource.Lmb);
-                if (Mode == MenuMode.Hold && src == ExecSource.Release && Open) LatchInPlace();
-                return;
-            }
+            if (!Entered) { Enter(); return; }
+            int at = AimedAt;
+            if (at == SlotBack) Back();
+            else if (at == SlotMore) Turn();
+            else if (at >= 0) StartSelect(Items[at], source, digit);
+        }
+
+        private void StartSelect(MenuRow row, PressSource source, int digit)
+        {
+            if (row.IsBlocked) { Deny(); return; }
+            if (!row.NeedsHold) { Exec(row); return; }
+            if (IsDangerArmed(row)) { Disarm(); Exec(row); return; }
+            Hold = new MenuHold { Row = row, Source = source, Digit = digit, StartedAt = Now };
+        }
+
+        private void Exec(MenuRow row)
+        {
+            if (row == MenuRow.BackRow) { Back(); return; }
+            if (row.IsBlocked) { Deny(); return; }
             if (row.Kind == MenuKind.Submenu)
             {
-                Drill(row);
-                if (Mode == MenuMode.Hold && src == ExecSource.Release) LatchInPlace();
+                if (row.Children == null) return;
+                subStack.Push(row); page = 0;
+                Changed(Math.Max(0, row.Children.FindIndex(c => c.Selected)));
                 return;
             }
-            if (row.IsBlocked) { Deny(); return; }
-            string text = row.ToastText();
-            string icon = row.IconNow ?? row.Icon;
-            string context = Category != null ? Category.Label : "";
             Commands.Add(new MenuCommand(MenuCommandKind.Execute, row));
             if (!row.NeedsHold && Category != null)
             {
@@ -564,28 +367,10 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
                 foreach (MenuRow s in subStack) top = s;
                 recall.Note(Category.Id, top.Id);
             }
-
-            ArmedDangerId = null; armedDangerUntil = 0f;
-            FlashId = row.Id; flashUntil = Now + FlashSec; spent = row.Id;
-            Toast = new MenuToast { Text = text, Icon = icon, Context = context, Until = Now + ToastSec };
-            if (row.CloseOnRun || (Mode == MenuMode.Hold && src == ExecSource.Release)) CloseMenu();
-        }
-
-        private void StartSelect(MenuRow row, PressSource source, int digit)
-        {
-            if (row.IsBlocked) { Deny(); return; }
-            if (row.NeedsHold)
-            {
-                if (IsDangerArmed(row))
-                {
-                    ArmedDangerId = null; armedDangerUntil = 0f; Hold = null;
-                    Exec(row, source == PressSource.Lmb ? ExecSource.Lmb : ExecSource.Key);
-                    return;
-                }
-                Hold = new MenuHold { Row = row, Source = source, Digit = digit, StartedAt = Now };
-                return;
-            }
-            Exec(row, source == PressSource.Lmb ? ExecSource.Lmb : ExecSource.Key);
+            Disarm();
+            FlashId = row.Id; flashUntil = Now + FlashSec;
+            Toast = new MenuToast { Text = row.ToastText(), Icon = row.IconNow ?? row.Icon, Context = Category != null ? Category.Label : "", Until = Now + ToastSec };
+            if (row.CloseOnRun) CloseMenu();
         }
 
         private void Deny(string why = null)
@@ -594,333 +379,126 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
             Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
         }
 
-        private void ReleaseExec()
+        // ---- keys, hat and wheel ----
+
+        // Sideways steps the areas, down opens one. Round its actions every direction steps, for they stand on a ring.
+        private void StepBy(int dx, int dy)
         {
-            MenuRow focused = FocusedRow;
-            if (focused != null && focused != MenuRow.BackRow && !focused.IsBlocked && (focused.NeedsHold || focused.Kind == MenuKind.Danger))
+            Steps = true; Hold = null;
+            Hush();
+            if (!Entered)
             {
-                if (IsDangerArmed(focused))
-                {
-                    ArmedDangerId = null; armedDangerUntil = 0f;
-                    Exec(focused, ExecSource.Release);
-                }
-                else
-                {
-                    ArmedDangerId = focused.Id; armedDangerUntil = Now + ArmDangerSec;
-                    Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
-                    LatchInPlace();
-                }
+                if (dx != 0) Rotate(dx);
+                else if (Cat < 0) AimLast();
+                else if (dy > 0) Enter();
                 return;
             }
-            if (Armed) Exec(focused, ExecSource.Release);
-            else if (Cat >= 0) LatchInPlace();
-            else CloseMenu();
+            int dir = dx + dy, slot = Aim < 0 && dir < 0 ? 0 : Aim;
+            do slot = (slot + dir + MenuLayout.Slots) % MenuLayout.Slots; while (Slot(slot) == SlotEmpty);
+            AimAt(slot);
         }
 
         private void Rotate(int dir)
         {
-            KeyOwns(); Hold = null;
             int n = model.Categories.Count, i = Cat < 0 ? (dir > 0 ? -1 : 0) : Cat;
             for (int k = 0; k < n; k++)
             {
                 i = (i + dir + n) % n;
                 if (model.Categories[i].Available) break;
             }
-            if (i == Cat) { DockFocus = false; Focus = -1; }
             SetCat(i);
         }
 
-        private void MoveFocus(int dir)
+        private void AimLast()
         {
-            if (Cat < 0) return;
-            KeyOwns();
-            int n = Items.Count;
-            if (n == 0) return;
-            if (!DockFocus)
-            {
-                if (dir < 0) return;
-                SetFocus(FirstFocus(), false); DockFocus = true; EnsureVisible();
-                return;
-            }
-            int f = Focus;
-            if (dir > 0) f = f == -2 ? 0 : (f < 0 ? Offset : Math.Min(n - 1, f + 1));
-            else f = f == 0 ? (Sub != null ? -2 : 0) : (f > 0 ? f - 1 : f);
-            SetFocus(f, false); EnsureVisible();
+            if (Recalled != null) SetCat(model.Categories.IndexOf(Recalled)); else Rotate(1);
         }
 
-        private void HatPress(PressSource source, int digit)
+        private void Press(PressSource source, int digit)
         {
             if (Cat < 0)
             {
-                MenuCategory last = Recalled;
-                if (last == null) return;
-                SetCat(model.Categories.IndexOf(last));
+                if (Recalled == null) return;
+                AimLast();
             }
-            KeyOwns();
-            if (!DockFocus)
-            {
-                if (Items.Count > 0) { SetFocus(FirstFocus(), false); DockFocus = true; EnsureVisible(); }
-                return;
-            }
-            MenuRow row = FocusedRow;
-            if (row != null) StartSelect(row, source, digit);
+            Hush();
+            Use(source, digit);
         }
 
         private void PressNumber(int n)
         {
-            KeyOwns(); Hold = null;
-            if (DigitsSelectRows)
+            Hush(); Hold = null; Steps = false;
+            if (Entered)
             {
-                if (n == 0) { Back(false); return; }
-                List<MenuRow> list = Items;
-                ClampOffset();
-                int i = Offset + n - 1;
-                if (n > Cap || i >= list.Count) { Deny("NO ROW " + n + " IN THIS LIST"); return; }
-                DockFocus = true; SetFocus(i, false); RefreshDock();
-                StartSelect(list[i], PressSource.Digit, n);
+                if (n == 0) { Back(); return; }
+                if (Slot(n - 1) == SlotEmpty) { Deny("NOTHING ON " + n); return; }
+                AimAt(n - 1);
+                Use(PressSource.Digit, n);
             }
-            else
-            {
-                int idx = n == 0 ? 9 : n - 1;
-                if (idx >= 0 && idx < model.Categories.Count) SetCat(idx);
-                else Deny("NO CATEGORY " + n);
-            }
+            else if (n > 0 && n <= model.Categories.Count) { SetCat(n - 1); Enter(); }
+            else Deny("NO AREA " + n);
         }
 
-        private void Scroll(int d)
+        // ---- pointer and stick ----
+
+        private void Direct(float angle)
         {
-            if (ScrollBy(d))
-            {
-                if (owner != Owner.Key && Cat >= 0 && layout.PointerDock(dock).Contains(PtrX, PtrY)) FocusFromPtr(PtrX, PtrY);
-            }
-            else { Device = MenuDevice.Key; MoveFocus(d); }
+            if (!Entered) { SetCat(layout.SectorPick(angle, Cat)); return; }
+            AimAt(MenuLayout.SlotPick(angle, Aim));
         }
 
-        private void PointerMove(in MenuInput inp)
+        private bool InHub(out float angle)
         {
-            float fromX = PtrX, fromY = PtrY;
-            PtrX = inp.PointerX; PtrY = inp.PointerY;
-            if (!PointerOwns()) return;
-            Device = MenuDevice.Mouse;
-
-            float dt = Now - lastPtrTime, sx = PtrX - fromX, sy = PtrY - fromY;
-            lastPtrTime = Now;
-            if (dt <= 0f || Math.Sqrt(sx * sx + sy * sy) > SlowPxPerSec * layout.Rho * dt) slowSince = Now;
-            if (HoldLike) HoldPointerLogic(); else LatchedHover();
-            aimed = hover >= 0 && AimedAtDock(fromX, fromY);
-            if (aimed) unaimedSince = Now;
+            float dx = PtrX - layout.Cx, dy = PtrY - layout.Cy, dead = MenuLayout.DeadPx * layout.Rho;
+            angle = MenuLayout.AngleOf(dx, dy);
+            return dx * dx + dy * dy < dead * dead;
         }
 
-        private void HoverCandidate(int cat)
+        private void PointerMove()
         {
-            int was = hover;
-            hover = cat != Cat ? cat : -1;
-            if (hover >= 0 && was != hover) { unaimedSince = Now; slowSince = Now; }
+            if (Resting()) return;
+            still = false; Steps = false; Device = MenuDevice.Mouse;
+            if (!InHub(out float angle)) Direct(angle);
+            else if (Entered) AimAt(-1);
+            else SetCat(-1);
         }
 
-        private bool AimedAtDock(float fromX, float fromY)
+        private void Click()
         {
-            if (Cat >= 0 && Dock != null && dock.Rect.W > 0f)
-            {
-                float corridorEdge = dock.Side > 0 ? dock.Rect.L : dock.Rect.R;
-                if (MenuLayout.InTriangle(PtrX, PtrY, layout.DiscX[Cat], layout.DiscY[Cat], corridorEdge, dock.Rect.T - 28f * layout.Lg, corridorEdge, dock.Rect.B + 28f * layout.Lg))
-                    return true;
-            }
-            float dx = PtrX - fromX, dy = PtrY - fromY;
-            float edge = dock.Side > 0 ? dock.Rect.L : dock.Rect.R;
-            if (dx * dock.Side <= 0f || (edge - PtrX) * dock.Side <= 0f) return false;
-            float y = PtrY + dy / dx * (edge - PtrX), slack = MenuLayout.RowH * layout.Lg;
-            return y >= dock.Rect.T - slack && y <= dock.Rect.B + slack;
+            // Without a clear move the click means what is in hand, such as after the wheel.
+            if (!Resting()) PointerMove();
+            Device = MenuDevice.Mouse; Steps = false;
+            if (Entered ? Aim >= 0 : Cat >= 0) Use(PressSource.Lmb, -1);
+            else if (InHub(out _)) Back();
         }
 
         private void Stick(in MenuInput inp)
         {
-            Device = MenuDevice.Pad; PadSteps = false;
+            Device = MenuDevice.Pad; Steps = false;
             float mag = (float)Math.Sqrt(inp.StickX * inp.StickX + inp.StickY * inp.StickY);
             if (stickWait || mag < StickPick || Now < stickQuietUntil) return;
-            KeyOwns(); moved = true;
-
-            PtrX = layout.Cx + inp.StickX / mag * layout.R; PtrY = layout.Cy + inp.StickY / mag * layout.R;
-            ownX = PtrX; ownY = PtrY;
-            float angle = MenuLayout.AngleOf(inp.StickX, inp.StickY);
-            if (Wheel) { int slot = layout.SectorPick(angle, WheelAim); if (slot != WheelAim) AimSlot(slot); }
-            else
-            {
-                if (DockFocus) { DockFocus = false; SetFocus(-1, false); }
-                SetCat(layout.SectorPick(angle, Cat));
-            }
-            int target = DwellTarget();
-            if (target != dwellKey) { dwellKey = target; dwellSince = Now; }
+            Hush();
+            Direct(MenuLayout.AngleOf(inp.StickX, inp.StickY));
         }
 
-        private void StickRest()
-        {
-            stickWait = false; dwellKey = -1;
-            if (Device != MenuDevice.Pad || PadSteps || !Wheel || WheelAim < 0) return;
-            if (Hold != null || ArmedDangerId != null) return;
-            MenuRow row = FocusedRow;
-            bool holdRow = row != null && (row.NeedsHold || row.Kind == MenuKind.Danger);
-            if (Mode == MenuMode.Hold || !holdRow) AimSlot(-1);
-        }
-
-        private void DwellEnter()
-        {
-            dwellKey = -1;
-            if (Wheel) EnterAimed(); else EnterWheel();
-            stickWait = true;
-        }
-
-        private void HoldPointerLogic()
-        {
-            float dx = PtrX - layout.Cx, dy = PtrY - layout.Cy, r = (float)Math.Sqrt(dx * dx + dy * dy);
-            bool inDock = Cat >= 0 && layout.PointerDock(dock).Contains(PtrX, PtrY);
-            if (r > MenuLayout.DeadPx * layout.Rho) moved = true;
-            int was = hover;
-            hover = -1;
-            if (inDock) { FocusFromPtr(PtrX, PtrY); return; }
-            Edge = 0;
-            if (DockFocus) { DockFocus = false; SetFocus(-1, true); }
-            if (r < MenuLayout.DeadPx * layout.Rho)
-            {
-                Locked = false;
-                if (Cat >= 0) { Cat = -1; subStack.Clear(); Focus = -1; Offset = 0; Hold = null; }
-                return;
-            }
-            if (Locked)
-            {
-                if (r > MenuLayout.LockOut * layout.R)
-                {
-                    Hit h = HitAt(PtrX, PtrY);
-                    hover = was;
-                    HoverCandidate(h.Type == HitType.Category ? h.Index : -1);
-                    return;
-                }
-                Locked = false;
-            }
-            int i = layout.SectorPick(MenuLayout.AngleOf(dx, dy), Cat);
-            if (i != Cat) SetCat(i);
-            if (r >= MenuLayout.LockIn * layout.R) Locked = true;
-        }
-
-        private Hit HitAt(float x, float y)
-        {
-            if (Open && Cat >= 0 && dock.Overflow)
-            {
-                if (dock.ChipUp.Contains(x, y)) return new Hit { Type = HitType.More, Dir = -1 };
-                if (dock.ChipDown.Contains(x, y)) return new Hit { Type = HitType.More, Dir = 1 };
-            }
-            if (Open && Cat >= 0 && layout.PointerDock(dock).Contains(x, y))
-            {
-                foreach (DockRow row in dock.Rows)
-                    if (y >= row.Rect.T && y < row.Rect.B) return new Hit { Type = HitType.Row, Index = row.Index };
-                return new Hit { Type = HitType.Dock };
-            }
-
-            int cat = -1;
-            for (int i = 0; cat < 0 && i < layout.Count; i++)
-            {
-                MenuCategory c = model.Categories[i];
-                if (layout.PlateContains(i, i == Cat || c.BadgeShow ? c.Badge : null, x, y)) cat = i;
-            }
-
-            if (cat < 0) cat = layout.DiscAt(x, y);
-            return cat >= 0 ? new Hit { Type = HitType.Category, Index = cat } : default;
-        }
-
-        private void FocusFromPtr(float x, float y)
-        {
-            Edge = 0;
-            if (dock.Overflow)
-            {
-                int dir = dock.ChipUp.Contains(x, y) ? -1 : dock.ChipDown.Contains(x, y) ? 1 : 0;
-                if (dir != 0) { Edge = dir; DockFocus = true; SetFocus(-1, true); return; }
-            }
-            float band = 14f * layout.Lg;
-            foreach (DockRow r in dock.Rows)
-            {
-                if (y < r.Rect.T || y >= r.Rect.B) continue;
-                DockFocus = true;
-                if (r.Index == Offset && Offset > 0 && y < r.Rect.T + band) { Edge = -1; SetFocus(-1, true); return; }
-                if (r.Index >= 0 && r.Index == Offset + dock.Cap - 1 && Offset + dock.Cap < Items.Count && y >= r.Rect.B - band) { Edge = 1; SetFocus(-1, true); return; }
-                SetFocus(r.Index, true);
-                return;
-            }
-            DockFocus = true;
-            float reach = MenuLayout.SlopPx * layout.Lg, best = reach;
-            int near = -1;
-            foreach (DockRow r in dock.Rows)
-            {
-                float dist = y < r.Rect.T ? r.Rect.T - y : y - r.Rect.B;
-                if (r.Index == Focus && dist <= reach) { near = r.Index; break; }
-                if (dist < best) { best = dist; near = r.Index; }
-            }
-            SetFocus(near, true);
-        }
-
-        private void LatchedHover()
-        {
-            Hit h = HitAt(PtrX, PtrY);
-            int was = hover;
-            Edge = 0; hover = -1;
-            if (h.Type == HitType.Category)
-            {
-                if (DockFocus) { DockFocus = false; SetFocus(-1, true); }
-                if (Cat < 0) SetCat(h.Index);
-                else { hover = was; HoverCandidate(h.Index); }
-            }
-            else if (h.Type == HitType.Row || h.Type == HitType.More || h.Type == HitType.Dock) FocusFromPtr(PtrX, PtrY);
-            else if (DockFocus) { DockFocus = false; SetFocus(-1, true); }
-        }
-
-        private void Click(in MenuInput inp)
-        {
-            Device = MenuDevice.Mouse; owner = Owner.None;
-            PtrX = inp.PointerX; PtrY = inp.PointerY;
-            if (HoldLike)
-            {
-                MenuRow focused = FocusedRow;
-                if (focused != null) StartSelect(focused, PressSource.Lmb, -1);
-                return;
-            }
-            Hit h = HitAt(PtrX, PtrY);
-            if (h.Type == HitType.Row)
-            {
-                DockFocus = true; SetFocus(h.Index, true);
-                MenuRow row = h.Index == -2 ? MenuRow.BackRow : (h.Index >= 0 && h.Index < Items.Count ? Items[h.Index] : null);
-                if (row != null) StartSelect(row, PressSource.Lmb, -1);
-            }
-            else if (h.Type == HitType.Category) SetCat(h.Index);
-            else if (h.Type == HitType.More) ScrollBy(h.Dir * (Cap - 1));
-            else if (h.Type == HitType.None)
-            {
-                float dx = PtrX - layout.Cx, dy = PtrY - layout.Cy, slop = MenuLayout.SlopPx * layout.Lg, reach = layout.R + layout.Rd + slop;
-                float hub = layout.HubR + MenuLayout.DiscSlopPx * layout.Rho;
-                if (dx * dx + dy * dy <= hub * hub) Back(true);
-                else if (PtrX < layout.ExtL - slop || PtrX > layout.ExtR + slop || dy < -reach || dy > reach) CloseMenu();
-            }
-        }
+        // ---- time ----
 
         private void CheckHoldSource(in MenuInput inp)
         {
             if (Hold == null) return;
-            bool held;
-            switch (Hold.Source)
+            bool held = Hold.Source switch
             {
-                case PressSource.Lmb: held = inp.LmbHeld; break;
-                case PressSource.Enter: held = inp.EnterHeld; break;
-                case PressSource.Space: held = inp.SpaceHeld; break;
-                case PressSource.Pad: held = inp.PadAHeld; break;
-                case PressSource.Digit: held = inp.DigitHeld == Hold.Digit; break;
-                default: held = true; break;
-            }
-
-            if (!held && Now > Hold.StartedAt)
-            {
-                MenuRow row = Hold.Row;
-                Hold = null;
-                ArmedDangerId = row.Id; armedDangerUntil = Now + ArmDangerSec;
-                Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
-            }
+                PressSource.Lmb => inp.LmbHeld,
+                PressSource.Enter => inp.EnterHeld,
+                PressSource.Space => inp.SpaceHeld,
+                PressSource.Pad => inp.PadAHeld,
+                PressSource.Digit => inp.DigitHeld == Hold.Digit,
+                _ => true,
+            };
+            if (held || Now <= Hold.StartedAt) return;
+            MenuRow row = Hold.Row;
+            Hold = null;
+            Arm(row);
         }
 
         private void Update(float t)
@@ -928,32 +506,14 @@ namespace BoscaliSummer.Features.Cockpit.Domain;
             if (Open)
             {
                 if (ArmedDangerId != null && t >= armedDangerUntil) ArmedDangerId = null;
+                if (Hold == null || FocusedRow == Hold.Row) holdLostAt = 0f;
+                else if (holdLostAt <= 0f) holdLostAt = t;
+                else if (t - holdLostAt >= 0.12f) { Hold = null; holdLostAt = 0f; }
+
                 if (Hold != null)
                 {
-                    if (FocusedRow == Hold.Row) holdLostAt = 0f;
-                    else if (holdLostAt <= 0f) holdLostAt = t;
-                    else if (t - holdLostAt >= 0.12f) { Hold = null; holdLostAt = 0f; }
-                }
-                else holdLostAt = 0f;
-                if (Pending && cDown && t - cTime >= HoldSec) Pending = false;
-                if (dwellKey >= 0 && Dwell >= 1f) DwellEnter();
-                if (Hold != null)
-                {
-                    float p = (t - Hold.StartedAt) / DangerSec;
-                    Hold.Progress = Math.Clamp(p, 0f, 1f);
-                    if (p >= 1f) { MenuRow row = Hold.Row; Hold = null; ArmedDangerId = null; Exec(row, ExecSource.Hold); }
-                }
-
-                if (Open && hover >= 0 && (t - slowSince >= SwitchRestSec || (!aimed && t - unaimedSince >= AimRestSec)))
-                {
-                    int hv = hover; hover = -1;
-                    if (hv != Cat) SetCat(hv);
-                }
-
-                if (Open && Edge != 0 && t - edgeTime >= EdgeRepeatSec)
-                {
-                    edgeTime = t;
-                    if (CanScroll(Edge)) ScrollBy(Edge); else Edge = 0;
+                    Hold.Progress = Math.Clamp((t - Hold.StartedAt) / DangerSec, 0f, 1f);
+                    if (Hold.Progress >= 1f) { MenuRow row = Hold.Row; Disarm(); Exec(row); }
                 }
             }
             if (FlashId != null && t >= flashUntil) FlashId = null;

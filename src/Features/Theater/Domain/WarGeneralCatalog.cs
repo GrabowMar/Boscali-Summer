@@ -76,7 +76,7 @@ internal static class WarGeneralCatalog
         new WarGeneralDef(
             1, "M. Lindholm", "V. Krol", "GEN",
             WarCommanderTrait.Quartermaster, WarGeneralAttachmentKind.TheaterHq,
-            "+12% Pool Income · +8% Supply (Theater HQ)",
+            "+12% Pool Income / +8% Supply (Theater HQ)",
             new[]
             {
                 new WarGeneralEffectSpec("pool_income", WarEffectOp.Multiply, 1.12f, "Theater HQ (+12% Pool)", forceSideScope: true),
@@ -89,8 +89,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             2, "A. Voss", "D. Rask", "LT GEN",
-            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Objective,
-            "+20% Attack Power (Field)",
+            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Group,
+            "+20% Attack Power (Army Group)",
             new[]
             {
                 new WarGeneralEffectSpec("attack_power", WarEffectOp.Multiply, 1.20f, "Spearhead (+20% Attack)"),
@@ -102,8 +102,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             3, "I. Brandt", "T. Straka", "MAJ GEN",
-            WarCommanderTrait.Engineer, WarGeneralAttachmentKind.Objective,
-            "+30% Trench Speed · +18% Defense (Field)",
+            WarCommanderTrait.Engineer, WarGeneralAttachmentKind.Sector,
+            "+30% Trench Speed / +18% Defense (Sector)",
             new[]
             {
                 new WarGeneralEffectSpec("trench_speed", WarEffectOp.Multiply, 1.30f, "Engineer (+30% Trench)"),
@@ -116,8 +116,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             4, "R. Sato", "N. Varga", "MAJ GEN",
-            WarCommanderTrait.Signal, WarGeneralAttachmentKind.Objective,
-            "+20% Supply Flow · +10% Attack (Field)",
+            WarCommanderTrait.Signal, WarGeneralAttachmentKind.Group,
+            "+20% Supply Flow / +10% Attack (Group / Sector)",
             new[]
             {
                 new WarGeneralEffectSpec("supply", WarEffectOp.Multiply, 1.20f, "Signal (+20% Supply)"),
@@ -130,8 +130,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             5, "E. Mercer", "K. Dorn", "BRIG GEN",
-            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Objective,
-            "+15% Attack · +15% Defense (Field / Siege)",
+            WarCommanderTrait.Spearhead, WarGeneralAttachmentKind.Group,
+            "+15% Attack / +15% Defense (Group / Sector)",
             new[]
             {
                 new WarGeneralEffectSpec("attack_power", WarEffectOp.Multiply, 1.15f, "Siege Master (+15% Attack)"),
@@ -144,8 +144,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             6, "P. Keller", "J. Marek", "MAJ GEN",
-            WarCommanderTrait.Quartermaster, WarGeneralAttachmentKind.Factory,
-            "+20% Factory Output · +10% Pool (Factory)",
+            WarCommanderTrait.Quartermaster, WarGeneralAttachmentKind.Sector,
+            "+20% Factory Output / +10% Pool (Industrial Sector)",
             new[]
             {
                 new WarGeneralEffectSpec("factory_output", WarEffectOp.Multiply, 1.20f, "Industrialist (+20% Factory)"),
@@ -158,8 +158,8 @@ internal static class WarGeneralCatalog
 
         new WarGeneralDef(
             7, "S. Reyes", "L. Corvo", "BRIG GEN",
-            WarCommanderTrait.Engineer, WarGeneralAttachmentKind.City,
-            "+25% City Defense · +20% Air Defense (City)",
+            WarCommanderTrait.Engineer, WarGeneralAttachmentKind.Sector,
+            "+25% Sector Defense / +20% Air Defense (Garrison Sector)",
             new[]
             {
                 new WarGeneralEffectSpec("defense", WarEffectOp.Multiply, 1.25f, "Garrison Cmd (+25% Defense)"),
@@ -180,7 +180,7 @@ internal static class WarGeneralCatalog
         return Roster[slot - 1];
     }
 
-    public static WarGeneralEffectSpec[] GetActiveEffects(WarGeneral general)
+    public static WarGeneralEffectSpec[] GetActiveEffects(WarGeneral general, bool sectorMatchesSpecialty = true)
     {
         if (general == null || general.Status != WarGeneralStatus.Ready ||
             general.AttachmentKind == WarGeneralAttachmentKind.Unassigned)
@@ -188,8 +188,22 @@ internal static class WarGeneralCatalog
 
         WarGeneralDef def = FindDefById(general.Id);
         if (def == null) return Array.Empty<WarGeneralEffectSpec>();
-        return general.AttachmentKind == def.PreferredRole ? def.PreferredEffects : def.FallbackEffects;
+        int slot = general.Id % 100;
+        // Signal (4) and Siege Master (5) grant full preferred bonuses on either Group or Sector posts.
+        bool roleOk = general.AttachmentKind == def.PreferredRole ||
+            ((slot == 4 || slot == 5) && general.AttachmentKind == WarGeneralAttachmentKind.Sector);
+        if (roleOk && general.AttachmentKind == WarGeneralAttachmentKind.Sector)
+            roleOk = sectorMatchesSpecialty;
+        return roleOk ? def.PreferredEffects : def.FallbackEffects;
     }
+
+    /// <summary>Slot 6 wants an Industrial/Plant sector; Slot 7 wants an Urban/Airbase/Port sector; other Sector officers match any sector.</summary>
+    public static bool MatchesSectorSpecialty(int generalId, bool hasFactoryOrPlant, bool hasUrbanOrHub) => (generalId % 100) switch
+    {
+        6 => hasFactoryOrPlant,
+        7 => hasUrbanOrHub,
+        _ => true,
+    };
 
     public static string EffectSourceKey(int generalId) => "cmd:gen:" + generalId;
 

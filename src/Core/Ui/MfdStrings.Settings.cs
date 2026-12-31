@@ -33,8 +33,8 @@ internal static partial class MfdStrings
         public static string TipTabPanels = "Colour scheme, panel effects, hover help and sound.";
         public static string TipTabMap = "Map appearance and overlays.";
         public static string TipTabHud = "Flight display, visor, controls and key bindings.";
-        public static string TipTabVisuals = "Customise individual visual effects.";
-        public static string TipTabPerf = "Presets, performance and maintenance.";
+        public static string TipTabVisuals = "Progressive visual quality slider, cockpit motion and audio immersion.";
+        public static string TipTabPerf = "Progressive CPU & game optimization slider, display scaling and maintenance.";
         public static string TipTabSaves = "Manage single-player battle saves.";
         public static string TipTabCredits = "Creator, contributors, inspirations, third-party code and licences.";
         public static string TipThisPilot = "Personal settings are saved on this device.";
@@ -56,7 +56,58 @@ internal static partial class MfdStrings
         public static string HoverHelp = "Hover help";
         public static string TipHoverHelp = "Show a description when you pause over a panel control.";
         public static string TipUiVolume = "Volume of interface clicks and hover sounds. 0% is silent.";
-        public static string TipApplyPreset = "Apply a preset to all visual settings.";
+        public static string TipApplyPreset = "Apply QUALITY, NORMAL or FAST across visual, FX, DLSS and base-game performance settings.";
+        public static string PresetDescQuality = "Quality: maximum clouds, haze, rain, cinematic grade, high FX budget and DLAA.";
+        public static string PresetDescNormal = "Normal: balanced default visuals, medium clouds, game FX budget and DLSS Quality.";
+        public static string PresetDescFast = "Fast: maximum frame rate — low clouds & FX budget, no shadows, detail cap, 75% scale and DLSS Performance.";
+        public static string PresetDescCustom = "Custom: one or more settings differ from the QUALITY, NORMAL and FAST presets.";
+        public static string PerfTelemetryTip = "Live FrameTimingManager CPU/GPU frame time, active GPU VRAM (DXGI), and 1% low FPS across the last 240 frames. Turns amber above 85% VRAM.";
+        public static string PerfTelemetryCpu = "CPU ";
+        public static string PerfTelemetryGpu = " \u00b7 GPU ";
+        public static string PerfTelemetryVram = " \u00b7 VRAM ";
+        public static string PerfTelemetryLow = " \u00b7 1% low ";
+        public static string PerfTelemetryMs = " ms";
+        public static string PerfTelemetryGb = " GB (";
+        public static string PerfTelemetryPctEnd = "%)";
+        public static string PerfTelemetryFps = " FPS";
+
+        // Progressive visual quality & CPU optimization sliders
+        public static string VisualQualitySection = "Visual quality";
+        public static string CpuOptimizationsSection = "Game & CPU optimizations";
+        public static string TipVisualQuality = "Progressive visual quality from Performance to Cinematic. Unlocks heavier effects step by step; applies live.";
+        public static string TipCpuOptimizations = "Progressive CPU and draw-call optimizations from Off to Max FPS. Zero-tradeoff leak fixes stay active even at Off; applies live.";
+        public static string VisualSummaryPerformance = "Fastest look: crisp stock lighting, essential airfield lights and low particle budgets.";
+        public static string VisualSummaryLow = "Light polish: upgraded flares, warm nozzle glow, contrails, dark nights, wet ground and pilot body.";
+        public static string VisualSummaryBalanced = "Default balanced look: canopy droplets, gentle tree sway, ocean waves, terrain micro-shading, lightning, sun shafts and subtle cinematic grade.";
+        public static string VisualSummaryHigh = "High fidelity: jet heat haze, over-wing vapour, flare sparks, cloud shadows, lively tree wind and full filmic colour.";
+        public static string VisualSummaryUltra = "Ultra visuals: deep cloud stepping, rotor wash droplets, engine bounce light, full ocean wakes and cockpit reflection.";
+        public static string VisualSummaryCinematic = "Maximum cinema: rich bloom halo, delicate film grain, maximum flare and fire sparks, crisp far clouds and full dynamic flight cues.";
+        public static string VisualSummary(int tier) => tier switch
+        {
+            <= 0 => VisualSummaryPerformance,
+            1 => VisualSummaryLow,
+            2 => VisualSummaryBalanced,
+            3 => VisualSummaryHigh,
+            4 => VisualSummaryUltra,
+            _ => VisualSummaryCinematic,
+        };
+        public static string OptSummaryOff = "No runtime throttling; zero-tradeoff material and memory leak fixes remain active.";
+        public static string OptSummaryLight = "Light CPU relief: skips idle remote turret scans, trims far ship wakes and gently paces minimap icons.";
+        public static string OptSummaryBalanced = "Faster-than-vanilla default: culls off-screen particles, caps FX point lights, sleeps far units (11 km) and paces distant HUD markers.";
+        public static string OptSummaryAggressive = "Heavy CPU & draw-call relief: tighter unit sleep (8 km), 1400 m shadow cap, scaled unit detail and reduced tree range.";
+        public static string OptSummaryMaxFps = "Maximum FPS mode: 6 km unit sleep, 1000 m shadows, grass off, LOD bias 1.0 and aggressive particle and light culling.";
+        public static string OptSummary(int tier) => tier switch
+        {
+            <= 0 => OptSummaryOff,
+            1 => OptSummaryLight,
+            2 => OptSummaryBalanced,
+            3 => OptSummaryAggressive,
+            _ => OptSummaryMaxFps,
+        };
+        public static string AdaptiveActiveVisualNoteText = "Adaptive FX active · currently stepped to {0} while frame times recover.";
+        public static string AdaptiveActiveVisualNote(string tierName) => F(AdaptiveActiveVisualNoteText, tierName);
+        public static string AdaptiveActiveOptNoteText = "Adaptive FX active · optimizations temporarily raised to {0}.";
+        public static string AdaptiveActiveOptNote(string tierName) => F(AdaptiveActiveOptNoteText, tierName);
 
         // Maintenance
         public static string TipClearCache = "Remove cached files and unused render textures.";
@@ -83,7 +134,10 @@ internal static partial class MfdStrings
         public static string AutosaveEveryMinutes(int minutes) =>
             minutes > 0 ? F(AutosaveEveryMinutesText, minutes) : AutosaveEveryMinutesText2;
         public static string TipSaveBattle = "Save this battle to BepInEx/config/BoscaliSummer/saves.";
-        public static string NoBattleSavesYet = "No battle saves yet.";
+        public static string NoBattleSavesYet = "No battle saves yet";
+        public static string NoBattleSavesHint = "Save battle keeps the whole war as it stands now.";
+        public static string NoPlayersYet = "No other players here";
+        public static string NoPlayersHint = "Everyone who joins your game gets these rules.";
         public static string TipRefreshSaves = "Check the saves folder for changes.";
         public static string TipAutosave = "Saves the battle by itself, keeping the newest 6 of each mission. It waits until you land, open the map or pause, at most half that time. Click: 5, 10, 20 minutes or off.";
         public static string TipLoadSave = "Restore this battle. Confirm to replace the current session.";

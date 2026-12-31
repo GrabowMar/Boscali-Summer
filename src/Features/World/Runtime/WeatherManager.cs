@@ -7,6 +7,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
+using BoscaliSummer.Features.World.Patches;
 using BoscaliSummer.Features.World.Presentation;
 using BoscaliSummer.Features.World.Visuals;
 
@@ -20,9 +21,20 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 {
     private WeatherSettings settings;
-    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value;
+    private BepInEx.Configuration.ConfigFile subscribedConfig;
+    private bool cachedEnabled, cachedWeatherModuleAllowed = true;
+    private bool cachedRainVisuals, cachedDarkNights = true;
+    private bool cachedOceanWaves, cachedTerrainRain, cachedTerrainSnow, cachedCanopyRain, cachedCanopyShader;
+    private bool cachedSunShafts, cachedReducedFlashes, cachedCloudHalfRes, cachedCloudTemporal;
+    private bool cachedRainAtmosphere = true, cachedSkyPhenomena, cachedLightning, cachedRainAudio;
+    private float cachedAtmosHaze, cachedCloudSteps, cachedCloudFarSteps, cachedCloudFuzz, cachedRainDensity = 1f;
+    private float cachedMinConditions = 0.05f, cachedMaxConditions = 0.88f, cachedWindVariability = 0.5f, cachedTurbulenceMultiplier = 1f;
+    private KeyCode cachedConsoleKey = KeyCode.None;
+    private bool cachedConsoleKeyRequiresCtrl;
+    private bool RainVisualsEnabled => FxBus.Profile.RainVisualsEnabled;
     private float nextLocalSample;
-    private bool DarkNightsEnabled => settings == null || settings.DarkNightsEnabled.Value;
+    private bool DarkNightsEnabled => FxBus.Profile.DarkNightsEnabled;
+    private ClimateProfile lastFieldClimate, lastNativeClimate;
     private WeatherNet network;
     private ManualLogSource logger;
 
@@ -56,10 +68,10 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private float lastBroadcastTime;
     private float lastSkyboxUpdateTime;
     private int missionSeed = 1337;
-    private readonly WeatherField field = new WeatherField();
-    private readonly WeatherField forecastField = new WeatherField();
+    private readonly WeatherField field = new WeatherField(1024, 512);
+    private readonly WeatherField forecastField = new WeatherField(256, 128);
     // Native targets sample up to 14 km from the camera; on the live field that would evict its storm/cumulus neighbourhoods each second.
-    private readonly WeatherField nativeField = new WeatherField();
+    private readonly WeatherField nativeField = new WeatherField(128, 128);
     private const float NearSampleMetres = 5f;
     private const int PrewarmOcean = 1;
     private const int PrewarmTerrain = 2;
@@ -80,11 +92,14 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private ProceduralRainEmitter rainEmitter;
     private RainSoundscape rainSound;
     private CanopyDropletEmitter canopyDrops;
+    private readonly CanopyWaterController canopy = new CanopyWaterController();
+    // Compat mirror fields kept in sync with CanopyWaterController for RenderGraphProbe.Canopy SimHook lock.
+    private CanopyShaderDressing canopyShader;
     private IReadOnlyList<CanopySurface> canopySurfaces;
-    private float canopyWetness, canopyDryTime;
+    private float canopyWetness;
+    private int canopyDrawnFrames;
     private float cloudMoisture;
     private float cloudShade;
-    private int canopyAircraftId;
     private readonly TerrainRainDressing terrainRain = new TerrainRainDressing();
     private readonly RainScreen rainScreen = new RainScreen();
     private readonly RainAtmosphere atmosphere = new RainAtmosphere();
@@ -98,12 +113,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private readonly float[] oceanCoreX = new float[4], oceanCoreZ = new float[4], oceanCoreRing = new float[4], oceanCoreStrength = new float[4];
     private bool lightningSuspended;
     private readonly SkyPhenomena phenomena = new SkyPhenomena();
+    private readonly TornadoVisuals tornado = new TornadoVisuals();
     private bool prewarmAttempted;
     private int prewarmMask;
-    private int canopyDrawnFrames;
-    private readonly CanopyShaderDressing canopyShader = new CanopyShaderDressing();
-    private readonly CanopySceneCopy canopyScene = new CanopySceneCopy();
-    private bool canopyShaderLogged;
     private readonly RaycastHit[] shelterHits = new RaycastHit[8];
     private float nextShelterCheck;
     private float rainExposure = 1f;
@@ -113,6 +125,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private float seaAltitudeM;
     private bool overWater;
     private bool sheltered;
+    private LevelInfo lastCloudModeLevel;
+    private int lastVanillaClouds = -1;
+    private float lastCloudHaze = float.NaN;
     private FlightEnvironmentSnapshot environmentSnapshot;
     private int environmentGeneration = 1;
     private float viewDensity, viewPrecipitation, viewCondensation;
@@ -159,6 +174,12 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     internal Texture2D OceanWeatherMap => flightClouds != null ? flightClouds.NearWeatherMap : null;
     internal Texture2D OceanWeatherProfiles => flightClouds != null ? flightClouds.NearWeatherProfiles : null;
     internal float OceanWeatherSpan => flightClouds != null ? flightClouds.NearMapSpan : 0f;
+    internal bool IsClearSkyForShadows =>
+        Field != null && !forcedRainIntensity.HasValue &&
+        Field.SuperstructureCount == 0 && Field.SetStormCount == 0 &&
+        localWeather.SkyCover < 0.02f && localWeather.BackgroundCover < 0.02f &&
+        localWeather.ClusterCover < 0.02f && localWeather.CellCover < 0.02f &&
+        currentConditions < 0.06f && (flightClouds == null || !flightClouds.RainCurtainsEnabled);
 
     internal int FillOceanStormCores(float globalX, float globalZ, float range, Vector4[] destGlobal, out float maxStrength)
     {
@@ -176,7 +197,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         return count;
     }
 
-    public bool IsEnabled => settings != null && settings.Enabled.Value && !WeatherState.Airless && MissionProfile.AllowsModule("weather");
+    public bool IsEnabled => settings != null && cachedEnabled && !WeatherState.Airless && !MapSky.Owns && cachedWeatherModuleAllowed;
 
     internal bool TrySampleView(float globalX, float globalZ, out WeatherViewSample sample)
     {
@@ -202,11 +223,86 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     public void Configure(WeatherSettings weatherSettings, WeatherNet weatherNet, ManualLogSource log, NetHub netHub = null)
     {
+        UnsubscribeSettings();
         settings = weatherSettings;
         network = weatherNet;
         logger = log;
+        if (settings != null && settings.Enabled != null)
+        {
+            subscribedConfig = settings.Enabled.ConfigFile;
+            if (subscribedConfig != null) subscribedConfig.SettingChanged += OnWeatherSettingChanged;
+        }
+        MissionProfile.Changed += OnProfileChanged;
+        RefreshCachedSettings();
+        OnProfileChanged();
         if (network != null) network.Configure(this, netHub);
         Live = this;
+    }
+
+    private void OnProfileChanged() => cachedWeatherModuleAllowed = MissionProfile.AllowsModule("weather");
+
+    private void OnWeatherSettingChanged(object sender, BepInEx.Configuration.SettingChangedEventArgs args)
+    {
+        string section = args?.ChangedSetting?.Definition?.Section;
+        if (section == "Weather") RefreshCachedSettings();
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (subscribedConfig != null)
+        {
+            subscribedConfig.SettingChanged -= OnWeatherSettingChanged;
+            subscribedConfig = null;
+        }
+        MissionProfile.Changed -= OnProfileChanged;
+    }
+
+    private void RefreshCachedSettings()
+    {
+        if (settings == null)
+        {
+            cachedEnabled = cachedRainVisuals = false;
+            cachedDarkNights = cachedRainAtmosphere = true;
+            cachedOceanWaves = cachedTerrainRain = cachedTerrainSnow = cachedCanopyRain = cachedCanopyShader = false;
+            cachedSunShafts = cachedReducedFlashes = cachedCloudHalfRes = cachedCloudTemporal = false;
+            cachedSkyPhenomena = cachedLightning = cachedRainAudio = false;
+            cachedAtmosHaze = cachedCloudSteps = cachedCloudFarSteps = cachedCloudFuzz = 0f;
+            cachedRainDensity = 1f;
+            cachedMinConditions = 0.05f;
+            cachedMaxConditions = 0.88f;
+            cachedWindVariability = 0.5f;
+            cachedTurbulenceMultiplier = 1f;
+            cachedConsoleKey = KeyCode.None;
+            cachedConsoleKeyRequiresCtrl = false;
+            return;
+        }
+        cachedEnabled = settings.Enabled.Value;
+        cachedRainVisuals = settings.RainVisualsEnabled.Value;
+        cachedDarkNights = settings.DarkNightsEnabled.Value;
+        cachedOceanWaves = settings.OceanWavesEnabled.Value;
+        cachedTerrainRain = settings.TerrainRainEnabled.Value;
+        cachedTerrainSnow = settings.TerrainSnowEnabled.Value;
+        cachedCanopyRain = settings.CanopyRainEnabled.Value;
+        cachedCanopyShader = settings.CanopyShaderEnabled.Value;
+        cachedAtmosHaze = settings.AtmosphericHaze.Value;
+        cachedSunShafts = settings.SunShaftsEnabled.Value;
+        cachedReducedFlashes = settings.ReducedFlashes.Value;
+        cachedCloudHalfRes = settings.CloudHalfResolution.Value;
+        cachedCloudTemporal = settings.CloudTemporalUpdate.Value;
+        cachedCloudSteps = settings.CloudSteps.Value;
+        cachedCloudFarSteps = settings.CloudFarSteps.Value;
+        cachedCloudFuzz = settings.CloudFuzz.Value;
+        cachedRainAtmosphere = settings.RainAtmosphereEnabled.Value;
+        cachedSkyPhenomena = settings.SkyPhenomenaEnabled.Value;
+        cachedLightning = settings.LightningEnabled.Value;
+        cachedRainAudio = settings.RainAudioEnabled.Value;
+        cachedRainDensity = settings.RainDensity.Value;
+        cachedMinConditions = settings.MinConditions.Value;
+        cachedMaxConditions = settings.MaxConditions.Value;
+        cachedWindVariability = settings.WindVariability.Value;
+        cachedTurbulenceMultiplier = settings.TurbulenceMultiplier.Value;
+        cachedConsoleKey = settings.ConsoleKey.Value;
+        cachedConsoleKeyRequiresCtrl = settings.ConsoleKeyRequiresCtrl.Value;
     }
 
     internal void RegisterClientEffects(ModuleContext context)
@@ -218,7 +314,19 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         context.AddClientEffect(atmosphere);
         context.AddClientEffect(skyAtmosphere);
         context.AddClientEffect(lightning);
+        canopyShader = canopy.ShaderDressing;
         context.AddClientEffect(canopyShader);
+    }
+
+    internal (int Glass, float Wetness, int DrawnFrames) CanopyProbeSnapshot =>
+        (canopySurfaces != null ? canopySurfaces.Count : 0, canopyWetness, canopyDrawnFrames);
+
+    private void SyncCanopyProbeFields()
+    {
+        canopyShader = canopy.ShaderDressing;
+        canopySurfaces = canopy.Surfaces;
+        canopyWetness = canopy.Wetness;
+        canopyDrawnFrames = canopy.DrawnFrames;
     }
 
     public void ResetForScene()
@@ -249,15 +357,11 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         baselineCaptured = false;
         isManualOverride = false;
         forcedRainIntensity = null;
-        CanopyGlassResolver.ResetForScene();
-        canopySurfaces = null;
-        canopyWetness = 0f;
+        canopy.ResetForScene();
+        SyncCanopyProbeFields();
+        WaterSplashRing.Clear();
+        TreeWindField.Clear();
         cloudMoisture = 0f;
-        canopyAircraftId = 0;
-        canopyShader.Detach();
-        canopyScene.Dispose();
-        canopyShaderLogged = false;
-        canopyDrawnFrames = 0;
         prewarmAttempted = false;
         prewarmMask = 0;
         nextShelterCheck = 0f;
@@ -271,6 +375,12 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         fieldKey = null;
         fieldReady = false;
         fieldUpdated = false;
+        field.ReleaseCache();
+        forecastField.ReleaseCache();
+        nativeField.ReleaseCache();
+        CloudMaps.ReleasePool();
+        lastFieldClimate = null;
+        lastNativeClimate = null;
         radarRain.Clear();
         radarRainKey = null;
         localRainIntensity = 0f;
@@ -288,23 +398,46 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         WeatherState.StormFlash = Vector4.zero;
         WeatherClimate.Local = null;
         Shader.SetGlobalFloat(CloudHazeId, 0f);
+        lastCloudHaze = 0f;
+        lastCloudModeLevel = null;
+        lastVanillaClouds = -1;
+    }
+
+    internal void ReleaseMenuBundles()
+    {
+        skyAtmosphere.Restore();
+        if (flightClouds != null) flightClouds.Restore();
+        sunDisc.Release();
+        sunShafts.Dispose();
+        canopy.ResetForScene();
+        terrainRain.Reset();
+        rainScreen.Release();
+        prewarmAttempted = false;
+        prewarmMask = 0;
+        AtmosphereSky.ReleaseBundles();
+        HighAltitudeSky.Release();
+        CanopyShaderBundle.ReleaseForMenu();
+        SurfaceShaderBundle.Release();
     }
 
     // A joined player has mod weather only once the host sends it; until then the game keeps its own clouds.
     private bool Running => IsEnabled && (GameAccess.IsServer() || Field != null);
 
     private bool VanillaCloudsWanted() =>
-        !Running && !WeatherState.NativeCloudsHeld && !WeatherState.Airless && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
+        !Running && !WeatherState.NativeCloudsHeld && !WeatherState.Airless && !MapSky.Owns && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
 
     private void OnDestroy()
     {
         if (LevelInfo.i != null && PlayerSettings.graphics != null) LevelInfo.i.SetCloudRenderingMode(PlayerSettings.graphics.VolumetricClouds);
+        lastCloudModeLevel = null;
+        lastVanillaClouds = -1;
         environmentSnapshot = default;
         CloseConsole();
         if (ReferenceEquals(Live, this))
         {
             Live = null;
             Shader.SetGlobalFloat(CloudHazeId, 0f);
+            lastCloudHaze = 0f;
         }
         RestoreNativeWeather();
         TeardownRainSystems();
@@ -318,11 +451,19 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         heatHaze.Restore();
         sunShafts.Dispose();
         sunDisc.Release();
-        CanopyGlassResolver.ResetForScene();
+        canopy.ResetForScene();
+        SyncCanopyProbeFields();
+        WaterSplashRing.Clear();
+        TreeWindField.Clear();
         WeatherState.StormFlash = Vector4.zero;
         WeatherClimate.Local = null;
         pendingSync.Clear();
         warned.Clear();
+        UnsubscribeSettings();
+        field.ReleaseCache();
+        forecastField.ReleaseCache();
+        nativeField.ReleaseCache();
+        CloudMaps.ReleasePool();
         flightClouds = null;
         settings = null;
         network = null;
@@ -358,9 +499,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     private void TeardownRainSystems()
     {
         rainScreen.StopVeil();
-        canopyShader.Detach();
-        canopyScene.Dispose();
-        canopyWetness = canopyDryTime = 0f;
+        canopy.TeardownActive();
+        SyncCanopyProbeFields();
         cloudMoisture = cloudShade = cloudPunch = 0f;
         wasInCloud = false;
         viewDensity = viewPrecipitation = viewCondensation = viewSnow = 0f;
@@ -368,6 +508,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         lightning.Reset();
         lightningSuspended = false;
         phenomena.Reset();
+        tornado.ReleaseFx();
         if (rainRoot != null)
         {
             if (rainSound != null) rainSound.Release();
@@ -588,9 +729,10 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         if (Application.isBatchMode || settings == null || !IsEnabled)
             return;
-        int demand = (settings.OceanWavesEnabled.Value ? PrewarmOcean : 0) |
-            (settings.TerrainRainEnabled.Value ? PrewarmTerrain : 0) |
-            (settings.CanopyRainEnabled.Value && settings.CanopyShaderEnabled.Value ? PrewarmCanopy : 0);
+        ref readonly VisualProfile profile = ref FxBus.Profile;
+        int demand = (profile.OceanWavesEnabled ? PrewarmOcean : 0) |
+            (profile.TerrainWetEnabled ? PrewarmTerrain : 0) |
+            (profile.CanopyRainEnabled && cachedCanopyShader ? PrewarmCanopy : 0);
         if (demand == 0)
         {
             // Nothing requested yet; keep the latch clear so enabling ocean/terrain/canopy later can prewarm.
@@ -624,12 +766,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         }
     }
 
-    private void LogCanopyShaderOnce(string message)
-    {
-        if (canopyShaderLogged) return;
-        canopyShaderLogged = true;
-        logger?.LogInfo("[Weather] " + message);
-    }
+    private void LogCanopyInfo(string message) => logger?.LogInfo("[Weather] " + message);
 
     private float EffectiveRainIntensity()
     {
@@ -656,8 +793,17 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         nextFieldUpdate = Time.unscaledTime + 1f;
 
         LevelInfo level = LevelInfo.i;
-        field.Build(fieldKey, missionTime, fieldSpan.x * 0.5f, fieldSpan.y * 0.5f,
-            level != null ? level.timeOfDay : 12f, moving: fieldKey.Dynamic);
+        float halfX = fieldSpan.x * 0.5f;
+        float halfZ = fieldSpan.y * 0.5f;
+        float hour = level != null ? level.timeOfDay : 12f;
+        ClimateProfile climate = WeatherClimate.Local;
+        if (!field.IsBuilt || !ReferenceEquals(field.Key, fieldKey) || fieldKey.Dynamic || field.Moving ||
+            field.HalfX != halfX || field.HalfZ != halfZ || field.HourOfDay != hour ||
+            !ReferenceEquals(lastFieldClimate, climate))
+        {
+            field.Build(fieldKey, missionTime, halfX, halfZ, hour, moving: fieldKey.Dynamic);
+            lastFieldClimate = climate;
+        }
         CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
         if (camera != null)
         {
@@ -760,8 +906,16 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         if (!fieldUpdated || !field.IsBuilt) return;
         var baseline = new NativeBaseline(baselineWindVelocity.x, baselineWindVelocity.y, baselineWindVelocity.z, baselineWindTurbulence,
-            settings.MinConditions.Value, settings.MaxConditions.Value, settings.WindVariability.Value, settings.TurbulenceMultiplier.Value);
-        nativeField.Build(field.Key, field.Time, field.HalfX, field.HalfZ, field.HourOfDay, field.HazeScale, field.Moving);
+            cachedMinConditions, cachedMaxConditions, cachedWindVariability, cachedTurbulenceMultiplier);
+        ClimateProfile climate = WeatherClimate.Local;
+        if (!nativeField.IsBuilt || !ReferenceEquals(nativeField.Key, field.Key) || field.Moving ||
+            nativeField.HalfX != field.HalfX || nativeField.HalfZ != field.HalfZ ||
+            nativeField.HourOfDay != field.HourOfDay || nativeField.HazeScale != field.HazeScale ||
+            !ReferenceEquals(lastNativeClimate, climate))
+        {
+            nativeField.Build(field.Key, field.Time, field.HalfX, field.HalfZ, field.HourOfDay, field.HazeScale, field.Moving);
+            lastNativeClimate = climate;
+        }
         NativeValues values;
         if (GameAccess.IsServer()) values = NativeWeather.Server(nativeField, baseline);
         else
@@ -939,9 +1093,9 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 
     private bool ConsoleKeyPressed()
     {
-        KeyCode key = settings.ConsoleKey.Value;
+        KeyCode key = cachedConsoleKey;
         if (key == KeyCode.None || !Input.GetKeyDown(key)) return false;
-        return !settings.ConsoleKeyRequiresCtrl.Value ||
+        return !cachedConsoleKeyRequiresCtrl ||
                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
     }
 

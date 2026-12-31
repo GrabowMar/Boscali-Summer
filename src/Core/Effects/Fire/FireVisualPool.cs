@@ -7,24 +7,24 @@ namespace BoscaliSummer.Core.Effects.Fire;
 
 internal sealed class CloudDeckSorting
 {
-    private readonly Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
-    private readonly Dictionary<Material, Material> sources = new Dictionary<Material, Material>();
+    private readonly Dictionary<int, Material> copies = new Dictionary<int, Material>();
+    private readonly Dictionary<int, Material> sources = new Dictionary<int, Material>();
 
-    public bool Sync(ParticleSystem[] systems, Vector3 plume, bool behindDeck)
+    public bool Sync(ParticleSystem[] systems, ParticleSystemRenderer[] renderers, Vector3 plume, bool behindDeck, float? deckHeight = null)
     {
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         if (systems == null || level == null || cameras == null) return behindDeck;
 
         bool behind = CloudDeckPolicy.IsBehindDeck(
-            cameras.transform.position.y, plume.y, Datum.LocalSeaY + level.cloudHeight);
+            cameras.transform.position.y, plume.y, Datum.LocalSeaY + (deckHeight ?? level.cloudHeight));
         if (behind == behindDeck) return behind;
 
         for (int i = 0; i < systems.Length; i++)
         {
-            ParticleSystemRenderer renderer = systems[i] != null
-                ? systems[i].GetComponent<ParticleSystemRenderer>()
-                : null;
+            ParticleSystemRenderer renderer = renderers != null && i < renderers.Length
+                ? renderers[i]
+                : (systems[i] != null ? systems[i].GetComponent<ParticleSystemRenderer>() : null);
             Material current = renderer != null ? renderer.sharedMaterial : null;
             if (current == null) continue;
             Material target = behind ? BehindDeck(current) : Vanilla(current);
@@ -43,17 +43,18 @@ internal sealed class CloudDeckSorting
 
     private Material BehindDeck(Material material)
     {
-        if (sources.ContainsKey(material)) return material;
+        int id = material.GetInstanceID();
+        if (sources.ContainsKey(id)) return material;
         Material copy;
-        if (!copies.TryGetValue(material, out copy) || copy == null)
+        if (!copies.TryGetValue(id, out copy) || copy == null)
         {
             copy = new Material(material)
             {
                 name = material.name + " (behind cloud deck)",
                 renderQueue = CloudDeckPolicy.BehindDeckQueue
             };
-            copies[material] = copy;
-            sources[copy] = material;
+            copies[id] = copy;
+            sources[copy.GetInstanceID()] = material;
         }
         return copy;
     }
@@ -61,7 +62,7 @@ internal sealed class CloudDeckSorting
     private Material Vanilla(Material material)
     {
         Material source;
-        return sources.TryGetValue(material, out source) && source != null ? source : material;
+        return sources.TryGetValue(material.GetInstanceID(), out source) && source != null ? source : material;
     }
 }
 
@@ -72,7 +73,9 @@ internal sealed class CloudDeckSorting
 internal abstract class ParticleVisual
 {
     public GameObject Root;
+    public Transform RootTransform;
     public ParticleSystem[] Systems;
+    public ParticleSystemRenderer[] Renderers;
     public float[] BaseRates;
     public bool Active;
     public bool Sleeping;
@@ -114,7 +117,20 @@ internal abstract class ParticleVisual
 
     public void SetPosition(GlobalPosition position)
     {
-        if (Root != null) Root.transform.position = position.ToLocalPosition();
+        if (Root != null)
+        {
+            Transform t = RootTransform != null ? RootTransform : Root.transform;
+            t.position = position.ToLocalPosition();
+        }
+    }
+
+    public void SetLocalPosition(Vector3 localPosition)
+    {
+        if (Root != null)
+        {
+            Transform t = RootTransform != null ? RootTransform : Root.transform;
+            t.position = localPosition;
+        }
     }
 
     public void Retire()
@@ -142,6 +158,12 @@ internal sealed class FireVisualPool
         public Vector3[] BaseShapes;
         public ParticleSystem.MinMaxCurve[] BaseSizes;
         public ParticleSystem.MinMaxCurve[] BaseLifetimes;
+        public ParticleSystem.MainModule[] MainModules;
+        public ParticleSystem.EmissionModule[] EmissionModules;
+        public ParticleSystem.ShapeModule[] ShapeModules;
+        public ParticleSystem.VelocityOverLifetimeModule[] VelocityModules;
+        public ParticleSystem.NoiseModule[] NoiseModules;
+        public bool[] LayerHasNoise;
         public Light Light;
         public float FlameIntensity;
         public bool Forest;
@@ -162,6 +184,7 @@ internal sealed class FireVisualPool
         private readonly List<int> frontTriangles = new List<int>(FireFrontCell.MaximumVertices * 6);
         private float frontFraction = 1f;
         private bool constantsApplied, appliedForest;
+        private bool noiseActive = true;
         private float appliedSize, appliedLifetime;
         private Vector3 appliedWind;
 
@@ -226,9 +249,11 @@ internal sealed class FireVisualPool
         public void SetLight(bool enabled)
         {
             if (Light == null) return;
-            Light.enabled = enabled && FlameIntensity > 0.025f && CameraDistance <= 1200f && (!Forest || frontFraction > 0f);
-            if (!Light.enabled || Root == null) return;
-            float seed = Root.transform.position.x * 0.001f + Root.transform.position.z * 0.002f;
+            bool want = enabled && FlameIntensity > 0.025f && CameraDistance <= 1200f && (!Forest || frontFraction > 0f);
+            if (Light.enabled != want) Light.enabled = want;
+            if (!want || Root == null) return;
+            Vector3 pos = (RootTransform != null ? RootTransform : Root.transform).position;
+            float seed = pos.x * 0.001f + pos.z * 0.002f;
             float flicker = 0.72f + Mathf.PerlinNoise(seed, Time.timeSinceLevelLoad * 2.7f) * 0.28f;
             Light.intensity = (0.25f + 2.35f * FlameIntensity) * flicker * LightScale;
             Light.range = Mathf.Lerp(14f, Forest ? 54f : 32f, FlameIntensity) * LightScale *
@@ -283,7 +308,7 @@ internal sealed class FireVisualPool
         {
             if (Systems == null || BaseRates == null) return;
             if (Root != null && Deck != null)
-                BehindDeck = Deck.Sync(Systems, Root.transform.position, BehindDeck);
+                BehindDeck = Deck.Sync(Systems, Renderers, (RootTransform != null ? RootTransform : Root.transform).position, BehindDeck);
             if (Cell != null && Forest && frontFraction <= 0f)
             {
                 FlameIntensity = 0f;
@@ -291,15 +316,22 @@ internal sealed class FireVisualPool
                 {
                     ParticleSystem ps = Systems[i];
                     if (ps == null) continue;
-                    ParticleSystem.EmissionModule em = ps.emission;
-                    em.rateOverTimeMultiplier = 0f;
+                    EmissionModules[i].rateOverTimeMultiplier = 0f;
                     if (ps.particleCount == 0 && ps.isPlaying) ps.Pause(false);
                 }
                 return;
             }
+            bool wantNoise = CameraDistance <= 600f;
+            if (wantNoise != noiseActive && NoiseModules != null && LayerHasNoise != null)
+            {
+                noiseActive = wantNoise;
+                for (int i = 0; i < NoiseModules.Length && i < LayerHasNoise.Length; i++)
+                    if (LayerHasNoise[i]) NoiseModules[i].enabled = wantNoise;
+            }
+            float now = Time.timeSinceLevelLoad;
             float growth = Smooth01(ageSeconds / Mathf.Max(GrowthSeconds, 1f));
             float flameEnd = Smooth01(remainingFraction / 0.22f);
-            float flare = 0.76f + Mathf.PerlinNoise(FlickerSeed, Time.timeSinceLevelLoad * 0.38f) * 0.34f;
+            float flare = 0.76f + Mathf.PerlinNoise(FlickerSeed, now * 0.38f) * 0.34f;
             FlameIntensity = (0.018f + growth * 0.982f) * flameEnd * EmissionScale * flare;
             if (Forest && Cell == null)
                 FlameIntensity *= Mathf.Lerp(1f, 1.30f, (ClusterScale - 1f) / 2f);
@@ -322,11 +354,17 @@ internal sealed class FireVisualPool
             {
                 ParticleSystem system = Systems[i];
                 if (system == null) continue;
-                if (!Sleeping && !system.isPlaying) system.Play(false);
                 bool ember = i == 3;
+                float layerDistFade = ember ? emberDistFade : (i == 0 ? coreDistFade : 1f);
+                if (layerDistFade <= 0f && !refresh && !windChanged)
+                {
+                    EmissionModules[i].rateOverTimeMultiplier = 0f;
+                    if (system.particleCount == 0 && system.isPlaying) system.Pause(false);
+                    continue;
+                }
                 if (refresh)
                 {
-                    ParticleSystem.MainModule main = system.main;
+                    ref ParticleSystem.MainModule main = ref MainModules[i];
                     if (Forest)
                     {
                         main.startLifetime = new ParticleSystem.MinMaxCurve(
@@ -351,28 +389,33 @@ internal sealed class FireVisualPool
                         main.startSizeMultiplier = SizeScale;
                     }
                 }
-                ParticleSystem.EmissionModule emission = system.emission;
-                float layerPulse = Forest ? 0.65f + Mathf.PerlinNoise(
-                    FlickerSeed + i * 7.31f, Time.timeSinceLevelLoad * (ember ? 0.45f : 1.1f)) * 0.7f : 1f;
-                float layerDistFade = ember ? emberDistFade : (i == 0 ? coreDistFade : 1f);
-                emission.rateOverTimeMultiplier = BaseRates[i] * (ember ? Mathf.Max(FlameIntensity, smoulder) : FlameIntensity) *
-                    layerPulse * (Cell == null ? 1f : frontFraction) * LodScale * layerDistFade * FxBus.Scales.Particles;
-                if (!cellShape)
+                float layerPulse = layerDistFade > 0f && Forest ? 0.65f + Mathf.PerlinNoise(
+                    FlickerSeed + i * 7.31f, now * (ember ? 0.45f : 1.1f)) * 0.7f : 1f;
+                float rate = ember && !FxBus.Profile.FireEmbersEnabled ? 0f : BaseRates[i] * (ember ? Mathf.Max(FlameIntensity, smoulder) : FlameIntensity) *
+                    layerPulse * (Cell == null ? 1f : frontFraction) * LodScale * layerDistFade * FxBus.Profile.ParticleScale;
+                EmissionModules[i].rateOverTimeMultiplier = rate;
+                if (rate <= 0f)
                 {
-                    ParticleSystem.ShapeModule shape = system.shape;
-                    shape.scale = new Vector3(
+                    if (system.particleCount == 0 && system.isPlaying) system.Pause(false);
+                }
+                else if (!Sleeping && !system.isPlaying)
+                {
+                    system.Play(false);
+                }
+                if (!cellShape && (rate > 0f || refresh))
+                {
+                    ShapeModules[i].scale = new Vector3(
                         BaseShapes[i].x * spread,
                         BaseShapes[i].y,
                         BaseShapes[i].z * spread);
                 }
                 if (!windChanged) continue;
-                ParticleSystem.VelocityOverLifetimeModule velocity = system.velocityOverLifetime;
                 float drift = Forest && ember ? 0.55f : 0.16f;
                 float driftX = (Forest ? Mathf.Clamp(wind.x, -18f, 18f) : wind.x) * drift;
                 float driftZ = (Forest ? Mathf.Clamp(wind.z, -18f, 18f) : wind.z) * drift;
 
-                velocity.x = new ParticleSystem.MinMaxCurve(driftX, driftX);
-                velocity.z = new ParticleSystem.MinMaxCurve(driftZ, driftZ);
+                VelocityModules[i].x = new ParticleSystem.MinMaxCurve(driftX, driftX);
+                VelocityModules[i].z = new ParticleSystem.MinMaxCurve(driftZ, driftZ);
             }
             constantsApplied = true;
             if (windChanged) appliedWind = wind;
@@ -493,21 +536,44 @@ internal sealed class FireVisualPool
 
         var sizes = new ParticleSystem.MinMaxCurve[systems.Count];
         var lifetimes = new ParticleSystem.MinMaxCurve[systems.Count];
+        var mainModules = new ParticleSystem.MainModule[systems.Count];
+        var emissionModules = new ParticleSystem.EmissionModule[systems.Count];
+        var shapeModules = new ParticleSystem.ShapeModule[systems.Count];
+        var velocityModules = new ParticleSystem.VelocityOverLifetimeModule[systems.Count];
+        var noiseModules = new ParticleSystem.NoiseModule[systems.Count];
+        var layerHasNoise = new bool[systems.Count];
+        var renderers = new ParticleSystemRenderer[systems.Count];
         for (int i = 0; i < systems.Count; i++)
         {
-            sizes[i] = systems[i].main.startSize;
-            lifetimes[i] = systems[i].main.startLifetime;
+            ParticleSystem ps = systems[i];
+            mainModules[i] = ps.main;
+            emissionModules[i] = ps.emission;
+            shapeModules[i] = ps.shape;
+            velocityModules[i] = ps.velocityOverLifetime;
+            noiseModules[i] = ps.noise;
+            layerHasNoise[i] = noiseModules[i].enabled;
+            sizes[i] = mainModules[i].startSize;
+            lifetimes[i] = mainModules[i].startLifetime;
+            renderers[i] = ps.GetComponent<ParticleSystemRenderer>();
         }
 
         return new Visual
         {
             Root = root,
+            RootTransform = root.transform,
             Systems = systems.ToArray(),
+            Renderers = renderers,
             Deck = deck,
             BaseRates = rates.ToArray(),
             BaseShapes = shapes.ToArray(),
             BaseSizes = sizes,
             BaseLifetimes = lifetimes,
+            MainModules = mainModules,
+            EmissionModules = emissionModules,
+            ShapeModules = shapeModules,
+            VelocityModules = velocityModules,
+            NoiseModules = noiseModules,
+            LayerHasNoise = layerHasNoise,
             Light = light
         };
     }
@@ -528,70 +594,78 @@ internal sealed class FireVisualPool
 
         void ScanPrefab(GameObject prefab)
         {
-            if (prefab == null || !seen.Add(prefab)) return;
+            if (flameScore >= 85 || prefab == null || !seen.Add(prefab)) return;
             particles.Clear();
             prefab.GetComponentsInChildren(true, particles);
-            for (int e = 0; e < particles.Count; e++)
+            for (int e = 0; e < particles.Count && flameScore < 85; e++)
             {
                 DamageParticles effect = particles[e];
                 if (effect == null) continue;
+                string effectName = effect.name;
+                bool effectFire = ContainsIgnoreCase(effectName, "fire") || ContainsIgnoreCase(effectName, "flame");
                 systems.Clear();
                 effect.GetComponentsInChildren(true, systems);
-                for (int i = 0; i < systems.Count; i++)
+                for (int i = 0; i < systems.Count && flameScore < 85; i++)
                 {
+                    string sysName = systems[i].name;
+                    if (!effectFire && !ContainsIgnoreCase(sysName, "fire") && !ContainsIgnoreCase(sysName, "flame"))
+                        continue;
                     ParticleSystemRenderer renderer = systems[i].GetComponent<ParticleSystemRenderer>();
                     if (renderer == null || renderer.sharedMaterial == null) continue;
-                    string path = (effect.name + "/" + systems[i].name).ToLowerInvariant();
-                    if (path.Contains("fire") || path.Contains("flame"))
-                    {
-                        int score = ScoreMaterial(path);
-                        if (score > flameScore) { flameScore = score; flameMaterial = renderer.sharedMaterial; flameTemplate = systems[i]; }
-                    }
+                    int score = ScoreMaterial(effectName, sysName);
+                    if (score > flameScore) { flameScore = score; flameMaterial = renderer.sharedMaterial; flameTemplate = systems[i]; }
                 }
             }
         }
 
         void ScanUnit(UnitDefinition def)
         {
-            if (def == null || def.unitPrefab == null) return;
+            if (flameScore >= 85 || def == null || def.unitPrefab == null) return;
             ScanPrefab(def.unitPrefab);
+            if (flameScore >= 85) return;
             Building building = def.unitPrefab.GetComponentInChildren<Building>(true);
             if (building != null) ScanPrefab(building.wreckage);
+            if (flameScore >= 85) return;
             parts.Clear();
             def.unitPrefab.GetComponentsInChildren(true, parts);
-            for (int i = 0; i < parts.Count; i++)
+            for (int i = 0; i < parts.Count && flameScore < 85; i++)
             {
                 UnitPart part = parts[i];
                 if (part == null) continue;
                 if (part.damageEffects != null)
-                    for (int d = 0; d < part.damageEffects.Count; d++)
+                    for (int d = 0; d < part.damageEffects.Count && flameScore < 85; d++)
                         if (part.damageEffects[d] != null) ScanPrefab(part.damageEffects[d].prefab);
                 if (part.disintegrationEffects != null)
-                    for (int d = 0; d < part.disintegrationEffects.Length; d++)
+                    for (int d = 0; d < part.disintegrationEffects.Length && flameScore < 85; d++)
                         ScanPrefab(part.disintegrationEffects[d]);
             }
         }
 
         if (encyclopedia.buildings != null)
-            for (int i = 0; i < encyclopedia.buildings.Count; i++) ScanUnit(encyclopedia.buildings[i]);
+            for (int i = 0; i < encyclopedia.buildings.Count && flameScore < 85; i++) ScanUnit(encyclopedia.buildings[i]);
         if (encyclopedia.vehicles != null)
-            for (int i = 0; i < encyclopedia.vehicles.Count; i++) ScanUnit(encyclopedia.vehicles[i]);
+            for (int i = 0; i < encyclopedia.vehicles.Count && flameScore < 85; i++) ScanUnit(encyclopedia.vehicles[i]);
         if (encyclopedia.aircraft != null)
-            for (int i = 0; i < encyclopedia.aircraft.Count; i++) ScanUnit(encyclopedia.aircraft[i]);
+            for (int i = 0; i < encyclopedia.aircraft.Count && flameScore < 85; i++) ScanUnit(encyclopedia.aircraft[i]);
         if (encyclopedia.ships != null)
-            for (int i = 0; i < encyclopedia.ships.Count; i++) ScanUnit(encyclopedia.ships[i]);
+            for (int i = 0; i < encyclopedia.ships.Count && flameScore < 85; i++) ScanUnit(encyclopedia.ships[i]);
 
         Plugin.Logger.LogInfo($"Fire flame material ready: {flameMaterial != null} " +
             $"(flipbook {DescribeFlipbook(flameTemplate)}).");
     }
 
-    private static int ScoreMaterial(string path)
+    private static bool ContainsIgnoreCase(string value, string needle) =>
+        !string.IsNullOrEmpty(value) && value.IndexOf(needle, System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+    private static int ScoreMaterial(string effectName, string sysName)
     {
-        int score = path.Contains("flame") ? 60 : 40;
-        if (path.Contains("damage") || path.Contains("burn")) score += 25;
-        if (path.Contains("engine")) score += 8;
+        int score = ContainsIgnoreCase(effectName, "flame") || ContainsIgnoreCase(sysName, "flame") ? 60 : 40;
+        if (ContainsIgnoreCase(effectName, "damage") || ContainsIgnoreCase(sysName, "damage") ||
+            ContainsIgnoreCase(effectName, "burn") || ContainsIgnoreCase(sysName, "burn")) score += 25;
+        if (ContainsIgnoreCase(effectName, "engine") || ContainsIgnoreCase(sysName, "engine")) score += 8;
         for (int i = 0; i < ExplosiveKeywords.Length; i++)
-            if (path.Contains(ExplosiveKeywords[i])) score -= 80;
+            if (ContainsIgnoreCase(effectName, ExplosiveKeywords[i]) || ContainsIgnoreCase(sysName, ExplosiveKeywords[i]))
+                score -= 80;
         return score;
     }
 
@@ -660,6 +734,13 @@ internal sealed class FireVisualPool
         ParticleSystem.SizeOverLifetimeModule sizeOverLife = system.sizeOverLifetime;
         sizeOverLife.enabled = true;
         sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, EmberSizeCurve());
+        if (system.TryGetComponent(out ParticleSystemRenderer emberRenderer))
+        {
+            // Render embers as crisp rising glowing spark streaks instead of square billboards.
+            emberRenderer.renderMode = ParticleSystemRenderMode.Stretch;
+            emberRenderer.velocityScale = 0.042f;
+            emberRenderer.lengthScale = 1.45f;
+        }
         Register(system, shapeScale, rate, systems, rates, shapes);
     }
 

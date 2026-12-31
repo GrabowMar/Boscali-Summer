@@ -1,6 +1,7 @@
 using UnityEngine;
-using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
@@ -29,7 +30,8 @@ internal sealed class SkyPhenomena
 
     internal void Tick(Camera camera, float sunUp, float clearSky, float auroraNight, uint missionSeed, float realTime, float moonlight = 0f)
     {
-        if (Application.isBatchMode || camera == null) { Reset(); return; }
+        int auroraCap = Mathf.Clamp(FxBus.Profile.SkyPhenomenaMax, 0, AuroraMax);
+        if (Application.isBatchMode || camera == null || auroraCap <= 0) { Reset(); return; }
         seed = missionSeed;
         lastCameraPos = camera.transform.position;
 
@@ -50,12 +52,12 @@ internal sealed class SkyPhenomena
         float shimmer = 0.92f + 0.08f * Mathf.Sin(realTime * 0.13f) * Mathf.Sin(realTime * 0.31f + 1.3f);
         auroraMaterial.SetFloat(IntensityId, 0.9f * AuroraLevel * shimmer);
         spriteMaterial.SetFloat(IntensityId, 2.5f * night);
-        if (AuroraLevel > 0.001f) EmitAurora(AuroraMax); // the whole curtain, faint at first: a few lone rays look like falling flares
+        if (AuroraLevel > 0.001f) EmitAurora(auroraCap); // the whole curtain, faint at first: a few lone rays look like falling flares
     }
 
     internal void Strike(Vector3 cameraGlobal, in LightningEvent strike)
     {
-        if (night < 0.5f || strike.Top < 8000f) return;
+        if (FxBus.Profile.SkyPhenomenaMax <= 0 || night < 0.5f || strike.Top < 8000f) return;
         float dx = strike.X - cameraGlobal.x, dz = strike.Z - cameraGlobal.z;
         float range = Mathf.Sqrt(dx * dx + dz * dz);
         if (range < 30000f || range > 220000f) return;

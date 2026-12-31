@@ -18,7 +18,9 @@ internal sealed class HangarSetupsPage : HangarPage
     private AvSection savedTitle, readyTitle;
     private AvField name;
     private AvButtons save;
-    private AvNote empty;
+    private AvEmpty empty;
+    // The setup used last. Two with the same content must not both look fitted.
+    private HangarPreset last;
     private Row asking;
     private bool askingDelete;
 
@@ -71,17 +73,14 @@ internal sealed class HangarSetupsPage : HangarPage
             detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall);
             AvText.Fit(detail, false);
             detail.overflowMode = TextOverflowModes.Ellipsis;
-            activeBadge = AvFrame.Add(Rect, "ActiveBadge", default);
-            activeBadge.Radius = 2f;
-            activeBadge.Stroke = 1f;
-            activeBadge.Bracket = 0f;
+            activeBadge = Badge(Rect, "ActiveBadge");
             activeText = AvText.Make(activeBadge.rectTransform, "Label", AvTextRole.Micro, MfdStrings.Hangar.SetupCurrentBadge, TextAlignmentOptions.Center);
             AvText.Fit(activeText, false);
             AvLay.Fill(activeText.rectTransform);
             if (replace != null)
             {
-                Replace = AvControl.Make(Rect, new AvControl.Spec("", replace, AvButtonStyle.Default, AvIcon.DeviceFloppy));
-                Delete = AvControl.Make(Rect, new AvControl.Spec("", delete, AvButtonStyle.Default, AvIcon.Trash));
+                Replace = AvControl.Make(Rect, new AvControl.Spec("", replace, AvButtonStyle.Quiet, AvIcon.DeviceFloppy));
+                Delete = AvControl.Make(Rect, new AvControl.Spec("", delete, AvButtonStyle.Quiet, AvIcon.Trash));
             }
             Restyle();
         }
@@ -103,7 +102,7 @@ internal sealed class HangarSetupsPage : HangarPage
             if (Replace == null) return;
             Replace.Armed = replacing;
             Delete.Armed = deleting;
-            Delete.SetStyle(deleting ? AvButtonStyle.Danger : AvButtonStyle.Default);
+            Delete.SetStyle(deleting ? AvButtonStyle.Danger : AvButtonStyle.Quiet);
             AvTip.Set(Replace.Rect, replacing ? MfdStrings.Hangar.ConfirmReplaceTip : MfdStrings.Hangar.ReplaceSetupTip);
             AvTip.Set(Delete.Rect, deleting ? MfdStrings.Hangar.ConfirmDeleteTip : MfdStrings.Hangar.DeleteSetupTip);
             if (replacing) AvText.Set(detail, MfdStrings.Hangar.ConfirmReplaceDetail);
@@ -113,24 +112,23 @@ internal sealed class HangarSetupsPage : HangarPage
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float buttons = Replace != null ? 82f : 0f;
+            float buttons = Replace != null ? 92f : 0f;
             float badgeW = isCurrent ? Mathf.Clamp(AvText.Width(activeText) + 12f, 52f, 72f) : 0f;
             float badgeRight = Replace != null ? slot.W - buttons - 8f : slot.W - 12f;
             float titleW = Mathf.Max(40f, slot.W - 24f - buttons - (isCurrent ? badgeW + 10f : 0f));
-            AvLay.Place(title, 14f, 5f, titleW, 22f);
-            AvLay.Place(detail, 14f, 27f, slot.W - 24f - buttons, 18f);
-            if (isCurrent) AvLay.Place(activeBadge.rectTransform, badgeRight - badgeW, 7f, badgeW, 18f);
+            AvLay.Place(title, 10f, 6f, titleW, 22f);
+            AvLay.Place(detail, 10f, 29f, slot.W - 24f - buttons, 18f);
+            if (isCurrent) AvLay.Place(activeBadge.rectTransform, badgeRight - badgeW, 8f, badgeW, 18f);
             if (Replace == null) return;
-            AvLay.Place(Replace.Rect, slot.W - 80f, 9f, 36f, 32f);
-            AvLay.Place(Delete.Rect, slot.W - 42f, 9f, 36f, 32f);
+            AvLay.Place(Replace.Rect, slot.W - 90f, 11f, 36f, 32f);
+            AvLay.Place(Delete.Rect, slot.W - 42f, 11f, 36f, 32f);
         }
 
         protected override void Ink(Color ink, Color dim)
         {
             title.color = ink;
             detail.color = problem ? AvInk.State(AvState.Caution) : dim;
-            activeBadge.Paint(AvInk.Select.WithAlpha(.16f), AvInk.Select.WithAlpha(.72f));
-            activeText.color = AvInk.Select;
+            PaintBadge(activeBadge, activeText, ink);
             if (Replace == null) return;
             Replace.Restyle();
             Delete.Restyle();
@@ -146,22 +144,23 @@ internal sealed class HangarSetupsPage : HangarPage
         Flow.Add(new SaveRow(Flow.Content, name, save.Controls[0]));
         AvLay.Show(save.Rect, false);
         savedTitle = Flow.Section(AvIcon.Bookmark, MfdStrings.Hangar.SavedForAircraft);
-        empty = Flow.Add(new AvNote(Flow.Content, AvTextRole.Prose));
-        empty.Set(MfdStrings.Hangar.SetupsEmpty);
-        savedGrid = Flow.Add(new HangarCards(Flow.Content, 1, 50f));
+        // The ready-made setups follow below, so the drawing stays small.
+        empty = Flow.Add(new AvEmpty(Flow.Content, AvIcon.Bookmark, MfdPlate.Board, MfdStrings.Hangar.SetupsEmpty, artSide: 150f) { Grow = 0f });
+        savedGrid = Flow.Add(new HangarCards(Flow.Content, 1, 54f));
         readyTitle = Flow.Section(AvIcon.Clipboard, MfdStrings.Hangar.ReadyMade, MfdStrings.Hangar.ReadyMadeCaption);
-        readyGrid = Flow.Add(new HangarCards(Flow.Content, 1, 50f));
+        readyGrid = Flow.Add(new HangarCards(Flow.Content, 1, 54f));
     }
 
     public override void Refresh()
     {
+        HangarPreset fitted = Fitted();
         savedShown.Clear();
         for (int i = 0; i < HangarPresets.Slots; i++)
         {
             HangarPreset setup = Model.Saved(i);
             if (setup == null) { saved[i]?.SetShown(false); continue; }
             Row row = saved[i] ??= Make(i);
-            row.Bind(setup.Name, Model.Describe(setup), Model.Problem(setup), Model.IsCurrent(setup));
+            row.Bind(setup.Name, Model.Describe(setup), Model.Problem(setup), setup == fitted);
             row.Ask(asking == row && !askingDelete, asking == row && askingDelete);
             savedShown.Add(row);
         }
@@ -175,7 +174,7 @@ internal sealed class HangarSetupsPage : HangarPage
             if (i == ready.Count) ready.Add(MakeReady(i));
             if (i >= Model.ReadyMadeCount) { ready[i].SetShown(false); continue; }
             HangarPreset setup = Model.ReadyMade(i);
-            ready[i].Bind(setup.Name, MfdStrings.Hangar.SetupSummary(Model.FormatStores(setup), HangarConsole.Percent(setup.Fuel), 0), Model.Problem(setup), Model.IsCurrent(setup));
+            ready[i].Bind(setup.Name, MfdStrings.Hangar.SetupSummary(Model.FormatStores(setup), HangarConsole.Percent(setup.Fuel), 0), Model.Problem(setup), setup == fitted);
             readyShown.Add(ready[i]);
         }
         readyGrid.Set(readyShown);
@@ -185,6 +184,17 @@ internal sealed class HangarSetupsPage : HangarPage
         save.Controls[0].Interactable = room;
         AvTip.Set(save.Controls[0].Rect, room ? "" : MfdStrings.Hangar.AllSlotsTaken);
         name.Rect.GetComponent<TMP_InputField>().placeholder.GetComponent<TMP_Text>().text = Model.FreeName();
+    }
+
+    private HangarPreset Fitted()
+    {
+        HangarPreset fitted = null;
+        for (int i = 0; i < HangarPresets.Slots + Model.ReadyMadeCount; i++)
+        {
+            HangarPreset setup = i < HangarPresets.Slots ? Model.Saved(i) : Model.ReadyMade(i - HangarPresets.Slots);
+            if (setup != null && Model.IsCurrent(setup) && (fitted == null || setup == last)) fitted = setup;
+        }
+        return fitted;
     }
 
     public override void Close() => asking = null;
@@ -201,14 +211,14 @@ internal sealed class HangarSetupsPage : HangarPage
     {
         Row row = null;
         row = new Row(savedGrid.Rect, () => Ask(row, slot, false), () => Ask(row, slot, true));
-        row.Clicked = () => { asking = null; Model.Act(() => Model.Restore(Model.Saved(slot))); };
+        row.Clicked = () => { asking = null; last = Model.Saved(slot); Model.Act(() => Model.Restore(last)); };
         Console.Ticker.Register(row);
         return row;
     }
 
     private Row MakeReady(int index)
     {
-        var row = new Row(readyGrid.Rect, null, null) { Clicked = () => Model.Act(() => Model.Restore(Model.ReadyMade(index))) };
+        var row = new Row(readyGrid.Rect, null, null) { Clicked = () => { last = Model.ReadyMade(index); Model.Act(() => Model.Restore(last)); } };
         Console.Ticker.Register(row);
         return row;
     }
@@ -224,7 +234,7 @@ internal sealed class HangarSetupsPage : HangarPage
             return;
         }
         asking = null;
-        Model.Act(() => { if (delete) Model.Forget(slot); else Model.Save(slot, null); });
+        Model.Act(() => { if (delete) Model.Forget(slot); else Keep(slot, null); });
     }
 
     private void SaveNew()
@@ -234,6 +244,13 @@ internal sealed class HangarSetupsPage : HangarPage
         string typed = name.Text;
         name.Text = "";
         asking = null;
-        Model.Act(() => Model.Save(slot, typed));
+        Model.Act(() => Keep(slot, typed));
+    }
+
+    private void Keep(int slot, string typed)
+    {
+        Model.Save(slot, typed);
+        last = Model.Saved(slot);
+        Refresh();
     }
 }

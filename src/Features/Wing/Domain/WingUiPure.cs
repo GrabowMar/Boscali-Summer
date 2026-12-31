@@ -915,14 +915,53 @@ internal static class WingHudText
     {
         if (!(seconds < BingoShowSeconds)) return "";
         int s = Math.Max(0, (int)seconds);
-        return string.Format(CultureInfo.InvariantCulture, "B {0}:{1:00}", s / 60, s % 60);
+        int min = s / 60;
+        int sec = s % 60;
+        Span<char> buf = stackalloc char[24];
+        buf[0] = 'B';
+        buf[1] = ' ';
+        int pos = 2;
+        min.TryFormat(buf.Slice(pos), out int mw, ReadOnlySpan<char>.Empty, CultureInfo.InvariantCulture);
+        pos += mw;
+        buf[pos++] = ':';
+        buf[pos++] = (char)('0' + sec / 10);
+        buf[pos++] = (char)('0' + sec % 10);
+        return new string(buf.Slice(0, pos));
     }
 
     public static string Member(int slot, string phase, float slotErrorM, string binding, string bingo) =>
         Member(slot, phase, slotErrorM, string.IsNullOrEmpty(bingo) ? binding : string.IsNullOrEmpty(binding) ? bingo : bingo + " " + binding);
 
-    public static string Member(int slot, string phase, float slotErrorM, string binding) =>
-        string.Format(CultureInfo.InvariantCulture, "{0}  {1,-6} {2,5:0}m  {3}", slot + 2, phase, slotErrorM, binding).TrimEnd();
+    public static string Member(int slot, string phase, float slotErrorM, string binding)
+    {
+        string p = phase ?? string.Empty;
+        string b = binding ?? string.Empty;
+        if (p.Length + b.Length > 96)
+            return string.Format(CultureInfo.InvariantCulture, "{0}  {1,-6} {2,5:0}m  {3}", slot + 2, phase, slotErrorM, binding).TrimEnd();
+
+        Span<char> num = stackalloc char[32];
+        Span<char> buf = stackalloc char[144];
+        int pos = 0;
+        (slot + 2).TryFormat(buf.Slice(pos), out int sw, ReadOnlySpan<char>.Empty, CultureInfo.InvariantCulture);
+        pos += sw;
+        buf[pos++] = ' ';
+        buf[pos++] = ' ';
+        p.AsSpan().CopyTo(buf.Slice(pos));
+        pos += p.Length;
+        for (int pad = p.Length; pad < 6; pad++) buf[pos++] = ' ';
+        buf[pos++] = ' ';
+        slotErrorM.TryFormat(num, out int ew, "0", CultureInfo.InvariantCulture);
+        for (int pad = ew; pad < 5; pad++) buf[pos++] = ' ';
+        num.Slice(0, ew).CopyTo(buf.Slice(pos));
+        pos += ew;
+        buf[pos++] = 'm';
+        buf[pos++] = ' ';
+        buf[pos++] = ' ';
+        b.AsSpan().CopyTo(buf.Slice(pos));
+        pos += b.Length;
+        while (pos > 0 && char.IsWhiteSpace(buf[pos - 1])) pos--;
+        return new string(buf.Slice(0, pos));
+    }
 
     private static string Short(ConstraintId id)
     {

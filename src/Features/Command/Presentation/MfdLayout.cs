@@ -8,7 +8,7 @@ internal static class MfdLayout
 {
     public const float Edge = 8f;
     public const float Gap = 8f;
-    public const float RailWidth = 188f;
+    public const float RailWidth = 204f;
     public const float RailFoldedWidth = 56f;
     public const float NewsTickerHeight = 30f;
     private const float NewsTickerGap = 6f;
@@ -58,38 +58,37 @@ internal static class MfdLayout
         bool codesOnly = folded || readableWidth < 960f;
         bool namesOnly = !codesOnly && readableWidth < 1510f;
         float railScale = Mathf.Clamp(1f / ppu, 1f, 1.45f);
-        float railWidth = (codesOnly ? RailFoldedWidth : namesOnly ? 128f : Mathf.Clamp(w * .118f, 148f, RailWidth)) * railScale;
+        float railWidth = (codesOnly ? RailFoldedWidth : namesOnly ? 144f : Mathf.Clamp(w * .118f, 164f, RailWidth)) * railScale;
         float innerHeight = Mathf.Max(0f, h - Edge * 2f);
 
-        var rail = new Rect(left + Edge, top - Edge, railWidth, innerHeight);
+        // Rail, page and event line form one pane that runs off the left, top and bottom of the screen.
+        var rail = new Rect(left, top, railWidth, h);
 
         Rect panel;
         Rect log;
         float panelScale = 1f;
         if (folded)
         {
-            panel = new Rect(rail.xMax + Gap, top - Edge, 0f, 0f);
-            log = new Rect(rail.xMax + Gap, bottom + Edge, 0f, 0f);
+            panel = new Rect(rail.xMax, top, 0f, 0f);
+            log = new Rect(rail.xMax, bottom, 0f, 0f);
         }
         else
         {
             float mapReserve = Mathf.Min(385f, w * .41f);
-            float maxPanel = Mathf.Max(1f, w - Edge * 2f - railWidth - Gap * 2f - mapReserve);
+            float maxPanel = Mathf.Max(1f, w - Edge - railWidth - Gap - mapReserve);
             // Recover some of the type size lost to the cockpit canvas at 720p. Limit the
             // extra width to leave at least half the screen for the chart on compact displays.
-            float space = w * .5f - Edge * 2f - railWidth - Gap * 2f;
+            float space = w * .5f - Edge - railWidth - Gap;
             float scaleLimit = Mathf.Clamp(space / Mathf.Max(1f, panelWidth), 1f, 1.25f);
             panelScale = Mathf.Clamp(1f / ppu, 1f, scaleLimit);
             float pw = Mathf.Min(panelWidth * panelScale, maxPanel);
             float rawFeedHeight = MfdFieldLog.Hidden ? 0f : MfdFieldLog.Height * panelScale;
-            float feedHeight = rawFeedHeight > 0f ? Mathf.Min(rawFeedHeight, Mathf.Max(0f, innerHeight * 0.42f)) : 0f;
-            float panelHeight = feedHeight > 0f
-                ? Mathf.Max(0f, innerHeight - feedHeight - Gap)
-                : innerHeight;
-            panel = new Rect(rail.xMax + Gap, top - Edge, pw, panelHeight);
+            float feedHeight = rawFeedHeight > 0f ? Mathf.Min(rawFeedHeight, h * 0.42f) : 0f;
+            float panelHeight = Mathf.Max(0f, h - feedHeight);
+            panel = new Rect(rail.xMax, top, pw, panelHeight);
             log = feedHeight > 0f
-                ? new Rect(panel.x, panel.y - panel.height - Gap, pw, feedHeight)
-                : new Rect(panel.x, bottom + Edge, 0f, 0f);
+                ? new Rect(panel.x, panel.y - panel.height, pw, feedHeight)
+                : new Rect(panel.x, bottom, 0f, 0f);
         }
 
         float mapLeft = (folded ? rail.xMax : panel.xMax) + Gap;

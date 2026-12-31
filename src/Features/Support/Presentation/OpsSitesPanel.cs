@@ -22,19 +22,19 @@ namespace BoscaliSummer.Features.Support.Presentation;
 internal sealed partial class OpsSitesPanel : MfdPage
 {
     internal const int TabFob = 0, TabSpace = 1, TabCyber = 2, TabSof = 3, TabFires = 4, TabCount = 5;
-    private const int ActionsPerTab = 4, Levels = 3, TabFortify = 5, TabSecurity = 6, TabSkill = 7, RowGroups = 8;
-    private static int ActionCount(int tab) => tab == TabSpace ? 4 : 3;
+    private const int ActionsPerTab = 5, Levels = 3, TabFortify = 5, TabSecurity = 6, TabSkill = 7, RowGroups = 8;
+    private static int ActionCount(int tab) => tab == TabSpace ? 5 : 3;
 
     /// <summary>The branch each tab runs; meaningless for the FOB tab.</summary>
     internal static readonly WarOpsFamily[] TabFamily = { default, WarOpsFamily.Space, WarOpsFamily.Cyber, WarOpsFamily.Sof, WarOpsFamily.Fires };
 
     private static readonly WarOpsActionId[,] TabActions =
     {
-        { default, default, default, default },
-        { WarOpsActionId.ReconPass, WarOpsActionId.MoverTracking, WarOpsActionId.AsatLaunch, WarOpsActionId.TungstenRod },
-        { WarOpsActionId.JamRadar, WarOpsActionId.CommsBlackout, WarOpsActionId.AdNetDown, default },
-        { WarOpsActionId.WatchPost, WarOpsActionId.Lase, WarOpsActionId.Sabotage, default },
-        { WarOpsActionId.Barrage, WarOpsActionId.SmokeEmp, WarOpsActionId.PrecisionStrike, default },
+        { default, default, default, default, default },
+        { WarOpsActionId.ReconPass, WarOpsActionId.MoverTracking, WarOpsActionId.AsatLaunch, WarOpsActionId.TungstenRod, WarOpsActionId.DropPod },
+        { WarOpsActionId.JamRadar, WarOpsActionId.CommsBlackout, WarOpsActionId.AdNetDown, default, default },
+        { WarOpsActionId.WatchPost, WarOpsActionId.Lase, WarOpsActionId.Sabotage, default, default },
+        { WarOpsActionId.Barrage, WarOpsActionId.SmokeEmp, WarOpsActionId.PrecisionStrike, default, default },
     };
 
     private static readonly WarOpsSiteKind[,] TabAssets =
@@ -126,6 +126,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
     private OpsTruckStrip truckStrip;
 
     private readonly OpsAssetDeck[] assetDecks = new OpsAssetDeck[TabCount];
+    private readonly AvEmpty[] noBase = new AvEmpty[TabCount];
+    private static readonly MfdPlate[] TabPlates = { MfdPlate.Camp, MfdPlate.Satellite, MfdPlate.Signals, MfdPlate.Helicopter, MfdPlate.Artillery };
     private readonly AvSection[] assetSections = new AvSection[TabCount];
     private readonly AvSection[] actionSections = new AvSection[TabCount];
     private readonly OpsMissionCard[,] missionCards = new OpsMissionCard[TabCount, ActionsPerTab];
@@ -179,6 +181,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         fobHero = null;
         fobSection = pathSection = null;
         Array.Clear(assetDecks, 0, assetDecks.Length);
+        Array.Clear(noBase, 0, noBase.Length);
         Array.Clear(assetSections, 0, assetSections.Length);
         Array.Clear(actionSections, 0, actionSections.Length);
         Array.Clear(missionCards, 0, missionCards.Length);
@@ -251,6 +254,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
             assetSections[t] = page.Section(TabIcon(t), MfdStrings.Operations.Assets, MfdStrings.Operations.Value00Up);
             assetDecks[t] = page.Add(new OpsAssetDeck(page.Content, TabAssetCount[t], kind => FocusSiteKind(kind)));
+            noBase[t] = page.Add(new AvEmpty(page.Content, TabIcon(t), TabPlates[t], MfdStrings.OpsPanel.FobRequiredShort,
+                MfdStrings.OpsPanel.FobRequiredHint, tab == TabSpace ? 150f : 212f,
+                new AvControl.Spec(MfdStrings.Operations.PlaceFob, () => OnUnlockLink(tab, 0), AvButtonStyle.Primary, AvIcon.Flag)));
+            AvTip.Set(noBase[t].Action.Rect, MfdStrings.Tips.PlaceFob);
         }
     }
 
@@ -258,7 +265,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
     {
         AvFlow page = console.Page(TabFob);
         fobSection = page.Section(AvIcon.Flag, MfdStrings.Operations.FobCommandPost, MfdStrings.Operations.NoFob);
-        baseCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, null, brackets: false));
+        baseCard = page.Add(new AvCard(page.Content, page.Ticker, page.Inner));
         AvFlow bf = baseCard.Flow;
         fobHero = bf.Add(new FobHeroOverview(bf.Content, this));
 
@@ -378,7 +385,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             }
             actionSections[tab].SetCaption(c.Side == 0 ? MfdStrings.Operations.Standby
                 : c.NoFob ? MfdStrings.OpsPanel.NoFobReady(ready)
-                : !hasOwnBase ? MfdStrings.OpsPanel.FobRequired
+                : !hasOwnBase ? ""
                 : MfdStrings.Operations.Ready(ready.ToString(CultureInfo.InvariantCulture)));
             BindAssetDeck(tab, in c);
         }
@@ -461,6 +468,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 hdrOpCap = opCap;
                 hdrAtCap = atCap;
                 hdrNearCap = nearCap;
+                kpi.Fill = c.HasOp && c.OpCap > 0f ? c.OpBalance / c.OpCap : 0f;
                 AvState opSt = !c.HasOp ? AvState.Inert
                     : opBal < 12 ? AvState.Danger
                     : opBal < 20 ? AvState.Caution
@@ -566,6 +574,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
     {
         OpsAssetDeck deck = assetDecks[tab];
         int count = TabAssetCount[tab];
+        noBase[tab].SetShown(c.Side != 0 && !hasOwnBase && !c.NoFob);
         if (!hasOwnBase && !c.NoFob && !(tab == TabSpace && TryLaunch(c.Side, c.GameTime, out _)))
         {
             assetSections[tab].SetShown(false);
@@ -680,11 +689,12 @@ internal sealed partial class OpsSitesPanel : MfdPage
         bool isArmed = armed && armedId == id;
         bool canSwitch = OpsOrders.Valid(id, 1);
         string modeLabel = canSwitch ? ModeName(in def) : id == WarOpsActionId.AsatLaunch ? MfdStrings.OpsPanel.Orbit : "";
-        string costText = OpsEconomy.FormatOp(MissionCost(c.Side, in def, c.NoFob));
+        float cost = MissionCost(c.Side, in def, c.NoFob);
+        string costText = OpsEconomy.FormatOp(cost);
         string statusText = isArmed ? MfdStrings.OpsPanel.Armed : e.Detail;
         AvState st = isArmed ? AvState.Caution : e.State;
 
-        bool compactLock = e.Cta == Cta.Unlock && !hasOwnBase && slot > 0;
+        bool compactLock = e.Cta == Cta.Unlock && !hasOwnBase;
         card.Bind(
             id: id,
             title: MixedTitle(def.Label),
@@ -693,6 +703,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             modeEnabled: !live && (canSwitch || (id == WarOpsActionId.AsatLaunch && c.EnemySat)),
             modeActive: def.Mode == 1,
             costText: costText,
+            saved01: !c.HasOp || c.BypassCosts || cost <= 0f ? 1f : c.OpBalance / cost,
             gauge01: e.Gauge01,
             statusText: statusText,
             state: st,
@@ -722,7 +733,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
         if (tab == TabFob) { BindFobFooter(in c); return; }
         if (c.NoFob) { Console.Footer.Set(MfdStrings.OpsPanel.NoFobActiveFooter, AvState.Caution); return; }
-        if (!hasOwnBase) { Console.Footer.Set(MfdStrings.OpsPanel.FobRequiredShort, AvState.Info); return; }
+        if (!hasOwnBase) { Console.Footer.Set("", AvState.Inert); return; }
         Console.Footer.Set(callKey.Value == KeyCode.None || tab == TabSpace ? ""
             : MfdStrings.OpsPanel.InFlightCallKey(callKey.Value.ToString()), AvState.Ready);
     }
@@ -797,7 +808,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             }
         }
 
-        if ((satellite || def.ActionId == WarOpsActionId.TungstenRod) && c.SpaceDenied)
+        if ((satellite || def.ActionId is WarOpsActionId.TungstenRod or WarOpsActionId.DropPod) && c.SpaceDenied)
             return new Eval(Cta.Off, AvState.Danger, MfdStrings.Operations.Denied, MfdStrings.Operations.HostileAsatDeniesSpaceForNow);
         if (def.ActionId == WarOpsActionId.AsatLaunch && !c.EnemySat)
             return new Eval(Cta.Off, AvState.Inert, MfdStrings.Operations.NoSat, MfdStrings.Operations.NoHostileSatelliteInOrbit);
@@ -821,6 +832,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             string satWhere = SatelliteWhere(in c);
             string readyDetail = def.ActionId == WarOpsActionId.TungstenRod
                 ? MfdStrings.OpsPanel.SatExactImpact(satWhere)
+                : def.ActionId == WarOpsActionId.DropPod ? MfdStrings.OpsPanel.SatPodLanding(satWhere)
                 : MfdStrings.OpsPanel.SatInstantImpact(satWhere);
             return new Eval(Cta.Aim, AvState.Ready, MfdStrings.OpsPanel.ReadyUpper, readyDetail, 1f);
         }
@@ -844,12 +856,14 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;
 
-    private static string StageValue(in WarOpsSiteView s, float gameTime) => s.Stage == 1 && s.Kind == WarOpsSiteKind.LaunchPad
+    private static bool PodFalling(in WarOpsSiteView s, float gameTime) => s.ActiveAction == WarOpsActionId.DropPod && s.EffectAt > gameTime;
+
+    private static string StageValue(in WarOpsSiteView s, float gameTime) => PodFalling(s, gameTime) ? MfdStrings.OpsPanel.Falling : s.Stage == 1 && s.Kind == WarOpsSiteKind.LaunchPad
         ? s.ActiveAction == WarOpsActionId.TungstenRod ? MfdStrings.OpsPanel.Falling : MfdStrings.OpsPanel.Ascent : s.Stage == 1
         ? (s.Kind == WarOpsSiteKind.SofCamp ? MfdStrings.Operations.Inbound : Rolls(s.Kind) ? MfdStrings.Operations.Rolling : MfdStrings.Operations.Tasked)
         : MfdStrings.Operations.Live(Sec(s.ActiveUntil - gameTime));
 
-    private static string StageChip(in WarOpsSiteView s, float gameTime) => s.Stage == 1 && s.Kind == WarOpsSiteKind.LaunchPad
+    private static string StageChip(in WarOpsSiteView s, float gameTime) => PodFalling(s, gameTime) || s.Stage == 1 && s.Kind == WarOpsSiteKind.LaunchPad
         ? StageValue(s, gameTime) : s.Stage == 1
         ? (s.Kind == WarOpsSiteKind.SofCamp ? MfdStrings.Operations.InboundLabel : Rolls(s.Kind) ? MfdStrings.Operations.RollingLabel : MfdStrings.Operations.TaskedLabel)
         : MfdStrings.Operations.LiveFormat(Sec(s.ActiveUntil - gameTime));
@@ -858,6 +872,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
     {
         WarOpsSiteKind.LaunchPad when s.ActiveAction == WarOpsActionId.TungstenRod =>
             s.Stage == 1 ? MfdStrings.OpsPanel.ImpactIn(Sec(s.ActiveFrom + OpsOrders.DropSeconds - WarState.GameTime)) : MfdStrings.OpsPanel.ImpactWeakened,
+        WarOpsSiteKind.LaunchPad when s.ActiveAction == WarOpsActionId.DropPod => PodFalling(s, WarState.GameTime)
+            ? MfdStrings.OpsPanel.TouchdownIn(Sec(s.EffectAt - WarState.GameTime)) : MfdStrings.OpsPanel.PodLanded,
         WarOpsSiteKind.LaunchPad => s.Stage == 1 ? MfdStrings.OpsPanel.AsatAscending : MfdStrings.OpsPanel.AsatSpaceDenied,
         WarOpsSiteKind.SofCamp => s.Stage == 1 ? MfdStrings.Operations.HeliFlyingTheTeamIn : MfdStrings.Operations.TeamOnTheGround,
         WarOpsSiteKind.Satellite => s.Stage == 1 ? MfdStrings.Operations.WaitingForPassOverTarget : MfdStrings.Operations.ImagingTarget,
@@ -944,7 +960,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         OpsService service = OpsService.Active;
         if (service == null) { AvUiSound.Play(AvUiCue.Caution); return false; }
         int satId = 0;
-        if (id == WarOpsActionId.TungstenRod)
+        if (id is WarOpsActionId.TungstenRod or WarOpsActionId.DropPod)
         {
             if (FeedLinked) satId = linkedSatellite;
             else if (TryBestSite(WarOpsSiteKind.Satellite, out WarOpsSiteView sat) && sat.Alive) satId = sat.Id;
@@ -1412,6 +1428,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         WarOpsActionId.SmokeEmp => AvIcon.Cloud,
         WarOpsActionId.PrecisionStrike => AvIcon.Crosshair,
         WarOpsActionId.TungstenRod => AvIcon.Bomb,
+        WarOpsActionId.DropPod => AvIcon.Flag,
         _ => AvIcon.Bolt,
     };
 
@@ -1679,7 +1696,6 @@ internal sealed partial class OpsSitesPanel : MfdPage
             Color col = b.State == AvState.Inert ? AvInk.Dim : AvInk.State(b.State);
             Color bg = b.State == AvState.Inert ? AvStyleHost.FuiColor("surface-sunken", AvInk.Ground) : col.WithAlpha(0.12f);
             b.Frame.Paint(bg, Color.clear);
-            b.Frame.SetLeftBar(2f, b.State == AvState.Inert ? AvInk.Hairline : col);
             b.Icon.color = col;
             b.Text.color = b.State == AvState.Inert ? AvInk.Dim : AvInk.Ink;
         }
@@ -1687,28 +1703,27 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private sealed class OpsKpiDeck : AvPart
     {
-        private readonly AvFrame frame;
+        private const int Lead = 1;
+        private const float DeckH = 100f, LineH = 32f;
         private readonly RectTransform[] cells = new RectTransform[4];
         private readonly TMP_Text[] headings = new TMP_Text[4], values = new TMP_Text[4], units = new TMP_Text[4];
-        private readonly UnityEngine.UI.Image[] dividers = new UnityEngine.UI.Image[3];
+        private readonly UnityEngine.UI.Image[] dividers = new UnityEngine.UI.Image[2];
         private readonly AvState[] states = new AvState[4];
-        private float column;
+        private readonly AvGaugeGraphic fill;
+        private float deckW;
 
         public OpsKpiDeck(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Operations ledger");
-            frame = AvFrame.Add(Rect, "Frame", default);
-            frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f;
-            frame.raycastTarget = false;
-            AvLay.Fill(frame.rectTransform);
+            for (int i = 0; i < dividers.Length; i++) dividers[i] = AvLay.Solid(Rect, "Ledger divider", Color.clear);
             string[] labels = { MfdStrings.Operations.Funds, MfdStrings.Operations.OpsPoints,
                 MfdStrings.Operations.OpIncome, MfdStrings.OpsPanel.BaseSlots };
             for (int i = 0; i < labels.Length; i++)
             {
                 cells[i] = AvLay.Child(Rect, "Cell" + i);
-                if (i > 0) dividers[i - 1] = AvLay.Solid(Rect, "Ledger divider", Color.clear);
                 headings[i] = AvText.Make(Rect, "Key" + i, AvTextRole.Label, labels[i]);
-                values[i] = AvText.Make(Rect, "Value" + i, AvTextRole.Display, "--");
+                values[i] = AvText.Make(Rect, "Value" + i, i == Lead ? AvTextRole.Display : AvTextRole.Title, "--",
+                    i == Lead ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight);
                 units[i] = AvText.Make(Rect, "Unit" + i, AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
                 headings[i].raycastTarget = false;
                 values[i].raycastTarget = false;
@@ -1717,16 +1732,20 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 AvText.Fit(values[i], false);
                 AvText.Fit(units[i], false);
             }
+            AvText.Size(values[Lead], 52f);
+            fill = AvLay.Child(Rect, "Points of cap").gameObject.AddComponent<AvGaugeGraphic>();
+            fill.raycastTarget = false;
             Restyle();
         }
 
         public int Count => values.Length;
+        public float Fill { set => fill.Value = Mathf.Clamp01(value); }
 
         public void Set(int index, string value, string unit, AvState state, string tip = null)
         {
             bool changed = AvText.Set(values[index], value);
             changed |= AvText.Set(units[index], unit);
-            if (changed && column > 0f) PlaceCell(index);
+            if (changed && deckW > 0f) PlaceCell(index);
             AvTip.Set(cells[index], tip);
             if (state == states[index]) return;
             states[index] = state;
@@ -1740,35 +1759,48 @@ internal sealed partial class OpsSitesPanel : MfdPage
             _ => AvInk.Ink,
         };
 
-        public override float Measure(float width) => 46f;
+        public override float Measure(float width) => DeckH;
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
-            column = s.W / Count;
-            for (int i = 0; i < Count; i++)
-            {
-                AvLay.Place(cells[i], i * column, 0f, column, s.H);
-                if (i > 0) AvLay.Place(dividers[i - 1].rectTransform, i * column, 6f, 1f, s.H - 12f);
-                PlaceCell(i);
-            }
+            deckW = s.W;
+            float x = LeadW + 18f;
+            AvLay.Place(fill.rectTransform, 8f, 86f, LeadW - 8f, 5f);
+            for (int i = 0; i < dividers.Length; i++) AvLay.Place(dividers[i].rectTransform, x, (i + 1) * LineH, s.W - x, 1f);
+            for (int i = 0; i < Count; i++) PlaceCell(i);
         }
 
+        private float LeadW => Mathf.Floor(deckW * .42f);
+
+        // The points an operation costs lead as one big number; the rest is a short list beside it.
         private void PlaceCell(int i)
         {
-            float left = i * column + 8f, width = Mathf.Max(1f, column - 16f);
-            float unitW = units[i].text.Length == 0 ? 0f : Mathf.Min(0.48f * width, AvText.Width(units[i]) + 2f);
-            float valW = Mathf.Min(Mathf.Max(12f, AvText.Width(values[i]) + 2f), Mathf.Max(1f, width - unitW - (unitW > 0f ? 3f : 0f)));
-            AvLay.Place(headings[i], left, 2f, width, 16f);
-            AvLay.Place(values[i], left, 17f, unitW > 0f ? valW : width, 25f);
-            if (unitW > 0f) AvLay.Place(units[i], left + valW + 3f, 21f, unitW, 18f);
+            float unitW = units[i].text.Length == 0 ? 0f : AvText.Width(units[i]) + 2f;
+            if (i == Lead)
+            {
+                float leadUnit = Mathf.Min(unitW, LeadW * .45f), valW = Mathf.Min(AvText.Width(values[i]) + 2f, LeadW - leadUnit - 6f);
+                AvLay.Place(cells[i], 0f, 0f, LeadW, DeckH);
+                AvLay.Place(headings[i], 8f, 2f, LeadW - 8f, 18f);
+                AvLay.Place(values[i], 8f, 20f, valW, 60f);
+                AvLay.Place(units[i], 8f + valW + 5f, 52f, leadUnit, 18f);
+                return;
+            }
+            float x = LeadW + 18f, w = Mathf.Max(1f, deckW - x), y = (i < Lead ? i : i - 1) * LineH;
+            unitW = Mathf.Min(unitW, w * .4f);
+            float keyW = Mathf.Min(AvText.Width(headings[i]) + 2f, w * .5f);
+            AvLay.Place(cells[i], x, y, w, LineH);
+            AvLay.Place(headings[i], x, y, keyW, LineH);
+            AvLay.Place(values[i], x + keyW + 4f, y, Mathf.Max(1f, w - keyW - unitW - 8f), LineH);
+            AvLay.Place(units[i], x + w - unitW, y, unitW, LineH);
         }
 
         public override void Restyle()
         {
-            frame.Paint(AvInk.Surface, AvInk.Hairline.WithAlpha(0.45f));
-            frame.SetLeftBar(2f, AvInk.Select);
-            foreach (var divider in dividers) divider.color = AvInk.Hairline.WithAlpha(0.60f);
+            foreach (var divider in dividers) divider.color = AvInk.Hairline.WithAlpha(0.45f);
+            fill.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+            fill.FillColor = fill.FillEnd = AvInk.Select;
+            fill.SetVerticesDirty();
             for (int i = 0; i < Count; i++)
             {
                 AvBind.Color(headings[i], AvInk.Dim);
@@ -1780,12 +1812,13 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private sealed class OpsMissionCard : AvPart
     {
-        private readonly AvFrame frame, costPill;
+        private const float SignW = 46f, SignSize = 28f, CostW = 72f, HeadH = 34f;
+        private readonly AvFrame frame;
         private readonly TMP_Text glyph, title, costText, summary, statusText;
         private readonly AvControl modeBtn, primaryBtn, unlockBtn;
-        private readonly AvGaugeGraphic gauge;
+        private readonly AvGaugeGraphic gauge, saved;
         private AvState state = AvState.Inert;
-        private bool isArmed, isLocked, isCompactLock, showMode, showUnlock, placed;
+        private bool isShort, isArmed, isLocked, isCompactLock, showMode, showUnlock, placed;
         private AvSlot lastSlot;
 
         public OpsMissionCard(RectTransform parent, AvIcon icon, Action onMode, Action onPrimary, Action onUnlock)
@@ -1796,18 +1829,14 @@ internal sealed partial class OpsSitesPanel : MfdPage
             frame.Stroke = 0f;
             AvLay.Fill(frame.rectTransform);
 
-            glyph = AvIcons.Make(Rect, icon, 16f, Color.white);
+            glyph = AvIcons.Make(Rect, icon, SignSize, Color.white);
             title = AvText.Make(Rect, "Title", AvTextRole.Head, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(title, false);
 
             modeBtn = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.OpsPanel.Mode, onMode, AvButtonStyle.Default));
             modeBtn.SingleLine();
 
-            costPill = AvFrame.Add(Rect, "CostPill", default);
-            costPill.Radius = 0f;
-            costPill.Stroke = 0f;
-            costPill.raycastTarget = false;
-            costText = AvText.Make(Rect, "Cost", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
+            costText = AvText.Make(Rect, "Cost", AvTextRole.Title, "", TextAlignmentOptions.MidlineRight);
             costText.raycastTarget = false;
             AvText.Fit(costText, false);
 
@@ -1822,7 +1851,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
             gauge.SegmentGap = 1.5f;
             gauge.raycastTarget = false;
 
-            statusText = AvText.Make(Rect, "Status", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
+            saved = AvLay.Child(Rect, "Points saved for it").gameObject.AddComponent<AvGaugeGraphic>();
+            saved.raycastTarget = false;
+
+            statusText = AvText.Make(Rect, "Status", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
             statusText.raycastTarget = false;
             AvText.Fit(statusText, false);
 
@@ -1844,6 +1876,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             bool modeEnabled,
             bool modeActive,
             string costText,
+            float saved01,
             float gauge01,
             string statusText,
             AvState state,
@@ -1852,12 +1885,13 @@ internal sealed partial class OpsSitesPanel : MfdPage
             string actionStatus,
             bool compactLock = false)
         {
-            AvIcons.Set(glyph, ActionIcon(id), 16f);
+            AvIcons.Set(glyph, ActionIcon(id), SignSize);
             bool changed = AvText.Set(this.title, title);
             changed |= AvText.Set(this.summary, summary);
             AvText.Set(this.costText, costText);
             AvText.Set(this.statusText, statusText);
             gauge.Value = Mathf.Clamp01(gauge01);
+            saved.Value = Mathf.Clamp01(saved01);
 
             bool hasMode = !string.IsNullOrEmpty(modeLabel);
             if (showMode != hasMode)
@@ -1879,6 +1913,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             }
 
             bool unlock = cta == Cta.Unlock;
+            modeBtn.Shut = unlock;
             if (showUnlock != unlock || isCompactLock != compactLock)
             {
                 showUnlock = unlock;
@@ -1915,8 +1950,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
             AvTip.Set(Rect, summary);
 
             bool locked = unlock || (cta == Cta.Off && !armed);
-            if (state != this.state || armed != isArmed || locked != isLocked)
+            bool tooDear = saved01 < 1f;
+            if (state != this.state || armed != isArmed || locked != isLocked || tooDear != isShort)
             {
+                isShort = tooDear;
                 this.state = state;
                 isArmed = armed;
                 isLocked = locked;
@@ -1931,53 +1968,49 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
         public override float Measure(float width)
         {
-            float sumW = Mathf.Max(40f, width - 26f);
-            float sumH = AvText.Height(summary, sumW);
-            return isCompactLock ? 32f + sumH + 10f : 34f + sumH + 34f;
+            float sumH = AvText.Height(summary, SummaryW(width));
+            return HeadH + sumH + (isCompactLock ? 14f : 44f);
         }
 
+        private static float SummaryW(float width) => Mathf.Max(40f, width - SignW - CostW - 22f);
+
+        // The sign and the price stand at the two ends, the words between them.
         public override void Place(AvSlot s)
         {
             base.Place(s);
             lastSlot = s;
             placed = true;
 
-            float pad = 10f;
-            float costW = Mathf.Clamp(AvText.Width(costText) + 14f, 44f, 90f);
+            const float pad = 10f;
             float modeW = showMode ? Mathf.Clamp(modeBtn.PreferredWidth + 8f, 54f, 98f) : 0f;
-            float rightCluster = costW + (showMode ? modeW + 6f : 0f);
+            float rx = s.W - pad, wordsW = SummaryW(s.W), sumH = AvText.Height(summary, wordsW);
 
-            AvLay.Place(glyph.rectTransform, pad + 2f, 10f, 16f, 16f);
-            AvLay.Place(title.rectTransform, pad + 24f, 6f, Mathf.Max(20f, s.W - (pad + 24f) - rightCluster - pad - 6f), 24f);
-
-            float rx = s.W - pad;
-            AvLay.Place(costPill.rectTransform, rx - costW, 8f, costW, 20f);
-            AvLay.Place(costText.rectTransform, rx - costW + 2f, 8f, costW - 4f, 20f);
+            AvLay.Place(glyph.rectTransform, 6f, (HeadH + sumH + 10f - SignSize) * .5f, SignSize, SignSize);
+            AvLay.Place(title.rectTransform, SignW, 8f, Mathf.Max(20f, wordsW - (showMode ? modeW + 6f : 0f)), 24f);
+            AvLay.Place(costText.rectTransform, rx - CostW, 8f, CostW, 24f);
+            AvLay.Place(saved.rectTransform, rx - CostW + 12f, HeadH + 6f, CostW - 12f, 4f);
             if (showMode)
-                AvLay.Place(modeBtn.Rect, rx - costW - 6f - modeW, 6f, modeW, 24f);
-
-            float sumW = Mathf.Max(40f, s.W - 2f * pad - 6f);
-            float sumH = AvText.Height(summary, sumW);
-            AvLay.Place(summary.rectTransform, pad + 4f, 32f, sumW, sumH);
+                AvLay.Place(modeBtn.Rect, rx - CostW - 2f - modeW, 8f, modeW, 24f);
+            AvLay.Place(summary.rectTransform, SignW, HeadH, wordsW, sumH);
 
             if (isCompactLock) return;
 
-            float botY = s.H - 30f;
+            float botY = s.H - 34f;
             if (showUnlock)
             {
                 float btnW = Mathf.Clamp(unlockBtn.PreferredWidth + 12f, 84f, 130f);
-                float leftW = Mathf.Max(40f, s.W - 2f * pad - btnW - 10f);
-                AvLay.Place(statusText.rectTransform, pad + 4f, botY, leftW, 24f);
+                float leftW = Mathf.Max(40f, s.W - SignW - pad - btnW - 10f);
+                AvLay.Place(statusText.rectTransform, SignW, botY, leftW, 24f);
                 AvLay.Place((RectTransform)gauge.transform, 0f, 0f, 0f, 0f);
                 AvLay.Place(unlockBtn.Rect, s.W - pad - btnW, botY - 1f, btnW, 25f);
             }
             else
             {
                 float btnW = Mathf.Clamp(Mathf.Max(94f, primaryBtn.PreferredWidth + 10f), 84f, 148f);
-                float leftW = Mathf.Max(40f, s.W - 2f * pad - btnW - 10f);
-                AvLay.Place(statusText.rectTransform, pad + 4f, botY - 1f, leftW, 15f);
-                AvLay.Place((RectTransform)gauge.transform, pad + 4f, botY + 17f, leftW, 5f);
-                AvLay.Place(primaryBtn.Rect, s.W - pad - btnW, botY - 1f, btnW, 25f);
+                float leftW = Mathf.Max(40f, s.W - SignW - pad - btnW - 10f);
+                AvLay.Place(statusText.rectTransform, SignW, botY - 2f, leftW, 18f);
+                AvLay.Place((RectTransform)gauge.transform, SignW, botY + 20f, leftW, 5f);
+                AvLay.Place(primaryBtn.Rect, s.W - pad - btnW, botY - 3f, btnW, 28f);
             }
         }
 
@@ -2001,25 +2034,19 @@ internal sealed partial class OpsSitesPanel : MfdPage
         private void Paint()
         {
             Color stCol = state == AvState.Inert ? AvInk.Dim : AvInk.State(state);
-            Color fill = isArmed
-                ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
-                : isLocked
-                    ? AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert)
-                    : AvStyleHost.FuiColor("surface", AvTheme.Surface);
-            Color edge = isArmed ? AvInk.Select.WithAlpha(0.75f) : Color.clear;
-            frame.Stroke = isArmed ? 1f : 0f;
-            frame.Paint(fill, edge);
-            Color railCol = isArmed ? AvInk.Select : isLocked && state == AvState.Inert ? AvInk.Hairline : stCol;
-            frame.SetLeftBar(isLocked && !isArmed ? 2f : 3f, railCol);
+            AvRowChrome.Flat(frame, isArmed);
 
-            glyph.color = isArmed ? AvInk.Select : isLocked && state == AvState.Inert ? AvInk.Muted : stCol;
-            title.color = isLocked && state == AvState.Inert ? AvInk.Dim : AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
-            summary.color = isLocked && state == AvState.Inert ? AvInk.Muted : AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
-            statusText.color = isArmed ? AvInk.Select : isLocked && state == AvState.Inert ? AvInk.Muted : stCol;
+            // A shut mission stays readable: it has no button, and that already says it can't be flown yet.
+            glyph.color = isArmed ? AvInk.Ink : isLocked && state == AvState.Inert ? AvInk.Dim : stCol;
+            title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+            summary.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
+            statusText.color = isArmed ? AvInk.Ink : isLocked && state == AvState.Inert ? AvInk.Muted : stCol;
 
-            Color pillBg = isLocked ? Color.clear : state == AvState.Inert ? AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground) : stCol.WithAlpha(0.12f);
-            costPill.Paint(pillBg, Color.clear);
-            costText.color = isLocked && state == AvState.Inert ? AvInk.Muted : stCol;
+            Color price = isShort ? AvInk.State(AvState.Caution) : AvInk.Ink;
+            costText.color = price;
+            saved.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+            saved.FillColor = saved.FillEnd = isShort ? price : AvInk.Dim;
+            saved.SetVerticesDirty();
 
             gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
             gauge.FillColor = gauge.FillEnd = isArmed ? AvInk.Select : stCol;
@@ -2161,8 +2188,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         {
             a.StyledGen = AvStyleHost.FuiGeneration;
             Color stColor = a.State == AvState.Inert ? AvInk.Dim : AvInk.State(a.State);
-            a.Frame.Stroke = 0f;
-            a.Frame.Paint(AvInk.Surface, Color.clear);
+            AvRowChrome.Flat(a.Frame);
             a.Icon.color = stColor;
             a.Title.color = AvInk.Ink;
             a.Site.color = AvInk.Dim;
@@ -2187,6 +2213,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
         private readonly List<AvControl> trailing = new List<AvControl>(3);
         private int visibleControls;
         private AvState state = AvState.Info;
+        /// <summary>The buttons drop under the words when these would get less width than this.</summary>
+        public float WordsAtLeast = 120f;
         private bool hover, placed;
         private AvSlot lastSlot;
         private int styledLook = -1, styledGen = -1, styledTrailing = -1;
@@ -2301,7 +2329,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         private float LeftPad => (showRail ? PadX + 4f : PadX) + (hasIcon ? IconGap : 0f);
 
         private bool Stacked(float width, float rightW) =>
-            visibleControls > 0 && width - LeftPad - PadX - (rightW > 0f ? rightW + 10f : 0f) < 120f;
+            visibleControls > 0 && width - LeftPad - PadX - (rightW > 0f ? rightW + 10f : 0f) < WordsAtLeast;
 
         private float TextWidth(float width, float rightW, bool stacked) =>
             Mathf.Max(1f, width - LeftPad - PadX - (!stacked && rightW > 0f ? rightW + 10f : 0f));
@@ -2402,12 +2430,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
             string st = hover ? "hover" : null;
             AvStyle r = AvStyleHost.FuiStyle("row", state, st);
-            Color fill = hover
-                ? AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised)
-                : AvStyleHost.FuiColor("surface", AvTheme.Surface);
-            bool hoverEdge = hover && hit != null;
-            frame.Stroke = hoverEdge ? 1f : 0f;
-            frame.Paint(fill, hoverEdge ? AvInk.Frame.WithAlpha(0.65f) : Color.clear);
+            frame.Stroke = 0f;
+            frame.Paint(hover ? AvInk.Raised.WithAlpha(.45f) : Color.clear, Color.clear);
             if (bottomRule != null) bottomRule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(.5f);
             if (rail != null)
             {

@@ -39,6 +39,8 @@ internal sealed class WarPlantService : ISceneService
         public Vector3 Local;
     }
 
+    // Static copy of host rebuild countdowns (seconds remaining) so SectorEconomyModel can populate PlantRebuildSec cleanly.
+    internal static readonly float[] RebuildLeftSeconds = new float[WarResources.Count];
     private readonly Building[] found = new Building[WarResources.Count];
     private readonly int[] foundZone = new int[WarResources.Count];
     private readonly Building[] dressed = new Building[WarResources.Count];
@@ -50,6 +52,7 @@ internal sealed class WarPlantService : ISceneService
     private readonly float[] downAt = new float[WarResources.Count];
     private readonly float[] retryAt = new float[WarResources.Count];
     private readonly List<int> candidates = new List<int>(64);
+    private readonly HashSet<int> takenSectors = new HashSet<int>(WarResources.Count);
     private WarSpineService spine;
     private ManualLogSource log;
     private int restoredFrame = -1;
@@ -68,10 +71,18 @@ internal sealed class WarPlantService : ISceneService
     public void ResetForScene()
     {
         Array.Clear(found, 0, found.Length);
+        Array.Clear(foundZone, 0, foundZone.Length);
         Array.Clear(dressed, 0, dressed.Length);
         Array.Clear(placed, 0, placed.Length);
+        Array.Clear(zoneOf, 0, zoneOf.Length);
+        Array.Clear(pivotOf, 0, pivotOf.Length);
         Array.Clear(downAt, 0, downAt.Length);
         Array.Clear(retryAt, 0, retryAt.Length);
+        Array.Clear(RebuildLeftSeconds, 0, RebuildLeftSeconds.Length);
+        props.Clear();
+        candidates.Clear();
+        takenSectors.Clear();
+        restoredFrame = -1;
         lastSharedSweepAt = -10f;
         WarResources.ClearPlants();
     }
@@ -115,7 +126,9 @@ internal sealed class WarPlantService : ISceneService
             zoneOf[k] = zone;
             pivotOf[k] = pivot;
             // Host() raises it once this time is served; with nothing left that is the next poll.
-            downAt[k] = Time.time - (RebuildS - Mathf.Clamp(item.Value<float?>("left") ?? 0f, 0f, RebuildS));
+            float left = Mathf.Clamp(item.Value<float?>("left") ?? 0f, 0f, RebuildS);
+            downAt[k] = Time.time - (RebuildS - left);
+            RebuildLeftSeconds[k] = left;
             WarResources.Plants[k] = new WarPlantView { Known = true, ZoneId = zone, X = pivot.x, Z = pivot.z };
         }
         WarResources.Revision++;
@@ -213,6 +226,7 @@ internal sealed class WarPlantService : ISceneService
                     pivotOf[k] = b.GlobalPosition();
                 }
                 downAt[k] = 0f;
+                RebuildLeftSeconds[k] = 0f;
                 HandOver(b, in snap, foundZone[k]);
                 continue;
             }
@@ -224,6 +238,7 @@ internal sealed class WarPlantService : ISceneService
             }
             // Negative is a real time here: a restored plant can have gone down before this run of the game began.
             if (downAt[k] == 0f) downAt[k] = Time.time;
+            RebuildLeftSeconds[k] = Mathf.Max(0f, RebuildS - (Time.time - downAt[k]));
             if (Time.time - downAt[k] < RebuildS) continue;
             if (b != null)
             {
@@ -233,7 +248,11 @@ internal sealed class WarPlantService : ISceneService
                     spawner.ServerObjectManager.Destroy(b.gameObject);
                 continue;
             }
-            if (Spawn(k, zoneOf[k], pivotOf[k])) downAt[k] = 0f;
+            if (Spawn(k, zoneOf[k], pivotOf[k]))
+            {
+                downAt[k] = 0f;
+                RebuildLeftSeconds[k] = 0f;
+            }
             else retryAt[k] = Time.time + RetryS;
         }
     }
@@ -250,7 +269,13 @@ internal sealed class WarPlantService : ISceneService
     {
         if (!TryCore(k, out BuildingDefinition def, out Bounds core)) return false;
         float half = Lay(k, core, null);
-        WarPlantSites.Candidates(snap.Zones, (WarResource)k, candidates);
+        takenSectors.Clear();
+        for (int j = 0; j < WarResources.Count; j++)
+        {
+            if (j != k && placed[j] && WarMapRoute.TryZone(in snap, zoneOf[j], out WarZoneView occupied) && occupied.SectorId > 0)
+                takenSectors.Add(occupied.SectorId);
+        }
+        WarPlantSites.Candidates(snap.Zones, (WarResource)k, candidates, takenSectors);
         // Open, level ground first; failing that anywhere, the first dry spot regardless of trees and slope.
         for (int pass = 0; pass < 2; pass++)
         for (int c = 0; c < candidates.Count && c < ZonesTried; c++)
@@ -274,6 +299,8 @@ internal sealed class WarPlantService : ISceneService
 
     private static bool TryFindSpot(float x, float z, float half, bool open, out Vector3 ground)
     {
+        ground = default;
+        if (Datum.origin == null) return false;
         for (int r = 0; r < Radii.Length; r++)
         for (int a = 0; a < (r == 0 ? 1 : 12); a++)
         {
@@ -284,7 +311,6 @@ internal sealed class WarPlantService : ISceneService
                 : GroundPlacement.DryGround(probe.point, out ground) && !GroundPlacement.ObstructsAirfield(ground, half))
                 return true;
         }
-        ground = default;
         return false;
     }
 
@@ -367,12 +393,16 @@ internal sealed class WarPlantService : ISceneService
         if (!plant.TryGetComponent(out MeshFilter core) || core.sharedMesh == null) return;
         Lay(k, core.sharedMesh.bounds, props);
         Transform t = plant.transform;
+        // Nothing burns or billows where there is no air.
+        if (WeatherState.Airless)
+            foreach (ParticleSystem smoke in plant.GetComponentsInChildren<ParticleSystem>())
+                smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         for (int i = 0; i < props.Count; i++)
         {
             Prop p = props[i];
             if (!p.Prefab.TryGetComponent(out MeshFilter filter) || !p.Prefab.TryGetComponent(out MeshRenderer source)) continue;
             Vector3 at = t.TransformPoint(p.Local);
-            if (PathfindingAgent.RaycastTerrain(at.ToGlobalPosition(), out RaycastHit hit)) at.y = hit.point.y;
+            if (Datum.origin != null && PathfindingAgent.RaycastTerrain(at.ToGlobalPosition(), out RaycastHit hit)) at.y = hit.point.y;
             var go = new GameObject("Plant prop " + p.Prefab.name);
             go.transform.SetParent(t, false);
             go.transform.SetPositionAndRotation(at, t.rotation);
@@ -382,8 +412,8 @@ internal sealed class WarPlantService : ISceneService
             LODGroup lod = go.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(CullHeight, new Renderer[] { renderer }) });
             lod.RecalculateBounds();
-            // The refinery's flare burns; the metal works' stack is a cold chimney.
-            Transform flame = k == (int)WarResource.Oil ? p.Prefab.transform.Find("effect") : null;
+            // The fuel refinery's flare burns; the munitions depot's stack is a cold chimney.
+            Transform flame = k == (int)WarResource.Fuel && !WeatherState.Airless ? p.Prefab.transform.Find("effect") : null;
             if (flame != null) UnityEngine.Object.Instantiate(flame.gameObject, go.transform, false);
         }
     }

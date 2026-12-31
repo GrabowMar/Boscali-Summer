@@ -60,9 +60,10 @@ internal static class WarGraphBuilder
         sideMap.Refresh();
         var candidates = new List<CandidateSite>(32);
         CollectAirbaseSites(sideMap, candidates);
-        if (candidates.Count == 0) return false;
         CollectBuildingClusters(sideMap, candidates);
         CollectObjectiveSites(sideMap, candidates);
+        CollectFortressGapSites(level, candidates);
+        if (candidates.Count == 0) return false;
         SeedNeutralNonAirbaseOwners(candidates);
 
         graph = new BuiltGraph();
@@ -87,10 +88,13 @@ internal static class WarGraphBuilder
         for (int i = 0; i < keys.Count && candidates.Count < MaximumZones; i++)
         {
             if (!FactionRegistry.airbaseLookup.TryGetValue(keys[i], out Airbase airbase) || airbase == null || airbase.AttachedAirbase || airbase.UnitDestroyed() || airbase.disabled) continue;
+            if (airbase.GetComponentInParent<Ship>() != null) continue;
             Transform anchor = airbase.center != null ? airbase.center : airbase.transform;
             if (anchor == null) continue;
             GlobalPosition pos = anchor.GlobalPosition();
-            if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z) || HasNearbyCandidate(candidates, pos.x, pos.z, dedupeSq)) continue;
+            if (!float.IsFinite(pos.x) || !float.IsFinite(pos.y) || !float.IsFinite(pos.z)) continue;
+            if (pos.y <= 0.5f || (Datum.origin != null && anchor.position.y <= Datum.LocalSeaY + 0.5f)) continue;
+            if (HasNearbyCandidate(candidates, pos.x, pos.z, dedupeSq)) continue;
             float radius = airbase.SavedAirbase != null && airbase.SavedAirbase.CaptureRange > 100f
                 ? airbase.SavedAirbase.CaptureRange : Math.Max(airbase.GetRadius(), WarRules.DefaultZoneRadiusM);
             candidates.Add(new CandidateSite
@@ -165,6 +169,51 @@ internal static class WarGraphBuilder
         }
     }
 
+    private static void CollectFortressGapSites(LevelInfo level, List<CandidateSite> candidates)
+    {
+        if (candidates.Count >= 12 || Datum.origin == null || level == null || !HasUsableNetwork(level.roadNetwork))
+            return;
+
+        const float minExistingSq = 4500f * 4500f;
+        const float minGapSq = 4000f * 4000f;
+        const int targetMaxCandidates = 20;
+
+        var nodes = new List<Node>(level.roadNetwork.nodes.Count);
+        for (int i = 0; i < level.roadNetwork.nodes.Count; i++)
+        {
+            Node n = level.roadNetwork.nodes[i];
+            if (n == null || !float.IsFinite(n.position.x) || !float.IsFinite(n.position.z)) continue;
+            nodes.Add(n);
+        }
+        nodes.Sort((a, b) =>
+        {
+            int cx = ((int)MathF.Round(a.position.x)).CompareTo((int)MathF.Round(b.position.x));
+            return cx != 0 ? cx : ((int)MathF.Round(a.position.z)).CompareTo((int)MathF.Round(b.position.z));
+        });
+
+        var added = new List<CandidateSite>(12);
+        int serial = 1;
+        for (int i = 0; i < nodes.Count && candidates.Count + added.Count < targetMaxCandidates; i++)
+        {
+            GlobalPosition gp = nodes[i].position;
+            if (HasNearbyCandidate(candidates, gp.x, gp.z, minExistingSq)) continue;
+            if (HasNearbyCandidate(added, gp.x, gp.z, minGapSq)) continue;
+            if (!PathfindingAgent.RaycastTerrain(gp, out RaycastHit hit)) continue;
+            if (!GroundPlacement.DryGround(hit.point, out Vector3 dry) || GroundPlacement.ObstructsAirfield(dry, 95f))
+                continue;
+            added.Add(new CandidateSite
+            {
+                Name = "Strongpoint " + (serial++),
+                Kind = WarZoneKind.Town,
+                X = dry.ToGlobalPosition().x,
+                Z = dry.ToGlobalPosition().z,
+                RadiusM = WarRules.DefaultZoneRadiusM,
+                Owner = 0,
+            });
+        }
+        candidates.AddRange(added);
+    }
+
     private static void SeedNeutralNonAirbaseOwners(List<CandidateSite> candidates)
     {
         for (int i = 0; i < candidates.Count; i++)
@@ -208,12 +257,13 @@ internal static class WarGraphBuilder
         }
         RoadNetwork roads = level.roadNetwork, seaLanes = level.seaLanes;
         var nodeBuffer = new List<Node>(128); var pathBuffer = new List<(float X, float Z)>(128);
+        var betweenBuffer = new List<GlobalPosition>(64); var reducedBuffer = new List<(float X, float Z)>(MaximumLinkWaypoints);
         int neighbours = edges.Count;
         var paths = new List<(float X, float Z)[]>(n * 2); var roadM = new List<float>(n * 2); var via = new List<int>(n * 2);
         for (int e = 0; e < edges.Count; e++)
         {
             Zone za = zones[edges[e].A], zb = zones[edges[e].B];
-            paths.Add(ResolveLinkPath(roads, seaLanes, za, zb, nodeBuffer, pathBuffer, out bool fallback));
+            paths.Add(ResolveLinkPath(roads, seaLanes, za, zb, nodeBuffer, pathBuffer, betweenBuffer, reducedBuffer, out bool fallback));
             roadM.Add(fallback ? float.PositiveInfinity : RoadGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z));
             via.Add(fallback ? -1 : RoadGeometry.TownOnTheWay(zones, paths[e], za, zb));
             if (via[e] < 0) continue;
@@ -235,7 +285,8 @@ internal static class WarGraphBuilder
     }
 
     private static (float X, float Z)[] ResolveLinkPath(RoadNetwork roads, RoadNetwork seaLanes, Zone za, Zone zb,
-        List<Node> nodeBuffer, List<(float X, float Z)> pathBuffer, out bool isSeaOrAirFallback)
+        List<Node> nodeBuffer, List<(float X, float Z)> pathBuffer, List<GlobalPosition> betweenBuffer,
+        List<(float X, float Z)> reducedBuffer, out bool isSeaOrAirFallback)
     {
         var posA = new GlobalPosition(za.X, 0f, za.Z); var posB = new GlobalPosition(zb.X, 0f, zb.Z);
         float straight = MathF.Sqrt(DistSq(za.X, za.Z, zb.X, zb.Z));
@@ -244,7 +295,7 @@ internal static class WarGraphBuilder
             nodeBuffer.Clear(); RoadPathfinder.TryPathfind(roads, posA, posB, nodeBuffer, out RoadPathfinder.PathfindResult roadResult);
             if (roadResult == RoadPathfinder.PathfindResult.Success && nodeBuffer.Count >= 1)
             {
-                BuildPolylineFromNodes(za, zb, nodeBuffer, pathBuffer);
+                BuildPolylineFromNodes(za, zb, nodeBuffer, pathBuffer, betweenBuffer, reducedBuffer);
                 if (RoadGeometry.ComputePathLength(pathBuffer, za.X, za.Z, zb.X, zb.Z) <= straight * RoadDetourFactor + RoadDetourSlackM)
                 { isSeaOrAirFallback = false; return pathBuffer.ToArray(); }
             }
@@ -253,7 +304,7 @@ internal static class WarGraphBuilder
         {
             nodeBuffer.Clear(); RoadPathfinder.TryPathfind(seaLanes, posA, posB, nodeBuffer, out RoadPathfinder.PathfindResult seaResult);
             if (seaResult == RoadPathfinder.PathfindResult.Success && nodeBuffer.Count >= 1)
-            { BuildPolylineFromNodes(za, zb, nodeBuffer, pathBuffer); isSeaOrAirFallback = true; return pathBuffer.ToArray(); }
+            { BuildPolylineFromNodes(za, zb, nodeBuffer, pathBuffer, betweenBuffer, reducedBuffer); isSeaOrAirFallback = true; return pathBuffer.ToArray(); }
         }
         // shortcut: disconnected road/sea components use Gabriel direct air/sea corridor links; upgrade when naval/air corridor routing uses terrain water/icecap masks.
         isSeaOrAirFallback = true;
@@ -263,7 +314,8 @@ internal static class WarGraphBuilder
     private static bool HasUsableNetwork(RoadNetwork network) =>
         network != null && network.roads != null && network.roads.Count > 0 && network.nodes != null && network.nodes.Count > 0;
 
-    private static void BuildPolylineFromNodes(Zone za, Zone zb, List<Node> nodes, List<(float X, float Z)> output)
+    private static void BuildPolylineFromNodes(Zone za, Zone zb, List<Node> nodes, List<(float X, float Z)> output,
+        List<GlobalPosition> betweenBuffer, List<(float X, float Z)> reducedBuffer)
     {
         output.Clear(); output.Add((za.X, za.Z));
         // The same way the vehicles drive: a town is seldom at a junction, so it starts and ends somewhere along a road.
@@ -271,19 +323,19 @@ internal static class WarGraphBuilder
         RoadPoint to = RoadPathfinder.GetNearestRoadPoint(new GlobalPosition(zb.X, 0f, zb.Z), nodes[nodes.Count - 1]);
         if (from.road == to.road)
         {
-            var between = new List<GlobalPosition>();
-            RoadPathfinder.GetRoadFragment(between, from.road, from.index, to.index, out _);
-            AppendSimplified(output, between);
+            betweenBuffer.Clear();
+            RoadPathfinder.GetRoadFragment(betweenBuffer, from.road, from.index, to.index, out _);
+            AppendSimplified(output, betweenBuffer);
         }
         else
         {
             AppendSimplified(output, RoadPathfinder.GetWaypointsToStartNode(from, nodes, false, out _));
-            for (; nodes.Count > 2; nodes.RemoveAt(0))
-                AppendSimplified(output, RoadPathfinder.GetWaypointsBetweenNodes(nodes[0], nodes[1], out _));
+            for (int i = 0; i + 2 < nodes.Count; i++)
+                AppendSimplified(output, RoadPathfinder.GetWaypointsBetweenNodes(nodes[i], nodes[i + 1], out _));
             AppendSimplified(output, RoadPathfinder.GetWaypointsFromEndNode(to, nodes));
         }
         AppendPoint(output, zb.X, zb.Z);
-        DownsampleInPlace(output, MaximumLinkWaypoints);
+        DownsampleInPlace(output, MaximumLinkWaypoints, reducedBuffer);
     }
 
     private static void AppendSimplified(List<(float X, float Z)> list, List<GlobalPosition> way)
@@ -305,10 +357,11 @@ internal static class WarGraphBuilder
         list.Add((x, z));
     }
 
-    private static void DownsampleInPlace(List<(float X, float Z)> list, int maxPoints)
+    private static void DownsampleInPlace(List<(float X, float Z)> list, int maxPoints, List<(float X, float Z)> reduced)
     {
         if (list.Count <= maxPoints || maxPoints < 2) return;
-        var reduced = new List<(float X, float Z)>(maxPoints) { list[0] };
+        reduced.Clear();
+        reduced.Add(list[0]);
         float step = (list.Count - 1f) / (maxPoints - 1f);
         for (int i = 1; i < maxPoints - 1; i++) reduced.Add(list[Math.Clamp((int)Math.Round(i * step), 1, list.Count - 2)]);
         reduced.Add(list[list.Count - 1]); list.Clear(); list.AddRange(reduced);

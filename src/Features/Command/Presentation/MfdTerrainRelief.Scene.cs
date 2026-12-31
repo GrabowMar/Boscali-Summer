@@ -134,8 +134,7 @@ internal static partial class MfdTerrainRelief
     internal static void Prewarm()
     {
         if (unavailable || (sceneRoot != null && tilesBuilt >= TileCount && pendingBakes.Count == 0)) return;
-        if (CommandSettings.Current?.MapRelief3D?.Value != true ||
-            CommandSettings.Current?.MapTerrainImage?.Value != true) return;
+        if (!ReliefPrefsEnabled()) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         Image image = map != null && map.mapImage != null ? MapImageComponent(map.mapImage) : null;
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
@@ -147,9 +146,12 @@ internal static partial class MfdTerrainRelief
         BuildScene();
     }
 
+    private static Shader spritesShader;
+
     private static bool BuildScene()
     {
-        Shader shader = Shader.Find("Sprites/Default");
+        if (spritesShader == null) spritesShader = Shader.Find("Sprites/Default");
+        Shader shader = spritesShader;
         if (shader == null) return Unavailable(MfdStrings.Map.DisplayShaderUnavailableUsingTheNativeMap);
         if (sceneRoot == null)
         {

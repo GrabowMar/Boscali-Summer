@@ -15,12 +15,13 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class AirframeLights
 {
     private static readonly Dictionary<string, Material> made = new Dictionary<string, Material>(StringComparer.Ordinal);
+    private static Material clearLens;
     private static Mesh lens;
 
     // What the game's own lenses wear with the lamp off.
     internal static Material RedLens => AirframeInternals.Stock("light_red_off");
     internal static Material GreenLens => AirframeInternals.Stock("light_green_off");
-    internal static Material ClearLens => Variant(RedLens, "_clear", m => m.SetColor(ShaderIds.BaseColor, new Color(.6f, .6f, .58f)));
+    internal static Material ClearLens => clearLens != null ? clearLens : (clearLens = Variant(RedLens, "_clear", m => m.SetColor(ShaderIds.BaseColor, new Color(.6f, .6f, .58f))));
 
     /// <summary>
     /// Positions are metres on the aircraft with the gear down, on the skin. The lamps hang from what the nodes NavLight_Port, _Stbd and
@@ -138,11 +139,32 @@ internal static class AirframeLights
         glass.SetFloat(ShaderIds.Smoothness, .6f);
     }
 
+    internal static void Release(bool keepSharedLenses = false)
+    {
+        Material keep = keepSharedLenses ? clearLens : null;
+        string keepKey = null;
+        foreach (KeyValuePair<string, Material> pair in made)
+        {
+            if (pair.Value == null) continue;
+            if (pair.Value == keep) { keepKey = pair.Key; continue; }
+            Object.Destroy(pair.Value);
+        }
+        made.Clear();
+        if (keep != null && keepKey != null) made[keepKey] = keep;
+        else clearLens = null;
+
+        if (lens != null)
+        {
+            Object.Destroy(lens);
+            lens = null;
+        }
+    }
+
     private static Material Variant(Material of, string suffix, Action<Material> change)
     {
         string name = of.name + suffix;
         if (made.TryGetValue(name, out Material known) && known != null) return known;
-        var variant = new Material(of) { name = name };
+        var variant = new Material(of) { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
         change(variant);
         return made[name] = variant;
     }
@@ -162,9 +184,10 @@ internal static class AirframeLights
             triangles[i * 3 + 1] = i + 1;
             triangles[i * 3 + 2] = (i + 1) % rim + 1;
         }
-        lens = new Mesh { name = "BS_Lens", vertices = vertices, triangles = triangles };
+        lens = new Mesh { name = "BS_Lens", vertices = vertices, triangles = triangles, hideFlags = HideFlags.DontUnloadUnusedAsset };
         lens.RecalculateNormals();
         lens.RecalculateBounds();
+        lens.UploadMeshData(true);
         return lens;
     }
 }

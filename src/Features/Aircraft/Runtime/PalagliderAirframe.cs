@@ -5,6 +5,7 @@ using NuclearOption.Networking;
 using NuclearOption.PhysicalHUD;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -27,6 +28,7 @@ internal static class PalagliderTemplate
     internal static void Register(Encyclopedia encyclopedia)
     {
         if (!MissionProfile.AllowsModule(PalagliderDomain.Subsystem) || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
+        if (!AssetStore.Has("BoscaliSummer.Palaglider.palaglider.bundle")) return;
         if (!AirframePrefabBank.TryResolveDonor(PalagliderDomain.DonorKey, out AircraftDefinition donor)) return;
         try
         {
@@ -83,10 +85,10 @@ internal static class PalagliderTemplate
         p.liveries = FactionCatalog.BuildLiveries(donor.aircraftParameters, (PalagliderDomain.Liveries[0], FactionCatalog.Bdf), (PalagliderDomain.Liveries[1], FactionCatalog.Pala));
         Definition.friendlyIcon = Definition.hostileIcon = Definition.mapIcon = PalagliderVisuals.Picture("icon");
         Definition.mapOrient = true;
-        p.StatusDisplay = Portrait(donor.aircraftParameters.StatusDisplay);
+        p.StatusDisplay = Portrait(donor.aircraftParameters.StatusDisplay, PalagliderVisuals.Picture("diagram"));
         p.StandardLoadouts = new[] { new StandardLoadout { Name = "Sightseeing", loadout = new Loadout(), FuelRatio = 1f } };
 
-        Strip(aircraft);
+        Strip(aircraft, PalagliderDomain.Mass, PalagliderDomain.FuelMass);
         PalagliderVisuals.Model model = PalagliderVisuals.Build(prefab.transform);
         aircraft.exteriorRenderers = Array.Empty<Renderer>(); // the pilot's helmet hides itself: from inside it still throws its shadow
         Transform eye = PalagliderVisuals.Child("Palaglider_eye", prefab.transform, model.Points["eye"]);
@@ -96,7 +98,7 @@ internal static class PalagliderTemplate
 
         MeshCollider hull = prefab.AddComponent<MeshCollider>();
         hull.convex = true;
-        hull.sharedMesh = PalagliderVisuals.Shell();
+        hull.sharedMesh = PalagliderVisuals.Shell("Palaglider_shell", PalagliderDomain.Outline());
         PalagliderFlight flight = prefab.AddComponent<PalagliderFlight>();
         PalagliderAudio.Install(flight, PalagliderRig.Install(prefab, model, flight), model.Nodes["rotor"]);
         prefab.AddComponent<PalagliderView>();
@@ -106,20 +108,20 @@ internal static class PalagliderTemplate
     }
 
     // The status display shows it whole: it has no parts to lose one by one.
-    private static GameObject Portrait(GameObject donor)
+    internal static GameObject Portrait(GameObject donor, Sprite picture)
     {
         GameObject display = Object.Instantiate(donor, AirframePrefabBank.Root);
         StatusDisplay status = display.GetComponent<StatusDisplay>();
         foreach (PartStatusDisplay part in status.statusDisplays)
             if (part.partImage != null && part.partImage != status.aircraftBackground) part.partImage.enabled = false;
         status.statusDisplays = new List<PartStatusDisplay>();
-        status.aircraftBackground.sprite = PalagliderVisuals.Picture("diagram");
+        status.aircraftBackground.sprite = picture;
         status.aircraftBackground.preserveAspect = true;
         return display;
     }
 
     // The donor keeps its scripts, which the HUD, crew and damage code expect, but shows, lifts, drives and hits nothing.
-    private static void Strip(Aircraft aircraft)
+    internal static void Strip(Aircraft aircraft, float mass, float fuel)
     {
         GameObject root = aircraft.gameObject;
         foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true)) lod.enabled = false;
@@ -155,8 +157,8 @@ internal static class PalagliderTemplate
                 part is HighLiftDevice || part is Animator || part is VaporEffect || part is NavLights) part.enabled = false;
         foreach (FlareEjector flare in root.GetComponentsInChildren<FlareEjector>(true)) flare.ammo = 0; // disabling it does not stop Fire
         FuelTank[] tanks = root.GetComponentsInChildren<FuelTank>(true);
-        foreach (FuelTank tank in tanks) tank.fuelCapacity = PalagliderDomain.FuelMass / tanks.Length;
-        GroundBinding.SetMass(root, PalagliderDomain.Mass - PalagliderDomain.FuelMass); // what the selection screen adds up
+        foreach (FuelTank tank in tanks) tank.fuelCapacity = fuel / tanks.Length;
+        GroundBinding.SetMass(root, mass - fuel); // what the selection screen adds up
         aircraft.weaponManager.hardpointSets = Array.Empty<HardpointSet>();
         aircraft.groundEquipment = Array.Empty<GameObject>();
         aircraft.cockpitRenderers = Array.Empty<Renderer>();

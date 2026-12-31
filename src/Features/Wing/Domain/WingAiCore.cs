@@ -318,7 +318,7 @@ internal struct HoldOrbit
     public float Radius, Angle, Speed;
 
     public static float RadiusFor(float speed) =>
-        Math.Max(MinRadius, speed * speed / (Scalar.G * (float)Math.Tan(BankDeg * Scalar.Deg2Rad)));
+        Math.Max(MinRadius, speed * speed / (Scalar.Pull * (float)Math.Tan(BankDeg * Scalar.Deg2Rad)));
 
     public void Begin(Vec3 center, float speed, Vec3 memberPos)
     {
@@ -528,8 +528,14 @@ internal static class StanceDoctrine
     public static byte[] Axes(WingDoctrine d)
     {
         var a = new byte[Stance.AxisCount];
-        for (int i = 0; i < Stance.AxisCount; i++) a[i] = d.Get((DoctrineAxis)i);
+        FillAxes(d, a);
         return a;
+    }
+
+    public static void FillAxes(WingDoctrine d, byte[] into)
+    {
+        if (into == null || into.Length < Stance.AxisCount) return;
+        for (int i = 0; i < Stance.AxisCount; i++) into[i] = d.Get((DoctrineAxis)i);
     }
 
     public static WingDoctrine ToDoctrine(byte[] axes)

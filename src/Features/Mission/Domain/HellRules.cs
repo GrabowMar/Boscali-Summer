@@ -4,8 +4,9 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Mission.Domain;
 
-internal enum HellTheme : byte { Scouts, Iron, Skyfire, Horde }
-
+/// <summary>
+/// Capture, reclaim, and abandonment math for overworld Reality Bleed zones claimed by the Aperture incursion.
+/// </summary>
 internal static class HellControl
 {
     internal const float CaptureSeconds = 18f, AbandonSeconds = 60f, ReclaimSeconds = 12f;
@@ -22,78 +23,192 @@ internal static class HellControl
 }
 
 /// <summary>
-/// Numbers and pure rules of the Hell's Army event: wave size and make-up, delays, gate growth, when a pilot has flown into
-/// the rift, and the turn-back at the caldera's edge.
+/// Pure domain rules for the Aperture / Fold cosmic-horror incursion (85% monumental geometric cosmic horror + 15%
+/// void-horror spice): 2-unit roster (Null Strider + Rift Shard), 3 Outer Resonance Pylons setting
+/// Resonance Tiers 1..3, suspended aerial Aperture entry cylinder, non-Euclidean boundary distortion and antipodal fold,
+/// and off-map far-pocket placement.
 /// </summary>
 internal static class HellRules
 {
-    public const float FirstWaveSeconds = 3f;
-    public const float WaveSeconds = 35f;
-    public const float BreatherSeconds = 25f;
+    // Streamlined 2-unit extradimensional roster (1 ground + 1 air).
+    public const string GroundUnitName = "NULL STRIDER";
+    public const string AirUnitName = "RIFT SHARD";
+    public const string GroundUnitKey = "AFV8_IFV";
+    public const string AirUnitHint = "Vortex";
+
+    public static readonly string[] GroundDonorKeys = { "AFV8_IFV", "Linebreaker_IFV", "MBT1", "SPAAG1" };
+    public static readonly string[] AirDonorHints = { "Vortex", "Revoker", "Ifrit" };
+    public static readonly string[] AnchorDonorKeys = { "SPAAG1", "AFV8_SAM", "MBT1" };
+    public static readonly string[] PylonDonorKeys = { "SPAAG1", "AFV8_SAM", "LightTruck1_AA", "MBT1" };
+
+    // Overworld Breach Pulse cadence and entity budgets.
+    public const float FirstWaveSeconds = 4f;
+    public const float WaveSeconds = 38f;
+    public const float BreatherSeconds = 20f;
     public const float FalterSeconds = 15f;
-    public const float StreamSeconds = 0.5f;
-    public const int MaxAlive = 32;
-    public const int MaxAir = 8;
-    public const int MaxWave = 18;
-    public const float PortalRadius = 145f;
-    public const float MaxGateScale = 2.2f;
-    public const int Wardens = 4;
-    public const float WardenRing = 360f;
+    public const float StreamSeconds = 0.6f;
+    public const int MaxAlive = 20;
+    public const int MaxAir = 6;
+    public const int MaxWave = 10;
+
+    // Suspended aerial Aperture (140 m AGL, 110 m radius) and 3 Outer Resonance Pylons.
+    public const float ApertureAltitudeAgl = 140f;
+    public const float PortalRadius = 110f;
+    public const float MaxGateScale = 1.65f;
+    public const int OuterPylons = 3;
+    public const float OuterPylonRing = 420f;
     public const int Anchors = 3;
-    public const float EntryHeight = 180f;
-    public const float EntryFloor = -40f;
+    public const float EntryHeight = 110f;
+    public const float EntryFloor = -100f;
     public const float EntryRadiusFactor = 1.15f;
+
+    // The Fold pocket geometry, non-Euclidean boundary distortion onset, and safe antipodal return.
     public const float DimensionRadius = 8250f;
-    public const float DimensionFloor = -30f; // Lower than the lava channels at the bottom of the basin.
-    public const float DimensionCeiling = 8000f;
-    public const float SouthShelfZ = -DimensionRadius * .62f;
+    public const float DimensionFloor = -120f; // Local Y; with PocketBaseY = 384 m -> GlobalY = +264 m above global sea level.
+    public const float DimensionCeiling = 5200f;
+    public const float BoundaryOnsetRatio = 0.82f;
+    public const float BoundaryFoldInsetRatio = 0.63f;
+    public const float VerticalWarnFloorMargin = 180f;
+    public const float VerticalWarnCeilingMargin = 600f;
+    public const float FoldReturnAltitude = 1500f;
+    public const float FoldReturnMinAltitude = 1250f;
+    public const float FoldReturnMaxAltitude = DimensionCeiling - 900f;
 
-    private static readonly int[] BaseSize = { 6, 8, 6, 12 };
-    private static readonly int[] BaseAir = { 0, 1, 2, 3 };
+    // Far-pocket off-map placement (exact multiples of FloatingOrigin.originShiftStep = 64 m).
+    public const float OriginGridStep = 64f;
+    public const float FarPocketMargin = 163_840f; // 2560 * 64 m beyond map edge on each axis (>= 231.7 km diagonal clearance).
+    public const float PocketBaseY = 384f;         // 6 * 64 m; keeps entire Fold above infinite ocean plane (GlobalY = 0).
 
-    private static readonly string[][] Keys =
+    // Resonance Link (Tiers 1..3) and interior escalation beats.
+    public const float AnomalyPulseTier1Seconds = 32f;
+    public const float AnomalyPulseTier2Seconds = 24f;
+    public const float AnomalyPulseTier3Seconds = 18f;
+    public const float AnomalyPulseTelegraphSeconds = 3.5f;
+    public const float AnomalyPulseDurationSeconds = 2.5f;
+    public const float AnomalyPulseShownAltitude = 2250f; // what the pilot's altimeter reads
+    public const float AnomalyPulseSafeAltitude = AnomalyPulseShownAltitude - PocketBaseY;
+    public const float AnomalyPulseCoverRadius = 260f;
+    public const float ThresholdDreadSeconds = 10f;
+    public const float RealityUnravelSeconds = 4f;
+
+    /// <summary>Computes Resonance Tier (1..3) from surviving Outer Resonance Pylons (0..3) and bled airbases.</summary>
+    public static int ResonanceTier(int outerPylonsAlive, int heldBases)
     {
-        new[] { "Linebreaker_IFV", "AFV8_IFV", "LightTruck1_AT", "AFV8_APC" },
-        new[] { "MBT1", "MBT1", "MBT1", "6x6_1_AT", "AFV8_IFV" },
-        new[] { "SPAAG1", "Truck2-MLRS", "LightTruck1_AA", "AFV8_SAM", "Truck2-MLRS" },
-        new[] { "MBT1", "MBT1", "Linebreaker_IFV", "SPAAG1", "Truck2-MLRS", "6x6_1_AT", "AFV8_IFV" },
+        int pylons = System.Math.Clamp(outerPylonsAlive, 0, OuterPylons);
+        int bases = System.Math.Max(0, heldBases);
+        int pressure = pylons + bases;
+        if (pressure >= 3) return 3;
+        return pressure >= 1 ? 2 : 1;
+    }
+
+    public static float ResonanceNormalized(int tier) => ClampTier(tier) switch
+    {
+        1 => 0.33f,
+        2 => 0.66f,
+        _ => 1f,
     };
 
-    private static readonly string[][] AirNames =
+    /// <summary>Seconds between telegraphed radial Anomaly Pulses inside The Fold (32 s / 24 s / 18 s).</summary>
+    public static float AnomalyPulseInterval(int tier) => ClampTier(tier) switch
     {
-        Array.Empty<string>(),
-        new[] { "Tarantula" },
-        new[] { "Tarantula" },
-        new[] { "Revoker", "Vortex", "Tarantula" },
+        1 => AnomalyPulseTier1Seconds,
+        2 => AnomalyPulseTier2Seconds,
+        _ => AnomalyPulseTier3Seconds,
     };
 
-    public static readonly string[] WardenKeys = { "SPAAG1", "AFV8_SAM", "SPAAG1", "LightTruck1_AA" };
+    /// <summary>Whether a rock shields a pilot from a pulse: close to it, and on the side away from where the pulse comes from.</summary>
+    public static bool Covered(Vec3 pilot, Vec3 pulse, Vec3 rock, float reach)
+    {
+        Vec3 behind = pilot - rock;
+        return behind.Length <= reach && Vec3.Dot(behind, rock - pulse) >= 0f;
+    }
 
-    public static HellTheme Theme(int index) => (HellTheme)(System.Math.Max(index, 0) % 4);
+    /// <summary>Ambient Rift Shard patrols spawned on Fold entry for the active Resonance Tier (0 / 1 / 2).</summary>
+    public static int InteriorPatrolShards(int tier) => ClampTier(tier) - 1;
 
-    private static int Lap(int index) => System.Math.Max(index, 0) / 4;
+    /// <summary>Null Strider defenders stationed around each Resonant Anchor plinth (1 / 2 / 3).</summary>
+    public static int InteriorGuardStriders(int tier) => ClampTier(tier);
 
-    public static int Size(int index) => System.Math.Min(MaxWave, BaseSize[(int)Theme(index)] + 2 * Lap(index));
+    /// <summary>Rift Shards scrambled when a Resonant Anchor shatters (1 after Anchor 1, 2 after Anchor 2).</summary>
+    public static int AnchorEscalationShards(int brokenAnchors) => brokenAnchors switch
+    {
+        1 => 1,
+        2 => 2,
+        _ => 0,
+    };
 
-    public static int AirSize(int index) => Theme(index) == HellTheme.Scouts ? 0 : BaseAir[(int)Theme(index)] + Lap(index) / 2;
+    public static int PulseGroundSize(int pulseIndex, int tier)
+    {
+        int idx = System.Math.Max(0, pulseIndex);
+        int t = ClampTier(tier);
+        return System.Math.Min(MaxWave, 4 + System.Math.Min(3, idx / 2) + (t - 1));
+    }
 
-    public static int AirToSpawn(int index, int airborne) => System.Math.Max(0, System.Math.Min(AirSize(index), MaxAir - airborne));
+    public static int PulseAirSize(int pulseIndex, int tier)
+    {
+        int idx = System.Math.Max(0, pulseIndex);
+        int t = ClampTier(tier);
+        int size = 1 + (idx >= 2 ? 1 : 0) + (t >= 3 && idx >= 4 ? 1 : 0);
+        return System.Math.Min(3, size);
+    }
 
-    public static float Delay(int index) => WaveSeconds + (Theme(index) == HellTheme.Horde ? BreatherSeconds : 0f);
+    public static int PulseGroundToSpawn(int pulseIndex, int alive, int outerPylonsAlive, int heldBases, int brokenAnchors)
+    {
+        int tier = ResonanceTier(outerPylonsAlive, heldBases);
+        int want = PulseGroundSize(pulseIndex, tier) - System.Math.Max(0, brokenAnchors) * 2;
+        return System.Math.Max(0, System.Math.Min(MaxAlive - System.Math.Max(0, alive), want));
+    }
+
+    public static int PulseAirToSpawn(int pulseIndex, int airborne, int outerPylonsAlive, int heldBases, int brokenAnchors)
+    {
+        int tier = ResonanceTier(outerPylonsAlive, heldBases);
+        int want = System.Math.Max(1, PulseAirSize(pulseIndex, tier) - (brokenAnchors >= 2 ? 1 : 0));
+        return System.Math.Max(0, System.Math.Min(MaxAir - System.Math.Max(0, airborne), want));
+    }
+
+    public static float PulseDelay(int pulseIndex, int outerPylonsAlive, int heldBases, int brokenAnchors)
+    {
+        int idx = System.Math.Max(0, pulseIndex);
+        int pylons = System.Math.Clamp(outerPylonsAlive, 0, OuterPylons);
+        int bases = System.Math.Min(4, System.Math.Max(0, heldBases));
+        int broken = System.Math.Max(0, brokenAnchors);
+        float baseDelay = WaveSeconds + ((idx + 1) % 3 == 0 ? BreatherSeconds : 0f);
+        float pylonSlow = (OuterPylons - pylons) * 4f;
+        return System.Math.Max(20f, baseDelay - bases * 3.5f + pylonSlow + broken * 10f);
+    }
 
     public static float InvasionDelay(int index, int heldBases, int brokenAnchors) =>
-        System.Math.Max(18f, Delay(index) - System.Math.Min(heldBases, 4) * 4f + System.Math.Max(0, brokenAnchors) * 10f);
+        PulseDelay(index, OuterPylons, heldBases, brokenAnchors);
 
     public static int InvasionToSpawn(int index, int alive, int heldBases, int brokenAnchors) =>
-        System.Math.Max(0, System.Math.Min(MaxAlive - alive, System.Math.Min(MaxWave, Size(index) + System.Math.Min(4, System.Math.Max(0, heldBases)) * 2) - System.Math.Max(0, brokenAnchors) * 2));
+        PulseGroundToSpawn(index, alive, OuterPylons, heldBases, brokenAnchors);
 
+    public static int AirToSpawn(int index, int airborne) =>
+        PulseAirToSpawn(index, airborne, OuterPylons, 0, 0);
+
+    /// <summary>Tests whether a pilot's offset relative to the Aperture center lies inside the suspended entry cylinder.</summary>
     public static bool EnteredRift(float height, float across, float radius) =>
         float.IsFinite(height) && float.IsFinite(across) && float.IsFinite(radius) && radius > 0f &&
         across >= 0f && across <= radius * EntryRadiusFactor &&
         height >= EntryFloor && height <= EntryHeight;
 
-    // Crossing the rim leads to the opposite slope. A vertical breach drops the pilot
-    // back above the basin, clear of the peaks and well below the ceiling.
+    /// <summary>Tests entry using world AGL altitudes for the aircraft and the suspended aerial Aperture.</summary>
+    public static bool EnteredAperture(float aircraftAgl, float apertureAgl, float horizontalDistance, float radius) =>
+        float.IsFinite(aircraftAgl) && float.IsFinite(apertureAgl) &&
+        EnteredRift(aircraftAgl - apertureAgl, horizontalDistance, radius);
+
+    /// <summary>Smooth 0..1 non-Euclidean boundary lensing distortion onset for r &gt; 0.82 * R or vertical rim approach.</summary>
+    public static float BoundaryDistortion(float x, float y, float z)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return 0f;
+        float rNorm = MathF.Sqrt(x * x + z * z) / DimensionRadius;
+        float horizontal = Scalar.SmoothStep(BoundaryOnsetRatio, 1f, rNorm);
+        float low = Scalar.SmoothStep(DimensionFloor + VerticalWarnFloorMargin, DimensionFloor, y);
+        float high = Scalar.SmoothStep(DimensionCeiling - VerticalWarnCeilingMargin, DimensionCeiling, y);
+        return System.Math.Max(horizontal, System.Math.Max(low, high));
+    }
+
+    /// <summary>Antipodal non-Euclidean fold across The Fold's rim or vertical limits into clear mid-altitude airspace.</summary>
     public static bool TryFold(float x, float y, float z, out Vec3 destination)
     {
         destination = default;
@@ -103,14 +218,56 @@ internal static class HellRules
         bool vertical = y >= DimensionCeiling || y < DimensionFloor;
         if (!rim && !vertical) return false;
 
-        float inset = DimensionRadius * .63f;
+        float inset = DimensionRadius * BoundaryFoldInsetRatio;
         float scale = distanceSq > inset * inset ? inset / MathF.Sqrt(distanceSq) : 1f;
         if (rim) scale = -scale;
-        float height = vertical ? 2150f : System.Math.Clamp(y, 1650f, DimensionCeiling - 800f);
+        float height = vertical
+            ? FoldReturnAltitude
+            : System.Math.Clamp(y, FoldReturnMinAltitude, FoldReturnMaxAltitude);
         destination = new Vec3(x * scale, height, z * scale);
         return true;
     }
 
+    /// <summary>
+    /// Places The Fold pocket far outside playable map bounds in the opposite quadrant from the overworld Aperture,
+    /// snapped to FloatingOrigin's 64 m shift step and elevated above global sea level (GlobalY = 384 m).
+    /// </summary>
+    public static void PickFarPocket(float mapW, float mapH, float gateX, float gateZ, float radius,
+        out float cx, out float cy, out float cz)
+    {
+        float halfX = float.IsFinite(mapW) && mapW > 200f ? mapW * 0.5f : 40_960f;
+        float halfZ = float.IsFinite(mapH) && mapH > 200f ? mapH * 0.5f : 40_960f;
+        float r = float.IsFinite(radius) && radius > 0f ? radius : DimensionRadius;
+        float margin = System.Math.Max(FarPocketMargin, r * 4f);
+        float gx = float.IsFinite(gateX) ? gateX : 0f;
+        float gz = float.IsFinite(gateZ) ? gateZ : 0f;
+
+        float sx = gx >= 0f ? -1f : 1f;
+        float sz = gz >= 0f ? -1f : 1f;
+        cx = sx * SnapUp64(halfX + margin);
+        cz = sz * SnapUp64(halfZ + margin);
+        cy = PocketBaseY;
+    }
+
+    public static Vec3 PickFarPocket(float mapW, float mapH, float gateX, float gateZ, float radius = DimensionRadius)
+    {
+        PickFarPocket(mapW, mapH, gateX, gateZ, radius, out float cx, out float cy, out float cz);
+        return new Vec3(cx, cy, cz);
+    }
+
+    /// <summary>Returns true when the entire pocket disc of the given radius sits strictly outside the playable map rectangle.</summary>
+    public static bool IsOutsideMapBounds(float cx, float cz, float radius, float mapW, float mapH)
+    {
+        if (!float.IsFinite(cx) || !float.IsFinite(cz) || !float.IsFinite(radius) || radius < 0f) return false;
+        if (!float.IsFinite(mapW) || !float.IsFinite(mapH) || mapW <= 0f || mapH <= 0f) return false;
+        float halfX = mapW * 0.5f;
+        float halfZ = mapH * 0.5f;
+        return MathF.Abs(cx) - radius > halfX && MathF.Abs(cz) - radius > halfZ;
+    }
+
+    public static float SnapUp64(float value) => MathF.Ceiling(value / OriginGridStep) * OriginGridStep;
+
+    // Legacy in-bounds corner selector retained for existing AnomalyDomainTests compatibility; Fold runtime uses PickFarPocket.
     public static void PickFarCorner(float mapW, float mapH, float gateX, float gateZ,
         IReadOnlyList<(float x, float z)> airbases, float radius, out float cx, out float cz)
     {
@@ -160,14 +317,16 @@ internal static class HellRules
     public static float CorruptionWeight(float distance, float height, float radius)
     {
         if (!float.IsFinite(distance) || !float.IsFinite(height) || !float.IsFinite(radius) || radius <= 0f) return 0f;
-        return (1f - Scalar.SmoothStep(0f, 1f, (System.Math.Max(0f, distance) / radius - .55f) / .85f)) * (1f - Scalar.SmoothStep(0f, 1f, (System.Math.Abs(height) - 250f) / 1350f));
+        return (1f - Scalar.SmoothStep(0f, 1f, (System.Math.Max(0f, distance) / radius - .55f) / .85f)) *
+               (1f - Scalar.SmoothStep(0f, 1f, (System.Math.Abs(height) - 250f) / 1350f));
     }
 
-    public static float GateScale(int waves) => System.Math.Min(MaxGateScale, 1f + 0.12f * System.Math.Max(waves, 0));
+    public static float GateScale(int pulses) => System.Math.Min(MaxGateScale, 1f + 0.08f * System.Math.Max(pulses, 0));
 
-    public static string[] Roster(HellTheme theme) => Keys[(int)theme];
+    public static string Banner(int pulseIndex, int resonanceTier) =>
+        "BREACH PULSE " + (System.Math.Max(0, pulseIndex) + 1) + " · RESONANCE TIER " + ClampTier(resonanceTier);
 
-    public static string[] AirRoster(HellTheme theme) => AirNames[(int)theme];
+    public static string Banner(int pulseIndex) => Banner(pulseIndex, 3);
 
-    public static string Banner(int index) => "WAVE " + (index + 1) + " · " + Theme(index).ToString().ToUpperInvariant();
+    private static int ClampTier(int tier) => System.Math.Clamp(tier, 1, 3);
 }

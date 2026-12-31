@@ -65,22 +65,18 @@ internal static class NativeType
     public static float Drawn(float nominal, float typeScale) => System.Math.Max(Of(HudType.StepOf(nominal)) * typeScale, Label);
 }
 
-/// <summary>The one flash rule: frames flash at 3 Hz only at onset and in the terminal seconds; text never blinks.</summary>
+/// <summary>The one flash rule: frames flash twice a second, only at onset and in the terminal seconds, and not with reduced motion; text never blinks.</summary>
 internal static class HudFlash
 {
-    public const float Hz = 3f, OnsetS = 2f, TerminalS = 3f, OffAlpha = 0.25f;
+    public const float Hz = 2f, OnsetS = 1.5f, TerminalS = 3f, OffAlpha = 0.25f;
 
     public static bool On(float t) => ((int)(t * Hz * 2f) & 1) == 0;
 
     public static bool Window(float sinceOnsetS, float ttiS) => sinceOnsetS < OnsetS || ttiS <= TerminalS;
 
-    public static float FrameAlpha(float sinceOnsetS, float ttiS) => !Window(sinceOnsetS, ttiS) || On(sinceOnsetS) ? 1f : OffAlpha;
+    public static float FrameAlpha(float sinceOnsetS, float ttiS) => AvMotion.ReducedMotion || !Window(sinceOnsetS, ttiS) || On(sinceOnsetS) ? 1f : OffAlpha;
 }
 
-/// <summary>
-/// Pure colour rules for the HUD: brightens theme colours that are too dark to read, picks dim and highlight tints, steps
-/// text and line opacity, and fades marks with range.
-/// </summary>
 internal static class HudInk
 {
     public const float HiLift = 0.35f, DimDarken = 0.22f;

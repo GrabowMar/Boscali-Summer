@@ -28,10 +28,6 @@ internal struct AlertInputs
         (EnginesOut > 0 ? 1 << (int)AlertKind.EngineOut : 0) | (Locked ? 1 << (int)AlertKind.Locked : 0) | (Bingo ? 1 << (int)AlertKind.Bingo : 0);
 }
 
-/// <summary>
-/// Decides which cockpit warning gets the top centre banner (PULL UP, MISSILE, FIRE, ENGINE OUT) and when LOCKED or BINGO
-/// FUEL shrinks to a chip, with hold and re-arm times.
-/// </summary>
 internal sealed class AlertBoard
 {
     public const int Count = 6;
@@ -73,11 +69,13 @@ internal sealed class AlertBoard
         }
     }
 
-    public bool Banner(float now, out AlertKind kind)
+    /// <summary>The alert for the lane over the compass. A missile has the ring round the aiming point instead and can be left out.</summary>
+    public bool Banner(float now, out AlertKind kind, bool missile = true)
     {
         for (int k = 0; k < Count; k++)
         {
             kind = (AlertKind)k;
+            if (!missile && kind == AlertKind.Missile) continue;
             if ((active >> k & 1) != 0 && (IsWarning(kind) || now - since[k] < SpotlightS)) return true;
         }
         kind = default;
@@ -98,10 +96,6 @@ internal sealed class AlertBoard
     }
 }
 
-/// <summary>
-/// Words of the warning banner: the alert name, its detail line, the countdown bar, the flashing, and the FLARE, CHAFF or
-/// BEAM call for an inbound missile.
-/// </summary>
 internal static class AlertText
 {
     private static readonly string[] Words = { "PULL UP", "MISSILE", "FIRE", "ENGINE OUT", "LOCKED", "BINGO FUEL" };
@@ -118,15 +112,7 @@ internal static class AlertText
 
     public static bool Lit(AlertKind kind, float age, float ttiS) => !AlertBoard.IsWarning(kind) || !HudFlash.Window(age, ttiS) || HudFlash.On(age);
 
-    public static ThreatCue MissileCall(string seeker, float ttiS)
-    {
-        ThreatSeeker s = ThreatMath.ClassOf(seeker);
-        if (s == ThreatSeeker.Ir) return ThreatCue.Flare;
-        if (s != ThreatSeeker.Radar) return ThreatCue.Inbound;
-        return !float.IsNaN(ttiS) && ttiS <= ThreatMath.ChaffNowS ? ThreatCue.Chaff : ThreatCue.Beam;
-    }
-
-    public static string CallWord(ThreatCue c) => c == ThreatCue.Flare ? "FLARE" : c == ThreatCue.Chaff ? "CHAFF" : c == ThreatCue.Beam ? "BEAM" : "";
+    public static string CallWord(ThreatCue c) => c == ThreatCue.Flare ? "FLARES" : c == ThreatCue.Chaff ? "CHAFF" : c == ThreatCue.Beam ? "BEAM" : "";
 
     public static int Detail(char[] b, AlertKind kind, in AlertInputs a)
     {
@@ -166,42 +152,26 @@ internal static class AlertText
     }
 }
 
-/// <summary>
-/// Geometry of the ring of off-screen threat arrows round the view centre: whether a missile needs an arrow, its angle, its
-/// size by time to impact, and label stacking.
-/// </summary>
 internal static class ThreatRing
 {
-    public const float WidthShare = 0.27f, HeightShare = 0.30f;
+    /// <summary>The ring round the aiming point: between the figures and the fuel and throttle gauges at the sides, under the compass at the top.</summary>
+    public const float Rx = 331f, Ry = 230f;
 
-    public const float BelowRatio = 0.5f;
+    /// <summary>A gauge starts to fill this many seconds before impact; from the second figure on it is drawn heavier.</summary>
+    public const float FarS = 10f, NearS = 3f;
 
-    public static bool Place(float x, float y, float z, float sx, float sy, float rx, float ry, float halfW, float halfH, out float angleDeg)
+    /// <summary>Half of what a missile's bar covers, in degrees: while it is far, and at impact, where it reaches the ends of its gauge.</summary>
+    public const float FarDeg = 3f, FullDeg = 18f;
+
+    public static float Half(float ttiS) => FullDeg - (FullDeg - FarDeg) * (float.IsNaN(ttiS) ? 1f : Math.Max(0f, Math.Min(1f, ttiS / FarS)));
+
+    /// <summary>The place on an ellipse that lies at this compass angle from its middle, x right and y down.</summary>
+    public static void At(float deg, float rx, float ry, out float x, out float y)
     {
-        if (z > 0f)
-        {
-            float ey = sy < 0f ? ry * BelowRatio : ry;
-            if (Math.Abs(sx) <= halfW && Math.Abs(sy) <= halfH && (sx / rx) * (sx / rx) + (sy / ey) * (sy / ey) <= 1f)
-            {
-                angleDeg = 0f;
-                return false;
-            }
-            angleDeg = (float)(Math.Atan2(sy, sx) * 180.0 / Math.PI);
-            return true;
-        }
-        angleDeg = x * x + y * y > 1e-6f
-            ? (float)(Math.Atan2(y, x) * 180.0 / Math.PI)
-            : -90f;
-        return true;
+        double a = deg * Math.PI / 180.0, s = Math.Sin(a), c = Math.Cos(a), r = 1.0 / Math.Sqrt(s * s / (rx * rx) + c * c / (ry * ry));
+        x = (float)(s * r);
+        y = (float)(-c * r);
     }
-
-    public static float Reach(float angleDeg, float rx, float ry)
-    {
-        double a = angleDeg * Math.PI / 180.0, sn = Math.Sin(a), c = Math.Cos(a) / rx, s = sn / (sn < 0.0 ? ry * BelowRatio : ry);
-        return (float)(1.0 / Math.Sqrt(c * c + s * s));
-    }
-
-    public static float Size(float ttiS) => float.IsNaN(ttiS) ? 14f : 14f + 20f * (1f - Math.Max(0f, Math.Min(1f, (ttiS - 2f) / 10f)));
 
     /// <summary>A label row's centre y moved clear of the rows already placed (spans x0s..x1s, centres ys): one row beyond each clash, up above the horizon and down below it.</summary>
     public static float Stack(float x0, float x1, float y, float rowH, float[] x0s, float[] x1s, float[] ys, int count)
@@ -319,10 +289,6 @@ internal struct HudMessage
     public float Bar;
 }
 
-/// <summary>
-/// Holds the live status lines and notices that the cockpit and other extensions post to the HUD, drops lines nobody
-/// refreshes, and rotates them when no notice is waiting.
-/// </summary>
 internal sealed class HudFeedStore
 {
     public const int Capacity = 16;

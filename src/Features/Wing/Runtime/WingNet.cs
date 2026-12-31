@@ -309,10 +309,10 @@ internal static class WingNet
         wasAllowed = true;
         NetworkManagerNuclearOption nm = GameAccess.NetworkManagerOrNull;
         if (nm == null || nm.Server == null || !nm.Server.Active) return;
-        clientThrottle.Prune(Time.unscaledTime);
         if ((snapshotClock += dt) >= SnapshotSeconds)
         {
             snapshotClock = 0f;
+            clientThrottle.Prune(Time.unscaledTime);
             SendSnapshots();
         }
         if ((helloClock += dt) < HelloSeconds) return;
@@ -343,7 +343,19 @@ internal static class WingNet
         WingLog.Logger?.LogError($"[Net] Wing Command networking failed and is off until restart: {e}");
     }
 
-    private static void Forget(INetworkPlayer p) { hellos.Remove(p); answered.Remove(p); silent.Remove(p); }
+    private static void Forget(INetworkPlayer p)
+    {
+        if (p == null) return;
+        hellos.Remove(p);
+        answered.Remove(p);
+        silent.Remove(p);
+        clientThrottle.Remove(NetChannels.PeerKey(p));
+        if (p.TryGetPlayer<Player>(out Player pl) && pl != null)
+        {
+            ulong id = PlayerIdentity.Of(pl);
+            if (id != PlayerIdentity.None) clientThrottle.Remove(id);
+        }
+    }
     private static void ClearPlayers() { hellos.Clear(); answered.Clear(); silent.Clear(); clientThrottle.Clear(); }
 
     private static void UnhookServer()
@@ -415,8 +427,8 @@ internal static class WingNet
 
     private static ulong SenderKey(INetworkPlayer player) =>
         player.TryGetPlayer<Player>(out Player p) && p != null
-            ? PlayerIdentity.Of(p)
-            : unchecked((ulong)(uint)player.GetHashCode() | 0x4000000000000000UL);
+            ? NetChannels.SenderKey(player, p)
+            : NetChannels.PeerKey(player);
 
     private static void FromClient(INetworkPlayer player, WcToHost m)
     {

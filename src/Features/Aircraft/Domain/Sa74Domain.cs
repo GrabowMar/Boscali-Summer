@@ -183,6 +183,19 @@ internal static class Sa74BlastShape
     }
 
     public static float InitializationYield(float radius) => (float)(System.Math.Pow(radius / 13f, 1.0 / .3333) / 1000000.0);
+
+    // Positive-phase overpressure duration before negative-phase suction/reverse wind begins.
+    // Calibrated to Glasstone/bombcalc (100 kt @ 1.6 mi -> 1.70 s) with W^(1/3) scaling.
+    public static float PositivePhaseDurationSeconds(float distanceMeters, float yieldKt)
+    {
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : DefaultYieldKt;
+        float cbrtW = (float)System.Math.Cbrt(w);
+        float d = IsFinite(distanceMeters) && distanceMeters > 0f ? distanceMeters : 0f;
+        float z = d / cbrtW;
+        float scaled = 0.16f + 0.48f * (z / (z + 740f));
+        return System.Math.Max(0.25f, scaled * cbrtW);
+    }
+
     private static float ValidSpan(float span) => float.IsNaN(span) || float.IsInfinity(span) || span < 0f ? 0f : span;
 }
 
@@ -287,12 +300,74 @@ internal static class Sa74Flash
         return Clamp01(System.Math.Max(prompt, ThermalPulse(age, yieldKt)));
     }
 
+    // Time of the first (shock-opaque) brightness minimum between prompt flash and thermal maximum (~0.0115 * W^0.4 s).
+    public static float PromptMinimumSeconds(float yieldKt)
+    {
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float tPeak2 = ThermalPeakSeconds(w);
+        float tMin = 0.0115f * (float)System.Math.Pow(w, 0.40);
+        return Clamp(tMin, 0.025f, tPeak2 * 0.35f);
+    }
+
     // Time of the second (thermal) maximum. Glasstone and Dolan's 0.0417 W^0.44 s runs short at megaton yields: Ivy Mike
     // peaked near 3-3.5 s and Tsar Bomba near 7 s, which 0.032 W^0.5 tracks (8.7 s at 74 Mt), so the later of the two applies.
     public static float ThermalPeakSeconds(float yieldKt)
     {
         float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
         return System.Math.Max(0.0417f * (float)System.Math.Pow(w, 0.44), 0.032f * (float)System.Math.Sqrt(w));
+    }
+
+    // Effective radiating temperature of the fireball across the double flash:
+    // ~9000 K actinic prompt -> ~2800 K shock-opaque dip -> ~7600 K thermal Peak 2 -> ~1200 K ember cooling.
+    public static float FireballTemperatureK(float ageSeconds, float yieldKt)
+    {
+        if (!IsFinite(ageSeconds) || ageSeconds < 0f) return 0f;
+        float w = IsFinite(yieldKt) && yieldKt > 1f ? yieldKt : Sa74BlastShape.DefaultYieldKt;
+        float tPeak2 = System.Math.Max(0.05f, ThermalPeakSeconds(w));
+        float tMin = PromptMinimumSeconds(w);
+        const float PromptK = 9000f, MinimumK = 2800f, SecondPeakK = 7600f, TailK = 1200f;
+        if (ageSeconds <= 0f) return PromptK;
+        if (ageSeconds < tMin)
+        {
+            float tauPrompt = System.Math.Max(0.015f, tMin * 0.34f);
+            float edge = (float)System.Math.Exp(-tMin / tauPrompt);
+            float frac = Clamp01(((float)System.Math.Exp(-ageSeconds / tauPrompt) - edge) / System.Math.Max(1e-5f, 1f - edge));
+            return MinimumK + (PromptK - MinimumK) * frac;
+        }
+        if (ageSeconds < tPeak2)
+            return Lerp(MinimumK, SecondPeakK, SmoothStep(tMin, tPeak2, ageSeconds));
+        float tauCool = System.Math.Max(3f, tPeak2 * 2.05f);
+        return TailK + (SecondPeakK - TailK) * (float)System.Math.Exp(-(ageSeconds - tPeak2) / tauCool);
+    }
+
+    // Normalized linear RGB chromaticity (max channel = 1) for radiating fireball plasma from 1000 K ember red through
+    // 2800 K shock-opaque orange, 6800-7600 K Peak 2 blazing white-gold, to 9000+ K prompt actinic blue-white.
+    public static Vec3 BlackbodyRgb(float kelvin)
+    {
+        if (!IsFinite(kelvin)) return new Vec3(1f, 0.14f, 0.02f);
+        float k = Clamp(kelvin, 1000f, 12000f);
+        if (k < 1600f)
+            return Vec3.Lerp(new Vec3(1f, 0.08f, 0.01f), new Vec3(1f, 0.22f, 0.03f), (k - 1000f) / 600f);
+        if (k < 2800f)
+            return Vec3.Lerp(new Vec3(1f, 0.22f, 0.03f), new Vec3(1f, 0.46f, 0.12f), (k - 1600f) / 1200f);
+        if (k < 4800f)
+            return Vec3.Lerp(new Vec3(1f, 0.46f, 0.12f), new Vec3(1f, 0.82f, 0.56f), (k - 2800f) / 2000f);
+        if (k < 6800f)
+            return Vec3.Lerp(new Vec3(1f, 0.82f, 0.56f), new Vec3(1f, 0.96f, 0.88f), (k - 4800f) / 2000f);
+        if (k < 7600f)
+            return Vec3.Lerp(new Vec3(1f, 0.96f, 0.88f), new Vec3(0.97f, 0.97f, 1f), (k - 6800f) / 800f);
+        if (k < 9000f)
+            return Vec3.Lerp(new Vec3(0.97f, 0.97f, 1f), new Vec3(0.76f, 0.89f, 1f), (k - 7600f) / 1400f);
+        return Vec3.Lerp(new Vec3(0.76f, 0.89f, 1f), new Vec3(0.66f, 0.83f, 1f), (k - 9000f) / 3000f);
+    }
+
+    // 1 while the hero mesh owns the early double-flash fireball, fading smoothly to 0 across 3.5..6.5 s (scaled mildly
+    // by yield) so FlightCloud.shader ramps its volumetric fireball in with zero double-stack washout.
+    public static float MeshFireballMask(float ageSeconds, float yieldKt)
+    {
+        if (!IsFinite(ageSeconds) || ageSeconds < 0f) return 0f;
+        float scale = Clamp(Sa74BlastShape.YieldScale(yieldKt), 0.55f, 1.25f);
+        return 1f - SmoothStep(3.5f * scale, 6.5f * scale, ageSeconds);
     }
 
     // The second (thermal) maximum on its own. The screen grade drives the first pulse through Dazzle instead, so it does
@@ -411,7 +486,7 @@ internal static class Sa74Look
             sunTintG: Lerp(1f, 0.72f, dust),
             sunTintB: Lerp(1f, 0.48f, dust),
             ambientScale: 1f - (0.34f * d + 0.16f * f) * ease,
-            fogScale: 1f + 0.9f * f + 1.6f * d,
+            fogScale: 1f + 1.4f * f + 2.2f * d,
             fogBlend: Clamp01(0.42f * d + 0.20f * f),
             fogWarmth: Clamp01(f * 0.55f * (1f - 0.6f * d)),
             saturation: -52f * d + 8f * f * (1f - d),
@@ -602,10 +677,10 @@ internal static class Sa74CloudKinematics
         float settledTop = 68000f * topScale + h * 0.12f;
         float capTop = h + (settledTop - h) * (1f - (float)System.Math.Exp(-age / riseTau));
         // The head is a tall, rolling bulb while it climbs (about half as thick as it is wide at 2 min) and flattens to a
-        // wide pancake under the spreading anvil by ~15 min, as Tsar's three tiers and Ivy Mike's late anvil did. Late steps
-        // add less thickness than early ones: the cap spreads sideways instead of swelling into a round bulb.
-        float capHeight = s * (2400f + 9500f * SmoothStep(3f, 50f, age) + 7600f * SmoothStep(50f, 220f, age)
-                + 5800f * SmoothStep(150f, 520f, age) + 3200f * SmoothStep(400f, 900f, age))
+        // wide pancake under the spreading anvil by ~15 min, as Tsar's three tiers and Ivy Mike's late anvil did. Bold
+        // early cap depth gives the rising crown violent vertical mass before gravity-current spreading widens it out.
+        float capHeight = s * (2800f + 10200f * SmoothStep(3f, 46f, age) + 7800f * SmoothStep(46f, 210f, age)
+                + 5900f * SmoothStep(150f, 520f, age) + 3300f * SmoothStep(400f, 900f, age))
             * (1f - 0.14f * SmoothStep(300f, 900f, age));
         float capAltitude = System.Math.Max(h, capTop - capHeight * 0.5f);
 
@@ -615,35 +690,38 @@ internal static class Sa74CloudKinematics
         float capRadius = fireballRadius * (0.75f + 0.50f * capForm)
             + s * (8000f * SmoothStep(5f, 120f, age) + 7600f * SmoothStep(50f, 320f, age)
                 + 23500f * SmoothStep(160f, 760f, age) + 13200f * SmoothStep(420f, 1100f, age));
-        float anvilRadius = capRadius * 0.92f + s * (3800f * SmoothStep(20f, 200f, age) + 12500f * SmoothStep(150f, 900f, age));
+        // Aggressive overhanging stratospheric umbrella flares early and boldly past the torus rim (T+16..95 s) before
+        // settling near ~68 km radius at 15 min.
+        float anvilOverhang = 0.96f + 0.34f * SmoothStep(16f, 95f, age) * (1f - 0.68f * SmoothStep(150f, 720f, age));
+        float anvilRadius = capRadius * anvilOverhang + s * (4000f * SmoothStep(18f, 145f, age) + 6800f * SmoothStep(140f, 900f, age));
 
-        float overshootProfile = SmoothStep(18f, 75f, age) * (1f - 0.16f * SmoothStep(240f, 700f, age));
-        float overshootHeight = 5300f * hScale * overshootProfile;
-        float overshootRadius = capRadius * 0.46f * SmoothStep(18f, 80f, age);
+        float overshootProfile = SmoothStep(12f, 58f, age) * (1f - 0.14f * SmoothStep(240f, 700f, age));
+        float overshootHeight = 6200f * hScale * overshootProfile;
+        float overshootRadius = capRadius * 0.50f * SmoothStep(12f, 62f, age);
 
-        // Real megaton frames (Arkansas, Truckee, Romeo) read top-heavy with a thick flared column, not a thin wick: this
-        // raises the stem radius ~1.4x over the old calibration so the cap-to-stem ratio sits around 2.7-4x through the rise.
-        float stemRadius = s * (2450f + 900f * SmoothStep(14f, 150f, age) + 4000f * SmoothStep(100f, 600f, age));
+        // Real megaton frames (Arkansas, Truckee, Romeo) read imposing and violently thick-trunked, never a thin fragile wick:
+        // chunkier early stem swell builds a rugged fluted trunk by T+20..75 s and converges near ~7.8 km mature radius.
+        float stemRadius = s * (3100f + 1950f * SmoothStep(8f, 75f, age) + 2750f * SmoothStep(75f, 520f, age));
         float connect = SmoothStep(4f, 18f * hScale, age);
-        float lateLift = 0.28f * SmoothStep(120f * hScale, 360f * hScale, age);
-        float stemBaseGap = h > 50f ? System.Math.Max(0f, h * System.Math.Max(1f - connect, lateLift)) : 0f;
+        float stemBaseGap = h > 50f ? System.Math.Max(0f, h * (1f - connect)) : 0f;
 
         float shockGroundS = h > 10f ? Sa74BlastShape.ArrivalSeconds(h, w) : 0f;
         float pedAge = System.Math.Max(0f, age - shockGroundS);
-        // Surface/low airbursts throw a broader ground-coupled dust pedestal (+20%); optimal airbursts stay cleaner.
+        // Surface/low airbursts throw a massive violent ground-coupled base surge collar; optimal airbursts stay cleaner.
         bool highAirburst = h > 1.5f * fireballPeak;
-        float pedHeightBase = highAirburst ? 1400f : 3050f * 1.20f;
-        float pedRadiusScale = highAirburst ? 0.65f : 1.20f;
-        float pedestalHeight = pedHeightBase * hScale * SmoothStep(0.8f, 18f, pedAge) * (1f - 0.15f * SmoothStep(200f, 600f, pedAge));
-        float pedestalRadius = (2500f * s + 6200f * s * SmoothStep(1.5f, 32f, pedAge)) * pedRadiusScale;
+        float pedHeightBase = highAirburst ? 2250f : 3900f;
+        float pedRadiusScale = highAirburst ? 0.95f : 1.24f;
+        float pedestalHeight = pedHeightBase * hScale * SmoothStep(0.6f, 14f, pedAge) * (1f - 0.15f * SmoothStep(200f, 600f, pedAge));
+        float pedestalRadius = (2950f * s + 6450f * s * SmoothStep(1.0f, 26f, pedAge)) * pedRadiusScale;
 
-        float rollTurns = 0.038f * age * (1f / (1f + age / 240f)) + 0.004f * age;
-        float emberStrength = Clamp01((1f - SmoothStep(12f, 180f, age)) * 0.92f + 0.18f * Sa74Firestorm.EmberGlow(age));
+        float rollTurns = 0.046f * age * (1f / (1f + age / 220f)) + 0.0045f * age;
+        float emberStrength = Clamp01((1f - SmoothStep(20f, 260f, age)) * 0.98f + 0.26f * Sa74Firestorm.EmberGlow(age));
 
         float frontR = Sa74BlastShape.FrontRadius(age, w, 120000f);
-        float wilsonFadeOut = 1f - SmoothStep(8f * s, 17f * s, age);
-        float wilsonAlpha = SmoothStep(1.2f, 4.5f, age) * wilsonFadeOut * 0.85f;
-        float wilsonRadius = frontR * 0.72f;
+        // Swift supersonic Wilson condensation dome that clears top-down before T+10.5s * s instead of lingering as a 25 km bubble.
+        float wilsonFadeOut = 1f - SmoothStep(5.5f * s, 10.5f * s, age);
+        float wilsonAlpha = SmoothStep(0.25f, 1.4f, age) * wilsonFadeOut * 0.90f;
+        float wilsonRadius = System.Math.Min(frontR * 0.62f, fireballPeak * 3.2f);
 
         float machAlpha = 0f;
         float machHeight = 0f;
@@ -663,6 +741,29 @@ internal static class Sa74CloudKinematics
             rollTurns, emberStrength,
             wilsonRadius, wilsonAlpha,
             machHeight, machRadius, machAlpha);
+    }
+
+    // Deterministic dirty-thunderstorm triboelectric flash pulse (0..1) inside the rising ash stem (16..280 s),
+    // driving both volcanic lightning bolts and internal volumetric cloud illumination in lockstep.
+    public static float StemLightningPulse(float ageSeconds, uint seed)
+    {
+        if (!IsFinite(ageSeconds) || ageSeconds < 16f || ageSeconds > 280f) return 0f;
+        float env = SmoothStep(16f, 34f, ageSeconds) * (1f - SmoothStep(180f, 280f, ageSeconds));
+        if (env <= 0.001f) return 0f;
+        // 1.35 s slots; ~36% of slots fire a brief double-flicker discharge lasting ~0.18 s.
+        const float SlotSeconds = 1.35f;
+        int slot = (int)System.Math.Floor(ageSeconds / SlotSeconds);
+        float localT = ageSeconds - slot * SlotSeconds;
+        uint h = Deterministic.Hash((int)seed, slot, 7407);
+        float chance = (h & 0xFFFFu) / 65535f;
+        if (chance > 0.36f) return 0f;
+        float onset = 0.08f + ((h >> 16) & 0xFFu) / 255f * 0.85f;
+        float dt = localT - onset;
+        if (dt < 0f || dt > 0.24f) return 0f;
+        float stroke1 = (float)System.Math.Exp(-dt / 0.045f);
+        float stroke2 = dt > 0.075f ? 0.82f * (float)System.Math.Exp(-(dt - 0.075f) / 0.055f) : 0f;
+        float strength = 0.65f + 0.35f * ((h >> 24) / 255f);
+        return Clamp01(System.Math.Max(stroke1, stroke2) * strength * env);
     }
 }
 

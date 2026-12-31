@@ -16,6 +16,8 @@ internal static class VanguardArticulationPatch
         try
         {
             if (!MissionProfile.AllowsModule("vanguard") || __instance == null || __instance.definition == null) return;
+            string key = __instance.definition.jsonKey;
+            if (string.IsNullOrEmpty(key) || !key.StartsWith("VG_", StringComparison.Ordinal)) return;
             Vanguard2EwWiring.SwapStoreArt(__instance);
             WeaponArticulation.Attach(__instance);
             MaldxChaff.Attach(__instance);
@@ -26,6 +28,7 @@ internal static class VanguardArticulationPatch
             KestrelDrone.Attach(__instance);
             HamilcarVisuals.Attach(__instance);
             AlexScreen.Attach(__instance);
+            VanguardSound.Attach(__instance, __instance.definition.jsonKey);
             Vanguard2EwWiring.AttachMissile(__instance);
             Vanguard2OrdnanceWiring.AttachMissile(__instance);
             Vanguard2GroundWiring.AttachMissile(__instance);
@@ -304,7 +307,7 @@ internal static class LanceTurbineThrottlePatch
     {
         try
         {
-            if (__instance == null) return;
+            if (!LanceEngineDraw.HasActive || __instance == null) return;
             float factor = LanceEngineDraw.ThrottleFactor(__instance);
             if (factor < 1f) __instance.throttle *= factor;
         }

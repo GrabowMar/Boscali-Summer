@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
@@ -30,7 +30,7 @@ internal static class GlaiveArt
             Texture2D texture = AssetStore.Texture(Asset + ".png", mipChain: true);
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (data == null || texture == null || shader == null) throw new InvalidDataException("Missing GLV-2D art or shader");
-            using var reader = new BinaryReader(new GZipStream(new MemoryStream(data, false), CompressionMode.Decompress));
+            using var reader = new BinaryReader(FastCodec.OpenCompressedReadStream(data, 0, data.Length));
             uint magic = reader.ReadUInt32();
             int version = reader.ReadInt32();
             int levelCount = reader.ReadInt32();
@@ -112,7 +112,7 @@ internal static class GlaiveArt
     }
 }
 
-internal sealed class GlaiveRig : MonoBehaviour
+internal sealed class GlaiveRig : MonoBehaviour, ICarrierOpening
 {
     private Missile carrier;
     private Transform left, right, prop, doorL, doorR;
@@ -136,7 +136,7 @@ internal sealed class GlaiveRig : MonoBehaviour
         doorR = visual.Find("DoorR");
     }
 
-    internal void Open()
+    public void Open()
     {
         if (carrier == null || opening >= 0f) return;
         opening = carrier.timeSinceSpawn;

@@ -83,7 +83,7 @@ internal sealed class GlassFlightPage : GlassPage
         }
 
         // Right: how high
-        GlassInk low = d.Gear != GlassGear.Down && d.Height < 60f && d.Climb < -3f ? GlassInk.Caution : GlassInk.Data;
+        GlassInk low = d.Gear != GlassGear.Down && d.Gear != GlassGear.None && d.Height < 60f && d.Climb < -3f ? GlassInk.Caution : GlassInk.Data;
         if (full)
         {
             GlassParts.Value(g, right.Top(right.H * 0.4f), "ALTITUDE", d.AltitudeShown, 0, d.LengthUnit, GlassInk.Data, GlassRules.Huge);
@@ -283,8 +283,8 @@ internal sealed class GlassFlightPage : GlassPage
     internal static GlassInk LoadInk(GlassData d) =>
         d.Load > d.LoadLimit ? GlassInk.Warning : d.Load > d.LoadLimit * 0.9f ? GlassInk.Caution : GlassInk.Data;
 
-    internal static string GearWord(GlassGear gear) => gear == GlassGear.Down ? "DOWN" : gear == GlassGear.Up ? "UP" : "MOVING";
-    internal static GlassInk GearInk(GlassGear gear) => gear == GlassGear.Down ? GlassInk.Normal : gear == GlassGear.Up ? GlassInk.Data : GlassInk.Caution;
+    internal static string GearWord(GlassGear gear) => gear == GlassGear.Down ? "DOWN" : gear == GlassGear.Up ? "UP" : gear == GlassGear.None ? "NONE" : "MOVING";
+    internal static GlassInk GearInk(GlassGear gear) => gear == GlassGear.Down ? GlassInk.Normal : gear == GlassGear.Moving ? GlassInk.Caution : GlassInk.Data;
 }
 
 /// <summary>Every engine with its speed and thrust, and the fuel.</summary>
@@ -296,7 +296,7 @@ internal sealed class GlassEnginePage : GlassPage
     public override void Draw(GlassPainter g, GlassData d, GlassRect a)
     {
         if (a.W < 105f) { Small(g, d, a); return; }
-        float fuelW = Math.Min(64f, Math.Max(40f, a.W * 0.27f));
+        float fuelW = Math.Min(64f, Math.Max(a.H >= 96f ? 44f : 40f, a.W * 0.27f)); // a tall one also holds the word of the gear
         GlassRect engines = new GlassRect(a.X, a.Y, a.W - fuelW - GlassRules.Gap, a.H);
         int n = d.EngineCount;
         if (n == 0) g.Text(engines.MidX, engines.MidY, "NO ENGINE DATA", GlassRules.Text, GlassInk.Off, GlassAlign.Centre, engines.W - 4f);
@@ -543,7 +543,7 @@ internal sealed class GlassSystemsPage : GlassPage
             if (line.Bottom > inner.Bottom + 0.5f) continue;
             GlassRow row;
             if (i < own) row = d.Rows[i];
-            else if (i == own) row = new GlassRow { Label = "GEAR", Text = GlassFlightPage.GearWord(d.Gear), Level = d.Gear == GlassGear.Down ? GlassLevel.Normal : d.Gear == GlassGear.Up ? GlassLevel.None : GlassLevel.Caution, Bar = -1f };
+            else if (i == own) row = new GlassRow { Label = "GEAR", Text = GlassFlightPage.GearWord(d.Gear), Level = d.Gear == GlassGear.Down ? GlassLevel.Normal : d.Gear == GlassGear.Moving ? GlassLevel.Caution : GlassLevel.None, Bar = -1f };
             else if (i == own + 1) row = new GlassRow { Label = "FUEL", Value = d.Fuel * 100f, Unit = "%", Level = d.Fuel < 0.07f ? GlassLevel.Warning : d.Fuel < 0.15f ? GlassLevel.Caution : GlassLevel.None, Bar = h2 >= 10f ? d.Fuel : -1f };
             else row = new GlassRow { Label = "THROTTLE", Value = d.Throttle * 100f, Unit = "%", Bar = h2 >= 10f ? d.Throttle : -1f };
             GlassParts.Row(g, line, row);

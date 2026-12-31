@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
@@ -19,6 +20,14 @@ internal static class HangarIcons
         if (!image.enabled) return;
         if (!cutOuts.TryGetValue(icon, out Sprite cutOut)) cutOuts[icon] = cutOut = CutOut(icon);
         image.sprite = cutOut;
+    }
+
+    // A picture keeps its shape round its pivot, so the pivot goes to the middle.
+    public static void Place(Image image, float x, float y, float w, float h)
+    {
+        AvLay.Place(image.rectTransform, x, y, w, h);
+        image.rectTransform.pivot = new Vector2(.5f, .5f);
+        image.rectTransform.anchoredPosition = new Vector2(x + w * .5f, -y - h * .5f);
     }
 
     private static Sprite CutOut(Sprite icon)
@@ -57,9 +66,23 @@ internal static class HangarIcons
         }
         texture.SetPixels32(pixels);
         texture.Apply(true, true);
-        Sprite made = Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
+        Sprite made = Sprite.Create(texture, Drawn(pixels, width, height), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
         made.hideFlags = HideFlags.HideAndDontSave;
         return made;
+    }
+
+    // Without the empty margin, which made most weapons a sliver.
+    private static Rect Drawn(Color32[] pixels, int width, int height)
+    {
+        int left = width, right = -1, low = height, high = -1;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (pixels[i].a < 8) continue;
+            int x = i % width, y = i / width;
+            left = Mathf.Min(left, x); right = Mathf.Max(right, x);
+            low = Mathf.Min(low, y); high = Mathf.Max(high, y);
+        }
+        return right < 0 ? new Rect(0f, 0f, width, height) : new Rect(left, low, right - left + 1, high - low + 1);
     }
 
     public static void Clear()

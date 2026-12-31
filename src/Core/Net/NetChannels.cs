@@ -141,10 +141,10 @@ internal static class NetChannels
             if (!string.IsNullOrEmpty(subsystem) && !MissionProfile.AllowsModule(subsystem)) return;
             if (!TryResolveSender(sender, out Player player)) return;
 
-            float now = Time.unscaledTime;
-            throttle.Prune(now);
             if (minIntervalS > 0f)
             {
+                float now = Time.unscaledTime;
+                throttle.Prune(now);
                 ulong key = throttleKey != null ? throttleKey(player, message) : SenderKey(sender, player);
                 if (!throttle.Allow(key, now, minIntervalS)) return;
             }

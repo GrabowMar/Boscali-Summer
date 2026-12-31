@@ -24,9 +24,10 @@ internal static class AirLobotomyGuard
         if (ac == null || ac.disabled) return true;
         if (ac.Player != null || ac.playerRef.Valid() || GameManager.IsLocalAircraft(ac))
             return true;
-        if (UnitLobotomyRuntime.IsPossessedFast(ac.persistentID))
+        PersistentID id = ac.persistentID;
+        if (UnitLobotomyRuntime.IsPossessedFast(id))
             return true;
-        if (WingRosterState.IsMember(ac.persistentID.GetHashCode()) || WingRosterState.WingOrders.IsMember(ac))
+        if (WingRosterState.IsMember(id.GetHashCode()) || WingRosterState.WingOrders.IsMember(ac))
             return true;
         return false;
     }
@@ -45,8 +46,8 @@ internal static class AirLobotomyGuard
 
         ac = ReadAircraft(state);
         if (ac == null || ac.disabled) return false;
-        // Check AirLobotomyBridge FIRST to fast-reject non-package aircraft before IsExcluded checks (#77 P1 #4).
-        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow || entry.Flight == null)
+        // Check AirLobotomyBridge FIRST to fast-reject untracked aircraft before IsExcluded checks (#77 P1 #4).
+        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow)
             return false;
         return !IsExcluded(ac);
     }
@@ -62,7 +63,7 @@ internal static class AirLobotomyGuard
 
         ac = pilot.aircraft;
         if (ac == null || ac.disabled) return false;
-        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow || entry.Flight == null)
+        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow)
             return false;
         return !IsExcluded(ac);
     }
@@ -146,15 +147,6 @@ internal static class AirLobotomyGuard
         PilotBaseState.FuelChecker checker = GameRefs.LobotomyRefs.PilotBaseStateFuelCheckerRef(state);
         return checker == null || GameRefs.LobotomyRefs.FuelCheckerHasEnoughFuelFn(checker);
     }
-
-    /// <summary>One physics step in formation: out of a missile's way first, then to its place. False leaves the step to the game.</summary>
-    internal static bool FlyInFormation(PilotBaseState state, Aircraft ac, AirFlight flight, bool rotary)
-    {
-        TierPilot p = PilotTierState.Of(ac);
-        if (p == null && WakeIfMissileThreat(state, ac, checkFixedWingAlerts: !rotary)) return false;
-        if (!ac.airborne || ac.autopilot == null || !flight.TryPlace(ac, out GlobalPosition place)) return false;
-        return p != null && AiEvasion.Fly(ac, p, rotary, place) || flight.Fly(ac);
-    }
 }
 
 /// <summary>
@@ -163,10 +155,12 @@ internal static class AirLobotomyGuard
 internal static class AirSimplePhysicsState
 {
     private static readonly Dictionary<PersistentID, float> lastToggleAt = new Dictionary<PersistentID, float>(64);
+    private static readonly List<PersistentID> expiredToggleIds = new List<PersistentID>(64);
 
     internal static void Reset()
     {
         lastToggleAt.Clear();
+        expiredToggleIds.Clear();
     }
 
     internal static float GetLastToggle(PersistentID id) =>
@@ -175,7 +169,16 @@ internal static class AirSimplePhysicsState
     internal static void RecordToggle(PersistentID id, float now)
     {
         if (!id.IsValid) return;
-        if (lastToggleAt.Count >= 256) lastToggleAt.Clear();
+        if (lastToggleAt.Count >= 256)
+        {
+            expiredToggleIds.Clear();
+            foreach (KeyValuePair<PersistentID, float> kv in lastToggleAt)
+                if (now - kv.Value > 60f || kv.Value > now + 1f) expiredToggleIds.Add(kv.Key);
+            for (int i = 0; i < expiredToggleIds.Count; i++)
+                lastToggleAt.Remove(expiredToggleIds[i]);
+            expiredToggleIds.Clear();
+            if (lastToggleAt.Count >= 512) lastToggleAt.Clear();
+        }
         lastToggleAt[id] = now;
     }
 
@@ -280,29 +283,6 @@ internal static class AirFixedWingOn1sLobotomyPatch
     }
 }
 
-/// <summary>L10 Fixed-Wing: a plane in formation is flown by its <see cref="AirFlight"/>.</summary>
-[HarmonyPatch]
-internal static class AirFixedWingFixedUpdateLobotomyPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.LobotomyRefs.AiPilotCombatFixedUpdate;
-    private static bool Prepare() => TargetMethod() != null;
-
-    [HarmonyPrefix]
-    private static bool Prefix(AIPilotCombatModes __instance, Pilot pilot)
-    {
-        try
-        {
-            return !AirLobotomyGuard.TryGetLobotomizedFollow(pilot, out Aircraft ac, out AirUnitLobotomyEntry entry) ||
-                !AirLobotomyGuard.FlyInFormation(__instance, ac, entry.Flight, rotary: false);
-        }
-        catch (Exception ex)
-        {
-            PatchGuard.Report("TheaterOps.AirFwFixedUpdate", ex);
-            return true;
-        }
-    }
-}
-
 /// <summary>
 /// L10 Rotary: Skips FindNearestAirbase every 10s while helo wingman is in LobotomizedFollow.
 /// </summary>
@@ -382,93 +362,6 @@ internal static class AirHeloOn1sLobotomyPatch
     }
 }
 
-/// <summary>L10 Rotary: a helicopter in formation is flown by its <see cref="AirFlight"/>.</summary>
-[HarmonyPatch]
-internal static class AirHeloFixedUpdateLobotomyPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.LobotomyRefs.AiHeloCombatFixedUpdate;
-    private static bool Prepare() => TargetMethod() != null;
-
-    [HarmonyPrefix]
-    private static bool Prefix(AIHeloCombatState __instance, Pilot pilot)
-    {
-        try
-        {
-            return !AirLobotomyGuard.TryGetLobotomizedFollow(pilot, out Aircraft ac, out AirUnitLobotomyEntry entry) ||
-                !AirLobotomyGuard.FlyInFormation(__instance, ac, entry.Flight, rotary: true);
-        }
-        catch (Exception ex)
-        {
-            PatchGuard.Report("TheaterOps.AirHeloFixedUpdate", ex);
-            return true;
-        }
-    }
-}
-
-/// <summary>
-/// A package member in a fight goes for the target its flight gave it. The game would swap it every five seconds for
-/// whatever scores best on the whole map.
-/// </summary>
-[HarmonyPatch]
-internal static class AirPackageTargetPatch
-{
-    private static IEnumerable<MethodBase> TargetMethods()
-    {
-        yield return GameRefs.LobotomyRefs.AiPilotCombatAssessHqTargets;
-        yield return GameRefs.LobotomyRefs.AiHeloCombatAssessHqTargets;
-    }
-
-    [HarmonyPrefix]
-    private static bool Prefix(PilotBaseState __instance)
-    {
-        try
-        {
-            Aircraft a = __instance.aircraft;
-            if (!AirLobotomyBridge.HasAny || !AirLobotomyBridge.TryGet(a.persistentID, out AirUnitLobotomyEntry entry) ||
-                entry.Mode != AirWingmanMode.Engaging || !entry.AssignedTargetId.IsValid)
-                return true;
-            if (!UnitRegistry.TryGetUnit(entry.AssignedTargetId, out Unit target) || target == null || target.disabled)
-                return false;   // the flight hands out the next one within half a second
-
-            TrackingInfo seen = a.NetworkHQ.GetTrackingData(entry.AssignedTargetId);
-            WeaponManager weapons = a.weaponManager;
-            if (seen == null || weapons.currentWeaponStation != null && weapons.currentWeaponStation.SalvoInProgress) return false;
-            WeaponStation station = TheaterAirDirector.BestStation(a, seen, out float opportunity, out bool waiting);
-            if (station != null) weapons.currentWeaponStation = station;
-            bool addToList = true;
-            if (__instance is AIPilotCombatModes plane)
-            {
-                if (!plane.allowTargetAssessment) return false;
-                plane.targetSearchResults = new CombatAI.TargetSearchResults(target, station, opportunity, station == null && !waiting, waiting);
-                if (station != null) plane.currentWeaponInfo = station.WeaponInfo;
-                plane.timeWithoutTarget = 0f;
-                if (plane.currentTarget == target) return false;
-                plane.currentTarget = target;
-                plane.currentTargetTracking = seen;
-            }
-            else if (__instance is AIHeloCombatState helo)
-            {
-                if (station != null) helo.currentWeaponInfo = station.WeaponInfo;
-                helo.timeWithoutTarget = 0f;
-                if (helo.currentTarget == target) return false;
-                helo.currentTarget = target;
-                helo.targetDist = float.MaxValue;
-                helo.targetAngle = 180f;
-                addToList = helo.combatMode != AIHeloCombatState.CombatMode.GunshipMode;
-            }
-            __instance.pilot.flightInfo.EnemyContact = true;
-            weapons.ClearTargetList();
-            if (addToList) weapons.AddTargetList(target);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            PatchGuard.Report("TheaterOps.AirPackageTarget", ex);
-            return true;
-        }
-    }
-}
-
 /// <summary>
 /// L11: Gates Aircraft.SetPhysicsMode(bool) so non-player AI aircraft stay in single-Rigidbody
 /// simplePhysics outside AirComplexPhysicsEnterM (default 2 km, down from vanilla 15 km),
@@ -489,8 +382,9 @@ internal static class AirSimplePhysicsSetModePatch
             if (!UnitLobotomyRuntime.Enabled || !UnitLobotomyRuntime.IsServerCached || __instance == null)
                 return true;
 
+            PersistentID id = __instance.persistentID;
             bool isHuman = __instance.Player != null || __instance.playerRef.Valid() || GameManager.IsLocalAircraft(__instance);
-            if (isHuman || UnitLobotomyRuntime.IsPossessedFast(__instance.persistentID))
+            if (isHuman || UnitLobotomyRuntime.IsPossessedFast(id))
                 return true;
 
             // Never revert an already-complex aircraft back to simplePhysics (prevents FixedJoint/AeroPart NRE storm).
@@ -505,26 +399,34 @@ internal static class AirSimplePhysicsSetModePatch
             }
 
             // Promoting simple -> complex: allow only undamaged, intact AI aircraft inside AirComplexPhysicsEnterM.
-            if (__instance.disabled)
+            if (!__instance.simplePhysics || __instance.disabled)
+            {
+                __result = default;
+                return false;
+            }
+
+            float enterM = UnitLobotomyRuntime.AirComplexPhysicsEnterM;
+            float distSq = UnitLobotomyRuntime.MinDistanceSqToPlayer(__instance.GlobalPosition());
+            if (enterM <= 0f || !float.IsFinite(distSq) || distSq > UnitLobotomyRuntime.AirComplexPhysicsEnterMSq)
             {
                 __result = default;
                 return false;
             }
 
             float now = Time.timeSinceLevelLoad;
-            float minDist = UnitLobotomyRuntime.MinDistanceToPlayerMeters(__instance.GlobalPosition());
+            float minDist = Mathf.Sqrt(distSq);
             bool allow = UnitLobotomyPolicy.EvaluateAirPhysicsMode(
                 lobotomyEnabled: true,
                 isPlayerOrLocal: false,
                 isPossessed: false,
-                currentlySimple: __instance.simplePhysics,
-                disabled: __instance.disabled,
+                currentlySimple: true,
+                disabled: false,
                 hasDetachedParts: AirSimplePhysicsState.HasDetachedParts(__instance),
                 minDistToObserverM: minDist,
-                enterComplexM: UnitLobotomyRuntime.AirComplexPhysicsEnterM,
+                enterComplexM: enterM,
                 absGForce: Mathf.Abs(__instance.gForce),
                 now: now,
-                lastToggleAt: AirSimplePhysicsState.GetLastToggle(__instance.persistentID),
+                lastToggleAt: AirSimplePhysicsState.GetLastToggle(id),
                 out bool targetSimple);
 
             if (!allow || targetSimple)
@@ -534,7 +436,7 @@ internal static class AirSimplePhysicsSetModePatch
                 return false;
             }
 
-            AirSimplePhysicsState.RecordToggle(__instance.persistentID, now);
+            AirSimplePhysicsState.RecordToggle(id, now);
         }
         catch (Exception ex)
         {
@@ -570,14 +472,16 @@ internal static class AirSimplePhysicsCheckRadarAltPatch
             if (enterM <= 0f)
                 return;
 
+            PersistentID id = __instance.persistentID;
             bool isHuman = __instance.Player != null || __instance.playerRef.Valid() || GameManager.IsLocalAircraft(__instance);
-            if (isHuman || UnitLobotomyRuntime.IsPossessedFast(__instance.persistentID))
+            if (isHuman || UnitLobotomyRuntime.IsPossessedFast(id))
                 return;
 
-            float minDist = UnitLobotomyRuntime.MinDistanceToPlayerMeters(__instance.GlobalPosition());
-            if (minDist > enterM)
+            float distSq = UnitLobotomyRuntime.MinDistanceSqToPlayer(__instance.GlobalPosition());
+            if (!float.IsFinite(distSq) || distSq > UnitLobotomyRuntime.AirComplexPhysicsEnterMSq)
                 return;
 
+            float minDist = Mathf.Sqrt(distSq);
             float now = Time.timeSinceLevelLoad;
             bool shouldPromote = UnitLobotomyPolicy.EvaluateAirPhysicsMode(
                 lobotomyEnabled: true,
@@ -590,7 +494,7 @@ internal static class AirSimplePhysicsCheckRadarAltPatch
                 enterComplexM: enterM,
                 absGForce: Mathf.Abs(__instance.gForce),
                 now: now,
-                lastToggleAt: AirSimplePhysicsState.GetLastToggle(__instance.persistentID),
+                lastToggleAt: AirSimplePhysicsState.GetLastToggle(id),
                 out bool targetSimple);
 
             if (shouldPromote && !targetSimple)

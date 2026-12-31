@@ -42,10 +42,13 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
     private GameObject smoke;
     private LandingZoneMarker hudMarker;
     private string hudCaption = "LZ";
+    private int lastLzDistStep = int.MinValue;
+    private bool lastLzMetric;
     private float lzRange;
     private readonly List<AirAssaultVisuals.HaloStickSnapshot> activeSticks = new List<AirAssaultVisuals.HaloStickSnapshot>(MaxStickMarkers);
     private readonly List<LandingZoneMarker> stickHudMarkers = new List<LandingZoneMarker>(MaxStickMarkers);
     private readonly StickCaptionCache[] stickHudCaptions = new StickCaptionCache[MaxStickMarkers];
+    private readonly StickCaptionCache[] stickMapCaptions = new StickCaptionCache[MaxStickMarkers];
     private RectTransform stickMapRoot;
     private AvVector stickTracks;
     private readonly List<LandingZoneMarker> stickMapMarkers = new List<LandingZoneMarker>(MaxStickMarkers);
@@ -59,6 +62,7 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         activeSticks.Clear();
         stickHudMarkers.Clear();
         Array.Clear(stickHudCaptions, 0, stickHudCaptions.Length);
+        Array.Clear(stickMapCaptions, 0, stickMapCaptions.Length);
         if (stickMapRoot != null) Destroy(stickMapRoot.gameObject);
         stickMapRoot = null;
         stickTracks = null;
@@ -70,6 +74,7 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         haloIn = gliderIn = null;
         seenAircraft = null;
         seen = false;
+        lastLzDistStep = int.MinValue;
         hudMarker?.SetVisible(false);
         if (smoke != null) Destroy(smoke);
         smoke = null;
@@ -111,8 +116,15 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         Vector3 self = me.GlobalPosition().AsVector3();
         float dist = new Vector2(zone.x - self.x, zone.z - self.z).magnitude;
         lzRange = dist;
-        hudCaption = "LZ  " + (VanillaHudStyle.Metric ? Km(dist) :
-            (dist / 1852f).ToString("0.0", CultureInfo.InvariantCulture) + " NM");
+        bool metric = VanillaHudStyle.Metric;
+        int distStep = Mathf.RoundToInt(dist / (metric ? 100f : 185.2f));
+        if (distStep != lastLzDistStep || metric != lastLzMetric)
+        {
+            lastLzDistStep = distStep;
+            lastLzMetric = metric;
+            hudCaption = "LZ  " + (metric ? Km(dist) :
+                (dist / 1852f).ToString("0.0", CultureInfo.InvariantCulture) + " NM");
+        }
 
         bool halo = false, glider = false;
         if (me.weaponStations != null) foreach (WeaponStation station in me.weaponStations)
@@ -134,17 +146,19 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         {
             float reach = LandingZoneReach.Halo(agl);
             bool inside = LandingZoneReach.InWindow(dist, reach);
-            Announce(ref haloIn, ref haloInsideAt, inside, inside
-                ? $"HALO ▸ LZ {Km(dist)} · DROP NOW"
-                : $"HALO ▸ LZ {Km(dist)} · OUT OF GLIDE (MAX {Km(reach)})");
+            if (ShouldAnnounce(ref haloIn, ref haloInsideAt, inside))
+                Report(inside
+                    ? $"HALO ▸ LZ {Km(dist)} · DROP NOW"
+                    : $"HALO ▸ LZ {Km(dist)} · OUT OF GLIDE (MAX {Km(reach)})");
         }
         if (glider)
         {
             float reach = LandingZoneReach.Glider(agl);
             bool inside = LandingZoneReach.InWindow(dist, reach);
-            Announce(ref gliderIn, ref gliderInsideAt, inside, inside
-                ? $"HAMILCAR ▸ LZ {Km(dist)} · RELEASE NOW"
-                : $"HAMILCAR ▸ LZ {Km(dist)} · OUT OF GLIDE (MAX {Km(reach)})");
+            if (ShouldAnnounce(ref gliderIn, ref gliderInsideAt, inside))
+                Report(inside
+                    ? $"HAMILCAR ▸ LZ {Km(dist)} · RELEASE NOW"
+                    : $"HAMILCAR ▸ LZ {Km(dist)} · OUT OF GLIDE (MAX {Km(reach)})");
         }
     }
 
@@ -293,11 +307,16 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
             if (stickMapRoot != null) stickMapRoot.gameObject.SetActive(false);
             return;
         }
-        AirAssaultVisuals.CopyActiveHaloSticks(activeSticks);
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (activeSticks.Count == 0 || map == null || map.mapImage == null || !DynamicMap.mapMaximized)
+        if (map == null || map.mapImage == null || !DynamicMap.mapMaximized)
         {
-            if (stickMapRoot != null) stickMapRoot.gameObject.SetActive(false);
+            if (stickMapRoot != null && stickMapRoot.gameObject.activeSelf) stickMapRoot.gameObject.SetActive(false);
+            return;
+        }
+        AirAssaultVisuals.CopyActiveHaloSticks(activeSticks);
+        if (activeSticks.Count == 0)
+        {
+            if (stickMapRoot != null && stickMapRoot.gameObject.activeSelf) stickMapRoot.gameObject.SetActive(false);
             return;
         }
 
@@ -353,7 +372,14 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
             marker.Root.localScale = Vector3.one * invScale;
             bool underCanopyOrDown = snap.Phase >= HaloPhase.Deploy;
             Color tint = underCanopyOrDown ? new Color(0.45f, 1f, 0.62f, 0.95f) : new Color(0.35f, 0.88f, 1f, 0.95f);
-            marker.Show(new Vector2(cx, cy), LandingZoneMarkerMath.StickCaption(snap.Count, snap.Phase, 0f, true, false), tint, false, 0f);
+            ref StickCaptionCache mapCap = ref stickMapCaptions[shown];
+            if (mapCap.Caption == null || mapCap.Count != snap.Count || mapCap.Phase != snap.Phase)
+            {
+                mapCap.Count = snap.Count;
+                mapCap.Phase = snap.Phase;
+                mapCap.Caption = LandingZoneMarkerMath.StickCaption(snap.Count, snap.Phase, 0f, true, false);
+            }
+            marker.Show(new Vector2(cx, cy), mapCap.Caption, tint, false, 0f);
 
             if (snap.Phase < HaloPhase.Landed)
             {
@@ -374,20 +400,21 @@ internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
         stickTracks.Commit();
     }
 
-    private static void Announce(ref bool? state, ref float insideAt, bool inside, string text)
+    private static bool ShouldAnnounce(ref bool? state, ref float insideAt, bool inside)
     {
         float now = Time.unscaledTime;
         if (state != inside)
         {
             state = inside;
             if (inside) insideAt = now;
-            Report(text);
+            return true;
         }
-        else if (inside && now - insideAt >= RemindSeconds)
+        if (inside && now - insideAt >= RemindSeconds)
         {
             insideAt = now;
-            Report(text);
+            return true;
         }
+        return false;
     }
 
     private static void Report(string text)

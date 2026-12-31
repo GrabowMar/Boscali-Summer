@@ -248,10 +248,8 @@ internal static class Ch56HangarPodStrip
         tmp.color = color;
         tmp.alignment = align;
         tmp.fontStyle = style;
-        tmp.enableAutoSizing = true;
-        tmp.fontSizeMin = Mathf.Max(AvTypeScale.Floor, minSize);
-        tmp.fontSizeMax = Mathf.Max(AvTypeScale.Floor, maxSize);
-        tmp.fontSize = tmp.fontSizeMax;
+        tmp.enableAutoSizing = false;
+        tmp.fontSize = Mathf.Max(AvTypeScale.Floor, maxSize);
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.overflowMode = TextOverflowModes.Ellipsis;
         tmp.richText = false;

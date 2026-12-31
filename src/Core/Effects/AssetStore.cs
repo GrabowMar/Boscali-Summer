@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using BoscaliSummer.Core.Assets;
+using StbVorbisSharp;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects;
@@ -15,6 +19,10 @@ internal static class AssetStore
 {
     private const int Bsc3HeaderBytes = 16;
     private const int MaxImageDimension = 8192;
+    internal const int MinOggSampleRate = 4000;
+    internal const int MaxOggSampleRate = 96000;
+    internal const int MaxOggChannels = 8;
+    internal const int MaxOggDecodedSamples = 48_000 * 2 * 300;
     private static readonly byte[] PngSignature = { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a };
 
     private static readonly Dictionary<string, AssetBundle> bundles = new Dictionary<string, AssetBundle>(StringComparer.Ordinal);
@@ -22,10 +30,38 @@ internal static class AssetStore
     private static readonly Dictionary<(string Name, bool Mips, bool Linear, bool Compress), Texture2D> textures = new Dictionary<(string, bool, bool, bool), Texture2D>();
     private static readonly Dictionary<(string Name, float Ppu), Sprite> sprites = new Dictionary<(string, float), Sprite>();
     private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> cachedBundlePaths = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+#if !NET8_0_OR_GREATER
+    private sealed class PendingUnload
+    {
+        internal readonly AssetBundleUnloadOperation Op;
+        internal readonly string CachedPath;
+        internal readonly TaskCompletionSource<bool> Tcs = new TaskCompletionSource<bool>();
+        internal int Completed;
+
+        internal PendingUnload(AssetBundleUnloadOperation op, string cachedPath)
+        {
+            Op = op;
+            CachedPath = cachedPath;
+        }
+    }
+
+    private static readonly Dictionary<string, PendingUnload> pendingUnloads = new Dictionary<string, PendingUnload>(StringComparer.Ordinal);
+#endif
 
     // Empty until Mount: every read then answers "not there", exactly like a missing entry.
     // Field name `index` is reflected on directly by nomodkit's PatchProbe.
     private static BsaIndex index = new BsaIndex();
+    private static string bundleCacheDir;
+
+    internal static int MountRevision { get; private set; }
+
+    internal static void SetBundleCacheDirectory(string path) => bundleCacheDir = path;
+
+    private static string ResolveBundleCacheDir() =>
+        !string.IsNullOrEmpty(bundleCacheDir)
+            ? bundleCacheDir
+            : Path.Combine(Path.GetTempPath(), "BoscaliSummer", "bsa-bundles");
 
     // Swaps the active BsaIndex without calling Unity APIs (headless/CoreCLR safe).
     internal static int MountIndex(BsaIndex mounted)
@@ -33,6 +69,7 @@ internal static class AssetStore
         BsaIndex next = mounted ?? new BsaIndex();
         BsaIndex previous = index;
         index = next;
+        MountRevision++;
         if (!ReferenceEquals(previous, next)) previous?.Dispose();
         return next.Containers;
     }
@@ -45,8 +82,8 @@ internal static class AssetStore
         return MountIndex(mounted);
     }
 
-    // Mounts the PE-overlaid asset container inside the mod DLL when present, otherwise loose .bsa containers beside it.
-    // Out-of-game checks pass their own folder.
+    // Mounts the PE-overlaid asset container inside the mod DLL (plus any sibling overlay DLLs in its folder)
+    // when present, otherwise loose .bsa containers beside it. Out-of-game checks pass their own folder.
     internal static int Mount(string directory = null)
     {
         Action<string> log = message => Debug.LogWarning("[AssetStore] " + message);
@@ -54,9 +91,81 @@ internal static class AssetStore
 
         var mounted = new BsaIndex(keepStreamsOpen: true);
         string assemblyPath = typeof(AssetStore).Assembly.Location;
-        if (!mounted.MountOverlay(assemblyPath, log))
-            mounted.Mount(Path.GetDirectoryName(assemblyPath), log);
+        string assemblyDir = Path.GetDirectoryName(assemblyPath);
+        if (mounted.MountOverlay(assemblyPath, log))
+            MountSiblingOverlays(mounted, assemblyDir, assemblyPath, log);
+        else
+            mounted.Mount(assemblyDir, log);
         return MountIndex(mounted);
+    }
+
+    // Incrementally mounts a satellite plugin's BSAPACK1 PE overlay into the active BsaIndex.
+    // Evicts cached negative (null) lookups and bumps MountRevision when a new container is mounted.
+    internal static bool MountOverlay(string assemblyPath, Action<string> warning = null)
+    {
+        if (string.IsNullOrEmpty(assemblyPath)) return false;
+        Action<string> log = warning ?? (message => Debug.LogWarning("[AssetStore] " + message));
+        int before = index.Containers;
+        bool mounted = index.MountOverlay(assemblyPath, log);
+        if (mounted && index.Containers > before)
+        {
+            EvictNegativeCaches();
+            MountRevision++;
+        }
+        return mounted;
+    }
+
+    private static void MountSiblingOverlays(BsaIndex mounted, string directory, string selfPath, Action<string> log)
+    {
+        if (string.IsNullOrEmpty(directory)) return;
+        string[] dlls;
+        try { dlls = Directory.GetFiles(directory, "*.dll", SearchOption.TopDirectoryOnly); }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is DirectoryNotFoundException)
+        {
+            log?.Invoke(directory + " sibling overlay scan skipped: " + e.Message);
+            return;
+        }
+        Array.Sort(dlls, StringComparer.Ordinal);
+        string selfFull = TryFullPath(selfPath);
+        for (int i = 0; i < dlls.Length; i++)
+        {
+            string candidate = dlls[i];
+            if (string.Equals(TryFullPath(candidate), selfFull, StringComparison.OrdinalIgnoreCase)) continue;
+            mounted.MountOverlay(candidate, log);
+        }
+    }
+
+    private static string TryFullPath(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return string.Empty;
+        try { return Path.GetFullPath(path); }
+        catch (Exception e) when (e is ArgumentException || e is IOException || e is NotSupportedException || e is UnauthorizedAccessException)
+        {
+            return path;
+        }
+    }
+
+    private static void EvictNegativeCaches()
+    {
+        EvictNulls(bundles);
+        EvictNulls(shaders);
+        EvictNulls(textures);
+        EvictNulls(sprites);
+        EvictNulls(clips);
+    }
+
+    private static void EvictNulls<TKey, TVal>(Dictionary<TKey, TVal> cache) where TVal : class
+    {
+        if (cache.Count == 0) return;
+        List<TKey> remove = null;
+        foreach (KeyValuePair<TKey, TVal> pair in cache)
+        {
+            if (!ReferenceEquals(pair.Value, null)) continue;
+            if (remove == null) remove = new List<TKey>();
+            remove.Add(pair.Key);
+        }
+        if (remove == null) return;
+        for (int i = 0; i < remove.Count; i++) cache.Remove(remove[i]);
     }
 
     // Every logical name in the mounted containers, in ordinal order.
@@ -77,6 +186,25 @@ internal static class AssetStore
 
     internal static long StreamBytes(string logicalName) => index.TryGet(logicalName, out BsaIndex.Entry entry) ? entry.Length : 0;
 
+    internal static bool TryGetSha256(string logicalName, out byte[] sha256)
+    {
+        if (index.TryGet(logicalName, out BsaIndex.Entry entry) && entry.Sha256 != null && entry.Sha256.Length == 32)
+        {
+            sha256 = entry.Sha256;
+            return true;
+        }
+        sha256 = null;
+        return false;
+    }
+
+    // Streams a mounted entry straight to destPath with constant memory and optional SHA-256 verification.
+    internal static bool ExtractToFile(string logicalName, string destPath, bool verifySha256 = true)
+    {
+        if (!index.TryGet(logicalName, out BsaIndex.Entry entry) || entry.OutputLength <= 0)
+            return false;
+        return index.ExtractEntryToFile(entry, destPath, verifySha256);
+    }
+
     public static string Text(string logicalName, int maxBytes = 2 * 1024 * 1024)
     {
         byte[] data = Bytes(logicalName, maxBytes);
@@ -85,11 +213,59 @@ internal static class AssetStore
         return Encoding.UTF8.GetString(data, offset, data.Length - offset);
     }
 
-    // Opens a bundle in place inside its container, by path and offset: no copy, no extraction. The caller owns the result.
+    // Opens a bundle via LoadFromFile (zero-copy in place for Store entries; bounded LRU disk cache for v2 compressed entries).
     // Never LoadFromStream: Unity async texture upload threads share one stream position and crash D3D12.
-    internal static AssetBundle OpenBundle(string logicalName, long maxBytes) =>
-        index.TryGet(logicalName, out BsaIndex.Entry entry) && entry.Length > 0 && entry.Length <= maxBytes
-            ? AssetBundle.LoadFromFile(entry.File, 0, (ulong)entry.Offset) : null;
+    internal static AssetBundle OpenBundle(string logicalName, long maxBytes)
+    {
+        if (string.IsNullOrEmpty(logicalName) || maxBytes <= 0)
+            return null;
+        if (!index.TryGet(logicalName, out BsaIndex.Entry entry) || entry.Length <= 0 || entry.Length > maxBytes)
+            return null;
+        if (entry.Codec == BsaIndex.CodecStore)
+            return AssetBundle.LoadFromFile(entry.File, 0, (ulong)entry.Offset);
+        string cached = BsaBundleCache.Materialize(
+            index,
+            entry,
+            ResolveBundleCacheDir(),
+            warn: message => Debug.LogWarning("[AssetStore] " + message));
+        if (string.IsNullOrEmpty(cached))
+            return null;
+        RecordCachedBundlePath(logicalName, cached);
+        AssetBundle loaded = AssetBundle.LoadFromFile(cached, 0, 0);
+        if (loaded == null)
+            MarkCachedPathInactive(logicalName);
+        return loaded;
+    }
+
+    // Resolves a bundle to (filePath, byteOffset) for AssetBundle.LoadFromFileAsync.
+    // CodecStore entries return synchronously with zero copy and zero SSD writes; compressed v2 entries
+    // materialize on a worker thread against a snapshot of the active BsaIndex.
+    internal static Task<(string Path, ulong Offset)> MaterializeBundleAsync(string logicalName, long maxBytes)
+    {
+        if (string.IsNullOrEmpty(logicalName) || maxBytes <= 0)
+            return Task.FromResult<(string Path, ulong Offset)>((null, 0UL));
+
+        BsaIndex snap = index;
+        if (!snap.TryGet(logicalName, out BsaIndex.Entry entry) || entry.Length <= 0 || entry.Length > maxBytes)
+            return Task.FromResult<(string Path, ulong Offset)>((null, 0UL));
+
+        if (entry.Codec == BsaIndex.CodecStore)
+            return Task.FromResult((entry.File, (ulong)entry.Offset));
+
+        string cacheDir = ResolveBundleCacheDir();
+        return Task.Run<(string Path, ulong Offset)>(() =>
+        {
+            string cached = BsaBundleCache.Materialize(
+                snap,
+                entry,
+                cacheDir,
+                warn: message => Debug.LogWarning("[AssetStore] " + message));
+            if (string.IsNullOrEmpty(cached))
+                return (null, 0UL);
+            RecordCachedBundlePath(logicalName, cached);
+            return (cached, 0UL);
+        });
+    }
 
     // Cached, failures included.
     public static AssetBundle Bundle(string logicalName, int maxBytes = 64 * 1024 * 1024)
@@ -121,11 +297,164 @@ internal static class AssetStore
             if (bundle != null) bundle.Unload(unloadAllLoadedObjects);
         }
 
+        DropCachedShaders(logicalName);
+        MarkCachedPathInactive(logicalName);
+    }
+
+    // Fast synchronous unload for menu-return bundles (both cached and OpenBundle handles) with immediate cache-eviction handoff.
+    internal static void UnloadBundle(AssetBundle bundle, string logicalName, bool unloadAllLoadedObjects = true)
+    {
+        bool hasName = !string.IsNullOrEmpty(logicalName);
+        AssetBundle tracked = DetachTrackedBundle(bundle, logicalName, hasName);
+        AssetBundle target = bundle != null ? bundle : tracked;
+        if (target != null)
+            target.Unload(unloadAllLoadedObjects);
+        if (hasName)
+            MarkCachedPathInactive(logicalName);
+    }
+
+#if !NET8_0_OR_GREATER
+    // Asynchronous unload for async callers (e.g. MapCatalog). Marks any materialized disk cache entry inactive
+    // strictly inside op.completed so Prune never deletes an active .unityfs mid-unload.
+    internal static AssetBundleUnloadOperation UnloadBundleAsync(
+        AssetBundle bundle,
+        string logicalName,
+        bool unloadAllLoadedObjects = true)
+    {
+        bool hasName = !string.IsNullOrEmpty(logicalName);
+        AssetBundle tracked = DetachTrackedBundle(bundle, logicalName, hasName);
+        AssetBundle target = bundle != null ? bundle : tracked;
+        string cachedPath = hasName && cachedBundlePaths.TryRemove(logicalName, out string removed) ? removed : null;
+
+        if (target == null)
+        {
+            MarkPathInactiveIfUnused(cachedPath);
+            return null;
+        }
+
+        AssetBundleUnloadOperation op = target.UnloadAsync(unloadAllLoadedObjects);
+        if (op == null || op.isDone)
+        {
+            MarkPathInactiveIfUnused(cachedPath);
+            return op;
+        }
+
+        var pending = new PendingUnload(op, cachedPath);
+        if (hasName)
+        {
+            lock (pendingUnloads) pendingUnloads[logicalName] = pending;
+        }
+        op.completed += _ => CompletePendingUnload(logicalName, pending);
+        if (op.isDone) CompletePendingUnload(logicalName, pending);
+        return op;
+    }
+
+    internal static Task WaitPendingUnloadAsync(string logicalName)
+    {
+        if (string.IsNullOrEmpty(logicalName))
+            return Task.CompletedTask;
+        PendingUnload pending;
+        lock (pendingUnloads)
+        {
+            if (!pendingUnloads.TryGetValue(logicalName, out pending))
+                return Task.CompletedTask;
+        }
+        if (pending.Op == null || pending.Op.isDone)
+        {
+            CompletePendingUnload(logicalName, pending);
+            return Task.CompletedTask;
+        }
+        return pending.Tcs.Task;
+    }
+
+    private static void CompletePendingUnload(string logicalName, PendingUnload pending)
+    {
+        if (Interlocked.Exchange(ref pending.Completed, 1) != 0)
+            return;
+        if (!string.IsNullOrEmpty(logicalName))
+        {
+            lock (pendingUnloads)
+            {
+                if (pendingUnloads.TryGetValue(logicalName, out PendingUnload current) && ReferenceEquals(current, pending))
+                    pendingUnloads.Remove(logicalName);
+            }
+        }
+        MarkPathInactiveIfUnused(pending.CachedPath);
+        pending.Tcs.TrySetResult(true);
+    }
+#else
+    internal static Task WaitPendingUnloadAsync(string logicalName) => Task.CompletedTask;
+#endif
+
+    private static AssetBundle DetachTrackedBundle(AssetBundle bundle, string logicalName, bool hasName)
+    {
+        if (!hasName) return null;
+        AssetBundle tracked = null;
+        if (bundles.TryGetValue(logicalName, out tracked))
+        {
+            if (bundle == null || ReferenceEquals(tracked, bundle))
+            {
+                bundles.Remove(logicalName);
+                DropCachedShaders(logicalName);
+            }
+            else
+            {
+                tracked = null;
+            }
+        }
+        else
+        {
+            DropCachedShaders(logicalName);
+        }
+        return tracked;
+    }
+
+    private static void DropCachedShaders(string logicalName)
+    {
         string prefix = logicalName + "\0";
-        var drop = new List<string>();
+        List<string> drop = null;
         foreach (string key in shaders.Keys)
-            if (key.StartsWith(prefix, StringComparison.Ordinal)) drop.Add(key);
+        {
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            if (drop == null) drop = new List<string>();
+            drop.Add(key);
+        }
+        if (drop == null) return;
         for (int i = 0; i < drop.Count; i++) shaders.Remove(drop[i]);
+    }
+
+    private static void RecordCachedBundlePath(string logicalName, string path)
+    {
+        if (string.IsNullOrEmpty(logicalName) || string.IsNullOrEmpty(path)) return;
+        cachedBundlePaths[logicalName] = path;
+    }
+
+    private static void MarkCachedPathInactive(string logicalName)
+    {
+        if (string.IsNullOrEmpty(logicalName)) return;
+        if (cachedBundlePaths.TryRemove(logicalName, out string path))
+            MarkPathInactiveIfUnused(path);
+    }
+
+    private static void MarkPathInactiveIfUnused(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        foreach (KeyValuePair<string, string> pair in cachedBundlePaths)
+        {
+            if (string.Equals(pair.Value, path, StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+#if !NET8_0_OR_GREATER
+        lock (pendingUnloads)
+        {
+            foreach (PendingUnload pending in pendingUnloads.Values)
+            {
+                if (string.Equals(pending.CachedPath, path, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+        }
+#endif
+        BsaBundleCache.MarkInactive(path);
     }
 
     public static Shader Shader(string bundleLogicalName, string shaderName, int maxBytes = 8 * 1024 * 1024)
@@ -325,18 +654,11 @@ internal static class AssetStore
         try
         {
             byte[] bytes = Bytes(logicalName, maxBytes);
-            if (bytes != null && TryDecodePcm16(bytes, out float[] samples, out int sampleRate, out int channels))
+            if (bytes != null &&
+                ((HasOggMagic(bytes) && TryDecodeOgg(bytes, out float[] samples, out int sampleRate, out int channels)) ||
+                 TryDecodePcm16(bytes, out samples, out sampleRate, out channels)))
             {
-                int frames = samples.Length / channels;
-                if (frames > 0)
-                {
-                    clip = AudioClip.Create(name, frames, channels, sampleRate, false);
-                    if (clip != null && !clip.SetData(samples, 0))
-                    {
-                        UnityEngine.Object.Destroy(clip);
-                        clip = null;
-                    }
-                }
+                clip = CreateClip(name, samples, sampleRate, channels);
             }
         }
         catch (Exception error)
@@ -347,6 +669,170 @@ internal static class AssetStore
         }
         clips[cacheKey] = clip;
         return clip;
+    }
+
+    public static AudioClip Ogg(string logicalName, string clipName = null, int maxBytes = 8 * 1024 * 1024)
+    {
+        if (string.IsNullOrEmpty(logicalName) || maxBytes <= 0) return null;
+        string name = string.IsNullOrEmpty(clipName) ? logicalName : clipName;
+        string cacheKey = logicalName + "\0" + name;
+        if (clips.TryGetValue(cacheKey, out AudioClip cached) && (cached != null || ReferenceEquals(cached, null)))
+            return cached;
+
+        AudioClip clip = null;
+        try
+        {
+            byte[] bytes = Bytes(logicalName, maxBytes);
+            if (bytes != null && TryDecodeOgg(bytes, out float[] samples, out int sampleRate, out int channels))
+                clip = CreateClip(name, samples, sampleRate, channels);
+        }
+        catch (Exception error)
+        {
+            if (clip != null) UnityEngine.Object.Destroy(clip);
+            clip = null;
+            Debug.LogWarning("[AssetStore] OGG " + logicalName + ": " + error.Message);
+        }
+        clips[cacheKey] = clip;
+        return clip;
+    }
+
+    private static AudioClip CreateClip(string name, float[] samples, int sampleRate, int channels)
+    {
+        if (samples == null || channels <= 0 || sampleRate <= 0) return null;
+        int frames = samples.Length / channels;
+        if (frames <= 0) return null;
+        AudioClip clip = AudioClip.Create(name, frames, channels, sampleRate, false);
+        if (clip != null && !clip.SetData(samples, 0))
+        {
+            UnityEngine.Object.Destroy(clip);
+            return null;
+        }
+        return clip;
+    }
+
+    internal static bool HasOggMagic(byte[] raw) =>
+        raw != null && raw.Length >= 28 &&
+        raw[0] == 0x4F && raw[1] == 0x67 && raw[2] == 0x67 && raw[3] == 0x53;
+
+    internal static bool TryDecodeOgg(byte[] raw, out float[] samples, out int sampleRate, out int channels) =>
+        TryDecodeOgg(raw, out samples, out sampleRate, out channels, MaxOggDecodedSamples, CancellationToken.None);
+
+    internal static unsafe bool TryDecodeOgg(
+        byte[] raw,
+        out float[] samples,
+        out int sampleRate,
+        out int channels,
+        int maxDecodedSamples,
+        CancellationToken ct = default)
+    {
+        samples = null;
+        sampleRate = 0;
+        channels = 0;
+        if (ct.IsCancellationRequested || maxDecodedSamples <= 0 || !HasOggMagic(raw))
+            return false;
+
+        StbVorbis.stb_vorbis vorbis = null;
+        try
+        {
+            fixed (byte* src = raw)
+            {
+                int err = 0;
+                vorbis = StbVorbis.stb_vorbis_open_memory(src, raw.Length, &err);
+                if (vorbis == null || err != 0)
+                    return false;
+
+                StbVorbis.stb_vorbis_info info = StbVorbis.stb_vorbis_get_info(vorbis);
+                int ch = info.channels;
+                uint rawRate = info.sample_rate;
+                if (ch < 1 || ch > MaxOggChannels || rawRate < MinOggSampleRate || rawRate > MaxOggSampleRate)
+                    return false;
+
+                int rate = (int)rawRate;
+                uint estFrames = StbVorbis.stb_vorbis_stream_length_in_samples(vorbis);
+                if (estFrames > 0 && (ulong)estFrames * (ulong)ch > (ulong)maxDecodedSamples)
+                    return false;
+
+                const int minChunkFrames = 4096;
+                int minChunkSamples = ch * minChunkFrames;
+                long maxInitialByInput = System.Math.Max((long)ch * 8192L, (long)raw.Length * 128L);
+                long initialCap = estFrames > 0 ? (long)estFrames * ch : (long)ch * rate * 2L;
+                if (initialCap > maxInitialByInput) initialCap = maxInitialByInput;
+                if (initialCap > maxDecodedSamples) initialCap = maxDecodedSamples;
+                if (initialCap < minChunkSamples) initialCap = System.Math.Min(minChunkSamples, maxDecodedSamples);
+
+                float[] pcm = new float[(int)initialCap];
+                int totalSamples = 0;
+                float* probe = stackalloc float[MaxOggChannels];
+
+                while (true)
+                {
+                    if (ct.IsCancellationRequested)
+                        return false;
+
+                    int remaining = pcm.Length - totalSamples;
+                    if (remaining < ch)
+                    {
+                        // Probe one frame so exact-length streams do not reallocate just to observe EOF.
+                        int extra = StbVorbis.stb_vorbis_get_samples_float_interleaved(vorbis, ch, probe, ch);
+                        if (extra <= 0)
+                            break;
+                        if (totalSamples > maxDecodedSamples - ch)
+                            return false;
+
+                        long nextCap = System.Math.Min(
+                            (long)maxDecodedSamples,
+                            System.Math.Max((long)pcm.Length * 2L, (long)totalSamples + minChunkSamples));
+                        Array.Resize(ref pcm, (int)nextCap);
+                        for (int i = 0; i < ch; i++)
+                        {
+                            float s = probe[i];
+                            pcm[totalSamples + i] = float.IsNaN(s) || float.IsInfinity(s) ? 0f : s;
+                        }
+                        totalSamples += ch;
+                        continue;
+                    }
+
+                    int gotFrames;
+                    fixed (float* dst = pcm)
+                    {
+                        gotFrames = StbVorbis.stb_vorbis_get_samples_float_interleaved(
+                            vorbis, ch, dst + totalSamples, remaining);
+                    }
+                    if (gotFrames <= 0)
+                        break;
+
+                    int gotSamples = gotFrames * ch;
+                    for (int i = 0; i < gotSamples; i++)
+                    {
+                        float s = pcm[totalSamples + i];
+                        if (float.IsNaN(s) || float.IsInfinity(s))
+                            pcm[totalSamples + i] = 0f;
+                    }
+                    totalSamples += gotSamples;
+                }
+
+                if (totalSamples <= 0 || totalSamples % ch != 0)
+                    return false;
+
+                if (totalSamples != pcm.Length)
+                    Array.Resize(ref pcm, totalSamples);
+
+                samples = pcm;
+                sampleRate = rate;
+                channels = ch;
+                return true;
+            }
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[AssetStore] OGG decode: " + error.Message);
+            return false;
+        }
+        finally
+        {
+            if (vorbis != null)
+                StbVorbis.stb_vorbis_close(vorbis);
+        }
     }
 
     internal static void ReleaseWav(string logicalName)
@@ -411,7 +897,30 @@ internal static class AssetStore
             if (bundle != null) bundle.Unload(true);
         bundles.Clear();
 
+        var inactivePaths = new List<string>(cachedBundlePaths.Count);
+        foreach (string path in cachedBundlePaths.Values)
+            inactivePaths.Add(path);
+        cachedBundlePaths.Clear();
+#if !NET8_0_OR_GREATER
+        PendingUnload[] pendingSnapshot;
+        lock (pendingUnloads)
+        {
+            pendingSnapshot = pendingUnloads.Count > 0 ? new List<PendingUnload>(pendingUnloads.Values).ToArray() : Array.Empty<PendingUnload>();
+            pendingUnloads.Clear();
+        }
+        for (int i = 0; i < pendingSnapshot.Length; i++)
+        {
+            if (!string.IsNullOrEmpty(pendingSnapshot[i].CachedPath))
+                inactivePaths.Add(pendingSnapshot[i].CachedPath);
+            pendingSnapshot[i].Tcs.TrySetResult(true);
+        }
+#endif
+        for (int i = 0; i < inactivePaths.Count; i++)
+            BsaBundleCache.MarkInactive(inactivePaths[i]);
+
         index?.Dispose();
+        index = new BsaIndex();
+        MountRevision++;
     }
 
     internal static bool TryDecodePcm16(byte[] wav, out float[] samples, out int sampleRate, out int channels)

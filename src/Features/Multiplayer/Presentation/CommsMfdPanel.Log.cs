@@ -272,7 +272,7 @@ internal sealed partial class CommsMfdPanel
             styledGen = gen;
             styledMuted = isMuted;
 
-            back.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), Color.clear);
+            back.Paint(Color.clear, Color.clear);
             Color sideColor = isMuted ? AvInk.Muted : AvStyleHost.FuiColor("info", AvTheme.RailInfo);
             sideFrame.Paint(sideColor.WithAlpha(.09f), sideColor);
             callsign.color = isMuted ? AvInk.Muted : AvInk.Ink;
@@ -324,8 +324,7 @@ internal sealed partial class CommsMfdPanel
             if (gen == styledGen) return;
             styledGen = gen;
             Color info = AvInk.State(AvState.Info);
-            frame.Paint(AvInk.Surface, Color.clear);
-            frame.SetLeftBar(2f, info);
+            AvRowChrome.Flat(frame);
 
             icon.color = info;
             detail.color = AvInk.Dim;

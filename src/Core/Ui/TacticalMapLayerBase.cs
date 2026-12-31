@@ -185,8 +185,10 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
     private int lastThemeGen = -1;
     private int lastProjRev = -1;
     private int lastHostsRev = -1;
+    private int lastSiblingCount = -1;
     private bool lastProjActive;
     private bool lastOnMapImage = true;
+    private bool layerShown;
     private byte lastReliefMode;
     private bool hasAnimatedContent;
 
@@ -203,6 +205,7 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
     protected virtual int FlatMapPlace => int.MaxValue;
     protected virtual bool AllowInReliefProjection => false;
     protected virtual float ZoomDebounceSeconds => 0.05f;
+    protected virtual float ZoomScaleThreshold => 0.02f;
     protected virtual float AnimatedRedrawIntervalSeconds => 0.08f;
     protected virtual int MaxCallouts => 16;
 
@@ -254,8 +257,10 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
         lastThemeGen = -1;
         lastProjRev = -1;
         lastHostsRev = -1;
+        lastSiblingCount = -1;
         lastProjActive = false;
         lastOnMapImage = true;
+        layerShown = false;
         lastReliefMode = 0;
         hasAnimatedContent = false;
     }
@@ -272,7 +277,8 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
             vp.MapImage == null ||
             !ShouldDisplay(in vp))
         {
-            if (mapRoot != null) AvBind.Active(mapRoot, false);
+            if (mapRoot != null && layerShown) AvBind.Active(mapRoot, false);
+            layerShown = false;
             HideCallouts();
             lastDataRev = int.MinValue;
             hasAnimatedContent = false;
@@ -284,7 +290,11 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
         bool onMapImage = targetHost == vp.MapImage;
 
         if (mapRoot == null && !EnsureLayer(targetHost, onMapImage, vp.HostsRevision)) return;
-        AvBind.Active(mapRoot, true);
+        if (!layerShown)
+        {
+            AvBind.Active(mapRoot, true);
+            layerShown = true;
+        }
 
         bool hostChanged = mapRoot.parent != targetHost || vp.HostsRevision != lastHostsRev || onMapImage != lastOnMapImage;
         if (hostChanged)
@@ -292,9 +302,15 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
             AttachToHost(targetHost, onMapImage);
             lastHostsRev = vp.HostsRevision;
             lastOnMapImage = onMapImage;
+            lastSiblingCount = -1;
         }
-        if (LastSibling) AvBind.SiblingLast(mapRoot);
-        else if (onMapImage) AvBind.SiblingAtMost(mapRoot, FlatMapPlace);
+        int childCount = targetHost != null ? targetHost.childCount : -1;
+        if (hostChanged || childCount != lastSiblingCount)
+        {
+            if (LastSibling) AvBind.SiblingLast(mapRoot);
+            else if (onMapImage) AvBind.SiblingAtMost(mapRoot, FlatMapPlace);
+            lastSiblingCount = childCount;
+        }
 
         float factor = vp.DisplayFactor;
         float scale = Mathf.Abs(mapRoot.lossyScale.x);
@@ -316,10 +332,11 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
             vp.ReliefMode != lastReliefMode ||
             HasImmediateDirtyState(in vp);
 
+        float zoomThreshold = ZoomScaleThreshold;
         bool zoomDirty =
             lastScale < 0f ||
-            Mathf.Abs(scale - lastScale) > lastScale * 0.02f ||
-            Mathf.Abs(factor - lastFactor) > lastFactor * 0.02f;
+            Mathf.Abs(scale - lastScale) > lastScale * zoomThreshold ||
+            Mathf.Abs(factor - lastFactor) > lastFactor * zoomThreshold;
 
         if (!dataDirty &&
             !(zoomDirty && now >= nextZoomAt) &&
@@ -381,7 +398,7 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
         Color col = AvTheme.Unity(accent.WithAlpha(1f));
         badge.Frame.Paint(AvInk.Ground.WithAlpha(0.92f), col);
         badge.Frame.SetLeftBar(2f, col);
-        badge.Label.color = AvInk.Ink;
+        AvBind.Color(badge.Label, AvInk.Ink);
     }
 
     private void BeginCallouts()
@@ -444,7 +461,7 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
 
     private void EnsureCalloutPool(int capacity)
     {
-        if (callouts != null) return;
+        if (callouts != null && calloutRoot != null) return; // the labels die with a map the game replaces
         calloutRoot = AvLay.Child(mapRoot, LayerObjectName + "Callouts");
         AvLay.Fill(calloutRoot);
         callouts = new CalloutBadge[capacity];
@@ -461,7 +478,9 @@ public abstract class TacticalMapLayerBase : MonoBehaviour
 
             TMP_Text label = AvText.Make(rt, "Label", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineLeft, false);
             label.raycastTarget = false;
-            AvText.Fit(label, false);
+            label.enableAutoSizing = false;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
             RectTransform lr = label.rectTransform;
             lr.anchorMin = Vector2.zero;
             lr.anchorMax = Vector2.one;

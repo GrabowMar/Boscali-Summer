@@ -1,0 +1,11 @@
+ZString by Cysharp, Inc. (MIT; see LICENSE.txt).
+https://github.com/Cysharp/ZString
+Source tag: 2.6.0
+Source commit: 3156134075b89a162fe95350a2e92a4c85ccca59
+Source path: src/ZString/Utf16ValueStringBuilder.cs
+Adapted in src/Core/Ui/ThirdParty/ZString/ZString.cs: minimal netstandard2.1 pure-C#
+ArrayPool<char>-backed Utf16ValueStringBuilder and ZString.CreateStringBuilder() helper,
+with CultureInfo.InvariantCulture TryFormat overloads and thread-static non-nested scratch buffer.
+Removes external NuGet dependencies (System.Runtime.CompilerServices.Unsafe), format-string parsers,
+UTF-8 builders, and async/interpolated-handler helpers.
+This is a source adaptation, not a bundled installation of the complete ZString package.

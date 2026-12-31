@@ -14,7 +14,6 @@ internal static class Uc48Domain
     public const string DonorKey = "COIN";
     public const string ShelterGuestKey = "CAS1"; // offered wherever the A-19 is: every shelter and hangar, no ship
     public const string RampDonorKey = "CargoJet1";
-    public const string SeatDonorKey = "UtilityHelo1";
     public const int PrefabHash = 0x42535543; // "BSUC"
 
     public const string BundleName = "BoscaliSummer.UC48Bustard.uc48-bustard.bundle";
@@ -118,12 +117,12 @@ internal static class Uc48Domain
     /// along the leg. The gap turns negative when a hard landing pushes the lower pivot past the upper one.</summary>
     public static float LinkAngle(float gap) => (float)(Math.Acos(Clamp(gap / (2f * LinkM), -1f, 1f)) * 180.0 / Math.PI);
 
-    /// <summary>Nose wheel lock that keeps a turn under 0.35 g on this short, high plane.</summary>
+    /// <summary>Nose wheel lock that keeps a turn under 0.5 g on this short, high plane.</summary>
     public static float NoseSteerLock(float speed)
     {
         const float wheelbase = 5.42f;
         float v = Math.Max(Math.Abs(speed), .1f);
-        return Clamp((float)(Math.Atan(.35 * 9.81 * wheelbase / (v * v)) * 180.0 / Math.PI), 2f, 40f);
+        return Clamp((float)(Math.Atan(.5 * 9.81 * wheelbase / (v * v)) * 180.0 / Math.PI), 2f, 40f);
     }
 
     // ---- stores ----

@@ -44,6 +44,12 @@ internal static class FathomTests
             TestRunner.Assert(!FathomLayout.Lost(1f - FathomLayout.Parts.Max(p => p.Share), 0f, 1f), "one flooded room sinks her");
             TestRunner.Assert(FathomLayout.Lost(0.5f, 0f, 1f) && FathomLayout.Lost(1f, 70f, 1f) && FathomLayout.Lost(1f, 0f, 0.5f), "she cannot be sunk");
         });
+        TestRunner.Run("She fires at every depth she sails at, not from too deep or lying over", () =>
+        {
+            TestRunner.Assert(FathomLayout.CanLaunch(FathomLayout.LaunchDepth + 0.5f, 1f) && FathomLayout.CanLaunch(-FathomLayout.Freeboard, 1f), "she cannot fire");
+            TestRunner.Assert(FathomLayout.CanLaunch(10f, (float)Math.Cos(7.5 * Math.PI / 180)), "she cannot fire on the way up");
+            TestRunner.Assert(!FathomLayout.CanLaunch(30f, 1f) && !FathomLayout.CanLaunch(10f, 0.8f), "she fires when she should not");
+        });
         TestRunner.Run("The tubes empty from forward, one after the other", () =>
         {
             for (int loaded = 10; loaded > 0; loaded--)

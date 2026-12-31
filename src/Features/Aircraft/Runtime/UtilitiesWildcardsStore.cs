@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Airframes.Domain;
@@ -875,7 +876,7 @@ internal sealed class VeilCountermeasure : Countermeasure, ICountermeasureCapaci
     private UnitPart mountPart;
     private AudioSource mortarAudio;
     private AudioClip popClip;
-    private bool clipChecked;
+    private bool clipChecked, ownPop;
     private int nextTube;
     private bool registered;
 
@@ -958,7 +959,9 @@ internal sealed class VeilCountermeasure : Countermeasure, ICountermeasureCapaci
         if (!clipChecked)
         {
             clipChecked = true;
-            if (aircraft != null && aircraft.countermeasureManager != null &&
+            popClip = SfxClips.Get("vg-veil-pop");
+            ownPop = popClip != null;
+            if (!ownPop && aircraft != null && aircraft.countermeasureManager != null &&
                 aircraft.countermeasureManager.TryGetFlareEjector(out FlareEjector ejector) && ejector != null)
                 popClip = ejector.ejectionSound;
         }
@@ -975,7 +978,7 @@ internal sealed class VeilCountermeasure : Countermeasure, ICountermeasureCapaci
             mortarAudio.maxDistance = 120f;
             mortarAudio.volume = 0.85f;
         }
-        mortarAudio.pitch = UnityEngine.Random.Range(0.54f, 0.68f);
+        mortarAudio.pitch = ownPop ? UnityEngine.Random.Range(.94f, 1.06f) : UnityEngine.Random.Range(0.54f, 0.68f); // a flare's pop is too light
         mortarAudio.PlayOneShot(popClip, 0.85f);
     }
 

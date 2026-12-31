@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Theater;
 using BoscaliSummer.Features.Theater.Domain;
@@ -16,10 +20,66 @@ namespace BoscaliSummer.Features.Theater.Visuals;
 internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 {
     private const int MaxBatchSize = 1023;
-    private const int RaycastsPerFrameBudget = 16;
+    private const int SnapBatchSize = 32;
+    private const int ParallelCullThreshold = 1024;
     private const int MaxCollidersPerLine = 20;
     private const float ShadowDistance = 350f;
     private const float SegmentBoundingRadius = 7.5f;
+
+    private struct TrenchCullInput
+    {
+        public float3 GlobalPos;
+        public float Radius;
+        public int LineIndex;
+        public int SegmentIndex;
+    }
+
+    private struct TrenchCullJob : IJobParallelFor
+    {
+        [ReadOnly] public NativeArray<TrenchCullInput> Inputs;
+        [WriteOnly] public NativeArray<byte> Outputs;
+        public float3 Origin;
+        public float3 CamGlobal;
+        public float NearSq;
+        public float MidSq;
+        public float FarSq;
+        public float ShadowSq;
+        public float4 P0;
+        public float4 P1;
+        public float4 P2;
+        public float4 P3;
+        public float4 P4;
+        public float4 P5;
+
+        public void Execute(int index)
+        {
+            TrenchCullInput input = Inputs[index];
+            float3 d = input.GlobalPos - CamGlobal;
+            float distSq = math.lengthsq(d);
+            if (distSq > FarSq)
+            {
+                Outputs[index] = 0;
+                return;
+            }
+            float3 localPos = input.GlobalPos + Origin;
+            float negR = -input.Radius;
+            if (math.dot(P0.xyz, localPos) + P0.w < negR ||
+                math.dot(P1.xyz, localPos) + P1.w < negR ||
+                math.dot(P2.xyz, localPos) + P2.w < negR ||
+                math.dot(P3.xyz, localPos) + P3.w < negR ||
+                math.dot(P4.xyz, localPos) + P4.w < negR ||
+                math.dot(P5.xyz, localPos) + P5.w < negR)
+            {
+                Outputs[index] = 0;
+                return;
+            }
+            int bucket;
+            if (distSq < NearSq) bucket = distSq <= ShadowSq ? 0 : 1;
+            else if (distSq < MidSq) bucket = 2;
+            else bucket = 3;
+            Outputs[index] = (byte)(bucket + 1);
+        }
+    }
 
     private struct SegmentInstance
     {
@@ -80,6 +140,18 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
     private readonly Matrix4x4[,][] earthBatches = new Matrix4x4[TrenchCurveSegmenter.KindCount, BucketCount][];
     private readonly int[,] earthCounts = new int[TrenchCurveSegmenter.KindCount, BucketCount];
     private readonly Plane[] frustumPlanes = new Plane[6];
+    private readonly RaycastRequest[] snapRequests = new RaycastRequest[SnapBatchSize];
+    private readonly RaycastHit[] snapHits = new RaycastHit[SnapBatchSize];
+    private readonly int[] snapLineIdx = new int[SnapBatchSize];
+    private readonly int[] snapSegIdx = new int[SnapBatchSize];
+    private readonly List<int> visibleLinesScratch = new List<int>(InitialLineCapacity);
+    private NativeArray<TrenchCullInput> cullInputs;
+    private NativeArray<byte> cullOutputs;
+    private JobHandle cullHandle;
+    private bool hasPendingCull;
+    private RenderParams cachedRenderParams;
+    private bool hasRenderParams;
+    private Bounds frameWorldBounds;
 
     public int DrawCallCount { get; private set; }
     public int VisibleSegmentCount { get; private set; }
@@ -113,6 +185,7 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        DisposeCullBuffers();
         for (int i = 0; i < lines.Count; i++)
         {
             DestroyColliders(lines[i]);
@@ -129,6 +202,38 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
         DrawCallCount = 0;
         VisibleSegmentCount = 0;
         TrenchKitAssets.ResetForScene();
+    }
+
+    private void CompletePendingCull()
+    {
+        if (!hasPendingCull) return;
+        cullHandle.Complete();
+        hasPendingCull = false;
+    }
+
+    private void EnsureCullCapacity(int needed)
+    {
+        if (cullInputs.IsCreated && cullOutputs.IsCreated &&
+            cullInputs.Length >= needed && cullOutputs.Length >= needed)
+            return;
+
+        CompletePendingCull();
+        int capacity = 256;
+        while (capacity < needed && capacity < (1 << 20)) capacity <<= 1;
+        if (cullInputs.IsCreated) cullInputs.Dispose();
+        if (cullOutputs.IsCreated) cullOutputs.Dispose();
+        cullInputs = new NativeArray<TrenchCullInput>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+        cullOutputs = new NativeArray<byte>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+    }
+
+    private void DisposeCullBuffers()
+    {
+        CompletePendingCull();
+        if (cullInputs.IsCreated) cullInputs.Dispose();
+        if (cullOutputs.IsCreated) cullOutputs.Dispose();
+        cullInputs = default;
+        cullOutputs = default;
+        visibleLinesScratch.Clear();
     }
 
     private void OnDestroy()
@@ -256,9 +361,12 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
 
         Vector3 camLocal = cam.transform.position;
         Vector3 camGlobal = camLocal - origin;
+        frameWorldBounds = new Bounds(camLocal, Vector3.one * 200000f);
         GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
 
         ClearCountMatrix(sharedCounts);
+        visibleLinesScratch.Clear();
+        int totalSegments = 0;
 
         for (int l = 0; l < lines.Count; l++)
         {
@@ -269,47 +377,168 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
             if ((visual.BoundsCenterGlobal - camGlobal).sqrMagnitude > maxLineDist * maxLineDist) continue;
             if (!SphereInFrustum(visual.BoundsCenterGlobal + origin, visual.BoundsRadius)) continue;
 
-            ClearCountMatrix(earthCounts);
+            visibleLinesScratch.Add(l);
+            totalSegments += visual.SegmentCount;
+        }
 
-            for (int i = 0; i < visual.SegmentCount; i++)
+        if (totalSegments == 0) return;
+
+        // Group visible lines by EarthTint so all lines sharing a faction tint batch into one earth flush.
+        for (int a = 1; a < visibleLinesScratch.Count; a++)
+        {
+            int idx = visibleLinesScratch[a];
+            uint key = TintKey(lines[idx].EarthTint);
+            int b = a - 1;
+            while (b >= 0 && TintKey(lines[visibleLinesScratch[b]].EarthTint) > key)
             {
-                ref SegmentInstance seg = ref visual.Segments[i];
-                float distSq = (seg.GlobalPos - camGlobal).sqrMagnitude;
-                if (distSq > farSq) continue;
+                visibleLinesScratch[b + 1] = visibleLinesScratch[b];
+                b--;
+            }
+            visibleLinesScratch[b + 1] = idx;
+        }
 
-                Vector3 localPos = seg.GlobalPos + origin;
-                if (!SphereInFrustum(localPos, SegmentBoundingRadius)) continue;
-
-                int bucket;
-                if (distSq < nearSq) bucket = distSq <= shadowSq ? 0 : 1;
-                else if (distSq < midSq) bucket = 2;
-                else bucket = 3;
-
-                int k = (int)seg.Kind;
-                PushEarth(k, bucket, ref seg.LocalMatrix, visual.EarthBlock);
-                PushShared(k, bucket, ref seg.LocalMatrix);
-                VisibleSegmentCount++;
+        if (totalSegments >= ParallelCullThreshold)
+        {
+            EnsureCullCapacity(totalSegments);
+            int write = 0;
+            for (int v = 0; v < visibleLinesScratch.Count; v++)
+            {
+                int li = visibleLinesScratch[v];
+                LineVisual visual = lines[li];
+                for (int i = 0; i < visual.SegmentCount; i++)
+                {
+                    cullInputs[write++] = new TrenchCullInput
+                    {
+                        GlobalPos = visual.Segments[i].GlobalPos,
+                        Radius = SegmentBoundingRadius,
+                        LineIndex = li,
+                        SegmentIndex = i,
+                    };
+                }
             }
 
-            FlushEarthForLine(visual.EarthBlock);
+            var job = new TrenchCullJob
+            {
+                Inputs = cullInputs.GetSubArray(0, write),
+                Outputs = cullOutputs.GetSubArray(0, write),
+                Origin = origin,
+                CamGlobal = camGlobal,
+                NearSq = nearSq,
+                MidSq = midSq,
+                FarSq = farSq,
+                ShadowSq = shadowSq,
+                P0 = PlaneToFloat4(frustumPlanes[0]),
+                P1 = PlaneToFloat4(frustumPlanes[1]),
+                P2 = PlaneToFloat4(frustumPlanes[2]),
+                P3 = PlaneToFloat4(frustumPlanes[3]),
+                P4 = PlaneToFloat4(frustumPlanes[4]),
+                P5 = PlaneToFloat4(frustumPlanes[5]),
+            };
+            hasPendingCull = true;
+            cullHandle = job.Schedule(write, 32);
+            try { cullHandle.Complete(); }
+            finally { hasPendingCull = false; }
+
+            MaterialPropertyBlock currentEarthBlock = null;
+            uint currentTintKey = 0u;
+            for (int k = 0; k < write; k++)
+            {
+                byte outCode = cullOutputs[k];
+                if (outCode == 0) continue;
+
+                TrenchCullInput input = cullInputs[k];
+                LineVisual visual = lines[input.LineIndex];
+                uint key = TintKey(visual.EarthTint);
+                if (currentEarthBlock == null)
+                {
+                    currentEarthBlock = visual.EarthBlock;
+                    currentTintKey = key;
+                    ClearCountMatrix(earthCounts);
+                }
+                else if (key != currentTintKey)
+                {
+                    FlushEarthForLine(currentEarthBlock);
+                    currentEarthBlock = visual.EarthBlock;
+                    currentTintKey = key;
+                }
+
+                int bucket = outCode - 1;
+                ref SegmentInstance seg = ref visual.Segments[input.SegmentIndex];
+                int kind = (int)seg.Kind;
+                PushEarth(kind, bucket, ref seg.LocalMatrix, currentEarthBlock);
+                PushShared(kind, bucket, ref seg.LocalMatrix);
+                VisibleSegmentCount++;
+            }
+            if (currentEarthBlock != null) FlushEarthForLine(currentEarthBlock);
+        }
+        else
+        {
+            MaterialPropertyBlock currentEarthBlock = null;
+            uint currentTintKey = 0u;
+            for (int v = 0; v < visibleLinesScratch.Count; v++)
+            {
+                LineVisual visual = lines[visibleLinesScratch[v]];
+                uint key = TintKey(visual.EarthTint);
+                if (currentEarthBlock == null)
+                {
+                    currentEarthBlock = visual.EarthBlock;
+                    currentTintKey = key;
+                    ClearCountMatrix(earthCounts);
+                }
+                else if (key != currentTintKey)
+                {
+                    FlushEarthForLine(currentEarthBlock);
+                    currentEarthBlock = visual.EarthBlock;
+                    currentTintKey = key;
+                }
+
+                for (int i = 0; i < visual.SegmentCount; i++)
+                {
+                    ref SegmentInstance seg = ref visual.Segments[i];
+                    float distSq = (seg.GlobalPos - camGlobal).sqrMagnitude;
+                    if (distSq > farSq) continue;
+
+                    Vector3 localPos = seg.GlobalPos + origin;
+                    if (!SphereInFrustum(localPos, SegmentBoundingRadius)) continue;
+
+                    int bucket;
+                    if (distSq < nearSq) bucket = distSq <= shadowSq ? 0 : 1;
+                    else if (distSq < midSq) bucket = 2;
+                    else bucket = 3;
+
+                    int k = (int)seg.Kind;
+                    PushEarth(k, bucket, ref seg.LocalMatrix, currentEarthBlock);
+                    PushShared(k, bucket, ref seg.LocalMatrix);
+                    VisibleSegmentCount++;
+                }
+            }
+            if (currentEarthBlock != null) FlushEarthForLine(currentEarthBlock);
         }
 
         FlushSharedAll();
     }
 
+    private static uint TintKey(Color color)
+    {
+        Color32 c = color;
+        return ((uint)c.r << 24) | ((uint)c.g << 16) | ((uint)c.b << 8) | c.a;
+    }
+
+    private static float4 PlaneToFloat4(Plane p) => new float4(p.normal.x, p.normal.y, p.normal.z, p.distance);
+
     private void SnapNextBatch(Vector3 origin)
     {
-        int remaining = RaycastsPerFrameBudget;
-        for (int l = 0; l < lines.Count && remaining > 0; l++)
+        PhysicsMaterial terrainMat = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
+        int pending = 0;
+        for (int l = 0; l < lines.Count && pending < SnapBatchSize; l++)
         {
             LineVisual visual = lines[l];
-            while (visual.NextSnapIndex < visual.SegmentCount && remaining > 0)
+            while (visual.NextSnapIndex < visual.SegmentCount && pending < SnapBatchSize)
             {
                 int idx = visual.NextSnapIndex++;
                 ref SegmentInstance seg = ref visual.Segments[idx];
                 if (seg.Snapped) continue;
 
-                remaining--;
                 if (TryCachedGround(visual.GroundCache, seg.GlobalPos.x, seg.GlobalPos.z, out float cachedY, out Vector3 cachedN))
                 {
                     seg.GlobalPos.y = cachedY;
@@ -318,14 +547,41 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
                     continue;
                 }
 
-                if (TrenchTerrain.TryTerrainWithNormal(seg.GlobalPos.x, seg.GlobalPos.z, out Vector3 ground, out Vector3 normal))
+                if (terrainMat == null)
                 {
+                    seg.Snapped = true;
+                    continue;
+                }
+
+                Vector3 rayOrigin = new GlobalPosition(seg.GlobalPos.x, 5000f, seg.GlobalPos.z).ToLocalPosition();
+                snapRequests[pending] = new RaycastRequest(
+                    rayOrigin, Vector3.down, 6000f, (int)PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+                snapLineIdx[pending] = l;
+                snapSegIdx[pending] = idx;
+                pending++;
+            }
+        }
+
+        if (pending == 0) return;
+
+        int hitCount = BatchRaycastService.ExecuteBatch(snapRequests.AsSpan(0, pending), snapHits.AsSpan(0, pending));
+        for (int r = 0; r < pending; r++)
+        {
+            LineVisual visual = lines[snapLineIdx[r]];
+            ref SegmentInstance seg = ref visual.Segments[snapSegIdx[r]];
+            if (r < hitCount)
+            {
+                RaycastHit hit = snapHits[r];
+                if (hit.collider != null && hit.collider.sharedMaterial == terrainMat)
+                {
+                    Vector3 ground = hit.point.ToGlobalPosition().AsVector3();
+                    Vector3 normal = hit.normal;
                     seg.GlobalPos.y = ground.y;
                     seg.LocalMatrix = Matrix4x4.TRS(seg.GlobalPos + origin, SlopeAlignedRotation(seg.Forward, normal), seg.Scale);
                     CacheGround(visual.GroundCache, seg.GlobalPos.x, seg.GlobalPos.z, ground.y, normal);
                 }
-                seg.Snapped = true;
             }
+            seg.Snapped = true;
         }
     }
 
@@ -404,14 +660,28 @@ internal sealed class TrenchInstancedRenderer : MonoBehaviour, ISceneService
         if (!TrenchKitAssets.TryGet(kind, lod, out Mesh mesh, out Material[] mats, out bool[] earthFlags)) return;
 
         ShadowCastingMode shadows = bucket == 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+        if (!hasRenderParams)
+        {
+            cachedRenderParams = new RenderParams((Material)null)
+            {
+                receiveShadows = true,
+                layer = 0,
+                lightProbeUsage = LightProbeUsage.Off,
+            };
+            hasRenderParams = true;
+        }
+        RenderParams rp = cachedRenderParams;
+        rp.shadowCastingMode = shadows;
+        rp.matProps = block;
+        rp.worldBounds = frameWorldBounds;
         int subCount = Math.Min(mesh.subMeshCount, mats.Length);
         for (int sub = 0; sub < subCount; sub++)
         {
             if (earthFlags[sub] != earthOnly) continue;
             Material mat = mats[sub];
             if (mat == null) continue;
-            Graphics.DrawMeshInstanced(mesh, sub, mat, matrices, count, block,
-                shadows, true, 0, null, LightProbeUsage.Off);
+            rp.material = mat;
+            Graphics.RenderMeshInstanced(in rp, mesh, sub, matrices, count);
             DrawCallCount++;
         }
     }

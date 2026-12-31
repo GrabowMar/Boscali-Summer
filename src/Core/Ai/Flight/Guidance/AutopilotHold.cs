@@ -44,7 +44,7 @@ internal struct HoldOrbit
     public float Radius, Speed;
     public float Angle;
 
-    public static float RadiusFor(float speed) => speed * speed / (Scalar.G * (float)System.Math.Tan(BankDeg * Scalar.Deg2Rad));
+    public static float RadiusFor(float speed) => speed * speed / (Scalar.Pull * (float)System.Math.Tan(BankDeg * Scalar.Deg2Rad));
 
     public void Begin(Vec3 center, float speed, Vec3 memberPos)
     {
@@ -86,7 +86,7 @@ internal static class HoldGuidance
         if (h.Lateral == LateralHold.Heading || h.Lateral == LateralHold.Nav)
         {
             float cap = h.BankCapDeg > 0f ? h.BankCapDeg : 30f;
-            float maxRate = Scalar.G * (float)System.Math.Tan(cap * Scalar.Deg2Rad) / speed;
+            float maxRate = Scalar.Pull * (float)System.Math.Tan(cap * Scalar.Deg2Rad) / speed;
             float error = Scalar.Wrap180(h.HeadingDeg - s.TrackDeg);
             float rate = Scalar.Clamp(HeadingGain * error * Scalar.Deg2Rad, -maxRate, maxRate);
             accel += right * (speed * rate);
@@ -96,7 +96,7 @@ internal static class HoldGuidance
         if (h.Vertical == VerticalHold.Altitude)
         {
             float dh = h.AltitudeM - s.Pos.Y;
-            float capture = (float)System.Math.Sqrt(2f * Scalar.G * CaptureG * System.Math.Abs(dh));
+            float capture = (float)System.Math.Sqrt(2f * Scalar.Pull * CaptureG * System.Math.Abs(dh));
             vyCmd = Scalar.Clamp(Scalar.Clamp(AltitudeGain * dh, -capture, capture), -p.ClimbRateMax, p.ClimbRateMax);
         }
         else if (h.Vertical == VerticalHold.VerticalSpeed)

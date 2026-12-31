@@ -12,12 +12,17 @@ internal sealed class ChaffVisuals
     public const float BloomMinScreen = 0.006f, BloomAlpha = 0.55f;
     public const float FlareSize = 1.4f, FlareMinScreen = 0.004f;
 
-    private Material foil;
-    private Mesh strip;
+    private const string FoilMatKey = "BoscaliSummer.ChaffFoil";
+    private static Material sharedFoil;
+    private static Mesh sharedStrip;
 
     public bool Configure(ParticleSystem particles, Transform origin, float seconds, bool ribbon = false)
     {
         if (origin == null) return false;
+        ref readonly VisualProfile vp = ref FxBus.Profile;
+        int stripCap = Mathf.Clamp(vp.ChaffStripCap, 24, 96);
+        bool glints = vp.ChaffGlintsEnabled;
+
         particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         float visibleSeconds = ribbon ? Mathf.Min(seconds, 14f) : seconds;
         var main = particles.main;
@@ -32,19 +37,23 @@ internal sealed class ChaffVisuals
         main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.78f, 0.82f, 0.88f, 0.9f), Color.white);
+        main.startColor = glints
+            ? new ParticleSystem.MinMaxGradient(new Color(0.84f, 0.88f, 0.95f, 0.94f), new Color(1f, 0.96f, 0.86f, 1f))
+            : new ParticleSystem.MinMaxGradient(new Color(0.78f, 0.82f, 0.88f, 0.9f), Color.white);
         main.gravityModifier = 0.008f;
-        main.maxParticles = ribbon ? 1000 : 128;
+        main.maxParticles = ribbon ? Mathf.Clamp(stripCap * 10, 320, 960) : Mathf.Max(stripCap + 24, 64);
         main.simulationSpace = ParticleSystemSimulationSpace.Custom;
         main.customSimulationSpace = origin;
-        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        main.cullingMode = ribbon ? ParticleSystemCullingMode.AlwaysSimulate : ParticleSystemCullingMode.Automatic;
 
         var emission = particles.emission;
         emission.rateOverTime = 0f;
-        emission.rateOverDistance = ribbon ? 0.25f : 0f;
+        emission.rateOverDistance = ribbon ? 0.22f * vp.ParticleScale : 0f;
+        short burstA = (short)Mathf.Clamp(Mathf.RoundToInt(stripCap * 0.60f), 16, 64);
+        short burstB = (short)Mathf.Clamp(Mathf.RoundToInt(stripCap * 0.40f), 12, 48);
         emission.SetBursts(ribbon ? System.Array.Empty<ParticleSystem.Burst>() : new[]
         {
-            new ParticleSystem.Burst(0f, 64), new ParticleSystem.Burst(0.08f, 48)
+            new ParticleSystem.Burst(0f, burstA), new ParticleSystem.Burst(0.08f, burstB)
         });
         var shape = particles.shape;
         shape.shapeType = ParticleSystemShapeType.Sphere;
@@ -83,13 +92,13 @@ internal sealed class ChaffVisuals
         renderer.enabled = EnsureAssets();
         if (!renderer.enabled) return false;
         renderer.renderMode = ParticleSystemRenderMode.Mesh;
-        renderer.mesh = strip;
-        renderer.sharedMaterial = foil;
+        renderer.mesh = sharedStrip;
+        renderer.sharedMaterial = sharedFoil;
         renderer.alignment = ParticleSystemRenderSpace.World;
-        renderer.minParticleSize = 0f;
+        renderer.minParticleSize = glints ? 0.0018f : 0f;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
-        renderer.sortMode = ParticleSystemSortMode.Distance;
+        renderer.sortMode = ParticleSystemSortMode.None;
         renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
         if (!ribbon) Bloom(particles, origin, visibleSeconds);
         return true;
@@ -114,7 +123,7 @@ internal sealed class ChaffVisuals
         main.maxParticles = 8;
         main.simulationSpace = ParticleSystemSimulationSpace.Custom;
         main.customSimulationSpace = origin;
-        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        main.cullingMode = ParticleSystemCullingMode.Automatic;
         var emission = cloud.emission;
         emission.rateOverTime = 0f;
         emission.SetBursts(new[] { new ParticleSystem.Burst(0.02f, 3) });
@@ -153,8 +162,9 @@ internal sealed class ChaffVisuals
     public static void BrightenFlare(ParticleSystem core)
     {
         var renderer = core != null ? core.GetComponent<ParticleSystemRenderer>() : null;
-        if (renderer == null || renderer.minParticleSize >= FlareMinScreen) return;
-        renderer.minParticleSize = FlareMinScreen;
+        if (renderer == null) return;
+        if (renderer.minParticleSize < FlareMinScreen) renderer.minParticleSize = FlareMinScreen;
+        if (Immersion.FlareField.IsOwningVisuals) return;
         var main = core.main;
         main.startSizeMultiplier *= FlareSize;
     }
@@ -174,39 +184,47 @@ internal sealed class ChaffVisuals
         m.SetOverrideTag("RenderType", "Transparent");
     }
 
-    private bool EnsureAssets()
+    private static bool EnsureAssets()
     {
-        if (foil != null) return true;
+        if (sharedFoil != null && sharedStrip != null && MaterialPool.IsUsable(sharedFoil.shader)) return true;
 
         Shader shader = Shader.Find("Universal Render Pipeline/Particles/Lit");
         if (shader == null) return false;
-        foil = new Material(shader) { name = "Boscali chaff / silver fibres", renderQueue = (int)RenderQueue.Transparent };
-        foil.SetColor(ShaderIds.BaseColor, new Color(0.88f, 0.91f, 0.95f, 1f));
-        foil.SetFloat(ShaderIds.Metallic, 0.6f);
-        foil.SetFloat(ShaderIds.Smoothness, 0.55f);
-        Transparent(foil);
-        foil.SetFloat(ShaderIds.ReceiveShadows, 0f);
-        foil.SetColor(ShaderIds.EmissionColor, Color.black);
-        foil.EnableKeyword("_RECEIVE_SHADOWS_OFF");
-        foil.DisableKeyword("_EMISSION");
+        sharedFoil = MaterialPool.GetOrCreate(FoilMatKey, shader);
+        sharedFoil.SetColor(ShaderIds.BaseColor, new Color(0.92f, 0.94f, 0.98f, 1f));
+        sharedFoil.SetFloat(ShaderIds.Metallic, 0.82f);
+        sharedFoil.SetFloat(ShaderIds.Smoothness, 0.78f);
+        Transparent(sharedFoil);
+        sharedFoil.SetFloat(ShaderIds.ReceiveShadows, 0f);
+        sharedFoil.SetColor(ShaderIds.EmissionColor, new Color(0.10f, 0.11f, 0.13f, 1f));
+        sharedFoil.EnableKeyword("_RECEIVE_SHADOWS_OFF");
+        sharedFoil.EnableKeyword("_EMISSION");
 
-        strip = new Mesh { name = "Folded chaff fibre cluster" };
-        strip.vertices = new[] { new Vector3(-0.1f, -0.5f, 0f), new Vector3(0f, -0.5f, 0.025f),
-            new Vector3(0.1f, -0.5f, 0f), new Vector3(-0.1f, 0.5f, 0f),
-            new Vector3(0f, 0.5f, 0.025f), new Vector3(0.1f, 0.5f, 0f) };
-        strip.uv = new[] { Vector2.zero, new Vector2(0.5f, 0f), Vector2.right,
-            Vector2.up, new Vector2(0.5f, 1f), Vector2.one };
-        strip.triangles = new[] { 0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5 };
-        strip.RecalculateNormals();
-        strip.RecalculateBounds();
+        if (sharedStrip == null)
+        {
+            sharedStrip = new Mesh { name = "Folded chaff fibre cluster", hideFlags = HideFlags.HideAndDontSave };
+            sharedStrip.vertices = new[] { new Vector3(-0.1f, -0.5f, 0f), new Vector3(0f, -0.5f, 0.025f),
+                new Vector3(0.1f, -0.5f, 0f), new Vector3(-0.1f, 0.5f, 0f),
+                new Vector3(0f, 0.5f, 0.025f), new Vector3(0.1f, 0.5f, 0f) };
+            sharedStrip.uv = new[] { Vector2.zero, new Vector2(0.5f, 0f), Vector2.right,
+                Vector2.up, new Vector2(0.5f, 1f), Vector2.one };
+            sharedStrip.triangles = new[] { 0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5 };
+            sharedStrip.RecalculateNormals();
+            sharedStrip.RecalculateBounds();
+            sharedStrip.UploadMeshData(true);
+        }
         return true;
     }
 
     public void Clear()
     {
-        if (foil != null) Object.Destroy(foil);
-        if (strip != null) Object.Destroy(strip);
-        foil = null;
-        strip = null;
+        // Shared pooled material is owned by MaterialPool; static mesh lives across dispensers.
+    }
+
+    internal static void ReleaseShared()
+    {
+        sharedFoil = null;
+        if (sharedStrip != null) Object.Destroy(sharedStrip);
+        sharedStrip = null;
     }
 }

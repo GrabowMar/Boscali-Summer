@@ -13,8 +13,6 @@ internal static class WarRules
     /// <summary>Ground units this near a town count for it, however small it is.</summary>
     public const float MinTownReachM = 2500f;
     public const float StrengthChangeEpsilon = 0.002f;
-    /// <summary>The most towns one attack goes through.</summary>
-    public const int MaxPathZones = 3;
     public const int MaxGroupsPerSide = 48;
     public const int MaxVehiclesPerGroup = 24;
     public const int MinAutoAdoptClusterSize = 4;
@@ -52,7 +50,7 @@ internal sealed class Zone
 
     internal static float Clamp01(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0f : v < 0f ? 0f : v > 1f ? 1f : v;
 
-    /// <summary>Towns that share a name also say in which part of the map they lie: "Vehicle Depot NE", the next one there "Vehicle Depot NE 2".</summary>
+    /// <summary>Towns that share a name also say in which part of the map they lie: "Vehicle Depot NE", next "Vehicle Depot NE 2".</summary>
     public static void TellApart(IReadOnlyList<Zone> zones)
     {
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -109,80 +107,133 @@ internal sealed class Link
     }
 }
 
-/// <summary>
-/// One side's business with one town: hold it, or take it. Side and town are all that identifies it, so a capture
-/// elsewhere never changes which objective a group, an order or a general belongs to.
-/// </summary>
-internal sealed class WarObjective
+/// <summary>Dynamic strategic sector grouping contiguous zones with shared economy, bonuses, and RTS control.</summary>
+internal sealed class Sector
 {
-    public byte Side { get; }
-    public int ZoneId { get; }
-    public int Key => WarObjectiveKey.Of(Side, ZoneId);
-    public WarObjectiveTask Task { get; set; }
-    public WarDirective Directive { get; set; }
-    public WarAggressiveness Aggressiveness { get; set; } = WarAggressiveness.Balanced;
-    public string PlanSentence { get; set; } = string.Empty;
-    /// <summary>After the death of its commander nobody plans here until then.</summary>
-    public float FrozenUntilGameTime { get; set; }
+    public int Id { get; }
+    public string Code { get; }
+    public string Name { get; }
+    public WarSectorArchetype StructuralArchetype { get; }
+    public WarSectorArchetype Archetype { get; set; }
+    public string BonusTag { get; set; }
+    public int AnchorZoneId { get; }
+    public WarSectorAnchorKind AnchorKind { get; }
+    public int[] ZoneIds { get; }
+    public int[] NeighborSectorIds { get; }
+    public float CenterX { get; }
+    public float CenterZ { get; }
+    public int AirbaseCount { get; }
+    public int FactoryCount { get; }
+    public int PortCount { get; }
 
-    // The staff's last look.
-    public float OwnPower { get; set; }
-    public float EnemyPower { get; set; }
-    public bool Pressed { get; set; }
+    public byte Owner { get; set; }
+    public byte ContenderOwner { get; set; }
+    public float CaptureHoldSeconds { get; set; }
+    public float CaptureProgress01 { get; set; }
+    public float OwnershipGraceUntil { get; set; }
+    public bool IsContested { get; set; }
+    public float Supply { get; set; } = 1f;
+    public float Strength { get; set; } = 0.5f;
+    public byte UrbanTier { get; set; }
+    public bool HasTrenchLine { get; set; }
 
-    public bool HasOrders => !Directive.IsDefault || Aggressiveness != WarAggressiveness.Balanced;
+    // Economy & plant overlay fields populated by SectorEconomyModel.
+    public byte ResourceMask { get; set; }
+    public byte PlantMask { get; set; }
+    public byte PlantStandingMask { get; set; }
+    public short PlantRebuildSec { get; set; }
+    public int Fuel { get; set; }
+    public int Munitions { get; set; }
+    public int Components { get; set; }
+    public int Nuclear { get; set; }
+    public int GdpMillions { get; set; }
+    public int ManpowerPerMin { get; set; }
+    public int CashPerMin { get; set; }
+    public byte FactoryIntact { get; set; }
+    public byte FactoryDamaged { get; set; }
+    public float EconEfficiency01 { get; set; } = 1f;
+    public bool UnderInterdiction { get; set; }
+    public bool FortressIntact { get; set; }
+    public float FortressX { get; set; }
+    public float FortressZ { get; set; }
+    public short FortressRebuildSec { get; set; }
 
-    public WarObjective(byte side, int zoneId, WarObjectiveTask task = WarObjectiveTask.None)
+    public bool IsBeingTaken => ContenderOwner != 0 && ContenderOwner != Owner && CaptureHoldSeconds > 0f;
+
+    public Sector(
+        int id,
+        string code,
+        string name,
+        WarSectorArchetype structuralArchetype,
+        int anchorZoneId,
+        int[] zoneIds,
+        int[] neighborSectorIds,
+        float centerX,
+        float centerZ,
+        int airbaseCount,
+        int factoryCount,
+        int portCount,
+        WarSectorAnchorKind anchorKind = WarSectorAnchorKind.Airfield)
     {
-        Side = side;
-        ZoneId = zoneId;
-        Task = task;
+        Id = id;
+        Code = code ?? ("S" + id);
+        Name = name ?? ("Sector " + id);
+        StructuralArchetype = structuralArchetype;
+        Archetype = structuralArchetype;
+        BonusTag = WarSectorArchetypeInfo.DefaultBonusTag(structuralArchetype);
+        AnchorZoneId = anchorZoneId;
+        AnchorKind = anchorKind;
+        ZoneIds = zoneIds ?? Array.Empty<int>();
+        NeighborSectorIds = neighborSectorIds ?? Array.Empty<int>();
+        CenterX = centerX;
+        CenterZ = centerZ;
+        AirbaseCount = airbaseCount;
+        FactoryCount = factoryCount;
+        PortCount = portCount;
+        FortressX = centerX;
+        FortressZ = centerZ;
+        FortressIntact = anchorKind == WarSectorAnchorKind.Fortress;
     }
 }
 
-internal sealed class Offensive
+/// <summary>Collapsed corridor link between two adjacent sectors.</summary>
+internal sealed class SectorLink
 {
-    private int[] pathZoneIds;
-    private int[] cachedSnapshotPath;
-
     public int Id { get; }
-    public byte Side { get; set; }
-    /// <summary>The towns on the way; the last one is the objective.</summary>
-    public int[] PathZoneIds
+    public int SectorA { get; }
+    public int SectorB { get; }
+    public int[] ZoneLinkIds { get; }
+    public bool IsSeaOrAirOnly { get; }
+    public float ShortestLengthM { get; }
+
+    public float SupplyFlow { get; set; } = 1f;
+    public float EntrenchProgress { get; set; }
+    public float InterdictedUntil { get; set; }
+    public bool HasActiveConvoy { get; set; }
+    public byte ActiveConvoySide { get; set; }
+
+    public SectorLink(int id, int sectorA, int sectorB, int[] zoneLinkIds, bool isSeaOrAirOnly, float shortestLengthM)
     {
-        get => pathZoneIds;
-        set { pathZoneIds = value ?? Array.Empty<int>(); cachedSnapshotPath = null; }
+        Id = id;
+        SectorA = sectorA;
+        SectorB = sectorB;
+        ZoneLinkIds = zoneLinkIds ?? Array.Empty<int>();
+        IsSeaOrAirOnly = isSeaOrAirOnly;
+        ShortestLengthM = shortestLengthM > 0f ? shortestLengthM : 1000f;
     }
-    public WarOffensivePhase Phase { get; set; }
-    public float Progress { get; set; }
-    public float BuildUpRemainingS { get; set; }
-    public bool IsAirAssault { get; set; }
-    public WarAttackWait Wait { get; set; }
-    /// <summary>Share of the committed strength that stands at its start line, 0-1.</summary>
-    public float Assembled { get; set; }
+}
 
-    public int GoalZoneId => pathZoneIds.Length > 0 ? pathZoneIds[pathZoneIds.Length - 1] : 0;
+internal readonly struct SectorSideOrder
+{
+    public readonly byte Side;
+    public readonly int SectorId;
+    public readonly WarSectorOrderKind Kind;
 
-    public Offensive(int id, byte side, int[] pathZoneIds, WarOffensivePhase phase = WarOffensivePhase.BuildUp,
-        float progress = 0f, float buildUpRemainingS = 0f, bool isAirAssault = false)
+    public SectorSideOrder(byte side, int sectorId, WarSectorOrderKind kind)
     {
-        Id = id; Side = side; this.pathZoneIds = ValidatePath(pathZoneIds);
-        Phase = phase; Progress = Zone.Clamp01(progress);
-        BuildUpRemainingS = buildUpRemainingS >= 0f ? buildUpRemainingS : 0f; IsAirAssault = isAirAssault;
-    }
-
-    internal int[] GetSnapshotPathZoneIds()
-    {
-        if (cachedSnapshotPath != null) return cachedSnapshotPath;
-        if (pathZoneIds.Length == 0) return cachedSnapshotPath = Array.Empty<int>();
-        return cachedSnapshotPath = (int[])pathZoneIds.Clone();
-    }
-
-    private static int[] ValidatePath(int[] path)
-    {
-        if (path == null || path.Length == 0) return Array.Empty<int>();
-        if (path.Length <= WarRules.MaxPathZones) return (int[])path.Clone();
-        var trimmed = new int[WarRules.MaxPathZones]; Array.Copy(path, trimmed, trimmed.Length); return trimmed;
+        Side = side;
+        SectorId = sectorId;
+        Kind = kind;
     }
 }
 
@@ -215,11 +266,8 @@ internal sealed class Effect
 internal sealed class WarSideState
 {
     public byte Side { get; }
-    public float Morale { get; set; } = 50f;
-    public WarDoctrine Doctrine { get; set; }
     public WarSideCategoryState Production { get; } = new WarSideCategoryState();
     public WarSideEconomyState Economy { get; } = new WarSideEconomyState();
-    public WarSideFocusState Focus { get; } = new WarSideFocusState();
 
     public WarSideState(byte side)
     {
@@ -235,6 +283,7 @@ internal sealed class WarContract
     public WarContractKind Kind { get; set; }
     public int TargetZoneId { get; set; }
     public int TargetLinkId { get; set; }
+    public int SectorId { get; set; }
     public string SourceTag { get; set; }
     public string Title { get; set; }
     public string Detail { get; set; }
@@ -255,36 +304,18 @@ internal sealed class WarContract
     public WarContract(int id, byte side, WarContractKind kind, int targetZoneId, int targetLinkId,
         string sourceTag, string title, string detail, string targetName, float x, float z, float radiusM,
         int money, int xp, float expiresAt, WarContractStatus status = WarContractStatus.Offered, float progress = 0f,
-        ulong acceptedByPlayerId = 0UL, string acceptedByName = "")
+        ulong acceptedByPlayerId = 0UL, string acceptedByName = "", int sectorId = 0)
     {
         Id = id; Side = side; Kind = kind; TargetZoneId = targetZoneId; TargetLinkId = targetLinkId;
         SourceTag = sourceTag ?? string.Empty; Title = title ?? string.Empty; Detail = detail ?? string.Empty;
         TargetName = targetName ?? string.Empty; X = x; Z = z; RadiusM = radiusM > 0f ? radiusM : 2500f;
         Money = money; Xp = xp; ExpiresAt = expiresAt; Status = status; Progress = Zone.Clamp01(progress);
         AcceptedByPlayerId = acceptedByPlayerId; AcceptedByName = acceptedByName ?? string.Empty;
+        SectorId = sectorId;
     }
 
     public WarContractView ToView() => new WarContractView(Id, Side, Kind, TargetZoneId, Title, Detail,
-        TargetName, X, Z, RadiusM, Money, Xp, Progress, ExpiresAt, Status, AcceptedByName, AcceptedByPlayerId);
-}
-
-internal sealed class WarWorldEvent
-{
-    public string Id { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Summary { get; set; } = string.Empty;
-    public string PosterId { get; set; } = string.Empty;
-    public byte TargetSide { get; set; }
-    public float StartedAt { get; set; }
-    public float EndsAt { get; set; }
-    public WarWorldEventView ToView() => new WarWorldEventView(Id, Title, Summary, PosterId, TargetSide, StartedAt, EndsAt);
-}
-
-internal struct WarBattleFlare
-{
-    public float X, Z, UntilGameTime;
-    public int ZoneId;
-    public byte Side;
+        TargetName, X, Z, RadiusM, Money, Xp, Progress, ExpiresAt, Status, AcceptedByName, AcceptedByPlayerId, SectorId);
 }
 
 internal sealed class BattleGroup
@@ -293,8 +324,11 @@ internal sealed class BattleGroup
     public byte Side { get; set; }
     public string Name { get; set; }
     public WarGroupTemplate Template { get; set; }
-    /// <summary>The town the group holds, takes or waits in.</summary>
+    /// <summary>The zone the physical road column holds, takes, or stages at.</summary>
     public int TargetZoneId { get; set; }
+    /// <summary>Strategic sector assigned to this group (0 = unassigned).</summary>
+    public int AssignedSectorId { get; set; }
+    public WarSectorOrderKind SectorOrder { get; set; }
     public WarGroupMission Mission { get; set; }
     public WarGroupStance Stance { get; set; }
     public float Readiness { get; set; }
@@ -304,7 +338,7 @@ internal sealed class BattleGroup
     public float Z { get; set; }
     public float HeadingDeg { get; set; }
     public int LeaderUnitId { get; set; }
-    /// <summary>The staff's to move, merge or drop. False for a group that a player raised or gave a task.</summary>
+    /// <summary>The AI's to move, merge or drop. False for a group that a player raised or gave a sector order.</summary>
     public bool IsAutoAdopted { get; set; }
     /// <summary>Host only: came out of a save and has to find its vehicles again.</summary>
     public bool Restored { get; set; }
@@ -320,22 +354,15 @@ internal sealed class BattleGroup
     public float DestX { get; set; }
     public float DestZ { get; set; }
 
-    // Host only, set by the general for the steerer.
-    /// <summary>The road it holds in front of its town, or takes into a hostile one; 0 = the town itself.</summary>
+    // Host only, set by the AI/controller for the steerer.
     public int RoadId { get; set; }
-    /// <summary>Its place among the groups with the same town and road.</summary>
     public int Lane { get; set; }
-    /// <summary>The attack on its town has begun for it; until then it forms up on the road.</summary>
     public bool GoesIn { get; set; }
 
-    // Host only, refreshed by the steerer for the general.
-    /// <summary>Weighted strength of the living vehicles, on the same scale as known enemy strength.</summary>
+    // Host only, refreshed by the steerer.
     public float Power { get; set; }
-    /// <summary>Known hostile ground strength around the group.</summary>
     public float EnemyPower { get; set; }
-    /// <summary>Metres left to the ordered position.</summary>
     public float ToGoM { get; set; }
-    /// <summary>Vehicles ordered for the group that are not on the map yet; a group with any is not empty.</summary>
     public int PendingSpawns { get; set; }
 
     public BattleGroup(
@@ -357,13 +384,17 @@ internal sealed class BattleGroup
         bool isSettledHold = false,
         byte spottedByMask = 0,
         int[] unitIds = null,
-        string[] neededVehicleKeys = null)
+        string[] neededVehicleKeys = null,
+        int assignedSectorId = 0,
+        WarSectorOrderKind sectorOrder = WarSectorOrderKind.Garrison)
     {
         Id = id;
         Side = side;
         Name = string.IsNullOrWhiteSpace(name) ? $"{id} {template}" : name.Trim();
         Template = template;
         TargetZoneId = targetZoneId;
+        AssignedSectorId = assignedSectorId;
+        SectorOrder = sectorOrder;
         Mission = mission;
         Stance = stance;
         Readiness = Zone.Clamp01(readiness);
@@ -419,7 +450,9 @@ internal sealed class BattleGroup
             ids,
             redactEnemy ? WarGroupActivity.Hold : Activity,
             redactEnemy ? 0f : DestX,
-            redactEnemy ? 0f : DestZ);
+            redactEnemy ? 0f : DestZ,
+            redactEnemy ? 0 : AssignedSectorId,
+            redactEnemy ? WarSectorOrderKind.Garrison : SectorOrder);
     }
 }
 
@@ -454,7 +487,7 @@ internal sealed class WarGeneral
         string rankTitle,
         WarCommanderTrait trait,
         string bonusSummary,
-        WarGeneralAttachmentKind preferredRole = WarGeneralAttachmentKind.Objective,
+        WarGeneralAttachmentKind preferredRole = WarGeneralAttachmentKind.Sector,
         WarGeneralAttachmentKind attachmentKind = WarGeneralAttachmentKind.Unassigned,
         int attachmentTargetId = 0,
         WarGeneralStatus status = WarGeneralStatus.Ready,
@@ -529,53 +562,4 @@ internal sealed class WarGeneral
             redactEnemy ? 0 : PhysicalUnitId,
             IsSpottedByAnyEnemy);
     }
-}
-
-internal sealed class WarReconZone
-{
-    public byte ViewerSide { get; set; }
-    public int ZoneId { get; }
-    public int EstimatedUnitsMin { get; set; }
-    public int EstimatedUnitsMax { get; set; }
-    public float LastObservedGameTime { get; set; }
-    public float Confidence01 { get; set; }
-    public byte TrenchStage { get; set; }
-    public byte UrbanTier { get; set; }
-    public int IntactNests { get; set; }
-    public int InitialNests { get; set; }
-
-    public WarReconZone(
-        byte viewerSide,
-        int zoneId,
-        int estimatedUnitsMin,
-        int estimatedUnitsMax,
-        float lastObservedGameTime,
-        float confidence01,
-        byte trenchStage = 0,
-        byte urbanTier = 0,
-        int intactNests = 0,
-        int initialNests = 0)
-    {
-        ViewerSide = viewerSide;
-        ZoneId = zoneId;
-        EstimatedUnitsMin = Math.Max(0, estimatedUnitsMin);
-        EstimatedUnitsMax = Math.Max(EstimatedUnitsMin, estimatedUnitsMax);
-        LastObservedGameTime = float.IsFinite(lastObservedGameTime) ? lastObservedGameTime : 0f;
-        Confidence01 = Zone.Clamp01(confidence01);
-        TrenchStage = trenchStage;
-        UrbanTier = urbanTier;
-        IntactNests = Math.Max(0, intactNests);
-        InitialNests = Math.Max(0, initialNests);
-    }
-
-    public WarReconZoneView ToView() => new WarReconZoneView(
-        ZoneId,
-        EstimatedUnitsMin,
-        EstimatedUnitsMax,
-        LastObservedGameTime,
-        Confidence01,
-        TrenchStage,
-        UrbanTier,
-        IntactNests,
-        InitialNests);
 }

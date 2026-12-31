@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 // Integrated compact feed pill in the top-right corner of the Hangar, replacing the raw vanilla MessageUI overlay.
 internal sealed class HangarFeed
 {
-    private const float CollapsedHeight = 28f, QuietPillWidth = 132f, ExpandedHeight = 196f, RowHeight = 26f, RowGap = 2f;
+    private const float CollapsedHeight = 32f, QuietPillWidth = 132f, ExpandedHeight = 196f, RowHeight = 26f, RowGap = 2f;
     private const int MaxStored = 12, MaxVisibleRows = 6;
 
     private struct Entry
@@ -43,7 +43,7 @@ internal sealed class HangarFeed
     private int lastMsgHash, lastMsgLen, lastKillHash, lastKillLen;
     private float rightEdge, topY, maxWidth = HangarSortie.Width, lastPreviewW = -1f;
     private string lastHeader;
-    private bool expanded, hovered, quietPill;
+    private bool expanded, hovered;
     private int unread, lastShownCount = -1;
 
     internal bool Expanded => expanded;
@@ -51,10 +51,7 @@ internal sealed class HangarFeed
     public HangarFeed(HangarScreen screen, AvTicker ticker)
     {
         root = AvLay.Child(screen.Root, "Feed");
-        frame = AvFrame.Add(root, "Frame", default);
-        frame.Radius = 2f;
-        frame.Stroke = 1f;
-        frame.Shade = 0.04f;
+        frame = HangarScreen.Pane(root, "Frame");
         AvLay.Fill(frame.rectTransform);
         hit = AvHit.On(frame);
         hit.Cue = AvUiCue.Navigate;
@@ -67,10 +64,7 @@ internal sealed class HangarFeed
         preview.raycastTarget = false;
         AvText.Fit(preview, false);
         countBadge = AvFrame.Add(root, "Count", default);
-        countBadge.Radius = 2f;
-        countBadge.Stroke = 1f;
-        countBadge.Bracket = 0f;
-        countBadge.raycastTarget = false;
+        countBadge.Stroke = countBadge.Shade = 0f;
         countText = AvText.Make(countBadge.rectTransform, "Num", AvTextRole.Micro, "", TextAlignmentOptions.Center);
         countText.raycastTarget = false;
         AvText.Fit(countText, false);
@@ -98,9 +92,9 @@ internal sealed class HangarFeed
         Restyle();
     }
 
-    public void Place(float freeRight, float top, float width)
+    public void Place(float right, float top, float width)
     {
-        rightEdge = freeRight + width;
+        rightEdge = right;
         topY = top;
         maxWidth = width;
         Layout();
@@ -192,14 +186,13 @@ internal sealed class HangarFeed
     private void Layout()
     {
         bool quiet = !expanded && entries.Count == 0;
-        quietPill = quiet;
         float w = quiet ? Mathf.Min(QuietPillWidth, maxWidth) : maxWidth;
         float h = expanded ? ExpandedHeight : CollapsedHeight;
         AvLay.Place(root, rightEdge - w, topY, w, h);
 
-        AvLay.Place(icon, 10f, 7f, 14f, 14f);
+        AvLay.Place(icon, 10f, 9f, 14f, 14f);
         AvLay.Show(chevron, !quiet);
-        if (!quiet) AvLay.Place(chevron, w - 22f, 7f, 14f, 14f);
+        if (!quiet) AvLay.Place(chevron, w - 22f, 9f, 14f, 14f);
 
         bool showCount = entries.Count > 0 && !quiet;
         AvLay.Show(countBadge.rectTransform, showCount);
@@ -209,12 +202,12 @@ internal sealed class HangarFeed
             string label = (unread > 0 && !expanded ? unread : entries.Count).ToString();
             AvText.Set(countText, label);
             badgeW = Mathf.Max(20f, AvText.Width(countText) + 10f);
-            AvLay.Place(countBadge.rectTransform, w - 26f - badgeW, 5f, badgeW, 18f);
+            AvLay.Place(countBadge.rectTransform, w - 26f - badgeW, 7f, badgeW, 18f);
         }
 
         float previewX = 30f;
         float previewW = Mathf.Max(24f, w - previewX - (quiet ? 10f : 32f + badgeW));
-        AvLay.Place(preview, previewX, 4f, previewW, 20f);
+        AvLay.Place(preview, previewX, 6f, previewW, 20f);
         string rawHeader = expanded ? MfdStrings.Hangar.FeedTitle
             : entries.Count == 0 ? MfdStrings.Hangar.FeedQuiet
             : entries[entries.Count - 1].Text;
@@ -259,19 +252,13 @@ internal sealed class HangarFeed
 
     private void Restyle()
     {
-        float alpha = Mathf.Clamp(AvConsoleLook.Opacity * (quietPill && !hovered ? 0.72f : 0.94f), 0.35f, 0.96f);
-        Color sunken = AvStyleHost.FuiColor("surface-sunken", AvTheme.SurfaceSunken);
-        frame.Paint(Color.Lerp(sunken, AvInk.Ground, 0.30f).WithAlpha(alpha), hovered ? AvInk.Select.WithAlpha(0.75f) : AvInk.Hairline.WithAlpha(quietPill ? 0.45f : 0.65f));
-        Color accentBar = expanded || unread > 0 ? AvInk.Select : AvInk.Hairline.WithAlpha(quietPill ? 0.35f : 0.70f);
-        frame.SetLeftBar(2f, accentBar);
-        frame.SetTopSpecular(AvInk.Ink.WithAlpha(quietPill ? 0.03f : 0.06f));
-        icon.color = expanded || unread > 0 ? AvInk.Select : AvInk.Muted;
+        HangarScreen.PaintPane(frame);
+        icon.color = expanded || unread > 0 ? AvInk.Ink : AvInk.Dim;
         preview.color = expanded || entries.Count > 0 ? (hovered ? AvInk.Ink : AvInk.Dim) : AvInk.Muted;
-        chevron.color = hovered ? AvInk.Select : AvInk.Dim;
+        chevron.color = hovered ? AvInk.Ink : AvInk.Dim;
         bool hot = unread > 0 && !expanded;
-        countBadge.Paint(hot ? AvInk.Select.WithAlpha(0.18f) : AvInk.Raised.WithAlpha(0.55f),
-            hot ? AvInk.Select.WithAlpha(0.75f) : AvInk.Hairline.WithAlpha(0.65f));
-        countText.color = hot ? AvInk.Select : AvInk.Dim;
+        countBadge.Paint(AvInk.Raised.WithAlpha(.8f), Color.clear);
+        countText.color = hot ? AvInk.Ink : AvInk.Dim;
         for (int i = 0; i < lastShownCount && i < MaxVisibleRows; i++)
         {
             Row row = rows[i];

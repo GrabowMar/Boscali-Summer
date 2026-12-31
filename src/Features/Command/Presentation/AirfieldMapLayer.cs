@@ -18,6 +18,8 @@ internal sealed class AirfieldMapLayer
     private RectTransform root;
     private AvVector ink;
     private AirfieldMarks marks;
+    private int drawnSignature = int.MinValue;
+    private int drawnStyleGen = -1;
 
     /// <summary>Marks every airfield the game shows inside <paramref name="frame"/>, under or over its siblings.</summary>
     internal void Show(DynamicMap map, RectTransform frame, Airbase chosen, bool under, Vector2? pointer)
@@ -28,8 +30,8 @@ internal sealed class AirfieldMapLayer
             return;
         }
         if (root == null || root.parent != frame) Build(frame);
-        if (under) root.SetAsFirstSibling();
-        else root.SetAsLastSibling();
+        if (under) AvBind.SiblingFirst(root);
+        else AvBind.SiblingLast(root);
 
         // The ring shows on the field a click would pick, by the marks of the last frame.
         int over = pointer.HasValue ? marks.Hit(pointer.Value) : -1;
@@ -52,10 +54,21 @@ internal sealed class AirfieldMapLayer
                 field.CurrentHQ == map.HQ ? AvInk.Friendly : AvInk.Hostile, icon == pointed, ring, named: false, home: home);
             drawn.Add(icon);
         }
+        if (drawn.Count == 0)
+        {
+            AvBind.Active(root, false);
+            return;
+        }
         marks.Layout(bounds, 1f);
-        ink.Buffer.Clear();
-        marks.Paint(ink.Buffer);
-        ink.Commit();
+        int styleGen = AvStyleHost.FuiGeneration;
+        if (marks.Signature != drawnSignature || styleGen != drawnStyleGen)
+        {
+            drawnSignature = marks.Signature;
+            drawnStyleGen = styleGen;
+            ink.Buffer.Clear();
+            marks.Paint(ink.Buffer);
+            ink.Commit();
+        }
         AvBind.Active(root, true);
     }
 
@@ -83,6 +96,8 @@ internal sealed class AirfieldMapLayer
         root = null;
         ink = null;
         marks = null;
+        drawnSignature = int.MinValue;
+        drawnStyleGen = -1;
         drawn.Clear();
     }
 
@@ -91,7 +106,11 @@ internal sealed class AirfieldMapLayer
         Destroy();
         root = AvLay.Child(frame, "BoscaliAirfields");
         AvLay.Fill(root);
-        AvLay.Nest(root, false);
+        // Keep TexCoord1|2 local to this sub-canvas (for AirfieldMarks TMP labels) without mutating DynamicMap's root canvas.
+        if (!root.TryGetComponent<Canvas>(out Canvas c)) c = root.gameObject.AddComponent<Canvas>();
+        c.overrideSorting = false;
+        c.pixelPerfect = false;
+        c.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
         ink = AvVector.Create(root, "Marks", AirfieldMarks.Room);
         ink.rectTransform.pivot = new Vector2(.5f, .5f); // same origin as the positions and the names
         marks = new AirfieldMarks(root);

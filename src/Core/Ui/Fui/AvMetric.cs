@@ -12,7 +12,6 @@ namespace BoscaliSummer.Core.Ui;
 public sealed class AvMetric : AvPart
 {
     private const float PadX = 9f;
-    private readonly AvFrame frame;
     private readonly TMP_Text key, value, unit;
     private readonly AvGaugeGraphic gauge;
     private AvState state = AvState.Ready;
@@ -23,9 +22,6 @@ public sealed class AvMetric : AvPart
     public AvMetric(RectTransform parent, string keyText, AvGaugeShape shape = AvGaugeShape.Bar)
     {
         Rect = AvLay.Child(parent, "Metric " + keyText);
-        frame = AvFrame.Add(Rect, "Frame", default);
-        frame.Radius = 0f; frame.Stroke = 0f; frame.Bracket = 0f;
-        AvLay.Fill(frame.rectTransform);
         key = AvText.Make(Rect, "Key", AvTextRole.Micro, keyText);
         value = AvText.Make(Rect, "Value", AvTextRole.Display);
         unit = AvText.Make(Rect, "Unit", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
@@ -91,13 +87,6 @@ public sealed class AvMetric : AvPart
 
     public override void Restyle()
     {
-        AvStyle m = AvStyleHost.FuiStyle("metric");
-        Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        if (edge.a <= 0.01f) edge = AvInk.Hairline.WithAlpha(0.40f);
-        if (!Mathf.Approximately(frame.Stroke, 1f)) { frame.Stroke = 1f; frame.SetVerticesDirty(); }
-        frame.Shade = 0.035f;
-        frame.SetTopSpecular(AvInk.Ink.WithAlpha(0.045f));
-        frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
         AvBind.Color(key, AvStyleHost.FuiInk("metric-key", AvTheme.Disabled));
         AvBind.Color(value, state == AvState.Caution || state == AvState.Danger
             ? AvInk.State(state)

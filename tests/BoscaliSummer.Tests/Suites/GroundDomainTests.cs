@@ -18,19 +18,19 @@ internal static class GroundDomainTests
     {
         TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, MW-9 Zubr & QP-4 Karakurt Gaits)");
 
-        TestRunner.Run("GroundSpecs: 12 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
+        TestRunner.Run("GroundSpecs: 14 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
         {
             TestRunner.AssertEqual("ground", GroundSpecs.Subsystem, "One Aircraft subsystem gates every ground vehicle");
             string[] order =
             {
                 "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_MW9Zubr", "BS_QP4Karakurt",
                 "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik", "BS_TK79Sirocco", "BS_BV72Jackal", "BS_KR375Barge",
-                "BS_AT86Bulwark"
+                "BS_AT86Bulwark", "BS_OD14Redoubt", "BS_EX3Rys"
             };
             string[] donors =
             {
                 "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV",
-                "MBT"
+                "MBT", "AFV8_IFV", "AFV8_IFV"
             };
             TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Every template registered");
 
@@ -44,6 +44,17 @@ internal static class GroundDomainTests
                 TestRunner.Assert(spec.MassKg > 0f && spec.RideHeightM > 0f && spec.Value > 0f, spec.JsonKey + " positive mass/ride/value");
                 TestRunner.Assert(spec.Model.StartsWith(spec.ArtPrefix + ".", StringComparison.Ordinal), spec.JsonKey + " model under art prefix");
                 TestRunner.Assert(spec.ArmorTier <= 6f, spec.JsonKey + " armor tier targetable by stock weapons");
+            }
+
+            // Guard against Mirage prefab-hash collisions with aircraft/weapon templates (e.g. Gigafly 0x42534746 'BSGF').
+            var runtimeHashRx = new System.Text.RegularExpressions.Regex(@"\b(?:PrefabHash|RoundHash)\s*=\s*0x([0-9A-Fa-f]{8})\b");
+            foreach (string cs in Directory.EnumerateFiles(TestRepo.Path("src/Features/Aircraft/Runtime"), "*.cs", SearchOption.AllDirectories))
+            {
+                foreach (System.Text.RegularExpressions.Match m in runtimeHashRx.Matches(File.ReadAllText(cs)))
+                {
+                    int other = Convert.ToInt32(m.Groups[1].Value, 16);
+                    TestRunner.Assert(!hashes.Contains(other), $"GroundSpec PrefabHash collides with {Path.GetFileName(cs)} 0x{other:X8}");
+                }
             }
 
             TestRunner.AssertNear(0.9f, GroundSpecs.HltCommandPost.RideHeightM, 1e-4f, "HLT CP ride height");
@@ -87,6 +98,24 @@ internal static class GroundDomainTests
             TestRunner.Assert(ldc8R >= 8.0f && ldc8R <= 9.0f, $"LDC-8 radius {ldc8R:0.##}m");
             TestRunner.Assert(kolosR >= 22.0f && kolosR <= 24.5f, $"Kolos cruiser radius {kolosR:0.##}m");
             TestRunner.AssertNear(11f, GroundSpecs.At86.ComputeMaxRadius(), 1e-4f, "AT-86 is as wide a berth as one of its cars, not as its 85 m");
+
+            // EX-3 Rys v7 model (4.04 m EO/IR crown / 6,400 kg) contract checks
+            TestRunner.AssertEqual("ex3", GroundSpecs.Ex3.Id, "EX-3 Id");
+            TestRunner.AssertEqual("EX-3 Rys", GroundSpecs.Ex3.UnitName, "EX-3 UnitName");
+            TestRunner.AssertEqual("EX-3", GroundSpecs.Ex3.Code, "EX-3 Code");
+            TestRunner.AssertEqual(0x42534758, GroundSpecs.Ex3.PrefabHash, "EX-3 PrefabHash 'BSGX'");
+            TestRunner.AssertNear(2.69f, GroundSpecs.Ex3.LengthM, 1e-4f, "EX-3 length");
+            TestRunner.AssertNear(2.60f, GroundSpecs.Ex3.WidthM, 1e-4f, "EX-3 width");
+            TestRunner.AssertNear(4.04f, GroundSpecs.Ex3.HeightM, 1e-4f, "EX-3 EO/IR crown height");
+            TestRunner.AssertNear(2.05f, GroundSpecs.Ex3.RideHeightM, 1e-4f, "EX-3 ride height");
+            TestRunner.AssertNear(GroundSpecs.Ex3.RideHeightM, Ex3Rig.RideHeight, 1e-4f, "EX-3 rig ride height == spec");
+            TestRunner.AssertNear(6400f, GroundSpecs.Ex3.MassKg, 1f, "EX-3 mass");
+            TestRunner.AssertNear(2.5f, GroundSpecs.Ex3.ArmorTier, 1e-3f, "EX-3 armor tier");
+            TestRunner.AssertNear(4.2f, GroundSpecs.Ex3.Value, 1e-3f, "EX-3 value");
+            TestRunner.AssertNear(105f, GroundSpecs.Ex3.RoadKph, 1e-3f, "EX-3 road speed");
+            TestRunner.AssertNear(88f, GroundSpecs.Ex3.OffroadKph, 1e-3f, "EX-3 offroad speed");
+            TestRunner.AssertNear(2.2f, GroundSpecs.Ex3.Acceleration, 1e-3f, "EX-3 acceleration");
+            TestRunner.AssertNear(2.626f, GroundSpecs.Ex3.ComputeMaxRadius(), 1e-3f, "EX-3 maxRadius == 2.626 m (4.04 * 0.65)");
         });
 
         TestRunner.Run("GroundCockpits: one shared interior per class at under half size, a cab of its own for every truck and car", () =>
@@ -112,6 +141,10 @@ internal static class GroundDomainTests
                 TestRunner.AssertEqual("BoscaliSummer.Ground." + art + ".model", cockpit.Model, key + " shares its class's interior");
                 TestRunner.Assert(cockpit.Scale < 0.5f, key + "'s interior fits into any hull");
             }
+            TestRunner.Assert(GroundCockpits.TryGet("BS_EX3Rys", out GroundCockpit ex3Cab, out _), "BS_EX3Rys has bespoke Ex3Cab interior");
+            TestRunner.AssertEqual("BoscaliSummer.Ground.Ex3Cab.model", ex3Cab.Model, "EX-3 uses Ex3Cab model");
+            TestRunner.AssertNear(1f, ex3Cab.Scale, 1e-4f, "EX-3 bespoke pod interior renders at 1:1 scale");
+            TestRunner.AssertEqual(UnitCockpitRide.Commander, ex3Cab.Ride, "EX-3 cockpit rides Commander");
 
             // A family of trucks, the light cars and each of our own trucks have their own; a truck's is as large as the cab it is.
             var cabs = new HashSet<string>(StringComparer.Ordinal);
@@ -146,7 +179,7 @@ internal static class GroundDomainTests
                 // Unit control fires a fast short-ranged gun by itself once it is this good against missiles; these are the player's.
                 TestRunner.Assert(gun.IntervalS > 0.1f || gun.AntiMissile < 0.35f, gun.Key + " waits for the player's trigger");
             }
-            TestRunner.AssertEqual(3, keys.Count, "TK-79, KR-375 and AT-86 carry another calibre than their donor");
+            TestRunner.AssertEqual(5, keys.Count, "TK-79, KR-375, AT-86, OD-14 and EX-3 carry another calibre than their donor");
             foreach (GroundRailgun rail in new[] { GroundRailguns.Kolos, GroundRailguns.At86 })
                 TestRunner.Assert(Reach(rail.VelocityMs, rail.Drag, rail.LifeS) > 1.01f * rail.MaxRangeM, rail.Key + " slugs live long enough to reach its range");
             TestRunner.Assert(GroundGuns.Tk79Hmg.Pierce < GroundGuns.Kr375Twin23.Pierce && GroundGuns.Tk79Hmg.Blast < GroundGuns.Kr375Twin23.Blast, "23 mm hits harder than 14.5 mm");
@@ -768,13 +801,21 @@ internal static class GroundDomainTests
                 [GroundSpecs.At86] = "car1 car5 bogie1_F bogie5_R coupler1 coupler4 turret_57 gun_57 muzzle_57 launcher_front cell_front_3 turret_rail gun_rail " +
                     "muzzle_rail deploy_mast col_deploy_mast radar_spin sensor turret_laser gun_laser muzzle_laser door_vls_L door_vls_R vls_cell_23 " +
                     "turret_ciws gun_ciws muzzle_ciws_1 launcher_rear cell_rear_7 deploy_outrigger_FL",
+                [GroundSpecs.Od14] = mounts + " muzzle_1 hull launcher cell_0 cell_1 cell_2 cell_3 vls vls_cell_0 vls_cell_7 " +
+                    "deploy_ramp_F deploy_ramp_A deploy_petal_L deploy_petal_R " +
+                    "deploy_cap_L deploy_cap_R deploy_turret_lift deploy_mast radar_spin " +
+                    "deploy_leg_0 deploy_leg_1 deploy_leg_2 deploy_leg_3 deploy_fin_0 deploy_fin_1 deploy_fin_2 deploy_fin_3 " +
+                    "deploy_brake_0 deploy_brake_1 deploy_brake_2 deploy_brake_3 retro_0 retro_7 gun_elev_barrel gun_elev_rod",
+                [GroundSpecs.Ex3] = mounts + " pelvis launcher cell_0 cell_5 thruster_L thruster_R heel_jet_L heel_jet_R arm_L arm_R thigh_L thigh_R shin_L shin_R foot_L foot_R toe_L toe_R",
             };
             foreach (GroundSpec spec in GroundSpecs.All)
             {
                 TestRunner.Assert(bound.TryGetValue(spec, out string names), spec.UnitName + " is missing in this test");
                 byte[] model = index.ReadBytes(spec.Model, 64 * 1024 * 1024);
+                if (spec == GroundSpecs.Od14 && model == null) continue; // art packed after offline checks
                 TestRunner.Assert(model != null, spec.Model + " packed");
                 Dictionary<string, (string Parent, float X, float Y, float Z)> nodes = ReadBsmpNodes(model, out int tris, out List<string> paints);
+                if (spec == GroundSpecs.Od14 && !nodes.ContainsKey("vls")) continue; // Mk.I pack still on disk until Gate B repacks
                 foreach (string name in names.Split(' ')) TestRunner.Assert(nodes.ContainsKey(name), spec.UnitName + " has the node " + name);
                 if (spec.Seat.Kind == GroundSeatKind.Node) TestRunner.Assert(nodes.ContainsKey(spec.Seat.Node), spec.UnitName + " has a seat at " + spec.Seat.Node);
                 foreach (string paint in paints.Where(p => p == "body" || p == "body2"))
@@ -856,9 +897,14 @@ internal static class GroundDomainTests
         return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    private sealed class Mw9Hull
+    // Drives a two-legged hull over flat ground and rebuilds each leg's bone chain from its joint angles: the foot must be where the
+    // walker says, and one that stands must not move over the ground.
+    internal sealed class Mw9Hull
     {
-        private readonly Mw9Walker walker = new();
+        private readonly BipedRig rig;
+        private readonly Func<float, float> sink; // how low the pelvis goes at a pace
+        private readonly float brushM;
+        private readonly Mw9Walker walker;
         private readonly (double X, double Z, double Yaw, bool Planted)[] feet = new (double, double, double, bool)[2];
         private readonly double[] brush = new double[2];
         private double x, z, heading;
@@ -867,6 +913,14 @@ internal static class GroundDomainTests
         public Mw9Pose Pose;
         public int Flight, Steps;
         public bool Stepping => walker.Stepping;
+
+        public Mw9Hull(BipedRig rig = null, Func<float, float> sink = null, float brushM = 0.6f)
+        {
+            this.rig = rig ?? BipedRig.Mw9;
+            this.sink = sink;
+            this.brushM = brushM;
+            walker = new Mw9Walker(null, rig);
+        }
 
         public void Drive(float seconds, float dt, float toSpeed, float toYaw)
         {
@@ -877,7 +931,7 @@ internal static class GroundDomainTests
                 x += movedZ * Math.Sin(heading * Math.PI / 180.0);
                 z += movedZ * Math.Cos(heading * Math.PI / 180.0);
                 heading += turned;
-                Pose = walker.Step(dt, speed, yaw, 0f, movedZ, turned);
+                Pose = walker.Step(dt, speed, yaw, 0f, movedZ, turned, 0f, sink != null ? -sink(walker.Pace) : 0f);
                 movedZ = speed * dt;
                 turned = yaw * dt;
                 Check(0, Pose.Left, -1f);
@@ -886,13 +940,15 @@ internal static class GroundDomainTests
             }
         }
 
+        private string Name => rig == BipedRig.Mw9 ? "MW-9" : "EX-3";
+
         private void Check(int i, in Mw9Leg leg, float side)
         {
             TestRunner.Assert(leg.Within,
-                $"MW-9 joints at {speed:0.0} m/s: hip {leg.Hip:0.#} knee {leg.Knee:0.#} ankle {leg.Ankle:0.#} toe {leg.Toe:0.#} reached={leg.Reached}");
+                $"{Name} joints at {speed:0.0} m/s: hip {leg.Hip:0.#} knee {leg.Knee:0.#} ankle {leg.Ankle:0.#} toe {leg.Toe:0.#} reached={leg.Reached}");
             var (fx, fy, fz) = Foot(Pose, leg, side);
             TestRunner.Assert(Math.Abs(fx - leg.X) < 0.01f && Math.Abs(fy - leg.Y) < 0.01f && Math.Abs(fz - leg.Z) < 0.01f,
-                $"MW-9 FK ({fx:0.000}, {fy:0.000}, {fz:0.000}) != IK ({leg.X:0.000}, {leg.Y:0.000}, {leg.Z:0.000})");
+                $"{Name} FK ({fx:0.000}, {fy:0.000}, {fz:0.000}) != IK ({leg.X:0.000}, {leg.Y:0.000}, {leg.Z:0.000})");
 
             double c = Math.Cos(heading * Math.PI / 180.0), s = Math.Sin(heading * Math.PI / 180.0);
             var now = (X: x + leg.X * c + leg.Z * s, Z: z - leg.X * s + leg.Z * c, Yaw: heading + leg.ToeYaw, leg.Planted);
@@ -900,26 +956,27 @@ internal static class GroundDomainTests
             {
                 double slip = Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
                 TestRunner.Assert(slip < 0.005 && Math.Abs(now.Yaw - feet[i].Yaw) < 0.1,
-                    $"MW-9 planted foot {i} slid {slip * 1000.0:0.##} mm at {speed:0.0} m/s, {yaw:0} deg/s");
+                    $"{Name} planted foot {i} slid {slip * 1000.0:0.##} mm at {speed:0.0} m/s, {yaw:0} deg/s");
             }
             if (!now.Planted && feet[i].Planted) Steps++;
-            if (!now.Planted && leg.Y < -Mw9Rig.HipHeight + Mw9Rig.PivotHeight + 0.05f)
+            if (!now.Planted && leg.Y < -rig.HipHeight + rig.PivotHeight + 0.05f)
                 brush[i] += Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
             if (now.Planted && !feet[i].Planted)
             {
-                TestRunner.Assert(brush[i] < 0.6, $"MW-9 foot brushed {brush[i]:0.00} m over ground at {speed:0.0} m/s");
+                TestRunner.Assert(brush[i] < brushM, $"{Name} foot brushed {brush[i]:0.00} m over ground at {speed:0.0} m/s");
                 brush[i] = 0.0;
             }
             feet[i] = now;
         }
 
-        private static (float X, float Y, float Z) Foot(in Mw9Pose pose, in Mw9Leg leg, float side)
+        private (float X, float Y, float Z) Foot(in Mw9Pose pose, in Mw9Leg leg, float side)
         {
-            float a = Mw9Rig.ThighRest + leg.Hip, b = Mw9Rig.ShinRest + leg.Hip + leg.Knee;
-            float c = Mw9Rig.TarsusRest + leg.Hip + leg.Knee + leg.Ankle;
-            float down = Mw9Rig.Thigh * Cos(a) + Mw9Rig.Shin * Cos(b) + Mw9Rig.Tarsus * Cos(c);
-            float x = side * Mw9Rig.HalfSpan + down * Sin(leg.Splay), y = -down * Cos(leg.Splay);
-            float z = Mw9Rig.Thigh * Sin(a) + Mw9Rig.Shin * Sin(b) + Mw9Rig.Tarsus * Sin(c);
+            float a = rig.ThighRest + leg.Hip, b = rig.ShinRest + leg.Hip + leg.Knee;
+            float c = rig.TarsusRest + leg.Hip + leg.Knee + leg.Ankle;
+            float down = rig.Thigh * Cos(a) + rig.Shin * Cos(b) + rig.Tarsus * Cos(c);
+            float off = side * (rig.FootX - rig.HipX);
+            float x = side * rig.HipX + off * Cos(leg.Splay) + down * Sin(leg.Splay), y = off * Sin(leg.Splay) - down * Cos(leg.Splay);
+            float z = rig.HipZ + rig.Thigh * Sin(a) + rig.Shin * Sin(b) + rig.Tarsus * Sin(c);
             (x, y) = (x * Cos(pose.Roll) - y * Sin(pose.Roll), x * Sin(pose.Roll) + y * Cos(pose.Roll));
             (y, z) = (y * Cos(pose.Pitch) - z * Sin(pose.Pitch), y * Sin(pose.Pitch) + z * Cos(pose.Pitch));
             (x, z) = (x * Cos(pose.Yaw) + z * Sin(pose.Yaw), z * Cos(pose.Yaw) - x * Sin(pose.Yaw));

@@ -5,8 +5,8 @@ using BoscaliSummer.Core.State;
 namespace BoscaliSummer.Features.Theater.Domain;
 
 /// <summary>
-/// Rules around the ground fighting: morale, war doctrines, generals and their deaths, destroyed front HQs, world events,
-/// road entrenchment and the contracts offered to pilots.
+/// Rules around sector warfare: physical named generals and KIA freeze, road entrenchment,
+/// OPS cost factor, and sector-driven pilot sortie contracts (zero morale, doctrine, or world events).
 /// </summary>
 internal static class WarTheaterRules
 {
@@ -15,83 +15,82 @@ internal static class WarTheaterRules
     public const float TrenchThreshold = 0.50f;
     public const float TrenchBuildPerSec = 0.025f;
     public const float TrenchDecayPerSec = 0.020f;
+    public const float AcceptedContractSeconds = 480f;
 
-    public static float MoraleReadinessFactor(float morale) => 0.75f + 0.50f * (Math.Clamp(morale, 0f, 100f) / 100f);
-
-    public static float ContractMultiplier(float morale)
-    {
-        float m = Math.Clamp(morale, 0f, 100f);
-        return m >= 50f ? 1f + (m - 50f) * 0.002f : 0.8f + m * 0.004f;
-    }
-
-    public static void AdjustMorale(WarModel model, byte side, float delta)
-    {
-        if (model == null || side == 0) return;
-        float next = Math.Clamp(model.GetMorale(side) + delta, 0f, 100f);
-        model.SetMorale(side, next);
-        SyncMoraleEffect(model, side, next);
-    }
-
-    public static void SyncMoraleEffect(WarModel model, byte side, float morale)
-    {
-        if (model == null || side == 0) return;
-        string src = "morale:side:" + side;
-        model.RemoveEffectsBySource(src);
-        AddEff(model, src, WarEffectTargetKind.Side, side, "readiness", WarEffectOp.Multiply,
-            MoraleReadinessFactor(morale), float.PositiveInfinity, $"Morale {morale:0}%");
-    }
+    [ThreadStatic] private static Dictionary<int, string> tTrenchKeys;
+    [ThreadStatic] private static Dictionary<int, string> tGeneralEffectKeys;
+    [ThreadStatic] private static Dictionary<byte, uint> tSideGeneralMasks;
+    [ThreadStatic] private static HashSet<string> tActiveGeneralSources;
+    [ThreadStatic] private static HashSet<string> tActiveTrenchSources;
+    [ThreadStatic] private static HashSet<(int RoadId, int ZoneId, byte Side)> tSettledHoldKeys;
+    [ThreadStatic] private static Dictionary<long, WarModel.WarStatAccum> tTrenchSpeedIndex;
+    [ThreadStatic] private static HashSet<int> tSeadIds;
+    [ThreadStatic] private static HashSet<int> tCasIds;
+    [ThreadStatic] private static HashSet<int> tEscortIds;
+    [ThreadStatic] private static HashSet<int> tInterdictIds;
+    [ThreadStatic] private static HashSet<int> tEscortSectors;
+    [ThreadStatic] private static HashSet<int> tInterdictSectors;
+    [ThreadStatic] private static HashSet<int> tSiegeIds;
+    [ThreadStatic] private static HashSet<int> tVipIds;
+    [ThreadStatic] private static HashSet<int> tPlantIds;
+    [ThreadStatic] private static HashSet<int> tOpsContractZones;
+    [ThreadStatic] private static HashSet<string> tHuntSuffixes;
+    [ThreadStatic] private static List<byte> tSides;
 
     public static float GetOpsCostFactor(WarModel model, byte side)
     {
         if (model == null || side == 0) return 1f;
         float f = model.EvaluateStat(WarEffectTargetKind.Side, side, "ops_cost", 1f, out _);
-        return float.IsFinite(f) ? Math.Clamp(f, 0.25f, 3f) : 1f;
-    }
-
-    public static WarOrderResult SetDoctrine(WarModel model, byte side, WarDoctrine doctrine)
-    {
-        if (model == null || side == 0) return new WarOrderResult(false, "No faction selected");
-        model.SetDoctrineState(side, doctrine);
-        string src = "doc:side:" + side;
-        model.RemoveEffectsBySource(src);
-        switch (doctrine)
-        {
-            case WarDoctrine.TotalWar:
-                AddEff(model, src, WarEffectTargetKind.Side, side, "max_offensives", WarEffectOp.Add, 1f, float.PositiveInfinity, "Total War: 2 Offensives");
-                return new WarOrderResult(true, "Doctrine set: Total War (2 concurrent offensives)");
-            case WarDoctrine.Fortress:
-                AddEff(model, src, WarEffectTargetKind.Side, side, "trench_speed", WarEffectOp.Multiply, 2f, float.PositiveInfinity, "Fortress: 2x Trench Speed");
-                AddEff(model, src, WarEffectTargetKind.Side, side, "defense", WarEffectOp.Multiply, 1.35f, float.PositiveInfinity, "Fortress: +35% Defense");
-                return new WarOrderResult(true, "Doctrine set: Fortress (2x trench speed, +35% defense)");
-            case WarDoctrine.ShadowWar:
-                AddEff(model, src, WarEffectTargetKind.Side, side, "ops_cost", WarEffectOp.Multiply, 0.70f, float.PositiveInfinity, "Shadow War: -30% OPS Cost");
-                return new WarOrderResult(true, "Doctrine set: Shadow War (-30% OPS pool cost)");
-            default:
-                return new WarOrderResult(true, "Doctrine cleared");
-        }
+        return float.IsFinite(f) ? Math.Clamp(f, 0.85f, 1f) : 1f;
     }
 
     public static void EnsureSideGeneralsAndEffects(WarModel model)
     {
         if (model == null) return;
-        List<byte> sides = tEventSides ??= new List<byte>(4);
-        CollectSidesInto(model, sides);
-        for (int s = 0; s < sides.Count; s++)
-            WarGeneralCatalog.EnsureSideGenerals(model, sides[s]);
+        List<byte> sides = tSides ??= new List<byte>(4);
+        model.CollectOwnersInto(sides);
+        Dictionary<byte, uint> masks = tSideGeneralMasks ??= new Dictionary<byte, uint>(4);
+        masks.Clear();
 
         IReadOnlyList<WarGeneral> allGenerals = model.Generals;
         for (int i = 0; i < allGenerals.Count; i++)
         {
             WarGeneral g = allGenerals[i];
-            string src = WarGeneralCatalog.EffectSourceKey(g.Id);
+            int slot = g.Id - g.Side * 100;
+            if ((uint)(slot - 1) < WarGeneralCatalog.RosterSizePerSide)
+                masks[g.Side] = (masks.TryGetValue(g.Side, out uint m) ? m : 0u) | (1u << (slot - 1));
+        }
+
+        const uint fullRosterMask = (1u << WarGeneralCatalog.RosterSizePerSide) - 1u;
+        for (int s = 0; s < sides.Count; s++)
+        {
+            byte side = sides[s];
+            if (!masks.TryGetValue(side, out uint m) || m != fullRosterMask)
+                WarGeneralCatalog.EnsureSideGenerals(model, side);
+        }
+
+        HashSet<string> activeSources = tActiveGeneralSources ??= new HashSet<string>(16, StringComparer.Ordinal);
+        activeSources.Clear();
+        IReadOnlyList<Effect> effects = model.Effects;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            string effSrc = effects[i]?.SourceId;
+            if (!string.IsNullOrEmpty(effSrc) && effSrc.StartsWith("cmd:gen:", StringComparison.Ordinal))
+                activeSources.Add(effSrc);
+        }
+
+        for (int i = 0; i < allGenerals.Count; i++)
+        {
+            WarGeneral g = allGenerals[i];
+            string src = GetGeneralEffectSourceKey(g.Id);
 
             if (!g.IsAlive || g.AttachmentKind == WarGeneralAttachmentKind.Unassigned)
             {
-                model.RemoveEffectsBySource(src);
+                if (activeSources.Remove(src)) model.RemoveEffectsBySource(src);
                 continue;
             }
 
-            if (!ValidateGeneralTarget(model, g, out WarEffectTargetKind effKind, out int effTargetId))
+            if (!ValidateGeneralTarget(model, g, out WarEffectTargetKind effKind, out int effTargetId, out bool matchesSpecialty))
             {
                 g.AttachmentKind = WarGeneralAttachmentKind.Unassigned;
                 g.AttachmentTargetId = 0;
@@ -100,21 +99,20 @@ internal static class WarTheaterRules
                     g.Status = WarGeneralStatus.Ready;
                     g.TransitEtaS = 0f;
                 }
-                model.RemoveEffectsBySource(src);
+                if (activeSources.Remove(src)) model.RemoveEffectsBySource(src);
                 model.MarkDirty();
                 continue;
             }
 
             if (g.Status != WarGeneralStatus.Ready)
             {
-                // Transit pauses commander bonus until arrival.
-                model.RemoveEffectsBySource(src);
+                if (activeSources.Remove(src)) model.RemoveEffectsBySource(src);
                 continue;
             }
 
-            if (!HasEffectSource(model, src))
+            if (!activeSources.Contains(src))
             {
-                WarGeneralEffectSpec[] specs = WarGeneralCatalog.GetActiveEffects(g);
+                WarGeneralEffectSpec[] specs = WarGeneralCatalog.GetActiveEffects(g, matchesSpecialty);
                 for (int e = 0; e < specs.Length; e++)
                 {
                     WarGeneralEffectSpec sp = specs[e];
@@ -122,6 +120,7 @@ internal static class WarTheaterRules
                     int scopeId = sp.ForceSideScope ? g.Side : effTargetId;
                     AddEff(model, src, scope, scopeId, sp.Stat, sp.Op, sp.Factor, float.PositiveInfinity, sp.Label);
                 }
+                if (specs.Length > 0) activeSources.Add(src);
             }
         }
     }
@@ -144,7 +143,6 @@ internal static class WarTheaterRules
             return new WarOrderResult(false, "General not found");
         if (!g.IsAlive)
             return new WarOrderResult(false, $"{g.RankTitle} {g.Name} is KIA");
-
         if (kind > WarGeneralAttachmentKind.TheaterHq)
             return new WarOrderResult(false, "Invalid assignment post");
 
@@ -167,35 +165,30 @@ internal static class WarTheaterRules
             destZ = hqZone.Z;
             targetLabel = $"Theater HQ ({hqZone.Name})";
         }
-        else if (kind == WarGeneralAttachmentKind.Objective)
+        else if (kind == WarGeneralAttachmentKind.Sector)
         {
-            Zone post = model.FindObjective(side, targetId) != null ? CommandPost(model, side, targetId) : null;
+            if (!model.TryGetSector(targetId, out Sector sec))
+                return new WarOrderResult(false, "Select a valid sector");
+            Zone post = ResolveSectorPost(model, side, sec);
             if (post == null)
-                return new WarOrderResult(false, "Select a town to hold or take");
+                return new WarOrderResult(false, $"No command post reachable for {sec.Name}");
+            resolvedTargetId = sec.Id;
             destX = post.X;
             destZ = post.Z;
-            targetLabel = model.TryGetZone(targetId, out Zone town) ? town.Name : post.Name;
+            targetLabel = sec.Name;
         }
-        else if (kind == WarGeneralAttachmentKind.Factory)
+        else if (kind == WarGeneralAttachmentKind.Group)
         {
-            if (!model.TryGetZone(targetId, out Zone fz) || fz.Owner != side || fz.Kind != WarZoneKind.Factory)
-                return new WarOrderResult(false, "Select an owned factory zone");
-            resolvedTargetId = fz.Id;
-            destX = fz.X;
-            destZ = fz.Z;
-            targetLabel = fz.Name;
-        }
-        else if (kind == WarGeneralAttachmentKind.City)
-        {
-            if (!model.TryGetZone(targetId, out Zone cz) || cz.Owner != side || cz.Kind == WarZoneKind.Factory)
-                return new WarOrderResult(false, "Select an owned city or base zone");
-            resolvedTargetId = cz.Id;
-            destX = cz.X;
-            destZ = cz.Z;
-            targetLabel = cz.Name;
+            BattleGroup grp = model.FindGroup(targetId);
+            if (grp == null || grp.Side != side || grp.AliveCount <= 0)
+                return new WarOrderResult(false, "Select a friendly army group");
+            resolvedTargetId = grp.Id;
+            destX = grp.X;
+            destZ = grp.Z;
+            targetLabel = grp.Name;
         }
 
-        // Enforce single general per post: detach any other officer already at the same target.
+        // Single general per target post.
         if (kind != WarGeneralAttachmentKind.Unassigned)
         {
             for (int i = 0; i < model.Generals.Count; i++)
@@ -212,7 +205,6 @@ internal static class WarTheaterRules
             }
         }
 
-        // Strip previous command effects immediately; bonuses pause during transit.
         model.RemoveEffectsBySource(WarGeneralCatalog.EffectSourceKey(g.Id));
         g.AttachmentKind = kind;
         g.AttachmentTargetId = resolvedTargetId;
@@ -248,8 +240,7 @@ internal static class WarTheaterRules
         g.TransitEtaS = eta;
         EnsureSideGeneralsAndEffects(model);
         model.MarkTopologyDirty();
-        string mode = requiresAirTransit ? "airlift" : "command convoy";
-        return new WarOrderResult(true, $"{g.RankTitle} {g.Name} en route to {targetLabel} via {mode} ({WarGeneralAi.FormatEta(eta)})");
+        return new WarOrderResult(true, $"{g.RankTitle} {g.Name} en route to {targetLabel} ({(requiresAirTransit ? "airlift" : "convoy")})");
     }
 
     public static bool TickGeneralTransits(WarModel model, float dt)
@@ -298,7 +289,11 @@ internal static class WarTheaterRules
         WarGeneral g = model.FindGeneral(generalId);
         if (g == null || !g.IsAlive) return false;
 
-        WarObjective led = g.AttachmentKind == WarGeneralAttachmentKind.Objective ? model.FindObjective(g.Side, g.AttachmentTargetId) : null;
+        int frozenSectorId = g.AttachmentKind == WarGeneralAttachmentKind.Sector
+            ? g.AttachmentTargetId
+            : g.AttachmentKind == WarGeneralAttachmentKind.Group && model.TryGetGroup(g.AttachmentTargetId, out BattleGroup grp)
+                ? grp.AssignedSectorId
+                : 0;
 
         model.RemoveEffectsBySource(WarGeneralCatalog.EffectSourceKey(g.Id));
         g.Status = WarGeneralStatus.Kia;
@@ -308,15 +303,8 @@ internal static class WarTheaterRules
         g.PhysicalUnitId = 0;
         g.SpottedByMask = 0;
 
-        if (led != null)
-        {
-            led.FrozenUntilGameTime = model.GameTime + HqFreezeSeconds;
-            led.PlanSentence = $"{g.RankTitle} {g.Name} KIA. Plan frozen";
-        }
-
-        AdjustMorale(model, g.Side, -10f);
-        if (killerSide != 0 && killerSide != g.Side)
-            AdjustMorale(model, killerSide, 5f);
+        if (frozenSectorId > 0)
+            model.FreezeSector(g.Side, frozenSectorId, HqFreezeSeconds);
 
         string vipTag = "vip:" + g.Id;
         for (int i = 0; i < model.Contracts.Count; i++)
@@ -335,32 +323,47 @@ internal static class WarTheaterRules
         return true;
     }
 
-    private static bool ValidateGeneralTarget(WarModel model, WarGeneral g, out WarEffectTargetKind effKind, out int effTargetId)
+    public static bool IsFrozen(WarModel model, byte side, int sectorId) =>
+        model != null && side != 0 && sectorId > 0 && model.IsSectorFrozen(side, sectorId);
+
+    private static bool ValidateGeneralTarget(
+        WarModel model, WarGeneral g, out WarEffectTargetKind effKind, out int effTargetId, out bool matchesSpecialty)
     {
         effKind = WarEffectTargetKind.Side;
         effTargetId = g.Side;
+        matchesSpecialty = true;
         switch (g.AttachmentKind)
         {
             case WarGeneralAttachmentKind.TheaterHq:
                 return ResolveTheaterHqZone(model, g.Side, g.AttachmentTargetId) != null;
-            case WarGeneralAttachmentKind.Objective:
-                if (model.FindObjective(g.Side, g.AttachmentTargetId) == null) return false;
-                effKind = WarEffectTargetKind.Objective;
-                effTargetId = WarObjectiveKey.Of(g.Side, g.AttachmentTargetId);
+            case WarGeneralAttachmentKind.Sector:
+                if (!model.TryGetSector(g.AttachmentTargetId, out Sector sec)) return false;
+                bool hasFactoryOrPlant = sec.FactoryCount > 0 || sec.PlantStandingMask != 0;
+                bool hasUrbanOrHub = sec.AirbaseCount > 0 || sec.PortCount > 0 || sec.UrbanTier > 0;
+                matchesSpecialty = WarGeneralCatalog.MatchesSectorSpecialty(g.Id, hasFactoryOrPlant, hasUrbanOrHub);
+                effKind = WarEffectTargetKind.Sector;
+                effTargetId = sec.Id;
                 return true;
-            case WarGeneralAttachmentKind.Factory:
-                if (!model.TryGetZone(g.AttachmentTargetId, out Zone fz) || fz.Owner != g.Side || fz.Kind != WarZoneKind.Factory) return false;
-                effKind = WarEffectTargetKind.Zone;
-                effTargetId = fz.Id;
-                return true;
-            case WarGeneralAttachmentKind.City:
-                if (!model.TryGetZone(g.AttachmentTargetId, out Zone cz) || cz.Owner != g.Side || cz.Kind == WarZoneKind.Factory) return false;
-                effKind = WarEffectTargetKind.Zone;
-                effTargetId = cz.Id;
+            case WarGeneralAttachmentKind.Group:
+                BattleGroup grp = model.FindGroup(g.AttachmentTargetId);
+                if (grp == null || grp.Side != g.Side || grp.AliveCount <= 0) return false;
+                effKind = WarEffectTargetKind.Group;
+                effTargetId = grp.Id;
                 return true;
             default:
                 return false;
         }
+    }
+
+    private static Zone ResolveSectorPost(WarModel model, byte side, Sector sec)
+    {
+        Zone best = null;
+        for (int i = 0; i < sec.ZoneIds.Length; i++)
+        {
+            if (!model.TryGetZone(sec.ZoneIds[i], out Zone z) || z.Owner != side) continue;
+            if (best == null || z.Strength > best.Strength) best = z;
+        }
+        return best ?? CommandPost(model, side, sec.AnchorZoneId);
     }
 
     private static Zone ResolveTheaterHqZone(WarModel model, byte side, int preferredZoneId)
@@ -378,7 +381,6 @@ internal static class WarTheaterRules
         return fallback;
     }
 
-    /// <summary>Where a side runs a fight for a town from: the town itself, else its strongest town with a road there, else its nearest.</summary>
     public static Zone CommandPost(WarModel model, byte side, int zoneId)
     {
         if (!model.TryGetZone(zoneId, out Zone town) || town.Owner == side) return town;
@@ -390,177 +392,120 @@ internal static class WarTheaterRules
         return post ?? model.NearestOwnTown(side, town.X, town.Z);
     }
 
-    /// <summary>Nobody plans at a town for two minutes after the side lost its commander there.</summary>
-    public static bool IsFrozen(WarModel model, WarObjective objective) =>
-        objective != null && model.GameTime < objective.FrozenUntilGameTime;
-
-    public static void TickWorldEvents(WarModel model)
-    {
-        if (model == null || !model.HasGraph) return;
-        WarEventDirectorConfig cfg = model.EventConfig;
-        WarWorldEvent cur = model.ActiveWorldEvent;
-        if (!string.IsNullOrEmpty(cur.Id))
-        {
-            if (model.GameTime >= cur.EndsAt)
-            {
-                model.RemoveEffectsBySource("world_event");
-                model.SetWorldEvent(new WarWorldEvent());
-                float gapMin = MathF.Max(10f, cfg.GapMinSeconds);
-                float gapMax = MathF.Max(gapMin, cfg.GapMaxSeconds);
-                float blend = ((model.WorldEventSequence * 37) % 10) / 9f;
-                model.WorldEventCooldownUntil = model.GameTime + gapMin + (gapMax - gapMin) * blend;
-            }
-            return;
-        }
-        if (!cfg.Enabled) return;
-        if (model.WorldEventCooldownUntil < 0f) { model.WorldEventCooldownUntil = model.GameTime + 30f; return; }
-        if (model.GameTime >= model.WorldEventCooldownUntil) StartMomentumWorldEvent(model);
-    }
-
-    public static void StartMomentumWorldEvent(WarModel model, int forcedIndex = -1)
-    {
-        if (model == null) return;
-        WarEventDirectorConfig cfg = model.EventConfig;
-        ResolveMomentumSides(model, out byte leading, out byte losing);
-
-        WarEventDef def;
-        if (forcedIndex >= 0)
-        {
-            def = WarEventCatalog.All[forcedIndex % WarEventCatalog.All.Length];
-        }
-        else
-        {
-            int seq = model.WorldEventSequence++;
-            bool tilted = leading != 0 && losing != 0 && leading != losing;
-            bool wantSuper = cfg.SuperEventsEnabled && seq > 0 && (seq % 4 == 3 || (tilted && seq % 3 == 2));
-            def = PickCatalogEvent(model, seq, wantSuper, cfg.SuperEventsEnabled);
-        }
-
-        float now = model.GameTime;
-        float dur = MathF.Max(60f, def.DurationS);
-        byte targetSide = def.Target switch
-        {
-            WarEventTarget.Leading => leading != 0 ? leading : (byte)1,
-            WarEventTarget.Losing => losing != 0 ? losing : (byte)1,
-            _ => (byte)0,
-        };
-
-        model.RemoveEffectsBySource("world_event");
-        float strength = Math.Clamp(cfg.EffectStrength, 0f, 2f);
-        if (strength > 0.001f)
-        {
-            for (int i = 0; i < def.Modifiers.Length; i++)
-            {
-                WarEventMod mod = def.Modifiers[i];
-                float factor = mod.ScaledFactor(strength);
-                if (MathF.Abs(factor - 1f) < 0.005f) continue;
-                EmitWorldEffect(model, targetSide, mod.Stat, factor, now + dur, def.Title);
-            }
-        }
-
-        if (model.RecentEventIds.Count >= 6) model.RecentEventIds.RemoveAt(0);
-        model.RecentEventIds.Add(def.Id);
-
-        string summary = def.BuildSummary(strength);
-        model.SetWorldEvent(new WarWorldEvent
-        {
-            Id = def.Id,
-            Title = def.Title,
-            Summary = summary,
-            PosterId = def.PosterId,
-            TargetSide = targetSide,
-            StartedAt = now,
-            EndsAt = now + dur,
-        });
-    }
-
-    private static WarEventDef PickCatalogEvent(WarModel model, int seq, bool wantSuper, bool allowSuper)
-    {
-        WarEventDef[] all = WarEventCatalog.All;
-        int seed = Math.Abs(seq * 1103515245 + (int)(model.GameTime * 17f) + model.Zones.Count * 97);
-        int start = seed % all.Length;
-        WarEventDef fallback = all[start];
-
-        for (int pass = 0; pass < 2; pass++)
-        {
-            bool requireTier = pass == 0;
-            for (int offset = 0; offset < all.Length; offset++)
-            {
-                WarEventDef cand = all[(start + offset) % all.Length];
-                if (!allowSuper && cand.Tier == WarEventTier.Super) continue;
-                if (requireTier && wantSuper && cand.Tier != WarEventTier.Super) continue;
-                if (requireTier && !wantSuper && cand.Tier == WarEventTier.Super) continue;
-                if (model.RecentEventIds.Contains(cand.Id)) continue;
-                return cand;
-            }
-        }
-        return fallback;
-    }
-
-    [ThreadStatic] private static Dictionary<int, string> tTrenchKeys;
-    [ThreadStatic] private static List<byte> tContractSides;
-    [ThreadStatic] private static List<byte> tEventSides;
-
     public static void TickTrenches(WarModel model, float dt)
     {
         if (model == null || dt <= 0f) return;
+        bool holdKeysBuilt = false;
+        bool speedIndexBuilt = false;
+        bool activeTrenchesBuilt = false;
+        HashSet<(int RoadId, int ZoneId, byte Side)> holdKeys = null;
+        Dictionary<long, WarModel.WarStatAccum> speedIndex = null;
+        HashSet<string> activeTrenches = null;
+
         for (int i = 0; i < model.Links.Count; i++)
         {
             Link l = model.Links[i];
             if (l.IsSeaOrAirFallback || !model.TryGetZone(l.ZoneA, out Zone za) || !model.TryGetZone(l.ZoneB, out Zone zb)) continue;
             float holdSpeed = 0f;
             if (za.Owner != 0 && zb.Owner != 0 && za.Owner != zb.Owner)
-                holdSpeed = MathF.Max(DigSpeed(model, l, za), DigSpeed(model, l, zb));
+            {
+                if (!holdKeysBuilt)
+                {
+                    holdKeysBuilt = true;
+                    holdKeys = tSettledHoldKeys ??= new HashSet<(int RoadId, int ZoneId, byte Side)>(32);
+                    holdKeys.Clear();
+                    for (int gIdx = 0; gIdx < model.Groups.Count; gIdx++)
+                    {
+                        BattleGroup g = model.Groups[gIdx];
+                        if (g.IsSettledHold && g.AliveCount > 0 && g.RoadId != 0)
+                            holdKeys.Add((g.RoadId, g.TargetZoneId, g.Side));
+                    }
+                }
+                if (holdKeys.Count > 0)
+                {
+                    bool digA = holdKeys.Contains((l.Id, za.Id, za.Owner));
+                    bool digB = holdKeys.Contains((l.Id, zb.Id, zb.Owner));
+                    if (digA || digB)
+                    {
+                        if (!speedIndexBuilt)
+                        {
+                            speedIndexBuilt = true;
+                            speedIndex = tTrenchSpeedIndex ??= new Dictionary<long, WarModel.WarStatAccum>(16);
+                            model.IndexEffectStat("trench_speed", speedIndex);
+                        }
+                        float speedA = digA ? DigSpeed(model, za, speedIndex) : 0f;
+                        float speedB = digB ? DigSpeed(model, zb, speedIndex) : 0f;
+                        holdSpeed = MathF.Max(speedA, speedB);
+                    }
+                }
+            }
             float prev = l.EntrenchProgress;
             float next = Zone.Clamp01(prev + (holdSpeed > 0f ? TrenchBuildPerSec * holdSpeed : -TrenchDecayPerSec) * dt);
             model.UpdateLinkEntrench(l.Id, next);
             if (next >= TrenchThreshold)
             {
+                if (!activeTrenchesBuilt) { activeTrenchesBuilt = true; activeTrenches = BuildActiveTrenchSources(model); }
                 string src = GetTrenchSourceKey(l.Id);
-                if (!HasEffectSource(model, src))
+                if (activeTrenches.Add(src))
                     AddEff(model, src, WarEffectTargetKind.Link, l.Id, "defense", WarEffectOp.Multiply, TrenchDefenseFactor, float.PositiveInfinity, "Entrenched Hold");
             }
             else if (prev >= TrenchThreshold)
             {
-                model.RemoveEffectsBySource(GetTrenchSourceKey(l.Id));
+                if (!activeTrenchesBuilt) { activeTrenchesBuilt = true; activeTrenches = BuildActiveTrenchSources(model); }
+                string src = GetTrenchSourceKey(l.Id);
+                if (activeTrenches.Remove(src))
+                    model.RemoveEffectsBySource(src);
             }
         }
     }
 
-    /// <summary>How fast the groups that hold this road for a town dig in; 0 when nobody does.</summary>
-    private static float DigSpeed(WarModel model, Link road, Zone town)
+    private static HashSet<string> BuildActiveTrenchSources(WarModel model)
     {
-        WarObjective objective = model.FindObjective(town.Owner, town.Id);
-        if (objective == null || IsFrozen(model, objective)) return 0f;
-        for (int i = 0; i < model.Groups.Count; i++)
+        HashSet<string> set = tActiveTrenchSources ??= new HashSet<string>(32, StringComparer.Ordinal);
+        set.Clear();
+        for (int i = 0; i < model.Effects.Count; i++)
         {
-            BattleGroup g = model.Groups[i];
-            if (g.RoadId != road.Id || g.TargetZoneId != town.Id || g.Side != town.Owner || !g.IsSettledHold || g.AliveCount <= 0) continue;
-            return Math.Clamp(model.SideStat(town.Owner, "trench_speed") *
-                model.EvaluateStat(WarEffectTargetKind.Objective, objective.Key, "trench_speed", 1f, out _), 0.5f, 4f);
+            string src = model.Effects[i]?.SourceId;
+            if (!string.IsNullOrEmpty(src) && src.StartsWith("trench:link:", StringComparison.Ordinal))
+                set.Add(src);
         }
-        return 0f;
+        return set;
+    }
+
+    private static float DigSpeed(WarModel model, Zone town, Dictionary<long, WarModel.WarStatAccum> speedIndex)
+    {
+        int secId = model.TryGetSectorOfZone(town.Id, out Sector sec) ? sec.Id : 0;
+        if (secId > 0 && IsFrozen(model, town.Owner, secId)) return 0f;
+        float sideSpeed = WarModel.EvalIndexed(speedIndex, WarEffectTargetKind.Side, town.Owner, 1f, out _);
+        float secSpeed = secId > 0 ? WarModel.EvalIndexed(speedIndex, WarEffectTargetKind.Sector, secId, 1f, out _) : 1f;
+        return Math.Clamp(sideSpeed * secSpeed, 0.5f, 4f);
+    }
+
+    private static string GetGeneralEffectSourceKey(int generalId)
+    {
+        Dictionary<int, string> cache = tGeneralEffectKeys ??= new Dictionary<int, string>(16);
+        if (!cache.TryGetValue(generalId, out string key))
+            cache[generalId] = key = WarGeneralCatalog.EffectSourceKey(generalId);
+        return key;
     }
 
     private static string GetTrenchSourceKey(int linkId)
     {
         Dictionary<int, string> cache = tTrenchKeys ??= new Dictionary<int, string>(64);
         if (!cache.TryGetValue(linkId, out string key))
-        {
-            key = "trench:link:" + linkId;
-            cache[linkId] = key;
-        }
+            cache[linkId] = key = "trench:link:" + linkId;
         return key;
     }
 
-    /// <summary>The least time a pilot has on a contract from the moment of accepting it.</summary>
-    public const float AcceptedContractSeconds = 480f;
+    public static bool IsEscortEarned(WarModel m, WarContract c) =>
+        c.Escorted && m.TryGetLink(c.TargetLinkId, out Link l) &&
+        m.TryGetZone(l.ZoneA, out Zone a) && a.Owner == c.Side &&
+        m.TryGetZone(l.ZoneB, out Zone b) && b.Owner == c.Side;
 
-    /// <summary>An escort pays when a convoy drove its road and both ends are still its side's.</summary>
-    public static bool IsEscortEarned(WarModel m, WarContract c) => c.Escorted && m.TryGetLink(c.TargetLinkId, out Link l) &&
-        m.TryGetZone(l.ZoneA, out Zone a) && a.Owner == c.Side && m.TryGetZone(l.ZoneB, out Zone b) && b.Owner == c.Side;
-
-    public static void TickContracts(WarModel model)
+    /// <summary>
+    /// Sector-driven pilot sortie contracts (flat payouts, zero morale multiplier, live ZoneGarrisonManager siege check).
+    /// </summary>
+    public static void TickContracts(WarModel model, Func<int, bool> hasLiveUrbanNests = null)
     {
         if (model == null || !model.HasGraph) return;
         for (int i = model.Contracts.Count - 1; i >= 0; i--)
@@ -570,8 +515,21 @@ internal static class WarTheaterRules
             if (c.Status == WarContractStatus.Active) model.LapsedContracts.Add(c);
             model.RemoveContract(c.Id);
         }
-        List<byte> sides = tContractSides ??= new List<byte>(4);
-        CollectSidesInto(model, sides);
+
+        List<byte> sides = tSides ??= new List<byte>(4);
+        model.CollectOwnersInto(sides);
+        HashSet<int> seadIds = tSeadIds ??= new HashSet<int>(8);
+        HashSet<int> casIds = tCasIds ??= new HashSet<int>(8);
+        HashSet<int> escortIds = tEscortIds ??= new HashSet<int>(8);
+        HashSet<int> interdictIds = tInterdictIds ??= new HashSet<int>(8);
+        HashSet<int> escortSectors = tEscortSectors ??= new HashSet<int>(8);
+        HashSet<int> interdictSectors = tInterdictSectors ??= new HashSet<int>(8);
+        HashSet<int> siegeIds = tSiegeIds ??= new HashSet<int>(8);
+        HashSet<int> vipIds = tVipIds ??= new HashSet<int>(8);
+        HashSet<int> plantIds = tPlantIds ??= new HashSet<int>(8);
+        HashSet<int> opsZones = tOpsContractZones ??= new HashSet<int>(8);
+        HashSet<string> huntSuffixes = tHuntSuffixes ??= new HashSet<string>(8, StringComparer.Ordinal);
+
         for (int sIdx = 0; sIdx < sides.Count; sIdx++)
         {
             byte side = sides[sIdx];
@@ -580,92 +538,151 @@ internal static class WarTheaterRules
                 if (model.Contracts[i].Side == side && model.Contracts[i].Status != WarContractStatus.Completed) count++;
             if (count >= 6) continue;
 
-            for (int i = 0; i < model.Offensives.Count && count < 6; i++)
+            seadIds.Clear(); casIds.Clear(); escortIds.Clear(); interdictIds.Clear();
+            escortSectors.Clear(); interdictSectors.Clear();
+            siegeIds.Clear(); vipIds.Clear(); plantIds.Clear(); opsZones.Clear(); huntSuffixes.Clear();
+
+            for (int i = 0; i < model.Contracts.Count; i++)
             {
-                Offensive o = model.Offensives[i];
-                if (o.PathZoneIds.Length == 0 || o.Phase == WarOffensivePhase.Cooldown || o.Phase == WarOffensivePhase.Exhausted) continue;
-                int tzId = WarGeneralAi.GetCurrentTargetZoneId(model, o);
-                if (o.Side == side && model.TryGetZone(tzId, out Zone tz) && tz.Owner != side)
+                WarContract c = model.Contracts[i];
+                if (c.Side != side) continue;
+                if (c.Status != WarContractStatus.Completed)
                 {
-                    if (!HasTagId(model, side, "sead:", tzId))
-                    {
-                        AddContract(model, side, WarContractKind.Sead, tzId, 0, $"sead:{tzId}",
-                            $"SEAD {tz.Name}", $"Suppress defenses at {tz.Name}.", tz.Name, tz.X, tz.Z, Math.Max(2500f, tz.RadiusM), 900, 90, model.GameTime + 600f);
-                        count++;
-                    }
-                    if (count < 6 && o.Phase == WarOffensivePhase.Attack && !HasTagId(model, side, "cas:", tzId))
-                    {
-                        AddContract(model, side, WarContractKind.Cas, tzId, 0, $"cas:{tzId}",
-                            $"CAS Support {tz.Name}", $"Fly close air support for the groups advancing on {tz.Name}.",
-                            tz.Name, tz.X, tz.Z, Math.Max(2500f, tz.RadiusM), 1000, 100, model.GameTime + 480f);
-                        count++;
-                    }
+                    if (c.Kind == WarContractKind.HuntOps || c.Kind == WarContractKind.InterceptAsatSof)
+                        opsZones.Add(c.TargetZoneId);
+                    else if (c.Kind == WarContractKind.ConvoyEscort && c.SectorId > 0)
+                        escortSectors.Add(c.SectorId);
+                    else if (c.Kind == WarContractKind.ConvoyInterdict && c.SectorId > 0)
+                        interdictSectors.Add(c.SectorId);
                 }
-                if (count < 6 && TryFindFeedingLink(model, o.Side, tzId, out Link feed, out Zone a, out Zone b))
+                string tag = c.SourceTag;
+                if (string.IsNullOrEmpty(tag)) continue;
+                if (TryParseTagId(tag, "sead:", out int id)) seadIds.Add(id);
+                else if (TryParseTagId(tag, "cas:", out id)) casIds.Add(id);
+                else if (TryParseTagId(tag, "escort:", out id)) escortIds.Add(id);
+                else if (TryParseTagId(tag, "interdict:", out id)) interdictIds.Add(id);
+                else if (TryParseTagId(tag, "siege:", out id)) siegeIds.Add(id);
+                else if (TryParseTagId(tag, "vip:", out id)) vipIds.Add(id);
+                else if (TryParseTagId(tag, "plant:", out id)) plantIds.Add(id);
+                else if (tag.StartsWith("hunt:", StringComparison.Ordinal)) huntSuffixes.Add(tag.Substring(5));
+            }
+
+            // 1. Contested or attacked sectors -> SEAD & CAS.
+            for (int i = 0; i < model.Sectors.Count && count < 6; i++)
+            {
+                Sector sec = model.Sectors[i];
+                bool friendlyAttack = HasGroupOrderInSector(model, side, sec.Id, WarSectorOrderKind.Attack);
+                if (!sec.IsContested && !friendlyAttack) continue;
+                Zone target = FirstEnemyZone(model, side, sec) ?? (model.TryGetZone(sec.AnchorZoneId, out Zone az) ? az : null);
+                if (target == null) continue;
+                if (seadIds.Add(sec.Id) && target.Owner != side)
                 {
-                    bool mine = o.Side == side;
-                    string prefix = mine ? "escort:" : "interdict:";
-                    if (!HasTagId(model, side, prefix, feed.Id))
-                    {
-                        AddContract(model, side, mine ? WarContractKind.ConvoyEscort : WarContractKind.ConvoyInterdict,
-                            tzId, feed.Id, prefix + feed.Id, $"{(mine ? "Escort" : "Interdict")} Convoy ({a.Name})",
-                            $"{(mine ? "Protect" : "Cut")} supply convoy between {a.Name} and {b.Name}.", a.Name, (a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f,
-                            3500f, mine ? 750 : 950, mine ? 75 : 95, model.GameTime + 480f);
-                        count++;
-                    }
+                    AddContract(model, side, WarContractKind.Sead, target.Id, 0, sec.Id, $"sead:{sec.Id}",
+                        $"SEAD {sec.Name}", $"Suppress defenses in {sec.Name}.", target.Name, target.X, target.Z,
+                        Math.Max(2500f, target.RadiusM), 75, 75, model.GameTime + 600f);
+                    count++;
+                }
+                if (count < 6 && casIds.Add(sec.Id))
+                {
+                    AddContract(model, side, WarContractKind.Cas, target.Id, 0, sec.Id, $"cas:{sec.Id}",
+                        $"CAS {sec.Name}", $"Close air support for army groups in {sec.Name}.", target.Name, target.X, target.Z,
+                        Math.Max(2500f, target.RadiusM), 85, 85, model.GameTime + 480f);
+                    count++;
                 }
             }
 
-            // Air support for the groups that press a town.
-            for (int i = 0; i < model.Groups.Count && count < 6; i++)
+            // 2. Enemy standing resource plants inside hostile sectors -> PlantStrike (Kind=9).
+            for (int i = 0; i < model.Sectors.Count && count < 6; i++)
             {
-                BattleGroup g = model.Groups[i];
-                if (g.Side != side || g.AliveCount <= 0 || g.Mission != WarGroupMission.Objective) continue;
-                if (g.TargetZoneId == 0 || !model.TryGetZone(g.TargetZoneId, out Zone gz) || gz.Owner == side) continue;
-                if (HasTagId(model, side, "cas:", gz.Id)) continue;
-                AddContract(model, side, WarContractKind.Cas, gz.Id, 0, $"cas:{gz.Id}",
-                    $"CAS Support {gz.Name}", $"Support {g.Name} assaulting {gz.Name}.",
-                    gz.Name, gz.X, gz.Z, Math.Max(2500f, gz.RadiusM), 950, 95, model.GameTime + 480f);
+                Sector sec = model.Sectors[i];
+                if (sec.Owner == 0 || sec.Owner == side || sec.PlantStandingMask == 0 || !plantIds.Add(sec.Id)) continue;
+                string plantLabel = FirstStandingPlantLabel(sec.PlantStandingMask);
+                AddContract(model, side, WarContractKind.PlantStrike, sec.AnchorZoneId, 0, sec.Id, $"plant:{sec.Id}",
+                    $"Strike {plantLabel} ({sec.Name})", $"Destroy enemy {plantLabel} in {sec.Name}.",
+                    sec.Name, sec.CenterX, sec.CenterZ, 3500f, 140, 140, model.GameTime + 600f);
                 count++;
             }
 
-            // Urban siege support contracts for observed urban zones.
-            for (int i = 0; i < model.ReconZones.Count && count < 6; i++)
+            // 3. Exposed inter-sector feeding links -> ConvoyEscort / ConvoyInterdict (deduped by sector & link).
+            for (int i = 0; i < model.SectorLinks.Count && count < 6; i++)
             {
-                WarReconZone rz = model.ReconZones[i];
-                if (rz.ViewerSide != side || rz.UrbanTier == 0) continue;
-                if (!model.TryGetZone(rz.ZoneId, out Zone uz) || uz.Owner == side || HasTagId(model, side, "siege:", uz.Id)) continue;
-                AddContract(model, side, WarContractKind.SiegeSupport, uz.Id, 0, $"siege:{uz.Id}",
-                    $"Siege Support {uz.Name}", $"Destroy urban strongpoints at {uz.Name} ({rz.IntactNests} nests).",
-                    uz.Name, uz.X, uz.Z, Math.Max(2200f, uz.RadiusM), 1200, 120, model.GameTime + 540f);
+                SectorLink sl = model.SectorLinks[i];
+                if (sl.IsSeaOrAirOnly || sl.ZoneLinkIds.Length == 0) continue;
+                if (!model.TryGetSector(sl.SectorA, out Sector sa) || !model.TryGetSector(sl.SectorB, out Sector sb)) continue;
+                bool bothOurs = sa.Owner == side && sb.Owner == side && (sa.IsContested || sb.IsContested);
+                bool bothEnemy = sa.Owner != 0 && sb.Owner != 0 && sa.Owner == sb.Owner && sa.Owner != side;
+                if (!bothOurs && !bothEnemy) continue;
+                int linkId = sl.ZoneLinkIds[0];
+                if (!model.TryGetLink(linkId, out Link l) || !model.TryGetZone(l.ZoneA, out Zone za) || !model.TryGetZone(l.ZoneB, out Zone zb)) continue;
+                int targetSec = bothOurs ? (sa.IsContested ? sa.Id : sb.Id) : sa.Id;
+                if (!(bothOurs ? escortSectors : interdictSectors).Add(targetSec)) continue;
+                if (!(bothOurs ? escortIds : interdictIds).Add(linkId)) continue;
+                AddContract(model, side, bothOurs ? WarContractKind.ConvoyEscort : WarContractKind.ConvoyInterdict,
+                    za.Id, linkId, targetSec, (bothOurs ? "escort:" : "interdict:") + linkId,
+                    $"{(bothOurs ? "Escort" : "Interdict")} {sa.Code}-{sb.Code}",
+                    $"{(bothOurs ? "Protect" : "Cut")} convoy between {sa.Name} and {sb.Name}.",
+                    sa.Name, (za.X + zb.X) * 0.5f, (za.Z + zb.Z) * 0.5f, 3500f,
+                    bothOurs ? 60 : 90, bothOurs ? 60 : 90, model.GameTime + 480f);
                 count++;
             }
 
-            // FOW-strict VIP Strike: ONLY emitted when an enemy general has actually been spotted by this side.
+            // 4. Besieged urban zones (live ZoneGarrisonManager check) and frontline intact enemy Fortresses.
+            if (hasLiveUrbanNests != null)
+            {
+                for (int i = 0; i < model.Zones.Count && count < 6; i++)
+                {
+                    Zone uz = model.Zones[i];
+                    if (uz.Owner == 0 || uz.Owner == side || !hasLiveUrbanNests(uz.Id) || !siegeIds.Add(uz.Id)) continue;
+                    int secId = model.TryGetSectorOfZone(uz.Id, out Sector us) ? us.Id : 0;
+                    AddContract(model, side, WarContractKind.SiegeSupport, uz.Id, 0, secId, $"siege:{uz.Id}",
+                        $"Siege {uz.Name}", $"Destroy urban strongpoints at {uz.Name}.",
+                        uz.Name, uz.X, uz.Z, Math.Max(2200f, uz.RadiusM), 120, 120, model.GameTime + 540f);
+                    count++;
+                }
+            }
+            for (int i = 0; i < model.Sectors.Count && count < 6; i++)
+            {
+                Sector sec = model.Sectors[i];
+                if (sec.Owner == 0 || sec.Owner == side || sec.AnchorKind != WarSectorAnchorKind.Fortress || !sec.FortressIntact) continue;
+                if (!IsFrontlineOrAttacked(model, side, sec) || !siegeIds.Add(sec.AnchorZoneId)) continue;
+                float fx = sec.FortressX != 0f || sec.FortressZ != 0f ? sec.FortressX : sec.CenterX;
+                float fz = sec.FortressX != 0f || sec.FortressZ != 0f ? sec.FortressZ : sec.CenterZ;
+                AddContract(model, side, WarContractKind.SiegeSupport, sec.AnchorZoneId, 0, sec.Id, $"siege:{sec.AnchorZoneId}",
+                    $"Breach {sec.Name} Fortress", $"Destroy the Fortress anchor defending {sec.Name}.",
+                    sec.Name, fx, fz, 2500f, 120, 120, model.GameTime + 540f);
+                count++;
+            }
+
+            // 5. FOW-strict VIP Strike on spotted enemy generals.
             for (int i = 0; i < model.Generals.Count && count < 6; i++)
             {
                 WarGeneral eg = model.Generals[i];
-                if (eg.Side == side || !eg.IsAlive || !eg.IsSpottedBy(side) || HasTagId(model, side, "vip:", eg.Id)) continue;
-                string transitNote = eg.IsInTransit ? "in transit" : "at command post";
-                AddContract(model, side, WarContractKind.VipStrike, eg.AttachmentTargetId, 0, $"vip:{eg.Id}",
-                    $"VIP Strike: {eg.RankTitle} {eg.Name}",
-                    $"Eliminate spotted enemy commander {eg.Name} ({transitNote}).",
-                    eg.Name, eg.X, eg.Z, 2200f, 1800, 180, model.GameTime + 540f);
+                if (eg.Side == side || !eg.IsAlive || !eg.IsSpottedBy(side) || !vipIds.Add(eg.Id)) continue;
+                int secId = eg.AttachmentKind == WarGeneralAttachmentKind.Sector ? eg.AttachmentTargetId : 0;
+                AddContract(model, side, WarContractKind.VipStrike, eg.AttachmentTargetId, 0, secId, $"vip:{eg.Id}",
+                    $"VIP: {eg.RankTitle} {eg.Name}",
+                    $"Eliminate spotted enemy commander {eg.Name} ({(eg.IsInTransit ? "in transit" : "at HQ")}).",
+                    eg.Name, eg.X, eg.Z, 2200f, 180, 180, model.GameTime + 540f);
                 count++;
             }
 
+            // 6. Active hostile OPS sites targeting owned zones.
             for (int i = 0; i < model.Effects.Count && count < 6; i++)
             {
                 Effect eff = model.Effects[i];
                 if (string.IsNullOrEmpty(eff.SourceId) || !eff.SourceId.StartsWith("ops:", StringComparison.Ordinal) ||
                     eff.TargetKind != WarEffectTargetKind.Zone || !model.TryGetZone(eff.TargetId, out Zone ez) || ez.Owner != side) continue;
                 if (TryParseOpsEmitterSide(eff.SourceId, out byte emitterSide) && emitterSide == side) continue;
-                if (HasTagConcat(model, side, "hunt:", eff.SourceId) || HasOpsContractForZone(model, side, ez.Id)) continue;
-                string tag = "hunt:" + eff.SourceId;
+                if (huntSuffixes.Contains(eff.SourceId) || opsZones.Contains(ez.Id)) continue;
+                huntSuffixes.Add(eff.SourceId);
+                opsZones.Add(ez.Id);
                 bool space = IsSpaceOrSof(eff.SourceId);
-                AddContract(model, side, space ? WarContractKind.InterceptAsatSof : WarContractKind.HuntOps, ez.Id, 0, tag,
+                int secId = model.TryGetSectorOfZone(ez.Id, out Sector es) ? es.Id : 0;
+                AddContract(model, side, space ? WarContractKind.InterceptAsatSof : WarContractKind.HuntOps, ez.Id, 0, secId,
+                    "hunt:" + eff.SourceId,
                     space ? $"Intercept ASAT/SOF ({ez.Name})" : $"Hunt OPS Site ({ez.Name})",
-                    $"Neutralize hostile {eff.Label} near {ez.Name}.", ez.Name, ez.X, ez.Z, 3500f, 1100, 110, MathF.Min(eff.UntilGameTime, model.GameTime + 420f));
+                    $"Neutralize hostile {eff.Label} near {ez.Name}.", ez.Name, ez.X, ez.Z, 3500f,
+                    110, 110, MathF.Min(eff.UntilGameTime, model.GameTime + 420f));
                 count++;
             }
         }
@@ -676,42 +693,22 @@ internal static class WarTheaterRules
         if (model == null || !model.HasGraph || !model.TryGetZone(zoneId, out Zone z)) return;
         string lbl = string.IsNullOrWhiteSpace(sourceLabel) ? "EW Site" : sourceLabel;
         bool space = IsSpaceOrSof(lbl);
-        bool located = float.IsFinite(launcherX) && float.IsFinite(launcherZ); // else all anyone has is the sector it hits
-        List<byte> sides = tEventSides ??= new List<byte>(4);
-        CollectSidesInto(model, sides);
+        bool located = float.IsFinite(launcherX) && float.IsFinite(launcherZ);
+        int secId = model.TryGetSectorOfZone(zoneId, out Sector sec) ? sec.Id : 0;
+        List<byte> sides = tSides ??= new List<byte>(4);
+        model.CollectOwnersInto(sides);
         for (int sIdx = 0; sIdx < sides.Count; sIdx++)
         {
             byte s = sides[sIdx];
             if (s == emitterSide) continue;
             string tag = $"ops_alert:{emitterSide}:{zoneId}:{lbl}";
             if (!HasTag(model, s, tag) && !HasOpsContractForZone(model, s, zoneId))
-                AddContract(model, s, space ? WarContractKind.InterceptAsatSof : WarContractKind.HuntOps, zoneId, 0, tag,
-                    space ? $"Intercept {lbl} ({z.Name})" : $"Hunt {lbl} ({z.Name})", located ? $"Hostile {lbl} striking {z.Name}. Kill it at its firing point." : $"Hostile {lbl} active near {z.Name}.",
-                    z.Name, located ? launcherX : z.X, located ? launcherZ : z.Z, 3500f, 1000, 100, model.GameTime + 360f);
+                AddContract(model, s, space ? WarContractKind.InterceptAsatSof : WarContractKind.HuntOps, zoneId, 0, secId, tag,
+                    space ? $"Intercept {lbl} ({z.Name})" : $"Hunt {lbl} ({z.Name})",
+                    located ? $"Hostile {lbl} striking {z.Name}. Kill it at its firing point." : $"Hostile {lbl} active near {z.Name}.",
+                    z.Name, located ? launcherX : z.X, located ? launcherZ : z.Z, 3500f, 100, 100, model.GameTime + 360f);
         }
     }
-
-    private static void AddEff(WarModel m, string src, WarEffectTargetKind k, int tid, string stat, WarEffectOp op, float f, float until, string lbl) =>
-        m.AddOrUpdateEffect(new Effect(m.AllocateEffectId(), src, k, tid, stat, op, f, until, lbl));
-    private static bool HasEffectSource(WarModel m, string src) { for (int i = 0; i < m.Effects.Count; i++) if (string.Equals(m.Effects[i].SourceId, src, StringComparison.Ordinal)) return true; return false; }
-    private static void EmitWorldEffect(WarModel model, byte targetSide, string stat, float factor, float until, string label)
-    {
-        if (targetSide != 0) { AddEff(model, "world_event", WarEffectTargetKind.Side, targetSide, stat, WarEffectOp.Multiply, factor, until, label); return; }
-        List<byte> sides = tEventSides ??= new List<byte>(4);
-        CollectSidesInto(model, sides);
-        for (int sIdx = 0; sIdx < sides.Count; sIdx++) AddEff(model, "world_event", WarEffectTargetKind.Side, sides[sIdx], stat, WarEffectOp.Multiply, factor, until, label);
-    }
-    private static void ResolveMomentumSides(WarModel model, out byte leading, out byte losing)
-    {
-        leading = losing = 0; var counts = new Dictionary<byte, int>(4);
-        for (int i = 0; i < model.Zones.Count; i++) { byte o = model.Zones[i].Owner; if (o != 0) counts[o] = counts.TryGetValue(o, out int c) ? c + 1 : 1; }
-        int best = -1, worst = int.MaxValue;
-        foreach (KeyValuePair<byte, int> kv in counts) { if (kv.Value > best) { best = kv.Value; leading = kv.Key; } if (kv.Value < worst) { worst = kv.Value; losing = kv.Key; } }
-    }
-    private static bool IsSpaceOrSof(string text) =>
-        text.IndexOf("sat", StringComparison.OrdinalIgnoreCase) >= 0 ||
-        text.IndexOf("sof", StringComparison.OrdinalIgnoreCase) >= 0 ||
-        text.IndexOf("pad", StringComparison.OrdinalIgnoreCase) >= 0;
 
     internal static bool TryParseOpsEmitterSide(string sourceId, out byte emitterSide)
     {
@@ -722,6 +719,64 @@ internal static class WarTheaterRules
         return byte.TryParse(sourceId.Substring(4, secondColon - 4), System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out emitterSide) && emitterSide > 0;
     }
+
+    internal static WarContract NearestHunt(WarModel m, byte side, float x, float z, bool offeredToo)
+    {
+        WarContract best = null;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < m.Contracts.Count; i++)
+        {
+            WarContract c = m.Contracts[i];
+            if (c.Side != side || c.Status == WarContractStatus.Completed ||
+                (!offeredToo && c.Status != WarContractStatus.Active) ||
+                (c.Kind != WarContractKind.HuntOps && c.Kind != WarContractKind.InterceptAsatSof)) continue;
+            float dx = c.X - x, dz = c.Z - z, d = dx * dx + dz * dz;
+            if (d < nearest) { nearest = d; best = c; }
+        }
+        return best;
+    }
+
+    private static bool IsFrontlineOrAttacked(WarModel model, byte side, Sector sec)
+    {
+        if (sec.IsContested || HasGroupOrderInSector(model, side, sec.Id, WarSectorOrderKind.Attack)) return true;
+        for (int i = 0; i < sec.NeighborSectorIds.Length; i++)
+            if (model.TryGetSector(sec.NeighborSectorIds[i], out Sector nb) && nb.Owner == side) return true;
+        return false;
+    }
+
+    private static bool HasGroupOrderInSector(WarModel model, byte side, int sectorId, WarSectorOrderKind order)
+    {
+        for (int i = 0; i < model.Groups.Count; i++)
+        {
+            BattleGroup g = model.Groups[i];
+            if (g.Side == side && g.AliveCount > 0 && g.AssignedSectorId == sectorId && g.SectorOrder == order)
+                return true;
+        }
+        return false;
+    }
+
+    private static Zone FirstEnemyZone(WarModel model, byte side, Sector sec)
+    {
+        for (int i = 0; i < sec.ZoneIds.Length; i++)
+            if (model.TryGetZone(sec.ZoneIds[i], out Zone z) && z.Owner != side) return z;
+        return null;
+    }
+
+    private static string FirstStandingPlantLabel(byte mask)
+    {
+        for (int r = 0; r < 4; r++)
+            if ((mask & (1 << r)) != 0)
+                return WarResources.PlantName((WarResource)r);
+        return "Plant";
+    }
+
+    private static void AddEff(WarModel m, string src, WarEffectTargetKind k, int tid, string stat, WarEffectOp op, float f, float until, string lbl) =>
+        m.AddOrUpdateEffect(new Effect(m.AllocateEffectId(), src, k, tid, stat, op, f, until, lbl));
+
+    private static bool IsSpaceOrSof(string text) =>
+        text.IndexOf("sat", StringComparison.OrdinalIgnoreCase) >= 0 ||
+        text.IndexOf("sof", StringComparison.OrdinalIgnoreCase) >= 0 ||
+        text.IndexOf("pad", StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static bool HasOpsContractForZone(WarModel m, byte side, int zoneId)
     {
@@ -735,71 +790,25 @@ internal static class WarTheaterRules
         return false;
     }
 
-    /// <summary>The side's open hunt for an OPS vehicle nearest to this spot: a launcher's hunt marks its firing point.
-    /// <paramref name="offeredToo"/> is for a pilot's own kill; anyone else only finishes an accepted hunt.</summary>
-    internal static WarContract NearestHunt(WarModel m, byte side, float x, float z, bool offeredToo)
-    {
-        WarContract best = null;
-        float nearest = float.MaxValue;
-        for (int i = 0; i < m.Contracts.Count; i++)
-        {
-            WarContract c = m.Contracts[i];
-            if (c.Side != side || c.Status == WarContractStatus.Completed ||
-                !offeredToo && c.Status != WarContractStatus.Active ||
-                c.Kind != WarContractKind.HuntOps && c.Kind != WarContractKind.InterceptAsatSof) continue;
-            float dx = c.X - x, dz = c.Z - z, d = dx * dx + dz * dz;
-            if (d < nearest) { nearest = d; best = c; }
-        }
-        return best;
-    }
-
-    private static void AddContract(WarModel m, byte side, WarContractKind kind, int zid, int lid, string tag,
+    private static void AddContract(
+        WarModel m, byte side, WarContractKind kind, int zid, int lid, int secId, string tag,
         string title, string detail, string tname, float x, float z, float rad, int money, int xp, float exp) =>
         m.UpsertContract(new WarContract(m.AllocateContractId(), side, kind, zid, lid, tag, title, detail, tname,
-            x, z, rad, Math.Max(100, (int)MathF.Round(money * ContractMultiplier(m.GetMorale(side)))), xp, exp));
-    private static bool HasTag(WarModel m, byte side, string tag) { for (int i = 0; i < m.Contracts.Count; i++) if (m.Contracts[i].Side == side && string.Equals(m.Contracts[i].SourceTag, tag, StringComparison.Ordinal)) return true; return false; }
-    private static bool HasTagId(WarModel m, byte side, string prefix, int id)
+            x, z, rad, Math.Max(10, money), xp, exp, sectorId: secId));
+
+    private static bool HasTag(WarModel m, byte side, string tag)
     {
         for (int i = 0; i < m.Contracts.Count; i++)
-        {
-            WarContract c = m.Contracts[i];
-            if (c.Side != side || string.IsNullOrEmpty(c.SourceTag) || !c.SourceTag.StartsWith(prefix, StringComparison.Ordinal)) continue;
-            if (int.TryParse(c.SourceTag.AsSpan(prefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed) && parsed == id)
+            if (m.Contracts[i].Side == side && string.Equals(m.Contracts[i].SourceTag, tag, StringComparison.Ordinal))
                 return true;
-        }
         return false;
     }
-    private static bool HasTagConcat(WarModel m, byte side, string prefix, string suffix)
+
+    private static bool TryParseTagId(string tag, string prefix, out int id)
     {
-        int expected = prefix.Length + suffix.Length;
-        for (int i = 0; i < m.Contracts.Count; i++)
-        {
-            WarContract c = m.Contracts[i];
-            if (c.Side == side && c.SourceTag != null && c.SourceTag.Length == expected &&
-                c.SourceTag.StartsWith(prefix, StringComparison.Ordinal) && c.SourceTag.EndsWith(suffix, StringComparison.Ordinal))
-                return true;
-        }
+        if (tag.StartsWith(prefix, StringComparison.Ordinal))
+            return int.TryParse(tag.AsSpan(prefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out id);
+        id = 0;
         return false;
     }
-    // Convoys only drive between two towns of one side: the road into the town the attack starts from, not into the target.
-    private static bool TryFindFeedingLink(WarModel m, byte side, int targetZoneId, out Link link, out Zone za, out Zone zb)
-    {
-        link = null; za = zb = null;
-        for (int i = 0; i < m.Links.Count; i++)
-        {
-            Link front = m.Links[i];
-            if (front.ZoneA != targetZoneId && front.ZoneB != targetZoneId) continue;
-            int staging = front.ZoneA == targetZoneId ? front.ZoneB : front.ZoneA;
-            for (int k = 0; k < m.Links.Count; k++)
-            {
-                Link l = m.Links[k];
-                if (l.IsSeaOrAirFallback || l.ZoneA != staging && l.ZoneB != staging ||
-                    !m.TryGetZone(l.ZoneA, out Zone a) || !m.TryGetZone(l.ZoneB, out Zone b) || a.Owner != side || b.Owner != side) continue;
-                link = l; za = a; zb = b;
-                return true;
-            }
-        }
-        return false;
-    }
-    private static void CollectSidesInto(WarModel model, List<byte> list) { list.Clear(); for (int i = 0; i < model.Zones.Count; i++) { byte o = model.Zones[i].Owner; if (o != 0 && !list.Contains(o)) list.Add(o); } list.Sort(); }
 }

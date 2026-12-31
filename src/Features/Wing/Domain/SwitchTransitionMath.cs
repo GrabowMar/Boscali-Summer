@@ -6,11 +6,11 @@ namespace BoscaliSummer.Features.Wing.Domain;
 internal enum SwitchTransitionMode : byte
 {
     None = 0,
-    /// <summary>Direct 3-beat stepped descent from tactical map overview altitude into target unit.</summary>
-    MapDropIn = 1,
-    /// <summary>2-3 stepped ascent beats -> high-altitude battlefield glide -> 3 stepped descent beats.</summary>
-    UnitToUnitSwoop = 2,
-    /// <summary>Fast ~0.45s 1-beat hop when target is within 150m.</summary>
+    /// <summary>No unit to rise from: opens at the top over the new unit and steps down.</summary>
+    DropIn = 1,
+    /// <summary>Tilts overhead, cuts up in steps, glides across, cuts down in steps and tilts in behind the new unit.</summary>
+    Satellite = 2,
+    /// <summary>One smooth crane shot between two units close together.</summary>
     ShortHop = 3,
 }
 
@@ -24,501 +24,263 @@ internal enum SwitchTransitionPhase : byte
 }
 
 /// <summary>
-/// Floating-origin-safe state for the GTA VI-inspired aerial unit-switch camera transition.
-/// Stores only scalar timings, phase/beat indices, and metadata — never world coordinates that could
-/// desync on a Nuclear Option <c>Datum</c> origin rebase!
+/// One end of a unit switch as the camera frames it: looking along yaw and pitch at a point FocusHeight over the unit, from
+/// Distance away. Pitch is positive up. The anchor is read anew each frame, so a moving unit and a moved world origin are followed.
 /// </summary>
+internal readonly struct SwitchView
+{
+    public readonly Vec3 Anchor;
+    public readonly float FocusHeight, Distance, YawDeg, PitchDeg, FovDeg, Radius;
+
+    public SwitchView(Vec3 anchor, float focusHeight, float distance, float yawDeg, float pitchDeg, float fovDeg, float radius)
+    {
+        Anchor = anchor;
+        FocusHeight = focusHeight;
+        Distance = distance;
+        YawDeg = yawDeg;
+        PitchDeg = pitchDeg;
+        FovDeg = fovDeg;
+        Radius = radius;
+    }
+}
+
+/// <summary>Timings and heights of a running unit switch. Holds no world position, so a moved world origin cannot disturb it.</summary>
 internal struct SwitchTransitionState
 {
     public SwitchTransitionMode Mode;
     public SwitchTransitionPhase Phase;
-    public float ElapsedSeconds;
-    public float TotalDurationSeconds;
-    public float AscentDurationSeconds;
-    public float GlideDurationSeconds;
-    public float DescentDurationSeconds;
-    public float ApexAltitudeMeters;
-    public float HorizontalDistanceMeters;
-    public int AscentBeats;
-    public int DescentBeats;
-    public int LastEmittedBeatIndex;
+    public float Speed, ElapsedSeconds, TotalSeconds, GlideSeconds;
+    public float SourceHeight, TargetHeight, ApexHeight;
+    public int Steps, Cuts;
     public bool Active;
 
     public readonly bool IsRunning => Active && Phase != SwitchTransitionPhase.Inactive && Phase != SwitchTransitionPhase.Complete;
-    public readonly int TotalBeats => AscentBeats + DescentBeats;
-
-    public void Reset()
-    {
-        this = default;
-        LastEmittedBeatIndex = -1;
-    }
 }
 
-/// <summary>
-/// Per-frame evaluated camera pose, beat cue, and HUD/overlay blend values for a unit-switch transition.
-/// </summary>
-internal readonly struct SwitchTransitionSample
+/// <summary>Where the camera is in one frame of a unit switch, and how much of the satellite picture lies over it.</summary>
+internal struct SwitchTransitionSample
 {
-    public readonly SwitchTransitionMode Mode;
-    public readonly SwitchTransitionPhase Phase;
-    public readonly float NormalizedProgress;
-    /// <summary>Live world camera position computed strictly from current floating-origin anchors.</summary>
-    public readonly Vec3 CameraPosition;
-    /// <summary>Floating-origin-invariant offset relative to <c>currentTargetAnchor</c>.</summary>
-    public readonly Vec3 OffsetFromTarget;
-    public readonly float YawDeg;
-    public readonly float PitchDeg;
-    public readonly float FovDeg;
-    /// <summary>True on the exact frame a stepped zoom beat begins (for camera punch &amp; crisp UI/audio cue).</summary>
-    public readonly bool StepBeatTriggered;
-    /// <summary>Sequential 0-based beat index across ascent and descent snaps (-1 during glide or inactive).</summary>
-    public readonly int BeatIndex;
-    public readonly int TotalBeats;
-    /// <summary>Sharp 1 -&gt; 0 impulse decaying over the snap portion of each beat.</summary>
-    public readonly float BeatPunch01;
-    /// <summary>Smooth 0 -&gt; 1 reveal alpha for the destination unit HUD near touchdown.</summary>
-    public readonly float HudRevealAlpha;
-    /// <summary>Smooth 0 -&gt; 1 -&gt; 0 alpha for the minimal vanilla callsign/grid/distance transit header.</summary>
-    public readonly float TransitOverlayAlpha;
-    public readonly float RemainingDistanceMeters;
-    public readonly bool Completed;
-
-    public SwitchTransitionSample(
-        SwitchTransitionMode mode,
-        SwitchTransitionPhase phase,
-        float normalizedProgress,
-        Vec3 cameraPosition,
-        Vec3 offsetFromTarget,
-        float yawDeg,
-        float pitchDeg,
-        float fovDeg,
-        bool stepBeatTriggered,
-        int beatIndex,
-        int totalBeats,
-        float beatPunch01,
-        float hudRevealAlpha,
-        float transitOverlayAlpha,
-        float remainingDistanceMeters,
-        bool completed)
-    {
-        Mode = mode;
-        Phase = phase;
-        NormalizedProgress = normalizedProgress;
-        CameraPosition = cameraPosition;
-        OffsetFromTarget = offsetFromTarget;
-        YawDeg = yawDeg;
-        PitchDeg = pitchDeg;
-        FovDeg = fovDeg;
-        StepBeatTriggered = stepBeatTriggered;
-        BeatIndex = beatIndex;
-        TotalBeats = totalBeats;
-        BeatPunch01 = beatPunch01;
-        HudRevealAlpha = hudRevealAlpha;
-        TransitOverlayAlpha = transitOverlayAlpha;
-        RemainingDistanceMeters = remainingDistanceMeters;
-        Completed = completed;
-    }
+    public SwitchTransitionPhase Phase;
+    public Vec3 CameraPosition;
+    public float YawDeg, PitchDeg, FovDeg;
+    /// <summary>Metres from the camera to what it looks at.</summary>
+    public float ViewDistance;
+    /// <summary>0 behind a unit, 1 straight overhead: strength of the satellite look and its display.</summary>
+    public float Overhead01;
+    /// <summary>True on the one frame that shows a new step.</summary>
+    public bool Cut;
+    /// <summary>1 on a cut, fading out after it.</summary>
+    public float Flash01;
+    /// <summary>0 to 1 over the start: how far the camera has left the view the player had.</summary>
+    public float LeadIn01;
+    public float HudReveal01;
+    /// <summary>The world origin may follow the camera. Off from the first cut up until the last cut down, so it moves once, under a cut.</summary>
+    public bool OriginMayMove;
+    public bool Completed;
 }
 
 /// <summary>
-/// Pure-C# GTA VI-inspired seamless aerial unit-switch camera state machine and stepped-beat curve evaluator.
-/// Floating-origin safe by construction: every position is evaluated from live <c>(sourceAnchor, targetAnchor)</c>
-/// vectors so a mid-swoop <c>Datum</c> origin rebase causes zero jitter.
+/// Camera path of a unit switch in the manner of a satellite handover: overhead steps are cuts between fixed heights, each
+/// arriving with a short settle, so the view never flies through the kilometres between and only the glide travels.
 /// </summary>
 internal static class SwitchTransitionMath
 {
-    public const float ShortHopMaxDistanceMeters = 150f;
-    public const float ThreeBeatAscentDistanceMeters = 1200f;
-    public const float MinApexAltitudeMeters = 180f;
-    public const float MaxApexAltitudeMeters = 3200f;
-    public const float MapDropMinAltitudeMeters = 450f;
-    public const float OverheadPitchDeg = -82f;
-    public const float ShortHopPitchDeg = -36f;
-    public const float MinSpeedMultiplier = 0.5f;
-    public const float MaxSpeedMultiplier = 2.5f;
+    public const float ShortHopMaxMeters = 150f;
+    public const float MinApexMeters = 500f, MinDropApexMeters = 4000f, MaxApexMeters = 26000f;
+    public const float OverheadFovDeg = 50f;
+    public const float MinSpeed = 0.5f, MaxSpeed = 2.5f;
 
-    /// <summary>Fraction of each stepped beat spent in the rapid ease-out snap (remainder is micro-drift hang).</summary>
-    private const float BeatSnapFraction = 0.58f;
-    /// <summary>Fraction of each beat's altitude step covered during the snap burst (remainder glides gently).</summary>
-    private const float BeatSnapCoverage = 0.92f;
+    public const float TiltSeconds = 0.8f, OverheadSeconds = 0.25f, StepSeconds = 0.5f, ShortHopSeconds = 0.9f;
+    private const float ApexPerDistance = 0.85f, StepRatio = 6f;
+    private const float SettleShare = 0.14f, SettleRate = 5f, FlashRate = 7f;
 
-    public static SwitchTransitionMode SelectMode(bool fromTacticalMap, float horizontalDistanceMeters)
+    public static SwitchTransitionState Begin(bool canRise, float horizontalMeters, float sourceRadius, float targetRadius, float speed = 1f)
     {
-        if (fromTacticalMap)
-            return SwitchTransitionMode.MapDropIn;
-
-        if (horizontalDistanceMeters < ShortHopMaxDistanceMeters)
-            return SwitchTransitionMode.ShortHop;
-
-        return SwitchTransitionMode.UnitToUnitSwoop;
-    }
-
-    public static float ComputeApexAltitude(
-        SwitchTransitionMode mode,
-        float horizontalDistanceMeters,
-        float mapOverviewAltitudeMeters = 0f)
-    {
-        float dist = MathF.Max(horizontalDistanceMeters, 0f);
-        return mode switch
+        float distance = MathF.Max(horizontalMeters, 0f);
+        var state = new SwitchTransitionState
         {
-            SwitchTransitionMode.ShortHop => Scalar.Clamp(dist * 0.35f, 24f, 85f),
-            SwitchTransitionMode.MapDropIn => Scalar.Clamp(
-                mapOverviewAltitudeMeters > 0f ? mapOverviewAltitudeMeters : MathF.Max(dist * 0.45f, 900f),
-                MapDropMinAltitudeMeters,
-                MaxApexAltitudeMeters),
-            SwitchTransitionMode.UnitToUnitSwoop => Scalar.Clamp(dist * 0.45f, MinApexAltitudeMeters, MaxApexAltitudeMeters),
-            _ => 0f,
-        };
-    }
-
-    /// <summary>
-    /// Initializes a new unit-switch transition. Call <see cref="Step"/> each render frame with live anchors.
-    /// </summary>
-    public static SwitchTransitionState Begin(
-        bool fromTacticalMap,
-        float horizontalDistanceMeters,
-        float speedMultiplier = 1.0f,
-        float mapOverviewAltitudeMeters = 0f)
-    {
-        float dist = MathF.Max(horizontalDistanceMeters, 0f);
-        float speed = Scalar.Clamp(speedMultiplier, MinSpeedMultiplier, MaxSpeedMultiplier);
-        SwitchTransitionMode mode = SelectMode(fromTacticalMap, dist);
-        float apex = ComputeApexAltitude(mode, dist, mapOverviewAltitudeMeters);
-
-        float ascentDur;
-        float glideDur;
-        float descentDur;
-        int ascentBeats;
-        int descentBeats;
-
-        switch (mode)
-        {
-            case SwitchTransitionMode.MapDropIn:
-                ascentBeats = 0;
-                descentBeats = 3;
-                ascentDur = 0f;
-                glideDur = 0f;
-                descentDur = 0.96f / speed;
-                break;
-
-            case SwitchTransitionMode.ShortHop:
-                ascentBeats = 0;
-                descentBeats = 1;
-                ascentDur = 0f;
-                glideDur = 0f;
-                descentDur = 0.45f / speed;
-                break;
-
-            default:
-                // UnitToUnitSwoop: 1.20s .. 1.90s scaled by distance & speedMultiplier
-                float dist01 = Scalar.Clamp01((dist - ShortHopMaxDistanceMeters) / 14850f);
-                float baseTotal = Scalar.Lerp(1.20f, 1.90f, dist01) / speed;
-                ascentBeats = dist >= ThreeBeatAscentDistanceMeters ? 3 : 2;
-                descentBeats = 3;
-
-                // Split budget: crisp ascent beats + distance-scaled glide + crisp 3-beat drop-in
-                float glideShare = Scalar.Lerp(0.20f, 0.34f, dist01);
-                float remain = 1f - glideShare;
-                float ascentShare = remain * (ascentBeats == 3 ? 0.47f : 0.42f);
-                float descentShare = remain - ascentShare;
-
-                ascentDur = baseTotal * ascentShare;
-                glideDur = baseTotal * glideShare;
-                descentDur = baseTotal * descentShare;
-                break;
-        }
-
-        return new SwitchTransitionState
-        {
-            Mode = mode,
-            Phase = ascentDur > 0f ? SwitchTransitionPhase.Ascent : SwitchTransitionPhase.Descent,
-            ElapsedSeconds = 0f,
-            TotalDurationSeconds = ascentDur + glideDur + descentDur,
-            AscentDurationSeconds = ascentDur,
-            GlideDurationSeconds = glideDur,
-            DescentDurationSeconds = descentDur,
-            ApexAltitudeMeters = apex,
-            HorizontalDistanceMeters = dist,
-            AscentBeats = ascentBeats,
-            DescentBeats = descentBeats,
-            LastEmittedBeatIndex = -1,
             Active = true,
+            Speed = Scalar.Clamp(speed, MinSpeed, MaxSpeed),
+            SourceHeight = OverheadHeight(sourceRadius),
+            TargetHeight = OverheadHeight(targetRadius),
+            Phase = SwitchTransitionPhase.Ascent,
+        };
+        if (canRise && distance < ShortHopMaxMeters)
+        {
+            state.Mode = SwitchTransitionMode.ShortHop;
+            state.TotalSeconds = ShortHopSeconds;
+            return state;
+        }
+
+        float low = MathF.Max(state.SourceHeight, state.TargetHeight);
+        float floor = MathF.Max(canRise ? MinApexMeters : MinDropApexMeters, low * 3f);
+        state.ApexHeight = MathF.Max(floor, MathF.Min(distance * ApexPerDistance, MaxApexMeters));
+        state.Steps = Math.Clamp((int)MathF.Round(MathF.Log(state.ApexHeight / low) / MathF.Log(StepRatio)), 1, 3);
+        if (canRise)
+        {
+            state.Mode = SwitchTransitionMode.Satellite;
+            state.GlideSeconds = Scalar.Lerp(0.8f, 1.3f, Scalar.Clamp01(distance / 30000f));
+            state.TotalSeconds = Rise(state) + state.GlideSeconds + Fall(state);
+        }
+        else
+        {
+            state.Mode = SwitchTransitionMode.DropIn;
+            state.Phase = SwitchTransitionPhase.Descent;
+            state.TotalSeconds = StepSeconds + Fall(state);
+        }
+        return state;
+    }
+
+    /// <summary>Lowest overhead height: a unit fills about a fifth of the picture.</summary>
+    public static float OverheadHeight(float radius) => Scalar.Clamp(radius * 9f, 45f, 1600f);
+
+    /// <summary>Advances by dt seconds and gives the view from where the two units are now.</summary>
+    public static SwitchTransitionSample Step(ref SwitchTransitionState state, float dt, in SwitchView source, in SwitchView target)
+    {
+        if (state.Active) state.ElapsedSeconds += Scalar.Clamp(dt, 0f, 0.1f) * state.Speed;
+        float t = state.ElapsedSeconds;
+        SwitchTransitionSample sample;
+        if (!state.Active || t >= state.TotalSeconds)
+        {
+            state.Active = false;
+            sample = Framed(target, target.YawDeg, 1f, 0f);
+            sample.Phase = SwitchTransitionPhase.Complete;
+            sample.LeadIn01 = sample.HudReveal01 = 1f;
+            sample.OriginMayMove = sample.Completed = true;
+        }
+        else if (state.Mode == SwitchTransitionMode.ShortHop) sample = Hop(t / ShortHopSeconds, source, target);
+        else sample = Overhead(ref state, t, source, target);
+        state.Phase = sample.Phase;
+        return sample;
+    }
+
+    /// <summary>The longest of 1, 2, 5, 10, 20, 50... that is not over the given length.</summary>
+    public static float RoundLength(float most)
+    {
+        float unit = MathF.Pow(10f, MathF.Floor(MathF.Log10(MathF.Max(most, 1f))));
+        return most >= unit * 5f ? unit * 5f : most >= unit * 2f ? unit * 2f : unit;
+    }
+
+    private static float Rise(in SwitchTransitionState s) => TiltSeconds + OverheadSeconds + s.Steps * StepSeconds;
+    private static float Fall(in SwitchTransitionState s) => s.Steps * StepSeconds + TiltSeconds;
+
+    private static SwitchTransitionSample Overhead(ref SwitchTransitionState state, float t, in SwitchView source, in SwitchView target)
+    {
+        bool drop = state.Mode == SwitchTransitionMode.DropIn;
+        float firstCut = TiltSeconds + OverheadSeconds;
+        float glideStart = drop ? 0f : Rise(state), fallStart = state.TotalSeconds - Fall(state);
+        float height, cutAge = -1f, settle = -1f;
+        int cuts = 0;
+        SwitchTransitionSample sample;
+
+        if (t < glideStart)
+        {
+            if (t >= firstCut)
+            {
+                cuts = Math.Min(1 + (int)((t - firstCut) / StepSeconds), state.Steps);
+                cutAge = t - firstCut - (cuts - 1) * StepSeconds;
+            }
+            height = Level(state.SourceHeight, state.ApexHeight, cuts, state.Steps) * Settled(settle, cutAge);
+            float up = Ease(t / TiltSeconds);
+            sample = Framed(source, source.YawDeg, 1f - up, height);
+            sample.Phase = SwitchTransitionPhase.Ascent;
+            sample.LeadIn01 = Scalar.Smooth01(t / (TiltSeconds * 0.75f));
+            sample.OriginMayMove = cuts == 0;
+        }
+        else if (t < fallStart)
+        {
+            cuts = drop ? 1 : state.Steps;
+            cutAge = drop ? t : t - firstCut - (cuts - 1) * StepSeconds;
+            height = state.ApexHeight * Settled(drop ? 1f : settle, cutAge);
+            float across = drop ? 1f : Ease((t - glideStart) / state.GlideSeconds);
+            Vec3 under = Vec3.Lerp(source.Anchor + Vec3.Up * source.FocusHeight, target.Anchor + Vec3.Up * target.FocusHeight, across);
+            sample = new SwitchTransitionSample
+            {
+                Phase = SwitchTransitionPhase.Glide,
+                CameraPosition = under + Vec3.Up * height,
+                YawDeg = Scalar.Wrap360(drop ? target.YawDeg : source.YawDeg),
+                PitchDeg = -90f,
+                FovDeg = OverheadFovDeg,
+                ViewDistance = height,
+                Overhead01 = 1f,
+                LeadIn01 = 1f,
+            };
+        }
+        else
+        {
+            settle = 1f;
+            float into = t - fallStart;
+            int down = Math.Min(1 + (int)(into / StepSeconds), state.Steps);
+            cuts = (drop ? 1 : state.Steps) + down;
+            cutAge = into - (down - 1) * StepSeconds;
+            height = Level(state.TargetHeight, state.ApexHeight, state.Steps - down, state.Steps) * Settled(settle, cutAge);
+            float tilt = Scalar.Clamp01((t - (state.TotalSeconds - TiltSeconds)) / TiltSeconds);
+            sample = Framed(target, target.YawDeg, Ease(tilt), height);
+            sample.Phase = SwitchTransitionPhase.Descent;
+            sample.LeadIn01 = 1f;
+            sample.HudReveal01 = Scalar.SmoothStep(0.7f, 1f, tilt);
+            sample.OriginMayMove = down == state.Steps;
+        }
+
+        sample.Cut = cuts > state.Cuts;
+        state.Cuts = Math.Max(cuts, state.Cuts);
+        sample.Flash01 = cutAge >= 0f ? MathF.Exp(-FlashRate * cutAge) : 0f;
+        return sample;
+    }
+
+    // chase: 1 is the unit's own view, 0 straight overhead at the height. The distance runs by ratio, so the pull-back looks even.
+    private static SwitchTransitionSample Framed(in SwitchView view, float yawDeg, float chase, float height)
+    {
+        float near = MathF.Max(view.Distance, 0.1f);
+        float distance = chase >= 1f ? view.Distance : near * MathF.Pow(MathF.Max(height, 0.1f) / near, 1f - chase);
+        float pitch = Scalar.Lerp(-90f, view.PitchDeg, chase);
+        return new SwitchTransitionSample
+        {
+            CameraPosition = Eye(view.Anchor, view.FocusHeight, distance, yawDeg, pitch),
+            YawDeg = Scalar.Wrap360(yawDeg),
+            PitchDeg = pitch,
+            FovDeg = Scalar.Lerp(OverheadFovDeg, view.FovDeg, chase),
+            ViewDistance = distance,
+            Overhead01 = Scalar.SmoothStep(0.4f, 1f, 1f - chase),
         };
     }
 
-    /// <summary>
-    /// Advances the transition by <paramref name="dt"/> and evaluates the floating-origin-safe camera sample
-    /// from the current frame's live source and target anchors.
-    /// </summary>
-    public static SwitchTransitionSample Step(
-        ref SwitchTransitionState state,
-        float dt,
-        Vec3 currentSourceAnchor,
-        Vec3 currentTargetAnchor,
-        Vec3 sourceCameraOffset,
-        Vec3 targetCameraOffset,
-        float sourceYawDeg,
-        float sourcePitchDeg,
-        float targetYawDeg,
-        float targetPitchDeg,
-        float sourceFovDeg = 60f,
-        float targetFovDeg = 60f)
+    private static SwitchTransitionSample Hop(float u, in SwitchView source, in SwitchView target)
     {
-        Vec3 targetCamPos = currentTargetAnchor + targetCameraOffset;
-
-        if (!state.Active || state.Mode == SwitchTransitionMode.None || state.TotalDurationSeconds <= 1e-4f)
+        float s = Ease(u), bell = MathF.Sin(s * MathF.PI);
+        Vec3 from = Eye(source.Anchor, source.FocusHeight, source.Distance, source.YawDeg, source.PitchDeg);
+        Vec3 to = Eye(target.Anchor, target.FocusHeight, target.Distance, target.YawDeg, target.PitchDeg);
+        float lift = Scalar.Clamp((to - from).Length * 0.3f, 4f, 45f);
+        return new SwitchTransitionSample
         {
-            state.Phase = SwitchTransitionPhase.Complete;
-            state.Active = false;
-            return new SwitchTransitionSample(
-                state.Mode,
-                SwitchTransitionPhase.Complete,
-                1f,
-                targetCamPos,
-                targetCameraOffset,
-                Scalar.Wrap360(targetYawDeg),
-                targetPitchDeg,
-                targetFovDeg,
-                false,
-                -1,
-                state.TotalBeats,
-                0f,
-                1f,
-                0f,
-                0f,
-                true);
-        }
-
-        float safeDt = dt > 0f ? MathF.Min(dt, 0.25f) : 0f;
-        state.ElapsedSeconds = MathF.Min(state.ElapsedSeconds + safeDt, state.TotalDurationSeconds);
-        float progress = Scalar.Clamp01(state.ElapsedSeconds / state.TotalDurationSeconds);
-        bool completed = state.ElapsedSeconds >= state.TotalDurationSeconds - 1e-5f;
-
-        Vec3 sourceCamPos = currentSourceAnchor + sourceCameraOffset;
-        Vec3 samplePos;
-        float yawDeg;
-        float pitchDeg;
-        float fovDeg;
-        int currentBeatIndex = -1;
-        float beatPunch01 = 0f;
-        float hudRevealAlpha;
-        float transitOverlayAlpha;
-        SwitchTransitionPhase phase;
-
-        float yawDelta = Scalar.Wrap180(targetYawDeg - sourceYawDeg);
-
-        if (state.Mode == SwitchTransitionMode.MapDropIn)
-        {
-            phase = completed ? SwitchTransitionPhase.Complete : SwitchTransitionPhase.Descent;
-            float u = progress;
-            EvaluateSteppedCurve(u, state.DescentBeats, out float stepped, out int localBeat, out float punch);
-            currentBeatIndex = completed ? state.DescentBeats - 1 : localBeat;
-            beatPunch01 = completed ? 0f : punch;
-
-            // Start overhead directly above target at ApexAltitudeMeters and snap down onto targetCamPos
-            float heightAboveTarget = state.ApexAltitudeMeters * (1f - stepped);
-            Vec3 overheadOffset = new Vec3(0f, state.ApexAltitudeMeters, 0f);
-            Vec3 blendedOffset = Vec3.Lerp(overheadOffset, targetCameraOffset, stepped);
-            // Keep clean vertical drop profile without dipping below target camera height
-            float blendedY = MathF.Max(blendedOffset.Y, targetCameraOffset.Y + heightAboveTarget * 0.25f);
-            samplePos = currentTargetAnchor + new Vec3(blendedOffset.X, blendedY, blendedOffset.Z);
-            if (completed) samplePos = targetCamPos;
-
-            float pitchBlend = EaseInOutCubic(stepped);
-            pitchDeg = Scalar.Lerp(OverheadPitchDeg, targetPitchDeg, pitchBlend);
-            yawDeg = Scalar.Wrap360(sourceYawDeg + yawDelta * EaseOutCubic(u));
-
-            float fovPulse = MathF.Sin(u * MathF.PI) * 5.5f + beatPunch01 * 2.2f;
-            fovDeg = Scalar.Lerp(sourceFovDeg, targetFovDeg, u) + (completed ? 0f : fovPulse);
-
-            hudRevealAlpha = completed ? 1f : Scalar.SmoothStep(0.78f, 0.98f, u);
-            transitOverlayAlpha = completed
-                ? 0f
-                : Scalar.SmoothStep(0.0f, 0.12f, u) * (1f - Scalar.SmoothStep(0.72f, 0.90f, u));
-        }
-        else if (state.Mode == SwitchTransitionMode.ShortHop)
-        {
-            phase = completed ? SwitchTransitionPhase.Complete : SwitchTransitionPhase.Descent;
-            float u = progress;
-            EvaluateSteppedCurve(u, 1, out float stepped, out _, out float punch);
-            currentBeatIndex = 0;
-            beatPunch01 = completed ? 0f : punch;
-
-            float horizT = Scalar.Lerp(EaseInOutCubic(u), stepped, 0.35f);
-            float hopArc = MathF.Sin(u * MathF.PI) * state.ApexAltitudeMeters;
-            Vec3 basePos = Vec3.Lerp(sourceCamPos, targetCamPos, horizT);
-            samplePos = completed ? targetCamPos : basePos + Vec3.Up * hopArc;
-
-            float lookDownBell = MathF.Sin(u * MathF.PI);
-            float linearPitch = Scalar.Lerp(sourcePitchDeg, targetPitchDeg, horizT);
-            pitchDeg = Scalar.Lerp(linearPitch, ShortHopPitchDeg, lookDownBell * 0.65f);
-            yawDeg = Scalar.Wrap360(sourceYawDeg + yawDelta * horizT);
-
-            float fovPulse = lookDownBell * 4.0f + beatPunch01 * 1.8f;
-            fovDeg = Scalar.Lerp(sourceFovDeg, targetFovDeg, horizT) + (completed ? 0f : fovPulse);
-
-            hudRevealAlpha = completed ? 1f : Scalar.SmoothStep(0.72f, 0.97f, u);
-            transitOverlayAlpha = completed
-                ? 0f
-                : Scalar.SmoothStep(0.05f, 0.20f, u) * (1f - Scalar.SmoothStep(0.68f, 0.88f, u));
-        }
-        else
-        {
-            // UnitToUnitSwoop: Stepped Ascent -> High-Altitude Battlefield Glide -> Stepped Descent
-            float tAscentEnd = state.AscentDurationSeconds;
-            float tGlideEnd = tAscentEnd + state.GlideDurationSeconds;
-
-            Vec3 sourceApexPos = currentSourceAnchor + new Vec3(0f, state.ApexAltitudeMeters, 0f);
-            Vec3 targetApexPos = currentTargetAnchor + new Vec3(0f, state.ApexAltitudeMeters, 0f);
-
-            if (completed)
-            {
-                phase = SwitchTransitionPhase.Complete;
-                samplePos = targetCamPos;
-                yawDeg = Scalar.Wrap360(targetYawDeg);
-                pitchDeg = targetPitchDeg;
-                fovDeg = targetFovDeg;
-                currentBeatIndex = state.TotalBeats - 1;
-                beatPunch01 = 0f;
-            }
-            else if (state.ElapsedSeconds < tAscentEnd && tAscentEnd > 1e-4f)
-            {
-                phase = SwitchTransitionPhase.Ascent;
-                float u = Scalar.Clamp01(state.ElapsedSeconds / tAscentEnd);
-                EvaluateSteppedCurve(u, state.AscentBeats, out float stepped, out int localBeat, out float punch);
-                currentBeatIndex = localBeat;
-                beatPunch01 = punch;
-
-                samplePos = Vec3.Lerp(sourceCamPos, sourceApexPos, stepped);
-                pitchDeg = Scalar.Lerp(sourcePitchDeg, OverheadPitchDeg, EaseInOutCubic(stepped));
-                yawDeg = Scalar.Wrap360(sourceYawDeg + yawDelta * (0.15f * stepped));
-
-                float baseFov = Scalar.Lerp(sourceFovDeg, sourceFovDeg + 6f, stepped);
-                fovDeg = baseFov + beatPunch01 * 2.5f;
-            }
-            else if (state.ElapsedSeconds < tGlideEnd && state.GlideDurationSeconds > 1e-4f)
-            {
-                phase = SwitchTransitionPhase.Glide;
-                float u = Scalar.Clamp01((state.ElapsedSeconds - tAscentEnd) / state.GlideDurationSeconds);
-                float glideT = EaseInOutCubic(u);
-                // Slight altitude arch at mid-glide for sweeping battlefield feel
-                float crestBoost = MathF.Sin(u * MathF.PI) * MathF.Min(state.ApexAltitudeMeters * 0.08f, 180f);
-                samplePos = Vec3.Lerp(sourceApexPos, targetApexPos, glideT) + Vec3.Up * crestBoost;
-
-                pitchDeg = OverheadPitchDeg;
-                yawDeg = Scalar.Wrap360(sourceYawDeg + yawDelta * Scalar.Lerp(0.15f, 0.78f, glideT));
-                float midFov = Scalar.Lerp(sourceFovDeg, targetFovDeg, glideT);
-                fovDeg = midFov + 6f + MathF.Sin(u * MathF.PI) * 4.0f;
-            }
-            else
-            {
-                phase = SwitchTransitionPhase.Descent;
-                float u = state.DescentDurationSeconds > 1e-4f
-                    ? Scalar.Clamp01((state.ElapsedSeconds - tGlideEnd) / state.DescentDurationSeconds)
-                    : 1f;
-                EvaluateSteppedCurve(u, state.DescentBeats, out float stepped, out int localBeat, out float punch);
-                currentBeatIndex = state.AscentBeats + localBeat;
-                beatPunch01 = punch;
-
-                samplePos = Vec3.Lerp(targetApexPos, targetCamPos, stepped);
-                pitchDeg = Scalar.Lerp(OverheadPitchDeg, targetPitchDeg, EaseInOutCubic(stepped));
-                yawDeg = Scalar.Wrap360(sourceYawDeg + yawDelta * Scalar.Lerp(0.78f, 1.0f, stepped));
-
-                float baseFov = Scalar.Lerp(targetFovDeg + 6f, targetFovDeg, stepped);
-                fovDeg = baseFov + beatPunch01 * 2.4f;
-            }
-
-            hudRevealAlpha = completed ? 1f : Scalar.SmoothStep(0.82f, 0.99f, progress);
-            transitOverlayAlpha = completed
-                ? 0f
-                : Scalar.SmoothStep(0.04f, 0.16f, progress) * (1f - Scalar.SmoothStep(0.76f, 0.90f, progress));
-        }
-
-        // One-shot beat trigger detection (never fires twice for the same beat index)
-        bool beatTriggered = false;
-        if (!completed && currentBeatIndex >= 0 && currentBeatIndex > state.LastEmittedBeatIndex)
-        {
-            beatTriggered = true;
-            state.LastEmittedBeatIndex = currentBeatIndex;
-        }
-
-        state.Phase = phase;
-        if (completed)
-            state.Active = false;
-
-        Vec3 offsetFromTarget = samplePos - currentTargetAnchor;
-        float remainingDist = (targetCamPos - samplePos).Length;
-
-        return new SwitchTransitionSample(
-            state.Mode,
-            phase,
-            progress,
-            samplePos,
-            offsetFromTarget,
-            yawDeg,
-            pitchDeg,
-            fovDeg,
-            beatTriggered,
-            currentBeatIndex,
-            state.TotalBeats,
-            beatPunch01,
-            hudRevealAlpha,
-            transitOverlayAlpha,
-            remainingDist,
-            completed);
+            Phase = SwitchTransitionPhase.Descent,
+            CameraPosition = Vec3.Lerp(from, to, s) + Vec3.Up * (lift * bell),
+            YawDeg = Scalar.Wrap360(source.YawDeg + Scalar.Wrap180(target.YawDeg - source.YawDeg) * s),
+            PitchDeg = Scalar.Lerp(source.PitchDeg, target.PitchDeg, s) - 14f * bell,
+            FovDeg = Scalar.Lerp(source.FovDeg, target.FovDeg, s),
+            ViewDistance = Scalar.Lerp(source.Distance, target.Distance, s),
+            LeadIn01 = s,
+            HudReveal01 = Scalar.SmoothStep(0.75f, 1f, u),
+            OriginMayMove = true,
+        };
     }
 
-    /// <summary>
-    /// Evaluates a monotonic <paramref name="beatCount"/>-stepped ease-out curve in [0, 1] where each beat
-    /// performs a snappy ease-out burst followed by a brief micro-drift hang ("GTA camera beat").
-    /// </summary>
-    public static void EvaluateSteppedCurve(
-        float u,
-        int beatCount,
-        out float value,
-        out int beatIndex,
-        out float punch01)
+    private static Vec3 Eye(Vec3 anchor, float focusHeight, float distance, float yawDeg, float pitchDeg)
     {
-        float clamped = Scalar.Clamp01(u);
-        int beats = Math.Max(beatCount, 1);
-
-        if (clamped >= 1f)
-        {
-            value = 1f;
-            beatIndex = beats - 1;
-            punch01 = 0f;
-            return;
-        }
-
-        float scaled = clamped * beats;
-        beatIndex = Math.Min((int)MathF.Floor(scaled), beats - 1);
-        float localU = scaled - beatIndex;
-
-        float localProgress;
-        if (localU <= BeatSnapFraction)
-        {
-            float snapT = localU / BeatSnapFraction;
-            localProgress = EaseOutQuint(snapT) * BeatSnapCoverage;
-            punch01 = (1f - snapT) * (1f - snapT);
-        }
-        else
-        {
-            float hangT = (localU - BeatSnapFraction) / (1f - BeatSnapFraction);
-            localProgress = BeatSnapCoverage + hangT * (1f - BeatSnapCoverage);
-            punch01 = 0f;
-        }
-
-        value = Scalar.Clamp01((beatIndex + localProgress) / beats);
+        float pitch = pitchDeg * (MathF.PI / 180f);
+        Vec3 ahead = Vec3.FromHeading(yawDeg, MathF.Cos(pitch)) + Vec3.Up * MathF.Sin(pitch);
+        return anchor + Vec3.Up * focusHeight - ahead * distance;
     }
 
-    private static float EaseOutQuint(float t)
+    // Heights grow by an equal ratio, so each step magnifies the ground by the same amount.
+    private static float Level(float low, float high, int step, int steps) => low * MathF.Pow(high / low, step / (float)steps);
+
+    // from: -1 arrives from below, 1 from above.
+    private static float Settled(float from, float cutAge) => cutAge < 0f ? 1f : 1f + from * SettleShare * MathF.Exp(-SettleRate * cutAge);
+
+    private static float Ease(float t)
     {
-        float inv = 1f - Scalar.Clamp01(t);
-        float inv2 = inv * inv;
-        return 1f - inv2 * inv2 * inv;
+        t = Scalar.Clamp01(t);
+        return t * t * t * (t * (t * 6f - 15f) + 10f);
     }
-
-    private static float EaseOutCubic(float t) => AvEase.EaseOutCubic(t);
-
-    private static float EaseInOutCubic(float t) => AvEase.EaseInOutCubic(t);
 }
