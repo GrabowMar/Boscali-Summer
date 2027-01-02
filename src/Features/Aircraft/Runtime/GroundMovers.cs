@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
+using NuclearOption.Jobs;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -147,5 +150,260 @@ internal sealed class GroundMissileBox : MonoBehaviour
         if (Mathf.Approximately(raised, wanted)) return;
         raised = Mathf.MoveTowards(raised, wanted, DegPerSecond * Time.fixedDeltaTime);
         launcher.transform.localRotation = Quaternion.Euler(-raised, 0f, 0f);
+    }
+}
+
+/// <summary>
+/// Visually steers front wheel axles via Ackermann knuckles without fighting stock <c>GroundVehicle.AnimateWheels</c>
+/// spin, auto-yields when third-party <c>PlayableVehicles</c> replaces wheel renderers, and informs its
+/// <c>AutomaticDrive</c> spec of multi-axle front steering counts via reflection-only soft interop.
+/// </summary>
+[DefaultExecutionOrder(-50)]
+internal sealed class GroundWheelSteer : MonoBehaviour
+{
+    private const float ApplyEpsilonDeg = 0.05f;
+    private const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    private static bool pvFieldsResolved;
+    private static FieldInfo pvAutomaticDriveField;
+    private static FieldInfo pvSteeredAxlesField;
+    private static FieldInfo pvAxleZField;
+    private static FieldInfo pvMaxSteerDegField;
+
+    [SerializeField] private GroundVehicle vehicle;
+    [SerializeField] private Transform[] knuckles;
+    [SerializeField] private Quaternion[] restRotations;
+    [SerializeField] private float[] wheelAxleZ;
+    [SerializeField] private float[] wheelX;
+    [SerializeField] private Renderer watchRenderer;
+    [SerializeField] private int steeredAxles;
+    [SerializeField] private float pivotZ;
+    [SerializeField] private float refWheelbase;
+    [SerializeField] private float maxSteerDeg;
+    [SerializeField] private float maxInnerDeg;
+
+    private bool pvChecked;
+    private bool hasPrevPose;
+    private Vector3 prevPos;
+    private float prevYawDeg;
+    private float targetCenterDeg;
+    private float currentCenterDeg;
+    private float appliedCenterDeg = float.NaN;
+
+    /// <summary>
+    /// Wraps <c>wheel_L1..N</c> and <c>wheel_R1..N</c> for the first <paramref name="steeredAxles"/> front axles
+    /// in sibling steering knuckles so <c>GroundVehicle.AnimateWheels</c> spins each wheel cleanly about local X.
+    /// </summary>
+    internal static void Attach(GroundBuild build, int steeredAxles, float maxSteerDeg, float maxInnerDeg)
+    {
+        if (build == null || !build.HasArt || build.Vehicle == null || steeredAxles < 1) return;
+
+        List<Transform> left = build.Numbered("wheel_L", 1);
+        List<Transform> right = build.Numbered("wheel_R", 1);
+        int axleCount = Math.Min(left.Count, right.Count);
+        if (axleCount < 2) return;
+
+        int clampedSteered = Math.Clamp(steeredAxles, 1, axleCount - 1);
+        Transform root = build.Prefab.transform;
+        var axleZ = new float[axleCount];
+        for (int i = 0; i < axleCount; i++)
+        {
+            Vector3 lLocal = root.InverseTransformPoint(left[i].position);
+            Vector3 rLocal = root.InverseTransformPoint(right[i].position);
+            axleZ[i] = 0.5f * (lLocal.z + rLocal.z);
+        }
+
+        float pivot = GroundWheelSteerDomain.ComputeRearPivotZ(axleZ, clampedSteered);
+        float wheelbase = axleZ[0] - pivot;
+        if (!float.IsFinite(pivot) || wheelbase <= 0.1f) return;
+
+        var steerKnuckles = new List<Transform>(clampedSteered * 2);
+        var restRots = new List<Quaternion>(clampedSteered * 2);
+        var zList = new List<float>(clampedSteered * 2);
+        var xList = new List<float>(clampedSteered * 2);
+        Renderer firstRenderer = null;
+
+        for (int i = 0; i < clampedSteered; i++)
+        {
+            WrapWheel(left[i], root, axleZ[i], steerKnuckles, restRots, zList, xList, ref firstRenderer);
+            WrapWheel(right[i], root, axleZ[i], steerKnuckles, restRots, zList, xList, ref firstRenderer);
+        }
+        if (steerKnuckles.Count == 0) return;
+
+        GroundWheelSteer comp = build.Prefab.AddComponent<GroundWheelSteer>();
+        comp.vehicle = build.Vehicle;
+        comp.knuckles = steerKnuckles.ToArray();
+        comp.restRotations = restRots.ToArray();
+        comp.wheelAxleZ = zList.ToArray();
+        comp.wheelX = xList.ToArray();
+        comp.watchRenderer = firstRenderer;
+        comp.steeredAxles = clampedSteered;
+        comp.pivotZ = pivot;
+        comp.refWheelbase = wheelbase;
+        comp.maxSteerDeg = maxSteerDeg;
+        comp.maxInnerDeg = maxInnerDeg;
+    }
+
+    private static void WrapWheel(
+        Transform wheel,
+        Transform root,
+        float z,
+        List<Transform> knuckles,
+        List<Quaternion> restRots,
+        List<float> zList,
+        List<float> xList,
+        ref Renderer firstRenderer)
+    {
+        if (wheel == null || wheel.parent == null) return;
+        Vector3 localInRoot = root.InverseTransformPoint(wheel.position);
+        var knuckleGo = new GameObject("steer_" + wheel.name);
+        knuckleGo.layer = wheel.gameObject.layer;
+        Transform knuckle = knuckleGo.transform;
+        knuckle.SetParent(wheel.parent, false);
+        knuckle.localPosition = wheel.localPosition;
+        knuckle.localRotation = wheel.localRotation;
+        knuckle.localScale = Vector3.one;
+
+        wheel.SetParent(knuckle, false);
+        wheel.localPosition = Vector3.zero;
+        wheel.localRotation = Quaternion.identity;
+
+        knuckles.Add(knuckle);
+        restRots.Add(knuckle.localRotation);
+        zList.Add(z);
+        xList.Add(localInRoot.x);
+        if (firstRenderer == null) firstRenderer = wheel.GetComponent<Renderer>();
+    }
+
+    private void Awake() => pvChecked = TryPatchPlayableVehicles();
+
+    private void Start()
+    {
+        if (!pvChecked) pvChecked = TryPatchPlayableVehicles();
+    }
+
+    private void Update()
+    {
+        if (knuckles == null || knuckles.Length == 0 || vehicle == null || vehicle.disabled || vehicle.displayDetail < 1)
+            return;
+
+        if (IsExternallyDriven())
+        {
+            targetCenterDeg = 0f;
+            return;
+        }
+
+        if (vehicle.LocalSim && vehicle.JobFields.IsCreated && !Ptr<GroundVehicleFields>.JobRunningSafety)
+        {
+            ref GroundVehicleFields fields = ref vehicle.JobFields.Ref();
+            float cmd = GroundWheelSteerDomain.RecoverSteerCommand(fields.inputs.steering, fields.angularVelocity.y);
+            targetCenterDeg = cmd * maxSteerDeg;
+            hasPrevPose = false;
+            return;
+        }
+
+        float dt = Time.deltaTime;
+        Vector3 pos = transform.position;
+        float yawDeg = transform.eulerAngles.y;
+        if (hasPrevPose && dt > 1e-4f)
+        {
+            float forwardSpeed = Vector3.Dot(pos - prevPos, transform.forward) / dt;
+            float yawRateRad = Mathf.DeltaAngle(prevYawDeg, yawDeg) * Mathf.Deg2Rad / dt;
+            targetCenterDeg = GroundWheelSteerDomain.KinematicCenterAngleDeg(forwardSpeed, yawRateRad, refWheelbase, maxSteerDeg);
+        }
+        prevPos = pos;
+        prevYawDeg = yawDeg;
+        hasPrevPose = true;
+    }
+
+    private void LateUpdate()
+    {
+        if (knuckles == null || knuckles.Length == 0 || vehicle == null || vehicle.disabled || vehicle.displayDetail < 1)
+            return;
+
+        if (IsExternallyDriven())
+        {
+            if (appliedCenterDeg != 0f)
+            {
+                currentCenterDeg = 0f;
+                ApplyAngles(0f);
+            }
+            return;
+        }
+
+        currentCenterDeg = GroundWheelSteerDomain.StepAngle(
+            currentCenterDeg, targetCenterDeg, GroundWheelSteerDomain.SteerSlewDegPerS, Time.deltaTime);
+
+        if (float.IsFinite(appliedCenterDeg) && Mathf.Abs(currentCenterDeg - appliedCenterDeg) < ApplyEpsilonDeg)
+            return;
+
+        ApplyAngles(currentCenterDeg);
+    }
+
+    private bool IsExternallyDriven() =>
+        watchRenderer != null && (!watchRenderer.enabled || !watchRenderer.gameObject.activeInHierarchy);
+
+    private void ApplyAngles(float centerDeg)
+    {
+        appliedCenterDeg = centerDeg;
+        for (int i = 0; i < knuckles.Length; i++)
+        {
+            Transform knuckle = knuckles[i];
+            if (knuckle == null) continue;
+            float deg = GroundWheelSteerDomain.AckermannWheelDeg(
+                wheelAxleZ[i], wheelX[i], pivotZ, refWheelbase, centerDeg, maxInnerDeg);
+            knuckle.localRotation = restRotations[i] * Quaternion.Euler(0f, deg, 0f);
+        }
+    }
+
+    // Reflection-only soft interop: PlayableVehicles AutomaticChassis defaults SteeredAxles = 1 on all mod vehicles.
+    // Runs once on Awake (and once on Start if late-installed) against definition.unitPrefab's PvVehicle.AutomaticDrive.
+    private bool TryPatchPlayableVehicles()
+    {
+        if (steeredAxles <= 1 || vehicle == null || vehicle.definition == null) return true;
+        try
+        {
+            GameObject prefab = vehicle.definition.unitPrefab;
+            Component pv = prefab != null ? prefab.GetComponent("PvVehicle") : null;
+            if (pv == null) pv = GetComponent("PvVehicle");
+            if (pv == null) return false;
+
+            if (!pvFieldsResolved)
+            {
+                pvAutomaticDriveField = pv.GetType().GetField("AutomaticDrive", AnyInstance);
+                pvFieldsResolved = true;
+            }
+            if (pvAutomaticDriveField == null) return true;
+
+            object drive = pvAutomaticDriveField.GetValue(pv);
+            if (drive == null) return false;
+
+            Type driveType = drive.GetType();
+            if (pvSteeredAxlesField == null || pvSteeredAxlesField.DeclaringType != driveType)
+            {
+                pvSteeredAxlesField = driveType.GetField("SteeredAxles", AnyInstance);
+                pvAxleZField = driveType.GetField("AxleZ", AnyInstance);
+                pvMaxSteerDegField = driveType.GetField("MaxSteerDeg", AnyInstance);
+            }
+            if (pvSteeredAxlesField == null || pvAxleZField == null) return true;
+            if (!(pvAxleZField.GetValue(drive) is float[] pvAxles)) return true;
+
+            int desired = GroundWheelSteerDomain.ResolvePlayableVehiclesSteeredAxles(steeredAxles, pvAxles.Length);
+            if (desired > 1 && pvSteeredAxlesField.GetValue(drive) is int current && current < desired)
+            {
+                pvSteeredAxlesField.SetValue(drive, desired);
+                if (pvMaxSteerDegField != null && maxSteerDeg > 0f &&
+                    pvMaxSteerDegField.GetValue(drive) is float curMax && curMax > maxSteerDeg)
+                {
+                    pvMaxSteerDegField.SetValue(drive, maxSteerDeg);
+                }
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("ground.wheelsteer.pv", ex);
+            return true;
+        }
     }
 }

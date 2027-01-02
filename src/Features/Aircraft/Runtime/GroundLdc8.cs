@@ -65,6 +65,7 @@ internal sealed class GroundLdc8 : GroundTemplate
         GroundBinding.ReplaceColliders(build);           // col_cab and col_body on the hull, col_box on the launcher part
         LiftHullColliders(build.Prefab, -0.15f);         // 16.5 m hull: keep >=1.10 m ground clearance so bumpers never plow hills
         GroundBinding.SetWheels(build);                  // wheel_L1..8, wheel_R1..8
+        GroundWheelSteer.Attach(build, steeredAxles: 4, maxSteerDeg: 24f, maxInnerDeg: 28f);
         // Drop the hidden donor MLRS legs deployable before binding our 4 stabiliser jacks.
         GroundBinding.ClearDeployables(build.Vehicle);
         // SPEC Deploy: the four stabiliser jacks drop 0.5 m when the carrier stops and rise when it drives.

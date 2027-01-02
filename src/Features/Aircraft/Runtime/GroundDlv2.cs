@@ -29,6 +29,7 @@ internal sealed class GroundDlv2 : GroundTemplate
         GroundBinding.ReplaceColliders(build);
         GroundLdc8.LiftHullColliders(build.Prefab, -0.15f);
         GroundBinding.SetWheels(build);
+        GroundWheelSteer.Attach(build, steeredAxles: 2, maxSteerDeg: 28f, maxInnerDeg: 32f);
         GroundBinding.ClearDeployables(build.Vehicle);
         foreach (Transform jack in build.Prefixed("deploy_jack_"))
             GroundBinding.AddDeployable(build.Vehicle, jack, new Vector3(0f, -0.5f, 0f), Vector3.zero, 2f);

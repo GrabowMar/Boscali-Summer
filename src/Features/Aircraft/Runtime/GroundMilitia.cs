@@ -44,6 +44,7 @@ internal sealed class GroundTk79 : GroundTemplate
         GroundBinding.MoveScanner(build.Find<TargetDetector>(MilitiaMount.Turret), build.Node("sensor")); // the sight rides on the gun
         GroundBinding.ReplaceColliders(build);
         GroundBinding.SetWheels(build);
+        GroundWheelSteer.Attach(build, steeredAxles: 1, maxSteerDeg: 32f, maxInnerDeg: 36f);
         GroundBinding.AddDeployable(build.Vehicle, build.Node("deploy_tailgate"), Vector3.zero, new Vector3(-90f, 0f, 0f), 1.2f);
         GroundGunStops.Attach(build, turret, gun, LowestDeg);
     }
@@ -135,6 +136,7 @@ internal sealed class GroundKr375 : GroundTemplate
         GroundBinding.MoveScanner(build.Find<TargetDetector>(MilitiaMount.Turret), build.Node("sensor"));
         GroundBinding.ReplaceColliders(build);
         GroundBinding.SetWheels(build);
+        GroundWheelSteer.Attach(build, steeredAxles: 1, maxSteerDeg: 30f, maxInnerDeg: 34f);
 
         // Stopped, it drops its sides (hinged below, so outward) and stands on two outriggers that slide out while their three
         // stages reach down.

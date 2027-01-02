@@ -39,6 +39,7 @@ internal sealed class GroundRk6 : GroundTemplate
         GroundBinding.MoveScanner(build.Find<TargetDetector>(TurretPath), build.Node("sensor"));
         GroundBinding.ReplaceColliders(build);
         GroundBinding.SetWheels(build);
+        GroundWheelSteer.Attach(build, steeredAxles: 1, maxSteerDeg: 26f, maxInnerDeg: 30f);
         // SPEC Deploy: the mast slides 1.6 m up when the scout stops (the scanner rides on it) and drops when it drives.
         GroundBinding.AddDeployable(build.Vehicle, build.Node("deploy_mast"), new Vector3(0f, 1.6f, 0f), Vector3.zero, 3.5f);
     }

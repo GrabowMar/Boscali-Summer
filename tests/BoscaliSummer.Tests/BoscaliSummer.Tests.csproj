@@ -370,6 +370,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundCockpitDomain.cs" Link="Features/Aircraft/Domain/GroundCockpitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundGunDomain.cs" Link="Features/Aircraft/Domain/GroundGunDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundTrainDomain.cs" Link="Features/Aircraft/Domain/GroundTrainDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundWheelSteerDomain.cs" Link="Features/Aircraft/Domain/GroundWheelSteerDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneRail.cs" Link="Features/Aircraft/Domain/DroneRail.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Mw9GaitDomain.cs" Link="Features/Aircraft/Domain/Mw9GaitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Qp4GaitDomain.cs" Link="Features/Aircraft/Domain/Qp4GaitDomain.cs" />
