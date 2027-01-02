@@ -777,6 +777,7 @@ internal static class GroundDomainTests
 
         TestRunner.Run("Ground packs: every model and interior the mod names is shipped, with the nodes it binds", () =>
         {
+            TestRepo.NeedAssetPacks(Directory.GetFiles(TestRepo.Path("assets"), "ground-*.bsa").Select(Path.GetFileName).ToArray());
             var index = new BsaIndex();
             index.Mount(TestRepo.Path("assets"), problem =>
             {
@@ -837,6 +838,67 @@ internal static class GroundDomainTests
                 TestRunner.AssertEqual(nodes.ContainsKey("steer"), nodes.ContainsKey("steer_axis"), room.Art + ": a wheel and its axis");
                 TestRunner.Assert(tris <= (room.Scale < 1f ? 3000 : 3500), $"{room.Art} is light: {tris} triangles");
             }
+        });
+
+        TestRunner.Run("GroundWheelSteerDomain: multi-axle Ackermann geometry, command recovery, kinematics, and PlayableVehicles bounds", () =>
+        {
+            // DLV-2: 6 axles, 2 front steered (axles 1 & 2) around rear 4-axle bogie center (-3.85 m)
+            float[] dlvAxles = { 5.55f, 4.05f, -1.60f, -3.10f, -4.60f, -6.10f };
+            float dlvPivot = GroundWheelSteerDomain.ComputeRearPivotZ(dlvAxles, 2);
+            TestRunner.AssertNear(-3.85f, dlvPivot, 1e-4f, "DLV-2 rear pivot is mean of axles 3..6");
+            float dlvWheelbase = dlvAxles[0] - dlvPivot;
+            TestRunner.AssertNear(9.40f, dlvWheelbase, 1e-4f, "DLV-2 reference wheelbase");
+
+            float dlvR1 = GroundWheelSteerDomain.AckermannWheelDeg(dlvAxles[0], 1.44f, dlvPivot, dlvWheelbase, 28f, 32f);
+            float dlvL1 = GroundWheelSteerDomain.AckermannWheelDeg(dlvAxles[0], -1.44f, dlvPivot, dlvWheelbase, 28f, 32f);
+            float dlvR2 = GroundWheelSteerDomain.AckermannWheelDeg(dlvAxles[1], 1.44f, dlvPivot, dlvWheelbase, 28f, 32f);
+            float dlvL2 = GroundWheelSteerDomain.AckermannWheelDeg(dlvAxles[1], -1.44f, dlvPivot, dlvWheelbase, 28f, 32f);
+            TestRunner.Assert(dlvR1 > dlvL1 && dlvL1 > 20f, "DLV-2 right turn: inner R1 turns sharper than outer L1");
+            TestRunner.Assert(dlvR2 > dlvL2 && dlvR2 < dlvR1 && dlvL2 < dlvL1 && dlvL2 > 18f,
+                "DLV-2 axle 2 turns both wheels proportionally less than axle 1");
+            TestRunner.AssertNear(-dlvR1,
+                GroundWheelSteerDomain.AckermannWheelDeg(dlvAxles[0], -1.44f, dlvPivot, dlvWheelbase, -28f, 32f),
+                1e-4f, "DLV-2 left/right Ackermann symmetry");
+
+            // LDC-8: 8 axles, 4 front steered (axles 1..4) around rear 4-axle bogie center (-4.395 m)
+            float[] ldcAxles = { 5.98f, 4.49f, 3.00f, 1.51f, -2.16f, -3.65f, -5.14f, -6.63f };
+            float ldcPivot = GroundWheelSteerDomain.ComputeRearPivotZ(ldcAxles, 4);
+            TestRunner.AssertNear(-4.395f, ldcPivot, 1e-4f, "LDC-8 rear pivot is mean of axles 5..8");
+            float ldcWheelbase = ldcAxles[0] - ldcPivot;
+            float prev = 90f;
+            for (int a = 0; a < 4; a++)
+            {
+                float rightAng = GroundWheelSteerDomain.AckermannWheelDeg(ldcAxles[a], 1.46f, ldcPivot, ldcWheelbase, 24f, 28f);
+                float leftAng = GroundWheelSteerDomain.AckermannWheelDeg(ldcAxles[a], -1.46f, ldcPivot, ldcWheelbase, 24f, 28f);
+                TestRunner.Assert(rightAng > leftAng && leftAng > 10f && rightAng < prev,
+                    $"LDC-8 axle {a + 1} Ackermann tapers monotonically ({leftAng:0.0}/{rightAng:0.0} deg)");
+                prev = rightAng;
+            }
+
+            // Straight ahead & extreme-lock clamp safety (no NaN / flip)
+            TestRunner.AssertNear(0f, GroundWheelSteerDomain.AckermannWheelDeg(5.55f, 1.44f, dlvPivot, dlvWheelbase, 0f, 32f), 1e-5f, "zero steer");
+            float tight = GroundWheelSteerDomain.AckermannWheelDeg(1.56f, 0.81f, -1.62f, 3.18f, 89f, 36f);
+            TestRunner.AssertNear(36f, tight, 1e-4f, "tight inner lock clamps cleanly to maxWheelDeg");
+
+            // LocalSim steering recovery cancels yaw damping cleanly
+            TestRunner.AssertNear(1f, GroundWheelSteerDomain.RecoverSteerCommand(0.5f, 0f), 1e-5f, "full right from job input");
+            TestRunner.AssertNear(0.8f, GroundWheelSteerDomain.RecoverSteerCommand(0.3f, 0.5f), 1e-5f, "yaw damping compensated");
+            TestRunner.AssertNear(0f, GroundWheelSteerDomain.RecoverSteerCommand(float.NaN, 0f), 1e-5f, "NaN safe");
+
+            // Remote client kinematic fallback handles forward, reverse, and standstill
+            TestRunner.AssertNear(0f, GroundWheelSteerDomain.KinematicCenterAngleDeg(0.1f, 0.5f, 9.4f, 28f), 1e-5f, "standstill zero");
+            float fwdDeg = GroundWheelSteerDomain.KinematicCenterAngleDeg(10f, 0.3f, 9.4f, 28f);
+            float revDeg = GroundWheelSteerDomain.KinematicCenterAngleDeg(-10f, 0.3f, 9.4f, 28f);
+            TestRunner.Assert(fwdDeg > 10f && fwdDeg <= 28f, "forward right yaw yields right wheel angle");
+            TestRunner.AssertNear(-fwdDeg, revDeg, 1e-4f, "reverse inverts yaw-to-steer sign");
+
+            // Slew limiter & PlayableVehicles interop bounds
+            TestRunner.AssertNear(9.5f, GroundWheelSteerDomain.StepAngle(0f, 28f, 95f, 0.1f), 1e-4f, "rate-limited step");
+            TestRunner.AssertNear(28f, GroundWheelSteerDomain.StepAngle(25f, 28f, 95f, 0.1f), 1e-4f, "arrives without overshoot");
+            TestRunner.AssertEqual(2, GroundWheelSteerDomain.ResolvePlayableVehiclesSteeredAxles(2, 6), "DLV-2 PV steered axles");
+            TestRunner.AssertEqual(4, GroundWheelSteerDomain.ResolvePlayableVehiclesSteeredAxles(4, 8), "LDC-8 PV steered axles");
+            TestRunner.AssertEqual(0, GroundWheelSteerDomain.ResolvePlayableVehiclesSteeredAxles(1, 3), "single-axle skips PV patch");
+            TestRunner.AssertEqual(2, GroundWheelSteerDomain.ResolvePlayableVehiclesSteeredAxles(5, 3), "PV patch always keeps >=1 fixed rear axle");
         });
 
         TestRunner.EndSuite();
