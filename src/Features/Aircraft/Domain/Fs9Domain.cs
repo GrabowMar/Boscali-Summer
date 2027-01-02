@@ -22,6 +22,7 @@ internal static class Fs9Domain
 
     public const float LengthM = 16.80f, SpanM = 8.70f, HeightM = 4.74f;
     public const float AxisHeight = 2.12f; // of the aircraft's origin above the ground, on loaded wheels
+    public const float SpawnForward = -2.05f; // the middle of the airframe in the middle of a hardened shelter, or the nose starts inside its closed door
     public const float EmptyKg = 7420f, FuelKg = 2270f, MaxKg = 13600f;
     public const float MaxSpeedMs = 608f, StallKmh = 270f;
     // The game's pilots land at LandingSpeed times the root of their share of the greatest weight: about 78 m/s for a Lawin coming home.

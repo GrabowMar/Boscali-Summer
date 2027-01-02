@@ -102,7 +102,7 @@ internal static class Fs83Template
         d.value = Fs83Domain.ValueM;
         d.armorTier = Fs83Domain.ArmorTier;
         d.roleIdentity = new RoleIdentity { antiSurface = .3f, antiAir = 1f };
-        d.spawnOffset = new Vector3(0f, Fs83Domain.OriginHeight + .05f, 0f);
+        d.spawnOffset = new Vector3(0f, Fs83Domain.OriginHeight + .05f, Fs83Domain.SpawnForward);
         d.restRotation = Vector3.zero;
         d.length = Fs83Domain.LengthM;
         d.width = Fs83Domain.SpanM;

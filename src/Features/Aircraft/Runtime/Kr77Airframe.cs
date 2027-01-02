@@ -123,7 +123,7 @@ internal static class Kr77Template
         d.value = Kr77Domain.ValueM;
         d.armorTier = Kr77Domain.ArmorTier;
         d.roleIdentity = new RoleIdentity { antiSurface = 0.75f, antiAir = 0.95f };
-        d.spawnOffset = new Vector3(0f, Kr77Domain.OriginHeight + 0.05f, 0f);
+        d.spawnOffset = new Vector3(0f, Kr77Domain.OriginHeight + 0.05f, Kr77Domain.SpawnForward);
         d.restRotation = Vector3.zero;
         d.length = Kr77Domain.LengthM;
         d.width = Kr77Domain.SpanFlatM;

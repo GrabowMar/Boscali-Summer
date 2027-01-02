@@ -15,6 +15,7 @@
 ### Settings and maps
 
 - **Quieter by default:** new installs start with DLSS off and radio traffic on **Minimal**. Settings you already have stay as they are.
+- **Fixed on Hollin:** the caves belong to the land above them again. Rock, light and water of an older, higher mountain stood in the open air.
 - **Fuzzball** is on Tassara and Kaizen only.
 - **Varunda** is marked [WIP].
 - **Two files now:** the mod is `BoscaliSummer.dll` and `BoscaliSummer.bsa`. Put both in the same folder; without the second one the aircraft, maps and sounds are missing.
@@ -73,6 +74,7 @@
 
 - **Undo takes back more:** Undo and **Ctrl+Z** now also take back moves and deletes, one step at a time, not only placements.
 - **Time stop is safe:** stopped aircraft keep their pilots and fly on at the speed they had. Parked, taxiing and landing aircraft carry on with what they were doing, and units placed while time stands still wait too.
+- **Fixed:** you can leave a unit you took over, with **Backspace** as the screen says. The keys stayed dead after the editor had been open.
 - **Copies are true copies:** a copied unit keeps its skill and an aircraft its loadout. A copy of a parked aircraft stands on the ground instead of appearing in the air.
 - **Naval group** is now a destroyer leading two frigates.
 - **Ignite forest fire, Teleport me and Launch ICBM** show when they are armed, and a second press cancels them.
@@ -80,6 +82,9 @@
 ### Handling and loadouts
 
 - **Your aircraft no longer hurts itself:** its own parts, doors and stores do not strike each other any more, on every aircraft of the mod. The XF-72 Nightjar used to shed its wings at the start with a heavy load.
+- **FS-9B Lawin, FS-83 Starling and KR-77 Krechet:** no longer break up in a hardened shelter. Their noses started inside its closed door.
+- **HC-90 Albatross:** is shown in the sky on the aircraft screen and starts in the air, like the KY-44 Groza.
+- **VS-4 Skylark:** the blue rings around its rotors are gone.
 - **Guns and lasers wait while your own aircraft is in the way:** a turret or a gun pod holds its fire until the line is clear, instead of shooting its own wing or nose. A wide burst no longer strays into the aircraft that fires it.
 - **SC-70 Hailstorm:** fires from its barrel again. Its shells used to start inside the aircraft and blow it up.
 - **TU-23 Viper:** its rounds hit like any other 20 mm. They pierced next to nothing and burst like a small bomb, which could destroy the aircraft that fired them.
@@ -324,7 +329,7 @@
 
 ### Boscalloon
 
-- **New: a hot-air balloon.** Roll clear of roofs, open the throttle and the envelope fills in twelve seconds. A third of throttle stays level, more climbs, less sinks;
+- **New: a hot-air balloon.** It starts from helicopter pads on land. Open the throttle and the envelope fills in twelve seconds. A third of throttle stays level, more climbs, less sinks;
   the stick drives a fan on the basket, roll or yaw turns it, the brake opens the vent. Unarmed, players only.
 - **Two liveries:** the mark of the BDF or of PALA as tall as a house on front and back, BOSCALLOON round the belly, and that side's own pilot in the basket.
 - **The cloth takes real damage:** every round leaves a hole where it goes in and one where it comes out, a blast tears the side it went off on, and big tears run on to the

@@ -126,7 +126,7 @@ internal static class Fs9Template
         d.radarSize = Fs9Domain.RadarSize;
         d.value = Fs9Domain.ValueM;
         d.roleIdentity = new RoleIdentity { antiSurface = .35f, antiAir = .4f };
-        d.spawnOffset = new Vector3(0f, Fs9Domain.AxisHeight + .05f, 0f);
+        d.spawnOffset = new Vector3(0f, Fs9Domain.AxisHeight + .05f, Fs9Domain.SpawnForward);
         d.restRotation = Vector3.zero;
         d.length = Fs9Domain.LengthM;
         d.width = Fs9Domain.SpanM;

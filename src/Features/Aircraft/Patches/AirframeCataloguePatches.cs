@@ -699,10 +699,10 @@ internal static class SharedAirframeHooks
                     swapper.SyncFromNetworkKey();
                 return false;
             },
-            // A deck may be under way faster than the fan can follow: airfields only.
+            // Open sky above it, so helicopter pads only; a deck may be under way faster than the fan can follow.
             OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
                 hangar, def, BoscalloonDomain.Subsystem,
-                available => !(hangar.attachedUnit is Ship) && Array.Exists(available, d => d != null && d.jsonKey == BoscalloonDomain.DonorKey)),
+                _ => hangar.attachedUnit is Building pad && pad.definition != null && pad.definition.jsonKey == "Helipad"),
             BypassVanillaFilterInputs = true,
         });
 

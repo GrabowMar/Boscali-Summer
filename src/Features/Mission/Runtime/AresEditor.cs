@@ -265,6 +265,7 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         {
             ownsPointer = false;
             input.GiveBack();
+            InputFieldChecker.InsideInputField = false;
         }
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         Vector2 mouse = Input.mousePosition;
@@ -641,6 +642,7 @@ internal sealed class AresEditor : ITickRunner, ILateTickRunner, ISceneService, 
         screen?.CloseContextMenu();
         LetPointerGo();
         PauseKey.Hold(Owner, false);
+        InputFieldChecker.InsideInputField = false; // outside the mission editor nothing in the game clears it
         GameManager.flightControlsEnabled = true;
     }
 

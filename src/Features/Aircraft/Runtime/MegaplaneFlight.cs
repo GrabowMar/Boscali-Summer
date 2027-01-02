@@ -532,7 +532,8 @@ internal static class MegaplaneHangars
     /// <summary>Speed of an aircraft too big for any hangar, which starts in the air instead; 0 for all others.</summary>
     internal static float AirStartMs(AircraftDefinition d) => d == null ? 0f
         : d.jsonKey == MegaplaneTemplate.Key ? (MegaplaneFlight.MinSpeed + MegaplaneFlight.MaxSpeed) * .5f
-        : d.jsonKey == Ff12Domain.JsonKey ? Ff12Domain.StartMs : 0f;
+        : d.jsonKey == Ff12Domain.JsonKey ? Ff12Domain.StartMs
+        : d.jsonKey == Hc90Domain.JsonKey ? Hc90Domain.AirStartSpeedMs : 0f;
 
     internal static void Include(Hangar hangar)
     {

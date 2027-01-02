@@ -645,7 +645,7 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         }
     }
 
-// BOTE AircraftSelectionMenuPatches.SpawnPreview: the Groza and the Lance do not fit on an airbase's selection pad, so they are
+// BOTE AircraftSelectionMenuPatches.SpawnPreview: the Groza, the Lance and the Albatross do not fit on an airbase's selection pad, so they are
     // previewed on a temporary pad far from the base, and the camera is brought back for the next aircraft.
     [HarmonyPatch]
     internal static class MegaplanePreviewPatch

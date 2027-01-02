@@ -33,7 +33,6 @@ internal sealed class SkylarkDrive : MonoBehaviour
 
     [SerializeField] private Transform[] intakeDoors, exhaustShutters;
     [SerializeField] private Renderer[] exhaustGlows;
-    [SerializeField] private Transform[] ductAnchors;
     [SerializeField] private Transform[] exhaustAnchors;
     private AircraftThrustFx thrustFx;
     private bool thrustFxReady;
@@ -92,13 +91,6 @@ internal sealed class SkylarkDrive : MonoBehaviour
             nodes.TryGetValue("ExhaustGlow_L", out Transform eal) ? eal : null,
             nodes.TryGetValue("ExhaustGlow_R", out Transform ear) ? ear : null
         };
-        ductAnchors = new[]
-        {
-            nodes.TryGetValue("Duct_FL", out Transform dfl) ? dfl : null,
-            nodes.TryGetValue("Duct_FR", out Transform dfr) ? dfr : null,
-            nodes.TryGetValue("Duct_RL", out Transform drl) ? drl : null,
-            nodes.TryGetValue("Duct_RR", out Transform drr) ? drr : null
-        };
     }
 
     private void Awake()
@@ -150,19 +142,12 @@ internal sealed class SkylarkDrive : MonoBehaviour
     private void InitThrustFx()
     {
         if (Application.isBatchMode || GameManager.IsHeadless || aircraft == null) return;
-        int ductCount = ductAnchors != null ? ductAnchors.Length : 0;
         int exhCount = exhaustAnchors != null ? exhaustAnchors.Length : 0;
         int valid = 0;
-        for (int i = 0; i < ductCount; i++)
-            if (ductAnchors[i] != null) valid++;
         for (int i = 0; i < exhCount; i++)
             if (exhaustAnchors[i] != null) valid++;
         if (valid == 0) return;
 
-        // Quad electric tilt-ducts emit cool cyan helical wash rings along duct local -Z (radius matched to TeIn = 1.10 m).
-        AircraftThrustProfile ductProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.ElectricTiltDuct)
-            .WithPlumeEnabled(core: false, outer: false, glow: false, shimmer: false)
-            .WithWashRing(true, washRadius: 1.25f);
         // Shuttered tail turbogenerator exhausts drive smooth HDR _EmissionColor on ExhaustGlow_L/R (no flame plumes).
         AircraftThrustProfile exhaustProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.ElectricTiltDuct)
             .WithPlumeEnabled(core: false, outer: false, glow: true, shimmer: false)
@@ -171,16 +156,6 @@ internal sealed class SkylarkDrive : MonoBehaviour
 
         var specs = new AircraftThrustEmitterSpec[valid];
         int idx = 0;
-        for (int i = 0; i < ductCount; i++)
-        {
-            if (ductAnchors[i] == null) continue;
-            specs[idx++] = AircraftThrustEmitterSpec.Create(
-                ductAnchors[i],
-                ductProfile,
-                groupId: i,
-                scale: 0.86f,
-                localOffset: new Vector3(0f, 0f, -0.275f));
-        }
         for (int i = 0; i < exhCount; i++)
         {
             if (exhaustAnchors[i] == null) continue;
@@ -188,7 +163,7 @@ internal sealed class SkylarkDrive : MonoBehaviour
             specs[idx++] = AircraftThrustEmitterSpec.Create(
                 exhaustAnchors[i],
                 exhaustProfile,
-                groupId: 4,
+                groupId: 0,
                 scale: 0.28f,
                 localOffset: new Vector3(0f, 0f, -0.08f),
                 externalGlowRenderer: glowR);
@@ -302,24 +277,6 @@ internal sealed class SkylarkDrive : MonoBehaviour
             bool tailLost = (damage != null && damage.TailLost) || (tailPart != null && tailPart.IsDetached());
             float demand = engine != null ? Mathf.Clamp01(engine.GetThrustRatio()) : 0f;
             float rpm = engine != null ? Mathf.Clamp01(engine.GetRPMRatio()) : 0f;
-            float ductSuppression = Electric ? 0.42f : Boost ? 1.0f : 0.85f;
-            float ductDemand = Boost ? Mathf.Clamp01(demand * 1.15f) : demand;
-            bool powerDead = !running || (Dry && Charge <= 0f);
-            for (int i = 0; i < 4; i++)
-            {
-                float fanHp = damage != null ? damage.FanHealth(i) : 1f;
-                bool fanDead = powerDead || (damage != null && damage.IsFanDetached(i)) || fanHp <= 0f;
-                var ductInput = AircraftThrustInput.FromThrottle(
-                    throttle: ductDemand,
-                    rpmRatio: fanDead ? 0f : rpm,
-                    abThreshold: 0.88f,
-                    airDensity: 0f,
-                    suppression: ductSuppression,
-                    powerFactor: fanDead ? 0f : fanHp,
-                    isShutDown: fanDead);
-                thrustFx.SetGroup(i, in ductInput);
-            }
-
             bool tailHot = running && !Electric && !noTurbine && !tailLost;
             float tailThrottle = tailHot ? (Boost ? 1f : Mathf.Lerp(0.30f, 0.88f, demand)) : 0f;
             var tailInput = AircraftThrustInput.FromThrottle(
@@ -330,7 +287,7 @@ internal sealed class SkylarkDrive : MonoBehaviour
                 suppression: tailHot ? 1f : 0f,
                 powerFactor: tailHot ? 1f : 0f,
                 isShutDown: !tailHot);
-            thrustFx.SetGroup(4, in tailInput);
+            thrustFx.SetGroup(0, in tailInput);
         }
     }
 

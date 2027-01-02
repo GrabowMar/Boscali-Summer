@@ -99,7 +99,6 @@ internal static class Hc90Domain
     public const float MaxBusMw = 464f;
     public const float TotalFuelKg = 234000f;
     public const float MaxFuelBurnKgPerSec = 22f; // full hover at 464 MW -> ~2.95 hr on 234 t
-    public const float AirStartHeightM = 120f;
     public const float AirStartSpeedMs = 35f;
     public const float WaterlineHeightM = 12.7f;
     public const float MaxSpeedKmh = MaxSpeedMs * 3.6f;

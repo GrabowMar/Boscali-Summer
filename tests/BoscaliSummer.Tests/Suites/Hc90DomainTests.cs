@@ -98,7 +98,6 @@ internal static class Hc90DomainTests
             TestRunner.Assert(!Hc90Domain.IsHangarHostKey("SmallFighter1"), "reject light fighter");
             TestRunner.Assert(!Hc90Domain.IsHangarHostKey("Fighter1"), "reject fighter");
             TestRunner.Assert(!Hc90Domain.IsHangarHostKey("AttackHelo1"), "reject attack helo");
-            TestRunner.AssertEqual(120f, Hc90Domain.AirStartHeightM, "air-start height clears hangar");
             TestRunner.AssertEqual(35f, Hc90Domain.AirStartSpeedMs, "air-start forward speed");
         });
 

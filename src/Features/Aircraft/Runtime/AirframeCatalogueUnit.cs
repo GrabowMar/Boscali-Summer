@@ -49,14 +49,13 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
         typeof(VtolFinalPatch),
         typeof(NightjarFlarePatch),
         typeof(VtolLandingPowerPatch),
-        // HC-90 Albatross (simplePhysics lock, break/shockwave/mass/air-start guards & WingAngleGauge guard)
+        // HC-90 Albatross (simplePhysics lock, break/shockwave/mass guards & WingAngleGauge guard)
         typeof(Hc90PhysicsLodPatch),
         typeof(Hc90SimplePhysicsBreakGuardPatch),
         typeof(Hc90ParentDetachPatch),
         typeof(Hc90ShockwaveBreakGuardPatch),
         typeof(Hc90MassPatch),
         typeof(Hc90LaunchInterlockPatch),
-        typeof(Hc90HangarAirStartPatch),
         typeof(Hc90WingAngleGaugeInitPatch),
         typeof(Hc90WingAngleGaugeRefreshPatch),
         typeof(Hc90PhysicalWingAngleGaugePatch),

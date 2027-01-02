@@ -155,57 +155,6 @@ internal static class Hc90LaunchInterlockPatch
     }
 }
 
-/// <summary>Air-starts the 180 m x 178 m HC-90 safely above the airbase instead of spawning inside a hangar.</summary>
-[HarmonyPatch(typeof(Hangar), "SpawnAircraft")]
-internal static class Hc90HangarAirStartPatch
-{
-    [HarmonyAfter("com.marci.boscalisummer.module.mission")]
-    private static bool Prefix(
-        Hangar __instance,
-        NuclearOption.Networking.Player player,
-        AircraftDefinition definition,
-        Loadout loadout,
-        float fuelLevel,
-        LiveryKey livery,
-        Transform ___spawnTransform,
-        ref GameObject ___spawnedObject,
-        bool __runOriginal)
-    {
-        try
-        {
-            if (!__runOriginal || __instance == null || definition == null || definition.jsonKey != Hc90Template.Key)
-                return true;
-            Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-            if (spawner == null) return true;
-
-            Transform at = ___spawnTransform != null ? ___spawnTransform : __instance.transform;
-            Vector3 forward = Vector3.ProjectOnPlane(at.forward, Vector3.up);
-            Quaternion rotation = Quaternion.LookRotation(forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward, Vector3.up);
-
-            GlobalPosition spawnGlobal = at.GlobalPosition();
-            spawnGlobal.y = Mathf.Max(spawnGlobal.y, 0f) + Hc90Domain.AirStartHeightM;
-            if (player != null && player.IsLocalPlayer && FloatingOrigin.Instance != null)
-                FloatingOrigin.Instance.OriginShift(spawnGlobal.ToLocalPosition());
-
-            FactionHQ hq = __instance.attachedUnit != null ? __instance.attachedUnit.NetworkHQ : null;
-            Aircraft aircraft = spawner.SpawnAircraft(
-                player, definition.unitPrefab, loadout, fuelLevel, livery,
-                spawnGlobal, rotation, rotation * Vector3.forward * Hc90Domain.AirStartSpeedMs,
-                null, hq, null, 1f, 0.5f);
-            if (aircraft == null) return false;
-            if (loadout == null && aircraft.weaponManager != null)
-                aircraft.Networkloadout = aircraft.weaponManager.SelectAIAircraftWeapons(__instance.parentAirbase);
-            ___spawnedObject = aircraft.gameObject;
-            return false;
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report(nameof(Hc90HangarAirStartPatch), e);
-            return true;
-        }
-    }
-}
-
 [HarmonyPatch(typeof(WingAngleGauge), nameof(WingAngleGauge.Initialize))]
 internal static class Hc90WingAngleGaugeInitPatch
 {

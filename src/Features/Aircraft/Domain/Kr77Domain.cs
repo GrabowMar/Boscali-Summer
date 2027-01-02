@@ -30,6 +30,7 @@ internal static class Kr77Domain
     public const float LengthM = 18.20f, SpanFlatM = 14.20f, SpanDroopM = 11.45f, SpanStowM = 8.70f;
     public const float HeightM = 4.12f, HeightStowM = 4.614f;
     public const float OriginHeight = 1.72f; // CG datum above static ground (tyre contact y_u = -1.720 m)
+    public const float SpawnForward = -1.35f; // the middle of the airframe in the middle of a hardened shelter, or the nose starts inside its closed door
     public const float EmptyKg = 12050f, FuelKg = 7200f, MaxKg = 26000f;
     public const float MaxSpeedMs = 705f;    // Mach 2.39 AB dash at 18 km (dry supercruise Mach 1.87)
     public const float FlatIasMaxMs = 1150f / 3.6f, DroopIasMaxMs = 1580f / 3.6f;

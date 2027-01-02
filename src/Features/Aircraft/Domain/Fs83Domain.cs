@@ -28,6 +28,7 @@ internal static class Fs83Domain
 
     public const float LengthM = 18.80f, SpanM = 12.28f, HeightM = 3.72f;
     public const float OriginHeight = 2.15f; // above the ground, on loaded wheels
+    public const float SpawnForward = -.84f; // the middle of the airframe in the middle of a hardened shelter, or the nose starts inside its closed door
     public const float EmptyKg = 11028f, FuelKg = 2700f, MaxKg = 23400f;
     public const float MaxSpeedMs = 516f; // Mach 1.75 at 11 km
     public const float StallKmh = 190f, TakeoffSpeed = 80f, TakeoffDistance = 420f, ApproachSpeed = 82f, LandingSpeed = 74f;

@@ -101,6 +101,7 @@ internal sealed class KaijuDrive : ITickRunner, ISceneService, System.IDisposabl
         open = false;
         hud.Hide();
         PauseKey.Hold(Owner, false);
+        InputFieldChecker.InsideInputField = false; // outside the mission editor nothing in the game clears it
         GameManager.flightControlsEnabled = true;
         UnitControlState.HoldHomeAircraft(false);
         if (KaijuDirector.Instance != null && GameManager.GetLocalPlayer(out NuclearOption.Networking.Player me))
